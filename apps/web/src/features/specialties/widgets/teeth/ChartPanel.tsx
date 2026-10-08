@@ -15,10 +15,11 @@ import { toothJourney, type ToothJourneyEntry } from '@/features/cases/toothJour
 import { useJourneyView } from '@/features/cases/useJourneyView';
 import { Button, Input } from '@/ui/primitives';
 import type { Lang } from '../schema';
-import { OptionPicker, type OptionPickerProps } from './OptionPicker';
+import { OptionPicker, type OptionPickerProps, type PickerSuggestion } from './OptionPicker';
 import { toothName, toothText, type NumberingSystem } from './numbering';
 import { ToothStoryView } from './ToothStoryView';
 import type { QuickScope } from './QuickSelect';
+import { useUsage } from './usage';
 
 /** Teeth named in the heading of a long selection before "… +n". */
 const LIST_MAX = 8;
@@ -32,7 +33,9 @@ export interface ChartPanelProps {
   /** The option tree of the chart: the story names options with it. */
   tree: ToothOptionTree;
   /** What the picker offers (the chart's own option list, labels and pictures). */
-  picker: Omit<OptionPickerProps, 'held' | 'onToggle' | 'disabled' | 'lang'>;
+  picker: Omit<OptionPickerProps, 'held' | 'onToggle' | 'disabled' | 'lang' | 'usage' | 'teethCount' | 'suggestions'>;
+  /** Planning chart: what the findings of the selected teeth suggest (the first screen of the picker shows it). */
+  suggestions?: readonly PickerSuggestion[];
   /**
    * The option this chart applied last in this session (not kept anywhere): shown as a chip "Same as last: Crown" while the selected teeth do
    * not all hold it, so the same choice goes onto the next tooth with one tap. `label` is its name in the dentist's language.
@@ -83,12 +86,13 @@ export function usePanelHeading(teeth: readonly string[], scope: QuickScope | nu
   );
 }
 
-export function ChartPanel({ kind, teeth, lang, tree, picker, last, held, onToggle, note, canClear, onClear, stateExtra, labelledBy }: ChartPanelProps & { labelledBy?: string }) {
+export function ChartPanel({ kind, teeth, lang, tree, picker, suggestions, last, held, onToggle, note, canClear, onClear, stateExtra, labelledBy }: ChartPanelProps & { labelledBy?: string }) {
   const { t } = useTranslation();
   const ns = kind === 'plan' ? 'toothPlan' : 'widgets.teeth';
   const one = teeth.length === 1 ? teeth[0]! : null;
   const many = teeth.length > 1;
   const repeat = last && !held.includes(last.id) ? last : null;
+  const usage = useUsage(kind === 'plan' ? 'plan' : 'findings');
 
   if (!teeth.length) return null;
   return (
@@ -105,11 +109,11 @@ export function ChartPanel({ kind, teeth, lang, tree, picker, last, held, onTogg
           <span>{t('widgets.teeth.popup.sameAsLast', { name: repeat.label })}</span>
         </button>
       )}
-      <OptionPicker key={one ?? 'many'} {...picker} lang={lang} held={held} onToggle={onToggle} columns="grid-cols-2" />
+      <OptionPicker key={one ?? 'many'} {...picker} lang={lang} held={held} onToggle={onToggle} suggestions={suggestions} usage={usage} teethCount={teeth.length} columns="grid-cols-2" />
       {one && note && held.includes('other') && (
         <label className="flex flex-col gap-1 text-[13px] font-semibold text-ink-2">
           {t(`${ns}.note`)}
-          <Input value={note.value} maxLength={note.max} placeholder={t(`${ns}.notePh`)} onChange={(e) => note.onChange(e.target.value)} />
+          <Input data-tooth-note="" value={note.value} maxLength={note.max} placeholder={t(`${ns}.notePh`)} onChange={(e) => note.onChange(e.target.value)} />
         </label>
       )}
       <div className="flex justify-end">

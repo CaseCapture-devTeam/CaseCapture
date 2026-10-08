@@ -14,7 +14,7 @@ import { caseHtmlData } from '@/features/export/html';
 import { useContent } from '@/features/content/store';
 import { widgetCharts } from '../images';
 import { widgetPages } from '../slides';
-import { $, $$, click, button, mount, setupDom, unmount } from '../ui.testkit';
+import { $, $$, browseTo, click, mount, searchBox, setupDom, typeInto, unmount } from '../ui.testkit';
 import { addOwn, changeOwn, emptyMyToothOptions, retireOwn, setFirst, setHidden, type MyToothOptions } from '../toothOptionsConfig';
 import { BUILTIN_TREE } from './builtinTree';
 import { OptionPicker } from './OptionPicker';
@@ -120,38 +120,49 @@ describe('an own option in the picker and on the tooth', () => {
   function Harness({ lang = 'en' as 'en' | 'ar' }) {
     const tree = effectiveToothTree('endo');
     const [plan, setPlan] = useState<ToothPlanData>({ formatVersion: 1, teeth: {} as ToothPlanData['teeth'] });
-    const { main, more } = planItemsFor('endo', tree);
+    const { main } = planItemsFor('endo', tree);
     return (
       <div data-held={(plan.teeth['16']?.plan ?? []).join(',')} data-labels={JSON.stringify(plan.labels ?? {})}>
         <OptionPicker
           nodes={tree.plan}
           labels={plan.labels}
           lang={lang}
+          side="plan"
+          specialty="endo"
           main={main}
-          more={more}
-          last="other"
           held={plan.teeth['16']?.plan ?? []}
           onToggle={(id) => setPlan((p) => applyPlanItem(p, ['16'], id, !p.teeth['16']?.plan.includes(id), tree))}
           swatch={(id) => <i data-swatch={id} />}
-          moreLabel="More"
-          fewerLabel="Fewer"
         />
       </div>
     );
   }
 
-  it('the picker offers an own root (behind “More”), an own sub-option, and does not offer a hidden option; ticking one snapshots its name and mark', () => {
+  it('the picker offers an own root (found by search, listed in Other), an own sub-option, and does not offer a hidden option; ticking one snapshots its name and mark', () => {
     setMine(mineWith());
     mount(<Harness />);
-    click(button('More'));
-    expect($('[data-option="u_splint01"]')).toBeTruthy();
-    expect($('[data-option="whitening"]')).toBeNull(); // hidden by the dentist
+    typeInto(searchBox(), 'splint');
+    expect($('[data-result][data-option="u_splint01"]')).toBeTruthy();
+    typeInto(searchBox(), 'whitening');
+    expect($('[data-result][data-option="whitening"]')).toBeNull(); // hidden by the dentist
+    expect($('[data-group-tile]')).toBeNull();
+    typeInto(searchBox(), '');
+    browseTo(document, 'plan', 'u_splint01');
+    expect($$('[data-option]').map((b) => b.dataset.option)).toEqual(['observe', 'u_splint01', 'other']);
     click($('[data-option="u_splint01"]'));
     expect($('[data-held]')!.getAttribute('data-held')).toBe('u_splint01');
     expect(JSON.parse($('[data-labels]')!.getAttribute('data-labels')!)).toEqual({ u_splint01: { en: 'Splint', ar: 'جبيرة', mark: { badge: 'SP', color: 'violet' } } });
     // the own sub-option of a built-in root sits one level down
+    click($('[data-level-first]'));
+    click($('[data-level-first]'));
+    browseTo(document, 'plan', 'crown');
     click($('[data-option="crown"]'));
     expect($$('[data-option]').map((b) => b.dataset.option)).toContain('crown.u_gold0001');
+    // and the hidden one is not in its group either
+    click($('[data-level-first]'));
+    click($('[data-level-first]'));
+    click($('[data-group-tile="resto"]'));
+    expect($$('[data-option]').map((b) => b.dataset.option)).not.toContain('whitening');
   });
 
   it('a hidden option is still listed when the tooth holds it', () => {
@@ -160,7 +171,7 @@ describe('an own option in the picker and on the tooth', () => {
     const held = applyPlanItem({ formatVersion: 1, teeth: {} as ToothPlanData['teeth'] }, ['16'], 'whitening', true, tree);
     expect(held.teeth['16']!.plan).toEqual(['whitening']);
     function Held() {
-      return <OptionPicker nodes={tree.plan} lang="en" main={['whitening', 'crown']} held={['whitening']} onToggle={() => undefined} swatch={() => null} />;
+      return <OptionPicker nodes={tree.plan} lang="en" side="plan" specialty="endo" main={['whitening', 'crown']} held={['whitening']} onToggle={() => undefined} swatch={() => null} />;
     }
     mount(<Held />);
     expect($('[data-option="whitening"]')).toBeTruthy();

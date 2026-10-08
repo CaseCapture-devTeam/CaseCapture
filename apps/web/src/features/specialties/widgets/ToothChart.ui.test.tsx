@@ -3,11 +3,12 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import i18n from '@/i18n';
 import { getSpecialty, useEditor } from '@/app/stores';
 import { blankCase } from '@/features/cases/repo';
-import { deleteUserDb, kvGet, kvSet, openUserDb } from '@/storage/db';
+import { deleteUserDb, kvDelete, kvGet, kvSet, openUserDb } from '@/storage/db';
 import { ConfirmHost } from '@/ui/overlays';
 import { ToothChart } from './ToothChart';
 import { parseToothChart, type ToothChartData } from './teeth/model';
-import { $, $$, button, click, flush, key, mount, setupDom, typeInto, unmount } from './ui.testkit';
+import { resetUsageCache } from './teeth/usage';
+import { $, $$, browseTo, button, chooseBySearch, click, flush, key, mount, searchBox, setupDom, typeInto, unmount } from './ui.testkit';
 
 let latest: ToothChartData | undefined;
 
@@ -26,14 +27,13 @@ const optOf = (id: string, within: ParentNode) => $<HTMLButtonElement>(`[data-op
 const heading = () => ($('[data-tooth-popup] h2') ?? $('[role="dialog"] h2'))?.textContent ?? null;
 const pressed = () => teeth().filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.fdi);
 const quick = (name: string) => button(name, $('[data-quick-select]')!)!;
-/** Choose an option by name. A root with sub-options opens its level first; the chip "Just <name>" then sets the root itself. */
-const choose = (name: string, within: ParentNode = panel()) => {
-  click(button(name, within));
-  const just = button(`Just ${name}`, within);
-  if (just) {
-    click(just);
-    click(button('Back to the list', within)); // the picker stays on the level after a tap
-  }
+/** Choose an option by name from the first screen of the picker: type it into the search field and tap the best match (a root sets the root itself). */
+const choose = (name: string, within: ParentNode = panel()) => chooseBySearch(within, name);
+/** The note field of the "Other" finding. */
+const note = () => $<HTMLInputElement>('[data-tooth-note]', panel());
+/** Let the counting of what was applied finish (it runs off the main path). */
+const settleUsage = async () => {
+  for (let i = 0; i < 8; i++) await flush(10);
 };
 const mouse = (el: Element, init: MouseEventInit = {}) => act(() => void el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...init })));
 /** Ctrl + click: adds a tooth to the selection or takes it out. */
@@ -55,6 +55,9 @@ beforeEach(async () => {
   latest = undefined;
   media(wide);
   await kvSet('pref.toothNumbering', 'FDI');
+  await kvDelete('teeth.usage.findings');
+  await kvDelete('teeth.usage.plan');
+  resetUsageCache();
   await i18n.changeLanguage('en');
 });
 afterEach(() => {
@@ -106,35 +109,44 @@ describe('tooth chart', () => {
     expect(popup()).not.toBeNull(); // choosing keeps the pop-up open
     expect(latest?.teeth['16'].status).toEqual(['caries', 'crown']);
     expect(tooth('16').getAttribute('aria-label')).toBe('Tooth 16: caries, crown');
-    expect(button('Caries', panel())!.getAttribute('aria-pressed')).toBe('true');
+    expect(button('Remove Caries', panel())).toBeTruthy();
     // toggling removes
     choose('Caries');
     expect(latest?.teeth['16'].status).toEqual(['crown']);
     expect(tooth('16').getAttribute('aria-label')).toBe('Tooth 16: crown');
   });
 
-  it('offers the specialty’s findings first, every other finding behind "More findings", and a note for "other"', () => {
+  it('opens on a first screen that thinks: “Common in Endodontics” (the specialty’s first findings), a search field and Browse; a note for “other”', () => {
     mount(<Harness />);
     click(tooth('26'));
     const names = () => $$('[data-option]', panel()).map((b) => b.dataset.option);
-    expect(names()).toEqual(['pulp', 'caries', 'restoration', 'rct', 'crown', 'fractured', 'trauma', 'missing', 'other']);
+    expect(names()).toEqual(['pulp', 'caries', 'restoration', 'rct']);
+    expect($('[data-block="common"] h3', panel())!.textContent).toBe('Common in Endodontics');
     expect(optOf('pulp', panel())!.textContent).toContain('Pulp / periapical disease');
-    expect(button('More findings', panel())!.getAttribute('aria-expanded')).toBe('false');
     expect(optOf('implant', panel())).toBeNull();
-    click(button('More findings', panel()));
-    expect(button('Fewer findings', panel())!.getAttribute('aria-expanded')).toBe('true');
-    // all 24 are there once it is open: the 8 first, the 15 others, and "Other" alone on the last row
-    expect(names()).toHaveLength(24);
-    expect(names().slice(0, 8)).toEqual(['pulp', 'caries', 'restoration', 'rct', 'crown', 'fractured', 'trauma', 'missing']);
-    expect(names().slice(8, 11)).toEqual(['abutment', 'pontic', 'implant']);
-    expect(names().at(-1)).toBe('other');
-    click(button('Fewer findings', panel()));
-    expect(optOf('implant', panel())).toBeNull();
-    expect($('input', panel())).toBeNull();
-    click(button('Other (note)', panel()));
-    expect($('input', panel())).toBeTruthy();
-    typeInto($('input', panel()) as HTMLInputElement, 'cracked cusp');
+    expect(button('More findings', panel())).toBeNull(); // no long flat list any more
+    expect(searchBox(panel())!.getAttribute('placeholder')).toBe('Search a finding…');
+    expect(button('Browse all by specialty', panel())).toBeTruthy();
+    expect(note()).toBeNull();
+    chooseBySearch(panel(), 'Other (note)');
+    expect(note()).toBeTruthy();
+    typeInto(note(), 'cracked cusp');
     expect(latest!.teeth['26']).toEqual({ status: ['other'], note: 'cracked cusp' });
+  });
+
+  it('every one of the 24 findings can be reached by browsing the specialty tiles (the two bridge roots through the Bridge item)', () => {
+    mount(<Harness />);
+    click(tooth('26'));
+    click(button('Browse all by specialty', panel()));
+    const seen: string[] = [];
+    for (const tile of $$('[data-group-tile]', panel()).map((t) => t.dataset.groupTile!)) {
+      click($(`[data-group-tile="${tile}"]`, panel()));
+      for (const b of $$('[data-option]', panel())) seen.push(...(b.dataset.option === '@bridge' ? ['abutment', 'pontic'] : [b.dataset.option!]));
+      click(button('Back to specialties', panel()));
+    }
+    expect(seen).toHaveLength(24);
+    expect(new Set(seen).size).toBe(24);
+    expect(seen).toEqual(expect.arrayContaining(['caries', 'abutment', 'pontic', 'implant', 'other']));
   });
 
   it('clears one tooth', () => {
@@ -203,18 +215,19 @@ describe('tooth chart', () => {
     // every selected tooth already has it: pressing again removes it from all
     choose('Missing');
     expect(latest!.teeth['26'].status).toEqual(['caries']);
-    expect(button('Caries', panel())!.getAttribute('aria-pressed')).toBe('true');
-    expect(button('Missing', panel())!.getAttribute('aria-pressed')).toBe('false');
+    expect(button('Remove Caries', panel())).toBeTruthy();
+    expect(button('Remove Missing', panel())).toBeNull();
   });
 
   it('shows an option as held only when ALL the selected teeth hold it, and has no note box for several teeth', () => {
     mount(<Harness initial={{ teeth: { 16: { status: ['caries', 'other'], note: 'x' }, 26: { status: ['caries'] } } }} />);
     click(tooth('16'));
-    expect($('input', panel())).toBeTruthy();
+    expect(note()).toBeTruthy();
     ctrl('26');
-    expect(button('Caries', panel())!.getAttribute('aria-pressed')).toBe('true');
-    expect(button('Other (note)', panel())!.getAttribute('aria-pressed')).toBe('false');
-    expect($('input', panel())).toBeNull();
+    expect(button('Remove Caries', panel())).toBeTruthy();
+    expect(button('Remove Other (note)', panel())).toBeNull();
+    expect($('[data-block="held"] h3', panel())!.textContent).toBe('On these teeth');
+    expect(note()).toBeNull();
   });
 
   it('clears all the selected teeth in one undoable update, asking nothing', () => {
@@ -590,21 +603,20 @@ describe('tooth chart', () => {
       expect(document.activeElement).toBe(tooth('26'));
     });
 
-    it('keeps the focus on an option after choosing it', () => {
+    it('moves the keyboard with the chip after choosing it: onto its “On this tooth” chip', () => {
       mount(<Harness />);
       click(tooth('16'));
-      const chip = button('Other (note)', panel())!;
+      const chip = optOf('pulp', panel())!;
       act(() => void chip.focus());
       click(chip);
-      expect(document.activeElement).toBe(chip);
-      expect(button('Other (note)', panel())).toBe(chip);
+      expect(document.activeElement).toBe(button('Remove Pulp', panel()));
     });
 
     it('Escape closes the pop-up, keeps the teeth selected and gives the focus back to the tooth', async () => {
       mount(<Harness />);
       act(() => void tooth('26').focus());
       click(tooth('26'));
-      act(() => void button('Caries', panel())!.focus());
+      act(() => void optOf('caries', panel())!.focus());
       escape();
       await flush();
       expect(popup()).toBeNull();
@@ -630,13 +642,20 @@ describe('tooth chart', () => {
       expect(ev.defaultPrevented).toBe(false);
     });
 
-    it('Escape inside a deeper level only goes back one level; the next one closes the pop-up, the one after clears', () => {
+    it('Escape inside a deeper level only goes back one level (kinds, items, tiles, the first screen); the next one closes the pop-up, the one after clears', () => {
       mount(<Harness />);
       click(tooth('16'));
-      click(button('Caries', panel()));
+      browseTo(panel(), 'findings', 'caries');
+      click(optOf('caries', panel()));
       expect($('nav', panel())).toBeTruthy();
       escape();
       expect($('nav', panel())).toBeNull();
+      expect($('[data-picker-depth]', panel())!.getAttribute('data-picker-depth')).toBe('2'); // the items of the group
+      expect(popup()).not.toBeNull();
+      escape();
+      expect($('[data-group-tile]', panel())).toBeTruthy();
+      escape();
+      expect($('[data-picker-depth]', panel())!.getAttribute('data-picker-depth')).toBe('0');
       expect(popup()).not.toBeNull();
       escape();
       expect(popup()).toBeNull();
@@ -689,7 +708,7 @@ describe('tooth chart: the story of a tooth', () => {
     expect($('[data-story-state] > span', s)!.textContent).toBe('In progress');
     expect($('[data-story-state]', s)!.getAttribute('data-story-state')).toBe('now');
     // the story comes before the choices
-    expect(s.compareDocumentPosition($('[data-option="caries"]', panel())!) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(s.compareDocumentPosition($('[data-option="caries.deep"]', panel())!) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
   });
 
   it('says Finished when every step of the tooth is done, and Planned when only the plan is there', () => {
@@ -732,7 +751,7 @@ describe('tooth chart: the story of a tooth', () => {
     mount(<Harness initial={{ teeth: { 16: { status: ['caries'] } } }} />);
     click(tooth('16'));
     expect(story()).toBeNull();
-    expect(button('Caries', panel())).toBeTruthy(); // the choices are there all the same
+    expect(button('Remove Caries', panel())).toBeTruthy(); // the choices are there all the same
   });
 
   it('renders what the host passes for the state slot, after the state chip, for the selected tooth', () => {
@@ -768,6 +787,7 @@ describe('tooth chart: branches of an option', () => {
     mount(<Harness />);
     click(tooth('16'));
     const pop = panel();
+    browseTo(pop, 'findings', 'caries');
     click(opt('caries', pop));
     expect($('nav', pop)!.textContent).toBe('Caries');
     expect(button('Just Caries', pop)).toBeTruthy();
@@ -791,6 +811,7 @@ describe('tooth chart: branches of an option', () => {
     mount(<Harness />);
     click(tooth('16'));
     const pop = panel();
+    browseTo(pop, 'findings', 'caries');
     click(opt('caries', pop));
     click(opt('caries.surface', pop));
     click(opt('caries.surface.mesial', pop));
@@ -818,6 +839,7 @@ describe('tooth chart: branches of an option', () => {
     mount(<Harness initial={{ teeth: { 16: { status: ['caries', 'crown'] } } }} />);
     click(tooth('16'));
     const pop = panel();
+    browseTo(pop, 'findings', 'caries');
     click(opt('caries', pop));
     click(opt('caries.surface', pop));
     expect($$('nav li', pop).map((li) => li.textContent)).toEqual(['Caries', 'By surface']);
@@ -830,12 +852,14 @@ describe('tooth chart: branches of an option', () => {
     mount(<Harness specialty="surgery" />);
     click(tooth('36'));
     const sheet = panel();
+    browseTo(sheet, 'findings', 'extraction');
+    expect($('[data-option="impacted"]', sheet)).toBeTruthy(); // the items of Surgery
     click(opt('extraction', sheet));
     expect(button('Back to the list', sheet)).toBeTruthy();
     expect($('[data-option="extraction.surgical"]', sheet)).toBeTruthy();
-    expect($('[data-option="missing"]', sheet)).toBeNull();
+    expect($('[data-option="impacted"]', sheet)).toBeNull();
     click(button('Back to the list', sheet));
-    expect($('[data-option="missing"]', sheet)).toBeTruthy();
+    expect($('[data-option="impacted"]', sheet)).toBeTruthy();
     expect(latest).toBeUndefined(); // nothing was chosen on the way
     click(opt('extraction', sheet));
     click(opt('extraction.surgical', sheet));
@@ -849,6 +873,7 @@ describe('tooth chart: branches of an option', () => {
     ctrl('26');
     ctrl('36');
     const region = panel();
+    browseTo(region, 'findings', 'extraction');
     click(opt('extraction', region));
     click(opt('extraction.surgical', region));
     click(opt('extraction.surgical.cyst', region));
@@ -861,6 +886,7 @@ describe('tooth chart: branches of an option', () => {
     click(tooth('26'));
     ctrl('16');
     expect(heading()).toBe('2 teeth: 16, 26');
+    browseTo(region, 'findings', 'extraction'); // another selection: the picker starts again from its first screen
     click(opt('extraction', region));
     click(button('Just Extraction planned', region));
     expect(latest!.teeth['26'].status).toEqual(['extraction']);
@@ -868,43 +894,39 @@ describe('tooth chart: branches of an option', () => {
     expect(latest!.teeth['36'].status).toEqual(['extraction.surgical.cyst']); // not selected: untouched
   });
 
-  it('puts the specialty’s own findings first and keeps all of them in the list', () => {
+  it('puts the specialty’s own findings in “Common in …” and marks its tile first among the specialties', () => {
     mount(<Harness specialty="ortho" />);
     click(tooth('16'));
-    const ids = $$('[data-option]', panel()).map((b) => b.dataset.option);
-    expect(ids).toEqual(['malposition', 'missing', 'impacted', 'developmental', 'extraction', 'appliance', 'caries', 'restoration', 'other']);
-    click(button('More findings', panel()));
-    const all = $$('[data-option]', panel()).map((b) => b.dataset.option);
-    expect(all.slice(0, 8)).toEqual(ids.slice(0, 8));
-    expect(all).toHaveLength(24); // nothing is lost behind "More"
-    expect(all.at(-1)).toBe('other');
+    expect($('[data-block="common"] h3', panel())!.textContent).toBe('Common in Orthodontics');
+    expect($$('[data-option]', panel()).map((b) => b.dataset.option)).toEqual(['malposition', 'missing', 'impacted', 'developmental']);
+    click(button('Browse all by specialty', panel()));
+    expect($$('[data-group-tile]', panel())[0]!.dataset.groupTile).toBe('ortho');
+    expect($('[data-group-tile="ortho"]', panel())!.hasAttribute('data-case-group')).toBe(true);
   });
 
-  it('a finding that a tooth already holds is shown even when it sits behind "More findings" (and the fold stays shut on a tooth that holds none)', () => {
+  it('a finding a tooth holds is always on the tooth, in any specialty; one of another specialty is found by search', () => {
     mount(<Harness initial={{ teeth: { 16: { status: ['implant'] }, 26: { status: ['caries'] } } }} />);
     click(tooth('26'));
     expect(optOf('implant', panel())).toBeNull();
-    expect(button('More findings', panel())).toBeTruthy();
     click(tooth('16'));
-    expect(button('Fewer findings', panel())).toBeTruthy(); // opened by itself
-    expect(optOf('implant', panel())!.getAttribute('aria-pressed')).toBe('true');
-    // a new finding from behind the fold: choose it, and the picture and the chart follow
-    click(button('Fewer findings', panel()));
+    expect(optOf('implant', panel())!.getAttribute('aria-label')).toBe('Remove Implant');
     click(tooth('36'));
-    click(button('More findings', panel()));
     choose('Tooth wear');
     expect(latest!.teeth['36'].status).toEqual(['wear']);
   });
 
-  it('lists TMD’s own findings first, and a specialty with no entry (a dentist’s own template) starts with the original twelve', () => {
+  it('has no “Common in …” block for a specialty no group stands for (TMD, a dentist’s own template), and starts the tiles in the usual order', () => {
     mount(<Harness specialty="tmd" />);
     click(tooth('16'));
-    const ids = $$('[data-option]', panel()).map((b) => b.dataset.option);
-    expect(ids).toEqual(['wear', 'fractured', 'mobile', 'missing', 'malposition', 'restoration', 'crown', 'other']);
+    expect($('[data-block]', panel())).toBeNull();
+    click(button('Browse all by specialty', panel()));
+    expect($$('[data-group-tile]', panel())[0]!.dataset.groupTile).toBe('prostho');
+    expect($('[data-case-group]', panel())).toBeNull();
     unmount();
     mount(<Harness specialty="my-own-template" />);
     click(tooth('16'));
-    expect($$('[data-option]', panel()).map((b) => b.dataset.option)).toEqual(['missing', 'caries', 'restoration', 'rct', 'crown', 'abutment', 'pontic', 'implant', 'impacted', 'extraction', 'mobile', 'fractured', 'other']);
+    expect($('[data-block]', panel())).toBeNull();
+    expect(searchBox(panel())).toBeTruthy();
   });
 
   it('reads an option it does not know from the chart’s own snapshot, and lets it be removed', () => {
@@ -913,7 +935,7 @@ describe('tooth chart: branches of an option', () => {
     expect($$('text', tooth('16')).map((x) => x.textContent)).toContain('ER'); // the badge the dentist chose, drawn from the snapshot
     click(tooth('16'));
     const orphan = opt('u_abcd1234', panel());
-    expect(orphan.getAttribute('aria-pressed')).toBe('true');
+    expect(orphan.getAttribute('aria-label')).toBe('Erosion (no longer offered)');
     click(orphan);
     expect(Object.keys(latest!.teeth)).toEqual([]);
     expect(latest!.labels).toBeUndefined();
@@ -925,5 +947,178 @@ describe('tooth chart: branches of an option', () => {
     expect(tooth('16').getAttribute('aria-label')).toBe('السن 16: تسوس · عميق');
     expect($('[data-chart-summary]')!.textContent).toContain('تسوس');
     expect($$('span.block', $('[data-status="caries.deep"]')!).map((x) => x.textContent)).toEqual(['تسوس', 'عميق']);
+  });
+});
+
+describe('tooth chart: the first screen of the pop-up', () => {
+  const opt = (id: string) => $<HTMLButtonElement>(`[data-option="${id}"]`, panel())!;
+  const blockIds = (name: string) => $$('[data-option]', $(`[data-block="${name}"]`, panel())!).map((b) => b.dataset.option);
+
+  it('opens with “On this tooth” first, then “Common in …”, the search field and Browse, in that order', () => {
+    mount(<Harness initial={{ teeth: { 16: { status: ['crown'] } } }} />);
+    click(tooth('16'));
+    const parts = [$('[data-block="held"]', panel())!, $('[data-block="common"]', panel())!, searchBox(panel())!, $('[data-browse]', panel())!];
+    for (let i = 1; i < parts.length; i++) expect(parts[i - 1]!.compareDocumentPosition(parts[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(blockIds('held')).toEqual(['crown']);
+    expect(blockIds('common')).toEqual(['pulp', 'caries', 'restoration', 'rct']);
+    // taking the held one off, from the tooth
+    click(button('Remove Crown', panel()));
+    expect(latest?.teeth['16']).toBeUndefined();
+    expect($('[data-block="held"]', panel())).toBeNull();
+  });
+
+  it('“You use most” learns from what is applied (not from what is taken off) and shows it on the next tooth', async () => {
+    mount(<Harness />);
+    click(tooth('16'));
+    expect($('[data-block="used"]', panel())).toBeNull();
+    choose('Crown');
+    choose('Missing');
+    choose('Missing'); // taken off again: not counted
+    await settleUsage();
+    expect(await kvGet('teeth.usage.findings', null)).toEqual({ crown: 1, missing: 1 });
+    expect(await kvGet('teeth.usage.plan', null)).toEqual({}); // the other chart’s counter is its own (seeded empty: no cases)
+    click(tooth('26'));
+    await settleUsage();
+    expect(blockIds('used')).toEqual(['crown', 'missing']);
+    expect($('[data-block="used"] h3', panel())!.textContent).toBe('You use most');
+    click(opt('crown'));
+    expect(latest!.teeth['26'].status).toEqual(['crown']);
+    expect(blockIds('used')).toEqual(['missing']);
+  });
+
+  it('leaves out of “You use most” what the tooth holds and what “Common in …” already shows', async () => {
+    await kvSet('teeth.usage.findings', { rct: 9, implant: 5, 'crown.zirconia': 4, wear: 3, nope: 2 });
+    await kvSet('teeth.usage.plan', {});
+    mount(<Harness />);
+    click(tooth('16'));
+    await settleUsage();
+    // rct is already in “Common in Endodontics”; “nope” is not an option
+    expect(blockIds('used')).toEqual(['implant', 'crown.zirconia', 'wear']);
+    expect(opt('crown.zirconia').textContent).toBe('Crownzirconia');
+    click(opt('crown.zirconia'));
+    expect(latest!.teeth['16'].status).toEqual(['crown.zirconia']);
+  });
+
+  it('seeds “You use most” once from the cases already on the device', async () => {
+    const { db } = await import('@/storage/db');
+    await db.cases.clear();
+    const c = blankCase(getSpecialty('endo'));
+    c.widgets.teeth = { formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: { 16: { status: ['implant'] }, 26: { status: ['implant', 'wear'] } } };
+    await db.cases.add(c);
+    mount(<Harness />);
+    click(tooth('36'));
+    for (let i = 0; i < 20 && !$('[data-block="used"]', panel()); i++) await flush(30);
+    expect(blockIds('used')).toEqual(['implant', 'wear']);
+    await db.cases.clear();
+  });
+
+  it('Browse, tiles, items, kinds, and back with Escape, one level at a time', () => {
+    mount(<Harness specialty="surgery" />);
+    click(tooth('36'));
+    click(button('Browse all by specialty', panel()));
+    expect($$('[data-group-tile]', panel())[0]!.dataset.groupTile).toBe('surgery');
+    expect($('[data-group-tile="surgery"]', panel())!.getAttribute('aria-label')).toBe('Surgery, 3 items, this case’s specialty');
+    click($('[data-group-tile="surgery"]', panel()));
+    expect($$('[data-option]', panel()).map((b) => b.dataset.option)).toEqual(['impacted', 'extraction', 'trauma']);
+    click(opt('extraction'));
+    expect($('nav', panel())!.textContent).toBe('Extraction planned');
+    escape();
+    expect($('nav', panel())).toBeNull();
+    expect(opt('extraction')).toBeTruthy();
+    escape();
+    expect($('[data-group-tile]', panel())).toBeTruthy();
+    escape();
+    expect(searchBox(panel())).toBeTruthy();
+    expect($('[data-group-tile]', panel())).toBeNull();
+    expect(popup()).not.toBeNull();
+  });
+
+  it('Bridge writes the real ids (abutment, pontic), shows as held, and prints exactly as before', () => {
+    mount(<Harness specialty="prostho" />);
+    click(tooth('16'));
+    click(button('Browse all by specialty', panel()));
+    click($('[data-group-tile="prostho"]', panel()));
+    expect($$('[data-option]', panel()).map((b) => b.dataset.option)).toEqual(['crown', '@bridge', 'missing', 'wear']);
+    click(opt('@bridge'));
+    click(opt('abutment'));
+    click(button('Just Bridge abutment', panel()));
+    expect(latest!.teeth['16'].status).toEqual(['abutment']);
+    click(button('Back to the list', panel()));
+    click(opt('pontic'));
+    click(opt('pontic.conventional'));
+    expect(latest!.teeth['16'].status).toEqual(['abutment', 'pontic.conventional']);
+    expect(tooth('16').getAttribute('aria-label')).toBe('Tooth 16: bridge abutment, bridge pontic · conventional');
+    click(button('Back to the list', panel()));
+    click(button('Back to the list', panel()));
+    expect(opt('@bridge').getAttribute('aria-pressed')).toBe('true');
+    expect(opt('@bridge').textContent).toContain('abutment, pontic · conventional');
+    expect($$('[data-status]').map((li) => li.dataset.status)).toEqual(['abutment', 'pontic.conventional']);
+  });
+
+  it('several teeth: the blocks speak for all of them, a search result applies to every tooth, and a held chip takes it off all', () => {
+    mount(<Harness initial={{ teeth: { 16: { status: ['caries', 'crown'] }, 26: { status: ['crown'] } } }} />);
+    click(tooth('16'));
+    ctrl('26');
+    expect(blockIds('held')).toEqual(['crown']);
+    expect($('[data-block="held"] h3', panel())!.textContent).toBe('On these teeth');
+    choose('Missing');
+    expect(latest!.teeth['16'].status).toEqual(['missing', 'caries', 'crown']);
+    expect(latest!.teeth['26'].status).toEqual(['missing', 'crown']);
+    expect(blockIds('held')).toEqual(['missing', 'crown']);
+    click(button('Remove Missing', panel()));
+    expect(latest!.teeth['16'].status).toEqual(['caries', 'crown']);
+    expect(latest!.teeth['26'].status).toEqual(['crown']);
+  });
+
+  it('starts again from the first screen when the tooth changes, and works for the whole mouth', () => {
+    mount(<Harness />);
+    click(tooth('16'));
+    click(button('Browse all by specialty', panel()));
+    expect($('[data-picker-depth="1"]', panel())).toBeTruthy();
+    click(button('Next tooth, 15')!);
+    expect($('[data-picker-depth="0"]', panel())).toBeTruthy();
+    click(quick('Whole mouth'));
+    choose('Missing');
+    expect(Object.keys(latest!.teeth)).toHaveLength(32);
+  });
+
+  it('speaks Arabic and keeps the pop-up right to left: the blocks, the search, the tiles and the counts', async () => {
+    await i18n.changeLanguage('ar');
+    document.documentElement.dir = 'rtl';
+    mount(<Harness initial={{ teeth: { 16: { status: ['crown'] } } }} />);
+    click(tooth('16'));
+    expect(popup()!.getAttribute('dir')).toBe('rtl');
+    expect($('[data-block="held"] h3', panel())!.textContent).toBe('على هذا السن');
+    expect($('[data-block="common"] h3', panel())!.textContent).toBe('شائع في علاج الجذور');
+    expect(searchBox(panel())!.getAttribute('placeholder')).toBe('ابحث عن نتيجة…');
+    expect(button('إزالة تاج', panel())).toBeTruthy();
+    typeInto(searchBox(panel()), 'bridge'); // English words work on an Arabic screen
+    expect($$('[data-result]', panel()).map((r) => r.dataset.option)).toEqual(expect.arrayContaining(['abutment', 'pontic']));
+    typeInto(searchBox(panel()), '');
+    click(button('تصفّح الكل حسب التخصص', panel()));
+    expect($$('[data-group-tile]', panel())[0]!.dataset.groupTile).toBe('endo');
+    expect($('[data-group-tile="endo"]', panel())!.textContent).toBe('علاج الجذورعنصران');
+    expect(document.body.textContent).not.toMatch(/\{\{|widgets\.teeth|toothOptions\./);
+    document.documentElement.dir = 'ltr';
+  });
+
+  it('on a phone the same first screen lives in the bottom sheet, which scrolls inside itself, with three tiles across', () => {
+    media(() => false);
+    mount(<Harness />);
+    click(tooth('16'));
+    const sheet = $('[role="dialog"]')!;
+    expect(popup()).toBeNull();
+    expect($('[data-tooth-sheet]', sheet)).toBeTruthy();
+    expect($('[data-block="common"]', sheet)).toBeTruthy();
+    expect(searchBox(sheet)).toBeTruthy();
+    // the sheet is no taller than three quarters of the screen: its body is what scrolls
+    expect(sheet.className).toContain('max-h-[75dvh]');
+    click(button('Browse all by specialty', sheet));
+    expect($('[data-group-tile]', sheet)!.parentElement!.className).toContain('grid-cols-3');
+    // every tile is a comfortable touch target
+    expect($('[data-group-tile]', sheet)!.className).toContain('min-h-[88px]');
+    click(button('Back to suggestions', sheet));
+    chooseBySearch(sheet, 'Caries');
+    expect(latest!.teeth['16'].status).toEqual(['caries']);
   });
 });

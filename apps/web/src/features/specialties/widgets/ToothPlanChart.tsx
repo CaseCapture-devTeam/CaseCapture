@@ -10,7 +10,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Copy } from 'lucide-react';
-import { rootOf } from '@casecapture/shared';
+import { pathLabel, rootOf } from '@casecapture/shared';
 import { useEditor } from '@/app/stores';
 import { trackClinicalWidget } from '@/features/sync/caseEvents';
 import { Button, Segmented } from '@/ui/primitives';
@@ -33,6 +33,9 @@ import { pathOf } from './teeth/model';
 import { DENTITIONS, toothText, type Dentition } from './teeth/numbering';
 import { useToothTree } from './teeth/options.store';
 import { planChartContext } from './teeth/planContext';
+import type { PickerSuggestion } from './teeth/OptionPicker';
+import { suggestPlan } from './teeth/smartSuggest';
+import { recordUse } from './teeth/usage';
 import {
   clearPlanChart,
   FINDING_TO_PLAN,
@@ -128,13 +131,26 @@ export function ToothPlanChart({ value, onChange, specialty, stateExtra }: Widge
     if (!targets.length) return;
     const everyHas = targets.every((f) => plan.teeth[f]?.plan.includes(item));
     commit(applyPlanItem(plan, targets, item, !everyHas, tree));
-    if (!everyHas) setLastApplied(item);
+    if (!everyHas) {
+      setLastApplied(item);
+      recordUse('plan', item);
+    }
   };
   /** The treatments EVERY selected tooth has planned (for one tooth: its own). */
   const heldByAll = useMemo(() => {
     if (!targets.length) return [];
     return (plan.teeth[targets[0]]?.plan ?? []).filter((id) => targets.every((f) => plan.teeth[f]?.plan.includes(id)));
   }, [targets, plan]);
+  /** "Suggested for this tooth": what the findings recorded on the selected teeth lead to (only what fits every selected tooth). */
+  const suggestions = useMemo<PickerSuggestion[]>(
+    () =>
+      suggestPlan({ teeth: targets.map((f) => findings?.teeth[f]?.status ?? []), tree, held: heldByAll }).map((s) => ({
+        id: s.id,
+        reason: pathLabel(tree.findings, findings?.labels, s.because, lang),
+        ...(s.newBridge ? { label: t('toothOptions.bridge.newBridge') } : {}),
+      })),
+    [targets, findings, tree, heldByAll, lang, t],
+  );
   const clearSelected = () => {
     commit(targets.reduce((acc, f) => clearPlanTooth(acc, f), plan));
   };
@@ -151,7 +167,7 @@ export function ToothPlanChart({ value, onChange, specialty, stateExtra }: Widge
   );
   const planMarks = useMemo<MarkContext>(() => ({ tree, labels: plan.labels }), [tree, plan.labels]);
   const findingMarks = useMemo<MarkContext>(() => ({ tree, labels: findings?.labels }), [tree, findings?.labels]);
-  const { main: mainItems, more: moreItems } = useMemo(() => planItemsFor(specialty, tree), [specialty, tree]);
+  const { main: mainItems } = useMemo(() => planItemsFor(specialty, tree), [specialty, tree]);
 
   // Teeth of the findings chart marked "Extraction planned" (any kind) that are not planned as extractions yet.
   const toCopy = useMemo(() => teethWithFinding(findings, 'extraction').filter((f) => !plan.teeth[f]?.plan.some((p) => rootOf(p) === rootOf(FINDING_TO_PLAN.extraction!))), [findings, plan]);
@@ -172,15 +188,13 @@ export function ToothPlanChart({ value, onChange, specialty, stateExtra }: Widge
     () => ({
       nodes: tree.plan,
       labels: plan.labels,
+      side: 'plan',
+      specialty,
       main: mainItems,
-      more: moreItems,
-      last: 'other',
-      moreLabel: t('toothPlan.more'),
-      fewerLabel: t('toothPlan.fewer'),
       dataAttr: 'data-plan-item',
       swatch: (id) => <OcclusalSwatch side="plan" id={id} marks={planMarks} className="size-8 shrink-0" />,
     }),
-    [tree, plan.labels, mainItems, moreItems, planMarks, t],
+    [tree, plan.labels, specialty, mainItems, planMarks],
   );
 
   const lastOption = lastApplied ? { id: lastApplied, label: pick(planPathOf(tree, plan.labels, lastApplied), lang) } : undefined;
@@ -254,6 +268,7 @@ export function ToothPlanChart({ value, onChange, specialty, stateExtra }: Widge
           lang,
           tree,
           picker: pickerSpec,
+          suggestions,
           last: lastOption,
           held: heldByAll,
           onToggle: applyToSelected,
