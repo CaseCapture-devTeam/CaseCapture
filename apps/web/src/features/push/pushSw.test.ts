@@ -110,7 +110,7 @@ describe('push-sw.js: what a push says', () => {
   it('shows the app icons, the right direction and language, and one notification per case that renotifies', async () => {
     const en = load();
     await en.push(payload({ teamCaseId: 'tc-7' }));
-    expect(en.shown[0]!.options).toMatchObject({ icon: '/icon-192.png', badge: '/badge-96.png', dir: 'ltr', lang: 'en', tag: 'team-tc-7', renotify: true });
+    expect(en.shown[0]!.options).toMatchObject({ icon: '/notify-256.png', badge: '/badge-96.png', dir: 'ltr', lang: 'en', tag: 'team-tc-7', renotify: true });
     const ar = load();
     await ar.push(payload({ lang: 'ar', teamCaseId: 'tc-7' }));
     expect(ar.shown[0]!.options).toMatchObject({ dir: 'rtl', lang: 'ar', tag: 'team-tc-7', renotify: true });
@@ -286,7 +286,7 @@ describe('the script is wired into the app', () => {
   });
 
   it('shows our logo: both pictures it names are files of the app (the status-bar one is a PNG)', () => {
-    for (const name of ['icon-192.png', 'badge-96.png']) {
+    for (const name of ['notify-256.png', 'badge-96.png']) {
       expect(source).toContain(`'/${name}'`);
       const bytes = readFileSync(join(root, 'public', name));
       expect([...bytes.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
