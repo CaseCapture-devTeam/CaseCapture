@@ -21,9 +21,9 @@ const SHARED_WORDS = {
     photo: '{who} added a photo to a shared case.',
     other: '{who} was active on a shared case.',
     shared_removed: 'A shared case is no longer available to you.',
-    shared_turn: 'It is your turn on a shared case.',
-    shared_mention: '{who} mentioned you.',
-    shared_suggested: '{who} suggests adding a colleague.',
+    shared_turn: "It's your turn. {who} finished a stage on a shared case.",
+    shared_mention: '{who} mentioned you in a comment.',
+    shared_suggested: '{who} suggests adding a colleague to your case.',
   },
   ar: {
     who: (name: string) => (name ? `د. ${name}` : 'أحد الزملاء'),
@@ -36,9 +36,9 @@ const SHARED_WORDS = {
     photo: '{who} أضاف صورة إلى حالة مشتركة.',
     other: '{who} لديه نشاط في حالة مشتركة.',
     shared_removed: 'لم تعد إحدى الحالات المشتركة متاحة لك.',
-    shared_turn: 'حان دورك في حالة مشتركة.',
-    shared_mention: 'ذكرك {who}.',
-    shared_suggested: 'يقترح {who} إضافة زميل.',
+    shared_turn: 'حان دورك. {who} أنهى مرحلة في حالة مشتركة.',
+    shared_mention: 'أشار إليك {who} في تعليق.',
+    shared_suggested: 'يقترح {who} إضافة زميل إلى حالتك.',
   },
 } as const;
 

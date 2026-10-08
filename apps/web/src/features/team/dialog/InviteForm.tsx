@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Copy, Link2, MessageCircle, Plus, Share2, UserPlus, X } from 'lucide-react';
 import { TEAM_INVITE_DAYS, type DentistMatch } from '@casecapture/shared';
-import { Button, Segmented, cx } from '@/ui/primitives';
+import { Button, cx } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
 import { copyText } from '@/features/export/deliver';
 import { canWebShare, whatsappShareUrl } from '@/features/referral/logic';
@@ -11,8 +11,8 @@ import { drName } from '../names';
 import { TeamInviteError, type Invite, type InviteOptions, type TeamStore } from '../store';
 import { DentistPicker, dentistPill } from './DentistPicker';
 import { ProblemBox } from './bits';
-
-type Role = 'viewer' | 'contributor';
+import { EmailInvite } from './EmailInvite';
+import { RoleStages, type Role } from './RoleStages';
 
 const anchorBtn = cx(
   'inline-flex h-10 min-w-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-[10px] border border-line bg-surface px-4 text-sm font-semibold text-ink pointer-coarse:h-11',
@@ -85,46 +85,13 @@ export interface InviteFormProps {
   /** Opened from the Specialist field: this stage is ticked for the colleague who is picked at once. */
   stageId?: string;
   forUser?: { userId: string; name: string };
+  /** Opened from a colleague's suggestion of a dentist found by name (`forUser`) or typed as an e-mail address (`forEmail`): the suggestion is approved with the invitation. */
+  forEmail?: string;
+  suggestionId?: string;
   /** Somebody was added or a link was made: the lists under the form read again. */
   onCreated: () => void;
-}
-
-/** What the lead picks for one colleague: what they may do, and (for "Can edit") the stages they own. */
-function RoleStages({ role, setRole, owned, setOwned, stages }: { role: Role; setRole: (r: Role) => void; owned: string[]; setOwned: (f: (cur: string[]) => string[]) => void; stages: { id: string; title: string }[] }) {
-  const { t } = useTranslation();
-  return (
-    <>
-      <div className="flex flex-col gap-2">
-        <div className="text-[13px] font-semibold text-ink-2">{t('team.dialog.roleLabel')}</div>
-        <Segmented<Role>
-          value={role}
-          onChange={setRole}
-          options={[
-            { value: 'contributor', label: t('team.dialog.roleEdit') },
-            { value: 'viewer', label: t('team.dialog.roleView') },
-          ]}
-        />
-        <p className="text-[12.5px] leading-snug text-ink-3">{role === 'viewer' ? t('team.dialog.viewerHint') : t('team.dialog.contributorHint')}</p>
-      </div>
-      {role === 'contributor' && stages.length > 0 && (
-        <fieldset className="flex flex-col gap-0.5">
-          <legend className="mb-1 text-[13px] font-semibold text-ink-2">{t('team.dialog.ownsLabel')}</legend>
-          <p className="mb-1 text-[12.5px] leading-snug text-ink-3">{t('team.dialog.ownsHint')}</p>
-          {stages.map((s) => (
-            <label key={s.id} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-1 text-[14.5px] text-ink hover:bg-surface-2">
-              <input
-                type="checkbox"
-                checked={owned.includes(s.id)}
-                onChange={() => setOwned((cur) => (cur.includes(s.id) ? cur.filter((x) => x !== s.id) : [...cur, s.id]))}
-                className="size-[18px] rounded accent-[var(--accent)]"
-              />
-              <span className="min-w-0 break-words">{s.title}</span>
-            </label>
-          ))}
-        </fieldset>
-      )}
-    </>
-  );
+  /** A dentist was added by name or an invitation by e-mail went (not for a link): the dialog around the form may close. */
+  onInvited?: () => void;
 }
 
 const inviteWords = (e: unknown, name: string, t: (k: string, o?: Record<string, unknown>) => string): string => {
@@ -141,7 +108,7 @@ const inviteWords = (e: unknown, name: string, t: (k: string, o?: Record<string,
  * "Invite" adds them at once (they get a notification and find the case in Shared with me; no link). The second, folded away under "Not on CaseCapture
  * yet? Send a link", is the invite link of old: one link for one colleague, sent by WhatsApp or copied.
  */
-export function InviteForm({ store, caseId, lead, stages, stageId, forUser, onCreated }: InviteFormProps) {
+export function InviteForm({ store, caseId, lead, stages, stageId, forUser, forEmail, suggestionId, onCreated, onInvited }: InviteFormProps) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language === 'ar' ? 'ar' : 'en';
   /* ---- way 1: a dentist on CaseCapture ---- */
@@ -166,12 +133,13 @@ export function InviteForm({ store, caseId, lead, stages, stageId, forUser, onCr
     setAdding(true);
     setProblem(null);
     try {
-      await store.inviteDentist(caseId, { userId: picked.id, name: picked.name, role, stageIds: role === 'contributor' ? owned : [] });
+      await store.inviteDentist(caseId, { userId: picked.id, name: picked.name, role, stageIds: role === 'contributor' ? owned : [], ...(suggestionId ? { suggestionId } : {}) });
       toast(t('team.dialog.added', { name: picked.name }), { tone: 'ok' });
       setPicked(null);
       setOwned([]);
       setRole('contributor');
       onCreated();
+      onInvited?.();
     } catch (e) {
       setProblem({ words: inviteWords(e, picked.name, t), retry: !(e instanceof TeamInviteError) || e.why === 'offline' || e.why === 'error' });
     } finally {
@@ -249,6 +217,19 @@ export function InviteForm({ store, caseId, lead, stages, stageId, forUser, onCr
       ) : (
         <DentistPicker onPick={pick} />
       )}
+
+      <EmailInvite
+        store={store}
+        caseId={caseId}
+        stages={stages}
+        stageId={stageId}
+        {...(forEmail ? { initialEmail: forEmail } : {})}
+        {...(suggestionId ? { suggestionId } : {})}
+        onCreated={() => {
+          onCreated();
+          onInvited?.();
+        }}
+      />
 
       <details className="mt-1 border-t border-line pt-3" data-testid="team-link-way">
         <summary className="flex min-h-11 cursor-pointer select-none items-center gap-2 rounded-lg text-[14px] font-semibold text-ink-2 hover:text-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent/30">

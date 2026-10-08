@@ -1,4 +1,4 @@
-import type { TeamBlobDto, TeamCaseDto, TeamEntryDto, TeamEntryKind, TeamInviteDto, TeamMemberDto, TeamNeedsBox, TeamRole } from '@casecapture/shared';
+import type { TeamBlobDto, TeamCaseDto, TeamEmailInviteDto, TeamEntryDto, TeamEntryKind, TeamInviteDto, TeamMemberDto, TeamMySuggestion, TeamNeedsBox, TeamRole, TeamSuggestionDto } from '@casecapture/shared';
 import type { TeamApi } from './api';
 import { openJson } from './crypto';
 import { acceptJournal, type Author, type JournalEntry, type TeamMember } from './journal';
@@ -69,6 +69,10 @@ export interface Pulled {
   /** The lead's view only. */
   blobs?: TeamBlobDto[];
   invites?: TeamInviteDto[];
+  /** Round 7 (absent on an older server): the lead's open colleague suggestions, a member's own suggestions, the lead's live invitations by e-mail. */
+  suggestions?: TeamSuggestionDto[];
+  mySuggestions?: TeamMySuggestion[];
+  emailInvites?: TeamEmailInviteDto[];
 }
 
 const MAX_PAGES = 200;
@@ -96,7 +100,19 @@ export async function pullCase(api: TeamApi, id: string, key: CryptoKey, cached?
     roster,
   );
   const lastSeq = Math.max(cached?.lastSeq ?? 0, ...fresh.map((r) => r.seq), 0);
-  return { dto: last.case, role: last.role, roster, rows, lastSeq, ...(last.needsBoxes ? { needsBoxes: last.needsBoxes } : {}), ...(last.blobs ? { blobs: last.blobs } : {}), ...(last.invites ? { invites: last.invites } : {}) };
+  return {
+    dto: last.case,
+    role: last.role,
+    roster,
+    rows,
+    lastSeq,
+    ...(last.needsBoxes ? { needsBoxes: last.needsBoxes } : {}),
+    ...(last.blobs ? { blobs: last.blobs } : {}),
+    ...(last.invites ? { invites: last.invites } : {}),
+    ...(last.suggestions ? { suggestions: last.suggestions } : {}),
+    ...(last.mySuggestions ? { mySuggestions: last.mySuggestions } : {}),
+    ...(last.emailInvites ? { emailInvites: last.emailInvites } : {}),
+  };
 }
 
 /* ------------------------------ the roster as journal entries ------------------------------ */

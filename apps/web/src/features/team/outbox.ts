@@ -20,10 +20,22 @@ export interface QueuedEntry {
   data: string;
   /** ms epoch the entry was written on this device (orders the queue). */
   at: number;
+  /** A comment's @mentions (account ids) and its stage: sent beside the ciphertext, never inside any readable text. */
+  mentions?: string[];
+  stageId?: string;
 }
 
 export async function enqueue(entry: QueuedEntry): Promise<void> {
-  await db.teamOutbox.put({ id: entry.id, teamCaseId: entry.teamCaseId, kind: entry.kind, data: entry.data, at: entry.at, attempts: 0, lastError: null });
+  await db.teamOutbox.put({
+    id: entry.id,
+    teamCaseId: entry.teamCaseId,
+    kind: entry.kind,
+    data: entry.data,
+    at: entry.at,
+    attempts: 0,
+    lastError: null,
+    ...(entry.mentions?.length ? { mentions: entry.mentions, ...(entry.stageId ? { stageId: entry.stageId } : {}) } : {}),
+  });
 }
 
 export async function removeQueued(id: string): Promise<void> {
@@ -54,6 +66,27 @@ function definitive(e: unknown): boolean {
   return e.status === 429 && e.code === TEAM_ERROR.entryLimit;
 }
 
+/**
+ * Send one waiting entry. A comment that carries @mentions is refused with 422 when a mentioned colleague has left the case in the meantime: the comment
+ * itself is worth more than the bell notice, so it is sent once more without the mentions.
+ */
+async function send(api: TeamApi, row: TeamOutboxRow): Promise<void> {
+  const base = { id: row.id, kind: row.kind as never, data: row.data as string };
+  if (!row.mentions?.length) {
+    await api.appendEntry(row.teamCaseId, base);
+    return;
+  }
+  try {
+    await api.appendEntry(row.teamCaseId, { ...base, mentions: row.mentions, ...(row.stageId ? { stageId: row.stageId } : {}) });
+  } catch (e) {
+    if (isApiError(e) && e.status === 422) {
+      await api.appendEntry(row.teamCaseId, base);
+      return;
+    }
+    throw e;
+  }
+}
+
 let chain: Promise<unknown> = Promise.resolve();
 
 /**
@@ -81,7 +114,7 @@ async function flushNow(api: TeamApi, teamCaseId?: string): Promise<FlushResult>
       continue;
     }
     try {
-      await api.appendEntry(row.teamCaseId, { id: row.id, kind: row.kind as never, data: row.data });
+      await send(api, row);
       await db.teamOutbox.delete(row.id);
       out.sent++;
     } catch (e) {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useLiveQuery } from 'dexie-react-hooks';
+import type { TeamEmailInviteDto } from '@casecapture/shared';
 import { CircleCheck, CloudOff, LoaderCircle, RotateCw, ShieldAlert, TriangleAlert, Users } from 'lucide-react';
 import { getSpecialty } from '@/app/stores';
 import type { CaseRecord } from '@/domain/types';
@@ -51,6 +52,13 @@ export interface InviteDialogProps {
   /** Opened from the Specialist field: this colleague is picked at once for "Invite a dentist on CaseCapture", with `stageId` ticked. */
   forUser?: { userId: string; name: string };
   stageId?: string;
+  /** Round 7, "Approve" on a colleague's suggestion: the dentist's name (`forUser`) or the typed address (`forEmail`) is filled in, and the invitation approves this suggestion. */
+  forEmail?: string;
+  suggestionId?: string;
+  /** A suggestion's words for the top of the dialog ("Dr Nour suggested Dr Sara Adel. Choose what they may do, then invite them."). */
+  note?: string;
+  /** The colleague was added (by name) or the invitation by e-mail went: the caller closes the dialog and refreshes. */
+  onInvited?: () => void;
 }
 
 /**
@@ -58,7 +66,7 @@ export interface InviteDialogProps {
  * the shared copy is doing, the two switches, a new invite link, the links waiting, the colleagues, and "Stop sharing". Nothing readable about the case or
  * the patient reaches the server (the engine under it seals everything), and the invite link, which carries the key, is shown only here.
  */
-export function InviteDialog({ open, onOpenChange, c, forUser, stageId }: InviteDialogProps) {
+export function InviteDialog({ open, onOpenChange, c, forUser, stageId, forEmail, suggestionId, note, onInvited }: InviteDialogProps) {
   const { t, i18n } = useTranslation();
   const store = useTeamStore();
   const viewer = useViewer();
@@ -137,12 +145,14 @@ export function InviteDialog({ open, onOpenChange, c, forUser, stageId }: Invite
   const stageList = useMemo(() => stages.map((s) => ({ id: s.id, title: s.title })), [stages]);
   const [members, setMembers] = useState<Loadable<TeamMember[]>>('loading');
   const [invites, setInvites] = useState<Loadable<Invite[]>>('loading');
+  const [emailInvites, setEmailInvites] = useState<Loadable<TeamEmailInviteDto[]>>('loading');
   const [busyMember, setBusyMember] = useState<string | null>(null);
   const [optionBusy, setOptionBusy] = useState(false);
 
   const loadPeople = useCallback(() => {
     store.listMembers(c.id).then(setMembers, () => setMembers('error'));
     store.listInvites(c.id).then(setInvites, () => setInvites('error'));
+    store.listEmailInvites(c.id).then(setEmailInvites, () => setEmailInvites('error'));
   }, [store, c.id]);
   const hubOn = open && mode === 'hub';
   useEffect(() => {
@@ -234,6 +244,15 @@ export function InviteDialog({ open, onOpenChange, c, forUser, stageId }: Invite
       toast(t('team.dialog.revoked'), { tone: 'ok' });
     } catch {
       toast(t('team.error.write'), { tone: 'error' });
+    }
+  };
+  const cancelEmailInvite = async (i: TeamEmailInviteDto) => {
+    try {
+      await store.revokeEmailInvite(c.id, i.id);
+      setEmailInvites((cur2) => (Array.isArray(cur2) ? cur2.filter((x) => x.id !== i.id) : cur2));
+      toast(t('team.net.email.cancelled'), { tone: 'ok' });
+    } catch {
+      toast(t('team.net.email.cancelError'), { tone: 'error' });
     }
   };
   const stop = async () => {
@@ -391,9 +410,35 @@ export function InviteDialog({ open, onOpenChange, c, forUser, stageId }: Invite
             <Users className="size-4" aria-hidden />
             {chip && chip.unread > 0 ? t('team.dialog.openTeamNews', { count: chip.unread }) : t('team.dialog.openTeam')}
           </Link>
-          <InviteForm store={store} caseId={c.id} lead={lead} stages={stageList} stageId={stageId} forUser={forUser} onCreated={loadPeople} />
+          {note && (
+            <p className="rounded-xl bg-accent-soft px-3.5 py-2.5 text-[13.5px] leading-snug text-ink" data-testid="team-approve-note">
+              {note}
+            </p>
+          )}
+          <InviteForm
+            store={store}
+            caseId={c.id}
+            lead={lead}
+            stages={stageList}
+            stageId={stageId}
+            forUser={forUser}
+            {...(forEmail ? { forEmail } : {})}
+            {...(suggestionId ? { suggestionId } : {})}
+            onCreated={loadPeople}
+            {...(onInvited ? { onInvited } : {})}
+          />
           <PendingLinks invites={invites} reload={loadPeople} onCopy={(i) => void copyInvite(i)} onRevoke={(i) => void revokeInvite(i)} />
-          <MemberList members={members} reload={loadPeople} stages={stageList} busyId={busyMember} onRole={(m, r) => void changeRole(m, r)} onStages={changeStages} onRemove={(m) => void removeMember(m)} />
+          <MemberList
+            members={members}
+            reload={loadPeople}
+            stages={stageList}
+            busyId={busyMember}
+            onRole={(m, r) => void changeRole(m, r)}
+            onStages={changeStages}
+            onRemove={(m) => void removeMember(m)}
+            emailInvites={emailInvites}
+            onCancelEmail={(i) => void cancelEmailInvite(i)}
+          />
           <section aria-labelledby="team-options-h" className="flex flex-col gap-3">
             <h3 id="team-options-h" className="text-[15px] font-bold text-ink">
               {t('team.dialog.optionsTitle')}

@@ -228,3 +228,26 @@ describe('Arabic sentences', () => {
     expect(texts(rows)[0]).toMatch(/^Dr\. Omar أضاف صورة إلى/);
   });
 });
+
+describe('activityFeed: a comment that @mentions the viewer (round 7)', () => {
+  it('says "mentioned you" for a comment that names the viewer, and the usual sentence for the others', () => {
+    const rows = feed([
+      e(SARA, NOW - 3 * HOUR, { type: 'comment', stageId: 'p:2', text: 'Please look, @Dr. Me, the cone is short.' }),
+      e(OMAR, NOW - 2 * HOUR, { type: 'comment', stageId: 'p:2', text: 'Thanks @Dr. Sara for the note.' }),
+      e(OMAR, NOW - HOUR, { type: 'comment', stageId: 'p:2', text: 'Nothing to add' }),
+    ]);
+    const comments = texts(rows).filter((x) => /Dr\. (Sara|Omar)/.test(x) && !x.includes('joined'));
+    expect(comments).toEqual(['Dr. Omar commented on Obturation & restore: “Nothing to add”', 'Dr. Omar commented on Obturation & restore: “Thanks @Dr. Sara for the note.”', 'Dr. Sara mentioned you in Obturation & restore: “Please look, @Dr. Me, the cone is short.”']);
+  });
+
+  it('never says it of the viewer\'s own comment, and reads in Arabic', async () => {
+    const own = feed([e(ME, NOW - HOUR, { type: 'comment', stageId: 'p:2', text: 'Note to self @Dr. Me' })]);
+    expect(texts(own).some((x) => x.includes('mentioned you'))).toBe(false);
+    await i18n.changeLanguage('ar');
+    const ar = feed([e(SARA, NOW - HOUR, { type: 'comment', stageId: 'p:2', text: 'انظر @د. Dr. Me' })]);
+    // the Arabic form of the title is a mention too
+    expect(texts(ar).some((x) => x.includes('أشار إليك في'))).toBe(true);
+    const ar2 = feed([e(SARA, NOW - HOUR, { type: 'comment', stageId: 'p:2', text: 'انظر @Dr. Me من فضلك' })]);
+    expect(texts(ar2).some((x) => x.includes('أشار إليك في'))).toBe(true);
+  });
+});

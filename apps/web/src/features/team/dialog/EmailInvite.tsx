@@ -1,0 +1,168 @@
+import { useId, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { CircleCheck, Mail, Send } from 'lucide-react';
+import { isEmail } from '@casecapture/shared';
+import { Button, Input, cx } from '@/ui/primitives';
+import { TeamInviteError, type TeamStore } from '../store';
+import { ProblemBox } from './bits';
+import { RoleStages, type Role } from './RoleStages';
+
+export interface EmailInviteProps {
+  store: TeamStore;
+  caseId: string;
+  stages: { id: string; title: string }[];
+  /** Opened from a colleague's suggestion: this address is filled in, the way opens at once, and the suggestion is approved with the invitation. */
+  initialEmail?: string;
+  suggestionId?: string;
+  /** Opened from the Specialist field: this stage is ticked. */
+  stageId?: string;
+  /** An invitation went: the lists under the form read again. */
+  onCreated: () => void;
+}
+
+/** The screen's words for a refusal. */
+const wordsOf = (e: unknown, t: (k: string) => string): { words: string; retry: boolean } => {
+  const why = e instanceof TeamInviteError ? e.why : 'error';
+  if (why === 'email_full') return { words: t('team.net.email.full'), retry: false };
+  if (why === 'email_daily') return { words: t('team.net.email.daily'), retry: false };
+  if (why === 'full') return { words: t('team.dialog.addFull'), retry: false };
+  if (why === 'offline') return { words: t('team.net.email.offline'), retry: true };
+  return { words: t('team.net.email.error'), retry: true };
+};
+
+/**
+ * "Invite by e-mail": the third way to bring a colleague in, for a dentist who may not be on CaseCapture yet. An address, what they may do and which stages they
+ * own, and "Send invitation". The server's answer is always the same, so this screen says the same sentence whether or not the address has an account (it cannot
+ * know). The e-mail carries the lead's name, never the case key or anything about the patient.
+ */
+export function EmailInvite({ store, caseId, stages, initialEmail, suggestionId, stageId, onCreated }: EmailInviteProps) {
+  const { t } = useTranslation();
+  const id = useId();
+  const [email, setEmail] = useState(initialEmail ?? '');
+  const [role, setRole] = useState<Role>('contributor');
+  const [owned, setOwned] = useState<string[]>(stageId ? [stageId] : []);
+  const [sending, setSending] = useState(false);
+  const [problem, setProblem] = useState<{ words: string; retry: boolean } | null>(null);
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [checked, setChecked] = useState(false);
+  // The form is drawn only while the way is open (a folded way holds no fields at all).
+  const [shown, setShown] = useState(!!initialEmail);
+
+  const clean = email.trim().toLowerCase();
+  const valid = isEmail(clean);
+  const showInvalid = checked && !valid;
+
+  const send = async () => {
+    if (sending) return;
+    setChecked(true);
+    if (!valid) return;
+    setSending(true);
+    setProblem(null);
+    try {
+      await store.inviteByEmail(caseId, {
+        email: clean,
+        role,
+        stageIds: role === 'contributor' ? owned : [],
+        ...(suggestionId ? { suggestionId } : {}),
+      });
+      setSentTo(clean);
+      setEmail('');
+      setOwned([]);
+      setRole('contributor');
+      setChecked(false);
+      onCreated();
+    } catch (e) {
+      setProblem(wordsOf(e, t as (k: string) => string));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <details
+      className="mt-1 border-t border-line pt-3"
+      data-testid="team-email-way"
+      open={!!initialEmail}
+      onToggle={(e) => setShown(e.currentTarget.open)}
+    >
+      <summary className="flex min-h-11 cursor-pointer select-none items-center gap-2 rounded-lg text-[14px] font-semibold text-ink-2 hover:text-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent/30">
+        <Mail className="size-4" aria-hidden />
+        {t('team.net.email.way')}
+      </summary>
+      {shown && (
+        <div className="flex flex-col gap-3 pt-2">
+          <p className="text-[12.5px] leading-snug text-ink-3">{t('team.net.email.hint')}</p>
+          {sentTo && (
+            <div
+              role="status"
+              className="flex items-start gap-2 rounded-xl bg-ok-soft px-3.5 py-2.5 text-[13.5px] leading-snug text-ink"
+              data-testid="team-email-sent"
+            >
+              <CircleCheck className="mt-0.5 size-4 shrink-0 text-ok" aria-hidden />
+              <span>{t('team.net.email.sent', { email: sentTo, interpolation: { escapeValue: false } })}</span>
+            </div>
+          )}
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={`${id}-email`} className="text-[13px] font-semibold text-ink-2">
+              {t('team.net.email.label')}
+            </label>
+            <Input
+              id={`${id}-email`}
+              type="email"
+              inputMode="email"
+              dir="ltr"
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              maxLength={254}
+              value={email}
+              aria-invalid={showInvalid}
+              aria-describedby={showInvalid ? `${id}-bad` : undefined}
+              data-testid="team-email-input"
+              className={cx('text-start', showInvalid && 'border-danger')}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                setProblem(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  void send();
+                }
+              }}
+            />
+            {showInvalid && (
+              <p id={`${id}-bad`} role="alert" className="text-[12.5px] leading-snug text-danger" data-testid="team-email-invalid">
+                {t('team.net.email.invalid')}
+              </p>
+            )}
+          </div>
+          <RoleStages role={role} setRole={setRole} owned={owned} setOwned={setOwned} stages={stages} />
+          <p className="text-[12.5px] leading-snug text-ink-3" data-testid="team-email-new-hint">
+            {t('team.net.email.newHint')}
+          </p>
+          {problem && (
+            <ProblemBox
+              onRetry={problem.retry ? () => void send() : undefined}
+              retryLabel={t('team.dialog.retry')}
+              testId="team-email-problem"
+            >
+              {problem.words}
+            </ProblemBox>
+          )}
+          <div>
+            <Button
+              variant="primary"
+              loading={sending}
+              icon={<Send className="size-4 rtl:-scale-x-100" aria-hidden />}
+              onClick={() => void send()}
+              data-testid="team-email-send"
+            >
+              {t('team.net.email.send')}
+            </Button>
+          </div>
+        </div>
+      )}
+    </details>
+  );
+}

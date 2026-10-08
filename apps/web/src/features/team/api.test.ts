@@ -211,3 +211,61 @@ describe('the account lock calls', () => {
     await deleteUserDb('api-test-3');
   });
 });
+
+describe('the round-7 calls (the team as a network)', () => {
+  const SID = '00000000-0000-4000-8000-000000000007';
+
+  it('POST /team-cases/:id/turn names only account ids, and resolves how many were told', async () => {
+    answer = () => json(200, { notified: 2 });
+    expect(await teamApi.turn(ID, [USER, 'x'.padStart(36, 'y')])).toBe(2);
+    expect(seen[0]).toMatchObject({ url: `/v1/team-cases/${ID}/turn`, method: 'POST' });
+    expect(JSON.parse(seen[0]!.body!)).toEqual({ userIds: [USER, 'x'.padStart(36, 'y')] });
+    answer = () => json(200, {});
+    expect(await teamApi.turn(ID, [USER])).toBe(0);
+    await expect(teamApi.turn('../x', [USER])).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('POST /team-cases/:id/suggestions with an account or an e-mail, resolving the suggestion id', async () => {
+    answer = () => json(201, { id: SID });
+    expect(await teamApi.suggest(ID, { userId: USER })).toBe(SID);
+    expect(await teamApi.suggest(ID, { email: 'a@b.co' })).toBe(SID);
+    expect(seen.map((s) => [s.url, s.method])).toEqual([[`/v1/team-cases/${ID}/suggestions`, 'POST'], [`/v1/team-cases/${ID}/suggestions`, 'POST']]);
+    expect(JSON.parse(seen[0]!.body!)).toEqual({ userId: USER });
+    expect(JSON.parse(seen[1]!.body!)).toEqual({ email: 'a@b.co' });
+    answer = () => json(201, {});
+    await expect(teamApi.suggest(ID, { userId: USER })).rejects.toMatchObject({ status: 502 });
+  });
+
+  it('keeps the error code of a refused suggestion (409 exists, 429 full)', async () => {
+    answer = () => json(409, { error: { code: 'team_suggestion_exists', message: 'x' } });
+    await expect(teamApi.suggest(ID, { userId: USER })).rejects.toMatchObject({ status: 409, code: 'team_suggestion_exists' });
+    answer = () => json(429, { error: { code: 'team_suggestions_full', message: 'x' } });
+    await expect(teamApi.suggest(ID, { userId: USER })).rejects.toMatchObject({ status: 429, code: 'team_suggestions_full' });
+  });
+
+  it('POST …/suggestions/:sid/decline and DELETE …/email-invites/:iid (a path never takes anything but a UUID)', async () => {
+    answer = () => json(200, { ok: true });
+    await teamApi.declineSuggestion(ID, SID);
+    await teamApi.revokeEmailInvite(ID, SID);
+    expect(seen.map((s) => [s.url, s.method])).toEqual([
+      [`/v1/team-cases/${ID}/suggestions/${SID}/decline`, 'POST'],
+      [`/v1/team-cases/${ID}/email-invites/${SID}`, 'DELETE'],
+    ]);
+    await expect(teamApi.declineSuggestion(ID, '../x')).rejects.toMatchObject({ status: 404 });
+    await expect(teamApi.revokeEmailInvite(ID, 'abc')).rejects.toMatchObject({ status: 404 });
+    expect(seen).toHaveLength(2);
+  });
+
+  it('POST …/email-invites carries the address, the role and the SEALED stages, and nothing else', async () => {
+    answer = () => json(200, { sent: true });
+    await teamApi.inviteByEmail(ID, { email: 'a@b.co', role: 'contributor', stageGrant: 'Q0NTMa'.padEnd(60, 'A'), suggestionId: SID });
+    expect(seen[0]).toMatchObject({ url: `/v1/team-cases/${ID}/email-invites`, method: 'POST' });
+    expect(Object.keys(JSON.parse(seen[0]!.body!)).sort()).toEqual(['email', 'role', 'stageGrant', 'suggestionId']);
+  });
+
+  it('an entry may carry its mentions and stage beside the ciphertext', async () => {
+    answer = () => json(201, { seq: 1 });
+    await teamApi.appendEntry(ID, { id: 'AAAAAAAAAAAA', kind: 'comment', data: 'x'.repeat(60), mentions: [USER], stageId: 'p:1' });
+    expect(JSON.parse(seen[0]!.body!)).toMatchObject({ mentions: [USER], stageId: 'p:1' });
+  });
+});

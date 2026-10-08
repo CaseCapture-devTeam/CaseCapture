@@ -6,6 +6,7 @@ import { applyDecision, makeEntry, mergeJournals, teamView, type Author, type En
 import { TeamLocked, TeamNotFound, type SharedCase, type SharedCaseSummary, type TeamStore } from './store';
 import { useTeamNudge } from './cache';
 import { ServerTeamStore } from './serverStore';
+import { announceTurn, stageCompletedBy } from './turn';
 
 /** Where the team screens get their data: the real store of the signed-in dentist, unless `setTeamStore` plugs another in (what the tests do, with the sample store). */
 let override: TeamStore | null = null;
@@ -64,7 +65,10 @@ export interface SharedCaseApi {
   view: TeamView | null;
   viewer: Author;
   reload: () => void;
-  /** Write an entry of the viewer's own: shown at once, taken back (with a message) when it could not be saved. */
+  /**
+   * Write an entry of the viewer's own: shown at once, taken back (with a message) when it could not be saved. A comment draft may carry `mentions` (account ids):
+   * they travel beside the sealed entry, never inside the entry's own words. A tick that finishes a stage tells the colleagues who are next (quietly, once).
+   */
   write: (draft: EntryDraft) => Promise<boolean>;
   /** The lead decides on a suggestion; when accepted, the case itself is changed on this device. */
   decide: (proposal: ProposalView, decision: 'accepted' | 'declined', note?: string) => Promise<boolean>;
@@ -137,11 +141,19 @@ export function useSharedCase(id: string, since?: number): SharedCaseApi {
 
   const write = useCallback(
     async (draft: EntryDraft): Promise<boolean> => {
-      const entry: JournalEntry = makeEntry(viewer, draft);
+      // The mentions are not part of the entry (they are ids for the server's bell notices); the entry is what everyone reads.
+      const { mentions, ...plain } = draft as EntryDraft & { mentions?: string[] };
+      const entry: JournalEntry = makeEntry(viewer, plain as EntryDraft);
+      const before = stateRef.current;
       mine.current.set(entry.id, entry);
       patch((c) => ({ ...c, journals: [...c.journals, [entry]] }));
       try {
-        await store.append(id, entry);
+        await store.append(id, entry, mentions?.length ? { mentions } : undefined);
+        // A tick that finished a stage: the colleagues who are next hear about it. Fire and forget; it never blocks, toasts or fails the tick.
+        if (before.kind === 'ready') {
+          const done = stageCompletedBy(before.data, entry, viewer.userId);
+          if (done) void announceTurn(store, id, done.stageId, done.recipients);
+        }
         return true;
       } catch {
         mine.current.delete(entry.id);

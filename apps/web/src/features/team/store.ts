@@ -7,6 +7,7 @@
  * (`isDeviceOnlyKey`). Nothing here leaves the device, and no real screen ever shows it.
  */
 
+import type { TeamEmailInviteDto, TeamMySuggestion, TeamSuggestionDto } from '@casecapture/shared';
 import { getSpecialty } from '@/app/stores';
 import type { CaseRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
@@ -67,6 +68,12 @@ export interface SharedCase {
   endsAt: number | null;
   /** ms epoch the viewer last opened this case before now (0 / missing: never): what the screens pass to `teamView` as `since` to show what is new. */
   seenAt?: number;
+  /** Round 7, LEAD only: the colleague suggestions that wait for an answer (absent on an older server = none). */
+  suggestions?: TeamSuggestionDto[];
+  /** Round 7, a MEMBER: what the viewer suggested and where it stands (absent = none). */
+  mySuggestions?: TeamMySuggestion[];
+  /** Round 7, LEAD only: the invitations by e-mail that still wait (absent = none). */
+  emailInvites?: TeamEmailInviteDto[];
 }
 
 /** The same, before the viewer's own entries are added (what a seed file holds); the sample store fills in the rest. */
@@ -124,6 +131,18 @@ export interface DentistInvite {
   role: 'viewer' | 'contributor';
   /** The stages the colleague owns (a contributor only). */
   stageIds: string[];
+  /** Round 7: the colleague suggestion this approves (the server marks it approved in the same step). */
+  suggestionId?: string;
+}
+
+/** An invitation by e-mail (`TeamStore.inviteByEmail`). */
+export interface EmailInvite {
+  email: string;
+  role: 'viewer' | 'contributor';
+  /** The stages the colleague owns (a contributor only). */
+  stageIds: string[];
+  /** The colleague suggestion this approves. */
+  suggestionId?: string;
 }
 
 export interface Invite {
@@ -162,9 +181,17 @@ export class TeamNotFound extends Error {
 
 /** Why adding a dentist by name did not work, in the screen's words: already on the case, not a dentist who can be added, the case is full, no connection, or something else. */
 export class TeamInviteError extends Error {
-  constructor(readonly why: 'exists' | 'not_dentist' | 'full' | 'offline' | 'error') {
+  constructor(readonly why: 'exists' | 'not_dentist' | 'full' | 'offline' | 'error' | 'email_full' | 'email_daily') {
     super(`Invite failed: ${why}`);
     this.name = 'TeamInviteError';
+  }
+}
+
+/** Why a colleague suggestion did not go: that colleague is already suggested or on the case, the case holds too many open suggestions, no connection, or something else. */
+export class TeamSuggestError extends Error {
+  constructor(readonly why: 'exists' | 'full' | 'offline' | 'error') {
+    super(`Suggestion failed: ${why}`);
+    this.name = 'TeamSuggestError';
   }
 }
 
@@ -182,7 +209,7 @@ export interface TeamStore {
   /** Throws `TeamNotFound`; throws `TeamLocked` when this device has no key for the case. */
   open(id: string): Promise<SharedCase>;
   /** Adds one entry to the VIEWER'S OWN journal (throws when the entry is by someone else). */
-  append(id: string, entry: JournalEntry): Promise<void>;
+  append(id: string, entry: JournalEntry, extra?: { mentions?: string[] }): Promise<void>;
   /**
    * The lead accepted a suggestion (throws unless the viewer is the lead): the change is applied to the lead's REAL local case, then published.
    * (It replaces `saveBody` on purpose: with a real store the shared body is a sanitised copy, and writing it back would wipe the lead's real case.)
@@ -205,6 +232,18 @@ export interface TeamStore {
    * of their devices (a box only that device can open); a dentist with no device yet gets theirs later. Throws `TeamInviteError` / `TeamNotFound`.
    */
   inviteDentist(caseId: string, opts: DentistInvite): Promise<TeamMember>;
+  /** Round 7: invite a dentist by e-mail (with or without an account). The screen never learns whether the address has an account. Throws `TeamInviteError` (`email_full` / `email_daily` / `offline` / `error`) or `TeamNotFound`. */
+  inviteByEmail(caseId: string, opts: EmailInvite): Promise<void>;
+  /** The invitations by e-mail of a case the viewer leads that still wait. */
+  listEmailInvites(caseId: string): Promise<TeamEmailInviteDto[]>;
+  /** Cancel one invitation by e-mail. */
+  revokeEmailInvite(caseId: string, inviteId: string): Promise<void>;
+  /** Round 7 (the TEAM case id): tell these colleagues it is their turn. Fire and forget: never throws; resolves whether the server took it. */
+  turn(id: string, userIds: string[]): Promise<boolean>;
+  /** Round 7 (the TEAM case id): a member suggests a colleague, by account or by e-mail. Resolves the suggestion's id. Throws `TeamSuggestError`. */
+  suggest(id: string, target: { userId: string } | { email: string }): Promise<string>;
+  /** Round 7 (the TEAM case id): the lead declines a suggestion. */
+  declineSuggestion(id: string, suggestionId: string): Promise<void>;
   /** The invite links of a case the viewer leads that can still be used. */
   listInvites(caseId: string): Promise<Invite[]>;
   revokeInvite(caseId: string, inviteId: string): Promise<void>;
@@ -301,6 +340,8 @@ export class SampleTeamStore implements TeamStore {
   private readonly rows = new Map<string, Row>();
   private loaded = false;
   private readonly started: number;
+  /** What the viewer suggested in this session (the made-up cases keep it in memory only). */
+  private readonly mySuggested: TeamMySuggestion[] = [];
 
   constructor(
     private readonly viewer: Author,
@@ -353,6 +394,7 @@ export class SampleTeamStore implements TeamStore {
       allowExport: true,
       showPatient: false,
       endsAt: null,
+      ...(this.mySuggested.length ? { mySuggestions: this.mySuggested.map((x) => ({ ...x })) } : {}),
     };
   }
 
@@ -366,7 +408,7 @@ export class SampleTeamStore implements TeamStore {
     return this.build(id);
   }
 
-  async append(id: string, entry: JournalEntry): Promise<void> {
+  async append(id: string, entry: JournalEntry, _extra?: { mentions?: string[] }): Promise<void> {
     await this.load();
     this.build(id);
     if (entry.by.userId !== this.viewer.userId) throw new Error('A member writes only their own journal.');
@@ -412,6 +454,26 @@ export class SampleTeamStore implements TeamStore {
   async inviteDentist(_caseId: string, opts: DentistInvite): Promise<TeamMember> {
     return { userId: opts.userId, name: opts.name, role: opts.role, joinedAt: this.now(), stageIds: opts.stageIds };
   }
+
+  async inviteByEmail(_caseId: string, _opts: EmailInvite): Promise<void> {}
+
+  async listEmailInvites(_caseId: string): Promise<TeamEmailInviteDto[]> {
+    return [];
+  }
+
+  async revokeEmailInvite(_caseId: string, _inviteId: string): Promise<void> {}
+
+  async turn(_id: string, _userIds: string[]): Promise<boolean> {
+    return true;
+  }
+
+  async suggest(_id: string, _target: { userId: string } | { email: string }): Promise<string> {
+    const id = `00000000-0000-4000-8000-${String(this.mySuggested.length + 1).padStart(12, '0')}`;
+    this.mySuggested.unshift({ id, status: 'open' });
+    return id;
+  }
+
+  async declineSuggestion(_id: string, _suggestionId: string): Promise<void> {}
 
   async listInvites(_caseId: string): Promise<Invite[]> {
     return [];

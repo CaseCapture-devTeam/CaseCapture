@@ -15,11 +15,15 @@ import {
   TEAM_ENTRIES_MAX,
   TEAM_ENTRIES_PAGE,
   TEAM_ENTRIES_PER_DAY,
+  TEAM_EMAIL_INVITES_LIVE_MAX,
+  TEAM_EMAIL_INVITES_PER_DAY,
+  TEAM_EMAIL_INVITE_DAYS,
   TEAM_ENTRY_KINDS_BY_ROLE,
   TEAM_ERROR,
   TEAM_ERROR_FIELD,
   TEAM_INVITE_MAX_USES,
   TEAM_MEMBERS_MAX,
+  TEAM_SUGGESTIONS_OPEN_MAX,
   addTeamMemberBodySchema,
   appendTeamEntryBodySchema,
   createTeamCaseBodySchema,
@@ -30,9 +34,16 @@ import {
   putTeamBoxesBodySchema,
   putTeamDeviceBodySchema,
   teamCaseEndsAt,
+  teamEmailInviteBodySchema,
   teamInviteEndsAt,
+  teamSuggestionBodySchema,
+  teamTurnBodySchema,
   type TeamAccountLock,
   type TeamCaseDto,
+  type TeamEmailInviteDto,
+  type TeamMySuggestion,
+  type TeamSuggestionDto,
+  type TeamSuggestionStatus,
   type TeamDevicePublic,
   type TeamEntryKind,
   type TeamInviteDto,
@@ -79,6 +90,28 @@ interface UserRow {
   name: string;
   specialty: string | null;
   password: string | null;
+  email: string | null;
+}
+interface SuggestionRow {
+  id: string;
+  caseId: string;
+  byId: string;
+  targetUserId: string | null;
+  targetEmail: string | null;
+  status: TeamSuggestionStatus;
+  createdAt: number;
+}
+interface EmailInviteRow {
+  id: string;
+  caseId: string;
+  email: string;
+  role: 'contributor' | 'viewer';
+  stageGrant: string | null;
+  byId: string;
+  createdAt: number;
+  expiresAt: number;
+  acceptedUserId: string | null;
+  revokedAt: number | null;
 }
 interface CaseRow {
   id: string;
@@ -144,10 +177,20 @@ interface EntryRow {
 }
 export interface FakeNotice {
   to: string;
-  type: 'shared_joined' | 'shared_activity' | 'shared_removed' | 'shared_invited';
+  type: 'shared_joined' | 'shared_activity' | 'shared_removed' | 'shared_invited' | 'shared_turn' | 'shared_mention' | 'shared_suggested';
   teamCaseId: string;
   fromName: string;
   kind?: TeamEntryKind;
+  /** `shared_mention` only: the stage the mention belongs to. */
+  stageId?: string;
+}
+/** A readable look at one suggestion row, for assertions. */
+export interface FakeSuggestion {
+  id: string;
+  byId: string;
+  targetUserId: string | null;
+  targetEmail: string | null;
+  status: TeamSuggestionStatus;
 }
 
 const err = (status: number, code: string, fields: Record<string, string> = {}): ApiError => new ApiError(status, code, code, fields);
@@ -174,15 +217,31 @@ export class FakeTeamServer {
   private readonly devices: DeviceRow[] = [];
   private readonly boxes: BoxRow[] = [];
   private readonly accounts = new Map<string, TeamAccountLock>();
+  /** When (the server's clock) each notice was written: the one-notice-an-hour guard of `turn` reads it. */
+  private readonly noticeAt = new WeakMap<FakeNotice, number>();
+  private readonly suggestions: SuggestionRow[] = [];
+  private readonly emailInvites: EmailInviteRow[] = [];
+  /** The e-mails the server would have queued for "it is your turn" (at most one per recipient per case per day), for assertions. */
+  readonly turnMails: Array<{ to: string; teamCaseId: string }> = [];
   private readonly tries = new Map<string, number[]>();
   private readonly accountPuts = new Map<string, number[]>();
   private readonly paid = new Set<string>();
   private seq = 0;
   private counter = 0;
 
-  addUser(id: string, name: string, specialty: string | null = null, password: string | null = null): this {
-    this.users.set(id, { id, name, specialty, password });
+  addUser(id: string, name: string, specialty: string | null = null, password: string | null = null, email: string | null = null): this {
+    this.users.set(id, { id, name, specialty, password, email: email ? email.toLowerCase() : null });
     return this;
+  }
+
+  /** The suggestions the server holds for a case (every state), for assertions. */
+  suggestionsOf(caseId: string): FakeSuggestion[] {
+    return this.suggestions.filter((x) => x.caseId === caseId).map((x) => ({ id: x.id, byId: x.byId, targetUserId: x.targetUserId, targetEmail: x.targetEmail, status: x.status }));
+  }
+
+  /** The invitations by e-mail the server holds for a case (live or not), for assertions. */
+  emailInvitesOf(caseId: string): Array<{ id: string; email: string; role: 'contributor' | 'viewer'; revoked: boolean; accepted: boolean; stageGrant: string | null }> {
+    return this.emailInvites.filter((x) => x.caseId === caseId).map((x) => ({ id: x.id, email: x.email, role: x.role, revoked: x.revokedAt !== null, accepted: x.acceptedUserId !== null, stageGrant: x.stageGrant }));
   }
 
   /** The lead's `team_case` charge row for a case (what a successful `ensureTeamCharged` leaves on the real server). */
@@ -289,6 +348,11 @@ export class FakeTeamServer {
   }
   private notify(n: FakeNotice): void {
     this.notices.push(n);
+    this.noticeAt.set(n, this.clock);
+  }
+  /** A uuid the route schemas accept (version 4, variant 8). */
+  private uuid(): string {
+    return `00000000-0000-4000-8000-${String(++this.counter).padStart(12, '0')}`;
   }
   private dropBlobs(caseId: string, ids?: readonly string[]): number {
     let n = 0;
@@ -359,6 +423,36 @@ export class FakeTeamServer {
   private inviteDto(i: InviteRow): TeamInviteDto {
     return { id: i.id, role: i.role, stageGrant: i.stageGrant, forUserId: i.forUserId, uses: i.uses, maxUses: i.maxUses, createdAt: i.createdAt, expiresAt: i.expiresAt, revokedAt: i.revokedAt };
   }
+  private openSuggestions(caseId: string): TeamSuggestionDto[] {
+    return this.suggestions
+      .filter((x) => x.caseId === caseId && x.status === 'open')
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .map((x) => {
+        const target = x.targetUserId ? this.users.get(x.targetUserId) : null;
+        return {
+          id: x.id,
+          by: { userId: x.byId, name: this.userName(x.byId) },
+          target: x.targetUserId ? { userId: x.targetUserId, name: this.userName(x.targetUserId), specialty: target?.specialty ?? null, governorate: null } : { email: x.targetEmail! },
+          createdAt: x.createdAt,
+        };
+      });
+  }
+  private suggestionsOfMember(caseId: string, userId: string): TeamMySuggestion[] {
+    return this.suggestions
+      .filter((x) => x.caseId === caseId && x.byId === userId)
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .map((x) => ({ id: x.id, status: x.status }));
+  }
+  private liveEmailInvites(caseId: string): TeamEmailInviteDto[] {
+    return this.emailInvites
+      .filter((x) => x.caseId === caseId && x.revokedAt === null && x.acceptedUserId === null && x.expiresAt > this.clock)
+      .map((x) => ({ id: x.id, email: x.email, role: x.role, createdAt: x.createdAt, expiresAt: x.expiresAt }));
+  }
+  private approve(caseId: string, suggestionId: string | undefined): void {
+    if (!suggestionId) return;
+    const s = this.suggestions.find((x) => x.id === suggestionId && x.caseId === caseId);
+    if (s && s.status === 'open') s.status = 'approved';
+  }
   private memberDto(m: MemberRow): TeamMemberDto {
     const u = this.users.get(m.userId);
     return { userId: m.userId, name: u?.name ?? 'Dr. Unknown', specialty: u?.specialty ?? null, role: m.role, stageGrant: m.stageGrant, joinedAt: m.joinedAt, removedAt: m.removedAt, keyReady: this.boxes.some((b) => b.caseId === m.caseId && b.userId === m.userId) };
@@ -416,8 +510,10 @@ export class FakeTeamServer {
           ? {
               blobs: this.blobs.filter((b) => b.caseId === id).map((b) => ({ id: b.id, size: b.bytes.length, addedBy: b.addedBy, createdAt: b.createdAt })),
               invites: [...this.invites.values()].filter((i) => i.caseId === id).map((i) => this.inviteDto(i)),
+              suggestions: this.openSuggestions(id),
+              emailInvites: this.liveEmailInvites(id),
             }
-          : {}),
+          : { mySuggestions: this.suggestionsOfMember(id, u) }),
       };
     },
 
@@ -495,6 +591,9 @@ export class FakeTeamServer {
       if (!TEAM_ENTRY_KINDS_BY_ROLE[role].includes(body.kind)) throw err(403, TEAM_ERROR.kindForbidden);
       const dup = this.entries.find((e) => e.caseId === id && e.id === body.id);
       if (dup) return { seq: dup.seq, duplicate: true as const };
+      // Round 7: the people a comment mentions must be active members of the case (the lead included) and not the writer.
+      const activeIds = new Set([c.leadId, ...this.members.filter((m) => m.caseId === id && m.removedAt === null).map((m) => m.userId)]);
+      for (const to of body.mentions ?? []) if (to === u || !activeIds.has(to)) throw err(422, 'team_mentions_invalid');
       if (c.entryCount >= TEAM_ENTRIES_MAX || this.entries.filter((e) => e.caseId === id && e.authorId === u && e.createdAt > this.clock - DAY).length >= TEAM_ENTRIES_PER_DAY) throw err(429, TEAM_ERROR.entryLimit);
       // Every write has its own moment (the real clock moves between two requests), so entries keep their order.
       this.clock += 1;
@@ -504,6 +603,7 @@ export class FakeTeamServer {
       this.touch(c);
       const recipients = [c.leadId, ...this.members.filter((m) => m.caseId === id && m.removedAt === null).map((m) => m.userId)].filter((x) => x !== u);
       for (const to of recipients) this.notify({ to, type: 'shared_activity', teamCaseId: id, fromName: this.userName(u), kind: body.kind });
+      for (const to of body.mentions ?? []) this.notify({ to, type: 'shared_mention', teamCaseId: id, fromName: this.userName(u), ...(body.stageId ? { stageId: body.stageId } : {}) });
       return { seq: e.seq };
     },
 
@@ -679,8 +779,92 @@ export class FakeTeamServer {
         if (n.to === b.userId && n.type === 'shared_invited' && n.teamCaseId === id) this.notices.splice(i, 1);
       }
       this.notify({ to: b.userId, type: 'shared_invited', teamCaseId: id, fromName: this.userName(u) });
+      this.approve(id, b.suggestionId);
       this.touch(c);
       return this.memberDto(row);
+    },
+
+    turn: (u: string, id: string, raw: unknown) => {
+      const { c } = this.caseFor(u, id);
+      const parsed = teamTurnBodySchema.safeParse(raw);
+      if (!parsed.success) throw err(422, 'team_turn_invalid');
+      const active = new Set([c.leadId, ...this.members.filter((m) => m.caseId === id && m.removedAt === null).map((m) => m.userId)]);
+      let notified = 0;
+      // Like the real server: an id that is not an active member (or is the caller) is silently left out.
+      for (const to of parsed.data.userIds.filter((x) => x !== u && active.has(x))) {
+        // One unread notice per recipient per case per hour; one e-mail per recipient per case per day.
+        const lately = this.notices.some((n) => n.to === to && n.type === 'shared_turn' && n.teamCaseId === id && (this.noticeAt.get(n) ?? 0) > this.clock - 3_600_000);
+        if (lately) continue;
+        this.notify({ to, type: 'shared_turn', teamCaseId: id, fromName: this.userName(u) });
+        if (!this.turnMails.some((m) => m.to === to && m.teamCaseId === id)) this.turnMails.push({ to, teamCaseId: id });
+        notified += 1;
+      }
+      return { notified };
+    },
+
+    suggest: (u: string, id: string, raw: unknown) => {
+      const { c, role } = this.caseFor(u, id);
+      if (role === 'lead') throw err(403, TEAM_ERROR.kindForbidden);
+      const parsed = teamSuggestionBodySchema.safeParse(raw);
+      if (!parsed.success) throw err(422, 'validation_failed');
+      const target = parsed.data;
+      const userId = 'userId' in target ? target.userId : null;
+      const email = 'email' in target ? target.email : null;
+      if (userId && !this.users.has(userId)) throw err(422, TEAM_ERROR.memberNotDentist);
+      const alreadyMember = userId !== null && (userId === c.leadId || !!this.activeMember(id, userId));
+      const dup = this.suggestions.some((x) => x.caseId === id && x.status === 'open' && (userId ? x.targetUserId === userId : x.targetEmail === email));
+      if (alreadyMember || dup) throw err(409, TEAM_ERROR.suggestionExists);
+      if (this.suggestions.filter((x) => x.caseId === id && x.status === 'open').length >= TEAM_SUGGESTIONS_OPEN_MAX) throw err(429, TEAM_ERROR.suggestionsFull);
+      this.clock += 1;
+      const row: SuggestionRow = { id: this.uuid(), caseId: id, byId: u, targetUserId: userId, targetEmail: email, status: 'open', createdAt: this.clock };
+      this.suggestions.push(row);
+      this.notify({ to: c.leadId, type: 'shared_suggested', teamCaseId: id, fromName: this.userName(u) });
+      this.touch(c, { active: false });
+      return { id: row.id };
+    },
+
+    declineSuggestion: (u: string, id: string, suggestionId: string) => {
+      this.caseFor(u, id, ['lead']);
+      const s = this.suggestions.find((x) => x.id === suggestionId && x.caseId === id);
+      if (s && s.status === 'open') s.status = 'declined';
+      this.touch(this.cases.get(id)!, { active: false });
+    },
+
+    inviteByEmail: (u: string, id: string, raw: unknown) => {
+      const { c } = this.caseFor(u, id, ['lead']);
+      const parsed = teamEmailInviteBodySchema.safeParse(raw);
+      if (!parsed.success) throw err(422, 'validation_failed');
+      const b = parsed.data;
+      const live = this.emailInvites.filter((x) => x.caseId === id && x.revokedAt === null && x.acceptedUserId === null && x.expiresAt > this.clock);
+      const today = this.emailInvites.filter((x) => x.byId === u && x.createdAt > this.clock - DAY).length;
+      if (today >= TEAM_EMAIL_INVITES_PER_DAY) throw err(429, TEAM_ERROR.emailInviteDaily);
+      if (live.length >= TEAM_EMAIL_INVITES_LIVE_MAX && !live.some((x) => x.email === b.email)) throw err(429, TEAM_ERROR.emailInvitesFull);
+      const known = [...this.users.values()].find((x) => x.email === b.email);
+      this.clock += 1;
+      if (known && known.id !== c.leadId && !this.activeMember(id, known.id)) {
+        // An account has that address: the colleague is added at once (no key box yet), exactly as a name pick without devices.
+        const old = this.members.find((m) => m.caseId === id && m.userId === known.id);
+        if (old) Object.assign(old, { role: b.role, stageGrant: b.stageGrant ?? null, inviteId: null, joinedAt: this.clock, removedAt: null });
+        else this.members.push({ caseId: id, userId: known.id, role: b.role, stageGrant: b.stageGrant ?? null, inviteId: null, joinedAt: this.clock, removedAt: null });
+        this.notify({ to: known.id, type: 'shared_invited', teamCaseId: id, fromName: this.userName(u) });
+      } else if (!known) {
+        const mine = live.find((x) => x.email === b.email);
+        if (mine) {
+          mine.role = b.role;
+          mine.stageGrant = b.stageGrant ?? null;
+        } else {
+          this.emailInvites.push({ id: this.uuid(), caseId: id, email: b.email, role: b.role, stageGrant: b.stageGrant ?? null, byId: u, createdAt: this.clock, expiresAt: this.clock + TEAM_EMAIL_INVITE_DAYS * DAY, acceptedUserId: null, revokedAt: null });
+        }
+      }
+      this.approve(id, b.suggestionId);
+      this.touch(c);
+      return { sent: true as const };
+    },
+
+    revokeEmailInvite: (u: string, id: string, inviteId: string) => {
+      this.caseFor(u, id, ['lead']);
+      const inv = this.emailInvites.find((x) => x.id === inviteId && x.caseId === id);
+      if (inv && inv.revokedAt === null) inv.revokedAt = this.clock;
     },
 
     putBoxes: (u: string, id: string, raw: unknown) => {
@@ -803,6 +987,11 @@ class FakeTeamClient implements TeamApi {
   getAccountLock: TeamApi['getAccountLock'] = () => this.run(() => this.s.r.getAccount(this.u).lock);
   putAccountLock: TeamApi['putAccountLock'] = (lock) => this.run(() => this.s.r.putAccount(this.u, lock).lock);
   checkPassword: TeamApi['checkPassword'] = (password) => this.run(() => this.s.r.passwordCheck(this.u, password));
+  turn: TeamApi['turn'] = (id, userIds) => this.run(() => this.s.r.turn(this.u, id, { userIds }).notified);
+  suggest: TeamApi['suggest'] = (id, target) => this.run(() => this.s.r.suggest(this.u, id, target).id);
+  declineSuggestion: TeamApi['declineSuggestion'] = (id, suggestionId) => this.run(() => this.s.r.declineSuggestion(this.u, id, suggestionId));
+  inviteByEmail: TeamApi['inviteByEmail'] = async (id, body) => void (await this.run(() => this.s.r.inviteByEmail(this.u, id, body)));
+  revokeEmailInvite: TeamApi['revokeEmailInvite'] = (id, inviteId) => this.run(() => this.s.r.revokeEmailInvite(this.u, id, inviteId));
 }
 
 /** A request, as the privacy test sees it: the method name and everything it was given, with the bytes spelled out. */
@@ -826,7 +1015,7 @@ const hexOf = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).pad
 export function recordingApi(inner: TeamApi): { api: TeamApi; calls: RecordedCall[] } {
   const calls: RecordedCall[] = [];
   const api = {} as Record<string, unknown>;
-  const names = ['list', 'create', 'open', 'getBody', 'putBody', 'patch', 'remove', 'addBlob', 'getBlob', 'deleteBlobs', 'appendEntry', 'createInvite', 'revokeInvite', 'acceptInvite', 'patchMember', 'removeMember', 'publicInvite', 'putDevice', 'deleteDevice', 'dentistDevices', 'addMember', 'putBoxes', 'getAccountLock', 'putAccountLock', 'checkPassword'] as const;
+  const names = ['list', 'create', 'open', 'getBody', 'putBody', 'patch', 'remove', 'addBlob', 'getBlob', 'deleteBlobs', 'appendEntry', 'createInvite', 'revokeInvite', 'acceptInvite', 'patchMember', 'removeMember', 'publicInvite', 'putDevice', 'deleteDevice', 'dentistDevices', 'addMember', 'putBoxes', 'getAccountLock', 'putAccountLock', 'checkPassword', 'turn', 'suggest', 'declineSuggestion', 'inviteByEmail', 'revokeEmailInvite'] as const;
   for (const name of names) {
     api[name] = (...args: unknown[]) => {
       const text: string[] = [name];
