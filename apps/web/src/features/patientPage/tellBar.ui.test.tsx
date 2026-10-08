@@ -21,7 +21,7 @@ vi.mock('./PatientPageDialog', () => ({ PatientPageDialog: () => null }));
 
 import { PatientPageUpdateBar } from './ui';
 import { usePagePrompt, usePatientPageUi } from './store';
-import { contentFor, loadPageWording } from './build';
+import { contentFor, loadPageWording, savedChoices } from './build';
 import { hashOfContent } from './content';
 import { pageBrand } from './settings';
 
@@ -91,7 +91,7 @@ function aCase(over: Partial<CaseRecord> = {}): CaseRecord {
 /** The page as it was last sent (its fingerprint is the case's right now). */
 async function pageFor(c: CaseRecord, over: Partial<CasePatientPage> = {}): Promise<CasePatientPage> {
   const page: CasePatientPage = { id: 'AAAAAAAAAAAAAAAA', key: 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8', lang: 'en', photoIds: [], showName: false, say: {}, createdAt: Date.now(), updatedAt: Date.now(), hash: '', ...over };
-  page.hash = hashOfContent(contentFor(c, sp, await loadPageWording(c), page, [], pageBrand()));
+  page.hash = hashOfContent(contentFor(c, sp, await loadPageWording(c), savedChoices(page), [], pageBrand()));
   return page;
 }
 const putCase = (c: CaseRecord) => useEditor.setState({ c, photos: [], past: [], future: [], save: 'saved', loading: false, missing: false });
@@ -234,21 +234,38 @@ describe('the bar: "Tell the patient"', () => {
     expect(message()).not.toContain('Hassan');
   });
 
-  it("is written in the page's language, not the app's", async () => {
+  it("is written in the dentist's own language (the app's): the page has both languages and no language of its own", async () => {
     await i18n.changeLanguage('ar');
     await staleTooth({ lang: 'en' });
     expect(bar()!.textContent).toContain('اكتمل علاج السن 16');
     expect(q('[data-testid="pp-bar-tell"]')!.textContent).toBe('أخبر المريض');
     await act(async () => q('[data-testid="pp-bar-tell"]')!.click());
     await settle();
-    expect(message()).toMatch(/^Good news: the treatment of your upper right first molar/);
+    expect(message()).toMatch(/^خبر سار: اكتمل علاج /);
   });
 
-  it('an Arabic page gets an Arabic message', async () => {
+  it('an English app gets an English message, whatever language an older page was written in', async () => {
     await staleTooth({ lang: 'ar' });
     await act(async () => q('[data-testid="pp-bar-tell"]')!.click());
     await settle();
-    expect(message()).toMatch(/^خبر سار: اكتمل علاج /);
+    expect(message()).toMatch(/^Good news: the treatment of your upper right first molar/);
+  });
+
+  it("quotes a finished stage's title in the dentist's language too", async () => {
+    await i18n.changeLanguage('ar');
+    const c = aCase();
+    c.journey = setStepTeeth(c.journey, 'p:1', 'Space closure', []);
+    c.patientPage = await pageFor(c);
+    putCase(c);
+    mocks.update.mockImplementation(async () => ({ page: useEditor.getState().c!.patientPage! }));
+    await mount(<PatientPageUpdateBar />);
+    await tap('p:1', 'Space closure');
+    await settle();
+    await act(async () => q('[data-testid="pp-bar-tell"]')!.click());
+    await settle();
+    const text = message()!;
+    expect(text).toMatch(/^خبر سار: اكتمل جزء من علاجك: /);
+    expect(text.split('\n')[0]).not.toMatch(/[A-Za-z]/);
   });
 
   it('"Update the page only" updates and opens no chat', async () => {

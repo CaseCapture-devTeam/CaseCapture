@@ -33,7 +33,7 @@ const anchorBtn = cx(
 
 /**
  * The patient's link: the address (read only, always left to right), Copy, Send on WhatsApp, Share (where the device can) and Open, and the status
- * line. The WhatsApp message is written in the language of the PAGE, because the patient reads both. With the patient's number (`phone`, kept on the device)
+ * line. The WhatsApp message is written in the dentist's own language (the app's): the page itself has both languages and the patient switches. With the patient's number (`phone`, kept on the device)
  * the button opens that chat directly; without one, WhatsApp asks which chat.
  */
 export function PatientLinkCard({ page, dto, specialty, phone }: { page: CasePatientPage; dto: PatientPageDto | null; specialty?: string; phone?: string }) {
@@ -49,7 +49,7 @@ export function PatientLinkCard({ page, dto, specialty, phone }: { page: CasePat
   };
   const nativeShare = async () => {
     try {
-      await navigator.share({ url, title: t('patientPage.link.shareTitle', { lng: page.lang }) });
+      await navigator.share({ url, title: t('patientPage.link.shareTitle') });
       sent();
     } catch {
       /* the dentist closed the share sheet */
@@ -80,7 +80,7 @@ export function PatientLinkCard({ page, dto, specialty, phone }: { page: CasePat
         </Button>
         <a
           className={anchorBtn}
-          href={whatsappChatUrl(t('patientPage.link.whatsappText', { url, lng: page.lang }), phone)}
+          href={whatsappChatUrl(t('patientPage.link.whatsappText', { url }), phone)}
           target="_blank"
           rel="noopener noreferrer"
           data-testid="pp-whatsapp"

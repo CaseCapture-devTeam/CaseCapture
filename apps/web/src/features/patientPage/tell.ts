@@ -2,7 +2,7 @@ import { toothName } from '@/features/specialties/widgets/teeth/numbering';
 import type { PagePromptReason } from './store';
 
 /**
- * The friendly message "Tell the patient" puts into WhatsApp. It is written in the language of the PAGE (the patient reads both the message and the page),
+ * The friendly message "Tell the patient" puts into WhatsApp. It is written in the dentist's own language (the app's: the page has both languages and no longer has one of its own),
  * from the words in `patientPage.tell.*` / `patientPage.link.whatsappText`. Pure: the caller hands over the translator (`t` with `lng`), so a test needs no app.
  * It never promises a result and never prints a tooth number: the tooth is named in plain words ("upper right first molar").
  */
@@ -10,7 +10,7 @@ import type { PagePromptReason } from './store';
 export type TellT = (key: string, options: Record<string, unknown>) => string;
 
 export interface TellInput {
-  /** The language of the patient's page. */
+  /** The language of the message: the dentist's app language. */
   lang: 'ar' | 'en';
   /** The patient's link. */
   url: string;

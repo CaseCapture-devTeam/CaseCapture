@@ -139,9 +139,11 @@ export function PatientPageUpdateBar() {
     try {
       const latest = stale ? (await updateFromSaved(current)).page : current.patientPage!;
       if (then === 'tell') {
-        const stageTitle = reason.kind === 'stage' ? content?.stages.find((x) => x.id === reason.stageId)?.title.text : undefined;
+        // The message is in the dentist's own language, and so is the stage's title inside it.
+        const lang = i18n.language === 'ar' ? 'ar' : 'en';
+        const stageTitle = reason.kind === 'stage' ? content?.[lang].stages.find((x) => x.id === reason.stageId)?.title.text : undefined;
         const text = tellPatientText(
-          { lang: latest.lang, url: patientPageUrl(window.location.origin, latest.id, latest.key), firstName: latest.showName ? firstNameOf(current.patient.name) : null, reason, stageTitle },
+          { lang, url: patientPageUrl(window.location.origin, latest.id, latest.key), firstName: latest.showName ? firstNameOf(current.patient.name) : null, reason, stageTitle },
           (key, options) => i18n.t(key, options),
         );
         openChat(whatsappChatUrl(text, current.patient.phone), early);

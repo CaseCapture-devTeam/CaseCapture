@@ -14,6 +14,7 @@ import { addStage, cycleMark, setAddedSteps, setOwner, setStepTeeth, writeJourne
 import { saveCase } from '@/features/cases/repo';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { decryptHtml, importKey } from '@/features/share/crypto';
+import { copyOf } from './testKit';
 
 const mocks = vi.hoisted(() => ({
   create: vi.fn(),
@@ -161,14 +162,23 @@ const lineTexts = () => all('[data-testid="pp-line-text"]').map((e) => e.textCon
 const pressed = () => all('[data-testid="pp-photos"] button').filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.photoId);
 
 describe('Patient page: the choices for a new page', () => {
-  it('opens in Arabic, without the name, with only the cover and the before / after pair ticked', async () => {
+  it('has no language to choose for the page: the patient switches it on the page itself', async () => {
+    await render();
+    expect(body()).not.toContain('Language of the page');
+    expect(q('#pp-lang-label')).toBeNull();
+    // the only language switch is the one that chooses which words to read here (a view, not a setting)
+    expect(all('[role="radio"]').map((r) => r.textContent)).toEqual(['English', 'العربية']);
+    expect(q('[data-testid="pp-review-lang"]')!.textContent).toContain('Show the words in');
+  });
+
+  it('opens in English, without the name, with only the cover and the before / after pair ticked', async () => {
     await render();
     expect(body()).toContain("Your patient's page");
-    // Arabic is the first and chosen language
+    // English is the language shown first in the list of words
     const radios = all('[role="radio"]');
     expect(radios.map((r) => [r.textContent, r.getAttribute('aria-checked')])).toEqual([
-      ['Arabic', 'true'],
-      ['English', 'false'],
+      ['English', 'true'],
+      ['العربية', 'false'],
     ]);
     expect(q('#pp-show-name')!.getAttribute('aria-checked')).toBe('false');
     expect(pressed()).toEqual([photos[1]!.id, photos[2]!.id, photos[3]!.id].sort((a, b) => (a < b ? -1 : 1)).sort((a, b) => photos.findIndex((p) => p.id === a) - photos.findIndex((p) => p.id === b)));
@@ -180,25 +190,36 @@ describe('Patient page: the choices for a new page', () => {
     expect(create().disabled).toBe(false);
   });
 
-  it('lists what the patient will read, in Arabic first, and flags the line with no plain twin', async () => {
+  it('lists what the patient will read, in English first, and flags the line with no plain twin; the review switch shows the Arabic words in the Arabic direction', async () => {
     await render();
     const texts = lineTexts();
-    expect(texts).toContain('التنفس يكون غالبًا من الفم بدل الأنف');
+    expect(texts.some((t) => /breathe through your mouth/.test(t ?? ''))).toBe(true);
     expect(texts).toContain('Typed by the dentist only');
     const typed = all('[data-line]').find((li) => li.textContent?.includes('Typed by the dentist only'))!;
     expect(typed.querySelector('[data-testid="pp-own-flag"]')!.textContent).toBe('Your own words');
-    const twin = all('[data-line]').find((li) => li.textContent?.includes('التنفس'))!;
+    const twin = all('[data-line]').find((li) => li.textContent?.includes('breathe'))!;
     expect(twin.querySelector('[data-testid="pp-own-flag"]')).toBeNull();
-    // the lines are shown in the page's language and direction, whatever the app's
-    expect(twin.querySelector('p')!.getAttribute('dir')).toBe('rtl');
-    // switching the page to English rewrites the list
+    // the lines are shown in the language and direction being reviewed, whatever the app's
+    expect(twin.querySelector('p')!.getAttribute('dir')).toBe('ltr');
+    expect(twin.querySelector('p')!.getAttribute('lang')).toBe('en');
+    // switching the review to Arabic rewrites the list, right to left
+    await click(btn('العربية'));
+    expect(lineTexts()).toContain('التنفس يكون غالبًا من الفم بدل الأنف');
+    const arabic = all('[data-line]').find((li) => li.textContent?.includes('التنفس'))!;
+    expect(arabic.querySelector('p')!.getAttribute('dir')).toBe('rtl');
+    expect(arabic.querySelector('p')!.getAttribute('lang')).toBe('ar');
+    expect(arabic.querySelector('[data-testid="pp-own-flag"]')).toBeNull();
+    // the chip the dentist typed has no twin in either language: it is flagged in both, as typed
+    expect(lineTexts()).toContain('Typed by the dentist only');
+    expect(all('[data-line]').find((li) => li.textContent?.includes('Typed by the dentist only'))!.querySelector('[data-testid="pp-own-flag"]')).not.toBeNull();
+    // back to English
     await click(btn('English'));
     expect(lineTexts().some((t) => /breathe through your mouth/.test(t ?? ''))).toBe(true);
-    expect(all('[data-line]').find((li) => li.textContent?.includes('breathe'))!.querySelector('p')!.getAttribute('dir')).toBe('ltr');
   });
 
   it('lets the dentist reword any line, shows it as edited, and resets it', async () => {
     await render();
+    await click(btn('العربية'));
     const row = () => all('[data-line]').find((li) => li.dataset.line === 'f:mouth breather')!;
     await click(row().querySelector('[data-testid="pp-line-edit"]'));
     const input = row().querySelector<HTMLTextAreaElement>('[data-testid="pp-line-input"]')!;
@@ -214,6 +235,47 @@ describe('Patient page: the choices for a new page', () => {
     await click(row().querySelector('[data-testid="pp-line-reset"]'));
     expect(row().querySelector('[data-testid="pp-line-text"]')!.textContent).toBe('التنفس يكون غالبًا من الفم بدل الأنف');
     expect(row().dataset.source).toBe('plain');
+  });
+
+  it('a line reworded in one language is not reworded in the other, and each language keeps its own wording until the page is sent', async () => {
+    await render();
+    const row = () => all('[data-line]').find((li) => li.dataset.line === 'f:mouth breather')!;
+    const text = () => row().querySelector('[data-testid="pp-line-text"]')!.textContent;
+    const autoEn = text();
+    // reword in Arabic
+    await click(btn('العربية'));
+    const autoAr = text();
+    await click(row().querySelector('[data-testid="pp-line-edit"]'));
+    await type(row().querySelector<HTMLTextAreaElement>('[data-testid="pp-line-input"]')!, 'كلمات عربية جديدة');
+    await click(row().querySelector('[data-testid="pp-line-save"]'));
+    expect(text()).toBe('كلمات عربية جديدة');
+    expect(row().dataset.source).toBe('edited');
+    // English is untouched: same words, not marked edited, and nothing to reset
+    await click(btn('English'));
+    expect(text()).toBe(autoEn);
+    expect(row().dataset.source).toBe('plain');
+    expect(row().textContent).not.toContain('Edited');
+    // reword in English as well, then reset the Arabic one: the English wording stays
+    await click(row().querySelector('[data-testid="pp-line-edit"]'));
+    await type(row().querySelector<HTMLTextAreaElement>('[data-testid="pp-line-input"]')!, 'English edit');
+    await click(row().querySelector('[data-testid="pp-line-save"]'));
+    await click(btn('العربية'));
+    expect(text()).toBe('كلمات عربية جديدة');
+    await click(row().querySelector('[data-testid="pp-line-edit"]'));
+    await click(row().querySelector('[data-testid="pp-line-reset"]'));
+    expect(text()).toBe(autoAr);
+    await click(btn('English'));
+    expect(text()).toBe('English edit');
+    expect(row().dataset.source).toBe('edited');
+  });
+
+  it('switching the review language closes an open editor, so a half-typed line never lands in the other language', async () => {
+    await render();
+    const row = () => all('[data-line]').find((li) => li.dataset.line === 'f:mouth breather')!;
+    await click(row().querySelector('[data-testid="pp-line-edit"]'));
+    expect(row().querySelector('[data-testid="pp-line-input"]')).not.toBeNull();
+    await click(btn('العربية'));
+    expect(all('[data-testid="pp-line-input"]')).toHaveLength(0);
   });
 
   it('words typed equal to the automatic ones are no edit', async () => {
@@ -233,8 +295,12 @@ describe('Patient page: the choices for a new page', () => {
     expect(frame.getAttribute('sandbox')).toBe('allow-popups allow-popups-to-escape-sandbox');
     expect(frame.getAttribute('sandbox')).not.toContain('allow-scripts');
     const doc = frame.getAttribute('srcdoc')!;
-    expect(doc).toContain('<html lang="ar" dir="rtl">');
+    // the real page: both languages and the patient's own switch
+    expect(doc).toContain('<html lang="en" dir="ltr">');
+    expect(doc).toContain('<div class="L L-ar" lang="ar" dir="rtl">');
+    expect(doc).toContain('<label for="lg-ar" lang="ar">العربية</label>');
     expect(doc).toContain('التنفس يكون غالبًا من الفم بدل الأنف');
+    expect(doc).toMatch(/breathe through your mouth/);
     expect(doc).not.toMatch(/<script/i);
     expect(doc).not.toContain('Mona');
     await click(q('[data-testid="pp-preview-toggle"]'));
@@ -286,6 +352,7 @@ describe('Patient page: stages from other specialties and labels with no plain t
   it('lists the steps of an added stage in plain Arabic, and names the stage after its specialty', async () => {
     withEndoStage();
     await render();
+    await click(btn('العربية'));
     expect(row('t:x:e1').querySelector('[data-testid="pp-line-text"]')!.textContent).toBe('علاج الجذور');
     expect(row('s:x:e1|local anesthesia').querySelector('[data-testid="pp-line-text"]')!.textContent).toBe('تخدير المنطقة ليكون العلاج مريحًا');
     expect(row('s:x:e1|local anesthesia').querySelector('[data-testid="pp-own-flag"]')).toBeNull();
@@ -314,8 +381,9 @@ describe('Patient page: stages from other specialties and labels with no plain t
     expect(doc).not.toContain('h-plan');
     expect(doc).not.toContain('class="group"');
     expect(doc).not.toContain('My own row');
-    expect(doc).toContain('id="h-found"');
-    await click(btn('English'));
+    expect(doc).toContain('id="en-h-found"');
+    expect(doc).toContain('id="ar-h-found"');
+    await click(btn('العربية'));
     noPlan();
   });
 });
@@ -330,11 +398,13 @@ describe('Patient page: making and sending it', () => {
     expect([...bytes.slice(0, 4)]).toEqual([0x43, 0x43, 0x53, 0x31]);
     for (const secret of ['<html', 'Mouth breather', 'Typed by the dentist only', 'Mona', 'Smile Clinic', 'wa.me']) expect(Buffer.from(bytes).includes(Buffer.from(secret))).toBe(false);
     const page = useEditor.getState().c!.patientPage!;
-    expect(page).toMatchObject({ id: ID, lang: 'ar', showName: false });
+    // the page has no language of its own now: `lang` is only kept for an older app version, and the wording is kept per language
+    expect(page).toMatchObject({ id: ID, lang: 'en', showName: false, say: {}, sayBy: { en: {}, ar: {} } });
     expect(page.photoIds).toHaveLength(3);
-    // with the key the bytes open into the Arabic page
+    // with the key the bytes open into the page, which opens in English and holds the Arabic copy too
     const html = await decryptHtml(bytes, await importKey(page.key));
-    expect(html).toContain('<html lang="ar" dir="rtl">');
+    expect(html).toContain('<html lang="en" dir="ltr">');
+    expect(html).toContain('<div class="L L-ar" lang="ar" dir="rtl">');
     expect(html).not.toContain('Mona');
     // the link card
     expect(body()).toContain("The patient's page is ready");
@@ -344,8 +414,8 @@ describe('Patient page: making and sending it', () => {
     const wa = q('[data-testid="pp-whatsapp"]') as HTMLAnchorElement;
     expect(wa.href).toContain('https://wa.me/?text=');
     expect(decodeURIComponent(wa.href)).toContain(`/p/${ID}#${page.key}`);
-    // the message is written in the language of the page
-    expect(decodeURIComponent(wa.href)).toContain('السلام عليكم');
+    // the message is written in the dentist's own language (the app's): the page has both
+    expect(decodeURIComponent(wa.href)).toContain('Hello, here is the private page for your treatment.');
     expect(mocks.track).toHaveBeenCalledWith('patient_page_create', 'ortho');
     // now it is an update dialog
     expect(update()).not.toBeNull();
@@ -421,8 +491,8 @@ describe('Patient page: a page that exists', () => {
     expect(status).toMatch(/^Updated /);
     expect(status).toContain('works until');
     expect(status).toContain('opened 3 times');
-    // the settings of the page are restored
-    expect(all('[role="radio"]').find((r) => r.getAttribute('aria-checked') === 'true')!.textContent).toBe('Arabic');
+    // the settings of the page are restored; the words being reviewed start from English again (a view, not a setting)
+    expect(all('[role="radio"]').find((r) => r.getAttribute('aria-checked') === 'true')!.textContent).toBe('English');
     expect(update()).not.toBeNull();
   });
 
@@ -509,16 +579,30 @@ describe('Patient page: in Arabic', () => {
     expect(body()).toContain('ما سيقرؤه المريض');
     expect(body()).toContain('إنشاء صفحة المريض');
     expect(q('[data-testid="pp-photo-count"]')!.textContent).toBe('3 صور في الصفحة');
-    // the lines of the page keep the page's own direction
-    expect(all('[data-testid="pp-line-text"]')[0]!.getAttribute('dir')).toBe('rtl');
+    // the lines of the page keep the direction of the words being reviewed (English first), not the app's
+    expect(all('[data-testid="pp-line-text"]')[0]!.getAttribute('dir')).toBe('ltr');
+    expect(q('[data-testid="pp-review-lang"]')!.textContent).toContain('اعرض الكلمات بـ');
     document.documentElement.dir = 'ltr';
   });
 
-  it('the page language is independent of the app language: an English page from an Arabic app', async () => {
+  it('the words reviewed are independent of the app language: English words and then Arabic words, from an Arabic app', async () => {
     await i18n.changeLanguage('ar');
     await render();
-    await click(btn('English'));
-    expect(all('[data-line]').find((li) => li.dataset.line === 'f:mouth breather')!.querySelector('p')!.getAttribute('dir')).toBe('ltr');
+    const mouth = () => all('[data-line]').find((li) => li.dataset.line === 'f:mouth breather')!.querySelector('p')!;
+    expect(mouth().getAttribute('dir')).toBe('ltr');
+    expect(mouth().textContent).toMatch(/breathe through your mouth/);
+    await click(btn('العربية'));
+    expect(mouth().getAttribute('dir')).toBe('rtl');
+    expect(mouth().textContent).toBe('التنفس يكون غالبًا من الفم بدل الأنف');
+  });
+
+  it('sends the WhatsApp message to the patient in the dentist\'s language, an Arabic app giving an Arabic message', async () => {
+    await i18n.changeLanguage('ar');
+    await render();
+    await click(create());
+    await settle(200);
+    const wa = q('[data-testid="pp-whatsapp"]') as HTMLAnchorElement;
+    expect(decodeURIComponent(wa.href)).toContain('السلام عليكم');
   });
 });
 
@@ -575,11 +659,16 @@ describe('Patient page: photos put on steps', () => {
     expect(page.photoIds).toEqual(expect.arrayContaining([photos[4]!.id, extra[1]!.id]));
     const html = await decryptHtml(sentBodies[0]!, await importKey(page.key));
     expect(html).not.toContain('<script');
-    const step = html.slice(html.indexOf('<li class="step'), html.indexOf('</ul>', html.indexOf('<li class="step')));
-    expect(step).toContain('<div class="sp">');
-    expect((step.match(/<img /g) ?? []).length).toBe(2);
-    expect(step).toContain('<figcaption>قبل</figcaption>');
-    expect(step).toContain('<figcaption>بعد</figcaption>');
+    // each picture is written once; each copy shows it through <use>, with its own words
+    expect(html.match(/data:image\/jpeg/g)).toHaveLength(page.photoIds.length);
+    for (const [lang, before, after] of [['en', 'Before', 'After'], ['ar', 'قبل', 'بعد']] as const) {
+      const copy = copyOf(html, lang);
+      const step = copy.slice(copy.indexOf('<li class="step'), copy.indexOf('</ul>', copy.indexOf('<li class="step')));
+      expect(step).toContain('<div class="sp">');
+      expect((step.match(/<use /g) ?? []).length).toBe(2);
+      expect(step).toContain(`<figcaption>${before}</figcaption>`);
+      expect(step).toContain(`<figcaption>${after}</figcaption>`);
+    }
   });
 
   it('a page that already exists keeps the photos it was made with: nothing new is ticked for it', async () => {
@@ -647,7 +736,6 @@ describe('Patient page: "Your teeth"', () => {
     await withTeeth();
     await i18n.changeLanguage('en');
     await render();
-    await click(btn('English'));
     expect(q('#pp-show-teeth')!.getAttribute('aria-checked')).toBe('true');
     expect(all('[data-testid="pp-tooth-title"]').map((e) => e.textContent)).toEqual(['Tooth 16 · Upper right first molar', 'Tooth 26 · Upper left first molar']);
     expect(lineTexts()).toEqual(expect.arrayContaining(['A cavity in the tooth · deep', 'Root canal treatment to save the tooth', 'A crown (cap) to protect the tooth']));
@@ -665,8 +753,10 @@ describe('Patient page: "Your teeth"', () => {
     await click(create());
     await settle(200);
     const html = await sent();
-    expect(html).toContain('id="teeth"');
-    expect(html).toContain('<div id="t16" class="tp"');
+    for (const lang of ['en', 'ar']) {
+      expect(html).toContain(`id="${lang}-h-teeth"`);
+      expect(html).toContain(`<div id="${lang}-t16" class="tp"`);
+    }
     expect(html).toContain('<base href="about:srcdoc">');
     expect('teeth' in useEditor.getState().c!.patientPage!).toBe(false);
   });
@@ -680,7 +770,7 @@ describe('Patient page: "Your teeth"', () => {
     await click(create());
     await settle(200);
     const html = await sent();
-    expect(html).not.toContain('id="teeth"');
+    expect(html).not.toContain('h-teeth');
     expect(html).not.toContain('<base');
     expect(useEditor.getState().c!.patientPage!.teeth).toBe(false);
   });
@@ -695,13 +785,36 @@ describe('Patient page: "Your teeth"', () => {
     expect(q('[data-tooth]')).not.toBeNull();
   });
 
-  it('writes the tooth lines in the page language and direction', async () => {
+  it('writes the tooth lines in the language and direction being reviewed', async () => {
     await withTeeth();
     await render();
+    const english = q('[data-testid="pp-tooth-title"]')!;
+    expect(english.getAttribute('dir')).toBe('ltr');
+    expect(english.textContent).toMatch(/16 · .*molar/i);
+    expect(lineTexts()).toContain('Root canal treatment to save the tooth');
+    await click(btn('العربية'));
     const title = q('[data-testid="pp-tooth-title"]')!;
     expect(title.getAttribute('dir')).toBe('rtl');
     expect(title.textContent).toMatch(/16 · .*الرحى الأولى/);
     expect(lineTexts()).toContain('علاج العصب للحفاظ على السن');
+  });
+
+  it('a tooth line reworded in Arabic is sent in the Arabic copy only', async () => {
+    await withTeeth();
+    await render();
+    await click(btn('العربية'));
+    const row = () => all('[data-line]').find((li) => li.dataset.line === 'tooth:16:p:rct')!;
+    await click(row().querySelector('[data-testid="pp-line-edit"]'));
+    await type(row().querySelector<HTMLTextAreaElement>('[data-testid="pp-line-input"]')!, 'سنحافظ على هذا السن');
+    await click(row().querySelector('[data-testid="pp-line-save"]'));
+    await click(create());
+    await settle(200);
+    const html = await sent();
+    expect(copyOf(html, 'ar')).toContain('سنحافظ على هذا السن');
+    expect(copyOf(html, 'en')).not.toContain('سنحافظ على هذا السن');
+    expect(copyOf(html, 'en')).toContain('Root canal treatment to save the tooth');
+    expect(useEditor.getState().c!.patientPage!.sayBy).toEqual({ en: {}, ar: { 'tooth:16:p:rct': 'سنحافظ على هذا السن' } });
+    expect(useEditor.getState().c!.patientPage!.say).toEqual({});
   });
 });
 

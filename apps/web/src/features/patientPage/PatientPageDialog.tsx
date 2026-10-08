@@ -24,9 +24,9 @@ import { PatientPageError, listPatientPages } from './api';
 import { planPageCost } from './cost';
 import { PageCostLine, pageCostText } from './PageCostLine';
 import { PatientPageTooLargeError, contentFor } from './build';
-import { SAY_MAX, cleanSay, pagePhotoIds, withoutTeeth, type PageContent, type PageLang, type PageLine } from './content';
+import { NO_SAY, SAY_MAX, cleanSay, mapContents, pagePhotoIds, withoutTeeth, type BilingualContent, type PageLang, type PageLine, type PageSay } from './content';
 import { usePageBrand, usePatientPageStale, useWording } from './hooks';
-import { isLive } from './model';
+import { isLive, saysOf } from './model';
 import { defaultPhotoIds, hasFacePhoto, pairOf, selectablePhotos } from './photos';
 import { PatientLinkCard } from './PatientLinkCard';
 import { renderPatientPage } from './template';
@@ -174,8 +174,9 @@ function problemOf(e: unknown, t: TFunction, max?: number): Problem {
 }
 
 /**
- * "Patient page": the dentist chooses what the patient sees (language, name, photos, next visit, and the exact words), the DEVICE builds the page
- * and locks it with the case's own key, and only the locked page goes to the server. The link (key after the `#`) is kept inside the case, so any of
+ * "Patient page": the dentist chooses what the patient sees (name, photos, next visit, and the exact words in each language), the DEVICE builds the page
+ * and locks it with the case's own key, and only the locked page goes to the server. The page carries English and Arabic and the PATIENT switches between them;
+ * the dentist only picks which language's words he is reading and rewording in "What the patient will read" (a view, not a setting of the page). The link (key after the `#`) is kept inside the case, so any of
  * the dentist's devices can update the same link after each visit.
  */
 export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open: boolean; onOpenChange: (open: boolean) => void; c: CaseRecord; sp: Specialty; photos: PhotoRecord[] }) {
@@ -185,7 +186,8 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
   const page = c.patientPage;
   const word = useWording(c, open);
 
-  const [lang, setLang] = useState<PageLang>('ar');
+  // Which language's words the list shows and edits. A view only: it is not saved and the page has no language of its own.
+  const [reviewLang, setReviewLang] = useState<PageLang>('en');
   const [showName, setShowName] = useState(false);
   const [showTeeth, setShowTeeth] = useState(true);
   const [showSpecialists, setShowSpecialists] = useState(false);
@@ -193,7 +195,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
   const [showTeam, setShowTeam] = useState(false);
   const roster = useLeadRoster(c.team);
   const [photoIds, setPhotoIds] = useState<string[]>([]);
-  const [say, setSay] = useState<Record<string, string>>({});
+  const [say, setSay] = useState<PageSay>(NO_SAY);
   const [consent, setConsent] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -232,13 +234,13 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
     if (!open) return;
     const p = c.patientPage;
     const exist = new Set(photos.map((x) => x.id));
-    setLang(p?.lang ?? 'ar');
+    setReviewLang('en');
     setShowName(p?.showName ?? false);
     setShowTeeth(p?.teeth !== false);
     setShowSpecialists(p?.specialists === true);
     setShowTeam(p?.team === true);
     setPhotoIds(p ? p.photoIds.filter((id) => exist.has(id)) : defaultPhotoIds(c, sp, photos));
-    setSay(p?.say ?? {});
+    setSay(p ? saysOf(p) : NO_SAY);
     setConsent(false);
     setEditing(null);
     setPreviewOpen(false);
@@ -273,28 +275,32 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
 
   // The page as it would be with its teeth section and the specialists' names; "Show the mouth map" off simply leaves the section out of it (same as asking
   // for a page without it), and "Show the specialists' names" off takes each stage's owner off it (what `showSpecialists` false gives).
-  const full: PageContent | null = useMemo(
-    () => (word.status === 'ready' ? contentFor(c, sp, word.wording, { lang, photoIds, showName, say, showSpecialists: true, showTeam: true, roster }, photos, brand) : null),
-    [word.status, word.wording, c, sp, lang, photoIds, showName, say, photos, brand, roster],
+  const full: BilingualContent | null = useMemo(
+    () => (word.status === 'ready' ? contentFor(c, sp, word.wording, { photoIds, showName, say, showSpecialists: true, showTeam: true, roster }, photos, brand) : null),
+    [word.status, word.wording, c, sp, photoIds, showName, say, photos, brand, roster],
   );
-  const teethAvailable = !!full?.teeth;
+  const teethAvailable = !!full?.en.teeth;
   // The switch is only worth showing when a stage of the page has a colleague's name to show.
-  const specialistsAvailable = !!full?.stages.some((s) => !!s.owner);
+  const specialistsAvailable = !!full?.en.stages.some((s) => !!s.owner);
   // …and the team switch only when the shared case has a colleague.
-  const teamAvailable = !!full?.team?.length;
-  const content: PageContent | null = useMemo(() => {
+  const teamAvailable = !!full?.en.team?.length;
+  const content: BilingualContent | null = useMemo(() => {
     if (!full) return full;
-    let out: PageContent = full;
-    if (!showTeeth && out.teeth) out = withoutTeeth(out);
-    if (!showSpecialists && specialistsAvailable) out = { ...out, stages: out.stages.map((s) => (s.owner ? { ...s, owner: null } : s)) };
-    if (!showTeam && out.team) {
-      const { team: _off, ...rest } = out;
-      out = rest;
-    }
-    return out;
+    return mapContents(full, (x) => {
+      let out = x;
+      if (!showTeeth && out.teeth) out = withoutTeeth(out);
+      if (!showSpecialists && specialistsAvailable) out = { ...out, stages: out.stages.map((s) => (s.owner ? { ...s, owner: null } : s)) };
+      if (!showTeam && out.team) {
+        const { team: _off, ...rest } = out;
+        out = rest;
+      }
+      return out;
+    });
   }, [full, showTeeth, showSpecialists, specialistsAvailable, showTeam]);
-  const teethLines = content?.teeth ? content.teeth.items.reduce((n, t) => n + t.found.length + t.plan.length, 0) : 0;
-  const lineCount = content ? content.found.length + teethLines + content.stages.reduce((n, s) => n + s.steps.length, 0) : 0;
+  // The words the list shows: the language being reviewed (both languages have the same lines).
+  const reviewed = content ? content[reviewLang] : null;
+  const teethLines = reviewed?.teeth ? reviewed.teeth.items.reduce((n, t) => n + t.found.length + t.plan.length, 0) : 0;
+  const lineCount = reviewed ? reviewed.found.length + teethLines + reviewed.stages.reduce((n, s) => n + s.steps.length, 0) : 0;
 
   // What the first page of this case will cost (nothing is said once it is paid for). The server has the last word; this is the forecast the dentist sees before tapping.
   const { claims, pending } = useQuota();
@@ -315,7 +321,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
     (async () => {
       const images: Record<string, string> = {};
       // Every picture the page shows: the first block's, the ones under steps and the ones in a tooth's panel.
-      for (const id of pagePhotoIds(content)) {
+      for (const id of pagePhotoIds(content.en)) {
         const rec = photos.find((x) => x.id === id);
         if (!rec) continue;
         if (!thumbs.current.has(id)) thumbs.current.set(id, await blobToDataUrl(rec.thumb));
@@ -338,23 +344,30 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
     setConsent(false);
   };
 
+  // An edit belongs to the language being reviewed: a line reworded in Arabic stays as it was in English.
   const saveLine = (line: PageLine, text: string) => {
     const own = cleanSay(text);
+    const lang = reviewLang;
     setSay((cur) => {
-      const next = { ...cur };
+      const mine = { ...cur[lang] };
       // Words equal to the automatic ones are no edit at all.
-      if (!own || own === line.auto) delete next[line.key];
-      else next[line.key] = own;
-      return next;
+      if (!own || own === line.auto) delete mine[line.key];
+      else mine[line.key] = own;
+      return { ...cur, [lang]: mine };
     });
     setEditing(null);
   };
   const resetLine = (line: PageLine) => {
+    const lang = reviewLang;
     setSay((cur) => {
-      const next = { ...cur };
-      delete next[line.key];
-      return next;
+      const mine = { ...cur[lang] };
+      delete mine[line.key];
+      return { ...cur, [lang]: mine };
     });
+    setEditing(null);
+  };
+  const chooseReviewLang = (v: PageLang) => {
+    setReviewLang(v);
     setEditing(null);
   };
 
@@ -368,7 +381,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
     try {
       if (!hasWebCrypto()) throw new Error('web_crypto_missing');
       const all = await loadPagePhotos(live.id, photoIds, (n, total) => alive.current && setPhase({ kind: 'busy', step: 'photos', progress: `${Math.min(n + 1, total)} / ${total}` }));
-      const r = await createOrUpdate(useEditor.getState().c ?? live, { lang, photoIds, showName, say, ...(teethAvailable && !showTeeth ? { teeth: false as const } : {}), ...(specialistsAvailable && showSpecialists ? { showSpecialists: true } : {}), ...(teamAvailable && showTeam ? { showTeam: true, roster } : {}), photos: all, onStep: (step) => alive.current && setPhase({ kind: 'busy', step }) });
+      const r = await createOrUpdate(useEditor.getState().c ?? live, { photoIds, showName, say, ...(teethAvailable && !showTeeth ? { teeth: false as const } : {}), ...(specialistsAvailable && showSpecialists ? { showSpecialists: true } : {}), ...(teamAvailable && showTeam ? { showTeam: true, roster } : {}), photos: all, onStep: (step) => alive.current && setPhase({ kind: 'busy', step }) });
       if (hadPage && !r.linkChanged) toast(t('patientPage.updatedToast'), { tone: 'ok' });
       else if (!alive.current) toast(t('patientPage.ready'), { tone: 'ok' });
       if (!alive.current) return;
@@ -450,7 +463,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
   const groupTitle = (id: 'found' | 'teeth' | 'journey') => <h4 className="mt-3 text-[13px] font-bold uppercase tracking-wide text-ink-3 first:mt-0">{t(`patientPage.read.${id}`)}</h4>;
   const rowProps = (line: PageLine) => ({
     line,
-    lang,
+    lang: reviewLang,
     editing: editing === line.key,
     onEdit: () => setEditing(line.key),
     onSave: (text: string) => saveLine(line, text),
@@ -466,6 +479,20 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
         </h3>
         <p className="text-[12.5px] leading-snug text-ink-3">{t('patientPage.read.hint')}</p>
       </div>
+      <div role="group" aria-labelledby="pp-review-label" className="flex flex-wrap items-center gap-2" data-testid="pp-review-lang">
+        <span id="pp-review-label" className="text-[13px] font-semibold text-ink-2">
+          {t('patientPage.read.showIn')}
+        </span>
+        <Segmented
+          value={reviewLang}
+          onChange={chooseReviewLang}
+          size="lg"
+          options={[
+            { value: 'en', label: <span lang="en">English</span> },
+            { value: 'ar', label: <span lang="ar">العربية</span> },
+          ]}
+        />
+      </div>
       {word.status === 'loading' || word.status === 'idle' ? (
         <p className="flex items-center gap-2 text-[13px] text-ink-3" role="status">
           <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />
@@ -478,28 +505,28 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
             {t('patientPage.read.retry')}
           </Button>
         </div>
-      ) : content && lineCount === 0 ? (
+      ) : reviewed && lineCount === 0 ? (
         <p className="text-[13.5px] text-ink-3">{t('patientPage.read.empty')}</p>
       ) : (
-        content && (
-          <div className="flex flex-col rounded-xl border border-line p-3">
-            {content.found.length > 0 && (
+        reviewed && (
+          <div className="flex flex-col rounded-xl border border-line p-3" data-review-lang={reviewLang}>
+            {reviewed.found.length > 0 && (
               <>
                 {groupTitle('found')}
                 <ul>
-                  {content.found.map((l) => (
+                  {reviewed.found.map((l) => (
                     <LineRow key={l.key} {...rowProps(l)} flagTyped />
                   ))}
                 </ul>
               </>
             )}
-            {content.teeth && content.teeth.items.length > 0 && (
+            {reviewed.teeth && reviewed.teeth.items.length > 0 && (
               <>
                 {groupTitle('teeth')}
-                {content.teeth.items.map((tooth) => (
+                {reviewed.teeth.items.map((tooth) => (
                   <ul key={tooth.fdi} className="mb-1" data-tooth={tooth.fdi}>
                     <li className="py-1.5">
-                      <p lang={lang} dir={dirOf(lang)} className="text-[14.5px] font-bold leading-snug text-ink" data-testid="pp-tooth-title">
+                      <p lang={reviewLang} dir={dirOf(reviewLang)} className="text-[14.5px] font-bold leading-snug text-ink" data-testid="pp-tooth-title">
                         <bdi>{t('patientPage.read.tooth', { label: tooth.label, name: tooth.name })}</bdi>
                       </p>
                     </li>
@@ -514,10 +541,10 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
                 ))}
               </>
             )}
-            {content.stages.length > 0 && (
+            {reviewed.stages.length > 0 && (
               <>
                 {groupTitle('journey')}
-                {content.stages.map((s) => (
+                {reviewed.stages.map((s) => (
                   <ul key={s.id} className="mb-1">
                     <LineRow {...rowProps(s.title)} flagTyped strong note={s.owner ?? undefined} />
                     {s.steps.map((l) => (
@@ -616,20 +643,6 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
   const form = (
     <div className="flex flex-col gap-5">
       <section className="flex flex-col gap-4" aria-label={t('patientPage.settings')}>
-        <div className="flex flex-col gap-1.5">
-          <div className="text-[13px] font-semibold text-ink-2" id="pp-lang-label">
-            {t('patientPage.language')}
-          </div>
-          <Segmented
-            value={lang}
-            onChange={(v: PageLang) => setLang(v)}
-            options={[
-              { value: 'ar', label: t('patientPage.arabic') },
-              { value: 'en', label: t('patientPage.english') },
-            ]}
-            className="max-w-xs"
-          />
-        </div>
         <div className="flex flex-col gap-1">
           <Switch id="pp-show-name" checked={showName} onChange={setShowName} label={t('patientPage.showName')} disabled={busy} />
           <p className="ms-[52px] text-[12.5px] leading-snug text-ink-3">{t('patientPage.showNameHint')}</p>

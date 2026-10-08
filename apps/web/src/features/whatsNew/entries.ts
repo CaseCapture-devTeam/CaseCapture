@@ -29,6 +29,12 @@ export const ENTRY_MAX_CHARS = 120;
 
 export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
   {
+    id: 'patient-page-languages',
+    month: '2026-10',
+    en: 'Your patient can switch the page between English and Arabic; you no longer choose the language.',
+    ar: 'يستطيع مريضك تبديل الصفحة بين العربية والإنجليزية بنفسه، ولم تعد تختار لغتها أنت.',
+  },
+  {
     id: 'notify-logo',
     month: '2026-10',
     en: 'Phone notifications show the CaseCapture logo larger and clearer.',
