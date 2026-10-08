@@ -6,20 +6,26 @@
  * `parseToothPlan`, `planChartContext`), which turn anything (nothing, an old shape, garbage) into a clean chart and never throw. A chart that holds no
  * tooth is left out; an unexpected failure while drawing leaves a calm line instead of an empty page.
  */
-import { useMemo, type ReactNode } from 'react';
+import { lazy, Suspense, useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MarkContext } from '@/features/specialties/widgets/teeth/marks';
 import { ChartSummary, splitName, type SummaryRow } from '@/features/specialties/widgets/teeth/ChartSummary';
 import { MouthChart } from '@/features/specialties/widgets/teeth/MouthChart';
-import { parseToothChart, recordedTeeth, summarize, teethChips } from '@/features/specialties/widgets/teeth/model';
-import { useToothTree } from '@/features/specialties/widgets/teeth/options.store';
+import { hostBadge, rowWaiting, type ChartHost } from '@/features/specialties/widgets/teeth/host';
+import { recordedTeeth, summarize, teethChips } from '@/features/specialties/widgets/teeth/model';
 import { planChartContext } from '@/features/specialties/widgets/teeth/planContext';
-import { parseToothPlan, planTeethChips, summarizePlan } from '@/features/specialties/widgets/teeth/planModel';
+import { planTeethChips, summarizePlan } from '@/features/specialties/widgets/teeth/planModel';
 import { Calm } from './Calm';
+import { CHART_LIMITS } from '../charts/types';
+import { WaitingList } from './BatchLines';
+import { useTeamCharts, type ChartsCtx } from './teamCharts';
+
+// The editable charts (a colleague the lead allowed) bring the editor's pop-up with them: they load only for that colleague.
+const EditableMouth = lazy(() => import('./EditableMouth'));
 
 const toLang = (l: string): 'en' | 'ar' => (l.startsWith('ar') ? 'ar' : 'en');
 
-function ChartBlock({ title, map, summary, testId }: { title: string; map: ReactNode; summary: ReactNode; testId: string }) {
+function ChartBlock({ title, map, summary, testId, extra }: { title: string; map: ReactNode; summary: ReactNode; testId: string; extra?: ReactNode }) {
   return (
     <section className="flex flex-col gap-3" data-testid={testId} aria-label={title}>
       <h3 className="text-[14px] font-bold text-ink">{title}</h3>
@@ -27,26 +33,63 @@ function ChartBlock({ title, map, summary, testId }: { title: string; map: React
         <div className="mx-auto w-full max-w-[460px] rounded-xl border border-line bg-surface-2 p-2 sm:p-3 md:mx-0">{map}</div>
         <div className="min-w-0">{summary}</div>
       </div>
+      {extra}
     </section>
   );
 }
 
-export default function MouthRecords({ widgets, specialtyId }: { widgets: Record<string, unknown> | undefined; specialtyId: string }) {
+export interface MouthRecordsProps {
+  widgets: Record<string, unknown> | undefined;
+  specialtyId: string;
+  /** The team page's view of the case: the edits waiting for the lead are drawn (marked), and a colleague who may edit gets the editable charts. */
+  team?: ChartsCtx;
+}
+
+export default function MouthRecords(props: MouthRecordsProps) {
+  const { t } = useTranslation();
+  if (props.team?.canEdit)
+    return (
+      <Suspense fallback={<div role="status" aria-busy aria-label={t('common.loading')} className="h-48 animate-pulse rounded-xl bg-surface-2 motion-reduce:animate-none" />}>
+        <EditableMouth widgets={props.widgets} specialtyId={props.specialtyId} ctx={props.team} />
+      </Suspense>
+    );
+  return <ReadMouth {...props} />;
+}
+
+/** The lead's two tooth charts to LOOK at; the edits waiting for the lead (when `team` says so) are drawn as they will look if approved, each marked. */
+function ReadMouth({ widgets, specialtyId, team }: MouthRecordsProps) {
   const { t, i18n } = useTranslation();
   const lang = toLang(i18n.language);
-  const tree = useToothTree(specialtyId);
+  const tc = useTeamCharts(widgets, specialtyId, team);
+  const { tree } = tc;
   const sep = lang === 'ar' ? '، ' : ', ';
 
-  const findings = useMemo(() => parseToothChart(widgets?.teeth, tree), [widgets, tree]);
-  const plan = useMemo(() => parseToothPlan(widgets?.teethPlan, tree), [widgets, tree]);
-  const ctx = useMemo(() => planChartContext(widgets, plan, 'FDI', 'permanent', tree), [widgets, plan, tree]);
+  // Nothing waiting: these are the lead's charts themselves, so the drawing is exactly what it was without a team view.
+  const findings = tc.ovF.chart;
+  const plan = tc.ovP.chart;
+  const shown = useMemo(() => (tc.batches.length ? { ...(widgets ?? {}), teeth: findings, teethPlan: plan } : widgets), [widgets, tc.batches.length, findings, plan]);
+  const ctx = useMemo(() => planChartContext(shown, plan, 'FDI', 'permanent', tree), [shown, plan, tree]);
+  const hostFor = (waiting: ChartHost['waiting']): ChartHost => ({ system: ctx.system, dentition: ctx.dentition, lang, waiting, words: tc.words });
+  const hostF = useMemo(() => hostFor(tc.hostF), [tc.hostF, ctx.system, ctx.dentition, lang, tc.words]); // eslint-disable-line react-hooks/exhaustive-deps -- `hostFor` is made from these
+  const hostP = useMemo(() => hostFor(tc.hostP), [tc.hostP, ctx.system, ctx.dentition, lang, tc.words]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const found = useMemo(() => summarize(findings, tree), [findings, tree]);
-  const foundRows = useMemo<SummaryRow[]>(() => found.map((x) => ({ id: x.status, ...splitName(tree.findings, findings.labels, x.status, lang), teeth: x.teeth, chips: teethChips(findings, x) })), [found, tree, findings, lang]);
+  const foundRows = useMemo<SummaryRow[]>(
+    () =>
+      found.map((x) => {
+        const waiting = rowWaiting(hostF, x.status, x.teeth);
+        return { id: x.status, ...splitName(tree.findings, findings.labels, x.status, lang), teeth: x.teeth, chips: teethChips(findings, x), ...(waiting ? { waiting } : {}) };
+      }),
+    [found, tree, findings, lang, hostF],
+  );
   const planned = useMemo(() => summarizePlan(plan, tree), [plan, tree]);
   const plannedRows = useMemo<SummaryRow[]>(
-    () => planned.map((x) => ({ id: x.item, ...splitName(tree.plan, plan.labels, x.item, lang), teeth: x.teeth, chips: planTeethChips(plan, x, ctx.system) })),
-    [planned, tree, plan, ctx.system, lang],
+    () =>
+      planned.map((x) => {
+        const waiting = rowWaiting(hostP, x.item, x.teeth);
+        return { id: x.item, ...splitName(tree.plan, plan.labels, x.item, lang), teeth: x.teeth, chips: planTeethChips(plan, x, ctx.system), ...(waiting ? { waiting } : {}) };
+      }),
+    [planned, tree, plan, ctx.system, lang, hostP],
   );
   const findingMarks = useMemo<MarkContext>(() => ({ tree, labels: findings.labels }), [tree, findings.labels]);
   const planMarks = useMemo<MarkContext>(() => ({ tree, labels: plan.labels }), [tree, plan.labels]);
@@ -56,7 +99,11 @@ export default function MouthRecords({ widgets, specialtyId }: { widgets: Record
   const showPlan = Object.keys(plan.teeth).length > 0;
   if (!showFindings && !showPlan) return null;
 
-  const words = (title: string, rows: readonly SummaryRow[]) => `${title}: ${rows.map((r) => `${r.sub ? `${r.root} · ${r.sub}` : r.root}: ${r.chips.join(sep)}`).join('. ')}`;
+  const words = (title: string, rows: readonly SummaryRow[], waiting: ChartHost['waiting']) => {
+    const base = `${title}: ${rows.map((r) => `${r.sub ? `${r.root} · ${r.sub}` : r.root}: ${r.chips.join(sep)}`).join('. ')}`;
+    const lines = Object.values(waiting ?? {}).map((w) => w.line);
+    return lines.length ? `${base}. ${tc.words.waitingTitle}: ${lines.join('. ')}` : base;
+  };
   const findingsTitle = t('team.page.records.findingsChart');
   const planTitle = t('team.page.records.planChart');
 
@@ -67,8 +114,9 @@ export default function MouthRecords({ widgets, specialtyId }: { widgets: Record
           <ChartBlock
             title={findingsTitle}
             testId="chart-findings"
-            map={<MouthChart readOnly dentition={findings.dentition} system={findings.system} statusOf={(f) => findings.teeth[f]?.status ?? []} marks={findingMarks} summaryLabel={words(findingsTitle, foundRows)} />}
+            map={<MouthChart readOnly dentition={findings.dentition} system={findings.system} statusOf={(f) => findings.teeth[f]?.status ?? []} marks={findingMarks} badgeOf={hostBadge(hostF)} summaryLabel={words(findingsTitle, foundRows, tc.hostF)} />}
             summary={<ChartSummary readOnly side="findings" heading={t('widgets.teeth.summary')} rows={foundRows} marks={findingMarks} rowAttr="data-status" />}
+            extra={team && <WaitingList side="findings" batches={tc.batches} tree={tree} system={findings.system} lang={lang} isLead={team.isLead} viewerId={team.viewerId} />}
           />
         )}
         {showPlan && (
@@ -85,11 +133,19 @@ export default function MouthRecords({ widgets, specialtyId }: { widgets: Record
                 faded
                 planOf={(f) => plan.teeth[f]?.plan ?? []}
                 planMarks={planMarks}
-                summaryLabel={words(planTitle, plannedRows)}
+                badgeOf={hostBadge(hostP)}
+                summaryLabel={words(planTitle, plannedRows, tc.hostP)}
               />
             }
             summary={<ChartSummary readOnly side="plan" heading={t('toothPlan.summary')} rows={plannedRows} marks={planMarks} rowAttr="data-plan-summary-item" listAttr="data-plan-summary" />}
+            extra={team && <WaitingList side="plan" batches={tc.batches} tree={tree} system={ctx.system} lang={lang} isLead={team.isLead} viewerId={team.viewerId} />}
           />
+        )}
+        {/* the colleague may edit, but the lead has as many edits to answer as the case holds: the charts are for looking until he answers some */}
+        {team && team.view.canEditCharts && !team.canEdit && (
+          <p className="text-[13px] leading-snug text-ink-3" role="status" data-testid="charts-full">
+            {t('team.charts.err.fullNow', { count: CHART_LIMITS.waiting })}
+          </p>
         )}
       </div>
     </Calm>

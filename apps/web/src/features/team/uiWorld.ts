@@ -20,11 +20,11 @@ export function signInAs(p: Person, online = true): void {
 }
 
 /** A lead with a saved case (two pictures), signed in, on their own device. */
-export async function leadWorld(): Promise<{ w: World; lead: Person; c: CaseRecord }> {
+export async function leadWorld(prepare?: (c: CaseRecord) => void): Promise<{ w: World; lead: Person; c: CaseRecord }> {
   const w = new World();
   const lead = w.person('Dr. Lead', 'endo');
   await openUserDb(lead.dbId);
-  const { c, photos } = await makeLeadCase();
+  const { c, photos } = await makeLeadCase(prepare);
   // jsdom's Blob does not survive a round trip through the fake database; Node's own does.
   await db.photos.bulkPut(photos.map((p, i) => ({ ...p, blob: new NodeBlob([`JPEG-PHOTOBYTESMARKER-${i}`], { type: 'image/jpeg' }) as unknown as Blob, thumb: new NodeBlob([`THUMB-${i}`], { type: 'image/jpeg' }) as unknown as Blob })));
   signInAs(lead);
@@ -34,8 +34,8 @@ export async function leadWorld(): Promise<{ w: World; lead: Person; c: CaseReco
 /**
  * A lead who shared the case, and a colleague who joined it with the given role (and stages). Ends signed in as `as` (default: the lead), on their device.
  */
-export async function sharedWorld(opts: { role?: 'contributor' | 'viewer'; stageIds?: string[]; charts?: boolean; showPatient?: boolean; allowExport?: boolean; as?: 'lead' | 'member' } = {}) {
-  const { w, lead, c } = await leadWorld();
+export async function sharedWorld(opts: { role?: 'contributor' | 'viewer'; stageIds?: string[]; charts?: boolean; showPatient?: boolean; allowExport?: boolean; as?: 'lead' | 'member'; prepare?: (c: CaseRecord) => void } = {}) {
+  const { w, lead, c } = await leadWorld(opts.prepare);
   const col = w.person('Dr. Colleague', 'perio');
   const shared = await w.as(lead, async () => {
     const { teamCaseId } = await lead.store.share(c.id, { showPatient: opts.showPatient ?? false, allowExport: opts.allowExport ?? true });
