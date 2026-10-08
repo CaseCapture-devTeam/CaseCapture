@@ -2,7 +2,7 @@ import { memo, type HTMLAttributes } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { PendingBadge } from '@/features/drive/PendingPhotos';
-import { objectUrl } from '@/lib/hooks';
+import { thumbUrl } from '@/features/photos/thumbUrl';
 import { cx } from '@/ui/primitives';
 import { fitMarks, photoMarks } from './photoMarks';
 
@@ -51,7 +51,7 @@ export const PhotoTile = memo(function PhotoTile({
         aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown"
         className="relative block aspect-square w-full touch-pan-y select-none overflow-hidden rounded-lg bg-surface-2 [-webkit-touch-callout:none]"
       >
-        <img data-patient-photo src={objectUrl(p.thumb)} alt="" draggable={false} className={cx('size-full', p.composite ? 'object-contain' : 'object-cover')} loading="lazy" />
+        <img data-patient-photo src={thumbUrl(p)} alt="" draggable={false} className={cx('size-full', p.composite ? 'object-contain' : 'object-cover')} loading="lazy" />
         {p.pending && <PendingBadge className="!bottom-auto end-1 top-1" />}
         {marks.length > 0 && (
           <span className="pointer-events-none absolute inset-x-1 bottom-1 flex flex-wrap gap-0.5" aria-hidden>

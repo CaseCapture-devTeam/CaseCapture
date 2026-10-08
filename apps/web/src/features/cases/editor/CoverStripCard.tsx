@@ -10,7 +10,7 @@ import { PendingBadge } from '@/features/drive/PendingPhotos';
 import { Button, cx } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
 import { trackFeature } from '@/features/sync/caseEvents';
-import { objectUrl } from '@/lib/hooks';
+import { thumbUrl } from '@/features/photos/thumbUrl';
 import { COVER_MAX, coverPreview } from './coverStrip';
 
 /**
@@ -84,7 +84,7 @@ export function CoverStrip({ photos, cats, onJump }: { photos: PhotoRecord[]; ca
                 auto ? 'border-2 border-dashed border-line-strong opacity-70' : 'border border-line',
               )}
             >
-              <img data-patient-photo src={objectUrl(p.thumb)} alt="" className="size-full object-cover" loading="lazy" />
+              <img data-patient-photo src={thumbUrl(p)} alt="" className="size-full object-cover" loading="lazy" />
               {p.pending && <PendingBadge />}
               <span className="absolute start-1 top-1 grid size-5 place-items-center rounded-full bg-rail/80 text-xs font-bold text-white tnum">{i + 1}</span>
             </button>

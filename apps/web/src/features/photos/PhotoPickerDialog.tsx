@@ -5,6 +5,7 @@ import type { PhotoRecord } from '@/domain/types';
 import type { PhotoCategory } from '@/features/specialties/catalog';
 import { Button, EmptyState, cx } from '@/ui/primitives';
 import { Dialog } from '@/ui/overlays';
+import { thumbBlob } from './thumbUrl';
 
 interface Props {
   open: boolean;
@@ -67,7 +68,7 @@ export function PhotoPickerDialog({ open, onClose, photos, cats, mode, max = 1, 
     const made = new Map<string, string>();
     for (const p of usable) {
       try {
-        made.set(p.id, URL.createObjectURL(p.thumb));
+        made.set(p.id, URL.createObjectURL(thumbBlob(p)));
       } catch {
         // no picture address for this one: it shows the "could not be shown" tile
       }

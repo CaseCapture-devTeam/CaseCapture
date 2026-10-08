@@ -8,7 +8,7 @@ import type { Specialty } from '@/features/specialties/catalog';
 import { useEditor, useSettings } from '@/app/stores';
 import { Button, Input, Segmented, Switch, Textarea, cx } from '@/ui/primitives';
 import { Dialog, confirmDialog, toast } from '@/ui/overlays';
-import { objectUrl } from '@/lib/hooks';
+import { thumbUrl } from '@/features/photos/thumbUrl';
 import { useLeadRoster } from '@/features/team/useLeadRoster';
 import { useSession } from '@/features/auth/session';
 import { FullPhotosError } from '@/features/drive/fullPhotos';
@@ -558,7 +558,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
             on ? 'border-accent' : 'border-line',
           )}
         >
-          <img data-patient-photo src={objectUrl(p.thumb)} alt="" className={cx('size-full object-cover', !on && 'opacity-60')} />
+          <img data-patient-photo src={thumbUrl(p)} alt="" className={cx('size-full object-cover', !on && 'opacity-60')} />
           {on && (
             <span className="absolute end-1 top-1 grid size-6 place-items-center rounded-full bg-accent text-on-accent shadow-sm">
               <Check className="size-3.5" aria-hidden />

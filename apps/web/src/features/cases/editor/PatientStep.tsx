@@ -7,7 +7,7 @@ import { useLearning, useSuggestions } from '@/features/learning/engine';
 import { listPhotos } from '@/features/cases/repo';
 import { PhotoPickerDialog } from '@/features/photos/PhotoPickerDialog';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
-import { objectUrl } from '@/lib/hooks';
+import { thumbUrl } from '@/features/photos/thumbUrl';
 import { ensureFullPhotos } from '@/features/drive/fullPhotos';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import type { CaseRecord, Patient, PhotoRecord } from '@/domain/types';
@@ -276,7 +276,7 @@ function HeroBox({ c, photos }: { c: CaseRecord; photos: PhotoRecord[] }) {
         aria-label={t('patient.heroChangeAria', { name: hero.name })}
         className={cx(boxCls, 'border border-line bg-surface-2 transition-shadow duration-150 hover:ring-2 hover:ring-accent/40')}
       >
-        <img data-patient-photo src={objectUrl(hero.thumb)} alt="" draggable={false} className="size-full object-cover" />
+        <img data-patient-photo src={thumbUrl(hero)} alt="" draggable={false} className="size-full object-cover" />
         <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-rail/80 py-0.5 text-[11px] font-semibold text-white" aria-hidden>
           <Pencil className="size-3" />
           {t('patient.heroChange')}

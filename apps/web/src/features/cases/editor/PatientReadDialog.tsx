@@ -27,6 +27,7 @@ import { ageFromDob } from '@/features/photos/ocrParse';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
 import { trackFeature } from '@/features/sync/caseEvents';
 import { objectUrl } from '@/lib/hooks';
+import { thumbUrl } from '@/features/photos/thumbUrl';
 import { Dialog, toast } from '@/ui/overlays';
 import { Button, Input, Segmented, Textarea, cx } from '@/ui/primitives';
 
@@ -304,7 +305,7 @@ export default function PatientReadDialog({ open, onClose, reader = readPatient,
                             on ? 'border-accent ring-[3px] ring-accent/25' : 'border-line hover:border-line-strong',
                           )}
                         >
-                          <img src={objectUrl(p.thumb)} alt="" className="size-full object-cover" loading="lazy" />
+                          <img src={thumbUrl(p)} alt="" className="size-full object-cover" loading="lazy" />
                           {on && (
                             <span className="absolute end-1 top-1 grid size-5 place-items-center rounded-full bg-accent text-on-accent" aria-hidden>
                               <svg viewBox="0 0 12 12" className="size-3" fill="none" stroke="currentColor" strokeWidth="2">
