@@ -142,7 +142,7 @@ describe('JourneyStep: steps from your plan', () => {
     // picking a stage adds it there, and still does not move the page
     await tap(menuItems().find((i) => i.textContent === 'In progress'));
     await settle(150);
-    expect(store().steps['1']!.map((x) => x.text)).toEqual(['Space closure', 'Crown · zirconia']);
+    expect(store().steps['1']!.map((x) => x.text)).toEqual(['Space closure', 'Crown · zirconia: 16, 26']);
     expect(stageEl('p:1').querySelector('[data-step-teeth]')!.textContent).toContain('16');
     expect(strip()!.querySelector('[data-plan-step="crown.zirconia"]')!.textContent).toContain('Added → In progress');
     expect(scrolls()).toBe(0);
@@ -172,7 +172,7 @@ describe('JourneyStep: steps from your plan', () => {
     await tap(all);
     await settle(150);
     expect(useEditor.getState().past.length).toBe(depth + 1);
-    expect(store().steps['0']!.map((x) => x.text)).toEqual(['Extractions', 'Extraction']);
+    expect(store().steps['0']!.map((x) => x.text)).toEqual(['Extractions', 'Extraction: 18']);
     expect(store().steps['1']!.length).toBe(2); // Space closure + the orthodontic movement
     expect(store().steps['2']).toBeUndefined();
     expect(scrolls()).toBe(0);
@@ -217,7 +217,7 @@ describe('JourneyStep: steps from your plan', () => {
     expect(chipBtn('extraction').getAttribute('aria-pressed')).toBe('false');
   });
 
-  it('a step added from the plan follows the chart when the teeth of the option change (one editor update, one Undo)', async () => {
+  it('a tooth planned later gets a step of its own; a tooth taken off the plan leaves the step (one editor update, one Undo)', async () => {
     await show(newCase(PLAN));
     await tap(chipBtn('extraction'));
     const before = useEditor.getState().past.length;
@@ -225,22 +225,32 @@ describe('JourneyStep: steps from your plan', () => {
     await act(async () => commitPlanChart(next, { lang: 'en', system: 'FDI', specialtyId: 'ortho' }));
     await settle();
     expect(useEditor.getState().past.length).toBe(before + 1);
-    expect(store().journey!.teeth!['p:0|extraction']).toEqual(['18', '28', '38']);
-    expect(stageEl('p:0').querySelector('[data-step-teeth]')!.textContent).toContain('38');
-    expect(strip()!.querySelector('[data-plan-step="extraction"]')!.textContent).toContain('38');
-    // one Undo takes the chart change AND the teeth back
+    // a tooth planned later is never added to the step: it is left as a suggestion of its own
+    expect(store().journey!.teeth!['p:0|extraction: 18, 28']).toEqual(['18', '28']);
+    expect([...strip()!.querySelectorAll('[data-plan-step="extraction"]')].map((li) => li.textContent)).toEqual([expect.stringContaining('Extraction · 18, 28'), expect.stringContaining('Extraction · 38')]);
+    // taking a planned tooth off the plan takes it off the step, and the step is called by the teeth it has left (one editor update, one Undo)
+    const before2 = useEditor.getState().past.length;
+    const less = applyPlanItem(parseToothPlan(store().widgets?.teethPlan, BUILTIN_TREE), ['18'], 'extraction', false, BUILTIN_TREE);
+    await act(async () => commitPlanChart(less, { lang: 'en', system: 'FDI', specialtyId: 'ortho' }));
+    await settle();
+    expect(useEditor.getState().past.length).toBe(before2 + 1);
+    expect(store().steps['0']!.map((x) => x.text)).toEqual(['Extractions', 'Extraction: 28']);
+    expect(store().journey!.teeth!['p:0|extraction: 28']).toEqual(['28']);
+    expect(stageEl('p:0').querySelector('[data-step-teeth]')!.textContent).toContain('28');
     act(() => useEditor.getState().undo());
     await settle();
-    expect(store().journey!.teeth!['p:0|extraction']).toEqual(['18', '28']);
+    expect(store().steps['0']!.map((x) => x.text)).toEqual(['Extractions', 'Extraction: 18, 28']);
+    expect(store().journey!.teeth!['p:0|extraction: 18, 28']).toEqual(['18', '28']);
   });
 
-  it('clearing the chart clears what the chart remembers but leaves the steps', async () => {
+  it('clearing the chart clears what the chart remembers and takes out the steps nothing was done to', async () => {
     await show(newCase(PLAN));
     await tap(chipBtn('extraction'));
     await act(async () => commitPlanChart({ ...parseToothPlan(store().widgets?.teethPlan, BUILTIN_TREE), teeth: {} }, { lang: 'en', system: 'FDI', specialtyId: 'ortho' }));
     await settle();
     expect(parseToothPlan(store().widgets?.teethPlan, BUILTIN_TREE)._steps).toBeUndefined();
-    expect(store().steps['0']!.map((x) => x.text)).toEqual(['Extractions', 'Extraction']);
+    // no tooth is planned any more: the step nothing was done to goes with it
+    expect(store().steps['0']!.map((x) => x.text)).toEqual(['Extractions']);
     expect(strip()).toBeNull();
   });
 

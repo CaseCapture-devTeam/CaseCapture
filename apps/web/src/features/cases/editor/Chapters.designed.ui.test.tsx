@@ -3,7 +3,10 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n, { applyDir } from '@/i18n';
-import { useEditor } from '@/app/stores';
+import { getSpecialty, useEditor } from '@/app/stores';
+import { cycleMark, deriveJourney } from '../journey';
+import { planStepItems } from '../planSteps';
+import { toothJourney } from '../toothJourney';
 import { closeUserDb, openUserDb } from '@/storage/db';
 import { preloadEditors } from '@/features/specialties/widgets/editors';
 import { chartOf, current, openCase, planOf, setCycle, writeTool } from '../cycle/cycle.testkit';
@@ -363,12 +366,60 @@ describe('the Plan chapter, designed', () => {
     );
     const added = Object.values(current().steps).flat().map((x) => x.text);
     expect(JSON.stringify(current().steps)).not.toBe(waiting);
-    expect(added).toEqual(['Crown']); // a crown surely belongs to its stage; the root canal and the implant are left to the strip, which asks
+    expect(added).toEqual(['Crown: 26']); // a crown surely belongs to its stage; the root canal and the implant are left to the strip, which asks
     expect($('[data-plan-steps] [data-plan-step="rct"]')).not.toBeNull();
     // one undo takes the steps back (the chosen treatment stays)
     const depth = useEditor.getState().past.length;
     await act(async () => useEditor.getState().undo());
     expect(useEditor.getState().past.length).toBe(depth - 1);
+  });
+
+  it('a tooth planned later gets its own open step: it never joins a step that is already ticked, so it is not shown as finished', async () => {
+    const crowns = (teeth: string[]) => planOf(Object.fromEntries(teeth.map((t) => [t, ['crown']])));
+    useEditor.getState().update((d) => {
+      d.widgets = { ...d.widgets, teethPlan: crowns(['36', '46']) };
+    });
+    const stageId = planStepItems(current(), getSpecialty(current().specialty)).find((x) => x.optionId === 'crown')!.stageId;
+    const slot = stageId.slice(2);
+    useEditor.getState().update((d) => {
+      d.steps = { ...d.steps, [slot]: [{ text: 'Seat the provisional', hl: false }, { text: 'Crown', hl: false }] };
+      d.journey = cycleMark(d.journey, stageId, 'Crown', 1);
+    });
+    changeStepTeeth(stageId, 'Crown', ['36', '46']);
+    await mount(<PlanChapter />);
+    await act(async () =>
+      useEditor.getState().update((d) => {
+        d.widgets = { ...d.widgets, teethPlan: crowns(['36', '46', '26']) };
+      }),
+    );
+    const steps = deriveJourney(current(), getSpecialty(current().specialty)).stages.find((x) => x.id === stageId)!.steps;
+    expect(steps.map((x) => [x.text, x.status, x.teeth])).toEqual([
+      ['Seat the provisional', 'planned', []],
+      ['Crown', 'done', ['46', '36']], // chart order
+      ['Crown: 26', 'planned', ['26']],
+    ]);
+    const states = Object.fromEntries(toothJourney(current(), deriveJourney(current(), getSpecialty(current().specialty))).teeth.map((t) => [t.fdi, t.state]));
+    expect(states).toMatchObject({ 26: 'planned', 36: 'done', 46: 'done' });
+  });
+
+  it('each time teeth are chosen on the chart they make their own step: 44 and 45 together are one, a later 16 is another', async () => {
+    const extract = (teeth: string[]) => planOf(Object.fromEntries(teeth.map((t) => [t, ['crown']])));
+    await mount(<PlanChapter />);
+    const texts = () => Object.values(current().steps).flat().map((x) => x.text);
+    await act(async () =>
+      useEditor.getState().update((d) => {
+        d.widgets = { ...d.widgets, teethPlan: extract(['44', '45']) };
+      }),
+    );
+    expect(texts().filter((x) => x.startsWith('Crown'))).toEqual(['Crown: 45, 44']);
+    await act(async () =>
+      useEditor.getState().update((d) => {
+        d.widgets = { ...d.widgets, teethPlan: extract(['44', '45', '16']) };
+      }),
+    );
+    expect(texts().filter((x) => x.startsWith('Crown'))).toEqual(['Crown: 45, 44', 'Crown: 16']);
+    const steps = deriveJourney(current(), getSpecialty(current().specialty)).stages.flatMap((x) => x.steps).filter((x) => x.text.startsWith('Crown'));
+    expect(steps.map((x) => x.teeth)).toEqual([['45', '44'], ['16']]);
   });
 
   it('Why this plan is folded while empty (tested with the older chapter tests) and the bar is under the title', async () => {
@@ -402,6 +453,16 @@ describe('the Track chapter, designed', () => {
     expect(stage.querySelector('[data-step-photos]')).not.toBeNull();
     expect($('[data-journey-mode="track"] [data-chip-add-toggle]')).not.toBeNull(); // "Add a step", quietly
     expect($$('[data-journey-mode="track"] button').some((b) => b.textContent === 'Patient’s page' || /page/i.test(b.textContent ?? ''))).toBe(true);
+  });
+
+  it('does not say the tooth twice when the step is already called by its teeth', async () => {
+    useEditor.getState().update((d) => {
+      d.steps = { '0': [{ text: 'Extraction: 16', hl: false }, { text: 'Crown', hl: false }] };
+    });
+    changeStepTeeth('p:0', 'Extraction: 16', ['16']);
+    changeStepTeeth('p:0', 'Crown', ['36']);
+    await mount(<TrackStep />);
+    expect(clean($('[data-next-line]')!.textContent)).toBe('Extraction: 16');
   });
 
   it('has no way to reorder, rename or remove a step here', async () => {

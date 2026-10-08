@@ -9,6 +9,7 @@ import { parseToothChart } from '@/features/specialties/widgets/teeth/model';
 import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
 import { buildContext, buildPreviewContext } from '@/features/export/context';
 import { buildInteractiveHtml } from '@/features/export/html';
+import { cycleMark, deriveJourney, setStepTeeth } from '@/features/cases/journey';
 import { buildShareHtml } from '@/features/share/build';
 import { TEAM_ENTRY_DATA_MAX } from '@casecapture/shared';
 import { parseSharedBody, toSharedBody } from '../body';
@@ -332,17 +333,44 @@ describe('approving and refusing (the lead\'s real case)', () => {
     const b = { chartId: ID(1), side: 'plan' as const, ops: [{ fdi: '16', id: 'crown', on: true }, { fdi: '26', id: 'crown', on: true }], stageId: stage, steps: [{ optionId: 'crown', text: 'Crown', teeth: ['16', '26'] }] };
     const c = approveChartBatch(baseCase(), b, env);
     expect(plan(c).teeth['16']?.plan).toEqual(['crown']);
-    expect(plan(c)._steps?.crown).toMatchObject({ stage, text: 'Crown', teeth: ['16', '26'] });
-    expect(c.steps['1']?.map((t) => t.text)).toContain('Crown');
-    // a second batch adds a tooth: the step already added from the plan follows the teeth (the same follow-up the lead's own change runs)
+    expect(plan(c)._steps?.['crown@16,26']).toMatchObject({ stage, text: 'Crown: 16, 26', teeth: ['16', '26'] });
+    expect(c.steps['1']?.map((t) => t.text)).toContain('Crown: 16, 26');
+    // a second batch adds a tooth: the step already added from the plan does NOT take it (a tooth planned later gets a step of its own)
     const more = approveChartBatch(c, { chartId: ID(2), side: 'plan', ops: [{ fdi: '36', id: 'crown', on: true }] }, env);
-    expect(plan(more)._steps?.crown?.teeth).toEqual(['16', '26', '36']);
+    expect(plan(more)._steps?.['crown@16,26']?.teeth).toEqual(['16', '26']);
+    expect(more.journey?.teeth?.['p:1|crown: 16, 26']).toEqual(['16', '26']);
+    // a tooth taken off the plan by a batch leaves the open step, and the step is called by the teeth it has left
+    const less = approveChartBatch(c, { chartId: ID(4), side: 'plan', ops: [{ fdi: '26', id: 'crown', on: false }] }, env);
+    expect(less.steps['1']?.map((t) => t.text)).toContain('Crown: 16');
+    expect(less.steps['1']?.map((t) => t.text)).not.toContain('Crown: 16, 26');
+    expect(plan(less)._steps?.['crown@16']).toMatchObject({ stage, text: 'Crown: 16', teeth: ['16'] });
     // the chips follow: a chip this chart put into the plan is replaced when its teeth change
     const withChip = baseCase();
     withChip.plan = [{ id: 'row1', label: 'Additional dental TTT', values: ['Crown: 16'] }];
     withChip.widgets = { teethPlan: { formatVersion: 1, teeth: { '16': { plan: ['crown'] } }, _applied: { crown: 'Crown: 16' } } };
     const chipped = approveChartBatch(withChip, { chartId: ID(3), side: 'plan', ops: [{ fdi: '26', id: 'crown', on: true }] }, env);
     expect(chipped.plan[0]!.values).toEqual(['Crown: 16, 26']);
+  });
+
+  it('a treatment the colleague proposes never lands in a closed step: a ticked or skipped step is history, the new one is its own', () => {
+    const stage = 'p:1';
+    const b = { chartId: ID(1), side: 'plan' as const, ops: [{ fdi: '26', id: 'crown', on: true }], stageId: stage, steps: [{ optionId: 'crown', text: 'Crown', teeth: ['26'] }] };
+    for (const taps of [1, 2]) {
+      const c0 = baseCase();
+      c0.steps = { ...c0.steps, '1': [{ text: 'Crown', hl: false }, { text: 'Crown: 26', hl: false }] };
+      let journey = setStepTeeth(undefined, stage, 'Crown', ['16']);
+      for (let i = 0; i < taps; i++) journey = cycleMark(cycleMark(journey, stage, 'Crown', 1), stage, 'Crown: 26', 1);
+      c0.journey = journey;
+      const c = approveChartBatch(c0, b, env);
+      const steps = deriveJourney(c, sp).stages.find((x) => x.id === stage)!.steps;
+      // "Crown" (16) and "Crown: 26" are both closed: the batch's step gets the next free wording, open, linked to 26 only
+      expect(steps.map((x) => [x.text, x.status === 'planned' ? 'open' : 'closed', x.teeth])).toEqual([
+        ['Crown', 'closed', ['16']],
+        ['Crown: 26', 'closed', []],
+        ['Crown: 26 (2)', 'open', ['26']],
+      ]);
+      expect(plan(c)._steps?.['crown@26']).toMatchObject({ stage, text: 'Crown: 26 (2)', teeth: ['26'] });
+    }
   });
 
   it('puts no step into a stage the case does not have, or for an option that is not planned, and the plan is still applied', () => {

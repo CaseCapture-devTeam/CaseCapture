@@ -4,10 +4,10 @@ import { BUILT_IN_SPECIALTIES, type Specialty } from '@/features/specialties/cat
 import { pick, type Lang } from '@/features/specialties/widgets/schema';
 import { BUILTIN_TREE } from '@/features/specialties/widgets/teeth/builtinTree';
 import { storedSystem } from '@/features/specialties/widgets/teeth/model';
-import type { NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
-import { parseToothPlan, planTeethText, summarizePlan, type PlanItemId, type ToothPlanData } from '@/features/specialties/widgets/teeth/planModel';
+import { NUMBERING_SYSTEMS, type NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
+import { PLAN_STEPS_MAX, parseToothPlan, planStepKey, planStepOptionOf, planTeethText, summarizePlan, type PlanItemId, type PlanSummary, type ToothPlanData } from '@/features/specialties/widgets/teeth/planModel';
 import { chipKey } from '@/lib/chipAlias';
-import { deriveJourney, markKey, pruneMarks, setAddedSteps, setStepTeeth, stagePresets, stepTeethOf, writeJourney, type StageView } from './journey';
+import { carryRename, deriveJourney, markKey, pruneMarks, setAddedSteps, setStepTeeth, stagePresets, stepTeethOf, writeJourney, type JourneyView, type StageView, type StepView } from './journey';
 import { planOptionsNamed } from './suggestStepTeeth';
 
 /**
@@ -15,8 +15,12 @@ import { planOptionsNamed } from './suggestStepTeeth';
  * option can become a step of the journey ("Crown · zirconia", with its teeth already linked) in one tap. Nothing is ever added by itself.
  *
  * The chart remembers two things, as top-level keys of its data (an older app version keeps keys it does not know):
- *   `_steps`           per option: the step that was added from it (stage, the chip's text, the teeth written on it);
+ *   `_steps`           one record per step made from the plan (stage, the chip's text, the teeth written on it); the key is `<optionId>@<teeth>`, or the
+ *                      option id alone in older data (see `planStepKey`);
  *   `_stepsDismissed`  the suggestions the dentist dismissed (an id holds the option AND its teeth, so a change of the teeth makes one new again).
+ *
+ * A step that is DONE or SKIPPED is history: it is closed. Its teeth never grow or shrink because the plan chart changed, and a tooth planned later never joins it
+ * (that would turn a tooth that was only just planned into a finished one). Only an open step follows the plan; a tooth no step covers gets a step of its own.
  * Every function here is pure: it takes a case and returns the next one (the same object when nothing changed), and never changes its input. The
  * editor actions write the result back in one update, so one Undo takes everything back.
  */
@@ -67,6 +71,8 @@ export interface PlanStepSuggestion {
   id: string;
   /** The option's full id in the plan chart ("crown.zirconia"). */
   optionId: string;
+  /** An added item: the key of the chart's record for its step (`_steps`), what `removePlanStep` takes. */
+  memoryKey?: string;
   root: string;
   /** The step's wording: the option's name path in the language asked for ("Crown · zirconia"). */
   text: string;
@@ -102,6 +108,24 @@ export const planStepSuggestionId = (optionId: string, teeth: readonly string[])
 
 const sameList = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 
+/** A step that is ticked or skipped is closed: history, not part of what is still to be done. */
+const isClosed = (step: Pick<StepView, 'status'>): boolean => step.status !== 'planned';
+
+/** Every step of the journey with the plan options its words name (computed once; see `planOptionsNamed`). */
+const namedSteps = (view: Pick<JourneyView, 'stages'>, plan: ToothPlanData, tree: ToothOptionTree) =>
+  view.stages.flatMap((stage) => stage.steps.map((step) => ({ stage, step, named: new Set(planOptionsNamed(step.text, plan, tree)) })));
+type NamedStep = ReturnType<typeof namedSteps>[number];
+
+/** The wording of a step made from the plan: "Extraction: 16", "Extraction: 44, 45". */
+const stepWording = (name: string, teethText: string): string => `${name}: ${teethText}`;
+
+/** The records with one added (a record with the same key is replaced in place; a new one goes last). */
+const withRecord = (steps: ToothPlanData['_steps'], key: string, rec: NonNullable<ToothPlanData['_steps']>[string]): NonNullable<ToothPlanData['_steps']> => ({ ...(steps ?? {}), [key]: rec });
+
+/** The teeth of an option that no step covers: a tooth is covered when a step that names the option has it linked (any status). */
+const uncoveredOf = (steps: readonly NamedStep[], optionId: string, teeth: readonly string[]): string[] =>
+  teeth.filter((t) => !steps.some((x) => x.named.has(optionId) && x.step.teeth.includes(t)));
+
 /** The steps a stage holds: a phase's chips are in `steps`, an added stage's in the journey. */
 function tagsOf(c: Pick<CaseRecord, 'steps' | 'journey'>, stageId: string): Tag[] {
   if (stageId.startsWith('x:')) return c.journey?.added?.find((a) => a.id === stageId)?.steps ?? [];
@@ -126,7 +150,8 @@ const withPlan = (c: CaseRecord, plan: ToothPlanData): CaseRecord => ({ ...c, wi
 /** The chart data with `_steps` / `_stepsDismissed` set (an empty one is removed from the data). */
 function remember(plan: ToothPlanData, steps: ToothPlanData['_steps'], dismissed: string[] | undefined): ToothPlanData {
   const { _steps: _s, _stepsDismissed: _d, ...rest } = plan;
-  return { ...rest, ...(steps && Object.keys(steps).length ? { _steps: steps } : {}), ...(dismissed?.length ? { _stepsDismissed: dismissed.slice(-DISMISSED_MAX) } : {}) };
+  const kept = steps ? Object.fromEntries(Object.entries(steps).slice(-PLAN_STEPS_MAX)) : undefined;
+  return { ...rest, ...(kept && Object.keys(kept).length ? { _steps: kept } : {}), ...(dismissed?.length ? { _stepsDismissed: dismissed.slice(-DISMISSED_MAX) } : {}) };
 }
 
 /** Write the result of the functions below into the case being edited (the editor's draft). */
@@ -271,9 +296,11 @@ export function matchStage(
 /* ------------------------------ reading ------------------------------ */
 
 /**
- * Every planned option of the plan chart, in the chart's order: open to add (`added: false`, the option no step covers yet) or already added from the
- * plan (`added: true`: the step is still there). An option is left out when a step of the journey covers it: one that names it in its words AND whose linked
- * teeth hold all the option's teeth. "Other" is not offered (a step called "Other" says nothing).
+ * What the strip shows, option by option in the chart's order: each OPEN step already made from the option (`added: true`, with the teeth it holds), then, when
+ * some of the option's teeth are in no step, ONE suggestion for those teeth together (`added: false`). Coverage is per tooth: a tooth is covered when a step that
+ * names the option (in its words) has it linked, whatever the step's status; so teeth planned together arrive as one suggestion, and a tooth planned later is
+ * alone. The suggestion's `teeth`, `teethText` and id are those uncovered teeth, so adding it makes a step for exactly them. A step that is done or skipped is
+ * history: it covers its teeth and is not shown. "Other" is not offered (a step called "Other" says nothing).
  */
 export function planStepItems(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree: ToothOptionTree = BUILTIN_TREE, lang: Lang = 'en', opts: PlanStepOptions = {}): PlanStepItem[] {
   const plan = parseToothPlan(c.widgets?.[PLAN_KEY], tree);
@@ -293,29 +320,49 @@ export function planStepItems(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree:
   const namesOf = (s: { item: string; root: string }): string[] =>
     (s.item === s.root ? [s.root] : [s.root, s.item]).flatMap((id) => [segmentLabel(tree.plan, plan.labels, id, 'en'), segmentLabel(tree.plan, plan.labels, id, 'ar')]);
   // What every step of the journey names, and the teeth it holds (computed once).
-  const steps = view.stages.flatMap((stage) => stage.steps.map((step) => ({ stage, step, named: new Set(planOptionsNamed(step.text, plan, tree)) })));
+  const steps = namedSteps(view, plan, tree);
   const out: PlanStepItem[] = [];
   for (const s of planned) {
-    const rec = plan._steps?.[s.item];
-    const recStage = rec ? view.stages.find((x) => x.id === rec.stage) : undefined;
-    const recorded = rec && recStage?.steps.some((x) => x.key === chipKey(rec.text));
-    const covered = !recorded && steps.some(({ step, named }) => named.has(s.item) && s.teeth.every((t) => step.teeth.includes(t)));
-    if (covered) continue;
-    const match = recorded ? undefined : matchStage(view.stages, s.root, namesOf(s), presetsOf);
-    const at = recorded ? recStage : match?.stage;
-    if (!at) continue;
-    const id = planStepSuggestionId(s.item, s.teeth);
+    // The steps already made from this option and still open: each shows as added, with the teeth it holds (other options' teeth are not its).
+    for (const [key, rec] of Object.entries(plan._steps ?? {})) {
+      if (planStepOptionOf(key) !== s.item) continue;
+      const at = view.stages.find((x) => x.id === rec.stage);
+      const step = at?.steps.find((x) => x.key === chipKey(rec.text));
+      if (!at || !step || isClosed(step)) continue;
+      const held = s.teeth.filter((t) => step.teeth.includes(t));
+      const teeth = held.length ? held : s.teeth;
+      out.push({
+        id: planStepSuggestionId(s.item, teeth),
+        optionId: s.item,
+        memoryKey: key,
+        root: s.root,
+        text: pick(s.path, lang),
+        teeth: [...teeth],
+        teethText: planTeethText(plan, { item: s.item, teeth }, system),
+        stageId: at.id,
+        stageTitle: at.title,
+        sure: true,
+        added: true,
+        dismissed: false,
+      });
+    }
+    // The teeth of the option that no step holds: one suggestion for them together.
+    const missing = uncoveredOf(steps, s.item, s.teeth);
+    if (!missing.length) continue;
+    const match = matchStage(view.stages, s.root, namesOf(s), presetsOf);
+    if (!match) continue;
+    const id = planStepSuggestionId(s.item, missing);
     out.push({
       id,
       optionId: s.item,
       root: s.root,
       text: pick(s.path, lang),
-      teeth: [...s.teeth],
-      teethText: planTeethText(plan, s, system),
-      stageId: at.id,
-      stageTitle: at.title,
-      sure: recorded ? true : match!.sure,
-      added: !!recorded,
+      teeth: [...missing],
+      teethText: planTeethText(plan, { item: s.item, teeth: missing }, system),
+      stageId: match.stage.id,
+      stageTitle: match.stage.title,
+      sure: match.sure,
+      added: false,
       dismissed: dismissed.has(id),
     });
   }
@@ -329,41 +376,62 @@ export const planStepSuggestions = (c: CaseRecord, sp: Pick<Specialty, 'steps'>,
 /* ------------------------------ writing ------------------------------ */
 
 /**
- * Add the suggestion as a step: the chip goes into `stageId` (default: the suggested stage), the option's teeth are linked to it, and the chart
- * remembers it. A chip with the same wording already in that stage is reused (never a duplicate), and the option's teeth are added to the ones it has.
- * A stage the case does not have changes nothing.
+ * Add the suggestion as a step: the chip goes into `stageId` (default: the suggested stage), the suggestion's teeth are linked to it, and the chart remembers it.
+ * The step is worded "treatment: teeth" ("Extraction: 16", "Extraction: 44, 45"; the teeth in the case's numbering), so the same treatment on other teeth is
+ * another step. Nothing joins an existing step: only a chip with exactly that wording that is still OPEN is reused (never a duplicate); one that is done or
+ * skipped is history, so the wording gets a counter ("Extraction: 16 (2)") and a new open step is added. A stage the case does not have changes nothing.
  */
 export function applyPlanStep(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree: ToothOptionTree, s: PlanStepSuggestion, stageId: string = s.stageId): CaseRecord {
-  if (!deriveJourney(c, sp).stages.some((x) => x.id === stageId)) return c;
+  const stage = deriveJourney(c, sp).stages.find((x) => x.id === stageId);
+  if (!stage) return c;
   const plan = parseToothPlan(c.widgets?.[PLAN_KEY], tree);
   const tags = tagsOf(c, stageId);
-  const have = tags.find((x) => chipKey(x.text) === chipKey(s.text));
-  const text = have?.text ?? s.text;
+  const closed = new Set(stage.steps.filter(isClosed).map((x) => x.key));
+  const find = (text: string) => tags.find((x) => chipKey(x.text) === chipKey(text));
+  const base = stepWording(s.text, s.teethText || s.teeth.join(', '));
+  /** The wording itself, else with a counter, until the chip is not there or is not closed. */
+  const wording = (): string => {
+    for (let n = 1; ; n++) {
+      const candidate = n === 1 ? base : `${base} (${n})`;
+      const have = find(candidate);
+      if (!have || !closed.has(chipKey(have.text))) return have?.text ?? candidate;
+    }
+  };
+  const text = wording();
+  const have = find(text);
   let next = have ? c : withTags(c, stageId, [...tags, { text, hl: false }]);
   const key = markKey(stageId, text);
-  next = withJourney(next, setStepTeeth(next.journey, stageId, text, [...stepTeethOf(next.journey, key), ...s.teeth]));
+  next = withJourney(next, setStepTeeth(next.journey, stageId, text, [...(have ? stepTeethOf(next.journey, key) : []), ...s.teeth]));
   const written = stepTeethOf(next.journey, key);
-  return withPlan(next, remember(plan, { ...(plan._steps ?? {}), [s.optionId]: { stage: stageId, text, teeth: written } }, (plan._stepsDismissed ?? []).filter((x) => x !== s.id)));
+  return withPlan(next, remember(plan, withRecord(plan._steps, planStepKey(s.optionId, s.teeth), { stage: stageId, text, teeth: written }), (plan._stepsDismissed ?? []).filter((x) => x !== s.id)));
 }
+
+/** The case without one step (its chip, and what the journey holds for it). */
+function withoutStep(c: CaseRecord, sp: Pick<Specialty, 'steps'>, stageId: string, text: string): CaseRecord {
+  const next = withTags(c, stageId, tagsOf(c, stageId).filter((x) => chipKey(x.text) !== chipKey(text)));
+  writeJourney(next, pruneMarks({ steps: next.steps, specialty: next.specialty, journey: next.journey }, sp));
+  return next;
+}
+
+/** Is the step still exactly as the plan made it: same wording, same teeth, open, no photo? Only such a step is taken out again. */
+const untouched = (step: StepView, rec: { text: string; teeth: readonly string[] }): boolean => step.text === rec.text && step.status === 'planned' && !step.photos.length && sameList(step.teeth, rec.teeth);
 
 /**
  * The opposite of `applyPlanStep`: the step comes out again, but only when it is still exactly the one that was added (same wording, same teeth, no tick,
- * no skip, no photo). A step the dentist has worked on stays; the chart just forgets that it came from the plan. Returns the case unchanged when the chart
- * remembers nothing for this option.
+ * no skip, no photo). A step the dentist has worked on stays; the chart just forgets that it came from the plan. `key` is the record's key in `_steps`
+ * (`<optionId>@<teeth>`, or the option id alone in older data). Returns the case unchanged when the chart remembers nothing under it.
  */
-export function removePlanStep(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree: ToothOptionTree, optionId: string): CaseRecord {
+export function removePlanStep(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree: ToothOptionTree, key: string): CaseRecord {
   const plan = parseToothPlan(c.widgets?.[PLAN_KEY], tree);
-  const rec = plan._steps?.[optionId];
+  const rec = plan._steps?.[key];
   if (!rec) return c;
-  const { [optionId]: _gone, ...others } = plan._steps!;
-  let next = withPlan(c, remember(plan, others, plan._stepsDismissed));
+  const { [key]: _gone, ...others } = plan._steps!;
+  const next = withPlan(c, remember(plan, others, plan._stepsDismissed));
   const step = deriveJourney(c, sp)
     .stages.find((x) => x.id === rec.stage)
     ?.steps.find((x) => x.key === chipKey(rec.text));
-  if (!step || step.text !== rec.text || step.status !== 'planned' || step.photos.length || !sameList(step.teeth, rec.teeth)) return next;
-  next = withTags(next, rec.stage, tagsOf(next, rec.stage).filter((x) => chipKey(x.text) !== chipKey(rec.text)));
-  writeJourney(next, pruneMarks({ steps: next.steps, specialty: next.specialty, journey: next.journey }, sp));
-  return next;
+  if (!step || !untouched(step, rec)) return next;
+  return withoutStep(next, sp, rec.stage, rec.text);
 }
 
 /** Did `removePlanStep` take the step out (true), or only forget it because the dentist had worked on it (false)? */
@@ -386,30 +454,75 @@ export function restorePlanStep(c: CaseRecord, tree: ToothOptionTree, id: string
 }
 
 /**
- * Keep what the chart remembers in step with the chart, after its teeth changed (the chart's commit calls it). A step added from an option gets the
- * option's new teeth, unless the dentist changed the step's teeth themself. When the option is no longer planned, or the step is gone or reworded, the
- * memory is dropped and the step is left alone. Dismissed suggestions whose option or teeth are no longer in the plan are forgotten.
+ * Keep what the chart remembers in step with the chart, after its teeth changed (the chart's commit calls it). It only ever SHRINKS, and only a step made from
+ * the plan that is still OPEN: when a tooth the step was made for is no longer planned for the option, the step loses that tooth, and its wording follows when it
+ * still is exactly (letter for letter) the one the plan gave it ("Extraction: 44, 45" becomes "Extraction: 44"; a step the dentist reworded keeps his words). When no tooth is left,
+ * the step is taken out if nothing was done to it (as `removePlanStep` does), else it stays and is forgotten. It never adds a tooth to any step (a tooth planned
+ * later gets a step of its own). A step that is done or skipped is closed: left exactly as it is, and forgotten. A step that is gone is forgotten too. Dismissed
+ * suggestions whose option or teeth are no longer in the plan are forgotten.
  */
 export function syncPlanSteps(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree: ToothOptionTree = BUILTIN_TREE): CaseRecord {
   const plan = parseToothPlan(c.widgets?.[PLAN_KEY], tree);
   if (!plan._steps && !plan._stepsDismissed) return c;
   const planned = new Map(summarizePlan(plan, tree).map((s) => [s.item, s]));
-  const view = plan._steps ? deriveJourney(c, sp) : undefined;
-  let journey = c.journey;
+  const view = deriveJourney(c, sp);
+  let next = c;
   const steps: NonNullable<ToothPlanData['_steps']> = {};
-  for (const [optionId, rec] of Object.entries(plan._steps ?? {})) {
+  for (const [key, rec] of Object.entries(plan._steps ?? {})) {
+    const optionId = planStepOptionOf(key);
     const s = planned.get(optionId);
-    const step = view!.stages.find((x) => x.id === rec.stage)?.steps.find((x) => x.key === chipKey(rec.text));
-    if (!s || !step) continue; // not planned any more, or the step is gone: forget, leave the step
-    if (sameList(step.teeth, rec.teeth) && !sameList(s.teeth, rec.teeth)) {
-      journey = setStepTeeth(journey, rec.stage, step.text, s.teeth);
-      steps[optionId] = { ...rec, text: step.text, teeth: stepTeethOf(journey, markKey(rec.stage, step.text)) };
-    } else steps[optionId] = rec;
+    const step = view.stages.find((x) => x.id === rec.stage)?.steps.find((x) => x.key === chipKey(rec.text));
+    if (!step || isClosed(step)) continue; // the step is gone, or done / skipped (history): forget, leave it
+    const tracked = rec.teeth.filter((t) => s?.teeth.includes(t));
+    if (tracked.length === rec.teeth.length) {
+      steps[key] = rec; // every tooth it was made for is still planned: nothing to do
+      continue;
+    }
+    if (!tracked.length) {
+      if (untouched(step, rec)) next = withoutStep(next, sp, rec.stage, rec.text);
+      continue; // no tooth left: the step is taken out when nothing was done to it, else it stays; the memory goes either way
+    }
+    // Some teeth are no longer planned: the step loses exactly those (teeth the dentist added by hand stay).
+    const remaining = step.teeth.filter((t) => tracked.includes(t) || !rec.teeth.includes(t));
+    const wording = renamedTo(plan, s!, rec.teeth, tracked, step.text, tagsOf(next, rec.stage));
+    let text = step.text;
+    if (wording) {
+      next = withTags(next, rec.stage, tagsOf(next, rec.stage).map((x) => (chipKey(x.text) === chipKey(step.text) ? { ...x, text: wording } : x)));
+      next = withJourney(next, carryRename(next.journey, rec.stage, step.text, wording));
+      text = wording;
+    }
+    next = withJourney(next, setStepTeeth(next.journey, rec.stage, text, remaining));
+    // The record is filed under the teeth it has now, unless another record already has that key.
+    const fresh = planStepKey(optionId, tracked);
+    steps[fresh in steps || fresh in (plan._steps ?? {}) ? key : fresh] = { stage: rec.stage, text, teeth: tracked };
   }
-  const live = new Set([...planned.values()].map((s) => planStepSuggestionId(s.item, s.teeth)));
+  // A suggestion is live while the option has it: for all its teeth, or for the ones no step covers (after the changes above).
+  const after = namedSteps(next === c ? view : deriveJourney(next, sp), plan, tree);
+  const live = new Set<string>();
+  for (const s of planned.values()) {
+    live.add(planStepSuggestionId(s.item, s.teeth));
+    const missing = uncoveredOf(after, s.item, s.teeth);
+    if (missing.length) live.add(planStepSuggestionId(s.item, missing));
+  }
   const dismissed = (plan._stepsDismissed ?? []).filter((id) => live.has(id));
   const nextPlan = remember(plan, steps, dismissed);
-  const changed = JSON.stringify(nextPlan._steps ?? null) !== JSON.stringify(plan._steps ?? null) || !sameList(dismissed, plan._stepsDismissed ?? []);
+  const changed = next !== c || JSON.stringify(nextPlan._steps ?? null) !== JSON.stringify(plan._steps ?? null) || !sameList(dismissed, plan._stepsDismissed ?? []);
   if (!changed) return c;
-  return withPlan(withJourney(c, journey), nextPlan);
+  return withPlan(next, nextPlan);
+}
+
+/**
+ * The new wording of a step that lost teeth, when its wording is still exactly the one the plan gave it (in either language, any numbering of the teeth): the
+ * same wording for the teeth that are left. Null when the dentist reworded it, or when the new wording is already another step of the stage.
+ */
+function renamedTo(plan: ToothPlanData, s: Pick<PlanSummary, 'item' | 'path'>, was: readonly string[], now: readonly string[], text: string, tags: readonly Tag[]): string | null {
+  for (const lang of ['en', 'ar'] as const) {
+    for (const system of NUMBERING_SYSTEMS) {
+      const old = stepWording(pick(s.path, lang), planTeethText(plan, { item: s.item, teeth: [...was] }, system));
+      if (old !== text) continue;
+      const fresh = stepWording(pick(s.path, lang), planTeethText(plan, { item: s.item, teeth: [...now] }, system));
+      return tags.some((x) => chipKey(x.text) === chipKey(fresh)) ? null : fresh;
+    }
+  }
+  return null;
 }

@@ -310,8 +310,8 @@ describe('the lead approves', () => {
     await w.as(lead, () => lead.store.decideChartEdit(s.teamId, chartId, 'accepted'));
     const c = await leadCase(s);
     expect(parseToothPlan(c.widgets?.teethPlan).teeth['16']?.plan).toEqual(['crown']);
-    expect(parseToothPlan(c.widgets?.teethPlan)._steps?.crown).toMatchObject({ stage: 'p:1', text: 'Crown', teeth: ['16'] });
-    expect(c.steps['1']?.map((t) => t.text)).toContain('Crown');
+    expect(parseToothPlan(c.widgets?.teethPlan)._steps?.['crown@16']).toMatchObject({ stage: 'p:1', text: 'Crown: 16', teeth: ['16'] });
+    expect(c.steps['1']?.map((t) => t.text)).toContain('Crown: 16');
   });
 
   it('refusing takes it off, leaves the chart as it was, and tells the colleague (with the reason)', async () => {

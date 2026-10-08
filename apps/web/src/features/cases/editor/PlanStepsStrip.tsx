@@ -69,7 +69,7 @@ export function PlanStepsStrip({ stages, onGo }: { stages: readonly StageView[];
     toast(left ? `${done} · ${t('journey.planSteps.needStage', { count: left })}` : done, { tone: 'ok', action: { label: t('common.undo'), run: undoLast() } });
   };
   const take = (x: PlanStepItem) => {
-    const how = undoPlanStep(x.optionId);
+    const how = undoPlanStep(x.memoryKey ?? x.optionId);
     if (!how) return;
     toast(t(how === 'removed' ? 'journey.planSteps.removed' : 'journey.planSteps.kept'), { tone: 'ok', action: { label: t('common.undo'), run: undoLast() } });
   };
@@ -144,7 +144,7 @@ export function PlanStepsStrip({ stages, onGo }: { stages: readonly StageView[];
           );
           return (
             <li
-              key={x.id}
+              key={x.memoryKey ?? x.id}
               data-plan-step={x.optionId}
               data-plan-step-sure={x.sure ? 'true' : 'false'}
               className={cx('flex items-stretch overflow-hidden rounded-xl border', x.added ? 'border-ok/40 bg-ok-soft' : unsure ? 'border-dashed border-warn/70 bg-surface' : 'border-line bg-surface', x.dismissed && 'opacity-60')}

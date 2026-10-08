@@ -61,7 +61,11 @@ export interface ToothPlanData {
   _applied?: Record<string, string>;
   /** Plan chips the dentist dismissed (suggestion ids): not offered again until the teeth of that item change. */
   _dismissed?: string[];
-  /** Per option (its full id): the journey step the "From your plan" strip added from it: the stage, the chip's text, and the teeth written on it. */
+  /**
+   * The journey steps made from the plan, one record each (so one treatment can have several steps, told apart by their teeth). A key is either an option id
+   * ("extraction", older data: one record per option) or `<optionId>@<teeth>` ("extraction@44,45": the option and the FDI teeth the step was made for, in chart
+   * order; it names the record and is not changed when the step later loses a tooth). See `planStepKey`. At most `PLAN_STEPS_MAX` records (the oldest go first).
+   */
   _steps?: Record<string, PlanStepMemory>;
   /** Step suggestions the dentist dismissed (their ids hold the option and its teeth, so a change of the teeth makes one new again). */
   _stepsDismissed?: string[];
@@ -89,11 +93,26 @@ export interface PlanStepMemory {
   teeth: string[];
 }
 
+/** How many step records the chart remembers. */
+export const PLAN_STEPS_MAX = 120;
+
+/** The key of a step record: the option and the teeth the step was made for (`extraction@44,45`). A key without "@" is the older one-per-option form. */
+export const planStepKey = (optionId: string, teeth: readonly string[]): string => `${optionId}@${teeth.join(',')}`;
+
+/** The option a step record belongs to (its key may be the option id alone, or `<optionId>@<teeth>`). */
+export const planStepOptionOf = (key: string): string => key.split('@')[0]!;
+
+const STEP_KEY_TEETH_RE = /^\d{2}(,\d{2}){0,31}$/;
+const isStepKey = (k: string): boolean => {
+  const [option, teeth, ...more] = k.split('@');
+  return !more.length && TOOTH_OPTION_ID_RE.test(option!) && (teeth === undefined || STEP_KEY_TEETH_RE.test(teeth));
+};
+
 function readPlanSteps(raw: unknown): Record<string, PlanStepMemory> {
   const out: Record<string, PlanStepMemory> = {};
   if (!isRecord(raw)) return out;
-  for (const [k, v] of Object.entries(raw)) {
-    if (!TOOTH_OPTION_ID_RE.test(k) || !isRecord(v) || typeof v.stage !== 'string' || !v.stage || typeof v.text !== 'string' || !v.text.trim()) continue;
+  for (const [k, v] of Object.entries(raw).slice(-PLAN_STEPS_MAX)) {
+    if (!isStepKey(k) || !isRecord(v) || typeof v.stage !== 'string' || !v.stage || typeof v.text !== 'string' || !v.text.trim()) continue;
     const teeth = Array.isArray(v.teeth) ? [...new Set(v.teeth.filter((x): x is string => isValidFdi(x)))].sort(compareFdi) : [];
     out[k] = { stage: v.stage, text: v.text, teeth };
   }

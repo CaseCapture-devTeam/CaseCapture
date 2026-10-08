@@ -39,6 +39,9 @@ const nowStep = (steps: readonly StepView[]): StepView | undefined => steps.find
 /** "16, 26" in the given numbering (the digits and letters of a tooth number never mirror: the caller sets `dir="ltr"`). */
 export const teethText = (fdis: readonly string[], system: NumberingSystem): string => fdis.map((f) => toothText(f, system)).join(', ');
 
+/** Does the step's name already say its teeth (a step made from the plan is called "Extraction: 16")? Then they need not be said again next to it. */
+export const teethInName = (text: string, fdis: readonly string[], system: NumberingSystem): boolean => text.toLowerCase().includes(teethText(fdis, system).toLowerCase());
+
 /** The quiet line under a step: "Teeth: 16, 26" with a pencil, or an "Add teeth" button when the step has none. */
 export function StepTeethLine({ step, system, onEdit }: { step: StepView; system: NumberingSystem; onEdit: () => void }) {
   const { t, i18n } = useTranslation();

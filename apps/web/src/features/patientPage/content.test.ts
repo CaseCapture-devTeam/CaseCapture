@@ -60,6 +60,22 @@ describe('the words of a line: the dentist, then the plain twin, then the chip a
     expect(line).toMatchObject({ source: 'typed', auto: 'Crowding typed by the dentist' });
   });
 
+  it('a step made from the plan (with its teeth in the name) finds the twin of the treatment and puts the teeth back', () => {
+    const c = ortho();
+    c.steps = { '0': [{ text: 'Extractions: 16, 26', hl: false }, { text: 'Debond: UR6, UL6 (2)', hl: false }, { text: 'Bond upper: please call', hl: false }, { text: 'Crowns: 16', hl: false }], '1': [], '2': [] };
+    const lines = (lang: 'en' | 'ar') => make(c, { lang }).stages.flatMap((st) => st.steps);
+    const en = lines('en');
+    expect(en.map((x) => [x.text, x.source])).toEqual([
+      ['Removing the planned teeth to make room: 16, 26', 'plain'],
+      ['Removing the braces and cleaning the glue off your teeth: UR6, UL6 (2)', 'plain'],
+      ['Bond upper: please call', 'typed'], // a colon that is not followed by teeth is left alone
+      ['Crowns: 16', 'typed'], // no twin for the treatment: exactly as typed
+    ]);
+    // in Arabic the treatment is said in Arabic and the teeth follow it
+    expect(lines('ar')[0]!.text).toMatch(/: 16, 26$/);
+    expect(lines('ar')[0]!.text).not.toMatch(/Removing/);
+  });
+
   it("the dentist's own wording wins over the twin, and keeps the automatic words for Reset", () => {
     const content = make(ortho(), { say: { 'f:mouth breather': '  You   breathe\nthrough your mouth ' } });
     expect(content.found[0]).toMatchObject({ text: 'You breathe through your mouth', source: 'edited' });

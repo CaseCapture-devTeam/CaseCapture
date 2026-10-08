@@ -9,7 +9,7 @@ import type { CaseRecord } from '@/domain/types';
 import { BUILTIN_TREE } from '@/features/specialties/widgets/teeth/builtinTree';
 import { applyPlanItem, type ToothPlanData } from '@/features/specialties/widgets/teeth/planModel';
 import { blankCase } from '../repo';
-import { cycleMark, deriveJourney } from '../journey';
+import { cycleMark, deriveJourney, setStepTeeth } from '../journey';
 import { PlanStepsStrip } from './PlanStepsStrip';
 
 vi.mock('@/features/sync/caseEvents', async (orig) => ({ ...(await orig<object>()), trackJourneyStepTeeth: vi.fn() }));
@@ -124,8 +124,8 @@ describe('PlanStepsStrip: adding', () => {
   it('a tap adds the step to the suggested stage with its teeth, says so, and does not move the page; Show does', async () => {
     await show(newCase(PLAN));
     await tap(mainBtn('extraction'));
-    expect(store().steps['0']).toEqual([{ text: 'Scaling', hl: false }, { text: 'Extraction', hl: false }]);
-    expect(stepsOf('p:0')[1]).toMatchObject({ text: 'Extraction', teeth: ['18', '28'], status: 'planned' });
+    expect(store().steps['0']).toEqual([{ text: 'Scaling', hl: false }, { text: 'Extraction: 18, 28', hl: false }]);
+    expect(stepsOf('p:0')[1]).toMatchObject({ text: 'Extraction: 18, 28', teeth: ['18', '28'], status: 'planned' });
     expect(toasts().some((x) => x.includes('Step added to Initial') && x.includes('Undo'))).toBe(true);
     expect(go).not.toHaveBeenCalled();
     // the chip now looks added, says where, and has a Show link (the main button and Show are its only buttons)
@@ -151,7 +151,7 @@ describe('PlanStepsStrip: adding', () => {
     expect(useEditor.getState().past).toHaveLength(0);
     await tap(menuItems().find((i) => i.textContent === 'Finishing'));
     await settle();
-    expect(store().steps['2']).toEqual([{ text: 'Crown · zirconia', hl: false }]);
+    expect(store().steps['2']).toEqual([{ text: 'Crown · zirconia: 16, 26', hl: false }]);
     expect(stepsOf('p:2')[0]!.teeth).toEqual(['16', '26']);
     expect(go).not.toHaveBeenCalled();
     expect(chip('crown.zirconia').textContent).toContain('Added → Finishing');
@@ -180,17 +180,24 @@ describe('PlanStepsStrip: adding', () => {
     expect(document.body.textContent).toContain('Add to which stage?');
     await tap(menuItems().find((i) => i.textContent === 'In progress'));
     await settle();
-    expect(store().steps['1']).toEqual([{ text: 'Extraction', hl: false }]);
+    expect(store().steps['1']).toEqual([{ text: 'Extraction: 18, 28', hl: false }]);
     expect(stepsOf('p:1')[0]!.teeth).toEqual(['18', '28']);
     expect(toasts().some((x) => x.includes('Step added to In progress'))).toBe(true);
     expect(go).not.toHaveBeenCalled();
   });
 
-  it('a chip added once is not added twice, and a chip already in the stage is reused', async () => {
+  it('a chip added once is not added twice, and a chip with exactly that wording in the stage is reused', async () => {
+    await show(newCase(PLAN, { steps: { '0': [{ text: 'Extraction: 18, 28', hl: false }] } }));
+    await tap(mainBtn('extraction'));
+    expect(store().steps['0']).toEqual([{ text: 'Extraction: 18, 28', hl: false }]);
+    expect(stepsOf('p:0')[0]!.teeth).toEqual(['18', '28']);
+  });
+
+  it('never joins a step of the same treatment: the new one is worded with its teeth beside it', async () => {
     await show(newCase(PLAN, { steps: { '0': [{ text: 'Extraction', hl: false }] } }));
     await tap(mainBtn('extraction'));
-    expect(store().steps['0']).toEqual([{ text: 'Extraction', hl: false }]);
-    expect(stepsOf('p:0')[0]!.teeth).toEqual(['18', '28']);
+    expect(store().steps['0']).toEqual([{ text: 'Extraction', hl: false }, { text: 'Extraction: 18, 28', hl: false }]);
+    expect(stepsOf('p:0').map((x) => x.teeth)).toEqual([[], ['18', '28']]);
   });
 });
 
@@ -208,14 +215,25 @@ describe('PlanStepsStrip: removing an added step', () => {
     expect(mainBtn('extraction').getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('a step that was ticked stays, and the message says so', async () => {
+  it('a step the dentist worked on stays when it is tapped off, and the message says so', async () => {
     await show(newCase(PLAN));
     await tap(mainBtn('extraction'));
-    act(() => useEditor.getState().update((d) => void (d.journey = cycleMark(d.journey, 'p:0', 'Extraction', 7))));
+    act(() => useEditor.getState().update((d) => void (d.journey = setStepTeeth(d.journey, 'p:0', 'Extraction: 18, 28', ['18']))));
     await settle();
     await tap(mainBtn('extraction'));
     expect(store().steps['0']).toHaveLength(2);
     expect(toasts().some((x) => x.includes('The step stays'))).toBe(true);
+  });
+
+  it('a step that was ticked is history: it leaves the strip and stays in the journey', async () => {
+    await show(newCase(PLAN));
+    await tap(mainBtn('extraction'));
+    act(() => useEditor.getState().update((d) => void (d.journey = cycleMark(d.journey, 'p:0', 'Extraction: 18, 28', 7))));
+    await settle();
+    // a ticked step is history: it is not shown as added any more, and its teeth are covered, so nothing is left to add or take back
+    expect(chip('extraction')).toBeNull();
+    expect(store().steps['0']).toHaveLength(2);
+    expect(stepsOf('p:0')[1]).toMatchObject({ text: 'Extraction: 18, 28', status: 'done', teeth: ['18', '28'] });
   });
 });
 
@@ -262,7 +280,7 @@ describe('PlanStepsStrip: Add all', () => {
   it('adds every open suggestion in ONE editor update with one toast and one Undo', async () => {
     await show(newCase(THREE));
     await tap(allBtn());
-    expect(store().steps['0'].map((x) => x.text)).toEqual(['Scaling', 'Extraction']);
+    expect(store().steps['0'].map((x) => x.text)).toEqual(['Scaling', 'Extraction: 18']);
     expect(store().steps['1']).toHaveLength(2);
     expect(stepsOf('p:1').map((x) => x.teeth)).toEqual([['11'], ['36']]);
     expect(useEditor.getState().past).toHaveLength(1);

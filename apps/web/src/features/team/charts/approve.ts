@@ -4,7 +4,7 @@ import { applyPlanStep, planStepSuggestionId, syncPlanSteps, writePlanStepCase, 
 import type { Specialty } from '@/features/specialties/catalog';
 import { BUILTIN_TREE } from '@/features/specialties/widgets/teeth/builtinTree';
 import { parseToothChart, storedSystem } from '@/features/specialties/widgets/teeth/model';
-import type { NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
+import { toothText, type NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
 import { planChartContext } from '@/features/specialties/widgets/teeth/planContext';
 import { parseToothPlan, summarizePlan } from '@/features/specialties/widgets/teeth/planModel';
 import { planSuggestions, pruneDismissed, syncAppliedChips } from '@/features/specialties/widgets/teeth/planSuggest';
@@ -65,15 +65,18 @@ export function approveChartBatch(c: CaseRecord, batch: AnsweredBatch, ctx: Char
     const pruned = pruneDismissed(synced, planSuggestions(synced, system, sync.lang, d.specialty, tree));
     d.widgets = { ...(d.widgets ?? {}), [CHART_WIDGET.plan]: pruned };
     writePlanStepCase(d, syncPlanSteps(d, ctx.sp, tree));
-    d = addSteps(d, batch, ctx, tree);
+    d = addSteps(d, batch, ctx, tree, system);
   }
   d = recordAnswer(removePending(d, batch.chartId), batch.side, batch.chartId, 'a');
   d.updatedAt = ctx.now;
   return d;
 }
 
-/** The batch's steps, into the colleague's stage; only for options that are planned now, and only the teeth that hold them. */
-function addSteps(c: CaseRecord, batch: AnsweredBatch, ctx: ChartApplyContext, tree: ToothOptionTree): CaseRecord {
+/**
+ * The batch's steps, into the colleague's stage; only for options that are planned now, and only the teeth that hold them. A step of the same wording that is done
+ * or skipped in that stage is history and is never reused: the colleague's treatment gets a new open step worded "name: teeth" (see `applyPlanStep`).
+ */
+function addSteps(c: CaseRecord, batch: AnsweredBatch, ctx: ChartApplyContext, tree: ToothOptionTree, system: NumberingSystem): CaseRecord {
   if (!batch.stageId || !batch.steps?.length) return c;
   let next = c;
   for (const step of batch.steps) {
@@ -86,7 +89,7 @@ function addSteps(c: CaseRecord, batch: AnsweredBatch, ctx: ChartApplyContext, t
       root: rootOf(step.optionId),
       text: step.text,
       teeth,
-      teethText: teeth.join(', '),
+      teethText: teeth.map((t) => toothText(t, system)).join(', '),
       stageId: batch.stageId,
       stageTitle: '',
       sure: true,
