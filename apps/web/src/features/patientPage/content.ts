@@ -16,10 +16,11 @@ import { sha256Hex } from './sha256';
 import { chipTwin, labelTwin, type PageWording } from './wording';
 
 /**
- * What the patient page SAYS, as plain data: no HTML, no picture bytes, no clock of its own. `patientPageContent` works it out from the case;
- * `template.ts` turns it into the page; `hashOfContent` tells whether anything the patient would read has changed since the last upload.
+ * What the patient page SAYS, as plain data: no HTML, no picture bytes, no clock of its own. `patientPageContent` works it out from the case in ONE language;
+ * `patientPageContents` does it for both (the page carries an English and an Arabic copy and the patient switches between them); `template.ts` turns the pair
+ * into the page; `hashOfContent` tells whether anything the patient would read, in either language, has changed since the last upload.
  *
- * THE WORDS OF A LINE, in this order: the dentist's own wording for that line (`say[key]`), else the plain-language twin of the chip, else the chip
+ * THE WORDS OF A LINE, in this order: the dentist's own wording for that line in this language (`say[key]`), else the plain-language twin of the chip, else the chip
  * exactly as typed. LINE KEYS (how `say` is addressed; a chip's text goes through `currentChipText` + `wordingKey` first, so it is lower-case):
  *   found        `f:<chip>`                    a chip of the problem list
  *   stage title  `t:<stage id>`                `p:<slot>` of a phase, `x:<id>` of an added stage
@@ -120,11 +121,19 @@ export interface PageContent {
   madeWith: boolean;
 }
 
+/** The dentist's own wording, by line key, for each language of the page (a line edited in English is not edited in Arabic). */
+export interface PageSay {
+  en: Readonly<Record<string, string>>;
+  ar: Readonly<Record<string, string>>;
+}
+
+export const NO_SAY: PageSay = { en: {}, ar: {} };
+
 export interface ContentOptions {
   lang: PageLang;
   photoIds: readonly string[];
   showName: boolean;
-  /** The dentist's own wording, by line key. */
+  /** The dentist's own wording for THIS language, by line key. */
   say: Readonly<Record<string, string>>;
   /** `false` = the dentist switched "Show the mouth map" off. Anything else: the section shows whenever there are teeth to show. */
   teeth?: false;
@@ -380,13 +389,37 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWo
   };
 }
 
+/** The page as it is written: one content per language. Both are built from the same case, so the facts (steps, teeth, photos, clinic, progress) are the same; the words differ. */
+export interface BilingualContent {
+  en: PageContent;
+  ar: PageContent;
+}
+
+export interface BilingualOptions extends Omit<ContentOptions, 'lang' | 'say'> {
+  /** The dentist's own wording, per language. */
+  say: PageSay;
+}
+
+/** The content of the page in English AND in Arabic, from one case (the wording of both languages is already in memory once it is loaded). */
+export function patientPageContents(c: CaseRecord, sp: Specialty, wording: PageWording | null, opts: BilingualOptions): BilingualContent {
+  const { say, ...rest } = opts;
+  return {
+    en: patientPageContent(c, sp, wording, { ...rest, lang: 'en', say: say.en }),
+    ar: patientPageContent(c, sp, wording, { ...rest, lang: 'ar', say: say.ar }),
+  };
+}
+
+/** The same change made to both languages. */
+export const mapContents = (b: BilingualContent, fn: (c: PageContent) => PageContent): BilingualContent => ({ en: fn(b.en), ar: fn(b.ar) });
+
 /**
- * The fingerprint of what the patient would read now: the content with the logo cut down to its size (a picture is not worth hashing, and a changed
- * logo still changes the size). Two builds of an unchanged case give the same hash, on any device; a tapped step, a new line or a new date changes it.
+ * The fingerprint of what the patient would read now, in both languages: the content with the logo cut down to its size (a picture is not worth hashing, and a
+ * changed logo still changes the size). Two builds of an unchanged case give the same hash, on any device; a tapped step, a new line or a new date changes it.
  * It holds no time of its own, which is why "nothing changed" can be told.
  */
-export function hashOfContent(content: PageContent): string {
-  return sha256Hex(JSON.stringify({ ...content, clinic: { ...content.clinic, logo: content.clinic.logo ? content.clinic.logo.length : 0 } }));
+export function hashOfContent(content: BilingualContent): string {
+  const lean = (c: PageContent) => ({ ...c, clinic: { ...c.clinic, logo: c.clinic.logo ? c.clinic.logo.length : 0 } });
+  return sha256Hex(JSON.stringify({ en: lean(content.en), ar: lean(content.ar) }));
 }
 
 /** Every line of the page that the dentist can reword, in reading order (the dialog's "What the patient will read"). */

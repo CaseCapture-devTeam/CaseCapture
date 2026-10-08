@@ -6,7 +6,8 @@ import { photoCategoriesFor } from '@/features/specialties/catalog';
 import { addStepPhoto, cycleMark, setOwner, setStepTeeth, writeJourney } from '@/features/cases/journey';
 import { fixtureCase, type Fixture } from '@/features/export/preview/fixtures';
 import { ENCRYPTION_OVERHEAD, PatientPageTooLargeError, buildPatientPage, loadPageWording, specialtiesOf, type PatientPageBuildOptions } from './build';
-import { pagePhotoIds } from './content';
+import { NO_SAY, pagePhotoIds } from './content';
+import { copyOf } from './testKit';
 import { defaultPhotoIds } from './photos';
 
 vi.setConfig({ testTimeout: 120000, hookTimeout: 120000 });
@@ -60,10 +61,9 @@ function caseWith(n: number): Fixture {
 }
 
 const opts = (f: Fixture, over: Partial<PatientPageBuildOptions> = {}): PatientPageBuildOptions => ({
-  lang: 'ar',
   photoIds: defaultPhotoIds(f.c, f.sp, f.photos),
   showName: false,
-  say: {},
+  say: NO_SAY,
   photos: f.photos,
   brand: BRAND,
   origin: 'https://app.test',
@@ -79,11 +79,14 @@ describe('buildPatientPage', () => {
     const built = await buildPatientPage(f.c, f.sp, opts(f));
     expect(built.bytes + ENCRYPTION_OVERHEAD).toBeLessThan(PATIENT_PAGE_MAX_BYTES);
     expect(built.droppedPhotos).toBe(0);
-    expect(built.html).toContain('<html lang="ar" dir="rtl">');
+    expect(built.html).toContain('<html lang="en" dir="ltr">');
+    expect(built.html).toContain('<div class="L L-ar" lang="ar" dir="rtl">');
     // only the chosen photos were worked on, at 1024 px and 72 %
-    expect(pixels.calls.length).toBe(pagePhotoIds(built.content).length);
+    expect(pixels.calls.length).toBe(pagePhotoIds(built.content.en).length);
     expect(pixels.calls.every((x) => x.max === 1024 && x.quality === 0.72)).toBe(true);
-    expect(built.html.match(/<img src="data:image\/jpeg/g)?.length).toBe(pagePhotoIds(built.content).length);
+    // every picture is written once, whatever the number of copies and places that show it
+    expect(built.html.match(/data:image\/jpeg/g)?.length).toBe(pagePhotoIds(built.content.en).length);
+    expect(built.html.match(/<img /g)).toBeNull();
   });
 
   it('even with every one of the 15 photos ticked it fits, or drops to fewer and smaller pictures', async () => {
@@ -123,8 +126,9 @@ describe('buildPatientPage', () => {
     pixels.fixed = 900 * 1024; // each picture alone is ~1.2 MB as text
     const built = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids }));
     expect(built.droppedPhotos).toBe(2);
-    expect(built.content.photos).toHaveLength(1);
-    expect(built.content.photos[0]!.role).toBe('before');
+    expect(built.content.en.photos).toHaveLength(1);
+    expect(built.content.en.photos[0]!.role).toBe('before');
+    expect(built.content.ar.photos).toEqual(built.content.en.photos);
     expect(built.bytes + ENCRYPTION_OVERHEAD).toBeLessThanOrEqual(PATIENT_PAGE_MAX_BYTES);
   });
 
@@ -140,16 +144,18 @@ describe('buildPatientPage', () => {
     // normal size: every ticked picture is on the page, once, and the step's are under the step
     const normal = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids }));
     expect(normal.droppedPhotos).toBe(0);
-    expect(pagePhotoIds(normal.content)).toHaveLength(5);
-    expect(normal.content.stages[0]!.steps[0]!.photos!.map((x) => x.role)).toEqual(['before', 'after']);
-    expect(normal.html.match(/<img src="data:image\/jpeg/g)?.length).toBe(5);
+    expect(pagePhotoIds(normal.content.en)).toHaveLength(5);
+    expect(normal.content.en.stages[0]!.steps[0]!.photos!.map((x) => x.role)).toEqual(['before', 'after']);
+    expect(normal.html.match(/data:image\/jpeg/g)?.length).toBe(5);
     // too big: three pictures go (the cover and the pair of the first block), the pair of the step stays
     pixels.fixed = 600 * 1024;
     const tight = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids }));
     expect(tight.droppedPhotos).toBe(3);
-    expect(pagePhotoIds(tight.content).sort()).toEqual([f.photos[4]!.id, f.photos[5]!.id].sort());
-    expect(tight.content.photos).toEqual([]);
-    expect(tight.content.stages[0]!.steps[0]!.photos).toHaveLength(2);
+    expect(pagePhotoIds(tight.content.en).sort()).toEqual([f.photos[4]!.id, f.photos[5]!.id].sort());
+    expect(tight.content.en.photos).toEqual([]);
+    expect(tight.content.ar.photos).toEqual([]);
+    expect(tight.content.en.stages[0]!.steps[0]!.photos).toHaveLength(2);
+    expect(tight.content.ar.stages[0]!.steps[0]!.photos).toHaveLength(2);
     expect(tight.bytes + ENCRYPTION_OVERHEAD).toBeLessThanOrEqual(PATIENT_PAGE_MAX_BYTES);
     // the fingerprint is the one of what was asked for, not of what fitted
     expect(tight.hash).toBe(normal.hash);
@@ -172,45 +178,79 @@ describe('buildPatientPage', () => {
     f.c.widgets = { teethPlan: { formatVersion: 1, teeth: { '16': { plan: ['rct'] }, '26': { plan: ['crown'] } } } };
     const ids = [...defaultPhotoIds(f.c, f.sp, f.photos), f.photos[4]!.id, f.photos[5]!.id];
     const built = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids }));
-    expect(built.html).toContain('id="teeth"');
-    expect(built.html).toContain('<div id="t16" class="tp"');
-    // each of the two step pictures: one symbol, shown under the step, in the panel of 16 and in the panel of 26
-    expect((built.html.match(/<symbol /g) ?? []).length).toBe(2);
-    expect(built.html.split('data:image/jpeg;base64,').length - 1).toBe(pagePhotoIds(built.content).length);
-    expect(built.html.split('<use href="#ph1"/>').length - 1).toBe(3);
+    for (const lang of ['en', 'ar']) {
+      expect(built.html).toContain(`id="${lang}-h-teeth"`);
+      expect(built.html).toContain(`<div id="${lang}-t16" class="tp"`);
+    }
+    // each picture is one symbol; each of the two step pictures is shown under the step, in the panel of 16 and in the panel of 26, in each of the two copies
+    const pictures = pagePhotoIds(built.content.en).length;
+    expect((built.html.match(/<symbol /g) ?? []).length).toBe(pictures);
+    expect(built.html.split('data:image/jpeg;base64,').length - 1).toBe(pictures);
+    const uses = new Map<string, number>();
+    for (const m of built.html.matchAll(/<use href="#(ph\d+)"\/>/g)) uses.set(m[1]!, (uses.get(m[1]!) ?? 0) + 1);
+    expect([...uses.values()].filter((n) => n === 6)).toHaveLength(2);
     expect(built.bytes + ENCRYPTION_OVERHEAD).toBeLessThan(PATIENT_PAGE_MAX_BYTES);
     // the fingerprint changes with the teeth, and a page with the chart switched off has no section and the older fingerprint
     const off = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids, teeth: false }));
-    expect(off.html).not.toContain('id="teeth"');
+    expect(off.html).not.toContain('h-teeth');
     expect(off.hash).not.toBe(built.hash);
-    expect((off.html.match(/<symbol /g) ?? []).length).toBe(0);
+    expect((off.html.match(/<symbol /g) ?? []).length).toBe(pictures);
   });
 
-  it('with all 32 teeth listed the page stays small: the HTML without photos is under 60 KB, every tooth has its map link, chip and sheet', async () => {
+  it('with all 32 teeth listed the page, in two languages, stays small: the HTML without photos is under 110 KB, every tooth has its map link, chip and sheet in each copy', async () => {
     const f = caseWith(2);
     const fdis = ['1', '2', '3', '4'].flatMap((q) => [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `${q}${n}`));
     f.c.widgets = { teethPlan: { formatVersion: 1, teeth: Object.fromEntries(fdis.map((fdi, i) => [fdi, { plan: [i % 2 ? 'rct' : 'crown'] }])) } };
-    const built = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: [], lang: 'en' }));
-    expect(built.content.teeth!.items).toHaveLength(32);
+    const built = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: [] }));
+    expect(built.content.en.teeth!.items).toHaveLength(32);
+    expect(built.content.ar.teeth!.items).toHaveLength(32);
     expect(built.html).not.toContain('data:image');
-    expect(built.html.length).toBeLessThan(60_000);
+    expect(built.html.length).toBeLessThan(110_000);
     for (const fdi of fdis) {
-      expect(built.html).toContain(`<a href="#t${fdi}" aria-label="Tooth ${fdi}, `);
-      expect(built.html).toContain(`<div id="t${fdi}" class="tp"`);
+      expect(built.html).toContain(`<a href="#en-t${fdi}" aria-label="Tooth ${fdi}, `);
+      expect(built.html).toContain(`<a href="#ar-t${fdi}" aria-label="السن ${fdi}، `);
+      expect(built.html).toContain(`<div id="en-t${fdi}" class="tp"`);
+      expect(built.html).toContain(`<div id="ar-t${fdi}" class="tp"`);
     }
     expect(built.bytes + ENCRYPTION_OVERHEAD).toBeLessThan(PATIENT_PAGE_MAX_BYTES);
+    expect(built.bytes).toBe(new TextEncoder().encode(built.html).length);
+  });
+
+  it('writes the logo and every photo exactly once: the data addresses in the page are the pictures plus the logo', async () => {
+    const f = caseWith(4);
+    const logo = `data:image/png;base64,${Buffer.from(await sharp({ create: { width: 64, height: 32, channels: 3, background: '#2a8fb0' } }).png().toBuffer()).toString('base64')}`;
+    const built = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: f.photos.map((p) => p.id), brand: { ...BRAND, logo } }));
+    const pictures = pagePhotoIds(built.content.en).length;
+    expect(pictures).toBeGreaterThan(2);
+    expect(built.html.match(/data:image/g)).toHaveLength(pictures + 1);
+    expect(built.html.match(/<symbol /g)).toHaveLength(pictures + 1);
+    // the logo and the photos are shown in each copy, through <use>
+    for (const lang of ['en', 'ar'] as const) {
+      expect(copyOf(built.html, lang).match(/<use /g)).toHaveLength(pictures + 1);
+      expect(copyOf(built.html, lang)).toContain('<use href="#ph-logo"/>');
+    }
+  });
+
+  it('gives the same fingerprint for a case whatever the device, and it is stable: asking again changes nothing', async () => {
+    const f = caseWith(3);
+    const a = await buildPatientPage(f.c, f.sp, opts(f, { say: { en: { 'f:mouth breather': 'x' }, ar: { 'f:mouth breather': 'س' } } }));
+    const b = await buildPatientPage(structuredClone(f.c), f.sp, opts(f, { say: { en: { 'f:mouth breather': 'x' }, ar: { 'f:mouth breather': 'س' } } }));
+    expect(b.hash).toBe(a.hash);
+    const c = await buildPatientPage(f.c, f.sp, opts(f, { say: { en: { 'f:mouth breather': 'x' }, ar: {} } }));
+    expect(c.hash).not.toBe(a.hash);
   });
 
   it('names the specialists on the page only when asked, and the fingerprint tells the two apart', async () => {
     const f = caseWith(3);
     f.c.journey = setOwner(cycleMark(undefined, 'p:0', f.c.steps['0']![0]!.text, 1), 'p:1', 'Dr. Khaled');
     f.c.steps = { ...f.c.steps, '1': [{ text: 'Space closure', hl: false }] };
-    const off = await buildPatientPage(f.c, f.sp, opts(f, { lang: 'en' }));
-    const on = await buildPatientPage(f.c, f.sp, opts(f, { lang: 'en', showSpecialists: true }));
+    const off = await buildPatientPage(f.c, f.sp, opts(f));
+    const on = await buildPatientPage(f.c, f.sp, opts(f, { showSpecialists: true }));
     expect(off.html).not.toContain('Khaled');
-    expect(on.html).toContain('with Dr. Khaled');
+    expect(copyOf(on.html, 'en')).toContain('with Dr. Khaled');
+    expect(copyOf(on.html, 'ar')).toContain('مع Dr. Khaled');
     expect(on.hash).not.toBe(off.hash);
-    expect((await buildPatientPage(f.c, f.sp, opts(f, { lang: 'en', showSpecialists: false }))).hash).toBe(off.hash);
+    expect((await buildPatientPage(f.c, f.sp, opts(f, { showSpecialists: false }))).hash).toBe(off.hash);
   });
 
   it('with teeth, trimming a picture to fit leaves it out of the panels as well', async () => {
@@ -224,8 +264,8 @@ describe('buildPatientPage', () => {
     const built = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids }));
     expect(built.droppedPhotos).toBe(1);
     expect(built.bytes + ENCRYPTION_OVERHEAD).toBeLessThanOrEqual(PATIENT_PAGE_MAX_BYTES);
-    expect(pagePhotoIds(built.content)).toHaveLength(2);
-    for (const t of built.content.teeth!.items) for (const p of t.photos) expect(pagePhotoIds(built.content)).toContain(p.id);
+    expect(pagePhotoIds(built.content.en)).toHaveLength(2);
+    for (const lang of ['en', 'ar'] as const) for (const t of built.content[lang].teeth!.items) for (const p of t.photos) expect(pagePhotoIds(built.content.en)).toContain(p.id);
   });
 
   it('tells the dentist when nothing can make it small enough', async () => {

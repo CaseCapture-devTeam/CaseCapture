@@ -1,7 +1,7 @@
 import { PATIENT_PAGE_ID_RE, patientPageEndsAt } from '@casecapture/shared';
 import type { CasePatientPage, CasePatientPageCharge } from '@/domain/types';
 import { SHARE_KEY_CHARS, fromBase64Url, toBase64Url } from '@/features/share/crypto';
-import { SAY_MAX } from './content';
+import { SAY_MAX, type PageSay } from './content';
 
 /** The address a patient opens: the app's own address, the page id, and the key after the `#` (a browser never sends that part to any server). */
 export const patientPageUrl = (origin: string, id: string, key: string): string => `${origin.replace(/\/+$/, '')}/p/${id}#${key}`;
@@ -20,6 +20,28 @@ function isKey(v: unknown): v is string {
   }
 }
 
+/** The dentist's own words of ONE language, read tolerantly: only non-empty text, tidy, at most 400 lines of 400 characters each (per language). */
+function parseSay(raw: unknown): Record<string, string> {
+  const say: Record<string, string> = {};
+  if (!isObj(raw)) return say;
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof v !== 'string' || !k || k.length > 300 || Object.keys(say).length >= 400) continue;
+    const text = v.replace(/\s+/g, ' ').trim().slice(0, SAY_MAX);
+    if (text) say[k] = text;
+  }
+  return say;
+}
+
+/**
+ * The dentist's own words for each language of a page. A page made since the patient can switch the language has `sayBy`. An older page has one flat
+ * `say`, which belongs to the language it was written in (`lang`; a record without one was Arabic, the old default).
+ */
+export function saysOf(page: Pick<CasePatientPage, 'say' | 'lang' | 'sayBy'>): PageSay {
+  if (page.sayBy) return { en: page.sayBy.en ?? {}, ar: page.sayBy.ar ?? {} };
+  const own = page.say ?? {};
+  return page.lang === 'en' ? { en: own, ar: {} } : { en: {}, ar: own };
+}
+
 /**
  * A patient page read from anywhere (the editor, Google Drive, a backup file): what is usable is kept, what is damaged is dropped, and what
  * comes out is always a fresh, well-formed object. Anything without a valid id and key is "no page": it can never become a link that opens
@@ -28,14 +50,7 @@ function isKey(v: unknown): v is string {
 export function parsePatientPage(raw: unknown): CasePatientPage | undefined {
   if (!isObj(raw)) return undefined;
   if (typeof raw.id !== 'string' || !PATIENT_PAGE_ID_RE.test(raw.id) || !isKey(raw.key)) return undefined;
-  const say: Record<string, string> = {};
-  if (isObj(raw.say)) {
-    for (const [k, v] of Object.entries(raw.say)) {
-      if (typeof v !== 'string' || !k || k.length > 300 || Object.keys(say).length >= 400) continue;
-      const text = v.replace(/\s+/g, ' ').trim().slice(0, SAY_MAX);
-      if (text) say[k] = text;
-    }
-  }
+  const say = parseSay(raw.say);
   const photoIds = Array.isArray(raw.photoIds) ? [...new Set(raw.photoIds.filter((x): x is string => typeof x === 'string' && x !== ''))].slice(0, 40) : [];
   const createdAt = isTime(raw.createdAt) ? raw.createdAt : 0;
   return {
@@ -45,6 +60,8 @@ export function parsePatientPage(raw: unknown): CasePatientPage | undefined {
     photoIds,
     showName: raw.showName === true,
     say,
+    // Present on every page written since the patient can switch the language; older pages have none (their `say` belongs to their `lang`).
+    ...(isObj(raw.sayBy) ? { sayBy: { en: parseSay(raw.sayBy.en), ar: parseSay(raw.sayBy.ar) } } : {}),
     // Only ever `false` (the teeth chart was switched off); anything else means "on" and is not stored.
     ...(raw.teeth === false ? { teeth: false as const } : {}),
     // Only ever `true` (the specialists' names were switched on); anything else, and every page made before this switch existed, means "off".

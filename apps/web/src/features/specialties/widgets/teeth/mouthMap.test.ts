@@ -195,6 +195,16 @@ describe('mouthMapSvg', () => {
     expect(evil.svg).toContain('L&amp;');
   });
 
+  it('puts an id prefix before the `t` of every link, so a page that holds the map twice can give each copy its own panels; the numbers stay the same', () => {
+    const listed = listedOf({ '16': 'done', '26': 'now' });
+    const base = { system: 'FDI' as const, dentition: 'permanent' as const, listed, label: 'Your teeth', right: 'Your right', left: 'Your left' };
+    const plain = mouthMapSvg(base).svg;
+    const prefixed = mouthMapSvg({ ...base, idPrefix: 'ar-' }).svg;
+    expect([...prefixed.matchAll(/<a href="#([^"]*)"/g)].map((m) => m[1])).toEqual(['ar-t16', 'ar-t26']);
+    expect([...plain.matchAll(/<a href="#([^"]*)"/g)].map((m) => m[1])).toEqual(['t16', 't26']);
+    expect(prefixed.replaceAll('#ar-t', '#t')).toBe(plain);
+  });
+
   it('keeps each link to one wedge, one shape, its marks and its number', () => {
     const g = groupOf(map('permanent', listedOf({ '16': 'done' })).svg, '16');
     expect((g.match(/class="hit"/g) ?? []).length).toBe(1);

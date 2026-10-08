@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parsePatientPage, patientPageUrl } from './model';
+import { parsePatientPage, patientPageUrl, saysOf } from './model';
 
 const KEY = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8';
 const good = () => ({ id: 'AAAAAAAAAAAAAAAA', key: KEY, lang: 'en', photoIds: ['p1', 'p2'], showName: true, say: { 'f:x': 'My words' }, createdAt: 5, updatedAt: 9, hash: 'abc' });
@@ -48,6 +48,55 @@ describe('parsePatientPage: the treatment team switch', () => {
     expect(parsePatientPage({ ...good(), team: true })).toEqual({ ...good(), team: true });
     for (const v of [false, 'true', 1, null, undefined]) expect('team' in parsePatientPage({ ...good(), team: v })!).toBe(false);
     expect(parsePatientPage({ ...good(), specialists: true, team: true })).toMatchObject({ specialists: true, team: true });
+  });
+});
+
+describe('the wording of each language', () => {
+  it('a page made before the language switch keeps its one wording, and it belongs to the language the page was written in', () => {
+    const arabic = parsePatientPage({ ...good(), lang: 'ar', say: { 'f:x': 'كلماتي' } })!;
+    expect('sayBy' in arabic).toBe(false);
+    expect(saysOf(arabic)).toEqual({ en: {}, ar: { 'f:x': 'كلماتي' } });
+    const english = parsePatientPage(good())!;
+    expect(saysOf(english)).toEqual({ en: { 'f:x': 'My words' }, ar: {} });
+    // a record with no language at all was Arabic, the old default
+    const none = parsePatientPage({ ...good(), lang: undefined })!;
+    expect(none.lang).toBe('ar');
+    expect(saysOf(none)).toEqual({ en: {}, ar: { 'f:x': 'My words' } });
+  });
+
+  it('keeps the wording per language when the page has it, and reads it before the old flat wording', () => {
+    const raw = { ...good(), say: { 'f:x': 'My words' }, sayBy: { en: { 'f:x': 'My words' }, ar: { 'f:x': 'كلماتي' } } };
+    const page = parsePatientPage(raw)!;
+    expect(page).toEqual(raw);
+    expect(saysOf(page)).toEqual({ en: { 'f:x': 'My words' }, ar: { 'f:x': 'كلماتي' } });
+    // an empty record is still "the new shape": nothing is reworded, and the flat wording is not read into a language
+    const empty = parsePatientPage({ ...good(), lang: 'en', say: { 'f:x': 'old' }, sayBy: {} })!;
+    expect(saysOf(empty)).toEqual({ en: {}, ar: {} });
+  });
+
+  it('repairs each language on its own: tidy text, no empty edit, nothing that is not a string', () => {
+    const page = parsePatientPage({ ...good(), sayBy: { en: { 'f:y': '  spaced   out ', 'f:z': '', 'f:n': 7, '': 'no key' }, ar: 'nope' } })!;
+    expect(page.sayBy).toEqual({ en: { 'f:y': 'spaced out' }, ar: {} });
+    for (const bad of [null, 'x', 5, []]) expect('sayBy' in parsePatientPage({ ...good(), sayBy: bad })!).toBe(false);
+  });
+
+  it('keeps at most 400 lines of 400 characters in EACH language', () => {
+    const lots = () => Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`f:${i}`, 'x'.repeat(900)]));
+    const page = parsePatientPage({ ...good(), sayBy: { en: lots(), ar: lots() } })!;
+    for (const lang of ['en', 'ar'] as const) {
+      expect(Object.keys(page.sayBy![lang]!)).toHaveLength(400);
+      expect(Object.values(page.sayBy![lang]!).every((v) => v.length === 400)).toBe(true);
+    }
+  });
+
+  it('a page this app writes (lang en, say = the English edits, sayBy = both) comes back the same, and an older app still reads it as an English page', () => {
+    const written = { ...good(), lang: 'en', say: { 'f:x': 'English edit' }, sayBy: { en: { 'f:x': 'English edit' }, ar: { 'f:x': 'تعديل' } } };
+    const back = parsePatientPage(JSON.parse(JSON.stringify(written)))!;
+    expect(back).toEqual(written);
+    // what an older app keeps of it: it knows only lang and say
+    const { sayBy: _unknown, ...older } = back;
+    void _unknown;
+    expect(older).toMatchObject({ lang: 'en', say: { 'f:x': 'English edit' } });
   });
 });
 

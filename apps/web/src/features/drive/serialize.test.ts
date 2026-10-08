@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeCase, makePhoto, pic } from './fakeDrive';
 import { FORMAT_VERSION, caseBackupFile, libraryBackupFile, parseCaseBackup, parseLibraryBackup, photoSignature } from './serialize';
+import { saysOf } from '@/features/patientPage/model';
 
 const roundTrip = (v: unknown) => JSON.parse(JSON.stringify(v)) as unknown;
 
@@ -118,6 +119,20 @@ describe('parseCaseBackup and the patient page', () => {
       expect(parsed.ok).toBe(true);
       expect(parsed.ok && 'patientPage' in parsed.file.case).toBe(false);
     }
+  });
+
+  it('keeps the wording of each language through a backup, and reads an older page whose one wording belongs to its language', () => {
+    const both = { ...page, lang: 'en', say: { 'f:x': 'Mine' }, sayBy: { en: { 'f:x': 'Mine' }, ar: { 'f:x': 'لي' } } };
+    const parsed = parseCaseBackup(withPage(both));
+    expect(parsed.ok && parsed.file.case.patientPage).toEqual(both);
+    // a backup made before the language switch has no sayBy: the page comes back as it was, and its wording is still read as its language's
+    const old = parseCaseBackup(withPage(page));
+    expect(old.ok && old.file.case.patientPage).toEqual(page);
+    expect(old.ok && old.file.case.patientPage && 'sayBy' in old.file.case.patientPage).toBe(false);
+    expect(old.ok && saysOf(old.file.case.patientPage!)).toEqual({ en: {}, ar: { 'f:x': 'Mine' } });
+    // a damaged sayBy is dropped, the page stays
+    const damaged = parseCaseBackup(withPage({ ...page, sayBy: 'no' }));
+    expect(damaged.ok && damaged.file.case.patientPage).toEqual(page);
   });
 
   it('repairs the small things around a good id and key', () => {

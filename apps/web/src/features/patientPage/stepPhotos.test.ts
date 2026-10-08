@@ -4,7 +4,8 @@ import { fixtureCase } from '@/features/export/preview/fixtures';
 import { addStepPhoto, cycleMark } from '@/features/cases/journey';
 import type { CaseRecord } from '@/domain/types';
 import { loadWordingOf } from './build';
-import { hashOfContent, pagePhotoIds, patientPageContent, withPhotos, type ContentOptions, type PageContent } from './content';
+import { pagePhotoIds, patientPageContent, withPhotos, type ContentOptions, type PageContent } from './content';
+import { both, copyOf, hashOne } from './testKit';
 import { defaultPhotoIds, stepPairIds } from './photos';
 import { pageWords } from './pageWords';
 import { renderPatientPage } from './template';
@@ -98,14 +99,14 @@ describe('the content: photos under steps', () => {
     const p = content(c, { photoIds: ['o', 'b', 'a'] });
     expect(JSON.stringify(p)).not.toContain('"photos":[]');
     expect(p.stages.flatMap((s) => s.steps).some((s) => 'photos' in s)).toBe(false);
-    expect(hashOfContent(p)).toBe(hashOfContent(content(c, { photoIds: ['o', 'b', 'a'] })));
+    expect(hashOne(p)).toBe(hashOne(content(c, { photoIds: ['o', 'b', 'a'] })));
   });
 
   it('ticking or unticking a step photo changes what the patient reads: the fingerprint follows', () => {
     const c = ortho();
-    const all = hashOfContent(content(c));
-    expect(hashOfContent(content(c, { photoIds: ['o', 'b', 'a', 's1', 's3'] }))).not.toBe(all);
-    expect(hashOfContent(content(c))).toBe(all);
+    const all = hashOne(content(c));
+    expect(hashOne(content(c, { photoIds: ['o', 'b', 'a', 's1', 's3'] }))).not.toBe(all);
+    expect(hashOne(content(c))).toBe(all);
   });
 
   it('withPhotos keeps only the photos named, in the first block and under the steps', () => {
@@ -136,7 +137,9 @@ describe('the default ticks of a new page', () => {
 });
 
 describe('the template: photos under steps', () => {
-  const page = (lang: 'en' | 'ar' = 'en', over: Partial<ContentOptions> = {}) => renderPatientPage(content(ortho(), { lang, ...over }), IMAGES, { origin: 'https://app.test' });
+  const whole = (over: Partial<ContentOptions> = {}, c: CaseRecord = ortho()) => renderPatientPage(both(content(c, over)), IMAGES, { origin: 'https://app.test' });
+  /** One language's copy of the page. */
+  const page = (lang: 'en' | 'ar' = 'en', over: Partial<ContentOptions> = {}) => copyOf(whole(over), lang);
   /** The n-th step of the page, as its own markup (a step's words are the plain twin, so steps are found by position). */
   const stepBlock = (html: string, n: number) => (html.split('<li class="step')[n + 1] ?? '').split('</li>')[0]!;
 
@@ -146,33 +149,36 @@ describe('the template: photos under steps', () => {
     expect(step).toContain('<div class="sp">');
     expect(step).toContain('<div class="pair">');
     expect(step.indexOf('>Before<')).toBeLessThan(step.indexOf('>After<'));
-    expect((step.match(/<img /g) ?? []).length).toBe(3);
+    expect((step.match(/<use /g) ?? []).length).toBe(3);
     expect(step).toContain('<figcaption>During treatment</figcaption>');
     expect(step.indexOf('class="pair"')).toBeLessThan(step.indexOf('class="grid'));
     // the second step holds one picture, in a grid of one
     const second = stepBlock(html, 1);
     expect(second).toContain('<div class="grid one">');
-    expect((second.match(/<img /g) ?? []).length).toBe(1);
+    expect((second.match(/<use /g) ?? []).length).toBe(1);
   });
 
-  it('is plain HTML and CSS: no script, no event handler, nothing loaded from anywhere, one picture per photo', () => {
-    const html = page();
+  it('is plain HTML and CSS: no script, no event handler, nothing loaded from anywhere, one picture per photo (in each copy)', () => {
+    const html = whole();
     expect(html).not.toMatch(/<script|\son[a-z]+=|<link|<iframe|url\(|@import/i);
-    // 3 in the first block (cover, before, after... the pair and the cover) + 4 on steps
-    expect((html.match(/<img /g) ?? []).length).toBe(pagePhotoIds(content(ortho())).length);
+    // 3 in the first block (cover, before, after... the pair and the cover) + 4 on steps, each written once and shown once per copy
+    const n = pagePhotoIds(content(ortho())).length;
+    expect((html.match(/<symbol id="ph\d+"/g) ?? []).length).toBe(n);
+    expect((html.match(/<img /g) ?? []).length).toBe(0);
+    for (const lang of ['en', 'ar'] as const) expect((copyOf(html, lang).match(/<use /g) ?? []).length).toBe(n);
     expect(html).toContain('prefers-color-scheme:dark');
   });
 
   it('uses logical properties only for the new rules, so one sheet serves both directions', () => {
-    const html = page();
+    const html = whole();
     const rules = html.slice(html.indexOf('.sp{'), html.indexOf('.sp{') + 120);
     expect(rules).toContain('padding-inline-start');
     expect(html.match(/\.sp[^{]*\{[^}]*\b(?:margin|padding)-(?:left|right)\b/)).toBeNull();
   });
 
-  it('writes the captions in Arabic on an Arabic page, in the right-to-left document', () => {
+  it('writes the captions in Arabic in the Arabic copy, which is right to left', () => {
     const html = page('ar');
-    expect(html).toContain('<html lang="ar" dir="rtl">');
+    expect(whole()).toContain('<div class="L L-ar" lang="ar" dir="rtl">');
     const step = stepBlock(html, 0);
     expect(step).toContain(`<figcaption>${pageWords('ar').before}</figcaption>`);
     expect(step).toContain(`<figcaption>${pageWords('ar').after}</figcaption>`);
@@ -182,14 +188,14 @@ describe('the template: photos under steps', () => {
   it('leaves a step with no ticked photo without a picture block, and a page with none exactly as it was in the markup', () => {
     const html = page('en', { photoIds: ['o', 'b', 'a'] });
     expect(html).not.toContain('<div class="sp">');
-    const none = renderPatientPage(content(fixtureWithoutLinks(), { photoIds: ['o', 'b', 'a'] }), IMAGES, { origin: 'https://app.test' });
-    expect(none.replace(/<style>[\s\S]*?<\/style>/, '')).toBe(html.replace(/<style>[\s\S]*?<\/style>/, ''));
+    const none = copyOf(whole({ photoIds: ['o', 'b', 'a'] }, fixtureWithoutLinks()), 'en');
+    expect(none).toBe(html);
   });
 
   it('only draws a picture that is a data address: an unknown id or a bad address is left out', () => {
-    const html = renderPatientPage(content(ortho()), { ...IMAGES, s1: 'javascript:alert(1)', s2: 'https://elsewhere.test/x.png' }, {});
+    const html = copyOf(renderPatientPage(both(content(ortho())), { ...IMAGES, s1: 'javascript:alert(1)', s2: 'https://elsewhere.test/x.png' }, {}), 'en');
     expect(html).not.toContain('javascript:');
     expect(html).not.toContain('elsewhere.test');
-    expect((stepBlock(html, 0).match(/<img /g) ?? []).length).toBe(1);
+    expect((stepBlock(html, 0).match(/<use /g) ?? []).length).toBe(1);
   });
 });

@@ -5,7 +5,8 @@ import { getSpecialty } from '@/app/stores';
 import { fixtureCase } from '@/features/export/preview/fixtures';
 import { cycleMark, setNextVisit, setOwner, writeJourney } from '@/features/cases/journey';
 import type { CaseRecord } from '@/domain/types';
-import { cleanSay, firstNameOf, formatVisit, hashOfContent, milestoneOf, patientPageContent, previewLines, withoutRetiredSay, type ContentOptions } from './content';
+import { NO_SAY, cleanSay, firstNameOf, formatVisit, hashOfContent, mapContents, milestoneOf, patientPageContent, patientPageContents, previewLines, withoutRetiredSay, type BilingualOptions, type ContentOptions } from './content';
+import { hashOne } from './testKit';
 
 let wording: PageWording | null = null;
 beforeAll(async () => {
@@ -97,7 +98,7 @@ describe('the words of a line: the dentist, then the plain twin, then the chip a
     const plain = make(c);
     const said = make(c, { say: { 'pg:appliance': 'The braces', 'p:appliance|roth': 'Roth braces' } });
     expect(said).toEqual(plain);
-    expect(hashOfContent(said)).toBe(hashOfContent(plain));
+    expect(hashOne(said)).toBe(hashOne(plain));
   });
 
   it('drops the keys of the old plan rows from the wording that is saved, and nothing else', () => {
@@ -169,10 +170,10 @@ describe('the journey on the page', () => {
 
   it('gives another fingerprint with the specialists on than off, and the same one when no stage has a specialist', () => {
     const c = ortho();
-    expect(hashOfContent(make(c, { showSpecialists: true }))).toBe(hashOfContent(make(c)));
+    expect(hashOne(make(c, { showSpecialists: true }))).toBe(hashOne(make(c)));
     writeJourney(c, setOwner(c.journey, 'p:1', 'Dr. Sara'));
-    expect(hashOfContent(make(c, { showSpecialists: true }))).not.toBe(hashOfContent(make(c)));
-    expect(hashOfContent(make(c, { showSpecialists: false }))).toBe(hashOfContent(make(c)));
+    expect(hashOne(make(c, { showSpecialists: true }))).not.toBe(hashOne(make(c)));
+    expect(hashOne(make(c, { showSpecialists: false }))).toBe(hashOne(make(c)));
   });
 
   it('lets the dentist reword a stage title and a step', () => {
@@ -266,16 +267,16 @@ describe('the rest of the page', () => {
 describe('the fingerprint', () => {
   it('is the same for the same case, and changes with a tapped step, a reworded line or a new date', () => {
     const c = ortho();
-    const h0 = hashOfContent(make(c));
-    expect(hashOfContent(make(c))).toBe(h0);
-    expect(hashOfContent(make(structuredClone(c)))).toBe(h0);
+    const h0 = hashOne(make(c));
+    expect(hashOne(make(c))).toBe(h0);
+    expect(hashOne(make(structuredClone(c)))).toBe(h0);
     const done = ortho();
     mark(done, 'p:0', 'Extractions');
-    expect(hashOfContent(make(done))).not.toBe(h0);
-    expect(hashOfContent(make(c, { say: { 'f:mouth breather': 'Mouth breathing' } }))).not.toBe(h0);
+    expect(hashOne(make(done))).not.toBe(h0);
+    expect(hashOne(make(c, { say: { 'f:mouth breather': 'Mouth breathing' } }))).not.toBe(h0);
     const dated = ortho();
     writeJourney(dated, setNextVisit(dated.journey, '2026-11-01'));
-    expect(hashOfContent(make(dated))).not.toBe(h0);
+    expect(hashOne(make(dated))).not.toBe(h0);
   });
 
   it('does not change with the time a step was done (that date is in the case, never in the content)', () => {
@@ -283,6 +284,74 @@ describe('the fingerprint', () => {
     const b = ortho();
     writeJourney(a, cycleMark(a.journey, 'p:0', 'Extractions', 1));
     writeJourney(b, cycleMark(b.journey, 'p:0', 'Extractions', 99999));
-    expect(hashOfContent(make(a))).toBe(hashOfContent(make(b)));
+    expect(hashOne(make(a))).toBe(hashOne(make(b)));
+  });
+});
+
+describe('the two languages of one page', () => {
+  const both = (c: CaseRecord, over: Partial<BilingualOptions> = {}) => {
+    const { lang: _lang, say: _say, ...rest } = opts();
+    void _lang;
+    void _say;
+    return patientPageContents(c, sp(), wording, { ...rest, say: NO_SAY, ...over });
+  };
+
+  it('is the English content and the Arabic content of the same case: same steps and facts, each in its own words', () => {
+    const c = ortho();
+    mark(c, 'p:0', 'Extractions');
+    const b = both(c);
+    expect(b.en.lang).toBe('en');
+    expect(b.ar.lang).toBe('ar');
+    expect(b.en.progress).toEqual(b.ar.progress);
+    expect(b.en.stages.map((s) => s.id)).toEqual(b.ar.stages.map((s) => s.id));
+    expect(b.en.found.map((l) => l.key)).toEqual(b.ar.found.map((l) => l.key));
+    expect(b.en.found[0]!.text).toBe(make(c).found[0]!.text);
+    expect(b.ar.found[0]!.text).toBe(make(c, { lang: 'ar' }).found[0]!.text);
+    expect(b.en.found[0]!.text).not.toBe(b.ar.found[0]!.text);
+  });
+
+  it('takes the dentist’s words of each language from that language only: a line reworded in Arabic stays as it was in English', () => {
+    const c = ortho();
+    const b = both(c, { say: { en: { 'f:mouth breather': 'English edit' }, ar: { 'f:mouth breather': 'تعديل عربي' } } });
+    expect(b.en.found[0]).toMatchObject({ text: 'English edit', source: 'edited' });
+    expect(b.ar.found[0]).toMatchObject({ text: 'تعديل عربي', source: 'edited' });
+    const arOnly = both(c, { say: { en: {}, ar: { 'f:mouth breather': 'تعديل عربي' } } });
+    expect(arOnly.en.found[0]).toMatchObject({ source: 'plain' });
+    expect(arOnly.en.found[0]!.text).toBe(both(c).en.found[0]!.text);
+    expect(arOnly.ar.found[0]).toMatchObject({ source: 'edited' });
+  });
+
+  it('shows a chip the dentist typed himself as typed in both languages, flagged as his own words in both', () => {
+    const b = both(ortho());
+    for (const l of [b.en, b.ar]) expect(l.found.find((x) => x.auto === 'Crowding typed by the dentist')).toMatchObject({ text: 'Crowding typed by the dentist', source: 'typed' });
+  });
+
+  it('has a fingerprint that covers both languages: a line reworded in either one changes it, and an unchanged case gives the same one', () => {
+    const c = ortho();
+    const h0 = hashOfContent(both(c));
+    expect(hashOfContent(both(structuredClone(c)))).toBe(h0);
+    expect(hashOfContent(both(c, { say: { en: { 'f:mouth breather': 'x' }, ar: {} } }))).not.toBe(h0);
+    expect(hashOfContent(both(c, { say: { en: {}, ar: { 'f:mouth breather': 'x' } } }))).not.toBe(h0);
+    // the same edit in the two languages is not the same thing as in one
+    expect(hashOfContent(both(c, { say: { en: { 'f:mouth breather': 'x' }, ar: {} } }))).not.toBe(hashOfContent(both(c, { say: { en: {}, ar: { 'f:mouth breather': 'x' } } })));
+  });
+
+  it('is not the fingerprint of the one-language content an older app made', () => {
+    const c = ortho();
+    const old = hashOne(make(c, { lang: 'ar' }));
+    expect(hashOfContent(both(c))).not.toBe(old);
+    expect(hashOfContent(both(c))).not.toBe(hashOne(make(c)));
+  });
+
+  it('cuts the logo down to its size in the fingerprint, for both languages', () => {
+    const c = ortho();
+    const a = hashOfContent(both(c, { logo: 'data:image/png;base64,AAAA' }));
+    expect(hashOfContent(both(c, { logo: 'data:image/png;base64,BBBB' }))).toBe(a);
+    expect(hashOfContent(both(c, { logo: 'data:image/png;base64,BBBBBBBB' }))).not.toBe(a);
+  });
+
+  it('can be changed in both languages at once', () => {
+    const b = mapContents(both(ortho()), (x) => ({ ...x, madeWith: false }));
+    expect([b.en.madeWith, b.ar.madeWith]).toEqual([false, false]);
   });
 });

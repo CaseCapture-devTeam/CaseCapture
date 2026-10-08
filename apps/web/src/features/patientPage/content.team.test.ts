@@ -4,7 +4,8 @@ import { fixtureCase } from '@/features/export/preview/fixtures';
 import type { CaseRecord } from '@/domain/types';
 import type { CreditMember } from '@/features/team/credit';
 import { loadWordingOf } from './build';
-import { hashOfContent, patientPageContent, type ContentOptions } from './content';
+import { patientPageContent, type ContentOptions } from './content';
+import { copyOf, hashOne } from './testKit';
 import { renderPatientPage } from './template';
 import type { PageWording } from './wording';
 
@@ -57,24 +58,25 @@ describe('the team on the patient page', () => {
 
   it('is part of the fingerprint: a new colleague, a changed role or a changed stage changes it; an unrequested team does not', () => {
     const c = ortho();
-    const base = hashOfContent(make(c));
-    expect(hashOfContent(make(c, { roster: ROSTER }))).toBe(base);
-    const on = hashOfContent(make(c, { showTeam: true, roster: ROSTER }));
+    const base = hashOne(make(c));
+    expect(hashOne(make(c, { roster: ROSTER }))).toBe(base);
+    const on = hashOne(make(c, { showTeam: true, roster: ROSTER }));
     expect(on).not.toBe(base);
-    expect(hashOfContent(make(c, { showTeam: true, roster: ROSTER }))).toBe(on);
-    expect(hashOfContent(make(c, { showTeam: true, roster: [...ROSTER, { name: 'Laila Nour', role: 'contributor', stageIds: ['p:2'] }] }))).not.toBe(on);
-    expect(hashOfContent(make(c, { showTeam: true, roster: [ROSTER[0]!, { ...ROSTER[1]!, stageIds: ['p:2'] }, ROSTER[2]!] }))).not.toBe(on);
+    expect(hashOne(make(c, { showTeam: true, roster: ROSTER }))).toBe(on);
+    expect(hashOne(make(c, { showTeam: true, roster: [...ROSTER, { name: 'Laila Nour', role: 'contributor', stageIds: ['p:2'] }] }))).not.toBe(on);
+    expect(hashOne(make(c, { showTeam: true, roster: [ROSTER[0]!, { ...ROSTER[1]!, stageIds: ['p:2'] }, ROSTER[2]!] }))).not.toBe(on);
   });
 });
 
 describe('the team section of the page', () => {
-  const html = (lang: 'en' | 'ar') => renderPatientPage(make(ortho(), { showTeam: true, roster: ROSTER, lang }), {}, {});
+  const page = (c: CaseRecord = ortho(), over: Partial<ContentOptions> = {}) => renderPatientPage({ en: make(c, { ...over, lang: 'en' }), ar: make(c, { ...over, lang: 'ar' }) }, {}, {});
+  const html = (lang: 'en' | 'ar') => copyOf(page(ortho(), { showTeam: true, roster: ROSTER }), lang);
 
   it('is a plain list in the page language: names, plain role words, the stages; no script, no link', () => {
     const en = html('en');
-    expect(en).toContain('<h2 id="h-team">Your treatment team</h2>');
+    expect(en).toContain('<h2 id="en-h-team">Your treatment team</h2>');
     for (const t of ['Dr Hassan Ali', 'Orthodontics · Your dentist', 'Dr Mona Fathy', 'Specialist', 'Dr Omar Khaled', 'Stages: ']) expect(en, t).toContain(t);
-    const section = en.slice(en.indexOf('id="h-team"'), en.indexOf('</section>', en.indexOf('id="h-team"')));
+    const section = en.slice(en.indexOf('id="en-h-team"'), en.indexOf('</section>', en.indexOf('id="en-h-team"')));
     expect(section).not.toMatch(/<script|<a |href=/);
     // the viewer has no role word and no stages
     expect(section.match(/<li>/g)).toHaveLength(3);
@@ -84,24 +86,24 @@ describe('the team section of the page', () => {
     expect(en).not.toContain('<script');
   });
 
-  it('reads right to left in Arabic with Arabic words only', () => {
+  it('reads right to left in the Arabic copy with Arabic words only', () => {
     const ar = html('ar');
     expect(ar).toContain('dir="rtl"');
-    expect(ar).toContain('<h2 id="h-team">فريق علاجك</h2>');
+    expect(ar).toContain('<h2 id="ar-h-team">فريق علاجك</h2>');
     expect(ar).toContain('تقويم الأسنان · طبيبك');
     expect(ar).toContain('المراحل: ');
     expect(ar).toContain('أخصائي');
-    const section = ar.slice(ar.indexOf('id="h-team"'), ar.indexOf('</section>', ar.indexOf('id="h-team"')));
+    const section = ar.slice(ar.indexOf('id="ar-h-team"'), ar.indexOf('</section>', ar.indexOf('id="ar-h-team"')));
     expect(section).not.toMatch(/Your dentist|Specialist|Stages|Your treatment team/);
   });
 
   it('is not on a page that was not asked for it, and comes after the steps and before the next visit', () => {
-    const plain = renderPatientPage(make(ortho()), {}, {});
+    const plain = page();
     expect(plain).not.toContain('h-team');
     const withVisit = ortho();
     withVisit.journey = { v: 1, nextVisit: '2026-10-14' } as CaseRecord['journey'];
-    const page = renderPatientPage(make(withVisit, { showTeam: true, roster: ROSTER }), {}, {});
-    expect(page.indexOf('id="h-steps"')).toBeLessThan(page.indexOf('id="h-team"'));
-    expect(page.indexOf('id="h-team"')).toBeLessThan(page.indexOf('id="h-visit"'));
+    const withTeam = copyOf(page(withVisit, { showTeam: true, roster: ROSTER }), 'en');
+    expect(withTeam.indexOf('id="en-h-steps"')).toBeLessThan(withTeam.indexOf('id="en-h-team"'));
+    expect(withTeam.indexOf('id="en-h-team"')).toBeLessThan(withTeam.indexOf('id="en-h-visit"'));
   });
 });

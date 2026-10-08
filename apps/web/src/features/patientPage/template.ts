@@ -1,7 +1,7 @@
 import { esc } from '@/lib/text';
 import { ARABIC_STACK } from '@/features/export/html/buildCaseHtml';
 import { MOUTH_MAP_CSS, mouthMapSvg, mouthViewCss, type MouthMapTooth } from '@/features/specialties/widgets/teeth/mouthMap';
-import { teethSummary, type PageContent, type PagePhoto, type PageStage, type PageStep, type PageTeeth, type PageTooth } from './content';
+import { teethSummary, type BilingualContent, type PageContent, type PageLang, type PagePhoto, type PageStage, type PageStep, type PageTeeth, type PageTooth } from './content';
 import { imageSize } from './imageSize';
 import { pageWords, type PageWords } from './pageWords';
 
@@ -11,20 +11,30 @@ import { pageWords, type PageWords } from './pageWords';
  * work as plain HTML and CSS. Every word that came from the dentist or the case goes through `esc`. Layout uses logical properties only (start / end),
  * so the same stylesheet serves left-to-right and right-to-left.
  *
- * The order of the page: the clinic, the greeting, the progress card (a ring and one warm sentence), "Your mouth", "Your situation" (photos), "What we
- * found", "Step by step" (the timeline), the next visit, the WhatsApp button. A page without teeth skips "Your mouth".
+ * TWO LANGUAGES, SWITCHED BY THE PATIENT, WITHOUT SCRIPT. The document holds an English copy and an Arabic copy of the page, side by side:
+ *   <input type=radio name=lg id=lg-en checked> <input type=radio name=lg id=lg-ar>      (hidden by a clip, never `display:none`)
+ *   <div class="lgbar">  two <label for=lg-en|lg-ar>: the visible switch  </div>
+ *   <div class="L L-en" lang=en dir=ltr> … </div>   <div class="L L-ar" lang=ar dir=rtl> … </div>
+ * The radios and the copies are siblings, so `#lg-ar:checked~.L-en{display:none}` hides the other copy (a copy that is `display:none` is out of the
+ * accessibility tree too). The page OPENS IN ENGLISH. `<html>` says en / ltr, each copy says its own `lang` and `dir`, and the Arabic font stack sits on
+ * `[lang=ar]`. What is the same in both is written ONCE: the style, the hidden SVG that holds every picture, the switch. What differs is written per copy,
+ * and every id of a copy carries its language (`en-h-steps`, `ar-t16`, `mv-en-start`), so no id and no radio group is shared by the two copies.
  *
- * "Your mouth": the mouth map of `mouthMap.ts` (one inline SVG whose tooth links go to `#t<fdi>`), three buttons that change what the picture shows
- * (radio buttons hidden by a clip, never `display:none`, and `~` sibling rules: no script, no `:has()`), a row of tooth chips, the counts, and one SHEET
- * per tooth. A sheet is a bottom sheet (a centred card on wide screens) that a style rule (`:target`) shows when a link to it is tapped; Close and the
- * dimmed backdrop are links to `#close`, which no element has, so nothing is scrolled to and the sheet simply stops being the target. The frame fills
- * the screen and the page scrolls inside it, so `position: fixed` pins the sheet to what the patient sees. No ancestor of a sheet may get `transform`,
- * `filter`, `contain` or `will-change`: that would make `fixed` mean "inside that ancestor". Because the page lives in a `srcdoc` frame, whose base
- * address is the app's own, a link that is only "#something" would load the app inside the frame: the page therefore says `<base href="about:srcdoc">`
- * (only when it has the teeth section).
+ * The order of a copy: the clinic, the greeting, the progress card (a ring and one warm sentence), "Your mouth", "Your situation" (photos), "What we
+ * found", "Step by step" (the timeline), the team, the next visit, the WhatsApp button. A page without teeth skips "Your mouth".
  *
- * A picture that appears in more than one place (under its step AND in the sheet of a tooth) is written ONCE, as a `<symbol>` in a hidden SVG, and every
- * place shows it with `<svg><use href="#ph1"/></svg>`: no script, and the bytes are never repeated. A picture that appears once stays a plain `<img>`.
+ * "Your mouth": the mouth map of `mouthMap.ts` (one inline SVG whose tooth links go to `#<lang>-t<fdi>`), three buttons that change what the picture shows
+ * (radio buttons hidden by a clip, never `display:none`, and `~` sibling rules keyed on CLASSES, so the two copies share the same few rules), a row of tooth
+ * chips, the counts, and one SHEET per tooth. A sheet is a bottom sheet (a centred card on wide screens) that a style rule (`:target`) shows when a link to
+ * it is tapped; Close and the dimmed backdrop are links to `#close`, which no element has, so nothing is scrolled to and the sheet simply stops being the
+ * target. The frame fills the screen and the page scrolls inside it, so `position: fixed` pins the sheet to what the patient sees. No ancestor of a sheet
+ * may get `transform`, `filter`, `contain` or `will-change`: that would make `fixed` mean "inside that ancestor". A sheet that is the target inside the
+ * HIDDEN copy is never drawn (its copy is `display:none`), and the scroll lock (`html:has(…)`) only counts a sheet inside the copy that is showing.
+ * Because the page lives in a `srcdoc` frame, whose base address is the app's own, a link that is only "#something" would load the app inside the frame:
+ * the page therefore says `<base href="about:srcdoc">` (only when it has the teeth section).
+ *
+ * EVERY picture (and the clinic's logo) is written ONCE, as a `<symbol>` in a hidden SVG, and each place shows it with `<svg><use href="#ph1"/></svg>`:
+ * a picture appears in both copies, often twice in one, and its bytes are never repeated. No script is involved.
  */
 
 export interface RenderOptions {
@@ -50,15 +60,26 @@ export function ringDash(percent: number): { on: number; off: number } {
 }
 
 /** The page's own small palette, as variables, with the dark variant: strong contrast in both. */
-const STYLE = (lang: 'ar' | 'en', extra: string): string => `
+const STYLE = (extra: string): string => `
 :root{color-scheme:light dark;--tick:polygon(14% 52%,0 68%,38% 100%,100% 22%,86% 8%,38% 72%);--bg:#F4F8FA;--card:#FFFFFF;--ink:#14202A;--ink2:#46576A;--line:#D5E0E8;--accent:#066A8C;--accent-fill:#0780A6;--on-accent:#FFFFFF;--ok:#047857;--ok-soft:#E1F4EC;--now-soft:#E0F0F6;--track:#DCE6ED;--warn:#B45309;--warn-soft:#FDF1D7;--scrim:rgb(8 12 18/.5)}
 @media (prefers-color-scheme:dark){:root{--bg:#0D151C;--card:#16212B;--ink:#EAF1F6;--ink2:#AEBDC9;--line:#2B3A48;--accent:#6FD6F2;--accent-fill:#35C3EA;--on-accent:#06222B;--ok:#34D399;--ok-soft:#0F3A2D;--now-soft:#12333F;--track:#2B3A48;--warn:#FBBF24;--warn-soft:#3A2A08;--scrim:rgb(0 0 0/.6)}}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:${lang === 'ar' ? `${ARABIC_STACK},` : ''}${SYSTEM_STACK};font-size:18px;line-height:1.65}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:${SYSTEM_STACK};font-size:18px;line-height:1.65}
+[lang=ar]{font-family:${ARABIC_STACK},${SYSTEM_STACK}}
+.L-ar{display:none}
+#lg-ar:checked~.L-en{display:none}
+#lg-ar:checked~.L-ar{display:block}
+.lgbar{max-width:640px;margin-inline:auto;padding:14px 16px 0}
+.lgs{display:flex;gap:4px;padding:4px;border-radius:999px;background:var(--track)}
+.lgs label{flex:1 1 0;display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:4px 12px;border:1px solid transparent;border-radius:999px;color:var(--ink2);font-size:17px;font-weight:600;line-height:1.25;text-align:center;cursor:pointer}
+#lg-en:checked~.lgbar [for=lg-en],#lg-ar:checked~.lgbar [for=lg-ar]{background:var(--card);border-color:var(--accent);color:var(--ink);font-weight:700;box-shadow:0 1px 3px rgb(0 0 0/.18)}
+#lg-en:checked~.lgbar [for=lg-en]::before,#lg-ar:checked~.lgbar [for=lg-ar]::before{content:"";flex:none;width:14px;height:14px;background:var(--accent);clip-path:var(--tick)}
+#lg-en:focus-visible~.lgbar [for=lg-en],#lg-ar:focus-visible~.lgbar [for=lg-ar]{outline:3px solid var(--accent);outline-offset:2px}
 .page{max-width:640px;margin-inline:auto;padding:20px 16px 56px;display:flex;flex-direction:column;gap:20px}
 .clinic{display:flex;align-items:center;gap:12px;padding-block-end:4px}
-.clinic img{height:48px;width:auto;max-width:120px;object-fit:contain;background:#fff;border-radius:10px;padding:4px;border:1px solid var(--line)}
+.logo{display:block;flex:none;background:#fff;border-radius:10px;padding:4px;border:1px solid var(--line)}
+.logo svg{display:block;height:38px;width:auto;max-width:110px}
 .clinic strong{display:block;font-size:19px;line-height:1.3}
 .clinic span{display:block;font-size:16px;color:var(--ink2)}
 .kicker{margin:0;color:var(--accent);font-weight:700;font-size:19px}
@@ -71,7 +92,6 @@ ul,ol{margin:0;padding:0;list-style:none}
 .lines li{position:relative;padding-inline-start:22px;margin-block:10px}
 .lines li::before{content:"";position:absolute;inset-inline-start:2px;inset-block-start:.75em;width:8px;height:8px;border-radius:50%;background:var(--accent-fill)}
 figure{margin:0}
-figure img{display:block;width:100%;height:auto;border-radius:12px;background:var(--track)}
 figcaption{margin-block-start:6px;font-size:16px;color:var(--ink2);text-align:center}
 .pair,.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .grid.one{grid-template-columns:1fr}
@@ -139,23 +159,25 @@ summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 ${extra}`.replaceAll('\n', '');
 
-/** Only a page that shows a picture in several places needs these two rules. */
+/** Every picture is a symbol shown through `<use>`: these two rules are for those windows, and for the hidden SVG that holds the symbols. Only a page with a picture or a logo has them. */
 const PICTURE_CSS = '.defs{position:absolute;width:0;height:0;overflow:hidden}svg.ph{display:block;width:100%;height:auto;border-radius:12px;background:var(--track)}';
 
 /**
  * The styles of the "Your mouth" section: the map's own (`mouthMap.ts`; its base rules draw TODAY, so that is what shows whenever nothing else is
  * chosen), the two other views switched on by the radio buttons, the tabs, the chips, the counts and the sheets. Only a page with teeth carries them.
+ * The view switches are keyed on the CLASSES of the radio buttons (`mv-start`, `mv-today`, `mv-plan`) and of the labels (`lb-…`), and every `~` rule stays
+ * inside the one block that holds the radios, so the English copy and the Arabic copy use the same rules.
  */
-const TEETH_CSS = `${MOUTH_MAP_CSS}${mouthViewCss({ start: '#mv-start:checked~.mwrap', plan: '#mv-plan:checked~.mwrap' })}
+const TEETH_CSS = `${MOUTH_MAP_CSS}${mouthViewCss({ start: '.mv-start:checked~.mwrap', plan: '.mv-plan:checked~.mwrap' })}
 .thint{margin:0 0 14px;color:var(--ink2);font-size:16px}
 .mwrap{max-width:420px;margin-inline:auto}
 .mtabs{display:flex;gap:4px;margin-block-end:12px;padding:4px;border-radius:999px;background:var(--track)}
 .mtabs label{flex:1 1 0;display:flex;align-items:center;justify-content:center;min-height:44px;padding:4px 8px;border:1px solid transparent;border-radius:999px;color:var(--ink2);font-size:16px;font-weight:600;line-height:1.25;text-align:center;cursor:pointer}
-#mv-start:checked~.mtabs [for=mv-start],#mv-today:checked~.mtabs [for=mv-today],#mv-plan:checked~.mtabs [for=mv-plan]{background:var(--card);border-color:var(--accent);color:var(--ink);font-weight:700;box-shadow:0 1px 3px rgb(0 0 0/.18)}
-#mv-start:focus-visible~.mtabs [for=mv-start],#mv-today:focus-visible~.mtabs [for=mv-today],#mv-plan:focus-visible~.mtabs [for=mv-plan]{outline:3px solid var(--accent);outline-offset:2px}
+.mv-start:checked~.mtabs .lb-start,.mv-today:checked~.mtabs .lb-today,.mv-plan:checked~.mtabs .lb-plan{background:var(--card);border-color:var(--accent);color:var(--ink);font-weight:700;box-shadow:0 1px 3px rgb(0 0 0/.18)}
+.mv-start:focus-visible~.mtabs .lb-start,.mv-today:focus-visible~.mtabs .lb-today,.mv-plan:focus-visible~.mtabs .lb-plan{outline:3px solid var(--accent);outline-offset:2px}
 .mcap,.mleg{display:none}
-#mv-start:checked~p.v-start,#mv-today:checked~p.v-today,#mv-plan:checked~p.v-plan{display:block}
-#mv-start:checked~ul.v-start,#mv-today:checked~ul.v-today,#mv-plan:checked~ul.v-plan{display:flex}
+.mv-start:checked~p.v-start,.mv-today:checked~p.v-today,.mv-plan:checked~p.v-plan{display:block}
+.mv-start:checked~ul.v-start,.mv-today:checked~ul.v-today,.mv-plan:checked~ul.v-plan{display:flex}
 .mcap{margin:6px 0 0;text-align:center;color:var(--ink2);font-size:16px}
 .mleg{flex-wrap:wrap;justify-content:center;gap:6px 18px;margin:8px 0 0;font-size:16px;color:var(--ink2)}
 .mleg li{display:flex;align-items:center;gap:8px}
@@ -190,8 +212,8 @@ const TEETH_CSS = `${MOUTH_MAP_CSS}${mouthViewCss({ start: '#mv-start:checked~.m
 .cheer{margin:14px 0 0;text-align:center;font-weight:600}
 .nextb{margin-block-start:12px}
 .nextl{margin:0 0 6px;font-weight:700}
-@media (max-width:640px){#teeth{padding-inline:6px}#teeth .pad{margin-inline:12px}}
-html:has(.tp:target){overflow:hidden}
+@media (max-width:640px){.tsec{padding-inline:6px}.tsec .pad{margin-inline:12px}}
+html:has(#lg-en:checked):has(.L-en .tp:target),html:has(#lg-ar:checked):has(.L-ar .tp:target){overflow:hidden}
 .tp{display:none;position:fixed;inset:0;z-index:20;flex-direction:column;justify-content:flex-end}
 .tp:target{display:flex}
 .tp:focus{outline:none}
@@ -211,7 +233,21 @@ html:has(.tp:target){overflow:hidden}
 
 const mark = (cls: string): string => `<span class="${cls}" aria-hidden="true"></span>`;
 
-/** A picture shown in several places: written once as a symbol (`id`), shown through `<use>`; `w` and `h` give the proportions of its window. */
+/** One language's copy of the page: its words, and the prefix of every id inside it (`en-`, `ar-`). */
+interface Copy {
+  lang: PageLang;
+  w: PageWords;
+  /** Put before every id of the copy and before the `t` of its tooth links. */
+  p: string;
+}
+
+/** The name of the switch, in both languages (the group has no copy of its own). */
+const LANGUAGE_NAME = 'Language · اللغة';
+
+/** The id of the clinic logo's symbol. */
+const LOGO_ID = 'ph-logo';
+
+/** A picture shown in the page: written once as a symbol (`id`) and shown through `<use>`; `w` and `h` give the proportions of its window. */
 interface SharedPicture {
   id: string;
   w: number;
@@ -219,52 +255,51 @@ interface SharedPicture {
 }
 type Shared = ReadonlyMap<string, SharedPicture>;
 
-/** The pictures that are shown in more than one place of the page (the first block, a step, a tooth's sheet), in the order they first appear. */
-function sharedPictures(content: PageContent, images: Readonly<Record<string, string>>): Map<string, SharedPicture> {
-  const count = new Map<string, number>();
-  const tally = (list: readonly PagePhoto[]) => {
-    for (const p of list) if (isImage(images[p.id])) count.set(p.id, (count.get(p.id) ?? 0) + 1);
-  };
-  tally(content.photos);
-  for (const s of content.stages) for (const x of s.steps) tally(x.photos ?? []);
-  for (const t of content.teeth?.items ?? []) tally(t.photos);
+/** Every picture the page shows (the first block's, a step's, a tooth's sheet's, in either language), each once, in the order they first appear. */
+function sharedPictures(contents: readonly PageContent[], images: Readonly<Record<string, string>>): Map<string, SharedPicture> {
   const out = new Map<string, SharedPicture>();
-  for (const [id, n] of count) {
-    if (n < 2) continue;
-    const size = imageSize(images[id]!) ?? { w: 4, h: 3 };
-    out.set(id, { id: `ph${out.size + 1}`, w: size.w, h: size.h });
+  const add = (list: readonly PagePhoto[]) => {
+    for (const p of list) {
+      if (out.has(p.id) || !isImage(images[p.id])) continue;
+      const size = imageSize(images[p.id]!) ?? { w: 4, h: 3 };
+      out.set(p.id, { id: `ph${out.size + 1}`, w: size.w, h: size.h });
+    }
+  };
+  for (const content of contents) {
+    add(content.photos);
+    for (const s of content.stages) for (const x of s.steps) add(x.photos ?? []);
+    for (const t of content.teeth?.items ?? []) add(t.photos);
   }
   return out;
 }
 
-/** The hidden SVG that holds each shared picture once. */
-function pictureDefs(shared: Shared, images: Readonly<Record<string, string>>): string {
-  if (!shared.size) return '';
+/** The hidden SVG that holds each picture (and the logo) once. */
+function pictureDefs(shared: Shared, images: Readonly<Record<string, string>>, logo: string | null, logoBox: { w: number; h: number } | null): string {
   const symbols = [...shared].map(
     ([id, s]) => `<symbol id="${s.id}" viewBox="0 0 ${s.w} ${s.h}"><image href="${esc(images[id]!)}" width="${s.w}" height="${s.h}" preserveAspectRatio="xMidYMid slice"/></symbol>`,
   );
-  return `<svg class="defs" width="0" height="0" aria-hidden="true">${symbols.join('')}</svg>`;
+  if (logo && logoBox) symbols.push(`<symbol id="${LOGO_ID}" viewBox="0 0 ${logoBox.w} ${logoBox.h}"><image href="${esc(logo)}" width="${logoBox.w}" height="${logoBox.h}" preserveAspectRatio="xMidYMid meet"/></symbol>`);
+  return symbols.length ? `<svg class="defs" width="0" height="0" aria-hidden="true">${symbols.join('')}</svg>` : '';
 }
 
 /** A picture and its word. A photo of the first block says nothing when it is neither the before nor the after; a photo under a step says "during treatment". */
-function figure(p: PagePhoto, src: string, w: PageWords, onStep: boolean, shared: Shared): string {
+function figure(p: PagePhoto, w: PageWords, onStep: boolean, shared: Shared): string {
   const cap = p.role === 'before' ? w.before : p.role === 'after' ? w.after : onStep ? w.during : '';
   const sym = shared.get(p.id);
-  const pic = sym
-    ? `<svg class="ph" viewBox="0 0 ${sym.w} ${sym.h}" style="aspect-ratio:${sym.w}/${sym.h}" aria-hidden="true"><use href="#${sym.id}"/></svg>`
-    : `<img src="${esc(src)}" alt="" loading="lazy">`;
+  if (!sym) return '';
+  const pic = `<svg class="ph" viewBox="0 0 ${sym.w} ${sym.h}" style="aspect-ratio:${sym.w}/${sym.h}" aria-hidden="true"><use href="#${sym.id}"/></svg>`;
   return `<figure>${pic}${cap ? `<figcaption>${esc(cap)}</figcaption>` : ''}</figure>`;
 }
 
 /** Pictures in the page's own way: the before and the after side by side, then the others in a grid. `onStep`: they hang under a step of the journey. */
-function photosHtml(photos: readonly PagePhoto[], images: Readonly<Record<string, string>>, w: PageWords, onStep: boolean, shared: Shared): string {
-  const shown = photos.map((p) => ({ p, src: images[p.id] })).filter((x): x is { p: PagePhoto; src: string } => isImage(x.src));
+function photosHtml(photos: readonly PagePhoto[], w: PageWords, onStep: boolean, shared: Shared): string {
+  const shown = photos.filter((p) => shared.has(p.id));
   if (!shown.length) return '';
-  const before = shown.find((x) => x.p.role === 'before');
-  const after = shown.find((x) => x.p.role === 'after');
-  const rest = shown.filter((x) => !(before && after && (x === before || x === after)));
-  const pair = before && after ? `<div class="pair">${figure(before.p, before.src, w, onStep, shared)}${figure(after.p, after.src, w, onStep, shared)}</div>` : '';
-  const grid = rest.length ? `<div class="grid${rest.length === 1 ? ' one' : ''}">${rest.map((x) => figure(x.p, x.src, w, onStep, shared)).join('')}</div>` : '';
+  const before = shown.find((p) => p.role === 'before');
+  const after = shown.find((p) => p.role === 'after');
+  const rest = shown.filter((p) => !(before && after && (p === before || p === after)));
+  const pair = before && after ? `<div class="pair">${figure(before, w, onStep, shared)}${figure(after, w, onStep, shared)}</div>` : '';
+  const grid = rest.length ? `<div class="grid${rest.length === 1 ? ' one' : ''}">${rest.map((p) => figure(p, w, onStep, shared)).join('')}</div>` : '';
   return pair + grid;
 }
 
@@ -291,35 +326,37 @@ function teethByStep(teeth: PageTeeth | undefined): Map<string, PageTooth[]> {
 const BADGES_OPEN = 6;
 
 /** The badges of the teeth a step is about: 44 px links to those teeth's sheets, the number written in the dentist's system. */
-function badgesHtml(list: readonly PageTooth[], w: PageWords): string {
+function badgesHtml(list: readonly PageTooth[], k: Copy): string {
   if (!list.length) return '';
-  const all = `<div class="tbs">${list.map((t) => `<a class="tb" href="#t${t.fdi}" aria-label="${esc(w.teeth.badge(t.label))}"><bdi dir="ltr">${esc(t.label)}</bdi></a>`).join('')}</div>`;
-  return list.length > BADGES_OPEN ? `<details class="tmore"><summary>${esc(w.teeth.more(list.length))}</summary>${all}</details>` : all;
+  const all = `<div class="tbs">${list.map((t) => `<a class="tb" href="#${k.p}t${t.fdi}" aria-label="${esc(k.w.teeth.badge(t.label))}"><bdi dir="ltr">${esc(t.label)}</bdi></a>`).join('')}</div>`;
+  return list.length > BADGES_OPEN ? `<details class="tmore"><summary>${esc(k.w.teeth.more(list.length))}</summary>${all}</details>` : all;
 }
 
-function stepHtml(s: PageStep, images: Readonly<Record<string, string>>, w: PageWords, shared: Shared, badges: ReadonlyMap<string, PageTooth[]>): string {
+function stepHtml(s: PageStep, w: PageWords, shared: Shared, badges: ReadonlyMap<string, PageTooth[]>, k: Copy): string {
   const word = s.status === 'done' ? w.step.done : w.step.next;
   const tail = s.status === 'now' ? `<span class="now-tag">${esc(w.step.now)}</span>` : `<span class="sr"> (${esc(word)})</span>`;
-  const pics = photosHtml(s.photos ?? [], images, w, true, shared);
-  const about = badgesHtml(badges.get(s.key) ?? [], w);
+  const pics = photosHtml(s.photos ?? [], w, true, shared);
+  const about = badgesHtml(badges.get(s.key) ?? [], k);
   return `<li class="step is-${s.status}">${mark('sm')}<span class="txt">${esc(s.text)}${tail}</span>${pics ? `<div class="sp">${pics}</div>` : ''}${about ? `<div class="tbw">${about}</div>` : ''}</li>`;
 }
 
 /** One stage of the timeline: a closed or open `<details>` whose summary is the stage's title, its word and how many steps it has. */
-function stageHtml(s: PageStage, open: boolean, images: Readonly<Record<string, string>>, w: PageWords, shared: Shared, badges: ReadonlyMap<string, PageTooth[]>): string {
+function stageHtml(s: PageStage, open: boolean, shared: Shared, badges: ReadonlyMap<string, PageTooth[]>, k: Copy): string {
+  const { w } = k;
   const word = s.state === 'done' ? w.stage.done : s.state === 'current' ? w.stage.current : w.stage.todo;
   return (
     `<li class="stage is-${s.state}">${mark('mark')}<details${open ? ' open' : ''}><summary>` +
     `<h3>${esc(s.title.text)}</h3><span class="tag">${esc(word)}</span><span class="cnt">${esc(w.stage.count(s.steps.length))}</span></summary>` +
     (s.owner ? `<p class="meta"><span class="owner"><bdi>${esc(w.with(s.owner))}</bdi></span></p>` : '') +
-    `<ul class="steps">${s.steps.map((x) => stepHtml(x, images, w, shared, badges)).join('')}</ul></details></li>`
+    `<ul class="steps">${s.steps.map((x) => stepHtml(x, w, shared, badges, k)).join('')}</ul></details></li>`
   );
 }
 
 /** "Your treatment team": a name, the specialty and role in plain words, and the stages that dentist looks after. No script, no link. */
-function teamHtml(content: PageContent, w: PageWords): string {
+function teamHtml(content: PageContent, k: Copy): string {
   if (!content.team?.length) return '';
-  const sep = content.lang === 'ar' ? '، ' : ', ';
+  const { w } = k;
+  const sep = k.lang === 'ar' ? '، ' : ', ';
   const items = content.team.map((r) => {
     const role = r.role === 'lead' ? w.team.lead : r.role === 'contributor' ? w.team.colleague : '';
     const sub = [r.specialty, role].filter(Boolean).join(' · ');
@@ -329,30 +366,31 @@ function teamHtml(content: PageContent, w: PageWords): string {
       '</li>'
     );
   });
-  return `<section aria-labelledby="h-team"><h2 id="h-team">${esc(w.team.title)}</h2><ul class="team">${items.join('')}</ul></section>`;
+  return `<section aria-labelledby="${k.p}h-team"><h2 id="${k.p}h-team">${esc(w.team.title)}</h2><ul class="team">${items.join('')}</ul></section>`;
 }
 
 /** "Step by step": every stage; the finished ones are closed, the others open; when every stage is finished the last one stays open. */
-function timelineHtml(content: PageContent, images: Readonly<Record<string, string>>, w: PageWords, shared: Shared): string {
+function timelineHtml(content: PageContent, shared: Shared, k: Copy): string {
   if (content.progress.total <= 0) return '';
   const badges = teethByStep(content.teeth);
   const allDone = content.stages.length > 0 && content.stages.every((s) => s.state === 'done');
   const last = content.stages.length - 1;
   return (
-    `<section aria-labelledby="h-steps"><h2 id="h-steps">${esc(w.timeline)}</h2>` +
-    `<ol class="stages">${content.stages.map((s, i) => stageHtml(s, s.state !== 'done' || (allDone && i === last), images, w, shared, badges)).join('')}</ol></section>`
+    `<section aria-labelledby="${k.p}h-steps"><h2 id="${k.p}h-steps">${esc(k.w.timeline)}</h2>` +
+    `<ol class="stages">${content.stages.map((s, i) => stageHtml(s, s.state !== 'done' || (allDone && i === last), shared, badges, k)).join('')}</ol></section>`
   );
 }
 
 /** The progress card: the ring (its value is a dash worked out here, so no script and no `pathLength`), the milestone sentence and a pill with the next visit. */
-function progressHtml(content: PageContent, w: PageWords): string {
+function progressHtml(content: PageContent, k: Copy): string {
   const { progress } = content;
   if (progress.total <= 0) return '';
+  const { w } = k;
   const { on, off } = ringDash(progress.percent);
   const sentence = w.stepsDone(progress.done, progress.total);
   const value = progress.percent > 0 ? `<circle class="rv" cx="60" cy="60" r="${RING_R}" transform="rotate(-90 60 60)" stroke-dasharray="${on} ${off}"/>` : '';
   return (
-    `<section class="pcard" aria-labelledby="h-progress"><h2 id="h-progress">${esc(w.progress)}</h2><div class="prow">` +
+    `<section class="pcard" aria-labelledby="${k.p}h-progress"><h2 id="${k.p}h-progress">${esc(w.progress)}</h2><div class="prow">` +
     `<div class="ring"><svg viewBox="0 0 120 120" role="img" aria-label="${esc(sentence)}"><circle class="rt" cx="60" cy="60" r="${RING_R}"/>${value}</svg>` +
     `<div class="rc" aria-hidden="true"><b>${esc(w.ringCount(progress.done, progress.total))}</b><span>${esc(w.ringCaption)}</span></div></div>` +
     `<div class="pside">${content.milestone ? `<p class="milestone">${esc(w.milestone[content.milestone])}</p>` : ''}` +
@@ -371,16 +409,17 @@ function toothStepHtml(x: PageTooth['steps'][number], w: PageWords): string {
  * The sheet of one tooth: hidden until a link to it is tapped (`.tp:target`). Its story: what we found, the plan for this tooth, what is done so far,
  * what is still to do (the step that is happening now is flagged), then its photos.
  */
-function toothSheetHtml(t: PageTooth, images: Readonly<Record<string, string>>, w: PageWords, shared: Shared): string {
-  const pics = photosHtml(t.photos, images, w, true, shared);
+function toothSheetHtml(t: PageTooth, shared: Shared, k: Copy): string {
+  const { w } = k;
+  const pics = photosHtml(t.photos, w, true, shared);
   const lines = (list: PageTooth['found']) => `<ul class="lines">${list.map((l) => `<li>${esc(l.text)}</li>`).join('')}</ul>`;
   const steps = (list: PageTooth['steps']) => `<ul class="steps">${list.map((x) => toothStepHtml(x, w)).join('')}</ul>`;
   const done = t.steps.filter((x) => x.status === 'done');
   const left = t.steps.filter((x) => x.status !== 'done');
   return (
-    `<div id="t${t.fdi}" class="tp" role="dialog" aria-labelledby="th${t.fdi}" tabindex="-1">` +
+    `<div id="${k.p}t${t.fdi}" class="tp" role="dialog" aria-labelledby="${k.p}th${t.fdi}" tabindex="-1">` +
     `<a class="scrim" href="#close" tabindex="-1" aria-hidden="true"></a>` +
-    `<div class="sheet"><div class="shead"><h3 id="th${t.fdi}"><bdi>${esc(w.teeth.heading(t.label, nameOf(t, w)))}</bdi></h3><a class="close" href="#close">${esc(w.teeth.sheet.close)}</a></div>` +
+    `<div class="sheet"><div class="shead"><h3 id="${k.p}th${t.fdi}"><bdi>${esc(w.teeth.heading(t.label, nameOf(t, w)))}</bdi></h3><a class="close" href="#close">${esc(w.teeth.sheet.close)}</a></div>` +
     `<div class="story"><p class="meta"><span class="tag st-${t.state}">${esc(w.teeth.state[t.state])}</span></p>` +
     (t.found.length ? `<h4>${esc(w.teeth.found)}</h4>${lines(t.found)}` : '') +
     (t.plan.length ? `<h4>${esc(w.teeth.plan)}</h4>${lines(t.plan)}` : '') +
@@ -395,23 +434,25 @@ function toothSheetHtml(t: PageTooth, images: Readonly<Record<string, string>>, 
 const VIEWS = ['start', 'today', 'plan'] as const;
 
 /** The "Your mouth" section: the map with its three views, the chips, the counts, and the sheets. */
-function teethHtml(content: PageContent, teeth: PageTeeth, images: Readonly<Record<string, string>>, w: PageWords, shared: Shared): string {
+function teethHtml(content: PageContent, teeth: PageTeeth, shared: Shared, k: Copy): string {
+  const { w } = k;
   const listed = new Map<string, MouthMapTooth>(teeth.items.map((t) => [t.fdi, { today: t.state, start: true, end: true, aria: w.teeth.aria(t.label, nameOf(t, w), w.teeth.state[t.state]) }] as const));
-  const map = mouthMapSvg({ system: teeth.system, dentition: teeth.dentition, listed, label: w.teeth.title, right: w.teeth.right, left: w.teeth.left });
-  const radios = VIEWS.map((v) => `<input class="sr mv" type="radio" name="mv" id="mv-${v}" autocomplete="off" aria-describedby="mv-d"${v === 'today' ? ' checked' : ''}>`).join('');
-  const tabs = `<div class="mtabs pad">${VIEWS.map((v) => `<label for="mv-${v}">${esc(w.teeth.view[v])}</label>`).join('')}</div>`;
+  const map = mouthMapSvg({ system: teeth.system, dentition: teeth.dentition, listed, label: w.teeth.title, right: w.teeth.right, left: w.teeth.left, idPrefix: k.p });
+  // The radios of the two copies are two groups (`mv-en`, `mv-ar`): choosing a view in one never touches the other.
+  const radios = VIEWS.map((v) => `<input class="sr mv mv-${v}" type="radio" name="mv-${k.lang}" id="mv-${k.lang}-${v}" autocomplete="off" aria-describedby="mv-${k.lang}-d"${v === 'today' ? ' checked' : ''}>`).join('');
+  const tabs = `<div class="mtabs pad">${VIEWS.map((v) => `<label class="lb-${v}" for="mv-${k.lang}-${v}">${esc(w.teeth.view[v])}</label>`).join('')}</div>`;
   const caps = VIEWS.map((v) => `<p class="mcap pad v-${v}">${esc(w.teeth.cap[v])}</p>`).join('');
   const item = (cls: string, word: string) => `<li><span class="lgm ${cls}" aria-hidden="true"></span>${esc(word)}</li>`;
   const legends = [
     `<ul class="mleg pad v-start">${item('start', w.teeth.legend.start)}</ul>`,
-    `<ul class="mleg pad v-today">${(['done', 'now', 'planned'] as const).map((k) => item(cueOf(k), w.teeth.state[k])).join('')}</ul>`,
+    `<ul class="mleg pad v-today">${(['done', 'now', 'planned'] as const).map((s) => item(cueOf(s), w.teeth.state[s])).join('')}</ul>`,
     `<ul class="mleg pad v-plan">${item('end', w.teeth.legend.end)}</ul>`,
   ].join('');
 
   const chips = teeth.items
     .map(
       (t) =>
-        `<li><a class="tchip" href="#t${t.fdi}" aria-label="${esc(w.teeth.aria(t.label, nameOf(t, w), w.teeth.state[t.state]))}"><span class="lgm ${cueOf(t.state)}"></span><bdi dir="ltr">${esc(t.label)}</bdi></a></li>`,
+        `<li><a class="tchip" href="#${k.p}t${t.fdi}" aria-label="${esc(w.teeth.aria(t.label, nameOf(t, w), w.teeth.state[t.state]))}"><span class="lgm ${cueOf(t.state)}"></span><bdi dir="ltr">${esc(t.label)}</bdi></a></li>`,
     )
     .join('');
 
@@ -426,16 +467,16 @@ function teethHtml(content: PageContent, teeth: PageTeeth, images: Readonly<Reco
     `</div>`;
   const cheer = content.milestone ? `<p class="cheer pad">${esc(w.teeth.cheer[content.milestone])}</p>` : '';
   const now = content.stages.flatMap((s) => s.steps).find((x) => x.status === 'now');
-  const next = now ? `<div class="nextb pad"><p class="nextl">${esc(w.teeth.next(now.text))}</p>${badgesHtml(teethByStep(teeth).get(now.key) ?? [], w)}</div>` : '';
+  const next = now ? `<div class="nextb pad"><p class="nextl">${esc(w.teeth.next(now.text))}</p>${badgesHtml(teethByStep(teeth).get(now.key) ?? [], k)}</div>` : '';
 
   return (
-    `<section id="teeth" aria-labelledby="h-teeth"><h2 id="h-teeth" class="pad">${esc(w.teeth.title)}</h2><p class="thint pad">${esc(w.teeth.hint)}</p>` +
-    `<div class="mm">${radios}<span id="mv-d" class="sr">${esc(w.teeth.views)}</span>${tabs}<div class="mwrap">${map.svg}</div>${caps}${legends}</div>` +
+    `<section class="tsec" aria-labelledby="${k.p}h-teeth"><h2 id="${k.p}h-teeth" class="pad">${esc(w.teeth.title)}</h2><p class="thint pad">${esc(w.teeth.hint)}</p>` +
+    `<div class="mm">${radios}<span id="mv-${k.lang}-d" class="sr">${esc(w.teeth.views)}</span>${tabs}<div class="mwrap">${map.svg}</div>${caps}${legends}</div>` +
     `<p class="chipsT pad">${esc(w.teeth.chips)}</p><ul class="tchips pad">${chips}</ul>` +
     counts +
     cheer +
     next +
-    teeth.items.map((t) => toothSheetHtml(t, images, w, shared)).join('') +
+    teeth.items.map((t) => toothSheetHtml(t, shared, k)).join('') +
     `</section>`
   );
 }
@@ -445,51 +486,77 @@ export function whatsappHref(number: string, text: string): string {
   return `https://wa.me/${number.replace(/\D/g, '')}?text=${encodeURIComponent(text)}`;
 }
 
-export function renderPatientPage(content: PageContent, images: Readonly<Record<string, string>> = {}, opts: RenderOptions = {}): string {
-  const w = pageWords(content.lang);
-  const rtl = content.lang === 'ar';
+/** One language's copy of the page, as the `<main>` it is made of. */
+function copyHtml(content: PageContent, k: Copy, shared: Shared, logoBox: { w: number; h: number } | null, origin: string): string {
+  const { w } = k;
   const { clinic } = content;
-  const logo = isImage(clinic.logo) ? `<img src="${esc(clinic.logo)}" alt="">` : '';
+  const logo = logoBox ? `<span class="logo"><svg viewBox="0 0 ${logoBox.w} ${logoBox.h}" aria-hidden="true" style="aspect-ratio:${logoBox.w}/${logoBox.h}"><use href="#${LOGO_ID}"/></svg></span>` : '';
   const head =
     clinic.name || clinic.doctor || logo
       ? `<header class="clinic">${logo}<div>${clinic.name ? `<strong><bdi>${esc(clinic.name)}</bdi></strong>` : ''}${clinic.doctor ? `<span><bdi>${esc(clinic.doctor)}</bdi></span>` : ''}</div></header>`
       : '';
 
-  const shared = sharedPictures(content, images);
-  const photos = photosHtml(content.photos, images, w, false, shared);
-  const situation = photos ? `<section aria-labelledby="h-situation"><h2 id="h-situation">${esc(w.situation)}</h2>${photos}</section>` : '';
+  const photos = photosHtml(content.photos, w, false, shared);
+  const situation = photos ? `<section aria-labelledby="${k.p}h-situation"><h2 id="${k.p}h-situation">${esc(w.situation)}</h2>${photos}</section>` : '';
   const found = content.found.length
-    ? `<section aria-labelledby="h-found"><h2 id="h-found">${esc(w.found)}</h2><ul class="lines">${content.found.map((l) => `<li>${esc(l.text)}</li>`).join('')}</ul></section>`
+    ? `<section aria-labelledby="${k.p}h-found"><h2 id="${k.p}h-found">${esc(w.found)}</h2><ul class="lines">${content.found.map((l) => `<li>${esc(l.text)}</li>`).join('')}</ul></section>`
     : '';
-  const teeth = content.teeth?.items.length ? teethHtml(content, content.teeth, images, w, shared) : '';
+  const teeth = content.teeth?.items.length ? teethHtml(content, content.teeth, shared, k) : '';
 
-  const visit = content.nextVisit ? `<section aria-labelledby="h-visit"><h2 id="h-visit">${esc(w.nextVisit)}</h2><p class="visit">${esc(content.nextVisit)}</p></section>` : '';
+  const visit = content.nextVisit ? `<section aria-labelledby="${k.p}h-visit"><h2 id="${k.p}h-visit">${esc(w.nextVisit)}</h2><p class="visit">${esc(content.nextVisit)}</p></section>` : '';
   const ask = content.whatsapp
     ? `<section aria-label="${esc(w.ask)}"><a class="btn" href="${esc(whatsappHref(content.whatsapp, w.askText))}" target="_blank" rel="noopener">${esc(w.ask)}</a><p class="hint">${esc(w.askHint)}</p></section>`
     : '';
-  const origin = (opts.origin ?? '').replace(/\/+$/, '');
   const made = content.madeWith
     ? `<p class="made">${origin ? `<a href="${esc(origin)}/" target="_blank" rel="noopener">${esc(w.madeWith)}</a>` : esc(w.madeWith)}</p>`
     : '';
 
   return (
-    `<!doctype html><html lang="${content.lang}" dir="${rtl ? 'rtl' : 'ltr'}"><head><meta charset="utf-8">` +
-    `<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><meta name="color-scheme" content="light dark">` +
-    // Only a page with tooth links needs it: see the note at the top of this file.
-    `${teeth ? '<base href="about:srcdoc">' : ''}` +
-    `<title>${esc(w.docTitle)}</title><style>${STYLE(content.lang, `${shared.size ? PICTURE_CSS : ''}${teeth ? TEETH_CSS : ''}`)}</style></head><body>${pictureDefs(shared, images)}<main class="page">` +
+    `<main class="page">` +
     head +
     `<div>${content.firstName ? `<p class="kicker"><bdi>${esc(w.hello(content.firstName))}</bdi></p>` : ''}<h1>${esc(w.title)}</h1><p class="intro">${esc(w.intro)}</p></div>` +
-    progressHtml(content, w) +
+    progressHtml(content, k) +
     teeth +
     situation +
     found +
-    timelineHtml(content, images, w, shared) +
-    teamHtml(content, w) +
+    timelineHtml(content, shared, k) +
+    teamHtml(content, k) +
     visit +
     ask +
     `<p class="private">${esc(w.private)}</p>` +
     made +
-    `</main></body></html>`
+    `</main>`
+  );
+}
+
+export function renderPatientPage(contents: BilingualContent, images: Readonly<Record<string, string>> = {}, opts: RenderOptions = {}): string {
+  const en: Copy = { lang: 'en', w: pageWords('en'), p: 'en-' };
+  const ar: Copy = { lang: 'ar', w: pageWords('ar'), p: 'ar-' };
+  const origin = (opts.origin ?? '').replace(/\/+$/, '');
+  const shared = sharedPictures([contents.en, contents.ar], images);
+  const logo = isImage(contents.en.clinic.logo) ? contents.en.clinic.logo : null;
+  const logoBox = logo ? imageSize(logo) ?? { w: 1, h: 1 } : null;
+  const hasTeeth = !!contents.en.teeth?.items.length || !!contents.ar.teeth?.items.length;
+  const copy = (k: Copy, content: PageContent) => `<div class="L L-${k.lang}" lang="${k.lang}" dir="${k.lang === 'ar' ? 'rtl' : 'ltr'}">${copyHtml(content, k, shared, logoBox, origin)}</div>`;
+
+  // The switch: two radio buttons first (so that `~` reaches both copies), then the labels the patient sees, then the copies.
+  const radios =
+    `<input class="sr lg" type="radio" name="lg" id="lg-en" value="en" autocomplete="off" aria-describedby="lg-d" checked>` +
+    `<input class="sr lg" type="radio" name="lg" id="lg-ar" value="ar" autocomplete="off" aria-describedby="lg-d">` +
+    `<span id="lg-d" class="sr">${esc(LANGUAGE_NAME)}</span>`;
+  const bar = `<div class="lgbar"><div class="lgs" role="group" aria-label="${esc(LANGUAGE_NAME)}"><label for="lg-en" lang="en">English</label><label for="lg-ar" lang="ar">العربية</label></div></div>`;
+
+  return (
+    `<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8">` +
+    `<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><meta name="color-scheme" content="light dark">` +
+    // Only a page with tooth links needs it: see the note at the top of this file.
+    `${hasTeeth ? '<base href="about:srcdoc">' : ''}` +
+    `<title>${esc(en.w.docTitle)} · ${esc(ar.w.docTitle)}</title><style>${STYLE(`${shared.size || logo ? PICTURE_CSS : ''}${hasTeeth ? TEETH_CSS : ''}`)}</style></head><body>` +
+    pictureDefs(shared, images, logo, logoBox) +
+    radios +
+    bar +
+    copy(en, contents.en) +
+    copy(ar, contents.ar) +
+    `</body></html>`
   );
 }
