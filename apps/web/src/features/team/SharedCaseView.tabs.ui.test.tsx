@@ -318,7 +318,7 @@ describe('the Overview', () => {
     await h.unmount();
     plugSampleStore((c) => ({ ...c, sample: false }));
     await h.mount(page, '/cases/shared/sample-1');
-    const d = h.q<HTMLDetailsElement>('[data-testid="export-disclosure"]')!;
+    const d = h.q('[data-testid="export-disclosure"]') as HTMLDetailsElement;
     expect(d.open).toBe(false);
     expect(d.querySelector('summary')!.textContent).toContain('Export this case');
     expect(d.querySelector('[data-testid="export-section"], [data-testid="export-off"]')).not.toBeNull();

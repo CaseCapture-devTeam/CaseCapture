@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import i18n from '@/i18n';
 import { getSpecialty } from '@/app/stores';
 import { PHOTO_MERGE_MS, activityFeed, countNew, excerpt, groupByDay, type ActivityRow } from './activity';
-import { teamView, type Author, type JournalEntry, type TeamMember } from './journal';
+import { teamView, type Author, type EntryDraft, type JournalEntry, type TeamMember } from './journal';
 import { plain } from './page/rich';
 import { sampleCases } from './sampleData';
 
@@ -23,7 +23,7 @@ const members: TeamMember[] = [
 
 let n = 0;
 const id = () => `act${String(++n).padStart(9, '0')}`;
-const e = <T extends Omit<JournalEntry, 'id' | 'at' | 'by'>>(by: Author, at: number, rest: T): JournalEntry => ({ id: id(), at, by, ...rest }) as JournalEntry;
+const e = (by: Author, at: number, rest: EntryDraft): JournalEntry => ({ id: id(), at, by, ...rest }) as JournalEntry;
 
 function feed(entries: JournalEntry[], viewer: Author = ME, since: number | null = null, team: TeamMember[] = members): ActivityRow[] {
   const sp = getSpecialty('endo');
