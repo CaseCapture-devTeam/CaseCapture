@@ -16,10 +16,12 @@ import {
   TEAM_ENTRIES_PER_DAY,
   TEAM_ENTRY_KINDS_BY_ROLE,
   TEAM_ERROR,
+  TEAM_EMAIL_INVITES_LIVE_MAX,
   TEAM_ERROR_FIELD,
   TEAM_INVITES_LIVE_MAX,
   TEAM_INVITE_MAX_USES,
   TEAM_MEMBERS_MAX,
+  TEAM_SUGGESTIONS_OPEN_MAX,
   teamCaseEndsAt,
   teamInviteEndsAt,
   type AcceptTeamInviteResponse,
@@ -35,12 +37,15 @@ import {
   type TeamBoxIn,
   type TeamCaseDto,
   type TeamDevicePublic,
+  type TeamEmailInviteDto,
   type TeamEntryDto,
   type TeamInviteDto,
   type TeamMemberDto,
   type TeamMemberRole,
+  type TeamMySuggestion,
   type TeamNeedsBox,
   type TeamRole,
+  type TeamSuggestionDto,
 } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
 import { rowsOfBatchEntry, sqlValues, type BatchItem } from '../db/atomic.js';
@@ -71,7 +76,7 @@ export interface TeamCaseDeps {
 
 type Row = Record<string, unknown>;
 
-const DAY_MS = 86_400_000;
+export const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 
 // ---------------------------------------------------------------- the shared conditions (one definition each, used by every query)
@@ -85,7 +90,7 @@ export function aliveSql(alias: string, now: number): SQL {
 }
 
 /** `me` is an ACTIVE member (not removed) of the case. */
-function activeMemberSql(alias: string, me: string): SQL {
+export function activeMemberSql(alias: string, me: string): SQL {
   return sql`exists (select 1 from team_members tm where tm.team_case_id = ${sql.raw(alias)}.id and tm.user_id = ${me} and tm.removed_at is null)`;
 }
 
@@ -100,12 +105,12 @@ export function roleSql(alias: string, me: string): SQL {
 }
 
 /** Every write needs the caller's account to be active (read inside the batch itself). */
-function activeUserSql(me: string): SQL {
+export function activeUserSql(me: string): SQL {
   return sql`exists (select 1 from users su where su.id = ${me} and su.status = 'active')`;
 }
 
 /** The case `id` is alive and led by `me`. */
-function leadAliveSql(id: string, me: string, now: number): SQL {
+export function leadAliveSql(id: string, me: string, now: number): SQL {
   return sql`exists (select 1 from team_cases lc where lc.id = ${id} and lc.lead_id = ${me} and ${aliveSql('lc', now)})`;
 }
 
@@ -114,15 +119,15 @@ function accessExistsSql(id: string, me: string, now: number): SQL {
   return sql`exists (select 1 from team_cases ac where ac.id = ${id} and ${accessSql('ac', me, now)})`;
 }
 
-const gone = () => new ApiError(404, TEAM_ERROR.caseGone, 'This shared case is no longer available.');
+export const gone = () => new ApiError(404, TEAM_ERROR.caseGone, 'This shared case is no longer available.');
 const inviteGone = () => new ApiError(404, TEAM_ERROR.inviteGone, 'This invitation is no longer available.');
-const inactive = () => new ApiError(403, 'forbidden', 'This account cannot do this.');
+export const inactive = () => new ApiError(403, 'forbidden', 'This account cannot do this.');
 
 const orNull = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
-const textOrNull = (v: unknown): string | null => (v === null || v === undefined || v === '' ? null : String(v));
+export const textOrNull = (v: unknown): string | null => (v === null || v === undefined || v === '' ? null : String(v));
 
 /** Run a batch of statements as one database call; the raw entries come back so the caller reads only the `db.all` ones. */
-async function runBatch(db: Db, items: BatchItem<'sqlite'>[]): Promise<unknown[]> {
+export async function runBatch(db: Db, items: BatchItem<'sqlite'>[]): Promise<unknown[]> {
   return (await db.batch(items as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
 }
 
@@ -221,16 +226,64 @@ export async function purgeExpiredTeamCases(deps: TeamCaseDeps, now: number, lim
   await runBatch(db, [queueCaseKeysStmt(db, sql`c.id in (${picked})`, now), db.run(sql`delete from team_cases where id in (${picked})`)]);
 }
 
+// ---------------------------------------------------------------- 0. claiming the invitations sent by e-mail
+
+/**
+ * CLAIMING (round 7). A lead may invite a dentist by e-mail before that dentist has an account (`team_email_invites`). The moment an account whose e-mail
+ * address is VERIFIED exists, every LIVE (not accepted, not revoked, not expired) invitation for that address becomes a `team_members` row: the role and the
+ * stage grant are copied, the invitation is marked accepted, a `shared_invited` notice is written and the case moves (`changed_at`) so the lead's devices
+ * notice. No key box is written (the server holds no key): the colleague sees the case "almost ready" until one of the lead's devices is next online.
+ *
+ * Only for an ACTIVE dentist account (`role = 'user'`) with a verified address. An invitation is skipped (and stays live) when the case is dead, when the
+ * address is the LEAD's own, or when the case already has the most members; one for a case the account already belongs to is only marked accepted.
+ * Idempotent: once accepted an invitation is never looked at again. The statements are plain conditional writes, so they ride in any batch: the case list
+ * puts them in front of its selects (the claimed case shows up in the same answer), and the e-mail verification runs them on their own.
+ */
+export function claimEmailInviteStmts(db: Db, me: string, now: number): BatchItem<'sqlite'>[] {
+  const address = sql`(select vu.email from users vu where vu.id = ${me} and vu.email_verified_at is not null and vu.role = 'user' and vu.status = 'active')`;
+  const live = sql`i.email = ${address} and i.accepted_at is null and i.revoked_at is null and i.expires_at > ${now}`;
+  const claimable = sql`${live} and c.lead_id <> ${me} and ${aliveSql('c', now)}
+    and (select count(*) from team_members tm where tm.team_case_id = c.id and tm.removed_at is null) < ${TEAM_MEMBERS_MAX}
+    and not exists (select 1 from team_members tm where tm.team_case_id = c.id and tm.user_id = ${me} and tm.removed_at is null)`;
+  return [
+    // one unread "added you" notice per case stays (a lead who removes and invites again never floods the bell)
+    db.run(sql`delete from notifications where user_id = ${me} and type = 'shared_invited' and read_at is null
+      and json_extract(data, '$.teamCaseId') in (select c.id from team_email_invites i join team_cases c on c.id = i.team_case_id where ${claimable})`),
+    db.run(sql`insert into notifications (id, user_id, type, data, created_at, actor_id)
+      select lower(hex(randomblob(16))), ${me}, 'shared_invited', json_object('teamCaseId', c.id, 'fromName', a.name), ${now}, i.by_user_id
+      from team_email_invites i join team_cases c on c.id = i.team_case_id join users a on a.id = i.by_user_id where ${claimable}`),
+    db.run(sql`insert into team_members (team_case_id, user_id, role, stage_grant, invite_id, joined_at, removed_at)
+      select c.id, ${me}, i.role, i.stage_grant, null, ${now}, null from team_email_invites i join team_cases c on c.id = i.team_case_id where ${claimable}
+      on conflict (team_case_id, user_id) do update set role = excluded.role, stage_grant = excluded.stage_grant, invite_id = null,
+        joined_at = excluded.joined_at, removed_at = null where team_members.removed_at is not null`),
+    // every live invitation of this address whose case now has me as an active member is done (just added, or I already was a member)
+    db.run(sql`update team_email_invites set accepted_user_id = ${me}, accepted_at = ${now}
+      where email = ${address} and accepted_at is null and revoked_at is null and expires_at > ${now}
+        and exists (select 1 from team_members tm where tm.team_case_id = team_email_invites.team_case_id and tm.user_id = ${me} and tm.removed_at is null)`),
+    db.run(sql`update team_cases set active_at = ${now}, changed_at = ${now}
+      where ${aliveSql('team_cases', now)} and id in (select i.team_case_id from team_email_invites i where i.accepted_user_id = ${me} and i.accepted_at = ${now})`),
+  ];
+}
+
+/** Claim the invitations of `me` on their own (the e-mail verification calls it). ONE batch. */
+export async function claimEmailInvites(db: Db, me: string, now: number): Promise<void> {
+  await runBatch(db, claimEmailInviteStmts(db, me, now));
+}
+
 // ---------------------------------------------------------------- 1. list
 
 /**
  * The cases I lead and the cases I actively belong to (alive ones). ONE batch: my own expired cases are purged in the same call (their keys are queued
  * first), and a last select tells whether any key waits in the trash so the route can drain a few (that is the only second call a route may make).
  * With `device`, every case carries the box locked for that device (when there is one) and the device's `seen_at` is refreshed in the same batch.
+ * The invitations sent to my verified e-mail address are claimed first (see `claimEmailInviteStmts`), so a case I was invited to by e-mail is already in the answer.
  */
 export async function listTeamCases(db: Db, me: string, now: number, device: string | null = null): Promise<{ led: TeamCaseDto[]; joined: TeamCaseDto[]; hasTrash: boolean }> {
   const mineExpired = sql`c.lead_id = ${me} and c.active_at <= ${deadLine(now)}`;
+  const claim = claimEmailInviteStmts(db, me, now);
+  const o = claim.length;
   const raw = await runBatch(db, [
+    ...claim,
     db.all(sql`select ${caseColumns(me, device)} from ${CASE_FROM} where c.lead_id = ${me} and ${aliveSql('c', now)} order by c.changed_at desc, c.id`),
     db.all(sql`select ${caseColumns(me, device)} from ${CASE_FROM}
       where ${aliveSql('c', now)} and c.lead_id <> ${me} and ${activeMemberSql('c', me)} order by c.changed_at desc, c.id`),
@@ -241,9 +294,9 @@ export async function listTeamCases(db: Db, me: string, now: number, device: str
     ...(device === null ? [] : [db.run(sql`update team_devices set seen_at = ${now} where user_id = ${me} and device_id = ${device} and device_id <> ${TEAM_ACCOUNT_DEVICE_ID} and seen_at < ${now - DAY_MS}`)]),
   ]);
   return {
-    led: rowsOfBatchEntry(raw[0]).map(toTeamCaseDto),
-    joined: rowsOfBatchEntry(raw[1]).map(toTeamCaseDto),
-    hasTrash: num(rowsOfBatchEntry(raw[4])[0]?.has_trash) === 1,
+    led: rowsOfBatchEntry(raw[o]).map(toTeamCaseDto),
+    joined: rowsOfBatchEntry(raw[o + 1]).map(toTeamCaseDto),
+    hasTrash: num(rowsOfBatchEntry(raw[o + 4])[0]?.has_trash) === 1,
   };
 }
 
@@ -334,6 +387,16 @@ export async function openTeamCase(db: Db, me: string, id: string, after: number
       from team_blobs tb where tb.team_case_id = ${id} and ${lead} order by tb.created_at, tb.id limit ${TEAM_BLOBS_MAX}`),
     db.all(sql`select ti.id as id, ti.role as role, ti.stage_grant as stage_grant, ti.for_user_id as for_user_id, ti.uses as uses, ti.max_uses as max_uses, ti.created_at as created_at, ti.expires_at as expires_at, ti.revoked_at as revoked_at
       from team_invites ti where ti.team_case_id = ${id} and ${lead} order by ti.created_at desc, ti.id limit 100`),
+    // round 7 (lead): the OPEN colleague suggestions, who suggested whom (the dentist directory fields only); (member): what I suggested; (lead): the live e-mail invitations
+    db.all(sql`select s.id as id, s.by_user_id as by_id, bu.name as by_name, s.target_user_id as target_id, tu.name as target_name, tu.main_specialty as target_specialty,
+        tu.governorate as target_governorate, s.target_email as target_email, s.created_at as created_at
+      from team_suggestions s join users bu on bu.id = s.by_user_id left join users tu on tu.id = s.target_user_id
+      where s.team_case_id = ${id} and s.status = 'open' and ${lead} order by s.created_at desc, s.id limit ${TEAM_SUGGESTIONS_OPEN_MAX}`),
+    db.all(sql`select s.id as id, s.status as status from team_suggestions s
+      where s.team_case_id = ${id} and s.by_user_id = ${me} and ${access} order by s.created_at desc, s.id limit ${MY_SUGGESTIONS_SHOWN}`),
+    db.all(sql`select ei.id as id, ei.email as email, ei.role as role, ei.created_at as created_at, ei.expires_at as expires_at
+      from team_email_invites ei where ei.team_case_id = ${id} and ei.accepted_at is null and ei.revoked_at is null and ei.expires_at > ${now} and ${lead}
+      order by ei.created_at desc, ei.id limit ${TEAM_EMAIL_INVITES_LIVE_MAX}`),
     ...needsBoxes,
   ]);
   const caseRow = rowsOfBatchEntry(raw[0])[0];
@@ -365,9 +428,24 @@ export async function openTeamCase(db: Db, me: string, id: string, after: number
   if (dto.role === 'lead') {
     result.blobs = rowsOfBatchEntry(raw[3]).map((r): TeamBlobDto => ({ id: String(r.id), size: num(r.size), addedBy: textOrNull(r.added_by), createdAt: num(r.created_at) }));
     result.invites = rowsOfBatchEntry(raw[4]).map((r): TeamInviteDto => toInviteDto(r));
+    result.suggestions = rowsOfBatchEntry(raw[5]).map(toSuggestionDto);
+    result.emailInvites = rowsOfBatchEntry(raw[7]).map((r): TeamEmailInviteDto => ({ id: String(r.id), email: String(r.email), role: String(r.role) as TeamMemberRole, createdAt: num(r.created_at), expiresAt: num(r.expires_at) }));
+  } else {
+    result.mySuggestions = rowsOfBatchEntry(raw[6]).map((r): TeamMySuggestion => ({ id: String(r.id), status: String(r.status) as TeamMySuggestion['status'] }));
   }
-  if (device !== null) result.needsBoxes = rowsOfBatchEntry(raw[5]).map((r): TeamNeedsBox => ({ userId: String(r.user_id), deviceId: String(r.device_id), publicKey: String(r.public_key) }));
+  if (device !== null) result.needsBoxes = rowsOfBatchEntry(raw[8]).map((r): TeamNeedsBox => ({ userId: String(r.user_id), deviceId: String(r.device_id), publicKey: String(r.public_key) }));
   return result;
+}
+
+/** The newest suggestions a member sees of their own. */
+const MY_SUGGESTIONS_SHOWN = 10;
+
+function toSuggestionDto(r: Row): TeamSuggestionDto {
+  const target: TeamSuggestionDto['target'] =
+    r.target_id === null || r.target_id === undefined
+      ? { email: String(r.target_email) }
+      : { userId: String(r.target_id), name: String(r.target_name), specialty: textOrNull(r.target_specialty), governorate: textOrNull(r.target_governorate) };
+  return { id: String(r.id), by: { userId: String(r.by_id), name: String(r.by_name) }, target, createdAt: num(r.created_at) };
 }
 
 function toInviteDto(r: Row): TeamInviteDto {
@@ -563,7 +641,8 @@ const kindList = (role: TeamRole): SQL => sqlValues(TEAM_ENTRY_KINDS_BY_ROLE[rol
 /**
  * Append one journal entry (the lead or a contributor). ONE batch, in this order:
  *  1. a select reports what the batch finds (my role, an entry with this id, today's count);
- *  2. the `shared_activity` notices (ONE insert ... select over the lead and every active member minus the author, skipping anybody who still has an
+ *  1b. (round 7) for a COMMENT with `mentions`: one `shared_mention` notice per mentioned lead / active member other than the author (ids that match nobody are ignored);
+ *  2. the `shared_activity` notices (ONE insert ... select over the lead and every active member minus the author and minus anybody just mentioned, skipping anybody who still has an
  *     UNREAD such notice for this case from the last hour) - only for a NEW entry that will be written (the same condition as the insert);
  *  3. the entry itself (every cap and the role's kinds are part of the insert; `on conflict do nothing` makes a retry of the same id harmless);
  *  4. the count, `active_at` (the 180 days start again) and `changed_at`, recomputed from the rows, so a retry can never count twice.
@@ -576,19 +655,39 @@ export async function appendTeamEntry(db: Db, me: string, id: string, entry: App
     and c.entry_count < ${TEAM_ENTRIES_MAX}
     and (select count(*) from team_entries te where te.team_case_id = c.id and te.author_id = ${me} and te.created_at > ${now - DAY_MS}) < ${TEAM_ENTRIES_PER_DAY}`;
   const same = sql`select te.seq, te.author_id from team_entries te where te.team_case_id = ${id} and te.id = ${entryId}`;
+  // Round 7, @mentions: only a COMMENT carries them. The ids are matched against the lead and the active members (never the author) INSIDE the statement, so an
+  // unknown id is simply not matched. A mentioned colleague gets ONE notice for the entry, the mention (the activity notice skips them).
+  const mentions = kind === 'comment' ? (entry.mentions ?? []) : [];
+  const mentionIds = JSON.stringify(mentions);
+  const mentionData =
+    entry.stageId === undefined ? sql`json_object('teamCaseId', c.id, 'fromName', a.name)` : sql`json_object('teamCaseId', c.id, 'fromName', a.name, 'stageId', ${entry.stageId})`;
+  const recipients = sql`(select cc.lead_id as user_id from team_cases cc where cc.id = ${id}
+            union select tm.user_id from team_members tm where tm.team_case_id = ${id} and tm.removed_at is null)`;
+  /** 1 when the mention statement is part of the batch (it shifts the position of the entry insert). */
+  const m = mentions.length === 0 ? 0 : 1;
 
   const raw = await runBatch(db, [
     db.all(sql`select ${roleSql('c', me)} as my_role, ${activeUserSql(me)} as user_ok,
         (select te.seq from team_entries te where te.team_case_id = c.id and te.id = ${entryId}) as dup_seq,
         (select te.author_id from team_entries te where te.team_case_id = c.id and te.id = ${entryId}) as dup_author
       from team_cases c where c.id = ${id} and ${accessSql('c', me, now)}`),
+    ...(mentions.length === 0
+      ? []
+      : [
+          db.run(sql`insert into notifications (id, user_id, type, data, created_at, actor_id)
+            select lower(hex(randomblob(16))), r.user_id, 'shared_mention', ${mentionData}, ${now}, ${me}
+            from team_cases c
+            join users a on a.id = ${me}
+            join ${recipients} r on r.user_id <> ${me}
+            where ${canWrite} and not exists (${same}) and r.user_id in (select mj.value from json_each(${mentionIds}) mj)`),
+        ]),
     db.run(sql`insert into notifications (id, user_id, type, data, created_at, actor_id)
       select lower(hex(randomblob(16))), r.user_id, 'shared_activity', json_object('teamCaseId', c.id, 'fromName', a.name, 'kind', ${kind}), ${now}, ${me}
       from team_cases c
       join users a on a.id = ${me}
-      join (select cc.lead_id as user_id from team_cases cc where cc.id = ${id}
-            union select tm.user_id from team_members tm where tm.team_case_id = ${id} and tm.removed_at is null) r on r.user_id <> ${me}
+      join ${recipients} r on r.user_id <> ${me}
       where ${canWrite} and not exists (${same})
+        and r.user_id not in (select mj.value from json_each(${mentionIds}) mj)
         and not exists (select 1 from notifications n where n.user_id = r.user_id and n.type = 'shared_activity' and n.read_at is null
                           and n.created_at > ${now - HOUR_MS} and json_extract(n.data, '$.teamCaseId') = c.id)`),
     db.all(sql`insert into team_entries (team_case_id, id, author_id, kind, data, created_at)
@@ -607,7 +706,7 @@ export async function appendTeamEntry(db: Db, me: string, id: string, entry: App
     if (String(found.dup_author) !== me) throw new ApiError(409, 'team_entry_id_taken', 'This entry id is already used.');
     return { seq: num(found.dup_seq), duplicate: true };
   }
-  const written = rowsOfBatchEntry(raw[2])[0];
+  const written = rowsOfBatchEntry(raw[2 + m])[0];
   if (written) return { seq: num(written.seq), duplicate: false };
   if (!num(found.user_ok)) throw inactive();
   throw new ApiError(429, TEAM_ERROR.entryLimit, 'This shared case cannot take more notes right now.');
@@ -923,6 +1022,10 @@ export async function addTeamMember(db: Db, me: string, id: string, body: AddTea
       on conflict (team_case_id, user_id) do update set role = excluded.role, stage_grant = excluded.stage_grant, invite_id = null,
         joined_at = excluded.joined_at, removed_at = null where team_members.removed_at is not null`),
     ...(boxes.length === 0 ? [] : [db.run(storeBoxesSql(id, me, boxes, now, joined))]),
+    // round 7: the colleague suggestion this approves (an OPEN one of THIS case) is marked approved in the same batch
+    ...(body.suggestionId === undefined
+      ? []
+      : [db.run(sql`update team_suggestions set status = 'approved', decided_at = ${now} where id = ${body.suggestionId} and team_case_id = ${id} and status = 'open' and ${joined}`)]),
     db.run(sql`update team_cases set active_at = ${now}, changed_at = ${now} where id = ${id} and ${joined}`),
     db.all(sql`select ${MEMBER_COLUMNS}, exists (select 1 from team_key_boxes kb where kb.team_case_id = tm.team_case_id and kb.user_id = tm.user_id) as key_ready
       from team_members tm join users u on u.id = tm.user_id
