@@ -175,6 +175,11 @@ export interface CasePatientPage {
    * existed has no field, so it counts as off: its next update takes the names off the page (and the "update the page" prompt shows until then).
    */
   specialists?: true;
+  /**
+   * Only ever `true`: the dentist switched "Show the treatment team" on (a small "Your treatment team" section: the names of the dentists on a shared case and
+   * the stages each looks after). Absent = off, unlike the files, which carry the team by default.
+   */
+  team?: true;
   createdAt: number;
   updatedAt: number;
   /** Fingerprint of the content that was last uploaded (without times), to tell whether anything changed since. */

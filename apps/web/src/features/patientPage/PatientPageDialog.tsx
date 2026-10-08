@@ -9,6 +9,7 @@ import { useEditor, useSettings } from '@/app/stores';
 import { Button, Input, Segmented, Switch, Textarea, cx } from '@/ui/primitives';
 import { Dialog, confirmDialog, toast } from '@/ui/overlays';
 import { objectUrl } from '@/lib/hooks';
+import { useLeadRoster } from '@/features/team/useLeadRoster';
 import { useSession } from '@/features/auth/session';
 import { FullPhotosError } from '@/features/drive/fullPhotos';
 import { fullPhotosMessage } from '@/features/drive/photosMessage';
@@ -186,6 +187,9 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
   const [showName, setShowName] = useState(false);
   const [showTeeth, setShowTeeth] = useState(true);
   const [showSpecialists, setShowSpecialists] = useState(false);
+  // "Show the treatment team": off unless the dentist turned it on for this page (the files carry the team by default; the patient's page does not).
+  const [showTeam, setShowTeam] = useState(false);
+  const roster = useLeadRoster(c.team);
   const [photoIds, setPhotoIds] = useState<string[]>([]);
   const [say, setSay] = useState<Record<string, string>>({});
   const [consent, setConsent] = useState(false);
@@ -230,6 +234,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
     setShowName(p?.showName ?? false);
     setShowTeeth(p?.teeth !== false);
     setShowSpecialists(p?.specialists === true);
+    setShowTeam(p?.team === true);
     setPhotoIds(p ? p.photoIds.filter((id) => exist.has(id)) : defaultPhotoIds(c, sp, photos));
     setSay(p?.say ?? {});
     setConsent(false);
@@ -267,19 +272,25 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
   // The page as it would be with its teeth section and the specialists' names; "Show the mouth map" off simply leaves the section out of it (same as asking
   // for a page without it), and "Show the specialists' names" off takes each stage's owner off it (what `showSpecialists` false gives).
   const full: PageContent | null = useMemo(
-    () => (word.status === 'ready' ? contentFor(c, sp, word.wording, { lang, photoIds, showName, say, showSpecialists: true }, photos, brand) : null),
-    [word.status, word.wording, c, sp, lang, photoIds, showName, say, photos, brand],
+    () => (word.status === 'ready' ? contentFor(c, sp, word.wording, { lang, photoIds, showName, say, showSpecialists: true, showTeam: true, roster }, photos, brand) : null),
+    [word.status, word.wording, c, sp, lang, photoIds, showName, say, photos, brand, roster],
   );
   const teethAvailable = !!full?.teeth;
   // The switch is only worth showing when a stage of the page has a colleague's name to show.
   const specialistsAvailable = !!full?.stages.some((s) => !!s.owner);
+  // …and the team switch only when the shared case has a colleague.
+  const teamAvailable = !!full?.team?.length;
   const content: PageContent | null = useMemo(() => {
     if (!full) return full;
     let out: PageContent = full;
     if (!showTeeth && out.teeth) out = withoutTeeth(out);
     if (!showSpecialists && specialistsAvailable) out = { ...out, stages: out.stages.map((s) => (s.owner ? { ...s, owner: null } : s)) };
+    if (!showTeam && out.team) {
+      const { team: _off, ...rest } = out;
+      out = rest;
+    }
     return out;
-  }, [full, showTeeth, showSpecialists, specialistsAvailable]);
+  }, [full, showTeeth, showSpecialists, specialistsAvailable, showTeam]);
   const teethLines = content?.teeth ? content.teeth.items.reduce((n, t) => n + t.found.length + t.plan.length, 0) : 0;
   const lineCount = content ? content.found.length + teethLines + content.stages.reduce((n, s) => n + s.steps.length, 0) : 0;
 
@@ -355,7 +366,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
     try {
       if (!hasWebCrypto()) throw new Error('web_crypto_missing');
       const all = await loadPagePhotos(live.id, photoIds, (n, total) => alive.current && setPhase({ kind: 'busy', step: 'photos', progress: `${Math.min(n + 1, total)} / ${total}` }));
-      const r = await createOrUpdate(useEditor.getState().c ?? live, { lang, photoIds, showName, say, ...(teethAvailable && !showTeeth ? { teeth: false as const } : {}), ...(specialistsAvailable && showSpecialists ? { showSpecialists: true } : {}), photos: all, onStep: (step) => alive.current && setPhase({ kind: 'busy', step }) });
+      const r = await createOrUpdate(useEditor.getState().c ?? live, { lang, photoIds, showName, say, ...(teethAvailable && !showTeeth ? { teeth: false as const } : {}), ...(specialistsAvailable && showSpecialists ? { showSpecialists: true } : {}), ...(teamAvailable && showTeam ? { showTeam: true, roster } : {}), photos: all, onStep: (step) => alive.current && setPhase({ kind: 'busy', step }) });
       if (hadPage && !r.linkChanged) toast(t('patientPage.updatedToast'), { tone: 'ok' });
       else if (!alive.current) toast(t('patientPage.ready'), { tone: 'ok' });
       if (!alive.current) return;
@@ -631,6 +642,12 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
           <div className="flex flex-col gap-1">
             <Switch id="pp-show-specialists" checked={showSpecialists} onChange={setShowSpecialists} label={t('patientPage.showSpecialists')} disabled={busy} />
             <p className="ms-[52px] text-[12.5px] leading-snug text-ink-3">{t('patientPage.showSpecialistsHint')}</p>
+          </div>
+        )}
+        {teamAvailable && (
+          <div className="flex flex-col gap-1">
+            <Switch id="pp-show-team" checked={showTeam} onChange={setShowTeam} label={t('patientPage.showTeam')} disabled={busy} />
+            <p className="ms-[52px] text-[12.5px] leading-snug text-ink-3">{t('patientPage.showTeamHint')}</p>
           </div>
         )}
         <div className="flex flex-col gap-1">

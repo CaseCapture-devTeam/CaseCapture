@@ -3,7 +3,7 @@ import { deflateSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { buildPreviewContext, type DeckContext } from '../context';
-import { fixtureCase, fullestCase, journeyCase, stepPhotoCase, type Fixture, type JourneyFixtureOptions, type StepPhotoFixtureOptions } from '../preview/fixtures';
+import { fixtureCase, fullestCase, journeyCase, sampleTeam, stepPhotoCase, type Fixture, type JourneyFixtureOptions, type StepPhotoFixtureOptions } from '../preview/fixtures';
 import type { ArabicFontFile } from '../pdf/render';
 
 const crcTable = (() => {
@@ -63,6 +63,8 @@ export interface FixtureOptions {
   journey?: Omit<JourneyFixtureOptions, 'lang'>;
   /** Put pictures on the steps of a started journey (see `stepPhotoCase`); it starts the journey too. */
   stepPhotos?: Omit<StepPhotoFixtureOptions, 'lang'>;
+  /** A shared case with this many dentists (the lead included; see `sampleTeam`): the context carries the "Treatment team" credit. Needs `journey` for the stages they edit. */
+  team?: number;
   /** Change the case before the context is built (doctor, age...). */
   mutate?: (f: Fixture) => void;
   /** Change the finished context (brand, watermark...). */
@@ -98,7 +100,7 @@ export function deckFixture(o: FixtureOptions): DeckFixture {
     f.c.beforeIds = [f.photos[0].id];
     f.c.afterIds = [f.photos[1].id];
   }
-  const ctx = buildPreviewContext(f.c, f.sp, f.photos);
+  const ctx = buildPreviewContext(f.c, f.sp, f.photos, o.team ? { team: sampleTeam(o.team, { lang: o.lang }) } : {});
   ctx.photos = ctx.photos.map((p, i) => ({ ...p, dataUrl: pngDataUrl(p.w / 100, p.h / 100, [40 + i * 30, 110, 170 - i * 20]) }));
   ctx.stepBucket = ctx.stepBucket.map((p) => ctx.photos.find((q) => q.id === p.id)!);
   const ratio = o.logoRatio ?? 4;

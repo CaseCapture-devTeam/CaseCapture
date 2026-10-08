@@ -23,6 +23,9 @@ import {
 import { getSpecialty, useEditor, useSettings, useSpecialties } from '@/app/stores';
 import type { OutputFormat, OutputSettings } from '@/domain/types';
 import { buildPreviewContext } from '@/features/export/context';
+import { hasTeamSlide } from '@/features/export/teamPlan';
+import { leadRoster } from '@/features/team/creditRoster';
+import { useLeadRoster } from '@/features/team/useLeadRoster';
 import { generateFiles, type GeneratedFile } from '@/features/export/generate';
 import { beginBusy } from '@/app/busy';
 import { detectPlatform } from '@/features/export/deliver';
@@ -148,7 +151,9 @@ export function ExportStep() {
 
   // The owner can switch the treatment journey off for everybody: the slide list and the files then carry no journey.
   const globalFeatures = useGlobalFeatures();
-  const ctx = useMemo(() => buildPreviewContext(c, sp, photos, { journey: globalFeatures.journey }), [c, sp, photos, globalFeatures.journey]);
+  // The people of a shared case (read from this device's own copy, no network): the "Treatment team" slide is in the plan when there is a colleague.
+  const roster = useLeadRoster(c.team);
+  const ctx = useMemo(() => buildPreviewContext(c, sp, photos, { journey: globalFeatures.journey, team: roster }), [c, sp, photos, globalFeatures.journey, roster]);
   const plan = useMemo(() => slidePlan(ctx), [ctx]);
   const totalPages = plan.filter((s) => !s.hidden).reduce((n, s) => n + s.pages, 0);
 
@@ -211,6 +216,7 @@ export function ExportStep() {
     brand: previewBrand,
     watermark: previewWatermark,
     journey: globalFeatures.journey,
+    team: roster,
     enabled: slidesVisible || previewOpen,
   });
   const sectionById = useMemo(() => new Map((preview.deck?.sections ?? []).map((sec) => [sec.entry.id, sec])), [preview.deck]);
@@ -418,9 +424,14 @@ export function ExportStep() {
       // never appears after a fresh export, and an edit made while the files were being built does show it.
       const builtFrom = useEditor.getState().c ?? c;
       const builtFix = resolveOutput(builtFrom.output, access.doc, access.planCode);
-      const fingerprint = fingerprintOf(builtFix.changed.length ? { ...builtFrom, output: builtFix.output } : builtFrom, useEditor.getState().photos);
+      const builtCase = builtFix.changed.length ? { ...builtFrom, output: builtFix.output } : builtFrom;
+      // The people of the case, read once (from this device's copy of the roster) and used for both the files and the fingerprint, so the note never disagrees.
+      const exportTeam = caseToExport.team ? await leadRoster(caseToExport) : null;
+      const exportCtx = buildPreviewContext(builtCase, sp, useEditor.getState().photos, { journey: globalFeatures.journey, team: exportTeam });
+      const fingerprint = fingerprintOf(builtCase, useEditor.getState().photos, hasTeamSlide(exportCtx) ? exportCtx.team : undefined);
       const { files, errors, stories: madeStories } = await generateFiles(caseToExport, sp, exportPhotos, {
         formats: selectedFormats,
+        team: exportTeam,
         journey: globalFeatures.journey,
         brand: planFeatures?.branding === false ? undefined : { clinic: settings.clinic, logoDataUrl: settings.logoDataUrl },
         watermark: planFeatures?.watermark ? watermarkFor(access.doc, caseToExport.output.lang) : null,
@@ -532,7 +543,7 @@ export function ExportStep() {
 
   // The files on screen were made before the case's latest changes (a photo, the plan, the style...).
   // (worked out only while files are on screen: it reads the whole case)
-  const currentFingerprint = useMemo(() => (results ? fingerprintOf(c, photos) : ''), [results, c, photos]);
+  const currentFingerprint = useMemo(() => (results ? fingerprintOf(c, photos, hasTeamSlide(ctx) ? ctx.team : undefined) : ''), [results, c, photos, ctx]);
   const resultsStale = !!results && isStale({ fingerprint: resultsFingerprint }, currentFingerprint);
 
   const openDriveFolder = (link: string) => window.open(link, '_blank', 'noopener');

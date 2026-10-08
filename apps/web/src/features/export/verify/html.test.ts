@@ -17,6 +17,7 @@ async function page(o: FixtureOptions & { style?: string; motion?: string; arran
   ctx.brand = f.ctx.brand;
   ctx.assets = f.ctx.assets;
   ctx.watermark = f.ctx.watermark;
+  ctx.team = f.ctx.team;
   return { f, ctx, html: await buildInteractiveHtml(ctx) };
 }
 
@@ -351,5 +352,60 @@ describe.each(['en', 'ar'] as const)('web page with a started treatment journey 
     const { html } = await withJourney();
     expect(html).toContain('<path class="jr-tick" d="M19 33l9 9 17-19"/>');
     expect(styleBlock(html)).not.toMatch(/\.jr-[a-z-]*\{[^}]*(scaleX|rotate)/);
+  });
+});
+
+describe.each(['en', 'ar'] as const)('web page with a Treatment team (%s)', (lang) => {
+  const words = deckLabels(lang);
+  const withTeam = (o: Partial<Parameters<typeof page>[0]> = {}) => page({ lang, journey: { stages: 4, steps: 3 }, team: 4, ...o });
+
+  it('adds a section after the journey timeline: one card per dentist, the lead first, role in words, stages as chips, the viewer last', async () => {
+    const { html } = await withTeam();
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const sections = [...doc.querySelectorAll('section.sec')].map((s) => s.className);
+    const at = sections.findIndex((c) => /\bteam\b/.test(c));
+    expect(at).toBeGreaterThan(0);
+    expect(sections[at - 1]).toContain('journey');
+    const sec = doc.querySelector('section.team')!;
+    expect(sec.querySelector('h2')!.textContent).toBe(words.teamTitle);
+    const cards = [...sec.querySelectorAll('.tstep.tm')];
+    expect(cards).toHaveLength(4);
+    expect(cards.map((c) => c.querySelector('h3')!.textContent)).toEqual(lang === 'ar' ? ['د. سارة عادل', 'د. منى حسن', 'د. عمر خالد', 'د. ليلى نور'] : ['Dr Sara Adel', 'Dr Mona Hassan', 'Dr Omar Khaled', 'Dr Laila Nour']);
+    expect(cards[0]!.querySelector('.jr-meta')!.textContent).toBe(lang === 'ar' ? `تقويم الأسنان · ${words.teamLead}` : `Orthodontics · ${words.teamLead}`);
+    expect(cards[1]!.querySelector('.jr-meta')!.textContent).toContain(words.teamColleague);
+    // the viewer is named, nothing more
+    expect(cards[3]!.querySelector('.jr-meta')).toBeNull();
+    expect(cards[3]!.querySelector('.tchips')).toBeNull();
+    expect(cards[3]!.textContent).not.toContain(words.teamColleague);
+    // a colleague's stage is a chip, and the initials are a picture-only avatar
+    expect([...cards[1]!.querySelectorAll('.tchips span')].map((c) => c.textContent)).toEqual([lang === 'ar' ? 'مرحلة 2' : 'Phase 2']);
+    expect(cards[0]!.querySelector('.tav')!.getAttribute('aria-hidden')).toBe('true');
+    expect(cards[0]!.querySelector('.tav')!.textContent).toBe(lang === 'ar' ? 'سع' : 'SA');
+    expect(styleBlock(html)).toContain('.tav{');
+  });
+
+  it('is a page without the section (and without its rules) for a case that is not shared', async () => {
+    const { html } = await page({ lang, journey: { stages: 4, steps: 3 } });
+    expect(html).not.toMatch(/class="[^"]*\btm\b|\.tav\{|section[^>]*\bteam\b/);
+    const lone = await withTeam({ team: 1 });
+    expect(lone.html).not.toContain('class="sec steps team"');
+  });
+
+  it('follows the tick of the slide: hidden, it is gone; renamed, it takes the new title; no team on the shared highlights page or the patient look', async () => {
+    const hidden = await withTeam({ mutate: (f) => (f.c.slides.hidden = ['team']) });
+    expect(hidden.html).not.toContain('class="sec steps team"');
+    const renamed = await withTeam({ mutate: (f) => (f.c.slides.titles = { team: 'Our team' }) });
+    expect(renamed.html).toContain('<h2 class="stitle reveal">Our team</h2>');
+    const { ctx } = await withTeam();
+    expect(await buildInteractiveHtml(ctx, { compact: true, highlights: true })).not.toContain('class="sec steps team"');
+    const patient = await withTeam({ style: 'patient' });
+    expect(patient.html).not.toContain('class="sec steps team"');
+  });
+
+  it('reads on the accent in the avatar and keeps the phone layout', async () => {
+    const { html } = await withTeam();
+    const css = styleBlock(html);
+    expect(css).toMatch(/\.tav\{[^}]*color:#[0-9A-Fa-f]{6};background:var\(--a\)/);
+    expect(css).toContain('.tav{width:48px;height:48px;font-size:16px}');
   });
 });

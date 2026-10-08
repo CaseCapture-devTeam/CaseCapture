@@ -7,6 +7,7 @@ import { cleanWhatsAppNumber } from '@casecapture/shared';
 import { madeWithEnabled } from '@/features/export/madeWith';
 import { contentFor, loadWordingOf, specialtiesOf } from './build';
 import type { PageWording } from './wording';
+import { useLeadRoster } from '@/features/team/useLeadRoster';
 import { hashOfContent, type PageContent } from './content';
 import type { PageBrand } from './settings';
 import { isLive } from './model';
@@ -69,10 +70,12 @@ export function useLivePageContent(): PageContent | null {
   const page = c?.patientPage;
   const brand = usePageBrand();
   const w = useWording(c, on && !!page);
+  // The people of a shared case (this device's own roster), only worked out for a page that shows the team.
+  const roster = useLeadRoster(page?.team === true ? c?.team : undefined);
   return useMemo(() => {
     if (!on || !c || !page || !isLive(page) || w.status !== 'ready') return null;
-    return contentFor(c, getSpecialty(c.specialty), w.wording, page, photos, brand);
-  }, [on, c, page, photos, brand, w.status, w.wording]);
+    return contentFor(c, getSpecialty(c.specialty), w.wording, { ...page, showSpecialists: page.specialists === true, showTeam: page.team === true, roster }, photos, brand);
+  }, [on, c, page, photos, brand, w.status, w.wording, roster]);
 }
 
 /**

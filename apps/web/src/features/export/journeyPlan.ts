@@ -30,10 +30,10 @@ export const JOURNEY_COLS = { markCx: 0.82, titleX: 1.35, titleW: 3.2, stepsX: 4
 const EM = 0.56;
 const EM_BOLD = 0.6;
 /** PowerPoint's single line is about 1.2 em tall, and so is the PDF printer's. */
-const LEADING = 1.2;
+export const LEADING = 1.2;
 
-const textW = (text: string, fs: number, bold = false) => ([...text].length * fs * (bold ? EM_BOLD : EM)) / 72;
-const clipTo = (text: string, fs: number, w: number, lines: number, bold = false) => {
+export const textW = (text: string, fs: number, bold = false) => ([...text].length * fs * (bold ? EM_BOLD : EM)) / 72;
+export const clipTo = (text: string, fs: number, w: number, lines: number, bold = false) => {
   const max = Math.max(4, Math.floor((lines * w * 72) / (fs * (bold ? EM_BOLD : EM))) - 1);
   const chars = [...text];
   return chars.length <= max ? text : chars.slice(0, max - 1).join('').trimEnd() + '…';

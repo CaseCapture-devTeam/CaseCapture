@@ -37,6 +37,8 @@ export interface PageWords {
   step: { done: string; now: string; next: string };
   /** The stage's owner: "with Dr. Sara". */
   with: (owner: string) => string;
+  /** The "Your treatment team" section: its title, the words after a name, and the line that lists a dentist's stages ("Stages: A, B"). */
+  team: { title: string; lead: string; colleague: string; stages: (list: string) => string };
   nextVisit: string;
   ask: string;
   askHint: string;
@@ -114,6 +116,7 @@ const en: PageWords = {
   stage: { done: 'Done', current: 'Now', todo: 'Next', count: (n) => `${n} ${n === 1 ? 'step' : 'steps'}` },
   step: { done: 'Done', now: 'Now', next: 'Next' },
   with: (owner) => `with ${owner}`,
+  team: { title: 'Your treatment team', lead: 'Your dentist', colleague: 'Specialist', stages: (list) => `Stages: ${list}` },
   nextVisit: 'Your next visit',
   ask: 'I have a question',
   askHint: 'Tap to message the clinic on WhatsApp.',
@@ -184,6 +187,8 @@ const ar: PageWords = {
   stage: { done: 'اكتملت', current: 'الآن', todo: 'لاحقًا', count: (n) => `الخطوات: ${n}` },
   step: { done: 'تمّت', now: 'الآن', next: 'التالية' },
   with: (owner) => `مع ${owner}`,
+  // Noun phrases, no gendered verb: the list of stages follows the label.
+  team: { title: 'فريق علاجك', lead: 'طبيبك', colleague: 'أخصائي', stages: (list) => `المراحل: ${list}` },
   nextVisit: 'موعد زيارتك القادمة',
   ask: 'عندي سؤال',
   askHint: 'اضغط لمراسلة العيادة على واتساب.',

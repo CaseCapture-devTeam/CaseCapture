@@ -8,6 +8,9 @@ import { closeUserDb, deleteUserDb, openUserDb } from '@/storage/db';
 import { fixtureCase } from '@/features/export/preview/fixtures';
 import { cycleMark, setOwner, writeJourney } from '@/features/cases/journey';
 import { getCase, saveCase } from '@/features/cases/repo';
+import { putCaseRow } from '@/features/team/cache';
+import { sealJsonText } from '@/features/team/crypto';
+import { forgetImportedKeys, importTeamKey } from '@/features/team/keys';
 import type { CaseRecord } from '@/domain/types';
 import { decryptHtml, importKey } from '@/features/share/crypto';
 import { PatientPageError } from './api';
@@ -297,6 +300,70 @@ describe('the specialists switch', () => {
     expect('specialists' in again.page).toBe(false);
     expect(await putHtml()).not.toContain('Khaled');
     expect(await needsUpdate(useEditor.getState().c!, [])).toBe(false);
+  });
+});
+
+describe('the treatment team switch', () => {
+  const TEAM = 'CCCCCCCCCCCCCCCC';
+  const KEY = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8';
+  const person = (id: string, name: string, role: 'lead' | 'contributor' | 'viewer', stageGrant: string | null = null) => ({ userId: id, name, specialty: null, role, stageGrant, joinedAt: 1, removedAt: null });
+  const shared = async () => {
+    forgetImportedKeys();
+    const c = aCase();
+    c.steps = { '0': [{ text: 'Extractions', hl: false }], '1': [{ text: 'Space closure', hl: false }], '2': [] };
+    c.team = { id: TEAM, key: KEY, showPatient: false, allowExport: true, sharedAt: 1, publishedAt: 1, hash: '', appliedSeq: 0 };
+    await open(c);
+    const k = await importTeamKey(KEY);
+    const roster = [person('u-lead', 'Hassan Ali', 'lead'), person('u-mona', 'Mona Fathy', 'contributor', await sealJsonText({ stageIds: ['p:1'] }, k))];
+    await putCaseRow({ id: TEAM, role: 'lead', roster });
+    return roster;
+  };
+  const putHtml = async () => decryptHtml(sent.filter((s) => s.method === 'POST' || s.method === 'PUT').at(-1)!.body!, await importKey(useEditor.getState().c!.patientPage!.key));
+
+  it('is stored only when it is on; the team is on the page only then, and the fingerprint tells them apart', async () => {
+    await shared();
+    const off = await createOrUpdate(useEditor.getState().c!, base());
+    expect('team' in off.page).toBe(false);
+    expect(await putHtml()).not.toContain('Mona Fathy');
+    const on = await createOrUpdate(useEditor.getState().c!, base({ showTeam: true }));
+    expect(on.page.team).toBe(true);
+    const html = await putHtml();
+    expect(html).toContain('Your treatment team');
+    expect(html).toContain('Dr Mona Fathy');
+    expect(html).not.toContain('<script');
+    expect(on.page.hash).not.toBe(off.page.hash);
+  });
+
+  it('is kept by "Update the page", and a colleague who joins (or changes) makes the page "not sent yet"', async () => {
+    const roster = await shared();
+    await createOrUpdate(useEditor.getState().c!, base({ showTeam: true }));
+    expect(await needsUpdate(useEditor.getState().c!, [])).toBe(false);
+    const again = await updateFromSaved(useEditor.getState().c!);
+    expect(again.page.team).toBe(true);
+    expect(await putHtml()).toContain('Dr Mona Fathy');
+    expect(await needsUpdate(useEditor.getState().c!, [])).toBe(false);
+    // a new colleague on the case: the page the patient reads is out of date
+    await putCaseRow({ id: TEAM, role: 'lead', roster: [...roster, person('u-omar', 'Omar Khaled', 'viewer')] });
+    expect(await needsUpdate(useEditor.getState().c!, [])).toBe(true);
+    const third = await updateFromSaved(useEditor.getState().c!);
+    expect(await putHtml()).toContain('Dr Omar Khaled');
+    expect(third.page.team).toBe(true);
+    expect(await needsUpdate(useEditor.getState().c!, [])).toBe(false);
+  });
+
+  it('a page made without it is not changed by a team joining the case', async () => {
+    const roster = await shared();
+    await createOrUpdate(useEditor.getState().c!, base());
+    await putCaseRow({ id: TEAM, role: 'lead', roster: [...roster, person('u-omar', 'Omar Khaled', 'viewer')] });
+    expect(await needsUpdate(useEditor.getState().c!, [])).toBe(false);
+  });
+
+  it('with no roster on this device the page is simply made without a team section (never an error)', async () => {
+    await shared();
+    await putCaseRow({ id: TEAM, role: 'lead' });
+    const r = await createOrUpdate(useEditor.getState().c!, base({ showTeam: true }));
+    expect(r.page.team).toBe(true);
+    expect(await putHtml()).not.toContain('Your treatment team');
   });
 });
 

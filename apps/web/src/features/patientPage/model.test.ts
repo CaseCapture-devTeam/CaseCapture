@@ -43,6 +43,14 @@ describe('parsePatientPage: the specialists switch', () => {
   });
 });
 
+describe('parsePatientPage: the treatment team switch', () => {
+  it('keeps only an explicit "on", and a page without it (every older page) stays exactly as it was: off', () => {
+    expect(parsePatientPage({ ...good(), team: true })).toEqual({ ...good(), team: true });
+    for (const v of [false, 'true', 1, null, undefined]) expect('team' in parsePatientPage({ ...good(), team: v })!).toBe(false);
+    expect(parsePatientPage({ ...good(), specialists: true, team: true })).toMatchObject({ specialists: true, team: true });
+  });
+});
+
 describe('patientPageUrl', () => {
   it('is the app address, /p/<id>, and the key after the #', () => {
     expect(patientPageUrl('https://app.test', 'AAAAAAAAAAAAAAAA', KEY)).toBe(`https://app.test/p/AAAAAAAAAAAAAAAA#${KEY}`);

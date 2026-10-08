@@ -6,6 +6,7 @@ import { blobToDataUrl } from '@/features/photos/service';
 import { shrinkDataUrl, shrinkImage } from '@/features/photos/shrink';
 import { hashOfContent, pagePhotoIds, patientPageContent, withPhotos, type PageContent, type PageLang } from './content';
 import { hasFacePhoto } from './photos';
+import type { CreditMember } from '@/features/team/credit';
 import { pageBrand, type PageBrand } from './settings';
 import { renderPatientPage } from './template';
 import type { PageWording, SpecialtyWords } from './wording';
@@ -26,6 +27,10 @@ export interface PageChoices {
   teeth?: false;
   /** `true` = the dentist switched "Show the specialists' names" on: the stages say "with Dr …". Left out = off (the page never names a colleague). */
   showSpecialists?: boolean;
+  /** `true` = the dentist switched "Show the treatment team" on. Left out = off (the page never names the team). */
+  showTeam?: boolean;
+  /** The people of the shared case, read from this device's roster (not a choice: it is never saved). Missing / null = no team to show. */
+  roster?: readonly CreditMember[] | null;
 }
 
 export interface PatientPageBuildOptions extends PageChoices {
@@ -124,7 +129,7 @@ export async function buildPatientPage(c: CaseRecord, sp: Specialty, opts: Patie
   const brand = opts.brand ?? pageBrand();
   const wording = opts.wording !== undefined ? opts.wording : await loadPageWording(c);
   const origin = opts.origin ?? window.location.origin;
-  const choices: PageChoices = { lang: opts.lang, photoIds: opts.photoIds, showName: opts.showName, say: opts.say, ...(opts.teeth === false ? { teeth: false as const } : {}), ...(opts.showSpecialists ? { showSpecialists: true } : {}) };
+  const choices: PageChoices = { lang: opts.lang, photoIds: opts.photoIds, showName: opts.showName, say: opts.say, ...(opts.teeth === false ? { teeth: false as const } : {}), ...(opts.showSpecialists ? { showSpecialists: true } : {}), ...(opts.showTeam ? { showTeam: true } : {}), ...(opts.roster ? { roster: opts.roster } : {}) };
   // The pages of the same case must give the same fingerprint wherever they are built, so it comes from the content that was ASKED for.
   const asked = contentFor(c, sp, wording, choices, meta(opts.photos), brand, opts.today);
   const hash = hashOfContent(asked);

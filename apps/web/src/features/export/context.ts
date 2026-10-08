@@ -12,6 +12,7 @@ import { deckLabels, presetAr, type DeckLabels } from './labels';
 import { widgetImagesPng, widgetImagesSync, type WidgetImage } from '@/features/specialties/widgets/images';
 import { ensureCaseTools } from '@/features/specialties/widgets/registry';
 import type { MadeWith } from './madeWith';
+import { teamCredit, type CreditMember, type CreditRow } from '@/features/team/credit';
 
 /** The case as the export engines get it: without the patient's phone number (it is only for the chat with the patient, never for a file). */
 const forFiles = (c: CaseRecord): CaseRecord => {
@@ -97,6 +98,11 @@ export interface DeckContext {
    */
   journey: JourneyView;
   /**
+   * The "Treatment team" credit: one row per dentist of a SHARED case (the lead first, viewers last; see `features/team/credit.ts`). Empty / missing = the case
+   * is not shared or has no colleague, so no file carries the credit.
+   */
+  team?: CreditRow[];
+  /**
    * Pictures of clinical widgets (the tooth chart), by widget id, made ahead of time so the deck builders stay synchronous:
    * PNG data URLs in the real export, SVG data URLs in the live preview. Missing = the widget's slide is table-only.
    */
@@ -131,6 +137,8 @@ export async function buildContext(
     photoMax?: number;
     /** JPEG quality (0..1) of the pictures made smaller by `photoMax`. Default 0.72. */
     photoQuality?: number;
+    /** The people of a shared case (the lead and the colleagues), for the "Treatment team" credit. null / missing = no credit. */
+    team?: readonly CreditMember[] | null;
   } = {},
 ): Promise<DeckContext> {
   const cats = photoCategoriesFor(sp).map((x) => ({ ...x, label: presetAr(x.label, c.output.lang) }));
@@ -179,7 +187,13 @@ export async function buildContext(
     phases,
     stepBucket: stepBucketOf(phases, deckPhotos),
     journey,
+    team: creditFor(opts.team, phases, c.output.lang),
   };
+}
+
+/** The credit rows of a shared case: the roster's people with the titles of the stages the deck prints. No roster = no rows. */
+export function creditFor(team: readonly CreditMember[] | null | undefined, phases: readonly PhaseView[], lang: 'en' | 'ar'): CreditRow[] {
+  return team?.length ? teamCredit(team, phases.map((p) => ({ id: p.id, title: p.label })), lang) : [];
 }
 
 /**
@@ -248,10 +262,10 @@ export function buildLivePreviewContext(
   c: CaseRecord,
   sp: Specialty,
   photos: PhotoRecord[],
-  opts: { thumbs: ReadonlyMap<string, string>; brand?: Partial<Branding>; watermark?: string | null; journey?: boolean },
+  opts: { thumbs: ReadonlyMap<string, string>; brand?: Partial<Branding>; watermark?: string | null; journey?: boolean; team?: readonly CreditMember[] | null },
 ): DeckContext {
   const palette = c.output.style === 'brand' ? (opts.brand?.palette ?? null) : null;
-  const base = buildPreviewContext(c, sp, photos, { palette, journey: opts.journey });
+  const base = buildPreviewContext(c, sp, photos, { palette, journey: opts.journey, team: opts.team });
   const doctor = formatDoctor(c.doctor || opts.brand?.doctor || '', c.output.lang);
   const photosWithThumbs = base.photos.map((p) => ({ ...p, dataUrl: opts.thumbs.get(p.id) ?? '' }));
   return {
@@ -274,7 +288,7 @@ export function buildLivePreviewContext(
  * data URLs are left empty (no blob→base64 conversion) so the slide list can be rebuilt instantly while
  * the dentist reorders/toggles slides. Never pass this context to the actual export engines.
  */
-export function buildPreviewContext(c: CaseRecord, sp: Specialty, photos: PhotoRecord[], opts: { palette?: BrandPalette | null; journey?: boolean } = {}): DeckContext {
+export function buildPreviewContext(c: CaseRecord, sp: Specialty, photos: PhotoRecord[], opts: { palette?: BrandPalette | null; journey?: boolean; team?: readonly CreditMember[] | null } = {}): DeckContext {
   const cats = photoCategoriesFor(sp).map((x) => ({ ...x, label: presetAr(x.label, c.output.lang) }));
   const valid = new Set(cats.map((x) => x.id));
   const deckPhotos: DeckPhoto[] = photos
@@ -316,6 +330,7 @@ export function buildPreviewContext(c: CaseRecord, sp: Specialty, photos: PhotoR
     phases,
     stepBucket: stepBucketOf(phases, deckPhotos),
     journey,
+    team: creditFor(opts.team, phases, c.output.lang),
   };
 }
 

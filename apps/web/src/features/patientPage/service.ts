@@ -11,6 +11,7 @@ import { PatientPageError, createPatientPage, stopPatientPage, updatePatientPage
 import { buildPatientPage, contentFor, loadPageWording, type PageChoices } from './build';
 import { cleanSay, hashOfContent, withoutRetiredSay } from './content';
 import { pageBrand } from './settings';
+import type { CreditMember } from '@/features/team/credit';
 
 export { isLive, pageEndsAt, patientPageUrl } from './model';
 
@@ -118,6 +119,16 @@ async function payForPage(c: CaseRecord, opts: { force?: boolean } = {}): Promis
   return attempt.syncId;
 }
 
+/** The people of the shared case from this device's own roster (no network); null when the case is not shared or the device has no roster. Never throws. */
+async function loadRoster(c: CaseRecord): Promise<CreditMember[] | null> {
+  if (!c.team) return null;
+  try {
+    return await (await import('@/features/team/creditRoster')).leadRoster(c);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Build, encrypt (on this device) and upload the page, then keep the result on the case.
  * - No page yet: a new key and a new page.
@@ -135,7 +146,9 @@ export async function createOrUpdate(c: CaseRecord, opts: CreateOrUpdateOptions)
   try {
     const say = cleanSayMap(opts.say);
     opts.onStep?.('building');
-    const built = await buildPatientPage(c, sp, { ...opts, say });
+    // The people of the shared case come from the roster this device keeps (a local read; none = the page simply has no team section).
+    const roster = opts.showTeam && opts.roster === undefined ? await loadRoster(c) : opts.roster;
+    const built = await buildPatientPage(c, sp, { ...opts, say, roster });
 
     const upload = async (key: CryptoKey) => {
       opts.onStep?.('encrypting');
@@ -195,6 +208,7 @@ export async function createOrUpdate(c: CaseRecord, opts: CreateOrUpdateOptions)
       say,
       ...(opts.teeth === false ? { teeth: false as const } : {}),
       ...(opts.showSpecialists ? { specialists: true as const } : {}),
+      ...(opts.showTeam ? { team: true as const } : {}),
       createdAt: existing && !linkChanged ? existing.createdAt : now,
       updatedAt: now,
       hash: built.hash,
@@ -246,7 +260,8 @@ export async function needsUpdate(c: CaseRecord, photos: readonly Pick<PhotoReco
   if (!page) return false;
   try {
     const wording = await loadPageWording(c);
-    return hashOfContent(contentFor(c, getSpecialty(c.specialty), wording, { ...page, showSpecialists: page.specialists === true }, photos, pageBrand())) !== page.hash;
+    const roster = page.team === true ? await loadRoster(c) : null;
+    return hashOfContent(contentFor(c, getSpecialty(c.specialty), wording, { ...page, showSpecialists: page.specialists === true, showTeam: page.team === true, roster }, photos, pageBrand())) !== page.hash;
   } catch {
     return false;
   }
@@ -257,5 +272,5 @@ export async function updateFromSaved(c: CaseRecord): Promise<PageResult> {
   const page = c.patientPage;
   if (!page) throw new Error('no_patient_page');
   const photos = await loadPagePhotos(c.id, page.photoIds);
-  return createOrUpdate(c, { lang: page.lang, photoIds: page.photoIds, showName: page.showName, say: page.say, ...(page.teeth === false ? { teeth: false as const } : {}), ...(page.specialists === true ? { showSpecialists: true } : {}), photos });
+  return createOrUpdate(c, { lang: page.lang, photoIds: page.photoIds, showName: page.showName, say: page.say, ...(page.teeth === false ? { teeth: false as const } : {}), ...(page.specialists === true ? { showSpecialists: true } : {}), ...(page.team === true ? { showTeam: true } : {}), photos });
 }

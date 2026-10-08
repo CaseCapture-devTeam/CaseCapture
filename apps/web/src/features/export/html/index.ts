@@ -7,6 +7,7 @@ import { shrinkDataUrl } from '@/features/photos/shrink';
 import { beforeAfterPhotos, catPhotos, type DeckContext } from '../context';
 import { patientSteps, referenceLines } from '../pptx/deck';
 import { journeyOutline } from '../journeyPlan';
+import { teamOutline } from '../teamPlan';
 import { stepPhotoGroups } from '../journeyPhotoPlan';
 import { ISTYLES, WEB_FONTS } from '../styles';
 import { buildCaseHTML } from './buildCaseHtml';
@@ -189,6 +190,9 @@ export async function caseHtmlData(ctx: DeckContext, opts: HtmlOptions = {}) {
     /** The journey (empty = not started, hidden, or the shared highlights page): its title and one row per stage. */
     journeyTitle: c.slides.titles.journey?.trim() || (patient ? ctx.L.yourJourney : ctx.L.journeyTitle),
     journey: journeyRows,
+    /** The treatment team (empty = not shared, no colleague, hidden, or a patient / highlights page): its title and one entry per dentist. */
+    teamTitle: c.slides.titles.team?.trim() || ctx.L.teamTitle,
+    team: brief || hidden.has('team') ? [] : teamOutline(ctx),
     /** The step photos of stages that are not in the journey section (empty when every stage is there, or there are none). */
     stepPhotos: stepPhotos.filter((g) => !inJourney.has(g.stageId)),
     stepPhotosTitle: c.slides.titles.journeyPhotos?.trim() || (patient ? ctx.L.yourJourneyPhotos : ctx.L.journeyPhotosTitle),
