@@ -8,6 +8,7 @@ import { resolveKind, type PhotoCategory } from '@/features/specialties/catalog'
 import { classify, correctedCategory, isGenericHint, nameHint } from './classifier';
 import { hashBlob } from './dhash';
 import { processInBackground } from './pipeline';
+import { assertReadable } from './health/guard';
 
 export const IMAGE_TYPES = /^image\/(jpeg|png|webp|gif|bmp|avif|heic|heif)$/i;
 
@@ -180,8 +181,15 @@ export async function reorderPhotos(ids: string[]) {
   });
 }
 
-/** Delete a photo for good. It leaves a tombstone so a restore or sync from another copy cannot bring it back. */
+/**
+ * Delete a photo for good. It leaves a tombstone so a restore or sync from another copy cannot bring it back (and its Google Drive copy
+ * is deleted). So it only happens while the photo can still be READ on this device: when the reader is stuck, an Undo could not put the
+ * photo back. Throws `PicturesUnreadableError` instead, and nothing changes.
+ */
 export async function deletePhoto(id: string) {
+  const row = await db.photos.get(id);
+  if (!row) return;
+  await assertReadable(row, { alsoWhenStuck: true });
   await db.transaction('rw', db.photos, db.cases, db.tombstones, async () => {
     const p = await db.photos.get(id);
     if (!p) return;
@@ -194,6 +202,8 @@ export async function deletePhoto(id: string) {
 
 /** Undo of `deletePhoto`: the photo comes back with a fresh stamp (newer than its tombstone, which is removed). */
 export async function restorePhoto(photo: PhotoRecord) {
+  // The pictures handed back are the copies held in memory: if the device cannot read them now, putting them back would store a broken photo.
+  await assertReadable(photo);
   await db.transaction('rw', db.photos, db.cases, db.tombstones, async () => {
     const now = Date.now();
     // Its Drive copy was deleted when the deletion was backed up: it must be uploaded again.

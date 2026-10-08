@@ -8,6 +8,7 @@ import { startKeyboardSafe } from './app/keyboardSafe';
 import { RadixDirection } from './app/RadixDirection';
 import { startAppUpdate } from './app/appUpdate';
 import { UpdateBanner } from './app/UpdateBanner';
+import { PhotoHealthBanner } from './features/photos/health/PhotoHealthBanner';
 import { AppShell } from './app/AppShell';
 import { loadUserState, resetUserState } from './app/userState';
 import { startSignOutReset } from './app/signOutReset';
@@ -126,6 +127,7 @@ function AppFrame() {
     <>
       <Outlet />
       <UpdateBanner />
+      <PhotoHealthBanner />
     </>
   );
 }
