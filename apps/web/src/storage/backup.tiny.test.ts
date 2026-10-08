@@ -12,7 +12,7 @@ vi.mock('@/features/sync/caseEvents', () => ({
   trackStatusChanged: vi.fn(),
 }));
 
-/** The display copy of a thumbnail (tiny, tinyType, tinyOf) is device-only: it is not in a .ccbackup file, and a file that names one is read without it. */
+/** The display copy of a thumbnail (the photoTiny table) is device-only: it is not in a .ccbackup file, and a file that names one is read without it. */
 
 const MARK = 'TINYMARKER';
 const bytes = (...n: number[]) => new Uint8Array(n) as unknown as Blob;
@@ -34,30 +34,24 @@ afterEach(async () => {
 });
 
 describe('.ccbackup and the display copy', () => {
-  it('an export holds no copy, in any of its files, and reads every photo row in small batches', async () => {
+  it('an export holds no copy, in any of its files, and no photoTiny table', async () => {
     const c = newCase({ id: 'case-a', updatedAt: 5000 });
     await db.cases.put(c);
+    await db.photos.bulkPut(Array.from({ length: 5 }, (_, i) => photo(c.id, i)));
     const tiny = new TextEncoder().encode(MARK).buffer as ArrayBuffer;
-    await db.photos.bulkPut(Array.from({ length: 95 }, (_, i) => ({ ...photo(c.id, i), tiny, tinyType: 'image/jpeg', tinyOf: '2:image/jpeg:4x3' })));
-    const stored = (await db.photos.get('case-a-p0'))!;
-    expect(stored.tinyOf).toBe('2:image/jpeg:4x3');
+    await db.photoTiny.bulkPut(Array.from({ length: 5 }, (_, i) => ({ id: `${c.id}-p${i}`, bytes: tiny, type: 'image/jpeg', of: '2:image/jpeg:4x3' })));
 
-    const toArray = vi.spyOn(db.photos, 'toArray');
     const file = await exportBackup();
-    expect(toArray).not.toHaveBeenCalled();
 
     const { default: JSZip } = await import('jszip');
     const zip = await JSZip.loadAsync(file);
     const names = Object.keys(zip.files).filter((f) => !zip.files[f]!.dir);
-    expect(names.filter((f) => f.endsWith('.bin'))).toHaveLength(190);
+    expect(names.filter((f) => f.endsWith('.bin'))).toHaveLength(10);
     for (const name of names) {
       const text = new TextDecoder().decode(await zip.file(name)!.async('uint8array'));
-      expect(text, name).not.toContain('tiny');
+      expect(text, name).not.toMatch(/tiny/i);
       expect(text, name).not.toContain(MARK);
     }
-    const meta = JSON.parse(await zip.file('photos.json')!.async('text')) as { id: string }[];
-    expect(meta).toHaveLength(95);
-    expect(meta.map((m) => m.id)).toEqual((await db.photos.toCollection().primaryKeys()) as string[]);
   });
 
   it('a file that names a copy anyway brings the photo in without it', async () => {
@@ -77,15 +71,17 @@ describe('.ccbackup and the display copy', () => {
     expect(Object.keys(row).filter((k) => k.startsWith('tiny'))).toEqual([]);
   });
 
-  it('importing over a photo that is here keeps the local copy of the same thumbnail', async () => {
+  it('importing over a photo that is here leaves its local copy alone', async () => {
     const c = newCase({ id: 'case-c', updatedAt: 6000 });
     await db.cases.put(c);
+    await db.photos.put(photo(c.id, 0));
     const tiny = new TextEncoder().encode(MARK).buffer as ArrayBuffer;
-    await db.photos.put({ ...photo(c.id, 0), tiny, tinyType: 'image/jpeg', tinyOf: '2:image/jpeg:4x3' });
+    await db.photoTiny.put({ id: 'case-c-p0', bytes: tiny, type: 'image/jpeg', of: '2:image/jpeg:4x3' });
     const file = await exportBackup();
     await importBackup(file);
-    const row = (await db.photos.get('case-c-p0'))!;
-    expect(row.tinyOf).toBe('2:image/jpeg:4x3');
-    expect(row.tiny?.byteLength).toBe(MARK.length);
+    const row = (await db.photoTiny.get('case-c-p0'))!;
+    expect(row.of).toBe('2:image/jpeg:4x3');
+    expect(row.bytes.byteLength).toBe(MARK.length);
+    expect(Object.keys((await db.photos.get('case-c-p0'))!).filter((k) => k.startsWith('tiny'))).toEqual([]);
   });
 });

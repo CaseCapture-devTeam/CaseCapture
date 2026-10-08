@@ -58,9 +58,6 @@ export async function readLibraryData(): Promise<LibraryData> {
   return { learned, pairs, corrections, templates, kv: kv.filter((row) => !isDeviceOnlyKey(row.key)) };
 }
 
-/** How many photo rows are read from the database at once while a backup file is made. */
-const BACKUP_PHOTO_BATCH = 40;
-
 /** The Drive bookkeeping of a case or photo (which Drive folder or file it lives in, when it was copied): only true for the device and the Drive account it was made on. */
 function withoutDriveBookkeeping<T extends { driveFolderId?: unknown; driveFileId?: unknown; driveSyncedAt?: unknown; driveSig?: unknown }>(row: T): T {
   const { driveFolderId: _a, driveFileId: _b, driveSyncedAt: _c, driveSig: _d, ...rest } = row;
@@ -90,13 +87,16 @@ async function buildBackup(opts: { onProgress?: (done: number, total: number) =>
   const { default: JSZip } = await import('jszip');
   const zip = new JSZip();
 
-  const [cases, snapshots, photoIds, tombstones, { learned, pairs, corrections, kv, templates }] = await Promise.all([
+  const [cases, snapshots, photos, tombstones, { learned, pairs, corrections, kv, templates }] = await Promise.all([
     db.cases.toArray(),
     db.snapshots.toArray(),
-    db.photos.toCollection().primaryKeys() as Promise<string[]>,
+    db.photos.toArray(),
     db.tombstones.toArray(),
     readLibraryData(),
   ]);
+
+  const stillPending = photos.filter((p) => p.pending).length;
+  if (stillPending > 0) throw new FullPhotosError('failed', stillPending);
 
   const manifest: Manifest = { app: 'casecapture', version: 1, exportedAt: Date.now() };
   zip.file('manifest.json', JSON.stringify(manifest));
@@ -110,24 +110,16 @@ async function buildBackup(opts: { onProgress?: (done: number, total: number) =>
   // The dentist's "also bin the Drive folder" choice belongs to this device and this moment: never written to a backup file.
   zip.file('tombstones.json', JSON.stringify(tombstones.map(({ trashDriveFolder: _choice, ...note }) => note)));
 
-  // The photo rows are read a few at a time (each row also holds the device-only display copy of its thumbnail, which never goes into the file).
-  const photoMeta: PhotoMeta[] = [];
-  const photosDir = zip.folder('photos')!;
-  let stillPending = 0;
-  for (let i = 0; i < photoIds.length; i += BACKUP_PHOTO_BATCH) {
-    for (const row of await db.photos.bulkGet(photoIds.slice(i, i + BACKUP_PHOTO_BATCH))) {
-      if (!row) continue;
-      if (row.pending) stillPending++;
-      const { blob, thumb, orig, ...meta } = withoutTiny(row);
-      photoMeta.push(withoutDriveBookkeeping(meta));
-      photosDir.file(`${row.id}.bin`, blob);
-      photosDir.file(`${row.id}.thumb.bin`, thumb);
-      // The untouched original of an edited photo (so it can be edited again or reset after a restore).
-      if (orig) photosDir.file(`${row.id}.orig.bin`, orig);
-    }
-  }
-  if (stillPending > 0) throw new FullPhotosError('failed', stillPending);
+  const photoMeta: PhotoMeta[] = photos.map(({ blob: _blob, thumb: _thumb, orig: _orig, ...meta }) => withoutDriveBookkeeping(meta));
   zip.file('photos.json', JSON.stringify(photoMeta));
+
+  const photosDir = zip.folder('photos')!;
+  for (const p of photos) {
+    photosDir.file(`${p.id}.bin`, p.blob);
+    photosDir.file(`${p.id}.thumb.bin`, p.thumb);
+    // The untouched original of an edited photo (so it can be edited again or reset after a restore).
+    if (p.orig) photosDir.file(`${p.id}.orig.bin`, p.orig);
+  }
 
   const blob = await zip.generateAsync({ type: 'blob' });
   void trackFeature('backup');
@@ -225,7 +217,7 @@ async function readBackup(file: Blob): Promise<{ cases: number }> {
     readJson<Tombstone[]>(zip, 'tombstones.json', []),
   ]);
   const cases = casesIn.map(withoutDriveBookkeeping);
-  // The device-only display copy of a thumbnail is never taken over from a file either (it would belong to another device's thumbnail).
+  // The device-only display copy of a thumbnail is never taken over from a file (it would belong to another device's thumbnail).
   const photoMeta = photoMetaIn.map((m) => withoutTiny(withoutDriveBookkeeping(m) as PhotoMeta & { tiny?: unknown; tinyType?: unknown; tinyOf?: unknown }) as PhotoMeta);
   // Sign-in keys and Drive bookkeeping of the device the file came from (older files kept them) are never taken over.
   const kv = kvIn.filter((row) => !isDeviceOnlyKey(row.key));

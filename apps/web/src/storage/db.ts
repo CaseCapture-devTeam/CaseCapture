@@ -147,6 +147,19 @@ export interface TeamOutboxRow {
   stageId?: string;
 }
 
+/**
+ * The display copy of one photo's thumbnail (`id` = the photo's id): a few KB of plain bytes, device-only (never exported, uploaded, hashed or shared).
+ * Chrome keeps every stored Blob as a separate file and on some tablets reading those files gets stuck; a plain-bytes row in its own table stays in the
+ * main database, so the screens can still draw the thumbnail. It lives apart from `photos` so no scan of the photos has to read it. `of` is
+ * what it was made from (`thumbKey` in features/photos/tiny.ts); a copy of another thumbnail is never shown. Filled by features/photos/tinyFill.ts.
+ */
+export interface PhotoTinyRow {
+  id: string;
+  bytes: ArrayBuffer;
+  type: string;
+  of: string;
+}
+
 export class CaseCaptureDB extends Dexie {
   cases!: EntityTable<CaseRecord, 'id'>;
   photos!: EntityTable<PhotoRecord, 'id'>;
@@ -162,6 +175,7 @@ export class CaseCaptureDB extends Dexie {
   teamCases!: EntityTable<TeamCaseRow, 'id'>;
   teamPhotos!: EntityTable<TeamPhotoRow, 'id'>;
   teamOutbox!: EntityTable<TeamOutboxRow, 'id'>;
+  photoTiny!: EntityTable<PhotoTinyRow, 'id'>;
 
   constructor(name = 'casecapture', opts?: { autoOpen?: boolean }) {
     super(name, opts);
@@ -208,6 +222,8 @@ export class CaseCaptureDB extends Dexie {
     // v6: team cases. Three new device-only tables (the decrypted cases and their rosters, the decrypted pictures, and the sealed entries waiting
     // for the network); nothing that already exists changes, so there is no upgrade step.
     this.version(6).stores({ teamCases: 'id', teamPhotos: 'id, teamCaseId', teamOutbox: 'id, teamCaseId' });
+    // v7: the display copy of each photo's thumbnail, in a table of its own (see PhotoTinyRow). Nothing that exists changes, so there is no upgrade step; it fills itself in the background.
+    this.version(7).stores({ photoTiny: 'id' });
   }
 }
 

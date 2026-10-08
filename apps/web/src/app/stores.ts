@@ -6,6 +6,7 @@ import { useContent } from '@/features/content/store';
 import { listSpecialties, resolveSpecialty } from '@/features/content/merge';
 import type { CaseRecord, OutputFormat, PhotoRecord } from '@/domain/types';
 import { getCase, listPhotos, saveCase, snapshot } from '@/features/cases/repo';
+import { withTiny } from '@/features/photos/tinyStore';
 import { ensureSyncId } from '@/features/sync/syncId';
 import type { DriveSyncMode } from '@/features/drive/fastCheck';
 import { DRIVE_EXPORT_FORMATS, normalizeDriveFormats } from '@/features/drive/exportFormats';
@@ -272,7 +273,8 @@ export const useEditor = create<EditorState>((set, get) => {
       if (get().c?.id === id) return;
       await get().flush();
       set({ loading: true, missing: false, c: null, photos: [], past: [], future: [] });
-      const [c, photos] = await Promise.all([getCase(id), listPhotos(id)]);
+      // The photos carry the small display copy of each thumbnail in memory (see withTiny); it is never written back.
+      const [c, photos] = await Promise.all([getCase(id), listPhotos(id).then(withTiny)]);
       if (!c) return set({ loading: false, missing: true });
       // Older cases get their anonymous sync id now, so the copy in memory always has the one saved in the database.
       c.syncId = await ensureSyncId(c);
@@ -326,7 +328,7 @@ export const useEditor = create<EditorState>((set, get) => {
 
     async refreshPhotos() {
       const c = get().c;
-      if (c) set({ photos: await listPhotos(c.id) });
+      if (c) set({ photos: await withTiny(await listPhotos(c.id)) });
     },
 
     async flush() {

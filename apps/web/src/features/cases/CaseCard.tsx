@@ -9,6 +9,7 @@ import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { db } from '@/storage/db';
 import { useRelativeTime } from '@/lib/hooks';
 import { thumbUrl, type ThumbSource } from '@/features/photos/thumbUrl';
+import { tinyOfPhoto } from '@/features/photos/tinyStore';
 import { Badge, IconButton, cx } from '@/ui/primitives';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import { Menu, type MenuItem } from '@/ui/overlays';
@@ -33,20 +34,14 @@ export interface Cover extends Partial<Omit<ThumbSource, 'thumb'>> {
   count: number;
 }
 
-/** Only what a card needs to draw a photo's thumbnail (the stored thumbnail and the small display copy kept inside the row), never the full image. */
-const coverOf = (p: PhotoRecord, count: number): Cover => ({
-  thumb: p.thumb,
-  w: p.w,
-  h: p.h,
-  ...(p.tiny ? { tiny: p.tiny, tinyType: p.tinyType, tinyOf: p.tinyOf } : {}),
-  count,
-});
+/** Only what a card needs to draw a photo's thumbnail (the stored thumbnail and its small display copy from the `photoTiny` table, one row), never the full image. */
+const coverOf = async (p: PhotoRecord, count: number): Promise<Cover> => ({ thumb: p.thumb, w: p.w, h: p.h, ...(await tinyOfPhoto(p.id)), count });
 
 export async function loadCover(caseId: string, heroId: string | null | undefined): Promise<Cover> {
   const count = await db.photos.where('caseId').equals(caseId).count();
   const hero = heroId ? await db.photos.get(heroId) : undefined;
   if (hero?.thumb) return coverOf(hero, count);
-  // A photo marked as cover wins, else the first one in use. Read one row at a time and stop at the cover (each row holds the small display copy too).
+  // A photo marked as cover wins, else the first one in use. Read one row at a time and stop at the cover.
   const found: { marked?: PhotoRecord; firstUsed?: PhotoRecord } = {};
   await db.photos
     .where('[caseId+order]')

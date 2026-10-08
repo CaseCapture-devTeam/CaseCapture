@@ -2,20 +2,24 @@ import { isBusy } from '@/app/busy';
 import { db as liveDb, type CaseCaptureDB } from '@/storage/db';
 import { useDrive } from '@/features/drive/store';
 import type { PhotoRecord } from '@/domain/types';
-import { TINY_ROW_MAX_BYTES, hasFreshTiny, isTinyKey, rowTextBytes, thumbKey } from './tiny';
+import { thumbKey } from './tiny';
 import { tinyFields, type TinyFields } from './tinyBuild';
 
 /**
- * The background filler of the display copy of every thumbnail (`PhotoRecord.tiny`, see tiny.ts). It finds photo rows with no copy, or a
- * copy of another thumbnail, and writes the three fields (and nothing else). It is NOT a change to the photo: `updatedAt`, the Drive
- * bookkeeping and the photo's signature are never touched, and the Drive engine ignores a write that holds only these fields (isDriveOnly).
+ * The background filler of the display copy of every thumbnail (the `photoTiny` table, see tiny.ts). It WRITES THAT TABLE ONLY: it never writes the
+ * `photos` table, so it is not a change of any photo (no `updatedAt`, no Drive bookkeeping, no Drive pass, no screen's query on photos runs again).
  *
- * It reads a thumbnail's bytes OUTSIDE any database transaction (waiting for a blob inside one would end the transaction), a few rows at a
- * time, and gives the app room between batches. It never throws into the app; a thumbnail it cannot read now is simply tried again later.
+ * Work is found from keys: the photos' primary keys against the `photoTiny` primary keys, a page at a time (a photo without a copy needs one, a copy
+ * without a photo is removed). The one case a key cannot show, a thumbnail that was REPLACED, is found through the Dexie hooks on `photos`
+ * (a creating, a deleting, or an updating that touches `thumb`/`w`/`h` queues that photo), and a copy of another thumbnail is never shown anyway.
+ * A thumbnail's bytes are read OUTSIDE any database transaction (waiting for a blob inside one would end it), a few rows at a time, with room for
+ * the app between batches. Never throws into the app; a thumbnail it cannot read now is simply tried again later.
  */
 
-/** Rows read per page / batch. */
+/** Rows read per batch. */
 export const FILL_PAGE = 20;
+/** Keys read per page when looking for work (keys are tiny). */
+export const FILL_KEY_PAGE = 200;
 /** After the app starts, and after photos are added or changed, wait this long (the browser must also be idle) before filling. */
 export const FILL_START_DELAY_MS = 4_000;
 export const FILL_DEBOUNCE_MS = 3_000;
@@ -30,10 +34,13 @@ const YIELD_MS = 25;
 export interface FillResult {
   /** Copies written. */
   filled: number;
-  /** Rows whose thumbnail could not be read (or drawn) just now: worth trying again later. */
+  /** Copies removed because their photo is gone. */
+  removed: number;
+  /** Photos whose thumbnail could not be read (or drawn) just now: worth trying again later. */
   skipped: string[];
-  /** The run stopped early (busy, restore running, stopped): the ids it had not reached (null for a sweep over every row). */
+  /** The run stopped early (busy, restore running, stopped). */
   paused: boolean;
+  /** The ids it had not reached (null for a sweep). */
   rest: string[] | null;
 }
 
@@ -47,72 +54,61 @@ export interface FillDeps {
   breathe: () => Promise<void>;
 }
 
-/** Is there anything to do for this row? (A row that is not a picture, or is too big for the copy, has nothing to do.) */
+/** Is there a picture to copy for this row? (A row that is not a picture has nothing to do.) */
 export function needsTiny(row: PhotoRecord): boolean {
-  if (!row.thumb || typeof (row.thumb as Blob).size !== 'number') return false;
-  if (hasFreshTiny(row)) return false;
-  return rowTextBytes(row) <= TINY_ROW_MAX_BYTES;
+  return !!row.thumb && typeof (row.thumb as Blob).size === 'number';
 }
 
 /**
- * One pass. `ids` null = every photo row of the database (paged by key, never all at once); otherwise just those rows.
- * Safe to call at any time: it only ever writes `tiny`, `tinyType` and `tinyOf`, and only when the thumbnail is still the one it read.
+ * One pass. `ids` null = a sweep over the keys of every photo and every copy (paged, never the rows); otherwise just those photos
+ * (made, refreshed when the copy belongs to another thumbnail, or removed when the photo is gone).
  */
 export async function fillTiny(deps: FillDeps, ids: readonly string[] | null): Promise<FillResult> {
   const { database } = deps;
-  const out: FillResult = { filled: 0, skipped: [], paused: false, rest: null };
+  const out: FillResult = { filled: 0, removed: 0, skipped: [], paused: false, rest: null };
   const halt = () => deps.stopped() || deps.paused();
 
-  interface Write {
-    id: string;
-    key: string;
-    fields: TinyFields;
-  }
-
-  /** Read a thumbnail and make its copy (no database write, no transaction). Null: nothing to do, or it could not be read now (then it is in `skipped`). */
-  async function prepare(row: PhotoRecord): Promise<Write | null> {
-    if (!needsTiny(row)) return null;
-    let fields: TinyFields | null;
-    try {
-      fields = await tinyFields(row);
-    } catch {
-      fields = null;
+  /** Read the thumbnails and make the copies (no database write, no transaction), then write the batch to `photoTiny` only. */
+  async function make(rows: readonly PhotoRecord[]): Promise<void> {
+    const writes: { id: string; key: string; fields: TinyFields }[] = [];
+    for (const row of rows) {
+      if (!needsTiny(row)) continue;
+      let fields: TinyFields | null;
+      try {
+        fields = await tinyFields(row);
+      } catch {
+        fields = null;
+      }
+      if (!fields) out.skipped.push(row.id);
+      else writes.push({ id: row.id, key: thumbKey(row), fields });
     }
-    if (!fields) {
-      out.skipped.push(row.id);
-      return null;
-    }
-    return { id: row.id, key: thumbKey(row), fields };
-  }
-
-  /**
-   * Write the copies of one batch in ONE short transaction (the screens are told about a batch once, not once per photo), each only if its
-   * thumbnail is still the one the copy was made from (it may have been replaced while the bytes were read). Only the three fields are written.
-   */
-  async function commit(writes: Write[]): Promise<void> {
     if (writes.length === 0) return;
     try {
-      await database.transaction('rw', database.photos, async () => {
-        for (const w of writes) {
-          const cur = await database.photos.get(w.id);
-          if (!cur || thumbKey(cur) !== w.key) continue;
-          await database.photos.update(w.id, { tiny: w.fields.tiny, tinyType: w.fields.tinyType, tinyOf: w.fields.tinyOf });
-          out.filled++;
-        }
+      // Only for photos whose thumbnail is still the one the copy was made from (it may have been replaced while the bytes were read).
+      const now = await database.photos.bulkGet(writes.map((w) => w.id));
+      const keep = writes.filter((w, i) => {
+        const cur = now[i];
+        return !!cur && thumbKey(cur) === w.key;
       });
+      if (keep.length === 0) return;
+      await database.photoTiny.bulkPut(keep.map((w) => ({ id: w.id, bytes: w.fields.tiny, type: w.fields.tinyType, of: w.fields.tinyOf })));
+      out.filled += keep.length;
     } catch {
-      /* a row is gone or the database is closing: nothing to do */
+      /* the database is closing or a row is gone: the next run starts again */
     }
   }
 
-  async function batch(rows: readonly (PhotoRecord | undefined)[]): Promise<void> {
-    const writes: Write[] = [];
-    for (const row of rows) {
-      if (!row) continue;
-      const w = await prepare(row);
-      if (w) writes.push(w);
+  /** Queued photos: gone ones lose their copy, the others get one when they have none or have one of another thumbnail. */
+  async function queued(batch: string[]): Promise<void> {
+    const rows = await database.photos.bulkGet(batch);
+    const gone = batch.filter((_, i) => !rows[i]);
+    if (gone.length) {
+      await database.photoTiny.bulkDelete(gone);
+      out.removed += gone.length;
     }
-    await commit(writes);
+    const present = rows.filter((r): r is PhotoRecord => !!r);
+    const copies = await database.photoTiny.bulkGet(present.map((r) => r.id));
+    await make(present.filter((r, i) => !(copies[i] && copies[i]!.of === thumbKey(r))));
   }
 
   try {
@@ -123,24 +119,54 @@ export async function fillTiny(deps: FillDeps, ids: readonly string[] | null): P
           out.rest = ids.slice(i) as string[];
           return out;
         }
-        const rows = await database.photos.bulkGet(ids.slice(i, i + FILL_PAGE) as string[]);
-        await batch(rows);
+        await queued(ids.slice(i, i + FILL_PAGE) as string[]);
         await deps.breathe();
       }
       return out;
     }
+
+    // 1. A photo without a copy: the photo keys of a page against the copy keys of the same key range.
     let after: string | undefined;
     for (;;) {
       if (halt()) {
         out.paused = true;
         return out;
       }
-      const rows = await (after === undefined ? database.photos.toCollection() : database.photos.where('id').above(after)).limit(FILL_PAGE).toArray();
-      if (rows.length === 0) return out;
-      await batch(rows);
-      after = rows[rows.length - 1]!.id;
+      const photoKeys = (await (after === undefined ? database.photos.toCollection() : database.photos.where('id').above(after)).limit(FILL_KEY_PAGE).primaryKeys()) as string[];
+      if (photoKeys.length === 0) break;
+      const have = new Set((await database.photoTiny.where('id').between(photoKeys[0]!, photoKeys[photoKeys.length - 1]!, true, true).primaryKeys()) as string[]);
+      const missing = photoKeys.filter((k) => !have.has(k));
+      for (let i = 0; i < missing.length; i += FILL_PAGE) {
+        if (halt()) {
+          out.paused = true;
+          return out;
+        }
+        await make((await database.photos.bulkGet(missing.slice(i, i + FILL_PAGE))).filter((r): r is PhotoRecord => !!r));
+        await deps.breathe();
+      }
+      after = photoKeys[photoKeys.length - 1];
       await deps.breathe();
     }
+
+    // 2. A copy without a photo (deleted photo, case deleted for good): removed.
+    let afterCopy: string | undefined;
+    for (;;) {
+      if (halt()) {
+        out.paused = true;
+        return out;
+      }
+      const copyKeys = (await (afterCopy === undefined ? database.photoTiny.toCollection() : database.photoTiny.where('id').above(afterCopy)).limit(FILL_KEY_PAGE).primaryKeys()) as string[];
+      if (copyKeys.length === 0) break;
+      const alive = new Set((await database.photos.where('id').anyOf(copyKeys).primaryKeys()) as string[]);
+      const orphans = copyKeys.filter((k) => !alive.has(k));
+      if (orphans.length) {
+        await database.photoTiny.bulkDelete(orphans);
+        out.removed += orphans.length;
+      }
+      afterCopy = copyKeys[copyKeys.length - 1];
+      await deps.breathe();
+    }
+    return out;
   } catch {
     // The database closed under us (sign-out) or could not be read: the next run starts again.
     out.paused = true;
@@ -279,18 +305,16 @@ export function createTinyFiller(opts: TinyFillerOptions = {}): TinyFiller {
     return run;
   }
 
-  // A photo that arrives or changes is looked at again soon. The filler's own write (only the copy's fields) must not start another round.
-  const onCreating = (primKey: unknown) => {
+  // A photo that arrives, goes, or gets another thumbnail is looked at soon. The filler writes only `photoTiny`, which these hooks (on `photos`) never see.
+  const queue = (primKey: unknown) => {
     if (stopped || typeof primKey !== 'string') return;
     dirty.add(primKey);
     schedule(debounce);
   };
+  const onCreating = (primKey: unknown) => queue(primKey);
+  const onDeleting = (primKey: unknown) => queue(primKey);
   const onUpdating = (mods: Record<string, unknown>, primKey: unknown) => {
-    if (stopped || typeof primKey !== 'string') return;
-    const keys = Object.keys(mods ?? {});
-    if (keys.length > 0 && keys.every(isTinyKey)) return;
-    dirty.add(primKey);
-    schedule(debounce);
+    if (Object.keys(mods ?? {}).some((k) => k === 'w' || k === 'h' || k === 'thumb' || k.startsWith('thumb.'))) queue(primKey);
   };
 
   return {
@@ -302,7 +326,7 @@ export function createTinyFiller(opts: TinyFillerOptions = {}): TinyFiller {
       retryDelay = retryBase;
       tries.clear();
       const table = database.photos as unknown as { hook: (event: string, fn?: (...a: never[]) => void) => { unsubscribe: (fn: (...a: never[]) => void) => void } };
-      for (const [kind, fn] of [['creating', onCreating], ['updating', onUpdating]] as const) {
+      for (const [kind, fn] of [['creating', onCreating], ['updating', onUpdating], ['deleting', onDeleting]] as const) {
         try {
           table.hook(kind, fn as (...a: never[]) => void);
           unsubs.push(() => table.hook(kind).unsubscribe(fn as (...a: never[]) => void));

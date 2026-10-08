@@ -323,11 +323,10 @@ export interface PhotoRecord {
   /** The thumbnail was not in Google Drive when this photo was restored: `thumb` is a neutral placeholder, to be fetched again later. Never uploaded. */
   thumbPlaceholder?: boolean;
   /**
-   * DEVICE-ONLY display copy of the thumbnail, kept as plain bytes INSIDE this row (a few KB, never a Blob). Chrome keeps every stored Blob
-   * as a separate file, and on some tablets reading those files gets stuck (every picture shows broken until a restart); a row this small
-   * stays in the main database, so the screens can still draw the thumbnail. Filled in the background (features/photos/tinyFill.ts), shown by
-   * `thumbUrl`. It is never part of the photo's identity and never leaves the device: it is not uploaded, exported, hashed, shared or
-   * published (see `withoutTiny`). `thumb` itself is unchanged.
+   * IN-MEMORY ONLY: the device-only display copy of the thumbnail (plain bytes, not a Blob), attached to a photo loaded for a screen by `withTiny`
+   * (features/photos/tinyStore.ts) from the `photoTiny` table. Chrome keeps every stored Blob as a separate file and on some tablets reading those
+   * files gets stuck; the copy lets the screens still draw the thumbnail (`thumbUrl`). It is NEVER stored in the `photos` table (strip it with
+   * `withoutTiny` before any write) and never leaves the device. `thumb` itself is unchanged.
    */
   tiny?: ArrayBuffer;
   /** The mime type of `tiny`. */

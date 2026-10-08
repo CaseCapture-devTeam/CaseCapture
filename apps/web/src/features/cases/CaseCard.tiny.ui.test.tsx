@@ -51,7 +51,8 @@ const row = (caseId: string, over: Partial<PhotoRecord> = {}): PhotoRecord => {
   const base = { id: `${caseId}-p0`, caseId, name: 'p0.jpg', category: 'extraoral', order: 0, cover: false, w: 4, h: 3, blob: pic(900), thumb: pic(2000), mime: 'image/jpeg', createdAt: 1, updatedAt: 1 };
   return { ...base, ...over };
 };
-const withCopy = (p: PhotoRecord): PhotoRecord => ({ ...p, tiny: new ArrayBuffer(300), tinyType: 'image/jpeg', tinyOf: thumbKey(p) });
+/** The small display copy of a photo, kept in its own table. */
+const putCopy = (p: PhotoRecord, of = thumbKey(p)) => db.photoTiny.put({ id: p.id, bytes: new ArrayBuffer(300), type: 'image/jpeg', of });
 
 describe('the cover picture of a case card', () => {
   for (const [name, el] of [
@@ -62,7 +63,9 @@ describe('the cover picture of a case card', () => {
       URL.createObjectURL = vi.fn((b: Blob) => `blob:${b.size}`);
       const c = blankCase(getSpecialty('endo'));
       await db.cases.add(c);
-      await db.photos.put(withCopy(row(c.id)));
+      const p = row(c.id);
+      await db.photos.put(p);
+      await putCopy(p);
       await show(el(c));
       expect(host!.querySelector('img')?.getAttribute('src')).toBe('blob:300');
     });
@@ -76,17 +79,32 @@ describe('the cover picture of a case card', () => {
       await act(async () => root?.unmount());
       host?.remove();
       // a copy of a thumbnail that has since been replaced is not used
-      await db.photos.put({ ...withCopy(row(c.id)), tinyOf: '1:image/jpeg:4x3' });
+      await putCopy(row(c.id), '1:image/jpeg:4x3');
       await show(el(c));
       expect(host!.querySelector('img')?.getAttribute('src')).toBe('blob:2000');
     });
   }
 
+  it('a card already on screen picks up the copy when the background filler makes it', async () => {
+    URL.createObjectURL = vi.fn((b: Blob) => `blob:${b.size}`);
+    const c = blankCase(getSpecialty('endo'));
+    await db.cases.add(c);
+    const p = row(c.id);
+    await db.photos.put(p);
+    await show(<CaseCard c={c} actions={actions} />);
+    expect(host!.querySelector('img')?.getAttribute('src')).toBe('blob:2000');
+    await putCopy(p);
+    await act(async () => void (await new Promise((r) => setTimeout(r, 100))));
+    expect(host!.querySelector('img')?.getAttribute('src')).toBe('blob:300');
+  });
+
   it('a chosen hero photo is drawn from its copy too', async () => {
     URL.createObjectURL = vi.fn((b: Blob) => `blob:${b.size}`);
     const c = { ...blankCase(getSpecialty('endo')), heroId: 'hero' };
     await db.cases.add(c);
-    await db.photos.bulkPut([row(c.id), withCopy(row(c.id, { id: 'hero', order: 1, thumb: pic(1500) }))]);
+    const hero = row(c.id, { id: 'hero', order: 1, thumb: pic(1500) });
+    await db.photos.bulkPut([row(c.id), hero]);
+    await putCopy(hero);
     await show(<CaseCard c={c} actions={actions} />);
     expect(host!.querySelector('img')?.getAttribute('src')).toBe('blob:300');
   });

@@ -74,7 +74,7 @@ describe('makeTiny: the display copy of a thumbnail', () => {
   });
 });
 
-describe('tinyFields: what is stored in the photo row', () => {
+describe('tinyFields: what is stored in the photoTiny table', () => {
   it('the bytes, their type and what they were made from', async () => {
     const r = row();
     const f = await tinyFields(r);
@@ -86,17 +86,5 @@ describe('tinyFields: what is stored in the photo row', () => {
   it('the placeholder thumbnail gets a copy like any other (it is tiny)', async () => {
     const f = await tinyFields(row({ thumbPlaceholder: true, thumb: blobOf(300, 'image/png'), pending: true }));
     expect(f?.tiny.byteLength).toBe(300);
-  });
-
-  it('a row whose own text and numbers are already big is left as it is', async () => {
-    expect(await tinyFields(row({ features: Array.from({ length: 2500 }, (_, i) => i + 0.123456789) }))).toBeNull();
-    expect(await tinyFields(row({ features: Array.from({ length: 12 }, (_, i) => i / 7) }))).not.toBeNull();
-  });
-
-  it('the total size of a row with a copy stays far below 60 KB (budget 40 KB + 12 KB of text)', async () => {
-    const r = row({ thumb: blobOf(TINY_MAX_BYTES), name: 'x'.repeat(200), features: Array.from({ length: 200 }, () => 0.123456789) });
-    const f = await tinyFields(r);
-    const { blob: _b, thumb: _t, ...text } = r;
-    expect(f!.tiny.byteLength + JSON.stringify({ ...text, ...f, tiny: undefined }).length).toBeLessThan(54 * 1024);
   });
 });

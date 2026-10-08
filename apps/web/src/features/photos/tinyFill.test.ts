@@ -1,4 +1,3 @@
-import Dexie, { liveQuery } from 'dexie';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getSpecialty } from '@/app/stores';
 import { beginBusy, resetBusy } from '@/app/busy';
@@ -24,14 +23,15 @@ const fake = vi.hoisted(() => ({
 vi.mock('./tinyBuild', () => fake);
 
 import { tinyFields } from './tinyBuild';
-import { FILL_PAGE, createTinyFiller, fillTiny, needsTiny, type FillDeps } from './tinyFill';
-import { TINY_KEYS, hasFreshTiny, thumbKey } from './tiny';
+import { FILL_KEY_PAGE, FILL_PAGE, createTinyFiller, fillTiny, needsTiny, type FillDeps } from './tinyFill';
+import { thumbKey } from './tiny';
 
 const blobOf = (size: number, fill = 7, type = 'image/jpeg') => ({ size, type, fill }) as unknown as Blob;
 const photo = (caseId: string, n: number, over: Partial<PhotoRecord> = {}): PhotoRecord => ({
-  id: `${caseId}-p${n}`, caseId, name: `p${n}.jpg`, category: 'extraoral', order: n, cover: false, w: 40, h: 30,
-  blob: blobOf(500), thumb: blobOf(2000 + n, n + 1), mime: 'image/jpeg', createdAt: 1000 + n, updatedAt: 1000 + n, hash: `${n}`.repeat(16), ...over,
+  id: `${caseId}-p${String(n).padStart(4, '0')}`, caseId, name: `p${n}.jpg`, category: 'extraoral', order: n, cover: false, w: 40, h: 30,
+  blob: blobOf(500), thumb: blobOf(2000 + n, (n % 200) + 1), mime: 'image/jpeg', createdAt: 1000 + n, updatedAt: 1000 + n, hash: `${n % 10}`.repeat(16), ...over,
 });
+const pid = (c: string, n: number) => `${c}-p${String(n).padStart(4, '0')}`;
 
 let userId: string;
 let n = 0;
@@ -49,7 +49,8 @@ afterEach(async () => {
 });
 
 const deps = (over: Partial<FillDeps> = {}): FillDeps => ({ database: db, paused: () => false, stopped: () => false, breathe: async () => undefined, ...over });
-const rows = async () => db.photos.toArray();
+const copies = async () => db.photoTiny.toArray();
+const copy = async (id: string) => db.photoTiny.get(id);
 const nowhere = (fn: () => void) => {
   const h = setTimeout(fn, 0);
   return () => clearTimeout(h);
@@ -57,77 +58,64 @@ const nowhere = (fn: () => void) => {
 const fillerFor = (over: Parameters<typeof createTinyFiller>[0] = {}) => createTinyFiller({ startDelayMs: 5, debounceMs: 5, pausedRetryMs: 5, retryBaseMs: 5, breatheMs: 0, idle: nowhere, ...over });
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-describe('fillTiny: the pass', () => {
-  it("fills the photos that have no copy, with the thumbnail's own bytes", async () => {
+describe('fillTiny: the sweep', () => {
+  it("makes a copy for every photo that has none, with the thumbnail's own bytes, in the photoTiny table", async () => {
     await db.photos.bulkPut([photo('c1', 0), photo('c1', 1)]);
     const r = await fillTiny(deps(), null);
-    expect(r).toMatchObject({ filled: 2, skipped: [], paused: false });
-    for (const p of await rows()) {
-      expect(hasFreshTiny(p)).toBe(true);
-      expect(p.tiny!.byteLength).toBe(p.thumb.size);
-      expect(new Uint8Array(p.tiny!)[0]).toBe(Number(p.id.at(-1)) + 1);
-      expect(p.tinyType).toBe('image/jpeg');
-      expect(p.tinyOf).toBe(thumbKey(p));
+    expect(r).toMatchObject({ filled: 2, removed: 0, skipped: [], paused: false });
+    const rows = await copies();
+    expect(rows.map((x) => x.id)).toEqual([pid('c1', 0), pid('c1', 1)]);
+    for (const [i, row] of rows.entries()) {
+      expect(row.bytes.byteLength).toBe(2000 + i);
+      expect(new Uint8Array(row.bytes)[0]).toBe(i + 1);
+      expect(row.type).toBe('image/jpeg');
+      expect(row.of).toBe(thumbKey((await db.photos.get(row.id))!));
     }
   });
 
-  it('refreshes a copy of another thumbnail and leaves a fresh one alone (not even a write)', async () => {
-    await db.photos.bulkPut([photo('c1', 0), photo('c1', 1)]);
+  it('works from keys: with every copy in place it reads no photo row and no copy row, and writes nothing', async () => {
+    await db.photos.bulkPut(Array.from({ length: 30 }, (_, i) => photo('c1', i)));
     await fillTiny(deps(), null);
-    const fresh = (await db.photos.get('c1-p0'))!;
-    // p1's thumbnail is replaced by a different one (the row still holds the old copy)
-    await db.photos.update('c1-p1', { thumb: blobOf(3100, 99) });
-    expect(hasFreshTiny((await db.photos.get('c1-p1'))!)).toBe(false);
+    let reads = 0;
     let writes = 0;
-    const count = () => void writes++;
-    db.photos.hook('updating', count);
+    const reading = (o: unknown) => {
+      reads++;
+      return o;
+    };
+    const writing = () => void writes++;
+    db.photos.hook('reading', reading);
+    db.photoTiny.hook('reading', reading);
+    db.photoTiny.hook('creating', writing);
+    db.photoTiny.hook('updating', writing);
+    db.photoTiny.hook('deleting', writing);
     const r = await fillTiny(deps(), null);
-    db.photos.hook('updating').unsubscribe(count);
-    expect(r.filled).toBe(1);
-    expect(writes).toBe(1);
-    const p1 = (await db.photos.get('c1-p1'))!;
-    expect(p1.tiny!.byteLength).toBe(3100);
-    expect(new Uint8Array(p1.tiny!)[0]).toBe(99);
-    expect((await db.photos.get('c1-p0'))!.tinyOf).toBe(fresh.tinyOf);
+    db.photos.hook('reading').unsubscribe(reading);
+    db.photoTiny.hook('reading').unsubscribe(reading);
+    db.photoTiny.hook('creating').unsubscribe(writing);
+    db.photoTiny.hook('updating').unsubscribe(writing);
+    db.photoTiny.hook('deleting').unsubscribe(writing);
+    expect(r).toMatchObject({ filled: 0, removed: 0 });
+    expect(reads).toBe(0);
+    expect(writes).toBe(0);
   });
 
-  it('does not write the copy over a thumbnail that was replaced while its bytes were being read', async () => {
-    await db.photos.put(photo('c1', 0));
-    const original = vi.mocked(tinyFields).getMockImplementation()!;
-    vi.mocked(tinyFields).mockImplementationOnce(async (row) => {
-      const f = await original(row);
-      await db.photos.update(row.id, { thumb: blobOf(4000, 55) }); // the dentist edited the picture meanwhile
-      return f;
-    });
-    const r = await fillTiny(deps(), null);
-    expect(r.filled).toBe(0);
-    expect((await db.photos.get('c1-p0'))!.tiny).toBeUndefined();
-    // the next pass makes the right one
-    await fillTiny(deps(), null);
-    expect((await db.photos.get('c1-p0'))!.tiny!.byteLength).toBe(4000);
-  });
-
-  it('skips a thumbnail that cannot be read now, records nothing, and gets it on a later pass', async () => {
+  it('removes a copy whose photo is gone (and only that one)', async () => {
     await db.photos.bulkPut([photo('c1', 0), photo('c1', 1)]);
-    vi.mocked(tinyFields).mockImplementationOnce(async () => null);
+    await fillTiny(deps(), null);
+    await db.photos.delete(pid('c1', 0));
+    await db.photoTiny.put({ id: 'never-existed', bytes: new ArrayBuffer(3), type: 'image/jpeg', of: 'x' });
     const r = await fillTiny(deps(), null);
-    expect(r.filled).toBe(1);
-    expect(r.skipped).toEqual(['c1-p0']);
-    const p0 = (await db.photos.get('c1-p0'))!;
-    expect(Object.keys(p0).filter((k) => k.startsWith('tiny'))).toEqual([]);
-    expect(Object.keys(p0).some((k) => /fail|skip|error/i.test(k))).toBe(false);
-    const again = await fillTiny(deps(), r.skipped);
-    expect(again.filled).toBe(1);
-    expect(hasFreshTiny((await db.photos.get('c1-p0'))!)).toBe(true);
+    expect(r.removed).toBe(2);
+    expect((await copies()).map((x) => x.id)).toEqual([pid('c1', 1)]);
   });
 
-  it('never loads every row at once: it pages by key and gives the app room between pages', async () => {
-    const total = FILL_PAGE * 3 + 5;
+  it('pages by keys across many photos and gives the app room between pages', async () => {
+    const total = FILL_KEY_PAGE * 2 + 30;
     await db.photos.bulkPut(Array.from({ length: total }, (_, i) => photo('c1', i)));
     let breaths = 0;
-    let biggestRead = 0;
     let readNow = 0;
-    const reading = (o: PhotoRecord) => {
+    let biggest = 0;
+    const reading = (o: unknown) => {
       readNow++;
       return o;
     };
@@ -137,7 +125,7 @@ describe('fillTiny: the pass', () => {
       deps({
         breathe: async () => {
           breaths++;
-          biggestRead = Math.max(biggestRead, readNow);
+          biggest = Math.max(biggest, readNow);
           readNow = 0;
         },
       }),
@@ -145,51 +133,86 @@ describe('fillTiny: the pass', () => {
     );
     db.photos.hook('reading').unsubscribe(reading);
     expect(r.filled).toBe(total);
-    expect(breaths).toBe(4);
+    expect(await db.photoTiny.count()).toBe(total);
     expect(toArray).not.toHaveBeenCalled();
-    expect(biggestRead).toBeLessThanOrEqual(FILL_PAGE * 3); // a page, plus each row looked at again where its copy is written
-    expect((await rows()).every(hasFreshTiny)).toBe(true);
+    expect(breaths).toBeGreaterThan(total / FILL_PAGE);
+    expect(biggest).toBeLessThanOrEqual(FILL_PAGE * 2); // a batch of rows, and the same rows looked at again right before their copies are written
   });
 
-  it('writes a page of copies in one go: a card on screen is told once per page, not once per photo', async () => {
-    await db.photos.bulkPut(Array.from({ length: FILL_PAGE }, (_, i) => photo('c1', i)).concat([photo('c2', 0)]));
-    let runs = 0;
-    const sub = liveQuery(async () => {
-      runs++;
-      return db.photos.where('[caseId+order]').between(['c1', Dexie.minKey], ['c1', Dexie.maxKey]).limit(24).toArray();
-    }).subscribe({ next: () => undefined });
-    await wait(50);
-    const first = runs;
+  it('skips a thumbnail that cannot be read now, records nothing, and gets it on a later pass', async () => {
+    await db.photos.bulkPut([photo('c1', 0), photo('c1', 1)]);
+    vi.mocked(tinyFields).mockImplementationOnce(async () => null);
+    const r = await fillTiny(deps(), null);
+    expect(r.filled).toBe(1);
+    expect(r.skipped).toEqual([pid('c1', 0)]);
+    expect(await copy(pid('c1', 0))).toBeUndefined();
+    expect(Object.keys((await db.photos.get(pid('c1', 0)))!).some((k) => /tiny|fail|skip|error/i.test(k))).toBe(false);
+    const again = await fillTiny(deps(), r.skipped);
+    expect(again.filled).toBe(1);
+    expect(await copy(pid('c1', 0))).toBeDefined();
+  });
+
+  it('does not write a copy over a thumbnail that was replaced while its bytes were being read', async () => {
+    await db.photos.put(photo('c1', 0));
+    const original = vi.mocked(tinyFields).getMockImplementation()!;
+    vi.mocked(tinyFields).mockImplementationOnce(async (row) => {
+      const f = await original(row);
+      await db.photos.update((row as PhotoRecord).id, { thumb: blobOf(4000, 55) });
+      return f;
+    });
+    const r = await fillTiny(deps(), null);
+    expect(r.filled).toBe(0);
+    expect(await copy(pid('c1', 0))).toBeUndefined();
     await fillTiny(deps(), null);
-    await wait(80);
-    sub.unsubscribe();
-    expect(runs - first).toBeLessThanOrEqual(2);
-  });
-
-  it('a row that is not a picture (nothing to read) or too heavy in its own fields has nothing to do', () => {
-    expect(needsTiny({ ...photo('c1', 0), thumb: { thumb: true } as unknown as Blob })).toBe(false);
-    expect(needsTiny(photo('c1', 0, { features: Array.from({ length: 3000 }, (_, i) => i + 0.123456) }))).toBe(false);
-    expect(needsTiny(photo('c1', 0))).toBe(true);
+    expect((await copy(pid('c1', 0)))!.bytes.byteLength).toBe(4000);
   });
 
   it('stops part-way when told to (sign-out) and says it did not finish', async () => {
-    await db.photos.bulkPut(Array.from({ length: FILL_PAGE * 2 }, (_, i) => photo('c1', i)));
+    await db.photos.bulkPut(Array.from({ length: FILL_PAGE * 3 }, (_, i) => photo('c1', i)));
     let pages = 0;
-    const r = await fillTiny(deps({ stopped: () => pages >= 1, breathe: async () => void pages++ }), null);
+    const r = await fillTiny(deps({ stopped: () => pages >= 2, breathe: async () => void pages++ }), null);
     expect(r.paused).toBe(true);
-    expect((await rows()).filter(hasFreshTiny)).toHaveLength(FILL_PAGE);
+    expect(await db.photoTiny.count()).toBeLessThan(FILL_PAGE * 3);
   });
 
-  it('only the three fields are ever added to a row', async () => {
-    await db.photos.put(photo('c1', 0));
-    const before = (await db.photos.get('c1-p0'))!;
-    await fillTiny(deps(), null);
-    const after = (await db.photos.get('c1-p0'))!;
-    expect(Object.keys(after).filter((k) => !(k in before)).sort()).toEqual([...TINY_KEYS].sort());
+  it('a row that is not a picture has nothing to do', () => {
+    expect(needsTiny({ ...photo('c1', 0), thumb: undefined as unknown as Blob })).toBe(false);
+    expect(needsTiny({ ...photo('c1', 0), thumb: { thumb: true } as unknown as Blob })).toBe(false);
+    expect(needsTiny(photo('c1', 0))).toBe(true);
   });
 });
 
-describe('it is not a change of the photo', () => {
+describe('fillTiny: named photos', () => {
+  it('refreshes a copy of another thumbnail, makes a missing one, removes the one of a deleted photo, and leaves a fresh one alone (not even a write)', async () => {
+    await db.photos.bulkPut([photo('c1', 0), photo('c1', 1), photo('c1', 2), photo('c1', 3)]);
+    await fillTiny(deps(), null);
+    // 1 gets another thumbnail, 2 loses its copy, 3 is deleted
+    await db.photos.update(pid('c1', 1), { thumb: blobOf(3100, 99) });
+    await db.photoTiny.delete(pid('c1', 2));
+    await db.photos.delete(pid('c1', 3));
+    let writes: string[] = [];
+    const log = (k: string) => (id: string) => void writes.push(`${k}:${id}`);
+    const c = log('creating');
+    const u = (_m: unknown, id: string) => void writes.push(`updating:${id}`);
+    const d = log('deleting');
+    db.photoTiny.hook('creating', c as never);
+    db.photoTiny.hook('updating', u as never);
+    db.photoTiny.hook('deleting', d as never);
+    const r = await fillTiny(deps(), [pid('c1', 0), pid('c1', 1), pid('c1', 2), pid('c1', 3)]);
+    db.photoTiny.hook('creating').unsubscribe(c as never);
+    db.photoTiny.hook('updating').unsubscribe(u as never);
+    db.photoTiny.hook('deleting').unsubscribe(d as never);
+    expect(r).toMatchObject({ filled: 2, removed: 1 });
+    writes = writes.sort();
+    expect(writes).toEqual([`creating:${pid('c1', 2)}`, `deleting:${pid('c1', 3)}`, `updating:${pid('c1', 1)}`]);
+    const p1 = (await copy(pid('c1', 1)))!;
+    expect(p1.bytes.byteLength).toBe(3100);
+    expect(new Uint8Array(p1.bytes)[0]).toBe(99);
+    expect(p1.of).toBe(thumbKey((await db.photos.get(pid('c1', 1)))!));
+  });
+});
+
+describe('it is not a change of any photo', () => {
   async function synced() {
     const c = { ...blankCase(getSpecialty('endo')), id: 'c1', updatedAt: 5000, createdAt: 1, driveSyncedAt: 5000, driveFolderId: 'dir' };
     await db.cases.put(c);
@@ -197,21 +220,36 @@ describe('it is not a change of the photo', () => {
     return c;
   }
 
-  it("updatedAt, the case, the Drive stamps, photoSignature and an export's fingerprint stay exactly as they were", async () => {
+  it('the photo rows are deep-equal before and after, and the case, photoSignature and an export fingerprint are unchanged', async () => {
     const c = await synced();
-    const before = await rows();
+    const before = await db.photos.toArray();
     const fp = fingerprintOf(c, before);
     const sigs = before.map((p) => photoSignature(p));
-    await fillTiny(deps(), null);
-    const after = await rows();
-    expect(after.every(hasFreshTiny)).toBe(true);
-    for (const [i, p] of after.entries()) {
-      const { tiny: _a, tinyType: _b, tinyOf: _c, ...rest } = p;
-      expect(rest).toEqual(before[i]);
-      expect(photoSignature(p)).toBe(sigs[i]);
-    }
+    const r = await fillTiny(deps(), null);
+    expect(r.filled).toBe(2);
+    const after = await db.photos.toArray();
+    expect(after).toEqual(before);
+    expect(after.map((p) => photoSignature(p))).toEqual(sigs);
     expect(fingerprintOf((await db.cases.get('c1'))!, after)).toBe(fp);
     expect(await db.cases.get('c1')).toEqual(c);
+  });
+
+  it('writes the photos table not at all: no hook on it fires during a fill', async () => {
+    await synced();
+    const seen: string[] = [];
+    const note = (k: string) => () => void seen.push(k);
+    const c = note('creating');
+    const u = note('updating');
+    const d = note('deleting');
+    db.photos.hook('creating', c);
+    db.photos.hook('updating', u);
+    db.photos.hook('deleting', d);
+    await fillTiny(deps(), null);
+    await fillTiny(deps(), [pid('c1', 0)]);
+    db.photos.hook('creating').unsubscribe(c);
+    db.photos.hook('updating').unsubscribe(u);
+    db.photos.hook('deleting').unsubscribe(d);
+    expect(seen).toEqual([]);
   });
 
   it('the Drive engine sees nothing to back up and schedules nothing when the filler writes', async () => {
@@ -241,39 +279,36 @@ describe('it is not a change of the photo', () => {
     expect(timers.map((t) => t.ms)).toEqual([]);
     expect(statuses.at(-1)?.pending).toBe(1);
     // ...while a real change right after still does (the hook is on and looking)
-    await db.photos.update('c1-p0', { category: 'intraoral' });
+    await db.photos.update(pid('c1', 0), { category: 'intraoral' });
     expect(timers.some((t) => t.ms === AFTER_ACTIVITY_MS)).toBe(true);
     engine.stop();
   });
 });
 
 describe('the running filler', () => {
-  it('fills what is there after the start delay, and again soon after a photo is added or changed', async () => {
+  it('fills what is there after the start delay, and again soon after a photo is added, gets another thumbnail, or is deleted', async () => {
     await db.photos.put(photo('c1', 0));
     const f = fillerFor();
     f.start();
-    await vi.waitFor(async () => expect(hasFreshTiny((await db.photos.get('c1-p0'))!)).toBe(true));
+    await vi.waitFor(async () => expect(await copy(pid('c1', 0))).toBeDefined());
     await db.photos.put(photo('c1', 1)); // a photo arrives (restore, import, composite...)
-    await vi.waitFor(async () => expect(hasFreshTiny((await db.photos.get('c1-p1'))!)).toBe(true));
-    await db.photos.update('c1-p1', { thumb: blobOf(2500, 3) }); // a thumbnail replaced
-    await vi.waitFor(async () => expect((await db.photos.get('c1-p1'))!.tiny!.byteLength).toBe(2500));
+    await vi.waitFor(async () => expect(await copy(pid('c1', 1))).toBeDefined());
+    await db.photos.update(pid('c1', 1), { thumb: blobOf(2500, 3) }); // a thumbnail replaced
+    await vi.waitFor(async () => expect((await copy(pid('c1', 1)))!.bytes.byteLength).toBe(2500));
+    await db.photos.delete(pid('c1', 0)); // a photo deleted (or a case deleted for good)
+    await vi.waitFor(async () => expect(await copy(pid('c1', 0))).toBeUndefined());
     f.stop();
   });
 
-  it('its own writes do not start another round, and a rename or reorder does not make it work again', async () => {
+  it('a rename, a move or a reorder does not make it work again, and its own writes do not start another round', async () => {
     await db.photos.put(photo('c1', 0));
     const f = fillerFor();
     f.start();
-    await vi.waitFor(async () => expect(hasFreshTiny((await db.photos.get('c1-p0'))!)).toBe(true));
+    await vi.waitFor(async () => expect(await copy(pid('c1', 0))).toBeDefined());
     await wait(80);
     vi.mocked(tinyFields).mockClear();
-    await wait(80);
-    expect(tinyFields).not.toHaveBeenCalled();
-    const row = (await db.photos.get('c1-p0'))!;
-    await db.photos.put({ ...row, name: 'renamed.jpg', order: 3, updatedAt: 9999 });
-    await wait(80);
-    // it looked at the row (it changed) but found the copy still belongs to the same thumbnail: nothing was made again
-    expect(hasFreshTiny((await db.photos.get('c1-p0'))!)).toBe(true);
+    await db.photos.update(pid('c1', 0), { name: 'renamed.jpg', order: 3, category: 'intraoral', updatedAt: 9999 });
+    await wait(120);
     expect(tinyFields).not.toHaveBeenCalled();
     f.stop();
   });
@@ -284,10 +319,10 @@ describe('the running filler', () => {
     const f = fillerFor();
     f.start();
     await wait(80);
-    expect((await db.photos.get('c1-p0'))!.tiny).toBeUndefined();
+    expect(await copy(pid('c1', 0))).toBeUndefined();
     expect(await f.runNow()).toBeNull();
     end();
-    await vi.waitFor(async () => expect(hasFreshTiny((await db.photos.get('c1-p0'))!)).toBe(true));
+    await vi.waitFor(async () => expect(await copy(pid('c1', 0))).toBeDefined());
     f.stop();
 
     await db.photos.put(photo('c1', 1));
@@ -295,11 +330,11 @@ describe('the running filler', () => {
     const g = fillerFor();
     g.start();
     await wait(80);
-    expect((await db.photos.get('c1-p1'))!.tiny).toBeUndefined();
+    expect(await copy(pid('c1', 1))).toBeUndefined();
     useDrive.setState({ status: 'idle', restoreWanted: true });
     expect(await g.runNow()).toBeNull();
     useDrive.setState({ restoreWanted: false });
-    await vi.waitFor(async () => expect(hasFreshTiny((await db.photos.get('c1-p1'))!)).toBe(true));
+    await vi.waitFor(async () => expect(await copy(pid('c1', 1))).toBeDefined());
     g.stop();
   });
 
@@ -308,7 +343,7 @@ describe('the running filler', () => {
     vi.mocked(tinyFields).mockResolvedValueOnce(null).mockResolvedValueOnce(null);
     const f = fillerFor();
     f.start();
-    await vi.waitFor(async () => expect(hasFreshTiny((await db.photos.get('c1-p0'))!)).toBe(true), { timeout: 3000 });
+    await vi.waitFor(async () => expect(await copy(pid('c1', 0))).toBeDefined(), { timeout: 3000 });
     expect(tinyFields).toHaveBeenCalledTimes(3);
     f.stop();
   });
@@ -320,7 +355,7 @@ describe('the running filler', () => {
     f.stop();
     await db.photos.put(photo('c1', 1));
     await wait(120);
-    expect((await rows()).some((p) => p.tiny)).toBe(false);
+    expect(await db.photoTiny.count()).toBe(0);
     expect(await f.runNow()).toBeNull();
     expect(tinyFields).not.toHaveBeenCalled();
   });
@@ -333,12 +368,12 @@ describe('the running filler', () => {
     await wait(20);
     f.stop();
     await run;
-    const done = (await rows()).filter(hasFreshTiny).length;
+    const done = await db.photoTiny.count();
     expect(done).toBeLessThan(FILL_PAGE * 3);
     await wait(80);
-    expect((await rows()).filter(hasFreshTiny).length).toBe(done);
+    expect(await db.photoTiny.count()).toBe(done);
     f.start();
-    await vi.waitFor(async () => expect((await rows()).every(hasFreshTiny)).toBe(true), { timeout: 3000 });
+    await vi.waitFor(async () => expect(await db.photoTiny.count()).toBe(FILL_PAGE * 3), { timeout: 3000 });
     f.stop();
   });
 });

@@ -1,6 +1,6 @@
 import type { PhotoRecord } from '@/domain/types';
 import { decode, drawResized } from './process';
-import { TINY_MAX_BYTES, TINY_ROW_MAX_BYTES, rowTextBytes, thumbKey } from './tiny';
+import { TINY_MAX_BYTES, thumbKey } from './tiny';
 
 /**
  * Making the display copy of a thumbnail (see `PhotoRecord.tiny`). Never throws: a thumbnail that cannot be read or drawn right now
@@ -80,12 +80,8 @@ export async function makeTiny(thumb: Blob, timeoutMs = TINY_READ_TIMEOUT_MS): P
   }
 }
 
-/**
- * The three fields to store with a photo row, or null when the row should be left as it is: its other fields are unusually big
- * (the copy would risk the size at which the browser moves the row out into a file), the thumbnail cannot be read now, or nothing fits.
- */
-export async function tinyFields(row: PhotoRecord, timeoutMs = TINY_READ_TIMEOUT_MS): Promise<TinyFields | null> {
-  if (rowTextBytes(row) > TINY_ROW_MAX_BYTES) return null;
+/** The copy of a photo's thumbnail (the fields of its `photoTiny` row), or null when the thumbnail cannot be read now or nothing fits. */
+export async function tinyFields(row: Pick<PhotoRecord, 'thumb' | 'w' | 'h'>, timeoutMs = TINY_READ_TIMEOUT_MS): Promise<TinyFields | null> {
   const made = await makeTiny(row.thumb, timeoutMs);
   return made ? { tiny: made.bytes, tinyType: made.type, tinyOf: thumbKey(row) } : null;
 }
