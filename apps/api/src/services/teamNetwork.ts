@@ -16,6 +16,7 @@ import { num } from '../db/sql.js';
 import { ApiError } from '../lib/errors.js';
 import { activeColleagueSql } from './dentistDirectory.js';
 import { DAY_MS, accessSql, activeMemberSql, activeUserSql, aliveSql, gone, inactive, leadAliveSql, roleSql, runBatch } from './teamCases.js';
+import { noticePushStmt, pushRowsOf, type PushRow } from './pushNotify.js';
 import { shouldMail, teamEmailsOffSql, teamMailEmailKey, type TeamMailJob } from './teamMail.js';
 
 /**
@@ -39,7 +40,7 @@ const caseRow = (id: string, now: number) => sql`c.id = ${id} and ${aliveSql('c'
  * from the last hour. The e-mails: a recipient who got a notice, whose `teamEmails` preference is not `false`, and who has not been e-mailed about this case today.
  * Answers how many notices were written.
  */
-export async function turnTeamCase(db: Db, me: string, id: string, userIds: readonly string[], now: number): Promise<{ notified: number; mails: TeamMailJob[] }> {
+export async function turnTeamCase(db: Db, me: string, id: string, userIds: readonly string[], now: number): Promise<{ notified: number; mails: TeamMailJob[]; push: PushRow[] }> {
   const ids = JSON.stringify([...new Set(userIds)]);
   const from = sql`from json_each(${ids}) j
     join users u on u.id = j.value and u.status = 'active' and u.id <> ${me}
@@ -58,6 +59,7 @@ export async function turnTeamCase(db: Db, me: string, id: string, userIds: read
     db.all(sql`insert into notifications (id, user_id, type, data, created_at, actor_id)
       select lower(hex(randomblob(16))), u.id, 'shared_turn', json_object('teamCaseId', c.id, 'fromName', a.name), ${now}, ${me}
       ${from} where ${eligible} returning user_id`),
+    noticePushStmt(db, { now, actor: me, caseId: id, types: ['shared_turn'] }),
   ]);
   const found = rowsOfBatchEntry(raw[0])[0];
   if (!found) throw gone();
@@ -66,7 +68,7 @@ export async function turnTeamCase(db: Db, me: string, id: string, userIds: read
   const mails = rowsOfBatchEntry(raw[1])
     .filter((r) => mailKeys.has(String(r.id)))
     .map((r): TeamMailJob => ({ to: String(r.email), kind: 'turn', fromName: String(r.from_name), teamCaseId: id }));
-  return { notified: rowsOfBatchEntry(raw[3]).length, mails };
+  return { notified: rowsOfBatchEntry(raw[3]).length, mails, push: pushRowsOf(raw[4]) };
 }
 
 // ---------------------------------------------------------------- 2. suggestions
@@ -78,7 +80,7 @@ export async function turnTeamCase(db: Db, me: string, id: string, userIds: read
  * stored as it came, whatever it belongs to: the lead's device resolves it, and nothing here tells the suggester whether the address has an account. The lead
  * gets a `shared_suggested` notice (the NAME of the suggester only; who is suggested is read from the case).
  */
-export async function createTeamSuggestion(db: Db, me: string, id: string, body: TeamSuggestionBody, now: number): Promise<{ id: string }> {
+export async function createTeamSuggestion(db: Db, me: string, id: string, body: TeamSuggestionBody, now: number): Promise<{ id: string; push: PushRow[] }> {
   const suggestionId = randomUUID();
   const targetUser = 'userId' in body ? body.userId : null;
   const targetEmail = 'email' in body ? body.email : null;
@@ -104,10 +106,11 @@ export async function createTeamSuggestion(db: Db, me: string, id: string, body:
       select lower(hex(randomblob(16))), c.lead_id, 'shared_suggested', json_object('teamCaseId', c.id, 'fromName', a.name), ${now}, ${me}
       from team_cases c join users a on a.id = ${me}
       where c.id = ${id} and exists (select 1 from team_suggestions s where s.id = ${suggestionId})`),
+    noticePushStmt(db, { now, actor: me, caseId: id, types: ['shared_suggested'] }),
   ]);
   const found = rowsOfBatchEntry(raw[0])[0];
   if (!found) throw gone();
-  if (rowsOfBatchEntry(raw[1]).length > 0) return { id: suggestionId };
+  if (rowsOfBatchEntry(raw[1]).length > 0) return { id: suggestionId, push: pushRowsOf(raw[3]) };
   if (!num(found.user_ok)) throw inactive();
   if (!num(found.target_ok)) throw new ApiError(422, TEAM_ERROR.memberNotDentist, 'This colleague cannot be added to a shared case.');
   if (num(found.in_case) || num(found.duplicate)) throw new ApiError(409, TEAM_ERROR.suggestionExists, 'This colleague was already suggested or is already in this shared case.');
@@ -140,7 +143,7 @@ export async function declineTeamSuggestion(db: Db, me: string, id: string, sugg
  * An address that already belongs to the case (or is the lead's own) changes nothing. The caps: the case's members, `TEAM_EMAIL_INVITES_PER_DAY` created by this
  * lead in 24 hours (429 `team_email_invite_daily`) and `TEAM_EMAIL_INVITES_LIVE_MAX` live ones in the case (429 `team_email_invites_full`).
  */
-export async function createTeamEmailInvite(db: Db, me: string, id: string, body: TeamEmailInviteBody, now: number): Promise<{ mails: TeamMailJob[] }> {
+export async function createTeamEmailInvite(db: Db, me: string, id: string, body: TeamEmailInviteBody, now: number): Promise<{ mails: TeamMailJob[]; push: PushRow[] }> {
   const email = body.email;
   const grant = body.stageGrant ?? null;
   const expiresAt = now + TEAM_EMAIL_INVITE_DAYS * DAY_MS;
@@ -182,6 +185,8 @@ export async function createTeamEmailInvite(db: Db, me: string, id: string, body
       select ${randomUUID()}, c.id, ${email}, ${body.role}, ${grant}, ${me}, ${now}, ${expiresAt}, ${target}, ${now}, null from team_cases c where c.id = ${id} and ${joined}`),
     shouldMail(db, sql`select ${target} as user_key, c.id as team_case_id from team_cases c where c.id = ${id} and ${joined} and not ${teamEmailsOffSql(target)}`, now),
     db.run(sql`update team_cases set active_at = ${now}, changed_at = ${now} where id = ${id} and ${joined}`),
+    // an address that belongs to an account: the "added you" notice buzzes that dentist's phones (an address with no account has no phone)
+    noticePushStmt(db, { now, actor: me, caseId: id, types: ['shared_invited'] }),
   ]);
   const found = rowsOfBatchEntry(raw[0])[0];
   if (!found) throw gone();
@@ -196,7 +201,7 @@ export async function createTeamEmailInvite(db: Db, me: string, id: string, body
   const added = rowsOfBatchEntry(raw[sid === undefined ? 8 : 9]).length > 0;
   if (invited) mails.push({ to: email, kind: 'invite', fromName, teamCaseId: id });
   if (added) mails.push({ to: email, kind: 'added', fromName, teamCaseId: id });
-  return { mails };
+  return { mails, push: pushRowsOf(raw[raw.length - 1]) };
 }
 
 /** `DELETE /team-cases/:id/email-invites/:iid` (lead only). Idempotent. */

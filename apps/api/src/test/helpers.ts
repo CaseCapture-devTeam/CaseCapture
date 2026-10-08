@@ -41,6 +41,10 @@ export interface TestContextOptions {
   fetch?: typeof fetch;
   /** Serve the app through a fake Cloudflare D1 (the same in-memory database) and count its calls. `ctx.db` stays the plain libsql handle for seeding and reading. */
   d1Meter?: D1Meter;
+  /** Receives the tasks routes hand over to run after the answer (phone notifications), so a test can wait for them. */
+  defer?: (task: Promise<unknown>) => void;
+  /** Let a fake push service live on a private name. */
+  allowPrivatePushEndpoints?: boolean;
 }
 
 export async function createTestContext(options: TestContextOptions = {}): Promise<TestContext> {
@@ -81,7 +85,7 @@ export async function createTestContext(options: TestContextOptions = {}): Promi
   const mailer = new CapturingMailer();
   const storage = new MemoryFileStorage();
   const cache = new MemoryCache(now);
-  const app = createApp({ db: options.d1Meter ? createD1Db(fakeD1(handle.client as Client), options.d1Meter) : handle.db, mailer, config, storage, cache, now, fetch: options.fetch });
+  const app = createApp({ db: options.d1Meter ? createD1Db(fakeD1(handle.client as Client), options.d1Meter) : handle.db, mailer, config, storage, cache, now, fetch: options.fetch, defer: options.defer, allowPrivatePushEndpoints: options.allowPrivatePushEndpoints });
 
   return {
     app,
