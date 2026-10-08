@@ -47,6 +47,7 @@ import { useGlobalFeatures } from '@/features/appconfig/store';
 import { slotOf } from '@/features/templates/identity';
 import { TEMPLATES_ROUTE } from '@/features/templates/links';
 import { SupportCard } from '@/features/support/SupportCard';
+import { PushSettingsRow } from '@/features/push/PushSettingsRow';
 import { DriveCard } from '@/features/drive/DriveCard';
 import { FullPhotosError } from '@/features/drive/fullPhotos';
 import { fullPhotosMessage } from '@/features/drive/photosMessage';
@@ -384,6 +385,7 @@ function ProfileTab() {
           </Field>
           <MadeWithSwitch />
           {teamsOn && <TeamEmailsSwitch />}
+          {teamsOn && <PushSettingsRow />}
         </div>
       </Card>
 

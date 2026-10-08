@@ -8,6 +8,7 @@ import { startBilling, stopBilling } from '@/features/billing/lifecycle';
 import { startDrive, stopDrive } from '@/features/drive/lifecycle';
 import { startPrefs, stopPrefs } from '@/features/prefs/sync';
 import { startPulse, stopPulse } from '@/features/pulse/start';
+import { startPush, stopPush } from '@/features/push/start';
 import { startTeam, stopTeam } from '@/features/team/lifecycle';
 import { startLibrarySync, stopLibrarySync } from '@/features/library/sync';
 import { useSession } from '@/features/auth/session';
@@ -47,6 +48,8 @@ export function loadUserState() {
     stopCrossTab = followOtherTabs(userId);
     // The live account: ask the server every ~20 seconds (while visible) whether anything changed, and keep the library file in step.
     startPulse(userId);
+    // Phone notifications for team cases: make the server and this phone agree about the subscription (never asks a question; the ask is a card).
+    startPush();
     startLibrarySync(userId);
     // Team cases: the lead's engine keeps each shared case and its shared copy in step, and sends what colleagues wrote while offline.
     startTeam(userId);
@@ -76,6 +79,7 @@ export function resetUserState() {
   resetOverlayStores();
   stopSync();
   stopPulse();
+  stopPush();
   stopTeam();
   stopLibrarySync();
   stopCrossTab?.();
