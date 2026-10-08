@@ -38,6 +38,21 @@ describe('the showMadeWith setting', () => {
   });
 });
 
+describe('the notifySound setting (Sound for notifications)', () => {
+  it('is on by default and for older saved settings, keeps a stored switch-off, and reads a damaged value as on', async () => {
+    expect(DEFAULT_SETTINGS.notifySound).toBe(true);
+    await kvSet('settings', { doctor: 'Dr Sara' });
+    await useSettings.getState().load();
+    expect(useSettings.getState().notifySound).toBe(true);
+    await kvSet('settings', { notifySound: false });
+    await useSettings.getState().load();
+    expect(useSettings.getState().notifySound).toBe(false);
+    await kvSet('settings', { notifySound: 'nope' });
+    await useSettings.getState().load();
+    expect(useSettings.getState().notifySound).toBe(true);
+  });
+});
+
 describe('the teamEmails setting (E-mail me about shared cases)', () => {
   it('is on by default and for older saved settings, keeps a stored switch-off, and reads a damaged value as on', async () => {
     expect(DEFAULT_SETTINGS.teamEmails).toBe(true);

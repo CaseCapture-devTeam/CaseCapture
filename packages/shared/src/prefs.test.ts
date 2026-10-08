@@ -32,6 +32,7 @@ const CASES: Record<PrefKey, { good: unknown[]; bad: unknown[] }> = {
   clinicWhatsApp: { good: ['', '+201001234567', '201001234567', '0100', '+9665512345678'], bad: ['+', '12 34', '++20100', 'abc', '+20100123456789012345', 5, null, undefined] },
   showMadeWith: { good: [true, false], bad: ['true', 'false', 0, 1, null, undefined] },
   teamEmails: { good: [true, false], bad: ['true', 'false', 0, 1, null, undefined] },
+  notifySound: { good: [true, false], bad: ['true', 'false', 0, 1, null, undefined] },
   driveSyncMode: { good: ['standard', 'faster'], bad: ['fast', 'Standard', '', true, null] },
   lang: { good: ['en', 'ar'], bad: ['fr', 'EN', '', null, 1] },
   toothNumbering: { good: ['FDI', 'Universal', 'Palmer'], bad: ['fdi', 'ISO', '', null, 11] },
@@ -45,7 +46,7 @@ const CASES: Record<PrefKey, { good: unknown[]; bad: unknown[] }> = {
 
 describe('the preference allow-list', () => {
   it('lists exactly the seventeen keys', () => {
-    expect([...PREF_KEYS].sort()).toEqual(['clinic', 'clinicWhatsApp', 'defaultFormats', 'defaultSpecialty', 'doctor', 'driveExportFormats', 'driveSaveExports', 'driveSyncMode', 'lang', 'onboarded', 'profilePromptAt', 'recentSpecialties', 'showMadeWith', 'teamEmails', 'teamTour', 'theme', 'toothNumbering']);
+    expect([...PREF_KEYS].sort()).toEqual(['clinic', 'clinicWhatsApp', 'defaultFormats', 'defaultSpecialty', 'doctor', 'driveExportFormats', 'driveSaveExports', 'driveSyncMode', 'lang', 'notifySound', 'onboarded', 'profilePromptAt', 'recentSpecialties', 'showMadeWith', 'teamEmails', 'teamTour', 'theme', 'toothNumbering']);
     expect(Object.keys(CASES).sort()).toEqual([...PREF_KEYS].sort());
     for (const key of PREF_KEYS) expect(isPrefKey(key)).toBe(true);
     for (const key of ['logoDataUrl', 'password', '__proto__', 'constructor', 'toString', '']) expect(isPrefKey(key), key).toBe(false);

@@ -29,6 +29,12 @@ export const ENTRY_MAX_CHARS = 120;
 
 export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
   {
+    id: 'notify-everyone',
+    month: '2026-10',
+    en: 'Notifications on your phone for support replies, payments, your plan and rewards, with a sound.',
+    ar: 'إشعارات على هاتفك لردود الدعم والمدفوعات وباقتك والمكافآت، مع صوت.',
+  },
+  {
     id: 'notify-logo',
     month: '2026-10',
     en: 'Phone notifications show the CaseCapture logo larger and clearer.',
