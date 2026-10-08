@@ -19,6 +19,7 @@ import { trackFeature } from '@/features/sync/caseEvents';
 import { buildShareHtml, type ShareBuildOptions, type ShareScope } from './build';
 import { encryptHtml, generateKey, hasWebCrypto } from './crypto';
 import { beginBusy } from '@/app/busy';
+import { PicturesUnreadableError, assertAllReadable } from '@/features/photos/health/guard';
 import { ShareCreateError, createShare, listShares, revokeShare } from './api';
 import { allLocalShares, forgetShare, loadShares, rememberShare, type ShareLocal } from './store';
 import { ShareLinkCard, useShareStatus } from './ShareLinkCard';
@@ -249,6 +250,9 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
       guard();
       const fresh = await listPhotos(c.id);
       guard();
+      // A stuck picture reader makes the build hang or fail with nothing to show: say so before anything is built, charged or uploaded.
+      await assertAllReadable(fresh);
+      guard();
       setPhase({ kind: 'busy', step: 'building' });
       const built = await buildShareHtml(c, sp, fresh, { hidePatient: !showPatient, scope, ...extras() });
       guard();
@@ -296,6 +300,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
       setLinks([{ local: share, dto }, ...(keepOld ? links : [])]);
     } catch (e) {
       if (e instanceof Cancelled) return;
+      if (e instanceof PicturesUnreadableError) return back({ kind: 'photos', message: t('photoHealth.shareBlocked') });
       if (e instanceof ShareCreateError) {
         if (e.reason === 'limit_active') {
           back({ kind: 'limit_active' });

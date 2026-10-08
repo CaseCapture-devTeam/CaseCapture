@@ -13,6 +13,8 @@ const en = {
   undoUnreadable: 'The photo could not be brought back, because pictures cannot be opened on this device right now.',
   undoFailed: 'The photo could not be brought back. Something went wrong.',
   exportBlocked: 'Pictures cannot be opened on this device right now. Nothing was charged. Close CaseCapture and open it again, then export.',
+  backupBlocked: 'Pictures cannot be opened on this device right now, so the backup file was not made. Close CaseCapture and open it again, then try again.',
+  shareBlocked: 'Pictures cannot be opened on this device right now. Nothing was charged and nothing was shared. Close CaseCapture and open it again, then try again.',
 };
 
 const ar = {
@@ -28,6 +30,8 @@ const ar = {
   undoUnreadable: 'تعذّر إرجاع الصورة لأنه لا يمكن فتح الصور على هذا الجهاز الآن.',
   undoFailed: 'تعذّر إرجاع الصورة. حدث خطأ ما.',
   exportBlocked: 'لا يمكن فتح الصور على هذا الجهاز الآن. لم يتم خصم أي شيء. أغلق CaseCapture وافتحه من جديد ثم صدّر.',
+  backupBlocked: 'لا يمكن فتح الصور على هذا الجهاز الآن، لذلك لم يُنشأ ملف النسخة الاحتياطية. أغلق CaseCapture وافتحه من جديد ثم حاول مرة أخرى.',
+  shareBlocked: 'لا يمكن فتح الصور على هذا الجهاز الآن. لم يتم خصم أي شيء ولم تتم مشاركة أي شيء. أغلق CaseCapture وافتحه من جديد ثم حاول مرة أخرى.',
 };
 
 export const photoHealthI18n = { en, ar };

@@ -8,6 +8,19 @@ import { exportBackup, importBackup, isDeviceOnlyKey, readLibraryData } from './
 import { FakeDrive } from '@/features/drive/fakeDrive';
 import { FullPhotosError, setFullPhotoSource } from '@/features/drive/fullPhotos';
 
+// The test database keeps pictures as plain bytes, which have no stuck reader: the readability check is told which photos are "stuck".
+const guard = vi.hoisted(() => ({ unreadable: new Set<string>() }));
+vi.mock('@/features/photos/health/probe', async (orig) => {
+  const m = await orig<typeof import('@/features/photos/health/probe')>();
+  return {
+    ...m,
+    unreadableOf: async (photos: readonly { id: string }[], opts?: unknown) => {
+      const bad = photos.filter((p) => guard.unreadable.has(p.id)).map((p) => p.id);
+      return bad.length ? bad : m.unreadableOf(photos as never, opts as never);
+    },
+  };
+});
+
 vi.mock('@/features/sync/caseEvents', () => ({
   trackCaseCreated: vi.fn(),
   trackCaseDeleted: vi.fn(),
@@ -419,5 +432,34 @@ describe('the dentist\'s "also bin the Drive folder" choice stays on the device'
     const note = await db.tombstones.get('case:other');
     expect(note).toBeDefined();
     expect(note!.trashDriveFolder).toBeUndefined();
+  });
+});
+
+describe('exportBackup when pictures cannot be opened', () => {
+  it('makes no file: a device known to be stuck, or one unreadable picture among many, stops it before anything is packed', async () => {
+    const { bindHealth } = await import('@/features/photos/health/signal');
+    const { PicturesUnreadableError } = await import('@/features/photos/health/guard');
+    await db.cases.put(newCase({ id: 'c1' }));
+    await db.photos.bulkPut(Array.from({ length: 30 }, (_, i) => photo('c1', i)));
+    const asked: string[] = [];
+    try {
+      bindHealth({ check: (r) => void asked.push(r), stuck: () => true });
+      await expect(exportBackup()).rejects.toBeInstanceOf(PicturesUnreadableError);
+      expect(asked).toContain('backup');
+      expect(isBusy()).toBe(false);
+
+      // Not known to be stuck, but one picture (the last page) cannot be read.
+      asked.length = 0;
+      bindHealth({ check: (r) => void asked.push(r), stuck: () => false });
+      guard.unreadable.add('c1-p29');
+      await expect(exportBackup()).rejects.toBeInstanceOf(PicturesUnreadableError);
+      expect(asked).toContain('backup');
+
+      guard.unreadable.clear();
+      expect(await exportBackup()).toBeTruthy();
+    } finally {
+      guard.unreadable.clear();
+      bindHealth(null);
+    }
   });
 });

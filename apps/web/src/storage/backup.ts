@@ -16,6 +16,9 @@ import {
 } from './merge';
 import { parseCompositeInfo, parseEditRecipe } from '@casecapture/shared';
 import { trackFeature } from '@/features/sync/caseEvents';
+import { PicturesUnreadableError } from '@/features/photos/health/guard';
+import { unreadableOf } from '@/features/photos/health/probe';
+import { deviceKnownStuck, requestHealthCheck } from '@/features/photos/health/signal';
 
 interface Manifest {
   app: 'casecapture';
@@ -77,11 +80,36 @@ export async function exportBackup(opts: { onProgress?: (done: number, total: nu
   }
 }
 
+/** How many pictures are tested at a time (their rows are read a page at a time, never all at once). */
+const READABLE_PAGE = 24;
+
+/**
+ * Every stored picture must be readable before a backup file is made: a file written while the device cannot open its pictures would be missing them (or
+ * fail half way with a raw error). Throws `PicturesUnreadableError`, and asks for a health check, at the first picture that cannot be opened.
+ */
+async function assertPicturesReadable(): Promise<void> {
+  const keys = (await db.photos.toCollection().primaryKeys()) as string[];
+  if (!keys.length) return;
+  if (deviceKnownStuck()) {
+    requestHealthCheck('backup');
+    throw new PicturesUnreadableError();
+  }
+  for (let i = 0; i < keys.length; i += READABLE_PAGE) {
+    const rows = (await db.photos.bulkGet(keys.slice(i, i + READABLE_PAGE))).filter((r): r is PhotoRecord => !!r);
+    const bad = await unreadableOf(rows);
+    if (bad.length) {
+      requestHealthCheck('backup');
+      throw new PicturesUnreadableError(bad);
+    }
+  }
+}
+
 async function buildBackup(opts: { onProgress?: (done: number, total: number) => void }): Promise<Blob> {
   // Photos restored from Google Drive may still be small previews (`pending`): the file must hold the real images, so they are
   // downloaded first (with progress), or the export stops with a clear message. Nothing is ever written with a stand-in picture.
   const { ensureAllFullPhotos, FullPhotosError } = await import('@/features/drive/fullPhotos');
   await ensureAllFullPhotos(opts.onProgress);
+  await assertPicturesReadable();
 
   const { default: JSZip } = await import('jszip');
   const zip = new JSZip();

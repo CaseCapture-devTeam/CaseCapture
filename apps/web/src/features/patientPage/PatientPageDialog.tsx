@@ -10,6 +10,7 @@ import { Button, Input, Segmented, Switch, Textarea, cx } from '@/ui/primitives'
 import { Dialog, confirmDialog, toast } from '@/ui/overlays';
 import { objectUrl } from '@/lib/hooks';
 import { useLeadRoster } from '@/features/team/useLeadRoster';
+import { PicturesUnreadableError } from '@/features/photos/health/guard';
 import { useSession } from '@/features/auth/session';
 import { FullPhotosError } from '@/features/drive/fullPhotos';
 import { fullPhotosMessage } from '@/features/drive/photosMessage';
@@ -167,6 +168,7 @@ function problemOf(e: unknown, t: TFunction, max?: number): Problem {
   if (e instanceof PatientPageError) return e.reason === 'limit' ? { kind: 'limit', max } : { kind: 'too_large' };
   if (e instanceof PatientPageTooLargeError) return { kind: 'too_large' };
   if (e instanceof FullPhotosError) return { kind: 'photos', message: fullPhotosMessage(e, t) };
+  if (e instanceof PicturesUnreadableError) return { kind: 'photos', message: t('photoHealth.shareBlocked') };
   if ((e as Error)?.message === 'web_crypto_missing') return { kind: 'crypto' };
   return { kind: 'failed' };
 }
