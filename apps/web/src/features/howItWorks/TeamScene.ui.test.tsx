@@ -10,7 +10,7 @@ import { useAppConfig } from '@/features/appconfig/store';
 import { useNewCase } from '@/features/cases/newCase';
 import HowItWorksPage from './HowItWorksPage';
 
-/** Scene 22 "Work on a case together" and the owner's Team cases switch: off, the story is the 21 scenes of before; on, it has 22 (scene 22 is the last scene of part 2). */
+/** The team-only scenes 22 "Work on a case together" and 26 "Never miss your turn" and the owner's Team cases switch: off, the story has 24 scenes (without 22 and 26); on, it has 26 (22 and 26 are the last two scenes of part 2). */
 
 const realSetTimeout = globalThis.setTimeout;
 let root: Root | null = null;
@@ -89,22 +89,27 @@ async function headline(text: string) {
   throw new Error(`headline never became "${text}": "${host!.querySelector('h2')?.textContent}"`);
 }
 
-describe('scene 22 with the Team cases switch OFF', () => {
-  it('the story is exactly as before: parts of 9, 6 and 6 scenes (21 in all), and a link to scene 22 starts at the first scene of part 1', () => {
-    mount('/how-it-works?scene=22');
-    expect(segments()).toBe(9);
-    expect(host!.querySelector('[data-segment="22"]')).toBeNull();
-    expect(current()).toBe('1');
-    expect(live()).toContain('Scene 1 of 9:');
-    expect(card(2).textContent).toContain('6 scenes · about 20 s');
-    act(() => root!.unmount());
-    host!.remove();
+describe('scenes 22 and 26 with the Team cases switch OFF', () => {
+  it('the story has parts of 10, 7 and 7 scenes (24 in all), and a link to scene 22 or 26 starts at the first scene of part 1', () => {
+    for (const n of [22, 26]) {
+      mount(`/how-it-works?scene=${n}`);
+      expect(segments()).toBe(10);
+      expect(host!.querySelector(`[data-segment="${n}"]`)).toBeNull();
+      expect(current()).toBe('1');
+      expect(live()).toContain('Scene 1 of 10:');
+      expect(card(2).textContent).toContain('7 scenes · about 20 s');
+      act(() => root!.unmount());
+      host!.remove();
+    }
     mount('/how-it-works?part=2');
-    expect(segmentNos()).toEqual(['14', '18', '19', '20', '15', '10']);
+    expect(segmentNos()).toEqual(['14', '24', '18', '19', '20', '15', '10']);
     act(() => root!.unmount());
     host!.remove();
     mount('/how-it-works?loop=1');
-    expect(segments()).toBe(21);
+    expect(segments()).toBe(24);
+    expect(host!.querySelector('[data-segment="22"]')).toBeNull();
+    expect(host!.querySelector('[data-segment="26"]')).toBeNull();
+    for (const n of [23, 24, 25]) expect(host!.querySelector(`[data-segment="${n}"]`)).not.toBeNull();
   });
 
   it('scene 13 is the last one (the end of part 3): the story goes on to the call to action', async () => {
@@ -121,50 +126,53 @@ describe('scene 22 with the Team cases switch OFF', () => {
     for (const [licence, config] of [[true, false], [false, true]] as const) {
       setTeams(licence, config);
       mount('/how-it-works');
-      expect(segments(), `licence ${licence} config ${config}`).toBe(9);
+      expect(segments(), `licence ${licence} config ${config}`).toBe(10);
       act(() => root!.unmount());
       host!.remove();
       mount('/how-it-works?loop=1');
-      expect(segments(), `licence ${licence} config ${config}`).toBe(21);
+      expect(segments(), `licence ${licence} config ${config}`).toBe(24);
       act(() => root!.unmount());
       host!.remove();
     }
   });
 });
 
-describe('scene 22 with the Team cases switch ON', () => {
+describe('scenes 22 and 26 with the Team cases switch ON', () => {
   beforeEach(() => setTeams(true, true));
 
-  it('part 2 has 7 scenes and ends with scene 22; ?scene=22 opens "Work on a case together" there', () => {
+  it('part 2 has 9 scenes and ends with scenes 22 and 26; ?scene=22 opens "Work on a case together" there', () => {
     mount('/how-it-works?scene=22');
-    expect(segments()).toBe(7);
-    expect(segmentNos()).toEqual(['14', '18', '19', '20', '15', '10', '22']);
-    expect(card(2).textContent).toContain('7 scenes · about 20 s');
+    expect(segments()).toBe(9);
+    expect(segmentNos()).toEqual(['14', '24', '18', '19', '20', '15', '10', '22', '26']);
+    expect(card(2).textContent).toContain('9 scenes · about 30 s');
     expect(card(2).getAttribute('aria-pressed')).toBe('true');
     expect(current()).toBe('22');
     expect(host!.querySelector('h2')!.textContent).toBe('Work on a case together');
     expect(host!.querySelector('[data-testid="story-step-label"]')!.textContent).toBe('Team cases');
     expect(host!.textContent).toContain('The case stays locked: only the people you invite can open it.');
     expect(live()).toBe(
-      'Scene 7 of 7: Work on a case together. Invite a colleague by name, or send a link. The case stays locked: only the people you invite can open it. They comment on a stage, tick their own steps and add photos. When they suggest a change, you accept it.',
+      'Scene 8 of 9: Work on a case together. Invite a colleague by name, or send a link. The case stays locked: only the people you invite can open it. They comment on a stage, tick their own steps and add photos. When they suggest a change, you accept it.',
     );
     expect(stage().getAttribute('aria-hidden')).toBe('true');
   });
 
-  it('plays on from scene 10 to 22 and then stops on the offer for part 3', async () => {
+  it('plays on from scene 10 to 22 and 26 and then stops on the offer for part 3', async () => {
     mount('/how-it-works?scene=10');
     expect(current()).toBe('10');
     await tick(3300);
     await headline('Work on a case together');
     expect(current()).toBe('22');
     await tick(3300);
+    await headline('Never miss your turn on a shared case');
+    expect(current()).toBe('26');
+    await tick(3300);
     await headline('Next: Your account, your way');
   });
 
-  it('a looping link plays all 22 scenes part by part, with scene 22 after scene 10', () => {
+  it('a looping link plays all 26 scenes part by part, with scenes 22 and 26 after scene 10', () => {
     mount('/how-it-works?loop=1&scene=10');
-    expect(segments()).toBe(22);
-    expect(segmentNos().slice(14, 17)).toEqual(['10', '22', '11']);
+    expect(segments()).toBe(26);
+    expect(segmentNos().slice(16, 20)).toEqual(['10', '22', '26', '11']);
     expect(current()).toBe('10');
   });
 
@@ -192,7 +200,7 @@ describe('scene 22 with the Team cases switch ON', () => {
     mount('/how-it-works?scene=22');
     expect(host!.querySelector('h2')!.textContent).toBe('اعملوا على الحالة معًا');
     expect(host!.querySelector('[data-testid="story-step-label"]')!.textContent).toBe('الحالات المشتركة');
-    expect(live()).toContain('المشهد 7 من 7');
+    expect(live()).toContain('المشهد 8 من 9');
     expect(live()).toContain('تبقى الحالة مقفلة: لا يفتحها إلا من تدعوهم');
     expect(stage().textContent).toContain('مقفلة: للمدعوين فقط');
     expect(stage().textContent).toContain('تعديل مقترح');
@@ -201,11 +209,42 @@ describe('scene 22 with the Team cases switch ON', () => {
   });
 
   it('has the headline, the line, the label and every word of the drawing in both languages (no missing translation keys)', async () => {
-    const keys = ['s22Title', 's22Body', 'label22', 'teamCaseName', 'teamLocked', 'teamInvite', 'teamJoined', 'teamComment', 'teamSuggested', 'teamAddStep', 'teamAccept', 'teamAccepted'];
+    const keys = ['s22Title', 's22Body', 'label22', 's26Title', 's26Body', 'label26', 'notifyText', 'notifyComment', 'notifyMention', 'notifyTurn', 'teamCaseName', 'teamLocked', 'teamInvite', 'teamJoined', 'teamComment', 'teamSuggested', 'teamAddStep', 'teamAccept', 'teamAccepted'];
     for (const lng of ['en', 'ar']) {
       await i18n.changeLanguage(lng);
       const missing = keys.filter((k) => !i18n.exists(`howItWorks.${k}`) || i18n.t(`howItWorks.${k}`) === `howItWorks.${k}`);
       expect(missing, lng).toEqual([]);
     }
+  });
+
+  it('scene 26 "Never miss your turn" is the last scene of part 2: a phone with the notification, a bell with a dot and what it tells you about', () => {
+    mount('/how-it-works?scene=26');
+    expect(current()).toBe('26');
+    expect(host!.querySelector('h2')!.textContent).toBe('Never miss your turn on a shared case');
+    expect(host!.querySelector('[data-testid="story-step-label"]')!.textContent).toBe('Notifications');
+    expect(live()).toContain('Scene 9 of 9: Never miss your turn on a shared case. Your phone tells you when a colleague comments, mentions you or finishes the stage before yours, even when CaseCapture is closed.');
+    expect(stage().getAttribute('aria-hidden')).toBe('true');
+    const text = stage().textContent ?? '';
+    for (const w of ['CaseCapture', 'Dr. Karim finished a stage. It’s your turn.', 'Comments', 'Mentions', 'Your turn']) expect(text, w).toContain(w);
+    expect(stage().querySelector('svg.lucide-bell')).not.toBeNull();
+  });
+
+  it('scene 26 under reduced motion shows the notification and the bell at once, with nothing moving', () => {
+    reduced = true;
+    mount('/how-it-works?scene=26');
+    const text = stage().textContent ?? '';
+    for (const w of ['Dr. Karim finished a stage. It’s your turn.', 'Comments', 'Mentions', 'Your turn']) expect(text, w).toContain(w);
+    expect(host!.querySelector('.story-fill')).toBeNull();
+  });
+
+  it('scene 26 is in natural Arabic, right to left', async () => {
+    await i18n.changeLanguage('ar');
+    document.documentElement.dir = 'rtl';
+    mount('/how-it-works?scene=26');
+    expect(host!.querySelector('h2')!.textContent).toBe('لا يفوتك دورك في الحالة المشتركة');
+    expect(host!.querySelector('[data-testid="story-step-label"]')!.textContent).toBe('الإشعارات');
+    expect(live()).toContain('المشهد 9 من 9');
+    expect(stage().textContent).toContain('د. كريم أنهى مرحلة. جاء دورك.');
+    expect(stage().querySelector<HTMLElement>('[data-artboard] > div')!.style.direction).toBe('ltr');
   });
 });

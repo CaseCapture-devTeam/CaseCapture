@@ -2,15 +2,16 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { useTranslation } from 'react-i18next';
 import { animate, motion } from 'motion/react';
 import {
-  ArrowRight, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Circle, ClipboardList, Clock, Cloud, FileText, Flag, Flame, Folder, FolderOpen, Gift, Globe, GripVertical, ImagePlus, Images, Link2, ListChecks, Lock, Mail, Medal, MessageCircle, MessageSquareQuote, Moon, MousePointer2, Pencil, Plus, Presentation, RefreshCw, Ruler,
-  Smile, Sparkles, Stethoscope, UserRound, X,
+  ArrowRight, AtSign, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Circle, ClipboardList, Clock, Cloud, FileText, Flag, Flame, Folder, FolderOpen, Gift, Globe, GripVertical, ImagePlus, Images, Link2, ListChecks, Lock, Mail, Medal, MessageCircle, MessageSquareQuote, Moon, MousePointer2, Pencil, Plus, Presentation, RefreshCw, Ruler,
+  Search, ShieldCheck, Smile, Sparkles, Stethoscope, UserRound, X, ZoomIn,
   type LucideIcon,
 } from 'lucide-react';
 import { BrandLogo } from '@/ui/BrandLogo';
 import { cx } from '@/ui/primitives';
+import { mouthLayout, outlineOf } from '@/features/specialties/widgets/teeth/mouthMap';
 
 /**
- * The twenty-two drawn scenes of the story (1 to 8 one per step of the case editor, 9 the end of a case, 10 to 22 the app around the editor), built only from the app's own look: tokens, the logo,
+ * The twenty-six drawn scenes of the story (1 to 8 one per step of the case editor, 9 the end of a case, 10 to 26 the app around the editor), built only from the app's own look: tokens, the logo,
  * Lucide icons and simplified mock UI made of divs and SVG. Everything moves with transform and opacity (plus a couple of tiny
  * clip and stroke reveals). With `calm` (reduced motion) nothing travels: each piece simply fades in, in order, at its final place,
  * and the things that only exist while moving (pointer, flash, ripple, drawing line) are left out.
@@ -2624,6 +2625,362 @@ function Together({ calm }: { calm: boolean }) {
   );
 }
 
+/* ------------------------------------ shared by scenes 23 and 24: the mouth seen from above ------------------------------------ */
+
+/** The real mouth map of the app (the arches and the shape of every tooth, see mouthMap.ts), drawn small on a white card at the start side of the artboard. */
+const MOUTH = mouthLayout('permanent');
+const MOUTH_TEETH = Object.entries(MOUTH.teeth).map(([fdi, p]) => ({ fdi, ...p, d: outlineOf(fdi, p.arch === 'lower' ? 1 : -1, true) }));
+const MOUTH_VIEW = (() => {
+  const xs = MOUTH_TEETH.map((p) => p.x);
+  const ys = MOUTH_TEETH.map((p) => p.y);
+  const pad = 20;
+  const x = Math.min(...xs) - pad;
+  const y = Math.min(...ys) - pad;
+  return { x, y, w: Math.max(...xs) + pad - x, h: Math.max(...ys) + pad - y };
+})();
+const MOUTH_BOX = { left: 8, top: 8, w: 190, h: 264, pad: 8 };
+const MOUTH_SCALE = Math.min((MOUTH_BOX.w - 2 * MOUTH_BOX.pad) / MOUTH_VIEW.w, (MOUTH_BOX.h - 2 * MOUTH_BOX.pad) / MOUTH_VIEW.h);
+/** Where a tooth of the mouth map lands on the artboard (for the pointer). */
+const mouthToArt = (fdi: string) => {
+  const p = MOUTH.teeth[fdi]!;
+  return {
+    x: MOUTH_BOX.left + MOUTH_BOX.w / 2 + (p.x - (MOUTH_VIEW.x + MOUTH_VIEW.w / 2)) * MOUTH_SCALE,
+    y: MOUTH_BOX.top + MOUTH_BOX.h / 2 + (p.y - (MOUTH_VIEW.y + MOUTH_VIEW.h / 2)) * MOUTH_SCALE,
+  };
+};
+
+/** The card with the mouth map; `children` are drawn on top of the teeth, in the map's own units (use `ToothAt`). */
+function MouthCard({ calm, children }: { calm: boolean; children?: ReactNode }) {
+  return (
+    <motion.div className="absolute rounded-2xl border border-line bg-surface shadow-md" style={{ left: MOUTH_BOX.left, top: MOUTH_BOX.top, width: MOUTH_BOX.w, height: MOUTH_BOX.h }} {...enter(calm, { y: 10 }, 0, 0.4)}>
+      <svg
+        viewBox={`${MOUTH_VIEW.x} ${MOUTH_VIEW.y} ${MOUTH_VIEW.w} ${MOUTH_VIEW.h}`}
+        className="absolute"
+        style={{ left: MOUTH_BOX.pad, top: MOUTH_BOX.pad, width: MOUTH_BOX.w - 2 * MOUTH_BOX.pad, height: MOUTH_BOX.h - 2 * MOUTH_BOX.pad }}
+        focusable="false"
+      >
+        {MOUTH_TEETH.map((p) => (
+          <path key={p.fdi} transform={`translate(${p.x} ${p.y}) rotate(${p.angle})`} d={p.d} fill="var(--surface-2)" stroke="var(--line-strong)" strokeWidth={1.4} />
+        ))}
+        {children}
+      </svg>
+    </motion.div>
+  );
+}
+
+/** One tooth of the mouth map drawn again on top, in the given look. */
+function ToothAt({ fdi, fill, stroke, strokeWidth = 2 }: { fdi: string; fill: string; stroke: string; strokeWidth?: number }) {
+  const p = MOUTH_TEETH.find((x) => x.fdi === fdi)!;
+  return <path transform={`translate(${p.x} ${p.y}) rotate(${p.angle})`} d={p.d} fill={fill} stroke={stroke} strokeWidth={strokeWidth} />;
+}
+
+/* ------------------------------------ scene 23: the new tooth charts ------------------------------------ */
+
+/** The tooth the dentist taps, the moments of the story, and the card with the suggestions beside the mouth. */
+const SMART_TOOTH = '36';
+const SMART_PICK_AT = 1.0;
+const SMART_CHOOSE_AT = 2.05;
+const SMART_CARD = { left: 206, top: 40, width: 146, height: 150 };
+const SMART_CHIP_Y = [64, 100] as const;
+
+function SmartChart({ calm }: { calm: boolean }) {
+  const { t } = useTranslation();
+  const D = 3.1;
+  const tooth = mouthToArt(SMART_TOOTH);
+  const place = MOUTH.teeth[SMART_TOOTH]!;
+  const path = [
+    { x: 330, y: 276, t: 0.05 },
+    { x: tooth.x, y: tooth.y, t: 0.65 },
+    { x: tooth.x, y: tooth.y, t: 0.9 },
+    { x: SMART_CARD.left + 60, y: SMART_CARD.top + SMART_CHIP_Y[0] + 15, t: 1.95 },
+    { x: SMART_CARD.left + 60, y: SMART_CARD.top + SMART_CHIP_Y[0] + 15, t: 2.15 },
+    { x: 340, y: 280, t: 3.0 },
+  ];
+  const chip = (key: string, chosen: boolean) =>
+    chosen ? (
+      <span className={cx(pillBase, 'h-[30px] w-full justify-start gap-1.5 bg-accent text-on-accent')}>
+        <Check className="size-3.5 shrink-0" strokeWidth={3} aria-hidden />
+        <span dir="auto" className="truncate">
+          {t(`howItWorks.${key}`)}
+        </span>
+      </span>
+    ) : (
+      <span className={cx(pillBase, 'h-[30px] w-full justify-start gap-1.5 border border-line-strong bg-surface-2 text-ink')}>
+        <Plus className="size-3.5 shrink-0 text-ink-3" aria-hidden />
+        <span dir="auto" className="truncate">
+          {t(`howItWorks.${key}`)}
+        </span>
+      </span>
+    );
+  return (
+    <>
+      <MouthCard calm={calm}>
+        {/* the tapped tooth is picked out, then filled once a treatment is chosen */}
+        <motion.g {...fadeIn(calm, SMART_PICK_AT - 0.2, 0.25)}>
+          <ToothAt fdi={SMART_TOOTH} fill="var(--accent-soft)" stroke="var(--accent)" strokeWidth={3} />
+        </motion.g>
+        {!calm && (
+          <motion.circle
+            cx={place.x}
+            cy={place.y}
+            r={20}
+            fill="none"
+            stroke="var(--accent)"
+            strokeWidth={3}
+            style={{ transformBox: 'fill-box', transformOrigin: 'center' }}
+            initial={{ opacity: 0, scale: 0.6 }}
+            animate={{ opacity: [0, 1, 0], scale: [0.6, 1.1, 1.6] }}
+            transition={{ delay: 0.7, duration: 0.8, times: [0, 0.3, 1], ease: 'easeOut' }}
+          />
+        )}
+        <motion.g {...fadeIn(calm, SMART_CHOOSE_AT + 0.15, 0.3)}>
+          <ToothAt fdi={SMART_TOOTH} fill="var(--accent)" stroke="var(--accent)" strokeWidth={2} />
+        </motion.g>
+      </MouthCard>
+
+      {/* the suggestions for that tooth slide in beside the mouth */}
+      <motion.div className="absolute rounded-2xl border border-line bg-surface shadow-md" style={SMART_CARD} {...enter(calm, { x: 24 }, SMART_PICK_AT, 0.4)}>
+        <CardHead icon={Stethoscope} title={t('howItWorks.toothNo36')} className="px-3 pt-2.5" />
+        <span className="absolute flex items-center gap-1 text-ink-3" style={{ left: 12, top: 40 }}>
+          <Sparkles className="size-3 shrink-0 text-accent-text" aria-hidden />
+          <span dir="auto" className="text-[11px] font-semibold">
+            {t('howItWorks.suggested')}
+          </span>
+        </span>
+        {(['optRootCanal', 'optRestoration'] as const).map((key, i) => (
+          <motion.div key={key} className="absolute" style={{ left: 10, top: SMART_CHIP_Y[i], width: 126 }} {...enter(calm, { y: 8 }, SMART_PICK_AT + 0.3 + i * 0.12, 0.3)}>
+            {i === 0 ? <Cycle calm={calm} at={[0, SMART_CHOOSE_AT]} className="w-full" items={[chip(key, false), chip(key, true)]} /> : chip(key, false)}
+          </motion.div>
+        ))}
+      </motion.div>
+
+      {/* search and browse by specialty */}
+      <motion.div className="absolute flex flex-col gap-1.5" style={{ left: SMART_CARD.left, top: SMART_CARD.top + SMART_CARD.height + 12, width: SMART_CARD.width }} {...enter(calm, { y: 8 }, 2.3, 0.35)}>
+        <span className={cx(pillBase, 'w-full justify-start gap-1.5 border border-line bg-surface text-ink-2')}>
+          <Search className="size-3.5 shrink-0 text-ink-3" aria-hidden />
+          <span dir="auto" className="truncate">
+            {t('howItWorks.searchWord')}
+          </span>
+        </span>
+        <span className={cx(pillBase, 'w-full justify-start gap-1.5 border border-line bg-surface text-ink-2')}>
+          <Stethoscope className="size-3.5 shrink-0 text-ink-3" aria-hidden />
+          <span dir="auto" className="truncate">
+            {t('howItWorks.bySpecialty')}
+          </span>
+        </span>
+      </motion.div>
+      <Pointer calm={calm} path={path} total={D} />
+    </>
+  );
+}
+
+/* ------------------------------------ scene 24: progress in the mouth ------------------------------------ */
+
+/** Eight teeth of the plan: the first five are finished one after another (a dot turns into a tick), the last three are still to come. */
+const PROGRESS_TEETH = ['16', '14', '13', '24', '26', '36', '34', '43'] as const;
+const PROGRESS_DONE = 5;
+const PROGRESS_AT = [0.9, 1.25, 1.6, 1.95, 2.3] as const;
+const PROGRESS_BAR: [number, number][] = [[0, 0], [0.9, 0], [0.95, 1 / 8], [1.25, 1 / 8], [1.3, 2 / 8], [1.6, 2 / 8], [1.65, 3 / 8], [1.95, 3 / 8], [2.0, 4 / 8], [2.3, 4 / 8], [2.35, PROGRESS_DONE / 8]];
+const PROGRESS_CARD = { left: 206, top: 52, width: 146, height: 118 };
+
+function MouthProgress({ calm }: { calm: boolean }) {
+  const { t } = useTranslation();
+  const changeAt = [0, ...PROGRESS_AT.map((a) => a + 0.05)];
+  return (
+    <>
+      <MouthCard calm={calm}>
+        {PROGRESS_TEETH.map((fdi, i) => {
+          const p = MOUTH.teeth[fdi]!;
+          const doneAt = PROGRESS_AT[i];
+          return (
+            <g key={fdi}>
+              <motion.circle cx={p.x} cy={p.y} r={6.5} fill="var(--accent)" {...fadeIn(calm, 0.4 + i * 0.05, 0.3)} />
+              {doneAt !== undefined && (
+                <motion.g
+                  {...(calm ? fadeIn(calm, doneAt, 0.3) : { initial: { opacity: 0, scale: 0.6 }, animate: { opacity: 1, scale: 1 }, transition: { delay: doneAt, duration: 0.25, ease: EASE } })}
+                  style={{ transformBox: 'fill-box', transformOrigin: 'center' }}
+                >
+                  <ToothAt fdi={fdi} fill="var(--ok-soft)" stroke="var(--ok-fill)" strokeWidth={2.2} />
+                  <circle cx={p.x} cy={p.y} r={10.5} fill="var(--ok-fill)" />
+                  <path transform={`translate(${p.x} ${p.y})`} d="M-4.5 0.5l3.2 3.2 6-6.8" fill="none" stroke="#fff" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" />
+                </motion.g>
+              )}
+            </g>
+          );
+        })}
+      </MouthCard>
+
+      <motion.div className="absolute rounded-2xl border border-line bg-surface shadow-md" style={PROGRESS_CARD} {...enter(calm, { x: 24 }, 0.5, 0.4)}>
+        <CardHead icon={ListChecks} title={t('howItWorks.mouthProgress')} className="px-3 pt-2.5" />
+        <Cycle
+          calm={calm}
+          at={changeAt}
+          className="absolute"
+          style={{ left: 12, top: 42, width: 122 }}
+          items={Array.from({ length: PROGRESS_DONE + 1 }, (_, n) => (
+            <span key={n} dir="auto" className="block text-[14px] font-bold leading-tight text-ink">
+              {t('howItWorks.teethFinished', { done: n, total: PROGRESS_TEETH.length })}
+            </span>
+          ))}
+        />
+        <FillBar calm={calm} pts={PROGRESS_BAR} fill="bg-ok-fill" className="absolute left-3 top-[92px] h-[6px] w-[122px]" />
+      </motion.div>
+      <motion.div className="absolute" style={{ left: PROGRESS_CARD.left, top: PROGRESS_CARD.top + PROGRESS_CARD.height + 12, width: PROGRESS_CARD.width }} {...enter(calm, { y: 8 }, 2.5, 0.35)}>
+        <span className={cx(pillBase, 'h-auto min-h-[30px] w-full justify-start gap-1.5 whitespace-normal bg-ok-soft py-1 text-ok')}>
+          <Smile className="size-3.5 shrink-0" aria-hidden />
+          <span dir="auto" className="text-[11.5px] leading-tight">
+            {t('howItWorks.patientMapNote')}
+          </span>
+        </span>
+      </motion.div>
+    </>
+  );
+}
+
+/* ------------------------------------ scene 25: photos, draw and zoom ------------------------------------ */
+
+const PHOTO_FRAME = { left: 12, top: 30, width: 232, height: 200 };
+/** The pen draws a loop round a tooth, then two fingers pinch and the photo grows about the middle of that loop. */
+const PEN_AT = 0.7;
+const PEN_DUR = 0.9;
+const PINCH_AT = 1.9;
+const PINCH_DUR = 0.7;
+const PHOTO_ZOOM = 1.45;
+const ZOOM_ORIGIN = { x: 110, y: 76 };
+const PEN_PATH = 'M72 58 C98 40 142 44 152 70 C160 96 122 112 92 104 C64 96 58 72 72 58';
+
+function PhotoPenZoom({ calm }: { calm: boolean }) {
+  const { t } = useTranslation();
+  const pill = (Icon: LucideIcon, key: string, tone: 'accent' | 'plain') => (
+    <span className={cx(pillBase, 'w-full justify-start gap-1.5', tone === 'accent' ? 'bg-accent text-on-accent' : 'border border-line bg-surface text-ink')}>
+      <Icon className="size-3.5 shrink-0" aria-hidden />
+      <span dir="auto" className="truncate">
+        {t(`howItWorks.${key}`)}
+      </span>
+    </span>
+  );
+  return (
+    <>
+      <motion.div className="absolute overflow-hidden rounded-2xl border border-line bg-surface shadow-md" style={PHOTO_FRAME} {...enter(calm, { y: 10 }, 0, 0.4)}>
+        <motion.div
+          className="absolute inset-0"
+          style={{ transformOrigin: `${ZOOM_ORIGIN.x}px ${ZOOM_ORIGIN.y}px`, ...(calm ? { scale: PHOTO_ZOOM } : {}) }}
+          animate={calm ? undefined : { scale: [1, PHOTO_ZOOM] }}
+          transition={{ delay: PINCH_AT, duration: PINCH_DUR, ease: EASE }}
+        >
+          <Thumb kind="front" className="!rounded-none size-full" />
+          <svg viewBox={`0 0 ${PHOTO_FRAME.width} ${PHOTO_FRAME.height}`} className="absolute inset-0 size-full" focusable="false">
+            <motion.path
+              d={PEN_PATH}
+              fill="none"
+              stroke="var(--reward)"
+              strokeWidth={4}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              initial={calm ? { opacity: 0 } : { pathLength: 0 }}
+              animate={calm ? { opacity: 1 } : { pathLength: 1 }}
+              transition={calm ? { delay: 0.9, duration: 0.5 } : { delay: PEN_AT, duration: PEN_DUR, ease: 'easeInOut' }}
+            />
+          </svg>
+        </motion.div>
+        {/* the two fingers that pinch (not drawn when motion is reduced) */}
+        {!calm &&
+          [-1, 1].map((side) => (
+            <motion.span
+              key={side}
+              className="pointer-events-none absolute size-6 rounded-full border-2 border-white bg-white/35 shadow-md"
+              style={{ left: ZOOM_ORIGIN.x - 12, top: ZOOM_ORIGIN.y - 12 }}
+              initial={{ opacity: 0, x: side * 10, y: side * -10 }}
+              animate={{ opacity: [0, 1, 1, 0], x: [side * 10, side * 10, side * 46, side * 46], y: [side * -10, side * -10, side * -46, side * -46] }}
+              transition={{ delay: PINCH_AT - 0.35, duration: PINCH_DUR + 0.7, times: [0, 0.3, 0.75, 1], ease: 'easeInOut' }}
+            />
+          ))}
+      </motion.div>
+
+      <div className="absolute flex flex-col gap-2" style={{ left: 254, top: 54, width: 98 }}>
+        <motion.div {...enter(calm, { x: 12 }, 0.35, 0.35)}>{pill(Pencil, 'penWord', 'accent')}</motion.div>
+        <motion.div {...enter(calm, { x: 12 }, PINCH_AT - 0.1, 0.35)}>{pill(ZoomIn, 'zoomWord', 'plain')}</motion.div>
+        <motion.div {...enter(calm, { x: 12 }, 2.6, 0.35)}>{pill(ShieldCheck, 'protectedWord', 'plain')}</motion.div>
+      </div>
+    </>
+  );
+}
+
+/* ------------------------------------ scene 26: never miss your turn ------------------------------------ */
+
+const NOTIFY_AT = 0.8;
+const BELL_AT = 1.8;
+
+function NotifyPhone({ calm }: { calm: boolean }) {
+  const { t } = useTranslation();
+  const rows = [
+    { Icon: MessageCircle, key: 'notifyComment', at: 2.05 },
+    { Icon: AtSign, key: 'notifyMention', at: 2.3 },
+    { Icon: ListChecks, key: 'notifyTurn', at: 2.55 },
+  ] as const;
+  return (
+    <>
+      <PhoneShell calm={calm} left={14} top={10} width={166} height={260} delay={0}>
+        {/* the lock screen: CaseCapture is closed */}
+        <div className="flex flex-col items-center pt-2 text-ink">
+          <Lock className="size-3 text-ink-3" aria-hidden />
+          <span className="mt-0.5 text-[26px] font-bold leading-none tnum" dir="ltr">
+            9:41
+          </span>
+        </div>
+        <motion.div
+          className="absolute inset-x-2 rounded-xl border border-line bg-surface-2 p-2 shadow-md"
+          style={{ top: 66 }}
+          {...(calm ? fadeIn(calm, NOTIFY_AT, 0.4) : { initial: { opacity: 0, y: -46 }, animate: { opacity: 1, y: 0 }, transition: { delay: NOTIFY_AT, duration: 0.5, ease: EASE } })}
+        >
+          <div className="flex items-start gap-2">
+            <span className="grid size-6 shrink-0 place-items-center rounded-md bg-accent-soft">
+              <BrandLogo variant="mark" className="!h-4 !w-auto" />
+            </span>
+            <span className="min-w-0 flex-1 leading-tight">
+              <span className="block text-[10.5px] font-bold text-ink-3">CaseCapture</span>
+              <span dir="auto" className="mt-0.5 block text-[11.5px] font-semibold text-ink">
+                {t('howItWorks.notifyText')}
+              </span>
+            </span>
+          </div>
+        </motion.div>
+        <div className="absolute inset-x-2 flex flex-col gap-1.5" style={{ top: 154 }}>
+          <Line w="86%" />
+          <Line w="64%" />
+          <Line w="74%" />
+        </div>
+      </PhoneShell>
+
+      <motion.div className="absolute grid size-[84px] place-items-center rounded-full border border-line bg-surface shadow-md" style={{ left: 244, top: 28 }} {...enter(calm, { scale: 0.6 }, BELL_AT, 0.4)}>
+        <motion.span
+          className="grid place-items-center text-accent-text"
+          style={{ transformOrigin: '50% 10%' }}
+          animate={calm ? undefined : { rotate: [0, -16, 14, -10, 6, 0] }}
+          transition={{ delay: BELL_AT + 0.35, duration: 0.8, ease: 'easeInOut' }}
+        >
+          <Bell className="size-9" aria-hidden />
+        </motion.span>
+        <motion.span
+          className="absolute right-[14px] top-[12px] size-4 rounded-full border-2 border-surface bg-danger"
+          {...(calm ? fadeIn(calm, BELL_AT + 0.2, 0.3) : { initial: { opacity: 0, scale: 0 }, animate: { opacity: 1, scale: 1 }, transition: { delay: BELL_AT + 0.3, duration: 0.25, ease: EASE } })}
+        />
+      </motion.div>
+
+      <div className="absolute flex flex-col gap-2" style={{ left: 200, top: 128, width: 152 }}>
+        {rows.map(({ Icon, key, at }) => (
+          <motion.span key={key} className={cx(pillBase, 'h-[34px] w-full justify-start gap-2 border border-line bg-surface px-3 text-ink')} {...enter(calm, { x: 12 }, at, 0.35)}>
+            <Icon className="size-4 shrink-0 text-accent-text" aria-hidden />
+            <span dir="auto" className="truncate">
+              {t(`howItWorks.${key}`)}
+            </span>
+          </motion.span>
+        ))}
+      </div>
+    </>
+  );
+}
+
 /* ------------------------------------ the finale ------------------------------------ */
 
 export function FinaleArt({ calm }: { calm: boolean }) {
@@ -2666,11 +3023,12 @@ export function PartEndArt({ calm, partNo, title }: { calm: boolean; partNo: num
   );
 }
 
-/** The twenty-two scenes (the last one is only played for a dentist whose Team cases switch is on, see `sceneCountFor` in logic.ts): 1 to 8 in the order of the case editor's steps (see `SCENE_STEPS` in logic.ts), then the end of a case and the app around the editor. */
+/** The twenty-six scenes (22 and 26 are only played for a dentist whose Team cases switch is on, see `scenesFor` in logic.ts): 1 to 8 in the order of the case editor's steps (see `SCENE_STEPS` in logic.ts), then the end of a case and the app around the editor. */
 export const SCENES = [
   Photos, Patient, Clinical, Findings, Problems, PlanJustify, StepsScene, Export, Present,
   ShareLink, Everywhere, MyTemplates, Rewards,
   Journey, PatientPage, Account, Updates,
   StepPhotosScene, ToothOptions, Specialist, OwnTemplates,
   Together,
+  SmartChart, MouthProgress, PhotoPenZoom, NotifyPhone,
 ] as const;

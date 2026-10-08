@@ -30,7 +30,8 @@ interface Props {
   /** The part that is selected; null while the "What's new" playlist plays. */
   selected: PartId | null;
   watched: readonly PartId[];
-  count: number;
+  /** The scenes this dentist has (without Team cases the team-only ones are not in it). */
+  scenes: readonly number[];
   calm: boolean;
   /** The end card of the selected part is showing. */
   finished: boolean;
@@ -47,14 +48,14 @@ export function PartCards(props: Props) {
   return compact ? <PartSegments {...props} /> : <PartCardRow {...props} />;
 }
 
-function PartCardRow({ selected, watched, count, calm, finished, onPick }: Props) {
+function PartCardRow({ selected, watched, scenes: have, calm, finished, onPick }: Props) {
   const { t } = useTranslation();
   // The ticks that were already there when the page opened do not animate; only a tick earned while the page is open does.
   const watchedAtOpen = useRef(watched);
   return (
     <div role="group" aria-label={t('howItWorks.partsLabel')} className="mt-2.5 grid gap-2 sm:grid-cols-3 sm:gap-2.5" data-testid="story-parts" data-variant="cards">
       {PART_IDS.map((id) => {
-        const scenes = partScenes(id, count).length;
+        const scenes = partScenes(id, have).length;
         const on = selected === id;
         const done = watched.includes(id);
         return (
@@ -102,10 +103,10 @@ function PartCardRow({ selected, watched, count, calm, finished, onPick }: Props
  * under it ONE line for the selected part: "Part 1 · Make a case" in bold and "9 scenes · about 30 s" (or "Finished" on its end card) muted. About 85 px in all.
  * Each segment's name says the part, its title and whether it was watched, so the tick is never colour alone.
  */
-function PartSegments({ selected, watched, count, calm, finished, onPick }: Props) {
+function PartSegments({ selected, watched, scenes: have, calm, finished, onPick }: Props) {
   const { t } = useTranslation();
   const watchedAtOpen = useRef(watched);
-  const scenes = selected ? partScenes(selected, count).length : 0;
+  const scenes = selected ? partScenes(selected, have).length : 0;
   return (
     <div role="group" aria-label={t('howItWorks.partsLabel')} className="mt-2" data-testid="story-parts" data-variant="segments">
       <div className="grid grid-cols-3 gap-1.5">

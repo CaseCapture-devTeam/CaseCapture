@@ -26,8 +26,13 @@ const en = {
   label21: 'Your own templates',
   // The small label above scene 22 (only for a dentist whose Team cases switch is on).
   label22: 'Team cases',
+  // The small labels above scenes 23 to 26 (26 only for a dentist whose Team cases switch is on).
+  label23: 'Smart tooth chart',
+  label24: 'Progress',
+  label25: 'Photos',
+  label26: 'Notifications',
 
-  // The scenes: 1 to 8 follow the case editor's steps, 9 is the end of a case, 10 to 21 are the app around the editor. One short headline and one supporting line each.
+  // The scenes: 1 to 8 follow the case editor's steps, 9 is the end of a case, 10 to 26 are the app around the editor. One short headline and one supporting line each.
   s1Title: 'Drop your photos in, they sort themselves',
   s1Body: 'Three photos a row on your phone. Drag any photo to any category.',
   s2Title: 'Details fill themselves from the X-ray',
@@ -72,6 +77,14 @@ const en = {
   s21Body: 'Tap New template in My templates: a name, an icon and a specialty to start from. There is also a new specialty, Full-mouth rehabilitation, with six phases.',
   s22Title: 'Work on a case together',
   s22Body: 'Invite a colleague by name, or send a link. The case stays locked: only the people you invite can open it. They comment on a stage, tick their own steps and add photos. When they suggest a change, you accept it.',
+  s23Title: 'Tap a tooth. It suggests the treatment.',
+  s23Body: 'The mouth is seen from above. Tap a tooth and CaseCapture suggests what fits it from what you recorded, remembers what you use most, and lets you search or browse by specialty.',
+  s24Title: 'See the treatment move forward, tooth by tooth',
+  s24Body: 'Every finished tooth gets a tick as the steps of the journey are done. Your patient’s page shows the same mouth map in plain words.',
+  s25Title: 'Open a photo: draw on it, zoom into it',
+  s25Body: 'In the web page and in shared links the pen is ready as soon as a photo opens, and two fingers zoom on a phone or tablet. If a device cannot open your pictures, CaseCapture notices, protects your work and brings them back.',
+  s26Title: 'Never miss your turn on a shared case',
+  s26Body: 'Your phone tells you when a colleague comments, mentions you or finishes the stage before yours, even when CaseCapture is closed. Invite a colleague by name or by e-mail.',
 
   // The call to action after the last scene.
   finaleTitle: 'Ready when you are',
@@ -240,6 +253,36 @@ const en = {
   teamAddStep: 'Add a step: Graft',
   teamAccept: 'Accept',
   teamAccepted: 'Accepted',
+  // Scene 23: the new tooth charts
+  toothNo36: 'Tooth 36',
+  suggested: 'Suggested',
+  optRootCanal: 'Root canal',
+  optRestoration: 'Restoration',
+  searchWord: 'Search',
+  bySpecialty: 'By specialty',
+  // Scene 24: progress in the mouth
+  mouthProgress: 'Progress',
+  teethFinished: '{{done}} of {{total}} teeth finished',
+  patientMapNote: 'The same map on your patient’s page',
+  // Scene 25: photos, draw and zoom
+  penWord: 'Pen',
+  zoomWord: 'Zoom',
+  protectedWord: 'Protected',
+  // Scene 26: never miss your turn
+  notifyText: 'Dr. Karim finished a stage. It’s your turn.',
+  notifyComment: 'Comments',
+  notifyMention: 'Mentions',
+  notifyTurn: 'Your turn',
+
+  // The "What's new" list (a dated line for every improvement) and its sheet
+  newsTitle: 'What’s new',
+  newsIntro: 'Every change you can notice, newest first.',
+  newsListLabel: 'Recent improvements',
+  newsWatchAll: 'Watch the new scenes',
+  newsWatch: 'Watch',
+  newsWatchAria: 'Watch the scene: {{title}}',
+  newsNew: 'New',
+  newsOpen: 'What’s new',
 };
 
 const ar: typeof en = {
@@ -263,6 +306,10 @@ const ar: typeof en = {
   label20: 'الأخصائيون',
   label21: 'قوالبك الخاصة',
   label22: 'الحالات المشتركة',
+  label23: 'مخطط الأسنان الذكي',
+  label24: 'التقدّم',
+  label25: 'الصور',
+  label26: 'الإشعارات',
 
   s1Title: 'أسقط صورك وسترتّب نفسها',
   s1Body: 'ثلاث صور في كل صف على هاتفك. واسحب أي صورة إلى أي فئة.',
@@ -308,6 +355,14 @@ const ar: typeof en = {
   s21Body: 'اضغط «قالب جديد» في قوالبي: اسم وأيقونة وتخصص تبدأ منه. وهناك أيضًا تخصص جديد هو إعادة تأهيل الفم الكامل بست مراحل.',
   s22Title: 'اعملوا على الحالة معًا',
   s22Body: 'ادعُ زميلًا باسمه، أو أرسل له رابطًا. تبقى الحالة مقفلة: لا يفتحها إلا من تدعوهم. يعلّق على مرحلة، ويؤشّر على خطوات مرحلته، ويضيف صورًا. وعندما يقترح تعديلًا، تقبله أنت.',
+  s23Title: 'اضغط على سن، فيقترح لك العلاج',
+  s23Body: 'يظهر الفم من الأعلى. اضغط على سن فيقترح CaseCapture ما يناسبه مما سجّلته، ويتذكّر ما تستخدمه أكثر، ويمكنك البحث أو التصفّح حسب التخصص.',
+  s24Title: 'شاهد العلاج يتقدّم سنًا بعد سن',
+  s24Body: 'يحصل كل سن انتهى علاجه على علامة صح كلما أُنجزت خطوات الرحلة. وتعرض صفحة مريضك خريطة الفم نفسها بكلمات بسيطة.',
+  s25Title: 'افتح الصورة: ارسم عليها وكبّرها',
+  s25Body: 'في صفحة الويب والروابط المُشارَكة يكون القلم جاهزًا بمجرد فتح الصورة، ويكبّرها إصبعان على الهاتف أو التابلت. وإذا تعذّر على جهاز فتح صورك، يلاحظ CaseCapture ذلك ويحمي عملك ويعيدها.',
+  s26Title: 'لا يفوتك دورك في الحالة المشتركة',
+  s26Body: 'ينبّهك هاتفك حين يعلّق زميل أو يذكرك أو ينهي المرحلة التي تسبق مرحلتك، حتى لو كان CaseCapture مغلقًا. وادعُ زميلًا باسمه أو ببريده الإلكتروني.',
 
   finaleTitle: 'جاهز متى شئت',
   finaleBodyIn: 'ابدأ حالة جديدة. أول حالة تستغرق نحو دقيقتين.',
@@ -458,6 +513,31 @@ const ar: typeof en = {
   teamAddStep: 'إضافة خطوة: ترقيع عظمي',
   teamAccept: 'قبول',
   teamAccepted: 'تم القبول',
+  toothNo36: 'السن 36',
+  suggested: 'مقترح',
+  optRootCanal: 'علاج عصب',
+  optRestoration: 'ترميم',
+  searchWord: 'بحث',
+  bySpecialty: 'حسب التخصص',
+  mouthProgress: 'التقدّم',
+  teethFinished: 'الأسنان المكتملة: {{done}} من {{total}}',
+  patientMapNote: 'الخريطة نفسها في صفحة مريضك',
+  penWord: 'القلم',
+  zoomWord: 'التكبير',
+  protectedWord: 'محمية',
+  notifyText: 'د. كريم أنهى مرحلة. جاء دورك.',
+  notifyComment: 'تعليقات',
+  notifyMention: 'إشارات إليك',
+  notifyTurn: 'دورك',
+
+  newsTitle: 'الجديد',
+  newsIntro: 'كل تغيير يمكنك ملاحظته، من الأحدث إلى الأقدم.',
+  newsListLabel: 'آخر التحسينات',
+  newsWatchAll: 'شاهد المشاهد الجديدة',
+  newsWatch: 'شاهد',
+  newsWatchAria: 'شاهد المشهد: {{title}}',
+  newsNew: 'جديد',
+  newsOpen: 'الجديد',
 };
 
 export const howItWorksI18n = { en, ar };

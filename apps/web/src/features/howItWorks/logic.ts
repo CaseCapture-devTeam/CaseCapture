@@ -1,8 +1,8 @@
 /** Pure rules of the "How it works" story: which scene a link opens, what a key or a swipe does, and when it is shown by itself. */
 
-/** The scenes of the FULL story (today's numbering). A dentist whose "Team cases" switch is off has the first 21 only: see `sceneCountFor`. They play in three parts: see `STORY_PARTS`. */
-export const SCENE_COUNT = 22;
-/** How long each scene stays on screen while playing (twenty-two scenes make the whole story about 70 seconds, told in three parts). */
+/** The scenes of the FULL story (today's numbering, 1-based as in `?scene=N`). A dentist whose "Team cases" switch is off does not have the team-only ones: see `TEAM_ONLY_SCENES` and `scenesFor`. They play in three parts: see `STORY_PARTS`. */
+export const SCENE_COUNT = 26;
+/** How long each scene stays on screen while playing (the full story of twenty-six scenes is about 83 seconds, 77 without the two team scenes; it is told in three parts). */
 export const SCENE_MS = 3200;
 
 /**
@@ -13,56 +13,72 @@ export const EDITOR_STEP_ORDER = ['photos', 'patient', 'clinical', 'findings', '
 export type EditorStepId = (typeof EDITOR_STEP_ORDER)[number];
 
 /**
- * The story grows by appending: bump this when scenes are added, so the one-time "See what's new" chip on Home shows once to every dentist who
- * has not seen this version of the story. Version 1 was the first nine scenes, version 2 added scenes 10 to 13 (share a link, every device,
- * your templates, rewards), version 3 added scenes 14 to 17 (the treatment journey, the patient's page, your account on every device, updates),
- * version 4 added scenes 18 to 21 (photos on a treatment step, more detail on every tooth, the specialist of a stage, your own templates),
- * version 5 added scene 22 (work on a case together) and is only for a dentist whose Team cases switch is on.
- * These constants describe the FULL story; what a given dentist plays and is told about comes from `sceneCountFor`, `storyVersionFor` and `whatsNewSceneFor`.
+ * HOW THE STORY VERSIONS WORK. The story grows by appending: bump `STORY_VERSION` when scenes are added, so the "What's new" chip on Home shows to every
+ * dentist who has not seen those scenes. `STORY_VERSION_SCENES` says which scenes each version added: version 1 is scenes 1 to 9 (the first-run story),
+ * 2 added 10 to 13 (share a link, every device, your templates, rewards), 3 added 14 to 17 (the treatment journey, the patient's page, your account, updates),
+ * 4 added 18 to 21 (step photos, tooth options, the specialist of a stage, your own templates), 5 added 22 (work on a case together), 6 added 23 to 26
+ * (the new tooth charts, progress in the mouth, photos with draw and zoom, never miss your turn).
+ *
+ * TEAM-ONLY SCENES. Scenes 22 and 26 are about shared cases and exist only while the owner's Team cases switch is on (`TEAM_ONLY_SCENES`). So every dentist
+ * is on the SAME version numbers (the newest is 6 for everybody), and what differs is the list of scenes they are entitled to (`scenesFor`):
+ *   - Team cases OFF: scenes 1 to 21, then 23 to 25 (24 scenes). Version 5 adds nothing for them; version 6 adds 23, 24, 25.
+ *   - Team cases ON: all 26. Version 5 adds 22; version 6 adds 23, 24, 25 and 26.
+ * Two device-only notes remember what was seen (see `markedSeen`): `SEEN_STORY_VERSION_KEY` is the newest version whose common scenes were offered, and
+ * `SEEN_TEAM_SCENES_KEY` the newest version whose TEAM-ONLY scenes were offered. Marking the story seen with Team cases OFF raises the first note to 6 and leaves the
+ * second as it was; with Team cases ON it raises both to 6. So when the owner switches Team cases on LATER, the second note is still behind and the team scenes
+ * (22 and 26) are offered once, as a short "What's new" playlist, and are then marked. A device that never wrote the second note (everything written before
+ * version 6: 4 for Team cases off, 5 for on) counts it as the first note capped at 5 (`teamSeenFrom`), which is exactly what those dentists saw.
  */
-export const STORY_VERSION = 5;
-/** The first scene (1-based, as in `?scene=N`) that each story version added. */
-export const STORY_VERSION_FIRST_SCENE: Readonly<Record<number, number>> = { 2: 10, 3: 14, 4: 18, 5: 22 };
-/** The scene where the chip "See what's new" opens the story for a dentist who saw the previous version: the first scene added in `STORY_VERSION`. */
-export const WHATS_NEW_SCENE = 22;
+export const STORY_VERSION = 6;
+/** The scenes each story version added (version 1, the first-run story, is scenes 1 to 9). */
+export const STORY_VERSION_SCENES: Readonly<Record<number, readonly number[]>> = {
+  2: [10, 11, 12, 13],
+  3: [14, 15, 16, 17],
+  4: [18, 19, 20, 21],
+  5: [22],
+  6: [23, 24, 25, 26],
+};
+/** The scenes about shared cases: only for a dentist whose Team cases switch is on. */
+export const TEAM_ONLY_SCENES: readonly number[] = [22, 26];
 /** The device-only note (in the dentist's own database) of the newest story version they have seen. */
 export const SEEN_STORY_VERSION_KEY = 'howItWorks.seenStoryVersion';
+/** The device-only note of the newest story version whose team-only scenes they have been offered (a separate note, so Team cases switched on later still offers them once). */
+export const SEEN_TEAM_SCENES_KEY = 'howItWorks.seenTeamScenes';
+/** Before version 6 there was no second note: the newest version a team dentist could have seen was this one (it added scene 22). */
+const LAST_VERSION_BEFORE_TEAM_NOTE = 5;
 
-/** The owner's switches that change the story. Today only the Team cases switch (`useGlobalFeatures().teams`) adds a scene. */
+/** The owner's switches that change the story. Today only the Team cases switch (`useGlobalFeatures().teams`) adds scenes (the team-only ones). */
 export interface StoryFlags {
   teams: boolean;
 }
-/** The story as it was before Team cases: 21 scenes, version 4. */
-export const SCENE_COUNT_WITHOUT_TEAMS = 21;
-export const STORY_VERSION_WITHOUT_TEAMS = 4;
 
-/** How many scenes this dentist plays: all 22 with Team cases on, otherwise the first 21 (scene 22 does not exist for them). */
+export const isTeamOnlyScene = (scene: number): boolean => TEAM_ONLY_SCENES.includes(scene);
+
+/** The scenes this dentist has, ascending: all of them with Team cases on, otherwise without the team-only ones. */
+export function scenesFor(flags: StoryFlags): number[] {
+  return Array.from({ length: SCENE_COUNT }, (_, i) => i + 1).filter((n) => flags.teams || !isTeamOnlyScene(n));
+}
+/** How many scenes this dentist plays. */
 export function sceneCountFor(flags: StoryFlags): number {
-  return flags.teams ? SCENE_COUNT : SCENE_COUNT_WITHOUT_TEAMS;
+  return scenesFor(flags).length;
 }
+/** Every scene of the full story, for the helpers below when they are not told which scenes the dentist has. */
+const ALL_SCENES: readonly number[] = scenesFor({ teams: true });
 
-/** The story version this dentist is on: 5 with Team cases on, otherwise 4. It drives the one-time chip and the "seen" note. */
-export function storyVersionFor(flags: StoryFlags): number {
-  return flags.teams ? STORY_VERSION : STORY_VERSION_WITHOUT_TEAMS;
+/** A stored version as a whole number from 1 up: a missing or zero note (a dentist who was past the first-run story before the note existed, so they saw the first nine scenes) counts as version 1. */
+export function cleanVersion(v: unknown): number {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 1 ? Math.floor(v) : 1;
 }
-
-/** The first scene of the newest version this dentist is on (what the chip opens for someone who saw the version before): 22 with Team cases on, otherwise 18. */
-export function newestSceneFor(flags: StoryFlags): number {
-  return STORY_VERSION_FIRST_SCENE[storyVersionFor(flags)] ?? WHATS_NEW_SCENE;
+/** What the second note means for a dentist whose first note is `seen`: the stored number, or (no such note) the first note capped at version 5. */
+export function teamSeenFrom(seen: number, note: unknown): number {
+  return typeof note === 'number' && Number.isFinite(note) && note >= 1 ? Math.floor(note) : Math.min(cleanVersion(seen), LAST_VERSION_BEFORE_TEAM_NOTE);
 }
-
 /**
- * Where "See what's new" opens the story for a dentist whose newest seen version is `seenVersion`: the first scene of the oldest version they
- * have not seen, so nobody skips scenes they never watched. Seen 4 lands on scene 22, seen 3 on scene 18, seen 2 on scene 14, seen 1 on scene 10 (pass `storyVersionFor(flags)` as `current` so a dentist without Team cases is never sent to scene 22). A missing or zero note (a dentist who
- * was past the first-run story before the note existed, so they saw the first nine scenes) counts as version 1.
+ * The two notes after the dentist has been offered everything they are entitled to: the first goes to the newest version, the second too only while Team
+ * cases is on. Neither is ever turned back (a dentist who saw more elsewhere keeps it).
  */
-export function whatsNewSceneFor(seenVersion: number | null | undefined, current = STORY_VERSION): number {
-  const seen = typeof seenVersion === 'number' && seenVersion >= 1 ? Math.floor(seenVersion) : 1;
-  for (let v = seen + 1; v <= current; v++) {
-    const scene = STORY_VERSION_FIRST_SCENE[v];
-    if (scene !== undefined) return scene;
-  }
-  return STORY_VERSION_FIRST_SCENE[current] ?? WHATS_NEW_SCENE;
+export function markedSeen(prev: { version: number; team: number }, flags: StoryFlags): { version: number; team: number } {
+  return { version: Math.max(prev.version, STORY_VERSION), team: flags.teams ? Math.max(prev.team, STORY_VERSION) : prev.team };
 }
 
 /* ------------------------------------ the three parts ------------------------------------ */
@@ -70,29 +86,31 @@ export function whatsNewSceneFor(seenVersion: number | null | undefined, current
 /**
  * The story is told in three short parts, cut by topic, so nobody has to sit through one long film. The scenes keep their numbers, their words and
  * their drawings (everything else in this file, `SCENE_STEPS` and the i18n keys, still uses today's 1-based scene numbers); only the order they play in
- * is regrouped. Scene 22 (Team cases) sits at the end of part 2 and exists only while the owner's Team cases switch is on, see `partScenes`.
+ * is regrouped. Scenes 22 and 26 (Team cases) sit at the end of part 2 and exist only while the owner's Team cases switch is on, see `partScenes`.
+ * Part 1 (make a case) has 10 scenes (the new tooth charts, 23, sit right after the plan), part 2 has 9 (7 without the team scenes; the progress scene, 24, follows the
+ * treatment journey), part 3 has 7 (photos with draw and zoom, 25, follows "your cases, everywhere"), so every part stays between 20 and 35 seconds.
  */
 export type PartId = 1 | 2 | 3;
 export const PART_IDS: readonly PartId[] = [1, 2, 3];
 export const STORY_PARTS: Readonly<Record<PartId, readonly number[]>> = {
-  1: [1, 2, 3, 4, 5, 6, 7, 8, 9],
-  2: [14, 18, 19, 20, 15, 10, 22],
-  3: [11, 16, 17, 12, 21, 13],
+  1: [1, 2, 3, 4, 5, 6, 23, 7, 8, 9],
+  2: [14, 24, 18, 19, 20, 15, 10, 22, 26],
+  3: [11, 25, 16, 17, 12, 21, 13],
 };
 /** The device-only note (in the dentist's own database, next to the seen story version) of the parts they played to the end: a list like [1, 2]. */
 export const WATCHED_PARTS_KEY = 'howItWorks.watchedParts';
 
-/** The scenes of a part, in play order, for a story of `count` scenes (without Team cases scene 22 is not there). */
-export function partScenes(part: PartId, count = SCENE_COUNT): number[] {
-  return STORY_PARTS[part].filter((n) => n <= count);
+/** The scenes of a part, in play order, among the scenes the dentist has (without Team cases the team-only ones are not there). */
+export function partScenes(part: PartId, scenes: readonly number[] = ALL_SCENES): number[] {
+  return STORY_PARTS[part].filter((n) => scenes.includes(n));
 }
-/** Every scene, part by part: what the clean loop (`?loop=1`) and the sign-in teaser play. */
-export function allScenesInPartOrder(count = SCENE_COUNT): number[] {
-  return PART_IDS.flatMap((p) => partScenes(p, count));
+/** Every scene the dentist has, part by part: what the clean loop (`?loop=1`) and the sign-in teaser play. */
+export function allScenesInPartOrder(scenes: readonly number[] = ALL_SCENES): number[] {
+  return PART_IDS.flatMap((p) => partScenes(p, scenes));
 }
-/** The part a scene (today's 1-based number) belongs to, or null when the story has no such scene. */
-export function partOfScene(scene: number, count = SCENE_COUNT): PartId | null {
-  return PART_IDS.find((p) => partScenes(p, count).includes(scene)) ?? null;
+/** The part a scene (today's 1-based number) belongs to, or null when the dentist's story has no such scene. */
+export function partOfScene(scene: number, scenes: readonly number[] = ALL_SCENES): PartId | null {
+  return PART_IDS.find((p) => partScenes(p, scenes).includes(scene)) ?? null;
 }
 /** The part after this one, or null after the last. */
 export function nextPart(part: PartId): PartId | null {
@@ -102,10 +120,10 @@ export function nextPart(part: PartId): PartId | null {
 export function parsePart(raw: string | null | undefined): PartId | null {
   return raw === '1' ? 1 : raw === '2' ? 2 : raw === '3' ? 3 : null;
 }
-/** `?scene=15` as a 1-based scene number the story has, or null (the older `parseScene` cannot tell scene 1 from nonsense). */
-export function parseSceneNo(raw: string | null | undefined, count = SCENE_COUNT): number | null {
+/** `?scene=15` as a 1-based scene number the dentist's story has, or null (a scene they do not have, such as 22 without Team cases, is not one). */
+export function parseSceneNo(raw: string | null | undefined, scenes: readonly number[] = ALL_SCENES): number | null {
   const n = Number(raw);
-  return raw !== null && raw !== undefined && raw !== '' && Number.isInteger(n) && n >= 1 && n <= count ? n : null;
+  return raw !== null && raw !== undefined && raw !== '' && Number.isInteger(n) && scenes.includes(n) ? n : null;
 }
 /** The approximate length of a part, in seconds, rounded to the nearest 5 ("about 30 s"). */
 export function partSeconds(sceneTotal: number): number {
@@ -121,68 +139,85 @@ export function firstUnwatchedPart(watched: readonly number[]): PartId {
   return PART_IDS.find((p) => !watched.includes(p)) ?? 1;
 }
 
-/** The scenes added by the story versions after `seenVersion`, up to the newest this dentist is on: the playlist behind "See what's new". In play order (part by part). */
-export function whatsNewScenes(seenVersion: number | null | undefined, flags: StoryFlags): number[] {
-  const current = storyVersionFor(flags);
-  const count = sceneCountFor(flags);
-  const seen = typeof seenVersion === 'number' && seenVersion >= 1 ? Math.floor(seenVersion) : 1;
+/**
+ * The scenes this dentist is entitled to that were added by story versions after what they have seen, in play order (part by part): the playlist behind "Watch the
+ * new scenes". `seenVersion` is the first note; `teamSeen` the second (the version whose team-only scenes were offered; left out, it is derived with `teamSeenFrom`).
+ * A common scene counts as new when its version is above `seenVersion`, a team-only scene (shown only with Team cases on) when its version is above `teamSeen`.
+ */
+export function whatsNewScenes(seenVersion: number | null | undefined, flags: StoryFlags, teamSeen?: number | null): number[] {
+  const seen = cleanVersion(seenVersion);
+  const team = teamSeen === undefined || teamSeen === null ? teamSeenFrom(seen, undefined) : cleanVersion(teamSeen);
+  const mine = scenesFor(flags);
   const added: number[] = [];
-  for (let v = seen + 1; v <= current; v++) {
-    const from = STORY_VERSION_FIRST_SCENE[v];
-    if (from === undefined) continue;
-    // Version v added the scenes from its own first one up to the one before the next version's first (the newest version runs to the last scene).
-    const to = Math.min((STORY_VERSION_FIRST_SCENE[v + 1] ?? SCENE_COUNT + 1) - 1, count);
-    for (let n = from; n <= to; n++) added.push(n);
+  for (let v = 2; v <= STORY_VERSION; v++) {
+    for (const n of STORY_VERSION_SCENES[v] ?? []) {
+      if (mine.includes(n) && v > (isTeamOnlyScene(n) ? team : seen)) added.push(n);
+    }
   }
-  const order = allScenesInPartOrder(count);
+  const order = allScenesInPartOrder(mine);
   return added.sort((a, b) => order.indexOf(a) - order.indexOf(b));
 }
-/** `?since=3` (the story version the dentist last saw): a whole number from 0 up to the one before the newest, else null. */
-export function parseSince(raw: string | null | undefined, current: number): number | null {
+/** `?since=3` (the story version the dentist last saw), also `?team=` (the version whose team-only scenes they saw): a whole number from 0 up to the newest version, else null. Whether anything is new is up to `whatsNewScenes`. */
+export function parseSince(raw: string | null | undefined, current: number = STORY_VERSION): number | null {
   const n = Number(raw);
-  return raw !== null && raw !== undefined && raw !== '' && Number.isInteger(n) && n >= 0 && n < current ? n : null;
+  return raw !== null && raw !== undefined && raw !== '' && Number.isInteger(n) && n >= 0 && n <= current ? n : null;
+}
+/**
+ * The address of the "What's new" playlist for a dentist with these two notes: `?since=N`, plus `&team=M` only when the team-only scenes are further behind than
+ * the first note says (Team cases switched on later), so the plain case stays the short `?since=N`.
+ */
+export function whatsNewAddress(seenVersion: number | null | undefined, teamSeen?: number | null): string {
+  const seen = cleanVersion(seenVersion);
+  const team = teamSeen === undefined || teamSeen === null ? teamSeenFrom(seen, undefined) : cleanVersion(teamSeen);
+  return `/how-it-works?since=${seen}${team === teamSeenFrom(seen, undefined) ? '' : `&team=${team}`}`;
 }
 
 /** What the player shows: one part, the "What's new" playlist, or (only in the clean loop) every scene part by part. `startAt` is a position in the track. */
-export type StoryView = { kind: 'part'; part: PartId; startAt: number } | { kind: 'news'; since: number } | { kind: 'all'; startAt: number };
+export type StoryView = { kind: 'part'; part: PartId; startAt: number } | { kind: 'news'; since: number; team: number } | { kind: 'all'; startAt: number };
 
 /** The scenes (today's numbers) a view plays, in order. */
 export function trackFor(view: StoryView, flags: StoryFlags): number[] {
-  const count = sceneCountFor(flags);
-  if (view.kind === 'part') return partScenes(view.part, count);
-  if (view.kind === 'news') return whatsNewScenes(view.since, flags);
-  return allScenesInPartOrder(count);
+  const mine = scenesFor(flags);
+  if (view.kind === 'part') return partScenes(view.part, mine);
+  if (view.kind === 'news') return whatsNewScenes(view.since, flags, view.team);
+  return allScenesInPartOrder(mine);
 }
 /** The part that opens when the address does not ask for anything: the first one the dentist has not watched. */
 export function defaultView(watched: readonly number[]): StoryView {
   return { kind: 'part', part: firstUnwatchedPart(watched), startAt: 0 };
 }
 /**
- * What the address asks for, or null when it asks for nothing (then the first unwatched part opens). `?since=N` is the "What's new" playlist;
+ * What the address asks for, or null when it asks for nothing (then the first unwatched part opens). `?since=N` (with an optional `?team=M`) is the "What's new" playlist;
  * `?part=N` a part; `?scene=N` (today's numbering) the part that scene is in, opened at that scene; with `?loop=1` (the clean recording / embed mode)
  * the same, or every scene part by part when no part is named.
  */
-export function viewFromAddress(q: { part?: string | null; scene?: string | null; since?: string | null; loop?: boolean }, flags: StoryFlags): StoryView | null {
-  const count = sceneCountFor(flags);
+export function viewFromAddress(
+  q: { part?: string | null; scene?: string | null; since?: string | null; team?: string | null; loop?: boolean },
+  flags: StoryFlags,
+): StoryView | null {
+  const mine = scenesFor(flags);
   const part = parsePart(q.part);
-  const scene = parseSceneNo(q.scene, count);
+  const scene = parseSceneNo(q.scene, mine);
   const at = (track: readonly number[]) => Math.max(0, scene === null ? 0 : track.indexOf(scene));
-  if (q.loop) return part ? { kind: 'part', part, startAt: at(partScenes(part, count)) } : { kind: 'all', startAt: at(allScenesInPartOrder(count)) };
-  const since = parseSince(q.since, storyVersionFor(flags));
-  if (since !== null && whatsNewScenes(since, flags).length > 0) return { kind: 'news', since };
-  if (part) return { kind: 'part', part, startAt: at(partScenes(part, count)) };
+  if (q.loop) return part ? { kind: 'part', part, startAt: at(partScenes(part, mine)) } : { kind: 'all', startAt: at(allScenesInPartOrder(mine)) };
+  const since = parseSince(q.since);
+  if (since !== null) {
+    const team = parseSince(q.team) ?? teamSeenFrom(since, undefined);
+    if (whatsNewScenes(since, flags, team).length > 0) return { kind: 'news', since, team };
+  }
+  if (part) return { kind: 'part', part, startAt: at(partScenes(part, mine)) };
   if (scene !== null) {
-    const owner = partOfScene(scene, count);
-    if (owner) return { kind: 'part', part: owner, startAt: at(partScenes(owner, count)) };
+    const owner = partOfScene(scene, mine);
+    if (owner) return { kind: 'part', part: owner, startAt: at(partScenes(owner, mine)) };
   }
   return null;
 }
 
 /**
  * Which real editor step(s) each scene shows, in story order. "Notes page" is optional and has no scene of its own; scene 9
- * (present and share) happens after the export, and scenes 10 to 22 (share a link, every device, your templates, rewards, the treatment
+ * (present and share) happens after the export, and scenes 10 to 26 (share a link, every device, your templates, rewards, the treatment
  * journey, the patient's page, your account on every device, updates, photos on a step, tooth options, the specialist of a stage, your own
- * templates, work on a case together) are about the app around the editor, so all of those map to no step.
+ * templates, work on a case together, the new tooth charts, progress in the mouth, photos with draw and zoom, never miss your turn) are about the app around the editor, so all of those map to no step.
  */
 export const SCENE_STEPS: readonly (readonly EditorStepId[])[] = [
   ['photos'],
@@ -207,9 +242,13 @@ export const SCENE_STEPS: readonly (readonly EditorStepId[])[] = [
   [],
   [],
   [],
+  [],
+  [],
+  [],
+  [],
 ];
 
-/** The small label above a scene that has no editor step: scene 9 follows the export, scenes 10 to 22 are about the app around the editor. */
+/** The small label above a scene that has no editor step: scene 9 follows the export, scenes 10 to 26 are about the app around the editor. */
 const EXTRA_LABELS: Record<number, string> = {
   8: 'howItWorks.afterExport',
   9: 'howItWorks.label10',
@@ -225,6 +264,10 @@ const EXTRA_LABELS: Record<number, string> = {
   19: 'howItWorks.label20',
   20: 'howItWorks.label21',
   21: 'howItWorks.label22',
+  22: 'howItWorks.label23',
+  23: 'howItWorks.label24',
+  24: 'howItWorks.label25',
+  25: 'howItWorks.label26',
 };
 
 /** The small label above a scene's headline, the way the editor numbers its steps: "Step 4 · Key findings", "Steps 6–7 · Treatment plan & Justification". */
@@ -240,12 +283,6 @@ export function sceneLabel(index: number, t: (key: string, opts?: Record<string,
 
 export type Step = 'next' | 'prev';
 export type Dir = 'ltr' | 'rtl';
-
-/** `?scene=3` (1 to the dentist's scene count) is the third scene; anything else, also a scene they do not have, starts at the first. Returns the 0-based index. */
-export function parseScene(raw: string | null | undefined, count = SCENE_COUNT): number {
-  const n = Number(raw);
-  return Number.isInteger(n) && n >= 1 && n <= count ? n - 1 : 0;
-}
 
 /** `?loop=1`: the clean recording / embed mode that plays the scenes over and over. */
 export function parseLoop(raw: string | null | undefined): boolean {
@@ -317,11 +354,11 @@ export function autoShowDecision(s: AutoShowInput): AutoShow {
 }
 
 /**
- * Should the one-time "See what's new" chip show on Home? Only for a dentist who is already past the first-run story (`onboarded`), has
- * worked with at least one case, and has not yet seen this version of the story. Nothing shows until the dentist's settings and the
- * device note of the seen version have loaded (`seenVersion` is null while loading). A brand-new dentist never sees it.
+ * Should the "What's new" chip show on Home? Only for a dentist who is already past the first-run story (`onboarded`), has worked with at least one case, and
+ * has something new: scenes of the story they have not seen (`unseenScenes`, see `whatsNewScenes`) or lines of the "What's new" list they have not opened
+ * (`unseenEntries`). Nothing shows until the dentist's settings and the two device notes have loaded (both counts are null while loading). A brand-new dentist never sees it.
  */
-export function whatsNewDecision(s: { settingsLoaded: boolean; onboarded: boolean; caseCount: number | null; seenVersion: number | null }, current = STORY_VERSION): boolean {
-  if (!s.settingsLoaded || s.caseCount === null || s.seenVersion === null) return false;
-  return s.onboarded && s.caseCount > 0 && s.seenVersion < current;
+export function whatsNewDecision(s: { settingsLoaded: boolean; onboarded: boolean; caseCount: number | null; unseenScenes: number | null; unseenEntries: number | null }): boolean {
+  if (!s.settingsLoaded || s.caseCount === null || s.unseenScenes === null || s.unseenEntries === null) return false;
+  return s.onboarded && s.caseCount > 0 && (s.unseenScenes > 0 || s.unseenEntries > 0);
 }
