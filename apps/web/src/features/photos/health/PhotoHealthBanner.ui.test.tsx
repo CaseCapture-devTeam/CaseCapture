@@ -136,4 +136,13 @@ describe('PhotoHealthBanner', () => {
     await act(async () => useAppUpdate.setState({ ready: true }));
     expect(wrapper().className).toContain('9rem');
   });
+
+  it('inside a case it stands above the Back / Next bar of phones and tablets, never on it', async () => {
+    useSession.setState({ user: { id: 'u1' } } as never);
+    await mount('/cases/abc123def456/photos');
+    await stick();
+    const cls = document.body.querySelector<HTMLElement>('[data-photo-health-banner]')!.className;
+    expect(cls).toContain('bottom-[calc(64px+env(safe-area-inset-bottom)+12px)]');
+    expect(cls).toContain('lg:bottom-6');
+  });
 });

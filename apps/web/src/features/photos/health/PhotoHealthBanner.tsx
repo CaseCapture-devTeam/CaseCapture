@@ -31,7 +31,13 @@ export function PhotoHealthBanner() {
   const shell = signedIn && !isCaseEditorPath(pathname) && SHELL_PATH.test(pathname);
   // The phone's tab bar (72px) and the round support bubble (56px + 16px gap) sit on a signed-in app page: stack over both. Written out in
   // full so the style scanner finds each class.
-  const bottom = shell
+  // Inside a case, phones and tablets have the Back / Next bar at the bottom (about 64px): stand above it, never on it (this bar cannot be closed).
+  const editor = signedIn && isCaseEditorPath(pathname);
+  const bottom = editor
+    ? updateShowing
+      ? 'bottom-[calc(64px+env(safe-area-inset-bottom)+12px+9rem)] lg:bottom-[calc(1.5rem+7rem)]'
+      : 'bottom-[calc(64px+env(safe-area-inset-bottom)+12px)] lg:bottom-6'
+    : shell
     ? updateShowing
       ? 'bottom-[calc(72px+env(safe-area-inset-bottom)+16px+56px+8px+9rem)] md:bottom-[calc(1.5rem+7rem)]'
       : 'bottom-[calc(72px+env(safe-area-inset-bottom)+16px+56px+8px)] md:bottom-6'
