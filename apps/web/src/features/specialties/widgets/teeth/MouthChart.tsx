@@ -55,10 +55,10 @@ export interface MouthChartProps {
   /** Where the tooth stands in the treatment: a tick when it is finished, a dot while it is in progress, on the outward side of the tooth. */
   badgeOf?: (fdi: string) => 'done' | 'now' | undefined;
   selected?: ReadonlySet<string>;
-  /** The accessible name of a tooth. */
-  label: (fdi: string) => string;
-  /** A tooth was tapped or picked with the keyboard. */
-  onPick: (fdi: string, el: SVGGElement, mods: MouthPickMods) => void;
+  /** The accessible name of a tooth (an editor chart needs it; a read-only one does not draw teeth as buttons). */
+  label?: (fdi: string) => string;
+  /** A tooth was tapped or picked with the keyboard (an editor chart needs it). */
+  onPick?: (fdi: string, el: SVGGElement, mods: MouthPickMods) => void;
   /** Shift + Left / Right / Home / End moved the focus from one tooth to another: the caller extends its selection along the row. */
   onExtend?: (from: string, to: string) => void;
   /** Teeth were selected by dragging (mouse) or sliding (touch) over two or more of them, in the order they were passed. */
@@ -67,6 +67,13 @@ export interface MouthChartProps {
   quadrants?: { onSelect: (teeth: string[]) => void };
   /** Names the arches for screen readers ("Upper teeth", "Lower teeth"). */
   groupLabels?: { upper: string; lower: string };
+  /**
+   * A chart to LOOK at (the team page): the same drawing, but no tooth is a button, nothing can be selected, dragged or reached with the keyboard, and the
+   * quadrant buttons are off. The whole map is one picture (`role="img"`) named by `summaryLabel`, which should say what the teeth hold.
+   */
+  readOnly?: boolean;
+  /** The accessible name of a read-only chart. */
+  summaryLabel?: string;
   className?: string;
 }
 
@@ -177,6 +184,7 @@ interface ToothProps {
   ring: boolean;
   tabbable: boolean;
   label: string;
+  readOnly: boolean;
   setRef: (fdi: string, el: SVGGElement | null) => void;
   onPick: (fdi: string, e: { currentTarget: SVGGElement; shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => void;
   onKey: (fdi: string, e: KeyboardEvent<SVGGElement>) => void;
@@ -201,6 +209,7 @@ const sameTooth = (a: ToothProps, b: ToothProps): boolean =>
   a.ring === b.ring &&
   a.tabbable === b.tabbable &&
   a.label === b.label &&
+  a.readOnly === b.readOnly &&
   a.setRef === b.setRef &&
   a.onPick === b.onPick &&
   a.onKey === b.onKey &&
@@ -239,22 +248,9 @@ const Tooth = memo(function Tooth(p: ToothProps) {
   const stroke = p.on ? 'stroke-accent' : holds ? 'stroke-ink-3' : 'stroke-line-strong';
   const width = p.on ? 2.4 : holds ? 1.7 : 1.3;
 
-  return (
-    <g
-      ref={(el) => p.setRef(fdi, el)}
-      role="button"
-      tabIndex={p.tabbable ? 0 : -1}
-      data-fdi={fdi}
-      aria-label={p.label}
-      aria-pressed={p.pressed}
-      onFocus={(e) => p.onFocusTooth(fdi, e.currentTarget)}
-      onBlur={() => p.onBlurTooth(fdi)}
-      onKeyDown={(e) => p.onKey(fdi, e)}
-      onClick={(e) => p.onPick(fdi, e)}
-      onPointerDown={(e) => p.onDown(fdi, e)}
-      className="group/tooth cursor-pointer outline-none"
-    >
-      <path d={`M${hit.map(([x, y]) => `${x} ${y}`).join('L')}Z`} fill="transparent" style={{ pointerEvents: 'all' }} data-hit />
+  const body = (
+    <>
+      {!p.readOnly && <path d={`M${hit.map(([x, y]) => `${x} ${y}`).join('L')}Z`} fill="transparent" style={{ pointerEvents: 'all' }} data-hit />}
       <g aria-hidden style={{ pointerEvents: 'none' }}>
         {p.on && <path d={d} transform={`${t} scale(1.24)`} data-halo style={{ fill: 'none', stroke: 'var(--accent)', strokeWidth: 3 / 1.24, opacity: 0.32 }} />}
         <path
@@ -304,6 +300,26 @@ const Tooth = memo(function Tooth(p: ToothProps) {
           </g>
         )}
       </g>
+    </>
+  );
+  // A chart to look at: a plain group (the picture around it carries the words), nothing to press, focus or hover.
+  if (p.readOnly) return <g data-fdi={fdi}>{body}</g>;
+  return (
+    <g
+      ref={(el) => p.setRef(fdi, el)}
+      role="button"
+      tabIndex={p.tabbable ? 0 : -1}
+      data-fdi={fdi}
+      aria-label={p.label}
+      aria-pressed={p.pressed}
+      onFocus={(e) => p.onFocusTooth(fdi, e.currentTarget)}
+      onBlur={() => p.onBlurTooth(fdi)}
+      onKeyDown={(e) => p.onKey(fdi, e)}
+      onClick={(e) => p.onPick(fdi, e)}
+      onPointerDown={(e) => p.onDown(fdi, e)}
+      className="group/tooth cursor-pointer outline-none"
+    >
+      {body}
     </g>
   );
 }, sameTooth);
@@ -374,6 +390,8 @@ export function MouthChart({
   onRange,
   quadrants,
   groupLabels,
+  readOnly = false,
+  summaryLabel,
   className,
 }: MouthChartProps) {
   const { t } = useTranslation();
@@ -426,7 +444,7 @@ export function MouthChart({
   const suppressClick = useRef(false);
   const pick = useCallback((fdi: string, e: { currentTarget: SVGGElement; shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => {
     if (suppressClick.current) return;
-    latest.current.onPick(fdi, e.currentTarget, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey });
+    latest.current.onPick?.(fdi, e.currentTarget, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey });
   }, []);
 
   const onKey = useCallback(
@@ -435,7 +453,7 @@ export function MouthChart({
       setKeyboard(true);
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        latest.current.onPick(fdi, e.currentTarget, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, keyboard: true });
+        latest.current.onPick?.(fdi, e.currentTarget, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, keyboard: true });
         return;
       }
       if (e.ctrlKey || e.metaKey) return;
@@ -560,7 +578,13 @@ export function MouthChart({
   return (
     <div ref={wrap} dir="ltr" className={cx('relative mx-auto w-full max-w-[460px] select-none [-webkit-touch-callout:none]', className)} data-mouth-chart>
       <p className="sr-only">{t('widgets.teeth.rightIsLeft')}</p>
-      <svg viewBox={`0 0 ${lay.w} ${lay.h}`} className="block h-auto w-full" focusable="false" data-dentition={dentition}>
+      <svg
+        viewBox={`0 0 ${lay.w} ${lay.h}`}
+        className="block h-auto w-full"
+        focusable="false"
+        data-dentition={dentition}
+        {...(readOnly ? { role: 'img', 'aria-label': summaryLabel ?? t('widgets.teeth.rightIsLeft'), 'data-read-only': '' } : {})}
+      >
         <path
           d={`M${guides.x} ${guides.top}V${guides.bottom}M${guides.left} ${guides.y}H${guides.right}`}
           aria-hidden
@@ -577,7 +601,7 @@ export function MouthChart({
           </text>
         ))}
         {(['upper', 'lower'] as const).map((arch) => (
-          <g key={arch} role="group" aria-label={groupLabels?.[arch]}>
+          <g key={arch} {...(readOnly ? {} : { role: 'group', 'aria-label': groupLabels?.[arch] })}>
             {rows
               .filter((r) => isUpper(r[0]!) === (arch === 'upper'))
               .flatMap((row) => row)
@@ -595,11 +619,12 @@ export function MouthChart({
                     planMarks={planMarks}
                     faded={faded}
                     badge={badgeOf?.(fdi)}
-                    on={on || !!live?.has(fdi)}
-                    pressed={on}
-                    ring={keyboard && focused === fdi}
-                    tabbable={fdi === tabbable}
-                    label={label(fdi)}
+                    on={!readOnly && (on || !!live?.has(fdi))}
+                    pressed={!readOnly && on}
+                    ring={!readOnly && keyboard && focused === fdi}
+                    tabbable={!readOnly && fdi === tabbable}
+                    label={label?.(fdi) ?? ''}
+                    readOnly={readOnly}
                     setRef={setRef}
                     onPick={pick}
                     onKey={onKey}
@@ -612,7 +637,7 @@ export function MouthChart({
           </g>
         ))}
       </svg>
-      {quadrants && (
+      {quadrants && !readOnly && (
         <div role="group" aria-label={t('widgets.teeth.quadrant.group')} data-quadrants>
           {QUADRANT_ORDER.map((q) => {
             const pressed = pressedQuadrant(q);
