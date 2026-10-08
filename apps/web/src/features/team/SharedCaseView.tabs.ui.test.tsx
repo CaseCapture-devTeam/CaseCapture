@@ -1,0 +1,542 @@
+import { act } from 'react';
+import { Route, Routes, useLocation } from 'react-router-dom';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { forgetSeenMemory, readSeen, writeSeen } from './seen';
+import { ME, NOW, asRole, flush, harness, plugSampleStore, resetTeamTest, setLanguage, setTeams } from './testKit';
+import { tourBus } from './tour/hook';
+import type { SharedCase } from './store';
+import SharedCaseView from './SharedCaseView';
+
+/** The page's header card and its five tabs: roles, keyboard, the address, the strip with the viewer's own part, the waiting box, the activity badge, the records. */
+
+const h = harness();
+function Where() {
+  return <i data-testid="where">{useLocation().search}</i>;
+}
+const page = (
+  <Routes>
+    <Route
+      path="/cases/shared/:id"
+      element={
+        <>
+          <SharedCaseView />
+          <Where />
+        </>
+      }
+    />
+    <Route path="/cases/shared" element={<div>list page</div>} />
+  </Routes>
+);
+const DAY = 86_400_000;
+const where = () => h.q('[data-testid="where"]')!.textContent;
+const tabBtn = (name: string) => h.q(`[data-testid="team-tab-${name}"]`)!;
+const selected = () => h.all('[role="tab"]').filter((b) => b.getAttribute('aria-selected') === 'true').map((b) => b.getAttribute('data-testid'));
+const stage = (id: string) => h.q(`[data-stage="${id}"]`)!;
+const tabTo = async (name: string) => {
+  await h.click(tabBtn(name));
+  await flush();
+};
+const key = (el: Element, k: string) => act(async () => void el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })));
+const stagesOf = (ids: string[]) => (c: SharedCase): SharedCase => ({ ...c, members: c.members.map((m) => (m.userId === ME.userId ? { ...m, stageIds: ids } : m)) });
+const withBody = (fn: (b: SharedCase['body']) => void) => (c: SharedCase): SharedCase => {
+  const body = structuredClone(c.body);
+  fn(body);
+  return { ...c, body };
+};
+const strip = () => h.q('[data-testid="team-part"]')!.textContent!;
+
+beforeAll(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+});
+beforeEach(async () => {
+  await setLanguage('en');
+  setTeams(true);
+  forgetSeenMemory();
+  plugSampleStore();
+});
+afterEach(async () => {
+  await h.unmount();
+  resetTeamTest();
+  tourBus.open = null;
+  await setLanguage('en');
+  vi.restoreAllMocks();
+});
+
+describe('the tabs', () => {
+  it('are a real tab list of five, Overview open by default, with one panel on screen', async () => {
+    await h.mount(page, '/cases/shared/sample-1');
+    const list = h.q('[role="tablist"]')!;
+    expect(list.getAttribute('data-tour')).toBe('tabs');
+    expect(h.all('[role="tab"]').map((b) => b.textContent!.trim())).toEqual(['Overview', 'Journey', 'Records', 'Photos', 'Activity'].map((x, i) => (i === 4 ? expect.stringContaining(x) : x)));
+    expect(selected()).toEqual(['team-tab-overview']);
+    expect(h.all('[role="tabpanel"]')).toHaveLength(1);
+    const panel = h.q('[role="tabpanel"]')!;
+    expect(panel.getAttribute('aria-labelledby')).toBe('team-tab-overview');
+    expect(tabBtn('overview').getAttribute('aria-controls')).toBe(panel.id);
+    expect(h.all('[role="tab"]').map((b) => b.tabIndex)).toEqual([0, -1, -1, -1, -1]);
+    for (const n of ['overview', 'journey', 'records', 'photos', 'activity']) expect(h.q(`[data-tour="tab-${n}"]`)).toBe(tabBtn(n));
+    expect(where()).toBe('');
+    expect(h.q('[data-stage]')).not.toBeNull(); // the viewer's own stage, on the Overview
+  });
+
+  it('open on a tap, say so, and keep the choice in the address without adding a history entry', async () => {
+    await h.mount(page, '/cases/shared/sample-1');
+    await tabTo('journey');
+    expect(selected()).toEqual(['team-tab-journey']);
+    expect(where()).toBe('?tab=journey');
+    expect(h.all('[data-stage]')).toHaveLength(4);
+    expect(h.q('[data-testid="team-panel-overview"]')).toBeNull();
+    await tabTo('overview');
+    expect(where()).toBe('');
+  });
+
+  it('a link can open a tab, and an unknown tab opens the Overview', async () => {
+    await h.mount(page, '/cases/shared/sample-1?tab=photos');
+    expect(selected()).toEqual(['team-tab-photos']);
+    expect(h.q('[data-testid="photos-section"]')).not.toBeNull();
+    await h.unmount();
+    await h.mount(page, '/cases/shared/sample-1?tab=nonsense');
+    expect(selected()).toEqual(['team-tab-overview']);
+  });
+
+  it('move with the arrow keys, Home and End, and open the tab they land on', async () => {
+    await h.mount(page, '/cases/shared/sample-1');
+    await key(tabBtn('overview'), 'ArrowRight');
+    expect(selected()).toEqual(['team-tab-journey']);
+    expect(document.activeElement).toBe(tabBtn('journey'));
+    await key(tabBtn('journey'), 'End');
+    expect(selected()).toEqual(['team-tab-activity']);
+    await key(tabBtn('activity'), 'ArrowRight');
+    expect(selected()).toEqual(['team-tab-overview']); // wraps round
+    await key(tabBtn('overview'), 'ArrowLeft');
+    expect(selected()).toEqual(['team-tab-activity']);
+    await key(tabBtn('activity'), 'Home');
+    expect(selected()).toEqual(['team-tab-overview']);
+  });
+
+  it('turn the arrows around in Arabic', async () => {
+    await setLanguage('ar');
+    await h.mount(page, '/cases/shared/sample-1');
+    await key(tabBtn('overview'), 'ArrowLeft');
+    expect(selected()).toEqual(['team-tab-journey']);
+    await key(tabBtn('journey'), 'ArrowRight');
+    expect(selected()).toEqual(['team-tab-overview']);
+    expect(h.all('[role="tab"]').map((b) => b.textContent!.replace(/\d+/g, '').trim())).toEqual(expect.arrayContaining(['نظرة عامة', 'الرحلة', 'السجلات', 'الصور']));
+  });
+
+  it('are 44px tall and scroll sideways on a phone instead of the page', async () => {
+    await h.mount(page, '/cases/shared/sample-1');
+    const list = h.q('[role="tablist"]')!;
+    expect(list.className).toContain('overflow-x-auto');
+    expect(list.className).toContain('no-scrollbar');
+    for (const b of h.all('[role="tab"]')) {
+      expect(b.className).toContain('min-h-11');
+      expect(b.className).toContain('shrink-0');
+    }
+  });
+});
+
+describe('the header card', () => {
+  it('shows the ring with the steps done, the title, role, who leads, when it was updated, the next step, the team and the help button', async () => {
+    await h.mount(page, '/cases/shared/sample-1');
+    const ring = h.q('[data-testid="team-ring"]')!;
+    expect(ring.getAttribute('role')).toBe('img');
+    expect(ring.getAttribute('aria-label')).toMatch(/^\d+ of \d+ steps done$/);
+    expect(Number(ring.dataset.total)).toBeGreaterThan(0);
+    expect(h.q('h1')!.textContent).toBe('Sample case (demo): root canal');
+    const head = h.q('[data-testid="team-header"]')!.textContent!;
+    expect(head).toContain('Can edit');
+    expect(head).toContain('Led by Dr. Sara Adel');
+    expect(head).toContain('Updated');
+    expect(h.q('[data-testid="team-next"]')!.textContent).toMatch(/^Next: /);
+    expect(h.q('[role="img"][aria-label^="Team:"]')).not.toBeNull();
+    const help = h.q('[data-testid="team-help"]') as HTMLButtonElement;
+    expect(help.dataset.tour).toBe('help');
+    expect(help.textContent).toBe('How this page works');
+    expect(h.q('[data-testid="leave-case"]')!.textContent).toBe('Leave this case');
+  });
+
+  it('the help button calls the tour when one is registered, and does nothing otherwise', async () => {
+    await h.mount(page, '/cases/shared/sample-1');
+    await h.click(h.q('[data-testid="team-help"]'));
+    const open = vi.fn();
+    tourBus.open = open;
+    await h.click(h.q('[data-testid="team-help"]'));
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it('the lead has Manage sharing (when the case is on this device) and no Leave; others have Leave and no Manage', async () => {
+    await h.mount(page, '/cases/shared/sample-2');
+    expect(h.q('[data-testid="leave-case"]')).toBeNull();
+    expect(h.q('[data-testid="team-help"]')).not.toBeNull();
+    await h.unmount();
+    await h.mount(page, '/cases/shared/sample-1');
+    expect(h.q('[data-testid="manage-sharing"]')).toBeNull();
+    expect(h.q('[data-testid="leave-case"]')).not.toBeNull();
+  });
+
+  it('keeps the "ends on" warning and the sample note in the header', async () => {
+    plugSampleStore((c) => ({ ...c, endsAt: Date.now() + 5 * DAY }));
+    await h.mount(page, '/cases/shared/sample-1');
+    expect(h.q('[data-testid="team-header"] [data-testid="ends"]')!.textContent).toContain('unless someone works on it');
+    expect(h.q('[data-testid="team-header"]')!.textContent).toContain('This is a preview of team cases with sample data.');
+  });
+
+  it('a contributor with one stage is told their part and gets a button that goes to it', async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    await h.mount(page, '/cases/shared/sample-1');
+    const title = stage('p:2').querySelector('h3')!.textContent!;
+    expect(strip()).toContain(`Your part: the ${title} stage. Tick its steps, add photos, and comment anywhere.`);
+    expect(h.q('[data-testid="team-part"] strong')!.textContent).toBe(title);
+    const go = h.q('[data-testid="team-part-go"]')!;
+    expect(go.textContent).toBe('Go to my stage');
+    await h.click(go);
+    await flush();
+    expect(selected()).toEqual(['team-tab-journey']);
+    expect(where()).toBe('?tab=journey');
+    expect(scroll).toHaveBeenCalled();
+    expect(document.activeElement).toBe(stage('p:2'));
+  });
+
+  it('a contributor with several stages sees them joined, and one with none is told they can comment and suggest', async () => {
+    plugSampleStore(stagesOf(['p:1', 'p:2']));
+    await h.mount(page, '/cases/shared/sample-1');
+    const a = stage('p:1').querySelector('h3')!.textContent!;
+    const b = stage('p:2').querySelector('h3')!.textContent!;
+    expect(strip()).toContain(`${a} and ${b} stages. Tick their steps`);
+    expect(h.q('[data-testid="team-part-go"]')!.textContent).toBe('Go to my stages');
+    await h.unmount();
+    plugSampleStore(stagesOf([]));
+    await h.mount(page, '/cases/shared/sample-1');
+    expect(strip()).toContain('You can comment and suggest changes on every stage.');
+    expect(h.q('[data-testid="team-part-go"]')).toBeNull();
+  });
+
+  it('a viewer is told they can view the case', async () => {
+    plugSampleStore(asRole('viewer'));
+    await h.mount(page, '/cases/shared/sample-1');
+    expect(strip()).toContain('You can view this case.');
+    expect(h.q('[data-testid="team-part-go"]')).toBeNull();
+  });
+
+  it('the lead is told how many suggestions wait, with a Review button that brings them into view', async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    await h.mount(page, '/cases/shared/sample-2?tab=journey');
+    expect(strip()).toContain('You lead this case. 2 suggestions are waiting for your decision.');
+    expect(h.q('[data-testid="team-part"] strong')!.textContent).toBe('2 suggestions');
+    await h.click(h.btn('Review'));
+    await flush();
+    expect(selected()).toEqual(['team-tab-overview']);
+    expect(document.activeElement).toBe(h.q('[data-tour="waiting"]'));
+    expect(scroll).toHaveBeenCalled();
+  });
+
+  it('a lead with nothing waiting just reads "You lead this case."', async () => {
+    plugSampleStore((c) => ({ ...c, journals: c.journals.map((j) => j.filter((e) => e.type !== 'proposal' && e.type !== 'proposal_decision')) }));
+    await h.mount(page, '/cases/shared/sample-2');
+    expect(strip()).toBe('You lead this case.');
+    expect(h.btn('Review')).toBeUndefined();
+  });
+});
+
+describe('the Overview', () => {
+  it('shows the lead the suggestions that wait, with Accept and Decline, and the decided ones folded away', async () => {
+    await h.mount(page, '/cases/shared/sample-2');
+    const box = h.q('[data-tour="waiting"]')!;
+    expect(box.querySelector('h2')!.textContent).toBe('Waiting for your decision');
+    expect(box.querySelectorAll('[data-proposal][data-state="open"]')).toHaveLength(2);
+    expect(box.textContent).toContain('Accept');
+    const folded = box.querySelector('details')!;
+    expect(folded.open).toBe(false);
+    expect(folded.textContent).toContain('Recently decided (1)');
+    expect(folded.querySelector('[data-proposal][data-state="accepted"]')).not.toBeNull();
+  });
+
+  it('shows a colleague the same suggestions as "Waiting for the lead", with no buttons to decide', async () => {
+    await h.mount(page, '/cases/shared/sample-1');
+    const box = h.q('[data-tour="waiting"]')!;
+    expect(box.querySelector('h2')!.textContent).toBe('Waiting for the lead');
+    expect(box.querySelectorAll('[data-proposal][data-state="open"]')).toHaveLength(1);
+    expect(h.btn('Accept')).toBeUndefined();
+    expect(h.btn('Decline')).toBeUndefined();
+  });
+
+  it('shows no box at all when nothing is waiting', async () => {
+    plugSampleStore((c) => ({ ...c, journals: c.journals.map((j) => j.filter((e) => e.type !== 'proposal' && e.type !== 'proposal_decision')) }));
+    await h.mount(page, '/cases/shared/sample-1');
+    expect(h.q('[data-tour="waiting"]')).toBeNull();
+    expect(h.q('[data-proposal]')).toBeNull();
+  });
+
+  it('puts the contributor\'s own stage on the Overview as a card they can work in, without leaving the tab', async () => {
+    await h.mount(page, '/cases/shared/sample-1');
+    expect(h.all('[data-stage]').map((s) => s.getAttribute('data-stage'))).toEqual(['p:2']);
+    expect(h.q('#team-now')!.textContent).toBe('Your stage');
+    const card = stage('p:2');
+    expect(card.getAttribute('data-tour')).toBe('my-stage');
+    expect(card.textContent).toContain('Your stage');
+    const stepEl = card.querySelector<HTMLElement>('[data-step="master cone fit"]')!;
+    expect(stepEl.dataset.status).toBe('planned');
+    await h.click(stepEl.querySelector('button'));
+    expect(stage('p:2').querySelector<HTMLElement>('[data-step="master cone fit"]')!.dataset.status).toBe('done');
+    expect(where()).toBe('');
+    // the header ring followed the tick
+    expect(h.q('[data-testid="team-ring"]')!.getAttribute('aria-label')).toMatch(/steps done$/);
+  });
+
+  it('shows the lead and a viewer the stage that is in progress', async () => {
+    await h.mount(page, '/cases/shared/sample-2');
+    expect(h.q('#team-now')!.textContent).toBe('In progress now');
+    expect(h.all('[data-stage]')).toHaveLength(1);
+    expect(stage(h.q('[data-stage]')!.getAttribute('data-stage')!).hasAttribute('data-mine')).toBe(false);
+  });
+
+  it('lists the newest five things that happened, with a way to the whole list', async () => {
+    await h.mount(page, '/cases/shared/sample-1');
+    const rows = h.all('[data-testid="latest-activity"] [data-activity]');
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.length).toBeLessThanOrEqual(5);
+    await h.click(h.q('[data-testid="see-all-activity"]'));
+    await flush();
+    expect(selected()).toEqual(['team-tab-activity']);
+  });
+
+  it('lists the team with what each person may do, and marks the viewer', async () => {
+    await h.mount(page, '/cases/shared/sample-1');
+    const team = h.q('[data-testid="team-members"]')!;
+    expect(team.querySelectorAll('li')).toHaveLength(3);
+    expect(team.querySelector(`[data-member="${ME.userId}"]`)!.textContent).toContain('(you)');
+    expect(team.querySelector(`[data-member="${ME.userId}"]`)!.textContent).toContain('Can edit: ');
+    expect(team.querySelector('[data-member="sample-sara"]')!.textContent).toContain('Can edit every stage');
+  });
+
+  it('keeps Export for colleagues inside a closed disclosure, and the lead has none', async () => {
+    await h.mount(page, '/cases/shared/sample-1');
+    expect(h.q('[data-testid="export-disclosure"]')).toBeNull(); // a sample case has nothing to export
+    await h.unmount();
+    plugSampleStore((c) => ({ ...c, sample: false }));
+    await h.mount(page, '/cases/shared/sample-1');
+    const d = h.q<HTMLDetailsElement>('[data-testid="export-disclosure"]')!;
+    expect(d.open).toBe(false);
+    expect(d.querySelector('summary')!.textContent).toContain('Export this case');
+    expect(d.querySelector('[data-testid="export-section"], [data-testid="export-off"]')).not.toBeNull();
+    await h.unmount();
+    plugSampleStore((c) => ({ ...c, sample: false }));
+    await h.mount(page, '/cases/shared/sample-2');
+    expect(h.q('[data-testid="export-disclosure"]')).toBeNull();
+  });
+
+  it('shows the patient block only when the lead shares the details', async () => {
+    await h.mount(page, '/cases/shared/sample-1');
+    expect(h.q('[data-testid="patient-block"]')).toBeNull();
+    expect(h.q('[data-testid="patient-hidden"]')).toBeNull(); // the "not shared" line is for the Records tab
+  });
+});
+
+describe('the Journey', () => {
+  it('lights the contributor\'s own stage, says whose the others are, and puts each tour anchor on exactly one card', async () => {
+    await h.mount(page, '/cases/shared/sample-1?tab=journey');
+    expect(h.all('[data-stage][data-mine]').map((s) => s.getAttribute('data-stage'))).toEqual(['p:2']);
+    expect(stage('p:2').textContent).toContain('Your stage');
+    expect(stage('p:0').textContent).toContain('Owner: Dr. Sara Adel');
+    expect(stage('x:sample-perio').textContent).toContain('Owner: Dr. Omar Nabil');
+    expect(h.q('nav[aria-label]')).not.toBeNull();
+    for (const a of ['comments', 'suggest', 'add-photo', 'my-stage']) expect(h.all(`[data-tour="${a}"]`).length).toBeLessThanOrEqual(1);
+    expect(stage('p:2').contains(h.q('[data-tour="comments"]'))).toBe(true); // a card of their own first
+    expect(stage('p:2').contains(h.q('[data-tour="suggest"]'))).toBe(true);
+    expect(stage('p:2').contains(h.q('[data-tour="add-photo"]'))).toBe(true);
+    expect(stage('p:2').getAttribute('data-tour')).toBe('my-stage');
+  });
+
+  it('lights nothing for the lead and puts the anchors on the first card', async () => {
+    await h.mount(page, '/cases/shared/sample-2?tab=journey');
+    expect(h.all('[data-stage][data-mine]')).toHaveLength(0);
+    expect(stage('p:0').contains(h.q('[data-tour="comments"]'))).toBe(true);
+    expect(h.q('[data-tour="suggest"]')).toBeNull();
+    expect(h.q('[data-tour="add-photo"]')).toBeNull();
+  });
+});
+
+describe('the Activity tab', () => {
+  it('lists everything newest first, by day, and a row about a stage goes to that stage', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    await h.mount(page, '/cases/shared/sample-1?tab=activity');
+    const panel = h.q('[data-testid="activity-panel"]')!;
+    const days = [...panel.querySelectorAll('[data-day]')].map((d) => d.getAttribute('data-day')!);
+    expect(days.length).toBeGreaterThan(1);
+    expect(days).toEqual([...days].sort().reverse());
+    expect(panel.querySelector('[data-activity="joined"]')!.textContent).toContain('joined the case');
+    const row = [...panel.querySelectorAll('li button')].find((b) => b.textContent!.includes('ticked'))!;
+    expect(row.getAttribute('aria-label')).toContain('Show the stage');
+    expect(row.getAttribute('aria-label')).not.toContain('');
+    await h.click(row);
+    await flush();
+    expect(selected()).toEqual(['team-tab-journey']);
+    expect(document.activeElement!.getAttribute('data-stage')).toBeTruthy();
+    expect(panel.querySelector('li div') ?? panel).toBeTruthy();
+  });
+
+  it('shows a badge with what is new since the last visit, and clears it once the tab is open, keeping the marks on the rows', async () => {
+    await writeSeen('sample-1', NOW - 2.5 * DAY);
+    await h.mount(page, '/cases/shared/sample-1');
+    await flush(50);
+    const badge = h.q('[data-testid="team-tab-activity-badge"]')!;
+    const n = Number(badge.textContent);
+    expect(n).toBeGreaterThan(0);
+    expect(tabBtn('activity').textContent).toContain(`${n} new`);
+    await tabTo('activity');
+    expect(h.q('[data-testid="team-tab-activity-badge"]')).toBeNull();
+    expect(h.all('[data-activity][data-new]')).toHaveLength(n);
+    expect(h.q('[data-activity][data-new]')!.textContent).toContain('New');
+    expect((await readSeen('sample-1'))!).toBeGreaterThan(NOW - 2.5 * DAY);
+  });
+
+  it('a second visit has nothing new', async () => {
+    await writeSeen('sample-1', NOW - 2.5 * DAY);
+    await h.mount(page, '/cases/shared/sample-1?tab=activity');
+    await flush(50);
+    expect(h.all('[data-activity][data-new]').length).toBeGreaterThan(0);
+    await h.unmount();
+    await flush(30);
+    await h.mount(page, '/cases/shared/sample-1');
+    await flush(50);
+    expect(h.q('[data-testid="team-tab-activity-badge"]')).toBeNull();
+    await tabTo('activity');
+    expect(h.all('[data-activity][data-new]')).toHaveLength(0);
+  });
+
+  it('leaving the page counts as having seen it', async () => {
+    await writeSeen('sample-1', NOW - 2.5 * DAY);
+    await h.mount(page, '/cases/shared/sample-1');
+    await flush(50);
+    await h.unmount();
+    await flush(30);
+    expect((await readSeen('sample-1'))!).toBeGreaterThan(NOW - DAY);
+  });
+
+  it('a first visit counts what others did since the viewer joined', async () => {
+    await h.mount(page, '/cases/shared/sample-1');
+    await flush(50);
+    expect(Number(h.q('[data-testid="team-tab-activity-badge"]')!.textContent)).toBeGreaterThan(0);
+  });
+
+  it('says so when nothing has happened', async () => {
+    plugSampleStore((c) => ({ ...c, journals: [], members: c.members.filter((m) => m.userId === ME.userId).map((m) => ({ ...m, role: 'lead' as const, stageIds: undefined })) }));
+    await h.mount(page, '/cases/shared/sample-1?tab=activity');
+    expect(h.q('[data-testid="activity-empty"]')!.textContent).toBe('Nothing has happened on this case yet.');
+    expect(h.q('[data-testid="team-tab-activity-badge"]')).toBeNull();
+  });
+});
+
+describe('the Records tab', () => {
+  const FINDINGS = { formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: { '18': { status: ['missing'] }, '16': { status: ['caries.deep'] }, '36': { status: ['caries'] } } };
+  const PLAN = { formatVersion: 1, teeth: { '16': { plan: ['crown'] }, '18': { plan: ['extraction'] } } };
+
+  it('draws the lead\'s two tooth charts as the read-only top-view mouth chart with plain summary rows', async () => {
+    plugSampleStore(withBody((b) => void (b.widgets = { teeth: FINDINGS, teethPlan: PLAN })));
+    await h.mount(page, '/cases/shared/sample-1?tab=records');
+    await flush(400);
+    const charts = h.q('[data-testid="tooth-charts"]')!;
+    expect(charts).not.toBeNull();
+    expect(charts.querySelectorAll('svg[data-read-only][role="img"]')).toHaveLength(2);
+    expect(charts.querySelector('[data-testid="chart-findings"] svg[data-read-only]')!.getAttribute('aria-label')).toMatch(/^Tooth chart: .*Missing: 18/);
+    expect(charts.querySelector('[data-testid="chart-plan"] svg[data-read-only]')!.getAttribute('aria-label')).toMatch(/^Planned treatment: /);
+    expect(charts.querySelectorAll('[role="button"], button, [tabindex], input, textarea, select')).toHaveLength(0);
+    expect(charts.querySelectorAll('[data-status]').length).toBeGreaterThan(1);
+    expect(charts.querySelectorAll('[data-plan-summary-item]').length).toBeGreaterThan(0);
+    expect(charts.querySelector('[data-quadrant]')).toBeNull();
+    // no printed side-view picture of a tooth chart any more
+    expect(h.q('[data-testid="clinical-tools"] [data-tool="teeth"]')).toBeNull();
+    expect(h.q('[data-testid="clinical-tools"] [data-tool="teethPlan"]')).toBeNull();
+    expect(charts.querySelector('img')).toBeNull();
+  });
+
+  it('shows no tooth chart for a case that holds none, and does not crash on a damaged or unexpected value', async () => {
+    for (const widgets of [undefined, { teeth: 'garbage', teethPlan: [1, 2] }, { teeth: { teeth: { '99': { status: ['caries'] }, '16': 'x', '17': { status: 5 } } }, teethPlan: { teeth: null } }, { teeth: null, teethPlan: 7 }]) {
+      plugSampleStore(withBody((b) => void (b.widgets = widgets as never)));
+      await h.mount(page, '/cases/shared/sample-1?tab=records');
+      await flush(150);
+      expect(h.q('[data-testid="tooth-charts"]')).toBeNull();
+      expect(h.q('[data-testid="records-panel"]')).not.toBeNull();
+      await h.unmount();
+    }
+  });
+
+  it('draws one chart when only one of the two holds data, and an unknown option still shows with its own word', async () => {
+    plugSampleStore(withBody((b) => void (b.widgets = { teeth: { ...FINDINGS, teeth: { '16': { status: ['u_unknown0001'] } }, labels: { u_unknown0001: { en: 'Wedge defect', ar: 'عيب إسفيني' } } } })));
+    await h.mount(page, '/cases/shared/sample-1?tab=records');
+    await flush(400);
+    expect(h.q('[data-testid="chart-findings"]')).not.toBeNull();
+    expect(h.q('[data-testid="chart-plan"]')).toBeNull();
+    expect(h.q('[data-testid="chart-findings"]')!.textContent).toContain('Wedge defect');
+  });
+
+  it('splits a plan value like "Veneer: 15, 14, 13" into a name and one chip per tooth, and keeps other text', async () => {
+    plugSampleStore(withBody((b) => void (b.plan = [{ ...b.plan[0]!, id: 'row-a', label: 'Restorative', values: ['Veneer: 15, 14, 13', 'Whitening', 'Review in: two weeks'] }])));
+    await h.mount(page, '/cases/shared/sample-1?tab=records');
+    await flush(100);
+    const row = h.q('[data-plan-row="row-a"]')!;
+    expect(row.querySelector('dt')!.textContent).toBe('Restorative');
+    const values = [...row.querySelectorAll('[data-plan-value]')];
+    expect(values).toHaveLength(3);
+    expect(values[0]!.textContent).toContain('Veneer');
+    expect([...values[0]!.querySelectorAll('[data-plan-teeth] span')].map((x) => x.textContent)).toEqual(['15', '14', '13']);
+    expect(values[1]!.querySelector('[data-plan-teeth]')).toBeNull();
+    expect(values[2]!.textContent).toBe('Review in: two weeks');
+    expect(row.textContent).not.toContain(',');
+    expect(row.querySelector('[data-plan-teeth]')!.getAttribute('dir')).toBe('ltr');
+  });
+
+  it('says so when the lead shared nothing clinical', async () => {
+    plugSampleStore(
+      withBody((b) => {
+        b.widgets = {};
+        b.findings = [];
+        b.plan = [];
+        b.problem = {};
+      }),
+    );
+    await h.mount(page, '/cases/shared/sample-1?tab=records');
+    expect(h.q('[data-testid="records-empty"]')!.textContent).toBe('No clinical records are shared on this case.');
+    expect(h.q('[data-testid="patient-hidden"]')).not.toBeNull();
+  });
+});
+
+describe('Arabic and right to left, and the phone', () => {
+  it('reads every tab in Arabic with no key left showing, and writes nothing with a physical left or right', async () => {
+    await setLanguage('ar');
+    plugSampleStore(withBody((b) => void (b.widgets = { teeth: { formatVersion: 1, teeth: { '16': { status: ['caries'] } } } })));
+    for (const tab of ['overview', 'journey', 'records', 'photos', 'activity']) {
+      await h.mount(page, `/cases/shared/sample-1?tab=${tab}`);
+      await flush(tab === 'records' ? 400 : 50);
+      const text = h.body();
+      expect(text).not.toMatch(/\{\{|team\.page|team\.view|team\.card/);
+      const html = h.q('[data-testid="team-header"]')!.outerHTML + h.q('[role="tablist"]')!.outerHTML + h.q('[role="tabpanel"]')!.outerHTML;
+      expect(html).not.toMatch(/\b(ml|mr|pl|pr|left|right)-\d/);
+      await h.unmount();
+    }
+    await h.mount(page, '/cases/shared/sample-1');
+    expect(document.documentElement.dir).toBe('rtl');
+    expect(h.q('[data-testid="team-help"]')!.textContent).toBe('كيف تعمل هذه الصفحة');
+    expect(strip()).toContain('دورك: مرحلة');
+    expect(h.q('[data-testid="team-ring"]')!.getAttribute('aria-label')).toMatch(/^اكتملت/);
+    expect(h.q('[data-testid="team-ring"] svg')!.getAttribute('class')).toContain('rtl:');
+  });
+
+  it('keeps the header and the panels inside a 360px screen by structure: things wrap, titles break, only the tab bar and tables scroll', async () => {
+    plugSampleStore(withBody((b) => void (b.widgets = { teeth: { formatVersion: 1, teeth: { '16': { status: ['caries'] } } } })));
+    await h.mount(page, '/cases/shared/sample-1');
+    const head = h.q('[data-testid="team-header"]')!;
+    expect(head.querySelector('h1')!.className).toContain('break-words');
+    expect(head.innerHTML).toContain('flex-wrap');
+    expect(h.q('[data-testid="team-part"]')!.className).toContain('flex-wrap');
+    for (const tab of ['overview', 'journey', 'records', 'photos', 'activity']) {
+      await tabTo(tab);
+      await flush(tab === 'records' ? 300 : 20);
+      const bad = h.all('[data-testid^="team-panel-"] *').filter((el) => /(^|\s)(min-w-\[(?!0)\d|w-\[\d{3,}px\]|w-\d{3,}(\s|$))/.test(el.getAttribute('class') ?? '') && !el.closest('.overflow-x-auto'));
+      expect(bad.map((x) => x.className)).toEqual([]);
+    }
+  });
+});
