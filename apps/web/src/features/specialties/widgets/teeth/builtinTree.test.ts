@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUILTIN_ROOT_IDS, MARK_COLORS, TOOTH_OPTION_LIMITS, flattenTree, toothOptionTreeSchema, walkOrder } from '@casecapture/shared';
+import { BUILTIN_ROOT_IDS, MARK_COLORS, TOOTH_OPTION_ID_RE, TOOTH_OPTION_LIMITS, flattenTree, toothOptionTreeSchema, walkOrder, type ToothMark } from '@casecapture/shared';
 import { BUILTIN_TREE } from './builtinTree';
 import { FIRST_PLAN_BY_SPECIALTY, PLAN_ITEMS, PLAN_ITEM_IDS, TOOTH_STATUSES, TOOTH_STATUS_IDS } from './builtinRoots';
 import { findingsFor } from './model';
@@ -46,29 +46,97 @@ const PLAN_NAMES: Record<string, [string, string, string, string]> = {
   other: ['Other (note)', 'أخرى (ملاحظة)', 'Other', 'أخرى'],
 };
 
+/** The 13 findings and 21 planned items of the first release, in their first order. They keep their ids, names, colours and marks for ever. */
+const ORIGINAL_FINDINGS = ['missing', 'caries', 'restoration', 'rct', 'crown', 'abutment', 'pontic', 'implant', 'impacted', 'extraction', 'mobile', 'fractured', 'other'];
+const ORIGINAL_PLAN = ['extraction', 'restoration', 'rct', 'retreatment', 'postCore', 'crown', 'onlay', 'veneer', 'bridgeAbutment', 'bridgePontic', 'implant', 'scaling', 'perioSurgery', 'orthoMove', 'whitening', 'sealant', 'pulpotomy', 'ssc', 'spaceMaintainer', 'observe', 'other'];
+
+/** The roots added later: id → [English, Arabic, short English, short Arabic, mark]. */
+const NEW_FINDINGS: Record<string, [string, string, string, string, ToothMark]> = {
+  pulp: ['Pulp / periapical disease', 'مرض اللب أو ما حول الذروة', 'Pulp', 'لب', { shape: 'triangle', color: 'red' }],
+  periodontal: ['Pocket / bone loss', 'جيب لثوي أو فقد عظمي', 'Pocket', 'جيب لثوي', { shape: 'hatch', color: 'sky' }],
+  recession: ['Gum recession', 'انحسار اللثة', 'Recession', 'انحسار', { shape: 'bar', color: 'coral' }],
+  wear: ['Tooth wear', 'تآكل السن', 'Wear', 'تآكل', { shape: 'diamond', color: 'amber' }],
+  discoloured: ['Discoloured', 'متغيّر اللون', 'Discoloured', 'تلوّن', { shape: 'star', color: 'slate' }],
+  enamelDefect: ['Enamel defect', 'عيب في المينا', 'Enamel defect', 'عيب مينا', { badge: 'ED', color: 'violet' }],
+  malposition: ['Malposition', 'سوء وضع السن', 'Malposition', 'سوء وضع', { badge: 'MP', color: 'green' }],
+  developmental: ['Developmental anomaly', 'شذوذ نمائي', 'Developmental', 'نمائي', { badge: 'DV', color: 'steel' }],
+  trauma: ['Trauma', 'رضّ (إصابة)', 'Trauma', 'رضّ', { badge: 'TR', color: 'ink' }],
+  appliance: ['Appliance on tooth', 'جهاز على السن', 'Appliance', 'جهاز', { badge: 'AP', color: 'slate' }],
+  sensitive: ['Sensitivity', 'حساسية', 'Sensitivity', 'حساسية', { badge: 'S', color: 'sky' }],
+};
+const NEW_PLAN: Record<string, [string, string, string, string, ToothMark]> = {
+  rootResection: ['Hemisection / root amputation', 'شطر السن أو بتر جذر', 'Root resection', 'بتر جذر', { badge: 'HS' }],
+  splint: ['Splint / fixed retainer', 'جبيرة أو مثبّت ثابت', 'Splint', 'جبيرة', { shape: 'bar' }],
+  occlusalAdjust: ['Occlusal adjustment', 'تعديل الإطباق', 'Occlusal adjustment', 'تعديل الإطباق', { badge: 'OA' }],
+  denture: ['Removable denture tooth', 'سن في طقم متحرك', 'Denture', 'طقم متحرك', { badge: 'RD' }],
+  exposure: ['Surgical exposure', 'كشف جراحي', 'Exposure', 'كشف جراحي', { shape: 'triangle' }],
+  lesionSurgery: ['Cyst / lesion surgery', 'جراحة كيس أو آفة', 'Lesion surgery', 'جراحة آفة', { shape: 'hatch' }],
+  replant: ['Replantation / transplantation', 'إعادة زرع أو نقل سن', 'Replantation', 'إعادة زرع', { badge: 'RP' }],
+  fluoride: ['Fluoride / preventive', 'فلورايد أو وقاية', 'Preventive', 'وقاية', { badge: 'F' }],
+  recontour: ['Recontouring', 'إعادة تشكيل السن', 'Recontouring', 'إعادة تشكيل', { shape: 'diamond' }],
+};
+const without = (ids: string[]) => ids.filter((i) => i !== 'other');
+
 describe('the built-in tree', () => {
-  it('has exactly the 13 findings and 21 planned items at its roots, in today’s order', () => {
-    expect(BUILTIN_TREE.findings.map((n) => n.id)).toEqual([...TOOTH_STATUS_IDS]);
-    expect(BUILTIN_TREE.plan.map((n) => n.id)).toEqual([...PLAN_ITEM_IDS]);
-    expect([...BUILTIN_ROOT_IDS.findings]).toEqual([...TOOTH_STATUS_IDS]);
-    expect([...BUILTIN_ROOT_IDS.plan]).toEqual([...PLAN_ITEM_IDS]);
+  it('keeps the first 13 findings and 21 planned items in their first order, adds the new roots after them and keeps "other" last', () => {
+    const f = BUILTIN_TREE.findings.map((n) => n.id);
+    const p = BUILTIN_TREE.plan.map((n) => n.id);
+    expect(f).toEqual([...without(ORIGINAL_FINDINGS), ...Object.keys(NEW_FINDINGS), 'other']);
+    expect(p).toEqual([...without(ORIGINAL_PLAN), ...Object.keys(NEW_PLAN), 'other']);
+    expect(f).toHaveLength(24);
+    expect(p).toHaveLength(30);
+    // the original ones keep their relative order, and the lists the rest of the app reads say the same
+    expect(f.filter((i) => ORIGINAL_FINDINGS.includes(i))).toEqual(ORIGINAL_FINDINGS);
+    expect(p.filter((i) => ORIGINAL_PLAN.includes(i))).toEqual(ORIGINAL_PLAN);
+    expect([...TOOTH_STATUS_IDS]).toEqual(f);
+    expect([...PLAN_ITEM_IDS]).toEqual(p);
   });
 
-  it('keeps the names of every root exactly as they were', () => {
-    for (const n of BUILTIN_TREE.findings) expect([n.label.en, n.label.ar, n.short?.en, n.short?.ar], n.id).toEqual(FINDING_NAMES[n.id]);
-    for (const n of BUILTIN_TREE.plan) expect([n.label.en, n.label.ar, n.short?.en, n.short?.ar], n.id).toEqual(PLAN_NAMES[n.id]);
+  it('still demands only the ORIGINAL built-in roots of a tree (so a document published before the new roots existed stays valid)', () => {
+    expect([...BUILTIN_ROOT_IDS.findings]).toEqual(ORIGINAL_FINDINGS);
+    expect([...BUILTIN_ROOT_IDS.plan]).toEqual(ORIGINAL_PLAN);
+  });
+
+  it('keeps the names of every original root exactly as they were, and names the new ones as agreed', () => {
+    const names = (n: { label: { en: string; ar: string }; short?: { en: string; ar: string } }) => [n.label.en, n.label.ar, n.short?.en, n.short?.ar];
+    const fin = { ...FINDING_NAMES, ...Object.fromEntries(Object.entries(NEW_FINDINGS).map(([k, v]) => [k, v.slice(0, 4)])) };
+    const pl = { ...PLAN_NAMES, ...Object.fromEntries(Object.entries(NEW_PLAN).map(([k, v]) => [k, v.slice(0, 4)])) };
+    for (const n of BUILTIN_TREE.findings) expect(names(n), n.id).toEqual(fin[n.id]);
+    for (const n of BUILTIN_TREE.plan) expect(names(n), n.id).toEqual(pl[n.id]);
     // and the lists the rest of the app reads say the same
-    for (const d of TOOTH_STATUSES) expect([d.label.en, d.label.ar, d.short.en, d.short.ar]).toEqual(FINDING_NAMES[d.id]);
-    for (const d of PLAN_ITEMS) expect([d.label.en, d.label.ar, d.short.en, d.short.ar]).toEqual(PLAN_NAMES[d.id]);
+    for (const d of TOOTH_STATUSES) expect(names(d), d.id).toEqual(fin[d.id]);
+    for (const d of PLAN_ITEMS) expect(names(d), d.id).toEqual(pl[d.id]);
   });
 
   it('keeps the colour of every finding: the literal print colour, the token and the palette name agree', () => {
     for (const d of TOOTH_STATUSES) {
       const c = MARK_COLORS.find((x) => x.id === d.color)!;
       expect([c.print, c.token], d.id).toEqual([d.print, d.token]);
-      expect(BUILTIN_TREE.findings.find((n) => n.id === d.id)!.mark).toEqual({ shape: d.id, color: d.color });
+      const mark = BUILTIN_TREE.findings.find((n) => n.id === d.id)!.mark;
+      // the original roots draw the shape named like them; a new root draws the generic mark agreed for it, in its colour
+      expect(mark, d.id).toEqual(NEW_FINDINGS[d.id] ? NEW_FINDINGS[d.id][4] : { shape: d.id, color: d.color });
+      if (NEW_FINDINGS[d.id]) expect((mark as { color?: string }).color, d.id).toBe(d.color);
     }
-    for (const n of BUILTIN_TREE.plan) expect(n.mark).toEqual({ shape: n.id });
+    for (const n of BUILTIN_TREE.plan) expect(n.mark, n.id).toEqual(NEW_PLAN[n.id] ? NEW_PLAN[n.id][4] : { shape: n.id });
+  });
+
+  it('gives every root a different picture (so colour is never the only cue)', () => {
+    for (const side of ['findings', 'plan'] as const) {
+      const keys = BUILTIN_TREE[side].map((n) => JSON.stringify({ ...n.mark, color: side === 'findings' ? (n.mark as { color?: string }).color : undefined }));
+      expect(new Set(keys).size, side).toBe(keys.length);
+    }
+  });
+
+  it('holds only well-formed ids, within the shared limits (80 roots, 16 per node, 400 per tree)', () => {
+    for (const side of ['findings', 'plan'] as const) {
+      expect(BUILTIN_TREE[side].length).toBeLessThanOrEqual(TOOTH_OPTION_LIMITS.roots);
+      const all = flattenTree(BUILTIN_TREE[side]);
+      expect(new Set(all.map((f) => f.id)).size, side).toBe(all.length);
+      for (const f of all) {
+        expect(TOOTH_OPTION_ID_RE.test(f.id), f.id).toBe(true);
+        expect(f.node.children?.length ?? 0, f.id).toBeLessThanOrEqual(TOOTH_OPTION_LIMITS.children);
+      }
+    }
   });
 
   it('passes the strict schema and its limits', () => {
@@ -103,24 +171,48 @@ describe('the built-in tree', () => {
       'extraction.surgical.sectioning', 'restoration.class.v', 'rct.apexification', 'retreatment.apicoectomy', 'postCore.fibre', 'crown.emax', 'veneer.noPrep',
       'bridgeAbutment.resinBonded', 'bridgePontic.implant', 'implant.sinusLift.crestal', 'implant.immediateLoading', 'scaling.rootPlaning', 'perioSurgery.crownLengthening',
       'orthoMove.tad', 'whitening.internal', 'pulpotomy.pulpectomy', 'ssc.hall', 'spaceMaintainer.distalShoe', 'observe.fluoride',
+      // added later
+      'caries.arrested', 'caries.surface.cervical', 'restoration.lost', 'rct.missedCanal', 'crown.emax', 'abutment.conventional', 'pontic.defective', 'implant.mucositis',
+      'impacted.pericoronitis', 'fractured.verticalRoot', 'missing.spaceClosed', 'pulp.necrosis', 'periodontal.furcation.grade3', 'recession.class2', 'wear.erosion',
+      'discoloured.fluorosis', 'enamelDefect.mih', 'malposition.rotated', 'developmental.supernumerary', 'trauma.avulsion', 'appliance.clasp',
+      'extraction.coronectomy', 'restoration.repair', 'rct.regenerative', 'retreatment.perforationRepair', 'crown.endocrown', 'onlay.overlay', 'bridgePontic.cantilever',
+      'implant.softTissue', 'scaling.maintenance', 'perioSurgery.frenectomy', 'orthoMove.attachment', 'sealant.prr', 'spaceMaintainer.removable',
+      'rootResection.bicuspidisation', 'splint.retainer', 'occlusalAdjust.highSpot', 'denture.overdenture', 'exposure.bonding', 'lesionSurgery.drainage', 'replant.autotransplant', 'fluoride.sdf', 'recontour.microabrasion',
     ]) expect(ids.has(id), id).toBe(true);
   });
 
-  it('shows the same plan items first per specialty as before, and a findings order for the same specialties', () => {
+  it('shows each specialty’s own plan items and findings first, and the rest behind "More"', () => {
     expect(PLAN_ITEMS_BY_SPECIALTY).toBe(FIRST_PLAN_BY_SPECIALTY);
-    expect(BUILTIN_TREE.firstBySpecialty.endo.plan).toEqual(['rct', 'retreatment', 'postCore', 'crown', 'onlay', 'restoration', 'extraction']);
-    expect(BUILTIN_TREE.firstBySpecialty.ortho.plan).toEqual(['extraction', 'orthoMove', 'restoration', 'observe']);
+    // the first items of a specialty only GREW: the old ones come first, in their old order
+    expect(BUILTIN_TREE.firstBySpecialty.endo.plan).toEqual(['rct', 'retreatment', 'postCore', 'crown', 'onlay', 'restoration', 'extraction', 'rootResection']);
+    expect(BUILTIN_TREE.firstBySpecialty.ortho.plan).toEqual(['extraction', 'orthoMove', 'restoration', 'observe', 'exposure', 'splint']);
+    expect(BUILTIN_TREE.firstBySpecialty.surgery.plan).toEqual(['extraction', 'lesionSurgery', 'exposure', 'implant', 'replant', 'observe', 'restoration']);
+    expect(BUILTIN_TREE.firstBySpecialty.tmd.plan).toEqual(['occlusalAdjust', 'crown', 'onlay', 'restoration', 'observe']);
+    expect(BUILTIN_TREE.firstBySpecialty.endo.findings).toEqual(['pulp', 'caries', 'restoration', 'rct', 'crown', 'fractured', 'trauma', 'missing']);
+    expect(BUILTIN_TREE.firstBySpecialty.tmd.findings).toEqual(['wear', 'fractured', 'mobile', 'missing', 'malposition', 'restoration', 'crown']);
     expect(Object.keys(BUILTIN_TREE.firstBySpecialty).sort()).toEqual(Object.keys(FIRST_PLAN_BY_SPECIALTY).sort());
-    for (const sp of Object.keys(FIRST_PLAN_BY_SPECIALTY)) expect(BUILTIN_TREE.firstBySpecialty[sp].findings?.length, sp).toBeGreaterThan(0);
-    // the picker lists: first the specialty's own, then the rest in the tree's order, "other" last
-    expect(planItemsFor('endo').main).toEqual(['rct', 'retreatment', 'postCore', 'crown', 'onlay', 'restoration', 'extraction']);
+    for (const sp of Object.keys(FIRST_PLAN_BY_SPECIALTY)) {
+      expect(BUILTIN_TREE.firstBySpecialty[sp].findings?.length, sp).toBeGreaterThan(0);
+      expect(BUILTIN_TREE.firstBySpecialty[sp].plan?.length, sp).toBeGreaterThan(0);
+    }
+    // the picker lists: first the specialty's own, then the rest in the tree's order, "other" last; nothing is lost
+    expect(planItemsFor('endo').main).toEqual(['rct', 'retreatment', 'postCore', 'crown', 'onlay', 'restoration', 'extraction', 'rootResection']);
     expect(planItemsFor('endo').more.at(-1)).toBe('other');
     expect(planItemsFor('some-new-specialty').main).toEqual(['extraction', 'restoration', 'crown', 'rct', 'implant', 'observe']);
-    expect([...findingsFor('endo').main, ...findingsFor('endo').more]).toEqual([...TOOTH_STATUS_IDS]); // endodontics keeps the fixed order
-    const ortho = [...findingsFor('ortho').main, ...findingsFor('ortho').more];
-    expect(ortho).toHaveLength(13);
-    expect(ortho[0]).toBe('missing');
-    expect(ortho.at(-1)).toBe('other');
+    for (const sp of [...Object.keys(FIRST_PLAN_BY_SPECIALTY), 'some-new-specialty']) {
+      const p = planItemsFor(sp);
+      expect([...p.main, ...p.more].sort(), sp).toEqual([...PLAN_ITEM_IDS].sort());
+      expect(p.more.at(-1)).toBe('other');
+      const f = findingsFor(sp);
+      expect([...f.main, ...f.more].sort(), sp).toEqual([...TOOTH_STATUS_IDS].sort());
+      expect(f.more.at(-1)).toBe('other');
+      expect(f.main.length, sp).toBeGreaterThan(0);
+    }
+    expect(findingsFor('endo').main).toEqual(['pulp', 'caries', 'restoration', 'rct', 'crown', 'fractured', 'trauma', 'missing']);
+    expect(findingsFor('endo').more.slice(0, 3)).toEqual(['abutment', 'pontic', 'implant']);
+    // a specialty without an entry (a dentist's own template) starts with the original twelve findings, the new ones sit behind "More"
+    expect(findingsFor('some-new-specialty').main).toEqual(ORIGINAL_FINDINGS.filter((i) => i !== 'other'));
+    expect(findingsFor('some-new-specialty').more).toEqual([...Object.keys(NEW_FINDINGS), 'other']);
   });
 
   it('knows the same specialties the app ships', () => {

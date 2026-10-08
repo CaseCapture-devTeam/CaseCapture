@@ -1,4 +1,4 @@
-import { mergeTrees, toothOptionTreeSchema, withNewDefaultTools, type ContentDoc, type SpecialtyContent, type ToothOptionTree } from '@casecapture/shared';
+import { mergeTrees, toothOptionTreeSchema, withBuiltinsFilled, withNewDefaultTools, type ContentDoc, type SpecialtyContent, type ToothOptionTree } from '@casecapture/shared';
 import { currentChipList } from '@/lib/chipAlias';
 import { BUILT_IN_ORDER, BUILT_IN_SPECIALTIES, type Specialty } from '@/features/specialties/catalog';
 import { effectiveWidgets } from '@/features/specialties/widgets/clinicalConfig';
@@ -45,7 +45,8 @@ export function standardToothTree(doc: ContentDoc | null | undefined, builtin: T
   if (hit && hit.builtin === builtin) return hit.tree;
   // A document that reached the device passed the strict check already; a copy that does not (damaged on the device) is not used.
   const checked = toothOptionTreeSchema.safeParse(raw);
-  const tree = checked.success ? mergeTrees(builtin, checked.data) : builtin;
+  // a document published before the app gained new built-in options still decides the owner's order (see withBuiltinsFilled)
+  const tree = checked.success ? mergeTrees(builtin, withBuiltinsFilled(checked.data, builtin)) : builtin;
   standardTrees.set(doc, { builtin, tree });
   return tree;
 }

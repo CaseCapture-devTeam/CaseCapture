@@ -135,8 +135,8 @@ export function ToothChart({ value, onChange, specialty, stateExtra }: WidgetEdi
   const systemLabel = (s: NumberingSystem) => t(`widgets.teeth.system.${s}`);
   const scope = scopeOf(rows, sel.selected);
   const pickerSpec = useMemo<ChartPanelProps['picker']>(
-    () => ({ nodes: tree.findings, labels: data.labels, main: [...mainRoots, ...moreRoots], swatch: (id) => <OcclusalSwatch side="findings" id={id} marks={marks} className="size-8 shrink-0" /> }),
-    [tree, data.labels, mainRoots, moreRoots, marks],
+    () => ({ nodes: tree.findings, labels: data.labels, main: mainRoots, more: moreRoots, last: 'other', moreLabel: t('widgets.teeth.moreFindings'), fewerLabel: t('widgets.teeth.fewerFindings'), swatch: (id) => <OcclusalSwatch side="findings" id={id} marks={marks} className="size-8 shrink-0" /> }),
+    [tree, data.labels, mainRoots, moreRoots, marks, t],
   );
 
   const lastOption = lastApplied ? { id: lastApplied, label: pick(pathOf(tree, data.labels, lastApplied), lang) } : undefined;

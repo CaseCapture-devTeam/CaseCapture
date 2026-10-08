@@ -521,6 +521,28 @@ function mergeList(base: readonly ToothOption[] | undefined, patches: readonly T
 }
 
 /**
+ * A tree published BEFORE the app gained new built-in options lacks them. `mergeTrees` would still add them, but a list that does not name every
+ * built-in option no longer decides the ORDER (it reads as a partial list), so the owner's own order and his own options would fall behind the new
+ * ones. This hands the missing built-ins to the merge as part of the tree: a missing root goes just before "other" (the last root), a missing
+ * sub-option at the end of its parent's list, each exactly as the app ships it. Returns the same tree when nothing is missing. Never throws.
+ */
+function fillList(list: readonly ToothOption[], builtin: readonly ToothOption[], root: boolean): ToothOption[] {
+  if (!Array.isArray(list)) return [...builtin];
+  const have = new Set(list.map((n) => n?.id));
+  const out = list.map((n) => {
+    const b = builtin.find((x) => x.id === n?.id);
+    return b?.children && Array.isArray(n.children) ? { ...n, children: fillList(n.children, b.children, false) } : n;
+  });
+  const missing = builtin.filter((b) => !have.has(b.id));
+  if (!missing.length) return out;
+  const other = root ? out.findIndex((n) => n?.id === 'other') : -1;
+  return other >= 0 ? [...out.slice(0, other), ...missing, ...out.slice(other)] : [...out, ...missing];
+}
+export function withBuiltinsFilled(tree: ToothOptionTree, builtin: ToothOptionTree): ToothOptionTree {
+  return { ...tree, findings: fillList(tree.findings, builtin.findings, true), plan: fillList(tree.plan, builtin.plan, true) };
+}
+
+/**
  * The base tree with an overlay on top: an option with the same id is replaced field by field (its sub-options merge the same way),
  * a new one is appended, `retired: true` hides one. Nothing is ever removed, so ids a saved chart holds stay readable.
  * `firstBySpecialty` of the overlay wins per specialty and per side. A level whose patches define (name) every option of the base (the owner's

@@ -166,9 +166,9 @@ describe('the tooth pop-up on a mouse screen', () => {
     choose('Caries'); // takes it off
     click(tooth('26'));
     expect($('[data-same-as-last]')).toBeNull();
-    choose('Implant');
+    choose('Crown');
     click(tooth('36'));
-    expect($('[data-same-as-last]')!.textContent).toBe('Same as last: Implant');
+    expect($('[data-same-as-last]')!.textContent).toBe('Same as last: Crown');
   });
 
   it('Add more teeth: the popover stays open, shows a hint, and the next taps add or take out teeth until Done', () => {
@@ -273,8 +273,8 @@ describe('the tooth pop-up on a phone', () => {
     expect(button('Next tooth, 15', dlg)).toBeTruthy();
     expect(button('Add more teeth', dlg)).toBeTruthy();
     expect($('[class*="overflow-y-auto"]', dlg)).toBeTruthy();
-    choose('Implant', dlg);
-    expect(latest!.teeth['16'].status).toEqual(['implant']);
+    choose('Crown', dlg);
+    expect(latest!.teeth['16'].status).toEqual(['crown']);
     expect(sheet()).toBe(dlg); // the sheet stays open
     click(button('Next tooth, 15', dlg)!);
     expect($('h2', dlg)!.textContent).toBe('Tooth 15 · upper right second premolar');

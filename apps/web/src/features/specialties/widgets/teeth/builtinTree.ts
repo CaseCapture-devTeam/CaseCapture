@@ -1,6 +1,6 @@
 /**
- * The BUILT-IN option trees of the two tooth charts (what the app ships with). The 13 findings and the 21 planned items are the roots,
- * exactly as they have always been; under them sit the branches the owner reviews like the wording (`docs/tooth-options-review.md`
+ * The BUILT-IN option trees of the two tooth charts (what the app ships with). The first 13 findings and 21 planned items are the roots
+ * exactly as they have always been (later releases add roots before "other", never change these); under them sit the branches the owner reviews like the wording (`docs/tooth-options-review.md`
  * lists the whole tree, rebuilt from this file by `scripts/toothOptionsDoc.mjs`).
  *
  * A branch is written as `[key, English, Arabic, children?]`. The English text is the chip's label (the first letter is capitalised) and,
@@ -10,7 +10,7 @@
  *
  * No imports from the app (only the roots and the shared types): the review-document script reads this file with plain `tsx`.
  */
-import type { ToothOption, ToothOptionTree } from '@casecapture/shared';
+import type { FindingShape, PlanShape, ToothOption, ToothOptionTree } from '@casecapture/shared';
 import { FIRST_FINDINGS_BY_SPECIALTY, FIRST_PLAN_BY_SPECIALTY, PLAN_ITEMS, TOOTH_STATUSES } from './builtinRoots';
 
 type Branch = readonly [key: string, en: string, ar: string, kids?: readonly Branch[]];
@@ -20,16 +20,20 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const noNote = (s: string) => s.replace(/\s*\([^)]*\)\s*$/, '').trim() || s;
 const lowerFirst = (s: string) => (s.length > 1 && s[1] === s[1].toUpperCase() && s[1] !== s[1].toLowerCase() ? s : s.charAt(0).toLowerCase() + s.slice(1));
 
-function build(parentId: string, branches: readonly Branch[]): ToothOption[] {
+/** A short name written by hand where the one made from the label would be longer than a path can carry (24 letters). */
+type Shorts = Readonly<Record<string, { en?: string; ar?: string }>>;
+
+function build(parentId: string, branches: readonly Branch[], shorts: Shorts = {}): ToothOption[] {
   return branches.map(([key, raw, ar, kids]) => {
     const keep = raw.startsWith('=');
     const en = keep ? raw.slice(1) : raw;
     const id = `${parentId}.${key}`;
-    const children = kids ? build(id, kids) : undefined;
+    const children = kids ? build(id, kids, shorts) : undefined;
+    const own = shorts[id];
     return {
       id,
       label: { en: cap(en), ar },
-      short: { en: keep ? noNote(en) : lowerFirst(noNote(en)), ar: noNote(ar) },
+      short: { en: own?.en ?? (keep ? noNote(en) : lowerFirst(noNote(en))), ar: own?.ar ?? noNote(ar) },
       ...(children?.length ? { children } : {}),
     };
   });
@@ -54,6 +58,8 @@ const FINDING_BRANCHES: Readonly<Record<string, readonly Branch[]>> = {
         ['distal', 'Distal (D)', 'وحشي (D)'],
         ['buccal', 'Buccal (B)', 'دهليزي (B)'],
         ['lingual', 'Lingual / palatal (L)', 'لساني / حنكي (L)'],
+        ['cervical', 'Cervical (V)', 'عنقي (V)'],
+        ['incisal', 'Incisal (I)', 'قاطعي (I)'],
       ],
     ],
   ],
@@ -265,26 +271,305 @@ const PLAN_BRANCHES: Readonly<Record<string, readonly Branch[]>> = {
   ],
 };
 
+// ---------------------------------------------------------------- added later: more branches under the first roots, and the branches of the new roots
+
+const BRIDGE_FOUND: readonly Branch[] = [
+  ['conventional', 'Conventional', 'تقليدي'],
+  ['resinBonded', 'Resin-bonded', 'لاصق (راتنجي)'],
+  ['implant', 'On an implant', 'على زرعة'],
+  ['defective', 'Defective', 'معيب'],
+];
+
+/** Findings: branches ADDED after the first release. For a root that already had branches they follow the old ones; a new root has only these. */
+const FINDING_EXTRA: Readonly<Record<string, readonly Branch[]>> = {
+  // --- more under the first roots
+  caries: [
+    ['arrested', 'Arrested', 'متوقف'],
+    ['rampant', 'Rampant', 'منتشر'],
+  ],
+  restoration: [
+    ['lost', 'Lost / fractured', 'مفقودة / مكسورة'],
+    ['overhang', 'Overhanging margin', 'حافة زائدة'],
+    ['sealant', 'Fissure sealant', 'سادّ شقوق'],
+    ['ceramic', 'Ceramic', 'خزفية'],
+  ],
+  rct: [
+    ['missedCanal', 'Missed canal', 'قناة غير معالجة'],
+    ['separated', 'Separated instrument', 'أداة مكسورة'],
+    ['perforation', 'Perforation', 'انثقاب'],
+    ['pulpotomy', 'Pulpotomy (primary tooth)', 'بتر لب (سن لبني)'],
+  ],
+  crown: [
+    ['emax', '=IPS e.max (glass ceramic)', 'إي ماكس (خزف زجاجي)'],
+    ['ssc', 'Stainless steel', 'فولاذي'],
+    ['implantSupported', 'On an implant', 'على زرعة'],
+  ],
+  abutment: BRIDGE_FOUND,
+  pontic: BRIDGE_FOUND,
+  implant: [['mucositis', 'Peri-implant mucositis', 'التهاب الغشاء حول الزرعة']],
+  impacted: [
+    ['vertical', 'Vertical', 'عمودي'],
+    ['distoAngular', 'Disto-angular', 'مائل وحشياً'],
+    ['pericoronitis', 'With pericoronitis', 'مع التهاب حول التاج'],
+  ],
+  fractured: [
+    ['cusp', 'Cusp fracture', 'كسر حدبة'],
+    ['verticalRoot', 'Vertical root fracture', 'كسر جذر عمودي'],
+  ],
+  missing: [
+    ['denture', 'Replaced by a removable denture', 'معوّض بطقم متحرك'],
+    ['spaceClosed', 'Space closed', 'المسافة مغلقة'],
+  ],
+  // --- the new roots
+  pulp: [
+    ['reversible', 'Reversible pulpitis', 'التهاب لب عكوس'],
+    ['irreversible', 'Irreversible pulpitis', 'التهاب لب غير عكوس'],
+    ['necrosis', 'Pulp necrosis', 'تموّت اللب'],
+    ['apicalPeriodontitis', 'Apical periodontitis', 'التهاب حول الذروة'],
+    ['acuteAbscess', 'Acute abscess', 'خراج حاد'],
+    ['sinusTract', 'Chronic abscess / sinus tract', 'خراج مزمن / ناسور'],
+    ['internalResorption', 'Internal resorption', 'امتصاص داخلي'],
+    ['externalResorption', 'External resorption', 'امتصاص خارجي'],
+    ['openApex', 'Open apex', 'ذروة مفتوحة'],
+    ['calcified', 'Calcified canal', 'قناة متكلسة'],
+  ],
+  periodontal: [
+    ['pocket45', 'Pocket 4–5 mm', 'جيب 4–5 مم'],
+    ['pocket6', 'Pocket 6 mm or more', 'جيب 6 مم أو أكثر'],
+    ['horizontal', 'Horizontal bone loss', 'فقد عظمي أفقي'],
+    ['vertical', 'Vertical bone defect', 'عيب عظمي عمودي'],
+    [
+      'furcation',
+      'Furcation involvement',
+      'إصابة مفترق الجذور',
+      [
+        ['grade1', 'Grade 1', 'الدرجة الأولى'],
+        ['grade2', 'Grade 2', 'الدرجة الثانية'],
+        ['grade3', 'Grade 3', 'الدرجة الثالثة'],
+      ],
+    ],
+    ['abscess', 'Periodontal abscess', 'خراج لثوي'],
+    ['calculus', 'Calculus', 'جير'],
+  ],
+  recession: [
+    ['class1', 'Class 1 (mild)', 'الصنف الأول (خفيف)'],
+    ['class2', 'Class 2 (moderate)', 'الصنف الثاني (متوسط)'],
+    ['class3', 'Class 3 (severe)', 'الصنف الثالث (شديد)'],
+  ],
+  wear: [
+    ['attrition', 'Attrition (grinding)', 'سحل (من الصرير)'],
+    ['abrasion', 'Abrasion (brushing)', 'انسحال (من التفريش)'],
+    ['erosion', 'Erosion (acid)', 'تآكل حمضي'],
+    ['abfraction', 'Abfraction (neck lesion)', 'آفة عنقية'],
+  ],
+  discoloured: [
+    ['stain', 'Surface stain', 'تصبغ سطحي'],
+    ['fluorosis', 'Fluorosis', 'تفلور'],
+    ['tetracycline', 'Tetracycline', 'تتراسيكلين'],
+    ['nonVital', 'Dark non-vital tooth', 'سن داكن غير حي'],
+    ['whiteSpot', 'White spot', 'بقعة بيضاء'],
+  ],
+  enamelDefect: [
+    ['hypoplasia', 'Hypoplasia', 'نقص تنسّج'],
+    ['mih', '=MIH (molar-incisor hypomineralisation)', 'نقص تمعدن الأرحاء والقواطع (MIH)'],
+    ['amelogenesis', 'Amelogenesis imperfecta', 'تكوّن المينا الناقص'],
+  ],
+  malposition: [
+    ['rotated', 'Rotated', 'ملتف'],
+    ['tipped', 'Tipped', 'مائل'],
+    ['drifted', 'Drifted', 'منزاح'],
+    ['overErupted', 'Over-erupted', 'بازغ زائد'],
+    ['infraOccluded', 'Infra-occluded / ankylosed', 'منخفض الإطباق / ملتصق'],
+    ['ectopic', 'Ectopic', 'خارج مكانه'],
+    ['crossbite', 'In crossbite', 'في عضة معكوسة'],
+    ['crowded', 'Crowded', 'مزدحم'],
+    ['diastema', 'Diastema / spacing', 'فراغ بين الأسنان'],
+  ],
+  developmental: [
+    ['retainedPrimary', 'Retained primary tooth', 'سن لبني متبقٍّ'],
+    ['supernumerary', 'Supernumerary', 'سن زائد'],
+    ['pegShaped', 'Peg-shaped / small', 'وتدي / صغير'],
+    ['fused', 'Fused / geminated', 'ملتحم / توأمي'],
+  ],
+  trauma: [
+    ['concussion', 'Concussion', 'ارتجاج'],
+    ['subluxation', 'Subluxation', 'تقلقل'],
+    ['lateral', 'Lateral luxation', 'انزياح جانبي'],
+    ['intrusion', 'Intrusion', 'انغراس'],
+    ['extrusion', 'Extrusion', 'بروز'],
+    ['avulsion', 'Avulsion', 'انقلاع'],
+    ['replanted', 'Replanted', 'معاد زرعه'],
+  ],
+  appliance: [
+    ['bracket', 'Bracket / band', 'حاصرة / طوق'],
+    ['retainer', 'Fixed retainer', 'مثبّت ثابت'],
+    ['spaceMaintainer', 'Space maintainer', 'حافظ مسافة'],
+    ['splint', 'Splint', 'جبيرة'],
+    ['clasp', 'Denture clasp', 'مشبك طقم'],
+  ],
+};
+
+/** Plan: branches ADDED after the first release (same rule as above). */
+const PLAN_EXTRA: Readonly<Record<string, readonly Branch[]>> = {
+  // --- more under the first roots
+  extraction: [
+    ['coronectomy', 'Coronectomy', 'قطع التاج وترك الجذور'],
+    ['alveoloplasty', 'With alveoloplasty', 'مع تسوية العظم السنخي'],
+  ],
+  restoration: [
+    ['bonding', 'Direct bonding / edge build-up', 'بناء تجميلي مباشر'],
+    ['diastema', 'Diastema closure', 'إغلاق فراغ'],
+    ['replace', 'Replace old filling', 'استبدال حشوة قديمة'],
+    ['repair', 'Repair filling', 'إصلاح حشوة'],
+  ],
+  rct: [
+    ['emergency', 'Emergency access', 'فتح إسعافي'],
+    ['regenerative', 'Regenerative', 'علاج تجديدي'],
+    ['indirectCap', 'Indirect pulp cap', 'تغطية لب غير مباشرة'],
+  ],
+  retreatment: [
+    ['postRemoval', 'Post removal', 'إزالة وتد'],
+    ['retrieval', 'Instrument retrieval', 'استخراج أداة مكسورة'],
+    ['perforationRepair', 'Perforation repair', 'إصلاح انثقاب'],
+  ],
+  crown: [
+    ['endocrown', 'Endocrown', 'إندوكراون'],
+    ['gold', 'Gold', 'ذهب'],
+    ['strip', 'Strip crown (composite)', 'تاج شريطي (كومبوزيت)'],
+    ['recement', 'Re-cement', 'إعادة تثبيت'],
+  ],
+  onlay: [
+    ['inlay', 'Inlay', 'إنلاي'],
+    ['onlay', 'Onlay', 'أونلاي'],
+    ['overlay', 'Overlay', 'أوفرلاي'],
+  ],
+  bridgeAbutment: [['cantilever', 'Cantilever', 'كابولي']],
+  bridgePontic: [['cantilever', 'Cantilever', 'كابولي']],
+  implant: [
+    ['secondStage', 'Second stage (uncovering)', 'المرحلة الثانية (كشف الزرعة)'],
+    ['removal', 'Implant removal', 'إزالة زرعة'],
+    ['periTreatment', 'Peri-implantitis treatment', 'علاج التهاب حول الزرعة'],
+    ['softTissue', 'Soft-tissue graft', 'طُعم نسيج رخو'],
+    ['attachment', 'Overdenture attachment', 'وصلة طقم فوق الزرعات'],
+  ],
+  scaling: [
+    ['subgingival', 'Subgingival', 'تحت اللثة'],
+    ['maintenance', 'Maintenance visit', 'جلسة متابعة لثوية'],
+  ],
+  perioSurgery: [
+    ['gingivectomy', 'Gingivectomy / contouring', 'قطع أو تجميل اللثة'],
+    ['rootCoverage', 'Root coverage', 'تغطية الجذر'],
+    ['pocketReduction', 'Pocket reduction', 'تقليل الجيوب'],
+    ['frenectomy', 'Frenectomy', 'قطع اللجام'],
+  ],
+  orthoMove: [
+    ['spaceClosure', 'Space closure', 'إغلاق مسافة'],
+    ['spaceOpening', 'Space opening', 'فتح مسافة'],
+    ['distalisation', 'Distalisation', 'إرجاع للخلف'],
+    ['torque', 'Torque', 'تورك'],
+    ['bracket', 'Bracket / band', 'حاصرة / طوق'],
+    ['attachment', 'Aligner attachment', 'ملحق للمصفّف'],
+  ],
+  sealant: [
+    ['resin', 'Resin', 'راتنجي'],
+    ['gic', '=GIC (glass ionomer)', 'زجاجي أيونومر'],
+    ['prr', '=PRR (preventive resin restoration)', 'حشوة راتنجية وقائية'],
+  ],
+  spaceMaintainer: [['removable', 'Removable', 'متحرك']],
+  // --- the new roots
+  rootResection: [
+    ['hemisection', 'Hemisection', 'شطر السن'],
+    ['amputation', 'Root amputation', 'بتر جذر'],
+    ['bicuspidisation', 'Bicuspidisation', 'فصل إلى ضاحكين'],
+  ],
+  splint: [
+    ['periodontal', 'Periodontal splint', 'جبيرة لثوية'],
+    ['trauma', 'Trauma splint', 'جبيرة رضّية'],
+    ['retainer', 'Fixed orthodontic retainer', 'مثبّت تقويمي ثابت'],
+  ],
+  occlusalAdjust: [
+    ['selective', 'Selective grinding', 'سحل انتقائي'],
+    ['highSpot', 'High-spot removal', 'إزالة نقطة عالية'],
+  ],
+  denture: [
+    ['acrylic', 'Acrylic partial', 'جزئي أكريلي'],
+    ['cast', 'Cast partial (metal)', 'جزئي معدني'],
+    ['flexible', 'Flexible partial', 'جزئي مرن'],
+    ['complete', 'Complete denture', 'طقم كامل'],
+    ['overdenture', 'Overdenture', 'طقم فوق جذور أو زرعات'],
+    ['immediate', 'Immediate denture', 'طقم فوري'],
+    ['clasp', 'Clasp / rest on this tooth', 'مشبك / مرتكز على هذا السن'],
+  ],
+  exposure: [
+    ['bonding', 'Exposure and bonding (traction)', 'كشف ولصق (شدّ تقويمي)'],
+    ['operculectomy', 'Operculectomy', 'استئصال الغطاء اللثوي'],
+  ],
+  lesionSurgery: [
+    ['enucleation', 'Enucleation', 'استئصال كامل'],
+    ['marsupialisation', 'Marsupialisation', 'تجييب الكيس'],
+    ['biopsy', 'Biopsy', 'خزعة'],
+    ['curettage', 'Apical curettage', 'تجريف ذروي'],
+    ['drainage', 'Incision and drainage', 'شق وتصريف'],
+  ],
+  replant: [
+    ['replantation', 'Replantation', 'إعادة زرع'],
+    ['autotransplant', 'Autotransplantation', 'نقل سن ذاتي'],
+  ],
+  fluoride: [
+    ['varnish', 'Fluoride varnish', 'ورنيش الفلورايد'],
+    ['sdf', '=SDF (silver diamine fluoride)', 'فلوريد ثنائي أمين الفضة (SDF)'],
+    ['remineralising', 'Remineralising', 'إعادة تمعدن'],
+    ['infiltration', 'Resin infiltration', 'ارتشاح راتنجي'],
+    ['desensitising', 'Desensitising', 'إزالة الحساسية'],
+  ],
+  recontour: [
+    ['enameloplasty', 'Enameloplasty', 'تشكيل المينا'],
+    ['microabrasion', 'Microabrasion', 'سحل مجهري'],
+  ],
+};
+
+const FINDING_SHORTS: Shorts = {
+  'missing.denture': { en: 'denture' },
+  'pulp.sinusTract': { en: 'sinus tract' },
+  'enamelDefect.mih': { ar: 'نقص التمعدن' },
+  'malposition.infraOccluded': { en: 'infra-occluded' },
+};
+const PLAN_SHORTS: Shorts = {
+  'restoration.bonding': { en: 'direct bonding' },
+  'implant.periTreatment': { en: 'peri-implantitis' },
+  'perioSurgery.gingivectomy': { en: 'gingivectomy' },
+  'splint.retainer': { en: 'fixed retainer' },
+  'denture.clasp': { en: 'clasp / rest', ar: 'مشبك / مرتكز' },
+};
+
+const branchesOf =(base: Readonly<Record<string, readonly Branch[]>>, extra: Readonly<Record<string, readonly Branch[]>>, id: string): readonly Branch[] | undefined => {
+  const all = [...(base[id] ?? []), ...(extra[id] ?? [])];
+  return all.length ? all : undefined;
+};
+
 // ---------------------------------------------------------------- the tree
 
 const findings: ToothOption[] = TOOTH_STATUSES.map((d) => {
-  const children = FINDING_BRANCHES[d.id] ? build(d.id, FINDING_BRANCHES[d.id]) : undefined;
+  const kids = branchesOf(FINDING_BRANCHES, FINDING_EXTRA, d.id);
+  const children = kids ? build(d.id, kids, FINDING_SHORTS) : undefined;
   return {
     id: d.id,
     label: { ...d.label },
     short: { ...d.short },
-    mark: { shape: d.id, color: d.color },
+    // the first 13 roots draw the shape named like them; a later root carries a generic mark of its own
+    mark: d.mark ? { ...d.mark } : { shape: d.id as FindingShape, color: d.color },
     ...(children ? { children } : {}),
   };
 });
 
 const plan: ToothOption[] = PLAN_ITEMS.map((d) => {
-  const children = PLAN_BRANCHES[d.id] ? build(d.id, PLAN_BRANCHES[d.id]) : undefined;
+  const kids = branchesOf(PLAN_BRANCHES, PLAN_EXTRA, d.id);
+  const children = kids ? build(d.id, kids, PLAN_SHORTS) : undefined;
   return {
     id: d.id,
     label: { ...d.label },
     short: { ...d.short },
-    mark: { shape: d.id },
+    mark: d.mark ? { ...d.mark } : { shape: d.id as PlanShape },
     ...(children ? { children } : {}),
   };
 });

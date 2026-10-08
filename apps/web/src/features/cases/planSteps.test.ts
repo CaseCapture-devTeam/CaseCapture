@@ -89,9 +89,9 @@ describe('the phase table', () => {
   const buckets = (id: 0 | 1 | 2) => Object.entries(ROOT_PHASE).filter(([, b]) => b === id).map(([k]) => k);
   it('says early, middle or final for every built-in root but "other"', () => {
     expect(Object.keys(ROOT_PHASE).sort()).toEqual(PLAN_ITEM_IDS.filter((i) => i !== 'other').sort());
-    expect(buckets(0)).toEqual(['scaling', 'extraction', 'rct', 'retreatment', 'pulpotomy', 'observe']);
-    expect(buckets(1)).toEqual(['restoration', 'postCore', 'implant', 'perioSurgery', 'orthoMove', 'spaceMaintainer', 'sealant', 'ssc']);
-    expect(buckets(2)).toEqual(['crown', 'onlay', 'veneer', 'bridgeAbutment', 'bridgePontic', 'whitening']);
+    expect(buckets(0)).toEqual(['scaling', 'extraction', 'rct', 'retreatment', 'pulpotomy', 'observe', 'splint', 'exposure', 'lesionSurgery', 'replant', 'fluoride']);
+    expect(buckets(1)).toEqual(['restoration', 'postCore', 'implant', 'perioSurgery', 'orthoMove', 'spaceMaintainer', 'sealant', 'ssc', 'rootResection']);
+    expect(buckets(2)).toEqual(['crown', 'onlay', 'veneer', 'bridgeAbutment', 'bridgePontic', 'whitening', 'occlusalAdjust', 'denture', 'recontour']);
   });
 
   const all = plan([['extraction', ['18']], ['restoration', ['36']], ['crown', ['16']]]);
@@ -155,6 +155,10 @@ describe('which stage: smart match', () => {
     expect(ROOT_SPECIALTIES.rct).toEqual(['endo']);
     expect(ROOT_SPECIALTIES.pulpotomy).toEqual(['pedo', 'endo']);
     expect(ROOT_SPECIALTIES.observe).toEqual([]);
+    expect(ROOT_SPECIALTIES.rootResection).toEqual(['endo', 'perio']);
+    expect(ROOT_SPECIALTIES.occlusalAdjust).toEqual(['prostho', 'fullrehab', 'tmd']);
+    expect(ROOT_SPECIALTIES.fluoride).toEqual(['pedo', 'resto']);
+    expect(ROOT_SPECIALTIES.recontour).toEqual(['cosmetic']);
   });
 
   it('sends a root canal to the Endo stage added to a cosmetic case, and scaling to the added Perio stage', () => {
@@ -165,6 +169,22 @@ describe('which stage: smart match', () => {
     expect(stageOf(c, 'scaling')).toEqual(['x:p1', true]);
     // a sealant has no stage of its own here and no word matches: a guess by position
     expect(stageOf(caseIn('cosmetic', [['sealant', ['16']]], { journey: j }), 'sealant')).toEqual(['p:1', false]);
+  });
+
+  it('puts the new roots early, in the middle or at the end of a three-phase journey, and sends them to their specialty’s stage', () => {
+    const where = (c: CaseRecord, n: number) => planStepSuggestions(c, spOf(n) as typeof sp, tree, 'en').map((x) => x.stageId);
+    const early = plan([['splint', ['11']], ['lesionSurgery', ['38']], ['exposure', ['13']], ['replant', ['21']], ['fluoride', ['16']]]);
+    expect(where(caseOf(early), 3)).toEqual(['p:0', 'p:0', 'p:0', 'p:0', 'p:0']);
+    expect(where(caseOf(plan([['rootResection', ['26']]])), 3)).toEqual(['p:1']);
+    expect(where(caseOf(plan([['occlusalAdjust', ['16']], ['denture', ['36']], ['recontour', ['11']]])), 3)).toEqual(['p:2', 'p:2', 'p:2']);
+    // an Endo stage added to a Perio case is where a hemisection goes; a Cosmetic stage takes the recontouring; an Ortho or a Surgery stage takes an exposure
+    let j: CaseJourney = addStage(undefined, spec('endo'), { newId: () => 'e1' });
+    j = addStage(j, spec('cosmetic'), { newId: () => 'c1' });
+    j = addStage(j, spec('surgery'), { newId: () => 's1' });
+    const c = caseIn('general', [['rootResection', ['26']], ['recontour', ['11']], ['exposure', ['13']]], { journey: j });
+    expect(stageOf(c, 'rootResection')).toEqual(['x:e1', true]);
+    expect(stageOf(c, 'recontour')).toEqual(['x:c1', true]);
+    expect(stageOf(c, 'exposure')).toEqual(['x:s1', true]);
   });
 
   it('reports the title of the stage it chose', () => {

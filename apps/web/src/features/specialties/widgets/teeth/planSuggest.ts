@@ -30,17 +30,19 @@ const STORE_KEY = 'teethPlan';
  * chip still finds it, see `placementOf`). An item with no row here goes into a new row named after the item.
  */
 export const PLAN_ROW_HINTS: Readonly<Record<string, Partial<Record<PlanItemId, string>>>> = {
-  ortho: { extraction: 'Extractions', restoration: 'Additional dental TTT', crown: 'Additional dental TTT', rct: 'Additional dental TTT', implant: 'Additional dental TTT', observe: 'Additional dental TTT', orthoMove: 'Special procedure' },
-  endo: { rct: 'Technique', retreatment: 'Technique', crown: 'Final restoration', onlay: 'Final restoration', restoration: 'Final restoration', postCore: 'Final restoration', veneer: 'Final restoration' },
-  perio: { scaling: 'Non-surgical therapy', perioSurgery: 'Surgical therapy' },
-  prostho: { crown: 'Prosthesis type', onlay: 'Prosthesis type', veneer: 'Prosthesis type', bridgePontic: 'Prosthesis type', bridgeAbutment: 'Abutments' },
-  fullrehab: { crown: 'Prosthesis type', onlay: 'Prosthesis type', veneer: 'Prosthesis type', bridgePontic: 'Prosthesis type', bridgeAbutment: 'Prosthesis type', implant: 'Prosthesis type' },
-  implant: { implant: 'Implant system', crown: 'Prosthesis', bridgePontic: 'Prosthesis', bridgeAbutment: 'Prosthesis' },
-  surgery: { extraction: 'Procedure', implant: 'Procedure' },
-  pedo: { sealant: 'Preventive', restoration: 'Restorative', ssc: 'Restorative', crown: 'Restorative', pulpotomy: 'Pulp therapy', spaceMaintainer: 'Space management' },
-  cosmetic: { veneer: 'Treatment', whitening: 'Treatment', crown: 'Treatment', onlay: 'Treatment', restoration: 'Treatment' },
+  ortho: { extraction: 'Extractions', restoration: 'Additional dental TTT', crown: 'Additional dental TTT', rct: 'Additional dental TTT', implant: 'Additional dental TTT', observe: 'Additional dental TTT', orthoMove: 'Special procedure', exposure: 'Special procedure', splint: 'Retention' },
+  aligner: { recontour: 'Auxiliaries' },
+  endo: { rct: 'Technique', retreatment: 'Technique', crown: 'Final restoration', onlay: 'Final restoration', restoration: 'Final restoration', postCore: 'Final restoration', veneer: 'Final restoration', rootResection: 'Technique' },
+  perio: { scaling: 'Non-surgical therapy', perioSurgery: 'Surgical therapy', splint: 'Non-surgical therapy', occlusalAdjust: 'Non-surgical therapy', rootResection: 'Surgical therapy' },
+  prostho: { crown: 'Prosthesis type', onlay: 'Prosthesis type', veneer: 'Prosthesis type', bridgePontic: 'Prosthesis type', bridgeAbutment: 'Abutments', denture: 'Prosthesis type' },
+  fullrehab: { crown: 'Prosthesis type', onlay: 'Prosthesis type', veneer: 'Prosthesis type', bridgePontic: 'Prosthesis type', bridgeAbutment: 'Prosthesis type', implant: 'Prosthesis type', denture: 'Prosthesis type', occlusalAdjust: 'Occlusal scheme' },
+  implant: { implant: 'Implant system', crown: 'Prosthesis', bridgePontic: 'Prosthesis', bridgeAbutment: 'Prosthesis', denture: 'Prosthesis' },
+  surgery: { extraction: 'Procedure', implant: 'Procedure', lesionSurgery: 'Procedure', exposure: 'Procedure', replant: 'Procedure' },
+  pedo: { sealant: 'Preventive', restoration: 'Restorative', ssc: 'Restorative', crown: 'Restorative', pulpotomy: 'Pulp therapy', spaceMaintainer: 'Space management', fluoride: 'Preventive' },
+  cosmetic: { veneer: 'Treatment', whitening: 'Treatment', crown: 'Treatment', onlay: 'Treatment', restoration: 'Treatment', recontour: 'Treatment' },
   resto: { restoration: 'Restoration type', onlay: 'Restoration type', crown: 'Restoration type', postCore: 'Restoration type' },
-  general: { restoration: 'Treatment', crown: 'Treatment', rct: 'Treatment', extraction: 'Treatment', scaling: 'Treatment', implant: 'Treatment', onlay: 'Treatment', veneer: 'Treatment' },
+  general: { restoration: 'Treatment', crown: 'Treatment', rct: 'Treatment', extraction: 'Treatment', scaling: 'Treatment', implant: 'Treatment', onlay: 'Treatment', veneer: 'Treatment', fluoride: 'Treatment' },
+  tmd: { splint: 'Splint therapy', occlusalAdjust: 'Adjuncts' },
 };
 
 const caseLang = (c: Pick<CaseRecord, 'output'>): Lang => (c.output?.lang === 'ar' ? 'ar' : 'en');

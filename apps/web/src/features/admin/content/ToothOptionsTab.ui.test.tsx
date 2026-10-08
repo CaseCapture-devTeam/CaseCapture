@@ -202,11 +202,11 @@ describe('the owner\'s Tooth chart tab', () => {
       Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(select, 'ortho');
       select.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    expect(BUILTIN_TREE.firstBySpecialty.ortho!.plan).toEqual(['extraction', 'orthoMove', 'restoration', 'observe']);
+    expect(BUILTIN_TREE.firstBySpecialty.ortho!.plan).toEqual(['extraction', 'orthoMove', 'restoration', 'observe', 'exposure', 'splint']);
     await click(byLabel('Show Orthodontic movement earlier'));
-    expect(doc().toothOptions!.firstBySpecialty.ortho!.plan).toEqual(['orthoMove', 'extraction', 'restoration', 'observe']);
+    expect(doc().toothOptions!.firstBySpecialty.ortho!.plan).toEqual(['orthoMove', 'extraction', 'restoration', 'observe', 'exposure', 'splint']);
     await click(byLabel('Take Observe / monitor out of the list'));
-    expect(doc().toothOptions!.firstBySpecialty.ortho!.plan).toEqual(['orthoMove', 'extraction', 'restoration']);
+    expect(doc().toothOptions!.firstBySpecialty.ortho!.plan).toEqual(['orthoMove', 'extraction', 'restoration', 'exposure', 'splint']);
     await click(byLabel('Back to the built-in order'));
     expect(doc().toothOptions).toBeUndefined();
   });

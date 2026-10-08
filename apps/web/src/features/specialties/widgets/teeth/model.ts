@@ -6,7 +6,7 @@
 import { TOOTH_OPTION_ID_RE, rootOf, walkOrder, type ToothOptionLabels, type ToothOptionTree } from '@casecapture/shared';
 import { pick, type L10n, type Lang } from '../schema';
 import { BUILTIN_TREE } from './builtinTree';
-import { FIRST_FINDINGS_BY_SPECIALTY, TOOTH_STATUSES, TOOTH_STATUS_IDS, type ToothStatusDef, type ToothStatusId } from './builtinRoots';
+import { DEFAULT_FIRST_FINDINGS, FIRST_FINDINGS_BY_SPECIALTY, TOOTH_STATUSES, TOOTH_STATUS_IDS, type ToothStatusDef, type ToothStatusId } from './builtinRoots';
 import { addLabels, groupByOption, namesOf, pruneLabels, readIds, readLabels, snapshotFor, withId } from './optionIds';
 import { DENTITIONS, NUMBERING_SYSTEMS, compareFdi, dentitionNeeded, isValidFdi, toothText, type Dentition, type NumberingSystem } from './numbering';
 
@@ -138,7 +138,7 @@ export function summaryLine(data: ToothChartData, lang: Lang, tree: ToothOptionT
 /** The root ids a specialty's findings picker lists: its own first (in its own order), the rest in the tree's order, "other" last. */
 export function findingsFor(specialtyId: string, tree: ToothOptionTree = BUILTIN_TREE): { main: string[]; more: string[] } {
   const roots = tree.findings.map((n) => n.id);
-  const own = tree.firstBySpecialty[specialtyId]?.findings ?? (FIRST_FINDINGS_BY_SPECIALTY[specialtyId] as readonly string[] | undefined) ?? [];
+  const own = tree.firstBySpecialty[specialtyId]?.findings ?? (FIRST_FINDINGS_BY_SPECIALTY[specialtyId] as readonly string[] | undefined) ?? DEFAULT_FIRST_FINDINGS;
   const main = [...new Set(own.filter((i) => i !== 'other' && roots.includes(i)))];
   const more = roots.filter((i) => !main.includes(i) && i !== 'other');
   return { main, more: [...more, ...(roots.includes('other') ? ['other'] : [])] };

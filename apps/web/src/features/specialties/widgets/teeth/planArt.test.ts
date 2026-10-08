@@ -90,7 +90,10 @@ describe('toothPlanSvg', () => {
   it('is stable: snapshots of a rich plan in both languages and of every item', async () => {
     await expect(toothPlanSvg(plan, findings, 'en', 'FDI', 'permanent').svg).toMatchFileSnapshot('./__snapshots__/toothPlan.rich.en.svg');
     await expect(toothPlanSvg(plan, findings, 'ar', 'Palmer', 'mixed').svg).toMatchFileSnapshot('./__snapshots__/toothPlan.rich.ar.svg');
-    const everything = PLAN_ITEM_IDS.reduce((p, item, i) => applyPlanItem(p, [PERMANENT_FDI[i]], item, true), parseToothPlan(undefined));
+    // the 21 items of the first release: this snapshot was taken with them, so it must not change when roots are added (see newRoots.test.ts for those)
+    const FIRST_21 = PLAN_ITEM_IDS.filter((i) => !['rootResection', 'splint', 'occlusalAdjust', 'denture', 'exposure', 'lesionSurgery', 'replant', 'fluoride', 'recontour'].includes(i));
+    expect(FIRST_21).toHaveLength(21);
+    const everything = FIRST_21.reduce((p, item, i) => applyPlanItem(p, [PERMANENT_FDI[i]], item, true), parseToothPlan(undefined));
     await expect(toothPlanSvg(everything, undefined, 'en', 'FDI', 'permanent').svg).toMatchFileSnapshot('./__snapshots__/toothPlan.allItems.svg');
   });
 });

@@ -1464,6 +1464,17 @@ On the patient page, under "Your teeth", every tooth the treatment is about show
 | Extraction planned | A tooth that is planned to be removed | سن مقرر خلعه |
 | Mobile | A tooth that is a little loose | سن فيه بعض الارتخاء |
 | Fractured | A tooth with a crack or a break | سن فيه شرخ أو كسر |
+| Pulp / periapical disease | The nerve inside the tooth is inflamed | العصب داخل السن ملتهب |
+| Pocket / bone loss | The gum and bone around the tooth need care | اللثة والعظم حول السن يحتاجان إلى عناية |
+| Gum recession | The gum has moved back from the tooth | اللثة ابتعدت قليلًا عن السن |
+| Tooth wear | The surface of the tooth has worn down | سطح السن تآكل |
+| Discoloured | The colour of the tooth is different | لون السن مختلف |
+| Enamel defect | The outer layer of the tooth is weaker | الطبقة الخارجية للسن أضعف |
+| Malposition | The tooth is not in its best position | السن ليس في أفضل وضع له |
+| Developmental anomaly | The tooth grew a little differently | نما السن بشكل مختلف قليلًا |
+| Trauma | The tooth had a knock | السن تعرّض لضربة |
+| Appliance on tooth | A dental appliance is fixed on the tooth | جهاز سني مثبّت على السن |
+| Sensitivity | The tooth is sensitive | السن حسّاس |
 | Other (note) | Something we noted on this tooth | ملاحظة على هذا السن |
 
 ### What is planned
@@ -1490,4 +1501,13 @@ On the patient page, under "Your teeth", every tooth the treatment is about show
 | Stainless-steel crown | A strong metal cap for a baby tooth | تاج معدني قوي للسن اللبني |
 | Space maintainer | A small device that keeps room for the adult tooth | جهاز صغير يحفظ مكان السن الدائم |
 | Observe / monitor | We will keep an eye on this tooth | سنتابع هذا السن |
+| Hemisection / root amputation | Removing one root, or half of the tooth, to keep the rest | إزالة جذر أو نصف السن للحفاظ على الباقي |
+| Splint / fixed retainer | Joining the tooth to its neighbours to steady it | ربط السن بالأسنان المجاورة لتثبيته |
+| Occlusal adjustment | Gently smoothing the bite so it feels comfortable | تهذيب العضّة بلطف لتصبح مريحة |
+| Removable denture tooth | A tooth that is part of a removable denture | سن ضمن طقم أسنان متحرك |
+| Surgical exposure | A small gum procedure to uncover the tooth | إجراء بسيط في اللثة لكشف السن |
+| Cyst / lesion surgery | A small operation to treat a cyst or swelling | عملية صغيرة لعلاج كيس أو تورم |
+| Replantation / transplantation | Putting the tooth back, or moving it to a new place | إعادة السن إلى مكانه أو نقله إلى مكان جديد |
+| Fluoride / preventive | Fluoride to make the tooth stronger | فلورايد لتقوية السن |
+| Recontouring | Gently reshaping the tooth | إعادة تشكيل السن بلطف |
 | Other (note) | Another treatment we noted for this tooth | علاج آخر سُجّل لهذا السن |

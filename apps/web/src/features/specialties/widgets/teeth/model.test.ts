@@ -21,7 +21,10 @@ const empty = (over: Partial<ToothChartData> = {}): ToothChartData => ({ formatV
 
 describe('tooth chart data', () => {
   it('has exactly the statuses the owner asked for, each with a name in both languages and its own colour or mark', () => {
-    expect(TOOTH_STATUS_IDS).toEqual(['missing', 'caries', 'restoration', 'rct', 'crown', 'abutment', 'pontic', 'implant', 'impacted', 'extraction', 'mobile', 'fractured', 'other']);
+    expect(TOOTH_STATUS_IDS).toEqual([
+      'missing', 'caries', 'restoration', 'rct', 'crown', 'abutment', 'pontic', 'implant', 'impacted', 'extraction', 'mobile', 'fractured',
+      'pulp', 'periodontal', 'recession', 'wear', 'discoloured', 'enamelDefect', 'malposition', 'developmental', 'trauma', 'appliance', 'sensitive', 'other',
+    ]);
     for (const s of TOOTH_STATUSES) {
       expect(s.label.en && s.label.ar && s.short.en && s.short.ar).toBeTruthy();
       expect(s.print).toMatch(/^[0-9A-F]{6}$/);
@@ -115,7 +118,7 @@ describe('the drawing of a tooth', () => {
       expect(svg, s).not.toMatch(/NaN|undefined/);
       marks.set(s, svg);
     }
-    // all thirteen pictures are different from each other and from the plain tooth
+    // all the pictures are different from each other and from the plain tooth
     expect(new Set([...marks.values(), primsToSvg(plain)]).size).toBe(TOOTH_STATUS_IDS.length + 1);
   });
 

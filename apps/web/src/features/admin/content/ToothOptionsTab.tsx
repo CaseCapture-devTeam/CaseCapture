@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { mergeTrees, type ContentDoc, type ToothOption, type ToothOptionTree } from '@casecapture/shared';
+import { mergeTrees, withBuiltinsFilled, type ContentDoc, type ToothOption, type ToothOptionTree } from '@casecapture/shared';
 import { cx } from '@/ui/primitives';
 import { BUILTIN_TREE } from '@/features/specialties/widgets/teeth/builtinTree';
 import { DEFAULT_FIRST_PLAN } from '@/features/specialties/widgets/teeth/builtinRoots';
@@ -27,7 +27,7 @@ export function workingTree(doc: Pick<ContentDoc, 'toothOptions'> | null | undef
   if (!own) return BUILTIN_TREE;
   const hit = working.get(own);
   if (hit) return hit;
-  const merged = mergeTrees(BUILTIN_TREE, own);
+  const merged = mergeTrees(BUILTIN_TREE, withBuiltinsFilled(own, BUILTIN_TREE));
   working.set(own, merged);
   return merged;
 }
@@ -55,7 +55,7 @@ export default function ToothOptionsTab() {
     void useEditor
       .getState()
       .loadPublished()
-      .then((d) => live && setPublished({ version: publishedVersion, tree: d.toothOptions ? mergeTrees(BUILTIN_TREE, d.toothOptions) : undefined }))
+      .then((d) => live && setPublished({ version: publishedVersion, tree: d.toothOptions ? mergeTrees(BUILTIN_TREE, withBuiltinsFilled(d.toothOptions, BUILTIN_TREE)) : undefined }))
       .catch(() => live && setPublished({ version: publishedVersion, tree: undefined }));
     return () => {
       live = false;

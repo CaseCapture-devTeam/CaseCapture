@@ -395,6 +395,7 @@ const en = {
       empty: 'Tap teeth to record a finding.',
       clearChart: 'Clear chart', clearConfirmTitle: 'Clear the whole tooth chart?', clearConfirmBody: 'Every finding on every tooth is removed. You can still undo it.',
       upperTeeth: 'Upper teeth', lowerTeeth: 'Lower teeth',
+      moreFindings: 'More findings', fewerFindings: 'Fewer findings',
       rightIsLeft: 'The patient’s right is on your left.',
     },
   },

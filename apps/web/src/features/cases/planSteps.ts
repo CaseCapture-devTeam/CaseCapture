@@ -34,6 +34,11 @@ export const ROOT_PHASE: Readonly<Record<Exclude<PlanItemId, 'other'>, Bucket>> 
   retreatment: 0,
   pulpotomy: 0,
   observe: 0,
+  splint: 0,
+  exposure: 0,
+  lesionSurgery: 0,
+  replant: 0,
+  fluoride: 0,
   // middle: rebuild and prepare
   restoration: 1,
   postCore: 1,
@@ -43,6 +48,7 @@ export const ROOT_PHASE: Readonly<Record<Exclude<PlanItemId, 'other'>, Bucket>> 
   spaceMaintainer: 1,
   sealant: 1,
   ssc: 1,
+  rootResection: 1,
   // final: the finished work the patient sees
   crown: 2,
   onlay: 2,
@@ -50,6 +56,9 @@ export const ROOT_PHASE: Readonly<Record<Exclude<PlanItemId, 'other'>, Bucket>> 
   bridgeAbutment: 2,
   bridgePontic: 2,
   whitening: 2,
+  occlusalAdjust: 2,
+  denture: 2,
+  recontour: 2,
 };
 const BUCKET_OF = ROOT_PHASE as Readonly<Record<string, Bucket | undefined>>;
 
@@ -175,6 +184,15 @@ export const ROOT_SPECIALTIES: Readonly<Record<Exclude<PlanItemId, 'other'>, rea
   veneer: ['cosmetic'],
   whitening: ['cosmetic'],
   observe: [],
+  rootResection: ['endo', 'perio'],
+  splint: ['perio', 'ortho'],
+  occlusalAdjust: ['prostho', 'fullrehab', 'tmd'],
+  denture: ['prostho', 'fullrehab'],
+  exposure: ['surgery', 'ortho'],
+  lesionSurgery: ['surgery'],
+  replant: ['surgery', 'pedo'],
+  fluoride: ['pedo', 'resto'],
+  recontour: ['cosmetic'],
 };
 const SPECIALTIES_OF = ROOT_SPECIALTIES as Readonly<Record<string, readonly string[] | undefined>>;
 
