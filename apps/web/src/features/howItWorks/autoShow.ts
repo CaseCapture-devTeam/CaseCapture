@@ -7,7 +7,8 @@ import { useAccountUsesDrive } from '@/features/drive/account';
 import { usePrefsSettled } from '@/features/prefs/sync';
 import { usePulse } from '@/features/pulse/store';
 import { useAnswerGrace } from '@/features/pulse/useAnswerGrace';
-import { SEEN_STORY_VERSION_KEY, STORY_ANSWER_GRACE_MS, autoShowDecision, storyVersionFor } from './logic';
+import { markEntriesSeen } from '@/features/whatsNew/seen';
+import { SEEN_STORY_VERSION_KEY, SEEN_TEAM_SCENES_KEY, STORY_ANSWER_GRACE_MS, autoShowDecision, cleanVersion, markedSeen, teamSeenFrom } from './logic';
 import { currentStoryFlags } from './storyFlags';
 
 /** The story opened by itself once in this visit (a page load). Stops "Back" from bouncing the dentist into it again. */
@@ -25,16 +26,20 @@ export function markStorySeen() {
 }
 
 /**
- * Remember (on this device, in this dentist's own database) that they have seen the current version of the story (the one their switches give:
- * 4, or 5 with Team cases on), so the one-time "See what's new" chip never shows for it. A newer note already there is never turned back
- * (a dentist who saw 5 and later has Team cases switched off keeps the 5, and simply sees nothing new). Never throws: a failed note only means the chip shows once more.
+ * Remember (on this device, in this dentist's own database) that they have been offered the current version of the story, so the "What's new" chip never shows for
+ * its scenes again. Two notes (see the header of logic.ts): the story version goes to the newest, and the version of the team-only scenes too, but only while the
+ * owner's Team cases switch is on, so switching it on later still offers scenes 22 and 26 once. A newer note already there is never turned back. The note for the
+ * team scenes is written out in full the first time, so it can never be mistaken for the (newer) first note. Never throws: a failed note only means the chip shows once more.
  */
 export async function markWhatsNewSeen(): Promise<void> {
   if (useSession.getState().status !== 'signedIn') return;
   try {
-    const version = storyVersionFor(currentStoryFlags());
-    const seen = await kvGet<number>(SEEN_STORY_VERSION_KEY, 0);
-    if (!(typeof seen === 'number' && seen >= version)) await kvSet(SEEN_STORY_VERSION_KEY, version);
+    const rawVersion = await kvGet<unknown>(SEEN_STORY_VERSION_KEY, 0);
+    const rawTeam = await kvGet<unknown>(SEEN_TEAM_SCENES_KEY, null);
+    const version = cleanVersion(rawVersion);
+    const next = markedSeen({ version, team: teamSeenFrom(version, rawTeam) }, currentStoryFlags());
+    if (typeof rawVersion !== 'number' || next.version !== rawVersion) await kvSet(SEEN_STORY_VERSION_KEY, next.version);
+    if (typeof rawTeam !== 'number' || next.team !== rawTeam) await kvSet(SEEN_TEAM_SCENES_KEY, next.team);
   } catch {
     /* the note could not be saved: the chip may show once more, which is harmless */
   }
@@ -69,8 +74,9 @@ export function useFirstRunStory(caseCount: number | null) {
     if (what === 'markSeen') markStorySeen();
     else if (what === 'show') {
       shownThisVisit = true;
-      // A brand-new dentist is about to see every scene, so the "See what's new" chip is never for them.
+      // A brand-new dentist is about to see every scene, so the "What's new" chip is never for them (nor for the lines of the list: all of them are older than their first visit).
       void markWhatsNewSeen();
+      void markEntriesSeen();
       // A new dentist is shown Part 1 only ("Make a case"); its end card offers the next part, nothing continues by itself.
       nav('/how-it-works?part=1', { replace: true, state: { welcome: true } });
     }
