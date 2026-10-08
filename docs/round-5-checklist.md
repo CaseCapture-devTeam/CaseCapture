@@ -18,7 +18,7 @@ Pictures: `docs/round-5-preview/` (PC in English, light; phone in Arabic, dark).
 What a tooth shows: a small drawing seen from above, in the same colours as before. A crown is a thick ring, a filling a small square, a
 root canal a dot in the middle, a missing tooth a dashed outline, an extraction a cross, and so on. Planned treatment on the plan chart
 has a dashed blue ring around the tooth; today's findings show faded underneath. Finished teeth keep the small green tick and teeth in
-progress the dot. The legend and the pictures in the pop-up use the same top-view drawings.
+progress the dot. The pictures in the pop-up and in the Recorded list use the same top-view drawings.
 
 **Test:**
 1. Open a case → **Clinical records**. Tap tooth 36: the pop-up opens and the page does not move. Choose "Caries", then press **›**: you are on 37.
@@ -32,6 +32,13 @@ Also changed the same way: the small tooth chart for "the teeth of a step" in th
 forms (tap teeth to choose them, no pop-up there).
 
 Unchanged: PowerPoint, PDF, the web page and the patient page still print the charts as before.
+
+### Added after your first look (same day)
+
+| What you said | What it does now |
+|---|---|
+| "The legend is not important and takes area" | Removed from both charts |
+| "Recorded must be organized, not every record entering the next one" | **Recorded** (and **Planned treatment** on the plan chart) is now one tidy list: each record has its own row with its small drawing, its name (the kind on a second quiet line), the number of teeth, and the teeth as small number chips underneath. Tap a row to select those teeth on the mouth and open the pop-up for them |
 
 ## 2. "From your plan" (Treatment journey)
 
