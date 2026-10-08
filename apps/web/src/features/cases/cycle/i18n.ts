@@ -86,7 +86,7 @@ const ar = {
   diagnose: 'التشخيص',
   plan: 'الخطة',
   track: 'المتابعة',
-  found: 'تم العثور على {{count}}',
+  found: 'المشاكل: {{count}}',
   planned: 'مخطط: {{count}}',
   toPlan: 'بانتظار الخطة: {{count}}',
   stepsOf: '{{done}} من {{total}} خطوات',
