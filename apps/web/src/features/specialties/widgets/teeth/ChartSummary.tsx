@@ -40,12 +40,14 @@ interface Props {
   rowAttr: 'data-status' | 'data-plan-summary-item';
   /** A data attribute for the list itself. */
   listAttr?: 'data-plan-summary' | 'data-summary-list';
-  clearLabel: string;
-  onClear: () => void;
-  onSelect: (teeth: string[]) => void;
+  clearLabel?: string;
+  onClear?: () => void;
+  onSelect?: (teeth: string[]) => void;
+  /** A list to read (the team page): rows are plain text rows, not buttons, and there is no Clear button. */
+  readOnly?: boolean;
 }
 
-export function ChartSummary({ side, heading, rows, marks, rowAttr, listAttr, clearLabel, onClear, onSelect }: Props) {
+export function ChartSummary({ side, heading, rows, marks, rowAttr, listAttr, clearLabel, onClear, onSelect, readOnly = false }: Props) {
   const { t, i18n } = useTranslation();
   const rtl = i18n.language.startsWith('ar');
   const sep = rtl ? '، ' : ', ';
@@ -53,43 +55,57 @@ export function ChartSummary({ side, heading, rows, marks, rowAttr, listAttr, cl
     <div className="min-w-0" data-chart-summary>
       <div className="mb-2 flex items-center justify-between gap-2">
         <h4 className="text-[13px] font-bold text-ink-2">{heading}</h4>
-        <Button variant="ghost" size="sm" icon={<X className="size-4" />} onClick={onClear}>
-          {clearLabel}
-        </Button>
+        {!readOnly && onClear && (
+          <Button variant="ghost" size="sm" icon={<X className="size-4" />} onClick={onClear}>
+            {clearLabel}
+          </Button>
+        )}
       </div>
       {rows.length > 0 && (
-      <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface" aria-live="polite" {...(listAttr ? { [listAttr]: '' } : {})}>
+      <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface" aria-live={readOnly ? undefined : 'polite'} {...(listAttr ? { [listAttr]: '' } : {})}>
         {rows.map((r) => {
           const name = r.sub ? `${r.root} · ${r.sub}` : r.root;
+          const content = (
+            <>
+              <OcclusalSwatch side={side} id={r.id} marks={marks} className="row-span-2 size-7 shrink-0" />
+              <span className="min-w-0 pt-0.5">
+                <span className="block text-[13.5px] font-semibold leading-snug text-ink">{r.root}</span>
+                {r.sub && <span className="block text-[12.5px] leading-snug text-ink-3">{r.sub}</span>}
+              </span>
+              <span
+                className={cx('min-w-6 rounded-full bg-surface-2 px-2 py-0.5 text-center text-[12px] font-semibold tabular-nums text-ink-3', !readOnly && 'transition-colors duration-150 group-hover:bg-surface-3')}
+                data-summary-count
+              >
+                {r.teeth.length}
+              </span>
+              {/* numbers keep their chart order (left to right) in every language; in Arabic the row still starts under the name, on the right */}
+              <span dir="ltr" className={cx('col-start-2 col-end-4 flex min-w-0 flex-wrap gap-1', rtl ? 'justify-end' : 'justify-start')} data-summary-teeth>
+                {r.chips.map((c, i) => (
+                  <span key={`${r.teeth[i]}`} className={cx('rounded-md bg-surface-2 px-1.5 py-0.5 text-[12px] font-semibold tabular-nums text-ink-2', !readOnly && 'transition-colors duration-150 group-hover:bg-surface-3')}>
+                    {c}
+                  </span>
+                ))}
+              </span>
+            </>
+          );
           return (
             <li key={r.id} {...{ [rowAttr]: r.id }}>
-              <button
-                type="button"
-                onClick={() => onSelect(r.teeth)}
-                aria-label={t('widgets.teeth.summaryRow', { count: r.teeth.length, name, teeth: r.chips.join(sep) })}
-                className={cx(
-                  'group grid min-h-11 w-full grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1.5 px-3 py-2.5 text-start',
-                  'transition-colors duration-150 hover:bg-surface-2 active:bg-surface-3',
-                  'focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-accent/50',
-                )}
-              >
-                <OcclusalSwatch side={side} id={r.id} marks={marks} className="row-span-2 size-7 shrink-0" />
-                <span className="min-w-0 pt-0.5">
-                  <span className="block text-[13.5px] font-semibold leading-snug text-ink">{r.root}</span>
-                  {r.sub && <span className="block text-[12.5px] leading-snug text-ink-3">{r.sub}</span>}
-                </span>
-                <span className="min-w-6 rounded-full bg-surface-2 px-2 py-0.5 text-center text-[12px] font-semibold tabular-nums text-ink-3 transition-colors duration-150 group-hover:bg-surface-3" data-summary-count>
-                  {r.teeth.length}
-                </span>
-                {/* numbers keep their chart order (left to right) in every language; in Arabic the row still starts under the name, on the right */}
-                <span dir="ltr" className={cx('col-start-2 col-end-4 flex min-w-0 flex-wrap gap-1', rtl ? 'justify-end' : 'justify-start')} data-summary-teeth>
-                  {r.chips.map((c, i) => (
-                    <span key={`${r.teeth[i]}`} className="rounded-md bg-surface-2 px-1.5 py-0.5 text-[12px] font-semibold tabular-nums text-ink-2 transition-colors duration-150 group-hover:bg-surface-3">
-                      {c}
-                    </span>
-                  ))}
-                </span>
-              </button>
+              {readOnly ? (
+                <div className="grid min-h-11 w-full grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1.5 px-3 py-2.5 text-start">{content}</div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onSelect?.(r.teeth)}
+                  aria-label={t('widgets.teeth.summaryRow', { count: r.teeth.length, name, teeth: r.chips.join(sep) })}
+                  className={cx(
+                    'group grid min-h-11 w-full grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1.5 px-3 py-2.5 text-start',
+                    'transition-colors duration-150 hover:bg-surface-2 active:bg-surface-3',
+                    'focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-accent/50',
+                  )}
+                >
+                  {content}
+                </button>
+              )}
             </li>
           );
         })}

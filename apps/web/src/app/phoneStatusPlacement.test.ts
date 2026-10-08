@@ -40,7 +40,7 @@ describe('the phone status cluster: every page of the app shell has a home for i
   });
 
   it('Cases, Settings, Plans and the export check use the page header, which carries the cluster at the end of its title row', () => {
-    for (const page of ['features/cases/Library.tsx', 'features/cases/TemplatesTabPage.tsx', 'features/team/SharedWithMe.tsx', 'features/team/SharedCaseView.tsx', 'features/settings/SettingsPage.tsx', 'features/subscription/SubscriptionPage.tsx', 'features/export/check/ExportCheckPage.tsx']) {
+    for (const page of ['features/cases/Library.tsx', 'features/cases/TemplatesTabPage.tsx', 'features/team/SharedWithMe.tsx', 'features/team/page/Header.tsx', 'features/settings/SettingsPage.tsx', 'features/subscription/SubscriptionPage.tsx', 'features/export/check/ExportCheckPage.tsx']) {
       expect(src(page), page).toContain('<PageHeader');
     }
     const primitives = src('ui/primitives.tsx');

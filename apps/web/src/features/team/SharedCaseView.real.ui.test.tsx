@@ -31,8 +31,9 @@ const settle = (ms = 400) => flush(ms);
 async function until(ok: () => boolean, ms = 4000): Promise<void> {
   for (let waited = 0; waited < ms && !ok(); waited += 100) await flush(100);
 }
-const mount = async (teamId: string) => {
-  await h.mount(page, `/cases/shared/${teamId}`);
+/** Opens the page on a tab (the address carries it: `?tab=records`), the way a link to that tab would. */
+const mount = async (teamId: string, tab?: string) => {
+  await h.mount(page, `/cases/shared/${teamId}${tab ? `?tab=${tab}` : ''}`);
   await settle();
 };
 
@@ -77,7 +78,7 @@ describe('a shared case, as a colleague sees it (real store)', () => {
   it('groups the photos by the lead\'s categories, opens the preview in the lightbox at once and loads the full picture', async () => {
     const world = await sharedWorld({ as: 'member' });
     w = world.w;
-    await mount(world.teamCaseId);
+    await mount(world.teamCaseId, 'photos');
     const tiles = h.all('[data-testid="photos-section"] button[data-photo]');
     expect(tiles).toHaveLength(2);
     expect(tiles.every((b) => b.getAttribute('aria-label')!.includes('Tap to open'))).toBe(true);
@@ -101,7 +102,7 @@ describe('a shared case, as a colleague sees it (real store)', () => {
         },
       }),
     );
-    await mount(world.teamCaseId);
+    await mount(world.teamCaseId, 'photos');
     await h.click(h.all('[data-testid="photos-section"] button[data-photo]')[0]);
     await settle();
     const item = useLightbox.getState().items[0]!;
@@ -116,7 +117,7 @@ describe('a shared case, as a colleague sees it (real store)', () => {
   it('shows the patient block ONLY when the lead shares it, and otherwise nothing of the patient at all', async () => {
     const hidden = await sharedWorld({ as: 'member', showPatient: false });
     w = hidden.w;
-    await mount(hidden.teamCaseId);
+    await mount(hidden.teamCaseId, 'records');
     expect(h.q('[data-testid="patient-hidden"]')!.textContent).toBe('Patient details are not shared.');
     expect(h.q('[data-testid="patient-block"]')).toBeNull();
     expect(h.body()).not.toContain(NAME_MARKER);
@@ -125,7 +126,7 @@ describe('a shared case, as a colleague sees it (real store)', () => {
     await w.cleanup();
     const shown = await sharedWorld({ as: 'member', showPatient: true });
     w = shown.w;
-    await mount(shown.teamCaseId);
+    await mount(shown.teamCaseId, 'records');
     expect(h.q('[data-testid="patient-block"]')!.textContent).toContain(NAME_MARKER);
     expect(h.q('[data-testid="patient-block"]')!.textContent).toContain('F-1');
     expect(h.q('[data-testid="patient-hidden"]')).toBeNull();
@@ -134,7 +135,7 @@ describe('a shared case, as a colleague sees it (real store)', () => {
   it('shows the key findings, the problem list, the treatment plan and the clinical tools, read only', async () => {
     const world = await sharedWorld({ as: 'member' });
     w = world.w;
-    await mount(world.teamCaseId);
+    await mount(world.teamCaseId, 'records');
     await settle(600);
     expect(h.q('[data-testid="findings"]')!.textContent).toContain('Deep bite');
     expect(h.q('[data-testid="findings"]')!.textContent).toContain('Important');
@@ -153,7 +154,7 @@ describe('a shared case, as a colleague sees it (real store)', () => {
   it('a viewer reads only: no tick, no add photo, no suggestion', async () => {
     const world = await sharedWorld({ as: 'member', role: 'viewer' });
     w = world.w;
-    await mount(world.teamCaseId);
+    await mount(world.teamCaseId, 'journey');
     expect(h.body()).toContain('Can only view');
     expect(h.all('[data-step] button')).toHaveLength(0);
     expect(h.btn(/Add a photo to/)).toBeUndefined();
@@ -163,7 +164,7 @@ describe('a shared case, as a colleague sees it (real store)', () => {
   it('a contributor ticks and adds photos only on the stage they own, and cannot decide', async () => {
     const world = await sharedWorld({ as: 'member', role: 'contributor', stageIds: ['p:1'] });
     w = world.w;
-    await mount(world.teamCaseId);
+    await mount(world.teamCaseId, 'journey');
     expect(h.all('[data-stage="p:1"] [data-step] button').length).toBeGreaterThan(0);
     expect(h.all('[data-stage="p:0"] [data-step] button')).toHaveLength(0);
     const adds = h.all('button').filter((b) => (b.getAttribute('aria-label') ?? '').startsWith('Add a photo to'));
@@ -174,7 +175,7 @@ describe('a shared case, as a colleague sees it (real store)', () => {
   it('adds a photo to an owned stage: choose the step and when, send it, and it shows at once as "waiting for the lead\'s device"', async () => {
     const world = await sharedWorld({ as: 'member', role: 'contributor', stageIds: ['p:1'] });
     w = world.w;
-    await mount(world.teamCaseId);
+    await mount(world.teamCaseId, 'journey');
     const add = h.all('button').find((b) => (b.getAttribute('aria-label') ?? '').startsWith('Add a photo to'))!;
     await h.click(add);
     await settle(100);
@@ -198,7 +199,7 @@ describe('a shared case, as a colleague sees it (real store)', () => {
   it('gives focus back to the Add photo button when the sheet is closed', async () => {
     const world = await sharedWorld({ as: 'member', role: 'contributor', stageIds: ['p:1'] });
     w = world.w;
-    await mount(world.teamCaseId);
+    await mount(world.teamCaseId, 'journey');
     const add = h.all('button').find((b) => (b.getAttribute('aria-label') ?? '').startsWith('Add a photo to'))!;
     await act(async () => add.focus());
     await h.click(add);
@@ -213,7 +214,7 @@ describe('a shared case, as a colleague sees it (real store)', () => {
   it('says plainly that adding a photo needs a connection', async () => {
     const world = await sharedWorld({ as: 'member', role: 'contributor', stageIds: ['p:1'] });
     w = world.w;
-    await mount(world.teamCaseId);
+    await mount(world.teamCaseId, 'journey');
     useSession.setState({ online: false });
     await h.click(h.all('button').find((b) => (b.getAttribute('aria-label') ?? '').startsWith('Add a photo to'))!);
     await settle(100);
@@ -400,10 +401,12 @@ describe('Arabic and right to left', () => {
     const world = await sharedWorld({ as: 'member', role: 'contributor', stageIds: ['p:1'], showPatient: false });
     w = world.w;
     await mount(world.teamCaseId);
+    expect(h.body()).toContain('تصدير هذه الحالة');
+    await h.unmount();
+    await mount(world.teamCaseId, 'records');
     await settle(500);
     expect(h.body()).toContain('بيانات المريض غير مشتركة.');
-    expect(h.body()).toContain('الصور');
-    expect(h.body()).toContain('تصدير هذه الحالة');
+    expect(h.body()).toContain('السجلات');
     expect(h.body()).not.toMatch(/\{\{|team\./);
     expect(h.q('[data-testid="clinical-tools"] img')?.getAttribute('dir') ?? 'ltr').toBe('ltr');
     // The tables of the clinical tools are written in the reader's language, not in the language of the lead's export settings.

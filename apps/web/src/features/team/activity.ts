@@ -1,0 +1,193 @@
+import type { TFunction } from 'i18next';
+import { localDayKey } from '@/features/support/logic';
+import { mergeJournals, type TeamView } from './journal';
+import { bold, plain } from './page/rich';
+import type { SharedCase } from './store';
+
+/**
+ * Everything that happened on a shared case, as sentences, newest first: a step ticked, a comment, a suggestion and its answer, photos a colleague added, a
+ * colleague joining. Pure (no React, no storage, no clock): it is made from what the page already holds (the merged journals, the team) and nothing is
+ * asked of the server. An entry the team rules left out (`view.rejected`: a tick by someone who does not own the stage, a removed member's entry ...) is not
+ * shown, so the feed never claims something the journey does not show.
+ *
+ * The words that should be bold on screen (a step, a stage) are wrapped with `bold` (see `page/rich.tsx`); `plain` takes the markers away.
+ */
+
+export type ActivityKind = 'step' | 'comment' | 'suggest' | 'decision' | 'photos' | 'joined';
+
+export interface ActivityRow {
+  /** The id of the entry (of the newest one, for pictures that were merged into a row); the member's id for a "joined" row. */
+  id: string;
+  at: number;
+  /** Who did it. */
+  userId: string;
+  name: string;
+  /** The viewer did it. */
+  mine: boolean;
+  kind: ActivityKind;
+  /** The sentence, with the bold markers. */
+  text: string;
+  /** The stage the row is about when the case still has it: the row is a way to go there. */
+  stageId?: string;
+  /** By someone else and newer than the viewer's last visit. */
+  isNew: boolean;
+  /** Pictures merged into this row (photos rows only). */
+  count?: number;
+}
+
+export interface ActivityOptions {
+  /** The viewer's last visit (ms). Rows by other people after it are "new"; null / missing = nothing is new. */
+  since?: number | null;
+}
+
+/** Pictures by one person on one stage that follow each other within this many minutes read as one row. */
+export const PHOTO_MERGE_MS = 10 * 60_000;
+export const EXCERPT_MAX = 120;
+
+/** A comment cut to its first words for the feed (whitespace folded; "…" when it was cut). */
+export function excerpt(text: string, max: number = EXCERPT_MAX): string {
+  const flat = plain(text).replace(/\s+/g, ' ').trim();
+  return flat.length > max ? `${flat.slice(0, max).trimEnd()}…` : flat;
+}
+
+interface Draft {
+  at: number;
+  id: string;
+  userId: string;
+  name: string;
+  kind: ActivityKind;
+  stageId?: string;
+  count?: number;
+  build: (n: number) => string;
+}
+
+export function activityFeed(view: TeamView, c: Pick<SharedCase, 'journals' | 'body'>, viewerId: string, t: TFunction, opts: ActivityOptions = {}): ActivityRow[] {
+  const since = opts.since ?? null;
+  const rejected = new Set(view.rejected.map((r) => r.entry.id));
+  const stages = new Map(view.journey.stages.map((s) => [s.id, s]));
+  const proposals = new Map(view.proposals.map((p) => [p.proposalId, p]));
+  const stepName = (stageId: string, key: string): string => stages.get(stageId)?.steps.find((s) => s.key === key)?.text ?? key;
+  const stageName = (stageId: string): string => stages.get(stageId)?.title ?? t('team.proposal.thisStage');
+  const planName = (rowId: string): string => c.body.plan.find((r) => r.id === rowId)?.label || t('team.proposal.thisRow');
+  const known = (stageId: string): string | undefined => (stages.has(stageId) ? stageId : undefined);
+  const who = (userId: string, name: string): string => (userId === viewerId ? '' : plain(name));
+
+  const drafts: Draft[] = [];
+  let lastPhoto: Draft | null = null;
+
+  const push = (d: Draft) => {
+    drafts.push(d);
+    lastPhoto = null;
+  };
+
+  for (const e of mergeJournals(c.journals)) {
+    if (rejected.has(e.id)) continue;
+    const mine = e.by.userId === viewerId;
+    const base = { at: e.at, id: e.id, userId: e.by.userId, name: e.by.name };
+    const ctx = mine ? { context: 'you' } : {};
+    const name = who(e.by.userId, e.by.name);
+    const say = (key: string, vars: Record<string, unknown> = {}): string => t(`team.page.activity.${key}`, { who: name, ...vars, ...ctx }) as string;
+    switch (e.type) {
+      case 'step_status': {
+        const key = e.status === 'done' ? 'tick' : e.status === 'skipped' ? 'skip' : 'reset';
+        push({ ...base, kind: 'step', stageId: known(e.stageId), build: () => say(key, { step: bold(stepName(e.stageId, e.stepKey)) }) });
+        break;
+      }
+      case 'comment':
+        push({ ...base, kind: 'comment', stageId: known(e.stageId), build: () => say('comment', { where: bold(stageName(e.stageId)), text: excerpt(e.text) }) });
+        break;
+      case 'proposal': {
+        const target = e.target;
+        if (target.kind === 'new_stage') push({ ...base, kind: 'suggest', build: () => say('suggestStage', { where: bold(plain(target.title)) }) });
+        else {
+          const where = target.kind === 'stage_steps' ? stageName(target.stageId) : planName(target.rowId);
+          push({ ...base, kind: 'suggest', stageId: target.kind === 'stage_steps' ? known(target.stageId) : undefined, build: () => say('suggest', { where: bold(where) }) });
+        }
+        break;
+      }
+      case 'proposal_decision': {
+        const p = proposals.get(e.proposalId);
+        const target = p?.target;
+        const where = !target ? t('team.proposal.thisStage') : target.kind === 'stage_steps' ? stageName(target.stageId) : target.kind === 'plan_row' ? planName(target.rowId) : plain(target.title);
+        const by = !p ? '' : p.by.userId === viewerId ? t('team.page.activity.byYou') : t('team.page.activity.by', { name: plain(p.by.name) });
+        push({
+          ...base,
+          kind: 'decision',
+          stageId: target?.kind === 'stage_steps' ? known(target.stageId) : undefined,
+          build: () => say(e.decision === 'accepted' ? 'accept' : 'decline', { by, where: bold(where) }),
+        });
+        break;
+      }
+      case 'photo_added': {
+        const prev = lastPhoto as Draft | null;
+        if (prev && prev.userId === e.by.userId && prev.stageId === known(e.stageId) && e.at - prev.at <= PHOTO_MERGE_MS) {
+          // The same person kept adding pictures to the same stage: one row, newest time, a bigger count.
+          prev.count = (prev.count ?? 1) + 1;
+          prev.at = e.at;
+          prev.id = e.id;
+          break;
+        }
+        const d: Draft = { ...base, kind: 'photos', stageId: known(e.stageId), count: 1, build: (n) => say('photos', { count: n, where: bold(stageName(e.stageId)) }) };
+        drafts.push(d);
+        lastPhoto = d;
+        break;
+      }
+      default:
+        // joins and removals are read from the team list below
+        break;
+    }
+  }
+
+  for (const m of view.members) {
+    if (m.role === 'lead') continue;
+    const mine = m.userId === viewerId;
+    const name = who(m.userId, m.name);
+    drafts.push({
+      at: m.joinedAt,
+      id: `joined-${m.userId}`,
+      userId: m.userId,
+      name: m.name,
+      kind: 'joined',
+      build: () => t('team.page.activity.joined', { who: name, ...(mine ? { context: 'you' } : {}) }) as string,
+    });
+  }
+
+  return drafts
+    .sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
+    .map((d) => {
+      const mine = d.userId === viewerId;
+      return {
+        id: d.id,
+        at: d.at,
+        userId: d.userId,
+        name: d.name,
+        mine,
+        kind: d.kind,
+        text: d.build(d.count ?? 1),
+        ...(d.stageId ? { stageId: d.stageId } : {}),
+        isNew: !mine && since !== null && d.at > since,
+        ...(d.count && d.count > 0 ? { count: d.count } : {}),
+      };
+    });
+}
+
+/** How many rows are new. */
+export const countNew = (rows: readonly ActivityRow[]): number => rows.reduce((n, r) => n + (r.isNew ? 1 : 0), 0);
+
+export interface ActivityDay {
+  /** Local calendar day, `YYYY-MM-DD` (what `dayLabelOf` reads). */
+  key: string;
+  rows: ActivityRow[];
+}
+
+/** Rows (newest first) in groups by local calendar day, newest day first. */
+export function groupByDay(rows: readonly ActivityRow[]): ActivityDay[] {
+  const out: ActivityDay[] = [];
+  for (const r of rows) {
+    const key = localDayKey(new Date(r.at).toISOString());
+    const last = out[out.length - 1];
+    if (last && last.key === key) last.rows.push(r);
+    else out.push({ key, rows: [r] });
+  }
+  return out;
+}

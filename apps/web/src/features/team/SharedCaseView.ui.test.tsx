@@ -17,6 +17,11 @@ let kv: ReturnType<typeof plugSampleStore>['kv'];
 const stage = (id: string) => h.q(`[data-stage="${id}"]`)!;
 const step = (stageId: string, key: string) => stage(stageId).querySelector<HTMLElement>(`[data-step="${key}"]`)!;
 const stored = (id: string): JournalEntry[] => ((kv.rows.get(`team.sample.${id}`) as { entries?: unknown[] } | undefined)?.entries ?? []).map((e) => parseEntry(e)!);
+/** Open one of the page's tabs the way a person does: by tapping it. */
+const tabTo = async (name: 'overview' | 'journey' | 'records' | 'photos' | 'activity') => {
+  await h.click(h.q(`[data-testid="team-tab-${name}"]`));
+  await flush();
+};
 const within = (el: HTMLElement, label: string | RegExp) => [...el.querySelectorAll<HTMLElement>('button')].find((b) => (typeof label === 'string' ? (b.textContent ?? '').trim() === label : label.test(b.textContent ?? '')));
 
 beforeAll(() => {
@@ -40,10 +45,12 @@ describe('a shared case: the page', () => {
     expect(h.body()).toContain('Sample');
     expect(h.body()).toContain('Led by Dr. Sara Adel');
     expect(h.body()).toContain('This is a preview of team cases with sample data.');
+    // the Overview is the first tab: the team is listed there, with what each person may do
+    const team = h.q('[data-testid="team-members"]')!.textContent!;
+    for (const name of ['Dr. Sara Adel', 'Dr. Omar Nabil', 'Dr. Viewer']) expect(team).toContain(name);
+    await tabTo('journey');
     expect(h.all('[data-stage]').map((s) => s.getAttribute('data-stage'))).toEqual(['p:0', 'p:1', 'p:2', 'x:sample-perio']);
     expect(h.q('nav[aria-label]')).not.toBeNull(); // the journey timeline
-    const team = h.body();
-    for (const name of ['Dr. Sara Adel', 'Dr. Omar Nabil', 'Dr. Viewer']) expect(team).toContain(name);
     expect(stage('p:0').textContent).toContain('4/4');
     expect(stage('x:sample-perio').textContent).toContain('Owner: Dr. Omar Nabil');
   });
@@ -75,7 +82,7 @@ describe('a shared case: the page', () => {
 
 describe('a contributor', () => {
   beforeEach(async () => {
-    await h.mount(page, '/cases/shared/sample-1');
+    await h.mount(page, '/cases/shared/sample-1?tab=journey');
   });
 
   it('can tick the steps of a stage they own, and only those', async () => {
@@ -148,6 +155,7 @@ describe('a contributor', () => {
     expect(send.disabled).toBe(false);
     await h.click(send);
     await flush(60);
+    await tabTo('overview');
     const card = h.all('[data-proposal]').find((c) => c.textContent?.includes('Working length'))!;
     expect(card.dataset.state).toBe('open');
     expect(card.textContent).toContain('Dr. Viewer proposes: add “Working length (apex locator)” to Access & disinfection');
@@ -171,6 +179,7 @@ describe('a contributor', () => {
   });
 
   it('cannot accept or decline anything', async () => {
+    await tabTo('overview');
     expect(h.all('[data-proposal][data-state="open"]')).toHaveLength(1);
     expect(h.btn('Accept')).toBeUndefined();
     expect(h.btn('Decline')).toBeUndefined();
@@ -181,7 +190,7 @@ describe('a contributor', () => {
     const { store } = plugSampleStore();
     setTeamStore(wrapStore(store, { append: () => Promise.reject(new Error('disk full')) }));
     await h.unmount();
-    await h.mount(page, '/cases/shared/sample-1');
+    await h.mount(page, '/cases/shared/sample-1?tab=journey');
     await h.click(step('p:2', 'master cone fit').querySelector('button'));
     await flush();
     expect(step('p:2', 'master cone fit').dataset.status).toBe('planned');
@@ -194,6 +203,7 @@ describe('the lead', () => {
   });
 
   it('can tick every stage', async () => {
+    await tabTo('journey');
     for (const id of ['p:0', 'p:1', 'p:2', 'x:sample-endo']) expect(stage(id).querySelector('li button')).not.toBeNull();
     await h.click(step('p:1', 're-probe pockets').querySelector('button'));
     expect(step('p:1', 're-probe pockets').dataset.status).toBe('done');
@@ -215,8 +225,10 @@ describe('the lead', () => {
     await h.type(h.q('[data-proposal="smpprop0004"] input'), 'Please add the date.');
     await h.click(within(h.q('[data-proposal="smpprop0004"]')!, 'Accept'));
     await flush(60);
+    // an answered suggestion leaves the waiting box (the last ones decided are folded away under the others)
     expect(h.q('[data-proposal="smpprop0004"]')!.dataset.state).toBe('accepted');
     expect(h.q('[data-proposal="smpprop0004"]')!.textContent).toContain('Dr. Viewer replied: Please add the date.');
+    await tabTo('journey');
     expect(h.all('[data-stage]').map((s) => s.getAttribute('data-stage'))).toEqual(['p:0', 'p:1', 'p:2', 'x:sample-endo', 'x:smpprop0004']);
     expect(stage('x:smpprop0004').textContent).toContain('Prosthodontics');
     expect(stage('x:smpprop0004').textContent).toContain('Crown 16');
@@ -229,11 +241,15 @@ describe('the lead', () => {
   it('accepting a suggestion that adds a step puts the step in the stage', async () => {
     const card = h.q('[data-proposal="smpprop0005"]')!;
     expect(card.textContent).toContain('Dr. Sara Adel proposes: add “GTR / bone graft” to Phase II – Surgical / Maintenance');
+    await tabTo('journey');
     expect(stage('p:2').textContent).toContain('0/2');
-    await h.click(within(card, 'Accept'));
+    await tabTo('overview');
+    await h.click(within(h.q('[data-proposal="smpprop0005"]')!, 'Accept'));
     await flush(60);
+    await tabTo('journey');
     expect(step('p:2', 'gtr / bone graft')).not.toBeNull();
     expect(stage('p:2').textContent).toContain('0/3');
+    await tabTo('overview');
     expect(h.q('[data-proposal="smpprop0005"]')!.dataset.state).toBe('accepted');
   });
 
@@ -241,6 +257,7 @@ describe('the lead', () => {
     await h.click(within(h.q('[data-proposal="smpprop0004"]')!, 'Decline'));
     await flush(60);
     expect(h.q('[data-proposal="smpprop0004"]')!.dataset.state).toBe('declined');
+    await tabTo('journey');
     expect(h.all('[data-stage]').map((s) => s.getAttribute('data-stage'))).toEqual(['p:0', 'p:1', 'p:2', 'x:sample-endo']);
     expect(stored('sample-2').at(-1)).toMatchObject({ type: 'proposal_decision', decision: 'declined' });
     const row = kv.rows.get('team.sample.sample-2') as { body?: unknown };
@@ -254,6 +271,7 @@ describe('the lead', () => {
     plugSampleStore(undefined, kv);
     await h.mount(page, '/cases/shared/sample-2');
     expect(h.q('[data-proposal="smpprop0004"]')!.dataset.state).toBe('accepted');
+    await tabTo('journey');
     expect(h.all('[data-stage]')).toHaveLength(5);
   });
 });
@@ -261,7 +279,7 @@ describe('the lead', () => {
 describe('a viewer', () => {
   beforeEach(async () => {
     plugSampleStore(asRole('viewer'));
-    await h.mount(page, '/cases/shared/sample-1');
+    await h.mount(page, '/cases/shared/sample-1?tab=journey');
   });
 
   it('reads only: no tick, no suggestion, no decision, no comment box', async () => {
@@ -289,17 +307,18 @@ describe('Arabic and right to left', () => {
     expect(document.documentElement.dir).toBe('rtl');
     expect(h.q('h1')!.textContent).toBe('حالة تجريبية: علاج اللثة');
     expect(h.body()).toContain('بقيادتك');
-    expect(h.body()).toContain('الاقتراحات');
+    expect(h.body()).toContain('بانتظار قرارك');
     expect(h.body()).toContain('قبول');
     expect(h.body()).toContain('رفض');
     expect(h.body()).toContain('هذه معاينة لحالات الفريق ببيانات تجريبية.');
     expect(h.q('a[href="/cases/shared"] svg')!.getAttribute('class')).toContain('rtl:rotate-180');
+    await tabTo('journey');
     const html = h.q('[data-stage="p:0"]')!.outerHTML;
     expect(html).not.toMatch(/\b(ml|mr|pl|pr|left|right)-\d/);
   });
   it('the comment and suggestion sheets are in Arabic too', async () => {
     await setLanguage('ar');
-    await h.mount(page, '/cases/shared/sample-1');
+    await h.mount(page, '/cases/shared/sample-1?tab=journey');
     await h.click(within(stage('p:2'), 'التعليقات (1)'));
     expect(h.q('textarea')!.getAttribute('placeholder')).toBe('اكتب تعليقًا للفريق…');
     await h.click(h.btn('إغلاق'));

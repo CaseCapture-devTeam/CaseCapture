@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Flag, ShieldOff } from 'lucide-react';
 import type { CaseRecord } from '@/domain/types';
@@ -7,6 +7,14 @@ import { caseToolIds, ensureCaseTools, readContextFor, toolOf } from '@/features
 import type { WidgetCell, WidgetTable } from '@/features/specialties/widgets/tool';
 import { slotKey } from '@/features/templates/identity';
 import { Card, cx } from '@/ui/primitives';
+import { splitPlanValue } from './planValue';
+import { hasToothCharts } from './toothData';
+
+// The top-view mouth charts are part of the tooth chart's own download: they load when the Records tab is opened.
+const MouthRecords = lazy(() => import('./MouthRecords'));
+
+/** The two tooth charts are drawn as the editor's own mouth chart (`MouthRecords`), so the generic printed pictures and tables skip them. */
+const CHART_TOOLS = new Set(['teeth', 'teethPlan']);
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
@@ -130,7 +138,7 @@ function useToolViews(body: CaseRecord, sp: Specialty, lang: 'en' | 'ar'): ToolV
     for (const id of caseToolIds(body, sp.widgets)) {
       const tool = toolOf(id);
       const data = body.widgets?.[id];
-      if (!tool || !tool.def.isFilled(data)) continue;
+      if (!tool || CHART_TOOLS.has(id) || !tool.def.isFilled(data)) continue;
       try {
         const def = tool.def;
         // A tool writes its table in the language of the case's export settings: here that is the language the viewer reads the page in.
@@ -195,12 +203,39 @@ export function ClinicalRead({ body, sp, lang }: { body: CaseRecord; sp: Special
         <Section id="team-plan" title={sp.titles.plan}>
           <dl className="flex flex-col divide-y divide-line" data-testid="treatment-plan">
             {plan.map((r) => (
-              <div key={r.id} className="grid gap-1 py-2 first:pt-0 last:pb-0 sm:grid-cols-[10rem_1fr] sm:gap-4">
-                <dt className="text-[13px] font-semibold text-ink-3">{r.label}</dt>
-                <dd className="break-words text-[14.5px] text-ink">{r.values.join(', ')}</dd>
+              <div key={r.id} className="grid gap-1.5 py-3 first:pt-0 last:pb-0 sm:grid-cols-[11rem_minmax(0,1fr)] sm:items-start sm:gap-4" data-plan-row={r.id}>
+                <dt className="min-w-0 break-words text-[13px] font-semibold text-ink-3 sm:pt-1">{r.label}</dt>
+                <dd>
+                  <ul className="flex flex-wrap gap-1.5">
+                    {r.values.map((v, i) => {
+                      const pv = splitPlanValue(v);
+                      return (
+                        <li key={i} className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-lg bg-surface-2 px-2.5 py-1 text-[13.5px] text-ink" data-plan-value>
+                          <span className="min-w-0 break-words font-medium">{pv.name}</span>
+                          {pv.teeth.length > 0 && (
+                            <span dir="ltr" className="inline-flex flex-wrap gap-1" data-plan-teeth>
+                              {pv.teeth.map((tooth, k) => (
+                                <span key={k} className="rounded-md bg-accent-soft px-1.5 py-px text-[12px] font-semibold tabular-nums text-accent-text">
+                                  {tooth}
+                                </span>
+                              ))}
+                            </span>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </dd>
               </div>
             ))}
           </dl>
+        </Section>
+      )}
+      {hasToothCharts(body.widgets) && (
+        <Section id="team-charts" title={t('team.page.records.chartsTitle')}>
+          <Suspense fallback={<div role="status" aria-busy aria-label={t('common.loading')} className="h-48 animate-pulse rounded-xl bg-surface-2 motion-reduce:animate-none" />}>
+            <MouthRecords widgets={body.widgets} specialtyId={body.specialty} />
+          </Suspense>
         </Section>
       )}
       {tools && tools.length > 0 && (
