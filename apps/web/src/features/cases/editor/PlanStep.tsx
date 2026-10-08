@@ -18,7 +18,8 @@ import { ChipInput, type ChipValue } from '@/ui/ChipInput';
 import { PlanChartCard, showsPlanChart } from './PlanChartCard';
 import { PatientPageUpdateBar } from '@/features/patientPage/ui';
 
-export function PlanStep() {
+/** `embedded`: part of the Plan chapter (the chart and the page title are the chapter's own): only the case type and the plan rows. */
+export function PlanStep({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useTranslation();
   const c = useEditor((s) => s.c)!;
   const sp = getSpecialty(c.specialty);
@@ -113,9 +114,9 @@ export function PlanStep() {
 
   return (
     <div className="flex flex-col gap-6">
-      <SectionTitle title={t('steps.plan')} subtitle={t('plan.subtitle')} />
+      {!embedded && <SectionTitle title={t('steps.plan')} subtitle={t('plan.subtitle')} />}
 
-      {showsPlanChart(sp, c.widgets) && (
+      {!embedded && showsPlanChart(sp, c.widgets) && (
         <>
           <PlanChartCard />
           <PatientPageUpdateBar />
