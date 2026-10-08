@@ -10,6 +10,7 @@ import { withTiny } from '@/features/photos/tinyStore';
 import { ensureSyncId } from '@/features/sync/syncId';
 import type { DriveSyncMode } from '@/features/drive/fastCheck';
 import { DRIVE_EXPORT_FORMATS, normalizeDriveFormats } from '@/features/drive/exportFormats';
+import { keepChartDecisions } from '@/features/team/charts/layer';
 import { postAccount } from './crossTab';
 import { emitPrefChange } from '@/features/prefs/changes';
 
@@ -250,7 +251,9 @@ function withCurrentPage(from: CaseRecord | null | undefined, to: CaseRecord): C
   else delete next.team;
   if (from?.teamCharge) next.teamCharge = from.teamCharge;
   else delete next.teamCharge;
-  return next;
+  // The lead's answers to a colleague's tooth-chart edit are the same: a restored copy keeps them, so a batch the lead already approved or refused never comes back
+  // as "waiting" (an undo of an unrelated edit is covered too: the answers are written into every step of the history, see `mutateCaseQuietly`).
+  return keepChartDecisions(from, next);
 }
 
 export const useEditor = create<EditorState>((set, get) => {

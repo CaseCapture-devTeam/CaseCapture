@@ -13,6 +13,7 @@ import type { CaseRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { db } from '@/storage/db';
 import { isThumbUrl } from './body';
+import type { ChartEditDraft } from './charts/types';
 import { acceptJournal, applyDecision, makeEntry, mergeJournals, teamView, type Author, type EntryDraft, type JournalEntry, type ProposalView, type TeamMember, type TeamRole } from './journal';
 import { SAMPLE_INVITE_ID, OMAR, SARA, sampleCases } from './sampleData';
 
@@ -105,6 +106,8 @@ export interface SharedCaseSummary {
   cover?: string;
   /** How many pictures the shared case has (missing in a summary cached before the cover existed). */
   photoCount?: number;
+  /** Tooth-chart edits of colleagues that wait for the lead (missing = none). */
+  chartsWaiting?: number;
 }
 
 /** What the lead decides when sharing a case. */
@@ -119,6 +122,8 @@ export interface InviteOptions {
   role: 'viewer' | 'contributor';
   /** The stages the colleague owns (a contributor only). */
   stageIds: string[];
+  /** The colleague may edit the two tooth charts; the edits wait for the lead's approval (a contributor only). */
+  charts?: boolean;
   /** Only this colleague (picked from the Specialist field) may accept, and they get a notice. */
   forUser?: { userId: string; name: string };
 }
@@ -131,6 +136,8 @@ export interface DentistInvite {
   role: 'viewer' | 'contributor';
   /** The stages the colleague owns (a contributor only). */
   stageIds: string[];
+  /** The colleague may edit the two tooth charts; the edits wait for the lead's approval (a contributor only). */
+  charts?: boolean;
   /** Round 7: the colleague suggestion this approves (the server marks it approved in the same step). */
   suggestionId?: string;
 }
@@ -141,6 +148,8 @@ export interface EmailInvite {
   role: 'viewer' | 'contributor';
   /** The stages the colleague owns (a contributor only). */
   stageIds: string[];
+  /** The colleague may edit the two tooth charts; the edits wait for the lead's approval (a contributor only). */
+  charts?: boolean;
   /** The colleague suggestion this approves. */
   suggestionId?: string;
 }
@@ -192,6 +201,17 @@ export class TeamSuggestError extends Error {
   constructor(readonly why: 'exists' | 'full' | 'offline' | 'error') {
     super(`Suggestion failed: ${why}`);
     this.name = 'TeamSuggestError';
+  }
+}
+
+/**
+ * Why a tooth-chart batch was not written or answered: this person may not edit the charts of this case (the lead did not allow it, or they only view), the batch says
+ * nothing (no valid op), it is too big for one entry, or the lead's answer is not for a batch that waits.
+ */
+export class TeamChartError extends Error {
+  constructor(readonly why: 'not_allowed' | 'empty' | 'too_big' | 'not_waiting') {
+    super(`Chart edit failed: ${why}`);
+    this.name = 'TeamChartError';
   }
 }
 
@@ -253,8 +273,20 @@ export interface TeamStore {
   revoke(caseId: string, userId: string): Promise<void>;
   /** The lead's device looks for news now (the shared copy and what colleagues did): the dialog's "Update now". The default engine is used when a store has none. */
   syncNow?(caseId: string): Promise<void>;
-  /** The lead changes what a colleague may do (`stageIds` replaces the stages they own; a viewer owns none). */
-  updateMember(caseId: string, userId: string, change: { role?: 'viewer' | 'contributor'; stageIds?: string[] }): Promise<void>;
+  /** The lead changes what a colleague may do (`stageIds` replaces the stages they own; a viewer owns none; `charts` lets a contributor edit the tooth charts, edits that wait for the lead). A change of one keeps the other. */
+  updateMember(caseId: string, userId: string, change: { role?: 'viewer' | 'contributor'; stageIds?: string[]; charts?: boolean }): Promise<void>;
+  /**
+   * A colleague the lead allowed to edit the tooth charts writes ONE batch (everything of one pop-up session: ops, notes, the names of their own options, and on the
+   * plan side the stage and steps for it). It shows at once for the whole team as "waiting for the lead" and changes nothing in the case until the lead approves.
+   * Works offline (the entry waits in the outbox). Resolves the batch's `chartId`. Throws `TeamChartError` (`not_allowed`, `empty`, `too_big`) or `TeamLocked`.
+   */
+  writeChartEdit(id: string, batch: ChartEditDraft): Promise<{ chartId: string }>;
+  /**
+   * The lead answers a batch (throws unless the viewer is the lead): `accepted` puts it into the real case (the chart, the plan chips, the steps in the colleague's
+   * stage), `declined` takes it off; either way the colleague is told through the journal. The first answer is the only one: answering again changes nothing.
+   * Throws `TeamNotFound` for a batch the case does not know.
+   */
+  decideChartEdit(id: string, chartId: string, decision: 'accepted' | 'declined', note?: string): Promise<void>;
   /** A member leaves a case. */
   leave(id: string): Promise<void>;
   /** The full shared picture: downloads, decrypts and caches it. */
@@ -281,6 +313,7 @@ export function coverOf(photos: readonly Pick<SharedPhoto, 'thumb' | 'category' 
 export function summarize(c: SharedCase, viewerId: string, since?: number): SharedCaseSummary {
   const cover = coverOf(c.photos);
   const v = teamView(c.body, c.specialty, c.members, mergeJournals(c.journals), viewerId, since === undefined ? {} : { since });
+  const waiting = v.chartBatches.filter((b) => b.state === 'waiting').length;
   return {
     id: c.id,
     title: c.title,
@@ -299,6 +332,7 @@ export function summarize(c: SharedCase, viewerId: string, since?: number): Shar
     unread: v.unread,
     ...(cover ? { cover } : {}),
     photoCount: c.photos.length,
+    ...(waiting ? { chartsWaiting: waiting } : {}),
   };
 }
 
@@ -511,7 +545,38 @@ export class SampleTeamStore implements TeamStore {
     return demo.filter((m) => !removed.includes(m.userId));
   }
 
-  async updateMember(_caseId: string, _userId: string, _change: { role?: 'viewer' | 'contributor'; stageIds?: string[] }): Promise<void> {}
+  async updateMember(_caseId: string, _userId: string, _change: { role?: 'viewer' | 'contributor'; stageIds?: string[]; charts?: boolean }): Promise<void> {}
+
+  async writeChartEdit(id: string, batch: ChartEditDraft): Promise<{ chartId: string }> {
+    const { readChartCore } = await import('./charts/read');
+    const { uid } = await import('@/lib/text');
+    await this.load();
+    const core = readChartCore(batch as unknown as Record<string, unknown>, batch.side);
+    if (!core) throw new TeamChartError('empty');
+    const current = this.build(id);
+    const me = current.members.find((m) => m.userId === this.viewer.userId);
+    if (me?.role !== 'contributor' || !me.charts) throw new TeamChartError('not_allowed');
+    const chartId = uid(12);
+    await this.append(id, makeEntry(this.viewer, { type: 'chart_edit', chartId, side: batch.side, ...core }, this.now()));
+    return { chartId };
+  }
+
+  async decideChartEdit(id: string, chartId: string, decision: 'accepted' | 'declined', note?: string): Promise<void> {
+    await this.load();
+    const current = this.build(id);
+    if (current.lead.userId !== this.viewer.userId) throw new Error('Only the lead answers a chart edit.');
+    const view = teamView(current.body, current.specialty, current.members, mergeJournals(current.journals), this.viewer.userId);
+    const batch = view.chartBatches.find((b) => b.chartId === chartId);
+    if (!batch) throw new TeamNotFound('chart');
+    if (batch.state !== 'waiting') return;
+    const { approveChartBatch, refuseChartBatch } = await import('./charts/approve');
+    const { treeFor } = await import('@/features/specialties/widgets/teeth/options.store');
+    const now = this.now();
+    const body = decision === 'accepted' ? approveChartBatch(current.body, batch, { sp: current.specialty, tree: treeFor(current.body), now }) : refuseChartBatch(current.body, batch, now);
+    const row = this.rows.get(id)!;
+    this.rows.set(id, { ...row, body });
+    await this.append(id, makeEntry(this.viewer, { type: 'proposal_decision', proposalId: chartId, decision, ...(note?.trim() ? { note: note.trim().slice(0, 300) } : {}) }, now));
+  }
 
   async revoke(caseId: string, userId: string): Promise<void> {
     await this.load();

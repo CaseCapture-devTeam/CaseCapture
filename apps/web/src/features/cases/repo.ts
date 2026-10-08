@@ -6,6 +6,7 @@ import { newerCharge } from '@/domain/charge';
 import { trackCaseCreated, trackCaseDeleted, trackFeature } from '@/features/sync/caseEvents';
 import { exportKey } from '@/features/drive/bookkeeping';
 import { dropKept } from '@/features/export/kept';
+import { withoutChartLayer } from '@/features/team/charts/layer';
 import { journeyForCopy, remapStepPhotos, writeJourney } from './journey';
 import { withoutTiny } from '@/features/photos/tiny';
 
@@ -117,6 +118,8 @@ export async function duplicateCase(id: string, asTemplate = false): Promise<str
     const { _state: _drop, ...rest } = planChart as Record<string, unknown>;
     copy.widgets.teethPlan = rest;
   }
+  // ...nor is a colleague's tooth-chart edit that waits for the lead (a copy is not shared), and the lead's answers to such edits stay with the case they were given for.
+  copy.widgets = withoutChartLayer(copy.widgets);
   // A copy must never be able to update (or stop) another patient's page: the page, with its key, stays with the case it was made for.
   delete copy.patientPage;
   // ...and it is a new case for the page charge too: its own page costs its own case.

@@ -25,6 +25,7 @@ const TYPE_OF_KIND: Record<TeamEntryKind, JournalEntry['type']> = {
   proposal: 'proposal',
   decision: 'proposal_decision',
   photo: 'photo_added',
+  chart: 'chart_edit',
 };
 export const kindOfEntry = (e: Pick<JournalEntry, 'type'>): TeamEntryKind | null => {
   for (const [kind, type] of Object.entries(TYPE_OF_KIND)) if (type === e.type) return kind as TeamEntryKind;
@@ -117,15 +118,18 @@ export async function pullCase(api: TeamApi, id: string, key: CryptoKey, cached?
 
 /* ------------------------------ the roster as journal entries ------------------------------ */
 
-/** The stage ids a member owns, read from the stage grant the lead sealed (empty when there is none or it does not read). */
-export async function readGrant(grant: string | null, key: CryptoKey): Promise<{ stageIds: string[]; forName?: string }> {
+/**
+ * What the lead sealed for a member (`stageGrant`): the stage ids the member owns, the name an invite link was made for and whether the member may edit the tooth
+ * charts. Empty when there is none or it does not read. `charts` is true only when the sealed JSON says exactly `true`.
+ */
+export async function readGrant(grant: string | null, key: CryptoKey): Promise<{ stageIds: string[]; forName?: string; charts?: true }> {
   if (!grant) return { stageIds: [] };
   try {
     const raw = await openJson(grant, key);
     if (!isObj(raw)) return { stageIds: [] };
     const ids = Array.isArray(raw.stageIds) ? [...new Set(raw.stageIds.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= 80))].slice(0, 60) : [];
     const forName = typeof raw.forName === 'string' && raw.forName.trim() ? raw.forName.trim().slice(0, 80) : undefined;
-    return { stageIds: ids, ...(forName ? { forName } : {}) };
+    return { stageIds: ids, ...(forName ? { forName } : {}), ...(raw.charts === true ? { charts: true as const } : {}) };
   } catch {
     return { stageIds: [] };
   }
@@ -164,6 +168,8 @@ export async function rosterView(roster: readonly TeamMemberDto[], rows: readonl
       ...(m.specialty ? { specialty: m.specialty.slice(0, 40) } : {}),
       // A viewer's list is kept too (the lead may switch them back to "Can edit"); only a contributor owns the stages in it.
       stageIds: grant.stageIds,
+      // May edit the tooth charts (waiting for the lead's approval): only a contributor can; a viewer's flag, if the grant still holds one, is ignored while they view.
+      charts: m.role === 'contributor' && grant.charts === true,
       // The server says whether any device of this colleague can open the case yet (older servers say nothing).
       ...(m.keyReady !== undefined ? { keyReady: m.keyReady } : {}),
     };
@@ -176,7 +182,9 @@ export async function rosterView(roster: readonly TeamMemberDto[], rows: readonl
 
 /**
  * The journals as the screens take them, one list per author. The body is a checkpoint: a tick or a picture at or below `foldedSeq` is already inside
- * the body, so it is left out (the entries above are the delta). `skip` leaves out whole kinds of one author (the lead's own ticks on the lead's own
+ * the body, so it is left out (the entries above are the delta). A tooth-chart batch (kind `chart`) is NEVER cut by the checkpoint, like a comment or a
+ * suggestion: it waits for the lead's answer, which is in no body until it is given, so a lead device that does not know the kind (an older app) and moves
+ * `foldedSeq` past it cannot hide it from a newer device. `skip` leaves out whole kinds of one author (the lead's own ticks on the lead's own
  * device: the real case already says them).
  */
 export function journalsOf(rows: readonly StampedRow[], opts: { foldedSeq: number; dropStepsOf?: string }, events: readonly JournalEntry[], pending: readonly JournalEntry[] = []): JournalEntry[][] {

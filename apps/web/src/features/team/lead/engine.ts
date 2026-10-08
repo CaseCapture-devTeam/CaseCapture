@@ -19,6 +19,7 @@ import { importTeamKey } from '../keys';
 import { flushOutbox } from '../outbox';
 import { pullCase, rosterView, type StampedRow } from '../pull';
 import { applyEntries, type PhotoImport } from './apply';
+import { absorbCharts, backfillChartAnswers } from './charts';
 import { commitTeam, commitTeamQuiet, currentCase, isQuiet, mutateCaseQuietly } from './commit';
 import { candidateBody, planPhotos, publishBody, realImageTools, type ImageTools, type PublishDeps } from './publish';
 
@@ -232,9 +233,21 @@ async function pass(caseId: string, deps: EngineDeps, attempt: number): Promise<
     await commitTeamQuiet(caseId, { ...c0.team, appliedSeq });
   }
 
+  // 3b. Colleagues' tooth-chart batches. They are NEVER cut by the checkpoint (`appliedSeq` / `foldedSeq` above): a batch waits in the case's waiting layer until
+  //     the lead answers it, and an answer he gave on another device is caught up here. Idempotent by the batch's id, so every pass and every lead device agree.
+  //     A failure here (damaged data) must never stop ticks, pictures and the publish.
+  try {
+    if (await absorbCharts(caseId, sp, pulled.rows, roster, now)) applied = true;
+  } catch (e) {
+    console.warn('Shared case: the tooth chart batches could not be read', e instanceof Error ? e.name : 'unknown');
+  }
+
   const c1 = (await currentCase(caseId)) ?? c0;
   const team1 = c1.team;
   if (!team1) return done('idle', { applied });
+
+  // The lead's answers the case remembers whose decision entry never left (the app was closed between the two): sent now, with the batch's own entry id.
+  await backfillChartAnswers(deps.api, teamId, cryptoKey, c1, pulled.rows, { userId: roster.lead.userId, name: roster.lead.name }, now).catch(() => 0);
 
   // The rest of the pass reads local picture bytes and publishes. While this device is known to be unable to open its pictures it waits (colleagues' entries
   // above were absorbed already): a shared copy built now would go out without pictures. It is tried again when the device reads its pictures again.

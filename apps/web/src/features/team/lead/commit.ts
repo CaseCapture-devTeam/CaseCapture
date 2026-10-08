@@ -87,14 +87,33 @@ export function commitTeamCharge(caseId: string, charge: CaseTeamCharge): Promis
 /**
  * Change the lead's real case without making it an undoable step: what a colleague's tick, an accepted suggestion or an imported picture does. `change`
  * receives a draft to edit. Returns the case as saved, or null when it is gone.
+ *
+ * `patchHistory` is for a change that must SURVIVE an undo (the lead approving or refusing a colleague's tooth-chart edit, the colleague's edit waiting for the
+ * lead): without it the undo history keeps the copies of the case from before the change, so undoing an UNRELATED edit would bring the old copy back and the
+ * approved edit would silently be gone (a tick has this weakness too; it heals itself because the position the engine absorbed stays in `team`, but a chart
+ * answer is not re-read from a position, it lives only in the case). With it, `change` is also run on a copy of every step of the undo and redo history, so the
+ * answer is inside every one of them. `change` must therefore be idempotent and must not depend on the rest of the copy (the chart helpers are: they check
+ * `_decided` first). Still not an undoable step of its own: the lead changes the chart itself with an ordinary edit, which can be undone as usual.
  */
-export function mutateCaseQuietly(caseId: string, change: (draft: CaseRecord) => void): Promise<CaseRecord | null> {
+export function mutateCaseQuietly(caseId: string, change: (draft: CaseRecord) => void, opts: { patchHistory?: boolean } = {}): Promise<CaseRecord | null> {
   return runQuietly(async () => {
     const editor = useEditor.getState();
     if (editor.c?.id === caseId) {
       const { past, future } = editor;
       editor.update(change);
-      useEditor.setState({ past, future });
+      const patched = (list: CaseRecord[]): CaseRecord[] =>
+        opts.patchHistory
+          ? list.map((snapshot) => {
+              const copy = structuredClone(snapshot);
+              try {
+                change(copy);
+              } catch {
+                return snapshot;
+              }
+              return copy;
+            })
+          : list;
+      useEditor.setState({ past: patched(past), future: patched(future) });
       await useEditor.getState().flush();
       return useEditor.getState().c;
     }

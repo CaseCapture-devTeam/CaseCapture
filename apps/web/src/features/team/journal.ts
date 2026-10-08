@@ -4,6 +4,8 @@ import type { Specialty } from '@/features/specialties/catalog';
 import { addStage, deriveJourney, parseJourney, pruneMarks, restoreSlots, setAddedSteps, writeJourney, type DeriveOptions, type JourneyView, type StepStatus } from '@/features/cases/journey';
 import { chipKey } from '@/lib/chipAlias';
 import { uid } from '@/lib/text';
+import { readChartLayer, readChartCore, isChartSide } from './charts/read';
+import { CHART_ID_RE, CHART_LIMITS, type ChartBatch, type ChartEditCore, type ChartSide } from './charts/types';
 
 /**
  * The team journal: how several dentists work on ONE case without ever overwriting each other.
@@ -27,6 +29,11 @@ export interface TeamMember {
   joinedAt: number;
   /** The stages this contributor owns: only they (and the lead) may tick the steps of those stages. */
   stageIds?: string[];
+  /**
+   * The lead lets this contributor edit the two tooth charts (the edit waits for the lead's approval). Sealed in the stage grant beside `stageIds`; a viewer never
+   * has it. Missing = false.
+   */
+  charts?: boolean;
   /** False while none of the member's devices holds the case key yet (they were added by name and no device of theirs has come online); missing = unknown. */
   keyReady?: boolean;
 }
@@ -87,6 +94,7 @@ export interface ProposalEntry extends EntryBase {
 }
 export interface ProposalDecisionEntry extends EntryBase {
   type: 'proposal_decision';
+  /** The suggestion's id, or the `chartId` of a colleague's tooth-chart batch (an id that matches no suggestion is looked up among the batches). */
   proposalId: string;
   decision: 'accepted' | 'declined';
   note?: string;
@@ -113,7 +121,16 @@ export interface PhotoAddedEntry extends EntryBase {
   w: number;
   h: number;
 }
-export type JournalEntry = StepStatusEntry | CommentEntry | ProposalEntry | ProposalDecisionEntry | MemberJoinedEntry | MemberRemovedEntry | PhotoAddedEntry;
+/**
+ * A colleague who may edit the tooth charts chose something on one of them (everything of one pop-up session is one batch). It waits for the lead (kind `chart`
+ * on the server): see `charts/types.ts`. `chartId` names the batch, so the lead's answer and a replay find it.
+ */
+export interface ChartEditEntry extends EntryBase, ChartEditCore {
+  type: 'chart_edit';
+  chartId: string;
+  side: ChartSide;
+}
+export type JournalEntry = StepStatusEntry | CommentEntry | ProposalEntry | ProposalDecisionEntry | MemberJoinedEntry | MemberRemovedEntry | PhotoAddedEntry | ChartEditEntry;
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 /** What a screen hands over to write an entry: everything but the id, the time and the author. */
@@ -193,6 +210,7 @@ export function parseMember(raw: unknown): TeamMember | null {
   const out: TeamMember = { userId: raw.userId, name, role: raw.role, joinedAt: raw.joinedAt };
   if (typeof raw.specialty === 'string' && raw.specialty.length <= 40 && raw.specialty) out.specialty = raw.specialty;
   if (Array.isArray(raw.stageIds)) out.stageIds = [...new Set(raw.stageIds.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= 80))];
+  if (raw.charts === true) out.charts = true;
   return out;
 }
 
@@ -243,6 +261,11 @@ export function parseEntry(raw: unknown): JournalEntry | null {
         if (raw.r !== 'b' && raw.r !== 'd' && raw.r !== 'a') return null;
         if (!isPixels(raw.w) || !isPixels(raw.h)) return null;
         return { ...base, type: 'photo_added', stageId, blobId: raw.blobId, ...(stepKey ? { stepKey } : {}), r: raw.r, w: raw.w, h: raw.h };
+      }
+      case 'chart_edit': {
+        if (typeof raw.chartId !== 'string' || !CHART_ID_RE.test(raw.chartId) || !isChartSide(raw.side)) return null;
+        const core = readChartCore(raw, raw.side);
+        return core ? { ...base, type: 'chart_edit', chartId: raw.chartId, side: raw.side, ...core } : null;
       }
       default:
         return null;
@@ -315,7 +338,21 @@ export interface StageTeamInfo {
   lastActivity: number | null;
 }
 
-export type RejectReason = 'not_member' | 'read_only' | 'not_owner' | 'not_lead' | 'lead_edits_directly' | 'duplicate' | 'unknown_proposal' | 'already_decided' | 'second_lead' | 'unknown_member';
+export type RejectReason =
+  | 'not_member'
+  | 'read_only'
+  | 'not_owner'
+  | 'not_lead'
+  | 'lead_edits_directly'
+  | 'duplicate'
+  | 'unknown_proposal'
+  | 'already_decided'
+  | 'second_lead'
+  | 'unknown_member'
+  /** A chart edit from a contributor the lead has not allowed to edit the tooth charts. */
+  | 'no_chart_permission'
+  /** The case already has the most chart edits waiting for the lead (20): this one is ignored until one is answered. */
+  | 'too_many_waiting';
 
 export interface TeamView {
   /** The lead's journey with the team's step status folded in. */
@@ -340,6 +377,13 @@ export interface TeamView {
   canPropose: boolean;
   /** The viewer is the lead. */
   canDecide: boolean;
+  /**
+   * Every valid tooth-chart batch (waiting, approved, refused), oldest first. An approved batch that is not yet part of the shared copy (`applied: false`) is kept so the
+   * screens keep drawing it. See `charts/overlay.ts` for the helpers the chart screens use.
+   */
+  chartBatches: ChartBatch[];
+  /** The viewer is a contributor the lead allowed to edit the tooth charts. */
+  canEditCharts: boolean;
 }
 
 export interface TeamViewOptions extends DeriveOptions {
@@ -362,6 +406,7 @@ export function teamView(body: CaseRecord, sp: Pick<Specialty, 'steps'>, members
   const marks = new Map<string, StepStatusEntry>();
   const comments: CommentEntry[] = [];
   const proposals = new Map<string, ProposalView>();
+  const charts = new Map<string, ChartBatch & { entry?: ChartEditEntry }>();
   const lastByStage = new Map<string, number>();
   const touch = (stageId: string, at: number) => lastByStage.set(stageId, Math.max(lastByStage.get(stageId) ?? 0, at));
   let lastActivity: number | null = null;
@@ -418,9 +463,21 @@ export function teamView(body: CaseRecord, sp: Pick<Specialty, 'steps'>, members
         break;
       case 'proposal_decision': {
         const p = proposals.get(e.proposalId);
+        const batch = p ? undefined : charts.get(e.proposalId);
         if (!isLead) {
           no('not_lead');
           continue;
+        }
+        if (batch) {
+          // The lead's answer to a colleague's tooth-chart batch (its `chartId` rides in `proposalId`); the first answer is the only one.
+          if (batch.state !== 'waiting') {
+            no('already_decided');
+            continue;
+          }
+          batch.state = e.decision === 'accepted' ? 'approved' : 'refused';
+          batch.decision = { at: e.at, by: e.by, ...(e.note ? { note: e.note } : {}) };
+          if (since !== undefined && !mine && e.at > since) unread++;
+          break;
         }
         if (!p) {
           no('unknown_proposal');
@@ -432,6 +489,23 @@ export function teamView(body: CaseRecord, sp: Pick<Specialty, 'steps'>, members
         }
         p.state = e.decision;
         p.decision = { at: e.at, by: e.by, ...(e.note ? { note: e.note } : {}) };
+        if (since !== undefined && !mine && e.at > since) unread++;
+        break;
+      }
+      case 'chart_edit': {
+        // Only a contributor the lead allowed to edit the tooth charts; the lead edits the real charts directly; the roster at this moment decides.
+        if (author.role !== 'contributor' || !author.charts) {
+          no(author.role === 'viewer' ? 'read_only' : author.role === 'lead' ? 'lead_edits_directly' : 'no_chart_permission');
+          continue;
+        }
+        if (charts.has(e.chartId)) {
+          no('duplicate');
+          continue;
+        }
+        const { id: entryId, type: _t, by, at, ...rest } = e;
+        void _t;
+        charts.set(e.chartId, { ...rest, at, by, state: 'waiting', applied: false, source: 'journal', entryId, entry: e });
+        if (e.stageId) touch(e.stageId, e.at);
         if (since !== undefined && !mine && e.at > since) unread++;
         break;
       }
@@ -462,6 +536,8 @@ export function teamView(body: CaseRecord, sp: Pick<Specialty, 'steps'>, members
     }
     lastActivity = Math.max(lastActivity ?? 0, e.at);
   }
+
+  const chartBatches = foldChartBatches(body, charts, roster, rejected);
 
   // Fold the winning step status onto the lead's own marks, then read the journey the usual way.
   const base: CaseJourney = parseJourney(body.journey) ?? { v: 1 };
@@ -498,7 +574,46 @@ export function teamView(body: CaseRecord, sp: Pick<Specialty, 'steps'>, members
     canEdit,
     canPropose: viewer?.role === 'contributor',
     canDecide: viewer?.role === 'lead',
+    chartBatches,
+    canEditCharts: viewer?.role === 'contributor' && viewer.charts === true,
   };
+}
+
+/**
+ * The tooth-chart batches after the journal was read: the lead's `_decided` (in the case body) answers a batch the journal still shows as waiting, a batch only the
+ * lead's `_pending` holds (its journal row is not here) is added when its author is still a contributor with the permission, and no more than 20 batches wait at
+ * once (the later ones are left out with the reason `too_many_waiting`). Oldest first.
+ */
+function foldChartBatches(
+  body: Pick<CaseRecord, 'widgets'>,
+  journal: ReadonlyMap<string, ChartBatch & { entry?: ChartEditEntry }>,
+  roster: ReadonlyMap<string, TeamMember>,
+  rejected: TeamView['rejected'],
+): ChartBatch[] {
+  const layer = readChartLayer(body.widgets);
+  const all = new Map(journal);
+  for (const p of layer.pending) {
+    const author = roster.get(p.by.userId);
+    if (all.has(p.chartId) || layer.decided.has(p.chartId) || author?.role !== 'contributor' || !author.charts) continue;
+    const { chartId, side, by, at, ...core } = p;
+    all.set(chartId, { ...core, chartId, side, at, by: { userId: by.userId, name: author.name }, state: 'waiting', applied: false, source: 'body' });
+  }
+  const list = [...all.values()].sort((a, b) => a.at - b.at || (a.chartId < b.chartId ? -1 : a.chartId > b.chartId ? 1 : 0));
+  let waiting = 0;
+  const out: ChartBatch[] = [];
+  for (const b of list) {
+    const answer = layer.decided.get(b.chartId);
+    if (b.state === 'waiting' && answer) b.state = answer === 'a' ? 'approved' : 'refused';
+    b.applied = answer !== undefined && answer === (b.state === 'approved' ? 'a' : b.state === 'refused' ? 'r' : undefined);
+    if (b.state === 'waiting' && ++waiting > CHART_LIMITS.waiting) {
+      if (b.entry) rejected.push({ entry: b.entry, reason: 'too_many_waiting' });
+      continue;
+    }
+    const { entry: _entry, ...view } = b;
+    void _entry;
+    out.push(view);
+  }
+  return out;
 }
 
 /* ------------------------------ what accepting does ------------------------------ */

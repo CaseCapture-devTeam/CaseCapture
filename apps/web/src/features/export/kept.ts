@@ -2,6 +2,7 @@ import type { CaseJourney, CaseRecord, PhotoRecord } from '@/domain/types';
 import { STASH_PREFIX } from '@/features/drive/bookkeeping';
 import { db } from '@/storage/db';
 import { isEmptyJourney } from '@/features/cases/journey';
+import { withoutChartLayer } from '@/features/team/charts/layer';
 import { creditKey, type CreditRow } from '@/features/team/credit';
 import type { GeneratedFile } from './generate';
 import type { StoryFile } from './stories/makeStories';
@@ -123,7 +124,9 @@ export function fingerprintOf(c: CaseRecord, photos: readonly PhotoRecord[] = []
     plan: c.plan,
     justify: c.justify,
     notes: c.notes,
-    widgets: c.widgets,
+    // A colleague's tooth-chart edit that still waits for the lead (`_pending`, and the answers remembered in `_decided`) is not in any file: it makes the files neither
+    // old nor new. The fingerprint changes when the lead approves it, because then the teeth change.
+    widgets: withoutChartLayer(c.widgets),
     heroId: c.heroId,
     beforeIds: c.beforeIds,
     afterIds: c.afterIds,
