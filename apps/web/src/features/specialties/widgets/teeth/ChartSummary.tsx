@@ -47,7 +47,8 @@ interface Props {
 
 export function ChartSummary({ side, heading, rows, marks, rowAttr, listAttr, clearLabel, onClear, onSelect }: Props) {
   const { t, i18n } = useTranslation();
-  const sep = i18n.language.startsWith('ar') ? '، ' : ', ';
+  const rtl = i18n.language.startsWith('ar');
+  const sep = rtl ? '، ' : ', ';
   return (
     <div className="min-w-0" data-chart-summary>
       <div className="mb-2 flex items-center justify-between gap-2">
@@ -80,7 +81,8 @@ export function ChartSummary({ side, heading, rows, marks, rowAttr, listAttr, cl
                 <span className="min-w-6 rounded-full bg-surface-2 px-2 py-0.5 text-center text-[12px] font-semibold tabular-nums text-ink-3 transition-colors duration-150 group-hover:bg-surface-3" data-summary-count>
                   {r.teeth.length}
                 </span>
-                <span dir="ltr" className="col-start-2 col-end-4 flex min-w-0 flex-wrap justify-start gap-1" data-summary-teeth>
+                {/* numbers keep their chart order (left to right) in every language; in Arabic the row still starts under the name, on the right */}
+                <span dir="ltr" className={cx('col-start-2 col-end-4 flex min-w-0 flex-wrap gap-1', rtl ? 'justify-end' : 'justify-start')} data-summary-teeth>
                   {r.chips.map((c, i) => (
                     <span key={`${r.teeth[i]}`} className="rounded-md bg-surface-2 px-1.5 py-0.5 text-[12px] font-semibold tabular-nums text-ink-2 transition-colors duration-150 group-hover:bg-surface-3">
                       {c}
