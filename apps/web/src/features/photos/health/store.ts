@@ -3,7 +3,7 @@ import i18n from '@/i18n';
 import { toast } from '@/ui/overlays';
 import { trackPhotoHealth } from '@/features/sync/caseEvents';
 import { probeDevice, type DeviceProbe } from './probe';
-import { bindHealth } from './signal';
+import { bindHealth, emitHealth } from './signal';
 
 /**
  * Does this device read its stored pictures right now? One answer for the whole app: 'unknown' until the first check, 'ok', or
@@ -139,4 +139,8 @@ export function resetPhotoHealth(): void {
 bindHealth({
   check: (reason) => void usePhotoHealth.getState().check(reason).catch(() => undefined),
   stuck: () => usePhotoHealth.getState().state === 'stuck',
+});
+
+usePhotoHealth.subscribe((s, prev) => {
+  if (s.state !== prev.state || s.lastCheckAt !== prev.lastCheckAt) emitHealth({ state: s.state, lastCheckAt: s.lastCheckAt });
 });

@@ -34,7 +34,7 @@ import { useViewer, useTeamStore } from './useTeam';
 import { useTeamNudge } from './cache';
 
 type Problem =
-  | { kind: 'offline' | 'limit' | 'elsewhere' | 'error' | 'notFound' | 'publishLater' }
+  | { kind: 'offline' | 'limit' | 'elsewhere' | 'error' | 'notFound' | 'publishLater' | 'pictures' }
   | { kind: 'blocked'; reason: 'trial_exhausted' | 'limit_reached' };
 
 const problemOf = (e: unknown): Problem => {
@@ -312,7 +312,7 @@ export function InviteDialog({ open, onOpenChange, c, forUser, stageId, forEmail
           {sync.state === 'syncing'
             ? t('team.dialog.sync.syncing')
             : sync.state === 'waiting'
-              ? t('team.dialog.sync.waiting')
+              ? t(sync.why === 'pictures' ? 'team.dialog.sync.pictures' : 'team.dialog.sync.waiting')
               : sync.state === 'error'
                 ? t('team.dialog.sync.error')
                 : sync.state === 'ahead-elsewhere'

@@ -1,5 +1,8 @@
 import { create } from 'zustand';
 import { db, type TeamCaseRow, type TeamOutboxRow, type TeamPhotoRow } from '@/storage/db';
+import { PicturesUnreadableError } from '@/features/photos/health/guard';
+import { canRead } from '@/features/photos/health/probe';
+import { deviceKnownStuck, requestHealthCheck } from '@/features/photos/health/signal';
 import { TEAM_KEY_PREFIX, forgetImportedKeys } from './keys';
 
 /**
@@ -26,6 +29,21 @@ export const photoRowId = (teamCaseId: string, photoId: string): string => `${te
 export const getPhotoRow = (teamCaseId: string, photoId: string): Promise<TeamPhotoRow | undefined> => db.teamPhotos.get(photoRowId(teamCaseId, photoId));
 export const putPhotoRow = async (teamCaseId: string, photoId: string, blob: Blob, at: number): Promise<void> =>
   void (await db.teamPhotos.put({ id: photoRowId(teamCaseId, photoId), teamCaseId, blob, at }));
+
+/**
+ * The cached full picture, but only when its bytes can be read. A cached copy that cannot be read while this device is known to be unable to open its
+ * pictures is left alone and reported (`PicturesUnreadableError`: nothing is lost, it reads again once the device does). Otherwise it is a lost copy: it is
+ * deleted and `null` is returned, so the caller downloads it again (a team picture is always on the server).
+ */
+export async function readableCachedPhoto(teamCaseId: string, photoId: string): Promise<Blob | null> {
+  const row = await getPhotoRow(teamCaseId, photoId);
+  if (!row?.blob) return null;
+  if (await canRead(row.blob)) return row.blob;
+  requestHealthCheck('team-cache');
+  if (deviceKnownStuck()) throw new PicturesUnreadableError([photoId]);
+  await db.teamPhotos.delete(photoRowId(teamCaseId, photoId));
+  return null;
+}
 
 /** Everything this device holds about one team case: the case, its pictures, its waiting entries and (for a member) its key. */
 export async function wipeTeamCase(teamCaseId: string): Promise<void> {
