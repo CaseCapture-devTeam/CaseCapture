@@ -29,6 +29,13 @@ export const ENTRY_MAX_CHARS = 120;
 
 export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
   {
+    id: 'team-charts',
+    month: '2026-10',
+    en: 'Colleagues you allow can add findings and treatments on the tooth charts of a shared case; you approve or refuse each.',
+    ar: 'يستطيع الزملاء الذين تسمح لهم إضافة نتائج وعلاجات على مخططات أسنان الحالة المشتركة، وأنت توافق أو ترفض كل إضافة.',
+    teamsOnly: true,
+  },
+  {
     id: 'tooth-own-items',
     month: '2026-10',
     en: 'Add your own finding or treatment inside the tooth pop-up: name it, pick its icon and colour.',

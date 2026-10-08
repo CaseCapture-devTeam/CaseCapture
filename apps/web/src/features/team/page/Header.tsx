@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CircleHelp, Info, LogOut, Settings2, ArrowRight } from 'lucide-react';
 import { formatDate } from '@/features/billing/logic';
+import { batchesToAnswer } from '../charts/overlay';
 import { useRelativeTime } from '@/lib/hooks';
 import { Button, Card, PageHeader } from '@/ui/primitives';
 import { MemberStack, RoleChip, SampleBadge } from '../parts';
@@ -54,13 +55,14 @@ function nameList(names: string[], lang: string): string {
 function YourPart({ data, onReview }: { data: PageData; onReview: () => void }) {
   const { t } = useTranslation();
   const { view, myStages, isLead } = data;
-  const open = view.openProposals;
+  const charts = isLead ? batchesToAnswer(view).length : 0;
+  const open = view.openProposals + charts;
   let sentence: string;
   let action: { label: string; go: () => void } | null = null;
   if (isLead) {
     sentence = t('team.page.part.lead');
     if (open > 0) {
-      sentence += ` ${t('team.page.part.leadWaiting', { count: open, what: bold(t('team.page.part.suggestionsN', { count: open })) })}`;
+      sentence += ` ${t('team.page.part.leadWaiting', { count: open, what: bold(t(charts === 0 ? 'team.page.part.suggestionsN' : view.openProposals === 0 ? 'team.charts.part.additionsN' : 'team.charts.part.itemsN', { count: open })) })}`;
       action = { label: t('team.page.part.review'), go: onReview };
     }
   } else if (view.viewerRole === 'viewer') sentence = t('team.page.part.viewer');
