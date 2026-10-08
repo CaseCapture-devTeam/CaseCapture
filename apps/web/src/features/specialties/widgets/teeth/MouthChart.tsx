@@ -279,7 +279,7 @@ const Tooth = memo(function Tooth(p: ToothProps) {
           </g>
         )}
         {p.badge && badgeAt && (
-          <g transform={`translate(${badgeAt.x} ${badgeAt.y})`} data-tooth-badge={p.badge}>
+          <g transform={`translate(${badgeAt.x} ${badgeAt.y}) scale(1.35)`} data-tooth-badge={p.badge}>
             <circle r={4.6} style={{ fill: p.badge === 'done' ? 'var(--ok-fill)' : 'var(--accent)', stroke: 'var(--surface-2)', strokeWidth: 1.6 }} />
             {p.badge === 'done' ? (
               <path d="M-2.3 0.1l1.6 1.7 3-3.6" style={{ fill: 'none', stroke: 'var(--on-accent)', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round' }} />
