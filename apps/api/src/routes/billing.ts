@@ -15,7 +15,7 @@ import { parseJsonBody } from '../lib/validate.js';
 import { cancelRequest, createPaymentRequest, getRequestForReceipt, listOwnRequests, previewRequest } from '../services/billing.js';
 import { getPlansResponse } from '../services/catalog.js';
 import { checkReceipt } from '../services/files.js';
-import { listRecentNotifications, markNotificationsRead } from '../services/notifications.js';
+import { listRecentNotifications, markAllNotificationsRead, markNotificationsRead } from '../services/notifications.js';
 import { getSubscriptionOverview } from '../services/subscriptionOverview.js';
 import { getWallet, getWalletGifts } from '../services/wallet.js';
 import { getReferral } from '../services/referrals.js';
@@ -189,8 +189,10 @@ export function createBillingRoutes(deps: AppDeps): Hono {
 
   app.post('/notifications/read', auth, async (c) => {
     const { userId } = getAuth(c);
-    const { ids } = await parseJsonBody(c, markNotificationsReadSchema);
-    return c.json({ marked: await markNotificationsRead(db, userId, ids, now()) });
+    const body = await parseJsonBody(c, markNotificationsReadSchema);
+    const at = now();
+    if ('all' in body) return c.json({ marked: await markAllNotificationsRead(db, userId, body.upTo ? Date.parse(body.upTo) : at, at) });
+    return c.json({ marked: await markNotificationsRead(db, userId, body.ids, at) });
   });
 
   return app;

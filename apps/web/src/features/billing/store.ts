@@ -78,6 +78,21 @@ export interface BillingState {
 let seenIds: Set<string> | null = null;
 let seenOwner: string | null = null;
 
+/* -------- "marked as read" memory (this session) --------
+ * Opening the bell marks every notice up to the newest one it shows, on the server too. While that request is on its way, and for
+ * any answer that was asked before it finished, the device must not count those notices as unread again. */
+
+/** Notices created at or before this moment (server clock, ISO) were marked read by this device. */
+let markedUpTo: string | null = null;
+/** When they were marked (stamped on the notices as their `readAt`). */
+let markedAt: string | null = null;
+/** Marks currently on their way to the server. */
+let marksInFlight = 0;
+/** Changes whenever a mark starts or ends: a list answer asked before the change may be out of date. */
+let markEpoch = 0;
+/** Changes on reset (sign-out), so an old request does not touch the next account's state. */
+let markGeneration = 0;
+
 async function ensureSeen(): Promise<Set<string>> {
   const owner = useSession.getState().user?.id ?? null;
   if (seenIds && seenOwner === owner) return seenIds;
@@ -244,10 +259,17 @@ export const useBilling = create<BillingState>((set, get) => ({
   },
 
   async loadNotifications() {
+    const epoch = markEpoch;
+    const generation = markGeneration;
     try {
       const res = await billingApi.notifications();
       await get().ingestNotifications(res.notifications);
-      set((s) => ({ unreadCount: Math.max(res.unreadCount, s.unreadCount) }));
+      // An answer asked before a "mark all read" started or finished may still list those notices as unread: ingest already
+      // counted them as read, so the count it set (from the notices the device holds) stands until the next answer.
+      if (epoch !== markEpoch || generation !== markGeneration || marksInFlight > 0) return;
+      const answered = new Set(res.notifications.map((n) => n.id));
+      // The server's count covers every unread notice; add the ones the device already holds that this answer did not list yet.
+      set((s) => ({ unreadCount: res.unreadCount + s.notifications.filter((n) => !n.readAt && !answered.has(n.id)).length }));
     } catch {
       /* offline: the bell keeps what it has */
     }
@@ -259,6 +281,10 @@ export const useBilling = create<BillingState>((set, get) => ({
     set((s) => {
       const byId = new Map(s.notifications.map((n) => [n.id, n]));
       for (const n of list) byId.set(n.id, byId.get(n.id)?.readAt ? byId.get(n.id)! : n);
+      // Notices this device already marked read stay read when an older answer lists them as unread.
+      if (markedUpTo && markedAt) {
+        for (const [id, n] of byId) if (!n.readAt && n.createdAt <= markedUpTo) byId.set(id, { ...n, readAt: markedAt });
+      }
       const merged = [...byId.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 30);
       return { notifications: merged, unreadCount: merged.filter((n) => !n.readAt).length };
     });
@@ -266,21 +292,54 @@ export const useBilling = create<BillingState>((set, get) => ({
   },
 
   async markAllRead() {
-    const unread = get().notifications.filter((n) => !n.readAt);
-    if (unread.length === 0) return;
+    const before = get();
+    const unread = before.notifications.filter((n) => !n.readAt);
+    if (unread.length === 0 && before.unreadCount === 0) return;
     const at = new Date().toISOString();
+    // Up to the newest notice this device has seen (the server's own clock, so a wrong clock on the phone cannot hide a newer notice).
+    // Anything that arrives after stays unread. With nothing on the device yet, "now" is all there is.
+    const upTo = before.notifications.reduce((max, n) => (n.createdAt > max ? n.createdAt : max), '') || at;
+    const previous = { upTo: markedUpTo, at: markedAt, count: before.unreadCount };
+    const changed = new Set(unread.map((n) => n.id));
+    if (!markedUpTo || upTo > markedUpTo) {
+      markedUpTo = upTo;
+      markedAt = at;
+    }
+    const generation = markGeneration;
+    marksInFlight += 1;
+    markEpoch += 1;
     set((s) => ({ notifications: s.notifications.map((n) => (n.readAt ? n : { ...n, readAt: at })), unreadCount: 0 }));
     try {
-      for (let i = 0; i < unread.length; i += 100) await billingApi.markRead(unread.slice(i, i + 100).map((n) => n.id));
+      await billingApi.markAllRead(upTo);
     } catch {
-      // Could not tell the server (offline): they show as unread again next time, which is harmless.
-      set((s) => ({ notifications: s.notifications.map((n) => (unread.some((u) => u.id === n.id) ? { ...n, readAt: null } : n)) }));
+      // Could not tell the server (offline): put everything back, so the badge is honest and the next opening tries again.
+      if (generation === markGeneration) {
+        if (markedUpTo === upTo) {
+          markedUpTo = previous.upTo;
+          markedAt = previous.at;
+        }
+        set((s) => ({
+          notifications: s.notifications.map((n) => (changed.has(n.id) && n.readAt === at ? { ...n, readAt: null } : n)),
+          // Whatever arrived while the request was away is counted already: add what was there before.
+          unreadCount: previous.count + s.unreadCount,
+        }));
+      }
+    } finally {
+      if (generation === markGeneration) {
+        marksInFlight -= 1;
+        markEpoch += 1;
+      }
     }
   },
 
   reset() {
     seenIds = null;
     seenOwner = null;
+    markedUpTo = null;
+    markedAt = null;
+    marksInFlight = 0;
+    markEpoch += 1;
+    markGeneration += 1;
     set({
       plansState: get().plans ? READY : IDLE,
       subscription: null,

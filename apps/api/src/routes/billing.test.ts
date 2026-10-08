@@ -7,6 +7,9 @@ import { adminAuditLog, bonusCredits, notifications, paymentRequests, plans, quo
 import { DAY_MS } from '../lib/billingMath.js';
 import { REFERENCE_CODE_RE } from '../lib/referenceCode.js';
 
+type Marked = { marked: number };
+type Listed = { notifications: unknown[]; unreadCount: number };
+
 const DOCTOR = { name: 'Dr Mona Ali', phone: '01012345678', email: 'mona@example.com', password: 'goodpass1' };
 
 async function register(ctx: TestContext, overrides: Partial<typeof DOCTOR> = {}) {
@@ -847,6 +850,57 @@ describe('notifications', () => {
 
     expect((await api(ctx, doc.token, '/v1/notifications/read', { body: { ids: [] } })).status).toBe(422);
     expect((await api(ctx, doc.token, '/v1/notifications/read', { body: { ids: ['x'] } })).status).toBe(422);
+    await ctx.close();
+  });
+
+  it('{ all: true } marks every unread notice of the user, even those beyond the list of 50, and only theirs', async () => {
+    const ctx = await createTestContext();
+    const doc = await register(ctx);
+    const other = await register(ctx, { email: 'sara@example.com', phone: '01022222222' });
+    const base = ctx.now();
+    await ctx.db.insert(notifications).values(
+      Array.from({ length: 60 }, (_, i) => ({ userId: doc.userId, type: 'subscription_expiring', data: {}, createdAt: new Date(base - 100_000 + i) })),
+    );
+    await ctx.db.insert(notifications).values([{ userId: other.userId, type: 'subscription_expiring', data: {}, createdAt: new Date(base - 50_000) }]);
+    const before = (await (await api(ctx, doc.token, '/v1/notifications')).json()) as Listed;
+    expect(before.notifications).toHaveLength(50);
+    expect(before.unreadCount).toBe(60);
+
+    const res = await api(ctx, doc.token, '/v1/notifications/read', { body: { all: true } });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as Marked).marked).toBe(60);
+    const after = (await (await api(ctx, doc.token, '/v1/notifications')).json()) as Listed;
+    expect(after.unreadCount).toBe(0);
+    const theirs = (await (await api(ctx, other.token, '/v1/notifications')).json()) as Listed;
+    expect(theirs.unreadCount).toBe(1);
+    // Nothing left: a second call changes nothing.
+    expect(((await (await api(ctx, doc.token, '/v1/notifications/read', { body: { all: true } })).json()) as Marked).marked).toBe(0);
+    await ctx.close();
+  });
+
+  it('{ all: true, upTo } leaves newer notices unread', async () => {
+    const ctx = await createTestContext();
+    const doc = await register(ctx);
+    const base = ctx.now();
+    await ctx.db.insert(notifications).values([
+      { userId: doc.userId, type: 'subscription_expiring', data: {}, createdAt: new Date(base - 3000) },
+      { userId: doc.userId, type: 'subscription_expiring', data: {}, createdAt: new Date(base - 2000) },
+      { userId: doc.userId, type: 'subscription_expiring', data: {}, createdAt: new Date(base - 500) },
+      { userId: doc.userId, type: 'subscription_expiring', data: {}, createdAt: new Date(base + 5000) },
+    ]);
+    const res = await api(ctx, doc.token, '/v1/notifications/read', { body: { all: true, upTo: new Date(base - 1000).toISOString() } });
+    expect(((await res.json()) as Marked).marked).toBe(2);
+    const list = (await (await api(ctx, doc.token, '/v1/notifications')).json()) as Listed;
+    expect(list.unreadCount).toBe(2);
+    await ctx.close();
+  });
+
+  it('mark-read rejects bodies that are neither ids nor { all: true }', async () => {
+    const ctx = await createTestContext();
+    const doc = await register(ctx);
+    for (const body of [{}, { all: false }, { all: true, upTo: 'soon' }, { all: true, ids: [randomUUID()] }, { upTo: new Date().toISOString() }]) {
+      expect((await api(ctx, doc.token, '/v1/notifications/read', { body })).status).toBe(422);
+    }
     await ctx.close();
   });
 
