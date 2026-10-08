@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Clock, Image as ImageIcon } from 'lucide-react';
 import type { CaseRecord } from '@/domain/types';
 import { useSession } from '@/features/auth/session';
+import { PicturesUnreadableError } from '@/features/photos/health/guard';
 import { photoCategoriesFor, type Specialty } from '@/features/specialties/catalog';
 import { cx } from '@/ui/primitives';
 import { useLightbox, type LightboxItem } from '@/ui/Lightbox';
@@ -83,6 +84,19 @@ export function useSharedLightbox(fetchFull: Fetcher, captionOf: (p: SharedPhoto
         if (items.length !== photos.length || !items[i]) return;
         useLightbox.setState({ items: items.map((x, k) => (k === i ? { ...x, ...item } : x)) });
       };
+      const fail = (i: number, p: SharedPhoto, e?: unknown, url?: string) => {
+        if (session.current?.status !== status) return;
+        // An error shown for a picture that already failed (its preview too) is not handled twice.
+        if (url && status.get(p.id) !== 'done') return;
+        status.set(p.id, 'failed');
+        if (url) {
+          const at = urls.indexOf(url);
+          if (at >= 0) urls.splice(at, 1);
+          URL.revokeObjectURL(url);
+        }
+        const key = e instanceof PicturesUnreadableError ? 'team.view.fullStuck' : !useSession.getState().online ? 'team.view.fullOffline' : 'team.view.fullFailed';
+        patch(i, { src: p.thumb, caption: `${capRef.current(p)} · ${tRef.current(key)}`, onError: undefined });
+      };
       const load = (i: number) => {
         const p = photos[i];
         if (!p || status.get(p.id) === 'loading' || status.get(p.id) === 'done') return;
@@ -94,14 +108,11 @@ export function useSharedLightbox(fetchFull: Fetcher, captionOf: (p: SharedPhoto
             const url = URL.createObjectURL(blob);
             urls.push(url);
             status.set(p.id, 'done');
-            patch(i, { src: url, caption: capRef.current(p) });
+            // A picture that was fetched but cannot be shown (it does not decode, or its bytes cannot be read) is the same as one that was not fetched: the
+            // preview comes back with the failed caption, and moving away and back tries again. Never a broken-image icon.
+            patch(i, { src: url, caption: capRef.current(p), onError: () => fail(i, p, undefined, url) });
           },
-          () => {
-            if (session.current?.status !== status) return;
-            status.set(p.id, 'failed');
-            const offline = !useSession.getState().online;
-            patch(i, { caption: `${capRef.current(p)} · ${tRef.current(offline ? 'team.view.fullOffline' : 'team.view.fullFailed')}` });
-          },
+          (e) => fail(i, p, e),
         );
       };
       let lastIndex = -2;

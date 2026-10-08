@@ -16,7 +16,9 @@ import {
 } from '@/storage/merge';
 import { KV } from './bookkeeping';
 import { isPermanent, mapLimit } from './pool';
-import type { BackupProvider, RemoteCaseEntry } from './provider';
+import { unreadableOf } from '@/features/photos/health/probe';
+import { deviceKnownStuck, requestHealthCheck } from '@/features/photos/health/signal';
+import { DriveError, type BackupProvider, type RemoteCaseEntry } from './provider';
 import { parseCaseBackup, parseLibraryBackup, photoSignature, type BackupPhotoMeta, type CaseBackupFile } from './serialize';
 
 /**
@@ -73,6 +75,8 @@ export interface RestoreOutcome {
   conflicts: number;
   /** Case files that could not be read (damaged, from a newer app version, missing): skipped, the rest went on. */
   unreadable: number;
+  /** Cases whose newer copy could not be written here because this device cannot open its pictures (nothing was changed; the next pass tries again). */
+  blocked: number;
   /** Cases not touched because they are open in the editor; they are brought in once it is closed. */
   held: string[];
   /** An empty device and Drive has cases: how many, waiting for the dentist's yes. */
@@ -129,7 +133,7 @@ function restoredPhoto(caseId: string, m: BackupPhotoMeta, thumb: Blob | null, p
 
 export async function runRestore(deps: RestoreDeps, req: RestoreRequest): Promise<RestoreOutcome> {
   const { db, provider } = deps;
-  const out: RestoreOutcome = { restored: 0, added: 0, removed: 0, conflicts: 0, unreadable: 0, held: [], offered: null, declined: false, libraryChanged: false, remote: new Map() };
+  const out: RestoreOutcome = { restored: 0, added: 0, removed: 0, conflicts: 0, unreadable: 0, blocked: 0, held: [], offered: null, declined: false, libraryChanged: false, remote: new Map() };
 
   for await (const entry of provider.listCases()) {
     deps.check();
@@ -196,6 +200,9 @@ export async function runRestore(deps: RestoreDeps, req: RestoreRequest): Promis
       // A case file we cannot use, or one the provider refuses for good, must not stop the others; anything else (offline, sign-in,
       // quota, Google trouble) ends the pass and the next one carries on: what was written stays.
       if (e instanceof Unreadable || isPermanent(e)) out.unreadable++;
+      // The device refused to write the case (its stored pictures cannot be opened, so putting them back fails): the whole case was left as it was
+      // (one transaction), nothing was lost, and it comes in on a later pass. The others carry on.
+      else if (!(e instanceof DriveError) && (await picturesTrouble(db, entry.caseId))) out.blocked++;
       else throw e;
     }
     deps.onProgress({ done: ++done, total });
@@ -203,6 +210,17 @@ export async function runRestore(deps: RestoreDeps, req: RestoreRequest): Promis
 
   await repairThumbnails(deps);
   return out;
+}
+
+/** Is a failed local write explained by pictures this device cannot open? (Asks for a health check when it is.) */
+async function picturesTrouble(db: CaseCaptureDB, caseId: string): Promise<boolean> {
+  try {
+    const stuck = deviceKnownStuck() || (await unreadableOf(await db.photos.where('caseId').equals(caseId).toArray())).length > 0;
+    if (stuck) requestHealthCheck('drive-restore');
+    return stuck;
+  } catch {
+    return false;
+  }
 }
 
 /* ------------------------------ the library ------------------------------ */

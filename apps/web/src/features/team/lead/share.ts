@@ -33,12 +33,12 @@ export type TeamChargeAttempt =
 export type TeamChargeFn = (c: Pick<CaseRecord, 'id' | 'syncId' | 'team' | 'teamCharge'>, opts?: { force?: boolean }) => Promise<TeamChargeAttempt>;
 
 /**
- * Sharing could not go ahead. `why`: 'offline' (the first share of a case needs the internet for a moment), 'no_allowance' (nothing covers it: show the
+ * Sharing could not go ahead. `why`: 'offline' (the first share of a case needs the internet for a moment), 'pictures' (this device cannot open its pictures right now; the shared copy stays unpublished until it can), 'no_allowance' (nothing covers it: show the
  * recharge choice), 'limit' (the dentist has the most live shared cases), 'not_found' (the case is gone), 'elsewhere' (the case is already shared from another
  * device of this dentist and this device does not hold its key yet: sharing it again here would lock the colleagues out), 'error' (any other refusal; `code` says which).
  */
 export class TeamShareError extends Error {
-  readonly why: 'offline' | 'no_allowance' | 'limit' | 'not_found' | 'elsewhere' | 'error';
+  readonly why: 'offline' | 'pictures' | 'no_allowance' | 'limit' | 'not_found' | 'elsewhere' | 'error';
   readonly reason?: 'trial_exhausted' | 'limit_reached';
   readonly code?: string;
   constructor(why: TeamShareError['why'], extra: { reason?: 'trial_exhausted' | 'limit_reached'; code?: string } = {}) {
@@ -105,7 +105,7 @@ export async function share(caseId: string, opts: ShareOptions, deps: ShareDeps 
   if (!c) throw new TeamShareError('not_found');
   const finish = async (teamCaseId: string): Promise<{ teamCaseId: string }> => {
     const result = await syncCase(caseId, deps);
-    if (result.state === 'waiting') throw new TeamShareError('offline');
+    if (result.state === 'waiting') throw new TeamShareError(result.why === 'pictures' ? 'pictures' : 'offline');
     if (result.state === 'error') throw new TeamShareError('error', { code: 'publish_failed' });
     return { teamCaseId };
   };

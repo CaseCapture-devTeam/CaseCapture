@@ -50,6 +50,7 @@ import { SupportCard } from '@/features/support/SupportCard';
 import { PushSettingsRow } from '@/features/push/PushSettingsRow';
 import { DriveCard } from '@/features/drive/DriveCard';
 import { FullPhotosError } from '@/features/drive/fullPhotos';
+import { PicturesUnreadableError } from '@/features/photos/health/guard';
 import { fullPhotosMessage } from '@/features/drive/photosMessage';
 
 type TabId = 'account' | 'profile' | 'defaults' | 'learning' | 'data';
@@ -593,7 +594,7 @@ function DataTab() {
       downloadBlob(blob, backupFileName());
       toast(t('settings.backupDone'), { tone: 'ok' });
     } catch (err) {
-      toast(err instanceof FullPhotosError ? fullPhotosMessage(err, t) : String((err as Error)?.message ?? err), { tone: 'error' });
+      toast(err instanceof PicturesUnreadableError ? t('photoHealth.backupBlocked') : err instanceof FullPhotosError ? fullPhotosMessage(err, t) : String((err as Error)?.message ?? err), { tone: 'error' });
     } finally {
       setBackupNote(null);
       setBusy(null);

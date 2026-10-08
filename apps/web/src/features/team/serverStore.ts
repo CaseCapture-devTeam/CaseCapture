@@ -17,11 +17,14 @@ import { getSpecialty } from '@/app/stores';
 import type { CaseRecord } from '@/domain/types';
 import { listPhotos } from '@/features/cases/repo';
 import { parseJourney, writeJourney } from '@/features/cases/journey';
+import { PicturesUnreadableError } from '@/features/photos/health/guard';
+import { canRead } from '@/features/photos/health/probe';
+import { requestHealthCheck } from '@/features/photos/health/signal';
 import { trackFeature } from '@/features/sync/caseEvents';
 import { isApiError } from '@/features/auth/api';
 import { teamApi, isGone, isOffline, type TeamApi } from './api';
 import { caseFromBody, parseSharedBody, specialtyOf, toSharedBody, type BodyPhotoInput, type SharedBody } from './body';
-import { getCaseRow, getPhotoRow, listCaseRows, nudgeTeam, patchCaseRow, putPhotoRow, wipeMissing, wipeTeamCase } from './cache';
+import { getCaseRow, listCaseRows, nudgeTeam, patchCaseRow, putPhotoRow, readableCachedPhoto, wipeMissing, wipeTeamCase } from './cache';
 import { fillBoxes } from './boxes';
 import { blobBytes, openBytes, openJson, sealBytes, sealJsonText } from './crypto';
 import { openAccountBox } from './accountLock';
@@ -376,6 +379,8 @@ export class ServerTeamStore implements TeamStore {
     const hit = this.thumbs.get(memo);
     if (hit !== undefined) return hit;
     const url = await this.images.thumbUrl(blob).catch(() => '');
+    // A preview that failed because the picture cannot be read is not remembered: the next call tries again (the picture reads again after a restart).
+    if (!url && !(await canRead(blob))) return '';
     this.thumbs.set(memo, url);
     return url;
   }
@@ -433,8 +438,8 @@ export class ServerTeamStore implements TeamStore {
 
   /** A full picture, from the device when it is there, else from the server (decrypted, forced to a JPEG, kept on the device). */
   private async fullPicture(id: string, key: CryptoKey, photoId: string, blobId: string): Promise<Blob> {
-    const cached = await getPhotoRow(id, photoId);
-    if (cached?.blob) return cached.blob;
+    const cached = await readableCachedPhoto(id, photoId);
+    if (cached) return cached;
     const bytes = await openBytes(await this.api.getBlob(id, blobId), key);
     const blob = new Blob([bytes as BlobPart], { type: 'image/jpeg' });
     await putPhotoRow(id, photoId, blob, this.now());
@@ -450,10 +455,16 @@ export class ServerTeamStore implements TeamStore {
     if (led?.team) {
       const { opaquePhotoId } = await import('./body');
       const mine = (await listPhotos(led.id)).find((p) => opaquePhotoId(led.team!.key, p.id) === photoId || p.id === photoId);
-      if (mine && !mine.pending) return mine.blob;
+      if (mine && !mine.pending) {
+        if (!(await canRead(mine.blob))) {
+          requestHealthCheck('team-photo');
+          throw new PicturesUnreadableError([mine.id]);
+        }
+        return mine.blob;
+      }
     }
-    const cached = await getPhotoRow(id, photoId);
-    if (cached?.blob) return cached.blob;
+    const cached = await readableCachedPhoto(id, photoId);
+    if (cached) return cached;
     const row = await getCaseRow(id);
     const body = parseSharedBody(row?.body);
     let blobId = body?.photos.find((p) => p.id === photoId)?.blobId;

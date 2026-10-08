@@ -1,5 +1,5 @@
 import type { PhotoRecord } from '@/domain/types';
-import { canRead, type PhotoPart } from './probe';
+import { canRead, unreadableOf, type PhotoPart } from './probe';
 import { deviceKnownStuck, requestHealthCheck } from './signal';
 
 /** Thrown when something that needs a picture's bytes (delete, undo, export) meets one this device cannot read right now. */
@@ -27,5 +27,22 @@ export async function assertReadable(p: Parts, opts: { alsoWhenStuck?: boolean }
   if (ok.some((r) => !r)) {
     requestHealthCheck('guard');
     throw new PicturesUnreadableError([p.id]);
+  }
+}
+
+/**
+ * Before a page or a link is built from these photos: every one must be readable now (a stuck reader makes the build hang or fail with a raw error).
+ * Throws `PicturesUnreadableError` and asks for a health check otherwise, before anything is charged or uploaded.
+ */
+export async function assertAllReadable(photos: readonly Parts[], opts: { parts?: readonly PhotoPart[] } = {}): Promise<void> {
+  if (!photos.length) return;
+  if (deviceKnownStuck()) {
+    requestHealthCheck('guard');
+    throw new PicturesUnreadableError();
+  }
+  const bad = await unreadableOf(photos as never, { parts: opts.parts ?? ['blob'] });
+  if (bad.length) {
+    requestHealthCheck('guard');
+    throw new PicturesUnreadableError(bad);
   }
 }

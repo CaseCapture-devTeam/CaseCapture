@@ -1,6 +1,8 @@
 import { TEAM_BLOB_DELETE_MAX, TEAM_BLOB_MAX_BYTES, TEAM_BODY_MAX_BYTES, TEAM_PHOTOS_MAX, TEAM_PHOTO_PX, TEAM_PHOTO_QUALITY, TEAM_THUMB_PX, type TeamBlobDto } from '@casecapture/shared';
 import type { CaseRecord, CaseTeam, PhotoRecord } from '@/domain/types';
 import { photoSignature } from '@/features/drive/serialize';
+import { PicturesUnreadableError } from '@/features/photos/health/guard';
+import { canRead, unreadableOf } from '@/features/photos/health/probe';
 import { defaultPhotoIds, selectablePhotos } from '@/features/patientPage/photos';
 import type { Specialty } from '@/features/specialties/catalog';
 import type { TeamApi } from '../api';
@@ -155,14 +157,45 @@ export interface PublishDeps {
 
 const HOUR = 3_600_000;
 
+/**
+ * The picture shrunk and sealed for the server. `null` = this picture is legitimately not shared (not a picture the canvas can make, or too big even at the
+ * smallest size). A picture whose bytes cannot be READ is a different thing: it throws `PicturesUnreadableError`, so the shared copy is never published
+ * without a picture it should hold (the engine holds the whole publish back and tries again later).
+ */
 async function sealPicture(p: PhotoRecord, key: CryptoKey, images: ImageTools): Promise<{ sealed: Uint8Array; w: number; h: number } | null> {
   for (const [px, q] of LADDER) {
-    const s = await images.shrink(p.blob, px, q);
-    if (!s) return null;
+    let s: Awaited<ReturnType<ImageTools['shrink']>>;
+    try {
+      s = await images.shrink(p.blob, px, q);
+    } catch (e) {
+      if (!(await canRead(p.blob))) throw new PicturesUnreadableError([p.id]);
+      throw e;
+    }
+    if (!s) {
+      if (!(await canRead(p.blob))) throw new PicturesUnreadableError([p.id]);
+      return null;
+    }
     const sealed = await sealBytes(await blobBytes(s.blob), key);
     if (sealed.length <= TEAM_BLOB_MAX_BYTES) return { sealed, w: s.w, h: s.h };
   }
   return null;
+}
+
+/** The small preview of a picture; an empty one is only accepted when the preview itself could be read (a stuck reader must not publish a body without it). */
+async function thumbFor(p: PhotoRecord, images: ImageTools): Promise<string> {
+  const url = await images.thumbUrl(p.thumb);
+  if (!url && !(await canRead(p.thumb))) throw new PicturesUnreadableError([p.id]);
+  return url;
+}
+
+/** Before anything is uploaded: every picture whose bytes this publish reads must be readable now. Throws `PicturesUnreadableError` when one is not. */
+async function assertPicturesReadable(plan: PublishPlan): Promise<void> {
+  const noThumb = plan.order.filter((p) => {
+    const kept = plan.reuse.get(p.id);
+    return !!kept && !kept.thumb;
+  });
+  const bad = [...(await unreadableOf(plan.upload, { parts: ['thumb', 'blob'] })), ...(await unreadableOf(noThumb, { parts: ['thumb'] }))];
+  if (bad.length) throw new PicturesUnreadableError(bad);
 }
 
 /** Build, upload and publish. Throws the API's errors as they are (a 412 means somebody published first: the engine pulls again and retries once). */
@@ -194,6 +227,9 @@ async function publishNow(deps: PublishDeps, input: PublishInput): Promise<Publi
     );
   }
 
+  // Nothing is uploaded or published while a picture the shared copy needs cannot be read: it would go out without it (and the server's copy of it would be pruned).
+  await assertPicturesReadable(plan);
+
   const inputs: BodyPhotoInput[] = [];
   let uploaded = 0;
   // The dialog shows "photos 2 of 5" while this runs (counts only).
@@ -201,16 +237,16 @@ async function publishNow(deps: PublishDeps, input: PublishInput): Promise<Publi
   for (const p of plan.order) {
     const kept = plan.reuse.get(p.id);
     if (kept) {
-      inputs.push(kept.thumb ? kept : { ...kept, thumb: await images.thumbUrl(p.thumb) });
+      inputs.push(kept.thumb ? kept : { ...kept, thumb: await thumbFor(p, images) });
       continue;
     }
     const sealed = await sealPicture(p, key, images);
-    // A picture that cannot be read or made small enough is left out of the shared copy (never fails the whole publish).
+    // A picture that is not a picture or too big even at the smallest size is left out of the shared copy (an UNREADABLE one never gets here: it threw above).
     if (!sealed) continue;
     const { id: blobId } = await api.addBlob(input.teamCaseId, sealed.sealed);
     uploaded++;
     reportUpload(c.id, { done: uploaded, total: plan.upload.length });
-    inputs.push({ localId: p.id, blobId, w: sealed.w, h: sealed.h, category: p.category, cover: p.cover, thumb: await images.thumbUrl(p.thumb), sig: signatureOf(p) });
+    inputs.push({ localId: p.id, blobId, w: sealed.w, h: sealed.h, category: p.category, cover: p.cover, thumb: await thumbFor(p, images), sig: signatureOf(p) });
   }
 
   const make = (withThumbs: boolean) => toSharedBody(c, sp, withThumbs ? inputs : inputs.map((i) => ({ ...i, thumb: '' })), { showPatient: team.showPatient, foldedSeq: input.foldedSeq, caseUpdatedAt: c.updatedAt, salt: team.key });

@@ -6,6 +6,8 @@ import { combineFeatures } from '@/features/appconfig/features';
 import { isApiError } from '@/features/auth/api';
 import { useSession } from '@/features/auth/session';
 import { listPhotos } from '@/features/cases/repo';
+import { PicturesUnreadableError } from '@/features/photos/health/guard';
+import { deviceKnownStuck, requestHealthCheck, watchHealth } from '@/features/photos/health/signal';
 import { db } from '@/storage/db';
 import { teamApi, isGone, isOffline, type TeamApi } from '../api';
 import { bodyHash, parseSharedBody, type BodyPhoto, type SharedBody } from '../body';
@@ -41,14 +43,16 @@ export interface CaseSync {
   at: number;
   /** A short machine word when `state` is 'error'. */
   error?: string;
+  /** 'waiting' because this device cannot open its pictures right now (not because it is offline): the screens say so. */
+  why?: 'pictures';
 }
 const IDLE: CaseSync = { state: 'idle', at: 0 };
 
 /** What the screens read: the state of the sharing of each case the dentist leads, by the LOCAL case id. */
 export const useTeamSync = create<{ cases: Record<string, CaseSync> }>(() => ({ cases: {} }));
 export const useCaseSync = (caseId: string): CaseSync => useTeamSync((s) => s.cases[caseId] ?? IDLE);
-function setSync(caseId: string, state: SyncState, error?: string): void {
-  useTeamSync.setState((s) => ({ cases: { ...s.cases, [caseId]: { state, at: Date.now(), ...(error ? { error } : {}) } } }));
+function setSync(caseId: string, state: SyncState, error?: string, why?: 'pictures'): void {
+  useTeamSync.setState((s) => ({ cases: { ...s.cases, [caseId]: { state, at: Date.now(), ...(error ? { error } : {}), ...(why ? { why } : {}) } } }));
 }
 export const resetTeamSync = (): void => useTeamSync.setState({ cases: {} });
 
@@ -120,6 +124,8 @@ export interface PassResult {
   ended: boolean;
   /** The pass did not run (another one was running). */
   skipped?: boolean;
+  /** The publish was held back because this device cannot read its pictures right now (`state` is 'waiting'). Nothing was uploaded, committed or pruned. */
+  why?: 'pictures';
 }
 
 const done = (state: SyncState, over: Partial<PassResult> = {}): PassResult => ({ state, published: false, applied: false, ended: false, ...over });
@@ -136,6 +142,17 @@ async function readBody(api: TeamApi, teamCaseId: string, key: CryptoKey): Promi
     if (isApiError(e)) throw e;
     return null;
   }
+}
+
+/** Cases whose last pass was held back for pictures, and the ones that already had their one automatic retry (see `startTeamEngine`). */
+const heldForPictures = new Set<string>();
+const autoRetried = new Set<string>();
+
+/** This pass publishes nothing: ask for a health check and wait. The next trigger (pulse, edit, online) or a recovered device runs it again. */
+function holdForPictures(caseId: string, applied: boolean): PassResult {
+  heldForPictures.add(caseId);
+  requestHealthCheck('team-publish');
+  return done('waiting', { applied, why: 'pictures' });
 }
 
 async function pass(caseId: string, deps: EngineDeps, attempt: number): Promise<PassResult> {
@@ -219,6 +236,10 @@ async function pass(caseId: string, deps: EngineDeps, attempt: number): Promise<
   const team1 = c1.team;
   if (!team1) return done('idle', { applied });
 
+  // The rest of the pass reads local picture bytes and publishes. While this device is known to be unable to open its pictures it waits (colleagues' entries
+  // above were absorbed already): a shared copy built now would go out without pictures. It is tried again when the device reads its pictures again.
+  if (deviceKnownStuck()) return holdForPictures(caseId, applied);
+
   // 4. Did anything change since the last publish?
   const photos = await listPhotos(c1.id);
   const publishedBody = remote ?? cachedBody;
@@ -257,6 +278,7 @@ async function pass(caseId: string, deps: EngineDeps, attempt: number): Promise<
     nudgeTeam();
     return done('idle', { applied, published: true });
   } catch (e) {
+    if (e instanceof PicturesUnreadableError) return holdForPictures(caseId, applied);
     if (isApiError(e) && e.status === 412 && attempt === 0) {
       // Somebody (another device of the lead) published first: pull again, take its floor, try once more.
       return pass(caseId, deps, 1);
@@ -303,7 +325,11 @@ export function syncCase(caseId: string, deps: EngineDeps = defaultDeps()): Prom
       });
       if (out.ran) {
         last = out.value;
-        if (last.state !== 'error') setSync(caseId, last.state);
+        if (last.state !== 'error') setSync(caseId, last.state, undefined, last.why);
+        if (last.why !== 'pictures') {
+          heldForPictures.delete(caseId);
+          autoRetried.delete(caseId);
+        }
       } else {
         // Another tab runs it: that one will do the work.
         last = done('idle', { skipped: true });
@@ -412,11 +438,30 @@ export function startTeamEngine(userId: string, deps: EngineDeps = defaultDeps()
   const unsubSession = useSession.subscribe(recheck);
   const unsubConfig = useAppConfig.subscribe(recheck);
 
+  // A pass that was held back for pictures runs again once the device reads them: at once when it was stuck and is not any more, and ONCE after a check that
+  // found it fine (a hiccup). A case that is held again after that waits for the normal triggers, so nothing here can loop.
+  let wasStuck = deviceKnownStuck();
+  let lastCheckAt = 0;
+  const unsubHealth = watchHealth((s) => {
+    const recovered = wasStuck && s.state === 'ok';
+    const checked = s.lastCheckAt !== lastCheckAt;
+    wasStuck = s.state === 'stuck';
+    lastCheckAt = s.lastCheckAt;
+    if (!heldForPictures.size || s.state === 'stuck') return;
+    if (!recovered && !(checked && s.state === 'ok')) return;
+    for (const id of [...heldForPictures]) {
+      if (autoRetried.has(id) && !recovered) continue;
+      autoRetried.add(id);
+      void syncCase(id, deps);
+    }
+  });
+
   const stop = () => {
     if (timer) clearTimeout(timer);
     unsubscribe();
     unsubSession();
     unsubConfig();
+    unsubHealth();
     if (typeof window !== 'undefined') window.removeEventListener('online', onOnline);
     if (active?.deps === deps) active = null;
     stopRef = null;
@@ -436,5 +481,7 @@ export function resetEngineForTests(): void {
   running.clear();
   again.clear();
   held.clear();
+  heldForPictures.clear();
+  autoRetried.clear();
   resetTeamSync();
 }

@@ -11,6 +11,8 @@ export interface LightboxItem {
   origSrc?: string;
   /** Opens the photo editor for this photo (the viewer closes first). */
   onEdit?: () => void;
+  /** The picture itself could not be shown (its bytes cannot be read or decoded): the owner of the item swaps in something else. */
+  onError?: () => void;
 }
 
 interface LB {
@@ -115,6 +117,7 @@ export function LightboxHost() {
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.16 }}
               onClick={(e) => e.stopPropagation()}
+              onError={() => items[index]?.onError?.()}
             />
             {items.length > 1 && (
               <>

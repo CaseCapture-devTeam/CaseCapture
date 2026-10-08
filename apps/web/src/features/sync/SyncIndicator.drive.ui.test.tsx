@@ -101,6 +101,13 @@ describe('SyncIndicator and Google Drive', () => {
     expect((await openPopover())?.textContent).toBe('Google Drive: paused until you are online');
   });
 
+  it('waiting for the pictures to open is shown as its own line, not as an offline pause and not as a warning dot', async () => {
+    setup('paused_pictures');
+    await render();
+    expect(dot()).toBeNull();
+    expect((await openPopover())?.textContent).toBe('Google Drive: waiting for your pictures to open');
+  });
+
   it('shows nothing about Drive when it is not connected, off, or not available', async () => {
     for (const [status, available] of [['disconnected', true], ['off', true], ['error_auth', false]] as const) {
       setup(status, {}, available);

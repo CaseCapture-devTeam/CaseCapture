@@ -3,6 +3,7 @@ import {
   NotFound,
   RootGone,
   Offline,
+  PicturesUnreadable,
   ServerError,
   type BackupProvider,
   type CaseDisplay,
@@ -46,6 +47,7 @@ import {
   type IdCache,
   type Props,
 } from './driveCore';
+import { canRead } from '@/features/photos/health/probe';
 import { nameTag, specialtyTag } from './names';
 import { normaliseCase, tidyDrive } from './layout';
 
@@ -405,19 +407,26 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
     const kind = PART[part].kind;
     const readable = part === 'full' && display?.name ? display.name : null;
     const ext = part === 'thumb' ? 'jpg' : photoExtension(mime);
-    const fileId = await this.upsert({
-      key: `${kind}:${photoId}`,
-      hint: part === 'full' ? hint?.fileId : undefined,
-      ident: { cc: kind, caseId, photoId },
-      // The content stamp (when this picture last changed): of two copies of one picture, the one with the later stamp is the real one.
-      props: display?.stamp !== undefined ? { st: String(display.stamp) } : {},
-      // The readable name and the tag of it are written when the file is made; a later re-upload leaves the name to the rename that respects the dentist's own.
-      createProps: readable ? { nm: nameTag(readable) } : undefined,
-      name: readable ? `${readable}.${ext}` : `${photoId}.${ext}`,
-      mime,
-      content: blob,
-      parent: this.core.partSpec(caseId, part),
-    });
+    let fileId: string;
+    try {
+      fileId = await this.upsert({
+        key: `${kind}:${photoId}`,
+        hint: part === 'full' ? hint?.fileId : undefined,
+        ident: { cc: kind, caseId, photoId },
+        // The content stamp (when this picture last changed): of two copies of one picture, the one with the later stamp is the real one.
+        props: display?.stamp !== undefined ? { st: String(display.stamp) } : {},
+        // The readable name and the tag of it are written when the file is made; a later re-upload leaves the name to the rename that respects the dentist's own.
+        createProps: readable ? { nm: nameTag(readable) } : undefined,
+        name: readable ? `${readable}.${ext}` : `${photoId}.${ext}`,
+        mime,
+        content: blob,
+        parent: this.core.partSpec(caseId, part),
+      });
+    } catch (e) {
+      // An upload whose body cannot be read fails like a lost connection; say what it really is, so the backup waits for the pictures and not for the internet.
+      if (e instanceof Offline && !(await canRead(blob))) throw new PicturesUnreadable('This picture cannot be read on this device.');
+      throw e;
+    }
     return { fileId };
   }
 

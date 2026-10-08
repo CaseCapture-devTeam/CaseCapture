@@ -7,7 +7,8 @@ import { getSpecialty } from '@/app/stores';
 import { isBusy } from '@/app/busy';
 import { useSession } from '@/features/auth/session';
 import { makeCase } from '@/features/drive/fakeDrive';
-import { closeUserDb, deleteUserDb, openUserDb } from '@/storage/db';
+import { bindHealth } from '@/features/photos/health/signal';
+import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import type { CaseRecord } from '@/domain/types';
 
 const mocks = vi.hoisted(() => ({
@@ -224,6 +225,27 @@ describe('Share a link: making the link', () => {
     expect(body()).toContain('Not opened yet · stops');
     // On this device, and only here.
     expect((await loadShares('case-1')).map((s) => s.shareId)).toEqual([NEW_ID]);
+  });
+
+  it('a device that cannot open its pictures says so in plain words: nothing is built, encrypted, uploaded, counted or remembered', async () => {
+    await db.photos.put({ id: 'ph1', caseId: 'case-1', name: 'a.jpg', category: 'extraoral', order: 0, cover: false, w: 4, h: 3, blob: new Blob(['x'], { type: 'image/jpeg' }), thumb: new Blob(['y'], { type: 'image/jpeg' }), mime: 'image/jpeg', createdAt: 1, updatedAt: 1 });
+    const asked: string[] = [];
+    bindHealth({ check: (r) => void asked.push(r), stuck: () => true });
+    try {
+      await render();
+      mocks.build.mockClear();
+      await click(create());
+      await settle();
+      expect(body()).toContain('Pictures cannot be opened on this device right now. Nothing was charged and nothing was shared. Close CaseCapture and open it again, then try again.');
+      expect(mocks.build).not.toHaveBeenCalled();
+      expect(mocks.encryptHtml).not.toHaveBeenCalled();
+      expect(mocks.createShare).not.toHaveBeenCalled();
+      expect(mocks.remember).not.toHaveBeenCalled();
+      expect(mocks.track).not.toHaveBeenCalledWith('share_link', expect.anything());
+      expect(asked).toContain('guard');
+    } finally {
+      bindHealth(null);
+    }
   });
 
   it('the switch decides what is hidden; "Full case" decides what is built', async () => {

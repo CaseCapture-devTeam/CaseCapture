@@ -11,8 +11,10 @@ import { getCase, saveCase } from '@/features/cases/repo';
 import { putCaseRow } from '@/features/team/cache';
 import { sealJsonText } from '@/features/team/crypto';
 import { forgetImportedKeys, importTeamKey } from '@/features/team/keys';
-import type { CaseRecord } from '@/domain/types';
+import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { decryptHtml, importKey } from '@/features/share/crypto';
+import { PicturesUnreadableError } from '@/features/photos/health/guard';
+import { bindHealth } from '@/features/photos/health/signal';
 import { PatientPageError } from './api';
 import { contentFor, loadPageWording } from './build';
 import { hashOfContent } from './content';
@@ -108,6 +110,27 @@ const open = async (c: CaseRecord) => {
 };
 
 describe('creating a page', () => {
+  it('a device that cannot open its pictures builds nothing: no charge, no upload, a health check is asked for; with the pictures back it goes through', async () => {
+    const c = aCase();
+    await open(c);
+    const photos = [{ id: 'ph1', caseId: c.id, blob: new Blob(['x'], { type: 'image/jpeg' }), thumb: new Blob(['y'], { type: 'image/jpeg' }) }] as unknown as PhotoRecord[];
+    const asked: string[] = [];
+    let stuck = true;
+    bindHealth({ check: (r) => void asked.push(r), stuck: () => stuck });
+    try {
+      await expect(createOrUpdate(useEditor.getState().c!, base({ photos, photoIds: photos.map((p) => p.id) }))).rejects.toBeInstanceOf(PicturesUnreadableError);
+      expect(charge).not.toHaveBeenCalled();
+      expect(sent).toEqual([]);
+      expect(asked).toContain('guard');
+      expect(useEditor.getState().c!.patientPageCharge).toBeUndefined();
+      stuck = false;
+      await createOrUpdate(useEditor.getState().c!, base());
+      expect(sent.filter((r) => r.method === 'POST')).toHaveLength(1);
+    } finally {
+      bindHealth(null);
+    }
+  });
+
   it('uploads ONLY unreadable bytes: no page text, no chip, no name, no key', async () => {
     const c = aCase();
     await open(c);

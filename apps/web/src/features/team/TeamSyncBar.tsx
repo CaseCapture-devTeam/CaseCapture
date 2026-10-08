@@ -34,7 +34,7 @@ export default function TeamSyncBar({ c }: { c: Pick<CaseRecord, 'id' | 'team'> 
       className={cx('flex items-center gap-2.5 border-b px-3 py-2 text-[13px] leading-snug sm:px-4', sync.state === 'error' ? 'border-danger/30 bg-danger-soft text-ink' : 'border-line bg-surface-2 text-ink-2')}
     >
       <Icon className={cx('size-4 shrink-0', sync.state === 'error' ? 'text-danger' : 'text-ink-3')} aria-hidden />
-      <span className="min-w-0 flex-1">{t(sync.state === 'waiting' ? 'team.bar.waiting' : sync.state === 'error' ? 'team.bar.error' : 'team.bar.ahead')}</span>
+      <span className="min-w-0 flex-1">{t(sync.state === 'waiting' ? (sync.why === 'pictures' ? 'team.bar.pictures' : 'team.bar.waiting') : sync.state === 'error' ? 'team.bar.error' : 'team.bar.ahead')}</span>
       {sync.state !== 'ahead-elsewhere' && (
         <Button size="sm" variant="secondary" loading={busy} onClick={() => void retry()}>
           {t('team.bar.retry')}

@@ -11,6 +11,7 @@ import { PatientPageError, createPatientPage, stopPatientPage, updatePatientPage
 import { buildPatientPage, contentFor, loadPageWording, type PageChoices } from './build';
 import { cleanSay, hashOfContent, withoutRetiredSay } from './content';
 import { pageBrand } from './settings';
+import { assertAllReadable } from '@/features/photos/health/guard';
 import type { CreditMember } from '@/features/team/credit';
 
 export { isLive, pageEndsAt, patientPageUrl } from './model';
@@ -144,6 +145,8 @@ export async function createOrUpdate(c: CaseRecord, opts: CreateOrUpdateOptions)
   // Building, encrypting and uploading, and keeping the key: a reload in the middle would lose the key of a page that exists.
   const endBusy = beginBusy('patientPage');
   try {
+    // Before anything is built, charged or uploaded: a device that cannot open its pictures builds nothing.
+    if (opts.photos) await assertAllReadable(opts.photos);
     const say = cleanSayMap(opts.say);
     opts.onStep?.('building');
     // The people of the shared case come from the roster this device keeps (a local read; none = the page simply has no team section).

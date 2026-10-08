@@ -26,3 +26,29 @@ export function requestHealthCheck(reason: string): void {
 }
 
 export const deviceKnownStuck = (): boolean => !!hooks?.stuck();
+
+/** What a watcher is told about the device's picture health (the store sends it on every change). */
+export interface HealthSnapshot {
+  state: 'unknown' | 'ok' | 'stuck';
+  /** When the last check finished (ms since 1970); moves after every check, whatever it found. */
+  lastCheckAt: number;
+}
+
+const watchers = new Set<(s: HealthSnapshot) => void>();
+
+/** Hear every change of the device's picture health (for work that waits for the pictures to open again). Returns the stop function. Never throws into the sender. */
+export function watchHealth(fn: (s: HealthSnapshot) => void): () => void {
+  watchers.add(fn);
+  return () => void watchers.delete(fn);
+}
+
+/** The store tells its watchers; one that throws must not stop the others. */
+export function emitHealth(s: HealthSnapshot): void {
+  for (const fn of [...watchers]) {
+    try {
+      fn(s);
+    } catch {
+      /* a watcher must never get in the way of the store */
+    }
+  }
+}

@@ -27,7 +27,7 @@ export async function canRead(blob: Blob | null | undefined, timeoutMs = READ_TI
     if (!blob) return false;
     // Only a real Blob can have a stuck reader. Anything else stored in its place (a stand-in in a test, a value damaged some other way) is not
     // this fault and is left to the code that uses it, exactly as before picture health existed.
-    if (typeof blob.slice !== 'function') return true;
+    if (typeof blob.slice !== 'function' || typeof blob.size !== 'number') return true;
     if (!(blob.size > 0)) return false;
     const read = blob.slice(0, 1).arrayBuffer().then(
       (buf) => buf.byteLength > 0,

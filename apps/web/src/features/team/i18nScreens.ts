@@ -20,6 +20,7 @@ const en = {
   bar: {
     waiting: 'You are offline. Colleagues will see your latest changes when you are back online.',
     error: 'The shared copy could not be updated just now.',
+    pictures: 'This device cannot open your pictures right now, so the shared copy is waiting. It updates by itself once they open again.',
     ahead: 'Your other device has a newer copy of this case, so this device did not update the shared one.',
     retry: 'Try again',
     manage: 'Sharing',
@@ -55,6 +56,7 @@ const en = {
     shared: 'Case shared. Now invite a colleague.',
     problem: {
       offline: 'Sharing a case needs a connection the first time. Nothing was charged. Connect and try again.',
+      pictures: 'This device cannot open your pictures right now, so the shared copy is waiting. Close CaseCapture and open it again. It goes up by itself once the pictures open.',
       limit: 'You have the most shared cases a dentist can have at one time. Stop sharing one you no longer need, then try again.',
       elsewhere: 'This case is already shared from your other device. Open it there, or wait until your backup brings it to this device.',
       error: 'The case could not be shared just now. Nothing was lost. Please try again.',
@@ -67,6 +69,7 @@ const en = {
       idleAt: 'Up to date · updated {{when}}',
       syncing: 'Updating…',
       waiting: 'Waiting for a connection',
+      pictures: 'Waiting: pictures cannot be opened',
       error: 'Could not update',
       ahead: 'Updated from your other device',
       now: 'Update now',
@@ -232,6 +235,7 @@ const en = {
     loadingFull: 'Loading the full picture…',
     fullFailed: 'The full picture could not be loaded, so this is the preview.',
     fullOffline: 'You are offline, so this is the preview.',
+    fullStuck: 'This device cannot open pictures right now, so this is the preview.',
     waitingColleague: 'Sent · waiting for {{lead}}’s device',
     waitingLead: 'Arriving in your case',
     patientTitle: 'Patient',
@@ -320,6 +324,7 @@ const ar = {
   bar: {
     waiting: 'أنت غير متصل. سيرى زملاؤك آخر تغييراتك عند عودة الاتصال.',
     error: 'تعذّر تحديث النسخة المشتركة الآن.',
+    pictures: 'لا يستطيع هذا الجهاز فتح صورك الآن، لذلك النسخة المشتركة بانتظار ذلك. وستتحدث تلقائيًا عندما تُفتح الصور من جديد.',
     ahead: 'جهازك الآخر يحمل نسخة أحدث من هذه الحالة، لذلك لم يحدّث هذا الجهاز النسخة المشتركة.',
     retry: 'حاول مرة أخرى',
     manage: 'المشاركة',
@@ -355,6 +360,7 @@ const ar = {
     shared: 'تمت مشاركة الحالة. ادعُ زميلًا الآن.',
     problem: {
       offline: 'مشاركة الحالة تحتاج إلى اتصال في المرة الأولى. لم يُخصم شيء. اتصل وحاول مرة أخرى.',
+      pictures: 'لا يستطيع هذا الجهاز فتح صورك الآن، لذلك النسخة المشتركة بانتظار ذلك. أغلق CaseCapture وافتحه من جديد. وسترفع النسخة نفسها عندما تُفتح الصور.',
       limit: 'لديك أكبر عدد من الحالات المشتركة يسمح به في وقت واحد. أوقف مشاركة حالة لا تحتاجها ثم حاول مرة أخرى.',
       elsewhere: 'هذه الحالة مشتركة بالفعل من جهازك الآخر. افتحها هناك، أو انتظر حتى تصل إلى هذا الجهاز عبر نسختك الاحتياطية.',
       error: 'تعذّرت مشاركة الحالة الآن. لم يضع شيء. حاول مرة أخرى.',
@@ -367,6 +373,7 @@ const ar = {
       idleAt: 'محدّثة · آخر تحديث {{when}}',
       syncing: 'جارٍ التحديث…',
       waiting: 'بانتظار الاتصال',
+      pictures: 'بانتظار فتح الصور',
       error: 'تعذّر التحديث',
       ahead: 'حُدّثت من جهازك الآخر',
       now: 'حدّث الآن',
@@ -540,6 +547,7 @@ const ar = {
     loadingFull: 'جارٍ تحميل الصورة كاملة…',
     fullFailed: 'تعذّر تحميل الصورة كاملة، فهذه معاينة.',
     fullOffline: 'أنت غير متصل، فهذه معاينة.',
+    fullStuck: 'لا يستطيع هذا الجهاز فتح الصور الآن، فهذه معاينة.',
     waitingColleague: 'أُرسلت · بانتظار جهاز {{lead}}',
     waitingLead: 'في الطريق إلى حالتك',
     patientTitle: 'المريض',

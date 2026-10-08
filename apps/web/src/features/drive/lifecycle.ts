@@ -330,6 +330,8 @@ function problemOf(phase: string, code: string | null): DriveSyncProblem | null 
   switch (phase) {
     case 'paused_offline':
       return 'offline';
+    case 'paused_pictures':
+      return 'pictures';
     case 'error_auth':
       return 'auth';
     case 'error_full':
