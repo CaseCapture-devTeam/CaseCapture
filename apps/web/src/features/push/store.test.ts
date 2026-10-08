@@ -223,6 +223,21 @@ describe('start-up sync', () => {
   });
 });
 
+describe('a stop and a start straight after each other', () => {
+  it('still finishes the look, so the ask card is not held back', async () => {
+    installPushWorld({ permission: 'default' });
+    usePush.getState().reset();
+    void usePush.getState().sync();
+    usePush.getState().reset();
+    expect(usePush.getState().checked).toBe(false);
+
+    await usePush.getState().sync();
+
+    expect(usePush.getState().checked).toBe(true);
+    expect(usePush.getState().state).toBe('off');
+  });
+});
+
 describe('sign-out', () => {
   it('removes this device from the account first and then from the browser', async () => {
     installPushWorld({ permission: 'granted', sub: new FakeSub(keyBytes(1)) });
