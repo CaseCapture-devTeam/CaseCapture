@@ -112,7 +112,18 @@ export function activityFeed(view: TeamView, c: Pick<SharedCase, 'journals' | 'b
         }
         break;
       }
+      case 'chart_edit':
+        // A colleague's tooth-chart batch (waiting for the lead, or answered later): one sentence, no words of the chart.
+        push({ ...base, kind: 'suggest', stageId: e.stageId ? known(e.stageId) : undefined, build: () => say('chart') });
+        break;
       case 'proposal_decision': {
+        const batch = proposals.has(e.proposalId) ? undefined : view.chartBatches.find((b) => b.chartId === e.proposalId);
+        if (batch) {
+          // The lead's answer to a tooth-chart batch: the same decision entry, its `proposalId` is the batch's id.
+          const by = batch.by.userId === viewerId ? t('team.page.activity.byYou') : t('team.page.activity.by', { name: plain(batch.by.name) });
+          push({ ...base, kind: 'decision', stageId: batch.stageId ? known(batch.stageId) : undefined, build: () => say(e.decision === 'accepted' ? 'chartApprove' : 'chartRefuse', { by }) });
+          break;
+        }
         const p = proposals.get(e.proposalId);
         const target = p?.target;
         const where = !target ? t('team.proposal.thisStage') : target.kind === 'stage_steps' ? stageName(target.stageId) : target.kind === 'plan_row' ? planName(target.rowId) : plain(target.title);

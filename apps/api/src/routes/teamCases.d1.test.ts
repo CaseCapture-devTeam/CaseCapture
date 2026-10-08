@@ -115,6 +115,10 @@ describe('what the team-case endpoints cost, in Cloudflare D1 calls', () => {
     expect(await counted(() => appendEntry(ctx, viewer, c.id, 'comment'))).toEqual({ calls: 1, status: 403 });
     expect(await counted(async () => appendEntry(ctx, await makeUser(ctx, 'user'), c.id, 'comment'))).toEqual({ calls: 1, status: 404 });
     expect(await counted(() => appendEntry(ctx, c.lead, c.id, 'decision'))).toEqual({ calls: 1, status: 201 });
+    // a colleague's tooth-chart entry is an entry like any other: 1 call; the lead may not write one (403, still 1 call), nor a viewer
+    expect(await counted(() => appendEntry(ctx, member, c.id, 'chart'))).toEqual({ calls: 1, status: 201 });
+    expect(await counted(() => appendEntry(ctx, c.lead, c.id, 'chart'))).toEqual({ calls: 1, status: 403 });
+    expect(await counted(() => appendEntry(ctx, viewer, c.id, 'chart'))).toEqual({ calls: 1, status: 403 });
   });
 
   it('invites: create (also bound), revoke, accept (every outcome) and the public preview are 1 call each', async () => {

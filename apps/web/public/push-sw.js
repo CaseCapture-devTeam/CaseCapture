@@ -31,6 +31,7 @@
       proposal: '{who} suggested a change on a shared case.',
       decision: '{who} answered a suggestion on a shared case.',
       photo: '{who} added a photo to a shared case.',
+      chart: '{who} updated the tooth chart on a shared case.',
       other: '{who} was active on a shared case.',
       shared_removed: 'A shared case is no longer available to you.',
       shared_turn: "It's your turn. {who} finished a stage on a shared case.",
@@ -57,6 +58,7 @@
       proposal: '{who} اقترح تعديلًا في حالة مشتركة.',
       decision: '{who} ردّ على اقتراح في حالة مشتركة.',
       photo: '{who} أضاف صورة إلى حالة مشتركة.',
+      chart: '{who} حدّث مخطط الأسنان في حالة مشتركة.',
       other: '{who} لديه نشاط في حالة مشتركة.',
       shared_removed: 'لم تعد إحدى الحالات المشتركة متاحة لك.',
       shared_turn: 'حان دورك. {who} أنهى مرحلة في حالة مشتركة.',
@@ -81,7 +83,7 @@
 
   var TEAM_TYPES = ['shared_activity', 'shared_mention', 'shared_turn', 'shared_invited', 'shared_joined', 'shared_suggested', 'shared_removed'];
   var ACCOUNT_TYPES = ['support_reply', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'stage_specialist', 'team_promoted'];
-  var ENTRY_KINDS = ['step', 'comment', 'proposal', 'decision', 'photo'];
+  var ENTRY_KINDS = ['step', 'comment', 'proposal', 'decision', 'photo', 'chart'];
   var STAGE_ID_RE = /^[A-Za-z0-9_:-]{1,40}$/;
   var TITLE_RE = /^(dr|doctor|prof|د|دكتور|دكتورة|الدكتور|الدكتورة|أ\.د)\.?\s+/i;
   // The picture of a notification: our mark drawn larger and bolder than in the app icon, so it reads at the small size a phone shows it.

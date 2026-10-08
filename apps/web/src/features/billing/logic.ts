@@ -451,7 +451,7 @@ export type NoticeView =
   | { kind: 'team_promoted'; role: StaffRole | null }
   | { kind: 'stage_specialist'; fromName: string; stageTitle: string }
   /**
-   * A team case notice (joined / activity / removed / invited / turn / mention / suggested): one view, worded and linked by `type`. Only an id, a name and an entry kind (one of five words)
+   * A team case notice (joined / activity / removed / invited / turn / mention / suggested): one view, worded and linked by `type`. Only an id, a name and an entry kind (one of six words)
    * ever travel: never a patient or a case title. `teamCaseId` is '' when it is missing or malformed; `entry` is the kind of a `shared_activity` notice (null
    * when missing or unknown, and always null on the other types). `stageId` is the structural id of the stage a `shared_mention` points at (`p:1`, `x:abc`), else null.
    */

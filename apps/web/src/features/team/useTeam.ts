@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSession } from '@/features/auth/session';
 import { toast } from '@/ui/overlays';
+import { readChartCore } from './charts/read';
+import type { ChartEditDraft } from './charts/types';
+import { uid } from '@/lib/text';
 import { applyDecision, makeEntry, mergeJournals, teamView, type Author, type EntryDraft, type JournalEntry, type ProposalView, type TeamView } from './journal';
 import { TeamLocked, TeamNotFound, type SharedCase, type SharedCaseSummary, type TeamStore } from './store';
 import { useTeamNudge } from './cache';
@@ -72,6 +75,13 @@ export interface SharedCaseApi {
   write: (draft: EntryDraft) => Promise<boolean>;
   /** The lead decides on a suggestion; when accepted, the case itself is changed on this device. */
   decide: (proposal: ProposalView, decision: 'accepted' | 'declined', note?: string) => Promise<boolean>;
+  /**
+   * A colleague the lead allowed to edit the tooth charts writes ONE batch (everything of one pop-up session). It shows at once as waiting for the lead, and is taken
+   * back (with a message) when it could not be saved (no permission included). Resolves the batch's `chartId`, or null.
+   */
+  writeChart: (batch: ChartEditDraft) => Promise<string | null>;
+  /** The lead approves or refuses a batch: the real case changes on this device (approve), and the colleague is told. Resolves whether it worked. */
+  decideChart: (chartId: string, decision: 'accepted' | 'declined', note?: string) => Promise<boolean>;
   /** The moment the viewer last opened this case before now (ms; 0 = never): what is newer than this is "new". */
   since: number;
   /** Comments, suggestions and decisions by others since `since`. */
@@ -185,5 +195,28 @@ export function useSharedCase(id: string, since?: number): SharedCaseApi {
     [write, patch, store, id, t],
   );
 
-  return { state, view, viewer, reload: () => setAttempt((n) => n + 1), write, decide, since: seen, unread: view?.unread ?? 0, locked };
+  const writeChart = useCallback(
+    async (batch: ChartEditDraft): Promise<string | null> => {
+      const core = readChartCore(batch as unknown as Record<string, unknown>, batch.side);
+      if (!core) return null;
+      const chartId = uid(12);
+      return (await write({ type: 'chart_edit', chartId, side: batch.side, ...core })) ? chartId : null;
+    },
+    [write],
+  );
+
+  const decideChart = useCallback(
+    async (chartId: string, decision: 'accepted' | 'declined', note?: string): Promise<boolean> => {
+      try {
+        await store.decideChartEdit(id, chartId, decision, note);
+        return true;
+      } catch {
+        toast(t('team.error.write'), { tone: 'error' });
+        return false;
+      }
+    },
+    [store, id, t],
+  );
+
+  return { state, view, viewer, reload: () => setAttempt((n) => n + 1), write, decide, writeChart, decideChart, since: seen, unread: view?.unread ?? 0, locked };
 }

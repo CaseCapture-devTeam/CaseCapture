@@ -204,6 +204,13 @@
       "when": 1791465370533,
       "tag": "0028_push_subscriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "6",
+      "when": 1791488919445,
+      "tag": "0029_team_chart_entries",
+      "breakpoints": true
     }
   ]
 }

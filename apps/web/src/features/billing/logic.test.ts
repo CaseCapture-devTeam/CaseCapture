@@ -328,13 +328,13 @@ describe('optional yearly price and level notices', () => {
     expect(describeNotification({ type: 'stage_specialist', data: { fromName: 'Mona Adel', stageTitle: 'Orthodontics', actorId: 'x' } }, 'en')).toEqual({ kind: 'stage_specialist', fromName: 'Mona Adel', stageTitle: 'Orthodontics' });
     expect(describeNotification({ type: 'stage_specialist', data: { fromName: 5, stageTitle: 'x'.repeat(200) } }, 'ar')).toEqual({ kind: 'stage_specialist', fromName: '', stageTitle: 'x'.repeat(80) });
     expect(describeNotification({ type: 'stage_specialist', data: {} }, 'en')).toEqual({ kind: 'stage_specialist', fromName: '', stageTitle: '' });
-    // The four team-case notices: only an id, a name and (on activity) one of five entry kinds are read; never anything else.
+    // The four team-case notices: only an id, a name and (on activity) one of six entry kinds are read; never anything else.
     const ID = 'AbCd_fGh-JkLmNoP';
     for (const type of ['shared_joined', 'shared_activity', 'shared_removed', 'shared_invited', 'shared_turn', 'shared_mention', 'shared_suggested'] as const) {
       expect(describeNotification({ type, data: { teamCaseId: ID, fromName: 'Dr Sara', patient: 'Ahmed' } }, 'en')).toEqual({ kind: 'shared', type, teamCaseId: ID, fromName: 'Dr Sara', entry: null, stageId: null });
       expect(changesEntitlement({ type })).toBe(false);
     }
-    for (const kind of ['step', 'comment', 'proposal', 'decision', 'photo'] as const) {
+    for (const kind of ['step', 'comment', 'proposal', 'decision', 'photo', 'chart'] as const) {
       expect(describeNotification({ type: 'shared_activity', data: { teamCaseId: ID, fromName: 'Sara', kind } }, 'ar')).toMatchObject({ entry: kind });
     }
     // The kind is read on activity only, and an unknown word (or a non-string) is dropped.

@@ -396,6 +396,24 @@ describe('the other team events', () => {
     expect(later.some((g) => t.phones.lead.some((p) => p.endpoint === g.phone.endpoint))).toBe(false);
   });
 
+  it('a tooth-chart entry of a colleague pushes the word `chart` (never what the edit says) to everybody else, once per hour like the notice', async () => {
+    const t = await team();
+    expect((await appendEntry(ctx, t.a, t.c.id, 'chart')).status).toBe(201);
+    await settle();
+    const got = await received(everyPhone(t));
+    expect(got).toHaveLength(4);
+    for (const g of got) {
+      expect(g.payload).toMatchObject({ type: 'shared_activity', kind: 'chart', teamCaseId: t.c.id });
+      expect(Object.keys(g.payload).sort()).toEqual(['fromName', 'kind', 'lang', 'teamCaseId', 'type']);
+    }
+    expect(got.some((g) => g.phone.endpoint === t.phones.a.endpoint)).toBe(false);
+    service.clear();
+    tick();
+    expect((await appendEntry(ctx, t.a, t.c.id, 'chart')).status).toBe(201);
+    await settle();
+    expect(service.sent).toHaveLength(0);
+  });
+
   it('"it is your turn": a push for each colleague named, deduped like the notice', async () => {
     const t = await team();
     const res = await call(ctx, t.a.token, 'POST', `/v1/team-cases/${t.c.id}/turn`, { userIds: [t.lead.id, t.b.id, t.a.id] });

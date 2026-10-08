@@ -251,3 +251,44 @@ describe('activityFeed: a comment that @mentions the viewer (round 7)', () => {
     expect(texts(ar2).some((x) => x.includes('أشار إليك في'))).toBe(true);
   });
 });
+
+describe('activityFeed: tooth chart batches', () => {
+  const team = members.map((m) => (m.userId === OMAR.userId ? { ...m, charts: true } : m));
+  const batch = (at: number, chartId: string, over: Record<string, unknown> = {}): JournalEntry => e(OMAR, at, { type: 'chart_edit', chartId, side: 'findings', ops: [{ fdi: '16', id: 'caries', on: true }], ...over } as EntryDraft);
+  const answer = (by: Author, at: number, chartId: string, decision: 'accepted' | 'declined'): JournalEntry => e(by, at, { type: 'proposal_decision', proposalId: chartId, decision });
+
+  it('says a colleague added on the tooth chart, and the lead approved or declined it, without a word of the chart', () => {
+    const rows = feed([batch(NOW - 3 * HOUR, 'chartaaaaaa01'), batch(NOW - 2 * HOUR, 'chartaaaaaa02', { side: 'plan', ops: [{ fdi: '16', id: 'crown', on: true }], stageId: 'p:1' }), answer(SARA, NOW - HOUR, 'chartaaaaaa01', 'accepted'), answer(SARA, NOW - HOUR + 1, 'chartaaaaaa02', 'declined')], ME, null, team);
+    expect(texts(rows).filter((x) => !x.includes('joined'))).toEqual([
+      'Dr. Sara declined a tooth chart change from Dr. Omar',
+      'Dr. Sara approved a tooth chart change from Dr. Omar',
+      'Dr. Omar added on the tooth chart',
+      'Dr. Omar added on the tooth chart',
+    ]);
+    const kinds = rows.filter((r) => !r.text.includes('joined')).map((r) => r.kind);
+    expect(kinds).toEqual(['decision', 'decision', 'suggest', 'suggest']);
+    // the plan batch is a way to go to its stage
+    expect(rows.find((r) => r.id === rows.find((x) => x.kind === 'suggest' && x.stageId)?.id)?.stageId).toBe('p:1');
+  });
+
+  it('what the viewer did starts with "You", and the answer to the viewer\'s own batch says "from you"', () => {
+    const own = feed([e(OMAR, NOW - 2 * HOUR, { type: 'chart_edit', chartId: 'chartaaaaaa03', side: 'findings', ops: [{ fdi: '16', id: 'caries', on: true }] }), answer(SARA, NOW - HOUR, 'chartaaaaaa03', 'declined')], OMAR, null, team);
+    expect(texts(own).filter((x) => !x.includes('joined'))).toEqual(['Dr. Sara declined a tooth chart change from you', 'You added on the tooth chart']);
+  });
+
+  it('leaves out a batch the team rules ignore (no permission), and the answer to it is not claimed either', () => {
+    const rows = feed([batch(NOW - 3 * HOUR, 'chartaaaaaa04'), answer(SARA, NOW - HOUR, 'chartaaaaaa04', 'accepted')]);
+    // OMAR has no `charts` permission in `members`
+    expect(texts(rows).some((x) => x.includes('tooth chart'))).toBe(false);
+  });
+
+  it('reads in Arabic', async () => {
+    await i18n.changeLanguage('ar');
+    const rows = feed([batch(NOW - 3 * HOUR, 'chartaaaaaa05'), answer(SARA, NOW - HOUR, 'chartaaaaaa05', 'accepted')], ME, null, team);
+    const t = texts(rows).filter((x) => x.includes('مخطط الأسنان'));
+    expect(t).toHaveLength(2);
+    expect(t[0]).toContain('وافق');
+    expect(t[1]).toContain('أضاف');
+    for (const line of t) expect(line).not.toContain('tooth chart');
+  });
+});

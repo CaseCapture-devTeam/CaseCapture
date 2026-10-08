@@ -70,7 +70,7 @@ const payload = (over: Record<string, unknown> = {}): PushPayload => ({ type: 's
 /** The payload the server sends for an account notice (no case, no kind, no stage). */
 const accountPayload = (type: (typeof PUSH_ACCOUNT_TYPES)[number], lang: 'en' | 'ar' = 'en', fromName?: string): PushPayload =>
   (fromName === undefined ? { type, lang } : { type, fromName, lang }) as PushPayload;
-const ENTRY_KINDS = ['step', 'comment', 'proposal', 'decision', 'photo'] as const;
+const ENTRY_KINDS = ['step', 'comment', 'proposal', 'decision', 'photo', 'chart'] as const;
 
 describe('push-sw.js: what a push says', () => {
   it('words every notice type in English and Arabic exactly like the bell (drift test against SHARED_WORDS)', async () => {

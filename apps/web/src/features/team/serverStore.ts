@@ -9,6 +9,7 @@ import {
   TEAM_STAGE_ID_RE,
   TEAM_TURN_MAX_RECIPIENTS,
   type TeamBoxIn,
+  type TeamMemberDto,
   type TeamCaseDto,
   type TeamEmailInviteDto,
   type TeamInviteDto,
@@ -29,7 +30,9 @@ import { fillBoxes } from './boxes';
 import { blobBytes, openBytes, openJson, sealBytes, sealJsonText } from './crypto';
 import { openAccountBox } from './accountLock';
 import { boxFor, openBox } from './device';
-import { acceptJournal, mergeJournals, teamView, type Author, type JournalEntry, type ProposalView, type TeamMember } from './journal';
+import { readChartCore } from './charts/read';
+import type { ChartEditDraft } from './charts/types';
+import { DECISION_NOTE_MAX, acceptJournal, makeEntry, mergeJournals, teamView, type Author, type JournalEntry, type ProposalView, type TeamMember } from './journal';
 import { importTeamKey, ledCaseOf, saveTeamKey, teamKeyText } from './keys';
 import { importedPhotoId } from './lead/apply';
 import { currentCase, mutateCaseQuietly } from './lead/commit';
@@ -37,8 +40,10 @@ import { defaultDeps, syncCase } from './lead/engine';
 import { planPhotos, realImageTools, type ImageTools } from './lead/publish';
 import { setOptions as leadSetOptions, share as leadShare, stop as leadStop, type ShareDeps } from './lead/share';
 import { enqueue, flushOutbox, pendingFor } from './outbox';
+import { uid } from '@/lib/text';
 import { journalsOf, kindOfEntry, pullCase, readGrant, rosterView, type Pulled, type StampedRow } from './pull';
 import {
+  TeamChartError,
   TeamInviteError,
   TeamLocked,
   TeamNotFound,
@@ -494,6 +499,9 @@ export class ServerTeamStore implements TeamStore {
     if (!keyText) throw new TeamLocked(id);
     const key = await importTeamKey(keyText);
     const led = await ledCaseOf(id);
+    // A tooth-chart batch needs the lead's permission. The server cannot judge it (the permission is sealed), so this device refuses it, and every device that reads the
+    // batch judges it again with the roster of that moment.
+    if (entry.type === 'chart_edit' && !(await this.mayEditCharts(id, key))) throw new TeamChartError('not_allowed');
     if (led?.team && entry.type === 'step_status') {
       // The lead's own tick IS the case: it changes the real case and the next publish tells everybody (no entry is written, so nothing can disagree with it).
       await applyLeadStep(led.id, entry);
@@ -502,7 +510,7 @@ export class ServerTeamStore implements TeamStore {
     }
     // Only the entry's own fields are sealed, and its author is `{ userId, name }` and nothing else: the server's login says who wrote it, not this.
     const data = await sealJsonText({ ...entry, by: { userId: entry.by.userId, name: entry.by.name } }, key);
-    if (data.length > TEAM_ENTRY_DATA_MAX) throw new Error('team_entry_too_large');
+    if (data.length > TEAM_ENTRY_DATA_MAX) throw entry.type === 'chart_edit' ? new TeamChartError('too_big') : new Error('team_entry_too_large');
     // A comment's @mentions go beside the ciphertext as plain account ids (never the words): at most five, no repeats, never the writer.
     const mentions = entry.type === 'comment' ? [...new Set((extra?.mentions ?? []).filter((x) => typeof x === 'string' && x !== this.viewer.userId))].slice(0, TEAM_MENTIONS_MAX) : [];
     const stageId = entry.type === 'comment' && TEAM_STAGE_ID_RE.test(entry.stageId) ? entry.stageId : undefined;
@@ -528,6 +536,52 @@ export class ServerTeamStore implements TeamStore {
       const next = applyDecision(d, sp, { ...proposal, state: 'accepted' }, this.now());
       if (next !== d) Object.assign(d, next);
     });
+    void syncCase(led.id, this.deps);
+  }
+
+  /**
+   * May the viewer write a tooth-chart batch? A contributor whose stage grant (sealed by the lead) says `charts`. Read from the roster this device holds; when that
+   * says no, the server's roster is asked once (the lead may just have allowed it). Offline with nothing on the device: no.
+   */
+  private async mayEditCharts(id: string, key: CryptoKey): Promise<boolean> {
+    const allowed = async (roster: readonly TeamMemberDto[]): Promise<boolean> => {
+      const me = roster.find((m) => m.userId === this.viewer.userId);
+      return me?.role === 'contributor' && (await readGrant(me.stageGrant, key)).charts === true;
+    };
+    const cached = (await getCaseRow(id))?.roster;
+    if (Array.isArray(cached) && (await allowed(cached as TeamMemberDto[]))) return true;
+    try {
+      return await allowed((await this.api.open(id, Number.MAX_SAFE_INTEGER)).members);
+    } catch {
+      return false;
+    }
+  }
+
+  async writeChartEdit(id: string, batch: ChartEditDraft): Promise<{ chartId: string }> {
+    // The same clamps every device applies when it reads a batch: what would not survive reading is not written.
+    const core = readChartCore(batch as unknown as Record<string, unknown>, batch.side);
+    if (!core) throw new TeamChartError('empty');
+    const chartId = uid(12);
+    await this.append(id, makeEntry(this.viewer, { type: 'chart_edit', chartId, side: batch.side, ...core }, this.now()));
+    return { chartId };
+  }
+
+  async decideChartEdit(id: string, chartId: string, decision: 'accepted' | 'declined', note?: string): Promise<void> {
+    const led = await ledCaseOf(id);
+    if (!led?.team) throw new TeamChartError('not_allowed');
+    const { c } = await this.load(id, false);
+    const batch = teamView(c.body, c.specialty, c.members, mergeJournals(c.journals), this.viewer.userId).chartBatches.find((b) => b.chartId === chartId);
+    if (!batch) throw new TeamNotFound('chart');
+    // Answered already (here, or on another device of the lead): the first answer is the only one.
+    if (batch.state !== 'waiting') return;
+    const { settleChart, decisionEntryId } = await import('./lead/charts');
+    const now = this.now();
+    // 1. The real case (quietly, and the undo history keeps it), 2. the answer for the team. If the app closes between the two, the next pass of the engine sends the
+    // second (same entry id), and a colleague's screen already sees the answer in the shared copy.
+    await settleChart(led.id, batch, decision, { sp: getSpecialty(led.specialty), now });
+    const text = note?.trim().slice(0, DECISION_NOTE_MAX);
+    await this.append(id, makeEntry(this.viewer, { type: 'proposal_decision', proposalId: chartId, decision, ...(text ? { note: text } : {}) }, now, decisionEntryId(chartId)));
+    nudgeTeam();
     void syncCase(led.id, this.deps);
   }
 
@@ -563,7 +617,6 @@ export class ServerTeamStore implements TeamStore {
       }
       throw e;
     }
-    const { makeEntry } = await import('./journal');
     const entry = makeEntry(this.viewer, { type: 'photo_added', stageId: input.stageId, blobId, ...(input.stepKey ? { stepKey: input.stepKey } : {}), r: CODE_OF[input.role], w: made.w, h: made.h }, this.now());
     await this.append(id, entry);
   }
@@ -603,8 +656,9 @@ export class ServerTeamStore implements TeamStore {
     const led = await this.ledTeam(caseId);
     if (!led) throw new TeamNotFound(caseId);
     const stageIds = opts.role === 'contributor' ? [...new Set(opts.stageIds)].slice(0, 60) : [];
-    // The stages the colleague owns (and the name this link is for) are sealed with the case key: the server cannot read either.
-    const grant = stageIds.length || opts.forUser ? await sealJsonText({ stageIds, ...(opts.forUser ? { forName: opts.forUser.name.slice(0, 80) } : {}) }, led.key) : undefined;
+    const charts = opts.role === 'contributor' && opts.charts === true;
+    // The stages the colleague owns, the name this link is for and whether they may edit the tooth charts are sealed with the case key: the server cannot read any of it.
+    const grant = stageIds.length || opts.forUser || charts ? await sealGrant(led.key, { stageIds, ...(opts.forUser ? { forName: opts.forUser.name } : {}), charts }) : undefined;
     const dto = await this.api.createInvite(led.teamId, { role: opts.role, ...(grant ? { stageGrant: grant } : {}), ...(opts.forUser ? { forUserId: opts.forUser.userId } : {}) });
     void trackFeature('team_invite', led.c.specialty);
     return this.inviteOf(dto, led.keyText, opts.forUser);
@@ -614,8 +668,9 @@ export class ServerTeamStore implements TeamStore {
     const led = await this.ledTeam(caseId);
     if (!led) throw new TeamNotFound(caseId);
     const stageIds = opts.role === 'contributor' ? [...new Set(opts.stageIds)].slice(0, 60) : [];
-    // The stages the colleague owns are sealed with the case key (the server cannot read them), exactly as for a link.
-    const grant = stageIds.length ? await sealJsonText({ stageIds }, led.key) : undefined;
+    const charts = opts.role === 'contributor' && opts.charts === true;
+    // The stages the colleague owns (and the tooth chart permission) are sealed with the case key (the server cannot read them), exactly as for a link.
+    const grant = stageIds.length || charts ? await sealGrant(led.key, { stageIds, charts }) : undefined;
     try {
       // The case key is locked for each device the colleague has registered: a box only that device can open. No device yet: they get theirs later.
       const devices = await this.api.dentistDevices(opts.userId);
@@ -637,6 +692,7 @@ export class ServerTeamStore implements TeamStore {
         joinedAt: dto.joinedAt,
         ...(dto.specialty ? { specialty: dto.specialty.slice(0, 40) } : {}),
         stageIds,
+        charts,
         ...(dto.keyReady !== undefined ? { keyReady: dto.keyReady } : {}),
       };
       return member;
@@ -649,8 +705,9 @@ export class ServerTeamStore implements TeamStore {
     const led = await this.ledTeam(caseId);
     if (!led) throw new TeamNotFound(caseId);
     const stageIds = opts.role === 'contributor' ? [...new Set(opts.stageIds)].slice(0, 60) : [];
-    // Only the stages the colleague owns travel, sealed with the case key (the server cannot read them). No key and no case words go with the e-mail address.
-    const grant = stageIds.length ? await sealJsonText({ stageIds }, led.key) : undefined;
+    const charts = opts.role === 'contributor' && opts.charts === true;
+    // Only the stages the colleague owns (and the tooth chart permission) travel, sealed with the case key (the server cannot read them). No key and no case words go with the e-mail address.
+    const grant = stageIds.length || charts ? await sealGrant(led.key, { stageIds, charts }) : undefined;
     try {
       await this.api.inviteByEmail(led.teamId, { email: opts.email.trim().toLowerCase(), role: opts.role, ...(grant ? { stageGrant: grant } : {}), ...(opts.suggestionId ? { suggestionId: opts.suggestionId } : {}) });
     } catch (e) {
@@ -759,13 +816,18 @@ export class ServerTeamStore implements TeamStore {
     await syncCase(caseId, this.deps);
   }
 
-  async updateMember(caseId: string, userId: string, change: { role?: 'viewer' | 'contributor'; stageIds?: string[] }): Promise<void> {
+  async updateMember(caseId: string, userId: string, change: { role?: 'viewer' | 'contributor'; stageIds?: string[]; charts?: boolean }): Promise<void> {
     const led = await this.ledTeam(caseId);
     if (!led) throw new TeamNotFound(caseId);
-    // The stages a colleague owns are sealed with the case key (the server cannot read them). A change of role alone leaves the list as it was, so
-    // "Can only view" and back brings the same ticks (a viewer owns nothing while they view: the role decides, not the list).
-    const stageIds = change.stageIds;
-    const grant = stageIds ? await sealJsonText({ stageIds: [...new Set(stageIds)].slice(0, 60) }, led.key) : undefined;
+    // The stages a colleague owns and the tooth chart permission are sealed together with the case key (the server cannot read them). A change of role alone leaves
+    // them as they were, so "Can only view" and back brings the same ticks (a viewer owns nothing and edits no chart while they view: the role decides, not the list).
+    // A change of ONE of the two keeps the other (and the name an invite was made for): the grant is read, merged and sealed again.
+    let grant: string | undefined;
+    if (change.stageIds || change.charts !== undefined) {
+      const res = await this.api.open(led.teamId, Number.MAX_SAFE_INTEGER);
+      const now = await readGrant(res.members.find((m) => m.userId === userId)?.stageGrant ?? null, led.key);
+      grant = await sealGrant(led.key, { stageIds: change.stageIds ?? now.stageIds, ...(now.forName ? { forName: now.forName } : {}), charts: change.charts ?? now.charts === true });
+    }
     await this.api.patchMember(led.teamId, userId, { ...(change.role ? { role: change.role } : {}), ...(grant ? { stageGrant: grant } : {}) });
     nudgeTeam();
   }
@@ -841,4 +903,9 @@ async function applyLeadStep(caseId: string, e: Extract<JournalEntry, { type: 's
     else delete next.marks;
     writeJourney(d, next);
   });
+}
+
+/** The lead's grant for a member, sealed with the case key: the stages they own, the name an invite link was made for, and (true only) the tooth chart permission. */
+async function sealGrant(key: CryptoKey, g: { stageIds: readonly string[]; forName?: string; charts?: boolean }): Promise<string> {
+  return sealJsonText({ stageIds: [...new Set(g.stageIds)].slice(0, 60), ...(g.forName ? { forName: g.forName.slice(0, 80) } : {}), ...(g.charts ? { charts: true } : {}) }, key);
 }

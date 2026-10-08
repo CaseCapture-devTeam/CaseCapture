@@ -9,7 +9,7 @@ import { isEmail } from './phone.js';
  * query string or counted in a usage event. The server keeps ciphertext and bookkeeping only:
  *   - ENCRYPTED (AES-GCM-256, per-case key, wire format "CCS1" + iv(12) + ciphertext): the case body, every photo, every journal entry's `data`,
  *     every `stageGrant` and the `teaser`;
- *   - READABLE to the server by design: the lead's id, the members' ids and roles, sizes, counts, times, an entry's `kind` (one of five words)
+ *   - READABLE to the server by design: the lead's id, the members' ids and roles, sizes, counts, times, an entry's `kind` (one of six words)
  *     and the anonymous `chargeRef` UUID the lead's export ledger already holds.
  * Ciphertext travels and is stored as base64url TEXT (never a BLOB: the two database drivers return BLOBs differently); bodies and photos
  * travel as raw `application/octet-stream` bytes.
@@ -115,8 +115,11 @@ export const TEAM_CASE_FREE_MAX = 20;
  */
 export const TEAM_CASE_WALLET_CYCLE = -1;
 
-/** The five words an entry's `kind` can be (the only readable thing about an entry), and which of them each role may write. */
-export const TEAM_ENTRY_KINDS = ['step', 'comment', 'proposal', 'decision', 'photo'] as const;
+/**
+ * The six words an entry's `kind` can be (the only readable thing about an entry), and which of them each role may write. `chart` (migration 0029) is a
+ * colleague's edit of the two tooth charts, waiting for the lead's approval; the server only knows the word, never what the edit says.
+ */
+export const TEAM_ENTRY_KINDS = ['step', 'comment', 'proposal', 'decision', 'photo', 'chart'] as const;
 export type TeamEntryKind = (typeof TEAM_ENTRY_KINDS)[number];
 export const TEAM_MEMBER_ROLES = ['contributor', 'viewer'] as const;
 export type TeamMemberRole = (typeof TEAM_MEMBER_ROLES)[number];
@@ -126,7 +129,8 @@ export type TeamRole = (typeof TEAM_ROLES)[number];
 /** Which entry kinds each role may write (enforced in SQL by the server; a viewer writes nothing). */
 export const TEAM_ENTRY_KINDS_BY_ROLE: Record<TeamRole, readonly TeamEntryKind[]> = {
   lead: ['step', 'comment', 'decision', 'photo'],
-  contributor: ['step', 'comment', 'proposal', 'photo'],
+  // The lead does not write `chart`: his own chart edits change the real case, and his answer to a colleague's edit is a `decision`.
+  contributor: ['step', 'comment', 'proposal', 'photo', 'chart'],
   viewer: [],
 };
 
