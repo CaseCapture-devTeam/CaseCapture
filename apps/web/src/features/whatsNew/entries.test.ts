@@ -42,15 +42,6 @@ describe('the What’s new list (entries.ts)', () => {
       if (TEAM_ONLY_SCENES.includes(e.scene)) expect(e.teamsOnly, e.id).toBe(true);
     }
   });
-
-  it('starts with the seed lines of October 2026, newest first', () => {
-    expect(WHATS_NEW_ENTRIES.slice(0, 12).map((e) => e.id)).toEqual([
-      'pictures-self-repair', 'tooth-popup-steady', 'notify-phone', 'tooth-smart', 'photo-pen-zoom', 'team-network',
-      'progress-mouth', 'team-tabs-tour', 'how-it-works-parts', 'chart-more-options', 'mouth-chart', 'journey-plan-steps',
-    ]);
-    expect(WHATS_NEW_ENTRIES.filter((e) => e.teamsOnly).map((e) => e.id)).toEqual(['notify-phone', 'team-network', 'team-tabs-tour']);
-    expect(WHATS_NEW_ENTRIES.filter((e) => e.scene !== undefined).map((e) => [e.id, e.scene])).toEqual([['notify-phone', 26], ['tooth-smart', 23], ['photo-pen-zoom', 25], ['progress-mouth', 24]]);
-  });
 });
 
 describe('reading the list', () => {

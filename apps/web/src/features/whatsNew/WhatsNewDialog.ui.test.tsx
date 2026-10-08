@@ -2,6 +2,8 @@ import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+// The list on screen is the frozen copy (entries.fixture.ts), so a new line in the real list never breaks these tests.
+vi.mock('./entries', async () => await import('./entries.fixture'));
 import { DEFAULT_GLOBAL_FEATURES } from '@casecapture/shared';
 import i18n from '@/i18n';
 import { closeUserDb, kvGet, kvSet, openUserDb } from '@/storage/db';
@@ -70,6 +72,10 @@ function Harness({ withCallbacks }: { withCallbacks: boolean }) {
 const wait = (ms = 30) => act(async () => new Promise((r) => setTimeout(r, ms)));
 async function settle() {
   for (let i = 0; i < 6; i++) await wait();
+}
+/** The sheet leaves with a short animation: wait until it is really gone (at most about a second) before looking. */
+async function sheetGone() {
+  for (let i = 0; i < 40 && document.querySelector('[role="dialog"]'); i++) await wait();
 }
 async function mount(withCallbacks = false) {
   host = document.createElement('div');
@@ -235,7 +241,7 @@ describe('the What’s new sheet', () => {
     await mount();
     expect(sheet().contains(document.activeElement)).toBe(true);
     await escape();
-    await settle();
+    await sheetGone();
     expect(isOpen()).toBe('false');
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });

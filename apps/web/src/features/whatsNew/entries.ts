@@ -29,6 +29,19 @@ export const ENTRY_MAX_CHARS = 120;
 
 export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
   {
+    id: 'notify-logo',
+    month: '2026-10',
+    en: 'Phone notifications show the CaseCapture logo larger and clearer.',
+    ar: 'إشعارات الهاتف تعرض شعار CaseCapture بحجم أكبر وأوضح.',
+    teamsOnly: true,
+  },
+  {
+    id: 'plan-no-finish',
+    month: '2026-10',
+    en: 'While you plan, a tooth is never marked finished by a slip: it finishes when its journey steps are ticked.',
+    ar: 'أثناء التخطيط لا يُعلَّم السن كمكتمل بالخطأ: يكتمل عندما تُنجز خطواته في رحلة العلاج.',
+  },
+  {
     id: 'pictures-self-repair',
     month: '2026-10',
     en: 'If a device cannot open your pictures, CaseCapture notices, protects your work and brings them back.',
