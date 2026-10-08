@@ -8,6 +8,8 @@ import { resolveKind, type PhotoCategory } from '@/features/specialties/catalog'
 import { classify, correctedCategory, isGenericHint, nameHint } from './classifier';
 import { hashBlob } from './dhash';
 import { processInBackground } from './pipeline';
+import { clearTiny } from './tiny';
+import { tinyFields } from './tinyBuild';
 
 export const IMAGE_TYPES = /^image\/(jpeg|png|webp|gif|bmp|avif|heic|heif)$/i;
 
@@ -106,6 +108,9 @@ async function importPhotos(
           ...(forced ? {} : { autoCategory: category }),
           ...(hash ? { hash } : {}),
         };
+        // The thumbnail's bytes are at hand: keep the small display copy with the photo from the start (the background filler covers every other way a photo arrives).
+        const tiny = await tinyFields(rec);
+        if (tiny) Object.assign(rec, tiny);
         await db.transaction('rw', db.photos, db.cases, async () => {
           await db.photos.add(rec);
           await touchCase(caseId, now);
@@ -235,6 +240,7 @@ export async function replacePhotoImage(id: string, blob: Blob, thumb: Blob, w: 
     if (edit && p.pending) throw new PhotoNotReadyError();
     const now = Date.now();
     const next: PhotoRecord = { ...p, blob, thumb, w, h, mime, updatedAt: now, pending: false, thumbPlaceholder: false };
+    clearTiny(next); // the old display copy shows the old picture
     if (edit === null) {
       delete next.orig;
       delete next.edit;
@@ -331,6 +337,7 @@ export async function updateCompositePhoto(id: string, input: { category: string
     };
     delete next.orig;
     delete next.edit;
+    clearTiny(next);
     await db.photos.put(next);
     await touchCase(p.caseId, now);
   });
