@@ -2,6 +2,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+// The list on screen is the frozen copy (entries.fixture.ts), so a new line in the real list never breaks these tests.
+vi.mock('@/features/whatsNew/entries', async () => await import('@/features/whatsNew/entries.fixture'));
 import i18n from '@/i18n';
 import { usePrefsSettled } from '@/features/prefs/sync';
 import { usePulse } from '@/features/pulse/store';

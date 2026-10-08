@@ -2,6 +2,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+// The list on screen is the frozen copy (entries.fixture.ts), so a new line in the real list never breaks these tests.
+vi.mock('@/features/whatsNew/entries', async () => await import('@/features/whatsNew/entries.fixture'));
 import i18n from '@/i18n';
 import { usePrefsSettled } from '@/features/prefs/sync';
 import { usePulse } from '@/features/pulse/store';
@@ -63,6 +65,10 @@ function Where() {
 const wait = (ms = 30) => act(async () => new Promise((r) => setTimeout(r, ms)));
 async function settle() {
   for (let i = 0; i < 6; i++) await wait();
+}
+/** The sheet leaves with a short animation: wait until it is really gone (at most about a second) before looking. */
+async function sheetGone() {
+  for (let i = 0; i < 40 && document.querySelector('[role="dialog"]'); i++) await wait();
 }
 /** Wait until the headline on screen is the expected one: the old text fades out first. */
 async function headline(text: string) {
@@ -265,7 +271,7 @@ describe('the permanent "What’s new" door on the How it works page', () => {
     expect(sheet()!.querySelector('h2')!.textContent).toBe('What’s new');
     expect(track.mock.calls).toEqual([['how_it_works_whats_new']]);
     await act(async () => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
-    await settle();
+    await sheetGone();
     expect(sheet()).toBeNull();
     // It does not touch the story that is playing.
     expect(pressed()).toEqual(['1']);
@@ -303,7 +309,7 @@ describe('the permanent "What’s new" door on the How it works page', () => {
     const links = [...sheet()!.querySelectorAll<HTMLAnchorElement>('a[data-testid="news-watch"]')];
     expect(links.map((a) => a.getAttribute('href'))).toEqual(['/how-it-works?scene=23', '/how-it-works?scene=25', '/how-it-works?scene=24']);
     click(links[1]);
-    await settle();
+    await sheetGone();
     expect(sheet()).toBeNull();
     expect(host!.querySelector('[data-testid="where"]')!.textContent).toBe('/how-it-works?part=1');
     expect(pressed()).toEqual(['3']);
