@@ -41,8 +41,10 @@ export interface TeamCharts {
   plan: ToothPlanData;
   ovF: ChartOverlay<ToothChartData>;
   ovP: ChartOverlay<ToothPlanData>;
-  /** The batches drawn (waiting, or approved and not yet in the shared copy). */
+  /** The batches drawn into the charts: waiting, or approved and not yet in the shared copy (an approved edit never flickers off). */
   batches: ChartBatch[];
+  /** Only the ones still waiting for the lead's answer (they carry the marks and the list). */
+  waiting: ChartBatch[];
   hostF: Record<string, HostWaiting>;
   hostP: Record<string, HostWaiting>;
   words: { waitingTitle: string; waitingNone: string; pill: string };
@@ -57,8 +59,11 @@ export function useTeamCharts(widgets: Record<string, unknown> | undefined, spec
   const plan = useMemo(() => parseToothPlan(widgets?.teethPlan, tree), [widgets, tree]);
   const all = ctx?.view.chartBatches;
   const batches = useMemo(() => (all ? waitingChartBatches({ chartBatches: all }) : []), [all]);
-  const ovF = useMemo(() => chartWithWaiting(findings, batches, tree, 'findings'), [findings, batches, tree]);
-  const ovP = useMemo(() => chartWithWaiting(plan, batches, tree, 'plan'), [plan, batches, tree]);
+  const waiting = useMemo(() => batches.filter((b) => b.state === 'waiting'), [batches]);
+  const settled = useMemo(() => batches.filter((b) => b.state !== 'waiting'), [batches]);
+  // An approved edit is already part of the chart as far as the drawing goes (it just has not reached the shared copy yet): it carries no mark. Only what still waits does.
+  const ovF = useMemo(() => chartWithWaiting(chartWithWaiting(findings, settled, tree, 'findings').chart, waiting, tree, 'findings'), [findings, settled, waiting, tree]);
+  const ovP = useMemo(() => chartWithWaiting(chartWithWaiting(plan, settled, tree, 'plan').chart, waiting, tree, 'plan'), [plan, settled, waiting, tree]);
   const isLead = !!ctx?.isLead;
 
   const words = useMemo(
@@ -70,7 +75,7 @@ export function useTeamCharts(widgets: Record<string, unknown> | undefined, spec
     [t, isLead],
   );
 
-  const byId = useMemo(() => new Map(batches.map((b) => [b.chartId, b])), [batches]);
+  const byId = useMemo(() => new Map(waiting.map((b) => [b.chartId, b])), [waiting]);
   const hostFor = (ov: ChartOverlay<ToothChartData | ToothPlanData>, side: 'findings' | 'plan'): Record<string, HostWaiting> => {
     const out: Record<string, HostWaiting> = {};
     const sep = lang === 'ar' ? '، ' : ', ';
@@ -99,5 +104,5 @@ export function useTeamCharts(widgets: Record<string, unknown> | undefined, spec
   const hostF = useMemo(() => hostFor(ovF, 'findings'), [ovF, byId, tree, lang, t, isLead]); // eslint-disable-line react-hooks/exhaustive-deps -- `hostFor` is made from these
   const hostP = useMemo(() => hostFor(ovP, 'plan'), [ovP, byId, tree, lang, t, isLead]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { tree, findings, plan, ovF, ovP, batches, hostF, hostP, words };
+  return { tree, findings, plan, ovF, ovP, batches, waiting, hostF, hostP, words };
 }

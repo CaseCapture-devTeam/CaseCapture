@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({ toast: vi.fn(), confirm: vi.fn(async (_o?: unk
 vi.mock('@/ui/overlays', async (orig) => ({ ...(await orig<typeof import('@/ui/overlays')>()), toast: mocks.toast, confirmDialog: mocks.confirm }));
 
 import SharedCaseView from '../SharedCaseView';
-import { mergeJournals, teamView } from '../journal';
+import { makeEntry, mergeJournals, teamView } from '../journal';
 import type { World } from '../teamHarness';
 import { ME, flush, harness, plugSampleStore, resetTeamTest, setLanguage, setTeams, wrapStore } from '../testKit';
 import { sharedWorld } from '../uiWorld';
@@ -284,6 +284,36 @@ describe("taking one's own waiting addition back", () => {
     expect(all.map(strip)).toEqual([['16:caries:on'], ['16:caries:off']]);
     expect($('[data-tooth-badge="waiting"]', chart('findings'))).toBeNull();
     expect(tooth('findings', '16').getAttribute('aria-label')).not.toContain('caries');
+  });
+});
+
+describe('after the lead answers', () => {
+  it('an approved addition keeps its place in the chart but loses its waiting mark, even before the shared copy has caught up', async () => {
+    const world = await member();
+    await world.w.as(world.col, () => world.col.store.writeChartEdit(world.teamCaseId, { side: 'findings', ops: [{ fdi: '16', id: 'caries', on: true }] }));
+    const asked = await world.w.as(world.col, () => world.col.store.open(world.teamCaseId));
+    const chartId = teamView(asked.body, asked.specialty, asked.members, mergeJournals(asked.journals), world.col.userId).chartBatches[0]!.chartId;
+    // the lead's decision entry has arrived, the shared copy of the case (which would carry `_decided`) has not
+    const answer = makeEntry({ userId: world.lead.userId, name: world.lead.name }, { type: 'proposal_decision', proposalId: chartId, decision: 'accepted' }, world.w.server.clock + 3000);
+    setTeamStore(wrapStore(world.col.store, { open: async (id) => ({ ...(await world.col.store.open(id)), journals: [...(await world.col.store.open(id)).journals, [answer]] }) }));
+    await open(world);
+    expect(tooth('findings', '16').getAttribute('aria-label')).toContain('caries');
+    expect(tooth('findings', '16').getAttribute('aria-label')).not.toContain('waiting');
+    expect($('[data-tooth-badge="waiting"]')).toBeNull();
+    expect($('[data-summary-waiting]')).toBeNull();
+    expect($('[data-testid="waiting-findings"]')).toBeNull();
+  });
+
+  it('a refused addition is gone from the chart', async () => {
+    const world = await member();
+    await world.w.as(world.col, () => world.col.store.writeChartEdit(world.teamCaseId, { side: 'findings', ops: [{ fdi: '16', id: 'caries', on: true }] }));
+    const asked = await world.w.as(world.col, () => world.col.store.open(world.teamCaseId));
+    const chartId = teamView(asked.body, asked.specialty, asked.members, mergeJournals(asked.journals), world.col.userId).chartBatches[0]!.chartId;
+    const answer = makeEntry({ userId: world.lead.userId, name: world.lead.name }, { type: 'proposal_decision', proposalId: chartId, decision: 'declined', note: 'Not yet' }, world.w.server.clock + 3000);
+    setTeamStore(wrapStore(world.col.store, { open: async (id) => ({ ...(await world.col.store.open(id)), journals: [...(await world.col.store.open(id)).journals, [answer]] }) }));
+    await open(world);
+    expect(tooth('findings', '16').getAttribute('aria-label')).not.toContain('caries');
+    expect($('[data-tooth-badge="waiting"]')).toBeNull();
   });
 });
 

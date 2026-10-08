@@ -116,7 +116,7 @@ function ReadMouth({ widgets, specialtyId, team }: MouthRecordsProps) {
             testId="chart-findings"
             map={<MouthChart readOnly dentition={findings.dentition} system={findings.system} statusOf={(f) => findings.teeth[f]?.status ?? []} marks={findingMarks} badgeOf={hostBadge(hostF)} summaryLabel={words(findingsTitle, foundRows, tc.hostF)} />}
             summary={<ChartSummary readOnly side="findings" heading={t('widgets.teeth.summary')} rows={foundRows} marks={findingMarks} rowAttr="data-status" />}
-            extra={team && <WaitingList side="findings" batches={tc.batches} tree={tree} system={findings.system} lang={lang} isLead={team.isLead} viewerId={team.viewerId} />}
+            extra={team && <WaitingList side="findings" batches={tc.waiting} tree={tree} system={findings.system} lang={lang} isLead={team.isLead} viewerId={team.viewerId} />}
           />
         )}
         {showPlan && (
@@ -138,7 +138,7 @@ function ReadMouth({ widgets, specialtyId, team }: MouthRecordsProps) {
               />
             }
             summary={<ChartSummary readOnly side="plan" heading={t('toothPlan.summary')} rows={plannedRows} marks={planMarks} rowAttr="data-plan-summary-item" listAttr="data-plan-summary" />}
-            extra={team && <WaitingList side="plan" batches={tc.batches} tree={tree} system={ctx.system} lang={lang} isLead={team.isLead} viewerId={team.viewerId} />}
+            extra={team && <WaitingList side="plan" batches={tc.waiting} tree={tree} system={ctx.system} lang={lang} isLead={team.isLead} viewerId={team.viewerId} />}
           />
         )}
         {/* the colleague may edit, but the lead has as many edits to answer as the case holds: the charts are for looking until he answers some */}
