@@ -309,7 +309,7 @@ export function TrialGroup({ settings, onSaved, canEdit }: GroupProps) {
 
 /* ------------------------------ Features ------------------------------ */
 
-const FEATURE_KEYS: (keyof GlobalFeatures)[] = ['ocr', 'htmlExport', 'templates', 'backup', 'driveBackup', 'journey', 'patientPage', 'teams'];
+const FEATURE_KEYS: (keyof GlobalFeatures)[] = ['ocr', 'htmlExport', 'templates', 'backup', 'driveBackup', 'journey', 'patientPage', 'teams', 'cycle'];
 
 export function FeaturesGroup({ settings, onSaved, canEdit }: GroupProps) {
   const { t } = useTranslation();

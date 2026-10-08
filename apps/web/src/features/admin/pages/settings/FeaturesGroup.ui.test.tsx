@@ -48,12 +48,24 @@ describe('Owner Console: feature switches', () => {
     expect(sw('teams').getAttribute('aria-checked')).toBe('false');
   });
 
+  it('has a row for the connected case flow, on by default, with the wording agreed; turning it off warns and saves', async () => {
+    put.mockResolvedValue(settings({ ...DEFAULT_GLOBAL_FEATURES, cycle: false }));
+    await show();
+    expect(host!.textContent).toContain('Connected case flow (Diagnose, Plan, Track)');
+    expect(host!.textContent).toContain('Off = the earlier ten separate steps.');
+    expect(sw('cycle').getAttribute('aria-checked')).toBe('true');
+    await act(async () => sw('cycle').click());
+    expect(host!.textContent).toContain('Switched off for everyone: Connected case flow (Diagnose, Plan, Track).');
+    await act(async () => saveButton().click());
+    expect(put).toHaveBeenCalledWith('features', { ...DEFAULT_GLOBAL_FEATURES, cycle: false });
+  });
+
   it('team cases being off (the default) does not raise the "switched off for everyone" warning', async () => {
     await show();
     expect(host!.textContent).not.toContain('Switched off for everyone');
   });
 
-  it('turning the journey off warns, and saves all eight keys', async () => {
+  it('turning the journey off warns, and saves all nine keys', async () => {
     put.mockResolvedValue(settings({ ...DEFAULT_GLOBAL_FEATURES, journey: false }));
     await show();
     await act(async () => sw('journey').click());
@@ -68,5 +80,6 @@ describe('Owner Console: feature switches', () => {
     expect(host!.textContent).toContain('رحلة العلاج');
     expect(host!.textContent).toContain('صفحة المريض');
     expect(host!.textContent).toContain('حالات الفريق');
+    expect(host!.textContent).toContain('التشخيص');
   });
 });

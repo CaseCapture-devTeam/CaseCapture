@@ -145,15 +145,17 @@ const globalFeaturesShape = {
   patientPage: z.boolean('flag_invalid'),
   /** Team cases. Not ready: OFF by default, and a missing value anywhere means OFF. */
   teams: z.boolean('flag_invalid'),
+  /** The connected case flow: the editor's three chapters Diagnose, Plan, Track instead of ten separate steps. On by default; off = the earlier ten steps. */
+  cycle: z.boolean('flag_invalid'),
 };
 /** Global kill switches: turning one off disables the feature for every dentist, whatever their plan. */
 export const globalFeaturesSchema = z.strictObject(globalFeaturesShape);
 export type GlobalFeatures = z.infer<typeof globalFeaturesSchema>;
-export const DEFAULT_GLOBAL_FEATURES: GlobalFeatures = { ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true, journey: true, patientPage: true, teams: false };
+export const DEFAULT_GLOBAL_FEATURES: GlobalFeatures = { ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true, journey: true, patientPage: true, teams: false, cycle: true };
 
 /**
  * The body the console may send for PUT /v1/admin/settings/features: the same as {@link globalFeaturesSchema}, except that the keys added
- * later (`journey`, `patientPage`, `teams`) may be MISSING (an older console tab does not know them and would get a 422 on every save).
+ * later (`journey`, `patientPage`, `teams`, `cycle`) may be MISSING (an older console tab does not know them and would get a 422 on every save).
  * Missing means "keep what is stored"; the server fills them in before saving.
  */
 export const globalFeaturesPutSchema = z.strictObject({
@@ -161,6 +163,7 @@ export const globalFeaturesPutSchema = z.strictObject({
   journey: globalFeaturesShape.journey.optional(),
   patientPage: globalFeaturesShape.patientPage.optional(),
   teams: globalFeaturesShape.teams.optional(),
+  cycle: globalFeaturesShape.cycle.optional(),
 });
 export type GlobalFeaturesPut = z.infer<typeof globalFeaturesPutSchema>;
 
