@@ -325,3 +325,21 @@ describe('theme and profilePromptAt are handled like language and tooth numberin
     expect(cleanPref('theme', 'system')).toBe('system');
   });
 });
+
+describe('teamTour (the quick tour of a shared case) is handled like profilePromptAt', () => {
+  const seen = { colleague: '2026-10-08T10:00:00.000Z' };
+  it('a fresh device adopts the account value and sends nothing; one that has it and the account lacks is seeded', () => {
+    expect(planPull(freshDevice, emptyMeta(), server({ teamTour: { value: seen, at: 600 } }), NOW)).toMatchObject({ adopt: { teamTour: seen }, push: [] });
+    const local = { ...freshDevice, teamTour: seen } as LocalPrefs;
+    expect(planPull(local, emptyMeta(), server({}), NOW).push).toEqual(['teamTour']);
+    expect(changesToPush(markDirty(emptyMeta(), 'teamTour', NOW), local, NOW)).toEqual([{ key: 'teamTour', value: seen, agoMs: 0 }]);
+  });
+
+  it('an equal value is only noted, and a value of the wrong shape is refused', () => {
+    const local = { ...freshDevice, teamTour: seen } as LocalPrefs;
+    expect(planPull(local, emptyMeta(), server({ teamTour: { value: { ...seen }, at: 9 } }), NOW).adopt).toEqual({});
+    expect(cleanPref('teamTour', { lead: 'later' })).toBeUndefined();
+    expect(cleanPref('teamTour', 'seen')).toBeUndefined();
+    expect(cleanPref('teamTour', { lead: '2026-10-09T10:00:00.000Z', colleague: seen.colleague })).toEqual({ colleague: seen.colleague, lead: '2026-10-09T10:00:00.000Z' });
+  });
+});

@@ -160,7 +160,7 @@ async function saveBeforeOnce(local: LocalPrefs) {
   const settings = Object.fromEntries(
     Object.entries(s).filter(([k, v]) => typeof v !== 'function' && k !== 'loaded'),
   ) as Partial<AppSettings>;
-  await kvSet(BEFORE_KEY, { savedAt: now(), settings, lang: local.lang ?? null, theme: local.theme ?? null, toothNumbering: local.toothNumbering ?? null, profilePromptAt: local.profilePromptAt ?? null }).catch(() => undefined);
+  await kvSet(BEFORE_KEY, { savedAt: now(), settings, lang: local.lang ?? null, theme: local.theme ?? null, toothNumbering: local.toothNumbering ?? null, profilePromptAt: local.profilePromptAt ?? null, teamTour: local.teamTour ?? null }).catch(() => undefined);
 }
 
 /** Put values from the server into the app. Never marks anything as changed by the dentist. */

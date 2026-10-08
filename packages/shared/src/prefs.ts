@@ -28,6 +28,9 @@ export const PREF_THEMES = ['light', 'dark', 'system'] as const;
 /** Same values as the web app's tooth numbering systems (`NumberingSystem`); kept as a copy so this package never imports from the web app. */
 export const PREF_TOOTH_NUMBERING = ['FDI', 'Universal', 'Palmer'] as const;
 
+/** A moment as an ISO 8601 UTC time (`new Date().toISOString()`), at most 40 characters. */
+const isoTime = z.iso.datetime({ message: 'pref_invalid' }).max(40, 'pref_invalid');
+
 /** Free text: trimmed, at most `max` characters (an empty string is allowed: "no name set"). */
 const freeText = (max: number) => z.string('pref_invalid').trim().max(max, 'pref_invalid');
 
@@ -62,6 +65,11 @@ export const PREF_SCHEMAS = {
   theme: z.enum(PREF_THEMES, 'pref_invalid'),
   /** When (ms) the dentist answered or skipped the "about your practice" questions, so they are asked once per account and not once per device. */
   profilePromptAt: z.number('pref_invalid').int('pref_invalid').nonnegative('pref_invalid'),
+  /**
+   * When the dentist saw the quick tour of a shared team case, once per account: `colleague` = as a colleague who was invited (contributor or viewer),
+   * `lead` = as the lead of a shared case. Each key is an ISO time and is set only when that tour was finished or skipped.
+   */
+  teamTour: z.strictObject({ colleague: isoTime.optional(), lead: isoTime.optional() }, 'pref_invalid'),
 } as const;
 
 /**
