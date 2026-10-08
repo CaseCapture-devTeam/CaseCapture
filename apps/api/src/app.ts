@@ -14,6 +14,7 @@ import { createAuthRoutes } from './routes/auth.js';
 import { createBillingRoutes } from './routes/billing.js';
 import { createAdminRoutes } from './routes/admin.js';
 import { createMeRoutes } from './routes/me.js';
+import { createPushRoutes } from './routes/push.js';
 import { createSyncRoutes } from './routes/sync.js';
 import { createChargesRoutes } from './routes/charges.js';
 import { createDriveRoutes } from './routes/drive.js';
@@ -38,6 +39,13 @@ export interface AppDeps {
   now: () => number;
   /** Outgoing HTTP calls to other services (Google's token endpoint). Defaults to the global fetch; tests replace it. */
   fetch?: typeof fetch;
+  /**
+   * Hand a task that must finish AFTER the answer was sent (the phone notifications) to the runtime. The Worker normally leaves this unset: routes then use the request's
+   * own `ctx.waitUntil`; on Node (no execution context) the task just runs on in the background. Tests set it to wait for the task. The task never rejects.
+   */
+  defer?: (task: Promise<unknown>) => void;
+  /** Tests only: let a fake push service live on a private name (a real push endpoint must be a public https address). */
+  allowPrivatePushEndpoints?: boolean;
 }
 
 /** `PUT /v1/patient-pages/<id>`. */
@@ -154,6 +162,8 @@ export function createApp(given: AppDeps): Hono {
   app.route('/v1', createTeamCaseRoutes(deps));
   // Same reason, scoped to /dentists only (the colleague search of the Specialist field).
   app.route('/v1', createDentistRoutes(deps));
+  // Same reason, scoped to /push/key and /me/push only (phone notifications for team cases).
+  app.route('/v1', createPushRoutes(deps));
   app.route('/v1', createMeRoutes(deps));
   app.route('/v1', createSyncRoutes(deps));
   app.route('/v1', createAnnouncementRoutes(deps));

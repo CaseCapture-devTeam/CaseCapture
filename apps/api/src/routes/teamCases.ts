@@ -79,6 +79,7 @@ import {
 } from '../services/teamCases.js';
 import { createTeamEmailInvite, createTeamSuggestion, declineTeamSuggestion, revokeTeamEmailInvite, turnTeamCase } from '../services/teamNetwork.js';
 import { sendTeamMails } from '../services/teamMail.js';
+import { createPushDispatcher } from '../services/pushNotify.js';
 import { parseQuery } from './adminHelpers.js';
 
 /**
@@ -121,6 +122,8 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
   const app = new Hono();
   const { db, config, now, storage, mailer } = deps;
   const d = { db, storage };
+  // Phone notifications: every route that writes a team notice hands the push rows its batch read to this, and the sends run AFTER the answer (see services/pushNotify.ts).
+  const push = createPushDispatcher(deps);
   // Courtesy limits only (they live in one isolate): every real cap is a SQL condition inside the write batch.
   const readLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 600 });
   const writeLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 300 });
@@ -200,6 +203,7 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
   // 1. my cases. Also purges MY expired led cases; when the batch saw queued file keys a few are removed (the one route that may make a second call).
   app.get('/team-cases', reads, async (c) => {
     const found = await listTeamCases(db, getAuth(c).userId, now(), deviceOf(c));
+    push(c, found.push);
     if (found.hasTrash) await drainTeamTrash(d, TEAM_TRASH_DRAIN_LIST, now());
     const body: ListTeamCasesResponse = { led: found.led, joined: found.joined };
     return c.json(body);
@@ -251,7 +255,7 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
   app.delete('/team-cases/:id', writes, async (c) => {
     const id = c.req.param('id');
     // An id that cannot be a case answers like any case that is not there: 200 (nothing to stop), so a retry is always safe.
-    if (TEAM_CASE_ID_RE.test(id)) await stopTeamCase(d, getAuth(c).userId, id, now());
+    if (TEAM_CASE_ID_RE.test(id)) push(c, (await stopTeamCase(d, getAuth(c).userId, id, now())).push);
     const out: DeleteTeamCaseResponse = { ok: true };
     return c.json(out);
   });
@@ -284,6 +288,7 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
     const id = idOf(c);
     const body = await parseTeamJson(c, appendTeamEntryBodySchema);
     const out = await appendTeamEntry(db, getAuth(c).userId, id, body, now());
+    push(c, out.push);
     const answer: AppendTeamEntryResponse = out.duplicate ? { seq: out.seq, duplicate: true } : { seq: out.seq };
     return c.json(answer, out.duplicate ? 200 : 201);
   });
@@ -292,7 +297,9 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
   app.post('/team-cases/:id/invites', writes, async (c) => {
     const id = idOf(c);
     const body = await parseTeamJson(c, createTeamInviteBodySchema);
-    const out: CreateTeamInviteResponse = { invite: await createTeamInvite(db, getAuth(c).userId, id, body, now()) };
+    const made = await createTeamInvite(db, getAuth(c).userId, id, body, now());
+    push(c, made.push);
+    const out: CreateTeamInviteResponse = { invite: made.invite };
     return c.json(out, 201);
   });
 
@@ -320,7 +327,7 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
     const me = getAuth(c).userId;
     const id = idOf(c);
     const target = memberOf(c, me);
-    await removeTeamMember(db, me, id, target, now());
+    push(c, (await removeTeamMember(db, me, id, target, now())).push);
     const out: RemoveTeamMemberResponse = { ok: true };
     return c.json(out);
   });
@@ -329,7 +336,9 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
   app.post('/team-cases/:id/members', writes, async (c) => {
     const id = idOf(c);
     const body = await parseTeamJson(c, addTeamMemberBodySchema);
-    const out: AddTeamMemberResponse = { member: await addTeamMember(db, getAuth(c).userId, id, body, now()) };
+    const added = await addTeamMember(db, getAuth(c).userId, id, body, now());
+    push(c, added.push);
+    const out: AddTeamMemberResponse = { member: added.member };
     return c.json(out, 201);
   });
 
@@ -375,6 +384,7 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
     const id = idOf(c);
     const body = await parseTeamJson(c, teamTurnBodySchema);
     const out = await turnTeamCase(db, getAuth(c).userId, id, body.userIds, now());
+    push(c, out.push);
     await sendTeamMails(mailer, config.APP_URL, out.mails);
     const answer: TeamTurnResponse = { notified: out.notified };
     return c.json(answer);
@@ -384,7 +394,9 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
   app.post('/team-cases/:id/suggestions', suggests, async (c) => {
     const id = idOf(c);
     const body = await parseTeamJson(c, teamSuggestionBodySchema);
-    const out: TeamSuggestionResponse = await createTeamSuggestion(db, getAuth(c).userId, id, body, now());
+    const made = await createTeamSuggestion(db, getAuth(c).userId, id, body, now());
+    push(c, made.push);
+    const out: TeamSuggestionResponse = { id: made.id };
     return c.json(out, 201);
   });
 
@@ -402,6 +414,7 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
     const id = idOf(c);
     const body = await parseTeamJson(c, teamEmailInviteBodySchema);
     const out = await createTeamEmailInvite(db, getAuth(c).userId, id, body, now());
+    push(c, out.push);
     await sendTeamMails(mailer, config.APP_URL, out.mails);
     const answer: TeamEmailInviteResponse = { sent: true };
     return c.json(answer);
@@ -420,7 +433,9 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
   app.post('/team-invites/:inviteId/accept', writes, async (c) => {
     const inviteId = c.req.param('inviteId');
     if (!TEAM_CASE_ID_RE.test(inviteId)) throw new ApiError(404, TEAM_ERROR.inviteGone, 'This invitation is no longer available.');
-    const out: AcceptTeamInviteResponse = await acceptTeamInvite(db, getAuth(c).userId, inviteId, now());
+    const accepted = await acceptTeamInvite(db, getAuth(c).userId, inviteId, now());
+    push(c, accepted.push);
+    const out: AcceptTeamInviteResponse = accepted.response;
     return c.json(out);
   });
 

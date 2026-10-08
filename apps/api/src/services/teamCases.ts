@@ -53,6 +53,7 @@ import { num } from '../db/sql.js';
 import { ApiError } from '../lib/errors.js';
 import { activeColleagueSql } from './dentistDirectory.js';
 import { newStorageKey, type FileStorage } from './files.js';
+import { commentPushStmt, noticePushStmt, pushRowsOf, type PushRow } from './pushNotify.js';
 import { newShareId } from './share.js';
 
 /**
@@ -278,7 +279,7 @@ export async function claimEmailInvites(db: Db, me: string, now: number): Promis
  * With `device`, every case carries the box locked for that device (when there is one) and the device's `seen_at` is refreshed in the same batch.
  * The invitations sent to my verified e-mail address are claimed first (see `claimEmailInviteStmts`), so a case I was invited to by e-mail is already in the answer.
  */
-export async function listTeamCases(db: Db, me: string, now: number, device: string | null = null): Promise<{ led: TeamCaseDto[]; joined: TeamCaseDto[]; hasTrash: boolean }> {
+export async function listTeamCases(db: Db, me: string, now: number, device: string | null = null): Promise<{ led: TeamCaseDto[]; joined: TeamCaseDto[]; hasTrash: boolean; push: PushRow[] }> {
   const mineExpired = sql`c.lead_id = ${me} and c.active_at <= ${deadLine(now)}`;
   const claim = claimEmailInviteStmts(db, me, now);
   const o = claim.length;
@@ -292,11 +293,14 @@ export async function listTeamCases(db: Db, me: string, now: number, device: str
     db.all(sql`select exists (select 1 from team_trash) as has_trash`),
     // The asking device is in use: its `seen_at` moves (at most once a day), so an old, unused device is the one that gives way to a ninth.
     ...(device === null ? [] : [db.run(sql`update team_devices set seen_at = ${now} where user_id = ${me} and device_id = ${device} and device_id <> ${TEAM_ACCOUNT_DEVICE_ID} and seen_at < ${now - DAY_MS}`)]),
+    // Last: the phone pushes of an invitation this very call claimed ("Dr X added you"), for my OTHER devices. One index probe, and nothing at all unless I have a phone registered.
+    noticePushStmt(db, { now, recipient: me, types: ['shared_invited'] }),
   ]);
   return {
     led: rowsOfBatchEntry(raw[o]).map(toTeamCaseDto),
     joined: rowsOfBatchEntry(raw[o + 1]).map(toTeamCaseDto),
     hasTrash: num(rowsOfBatchEntry(raw[o + 4])[0]?.has_trash) === 1,
+    push: pushRowsOf(raw[raw.length - 1]),
   };
 }
 
@@ -554,17 +558,19 @@ export async function patchTeamCase(db: Db, me: string, id: string, patch: { all
  * Stop sharing (the lead only). ONE batch: the keys of the body and every photo are queued, every active member gets a `shared_removed` notice, the row
  * is deleted (members, invites, photos and entries go with it). Idempotent: a case that is gone (or not mine) changes nothing and is not an error.
  */
-export async function stopTeamCase(deps: TeamCaseDeps, me: string, id: string, now: number): Promise<void> {
+export async function stopTeamCase(deps: TeamCaseDeps, me: string, id: string, now: number): Promise<{ push: PushRow[] }> {
   const { db } = deps;
   const mine = sql`c.id = ${id} and c.lead_id = ${me} and ${activeUserSql(me)}`;
-  await runBatch(db, [
+  const raw = await runBatch(db, [
     db.run(sql`insert into notifications (id, user_id, type, data, created_at, actor_id)
       select lower(hex(randomblob(16))), tm.user_id, 'shared_removed', json_object('teamCaseId', c.id, 'fromName', a.name), ${now}, ${me}
       from team_cases c join users a on a.id = ${me} join team_members tm on tm.team_case_id = c.id and tm.removed_at is null
       where ${mine} and ${aliveSql('c', now)}`),
     queueCaseKeysStmt(db, mine, now),
     db.run(sql`delete from team_cases where id = ${id} and lead_id = ${me} and ${activeUserSql(me)}`),
+    noticePushStmt(db, { now, actor: me, types: ['shared_removed'], caseId: id }),
   ]);
+  return { push: pushRowsOf(raw[3]) };
 }
 
 // ---------------------------------------------------------------- 8. blobs
@@ -647,7 +653,7 @@ const kindList = (role: TeamRole): SQL => sqlValues(TEAM_ENTRY_KINDS_BY_ROLE[rol
  *  3. the entry itself (every cap and the role's kinds are part of the insert; `on conflict do nothing` makes a retry of the same id harmless);
  *  4. the count, `active_at` (the 180 days start again) and `changed_at`, recomputed from the rows, so a retry can never count twice.
  */
-export async function appendTeamEntry(db: Db, me: string, id: string, entry: AppendTeamEntryBody, now: number): Promise<{ seq: number; duplicate: boolean }> {
+export async function appendTeamEntry(db: Db, me: string, id: string, entry: AppendTeamEntryBody, now: number): Promise<{ seq: number; duplicate: boolean; push: PushRow[] }> {
   const { id: entryId, kind, data } = entry;
   const contributor = sql`exists (select 1 from team_members tm where tm.team_case_id = c.id and tm.user_id = ${me} and tm.role = 'contributor' and tm.removed_at is null)`;
   const canWrite = sql`c.id = ${id} and ${aliveSql('c', now)} and ${activeUserSql(me)}
@@ -696,6 +702,9 @@ export async function appendTeamEntry(db: Db, me: string, id: string, entry: App
     db.run(sql`update team_cases set entry_count = (select count(*) from team_entries te where te.team_case_id = team_cases.id), active_at = ${now}, changed_at = ${now}
       where id = ${id} and ${accessSql('team_cases', me, now)} and ${activeUserSql(me)}
         and exists (select 1 from team_entries te where te.team_case_id = ${id} and te.id = ${entryId} and te.author_id = ${me})`),
+    // 5. (phone pushes) read LAST. A comment buzzes the lead and every active member even when the hourly dedupe wrote no bell notice (the mentioned get the
+    //    mention instead); any other kind buzzes only the people whose notice this batch wrote.
+    kind === 'comment' ? commentPushStmt(db, { now, me, caseId: id, entryId, mentionIds }) : noticePushStmt(db, { now, actor: me, caseId: id, types: ['shared_activity'] }),
   ]);
   const found = rowsOfBatchEntry(raw[0])[0];
   if (!found) throw gone();
@@ -704,10 +713,10 @@ export async function appendTeamEntry(db: Db, me: string, id: string, entry: App
   if (!TEAM_ENTRY_KINDS_BY_ROLE[role].includes(kind)) throw new ApiError(403, TEAM_ERROR.kindForbidden, 'You cannot add this kind of note to this shared case.');
   if (found.dup_seq !== null && found.dup_seq !== undefined) {
     if (String(found.dup_author) !== me) throw new ApiError(409, 'team_entry_id_taken', 'This entry id is already used.');
-    return { seq: num(found.dup_seq), duplicate: true };
+    return { seq: num(found.dup_seq), duplicate: true, push: [] };
   }
   const written = rowsOfBatchEntry(raw[2 + m])[0];
-  if (written) return { seq: num(written.seq), duplicate: false };
+  if (written) return { seq: num(written.seq), duplicate: false, push: pushRowsOf(raw[raw.length - 1]) };
   if (!num(found.user_ok)) throw inactive();
   throw new ApiError(429, TEAM_ERROR.entryLimit, 'This shared case cannot take more notes right now.');
 }
@@ -721,7 +730,7 @@ export async function createTeamInvite(
   id: string,
   body: { role: TeamMemberRole; stageGrant?: string; forUserId?: string },
   now: number,
-): Promise<TeamInviteDto> {
+): Promise<{ invite: TeamInviteDto; push: PushRow[] }> {
   const inviteId = newShareId();
   const expiresAt = teamInviteEndsAt(now);
   const grant = body.stageGrant ?? null;
@@ -742,11 +751,15 @@ export async function createTeamInvite(
           db.run(sql`insert into notifications (id, user_id, type, data, created_at, actor_id)
             select lower(hex(randomblob(16))), ${forUser}, 'shared_invited', json_object('teamCaseId', ${id}, 'fromName', a.name), ${now}, ${me}
             from users a where a.id = ${me} and exists (select 1 from team_invites ti where ti.id = ${inviteId})`),
+          noticePushStmt(db, { now, actor: me, recipient: forUser, caseId: id, types: ['shared_invited'] }),
         ]),
   ]);
   const found = rowsOfBatchEntry(raw[0])[0];
   if (rowsOfBatchEntry(raw[1]).length > 0) {
-    return { id: inviteId, role: body.role, stageGrant: grant, forUserId: forUser, uses: 0, maxUses: TEAM_INVITE_MAX_USES, createdAt: now, expiresAt, revokedAt: null };
+    return {
+      invite: { id: inviteId, role: body.role, stageGrant: grant, forUserId: forUser, uses: 0, maxUses: TEAM_INVITE_MAX_USES, createdAt: now, expiresAt, revokedAt: null },
+      push: forUser === null ? [] : pushRowsOf(raw[raw.length - 1]),
+    };
   }
   if (!found) throw gone();
   if (!num(found.user_ok)) throw inactive();
@@ -776,7 +789,7 @@ export async function revokeTeamInvite(db: Db, me: string, id: string, inviteId:
  *  4. `uses + 1`, and `active_at` / `changed_at` of the case.
  * Somebody who is already an active member gets `already: true` even for a used-up or expired link (it keeps working as an unlock link for them).
  */
-export async function acceptTeamInvite(db: Db, me: string, inviteId: string, now: number): Promise<AcceptTeamInviteResponse> {
+export async function acceptTeamInvite(db: Db, me: string, inviteId: string, now: number): Promise<{ response: AcceptTeamInviteResponse; push: PushRow[] }> {
   const proof = randomUUID();
   const joined = sql`exists (select 1 from notifications where id = ${proof})`;
   const joinable = sql`i.id = ${inviteId} and i.revoked_at is null and i.expires_at > ${now} and i.uses < i.max_uses and (i.for_user_id is null or i.for_user_id = ${me})
@@ -802,12 +815,15 @@ export async function acceptTeamInvite(db: Db, me: string, inviteId: string, now
     db.run(sql`update team_invites set uses = uses + 1 where id = ${inviteId} and ${joined}`),
     db.run(sql`update team_cases set active_at = ${now}, changed_at = ${now} where id = (select team_case_id from team_invites where id = ${inviteId}) and ${joined}`),
     db.all(sql`select 1 as ok where ${joined}`),
+    noticePushStmt(db, { now, actor: me, types: ['shared_joined'] }),
   ]);
   const found = rowsOfBatchEntry(raw[0])[0];
   if (!found) throw inviteGone();
-  if (rowsOfBatchEntry(raw[5]).length > 0) return { teamCaseId: String(found.case_id), role: String(found.invite_role) as TeamMemberRole, already: false };
+  if (rowsOfBatchEntry(raw[5]).length > 0) {
+    return { response: { teamCaseId: String(found.case_id), role: String(found.invite_role) as TeamMemberRole, already: false }, push: pushRowsOf(raw[6]) };
+  }
   const alive = num(found.active_at) > deadLine(now);
-  if (alive && found.my_role) return { teamCaseId: String(found.case_id), role: String(found.my_role) as TeamMemberRole, already: true };
+  if (alive && found.my_role) return { response: { teamCaseId: String(found.case_id), role: String(found.my_role) as TeamMemberRole, already: true }, push: [] };
   const removedAfter = found.my_removed_at !== null && found.my_removed_at !== undefined && num(found.my_removed_at) >= num(found.invite_created_at);
   const usable =
     alive &&
@@ -855,7 +871,7 @@ export async function patchTeamMember(db: Db, me: string, id: string, target: st
  * it sees the member as they were). The case's `changed_at` moves so every device refreshes. A caller who is neither the lead nor the target gets the
  * usual 404 (the answer for everything else is 200, which tells nobody anything).
  */
-export async function removeTeamMember(db: Db, me: string, id: string, target: string, now: number): Promise<void> {
+export async function removeTeamMember(db: Db, me: string, id: string, target: string, now: number): Promise<{ push: PushRow[] }> {
   const authorised = sql`(${target} = ${me} or ${leadAliveSql(id, me, now)})`;
   const raw = await runBatch(db, [
     db.all(sql`select ${authorised} as ok`),
@@ -873,8 +889,11 @@ export async function removeTeamMember(db: Db, me: string, id: string, target: s
     db.run(sql`update team_cases set changed_at = ${now}
       where id = ${id} and ${authorised} and ${activeUserSql(me)}
         and exists (select 1 from team_members tm where tm.team_case_id = ${id} and tm.user_id = ${target} and tm.removed_at = ${now})`),
+    // only when the lead removed somebody (a member who leaves writes no notice, so this reads nothing)
+    noticePushStmt(db, { now, actor: me, recipient: target, caseId: id, types: ['shared_removed'] }),
   ]);
   if (!num(rowsOfBatchEntry(raw[0])[0]?.ok)) throw gone();
+  return { push: pushRowsOf(raw[raw.length - 1]) };
 }
 
 // ---------------------------------------------------------------- 16b. devices and boxes (an in-app invite: no link, a lock per device)
@@ -1000,7 +1019,7 @@ function storeBoxesSql(caseId: string, me: string, boxes: readonly TeamBoxIn[], 
  *  5. the boxes, only for devices the colleague has registered (any other is skipped);
  *  6. `active_at` and `changed_at` of the case; 7. the roster entry that is the answer.
  */
-export async function addTeamMember(db: Db, me: string, id: string, body: AddTeamMemberBody, now: number): Promise<TeamMemberDto> {
+export async function addTeamMember(db: Db, me: string, id: string, body: AddTeamMemberBody, now: number): Promise<{ member: TeamMemberDto; push: PushRow[] }> {
   const { userId: target, role, boxes } = body;
   const grant = body.stageGrant ?? null;
   const proof = randomUUID();
@@ -1030,11 +1049,12 @@ export async function addTeamMember(db: Db, me: string, id: string, body: AddTea
     db.all(sql`select ${MEMBER_COLUMNS}, exists (select 1 from team_key_boxes kb where kb.team_case_id = tm.team_case_id and kb.user_id = tm.user_id) as key_ready
       from team_members tm join users u on u.id = tm.user_id
       where tm.team_case_id = ${id} and tm.user_id = ${target} and tm.removed_at is null and ${joined}`),
+    noticePushStmt(db, { now, actor: me, recipient: target, caseId: id, types: ['shared_invited'] }),
   ]);
   const found = rowsOfBatchEntry(raw[0])[0];
   if (!found) throw gone();
-  const row = rowsOfBatchEntry(raw[raw.length - 1])[0];
-  if (row) return { ...toMemberDto(row), keyReady: num(row.key_ready) === 1 };
+  const row = rowsOfBatchEntry(raw[raw.length - 2])[0];
+  if (row) return { member: { ...toMemberDto(row), keyReady: num(row.key_ready) === 1 }, push: pushRowsOf(raw[raw.length - 1]) };
   if (!num(found.user_ok)) throw inactive();
   if (!num(found.target_ok)) throw new ApiError(422, TEAM_ERROR.memberNotDentist, 'This colleague cannot be added to a shared case.');
   if (num(found.is_member)) throw new ApiError(409, TEAM_ERROR.memberExists, 'This colleague is already in this shared case.');

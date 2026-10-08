@@ -1415,3 +1415,31 @@ export const teamTrash = sqliteTable('team_trash', {
   storageKey: text('storage_key').primaryKey(),
   queuedAt: tsRequired('queued_at'),
 });
+
+/**
+ * One phone (or browser) of one dentist that allowed notifications (migration 0028): the Web Push SUBSCRIPTION the browser made. `endpoint` is the push
+ * service's address for that device (unique: a device belongs to ONE account at a time, signing in as someone else on the same phone moves the row);
+ * `p256dh` and `auth` are the two keys of the subscription that a push is encrypted with (public key and a shared secret of the push, not a login).
+ * `lang` words the notification. `failed_at` is the first time a send failed since the device last checked in. A dentist keeps at most 10 devices.
+ */
+export const pushSubscriptions = sqliteTable(
+  'push_subscriptions',
+  {
+    id: idColumn(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    endpoint: text('endpoint').notNull(),
+    p256dh: text('p256dh').notNull(),
+    auth: text('auth').notNull(),
+    lang: text('lang').notNull(),
+    createdAt: tsRequired('created_at'),
+    seenAt: tsRequired('seen_at'),
+    failedAt: tsOptional('failed_at'),
+  },
+  (table) => [
+    uniqueIndex('push_subscriptions_endpoint_unique').on(table.endpoint),
+    index('push_subscriptions_user_idx').on(table.userId),
+    check('push_subscriptions_lang_check', sql`${table.lang} IN ('en', 'ar')`),
+  ],
+);
