@@ -709,12 +709,12 @@ ${data.doctor?`<div class="presenter"><span>${esc(data.presentedBy||'Presented b
 <div class="scroller" id="scroller">
 ${sections.join('\n')}
 </div>
-<div class="lb" id="lb" role="dialog" aria-modal="true">
+<div class="lb" id="lb" role="dialog" aria-modal="true" data-tool="pen">
   <div class="lb-tools" id="lbTools" dir="ltr">
-    <button class="lt on" data-tool="move" title="${esc(LB.move)}" aria-label="${esc(LB.move)}" aria-pressed="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/></svg></button>
-    <button class="lt" data-tool="pen" title="${esc(LB.pen)}" aria-pressed="false">&#9998;</button>
-    <button class="lt" data-tool="hi" title="${esc(LB.highlighter)}" aria-pressed="false">&#9639;</button>
-    <button class="lt" data-tool="laser" title="${esc(LB.laser)}" aria-pressed="false">&#9673;</button>
+    <button class="lt on" data-tool="pen" title="${esc(LB.pen)}" aria-label="${esc(LB.pen)}" aria-pressed="true">&#9998;</button>
+    <button class="lt" data-tool="move" title="${esc(LB.move)}" aria-label="${esc(LB.move)}" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/></svg></button>
+    <button class="lt" data-tool="hi" title="${esc(LB.highlighter)}" aria-label="${esc(LB.highlighter)}" aria-pressed="false">&#9639;</button>
+    <button class="lt" data-tool="laser" title="${esc(LB.laser)}" aria-label="${esc(LB.laser)}" aria-pressed="false">&#9673;</button>
     <span class="lt-sep"></span>
     <button class="lt" id="lbZoomOut" title="${esc(LB.zoomOut)}" aria-label="${esc(LB.zoomOut)}" disabled>&#8722;</button>
     <button class="lt" id="lbZoomIn" title="${esc(LB.zoomIn)}" aria-label="${esc(LB.zoomIn)}">+</button>
@@ -836,7 +836,7 @@ ${sections.join('\n')}
     var inkCtx=ink.getContext('2d'),laserCtx=laser.getContext('2d');
     var tools=doc.getElementById('lbTools');
     var bZoomIn=doc.getElementById('lbZoomIn'),bZoomOut=doc.getElementById('lbZoomOut'),bFit=doc.getElementById('lbFit');
-    var tool='move',color='#ff3b3b',drawing=false,drawType='',lx=0,ly=0,undoStack=[],laserPts=[],rafOn=false;
+    var tool='pen',color='#ff3b3b',drawing=false,drawType='',lx=0,ly=0,undoStack=[],laserPts=[],rafOn=false;
     /* zs: the zoom state. zPts/zIds: the fingers (or the mouse) that are down. zPrev: where the first two were at the last move. */
     var zs={s:1,x:0,y:0},zPts={},zIds=[],zPrev=null,zPan=null,zDownAt=null,zLastTap=null,zNoDraw=false,zNoClick=false,zAnim=0;
     function geom(){var r=stage.getBoundingClientRect(),L=lb.getBoundingClientRect();return {w:r.width,h:r.height,vw:L.width,vh:L.height,ox:r.left-L.left,oy:r.top-L.top,rl:r.left,rt:r.top};}
@@ -874,7 +874,7 @@ ${sections.join('\n')}
       requestAnimationFrame(laserLoop);}
     function selTool(t){tool=t;lb.setAttribute('data-tool',t);[].slice.call(tools.querySelectorAll('[data-tool]')).forEach(function(x){var on=x.getAttribute('data-tool')===t;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on?'true':'false');});}
     function zForget(){zPts={};zIds=[];zPrev=null;zPan=null;zDownAt=null;zLastTap=null;zNoDraw=false;drawing=false;lb.classList.remove('grabbing');}
-    function openLB(src){ lbimg.src=src; lb.classList.add('on'); laserPts=[]; zForget(); selTool('move'); zFit(false);
+    function openLB(src){ lbimg.src=src; lb.classList.add('on'); laserPts=[]; zForget(); selTool('pen'); zFit(false);
       var setup=function(){sizeCanvas();clearInk();zApply(false);};
       if(lbimg.complete&&lbimg.naturalWidth){setTimeout(setup,20);} else {lbimg.onload=function(){setTimeout(setup,10);};}
       if(!rafOn){rafOn=true;requestAnimationFrame(laserLoop);} }
