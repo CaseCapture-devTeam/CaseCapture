@@ -24,7 +24,7 @@ import { TeamPageButton } from '@/features/team/TeamPageButton';
 import { JourneyTimeline } from './JourneyTimeline';
 import { PlanStepsStrip } from './PlanStepsStrip';
 import { StepPhotosRow, usablePhotoIds } from './StepPhotos';
-import { StepTeethDialog, teethText, useCaseTeeth } from './StepTeeth';
+import { StepTeethDialog, teethInName, teethText, useCaseTeeth } from './StepTeeth';
 import { addOwnStage, addStageFrom, bringBackStage, changeDoneDate, changeNextVisit, changeNote, changeOwner, clearSpecialist, dropStage, inviteSpecialist, pickSpecialist, renameStage, setStageChips, shiftStage, specialistNotified, tapStep } from './journeyActions';
 
 /** The element id a stage card can be scrolled to by (a stage id has a colon in it). */
@@ -150,7 +150,8 @@ function TrackHead({ view }: { view: JourneyView }) {
   }, [resting]);
   const next = view.next;
   const nextStep = next ? view.stages.find((x) => x.id === next.stageId)?.steps.find((x) => x.text === next.text) : undefined;
-  const teeth = nextStep?.teeth.length ? teethText(nextStep.teeth, system) : '';
+  // a step made from the plan already has its teeth in its name ("Extraction: 16"): they are not said twice
+  const teeth = nextStep?.teeth.length && !teethInName(next!.text, nextStep.teeth, system) ? teethText(nextStep.teeth, system) : '';
   const line = next
     ? teeth
       ? t(nextStep!.teeth.length > 1 ? 'cycle.nextLineMany' : 'cycle.nextLine', { step: next.text, teeth: `\u2066${teeth}\u2069` })

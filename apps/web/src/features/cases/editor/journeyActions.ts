@@ -349,14 +349,14 @@ export function addPlanStepsById(ids: readonly string[], ctx: PlanStepsContext =
 }
 
 /** Take back a step added from the plan: out when untouched ('removed'), else it stays and is only forgotten ('kept'). Null when nothing was remembered. */
-export function undoPlanStep(optionId: string): 'removed' | 'kept' | null {
+export function undoPlanStep(key: string): 'removed' | 'kept' | null {
   const c = current();
   const sp = getSpecialty(c.specialty);
   const tree = treeFor(c);
-  const rec = parseToothPlan(c.widgets?.teethPlan, tree)._steps?.[optionId];
-  const next = removePlanStep(c, sp, tree, optionId);
+  const rec = parseToothPlan(c.widgets?.teethPlan, tree)._steps?.[key];
+  const next = removePlanStep(c, sp, tree, key);
   if (!rec || next === c) return null;
-  editor().update((d) => writePlanStepCase(d, removePlanStep(d, sp, tree, optionId)));
+  editor().update((d) => writePlanStepCase(d, removePlanStep(d, sp, tree, key)));
   return planStepGone(c, next, rec) ? 'removed' : 'kept';
 }
 

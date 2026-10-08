@@ -186,9 +186,24 @@ export function withoutRetiredSay(say: Readonly<Record<string, string>>): Record
 /** The dentist's own words for a line, or '' when there are none. */
 const ownOf = (key: string, say: Readonly<Record<string, string>>): string => (Object.hasOwn(say, key) ? cleanSay(say[key]) : '');
 
+/** A step made from the plan is worded "treatment: teeth" ("Extraction: 16", "Crown: UR6, UL6 (2)"): the head, and the teeth tail (short numbers or letters, a list). */
+const TEETH_TAIL = /^(.*\S)\s*:\s+([0-9A-Za-z]{1,3}(?:\s*,\s*[0-9A-Za-z]{1,3})*(?:\s+\(\d+\))?)$/u;
+
+/**
+ * The plain twin of a chip. A step made from the plan has its teeth in the name ("Extraction: 16"), so it has no twin of its own: the twin of the treatment
+ * ("Extraction") is looked up and the teeth are put back after it, in the page language.
+ */
+function twinOf(wording: PageWording | null, specialtyId: string, typed: string, lang: PageLang): string | null {
+  const whole = chipTwin(wording, specialtyId, currentChipText(typed), lang);
+  if (whole) return whole;
+  const m = TEETH_TAIL.exec(typed);
+  const head = m ? chipTwin(wording, specialtyId, currentChipText(m[1]!), lang) : null;
+  return head ? `${head}: ${m![2]}` : null;
+}
+
 /** One line: the override, else the plain twin, else the typed text. `specialtyId` is the specialty the chip belongs to (an added stage's steps belong to ITS specialty). */
 function lineOf(key: string, typed: string, specialtyId: string, lang: PageLang, wording: PageWording | null, say: Readonly<Record<string, string>>): PageLine {
-  const twin = chipTwin(wording, specialtyId, currentChipText(typed), lang);
+  const twin = twinOf(wording, specialtyId, typed, lang);
   const auto = twin ?? typed;
   const own = ownOf(key, say);
   if (own) return { key, text: own, source: 'edited', auto };

@@ -29,6 +29,12 @@ export const ENTRY_MAX_CHARS = 120;
 
 export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
   {
+    id: 'steps-per-tooth-group',
+    month: '2026-10',
+    en: 'The same treatment on different teeth now makes separate steps, named with their teeth, for separate visits.',
+    ar: 'العلاج نفسه على أسنان مختلفة يصبح الآن خطوات منفصلة تحمل أرقام أسنانها، لتنفذها في زيارات منفصلة.',
+  },
+  {
     id: 'team-charts',
     month: '2026-10',
     en: 'Colleagues you allow can add findings and treatments on the tooth charts of a shared case; you approve or refuse each.',

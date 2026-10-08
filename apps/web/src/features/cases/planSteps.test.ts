@@ -19,6 +19,7 @@ import {
   writePlanStepCase,
 } from './planSteps';
 import { BUILTIN_TREE } from '@/features/specialties/widgets/teeth/builtinTree';
+import { toothJourney } from './toothJourney';
 
 const sp = BUILT_IN_SPECIALTIES.ortho!; // three phases: Initial, In progress, Finishing
 const tree = BUILTIN_TREE;
@@ -302,7 +303,8 @@ describe('a step that already covers the option', () => {
     expect(sug(covered)).toEqual([]);
     const more = applyPlanItem(p, ['36'], 'crown.zirconia', true, tree);
     const again = sug({ ...covered, widgets: { teethPlan: more } });
-    expect(again.map((x) => [x.optionId, x.teeth])).toEqual([['crown.zirconia', ['16', '26', '36']]]);
+    // coverage is per tooth: the suggestion is for the tooth no step holds, not for all three
+    expect(again.map((x) => [x.optionId, x.teeth, x.id])).toEqual([['crown.zirconia', ['36'], 'crown.zirconia@36']]);
   });
 });
 
@@ -314,9 +316,10 @@ describe('applyPlanStep', () => {
     const c = base();
     const s = sug(c)[0]!;
     const next = applyPlanStep(c, sp, tree, s);
-    expect(next.steps['0']).toEqual([tag('Scaling'), tag('Extraction')]);
-    expect(stageSteps(next, 'p:0').map((x) => [x.text, x.teeth])).toEqual([['Scaling', []], ['Extraction', ['18', '28']]]);
-    expect(planOf(next)._steps).toEqual({ extraction: { stage: 'p:0', text: 'Extraction', teeth: ['18', '28'] } });
+    // the step is worded with its teeth, and the chart files it under the option and the teeth it was made for
+    expect(next.steps['0']).toEqual([tag('Scaling'), tag('Extraction: 18, 28')]);
+    expect(stageSteps(next, 'p:0').map((x) => [x.text, x.teeth])).toEqual([['Scaling', []], ['Extraction: 18, 28', ['18', '28']]]);
+    expect(planOf(next)._steps).toEqual({ 'extraction@18,28': { stage: 'p:0', text: 'Extraction: 18, 28', teeth: ['18', '28'] } });
     // it does not change what it was given
     expect(c.steps['0']).toEqual([tag('Scaling')]);
     expect(c.journey).toBeUndefined();
@@ -332,7 +335,7 @@ describe('applyPlanStep', () => {
   it('can put it in another stage, and ignores a stage the case does not have', () => {
     const c = base();
     const s = sug(c)[0]!;
-    expect(applyPlanStep(c, sp, tree, s, 'p:1').steps['1']).toEqual([tag('Extraction')]);
+    expect(applyPlanStep(c, sp, tree, s, 'p:1').steps['1']).toEqual([tag('Extraction: 18, 28')]);
     expect(applyPlanStep(c, sp, tree, s, 'p:9')).toBe(c);
     expect(applyPlanStep(c, sp, tree, s, 'x:nope')).toBe(c);
   });
@@ -340,20 +343,27 @@ describe('applyPlanStep', () => {
   it('adds to an added stage through the journey', () => {
     const c = caseOf(p, { journey: addStage(undefined, BUILT_IN_SPECIALTIES.implant!, { newId: () => 'a1' }) });
     const next = applyPlanStep(c, sp, tree, sug(c)[0]!, 'x:a1');
-    expect(next.journey!.added![0]!.steps).toEqual([tag('Extraction')]);
-    expect(next.journey!.teeth!['x:a1|extraction']).toEqual(['18', '28']);
+    expect(next.journey!.added![0]!.steps).toEqual([tag('Extraction: 18, 28')]);
+    expect(next.journey!.teeth!['x:a1|extraction: 18, 28']).toEqual(['18', '28']);
   });
 
-  it('never adds a duplicate chip: a chip of the same name is reused and its teeth are added to', () => {
-    const c = caseOf(p, { steps: { '0': [tag('EXTRACTION')] }, journey: setStepTeeth(undefined, 'p:0', 'EXTRACTION', ['38']) });
-    const s = sug(c)[0]!;
-    const next = applyPlanStep(c, sp, tree, s);
-    expect(next.steps['0']).toEqual([tag('EXTRACTION')]);
-    expect(stepTeethOf(next.journey, markKey('p:0', 'EXTRACTION'))).toEqual(['18', '28', '38']);
-    expect(planOf(next)._steps!.extraction).toEqual({ stage: 'p:0', text: 'EXTRACTION', teeth: ['18', '28', '38'] });
+  it('never adds a duplicate chip: a chip with exactly that wording is reused, any other chip is left alone', () => {
+    // a chip the dentist wrote himself ("EXTRACTION", with a tooth of his own) is another step: nothing joins it
+    const own = caseOf(p, { steps: { '0': [tag('EXTRACTION')] }, journey: setStepTeeth(undefined, 'p:0', 'EXTRACTION', ['38']) });
+    const s = sug(own)[0]!;
+    const beside = applyPlanStep(own, sp, tree, s);
+    expect(beside.steps['0']).toEqual([tag('EXTRACTION'), tag('Extraction: 18, 28')]);
+    expect(stepTeethOf(beside.journey, markKey('p:0', 'EXTRACTION'))).toEqual(['38']);
+    // the same wording (any case) that is still open is the same step: reused, its teeth are added to
+    const same = caseOf(p, { steps: { '0': [tag('EXTRACTION: 18, 28')] }, journey: setStepTeeth(undefined, 'p:0', 'EXTRACTION: 18, 28', ['38']) });
+    const again = sug(same)[0]!;
+    const next = applyPlanStep(same, sp, tree, again);
+    expect(next.steps['0']).toEqual([tag('EXTRACTION: 18, 28')]);
+    expect(stepTeethOf(next.journey, markKey('p:0', 'EXTRACTION: 18, 28'))).toEqual(['18', '28', '38']);
+    expect(planOf(next)._steps!['extraction@18,28']).toEqual({ stage: 'p:0', text: 'EXTRACTION: 18, 28', teeth: ['18', '28', '38'] });
     // twice in a row changes nothing more
-    const twice = applyPlanStep(next, sp, tree, s);
-    expect(twice.steps['0']).toEqual([tag('EXTRACTION')]);
+    const twice = applyPlanStep(next, sp, tree, again);
+    expect(twice.steps['0']).toEqual([tag('EXTRACTION: 18, 28')]);
   });
 
   it('forgets a dismissal of the same suggestion', () => {
@@ -365,13 +375,14 @@ describe('applyPlanStep', () => {
 
 describe('removePlanStep', () => {
   const p = plan([['extraction', ['18', '28']]]);
+  const T = 'Extraction: 18, 28';
   const added = () => {
     const c = caseOf(p, { steps: { '0': [tag('Scaling')] } });
     return applyPlanStep(c, sp, tree, sug(c)[0]!);
   };
 
   it('takes an untouched step out again, with its teeth, and forgets it', () => {
-    const next = removePlanStep(added(), sp, tree, 'extraction');
+    const next = removePlanStep(added(), sp, tree, 'extraction@18,28');
     expect(next.steps['0']).toEqual([tag('Scaling')]);
     expect(next.journey).toBeUndefined();
     expect(planOf(next)._steps).toBeUndefined();
@@ -380,24 +391,33 @@ describe('removePlanStep', () => {
 
   it('leaves a step that was ticked, skipped, given a photo, reworded or given other teeth, and only forgets it', () => {
     const touched: Array<[string, (c: CaseRecord) => CaseRecord]> = [
-      ['ticked', (c) => ({ ...c, journey: cycleMark(c.journey, 'p:0', 'Extraction', 1) })],
-      ['skipped', (c) => ({ ...c, journey: cycleMark(cycleMark(c.journey, 'p:0', 'Extraction', 1), 'p:0', 'Extraction', 2) })],
-      ['photo', (c) => ({ ...c, journey: setStepPhotos(c.journey, 'p:0', 'Extraction', [{ id: 'ph1', role: 'during' }]) })],
-      ['teeth', (c) => ({ ...c, journey: setStepTeeth(c.journey, 'p:0', 'Extraction', ['18']) })],
+      ['ticked', (c) => ({ ...c, journey: cycleMark(c.journey, 'p:0', T, 1) })],
+      ['skipped', (c) => ({ ...c, journey: cycleMark(cycleMark(c.journey, 'p:0', T, 1), 'p:0', T, 2) })],
+      ['photo', (c) => ({ ...c, journey: setStepPhotos(c.journey, 'p:0', T, [{ id: 'ph1', role: 'during' }]) })],
+      ['teeth', (c) => ({ ...c, journey: setStepTeeth(c.journey, 'p:0', T, ['18']) })],
       ['reworded', (c) => ({ ...c, steps: { '0': [tag('Scaling'), tag('Extraction of 18 and 28')] } })],
     ];
     for (const [name, touch] of touched) {
       const c = touch(added());
-      const next = removePlanStep(c, sp, tree, 'extraction');
+      const next = removePlanStep(c, sp, tree, 'extraction@18,28');
       expect(planOf(next)._steps, name).toBeUndefined();
       expect(next.steps['0']!.length, name).toBe(2);
       if (name === 'ticked' || name === 'skipped') expect(deriveJourney(next, sp).stages[0]!.steps[1]!.status, name).not.toBe('planned');
     }
   });
 
-  it('does nothing when the chart remembers nothing for the option', () => {
+  it('does nothing when the chart remembers nothing under the key', () => {
     const c = caseOf(p);
-    expect(removePlanStep(c, sp, tree, 'extraction')).toBe(c);
+    expect(removePlanStep(c, sp, tree, 'extraction@18,28')).toBe(c);
+    expect(removePlanStep(added(), sp, tree, 'extraction')).toEqual(added()); // an older one-per-option key is not this record
+  });
+
+  it('takes out a step the chart remembers under the older key (the option id alone)', () => {
+    const c = caseOf(p, { steps: { '0': [tag('Scaling'), tag('Extraction')] }, journey: setStepTeeth(undefined, 'p:0', 'Extraction', ['18', '28']) });
+    const old = { ...c, widgets: { teethPlan: { ...p, _steps: { extraction: { stage: 'p:0', text: 'Extraction', teeth: ['18', '28'] } } } } } as CaseRecord;
+    const next = removePlanStep(old, sp, tree, 'extraction');
+    expect(next.steps['0']).toEqual([tag('Scaling')]);
+    expect(planOf(next)._steps).toBeUndefined();
   });
 });
 
@@ -437,6 +457,7 @@ describe('syncPlanSteps', () => {
     return applyPlanStep(c, sp, tree, sug(c)[0]!);
   };
   const retooth = (c: CaseRecord, f: (p: ToothPlanData) => ToothPlanData) => ({ ...c, widgets: { ...c.widgets, teethPlan: f(planOf(c)) } });
+  const E = 'Extraction: 18, 28';
 
   it('changes nothing when nothing was added from the plan', () => {
     const c = caseOf(p0);
@@ -444,39 +465,92 @@ describe('syncPlanSteps', () => {
     expect(syncPlanSteps(caseOf(undefined), sp, tree)).toEqual(caseOf(undefined));
   });
 
-  it('gives the step the new teeth when the option\'s teeth change', () => {
+  it('never adds a tooth to a step: a tooth planned later is left for a step of its own', () => {
     const c = retooth(withAdded(), (p) => applyPlanItem(p, ['38'], 'extraction', true, tree));
-    const next = syncPlanSteps(c, sp, tree);
-    expect(stageSteps(next, 'p:0').find((x) => x.text === 'Extraction')!.teeth).toEqual(['18', '28', '38']);
-    expect(planOf(next)._steps!.extraction!.teeth).toEqual(['18', '28', '38']);
-    // and again when one is taken off
-    const less = syncPlanSteps(retooth(next, (p) => applyPlanItem(p, ['18'], 'extraction', false, tree)), sp, tree);
-    expect(stageSteps(less, 'p:0').find((x) => x.text === 'Extraction')!.teeth).toEqual(['28', '38']);
-    expect(sug(less)).toEqual([]);
+    expect(syncPlanSteps(c, sp, tree)).toBe(c); // nothing to do at all
+    expect(stageSteps(c, 'p:0').find((x) => x.text === E)!.teeth).toEqual(['18', '28']);
+    expect(sug(c).map((x) => [x.optionId, x.teeth, x.id])).toEqual([['extraction', ['38'], 'extraction@38']]);
   });
 
-  it('does not overwrite teeth the dentist changed on the step', () => {
+  it('takes a tooth off the step when it is no longer planned, and the wording follows', () => {
+    const c = retooth(withAdded(), (p) => applyPlanItem(p, ['18'], 'extraction', false, tree));
+    const next = syncPlanSteps(c, sp, tree);
+    expect(next.steps['0']!.map((x) => x.text)).toEqual(['Extraction: 28']);
+    expect(stageSteps(next, 'p:0')[0]!.teeth).toEqual(['28']);
+    // the record moves to the teeth it has now (the step was open, so it is still remembered)
+    expect(planOf(next)._steps!['extraction@28']).toEqual({ stage: 'p:0', text: 'Extraction: 28', teeth: ['28'] });
+    expect(planOf(next)._steps!['extraction@18,28']).toBeUndefined();
+    expect(sug(next)).toEqual([]);
+  });
+
+  it("keeps the dentist's own wording of a step, and still takes the tooth off it", () => {
+    const c0 = retooth(withAdded(), (p) => applyPlanItem(p, ['18'], 'extraction', false, tree));
+    // only the letters of the wording differ: the chip is still found, but it is no longer exactly what the plan wrote
+    const c = { ...c0, steps: { ...c0.steps, '0': [tag('extraction: 18, 28')] } };
+    const next = syncPlanSteps(c, sp, tree);
+    expect(next.steps['0']!.map((x) => x.text)).toEqual(['extraction: 18, 28']);
+    expect(stepTeethOf(next.journey, markKey('p:0', 'extraction: 18, 28'))).toEqual(['28']);
+  });
+
+  it('keeps teeth the dentist added to the step by hand', () => {
+    const c0 = withAdded();
+    const hand = { ...c0, journey: setStepTeeth(c0.journey, 'p:0', E, ['18', '28', '36']) };
+    const c = retooth(hand, (p) => applyPlanItem(p, ['18'], 'extraction', false, tree));
+    const next = syncPlanSteps(c, sp, tree);
+    expect(stageSteps(next, 'p:0')[0]!.teeth).toEqual(['28', '36']);
+  });
+
+  it('takes the step out when no tooth is left and nothing was done to it; otherwise it stays and is forgotten', () => {
+    const gone = (c: CaseRecord) => retooth(c, (p) => applyPlanItem(p, ['18', '28'], 'extraction', false, tree));
+    const next = syncPlanSteps(gone(withAdded()), sp, tree);
+    expect(next.steps['0']).toEqual([]);
+    expect(planOf(next)._steps!['extraction@18,28']).toBeUndefined();
+    expect(planOf(next)._steps!['crown@16']).toBeDefined();
+    const photo = { ...withAdded() };
+    photo.journey = setStepPhotos(photo.journey, 'p:0', E, [{ id: 'ph1', role: 'during' }]);
+    const kept = syncPlanSteps(gone(photo), sp, tree);
+    expect(kept.steps['0']!.map((x) => x.text)).toEqual([E]);
+    expect(stageSteps(kept, 'p:0')[0]!.teeth).toEqual(['18', '28']);
+    expect(planOf(kept)._steps!['extraction@18,28']).toBeUndefined();
+    // a step with a tooth added by hand is worked on too
+    const hand = { ...withAdded() };
+    hand.journey = setStepTeeth(hand.journey, 'p:0', E, ['18', '28', '36']);
+    expect(syncPlanSteps(gone(hand), sp, tree).steps['0']!.map((x) => x.text)).toEqual([E]);
+  });
+
+  it('never touches a step that is done or skipped: its teeth stay, and the chart forgets it', () => {
+    for (const taps of [1, 2]) {
+      let c = withAdded();
+      for (let i = 0; i < taps; i++) c = { ...c, journey: cycleMark(c.journey, 'p:0', E, 1) };
+      const edits = [
+        (p: ToothPlanData) => applyPlanItem(p, ['18'], 'extraction', false, tree),
+        (p: ToothPlanData) => applyPlanItem(p, ['18', '28'], 'extraction', false, tree),
+        (p: ToothPlanData) => applyPlanItem(p, ['38'], 'extraction', true, tree),
+      ];
+      for (const edit of edits) {
+        const next = syncPlanSteps(retooth(c, edit), sp, tree);
+        expect(next.steps['0']!.map((x) => x.text), `taps ${taps}`).toEqual([E]);
+        expect(stageSteps(next, 'p:0')[0]!.teeth).toEqual(['18', '28']);
+        expect(stageSteps(next, 'p:0')[0]!.status).not.toBe('planned');
+        expect(planOf(next)._steps!['extraction@18,28']).toBeUndefined();
+      }
+    }
+  });
+
+  it('does not overwrite teeth the dentist changed on the step (only a tooth that is no longer planned goes)', () => {
     const edited = { ...withAdded() };
-    edited.journey = setStepTeeth(edited.journey, 'p:0', 'Extraction', ['18']);
+    edited.journey = setStepTeeth(edited.journey, 'p:0', E, ['18']);
     const c = retooth(edited, (p) => applyPlanItem(p, ['38'], 'extraction', true, tree));
     const next = syncPlanSteps(c, sp, tree);
-    expect(stageSteps(next, 'p:0').find((x) => x.text === 'Extraction')!.teeth).toEqual(['18']);
-    expect(planOf(next)._steps!.extraction).toBeDefined(); // still remembered as added from the plan
-  });
-
-  it('drops the memory of an option that is no longer planned, and leaves its step', () => {
-    const c = retooth(withAdded(), (p) => applyPlanItem(p, ['18', '28'], 'extraction', false, tree));
-    const next = syncPlanSteps(c, sp, tree);
-    expect(planOf(next)._steps!.extraction).toBeUndefined();
-    expect(planOf(next)._steps!.crown).toBeDefined();
-    expect(next.steps['0']!.map((x) => x.text)).toEqual(['Extraction']);
-    expect(stageSteps(next, 'p:0')[0]!.teeth).toEqual(['18', '28']);
+    expect(stageSteps(next, 'p:0').find((x) => x.text === E)!.teeth).toEqual(['18']);
+    expect(planOf(next)._steps!['extraction@18,28']).toBeDefined(); // still remembered as added from the plan
   });
 
   it('drops the memory of a step that was deleted or reworded', () => {
     const c = { ...withAdded(), steps: { '0': [tag('Extraction of everything')], '2': [] } };
     const next = syncPlanSteps(c, sp, tree);
     expect(planOf(next)._steps).toBeUndefined();
+    expect(next.steps['0']).toEqual([tag('Extraction of everything')]);
   });
 
   it('forgets dismissed suggestions whose option or teeth are gone', () => {
@@ -485,20 +559,268 @@ describe('syncPlanSteps', () => {
     expect(planOf(c)._stepsDismissed).toEqual(['crown@16']);
   });
 
-  it('clearing the whole chart clears both memories', () => {
+  it('keeps a dismissed suggestion for the teeth no step covers, and a later one for more teeth is a new suggestion', () => {
+    // 11, 21 are in a done step; tooth 16 is planned and its suggestion dismissed
+    const p = plan([['extraction', ['11', '21', '16']]]);
+    const done = cycleMark(setStepTeeth(undefined, 'p:0', 'Extraction', ['11', '21']), 'p:0', 'Extraction', 1);
+    let c = caseOf(p, { steps: { '0': [tag('Extraction')] }, journey: done });
+    expect(sug(c).map((x) => x.id)).toEqual(['extraction@16']);
+    c = dismissPlanStep(c, tree, 'extraction@16');
+    c = syncPlanSteps(c, sp, tree);
+    expect(planOf(c)._stepsDismissed).toEqual(['extraction@16']);
+    expect(planStepItems(c, sp, tree, 'en').map((x) => [x.id, x.dismissed])).toEqual([['extraction@16', true]]);
+    // tooth 26 is planned too: the suggestion is for 16, 26 (a new id), so it is not hidden
+    const more = retooth(c, (q) => applyPlanItem(q, ['26'], 'extraction', true, tree));
+    expect(planStepItems(more, sp, tree, 'en').map((x) => [x.id, x.dismissed])).toEqual([['extraction@16,26', false]]);
+    // and the old dismissal is forgotten the next time the chart is synced
+    expect(planOf(syncPlanSteps(more, sp, tree))._stepsDismissed).toBeUndefined();
+  });
+
+  it('clearing the whole chart clears both memories, and takes out the steps nothing was done to', () => {
     const c = dismissPlanStep(withAdded(), tree, 'crown@16');
     const cleared = syncPlanSteps({ ...c, widgets: { teethPlan: { ...planOf(c), teeth: {} } } }, sp, tree);
     expect(planOf(cleared)._steps).toBeUndefined();
     expect(planOf(cleared)._stepsDismissed).toBeUndefined();
-    expect(cleared.steps['0']).toHaveLength(1); // the steps stay
+    expect(cleared.steps['0']).toEqual([]);
   });
 
   it('writePlanStepCase puts the result into a draft, and removes the journey when it is empty', () => {
     const c = withAdded();
     const draft = structuredClone(c);
-    writePlanStepCase(draft, removePlanStep(c, sp, tree, 'extraction'));
+    writePlanStepCase(draft, removePlanStep(c, sp, tree, 'extraction@18,28'));
     expect(draft.steps['0']).toEqual([]);
-    expect(planOf(draft)._steps!.extraction).toBeUndefined();
+    expect(planOf(draft)._steps!['extraction@18,28']).toBeUndefined();
+  });
+
+  it('reads and syncs the older records filed under the option id alone', () => {
+    const c = caseOf(plan([['extraction', ['18', '28']]]), { steps: { '0': [tag('Extraction')] }, journey: setStepTeeth(undefined, 'p:0', 'Extraction', ['18', '28']) });
+    const old = { ...c, widgets: { teethPlan: { ...planOf(c), _steps: { extraction: { stage: 'p:0', text: 'Extraction', teeth: ['18', '28'] } } } } } as CaseRecord;
+    expect(planStepItems(old, sp, tree, 'en').map((x) => [x.optionId, x.added, x.memoryKey])).toEqual([['extraction', true, 'extraction']]);
+    expect(syncPlanSteps(old, sp, tree)).toBe(old); // nothing to change, nothing rewritten
+    // a tooth is taken off the plan: the step loses it (its wording was not the generated one, so it stays), and the record gets the new key
+    const next = syncPlanSteps(retooth(old, (p) => applyPlanItem(p, ['18'], 'extraction', false, tree)), sp, tree);
+    expect(stageSteps(next, 'p:0')[0]!.teeth).toEqual(['28']);
+    expect(next.steps['0']).toEqual([tag('Extraction')]);
+    expect(planOf(next)._steps).toEqual({ 'extraction@28': { stage: 'p:0', text: 'Extraction', teeth: ['28'] } });
+    // and a tooth planned later is not added to it
+    const later = retooth(old, (p) => applyPlanItem(p, ['38'], 'extraction', true, tree));
+    expect(syncPlanSteps(later, sp, tree)).toBe(later);
+    expect(stageSteps(later, 'p:0')[0]!.teeth).toEqual(['18', '28']);
+  });
+
+  it('renames the step in the language and numbering it was written in', () => {
+    const q = plan([['extraction', ['18', '28']]]);
+    const palmer = (c: CaseRecord) => ({ ...c, widgets: { ...c.widgets, teeth: { formatVersion: 1, system: 'Palmer', dentition: 'permanent', teeth: {} } } }) as CaseRecord;
+    let c = palmer(caseOf(q));
+    c = applyPlanStep(c, sp, tree, planStepItems(c, sp, tree, 'ar')[0]!);
+    expect(c.steps['0']).toEqual([tag('خلع: UR8, UL8')]);
+    const next = syncPlanSteps(retooth(c, (p) => applyPlanItem(p, ['18'], 'extraction', false, tree)), sp, tree);
+    expect(next.steps['0']).toEqual([tag('خلع: UL8')]);
+    expect(stageSteps(next, 'p:0')[0]!.teeth).toEqual(['28']);
+  });
+});
+
+describe('several steps of one treatment, told apart by their teeth', () => {
+  const at = (c: CaseRecord, id = 'p:0') => stageSteps(c, id).map((x) => [x.text, x.status, x.teeth]);
+  const addAll = (c: CaseRecord) => {
+    const open = planStepItems(c, sp, tree, 'en').filter((x) => !x.added);
+    return open.reduce((acc, s) => applyPlanStep(acc, sp, tree, s), c);
+  };
+  const plan44 = (over: Partial<CaseRecord> = {}) => addAll(caseOf(plan([['extraction', ['45', '44']]]), over));
+  const planMore = (c: CaseRecord, teeth: string[]) => ({ ...c, widgets: { ...c.widgets, teethPlan: applyPlanItem(planOf(c), teeth, 'extraction', true, tree) } });
+
+  it('teeth chosen together make one step; a tooth planned later makes its own, and the first one is unchanged', () => {
+    const first = plan44();
+    expect(at(first)).toEqual([['Extraction: 45, 44', 'planned', ['45', '44']]]);
+    const later = planMore(first, ['16']);
+    // the plan chart's commit runs the sync: it adds nothing
+    const synced = syncPlanSteps(later, sp, tree);
+    expect(at(synced)).toEqual([['Extraction: 45, 44', 'planned', ['45', '44']]]);
+    const items = planStepItems(synced, sp, tree, 'en');
+    expect(items.map((x) => [x.added, x.teeth, x.teethText])).toEqual([[true, ['45', '44'], '45, 44'], [false, ['16'], '16']]);
+    const second = applyPlanStep(synced, sp, tree, items.find((x) => !x.added)!);
+    expect(at(second)).toEqual([['Extraction: 45, 44', 'planned', ['45', '44']], ['Extraction: 16', 'planned', ['16']]]);
+    expect(Object.keys(planOf(second)._steps!)).toEqual(['extraction@45,44', 'extraction@16']);
+    // both are shown as added, each with its own key and teeth; nothing is left to suggest
+    const shown = planStepItems(second, sp, tree, 'en');
+    expect(shown.map((x) => [x.added, x.teethText, x.memoryKey])).toEqual([[true, '45, 44', 'extraction@45,44'], [true, '16', 'extraction@16']]);
+  });
+
+  it('ticking the first finishes 44 and 45 and leaves 16 planned', () => {
+    // another step of the stage comes first, so the step of 16 is not the one being done next
+    const synced = syncPlanSteps(planMore(plan44({ steps: { '0': [tag('Scaling')] } }), ['16']), sp, tree);
+    const second = applyPlanStep(synced, sp, tree, planStepItems(synced, sp, tree, 'en').find((x) => !x.added)!);
+    const ticked = { ...second, journey: cycleMark(second.journey, 'p:0', 'Extraction: 45, 44', 1) };
+    const states = Object.fromEntries(toothJourney(ticked, deriveJourney(ticked, sp), tree).teeth.map((t) => [t.fdi, t.state]));
+    expect(states).toEqual({ 16: 'planned', 44: 'done', 45: 'done' });
+    // when nothing else is first in the stage, 16's step is the one being done next ("now"): never finished
+    const bare = syncPlanSteps(planMore(plan44(), ['16']), sp, tree);
+    const both = applyPlanStep(bare, sp, tree, planStepItems(bare, sp, tree, 'en').find((x) => !x.added)!);
+    const tickedBare = { ...both, journey: cycleMark(both.journey, 'p:0', 'Extraction: 45, 44', 1) };
+    expect(toothJourney(tickedBare, deriveJourney(tickedBare, sp), tree).teeth.find((t) => t.fdi === '16')!.state).toBe('now');
+    // a plan change afterwards forgets the ticked step's record, and leaves both steps as they are
+    const after = syncPlanSteps(planMore(ticked, ['26']), sp, tree);
+    expect(Object.keys(planOf(after)._steps!)).toEqual(['extraction@16']);
+    expect(at(after).map((x) => x[2])).toEqual([[], ['45', '44'], ['16']]);
+  });
+
+  it('un-planning 45 turns the open step into "Extraction: 44"', () => {
+    const second = addAll(syncPlanSteps(planMore(plan44(), ['16']), sp, tree));
+    const less = syncPlanSteps({ ...second, widgets: { ...second.widgets, teethPlan: applyPlanItem(planOf(second), ['45'], 'extraction', false, tree) } }, sp, tree);
+    expect(at(less)).toEqual([['Extraction: 44', 'planned', ['44']], ['Extraction: 16', 'planned', ['16']]]);
+    expect(Object.keys(planOf(less)._steps!)).toEqual(['extraction@44', 'extraction@16']);
+  });
+
+  it('the older records and the new ones live side by side', () => {
+    const c = caseOf(plan([['extraction', ['45', '44']]]), { steps: { '0': [tag('Extraction')] }, journey: setStepTeeth(undefined, 'p:0', 'Extraction', ['45', '44']) });
+    const old = { ...c, widgets: { teethPlan: { ...planOf(c), _steps: { extraction: { stage: 'p:0', text: 'Extraction', teeth: ['45', '44'] } } } } } as CaseRecord;
+    const more = addAll(planMore(old, ['16']));
+    expect(at(more)).toEqual([['Extraction', 'planned', ['45', '44']], ['Extraction: 16', 'planned', ['16']]]);
+    expect(Object.keys(planOf(more)._steps!)).toEqual(['extraction', 'extraction@16']);
+    expect(planStepItems(more, sp, tree, 'en').map((x) => x.memoryKey)).toEqual(['extraction', 'extraction@16']);
+  });
+
+  it('keeps at most 120 records (the newest), when read and when written', () => {
+    const all = ['11', '12', '13', '14', '15', '16', '17', '18', '21', '22', '23', '24', '25', '26', '27', '28'];
+    const keys: string[] = [];
+    for (const a of all) {
+      keys.push(`extraction@${a}`);
+      for (const b of all) if (a < b) keys.push(`extraction@${a},${b}`);
+    }
+    expect(keys.length).toBeGreaterThan(125);
+    const raw = Object.fromEntries(keys.map((k, i) => [k, { stage: 'p:0', text: `T${i}`, teeth: [] }]));
+    const read = parseToothPlan({ formatVersion: 1, teeth: {}, _steps: raw }, tree)._steps!;
+    expect(Object.keys(read)).toHaveLength(120);
+    expect(Object.keys(read)[119]).toBe(keys[keys.length - 1]);
+    expect(Object.keys(read)[0]).toBe(keys[keys.length - 120]);
+    const planned = plan([['extraction', ['44']]]);
+    const full = caseOf(planned, { widgets: { teethPlan: { ...planned, _steps: read } } as never });
+    const more = applyPlanStep(full, sp, tree, planStepItems(full, sp, tree, 'en')[0]!);
+    expect(Object.keys(planOf(more)._steps!)).toHaveLength(120);
+    expect(Object.keys(planOf(more)._steps!).pop()).toBe('extraction@44');
+  });
+
+  it('refuses keys that are not an option, or an option with teeth', () => {
+    const raw = {
+      'extraction@44': { stage: 'p:0', text: 'A', teeth: [] },
+      'extraction@4': { stage: 'p:0', text: 'B', teeth: [] },
+      'extraction@44@45': { stage: 'p:0', text: 'C', teeth: [] },
+      '@44': { stage: 'p:0', text: 'D', teeth: [] },
+      'bad key@44': { stage: 'p:0', text: 'E', teeth: [] },
+    };
+    expect(Object.keys(parseToothPlan({ formatVersion: 1, teeth: {}, _steps: raw }, tree)._steps!)).toEqual(['extraction@44']);
+  });
+});
+
+describe('a step that is ticked or skipped is closed: history, never joined by a tooth planned later', () => {
+  const retooth = (c: CaseRecord, f: (p: ToothPlanData) => ToothPlanData) => ({ ...c, widgets: { ...c.widgets, teethPlan: f(planOf(c)) } });
+  const states = (c: CaseRecord) => Object.fromEntries(toothJourney(c, deriveJourney(c, sp), tree).teeth.map((t) => [t.fdi, t.state]));
+  /** The owner's case: "Extraction" was ticked for 11, 21, 22 (the chart remembers it, the older way), "Scaling" is still to do, and tooth 16 gets planned. */
+  const ownersCase = (taps: 1 | 2) => {
+    const p = plan([['extraction', ['11', '21', '22']]]);
+    let journey = setStepTeeth(undefined, 'p:0', 'Extraction', ['11', '21', '22']);
+    for (let i = 0; i < taps; i++) journey = cycleMark(journey, 'p:0', 'Extraction', 1);
+    const c = caseOf(p, { steps: { '0': [tag('Scaling'), tag('Extraction')] }, journey });
+    const remembered = { ...c, widgets: { teethPlan: { ...p, _steps: { extraction: { stage: 'p:0', text: 'Extraction', teeth: ['11', '21', '22'] } } } } } as CaseRecord;
+    return retooth(remembered, (q) => applyPlanItem(q, ['16'], 'extraction', true, tree));
+  };
+
+  for (const [name, taps] of [['done', 1], ['skipped', 2]] as const) {
+    it(`${name}: the step keeps its teeth, tooth 16 is only planned, and it gets its own open step`, () => {
+      const planned = ownersCase(taps);
+      // the plan chart's commit: the closed step is left exactly as it is, and forgotten
+      const synced = syncPlanSteps(planned, sp, tree);
+      expect(stageSteps(synced, 'p:0').map((x) => [x.text, x.status, x.teeth])).toEqual([['Scaling', 'planned', []], ['Extraction', name === 'done' ? 'done' : 'skipped', ['11', '21', '22']]]);
+      expect(planOf(synced)._steps).toBeUndefined();
+      // the suggestion is for tooth 16 only
+      const [s] = planStepSuggestions(synced, sp, tree, 'en');
+      expect([s!.teeth, s!.teethText, s!.id]).toEqual([['16'], '16', 'extraction@16']);
+      expect(states(synced)[16]).toBe('planned');
+      // adding it makes a new open step linked to 16 alone; the ticked one is untouched
+      const added = applyPlanStep(synced, sp, tree, s!);
+      expect(stageSteps(added, 'p:0').map((x) => [x.text, x.status, x.teeth])).toEqual([
+        ['Scaling', 'planned', []],
+        ['Extraction', name === 'done' ? 'done' : 'skipped', ['11', '21', '22']],
+        ['Extraction: 16', 'planned', ['16']],
+      ]);
+      expect(planOf(added)._steps).toEqual({ 'extraction@16': { stage: 'p:0', text: 'Extraction: 16', teeth: ['16'] } });
+      const after = states(added);
+      expect(after[16]).toBe('planned');
+      if (name === 'done') expect([after[11], after[21], after[22]]).toEqual(['done', 'done', 'done']);
+      // nothing is left to suggest, and the new step shows as added
+      expect(planStepSuggestions(added, sp, tree, 'en')).toEqual([]);
+      expect(planStepItems(added, sp, tree, 'en').map((x) => [x.added, x.teethText])).toEqual([[true, '16']]);
+    });
+
+    it(`${name}: applying the suggestion without the chart's commit having run first gives the same result`, () => {
+      const planned = ownersCase(taps);
+      const [s] = planStepSuggestions(planned, sp, tree, 'en');
+      expect(s!.teeth).toEqual(['16']);
+      const added = applyPlanStep(planned, sp, tree, s!);
+      expect(stageSteps(added, 'p:0')[1]!.teeth).toEqual(['11', '21', '22']);
+      expect(stageSteps(added, 'p:0')[2]).toMatchObject({ text: 'Extraction: 16', status: 'planned', teeth: ['16'] });
+    });
+  }
+
+  it('a step of the same wording that is closed is never reused: the wording gets a counter, each time, and stays unique', () => {
+    const p = plan([['extraction', ['16']]]);
+    let journey = setStepTeeth(undefined, 'p:0', 'Extraction: 16', []);
+    journey = cycleMark(journey, 'p:0', 'Extraction: 16', 1);
+    let c = caseOf(p, { steps: { '0': [tag('Extraction: 16')] }, journey });
+    // 16 is held by no step (the closed step has no teeth linked), so it is offered; the plain wording is closed
+    const first = applyPlanStep(c, sp, tree, planStepSuggestions(c, sp, tree, 'en')[0]!, 'p:0'); // the stage is named: a stage with only closed steps is not suggested
+    expect(first.steps['0']!.map((x) => x.text)).toEqual(['Extraction: 16', 'Extraction: 16 (2)']);
+    // tick that one too, forget its link, and ask again: the next counter
+    let j2 = cycleMark(first.journey, 'p:0', 'Extraction: 16 (2)', 1);
+    j2 = setStepTeeth(j2, 'p:0', 'Extraction: 16 (2)', []);
+    c = { ...first, journey: j2, widgets: { teethPlan: { ...planOf(first), _steps: undefined } } } as CaseRecord;
+    const second = applyPlanStep(c, sp, tree, planStepSuggestions(c, sp, tree, 'en')[0]!, 'p:0');
+    expect(second.steps['0']!.map((x) => x.text)).toEqual(['Extraction: 16', 'Extraction: 16 (2)', 'Extraction: 16 (3)']);
+    expect(new Set(second.steps['0']!.map((x) => x.text.toLowerCase())).size).toBe(3);
+    expect(stageSteps(second, 'p:0').map((x) => x.status)).toEqual(['done', 'done', 'planned']);
+  });
+
+  it('an open step with the same wording is the same step (reused), a closed one is not', () => {
+    const p = plan([['extraction', ['16']]]);
+    const open = caseOf(p, { steps: { '0': [tag('extraction: 16')] } });
+    const same = applyPlanStep(open, sp, tree, planStepSuggestions(open, sp, tree, 'en')[0]!);
+    expect(same.steps['0']).toEqual([tag('extraction: 16')]);
+    expect(stageSteps(same, 'p:0')[0]!.teeth).toEqual(['16']);
+  });
+
+  it('words the step with its teeth in the language and the numbering of the case', () => {
+    const p = plan([['extraction', ['18', '28']], ['crown.zirconia', ['16']]]);
+    const withSystem = (system: string) => caseOf(p, { widgets: { teethPlan: p, teeth: { formatVersion: 1, system, dentition: 'permanent', teeth: {} } } });
+    const wordings = (c: CaseRecord, lang: 'en' | 'ar') => {
+      const items = planStepItems(c, sp, tree, lang);
+      const next = items.reduce((acc, x) => applyPlanStep(acc, sp, tree, x), c);
+      return Object.values(next.steps).flat().map((x) => x.text).sort();
+    };
+    expect(wordings(withSystem('FDI'), 'en')).toEqual(['Crown · zirconia: 16', 'Extraction: 18, 28']);
+    expect(wordings(withSystem('Universal'), 'en')).toEqual(['Crown · zirconia: 3', 'Extraction: 1, 16']);
+    expect(wordings(withSystem('Palmer'), 'en')).toEqual(['Crown · zirconia: UR6', 'Extraction: UR8, UL8']);
+    expect(wordings(withSystem('FDI'), 'ar')).toEqual(['تاج · زركون: 16', 'خلع: 18, 28']);
+  });
+
+  it('a step the dentist wrote himself for some of the teeth covers them: the suggestion is for the others only', () => {
+    const p = plan([['extraction', ['18', '28', '38']]]);
+    const c = caseOf(p, { steps: { '0': [tag('Extraction of the wisdom teeth')] }, journey: setStepTeeth(undefined, 'p:0', 'Extraction of the wisdom teeth', ['18', '28']) });
+    const [s] = planStepSuggestions(c, sp, tree, 'en');
+    expect([s!.teeth, s!.teethText, s!.id]).toEqual([['38'], '38', 'extraction@38']);
+    const next = applyPlanStep(c, sp, tree, s!);
+    expect(stageSteps(next, 'p:0').map((x) => [x.text, x.teeth])).toEqual([['Extraction of the wisdom teeth', ['18', '28']], ['Extraction: 38', ['38']]]);
+  });
+
+  it('one editor update, one undo: nothing here needs more than one write (the functions are pure and return one case)', () => {
+    const planned = ownersCase(1);
+    const [s] = planStepSuggestions(planned, sp, tree, 'en');
+    const snapshot = JSON.stringify(planned);
+    const added = applyPlanStep(planned, sp, tree, s!);
+    expect(JSON.stringify(planned)).toBe(snapshot); // the input is never changed
+    const draft = structuredClone(planned);
+    writePlanStepCase(draft, applyPlanStep(draft, sp, tree, s!));
+    expect(draft.steps).toEqual(added.steps);
+    expect(draft.journey).toEqual(added.journey);
   });
 });
 
@@ -507,16 +829,16 @@ describe('copies and unknown keys', () => {
     const p = plan([['extraction', ['18']]]);
     let c = caseOf(p);
     c = applyPlanStep(c, sp, tree, sug(c)[0]!);
-    c.journey = cycleMark(c.journey, 'p:0', 'Extraction', 5);
+    c.journey = cycleMark(c.journey, 'p:0', 'Extraction: 18', 5);
     // what repo.duplicateCase does: widgets and steps cloned whole, the journey through journeyForCopy
     const copy: CaseRecord = { ...structuredClone(c), widgets: structuredClone(c.widgets) };
     writeJourney(copy, journeyForCopy(c.journey));
-    expect(planOf(copy)._steps!.extraction).toEqual({ stage: 'p:0', text: 'Extraction', teeth: ['18'] });
+    expect(planOf(copy)._steps!['extraction@18']).toEqual({ stage: 'p:0', text: 'Extraction: 18', teeth: ['18'] });
     const step = deriveJourney(copy, sp).stages[0]!.steps[0]!;
-    expect([step.text, step.status, step.teeth]).toEqual(['Extraction', 'planned', ['18']]);
+    expect([step.text, step.status, step.teeth]).toEqual(['Extraction: 18', 'planned', ['18']]);
     expect(planStepItems(copy, sp, tree, 'en')[0]!.added).toBe(true);
     // and the copy can still take it out
-    expect(removePlanStep(copy, sp, tree, 'extraction').steps['0']).toEqual([]);
+    expect(removePlanStep(copy, sp, tree, 'extraction@18').steps['0']).toEqual([]);
   });
 
   it('every function lets unknown top-level keys of the chart data through untouched', () => {
@@ -533,7 +855,7 @@ describe('copies and unknown keys', () => {
     c = restorePlanStep(c, tree, 'crown@16');
     check(c);
     check(syncPlanSteps({ ...c, widgets: { teethPlan: applyPlanItem(planOf(c), ['38'], 'extraction', true, tree) } }, sp, tree));
-    check(removePlanStep(c, sp, tree, 'extraction'));
+    check(removePlanStep(c, sp, tree, 'extraction@18,28'));
   });
 
   it('reads a damaged memory without throwing', () => {
