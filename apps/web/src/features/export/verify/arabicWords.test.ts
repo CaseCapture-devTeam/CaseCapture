@@ -146,3 +146,30 @@ describe('Arabic decks with a started treatment journey: no English word of the 
     expect(section).not.toMatch(/\b(Done|Now|Next|Skipped|with|journey)\b/i);
   });
 });
+
+describe('Arabic decks with a Treatment team: no English word of the app', () => {
+  it('draws the team slides and the web section in Arabic only (the dentist\'s own words aside)', async () => {
+    const words = englishUiWords();
+    expect(words).toEqual(expect.arrayContaining(['Treatment team', 'Lead dentist', 'Colleague']));
+    const bad: string[] = [];
+    for (const id of BUILT_IN_ORDER) {
+      const f = deckFixture({ lang: 'ar', specialty: id, journey: { stages: 6, steps: 3 }, team: 9 });
+      const rec = makeRecorder();
+      buildDeck(f.ctx, rec);
+      const isTeam = (sl: (typeof rec.slides)[number]) => sl._ops.some((op: unknown[]) => op[0] === 'text' && String(op[1]).startsWith(deckLabels('ar').teamTitle));
+      const texts = deckTexts({ ...rec, slides: rec.slides.filter(isTeam) });
+      expect(rec.slides.filter(isTeam), id).toHaveLength(2);
+      expect(texts.length, id).toBeGreaterThan(20);
+      for (const t of texts) {
+        const plain = t.replace(/^[•\s]+/, '').trim().toLowerCase();
+        for (const w of words) if (plain === w.toLowerCase() || plain.startsWith(w.toLowerCase() + ' (')) bad.push(`${id}: "${t}" is the English label "${w}"`);
+        if (/\bDr\.? |\bDr$|\bmore\b|\bColleague\b|\bLead\b/i.test(t)) bad.push(`${id}: "${t}" has an English team word`);
+      }
+    }
+    expect(bad).toEqual([]);
+    const html = await buildInteractiveHtml(deckFixture({ lang: 'ar', journey: { stages: 4, steps: 3 }, team: 4 }).ctx);
+    const section = new DOMParser().parseFromString(html, 'text/html').querySelector('section.team')!.textContent ?? '';
+    expect(section).toContain(deckLabels('ar').teamTitle);
+    expect(section).not.toMatch(/\b(Treatment|team|Colleague|Lead|dentist|Dr)\b/);
+  });
+});

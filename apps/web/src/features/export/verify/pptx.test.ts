@@ -226,3 +226,63 @@ describe.each(['en', 'ar'] as const)('PowerPoint export: the treatment journey (
     expect(titles).toEqual([`${words.journeyTitle} (1/2)`, `${words.journeyTitle} (2/2)`]);
   });
 });
+
+describe.each(['en', 'ar'] as const)('PowerPoint export: the Treatment team (%s)', (lang) => {
+  const words = deckLabels(lang);
+  const slideTexts = async (zip: JSZip) => {
+    const out: { name: string; xml: string; text: string[] }[] = [];
+    for (const n of parts(zip, /^ppt\/slides\/slide\d+\.xml$/)) {
+      const xml = await zip.file(n)!.async('string');
+      out.push({ name: n, xml, text: Array.from(xml.matchAll(/<a:t>([^<]*)<\/a:t>/g)).map((m) => m[1]!) });
+    }
+    return out;
+  };
+  const num = (s: { name: string }) => Number(s.name.match(/\d+/)![0]);
+
+  it('adds a team slide right after the journey: the names, the role words, the specialty, the stage chips and the initials', async () => {
+    const { zip } = await buildPptx({ lang, journey: { stages: 4, steps: 3 }, team: 4 });
+    const slides = (await slideTexts(zip)).sort((a, b) => num(a) - num(b));
+    const team = slides.filter((s) => s.text.includes(words.teamTitle));
+    expect(team).toHaveLength(1);
+    const text = team[0]!.text.join('|');
+    const names = lang === 'ar' ? ['د. سارة عادل', 'د. منى حسن', 'د. عمر خالد', 'د. ليلى نور'] : ['Dr Sara Adel', 'Dr Mona Hassan', 'Dr Omar Khaled', 'Dr Laila Nour'];
+    for (const n of names) expect(text, n).toContain(n);
+    expect(text).toContain(words.teamLead);
+    expect(text).toContain(words.teamColleague);
+    expect(text).toContain(lang === 'ar' ? 'مرحلة 2' : 'Phase 2');
+    expect(text).toContain(lang === 'ar' ? 'سع' : 'SA');
+    // the lead comes before the viewer
+    expect(text.indexOf(names[0]!)).toBeLessThan(text.indexOf(names[3]!));
+    // avatars are discs, chips are rounded boxes
+    expect((team[0]!.xml.match(/prst="ellipse"/g) ?? []).length).toBe(4);
+    expect(team[0]!.xml).toContain('prst="roundRect"');
+    // right after the journey slide
+    const journey = slides.find((s) => s.text.includes(words.journeyTitle))!;
+    expect(slides[slides.indexOf(journey) + 1]).toBe(team[0]);
+  });
+
+  it('adds nothing for a case that is not shared, and one slide for a shared one', async () => {
+    const plain = await slideTexts((await buildPptx({ lang, journey: { stages: 4, steps: 3 } })).zip);
+    expect(plain.some((s) => s.text.includes(words.teamTitle))).toBe(false);
+    const shared = await slideTexts((await buildPptx({ lang, journey: { stages: 4, steps: 3 }, team: 3 })).zip);
+    expect(shared.length).toBe(plain.length + 1);
+  });
+
+  it('splits nine dentists over two slides with part numbers', async () => {
+    const { zip } = await buildPptx({ lang, journey: { stages: 4, steps: 3 }, team: 9 });
+    const titles = (await slideTexts(zip)).flatMap((s) => s.text).filter((t) => t.startsWith(words.teamTitle));
+    expect(titles).toEqual([`${words.teamTitle} (1/2)`, `${words.teamTitle} (2/2)`]);
+  });
+
+  it('mirrors in an Arabic deck: every paragraph right to left, the first avatar on the right', async () => {
+    const { zip } = await buildPptx({ lang, journey: { stages: 4, steps: 3 }, team: 3 });
+    const slide = (await slideTexts(zip)).find((s) => s.text.includes(words.teamTitle))!;
+    const doc = parse(slide.xml, slide.name);
+    const rtl = Array.from(doc.getElementsByTagName('a:pPr')).map((p) => p.getAttribute('rtl'));
+    expect(rtl.every((v) => (lang === 'ar' ? v === '1' : v !== '1'))).toBe(true);
+    const disc = Array.from(doc.getElementsByTagName('p:sp')).find((sp) => sp.getElementsByTagName('a:prstGeom')[0]?.getAttribute('prst') === 'ellipse')!;
+    const x = Number(disc.getElementsByTagName('a:off')[0]!.getAttribute('x'));
+    if (lang === 'ar') expect(x).toBeGreaterThan(12192000 / 2);
+    else expect(x).toBeLessThan(12192000 / 2);
+  });
+});

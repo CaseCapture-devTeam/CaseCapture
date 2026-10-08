@@ -2,6 +2,7 @@ import type { CaseJourney, CaseRecord, PhotoRecord } from '@/domain/types';
 import { STASH_PREFIX } from '@/features/drive/bookkeeping';
 import { db } from '@/storage/db';
 import { isEmptyJourney } from '@/features/cases/journey';
+import { creditKey, type CreditRow } from '@/features/team/credit';
 import type { GeneratedFile } from './generate';
 import type { StoryFile } from './stories/makeStories';
 
@@ -100,14 +101,18 @@ function hash(text: string): string {
 /**
  * A fingerprint of everything that decides what an export contains (the case's content and its photos), but NOT the bookkeeping an
  * export itself writes (exported/shared stamps, charge, sync): the files are not "old" just because they were made.
+ *
+ * `team` is the treatment-team credit the files carry (see `creditKey`): it counts ONLY when the slide is shown (a colleague joining, leaving or changing
+ * role makes the files old, but a case that is not shared, or whose team slide is unticked, has exactly the fingerprint it always had).
  */
-export function fingerprintOf(c: CaseRecord, photos: readonly PhotoRecord[] = []): string {
+export function fingerprintOf(c: CaseRecord, photos: readonly PhotoRecord[] = [], team?: readonly CreditRow[]): string {
   const { teeth: _teeth, ...inFiles } = c.journey ?? { v: 1 as const };
   void _teeth;
   const journeyInFiles = c.journey && !isEmptyJourney(inFiles as CaseJourney) ? inFiles : undefined;
   // The patient's phone number is for the chat only: no file shows it, so changing it does not make the files 'old'.
   const { phone: _phone, ...patientInFiles } = c.patient;
   void _phone;
+  const teamKey = c.slides.hidden.includes('team') ? '' : creditKey(team);
   const content = {
     patient: patientInFiles,
     doctor: c.doctor,
@@ -129,6 +134,7 @@ export function fingerprintOf(c: CaseRecord, photos: readonly PhotoRecord[] = []
     // Only when the case has one: a case without a journey gets exactly the fingerprint it always had (its old files are not 'old' because of a new field).
     // The teeth of a step are for the patient page only: no file shows them, so choosing them does not make the files 'old'.
     ...(journeyInFiles ? { journey: journeyInFiles } : {}),
+    ...(teamKey ? { team: teamKey } : {}),
   };
   const pics = photos
     // Not the picture's size or its "pending" flag: finishing the download of a Google Drive photo changes those without being an edit.

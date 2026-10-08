@@ -21,6 +21,7 @@ import { isApiError } from '@/features/auth/api';
 import { teamApi, isGone, isOffline, type TeamApi } from '../api';
 import { caseFromBody, parseSharedBody, specialtyOf, type SharedBody } from '../body';
 import { getCaseRow, getPhotoRow, patchCaseRow, putPhotoRow } from '../cache';
+import { membersFromRoster } from '../creditRoster';
 import { exportRefFor, openBytes } from '../crypto';
 import { importTeamKey, ledCaseOf, teamKeyText } from '../keys';
 
@@ -34,6 +35,7 @@ import { importTeamKey, ledCaseOf, teamKeyText } from '../keys';
  *  - the charge is a normal `export` charge whose reference is `exportRefFor(teamCaseId)` passed explicitly (never the case's `syncId`), the "photos were
  *    replaced" guard is off (the pictures are the lead's, not the colleague's), and it is remembered in the cached case row so a re-export inside the
  *    free window costs nothing;
+ *  - the files carry the "Treatment team" credit (from the roster this device keeps for the case);
  *  - no "case exported" usage event: that would create a fingerprint for a case that is not theirs (the `team_export` event counts it instead).
  */
 
@@ -162,8 +164,12 @@ export async function exportSharedCase(teamCaseId: string, formats: readonly Out
       const licence = useSession.getState().licence;
       const settings = useSettings.getState();
       const features = combineFeatures(licence?.globalFeatures, useAppConfig.getState().config?.globalFeatures);
+      // The "Treatment team" credit, on by default: the people of the shared case as this device last saw them (its cached roster; no network, and a missing
+      // roster just means no credit). The lead's own switch is not here: the colleague's files follow the colleague's own slide list.
+      const team = await membersFromRoster(row?.roster, key);
       const { files, errors, stories } = await (deps.generate ?? generateFiles)(c, sp, photos, {
         formats: [...formats],
+        team,
         journey: features.journey,
         brand: licence?.features?.branding === false ? undefined : { clinic: settings.clinic, logoDataUrl: settings.logoDataUrl },
         watermark: licence?.features?.watermark ? watermarkFor(doc, c.output.lang) : null,

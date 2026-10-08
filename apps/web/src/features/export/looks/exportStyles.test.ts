@@ -272,3 +272,48 @@ describe('the journey marks are readable on every look', () => {
     }
   });
 });
+
+/* ------------------------------------------------------------------ the Treatment team slide */
+
+function teamPairs(C: DeckTheme, D: DeckDesign): Pair[] {
+  const col = (v: string) => ((C as unknown as Record<string, string>)[v] ?? v) as string;
+  const bg = col(D.bg);
+  const T = tokens(C);
+  return [
+    ...[0, 1, 2, 3, 4, 5, 6, 7].flatMap((k) => {
+      const m = markColors(C, bg, k);
+      return [
+        [`avatar ${k + 1} on its card`, m.fill, C.soft, UI_CONTRAST],
+        [`initials on avatar ${k + 1}`, m.tick, m.fill, TEXT_CONTRAST],
+        [`stage chip outline ${k + 1} on its card`, m.fill, C.soft, UI_CONTRAST],
+        [`stage chip outline ${k + 1} on the chip`, m.fill, bg, UI_CONTRAST],
+      ] as Pair[];
+    }),
+    ['name on the card', C.ink, C.soft, TEXT_CONTRAST],
+    ['specialty and role on the card', T.body, C.soft, TEXT_CONTRAST],
+    ['stage title on its chip', T.body, bg, TEXT_CONTRAST],
+    ['"+N more" on its chip', C.muted, bg, TEXT_CONTRAST],
+  ];
+}
+
+describe('the Treatment team slide is readable on every look', () => {
+  it.each([
+    ['dark studio', DARK_THEME, DARK_DESIGN],
+    ['journal', JOURNAL_THEME, JOURNAL_DESIGN],
+    ['patient-friendly', PATIENT_THEME, PATIENT_DESIGN],
+  ] as const)('%s deck', (_n, C, D) => {
+    expect(fails(teamPairs(C, D))).toEqual([]);
+  });
+
+  it.each(Object.entries(LOGOS))('clinic brand from a %s logo', (_name, palette) => {
+    expect(fails(teamPairs(brandTheme(palette), BRAND_DESIGN))).toEqual([]);
+  });
+
+  it('the web page avatar (initials on the accent) reads on every page style', () => {
+    for (const W of [DARK_WEB, JOURNAL_WEB, PATIENT_WEB, ...Object.values(ISTYLES)] as WebStyle[]) {
+      const on = bestOn(W.a, [W.ona ?? 'FFFFFF', W.bg, 'FFFFFF', '000000']);
+      expect(contrastRatio(on, W.a), `${W.name ?? ''} initials`).toBeGreaterThanOrEqual(UI_CONTRAST);
+      expect(contrastRatio(W.ink, W.bg), `${W.name ?? ''} role line`).toBeGreaterThanOrEqual(TEXT_CONTRAST);
+    }
+  });
+});

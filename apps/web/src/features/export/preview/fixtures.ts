@@ -1,6 +1,7 @@
 /** Test fixtures: a believable filled-in case for any built-in specialty (never imported by app code). */
 import { justifyKey, type CaseRecord, type PhotoRecord } from '@/domain/types';
 import { getSpecialty } from '@/app/stores';
+import type { CreditMember } from '@/features/team/credit';
 import { blankCase } from '@/features/cases/repo';
 import { addStage, addStepPhoto, cycleMark, setAddedSteps, setOwner } from '@/features/cases/journey';
 import { deckPhotoCats, type Specialty } from '@/features/specialties/catalog';
@@ -282,6 +283,24 @@ export function journeyCase(specialtyId: string, o: JourneyFixtureOptions = {}):
   }
   f.c.journey = j;
   return f;
+}
+
+/* ---------------------------------------------------------------- a shared case's team */
+
+/**
+ * The people of a shared case, for the "Treatment team" slide in tests and previews: the lead first, then colleagues who edit (each owns one stage of
+ * `journeyCase`: `p:1`, `x:added0`, `p:2`, round again), and, from four people up, a viewer last. `count` includes the lead.
+ */
+export function sampleTeam(count: number, o: { lang?: 'en' | 'ar' } = {}): CreditMember[] {
+  const ar = o.lang === 'ar';
+  const names = ar ? ['سارة عادل', 'منى حسن', 'عمر خالد', 'ليلى نور', 'كريم سامي', 'هنا فتحي', 'طارق عزيز', 'دينا علي'] : ['Sara Adel', 'Mona Hassan', 'Omar Khaled', 'Laila Nour', 'Karim Samy', 'Hana Fathy', 'Tarek Aziz', 'Dina Ali'];
+  const stages = ['p:1', 'x:added0', 'p:2'];
+  const specialties = [{ en: 'Orthodontics', ar: 'تقويم الأسنان' }, { en: 'Endodontics', ar: 'علاج الجذور' }];
+  return Array.from({ length: Math.max(1, count) }, (_, i): CreditMember => {
+    const name = i < names.length ? names[i]! : `${names[i % names.length]!} ${Math.floor(i / names.length) + 1}`;
+    const role = i === 0 ? 'lead' : count >= 4 && i === count - 1 ? 'viewer' : 'contributor';
+    return { name, role, ...(i < specialties.length ? { specialty: specialties[i] } : {}), ...(role === 'contributor' ? { stageIds: [stages[(i - 1) % stages.length]!] } : {}) };
+  });
 }
 
 /* ---------------------------------------------------------------- a case with photos put on its steps */

@@ -11,6 +11,7 @@ import { slidePlan, type SlideEntry } from '../slidePlan';
 import { planDisplayRows } from '../planRows';
 import { fillLabel, presetAr } from '../labels';
 import { CHIP_DASH, CHIP_SEP, JOURNEY_COLS, JOURNEY_FS, JOURNEY_TOP, STEPS_TABLE, planJourney, planSteps, type JourneyRow, type MarkKind } from '../journeyPlan';
+import { TEAM_COLS, TEAM_FS, TEAM_MARGIN, TEAM_TOP, planTeam } from '../teamPlan';
 import { JP_BOX, JP_COLS, planJourneyPhotos, planStepGallery } from '../journeyPhotoPlan';
 import { madeWithHost } from '../madeWith';
 import { pageTitle, renderWidgetSlide, widgetPages } from '@/features/specialties/widgets/slides';
@@ -760,6 +761,48 @@ function journeySlides(ctx: DeckContext, t: Target, title: string) {
   }
 }
 
+/* ---------- treatment team ---------- */
+
+/**
+ * The treatment team: one card per dentist (the lead first), each with a round avatar of initials, the name, "specialty · role" and the titles of the
+ * stages they edit as small chips. Sizes, the split over slides and the cutting of long chip lists are decided in `teamPlan.ts` (the slide plan asks the
+ * same function how many slides there are). A right-to-left deck mirrors every row.
+ */
+function teamSlides(ctx: DeckContext, t: Target, title: string) {
+  const { C } = ctx;
+  const T = tk(ctx);
+  const bg = slideBg(ctx);
+  const align = isAr(ctx) ? 'right' : 'left';
+  const cols = TEAM_COLS;
+  let n = 0;
+  for (const page of planTeam(ctx)) {
+    const s = baseSlide(ctx, t);
+    header(ctx, s, title + (page.count > 1 ? ` (${page.index}/${page.count})` : ''));
+    const d = Math.min(0.62, page.cardH - 0.2);
+    page.rows.forEach((row, r) => {
+      const top = TEAM_TOP + r * page.rowH;
+      const i = n + r;
+      s.addShape('roundRect', { x: TEAM_MARGIN, y: top, w: W - 2 * TEAM_MARGIN, h: page.cardH, rectRadius: 0.1, fill: { color: C.soft }, line: { color: C.soft, width: 0.5 } });
+      // the avatar: the person's initials on a disc that stands out from the card (the same colours as the journey's marks)
+      const { fill, tick } = markColors(C, bg, i);
+      s.addShape('ellipse', { x: mx(ctx, cols.avatarCx, 0) - d / 2, y: top + (page.cardH - d) / 2, w: d, h: d, fill: { color: fill }, line: { color: fill, width: 1 } });
+      s.addText(row.initials, { x: mx(ctx, cols.avatarCx, 0) - d / 2, y: top + (page.cardH - d) / 2, w: d, h: d, align: 'center', valign: 'middle', bold: true, fontSize: Math.round(d * 28), color: tick });
+      const lines: any[] = [{ text: row.name, options: { bold: true, fontSize: row.nameFs, color: C.ink, breakLine: !!row.sub } }];
+      if (row.sub) lines.push({ text: row.sub, options: { fontSize: TEAM_FS.sub, color: T.body } });
+      s.addText(lines, { x: mx(ctx, cols.textX, cols.textW), y: top, w: cols.textW, h: page.cardH, fontSize: row.nameFs, valign: 'middle', align, ...rtl(ctx) });
+      // the stage chips: outlined pills on the card, in the slide's body colour
+      const y0 = top + (page.cardH - row.chipsH) / 2;
+      row.chips.forEach((chip) => {
+        const x = mx(ctx, cols.chipsX + chip.dx, chip.w);
+        s.addShape('roundRect', { x, y: y0 + chip.dy, w: chip.w, h: row.chipH, rectRadius: row.chipH / 2, fill: { color: bg }, line: { color: fill, width: 1 } });
+        s.addText(chip.text, { x, y: y0 + chip.dy, w: chip.w, h: row.chipH, align: 'center', valign: 'middle', fontSize: row.chipFs, color: chip.more ? C.muted : T.body, ...(chip.more ? { italic: true } : {}), ...rtl(ctx) });
+      });
+    });
+    n += page.rows.length;
+    footerBar(ctx, s);
+  }
+}
+
 /* ---------- photos on the steps ---------- */
 
 /**
@@ -820,6 +863,7 @@ function renderEntry(ctx: DeckContext, t: Target, e: SlideEntry) {
     case 'justify': return justifySlide(ctx, t, e.title);
     case 'steps': return ctx.look?.patient ? patientStepsSlide(ctx, t, e.title) : stepsSlide(ctx, t, e.title);
     case 'journey': return journeySlides(ctx, t, e.title);
+    case 'team': return teamSlides(ctx, t, e.title);
     case 'journeyPhotos': return journeyPhotoSlides(ctx, t, e.title);
     case 'before': return beforeAfterSlide(ctx, t, e.title, beforeAfterPhotos(ctx).before);
     case 'after': return beforeAfterSlide(ctx, t, e.title, beforeAfterPhotos(ctx).after);

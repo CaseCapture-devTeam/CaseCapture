@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { buildLivePreviewContext, type Branding } from '../context';
+import type { CreditMember } from '@/features/team/credit';
 import { caseToolIds, ensureTools, toolsLoaded } from '@/features/specialties/widgets/registry';
 import { buildPreviewDeck, hashString } from './buildPreview';
 import type { PreviewDeck } from './types';
@@ -84,6 +85,8 @@ export interface UsePreviewDeckInput {
   watermark?: string | null;
   /** The owner's switch for the treatment journey (default on). */
   journey?: boolean;
+  /** The people of a shared case, for the "Treatment team" slide (null / missing = none). */
+  team?: readonly CreditMember[] | null;
   /** Build only while the preview can be seen. When it turns false, a pending build is dropped. */
   enabled?: boolean;
   debounceMs?: number;
@@ -106,7 +109,7 @@ const asError = (e: unknown) => (e instanceof Error ? e : new Error(String(e)));
  * browser is idle, stale runs cancelled, and only while `enabled`. Rebuilds whenever anything that changes the
  * output changes (case content, theme/design, language, slide order/hidden/titles, photos, branding, watermark).
  */
-export function usePreviewDeck({ c, sp, photos, brand, watermark = null, journey = true, enabled = true, debounceMs = 400 }: UsePreviewDeckInput): UsePreviewDeck {
+export function usePreviewDeck({ c, sp, photos, brand, watermark = null, journey = true, team = null, enabled = true, debounceMs = 400 }: UsePreviewDeckInput): UsePreviewDeck {
   const items = useMemo(() => photos.map((p) => ({ id: p.id, blob: p.thumb })), [photos]);
   const thumbs = useBlobUrls(items);
 
@@ -119,8 +122,9 @@ export function usePreviewDeck({ c, sp, photos, brand, watermark = null, journey
     () => photos.map((p) => `${p.id}:${p.order}:${p.category}:${p.cover ? 1 : 0}:${p.w}x${p.h}:${thumbs?.get(p.id) ?? ''}`).join('|'),
     [photos, thumbs],
   );
+  const teamKey = useMemo(() => JSON.stringify(team ?? null), [team]);
   const paletteKey = brand?.palette ? `${brand.palette.primary}${brand.palette.accent}` : '';
-  const key = `${caseKey}.${spKey}.${photoKey}.${brand?.clinic ?? ''}.${brand?.doctor ?? ''}.${logoKey}.${paletteKey}.${watermark ?? ''}.${journey ? 1 : 0}`;
+  const key = `${caseKey}.${spKey}.${photoKey}.${brand?.clinic ?? ''}.${brand?.doctor ?? ''}.${logoKey}.${paletteKey}.${watermark ?? ''}.${journey ? 1 : 0}.${teamKey}`;
 
   const [state, setState] = useState<{ deck: PreviewDeck | null; error: Error | null; building: boolean }>({ deck: null, error: null, building: false });
   const [nonce, setNonce] = useState(0);
@@ -146,7 +150,7 @@ export function usePreviewDeck({ c, sp, photos, brand, watermark = null, journey
         return;
       }
       try {
-        const deck = buildPreviewDeck(buildLivePreviewContext(c, sp, photos, { thumbs, brand, watermark, journey }));
+        const deck = buildPreviewDeck(buildLivePreviewContext(c, sp, photos, { thumbs, brand, watermark, journey, team }));
         if (!live) return;
         haveDeck.current = true;
         setState({ deck, error: null, building: false });

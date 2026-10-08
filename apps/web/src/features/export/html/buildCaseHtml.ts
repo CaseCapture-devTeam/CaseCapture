@@ -203,6 +203,19 @@ export function buildCaseHTML(data: any): string {
     </section>`);
   }
 
+  // The treatment team (a shared case with a colleague): one card per dentist, the lead first. The avatar is the initials on the accent, the role is a
+  // word under the name, and the stages the person edits are the same chips as the steps'. Without the credit there is no markup and no rules.
+  const team=(data.team||[]).filter(r=>r&&r.name);
+  if(team.length){
+    sections.push(`
+    <section class="sec steps team" data-name="${esc(data.teamTitle||'Treatment team')}">
+      <h2 class="stitle reveal">${ttl('',data.teamTitle||'Treatment team')}</h2>
+      <div class="timeline reveal" data-d="1">
+        ${team.map((r,i)=>`<div class="tstep tm" style="--i:${i}"><div class="tav" aria-hidden="true">${esc(r.initials||'')}</div><div class="tbody"><h3 dir="auto">${esc(r.name)}</h3>${r.line?`<p class="jr-meta">${esc(r.line)}</p>`:''}${(r.stages||[]).length?`<div class="tchips">${r.stages.map(x=>`<span>${esc(x)}</span>`).join('')}</div>`:''}</div></div>`).join('')}
+      </div>
+    </section>`);
+  }
+
   // The step photos of stages that are not in the journey section above (a case whose journey has not started, or the shared highlights page).
   const spGroups=(data.stepPhotos||[]).filter(g=>g&&(g.steps||[]).length);
   if(spGroups.length){
@@ -284,6 +297,12 @@ export function buildCaseHTML(data: any): string {
 .jr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .jr-photos .card figcaption{padding:18px 8px 6px;font-size:11.5px;line-height:1.25}
 .tstep.jr-spstage{grid-template-columns:1fr}`:'';
+  const TEAMCSS=team.length?`
+/* treatment team: a round avatar of initials (the tick colour reads on the accent), the name, the role and the stages as chips */
+.tav{width:64px;height:64px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:21px;font-weight:800;color:#${TICK};background:var(--a);flex:none}
+.tstep.tm{align-items:stretch}
+.tstep.tm .tbody h3{margin-bottom:4px}
+.tstep.tm .jr-meta{margin:0 0 10px;color:var(--ink)}`:'';
   const JRCSS=journey.length?`
 /* treatment journey: a mark (inline picture), the stage's words, and its steps with their dates */
 .tstep.jr{align-items:stretch}
@@ -401,7 +420,7 @@ body.light .glow{opacity:.2}
 .tbody{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 22px;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 .tbody h3{font-size:17px;margin-bottom:10px;color:var(--ink)}
 .tchips span{display:inline-block;padding:6px 13px;margin:3px 0;margin-inline-end:6px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:13.5px;color:var(--ink)}
-.tchips span.hot{color:#e0483f;border-color:rgba(244,110,110,.4)}${JRCSS}${SPCSS}
+.tchips span.hot{color:#e0483f;border-color:rgba(244,110,110,.4)}${JRCSS}${SPCSS}${TEAMCSS}
 /* clinical records */
 .clin-list{width:min(94vw,1100px);z-index:2;display:flex;flex-direction:column;gap:22px}
 .clin-card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px 24px;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
@@ -492,7 +511,7 @@ img[data-ref]:not([src]){visibility:hidden}
 .lt-sep{width:1px;height:26px;background:rgba(255,255,255,.16);margin:0 2px}
 .lb-hint2{position:fixed;bottom:16px;inset-inline:0;color:rgba(255,255,255,.5);font-size:12px;letter-spacing:.08em;z-index:110;text-align:center;padding:0 10px;pointer-events:none}
 @supports (bottom:env(safe-area-inset-bottom)){.lb-hint2{bottom:calc(16px + env(safe-area-inset-bottom))}.lb-tools{top:calc(14px + env(safe-area-inset-top))}}
-@media(max-width:640px){.planrow{grid-template-columns:1fr}.tstep{grid-template-columns:48px 1fr}.tnum{width:48px;height:48px;font-size:18px}${journey.length?'.jr-mark{width:48px;height:48px}':''}.nav{inset-inline-end:12px}}
+@media(max-width:640px){.planrow{grid-template-columns:1fr}.tstep{grid-template-columns:48px 1fr}.tnum{width:48px;height:48px;font-size:18px}${journey.length?'.jr-mark{width:48px;height:48px}':''}${team.length?'.tav{width:48px;height:48px;font-size:16px}':''}.nav{inset-inline-end:12px}}
 /* ===== MOTION / LAYOUT MODES ===== */
 /* Slides — horizontal deck; native horizontal scroll-snap (the script moves by section, so it works the same right to left) */
 .js .m-slides .scroller{display:flex;flex-direction:row;height:100vh;height:100dvh;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory}

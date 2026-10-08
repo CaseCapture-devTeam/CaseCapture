@@ -215,3 +215,36 @@ describe.each(['en', 'ar'] as const)('PDF export: the treatment journey (%s)', (
     expect(JSON.stringify(slide._ops)).not.toMatch(/[✓✔●○→]/);
   });
 });
+
+describe.each(['en', 'ar'] as const)('PDF export: the Treatment team (%s)', (lang) => {
+  const words = deckLabels(lang);
+  it('prints the team slide with the names, the roles and the stage chips, and makes no warning', async () => {
+    const plain = await buildPdf({ lang, journey: { stages: 4, steps: 3 } });
+    const { rec, bytes, warnings } = await buildPdf({ lang, journey: { stages: 4, steps: 3 }, team: 4 });
+    expect(warnings).toEqual([]);
+    const pages = await pdfPageTexts(bytes);
+    expect(pages).toHaveLength(rec.slides.length);
+    expect(pages.length).toBe(plain.rec.slides.length + 1);
+    const titleWords = arabicWords(words.teamTitle);
+    const page = pages.find((p) => (lang === 'en' ? p.includes(words.teamTitle) : titleWords.every((w) => hasWord(p, w)) && hasWord(p, 'سارة'))) ?? '';
+    expect(page).not.toBe('');
+    const text = page.normalize('NFKC');
+    if (lang === 'en') {
+      for (const w of ['Dr Sara Adel', 'Dr Mona Hassan', 'Dr Omar Khaled', 'Dr Laila Nour', words.teamLead, words.teamColleague, 'Orthodontics', 'Phase 2', 'SA']) expect(text, w).toContain(w);
+      expect(text).not.toMatch(/Dr\./);
+    } else {
+      for (const w of arabicWords('سارة عادل منى حسن عمر خالد ليلى نور ' + words.teamLead + ' ' + words.teamColleague + ' تقويم الأسنان مرحلة')) expect(hasWord(text, w), w).toBe(true);
+      expect(text).not.toMatch(/Dr\.|Colleague|Lead dentist/);
+    }
+  });
+
+  it('draws the avatars and the chips as vector shapes in the recording the PDF replays', async () => {
+    const f = deckFixture({ lang, journey: { stages: 4, steps: 3 }, team: 3 });
+    const rec = makeRecorder();
+    buildDeck(f.ctx, rec);
+    const slide = rec.slides.find((s) => s._ops.some((op: unknown[]) => op[0] === 'text' && String(op[1]).startsWith(words.teamTitle)))!;
+    const shapes = slide._ops.filter((op: unknown[]) => op[0] === 'shape');
+    expect(shapes.filter((op: unknown[]) => op[1] === 'ellipse')).toHaveLength(3);
+    expect(shapes.filter((op: unknown[]) => op[1] === 'roundRect').length).toBeGreaterThanOrEqual(3 + 2); // 3 cards and the stage chips
+  });
+});

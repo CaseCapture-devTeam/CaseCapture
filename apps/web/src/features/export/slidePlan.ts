@@ -4,11 +4,12 @@ import type { DeckContext } from './context';
 import { catPhotos } from './context';
 import { presetAr } from './labels';
 import { hasJourneySlide, planJourney, stepsPageCount } from './journeyPlan';
+import { hasTeamSlide, planTeam } from './teamPlan';
 import { hasJourneyPhotos, planJourneyPhotos, planStepGallery } from './journeyPhotoPlan';
 import { widgetSlides } from '@/features/specialties/widgets/slides';
 import { isPlanStepWidget } from '@casecapture/shared';
 
-export type SlideKind = 'cover' | 'notes' | 'photos' | 'problem' | 'plan' | 'justify' | 'steps' | 'journey' | 'journeyPhotos' | 'record' | 'widget' | 'before' | 'after' | 'references';
+export type SlideKind = 'cover' | 'notes' | 'photos' | 'problem' | 'plan' | 'justify' | 'steps' | 'journey' | 'team' | 'journeyPhotos' | 'record' | 'widget' | 'before' | 'after' | 'references';
 
 export interface SlideEntry {
   id: string;
@@ -33,7 +34,7 @@ export function hasRationale(ctx: DeckContext) {
  * Default slide order for the case, before the user's reordering: cover, notes (when included), one slide per photo category,
  * the clinical records (one entry per widget with data), problem list, plan, the plan-step charts (the treatment plan chart: right after
  * the plan), rationale (when there is one), treatment steps, the treatment journey (only once the dentist has started it: a step marked
- * or a stage added), then the photos in the order the treatment happened: the "during" record (in a cosmetic case this is "Before"),
+ * or a stage added), the treatment team (only for a shared case with a colleague), then the photos in the order the treatment happened: the "during" record (in a cosmetic case this is "Before"),
  * the photos put on steps, the gallery of step photos no step holds, and last the "final" record (the "After" of a cosmetic case).
  */
 export function defaultSlides(ctx: DeckContext): Omit<SlideEntry, 'title' | 'hidden'>[] {
@@ -60,6 +61,8 @@ export function defaultSlides(ctx: DeckContext): Omit<SlideEntry, 'title' | 'hid
   if (hasRationale(ctx)) out.push({ id: 'justify', kind: 'justify', defaultTitle: L.rationaleTitle, pages: 1 });
   out.push({ id: 'steps', kind: 'steps', defaultTitle: presetAr(sp.titles.steps || 'Treatment steps', c.output.lang), pages: stepsPageCount(ctx) });
   if (hasJourneySlide(ctx)) out.push({ id: 'journey', kind: 'journey', defaultTitle: L.journeyTitle, pages: planJourney(ctx).length });
+  // The treatment team: only for a shared case that has a colleague (the dentist can still untick it like any slide), right after the journey.
+  if (hasTeamSlide(ctx)) out.push({ id: 'team', kind: 'team', defaultTitle: L.teamTitle, pages: planTeam(ctx).length });
   // The photos run in the order the treatment happened: the "during" record first (a cosmetic case calls it "Before"), then the photos the dentist
   // put on steps, step by step, then the step photos no step claimed (a gallery of all of them), and the "final" record (the "After") last.
   const dCat = ctx.cats.find((x) => x.kind === 'during');

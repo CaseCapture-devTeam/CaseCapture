@@ -9,6 +9,7 @@ import type { StoryEntry } from '@/features/specialties/widgets/teeth/story';
 import { slotKey } from '@/features/templates/identity';
 import { presetAr } from '@/features/export/labels';
 import { currentChipText } from '@/lib/chipAlias';
+import { hasColleague, teamCredit, type CreditMember, type CreditRow } from '@/features/team/credit';
 import { formatDoctor } from '@/lib/text';
 import { pairOf, type PhotoMeta } from './photos';
 import { sha256Hex } from './sha256';
@@ -108,6 +109,8 @@ export interface PageContent {
   stages: PageStage[];
   /** The "Your teeth" section: only the teeth a step or the plan chart is about. Absent when there are none (or the dentist switched it off). */
   teeth?: PageTeeth;
+  /** The "Your treatment team" section: one row per dentist, the lead first. Absent unless the dentist switched it on and the case has a colleague. */
+  team?: CreditRow[];
   progress: { done: number; total: number; percent: number };
   milestone: Milestone | null;
   /** The next visit written in the page language ("Tuesday 14 October 2026"), or null. */
@@ -127,6 +130,10 @@ export interface ContentOptions {
   teeth?: false;
   /** `true` = each stage says who is doing it ("with Dr Sara"). Anything else: the page names no specialist (the stage's `owner` is null). */
   showSpecialists?: boolean;
+  /** `true` = a "Your treatment team" section lists the dentists of a shared case. Anything else: the page names no team. */
+  showTeam?: boolean;
+  /** The people of the shared case (the lead and the colleagues), for the team section; null / missing = none. */
+  roster?: readonly CreditMember[] | null;
   /** Every photo of the case (to tell which chosen one is the "before" and the "after"). */
   photos: readonly PhotoMeta[];
   clinic: string;
@@ -340,6 +347,8 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWo
   }
 
   const teeth = opts.teeth === false ? undefined : teethOf(c, view, stages, lang, say, chosen);
+  // The team, with each stage titled as the patient reads it (the page's own words, the dentist's edit included). Only on request, and only with a colleague.
+  const team = opts.showTeam && opts.roster?.length ? teamCredit(opts.roster, stages.map((s) => ({ id: s.id, title: s.title.text })), lang) : [];
 
   const all = stages.flatMap((s) => s.steps);
   const done = all.filter((x) => x.status === 'done').length;
@@ -362,6 +371,7 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWo
     found,
     stages,
     ...(teeth ? { teeth } : {}),
+    ...(hasColleague(team) ? { team } : {}),
     progress: { done, total, percent: total ? Math.round((done / total) * 100) : 0 },
     milestone: milestoneOf(done, total),
     nextVisit: visit,

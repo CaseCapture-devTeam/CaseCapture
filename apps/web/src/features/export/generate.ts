@@ -9,6 +9,7 @@ import { postprocessPptx } from './pptx/postprocess';
 import { makeRecorder, renderPdfBytes } from './pdf/render';
 import { buildInteractiveHtml } from './html';
 import type { StoryFile } from './stories/makeStories';
+import type { CreditMember } from '@/features/team/credit';
 
 export interface GeneratedFile {
   format: OutputFormat;
@@ -23,6 +24,11 @@ export interface GenerateOptions {
   watermark?: string | null;
   /** The owner's switch for the treatment journey (default on). Off = no journey slide or section, whatever the case holds. */
   journey?: boolean;
+  /**
+   * The people of a shared case, for the "Treatment team" credit. Missing = read the roster this device keeps for the case (a case this device leads; a
+   * local read, never a network call, and never a failure); null = no credit.
+   */
+  team?: readonly CreditMember[] | null;
   /** The small "Made with CaseCapture" sign-up line at the end of every file. null / missing = none. */
   madeWith?: MadeWith | null;
   /** Also make the vertical story pictures (the social-stories style). Part of the same export: no extra credit, no server call. */
@@ -54,7 +60,8 @@ export async function generateFiles(c: CaseRecord, sp: Specialty, photos: PhotoR
   const incomplete = photos.filter((p) => p.pending).length;
   if (incomplete > 0) throw new FullPhotosError('failed', incomplete);
   opts.onStep?.('prepare');
-  const ctx = await buildContext(c, sp, photos, { brand: opts.brand, watermark: opts.watermark, madeWith: opts.madeWith, journey: opts.journey });
+  const team = opts.team !== undefined ? opts.team : c.team ? await (await import('@/features/team/creditRoster')).leadRoster(c).catch(() => null) : null;
+  const ctx = await buildContext(c, sp, photos, { brand: opts.brand, watermark: opts.watermark, madeWith: opts.madeWith, journey: opts.journey, team });
   const base = baseFileName(c);
   const files: GeneratedFile[] = [];
   const errors: { format: OutputFormat | 'stories'; message: string }[] = [];

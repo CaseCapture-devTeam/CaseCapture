@@ -12,7 +12,8 @@ import { db } from '@/storage/db';
 import { World, makeLeadCase, type Person } from '../teamHarness';
 import { exportRefFor } from '../crypto';
 import { saveTeamKey } from '../keys';
-import { getCaseRow } from '../cache';
+import { getCaseRow, patchCaseRow } from '../cache';
+import { teamCredit, type CreditMember } from '../credit';
 import { getCase } from '@/features/cases/repo';
 import { exportSharedCase, type MemberExportDeps } from './memberExport';
 
@@ -111,6 +112,31 @@ describe('a colleague exports a shared case', () => {
     const second = await w.as(col, () => exportSharedCase(teamId, ['pptx'], { deps: d.merged }));
     expect(second).toMatchObject({ ok: true, charged: false });
     expect(d.authorise.mock.calls[1]![0]).toMatchObject({ kind: 'free' });
+  });
+
+  it('builds the files with the Treatment team credit: the people of the shared case from the roster this device keeps', async () => {
+    const { teamId } = await sharedAndOpened();
+    const d = deps();
+    expect(await w.as(col, () => exportSharedCase(teamId, ['pptx'], { deps: d.merged }))).toMatchObject({ ok: true });
+    const opts = (d.generate.mock.calls[0]! as unknown as [unknown, unknown, unknown, { team: CreditMember[] | null }])[3];
+    expect(opts.team?.map((m) => [m.name, m.role])).toEqual([
+      ['Dr. Lead', 'lead'],
+      ['Dr. Colleague', 'viewer'],
+    ]);
+    // …and that is the credit the slide prints: the lead first, the viewer named, nothing else about them
+    const rows = teamCredit(opts.team!, [{ id: 'p:0', title: 'Plan' }], 'en');
+    expect(rows.map((r) => [r.name, r.role, r.stages])).toEqual([
+      ['Dr. Lead', 'lead', ['Plan']],
+      ['Dr. Colleague', 'viewer', []],
+    ]);
+  });
+
+  it('still exports when this device has no roster for the case (no credit, no failure, no network call for it)', async () => {
+    const { teamId } = await sharedAndOpened();
+    await w.as(col, () => patchCaseRow(teamId, { roster: undefined }));
+    const d = deps();
+    expect(await w.as(col, () => exportSharedCase(teamId, ['pptx'], { deps: d.merged }))).toMatchObject({ ok: true });
+    expect((d.generate.mock.calls[0]! as unknown as [unknown, unknown, unknown, { team: unknown }])[3].team).toBeNull();
   });
 
   it('is never a case of this device: nothing in db.cases, no "case exported" event, no case fingerprint', async () => {

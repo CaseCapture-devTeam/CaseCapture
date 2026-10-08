@@ -58,6 +58,10 @@ export interface DeckLabels {
   /** Photos on the steps of the journey: the slide's name, the patient-friendly deck's name for it, the gallery of step photos no step claimed, and the word for a photo taken during a step (before / after are the words above). */
   journeyPhotosTitle: string;
   yourJourneyPhotos: string;
+  /** The treatment-team credit: the slide's (and the web page section's) name, and the words after a name ("Lead dentist", "Colleague"; a viewer has none). */
+  teamTitle: string;
+  teamLead: string;
+  teamColleague: string;
   stepPhotosTitle: string;
   during: string;
   done: string;
@@ -153,6 +157,9 @@ const en: DeckLabels = {
   stage: 'Stage',
   journeyPhotosTitle: 'Treatment photos by step',
   yourJourneyPhotos: 'Your treatment in pictures',
+  teamTitle: 'Treatment team',
+  teamLead: 'Lead dentist',
+  teamColleague: 'Colleague',
   stepPhotosTitle: 'Treatment photos',
   during: 'During',
   done: 'Done',
@@ -252,6 +259,9 @@ const ar: DeckLabels = {
   stage: 'مرحلة',
   journeyPhotosTitle: 'صور العلاج حسب الخطوة',
   yourJourneyPhotos: 'علاجك بالصور',
+  teamTitle: 'فريق العلاج',
+  teamLead: 'قائد الحالة',
+  teamColleague: 'زميل',
   stepPhotosTitle: 'صور العلاج',
   during: 'أثناء',
   done: 'تم',

@@ -23,6 +23,8 @@ const en = {
   showTeethHint: 'On: the patient sees their teeth, what is done and what is still to do. Off: the page shows the steps only.',
   showSpecialists: "Show the specialists' names",
   showSpecialistsHint: 'On: the patient sees “with Dr …” under the stages a colleague is doing. Off: the stages show no names.',
+  showTeam: 'Show the treatment team',
+  showTeamHint: 'On: the page ends its steps with “Your treatment team”: the names of the dentists on this case and the stages each looks after. Off (the default): no names.',
   photos: {
     title: 'Photos on the page',
     hint: 'The cover photo and the before and after pair are ticked. Add or remove any.',
@@ -187,6 +189,8 @@ const ar = {
   showTeethHint: 'مفعّل: يرى المريض أسنانه وما تم وما بقي. معطّل: تعرض الصفحة الخطوات فقط.',
   showSpecialists: 'إظهار أسماء الأخصائيين',
   showSpecialistsHint: 'تشغيل: يرى المريض «مع د. …» تحت المراحل التي يقوم بها زميل. إيقاف: لا تظهر أسماء في المراحل.',
+  showTeam: 'إظهار فريق العلاج',
+  showTeamHint: 'تشغيل: تعرض الصفحة قسم «فريق علاجك»: أسماء الأطباء في هذه الحالة والمراحل التي يتولاها كل منهم. إيقاف (الوضع الأصلي): لا تظهر أسماء.',
   photos: {
     title: 'الصور في الصفحة',
     hint: 'تم تحديد صورة الغلاف وصورتَي قبل وبعد. أضف أي صورة أو أزلها.',

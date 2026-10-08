@@ -114,6 +114,7 @@ summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .is-done>details>summary .tag{background:var(--ok-soft);color:var(--ok)}
 .is-current>details>summary .tag{background:var(--now-soft);color:var(--accent)}
 .owner{font-size:16px;color:var(--ink2)}
+.team{list-style:none;margin:0;padding:0}.team li{display:flex;flex-direction:column;gap:2px;margin-block:12px}.team strong{font-size:19px}
 .steps{margin-block-start:8px}
 .step{position:relative;display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px;padding-block:5px}
 .sp{flex:0 0 100%;padding-inline-start:30px;margin-block:6px 8px}
@@ -315,6 +316,22 @@ function stageHtml(s: PageStage, open: boolean, images: Readonly<Record<string, 
   );
 }
 
+/** "Your treatment team": a name, the specialty and role in plain words, and the stages that dentist looks after. No script, no link. */
+function teamHtml(content: PageContent, w: PageWords): string {
+  if (!content.team?.length) return '';
+  const sep = content.lang === 'ar' ? '، ' : ', ';
+  const items = content.team.map((r) => {
+    const role = r.role === 'lead' ? w.team.lead : r.role === 'contributor' ? w.team.colleague : '';
+    const sub = [r.specialty, role].filter(Boolean).join(' · ');
+    return (
+      `<li><strong><bdi>${esc(r.name)}</bdi></strong>${sub ? `<span class="owner"><bdi>${esc(sub)}</bdi></span>` : ''}` +
+      (r.stages.length ? `<span class="owner"><bdi>${esc(w.team.stages(r.stages.join(sep)))}</bdi></span>` : '') +
+      '</li>'
+    );
+  });
+  return `<section aria-labelledby="h-team"><h2 id="h-team">${esc(w.team.title)}</h2><ul class="team">${items.join('')}</ul></section>`;
+}
+
 /** "Step by step": every stage; the finished ones are closed, the others open; when every stage is finished the last one stays open. */
 function timelineHtml(content: PageContent, images: Readonly<Record<string, string>>, w: PageWords, shared: Shared): string {
   if (content.progress.total <= 0) return '';
@@ -468,6 +485,7 @@ export function renderPatientPage(content: PageContent, images: Readonly<Record<
     situation +
     found +
     timelineHtml(content, images, w, shared) +
+    teamHtml(content, w) +
     visit +
     ask +
     `<p class="private">${esc(w.private)}</p>` +
