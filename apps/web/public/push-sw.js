@@ -66,6 +66,9 @@
   var STAGE_ID_RE = /^[A-Za-z0-9_:-]{1,40}$/;
   var TITLE_RE = /^(dr|doctor|prof|د|دكتور|دكتورة|الدكتور|الدكتورة|أ\.د)\.?\s+/i;
   var ICON = '/icon-192.png';
+  // The small mark in the phone's status bar: Android paints it in one colour from its shape, so it must be white on a transparent square
+  // (the full-colour icon would show as a plain square there).
+  var BADGE = '/badge-96.png';
   var SHARED_LIST = '/cases/shared';
 
   /** A name without its leading title, so "Dr {name}" never reads "Dr Dr Sara" (the same rule as `plainName` in src/lib/text.ts). */
@@ -157,7 +160,7 @@
     var options = {
       body: payload ? sentenceOf(payload) : WORDS[lang].generic,
       icon: ICON,
-      badge: ICON,
+      badge: BADGE,
       dir: lang === 'ar' ? 'rtl' : 'ltr',
       lang: lang,
       tag: payload ? 'team-' + payload.teamCaseId : 'team-any',
@@ -225,7 +228,7 @@
     event.waitUntil(
       onPush(event).catch(function () {
         // A push must show something on most browsers: say the least harmful thing.
-        return self.registration.showNotification('CaseCapture', { body: WORDS[deviceLang()].generic, icon: ICON, badge: ICON, tag: 'team-any', data: { url: SHARED_LIST } });
+        return self.registration.showNotification('CaseCapture', { body: WORDS[deviceLang()].generic, icon: ICON, badge: BADGE, tag: 'team-any', data: { url: SHARED_LIST } });
       }),
     );
   });
