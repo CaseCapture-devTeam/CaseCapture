@@ -41,6 +41,8 @@ export interface MouthMapOptions {
   /** The page's own words for the patient's right and left ("Your right" / "Your left"), printed in the two top corners. */
   right: string;
   left: string;
+  /** Put before the `t` of every tooth link (`#<prefix>t16`): a page that holds the map twice (one per language) gives each copy its own sheets. Default: none. */
+  idPrefix?: string;
 }
 
 export interface MouthMapPlace {
@@ -540,7 +542,7 @@ export function mouthMapSvg(o: MouthMapOptions): { svg: string; w: number; h: nu
       const hit = hitArea(o.dentition, fdi, listedSet).points.map(([x, y]) => `${x} ${y}`);
       const classes = `th${info.start ? ' a1' : ''} ${STATE_CLASS[info.today]}${info.end ? ' c1' : ''}`;
       parts.push(
-        `<a href="#t${fdi}" aria-label="${esc(info.aria)}"><g class="${classes}"><path class="hit" d="M${hit.join('L')}z"/>${shape}` +
+        `<a href="#${o.idPrefix ?? ''}t${fdi}" aria-label="${esc(info.aria)}"><g class="${classes}"><path class="hit" d="M${hit.join('L')}z"/>${shape}` +
           `<g transform="translate(${t.x} ${t.y})">${MARKS}</g>${glyph}</g></a>`,
       );
     }

@@ -78,10 +78,9 @@ describe("the patient's phone number does not travel", () => {
     it('is nowhere in the page that gets encrypted', async () => {
       const f = withPhone();
       const built = await buildPatientPage(f.c, f.sp, {
-        lang: 'en',
         photoIds: defaultPhotoIds(f.c, f.sp, f.photos),
         showName: true,
-        say: {},
+        say: { en: {}, ar: {} },
         photos: f.photos,
         brand: { clinic: 'Smile Clinic', doctor: 'Hassan', logo: null, whatsapp: '+201001234567', madeWith: true },
         origin: 'https://app.test',

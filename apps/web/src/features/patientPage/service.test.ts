@@ -16,8 +16,10 @@ import { decryptHtml, importKey } from '@/features/share/crypto';
 import { PicturesUnreadableError } from '@/features/photos/health/guard';
 import { bindHealth } from '@/features/photos/health/signal';
 import { PatientPageError } from './api';
-import { contentFor, loadPageWording } from './build';
-import { hashOfContent } from './content';
+import { contentFor, loadPageWording, savedChoices } from './build';
+import { NO_SAY } from './content';
+import { sha256Hex } from './sha256';
+import { copyOf } from './testKit';
 import { pageBrand } from './settings';
 import { PatientPageChargeError, commitPatientPage, createOrUpdate, isLive, needsUpdate, patientPageUrl, pageEndsAt, stop, updateFromSaved } from './service';
 
@@ -102,7 +104,7 @@ function aCase(): CaseRecord {
   photos.forEach((p) => (p.blob = new Blob(['not-a-real-jpeg'], { type: 'image/jpeg' })));
   return c;
 }
-const base = (over: object = {}) => ({ lang: 'en' as const, photoIds: [], showName: false, say: {}, photos: [], ...over });
+const base = (over: object = {}) => ({ photoIds: [], showName: false, say: NO_SAY, photos: [], ...over });
 const has = (haystack: Uint8Array, needle: string) => Buffer.from(haystack).includes(Buffer.from(needle, 'utf8'));
 const open = async (c: CaseRecord) => {
   await saveCase(c);
@@ -134,7 +136,7 @@ describe('creating a page', () => {
   it('uploads ONLY unreadable bytes: no page text, no chip, no name, no key', async () => {
     const c = aCase();
     await open(c);
-    const r = await createOrUpdate(useEditor.getState().c!, base({ showName: true, say: { 'f:mouth breather': 'My own words here' } }));
+    const r = await createOrUpdate(useEditor.getState().c!, base({ showName: true, say: { en: { 'f:mouth breather': 'My own words here' }, ar: {} } }));
     const posts = sent.filter((s) => s.method === 'POST');
     expect(posts).toHaveLength(1);
     const post = posts[0]!;
@@ -156,8 +158,10 @@ describe('creating a page', () => {
     // the control: with the key the same bytes DO open into the page the patient will read
     const html = await decryptHtml(body, await importKey(r.page.key));
     expect(html).toContain('<html lang="en" dir="ltr">');
-    expect(html).toContain('My own words here');
-    expect(html).toContain('Hello Mona');
+    expect(copyOf(html, 'en')).toContain('My own words here');
+    // the Arabic copy is a copy of its own: the English wording is not on it
+    expect(copyOf(html, 'ar')).not.toContain('My own words here');
+    expect(copyOf(html, 'en')).toContain('Hello Mona');
   });
 
   it("never carries the patient's phone number: not in the bytes that are uploaded, not in the page they open into, not in any request", async () => {
@@ -181,9 +185,10 @@ describe('creating a page', () => {
   it('keeps the page on the case (open in the editor and saved), without making an undo step', async () => {
     const c = aCase();
     await open(c);
-    const r = await createOrUpdate(useEditor.getState().c!, base({ lang: 'ar' }));
+    const r = await createOrUpdate(useEditor.getState().c!, base());
     const live = useEditor.getState().c!;
-    expect(live.patientPage).toMatchObject({ id: ID1, key: r.page.key, lang: 'ar', showName: false, photoIds: [], say: {} });
+    // `lang` and `say` are written for an older app version; this one reads `sayBy`
+    expect(live.patientPage).toMatchObject({ id: ID1, key: r.page.key, lang: 'en', showName: false, photoIds: [], say: {}, sayBy: { en: {}, ar: {} } });
     expect(live.patientPage!.key).toHaveLength(43);
     expect(live.patientPage!.hash).toMatch(/^[0-9a-f]{64}$/);
     expect((await getCase(c.id))!.patientPage).toEqual(live.patientPage);
@@ -272,9 +277,12 @@ describe('updating a page', () => {
 
   it('updateFromSaved sends again with the settings the page already has', async () => {
     await open(aCase());
-    await createOrUpdate(useEditor.getState().c!, base({ lang: 'ar', say: { 'f:mouth breather': 'Mine' } }));
+    await createOrUpdate(useEditor.getState().c!, base({ say: { en: { 'f:mouth breather': 'Mine' }, ar: { 'f:mouth breather': 'لي' } } }));
     const again = await updateFromSaved(useEditor.getState().c!);
-    expect(again.page).toMatchObject({ lang: 'ar', say: { 'f:mouth breather': 'Mine' } });
+    expect(again.page).toMatchObject({ lang: 'en', say: { 'f:mouth breather': 'Mine' }, sayBy: { en: { 'f:mouth breather': 'Mine' }, ar: { 'f:mouth breather': 'لي' } } });
+    const html = await decryptHtml(sent.at(-1)!.body!, await importKey(again.page.key));
+    expect(copyOf(html, 'en')).toContain('Mine');
+    expect(copyOf(html, 'ar')).toContain('لي');
     expect(sent.at(-1)!.method).toBe('PUT');
   });
 });
@@ -394,28 +402,82 @@ describe('the plan rows that left the page', () => {
   it("forgets the dentist's wording of a plan row on the next save, and keeps every other wording", async () => {
     await open(aCase());
     const say = { 'pg:appliance': 'The braces', 'p:appliance|roth': 'Roth braces', 'f:mouth breather': 'My own words here', 't:p:0': 'Start', 's:p:0|extractions': 'Take teeth out' };
-    const r = await createOrUpdate(useEditor.getState().c!, base({ say }));
-    expect(r.page.say).toEqual({ 'f:mouth breather': 'My own words here', 't:p:0': 'Start', 's:p:0|extractions': 'Take teeth out' });
+    const r = await createOrUpdate(useEditor.getState().c!, base({ say: { en: say, ar: say } }));
+    const kept = { 'f:mouth breather': 'My own words here', 't:p:0': 'Start', 's:p:0|extractions': 'Take teeth out' };
+    expect(r.page.say).toEqual(kept);
+    expect(r.page.sayBy).toEqual({ en: kept, ar: kept });
     expect(useEditor.getState().c!.patientPage!.say).toEqual(r.page.say);
   });
 
-  it('a page saved before this change shows "changed" once (its fingerprint had the plan in it), and not again after the update', async () => {
+  it('tidies the words of each language on their own: empty edits go, and a line reworded in one language is not reworded in the other', async () => {
+    await open(aCase());
+    const r = await createOrUpdate(useEditor.getState().c!, base({ say: { en: { 'f:mouth breather': '  Breathes   by mouth ', 't:p:0': '   ' }, ar: { 'f:mouth breather': 'يتنفس من الفم' } } }));
+    expect(r.page.sayBy).toEqual({ en: { 'f:mouth breather': 'Breathes by mouth' }, ar: { 'f:mouth breather': 'يتنفس من الفم' } });
+    expect(r.page.say).toEqual({ 'f:mouth breather': 'Breathes by mouth' });
+  });
+});
+
+describe('a page made before the patient could switch the language', () => {
+  /** The fingerprint the old model gave a page: one language's content, hashed like this. */
+  const oldHashOf = async (c: CaseRecord, lang: 'en' | 'ar', say: Record<string, string>) => {
+    const both = contentFor(c, getSpecialty(c.specialty), await loadPageWording(c), { photoIds: [], showName: false, say: lang === 'en' ? { en: say, ar: {} } : { en: {}, ar: say } }, [], pageBrand());
+    const one = both[lang];
+    return sha256Hex(JSON.stringify({ ...one, clinic: { ...one.clinic, logo: one.clinic.logo ? one.clinic.logo.length : 0 } }));
+  };
+  const asOldRecord = (c: CaseRecord, lang: 'en' | 'ar', say: Record<string, string>, hash: string) => {
+    const { sayBy: _gone, ...rest } = c.patientPage!;
+    void _gone;
+    return { ...rest, lang, say, hash };
+  };
+
+  it('shows "changed" once (its fingerprint was of one language), and not again after the update', async () => {
     const c = aCase();
     await open(c);
     const first = await createOrUpdate(useEditor.getState().c!, base());
     expect(await needsUpdate(useEditor.getState().c!, [])).toBe(false);
-    // the fingerprint the old model gave this very page: the same content with the plan rows after "found"
-    const live = useEditor.getState().c!;
-    const now = contentFor(live, getSpecialty(live.specialty), await loadPageWording(live), { ...first.page, showSpecialists: false }, [], pageBrand());
-    const old = Object.fromEntries(Object.entries(now).flatMap(([k, v]) => (k === 'found' ? [[k, v], ['plan', [{ key: 'pg:appliance', title: { key: 'pg:appliance', text: 'Your braces or appliance', source: 'plain', auto: 'Your braces or appliance' }, lines: [{ key: 'p:appliance|roth', text: 'Roth', source: 'typed', auto: 'Roth' }] }]]] : [[k, v]])));
-    expect('plan' in now).toBe(false);
-    const oldHash = hashOfContent(old as unknown as typeof now);
+    const oldHash = await oldHashOf(useEditor.getState().c!, 'ar', {});
     expect(oldHash).not.toBe(first.page.hash);
-    useEditor.getState().update((d) => void (d.patientPage = { ...d.patientPage!, hash: oldHash }));
+    useEditor.getState().update((d) => void (d.patientPage = asOldRecord(d, 'ar', {}, oldHash)));
+    expect(await needsUpdate(useEditor.getState().c!, [])).toBe(true);
+    // checking again does not change anything: it is still "changed" until the dentist updates
     expect(await needsUpdate(useEditor.getState().c!, [])).toBe(true);
     const again = await updateFromSaved(useEditor.getState().c!);
     expect(again.page.hash).toBe(first.page.hash);
     expect(await needsUpdate(useEditor.getState().c!, [])).toBe(false);
+    expect(await needsUpdate(useEditor.getState().c!, [])).toBe(false);
+    // and the record is the new shape from then on
+    expect(again.page).toMatchObject({ lang: 'en', sayBy: { en: {}, ar: {} } });
+  });
+
+  it('puts the old wording into the language the page was written in, and keeps it there', async () => {
+    const c = aCase();
+    await open(c);
+    await createOrUpdate(useEditor.getState().c!, base());
+    const arabic = { 'f:mouth breather': 'تنفس من الفم' };
+    const oldHash = await oldHashOf(useEditor.getState().c!, 'ar', arabic);
+    useEditor.getState().update((d) => void (d.patientPage = asOldRecord(d, 'ar', arabic, oldHash)));
+    // the old record is up to date as far as it knew, but its page is one language: the new page says more
+    expect(await needsUpdate(useEditor.getState().c!, [])).toBe(true);
+    const again = await updateFromSaved(useEditor.getState().c!);
+    expect(again.page.sayBy).toEqual({ en: {}, ar: arabic });
+    expect(again.page.say).toEqual({});
+    const html = await decryptHtml(sent.at(-1)!.body!, await importKey(again.page.key));
+    expect(copyOf(html, 'ar')).toContain('تنفس من الفم');
+    expect(copyOf(html, 'en')).not.toContain('تنفس من الفم');
+    expect(await needsUpdate(useEditor.getState().c!, [])).toBe(false);
+    // an English old page keeps its wording in English
+    const enOld = { 'f:mouth breather': 'Old English words' };
+    const enHash = await oldHashOf(useEditor.getState().c!, 'en', enOld);
+    useEditor.getState().update((d) => void (d.patientPage = asOldRecord(d, 'en', enOld, enHash)));
+    const second = await updateFromSaved(useEditor.getState().c!);
+    expect(second.page.sayBy).toEqual({ en: enOld, ar: {} });
+    expect(second.page.say).toEqual(enOld);
+  });
+
+  it('reads the saved choices of a page the same way the dialog does', () => {
+    const page = { id: ID1, key: 'k'.repeat(43), lang: 'ar' as const, photoIds: ['p1'], showName: true, say: { 'f:x': 'س' }, createdAt: 1, updatedAt: 2, hash: '' };
+    expect(savedChoices(page)).toEqual({ photoIds: ['p1'], showName: true, say: { en: {}, ar: { 'f:x': 'س' } } });
+    expect(savedChoices({ ...page, sayBy: { en: { 'f:x': 'x' } }, teeth: false, specialists: true, team: true })).toEqual({ photoIds: ['p1'], showName: true, say: { en: { 'f:x': 'x' }, ar: {} }, teeth: false, showSpecialists: true, showTeam: true });
   });
 });
 

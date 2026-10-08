@@ -160,14 +160,22 @@ export interface CasePatientPage {
   id: string;
   /** The AES key, 43 characters of base64url; it travels only in the link after the `#`. */
   key: string;
-  /** The language the page was written in. */
+  /**
+   * Kept for an OLDER app version that reads the same case from Drive: a page used to be written in ONE language. Since the patient switches the language on
+   * the page itself, this app always writes 'en' here (and `say` = the English edits). An old record's `lang` is the language its `say` belongs to.
+   */
   lang: 'ar' | 'en';
   /** The photos on the page (ids of this case's photos). */
   photoIds: string[];
   /** The patient's first name is on the page. */
   showName: boolean;
-  /** The dentist's own wording for a line of the page, by line key (see features/patientPage/content.ts). */
+  /** The dentist's own wording for a line of the page, by line key (see features/patientPage/content.ts): ONE language, the one `lang` names (see `sayBy`). */
   say: Record<string, string>;
+  /**
+   * The dentist's own wording per language of the page. Every page this app writes has it; a page made before the patient could switch the language has
+   * none, and its `say` then belongs to its `lang` (see `saysOf` in features/patientPage/model.ts).
+   */
+  sayBy?: { en?: Record<string, string>; ar?: Record<string, string> };
   /** Only ever `false`: the dentist switched "Show the teeth chart" off. Absent = the "Your teeth" section shows whenever there are teeth to show. */
   teeth?: false;
   /**

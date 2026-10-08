@@ -5,7 +5,8 @@ import { addStepPhoto, cycleMark, setStepTeeth } from '@/features/cases/journey'
 import type { CaseRecord } from '@/domain/types';
 import { loadWordingOf } from './build';
 import { setToothOverride, parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
-import { hashOfContent, pagePhotoIds, patientPageContent, previewLines, teethSummary, withPhotos, withoutTeeth, type ContentOptions } from './content';
+import { pagePhotoIds, patientPageContent, previewLines, teethSummary, withPhotos, withoutTeeth, type ContentOptions } from './content';
+import { hashOne } from './testKit';
 import type { PageWording } from './wording';
 
 let wording: PageWording | null = null;
@@ -48,7 +49,7 @@ describe('"Your teeth" content', () => {
     const content = make(c);
     expect(content.teeth).toBeUndefined();
     expect('teeth' in content).toBe(false);
-    expect(hashOfContent(content)).toBe(hashOfContent(make({ ...ortho(), widgets: {} })));
+    expect(hashOne(content)).toBe(hashOne(make({ ...ortho(), widgets: {} })));
   });
 
   it('lists a tooth a step names, with the steps about it in journey order and where each stands', () => {
@@ -153,10 +154,10 @@ describe('"Your teeth" content', () => {
   it('changes the fingerprint when a tooth, its state or a word changes', () => {
     const c = ortho();
     c.widgets = { teethPlan: planChart({ '16': ['crown'] }) };
-    const a = hashOfContent(make(c));
-    expect(hashOfContent(make(c))).toBe(a);
+    const a = hashOne(make(c));
+    expect(hashOne(make(c))).toBe(a);
     c.journey = cycleMark(setStepTeeth(undefined, 'p:0', 'Extractions', ['16']), 'p:0', 'Extractions', 1);
-    expect(hashOfContent(make(c))).not.toBe(a);
+    expect(hashOne(make(c))).not.toBe(a);
   });
 
   it('links each tooth step to the step of the page by its key, and leaves out a step the page does not show (a skipped one)', () => {
@@ -207,10 +208,10 @@ describe('"Your teeth" content', () => {
     const off = make(c, { teeth: false });
     expect(withoutTeeth(on)).toEqual(off);
     expect('teeth' in withoutTeeth(on)).toBe(false);
-    expect(hashOfContent(withoutTeeth(on))).toBe(hashOfContent(off));
+    expect(hashOne(withoutTeeth(on))).toBe(hashOne(off));
     // the page with its teeth reads differently, and the same build twice gives one fingerprint
-    expect(hashOfContent(on)).not.toBe(hashOfContent(off));
-    expect(hashOfContent(make(c))).toBe(hashOfContent(on));
+    expect(hashOne(on)).not.toBe(hashOne(off));
+    expect(hashOne(make(c))).toBe(hashOne(on));
     // a page with no teeth is returned as it is
     expect(withoutTeeth(off)).toEqual(off);
   });
@@ -246,27 +247,27 @@ describe('a tooth the dentist corrected by hand', () => {
     c.journey = setStepTeeth(cycleMark(undefined, 'p:0', 'Extractions', 1), 'p:1', 'Space closure', ['16']);
     c.widgets = { teethPlan: planChart({ '16': ['crown'] }) };
     expect(stateOf(c, '16')).toBe('planned');
-    const before = hashOfContent(make(c));
+    const before = hashOne(make(c));
     withState(c, '16', 'done');
     expect(stateOf(c, '16')).toBe('done');
-    expect(hashOfContent(make(c))).not.toBe(before);
+    expect(hashOne(make(c))).not.toBe(before);
   });
 
   it('is not done on the page when the dentist reopened a tooth whose steps are all done, and the fingerprint changes', () => {
     const c = ortho();
     c.journey = setStepTeeth(cycleMark(undefined, 'p:0', 'Extractions', 1), 'p:0', 'Extractions', ['18']);
     expect(stateOf(c, '18')).toBe('done');
-    const before = hashOfContent(make(c));
+    const before = hashOne(make(c));
     withState(c, '18', 'open');
     expect(stateOf(c, '18')).toBe('now');
-    expect(hashOfContent(make(c))).not.toBe(before);
+    expect(hashOne(make(c))).not.toBe(before);
   });
 
   it('a correction alone (no plan item, no step) lists no tooth and leaves the fingerprint as it was', () => {
     const c = ortho();
-    const before = hashOfContent(make(c));
+    const before = hashOne(make(c));
     withState(c, '36', 'done');
     expect(make(c).teeth).toBeUndefined();
-    expect(hashOfContent(make(c))).toBe(before);
+    expect(hashOne(make(c))).toBe(before);
   });
 });

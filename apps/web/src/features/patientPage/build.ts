@@ -1,11 +1,12 @@
 import { PATIENT_PAGE_MAX_BYTES, loadPatientLabels, loadPatientWording } from '@casecapture/shared';
-import type { CaseRecord, PhotoRecord } from '@/domain/types';
+import type { CasePatientPage, CaseRecord, PhotoRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { getSpecialty } from '@/app/stores';
 import { blobToDataUrl } from '@/features/photos/service';
 import { shrinkDataUrl, shrinkImage } from '@/features/photos/shrink';
-import { hashOfContent, pagePhotoIds, patientPageContent, withPhotos, type PageContent, type PageLang } from './content';
+import { hashOfContent, mapContents, pagePhotoIds, patientPageContents, withPhotos, type BilingualContent, type PageSay } from './content';
 import { hasFacePhoto } from './photos';
+import { saysOf } from './model';
 import type { CreditMember } from '@/features/team/credit';
 import { pageBrand, type PageBrand } from './settings';
 import { renderPatientPage } from './template';
@@ -19,10 +20,10 @@ export const ENCRYPTION_OVERHEAD = 32;
 
 /** What the dentist chose for the page. Saved on the case as `patientPage` once the page exists. */
 export interface PageChoices {
-  lang: PageLang;
   photoIds: readonly string[];
   showName: boolean;
-  say: Readonly<Record<string, string>>;
+  /** The dentist's own wording, for each language of the page. */
+  say: PageSay;
   /** `false` = the dentist switched "Show the mouth map" off. Left out = on. */
   teeth?: false;
   /** `true` = the dentist switched "Show the specialists' names" on: the stages say "with Dr …". Left out = off (the page never names a colleague). */
@@ -31,6 +32,11 @@ export interface PageChoices {
   showTeam?: boolean;
   /** The people of the shared case, read from this device's roster (not a choice: it is never saved). Missing / null = no team to show. */
   roster?: readonly CreditMember[] | null;
+}
+
+/** The choices a saved page stands for (its own switches and wording); the roster is not one of them. A page made before the language switch existed brings its old `say` into the language it was written in. */
+export function savedChoices(page: CasePatientPage): PageChoices {
+  return { photoIds: page.photoIds, showName: page.showName, say: saysOf(page), ...(page.teeth === false ? { teeth: false as const } : {}), ...(page.specialists === true ? { showSpecialists: true } : {}), ...(page.team === true ? { showTeam: true } : {}) };
 }
 
 export interface PatientPageBuildOptions extends PageChoices {
@@ -55,8 +61,8 @@ export interface PatientPageBuild {
   hash: string;
   /** A face photo is on the page: the dentist must be told before it is sent. */
   hasFacePhotos: boolean;
-  /** The words and structure the page was made from. */
-  content: PageContent;
+  /** The words and structure the page was made from, in both languages. */
+  content: BilingualContent;
   /** Pictures that had to be left out to stay under the size limit (0 normally). */
   droppedPhotos: number;
 }
@@ -117,28 +123,28 @@ const meta = (photos: readonly PhotoRecord[]) => photos.map((p) => ({ id: p.id, 
  * The content of the page for a case with these choices, without any picture work (cheap): what the dialog lists as "What the patient will read",
  * and what `needsUpdate` compares. `photos` may be the records without their pictures' worth of work, only their ids, categories and order are read.
  */
-export function contentFor(c: CaseRecord, sp: Specialty, wording: PageWording | null, choices: PageChoices, photos: readonly Pick<PhotoRecord, 'id' | 'category' | 'cover' | 'order'>[], brand: PageBrand = pageBrand(), today?: string): PageContent {
-  return patientPageContent(c, sp, wording, { ...choices, photos, ...brand, today, specialtyName: nameOfSpecialty });
+export function contentFor(c: CaseRecord, sp: Specialty, wording: PageWording | null, choices: PageChoices, photos: readonly Pick<PhotoRecord, 'id' | 'category' | 'cover' | 'order'>[], brand: PageBrand = pageBrand(), today?: string): BilingualContent {
+  return patientPageContents(c, sp, wording, { ...choices, photos, ...brand, today, specialtyName: nameOfSpecialty });
 }
 
 /**
- * The patient page for a case: the words (from the case, the plain-language twins and the dentist's own edits), the chosen pictures at 1024 px / JPEG 72 %
+ * The patient page for a case, in English and in Arabic (the patient switches on the page): the words (from the case, the plain-language twins and the dentist's own edits), the chosen pictures at 1024 px / JPEG 72 %
  * (smaller if the page would not fit), rendered as one document. Nothing here talks to the server.
  */
 export async function buildPatientPage(c: CaseRecord, sp: Specialty, opts: PatientPageBuildOptions): Promise<PatientPageBuild> {
   const brand = opts.brand ?? pageBrand();
   const wording = opts.wording !== undefined ? opts.wording : await loadPageWording(c);
   const origin = opts.origin ?? window.location.origin;
-  const choices: PageChoices = { lang: opts.lang, photoIds: opts.photoIds, showName: opts.showName, say: opts.say, ...(opts.teeth === false ? { teeth: false as const } : {}), ...(opts.showSpecialists ? { showSpecialists: true } : {}), ...(opts.showTeam ? { showTeam: true } : {}), ...(opts.roster ? { roster: opts.roster } : {}) };
+  const choices: PageChoices = { photoIds: opts.photoIds, showName: opts.showName, say: opts.say, ...(opts.teeth === false ? { teeth: false as const } : {}), ...(opts.showSpecialists ? { showSpecialists: true } : {}), ...(opts.showTeam ? { showTeam: true } : {}), ...(opts.roster ? { roster: opts.roster } : {}) };
   // The pages of the same case must give the same fingerprint wherever they are built, so it comes from the content that was ASKED for.
   const asked = contentFor(c, sp, wording, choices, meta(opts.photos), brand, opts.today);
   const hash = hashOfContent(asked);
 
   const byId = new Map(opts.photos.map((p) => [p.id, p]));
-  const logo = asked.clinic.logo ? await shrinkDataUrl(asked.clinic.logo, LOGO_MAX) : null;
-  const base = { ...asked, clinic: { ...asked.clinic, logo } };
+  const logo = asked.en.clinic.logo ? await shrinkDataUrl(asked.en.clinic.logo, LOGO_MAX) : null;
+  const base = mapContents(asked, (x) => ({ ...x, clinic: { ...x.clinic, logo } }));
   const hasFacePhotos = hasFacePhoto(
-    pagePhotoIds(asked),
+    pagePhotoIds(asked.en),
     sp,
     meta(opts.photos),
   );
@@ -163,15 +169,15 @@ export async function buildPatientPage(c: CaseRecord, sp: Specialty, opts: Patie
   };
 
   const size = (html: string) => new TextEncoder().encode(html).length + ENCRYPTION_OVERHEAD;
-  const render = (content: PageContent, images: Record<string, string>) => renderPatientPage(content, images, { origin });
+  const render = (content: BilingualContent, images: Record<string, string>) => renderPatientPage(content, images, { origin });
   // Drop order when even the smallest pictures do not fit: the extra pictures first (last ticked first), then the "after" and the "before" of the first block,
   // and the before / after pairs of the steps last.
-  const stepPics = base.stages.flatMap((s) => s.steps.flatMap((x) => x.photos ?? []));
-  const ranked = [...base.photos.map((p) => ({ ...p, onStep: false })), ...stepPics.map((p) => ({ ...p, onStep: true }))];
+  const stepPics = base.en.stages.flatMap((s) => s.steps.flatMap((x) => x.photos ?? []));
+  const ranked = [...base.en.photos.map((p) => ({ ...p, onStep: false })), ...stepPics.map((p) => ({ ...p, onStep: true }))];
   const rank = (p: { role: 'before' | 'after' | 'other'; onStep: boolean }) => (p.role === 'other' ? 0 : (p.onStep ? 3 : 1) + (p.role === 'before' ? 1 : 0));
   const dropOrder = ranked.map((p, i) => ({ p, i })).sort((a, b) => rank(a.p) - rank(b.p) || b.i - a.i);
 
-  let ids = pagePhotoIds(base);
+  let ids = pagePhotoIds(base.en);
   for (let level = 0; level < LEVELS.length; level++) {
     const images = await imagesAt(level, ids);
     const html = render(base, images);
@@ -182,7 +188,8 @@ export async function buildPatientPage(c: CaseRecord, sp: Specialty, opts: Patie
   for (const { p } of dropOrder) {
     ids = ids.filter((id) => id !== p.id);
     dropped++;
-    const content = withPhotos(base, new Set(ids));
+    const keep = new Set(ids);
+    const content = mapContents(base, (x) => withPhotos(x, keep));
     const html = render(content, await imagesAt(last, ids));
     if (size(html) <= PATIENT_PAGE_MAX_BYTES) return { html, bytes: new TextEncoder().encode(html).length, hash, hasFacePhotos: hasFacePhoto(ids, sp, meta(opts.photos)), content, droppedPhotos: dropped };
   }

@@ -8,8 +8,8 @@ import { ShareKeyError, encryptHtml, generateKey, hasWebCrypto, importKey } from
 import { trackFeature } from '@/features/sync/caseEvents';
 import { ensurePageCharged, type ChargeAttempt } from '@/features/sync/onlineCharge';
 import { PatientPageError, createPatientPage, stopPatientPage, updatePatientPage } from './api';
-import { buildPatientPage, contentFor, loadPageWording, type PageChoices } from './build';
-import { cleanSay, hashOfContent, withoutRetiredSay } from './content';
+import { buildPatientPage, contentFor, loadPageWording, savedChoices, type PageChoices } from './build';
+import { cleanSay, hashOfContent, withoutRetiredSay, type PageSay } from './content';
 import { pageBrand } from './settings';
 import { assertAllReadable } from '@/features/photos/health/guard';
 import type { CreditMember } from '@/features/team/credit';
@@ -50,7 +50,7 @@ export interface CreateOrUpdateOptions extends PageChoices {
   onStep?: (step: 'building' | 'encrypting' | 'uploading') => void;
 }
 
-/** The page's words as they will be stored: only non-empty edits, tidy, and none for a line that has left the page for good (the old plan rows). */
+/** The words of ONE language as they will be stored: only non-empty edits, tidy, and none for a line that has left the page for good (the old plan rows). */
 function cleanSayMap(say: Readonly<Record<string, string>>): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(withoutRetiredSay(say))) {
@@ -59,6 +59,9 @@ function cleanSayMap(say: Readonly<Record<string, string>>): Record<string, stri
   }
   return out;
 }
+
+/** The dentist's words of both languages, tidied for storing. */
+const cleanSayBoth = (say: PageSay): { en: Record<string, string>; ar: Record<string, string> } => ({ en: cleanSayMap(say.en), ar: cleanSayMap(say.ar) });
 
 /**
  * Put the page on the case (or take it off with `undefined`) and keep it NOW: the key inside it is the only copy there is, so it is saved at once
@@ -147,7 +150,7 @@ export async function createOrUpdate(c: CaseRecord, opts: CreateOrUpdateOptions)
   try {
     // Before anything is built, charged or uploaded: a device that cannot open its pictures builds nothing.
     if (opts.photos) await assertAllReadable(opts.photos);
-    const say = cleanSayMap(opts.say);
+    const say = cleanSayBoth(opts.say);
     opts.onStep?.('building');
     // The people of the shared case come from the roster this device keeps (a local read; none = the page simply has no team section).
     const roster = opts.showTeam && opts.roster === undefined ? await loadRoster(c) : opts.roster;
@@ -205,10 +208,12 @@ export async function createOrUpdate(c: CaseRecord, opts: CreateOrUpdateOptions)
     const page: CasePatientPage = {
       id,
       key: keyB64,
-      lang: opts.lang,
+      // `lang` and `say` are only there for an OLDER app version that reads this case from Drive and knows one language per page: this app reads `sayBy`.
+      lang: 'en',
       photoIds: [...opts.photoIds],
       showName: opts.showName,
-      say,
+      say: { ...say.en },
+      sayBy: { en: say.en, ar: say.ar },
       ...(opts.teeth === false ? { teeth: false as const } : {}),
       ...(opts.showSpecialists ? { specialists: true as const } : {}),
       ...(opts.showTeam ? { team: true as const } : {}),
@@ -264,7 +269,7 @@ export async function needsUpdate(c: CaseRecord, photos: readonly Pick<PhotoReco
   try {
     const wording = await loadPageWording(c);
     const roster = page.team === true ? await loadRoster(c) : null;
-    return hashOfContent(contentFor(c, getSpecialty(c.specialty), wording, { ...page, showSpecialists: page.specialists === true, showTeam: page.team === true, roster }, photos, pageBrand())) !== page.hash;
+    return hashOfContent(contentFor(c, getSpecialty(c.specialty), wording, { ...savedChoices(page), roster }, photos, pageBrand())) !== page.hash;
   } catch {
     return false;
   }
@@ -275,5 +280,5 @@ export async function updateFromSaved(c: CaseRecord): Promise<PageResult> {
   const page = c.patientPage;
   if (!page) throw new Error('no_patient_page');
   const photos = await loadPagePhotos(c.id, page.photoIds);
-  return createOrUpdate(c, { lang: page.lang, photoIds: page.photoIds, showName: page.showName, say: page.say, ...(page.teeth === false ? { teeth: false as const } : {}), ...(page.specialists === true ? { showSpecialists: true } : {}), ...(page.team === true ? { showTeam: true } : {}), photos });
+  return createOrUpdate(c, { ...savedChoices(page), photos });
 }

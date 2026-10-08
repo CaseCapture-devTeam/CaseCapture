@@ -26,6 +26,17 @@ describe('the link card WhatsApp button', () => {
     expect(decodeURIComponent(href())).toContain('Hello, here is the private page for your treatment.');
   });
 
+  it("writes the message in the dentist's own language (the app's), whatever language an older page was made in", async () => {
+    await i18n.changeLanguage('ar');
+    mount(<PatientLinkCard page={{ ...PAGE, lang: 'en' }} dto={null} phone="01012345678" />);
+    expect(decodeURIComponent(href())).toContain('السلام عليكم');
+    expect(decodeURIComponent(href())).not.toContain('Hello, here is the private page');
+    unmount();
+    await i18n.changeLanguage('en');
+    mount(<PatientLinkCard page={{ ...PAGE, lang: 'ar' }} dto={null} phone="01012345678" />);
+    expect(decodeURIComponent(href())).toContain('Hello, here is the private page for your treatment.');
+  });
+
   it('a number that is not usable falls back to the picker', () => {
     mount(<PatientLinkCard page={PAGE} dto={null} phone="not a number" />);
     expect(href()).toMatch(/^https:\/\/wa\.me\/\?text=/);

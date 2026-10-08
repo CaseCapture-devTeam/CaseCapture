@@ -25,7 +25,7 @@ vi.mock('./PatientPageDialog', () => ({ PatientPageDialog: ({ open }: { open: bo
 
 import { PatientPageHost, PatientPageButton } from './ui';
 import { usePagePrompt, usePatientPageUi } from './store';
-import { contentFor, loadPageWording } from './build';
+import { contentFor, loadPageWording, savedChoices } from './build';
 import { hashOfContent } from './content';
 import { pageBrand } from './settings';
 import { needsUpdate } from './service';
@@ -88,7 +88,7 @@ function orthoCase(): CaseRecord {
 /** The page of a case as it was last sent: its fingerprint is that of the case right now (nothing changed since). */
 async function sentPage(c: CaseRecord): Promise<CasePatientPage> {
   const page: CasePatientPage = { id: 'AAAAAAAAAAAAAAAA', key: 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8', lang: 'ar', photoIds: [], showName: false, say: {}, createdAt: Date.now(), updatedAt: Date.now(), hash: '' };
-  page.hash = hashOfContent(contentFor(c, sp, await loadPageWording(c), page, [], pageBrand()));
+  page.hash = hashOfContent(contentFor(c, sp, await loadPageWording(c), savedChoices(page), [], pageBrand()));
   return page;
 }
 async function mount(node: React.ReactNode, path = '/cases/x/steps') {

@@ -39,6 +39,10 @@ export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
     month: '2026-10',
     en: 'Choosing Other on a tooth now opens the note field right there, ready for typing.',
     ar: 'عند اختيار «أخرى» لسن، يظهر حقل الملاحظة مباشرة تحته وجاهزاً للكتابة.',
+    id: 'patient-page-languages',
+    month: '2026-10',
+    en: 'Your patient can switch the page between English and Arabic; you no longer choose the language.',
+    ar: 'يستطيع مريضك تبديل الصفحة بين العربية والإنجليزية بنفسه، ولم تعد تختار لغتها أنت.',
   },
   {
     id: 'notify-logo',

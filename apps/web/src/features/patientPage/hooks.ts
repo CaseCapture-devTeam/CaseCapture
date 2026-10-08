@@ -5,10 +5,10 @@ import { useGlobalFeatures } from '@/features/appconfig/store';
 import { useSession } from '@/features/auth/session';
 import { cleanWhatsAppNumber } from '@casecapture/shared';
 import { madeWithEnabled } from '@/features/export/madeWith';
-import { contentFor, loadWordingOf, specialtiesOf } from './build';
+import { contentFor, loadWordingOf, savedChoices, specialtiesOf } from './build';
 import type { PageWording } from './wording';
 import { useLeadRoster } from '@/features/team/useLeadRoster';
-import { hashOfContent, type PageContent } from './content';
+import { hashOfContent, type BilingualContent } from './content';
 import type { PageBrand } from './settings';
 import { isLive } from './model';
 
@@ -63,7 +63,7 @@ export function useWording(c: Pick<CaseRecord, 'specialty' | 'journey'> | null |
  * What the patient page of the open editor's case says right now (the words the next update would send), or null when there is no live page, the owner
  * switched the feature off, or the words are not loaded yet.
  */
-export function useLivePageContent(): PageContent | null {
+export function useLivePageContent(): BilingualContent | null {
   const c = useEditor((s) => s.c);
   const photos = useEditor((s) => s.photos);
   const on = useGlobalFeatures().patientPage;
@@ -74,7 +74,7 @@ export function useLivePageContent(): PageContent | null {
   const roster = useLeadRoster(page?.team === true ? c?.team : undefined);
   return useMemo(() => {
     if (!on || !c || !page || !isLive(page) || w.status !== 'ready') return null;
-    return contentFor(c, getSpecialty(c.specialty), w.wording, { ...page, showSpecialists: page.specialists === true, showTeam: page.team === true, roster }, photos, brand);
+    return contentFor(c, getSpecialty(c.specialty), w.wording, { ...savedChoices(page), roster }, photos, brand);
   }, [on, c, page, photos, brand, w.status, w.wording, roster]);
 }
 

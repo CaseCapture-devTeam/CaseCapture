@@ -6,9 +6,10 @@ import { fixtureCase } from '@/features/export/preview/fixtures';
 import { cycleMark, setNextVisit, setOwner, writeJourney } from '@/features/cases/journey';
 import type { CaseRecord } from '@/domain/types';
 import { chipTwin, labelTwin } from './wording';
-import { patientPageContent, type ContentOptions, type PageContent } from './content';
+import { NO_SAY, mapContents, patientPageContents, type BilingualContent, type BilingualOptions } from './content';
 import { renderPatientPage, ringDash, whatsappHref } from './template';
 import { pageWords } from './pageWords';
+import { copyOf, textOf } from './testKit';
 
 let wording: PageWording | null = null;
 beforeAll(async () => {
@@ -35,12 +36,11 @@ const PHOTOS = [
 ];
 const IMAGES = { b: JPG, a: JPG, o: PNG };
 
-function content(c: CaseRecord, over: Partial<ContentOptions> = {}): PageContent {
-  return patientPageContent(c, getSpecialty('ortho'), wording, {
-    lang: 'en',
+function contents(c: CaseRecord, over: Partial<BilingualOptions> = {}): BilingualContent {
+  return patientPageContents(c, getSpecialty('ortho'), wording, {
     photoIds: ['o', 'b', 'a'],
     showName: false,
-    say: {},
+    say: NO_SAY,
     photos: PHOTOS,
     clinic: 'Smile Clinic',
     doctor: 'Hassan',
@@ -51,25 +51,38 @@ function content(c: CaseRecord, over: Partial<ContentOptions> = {}): PageContent
     ...over,
   });
 }
-const page = (c: CaseRecord = ortho(), over: Partial<ContentOptions> = {}, origin = 'https://app.test') => renderPatientPage(content(c, over), IMAGES, { origin });
-const bodyOf = (html: string) => html.slice(html.indexOf('<body>'));
+const page = (c: CaseRecord = ortho(), over: Partial<BilingualOptions> = {}, origin = 'https://app.test') => renderPatientPage(contents(c, over), IMAGES, { origin });
+const en = (html: string) => copyOf(html, 'en');
+const ar = (html: string) => copyOf(html, 'ar');
+const count = (html: string, needle: string) => html.split(needle).length - 1;
 
 describe('the document', () => {
-  it('is standalone HTML with the language, direction, viewport and noindex', () => {
-    const en = page();
-    expect(en.startsWith('<!doctype html>')).toBe(true);
-    expect(en).toContain('<html lang="en" dir="ltr">');
-    expect(en).toContain('name="viewport"');
-    expect(en).toContain('<meta name="robots" content="noindex, nofollow">');
-    expect(en).toContain('<title>Your treatment journey</title>');
-    const ar = page(ortho(), { lang: 'ar' });
-    expect(ar).toContain('<html lang="ar" dir="rtl">');
-    expect(ar).toContain('IBM Plex Sans Arabic');
-    expect(ar).toContain('<title>رحلة علاجك</title>');
+  it('is standalone HTML that opens in English, with the viewport, noindex and a title in both languages', () => {
+    const html = page();
+    expect(html.startsWith('<!doctype html>')).toBe(true);
+    expect(html).toContain('<html lang="en" dir="ltr">');
+    expect(html).toContain('name="viewport"');
+    expect(html).toContain('<meta name="robots" content="noindex, nofollow">');
+    expect(html).toContain('<title>Your treatment journey · رحلة علاجك</title>');
+    expect(html).toContain('IBM Plex Sans Arabic');
+    // the Arabic font stack belongs to the Arabic copy only, not to the whole body
+    expect(html).toMatch(/\[lang=ar\]\{font-family:'IBM Plex Sans Arabic'/);
+    expect(html).not.toMatch(/body\{[^}]*IBM Plex/);
+  });
+
+  it('holds an English copy and an Arabic copy, each with its own language and direction', () => {
+    const html = page();
+    expect(count(html, '<div class="L L-en" lang="en" dir="ltr">')).toBe(1);
+    expect(count(html, '<div class="L L-ar" lang="ar" dir="rtl">')).toBe(1);
+    expect(html.indexOf('class="L L-en"')).toBeLessThan(html.indexOf('class="L L-ar"'));
+    expect(en(html)).toContain(pageWords('en').title);
+    expect(ar(html)).toContain(pageWords('ar').title);
+    expect(en(html)).not.toContain(pageWords('ar').title);
+    expect(ar(html)).not.toContain(pageWords('en').title);
   });
 
   it('has no script, no event handler, nothing loaded from anywhere', () => {
-    for (const html of [page(), page(ortho(), { lang: 'ar' })]) {
+    for (const html of [page(), page(ortho(), { showName: true, say: { en: { 't:p:0': 'x' }, ar: {} } })]) {
       expect(html).not.toMatch(/<script/i);
       expect(html).not.toMatch(/\son[a-z]+\s*=/i);
       expect(html).not.toMatch(/javascript:/i);
@@ -80,7 +93,8 @@ describe('the document', () => {
   });
 
   it('uses logical CSS only: nothing says left or right', () => {
-    const css = page().slice(page().indexOf('<style>'), page().indexOf('</style>'));
+    const html = page();
+    const css = html.slice(html.indexOf('<style>'), html.indexOf('</style>'));
     expect(css).not.toMatch(/(^|[;{\s])(left|right)\s*:/);
     expect(css).not.toMatch(/(margin|padding|border)-(left|right)/);
     expect(css).not.toMatch(/text-align\s*:\s*(left|right)/);
@@ -97,15 +111,63 @@ describe('the document', () => {
   });
 });
 
+describe('the language switch', () => {
+  const css = (html: string) => html.slice(html.indexOf('<style>'), html.indexOf('</style>'));
+
+  it('is two radio buttons hidden by a clip, English checked, in front of the copies and the switch', () => {
+    const html = page();
+    expect([...html.matchAll(/<input class="sr lg" type="radio" name="lg" id="(lg-\w+)" value="(\w+)" autocomplete="off" aria-describedby="lg-d"( checked)?>/g)].map((m) => [m[1], m[2], !!m[3]])).toEqual([
+      ['lg-en', 'en', true],
+      ['lg-ar', 'ar', false],
+    ]);
+    expect(count(html, 'name="lg"')).toBe(2);
+    const at = (s: string) => html.indexOf(s);
+    expect(at('id="lg-ar"')).toBeLessThan(at('class="lgbar"'));
+    expect(at('class="lgbar"')).toBeLessThan(at('class="L L-en"'));
+    expect(at('class="L L-en"')).toBeLessThan(at('class="L L-ar"'));
+    // hidden by a clip, never by display:none (a display:none radio cannot be reached by the keyboard)
+    expect(css(html)).toMatch(/\.sr\{position:absolute;width:1px;height:1px;[^}]*clip:rect\(0,0,0,0\)/);
+    expect(css(html)).not.toMatch(/\.(?:lg|sr)[^{]*\{[^}]*display:none/);
+  });
+
+  it('shows two labels wired to the radios, with the name of the language in that language, and a group name in both languages', () => {
+    const html = page();
+    expect(html).toContain('<label for="lg-en" lang="en">English</label><label for="lg-ar" lang="ar">العربية</label>');
+    expect(html).toContain('<div class="lgs" role="group" aria-label="Language · اللغة">');
+    expect(html).toContain('<span id="lg-d" class="sr">Language · اللغة</span>');
+    // both labels and both radios are outside the copies: the page has one switch
+    expect(html.indexOf('for="lg-ar"')).toBeLessThan(html.indexOf('class="L L-en"'));
+  });
+
+  it('hides the other copy by a sibling rule: English is what shows by default, the Arabic button shows the Arabic copy', () => {
+    const style = css(page());
+    expect(style).toContain('.L-ar{display:none}');
+    expect(style).toContain('#lg-ar:checked~.L-en{display:none}');
+    expect(style).toContain('#lg-ar:checked~.L-ar{display:block}');
+  });
+
+  it('makes the chosen language a raised, bordered, bold pill with a tick, rings the focused one, and is 44 px tall', () => {
+    const style = css(page());
+    expect(style).toMatch(/#lg-en:checked~\.lgbar \[for=lg-en\],#lg-ar:checked~\.lgbar \[for=lg-ar\]\{[^}]*border-color:var\(--accent\)[^}]*font-weight:700[^}]*box-shadow/);
+    // not by colour alone: the chosen label also gets a tick
+    expect(style).toMatch(/#lg-en:checked~\.lgbar \[for=lg-en\]::before,#lg-ar:checked~\.lgbar \[for=lg-ar\]::before\{content:"";[^}]*clip-path:var\(--tick\)/);
+    expect(style).toMatch(/#lg-en:focus-visible~\.lgbar \[for=lg-en\],#lg-ar:focus-visible~\.lgbar \[for=lg-ar\]\{outline:3px solid var\(--accent\)/);
+    expect(style).toMatch(/\.lgs label\{[^}]*min-height:44px/);
+  });
+});
+
 describe('the sections, in order', () => {
-  it('shows every section for a full case, in the agreed order', () => {
+  it('shows every section for a full case, in the agreed order, in each copy', () => {
     const c = ortho();
     writeJourney(c, setNextVisit(c.journey, '2026-10-14'));
-    const html = bodyOf(page(c));
-    const order = ['class="clinic"', 'Your treatment journey', 'id="h-progress"', 'id="h-situation"', 'id="h-found"', 'id="h-steps"', 'id="h-visit"', 'I have a question', 'This page is private', 'Made with CaseCapture'];
-    const at = order.map((s) => html.indexOf(s));
-    expect(at.every((i) => i >= 0)).toBe(true);
-    expect([...at].sort((x, y) => x - y)).toEqual(at);
+    const html = page(c);
+    for (const [copy, p] of [[en(html), 'en-'] as const, [ar(html), 'ar-'] as const]) {
+      const w = p === 'en-' ? pageWords('en') : pageWords('ar');
+      const order = ['class="clinic"', w.title, `id="${p}h-progress"`, `id="${p}h-situation"`, `id="${p}h-found"`, `id="${p}h-steps"`, `id="${p}h-visit"`, w.ask, w.private, w.madeWith];
+      const at = order.map((s) => copy.indexOf(s));
+      expect(at.every((i) => i >= 0), p).toBe(true);
+      expect([...at].sort((x, y) => x - y), p).toEqual(at);
+    }
   });
 
   it('leaves out what is not there', () => {
@@ -114,9 +176,12 @@ describe('the sections, in order', () => {
     c.plan = [];
     c.steps = {};
     c.doctor = '';
-    const html = page(c, { whatsapp: null, madeWith: false, logo: null, clinic: '', doctor: '', photoIds: [] });
-    for (const s of ['h-situation', 'h-found', 'h-progress', 'h-steps', 'h-teeth', 'h-visit', 'I have a question', 'Made with CaseCapture', 'class="clinic"']) expect(html).not.toContain(s);
-    expect(html).toContain('This page is private: only people with this link can open it.');
+    const html = page(c, { whatsapp: null, madeWith: false, logo: null, photoIds: [], clinic: '', doctor: '' });
+    for (const s of ['h-situation', 'h-found', 'h-progress', 'h-steps', 'h-teeth', 'h-visit', 'I have a question', 'عندي سؤال', 'Made with CaseCapture', 'class="clinic"', '<symbol', 'class="defs"']) expect(html).not.toContain(s);
+    expect(en(html)).toContain('This page is private: only people with this link can open it.');
+    expect(ar(html)).toContain(pageWords('ar').private);
+    // the switch is still there
+    expect(html).toContain('class="lgbar"');
   });
 
   it('has no "Your plan" section: the plan rows of a case never reach the page, in either language', () => {
@@ -125,7 +190,7 @@ describe('the sections, in order', () => {
       const value = chipTwin(wording, 'ortho', 'Roth', lang);
       expect(row, 'the fixture row has a plain title').toBeTruthy();
       expect(value, 'the fixture value has a plain twin').toBeTruthy();
-      const html = page(ortho(), { lang });
+      const html = copyOf(page(), lang);
       expect(html).not.toContain('h-plan');
       expect(html).not.toContain('class="group"');
       expect(html).not.toContain(lang === 'en' ? '>Your plan</h2>' : '>خطتك</h2>');
@@ -133,52 +198,75 @@ describe('the sections, in order', () => {
       expect(html).not.toContain(value!);
       expect(html).not.toContain('Roth');
       expect(html).toContain(pageWords(lang).found);
-      expect(html).toContain('id="h-found"');
+      expect(html).toContain(`id="${lang}-h-found"`);
     }
   });
 
-  it('an Arabic page has no English word on it but the names the dentist typed, and "CaseCapture"', () => {
+  it('an Arabic copy has no English word on it but the names the dentist typed, and "CaseCapture"; an English copy has no Arabic letter', () => {
     const c = ortho();
     c.doctor = '';
     writeJourney(c, setOwner(c.journey, 'p:1', 'د. سارة'));
     writeJourney(c, setNextVisit(c.journey, '2026-10-14'));
-    const html = page(c, { lang: 'ar', clinic: '', doctor: '', logo: null });
-    const text = html
-      .replace(/<style>[\s\S]*?<\/style>/, '')
-      .replace(/<title>[\s\S]*?<\/title>/, '')
-      .replace(/<[^>]*>/g, ' ')
-      .replace(/CaseCapture/g, '');
-    expect(text.match(/[A-Za-z]+/g) ?? []).toEqual([]);
+    const html = page(c, { clinic: '', doctor: '', logo: null });
+    const arabic = textOf(ar(html)).replace(/CaseCapture/g, '');
+    expect(arabic.match(/[A-Za-z]+/g) ?? []).toEqual([]);
+    const english = textOf(en(html));
+    expect(english.match(/\p{Script=Arabic}+/gu) ?? []).toEqual([]);
   });
 
   it('shows the next visit only when one is set', () => {
-    expect(page()).not.toContain('Your next visit');
+    expect(en(page())).not.toContain('Your next visit');
     const c = ortho();
     writeJourney(c, setNextVisit(c.journey, '2026-10-14'));
-    expect(page(c)).toContain('Your next visit');
-    expect(page(c)).toMatch(/14 October 2026/);
+    expect(en(page(c))).toContain('Your next visit');
+    expect(en(page(c))).toMatch(/14 October 2026/);
+    expect(ar(page(c))).toContain(pageWords('ar').nextVisit);
   });
 
   it('greets by first name only when it is on', () => {
     expect(page()).not.toContain('Mona');
     const named = page(ortho(), { showName: true });
-    expect(named).toContain('<p class="kicker"><bdi>Hello Mona</bdi></p>');
+    expect(en(named)).toContain('<p class="kicker"><bdi>Hello Mona</bdi></p>');
     expect(named).not.toContain('Hassan Ali');
-    expect(page(ortho(), { showName: true, lang: 'ar' })).toContain('أهلًا Mona');
+    expect(ar(named)).toContain('أهلًا Mona');
   });
 
-  it('puts before and after side by side with their captions, and other photos below with empty alt text', () => {
-    const html = page();
-    expect(html).toMatch(/<div class="pair"><figure><img src="data:image\/jpeg[^"]*" alt="" loading="lazy"><figcaption>Before<\/figcaption><\/figure><figure><img[^>]*><figcaption>After<\/figcaption><\/figure><\/div>/);
-    expect(html).toMatch(/<div class="grid one"><figure><img src="data:image\/png/);
-    expect(html).not.toMatch(/alt="[^"]/);
+  it('puts before and after side by side with their captions, and other photos below, every picture through <use>', () => {
+    const html = en(page());
+    expect(html).toMatch(/<div class="pair"><figure><svg class="ph" viewBox="0 0 4 3" style="aspect-ratio:4\/3" aria-hidden="true"><use href="#ph\d"\/><\/svg><figcaption>Before<\/figcaption><\/figure><figure><svg[^>]*><use href="#ph\d"\/><\/svg><figcaption>After<\/figcaption><\/figure><\/div>/);
+    expect(html).toMatch(/<div class="grid one"><figure><svg class="ph"/);
+    expect(html).not.toContain('<img');
+    expect(page()).not.toMatch(/alt="[^"]/);
+    expect(ar(page())).toContain(`<figcaption>${pageWords('ar').before}</figcaption>`);
   });
 
   it('never uses a picture that is not a data image', () => {
-    const html = renderPatientPage(content(ortho()), { b: 'https://evil.test/x.png', a: 'javascript:alert(1)', o: PNG });
+    const html = renderPatientPage(contents(ortho()), { b: 'https://evil.test/x.png', a: 'javascript:alert(1)', o: PNG });
     expect(html).not.toContain('evil.test');
     expect(html).not.toContain('javascript:');
     expect(html).not.toContain('class="pair"');
+  });
+});
+
+describe('each picture is written once, whatever the number of copies and places', () => {
+  it('writes the bytes of every distinct picture, and of the logo, exactly once', () => {
+    const html = page();
+    // three photos (two of them have the same bytes, as the fixture is small) and the logo: four pictures, four data addresses
+    expect(count(html, 'data:image')).toBe(4);
+    expect(count(html, '<symbol id=')).toBe(4);
+    expect(count(html, '<image href=')).toBe(4);
+    // each is shown through <use>, in both copies
+    for (const id of ['ph1', 'ph2', 'ph3', 'ph-logo']) {
+      expect(count(en(html), `<use href="#${id}"/>`), `en ${id}`).toBe(1);
+      expect(count(ar(html), `<use href="#${id}"/>`), `ar ${id}`).toBe(1);
+    }
+    expect(html.indexOf('<svg class="defs"')).toBeLessThan(html.indexOf('id="lg-en"'));
+  });
+
+  it('puts the logo through a symbol too, and has no picture rules for a page without pictures', () => {
+    const html = page(ortho(), { logo: null, photoIds: [] });
+    expect(html).not.toContain('data:image');
+    expect(html).not.toContain('svg.ph');
   });
 });
 
@@ -186,14 +274,15 @@ describe('the specialists', () => {
   it('are named under their stage only when the dentist switched it on, in both languages', () => {
     const c = ortho();
     writeJourney(c, setOwner(c.journey, 'p:1', 'Dr. Khaled'));
-    for (const off of [page(c), page(c, { showSpecialists: false }), page(c, { lang: 'ar' })]) {
+    for (const off of [page(c), page(c, { showSpecialists: false })]) {
       expect(off).not.toContain('Khaled');
       expect(off).not.toContain('class="owner"');
       expect(off).not.toContain('with Dr');
       expect(off).not.toContain('مع د');
     }
-    expect(page(c, { showSpecialists: true })).toContain('<span class="owner"><bdi>with Dr. Khaled</bdi></span>');
-    expect(page(c, { lang: 'ar', showSpecialists: true })).toContain('<bdi>مع Dr. Khaled</bdi>');
+    const on = page(c, { showSpecialists: true });
+    expect(en(on)).toContain('<span class="owner"><bdi>with Dr. Khaled</bdi></span>');
+    expect(ar(on)).toContain('<bdi>مع Dr. Khaled</bdi>');
   });
 });
 
@@ -203,28 +292,30 @@ describe('the progress', () => {
     writeJourney(c, cycleMark(c.journey, 'p:0', 'Extractions', 1));
     const html = page(c);
     expect(html).not.toContain('<progress');
-    expect(html).toContain('<svg viewBox="0 0 120 120" role="img" aria-label="1 of 3 steps done">');
-    expect(html).toContain('<div class="rc" aria-hidden="true"><b>1 of 3</b><span>Steps done</span></div>');
-    expect(html).toContain('A good start. Every visit moves you one step forward.');
-    const ar = page(c, { lang: 'ar' });
-    expect(ar).toContain('aria-label="الخطوات المنجزة: 1 من 3"');
-    expect(ar).toContain('<b>1 من 3</b><span>الخطوات المنجزة</span>');
-    expect(ar).toContain('بداية طيبة. كل زيارة تقرّبك خطوة.');
+    expect(en(html)).toContain('<svg viewBox="0 0 120 120" role="img" aria-label="1 of 3 steps done">');
+    expect(en(html)).toContain('<div class="rc" aria-hidden="true"><b>1 of 3</b><span>Steps done</span></div>');
+    expect(en(html)).toContain('A good start. Every visit moves you one step forward.');
+    expect(ar(html)).toContain('aria-label="الخطوات المنجزة: 1 من 3"');
+    expect(ar(html)).toContain('<b>1 من 3</b><span>الخطوات المنجزة</span>');
+    expect(ar(html)).toContain('بداية طيبة. كل زيارة تقرّبك خطوة.');
   });
 
   it('draws the ring from a dash worked out in TypeScript: nothing for 0 %, 43 % and a full circle for 100 %', () => {
-    const ring = (done: number, total: number, lang: 'en' | 'ar' = 'en') => {
-      const html = renderPatientPage({ ...content(ortho()), lang, progress: { done, total, percent: Math.round((done / total) * 100) } }, IMAGES);
-      return html.match(/<circle class="rv"[^>]*>/)?.[0] ?? null;
+    const rings = (done: number, total: number) => {
+      const html = renderPatientPage(
+        mapContents(contents(ortho()), (x) => ({ ...x, progress: { done, total, percent: Math.round((done / total) * 100) } })),
+        IMAGES,
+      );
+      return [...html.matchAll(/<circle class="rv"[^>]*>/g)].map((m) => m[0]);
     };
     expect(ringDash(0)).toEqual({ on: 0, off: 326.73 });
     expect(ringDash(43)).toEqual({ on: 140.49, off: 186.24 });
     expect(ringDash(100)).toEqual({ on: 326.73, off: 0 });
-    expect(ring(0, 7)).toBeNull();
-    expect(ring(3, 7)).toBe('<circle class="rv" cx="60" cy="60" r="52" transform="rotate(-90 60 60)" stroke-dasharray="140.49 186.24"/>');
-    expect(ring(7, 7)).toContain('stroke-dasharray="326.73 0"');
-    // it starts at 12 o'clock and goes clockwise in both languages (nothing mirrors the drawing), and it needs no pathLength
-    expect(ring(3, 7, 'ar')).toBe(ring(3, 7));
+    expect(rings(0, 7)).toEqual([]);
+    const three = '<circle class="rv" cx="60" cy="60" r="52" transform="rotate(-90 60 60)" stroke-dasharray="140.49 186.24"/>';
+    // it starts at 12 o'clock and goes clockwise in both copies (nothing mirrors the drawing), and it needs no pathLength
+    expect(rings(3, 7)).toEqual([three, three]);
+    expect(rings(7, 7)[1]).toContain('stroke-dasharray="326.73 0"');
     expect(page()).not.toContain('pathLength');
     // the ring fills once on load and falls back to its final value without motion
     expect(page()).toContain('@keyframes ringfill{from{stroke-dasharray:0 327}}');
@@ -234,11 +325,11 @@ describe('the progress', () => {
   it('puts the next visit in a pill of the card, and the full section stays further down', () => {
     const c = ortho();
     writeJourney(c, setNextVisit(c.journey, '2026-10-14'));
-    const html = page(c);
+    const html = en(page(c));
     expect(html).toMatch(/<p class="pill">Next visit: [^<]*14 October 2026<\/p>/);
-    expect(html.indexOf('class="pill"')).toBeLessThan(html.indexOf('id="h-steps"'));
-    expect(html).toContain('id="h-visit"');
-    expect(page(c, { lang: 'ar' })).toMatch(/<p class="pill">الزيارة القادمة: /);
+    expect(html.indexOf('class="pill"')).toBeLessThan(html.indexOf('id="en-h-steps"'));
+    expect(html).toContain('id="en-h-visit"');
+    expect(ar(page(c))).toMatch(/<p class="pill">الزيارة القادمة: /);
     expect(page()).not.toContain('class="pill"');
   });
 
@@ -248,22 +339,22 @@ describe('the progress', () => {
     let j = c.journey;
     j = cycleMark(j, 'p:0', 'a', 1);
     writeJourney(c, j);
-    expect(page(c)).toContain('Halfway there. Thank you for keeping your visits.');
+    expect(en(page(c))).toContain('Halfway there. Thank you for keeping your visits.');
     writeJourney(c, cycleMark(j, 'p:0', 'b', 1));
-    expect(page(c)).toContain('All the steps of your plan are done. Thank you for your trust.');
+    expect(en(page(c))).toContain('All the steps of your plan are done. Thank you for your trust.');
   });
 
   it('shows each stage with a word, its owner and its steps with words for screen readers', () => {
     const c = ortho();
     writeJourney(c, cycleMark(c.journey, 'p:0', 'Extractions', 1));
     writeJourney(c, setOwner(c.journey, 'p:1', 'Dr. Sara'));
-    const html = page(c, { showSpecialists: true });
+    const html = en(page(c, { showSpecialists: true }));
     expect(html).toContain('class="stage is-current"');
     expect(html).toContain('class="stage is-todo"');
     expect(html).toContain('<span class="tag">Now</span>');
     expect(html).toContain('<span class="tag">Next</span>');
     expect(html).toContain('<span class="cnt">2 steps</span>');
-    expect(page(c, { lang: 'ar' })).toContain('<span class="cnt">الخطوات: 2</span>');
+    expect(ar(page(c))).toContain('<span class="cnt">الخطوات: 2</span>');
     expect(html).toContain('<bdi>with Dr. Sara</bdi>');
     expect(html).toContain('class="step is-done"');
     expect(html).toContain('class="step is-now"');
@@ -285,16 +376,16 @@ describe('the progress', () => {
 
 describe('the question button', () => {
   it('opens WhatsApp to the clinic number with a short message that holds nothing about the patient', () => {
-    const html = page();
+    const html = en(page());
     const href = /<a class="btn" href="([^"]+)" target="_blank" rel="noopener">I have a question<\/a>/.exec(html)![1]!;
     expect(href).toBe('https://wa.me/201001234567?text=Hello%2C%20I%20have%20a%20question%20about%20my%20treatment.');
     for (const secret of ['Mona', 'Hassan', 'Smile', 'F-1']) expect(decodeURIComponent(href)).not.toContain(secret);
     expect(whatsappHref('+20 (100) 123-4567', 'x y')).toBe('https://wa.me/201001234567?text=x%20y');
   });
 
-  it('is written in Arabic for an Arabic page', () => {
-    expect(page(ortho(), { lang: 'ar' })).toContain('عندي سؤال');
-    expect(decodeURIComponent(/wa\.me\/\d+\?text=([^"]+)"/.exec(page(ortho(), { lang: 'ar' }))![1]!)).toBe(pageWords('ar').askText);
+  it('is written in Arabic in the Arabic copy, with the Arabic message', () => {
+    expect(ar(page())).toContain('عندي سؤال');
+    expect(decodeURIComponent(/wa\.me\/\d+\?text=([^"]+)"/.exec(ar(page()))![1]!)).toBe(pageWords('ar').askText);
   });
 
   it('is not shown without a clinic number', () => {
@@ -311,7 +402,7 @@ describe('everything is escaped', () => {
     c.steps = { '0': [{ text: "'; DROP TABLE", hl: false }], '1': [], '2': [] };
     writeJourney(c, setOwner(c.journey, 'p:0', '</bdi><script>x</script>'));
     c.patient.name = '<i>Mona</i>';
-    const html = page(c, { showName: true, clinic: '<u>Clinic</u>', doctor: '<s>Dr</s>', say: { 't:p:0': '<svg onload=alert(3)>' } });
+    const html = page(c, { showName: true, clinic: '<u>Clinic</u>', doctor: '<s>Dr</s>', say: { en: { 't:p:0': '<svg onload=alert(3)>' }, ar: { 't:p:0': '<svg onload=alert(4)>' } } });
     expect(html).not.toMatch(/<img src=x/);
     expect(html).not.toMatch(/<script/i);
     expect(html).not.toContain('<svg onload');
@@ -319,18 +410,19 @@ describe('everything is escaped', () => {
     expect(html).not.toContain('<i>Mona');
     expect(html).not.toContain('<u>Clinic');
     expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
-    expect(html).toContain('&lt;svg onload=alert(3)&gt;');
+    expect(en(html)).toContain('&lt;svg onload=alert(3)&gt;');
+    expect(ar(html)).toContain('&lt;svg onload=alert(4)&gt;');
   });
 });
 
 describe('Made with CaseCapture', () => {
   it('links to the app home when on, and is absent when off', () => {
-    expect(page()).toContain('<a href="https://app.test/" target="_blank" rel="noopener">Made with CaseCapture</a>');
+    expect(en(page())).toContain('<a href="https://app.test/" target="_blank" rel="noopener">Made with CaseCapture</a>');
     expect(page(ortho(), { madeWith: false })).not.toContain('Made with CaseCapture');
-    expect(page(ortho(), { lang: 'ar' })).toContain('صُنع بواسطة CaseCapture');
+    expect(ar(page())).toContain('صُنع بواسطة CaseCapture');
   });
 
   it('is printed without a link when the address is not known', () => {
-    expect(renderPatientPage(content(ortho()), IMAGES)).toContain('<p class="made">Made with CaseCapture</p>');
+    expect(en(renderPatientPage(contents(ortho()), IMAGES))).toContain('<p class="made">Made with CaseCapture</p>');
   });
 });
