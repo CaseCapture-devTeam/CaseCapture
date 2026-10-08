@@ -11,6 +11,7 @@ import { both, parseWidgetData, type WidgetData, type WidgetSchema } from './sch
 import { CEPH_SCHEMA, ORTHO_SCHEMA } from './schemas';
 import { TOY, TOY_REPEAT } from './testSchema';
 import { $, $$, blur, button, click, flush, mount, setupDom, typeInto, unmount } from './ui.testkit';
+import { setCycle } from '@/test/cycleSwitch';
 
 let latest: WidgetData | undefined;
 let changes = 0;
@@ -50,6 +51,7 @@ beforeAll(async () => {
 });
 afterAll(() => deleteUserDb('schema-editor-test'));
 beforeEach(async () => {
+  setCycle(false); // the earlier ten-step editor and tap-to-add suggestions; the connected flow has its own tests (features/cases/cycle, Editor.cycle.ui.test.tsx)
   latest = undefined;
   changes = 0;
   await i18n.changeLanguage('en');
@@ -57,6 +59,7 @@ beforeEach(async () => {
   startCase();
 });
 afterEach(async () => {
+  setCycle(null);
   unmount();
   await useEditor.getState().flush();
   useEditor.setState({ c: null, past: [], future: [] });

@@ -15,6 +15,7 @@ import { useEditor, getSpecialty } from '@/app/stores';
 import type { Specialty } from '@/features/specialties/catalog';
 import { cx } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
+import { useGlobalFeatures } from '@/features/appconfig/store';
 import type { Suggested } from './schema';
 import { applySuggestion, placementOf, removeSuggestion, type Placement } from './suggest';
 
@@ -31,12 +32,15 @@ export interface SuggestionStripProps {
   remove?: (p: Placement, s: Suggested, sp: Specialty) => boolean;
 }
 
-export function SuggestionStrip({ suggested, dismissed: dismissedList, onDismissed, specialty, place = placementOf, apply, remove }: SuggestionStripProps) {
+export function SuggestionStrip({ suggested: offered, dismissed: dismissedList, onDismissed, specialty, place = placementOf, apply, remove }: SuggestionStripProps) {
   const { t } = useTranslation();
   const c = useEditor((s) => s.c);
   const [showDismissed, setShowDismissed] = useState(false);
   const titleId = useId(); // several tool cards can be on the page at once: an id of their own
   const sp = getSpecialty(specialty);
+  // The connected case flow writes the key findings and the problem list from the records itself: only the plan chips are still offered to tap.
+  const connected = useGlobalFeatures().cycle;
+  const suggested = useMemo(() => (connected ? offered.filter((s) => s.target === 'plan') : offered), [connected, offered]);
   const dismissed = useMemo(() => new Set(dismissedList ?? []), [dismissedList]);
 
   const items = useMemo(() => {

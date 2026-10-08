@@ -12,7 +12,7 @@ import { useLightbox } from '@/ui/Lightbox';
 import { SyncIndicator } from '@/features/sync/SyncIndicator';
 import { objectUrl, useMediaQuery, useRelativeTime, useTick } from '@/lib/hooks';
 import { thumbUrl } from '@/features/photos/thumbUrl';
-import { stepsFor, type StepId } from './steps';
+import { clinicalExists, stepFor, stepsFor, type StepId } from './steps';
 import { hasNativeUndo } from './keys';
 import { openSupport, useSupport } from '@/features/support/store';
 import { unreadBadge } from '@/features/support/logic';
@@ -24,6 +24,9 @@ import { ColumnsStep } from './ColumnsStep';
 import { JourneyStep } from './JourneyStep';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import { PlanStep } from './PlanStep';
+import { PlanChapter } from './PlanChapter';
+import { DiagnoseStep } from './DiagnoseStep';
+import { TrackStep } from './TrackStep';
 import { JustifyStep } from './JustifyStep';
 import { NotesStep } from './NotesStep';
 // "The shared copy is behind" bar of a shared case (team switch on): its own chunk, loaded only for a shared case.
@@ -50,6 +53,8 @@ export default function Editor() {
   // The owner can switch the treatment journey off for everyone: the step is then today's plain list of phases, under its old name.
   const journeyOn = useGlobalFeatures().journey;
   const teamsOn = useGlobalFeatures().teams;
+  // The owner's switch for the connected flow: seven steps with the chapters Diagnose, Plan and Track, or the earlier ten separate steps.
+  const cycleOn = useGlobalFeatures().cycle;
   const stepName = (sid: StepId) => (sid === 'steps' && journeyOn ? t('journey.stepName') : t(`steps.${sid}`));
 
   useEffect(() => {
@@ -61,9 +66,12 @@ export default function Editor() {
   const widgetData = c?.widgets;
   // the Clinical step of a template that dropped every tool stays for as long as this case is open once it was there (clearing its last value must not move the dentist away)
   const clinicalSeen = useRef('');
-  const steps = useMemo(() => (sp ? stepsFor(sp, widgetData, clinicalSeen.current === id) : []), [sp, widgetData]);
-  if (steps.some((s) => s.id === 'clinical')) clinicalSeen.current = id;
-  const current = (steps.find((s) => s.id === step)?.id ?? steps[0]?.id ?? 'photos') as StepId;
+  const steps = useMemo(() => (sp ? stepsFor(sp, widgetData, clinicalSeen.current === id, { cycle: cycleOn }) : []), [sp, widgetData, cycleOn]);
+  const hasClinical = !!sp && clinicalExists(sp, widgetData, clinicalSeen.current === id);
+  if (hasClinical) clinicalSeen.current = id;
+  // An address names a step of either flow (an older link, a warning): it opens the step that now holds that work.
+  const wanted = step ? stepFor(step as StepId, { cycle: cycleOn }, { hasClinical }) : undefined;
+  const current = (steps.find((s) => s.id === wanted)?.id ?? steps[0]?.id ?? 'photos') as StepId;
   const idx = steps.findIndex((s) => s.id === current);
   const go = (sid: StepId) => nav(`/cases/${id}/${sid}`, { replace: false });
   const move = (d: number) => {
@@ -125,19 +133,22 @@ export default function Editor() {
   const doneCount = required.filter((s) => s.done(c, photos)).length;
   const ar = i18n.language === 'ar';
 
+  const clinicalNode = (
+    <Suspense fallback={<div className="grid min-h-40 place-items-center"><div className="size-6 animate-spin rounded-full border-2 border-line border-t-accent" /></div>}>
+      <ClinicalStep />
+    </Suspense>
+  );
   const body: Record<StepId, ReactNode> = {
     photos: <PhotosStep />,
     patient: <PatientStep />,
     findings: <FindingsStep />,
     problem: <ColumnsStep kind="problem" />,
-    plan: <PlanStep />,
+    plan: cycleOn ? <PlanChapter /> : <PlanStep />,
     justify: <JustifyStep />,
     steps: journeyOn ? <JourneyStep /> : <ColumnsStep kind="steps" />,
-    clinical: (
-      <Suspense fallback={<div className="grid min-h-40 place-items-center"><div className="size-6 animate-spin rounded-full border-2 border-line border-t-accent" /></div>}>
-        <ClinicalStep />
-      </Suspense>
-    ),
+    clinical: clinicalNode,
+    diagnose: <DiagnoseStep clinical={hasClinical ? clinicalNode : null} />,
+    track: <TrackStep />,
     notes: <NotesStep />,
     export: <ExportStep />,
   };

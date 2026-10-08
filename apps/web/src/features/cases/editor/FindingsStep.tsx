@@ -5,7 +5,8 @@ import { caseValues } from '@/features/learning/engine';
 import { Card, SectionTitle, cx } from '@/ui/primitives';
 import { ChipInput, type ChipValue } from '@/ui/ChipInput';
 
-export function FindingsStep() {
+/** `embedded`: part of a bigger page (the Diagnose chapter's "Your diagnosis"): no page title and no card of its own. */
+export function FindingsStep({ embedded = false }: { embedded?: boolean }) {
   const { t } = useTranslation();
   const c = useEditor((s) => s.c)!;
   const sp = getSpecialty(c.specialty);
@@ -27,8 +28,8 @@ export function FindingsStep() {
 
   return (
     <div className="flex flex-col gap-6">
-      <SectionTitle title={t('steps.findings')} subtitle={t('findings.subtitle')} />
-      <Card className="p-4 sm:p-5">
+      {!embedded && <SectionTitle title={t('steps.findings')} subtitle={t('findings.subtitle')} />}
+      <Card className={embedded ? 'rounded-xl border border-line p-3 shadow-none sm:p-4' : 'p-4 sm:p-5'}>
         <ChipInput
           field={field}
           presets={sp.findings}

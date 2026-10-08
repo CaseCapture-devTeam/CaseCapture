@@ -11,6 +11,7 @@ import { parseWidgetData, type WidgetData, type WidgetSchema } from './schema';
 import { preloadEditors } from './editors';
 import { CANALS_SCHEMA, IMPLANT_SCHEMA } from './schemas';
 import { $, $$, button, click, flush, mount, setupDom, typeInto, unmount } from './ui.testkit';
+import { setCycle } from '@/test/cycleSwitch';
 
 let latest: WidgetData | undefined;
 
@@ -48,11 +49,13 @@ beforeAll(async () => {
 }, 120_000); // cold-loading every form can take a while under load
 afterAll(() => deleteUserDb('records-ui-test'));
 beforeEach(async () => {
+  setCycle(false); // the earlier ten-step editor and tap-to-add suggestions; the connected flow has its own tests (features/cases/cycle, Editor.cycle.ui.test.tsx)
   latest = undefined;
   await i18n.changeLanguage('en');
   await kvSet('pref.toothNumbering', 'FDI');
 });
 afterEach(async () => {
+  setCycle(null);
   unmount();
   await useEditor.getState().flush();
   useEditor.setState({ c: null, past: [], future: [] });

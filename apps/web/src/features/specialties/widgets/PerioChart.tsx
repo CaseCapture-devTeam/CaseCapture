@@ -16,6 +16,8 @@ import type { WidgetEditorProps } from './editors';
 import { pick, type Lang } from './schema';
 import { PERIO_MODIFIERS, PERIO_NORMS } from './norms.perio';
 import { SuggestionStrip } from './SchemaWidgetEditor';
+import { currentGlobalFeatures } from '@/features/appconfig/store';
+import { writeToolOnDraft } from '@/features/cases/cycle/sync';
 import { useNumberingPreference } from './ToothChart';
 import { applyStatus, hasRoot, parseToothChart, storedSystem } from './teeth/model';
 import { ARCH_ORDER, toothName, toothText } from './teeth/numbering';
@@ -285,7 +287,7 @@ export function PerioChart({ value, onChange, specialty }: WidgetEditorProps<unk
       // "missing" may be a branch ("missing.extracted"): present again takes off whichever kind the tooth holds
       const next = on ? applyStatus(cur, [fdi], 'missing', true) : (cur.teeth[fdi]?.status ?? []).filter((s) => hasRoot([s], 'missing')).reduce((acc, id) => applyStatus(acc, [fdi], id, false), cur);
       const base = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-      d.widgets = { ...(d.widgets ?? {}), teeth: { ...base, formatVersion: 1, dentition: next.dentition, teeth: next.teeth } };
+      writeToolOnDraft(d, 'teeth', { ...base, formatVersion: 1, dentition: next.dentition, teeth: next.teeth }, currentGlobalFeatures().cycle);
     }, 'widget.teeth');
   };
 

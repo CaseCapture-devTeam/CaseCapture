@@ -6,6 +6,7 @@ import i18n, { applyDir } from '@/i18n';
 import { getSpecialty, useEditor, useSpecialties } from '@/app/stores';
 import { db, closeUserDb, openUserDb } from '@/storage/db';
 import { fixtureCase } from '@/features/export/preview/fixtures';
+import { setCycle } from '@/test/cycleSwitch';
 import Editor from './Editor';
 
 vi.setConfig({ testTimeout: 20000 });
@@ -35,6 +36,7 @@ beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
 beforeEach(async () => {
+  setCycle(false); // these are the earlier ten steps; the connected flow has its own tests (Editor.cycle.ui.test.tsx)
   await i18n.changeLanguage('en');
   await openUserDb('editor-order-test');
   await db.cases.clear();
@@ -44,6 +46,7 @@ beforeEach(async () => {
   URL.revokeObjectURL = vi.fn();
 });
 afterEach(() => {
+  setCycle(null);
   act(() => root?.unmount());
   closeUserDb();
   host?.remove();

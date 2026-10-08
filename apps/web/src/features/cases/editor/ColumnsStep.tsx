@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditor, getSpecialty } from '@/app/stores';
 import { caseValues } from '@/features/learning/engine';
@@ -5,8 +6,13 @@ import { Card, SectionTitle, cx } from '@/ui/primitives';
 import { ChipInput, type ChipValue } from '@/ui/ChipInput';
 import { slotKey } from '@/features/templates/identity';
 import { restoreSlots, writeJourney } from '../journey';
+import { KeyStar } from './KeyStar';
 
-export function ColumnsStep({ kind }: { kind: 'problem' | 'steps' }) {
+/**
+ * `embedded`: part of a bigger page (the Diagnose chapter's "Your diagnosis"): no page title, and each column is a plain box instead of a card.
+ * `keyStar`: every chip gets the star that makes the problem a key finding (the connected flow's problem list).
+ */
+export function ColumnsStep({ kind, embedded = false, keyStar = false }: { kind: 'problem' | 'steps'; embedded?: boolean; keyStar?: boolean }) {
   const { t } = useTranslation();
   const c = useEditor((s) => s.c)!;
   const sp = getSpecialty(c.specialty);
@@ -29,14 +35,14 @@ export function ColumnsStep({ kind }: { kind: 'problem' | 'steps' }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <SectionTitle title={title} subtitle={subtitle} />
+      {!embedded && <SectionTitle title={title} subtitle={subtitle} />}
       <div className={cx('grid gap-4', kind === 'problem' && 'md:grid-cols-2')}>
         {columns.map((col, i) => {
           if (!col.label.trim()) return null;
           const slot = slotKey(col, i);
           const values: ChipValue[] = (record[slot] ?? []).map((tag) => ({ text: tag.text, hl: tag.hl }));
           return (
-            <Card key={i} className="p-4 sm:p-5">
+            <Box key={i} embedded={embedded}>
               <div className="mb-3 flex items-center gap-2.5">
                 {kind === 'steps' && (
                   <span className="grid size-6 shrink-0 place-items-center rounded-full bg-accent-soft text-[12px] font-bold text-accent-text">
@@ -56,11 +62,17 @@ export function ColumnsStep({ kind }: { kind: 'problem' | 'steps' }) {
                 editable
                 suggest={stepPool}
                 context={ctx}
+                chipAction={keyStar ? (v) => <KeyStar slot={slot} text={v.text} /> : undefined}
               />
-            </Card>
+            </Box>
           );
         })}
       </div>
     </div>
   );
+}
+
+/** A column's frame: a card on its own page, a plain box inside a bigger card. */
+function Box({ embedded, children }: { embedded: boolean; children: ReactNode }) {
+  return embedded ? <div className="rounded-xl border border-line p-3 sm:p-4">{children}</div> : <Card className="p-4 sm:p-5">{children}</Card>;
 }
