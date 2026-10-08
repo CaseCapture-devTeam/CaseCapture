@@ -26,12 +26,20 @@ describe.each(['en', 'ar'] as const)('the photo viewer of the web page (%s)', (l
     html = await pageHtml(lang);
   });
 
-  it('has Move and zoom as the first tool and selected by default, then pen, highlighter and laser', () => {
+  it('has the pen as the first tool and selected by default, then Move and zoom, highlighter and laser', () => {
     const doc = parse(html);
     const tools = [...doc.querySelectorAll('#lbTools [data-tool]')];
-    expect(tools.map((t) => t.getAttribute('data-tool'))).toEqual(['move', 'pen', 'hi', 'laser']);
-    expect(tools.filter((t) => t.classList.contains('on')).map((t) => t.getAttribute('data-tool'))).toEqual(['move']);
-    expect(attrs(tools[0]!)).toEqual([words.move, words.move]);
+    expect(tools.map((t) => t.getAttribute('data-tool'))).toEqual(['pen', 'move', 'hi', 'laser']);
+    expect(tools.filter((t) => t.classList.contains('on')).map((t) => t.getAttribute('data-tool'))).toEqual(['pen']);
+    expect(tools.map((t) => t.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false', 'false']);
+    expect(doc.getElementById('lb')!.getAttribute('data-tool')).toBe('pen');
+    // every tool button has its words, as a tooltip and for screen readers
+    expect(tools.map(attrs)).toEqual([words.pen, words.move, words.highlighter, words.laser].map((w) => [w, w]));
+  });
+
+  it('says in its own language: draw with one finger, pinch with two, scroll on a computer', () => {
+    if (lang === 'en') expect(words.hint).toBe('Draw with one finger · pinch with two to zoom and move · scroll to zoom on a computer');
+    else expect(words.hint).toBe('ارسم بإصبع واحد · اقرص بإصبعين للتكبير والتحريك · مرّر العجلة للتكبير على الكمبيوتر');
   });
 
   it('has the zoom in, zoom out and fit buttons, and says how to zoom, in its own language', () => {
@@ -163,10 +171,12 @@ describe('the photo viewer: gestures run by the page script', () => {
     return e;
   };
   const click = (id: string) => (document.getElementById(id) as HTMLElement).click();
+  const pick = (t: string) => (document.querySelector(`#lbTools [data-tool="${t}"]`) as HTMLElement).click();
 
-  it('opens fit, with Move selected and the zoom-out and fit buttons off', async () => {
+  it('opens fit, with the pen selected and the zoom-out and fit buttons off', async () => {
     await open();
-    expect(toolOn()).toEqual(['move']);
+    expect(toolOn()).toEqual(['pen']);
+    expect(lb.getAttribute('data-tool')).toBe('pen');
     expect(tf()).toEqual({ x: 0, y: 0, s: 1 });
     expect((document.getElementById('lbZoomOut') as HTMLButtonElement).disabled).toBe(true);
     expect((document.getElementById('lbFit') as HTMLButtonElement).disabled).toBe(true);
@@ -193,6 +203,7 @@ describe('the photo viewer: gestures run by the page script', () => {
 
   it('one finger moves the zoomed picture in the Move tool, and cannot drag it out of view', async () => {
     await open();
+    pick('move');
     fire(ink, ptr('pointerdown', 1, 400, 400));
     fire(ink, ptr('pointerdown', 2, 600, 400));
     fire(ink, ptr('pointermove', 1, 300, 400));
@@ -208,6 +219,67 @@ describe('the photo viewer: gestures run by the page script', () => {
     expect(tf().y).toBe(-150);
     fire(window, ptr('pointerup', 3, 5000, 5000));
     expect(toolOn()).toEqual(['move']);
+    expect(ctx2d.stroke).not.toHaveBeenCalled(); // the Move tool never draws
+  });
+
+  it('with the pen on a zoomed picture, one finger draws and does not move the picture', async () => {
+    await open();
+    key('+');
+    key('+');
+    const before = tf();
+    expect(before.s).toBe(2.25);
+    (ink as HTMLCanvasElement).width = 800;
+    (ink as HTMLCanvasElement).height = 500;
+    ctx2d.stroke.mockClear();
+    fire(ink, ptr('pointerdown', 1, 500, 400));
+    fire(ink, ptr('pointermove', 1, 560, 380));
+    fire(ink, ptr('pointermove', 1, 620, 360));
+    expect(tf()).toEqual(before);
+    expect(ctx2d.stroke.mock.calls.length).toBe(3); // the dot and two line pieces
+    fire(window, ptr('pointerup', 1, 620, 360));
+    expect(tf()).toEqual(before);
+    expect(toolOn()).toEqual(['pen']);
+  });
+
+  it('a pinch that starts with the pen on leaves no dot and no stroke, and a two-finger drag moves the picture', async () => {
+    await open();
+    expect(toolOn()).toEqual(['pen']);
+    fire(ink, ptr('pointerdown', 1, 400, 400)); // the first finger lands: a dot is drawn ...
+    expect(ctx2d.getImageData).toHaveBeenCalledTimes(1);
+    fire(ink, ptr('pointerdown', 2, 600, 400)); // ... and taken back when the second lands
+    expect(ctx2d.putImageData).toHaveBeenCalledTimes(1);
+    fire(ink, ptr('pointermove', 1, 300, 400));
+    fire(ink, ptr('pointermove', 2, 700, 400));
+    expect(tf().s).toBe(2);
+    const strokes = ctx2d.stroke.mock.calls.length;
+    const z = tf();
+    // both fingers together: the picture follows, still no ink
+    fire(ink, ptr('pointermove', 1, 320, 410));
+    fire(ink, ptr('pointermove', 2, 720, 410));
+    expect(tf().s).toBe(2);
+    expect(tf().x).not.toBe(z.x);
+    expect(ctx2d.stroke.mock.calls.length).toBe(strokes);
+    // one finger lifts, the other stays down: it neither draws nor moves the picture
+    fire(window, ptr('pointerup', 1, 320, 410));
+    const kept = tf();
+    fire(ink, ptr('pointermove', 2, 760, 430));
+    expect(tf()).toEqual(kept);
+    expect(ctx2d.stroke.mock.calls.length).toBe(strokes);
+    fire(window, ptr('pointerup', 2, 760, 430));
+    expect(toolOn()).toEqual(['pen']);
+  });
+
+  it('a double-tap with the pen draws and does not zoom', async () => {
+    await open();
+    const tap = (x: number, y: number, id: number) => {
+      fire(ink, ptr('pointerdown', id, x, y));
+      fire(window, ptr('pointerup', id, x, y));
+    };
+    tap(600, 300, 1);
+    tap(600, 300, 2);
+    expect(tf().s).toBe(1);
+    expect(ctx2d.stroke.mock.calls.length).toBe(2); // one dot per tap
+    expect(lb.classList.contains('on')).toBe(true);
   });
 
   it('a second finger takes back the stroke the first one had started, in the pen tool', async () => {
@@ -261,6 +333,7 @@ describe('the photo viewer: gestures run by the page script', () => {
       fire(ink, e);
       return e;
     };
+    expect(toolOn()).toEqual(['pen']); // the wheel zooms with the pen, no tool to choose
     const e = wheel(-120, 700, 300);
     expect(e.defaultPrevented).toBe(true);
     expect(tf().s).toBeCloseTo(Math.exp(0.18), 6); // a flick of 120 is the most one event counts
@@ -301,14 +374,42 @@ describe('the photo viewer: gestures run by the page script', () => {
     expect(tf().s).toBe(1.5);
     click('lbFit');
     expect(tf().s).toBe(1);
+    expect(toolOn()).toEqual(['pen']); // none of this changed the tool
+    // the same in every other tool
+    for (const t of ['move', 'hi', 'laser']) {
+      pick(t);
+      key('+');
+      expect(tf().s, t).toBe(1.5);
+      click('lbZoomOut');
+      expect(tf().s, t).toBe(1);
+      key('+');
+      key('0');
+      expect(tf().s, t).toBe(1);
+    }
+    pick('pen');
     // the zoom buttons stop at the limits
     for (let i = 0; i < 9; i++) click('lbZoomIn');
     expect(tf().s).toBe(6);
     expect((document.getElementById('lbZoomIn') as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('a double-tap goes to 2.5x at the tapped point and back to fit; closing resets the zoom', async () => {
+  it('the arrow keys move a zoomed picture (pen on) and do nothing at fit', async () => {
     await open();
+    key('ArrowLeft');
+    expect(tf()).toEqual({ x: 0, y: 0, s: 1 });
+    key('+');
+    key('+');
+    const z = tf();
+    expect(key('ArrowRight').defaultPrevented).toBe(true);
+    expect(tf().x).toBeLessThan(z.x);
+    key('ArrowDown');
+    expect(tf().y).toBeLessThan(z.y);
+    expect(toolOn()).toEqual(['pen']);
+  });
+
+  it('a double-tap in the Move tool goes to 2.5x at the tapped point and back to fit; closing resets the zoom', async () => {
+    await open();
+    pick('move');
     const tap = (x: number, y: number, id: number) => {
       fire(ink, ptr('pointerdown', id, x, y));
       fire(window, ptr('pointerup', id, x, y));
@@ -329,10 +430,14 @@ describe('the photo viewer: gestures run by the page script', () => {
     click('lbClose');
     expect(lb.classList.contains('on')).toBe(false);
     expect(tf()).toEqual({ x: 0, y: 0, s: 1 });
+    // the next photo opens with the pen again
+    (document.querySelector('.card, .hs, .hero-img img') as HTMLElement).click();
+    expect(toolOn()).toEqual(['pen']);
   });
 
-  it('a drag on the dark edge pans and does not close the viewer; a plain tap on it, at fit, does', async () => {
+  it('a drag on the dark edge pans (Move tool) and does not close the viewer; a plain tap on it, at fit, does', async () => {
     await open();
+    pick('move');
     key('+');
     key('+');
     fire(lb, ptr('pointerdown', 7, 20, 20, 'mouse'));
