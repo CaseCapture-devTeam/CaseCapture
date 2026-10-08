@@ -65,7 +65,8 @@
   var ENTRY_KINDS = ['step', 'comment', 'proposal', 'decision', 'photo'];
   var STAGE_ID_RE = /^[A-Za-z0-9_:-]{1,40}$/;
   var TITLE_RE = /^(dr|doctor|prof|د|دكتور|دكتورة|الدكتور|الدكتورة|أ\.د)\.?\s+/i;
-  var ICON = '/icon-192.png';
+  // The picture of a notification: our mark drawn larger and bolder than in the app icon, so it reads at the small size a phone shows it.
+  var ICON = '/notify-256.png';
   // The small mark in the phone's status bar: Android paints it in one colour from its shape, so it must be white on a transparent square
   // (the full-colour icon would show as a plain square there).
   var BADGE = '/badge-96.png';
