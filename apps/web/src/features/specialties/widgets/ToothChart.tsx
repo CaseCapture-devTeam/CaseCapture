@@ -7,9 +7,8 @@
  */
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { X } from 'lucide-react';
 import { useAccountPref } from '@/features/prefs/accountPref';
-import { Button, Segmented, cx } from '@/ui/primitives';
+import { Segmented } from '@/ui/primitives';
 import { confirmDialog, toast } from '@/ui/overlays';
 import type { WidgetEditorProps } from './editors';
 import { pick, type Lang } from './schema';
@@ -18,6 +17,7 @@ import { ToothStateControl } from '@/features/cases/editor/ToothStateControl';
 import { QuickSelect, scopeOf } from './teeth/QuickSelect';
 import { MouthChart, OcclusalSwatch } from './teeth/MouthChart';
 import { ToothPopup } from './teeth/ToothPopup';
+import { ChartSummary, splitName, type SummaryRow } from './teeth/ChartSummary';
 import { useChartPopup } from './teeth/useChartPopup';
 import { mouthRows } from './teeth/mouthMap';
 import {
@@ -25,14 +25,13 @@ import {
   applyStatus,
   clearTooth,
   findingsFor,
-  labelOf,
   parseToothChart,
   pathOf,
   recordedTeeth,
   setNote,
   storedSystem,
   summarize,
-  teethText,
+  teethChips,
   type ToothChartData,
 } from './teeth/model';
 import { useToothTree } from './teeth/options.store';
@@ -118,11 +117,10 @@ export function ToothChart({ value, onChange, specialty, stateExtra }: WidgetEdi
   const marks = useMemo(() => ({ tree, labels: data.labels }), [tree, data.labels]);
   const summary = useMemo(() => summarize(data, tree), [data, tree]);
   const { main: mainRoots, more: moreRoots } = useMemo(() => findingsFor(specialty, tree), [specialty, tree]);
-  /** The key of the legend: every offered root (a retired one only while the chart uses it), then the branches the chart uses. */
-  const legendIds = useMemo(() => {
-    const roots = [...mainRoots, ...moreRoots].filter((id) => !tree.findings.find((n) => n.id === id)?.retired || summary.some((s) => s.root === id));
-    return [...roots, ...summary.filter((s) => s.status !== s.root).map((s) => s.status)];
-  }, [summary, tree, mainRoots, moreRoots]);
+  const summaryRows = useMemo<SummaryRow[]>(
+    () => summary.map((x) => ({ id: x.status, ...splitName(tree.findings, data.labels, x.status, lang), teeth: x.teeth, chips: teethChips(data, x) })),
+    [summary, tree, data, lang],
+  );
   const anyData = recordedTeeth(data).length > 0;
   const showSummary = summary.length > 0 || anyData;
 
@@ -211,42 +209,21 @@ export function ToothChart({ value, onChange, specialty, stateExtra }: WidgetEdi
         returnFocus={ui.focusTooth}
       />
 
-      {/* legend and summary */}
-      <div className={cx('grid gap-4 lg:col-start-2 lg:row-start-2 lg:grid-cols-1', showSummary && 'sm:grid-cols-2')}>
-        <div>
-          <h4 className="mb-2 text-[13px] font-bold text-ink-2">{t('widgets.teeth.legend')}</h4>
-          <ul className="grid grid-cols-2 gap-x-3 gap-y-1.5">
-            {legendIds.map((id) => (
-              <li key={id} className="flex items-center gap-2 text-[12.5px] text-ink-2">
-                <OcclusalSwatch side="findings" id={id} marks={marks} className="size-8 shrink-0" />
-                <span className="leading-tight">{pick(id.includes('.') ? pathOf(tree, data.labels, id) : labelOf(tree, data.labels, id), lang)}</span>
-              </li>
-            ))}
-          </ul>
+      {/* summary: one row per finding in use; a row selects its teeth and opens the pop-up */}
+      {showSummary && (
+        <div className="lg:col-start-2 lg:row-start-2">
+          <ChartSummary
+            side="findings"
+            heading={t('widgets.teeth.summary')}
+            rows={summaryRows}
+            marks={marks}
+            rowAttr="data-status"
+            clearLabel={t('widgets.teeth.clearChart')}
+            onClear={clearAll}
+            onSelect={ui.select}
+          />
         </div>
-        {showSummary && (
-          <div>
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <h4 className="text-[13px] font-bold text-ink-2">{t('widgets.teeth.summary')}</h4>
-              {anyData && (
-                <Button variant="ghost" size="sm" icon={<X className="size-4" />} onClick={clearAll}>
-                  {t('widgets.teeth.clearChart')}
-                </Button>
-              )}
-            </div>
-            <ul className="flex flex-col gap-1 text-[13.5px] text-ink" aria-live="polite">
-              {summary.map((s) => (
-                <li key={s.status} className="flex gap-2" data-status={s.status}>
-                  <span className="shrink-0 font-semibold">{pick(s.short, lang)}:</span>
-                  <span dir="ltr" className="min-w-0 text-ink-2">
-                    {teethText(data, s)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </div>
+      )}
     </div>
   );
 }

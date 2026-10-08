@@ -94,9 +94,10 @@ describe('planning tooth chart', () => {
     for (const gone of ['Nothing planned yet', 'faded marks', 'Seen from the front', 'follow the tooth chart', 'Numbering follows', 'Select several teeth', 'Choose what is planned for this tooth']) expect(text).not.toContain(gone);
     expect(button('Select several teeth')).toBeNull();
     expect(tooth('16').getAttribute('aria-label')).toBe('Tooth 16');
-    // no findings on the chart: nothing is faded, so no legend entry for it
+    // there is no legend, and nothing planned means no summary either
     expect(text).not.toContain('Faded: findings');
     expect($('[data-plan-legend]')).toBeNull();
+    expect($('[data-chart-summary]')).toBeNull();
   });
 
   it('shows the picker in the panel on tap with the specialty’s own treatments first, and plans one in one tap', () => {
@@ -142,7 +143,9 @@ describe('planning tooth chart', () => {
     chooseIn('data-plan-item', document, 'extraction');
     expect(Object.keys(plan().teeth).sort()).toEqual(['18', '28', '38']);
     expect(plan().teeth['28'].plan).toEqual(['extraction']);
-    expect($('[data-plan-summary]')!.textContent).toContain('Extraction:');
+    expect($('[data-plan-summary-item="extraction"]')!.textContent).toContain('Extraction');
+    expect($$('[data-summary-teeth] span', $('[data-plan-summary-item="extraction"]')!).map((c) => c.textContent)).toEqual(['18', '28', '38']);
+    expect($('[data-summary-count]', $('[data-plan-summary-item="extraction"]')!)!.textContent).toBe('3');
     expect(pressed()).toEqual(['18', '28', '38']); // the selection stays, so another treatment can go on the same teeth
     chooseIn('data-plan-item', document, 'extraction'); // all have it: removes it from all
     expect(Object.keys(plan().teeth)).toEqual([]);
@@ -335,21 +338,17 @@ describe('planning tooth chart', () => {
     Element.prototype.scrollIntoView = () => undefined;
   });
 
-  it('explains the faded marks with one short legend entry, only when findings are drawn', () => {
+  it('has no legend and no faded-marks sentence, with findings drawn or not', () => {
     start('ortho', (c) => {
       c.widgets.teeth = { formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: { 36: { status: ['missing'] } } };
     });
     mount(<Host specialty="ortho" />);
-    expect(document.body.textContent).toContain('Faded: findings');
-    unmount();
-    start('ortho', (c) => {
-      c.widgets.teeth = { formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: {} };
-    });
-    mount(<Host specialty="ortho" />);
     expect(document.body.textContent).not.toContain('Faded: findings');
+    expect(document.body.textContent).not.toContain('Legend');
+    expect($('[data-plan-legend]')).toBeNull();
   });
 
-  it('speaks Arabic: the hint, the quick-select buttons and the legend, with no raw keys and none of the removed sentences', async () => {
+  it('speaks Arabic: the hint, the quick-select buttons and the summary, with no raw keys and none of the removed sentences', async () => {
     await i18n.changeLanguage('ar');
     start('ortho', (c) => {
       c.widgets.teeth = { formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: { 36: { status: ['missing'] } } };
@@ -357,7 +356,7 @@ describe('planning tooth chart', () => {
     mount(<Host specialty="ortho" />);
     expect($('[data-quick-select]')!.getAttribute('aria-label')).toBe('تحديد الأسنان');
     expect($$('button', $('[data-quick-select]')!).map((b) => b.textContent)).toEqual(['الفم كله', 'العلوية', 'السفلية', 'مسح']);
-    expect(document.body.textContent).toContain('الباهت: ما وُجد');
+    expect(document.body.textContent).not.toContain('الباهت');
     click(tooth('16'));
     expect(popup()!.getAttribute('dir')).toBe('rtl');
     ctrl('26');
@@ -593,7 +592,7 @@ describe('planning chart: branches of an item', () => {
   const opt = (id: string, within: ParentNode) => $<HTMLButtonElement>(`[data-plan-item="${id}"]`, within)!;
   const phone = () => setMedia(() => false); // narrower than 640 px: the pop-up is a bottom sheet
 
-  it('opens the kinds in the panel, plans one kind, and names it with its path on the tooth, in the legend and in the summary', () => {
+  it('opens the kinds in the panel, plans one kind, and names it with its path on the tooth, and in the summary', () => {
     start();
     mount(<Host specialty="ortho" />);
     click(tooth('18'));
@@ -612,8 +611,9 @@ describe('planning chart: branches of an item', () => {
     expect($('nav', pop)).toBeNull();
     expect(opt('extraction', pop).textContent).toContain('surgical · with cyst removal');
     expect(tooth('18').getAttribute('aria-label')).toBe('Tooth 18: planned extraction · surgical · with cyst removal');
-    expect($('[data-plan-summary]')!.textContent).toContain('Extraction · surgical · with cyst removal:');
-    expect($('[data-plan-legend]')!.textContent).toContain('Extraction · surgical · with cyst removal');
+    const r = $('[data-plan-summary-item="extraction.surgical.cyst"]')!;
+    expect($$('span.block', r).map((x) => x.textContent)).toEqual(['Extraction', 'surgical · with cyst removal']); // the root in bold, the kind on its own line
+    expect(button('Extraction · surgical · with cyst removal: 1 tooth, 18. Select this tooth')).toBeTruthy();
   });
 
   it('a kind replaces the item it belongs to on that tooth, and "Just <item>" replaces the kind', () => {
@@ -767,11 +767,35 @@ describe('planning chart: branches of an item', () => {
     });
     mount(<Host specialty="ortho" />);
     expect(tooth('16').getAttribute('aria-label')).toBe('Tooth 16: planned splint');
-    expect($('[data-plan-summary]')!.textContent).toContain('Splint:');
+    expect($('[data-plan-summary]')!.textContent).toContain('Splint');
     expect($$('text', tooth('16')).map((x) => x.textContent)).toContain('SP');
     click(tooth('16'));
     click(opt('u_plan0001', panel()));
     expect(Object.keys(plan().teeth)).toEqual([]);
     expect(plan().labels).toBeUndefined();
+  });
+});
+
+describe('planning chart summary', () => {
+  it('lists each planned treatment as one row; a row selects its teeth and opens the pop-up; Clear chart still empties it', async () => {
+    start();
+    mount(<Host specialty="ortho" />);
+    plant('16', 'crown');
+    plant('26', 'crown');
+    plant('18', 'extraction');
+    const rows = $$('[data-plan-summary] > li');
+    expect(rows).toHaveLength(2);
+    expect($('[data-plan-summary]')!.className).toContain('divide-y');
+    click(button('Crown: 2 teeth, 16, 26. Select these teeth'));
+    expect(pressed()).toEqual(['16', '26']);
+    expect(popup()).not.toBeNull();
+    expect(heading()).toBe('2 teeth: 16, 26');
+    click(button('Clear chart')!);
+    await flush();
+    const confirm = button('Clear chart', $$('[role="dialog"]').find((d) => /Clear the whole/.test(d.textContent ?? ''))!);
+    click(confirm!);
+    await flush();
+    expect(plan().teeth).toEqual({});
+    expect($('[data-chart-summary]')).toBeNull();
   });
 });

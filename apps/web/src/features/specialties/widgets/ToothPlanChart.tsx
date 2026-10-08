@@ -9,11 +9,11 @@
  */
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Copy, X } from 'lucide-react';
+import { Copy } from 'lucide-react';
 import { rootOf } from '@casecapture/shared';
 import { useEditor } from '@/app/stores';
 import { trackClinicalWidget } from '@/features/sync/caseEvents';
-import { Button, Segmented, cx } from '@/ui/primitives';
+import { Button, Segmented } from '@/ui/primitives';
 import { confirmDialog } from '@/ui/overlays';
 import type { WidgetEditorProps } from './tool';
 import { pick, type Lang } from './schema';
@@ -25,6 +25,7 @@ import { useJourneyView } from '@/features/cases/useJourneyView';
 import { QuickSelect, scopeOf } from './teeth/QuickSelect';
 import { MouthChart, OcclusalSwatch } from './teeth/MouthChart';
 import { ToothPopup } from './teeth/ToothPopup';
+import { ChartSummary, splitName, type SummaryRow } from './teeth/ChartSummary';
 import { useChartPopup } from './teeth/useChartPopup';
 import { mouthRows } from './teeth/mouthMap';
 import type { MarkContext } from './teeth/marks';
@@ -43,7 +44,7 @@ import {
   planIdForFinding,
   planItemsFor,
   planPathOf,
-  planTeethText,
+  planTeethChips,
   setPlanNote,
   summarizePlan,
   teethWithFinding,
@@ -144,7 +145,10 @@ export function ToothPlanChart({ value, onChange, specialty, stateExtra }: Widge
   };
 
   const summary = useMemo(() => summarizePlan(plan, tree), [plan, tree]);
-  const anyData = summary.length > 0;
+  const summaryRows = useMemo<SummaryRow[]>(
+    () => summary.map((x) => ({ id: x.item, ...splitName(tree.plan, plan.labels, x.item, lang), teeth: x.teeth, chips: planTeethChips(plan, x, system) })),
+    [summary, tree, plan, system, lang],
+  );
   const planMarks = useMemo<MarkContext>(() => ({ tree, labels: plan.labels }), [tree, plan.labels]);
   const findingMarks = useMemo<MarkContext>(() => ({ tree, labels: findings?.labels }), [tree, findings?.labels]);
   const { main: mainItems, more: moreItems } = useMemo(() => planItemsFor(specialty, tree), [specialty, tree]);
@@ -163,8 +167,6 @@ export function ToothPlanChart({ value, onChange, specialty, stateExtra }: Widge
   const suggested = useMemo(() => planSuggestions(plan, system, caseLang, specialty, tree), [plan, system, caseLang, specialty, tree]);
   const apply = useCallback((_p: unknown, s: (typeof suggested)[number], sp2: Parameters<typeof applyPlanChip>[1]) => applyPlanChip(s, sp2, { lang: caseLang, system, tree }), [caseLang, system, tree]);
 
-  /** Whether the chart shows any faded finding (the legend then explains the faded marks, and only then). */
-  const fadedShown = useMemo(() => Object.values(findings?.teeth ?? {}).some((e) => e.status.length > 0), [findings]);
   const scope = scopeOf(rows, sel.selected);
   const pickerSpec = useMemo<ChartPanelProps['picker']>(
     () => ({
@@ -275,45 +277,20 @@ export function ToothPlanChart({ value, onChange, specialty, stateExtra }: Widge
         returnFocus={ui.focusTooth}
       />
 
-      {/* legend and summary */}
-      {(summary.length > 0 || fadedShown) && (
-        <div className={cx('grid gap-4 lg:col-start-2 lg:row-start-2 lg:grid-cols-1', summary.length > 0 && 'sm:grid-cols-2')}>
-          <div>
-            <h4 className="mb-2 text-[13px] font-bold text-ink-2">{t('toothPlan.legend')}</h4>
-            {summary.length ? (
-              <ul className="grid grid-cols-2 gap-x-3 gap-y-1.5" data-plan-legend>
-                {summary.map((s) => (
-                  <li key={s.item} className="flex items-center gap-2 text-[12.5px] text-ink-2">
-                    <OcclusalSwatch side="plan" id={s.item} marks={planMarks} className="size-8 shrink-0" />
-                    <span className="leading-tight">{pick(s.label, lang)}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {fadedShown && <p className={cx('text-[12.5px] text-ink-3', summary.length > 0 && 'mt-2')}>{t('toothPlan.fadedLegend')}</p>}
-          </div>
-          {summary.length > 0 && (
-            <div>
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <h4 className="text-[13px] font-bold text-ink-2">{t('toothPlan.summary')}</h4>
-                {anyData && (
-                  <Button variant="ghost" size="sm" icon={<X className="size-4" />} onClick={clearAll}>
-                    {t('toothPlan.clearChart')}
-                  </Button>
-                )}
-              </div>
-              <ul className="flex flex-col gap-1 text-[13.5px] text-ink" aria-live="polite" data-plan-summary>
-                {summary.map((s) => (
-                  <li key={s.item} className="flex gap-2" data-plan-summary-item={s.item}>
-                    <span className="shrink-0 font-semibold">{pick(s.short, lang)}:</span>
-                    <span dir="ltr" className="min-w-0 text-ink-2">
-                      {planTeethText(plan, s, system)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+      {/* summary: one row per planned treatment; a row selects its teeth and opens the pop-up */}
+      {summary.length > 0 && (
+        <div className="lg:col-start-2 lg:row-start-2">
+          <ChartSummary
+            side="plan"
+            heading={t('toothPlan.summary')}
+            rows={summaryRows}
+            marks={planMarks}
+            rowAttr="data-plan-summary-item"
+            listAttr="data-plan-summary"
+            clearLabel={t('toothPlan.clearChart')}
+            onClear={clearAll}
+            onSelect={ui.select}
+          />
         </div>
       )}
 

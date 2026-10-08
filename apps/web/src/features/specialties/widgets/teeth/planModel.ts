@@ -210,14 +210,17 @@ export function planPathOf(tree: ToothOptionTree, labels: ToothOptionLabels | un
   return namesOf(tree.plan, labels, id).path;
 }
 
+/** The teeth of one item, one text each, numbered the way the chart shows them; a note on an "other" tooth follows in brackets. */
+export function planTeethChips(data: ToothPlanData, s: Pick<PlanSummary, 'item' | 'teeth'>, system: NumberingSystem): string[] {
+  return s.teeth.map((t) => {
+    const note = s.item === 'other' ? data.teeth[t]?.note : undefined;
+    return toothText(t, system) + (note ? ` (${note})` : '');
+  });
+}
+
 /** The teeth of one item as text, numbered the way the chart shows them; a note on an "other" tooth follows in brackets. */
 export function planTeethText(data: ToothPlanData, s: Pick<PlanSummary, 'item' | 'teeth'>, system: NumberingSystem): string {
-  return s.teeth
-    .map((t) => {
-      const note = s.item === 'other' ? data.teeth[t]?.note : undefined;
-      return toothText(t, system) + (note ? ` (${note})` : '');
-    })
-    .join(', ');
+  return planTeethChips(data, s, system).join(', ');
 }
 
 /** "Extraction · surgical: 18, 28 · Crown: 16": the plan as one line. */
