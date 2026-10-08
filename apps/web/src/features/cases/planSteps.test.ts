@@ -653,11 +653,11 @@ describe('several steps of one treatment, told apart by their teeth', () => {
     const ticked = { ...second, journey: cycleMark(second.journey, 'p:0', 'Extraction: 45, 44', 1) };
     const states = Object.fromEntries(toothJourney(ticked, deriveJourney(ticked, sp), tree).teeth.map((t) => [t.fdi, t.state]));
     expect(states).toEqual({ 16: 'planned', 44: 'done', 45: 'done' });
-    // when nothing else is first in the stage, 16's step is the one being done next ("now"): never finished
+    // when nothing else is first in the stage, 16's step is the next one to do: the tooth is still only planned (nothing was done on it), never finished
     const bare = syncPlanSteps(planMore(plan44(), ['16']), sp, tree);
     const both = applyPlanStep(bare, sp, tree, planStepItems(bare, sp, tree, 'en').find((x) => !x.added)!);
     const tickedBare = { ...both, journey: cycleMark(both.journey, 'p:0', 'Extraction: 45, 44', 1) };
-    expect(toothJourney(tickedBare, deriveJourney(tickedBare, sp), tree).teeth.find((t) => t.fdi === '16')!.state).toBe('now');
+    expect(toothJourney(tickedBare, deriveJourney(tickedBare, sp), tree).teeth.find((t) => t.fdi === '16')!.state).toBe('planned');
     // a plan change afterwards forgets the ticked step's record, and leaves both steps as they are
     const after = syncPlanSteps(planMore(ticked, ['26']), sp, tree);
     expect(Object.keys(planOf(after)._steps!)).toEqual(['extraction@16']);

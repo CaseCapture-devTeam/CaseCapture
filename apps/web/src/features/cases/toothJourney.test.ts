@@ -30,9 +30,9 @@ describe('stepWhen', () => {
 });
 
 describe('toothState', () => {
-  it('done: every step is done; now: the current step, or a mix with something done; planned: nothing done', () => {
+  it('done: every step is done; now: something is done but not all; planned: nothing done yet (also when its step is the next one to do)', () => {
     expect(toothState([{ status: 'done' }, { status: 'done' }], 1)).toBe('done');
-    expect(toothState([{ status: 'now' }, { status: 'next' }], 0)).toBe('now');
+    expect(toothState([{ status: 'now' }, { status: 'next' }], 0)).toBe('planned');
     expect(toothState([{ status: 'done' }, { status: 'next' }], 0)).toBe('now');
     expect(toothState([{ status: 'next' }], 0)).toBe('planned');
     expect(toothState([], 2)).toBe('planned');
@@ -68,7 +68,7 @@ describe('toothJourney', () => {
     const r = toothJourney(c, view);
     expect(tooth(r, '18')!.state).toBe('done'); // its only step is done
     expect(tooth(r, '16')!.state).toBe('now'); // one done, one is the step now
-    expect(tooth(r, '26')!.state).toBe('now'); // the current step is about it
+    expect(tooth(r, '26')!.state).toBe('planned'); // the current step is about it, but nothing was done on it yet
     expect(tooth(r, '36')!.state).toBe('planned');
   });
 
@@ -99,11 +99,11 @@ describe('toothJourney', () => {
 describe('the dentist correction of a tooth', () => {
   const corrected = (fdi: string, value: 'done' | 'open', teeth: Record<string, string[]> = {}) => ({ teethPlan: setToothOverride(parseToothPlan(plan(teeth).teethPlan), fdi, value) });
 
-  it('toothState: done finishes whatever the steps say; open is never done (now when something was done or is being done, else planned)', () => {
+  it('toothState: done finishes whatever the steps say; open is never done (now when something was done, else planned)', () => {
     expect(toothState([{ status: 'next' }], 1, 'done')).toBe('done');
     expect(toothState([], 0, 'done')).toBe('done');
     expect(toothState([{ status: 'done' }, { status: 'done' }], 1, 'open')).toBe('now');
-    expect(toothState([{ status: 'now' }], 1, 'open')).toBe('now');
+    expect(toothState([{ status: 'now' }], 1, 'open')).toBe('planned');
     expect(toothState([{ status: 'next' }], 1, 'open')).toBe('planned');
     expect(toothState([], 1, 'open')).toBe('planned');
     expect(toothState([], 0, 'open')).toBe('planned');
@@ -117,7 +117,7 @@ describe('the dentist correction of a tooth', () => {
     const { c, view } = make(j, corrected('16', 'done', { '16': ['crown'] }));
     const t = tooth(toothJourney(c, view), '16')!;
     expect(t.state).toBe('done');
-    expect(t.auto).toBe('now');
+    expect(t.auto).toBe('planned');
     expect(t.override).toBe('done');
   });
 

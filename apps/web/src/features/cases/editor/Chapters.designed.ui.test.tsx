@@ -498,17 +498,20 @@ describe('the Track chapter, designed', () => {
     await mount(<TrackStep />);
     await until(() => !!$('[data-progress-mouth]'));
     expect($('[data-progress-mouth] h3')!.textContent).toBe('Progress in the mouth');
-    // the step being done now is about tooth 16: it carries the dot
-    expect($('[data-progress-count]')!.textContent).toBe('0 of 2 teeth finished · 1 in progress');
-    expect($('[data-progress-group="now"]')!.textContent).toContain('16');
+    // nothing is ticked yet: both teeth are only planned, even the one whose step is next
+    expect($('[data-progress-count]')!.textContent).toBe('0 of 2 teeth finished');
+    expect($('[data-progress-group="planned"]')!.textContent).toContain('16');
     expect($('[data-progress-group="planned"]')!.textContent).toContain('36');
-    // its two steps ticked: 16 gets the tick and the crown on 36 is next
+    // one of tooth 16's two steps ticked: now it is in progress and carries the dot
     await click($('[data-mark-done]'));
     await settle(800);
+    expect($('[data-progress-count]')!.textContent).toBe('0 of 2 teeth finished · 1 in progress');
+    expect($('[data-progress-group="now"]')!.textContent).toContain('16');
+    // its second step ticked: 16 gets the tick; the crown on 36 is next but nothing was done on it, so it stays planned
     await click($('[data-mark-done]'));
-    expect($('[data-progress-count]')!.textContent).toBe('1 of 2 teeth finished · 1 in progress');
+    expect($('[data-progress-count]')!.textContent).toBe('1 of 2 teeth finished');
     expect($('[data-progress-group="done"]')!.textContent).toContain('16');
-    expect($('[data-progress-group="now"]')!.textContent).toContain('36');
+    expect($('[data-progress-group="planned"]')!.textContent).toContain('36');
     expect($('[data-progress-legend]')).not.toBeNull();
   });
 
