@@ -31,7 +31,10 @@ export default defineConfig({
         // all-or-nothing: one failed download of 4 MB on a weak connection would stop the whole app from becoming available offline.
         // The files are cached the first time they are used (the rule below) and fetched quietly when idle (features/reader/assets.ts).
         // The Arabic PDF's font engine and fonts are left out too (vite.pdfAssets.ts): cached the first time an Arabic PDF is made.
-        globIgnores: ['ocr/**', ...PDF_GLOB_IGNORES],
+        globIgnores: ['ocr/**', 'push-sw.js', ...PDF_GLOB_IGNORES],
+        // Phone notifications for team cases: a hand-written script (public/push-sw.js) that the generated worker loads. The browser keeps it with
+        // the worker and checks it for changes every time it checks the worker, so it is not precached a second time (see features/push).
+        importScripts: ['push-sw.js'],
         runtimeCaching: [
           {
             // the function's text is copied into the worker: it must not call anything from this file (see vite.pdfAssets.ts)

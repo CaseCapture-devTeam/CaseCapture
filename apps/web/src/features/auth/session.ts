@@ -66,6 +66,8 @@ export interface SessionDeps {
   flushPending?: () => Promise<void>;
   /** Tells the server to forget this device's lock for shared cases (its boxes go too). Best effort, runs BEFORE the sign-out call while the session still works; never blocks sign-out. */
   forgetTeamDevice?: () => Promise<void>;
+  /** Removes this phone's notification subscription from the account (server and browser). Best effort, runs BEFORE the sign-out call like the line above, so the next person on this phone never gets this dentist's notices. */
+  forgetPush?: () => Promise<void>;
   /**
    * Called right after a SUCCESSFUL sign-in or sign-up of a dentist with the password that was just typed (never for staff, never on a silent refresh), so the
    * shared cases can open on this device with just the password. NOT awaited: sign-in neither waits for it nor fails because of it. It must not keep the password.
@@ -103,6 +105,10 @@ export const defaultSessionDeps: SessionDeps = {
   forgetTeamDevice: async () => {
     const [{ forgetDevice }, { teamApi }] = await Promise.all([import('@/features/team/device'), import('@/features/team/api')]);
     await forgetDevice(teamApi);
+  },
+  forgetPush: async () => {
+    const { usePush } = await import('@/features/push/store');
+    await usePush.getState().forgetForSignOut();
   },
   clearKept: async () => {
     await (await import('@/features/export/kept')).dropAllKept();
@@ -342,9 +348,11 @@ export function createSessionStore(deps: SessionDeps) {
 
       async logout() {
         // The device's lock for shared cases is forgotten on the server first (it needs the session; at most 3 seconds, and sign-out goes on whatever happens).
-        if (deps.forgetTeamDevice) {
+        const forgetting = [deps.forgetTeamDevice, deps.forgetPush].filter((f): f is () => Promise<void> => !!f);
+        if (forgetting.length > 0) {
           let timer: ReturnType<typeof setTimeout> | undefined;
-          await Promise.race([deps.forgetTeamDevice().catch(() => undefined), new Promise((r) => (timer = setTimeout(r, 3000)))]);
+          // This phone's notifications go the same way (in parallel): both need the session, so both finish before the pass is dropped.
+          await Promise.race([Promise.all(forgetting.map((f) => f().catch(() => undefined))), new Promise((r) => (timer = setTimeout(r, 3000)))]);
           clearTimeout(timer);
         }
         try {

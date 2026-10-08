@@ -17,6 +17,7 @@ import { useRelativeTime } from '@/lib/hooks';
 import { db } from '@/storage/db';
 import { Button, Checkbox } from '@/ui/primitives';
 import { Dialog, confirmDialog, toast } from '@/ui/overlays';
+import { PushCard } from '@/features/push/PushCard';
 import { InviteForm } from './dialog/InviteForm';
 import { MemberList, PendingLinks, type Loadable } from './dialog/People';
 import { ProblemBox, SwitchRow, TruthList } from './dialog/bits';
@@ -402,6 +403,7 @@ export function InviteDialog({ open, onOpenChange, c, forUser, stageId, forEmail
         <div className="flex flex-col gap-5 pt-1" data-testid="team-hub">
           {syncLine}
           {problemBox}
+          <PushCard />
           <Link
             to={sharedCaseRoute(team!.id)}
             onClick={() => onOpenChange(false)}
