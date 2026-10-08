@@ -1,24 +1,27 @@
 import type { Context } from 'hono';
 import { sql, type SQL } from 'drizzle-orm';
-import { PUSH_NOTICE_TYPES, pushPayloadSchema, type PushPayload } from '@casecapture/shared';
+import { PUSH_NOTICE_TYPES, isPushTeamType, pushPayloadSchema, type PushPayload } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import type { BatchItem } from '../db/atomic.js';
-import { rowsOfBatchEntry, sqlValues } from '../db/atomic.js';
+import { isGuardFailure, isUniqueViolation, rowsOfBatchEntry, sqlValues } from '../db/atomic.js';
 import type { Db } from '../db/client.js';
 import { num } from '../db/sql.js';
+import { emitPush } from './pushOutbox.js';
 import { ensureVapid, sendPush, vapidSubject } from './webPush.js';
 
 /**
- * PHONE NOTIFICATIONS FOR TEAM NOTICES. Wherever a `shared_*` notice is written for a colleague, the SAME batch also READS the push subscriptions of that colleague
- * (one trailing `select`, so there is no extra database call), the route hands the rows to the dispatcher, and the actual sends happen AFTER the answer is
- * on its way (Workers: `ctx.waitUntil`; Node: fire-and-forget; both can never fail or delay the request, see `createPushDispatcher`).
+ * PHONE NOTIFICATIONS. Wherever a notice that buzzes the phone is written for a dentist (a `shared_*` team notice, a payment decision, a level, a reward, a staff role,
+ * a stage naming ...), the SAME batch also READS the push subscriptions of that dentist (one trailing `select`, so there is no extra database call), the rows are
+ * handed to the dispatcher (a team route does it itself; every other writer puts them in the request's outbox, see `pushOutbox.ts`), and the actual sends happen
+ * AFTER the answer is on its way (Workers: `ctx.waitUntil`; Node: fire-and-forget; both can never fail or delay the request, see `createPushDispatcher`).
  *
  * WHICH notices a batch wrote is found by looking at the notices table itself: the rows with this actor and this very millisecond (`created_at = now`), so every
  * writer of a notice gets its pushes by appending ONE statement and does not need to know how the notices were produced. A person with no subscription costs
  * the join nothing. The comment of a team case is the one exception, see `commentPushStmt`.
  *
- * PRIVACY. A push carries what a notice carries and nothing more: the type, the team-case id, the name of the dentist who acted, the entry kind of an
- * activity, the stage id of a mention and the device's language (the contract is packages/shared/src/push.ts). It is encrypted to the device.
+ * PRIVACY. A push carries the type and the device's language, and (team notices only) the team-case id, the name of the dentist who acted, the entry kind of an
+ * activity and the stage id of a mention; a `stage_specialist` push also carries the name of the colleague (the contract is packages/shared/src/push.ts). The
+ * probe SELECTS only those columns: the note of a rejected payment, a stage title, an amount, a plan name never leave the notice row. It is encrypted to the device.
  */
 
 export type PushRow = Record<string, unknown>;
@@ -41,17 +44,25 @@ const usable = (now: number): SQL =>
  * The statement to put LAST in a batch that may have written notices: the pushes for every notice with `actor` as the actor (or `recipient` as the receiver)
  * written at `now`, one row per (notice, subscription). `caseId` narrows to one case, `types` to some notice types (default: all that buzz the phone).
  */
-export function noticePushStmt(
-  db: Db,
-  o: { now: number; actor?: string; recipient?: string; caseId?: string; types?: readonly string[] },
-): BatchItem<'sqlite'> {
+export function noticePushStmt(db: Db, o: NoticePushOptions): BatchItem<'sqlite'> {
   return db.all(noticePushSql(o));
 }
 
-function noticePushSql(o: { now: number; actor?: string; recipient?: string; caseId?: string; types?: readonly string[] }): SQL {
+export interface NoticePushOptions {
+  now: number;
+  actor?: string;
+  recipient?: string;
+  /** A SQL list for `n.user_id in (...)`, for a writer whose notices go to more than one person (the invitee and the inviter of a reward). */
+  recipientIn?: SQL;
+  caseId?: string;
+  types?: readonly string[];
+}
+
+function noticePushSql(o: NoticePushOptions): SQL {
   const conditions: SQL[] = [sql`n.created_at = ${o.now}`, sql`n.type in (${sqlValues(o.types ?? PUSH_NOTICE_TYPES)})`];
   if (o.actor !== undefined) conditions.push(sql`n.actor_id = ${o.actor}`);
   if (o.recipient !== undefined) conditions.push(sql`n.user_id = ${o.recipient}`);
+  if (o.recipientIn !== undefined) conditions.push(sql`n.user_id in (${o.recipientIn})`);
   if (o.caseId !== undefined) conditions.push(sql`json_extract(n.data, '$.teamCaseId') = ${o.caseId}`);
   // Driven from the subscriptions of the receiver when it is known (a dentist with no phone registered costs one index probe).
   return sql`select n.type as type, json_extract(n.data, '$.teamCaseId') as team_case_id, json_extract(n.data, '$.fromName') as from_name,
@@ -82,8 +93,49 @@ export function commentPushStmt(db: Db, o: { now: number; me: string; caseId: st
       and ${usable(o.now)}`);
 }
 
+/**
+ * The push for ONE reply of our support team to a dentist's chat (`support_reply`). The chat has no bell notice, so the probe reads the reply itself: the staff
+ * message with this client id, written at exactly `now` (a retry of the same reply finds it written earlier and pushes nothing), joined to the subscriptions of
+ * the thread's dentist. It selects NO text of the message, only the type. Put it LAST in the batch that writes the reply.
+ */
+export function supportReplyPushStmt(db: Db, o: { now: number; threadId: string; clientId: string }): BatchItem<'sqlite'> {
+  return db.all(sql`select 'support_reply' as type, null as team_case_id, null as from_name, null as kind, null as stage_id, ${COLUMNS}
+    from support_messages m
+    join support_threads t on t.id = m.thread_id
+    join push_subscriptions s on s.user_id = t.user_id
+    where m.thread_id = ${o.threadId} and m.client_id = ${o.clientId} and m.sender = 'staff' and m.created_at = ${o.now} and ${usable(o.now)}`);
+}
+
 /** The rows of a probe statement of a batch result. */
 export const pushRowsOf = (entry: unknown): PushRow[] => rowsOfBatchEntry(entry);
+
+/**
+ * `runAtomic` with a phone-notification probe added as the LAST statement of the same batch (still ONE database call). Returns true when everything was written,
+ * false when a guard tripped (nothing was written, nothing is pushed). The probe rows go to the request's outbox (`emitPush`); a probe result that cannot be read
+ * never fails a write that has already committed.
+ */
+export async function runAtomicPush(db: Db, items: BatchItem<'sqlite'>[], probe: BatchItem<'sqlite'>, opts: { onUniqueViolation?: string } = {}): Promise<boolean> {
+  const all = [...items, probe];
+  let raw: unknown[];
+  try {
+    raw = (await db.batch(all as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
+  } catch (err) {
+    if (isGuardFailure(err)) return false;
+    if (opts.onUniqueViolation !== undefined && isUniqueViolation(err, opts.onUniqueViolation)) return false;
+    throw err;
+  }
+  emitProbe(raw[raw.length - 1]);
+  return true;
+}
+
+/** Put the rows of one probe entry of a batch result in the request's outbox. Never throws. */
+export function emitProbe(entry: unknown): void {
+  try {
+    emitPush(pushRowsOf(entry));
+  } catch {
+    // The notification is a nicety; the write it belongs to has committed.
+  }
+}
 
 // ---------------------------------------------------------------- rows -> sends
 
@@ -98,24 +150,30 @@ export interface PushJob {
 
 const textOrUndefined = (v: unknown): string | undefined => (typeof v === 'string' && v !== '' ? v : undefined);
 
-/** Rows -> validated jobs. A row that does not fit the contract is dropped; the same subscription gets one push per (type, case). */
+/**
+ * Rows -> validated jobs. A row that does not fit the contract is dropped; the same subscription gets one push per (type, case) for a team notice and one per
+ * type for an account notice. The payload is BUILT here from named columns, never copied from the row, so whatever else a probe returned cannot reach a push.
+ */
 export function jobsFromRows(rows: readonly PushRow[]): PushJob[] {
   const seen = new Set<string>();
   const jobs: PushJob[] = [];
   for (const row of rows) {
     const kind = textOrUndefined(row.kind);
     const stageId = textOrUndefined(row.stage_id);
-    const candidate = {
-      type: row.type,
-      teamCaseId: row.team_case_id,
-      fromName: typeof row.from_name === 'string' ? row.from_name.slice(0, 120) : '',
-      ...(row.type === 'shared_activity' && kind !== undefined ? { kind } : {}),
-      ...(row.type === 'shared_mention' && stageId !== undefined ? { stageId } : {}),
-      lang: row.lang,
-    };
+    const fromName = typeof row.from_name === 'string' ? row.from_name.slice(0, 120) : '';
+    const candidate = isPushTeamType(row.type)
+      ? {
+          type: row.type,
+          teamCaseId: row.team_case_id,
+          fromName,
+          ...(row.type === 'shared_activity' && kind !== undefined ? { kind } : {}),
+          ...(row.type === 'shared_mention' && stageId !== undefined ? { stageId } : {}),
+          lang: row.lang,
+        }
+      : { type: row.type, ...(row.type === 'stage_specialist' && fromName !== '' ? { fromName } : {}), lang: row.lang };
     const parsed = pushPayloadSchema.safeParse(candidate);
     if (!parsed.success) continue;
-    const key = `${String(row.sub_id)}|${parsed.data.type}|${parsed.data.teamCaseId}`;
+    const key = `${String(row.sub_id)}|${parsed.data.type}|${'teamCaseId' in parsed.data ? parsed.data.teamCaseId : ''}`;
     if (seen.has(key)) continue;
     seen.add(key);
     jobs.push({
@@ -132,7 +190,8 @@ export function jobsFromRows(rows: readonly PushRow[]): PushJob[] {
 
 export interface PushRuntime {
   db: Db;
-  config: AppDeps['config'];
+  /** Only what the VAPID contact needs (the cron has the worker's config, a route the app's). */
+  config: Pick<AppDeps['config'], 'MAIL_FROM' | 'ADMIN_EMAIL'>;
   fetch: typeof fetch;
   now: () => number;
   allowPrivateEndpoints?: boolean;

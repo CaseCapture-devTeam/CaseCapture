@@ -1,6 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
-import { guard, guardExists, runAtomic, selectBatch, type BatchItem } from '../db/atomic.js';
+import { guard, guardExists, selectBatch, type BatchItem } from '../db/atomic.js';
 import { plans, quotaLedger, subscriptions } from '../db/schema.js';
 import { allowanceWindow } from '../lib/period.js';
 import { auditStmt } from './audit.js';
@@ -8,6 +8,7 @@ import type { RetryClock } from '../lib/clock.js';
 import { entitlementOf, getEntitlementDetail, type Entitlement } from './entitlement.js';
 import { canStartQueuedRenewal, queuedStartDeferSql } from './quota.js';
 import { notificationStmt } from './notifications.js';
+import { noticePushStmt, runAtomicPush } from './pushNotify.js';
 import type { AppSettings } from './settings.js';
 import { getQueuedSubscriptions, planCasesStartedBefore, subscriptionsFingerprintSql, type SubscriptionWithPlan } from './subscriptions.js';
 
@@ -149,7 +150,8 @@ export async function startQueuedNow(
       startMs,
     ),
   );
-  if (!(await runAtomic(db, items))) return null;
+  // The phone notice of the renewal that just started rides in the same batch (type only: no plan, no dates), see pushNotify.ts.
+  if (!(await runAtomicPush(db, items, noticePushStmt(db, { now: startMs, recipient: userId, types: ['payment_approved'] })))) return null;
   // What is in force now, built from the rows we just wrote: the caller goes on from here without reading it back.
   const started: SubscriptionWithPlan = { sub: { ...next.sub, status: 'active', startsAt: at, endsAt: new Date(nextEnd), updatedAt: at }, plan: next.plan };
   return { ent: entitlementOf(started, settings, trialLimit, startMs), current: started, at: startMs };

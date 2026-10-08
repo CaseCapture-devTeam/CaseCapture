@@ -236,7 +236,7 @@ describe('sendPush', () => {
     const phone = await makePhone();
     const down = fakePushService(() => new Error('connection reset'));
     const base = { vapid, subject: 'mailto:o@casecapture.test', now: () => 1_800_000_000_000 };
-    const payload = { teamCaseId: 'CaseId_1234567890' };
+    const payload = { type: 'shared_turn', teamCaseId: 'CaseId_1234567890' };
     expect(await sendPush({ endpoint: phone.endpoint, ...phone.keys }, payload, { ...base, fetch: down.fetch })).toBe('failed');
 
     const hangs = (async (_url: unknown, init?: RequestInit) =>

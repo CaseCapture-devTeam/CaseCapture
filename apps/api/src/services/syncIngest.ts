@@ -10,6 +10,8 @@ import { getCreditsSettings, getEngagementSettings } from './consoleSettings.js'
 import { DAY_MS } from '../lib/billingMath.js';
 import { retryClock, type Clock, type RetryClock } from '../lib/clock.js';
 import { canStartQueuedRenewal, chargeCaseStmts, queuedStartDeferSql, windowExpiryChargeStmts, type ChargeContext } from './quota.js';
+import { noticePushStmt, runAtomicPush } from './pushNotify.js';
+import { emitPush } from './pushOutbox.js';
 import { startQueuedNow } from './queuedStart.js';
 import { rewardGiftStmts } from './rewards.js';
 
@@ -120,6 +122,9 @@ type ChargeJob = (ctx: ChargeContext) => BatchItem<'sqlite'>[];
 /** How many paid renewals one sync may start one after the other (a device that was offline for a long time can use up more than one month at once). */
 const MAX_RENEWAL_STARTS_PER_SYNC = 6;
 
+/** The phone notice of a level a charge in this batch reached (type only), read in the same batch. Put it last; only while the owner has levels on. */
+const levelPush = (db: Db, userId: string, now: number) => noticePushStmt(db, { now, recipient: userId, types: ['level_reached'] });
+
 /** The probe at the END of a batch: "the plan's cases are all used AND a paid renewal waits", as the batch left it. */
 const exhaustedProbe = (db: Db, userId: string, ent: Entitlement, now: number) =>
   db.all(sql`select 1 as exhausted where ${queuedStartDeferSql(userId, ent, now)}`) as unknown as BatchItem<'sqlite'>;
@@ -212,7 +217,13 @@ export async function ingestSyncBatch(db: Db, userId: string, req: SyncRequest, 
       probeIndex = items.length;
       items.push(exhaustedProbe(db, userId, ent, now));
     }
-    const written = await runAtomicProbe(db, items, probeIndex, { onUniqueViolation: 'usage_events' });
+    let pushIndex: number | null = null;
+    if (levels.enabled && jobs.length > 0) {
+      pushIndex = items.length;
+      items.push(levelPush(db, userId, now));
+    }
+    const written = await runAtomicProbe(db, items, probeIndex, { onUniqueViolation: 'usage_events', extraProbeIndex: pushIndex });
+    if (written.ok) emitPush(written.extra);
     return written.ok ? { jobs, exhausted: written.probe.length > 0, now } : RETRY;
   });
 
@@ -258,8 +269,14 @@ async function chargeAfterQueuedStart(
       probeIndex = items.length;
       items.push(exhaustedProbe(db, userId, ent, now));
     }
-    const written = await runAtomicProbe(db, items, probeIndex);
+    let pushIndex: number | null = null;
+    if (levels?.enabled) {
+      pushIndex = items.length;
+      items.push(levelPush(db, userId, now));
+    }
+    const written = await runAtomicProbe(db, items, probeIndex, { extraProbeIndex: pushIndex });
     if (!written.ok) continue; // the subscriptions changed under us: read them again
+    emitPush(written.extra);
     if (!startQueued || written.probe.length === 0) return asOf; // everything is charged and no renewal waits for cases to run out
     const started = await startQueuedNow(db, userId, now, current!, settings, ent.trialLimit);
     if (started) {
@@ -271,7 +288,8 @@ async function chargeAfterQueuedStart(
   return optimistic(async () => {
     const now = time.next();
     const { ent, current } = await getEntitlementDetail(db, userId, now, settings);
-    const done = await runAtomic(db, [entitlementStillHolds(db, userId, current, now), ...jobs.flatMap((job) => job({ ent, credits, now, levels })), ...rewardGiftStmts(db, userId, { now, credits, engagement })]);
+    const items = [entitlementStillHolds(db, userId, current, now), ...jobs.flatMap((job) => job({ ent, credits, now, levels })), ...rewardGiftStmts(db, userId, { now, credits, engagement })];
+    const done = levels?.enabled ? await runAtomicPush(db, items, levelPush(db, userId, now)) : await runAtomic(db, items);
     return done ? Math.max(asOf, now) : RETRY;
   });
 }

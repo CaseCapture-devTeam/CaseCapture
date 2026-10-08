@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { PUSH_MAX_DEVICES, PUSH_NOTICE_TYPES, pushKeyResponseSchema, pushOkResponseSchema, pushPayloadSchema, type PushPayload } from '@casecapture/shared';
+import { PUSH_ACCOUNT_TYPES, PUSH_MAX_DEVICES, PUSH_NOTICE_TYPES, PUSH_TEAM_TYPES, pushKeyResponseSchema, pushOkResponseSchema, pushPayloadSchema, type PushPayload } from '@casecapture/shared';
 import { createTestContext, type TestContext } from '../test/helpers.js';
 import { json, makeUser, type TestUser } from '../test/adminHelpers.js';
 import { addByName, addMember, appendEntry, call, ct, entryId, accept, startCase, rows, type SharedCase } from '../test/teamHelpers.js';
@@ -518,7 +518,10 @@ describe('the other team events', () => {
   });
 
   it('every notice type that buzzes the phone is covered above, and a team with no phone registered makes no request at all', async () => {
-    expect([...PUSH_NOTICE_TYPES].sort()).toEqual(['shared_activity', 'shared_invited', 'shared_joined', 'shared_mention', 'shared_removed', 'shared_suggested', 'shared_turn']);
+    // the seven team types are covered in this file, the eight account types (support reply, payments, plan, rewards, stage naming, staff role) in pushAccount.test.ts
+    expect([...PUSH_TEAM_TYPES].sort()).toEqual(['shared_activity', 'shared_invited', 'shared_joined', 'shared_mention', 'shared_removed', 'shared_suggested', 'shared_turn']);
+    expect([...PUSH_ACCOUNT_TYPES].sort()).toEqual(['level_reached', 'payment_approved', 'payment_rejected', 'referral_reward', 'stage_specialist', 'subscription_expiring', 'support_reply', 'team_promoted']);
+    expect([...PUSH_NOTICE_TYPES].sort()).toEqual([...PUSH_TEAM_TYPES, ...PUSH_ACCOUNT_TYPES].sort());
     const c = await startCase(ctx);
     const a = await addMember(ctx, c);
     await comment(a, c.id, { mentions: [c.lead.id] });

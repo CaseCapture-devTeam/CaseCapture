@@ -2,9 +2,11 @@ import { sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import type { D1Meter } from '../db/d1.js';
 import { createTestContext } from '../test/helpers.js';
-import { makeUser } from '../test/adminHelpers.js';
+import { api, makeUser, submitPlanRequest } from '../test/adminHelpers.js';
 import { addMember, call, ct, entryId, startCase } from '../test/teamHelpers.js';
 import { fakePushService, makePhone } from '../test/pushHelpers.js';
+import { appSettings } from '../db/schema.js';
+import { randomUUID } from 'node:crypto';
 
 /**
  * What the phone-notification routes cost in Cloudflare D1 calls (the free plan allows about 50 per request, a whole `batch` counts as ONE).
@@ -126,5 +128,92 @@ describe('what the phone notification routes cost, in Cloudflare D1 calls', () =
     expect(meter.calls).toBe(2); // the comment, then one batch that deletes the dead subscription
     expect(await ctx.db.all(sql`select id from push_subscriptions`)).toHaveLength(0);
     await ctx.close();
+  });
+});
+
+/**
+ * The account notices (payments, levels, rewards, stage naming, staff role, support reply) add their phone probe INSIDE the batch that already writes the notice, so a
+ * dentist with a registered phone costs EXACTLY what one without costs: the same number of database calls on the request. (The routes' own counts are pinned in their
+ * own tests; here the count with a phone must equal the count without.) The sends run after the answer, through `defer`.
+ */
+describe('the account notices cost the same database calls with a phone registered as without', () => {
+  type Ctx = Awaited<ReturnType<typeof setup>>['ctx'];
+  type Target = { id: string; token: string };
+  /** `prepare` runs outside the meter and returns the one request that is measured. */
+  async function cost(withPhone: boolean, prepare: (ctx: Ctx, dentist: Target) => Promise<() => Response | Promise<Response>>) {
+    const { ctx, settle } = await setup();
+    const dentist = await makeUser(ctx, 'user', { trialLimitOverride: 50 });
+    if (withPhone) expect((await call(ctx, dentist.token, 'PUT', '/v1/me/push', (await makePhone()).body)).status).toBe(200);
+    await call(ctx, dentist.token, 'GET', '/v1/push/key'); // the isolate has the key: a send then needs no read of it
+    ctx.advance(50);
+    const run = await prepare(ctx, dentist);
+    ctx.advance(50);
+    const result = await counted(run);
+    await settle();
+    await ctx.close();
+    return result;
+  }
+  const same = async (prepare: Parameters<typeof cost>[1], expectCalls?: number) => {
+    const without = await cost(false, prepare);
+    const withPhone = await cost(true, prepare);
+    expect(withPhone).toEqual(without);
+    expect(withPhone.status).toBeLessThan(300);
+    if (expectCalls !== undefined) expect(withPhone.calls).toBe(expectCalls);
+  };
+
+  it('a rejected payment and an approved payment', async () => {
+    await same(async (ctx, d) => {
+      const admin = await makeUser(ctx, 'owner');
+      const req = await submitPlanRequest(ctx, d.token, 'monthly');
+      return () => api(ctx, admin.token, `/v1/admin/payment-requests/${req.id}/reject`, { body: { note: 'no' } });
+    });
+    await same(async (ctx, d) => {
+      const admin = await makeUser(ctx, 'owner');
+      const req = await submitPlanRequest(ctx, d.token, 'monthly');
+      return () => api(ctx, admin.token, `/v1/admin/payment-requests/${req.id}/approve`, { method: 'POST' });
+    });
+  });
+
+  it('a staff role given', async () => {
+    await same(async (ctx, d) => {
+      const owner = await makeUser(ctx, 'owner');
+      return () => api(ctx, owner.token, '/v1/admin/team/promote', { body: { userId: d.id, role: 'support' } });
+    });
+  });
+
+  it('a stage naming is still exactly ONE database call', async () => {
+    await same(async (ctx, d) => {
+      const sender = await makeUser(ctx, 'user', { name: 'Dr Mona' });
+      return () => api(ctx, sender.token, `/v1/dentists/${d.id}/stage-notice`, { body: { stageTitle: 'Orthodontics' } });
+    }, 1);
+  });
+
+  it('a staff reply to the support chat', async () => {
+    await same(async (ctx, d) => {
+      const staff = await makeUser(ctx, 'support');
+      await api(ctx, d.token, '/v1/support/messages', { body: { body: 'help', clientId: randomUUID(), lang: 'en' } });
+      const [thread] = await ctx.db.all<{ id: string }>(sql`select id from support_threads`);
+      return () => api(ctx, staff.token, `/v1/admin/support/threads/${thread!.id}/messages`, { body: { body: 'sure', clientId: randomUUID() } });
+    });
+  });
+
+  it('a charge that reaches a level (and a plain charge)', async () => {
+    const levels = {
+      celebrations: true,
+      levels: {
+        enabled: true,
+        tiers: [
+          { id: 'bronze', name: { en: 'Bronze', ar: 'b' }, minCases: 0, giftCredits: 0 },
+          { id: 'silver', name: { en: 'Silver', ar: 's' }, minCases: 2, giftCredits: 1 },
+        ],
+      },
+    };
+    const prepare = async (ctx: Ctx, d: Target) => {
+      await ctx.db.insert(appSettings).values({ key: 'engagement', value: levels }).onConflictDoUpdate({ target: appSettings.key, set: { value: levels } });
+      expect((await api(ctx, d.token, '/v1/charges', { body: { caseRef: randomUUID(), cycle: 1, reason: 'first' } })).status).toBe(200);
+      ctx.advance(10);
+      return () => api(ctx, d.token, '/v1/charges', { body: { caseRef: randomUUID(), cycle: 1, reason: 'first' } });
+    };
+    await same(prepare);
   });
 });

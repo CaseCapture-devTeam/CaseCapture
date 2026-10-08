@@ -14,7 +14,7 @@ import type {
 } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import type { Db } from '../db/client.js';
-import { guard, guardExists, guardMissing, isGuardFailure, isUniqueViolation, optimistic, RETRY, runAtomic, type BatchItem } from '../db/atomic.js';
+import { guard, guardExists, guardMissing, isGuardFailure, isUniqueViolation, optimistic, RETRY, type BatchItem } from '../db/atomic.js';
 import { likeCi, likePattern } from '../db/sql.js';
 import { bonusCredits, files, packs, paymentRequests, plans, quotaLedger, subscriptions, users, walletLedger } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
@@ -28,6 +28,7 @@ import { getAppSettings } from './settings.js';
 import { adminNewRequestEmail, userApprovedEmail, userRejectedEmail, type RequestEmailInfo } from './billingEmails.js';
 import { getCurrentSubscription, getQueuedSubscriptions, planCasesStartedBefore, settleAndFingerprint, subscriptionsFingerprintSql, type PlanRow } from './subscriptions.js';
 import { notificationStmt } from './notifications.js';
+import { noticePushStmt, runAtomicPush } from './pushNotify.js';
 import { newStorageKey } from './files.js';
 import { auditStmt, type AuditCtx } from './audit.js';
 import { getAllRolePermissions } from './permissions.js';
@@ -868,7 +869,9 @@ export async function approveRequest(deps: BillingDeps, ctx: AuditCtx, requestId
       notificationStmt(db, req.userId, 'payment_approved', notice, at),
     );
 
-    if (!(await runAtomic(db, items))) return RETRY;
+    // The phone notices of this approval ride in the same batch (`approved` for the dentist, the invite reward for the invitee and the inviter): see pushNotify.ts.
+    const buzz = noticePushStmt(db, { now: at, types: ['payment_approved', 'referral_reward'], recipientIn: sql`select ${req.userId} union select referred_by from users where id = ${req.userId}` });
+    if (!(await runAtomicPush(db, items, buzz))) return RETRY;
     const join = (await loadRequestJoin(db, req.id))!;
     const balance = mailExtra.topup ? await getWalletBalance(db, req.userId) : 0;
     return { join, outcome: appliedOutcome, email: { to: join.user.email, body: userApprovedEmail({ ...emailInfo(join), ...mailExtra, topup: mailExtra.topup ? { ...mailExtra.topup, balance } : null }) } };
@@ -886,36 +889,41 @@ export async function rejectRequest(deps: BillingDeps, ctx: AuditCtx, requestId:
   const decided = await optimistic<Decided>(async () => {
     const req = await loadPendingRequest(db, requestId);
     const before = (await loadRequestJoin(db, req.id))!;
-    const done = await runAtomic(db, [
-      stillPending(db, req.id),
-      db
-        .update(paymentRequests)
-        .set({ status: 'rejected', adminNote: note, decidedBy: ctx.actorId, decidedAt: new Date(at), updatedAt: new Date(at) })
-        .where(and(eq(paymentRequests.id, req.id), eq(paymentRequests.status, 'pending'))),
-      auditStmt(
-        db,
-        { ...ctx, now: at },
-        'payment_request.reject',
-        { type: 'payment_request', id: req.id },
-        { status: 'pending' },
-        { status: 'rejected' },
-        { userId: req.userId, kind: req.kind, amount: req.amount, referenceCode: req.referenceCode, note },
-      ),
-      notificationStmt(
-        db,
-        req.userId,
-        'payment_rejected',
-        {
-          requestId: req.id,
-          referenceCode: req.referenceCode,
-          kind: req.kind,
-          name: requestName(before),
-          amount: req.amount,
-          note,
-        },
-        at,
-      ),
-    ]);
+    // The phone notice rides in the same batch: it carries ONLY the type (never the note, the amount or the plan), see pushNotify.ts.
+    const done = await runAtomicPush(
+      db,
+      [
+        stillPending(db, req.id),
+        db
+          .update(paymentRequests)
+          .set({ status: 'rejected', adminNote: note, decidedBy: ctx.actorId, decidedAt: new Date(at), updatedAt: new Date(at) })
+          .where(and(eq(paymentRequests.id, req.id), eq(paymentRequests.status, 'pending'))),
+        auditStmt(
+          db,
+          { ...ctx, now: at },
+          'payment_request.reject',
+          { type: 'payment_request', id: req.id },
+          { status: 'pending' },
+          { status: 'rejected' },
+          { userId: req.userId, kind: req.kind, amount: req.amount, referenceCode: req.referenceCode, note },
+        ),
+        notificationStmt(
+          db,
+          req.userId,
+          'payment_rejected',
+          {
+            requestId: req.id,
+            referenceCode: req.referenceCode,
+            kind: req.kind,
+            name: requestName(before),
+            amount: req.amount,
+            note,
+          },
+          at,
+        ),
+      ],
+      noticePushStmt(db, { now: at, recipient: req.userId, types: ['payment_rejected'] }),
+    );
     if (!done) return RETRY;
     const join = (await loadRequestJoin(db, req.id))!;
     return { join, outcome: null, email: { to: join.user.email, body: userRejectedEmail({ ...emailInfo(join), note }) } };

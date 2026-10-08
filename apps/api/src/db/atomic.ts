@@ -104,18 +104,29 @@ export async function runAtomic(db: Db, items: BatchItem<'sqlite'>[], opts: { on
  * `items` (a `db.all(sql...)` item), or null for none. The select sees the data exactly as the statements BEFORE it left it: put it before the writes
  * to learn what the batch found, or after them to learn what the batch left behind.
  * Returns `{ ok: false }` when a guard tripped (nothing was written; with `onUniqueViolation`, a duplicate on that index counts the same), otherwise
- * `{ ok: true, probe: rows }`.
+ * `{ ok: true, probe: rows, extra: rows }`. `extraProbeIndex` names a SECOND select of the batch (the phone-notification probe, see services/pushNotify.ts) whose rows
+ * come back as `extra` (empty when none).
  */
 export async function runAtomicProbe(
   db: Db,
   items: BatchItem<'sqlite'>[],
   probeIndex: number | null,
-  opts: { onUniqueViolation?: string } = {},
-): Promise<{ ok: false } | { ok: true; probe: Record<string, unknown>[] }> {
-  if (items.length === 0) return { ok: true, probe: [] };
+  opts: { onUniqueViolation?: string; extraProbeIndex?: number | null } = {},
+): Promise<{ ok: false } | { ok: true; probe: Record<string, unknown>[]; extra: Record<string, unknown>[] }> {
+  if (items.length === 0) return { ok: true, probe: [], extra: [] };
   try {
     const raw = (await db.batch(items as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
-    return { ok: true, probe: probeIndex === null ? [] : rowsOfBatchEntry(raw[probeIndex]) };
+    const probe = probeIndex === null ? [] : rowsOfBatchEntry(raw[probeIndex]);
+    // The extra probe only serves a notification: a result that cannot be read must never fail a write that is already committed.
+    let extra: Record<string, unknown>[] = [];
+    if (opts.extraProbeIndex !== undefined && opts.extraProbeIndex !== null) {
+      try {
+        extra = rowsOfBatchEntry(raw[opts.extraProbeIndex]);
+      } catch {
+        extra = [];
+      }
+    }
+    return { ok: true, probe, extra };
   } catch (err) {
     if (isGuardFailure(err)) return { ok: false };
     if (opts.onUniqueViolation !== undefined && isUniqueViolation(err, opts.onUniqueViolation)) return { ok: false };

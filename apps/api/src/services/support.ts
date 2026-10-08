@@ -45,6 +45,7 @@ import { likeCi, likePattern, num } from '../db/sql.js';
 import { ApiError } from '../lib/errors.js';
 import { decodeOffsetCursor, encodeOffsetCursor } from '../lib/cursor.js';
 import { auditStmt, type AuditCtx } from './audit.js';
+import { runAtomicPush, supportReplyPushStmt } from './pushNotify.js';
 import { newStorageKey, type FileStorage } from './files.js';
 import { listOwnRequests } from './billing.js';
 import { getCreditsSettings, getSupportSettings, parseSupportSettings } from './consoleSettings.js';
@@ -611,13 +612,18 @@ export async function getThreadForStaff(db: Db, threadId: string, opts: { after?
 export async function staffReply(db: Db, staffId: string, threadId: string, input: { body: string; clientId: string }, now: number): Promise<SupportMessageDto[]> {
   await loadThreadForStaff(db, threadId, now); // 404 when it does not exist
   const cid = input.clientId;
-  await runAtomic(db, [
-    guardExists(db, sql`select 1 from support_threads where id = ${threadId}`),
-    db.run(sql`update support_threads set last_message_at = ${now}, unread_user = unread_user + 1, unread_staff = 0, needs_human = 0
-      where id = ${threadId} and not exists (select 1 from support_messages m where m.thread_id = ${threadId} and m.client_id = ${cid})`),
-    db.run(sql`insert or ignore into support_messages (thread_id, sender, author_id, body, kind, client_id, created_at)
-      values (${threadId}, 'staff', ${staffId}, ${input.body}, 'text', ${cid}, ${now})`),
-  ]);
+  // The phone notice (`support_reply`) rides in the same batch; it reads the reply only to find the dentist and carries NO text of it (see pushNotify.ts).
+  await runAtomicPush(
+    db,
+    [
+      guardExists(db, sql`select 1 from support_threads where id = ${threadId}`),
+      db.run(sql`update support_threads set last_message_at = ${now}, unread_user = unread_user + 1, unread_staff = 0, needs_human = 0
+        where id = ${threadId} and not exists (select 1 from support_messages m where m.thread_id = ${threadId} and m.client_id = ${cid})`),
+      db.run(sql`insert or ignore into support_messages (thread_id, sender, author_id, body, kind, client_id, created_at)
+        values (${threadId}, 'staff', ${staffId}, ${input.body}, 'text', ${cid}, ${now})`),
+    ],
+    supportReplyPushStmt(db, { now, threadId, clientId: cid }),
+  );
   return loadByClientIds(db, threadId, [cid]);
 }
 

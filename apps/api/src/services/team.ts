@@ -18,6 +18,7 @@ import { generateOpaqueToken, hashToken } from '../lib/tokens.js';
 import { auditStmt, type AuditCtx } from './audit.js';
 import { linkEmail } from './mailer.js';
 import { notificationStmt } from './notifications.js';
+import { noticePushStmt, runAtomicPush } from './pushNotify.js';
 import { findUserByEmail, findUserByPhone } from './users.js';
 import { resetTotpStmts } from './staffMfa.js';
 import { revokeAllStmt } from './sessions.js';
@@ -257,13 +258,18 @@ export async function promoteToStaff(
     if (!row) throw new ApiError(404, 'not_found', 'Account not found.');
     if (isStaff(row.role)) throw new ApiError(409, 'already_staff', 'This person is already on the team.');
     if (row.role !== 'user' || row.status !== 'active') throw new ApiError(404, 'not_found', 'Account not found.');
-    const done = await runAtomic(db, [
-      guardExists(db, sql`select 1 from ${users} where ${users.id} = ${row.id} and ${users.role} = 'user' and ${users.status} = 'active'`),
-      db.update(users).set({ role: input.role, updatedAt: new Date(ctx.now) }).where(eq(users.id, row.id)),
-      ...resetTotpStmts(db, row.id),
-      auditStmt(db, ctx, 'team.promoted', { type: 'user', id: row.id }, { role: 'user' }, { role: input.role }, { email: row.email }),
-      notificationStmt(db, row.id, 'team_promoted', { role: input.role }, ctx.now),
-    ]);
+    // The phone notice rides in the same batch (type only: the role is not in it), see pushNotify.ts.
+    const done = await runAtomicPush(
+      db,
+      [
+        guardExists(db, sql`select 1 from ${users} where ${users.id} = ${row.id} and ${users.role} = 'user' and ${users.status} = 'active'`),
+        db.update(users).set({ role: input.role, updatedAt: new Date(ctx.now) }).where(eq(users.id, row.id)),
+        ...resetTotpStmts(db, row.id),
+        auditStmt(db, ctx, 'team.promoted', { type: 'user', id: row.id }, { role: 'user' }, { role: input.role }, { email: row.email }),
+        notificationStmt(db, row.id, 'team_promoted', { role: input.role }, ctx.now),
+      ],
+      noticePushStmt(db, { now: ctx.now, recipient: row.id, types: ['team_promoted'] }),
+    );
     return done ? row : RETRY;
   });
 

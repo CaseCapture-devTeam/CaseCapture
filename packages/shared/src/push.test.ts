@@ -1,8 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { deletePushBodySchema, pushKeyResponseSchema, pushLink, pushPayloadSchema, putPushBodySchema } from './push.js';
+import {
+  PUSH_ACCOUNT_TYPES,
+  PUSH_NOTICE_TYPES,
+  PUSH_TEAM_TYPES,
+  deletePushBodySchema,
+  isPushTeamType,
+  pushKeyResponseSchema,
+  pushLink,
+  pushPayloadSchema,
+  putPushBodySchema,
+  type PushNoticeType,
+} from './push.js';
+import { NOTIFICATION_TYPES } from './billing.js';
 
 const key65 = 'B'.repeat(87);
 const sub = { endpoint: 'https://push.example.test/send/abc', keys: { p256dh: key65, auth: 'a'.repeat(22) }, lang: 'en' as const };
+
+/** One valid payload per type: what the server may send, nothing more. */
+const valid = (type: PushNoticeType, lang: 'en' | 'ar' = 'en'): Record<string, unknown> =>
+  isPushTeamType(type) ? { type, teamCaseId: 'abcDEF123_-', fromName: 'Dr Sara', lang } : type === 'stage_specialist' ? { type, fromName: 'Dr Sara', lang } : { type, lang };
 
 describe('the push contract', () => {
   it('accepts a browser subscription and refuses anything that is not https or has extra fields', () => {
@@ -15,17 +31,74 @@ describe('the push contract', () => {
     expect(pushKeyResponseSchema.safeParse({ key: key65 }).success).toBe(true);
   });
 
-  it('a push carries the notice and nothing about the patient', () => {
-    const ok = { type: 'shared_mention', teamCaseId: 'abcDEF123_-', fromName: 'Dr Sara', stageId: 'p:1', lang: 'ar' };
-    expect(pushPayloadSchema.safeParse(ok).success).toBe(true);
-    expect(pushPayloadSchema.safeParse({ ...ok, text: 'a comment' }).success).toBe(false);
-    expect(pushPayloadSchema.safeParse({ ...ok, type: 'payment_approved' }).success).toBe(false);
+  it('knows exactly the seven team types and the eight account types, and every one of them but the chat reply is a bell notice', () => {
+    expect([...PUSH_TEAM_TYPES]).toEqual(['shared_activity', 'shared_mention', 'shared_turn', 'shared_invited', 'shared_joined', 'shared_suggested', 'shared_removed']);
+    expect([...PUSH_ACCOUNT_TYPES].sort()).toEqual(
+      ['level_reached', 'payment_approved', 'payment_rejected', 'referral_reward', 'stage_specialist', 'subscription_expiring', 'support_reply', 'team_promoted'],
+    );
+    expect(PUSH_NOTICE_TYPES).toHaveLength(15);
+    // `payment_request_submitted` is for staff: it must never buzz a phone
+    expect(PUSH_NOTICE_TYPES).not.toContain('payment_request_submitted' as never);
+    for (const type of PUSH_NOTICE_TYPES) if (type !== 'support_reply') expect(NOTIFICATION_TYPES).toContain(type);
   });
 
-  it('a tap opens the same place the bell does', () => {
+  it('a push carries the notice and nothing about the patient: every type, both languages', () => {
+    for (const type of PUSH_NOTICE_TYPES) {
+      for (const lang of ['en', 'ar'] as const) {
+        const ok = valid(type, lang);
+        expect(pushPayloadSchema.safeParse(ok).success, `${type} ${lang}`).toBe(true);
+        // no extra key of any kind, whatever it is called
+        for (const extra of ['text', 'comment', 'stageTitle', 'note', 'amount', 'planName', 'message', 'title', 'email', 'key', 'caseKey', 'tooth', 'patient']) {
+          expect(pushPayloadSchema.safeParse({ ...ok, [extra]: 'x' }).success, `${type} must refuse "${extra}"`).toBe(false);
+        }
+        expect(pushPayloadSchema.safeParse({ ...ok, lang: 'fr' }).success, `${type} language`).toBe(false);
+        expect(pushPayloadSchema.safeParse({ ...ok, type: undefined }).success).toBe(false);
+      }
+    }
+    expect(pushPayloadSchema.safeParse({ ...valid('shared_mention'), stageId: 'p:1', kind: 'comment' }).success).toBe(true);
+    expect(pushPayloadSchema.safeParse({ type: 'payment_request_submitted', lang: 'en' }).success).toBe(false);
+    expect(pushPayloadSchema.safeParse({ type: 'something_else', lang: 'en' }).success).toBe(false);
+  });
+
+  it('a team push needs its case id and the name of who acted; an account push may not carry a case id, a kind or a stage', () => {
+    for (const type of PUSH_TEAM_TYPES) {
+      const { teamCaseId: _id, ...withoutCase } = valid(type);
+      const { fromName: _name, ...withoutName } = valid(type);
+      expect(pushPayloadSchema.safeParse(withoutCase).success, `${type} without a case id`).toBe(false);
+      expect(pushPayloadSchema.safeParse({ ...valid(type), teamCaseId: '' }).success, `${type} with an empty case id`).toBe(false);
+      expect(pushPayloadSchema.safeParse(withoutName).success, `${type} without a name`).toBe(false);
+    }
+    for (const type of PUSH_ACCOUNT_TYPES) {
+      expect(pushPayloadSchema.safeParse({ ...valid(type), teamCaseId: 'abcDEF123_-' }).success, `${type} with a case id`).toBe(false);
+      expect(pushPayloadSchema.safeParse({ ...valid(type), kind: 'comment' }).success, `${type} with a kind`).toBe(false);
+      expect(pushPayloadSchema.safeParse({ ...valid(type), stageId: 'p:1' }).success, `${type} with a stage`).toBe(false);
+    }
+  });
+
+  it('only a stage naming carries a name; no other account push may', () => {
+    for (const type of PUSH_ACCOUNT_TYPES) {
+      expect(pushPayloadSchema.safeParse({ type, fromName: 'Dr Sara', lang: 'en' }).success, type).toBe(type === 'stage_specialist');
+    }
+    // and a stage naming without a name still reads fine on the phone ("A colleague named you ...")
+    expect(pushPayloadSchema.safeParse({ type: 'stage_specialist', lang: 'ar' }).success).toBe(true);
+    expect(pushPayloadSchema.safeParse({ type: 'stage_specialist', fromName: 'x'.repeat(121), lang: 'ar' }).success).toBe(false);
+  });
+
+  it('a tap opens the same place the bell does (the bell side of this is pinned in the web app: billing/logic.test.ts)', () => {
     expect(pushLink({ type: 'shared_turn', teamCaseId: 'T1' })).toBe('/cases/shared/T1?tab=overview');
     expect(pushLink({ type: 'shared_activity', teamCaseId: 'T1' })).toBe('/cases/shared/T1?tab=activity');
     expect(pushLink({ type: 'shared_mention', teamCaseId: 'T1', stageId: 'p:1' })).toBe('/cases/shared/T1?tab=journey&comments=p%3A1');
+    expect(pushLink({ type: 'shared_mention', teamCaseId: 'T1' })).toBe('/cases/shared/T1?tab=journey');
     expect(pushLink({ type: 'shared_removed', teamCaseId: 'T1' })).toBe('/cases/shared');
+    expect(pushLink({ type: 'shared_joined' })).toBe('/cases/shared');
+    for (const type of ['payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward'] as const) expect(pushLink({ type }), type).toBe('/subscription');
+    expect(pushLink({ type: 'stage_specialist' })).toBe('/cases');
+    expect(pushLink({ type: 'team_promoted' })).toBe('/admin');
+    expect(pushLink({ type: 'support_reply' })).toBe('/?support=1');
+    // every link is an address inside the app: one slash, never two
+    for (const type of PUSH_NOTICE_TYPES) {
+      const link = pushLink({ type, teamCaseId: 'T1' });
+      expect(link.startsWith('/') && !link.startsWith('//'), type).toBe(true);
+    }
   });
 });

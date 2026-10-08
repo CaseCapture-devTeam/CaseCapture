@@ -26,6 +26,8 @@ import { createPublicRoutes } from './routes/public.js';
 import { createContentRoutes } from './routes/content.js';
 import { createSupportRoutes } from './routes/support.js';
 import { createAnnouncementRoutes } from './routes/announcements.js';
+import { createPushDispatcher } from './services/pushNotify.js';
+import { pushOutboxMiddleware } from './services/pushOutbox.js';
 
 export interface AppDeps {
   db: Db;
@@ -132,6 +134,10 @@ export function createApp(given: AppDeps): Hono {
     const ms = deps.now() - start;
     console.log(`${c.req.method} ${c.req.path} ${c.res.status} ${ms}ms`);
   });
+
+  // Phone notifications for account events (payments, rewards, support replies ...): a writer puts the rows its batch read into the request's outbox and they are
+  // sent after the answer. Registered BEFORE the routes so every request has an outbox (see services/pushOutbox.ts).
+  app.use('*', pushOutboxMiddleware(createPushDispatcher(deps)));
 
   app.onError((err, c) => {
     if (err instanceof ApiError) {
