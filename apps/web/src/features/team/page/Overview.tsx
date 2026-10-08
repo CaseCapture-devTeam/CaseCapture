@@ -14,6 +14,7 @@ import { Calm } from '../view/Calm';
 import { hasPlanChart } from '../view/toothData';
 import { ActivityItem } from './ActivityTab';
 import type { PageData } from './ctx';
+import { PushCard } from '@/features/push/PushCard';
 import { GuestCard, useGuestCardWanted } from './GuestCard';
 import { NextStepStrip } from './NextStep';
 import { SuggestColleague } from './SuggestColleague';
@@ -142,6 +143,8 @@ export const OverviewPanel = forwardRef<HTMLElement, { data: PageData }>(functio
       <WaitingBox ref={waitingRef} data={data} />
       {/* colleagues' suggestions of who should join: only the lead sees them */}
       <SuggestionsWaiting data={data} />
+      {/* "Get notified on this phone": draws nothing once alerts are on, blocked, unsupported or put off */}
+      {!c.sample && <PushCard />}
 
       {view.viewerRole === 'contributor' && <NextStepStrip data={data} />}
 
