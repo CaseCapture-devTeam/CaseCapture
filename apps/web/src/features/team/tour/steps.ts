@@ -38,7 +38,7 @@ export interface TourStep {
 export const TOUR_STEPS: Record<TourRole, readonly TourStep[]> = {
   contributor: [
     { id: 'tabs', anchor: 'tabs' },
-    { id: 'myStage', anchor: 'my-stage', tab: 'journey' },
+    { id: 'myStage', anchor: 'my-stage', tab: 'overview' },
     { id: 'addPhoto', anchor: 'add-photo', tab: 'journey', usesLead: true },
     { id: 'comments', anchor: 'comments', tab: 'journey' },
     { id: 'suggest', anchor: 'suggest', tab: 'journey', usesLead: true },

@@ -8,15 +8,16 @@
  */
 import { useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, Circle, ClipboardList, ListChecks, Search, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import type { ToothOptionTree } from '@casecapture/shared';
 import { useEditor } from '@/app/stores';
 import { toothJourney, type ToothJourneyEntry } from '@/features/cases/toothJourney';
 import { useJourneyView } from '@/features/cases/useJourneyView';
-import { Badge, Button, Input } from '@/ui/primitives';
-import { pick, type Lang } from '../schema';
+import { Button, Input } from '@/ui/primitives';
+import type { Lang } from '../schema';
 import { OptionPicker, type OptionPickerProps } from './OptionPicker';
 import { toothName, toothText, type NumberingSystem } from './numbering';
+import { ToothStoryView } from './ToothStoryView';
 import type { QuickScope } from './QuickSelect';
 
 /** Teeth named in the heading of a long selection before "… +n". */
@@ -62,58 +63,8 @@ function useToothEntry(fdi: string, tree: ToothOptionTree): ToothJourneyEntry | 
 }
 
 function ToothStory({ fdi, tree, lang, stateExtra }: { fdi: string; tree: ToothOptionTree; lang: Lang; stateExtra?: (fdi: string) => ReactNode }) {
-  const { t } = useTranslation();
   const entry = useToothEntry(fdi, tree);
-  if (!entry) return null;
-  const text = (list: ToothJourneyEntry['findings']) => list.map((e) => (e.id === 'other' && e.note ? e.note : pick(e.path, lang))).join(', ');
-  const done = entry.steps.filter((s) => s.status === 'done').length;
-  const row = 'flex items-start gap-2';
-  const mark = 'mt-0.5 size-4 shrink-0 text-ink-3';
-  return (
-    <div className="flex flex-col gap-1.5 rounded-lg bg-surface-2 p-2.5 text-[13px] text-ink" data-tooth-story={fdi}>
-      {entry.findings.length > 0 && (
-        <p className={row}>
-          <Search className={mark} aria-hidden />
-          <span className="min-w-0">
-            <span className="font-semibold">{t('widgets.teeth.story.found')}: </span>
-            {text(entry.findings)}
-          </span>
-        </p>
-      )}
-      {entry.plan.length > 0 && (
-        <p className={row}>
-          <ClipboardList className={mark} aria-hidden />
-          <span className="min-w-0">
-            <span className="font-semibold">{t('widgets.teeth.story.planned')}: </span>
-            {text(entry.plan)}
-          </span>
-        </p>
-      )}
-      {entry.steps.length > 0 && (
-        <div className={row}>
-          <ListChecks className={mark} aria-hidden />
-          <div className="min-w-0">
-            <p className="font-semibold">{t('widgets.teeth.story.steps', { done, total: entry.steps.length })}</p>
-            <ul className="mt-1 flex flex-col gap-1">
-              {entry.steps.map((s) => (
-                <li key={`${s.stageId}|${s.stepKey}`} className="flex items-center gap-1.5 text-ink-2" data-story-step={s.stepKey}>
-                  {s.status === 'done' ? <Check className="size-3.5 shrink-0 text-ok" aria-hidden /> : <Circle className="size-3.5 shrink-0 text-ink-3" aria-hidden />}
-                  <span className="sr-only">{t(s.status === 'done' ? 'widgets.teeth.story.stepDone' : 'widgets.teeth.story.stepTodo')}: </span>
-                  {s.stepText}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      )}
-      {entry.state !== 'none' && (
-        <div className="flex flex-wrap items-center gap-2 pt-0.5" data-story-state={entry.state}>
-          <Badge tone={entry.state === 'done' ? 'ok' : entry.state === 'now' ? 'accent' : 'neutral'}>{t(`widgets.teeth.story.state.${entry.state}`)}</Badge>
-          {stateExtra?.(fdi)}
-        </div>
-      )}
-    </div>
-  );
+  return entry ? <ToothStoryView entry={entry} lang={lang} stateExtra={stateExtra} /> : null;
 }
 
 /** The heading of the pop-up: one tooth by number and name, a quick scope by its name, or the numbers of several teeth. */

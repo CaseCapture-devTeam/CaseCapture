@@ -86,6 +86,7 @@ function Harness({ role, myStages = ['Surgery'], missing = [], initialTab = 'ove
           </button>
         )}
         {tab === 'overview' && has('waiting') && <div data-tour="waiting">waiting</div>}
+        {tab === 'overview' && has('my-stage') && <div data-tour="my-stage">Your next step</div>}
         {tab === 'journey' && has('my-stage') && (
           <div data-tour="my-stage">
             {has('add-photo') && <button type="button" data-tour="add-photo" onClick={onAnchorClick}>Add photo</button>}
@@ -228,22 +229,25 @@ describe('pointing at the page', () => {
     }
     expect(seen).toEqual(['tabs', 'myStage', 'addPhoto', 'comments', 'suggest', 'activity', 'help']);
     expect(counts).toEqual(['1 of 7', '2 of 7', '3 of 7', '4 of 7', '5 of 7', '6 of 7', '7 of 7']);
-    // The page was asked to show the Journey tab before the stage steps, and the Activity tab before its step.
-    expect(goTab.mock.calls.map((c) => c[0])).toEqual(['journey', 'journey', 'journey', 'journey', 'activity']);
+    // The page was asked to show the Overview tab for the next-step strip, the Journey tab for the stage controls, and the Activity tab before its step.
+    expect(goTab.mock.calls.map((c) => c[0])).toEqual(['overview', 'journey', 'journey', 'journey', 'activity']);
     expect(card()!.querySelector('[data-tour-next]')!.textContent).toContain('Done');
   });
 
   it('a step on another tab waits for its anchor to appear after the tab switch', async () => {
     const goTab = vi.fn();
     await mount({ role: 'contributor', goTab });
-    expect(document.querySelector('[data-tour="my-stage"]')).toBeNull();
+    expect(document.querySelector('[data-tour="add-photo"]')).toBeNull();
     await showMe();
     await next();
     await wait();
-    expect(goTab).toHaveBeenCalledWith('journey');
     expect(cardId()).toBe('myStage');
-    expect(card()!.textContent).toContain('This is your stage');
-    expect(card()!.textContent).toContain('Tick a step when it is done.');
+    expect(card()!.textContent).toContain('This is your next step');
+    expect(card()!.textContent).toContain('Tap Mark done when you finish it');
+    await next();
+    await wait();
+    expect(goTab).toHaveBeenCalledWith('journey');
+    expect(cardId()).toBe('addPhoto');
   });
 
   it('the card puts the lead’s name into the photo and suggestion steps', async () => {

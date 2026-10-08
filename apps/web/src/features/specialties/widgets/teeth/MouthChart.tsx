@@ -70,8 +70,12 @@ export interface MouthChartProps {
   /**
    * A chart to LOOK at (the team page): the same drawing, but no tooth is a button, nothing can be selected, dragged or reached with the keyboard, and the
    * quadrant buttons are off. The whole map is one picture (`role="img"`) named by `summaryLabel`, which should say what the teeth hold.
+   * Exception: with `onPick` AND `pickable`, the teeth `pickable` says yes to are buttons (tap, Enter, Space; the arrows walk between them) that report
+   * through `onPick`; the other teeth stay part of the picture. There is still no selection, no dragging and no quadrant buttons.
    */
   readOnly?: boolean;
+  /** Read-only chart only: which teeth are buttons (see `readOnly`). Without it, or without `onPick`, no tooth is. */
+  pickable?: (fdi: string) => boolean;
   /** The accessible name of a read-only chart. */
   summaryLabel?: string;
   className?: string;
@@ -179,12 +183,14 @@ interface ToothProps {
   badge?: 'done' | 'now';
   /** In the selection, or inside the range being dragged right now (never colour alone: the outline gets thicker too). */
   on: boolean;
-  pressed: boolean;
+  /** `aria-pressed` of the tooth button (an editor chart; a read-only chart has no selection, so none). */
+  pressed: boolean | undefined;
   /** Show the keyboard focus ring. */
   ring: boolean;
   tabbable: boolean;
   label: string;
-  readOnly: boolean;
+  /** The tooth is a button: every tooth of an editor chart, only the pickable ones of a read-only chart. */
+  button: boolean;
   setRef: (fdi: string, el: SVGGElement | null) => void;
   onPick: (fdi: string, e: { currentTarget: SVGGElement; shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => void;
   onKey: (fdi: string, e: KeyboardEvent<SVGGElement>) => void;
@@ -209,7 +215,7 @@ const sameTooth = (a: ToothProps, b: ToothProps): boolean =>
   a.ring === b.ring &&
   a.tabbable === b.tabbable &&
   a.label === b.label &&
-  a.readOnly === b.readOnly &&
+  a.button === b.button &&
   a.setRef === b.setRef &&
   a.onPick === b.onPick &&
   a.onKey === b.onKey &&
@@ -250,7 +256,7 @@ const Tooth = memo(function Tooth(p: ToothProps) {
 
   const body = (
     <>
-      {!p.readOnly && <path d={`M${hit.map(([x, y]) => `${x} ${y}`).join('L')}Z`} fill="transparent" style={{ pointerEvents: 'all' }} data-hit />}
+      {p.button && <path d={`M${hit.map(([x, y]) => `${x} ${y}`).join('L')}Z`} fill="transparent" style={{ pointerEvents: 'all' }} data-hit />}
       <g aria-hidden style={{ pointerEvents: 'none' }}>
         {p.on && <path d={d} transform={`${t} scale(1.24)`} data-halo style={{ fill: 'none', stroke: 'var(--accent)', strokeWidth: 3 / 1.24, opacity: 0.32 }} />}
         <path
@@ -302,8 +308,8 @@ const Tooth = memo(function Tooth(p: ToothProps) {
       </g>
     </>
   );
-  // A chart to look at: a plain group (the picture around it carries the words), nothing to press, focus or hover.
-  if (p.readOnly) return <g data-fdi={fdi}>{body}</g>;
+  // A tooth of a chart to look at: a plain group (the picture around it carries the words), nothing to press, focus or hover.
+  if (!p.button) return <g data-fdi={fdi}>{body}</g>;
   return (
     <g
       ref={(el) => p.setRef(fdi, el)}
@@ -361,6 +367,8 @@ function QuadrantIcon({ q }: { q: Quadrant }) {
 // ---------------------------------------------------------------------------------------------------------------------------------------------------
 
 const EMPTY_IDS: readonly string[] = [];
+/** A read-only chart has no dragging: pressing a pickable tooth only starts the click. */
+const ignoreDown = (): void => undefined;
 const EMPTY_SET: ReadonlySet<string> = new Set();
 
 interface Drag {
@@ -391,6 +399,7 @@ export function MouthChart({
   quadrants,
   groupLabels,
   readOnly = false,
+  pickable,
   summaryLabel,
   className,
 }: MouthChartProps) {
@@ -400,15 +409,19 @@ export function MouthChart({
   const guides = useMemo(() => mouthGuides(dentition), [dentition]);
   const wrap = useRef<HTMLDivElement>(null);
   const refs = useRef(new Map<string, SVGGElement>());
+  // Which teeth are buttons: all of them in an editor chart; in a read-only chart only the ones `pickable` names, and only when someone listens (`onPick`).
+  const isButton = useCallback((fdi: string): boolean => !readOnly || (!!onPick && !!pickable?.(fdi)), [readOnly, onPick, pickable]);
+  const buttons = useMemo(() => rows.flat().filter(isButton), [rows, isButton]);
   const [focusFdi, setFocusFdi] = useState<string>(() => rows[0]![0]!);
   const [keyboard, setKeyboard] = useState(false);
   const [focused, setFocused] = useState<string | null>(null);
   const [live, setLive] = useState<ReadonlySet<string> | null>(null);
-  const tabbable = rows.some((r) => r.includes(focusFdi)) ? focusFdi : rows[0]![0]!;
+  const tabbable = buttons.includes(focusFdi) ? focusFdi : (buttons[0] ?? rows[0]![0]!);
+  const anyButton = readOnly && buttons.length > 0;
 
   // The latest props, so the handlers handed to the teeth never change and a tooth only redraws when its own data does.
-  const latest = useRef({ onPick, onExtend, onRange, rows, lay });
-  latest.current = { onPick, onExtend, onRange, rows, lay };
+  const latest = useRef({ onPick, onExtend, onRange, rows, lay, isButton });
+  latest.current = { onPick, onExtend, onRange, rows, lay, isButton };
 
   const setRef = useCallback((fdi: string, el: SVGGElement | null) => {
     if (el) refs.current.set(fdi, el);
@@ -417,7 +430,9 @@ export function MouthChart({
 
   // ---- keyboard
   const move = useCallback((fdi: string, key: string, extend: boolean): boolean => {
-    const { rows: rs, lay: l } = latest.current;
+    const { lay: l, isButton: ok } = latest.current;
+    // Only the teeth that are buttons can be walked to (all of them in an editor chart).
+    const rs = latest.current.rows.map((row) => row.filter(ok));
     const r = rs.findIndex((row) => row.includes(fdi));
     if (r < 0) return false;
     const row = rs[r]!;
@@ -428,7 +443,10 @@ export function MouthChart({
     else if (key === 'Home') target = row[0];
     else if (key === 'End') target = row[row.length - 1];
     else if (key === 'ArrowUp' || key === 'ArrowDown') {
-      const next = rs[r + (key === 'ArrowUp' ? -1 : 1)];
+      const step = key === 'ArrowUp' ? -1 : 1;
+      let n = r + step;
+      while (rs[n] && rs[n]!.length === 0) n += step;
+      const next = rs[n];
       if (!next) return true;
       const x = l.teeth[fdi]!.x;
       target = next.reduce((best, f) => (Math.abs(l.teeth[f]!.x - x) < Math.abs(l.teeth[best]!.x - x) - 0.01 ? f : best), next[0]!);
@@ -583,7 +601,7 @@ export function MouthChart({
         className="block h-auto w-full"
         focusable="false"
         data-dentition={dentition}
-        {...(readOnly ? { role: 'img', 'aria-label': summaryLabel ?? t('widgets.teeth.rightIsLeft'), 'data-read-only': '' } : {})}
+        {...(readOnly ? { role: anyButton ? 'group' : 'img', 'aria-label': summaryLabel ?? t('widgets.teeth.rightIsLeft'), 'data-read-only': '' } : {})}
       >
         <path
           d={`M${guides.x} ${guides.top}V${guides.bottom}M${guides.left} ${guides.y}H${guides.right}`}
@@ -620,17 +638,17 @@ export function MouthChart({
                     faded={faded}
                     badge={badgeOf?.(fdi)}
                     on={!readOnly && (on || !!live?.has(fdi))}
-                    pressed={!readOnly && on}
-                    ring={!readOnly && keyboard && focused === fdi}
-                    tabbable={!readOnly && fdi === tabbable}
+                    pressed={readOnly ? undefined : on}
+                    ring={isButton(fdi) && keyboard && focused === fdi}
+                    tabbable={isButton(fdi) && fdi === tabbable}
                     label={label?.(fdi) ?? ''}
-                    readOnly={readOnly}
+                    button={isButton(fdi)}
                     setRef={setRef}
                     onPick={pick}
                     onKey={onKey}
                     onFocusTooth={onFocusTooth}
                     onBlurTooth={onBlurTooth}
-                    onDown={onDown}
+                    onDown={readOnly ? ignoreDown : onDown}
                   />
                 );
               })}

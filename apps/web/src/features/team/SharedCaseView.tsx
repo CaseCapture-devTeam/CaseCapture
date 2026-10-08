@@ -196,7 +196,7 @@ function CasePage({ id, api }: { id: string; api: ReadyApi }) {
 
   const waitingNote = (p: SharedPhoto): string | undefined => (p.waiting ? (isLead ? t('team.view.waitingLead') : t('team.view.waitingColleague', { lead: leadName })) : undefined);
   const actions: StageActions = {
-    tick: (stage, step, status: StepStatus) => void write({ type: 'step_status', stageId: stage.id, stepKey: step.key, status, ...(status === 'done' ? { doneAt: Date.now() } : {}) }),
+    tick: (stage, step, status: StepStatus) => write({ type: 'step_status', stageId: stage.id, stepKey: step.key, status, ...(status === 'done' ? { doneAt: Date.now() } : {}) }),
     comments: (st) => setCommentsFor(st.id),
     suggest: (st) => setSuggestFor(st.id),
     addPhoto: (st) => setPhotoFor(st.id),
