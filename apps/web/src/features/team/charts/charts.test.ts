@@ -11,6 +11,7 @@ import { buildContext, buildPreviewContext } from '@/features/export/context';
 import { buildInteractiveHtml } from '@/features/export/html';
 import { buildShareHtml } from '@/features/share/build';
 import { TEAM_ENTRY_DATA_MAX } from '@casecapture/shared';
+import { parseSharedBody, toSharedBody } from '../body';
 import { acceptJournal, makeEntry, parseEntry, teamView, type Author, type EntryDraft, type JournalEntry, type TeamMember } from '../journal';
 import { approveChartBatch, refuseChartBatch } from './approve';
 import { addPending, keepChartDecisions, recordAnswer, removePending, withoutChartLayer } from './layer';
@@ -212,17 +213,17 @@ describe('the layer in the case', () => {
     expect(readChartLayer(full.widgets).pending.some((p) => p.chartId === ID(21))).toBe(false);
   });
 
-  it('records an answer once, keeps only the newest 200, and removes a pending batch from either chart', () => {
+  it('records an answer once, keeps only the newest 500, and removes a pending batch from either chart', () => {
     let c = addPending(baseCase(), 'plan', ID(1), { ...batch(1) });
     c = removePending(c, ID(1));
     expect(c.widgets).toEqual({});
     c = recordAnswer(c, 'plan', ID(1), 'a');
     expect(recordAnswer(c, 'plan', ID(1), 'a')).toBe(c);
-    for (let i = 0; i < 205; i++) c = recordAnswer(c, 'plan', `a${String(i).padStart(11, '0')}`, 'a');
+    for (let i = 0; i < 505; i++) c = recordAnswer(c, 'plan', `a${String(i).padStart(11, '0')}`, 'a');
     const decided = decidedOf(c.widgets!.teethPlan);
     expect(decided.size).toBe(CHART_LIMITS.decided);
     expect(decided.has(ID(1))).toBe(false);
-    expect(decided.has('a00000000204')).toBe(true);
+    expect(decided.has('a00000000504')).toBe(true);
   });
 
   it('reads damaged layers without throwing', () => {
@@ -246,6 +247,32 @@ describe('the layer in the case', () => {
     expect(readChartLayer(kept.widgets).pending).toEqual([]);
     expect([...readChartLayer(kept.widgets).decided.keys()].sort()).toEqual([ID(2), ID(3)].sort());
     expect(keepChartDecisions(baseCase(), restored)).toBe(restored);
+  });
+});
+
+describe('the layer travels with the chart', () => {
+  it('both chart parsers keep the underscore keys, and the shared copy carries them as a deep copy that a colleague’s device reads back', () => {
+    const c = addPending(addPending(baseCase(), 'findings', ID(1), { by: SARA, at: 1, ops: [{ fdi: '16', id: 'caries', on: true }] }), 'plan', ID(2), { by: SARA, at: 2, ops: [{ fdi: '16', id: 'crown', on: true }], stageId: 'p:1', steps: [{ optionId: 'crown', text: 'Crown', teeth: ['16'] }] });
+    const answered = recordAnswer(c, 'findings', ID(3), 'a');
+    expect(pendingOf(parseToothChart(answered.widgets!.teeth), 'findings').map((p) => p.chartId)).toEqual([ID(1)]);
+    expect(decidedOf(parseToothChart(answered.widgets!.teeth)).get(ID(3))).toBe('a');
+    expect(pendingOf(parseToothPlan(answered.widgets!.teethPlan), 'plan').map((p) => p.chartId)).toEqual([ID(2)]);
+    const body = toSharedBody(answered, sp, [], { showPatient: false, foldedSeq: 0, caseUpdatedAt: 1, salt: 'k' });
+    expect(readChartLayer(body.content.widgets).pending.map((p) => p.chartId).sort()).toEqual([ID(1), ID(2)]);
+    expect(body.content.widgets.teeth).not.toBe(answered.widgets!.teeth);
+    // a change of the case afterwards does not reach the copy
+    (answered.widgets!.teeth as { _pending: Record<string, unknown> })._pending = {};
+    expect(readChartLayer(body.content.widgets).pending).toHaveLength(2);
+    const back = parseSharedBody(JSON.parse(JSON.stringify(body)));
+    expect(readChartLayer(back!.content.widgets).pending.map((p) => p.chartId).sort()).toEqual([ID(1), ID(2)]);
+    expect(readChartLayer(back!.content.widgets).decided.get(ID(3))).toBe('a');
+  });
+
+  it('answering one batch leaves the others waiting', () => {
+    let c = addPending(addPending(baseCase(), 'findings', ID(1), { by: SARA, at: 1, ops: [{ fdi: '16', id: 'caries', on: true }] }), 'findings', ID(2), { by: OMAR, at: 2, ops: [{ fdi: '26', id: 'caries', on: true }] });
+    c = approveChartBatch(c, { chartId: ID(1), side: 'findings', ops: [{ fdi: '16', id: 'caries', on: true }] }, { sp, now: 3 });
+    expect(readChartLayer(c.widgets).pending.map((p) => p.chartId)).toEqual([ID(2)]);
+    expect(parseToothChart(c.widgets!.teeth).teeth['26']).toBeUndefined();
   });
 });
 

@@ -38,8 +38,11 @@ export const CHART_LIMITS = {
   stepTeeth: 32,
   /** Batches that may wait for the lead at the same time in one case (older ones stay in the journal; the 21st is ignored until one is answered). */
   waiting: 20,
-  /** Answers `_decided` remembers per chart (the oldest go first; the journal's decision entries stay the long memory). */
-  decided: 200,
+  /**
+   * Answers `_decided` remembers per chart (the oldest go first; the journal's decision entries stay the long memory). A case that has reached it no longer catches up
+   * from the journal by itself (`absorbCharts`): once old keys can be missing, a missing key proves nothing, and an old batch must never be applied again.
+   */
+  decided: 500,
 } as const;
 
 /** The same word the journal uses for an id of 12 URL-safe characters. */

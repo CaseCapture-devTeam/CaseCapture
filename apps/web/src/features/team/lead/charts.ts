@@ -58,7 +58,8 @@ export async function absorbCharts(caseId: string, sp: Pick<Specialty, 'steps'>,
   const batches = view.chartBatches;
   const known = new Set(batches.map((b) => b.chartId));
   // 1. answered by the lead's decision entry (another of his devices) but not yet in this case: the case catches up.
-  const settle = batches.filter((b) => b.state !== 'waiting' && !layer.decided.has(b.chartId));
+  //    (Not once the case remembers as many answers as it can keep: from then on a missing key may only mean an old one was let go, and an old batch must never be applied again.)
+  const settle = layer.decided.size >= CHART_LIMITS.decided ? [] : batches.filter((b) => b.state !== 'waiting' && !layer.decided.has(b.chartId));
   // 2. waiting in the case but no longer valid (its author lost the permission, or left): taken off, not answered.
   const prune = layer.pending.filter((p) => !known.has(p.chartId) && !layer.decided.has(p.chartId));
   // 3. waiting in the journal and not in the case yet: into the waiting layer.

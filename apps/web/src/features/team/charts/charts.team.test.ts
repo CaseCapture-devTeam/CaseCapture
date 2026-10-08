@@ -383,6 +383,21 @@ describe('replays and the lead\'s other device', () => {
     expect(teeth(await leadCase(s, b))['16']).toBeUndefined();
   });
 
+  it('a case that remembers as many answers as it can keep does not catch up from the journal by itself (a missing key may only mean an old one was let go)', async () => {
+    const s = await setup();
+    const b = w.device(lead);
+    const { chartId } = await write(s);
+    await pass(s);
+    const copy = await leadCase(s);
+    const full = Object.fromEntries(Array.from({ length: CHART_LIMITS.decided }, (_, i) => [`old${String(i).padStart(9, '0')}`, 'a']));
+    copy.widgets = { ...copy.widgets, teeth: { ...(copy.widgets!.teeth as object), _decided: full } };
+    await w.as(b, async () => void (await db.cases.put(copy)));
+    await w.as(lead, () => lead.store.decideChartEdit(s.teamId, chartId, 'accepted'));
+    await pass(s, b);
+    expect(teeth(await leadCase(s, b))['16']).toBeUndefined();
+    expect(readChartLayer((await leadCase(s, b)).widgets).decided.has(chartId)).toBe(false);
+  });
+
   it('the app closed between applying the answer and sending it: the next pass sends the same decision entry once', async () => {
     const s = await setup();
     const { chartId } = await write(s);
