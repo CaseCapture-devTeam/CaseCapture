@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import type { PhotoCategory } from '@/features/specialties/catalog';
-import { PHONE_QUERY, objectUrl, useMediaQuery } from '@/lib/hooks';
+import { PHONE_QUERY, useMediaQuery } from '@/lib/hooks';
+import { thumbUrl } from '@/features/photos/thumbUrl';
 import { cx } from '@/ui/primitives';
 import { trackFeature } from '@/features/sync/caseEvents';
 import { useReorderGesture, type AwayOptions } from '@/ui/useReorderGesture';
@@ -201,12 +202,12 @@ export function PhotoGrid({
               {phone ? (
                 // The compact tile: just the square thumbnail at the tile's size.
                 <div className="aspect-square scale-[1.05] cursor-grabbing overflow-hidden rounded-lg bg-surface-2 shadow-lg motion-reduce:scale-100">
-                  <img data-patient-photo src={objectUrl(lifted.thumb)} alt="" draggable={false} className={cx('size-full', lifted.composite ? 'object-contain' : 'object-cover')} />
+                  <img data-patient-photo src={thumbUrl(lifted)} alt="" draggable={false} className={cx('size-full', lifted.composite ? 'object-contain' : 'object-cover')} />
                 </div>
               ) : (
                 <div className="scale-[1.03] cursor-grabbing overflow-hidden rounded-[var(--radius)] border border-line bg-surface p-2 shadow-lg motion-reduce:scale-100">
                   <div className="aspect-[4/3] overflow-hidden rounded-lg bg-surface-2">
-                    <img data-patient-photo src={objectUrl(lifted.thumb)} alt="" draggable={false} className={cx('size-full', lifted.composite ? 'object-contain' : 'object-cover')} />
+                    <img data-patient-photo src={thumbUrl(lifted)} alt="" draggable={false} className={cx('size-full', lifted.composite ? 'object-contain' : 'object-cover')} />
                   </div>
                   <p className="mt-2 truncate px-0.5 text-[12.5px] font-medium text-ink-2">{lifted.name}</p>
                 </div>

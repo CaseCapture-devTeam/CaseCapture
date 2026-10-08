@@ -5,7 +5,7 @@ import type { PhotoCategory } from '@/features/specialties/catalog';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { Card, cx, inputCls } from '@/ui/primitives';
 import { Menu, type MenuItem } from '@/ui/overlays';
-import { objectUrl } from '@/lib/hooks';
+import { thumbUrl } from '@/features/photos/thumbUrl';
 import { PendingBadge } from '@/features/drive/PendingPhotos';
 import { usePhotoActions } from './usePhotoActions';
 import { StepLinkMenu } from './StepLinkMenu';
@@ -152,7 +152,7 @@ export const PhotoCard = memo(function PhotoCard({
           className="block aspect-[4/3] w-full"
         >
           {/* A before/after picture is wide: the whole of it is shown, not just its middle. */}
-          <img data-patient-photo src={objectUrl(p.thumb)} alt="" draggable={false} className={cx('size-full', p.composite ? 'object-contain' : 'object-cover')} loading="lazy" />
+          <img data-patient-photo src={thumbUrl(p)} alt="" draggable={false} className={cx('size-full', p.composite ? 'object-contain' : 'object-cover')} loading="lazy" />
         </button>
         {p.pending && <PendingBadge label />}
         <div className="absolute start-1.5 top-1.5 flex gap-1 pointer-coarse:gap-1.5">

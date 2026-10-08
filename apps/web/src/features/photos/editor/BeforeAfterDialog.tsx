@@ -10,7 +10,7 @@ import { ensureFullPhotos } from '@/features/drive/fullPhotos';
 import { fullPhotosMessage } from '@/features/drive/photosMessage';
 import { addCompositePhoto, updateCompositePhoto } from '@/features/photos/service';
 import { trackFeature } from '@/features/sync/caseEvents';
-import { objectUrl } from '@/lib/hooks';
+import { thumbUrl } from '@/features/photos/thumbUrl';
 import { Button, Field, Input, Segmented, Switch, cx, inputCls } from '@/ui/primitives';
 import { confirmDialog, toast } from '@/ui/overlays';
 import { compositeGeometry, dragPan, paintComposite, renderComposite, zoomAbout } from './composite';
@@ -296,7 +296,7 @@ function PhotoPick({ id, label, value, onChange, photos, cats, disabled }: { id:
         </select>
       </Field>
       <span className="size-11 shrink-0 overflow-hidden rounded-lg bg-surface-2">
-        {current && <img data-patient-photo src={objectUrl(current.thumb)} alt="" className="size-full object-cover" />}
+        {current && <img data-patient-photo src={thumbUrl(current)} alt="" className="size-full object-cover" />}
       </span>
     </div>
   );

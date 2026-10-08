@@ -5,9 +5,11 @@ import { useTranslation } from 'react-i18next';
 import Dexie from 'dexie';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Check, Copy, FileStack, Image as ImageIcon, Link2, MoreHorizontal, Send, RotateCcw, Trash2 } from 'lucide-react';
-import type { CaseRecord } from '@/domain/types';
+import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { db } from '@/storage/db';
-import { objectUrl, useRelativeTime } from '@/lib/hooks';
+import { useRelativeTime } from '@/lib/hooks';
+import { thumbUrl, type ThumbSource } from '@/features/photos/thumbUrl';
+import { tinyOfPhoto } from '@/features/photos/tinyStore';
 import { Badge, IconButton, cx } from '@/ui/primitives';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import { Menu, type MenuItem } from '@/ui/overlays';
@@ -27,18 +29,35 @@ const COVER_LOOKAHEAD = 24;
  * The small picture and the photo count of a card. It reads the chosen hero photo, or only the first few photos in
  * order, plus a count: never every full-size photo of the case (that froze tablets with many cards on screen).
  */
-export async function loadCover(caseId: string, heroId: string | null | undefined) {
+export interface Cover extends Partial<Omit<ThumbSource, 'thumb'>> {
+  thumb: Blob | null;
+  count: number;
+}
+
+/** Only what a card needs to draw a photo's thumbnail (the stored thumbnail and its small display copy from the `photoTiny` table, one row), never the full image. */
+const coverOf = async (p: PhotoRecord, count: number): Promise<Cover> => ({ thumb: p.thumb, w: p.w, h: p.h, ...(await tinyOfPhoto(p.id)), count });
+
+export async function loadCover(caseId: string, heroId: string | null | undefined): Promise<Cover> {
   const count = await db.photos.where('caseId').equals(caseId).count();
   const hero = heroId ? await db.photos.get(heroId) : undefined;
-  if (hero?.thumb) return { thumb: hero.thumb, count };
-  const firstFew = await db.photos
+  if (hero?.thumb) return coverOf(hero, count);
+  // A photo marked as cover wins, else the first one in use. Read one row at a time and stop at the cover.
+  const found: { marked?: PhotoRecord; firstUsed?: PhotoRecord } = {};
+  await db.photos
     .where('[caseId+order]')
     .between([caseId, Dexie.minKey], [caseId, Dexie.maxKey])
     .limit(COVER_LOOKAHEAD)
-    .toArray();
-  const pick = firstFew.find((p) => p.cover) ?? firstFew.find((p) => p.category !== 'unused');
-  return { thumb: pick?.thumb ?? null, count };
+    .until((p) => p.cover === true, true)
+    .each((p) => {
+      if (p.cover) found.marked ??= p;
+      else if (!found.firstUsed && p.category !== 'unused') found.firstUsed = p;
+    });
+  const pick = found.marked ?? found.firstUsed;
+  return pick?.thumb ? coverOf(pick, count) : { thumb: null, count };
 }
+
+/** The picture address of a card's cover: the display copy when it is there, else the stored thumbnail. */
+const coverUrl = (cover: Cover | undefined): string | undefined => (cover?.thumb ? thumbUrl(cover as ThumbSource) : undefined);
 
 function useCover(c: CaseRecord) {
   return useLiveQuery(() => loadCover(c.id, c.heroId), [c.id, c.heroId]);
@@ -95,7 +114,7 @@ export function CaseCard({ c, actions, selected, onSelect }: { c: CaseRecord; ac
   const rel = useRelativeTime();
   const cover = useCover(c);
   const sp = getSpecialty(c.specialty);
-  const url = objectUrl(cover?.thumb);
+  const url = coverUrl(cover);
   const features = useGlobalFeatures();
   const templatesOn = features.templates;
   const shareOn = features.htmlExport;
@@ -195,7 +214,7 @@ export function CaseRow({ c, actions, selected, onSelect }: { c: CaseRecord; act
   const rel = useRelativeTime();
   const cover = useCover(c);
   const sp = getSpecialty(c.specialty);
-  const url = objectUrl(cover?.thumb);
+  const url = coverUrl(cover);
   const features = useGlobalFeatures();
   const templatesOn = features.templates;
   const shareOn = features.htmlExport;

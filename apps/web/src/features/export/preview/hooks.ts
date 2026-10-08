@@ -6,6 +6,7 @@ import type { CreditMember } from '@/features/team/credit';
 import { caseToolIds, ensureTools, toolsLoaded } from '@/features/specialties/widgets/registry';
 import { buildPreviewDeck, hashString } from './buildPreview';
 import type { PreviewDeck } from './types';
+import { thumbBlob } from '@/features/photos/thumbUrl';
 
 /* ---------- object URLs with an owner ---------- */
 
@@ -110,7 +111,7 @@ const asError = (e: unknown) => (e instanceof Error ? e : new Error(String(e)));
  * output changes (case content, theme/design, language, slide order/hidden/titles, photos, branding, watermark).
  */
 export function usePreviewDeck({ c, sp, photos, brand, watermark = null, journey = true, team = null, enabled = true, debounceMs = 400 }: UsePreviewDeckInput): UsePreviewDeck {
-  const items = useMemo(() => photos.map((p) => ({ id: p.id, blob: p.thumb })), [photos]);
+  const items = useMemo(() => photos.map((p) => ({ id: p.id, blob: thumbBlob(p) })), [photos]);
   const thumbs = useBlobUrls(items);
 
   // Everything about the case that can change a slide. Bookkeeping (save time, status, charge memory) and the settings

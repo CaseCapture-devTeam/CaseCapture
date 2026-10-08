@@ -11,6 +11,7 @@ import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import { useLightbox } from '@/ui/Lightbox';
 import { SyncIndicator } from '@/features/sync/SyncIndicator';
 import { objectUrl, useMediaQuery, useRelativeTime, useTick } from '@/lib/hooks';
+import { thumbUrl } from '@/features/photos/thumbUrl';
 import { stepsFor, type StepId } from './steps';
 import { hasNativeUndo } from './keys';
 import { openSupport, useSupport } from '@/features/support/store';
@@ -431,7 +432,7 @@ function PhotoStrip() {
             title={t('editor.referenceHint')}
             className="relative size-12 shrink-0 overflow-hidden rounded-lg border border-line bg-surface-2 transition-transform duration-150 hover:scale-105"
           >
-            <img data-patient-photo src={objectUrl(p.thumb)} alt="" className="size-full object-cover" loading="lazy" />
+            <img data-patient-photo src={thumbUrl(p)} alt="" className="size-full object-cover" loading="lazy" />
             {p.pending && <PendingBadge />}
           </button>
         ))}

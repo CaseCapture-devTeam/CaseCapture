@@ -7,6 +7,7 @@ import { trackCaseCreated, trackCaseDeleted, trackFeature } from '@/features/syn
 import { exportKey } from '@/features/drive/bookkeeping';
 import { dropKept } from '@/features/export/kept';
 import { journeyForCopy, remapStepPhotos, writeJourney } from './journey';
+import { withoutTiny } from '@/features/photos/tiny';
 
 export const DEFAULT_OUTPUT: OutputSettings = {
   formats: ['pptx'],
@@ -141,7 +142,7 @@ export async function duplicateCase(id: string, asTemplate = false): Promise<str
       for (const p of photos) {
         // A copy's photos are new photos: their own stamps, and not on Drive yet. A before/after picture points at the COPIES of its two photos.
         const composite = p.composite ? { ...p.composite, leftId: idMap.get(p.composite.leftId) ?? p.composite.leftId, rightId: idMap.get(p.composite.rightId) ?? p.composite.rightId } : undefined;
-        await db.photos.add({ ...p, ...(composite ? { composite } : {}), id: idMap.get(p.id)!, caseId: copy.id, driveFileId: null, driveSyncedAt: null, driveSig: null, updatedAt: now });
+        await db.photos.add({ ...withoutTiny(p), ...(composite ? { composite } : {}), id: idMap.get(p.id)!, caseId: copy.id, driveFileId: null, driveSyncedAt: null, driveSig: null, updatedAt: now });
       }
       copy.heroId = copy.heroId ? idMap.get(copy.heroId) ?? null : null;
       copy.beforeIds = copy.beforeIds.map((x) => idMap.get(x)!).filter(Boolean);

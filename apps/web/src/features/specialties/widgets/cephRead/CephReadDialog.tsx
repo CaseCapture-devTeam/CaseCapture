@@ -30,6 +30,7 @@ import { CropStep } from './CropStep';
 import { isolate, ReviewRow } from './ReviewRow';
 import { entryText, fieldOf, rowStatus, sameValue, shouldPreTick, wantedKeys } from './review';
 import { StripCache } from './strips';
+import { thumbBlob } from '@/features/photos/thumbUrl';
 import type { Rect } from './geometry';
 
 const toLang = (l: string): Lang => (l.startsWith('ar') ? 'ar' : 'en');
@@ -172,7 +173,7 @@ export function CephReadDialog({ open, onOpenChange, current, keys = CEPH_KEYS, 
   // Thumbnails are object URLs: make them once per list and free them afterwards.
   const urls = useMemo(() => {
     const create = open && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function';
-    return new Map(candidates.map(({ p }) => [p.id, create ? URL.createObjectURL(p.thumb) : ''] as const));
+    return new Map(candidates.map(({ p }) => [p.id, create ? URL.createObjectURL(thumbBlob(p)) : ''] as const));
   }, [candidates, open]);
   useEffect(
     () => () => {

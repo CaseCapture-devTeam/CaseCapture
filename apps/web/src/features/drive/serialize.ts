@@ -4,6 +4,7 @@ import type { LibraryData } from '@/storage/backup';
 import { parseJourney } from '@/features/cases/journey';
 import { parsePatientPage, parsePatientPageCharge } from '@/features/patientPage/model';
 import { parseCaseTeam, parseCaseTeamCharge } from '@/features/team/model';
+import { TINY_KEYS } from '@/features/photos/tiny';
 
 /**
  * What is written to the backup, as plain JSON. The case file holds the whole case AND the details (never the pictures) of its
@@ -14,7 +15,7 @@ import { parseCaseTeam, parseCaseTeamCharge } from '@/features/team/model';
 
 export const FORMAT_VERSION = 1;
 
-export type BackupPhotoMeta = Omit<PhotoRecord, 'blob' | 'thumb' | 'orig' | 'driveFileId' | 'driveSyncedAt' | 'driveSig' | 'thumbPlaceholder'> & {
+export type BackupPhotoMeta = Omit<PhotoRecord, 'blob' | 'thumb' | 'orig' | 'driveFileId' | 'driveSyncedAt' | 'driveSig' | 'thumbPlaceholder' | 'tiny' | 'tinyType' | 'tinyOf'> & {
   /** What the pictures in Drive look like (see `photoSignature`): lets another device tell whether the image itself changed, not just its details. */
   sig?: string;
 };
@@ -37,7 +38,7 @@ export function caseBackupFile(c: CaseRecord, photos: readonly PhotoRecord[], sa
     case: caseFields,
     photos: [...photos]
       .sort((a, b) => a.order - b.order)
-      .map(({ blob, thumb, orig, driveFileId: _file, driveSyncedAt: _synced, driveSig, thumbPlaceholder, ...meta }) => {
+      .map(({ blob, thumb, orig, driveFileId: _file, driveSyncedAt: _synced, driveSig, thumbPlaceholder, tiny: _tiny, tinyType: _tinyType, tinyOf: _tinyOf, ...meta }) => {
         // A photo whose full image (or real thumbnail) is not on this device yet was restored: what is in Drive for it is what
         // it was restored from, so say that instead of describing the stand-in pictures.
         const sig = meta.pending || thumbPlaceholder ? (driveSig ?? undefined) : photoSignature({ blob, thumb, orig, w: meta.w, h: meta.h, mime: meta.mime });
@@ -119,6 +120,8 @@ export function parseCaseBackup(raw: unknown): ParsedCase {
   for (const p of raw.photos) {
     if (!isObj(p) || !isStr(p.id) || !p.id || ids.has(p.id) || !isNum(p.order) || !isNum(p.w) || !isNum(p.h) || !isStr(p.mime) || !isNum(p.createdAt)) return { ok: false, reason: 'corrupt' };
     ids.add(p.id);
+    // The device-only display copy of a thumbnail never comes in from a file (it would belong to another device's thumbnail).
+    for (const k of TINY_KEYS) delete p[k];
     // How a photo was edited and what a before/after picture is made from: read tolerantly (a value from a newer app version, or a
     // damaged one, is repaired or dropped: the photo then simply has no edit history).
     if ('edit' in p) {

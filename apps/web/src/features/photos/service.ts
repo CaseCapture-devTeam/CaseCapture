@@ -8,6 +8,9 @@ import { resolveKind, type PhotoCategory } from '@/features/specialties/catalog'
 import { classify, correctedCategory, isGenericHint, nameHint } from './classifier';
 import { hashBlob } from './dhash';
 import { processInBackground } from './pipeline';
+import { withoutTiny } from './tiny';
+import { tinyFields } from './tinyBuild';
+import { dropTiny, putTiny } from './tinyStore';
 import { assertReadable } from './health/guard';
 
 export const IMAGE_TYPES = /^image\/(jpeg|png|webp|gif|bmp|avif|heic|heif)$/i;
@@ -111,6 +114,13 @@ async function importPhotos(
           await db.photos.add(rec);
           await touchCase(caseId, now);
         });
+        // The thumbnail's bytes are at hand: keep the small display copy (its own table) from the start; the background filler covers every other way a photo arrives.
+        // The copy is also carried on the photo handed back, in memory only.
+        const tiny = await tinyFields(rec);
+        if (tiny) {
+          await putTiny(rec.id, tiny);
+          Object.assign(rec, tiny);
+        }
         out.push(rec);
       } catch (e) {
         console.warn('Could not process', file.name, e);
@@ -207,7 +217,7 @@ export async function restorePhoto(photo: PhotoRecord) {
   await db.transaction('rw', db.photos, db.cases, db.tombstones, async () => {
     const now = Date.now();
     // Its Drive copy was deleted when the deletion was backed up: it must be uploaded again.
-    await db.photos.put({ ...photo, updatedAt: now, driveFileId: null, driveSyncedAt: null, driveSig: null });
+    await db.photos.put({ ...withoutTiny(photo), updatedAt: now, driveFileId: null, driveSyncedAt: null, driveSig: null });
     await db.tombstones.delete(tombstoneId('photo', photo.id));
     await touchCase(photo.caseId, now);
   });
@@ -255,6 +265,7 @@ export async function replacePhotoImage(id: string, blob: Blob, thumb: Blob, w: 
     await db.photos.put(next);
     await touchCase(p.caseId, now);
   });
+  await dropTiny([id]); // the old display copy shows the old picture
 }
 
 export interface RenderedPicture {
@@ -344,6 +355,7 @@ export async function updateCompositePhoto(id: string, input: { category: string
     await db.photos.put(next);
     await touchCase(p.caseId, now);
   });
+  await dropTiny([id]); // the old display copy shows the old picture
 }
 
 export function blobToDataUrl(b: Blob): Promise<string> {

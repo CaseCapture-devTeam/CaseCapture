@@ -12,6 +12,7 @@ import { startPush, stopPush } from '@/features/push/start';
 import { startPhotoHealth, stopPhotoHealth } from '@/features/photos/health/start';
 import { startTeam, stopTeam } from '@/features/team/lifecycle';
 import { startLibrarySync, stopLibrarySync } from '@/features/library/sync';
+import { startTinyFill, stopTinyFill } from '@/features/photos/tinyFill';
 import { useSession } from '@/features/auth/session';
 import { resetOverlayStores } from './signOutReset';
 import { startContentRefresh, stopContentRefresh } from '@/features/content/store';
@@ -58,6 +59,8 @@ export function loadUserState() {
     startTeam(userId);
     // Automatic backup to the dentist's own Google Drive (only runs when it is available and connected).
     startDrive(userId);
+    // When the app is idle, keep a small display copy of every thumbnail inside its photo row (so pictures still show if the browser's blob files get stuck).
+    startTinyFill();
     // Plan features: send payment requests saved offline, and fetch approval / rejection notices.
     startBilling(userId);
     // The owner's published content: fetch now, then every 6 hours (a sync also triggers it when a newer version exists).
@@ -89,6 +92,7 @@ export function resetUserState() {
   stopCrossTab?.();
   stopCrossTab = null;
   stopDrive();
+  stopTinyFill();
   stopBilling();
   stopPrefs();
   stopContentRefresh();

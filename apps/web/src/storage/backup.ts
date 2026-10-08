@@ -16,6 +16,7 @@ import {
 } from './merge';
 import { parseCompositeInfo, parseEditRecipe } from '@casecapture/shared';
 import { trackFeature } from '@/features/sync/caseEvents';
+import { withoutTiny } from '@/features/photos/tiny';
 
 interface Manifest {
   app: 'casecapture';
@@ -28,7 +29,7 @@ interface ZipReader {
   file(name: string): { async(type: 'text'): Promise<string>; async(type: 'arraybuffer'): Promise<ArrayBuffer> } | null;
 }
 
-type PhotoMeta = Omit<PhotoRecord, 'blob' | 'thumb' | 'orig'>;
+type PhotoMeta = Omit<PhotoRecord, 'blob' | 'thumb' | 'orig' | 'tiny' | 'tinyType' | 'tinyOf'>;
 
 /**
  * Settings keys that belong to ONE device and ONE Google account and must never travel in a backup (file or Drive): the Google
@@ -216,7 +217,8 @@ async function readBackup(file: Blob): Promise<{ cases: number }> {
     readJson<Tombstone[]>(zip, 'tombstones.json', []),
   ]);
   const cases = casesIn.map(withoutDriveBookkeeping);
-  const photoMeta = photoMetaIn.map(withoutDriveBookkeeping);
+  // The device-only display copy of a thumbnail is never taken over from a file (it would belong to another device's thumbnail).
+  const photoMeta = photoMetaIn.map((m) => withoutTiny(withoutDriveBookkeeping(m) as PhotoMeta & { tiny?: unknown; tinyType?: unknown; tinyOf?: unknown }) as PhotoMeta);
   // Sign-in keys and Drive bookkeeping of the device the file came from (older files kept them) are never taken over.
   const kv = kvIn.filter((row) => !isDeviceOnlyKey(row.key));
   // Files from before deletions were recorded have no tombstones.json; ignore any row that is not a well-formed note.

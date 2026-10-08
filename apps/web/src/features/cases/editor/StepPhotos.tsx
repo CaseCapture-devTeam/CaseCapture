@@ -10,6 +10,7 @@ import { Button, Segmented, cx } from '@/ui/primitives';
 import { Dialog, Menu, confirmDialog, toast, type MenuItem } from '@/ui/overlays';
 import { useLightbox } from '@/ui/Lightbox';
 import { objectUrl, useMediaQuery } from '@/lib/hooks';
+import { thumbUrl } from '@/features/photos/thumbUrl';
 import type { StageView, StepPhotoRole, StepView } from '../journey';
 import { changeStepPhotoRole, linkStepPhotos, unlinkStepPhoto } from './journeyActions';
 import { removePhoto } from './usePhotoActions';
@@ -119,7 +120,7 @@ function StepThumb({ stageId, step, photo, role }: { stageId: string; step: Step
           aria-label={t('journey.photos.thumb', { role: word, name: photo.name })}
           className="relative block size-[72px] overflow-hidden rounded-lg border border-line bg-surface-2 pointer-coarse:size-20"
         >
-          <img data-patient-photo src={objectUrl(photo.thumb)} alt="" draggable={false} loading="lazy" className={cx('size-full', photo.composite ? 'object-contain' : 'object-cover')} />
+          <img data-patient-photo src={thumbUrl(photo)} alt="" draggable={false} loading="lazy" className={cx('size-full', photo.composite ? 'object-contain' : 'object-cover')} />
           <span aria-hidden className="absolute inset-x-0 bottom-0 truncate bg-rail/80 px-1 py-0.5 text-center text-[11px] font-semibold leading-tight text-white">
             {word}
           </span>

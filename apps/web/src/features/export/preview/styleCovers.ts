@@ -6,6 +6,7 @@ import { buildStorySlides } from '../stories/storySlides';
 import { buildCoverSlide, hashSlide, hashString } from './buildPreview';
 import { cancelIdle, previewCaseKey, useBlobUrls, whenIdle, type IdleHandle } from './hooks';
 import type { PreviewSlide } from './types';
+import { thumbBlob } from '@/features/photos/thumbUrl';
 
 export interface StyleCover {
   slide: PreviewSlide;
@@ -36,7 +37,7 @@ export interface UseStyleCoversInput {
  * while `enabled`. It draws nothing but the cover, so it stays cheap.
  */
 export function useStyleCovers({ c, sp, photos, brand, ids, enabled = true, debounceMs = 600, journey = true }: UseStyleCoversInput): { covers: ReadonlyMap<string, StyleCover>; loading: boolean } {
-  const items = useMemo(() => photos.map((p) => ({ id: p.id, blob: p.thumb })), [photos]);
+  const items = useMemo(() => photos.map((p) => ({ id: p.id, blob: thumbBlob(p) })), [photos]);
   const thumbs = useBlobUrls(items);
   // The style itself is not part of the key: every card draws its own.
   const caseKey = useMemo(() => previewCaseKey({ ...c, output: { ...c.output, style: undefined } }), [c]);

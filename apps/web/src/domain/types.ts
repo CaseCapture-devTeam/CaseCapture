@@ -323,6 +323,17 @@ export interface PhotoRecord {
   /** The thumbnail was not in Google Drive when this photo was restored: `thumb` is a neutral placeholder, to be fetched again later. Never uploaded. */
   thumbPlaceholder?: boolean;
   /**
+   * IN-MEMORY ONLY: the device-only display copy of the thumbnail (plain bytes, not a Blob), attached to a photo loaded for a screen by `withTiny`
+   * (features/photos/tinyStore.ts) from the `photoTiny` table. Chrome keeps every stored Blob as a separate file and on some tablets reading those
+   * files gets stuck; the copy lets the screens still draw the thumbnail (`thumbUrl`). It is NEVER stored in the `photos` table (strip it with
+   * `withoutTiny` before any write) and never leaves the device. `thumb` itself is unchanged.
+   */
+  tiny?: ArrayBuffer;
+  /** The mime type of `tiny`. */
+  tinyType?: string;
+  /** What `tiny` was made from (`thumbKey`): when the thumbnail changes this no longer matches and the copy is not used. */
+  tinyOf?: string;
+  /**
    * The untouched picture (the ≤2560px image as it was when first added), kept only once the photo has been edited. `blob` and
    * `thumb` always hold the RENDERED result, so everything that shows or exports a picture needs no knowledge of editing; this is
    * only for "edit again" and "reset to original". Travels with the photo to Google Drive and into a .ccbackup file.

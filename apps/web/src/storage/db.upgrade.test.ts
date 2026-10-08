@@ -22,7 +22,7 @@ function openAsVersion4(name: string) {
   return old;
 }
 
-describe('database upgrade from version 4 to 5 (and on to 6)', () => {
+describe('database upgrade from version 4 to 5 (and on to the latest)', () => {
   it('keeps every table’s data, gives each photo an updatedAt from createdAt, adds tombstones and drops the unused syncQueue', async () => {
     const name = `upgrade-v5-${Date.now()}`;
     const old = openAsVersion4(name);
@@ -52,9 +52,11 @@ describe('database upgrade from version 4 to 5 (and on to 6)', () => {
     const upgraded = new CaseCaptureDB(name);
     await upgraded.open();
     try {
-      expect(upgraded.verno).toBe(6);
+      expect(upgraded.verno).toBe(7);
       expect(upgraded.tables.map((t) => t.name)).not.toContain('syncQueue');
       expect(upgraded.tables.map((t) => t.name)).toContain('tombstones');
+      expect(upgraded.tables.map((t) => t.name)).toContain('photoTiny');
+      expect(await upgraded.photoTiny.count()).toBe(0);
       expect(await upgraded.tombstones.count()).toBe(0);
 
       const photos = await upgraded.photos.orderBy('id').toArray();
@@ -91,14 +93,14 @@ describe('database upgrade from version 4 to 5 (and on to 6)', () => {
     }
   });
 
-  it('a brand-new database is created straight at version 6', async () => {
+  it('a brand-new database is created straight at the latest version (7)', async () => {
     const name = `fresh-v6-${Date.now()}`;
     const fresh = new CaseCaptureDB(name);
     await fresh.open();
     try {
-      expect(fresh.verno).toBe(6);
+      expect(fresh.verno).toBe(7);
       expect(await fresh.tombstones.count()).toBe(0);
-      expect(fresh.tables.map((t) => t.name)).toEqual(expect.arrayContaining(['teamCases', 'teamPhotos', 'teamOutbox']));
+      expect(fresh.tables.map((t) => t.name)).toEqual(expect.arrayContaining(['teamCases', 'teamPhotos', 'teamOutbox', 'photoTiny']));
     } finally {
       fresh.close();
       await Dexie.delete(name);
@@ -122,7 +124,7 @@ describe('database version 6 (team cases)', () => {
     const upgraded = new CaseCaptureDB(name);
     await upgraded.open();
     try {
-      expect(upgraded.verno).toBe(6);
+      expect(upgraded.verno).toBe(7);
       expect(await upgraded.teamCases.count()).toBe(0);
       expect(await upgraded.teamPhotos.count()).toBe(0);
       expect(await upgraded.teamOutbox.count()).toBe(0);
