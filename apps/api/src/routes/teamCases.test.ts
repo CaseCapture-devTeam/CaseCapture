@@ -17,6 +17,7 @@ import {
   publicTeamInviteResponseSchema,
   teamCaseDtoSchema,
   teamInviteDtoSchema,
+  teamNoticeDataSchema,
 } from '@casecapture/shared';
 import { createTestContext, type TestContext } from '../test/helpers.js';
 import { json, makeUser, type TestUser } from '../test/adminHelpers.js';
@@ -491,11 +492,11 @@ describe('photos (blobs)', () => {
 describe('POST /v1/team-cases/:id/entries', () => {
   const allowed: Record<'lead' | 'contributor' | 'viewer', string[]> = {
     lead: ['step', 'comment', 'decision', 'photo'],
-    contributor: ['step', 'comment', 'proposal', 'photo'],
+    contributor: ['step', 'comment', 'proposal', 'photo', 'chart'],
     viewer: [],
   };
 
-  it('the role matrix: lead / contributor / viewer x the five kinds', async () => {
+  it('the role matrix: lead / contributor / viewer x the six kinds', async () => {
     const c = await startCase(ctx);
     const users = { lead: c.lead, contributor: await addMember(ctx, c, 'contributor'), viewer: await addMember(ctx, c, 'viewer') };
     for (const role of ['lead', 'contributor', 'viewer'] as const) {
@@ -510,7 +511,7 @@ describe('POST /v1/team-cases/:id/entries', () => {
       }
     }
     const [count] = await rows<{ n: number }>(ctx, sql`select count(*) as n from team_entries`);
-    expect(count!.n).toBe(4 + 4);
+    expect(count!.n).toBe(4 + 5);
   });
 
   it('writes the entry with the server author and clock, answers its seq, and keeps count / clock on the case', async () => {
@@ -637,6 +638,40 @@ describe('the notices of a team case', () => {
       expect(n!.actor_id).toBe(a.id);
     }
     expect(await activity(gone)).toHaveLength(0);
+  });
+
+  it('a chart entry of a colleague writes the activity notice with the word `chart` and nothing readable; the lead cannot write one; the same hourly dedupe applies', async () => {
+    const c = await startCase(ctx);
+    const member = await addMember(ctx, c);
+    const viewer = await addMember(ctx, c, 'viewer');
+    const marker = 'CHART_MARKER_9q';
+    const eid = entryId();
+    expect((await appendEntry(ctx, member, c.id, 'chart', `${marker}${ct(60)}`, eid)).status).toBe(201);
+    expect((await appendEntry(ctx, member, c.id, 'chart', `${marker}${ct(60)}`, eid)).status).toBe(200); // a retry
+    const activity = async (u: TestUser) => (await noticesOf(u.id)).filter((n) => n.type === 'shared_activity');
+    for (const u of [c.lead, viewer]) {
+      const list = await activity(u);
+      expect(list).toHaveLength(1);
+      const data = JSON.parse(list[0]!.data) as Record<string, unknown>;
+      expect(Object.keys(data).sort()).toEqual(['fromName', 'kind', 'teamCaseId']);
+      expect(data.kind).toBe('chart');
+      expect(teamNoticeDataSchema.parse(data)).toEqual(data);
+      expect(list[0]!.data).not.toContain(marker);
+    }
+    expect(await activity(member)).toHaveLength(0);
+    // a second chart entry within the hour while the first notice is unread: no second notice
+    expect((await appendEntry(ctx, member, c.id, 'chart')).status).toBe(201);
+    expect(await activity(c.lead)).toHaveLength(1);
+    // the lead answers with a decision, never with a chart entry
+    const refused = await appendEntry(ctx, c.lead, c.id, 'chart');
+    expect(refused.status).toBe(403);
+    expect(await errorCode(refused)).toBe('team_kind_forbidden');
+    // the entry is stored as the word and the sealed text, and handed back as is
+    const opened = await json(await openCase(ctx, c.lead, c.id));
+    const mine = opened.entries.filter((e: { kind: string }) => e.kind === 'chart') as { kind: string; data: string; authorId: string }[];
+    expect(mine).toHaveLength(2);
+    expect(mine[0]!.data.startsWith(marker)).toBe(true);
+    expect(mine[0]!.authorId).toBe(member.id);
   });
 
   it('one shared_activity per hour while an earlier one is unread; reading it (or an hour passing) lets the next through; a duplicate retry makes none', async () => {

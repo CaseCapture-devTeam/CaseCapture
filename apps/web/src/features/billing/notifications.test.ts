@@ -209,6 +209,7 @@ describe('a team case notice', () => {
       proposal: 'Dr Mona suggested a change on a shared case.',
       decision: 'Dr Mona answered a suggestion on a shared case.',
       photo: 'Dr Mona added a photo to a shared case.',
+      chart: 'Dr Mona updated the tooth chart on a shared case.',
     };
     const ar: Record<string, string> = {
       comment: 'د. منى علّق على حالة مشتركة.',
@@ -216,6 +217,7 @@ describe('a team case notice', () => {
       proposal: 'د. منى اقترح تعديلًا في حالة مشتركة.',
       decision: 'د. منى ردّ على اقتراح في حالة مشتركة.',
       photo: 'د. منى أضاف صورة إلى حالة مشتركة.',
+      chart: 'د. منى حدّث مخطط الأسنان في حالة مشتركة.',
     };
     for (const kind of Object.keys(en)) {
       expect(say('en', 'shared_activity', { teamCaseId: ID, fromName: 'Mona', kind }).title).toBe(en[kind]);

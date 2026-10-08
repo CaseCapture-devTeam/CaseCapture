@@ -1216,7 +1216,7 @@ export const teamBlobs = sqliteTable(
 
 /**
  * One journal entry of a team case, append-only. `seq` is the order everybody reads in. READABLE: the author (the login token is the only truth about
- * who wrote it), the `kind` (one of five words) and the server's `created_at`. CIPHERTEXT: `data` (base64url, 40..12,000 characters), the entry itself.
+ * who wrote it), the `kind` (one of six words) and the server's `created_at`. CIPHERTEXT: `data` (base64url, 40..12,000 characters), the entry itself.
  * `id` is the writer's own 12-character entry id; (team_case_id, id) is unique so a retry never writes an entry twice.
  */
 export const teamEntries = sqliteTable(

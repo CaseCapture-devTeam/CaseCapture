@@ -67,7 +67,7 @@ function load(opts: { clients?: FakeClient[]; language?: string; userAgent?: str
 }
 
 const payload = (over: Partial<PushPayload> = {}): PushPayload => ({ type: 'shared_activity', teamCaseId: 'tc-1', fromName: 'Dr Mona', kind: 'comment', lang: 'en', ...over });
-const ENTRY_KINDS = ['step', 'comment', 'proposal', 'decision', 'photo'] as const;
+const ENTRY_KINDS = ['step', 'comment', 'proposal', 'decision', 'photo', 'chart'] as const;
 
 describe('push-sw.js: what a push says', () => {
   it('words every notice type in English and Arabic exactly like the bell (drift test against SHARED_WORDS)', async () => {

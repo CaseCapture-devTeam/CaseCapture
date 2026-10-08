@@ -40,7 +40,7 @@ describe('the team case constants (design section 3)', () => {
     expect([T.TEAM_MEMBERS_MAX, T.TEAM_CASES_LIVE_MAX, T.TEAM_CONTRIBUTOR_BLOBS_PER_DAY]).toEqual([20, 200, 10]);
     expect([T.TEAM_TEASER_MAX, T.TEAM_STAGE_GRANT_MAX]).toEqual([12_000, 2_000]);
     expect([T.TEAM_CASE_FREE_DEFAULT, T.TEAM_CASE_FREE_MIN, T.TEAM_CASE_FREE_MAX, T.TEAM_CASE_WALLET_CYCLE]).toEqual([2, 0, 20, -1]);
-    expect([...T.TEAM_ENTRY_KINDS]).toEqual(['step', 'comment', 'proposal', 'decision', 'photo']);
+    expect([...T.TEAM_ENTRY_KINDS]).toEqual(['step', 'comment', 'proposal', 'decision', 'photo', 'chart']);
     expect([...T.TEAM_MEMBER_ROLES]).toEqual(['contributor', 'viewer']);
   });
 
@@ -76,7 +76,7 @@ describe('the team case constants (design section 3)', () => {
 
   it('says which entry kinds each role may write', () => {
     expect(T.TEAM_ENTRY_KINDS_BY_ROLE.lead).toEqual(['step', 'comment', 'decision', 'photo']);
-    expect(T.TEAM_ENTRY_KINDS_BY_ROLE.contributor).toEqual(['step', 'comment', 'proposal', 'photo']);
+    expect(T.TEAM_ENTRY_KINDS_BY_ROLE.contributor).toEqual(['step', 'comment', 'proposal', 'photo', 'chart']);
     expect(T.TEAM_ENTRY_KINDS_BY_ROLE.viewer).toEqual([]);
     for (const kinds of Object.values(T.TEAM_ENTRY_KINDS_BY_ROLE)) for (const k of kinds) expect(T.TEAM_ENTRY_KINDS).toContain(k);
   });
@@ -123,8 +123,10 @@ describe('the DTOs', () => {
       expect(schema.safeParse({ ...dto, phone: '010' }).success).toBe(false);
     }
   });
-  it('an entry kind is one of the five words, an invite role is never lead', () => {
+  it('an entry kind is one of the six words (the sixth, `chart`, is a tooth-chart edit of a colleague), an invite role is never lead', () => {
     expect(T.teamEntryDtoSchema.safeParse({ ...entryDto, kind: 'journal' }).success).toBe(false);
+    expect(T.teamEntryDtoSchema.safeParse({ ...entryDto, kind: 'chart' }).success).toBe(true);
+    expect(T.teamEntryDtoSchema.safeParse({ ...entryDto, kind: 'charts' }).success).toBe(false);
     expect(T.teamInviteDtoSchema.safeParse({ ...inviteDto, role: 'lead' }).success).toBe(false);
     expect(T.teamMemberDtoSchema.safeParse({ ...memberDto, role: 'lead' }).success).toBe(true);
     expect(T.teamCaseDtoSchema.safeParse({ ...caseDto, role: 'owner' }).success).toBe(false);
@@ -158,7 +160,8 @@ describe('the request bodies', () => {
     expect(T.deleteTeamBlobsBodySchema.safeParse({ ids: [] }).success).toBe(false);
     expect(T.deleteTeamBlobsBodySchema.safeParse({ ids: ['short'] }).success).toBe(false);
   });
-  it('append entry: a 12-char id, one of the five kinds, ciphertext data; nothing else', () => {
+  it('append entry: a 12-char id, one of the six kinds, ciphertext data; nothing else', () => {
+    expect(T.appendTeamEntryBodySchema.safeParse({ id: ENTRY_ID, kind: 'chart', data: b64(60) }).success).toBe(true);
     expect(T.appendTeamEntryBodySchema.safeParse({ id: ENTRY_ID, kind: 'step', data: b64(60) }).success).toBe(true);
     expect(T.appendTeamEntryBodySchema.safeParse({ id: ID, kind: 'step', data: b64(60) }).success).toBe(false);
     expect(T.appendTeamEntryBodySchema.safeParse({ id: ENTRY_ID, kind: 'member_joined', data: b64(60) }).success).toBe(false);
@@ -324,6 +327,7 @@ describe('the notices', () => {
     for (const t of T.TEAM_NOTICE_TYPES) expect(NOTIFICATION_TYPES).toContain(t);
     expect(T.teamNoticeDataSchema.safeParse({ teamCaseId: ID, fromName: 'Dr Sara' }).success).toBe(true);
     expect(T.teamNoticeDataSchema.safeParse({ teamCaseId: ID, fromName: 'Dr Sara', kind: 'comment' }).success).toBe(true);
+    expect(T.teamNoticeDataSchema.safeParse({ teamCaseId: ID, fromName: 'Dr Sara', kind: 'chart' }).success).toBe(true);
     expect(T.teamNoticeDataSchema.safeParse({ teamCaseId: ID, fromName: 'Dr Sara', title: 'Ahmed root canal' }).success).toBe(false);
     expect(T.teamNoticeDataSchema.safeParse({ teamCaseId: ID, fromName: 'Dr Sara', stageId: 'p:1' }).success).toBe(true);
     expect(T.teamNoticeDataSchema.safeParse({ teamCaseId: ID, fromName: 'Dr Sara', stageId: 'x:abc' }).success).toBe(true);

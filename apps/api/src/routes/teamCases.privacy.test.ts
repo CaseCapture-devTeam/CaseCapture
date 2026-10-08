@@ -80,6 +80,7 @@ async function runFlow() {
   const peerInvite = await invite(ctx, c, { role: 'viewer' });
   await keep(await accept(ctx, peer, peerInvite));
   await keep(await appendEntry(ctx, colleague, id, 'comment', sent.entry));
+  await keep(await appendEntry(ctx, colleague, id, 'chart', sent.entry));
   await keep(await appendEntry(ctx, lead.user, id, 'decision', sent.entry));
   await keep(await uploadBlob(ctx, colleague, id, sent.photo));
   await keep(await call(ctx, lead.user.token, 'PATCH', `/v1/team-cases/${id}`, { teaser: sent.teaser }));
@@ -250,7 +251,7 @@ describe('the privacy scan of team cases', () => {
     }
     const entries = await rows<{ kind: string; id: string }>(ctx, sql`select kind, id from team_entries`);
     for (const e of entries) {
-      expect(['step', 'comment', 'proposal', 'decision', 'photo']).toContain(e.kind);
+      expect(['step', 'comment', 'proposal', 'decision', 'photo', 'chart']).toContain(e.kind);
       expect(e.id).toMatch(/^[A-Za-z0-9_-]{12}$/);
     }
   });
