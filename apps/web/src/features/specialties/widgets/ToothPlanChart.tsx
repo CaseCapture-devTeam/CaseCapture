@@ -19,7 +19,6 @@ import type { WidgetEditorProps } from './tool';
 import { pick, type Lang } from './schema';
 import { useNumberingPreference } from './ToothChart';
 import { type ChartPanelProps } from './teeth/ChartPanel';
-import { ToothStateControl } from '@/features/cases/editor/ToothStateControl';
 import { toothJourney } from '@/features/cases/toothJourney';
 import { useJourneyView } from '@/features/cases/useJourneyView';
 import { QuickSelect, scopeOf } from './teeth/QuickSelect';
@@ -59,10 +58,7 @@ import { SuggestionStrip } from './SuggestionStrip';
 
 const toLang = (l: string): Lang => (l.startsWith('ar') ? 'ar' : 'en');
 
-/** Beside a tooth's state in the panel: the dentist's own word on whether the tooth is finished (it draws nothing when no case is open). */
-const finishedControl = (fdi: string) => <ToothStateControl fdi={fdi} />;
-
-export function ToothPlanChart({ value, onChange, specialty, stateExtra }: WidgetEditorProps<unknown> & Pick<ChartPanelProps, 'stateExtra'>) {
+export function ToothPlanChart({ value, onChange, specialty }: WidgetEditorProps<unknown>) {
   const { t, i18n } = useTranslation();
   const lang = toLang(i18n.language);
   const [pref] = useNumberingPreference();
@@ -282,7 +278,6 @@ export function ToothPlanChart({ value, onChange, specialty, stateExtra }: Widge
           note: one ? { value: plan.teeth[one]?.note ?? '', max: PLAN_NOTE_MAX, onChange: editNote } : undefined,
           canClear: targets.some((f) => !!plan.teeth[f]),
           onClear: clearSelected,
-          stateExtra: stateExtra ?? finishedControl,
         }}
         system={system}
         scope={scope}
@@ -290,7 +285,7 @@ export function ToothPlanChart({ value, onChange, specialty, stateExtra }: Widge
         open={ui.open}
         adding={ui.adding}
         keyboard={ui.keyboard}
-        phone={ui.phone}
+        sheet={ui.sheet}
         anchor={mapBox}
         onClose={ui.close}
         onGo={ui.go}

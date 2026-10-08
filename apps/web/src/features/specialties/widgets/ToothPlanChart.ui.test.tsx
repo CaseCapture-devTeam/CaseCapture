@@ -45,7 +45,7 @@ const ctrl = (fdi: string) => act(() => void tooth(fdi).dispatchEvent(new MouseE
 const setMedia = (match: (q: string) => boolean) => {
   window.matchMedia = ((q: string) => ({ matches: match(q), media: q, onchange: null, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false })) as typeof window.matchMedia;
 };
-/** A mouse screen: wide enough for the popover (640 px) and the two columns (1024 px). */
+/** A mouse screen: wide enough for the two columns (1024 px), where the pop-up is a popover. */
 const wide = (q: string) => q.includes('min-width');
 const panel = () => $('[data-chart-panel]')!;
 const chips = () => $$<HTMLButtonElement>('section[data-suggestions] li > button:first-child');
@@ -262,18 +262,18 @@ describe('planning tooth chart', () => {
     expect(pressed()).toEqual([]);
   });
 
-  it('shows the story of one tooth: found, planned and where it stands, and what the host passes for the state slot', () => {
+  it('shows the story of one tooth: found, planned and where it stands (in words only, no control)', () => {
     start('ortho', (c) => {
       c.widgets.teeth = { formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: { 36: { status: ['caries.deep'] } } };
       c.widgets.teethPlan = { formatVersion: 1, teeth: { 36: { plan: ['rct', 'crown.zirconia'] } } };
     });
-    mount(<ToothPlanChart value={undefined} onChange={() => undefined} specialty="ortho" stateExtra={(f) => <i data-extra>{f}</i>} />);
+    mount(<ToothPlanChart value={undefined} onChange={() => undefined} specialty="ortho" />);
     click(tooth('36'));
     const story = $('[data-tooth-story]', panel())!;
     expect(story.textContent).toContain('Found: Caries · deep');
     expect(story.textContent).toContain('Planned: Root canal, Crown · zirconia');
     expect($('[data-story-state]', story)!.textContent).toContain('Planned');
-    expect($('[data-extra]', story)!.textContent).toBe('36');
+    expect($$('button', story)).toHaveLength(0);
     ctrl('26');
     expect($('[data-tooth-story]')).toBeNull(); // two teeth
   });
@@ -299,17 +299,73 @@ describe('planning tooth chart', () => {
     expect($('[data-tooth-story]', panel())!.textContent).toContain('Found: Missing, Caries · deep');
   });
 
-  it('lets the dentist mark a tooth finished from its story, and Clear chart forgets that too', async () => {
+  it('has no way to mark a tooth finished from the pop-up while planning', () => {
     start('ortho', (c) => {
       c.widgets.teethPlan = { formatVersion: 1, teeth: { 36: { plan: ['crown.zirconia'] } } };
     });
     mount(<Host specialty="ortho" />);
     click(tooth('36'));
-    const story = () => $('[data-tooth-story]', panel())!;
-    expect($('[data-story-state]', story())!.textContent).toContain('Planned');
-    click(button('Mark finished', story())!);
-    expect(plan()._state).toEqual({ 36: 'done' });
-    expect($('[data-story-state]', story())!.textContent).toContain('Finished');
+    expect($('[data-story-state]', panel())!.textContent).toContain('Planned');
+    expect(button(/Mark finished|Not finished/, document.body)).toBeNull();
+    expect($('[data-undo-by-hand]')).toBeNull();
+    expect(plan()._state).toBeUndefined();
+  });
+
+  it('a tooth marked finished by hand (an older case) offers one quiet Undo at the bottom; it clears the word and the tooth reads Planned again; “not finished” shows nothing new', async () => {
+    start('ortho', (c) => {
+      c.widgets.teethPlan = { formatVersion: 1, teeth: { 36: { plan: ['crown.zirconia'] }, 46: { plan: ['crown'] } }, _state: { 36: 'done', 46: 'open' } };
+    });
+    mount(<Host specialty="ortho" />);
+    click(tooth('46'));
+    expect($('[data-undo-by-hand]')).toBeNull();
+    expect(plan()._state).toEqual({ 36: 'done', 46: 'open' });
+    click(tooth('36'));
+    expect($('[data-story-state]', panel())!.textContent).toContain('Finished');
+    const undo = $('[data-undo-by-hand]')!;
+    expect(undo.textContent).toBe('Marked finished by hand · Undo');
+    expect(panel().lastElementChild).toBe(undo.parentElement); // at the very bottom, on the row of Clear this tooth
+    expect(undo.parentElement).toBe(button('Clear this tooth', panel())!.parentElement);
+    const past = useEditor.getState().past.length;
+    click(undo);
+    await flush();
+    expect(plan()._state).toEqual({ 46: 'open' });
+    expect(useEditor.getState().past.length).toBe(past + 1); // one Undo takes it back
+    expect($('[data-story-state]', panel())!.textContent).toContain('Planned');
+    expect($('[data-undo-by-hand]')).toBeNull();
+    expect(document.body.textContent).toContain('Tooth 36 is no longer marked finished');
+    expect(plan().teeth['36'].plan).toEqual(['crown.zirconia']); // the plan itself is untouched
+  });
+
+  it('the Undo speaks for several teeth, in one update, and in Arabic', async () => {
+    start('ortho', (c) => {
+      c.widgets.teethPlan = { formatVersion: 1, teeth: { 36: { plan: ['crown'] }, 46: { plan: ['crown'] } }, _state: { 36: 'done', 46: 'done' } };
+    });
+    mount(<Host specialty="ortho" />);
+    click(tooth('36'));
+    ctrl('46');
+    click($('[data-undo-by-hand]'));
+    await flush();
+    expect(plan()._state).toBeUndefined();
+    expect(document.body.textContent).toContain('2 teeth are no longer marked finished');
+    unmount();
+    await i18n.changeLanguage('ar');
+    start('ortho', (c) => {
+      c.widgets.teethPlan = { formatVersion: 1, teeth: { 36: { plan: ['crown'] } }, _state: { 36: 'done' } };
+    });
+    mount(<Host specialty="ortho" />);
+    click(tooth('36'));
+    expect($('[data-undo-by-hand]')!.textContent).toBe('محدد كمكتمل يدويًا · تراجع');
+    click($('[data-undo-by-hand]'));
+    await flush();
+    expect(document.body.textContent).toContain('السن 36 لم يعد محددًا كمكتمل');
+  });
+
+  it('Clear chart forgets a hand correction too', async () => {
+    start('ortho', (c) => {
+      c.widgets.teethPlan = { formatVersion: 1, teeth: { 36: { plan: ['crown.zirconia'] } }, _state: { 36: 'done' } };
+    });
+    mount(<Host specialty="ortho" />);
+    click(tooth('36'));
     // The dentist's word is part of the chart: clearing the chart clears it.
     click(button('Clear chart')!);
     await flush();
@@ -849,17 +905,64 @@ describe('planning chart: the first screen of the pop-up', () => {
   const block = (name: string) => $(`[data-block="${name}"]`, panel());
   const ids = (name: string) => $$('[data-plan-item]', block(name)!).map((b) => b.dataset.planItem);
 
-  it('suggests, with the reason, what the findings on the tooth lead to; a tap plans exactly that option and the chip moves to “On this tooth”', () => {
+  it('suggests, with the reason, what the findings on the tooth lead to; a tap plans exactly that option and the chip STAYS in place, ticked', () => {
     withFindings({ 16: ['caries.deep'] });
     mount(<Host specialty="endo" />);
     click(tooth('16'));
     expect(block('suggested')!.querySelector('h3')!.textContent).toBe('Suggested for this tooth');
     expect(ids('suggested')).toEqual(['rct', 'restoration']);
     expect($$('span.block', block('suggested')!).map((s) => s.textContent)).toEqual(['Caries · deep', 'Caries · deep']);
-    click($('[data-plan-item="rct"]', panel()));
+    const chip = $<HTMLButtonElement>('[data-plan-item="rct"]', panel())!;
+    expect(chip.getAttribute('aria-pressed')).toBe('false');
+    click(chip);
     expect(plan().teeth['16'].plan).toEqual(['rct']);
+    expect(ids('suggested')).toEqual(['rct', 'restoration']); // the same index
+    expect($('[data-plan-item="rct"]', panel())).toBe(chip); // the same element: not rebuilt under the finger
+    expect(chip.getAttribute('aria-pressed')).toBe('true');
+    expect(block('held')).toBeNull(); // no block appeared above
+    click(chip); // a second tap takes it off, still in place
+    expect(plan().teeth['16']).toBeUndefined();
+    expect(ids('suggested')).toEqual(['rct', 'restoration']);
+    expect(chip.getAttribute('aria-pressed')).toBe('false');
+    expect(block('held')).toBeNull();
+  });
+
+  it('the story box keeps the same rows when the first treatment is planned, and a reopened pop-up lists the treatment under “On this tooth”', () => {
+    withFindings({ 16: ['caries.deep'] });
+    mount(<Host specialty="endo" />);
+    click(tooth('16'));
+    const story = () => $('[data-tooth-story]', panel())!;
+    const rowsBefore = story().children.length;
+    expect(story().textContent).toContain('Planned: Nothing planned yet');
+    expect($('[data-story-state]', story())!.textContent).toBe('Not started');
+    click($('[data-plan-item="rct"]', panel()));
+    expect(story().textContent).toContain('Planned: Root canal');
+    expect($('[data-story-state]', story())!.textContent).toBe('Planned');
+    expect(story().children.length).toBe(rowsBefore); // words changed, no row came or went
+    click($('[data-plan-item="rct"]', panel()));
+    expect(story().children.length).toBe(rowsBefore);
+    expect(story().textContent).toContain('Nothing planned yet');
+    click($('[data-plan-item="rct"]', panel()));
+    // Done closes the pop-up; opening it again starts afresh: the option is now listed under “On this tooth”
+    click($('[data-popup-done]'));
+    click(tooth('16'));
     expect(ids('held')).toEqual(['rct']);
     expect(ids('suggested')).toEqual(['restoration']);
+    // moving to another tooth and back does the same
+    click(tooth('26'));
+    click(tooth('16'));
+    expect(ids('held')).toEqual(['rct']);
+  });
+
+  it('writes the empty story and the new states in Arabic', async () => {
+    await i18n.changeLanguage('ar');
+    withFindings({ 16: ['caries.deep'] });
+    mount(<Host specialty="endo" />);
+    click(tooth('16'));
+    const txt = $('[data-tooth-story]', panel())!.textContent!;
+    expect(txt).toContain('المخطط: لم يُخطَّط شيء بعد');
+    expect(txt).toContain('لم يبدأ');
+    expect(txt).not.toMatch(/\{\{|story\./);
   });
 
   it('suggests nothing for a tooth with nothing recorded', () => {
@@ -908,7 +1011,7 @@ describe('planning chart: the first screen of the pop-up', () => {
     expect(ids('suggested')).toEqual(['extraction.surgical.cyst']);
     expect($('[data-plan-item="extraction.surgical.cyst"]', panel())!.textContent).toContain('Extraction · surgical · with cyst');
     click($('[data-plan-item="extraction.surgical.cyst"]', panel()));
-    expect(block('suggested')).toBeNull(); // nothing left to suggest
+    expect(ids('suggested')).toEqual(['extraction.surgical.cyst']); // the tapped chip stays, ticked
     click(tooth('28'));
     plant('28', 'restoration.composite'); // a kind of a suggestion already planned
     expect(ids('suggested')).toEqual(['rct']);

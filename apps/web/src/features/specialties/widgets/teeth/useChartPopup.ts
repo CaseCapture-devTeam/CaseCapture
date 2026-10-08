@@ -13,11 +13,11 @@ import { useMediaQuery } from '@/lib/hooks';
 import type { MouthPickMods } from './MouthChart';
 import { useSelectionEscape, useToothSelection } from './useToothSelection';
 
-/** From this width on the choices open as a popover next to the map; narrower, as a bottom sheet. */
-export const POPOVER_QUERY = '(min-width: 640px)';
+/** From this width on the page has its two columns (map | controls) and the choices open as a popover next to the map; narrower, as a bottom sheet. */
+export const POPOVER_QUERY = '(min-width: 1024px)';
 
 export function useChartPopup(rows: readonly (readonly string[])[], root: RefObject<HTMLElement | null>) {
-  const phone = !useMediaQuery(POPOVER_QUERY);
+  const sheet = !useMediaQuery(POPOVER_QUERY);
   const sel = useToothSelection(rows);
   const [openState, setOpen] = useState(false);
   const [addingState, setAdding] = useState(false);
@@ -83,12 +83,12 @@ export function useChartPopup(rows: readonly (readonly string[])[], root: RefObj
     if (fdi) root.current?.querySelector<HTMLElement>(`[data-fdi="${fdi}"]`)?.focus({ preventScroll: true });
   }, [sel.lastFdi, root]);
 
-  // Escape clears the selection when the pop-up is closed (and on a phone while the sheet is out of the way).
-  useSelectionEscape(root, sel.selected.size > 0 && (!open || (phone && adding)), clear, sel.lastFdi);
+  // Escape clears the selection when the pop-up is closed (and, with a sheet, while the sheet is out of the way).
+  useSelectionEscape(root, sel.selected.size > 0 && (!open || (sheet && adding)), clear, sel.lastFdi);
 
   return {
     sel,
-    phone,
+    sheet,
     open,
     adding,
     keyboard,

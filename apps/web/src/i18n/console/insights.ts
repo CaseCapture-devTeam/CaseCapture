@@ -178,6 +178,8 @@ const en = {
     team_photo: 'Photo added to a team case by a colleague',
     team_export: 'Team case exported by a colleague',
     team_stop: 'Team case sharing stopped',
+    photos_stuck: 'Pictures could not be opened on a device',
+    photos_healed: 'Pictures came back by themselves',
   },
   change: {
     new: CHANGE_NEW_WORD.en,
@@ -539,6 +541,8 @@ const ar = {
     team_photo: 'إضافة زميل صورة إلى حالة فريق',
     team_export: 'تصدير زميل لحالة فريق',
     team_stop: 'إيقاف مشاركة حالة فريق',
+    photos_stuck: 'تعذّر فتح الصور على جهاز',
+    photos_healed: 'عادت الصور من تلقاء نفسها',
   },
   change: {
     new: CHANGE_NEW_WORD.ar,

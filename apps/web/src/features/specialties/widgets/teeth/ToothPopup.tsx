@@ -2,10 +2,11 @@
  * The pop-up of a tooth chart (the findings chart and the planning chart share it): it opens at once when a tooth is tapped and holds
  * everything about the selected teeth (see ChartPanel.tsx), so the page never has to move to show it.
  *
- * - Mouse screens and tablets (640 px and wider): a NON-modal popover. On wide screens it opens on the END side of the map, over the
- *   column of controls, so it never hides the mouth; on a tablet it opens below the map. Taps on other teeth do not close it, they switch
- *   it to that tooth. Escape or Done close it and the keyboard goes back to the tooth.
- * - Phones: a bottom sheet (the app's Dialog) that scrolls inside itself.
+ * - Wherever the page has its two columns (map | controls, 1024 px and wider): a NON-modal popover on the END side of the map, over the column
+ *   of controls, so it never hides the mouth. Taps on other teeth do not close it, they switch it to that tooth. Escape or Done close it and
+ *   the keyboard goes back to the tooth.
+ * - Phones and tablets (one column): a bottom sheet (the app's Dialog, full width on a phone, centred and 640 px wide at most on a tablet) that
+ *   scrolls inside itself. The sheet is roomy and cannot be squeezed into a corner of the page.
  * - "Add more teeth": the next taps on the map add or take out teeth until Done. The popover stays open with a hint line; the sheet folds
  *   into a slim bar at the bottom of the screen meanwhile.
  * Choosing an option keeps the pop-up open (a second option may go on the same teeth); the map behind it updates at once.
@@ -17,7 +18,6 @@ import * as Popover from '@radix-ui/react-popover';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { Button, IconButton } from '@/ui/primitives';
 import { Dialog } from '@/ui/overlays';
-import { useMediaQuery } from '@/lib/hooks';
 import { ChartPanel, usePanelHeading, type ChartPanelProps } from './ChartPanel';
 import { toothText, type NumberingSystem } from './numbering';
 import type { QuickScope } from './QuickSelect';
@@ -36,8 +36,8 @@ export interface ToothPopupProps {
   adding: boolean;
   /** The pop-up was opened with the keyboard: the focus then moves into it. */
   keyboard: boolean;
-  /** A phone: the pop-up is a bottom sheet. */
-  phone: boolean;
+  /** One column page (phone or tablet): the pop-up is a bottom sheet. */
+  sheet: boolean;
   /** The map's box: the popover sits next to it, and taps inside it do not close the popover. */
   anchor: RefObject<HTMLElement | null>;
   /** Done, Escape, or a tap outside: closes the pop-up; the teeth stay selected. */
@@ -58,20 +58,19 @@ const pickerIsDeep = (inside: HTMLElement | null): boolean => {
 /** Teeth named in the slim bar before "+n". */
 const LIST_MAX = 4;
 
-export function ToothPopup({ panel, system, scope, rows, open, adding, keyboard, phone, anchor, onClose, onGo, onAddMore, onDoneAdding, returnFocus }: ToothPopupProps) {
+export function ToothPopup({ panel, system, scope, rows, open, adding, keyboard, sheet, anchor, onClose, onGo, onAddMore, onDoneAdding, returnFocus }: ToothPopupProps) {
   const { t, i18n } = useTranslation();
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const sheetBody = useRef<HTMLDivElement>(null);
   const closedByOutside = useRef(false);
-  const wide = useMediaQuery('(min-width: 1024px)');
   const rtl = i18n.dir() === 'rtl';
   const { teeth } = panel;
   const one = teeth.length === 1 ? teeth[0]! : null;
   const title = usePanelHeading(teeth, scope, system, panel.lang);
 
-  const sheetOpen = phone && open && !adding;
+  const sheetOpen = sheet && open && !adding;
   // The sheet went away (Done, Escape, or folded into the bar): the keyboard goes back to the map.
   const sheetWas = useRef(false);
   useEffect(() => {
@@ -99,7 +98,7 @@ export function ToothPopup({ panel, system, scope, rows, open, adding, keyboard,
     </div>
   );
 
-  const body = <ChartPanel {...panel} labelledBy={headingId} />;
+  const body = <ChartPanel {...panel} system={system} labelledBy={headingId} />;
   const footer = (
     <>
       <Button variant="secondary" icon={<Plus className="size-4" aria-hidden />} onClick={onAddMore} data-add-more className="pointer-coarse:min-h-11">
@@ -111,8 +110,8 @@ export function ToothPopup({ panel, system, scope, rows, open, adding, keyboard,
     </>
   );
 
-  // ---- phone: the bottom sheet, and the slim bar while adding
-  if (phone) {
+  // ---- phone and tablet: the bottom sheet, and the slim bar while adding
+  if (sheet) {
     const named = teeth.slice(0, LIST_MAX).map((f) => toothText(f, system)).join(', ') + (teeth.length > LIST_MAX ? ` +${teeth.length - LIST_MAX}` : '');
     return (
       <>
@@ -122,6 +121,7 @@ export function ToothPopup({ panel, system, scope, rows, open, adding, keyboard,
           title={<span id={headingId}>{title}</span>}
           description={<span className="sr-only">{t('widgets.teeth.popup.describe')}</span>}
           size="sm"
+          sheet
           maxHeight="max-h-[75dvh]"
           actions={nav}
           footer={footer}
@@ -159,15 +159,15 @@ export function ToothPopup({ panel, system, scope, rows, open, adding, keyboard,
     );
   }
 
-  // ---- mouse screens and tablets: the popover
+  // ---- two columns: the popover
   return (
     <Popover.Root open={open} onOpenChange={(o) => !o && onClose()}>
       <Popover.Anchor virtualRef={anchor as unknown as RefObject<{ getBoundingClientRect(): DOMRect }>} />
       <Popover.Portal>
         <Popover.Content
           ref={content}
-          side={wide ? (rtl ? 'left' : 'right') : 'bottom'}
-          align={wide ? 'start' : 'center'}
+          side={rtl ? 'left' : 'right'}
+          align="start"
           sideOffset={12}
           collisionPadding={12}
           aria-labelledby={headingId}

@@ -13,13 +13,14 @@ import { useSession } from '@/features/auth/session';
 import { useNewCase } from '@/features/cases/newCase';
 import { FinaleArt, PartEndArt, SCENES, Stage } from './Illustrations';
 import {
-  SCENE_MS, defaultView, firstUnwatchedPart, nextPart, parseLoop, sceneCountFor, sceneLabel, stepForKey, stepForSwipe, trackFor, viewFromAddress,
+  SCENE_MS, defaultView, firstUnwatchedPart, nextPart, parseLoop, partOfScene, partScenes, scenesFor, sceneLabel, stepForKey, stepForSwipe, trackFor, viewFromAddress,
   type Dir, type PartId, type StoryView,
 } from './logic';
 import { useStoryFlags } from './storyFlags';
 import { markStorySeen, markStoryWatched, markWhatsNewSeen } from './autoShow';
 import { allPartsWatched, useWatchedParts } from './watched';
 import { PartCards } from './PartCards';
+import { WhatsNewDialog } from '@/features/whatsNew/WhatsNewDialog';
 import { useStoryPlayer } from './useStoryPlayer';
 
 const REDUCED = '(prefers-reduced-motion: reduce)';
@@ -43,6 +44,7 @@ const linkBtn = (variant: 'primary' | 'secondary' | 'ghost') =>
  * stops it. The tab opens on the first part not yet watched. Links: `?part=N` opens a part, `?scene=N` (today's scene numbers) the part that scene is in,
  * `?since=N` the short "What's new" playlist of the scenes added after story version N, and `?loop=1` is the clean recording / embed mode that plays over and
  * over (one part with `?part=N`, otherwise every scene part by part) with no cards and no buttons.
+ * A signed-in dentist also has a quiet "What's new" button (the dated list of every improvement, see features/whatsNew) that plays its playlist or one scene right here, without a new address.
  */
 export default function HowItWorksPage({ standalone = false }: { standalone?: boolean }) {
   const { t, i18n } = useTranslation();
@@ -54,7 +56,9 @@ export default function HowItWorksPage({ standalone = false }: { standalone?: bo
   const phone = useMediaQuery(PHONE_QUERY);
   const loop = parseLoop(params.get('loop'));
   const flags = useStoryFlags();
-  const count = sceneCountFor(flags);
+  const scenes = useMemo(() => scenesFor(flags), [flags]);
+  // The "What's new" sheet that the quiet link below the title opens at any time (signed in only: it is about the dentist's own app).
+  const [newsOpen, setNewsOpen] = useState(false);
   // Opened by itself right after the first sign-in (see autoShow): "Skip" then goes straight on to Home.
   const welcome = (loc.state as { welcome?: boolean } | null)?.welcome === true;
   const titleId = useId();
@@ -62,7 +66,7 @@ export default function HowItWorksPage({ standalone = false }: { standalone?: bo
   const { watched, ready, markWatched } = useWatchedParts();
   // What the address asks for. Only the first value counts: later changes to the address do not yank the dentist to another scene.
   const asked = useMemo(
-    () => viewFromAddress({ part: params.get('part'), scene: params.get('scene'), since: params.get('since'), loop }, flags),
+    () => viewFromAddress({ part: params.get('part'), scene: params.get('scene'), since: params.get('since'), team: params.get('team'), loop }, flags),
     [], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // What opens: the address, else the first part not yet watched (which needs the device note, so a signed-in dentist waits a moment for it). Decided once.
@@ -76,9 +80,18 @@ export default function HowItWorksPage({ standalone = false }: { standalone?: bo
   const track = useMemo(() => (chosen ? trackFor(chosen, flags) : []), [chosen, flags]);
   // A playlist with nothing in it (the switches changed under it) falls back to the part the dentist is due.
   const view: StoryView | null = chosen && track.length === 0 ? defaultView(watched) : chosen;
-  const scenes = view && track.length === 0 ? trackFor(view, flags) : track;
+  const played = view && track.length === 0 ? trackFor(view, flags) : track;
 
   const pickPart = useCallback((part: PartId, viaEnd = false) => setPicked((p) => ({ view: { kind: 'part', part, startAt: 0 }, id: (p?.id ?? 0) + 1, viaEnd })), []);
+  // From the "What's new" sheet: the playlist, or one scene (its part, opened at that scene). The page reads its address only once, so these switch the player directly.
+  const watchNews = useCallback((since: number, team: number) => setPicked((p) => ({ view: { kind: 'news', since, team }, id: (p?.id ?? 0) + 1, viaEnd: false })), []);
+  const watchScene = useCallback(
+    (scene: number) => {
+      const part = partOfScene(scene, scenes);
+      if (part) setPicked((p) => ({ view: { kind: 'part', part, startAt: Math.max(0, partScenes(part, scenes).indexOf(scene)) }, id: (p?.id ?? 0) + 1, viaEnd: false }));
+    },
+    [scenes],
+  );
   const onPartEnd = useCallback(
     (part: PartId) => {
       markStorySeen();
@@ -158,15 +171,30 @@ export default function HowItWorksPage({ standalone = false }: { standalone?: bo
               {t('howItWorks.whatsNewTag')}
             </p>
           )}
+          {/* A quiet, permanent door to the list of every improvement. */}
+          {!loop && signedIn && (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => setNewsOpen(true)}
+              data-testid="whats-new-open"
+              className="-me-2 ms-auto inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl px-3 text-[13.5px] font-semibold text-ink-2 transition-colors duration-150 hover:bg-surface-2 hover:text-ink"
+            >
+              <Sparkles className="size-4 text-accent-text" aria-hidden />
+              {t('howItWorks.newsOpen')}
+            </button>
+          )}
         </div>
-        {!loop && view && <PartCards selected={view.kind === 'part' ? view.part : null} watched={watched} count={count} calm={calm} finished={ended} onPick={(part) => pickPart(part)} />}
+        {!loop && view && <PartCards selected={view.kind === 'part' ? view.part : null} watched={watched} scenes={scenes} calm={calm} finished={ended} onPick={(part) => pickPart(part)} />}
       </div>
+
+      {!loop && signedIn && <WhatsNewDialog open={newsOpen} onOpenChange={setNewsOpen} onWatchNews={watchNews} onWatchScene={watchScene} />}
 
       {view ? (
         <PartPlayer
           key={`${picked?.id ?? 0}`}
           view={view}
-          track={scenes}
+          track={played}
           loop={loop}
           welcome={welcome}
           titleId={titleId}

@@ -9,7 +9,6 @@ import { readerI18n } from '@/features/reader/i18n';
 import { cephReaderI18n } from '@/features/photos/ceph/i18n';
 import { patientReadI18n } from '@/features/cases/editor/patientRead.i18n';
 import { photoTileI18n } from '@/features/cases/editor/photoTile.i18n';
-import { toothStateI18n } from '@/features/cases/editor/toothState.i18n';
 import { exportDeliveryI18n } from '@/features/export/delivery.i18n';
 import { toothOptionsI18n } from '@/features/specialties/widgets/teeth/options.i18n';
 import { toothPlanI18n } from '@/features/specialties/widgets/teeth/plan.i18n';
@@ -20,6 +19,7 @@ import { patientPageI18n } from '@/features/patientPage/i18n';
 import { teamI18n } from '@/features/team/i18n';
 import { teamTourI18n } from '@/features/team/tour/i18n';
 import { pushI18n } from '@/features/push/i18n';
+import { photoHealthI18n } from '@/features/photos/health/i18n';
 
 const en = {
   app: { name: 'CaseCapture', tagline: 'Dental case presentations' },
@@ -379,15 +379,19 @@ const en = {
       quick: { group: 'Select teeth', whole: 'Whole mouth', upper: 'Upper', lower: 'Lower', clear: 'Clear' },
       // The panel under the chart: its heading says what is selected; the story block tells where one tooth stands.
       panel: { one: 'Tooth {{n}} · {{name}}', many_one: '{{count}} tooth:', many_other: '{{count}} teeth:', more: '… +{{count}}' },
-      // The pop-up that opens when a tooth is tapped (a popover on wide screens, a bottom sheet on phones).
+      // The pop-up that opens when a tooth is tapped (a popover where the page has two columns, a bottom sheet on phones and tablets).
       popup: {
         walk: 'Move to another tooth', prev: 'Previous tooth, {{n}}', next: 'Next tooth, {{n}}', sameAsLast: 'Same as last: {{name}}',
         addMore: 'Add more teeth', tapMore: 'Tap more teeth', tapMoreHint: 'Tap more teeth to add them', barLabel: 'Adding teeth',
         describe: 'Choose options for the selected teeth. The chart behind updates as you choose.',
+        handDone: 'Marked finished by hand · Undo',
+        handUndone_one: 'Tooth {{n}} is no longer marked finished',
+        handUndone_other: '{{count}} teeth are no longer marked finished',
       },
       story: {
         found: 'Found', planned: 'Planned', steps: 'Steps: {{done}} of {{total}} done', stepDone: 'Done', stepTodo: 'Not done',
-        state: { done: 'Finished', now: 'In progress', planned: 'Planned' },
+        noneFound: 'Nothing recorded yet', nonePlanned: 'Nothing planned yet',
+        state: { done: 'Finished', now: 'In progress', planned: 'Planned', none: 'Not started' },
       },
       toothAria: 'Tooth {{n}}', toothAriaWith: 'Tooth {{n}}: {{list}}',
       note: 'Note', notePh: 'Short note, e.g. cracked cusp', clearTooth: 'Clear this tooth', clearTeeth: 'Clear these teeth',
@@ -543,7 +547,6 @@ const en = {
   cephReader: cephReaderI18n.en,
   patientRead: patientReadI18n.en,
   photoTile: photoTileI18n.en,
-  toothState: toothStateI18n.en,
   exportDelivery: exportDeliveryI18n.en,
   toothPlan: toothPlanI18n.en,
   toothOptions: toothOptionsI18n.en,
@@ -554,6 +557,7 @@ const en = {
   team: teamI18n.en,
   teamTour: teamTourI18n.en,
   push: pushI18n.en,
+  photoHealth: photoHealthI18n.en,
   sync: {
     title: 'Sync status',
     synced: 'All synced', waiting: '{{count}} waiting', syncing: 'Syncing…', offline: 'Offline', paused: 'Paused', backupIssue: 'Backup issue',

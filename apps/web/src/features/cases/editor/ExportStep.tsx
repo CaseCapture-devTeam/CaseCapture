@@ -51,6 +51,9 @@ import { resolveOutput, useDesignAccess, watermarkFor, type DesignKey } from '@/
 import { allowedFormats } from '@/features/sync/quota';
 import { useQuotaDialog } from '@/features/sync/gate';
 import { evaluateExport, useExportPlan } from '@/features/sync/exportPlan';
+import { PicturesUnreadableError } from '@/features/photos/health/guard';
+import { unreadableOf } from '@/features/photos/health/probe';
+import { requestHealthCheck } from '@/features/photos/health/signal';
 import { asksServerWhenBlocked, chargeAfterExport } from '@/features/sync/charge';
 import { authoriseExport } from '@/features/sync/onlineCharge';
 import { WalletChip } from '@/features/sync/WalletChip';
@@ -133,7 +136,7 @@ export function ExportStep() {
   const [resultsFingerprint, setResultsFingerprint] = useState('');
   const [keptInMemoryOnly, setKeptInMemoryOnly] = useState(false);
   // The files could not be made. `charged`: this case is already counted (so trying again is free); otherwise nothing was charged.
-  const [makeError, setMakeError] = useState<{ charged: boolean } | null>(null);
+  const [makeError, setMakeError] = useState<{ charged: boolean; unreadable?: boolean } | null>(null);
   // The page is open inside another app's browser: Generate waits for "Export anyway".
   const platform = useMemo(() => detectPlatform(), []);
   const [inAppOk, setInAppOk] = useState(false);
@@ -362,6 +365,17 @@ export function ExportStep() {
       await useEditor.getState().refreshPhotos();
       setStepLabel(t('exportPage.preparing'));
       const exportPhotos = useEditor.getState().photos;
+      // Before anything is charged or fingerprinted: every picture of the case must be readable on this device right now. A device whose
+      // picture reader is stuck would fail halfway, after the credit was taken. Nothing is spent; the dentist is told what to do.
+      const unreadable = await unreadableOf(
+        exportPhotos.filter((p) => p.category !== 'unused'),
+        { parts: ['blob', 'thumb'] },
+      );
+      if (unreadable.length) {
+        requestHealthCheck('export');
+        setMakeError({ charged: false, unreadable: true });
+        return;
+      }
       // What this export costs, decided from the licence card, the case's last paid export and its photos right now.
       const { plan: decided, hashes } = await evaluateExport(useEditor.getState().c ?? c, exportPhotos);
       // The licence card says nothing covers it. A used-up free trial is a local stop; a used-up PLAN still asks the server (below),
@@ -497,7 +511,7 @@ export function ExportStep() {
     } catch (e) {
       // Anything that went wrong on the way (reading the photos, the credit check, building the files): say so plainly, with a Retry.
       console.error(e);
-      setMakeError({ charged: alreadyCounted });
+      setMakeError({ charged: alreadyCounted, unreadable: e instanceof PicturesUnreadableError });
     } finally {
       endBusy();
       running.current = false;
@@ -970,7 +984,7 @@ export function ExportStep() {
                 <TriangleAlert className="mt-0.5 size-5 shrink-0 text-warn" aria-hidden />
                 <div className="min-w-0 flex-1">
                   <div className="text-[14px] font-bold text-ink">{t('exportDelivery.makeError.title')}</div>
-                  <p className="mt-0.5 text-[13.5px] leading-snug text-ink-2">{t(makeError.charged ? 'exportDelivery.makeError.counted' : 'exportDelivery.makeError.free')}</p>
+                  <p className="mt-0.5 text-[13.5px] leading-snug text-ink-2">{t(makeError.unreadable && !makeError.charged ? 'photoHealth.exportBlocked' : makeError.charged ? 'exportDelivery.makeError.counted' : 'exportDelivery.makeError.free')}</p>
                   <Button className="mt-3" variant="primary" icon={<RotateCcw className="size-4" aria-hidden />} disabled={busy || guarded} onClick={() => void handleGenerate()}>
                     {t('exportDelivery.makeError.retry')}
                   </Button>

@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useEditor } from '@/app/stores';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
+import { PicturesUnreadableError } from '@/features/photos/health/guard';
 import { deletePhoto, recategorize, restorePhoto } from '@/features/photos/service';
 import type { PhotoCategory } from '@/features/specialties/catalog';
 import { toast } from '@/ui/overlays';
@@ -25,10 +26,20 @@ export function restoreRoles(d: CaseRecord, id: string, r: PhotoRoles) {
   if (r.after >= 0 && !d.afterIds.includes(id)) d.afterIds.splice(Math.min(r.after, d.afterIds.length), 0, id);
 }
 
-/** Removes the photo at once (and from the cover / "beside the name" / before / after choices); the toast's Undo brings it all back. */
+/**
+ * Removes the photo at once (and from the cover / "beside the name" / before / after choices); the toast's Undo brings it all back.
+ * Every way of deleting a photo (the tile, the phone's actions panel, a treatment step's menu) ends here. While this device cannot read
+ * its pictures nothing is deleted: the dentist is told so, and the photo and every choice that uses it stay as they were.
+ */
 export async function removePhoto(p: PhotoRecord, t: TFunction): Promise<void> {
   const roles = rolesOf(useEditor.getState().c, p.id);
-  await deletePhoto(p.id);
+  try {
+    await deletePhoto(p.id);
+  } catch (e) {
+    if (!(e instanceof PicturesUnreadableError)) throw e;
+    toast(t('photoHealth.deleteBlocked'), { tone: 'error', duration: 7000 });
+    return;
+  }
   useEditor.getState().update((d) => {
     if (d.heroId === p.id) d.heroId = null;
     d.beforeIds = d.beforeIds.filter((x) => x !== p.id);
@@ -39,7 +50,14 @@ export async function removePhoto(p: PhotoRecord, t: TFunction): Promise<void> {
     action: {
       label: t('common.undo'),
       run: async () => {
-        await restorePhoto(p);
+        try {
+          await restorePhoto(p);
+        } catch (e) {
+          // The photo is gone and could not be put back: say so plainly (never a silent failure).
+          console.warn('Could not undo the photo removal', e);
+          toast(t(e instanceof PicturesUnreadableError ? 'photoHealth.undoUnreadable' : 'photoHealth.undoFailed'), { tone: 'error', duration: 7000 });
+          return;
+        }
         // Only while the same case is still open: the roles live in the case, which may have been closed since.
         if (useEditor.getState().c?.id === p.caseId) useEditor.getState().update((d) => restoreRoles(d, p.id, roles));
         await useEditor.getState().refreshPhotos();
