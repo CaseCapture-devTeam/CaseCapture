@@ -5,7 +5,7 @@ import { combineFeatures } from '@/features/appconfig/features';
 import type { StoryFlags } from './logic';
 
 /**
- * The owner's switches that change the story for THIS dentist (today: Team cases adds scene 22). On only when both the licence card and the public
+ * The owner's switches that change the story for THIS dentist (today: Team cases adds the team-only scenes 22 and 26). On only when both the licence card and the public
  * config say so (see `combineFeatures`), so a signed-out visitor on the sign-in pages never gets it.
  */
 export function useStoryFlags(): StoryFlags {

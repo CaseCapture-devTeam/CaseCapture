@@ -15,7 +15,7 @@ vi.mock('@/features/sync/caseEvents', async (orig) => ({ ...(await orig<typeof i
 
 import HowItWorksPage from './HowItWorksPage';
 import { WhatsNewChip } from './WhatsNewChip';
-import { SEEN_STORY_VERSION_KEY, WATCHED_PARTS_KEY } from './logic';
+import { SEEN_STORY_VERSION_KEY, SEEN_TEAM_SCENES_KEY, WATCHED_PARTS_KEY } from './logic';
 import { readWatchedParts, rememberPartWatched } from './watched';
 import { resetAutoShowForTests, useFirstRunStory } from './autoShow';
 
@@ -79,6 +79,8 @@ const pressed = () => [...host!.querySelectorAll('[data-testid="story-parts"] bu
 const ticks = () => [...host!.querySelectorAll('[data-testid="part-watched"]')].map((el) => el.closest('button')!.getAttribute('data-part'));
 const current = () => host!.querySelector('[aria-current="step"]')?.getAttribute('data-segment') ?? null;
 const segments = () => [...host!.querySelectorAll('[data-segment]')].map((s) => s.getAttribute('data-segment'));
+/** A button inside the What's new sheet (a dialog in a portal, outside the host). */
+const sheetButton = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent === label);
 
 async function mount(url: string, count: number | null = 0) {
   host = document.createElement('div');
@@ -189,7 +191,9 @@ describe('the parts the dentist has watched (a device note in their own database
     click(btn('Next scene'));
     await settle();
     expect(await kvGet<number[]>(WATCHED_PARTS_KEY, [])).toEqual([1, 2, 3]);
-    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(4);
+    // Version 6 for the common scenes; the team-only scenes (not on offer without Team cases) stay where they were, so switching Team cases on later still offers them.
+    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(6);
+    expect(await kvGet<number>(SEEN_TEAM_SCENES_KEY, 0)).toBe(1);
   });
 });
 
@@ -199,9 +203,9 @@ describe('a new dentist and the "What’s new" chip land inside the parts', () =
     await mount('/', 0);
     expect(host!.querySelector('[data-testid="where"]')!.textContent).toBe('/how-it-works?part=1');
     expect(pressed()).toEqual(['1']);
-    expect(segments()).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9']);
+    expect(segments()).toEqual(['1', '2', '3', '4', '5', '6', '23', '7', '8', '9']);
     click(btn('Pause'));
-    click(btn(/^Go to scene 9:/));
+    click(btn(/^Go to scene 10:/));
     click(btn('Next scene'));
     await settle();
     await headline('Next: Treat, follow and share');
@@ -210,19 +214,19 @@ describe('a new dentist and the "What’s new" chip land inside the parts', () =
     expect(pressed()).toEqual(['1']);
   });
 
-  it('the chip opens the playlist of what was added since the seen version (3: scenes 18 to 21), then the whole story', async () => {
+  it('the chip opens the What’s new sheet, whose button plays what was added since the seen version (3: scenes 18 to 21 and 23 to 25), then the whole story', async () => {
     await kvSet(SEEN_STORY_VERSION_KEY, 3);
     await mount('/', 2);
-    const link = host!.querySelector<HTMLAnchorElement>('[data-testid="whats-new"] a')!;
-    expect(link.getAttribute('href')).toBe('/how-it-works?since=3');
-    click(link);
+    click(host!.querySelector('[data-testid="whats-new"] button'));
+    await settle();
+    click(sheetButton('Watch the new scenes'));
     await settle();
     expect(host!.querySelector('[data-testid="where"]')!.textContent).toBe('/how-it-works?since=3');
     expect(host!.querySelector('[data-testid="story-news-tag"]')!.textContent).toBe('What’s new');
-    expect(segments()).toEqual(['18', '19', '20', '21']);
-    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(4);
+    expect(segments()).toEqual(['23', '24', '18', '19', '20', '25', '21']);
+    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(6);
     click(btn('Pause'));
-    click(btn(/^Go to scene 4:/));
+    click(btn(/^Go to scene 7:/));
     click(btn('Next scene'));
     await settle();
     await headline('That’s what’s new');
@@ -231,14 +235,78 @@ describe('a new dentist and the "What’s new" chip land inside the parts', () =
   });
 
   it.each([
-    { seen: 1, expected: ['14', '18', '19', '20', '15', '10', '11', '16', '17', '12', '21', '13'] },
-    { seen: 2, expected: ['14', '18', '19', '20', '15', '16', '17', '21'] },
-    { seen: 3, expected: ['18', '19', '20', '21'] },
+    { seen: 1, expected: ['23', '14', '24', '18', '19', '20', '15', '10', '11', '25', '16', '17', '12', '21', '13'] },
+    { seen: 2, expected: ['23', '14', '24', '18', '19', '20', '15', '25', '16', '17', '21'] },
+    { seen: 3, expected: ['23', '24', '18', '19', '20', '25', '21'] },
+    { seen: 4, expected: ['23', '24', '25'] },
   ])('seen version $seen: exactly its new scenes, in part order', async ({ seen, expected }) => {
     await kvSet(SEEN_STORY_VERSION_KEY, seen);
     await mount('/', 2);
-    click(host!.querySelector('[data-testid="whats-new"] a'));
+    click(host!.querySelector('[data-testid="whats-new"] button'));
+    await settle();
+    click(sheetButton('Watch the new scenes'));
     await settle();
     expect(segments()).toEqual(expected);
+  });
+});
+
+describe('the permanent "What’s new" door on the How it works page', () => {
+  const door = () => host!.querySelector<HTMLButtonElement>('[data-testid="whats-new-open"]');
+  const sheet = () => document.querySelector<HTMLElement>('[role="dialog"]');
+
+  it('a signed-in dentist has a quiet “What’s new” button that opens the sheet at any time, and Escape closes it', async () => {
+    await mount('/how-it-works');
+    expect(door()!.textContent).toBe('What’s new');
+    expect(door()!.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(door()!.className).toContain('h-11');
+    expect(sheet()).toBeNull();
+    click(door());
+    await settle();
+    expect(sheet()!.querySelector('h2')!.textContent).toBe('What’s new');
+    expect(track.mock.calls).toEqual([['how_it_works_whats_new']]);
+    await act(async () => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    await settle();
+    expect(sheet()).toBeNull();
+    // It does not touch the story that is playing.
+    expect(pressed()).toEqual(['1']);
+  });
+
+  it('is not there for a visitor who is signed out, nor in the clean recording loop', async () => {
+    useSession.setState({ status: 'signedOut', user: null });
+    await mount('/how-it-works');
+    expect(door()).toBeNull();
+    act(() => root!.unmount());
+    host!.remove();
+    useSession.setState({ status: 'signedIn', user: { id: 'u1', name: 'Dr A', email: 'a@x.com', role: 'dentist' } as never });
+    await mount('/how-it-works?loop=1');
+    expect(door()).toBeNull();
+  });
+
+  it('“Watch the new scenes” switches the player to the playlist on the spot (the page reads its address only once)', async () => {
+    await kvSet(SEEN_STORY_VERSION_KEY, 3);
+    await mount('/how-it-works?part=1');
+    click(door());
+    await settle();
+    click(sheetButton('Watch the new scenes'));
+    await settle();
+    expect(host!.querySelector('[data-testid="where"]')!.textContent).toBe('/how-it-works?part=1');
+    expect(host!.querySelector('[data-testid="story-news-tag"]')!.textContent).toBe('What’s new');
+    expect(segments()).toEqual(['23', '24', '18', '19', '20', '25', '21']);
+    expect(current()).toBe('23');
+    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(6);
+  });
+
+  it('a “Watch” link of a line opens that scene inside its part', async () => {
+    await mount('/how-it-works?part=1');
+    click(door());
+    await settle();
+    const links = [...sheet()!.querySelectorAll<HTMLAnchorElement>('a[data-testid="news-watch"]')];
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/how-it-works?scene=23', '/how-it-works?scene=25', '/how-it-works?scene=24']);
+    click(links[1]);
+    await settle();
+    expect(sheet()).toBeNull();
+    expect(host!.querySelector('[data-testid="where"]')!.textContent).toBe('/how-it-works?part=1');
+    expect(pressed()).toEqual(['3']);
+    expect(current()).toBe('25');
   });
 });

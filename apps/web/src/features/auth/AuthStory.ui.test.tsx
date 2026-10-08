@@ -84,7 +84,7 @@ describe('the story on the sign-in screens', () => {
     expect(before(q('form')!, strip)).toBe(true);
     expect(q('[data-testid="story-strip-slot"]')!.className).toContain('order-first');
     // Auto-playing loop: tiny progress segments and a pause button, no other controls; it links to the full story.
-    expect(strip.querySelectorAll('[data-testid="story-embed-progress"] > span')).toHaveLength(21);
+    expect(strip.querySelectorAll('[data-testid="story-embed-progress"] > span')).toHaveLength(24);
     expect(q('[data-testid="story-embed-pause"]')!.getAttribute('aria-label')).toBe('Pause');
     expect(q('[data-testid="story-embed-title"]')!.textContent).toBe('Drop your photos in, they sort themselves');
     const link = q('[data-testid="story-embed-textlink"]') as HTMLAnchorElement;
@@ -97,11 +97,11 @@ describe('the story on the sign-in screens', () => {
     expect(q('[data-testid="story-embed-pause"]')!.getAttribute('aria-label')).toBe('Play');
   });
 
-  it('a signed-out visitor never gets scene 22, even when the owner has Team cases on in the public config (it needs the licence card too)', async () => {
+  it('a signed-out visitor never gets the team scenes (22 and 26), even when the owner has Team cases on in the public config (it needs the licence card too)', async () => {
     useAppConfig.setState({ config: { support: { whatsapp: '', email: '', helpEn: '', helpAr: '' }, registrationOpen: true, globalFeatures: { ...DEFAULT_GLOBAL_FEATURES, teams: true } } as never });
     mount(<LoginPage />);
     await storyArrives('strip');
-    expect(q('[data-testid="story-embed"]')!.querySelectorAll('[data-testid="story-embed-progress"] > span')).toHaveLength(21);
+    expect(q('[data-testid="story-embed"]')!.querySelectorAll('[data-testid="story-embed-progress"] > span')).toHaveLength(24);
   });
 
   it('wide screens: the story plays inside the brand panel, the picture opens the full page, and the form still comes first', async () => {
