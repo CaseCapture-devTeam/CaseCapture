@@ -16,6 +16,8 @@ import { ActivityItem } from './ActivityTab';
 import type { PageData } from './ctx';
 import { GuestCard, useGuestCardWanted } from './GuestCard';
 import { NextStepStrip } from './NextStep';
+import { SuggestColleague } from './SuggestColleague';
+import { SuggestionsWaiting } from './SuggestionsWaiting';
 
 // The mouth chart drawing is part of the tooth chart's own download: it loads when the Overview is opened on a case that has teeth to show.
 const ProgressMouth = lazy(() => import('../view/ProgressMouth'));
@@ -98,6 +100,12 @@ function Team({ members, viewerId, data }: { members: readonly TeamMember[]; vie
           );
         })}
       </ul>
+      {/* a colleague may suggest another dentist; the lead decides (it draws nothing for the lead or on the sample case) */}
+      {!data.c.sample && (
+        <div className="mt-3">
+          <SuggestColleague data={data} />
+        </div>
+      )}
     </Card>
   );
 }
@@ -132,6 +140,8 @@ export const OverviewPanel = forwardRef<HTMLElement, { data: PageData }>(functio
   return (
     <div className="flex flex-col gap-6">
       <WaitingBox ref={waitingRef} data={data} />
+      {/* colleagues' suggestions of who should join: only the lead sees them */}
+      <SuggestionsWaiting data={data} />
 
       {view.viewerRole === 'contributor' && <NextStepStrip data={data} />}
 

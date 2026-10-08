@@ -28,6 +28,7 @@ import { CaseHeader } from './page/Header';
 import { OverviewPanel } from './page/Overview';
 import { JourneyPanel, PhotosPanel, RecordsPanel } from './page/Panels';
 import { TeamTabs, tabButtonId, tabPanelId } from './page/TeamTabs';
+import { useCommentsParam } from './page/useCommentsParam';
 import { tourBus } from './tour/hook';
 import { TeamTour } from './tour/TeamTour';
 import { useTeamTour } from './tour/useTeamTour';
@@ -217,6 +218,12 @@ function CasePage({ id, api }: { id: string; api: ReadyApi }) {
     }
   };
 
+  // A bell notice about a mention opens that stage's comments (`?comments=<stageId>`).
+  const mentioned = useCommentsParam();
+  useEffect(() => {
+    if (mentioned) setCommentsFor(mentioned);
+  }, [mentioned]);
+
   // The quick tour: by itself the first time this dentist sees a real shared case in this kind of role, and again from "How this page works".
   const tour = useTeamTour({ role: view.viewerRole, sample: !!c.sample, ready: true });
   useEffect(() => {
@@ -263,7 +270,8 @@ function CasePage({ id, api }: { id: string; api: ReadyApi }) {
         comments={commentStage ? (view.stages[commentStage.id]?.comments ?? []) : []}
         viewerId={viewer.userId}
         canWrite={view.viewerRole === 'lead' || view.viewerRole === 'contributor'}
-        onSend={(text) => write({ type: 'comment', stageId: commentStage!.id, text })}
+        members={view.members}
+        onSend={(text, mentions) => write({ type: 'comment', stageId: commentStage!.id, text, ...(mentions?.length ? { mentions } : {}) })}
       />
       <SuggestSheet
         open={!!suggestStage}
