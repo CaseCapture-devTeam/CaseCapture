@@ -18,6 +18,7 @@ export function Dialog({
   size = 'md',
   actions,
   maxHeight = 'max-h-[92dvh]',
+  sheet = false,
   onEscapeKeyDown,
 }: {
   open: boolean;
@@ -31,11 +32,13 @@ export function Dialog({
   actions?: ReactNode;
   /** A Tailwind max-height class for the sheet (default: 92% of the screen). */
   maxHeight?: string;
+  /** Stay a bottom sheet on every screen width (full width on a phone, centred and at most as wide as `size` allows on a tablet) instead of turning into a centred dialog from 640 px. */
+  sheet?: boolean;
   /** Called when Escape is pressed: `preventDefault()` keeps the dialog open (something inside takes the key). */
   onEscapeKeyDown?: (e: KeyboardEvent) => void;
 }) {
   const { t } = useTranslation();
-  const w = { sm: 'sm:max-w-md', md: 'sm:max-w-xl', lg: 'sm:max-w-3xl', xl: 'sm:max-w-5xl' }[size];
+  const w = sheet ? { sm: 'sm:max-w-[640px]', md: 'sm:max-w-xl', lg: 'sm:max-w-3xl', xl: 'sm:max-w-5xl' }[size] : { sm: 'sm:max-w-md', md: 'sm:max-w-xl', lg: 'sm:max-w-3xl', xl: 'sm:max-w-5xl' }[size];
   // Remember what had focus when the dialog opened (the button that opened it) and give focus back when it closes,
   // also for dialogs opened from a store (no Radix trigger) — otherwise keyboard focus falls to the page background.
   const opener = useRef<HTMLElement | null>(null);
@@ -78,7 +81,8 @@ export function Dialog({
                 className={cx(
                   'fixed z-[var(--z-modal)] flex w-full flex-col bg-surface shadow-lg outline-none',
                   maxHeight,
-                  'inset-x-0 bottom-0 rounded-t-2xl sm:inset-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl',
+                  'inset-x-0 bottom-0 rounded-t-2xl',
+                  sheet ? 'mx-auto' : 'sm:inset-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl',
                   w,
                 )}
                 initial={{ opacity: 0, y: 24 }}
@@ -86,7 +90,7 @@ export function Dialog({
                 exit={{ opacity: 0, y: 16 }}
                 transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
               >
-                <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-surface-3 sm:hidden" />
+                <div className={cx('mx-auto mt-2 h-1 w-10 rounded-full bg-surface-3', !sheet && 'sm:hidden')} />
                 <div className="flex items-start gap-3 px-5 pb-2 pt-4 sm:px-6 sm:pt-5">
                   <div className="min-w-0 flex-1">
                     <RDialog.Title className="text-[18px] font-bold tracking-[-0.01em] text-ink">{title}</RDialog.Title>

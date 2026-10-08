@@ -8,6 +8,9 @@
  *   d. A search field over every option, in both languages (see optionSearch.ts). While it holds text its results replace a, b and c.
  *   e. "Browse all by specialty".
  * A tap on a chip of a, b, c or on a search result applies that exact option (or takes it off): the picker never leaves the screen.
+ * NOTHING THE FINGER TAPPED MOVES: a chip tapped in b or c stays exactly where it is and turns into a ticked toggle (a second tap takes the option
+ * off, in place). The first such tap freezes the chips of b and c for as long as the picker shows the same teeth, and the options tapped that way
+ * ("pinned") are not repeated under a. Opened again, or on other teeth, the picker starts afresh and what the teeth hold shows under a.
  *
  * BROWSING: "Browse all by specialty" opens big specialty tiles (groups.ts), a tile opens that group's items, an item with kinds opens its
  * kinds in the same place: a Back button, the breadcrumb, a first chip "Just <root>", then the kinds. A kind that has kinds opens one more
@@ -78,6 +81,17 @@ export interface OptionPickerProps {
   columns?: string;
   /** Called when the picker moves between levels (0 = the first screen). */
   onDepthChange?: (depth: number) => void;
+  /** Which teeth the picker shows: when it changes, what taps pinned is forgotten (a picker for other teeth starts afresh). */
+  scopeKey?: string;
+}
+
+/** What the first screen showed when the first chip of b or c was tapped, and which options were tapped there since. */
+interface Pin {
+  key: string;
+  ids: string[];
+  suggest: PickerSuggestion[];
+  common: string[];
+  used: string[];
 }
 
 /** A level the picker has opened, and the selector of the control that opened it (to give the keyboard back there). */
@@ -94,7 +108,7 @@ const RESULT_MAX = 8;
 
 const isInput = (el: EventTarget | null) => el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && el.isContentEditable);
 
-export function OptionPicker({ nodes, labels, lang, side, specialty, main, suggestions = [], usage = {}, teethCount = 1, held, disabled, onToggle, swatch, dataAttr, columns = 'grid-cols-2', onDepthChange }: OptionPickerProps) {
+export function OptionPicker({ nodes, labels, lang, side, specialty, main, suggestions = [], usage = {}, teethCount = 1, held, disabled, onToggle, swatch, dataAttr, columns = 'grid-cols-2', onDepthChange, scopeKey = '' }: OptionPickerProps) {
   const { t } = useTranslation();
   const uid = useId();
   const ns = side === 'plan' ? 'toothPlan' : 'widgets.teeth';
@@ -109,8 +123,13 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
   const box = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const refocus = useRef<string | undefined>(undefined);
-  /** After a tap on the first screen the chip moves; the keyboard follows it (`held` tells when it has). */
-  const after = useRef<{ held: string } | 'root' | null>(null);
+  /** After a tap that takes a chip of "On this tooth" off, the chip is gone: the keyboard goes to the picker (`held` tells when it has). */
+  const after = useRef(false);
+  const [pin, setPin] = useState<Pin | null>(null);
+  const pinNow = pin && pin.key === scopeKey ? pin : null;
+  const pinned = (id: string) => !!pinNow?.ids.includes(id);
+  /** What the first screen shows now (set while rendering it): the chips a first tap freezes. */
+  const shown = useRef<Pick<Pin, 'suggest' | 'common' | 'used'>>({ suggest: [], common: [], used: [] });
 
   const name = (id: string) => segmentLabel(nodes, labels, id, lang);
   const labelOf = (id: string) => index.get(id)?.label[lang] || index.get(id)?.label.en || name(id);
@@ -186,15 +205,11 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
     else if (stack.length) root.querySelector<HTMLElement>('[data-level-first]')?.focus({ preventScroll: true });
   }, [stack]);
 
-  // After a tap on the first screen: the chip moved to "On this tooth" (or went away): the keyboard goes there.
+  // After a tap that took a chip of "On this tooth" off: the chip went away, the keyboard goes to the picker. (A chip of b or c stays, with the focus on it.)
   useEffect(() => {
-    const a = after.current;
-    if (!a) return;
-    after.current = null;
-    const root = box.current;
-    if (!root) return;
-    const target = a === 'root' ? null : root.querySelector<HTMLElement>(`[data-held-chip="${a.held}"]`);
-    (target ?? root).focus({ preventScroll: true });
+    if (!after.current) return;
+    after.current = false;
+    box.current?.focus({ preventScroll: true });
   }, [held]);
 
   // ---------------------------------------------------------------- search
@@ -205,9 +220,17 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
   const chipProps = (id: string) => ({ 'data-option': id, ...(dataAttr ? { [dataAttr]: id } : {}) });
   const sel = (id: string) => `[data-option="${id}"]`;
 
-  /** A tap that applies (or takes off) an option from the first screen. */
-  const applyFromBlock = (id: string, removing?: boolean) => {
-    after.current = removing ? 'root' : { held: id };
+  /** A tap on a chip of "On this tooth": the option comes off. */
+  const removeFromHeld = (id: string) => {
+    after.current = true;
+    onToggle(id);
+  };
+  /** A tap on a chip of b or c: applies (or takes off) the option and pins the chip where it is. */
+  const tapQuick = (id: string) => {
+    setPin((cur) => {
+      const base = cur && cur.key === scopeKey ? cur : { key: scopeKey, ids: [], ...shown.current };
+      return base.ids.includes(id) ? base : { ...base, ids: [...base.ids, id] };
+    });
     onToggle(id);
   };
   const applyFromSearch = (id: string, byKeyboard: boolean) => {
@@ -301,16 +324,22 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
 
   const itemChip = (i: GroupItem) => (i.kind === 'bridge' ? bridgeChip() : optionAt(i.id));
 
-  /** A chip of the first screen: tapping it applies exactly this option. */
-  const quickChip = (id: string, o: { text?: string; sub?: string } = {}) => (
-    <button key={id} type="button" disabled={disabled} {...chipProps(id)} onClick={() => applyFromBlock(id)} className={optionButton(false, disabled)}>
-      {swatch(id)}
-      <span className="min-w-0 leading-tight">
-        {o.text ?? pathLabel(nodes, labels, id, lang)}
-        {o.sub && <span className="line-clamp-2 block text-[11.5px] font-medium text-ink-3">{o.sub}</span>}
-      </span>
-    </button>
-  );
+  /** A chip of the first screen: tapping it applies exactly this option, and tapping it again takes it off, in place. */
+  const quickChip = (id: string, o: { text?: string; sub?: string } = {}) => {
+    const on = holds(id);
+    return (
+      <button key={id} type="button" aria-pressed={on} disabled={disabled} {...chipProps(id)} onClick={() => tapQuick(id)} className={optionButton(on, disabled)}>
+        {swatch(id)}
+        <span className="min-w-0 flex-1 leading-tight">
+          {o.text ?? pathLabel(nodes, labels, id, lang)}
+          {o.sub && <span className="line-clamp-2 block text-[11.5px] font-medium text-ink-3">{o.sub}</span>}
+        </span>
+        {on && <Check className="size-4 shrink-0" aria-hidden />}
+      </button>
+    );
+  };
+  /** After the first tap on b or c their chips are the frozen ones; a chip that something else made the tooth hold goes to "On this tooth" as usual. */
+  const stays = (id: string) => pinned(id) || !branchHeld(id);
 
   const heading = (icon: ReactNode, text: string) => (
     <h3 className="flex items-center gap-1.5 text-[12.5px] font-bold text-ink-2">
@@ -546,47 +575,52 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
   const taken = new Set<string>(held);
 
   // b. Suggested (Plan) / Common in <specialty> (Findings)
-  let suggestBlock: ReactNode = null;
+  let suggestItems: PickerSuggestion[] = [];
+  let commonItems: string[] = [];
   if (side === 'plan') {
-    const items = suggestions.filter((s) => offered(s.id) && !branchHeld(s.id)).slice(0, BLOCK_MAX);
-    if (items.length) {
-      items.forEach((s) => taken.add(s.id));
-      suggestBlock = (
-        <section className="flex flex-col gap-1.5" data-block="suggested" aria-label={t(teethCount > 1 ? 'toothPlan.smart.titleMany' : 'toothPlan.smart.title')}>
-          {heading(<Sparkles className="size-4 text-accent-text" aria-hidden />, t(teethCount > 1 ? 'toothPlan.smart.titleMany' : 'toothPlan.smart.title'))}
-          <div className={cx('grid gap-1.5', columns)}>{items.map((s) => quickChip(s.id, { text: s.label, sub: s.reason }))}</div>
-        </section>
-      );
-    }
+    suggestItems = pinNow ? pinNow.suggest.filter((x) => stays(x.id)) : suggestions.filter((x) => offered(x.id) && !branchHeld(x.id)).slice(0, BLOCK_MAX);
+    suggestItems.forEach((x) => taken.add(x.id));
   } else if (marked) {
     // The two bridge roots are ONE "Bridge" item here (it opens the Bridge level), at the place of the first of them; one item toward the limit.
     const partIds = [parts.abutment, parts.pontic];
-    const showBridge = main.some((id) => partIds.includes(id) && visibleRoot(id)) && !partIds.some(branchHeld);
-    let bridgePlaced = false;
-    const items: string[] = [];
-    for (const id of main) {
-      if (partIds.includes(id)) {
-        if (showBridge && !bridgePlaced) {
-          bridgePlaced = true;
-          items.push(BRIDGE);
-        }
-      } else if (visibleRoot(id) && !branchHeld(id)) items.push(id);
+    if (pinNow) commonItems = pinNow.common.filter((id) => id === BRIDGE || stays(id));
+    else {
+      const showBridge = main.some((id) => partIds.includes(id) && visibleRoot(id)) && !partIds.some(branchHeld);
+      let bridgePlaced = false;
+      for (const id of main) {
+        if (partIds.includes(id)) {
+          if (showBridge && !bridgePlaced) {
+            bridgePlaced = true;
+            commonItems.push(BRIDGE);
+          }
+        } else if (visibleRoot(id) && !branchHeld(id)) commonItems.push(id);
+      }
+      commonItems.splice(BLOCK_MAX);
     }
-    items.splice(BLOCK_MAX);
-    if (items.length) {
-      items.forEach((id) => (id === BRIDGE ? partIds.forEach((p) => taken.add(p)) : taken.add(id)));
-      const title = t('widgets.teeth.smart.common', { group: groupName(marked) });
-      suggestBlock = (
-        <section className="flex flex-col gap-1.5" data-block="common" aria-label={title}>
-          {heading(<Sparkles className="size-4 text-accent-text" aria-hidden />, title)}
-          <div className={cx('grid gap-1.5', columns)}>{items.map((id) => (id === BRIDGE ? bridgeChip() : quickChip(id, { text: labelOf(id) })))}</div>
-        </section>
-      );
-    }
+    commonItems.forEach((id) => (id === BRIDGE ? partIds.forEach((p) => taken.add(p)) : taken.add(id)));
+  }
+  let suggestBlock: ReactNode = null;
+  if (suggestItems.length) {
+    const title = t(teethCount > 1 ? 'toothPlan.smart.titleMany' : 'toothPlan.smart.title');
+    suggestBlock = (
+      <section className="flex flex-col gap-1.5" data-block="suggested" aria-label={title}>
+        {heading(<Sparkles className="size-4 text-accent-text" aria-hidden />, title)}
+        <div className={cx('grid gap-1.5', columns)}>{suggestItems.map((x) => quickChip(x.id, { text: x.label, sub: x.reason }))}</div>
+      </section>
+    );
+  } else if (commonItems.length && marked) {
+    const title = t('widgets.teeth.smart.common', { group: groupName(marked) });
+    suggestBlock = (
+      <section className="flex flex-col gap-1.5" data-block="common" aria-label={title}>
+        {heading(<Sparkles className="size-4 text-accent-text" aria-hidden />, title)}
+        <div className={cx('grid gap-1.5', columns)}>{commonItems.map((id) => (id === BRIDGE ? bridgeChip() : quickChip(id, { text: labelOf(id) })))}</div>
+      </section>
+    );
   }
 
   // c. You use most
-  const usedIds = topUsed(usage, { skip: taken, offered: (id) => offered(id) && !branchHeld(id), limit: BLOCK_MAX });
+  const usedIds = pinNow ? pinNow.used.filter(stays) : topUsed(usage, { skip: taken, offered: (id) => offered(id) && !branchHeld(id), limit: BLOCK_MAX });
+  shown.current = { suggest: suggestItems, common: commonItems, used: usedIds };
   const usedBlock = usedIds.length ? (
     <section className="flex flex-col gap-1.5" data-block="used" aria-label={t('toothOptions.usedTitle')}>
       {heading(<Star className="size-4 text-accent-text" aria-hidden />, t('toothOptions.usedTitle'))}
@@ -604,11 +638,12 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
   ) : null;
 
   // a. On this tooth
-  const heldBlock = held.length ? (
+  const heldNow = held.filter((id) => !pinned(id));
+  const heldBlock = heldNow.length ? (
     <section className="flex flex-col gap-1.5" data-block="held" aria-label={t(teethCount > 1 ? 'toothOptions.onThese' : 'toothOptions.onThis')}>
       {heading(<Check className="size-4 text-accent-text" aria-hidden />, t(teethCount > 1 ? 'toothOptions.onThese' : 'toothOptions.onThis'))}
       <div className={cx('grid gap-1.5', columns)}>
-        {held.map((id) => {
+        {heldNow.map((id) => {
           const text = pathLabel(nodes, labels, id, lang);
           const orphan = !index.has(id);
           return (
@@ -619,7 +654,7 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
               data-held-chip={id}
               {...chipProps(id)}
               aria-label={orphan ? t('toothOptions.orphanAria', { name: text }) : t('toothOptions.remove', { name: text })}
-              onClick={() => applyFromBlock(id, true)}
+              onClick={() => removeFromHeld(id)}
               className={optionButton(true, disabled)}
             >
               {swatch(id)}

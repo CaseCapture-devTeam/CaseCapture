@@ -10,8 +10,7 @@ import { useSession } from '@/features/auth/session';
 import { closeUserDb, deleteUserDb, openUserDb } from '@/storage/db';
 import type { CasePatientPage, CaseRecord } from '@/domain/types';
 import { blankCase } from '@/features/cases/repo';
-import { cycleMark, setStepTeeth } from '@/features/cases/journey';
-import { ToothStateControl } from '@/features/cases/editor/ToothStateControl';
+import { setStepTeeth } from '@/features/cases/journey';
 import { setToothFinished, tapStep } from '@/features/cases/editor/journeyActions';
 
 const mocks = vi.hoisted(() => ({ update: vi.fn(), toast: vi.fn() }));
@@ -107,59 +106,17 @@ const bar = () => q('[data-testid="pp-bar"]');
 const planOf = () => useEditor.getState().c!.widgets.teethPlan as Record<string, unknown> | undefined;
 const tap = (stageId: string, text: string) => act(async () => void tapStep(i18n.t.bind(i18n) as never, stageId, text));
 
-describe('ToothStateControl', () => {
-  it('renders nothing when no case is open', async () => {
-    await mount(<ToothStateControl fdi="16" />);
-    expect(q('[data-testid="tooth-state-control"]')).toBeNull();
-  });
-
-  it('a tooth that is not finished offers "Mark finished": one undoable update, and the bar is armed for that tooth', async () => {
+describe('setToothFinished', () => {
+  it('finishing a tooth is one undoable update, and arms the bar for that tooth', async () => {
     putCase(aCase());
-    await mount(<ToothStateControl fdi="16" />);
-    expect(q('[data-testid="tooth-state-toggle"]')!.textContent).toBe('Mark finished');
-    expect(q('[data-testid="tooth-state-follow"]')).toBeNull();
     const past = useEditor.getState().past.length;
-    await act(async () => q('[data-testid="tooth-state-toggle"]')!.click());
+    act(() => setToothFinished('16', 'done'));
     expect(planOf()).toMatchObject({ formatVersion: 1, teeth: {}, _state: { '16': 'done' } });
     expect(useEditor.getState().past.length).toBe(past + 1);
     expect(usePagePrompt.getState()).toMatchObject({ caseId: useEditor.getState().c!.id, reason: { kind: 'tooth', fdi: '16', count: 1 } });
-    // the dentist's correction is on: the opposite action, and a quiet way back
-    expect(q('[data-testid="tooth-state-toggle"]')!.textContent).toBe('Not finished yet');
-    expect(q('[data-testid="tooth-state-follow"]')!.textContent).toContain('Follow the steps');
-    expect(q('[data-testid="tooth-state-follow"]')!.getAttribute('title')).toBe('Set by you');
-    // one Undo takes the whole change back
     await act(async () => void useEditor.getState().undo());
     expect(useEditor.getState().past.length).toBe(past);
     expect(planOf()?._state).toBeUndefined();
-    expect(q('[data-testid="tooth-state-toggle"]')!.textContent).toBe('Mark finished');
-  });
-
-  it('a tooth finished by its steps offers "Not finished yet" (says it is open), and "Follow the steps" gives it back to the steps', async () => {
-    const c = aCase();
-    c.journey = cycleMark(c.journey, 'p:1', 'Space closure', 1);
-    putCase(c);
-    await mount(<ToothStateControl fdi="16" />);
-    expect(q('[data-testid="tooth-state-toggle"]')!.textContent).toBe('Not finished yet');
-    expect(q('[data-testid="tooth-state-follow"]')).toBeNull();
-    await act(async () => q('[data-testid="tooth-state-toggle"]')!.click());
-    expect(planOf()?._state).toEqual({ '16': 'open' });
-    expect(usePagePrompt.getState().caseId).toBeNull(); // un-finishing a tooth tells nobody anything
-    expect(q('[data-testid="tooth-state-toggle"]')!.textContent).toBe('Mark finished');
-    await act(async () => q('[data-testid="tooth-state-follow"]')!.click());
-    expect(planOf()?._state).toBeUndefined();
-    expect(q('[data-testid="tooth-state-toggle"]')!.textContent).toBe('Not finished yet');
-    expect(q('[data-testid="tooth-state-follow"]')).toBeNull();
-  });
-
-  it('is written in Arabic for an Arabic app', async () => {
-    await i18n.changeLanguage('ar');
-    putCase(aCase());
-    await mount(<ToothStateControl fdi="16" />);
-    expect(q('[data-testid="tooth-state-toggle"]')!.textContent).toBe('تحديد كمكتمل');
-    await act(async () => q('[data-testid="tooth-state-toggle"]')!.click());
-    expect(q('[data-testid="tooth-state-toggle"]')!.textContent).toBe('لم يكتمل بعد');
-    expect(q('[data-testid="tooth-state-follow"]')!.textContent).toContain('حسب الخطوات');
-    expect(q('[data-testid="tooth-state-follow"]')!.getAttribute('title')).toBe('حدّدته أنت');
   });
 
   it('taking the correction off a case that never had a chart writes nothing', async () => {
@@ -242,13 +199,8 @@ describe('the bar: "Tell the patient"', () => {
     c.patientPage = await pageFor(c, pageOver);
     putCase(c);
     mocks.update.mockImplementation(async () => ({ page: useEditor.getState().c!.patientPage! }));
-    await mount(
-      <>
-        <ToothStateControl fdi="16" />
-        <PatientPageUpdateBar />
-      </>,
-    );
-    await act(async () => q('[data-testid="tooth-state-toggle"]')!.click());
+    await mount(<PatientPageUpdateBar />);
+    await act(async () => void setToothFinished('16', 'done'));
     await settle();
     return c;
   }

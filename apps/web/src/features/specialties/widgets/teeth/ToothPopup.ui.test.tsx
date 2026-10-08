@@ -30,6 +30,11 @@ const media = (match: (q: string) => boolean) => {
 /** A mouse screen (popover, two columns) and a phone (bottom sheet). */
 const wide = (q: string) => q.includes('min-width');
 const phone = () => false;
+/** A screen of this width in px: every `(min-width: Npx)` query up to it matches. */
+const atWidth = (px: number) => (q: string) => {
+  const m = /min-width:\s*(\d+)px/.exec(q);
+  return !!m && px >= Number(m[1]);
+};
 /** Choose an option by name from the first screen of the picker: type it into the search field and tap the best match. */
 const choose = (name: string, within: ParentNode = panel()) => chooseBySearch(within, name);
 /** A press on something: the pointer goes down and the click follows (the popover decides on the click). */
@@ -94,11 +99,12 @@ describe('the tooth pop-up on a mouse screen', () => {
     expect(button('السن التالي، 15', popup()!)).toBeTruthy();
   });
 
-  it('below 1024 px it opens under the map', () => {
-    media((q) => q.includes('min-width: 640px'));
+  it('is a popover at 1280 px, where the page has its two columns', () => {
+    media(atWidth(1280));
     mount(<Harness />);
     click(tooth('16'));
-    expect(popup()!.getAttribute('data-side')).toBe('bottom');
+    expect(popup()!.getAttribute('data-side')).toBe('right');
+    expect($('[data-tooth-sheet]')).toBeNull();
   });
 
   it('the arrows walk along the arch in viewer order and wrap round within it', () => {
@@ -135,7 +141,7 @@ describe('the tooth pop-up on a mouse screen', () => {
     expect($('[data-tooth-walk]')).toBeNull();
   });
 
-  it('Same as last: offers the option applied last, until the selected teeth hold it', () => {
+  it('Same as last: offers the option applied last, until the selected teeth hold it; a tap ticks it in place and a second tap takes it off', () => {
     mount(<Harness />);
     click(tooth('16'));
     expect($('[data-same-as-last]')).toBeNull(); // nothing was applied yet
@@ -144,10 +150,16 @@ describe('the tooth pop-up on a mouse screen', () => {
     click(tooth('26'));
     const chip = $('[data-same-as-last]')!;
     expect(chip.textContent).toBe('Same as last: Crown');
+    expect(chip.getAttribute('aria-pressed')).toBe('false');
     expect($('svg', chip)).toBeTruthy(); // with its swatch
     click(chip);
     expect(latest!.teeth['26'].status).toEqual(['crown']);
-    expect($('[data-same-as-last]')).toBeNull();
+    expect($('[data-same-as-last]')).toBe(chip); // it did not move or vanish under the finger
+    expect(chip.getAttribute('aria-pressed')).toBe('true');
+    click(chip);
+    expect(latest!.teeth['26']).toBeUndefined();
+    expect($('[data-same-as-last]')).toBe(chip);
+    expect(chip.getAttribute('aria-pressed')).toBe('false');
     // several teeth: shown while not ALL of them hold it
     click(tooth('36'));
     ctrl('26');
@@ -251,6 +263,46 @@ describe('the tooth pop-up on a mouse screen', () => {
     click(tooth('16'));
     expect(($('[data-tooth-note]', panel()) as HTMLInputElement).value).toBe('cracked cusp');
     expect(button('Clear this tooth', panel())).toBeTruthy();
+  });
+});
+
+describe('the tooth pop-up on a tablet', () => {
+  it('is the bottom sheet at 820 px (one column page), centred and at most 640 px wide, with the arrows and the choices working', async () => {
+    media(atWidth(820));
+    mount(<Harness />);
+    click(tooth('16'));
+    expect(popup()).toBeNull();
+    const dlg = sheet()!;
+    expect(dlg.className).toContain('rounded-t-2xl');
+    expect(dlg.className).toContain('bottom-0');
+    expect(dlg.className).toContain('mx-auto');
+    expect(dlg.className).toContain('sm:max-w-[640px]');
+    expect(dlg.className).not.toContain('sm:top-1/2');
+    expect($('h2', dlg)!.textContent).toBe('Tooth 16 · upper right first molar');
+    choose('Crown', dlg);
+    expect(latest!.teeth['16'].status).toEqual(['crown']);
+    click(button('Next tooth, 15', dlg)!);
+    expect($('h2', dlg)!.textContent).toBe('Tooth 15 · upper right second premolar');
+    click(button('Add more teeth', dlg)!);
+    await flush(600);
+    expect(sheet()).toBeNull();
+    expect($('[data-add-bar]')).toBeTruthy();
+    click(tooth('14'));
+    click($('[data-add-done]'));
+    await flush(600);
+    expect($('h2', sheet()!)!.textContent).toContain('2 teeth');
+    escape();
+    await flush(600);
+    expect(sheet()).toBeNull();
+    expect(document.activeElement).toBe(tooth('14'));
+  });
+
+  it('is the full-width bottom sheet at 390 px', () => {
+    media(atWidth(390));
+    mount(<Harness />);
+    click(tooth('16'));
+    expect(popup()).toBeNull();
+    expect(sheet()!.className).toContain('w-full');
   });
 });
 
