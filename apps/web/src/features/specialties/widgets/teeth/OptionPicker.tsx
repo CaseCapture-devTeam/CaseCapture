@@ -389,7 +389,9 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
                 {swatch(r.id)}
                 <span className="min-w-0 flex-1 leading-tight">
                   {r.path[lang] || r.path.en}
-                  <span className="block text-[11.5px] font-medium text-ink-3">{groupName(groupOfRoot(side, rootOf(r.id)))}</span>
+                  {groupName(groupOfRoot(side, rootOf(r.id))).trim() !== labelOf(rootOf(r.id)).trim() && (
+                    <span className="block text-[11.5px] font-medium text-ink-3">{groupName(groupOfRoot(side, rootOf(r.id)))}</span>
+                  )}
                 </span>
                 {on && (
                   <>
@@ -508,7 +510,7 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
         {query ? (
           resultList
         ) : (
-          <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4" role="group" aria-label={t('toothOptions.browseTitle')}>
+          <div className="grid grid-cols-3 gap-1.5" role="group" aria-label={t('toothOptions.browseTitle')}>
             {orderedGroups(marked)
               .map((g) => ({ g, count: itemsOf(g).length }))
               .filter((x) => x.count > 0)
@@ -557,14 +559,27 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
       );
     }
   } else if (marked) {
-    const items = main.filter((id) => visibleRoot(id) && !branchHeld(id)).slice(0, BLOCK_MAX);
+    // The two bridge roots are ONE "Bridge" item here (it opens the Bridge level), at the place of the first of them; one item toward the limit.
+    const partIds = [parts.abutment, parts.pontic];
+    const showBridge = main.some((id) => partIds.includes(id) && visibleRoot(id)) && !partIds.some(branchHeld);
+    let bridgePlaced = false;
+    const items: string[] = [];
+    for (const id of main) {
+      if (partIds.includes(id)) {
+        if (showBridge && !bridgePlaced) {
+          bridgePlaced = true;
+          items.push(BRIDGE);
+        }
+      } else if (visibleRoot(id) && !branchHeld(id)) items.push(id);
+    }
+    items.splice(BLOCK_MAX);
     if (items.length) {
-      items.forEach((id) => taken.add(id));
+      items.forEach((id) => (id === BRIDGE ? partIds.forEach((p) => taken.add(p)) : taken.add(id)));
       const title = t('widgets.teeth.smart.common', { group: groupName(marked) });
       suggestBlock = (
         <section className="flex flex-col gap-1.5" data-block="common" aria-label={title}>
           {heading(<Sparkles className="size-4 text-accent-text" aria-hidden />, title)}
-          <div className={cx('grid gap-1.5', columns)}>{items.map((id) => quickChip(id, { text: labelOf(id) }))}</div>
+          <div className={cx('grid gap-1.5', columns)}>{items.map((id) => (id === BRIDGE ? bridgeChip() : quickChip(id, { text: labelOf(id) })))}</div>
         </section>
       );
     }
@@ -578,6 +593,10 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
       <div className={cx('grid gap-1.5', columns)}>
         {usedIds.map((id) => {
           const kind = id.includes('.');
+          if (rootOf(id) === parts.abutment || rootOf(id) === parts.pontic) {
+            const role = t(rootOf(id) === parts.abutment ? 'toothOptions.bridge.abutmentShort' : 'toothOptions.bridge.ponticShort');
+            return quickChip(id, { text: t('toothOptions.bridge.name'), sub: kind ? `${role} · ${ancestorsOf(id).slice(1).map(name).join(' · ')}` : role });
+          }
           return quickChip(id, { text: kind ? labelOf(rootOf(id)) : labelOf(id), sub: kind ? ancestorsOf(id).slice(1).map(name).join(' · ') : undefined });
         })}
       </div>
@@ -624,7 +643,10 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
           {usedBlock}
         </>
       )}
-      {searchField}
+      {/* While there is text the field moves ABOVE the results by CSS order only: the input is never remounted or moved in the DOM (focus and the phone keyboard stay). */}
+      <div data-search-slot="" className={cx(query && 'order-first')}>
+        {searchField}
+      </div>
       <Button variant="ghost" size="sm" data-browse="" icon={<LayoutGrid className="size-4" aria-hidden />} onClick={() => open({ t: 'tiles' }, '[data-browse]')} disabled={disabled} className="min-h-11 self-start">
         {t('toothOptions.browse')}
       </Button>

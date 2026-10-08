@@ -278,6 +278,27 @@ describe('planning tooth chart', () => {
     expect($('[data-tooth-story]')).toBeNull(); // two teeth
   });
 
+  it('joins the items of the story with the Arabic comma on an Arabic screen, and the Latin comma otherwise', async () => {
+    const setup = () =>
+      start('ortho', (c) => {
+        c.widgets.teeth = { formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: { 36: { status: ['caries.deep', 'missing'] } } };
+        c.widgets.teethPlan = { formatVersion: 1, teeth: { 36: { plan: ['rct', 'crown.zirconia'] } } };
+      });
+    await i18n.changeLanguage('ar');
+    setup();
+    mount(<ToothPlanChart value={undefined} onChange={() => undefined} specialty="ortho" />);
+    click(tooth('36'));
+    const story = $('[data-tooth-story]', panel())!;
+    expect(story.textContent).toContain('، ');
+    expect(story.textContent).not.toContain(', ');
+    unmount();
+    await i18n.changeLanguage('en');
+    setup();
+    mount(<ToothPlanChart value={undefined} onChange={() => undefined} specialty="ortho" />);
+    click(tooth('36'));
+    expect($('[data-tooth-story]', panel())!.textContent).toContain('Found: Missing, Caries · deep');
+  });
+
   it('lets the dentist mark a tooth finished from its story, and Clear chart forgets that too', async () => {
     start('ortho', (c) => {
       c.widgets.teethPlan = { formatVersion: 1, teeth: { 36: { plan: ['crown.zirconia'] } } };
@@ -860,6 +881,24 @@ describe('planning chart: the first screen of the pop-up', () => {
     expect($('[data-plan-item="bridgeAbutment"]', panel())!.textContent).toContain('Bridge abutment · defective');
     click($('[data-plan-item="bridgeAbutment"]', panel()));
     expect(plan().teeth['15'].plan).toEqual(['bridgeAbutment']);
+  });
+
+  it('a bridge part that is not “New bridge” reads “Bridge · pontic”, in Arabic too, and still plans the real id', async () => {
+    await i18n.changeLanguage('ar');
+    withFindings({ 46: ['missing'] });
+    mount(<Host specialty="prostho" />);
+    click(tooth('46'));
+    expect($('[data-plan-item="bridgePontic"]', panel())!.textContent).toContain('جسر · وسيط');
+    unmount();
+    await i18n.changeLanguage('en');
+    mount(<Host specialty="prostho" />);
+    click(tooth('46'));
+    const chip = $('[data-plan-item="bridgePontic"]', panel())!;
+    expect(chip.textContent).toContain('Bridge · pontic');
+    expect(chip.textContent).not.toContain('Bridge pontic');
+    expect(chip.textContent).not.toContain('New bridge');
+    click(chip);
+    expect(plan().teeth['46'].plan).toEqual(['bridgePontic']);
   });
 
   it('uses the matching kind for “Extraction planned”, and skips what the tooth already has planned', () => {

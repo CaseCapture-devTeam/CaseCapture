@@ -296,7 +296,7 @@ To rebuild this file after the tree changes: `node --import tsx scripts/toothOpt
   - `implant.immediateLoading` · Immediate loading · <span dir="rtl">تحميل فوري</span> · mark: like its main option
   - `implant.secondStage` · Second stage (uncovering) · <span dir="rtl">المرحلة الثانية (كشف الزرعة)</span> · mark: like its main option · in a path: second stage / <span dir="rtl">المرحلة الثانية</span>
   - `implant.removal` · Implant removal · <span dir="rtl">إزالة زرعة</span> · mark: like its main option
-  - `implant.periTreatment` · Peri-implantitis treatment · <span dir="rtl">علاج التهاب حول الزرعة</span> · mark: like its main option · in a path: peri-implantitis / <span dir="rtl">علاج التهاب حول الزرعة</span>
+  - `implant.periTreatment` · Peri-implantitis treatment · <span dir="rtl">علاج التهاب حول الزرعة</span> · mark: like its main option · in a path: treat peri-implantitis / <span dir="rtl">علاج التهاب حول الزرعة</span>
   - `implant.softTissue` · Soft-tissue graft · <span dir="rtl">طُعم نسيج رخو</span> · mark: like its main option
   - `implant.attachment` · Overdenture attachment · <span dir="rtl">وصلة طقم فوق الزرعات</span> · mark: like its main option
 - `scaling` · Scaling and root planing · <span dir="rtl">تنظيف وتسوية الجذور</span> · mark: scaling · in a path: Scaling / <span dir="rtl">تنظيف</span>

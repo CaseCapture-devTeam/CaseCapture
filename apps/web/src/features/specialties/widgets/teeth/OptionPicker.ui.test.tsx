@@ -255,6 +255,49 @@ describe('search', () => {
     expect($$('[data-result]')).toHaveLength(8);
   });
 
+  it('on the first screen the field jumps above the results by CSS order only: the same input keeps the focus while typing', () => {
+    mount(<Harness held={['rct']} />);
+    const input = searchBox()!;
+    const slot = () => $('[data-search-slot]')!;
+    expect(slot().contains(input)).toBe(true);
+    expect(slot().className).not.toContain('order-first');
+    expect(slot().compareDocumentPosition(block('held')!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy(); // no text: blocks, then the field, then Browse
+    expect(slot().compareDocumentPosition(button('Browse all by specialty')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    typeInto(input, 'c');
+    expect(searchBox()).toBe(input);
+    expect(document.activeElement).toBe(input);
+    expect(slot().className).toContain('order-first');
+    expect($('[role="listbox"]')).toBeTruthy();
+    typeInto(input, 'cr');
+    expect(searchBox()).toBe(input);
+    expect(document.activeElement).toBe(input);
+    expect(slot().className).toContain('order-first');
+    typeInto(input, '');
+    expect(searchBox()).toBe(input);
+    expect(document.activeElement).toBe(input);
+    expect(slot().className).not.toContain('order-first');
+  });
+
+  it('a row leaves out the group line when the group is named like the option’s root, and keeps it otherwise', async () => {
+    mount(<Harness />);
+    typeInto(searchBox(), 'immediate placement');
+    const row = $('[data-result][data-option^="implant"]')!;
+    expect(row.textContent).toContain('Implant · immediate placement');
+    expect($$('span.block', row)).toHaveLength(0); // the group is "Implant" too
+    typeInto(searchBox(), 'zirconia');
+    expect($$('span.block', $('[data-result][data-option="crown.zirconia"]')!).map((x) => x.textContent)).toEqual(['Prosthodontics']);
+    unmount();
+    await i18n.changeLanguage('ar');
+    const same = mergeTrees(BUILTIN_TREE, { plan: [{ id: 'implant', label: { en: 'Implant', ar: 'الزراعة' } }] });
+    mount(<Harness lang="ar" nodes={same.plan} />);
+    typeInto(searchBox(), 'immediate placement');
+    expect($$('span.block', $('[data-result][data-option^="implant"]')!)).toHaveLength(0);
+    unmount();
+    mount(<Harness lang="ar" />); // the stock Arabic root is "زرعة", the group is "الزراعة": different words, the line stays
+    typeInto(searchBox(), 'immediate placement');
+    expect($$('span.block', $('[data-result][data-option^="implant"]')!).map((x) => x.textContent)).toEqual(['الزراعة']);
+  });
+
   it('a tap applies the id, empties the field and takes the blocks back; the held option is on the tooth', () => {
     mount(<Harness />);
     typeInto(searchBox(), 'zirconia');
@@ -366,9 +409,8 @@ describe('browsing by specialty', () => {
     expect($('[data-group-tile="resto"]')!.textContent).toBe('Restorative4 items'); // sealant is hidden
     expect($('[data-group-tile="other"]')!.textContent).toBe('Other3 items'); // observe, the dentist’s own splint, "Other (note)"
     expect($('[data-group-tile="implant"]')!.textContent).toBe('Implant1 item');
-    // 3 across on a phone, 4 on a pop-up
+    // 3 across at every width (the longest name must fit in the 480 px pop-up)
     expect($('[data-group-tile]')!.parentElement!.className).toContain('grid-cols-3');
-    expect($('[data-group-tile]')!.parentElement!.className).toContain('sm:grid-cols-4');
     expect(searchBox()).toBeTruthy(); // search stays available
     expect(document.activeElement).toBe(button('Back to suggestions'));
   });
@@ -559,6 +601,59 @@ describe('the Bridge item', () => {
     browseTo(document, 'plan', 'crown');
     click(opt('@bridge'));
     expect($$('[data-option]').map((b) => b.dataset.option)).toEqual(['bridgePontic']);
+  });
+});
+
+describe('the Bridge chip on the first screen', () => {
+  it('Findings: "Common in Prosthodontics" shows ONE Bridge chip where the first bridge root stood, and it opens the Bridge level', () => {
+    mount(<FindingsHarness specialty="prostho" />);
+    const main = findingsFor('prostho', BUILTIN_TREE).main;
+    expect(main).toEqual(expect.arrayContaining(['abutment', 'pontic']));
+    const ids = blockIds('common');
+    expect(ids).not.toContain('abutment');
+    expect(ids).not.toContain('pontic');
+    expect(ids.filter((i) => i === '@bridge')).toHaveLength(1);
+    expect(ids.length).toBeLessThanOrEqual(4);
+    const expected = main.flatMap((id, i) => (id === 'abutment' || id === 'pontic' ? (main.findIndex((x) => x === 'abutment' || x === 'pontic') === i ? ['@bridge'] : []) : [id])).slice(0, 4);
+    expect(ids).toEqual(expected);
+    expect(opt('@bridge')!.textContent).toContain('Bridge');
+    click(opt('@bridge'));
+    expect(depth()).toBe('1');
+    expect($$('[data-option]').map((b) => b.dataset.option)).toEqual(['abutment', 'pontic']);
+    click(button('Back to the list'));
+    expect(document.activeElement).toBe(opt('@bridge')); // Back gives the keyboard to the chip
+  });
+
+  it('Findings: the Bridge chip is not offered when the tooth holds a bridge part, and "You use most" does not repeat the roots while it is', () => {
+    mount(<FindingsHarness specialty="prostho" held={['abutment.defective']} />);
+    expect(blockIds('common')).not.toContain('@bridge');
+    expect(blockIds('common')).not.toContain('pontic');
+    unmount();
+    function WithUsage() {
+      return <OptionPicker nodes={BUILTIN_TREE.findings} lang="en" side="findings" specialty="prostho" main={findingsFor('prostho', BUILTIN_TREE).main} usage={{ pontic: 5, 'abutment.defective': 4 }} held={[]} onToggle={() => undefined} swatch={() => null} />;
+    }
+    mount(<WithUsage />);
+    expect(blockIds('common')).toContain('@bridge');
+    expect(blockIds('used') ?? []).not.toContain('pontic');
+  });
+
+  it('"You use most": a bridge part reads Bridge with the role (and kind) below it, and a tap applies exactly that id', () => {
+    mount(<Harness usage={{ 'bridgeAbutment.resinBonded': 9, bridgePontic: 8 }} />);
+    expect(blockIds('used')).toEqual(['bridgeAbutment.resinBonded', 'bridgePontic']);
+    const kind = opt('bridgeAbutment.resinBonded')!;
+    expect($$('span', kind).map((x) => x.textContent)).toEqual(['Bridgeabutment · resin-bonded', 'abutment · resin-bonded']);
+    const bare = opt('bridgePontic')!;
+    expect(bare.textContent).toBe('Bridgepontic');
+    click(bare);
+    expect(held()).toBe('bridgePontic');
+  });
+
+  it('says the Bridge chips in Arabic', async () => {
+    await i18n.changeLanguage('ar');
+    mount(<Harness lang="ar" usage={{ 'bridgeAbutment.resinBonded': 9, bridgePontic: 8 }} />);
+    expect(opt('bridgePontic')!.textContent).toBe('جسروسيط');
+    expect(opt('bridgeAbutment.resinBonded')!.textContent).toContain('جسر');
+    expect(opt('bridgeAbutment.resinBonded')!.textContent).toContain('دعامة · ');
   });
 });
 

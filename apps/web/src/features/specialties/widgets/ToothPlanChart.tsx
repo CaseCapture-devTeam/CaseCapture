@@ -10,7 +10,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Copy } from 'lucide-react';
-import { pathLabel, rootOf } from '@casecapture/shared';
+import { ancestorsOf, pathLabel, rootOf, segmentLabel } from '@casecapture/shared';
 import { useEditor } from '@/app/stores';
 import { trackClinicalWidget } from '@/features/sync/caseEvents';
 import { Button, Segmented } from '@/ui/primitives';
@@ -34,6 +34,7 @@ import { DENTITIONS, toothText, type Dentition } from './teeth/numbering';
 import { useToothTree } from './teeth/options.store';
 import { planChartContext } from './teeth/planContext';
 import type { PickerSuggestion } from './teeth/OptionPicker';
+import { BRIDGE_PARTS } from './teeth/groups';
 import { suggestPlan } from './teeth/smartSuggest';
 import { recordUse } from './teeth/usage';
 import {
@@ -142,15 +143,21 @@ export function ToothPlanChart({ value, onChange, specialty, stateExtra }: Widge
     return (plan.teeth[targets[0]]?.plan ?? []).filter((id) => targets.every((f) => plan.teeth[f]?.plan.includes(id)));
   }, [targets, plan]);
   /** "Suggested for this tooth": what the findings recorded on the selected teeth lead to (only what fits every selected tooth). */
-  const suggestions = useMemo<PickerSuggestion[]>(
-    () =>
-      suggestPlan({ teeth: targets.map((f) => findings?.teeth[f]?.status ?? []), tree, held: heldByAll }).map((s) => ({
-        id: s.id,
-        reason: pathLabel(tree.findings, findings?.labels, s.because, lang),
-        ...(s.newBridge ? { label: t('toothOptions.bridge.newBridge') } : {}),
-      })),
-    [targets, findings, tree, heldByAll, lang, t],
-  );
+  const suggestions = useMemo<PickerSuggestion[]>(() => {
+    /** A bridge part that is not "New bridge" reads "Bridge · pontic" (plus its kinds), not the bare "Bridge pontic". */
+    const bridgeLabel = (id: string) => {
+      const root = rootOf(id);
+      if (root !== BRIDGE_PARTS.plan.abutment && root !== BRIDGE_PARTS.plan.pontic) return {};
+      const role = t(root === BRIDGE_PARTS.plan.abutment ? 'toothOptions.bridge.abutmentShort' : 'toothOptions.bridge.ponticShort');
+      const kinds = ancestorsOf(id).slice(1).map((k) => segmentLabel(tree.plan, plan.labels, k, lang));
+      return { label: [t('toothOptions.bridge.name'), role, ...kinds].join(' · ') };
+    };
+    return suggestPlan({ teeth: targets.map((f) => findings?.teeth[f]?.status ?? []), tree, held: heldByAll }).map((s) => ({
+      id: s.id,
+      reason: pathLabel(tree.findings, findings?.labels, s.because, lang),
+      ...(s.newBridge ? { label: t('toothOptions.bridge.newBridge') } : bridgeLabel(s.id)),
+    }));
+  }, [targets, findings, tree, plan.labels, heldByAll, lang, t]);
   const clearSelected = () => {
     commit(targets.reduce((acc, f) => clearPlanTooth(acc, f), plan));
   };
