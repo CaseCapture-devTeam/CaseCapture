@@ -17,6 +17,7 @@ import {
 import { KV } from './bookkeeping';
 import { isPermanent, mapLimit } from './pool';
 import type { BackupProvider, RemoteCaseEntry } from './provider';
+import { clearTiny } from '@/features/photos/tiny';
 import { parseCaseBackup, parseLibraryBackup, photoSignature, type BackupPhotoMeta, type CaseBackupFile } from './serialize';
 
 /**
@@ -355,6 +356,7 @@ async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry): Promise<C
         const stand = thumbs.get(m.id) ?? null;
         if (!stand) usedStandIn = true;
         next = { ...next, blob: stand ?? deps.placeholder(), thumb: stand ?? deps.placeholder(), w: m.w, h: m.h, mime: m.mime, pending: true, driveSig: sig ?? null };
+        clearTiny(next); // the device-only copy belongs to the old thumbnail
         // The new picture comes with how it was edited and what it is made of; the old original does not belong to it (the new one arrives with the full image).
         if (m.edit) next.edit = m.edit;
         else delete next.edit;
@@ -475,6 +477,7 @@ async function repairThumbnails(deps: RestoreDeps): Promise<void> {
         .modify((r: PhotoRecord) => {
           if (!r.thumbPlaceholder) return;
           r.thumb = thumb;
+          clearTiny(r);
           if (r.pending) r.blob = thumb;
           delete r.thumbPlaceholder;
         });

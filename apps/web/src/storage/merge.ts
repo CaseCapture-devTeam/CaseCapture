@@ -1,6 +1,7 @@
 import type { CustomTemplate, KV, LearnedItem, PairItem, PhotoCorrection } from './db';
 import type { CaseRecord, PhotoRecord, Snapshot, Tombstone } from '@/domain/types';
 import { newerCharge } from '@/domain/charge';
+import { clearTiny } from '@/features/photos/tiny';
 import { mergeTeam, mergeTeamCharge } from '@/features/team/model';
 import { effectiveWidgets, sanitizeClinicalRow } from '@/features/specialties/widgets/clinicalConfig';
 import { MY_TOOTH_OPTIONS_KEY, hasMyToothOptions, parseMyToothOptions } from '@/features/specialties/widgets/toothOptionsConfig';
@@ -56,6 +57,7 @@ export function mergePhoto(existing: PhotoRecord | undefined, incoming: PhotoRec
   if (existing.pending && !incoming.pending) {
     next.blob = incoming.blob;
     next.thumb = incoming.thumb;
+    clearTiny(next); // the device-only copy belongs to the thumbnail that was just replaced
     next.w = incoming.w;
     next.h = incoming.h;
     next.mime = incoming.mime;
