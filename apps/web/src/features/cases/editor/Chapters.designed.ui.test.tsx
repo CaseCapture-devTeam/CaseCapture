@@ -273,6 +273,8 @@ describe('the Plan chapter, designed', () => {
     await mount(<PlanChapter />);
     const row = (n: string) => $$('[data-problem-row]').find((r) => clean(r.textContent).includes(n))!;
     expect(clean(row('Caries').querySelector('[data-problem-teeth]')!.textContent)).toBe('16');
+    // the badge says the teeth: the words do not repeat them
+    expect(clean(row('Caries').textContent)).not.toMatch(/deep: 16/);
     expect(row('Caries').querySelector('[data-treatments]')!.textContent).toContain('Root canal');
     expect(row('Missing').getAttribute('data-status')).toBe('none');
     expect(row('Missing').className).toContain('bg-warn-soft');

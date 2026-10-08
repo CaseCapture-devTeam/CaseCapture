@@ -157,7 +157,7 @@ function ProblemRow({ row, badge, numbered, chart, asked, onAsk }: { row: Covera
   const { t } = useTranslation();
   const open = row.status === 'none' || row.status === 'partly';
   // the badge already says which teeth: the words keep only the problem ("Caries · deep: 16, 26" reads "Caries · deep")
-  const label = row.status ? row.text.replace(/:s[^:]*$/, '') : row.text;
+  const label = row.status ? row.text.replace(/:\s[^:]*$/, '') : row.text;
   return (
     <li data-problem-row={row.id} data-status={row.status ?? 'no-teeth'} className={cx('flex flex-col gap-2 rounded-xl border p-3', open ? 'border-warn/40 bg-warn-soft' : 'border-line bg-surface')}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
