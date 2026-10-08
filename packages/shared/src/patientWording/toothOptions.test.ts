@@ -6,9 +6,9 @@ const ANY_LATIN = /[A-Za-z]/;
 describe('plainToothOption (the friendly line of a built-in root)', () => {
   const sides = ['findings', 'plan'] as const;
 
-  it('has 13 findings and 21 planned items', () => {
-    expect(TOOTH_OPTION_WORDING_IDS.findings).toHaveLength(13);
-    expect(TOOTH_OPTION_WORDING_IDS.plan).toHaveLength(21);
+  it('has 24 findings and 30 planned items', () => {
+    expect(TOOTH_OPTION_WORDING_IDS.findings).toHaveLength(24);
+    expect(TOOTH_OPTION_WORDING_IDS.plan).toHaveLength(30);
   });
 
   it.each(sides)('every %s line is short, plain and written in both languages', (side) => {

@@ -521,6 +521,54 @@ function mergeList(base: readonly ToothOption[] | undefined, patches: readonly T
 }
 
 /**
+ * A tree published BEFORE the app gained new built-in options lacks them. `mergeTrees` would still add them, but a list that does not name every
+ * built-in option no longer decides the ORDER (it reads as a partial list), so the owner's own order and his own options would fall behind the new
+ * ones. This hands the missing built-ins to the merge as part of the tree: a missing root goes just before "other" (the last root), a missing
+ * sub-option at the end of its parent's list, each exactly as the app ships it. Returns the same tree when nothing is missing. Never throws.
+ */
+function fillList(list: readonly ToothOption[], builtin: readonly ToothOption[], root: boolean): ToothOption[] {
+  if (!Array.isArray(list)) return [...builtin];
+  const have = new Set(list.map((n) => n?.id));
+  const out = list.map((n) => {
+    const b = builtin.find((x) => x.id === n?.id);
+    return b?.children && Array.isArray(n.children) ? { ...n, children: fillList(n.children, b.children, false) } : n;
+  });
+  const missing = builtin.filter((b) => !have.has(b.id));
+  if (!missing.length) return out;
+  const other = root ? out.findIndex((n) => n?.id === 'other') : -1;
+  return other >= 0 ? [...out.slice(0, other), ...missing, ...out.slice(other)] : [...out, ...missing];
+}
+export function withBuiltinsFilled(tree: ToothOptionTree, builtin: ToothOptionTree, legacyFirst?: LegacyFirst): ToothOptionTree {
+  const first = legacyFirst && isRecord(tree.firstBySpecialty) ? withoutUntouchedFirst(tree.firstBySpecialty, legacyFirst) : tree.firstBySpecialty;
+  return { ...tree, findings: fillList(tree.findings, builtin.findings, true), plan: fillList(tree.plan, builtin.plan, true), firstBySpecialty: first };
+}
+
+export type FirstLists = ToothOptionTree['firstBySpecialty'];
+export type LegacyFirst = Readonly<Record<string, { findings?: readonly string[]; plan?: readonly string[] }>>;
+
+/**
+ * The "shown first" lists of a published tree (or of a dentist's own options) without the ones nobody changed: a list for a specialty and side
+ * that is IDENTICAL (same ids, same order) to the built-in list the app shipped before (`legacy`) was never customised, so it is left out and the
+ * current built-in list shows instead. Any other list is a choice and stays; so does every list of a specialty `legacy` does not know.
+ */
+export function withoutUntouchedFirst(first: FirstLists, legacy: LegacyFirst): FirstLists {
+  const out: FirstLists = {};
+  for (const [sp, entry] of Object.entries(first)) {
+    const old = Object.hasOwn(legacy, sp) ? legacy[sp] : undefined;
+    const kept: { findings?: string[]; plan?: string[] } = {};
+    for (const side of ['findings', 'plan'] as const) {
+      const list = entry?.[side];
+      if (!list) continue;
+      const was = old?.[side];
+      const same = !!was && was.length === list.length && was.every((id, i) => id === list[i]);
+      if (!same) kept[side] = list;
+    }
+    if (kept.findings || kept.plan) out[sp] = kept;
+  }
+  return out;
+}
+
+/**
  * The base tree with an overlay on top: an option with the same id is replaced field by field (its sub-options merge the same way),
  * a new one is appended, `retired: true` hides one. Nothing is ever removed, so ids a saved chart holds stay readable.
  * `firstBySpecialty` of the overlay wins per specialty and per side. A level whose patches define (name) every option of the base (the owner's

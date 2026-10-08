@@ -231,14 +231,14 @@ describe('the Tooth chart tab of My templates', () => {
     await click(button(/^Planned treatment$/));
     expect(text()).toContain('First shown in');
     const items = () => [...host!.querySelectorAll('[data-first]')].map((e) => e.getAttribute('data-first'));
-    expect(items()).toEqual(['extraction', 'orthoMove', 'restoration', 'observe']);
+    expect(items()).toEqual(['extraction', 'orthoMove', 'restoration', 'observe', 'exposure', 'splint']);
     await click(button(/Show Orthodontic movement earlier/));
-    expect(items()).toEqual(['orthoMove', 'extraction', 'restoration', 'observe']);
-    expect(mine().firstBySpecialty.ortho!.plan).toEqual(['orthoMove', 'extraction', 'restoration', 'observe']);
+    expect(items()).toEqual(['orthoMove', 'extraction', 'restoration', 'observe', 'exposure', 'splint']);
+    expect(mine().firstBySpecialty.ortho!.plan).toEqual(['orthoMove', 'extraction', 'restoration', 'observe', 'exposure', 'splint']);
     expect(effectiveToothTree('ortho').firstBySpecialty.ortho!.plan![0]).toBe('orthoMove');
-    expect(effectiveToothTree('endo').firstBySpecialty.endo!.plan).toEqual(['rct', 'retreatment', 'postCore', 'crown', 'onlay', 'restoration', 'extraction']); // other specialties unchanged
+    expect(effectiveToothTree('endo').firstBySpecialty.endo!.plan).toEqual(['rct', 'retreatment', 'postCore', 'crown', 'onlay', 'restoration', 'extraction', 'rootResection']); // other specialties unchanged
     await click(button(/Reset to standard/));
-    expect(items()).toEqual(['extraction', 'orthoMove', 'restoration', 'observe']);
+    expect(items()).toEqual(['extraction', 'orthoMove', 'restoration', 'observe', 'exposure', 'splint']);
     expect(mine().firstBySpecialty).toEqual({});
   });
 

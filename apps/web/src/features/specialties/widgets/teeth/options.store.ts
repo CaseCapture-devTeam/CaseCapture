@@ -15,12 +15,13 @@
  * This file imports the built-in tree, so it lives in the tooth chart's own download (the first download only holds `mine.store.ts`).
  */
 import { useMemo } from 'react';
-import { mergeTrees, type ContentDoc, type ToothOptionTree } from '@casecapture/shared';
+import { mergeTrees, withoutUntouchedFirst, type ContentDoc, type ToothOptionTree } from '@casecapture/shared';
 import type { CaseRecord } from '@/domain/types';
 import { useContent } from '@/features/content/store';
 import { standardToothTree } from '@/features/content/merge';
 import { isMyToothOptionsEmpty, overlayOf, type MyToothOptions } from '../toothOptionsConfig';
 import { BUILTIN_TREE } from './builtinTree';
+import { LEGACY_FIRST_BY_SPECIALTY } from './builtinLegacy';
 import { useToothOptions } from './mine.store';
 
 export { useToothOptions } from './mine.store';
@@ -40,7 +41,8 @@ export function effectiveTreeOf(doc: ContentDoc | null | undefined, mine: MyToot
   let tree = per.get(mine);
   if (!tree) {
     const overlay = overlayOf(mine);
-    tree = overlay ? mergeTrees(std, overlay) : std;
+    // a "shown first" list the dentist saved that is still the old built-in one was never a choice: the current built-in list shows
+    tree = overlay ? mergeTrees(std, overlay.firstBySpecialty ? { ...overlay, firstBySpecialty: withoutUntouchedFirst(overlay.firstBySpecialty, LEGACY_FIRST_BY_SPECIALTY) } : overlay) : std;
     per.set(mine, tree);
   }
   return tree;

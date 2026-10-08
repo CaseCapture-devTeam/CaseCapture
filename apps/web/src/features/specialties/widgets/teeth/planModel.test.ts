@@ -26,7 +26,8 @@ describe('planned treatment data', () => {
   it('has the fixed item ids, each with a name and a short name in both languages', () => {
     expect(PLAN_ITEM_IDS).toEqual([
       'extraction', 'restoration', 'rct', 'retreatment', 'postCore', 'crown', 'onlay', 'veneer', 'bridgeAbutment', 'bridgePontic', 'implant',
-      'scaling', 'perioSurgery', 'orthoMove', 'whitening', 'sealant', 'pulpotomy', 'ssc', 'spaceMaintainer', 'observe', 'other',
+      'scaling', 'perioSurgery', 'orthoMove', 'whitening', 'sealant', 'pulpotomy', 'ssc', 'spaceMaintainer', 'observe',
+      'rootResection', 'splint', 'occlusalAdjust', 'denture', 'exposure', 'lesionSurgery', 'replant', 'fluoride', 'recontour', 'other',
     ]);
     expect(PLAN_ITEMS.map((i) => i.id)).toEqual([...PLAN_ITEM_IDS]);
     for (const i of PLAN_ITEMS) expect(i.label.en && i.label.ar && i.short.en && i.short.ar).toBeTruthy();

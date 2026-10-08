@@ -1,5 +1,5 @@
 /**
- * PATIENT WORDING for the tooth charts: one short, friendly line for every ROOT of the two built-in option trees (13 findings and 21 planned items),
+ * PATIENT WORDING for the tooth charts: one short, friendly line for every ROOT of the two built-in option trees (the first 13 findings and 21 planned items, then the ones added later),
  * in English and Arabic, shown on the patient's "Your teeth" section. A branch ("Extraction · surgical · with cyst") has no line of its own: the page
  * prints the root's friendly line and the branch's own words after it. An option the dentist made themself has no line either: the page then prints
  * its own name as the dentist typed it.
@@ -29,6 +29,17 @@ const FINDINGS: Readonly<Record<string, PlainWords>> = {
   extraction: w('A tooth that is planned to be removed', 'سن مقرر خلعه'),
   mobile: w('A tooth that is a little loose', 'سن فيه بعض الارتخاء'),
   fractured: w('A tooth with a crack or a break', 'سن فيه شرخ أو كسر'),
+  pulp: w('The nerve inside the tooth is inflamed', 'العصب داخل السن ملتهب'),
+  periodontal: w('The gum and bone around the tooth need care', 'اللثة والعظم حول السن يحتاجان إلى عناية'),
+  recession: w('The gum has moved back from the tooth', 'اللثة ابتعدت قليلًا عن السن'),
+  wear: w('The surface of the tooth has worn down', 'سطح السن تآكل'),
+  discoloured: w('The colour of the tooth is different', 'لون السن مختلف'),
+  enamelDefect: w('The outer layer of the tooth is weaker', 'الطبقة الخارجية للسن أضعف'),
+  malposition: w('The tooth is not in its best position', 'السن ليس في أفضل وضع له'),
+  developmental: w('The tooth grew a little differently', 'نما السن بشكل مختلف قليلًا'),
+  trauma: w('The tooth had a knock', 'السن تعرّض لضربة'),
+  appliance: w('A dental appliance is fixed on the tooth', 'جهاز سني مثبّت على السن'),
+  sensitive: w('The tooth is sensitive', 'السن حسّاس'),
   other: w('Something we noted on this tooth', 'ملاحظة على هذا السن'),
 };
 
@@ -54,6 +65,15 @@ const PLAN: Readonly<Record<string, PlainWords>> = {
   ssc: w('A strong metal cap for a baby tooth', 'تاج معدني قوي للسن اللبني'),
   spaceMaintainer: w('A small device that keeps room for the adult tooth', 'جهاز صغير يحفظ مكان السن الدائم'),
   observe: w('We will keep an eye on this tooth', 'سنتابع هذا السن'),
+  rootResection: w('Removing one root, or half of the tooth, to keep the rest', 'إزالة جذر أو نصف السن للحفاظ على الباقي'),
+  splint: w('Joining the tooth to its neighbours to steady it', 'ربط السن بالأسنان المجاورة لتثبيته'),
+  occlusalAdjust: w('Gently smoothing the bite so it feels comfortable', 'تهذيب العضّة بلطف لتصبح مريحة'),
+  denture: w('A tooth that is part of a removable denture', 'سن ضمن طقم أسنان متحرك'),
+  exposure: w('A small gum procedure to uncover the tooth', 'إجراء بسيط في اللثة لكشف السن'),
+  lesionSurgery: w('A small operation to treat a cyst or swelling', 'عملية صغيرة لعلاج كيس أو تورم'),
+  replant: w('Putting the tooth back, or moving it to a new place', 'إعادة السن إلى مكانه أو نقله إلى مكان جديد'),
+  fluoride: w('Fluoride to make the tooth stronger', 'فلورايد لتقوية السن'),
+  recontour: w('Gently reshaping the tooth', 'إعادة تشكيل السن بلطف'),
   other: w('Another treatment we noted for this tooth', 'علاج آخر سُجّل لهذا السن'),
 };
 

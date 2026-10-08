@@ -4,9 +4,12 @@
  * BEFORE the geometry was shared (files under `__snapshots__/`). If one of them differs, the picture changed.
  */
 import { describe, expect, it } from 'vitest';
-import { TOOTH_STATUS_IDS, type ToothChartData, type ToothStatusId } from './model';
+import type { ToothChartData, ToothStatusId } from './model';
 import { NUMBERING_SYSTEMS, PERMANENT_FDI, PRIMARY_FDI, type Dentition, type NumberingSystem } from './numbering';
 import { toothChartSvg } from './printSvg';
+
+/** The 13 statuses of the first release, in their first order: the snapshots below were taken with them, so later statuses are not added here (their pictures are tested in newRoots.test.ts). */
+const TOOTH_STATUS_IDS: readonly ToothStatusId[] = ['missing', 'caries', 'restoration', 'rct', 'crown', 'abutment', 'pontic', 'implant', 'impacted', 'extraction', 'mobile', 'fractured', 'other'];
 
 /** Every status appears somewhere, some teeth carry several, notes on "other", every tooth type and both arches. */
 function richChart(system: NumberingSystem, dentition: Dentition): ToothChartData {

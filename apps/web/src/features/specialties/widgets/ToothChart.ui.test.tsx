@@ -22,6 +22,7 @@ const teeth = () => $$<SVGGElement>('[data-fdi]');
 /** The pop-up (a popover on wide screens) and what is inside it. */
 const popup = () => $('[data-tooth-popup]');
 const panel = () => $('[data-chart-panel]')!;
+const optOf = (id: string, within: ParentNode) => $<HTMLButtonElement>(`[data-option="${id}"]`, within);
 const heading = () => ($('[data-tooth-popup] h2') ?? $('[role="dialog"] h2'))?.textContent ?? null;
 const pressed = () => teeth().filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.fdi);
 const quick = (name: string) => button(name, $('[data-quick-select]')!)!;
@@ -112,11 +113,23 @@ describe('tooth chart', () => {
     expect(tooth('16').getAttribute('aria-label')).toBe('Tooth 16: crown');
   });
 
-  it('offers every finding of the fixed list and a note for "other"', () => {
+  it('offers the specialty’s findings first, every other finding behind "More findings", and a note for "other"', () => {
     mount(<Harness />);
     click(tooth('26'));
-    const names = $$('button[aria-pressed]', panel()).map((b) => b.textContent!.trim());
-    expect(names).toEqual(['Missing', 'Caries', 'Restoration / filling', 'Root canal treated', 'Crown', 'Bridge abutment', 'Bridge pontic', 'Implant', 'Impacted', 'Extraction planned', 'Mobile', 'Fractured', 'Other (note)']);
+    const names = () => $$('[data-option]', panel()).map((b) => b.dataset.option);
+    expect(names()).toEqual(['pulp', 'caries', 'restoration', 'rct', 'crown', 'fractured', 'trauma', 'missing', 'other']);
+    expect(optOf('pulp', panel())!.textContent).toContain('Pulp / periapical disease');
+    expect(button('More findings', panel())!.getAttribute('aria-expanded')).toBe('false');
+    expect(optOf('implant', panel())).toBeNull();
+    click(button('More findings', panel()));
+    expect(button('Fewer findings', panel())!.getAttribute('aria-expanded')).toBe('true');
+    // all 24 are there once it is open: the 8 first, the 15 others, and "Other" alone on the last row
+    expect(names()).toHaveLength(24);
+    expect(names().slice(0, 8)).toEqual(['pulp', 'caries', 'restoration', 'rct', 'crown', 'fractured', 'trauma', 'missing']);
+    expect(names().slice(8, 11)).toEqual(['abutment', 'pontic', 'implant']);
+    expect(names().at(-1)).toBe('other');
+    click(button('Fewer findings', panel()));
+    expect(optOf('implant', panel())).toBeNull();
     expect($('input', panel())).toBeNull();
     click(button('Other (note)', panel()));
     expect($('input', panel())).toBeTruthy();
@@ -510,7 +523,7 @@ describe('tooth chart', () => {
 
   it('on a phone the choices open in a bottom sheet with the same heading and options', () => {
     media(() => false); // narrower than 640 px
-    mount(<Harness />);
+    mount(<Harness specialty="implant" />);
     click(tooth('36'));
     const sheet = $('[role="dialog"]')!;
     expect(popup()).toBeNull(); // no popover
@@ -814,7 +827,7 @@ describe('tooth chart: branches of an option', () => {
 
   it('the kinds open in the panel on a phone too, with a Back button to the list', () => {
     media(() => false);
-    mount(<Harness />);
+    mount(<Harness specialty="surgery" />);
     click(tooth('36'));
     const sheet = panel();
     click(opt('extraction', sheet));
@@ -831,7 +844,7 @@ describe('tooth chart: branches of an option', () => {
   });
 
   it('applies a kind to several teeth at once, shows it as pressed when all hold it, and "Just <root>" replaces it', () => {
-    mount(<Harness />);
+    mount(<Harness specialty="surgery" />);
     click(tooth('16'));
     ctrl('26');
     ctrl('36');
@@ -859,9 +872,39 @@ describe('tooth chart: branches of an option', () => {
     mount(<Harness specialty="ortho" />);
     click(tooth('16'));
     const ids = $$('[data-option]', panel()).map((b) => b.dataset.option);
-    expect(ids.slice(0, 3)).toEqual(['missing', 'impacted', 'extraction']);
-    expect(ids).toHaveLength(13);
-    expect(ids.at(-1)).toBe('other');
+    expect(ids).toEqual(['malposition', 'missing', 'impacted', 'developmental', 'extraction', 'appliance', 'caries', 'restoration', 'other']);
+    click(button('More findings', panel()));
+    const all = $$('[data-option]', panel()).map((b) => b.dataset.option);
+    expect(all.slice(0, 8)).toEqual(ids.slice(0, 8));
+    expect(all).toHaveLength(24); // nothing is lost behind "More"
+    expect(all.at(-1)).toBe('other');
+  });
+
+  it('a finding that a tooth already holds is shown even when it sits behind "More findings" (and the fold stays shut on a tooth that holds none)', () => {
+    mount(<Harness initial={{ teeth: { 16: { status: ['implant'] }, 26: { status: ['caries'] } } }} />);
+    click(tooth('26'));
+    expect(optOf('implant', panel())).toBeNull();
+    expect(button('More findings', panel())).toBeTruthy();
+    click(tooth('16'));
+    expect(button('Fewer findings', panel())).toBeTruthy(); // opened by itself
+    expect(optOf('implant', panel())!.getAttribute('aria-pressed')).toBe('true');
+    // a new finding from behind the fold: choose it, and the picture and the chart follow
+    click(button('Fewer findings', panel()));
+    click(tooth('36'));
+    click(button('More findings', panel()));
+    choose('Tooth wear');
+    expect(latest!.teeth['36'].status).toEqual(['wear']);
+  });
+
+  it('lists TMD’s own findings first, and a specialty with no entry (a dentist’s own template) starts with the original twelve', () => {
+    mount(<Harness specialty="tmd" />);
+    click(tooth('16'));
+    const ids = $$('[data-option]', panel()).map((b) => b.dataset.option);
+    expect(ids).toEqual(['wear', 'fractured', 'mobile', 'missing', 'malposition', 'restoration', 'crown', 'other']);
+    unmount();
+    mount(<Harness specialty="my-own-template" />);
+    click(tooth('16'));
+    expect($$('[data-option]', panel()).map((b) => b.dataset.option)).toEqual(['missing', 'caries', 'restoration', 'rct', 'crown', 'abutment', 'pontic', 'implant', 'impacted', 'extraction', 'mobile', 'fractured', 'other']);
   });
 
   it('reads an option it does not know from the chart’s own snapshot, and lets it be removed', () => {

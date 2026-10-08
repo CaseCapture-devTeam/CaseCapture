@@ -54,7 +54,7 @@ afterEach(() => unmount());
 describe('option picker', () => {
   it('shows the specialty’s roots first, the rest behind "More", and "Other" last', () => {
     mount(<Harness />);
-    expect($$('[data-option]').map((b) => b.dataset.option)).toEqual(['rct', 'retreatment', 'postCore', 'crown', 'onlay', 'restoration', 'extraction', 'other']);
+    expect($$('[data-option]').map((b) => b.dataset.option)).toEqual(['rct', 'retreatment', 'postCore', 'crown', 'onlay', 'restoration', 'extraction', 'rootResection', 'other']);
     expect(opt('whitening')).toBeNull();
     click(button('More'));
     expect(opt('whitening')).toBeTruthy();
@@ -82,7 +82,7 @@ describe('option picker', () => {
     expect(held()).toBe(''); // opening a level chooses nothing
     expect($('nav')!.textContent).toBe('Extraction');
     expect($('nav')!.getAttribute('aria-label')).toBe('Options for Extraction');
-    expect($$('[data-option]').map((b) => b.dataset.option)).toEqual(['extraction', 'extraction.surgical', 'extraction.socket', 'extraction.rootTip', 'extraction.u_mini0001']); // retired "simple" hidden
+    expect($$('[data-option]').map((b) => b.dataset.option)).toEqual(['extraction', 'extraction.surgical', 'extraction.socket', 'extraction.rootTip', 'extraction.coronectomy', 'extraction.alveoloplasty', 'extraction.u_mini0001']); // retired "simple" hidden
     expect(button('Just Extraction')).toBeTruthy();
     expect(button('Back to the list')).toBeTruthy();
     expect(document.activeElement).toBe(button('Back to the list'));

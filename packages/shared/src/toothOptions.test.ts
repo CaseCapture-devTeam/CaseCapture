@@ -22,6 +22,7 @@ import {
   toothOptionLabelsSchema,
   toothOptionTreeSchema,
   walkOrder,
+  withBuiltinsFilled,
   type ToothOption,
   type ToothOptionTree,
 } from './toothOptions.js';
@@ -267,5 +268,36 @@ describe('mergeTrees', () => {
   it('still passes the schema after a merge', () => {
     const out = mergeTrees(base, { findings: [{ id: 'u_f1234567', label: l('Own finding'), mark: { shape: 'dot' } }], plan: [{ id: 'sealant', retired: true }] });
     expect(toothOptionTreeSchema.safeParse(out).success).toBe(true);
+  });
+});
+
+describe('withBuiltinsFilled (a tree published before the app gained built-in options)', () => {
+  /** What the app ships today: the old roots, a new one before "other", and a new branch under "extraction". */
+  const builtin = (): ToothOptionTree => {
+    const t = tree();
+    const findings = [...t.findings.filter((n) => n.id !== 'other'), node('pulp', [node('pulp.necrosis')], { mark: { shape: 'triangle', color: 'red' } }), ...t.findings.filter((n) => n.id === 'other')];
+    const plan = t.plan.map((n) => (n.id === 'extraction' ? { ...n, children: [...n.children!, node('extraction.coronectomy')] } : n));
+    return { ...t, findings, plan };
+  };
+
+  it('puts a missing root just before "other" and a missing branch at the end of its parent, and keeps the old tree’s own order and options', () => {
+    const old = tree();
+    old.findings.splice(0, 0, node('u_ab12cd34')); // the owner's own option, first
+    old.findings.reverse(); // and his own order
+    const filled = withBuiltinsFilled(old, builtin());
+    const ids = filled.findings.map((n) => n.id);
+    expect(ids.indexOf('pulp')).toBe(ids.indexOf('other') - 1);
+    expect(ids.filter((i) => i !== 'pulp')).toEqual(old.findings.map((n) => n.id));
+    expect(filled.plan.find((n) => n.id === 'extraction')!.children!.map((c) => c.id)).toEqual(['extraction.surgical', 'extraction.simple', 'extraction.coronectomy']);
+    // merged over the built-in tree, the owner's order wins and the new options are there
+    const out = mergeTrees(builtin(), filled);
+    expect(out.findings.map((n) => n.id)).toEqual(ids);
+    expect(toothOptionTreeSchema.safeParse(out).success).toBe(true);
+  });
+
+  it('changes nothing for a tree that already has everything, and never throws on junk', () => {
+    const b = builtin();
+    expect(withBuiltinsFilled(b, b)).toEqual(b);
+    expect(() => withBuiltinsFilled({ v: 1, findings: 'x', plan: [null, 5, { id: 'extraction', children: 'y' }], firstBySpecialty: {} } as unknown as ToothOptionTree, b)).not.toThrow();
   });
 });
