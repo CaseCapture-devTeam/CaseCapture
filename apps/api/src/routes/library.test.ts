@@ -304,6 +304,22 @@ describe('the library in the preferences answer and the pulse', () => {
   });
 });
 
+describe('the team-tour preference', () => {
+  it('teamTour is stored and answered like any other key, with its shape checked', async () => {
+    const ctx = await createTestContext();
+    const u = await makeUser(ctx);
+    const send = (changes: unknown[]) => api(ctx, u.token, '/v1/me/prefs', { method: 'PUT', body: { changes } });
+    const value = { colleague: '2026-10-08T10:00:00.000Z', lead: '2026-10-09T10:00:00.000Z' };
+    const ok = await send([{ key: 'teamTour', value }]);
+    expect(ok.status).toBe(200);
+    expect((await json(ok)).prefs.teamTour).toEqual({ value, at: ctx.now() });
+    for (const bad of [{ key: 'teamTour', value: { colleague: 'today' } }, { key: 'teamTour', value: { viewer: value.lead } }, { key: 'teamTour', value: null }, { key: 'teamTour', value: '2026-10-08T10:00:00.000Z' }]) {
+      expect([JSON.stringify(bad), (await send([bad])).status]).toEqual([JSON.stringify(bad), 422]);
+    }
+    await ctx.close();
+  });
+});
+
 describe('the two new preference keys', () => {
   it('theme and profilePromptAt are stored and answered like any other key, with their shapes checked', async () => {
     const ctx = await createTestContext();

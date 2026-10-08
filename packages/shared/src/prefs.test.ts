@@ -36,11 +36,15 @@ const CASES: Record<PrefKey, { good: unknown[]; bad: unknown[] }> = {
   toothNumbering: { good: ['FDI', 'Universal', 'Palmer'], bad: ['fdi', 'ISO', '', null, 11] },
   theme: { good: ['light', 'dark', 'system'], bad: ['Dark', 'auto', '', null, true, 1] },
   profilePromptAt: { good: [0, 1_700_000_000_000], bad: [-1, 1.5, '0', null, true, undefined] },
+  teamTour: {
+    good: [{}, { colleague: '2026-10-08T10:00:00.000Z' }, { lead: '2026-10-08T10:00:00Z' }, { colleague: '2026-10-08T10:00:00.000Z', lead: '2026-10-09T10:00:00.000Z' }],
+    bad: [null, undefined, true, 5, 'x', [], { colleague: 'yesterday' }, { colleague: 5 }, { colleague: '2026-10-08' }, { colleague: '2026-10-08T10:00:00+02:00' }, { viewer: '2026-10-08T10:00:00.000Z' }, { colleague: 'x'.repeat(41) }, { lead: null }],
+  },
 };
 
 describe('the preference allow-list', () => {
-  it('lists exactly the fifteen keys', () => {
-    expect([...PREF_KEYS].sort()).toEqual(['clinic', 'clinicWhatsApp', 'defaultFormats', 'defaultSpecialty', 'doctor', 'driveExportFormats', 'driveSaveExports', 'driveSyncMode', 'lang', 'onboarded', 'profilePromptAt', 'recentSpecialties', 'showMadeWith', 'theme', 'toothNumbering']);
+  it('lists exactly the sixteen keys', () => {
+    expect([...PREF_KEYS].sort()).toEqual(['clinic', 'clinicWhatsApp', 'defaultFormats', 'defaultSpecialty', 'doctor', 'driveExportFormats', 'driveSaveExports', 'driveSyncMode', 'lang', 'onboarded', 'profilePromptAt', 'recentSpecialties', 'showMadeWith', 'teamTour', 'theme', 'toothNumbering']);
     expect(Object.keys(CASES).sort()).toEqual([...PREF_KEYS].sort());
     for (const key of PREF_KEYS) expect(isPrefKey(key)).toBe(true);
     for (const key of ['logoDataUrl', 'password', '__proto__', 'constructor', 'toString', '']) expect(isPrefKey(key), key).toBe(false);
@@ -181,6 +185,15 @@ describe('PrefsAnswer', () => {
     expect(prefsAnswerSchema.safeParse({ prefs: { theme: { value: 'blue', at: 5 } }, logo: null, serverTime: 1 }).success).toBe(false);
     expect(prefsChangeSchema.safeParse({ key: 'profilePromptAt', value: 5 }).success).toBe(true);
     expect(prefsChangeSchema.safeParse({ key: 'profilePromptAt', value: -5 }).success).toBe(false);
+  });
+
+  it('carries teamTour like any other key, and the answer refuses a teamTour of the wrong shape', () => {
+    const value = { colleague: '2026-10-08T10:00:00.000Z' };
+    expect(prefsAnswerSchema.safeParse({ prefs: { teamTour: { value, at: 6 } }, logo: null, serverTime: 1 }).success).toBe(true);
+    expect(prefsAnswerSchema.safeParse({ prefs: { teamTour: { value: { colleague: 'soon' }, at: 6 } }, logo: null, serverTime: 1 }).success).toBe(false);
+    expect(prefsChangeSchema.safeParse({ key: 'teamTour', value }).success).toBe(true);
+    expect(prefsChangeSchema.safeParse({ key: 'teamTour', value: { colleague: 5 } }).success).toBe(false);
+    expect(prefsChangeSchema.safeParse({ key: 'teamTour', value: { other: value.colleague } }).success).toBe(false);
   });
 
   it('refuses wrong value shapes and a malformed logo fingerprint', () => {

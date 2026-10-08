@@ -19,7 +19,7 @@ import {
  *
  * Words used here:
  *  - local: what THIS device holds right now for each preference. A key that is missing means "the dentist never chose it here"
- *    (language, theme, tooth numbering and profilePromptAt work like this; the other keys always have a value, the app's default until changed).
+ *    (language, theme, tooth numbering, profilePromptAt and teamTour work like this; the other keys always have a value, the app's default until changed).
  *  - meta: this device's notes (`mirror.meta`): per key, the server's change time it last agreed with (`at`) and, while a local change has not
  *    reached the server yet, when it was made (`dirtySince`, this device's clock; only ever used as a DURATION so a wrong clock cannot win).
  *  - server: the rows the server answered.

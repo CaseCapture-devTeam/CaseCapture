@@ -194,6 +194,27 @@ describe('account preferences outside the settings store', () => {
     expect(api.put.mock.calls[0]![0]).toEqual([expect.objectContaining({ key: 'profilePromptAt', value: 1234 })]);
   });
 
+  it('teamTour (an object) is saved on the device and sent as it is, and an invalid one from the account is ignored', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await startPrefs(userId);
+    const seen = { colleague: '2026-10-08T10:00:00.000Z' };
+    await setAccountPref('teamTour', seen);
+    expect(await getAccountPref('teamTour')).toEqual(seen);
+    await vi.advanceTimersByTimeAsync(PUSH_DEBOUNCE_MS + 100);
+    await vi.waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
+    expect(api.put.mock.calls[0]![0]).toEqual([expect.objectContaining({ key: 'teamTour', value: seen })]);
+  });
+
+  it('a teamTour from the account is stored without being sent back; one of the wrong shape is ignored', async () => {
+    api.get.mockResolvedValue(answer({ teamTour: { value: { lead: '2026-10-09T08:00:00.000Z' }, at: 500 } }));
+    await startPrefs(userId);
+    expect(await getAccountPref('teamTour')).toEqual({ lead: '2026-10-09T08:00:00.000Z' });
+    await tick(60);
+    expect(api.put).not.toHaveBeenCalled();
+    await kvSet('pref.teamTour', { colleague: 'whenever' });
+    expect(await getAccountPref('teamTour')).toBeUndefined();
+  });
+
   it('tooth numbering works the same way', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     await startPrefs(userId);

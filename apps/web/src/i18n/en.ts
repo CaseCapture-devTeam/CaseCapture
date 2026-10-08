@@ -18,6 +18,7 @@ import { rewardsI18n } from '@/features/hero/i18n';
 import { shareI18n } from '@/features/share/i18n';
 import { patientPageI18n } from '@/features/patientPage/i18n';
 import { teamI18n } from '@/features/team/i18n';
+import { teamTourI18n } from '@/features/team/tour/i18n';
 
 const en = {
   app: { name: 'CaseCapture', tagline: 'Dental case presentations' },
@@ -548,6 +549,7 @@ const en = {
   share: shareI18n.en,
   patientPage: patientPageI18n.en,
   team: teamI18n.en,
+  teamTour: teamTourI18n.en,
   sync: {
     title: 'Sync status',
     synced: 'All synced', waiting: '{{count}} waiting', syncing: 'Syncing…', offline: 'Offline', paused: 'Paused', backupIssue: 'Backup issue',
