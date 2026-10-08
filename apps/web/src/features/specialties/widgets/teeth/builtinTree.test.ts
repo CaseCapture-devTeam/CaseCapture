@@ -71,7 +71,7 @@ const NEW_PLAN: Record<string, [string, string, string, string, ToothMark]> = {
   denture: ['Removable denture tooth', 'سن في طقم متحرك', 'Denture', 'طقم متحرك', { badge: 'RD' }],
   exposure: ['Surgical exposure', 'كشف جراحي', 'Exposure', 'كشف جراحي', { shape: 'triangle' }],
   lesionSurgery: ['Cyst / lesion surgery', 'جراحة كيس أو آفة', 'Lesion surgery', 'جراحة آفة', { shape: 'hatch' }],
-  replant: ['Replantation / transplantation', 'إعادة زرع أو نقل سن', 'Replantation', 'إعادة زرع', { badge: 'RP' }],
+  replant: ['Replantation / transplantation', 'إعادة زرع أو نقل سن', 'Replant / transplant', 'زرع أو نقل سن', { badge: 'RP' }],
   fluoride: ['Fluoride / preventive', 'فلورايد أو وقاية', 'Preventive', 'وقاية', { badge: 'F' }],
   recontour: ['Recontouring', 'إعادة تشكيل السن', 'Recontouring', 'إعادة تشكيل', { shape: 'diamond' }],
 };

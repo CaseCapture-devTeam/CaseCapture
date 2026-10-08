@@ -163,7 +163,7 @@ export const PLAN_ITEMS: readonly PlanItemDef[] = [
   { id: 'denture', label: both('Removable denture tooth', 'سن في طقم متحرك'), short: both('Denture', 'طقم متحرك'), mark: { badge: 'RD' } },
   { id: 'exposure', label: both('Surgical exposure', 'كشف جراحي'), short: both('Exposure', 'كشف جراحي'), mark: { shape: 'triangle' } },
   { id: 'lesionSurgery', label: both('Cyst / lesion surgery', 'جراحة كيس أو آفة'), short: both('Lesion surgery', 'جراحة آفة'), mark: { shape: 'hatch' } },
-  { id: 'replant', label: both('Replantation / transplantation', 'إعادة زرع أو نقل سن'), short: both('Replantation', 'إعادة زرع'), mark: { badge: 'RP' } },
+  { id: 'replant', label: both('Replantation / transplantation', 'إعادة زرع أو نقل سن'), short: both('Replant / transplant', 'زرع أو نقل سن'), mark: { badge: 'RP' } },
   { id: 'fluoride', label: both('Fluoride / preventive', 'فلورايد أو وقاية'), short: both('Preventive', 'وقاية'), mark: { badge: 'F' } },
   { id: 'recontour', label: both('Recontouring', 'إعادة تشكيل السن'), short: both('Recontouring', 'إعادة تشكيل'), mark: { shape: 'diamond' } },
   { id: 'other', label: both('Other (note)', 'أخرى (ملاحظة)'), short: both('Other', 'أخرى') },
