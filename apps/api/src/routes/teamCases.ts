@@ -19,12 +19,16 @@ import {
   putTeamAccountBodySchema,
   putTeamBoxesBodySchema,
   putTeamDeviceBodySchema,
+  teamEmailInviteBodySchema,
+  teamSuggestionBodySchema,
+  teamTurnBodySchema,
   type AcceptTeamInviteResponse,
   type AddTeamBlobResponse,
   type AddTeamMemberResponse,
   type AppendTeamEntryResponse,
   type CreateTeamCaseResponse,
   type CreateTeamInviteResponse,
+  type DeclineTeamSuggestionResponse,
   type DeleteTeamBlobsResponse,
   type DeleteTeamCaseResponse,
   type ListTeamCasesResponse,
@@ -35,7 +39,11 @@ import {
   type PutTeamBoxesResponse,
   type PutTeamDeviceResponse,
   type RemoveTeamMemberResponse,
+  type RevokeTeamEmailInviteResponse,
   type TeamAccountResponse,
+  type TeamEmailInviteResponse,
+  type TeamSuggestionResponse,
+  type TeamTurnResponse,
   type RevokeTeamInviteResponse,
 } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
@@ -69,6 +77,8 @@ import {
   revokeTeamInvite,
   stopTeamCase,
 } from '../services/teamCases.js';
+import { createTeamEmailInvite, createTeamSuggestion, declineTeamSuggestion, revokeTeamEmailInvite, turnTeamCase } from '../services/teamNetwork.js';
+import { sendTeamMails } from '../services/teamMail.js';
 import { parseQuery } from './adminHelpers.js';
 
 /**
@@ -101,12 +111,15 @@ async function parseTeamJson<T>(c: Context, schema: ZodType<T>): Promise<T> {
  * adds a colleague with the case key locked for each of their devices; `PUT /team-cases/:id/boxes` stores more boxes later. The list and open answers carry the box
  * locked for the asking device (the `X-Team-Device` header). A box is ciphertext the server cannot open.
  *
+ * The team as a network (round 7, services/teamNetwork.ts): `POST /team-cases/:id/turn` ("it is your turn": bell + at most one e-mail per case per day), `POST|decline /suggestions` (a colleague
+ * suggests, the lead decides), `POST|DELETE /email-invites` (invite a dentist by e-mail, with or without an account; always the same answer). E-mails are sent AFTER the batch and never fail the request.
+ *
  * The account lock (one key pair per account, its private half locked with the dentist's password): `GET|PUT /me/team-account`. Its public half is also the
  * `team_devices` row of the reserved id `TEAM_ACCOUNT_DEVICE_ID`, which the device routes therefore refuse (422), and a box for it is the `accountBox` of a case.
  */
 export function createTeamCaseRoutes(deps: AppDeps): Hono {
   const app = new Hono();
-  const { db, config, now, storage } = deps;
+  const { db, config, now, storage, mailer } = deps;
   const d = { db, storage };
   // Courtesy limits only (they live in one isolate): every real cap is a SQL condition inside the write batch.
   const readLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 600 });
@@ -114,10 +127,15 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
   const entryLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 600 });
   const uploadLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 150 });
   const accountLimiter = createRateLimiter({ windowMs: 60 * 60_000, max: 10 });
+  // "It is your turn" and a suggestion are small, human-paced actions; the real caps (one unread notice per colleague per hour, one e-mail per case per day, ten open suggestions) are SQL.
+  const turnLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 60 });
+  const suggestLimiter = createRateLimiter({ windowMs: 60 * 60_000, max: 30 });
   const byUser = (name: string) => (c: Context) => `${name}:${getAuth(c).userId}`;
   const reads = rateLimitMiddleware(readLimiter, now, byUser('team-read'));
   const writes = rateLimitMiddleware(writeLimiter, now, byUser('team-write'));
   const accountWrites = rateLimitMiddleware(accountLimiter, now, byUser('team-account'));
+  const turns = rateLimitMiddleware(turnLimiter, now, byUser('team-turn'));
+  const suggests = rateLimitMiddleware(suggestLimiter, now, byUser('team-suggest'));
 
   // The app's general error handler logs the whole error, and a database error quotes the statement WITH its values (a ciphertext, a teaser). Nothing
   // of a team request may reach a log, so these routes answer their own errors and log only the kind of failure.
@@ -349,6 +367,52 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
   app.put('/me/team-account', writes, accountWrites, async (c) => {
     const body = await parseTeamJson(c, putTeamAccountBodySchema);
     const out: TeamAccountResponse = { lock: await putTeamAccount(db, getAuth(c).userId, body, now()) };
+    return c.json(out);
+  });
+
+  // 23. "it is their turn" (any active member or the lead): a bell notice per colleague (one unread per case per hour) and at most one e-mail per case per day.
+  app.post('/team-cases/:id/turn', turns, async (c) => {
+    const id = idOf(c);
+    const body = await parseTeamJson(c, teamTurnBodySchema);
+    const out = await turnTeamCase(db, getAuth(c).userId, id, body.userIds, now());
+    await sendTeamMails(mailer, config.APP_URL, out.mails);
+    const answer: TeamTurnResponse = { notified: out.notified };
+    return c.json(answer);
+  });
+
+  // 24. suggest a colleague (an active member who is not the lead): the lead decides.
+  app.post('/team-cases/:id/suggestions', suggests, async (c) => {
+    const id = idOf(c);
+    const body = await parseTeamJson(c, teamSuggestionBodySchema);
+    const out: TeamSuggestionResponse = await createTeamSuggestion(db, getAuth(c).userId, id, body, now());
+    return c.json(out, 201);
+  });
+
+  // 25. decline a suggestion (lead). Idempotent. (Approving is not a route: the lead adds the colleague with `suggestionId`.)
+  app.post('/team-cases/:id/suggestions/:sid/decline', writes, async (c) => {
+    const id = idOf(c);
+    const sid = c.req.param('sid');
+    if (UUID_RE.test(sid)) await declineTeamSuggestion(db, getAuth(c).userId, id, sid, now());
+    const out: DeclineTeamSuggestionResponse = { ok: true };
+    return c.json(out);
+  });
+
+  // 26. invite a dentist by e-mail (lead). ALWAYS `{ sent: true }` for a valid request: the answer never says whether the address has an account.
+  app.post('/team-cases/:id/email-invites', writes, async (c) => {
+    const id = idOf(c);
+    const body = await parseTeamJson(c, teamEmailInviteBodySchema);
+    const out = await createTeamEmailInvite(db, getAuth(c).userId, id, body, now());
+    await sendTeamMails(mailer, config.APP_URL, out.mails);
+    const answer: TeamEmailInviteResponse = { sent: true };
+    return c.json(answer);
+  });
+
+  // 27. revoke an invitation sent by e-mail (lead). Idempotent.
+  app.delete('/team-cases/:id/email-invites/:iid', writes, async (c) => {
+    const id = idOf(c);
+    const iid = c.req.param('iid');
+    if (UUID_RE.test(iid)) await revokeTeamEmailInvite(db, getAuth(c).userId, id, iid, now());
+    const out: RevokeTeamEmailInviteResponse = { ok: true };
     return c.json(out);
   });
 

@@ -88,6 +88,22 @@ describe('the cron entry', () => {
       expect(ctx.storage.files.size).toBe(1); // the live case's body
     });
 
+    it('prunes the e-mail guard rows older than a week and revokes invitations by e-mail that ran out (also with no file store), leaving the rest', async () => {
+      const c = await startCase(ctx);
+      await ctx.db.run(sql`insert into team_mail_log (user_key, team_case_id, day, created_at) values ('old', ${c.id}, '2026-01-01', ${ctx.now() - 8 * DAY}), ('new', ${c.id}, '2026-01-02', ${ctx.now() - 6 * DAY})`);
+      await ctx.db.run(sql`insert into team_email_invites (id, team_case_id, email, role, by_user_id, created_at, expires_at) values
+        ('11111111-1111-4111-8111-111111111111', ${c.id}, 'ran-out@example.com', 'viewer', ${c.lead.id}, ${ctx.now() - 15 * DAY}, ${ctx.now() - DAY}),
+        ('22222222-2222-4222-8222-222222222222', ${c.id}, 'live@example.com', 'viewer', ${c.lead.id}, ${ctx.now()}, ${ctx.now() + DAY})`);
+      vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      handleScheduled(deps, cronCtx, ctx.now());
+      await Promise.all(waiting);
+      expect(await ctx.db.all(sql`select user_key from team_mail_log`)).toEqual([{ user_key: 'new' }]);
+      expect(await ctx.db.all(sql`select email, revoked_at from team_email_invites order by email`)).toEqual([
+        { email: 'live@example.com', revoked_at: null },
+        { email: 'ran-out@example.com', revoked_at: ctx.now() },
+      ]);
+    });
+
     it('a failing clean-up is only logged and cannot stop the digest (and the other way round)', async () => {
       const owner = await makeUser(ctx, 'owner');
       const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);

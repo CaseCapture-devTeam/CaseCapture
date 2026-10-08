@@ -40,6 +40,7 @@ import { createSessionFamily, rotateSession, revokeSessionByToken, revokeAllForU
 import { createPasswordReset, consumePasswordReset } from '../services/passwordResets.js';
 import { createEmailVerification, consumeEmailVerification } from '../services/emailVerifications.js';
 import { linkEmail } from '../services/mailer.js';
+import { claimEmailInvites } from '../services/teamCases.js';
 import { logAuthEvent, requestMeta } from '../services/authEvents.js';
 import { beginTotpSetup, confirmTotpSetup, consumeRecoveryCode, isTotpEnabled, verifyLoginCode } from '../services/staffMfa.js';
 import { getRegistrationSettings } from '../services/consoleSettings.js';
@@ -324,6 +325,13 @@ export function createAuthRoutes(deps: AppDeps): Hono {
       throw new ApiError(400, 'invalid_token', 'This verification link is invalid, used, or expired.');
     }
     await markEmailVerified(db, userId, new Date(now()));
+    // A dentist who invited this address to a shared case before the account existed: the invitation becomes a membership now that the address is verified.
+    // It never fails the verification (the case list claims it again the next time it is asked for).
+    try {
+      await claimEmailInvites(db, userId, now());
+    } catch (err) {
+      console.error('[team] could not claim the invitations by e-mail:', err instanceof Error ? err.name : 'unknown error');
+    }
     return c.json({ ok: true }, 200);
   });
 
