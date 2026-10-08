@@ -29,6 +29,12 @@ export const ENTRY_MAX_CHARS = 120;
 
 export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
   {
+    id: 'in-progress-real',
+    month: '2026-10',
+    en: 'A tooth shows as in progress only after one of its steps is ticked, not just because its step is next.',
+    ar: 'يظهر السن «قيد العمل» فقط بعد إنجاز إحدى خطواته، لا لمجرد أن خطوته هي التالية.',
+  },
+  {
     id: 'steps-per-tooth-group',
     month: '2026-10',
     en: 'The same treatment on different teeth now makes separate steps, named with their teeth, for separate visits.',

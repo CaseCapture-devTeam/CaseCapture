@@ -48,11 +48,12 @@ export interface ToothJourney {
 
 /**
  * The state of a tooth from the steps about it and its plan items. `override` is the dentist's own word: `done` finishes the tooth whatever its steps
- * say; `open` keeps it from being finished (it is `now` when some step is done or being done, else `planned`).
+ * say; `open` keeps it from being finished (it is `now` when some step is done, else `planned`).
  */
 export function toothState(steps: readonly Pick<ToothStep, 'status'>[], planCount: number, override?: ToothOverride): ToothState {
   if (override === 'done') return 'done';
-  const worked = steps.some((s) => s.status === 'now' || s.status === 'done');
+  // In progress means work has really started on this tooth: one of its steps is ticked. A step that is merely the next one to do is still only planned.
+  const worked = steps.some((s) => s.status === 'done');
   if (override === 'open') return worked ? 'now' : 'planned';
   if (steps.length) {
     if (steps.every((s) => s.status === 'done')) return 'done';
