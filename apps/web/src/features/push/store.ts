@@ -25,6 +25,8 @@ export type PushState = 'unsupported' | 'needs-install' | 'off' | 'on' | 'blocke
 export const PUSH_ENABLED_KEY = 'push.enabled';
 /** How long to wait for the app's service worker to become ready before giving up (it is not running in development). */
 const READY_WAIT_MS = 5000;
+/** A tap on "Turn on" waits longer: on a first visit the app is still being saved to the phone, and that can take a minute. */
+const TURN_ON_WAIT_MS = 45_000;
 
 const appLang = (): PushLang => (i18n.language === 'ar' ? 'ar' : 'en');
 
@@ -36,12 +38,12 @@ export function baseState(): PushState {
 }
 
 /** The app's service worker registration, once it is active (waits a few seconds for it; null when there is none). */
-async function registration(): Promise<ServiceWorkerRegistration | null> {
+async function registration(waitMs = READY_WAIT_MS): Promise<ServiceWorkerRegistration | null> {
   const sw = navigator.serviceWorker;
   const existing = await sw.getRegistration().catch(() => undefined);
   if (existing?.active) return existing;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const ready = await Promise.race([sw.ready.catch(() => null), new Promise<null>((r) => (timer = setTimeout(() => r(null), READY_WAIT_MS)))]);
+  const ready = await Promise.race([sw.ready.catch(() => null), new Promise<null>((r) => (timer = setTimeout(() => r(null), waitMs)))]);
   clearTimeout(timer);
   return ready;
 }
@@ -111,8 +113,13 @@ export const usePush = create<PushStore>((set, get) => ({
         set({ state: answer === 'denied' ? 'blocked' : 'off' });
         return false;
       }
-      const reg = await registration();
-      if (!reg) throw new Error('push_no_worker');
+      const reg = await registration(TURN_ON_WAIT_MS);
+      if (!reg) {
+        // Nothing is wrong: the app has not finished settling on this phone yet. Allowed already, so the next tap asks nothing.
+        set({ state: baseState() });
+        toast(i18n.t('push.notReady'));
+        return false;
+      }
       const key = base64UrlToBytes(await pushApi.key());
       sub = await subscribeWith(reg, await reg.pushManager.getSubscription(), key);
       await register(sub);
