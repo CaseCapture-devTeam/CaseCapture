@@ -108,10 +108,13 @@ export function ToothChart({ value, onChange, specialty }: WidgetEditorProps<unk
   const clearSelected = () => {
     commit(targets.reduce((acc, f) => clearTooth(acc, f), data));
   };
-  const one = targets.length === 1 ? targets[0] : null;
+  // The note of "Other": one text for every selected tooth that holds it (the picker shows the field while ALL selected teeth hold "other").
+  const noteTeeth = useMemo(() => targets.filter((f) => data.teeth[f]?.status.includes('other')), [targets, data]);
+  const noteTexts = noteTeeth.map((f) => data.teeth[f]?.note ?? '');
+  const noteMixed = noteTexts.some((x) => x !== noteTexts[0]);
   const editNote = (text: string) => {
-    if (!one) return;
-    commit(setNote(data, one, text));
+    if (!noteTeeth.length) return;
+    commit(noteTeeth.reduce((acc, f) => setNote(acc, f, text), data));
   };
 
   const marks = useMemo(() => ({ tree, labels: data.labels }), [tree, data.labels]);
@@ -189,7 +192,7 @@ export function ToothChart({ value, onChange, specialty }: WidgetEditorProps<unk
           last: lastOption,
           held: heldByAll,
           onToggle: applyToSelected,
-          note: one ? { value: data.teeth[one]?.note ?? '', max: NOTE_MAX, onChange: editNote } : undefined,
+          note: targets.length ? { value: noteMixed ? '' : (noteTexts[0] ?? ''), max: NOTE_MAX, mixed: noteMixed, onChange: editNote } : undefined,
           canClear: targets.some((f) => !!data.teeth[f]),
           onClear: clearSelected,
         }}

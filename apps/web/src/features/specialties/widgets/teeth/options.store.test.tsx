@@ -148,7 +148,7 @@ describe('an own option in the picker and on the tooth', () => {
     expect($('[data-group-tile]')).toBeNull();
     typeInto(searchBox(), '');
     browseTo(document, 'plan', 'u_splint01');
-    expect($$('[data-option]').map((b) => b.dataset.option)).toEqual(['observe', 'u_splint01', 'other']);
+    expect($$('[data-option]').map((b) => b.dataset.option)).toEqual(['other', 'observe', 'u_splint01']);
     click($('[data-option="u_splint01"]'));
     expect($('[data-held]')!.getAttribute('data-held')).toBe('u_splint01');
     expect(JSON.parse($('[data-labels]')!.getAttribute('data-labels')!)).toEqual({ u_splint01: { en: 'Splint', ar: 'جبيرة', mark: { badge: 'SP', color: 'violet' } } });

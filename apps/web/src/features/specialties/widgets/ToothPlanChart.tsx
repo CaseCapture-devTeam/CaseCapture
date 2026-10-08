@@ -157,10 +157,13 @@ export function ToothPlanChart({ value, onChange, specialty }: WidgetEditorProps
   const clearSelected = () => {
     commit(targets.reduce((acc, f) => clearPlanTooth(acc, f), plan));
   };
-  const one = targets.length === 1 ? targets[0] : null;
+  // The note of "Other": one text for every selected tooth that holds it (the picker shows the field while ALL selected teeth hold "other").
+  const noteTeeth = useMemo(() => targets.filter((f) => plan.teeth[f]?.plan.includes('other')), [targets, plan]);
+  const noteTexts = noteTeeth.map((f) => plan.teeth[f]?.note ?? '');
+  const noteMixed = noteTexts.some((x) => x !== noteTexts[0]);
   const editNote = (text: string) => {
-    if (!one) return;
-    commit(setPlanNote(plan, one, text), 'note');
+    if (!noteTeeth.length) return;
+    commit(noteTeeth.reduce((acc, f) => setPlanNote(acc, f, text), plan), 'note');
   };
 
   const summary = useMemo(() => summarizePlan(plan, tree), [plan, tree]);
@@ -275,7 +278,7 @@ export function ToothPlanChart({ value, onChange, specialty }: WidgetEditorProps
           last: lastOption,
           held: heldByAll,
           onToggle: applyToSelected,
-          note: one ? { value: plan.teeth[one]?.note ?? '', max: PLAN_NOTE_MAX, onChange: editNote } : undefined,
+          note: targets.length ? { value: noteMixed ? '' : (noteTexts[0] ?? ''), max: PLAN_NOTE_MAX, mixed: noteMixed, onChange: editNote } : undefined,
           canClear: targets.some((f) => !!plan.teeth[f]),
           onClear: clearSelected,
         }}

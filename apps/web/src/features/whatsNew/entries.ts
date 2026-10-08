@@ -29,6 +29,18 @@ export const ENTRY_MAX_CHARS = 120;
 
 export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
   {
+    id: 'tooth-own-items',
+    month: '2026-10',
+    en: 'Add your own finding or treatment inside the tooth pop-up: name it, pick its icon and colour.',
+    ar: 'أضف نتيجة أو علاجاً من عندك داخل نافذة السن: سمّه واختر أيقونته ولونه.',
+  },
+  {
+    id: 'tooth-other-note',
+    month: '2026-10',
+    en: 'Choosing Other on a tooth now opens the note field right there, ready for typing.',
+    ar: 'عند اختيار «أخرى» لسن، يظهر حقل الملاحظة مباشرة تحته وجاهزاً للكتابة.',
+  },
+  {
     id: 'notify-logo',
     month: '2026-10',
     en: 'Phone notifications show the CaseCapture logo larger and clearer.',

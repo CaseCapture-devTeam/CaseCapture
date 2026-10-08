@@ -606,7 +606,7 @@ describe('browsing by specialty', () => {
   it('a dentist’s own option sits in Other, and a hidden one is not offered', () => {
     mount(<Harness />);
     browseTo(document, 'plan', 'u_plan0001');
-    expect($$('[data-option]').map((b) => b.dataset.option)).toEqual(['observe', 'u_plan0001', 'other']);
+    expect($$('[data-option]').map((b) => b.dataset.option)).toEqual(['other', 'observe', 'u_plan0001']);
     click(opt('u_plan0001'));
     expect(held()).toBe('u_plan0001');
     unmount();

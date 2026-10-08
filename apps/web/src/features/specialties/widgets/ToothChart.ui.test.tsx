@@ -225,7 +225,7 @@ describe('tooth chart', () => {
     expect(button('Remove Missing', panel())).toBeNull();
   });
 
-  it('shows an option as held only when ALL the selected teeth hold it, and has no note box for several teeth', () => {
+  it('shows an option as held only when ALL the selected teeth hold it, and has no note box until EVERY selected tooth holds Other', () => {
     mount(<Harness initial={{ teeth: { 16: { status: ['caries', 'other'], note: 'x' }, 26: { status: ['caries'] } } }} />);
     click(tooth('16'));
     expect(note()).toBeTruthy();
