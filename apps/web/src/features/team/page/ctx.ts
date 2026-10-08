@@ -11,7 +11,8 @@ export const isTabId = (v: unknown): v is TabId => typeof v === 'string' && (TAB
 
 /** What a stage card can ask the page to do (the sheets and dialogs live at page level). */
 export interface StageActions {
-  tick: (stage: StageView, step: StageView['steps'][number], status: StepStatus) => void;
+  /** Writes the step's new status; true when it was saved (a failed write is put back and already told to the viewer). */
+  tick: (stage: StageView, step: StageView['steps'][number], status: StepStatus) => Promise<boolean>;
   comments: (stage: StageView) => void;
   suggest: (stage: StageView) => void;
   addPhoto: (stage: StageView) => void;

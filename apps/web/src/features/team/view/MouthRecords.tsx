@@ -6,9 +6,8 @@
  * `parseToothPlan`, `planChartContext`), which turn anything (nothing, an old shape, garbage) into a clean chart and never throw. A chart that holds no
  * tooth is left out; an unexpected failure while drawing leaves a calm line instead of an empty page.
  */
-import { Component, useMemo, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { TriangleAlert } from 'lucide-react';
 import type { MarkContext } from '@/features/specialties/widgets/teeth/marks';
 import { ChartSummary, splitName, type SummaryRow } from '@/features/specialties/widgets/teeth/ChartSummary';
 import { MouthChart } from '@/features/specialties/widgets/teeth/MouthChart';
@@ -16,25 +15,9 @@ import { parseToothChart, recordedTeeth, summarize, teethChips } from '@/feature
 import { useToothTree } from '@/features/specialties/widgets/teeth/options.store';
 import { planChartContext } from '@/features/specialties/widgets/teeth/planContext';
 import { parseToothPlan, planTeethChips, summarizePlan } from '@/features/specialties/widgets/teeth/planModel';
+import { Calm } from './Calm';
 
 const toLang = (l: string): 'en' | 'ar' => (l.startsWith('ar') ? 'ar' : 'en');
-
-class Calm extends Component<{ children: ReactNode; note: string }, { failed: boolean }> {
-  state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-  render() {
-    return this.state.failed ? (
-      <p className="flex items-center gap-2 text-[13.5px] text-ink-3" role="status">
-        <TriangleAlert className="size-4 shrink-0" aria-hidden />
-        {this.props.note}
-      </p>
-    ) : (
-      this.props.children
-    );
-  }
-}
 
 function ChartBlock({ title, map, summary, testId }: { title: string; map: ReactNode; summary: ReactNode; testId: string }) {
   return (

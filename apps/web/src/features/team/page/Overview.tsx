@@ -1,17 +1,24 @@
-import { forwardRef, useMemo } from 'react';
+import { Suspense, forwardRef, lazy, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, Hourglass } from 'lucide-react';
 import { getSpecialty } from '@/app/stores';
 import { Avatar } from '@/features/support/parts';
+import { JourneyTimeline } from '@/features/cases/editor/JourneyTimeline';
 import { Badge, Button, Card } from '@/ui/primitives';
 import type { TeamMember } from '../journal';
 import { ProposalCard } from '../ProposalCard';
 import { RoleChip } from '../parts';
 import { ExportSection } from '../view/ExportSection';
 import { PatientBlock } from '../view/clinical';
+import { Calm } from '../view/Calm';
+import { hasPlanChart } from '../view/toothData';
 import { ActivityItem } from './ActivityTab';
 import type { PageData } from './ctx';
-import { StageList } from './StageCard';
+import { GuestCard, useGuestCardWanted } from './GuestCard';
+import { NextStepStrip } from './NextStep';
+
+// The mouth chart drawing is part of the tooth chart's own download: it loads when the Overview is opened on a case that has teeth to show.
+const ProgressMouth = lazy(() => import('../view/ProgressMouth'));
 
 export const WAITING_ID = 'team-waiting';
 
@@ -95,28 +102,47 @@ function Team({ members, viewerId, data }: { members: readonly TeamMember[]; vie
   );
 }
 
+/** The journey as one strip of dots with the next step in words: what the Overview shows when the case has no teeth to draw. */
+function JourneyCard({ data }: { data: PageData }) {
+  const { t } = useTranslation();
+  const j = data.view.journey;
+  return (
+    <Card as="section" aria-labelledby="team-journey-now" className="p-4 sm:p-5" data-testid="overview-journey">
+      <h2 id="team-journey-now" className="mb-3 text-[15px] font-bold text-ink">
+        {t('team.page.overview.journeyTitle')}
+      </h2>
+      <JourneyTimeline stages={j.stages} />
+      <p className="mt-3 text-[14px] font-semibold text-ink" data-testid="overview-next">
+        {j.next ? t('journey.next', { step: j.next.text }) : j.complete ? t('journey.allDone') : t('journey.firstStep')}
+      </p>
+    </Card>
+  );
+}
+
 /**
- * The first tab: what needs an answer (suggestions), the stage the viewer works on (or the one in progress), the newest five things that happened, the team,
- * and the patient and export details. Nothing here is new: every block is a short way into another tab.
+ * The first tab: what needs an answer (suggestions), a colleague's next step, how far the treatment is in the mouth (or the journey strip when the case has
+ * no teeth to draw), the newest five things that happened, the team, and the patient and export details. The stages themselves are in the Journey tab.
  */
 export const OverviewPanel = forwardRef<HTMLElement, { data: PageData }>(function OverviewPanel({ data }, waitingRef) {
   const { t } = useTranslation();
-  const { view, c, isLead, myStages } = data;
-  const mineIds = useMemo(() => new Set(myStages.map((s) => s.id)), [myStages]);
-  const current = view.journey.stages.find((s) => s.state === 'current');
-  const shown = myStages.length > 0 ? myStages : current ? [current] : [];
+  const { view, c, isLead } = data;
   const latest = data.feed.slice(0, 5);
+  const hasTeeth = useMemo(() => hasPlanChart(c.body.widgets) || view.journey.stages.some((s) => s.teethSteps > 0), [c.body.widgets, view.journey.stages]);
+  const guest = useGuestCardWanted(!isLead && !c.sample);
   return (
     <div className="flex flex-col gap-6">
       <WaitingBox ref={waitingRef} data={data} />
 
-      {shown.length > 0 && (
-        <section aria-labelledby="team-now" className="flex flex-col gap-3">
-          <h2 id="team-now" className="text-[16px] font-bold leading-tight text-ink">
-            {myStages.length > 0 ? t('team.page.overview.yourStage', { count: myStages.length }) : t('team.page.overview.inProgress')}
-          </h2>
-          <StageList data={data} stages={shown} mineIds={mineIds} />
-        </section>
+      {view.viewerRole === 'contributor' && <NextStepStrip data={data} />}
+
+      {hasTeeth ? (
+        <Calm note={t('team.page.records.chartsFailed')} fallback={<JourneyCard data={data} />}>
+          <Suspense fallback={<div role="status" aria-busy aria-label={t('common.loading')} className="h-72 animate-pulse rounded-[var(--radius)] bg-surface-2 motion-reduce:animate-none" />}>
+            <ProgressMouth body={c.body} journey={view.journey} />
+          </Suspense>
+        </Calm>
+      ) : (
+        <JourneyCard data={data} />
       )}
 
       {latest.length > 0 && (
@@ -152,6 +178,8 @@ export const OverviewPanel = forwardRef<HTMLElement, { data: PageData }>(functio
           </div>
         </details>
       )}
+
+      {guest.wanted && <GuestCard onDismiss={guest.dismiss} />}
     </div>
   );
 });

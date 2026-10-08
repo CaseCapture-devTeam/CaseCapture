@@ -31,7 +31,7 @@ const en = {
   // The pointing-at-the-page steps.
   step: {
     tabs: { title: 'The case is in these tabs', body: 'Overview, Journey, Records, Photos and Activity. Tap a tab to look around.' },
-    myStage: { title: 'This is your stage', body: 'Tick a step when it is done.' },
+    myStage: { title: 'This is your next step', body: 'Tap Mark done when you finish it, or open your stage to see all its steps.' },
     addPhoto: { title: 'Add your photos here', body: 'They go into {{lead}}’s case.' },
     comments: { title: 'Comment on a stage', body: 'Ask a question or leave a note for the team.' },
     suggest: { title: 'Suggest a change', body: 'Say why you suggest it. {{lead}} decides.' },
@@ -80,7 +80,7 @@ const ar: typeof en = {
   },
   step: {
     tabs: { title: 'الحالة موزّعة على هذه التبويبات', body: 'نظرة عامة، الرحلة، السجلات، الصور والنشاط. اضغط أي تبويب لتتجوّل.' },
-    myStage: { title: 'هذه مرحلتك', body: 'ضع علامة على الخطوة عند الانتهاء منها.' },
+    myStage: { title: 'هذه خطوتك التالية', body: 'اضغط «تم الإنجاز» عند الانتهاء منها، أو افتح مرحلتك لترى كل خطواتها.' },
     addPhoto: { title: 'أضف صورك من هنا', body: 'ستدخل الصور إلى حالة {{lead}}.' },
     comments: { title: 'علّق على المرحلة', body: 'اسأل سؤالًا أو اترك ملاحظة للفريق.' },
     suggest: { title: 'اقترح تعديلًا', body: 'اذكر سبب اقتراحك، و{{lead}} هو من يقرّر.' },

@@ -58,6 +58,70 @@ describe('MouthChart, read only', () => {
   });
 });
 
+describe('MouthChart, read only with pickable teeth', () => {
+  const picked: string[] = [];
+  const show = (pickable?: (f: string) => boolean, listen = true) =>
+    mount(<MouthChart readOnly dentition="permanent" system="FDI" summaryLabel="Progress" pickable={pickable} onPick={listen ? (f) => void picked.push(f) : undefined} label={(f) => `Tooth ${f}`} badgeOf={(f) => (f === '16' ? 'done' : f === '26' ? 'now' : undefined)} />);
+  const keyOn = (el: Element, key: string) => el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  beforeEach(() => void (picked.length = 0));
+
+  it('makes buttons only of the teeth the caller names, named, with the touch area, and no selection state', () => {
+    show((f) => f === '16' || f === '26' || f === '36');
+    expect($$('[role="button"]').map((e) => e.getAttribute('data-fdi'))).toEqual(['16', '26', '36']);
+    expect($('[data-fdi="16"]')!.getAttribute('aria-label')).toBe('Tooth 16');
+    expect($('[data-fdi="16"]')!.getAttribute('aria-pressed')).toBeNull();
+    expect($('[data-fdi="16"] [data-hit]')).not.toBeNull();
+    expect($('[data-fdi="18"] [data-hit]')).toBeNull();
+    expect($('[data-fdi="18"]')!.getAttribute('role')).toBeNull();
+    expect($$('[tabindex="0"]')).toHaveLength(1);
+    expect($$('[tabindex="-1"]')).toHaveLength(2);
+    expect($$('button')).toHaveLength(0); // still no quadrant buttons
+    expect($('svg[data-dentition]')!.getAttribute('role')).toBe('group'); // buttons inside a picture would be hidden from screen readers
+    expect($('[data-fdi="16"] [data-tooth-badge="done"]')).not.toBeNull();
+  });
+
+  it('reports a tap and Enter / Space on a pickable tooth, and nothing for the others', () => {
+    show((f) => f === '16' || f === '26');
+    $('[data-fdi="16"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    $('[data-fdi="18"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    keyOn($('[data-fdi="26"]')!, 'Enter');
+    keyOn($('[data-fdi="26"]')!, ' ');
+    expect(picked).toEqual(['16', '26', '26']);
+  });
+
+  it('walks between the pickable teeth with the arrows and Home, and from one arch to the other', () => {
+    show((f) => ['16', '26', '36'].includes(f));
+    const at = () => (document.activeElement as HTMLElement | null)?.getAttribute('data-fdi');
+    ($('[data-fdi="16"]') as unknown as HTMLElement).focus();
+    keyOn($('[data-fdi="16"]')!, 'ArrowRight');
+    expect(at()).toBe('26');
+    keyOn($('[data-fdi="26"]')!, 'ArrowRight'); // the end of the row: stays
+    expect(at()).toBe('26');
+    keyOn($('[data-fdi="26"]')!, 'Home');
+    expect(at()).toBe('16');
+    keyOn($('[data-fdi="16"]')!, 'ArrowDown');
+    expect(at()).toBe('36');
+    keyOn($('[data-fdi="36"]')!, 'ArrowUp');
+    expect(['16', '26']).toContain(at());
+  });
+
+  it('stays a plain picture without onPick or without pickable', () => {
+    show((f) => f === '16', false);
+    expect($$('[role="button"]')).toHaveLength(0);
+    expect($('svg[data-dentition]')!.getAttribute('role')).toBe('img');
+    unmount();
+    show(undefined);
+    expect($$('[role="button"]')).toHaveLength(0);
+    expect($$('[tabindex]')).toHaveLength(0);
+  });
+
+  it('does not start a drag or select anything on pressing a tooth', () => {
+    show((f) => f === '16');
+    $('[data-fdi="16"]')!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    expect($$('[data-halo]')).toHaveLength(0);
+  });
+});
+
 describe('ChartSummary, read only', () => {
   const show = () => mount(<ChartSummary readOnly side="findings" heading="Recorded" rows={rows} rowAttr="data-status" />);
 

@@ -114,6 +114,12 @@ describe('the tour definitions', () => {
     expect(WELCOME_POINTS.lead.map((p) => p.id)).toEqual(['invite', 'decide', 'together', 'follow']);
   });
 
+  it('the contributor’s “your stage” step looks on the Overview (the next-step strip); the stage controls are on the Journey tab', () => {
+    const tabs = Object.fromEntries(TOUR_STEPS.contributor.map((x) => [x.id, x.tab]));
+    expect(tabs.myStage).toBe('overview');
+    for (const id of ['addPhoto', 'comments', 'suggest'] as const) expect(tabs[id]).toBe('journey');
+  });
+
   it('every step and point has words in English and Arabic, with the same blanks', () => {
     const slots = (s: string) => [...s.matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1]).sort();
     for (const role of roles) {

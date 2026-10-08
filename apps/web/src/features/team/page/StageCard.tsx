@@ -101,7 +101,7 @@ export function StageCard({ data, stage, index, mine, tour = {} }: { data: PageD
       ) : (
         <ul className="flex flex-col">
           {stage.steps.map((s) => (
-            <Step key={s.key} stage={stage} step={s} canEdit={info.canEdit} onTap={(status) => actions.tick(stage, s, status)} />
+            <Step key={s.key} stage={stage} step={s} canEdit={info.canEdit} onTap={(status) => void actions.tick(stage, s, status)} />
           ))}
         </ul>
       )}

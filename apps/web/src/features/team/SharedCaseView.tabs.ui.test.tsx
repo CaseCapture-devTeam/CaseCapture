@@ -76,7 +76,8 @@ describe('the tabs', () => {
     expect(h.all('[role="tab"]').map((b) => b.tabIndex)).toEqual([0, -1, -1, -1, -1]);
     for (const n of ['overview', 'journey', 'records', 'photos', 'activity']) expect(h.q(`[data-tour="tab-${n}"]`)).toBe(tabBtn(n));
     expect(where()).toBe('');
-    expect(h.q('[data-stage]')).not.toBeNull(); // the viewer's own stage, on the Overview
+    expect(h.q('[data-testid="next-step"]')).not.toBeNull(); // the viewer's next step, on the Overview
+    expect(h.q('[data-stage]')).toBeNull(); // the stages themselves are in the Journey tab
   });
 
   it('open on a tap, say so, and keep the choice in the address without adding a history entry', async () => {
@@ -186,9 +187,8 @@ describe('the header card', () => {
     const scroll = vi.fn();
     Element.prototype.scrollIntoView = scroll;
     await h.mount(page, '/cases/shared/sample-1');
-    const title = stage('p:2').querySelector('h3')!.textContent!;
+    const title = h.q('[data-testid="team-part"] strong')!.textContent!;
     expect(strip()).toContain(`Your part: the ${title} stage. Tick its steps, add photos, and comment anywhere.`);
-    expect(h.q('[data-testid="team-part"] strong')!.textContent).toBe(title);
     const go = h.q('[data-testid="team-part-go"]')!;
     expect(go.textContent).toBe('Go to my stage');
     await h.click(go);
@@ -196,12 +196,13 @@ describe('the header card', () => {
     expect(selected()).toEqual(['team-tab-journey']);
     expect(where()).toBe('?tab=journey');
     expect(scroll).toHaveBeenCalled();
+    expect(stage('p:2').querySelector('h3')!.textContent).toBe(title);
     expect(document.activeElement).toBe(stage('p:2'));
   });
 
   it('a contributor with several stages sees them joined, and one with none is told they can comment and suggest', async () => {
     plugSampleStore(stagesOf(['p:1', 'p:2']));
-    await h.mount(page, '/cases/shared/sample-1');
+    await h.mount(page, '/cases/shared/sample-1?tab=journey');
     const a = stage('p:1').querySelector('h3')!.textContent!;
     const b = stage('p:2').querySelector('h3')!.textContent!;
     expect(strip()).toContain(`${a} and ${b} stages. Tick their steps`);
@@ -270,27 +271,15 @@ describe('the Overview', () => {
     expect(h.q('[data-proposal]')).toBeNull();
   });
 
-  it('puts the contributor\'s own stage on the Overview as a card they can work in, without leaving the tab', async () => {
-    await h.mount(page, '/cases/shared/sample-1');
-    expect(h.all('[data-stage]').map((s) => s.getAttribute('data-stage'))).toEqual(['p:2']);
-    expect(h.q('#team-now')!.textContent).toBe('Your stage');
-    const card = stage('p:2');
-    expect(card.getAttribute('data-tour')).toBe('my-stage');
-    expect(card.textContent).toContain('Your stage');
-    const stepEl = card.querySelector<HTMLElement>('[data-step="master cone fit"]')!;
-    expect(stepEl.dataset.status).toBe('planned');
-    await h.click(stepEl.querySelector('button'));
-    expect(stage('p:2').querySelector<HTMLElement>('[data-step="master cone fit"]')!.dataset.status).toBe('done');
-    expect(where()).toBe('');
-    // the header ring followed the tick
-    expect(h.q('[data-testid="team-ring"]')!.getAttribute('aria-label')).toMatch(/steps done$/);
-  });
-
-  it('shows the lead and a viewer the stage that is in progress', async () => {
+  it('does not repeat the stages (they are in the Journey tab) and, with no teeth to draw, shows the journey strip with the next step', async () => {
     await h.mount(page, '/cases/shared/sample-2');
-    expect(h.q('#team-now')!.textContent).toBe('In progress now');
-    expect(h.all('[data-stage]')).toHaveLength(1);
-    expect(stage(h.q('[data-stage]')!.getAttribute('data-stage')!).hasAttribute('data-mine')).toBe(false);
+    expect(h.q('[data-stage]')).toBeNull();
+    expect(h.q('#team-now')).toBeNull();
+    const card = h.q('[data-testid="overview-journey"]')!;
+    expect(card.querySelector('h2')!.textContent).toBe('Where the case stands');
+    expect(card.querySelector('nav')).not.toBeNull();
+    expect(h.q('[data-testid="overview-next"]')!.textContent).toMatch(/^Next: /);
+    expect(h.q('[data-testid="progress-mouth"]')).toBeNull();
   });
 
   it('lists the newest five things that happened, with a way to the whole list', async () => {

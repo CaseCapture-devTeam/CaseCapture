@@ -12,3 +12,15 @@ export function hasToothCharts(widgets: Record<string, unknown> | undefined): bo
     return false;
   }
 }
+
+/**
+ * Does the shared case hold a planned-treatment chart with at least one tooth in it (read the same tolerant way)? The Overview draws the progress in the
+ * mouth only when it does, or when a journey step names teeth; otherwise it shows the journey timeline.
+ */
+export function hasPlanChart(widgets: Record<string, unknown> | undefined): boolean {
+  try {
+    return Object.keys(parseToothPlan(widgets?.teethPlan).teeth).length > 0;
+  } catch {
+    return false;
+  }
+}
