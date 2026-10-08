@@ -6,6 +6,7 @@ import { replacePhotoImage } from '@/features/photos/service';
 import { getSpecialty } from '@/app/stores';
 import type { PhotoRecord } from '@/domain/types';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
+import { bindHealth } from '@/features/photos/health/signal';
 import { createDriveEngine, type DriveEngine } from './engine';
 import { FakeDrive, makeCase, makePhoto, pic } from './fakeDrive';
 import {
@@ -59,6 +60,24 @@ async function seedPending(caseId = 'c1', count = 2, updatedAt = 5000) {
 }
 
 describe('ensureFullPhotos', () => {
+  it('is not held back by a device that cannot open its pictures: the images come from Drive, and a refused write fails the call cleanly (that picture stays as it was) and the call can be repeated', async () => {
+    await seedPending('c1', 2);
+    const asked: string[] = [];
+    bindHealth({ check: (r) => void asked.push(r), stuck: () => true });
+    const spy = vi.spyOn(db.photos, 'put').mockRejectedValueOnce(new DOMException('The blob could not be read', 'UnknownError'));
+    try {
+      await expect(ensureFullPhotos('c1')).rejects.toThrow();
+      // The picture whose write was refused is untouched (its thumbnail still stands in); the other one, which was written on its own, is done.
+      expect((await db.photos.where('caseId').equals('c1').toArray()).filter((p) => p.pending)).toHaveLength(1);
+      await ensureFullPhotos('c1');
+      expect((await db.photos.where('caseId').equals('c1').toArray()).every((p) => !p.pending)).toBe(true);
+    } finally {
+      spy.mockRestore();
+      bindHealth(null);
+    }
+    expect(asked).toEqual([]);
+  });
+
   it('downloads the real images: blob replaced, pending cleared; no new stamp, no edit, nothing to back up', async () => {
     await seedPending('c1', 2);
     const progress: [number, number][] = [];

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it } from 'vitest';
-import { AuthExpired, Cancelled, NotFound, Offline, QuotaExceeded, RateLimited, ServerError, type CaseDisplay } from './provider';
+import { AuthExpired, Cancelled, NotFound, Offline, PicturesUnreadable, QuotaExceeded, RateLimited, ServerError, type CaseDisplay } from './provider';
 import { HttpDrive, parseMultipart, type Call, type Item as FakeFile } from './driveHttpFake';
 import { DRIVE_API, DRIVE_UPLOAD, GoogleDriveProvider, MemoryIdCache, fetchDriveAccountEmail, mapHttpError, photoExtension } from './google';
 
@@ -478,5 +478,23 @@ describe('reading everything back on a new device (restore)', () => {
     const url = new URL(drive.log[0]!.url);
     expect(url.searchParams.get('pageSize')).toBe('1000');
     expect(url.searchParams.get('fields')).toBe('nextPageToken,files(id,appProperties)');
+  });
+});
+
+describe('a picture that cannot be read', () => {
+  it('is reported as that, not as a lost connection; a lost connection with a readable picture stays "offline"', async () => {
+    let down = true;
+    const flaky = new GoogleDriveProvider({
+      getToken: async () => 'tok-1',
+      cache: new MemoryIdCache(),
+      fetch: ((url: string, init?: RequestInit) => (down && String(url).includes('/upload/') ? Promise.reject(new TypeError('Failed to fetch')) : drive.fetch(url, init))) as typeof fetch,
+    });
+    const stuck = blob(1, 2, 3);
+    // A stored picture whose reader is stuck: its size and type answer, its bytes do not.
+    stuck.slice = (() => ({ arrayBuffer: () => Promise.reject(new Error('reader stuck')) })) as never;
+    await expect(flaky.putPhoto('c1', 'p1', 'full', stuck, 'image/jpeg', undefined, undefined)).rejects.toBeInstanceOf(PicturesUnreadable);
+    await expect(flaky.putPhoto('c1', 'p1', 'full', blob(1, 2, 3), 'image/jpeg')).rejects.toBeInstanceOf(Offline);
+    down = false;
+    expect((await flaky.putPhoto('c1', 'p1', 'full', blob(1, 2, 3), 'image/jpeg')).fileId).toBeTruthy();
   });
 });

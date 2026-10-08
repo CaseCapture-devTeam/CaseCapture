@@ -7,6 +7,7 @@ import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import { KV } from './bookkeeping';
 import { AFTER_ACTIVITY_MS, createDriveEngine, type DriveEngine, type EngineStatus, type RestoreSummary } from './engine';
 import { FakeDrive, makeCase, makePhoto, pic } from './fakeDrive';
+import { bindHealth } from '@/features/photos/health/signal';
 import { Offline } from './provider';
 import { RESTORE_EVERY_MS, runRestore, type RestoreDeps, type RestoreOutcome, type RestoreRequest } from './restore';
 
@@ -399,6 +400,43 @@ describe('failures', () => {
     expect(out).toMatchObject({ restored: 1 });
     expect(await photosOf('c2')).toHaveLength(2);
     expect(drive.count('getCase:c1')).toBe(0);
+  });
+
+  it('a rejected write of the stored pictures (the device cannot open them) leaves the case exactly as it was, is counted, and the next pass brings it in', async () => {
+    await haveSynced(makeCase('c1', 5000), [makePhoto('c1', 0)]);
+    await haveSynced(makeCase('c2', 5000));
+    drive.seedCase(makeCase('c1', 8000, { patient: { ...makeCase('x').patient, name: 'Changed' } }), [makePhoto('c1', 0)]);
+    drive.seedCase(makeCase('c2', 8000, { patient: { ...makeCase('x').patient, name: 'Changed too' } }));
+    const asked: string[] = [];
+    bindHealth({ check: (r) => void asked.push(r), stuck: () => true });
+    const spy = vi.spyOn(db.photos, 'bulkPut').mockRejectedValueOnce(new DOMException('The blob could not be read', 'UnknownError'));
+    try {
+      const out = await restore({ confirmed: false });
+      expect(out).toMatchObject({ restored: 1, blocked: 1, unreadable: 0 });
+      // Nothing of the failed case changed (one transaction), and the other case was not held up by it.
+      expect(await db.cases.get('c1')).toMatchObject({ updatedAt: 5000, driveSyncedAt: 5000 });
+      expect(asked).toContain('drive-restore');
+      expect((await db.cases.get('c2'))!.patient.name).toBe('Changed too');
+
+      const again = await restore({ confirmed: false });
+      expect(again).toMatchObject({ restored: 1, blocked: 0 });
+      expect(await db.cases.get('c1')).toMatchObject({ patient: { name: 'Changed' }, updatedAt: 8000, driveSyncedAt: 8000 });
+    } finally {
+      spy.mockRestore();
+      bindHealth(null);
+    }
+  });
+
+  it('a rejected write that has nothing to do with pictures is still an error for the pass (and still leaves the case untouched)', async () => {
+    await haveSynced(makeCase('c1', 5000), [makePhoto('c1', 0)]);
+    drive.seedCase(makeCase('c1', 8000, { patient: { ...makeCase('x').patient, name: 'Changed' } }), [makePhoto('c1', 0)]);
+    const spy = vi.spyOn(db.photos, 'bulkPut').mockRejectedValueOnce(new DOMException('disk full', 'QuotaExceededError'));
+    try {
+      await expect(restore({ confirmed: false })).rejects.toThrow();
+      expect(await db.cases.get('c1')).toMatchObject({ updatedAt: 5000 });
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('a thumbnail missing in Drive: the case still comes back with a neutral picture, flagged to be fetched again later', async () => {

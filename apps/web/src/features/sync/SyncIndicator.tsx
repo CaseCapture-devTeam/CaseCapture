@@ -65,6 +65,8 @@ function driveLine(d: Pick<DriveState, 'status' | 'lastBackupAt' | 'progress' | 
       return d.progress ? t('drive.indicatorBackingUpProgress', { done: d.progress.done, total: d.progress.total }) : t('drive.indicatorBackingUp');
     case 'paused_offline':
       return t('drive.indicatorOffline');
+    case 'paused_pictures':
+      return t('drive.indicatorPictures');
     case 'error_auth':
       return t('drive.indicatorAuth');
     case 'error_full':

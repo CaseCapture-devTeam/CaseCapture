@@ -107,6 +107,14 @@ describe('DriveCard (English)', () => {
     expect(button('Back up now')!.disabled).toBe(true);
   });
 
+  it('waiting for the pictures to open: its own note (not the offline one), and Back up now still works', async () => {
+    setDrive('paused_pictures', { email: 'a@b.c', lastError: 'pictures' });
+    await render();
+    expect(text()).toContain('Backup is waiting: this device cannot open your pictures right now. It continues by itself.');
+    expect(text()).not.toContain('You are offline');
+    expect(button('Back up now')!.disabled).toBe(false);
+  });
+
   it('needs reconnecting: an alert and a Reconnect button, no Back up now', async () => {
     setDrive('error_auth', { email: 'a@b.c' });
     await render();
@@ -194,6 +202,7 @@ describe('DriveCard (Arabic)', () => {
       ['idle', { email: 'a@b.c', lastBackupAt: Date.now() - 120_000 }, ['drive.backupNow', 'drive.disconnect']],
       ['backing_up', { email: 'a@b.c', progress: { done: 3, total: 12 } }, ['drive.backingUpProgress']],
       ['paused_offline', { email: 'a@b.c' }, ['drive.offline']],
+      ['paused_pictures', { email: 'a@b.c' }, ['drive.picturesWaiting']],
       ['error_auth', { email: 'a@b.c' }, ['drive.errorAuthTitle', 'drive.reconnect']],
       ['error_full', { email: 'a@b.c' }, ['drive.errorFullTitle', 'drive.errorFullBody']],
       ['error', { email: 'a@b.c', lastError: 'server' }, ['drive.errorTitle', 'drive.errorBody']],

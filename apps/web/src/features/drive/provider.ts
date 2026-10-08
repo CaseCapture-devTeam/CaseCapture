@@ -259,6 +259,8 @@ export class NotFound extends DriveError {}
 export class RootGone extends DriveError {}
 /** The internet (or Google) could not be reached. */
 export class Offline extends DriveError {}
+/** A picture's bytes cannot be read on this device (Chrome's reader for its stored files is stuck). Nothing is wrong with the internet or Google; the pictures open again after a restart. */
+export class PicturesUnreadable extends DriveError {}
 /** Google asked us to slow down. `retryAfterMs` is its hint, when it gave one. */
 export class RateLimited extends DriveError {
   constructor(

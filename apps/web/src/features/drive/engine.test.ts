@@ -4,9 +4,23 @@ import { blankCase } from '@/features/cases/repo';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import { KV } from './bookkeeping';
-import { AFTER_ACTIVITY_MS, createDriveEngine, type DriveEngine, type EngineDeps, type EngineStatus } from './engine';
-import { AuthExpired, Cancelled, Offline, QuotaExceeded, RateLimited, ServerError, type BackupProvider, type CaseDisplay, type PhotoDisplay, type PhotoPart, type TidyDeps, type TidyResult } from './provider';
+import { bindHealth, emitHealth } from '@/features/photos/health/signal';
+import { AFTER_ACTIVITY_MS, PICTURES_RETRY_MS, createDriveEngine, type DriveEngine, type EngineDeps, type EngineStatus } from './engine';
+import { AuthExpired, Cancelled, Offline, PicturesUnreadable, QuotaExceeded, RateLimited, ServerError, type BackupProvider, type CaseDisplay, type PhotoDisplay, type PhotoPart, type TidyDeps, type TidyResult } from './provider';
 import { caseBackupFile, type CaseBackupFile } from './serialize';
+
+// A stuck reader cannot be made out of the plain objects this test database stores as pictures: the readability check is told which photos are "stuck".
+const guard = vi.hoisted(() => ({ unreadable: new Set<string>() }));
+vi.mock('@/features/photos/health/probe', async (orig) => {
+  const m = await orig<typeof import('@/features/photos/health/probe')>();
+  return {
+    ...m,
+    unreadableOf: async (photos: readonly { id: string }[], opts?: unknown) => {
+      const bad = photos.filter((p) => guard.unreadable.has(p.id)).map((p) => p.id);
+      return bad.length ? bad : m.unreadableOf(photos as never, opts as never);
+    },
+  };
+});
 
 /** The test database cannot keep real Blobs, so a picture is a small object with the two fields the engine reads. */
 const pic = (size: number, type = 'image/jpeg') => ({ size, type }) as unknown as Blob;
@@ -1088,5 +1102,118 @@ describe('S5: a re-send that is not allowed leaves the case waiting and says so'
     expect((await db.photos.get('c1-p1'))!.driveFileId).toBe('file-c1-p1-full'); // untouched
     expect(last().lastError).toBe('some_cases_failed');
     expect(last().pending).toBeGreaterThan(0);
+  });
+});
+
+describe('a device that cannot open its pictures', () => {
+  const driveMarks = (p: PhotoRecord) => [p.driveFileId ?? null, p.driveSig ?? null, p.driveSyncedAt ?? null];
+  let stuck = false;
+  let asked: string[] = [];
+  beforeEach(() => {
+    stuck = false;
+    asked = [];
+    guard.unreadable.clear();
+    bindHealth({ check: (r) => void asked.push(r), stuck: () => stuck });
+  });
+  afterEach(() => {
+    bindHealth(null);
+    guard.unreadable.clear();
+  });
+
+  it('holds that case: no folder, no upload, nothing stamped; says so in its own state (not offline, no backoff); the other case is backed up; readable again, it goes up and is stamped as always', async () => {
+    await seed();
+    guard.unreadable.add('c1-p1');
+    await engine.runPass();
+    expect(last()).toMatchObject({ phase: 'paused_pictures', lastError: 'pictures' });
+    expect(last().nextRetryAt).not.toBeNull();
+    expect(provider.calls.filter((c) => c.includes('c1'))).toEqual([]);
+    expect(asked).toContain('drive');
+    const c1 = (await db.cases.get('c1'))!;
+    expect(c1.driveSyncedAt ?? null).toBeNull();
+    expect(c1.driveFolderId ?? null).toBeNull();
+    for (const id of ['c1-p0', 'c1-p1']) expect(driveMarks((await db.photos.get(id))!)).toEqual([null, null, null]);
+    // The other case did not wait for it.
+    expect((await db.cases.get('c2'))!.driveSyncedAt).toBe(6000);
+    expect(last().pending).toBeGreaterThan(0);
+    // The normal rhythm is kept (a retry is scheduled), and it is not a failure: no backoff counted.
+    expect(timers.some((t) => t.ms === PICTURES_RETRY_MS)).toBe(true);
+
+    guard.unreadable.clear();
+    await engine.runPass();
+    expect(last()).toMatchObject({ phase: 'idle', pending: 0, lastError: null });
+    expect(await db.cases.get('c1')).toMatchObject({ driveSyncedAt: 5000, driveFolderId: 'dir-c1' });
+    expect(await db.photos.get('c1-p1')).toMatchObject({ driveFileId: 'file-c1-p1-full', driveSyncedAt: 1001, driveSig: '101:11:4x3:image/jpeg' });
+  });
+
+  it('a device known to be stuck sends no picture and no case that has pictures to send, but text-only work carries on', async () => {
+    await seed();
+    await engine.runPass();
+    provider.calls.length = 0;
+    await db.photos.put(photo('c1', 2)); // a new picture to send
+    await db.cases.update('c1', { updatedAt: 9000 });
+    await db.cases.update('c2', { updatedAt: 9100 }); // text only: every picture is in Drive already
+    stuck = true;
+    await engine.runPass();
+    expect(last().phase).toBe('paused_pictures');
+    expect(provider.calls.filter((c) => c.startsWith('putPhoto') || c.includes(':c1'))).toEqual([]);
+    expect(provider.count('putCase:c2')).toBe(1);
+    expect((await db.cases.get('c2'))!.driveSyncedAt).toBe(9100);
+    expect((await db.cases.get('c1'))!.driveSyncedAt).toBe(5000);
+    expect(driveMarks((await db.photos.get('c1-p2'))!)).toEqual([null, null, null]);
+    stuck = false;
+    await engine.runPass();
+    expect(last()).toMatchObject({ phase: 'idle', pending: 0 });
+    expect(provider.count('putPhoto:c1/c1-p2')).toBe(2);
+  });
+
+  it('an upload that finds out the picture cannot be read is a hold, not an offline pause', async () => {
+    await seed();
+    provider.fail('putPhoto:c1/c1-p0/full', () => new PicturesUnreadable('x'));
+    await engine.runPass();
+    expect(last()).toMatchObject({ phase: 'paused_pictures', lastError: 'pictures' });
+    expect(asked).toContain('drive');
+    expect((await db.cases.get('c1'))!.driveSyncedAt ?? null).toBeNull();
+    expect((await db.cases.get('c2'))!.driveSyncedAt).toBe(6000);
+    await engine.runPass();
+    expect(last()).toMatchObject({ phase: 'idle', pending: 0 });
+  });
+
+  it('runs again by itself: at once when the device recovers, once after a clean check, never in a loop', async () => {
+    await seed();
+    stuck = true;
+    await engine.runPass();
+    expect(last().phase).toBe('paused_pictures');
+    timers = [];
+    // A check that still finds it stuck changes nothing.
+    emitHealth({ state: 'stuck', lastCheckAt: 1 });
+    expect(timers).toEqual([]);
+    // It recovers: a pass is scheduled soon.
+    stuck = false;
+    emitHealth({ state: 'ok', lastCheckAt: 2 });
+    expect(timers.map((t) => t.ms)).toEqual([AFTER_ACTIVITY_MS]);
+    timers = [];
+    // Held again (the picture still does not read): a further clean check does not start another pass, and neither does a second one.
+    guard.unreadable.add('c1-p0');
+    await engine.runPass();
+    expect(last().phase).toBe('paused_pictures');
+    timers = [];
+    emitHealth({ state: 'ok', lastCheckAt: 3 });
+    emitHealth({ state: 'ok', lastCheckAt: 4 });
+    expect(timers).toEqual([]);
+  });
+
+  it('a hiccup (a clean check without a stuck period in between) gives one quick retry, and a backup that is not waiting for pictures is left alone', async () => {
+    await seed();
+    guard.unreadable.add('c1-p0');
+    await engine.runPass();
+    timers = [];
+    emitHealth({ state: 'ok', lastCheckAt: 5 });
+    expect(timers.map((t) => t.ms)).toEqual([AFTER_ACTIVITY_MS]);
+    guard.unreadable.clear();
+    await engine.runPass();
+    expect(last().phase).toBe('idle');
+    timers = [];
+    emitHealth({ state: 'ok', lastCheckAt: 6 });
+    expect(timers).toEqual([]);
   });
 });

@@ -9,20 +9,21 @@ import type { RestoreSummary } from './engine';
  *  - restoring:      cases are being brought in from Drive (a restore, or a newer copy from another device)
  *  - backing_up:     a pass is running
  *  - paused_offline: no internet; carries on by itself
+ *  - paused_pictures: this device cannot open its pictures right now; carries on by itself when it can
  *  - error_auth:     the dentist must connect again
  *  - error_full:     the dentist's Drive has no space left
  *  - error:          a problem the app keeps retrying
  */
-export type DriveStatus = 'off' | 'disconnected' | 'idle' | 'restoring' | 'backing_up' | 'paused_offline' | 'error_auth' | 'error_full' | 'error';
+export type DriveStatus = 'off' | 'disconnected' | 'idle' | 'restoring' | 'backing_up' | 'paused_offline' | 'paused_pictures' | 'error_auth' | 'error_full' | 'error';
 
 /** Connected states (a connection exists, whatever it is doing). `error_auth` is not one: that connection is dead. */
-export const CONNECTED_STATUSES: readonly DriveStatus[] = ['idle', 'restoring', 'backing_up', 'paused_offline', 'error_full', 'error'];
+export const CONNECTED_STATUSES: readonly DriveStatus[] = ['idle', 'restoring', 'backing_up', 'paused_offline', 'paused_pictures', 'error_full', 'error'];
 export const isConnectedStatus = (s: DriveStatus): boolean => CONNECTED_STATUSES.includes(s);
 /** States that need the dentist's attention (the sync indicator shows a warning dot). */
 export const isProblemStatus = (s: DriveStatus): boolean => s === 'error_auth' || s === 'error_full' || s === 'error';
 
 /** Why a "Sync now" did not finish (shown in plain words; see `drive.sync.error.*`). */
-export type DriveSyncProblem = 'offline' | 'auth' | 'full' | 'busy' | 'server' | 'some' | 'unknown';
+export type DriveSyncProblem = 'offline' | 'auth' | 'full' | 'busy' | 'server' | 'some' | 'pictures' | 'unknown';
 
 /** How the last "Sync now" ended. */
 export type DriveSyncResult = { kind: 'up_to_date'; at: number } | { kind: 'arrived'; count: number; at: number } | { kind: 'error'; reason: DriveSyncProblem; at: number };

@@ -1,10 +1,12 @@
 import type { CaseCaptureDB } from '@/storage/db';
 import { readLibraryData } from '@/storage/backup';
 import { photoStamp } from '@/storage/merge';
+import { unreadableOf } from '@/features/photos/health/probe';
+import { deviceKnownStuck, requestHealthCheck, watchHealth } from '@/features/photos/health/signal';
 import type { PhotoRecord } from '@/domain/types';
 import { KV, resetDriveBookkeeping } from './bookkeeping';
 import { folderLink } from './driveCore';
-import { AuthExpired, Cancelled, Offline, QuotaExceeded, RateLimited, RootGone, ServerError, type BackupProvider, type RemoteCaseEntry } from './provider';
+import { AuthExpired, Cancelled, Offline, PicturesUnreadable, QuotaExceeded, RateLimited, RootGone, ServerError, type BackupProvider, type RemoteCaseEntry } from './provider';
 import { RESTORE_EVERY_MS, runRestore, neutralPlaceholder, type RestoreLabels, type RestoreOutcome } from './restore';
 import { caseBackupFile, libraryBackupFile, origSizeOfSignature, photoSignature, sha256Hex } from './serialize';
 import { isPermanent, mapLimit } from './pool';
@@ -27,7 +29,7 @@ import { parseCaseBackup } from './serialize';
  * leaves the case waiting, and the next pass repeats only what is missing (uploads are idempotent: no duplicates).
  */
 
-export type EnginePhase = 'idle' | 'restoring' | 'backing_up' | 'paused_offline' | 'error_auth' | 'error_full' | 'error';
+export type EnginePhase = 'idle' | 'restoring' | 'backing_up' | 'paused_offline' | 'paused_pictures' | 'error_auth' | 'error_full' | 'error';
 
 export interface EngineStatus {
   phase: EnginePhase;
@@ -36,7 +38,7 @@ export interface EngineStatus {
   /** While backing up cases: how many of how many. */
   progress: { done: number; total: number } | null;
   lastBackupAt: number | null;
-  /** A short code (never patient data) of the last problem: 'offline', 'rate_limited', 'server', 'some_cases_failed'… */
+  /** A short code (never patient data) of the last problem: 'offline', 'pictures', 'rate_limited', 'server', 'some_cases_failed'… */
   lastError: string | null;
   nextRetryAt: number | null;
   /** While cases are being brought in from Drive: how many of how many. */
@@ -150,6 +152,8 @@ const TIDY_AGAIN_MS = 10_000;
 /** At most this many re-sends of one case's pictures per hour; each follows after at least a few minutes once the first has been tried. */
 const MAX_RESENDS_PER_HOUR = 3;
 const RESEND_BACKOFF_MS = 5 * 60 * 1000;
+/** A case held back because this device cannot open its pictures is tried again at this rhythm (and at once when they open again). */
+export const PICTURES_RETRY_MS = 5 * 60 * 1000;
 const TIDY_BACKOFF_BASE_MS = 30_000;
 const TIDY_BACKOFF_MAX_MS = 30 * 60 * 1000;
 /** A look that could do nothing (every case waiting or refused) is repeated on the normal half-hour look, without the progress banner. */
@@ -217,6 +221,11 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   const check = () => {
     if (stopped) throw new Cancelled('Stopped.');
   };
+
+  /** Cases whose newer copy from Drive could not be written in the last restore step because this device cannot open its pictures. */
+  let restoreBlocked = 0;
+  /** The one automatic retry after a clean picture check has been used (a case held again waits for the normal rhythm). Reset by a pass that holds nothing. */
+  let picturesRetried = false;
 
   /* ------------------------------ what is waiting ------------------------------ */
 
@@ -297,8 +306,25 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     return true;
   }
 
-  /** 'unsent': pictures are still missing in Drive and may not be sent again for now: the case is NOT marked as backed up. */
-  async function backUpCase(caseId: string): Promise<'ok' | 'unsent'> {
+  /**
+   * Can every picture this case still has to send be read right now? Checked BEFORE anything is uploaded or stamped: a stuck reader makes the upload fail
+   * like a lost connection, and the dentist would be told to look at the internet. A device known to be stuck holds the case without reading anything.
+   */
+  async function picturesBlocked(photos: readonly PhotoRecord[]): Promise<boolean> {
+    const toSend = photos.filter((p) => !p.pending && !(p.driveFileId && p.driveSig === photoSignature(p)));
+    if (!toSend.length) return false;
+    if (deviceKnownStuck() || (await unreadableOf(toSend)).length > 0) {
+      requestHealthCheck('drive');
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * 'unsent': pictures are still missing in Drive and may not be sent again for now: the case is NOT marked as backed up.
+   * 'pictures': a picture to send cannot be read on this device right now: nothing of this case was sent or stamped; it is tried again later.
+   */
+  async function backUpCase(caseId: string): Promise<'ok' | 'unsent' | 'pictures'> {
     const row = await db.cases.get(caseId);
     if (!row) return 'ok';
     const readAt = row.updatedAt;
@@ -306,6 +332,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     const stamps = new Map(photos.map((p) => [p.id, photoStamp(p)]));
     // How the case is named in Drive: the patient's folder, its specialty folder and each picture's file name.
     const display = caseDisplayOf(row, photos);
+    if (await picturesBlocked(photos)) return 'pictures';
 
     // 0. The folders, BEFORE any picture: with two pictures going up at once, neither may make a folder the other is making.
     //    (A patient renamed, or a specialty changed, is put right here too.)
@@ -323,6 +350,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
           p.driveSyncedAt = null;
         });
       photos = await db.photos.where('caseId').equals(caseId).toArray();
+      // Every picture goes up again now: they have to be readable too.
+      if (await picturesBlocked(photos)) return 'pictures';
     }
 
     // 1. Pictures next. Never the full image of a photo that is only a placeholder (`pending`).
@@ -479,6 +508,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       throw e;
     }
     lastRestoreCheck = deps.now();
+    restoreBlocked = outcome.blocked;
     remoteIndex = outcome.remote;
     held = new Set(outcome.held);
     const patch: Partial<EngineStatus> = { restore: null, restoreOffer: outcome.offered, restoreHeld: held.size, restoreUnreadable: outcome.unreadable };
@@ -589,7 +619,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     });
   }
 
-  async function work(quiet: boolean): Promise<{ failed: number }> {
+  async function work(quiet: boolean): Promise<{ failed: number; blocked: number }> {
     await ensureRootOnce();
     check();
     if (!quiet) emit({ phase: 'backing_up', restore: null });
@@ -597,8 +627,9 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     const total = w.caseIds.length;
     let done = 0;
     let failed = 0;
+    let blocked = 0;
     // A quiet check that finds nothing waiting stays quiet: no "Backing up…" flicker once a minute.
-    if (quiet && total + w.tombstones.length === 0 && !w.library.changed) return { failed: 0 };
+    if (quiet && total + w.tombstones.length === 0 && !w.library.changed) return { failed: 0, blocked: restoreBlocked };
     if (quiet) emit({ phase: 'backing_up', restore: null });
     emit({ pending: total + w.tombstones.length + (w.library.changed ? 1 : 0), progress: total > 0 ? { done, total } : null });
 
@@ -606,11 +637,19 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     for (const caseId of w.caseIds) {
       check();
       try {
-        if ((await backUpCase(caseId)) === 'unsent') failed++;
+        const result = await backUpCase(caseId);
+        if (result === 'unsent') failed++;
+        else if (result === 'pictures') blocked++;
       } catch (e) {
-        // One case the provider refuses for good must not hold up the others (it is retried on later passes).
-        if (!isPermanent(e)) throw e;
-        failed++;
+        // A picture that cannot be read (the upload itself found out): this case waits, the others go on.
+        if (e instanceof PicturesUnreadable) {
+          requestHealthCheck('drive');
+          blocked++;
+        } else {
+          // One case the provider refuses for good must not hold up the others (it is retried on later passes).
+          if (!isPermanent(e)) throw e;
+          failed++;
+        }
       }
       done++;
       emit({ progress: { done, total }, pending: Math.max(0, total - done) + (w.library.changed ? 1 : 0) });
@@ -622,7 +661,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       await provider.putLibrary(JSON.stringify(libraryBackupFile(lib.data, deps.now())));
       await db.kv.put({ key: KV.libraryHash, value: lib.hash });
     }
-    return { failed };
+    return { failed, blocked: blocked + restoreBlocked };
   }
 
   /* ------------------------------ one pass ------------------------------ */
@@ -671,7 +710,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     quietNext = false;
     if (!quiet) emit({ phase: 'backing_up', lastError: null, nextRetryAt: null });
     try {
-      let outcome: { failed: number } | undefined;
+      let outcome: { failed: number; blocked: number } | undefined;
       const locked = await (deps.withLock ?? ((fn) => fn()))(async () => {
         // Waiting for the lock can take a while (another tab's pass): the engine may have been stopped meanwhile.
         check();
@@ -711,6 +750,15 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
         await refreshPending();
         return;
       }
+      if (outcome && outcome.blocked > 0) {
+        // Not a problem with the internet or Google, so no backoff and no failure count: a plain waiting state with its own words. It tries again at the
+        // normal rhythm, and at once when the device opens its pictures again (see `watchHealth` in `start`).
+        emit({ phase: 'paused_pictures', progress: null, restore: null, lastError: 'pictures', nextRetryAt: deps.now() + PICTURES_RETRY_MS });
+        schedule(PICTURES_RETRY_MS);
+        await refreshPending();
+        return;
+      }
+      picturesRetried = false;
       failures = 0;
       const at = deps.now();
       await db.kv.put({ key: KV.lastBackupAt, value: at });
@@ -752,7 +800,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   function fastTick() {
     const f = deps.fast;
     // Never on top of a running pass, a backoff after a problem, a dead sign-in, or when the moment is not right.
-    if (!f || stopped || !started || sticky || running || failures > 0) return;
+    if (!f || stopped || !started || sticky || running || failures > 0 || st.phase === 'paused_pictures') return;
     if (!f.enabled() || !deps.isOnline() || !f.allowed()) return;
     quietNext = true;
     restoreRequested = true;
@@ -762,7 +810,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   }
   /** The app came back to the front (tab shown again, page restored from the back-forward cache): look at Drive, quietly, unless it was just looked at. */
   function lookOnForeground(): boolean {
-    if (stopped || !started || sticky || running || failures > 0) return false;
+    if (stopped || !started || sticky || running || failures > 0 || st.phase === 'paused_pictures') return false;
     if (!deps.isOnline()) return false;
     if (lastRestoreCheck !== null && deps.now() - lastRestoreCheck < FOREGROUND_LOOK_MIN_MS) return false;
     quietNext = true;
@@ -862,6 +910,22 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
           () => document.removeEventListener('visibilitychange', onVisibility),
         );
       }
+      // A case held back for its pictures goes up at once when the device opens them again: when it was stuck and is not any more, and ONCE after a check
+      // that found it fine (a hiccup). Held again after that, it waits for the normal rhythm, so nothing here can loop.
+      let wasStuck = deviceKnownStuck();
+      let lastCheckAt = 0;
+      unsubs.push(
+        watchHealth((h) => {
+          const recovered = wasStuck && h.state === 'ok';
+          const checked = h.lastCheckAt !== lastCheckAt;
+          wasStuck = h.state === 'stuck';
+          lastCheckAt = h.lastCheckAt;
+          if (stopped || st.phase !== 'paused_pictures' || h.state === 'stuck') return;
+          if (!recovered && !(checked && h.state === 'ok' && !picturesRetried)) return;
+          picturesRetried = true;
+          schedule(AFTER_ACTIVITY_MS);
+        }),
+      );
       void refreshPending();
       schedule(START_DELAY_MS);
       armFast();

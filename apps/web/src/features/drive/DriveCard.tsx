@@ -125,7 +125,7 @@ export function DriveCard() {
       ) : connected ? (
         <div className="flex flex-col gap-4">
           <div className="flex items-start gap-3">
-            <Badge icon={status === 'paused_offline' ? CloudOff : restoring ? CloudDownload : backingUp ? CloudUpload : CloudCheck} tone={status === 'idle' ? 'ok' : 'accent'} />
+            <Badge icon={status === 'paused_offline' || status === 'paused_pictures' ? CloudOff : restoring ? CloudDownload : backingUp ? CloudUpload : CloudCheck} tone={status === 'idle' ? 'ok' : 'accent'} />
             <div className="min-w-0 flex-1">
               <div className="truncate text-[14px] font-semibold text-ink" dir="auto">
                 {email ?? t('drive.accountUnknown')}
@@ -167,6 +167,7 @@ export function DriveCard() {
           )}
 
           {status === 'paused_offline' && <Note icon={CloudOff} text={t('drive.offline')} />}
+          {status === 'paused_pictures' && <Note icon={CloudOff} text={t('drive.picturesWaiting')} />}
           {status === 'error_full' && <Problem title={t('drive.errorFullTitle')} body={t('drive.errorFullBody')} />}
           {status === 'error' && <Problem title={t('drive.errorTitle')} body={lastError === 'some_cases_failed' ? t('drive.errorSome') : t('drive.errorBody')} />}
           {restoreUnreadable > 0 && !busyNow && <Note icon={Info} text={t('drive.restore.unreadable', { count: restoreUnreadable })} />}
