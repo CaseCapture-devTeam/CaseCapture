@@ -11,6 +11,7 @@ import { isPermanent, mapLimit } from './pool';
 import { caseDisplayOf } from './caseNames';
 import { TIDY_CASES_PER_PASS } from './layout';
 import { parseCaseBackup } from './serialize';
+import { isTinyKey } from '@/features/photos/tiny';
 
 /**
  * Automatic backup to the provider (Google Drive). No queue: what is waiting is worked out from the data itself.
@@ -160,7 +161,7 @@ const TIDY_STALL_MS = RESTORE_EVERY_MS;
  * (`pending` turning off, without a new `updatedAt`: that is not an edit and must not make the case wait for backup).
  */
 const isDriveOnly = (mods: Record<string, unknown>) =>
-  Object.keys(mods).length > 0 && (Object.keys(mods).every((k) => k.startsWith('drive')) || ('pending' in mods && !('updatedAt' in mods)));
+  Object.keys(mods).length > 0 && (Object.keys(mods).every((k) => k.startsWith('drive') || isTinyKey(k)) || ('pending' in mods && !('updatedAt' in mods)));
 
 export function createDriveEngine(deps: EngineDeps): DriveEngine {
   const { db, provider } = deps;
