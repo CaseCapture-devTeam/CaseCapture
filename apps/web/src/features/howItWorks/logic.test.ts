@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getSpecialty } from '@/app/stores';
 import { stepsFor } from '@/features/cases/editor/steps';
 import {
+  PART_IDS, STORY_PARTS, WATCHED_PARTS_KEY, allScenesInPartOrder, defaultView, firstUnwatchedPart, nextPart, parsePart, parseSceneNo, parseSince, parseWatchedParts, partOfScene, partScenes, partSeconds, trackFor, viewFromAddress, whatsNewScenes,
   EDITOR_STEP_ORDER, SCENE_COUNT, SCENE_MS, SCENE_STEPS, SEEN_STORY_VERSION_KEY, STORY_VERSION, STORY_VERSION_FIRST_SCENE, WHATS_NEW_SCENE, afterScene, sceneLabel, autoShowDecision, parseLoop, parseScene, stepForKey, stepForSwipe, stepIndex, whatsNewDecision, whatsNewSceneFor, newestSceneFor, sceneCountFor, storyVersionFor,
 } from './logic';
 
@@ -252,5 +253,150 @@ describe('the one-time "See what’s new" chip', () => {
   it('waits for the settings and for the note of the seen version to load (never flashes)', () => {
     expect(whatsNewDecision({ ...base, settingsLoaded: false })).toBe(false);
     expect(whatsNewDecision({ ...base, seenVersion: null })).toBe(false);
+  });
+});
+
+describe('the three parts of the story', () => {
+  const on = { teams: true };
+  const off = { teams: false };
+
+  it('are cut by topic: Make a case, Treat follow and share, Your account your way', () => {
+    expect(STORY_PARTS[1]).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(STORY_PARTS[2]).toEqual([14, 18, 19, 20, 15, 10, 22]);
+    expect(STORY_PARTS[3]).toEqual([11, 16, 17, 12, 21, 13]);
+    expect(PART_IDS).toEqual([1, 2, 3]);
+  });
+
+  it.each([
+    ['with Team cases on', on, 22],
+    ['with Team cases off', off, 21],
+  ])('every scene is in exactly one part %s', (_name, flags, scenes) => {
+    const count = sceneCountFor(flags);
+    expect(count).toBe(scenes);
+    const played = allScenesInPartOrder(count);
+    expect(played).toHaveLength(count);
+    expect([...played].sort((a, b) => a - b)).toEqual(Array.from({ length: count }, (_, i) => i + 1));
+    expect(new Set(played).size).toBe(count);
+    for (let n = 1; n <= count; n++) {
+      const owners = PART_IDS.filter((p) => partScenes(p, count).includes(n));
+      expect(owners, `scene ${n}`).toHaveLength(1);
+      expect(partOfScene(n, count)).toBe(owners[0]);
+    }
+    expect(partOfScene(count + 1, count)).toBeNull();
+  });
+
+  it('scene 22 (Team cases) is the last scene of part 2, and only while the switch is on', () => {
+    expect(partScenes(2, 22)).toEqual([14, 18, 19, 20, 15, 10, 22]);
+    expect(partScenes(2, 21)).toEqual([14, 18, 19, 20, 15, 10]);
+    expect(partScenes(1, 21)).toHaveLength(9);
+    expect(partScenes(3, 21)).toHaveLength(6);
+  });
+
+  it('every part is short: 9, 7 (6) and 6 scenes, 20 to 30 seconds each', () => {
+    expect(partSeconds(9)).toBe(30);
+    expect(partSeconds(7)).toBe(20);
+    expect(partSeconds(6)).toBe(20);
+    expect(partSeconds(1)).toBe(5);
+    expect(SCENE_MS * 9).toBeLessThan(30_000);
+  });
+
+  it('?part, ?scene and ?since are read strictly', () => {
+    expect(parsePart('1')).toBe(1);
+    expect(parsePart('3')).toBe(3);
+    for (const bad of [null, undefined, '', '0', '4', 'x', '1.5']) expect(parsePart(bad)).toBeNull();
+    expect(parseSceneNo('15')).toBe(15);
+    expect(parseSceneNo('1')).toBe(1);
+    expect(parseSceneNo('22', 21)).toBeNull();
+    for (const bad of [null, undefined, '', '0', '23', 'x', '2.5']) expect(parseSceneNo(bad)).toBeNull();
+    expect(parseSince('3', 5)).toBe(3);
+    expect(parseSince('0', 5)).toBe(0);
+    for (const bad of [null, '', '5', '9', '-1', 'x']) expect(parseSince(bad, 5)).toBeNull();
+  });
+
+  it('the tab opens on the first part not yet watched (part 1 for a new dentist, and again once all are watched)', () => {
+    expect(firstUnwatchedPart([])).toBe(1);
+    expect(firstUnwatchedPart([1])).toBe(2);
+    expect(firstUnwatchedPart([1, 2])).toBe(3);
+    expect(firstUnwatchedPart([2])).toBe(1);
+    expect(firstUnwatchedPart([1, 2, 3])).toBe(1);
+    expect(defaultView([1])).toEqual({ kind: 'part', part: 2, startAt: 0 });
+  });
+
+  it('the note of watched parts is cleaned: only 1, 2 and 3, once each', () => {
+    expect(WATCHED_PARTS_KEY).toBe('howItWorks.watchedParts');
+    expect(parseWatchedParts([3, 1, 1, 7, 'x'])).toEqual([1, 3]);
+    for (const bad of [null, undefined, 'x', 3, {}]) expect(parseWatchedParts(bad)).toEqual([]);
+    expect(nextPart(1)).toBe(2);
+    expect(nextPart(2)).toBe(3);
+    expect(nextPart(3)).toBeNull();
+  });
+});
+
+describe('the "What’s new" playlist', () => {
+  const on = { teams: true };
+  const off = { teams: false };
+
+  it('is exactly the scenes added since the seen version, played part by part', () => {
+    // Version 2 added scenes 10 to 13, 3 added 14 to 17, 4 added 18 to 21, 5 added 22.
+    expect(whatsNewScenes(1, on)).toEqual([14, 18, 19, 20, 15, 10, 22, 11, 16, 17, 12, 21, 13]);
+    expect(whatsNewScenes(2, on)).toEqual([14, 18, 19, 20, 15, 22, 16, 17, 21]);
+    expect(whatsNewScenes(3, on)).toEqual([18, 19, 20, 22, 21]);
+    expect(whatsNewScenes(4, on)).toEqual([22]);
+    expect(whatsNewScenes(5, on)).toEqual([]);
+  });
+
+  it('never has scene 22 while Team cases is off', () => {
+    expect(whatsNewScenes(1, off)).toEqual([14, 18, 19, 20, 15, 10, 11, 16, 17, 12, 21, 13]);
+    expect(whatsNewScenes(2, off)).toEqual([14, 18, 19, 20, 15, 16, 17, 21]);
+    expect(whatsNewScenes(3, off)).toEqual([18, 19, 20, 21]);
+    expect(whatsNewScenes(4, off)).toEqual([]);
+  });
+
+  it('no note, zero or nonsense counts as version 1; and it starts where the scenes of the next version start', () => {
+    for (const none of [0, null, undefined, -3]) expect(whatsNewScenes(none, on)).toEqual(whatsNewScenes(1, on));
+    for (const seen of [1, 2, 3, 4]) expect(Math.min(...whatsNewScenes(seen, on))).toBe(whatsNewSceneFor(seen));
+  });
+});
+
+describe('what an address asks for', () => {
+  const on = { teams: true };
+  const off = { teams: false };
+  const ask = (q: Parameters<typeof viewFromAddress>[0], flags = on) => viewFromAddress(q, flags);
+
+  it('nothing at all: nothing asked, so the first part not yet watched opens', () => {
+    expect(ask({})).toBeNull();
+    expect(ask({ scene: 'x', part: '9' })).toBeNull();
+  });
+  it('?part=N opens that part from its first scene', () => {
+    expect(ask({ part: '3' })).toEqual({ kind: 'part', part: 3, startAt: 0 });
+  });
+  it('?scene=N opens the part that scene is in, at the right position (today’s scene numbers)', () => {
+    expect(ask({ scene: '1' })).toEqual({ kind: 'part', part: 1, startAt: 0 });
+    expect(ask({ scene: '9' })).toEqual({ kind: 'part', part: 1, startAt: 8 });
+    expect(ask({ scene: '15' })).toEqual({ kind: 'part', part: 2, startAt: 4 });
+    expect(ask({ scene: '10' })).toEqual({ kind: 'part', part: 2, startAt: 5 });
+    expect(ask({ scene: '22' })).toEqual({ kind: 'part', part: 2, startAt: 6 });
+    expect(ask({ scene: '13' })).toEqual({ kind: 'part', part: 3, startAt: 5 });
+  });
+  it('?scene=22 without Team cases is not a scene: nothing asked', () => {
+    expect(ask({ scene: '22' }, off)).toBeNull();
+  });
+  it('?part with ?scene: the part wins, and the scene counts only if it is in that part', () => {
+    expect(ask({ part: '2', scene: '15' })).toEqual({ kind: 'part', part: 2, startAt: 4 });
+    expect(ask({ part: '3', scene: '15' })).toEqual({ kind: 'part', part: 3, startAt: 0 });
+  });
+  it('?since=N is the What’s new playlist (only when there is something new)', () => {
+    expect(ask({ since: '3' })).toEqual({ kind: 'news', since: 3 });
+    expect(ask({ since: '4' }, off)).toBeNull();
+    expect(ask({ since: '5' })).toBeNull();
+    expect(trackFor({ kind: 'news', since: 3 }, on)).toEqual([18, 19, 20, 22, 21]);
+  });
+  it('?loop=1 loops one part with ?part, otherwise every scene part by part; ?scene sets where it starts', () => {
+    expect(ask({ loop: true, part: '2' })).toEqual({ kind: 'part', part: 2, startAt: 0 });
+    expect(ask({ loop: true })).toEqual({ kind: 'all', startAt: 0 });
+    expect(ask({ loop: true, scene: '3' })).toEqual({ kind: 'all', startAt: 2 });
+    expect(ask({ loop: true, scene: '13' })).toEqual({ kind: 'all', startAt: 21 });
+    expect(trackFor({ kind: 'all', startAt: 0 }, off)).toHaveLength(21);
+    expect(trackFor({ kind: 'part', part: 1, startAt: 0 }, off)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
   });
 });

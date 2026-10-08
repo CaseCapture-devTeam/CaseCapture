@@ -40,7 +40,10 @@ export async function markWhatsNewSeen(): Promise<void> {
   }
 }
 
-/** The dentist watched the story to the end or skipped it: both notes (past the first run, and the current version seen). */
+/**
+ * The dentist skipped the story (or finished the "What's new" playlist): both notes (past the first run, and the current version seen).
+ * Playing a part to its end marks the first run only, and the version once all three parts are watched (see `onPartEnd` in HowItWorksPage).
+ */
 export function markStoryWatched() {
   markStorySeen();
   void markWhatsNewSeen();
@@ -68,7 +71,8 @@ export function useFirstRunStory(caseCount: number | null) {
       shownThisVisit = true;
       // A brand-new dentist is about to see every scene, so the "See what's new" chip is never for them.
       void markWhatsNewSeen();
-      nav('/how-it-works', { replace: true, state: { welcome: true } });
+      // A new dentist is shown Part 1 only ("Make a case"); its end card offers the next part, nothing continues by itself.
+      nav('/how-it-works?part=1', { replace: true, state: { welcome: true } });
     }
   }, [loaded, onboarded, caseCount, prefsSettled, casesElsewhere, accountUsesDrive, online, graceOver, nav]);
 }

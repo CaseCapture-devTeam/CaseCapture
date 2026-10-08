@@ -20,7 +20,7 @@ const track = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => undefined));
 vi.mock('@/features/sync/caseEvents', async (orig) => ({ ...(await orig<typeof import('@/features/sync/caseEvents')>()), trackFeature: track }));
 
 import { WhatsNewChip } from './WhatsNewChip';
-import { SEEN_STORY_VERSION_KEY, STORY_VERSION, WHATS_NEW_SCENE } from './logic';
+import { SEEN_STORY_VERSION_KEY, STORY_VERSION } from './logic';
 import { useAppConfig } from '@/features/appconfig/store';
 import { DEFAULT_GLOBAL_FEATURES } from '@casecapture/shared';
 import { markStoryWatched, markWhatsNewSeen, resetAutoShowForTests, useFirstRunStory } from './autoShow';
@@ -87,13 +87,13 @@ async function mount(caseCount: number | null) {
 
 describe('the "See what\'s new" chip on Home', () => {
   it('shows for a dentist who is past the first run, has a case, and has not seen this version', async () => {
-    // The dentist saw version 3 of the story (scenes 1 to 17): the chip opens at the first new scene, 18.
+    // The dentist saw version 3 of the story (scenes 1 to 17): the chip opens the short "What's new" playlist of what was added after it (scenes 18 to 21).
     await kvSet(SEEN_STORY_VERSION_KEY, 3);
     await mount(2);
     expect(chip()).not.toBeNull();
     const link = chip()!.querySelector<HTMLAnchorElement>('a')!;
     expect(link.textContent).toBe('See what’s new');
-    expect(link.getAttribute('href')).toBe('/how-it-works?scene=18');
+    expect(link.getAttribute('href')).toBe('/how-it-works?since=3');
     // 44px tall, with an icon that is decoration, and a close button that is named.
     expect(chip()!.className).toContain('h-11');
     expect(link.className).toContain('h-full');
@@ -103,22 +103,22 @@ describe('the "See what\'s new" chip on Home', () => {
     expect(close.className).toContain('size-11');
   });
 
-  it('after version 2 it opens at scene 14: the first scene of the version they have not seen', async () => {
+  it('after version 2 it opens the playlist since version 2 (scenes 14 to 21)', async () => {
     await kvSet(SEEN_STORY_VERSION_KEY, 2);
     await mount(2);
-    expect(chip()!.querySelector('a')!.getAttribute('href')).toBe('/how-it-works?scene=14');
+    expect(chip()!.querySelector('a')!.getAttribute('href')).toBe('/how-it-works?since=2');
   });
 
-  it('also shows when an older version (1) was seen, and opens at scene 10: the first scene they have not seen', async () => {
+  it('also shows when an older version (1) was seen, and opens the playlist since version 1 (scenes 10 to 21)', async () => {
     await kvSet(SEEN_STORY_VERSION_KEY, 1);
     await mount(1);
     expect(chip()).not.toBeNull();
-    expect(chip()!.querySelector('a')!.getAttribute('href')).toBe('/how-it-works?scene=10');
+    expect(chip()!.querySelector('a')!.getAttribute('href')).toBe('/how-it-works?since=1');
   });
 
-  it('with no note at all (past the first run before the note existed) it opens at scene 10 too', async () => {
+  it('with no note at all (past the first run before the note existed) it opens the playlist since version 1 too', async () => {
     await mount(1);
-    expect(chip()!.querySelector('a')!.getAttribute('href')).toBe('/how-it-works?scene=10');
+    expect(chip()!.querySelector('a')!.getAttribute('href')).toBe('/how-it-works?since=1');
   });
 
   it('is hidden while the settings have not loaded', async () => {
@@ -161,12 +161,12 @@ describe('the "See what\'s new" chip on Home', () => {
     expect(chip()).toBeNull();
   });
 
-  it('tapping it opens the story at scene 18 and marks this version seen', async () => {
+  it('tapping it opens the What’s new playlist since version 3 and marks this version seen', async () => {
     await kvSet(SEEN_STORY_VERSION_KEY, 3);
     await mount(2);
     await act(async () => chip()!.querySelector<HTMLAnchorElement>('a')!.click());
     await settle();
-    expect(host!.querySelector('[data-testid="where"]')!.textContent).toBe('/how-it-works?scene=18');
+    expect(host!.querySelector('[data-testid="where"]')!.textContent).toBe('/how-it-works?since=3');
     expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(V_PLAIN);
     expect(chip()).toBeNull();
   });
@@ -214,8 +214,8 @@ describe('the "See what\'s new" chip on Home', () => {
   });
 });
 
-describe('the chip and the Team cases switch (scene 22, story version 5)', () => {
-  it('with the switch OFF nobody ever gets a chip for version 5: version 4 is the newest, even for a dentist who saw version 3 it opens at 18', async () => {
+describe('the chip and the Team cases switch (scene 22, story version 5) and the What’s new playlist', () => {
+  it('with the switch OFF nobody ever gets a chip for version 5: version 4 is the newest, even for a dentist who saw version 3 the playlist is since 3', async () => {
     await kvSet(SEEN_STORY_VERSION_KEY, 4);
     await mount(2);
     expect(chip()).toBeNull();
@@ -223,23 +223,22 @@ describe('the chip and the Team cases switch (scene 22, story version 5)', () =>
     host!.remove();
     await kvSet(SEEN_STORY_VERSION_KEY, 3);
     await mount(2);
-    expect(chip()!.querySelector('a')!.getAttribute('href')).toBe('/how-it-works?scene=18');
+    expect(chip()!.querySelector('a')!.getAttribute('href')).toBe('/how-it-works?since=3');
   });
 
-  it('with the switch ON a dentist who saw version 4 gets the chip, and it opens at scene 22', async () => {
+  it('with the switch ON a dentist who saw version 4 gets the chip, and it opens the playlist since version 4 (scene 22 only)', async () => {
     setTeams(true, true);
     await kvSet(SEEN_STORY_VERSION_KEY, 4);
     await mount(2);
     expect(chip()).not.toBeNull();
-    expect(chip()!.querySelector('a')!.getAttribute('href')).toBe(`/how-it-works?scene=${WHATS_NEW_SCENE}`);
-    expect(chip()!.querySelector('a')!.getAttribute('href')).toBe('/how-it-works?scene=22');
+    expect(chip()!.querySelector('a')!.getAttribute('href')).toBe('/how-it-works?since=4');
   });
 
-  it('with the switch ON, a dentist who saw an older version still starts at the first scene they have not seen (18 after version 3)', async () => {
+  it('with the switch ON, a dentist who saw an older version still gets everything they have not seen (since version 3)', async () => {
     setTeams(true, true);
     await kvSet(SEEN_STORY_VERSION_KEY, 3);
     await mount(2);
-    expect(chip()!.querySelector('a')!.getAttribute('href')).toBe('/how-it-works?scene=18');
+    expect(chip()!.querySelector('a')!.getAttribute('href')).toBe('/how-it-works?since=3');
   });
 
   it('the switch counts only when the licence card AND the public config both say on', async () => {
@@ -259,7 +258,7 @@ describe('the chip and the Team cases switch (scene 22, story version 5)', () =>
     await mount(2);
     await act(async () => chip()!.querySelector<HTMLAnchorElement>('a')!.click());
     await settle();
-    expect(host!.querySelector('[data-testid="where"]')!.textContent).toBe('/how-it-works?scene=22');
+    expect(host!.querySelector('[data-testid="where"]')!.textContent).toBe('/how-it-works?since=4');
     expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(STORY_VERSION);
     expect(STORY_VERSION).toBe(5);
     expect(chip()).toBeNull();
@@ -275,7 +274,7 @@ describe('the chip and the Team cases switch (scene 22, story version 5)', () =>
     expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(5);
   });
 
-  it('finishing the story with the switch OFF notes version 4 only, so turning it on later gives the chip for scene 22', async () => {
+  it('finishing the story with the switch OFF notes version 4 only, so turning it on later gives the chip for the playlist since version 4', async () => {
     useSettings.setState({ onboarded: false });
     markStoryWatched();
     await settle();
@@ -283,7 +282,7 @@ describe('the chip and the Team cases switch (scene 22, story version 5)', () =>
     useSettings.setState({ onboarded: true });
     setTeams(true, true);
     await mount(2);
-    expect(chip()!.querySelector('a')!.getAttribute('href')).toBe('/how-it-works?scene=22');
+    expect(chip()!.querySelector('a')!.getAttribute('href')).toBe('/how-it-works?since=4');
   });
 
   it('finishing the story with the switch ON notes version 5', async () => {
@@ -294,14 +293,14 @@ describe('the chip and the Team cases switch (scene 22, story version 5)', () =>
     expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(5);
   });
 
-  it('reads in Arabic with the switch ON, right to left, pointing at scene 22', async () => {
+  it('reads in Arabic with the switch ON, right to left, pointing at the playlist since version 4', async () => {
     setTeams(true, true);
     await kvSet(SEEN_STORY_VERSION_KEY, 4);
     await i18n.changeLanguage('ar');
     document.documentElement.dir = 'rtl';
     await mount(2);
     expect(chip()!.querySelector('a')!.textContent).toBe('اطّلع على الجديد');
-    expect(chip()!.querySelector('a')!.getAttribute('href')).toBe('/how-it-works?scene=22');
+    expect(chip()!.querySelector('a')!.getAttribute('href')).toBe('/how-it-works?since=4');
   });
 });
 
@@ -328,7 +327,7 @@ describe('remembering the seen version', () => {
       ),
     );
     await settle();
-    expect(host.querySelector('[data-testid="where"]')!.textContent).toBe('/how-it-works');
+    expect(host.querySelector('[data-testid="where"]')!.textContent).toBe('/how-it-works?part=1');
     expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(V_PLAIN);
     // Later, once they are past the first run and have a case, the chip stays away.
     useSettings.setState({ onboarded: true });

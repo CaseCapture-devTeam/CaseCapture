@@ -1,8 +1,8 @@
 /** Pure rules of the "How it works" story: which scene a link opens, what a key or a swipe does, and when it is shown by itself. */
 
-/** The scenes of the FULL story. A dentist whose "Team cases" switch is off plays the first 21 only: see `sceneCountFor`. */
+/** The scenes of the FULL story (today's numbering). A dentist whose "Team cases" switch is off has the first 21 only: see `sceneCountFor`. They play in three parts: see `STORY_PARTS`. */
 export const SCENE_COUNT = 22;
-/** How long each scene stays on screen while playing (twenty-two scenes make the whole story about 70 seconds). */
+/** How long each scene stays on screen while playing (twenty-two scenes make the whole story about 70 seconds, told in three parts). */
 export const SCENE_MS = 3200;
 
 /**
@@ -63,6 +63,119 @@ export function whatsNewSceneFor(seenVersion: number | null | undefined, current
     if (scene !== undefined) return scene;
   }
   return STORY_VERSION_FIRST_SCENE[current] ?? WHATS_NEW_SCENE;
+}
+
+/* ------------------------------------ the three parts ------------------------------------ */
+
+/**
+ * The story is told in three short parts, cut by topic, so nobody has to sit through one long film. The scenes keep their numbers, their words and
+ * their drawings (everything else in this file, `SCENE_STEPS` and the i18n keys, still uses today's 1-based scene numbers); only the order they play in
+ * is regrouped. Scene 22 (Team cases) sits at the end of part 2 and exists only while the owner's Team cases switch is on, see `partScenes`.
+ */
+export type PartId = 1 | 2 | 3;
+export const PART_IDS: readonly PartId[] = [1, 2, 3];
+export const STORY_PARTS: Readonly<Record<PartId, readonly number[]>> = {
+  1: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+  2: [14, 18, 19, 20, 15, 10, 22],
+  3: [11, 16, 17, 12, 21, 13],
+};
+/** The device-only note (in the dentist's own database, next to the seen story version) of the parts they played to the end: a list like [1, 2]. */
+export const WATCHED_PARTS_KEY = 'howItWorks.watchedParts';
+
+/** The scenes of a part, in play order, for a story of `count` scenes (without Team cases scene 22 is not there). */
+export function partScenes(part: PartId, count = SCENE_COUNT): number[] {
+  return STORY_PARTS[part].filter((n) => n <= count);
+}
+/** Every scene, part by part: what the clean loop (`?loop=1`) and the sign-in teaser play. */
+export function allScenesInPartOrder(count = SCENE_COUNT): number[] {
+  return PART_IDS.flatMap((p) => partScenes(p, count));
+}
+/** The part a scene (today's 1-based number) belongs to, or null when the story has no such scene. */
+export function partOfScene(scene: number, count = SCENE_COUNT): PartId | null {
+  return PART_IDS.find((p) => partScenes(p, count).includes(scene)) ?? null;
+}
+/** The part after this one, or null after the last. */
+export function nextPart(part: PartId): PartId | null {
+  return part === 1 ? 2 : part === 2 ? 3 : null;
+}
+/** `?part=2`: 1, 2 or 3, anything else is not a part. */
+export function parsePart(raw: string | null | undefined): PartId | null {
+  return raw === '1' ? 1 : raw === '2' ? 2 : raw === '3' ? 3 : null;
+}
+/** `?scene=15` as a 1-based scene number the story has, or null (the older `parseScene` cannot tell scene 1 from nonsense). */
+export function parseSceneNo(raw: string | null | undefined, count = SCENE_COUNT): number | null {
+  const n = Number(raw);
+  return raw !== null && raw !== undefined && raw !== '' && Number.isInteger(n) && n >= 1 && n <= count ? n : null;
+}
+/** The approximate length of a part, in seconds, rounded to the nearest 5 ("about 30 s"). */
+export function partSeconds(sceneTotal: number): number {
+  return Math.max(5, Math.round((sceneTotal * SCENE_MS) / 1000 / 5) * 5);
+}
+/** What a stored note of watched parts really holds: only 1, 2 and 3, once each, in order. Anything else (a damaged note) counts as nothing watched. */
+export function parseWatchedParts(raw: unknown): PartId[] {
+  if (!Array.isArray(raw)) return [];
+  return PART_IDS.filter((p) => raw.includes(p));
+}
+/** The part the tab opens on: the first one not yet played to its end (the first part for a dentist who watched none, or all). */
+export function firstUnwatchedPart(watched: readonly number[]): PartId {
+  return PART_IDS.find((p) => !watched.includes(p)) ?? 1;
+}
+
+/** The scenes added by the story versions after `seenVersion`, up to the newest this dentist is on: the playlist behind "See what's new". In play order (part by part). */
+export function whatsNewScenes(seenVersion: number | null | undefined, flags: StoryFlags): number[] {
+  const current = storyVersionFor(flags);
+  const count = sceneCountFor(flags);
+  const seen = typeof seenVersion === 'number' && seenVersion >= 1 ? Math.floor(seenVersion) : 1;
+  const added: number[] = [];
+  for (let v = seen + 1; v <= current; v++) {
+    const from = STORY_VERSION_FIRST_SCENE[v];
+    if (from === undefined) continue;
+    // Version v added the scenes from its own first one up to the one before the next version's first (the newest version runs to the last scene).
+    const to = Math.min((STORY_VERSION_FIRST_SCENE[v + 1] ?? SCENE_COUNT + 1) - 1, count);
+    for (let n = from; n <= to; n++) added.push(n);
+  }
+  const order = allScenesInPartOrder(count);
+  return added.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+}
+/** `?since=3` (the story version the dentist last saw): a whole number from 0 up to the one before the newest, else null. */
+export function parseSince(raw: string | null | undefined, current: number): number | null {
+  const n = Number(raw);
+  return raw !== null && raw !== undefined && raw !== '' && Number.isInteger(n) && n >= 0 && n < current ? n : null;
+}
+
+/** What the player shows: one part, the "What's new" playlist, or (only in the clean loop) every scene part by part. `startAt` is a position in the track. */
+export type StoryView = { kind: 'part'; part: PartId; startAt: number } | { kind: 'news'; since: number } | { kind: 'all'; startAt: number };
+
+/** The scenes (today's numbers) a view plays, in order. */
+export function trackFor(view: StoryView, flags: StoryFlags): number[] {
+  const count = sceneCountFor(flags);
+  if (view.kind === 'part') return partScenes(view.part, count);
+  if (view.kind === 'news') return whatsNewScenes(view.since, flags);
+  return allScenesInPartOrder(count);
+}
+/** The part that opens when the address does not ask for anything: the first one the dentist has not watched. */
+export function defaultView(watched: readonly number[]): StoryView {
+  return { kind: 'part', part: firstUnwatchedPart(watched), startAt: 0 };
+}
+/**
+ * What the address asks for, or null when it asks for nothing (then the first unwatched part opens). `?since=N` is the "What's new" playlist;
+ * `?part=N` a part; `?scene=N` (today's numbering) the part that scene is in, opened at that scene; with `?loop=1` (the clean recording / embed mode)
+ * the same, or every scene part by part when no part is named.
+ */
+export function viewFromAddress(q: { part?: string | null; scene?: string | null; since?: string | null; loop?: boolean }, flags: StoryFlags): StoryView | null {
+  const count = sceneCountFor(flags);
+  const part = parsePart(q.part);
+  const scene = parseSceneNo(q.scene, count);
+  const at = (track: readonly number[]) => Math.max(0, scene === null ? 0 : track.indexOf(scene));
+  if (q.loop) return part ? { kind: 'part', part, startAt: at(partScenes(part, count)) } : { kind: 'all', startAt: at(allScenesInPartOrder(count)) };
+  const since = parseSince(q.since, storyVersionFor(flags));
+  if (since !== null && whatsNewScenes(since, flags).length > 0) return { kind: 'news', since };
+  if (part) return { kind: 'part', part, startAt: at(partScenes(part, count)) };
+  if (scene !== null) {
+    const owner = partOfScene(scene, count);
+    if (owner) return { kind: 'part', part: owner, startAt: at(partScenes(owner, count)) };
+  }
+  return null;
 }
 
 /**

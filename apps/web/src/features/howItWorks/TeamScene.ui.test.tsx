@@ -10,7 +10,7 @@ import { useAppConfig } from '@/features/appconfig/store';
 import { useNewCase } from '@/features/cases/newCase';
 import HowItWorksPage from './HowItWorksPage';
 
-/** Scene 22 "Work on a case together" and the owner's Team cases switch: off, the story is the 21 scenes of before; on, it has 22. */
+/** Scene 22 "Work on a case together" and the owner's Team cases switch: off, the story is the 21 scenes of before; on, it has 22 (scene 22 is the last scene of part 2). */
 
 const realSetTimeout = globalThis.setTimeout;
 let root: Root | null = null;
@@ -78,6 +78,8 @@ const live = () => host!.querySelector('[data-testid="story-live"]')!.textConten
 const current = () => host!.querySelector('[aria-current="step"]')?.getAttribute('data-segment') ?? null;
 const stage = () => host!.querySelector('[data-testid="story-stage"]')!;
 const segments = () => host!.querySelectorAll('[data-segment]').length;
+const segmentNos = () => [...host!.querySelectorAll('[data-segment]')].map((s) => s.getAttribute('data-segment'));
+const card = (n: number) => host!.querySelector<HTMLElement>('[data-testid="story-parts"] [data-part="' + n + '"]')!;
 const tick = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
 async function headline(text: string) {
   for (let i = 0; i < 60; i++) {
@@ -88,17 +90,28 @@ async function headline(text: string) {
 }
 
 describe('scene 22 with the Team cases switch OFF', () => {
-  it('the story is exactly as before: 21 segments, "Scene 1 of 21", and a link to scene 22 starts at the first scene', () => {
+  it('the story is exactly as before: parts of 9, 6 and 6 scenes (21 in all), and a link to scene 22 starts at the first scene of part 1', () => {
     mount('/how-it-works?scene=22');
-    expect(segments()).toBe(21);
+    expect(segments()).toBe(9);
     expect(host!.querySelector('[data-segment="22"]')).toBeNull();
     expect(current()).toBe('1');
-    expect(live()).toContain('Scene 1 of 21:');
+    expect(live()).toContain('Scene 1 of 9:');
+    expect(card(2).textContent).toContain('6 scenes · about 20 s');
+    act(() => root!.unmount());
+    host!.remove();
+    mount('/how-it-works?part=2');
+    expect(segmentNos()).toEqual(['14', '18', '19', '20', '15', '10']);
+    act(() => root!.unmount());
+    host!.remove();
+    mount('/how-it-works?loop=1');
+    expect(segments()).toBe(21);
   });
 
-  it('scene 21 is the last one: the story goes on to the call to action', async () => {
+  it('scene 13 is the last one (the end of part 3): the story goes on to the call to action', async () => {
     mount('/how-it-works?scene=21');
     expect(current()).toBe('21');
+    await tick(3300);
+    expect(current()).toBe('13');
     await tick(3300);
     await headline('Ready when you are');
     expect(current()).toBeNull();
@@ -108,6 +121,10 @@ describe('scene 22 with the Team cases switch OFF', () => {
     for (const [licence, config] of [[true, false], [false, true]] as const) {
       setTeams(licence, config);
       mount('/how-it-works');
+      expect(segments(), `licence ${licence} config ${config}`).toBe(9);
+      act(() => root!.unmount());
+      host!.remove();
+      mount('/how-it-works?loop=1');
       expect(segments(), `licence ${licence} config ${config}`).toBe(21);
       act(() => root!.unmount());
       host!.remove();
@@ -118,27 +135,37 @@ describe('scene 22 with the Team cases switch OFF', () => {
 describe('scene 22 with the Team cases switch ON', () => {
   beforeEach(() => setTeams(true, true));
 
-  it('the story has 22 segments, and ?scene=22 opens "Work on a case together"', () => {
+  it('part 2 has 7 scenes and ends with scene 22; ?scene=22 opens "Work on a case together" there', () => {
     mount('/how-it-works?scene=22');
-    expect(segments()).toBe(22);
+    expect(segments()).toBe(7);
+    expect(segmentNos()).toEqual(['14', '18', '19', '20', '15', '10', '22']);
+    expect(card(2).textContent).toContain('7 scenes · about 20 s');
+    expect(card(2).getAttribute('aria-pressed')).toBe('true');
     expect(current()).toBe('22');
     expect(host!.querySelector('h2')!.textContent).toBe('Work on a case together');
     expect(host!.querySelector('[data-testid="story-step-label"]')!.textContent).toBe('Team cases');
     expect(host!.textContent).toContain('The case stays locked: only the people you invite can open it.');
     expect(live()).toBe(
-      'Scene 22 of 22: Work on a case together. Invite a colleague by name, or send a link. The case stays locked: only the people you invite can open it. They comment on a stage, tick their own steps and add photos. When they suggest a change, you accept it.',
+      'Scene 7 of 7: Work on a case together. Invite a colleague by name, or send a link. The case stays locked: only the people you invite can open it. They comment on a stage, tick their own steps and add photos. When they suggest a change, you accept it.',
     );
     expect(stage().getAttribute('aria-hidden')).toBe('true');
   });
 
-  it('plays on from scene 21 to 22 and then to the call to action', async () => {
-    mount('/how-it-works?scene=21');
-    expect(current()).toBe('21');
+  it('plays on from scene 10 to 22 and then stops on the offer for part 3', async () => {
+    mount('/how-it-works?scene=10');
+    expect(current()).toBe('10');
     await tick(3300);
     await headline('Work on a case together');
     expect(current()).toBe('22');
     await tick(3300);
-    await headline('Ready when you are');
+    await headline('Next: Your account, your way');
+  });
+
+  it('a looping link plays all 22 scenes part by part, with scene 22 after scene 10', () => {
+    mount('/how-it-works?loop=1&scene=10');
+    expect(segments()).toBe(22);
+    expect(segmentNos().slice(14, 17)).toEqual(['10', '22', '11']);
+    expect(current()).toBe('10');
   });
 
   it('the drawing holds every state of the four beats and says the case is locked (motion shows them in turn)', () => {
@@ -165,7 +192,7 @@ describe('scene 22 with the Team cases switch ON', () => {
     mount('/how-it-works?scene=22');
     expect(host!.querySelector('h2')!.textContent).toBe('اعملوا على الحالة معًا');
     expect(host!.querySelector('[data-testid="story-step-label"]')!.textContent).toBe('الحالات المشتركة');
-    expect(live()).toContain('المشهد 22 من 22');
+    expect(live()).toContain('المشهد 7 من 7');
     expect(live()).toContain('تبقى الحالة مقفلة: لا يفتحها إلا من تدعوهم');
     expect(stage().textContent).toContain('مقفلة: للمدعوين فقط');
     expect(stage().textContent).toContain('تعديل مقترح');

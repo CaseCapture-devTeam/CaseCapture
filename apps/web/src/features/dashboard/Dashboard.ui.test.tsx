@@ -300,7 +300,7 @@ describe('Dashboard, box v3', () => {
       // The slogan stays the line right under the box; the chip comes after it.
       expect(hero.nextElementSibling!.textContent).toContain(i18n.t('dashboard.subtitle'));
       expect(hero.nextElementSibling!.nextElementSibling).toBe(chip);
-      expect(chip.querySelector('a')!.getAttribute('href')).toBe('/how-it-works?scene=10');
+      expect(chip.querySelector('a')!.getAttribute('href')).toBe('/how-it-works?since=1');
       await act(async () => chip.querySelector<HTMLButtonElement>('button')!.click());
       expect(host!.querySelector('[data-testid="whats-new"]')).toBeNull();
     } finally {
