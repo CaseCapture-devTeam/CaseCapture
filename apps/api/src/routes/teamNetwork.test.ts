@@ -137,6 +137,9 @@ describe('POST /v1/team-cases/:id/turn', () => {
   });
 
   it('e-mail: one friendly bilingual message per colleague with one button to the case; a second one the same day is not sent, the next day it is', async () => {
+    // "The same day" is a UTC day: when this runs within three hours of UTC midnight, start just after it, so the two hours below stay inside one day.
+    const toMidnight = DAY - (ctx.now() % DAY);
+    if (toMidnight < 3 * HOUR) ctx.advance(toMidnight + 1000);
     const { c, a, b } = await team();
     await turn(a, c.id, [b.id, c.lead.id]);
     expect(ctx.mailer.sent.map((m) => m.to).sort()).toEqual([b.email, c.lead.email].sort());
