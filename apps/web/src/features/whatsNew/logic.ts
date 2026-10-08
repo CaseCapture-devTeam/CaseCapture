@@ -35,10 +35,10 @@ export function groupByMonth(entries: readonly WhatsNewEntry[]): { month: string
   return groups;
 }
 
-/** "2026-10" as "October 2026" (or in Arabic) in the app language. */
+/** "2026-10" as "October 2026" (or in Arabic) in the app language. The year keeps Western digits in Arabic, like every other number in the app. */
 export function monthLabel(month: string, lang: string): string {
   const [y, m] = month.split('-').map(Number);
-  return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y!, (m ?? 1) - 1, 1)));
+  return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y!, (m ?? 1) - 1, 1)));
 }
 
 /** The scene a line can be watched at, when this dentist has that scene (a line about a team scene shows no link without Team cases). */
