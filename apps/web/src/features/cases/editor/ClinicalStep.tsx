@@ -9,6 +9,8 @@ import { WIDGET_DEFS } from '@/features/specialties/widgets/defs';
 import { effectiveTool, removedWithData, stampFor, toolHasData } from '@/features/specialties/widgets/effective';
 import { pick } from '@/features/specialties/widgets/schema';
 import { trackClinicalWidget } from '@/features/sync/caseEvents';
+import { currentGlobalFeatures } from '@/features/appconfig/store';
+import { writeToolOnDraft } from '../cycle/sync';
 import { Button, Card, EmptyState, SectionTitle } from '@/ui/primitives';
 
 /** Shown while a tool's form is being loaded (it is fetched the first time a specialty's Clinical step opens). */
@@ -66,8 +68,9 @@ export function ClinicalStep() {
           onChange={(v) => {
             const first = !toolHasData(sp, id, widgets[id]) && toolHasData(sp, id, v);
             // Typing in a field coalesces into one undo step; every other change is its own step.
+            // With the connected flow on, what the record implies is written into the diagnosis in this same update (one Undo takes both back).
             useEditor.getState().update((d) => {
-              d.widgets = { ...(d.widgets ?? {}), [id]: stampFor(sp, id, v, widgets[id]) };
+              writeToolOnDraft(d, id, stampFor(sp, id, v, widgets[id]), currentGlobalFeatures().cycle);
             }, `widget.${id}`);
             if (first) void trackClinicalWidget(c, id);
           }}

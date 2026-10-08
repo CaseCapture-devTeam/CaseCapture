@@ -52,7 +52,7 @@ afterEach(() => {
 
 async function show(opts: { journey?: boolean; wide?: boolean } = {}) {
   setWide(opts.wide ?? true);
-  useAppConfig.setState({ config: { globalFeatures: { ...DEFAULT_GLOBAL_FEATURES, journey: opts.journey ?? true } } as never });
+  useAppConfig.setState({ config: { globalFeatures: { ...DEFAULT_GLOBAL_FEATURES, journey: opts.journey ?? true, cycle: false } } as never });
   const { c } = fixtureCase('ortho');
   useEditor.setState({ c: { ...c }, photos: [], past: [], future: [], save: 'saved', loading: false, missing: false });
   host = document.createElement('div');

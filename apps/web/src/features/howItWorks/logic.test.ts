@@ -121,8 +121,10 @@ describe('the twenty-six scenes follow the editor steps, then the app around the
     expect(EDITOR_STEP_ORDER).toEqual(['photos', 'patient', 'clinical', 'findings', 'problem', 'plan', 'justify', 'steps', 'notes', 'export']);
   });
 
-  it('covers every step the editor has today (in whatever order), except the optional notes page', () => {
-    const editor = stepsFor(getSpecialty('ortho')).map((s) => s.id).filter((id) => id !== 'notes');
+  it('covers every step of the earlier ten-step editor (in whatever order), except the optional notes page', () => {
+    // The story describes the ten separate steps. With the owner's "Connected case flow" switch on the editor has seven (Diagnose, Plan, Track instead of
+    // six of them); the scenes are rewritten for those in the screens branch, so this keeps comparing against the ten-step list explicitly.
+    const editor = stepsFor(getSpecialty('ortho'), undefined, false, { cycle: false }).map((s) => s.id).filter((id) => id !== 'notes');
     expect([...editor].sort()).toEqual([...SCENE_STEPS.flat()].sort());
   });
 

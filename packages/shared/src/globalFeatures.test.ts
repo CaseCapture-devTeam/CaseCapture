@@ -5,8 +5,8 @@ import { DEFAULT_GLOBAL_FEATURES, globalFeaturesPutSchema, globalFeaturesSchema 
 const FIVE = { ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true };
 
 describe('global feature switches', () => {
-  it('has the agreed defaults: journey and patient page on, team cases off', () => {
-    expect(DEFAULT_GLOBAL_FEATURES).toEqual({ ...FIVE, journey: true, patientPage: true, teams: false });
+  it('has the agreed defaults: journey, patient page and the connected case flow on, team cases off', () => {
+    expect(DEFAULT_GLOBAL_FEATURES).toEqual({ ...FIVE, journey: true, patientPage: true, teams: false, cycle: true });
     expect(globalFeaturesSchema.safeParse(DEFAULT_GLOBAL_FEATURES).success).toBe(true);
   });
 
@@ -19,6 +19,8 @@ describe('global feature switches', () => {
     expect(globalFeaturesPutSchema.safeParse(FIVE).success).toBe(true);
     expect(globalFeaturesPutSchema.safeParse({ ...FIVE, journey: false }).success).toBe(true);
     expect(globalFeaturesPutSchema.safeParse(DEFAULT_GLOBAL_FEATURES).success).toBe(true);
+    expect(globalFeaturesPutSchema.safeParse({ ...FIVE, cycle: false }).success).toBe(true);
+    expect(globalFeaturesPutSchema.safeParse({ ...FIVE, cycle: 'no' }).success).toBe(false);
     // Still strict about everything else.
     expect(globalFeaturesPutSchema.safeParse({ ...FIVE, journey: 'no' }).success).toBe(false);
     expect(globalFeaturesPutSchema.safeParse({ ...FIVE, extra: true }).success).toBe(false);

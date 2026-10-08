@@ -32,7 +32,7 @@ describe('GET /v1/admin/settings', () => {
     });
     expect(s.trial).toEqual({ cases: 3, features: { formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: true, templates: true } });
     expect(s.rules).toEqual({ countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000, patientPagesMax: 50, patientPageFree: 2, teamCaseFree: 2 });
-    expect(s.features).toEqual({ ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true, journey: true, patientPage: true, teams: false });
+    expect(s.features).toEqual({ ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true, journey: true, patientPage: true, teams: false, cycle: true });
     expect(s.registration).toEqual({ open: true, emailVerificationRequired: false });
     expect(s.support).toEqual({ whatsapp: '', email: '', helpEn: '', helpAr: '', chat: DEFAULT_SUPPORT_CHAT });
     expect(s.legal).toEqual({ termsEn: '', termsAr: '', privacyEn: '', privacyAr: '', version: 1 });
@@ -51,7 +51,7 @@ describe('PUT /v1/admin/settings/:group', () => {
       payments: { instapay: { ipa: 'clinic@instapay', link: 'https://ipn.eg/S/clinic', holder: 'Dr Owner', qrFileId: null }, vodafone_cash: { number: '01012345678', holder: 'Dr Owner' }, note_en: 'Send the exact amount', note_ar: 'ارسل المبلغ' },
       trial: { cases: 5, features: { formats: ['pptx'], watermark: true, branding: true, driveBackup: false, templates: false } },
       rules: { countRule: 'create', offlineGraceDays: 30, pulseEveryMs: 45_000, patientPagesMax: 120, patientPageFree: 5, teamCaseFree: 7 },
-      features: { ocr: false, htmlExport: true, templates: true, backup: false, driveBackup: false, journey: false, patientPage: true, teams: true },
+      features: { ocr: false, htmlExport: true, templates: true, backup: false, driveBackup: false, journey: false, patientPage: true, teams: true, cycle: true },
       registration: { open: true, emailVerificationRequired: true },
       support: { whatsapp: '01099887766', email: 'help@casecapture.app', helpEn: '# Help', helpAr: '# مساعدة', chat: { ...DEFAULT_SUPPORT_CHAT, replyMinutes: 30 } },
       legal: { termsEn: 'Terms', termsAr: 'الشروط', privacyEn: 'Privacy', privacyAr: 'الخصوصية' },
@@ -148,19 +148,19 @@ describe('PUT /v1/admin/settings/:group', () => {
     await ctx.close();
   });
 
-  it('a features save from an older console tab (no journey / patientPage / teams) keeps the stored values instead of failing or resetting them', async () => {
+  it('a features save from an older console tab (no journey / patientPage / teams / cycle) keeps the stored values instead of failing or resetting them', async () => {
     const ctx = await createTestContext();
     const owner = await makeUser(ctx, 'owner');
     const five = { ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true };
     // Nothing stored yet: the defaults apply (journey and patient page on, team cases off).
-    expect((await json(await api(ctx, owner.token, '/v1/admin/settings'))).features).toEqual({ ...five, journey: true, patientPage: true, teams: false });
-    expect((await put(ctx, owner.token, 'features', { ...five, journey: false, patientPage: false, teams: true })).status).toBe(200);
+    expect((await json(await api(ctx, owner.token, '/v1/admin/settings'))).features).toEqual({ ...five, journey: true, patientPage: true, teams: false, cycle: true });
+    expect((await put(ctx, owner.token, 'features', { ...five, journey: false, patientPage: false, teams: true, cycle: false })).status).toBe(200);
     // An older tab sends only the five keys it knows, with a change of its own.
     const older = await put(ctx, owner.token, 'features', { ...five, ocr: false });
     expect(older.status).toBe(200);
-    expect((await json(older)).features).toEqual({ ...five, ocr: false, journey: false, patientPage: false, teams: true });
+    expect((await json(older)).features).toEqual({ ...five, ocr: false, journey: false, patientPage: false, teams: true, cycle: false });
     const lic = (await json(await ctx.app.request('/v1/plans'))).globalFeatures;
-    expect(lic).toEqual({ ...five, ocr: false, journey: false, patientPage: false, teams: true });
+    expect(lic).toEqual({ ...five, ocr: false, journey: false, patientPage: false, teams: true, cycle: false });
     await ctx.close();
   });
 
@@ -319,7 +319,7 @@ describe('settings reach the app', () => {
     expect(lic.quota.trialLimit).toBe(3);
     expect(lic.countRule).toBe('export');
     expect(lic.offlineUntil - lic.serverTime).toBe(14 * DAY_MS);
-    expect(lic.globalFeatures).toEqual({ ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true, journey: true, patientPage: true, teams: false });
+    expect(lic.globalFeatures).toEqual({ ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true, journey: true, patientPage: true, teams: false, cycle: true });
 
     await put(ctx, owner.token, 'trial', { cases: 5, features: { formats: ['pptx', 'pdf', 'html'], watermark: true, branding: true, driveBackup: false, templates: true } });
     await put(ctx, owner.token, 'rules', { countRule: 'create', offlineGraceDays: 7 });
@@ -329,7 +329,7 @@ describe('settings reach the app', () => {
     expect(lic.features.watermark).toBe(true);
     expect(lic.countRule).toBe('create');
     expect(lic.offlineUntil - lic.serverTime).toBe(7 * DAY_MS);
-    expect(lic.globalFeatures).toEqual({ ocr: false, htmlExport: true, templates: true, backup: true, driveBackup: false, journey: true, patientPage: true, teams: false });
+    expect(lic.globalFeatures).toEqual({ ocr: false, htmlExport: true, templates: true, backup: true, driveBackup: false, journey: true, patientPage: true, teams: false, cycle: true });
     expect((await json(await ctx.app.request('/v1/plans'))).globalFeatures).toEqual(lic.globalFeatures);
 
     // A per-dentist trial override still wins over the app-wide number.
@@ -405,7 +405,7 @@ describe('public endpoints', () => {
       maintenance: { active: false, messageEn: '', messageAr: '' },
       support: { whatsapp: '', email: '', helpEn: '', helpAr: '', chat: DEFAULT_SUPPORT_CHAT },
       legalVersion: 1,
-      globalFeatures: { ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true, journey: true, patientPage: true, teams: false },
+      globalFeatures: { ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true, journey: true, patientPage: true, teams: false, cycle: true },
       engagement: DEFAULT_ENGAGEMENT_SETTINGS,
       pulseEveryMs: 20_000,
       // No Google client id is configured in the test setup: Drive backup is not set up on this server.

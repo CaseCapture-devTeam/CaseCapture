@@ -12,6 +12,7 @@ import { photoTileI18n } from '@/features/cases/editor/photoTile.i18n';
 import { exportDeliveryI18n } from '@/features/export/delivery.i18n';
 import { toothOptionsI18n } from '@/features/specialties/widgets/teeth/options.i18n';
 import { toothPlanI18n } from '@/features/specialties/widgets/teeth/plan.i18n';
+import { cycleI18n } from '@/features/cases/cycle/i18n';
 import { casesTabsI18n } from '@/features/cases/tabs.i18n';
 import { rewardsI18n } from '@/features/hero/i18n';
 import { shareI18n } from '@/features/share/i18n';
@@ -84,7 +85,7 @@ const en = {
     shortcuts: 'Shortcuts', beforeRestore: 'Before restore',
   },
   steps: {
-    photos: 'Photos', patient: 'Patient', clinical: 'Clinical records', findings: 'Key findings', problem: 'Problem list', plan: 'Treatment plan',
+    photos: 'Photos', patient: 'Patient', diagnose: 'Diagnose', track: 'Track', clinical: 'Clinical records', findings: 'Key findings', problem: 'Problem list', plan: 'Treatment plan',
     justify: 'Justification', steps: 'Treatment steps', notes: 'Notes page', export: 'Review & export',
   },
   photos: {
@@ -549,6 +550,7 @@ const en = {
   photoTile: photoTileI18n.en,
   exportDelivery: exportDeliveryI18n.en,
   toothPlan: toothPlanI18n.en,
+  cycle: cycleI18n.en,
   toothOptions: toothOptionsI18n.en,
   casesTabs: casesTabsI18n.en,
   rewards: rewardsI18n.en,

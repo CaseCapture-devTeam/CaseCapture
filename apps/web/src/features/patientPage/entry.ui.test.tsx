@@ -39,7 +39,8 @@ let n = 0;
 const patientPageAction = vi.fn<(c: CaseRecord) => void>();
 const actions: CaseActions = { duplicate: vi.fn(), template: vi.fn(), trash: vi.fn(), patientPage: patientPageAction };
 
-const flag = (patientPage: boolean) => useAppConfig.setState({ config: { globalFeatures: { ...DEFAULT_GLOBAL_FEATURES, patientPage } } as never });
+let cycle = false; // the earlier ten steps, except where a test says otherwise
+const flag = (patientPage: boolean) => useAppConfig.setState({ config: { globalFeatures: { ...DEFAULT_GLOBAL_FEATURES, patientPage, cycle } } as never });
 const settle = (ms = 60) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
 const q = (sel: string) => document.body.querySelector<HTMLElement>(sel);
 
@@ -243,6 +244,34 @@ describe('the library action and "Change specialty"', () => {
     );
     await act(async () => q('[data-testid="go"]')!.click());
     expect(seen).toBe('/cases/abc123/steps?patientPage=1');
+  });
+
+  it('with the connected flow on it opens the Track chapter instead (the treatment steps now live there)', async () => {
+    cycle = true;
+    flag(true);
+    let seen = '';
+    const Probe = () => {
+      const l = useLocation();
+      seen = l.pathname + l.search;
+      return null;
+    };
+    const Act = () => {
+      const a = useCaseActions();
+      return (
+        <button type="button" data-testid="go" onClick={() => a.patientPage?.({ id: 'abc123' } as CaseRecord)}>
+          go
+        </button>
+      );
+    };
+    await mount(
+      <>
+        <Act />
+        <Probe />
+      </>,
+    );
+    await act(async () => q('[data-testid="go"]')!.click());
+    expect(seen).toBe('/cases/abc123/track?patientPage=1');
+    cycle = false;
   });
 
   it('changing the specialty keeps the page (and its key) but the content has changed, so it is "not sent yet"', async () => {

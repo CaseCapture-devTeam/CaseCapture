@@ -8,7 +8,8 @@ import { Button, Card, EmptyState, SectionTitle } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
 import { ChipInput, type ChipValue } from '@/ui/ChipInput';
 
-export function JustifyStep() {
+/** `embedded`: part of the Plan chapter ("Why this plan"): no page title; the fill button stands alone. */
+export function JustifyStep({ embedded = false }: { embedded?: boolean }) {
   const { t } = useTranslation();
   const c = useEditor((s) => s.c)!;
   const sp = getSpecialty(c.specialty);
@@ -41,7 +42,7 @@ export function JustifyStep() {
   if (!items.length) {
     return (
       <div className="flex flex-col gap-6">
-        <SectionTitle title={t('steps.justify')} subtitle={t('justify.subtitle')} />
+        {!embedded && <SectionTitle title={t('steps.justify')} subtitle={t('justify.subtitle')} />}
         <EmptyState icon={<MessageSquareQuote className="size-6" />} title={t('justify.empty')} />
       </div>
     );
@@ -49,15 +50,23 @@ export function JustifyStep() {
 
   return (
     <div className="flex flex-col gap-6">
-      <SectionTitle
-        title={t('steps.justify')}
-        subtitle={t('justify.subtitle')}
-        aside={
+      {embedded ? (
+        <div>
           <Button variant="secondary" size="sm" icon={<Wand2 className="size-4" />} onClick={autofill}>
             {t('justify.autofill')}
           </Button>
-        }
-      />
+        </div>
+      ) : (
+        <SectionTitle
+          title={t('steps.justify')}
+          subtitle={t('justify.subtitle')}
+          aside={
+            <Button variant="secondary" size="sm" icon={<Wand2 className="size-4" />} onClick={autofill}>
+              {t('justify.autofill')}
+            </Button>
+          }
+        />
+      )}
       <div className="flex flex-col gap-3">
         {items.map((it) => (
           <JustifyItem key={`${it.rowId}:${it.value}`} sp={c.specialty} label={it.label} value={it.value} />

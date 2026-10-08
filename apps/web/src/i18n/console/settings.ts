@@ -114,7 +114,7 @@ const en = {
 
   featuresTitle: 'Features for everyone',
   featuresHint: 'Turning a switch off disables that feature for every dentist, whatever their plan. Use it if something breaks.',
-  feature: { ocr: 'Read patient details from X-rays (OCR)', htmlExport: 'Interactive web-page export', templates: 'Templates', backup: 'Backup and restore', driveBackup: 'Google Drive backup', journey: 'Treatment journey', patientPage: 'Patient page', teams: 'Team cases' },
+  feature: { ocr: 'Read patient details from X-rays (OCR)', htmlExport: 'Interactive web-page export', templates: 'Templates', backup: 'Backup and restore', driveBackup: 'Google Drive backup', journey: 'Treatment journey', patientPage: 'Patient page', teams: 'Team cases', cycle: 'Connected case flow (Diagnose, Plan, Track)' },
   featureHelp: {
     ocr: 'The “Auto-fill from X-ray” button in the patient step.',
     htmlExport: 'The interactive web page format in the export step.',
@@ -124,6 +124,7 @@ const en = {
     journey: 'The treatment steps become a journey: stages with an owner, and each step marked planned, done or skipped.',
     patientPage: 'The page made for the patient, with a link the dentist can send.',
     teams: 'A dentist shares a case with colleagues by a link. The shared copy is locked on their device: our server keeps it but cannot read it. Off: nobody sees the feature.',
+    cycle: 'Off = the earlier ten separate steps.',
   },
   featuresOffWarning: 'Switched off for everyone: {{list}}.',
 
@@ -299,7 +300,7 @@ const ar = {
 
   featuresTitle: 'المزايا لدى الجميع',
   featuresHint: 'إيقاف أي مفتاح يعطّل الميزة لدى كل الأطباء مهما كانت باقتهم. استخدمه إذا تعطّل شيء ما.',
-  feature: { ocr: 'قراءة بيانات المريض من الأشعة (OCR)', htmlExport: 'تصدير صفحة الويب التفاعلية', templates: 'القوالب', backup: 'النسخ الاحتياطي والاستعادة', driveBackup: 'نسخ جوجل درايف الاحتياطي', journey: 'رحلة العلاج', patientPage: 'صفحة المريض', teams: 'حالات الفريق' },
+  feature: { ocr: 'قراءة بيانات المريض من الأشعة (OCR)', htmlExport: 'تصدير صفحة الويب التفاعلية', templates: 'القوالب', backup: 'النسخ الاحتياطي والاستعادة', driveBackup: 'نسخ جوجل درايف الاحتياطي', journey: 'رحلة العلاج', patientPage: 'صفحة المريض', teams: 'حالات الفريق', cycle: 'مسار الحالة المتصل (التشخيص، الخطة، المتابعة)' },
   featureHelp: {
     ocr: 'زر «تعبئة تلقائية من الأشعة» في خطوة بيانات المريض.',
     htmlExport: 'صيغة صفحة الويب التفاعلية في خطوة التصدير.',
@@ -309,6 +310,7 @@ const ar = {
     journey: 'تتحول خطوات العلاج إلى رحلة: مراحل لكل منها مسؤول، وتُعلَّم كل خطوة مخطَّطة أو منجزة أو متخطّاة.',
     patientPage: 'الصفحة المخصصة للمريض برابط يستطيع الطبيب إرساله.',
     teams: 'يشارك الطبيب الحالة مع زملائه برابط. النسخة المشتركة مقفلة على جهازه: يحتفظ بها خادمنا ولا يستطيع قراءتها. عند الإيقاف لا يرى أحد هذه الخاصية.',
+    cycle: 'عند الإيقاف: الخطوات العشر المنفصلة السابقة.',
   },
   featuresOffWarning: 'موقوفة لدى الجميع: {{list}}.',
 

@@ -53,6 +53,12 @@ export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
     ar: 'إشعارات على هاتفك لردود الدعم والمدفوعات وباقتك والمكافآت، مع صوت.',
   },
   {
+    id: 'cycle-chapters',
+    month: '2026-10',
+    en: 'One connected flow: Diagnose, Plan, Track. What you record writes your key findings and problem list for you.',
+    ar: 'مسار واحد متصل: التشخيص ثم الخطة ثم المتابعة. ما تسجّله يكتب لك أهم النتائج وقائمة المشكلات.',
+  },
+  {
     id: 'notify-logo',
     month: '2026-10',
     en: 'Phone notifications show the CaseCapture logo larger and clearer.',

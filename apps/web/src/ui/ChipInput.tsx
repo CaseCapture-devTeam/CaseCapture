@@ -54,6 +54,8 @@ interface Props {
   visible?: number;
   /** Render chips with a flag style (findings). */
   renderChipExtra?: (v: ChipValue, i: number) => ReactNode;
+  /** An extra button on each picked chip, next to the pencil and the remove button (the star that makes a problem a key finding). Not shown while the chip is being edited. */
+  chipAction?: (v: ChipValue, i: number) => ReactNode;
   chipTone?: (v: ChipValue) => 'default' | 'flag';
   /** Picked chips can be dragged (mouse) or long-pressed and dragged (touch) to change their order; Alt+Arrow also moves one. */
   reorderable?: boolean;
@@ -68,7 +70,7 @@ interface Props {
   onStatus?: (text: string) => void;
 }
 
-export function ChipInput({ field, presets, values, onChange, highlightable, onToggle, isOn, toggleLabel, suggest, context, placeholder, label, visible = 10, renderChipExtra, chipTone, reorderable, editable, statusOf, onStatus }: Props) {
+export function ChipInput({ field, presets, values, onChange, highlightable, onToggle, isOn, toggleLabel, suggest, context, placeholder, label, visible = 10, renderChipExtra, chipAction, chipTone, reorderable, editable, statusOf, onStatus }: Props) {
   const { t } = useTranslation();
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
@@ -374,6 +376,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
                           {body}
                         </span>
                       )}
+                      {chipAction?.(v, i)}
                       {editable && (
                         <button
                           type="button"

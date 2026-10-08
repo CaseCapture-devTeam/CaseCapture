@@ -1,0 +1,158 @@
+/**
+ * What the clinical records imply for the DIAGNOSIS, worked out as a list of items (pure: nothing is written here, see `sync.ts`):
+ *
+ *  - the TOOTH CHART: one item per recorded option, grouped over the teeth that hold it ("Caries · deep: 16, 26", "Missing: 36, 46"), worded in the case's
+ *    language and numbered the way the chart is. An option on more than 6 teeth reads as a count ("Missing teeth: 8", "Wear · erosion: 9 teeth").
+ *    "Other (note)" is never written for the dentist.
+ *  - the CLINICAL TOOLS: every suggestion a tool makes for the key findings or a problem column (they used to be tap-to-add chips; with the connected flow on they
+ *    are written for the dentist). Suggestions for the treatment plan are not part of this.
+ *
+ * Every item says where it goes (a problem column, a key finding or both), how important it is (`keyRules.ts`) and which tool's data remembers it (`id` within `tool`).
+ * The tooth items are also the "problems" the plan has to cover (`coverage.ts`).
+ */
+import { isPlanStepWidget, rootOf, type ToothOptionTree } from '@casecapture/shared';
+import type { CaseRecord } from '@/domain/types';
+import type { Specialty } from '@/features/specialties/catalog';
+import { toolIdsForStep, effectiveTool } from '@/features/specialties/widgets/effective';
+import { readContextFor, toolOf } from '@/features/specialties/widgets/registry';
+import { parseWidgetData, pick, suggestions, type Lang } from '@/features/specialties/widgets/schema';
+import { placementOf } from '@/features/specialties/widgets/suggest';
+import { parseToothChart, storedSystem, summarize, teethText } from '@/features/specialties/widgets/teeth/model';
+import type { NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
+import { toolKeyRank, toothKeyRank, type KeyRank } from './keyRules';
+import { getKeyTaught, type KeyTaught } from './keyTaught';
+import { problemPlacement } from './problemColumn';
+
+/** The tool whose data holds the tooth chart. */
+export const TEETH_TOOL = 'teeth';
+/** An option on more than this many teeth is written as a count. */
+export const COUNT_FORM_OVER = 6;
+
+export interface DiagnosisItem {
+  /** Stable within `tool`: the option id of a tooth item, the suggestion id of a tool item. The `_auto` memory is keyed by it. */
+  id: string;
+  /** The tool whose data carries the memory (`widgets[tool]._auto`). */
+  tool: string;
+  kind: 'tooth' | 'tool';
+  /** The chip text (the problem chip and the key finding say the same thing). */
+  text: string;
+  /** Tooth items: the option id (full, "caries.deep"), its root, and the teeth (FDI, chart order). */
+  option?: string;
+  root?: string;
+  teeth?: string[];
+  /** Where the problem chip goes. Missing = the item has no problem chip (a tool's key finding, or no column in this specialty). */
+  problem?: { slot: string; column: string };
+  /** Tool items: the tool proposed it ONLY for the key findings (no problem chip). */
+  keyOnly: boolean;
+  /** How important it is by the rules, and whether it is red. A tool's problem-list item has rank 0: it is only ever key when the dentist stars it. */
+  rank: KeyRank;
+  /** The key under which a star teaches `keyTaught`. */
+  teachKey: string;
+  /** Position among all items (the tie-break of the key rules). */
+  order: number;
+}
+
+export interface DeriveOptions {
+  /** What the dentist taught (default: the saved map). */
+  taught?: KeyTaught;
+  /** The numbering system for a chart that has none stored (default FDI). */
+  system?: NumberingSystem;
+}
+
+const caseLang = (c: Pick<CaseRecord, 'output'>): Lang => (c.output?.lang === 'ar' ? 'ar' : 'en');
+
+/** "Missing teeth: 8" (the owner's wording for the common one), else "Wear · erosion: 9 teeth". */
+function countText(label: string, optionId: string, n: number, lang: Lang): string {
+  if (lang === 'ar') return `${label}: ${n} ${n <= 10 ? 'أسنان' : 'سنًا'}`;
+  return optionId === 'missing' ? `Missing teeth: ${n}` : `${label}: ${n} teeth`;
+}
+
+/** The items the tooth chart implies, in tree order. */
+function toothItems(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, lang: Lang, opts: DeriveOptions, taught: KeyTaught, start: number): DiagnosisItem[] {
+  const raw = c.widgets?.[TEETH_TOOL];
+  const parsed = parseToothChart(raw, tree);
+  if (!Object.keys(parsed.teeth).length) return [];
+  const chart = storedSystem(raw) ? parsed : { ...parsed, system: opts.system ?? parsed.system };
+  const out: DiagnosisItem[] = [];
+  for (const s of summarize(chart, tree)) {
+    if (s.root === 'other') continue;
+    const label = pick(s.short, lang);
+    const text = s.teeth.length > COUNT_FORM_OVER ? countText(label, s.status, s.teeth.length, lang) : `${label}: ${teethText(chart, s)}`;
+    const teachKey = `findings:${s.status}`;
+    const place = problemPlacement(c, sp, s.status, text);
+    out.push({
+      id: s.status,
+      tool: TEETH_TOOL,
+      kind: 'tooth',
+      text,
+      option: s.status,
+      root: s.root,
+      teeth: [...s.teeth],
+      ...(place ? { problem: { slot: place.slot, column: place.where } } : {}),
+      keyOnly: false,
+      rank: toothKeyRank(s.status, taught[teachKey]),
+      teachKey,
+      order: start + out.length,
+    });
+  }
+  return out;
+}
+
+/** The items the clinical tools' suggestions imply (problem and key-finding targets only), in the order of the specialty's tools. */
+function toolItems(c: CaseRecord, sp: Specialty, taught: KeyTaught, start: number): DiagnosisItem[] {
+  const widgets = c.widgets ?? {};
+  const out: DiagnosisItem[] = [];
+  let rc: ReturnType<typeof readContextFor> | undefined;
+  for (const toolId of toolIdsForStep(sp, widgets)) {
+    if (toolId === TEETH_TOOL || isPlanStepWidget(toolId)) continue;
+    const data = widgets[toolId];
+    if (data === undefined || data === null) continue;
+    const tool = effectiveTool(sp, toolId) ?? toolOf(toolId);
+    if (!tool?.def.isFilled(data)) continue;
+    rc ??= readContextFor(c);
+    let list: ReturnType<typeof suggestions> = [];
+    try {
+      if (tool.schema) list = suggestions(tool.schema, parseWidgetData(tool.schema, data), sp.id, rc);
+      else if (tool.suggest) list = tool.suggest(data, { c, rc, specialty: sp.id });
+    } catch {
+      continue; // a reading that cannot be made proposes nothing
+    }
+    const dismissed = new Set(parseDismissed(data));
+    for (const s of list) {
+      if ((s.target !== 'problem' && s.target !== 'findings') || dismissed.has(s.id)) continue;
+      const teachKey = `${toolId}:${s.id}`;
+      if (s.target === 'findings') {
+        out.push({ id: s.id, tool: toolId, kind: 'tool', text: s.text, keyOnly: true, rank: toolKeyRank(s.flag, taught[teachKey]), teachKey, order: start + out.length });
+        continue;
+      }
+      const place = placementOf(c, sp, s);
+      if (!place) continue;
+      out.push({ id: s.id, tool: toolId, kind: 'tool', text: s.text, problem: { slot: place.slot, column: place.where }, keyOnly: false, rank: { rank: 0, flag: false, why: 'none', blocked: false }, teachKey, order: start + out.length });
+    }
+  }
+  return out;
+}
+
+const parseDismissed = (data: unknown): string[] => {
+  const d = (data as { _dismissed?: unknown } | null)?._dismissed;
+  return Array.isArray(d) ? d.filter((x): x is string => typeof x === 'string') : [];
+};
+
+/**
+ * Everything the records say, as diagnosis items. `tree` is the option tree the charts read; `lang` is the language the chips are written in (the case's
+ * language). Needs the case's clinical tools loaded (the editor loads them when a case opens). Never throws.
+ */
+export function deriveDiagnosis(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, lang: Lang = caseLang(c), opts: DeriveOptions = {}): DiagnosisItem[] {
+  const taught = opts.taught ?? getKeyTaught();
+  const teeth = toothItems(c, sp, tree, lang, opts, taught, 0);
+  return [...teeth, ...toolItems(c, sp, taught, teeth.length)];
+}
+
+/** The language a case's chips are written in. */
+export const diagnosisLang = caseLang;
+
+/** Does the item come from the tooth chart (so the plan can cover its teeth)? */
+export const isToothItem = (x: DiagnosisItem): x is DiagnosisItem & { option: string; root: string; teeth: string[] } => x.kind === 'tooth' && !!x.option && !!x.teeth;
+
+/** The root of a tooth item's option (for a quick "is this caries" check by the screens). */
+export const rootOfItem = (x: DiagnosisItem): string | undefined => (x.option ? rootOf(x.option) : undefined);

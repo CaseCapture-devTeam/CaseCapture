@@ -73,7 +73,7 @@ import { InAppGuard } from './InAppGuard';
 import { useBrandPalette } from '@/features/export/looks/brandPalette';
 import { STYLE_ORDER } from '@/features/export/looks/exportStyles';
 import type { StoryFile } from '@/features/export/stories/makeStories';
-import type { StepId } from './steps';
+import { stepFor, type StepId } from './steps';
 import { staleConfirmations } from '@/features/specialties/widgets/registry';
 import { toolIdsForExport } from '@/features/specialties/widgets/effective';
 import { pick } from '@/features/specialties/widgets/schema';
@@ -230,15 +230,16 @@ export function ExportStep() {
 
   const FORMAT_LABEL: Record<OutputFormat | 'stories', string> = { pptx: t('exportPage.pptx'), pdf: t('exportPage.pdf'), html: t('exportPage.html'), stories: t('exportStyle.storiesLabel') };
 
+  const flow = { cycle: globalFeatures.cycle };
   const warnings: { key: string; label: string; step: StepId }[] = [];
   if (!c.patient.name.trim()) warnings.push({ key: 'name', label: t('exportPage.missingName'), step: 'patient' });
   if (!photos.length) warnings.push({ key: 'photos', label: t('exportPage.missingPhotos'), step: 'photos' });
-  if (!c.plan.some((r) => r.values.length > 0)) warnings.push({ key: 'plan', label: t('exportPage.missingPlan'), step: 'plan' });
+  if (!c.plan.some((r) => r.values.length > 0)) warnings.push({ key: 'plan', label: t('exportPage.missingPlan'), step: stepFor('plan', flow) });
   // A suggestion the dentist accepted, while the records behind it changed: the export prints what was accepted, so say so here.
   const uiLang = i18n.language === 'ar' ? 'ar' : 'en';
   staleConfirmations(c, toolIdsForExport(sp, c.widgets)).forEach((s, i) => {
     const name = `${pick(s.field, uiLang)}${s.where ? ` (${pick(s.where, uiLang)})` : ''}`;
-    warnings.push({ key: `stale${i}`, label: t('widgets.proposal.staleWarning', { items: `${name}: ${pick(s.accepted, uiLang)} (${t('widgets.proposal.nowSuggests', { value: pick(s.suggested, uiLang) })})` }), step: 'clinical' });
+    warnings.push({ key: `stale${i}`, label: t('widgets.proposal.staleWarning', { items: `${name}: ${pick(s.accepted, uiLang)} (${t('widgets.proposal.nowSuggests', { value: pick(s.suggested, uiLang) })})` }), step: stepFor('clinical', flow) });
   });
 
   const optionLabel = (key: DesignKey, id: string, name: string) => (access.allows(key, id) ? name : `${name} — ${lockedLabel}`);

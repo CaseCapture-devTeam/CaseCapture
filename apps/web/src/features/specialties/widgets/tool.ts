@@ -7,7 +7,7 @@ import type { CaseRecord } from '@/domain/types';
 import type { DeckContext } from '@/features/export/context';
 import type { InputType, ReadContext } from './context';
 import type { NormRow } from './normsKit';
-import { isFilled, staleProposals, toTable, type L10n, type StaleProposal, type Lang, type WidgetCell, type WidgetSchema } from './schema';
+import { isFilled, staleProposals, toTable, type L10n, type StaleProposal, type Lang, type Suggested, type WidgetCell, type WidgetSchema } from './schema';
 import type { PrintedChart } from './teeth/printSvg';
 
 export type { WidgetCell } from './schema';
@@ -100,6 +100,11 @@ export interface ClinicalTool {
   norms?: ToolNorms;
   /** Confirmed suggestions that no longer match what the app suggests (a Kennedy class accepted before the tooth chart changed). A schema tool gets this from its proposals. */
   stale?: (data: unknown, ctx: WidgetExportContext) => StaleProposal[];
+  /**
+   * The chips a custom tool (one without a schema) proposes for the key findings and the problem list, read from its data. A schema tool needs none: its
+   * proposals come from its declaration. The connected case flow writes them for the dentist (see features/cases/cycle).
+   */
+  suggest?: (data: unknown, ctx: { c: Pick<CaseRecord, 'widgets'>; rc: ReadContext; specialty: string }) => Suggested[];
   /** A schema tool can be made again over another schema (a template's settings applied): same slides, same norms text, same form. */
   rebuild?: (schema: WidgetSchema) => ClinicalTool;
 }
