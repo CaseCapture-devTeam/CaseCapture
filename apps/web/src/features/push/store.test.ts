@@ -95,6 +95,25 @@ describe('turn on', () => {
     expect(mocks.toast).toHaveBeenCalledTimes(2);
   });
 
+  it('waits for the app to settle on a first visit, then says to try again in a minute (no error, nothing left behind)', async () => {
+    installPushWorld({ permission: 'default', hasRegistration: false });
+    (navigator.serviceWorker as unknown as { ready: Promise<unknown> }).ready = new Promise(() => undefined);
+    usePush.getState().reset();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const run = usePush.getState().turnOn();
+      await vi.advanceTimersByTimeAsync(44_000);
+      expect(usePush.getState().state).toBe('working');
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(await run).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(usePush.getState().state).toBe('off');
+    expect(mocks.key).not.toHaveBeenCalled();
+    expect(mocks.toast).toHaveBeenCalledWith('CaseCapture is still getting ready on this phone. Try again in a minute.');
+  });
+
   it('does nothing where it cannot work', async () => {
     usePush.setState({ state: 'unsupported' });
     expect(await usePush.getState().turnOn()).toBe(false);

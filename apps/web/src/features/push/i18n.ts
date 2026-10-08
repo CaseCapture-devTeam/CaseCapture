@@ -3,6 +3,7 @@
 const en = {
   failed: 'Could not turn on notifications. Please try again.',
   failedOff: 'Could not turn off notifications. Please try again.',
+  notReady: 'CaseCapture is still getting ready on this phone. Try again in a minute.',
   privacy: 'A notification only says who did something on a shared case. It never contains patient details.',
   card: {
     title: 'Get notified on this phone',
@@ -28,6 +29,7 @@ const en = {
 const ar = {
   failed: 'تعذّر تشغيل الإشعارات. حاول مرة أخرى.',
   failedOff: 'تعذّر إيقاف الإشعارات. حاول مرة أخرى.',
+  notReady: 'ما زال CaseCapture يجهّز نفسه على هذا الهاتف. حاول مرة أخرى بعد دقيقة.',
   privacy: 'يخبرك الإشعار فقط بمن قام بإجراء على حالة مشتركة، ولا يحتوي أبدًا على أي بيانات عن المريض.',
   card: {
     title: 'احصل على الإشعارات على هذا الهاتف',
