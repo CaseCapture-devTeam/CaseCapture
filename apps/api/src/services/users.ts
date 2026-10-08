@@ -4,6 +4,7 @@ import type { ClinicType, Governorate, ProfileFields, ProfileInput, Role } from 
 import type { Db } from '../db/client.js';
 import { isGuardFailure, isUniqueViolation, type BatchItem } from '../db/atomic.js';
 import { users } from '../db/schema.js';
+import { noticePushStmt, emitProbe } from './pushNotify.js';
 import { newUniqueCode, referralRewardOnRegisterStmts } from './referrals.js';
 
 export type UserRow = typeof users.$inferSelect;
@@ -112,8 +113,11 @@ export async function createUser(db: Db, input: CreateUserInput, now: number = D
         const [row] = await db.insert(users).values(values).returning();
         return row!;
       }
-      const items: BatchItem<'sqlite'>[] = [db.insert(users).values(values), ...linkVisit, ...reward];
-      await db.batch(items as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
+      // An invite reward paid on sign-up also tells the INVITER's phone (the new account has none yet): the probe rides in the same batch, see pushNotify.ts.
+      const buzz = reward.length > 0 && inviterId ? [noticePushStmt(db, { now, recipient: inviterId, types: ['referral_reward'] })] : [];
+      const items: BatchItem<'sqlite'>[] = [db.insert(users).values(values), ...linkVisit, ...reward, ...buzz];
+      const raw = (await db.batch(items as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
+      if (buzz.length > 0) emitProbe(raw[raw.length - 1]);
       // Read the row back: a batch on Cloudflare D1 returns raw results, not mapped rows.
       const [row] = await db.select().from(users).where(eq(users.id, values.id)).limit(1);
       return row!;

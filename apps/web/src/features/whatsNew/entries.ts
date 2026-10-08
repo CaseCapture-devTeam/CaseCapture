@@ -47,6 +47,12 @@ export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
     ar: 'يستطيع مريضك تبديل الصفحة بين العربية والإنجليزية بنفسه، ولم تعد تختار لغتها أنت.',
   },
   {
+    id: 'notify-everyone',
+    month: '2026-10',
+    en: 'Notifications on your phone for support replies, payments, your plan and rewards, with a sound.',
+    ar: 'إشعارات على هاتفك لردود الدعم والمدفوعات وباقتك والمكافآت، مع صوت.',
+  },
+  {
     id: 'notify-logo',
     month: '2026-10',
     en: 'Phone notifications show the CaseCapture logo larger and clearer.',

@@ -4,6 +4,8 @@ import { DENTIST_SEARCH_LIMIT, STAGE_NOTICE_DAILY_MAX, type DentistMatch, type S
 import type { Db } from '../db/client.js';
 import { runAtomicProbe, type BatchItem } from '../db/atomic.js';
 import { likeCi, likePattern, num } from '../db/sql.js';
+import { noticePushStmt } from './pushNotify.js';
+import { emitPush } from './pushOutbox.js';
 import { ApiError } from '../lib/errors.js';
 
 /**
@@ -81,8 +83,11 @@ export async function sendStageNotice(db: Db, senderId: string, targetId: string
       select ${randomUUID()}, ${targetId}, 'stage_specialist', json_object('fromName', s.name, 'stageTitle', ${stageTitle}), ${now}, s.id
       from users s
       where s.id = ${senderId} and s.status = 'active' and ${targetOk} and not ${alreadyToday} and ${sentInDay} < ${STAGE_NOTICE_DAILY_MAX}`),
+    // The phone notice rides in the same batch. It selects the sender's NAME only: the stage title never leaves the notice row (see pushNotify.ts).
+    noticePushStmt(db, { now, actor: senderId, recipient: targetId, types: ['stage_specialist'] }),
   ];
-  const result = await runAtomicProbe(db, items, 0);
+  const result = await runAtomicProbe(db, items, 0, { extraProbeIndex: 2 });
+  if (result.ok) emitPush(result.extra);
   const found = result.ok ? result.probe[0] : undefined;
   if (!found || !num(found.sender_ok)) throw new ApiError(403, 'forbidden', 'This account cannot send notices.');
   if (!num(found.target_ok)) throw new ApiError(404, 'dentist_not_found', 'This colleague was not found.');

@@ -245,6 +245,21 @@ describe('driveExportFormats (which export kinds are saved to Google Drive)', ()
   });
 });
 
+describe('notifySound (Sound for notifications)', () => {
+  it('a fresh device holds true, and the default is never uploaded as if it were a choice', () => {
+    expect(freshDevice.notifySound).toBe(true);
+    expect(planPull(freshDevice, emptyMeta(), server({}), NOW).push).toEqual([]);
+  });
+
+  it('a choice made on the account is adopted by a fresh device; a choice made here is seeded; only true / false is accepted', () => {
+    expect(planPull(freshDevice, emptyMeta(), server({ notifySound: { value: false, at: 500 } }), NOW)).toMatchObject({ adopt: { notifySound: false }, push: [] });
+    expect(planPull({ ...freshDevice, notifySound: false }, emptyMeta(), server({}), NOW).push).toEqual(['notifySound']);
+    expect(changesToPush(markDirty(emptyMeta(), 'notifySound', NOW), { ...freshDevice, notifySound: false }, NOW)).toEqual([{ key: 'notifySound', value: false, agoMs: 0 }]);
+    expect(cleanPref('notifySound', 'false')).toBeUndefined();
+    expect(cleanPref('notifySound', 1)).toBeUndefined();
+  });
+});
+
 describe('teamEmails (E-mail me about shared cases)', () => {
   it('a fresh device holds true, and the default is never uploaded as if it were a choice', () => {
     expect(freshDevice.teamEmails).toBe(true);

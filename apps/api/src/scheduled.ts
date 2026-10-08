@@ -1,10 +1,26 @@
+import type { Config } from './config.js';
+import { runExpiryNotices } from './services/expiryNotices.js';
 import { runWeeklyDigest, type DigestDeps } from './services/insightsDigest.js';
 import type { FileStorage } from './services/files.js';
 import { TEAM_TRASH_DRAIN_CRON, drainTeamTrash, purgeExpiredTeamCases } from './services/teamCases.js';
 import { pruneTeamNetwork } from './services/teamNetwork.js';
 
-/** What a firing needs: the digest's dependencies, and (when given) the file store so team-case files that are no longer needed can be removed. */
-export type ScheduledDeps = DigestDeps & { storage?: FileStorage };
+/**
+ * What a firing needs: the digest's dependencies, and (when given) the file store so team-case files that are no longer needed can be removed. The daily pass also
+ * reads the two settings the phone notifications are signed with (`MAIL_FROM`, `ADMIN_EMAIL`); `fetch` and `allowPrivatePushEndpoints` are for tests (a fake push service).
+ */
+export type ScheduledDeps = DigestDeps & {
+  storage?: FileStorage;
+  config: DigestDeps['config'] & Partial<Pick<Config, 'MAIL_FROM' | 'ADMIN_EMAIL'>>;
+  fetch?: typeof fetch;
+  allowPrivatePushEndpoints?: boolean;
+};
+
+/**
+ * The daily firing (07:00 UTC, see `triggers` in wrangler.jsonc): the plan-ending notices and their phone notifications. The Sunday firings (05:00 and 06:00 UTC) are the
+ * weekly digest and the team clean-up; a firing that does not name this cron keeps doing exactly that.
+ */
+export const DAILY_CRON = '0 7 * * *';
 
 /**
  * What a Cloudflare cron firing does (the Worker's `scheduled` handler calls this; see `triggers` in wrangler.jsonc): try the weekly Insights
@@ -17,7 +33,18 @@ export type ScheduledDeps = DigestDeps & { storage?: FileStorage };
  * purged (a few at a time), a bounded number of queued file keys are removed from the store, the week-old "one e-mail per case per day" guard rows are deleted and
  * expired invitations by e-mail are revoked. No extra cron trigger: it rides on the existing ones.
  */
-export function handleScheduled(getDeps: () => ScheduledDeps, ctx: { waitUntil(promise: Promise<unknown>): void }, now: number = Date.now(), d1Calls?: () => number): void {
+export function handleScheduled(
+  getDeps: () => ScheduledDeps,
+  ctx: { waitUntil(promise: Promise<unknown>): void },
+  now: number = Date.now(),
+  d1Calls?: () => number,
+  /** The cron expression that fired (`event.cron`): `DAILY_CRON` runs the plan-ending pass instead of the weekly work. */
+  cron?: string,
+): void {
+  if (cron === DAILY_CRON) {
+    ctx.waitUntil(runDaily(getDeps, now, d1Calls));
+    return;
+  }
   ctx.waitUntil(
     (async () => {
       try {
@@ -39,4 +66,22 @@ export function handleScheduled(getDeps: () => ScheduledDeps, ctx: { waitUntil(p
       }
     })(),
   );
+}
+
+/** The daily pass, in its OWN try/catch like every other part of a firing: a failure is only logged, the next daily firing tries again (the SQL is idempotent). */
+async function runDaily(getDeps: () => ScheduledDeps, now: number, d1Calls?: () => number): Promise<void> {
+  try {
+    const deps = getDeps();
+    const rt = {
+      db: deps.db,
+      config: { MAIL_FROM: deps.config.MAIL_FROM ?? '', ADMIN_EMAIL: deps.config.ADMIN_EMAIL },
+      fetch: (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => (deps.fetch ?? fetch)(input, init),
+      now: () => now,
+      allowPrivateEndpoints: deps.allowPrivatePushEndpoints,
+    };
+    const result = await runExpiryNotices(rt, now);
+    console.log(`[expiry] written=${result.written} pushes=${result.pushRows}${d1Calls ? ` d1calls=${d1Calls()}` : ''}`);
+  } catch (error) {
+    console.error('[expiry] the plan-ending notices failed:', error instanceof Error ? error.name : 'unknown error');
+  }
 }

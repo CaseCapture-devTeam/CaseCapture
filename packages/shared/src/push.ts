@@ -1,15 +1,15 @@
 import { z } from 'zod';
 
 /**
- * Phone notifications (Web Push) for team cases: the CONTRACT the API and the web app both code against. It imports nothing from either.
+ * Phone notifications (Web Push) for every dentist (team cases, support replies, payments and the plan, rewards): the CONTRACT the API and the web app both code against. It imports nothing from either.
  *
  * A device that the dentist allowed registers its push SUBSCRIPTION (the browser's endpoint URL + the two keys of that subscription) with
- * `PUT /v1/me/push`; the server keeps one row per endpoint and, whenever it writes a team notice for that dentist, also sends a push to
- * every device of theirs. Signing out, or switching the phone's alerts off, removes the row (`DELETE /v1/me/push`).
+ * `PUT /v1/me/push`; the server keeps one row per endpoint and, whenever it writes a notice for that dentist (a team notice, a payment decision, a reward, ...) or staff answers their support chat, also sends a
+ * push to every device of theirs. Signing out, or switching the phone's alerts off, removes the row (`DELETE /v1/me/push`).
  *
- * Privacy: a push carries exactly what a team notice carries and nothing else: the notice type, the team-case id, the name of the dentist
- * who acted, the stage id for a mention (structural, e.g. `p:1`) and the language to word it in. Never a comment, a stage name, a tooth, the
- * patient or the case key (the server cannot read any of those anyway). The payload is encrypted to the device by the Web Push standard
+ * Privacy: a push carries the notice TYPE and the language to word it in, and for a team notice also the team-case id, the name of the dentist who acted, the
+ * entry kind and the stage id of a mention (structural, e.g. `p:1`). Never a comment, a stage title, a tooth, the patient, the case key, an amount, a plan name,
+ * the note of a rejected payment or the text of a support message. The payload is encrypted to the device by the Web Push standard
  * (RFC 8291), so the push service of the phone's maker cannot read it either.
  *
  * The server signs its pushes with ONE key pair (VAPID, RFC 8292) that it makes itself the first time it is needed and keeps in
@@ -48,29 +48,88 @@ export type DeletePushBody = z.infer<typeof deletePushBodySchema>;
 export const pushOkResponseSchema = z.object({ ok: z.literal(true) }).strict();
 
 /** The team notice types that also buzz the phone (the owner chose: all team events). */
-export const PUSH_NOTICE_TYPES = ['shared_activity', 'shared_mention', 'shared_turn', 'shared_invited', 'shared_joined', 'shared_suggested', 'shared_removed'] as const;
-export type PushNoticeType = (typeof PUSH_NOTICE_TYPES)[number];
+export const PUSH_TEAM_TYPES = ['shared_activity', 'shared_mention', 'shared_turn', 'shared_invited', 'shared_joined', 'shared_suggested', 'shared_removed'] as const;
+export type PushTeamType = (typeof PUSH_TEAM_TYPES)[number];
 
 /**
- * What a push carries (JSON, at most a few hundred bytes). `kind` is the entry kind of a `shared_activity` notice (`comment`, `step`, ...), so
- * the phone can say "commented" rather than "updated". The service worker words it from this; it holds no other data.
+ * The account events that buzz the phone of EVERY dentist (not only team users): a reply from our support team, a payment decided, the plan about to end,
+ * a level reached, an invitation reward, a colleague naming you specialist for a stage, a staff role given. All of them are bell notices except
+ * `support_reply` (the chat has no bell row: the push is all there is).
  */
-export const pushPayloadSchema = z
+export const PUSH_ACCOUNT_TYPES = [
+  'support_reply',
+  'payment_approved',
+  'payment_rejected',
+  'subscription_expiring',
+  'level_reached',
+  'referral_reward',
+  'stage_specialist',
+  'team_promoted',
+] as const;
+export type PushAccountType = (typeof PUSH_ACCOUNT_TYPES)[number];
+
+/** Every notice type that buzzes the phone. */
+export const PUSH_NOTICE_TYPES = [...PUSH_TEAM_TYPES, ...PUSH_ACCOUNT_TYPES] as const;
+export type PushNoticeType = (typeof PUSH_NOTICE_TYPES)[number];
+
+export const isPushTeamType = (type: unknown): type is PushTeamType => (PUSH_TEAM_TYPES as readonly unknown[]).includes(type);
+
+/**
+ * What a push carries (JSON, at most a few hundred bytes). Two shapes, both strict:
+ *  - a TEAM push: the type, the team-case id, the name of the dentist who acted, optionally the entry kind of a `shared_activity` notice (`comment`, `step`, ...,
+ *    so the phone can say "commented" rather than "updated") and the stage id of a mention, and the language;
+ *  - an ACCOUNT push: the type and the language, and for `stage_specialist` only the name of the colleague who named you. NOTHING else.
+ * The service worker words it from this; it holds no other data. Anything more must pass a privacy review first: never a comment, a stage title, a tooth, the
+ * patient, an amount, a plan name, the note of a rejected payment, a message of the support chat, a key.
+ */
+const lang = z.enum(PUSH_LANGS);
+const teamPayloadSchema = z
   .object({
-    type: z.enum(PUSH_NOTICE_TYPES),
+    type: z.enum(PUSH_TEAM_TYPES),
     teamCaseId: z.string().min(1).max(64),
     fromName: z.string().max(120),
     kind: z.string().max(20).optional(),
     stageId: z.string().regex(/^[A-Za-z0-9_:-]{1,40}$/).optional(),
-    lang: z.enum(PUSH_LANGS),
+    lang,
   })
   .strict();
+const accountPayloadSchema = z
+  .object({
+    type: z.enum(PUSH_ACCOUNT_TYPES),
+    /** Only on `stage_specialist` ("Dr X named you specialist for a stage"); never on another account type. */
+    fromName: z.string().max(120).optional(),
+    lang,
+  })
+  .strict()
+  .refine((p) => p.fromName === undefined || p.type === 'stage_specialist', { path: ['fromName'], message: 'push_field_not_allowed' });
+export const pushPayloadSchema = z.union([teamPayloadSchema, accountPayloadSchema]);
 export type PushPayload = z.infer<typeof pushPayloadSchema>;
+export type TeamPushPayload = z.infer<typeof teamPayloadSchema>;
+export type AccountPushPayload = z.infer<typeof accountPayloadSchema>;
 
-/** Where a tap on the notification goes (the same places the bell links to). Pure, so the service worker's copy and the tests agree. */
-export function pushLink(p: Pick<PushPayload, 'type' | 'teamCaseId' | 'stageId'>): string {
+/**
+ * Where a tap on the notification goes: the same place the bell sends the same notice (NotificationBell.tsx, `noticeTarget` in billing/logic.ts; a test pins
+ * that). Pure, so the service worker's copy and the tests agree. A support reply opens Home, which opens the support chat for `?support=1`.
+ */
+export function pushLink(p: { type: PushNoticeType; teamCaseId?: string | undefined; stageId?: string | undefined }): string {
+  switch (p.type) {
+    case 'support_reply':
+      return '/?support=1';
+    case 'payment_approved':
+    case 'payment_rejected':
+    case 'subscription_expiring':
+    case 'level_reached':
+    case 'referral_reward':
+      return '/subscription';
+    case 'stage_specialist':
+      return '/cases';
+    case 'team_promoted':
+      return '/admin';
+    default:
+      break;
+  }
+  if (!p.teamCaseId || p.type === 'shared_removed') return '/cases/shared';
   const base = `/cases/shared/${encodeURIComponent(p.teamCaseId)}`;
-  if (p.type === 'shared_removed') return '/cases/shared';
   if (p.type === 'shared_mention') return p.stageId ? `${base}?tab=journey&comments=${encodeURIComponent(p.stageId)}` : `${base}?tab=journey`;
   if (p.type === 'shared_activity') return `${base}?tab=activity`;
   return `${base}?tab=overview`;

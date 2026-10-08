@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { LicenceClaims, PlanDto, SubscriptionResponse } from '@casecapture/shared';
+import { PUSH_ACCOUNT_TYPES, PUSH_TEAM_TYPES, pushLink, type LicenceClaims, type PlanDto, type SubscriptionResponse } from '@casecapture/shared';
 import {
   bestSavingPercent,
   casesLeft,
   changesEntitlement,
   currentPackageOf,
   describeNotification,
+  noticeTarget,
   sharedNoticeLink,
   formatMoney,
   formatMoneyApprox,
@@ -354,6 +355,36 @@ describe('optional yearly price and level notices', () => {
   it('formats "about EGP 6.7" with one decimal at most', () => {
     expect(formatMoneyApprox(667, 'en').replace(NBSP, ' ')).toBe('EGP 6.7');
     expect(formatMoneyApprox(1000, 'en').replace(NBSP, ' ')).toBe('EGP 10');
+  });
+});
+
+describe('a phone notification opens the place the bell opens for the same notice', () => {
+  const ID = 'AbCd_fGh-JkLmNoP';
+  const bell = (type: string, data: Record<string, unknown> = {}) => noticeTarget(describeNotification({ type: type as never, data }, 'en'));
+
+  it('is the same address for every account notice (payment, plan, level, reward, stage naming, staff role)', () => {
+    const data: Record<string, Record<string, unknown>> = { payment_approved: { kind: 'plan' }, level_reached: { level: 'gold' }, referral_reward: { role: 'inviter', credits: 2 }, team_promoted: { role: 'support' }, stage_specialist: { fromName: 'Sara', stageTitle: 'Crown' } };
+    for (const type of PUSH_ACCOUNT_TYPES) {
+      // a chat reply has no bell notice: its push opens Home, which opens the chat
+      if (type === 'support_reply') continue;
+      expect(pushLink({ type }), type).toBe(bell(type, data[type] ?? {}));
+    }
+    // every kind of approved payment (plan, pack, wallet top-up) leads to the same page
+    for (const kind of ['plan', 'pack', 'topup']) expect(pushLink({ type: 'payment_approved' })).toBe(bell('payment_approved', { kind }));
+  });
+
+  it('opens the same case for every team notice (the push adds the tab it is about); a removal opens the shared list in both', () => {
+    const data = { teamCaseId: ID, fromName: 'Sara', stageId: 'p:1' };
+    for (const type of PUSH_TEAM_TYPES) {
+      const push = pushLink({ type, teamCaseId: ID, stageId: 'p:1' });
+      const bellLink = bell(type, data);
+      expect(push.split('?')[0], type).toBe(bellLink.split('?')[0]);
+      if (type === 'shared_removed') expect(push).toBe(bellLink);
+    }
+  });
+
+  it('the support reply opens Home with the chat (there is no bell row for it)', () => {
+    expect(pushLink({ type: 'support_reply' })).toBe('/?support=1');
   });
 });
 

@@ -229,9 +229,12 @@ export interface SendDeps {
   timeoutMs?: number;
 }
 
-/** A short, stable `Topic` for a team case: pushes about the same case replace each other while the phone is switched off (RFC 8030: at most 32 URL-safe characters). */
-export async function pushTopic(teamCaseId: string): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(teamCaseId)));
+/**
+ * A short, stable `Topic`: pushes with the same topic replace each other while the phone is switched off (RFC 8030: at most 32 URL-safe characters). For a team
+ * case it is made from the case id; for an account notice (no case) from the notice TYPE, so a phone that was off for a day gets the latest payment notice, not five.
+ */
+export async function pushTopic(key: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(key)));
   return b64urlEncode(digest.slice(0, 18));
 }
 
@@ -239,7 +242,7 @@ export async function pushTopic(teamCaseId: string): Promise<string> {
  * POST one encrypted push. `'sent'`: the push service took it (2xx). `'gone'`: it answered 404 or 410, the device forgot this subscription, drop the row.
  * `'failed'`: anything else (a refusal, a 5xx, a timeout, a redirect, a bad key, an endpoint we do not allow). NEVER throws and never logs an address or a key.
  */
-export async function sendPush(target: PushTarget, payload: { teamCaseId: string } & Record<string, unknown>, deps: SendDeps): Promise<'sent' | 'gone' | 'failed'> {
+export async function sendPush(target: PushTarget, payload: { type: string; teamCaseId?: string | undefined } & Record<string, unknown>, deps: SendDeps): Promise<'sent' | 'gone' | 'failed'> {
   if (!isPushEndpointAllowed(target.endpoint, deps.allowPrivateEndpoints)) return 'failed';
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), deps.timeoutMs ?? 8000);
@@ -253,7 +256,7 @@ export async function sendPush(target: PushTarget, payload: { teamCaseId: string
         Authorization: await vapidHeader(target.endpoint, deps.vapid, deps.subject, deps.now()),
         TTL: String(PUSH_TTL_SECONDS),
         Urgency: 'high',
-        Topic: await pushTopic(payload.teamCaseId),
+        Topic: await pushTopic(payload.teamCaseId ?? payload.type),
         'Content-Encoding': 'aes128gcm',
         'Content-Type': 'application/octet-stream',
       },

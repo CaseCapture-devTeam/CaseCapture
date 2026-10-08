@@ -8,10 +8,12 @@ import { useSession } from '@/features/auth/session';
 import { closeUserDb, deleteUserDb, kvGet, openUserDb } from '@/storage/db';
 import { getAccountPref } from '@/features/prefs/accountPref';
 import { writeKvPref } from '@/features/prefs/kvPref';
+import { usePush } from '@/features/push/store';
 import { ProfileDialog } from './ProfileDialog';
 
 const meta = vi.hoisted(() => ({ kvGet: vi.fn(async (..._a: unknown[]): Promise<unknown> => undefined), kvSet: vi.fn(async (..._a: unknown[]) => undefined) }));
 vi.mock('@/storage/metaDb', () => ({ metaStore: meta }));
+vi.mock('@/features/push/api', () => ({ pushApi: { key: vi.fn(), put: vi.fn(), remove: vi.fn() } }));
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -130,5 +132,45 @@ describe('the questions are asked once per account, not once per device', () => 
     expect(typeof (await getAccountPref('profilePromptAt'))).toBe('number');
     await closed();
     expect(dialogOpen()).toBe(false);
+  });
+});
+
+describe('after the questions, the last step offers phone notifications', () => {
+  const settle = () => act(async () => new Promise((r) => setTimeout(r, 30)));
+  const wait = (ms: number) => act(async () => new Promise((r) => setTimeout(r, ms)));
+  const closed = () => wait(500);
+  const push = { turnOn: vi.fn() };
+
+  beforeEach(() => {
+    push.turnOn.mockReset();
+    usePush.setState({ state: 'off', checked: true, turnOn: push.turnOn });
+  });
+  afterEach(() => usePush.getState().reset());
+
+  const press = async (label: string) => {
+    const b = [...document.body.querySelectorAll('button')].find((x) => x.textContent === label)!;
+    await act(async () => b.click());
+  };
+
+  it('"Not now" on the questions leads to the notifications step, which asks nothing of the phone until the tap', async () => {
+    await mountAt('/');
+    await settle();
+    await press('Not now');
+    await closed();
+    await wait(700);
+    expect(document.body.textContent).toContain('Get notified on this phone');
+    expect(push.turnOn).not.toHaveBeenCalled();
+    await press('Turn on notifications');
+    expect(push.turnOn).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips the step quietly where the browser cannot do notifications (the welcome carries on)', async () => {
+    usePush.setState({ state: 'unsupported' });
+    await mountAt('/');
+    await settle();
+    await press('Not now');
+    await closed();
+    await wait(700);
+    expect(document.body.textContent).not.toContain('Get notified on this phone');
   });
 });

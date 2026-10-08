@@ -197,13 +197,75 @@ describe('start-up sync', () => {
     expect(usePush.getState().state).toBe('on');
   });
 
-  it('leaves a phone alone when this account never turned it on', async () => {
+  // THE RULE CHANGED (notifications are on by default): this used to be "leaves a phone alone when this account never turned it on". A missing note now means ON.
+  it('ON BY DEFAULT: the browser allowed it and this account has no note yet, so the phone subscribes and registers by itself (without asking anything)', async () => {
     installPushWorld({ permission: 'granted', sub: null });
     usePush.getState().reset();
+    expect(await kvGet<boolean | 'unset'>(PUSH_ENABLED_KEY, 'unset')).toBe('unset');
+    await usePush.getState().sync();
+    expect(usePush.getState().state).toBe('on');
+    expect(usePush.getState().checked).toBe(true);
+    expect(world.requestPermission).not.toHaveBeenCalled();
+    expect(world.registration.pushManager.subscribe).toHaveBeenCalledTimes(1);
+    expect(mocks.put).toHaveBeenCalledTimes(1);
+    expect(putPushBodySchema.safeParse(mocks.put.mock.calls[0]![0]).success).toBe(true);
+    // and it is remembered, so a switch-off later is a real choice
+    expect(await kvGet(PUSH_ENABLED_KEY, false)).toBe(true);
+  });
+
+  it('a SECOND ACCOUNT on the same phone (no note of its own) now subscribes and takes the endpoint over from the first account', async () => {
+    // the phone still holds the subscription the first account made (the server moves an endpoint to whoever registers it last)
+    const first = new FakeSub(keyBytes(1));
+    installPushWorld({ permission: 'granted', sub: first });
+    usePush.getState().reset();
+    expect(await kvGet<boolean | 'unset'>(PUSH_ENABLED_KEY, 'unset')).toBe('unset');
+    await usePush.getState().sync();
+    expect(usePush.getState().state).toBe('on');
+    expect(mocks.put).toHaveBeenCalledTimes(1);
+    expect(mocks.put.mock.calls[0]![0].endpoint).toBe(first.endpoint);
+    expect(world.requestPermission).not.toHaveBeenCalled();
+  });
+
+  it('an explicit off (the Settings switch turned it off for this account) keeps it off: nothing is subscribed, registered or asked', async () => {
+    installPushWorld({ permission: 'granted', sub: null });
+    usePush.getState().reset();
+    await kvSet(PUSH_ENABLED_KEY, false);
     await usePush.getState().sync();
     expect(usePush.getState().state).toBe('off');
     expect(usePush.getState().checked).toBe(true);
     expect(mocks.key).not.toHaveBeenCalled();
+    expect(mocks.put).not.toHaveBeenCalled();
+    expect(world.registration.pushManager.subscribe).not.toHaveBeenCalled();
+    expect(world.requestPermission).not.toHaveBeenCalled();
+  });
+
+  it('switching off in Settings and starting again does not switch it back on by itself', async () => {
+    installPushWorld({ permission: 'default', answer: 'granted' });
+    usePush.getState().reset();
+    await usePush.getState().turnOn();
+    await usePush.getState().turnOff();
+    expect(usePush.getState().state).toBe('off');
+    await usePush.getState().sync();
+    expect(usePush.getState().state).toBe('off');
+    expect(world.sub).toBeNull();
+  });
+
+  it('a browser that blocked notifications stays blocked: nothing is subscribed even though the note is missing', async () => {
+    installPushWorld({ permission: 'denied', sub: null });
+    usePush.getState().reset();
+    await usePush.getState().sync();
+    expect(usePush.getState().state).toBe('blocked');
+    expect(mocks.key).not.toHaveBeenCalled();
+    expect(mocks.put).not.toHaveBeenCalled();
+  });
+
+  it("never asks the browser's question on its own: permission \"default\" stays off, whatever the note says", async () => {
+    installPushWorld({ permission: 'default' });
+    usePush.getState().reset();
+    await kvSet(PUSH_ENABLED_KEY, true);
+    await usePush.getState().sync();
+    expect(usePush.getState().state).toBe('off');
+    expect(world.requestPermission).not.toHaveBeenCalled();
     expect(mocks.put).not.toHaveBeenCalled();
   });
 

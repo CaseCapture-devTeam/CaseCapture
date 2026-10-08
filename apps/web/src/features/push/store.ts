@@ -8,7 +8,7 @@ import { base64UrlToBytes, sameBytes } from './bytes';
 import { pushSupport } from './support';
 
 /**
- * Phone notifications for team cases, per DEVICE (not a synced preference): this browser's push subscription, registered with the server for the signed-in
+ * Phone notifications for every dentist (team cases, support replies, payments and the plan, rewards), per DEVICE (not a synced preference): this browser's push subscription, registered with the server for the signed-in
  * dentist. The sentences and the showing of a notification are in `public/push-sw.js`; this file is the switch.
  *
  *  - unsupported / needs-install : the device cannot (yet): see `support.ts`
@@ -21,7 +21,11 @@ import { pushSupport } from './support';
  */
 export type PushState = 'unsupported' | 'needs-install' | 'off' | 'on' | 'blocked' | 'working';
 
-/** Per dentist (each account has its own on-device database): this account turned the phone's alerts on, so a fresh sign-in on this phone can quietly resume. */
+/**
+ * Per dentist (each account has its own on-device database): the note of the Settings switch. `false` = this account switched the phone's alerts OFF, so nothing is
+ * ever subscribed for it by itself. `true` = on. A MISSING note means ON: notifications are on by default, so a phone whose browser already allowed them subscribes
+ * and registers by itself at the next start (`sync`). The browser's own question is still only ever asked from a tap.
+ */
 export const PUSH_ENABLED_KEY = 'push.enabled';
 /** How long to wait for the app's service worker to become ready before giving up (it is not running in development). */
 const READY_WAIT_MS = 5000;
@@ -172,11 +176,16 @@ export const usePush = create<PushStore>((set, get) => ({
       }
       let sub: PushSubscription | null = null;
       try {
+        // ON BY DEFAULT: the browser allowed notifications already, and this account has not switched them off here (only an explicit `false` note, written by the
+        // Settings switch, keeps them off; a missing note means on). So the phone subscribes and registers by itself. No question is ever asked here.
+        const note = await kvGet<boolean | 'unset'>(PUSH_ENABLED_KEY, 'unset').catch(() => 'unset' as const);
+        if (note === false) {
+          set({ state: 'off', checked: true });
+          return;
+        }
         const reg = await registration();
         sub = reg ? await reg.pushManager.getSubscription() : null;
-        // Only a dentist who allowed it and has (or had, on this account) the switch on is touched. No question is ever asked here.
-        const resume = !sub && !!reg && (await kvGet<boolean>(PUSH_ENABLED_KEY, false).catch(() => false));
-        if (!reg || (!sub && !resume)) {
+        if (!reg) {
           set({ state: 'off', checked: true });
           return;
         }

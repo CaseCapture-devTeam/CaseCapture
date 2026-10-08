@@ -73,8 +73,8 @@ export default {
     }
     return env.ASSETS ? env.ASSETS.fetch(request) : new Response('Not found', { status: 404 });
   },
-  async scheduled(_event: unknown, env: Env, ctx: { waitUntil(promise: Promise<unknown>): void }): Promise<void> {
+  async scheduled(event: { cron?: string }, env: Env, ctx: { waitUntil(promise: Promise<unknown>): void }): Promise<void> {
     meter.calls = 0;
-    handleScheduled(() => getDeps(env), ctx, Date.now(), () => meter.calls);
+    handleScheduled(() => getDeps(env), ctx, Date.now(), () => meter.calls, event.cron);
   },
 };

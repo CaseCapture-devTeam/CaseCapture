@@ -47,6 +47,7 @@ import { useGlobalFeatures } from '@/features/appconfig/store';
 import { slotOf } from '@/features/templates/identity';
 import { TEMPLATES_ROUTE } from '@/features/templates/links';
 import { SupportCard } from '@/features/support/SupportCard';
+import { NotifySoundRow } from '@/features/push/NotifySoundRow';
 import { PushSettingsRow } from '@/features/push/PushSettingsRow';
 import { DriveCard } from '@/features/drive/DriveCard';
 import { FullPhotosError } from '@/features/drive/fullPhotos';
@@ -386,7 +387,9 @@ function ProfileTab() {
           </Field>
           <MadeWithSwitch />
           {teamsOn && <TeamEmailsSwitch />}
-          {teamsOn && <PushSettingsRow />}
+          {/* Phone notifications reach every dentist (on by default); the switch and its sound sit together, for everybody. */}
+          <PushSettingsRow />
+          <NotifySoundRow />
         </div>
       </Card>
 

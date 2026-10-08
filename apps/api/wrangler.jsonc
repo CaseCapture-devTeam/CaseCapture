@@ -27,8 +27,10 @@
   "kv_namespaces": [{ "binding": "FILES", "id": "49bebc638c744eb6893accbc0e5e4801" }],
   // The weekly Insights e-mail (Sundays 8:00 Cairo time). Cloudflare crons run on UTC, and Egypt moves between UTC+2 (winter) and UTC+3 (summer
   // time), so the Worker is woken at BOTH 05:00 and 06:00 UTC on Sundays; the code sends only in the one that is 08:00 in Cairo and only once
-  // a week (see services/insightsDigest.ts). Environments do not reliably inherit "triggers", so the preview copy lists them again below.
-  "triggers": { "crons": ["0 5 * * SUN", "0 6 * * SUN"] },
+  // a week (see services/insightsDigest.ts). The THIRD firing is the daily one (07:00 UTC = 09:00/10:00 in Cairo): "your plan ends soon" notices and their phone
+  // notifications (see services/expiryNotices.ts); `scheduled` tells the crons apart by their expression (src/scheduled.ts DAILY_CRON). Environments do not reliably
+  // inherit "triggers", so the preview copy lists them again below.
+  "triggers": { "crons": ["0 5 * * SUN", "0 6 * * SUN", "0 7 * * *"] },
   "vars": { "NODE_ENV": "production" },
   "env": {
     "preview": {
@@ -50,8 +52,8 @@
         }
       ],
       "kv_namespaces": [{ "binding": "FILES", "id": "dddd2852cb9f4c6da5d8fb42725bc1fa" }],
-      // Same two firings as production, so the test copy sends too.
-      "triggers": { "crons": ["0 5 * * SUN", "0 6 * * SUN"] },
+      // Same three firings as production, so the test copy sends too.
+      "triggers": { "crons": ["0 5 * * SUN", "0 6 * * SUN", "0 7 * * *"] },
       // The preview is a test copy: staff may skip two-step login (DEV_SKIP_STAFF_MFA is ignored in production mode).
       "vars": {
         "NODE_ENV": "development",

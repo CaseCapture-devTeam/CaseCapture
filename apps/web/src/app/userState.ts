@@ -50,7 +50,8 @@ export function loadUserState() {
     stopCrossTab = followOtherTabs(userId);
     // The live account: ask the server every ~20 seconds (while visible) whether anything changed, and keep the library file in step.
     startPulse(userId);
-    // Phone notifications for team cases: make the server and this phone agree about the subscription (never asks a question; the ask is a card).
+    // Phone notifications (team cases, support, payments, rewards): on by default, so a phone whose browser already allowed them registers itself here; the server and
+    // the phone agree about the subscription. It never asks a question: the ask is the first-run step, the Home card and the Settings switch (always from a tap).
     startPush();
     // Picture health: notice when this device can no longer read its stored pictures, say so, and try to bring them back (never touches the pictures).
     startPhotoHealth();

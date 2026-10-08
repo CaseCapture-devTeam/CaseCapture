@@ -33,8 +33,8 @@ describe('Settings: "Notifications on this phone"', () => {
     expect(toggle().getAttribute('role')).toBe('switch');
     expect(toggle().getAttribute('aria-checked')).toBe('false');
     expect(toggle().disabled).toBe(false);
-    expect(hint()).toBe('Switch this on to hear about shared cases even when CaseCapture is closed.');
-    expect($('[data-testid="settings-push"]')!.textContent).toContain('A notification only says who did something on a shared case. It never contains patient details.');
+    expect(hint()).toBe('Switch this on to hear from your team, our support and your account, even when CaseCapture is closed.');
+    expect($('[data-testid="settings-push"]')!.textContent).toContain('A notification never contains patient details.');
   });
 
   it('turns on from the tap and off from the next one', async () => {
@@ -44,7 +44,7 @@ describe('Settings: "Notifications on this phone"', () => {
     unmount();
     row('on');
     expect(toggle().getAttribute('aria-checked')).toBe('true');
-    expect(hint()).toBe('This phone tells you when a colleague comments, mentions you, or it is your turn.');
+    expect(hint()).toBe('This phone tells you when your team, our support or your account has news, even when CaseCapture is closed.');
     await act(async () => click(toggle()));
     expect(turnOff).toHaveBeenCalledTimes(1);
   });

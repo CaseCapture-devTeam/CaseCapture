@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { PUSH_NOTICE_TYPES, pushLink, type PushPayload } from '@casecapture/shared';
+import { PUSH_ACCOUNT_TYPES, PUSH_NOTICE_TYPES, PUSH_TEAM_TYPES, pushLink, pushPayloadSchema, type PushPayload } from '@casecapture/shared';
 import { sharedNoticeText } from '@/features/billing/notifications';
 
 /**
@@ -66,14 +66,17 @@ function load(opts: { clients?: FakeClient[]; language?: string; userAgent?: str
   return { handlers, shown, opened, worker, fire, push, subscribe, list };
 }
 
-const payload = (over: Partial<PushPayload> = {}): PushPayload => ({ type: 'shared_activity', teamCaseId: 'tc-1', fromName: 'Dr Mona', kind: 'comment', lang: 'en', ...over });
+const payload = (over: Record<string, unknown> = {}): PushPayload => ({ type: 'shared_activity', teamCaseId: 'tc-1', fromName: 'Dr Mona', kind: 'comment', lang: 'en', ...over }) as PushPayload;
+/** The payload the server sends for an account notice (no case, no kind, no stage). */
+const accountPayload = (type: (typeof PUSH_ACCOUNT_TYPES)[number], lang: 'en' | 'ar' = 'en', fromName?: string): PushPayload =>
+  (fromName === undefined ? { type, lang } : { type, fromName, lang }) as PushPayload;
 const ENTRY_KINDS = ['step', 'comment', 'proposal', 'decision', 'photo'] as const;
 
 describe('push-sw.js: what a push says', () => {
   it('words every notice type in English and Arabic exactly like the bell (drift test against SHARED_WORDS)', async () => {
     for (const lang of ['en', 'ar'] as const) {
       for (const fromName of ['Mona', 'Dr Mona', 'د. منى', '']) {
-        for (const type of PUSH_NOTICE_TYPES) {
+        for (const type of PUSH_TEAM_TYPES) {
           const kinds = type === 'shared_activity' ? [...ENTRY_KINDS, undefined, 'something-new'] : [undefined];
           for (const kind of kinds) {
             const w = load();
@@ -94,8 +97,8 @@ describe('push-sw.js: what a push says', () => {
     expect(w.shown[0]!.options.body).toBe('Dr Mona commented on a shared case.');
   });
 
-  it('links like pushLink() for every type (drift test), with and without a stage', async () => {
-    for (const type of PUSH_NOTICE_TYPES) {
+  it('links like pushLink() for every team type (drift test), with and without a stage', async () => {
+    for (const type of PUSH_TEAM_TYPES) {
       for (const stageId of [undefined, 'p:1', 'x:abc']) {
         for (const teamCaseId of ['tc-1', 'a b/c']) {
           const w = load();
@@ -116,6 +119,117 @@ describe('push-sw.js: what a push says', () => {
     expect(ar.shown[0]!.options).toMatchObject({ dir: 'rtl', lang: 'ar', tag: 'team-tc-7', renotify: true });
   });
 
+  it('words every account notice (support reply, payments, plan, rewards, stage naming, staff role) in English and Arabic', async () => {
+    const english: Record<(typeof PUSH_ACCOUNT_TYPES)[number], string> = {
+      support_reply: 'Our support team replied to you.',
+      payment_approved: 'Your payment was approved.',
+      payment_rejected: 'Your payment was not accepted. Open CaseCapture to see why.',
+      subscription_expiring: 'Your plan ends soon.',
+      level_reached: 'You reached a new level.',
+      referral_reward: 'Your invitation reward has arrived.',
+      stage_specialist: 'A colleague named you specialist for a stage.',
+      team_promoted: 'Your staff role changed.',
+    };
+    const arabic: Record<(typeof PUSH_ACCOUNT_TYPES)[number], string> = {
+      support_reply: 'ردّ عليك فريق الدعم لدينا.',
+      payment_approved: 'تمت الموافقة على دفعتك.',
+      payment_rejected: 'لم تتم الموافقة على دفعتك. افتح CaseCapture لمعرفة السبب.',
+      subscription_expiring: 'باقتك على وشك الانتهاء.',
+      level_reached: 'وصلت إلى مستوى جديد.',
+      referral_reward: 'وصلتك مكافأة دعوتك.',
+      stage_specialist: 'أحد الزملاء اختارك أخصائيًا لإحدى المراحل.',
+      team_promoted: 'تغيّر دورك في الفريق.',
+    };
+    for (const type of PUSH_ACCOUNT_TYPES) {
+      const en = load();
+      await en.push(accountPayload(type, 'en'));
+      expect(en.shown, type).toHaveLength(1);
+      expect(en.shown[0]!.title).toBe('CaseCapture');
+      expect(en.shown[0]!.options.body, type).toBe(english[type]);
+      expect(en.shown[0]!.options).toMatchObject({ dir: 'ltr', lang: 'en' });
+      const ar = load();
+      await ar.push(accountPayload(type, 'ar'));
+      expect(ar.shown[0]!.options.body, type).toBe(arabic[type]);
+      expect(ar.shown[0]!.options).toMatchObject({ dir: 'rtl', lang: 'ar' });
+      expect(String(arabic[type])).toMatch(/[\u0600-\u06FF]/);
+    }
+  });
+
+  it('a stage naming says who did it (without doubling the title); no other account notice has a name in it', async () => {
+    const en = load();
+    await en.push(accountPayload('stage_specialist', 'en', 'Dr Mona'));
+    expect(en.shown[0]!.options.body).toBe('Dr Mona named you specialist for a stage.');
+    const ar = load();
+    await ar.push(accountPayload('stage_specialist', 'ar', 'منى'));
+    expect(ar.shown[0]!.options.body).toBe('د. منى اختارك أخصائيًا لإحدى المراحل.');
+    const other = load();
+    await other.push({ type: 'payment_approved', fromName: 'Dr Mona', lang: 'en' });
+    expect(other.shown[0]!.options.body).toBe('Your payment was approved.');
+    expect(JSON.stringify(other.shown[0])).not.toContain('Mona');
+  });
+
+  it('links an account notice like pushLink() (and so like the bell), and the support reply opens the chat', async () => {
+    for (const type of PUSH_ACCOUNT_TYPES) {
+      for (const lang of ['en', 'ar'] as const) {
+        const w = load();
+        const p = accountPayload(type, lang);
+        await w.push(p);
+        expect((w.shown[0]!.options.data as { url: string }).url, type).toBe(pushLink(p));
+      }
+    }
+    const w = load();
+    await w.push(accountPayload('support_reply'));
+    expect((w.shown[0]!.options.data as { url: string }).url).toBe('/?support=1');
+  });
+
+  it('keeps one notification per case for a team notice and one per type for the rest, and every one buzzes: a short vibration, never silent', async () => {
+    const team = load();
+    await team.push(payload({ teamCaseId: 'tc-9' }));
+    expect(team.shown[0]!.options).toMatchObject({ tag: 'team-tc-9', renotify: true, vibrate: [120, 60, 120] });
+    for (const type of PUSH_ACCOUNT_TYPES) {
+      const w = load();
+      await w.push(accountPayload(type));
+      expect(w.shown[0]!.options, type).toMatchObject({ tag: 'cc-' + type, renotify: true, vibrate: [120, 60, 120], icon: '/notify-256.png', badge: '/badge-96.png' });
+      expect(w.shown[0]!.options, type).not.toHaveProperty('silent');
+    }
+    // two different account notices do not replace each other; two of the same type do
+    expect(new Set(PUSH_ACCOUNT_TYPES.map((t) => 'cc-' + t)).size).toBe(PUSH_ACCOUNT_TYPES.length);
+    // the fallback for an unreadable push buzzes too
+    const bad = load();
+    await bad.push(null);
+    expect(bad.shown[0]!.options).toMatchObject({ vibrate: [120, 60, 120], tag: 'cc-any', renotify: true });
+    expect(bad.shown[0]!.options).not.toHaveProperty('silent');
+  });
+
+  it('the worker knows every type of the contract, and only those (the type lists cannot drift apart)', async () => {
+    for (const type of PUSH_NOTICE_TYPES) expect(source, type).toContain(`'${type}'`);
+    const w = load();
+    // a type the contract does not have (the staff-only notice) is just an unreadable push
+    await w.push({ type: 'payment_request_submitted', lang: 'en' });
+    expect(w.shown[0]!.options.body).toBe('Something new on CaseCapture.');
+    // a team type without its case id is unreadable too
+    await w.push({ type: 'shared_turn', lang: 'en' });
+    expect(w.shown[1]!.options.body).toBe('Something new on CaseCapture.');
+  });
+
+  it('every payload the contract accepts is one the worker can word (no type is accepted by the contract and not worded)', async () => {
+    for (const type of PUSH_NOTICE_TYPES) {
+      const sample = (PUSH_TEAM_TYPES as readonly string[]).includes(type) ? payload({ type }) : accountPayload(type as (typeof PUSH_ACCOUNT_TYPES)[number]);
+      expect(pushPayloadSchema.safeParse(sample).success, type).toBe(true);
+      const w = load();
+      await w.push(sample);
+      expect(w.shown[0]!.options.body, type).not.toMatch(/Something new on CaseCapture/);
+    }
+  });
+
+  it('ignores whatever else an account payload carries (a name outside a stage naming, an amount, a note, a title)', async () => {
+    const w = load();
+    await w.push({ type: 'payment_rejected', lang: 'en', fromName: 'Dr Mona', note: 'secret reason', amount: 99900, stageTitle: 'Crown prep', teamCaseId: 'tc-1', comment: 'private words' });
+    const shown = JSON.stringify(w.shown[0]);
+    expect(shown).not.toMatch(/Mona|secret|99900|Crown|private|tc-1/);
+    expect(w.shown[0]!.options).toMatchObject({ tag: 'cc-payment_rejected', body: 'Your payment was not accepted. Open CaseCapture to see why.' });
+  });
+
   it('never puts anything but the sentence into the notification (no extra fields of the payload)', async () => {
     const w = load();
     await w.push({ ...payload(), comment: 'secret words', patient: 'Ali' });
@@ -127,11 +241,11 @@ describe('push-sw.js: what a push says', () => {
       const w = load();
       await expect(w.push(bad)).resolves.toBeUndefined();
       expect(w.shown).toHaveLength(1);
-      expect(w.shown[0]!.options).toMatchObject({ body: 'Something new on a shared case.', data: { url: '/cases/shared' } });
+      expect(w.shown[0]!.options).toMatchObject({ body: 'Something new on CaseCapture.', data: { url: '/' } });
     }
     const ar = load({ language: 'ar-EG' });
     await ar.push(null);
-    expect(ar.shown[0]!.options).toMatchObject({ body: 'هناك جديد في حالة مشتركة.', dir: 'rtl', lang: 'ar' });
+    expect(ar.shown[0]!.options).toMatchObject({ body: 'هناك جديد في CaseCapture.', dir: 'rtl', lang: 'ar' });
     // JSON that does not parse, and a push without data
     const broken = load();
     await broken.fire('push', {
@@ -246,7 +360,7 @@ describe('push-sw.js: tapping a notification', () => {
     for (const bad of ['https://evil.test/', '//evil.test/x', 'javascript:alert(1)', undefined, 5]) {
       const w = load();
       await tap(w, bad);
-      expect(w.opened).toEqual(['/cases/shared']);
+      expect(w.opened).toEqual(['/']);
     }
   });
 });

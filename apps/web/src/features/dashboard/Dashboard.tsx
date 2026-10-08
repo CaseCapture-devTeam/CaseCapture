@@ -31,6 +31,7 @@ import { useAccountUsesDrive } from '@/features/drive/account';
 import { isConnectedStatus, useDrive } from '@/features/drive/store';
 import { useFirstRunStory } from '@/features/howItWorks/autoShow';
 import { WhatsNewChip } from '@/features/howItWorks/WhatsNewChip';
+import { PushCard } from '@/features/push/PushCard';
 import { WelcomeBackCard, WelcomeBackSkeleton } from './WelcomeBackCard';
 import { placeholderCount, welcomeBackCollapsed } from './welcomeBack';
 import { useWelcomeBack } from './useWelcomeBack';
@@ -173,11 +174,17 @@ export function Dashboard() {
       {/* One-time, after a story update: a quiet pill that opens the new scenes. */}
       <WhatsNewChip caseCount={data ? cases.length : null} />
 
-      {cases.length > 0 && welcome.state !== 'bringing' && (showChecklist || showProtect || (summaryOpen && canShowSummary && summary)) && (
-        <div className="mt-6 grid gap-4">
+      {/* Phone notifications are for everybody and on by default: a dentist with no case on this device yet (a new one, or one whose cases are not here) is asked near the top. The card hides itself when the
+          phone is on, blocked or cannot do it, and for 30 days after "Not now". */}
+      {data && cases.length === 0 && !welcome.waiting && welcome.state !== 'bringing' && <PushCard className="mt-6" />}
+
+      {/* The other dentists meet the same card among the cards of this grid; the grid collapses when none of them has anything to show. */}
+      {cases.length > 0 && welcome.state !== 'bringing' && (
+        <div className="mt-6 grid gap-4 empty:hidden">
           {summaryOpen && canShowSummary && summary && <MonthSummaryCard summary={summary} onClose={() => setSummaryOpen(false)} />}
           {showProtect && <ProtectCard onDismiss={dismissProtect} />}
           {showChecklist && checklist && <ChecklistCard state={checklist} onStep={openStep} onDismiss={dismissChecklist} />}
+          <PushCard />
         </div>
       )}
 

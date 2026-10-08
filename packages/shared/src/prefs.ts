@@ -74,6 +74,11 @@ export const PREF_SCHEMAS = {
    * JSON text `true` / `false` in `user_prefs` (key `teamEmails`); NO row means ON. A dentist invited by e-mail who has no account yet is not affected.
    */
   teamEmails: z.boolean('pref_invalid'),
+  /**
+   * "Sound for notifications" (default ON): whether the app plays a short chime when a phone notification arrives while CaseCapture is OPEN and in front. When it is closed the
+   * phone uses its own notification sound, which this cannot change. Stored as the JSON text `true` / `false`; NO row means ON.
+   */
+  notifySound: z.boolean('pref_invalid'),
   teamTour: z.strictObject({ colleague: isoTime.optional(), lead: isoTime.optional() }, 'pref_invalid'),
 } as const;
 
