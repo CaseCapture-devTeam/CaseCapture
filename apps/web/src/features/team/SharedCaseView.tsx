@@ -28,6 +28,9 @@ import { CaseHeader } from './page/Header';
 import { OverviewPanel } from './page/Overview';
 import { JourneyPanel, PhotosPanel, RecordsPanel } from './page/Panels';
 import { TeamTabs, tabButtonId, tabPanelId } from './page/TeamTabs';
+import { tourBus } from './tour/hook';
+import { TeamTour } from './tour/TeamTour';
+import { useTeamTour } from './tour/useTeamTour';
 import { AddPhotoSheet } from './view/AddPhotoSheet';
 import { useSharedLightbox } from './view/photos';
 
@@ -214,8 +217,32 @@ function CasePage({ id, api }: { id: string; api: ReadyApi }) {
     }
   };
 
+  // The quick tour: by itself the first time this dentist sees a real shared case in this kind of role, and again from "How this page works".
+  const tour = useTeamTour({ role: view.viewerRole, sample: !!c.sample, ready: true });
+  useEffect(() => {
+    tourBus.open = tour.start;
+    return () => {
+      tourBus.open = null;
+    };
+  }, [tour.start]);
+  const tourStages = useMemo(() => myStages.map((s) => s.title), [myStages]);
+
   return (
     <div className="mt-2 flex flex-col gap-5">
+      {view.viewerRole && (
+        <TeamTour
+          role={view.viewerRole}
+          open={tour.open}
+          onClose={(reason) => {
+            tour.close(reason);
+            setTab('overview');
+          }}
+          viewerName={drName(viewer.name, i18n.language) || viewer.name}
+          leadName={leadName}
+          myStages={tourStages}
+          goTab={setTab}
+        />
+      )}
       <CaseHeader data={data} manageReady={isLead && !!leadCase} onManage={() => setManageOpen(true)} onLeave={() => void leave()} onReview={review} />
 
       <div>
