@@ -6,10 +6,11 @@ export const SCENE_COUNT = 26;
 export const SCENE_MS = 3200;
 
 /**
- * The editor's steps in the order the dentist meets them. Written out on purpose (not read from the editor): the owner moved "Clinical records"
- * before "Key findings", and steps.ts is being changed to match on another branch. A test checks the editor against this once both have landed.
+ * The editor's steps in the order the dentist meets them. Written out on purpose (not read from the editor); a test checks the editor against this.
+ * The story describes the DEFAULT seven-step flow (the "connected case flow"). There is no ten-step variant for the owner's switch-off case:
+ * the story does not need one, it only shows the idea of each step.
  */
-export const EDITOR_STEP_ORDER = ['photos', 'patient', 'clinical', 'findings', 'problem', 'plan', 'justify', 'steps', 'notes', 'export'] as const;
+export const EDITOR_STEP_ORDER = ['photos', 'patient', 'diagnose', 'plan', 'track', 'notes', 'export'] as const;
 export type EditorStepId = (typeof EDITOR_STEP_ORDER)[number];
 
 /**
@@ -87,13 +88,14 @@ export function markedSeen(prev: { version: number; team: number }, flags: Story
  * The story is told in three short parts, cut by topic, so nobody has to sit through one long film. The scenes keep their numbers, their words and
  * their drawings (everything else in this file, `SCENE_STEPS` and the i18n keys, still uses today's 1-based scene numbers); only the order they play in
  * is regrouped. Scenes 22 and 26 (Team cases) sit at the end of part 2 and exist only while the owner's Team cases switch is on, see `partScenes`.
- * Part 1 (make a case) has 10 scenes (the new tooth charts, 23, sit right after the plan), part 2 has 9 (7 without the team scenes; the progress scene, 24, follows the
+ * Part 1 (make a case) has 10 scenes in the order of the seven-step editor: diagnose (3), the smart tooth chart (23, it feeds the diagnosis and the plan), plan (4),
+ * the plan's reasons (6) and steps (7), track (5), export (8), present (9); part 2 has 9 (7 without the team scenes; the progress scene, 24, follows the
  * treatment journey), part 3 has 7 (photos with draw and zoom, 25, follows "your cases, everywhere"), so every part stays between 20 and 35 seconds.
  */
 export type PartId = 1 | 2 | 3;
 export const PART_IDS: readonly PartId[] = [1, 2, 3];
 export const STORY_PARTS: Readonly<Record<PartId, readonly number[]>> = {
-  1: [1, 2, 3, 4, 5, 6, 23, 7, 8, 9],
+  1: [1, 2, 3, 23, 4, 6, 7, 5, 8, 9],
   2: [14, 24, 18, 19, 20, 15, 10, 22, 26],
   3: [11, 25, 16, 17, 12, 21, 13],
 };
@@ -214,7 +216,8 @@ export function viewFromAddress(
 }
 
 /**
- * Which real editor step(s) each scene shows, in story order. "Notes page" is optional and has no scene of its own; scene 9
+ * Which real editor step(s) each scene shows, indexed by scene number (the play order of part 1 is in `STORY_PARTS`): 3 diagnose, 4 plan, 5 track, and 6 and 7
+ * are two closer looks at the plan (its reasons, its steps). "Notes page" is optional and has no scene of its own; scene 9
  * (present and share) happens after the export, and scenes 10 to 26 (share a link, every device, your templates, rewards, the treatment
  * journey, the patient's page, your account on every device, updates, photos on a step, tooth options, the specialist of a stage, your own
  * templates, work on a case together, the new tooth charts, progress in the mouth, photos with draw and zoom, never miss your turn) are about the app around the editor, so all of those map to no step.
@@ -222,11 +225,11 @@ export function viewFromAddress(
 export const SCENE_STEPS: readonly (readonly EditorStepId[])[] = [
   ['photos'],
   ['patient'],
-  ['clinical'],
-  ['findings'],
-  ['problem'],
-  ['plan', 'justify'],
-  ['steps'],
+  ['diagnose'],
+  ['plan'],
+  ['track'],
+  ['plan'],
+  ['plan'],
   ['export'],
   [],
   [],
@@ -270,12 +273,13 @@ const EXTRA_LABELS: Record<number, string> = {
   25: 'howItWorks.label26',
 };
 
-/** The small label above a scene's headline, the way the editor numbers its steps: "Step 4 · Key findings", "Steps 6–7 · Treatment plan & Justification". */
+/** The small label above a scene's headline, the way the editor numbers its steps: "Step 3 · Diagnose", "Step 4 · Plan". */
 export function sceneLabel(index: number, t: (key: string, opts?: Record<string, unknown>) => string): string {
   const ids = SCENE_STEPS[Math.max(0, Math.min(index, SCENE_STEPS.length - 1))] ?? [];
   if (ids.length === 0) return t(EXTRA_LABELS[Math.max(0, Math.min(index, SCENE_STEPS.length - 1))] ?? 'howItWorks.afterExport');
   const nums = ids.map((id) => EDITOR_STEP_ORDER.indexOf(id) + 1);
-  const names = ids.map((id) => t(`steps.${id}`)).join(' & ');
+  // With the connected flow the plan step is simply called "Plan"; the editor's own `steps.plan` reads "Treatment plan", so the story keeps its own word for it.
+  const names = ids.map((id) => (id === 'plan' ? t('howItWorks.stepNamePlan') : t(`steps.${id}`))).join(' & ');
   return ids.length === 1
     ? t('howItWorks.stepLabel', { n: nums[0], name: names })
     : t('howItWorks.stepsLabel', { from: nums[0], to: nums[nums.length - 1], names });
