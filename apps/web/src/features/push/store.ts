@@ -150,7 +150,8 @@ export const usePush = create<PushStore>((set, get) => ({
   },
 
   sync() {
-    syncRun ??= (async () => {
+    if (syncRun) return syncRun;
+    const run = (async () => {
       const base = baseState();
       if (base !== 'off') {
         set({ state: base, checked: true });
@@ -184,9 +185,10 @@ export const usePush = create<PushStore>((set, get) => ({
         set({ state: sub ? 'on' : 'off', checked: true });
       }
     })().finally(() => {
-      syncRun = null;
+      if (syncRun === run) syncRun = null;
     });
-    return syncRun;
+    syncRun = run;
+    return run;
   },
 
   async forgetForSignOut() {
@@ -204,5 +206,9 @@ export const usePush = create<PushStore>((set, get) => ({
     }
   },
 
-  reset: () => set({ state: baseState(), checked: false }),
+  // A look that started before the reset belongs to the session that just ended: the next start looks again (a stop and a start can follow each other at once).
+  reset: () => {
+    syncRun = null;
+    set({ state: baseState(), checked: false });
+  },
 }));
