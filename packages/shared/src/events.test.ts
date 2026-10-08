@@ -81,6 +81,7 @@ describe('FEATURES (the words a device may count)', () => {
     'journey_stage_rename',
     'tooth_option_own',
     'team_share', 'team_invite', 'team_join', 'team_comment', 'team_suggest', 'team_decide', 'team_photo', 'team_export', 'team_stop',
+    'photos_stuck', 'photos_healed',
   ];
   const OLD = ['ocr', 'html_export', 'template', 'duplicate', 'backup', 'restore', 'learning_reset', 'drive_backup', 'photo_edit', 'before_after', 'clinical_widget', 'specialty_template', 'drive_export_save', 'share_link'];
 

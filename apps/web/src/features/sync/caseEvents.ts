@@ -143,3 +143,21 @@ export const trackToothOptionOwn = (): Promise<void> =>
     await kvSet(TOOTH_OWN_KEY, true);
     await trackFeature('tooth_option_own');
   });
+
+const PHOTO_HEALTH_KEY = 'tracked.photoHealth';
+const photoHealthNow = new Map<string, string>();
+/**
+ * Picture health, counted for the owner's Console: "pictures could not be opened on a device" / "pictures came back by themselves".
+ * At most ONE event per kind per day (UTC) per device; the device remembers the day (that memory never leaves it) and the event carries
+ * the feature name only: no count, no text, nothing about the patient or the case.
+ */
+export const trackPhotoHealth = (kind: 'photos_stuck' | 'photos_healed'): Promise<void> =>
+  safe(async () => {
+    const day = new Date().toISOString().slice(0, 10);
+    if (photoHealthNow.get(kind) === day) return;
+    photoHealthNow.set(kind, day);
+    const seen = await kvGet<Record<string, string>>(PHOTO_HEALTH_KEY, {});
+    if (seen[kind] === day) return;
+    await kvSet(PHOTO_HEALTH_KEY, { ...seen, [kind]: day });
+    await trackFeature(kind);
+  });

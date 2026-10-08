@@ -65,6 +65,8 @@ export const FEATURES = ['ocr', 'html_export', 'template', 'duplicate', 'backup'
   'tooth_option_own',
   // Added with team cases (a case shared end-to-end encrypted with colleagues)
   'team_share', 'team_invite', 'team_join', 'team_comment', 'team_suggest', 'team_decide', 'team_photo', 'team_export', 'team_stop',
+  // Added with picture health (this device could not open its stored pictures / they came back by themselves; once per device per day each)
+  'photos_stuck', 'photos_healed',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 
