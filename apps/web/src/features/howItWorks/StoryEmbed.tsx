@@ -6,7 +6,7 @@ import { ChevronRight, Pause, Play } from 'lucide-react';
 import { cx } from '@/ui/primitives';
 import { useMediaQuery } from '@/lib/hooks';
 import { SCENES, Stage } from './Illustrations';
-import { SCENE_MS, sceneCountFor, sceneLabel } from './logic';
+import { SCENE_MS, allScenesInPartOrder, sceneCountFor, sceneLabel } from './logic';
 import { useStoryFlags } from './storyFlags';
 import { useStoryPlayer } from './useStoryPlayer';
 
@@ -25,7 +25,9 @@ export default function StoryEmbed({ variant }: { variant: 'panel' | 'strip' }) 
   const count = sceneCountFor(useStoryFlags());
   const segments = useMemo(() => Array.from({ length: count }, (_, i) => i), [count]);
   const player = useStoryPlayer({ loop: true, count });
-  const sceneNo = Math.min(player.index, count - 1) + 1;
+  // Every scene, part by part (the same order as the full story's three parts).
+  const order = useMemo(() => allScenesInPartOrder(count), [count]);
+  const sceneNo = order[Math.min(player.index, count - 1)] ?? 1;
   const Scene = SCENES[sceneNo - 1]!;
   const label = sceneLabel(sceneNo - 1, t);
   const title = t(`howItWorks.s${sceneNo}Title`);

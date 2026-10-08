@@ -103,11 +103,20 @@ describe('the /how-it-works route', () => {
     expect(h.querySelector('[aria-current="step"]')!.getAttribute('data-segment')).toBe('4');
   });
 
-  it('works signed out with the deep link to the first added scene (?scene=10)', () => {
+  it('works signed out with the deep link to the first added scene (?scene=10): it opens inside its part (Part 2, six scenes without Team cases)', () => {
     const h = mountApp('/how-it-works?scene=10');
     expect(h.querySelector('[aria-current="step"]')!.getAttribute('data-segment')).toBe('10');
     expect(h.querySelector('h2')!.textContent).toBe('Share a link, not a file');
-    expect(h.querySelectorAll('[data-segment]')).toHaveLength(21);
+    expect(h.querySelectorAll('[data-segment]')).toHaveLength(6);
+    expect(h.querySelector('[data-part="2"]')!.getAttribute('aria-pressed')).toBe('true');
+    expect(h.querySelector('[data-testid="story-counter"]')!.textContent).toBe('6 / 6');
+  });
+
+  it('works signed out with ?part=3 and shows the three part cards', () => {
+    const h = mountApp('/how-it-works?part=3');
+    expect(h.querySelectorAll('[data-testid="story-parts"] button')).toHaveLength(3);
+    expect(h.querySelector('[data-part="3"]')!.getAttribute('aria-current')).toBe('true');
+    expect(h.querySelector('[aria-current="step"]')!.getAttribute('data-segment')).toBe('11');
   });
 
   it('other pages still need a sign-in', () => {
@@ -190,7 +199,7 @@ describe('showing the story once to a new dentist', () => {
 
   it('a new dentist (no cases, flag off) is taken to the story', () => {
     const { where } = mountHome(0);
-    expect(where()).toBe('/how-it-works');
+    expect(where()).toBe('/how-it-works?part=1');
   });
 
   it('waits while the case list or the settings are still loading', () => {
@@ -198,7 +207,7 @@ describe('showing the story once to a new dentist', () => {
     expect(a.where()).toBe('/');
     // The list arrives: now it opens.
     a.render(0);
-    expect(a.where()).toBe('/how-it-works');
+    expect(a.where()).toBe('/how-it-works?part=1');
     act(() => root!.unmount());
     host!.remove();
     resetAutoShowForTests();
@@ -221,7 +230,7 @@ describe('showing the story once to a new dentist', () => {
 
   it('comes up once per visit: going Back to Home does not bounce into it again', () => {
     const first = mountHome(0);
-    expect(first.where()).toBe('/how-it-works');
+    expect(first.where()).toBe('/how-it-works?part=1');
     act(() => root!.unmount());
     host!.remove();
     const second = mountHome(0);

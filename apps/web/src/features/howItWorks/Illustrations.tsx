@@ -2642,6 +2642,30 @@ export function FinaleArt({ calm }: { calm: boolean }) {
   );
 }
 
+/** The picture on the end card of a part: the finale's rings, with the number and the name of the part that comes next. */
+export function PartEndArt({ calm, partNo, title }: { calm: boolean; partNo: number; title: string }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <motion.div className="absolute rounded-full border border-white/25" style={{ left: 80, top: 20, width: 200, height: 200 }} {...enter(calm, { scale: 0.6 }, 0, 0.7)} />
+      <motion.div className="absolute rounded-full border border-white/15" style={{ left: 40, top: -20, width: 280, height: 280 }} {...enter(calm, { scale: 0.6 }, 0.1, 0.8)} />
+      <motion.div
+        className="absolute grid place-items-center rounded-full border border-white/30 bg-white/10 text-[44px] font-bold leading-none text-white tnum"
+        style={{ left: 132, top: 62, width: 96, height: 96 }}
+        {...enter(calm, { y: 12, scale: 0.9 }, 0.15, 0.6)}
+      >
+        {partNo}
+      </motion.div>
+      <motion.p className="absolute inset-x-0 text-center text-[13px] font-medium text-white/80" style={{ top: 172 }} {...enter(calm, { y: 8 }, 0.45, 0.5)}>
+        {t('howItWorks.partWord', { n: partNo })}
+      </motion.p>
+      <motion.p className="absolute inset-x-6 text-center text-[17px] font-bold leading-tight text-white" style={{ top: 194 }} {...enter(calm, { y: 8 }, 0.55, 0.5)} dir="auto">
+        {title}
+      </motion.p>
+    </>
+  );
+}
+
 /** The twenty-two scenes (the last one is only played for a dentist whose Team cases switch is on, see `sceneCountFor` in logic.ts): 1 to 8 in the order of the case editor's steps (see `SCENE_STEPS` in logic.ts), then the end of a case and the app around the editor. */
 export const SCENES = [
   Photos, Patient, Clinical, Findings, Problems, PlanJustify, StepsScene, Export, Present,

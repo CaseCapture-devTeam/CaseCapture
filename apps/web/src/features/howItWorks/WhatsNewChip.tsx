@@ -5,15 +5,15 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { Sparkles, X } from 'lucide-react';
 import { kvGet } from '@/storage/db';
 import { useSettings } from '@/app/stores';
-import { SEEN_STORY_VERSION_KEY, storyVersionFor, whatsNewDecision, whatsNewSceneFor } from './logic';
+import { SEEN_STORY_VERSION_KEY, storyVersionFor, whatsNewDecision } from './logic';
 import { useStoryFlags } from './storyFlags';
 import { markWhatsNewSeen } from './autoShow';
 import { trackFeature } from '@/features/sync/caseEvents';
 
 /**
- * The one-time "See what's new" chip under the Home box: a quiet pill that opens the story at the scenes added since the dentist last watched it
- * (see `whatsNewSceneFor`: scene 22 after version 4, 18 after version 3, 14 after version 2, 10 after version 1; scene 22 and version 5 only exist while the
- * Team cases switch is on, see `storyVersionFor`). It shows once per story version, only to a dentist who is past the first-run story and has worked with a case (see
+ * The one-time "See what's new" chip under the Home box: a quiet pill that opens a short "What's new" playlist of exactly the scenes added since the dentist last watched the
+ * story (`?since=N`, N being the newest story version they saw; see `whatsNewScenes`: the scenes of the versions after it, played part by part, ending on "See the whole story").
+ * Story version 5 and its scene 22 only exist while the Team cases switch is on, see `storyVersionFor`. It shows once per story version, only to a dentist who is past the first-run story and has worked with a case (see
  * `whatsNewDecision`). Tapping it, or its small close button, marks this version as seen on this device, and it is gone for good.
  * `caseCount` is the number of cases on the device (null while the list is still loading).
  */
@@ -36,7 +36,7 @@ export function WhatsNewChip({ caseCount }: { caseCount: number | null }) {
   return (
     <div data-testid="whats-new" className="mt-3 flex h-11 w-fit max-w-full items-center rounded-full border border-line bg-surface text-ink-2 shadow-sm">
       <Link
-        to={`/how-it-works?scene=${whatsNewSceneFor(seenVersion, version)}`}
+        to={`/how-it-works?since=${Math.max(1, Math.floor(seenVersion ?? 1))}`}
         onClick={() => {
           void trackFeature('how_it_works_whats_new');
           dismiss();
