@@ -70,7 +70,7 @@ describe('Treatment plan step: the planning chart card', () => {
     await chartReady();
     expect(card()!.getAttribute('data-plan-chart')).toBe('open');
     expect(button('Hide the chart')).toBeNull();
-    expect($('[data-plan-summary]')!.textContent).toContain('Extraction:');
+    expect($('[data-plan-summary]')!.textContent).toContain('Extraction');
   });
 
   it('is not shown for a specialty that does not list it, unless the case already holds a plan chart', () => {

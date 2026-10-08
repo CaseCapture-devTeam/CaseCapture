@@ -4,6 +4,7 @@ import i18n from '@/i18n';
 import { getSpecialty, useEditor } from '@/app/stores';
 import { blankCase } from '@/features/cases/repo';
 import { deleteUserDb, kvGet, kvSet, openUserDb } from '@/storage/db';
+import { ConfirmHost } from '@/ui/overlays';
 import { ToothChart } from './ToothChart';
 import { parseToothChart, type ToothChartData } from './teeth/model';
 import { $, $$, button, click, flush, key, mount, setupDom, typeInto, unmount } from './ui.testkit';
@@ -467,13 +468,37 @@ describe('tooth chart', () => {
     document.documentElement.dir = 'ltr';
   });
 
-  it('summarises the findings and lists the legend', () => {
+  it('summarises the findings in one bordered list, one row per finding, with no legend', () => {
     mount(<Harness initial={{ teeth: { 18: { status: ['missing'] }, 28: { status: ['missing'] }, 16: { status: ['caries'] }, 36: { status: ['caries'] } } }} />);
-    const text = document.body.textContent!;
-    expect(text).toContain('Missing:');
-    expect(text).toMatch(/Missing:\s*18, 28/);
-    expect(text).toMatch(/Caries:\s*16, 36/);
-    expect($$('li').length).toBeGreaterThanOrEqual(13);
+    expect(document.body.textContent).not.toContain('Legend');
+    expect($$('[data-status]')).toHaveLength(2);
+    const missing = $('[data-status="missing"]')!;
+    expect($$('[data-summary-teeth] span', missing).map((c) => c.textContent)).toEqual(['18', '28']);
+    expect($('[data-summary-count]', missing)!.textContent).toBe('2');
+    expect($$('[data-summary-teeth] span', $('[data-status="caries"]')!).map((c) => c.textContent)).toEqual(['16', '36']);
+    expect(button('Missing: 2 teeth, 18, 28. Select these teeth')).toBeTruthy();
+  });
+
+  it('selects the teeth of a summary row and opens the pop-up for them; Clear chart empties the chart', async () => {
+    mount(
+      <>
+        <Harness initial={{ teeth: { 18: { status: ['missing'] }, 28: { status: ['missing'] }, 16: { status: ['caries'] } } }} />
+        <ConfirmHost />
+      </>,
+    );
+    expect($('[data-tooth-popup]')).toBeNull();
+    click(button('Missing: 2 teeth, 18, 28. Select these teeth'));
+    expect(pressed()).toEqual(['18', '28']);
+    expect($('[data-tooth-popup]')).not.toBeNull();
+    click(button('Caries: 1 tooth, 16. Select this tooth'));
+    expect(pressed()).toEqual(['16']);
+    click(button('Clear chart'));
+    await flush();
+    const confirm = button('Clear chart', $$('[role="dialog"]').find((d) => /Clear the whole/.test(d.textContent ?? ''))!);
+    click(confirm!);
+    await flush();
+    expect(latest!.teeth).toEqual({});
+    expect($('[data-chart-summary]')).toBeNull();
   });
 
   it('puts no summary list under an empty chart: the one-line hint is the only text', () => {
@@ -743,9 +768,10 @@ describe('tooth chart: branches of an option', () => {
     expect(opt('caries', pop).textContent).toContain('deep');
     expect(opt('caries', pop).getAttribute('aria-pressed')).toBe('true');
     expect(tooth('16').getAttribute('aria-label')).toBe('Tooth 16: caries · deep');
-    expect($('[data-status="caries.deep"]')!.textContent).toMatch(/Caries · deep:\s*16/);
-    // the legend names the kind in use
-    expect($$('li').some((li) => li.textContent === 'Caries · deep')).toBe(true);
+    // the summary row: the root in bold, the kind on its own quieter line, the tooth as a chip
+    const r = $('[data-status="caries.deep"]')!;
+    expect($$('span.block', r).map((x) => x.textContent)).toEqual(['Caries', 'deep']);
+    expect($$('[data-summary-teeth] span', r).map((c) => c.textContent)).toEqual(['16']);
   });
 
   it('keeps the picker on its level so several kinds can be ticked, shows them all on the root chip, and an option never sits with its own ancestor', () => {
@@ -854,6 +880,7 @@ describe('tooth chart: branches of an option', () => {
     await i18n.changeLanguage('ar');
     mount(<Harness initial={{ teeth: { 16: { status: ['caries.deep'] } } }} />);
     expect(tooth('16').getAttribute('aria-label')).toBe('السن 16: تسوس · عميق');
-    expect(document.body.textContent).toContain('تسوس · عميق');
+    expect($('[data-chart-summary]')!.textContent).toContain('تسوس');
+    expect($$('span.block', $('[data-status="caries.deep"]')!).map((x) => x.textContent)).toEqual(['تسوس', 'عميق']);
   });
 });

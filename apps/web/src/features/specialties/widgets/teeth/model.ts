@@ -115,14 +115,17 @@ export function pathOf(tree: ToothOptionTree, labels: ToothOptionLabels | undefi
   return namesOf(tree.findings, labels, id).path;
 }
 
+/** The teeth of one option, one text each, numbered the way the chart shows them; a note on an "other" tooth follows in brackets. */
+export function teethChips(data: ToothChartData, s: Pick<StatusSummary, 'status' | 'teeth'>): string[] {
+  return s.teeth.map((t) => {
+    const note = s.status === 'other' ? data.teeth[t]?.note : undefined;
+    return toothText(t, data.system) + (note ? ` (${note})` : '');
+  });
+}
+
 /** The teeth of one option as text, numbered the way the chart shows them; a note on an "other" tooth follows in brackets. */
 export function teethText(data: ToothChartData, s: StatusSummary): string {
-  return s.teeth
-    .map((t) => {
-      const note = s.status === 'other' ? data.teeth[t]?.note : undefined;
-      return toothText(t, data.system) + (note ? ` (${note})` : '');
-    })
-    .join(', ');
+  return teethChips(data, s).join(', ');
 }
 
 /** "Missing: 18, 28 · Caries · deep: 16, 36", numbered the way the chart shows them. */
