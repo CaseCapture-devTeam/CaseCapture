@@ -85,6 +85,8 @@ function Team({ members, viewerId, data }: { members: readonly TeamMember[]; vie
                 : names.length > 0
                   ? t('team.page.overview.canEdit', { stages: names.join(i18n.language.startsWith('ar') ? '، ' : ', ') })
                   : t('team.page.overview.commentOnly');
+          // A colleague the lead allowed to edit the tooth charts says so, after the stages.
+          const charts = m.role === 'contributor' && m.charts === true ? ` · ${t('team.charts.perm.badge')}` : '';
           return (
             <li key={m.userId} className="flex min-h-11 items-start gap-3 py-1.5" data-member={m.userId}>
               <span className="pt-0.5">
@@ -96,7 +98,10 @@ function Team({ members, viewerId, data }: { members: readonly TeamMember[]; vie
                   {m.userId === viewerId && <span className="ms-1.5 font-normal text-ink-3">{t('team.members.you')}</span>}
                 </div>
                 {sp && <div className="truncate text-[12.5px] text-ink-3">{i18n.language === 'ar' && sp.nameAr ? sp.nameAr : sp.name}</div>}
-                <div className="break-words text-[12.5px] text-ink-3">{can}</div>
+                <div className="break-words text-[12.5px] text-ink-3">
+                  {can}
+                  {charts && <span data-member-charts>{charts}</span>}
+                </div>
               </div>
               <RoleChip role={m.role} />
             </li>

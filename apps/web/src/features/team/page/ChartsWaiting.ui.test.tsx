@@ -110,6 +110,8 @@ describe('the cards', () => {
     expect(found.querySelector('[data-batch-note]')!.textContent).toContain('Odd shadow');
     // nothing in the real case yet
     expect(parseToothPlan((await realCase(x)).widgets.teethPlan).teeth).toEqual({});
+    // the team list says who may edit the charts
+    expect(h.q('[data-member-charts]')!.textContent).toContain('Tooth charts');
     // the header strip counts them
     expect(h.q('[data-testid="team-part"]')!.textContent).toContain('2 tooth chart additions');
   });
