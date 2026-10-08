@@ -381,7 +381,7 @@ To rebuild this file after the tree changes: `node --import tsx scripts/toothOpt
   - `lesionSurgery.biopsy` · Biopsy · <span dir="rtl">خزعة</span> · mark: like its main option
   - `lesionSurgery.curettage` · Apical curettage · <span dir="rtl">تجريف ذروي</span> · mark: like its main option
   - `lesionSurgery.drainage` · Incision and drainage · <span dir="rtl">شق وتصريف</span> · mark: like its main option
-- `replant` · Replantation / transplantation · <span dir="rtl">إعادة زرع أو نقل سن</span> · mark: letters “RP” · in a path: Replantation / <span dir="rtl">إعادة زرع</span>
+- `replant` · Replantation / transplantation · <span dir="rtl">إعادة زرع أو نقل سن</span> · mark: letters “RP” · in a path: Replant / transplant / <span dir="rtl">زرع أو نقل سن</span>
   - `replant.replantation` · Replantation · <span dir="rtl">إعادة زرع</span> · mark: like its main option
   - `replant.autotransplant` · Autotransplantation · <span dir="rtl">نقل سن ذاتي</span> · mark: like its main option
 - `fluoride` · Fluoride / preventive · <span dir="rtl">فلورايد أو وقاية</span> · mark: letters “F” · in a path: Preventive / <span dir="rtl">وقاية</span>
