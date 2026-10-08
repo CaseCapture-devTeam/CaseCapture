@@ -8,7 +8,7 @@ import { cx } from '@/ui/primitives';
 import { useRelativeTime } from '@/lib/hooks';
 import { useBilling } from './store';
 import { useCreditPrice } from './useCreditPrice';
-import { describeNotification, sharedNoticeLink } from './logic';
+import { describeNotification, noticeTarget } from './logic';
 import { notificationText } from './notifications';
 
 const ICON: Record<string, LucideIcon> = { plan_active: CircleCheck, pack_added: Layers, rejected: CircleX, submitted: Receipt, expiring: Clock, level_reached: Trophy, referral_reward: Gift, team_promoted: ShieldCheck, stage_specialist: UserCheck, shared_invited: UserPlus, shared_joined: Users, shared_activity: MessageCircle, shared_removed: UserMinus, shared_turn: Flag, shared_mention: AtSign, shared_suggested: UserPlus, unknown: Bell };
@@ -172,7 +172,7 @@ function Row({ n, isNew, rel, lang }: { n: NotificationDto; isNew: boolean; rel:
   return (
     <RMenu.Item asChild>
       <Link
-        to={kind === 'submitted' ? '/admin/requests' : kind === 'team_promoted' ? '/admin' : kind === 'stage_specialist' ? '/cases' : view.kind === 'shared' ? sharedNoticeLink(view) : '/subscription'}
+        to={noticeTarget(view)}
         className={cx('flex cursor-pointer items-start gap-3 px-4 py-3 outline-none data-[highlighted]:bg-surface-2', isNew && 'bg-accent-soft/40')}
       >
         <span className={cx('mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl', TONE[key] ?? TONE.unknown)}>

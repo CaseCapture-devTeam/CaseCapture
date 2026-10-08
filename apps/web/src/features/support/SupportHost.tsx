@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { MessageCircle } from 'lucide-react';
@@ -17,7 +17,9 @@ export { isCaseEditorPath };
  * once-a-minute unread check. The bubble is hidden on the case editor at every size (the editor top bar has its own Help button).
  */
 export function SupportHost() {
-  const hideBubble = isCaseEditorPath(useLocation().pathname);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const hideBubble = isCaseEditorPath(location.pathname);
   const { t } = useTranslation();
   const userId = useSession((s) => s.user?.id ?? null);
   const enabled = useSupport((s) => s.enabled);
@@ -33,6 +35,18 @@ export function SupportHost() {
       resetSupport();
     };
   }, [userId]);
+
+  // The address `/?support=1` (where a tap on the notification of a support reply leads, see `pushLink`) opens the chat, then the address is tidied to plain `/` so a
+  // reload or "Back" does not open it again. Nothing opens while the chat is switched off.
+  const asked = new URLSearchParams(location.search).get('support') === '1';
+  useEffect(() => {
+    if (!userId || !asked) return;
+    if (enabled) openSupport();
+    const rest = new URLSearchParams(location.search);
+    rest.delete('support');
+    const search = rest.toString();
+    void navigate({ pathname: location.pathname, search: search ? `?${search}` : '', hash: location.hash }, { replace: true });
+  }, [userId, asked, enabled, location.pathname, location.search, location.hash, navigate]);
 
   if (!userId) return null;
   return (

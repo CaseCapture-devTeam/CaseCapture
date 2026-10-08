@@ -39,8 +39,10 @@ describe('the ask', () => {
     await show();
     expect(card()).not.toBeNull();
     expect(card()!.textContent).toContain('Get notified on this phone');
-    expect(card()!.textContent).toContain('When a colleague comments, mentions you, or it is your turn, your phone tells you, even when CaseCapture is closed.');
-    expect(card()!.textContent).toContain('A notification only says who did something on a shared case. It never contains patient details.');
+    expect(card()!.textContent).toContain('When your team, our support or your account has news, your phone tells you, even when CaseCapture is closed.');
+    expect(card()!.textContent).toContain('A notification never contains patient details.');
+    // not about team cases only
+    expect(card()!.textContent).not.toMatch(/shared case|colleague/i);
     expect(button('Turn on notifications')).not.toBeNull();
     expect(button('Not now')).not.toBeNull();
     // a labelled region and 44px buttons (the shared Button primitive)
@@ -51,6 +53,8 @@ describe('the ask', () => {
     await i18n.changeLanguage('ar');
     await show();
     expect(card()!.textContent).toContain('احصل على الإشعارات على هذا الهاتف');
+    expect(card()!.textContent).toContain('عندما يكون هناك جديد من فريقك أو من الدعم لدينا أو في حسابك');
+    expect(card()!.textContent).toContain('لا يحتوي الإشعار أبدًا على أي بيانات عن المريض.');
     expect(button('تشغيل الإشعارات')).not.toBeNull();
     expect(button('ليس الآن')).not.toBeNull();
   });

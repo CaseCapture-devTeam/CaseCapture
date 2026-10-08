@@ -11,6 +11,7 @@ import { DriveWelcomeOffer } from '@/features/drive/WelcomeOffer';
 import { accountUsesDrive } from '@/features/drive/account';
 import { getAccountPref, setAccountPref } from '@/features/prefs/accountPref';
 import { subscribeKvPref } from '@/features/prefs/kvPref';
+import { PushWelcomeOffer } from '@/features/push/PushWelcomeOffer';
 import { usePrefsSettled } from '@/features/prefs/sync';
 import { ProfileFields } from './ProfileForm';
 import { buildProfileInput, profilePromptKey, profileToForm, shouldAskProfile, validateProfile, type ProfileForm } from './profileLogic';
@@ -31,8 +32,9 @@ export function ProfileDialog() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  // The second step of the welcome: once these questions were answered or skipped, the one-time offer to connect Google Drive
-  // may follow (it checks for itself that Drive is available and that nothing else is on screen).
+  // The next steps of the welcome, once these questions were answered or skipped: first the offer of phone notifications (it ends at once where it cannot help), then the
+  // one-time offer to connect Google Drive (it checks for itself that Drive is available and that nothing else is on screen).
+  const [notifyNext, setNotifyNext] = useState(false);
   const [offerNext, setOfferNext] = useState(false);
   const endOffer = useCallback(() => setOfferNext(false), []);
   const userId = user?.id;
@@ -70,12 +72,18 @@ export function ProfileDialog() {
 
   const remember = useCallback(async () => {
     setDone(true);
-    // An account that already backs up to Google Drive is asked by "Your cases are in your Google Drive" instead (never twice).
-    setOfferNext(!accountUsesDrive(user));
+    setNotifyNext(true);
     if (userId) await metaStore.kvSet(profilePromptKey(userId), true).catch(() => undefined);
     // The account too, so the dentist's next device does not ask again.
     await setAccountPref('profilePromptAt', Date.now()).catch(() => undefined);
-  }, [userId, user]);
+  }, [userId]);
+
+  // The notifications step is over (turned on, "Not now", or not needed here): an account that already backs up to Google Drive is asked by
+  // "Your cases are in your Google Drive" instead, never twice.
+  const endNotify = useCallback(() => {
+    setNotifyNext(false);
+    setOfferNext(!accountUsesDrive(user));
+  }, [user]);
 
   const skip = () => void remember();
 
@@ -137,6 +145,7 @@ export function ProfileDialog() {
           </p>
         </div>
       </Dialog>
+      {notifyNext && <PushWelcomeOffer onDone={endNotify} />}
       {offerNext && <DriveWelcomeOffer onDone={endOffer} />}
     </>
   );

@@ -1,18 +1,20 @@
 /* global self */
 /*
- * Phone notifications for team cases (standard Web Push). This is a plain script, loaded INTO the generated service worker by
+ * Phone notifications for every dentist (standard Web Push): team cases, replies of our support team, payments and the plan, rewards and invitations. This is a plain script, loaded INTO the generated service worker by
  * `workbox.importScripts` (apps/web/vite.config.ts), so it has no imports and must stay ES2017-safe.
  *
  * What it does:
- *  - push                    : a colleague did something on a shared case. Words it from the notice type (the payload carries no text), shows ONE
- *                              notification per case (the tag), or, when a window of the app is open and in front, tells that window instead.
- *  - notificationclick       : brings the app to the front and opens the case (or the shared list); opens a new window when none is open.
+ *  - push                    : something happened (a colleague acted on a shared case, support replied, a payment was decided ...). Words it from the notice type
+ *                              (the payload carries no text), shows ONE notification per case for team notices and per type for the rest (the tag), with the phone's
+ *                              own sound and a short vibration; or, when a window of the app is open and in front, tells that window instead (it plays its own chime).
+ *  - notificationclick       : brings the app to the front and opens the place the notice is about; opens a new window when none is open.
  *  - pushsubscriptionchange  : the browser replaced the subscription; subscribes again and tells an open window (the app registers the new one
  *                              with the server; with no window open it does so the next time the app starts).
  *
- * Privacy: a payload holds only the notice type, the team-case id, the colleague's name, the stage id of a mention and the language
- * (packages/shared/src/push.ts). Never a comment, a tooth or a patient. The sentences below are COPIES of the bell's (features/billing/notifications.ts
- * `SHARED_WORDS`) and `pushLink` is a copy of the one in packages/shared/src/push.ts; apps/web/src/features/push/pushSw.test.ts fails when they drift.
+ * Privacy: a payload holds only the notice type and the language, and for a team notice the team-case id, the colleague's name, the entry kind and the stage id of a
+ * mention (a stage naming carries the colleague's name too; packages/shared/src/push.ts). Never a comment, a stage title, a tooth, a patient, an amount, a plan, the note
+ * of a rejected payment or a support message. The team sentences are COPIES of the bell's (features/billing/notifications.ts `SHARED_WORDS`), the account sentences say
+ * the same as the bell in fewer words, and `pushLink` is a copy of the one in packages/shared/src/push.ts; apps/web/src/features/push/pushSw.test.ts fails when they drift.
  */
 (function () {
   'use strict';
@@ -34,7 +36,15 @@
       shared_turn: "It's your turn. {who} finished a stage on a shared case.",
       shared_mention: '{who} mentioned you in a comment.',
       shared_suggested: '{who} suggests adding a colleague to your case.',
-      generic: 'Something new on a shared case.',
+      support_reply: 'Our support team replied to you.',
+      payment_approved: 'Your payment was approved.',
+      payment_rejected: 'Your payment was not accepted. Open CaseCapture to see why.',
+      subscription_expiring: 'Your plan ends soon.',
+      level_reached: 'You reached a new level.',
+      referral_reward: 'Your invitation reward has arrived.',
+      stage_specialist: '{who} named you specialist for a stage.',
+      team_promoted: 'Your staff role changed.',
+      generic: 'Something new on CaseCapture.',
     },
     ar: {
       who: function (name) {
@@ -52,7 +62,15 @@
       shared_turn: 'حان دورك. {who} أنهى مرحلة في حالة مشتركة.',
       shared_mention: 'أشار إليك {who} في تعليق.',
       shared_suggested: 'يقترح {who} إضافة زميل إلى حالتك.',
-      generic: 'هناك جديد في حالة مشتركة.',
+      support_reply: 'ردّ عليك فريق الدعم لدينا.',
+      payment_approved: 'تمت الموافقة على دفعتك.',
+      payment_rejected: 'لم تتم الموافقة على دفعتك. افتح CaseCapture لمعرفة السبب.',
+      subscription_expiring: 'باقتك على وشك الانتهاء.',
+      level_reached: 'وصلت إلى مستوى جديد.',
+      referral_reward: 'وصلتك مكافأة دعوتك.',
+      stage_specialist: '{who} اختارك أخصائيًا لإحدى المراحل.',
+      team_promoted: 'تغيّر دورك في الفريق.',
+      generic: 'هناك جديد في CaseCapture.',
     },
   };
 
@@ -61,7 +79,8 @@
     return fallback;
   }
 
-  var TYPES = ['shared_activity', 'shared_mention', 'shared_turn', 'shared_invited', 'shared_joined', 'shared_suggested', 'shared_removed'];
+  var TEAM_TYPES = ['shared_activity', 'shared_mention', 'shared_turn', 'shared_invited', 'shared_joined', 'shared_suggested', 'shared_removed'];
+  var ACCOUNT_TYPES = ['support_reply', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'stage_specialist', 'team_promoted'];
   var ENTRY_KINDS = ['step', 'comment', 'proposal', 'decision', 'photo'];
   var STAGE_ID_RE = /^[A-Za-z0-9_:-]{1,40}$/;
   var TITLE_RE = /^(dr|doctor|prof|د|دكتور|دكتورة|الدكتور|الدكتورة|أ\.د)\.?\s+/i;
@@ -71,6 +90,10 @@
   // (the full-colour icon would show as a plain square there).
   var BADGE = '/badge-96.png';
   var SHARED_LIST = '/cases/shared';
+  // Where a tap goes when the push cannot be read: Home.
+  var HOME = '/';
+  // A short double buzz; the phone's own notification sound plays too (a notification is never created "silent").
+  var VIBRATE = [120, 60, 120];
 
   /** A name without its leading title, so "Dr {name}" never reads "Dr Dr Sara" (the same rule as `plainName` in src/lib/text.ts). */
   function plainName(name) {
@@ -84,8 +107,13 @@
     return String(l).toLowerCase().indexOf('ar') === 0 ? 'ar' : 'en';
   }
 
-  /** Where a tap goes: a copy of `pushLink` (packages/shared/src/push.ts). */
+  /** Where a tap goes: a copy of `pushLink` (packages/shared/src/push.ts), which equals where the bell sends the same notice. */
   function pushLink(p) {
+    if (p.type === 'support_reply') return '/?support=1';
+    if (p.type === 'stage_specialist') return '/cases';
+    if (p.type === 'team_promoted') return '/admin';
+    if (ACCOUNT_TYPES.indexOf(p.type) >= 0) return '/subscription';
+    if (!p.teamCaseId) return SHARED_LIST;
     var base = '/cases/shared/' + encodeURIComponent(p.teamCaseId);
     if (p.type === 'shared_removed') return SHARED_LIST;
     if (p.type === 'shared_mention') return p.stageId ? base + '?tab=journey&comments=' + encodeURIComponent(p.stageId) : base + '?tab=journey';
@@ -108,14 +136,19 @@
       if (!event || !event.data) return null;
       var raw = event.data.json();
       if (!raw || typeof raw !== 'object') return null;
-      if (TYPES.indexOf(raw.type) < 0 || typeof raw.teamCaseId !== 'string' || !raw.teamCaseId) return null;
+      var lang = raw.lang === 'ar' ? 'ar' : 'en';
+      if (ACCOUNT_TYPES.indexOf(raw.type) >= 0) {
+        // Nothing but the type and the language, and the colleague's name for a stage naming. Anything else the payload carries is ignored.
+        return { type: raw.type, fromName: raw.type === 'stage_specialist' && typeof raw.fromName === 'string' ? raw.fromName.slice(0, 120) : '', lang: lang };
+      }
+      if (TEAM_TYPES.indexOf(raw.type) < 0 || typeof raw.teamCaseId !== 'string' || !raw.teamCaseId) return null;
       return {
         type: raw.type,
         teamCaseId: raw.teamCaseId.slice(0, 64),
         fromName: typeof raw.fromName === 'string' ? raw.fromName.slice(0, 120) : '',
         kind: typeof raw.kind === 'string' ? raw.kind.slice(0, 20) : undefined,
         stageId: typeof raw.stageId === 'string' && STAGE_ID_RE.test(raw.stageId) ? raw.stageId : undefined,
-        lang: raw.lang === 'ar' ? 'ar' : 'en',
+        lang: lang,
       };
     } catch (e) {
       return ignore(e, null);
@@ -164,16 +197,18 @@
       badge: BADGE,
       dir: lang === 'ar' ? 'rtl' : 'ltr',
       lang: lang,
-      tag: payload ? 'team-' + payload.teamCaseId : 'team-any',
+      // One notification per case for a team notice, one per type for the rest; a new one with the same tag still alerts (renotify). Never `silent`.
+      tag: payload ? (payload.teamCaseId ? 'team-' + payload.teamCaseId : 'cc-' + payload.type) : 'cc-any',
       renotify: true,
-      data: { url: payload ? pushLink(payload) : SHARED_LIST },
+      vibrate: VIBRATE,
+      data: { url: payload ? pushLink(payload) : HOME },
     };
     await self.registration.showNotification('CaseCapture', options);
   }
 
   /** Only an address inside the app: a path that starts with one slash. */
   function safeUrl(url) {
-    return typeof url === 'string' && url.charAt(0) === '/' && url.charAt(1) !== '/' ? url : SHARED_LIST;
+    return typeof url === 'string' && url.charAt(0) === '/' && url.charAt(1) !== '/' ? url : HOME;
   }
 
   async function onClick(event) {
@@ -229,7 +264,7 @@
     event.waitUntil(
       onPush(event).catch(function () {
         // A push must show something on most browsers: say the least harmful thing.
-        return self.registration.showNotification('CaseCapture', { body: WORDS[deviceLang()].generic, icon: ICON, badge: BADGE, tag: 'team-any', data: { url: SHARED_LIST } });
+        return self.registration.showNotification('CaseCapture', { body: WORDS[deviceLang()].generic, icon: ICON, badge: BADGE, tag: 'cc-any', vibrate: VIBRATE, data: { url: HOME } });
       }),
     );
   });

@@ -14,7 +14,7 @@ const HINT: Record<PushState, string> = {
 /**
  * Settings > "Notifications on this phone": the switch for THIS device (a phone and a laptop of the same dentist are switched separately; it is not a synced
  * preference). The line under it says what is true: it cannot work here, the app must be on the Home Screen first, the browser blocks it, or what it does.
- * Shown by the caller only while the owner's team switch is on.
+ * Shown to every dentist (notifications are on by default for everybody; this is where a phone is switched off).
  */
 export function PushSettingsRow() {
   const { t } = useTranslation();

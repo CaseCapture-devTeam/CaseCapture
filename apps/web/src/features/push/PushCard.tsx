@@ -40,8 +40,9 @@ export function usePushCardDismissed(): { dismissed: boolean | null; dismiss: ()
 }
 
 /**
- * The friendly ask for phone notifications, shown where a dentist works with a team case (the team page, the "Team on this case" dialog). It is the
- * only place the browser's own permission question is ever triggered from, and only by the tap on "Turn on notifications": never out of nowhere.
+ * The friendly ask for phone notifications, shown to EVERY signed-in dentist: on Home (near the top for a new dentist, among the other cards for the rest), on the
+ * team page and in the "Team on this case" dialog. Together with the last step of the first-run questions (PushWelcomeOffer) and the Settings switch it is the only
+ * place the browser's own permission question is ever triggered from, and only by the tap on "Turn on notifications": never out of nowhere.
  * Shown only while the phone could be turned on (or needs the app on the Home Screen first) and "Not now" was not tapped in the last 30 days.
  * Once the phone is on, a one-line confirmation shows for a moment and the card goes away. A blocked browser shows nothing here (Settings explains).
  */

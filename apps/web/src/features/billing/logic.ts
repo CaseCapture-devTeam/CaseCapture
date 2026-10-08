@@ -528,6 +528,18 @@ export function sharedNoticeLink(v: { type: SharedNoticeType; teamCaseId: string
   return base;
 }
 
+/**
+ * Where a bell notice leads (the row is a link). The phone notification of the same notice opens the same place: `pushLink` in packages/shared/src/push.ts, and a test
+ * (logic.test.ts) holds the two together. Staff-only: a new payment request goes to the console's requests list.
+ */
+export function noticeTarget(view: NoticeView): string {
+  if (view.kind === 'submitted') return '/admin/requests';
+  if (view.kind === 'team_promoted') return '/admin';
+  if (view.kind === 'stage_specialist') return '/cases';
+  if (view.kind === 'shared') return sharedNoticeLink(view);
+  return '/subscription';
+}
+
 /** Notifications that change what the dentist can do: the licence card must be refreshed when one arrives. */
 export const changesEntitlement = (n: Pick<NotificationDto, 'type'>): boolean => n.type === 'payment_approved' || n.type === 'level_reached' || n.type === 'referral_reward';
 

@@ -1,13 +1,25 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
-import type { PushPayload } from '@casecapture/shared';
+import { PUSH_ACCOUNT_TYPES, PUSH_TEAM_TYPES, type PushPayload } from '@casecapture/shared';
+import { useSettings } from '@/app/stores';
 import { mount, setupDom, unmount } from '@/features/specialties/widgets/ui.testkit';
 import { installPushWorld, removePushWorld, world } from './pushHarness';
 
-const mocks = vi.hoisted(() => ({ loadNotifications: vi.fn(async () => undefined), onTeamPulse: vi.fn() }));
-vi.mock('@/features/billing/store', () => ({ useBilling: { getState: () => ({ loadNotifications: mocks.loadNotifications }) } }));
+const mocks = vi.hoisted(() => ({
+  loadNotifications: vi.fn(async () => undefined),
+  refreshBilling: vi.fn(async () => undefined),
+  refreshSession: vi.fn(async () => undefined),
+  reloadSupport: vi.fn(),
+  onTeamPulse: vi.fn(),
+  playChime: vi.fn(() => true),
+  armChime: vi.fn(() => () => undefined),
+}));
+vi.mock('@/features/billing/store', () => ({ useBilling: { getState: () => ({ loadNotifications: mocks.loadNotifications, refresh: mocks.refreshBilling }) } }));
+vi.mock('@/features/auth/session', () => ({ useSession: { getState: () => ({ refresh: mocks.refreshSession }) } }));
+vi.mock('@/features/support/store', () => ({ reloadSupport: mocks.reloadSupport }));
 vi.mock('@/features/team/lifecycle', () => ({ onTeamPulse: mocks.onTeamPulse }));
+vi.mock('@/lib/chime', () => ({ playChime: mocks.playChime, armChime: mocks.armChime }));
 vi.mock('./api', () => ({ pushApi: { key: vi.fn(), put: vi.fn(), remove: vi.fn() } }));
 
 import { PushBridge, handlePushMessage, isAppPath } from './PushBridge';
@@ -23,8 +35,8 @@ function Where() {
 
 beforeAll(setupDom);
 beforeEach(() => {
-  mocks.loadNotifications.mockClear();
-  mocks.onTeamPulse.mockClear();
+  Object.values(mocks).forEach((m) => m.mockClear());
+  useSettings.setState({ notifySound: true });
   installPushWorld({ permission: 'default' });
   mount(
     <MemoryRouter initialEntries={['/cases']}>
@@ -75,6 +87,93 @@ describe('what the service worker tells the open app', () => {
     expect(world.listeners.size).toBe(1);
     unmount();
     expect(world.listeners.size).toBe(0);
+  });
+});
+
+const accountPayload = (type: (typeof PUSH_ACCOUNT_TYPES)[number]): PushPayload => ({ type, lang: 'en' }) as PushPayload;
+
+describe('what each kind of notification refreshes', () => {
+  it('every account notice refreshes the bell and NOT the team screens', () => {
+    for (const type of PUSH_ACCOUNT_TYPES) {
+      mocks.loadNotifications.mockClear();
+      act(() => world.post({ type: 'cc-push', payload: accountPayload(type) }));
+      expect(mocks.loadNotifications, type).toHaveBeenCalledTimes(1);
+    }
+    expect(mocks.onTeamPulse).not.toHaveBeenCalled();
+  });
+
+  it('every team notice refreshes the bell and the team screens', () => {
+    for (const type of PUSH_TEAM_TYPES) {
+      mocks.loadNotifications.mockClear();
+      mocks.onTeamPulse.mockClear();
+      act(() => world.post({ type: 'cc-push', payload: { ...payload, type } }));
+      expect(mocks.loadNotifications, type).toHaveBeenCalledTimes(1);
+      expect(mocks.onTeamPulse, type).toHaveBeenCalledTimes(1);
+    }
+    expect(mocks.reloadSupport).not.toHaveBeenCalled();
+    expect(mocks.refreshBilling).not.toHaveBeenCalled();
+    expect(mocks.refreshSession).not.toHaveBeenCalled();
+  });
+
+  it('a support reply makes the support chat look again (its unread count, or the new message), and nothing else', () => {
+    act(() => world.post({ type: 'cc-push', payload: accountPayload('support_reply') }));
+    expect(mocks.reloadSupport).toHaveBeenCalledTimes(1);
+    expect(mocks.refreshBilling).not.toHaveBeenCalled();
+    expect(mocks.refreshSession).not.toHaveBeenCalled();
+  });
+
+  it('a rejected payment and a plan that ends soon load the billing data again; an approved payment, a level and a reward leave that to the bell (which refreshes the licence card itself)', () => {
+    for (const type of ['payment_rejected', 'subscription_expiring'] as const) {
+      mocks.refreshBilling.mockClear();
+      act(() => world.post({ type: 'cc-push', payload: accountPayload(type) }));
+      expect(mocks.refreshBilling, type).toHaveBeenCalledTimes(1);
+    }
+    mocks.refreshBilling.mockClear();
+    for (const type of ['payment_approved', 'level_reached', 'referral_reward', 'stage_specialist'] as const) {
+      act(() => world.post({ type: 'cc-push', payload: accountPayload(type) }));
+    }
+    expect(mocks.refreshBilling).not.toHaveBeenCalled();
+    expect(mocks.loadNotifications).toHaveBeenCalledTimes(4 + 2);
+  });
+
+  it('a staff role refreshes the session (so the console door opens)', () => {
+    act(() => world.post({ type: 'cc-push', payload: accountPayload('team_promoted') }));
+    expect(mocks.refreshSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('a refresh that fails never turns into an error', async () => {
+    mocks.refreshBilling.mockRejectedValueOnce(new Error('offline'));
+    mocks.loadNotifications.mockRejectedValueOnce(new Error('offline'));
+    mocks.reloadSupport.mockImplementationOnce(() => {
+      throw new Error('boom');
+    });
+    act(() => world.post({ type: 'cc-push', payload: accountPayload('payment_rejected') }));
+    act(() => world.post({ type: 'cc-push', payload: accountPayload('support_reply') }));
+    await act(async () => undefined);
+    expect(mocks.refreshBilling).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the chime while the app is open', () => {
+  it('plays for every kind of notification (team and account) and arms itself once the app is mounted', () => {
+    expect(mocks.armChime).toHaveBeenCalledTimes(1);
+    act(() => world.post({ type: 'cc-push', payload }));
+    act(() => world.post({ type: 'cc-push', payload: accountPayload('payment_approved') }));
+    expect(mocks.playChime).toHaveBeenCalledTimes(2);
+  });
+
+  it('is silent when the dentist switched the sound off in Settings (the bell still refreshes)', () => {
+    useSettings.setState({ notifySound: false });
+    act(() => world.post({ type: 'cc-push', payload: accountPayload('support_reply') }));
+    expect(mocks.playChime).not.toHaveBeenCalled();
+    expect(mocks.loadNotifications).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not chime for a message that is not a notification of ours', () => {
+    act(() => world.post({ type: 'cc-push', payload: { type: 'payment_rejected', lang: 'en', note: 'secret' } }));
+    act(() => world.post({ type: 'cc-push-click', url: '/subscription' }));
+    act(() => world.post({ type: 'cc-push-changed' }));
+    expect(mocks.playChime).not.toHaveBeenCalled();
   });
 });
 
