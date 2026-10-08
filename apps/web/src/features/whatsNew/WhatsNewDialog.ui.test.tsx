@@ -254,6 +254,7 @@ describe('the What’s new sheet', () => {
     await mount();
     expect(sheet().querySelector('h2')!.textContent).toBe('الجديد');
     expect(sheet().querySelector('h3')!.textContent).toContain('أكتوبر');
+    expect(sheet().querySelector('h3')!.textContent).toContain('2026');
     expect(rows()[0]!.textContent).toContain('إذا تعذّر على جهاز فتح صورك');
     expect(newIds().length).toBeGreaterThan(0);
     expect(sheet().querySelector('[data-testid="news-new"]')!.textContent).toBe('جديد');
