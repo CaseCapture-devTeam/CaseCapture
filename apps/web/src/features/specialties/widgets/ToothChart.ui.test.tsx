@@ -1,4 +1,4 @@
-import { act, useState, type ReactNode } from 'react';
+import { act, useState } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
 import { getSpecialty, useEditor } from '@/app/stores';
@@ -12,10 +12,16 @@ import { $, $$, browseTo, button, chooseBySearch, click, flush, key, mount, sear
 
 let latest: ToothChartData | undefined;
 
-function Harness({ initial, specialty = 'endo', stateExtra }: { initial?: unknown; specialty?: string; stateExtra?: (fdi: string) => ReactNode }) {
+function Harness({ initial, specialty = 'endo' }: { initial?: unknown; specialty?: string }) {
   const [v, setV] = useState<unknown>(initial);
   latest = v ? parseToothChart(v) : undefined;
-  return <ToothChart value={v} onChange={setV} specialty={specialty} stateExtra={stateExtra} />;
+  return <ToothChart value={v} onChange={setV} specialty={specialty} />;
+}
+
+/** The chart reads and writes the open case, like the Clinical records step: the story box above the choices follows what is applied. */
+function CaseHarness() {
+  const v = useEditor((st) => st.c?.widgets?.teeth);
+  return <ToothChart value={v} onChange={(next) => useEditor.getState().update((d) => void (d.widgets = { ...d.widgets, teeth: next }))} specialty="endo" />;
 }
 
 const tooth = (fdi: string) => $<SVGGElement>(`[data-fdi="${fdi}"]`)!;
@@ -603,13 +609,15 @@ describe('tooth chart', () => {
       expect(document.activeElement).toBe(tooth('26'));
     });
 
-    it('moves the keyboard with the chip after choosing it: onto its “On this tooth” chip', () => {
+    it('keeps the keyboard on the chip after choosing it: the chip stays where it is, ticked', () => {
       mount(<Harness />);
       click(tooth('16'));
       const chip = optOf('pulp', panel())!;
       act(() => void chip.focus());
       click(chip);
-      expect(document.activeElement).toBe(button('Remove Pulp', panel()));
+      expect(document.activeElement).toBe(chip);
+      expect(chip.getAttribute('aria-pressed')).toBe('true');
+      expect(button('Remove Pulp', panel())).toBeNull(); // not repeated under “On this tooth”
     });
 
     it('Escape closes the pop-up, keeps the teeth selected and gives the focus back to the tooth', async () => {
@@ -739,11 +747,12 @@ describe('tooth chart: the story of a tooth', () => {
     expect($('[data-story-state]')).toBeNull();
   });
 
-  it('has no story block for a tooth with no finding, no plan and no step, for several teeth, or without an open case', () => {
+  it('has an empty, quiet story box for a tooth with no finding, no plan and no step (so the first tap adds no box), none for several teeth or without an open case', () => {
     openCase();
     mount(<Harness initial={useEditor.getState().c!.widgets.teeth} />);
     click(tooth('36'));
-    expect(story()).toBeNull();
+    expect(story()!.textContent).toBe('Found: Nothing recorded yet');
+    expect(story()!.children).toHaveLength(1);
     ctrl('16');
     expect(story()).toBeNull(); // two teeth
     unmount();
@@ -754,16 +763,38 @@ describe('tooth chart: the story of a tooth', () => {
     expect(button('Remove Caries', panel())).toBeTruthy(); // the choices are there all the same
   });
 
-  it('renders what the host passes for the state slot, after the state chip, for the selected tooth', () => {
+  it('the story box keeps its rows when the first finding is applied: only words change', () => {
     openCase();
-    mount(<Harness initial={useEditor.getState().c!.widgets.teeth} stateExtra={(fdi) => <button data-extra>Mark {fdi} finished</button>} />);
+    mount(<CaseHarness />);
+    click(tooth('36'));
+    const before = story()!.children.length;
+    expect(story()!.textContent).toContain('Nothing recorded yet');
+    click(optOf('pulp', panel())!);
+    expect(story()!.textContent).toContain('Found: Pulp');
+    expect(story()!.children).toHaveLength(before);
+    click(optOf('pulp', panel())!);
+    expect(story()!.children).toHaveLength(before);
+    expect(story()!.textContent).toContain('Nothing recorded yet');
+  });
+
+  it('offers no way to mark a tooth finished by hand; an old hand correction “finished” has one quiet Undo at the bottom, next to Clear this tooth', () => {
+    openCase((c) => {
+      c.widgets.teethPlan = { formatVersion: 1, teeth: { 16: { plan: ['rct'] } }, _state: { 16: 'done', 26: 'open' } };
+    });
+    mount(<Harness initial={useEditor.getState().c!.widgets.teeth} />);
+    click(tooth('26'));
+    expect(button(/Mark finished/, panel())).toBeNull();
+    expect($('[data-undo-by-hand]', panel())).toBeNull(); // “open” shows nothing new
     click(tooth('16'));
-    const chip = $('[data-story-state] > span')!;
-    const extra = $('[data-extra]')!;
-    expect(extra.textContent).toBe('Mark 16 finished');
-    expect(chip.compareDocumentPosition(extra) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
-    click(tooth('26')); // a tooth with no state: no slot
-    expect($('[data-extra]')).toBeNull();
+    expect(button(/Mark finished|Not finished/, panel())).toBeNull();
+    expect($('[data-story-state]', panel())!.textContent).toBe('Finished');
+    const undo = $('[data-undo-by-hand]', panel())!;
+    expect(undo.textContent).toBe('Marked finished by hand · Undo');
+    expect(undo.parentElement).toBe(button('Clear this tooth', panel())!.parentElement); // on the row of Clear this tooth, the last row
+    expect(panel().lastElementChild).toBe(undo.parentElement);
+    click(undo);
+    expect((useEditor.getState().c!.widgets.teethPlan as { _state?: unknown })._state).toEqual({ 26: 'open' }); // the other tooth’s word is left alone
+    expect($('[data-undo-by-hand]', panel())).toBeNull();
   });
 
   it('writes the story in Arabic', async () => {
@@ -983,7 +1014,13 @@ describe('tooth chart: the first screen of the pop-up', () => {
     expect($('[data-block="used"] h3', panel())!.textContent).toBe('You use most');
     click(opt('crown'));
     expect(latest!.teeth['26'].status).toEqual(['crown']);
-    expect(blockIds('used')).toEqual(['missing']);
+    expect(blockIds('used')).toEqual(['crown', 'missing']); // the tapped chip stays where it is, ticked
+    expect(opt('crown').getAttribute('aria-pressed')).toBe('true');
+    expect($('[data-block="held"]', panel())).toBeNull();
+    click(opt('crown'));
+    expect(latest!.teeth['26']).toBeUndefined();
+    expect(blockIds('used')).toEqual(['crown', 'missing']);
+    expect(opt('crown').getAttribute('aria-pressed')).toBe('false');
   });
 
   it('leaves out of “You use most” what the tooth holds and what “Common in …” already shows', async () => {

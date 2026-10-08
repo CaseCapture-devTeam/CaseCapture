@@ -3,7 +3,7 @@ import { getSpecialty, useEditor } from '@/app/stores';
 import type { CaseRecord, Tag } from '@/domain/types';
 import { confirmDialog } from '@/ui/overlays';
 import { usePagePrompt, type PagePromptReason } from '@/features/patientPage/store';
-import { parseToothPlan, setToothOverride, type ToothOverride } from '@/features/specialties/widgets/teeth/planModel';
+import { parseToothPlan, setToothOverride, toothOverride, type ToothOverride } from '@/features/specialties/widgets/teeth/planModel';
 import { treeFor } from '@/features/specialties/widgets/teeth/options.store';
 import type { DentistMatch } from '@casecapture/shared';
 import { trackJourneyCompleted, trackJourneyMark, trackJourneyOwner, trackJourneySpecialistInvite, trackJourneySpecialistPick, trackJourneyStageAdd, trackJourneyStageRename, trackJourneyStepPhoto, trackJourneyStepTeeth } from '@/features/sync/caseEvents';
@@ -361,6 +361,7 @@ export function restorePlanStepSuggestion(id: string): void {
  * The dentist's own word on a tooth: `done` = finished (whatever its steps say), `open` = not finished (although its steps are ticked), null = follow the
  * steps again. Written into the plan chart's data (`teethPlan._state`; a case with no plan chart yet gets one with no teeth, which still counts as
  * empty), in ONE editor update (one Undo). A change that makes the tooth finished arms the patient-page bar, like a ticked step does.
+ * No control of the app sets `done` or `open` any more (a tooth finishes by its steps; the tooth pop-up only offers `undoHandFinished` below); kept for the bar's tests.
  */
 export function setToothFinished(fdi: string, value: ToothOverride | null): void {
   const before = current();
@@ -373,4 +374,17 @@ export function setToothFinished(fdi: string, value: ToothOverride | null): void
   const after = current();
   const now = toothJourney(after, viewOf(after)).teeth.find((t) => t.fdi === fdi)?.state;
   if (now === 'done' && was !== 'done') usePagePrompt.getState().arm(after.id, { kind: 'tooth', fdi, count: 1 });
+}
+
+/** Takes the "marked finished by hand" word off these teeth (an `open` correction is left alone), in ONE editor update (one Undo). Gives back the teeth it cleared. */
+export function undoHandFinished(fdis: readonly string[]): string[] {
+  const before = current();
+  const plan = parseToothPlan(before.widgets?.teethPlan, treeFor(before));
+  const cleared = fdis.filter((f) => toothOverride(plan, f) === 'done');
+  if (!cleared.length) return [];
+  editor().update((d) => {
+    const p = parseToothPlan(d.widgets?.teethPlan, treeFor(d));
+    d.widgets = { ...(d.widgets ?? {}), teethPlan: cleared.reduce((acc, f) => setToothOverride(acc, f, null), p) };
+  });
+  return cleared;
 }

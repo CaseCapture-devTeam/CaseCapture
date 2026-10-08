@@ -28,10 +28,13 @@ interface HarnessProps {
   suggestions?: PickerSuggestion[];
   usage?: UsageCounts;
   teethCount?: number;
+  scopeKey?: string;
+  /** Like the chart: what the tooth holds is no longer suggested. */
+  dropHeld?: boolean;
 }
 
 /** The picker on one tooth, driven the way a chart drives it: a tap on an id sets or clears that id. */
-function Harness({ held: start = [], onDepth, disabled, lang = 'en', nodes = tree.plan, specialty = 'endo', suggestions, usage, teethCount }: HarnessProps) {
+function Harness({ held: start = [], onDepth, disabled, lang = 'en', nodes = tree.plan, specialty = 'endo', suggestions, usage, teethCount, scopeKey, dropHeld }: HarnessProps) {
   const [plan, setPlan] = useState<ToothPlanData>(() => ({ formatVersion: 1, teeth: start.length ? { '16': { plan: start } } : ({} as ToothPlanData['teeth']) }));
   const { main } = planItemsFor('endo', tree);
   return (
@@ -43,9 +46,10 @@ function Harness({ held: start = [], onDepth, disabled, lang = 'en', nodes = tre
         side="plan"
         specialty={specialty}
         main={main}
-        suggestions={suggestions}
+        suggestions={dropHeld ? suggestions?.filter((x) => !(plan.teeth['16']?.plan ?? []).includes(x.id)) : suggestions}
         usage={usage}
         teethCount={teethCount}
+        scopeKey={scopeKey}
         held={plan.teeth['16']?.plan ?? []}
         disabled={disabled}
         onToggle={(id) => setPlan((p) => applyPlanItem(p, ['16'], id, !p.teeth['16']?.plan.includes(id), tree))}
@@ -141,7 +145,7 @@ describe('the first screen', () => {
     expect(button('Remove Sealant')).toBeTruthy();
   });
 
-  it('Suggested: chips with the reason line; a tap applies exactly that id and the chip moves to "On this tooth"', () => {
+  it('Suggested: chips with the reason line; a tap applies exactly that id and the chip STAYS where it is, ticked', () => {
     const suggestions: PickerSuggestion[] = [
       { id: 'rct', reason: 'Caries · deep' },
       { id: 'restoration', reason: 'Caries · deep' },
@@ -155,13 +159,62 @@ describe('the first screen', () => {
     expect(opt('rct')!.textContent).toBe('Root canalCaries · deep');
     expect($$('span.block', opt('rct')!).map((s) => s.textContent)).toEqual(['Caries · deep']);
     expect(opt('bridgeAbutment')!.textContent).toContain('New bridge');
+    expect(opt('rct')!.getAttribute('aria-pressed')).toBe('false');
+    opt('rct')!.focus();
     click(opt('rct'));
     expect(held()).toBe('rct');
-    expect(blockIds('suggested')).toEqual(['restoration', 'bridgeAbutment']);
-    expect(blockIds('held')).toEqual(['rct']);
-    expect(document.activeElement).toBe(button('Remove Root canal')); // the keyboard follows the chip
+    expect(blockIds('suggested')).toEqual(['rct', 'restoration', 'bridgeAbutment']); // same place
+    expect(block('held')).toBeNull(); // nothing appeared above the finger
+    expect(opt('rct')!.getAttribute('aria-pressed')).toBe('true');
+    expect(opt('rct')!.querySelector('svg')).toBeTruthy(); // the tick
+    expect(document.activeElement).toBe(opt('rct')); // the keyboard stays on the chip
     click(opt('bridgeAbutment'));
     expect(held()).toBe('rct,bridgeAbutment'); // the real id
+    click(opt('rct')); // a second tap takes it off, still in place
+    expect(held()).toBe('bridgeAbutment');
+    expect(blockIds('suggested')).toEqual(['rct', 'restoration', 'bridgeAbutment']);
+    expect(opt('rct')!.getAttribute('aria-pressed')).toBe('false');
+    expect(block('held')).toBeNull();
+  });
+
+  it('Suggested: the chips stay frozen after a tap even when the chart stops suggesting what the tooth holds; reopened, the option is under "On this tooth"', () => {
+    const suggestions: PickerSuggestion[] = [
+      { id: 'rct', reason: 'a' },
+      { id: 'restoration', reason: 'b' },
+      { id: 'crown', reason: 'c' },
+      { id: 'implant', reason: 'd' },
+      { id: 'denture', reason: 'e' },
+    ];
+    mount(<Harness suggestions={suggestions} dropHeld />);
+    expect(blockIds('suggested')).toEqual(['rct', 'restoration', 'crown', 'implant']);
+    click(opt('restoration'));
+    expect(held()).toBe('restoration');
+    expect(blockIds('suggested')).toEqual(['rct', 'restoration', 'crown', 'implant']); // no fifth chip slides in, nothing shifts
+    expect(block('held')).toBeNull();
+    click(opt('rct'));
+    expect(blockIds('suggested')).toEqual(['rct', 'restoration', 'crown', 'implant']);
+    unmount();
+    mount(<Harness suggestions={suggestions} dropHeld held={['restoration', 'rct']} />);
+    expect(blockIds('held')).toEqual(['restoration', 'rct']);
+    expect(blockIds('suggested')).toEqual(['crown', 'implant', 'denture']);
+  });
+
+  it('what a tap pinned is forgotten when the picker is for other teeth', () => {
+    function Scoped() {
+      const [k, setK] = useState('16');
+      return (
+        <>
+          <button data-flip onClick={() => setK('26')} />
+          <Harness suggestions={[{ id: 'rct', reason: 'a' }, { id: 'crown', reason: 'b' }]} scopeKey={k} />
+        </>
+      );
+    }
+    mount(<Scoped />);
+    click(opt('rct'));
+    expect(block('held')).toBeNull();
+    click($('[data-flip]'));
+    expect(blockIds('held')).toEqual(['rct']); // the tooth holds it, and now it is listed as such
+    expect(blockIds('suggested')).toEqual(['crown']);
   });
 
   it('Suggested: skips an option that is retired, unknown or already held, shows at most four, and speaks of several teeth', () => {
@@ -189,7 +242,13 @@ describe('the first screen', () => {
     expect($('.block', zirconia)!.textContent).toBe('zirconia');
     click(zirconia);
     expect(held()).toBe('crown.zirconia'); // replaces the bare crown, the exact id
-    expect(blockIds('held')).toEqual(['crown.zirconia']);
+    expect(blockIds('used')).toEqual(['crown.zirconia', 'rct', 'extraction.surgical']); // the tapped chip stays where it was
+    expect(zirconia.getAttribute('aria-pressed')).toBe('true');
+    expect(block('held')).toBeNull();
+    click(zirconia);
+    expect(held()).toBe('');
+    expect(blockIds('used')).toEqual(['crown.zirconia', 'rct', 'extraction.surgical']);
+    expect(zirconia.getAttribute('aria-pressed')).toBe('false');
   });
 
   it('You use most: hidden when nothing was used yet', () => {
@@ -203,6 +262,14 @@ describe('the first screen', () => {
     expect(blockIds('common')).toEqual(['pulp', 'caries', 'restoration', 'rct']);
     expect($$('span.block', block('common')!)).toHaveLength(0);
     click(opt('caries'));
+    expect(blockIds('common')).toEqual(['pulp', 'caries', 'restoration', 'rct']); // the tapped chip stays, ticked
+    expect(opt('caries')!.getAttribute('aria-pressed')).toBe('true');
+    expect(block('held')).toBeNull();
+    click(opt('caries'));
+    expect(blockIds('common')).toEqual(['pulp', 'caries', 'restoration', 'rct']);
+    expect(opt('caries')!.getAttribute('aria-pressed')).toBe('false');
+    unmount();
+    mount(<FindingsHarness held={['caries']} />); // opened again with the option on the tooth
     expect(blockIds('held')).toEqual(['caries']);
     expect(blockIds('common')).toEqual(['pulp', 'restoration', 'rct', 'crown']);
   });

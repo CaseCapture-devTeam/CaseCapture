@@ -11,7 +11,6 @@ import { readerI18n } from '@/features/reader/i18n';
 import { cephReaderI18n } from '@/features/photos/ceph/i18n';
 import { patientReadI18n } from '@/features/cases/editor/patientRead.i18n';
 import { photoTileI18n } from '@/features/cases/editor/photoTile.i18n';
-import { toothStateI18n } from '@/features/cases/editor/toothState.i18n';
 import { exportDeliveryI18n } from '@/features/export/delivery.i18n';
 import { toothOptionsI18n } from '@/features/specialties/widgets/teeth/options.i18n';
 import { toothPlanI18n } from '@/features/specialties/widgets/teeth/plan.i18n';
@@ -416,10 +415,18 @@ const ar = {
         walk: 'الانتقال إلى سن آخر', prev: 'السن السابق، {{n}}', next: 'السن التالي، {{n}}', sameAsLast: 'مثل الأخير: {{name}}',
         addMore: 'إضافة أسنان أخرى', tapMore: 'اضغط على أسنان أخرى', tapMoreHint: 'اضغط على أسنان أخرى لإضافتها', barLabel: 'إضافة أسنان',
         describe: 'اختر ما يخص الأسنان المحددة. يتحدّث المخطط خلفها فور اختيارك.',
+        handDone: 'محدد كمكتمل يدويًا · تراجع',
+        handUndone_zero: 'لا أسنان محددة كمكتملة',
+        handUndone_one: 'السن {{n}} لم يعد محددًا كمكتمل',
+        handUndone_two: 'السنّان لم يعودا محددين كمكتملين',
+        handUndone_few: '{{count}} أسنان لم تعد محددة كمكتملة',
+        handUndone_many: '{{count}} سنًّا لم تعد محددة كمكتملة',
+        handUndone_other: '{{count}} سن لم تعد محددة كمكتملة',
       },
       story: {
         found: 'الموجود', planned: 'المخطط', steps: 'الخطوات: {{done}} من {{total}}', stepDone: 'تمت', stepTodo: 'لم تتم',
-        state: { done: 'اكتمل', now: 'قيد التنفيذ', planned: 'مخطط' },
+        noneFound: 'لم يُسجَّل شيء بعد', nonePlanned: 'لم يُخطَّط شيء بعد',
+        state: { done: 'اكتمل', now: 'قيد التنفيذ', planned: 'مخطط', none: 'لم يبدأ' },
       },
       toothAria: 'السن {{n}}', toothAriaWith: 'السن {{n}}: {{list}}',
       note: 'ملاحظة', notePh: 'ملاحظة قصيرة، مثل: كسر في الحدبة', clearTooth: 'مسح هذا السن', clearTeeth: 'مسح هذه الأسنان',
@@ -580,7 +587,6 @@ const ar = {
   cephReader: cephReaderI18n.ar,
   patientRead: patientReadI18n.ar,
   photoTile: photoTileI18n.ar,
-  toothState: toothStateI18n.ar,
   exportDelivery: exportDeliveryI18n.ar,
   toothPlan: toothPlanI18n.ar,
   toothOptions: toothOptionsI18n.ar,
