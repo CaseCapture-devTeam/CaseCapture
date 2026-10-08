@@ -37,3 +37,18 @@ describe('the showMadeWith setting', () => {
     expect(useSettings.getState().showMadeWith).toBe(true);
   });
 });
+
+describe('the teamEmails setting (E-mail me about shared cases)', () => {
+  it('is on by default and for older saved settings, keeps a stored switch-off, and reads a damaged value as on', async () => {
+    expect(DEFAULT_SETTINGS.teamEmails).toBe(true);
+    await kvSet('settings', { doctor: 'Dr Sara' });
+    await useSettings.getState().load();
+    expect(useSettings.getState().teamEmails).toBe(true);
+    await kvSet('settings', { teamEmails: false });
+    await useSettings.getState().load();
+    expect(useSettings.getState().teamEmails).toBe(false);
+    await kvSet('settings', { teamEmails: 'nope' });
+    await useSettings.getState().load();
+    expect(useSettings.getState().teamEmails).toBe(true);
+  });
+});

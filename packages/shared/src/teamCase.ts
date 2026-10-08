@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isEmail } from './phone.js';
 
 /**
  * Team cases: a dentist (the LEAD) shares one case with colleagues (MEMBERS, a `contributor` or a `viewer`), end-to-end encrypted.
@@ -72,6 +73,18 @@ export const TEAM_CONTRIBUTOR_BLOBS_PER_DAY = 10;
 export const TEAM_INVITES_LIVE_MAX = 50;
 /** The most ids one "delete blobs" call names. */
 export const TEAM_BLOB_DELETE_MAX = 40;
+/** "It is your turn" (round 7): most colleagues one `turn` call may notify. */
+export const TEAM_TURN_MAX_RECIPIENTS = 5;
+/** Most @mentions one comment entry may carry. */
+export const TEAM_MENTIONS_MAX = 5;
+/** Most OPEN colleague suggestions one case may hold at a time. */
+export const TEAM_SUGGESTIONS_OPEN_MAX = 10;
+/** Most LIVE (not accepted, not revoked, not expired) invitations by e-mail one case may hold. */
+export const TEAM_EMAIL_INVITES_LIVE_MAX = 20;
+/** Most e-mail invitations one lead may send per UTC day. */
+export const TEAM_EMAIL_INVITES_PER_DAY = 10;
+/** An invitation by e-mail lives this many days. */
+export const TEAM_EMAIL_INVITE_DAYS = 14;
 
 /**
  * Device locks. A device's public key is an RSA-2048 SPKI in base64url (392 characters; a little room is allowed either way). A box is the case key
@@ -173,6 +186,14 @@ export const TEAM_ERROR = {
   memberNotDentist: 'team_member_invalid',
   /** 403 on boxes: the caller may not store boxes for this case (not its lead or an active member), or a box is for someone who is not a member. */
   boxForbidden: 'team_box_forbidden',
+  /** 409 on suggest: that colleague (or e-mail) already has an OPEN suggestion on this case, or is already an active member. */
+  suggestionExists: 'team_suggestion_exists',
+  /** 429 on suggest: the case already holds {@link TEAM_SUGGESTIONS_OPEN_MAX} open suggestions. */
+  suggestionsFull: 'team_suggestions_full',
+  /** 429 on e-mail invite: the case already holds {@link TEAM_EMAIL_INVITES_LIVE_MAX} live invitations by e-mail. */
+  emailInvitesFull: 'team_email_invites_full',
+  /** 429 on e-mail invite: the lead already sent {@link TEAM_EMAIL_INVITES_PER_DAY} invitations by e-mail today (UTC). */
+  emailInviteDaily: 'team_email_invite_daily',
 } as const;
 export type TeamErrorCode = (typeof TEAM_ERROR)[keyof typeof TEAM_ERROR];
 
@@ -193,6 +214,10 @@ export const TEAM_DEVICE_INVALID = TEAM_ERROR.deviceInvalid;
 export const TEAM_MEMBER_EXISTS = TEAM_ERROR.memberExists;
 export const TEAM_MEMBER_NOT_DENTIST = TEAM_ERROR.memberNotDentist;
 export const TEAM_BOX_FORBIDDEN = TEAM_ERROR.boxForbidden;
+export const TEAM_SUGGESTION_EXISTS = TEAM_ERROR.suggestionExists;
+export const TEAM_SUGGESTIONS_FULL = TEAM_ERROR.suggestionsFull;
+export const TEAM_EMAIL_INVITES_FULL = TEAM_ERROR.emailInvitesFull;
+export const TEAM_EMAIL_INVITE_DAILY = TEAM_ERROR.emailInviteDaily;
 
 /**
  * Some refusals carry ONE fact in `error.fields` (`[{ path, code }]`, the shape of every API error): the `path` names the fact and the `code` holds
@@ -229,6 +254,23 @@ const ms = z.number().int().min(0);
 const count = z.number().int().min(0);
 /** A lead or member name as the roster shows it (`users.name`): never a phone number or an e-mail address. */
 const personName = z.string().min(1).max(200);
+/** A stage id as the journal uses it (`p:1`, `x:abc`): structural, never a stage name. */
+export const TEAM_STAGE_ID_RE = /^[A-Za-z0-9_:-]{1,40}$/;
+export const teamStageIdSchema = z.string('team_stage_invalid').regex(TEAM_STAGE_ID_RE, 'team_stage_invalid');
+/** A dentist's account id as the team routes take it. */
+const teamUserId = z.uuid('team_user_invalid');
+/** An e-mail address as the register form takes it: trimmed, lower-cased, then checked (`email_invalid`), at most 254 characters. */
+export const teamEmailSchema = z
+  .string('email_invalid')
+  .trim()
+  .toLowerCase()
+  .max(254, 'email_invalid')
+  .pipe(z.string().refine((value) => isEmail(value), { message: 'email_invalid' }));
+/** The `@mentions` of an entry: at most {@link TEAM_MENTIONS_MAX} different account ids. */
+export const teamMentionsSchema = z
+  .array(teamUserId, 'team_mentions_invalid')
+  .max(TEAM_MENTIONS_MAX, 'team_mentions_invalid')
+  .refine((list) => new Set(list).size === list.length, 'team_mentions_invalid');
 
 export const teamRoleSchema = z.enum(TEAM_ROLES);
 export const teamMemberRoleSchema = z.enum(TEAM_MEMBER_ROLES);
@@ -343,6 +385,46 @@ export const teamInviteDtoSchema = z.strictObject({
 });
 export type TeamInviteDto = z.infer<typeof teamInviteDtoSchema>;
 
+// ---------------------------------------------------------------- round 7: suggestions and invitations by e-mail
+
+/**
+ * "Colleagues suggest, the lead approves" (migration 0027, table `team_suggestions`). A member (not the lead) suggests ONE dentist, found in the
+ * dentist search (`userId`) or typed as an e-mail address (`email`, lower-cased). READABLE to the server by design: who suggested whom and a status,
+ * nothing about the patient or the case.
+ */
+export const TEAM_SUGGESTION_STATUSES = ['open', 'approved', 'declined'] as const;
+export type TeamSuggestionStatus = (typeof TEAM_SUGGESTION_STATUSES)[number];
+export const teamSuggestionStatusSchema = z.enum(TEAM_SUGGESTION_STATUSES);
+
+/** One OPEN suggestion as the LEAD sees it. `specialty` / `governorate` come from the dentist directory (codes; absent or null = not known). */
+export const teamSuggestionDtoSchema = z.strictObject({
+  id: z.uuid(),
+  by: z.strictObject({ userId: userIdText, name: personName }),
+  target: z.union([
+    z.strictObject({ userId: userIdText, name: personName, specialty: z.string().min(1).max(60).nullable().optional(), governorate: z.string().min(1).max(40).nullable().optional() }),
+    z.strictObject({ email: teamEmailSchema }),
+  ]),
+  createdAt: ms,
+});
+export type TeamSuggestionDto = z.infer<typeof teamSuggestionDtoSchema>;
+
+/** What the CALLING member suggested and where it stands (`open` = waiting for the lead). */
+export const teamMySuggestionSchema = z.strictObject({ id: z.uuid(), status: teamSuggestionStatusSchema });
+export type TeamMySuggestion = z.infer<typeof teamMySuggestionSchema>;
+
+/**
+ * One invitation by e-mail that is still LIVE (not accepted, revoked or expired), as the LEAD sees it ("Invited by e-mail, waiting"). The e-mail
+ * holds NO case key and no patient data.
+ */
+export const teamEmailInviteDtoSchema = z.strictObject({
+  id: z.uuid(),
+  email: teamEmailSchema,
+  role: teamMemberRoleSchema,
+  createdAt: ms,
+  expiresAt: ms,
+});
+export type TeamEmailInviteDto = z.infer<typeof teamEmailInviteDtoSchema>;
+
 // ---------------------------------------------------------------- routes
 
 /** `GET /v1/team-cases`: every case I lead and every case I actively belong to. Also purges MY expired led cases. */
@@ -374,6 +456,12 @@ export const openTeamCaseResponseSchema = z.strictObject({
   invites: z.array(teamInviteDtoSchema).optional(),
   /** Devices of active members that still have no box for this case, for a caller that holds the key to lock it for them. Absent on older servers. */
   needsBoxes: z.array(teamNeedsBoxSchema).optional(),
+  /** Round 7, LEAD only: the OPEN colleague suggestions (newest first, at most {@link TEAM_SUGGESTIONS_OPEN_MAX}). Absent on older servers. */
+  suggestions: z.array(teamSuggestionDtoSchema).max(TEAM_SUGGESTIONS_OPEN_MAX).optional(),
+  /** Round 7, a MEMBER (not the lead): what the caller suggested and where it stands. Absent on older servers. */
+  mySuggestions: z.array(teamMySuggestionSchema).optional(),
+  /** Round 7, LEAD only: the live invitations by e-mail ("waiting"). Absent on older servers. */
+  emailInvites: z.array(teamEmailInviteDtoSchema).max(TEAM_EMAIL_INVITES_LIVE_MAX).optional(),
 });
 export type OpenTeamCaseResponse = z.infer<typeof openTeamCaseResponseSchema>;
 
@@ -411,6 +499,10 @@ export const appendTeamEntryBodySchema = z.strictObject({
   id: entryId,
   kind: teamEntryKindSchema,
   data: teamEntryDataSchema,
+  /** Round 7: the active members this entry @mentions (at most {@link TEAM_MENTIONS_MAX}, no repeats). Each gets a `shared_mention` bell notice (with the stage id when `stageId` is sent). Ids only: the words stay inside `data`. */
+  mentions: teamMentionsSchema.optional(),
+  /** Round 7: the stage a mention belongs to (`p:1`, `x:abc`; structural, not patient data). Only used for the bell link of the mention notices; ignored without `mentions`. */
+  stageId: teamStageIdSchema.optional(),
 });
 export type AppendTeamEntryBody = z.infer<typeof appendTeamEntryBodySchema>;
 /** 201 `{ seq }`, or 200 `{ seq, duplicate: true }` when that entry id was already stored. */
@@ -462,6 +554,8 @@ export const addTeamMemberBodySchema = z
     role: teamMemberRoleSchema,
     stageGrant: teamStageGrantSchema.optional(),
     boxes: z.array(teamBoxInSchema).max(TEAM_DEVICES_MAX, 'team_boxes_invalid'),
+    /** Round 7: the colleague suggestion this approves; it is marked `approved` in the same batch. */
+    suggestionId: z.uuid('team_suggestion_invalid').optional(),
   })
   .superRefine((d, ctx) => {
     d.boxes.forEach((b, i) => {
@@ -492,17 +586,22 @@ export type PublicTeamInviteResponse = z.infer<typeof publicTeamInviteResponseSc
 // ---------------------------------------------------------------- notices
 
 /** The notice types this feature writes (they are also in `NOTIFICATION_TYPES`). */
-export const TEAM_NOTICE_TYPES = ['shared_joined', 'shared_activity', 'shared_removed', 'shared_invited'] as const;
+export const TEAM_NOTICE_TYPES = ['shared_joined', 'shared_activity', 'shared_removed', 'shared_invited', 'shared_turn', 'shared_mention', 'shared_suggested'] as const;
 export type TeamNoticeType = (typeof TEAM_NOTICE_TYPES)[number];
 
 /**
  * The `data` of every team notice is exactly this and nothing else: no patient data, no case title. `fromName` is the account name of whoever
- * caused it; `kind` is the entry kind on a `shared_activity` notice.
+ * caused it; `kind` is the entry kind on a `shared_activity` notice. Round 7 adds three notice types with the same shape:
+ *   - `shared_turn`: "it is your turn" (a colleague finished a stage and you are next); `{ teamCaseId, fromName }`;
+ *   - `shared_mention`: "Dr X mentioned you" in a comment; `{ teamCaseId, fromName, stageId? }`;
+ *   - `shared_suggested`: "Dr X suggests adding a colleague", for the lead; `{ teamCaseId, fromName }` (WHO is suggested is read from the case, not the notice).
  */
 export const teamNoticeDataSchema = z.strictObject({
   teamCaseId: caseId,
   fromName: personName,
   kind: teamEntryKindSchema.optional(),
+  /** `shared_mention` only: the stage whose comments hold the mention (a structural id such as `p:1` or `x:abc`, never a stage name), so the bell can open it. */
+  stageId: teamStageIdSchema.optional(),
 });
 export type TeamNoticeData = z.infer<typeof teamNoticeDataSchema>;
 
@@ -541,3 +640,63 @@ export type PutTeamAccountBody = z.infer<typeof putTeamAccountBodySchema>;
 /** `GET /v1/me/team-account` and the answer of the PUT: the caller's own lock, or null when the account has none yet. */
 export const teamAccountResponseSchema = z.strictObject({ lock: teamAccountLockSchema.nullable() });
 export type TeamAccountResponse = z.infer<typeof teamAccountResponseSchema>;
+
+/* ------------------------------ round 7: the team as a network ------------------------------ */
+
+/**
+ * `POST /v1/team-cases/:id/turn` (an active member or the lead): "it is their turn". Writes one `shared_turn` notice per recipient (at most one unread
+ * per recipient per case per hour) and queues at most one e-mail each per case per day. The recipients must be active members (not the caller).
+ */
+export const teamTurnBodySchema = z.strictObject({
+  userIds: z
+    .array(teamUserId, 'team_turn_invalid')
+    .min(1, 'team_turn_invalid')
+    .max(TEAM_TURN_MAX_RECIPIENTS, 'team_turn_invalid')
+    .refine((list) => new Set(list).size === list.length, 'team_turn_invalid'),
+});
+export type TeamTurnBody = z.infer<typeof teamTurnBodySchema>;
+/** 200: how many colleagues were notified (the ones already notified lately are not counted). */
+export const teamTurnResponseSchema = z.strictObject({ notified: count });
+export type TeamTurnResponse = z.infer<typeof teamTurnResponseSchema>;
+
+/**
+ * `POST /v1/team-cases/:id/suggestions` (any ACTIVE member except the lead): suggest a colleague, by account (`userId`) or by e-mail (`email`, lower-cased).
+ * Exactly one of the two. Writes a `shared_suggested` notice for the lead. 201 `{ id }`.
+ */
+export const teamSuggestionBodySchema = z.union([z.strictObject({ userId: teamUserId }), z.strictObject({ email: teamEmailSchema })]);
+export type TeamSuggestionBody = z.infer<typeof teamSuggestionBodySchema>;
+export const teamSuggestionResponseSchema = z.strictObject({ id: z.uuid() });
+export type TeamSuggestionResponse = z.infer<typeof teamSuggestionResponseSchema>;
+
+/** `POST /v1/team-cases/:id/suggestions/:suggestionId/decline` (lead; no body). Idempotent. Approval is NOT a route: the lead adds the colleague (member add or e-mail invite) with `suggestionId`. */
+export const declineTeamSuggestionResponseSchema = z.strictObject({ ok: z.literal(true) });
+export type DeclineTeamSuggestionResponse = z.infer<typeof declineTeamSuggestionResponseSchema>;
+
+/**
+ * `POST /v1/team-cases/:id/email-invites` (lead): invite a dentist by e-mail, with or without an account. `stageGrant` is CIPHERTEXT made on the lead's
+ * device, as in the member add; `suggestionId` marks that suggestion approved in the same batch. The answer is ALWAYS `{ sent: true }`, so nobody can
+ * learn whether an address has an account.
+ */
+export const teamEmailInviteBodySchema = z.strictObject({
+  email: teamEmailSchema,
+  role: teamMemberRoleSchema,
+  stageGrant: teamStageGrantSchema.optional(),
+  suggestionId: z.uuid('team_suggestion_invalid').optional(),
+});
+export type TeamEmailInviteBody = z.infer<typeof teamEmailInviteBodySchema>;
+export const teamEmailInviteResponseSchema = z.strictObject({ sent: z.literal(true) });
+export type TeamEmailInviteResponse = z.infer<typeof teamEmailInviteResponseSchema>;
+
+/** `DELETE /v1/team-cases/:id/email-invites/:inviteId` (lead). Idempotent. */
+export const revokeTeamEmailInviteResponseSchema = z.strictObject({ ok: z.literal(true) });
+export type RevokeTeamEmailInviteResponse = z.infer<typeof revokeTeamEmailInviteResponseSchema>;
+
+/**
+ * The synced account preference `teamEmails` (see `PREF_SCHEMAS` in prefs.ts): "E-mail me about shared cases", default ON. The server reads it with ONE
+ * look-up: `SELECT value FROM user_prefs WHERE user_id = ? AND key = 'teamEmails'`. The value is JSON text: `'false'` means OFF (send no team e-mail to that
+ * account); `'true'`, NO row, or anything that is not exactly `'false'` means ON. The preference never applies to an invitation sent to an e-mail
+ * address that has no account (that dentist has no preference yet).
+ */
+export const TEAM_EMAILS_PREF_KEY = 'teamEmails';
+/** The `user_prefs.value` text that means "do not e-mail me". */
+export const TEAM_EMAILS_PREF_OFF = 'false';

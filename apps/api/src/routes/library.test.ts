@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { and, eq } from 'drizzle-orm';
+import { TEAM_EMAILS_PREF_KEY, TEAM_EMAILS_PREF_OFF } from '@casecapture/shared';
 import { userPrefs } from '../db/schema.js';
 import { createTestContext, type TestContext } from '../test/helpers.js';
 import { api, json, makeUser, type TestUser } from '../test/adminHelpers.js';
@@ -314,6 +316,23 @@ describe('the team-tour preference', () => {
     expect(ok.status).toBe(200);
     expect((await json(ok)).prefs.teamTour).toEqual({ value, at: ctx.now() });
     for (const bad of [{ key: 'teamTour', value: { colleague: 'today' } }, { key: 'teamTour', value: { viewer: value.lead } }, { key: 'teamTour', value: null }, { key: 'teamTour', value: '2026-10-08T10:00:00.000Z' }]) {
+      expect([JSON.stringify(bad), (await send([bad])).status]).toEqual([JSON.stringify(bad), 422]);
+    }
+    await ctx.close();
+  });
+});
+
+describe('the team-emails preference', () => {
+  it('teamEmails is stored as the JSON text true / false (the key and encoding the team mailer reads) and answered, with its shape checked', async () => {
+    const ctx = await createTestContext();
+    const u = await makeUser(ctx);
+    const send = (changes: unknown[]) => api(ctx, u.token, '/v1/me/prefs', { method: 'PUT', body: { changes } });
+    const ok = await send([{ key: TEAM_EMAILS_PREF_KEY, value: false }]);
+    expect(ok.status).toBe(200);
+    expect((await json(ok)).prefs.teamEmails).toEqual({ value: false, at: ctx.now() });
+    const row = await ctx.db.select({ value: userPrefs.value }).from(userPrefs).where(and(eq(userPrefs.userId, u.id), eq(userPrefs.key, TEAM_EMAILS_PREF_KEY)));
+    expect(row).toEqual([{ value: TEAM_EMAILS_PREF_OFF }]);
+    for (const bad of [{ key: 'teamEmails', value: 'false' }, { key: 'teamEmails', value: 0 }, { key: 'teamEmails', value: null }]) {
       expect([JSON.stringify(bad), (await send([bad])).status]).toEqual([JSON.stringify(bad), 422]);
     }
     await ctx.close();

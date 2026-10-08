@@ -329,7 +329,7 @@ describe('optional yearly price and level notices', () => {
     expect(describeNotification({ type: 'stage_specialist', data: {} }, 'en')).toEqual({ kind: 'stage_specialist', fromName: '', stageTitle: '' });
     // The four team-case notices: only an id, a name and (on activity) one of five entry kinds are read; never anything else.
     const ID = 'AbCd_fGh-JkLmNoP';
-    for (const type of ['shared_joined', 'shared_activity', 'shared_removed', 'shared_invited'] as const) {
+    for (const type of ['shared_joined', 'shared_activity', 'shared_removed', 'shared_invited', 'shared_turn', 'shared_mention', 'shared_suggested'] as const) {
       expect(describeNotification({ type, data: { teamCaseId: ID, fromName: 'Dr Sara', patient: 'Ahmed' } }, 'en')).toEqual({ kind: 'shared', type, teamCaseId: ID, fromName: 'Dr Sara', entry: null });
       expect(changesEntitlement({ type })).toBe(false);
     }

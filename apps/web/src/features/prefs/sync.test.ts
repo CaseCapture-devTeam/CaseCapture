@@ -457,6 +457,31 @@ describe('showMadeWith travels like the other switches', () => {
   });
 });
 
+describe('teamEmails (E-mail me about shared cases) travels like the other switches', () => {
+  it('a choice made here is sent to the account (debounced)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await startPrefs(userId);
+    patch({ teamEmails: false });
+    await vi.advanceTimersByTimeAsync(PUSH_DEBOUNCE_MS + 50);
+    await vi.waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
+    expect(api.put.mock.calls[0]![0]).toEqual([expect.objectContaining({ key: 'teamEmails', value: false })]);
+  });
+
+  it('a fresh device takes the account choice and sends nothing back', async () => {
+    api.get.mockResolvedValue(answer({ teamEmails: { value: false, at: 500 } }));
+    await startPrefs(userId);
+    expect(useSettings.getState().teamEmails).toBe(false);
+    await tick();
+    expect(api.put).not.toHaveBeenCalled();
+  });
+
+  it('the default is on, and a value from the network that is not true / false is ignored', async () => {
+    api.get.mockResolvedValue(answer({ teamEmails: { value: 'no', at: 500 } }));
+    await startPrefs(userId);
+    expect(useSettings.getState().teamEmails).toBe(true);
+  });
+});
+
 describe('clinicWhatsApp travels like the other settings', () => {
   it('a number typed here is sent to the account (debounced)', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });

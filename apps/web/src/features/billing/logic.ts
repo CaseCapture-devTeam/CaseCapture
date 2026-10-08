@@ -436,7 +436,7 @@ export function packLabel(p: Pick<PackDto, 'name' | 'cases'>, lang: string): str
 
 const asTrigger = (v: unknown): ReferralTrigger => ((REFERRAL_TRIGGERS as readonly unknown[]).includes(v) ? (v as ReferralTrigger) : 'first_export');
 
-export type SharedNoticeType = 'shared_joined' | 'shared_activity' | 'shared_removed' | 'shared_invited';
+export type SharedNoticeType = 'shared_joined' | 'shared_activity' | 'shared_removed' | 'shared_invited' | 'shared_turn' | 'shared_mention' | 'shared_suggested';
 
 export type NoticeView =
   | { kind: 'plan_active'; name: string; endsAt: string | null; scheduled: boolean; startsAt: string | null; renewedEarly: boolean; monthlyCases: number | null; poolCases: number | null; startsWhenUsedUp: boolean; startedBecause: 'cases_used_up' | null; paidAt: string | null }
@@ -450,7 +450,7 @@ export type NoticeView =
   | { kind: 'team_promoted'; role: StaffRole | null }
   | { kind: 'stage_specialist'; fromName: string; stageTitle: string }
   /**
-   * A team case notice (joined / activity / removed / invited): one view, worded and linked by `type`. Only an id, a name and an entry kind (one of five words)
+   * A team case notice (joined / activity / removed / invited / turn / mention / suggested): one view, worded and linked by `type`. Only an id, a name and an entry kind (one of five words)
    * ever travel: never a patient or a case title. `teamCaseId` is '' when it is missing or malformed; `entry` is the kind of a `shared_activity` notice (null
    * when missing or unknown, and always null on the other three).
    */
@@ -496,6 +496,9 @@ export function describeNotification(n: Pick<NotificationDto, 'type' | 'data'>, 
     case 'shared_activity':
     case 'shared_removed':
     case 'shared_invited':
+    case 'shared_turn':
+    case 'shared_mention':
+    case 'shared_suggested':
       // Only an id and a name travel (never a patient or a case title). Checked again here, whatever arrives.
       return {
         kind: 'shared',

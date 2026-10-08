@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
-import { CAMPAIGN_KINDS, CAMPAIGN_STATUSES, CHARGE_REASONS, CLINIC_TYPES, GOVERNORATES, LEDGER_KINDS, PAYMENT_KINDS, ROLES, SHARE_CTAS, SYNC_EVENT_TYPES, TEAM_ENTRY_KINDS, TEAM_MEMBER_ROLES } from '@casecapture/shared';
+import { CAMPAIGN_KINDS, CAMPAIGN_STATUSES, CHARGE_REASONS, CLINIC_TYPES, GOVERNORATES, LEDGER_KINDS, PAYMENT_KINDS, ROLES, SHARE_CTAS, SYNC_EVENT_TYPES, TEAM_ENTRY_KINDS, TEAM_MEMBER_ROLES, TEAM_SUGGESTION_STATUSES } from '@casecapture/shared';
 
 /**
  * SQLite schema (runs on D1 in the cloud, and on a plain SQLite file on a VPS or a developer's PC).
@@ -537,7 +537,7 @@ export const subscriptions = sqliteTable(
 /**
  * In-app notices, pulled by the web app with /v1/sync and /v1/notifications. `data` holds ids/names/amounts only.
  * `actor_id` is the dentist who CAUSED a notice meant for somebody else (`stage_specialist`, and the four team-case notices `shared_joined`, `shared_activity`,
- * `shared_removed`, `shared_invited`, whose `data` is exactly `{ teamCaseId, fromName, kind? }`). It exists so the server can dedupe and cap what one
+ * `shared_removed`, `shared_invited`, and the round-7 `shared_turn`, `shared_mention`, `shared_suggested`, whose `data` is exactly `{ teamCaseId, fromName, kind? }`, plus `stageId?` on a mention: a structural stage id such as `p:1`). It exists so the server can dedupe and cap what one
  * dentist sends; it is never returned by the notifications API (`toNotificationDto` lists the columns it shows), and it goes to NULL when that dentist's
  * account is deleted (the notice itself stays, with the name it already carries).
  */
@@ -559,7 +559,7 @@ export const notifications = sqliteTable(
     index('notifications_actor_idx').on(table.actorId, table.type, table.createdAt),
     check(
       'notifications_type_check',
-      sql`${table.type} IN ('payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'team_promoted', 'stage_specialist', 'shared_joined', 'shared_activity', 'shared_removed', 'shared_invited')`,
+      sql`${table.type} IN ('payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'team_promoted', 'stage_specialist', 'shared_joined', 'shared_activity', 'shared_removed', 'shared_invited', 'shared_turn', 'shared_mention', 'shared_suggested')`,
     ),
   ],
 );
@@ -1322,6 +1322,88 @@ export const teamKeyBoxes = sqliteTable(
     index('team_key_boxes_user_idx').on(table.userId, table.deviceId),
     check('team_key_boxes_box_check', sql`length(${table.box}) = 342`),
   ],
+);
+
+/**
+ * A colleague SUGGESTED by a member for the lead to approve (migration 0027). Exactly one of `target_user_id` (a dentist found in the directory) and
+ * `target_email` (lower-cased, a dentist with no account known to us) is set. Readable by design: who suggested whom and a status; nothing about the patient or
+ * the case. At most one OPEN suggestion per (case, target user) and per (case, target e-mail); the per-case cap on open ones is checked in the route's guarded batch.
+ * `approved` is written in the same batch that adds the member / sends the e-mail invite; `declined` by the lead.
+ */
+export const teamSuggestions = sqliteTable(
+  'team_suggestions',
+  {
+    id: idColumn(),
+    teamCaseId: text('team_case_id')
+      .notNull()
+      .references(() => teamCases.id, { onDelete: 'cascade' }),
+    byUserId: text('by_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    targetUserId: text('target_user_id').references(() => users.id, { onDelete: 'cascade' }),
+    /** Lower-cased. */
+    targetEmail: text('target_email'),
+    status: text('status').notNull().default('open'),
+    createdAt: tsRequired('created_at'),
+    decidedAt: tsOptional('decided_at'),
+  },
+  (table) => [
+    index('team_suggestions_case_status_idx').on(table.teamCaseId, table.status),
+    uniqueIndex('team_suggestions_open_user_unique').on(table.teamCaseId, table.targetUserId).where(sql`${table.status} = 'open' AND ${table.targetUserId} IS NOT NULL`),
+    uniqueIndex('team_suggestions_open_email_unique').on(table.teamCaseId, table.targetEmail).where(sql`${table.status} = 'open' AND ${table.targetEmail} IS NOT NULL`),
+    check('team_suggestions_status_check', sql`${table.status} IN (${sqlList(TEAM_SUGGESTION_STATUSES)})`),
+    check('team_suggestions_target_check', sql`(${table.targetUserId} IS NOT NULL) + (${table.targetEmail} IS NOT NULL) = 1`),
+  ],
+);
+
+/**
+ * An invitation sent by E-MAIL to a dentist (migration 0027): `email` is lower-cased. The e-mail holds NO case key and no patient data. `stage_grant` is
+ * CIPHERTEXT (the same text a member row would carry). LIVE = not accepted, not revoked and not past `expires_at`; at most one live invitation per
+ * (case, e-mail) (the unique index counts every row that is neither accepted nor revoked, an expired one is revoked or replaced by the route). When an account
+ * with that verified e-mail exists, the invitation becomes a member row and `accepted_user_id` / `accepted_at` are set.
+ */
+export const teamEmailInvites = sqliteTable(
+  'team_email_invites',
+  {
+    id: idColumn(),
+    teamCaseId: text('team_case_id')
+      .notNull()
+      .references(() => teamCases.id, { onDelete: 'cascade' }),
+    email: text('email').notNull(),
+    role: text('role').notNull(),
+    /** CIPHERTEXT (base64url, at most 2,000 characters). */
+    stageGrant: text('stage_grant'),
+    byUserId: text('by_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: tsRequired('created_at'),
+    expiresAt: tsRequired('expires_at'),
+    acceptedUserId: text('accepted_user_id').references(() => users.id, { onDelete: 'set null' }),
+    acceptedAt: tsOptional('accepted_at'),
+    revokedAt: tsOptional('revoked_at'),
+  },
+  (table) => [
+    uniqueIndex('team_email_invites_live_unique').on(table.teamCaseId, table.email).where(sql`${table.acceptedAt} IS NULL AND ${table.revokedAt} IS NULL`),
+    index('team_email_invites_email_idx').on(table.email),
+    check('team_email_invites_role_check', sql`${table.role} IN (${sqlList(TEAM_MEMBER_ROLES)})`),
+  ],
+);
+
+/**
+ * The "one e-mail per case per day" guard (migration 0027): a row means "this dentist was already e-mailed about this case on this UTC day"; the insert-or-ignore
+ * decides whether a new e-mail may go. `user_key` is a user id, or `email:<address>` (lower-cased) for a dentist with no account. NO foreign keys on purpose, so a
+ * row never blocks the deletion of a case or an account; a cron prunes old days. Holds no word about the patient or the case.
+ */
+export const teamMailLog = sqliteTable(
+  'team_mail_log',
+  {
+    userKey: text('user_key').notNull(),
+    teamCaseId: text('team_case_id').notNull(),
+    /** `YYYY-MM-DD`, UTC. */
+    day: text('day').notNull(),
+    createdAt: tsRequired('created_at'),
+  },
+  (table) => [primaryKey({ columns: [table.userKey, table.teamCaseId, table.day] })],
 );
 
 /**

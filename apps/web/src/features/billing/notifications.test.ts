@@ -171,12 +171,22 @@ describe('the "a colleague named you specialist" notice', () => {
 
 describe('a team case notice', () => {
   const ID = 'AbCd_fGh-JkLmNoP';
-  type SharedType = 'shared_joined' | 'shared_activity' | 'shared_removed' | 'shared_invited';
+  type SharedType = 'shared_joined' | 'shared_activity' | 'shared_removed' | 'shared_invited' | 'shared_turn' | 'shared_mention' | 'shared_suggested';
   // The wording never goes through i18n: a t that throws proves it.
   const noT = (() => {
     throw new Error('the team notices do not use t');
   }) as never;
   const say = (lang: 'en' | 'ar', type: SharedType, data: Record<string, unknown>) => notificationText({ type, data }, noT, lang);
+
+  it('words the round-7 notices (your turn, a mention, a suggested colleague), in both languages', () => {
+    expect(say('en', 'shared_turn', { teamCaseId: ID, fromName: 'Mona' }).title).toBe('It is your turn on a shared case.');
+    expect(say('ar', 'shared_turn', { teamCaseId: ID, fromName: 'منى' }).title).toBe('حان دورك في حالة مشتركة.');
+    expect(say('en', 'shared_mention', { teamCaseId: ID, fromName: 'Mona', stageId: 'p:1' }).title).toBe('Dr Mona mentioned you.');
+    expect(say('ar', 'shared_mention', { teamCaseId: ID, fromName: 'منى' }).title).toBe('ذكرك د. منى.');
+    expect(say('en', 'shared_suggested', { teamCaseId: ID, fromName: 'Mona' }).title).toBe('Dr Mona suggests adding a colleague.');
+    expect(say('ar', 'shared_suggested', { teamCaseId: ID, fromName: 'منى' }).title).toBe('يقترح د. منى إضافة زميل.');
+    expect(say('en', 'shared_mention', {}).title).toBe('A colleague mentioned you.');
+  });
 
   it('words an invitation, in both languages, with and without a name', () => {
     expect(say('en', 'shared_invited', { teamCaseId: ID, fromName: 'Mona Adel' })).toEqual({ title: 'Dr Mona Adel added you to a shared case.', body: '' });
