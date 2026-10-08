@@ -66,6 +66,7 @@ export const PREF_DEFAULTS: LocalPrefs = {
   driveSaveExports: true,
   driveExportFormats: ['pptx', 'pdf', 'html'],
   showMadeWith: true,
+  teamEmails: true,
   driveSyncMode: 'standard',
 };
 

@@ -245,6 +245,21 @@ describe('driveExportFormats (which export kinds are saved to Google Drive)', ()
   });
 });
 
+describe('teamEmails (E-mail me about shared cases)', () => {
+  it('a fresh device holds true, and the default is never uploaded as if it were a choice', () => {
+    expect(freshDevice.teamEmails).toBe(true);
+    expect(planPull(freshDevice, emptyMeta(), server({}), NOW).push).toEqual([]);
+  });
+
+  it('a choice made on the account is adopted by a fresh device; a choice made here is seeded; only true / false is accepted', () => {
+    expect(planPull(freshDevice, emptyMeta(), server({ teamEmails: { value: false, at: 500 } }), NOW)).toMatchObject({ adopt: { teamEmails: false }, push: [] });
+    expect(planPull({ ...freshDevice, teamEmails: false }, emptyMeta(), server({}), NOW).push).toEqual(['teamEmails']);
+    expect(changesToPush(markDirty(emptyMeta(), 'teamEmails', NOW), { ...freshDevice, teamEmails: false }, NOW)).toEqual([{ key: 'teamEmails', value: false, agoMs: 0 }]);
+    expect(cleanPref('teamEmails', 'false')).toBeUndefined();
+    expect(cleanPref('teamEmails', 0)).toBeUndefined();
+  });
+});
+
 describe('showMadeWith (the "Made with CaseCapture" line in exported files)', () => {
   it('a fresh device holds true, and the default is never uploaded as if it were a choice', () => {
     expect(freshDevice.showMadeWith).toBe(true);

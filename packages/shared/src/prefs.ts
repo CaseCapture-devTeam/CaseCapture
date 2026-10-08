@@ -69,6 +69,11 @@ export const PREF_SCHEMAS = {
    * When the dentist saw the quick tour of a shared team case, once per account: `colleague` = as a colleague who was invited (contributor or viewer),
    * `lead` = as the lead of a shared case. Each key is an ISO time and is set only when that tour was finished or skipped.
    */
+  /**
+   * "E-mail me about shared cases" (default ON): whether the server may e-mail this dentist about a shared team case ("it is your turn"). Stored as the
+   * JSON text `true` / `false` in `user_prefs` (key `teamEmails`); NO row means ON. A dentist invited by e-mail who has no account yet is not affected.
+   */
+  teamEmails: z.boolean('pref_invalid'),
   teamTour: z.strictObject({ colleague: isoTime.optional(), lead: isoTime.optional() }, 'pref_invalid'),
 } as const;
 

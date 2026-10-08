@@ -62,7 +62,7 @@ describe('the team case constants (design section 3)', () => {
     expect(T.TEAM_MEMBER_EXISTS).toBe('team_member_exists');
     expect(T.TEAM_MEMBER_NOT_DENTIST).toBe('team_member_invalid');
     expect(T.TEAM_BOX_FORBIDDEN).toBe('team_box_forbidden');
-    expect(new Set(Object.values(T.TEAM_ERROR)).size).toBe(17);
+    expect(new Set(Object.values(T.TEAM_ERROR)).size).toBe(21);
   });
 
   it('has exactly the agreed device-lock numbers', () => {
@@ -319,11 +319,16 @@ describe('the device locks', () => {
 });
 
 describe('the notices', () => {
-  it('are four notification types, and carry only teamCaseId, fromName and an optional kind', () => {
+  it('are seven notification types, and carry only teamCaseId, fromName, an optional kind and (mentions) an optional stageId', () => {
+    expect([...T.TEAM_NOTICE_TYPES]).toEqual(['shared_joined', 'shared_activity', 'shared_removed', 'shared_invited', 'shared_turn', 'shared_mention', 'shared_suggested']);
     for (const t of T.TEAM_NOTICE_TYPES) expect(NOTIFICATION_TYPES).toContain(t);
     expect(T.teamNoticeDataSchema.safeParse({ teamCaseId: ID, fromName: 'Dr Sara' }).success).toBe(true);
     expect(T.teamNoticeDataSchema.safeParse({ teamCaseId: ID, fromName: 'Dr Sara', kind: 'comment' }).success).toBe(true);
     expect(T.teamNoticeDataSchema.safeParse({ teamCaseId: ID, fromName: 'Dr Sara', title: 'Ahmed root canal' }).success).toBe(false);
+    expect(T.teamNoticeDataSchema.safeParse({ teamCaseId: ID, fromName: 'Dr Sara', stageId: 'p:1' }).success).toBe(true);
+    expect(T.teamNoticeDataSchema.safeParse({ teamCaseId: ID, fromName: 'Dr Sara', stageId: 'x:abc' }).success).toBe(true);
+    expect(T.teamNoticeDataSchema.safeParse({ teamCaseId: ID, fromName: 'Dr Sara', stageId: 'Root canal of Ahmed' }).success).toBe(false);
+    expect(T.teamNoticeDataSchema.safeParse({ teamCaseId: ID, fromName: 'Dr Sara', stageId: '' }).success).toBe(false);
   });
 });
 
@@ -377,5 +382,107 @@ describe('the account lock contract', () => {
     expect(m.TEAM_DEVICE_ID_RE.test(m.TEAM_ACCOUNT_DEVICE_ID)).toBe(true);
     expect(m.teamCaseDtoSchema.shape.accountBox.safeParse('D'.repeat(342)).success).toBe(true);
     expect(m.teamCaseDtoSchema.shape.accountBox.safeParse(undefined).success).toBe(true);
+  });
+});
+
+describe('round 7: the team as a network', () => {
+  it('has the agreed limits and error codes', () => {
+    expect([T.TEAM_TURN_MAX_RECIPIENTS, T.TEAM_MENTIONS_MAX, T.TEAM_SUGGESTIONS_OPEN_MAX, T.TEAM_EMAIL_INVITES_LIVE_MAX, T.TEAM_EMAIL_INVITES_PER_DAY, T.TEAM_EMAIL_INVITE_DAYS]).toEqual([5, 5, 10, 20, 10, 14]);
+    expect([T.TEAM_SUGGESTION_EXISTS, T.TEAM_SUGGESTIONS_FULL, T.TEAM_EMAIL_INVITES_FULL, T.TEAM_EMAIL_INVITE_DAILY]).toEqual(['team_suggestion_exists', 'team_suggestions_full', 'team_email_invites_full', 'team_email_invite_daily']);
+    expect([...T.TEAM_SUGGESTION_STATUSES]).toEqual(['open', 'approved', 'declined']);
+    expect([T.TEAM_EMAILS_PREF_KEY, T.TEAM_EMAILS_PREF_OFF]).toEqual(['teamEmails', 'false']);
+  });
+
+  it('turn: 1 to 5 different account ids, nothing else', () => {
+    const ids = [UUID, UUID2, '3b2c1d0e-1111-4222-8333-444455556666', '4b2c1d0e-1111-4222-8333-444455556666', '5b2c1d0e-1111-4222-8333-444455556666'];
+    expect(T.teamTurnBodySchema.safeParse({ userIds: [UUID] }).success).toBe(true);
+    expect(T.teamTurnBodySchema.safeParse({ userIds: ids }).success).toBe(true);
+    expect(T.teamTurnBodySchema.safeParse({ userIds: [...ids, '6b2c1d0e-1111-4222-8333-444455556666'] }).success).toBe(false);
+    expect(T.teamTurnBodySchema.safeParse({ userIds: [] }).success).toBe(false);
+    expect(T.teamTurnBodySchema.safeParse({ userIds: [UUID, UUID] }).success).toBe(false);
+    expect(T.teamTurnBodySchema.safeParse({ userIds: ['u2'] }).success).toBe(false);
+    expect(T.teamTurnBodySchema.safeParse({ userIds: [UUID], extra: 1 }).success).toBe(false);
+    expect(T.teamTurnBodySchema.safeParse({}).success).toBe(false);
+    expect(T.teamTurnResponseSchema.safeParse({ notified: 2 }).success).toBe(true);
+    expect(T.teamTurnResponseSchema.safeParse({ notified: -1 }).success).toBe(false);
+  });
+
+  it('entries: mentions and stageId are optional (an old body is still valid) and checked when present', () => {
+    const base = { id: ENTRY_ID, kind: 'comment', data: b64(60) };
+    expect(T.appendTeamEntryBodySchema.safeParse(base).success).toBe(true);
+    expect(T.appendTeamEntryBodySchema.safeParse({ ...base, mentions: [] }).success).toBe(true);
+    expect(T.appendTeamEntryBodySchema.safeParse({ ...base, mentions: [UUID], stageId: 'p:1' }).success).toBe(true);
+    expect(T.appendTeamEntryBodySchema.safeParse({ ...base, mentions: [UUID, UUID2] }).success).toBe(true);
+    const six = Array.from({ length: 6 }, (_, i) => `${i}b2c1d0e-1111-4222-8333-444455556666`);
+    expect(T.appendTeamEntryBodySchema.safeParse({ ...base, mentions: six.slice(0, 5) }).success).toBe(true);
+    expect(T.appendTeamEntryBodySchema.safeParse({ ...base, mentions: six }).success).toBe(false);
+    expect(T.appendTeamEntryBodySchema.safeParse({ ...base, mentions: [UUID, UUID] }).success).toBe(false);
+    expect(T.appendTeamEntryBodySchema.safeParse({ ...base, mentions: ['Dr Sara'] }).success).toBe(false);
+    expect(T.appendTeamEntryBodySchema.safeParse({ ...base, mentions: [UUID], stageId: 'Root canal' }).success).toBe(false);
+  });
+
+  it('suggest: exactly one of userId or email; the e-mail is trimmed, lower-cased and checked', () => {
+    expect(T.teamSuggestionBodySchema.safeParse({ userId: UUID }).success).toBe(true);
+    const mail = T.teamSuggestionBodySchema.safeParse({ email: '  Dr.Sara@Example.COM ' });
+    expect(mail.success && mail.data).toEqual({ email: 'dr.sara@example.com' });
+    expect(T.teamSuggestionBodySchema.safeParse({ userId: UUID, email: 'a@b.co' }).success).toBe(false);
+    expect(T.teamSuggestionBodySchema.safeParse({}).success).toBe(false);
+    expect(T.teamSuggestionBodySchema.safeParse({ userId: 'u2' }).success).toBe(false);
+    expect(T.teamSuggestionBodySchema.safeParse({ email: 'not an email' }).success).toBe(false);
+    expect(T.teamSuggestionBodySchema.safeParse({ email: 'a'.repeat(250) + '@b.co' }).success).toBe(false);
+    expect(T.teamSuggestionBodySchema.safeParse({ userId: UUID, role: 'viewer' }).success).toBe(false);
+    expect(T.teamSuggestionResponseSchema.safeParse({ id: UUID }).success).toBe(true);
+    expect(T.teamSuggestionResponseSchema.safeParse({ id: 'x' }).success).toBe(false);
+  });
+
+  it('suggestion DTOs: a colleague (with optional directory words) or an e-mail', () => {
+    const by = { userId: 'u2', name: 'Dr Nour' };
+    const withUser = { id: UUID, by, target: { userId: 'u3', name: 'Dr Sara Adel', specialty: 'endo', governorate: 'cairo' }, createdAt: 5 };
+    expect(T.teamSuggestionDtoSchema.safeParse(withUser).success).toBe(true);
+    expect(T.teamSuggestionDtoSchema.safeParse({ ...withUser, target: { userId: 'u3', name: 'Dr Sara Adel' } }).success).toBe(true);
+    expect(T.teamSuggestionDtoSchema.safeParse({ ...withUser, target: { userId: 'u3', name: 'Dr Sara Adel', specialty: null, governorate: null } }).success).toBe(true);
+    expect(T.teamSuggestionDtoSchema.safeParse({ ...withUser, target: { email: 'sara@example.com' } }).success).toBe(true);
+    expect(T.teamSuggestionDtoSchema.safeParse({ ...withUser, target: { email: 'sara@example.com', name: 'Sara' } }).success).toBe(false);
+    expect(T.teamSuggestionDtoSchema.safeParse({ ...withUser, target: {} }).success).toBe(false);
+    expect(T.teamSuggestionDtoSchema.safeParse({ ...withUser, by: { userId: 'u2' } }).success).toBe(false);
+    expect(T.teamMySuggestionSchema.safeParse({ id: UUID, status: 'open' }).success).toBe(true);
+    expect(T.teamMySuggestionSchema.safeParse({ id: UUID, status: 'pending' }).success).toBe(false);
+    expect(T.declineTeamSuggestionResponseSchema.safeParse({ ok: true }).success).toBe(true);
+  });
+
+  it('e-mail invite: email + role, optional stageGrant and suggestionId; the answer is always { sent: true }', () => {
+    expect(T.teamEmailInviteBodySchema.safeParse({ email: 'Sara@Example.com', role: 'contributor' }).success).toBe(true);
+    const ok = T.teamEmailInviteBodySchema.safeParse({ email: ' SARA@example.com', role: 'viewer', stageGrant: b64(60), suggestionId: UUID });
+    expect(ok.success && ok.data.email).toBe('sara@example.com');
+    expect(T.teamEmailInviteBodySchema.safeParse({ email: 'sara@example.com' }).success).toBe(false);
+    expect(T.teamEmailInviteBodySchema.safeParse({ email: 'sara@example.com', role: 'lead' }).success).toBe(false);
+    expect(T.teamEmailInviteBodySchema.safeParse({ email: 'sara', role: 'viewer' }).success).toBe(false);
+    expect(T.teamEmailInviteBodySchema.safeParse({ email: 'sara@example.com', role: 'viewer', stageGrant: 'plain stage text' }).success).toBe(false);
+    expect(T.teamEmailInviteBodySchema.safeParse({ email: 'sara@example.com', role: 'viewer', suggestionId: 'x' }).success).toBe(false);
+    expect(T.teamEmailInviteBodySchema.safeParse({ email: 'sara@example.com', role: 'viewer', key: 'secret' }).success).toBe(false);
+    expect(T.teamEmailInviteResponseSchema.safeParse({ sent: true }).success).toBe(true);
+    expect(T.teamEmailInviteResponseSchema.safeParse({ sent: true, hasAccount: false }).success).toBe(false);
+    expect(T.teamEmailInviteResponseSchema.safeParse({ sent: false }).success).toBe(false);
+    const dto = { id: UUID, email: 'sara@example.com', role: 'viewer', createdAt: 1, expiresAt: 2 };
+    expect(T.teamEmailInviteDtoSchema.safeParse(dto).success).toBe(true);
+    expect(T.teamEmailInviteDtoSchema.safeParse({ ...dto, stageGrant: b64(60) }).success).toBe(false);
+    expect(T.revokeTeamEmailInviteResponseSchema.safeParse({ ok: true }).success).toBe(true);
+  });
+
+  it('member add: suggestionId is optional and must be a uuid', () => {
+    expect(T.addTeamMemberBodySchema.safeParse({ userId: UUID, role: 'viewer', boxes: [], suggestionId: UUID2 }).success).toBe(true);
+    expect(T.addTeamMemberBodySchema.safeParse({ userId: UUID, role: 'viewer', boxes: [], suggestionId: 'x' }).success).toBe(false);
+  });
+
+  it('the open answer carries suggestions, mySuggestions and emailInvites as OPTIONAL fields', () => {
+    const open = { case: caseDto, role: 'lead', members: [memberDto], entries: [], more: false };
+    expect(T.openTeamCaseResponseSchema.safeParse(open).success).toBe(true);
+    const sug = { id: UUID, by: { userId: 'u2', name: 'Dr Nour' }, target: { email: 'sara@example.com' }, createdAt: 5 };
+    const inv = { id: UUID2, email: 'sara@example.com', role: 'viewer', createdAt: 1, expiresAt: 2 };
+    expect(T.openTeamCaseResponseSchema.safeParse({ ...open, suggestions: [sug], emailInvites: [inv] }).success).toBe(true);
+    expect(T.openTeamCaseResponseSchema.safeParse({ ...open, role: 'contributor', mySuggestions: [{ id: UUID, status: 'declined' }] }).success).toBe(true);
+    expect(T.openTeamCaseResponseSchema.safeParse({ ...open, suggestions: [{ ...sug, createdAt: 'x' }] }).success).toBe(false);
+    expect(T.openTeamCaseResponseSchema.safeParse({ ...open, suggestions: Array.from({ length: 11 }, () => sug) }).success).toBe(false);
+    expect(T.openTeamCaseResponseSchema.safeParse({ ...open, emailInvites: Array.from({ length: 21 }, () => inv) }).success).toBe(false);
   });
 });

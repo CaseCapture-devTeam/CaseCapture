@@ -5,7 +5,7 @@ import { plainName } from '@/lib/text';
 import { changesEntitlement, describeNotification, formatDate, type NoticeView } from './logic';
 
 /**
- * The words of the four team case notices, one line each (kept here, next to the only code that uses them). Only a colleague's name and the kind of entry are
+ * The words of the team case notices, one line each (kept here, next to the only code that uses them). Only a colleague's name and the kind of entry are
  * ever used: never a patient or a case title. `{who}` is "Dr Mona" / "د. منى", or "A colleague" / "أحد الزملاء" when the name is missing. The removal notice
  * never says who did what: the server sends it both when the lead removes a member and when the lead stops sharing.
  */
@@ -21,6 +21,9 @@ const SHARED_WORDS = {
     photo: '{who} added a photo to a shared case.',
     other: '{who} was active on a shared case.',
     shared_removed: 'A shared case is no longer available to you.',
+    shared_turn: 'It is your turn on a shared case.',
+    shared_mention: '{who} mentioned you.',
+    shared_suggested: '{who} suggests adding a colleague.',
   },
   ar: {
     who: (name: string) => (name ? `د. ${name}` : 'أحد الزملاء'),
@@ -33,6 +36,9 @@ const SHARED_WORDS = {
     photo: '{who} أضاف صورة إلى حالة مشتركة.',
     other: '{who} لديه نشاط في حالة مشتركة.',
     shared_removed: 'لم تعد إحدى الحالات المشتركة متاحة لك.',
+    shared_turn: 'حان دورك في حالة مشتركة.',
+    shared_mention: 'ذكرك {who}.',
+    shared_suggested: 'يقترح {who} إضافة زميل.',
   },
 } as const;
 
