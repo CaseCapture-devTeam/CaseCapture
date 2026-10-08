@@ -536,7 +536,7 @@ const FINDING_SHORTS: Shorts = {
 };
 const PLAN_SHORTS: Shorts = {
   'restoration.bonding': { en: 'direct bonding' },
-  'implant.periTreatment': { en: 'peri-implantitis' },
+  'implant.periTreatment': { en: 'treat peri-implantitis' },
   'perioSurgery.gingivectomy': { en: 'gingivectomy' },
   'splint.retainer': { en: 'fixed retainer' },
   'denture.clasp': { en: 'clasp / rest', ar: 'مشبك / مرتكز' },

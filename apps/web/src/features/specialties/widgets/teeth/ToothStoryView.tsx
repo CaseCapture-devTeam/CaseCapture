@@ -13,7 +13,7 @@ import { pick, type Lang } from '../schema';
 export function ToothStoryView({ entry, lang, stateExtra, showStage = false, className }: { entry: ToothJourneyEntry; lang: Lang; stateExtra?: (fdi: string) => ReactNode; showStage?: boolean; className?: string }) {
   const { t } = useTranslation();
   const fdi = entry.fdi;
-  const text = (list: ToothJourneyEntry['findings']) => list.map((e) => (e.id === 'other' && e.note ? e.note : pick(e.path, lang))).join(', ');
+  const text = (list: ToothJourneyEntry['findings']) => list.map((e) => (e.id === 'other' && e.note ? e.note : pick(e.path, lang))).join(lang === 'ar' ? '، ' : ', ');
   const done = entry.steps.filter((s) => s.status === 'done').length;
   const row = 'flex items-start gap-2';
   const mark = 'mt-0.5 size-4 shrink-0 text-ink-3';
