@@ -1,13 +1,13 @@
 /**
  * What the pop-up of a tooth chart shows (the findings chart and the planning chart share it; ToothPopup.tsx is the pop-up itself): the
  * story of one tooth (found, planned, the steps about it, where it stands; its box keeps its rows while the dentist taps), a chip that repeats
- * the last choice, the choices for the selected teeth, the note field and the clear button (with, rarely, a quiet way back from an old "marked
+ * the last choice, the choices for the selected teeth (the note field of "Other" is part of them) and the clear button (with, rarely, a quiet way back from an old "marked
  * finished by hand"). A tooth is finished by its steps in the Treatment journey, never from here. The heading is the host's (it is the title of the sheet or of the popover):
  * `usePanelHeading` builds its words for one tooth ("Tooth 16 · upper right first molar"), for several teeth, or for a quick scope.
  * Several teeth: the choices apply to all of them (a tap applies to all, a tap on a held one takes it off all).
  * The panel holds no data: the chart tells it what the selected teeth hold (`held`) and what a tap means (`onToggle`).
  */
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Trash2 } from 'lucide-react';
 import type { ToothOptionTree } from '@casecapture/shared';
@@ -16,7 +16,7 @@ import { toothJourney, type ToothJourneyEntry } from '@/features/cases/toothJour
 import { undoHandFinished } from '@/features/cases/editor/journeyActions';
 import { useJourneyView } from '@/features/cases/useJourneyView';
 import { toast } from '@/ui/overlays';
-import { Button, Input, cx } from '@/ui/primitives';
+import { Button, cx } from '@/ui/primitives';
 import type { Lang } from '../schema';
 import { OptionPicker, type OptionPickerProps, type PickerSuggestion } from './OptionPicker';
 import { toothName, toothText, type NumberingSystem } from './numbering';
@@ -37,7 +37,7 @@ export interface ChartPanelProps {
   /** The option tree of the chart: the story names options with it. */
   tree: ToothOptionTree;
   /** What the picker offers (the chart's own option list, labels and pictures). */
-  picker: Omit<OptionPickerProps, 'held' | 'onToggle' | 'disabled' | 'lang' | 'usage' | 'teethCount' | 'suggestions'>;
+  picker: Omit<OptionPickerProps, 'held' | 'onToggle' | 'disabled' | 'lang' | 'usage' | 'teethCount' | 'suggestions' | 'note' | 'noteAsk'>;
   /** Planning chart: what the findings of the selected teeth suggest (the first screen of the picker shows it). */
   suggestions?: readonly PickerSuggestion[];
   /**
@@ -49,8 +49,11 @@ export interface ChartPanelProps {
   held: readonly string[];
   /** An option was tapped: the chart applies it to every selected tooth, or takes it off them all when all hold it. */
   onToggle: (id: string) => void;
-  /** The note of the one selected tooth (shown while it holds "other"). */
-  note?: { value: string; max: number; onChange: (text: string) => void };
+  /**
+   * The note of "Other" (shown by the picker under the held "Other" chip). `value` is the note the selected teeth that hold "other" share (empty when
+   * they differ: `mixed`); `onChange` writes the typed text onto every one of them.
+   */
+  note?: { value: string; max: number; mixed?: boolean; onChange: (text: string) => void };
   /** At least one selected tooth holds something. */
   canClear: boolean;
   /** Takes everything off the selected teeth, in one undoable update. */
@@ -94,6 +97,8 @@ export function ChartPanel({ kind, teeth, lang, tree, picker, suggestions, last,
   const { t } = useTranslation();
   const ns = kind === 'plan' ? 'toothPlan' : 'widgets.teeth';
   const one = teeth.length === 1 ? teeth[0]! : null;
+  /** "Same as last: Other" counts as choosing Other: the keyboard then goes into the note field the picker draws. */
+  const noteAsk = useRef(false);
   const many = teeth.length > 1;
   const usage = useUsage(kind === 'plan' ? 'plan' : 'findings');
   const key = teeth.join('|');
@@ -123,7 +128,10 @@ export function ChartPanel({ kind, teeth, lang, tree, picker, suggestions, last,
           type="button"
           data-same-as-last={repeat.id}
           aria-pressed={repeatOn}
-          onClick={() => onToggle(repeat.id)}
+          onClick={() => {
+            if (repeat.id === 'other' && note && !held.includes('other')) noteAsk.current = true;
+            onToggle(repeat.id);
+          }}
           className={cx(
             'flex min-h-11 items-center gap-2 self-start rounded-full border px-3 py-1 text-[13px] font-semibold outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-accent/50',
             repeatOn ? 'border-accent bg-accent-soft text-accent-text' : 'border-line bg-surface text-ink hover:bg-surface-2',
@@ -134,13 +142,20 @@ export function ChartPanel({ kind, teeth, lang, tree, picker, suggestions, last,
           {repeatOn && <Check className="size-4 shrink-0" aria-hidden />}
         </button>
       )}
-      <OptionPicker key={one ?? 'many'} {...picker} lang={lang} held={held} onToggle={onToggle} suggestions={suggestions} usage={usage} teethCount={teeth.length} scopeKey={key} columns="grid-cols-2" />
-      {one && note && held.includes('other') && (
-        <label className="flex flex-col gap-1 text-[13px] font-semibold text-ink-2">
-          {t(`${ns}.note`)}
-          <Input data-tooth-note="" value={note.value} maxLength={note.max} placeholder={t(`${ns}.notePh`)} onChange={(e) => note.onChange(e.target.value)} />
-        </label>
-      )}
+      <OptionPicker
+        key={one ?? 'many'}
+        {...picker}
+        lang={lang}
+        held={held}
+        onToggle={onToggle}
+        suggestions={suggestions}
+        usage={usage}
+        teethCount={teeth.length}
+        scopeKey={key}
+        columns="grid-cols-2"
+        note={note && { ...note, label: t(`${ns}.note`), placeholder: t(`${ns}.notePh`) }}
+        noteAsk={noteAsk}
+      />
       <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
         {byHand.length > 0 && (
           <Button variant="ghost" size="sm" data-undo-by-hand="" onClick={undoByHand} className="me-auto text-ink-3 pointer-coarse:min-h-11">

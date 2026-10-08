@@ -20,19 +20,27 @@
  * level; Escape first empties the search field. Escape on the first screen is left to the chart. Options the owner or the dentist retired are
  * hidden unless the tooth holds them. `data-picker-depth` is 0 on the first screen and the number of levels opened otherwise.
  *
+ * THE NOTE of the "Other" option sits right under the held "Other" chip (see NoteField.tsx), wherever that chip is. Choosing Other puts the keyboard in it.
+ * ADD YOUR OWN: a quiet button beside "Browse all by specialty" and a "My own" block at the end of the Other group open a small form level
+ * (OwnItemForm.tsx) that adds an item of the dentist to their own list (My templates > Tooth chart) and applies it to the selected teeth.
+ *
  * The picker holds no data: `held` is what EVERY target tooth holds (the one selected tooth, or all the selected teeth), and
  * `onToggle(id)` tells the chart which id was tapped (the chart decides between "set" and "clear" for its teeth).
  */
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, ChevronLeft, ChevronRight, LayoutGrid, Search, Sparkles, Star } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, LayoutGrid, Pencil, Plus, Search, Sparkles, Star, UserRound } from 'lucide-react';
 import { ancestorsOf, pathLabel, rootOf, segmentLabel, type ToothOption, type ToothOptionLabels, type ToothOptionSide } from '@casecapture/shared';
 import { Button, Input, cx } from '@/ui/primitives';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import type { Lang } from '../schema';
 import { BRIDGE, BRIDGE_PARTS, GROUPS, groupItems, groupOfRoot, groupOfSpecialty, orderedGroups, type GroupId, type GroupItem } from './groups';
+import { NoteField, focusAndReveal, type PickerNote } from './NoteField';
+import { OwnItemForm } from './OwnItemForm';
+import { useToothOptions } from './mine.store';
 import { indexOf } from './optionIds';
 import { buildSearchIndex, searchOptions } from './optionSearch';
+import { emptyDraft, draftOf, ownRootIds, retireOwnItem, saveOwnItem, type OwnDraft, type OwnProblem } from './ownItems';
 import { topUsed, type UsageCounts } from './usage';
 
 export const optionButton = (on: boolean, disabled?: boolean) =>
@@ -83,6 +91,10 @@ export interface OptionPickerProps {
   onDepthChange?: (depth: number) => void;
   /** Which teeth the picker shows: when it changes, what taps pinned is forgotten (a picker for other teeth starts afresh). */
   scopeKey?: string;
+  /** The note of the held "Other" option: its field is drawn right under that chip. Nothing = no field. */
+  note?: PickerNote;
+  /** Set to true by whoever is about to choose "Other" outside the picker (the "Same as last" chip), so the keyboard goes into the note field. */
+  noteAsk?: MutableRefObject<boolean>;
 }
 
 /** What the first screen showed when the first chip of b or c was tapped, and which options were tapped there since. */
@@ -95,7 +107,7 @@ interface Pin {
 }
 
 /** A level the picker has opened, and the selector of the control that opened it (to give the keyboard back there). */
-type Frame = { t: 'tiles' } | { t: 'group'; group: GroupId } | { t: 'bridge' } | { t: 'node'; id: string };
+type Frame = { t: 'tiles' } | { t: 'group'; group: GroupId } | { t: 'bridge' } | { t: 'node'; id: string } | { t: 'own'; id?: string };
 interface Entry {
   f: Frame;
   from?: string;
@@ -108,7 +120,7 @@ const RESULT_MAX = 8;
 
 const isInput = (el: EventTarget | null) => el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && el.isContentEditable);
 
-export function OptionPicker({ nodes, labels, lang, side, specialty, main, suggestions = [], usage = {}, teethCount = 1, held, disabled, onToggle, swatch, dataAttr, columns = 'grid-cols-2', onDepthChange, scopeKey = '' }: OptionPickerProps) {
+export function OptionPicker({ nodes, labels, lang, side, specialty, main, suggestions = [], usage = {}, teethCount = 1, held, disabled, onToggle: chartToggle, swatch, dataAttr, columns = 'grid-cols-2', onDepthChange, scopeKey = '', note, noteAsk }: OptionPickerProps) {
   const { t } = useTranslation();
   const uid = useId();
   const ns = side === 'plan' ? 'toothPlan' : 'widgets.teeth';
@@ -130,6 +142,22 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
   const pinned = (id: string) => !!pinNow?.ids.includes(id);
   /** What the first screen shows now (set while rendering it): the chips a first tap freezes. */
   const shown = useRef<Pick<Pin, 'suggest' | 'common' | 'used'>>({ suggest: [], common: [], used: [] });
+
+  // ---------------------------------------------------------------- the note of "Other", and the dentist's own items
+  const noteInput = useRef<HTMLInputElement>(null);
+  const ownAsk = useRef(false);
+  /** True while the dentist has just CHOSEN Other: the keyboard goes into its note field once the chip (and so the field) is there. */
+  const ask = noteAsk ?? ownAsk;
+  /** A new own item that waits for the tree to have it before it is put on the selected teeth (the chart reads the tree it was drawn with). */
+  const applyNext = useRef<string | null>(null);
+  const myList = useToothOptions((s) => s.mine);
+  const ownIds = useMemo(() => new Set(ownRootIds(myList, side)), [myList, side]);
+
+  /** A tap on an option. Choosing Other asks for the note: the keyboard goes into its field. */
+  const onToggle = (id: string) => {
+    if (id === 'other' && note && !held.includes('other')) ask.current = true;
+    chartToggle(id);
+  };
 
   const name = (id: string) => segmentLabel(nodes, labels, id, lang);
   const labelOf = (id: string) => index.get(id)?.label[lang] || index.get(id)?.label.en || name(id);
@@ -212,6 +240,23 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
     box.current?.focus({ preventScroll: true });
   }, [held]);
 
+  // Just chose Other: the keyboard goes into its note field, and the field is brought into view (see NoteField.tsx). Once per choice: if the field
+  // is not on this level (the dentist is deeper in Browse) the request is simply dropped.
+  useEffect(() => {
+    if (!ask.current) return;
+    ask.current = false;
+    if (noteInput.current && held.includes('other')) focusAndReveal(noteInput.current);
+  }, [held, ask]);
+
+  // A new own item goes onto the selected teeth as soon as the tree has it (the chart applies it with the tree it was drawn with).
+  useEffect(() => {
+    const id = applyNext.current;
+    if (!id || !index.has(id)) return;
+    applyNext.current = null;
+    if (!held.includes(id)) chartToggle(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the tree changes; `held` and `chartToggle` are those of this render
+  }, [index]);
+
   // ---------------------------------------------------------------- search
   const searchIndex = useMemo(() => buildSearchIndex(nodes, labels, (n) => !n.retired || held.some((h) => h === n.id || h.startsWith(`${n.id}.`))), [nodes, labels, held]);
   const results = useMemo(() => searchOptions(searchIndex, query, RESULT_MAX), [searchIndex, query]);
@@ -240,21 +285,38 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
   };
 
   // ---------------------------------------------------------------- chips
-  const leaf = (id: string, text: string, opts: { on: boolean; first?: boolean }) => (
-    <button
-      key={`${id}|${text}`}
-      type="button"
-      aria-pressed={opts.on}
-      disabled={disabled}
-      {...chipProps(id)}
-      {...(opts.first ? { 'data-level-first': '' } : {})}
-      onClick={() => onToggle(id)}
-      className={optionButton(opts.on, disabled)}
-    >
-      {swatch(id)}
-      <span className="min-w-0 leading-tight">{text}</span>
-    </button>
-  );
+  /**
+   * The chip of "Other" always sits in a fragment (held or not), so choosing it never remounts the chip that was tapped; while it is held, its
+   * note field is the very next thing, full width.
+   */
+  const withNote = (id: string, key: string, chip: ReactElement) =>
+    id === 'other' && note ? (
+      <Fragment key={key}>
+        {chip}
+        {holds('other') ? <NoteField note={note} inputRef={noteInput} /> : null}
+      </Fragment>
+    ) : (
+      chip
+    );
+
+  const leaf = (id: string, text: string, opts: { on: boolean; first?: boolean }) =>
+    withNote(
+      id,
+      `${id}|${text}`,
+      <button
+        key={`${id}|${text}`}
+        type="button"
+        aria-pressed={opts.on}
+        disabled={disabled}
+        {...chipProps(id)}
+        {...(opts.first ? { 'data-level-first': '' } : {})}
+        onClick={() => onToggle(id)}
+        className={optionButton(opts.on, disabled)}
+      >
+        {swatch(id)}
+        <span className="min-w-0 leading-tight">{text}</span>
+      </button>,
+    );
 
   /** A root or kind with kinds: a chip that opens the next level. `text` is another name for it (a bridge part). */
   const branch = (n: ToothOption, opts: { text?: string; first?: boolean } = {}) => {
@@ -327,7 +389,9 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
   /** A chip of the first screen: tapping it applies exactly this option, and tapping it again takes it off, in place. */
   const quickChip = (id: string, o: { text?: string; sub?: string } = {}) => {
     const on = holds(id);
-    return (
+    return withNote(
+      id,
+      id,
       <button key={id} type="button" aria-pressed={on} disabled={disabled} {...chipProps(id)} onClick={() => tapQuick(id)} className={optionButton(on, disabled)}>
         {swatch(id)}
         <span className="min-w-0 flex-1 leading-tight">
@@ -335,7 +399,7 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
           {o.sub && <span className="line-clamp-2 block text-[11.5px] font-medium text-ink-3">{o.sub}</span>}
         </span>
         {on && <Check className="size-4 shrink-0" aria-hidden />}
-      </button>
+      </button>,
     );
   };
   /** After the first tap on b or c their chips are the frozen ones; a chip that something else made the tooth hold goes to "On this tooth" as usual. */
@@ -350,8 +414,37 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
 
   const rootIds = useMemo(() => nodes.map((n) => n.id), [nodes]);
   const marked = groupOfSpecialty(specialty);
-  const groupName = (g: GroupId) => t(`toothOptions.groups.${g}`);
+  /** The dentist's own roots that may be offered, in the order they were made (the "My own" block of the Other group). */
+  const ownRoots = ownIds.size ? [...ownIds].map((id) => index.get(id)).filter((n): n is ToothOption => !!n && visibleRoot(n.id)) : [];
+  /** "Other" reads "My own and other" once the dentist has items of their own. */
+  const groupName = (g: GroupId) => t(g === 'other' && ownRoots.length ? 'toothOptions.groups.otherMine' : `toothOptions.groups.${g}`);
   const itemsOf = (g: GroupId) => groupItems(side, g, rootIds, visibleRoot);
+
+  /** Saves the form: a new item goes onto the selected teeth and the picker shows its first screen; a changed one goes back to the level it was opened from. */
+  const saveOwn = (draft: OwnDraft, editId?: string): OwnProblem | null => {
+    const r = saveOwnItem(side, draft, editId);
+    if (!r.ok) return r.problem;
+    if (editId) {
+      back();
+      return null;
+    }
+    applyNext.current = r.id;
+    refocus.current = '[data-add-own]';
+    setStack([]);
+    setQuery('');
+    onDepthChange?.(0);
+    return null;
+  };
+  const retireOwnFromForm = (id: string) => {
+    retireOwnItem(side, id);
+    back();
+  };
+  /** The quiet button that opens the form (first screen, and the end of the Other group). */
+  const addOwnButton = (cls?: string) => (
+    <Button variant="ghost" size="sm" data-add-own="" icon={<Plus className="size-4" aria-hidden />} onClick={() => open({ t: 'own' }, '[data-add-own]')} disabled={disabled} className={cx('min-h-11', cls)}>
+      {t('toothOptions.own.add')}
+    </Button>
+  );
 
   // ---------------------------------------------------------------- the search field and its results
   const searchField = (
@@ -511,9 +604,71 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
     );
   }
 
+  if (top?.t === 'own') {
+    const editing = top.id ? index.get(top.id) : undefined;
+    return level(
+      <>
+        {hint}
+        {head(t(editing ? 'toothOptions.own.editTitle' : 'toothOptions.own.title'), backToList)}
+        <OwnItemForm
+          key={top.id ?? 'new'}
+          side={side}
+          initial={editing ? draftOf(editing) : emptyDraft()}
+          editing={!!editing}
+          onSave={(draft) => saveOwn(draft, editing?.id)}
+          onCancel={() => back()}
+          onRetire={editing ? () => retireOwnFromForm(editing.id) : undefined}
+        />
+      </>,
+    );
+  }
+
   if (top?.t === 'group') {
     const g = top.group;
     const items = itemsOf(g);
+    if (g === 'other') {
+      // Other: "write a note" first, then the rest of the list, then the dentist's own items (each with a pencil) and the way to make another.
+      const rest = items.filter((i) => i.kind !== 'root' || (i.id !== 'other' && !ownIds.has(i.id)));
+      const hasNote = items.some((i) => i.kind === 'root' && i.id === 'other');
+      return level(
+        <>
+          {hint}
+          {head(
+            <span className="flex items-center gap-2">
+              <SpecialtyIcon id={GROUPS[g].icon} size="sm" />
+              {groupName(g)}
+            </span>,
+            t('toothOptions.backToSpecialties'),
+          )}
+          <div className={cx('grid gap-1.5', columns)} role="group" aria-label={t('toothOptions.itemsOf', { name: groupName(g) })}>
+            {hasNote && leaf('other', t('toothOptions.otherNote'), { on: holds('other') })}
+            {rest.map(itemChip)}
+          </div>
+          <section className="flex flex-col gap-1.5" data-block="own" aria-label={t('toothOptions.own.myOwn')}>
+            {heading(<UserRound className="size-4 text-accent-text" aria-hidden />, t('toothOptions.own.myOwn'))}
+            {ownRoots.map((n) => (
+              <div key={n.id} className="flex items-stretch gap-1.5">
+                <div className="min-w-0 flex-1">{optionAt(n.id)}</div>
+                {!n.retired && (
+                  <button
+                    type="button"
+                    data-own-edit={n.id}
+                    disabled={disabled}
+                    aria-label={t('toothOptions.own.edit', { name: labelOf(n.id) })}
+                    title={t('toothOptions.own.edit', { name: labelOf(n.id) })}
+                    onClick={() => open({ t: 'own', id: n.id }, `[data-own-edit="${n.id}"]`)}
+                    className="grid min-h-11 w-11 shrink-0 place-items-center rounded-lg border border-line bg-surface text-ink-2 outline-none transition-colors hover:bg-surface-2 focus-visible:ring-[3px] focus-visible:ring-accent/50 disabled:opacity-45"
+                  >
+                    <Pencil className="size-4" aria-hidden />
+                  </button>
+                )}
+              </div>
+            ))}
+            {addOwnButton('self-start')}
+          </section>
+        </>,
+      );
+    }
     return level(
       <>
         {hint}
@@ -646,7 +801,9 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
         {heldNow.map((id) => {
           const text = pathLabel(nodes, labels, id, lang);
           const orphan = !index.has(id);
-          return (
+          return withNote(
+            id,
+            id,
             <button
               key={id}
               type="button"
@@ -660,7 +817,7 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
               {swatch(id)}
               <span className="min-w-0 flex-1 leading-tight">{text}</span>
               <Check className="size-4 shrink-0" aria-hidden />
-            </button>
+            </button>,
           );
         })}
       </div>
@@ -682,9 +839,12 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
       <div data-search-slot="" className={cx(query && 'order-first')}>
         {searchField}
       </div>
-      <Button variant="ghost" size="sm" data-browse="" icon={<LayoutGrid className="size-4" aria-hidden />} onClick={() => open({ t: 'tiles' }, '[data-browse]')} disabled={disabled} className="min-h-11 self-start">
-        {t('toothOptions.browse')}
-      </Button>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <Button variant="ghost" size="sm" data-browse="" icon={<LayoutGrid className="size-4" aria-hidden />} onClick={() => open({ t: 'tiles' }, '[data-browse]')} disabled={disabled} className="min-h-11">
+          {t('toothOptions.browse')}
+        </Button>
+        {addOwnButton()}
+      </div>
     </div>
   );
 }
