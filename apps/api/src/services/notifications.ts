@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, lte } from 'drizzle-orm';
 import type { NotificationDto, NotificationType } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
 import { notifications } from '../db/schema.js';
@@ -58,6 +58,16 @@ export async function markNotificationsRead(conn: Db, userId: string, ids: strin
     .update(notifications)
     .set({ readAt: new Date(now) })
     .where(and(eq(notifications.userId, userId), inArray(notifications.id, ids), isNull(notifications.readAt)))
+    .returning({ id: notifications.id });
+  return updated.length;
+}
+
+/** Mark every unread notice of the user created at or before `upTo` (ms) as read, in one statement. Returns how many changed. */
+export async function markAllNotificationsRead(conn: Db, userId: string, upTo: number, now: number): Promise<number> {
+  const updated = await conn
+    .update(notifications)
+    .set({ readAt: new Date(now) })
+    .where(and(eq(notifications.userId, userId), isNull(notifications.readAt), lte(notifications.createdAt, new Date(upTo))))
     .returning({ id: notifications.id });
   return updated.length;
 }

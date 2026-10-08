@@ -95,6 +95,16 @@ describe('other schemas', () => {
     expect(markNotificationsReadSchema.safeParse({ ids: ['5b0d3b0e-6f0a-4c1d-9a55-0f3c3f0e9a11'] }).success).toBe(true);
   });
 
+  it('mark-read also takes { all: true } with an optional ISO upTo, and nothing mixed', () => {
+    expect(markNotificationsReadSchema.safeParse({ all: true }).success).toBe(true);
+    expect(markNotificationsReadSchema.safeParse({ all: true, upTo: '2026-10-08T10:00:00.000Z' }).success).toBe(true);
+    expect(markNotificationsReadSchema.safeParse({ all: false }).success).toBe(false);
+    expect(markNotificationsReadSchema.safeParse({ all: true, upTo: 'yesterday' }).success).toBe(false);
+    expect(markNotificationsReadSchema.safeParse({ all: true, ids: ['5b0d3b0e-6f0a-4c1d-9a55-0f3c3f0e9a11'] }).success).toBe(false);
+    expect(markNotificationsReadSchema.safeParse({ upTo: '2026-10-08T10:00:00.000Z' }).success).toBe(false);
+    expect(markNotificationsReadSchema.safeParse({}).success).toBe(false);
+  });
+
   it('plan features are strict', () => {
     const ok = { formats: ['pptx'], watermark: false, branding: true, driveBackup: false, templates: true, maxDevices: 2, prioritySupport: false };
     expect(planFeaturesSchema.safeParse(ok).success).toBe(true);

@@ -132,10 +132,19 @@ export const rejectRequestSchema = z.strictObject({
 });
 export type RejectRequestInput = z.infer<typeof rejectRequestSchema>;
 
-/** Body of POST /v1/notifications/read. */
-export const markNotificationsReadSchema = z.strictObject({
-  ids: z.array(z.uuid('id_invalid')).min(1, 'ids_invalid').max(100, 'ids_invalid'),
-});
+/**
+ * Body of POST /v1/notifications/read: either the exact ids to mark (1-100, the original form), or `all: true` to mark
+ * every unread notice of the user created at or before `upTo` (default: now), however many there are.
+ */
+export const markNotificationsReadSchema = z.union([
+  z.strictObject({
+    ids: z.array(z.uuid('id_invalid')).min(1, 'ids_invalid').max(100, 'ids_invalid'),
+  }),
+  z.strictObject({
+    all: z.literal(true),
+    upTo: z.iso.datetime({ message: 'up_to_invalid' }).optional(),
+  }),
+]);
 export type MarkNotificationsReadInput = z.infer<typeof markNotificationsReadSchema>;
 
 // ---------------------------------------------------------------- plan features

@@ -31,6 +31,8 @@ export const billingApi = {
   receipt: (receiptUrl: string) => authedBlob(apiPath(receiptUrl)),
   notifications: () => authedCall<{ notifications: NotificationDto[]; unreadCount: number }>('GET', '/notifications'),
   markRead: (ids: string[]) => authedCall<{ marked: number }>('POST', '/notifications/read', { ids }),
+  /** Every unread notice created at or before `upTo` (ISO), however many the device holds. One request. */
+  markAllRead: (upTo: string) => authedCall<{ marked: number }>('POST', '/notifications/read', { all: true, upTo }),
 };
 
 export type BillingApi = typeof billingApi;
