@@ -2,10 +2,11 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LicenceClaims } from '@casecapture/shared';
+import { DEFAULT_GLOBAL_FEATURES, type LicenceClaims } from '@casecapture/shared';
 import i18n from '@/i18n';
 import { DEFAULT_SETTINGS, useSettings } from '@/app/stores';
 import { useSession } from '@/features/auth/session';
+import { useAppConfig } from '@/features/appconfig/store';
 import { closeUserDb, deleteUserDb, openUserDb } from '@/storage/db';
 import SettingsPage from './SettingsPage';
 
@@ -144,5 +145,47 @@ describe('Settings > Profile & branding: "Made with CaseCapture" in my files', (
     useSession.setState({ licence: licenceOf('pro-monthly') });
     await mountProfile();
     expect(sw().className).toContain('pointer-coarse:after:-inset-[10px]');
+  });
+});
+
+describe('Settings > Profile: "E-mail me about shared cases"', () => {
+  const teamsSwitch = () => host!.querySelector('#profile-team-emails') as HTMLButtonElement | null;
+  const setTeams = (on: boolean) => {
+    const g = { ...DEFAULT_GLOBAL_FEATURES, teams: on };
+    useAppConfig.setState({ config: { globalFeatures: g } as never });
+    useSession.setState({ licence: { ...licenceOf('pro-monthly'), globalFeatures: g } as never });
+  };
+  afterEach(() => useAppConfig.setState({ config: null }));
+
+  it('is not there while the owner\'s team switch is off', async () => {
+    setTeams(false);
+    await mountProfile();
+    expect(teamsSwitch()).toBeNull();
+    expect(text()).not.toContain('E-mail me about shared cases');
+  });
+
+  it('is on by default, says when it e-mails, and turning it off and on writes the setting', async () => {
+    setTeams(true);
+    await mountProfile();
+    expect(teamsSwitch()!.getAttribute('role')).toBe('switch');
+    expect(teamsSwitch()!.getAttribute('aria-checked')).toBe('true');
+    expect(text()).toContain('E-mail me about shared cases');
+    expect(text()).toContain('When it is your turn or a colleague adds you. At most one e-mail per case a day.');
+    await click(teamsSwitch()!);
+    expect(useSettings.getState().teamEmails).toBe(false);
+    expect(teamsSwitch()!.getAttribute('aria-checked')).toBe('false');
+    await click(teamsSwitch()!);
+    expect(useSettings.getState().teamEmails).toBe(true);
+  });
+
+  it('shows a saved "off" and reads in Arabic', async () => {
+    setTeams(true);
+    useSettings.setState({ teamEmails: false });
+    await i18n.changeLanguage('ar');
+    document.documentElement.dir = 'rtl';
+    await mountProfile();
+    expect(teamsSwitch()!.getAttribute('aria-checked')).toBe('false');
+    expect(text()).toContain('راسلني بالبريد عن الحالات المشتركة');
+    expect(text()).toContain('بريد واحد على الأكثر لكل حالة في اليوم');
   });
 });

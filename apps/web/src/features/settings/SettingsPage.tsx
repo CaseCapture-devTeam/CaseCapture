@@ -282,6 +282,21 @@ function MadeWithSwitch() {
 }
 
 /**
+ * "E-mail me about shared cases": the server's e-mails about team cases (it is your turn, a colleague added you). On by default; follows the account as the synced
+ * preference `teamEmails`. Shown only while the owner's team switch is on.
+ */
+function TeamEmailsSwitch() {
+  const { t } = useTranslation();
+  const on = useSettings((s) => s.teamEmails);
+  return (
+    <div className="flex flex-col gap-1.5" data-testid="settings-team-emails">
+      <Switch id="profile-team-emails" checked={on} onChange={(v) => useSettings.getState().patch({ teamEmails: v })} label={t('team.net.settings.emails')} />
+      <p className="text-[12.5px] leading-snug text-ink-3">{t('team.net.settings.emailsHint')}</p>
+    </div>
+  );
+}
+
+/**
  * The clinic's WhatsApp number, used by the patient page's "I have a question" button. What is typed is kept as typed while the dentist writes (a
  * number is cleaned in the middle of typing would jump under the cursor) and is tidied when the box is left: Arabic digits, spaces and dashes go, an
  * Egyptian mobile number gets its +20. A number from another country is never refused.
@@ -316,6 +331,7 @@ function WhatsAppField() {
 function ProfileTab() {
   const { t, i18n } = useTranslation();
   const settings = useSettings();
+  const teamsOn = useGlobalFeatures().teams;
   const { mode, setMode } = useTheme();
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -367,6 +383,7 @@ function ProfileTab() {
             </div>
           </Field>
           <MadeWithSwitch />
+          {teamsOn && <TeamEmailsSwitch />}
         </div>
       </Card>
 

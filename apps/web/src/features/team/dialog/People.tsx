@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Copy, Link2, Trash2, UserPlus } from 'lucide-react';
+import { Copy, Link2, Mail, Trash2, UserPlus } from 'lucide-react';
+import type { TeamEmailInviteDto } from '@casecapture/shared';
 import { getSpecialty } from '@/app/stores';
 import { Avatar } from '@/features/support/parts';
 import { formatDate } from '@/features/billing/logic';
@@ -86,6 +87,8 @@ export function MemberList({
   onRole,
   onStages,
   onRemove,
+  emailInvites,
+  onCancelEmail,
 }: {
   members: Loadable<TeamMember[]>;
   reload: () => void;
@@ -95,6 +98,9 @@ export function MemberList({
   /** Saves the stages a colleague owns; true when it worked. */
   onStages: (m: TeamMember, stageIds: string[]) => Promise<boolean>;
   onRemove: (m: TeamMember) => void;
+  /** Round 7: the invitations by e-mail that still wait (shown as rows under the colleagues, each with "Cancel invitation"). */
+  emailInvites?: Loadable<TeamEmailInviteDto[]>;
+  onCancelEmail?: (i: TeamEmailInviteDto) => void;
 }) {
   const { t, i18n } = useTranslation();
   const ar = i18n.language === 'ar';
@@ -151,6 +157,26 @@ export function MemberList({
           </ul>
         )}
       </ListShell>
+      {Array.isArray(emailInvites) && emailInvites.length > 0 && (
+        <ul className="flex flex-col divide-y divide-line border-t border-line" data-testid="team-email-invites">
+          {emailInvites.map((i) => (
+            <li key={i.id} className="flex min-h-14 items-center gap-3 py-2" data-email-invite={i.id}>
+              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface-2 text-ink-3">
+                <Mail className="size-4" aria-hidden />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div dir="ltr" className="truncate text-start text-[14px] font-semibold text-ink">
+                  {i.email}
+                </div>
+                <div className="text-[12.5px] text-ink-3">{t('team.net.email.rowLine')}</div>
+              </div>
+              <Button size="sm" variant="ghost" className="text-danger hover:text-danger" aria-label={t('team.net.email.cancelFor', { email: i.email, interpolation: { escapeValue: false } })} onClick={() => onCancelEmail?.(i)}>
+                {t('team.net.email.cancel')}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

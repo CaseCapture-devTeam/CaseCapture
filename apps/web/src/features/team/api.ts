@@ -33,6 +33,12 @@ import {
   type PutTeamBoxesResponse,
   type PutTeamDeviceBody,
   type TeamBoxIn,
+  type TeamEmailInviteBody,
+  type TeamEmailInviteResponse,
+  type TeamSuggestionBody,
+  type TeamSuggestionResponse,
+  type TeamTurnBody,
+  type TeamTurnResponse,
   type TeamCaseDto,
   type TeamDevicePublic,
   type TeamInviteDto,
@@ -112,6 +118,16 @@ export interface TeamApi {
    * sign-in and sign-up calls the only call that carries the password (in the body, never in an address or a header).
    */
   checkPassword(password: string): Promise<void>;
+  /** Round 7 (an active member or the lead): "it is their turn" for these colleagues. Resolves how many were notified (the ones told lately are not counted). */
+  turn(id: string, userIds: string[]): Promise<number>;
+  /** Round 7 (a member, not the lead): suggest a colleague, by account or by e-mail. Resolves the suggestion's id. 409 `team_suggestion_exists`, 429 `team_suggestions_full`. */
+  suggest(id: string, target: TeamSuggestionBody): Promise<string>;
+  /** Round 7 (lead): decline a colleague's suggestion. Idempotent. */
+  declineSuggestion(id: string, suggestionId: string): Promise<void>;
+  /** Round 7 (lead): invite a dentist by e-mail. The answer is ALWAYS "sent" (nobody learns whether the address has an account). 429 `team_email_invites_full` / `team_email_invite_daily`. */
+  inviteByEmail(id: string, body: TeamEmailInviteBody): Promise<void>;
+  /** Round 7 (lead): cancel an invitation by e-mail. Idempotent. */
+  revokeEmailInvite(id: string, inviteId: string): Promise<void>;
 }
 
 const gone = (): ApiError => new ApiError(404, TEAM_ERROR.caseGone);
@@ -124,6 +140,11 @@ const caseId = (id: string): string => {
 };
 const inviteId = (id: string): string => {
   if (!TEAM_CASE_ID_RE.test(id)) throw goneInvite();
+  return id;
+};
+/** A suggestion or an e-mail invitation is named by a UUID; anything else never reaches a path. */
+const uuid = (id: string): string => {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw gone();
   return id;
 };
 const member = (userId: string): string => {
@@ -274,6 +295,30 @@ export const teamApi: TeamApi = {
 
   async checkPassword(password) {
     await authedCall<unknown>('POST', '/me/password-check', { password });
+  },
+
+  async turn(id, userIds) {
+    const body: TeamTurnBody = { userIds };
+    const res = await call<TeamTurnResponse>('POST', `/team-cases/${caseId(id)}/turn`, body);
+    return typeof res?.notified === 'number' ? res.notified : 0;
+  },
+
+  async suggest(id, target) {
+    const res = await call<TeamSuggestionResponse>('POST', `/team-cases/${caseId(id)}/suggestions`, target);
+    if (typeof res?.id !== 'string') throw new ApiError(502, 'invalid_response');
+    return res.id;
+  },
+
+  async declineSuggestion(id, suggestionId) {
+    await call<unknown>('POST', `/team-cases/${caseId(id)}/suggestions/${uuid(suggestionId)}/decline`);
+  },
+
+  async inviteByEmail(id, body) {
+    await call<TeamEmailInviteResponse>('POST', `/team-cases/${caseId(id)}/email-invites`, body);
+  },
+
+  async revokeEmailInvite(id, inviteId) {
+    await call<unknown>('DELETE', `/team-cases/${caseId(id)}/email-invites/${uuid(inviteId)}`);
   },
 };
 

@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 import { localDayKey } from '@/features/support/logic';
 import { mergeJournals, type TeamView } from './journal';
+import { mentionsViewer } from './mentions';
 import { bold, plain } from './page/rich';
 import type { SharedCase } from './store';
 
@@ -71,6 +72,7 @@ export function activityFeed(view: TeamView, c: Pick<SharedCase, 'journals' | 'b
   const planName = (rowId: string): string => c.body.plan.find((r) => r.id === rowId)?.label || t('team.proposal.thisRow');
   const known = (stageId: string): string | undefined => (stages.has(stageId) ? stageId : undefined);
   const who = (userId: string, name: string): string => (userId === viewerId ? '' : plain(name));
+  const viewerMember = view.members.find((m) => m.userId === viewerId);
 
   const drafts: Draft[] = [];
   let lastPhoto: Draft | null = null;
@@ -94,6 +96,11 @@ export function activityFeed(view: TeamView, c: Pick<SharedCase, 'journals' | 'b
         break;
       }
       case 'comment':
+        // Round 7: a comment that @mentions the viewer reads "... mentioned you in ..." (the viewer's own comment never does).
+        if (!mine && viewerMember && mentionsViewer(e.text, viewerMember)) {
+          push({ ...base, kind: 'comment', stageId: known(e.stageId), build: () => t('team.net.mention.activity', { who: name, where: bold(stageName(e.stageId)), text: excerpt(e.text) }) as string });
+          break;
+        }
         push({ ...base, kind: 'comment', stageId: known(e.stageId), build: () => say('comment', { where: bold(stageName(e.stageId)), text: excerpt(e.text) }) });
         break;
       case 'proposal': {

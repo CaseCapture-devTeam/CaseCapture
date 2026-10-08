@@ -75,6 +75,10 @@ export function tapStep(t: TFunction, stageId: string, text: string): void {
   const reason = finishedBy(before, viewBefore, after, view, stageId);
   if (reason.kind !== 'step' || (step?.status === 'done' && after.patientPage)) usePagePrompt.getState().arm(after.id, reason);
   if (!wasComplete && view.complete && after.status !== 'completed') void askToComplete(t, after.id);
+  // A shared case: when this tap finished the stage, the colleagues who are next hear that it is their turn (quiet, once per stage; see team/lead/turn.ts).
+  if (after.team && viewBefore.stages.find((s) => s.id === stageId)?.state !== 'done' && stage?.state === 'done') {
+    void import('@/features/team/lead/turn').then((m) => m.notifyLeadStageDone(after.id, stageId)).catch(() => undefined);
+  }
 }
 
 /** What this tap finished: teeth that were not finished and now are (the first, and how many), else a stage that now is done, else just a step. */

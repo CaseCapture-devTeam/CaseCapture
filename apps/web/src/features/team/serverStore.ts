@@ -1,4 +1,18 @@
-import { TEAM_BLOB_MAX_BYTES, TEAM_ENTRY_DATA_MAX, TEAM_ERROR, TEAM_PHOTOS_MAX, TEAM_PHOTO_PX, TEAM_PHOTO_QUALITY, type TeamBoxIn, type TeamCaseDto, type TeamInviteDto } from '@casecapture/shared';
+import {
+  TEAM_BLOB_MAX_BYTES,
+  TEAM_ENTRY_DATA_MAX,
+  TEAM_ERROR,
+  TEAM_MENTIONS_MAX,
+  TEAM_PHOTOS_MAX,
+  TEAM_PHOTO_PX,
+  TEAM_PHOTO_QUALITY,
+  TEAM_STAGE_ID_RE,
+  TEAM_TURN_MAX_RECIPIENTS,
+  type TeamBoxIn,
+  type TeamCaseDto,
+  type TeamEmailInviteDto,
+  type TeamInviteDto,
+} from '@casecapture/shared';
 import { getSpecialty } from '@/app/stores';
 import type { CaseRecord } from '@/domain/types';
 import { listPhotos } from '@/features/cases/repo';
@@ -25,9 +39,11 @@ import {
   TeamInviteError,
   TeamLocked,
   TeamNotFound,
+  TeamSuggestError,
   inviteUrl,
   summarize,
   type DentistInvite,
+  type EmailInvite,
   type Invite,
   type InviteOptions,
   type InvitePreview,
@@ -312,6 +328,9 @@ export class ServerTeamStore implements TeamStore {
       allowExport: pulled.dto.allowExport,
       showPatient: body.showPatient,
       endsAt: pulled.dto.endsAt,
+      ...(pulled.suggestions ? { suggestions: pulled.suggestions } : {}),
+      ...(pulled.mySuggestions ? { mySuggestions: pulled.mySuggestions } : {}),
+      ...(pulled.emailInvites ? { emailInvites: pulled.emailInvites } : {}),
     };
     const now = this.now();
     // What is new is counted from the visit before this one; once the viewer has opened the case nothing in it is new any more.
@@ -455,7 +474,7 @@ export class ServerTeamStore implements TeamStore {
 
   /* ------------------------------ writing ------------------------------ */
 
-  async append(id: string, entry: JournalEntry): Promise<void> {
+  async append(id: string, entry: JournalEntry, extra?: { mentions?: string[] }): Promise<void> {
     if (entry.by.userId !== this.viewer.userId) throw new Error('A member writes only their own journal.');
     const kind = kindOfEntry(entry);
     // Joins and removals are not written by anybody: the server's roster says them.
@@ -473,7 +492,10 @@ export class ServerTeamStore implements TeamStore {
     // Only the entry's own fields are sealed, and its author is `{ userId, name }` and nothing else: the server's login says who wrote it, not this.
     const data = await sealJsonText({ ...entry, by: { userId: entry.by.userId, name: entry.by.name } }, key);
     if (data.length > TEAM_ENTRY_DATA_MAX) throw new Error('team_entry_too_large');
-    await enqueue({ id: entry.id, teamCaseId: id, kind, data, at: entry.at });
+    // A comment's @mentions go beside the ciphertext as plain account ids (never the words): at most five, no repeats, never the writer.
+    const mentions = entry.type === 'comment' ? [...new Set((extra?.mentions ?? []).filter((x) => typeof x === 'string' && x !== this.viewer.userId))].slice(0, TEAM_MENTIONS_MAX) : [];
+    const stageId = entry.type === 'comment' && TEAM_STAGE_ID_RE.test(entry.stageId) ? entry.stageId : undefined;
+    await enqueue({ id: entry.id, teamCaseId: id, kind, data, at: entry.at, ...(mentions.length ? { mentions, ...(stageId ? { stageId } : {}) } : {}) });
     // Counted once, here (never again when a waiting entry is sent later). A tick is not one of the counted actions; neither is anything written text.
     const counted = { comment: 'team_comment', proposal: 'team_suggest', proposal_decision: 'team_decide', photo_added: 'team_photo' } as const;
     if (entry.type in counted) void trackFeature(counted[entry.type as keyof typeof counted]);
@@ -594,7 +616,7 @@ export class ServerTeamStore implements TeamStore {
           /* a lock that is not valid is left out: that device stays "waiting" */
         }
       }
-      const dto = await this.api.addMember(led.teamId, { userId: opts.userId, role: opts.role, ...(grant ? { stageGrant: grant } : {}), boxes });
+      const dto = await this.api.addMember(led.teamId, { userId: opts.userId, role: opts.role, ...(grant ? { stageGrant: grant } : {}), boxes, ...(opts.suggestionId ? { suggestionId: opts.suggestionId } : {}) });
       void trackFeature('team_invite', led.c.specialty);
       nudgeTeam();
       const member: TeamMember = {
@@ -610,6 +632,65 @@ export class ServerTeamStore implements TeamStore {
     } catch (e) {
       throw inviteErrorOf(e);
     }
+  }
+
+  async inviteByEmail(caseId: string, opts: EmailInvite): Promise<void> {
+    const led = await this.ledTeam(caseId);
+    if (!led) throw new TeamNotFound(caseId);
+    const stageIds = opts.role === 'contributor' ? [...new Set(opts.stageIds)].slice(0, 60) : [];
+    // Only the stages the colleague owns travel, sealed with the case key (the server cannot read them). No key and no case words go with the e-mail address.
+    const grant = stageIds.length ? await sealJsonText({ stageIds }, led.key) : undefined;
+    try {
+      await this.api.inviteByEmail(led.teamId, { email: opts.email.trim().toLowerCase(), role: opts.role, ...(grant ? { stageGrant: grant } : {}), ...(opts.suggestionId ? { suggestionId: opts.suggestionId } : {}) });
+    } catch (e) {
+      throw emailInviteErrorOf(e);
+    }
+    void trackFeature('team_invite', led.c.specialty);
+    nudgeTeam();
+  }
+
+  async listEmailInvites(caseId: string): Promise<TeamEmailInviteDto[]> {
+    const led = await this.ledTeam(caseId);
+    if (!led) return [];
+    const res = await this.api.open(led.teamId, Number.MAX_SAFE_INTEGER);
+    return res.emailInvites ?? [];
+  }
+
+  async revokeEmailInvite(caseId: string, inviteId: string): Promise<void> {
+    const led = await this.ledTeam(caseId);
+    if (!led) return;
+    await this.api.revokeEmailInvite(led.teamId, inviteId);
+    nudgeTeam();
+  }
+
+  async turn(id: string, userIds: string[]): Promise<boolean> {
+    if (!userIds.length) return false;
+    try {
+      await this.api.turn(id, userIds.slice(0, TEAM_TURN_MAX_RECIPIENTS));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async suggest(id: string, target: { userId: string } | { email: string }): Promise<string> {
+    try {
+      const sid = await this.api.suggest(id, 'email' in target ? { email: target.email.trim().toLowerCase() } : { userId: target.userId });
+      nudgeTeam();
+      return sid;
+    } catch (e) {
+      if (isApiError(e)) {
+        if (e.code === TEAM_ERROR.suggestionExists) throw new TeamSuggestError('exists');
+        if (e.code === TEAM_ERROR.suggestionsFull) throw new TeamSuggestError('full');
+        if (e.status === 0 || e.code === 'offline') throw new TeamSuggestError('offline');
+      }
+      throw new TeamSuggestError('error');
+    }
+  }
+
+  async declineSuggestion(id: string, suggestionId: string): Promise<void> {
+    await this.api.declineSuggestion(id, suggestionId);
+    nudgeTeam();
   }
 
   private inviteOf(dto: TeamInviteDto, keyText: string, forUser?: { userId: string; name: string }): Invite {
@@ -721,6 +802,19 @@ function inviteErrorOf(e: unknown): Error {
     if (e.code === TEAM_ERROR.caseGone) return new TeamNotFound('case');
   }
   return new TeamInviteError(isApiError(e) && (e.status === 0 || e.code === 'offline') ? 'offline' : 'error');
+}
+
+/** What went wrong inviting by e-mail, as the screen words it. */
+function emailInviteErrorOf(e: unknown): Error {
+  if (e instanceof TeamNotFound || e instanceof TeamInviteError) return e;
+  if (isApiError(e)) {
+    if (e.code === TEAM_ERROR.emailInvitesFull) return new TeamInviteError('email_full');
+    if (e.code === TEAM_ERROR.emailInviteDaily) return new TeamInviteError('email_daily');
+    if (e.code === TEAM_ERROR.full) return new TeamInviteError('full');
+    if (e.code === TEAM_ERROR.caseGone) return new TeamNotFound('case');
+    if (e.status === 0 || e.code === 'offline') return new TeamInviteError('offline');
+  }
+  return new TeamInviteError('error');
 }
 
 /** The lead's own tick, applied to the real case (what `teamView` would fold: done / skipped set the mark, planned clears it). */

@@ -142,6 +142,9 @@ export interface TeamOutboxRow {
   at?: number;
   attempts?: number;
   lastError?: string | null;
+  /** Round 7: the account ids a comment mentions (plain ids, no words) and the stage it belongs to, sent beside the sealed data so the server can write the bell notices. */
+  mentions?: string[];
+  stageId?: string;
 }
 
 export class CaseCaptureDB extends Dexie {

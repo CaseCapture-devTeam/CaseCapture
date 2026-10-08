@@ -71,6 +71,11 @@ export interface CommentEntry extends EntryBase {
   type: 'comment';
   stageId: string;
   text: string;
+  /**
+   * A DRAFT may carry the account ids the comment mentions; `useSharedCase.write` takes them off before the entry is made. They are never part of a stored or
+   * sealed entry (`parseEntry` does not read them): the server learns them only as plain ids beside the ciphertext.
+   */
+  mentions?: string[];
 }
 export interface ProposalEntry extends EntryBase {
   type: 'proposal';

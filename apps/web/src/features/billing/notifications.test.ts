@@ -179,13 +179,13 @@ describe('a team case notice', () => {
   const say = (lang: 'en' | 'ar', type: SharedType, data: Record<string, unknown>) => notificationText({ type, data }, noT, lang);
 
   it('words the round-7 notices (your turn, a mention, a suggested colleague), in both languages', () => {
-    expect(say('en', 'shared_turn', { teamCaseId: ID, fromName: 'Mona' }).title).toBe('It is your turn on a shared case.');
-    expect(say('ar', 'shared_turn', { teamCaseId: ID, fromName: 'منى' }).title).toBe('حان دورك في حالة مشتركة.');
-    expect(say('en', 'shared_mention', { teamCaseId: ID, fromName: 'Mona', stageId: 'p:1' }).title).toBe('Dr Mona mentioned you.');
-    expect(say('ar', 'shared_mention', { teamCaseId: ID, fromName: 'منى' }).title).toBe('ذكرك د. منى.');
-    expect(say('en', 'shared_suggested', { teamCaseId: ID, fromName: 'Mona' }).title).toBe('Dr Mona suggests adding a colleague.');
-    expect(say('ar', 'shared_suggested', { teamCaseId: ID, fromName: 'منى' }).title).toBe('يقترح د. منى إضافة زميل.');
-    expect(say('en', 'shared_mention', {}).title).toBe('A colleague mentioned you.');
+    expect(say('en', 'shared_turn', { teamCaseId: ID, fromName: 'Mona' }).title).toBe("It's your turn. Dr Mona finished a stage on a shared case.");
+    expect(say('ar', 'shared_turn', { teamCaseId: ID, fromName: 'منى' }).title).toBe('حان دورك. د. منى أنهى مرحلة في حالة مشتركة.');
+    expect(say('en', 'shared_mention', { teamCaseId: ID, fromName: 'Mona', stageId: 'p:1' }).title).toBe('Dr Mona mentioned you in a comment.');
+    expect(say('ar', 'shared_mention', { teamCaseId: ID, fromName: 'منى' }).title).toBe('أشار إليك د. منى في تعليق.');
+    expect(say('en', 'shared_suggested', { teamCaseId: ID, fromName: 'Mona' }).title).toBe('Dr Mona suggests adding a colleague to your case.');
+    expect(say('ar', 'shared_suggested', { teamCaseId: ID, fromName: 'منى' }).title).toBe('يقترح د. منى إضافة زميل إلى حالتك.');
+    expect(say('en', 'shared_mention', {}).title).toBe('A colleague mentioned you in a comment.');
   });
 
   it('words an invitation, in both languages, with and without a name', () => {
