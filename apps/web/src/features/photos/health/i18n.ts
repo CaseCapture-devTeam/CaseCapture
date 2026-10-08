@@ -1,0 +1,33 @@
+/** Texts of picture health (English and Arabic), merged into the app's translations as `photoHealth.*`. */
+
+const en = {
+  banner: {
+    title: 'This device cannot open your pictures right now',
+    body: 'Your cases and pictures are safe. Close CaseCapture completely and open it again. If the pictures are still missing, restart this device.',
+    check: 'Check again',
+    checking: 'Checking…',
+    refreshing: 'Refreshing to bring your pictures back…',
+  },
+  back: 'Your pictures are back.',
+  deleteBlocked: 'Pictures cannot be opened on this device right now, so nothing can be deleted safely. Try again in a moment.',
+  undoUnreadable: 'The photo could not be brought back, because pictures cannot be opened on this device right now.',
+  undoFailed: 'The photo could not be brought back. Something went wrong.',
+  exportBlocked: 'Pictures cannot be opened on this device right now. Nothing was charged. Close CaseCapture and open it again, then export.',
+};
+
+const ar = {
+  banner: {
+    title: 'لا يستطيع هذا الجهاز فتح صورك الآن',
+    body: 'حالاتك وصورك بأمان. أغلق CaseCapture تمامًا ثم افتحه من جديد. وإن بقيت الصور غائبة، فأعد تشغيل هذا الجهاز.',
+    check: 'تحقق مرة أخرى',
+    checking: 'جارٍ التحقق…',
+    refreshing: 'جارٍ التحديث لإعادة صورك…',
+  },
+  back: 'عادت صورك.',
+  deleteBlocked: 'لا يمكن فتح الصور على هذا الجهاز الآن، لذلك لا يمكن الحذف بأمان. حاول مرة أخرى بعد قليل.',
+  undoUnreadable: 'تعذّر إرجاع الصورة لأنه لا يمكن فتح الصور على هذا الجهاز الآن.',
+  undoFailed: 'تعذّر إرجاع الصورة. حدث خطأ ما.',
+  exportBlocked: 'لا يمكن فتح الصور على هذا الجهاز الآن. لم يتم خصم أي شيء. أغلق CaseCapture وافتحه من جديد ثم صدّر.',
+};
+
+export const photoHealthI18n = { en, ar };

@@ -9,7 +9,7 @@ import { Button, cx } from '@/ui/primitives';
 import { canSnooze, refreshApp, setCurrentPath, useAppUpdate } from './appUpdate';
 
 /** The signed-in pages that have the phone tab bar and the support bubble (the app shell, outside the case editor). */
-const SHELL_PATH = /^\/(?:cases(?:\/templates)?|settings(?:\/.*)?|subscription|how-it-works)?\/?$/;
+export const SHELL_PATH = /^\/(?:cases(?:\/templates)?|settings(?:\/.*)?|subscription|how-it-works)?\/?$/;
 
 /**
  * "A new version is ready · Refresh · Later". Mounted once at the app root, so it shows on signed-in pages AND public pages (login, legal…).
