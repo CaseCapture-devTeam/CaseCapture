@@ -57,6 +57,7 @@ export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
     month: '2026-10',
     en: 'One connected flow: Diagnose, Plan, Track. What you record writes your key findings and problem list for you.',
     ar: 'مسار واحد متصل: التشخيص ثم الخطة ثم المتابعة. ما تسجّله يكتب لك أهم النتائج وقائمة المشكلات.',
+    scene: 3,
   },
   {
     id: 'notify-logo',

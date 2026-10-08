@@ -6,6 +6,8 @@ import { Card, SectionTitle, cx } from '@/ui/primitives';
 import { ChipInput, type ChipValue } from '@/ui/ChipInput';
 import { slotKey } from '@/features/templates/identity';
 import { restoreSlots, writeJourney } from '../journey';
+import { Link2 } from 'lucide-react';
+import { writtenFromRecords } from '../cycle/written';
 import { KeyStar } from './KeyStar';
 
 /**
@@ -22,6 +24,8 @@ export function ColumnsStep({ kind, embedded = false, keyStar = false }: { kind:
   // Every step column suggests from all of the dentist's chips in this specialty, not only its own column.
   const stepPool = kind === 'steps' ? { pool: `${c.specialty}|`, poolPresets: columns.flatMap((col) => col.presets) } : undefined;
   const title = kind === 'problem' ? sp.titles.problem : sp.titles.steps;
+  // the connected flow's problem list marks the chips the records wrote with a small link
+  const written = keyStar ? writtenFromRecords(c) : undefined;
   const subtitle = kind === 'problem' ? t('problem.subtitle') : t('stepsPage.subtitle');
 
   // Text is kept under the column's slot: its position, unless the dentist's own template gave it a fixed one.
@@ -36,7 +40,9 @@ export function ColumnsStep({ kind, embedded = false, keyStar = false }: { kind:
   return (
     <div className="flex flex-col gap-6">
       {!embedded && <SectionTitle title={title} subtitle={subtitle} />}
-      <div className={cx('grid gap-4', kind === 'problem' && 'md:grid-cols-2')}>
+      {/* the page's width is not what matters inside "Your diagnosis" (a half-width card from the `xl` width): its own width decides how many columns fit */}
+      <div className={embedded && keyStar ? '@container' : undefined}>
+      <div className={cx('grid gap-4', kind === 'problem' && (embedded && keyStar ? '@[26rem]:grid-cols-2 @[40rem]:grid-cols-3' : 'md:grid-cols-2'))}>
         {columns.map((col, i) => {
           if (!col.label.trim()) return null;
           const slot = slotKey(col, i);
@@ -63,10 +69,12 @@ export function ColumnsStep({ kind, embedded = false, keyStar = false }: { kind:
                 suggest={stepPool}
                 context={ctx}
                 chipAction={keyStar ? (v) => <KeyStar slot={slot} text={v.text} /> : undefined}
+                renderChipExtra={written ? (v) => (written.has(v.text.trim().toLowerCase()) ? <Link2 aria-label={t('cycle.fromRecord')} role="img" className="size-3.5 shrink-0 opacity-80" /> : null) : undefined}
               />
             </Box>
           );
         })}
+      </div>
       </div>
     </div>
   );

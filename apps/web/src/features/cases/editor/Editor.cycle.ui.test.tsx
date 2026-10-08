@@ -101,15 +101,15 @@ const currentRail = () => host!.querySelector('nav[aria-label="Steps"] [aria-cur
 const bar = () => host!.querySelector('[data-cycle-bar]');
 
 describe('the editor with the connected flow on: seven steps', () => {
-  it('lists Photos, Patient, Diagnose, Treatment plan, Track, Notes page and Review & export in the rail', async () => {
+  it('lists Photos, Patient, Diagnose, Plan, Track, Notes page and Review & export in the rail', async () => {
     await show('diagnose', { wide: true });
-    expect(railLabels()).toEqual(['Photos', 'Patient', 'Diagnose', 'Treatment plan', 'Track', 'Notes page', 'Review & export']);
+    expect(railLabels()).toEqual(['Photos', 'Patient', 'Diagnose', 'Plan', 'Track', 'Notes page', 'Review & export']);
     expect(currentRail()).toContain('Diagnose');
   });
 
   it('shows the same seven as pills on a phone, with a counter of n/7', async () => {
     await show('patient', { wide: false });
-    expect(pillLabels()).toEqual(['Photos', 'Patient', 'Diagnose', 'Treatment plan', 'Track', 'Notes page', 'Review & export']);
+    expect(pillLabels()).toEqual(['Photos', 'Patient', 'Diagnose', 'Plan', 'Track', 'Notes page', 'Review & export']);
     expect(host!.textContent).toContain('2/7');
     await click(byText(/^Next$/));
     expect(onStep('diagnose')).toBe(true);
@@ -124,15 +124,15 @@ describe('the editor with the connected flow on: seven steps', () => {
 
   it('names the neighbours in the desktop footer and moves along the same order', async () => {
     await show('diagnose', { wide: true });
-    expect(footerNames()).toEqual(['Patient', 'Treatment plan']);
+    expect(footerNames()).toEqual(['Patient', 'Plan']);
     await click(footerButtons()[1]);
     expect(onStep('plan')).toBe(true);
     await waitFor(footerBackIs('Diagnose'));
     expect(footerNames()).toEqual(['Diagnose', 'Track']);
     await click(footerButtons()[1]);
     expect(onStep('track')).toBe(true);
-    await waitFor(footerBackIs('Treatment plan'));
-    expect(footerNames()).toEqual(['Treatment plan', 'Notes page']);
+    await waitFor(footerBackIs('Plan'));
+    expect(footerNames()).toEqual(['Plan', 'Notes page']);
   });
 
   it('the Alt arrows walk the seven steps', async () => {
@@ -156,7 +156,7 @@ describe('the editor with the connected flow on: seven steps', () => {
 
   it('has the same seven steps for a specialty without clinical tools (Diagnose still holds the key findings and the problem list)', async () => {
     await show('diagnose', { wide: true, clinical: false });
-    expect(railLabels()).toEqual(['Photos', 'Patient', 'Diagnose', 'Treatment plan', 'Track', 'Notes page', 'Review & export']);
+    expect(railLabels()).toEqual(['Photos', 'Patient', 'Diagnose', 'Plan', 'Track', 'Notes page', 'Review & export']);
     expect(host!.textContent).toContain('Your diagnosis');
     expect(host!.querySelector('[data-diagnosis]')).not.toBeNull();
   });
@@ -175,7 +175,7 @@ describe('old addresses open the step that now holds that work', () => {
 
   it('justify opens the plan, and steps opens Track', async () => {
     await show('justify', { wide: true });
-    expect(currentRail()).toContain('Treatment plan');
+    expect(currentRail()).toContain('Plan');
     act(() => root?.unmount());
     host?.remove();
     await show('steps', { wide: true });
@@ -241,7 +241,7 @@ describe('in Arabic', () => {
     applyDir('ar');
     await show('diagnose', { wide: true });
     const rail = [...host!.querySelectorAll('nav ol li button')].map((b) => b.querySelector('span.flex-1')?.textContent); // the rail's name is in Arabic too
-    expect(rail).toEqual(['الصور', 'المريض', 'التشخيص', 'خطة العلاج', 'المتابعة', 'صفحة الملاحظات', 'المراجعة والتصدير']);
+    expect(rail).toEqual(['الصور', 'المريض', 'التشخيص', 'الخطة', 'المتابعة', 'صفحة الملاحظات', 'المراجعة والتصدير']);
     expect(bar()?.textContent).toContain('التشخيص');
     expect(bar()?.textContent).toContain('المتابعة');
     await altArrow('ArrowLeft'); // mirrored: forward

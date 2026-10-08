@@ -1,0 +1,468 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import i18n, { applyDir } from '@/i18n';
+import { useEditor } from '@/app/stores';
+import { closeUserDb, openUserDb } from '@/storage/db';
+import { preloadEditors } from '@/features/specialties/widgets/editors';
+import { chartOf, current, openCase, planOf, setCycle, writeTool } from '../cycle/cycle.testkit';
+import { CycleBar } from './CycleBar';
+import { DiagnoseStep } from './DiagnoseStep';
+import { PlanChapter } from './PlanChapter';
+import { RecordsPanel } from './RecordsPanel';
+import { TrackStep } from './TrackStep';
+import { changeStepTeeth } from './journeyActions';
+
+/** The designed screens of the connected flow: the chain, the two halves of Diagnose with their accordion, the Plan chapter's rows and steps, the Track chapter's strip and mouth. */
+vi.setConfig({ testTimeout: 20000 });
+let root: Root | null = null;
+let host: HTMLElement | null = null;
+
+beforeAll(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+});
+beforeEach(async () => {
+  setCycle(true);
+  await i18n.changeLanguage('en');
+  await openUserDb('chapters-designed-test');
+  await preloadEditors();
+  Element.prototype.scrollTo = vi.fn() as unknown as typeof Element.prototype.scrollTo;
+  Element.prototype.scrollIntoView = vi.fn();
+  URL.createObjectURL = vi.fn(() => 'blob:ui');
+  URL.revokeObjectURL = vi.fn();
+});
+afterEach(() => {
+  act(() => root?.unmount());
+  closeUserDb();
+  host?.remove();
+  root = host = null;
+  useEditor.setState({ c: null, photos: [], past: [], future: [], save: 'idle' });
+  setCycle(null);
+  applyDir('en');
+  vi.restoreAllMocks();
+});
+
+async function mount(node: React.ReactNode) {
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  await act(async () =>
+    root!.render(
+      <MemoryRouter initialEntries={[`/cases/${current().id}/diagnose`]}>
+        <Routes>
+          <Route path="/cases/:id/:step?" element={node} />
+        </Routes>
+      </MemoryRouter>,
+    ),
+  );
+}
+const $ = <T extends Element = HTMLElement>(sel: string) => host!.querySelector<T>(sel);
+const $$ = <T extends Element = HTMLElement>(sel: string) => [...host!.querySelectorAll<T>(sel)];
+const click = (el: Element | null | undefined) => act(async () => void (el as HTMLElement | undefined)?.click());
+const clean = (s: string | null | undefined) => (s ?? '').replace(/[⁦⁩]/g, '').replace(/\s+/g, ' ');
+const settle = (ms = 60) => act(async () => new Promise((r) => setTimeout(r, ms)));
+const until = async (done: () => boolean) => {
+  for (let i = 0; i < 80 && !done(); i++) await settle(25);
+};
+const fakeInput = (el: HTMLInputElement, value: string) =>
+  act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
+describe('the chain of the three chapters', () => {
+  beforeEach(() => {
+    openCase('prostho');
+    writeTool('teeth', chartOf({ '16': ['caries.deep'], '26': ['caries.deep'], '36': ['missing'] }));
+    useEditor.getState().update((d) => {
+      d.widgets = { ...d.widgets, teethPlan: planOf({ '16': ['rct'], '26': ['rct'] }) };
+      d.steps = { '0': [{ text: 'Root canal', hl: false }, { text: 'Crown', hl: false }] };
+    });
+  });
+  const card = (chapter: string) => $(`[data-chapter="${chapter}"]`)!;
+
+  it('shows three cards with their live numbers and fills the current one', async () => {
+    await mount(<CycleBar current="plan" />);
+    expect(clean(card('diagnose').textContent)).toContain('2 found');
+    expect(clean(card('plan').textContent)).toContain('1 planned');
+    expect(clean(card('track').textContent)).toContain('0 of 2 steps');
+    expect(card('plan').getAttribute('aria-current')).toBe('step');
+    expect(card('plan').className).toContain('bg-accent');
+    expect(card('diagnose').className).not.toContain('bg-accent ');
+    // never colour alone: the current one is also announced, and every card has its number
+    expect($$('[data-chapter]').map((a) => a.textContent!.trim()[0])).toEqual(['1', '2', '3']);
+  });
+
+  it('the warning pill (words and an icon) exists only while something is not planned', async () => {
+    await mount(<CycleBar current="diagnose" />);
+    expect($$('[data-to-plan]')).toHaveLength(1);
+    act(() => root?.unmount());
+    host?.remove();
+    useEditor.getState().update((d) => {
+      d.widgets = { ...d.widgets, teethPlan: planOf({ '16': ['rct'], '26': ['rct'], '36': ['implant'] }) };
+    });
+    await mount(<CycleBar current="diagnose" />);
+    expect($('[data-to-plan]')).toBeNull();
+  });
+
+  it('is compact on a phone and keeps the key number: the warning replaces "planned", the arrows shrink, nothing is cut off', async () => {
+    await mount(<CycleBar current="diagnose" />);
+    const plan = card('plan');
+    const planned = [...plan.querySelectorAll('[data-chapter-count] > span')].find((s) => s.textContent === '1 planned')!;
+    expect(planned.className).toContain('max-sm:hidden'); // on a phone the warning is the key number
+    expect(plan.querySelector('[data-to-plan]')?.textContent).toContain('1 to plan');
+    expect(card('diagnose').className).toContain('min-h-[3.75rem]'); // the same height whatever the numbers say
+    expect(card('track').className).toContain('min-h-[3.75rem]');
+    expect(card('plan').className).toContain('min-w-0'); // the three columns are equal and reserved: a number cannot move its neighbour
+    expect($('[data-cycle-bar] ol')!.className).toContain('grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)]');
+  });
+
+  it('goes to its chapter on a tap', async () => {
+    await mount(<CycleBar current="diagnose" />);
+    expect(card('track').getAttribute('href')).toBe(`/cases/${current().id}/track`);
+  });
+
+  it('turns the arrows round in Arabic and names the numbers in Arabic', async () => {
+    await i18n.changeLanguage('ar');
+    applyDir('ar');
+    await mount(<CycleBar current="plan" />);
+    expect($$('[data-cycle-bar] li[aria-hidden] svg')).toHaveLength(2);
+    expect($$('[data-cycle-bar] li[aria-hidden] svg').every((s) => s.getAttribute('class')!.includes('rtl:rotate-180'))).toBe(true);
+    expect(clean(card('track').textContent)).toContain('0 من 2 خطوات');
+  });
+});
+
+describe('Diagnose, two halves', () => {
+  beforeEach(() => openCase('prostho'));
+
+  it('is two columns (from the xl width) only when there are records, and one full-width card when there are none', async () => {
+    await mount(<DiagnoseStep clinical={<section data-records-probe>Records</section>} />);
+    expect($('[data-diagnose-layout]')!.getAttribute('data-diagnose-layout')).toBe('two');
+    expect($('[data-diagnose-layout]')!.className).toContain('xl:grid');
+    expect($('[data-records-column] [data-records-probe]')).not.toBeNull();
+    expect($('[data-diagnosis-column]')!.className).toContain('xl:sticky'); // stays in view while the records scroll
+    expect($('[data-jump-chip]')).not.toBeNull();
+    act(() => root?.unmount());
+    host?.remove();
+    await mount(<DiagnoseStep clinical={null} />);
+    expect($('[data-diagnose-layout]')!.getAttribute('data-diagnose-layout')).toBe('one');
+    expect($('[data-diagnose-layout]')!.className).not.toContain('xl:grid');
+    expect($('[data-records-column]')).toBeNull();
+    expect($('[data-jump-chip]')).toBeNull();
+    expect($('[data-diagnosis]')).not.toBeNull();
+  });
+
+  it('the jump chip says how many were found, scrolls to the diagnosis, and sits above the bar (a sticky bottom edge, hidden from the xl width)', async () => {
+    writeTool('teeth', chartOf({ '36': ['missing'], '21': ['pulp.necrosis'] }));
+    await mount(<DiagnoseStep clinical={<section>Records</section>} />);
+    const chip = $<HTMLButtonElement>('[data-jump-chip]')!;
+    expect(chip.textContent).toContain('Your diagnosis · 2');
+    expect(chip.closest('[data-jump-chip-row]')!.className).toContain('sticky');
+    expect(chip.closest('[data-jump-chip-row]')!.className).toContain('xl:hidden');
+    expect(chip.className).toContain('min-h-11');
+    await click(chip);
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  });
+
+  it('asks nothing of a new case but says where the diagnosis comes from', async () => {
+    await mount(<DiagnoseStep clinical={null} />);
+    expect($('[data-diagnosis-empty]')?.textContent).toContain('Record on the tooth chart or a tool: your diagnosis writes itself here.');
+    expect($('[data-first-write]')).toBeNull();
+    expect(clean($('[data-diagnosis]')!.textContent)).toContain('A star makes a problem a key finding. CaseCapture stars the important ones for you.');
+  });
+
+  it('an older case gets an inviting primary button instead of an empty card', async () => {
+    useEditor.setState((s) => ({ c: { ...s.c!, widgets: { teeth: chartOf({ '36': ['missing'] }) } }, past: [], future: [] }));
+    await mount(<DiagnoseStep clinical={null} />);
+    const first = $('[data-first-write]')!;
+    expect(first.querySelector('[data-write-from-records]')?.textContent).toContain('Write it from my records');
+    expect($('[data-diagnosis-empty]')).toBeNull();
+  });
+
+  it('a star writes through the key findings and the chip stays where it is', async () => {
+    writeTool('teeth', chartOf({ '36': ['missing'], '16': ['caries.initial'] }));
+    await mount(<DiagnoseStep clinical={null} />);
+    const order = () => $$('[data-key-star]').map((b) => b.getAttribute('aria-label'));
+    const before = order();
+    const star = $$<HTMLButtonElement>('[data-key-star]').find((b) => b.getAttribute('aria-label')!.endsWith('Caries · initial: 16'))!;
+    const box = star.closest('li')!;
+    await click(star);
+    expect(current().findings.map((f) => f.text)).toContain('Caries · initial: 16');
+    expect(order()).toEqual(before);
+    expect(star.closest('li')).toBe(box); // the same chip element: it did not move or re-mount
+    expect(star.className).toContain('pointer-coarse:size-11');
+  });
+
+  it('marks the chips the records wrote with a small link, and leaves a typed chip plain', async () => {
+    writeTool('teeth', chartOf({ '36': ['missing'] }));
+    useEditor.getState().update((d) => {
+      d.problem['1'] = [{ text: 'Bruxism', hl: false }];
+    });
+    await mount(<DiagnoseStep clinical={null} />);
+    const chip = (needle: string) => $$('[data-problem-list] li, #problem-list-title ~ div li').find((li) => li.textContent?.includes(needle))!;
+    expect(chip('Missing: 36').querySelector('svg[aria-label="Written from your records"]')).not.toBeNull();
+    expect(chip('Bruxism').querySelector('svg[aria-label="Written from your records"]')).toBeNull();
+  });
+
+  it('the problem columns choose how many fit from the card, not from the page', async () => {
+    await mount(<DiagnoseStep clinical={null} />);
+    const grid = $('#problem-list-title ~ div > div > div')!;
+    expect(grid.parentElement!.className).toContain('@container');
+    expect(grid.className).toContain('@[26rem]:grid-cols-2');
+  });
+});
+
+describe('the Records accordion', () => {
+  beforeEach(() => openCase('ortho'));
+
+  it('opens the tooth chart at once, shows every other tool as a row with its result, and builds no form until a row is opened', async () => {
+    await mount(<RecordsPanel />);
+    await until(() => !!$('[data-record-chart]'));
+    expect($('[data-record="teeth"] [data-record-chart]')).not.toBeNull();
+    expect($('[data-record-chart]')!.className).toContain('chart-stacked');
+    const rows = $$('[data-record-row]');
+    expect(rows.length).toBeGreaterThan(1);
+    for (const r of rows) {
+      expect(r.getAttribute('data-open')).toBe('false');
+      expect(r.querySelector('[data-record-result]')?.textContent).toBe('Not filled yet');
+      expect(r.querySelector('[hidden]')!.childElementCount).toBe(0); // lazy: nothing built yet
+    }
+    expect(rows[0]!.querySelector('button')!.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('opens a row in place, and closing it only hides the form: the same form stays in the page', async () => {
+    await mount(<RecordsPanel />);
+    const row = $('[data-record-row]')!;
+    const button = row.querySelector<HTMLButtonElement>('button')!;
+    const panel = document.getElementById(button.getAttribute('aria-controls')!)!;
+    await click(button);
+    await until(() => !row.querySelector('[data-clinical-loading]') && panel.childElementCount > 0);
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(panel.hasAttribute('hidden')).toBe(false);
+    const form = panel.firstElementChild!;
+    expect(form).not.toBeNull();
+    await click(button);
+    expect(panel.hasAttribute('hidden')).toBe(true);
+    expect(panel.firstElementChild).toBe(form); // hidden, never unmounted
+    await click(button);
+    expect(panel.firstElementChild).toBe(form);
+  });
+
+  it('says what a tool holds in a line once it has data', async () => {
+    useEditor.getState().update((d) => {
+      d.widgets = { ...d.widgets, caseComplexity: { formatVersion: 1 } as never };
+    });
+    await mount(<RecordsPanel />);
+    expect($('[data-records]')!.textContent).toContain('Records');
+    expect($$('[data-record-result]').every((r) => !!r.textContent)).toBe(true);
+  });
+});
+
+describe('the Plan chapter, designed', () => {
+  beforeEach(() => {
+    openCase('prostho');
+    writeTool('teeth', chartOf({ '16': ['caries.deep'], '36': ['missing'], '46': ['implant.failing'] }));
+    useEditor.getState().update((d) => {
+      d.widgets = { ...d.widgets, teethPlan: planOf({ '16': ['rct'] }) };
+      d.problem['1'] = [{ text: 'Bruxism', hl: false }];
+    });
+  });
+
+  it('lists the tooth problems as rows (badge, problem, treatment, steps), the loose ones quietly, and counts the coverage', async () => {
+    await mount(<PlanChapter />);
+    const row = (n: string) => $$('[data-problem-row]').find((r) => clean(r.textContent).includes(n))!;
+    expect(clean(row('Caries').querySelector('[data-problem-teeth]')!.textContent)).toBe('16');
+    expect(row('Caries').querySelector('[data-treatments]')!.textContent).toContain('Root canal');
+    expect(row('Missing').getAttribute('data-status')).toBe('none');
+    expect(row('Missing').className).toContain('bg-warn-soft');
+    expect(row('Missing').querySelector('[data-not-planned] svg')).not.toBeNull(); // an icon too, not colour alone
+    expect($('[data-other-problems]')!.textContent).toContain('Bruxism');
+    expect(clean($('[data-coverage]')!.textContent)).toContain('1 of 3 problems have a treatment');
+    expect($('[data-coverage] [role="progressbar"]')!.getAttribute('aria-valuenow')).toBe('1');
+  });
+
+  it('"Choose a treatment" opens the chart and tells which teeth to tap, without moving anything', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await mount(<PlanChapter />);
+    const button = $$<HTMLButtonElement>('[data-plan-it]')[0]!;
+    await click(button);
+    await act(async () => void vi.advanceTimersByTime(200));
+    vi.useRealTimers();
+    expect($('[data-plan-chart]')).not.toBeNull();
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+    expect(button.isConnected).toBe(true);
+  });
+
+  it('points back to Diagnose when nothing was found', async () => {
+    openCase('prostho');
+    await mount(<PlanChapter />);
+    const link = $<HTMLAnchorElement>('[data-go-diagnose]')!;
+    expect(link.getAttribute('href')).toBe(`/cases/${current().id}/diagnose`);
+  });
+
+  it('puts the plan chart beside the problems (two columns from the xl width) and under the chart-stacked rule', async () => {
+    await mount(<PlanChapter />);
+    expect($('[data-plan-top]')!.className).toContain('xl:grid-cols-2');
+    expect($('[data-plan-top] .chart-stacked [data-plan-chart]')).not.toBeNull();
+  });
+
+  it('holds the treatment steps as stages with ordered steps that can be added, and nothing to tick', async () => {
+    useEditor.getState().update((d) => {
+      d.steps = { '0': [{ text: 'Access and cleaning', hl: false }, { text: 'Obturation', hl: false }] };
+    });
+    await mount(<PlanChapter />);
+    const steps = $('[data-treatment-steps]')!;
+    expect(steps.textContent).toContain('Treatment steps, in order');
+    const journey = steps.querySelector('[data-journey-mode="plan"]')!;
+    const stage = journey.querySelector('[data-stage="p:0"]')!;
+    expect(stage.textContent).toContain('Access and cleaning');
+    expect(stage.querySelector('[data-stage-count]')!.textContent).toBe('2 steps');
+    // plan only: no tick, no done date, no photos, no note
+    expect(journey.querySelector('[data-chip-status]')).toBeNull();
+    expect(journey.querySelector('[data-done-steps]')).toBeNull();
+    expect(journey.querySelector('[data-step-photos]')).toBeNull();
+    expect(journey.querySelector('input[type="date"]')).toBeNull();
+    // steps can be reordered, renamed and removed
+    expect(stage.querySelector('[aria-keyshortcuts]')).not.toBeNull();
+    expect(stage.querySelector('button[aria-label^="Remove"]')).not.toBeNull();
+    expect(stage.querySelector('button[aria-label^="Edit"]')).not.toBeNull();
+    // and added behind one quiet button that opens its field BELOW itself
+    const toggle = stage.querySelector<HTMLButtonElement>('[data-chip-add-toggle]')!;
+    const boxes = () => stage.querySelectorAll<HTMLInputElement>('input[role="combobox"]').length;
+    const before = boxes(); // the specialist field has one of its own
+    await click(toggle);
+    expect(boxes()).toBe(before + 1);
+    const input = [...stage.querySelectorAll<HTMLInputElement>('input[role="combobox"]')].find((i) => toggle.compareDocumentPosition(i) & Node.DOCUMENT_POSITION_FOLLOWING)!;
+    expect(input).toBeTruthy(); // below the button, which has not moved
+    await fakeInput(input, 'Final check');
+    await act(async () => void input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    expect(current().steps['0']!.map((x) => x.text)).toContain('Final check');
+  });
+
+  it('shows the tooth badge of a step and edits its teeth from there', async () => {
+    useEditor.getState().update((d) => {
+      d.steps = { '0': [{ text: 'Obturation', hl: false }] };
+    });
+    changeStepTeeth('p:0', 'Obturation', ['16']);
+    await mount(<PlanChapter />);
+    const badge = $<HTMLButtonElement>('[data-journey-mode="plan"] [data-step-badge]')!;
+    expect(clean(badge.textContent)).toBe('16');
+    expect(badge.tagName).toBe('BUTTON');
+  });
+
+  it('adds the steps of a treatment chosen on the chart by itself (when its stage is sure), asks for the others, and never adds what was waiting when the chapter opened', async () => {
+    await mount(<PlanChapter />);
+    const waiting = JSON.stringify(current().steps); // the root canal on 16 was planned before the chapter opened
+    await act(async () =>
+      useEditor.getState().update((d) => {
+        d.widgets = { ...d.widgets, teethPlan: planOf({ '16': ['rct'], '26': ['crown'], '36': ['implant'] }) };
+      }),
+    );
+    const added = Object.values(current().steps).flat().map((x) => x.text);
+    expect(JSON.stringify(current().steps)).not.toBe(waiting);
+    expect(added).toEqual(['Crown']); // a crown surely belongs to its stage; the root canal and the implant are left to the strip, which asks
+    expect($('[data-plan-steps] [data-plan-step="rct"]')).not.toBeNull();
+    // one undo takes the steps back (the chosen treatment stays)
+    const depth = useEditor.getState().past.length;
+    await act(async () => useEditor.getState().undo());
+    expect(useEditor.getState().past.length).toBe(depth - 1);
+  });
+
+  it('Why this plan is folded while empty (tested with the older chapter tests) and the bar is under the title', async () => {
+    await mount(<PlanChapter />);
+    expect($('[data-chapter-header] [data-cycle-bar]')).not.toBeNull();
+    expect($('[data-chapter-header] h2')!.textContent).toBe('Plan');
+    expect($('[data-chapter-header]')!.textContent).toContain('Every problem gets a treatment, and every treatment its steps.');
+  });
+});
+
+describe('the Track chapter, designed', () => {
+  beforeEach(() => {
+    openCase('prostho');
+    writeTool('teeth', chartOf({ '16': ['caries.deep'], '36': ['caries.deep'] }));
+    useEditor.getState().update((d) => {
+      d.widgets = { ...d.widgets, teethPlan: planOf({ '16': ['rct'], '36': ['rct'] }) };
+      d.steps = { '0': [{ text: 'Access', hl: false }, { text: 'Obturation', hl: false }, { text: 'Crown', hl: false }] };
+    });
+    changeStepTeeth('p:0', 'Access', ['16']);
+    changeStepTeeth('p:0', 'Obturation', ['16']);
+    changeStepTeeth('p:0', 'Crown', ['36']);
+  });
+
+  it('puts the next step first with one button, the bar of all steps, and the stages as rows with their tick', async () => {
+    await mount(<TrackStep />);
+    expect(clean($('[data-next-line]')!.textContent)).toBe('Access · tooth 16');
+    expect($('[data-mark-done]')!.textContent).toContain('Mark done');
+    expect(clean($('[data-steps-bar]')!.textContent)).toContain('0 of 3 steps');
+    const stage = $('[data-stage="p:0"]')!;
+    expect(stage.querySelectorAll('[data-chip-status]')).toHaveLength(3);
+    expect(stage.querySelector('[data-step-photos]')).not.toBeNull();
+    expect($('[data-journey-mode="track"] [data-chip-add-toggle]')).not.toBeNull(); // "Add a step", quietly
+    expect($$('[data-journey-mode="track"] button').some((b) => b.textContent === 'Patient’s page' || /page/i.test(b.textContent ?? ''))).toBe(true);
+  });
+
+  it('has no way to reorder, rename or remove a step here', async () => {
+    await mount(<TrackStep />);
+    const journey = $('[data-journey-mode="track"]')!;
+    expect(journey.querySelector('[aria-keyshortcuts]')).toBeNull();
+    expect(journey.querySelector('button[aria-label^="Remove"]')).toBeNull();
+    expect(journey.querySelector('button[aria-label^="Edit"]')).toBeNull();
+    expect(journey.querySelector('[data-stage] [aria-label="Stage menu"]')).toBeNull();
+    expect(journey.textContent).not.toContain('drag to reorder');
+  });
+
+  it('"Mark done" ticks the next step and moves on; the strip and the button keep their place', async () => {
+    await mount(<TrackStep />);
+    const strip = $('[data-next-strip]')!;
+    const button = $<HTMLButtonElement>('[data-mark-done]')!;
+    await click(button);
+    expect(current().journey?.marks?.['p:0|access']).toBeDefined();
+    expect(clean($('[data-next-line]')!.textContent)).toBe('Obturation · tooth 16');
+    expect(clean($('[data-steps-bar]')!.textContent)).toContain('1 of 3 steps');
+    expect($('[data-next-strip]')).toBe(strip);
+    expect($('[data-mark-done]')).toBe(button);
+    // a second quick tap does not tick the step after it
+    expect(button.disabled).toBe(true);
+    await click(button);
+    expect(Object.keys(current().journey!.marks!)).toHaveLength(1);
+    // the finished step shows its date (a quiet button over the real date input)
+    const done = $('[data-stage="p:0"] [data-chip-status="done"]')!;
+    expect(done.closest('li')!.querySelector('input[type="date"]')).not.toBeNull();
+  });
+
+  it('shows the mouth with its count, a tick on a finished tooth and a dot on one in progress, and lists them', async () => {
+    await mount(<TrackStep />);
+    await until(() => !!$('[data-progress-mouth]'));
+    expect($('[data-progress-mouth] h3')!.textContent).toBe('Progress in the mouth');
+    // the step being done now is about tooth 16: it carries the dot
+    expect($('[data-progress-count]')!.textContent).toBe('0 of 2 teeth finished · 1 in progress');
+    expect($('[data-progress-group="now"]')!.textContent).toContain('16');
+    expect($('[data-progress-group="planned"]')!.textContent).toContain('36');
+    // its two steps ticked: 16 gets the tick and the crown on 36 is next
+    await click($('[data-mark-done]'));
+    await settle(800);
+    await click($('[data-mark-done]'));
+    expect($('[data-progress-count]')!.textContent).toBe('1 of 2 teeth finished · 1 in progress');
+    expect($('[data-progress-group="done"]')!.textContent).toContain('16');
+    expect($('[data-progress-group="now"]')!.textContent).toContain('36');
+    expect($('[data-progress-legend]')).not.toBeNull();
+  });
+
+  it('says where the steps come from when there are none, and keeps the strip the same size', async () => {
+    openCase('prostho');
+    await mount(<TrackStep />);
+    expect($('[data-next-line]')!.textContent).toContain('No steps yet');
+    expect($('[data-mark-done]')!.className).toContain('invisible'); // its place is kept
+    expect($('[data-next-strip]')!.className).toContain('min-h-[4.5rem]');
+  });
+
+  it('is in Arabic too', async () => {
+    await i18n.changeLanguage('ar');
+    applyDir('ar');
+    await mount(<TrackStep />);
+    expect($('[data-chapter-header] h2')!.textContent).toBe('المتابعة');
+    expect($('[data-mark-done]')!.textContent).toContain('تم الإنجاز');
+    expect($('[data-steps-bar]')!.textContent).toContain('0 من 3 خطوات');
+  });
+});

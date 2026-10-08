@@ -79,7 +79,7 @@ describe('the Diagnose chapter', () => {
     await mount(<DiagnoseStep clinical={null} />);
     expect($('[data-cycle-bar]')).not.toBeNull();
     expect($('[data-diagnosis]')?.textContent).toContain('Your diagnosis');
-    expect(text()).toContain('Written from your records. Remove what you do not want.');
+    expect(text()).toContain('Written from your records. Tap to correct.');
     expect($('#key-findings-title')?.textContent).toBe('Key findings');
     expect($('#problem-list-title')?.textContent).toBe('Problem list');
     // the problem list
@@ -195,7 +195,7 @@ describe('the bar across the chapters', () => {
     expect(barText('diagnose')).toContain('2 found');
     expect(barText('plan')).toContain('1 planned');
     expect(barText('plan')).toContain('1 to plan');
-    expect(barText('track')).toContain('Steps 1 of 2');
+    expect(barText('track')).toContain('1 of 2 steps');
   });
 
   it('marks the chapter being worked on with aria-current, and nothing else', async () => {
@@ -244,7 +244,7 @@ describe('the bar across the chapters', () => {
     expect($$('[data-chapter]').map((a) => a.getAttribute('data-chapter'))).toEqual(['diagnose', 'plan', 'track']);
     expect(barText('diagnose')).toContain('التشخيص');
     expect(barText('plan')).toContain('بانتظار الخطة: 1');
-    expect(barText('track')).toContain('الخطوات 1 من 2');
+    expect(barText('track')).toContain('1 من 2 خطوات');
     expect(nav.querySelector('svg.rtl\\:rotate-180')).not.toBeNull();
   });
 });
@@ -255,7 +255,8 @@ describe('the Plan chapter', () => {
     writeTool('teeth', chartOf({ '16': ['caries.deep'], '26': ['caries.deep'], '36': ['missing'], '46': ['implant.failing'] }));
   });
   const rows = () => $$('[data-problem-row]');
-  const row = (needle: string) => rows().find((r) => r.textContent?.includes(needle))!;
+  // the tooth badge says which teeth; the words keep the problem only ("Caries · deep")
+  const row = (needle: string) => rows().find((r) => clean(r.textContent).includes(needle))!;
 
   it('lists each problem with its treatment, or a warning with a button when its teeth are not planned', async () => {
     useEditor.getState().update((d) => {
@@ -264,16 +265,17 @@ describe('the Plan chapter', () => {
     await mount(<PlanChapter />);
     expect($('[data-cycle-bar]')).not.toBeNull();
     expect($('[data-problems-treatment]')?.textContent).toContain('Problems and their treatment');
-    const planned = row('Caries · deep: 16, 26');
+    const planned = row('Caries · deep');
     expect(planned.getAttribute('data-status')).toBe('planned');
     expect(planned.textContent).toContain('Root canal');
     expect(planned.textContent).toContain('Crown');
     expect(planned.textContent).toContain('No steps yet');
-    const open = row('Missing: 36');
+    expect(clean(planned.querySelector('[data-problem-teeth]')?.textContent)).toBe('16, 26');
+    const open = row('Missing');
     expect(open.getAttribute('data-status')).toBe('none');
     expect(open.textContent).toContain('Not planned yet');
     expect(open.textContent).toContain('Usual choice: Implant');
-    expect(open.querySelector('[data-plan-it]')?.textContent).toBe('Plan it');
+    expect(open.querySelector('[data-plan-it]')?.textContent).toBe('Choose a treatment');
     expect(planned.querySelector('[data-plan-it]')).toBeNull();
   });
 
@@ -282,18 +284,18 @@ describe('the Plan chapter', () => {
       d.widgets = { ...d.widgets, teethPlan: planOf({ '16': ['rct'] }) };
     });
     await mount(<PlanChapter />);
-    expect(row('Caries · deep: 16, 26').getAttribute('data-status')).toBe('partly');
-    expect(clean(row('Caries · deep: 16, 26').textContent)).toContain('Teeth 26 are not planned yet');
+    expect(row('Caries · deep').getAttribute('data-status')).toBe('partly');
+    expect(clean(row('Caries · deep').textContent)).toContain('Teeth 26 are not planned yet');
   });
 
   it('"Plan it" brings the planning chart into view and says which teeth to tap', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await mount(<PlanChapter />);
     expect($('[data-plan-chart="collapsed"]')).not.toBeNull(); // nothing planned yet: the chart is folded away
-    await click(row('Missing: 36').querySelector('[data-plan-it]'));
+    await click(row('Missing').querySelector('[data-plan-it]'));
     await act(async () => void vi.advanceTimersByTime(200));
     expect($('[data-plan-chart="open"]')).not.toBeNull(); // and "Plan it" opened it
-    expect(clean(row('Missing: 36').textContent)).toContain('Tap 36 on it');
+    expect(clean(row('Missing').textContent)).toContain('Tap 36 on it');
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
   });
 
@@ -324,7 +326,7 @@ describe('the Plan chapter', () => {
   it('keeps today\'s treatment plan below the list', async () => {
     await mount(<PlanChapter />);
     const list = $('[data-problems-treatment]')!;
-    const plan = $$('h2').find((h) => h.textContent === 'Treatment plan')!;
+    const plan = $$('h3').find((h) => h.textContent === 'Treatment plan')!;
     expect(list.compareDocumentPosition(plan) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
@@ -351,7 +353,7 @@ describe('the Plan chapter', () => {
     applyDir('ar');
     await mount(<PlanChapter />);
     expect($('[data-problems-treatment]')?.textContent).toContain('المشكلات وعلاجها');
-    expect(row('Missing: 36').textContent).toContain('لم تُخطَّط بعد');
+    expect(row('Missing').textContent).toContain('لم تُخطَّط بعد');
     expect($('[data-why-plan]')?.textContent).toContain('لماذا هذه الخطة');
   });
 });
@@ -361,7 +363,8 @@ describe('the Track chapter', () => {
     openCase('prostho');
     await mount(<TrackStep />);
     expect($('[data-cycle-bar]')).not.toBeNull();
-    expect($$('h2').map((h) => h.textContent)).toContain('Treatment journey');
+    expect($$('h2').map((h) => h.textContent)).toContain('Track');
+    expect($('[data-journey-mode="track"]')).not.toBeNull();
   });
 
   it('is the plain list of phases while the owner\'s journey switch is off', async () => {

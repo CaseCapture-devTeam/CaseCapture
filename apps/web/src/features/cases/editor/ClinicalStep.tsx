@@ -24,7 +24,11 @@ function EditorLoading() {
   );
 }
 
-export function ClinicalStep() {
+/**
+ * What the Clinical records step and the Diagnose chapter's Records share: the tools of the case (the specialty's, plus a removed one that still holds data), the form of a tool
+ * (never rebuilt: see the rule in widgets/editors.tsx) and the name of a tool. The form saves into the case together with what the record implies for the diagnosis.
+ */
+export function useClinicalTools() {
   const { t, i18n } = useTranslation();
   const c = useEditor((s) => s.c)!;
   // the dentist's templates (they can change, or finish loading, while a case is open)
@@ -39,7 +43,7 @@ export function ClinicalStep() {
   // A template that dropped a tool still shows it for a case that holds data in it (read-only notice; the form opens on request).
   for (const id of removedWithData(sp, widgets)) seen.current.add(id);
   const removed = [...seen.current].filter((id) => !sp.widgets.includes(id) && !!sp.clinical && !isPlanStepWidget(id) && widgetEditor(id));
-  const lang = i18n.language.startsWith('ar') ? 'ar' : 'en';
+  const lang: 'en' | 'ar' = i18n.language.startsWith('ar') ? 'ar' : 'en';
   const [editing, setEditing] = useState<ReadonlySet<string>>(new Set());
 
   // The tools of this case are loaded when it opens; a template that changes or finishes loading afterwards (a tool it adds) is loaded here.
@@ -79,10 +83,40 @@ export function ClinicalStep() {
       </Suspense>
     );
   };
-  const title = (id: string) => {
+  const name = (id: string): string => {
     const def = effectiveTool(sp, id)?.def ?? WIDGET_DEFS[id];
-    return def?.name ? <h3 className="mb-3 text-[14.5px] font-bold text-ink">{pick(def.name, lang)}</h3> : null;
+    return def?.name ? pick(def.name, lang) : '';
   };
+  const toggleEditing = (id: string) =>
+    setEditing((cur) => {
+      const next = new Set(cur);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  return { t, c, sp, widgets, ids, removed, form, name, lang, editing, toggleEditing };
+}
+
+/** The note under a tool the template dropped but the case still holds data in: what it means, and the button that shows or hides its form. */
+export function RemovedNotice({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div role="note" className="mb-3 flex items-start gap-2.5 rounded-xl border border-accent/30 bg-accent-soft/40 p-3 text-[13px] text-ink-2">
+      <Info className="mt-0.5 size-4 shrink-0 text-accent-text" aria-hidden />
+      <div className="min-w-0">
+        <p className="font-semibold text-ink">{t('clinical.removedTitle')}</p>
+        <p className="mt-0.5">{t('clinical.removedBody')}</p>
+        <Button size="sm" variant="secondary" className="mt-2" aria-expanded={open} onClick={onToggle}>
+          {open ? t('clinical.removedHide') : t('clinical.removedEdit')}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+export function ClinicalStep() {
+  const { t, ids, removed, form, name, editing, toggleEditing } = useClinicalTools();
+  const title = (id: string) => (name(id) ? <h3 className="mb-3 text-[14.5px] font-bold text-ink">{name(id)}</h3> : null);
 
   return (
     <div className="flex flex-col gap-6">
@@ -102,29 +136,7 @@ export function ClinicalStep() {
             return (
               <Card key={id} data-removed-tool={id} className="p-4 sm:p-5">
                 {title(id)}
-                <div role="note" className="mb-3 flex items-start gap-2.5 rounded-xl border border-accent/30 bg-accent-soft/40 p-3 text-[13px] text-ink-2">
-                  <Info className="mt-0.5 size-4 shrink-0 text-accent-text" aria-hidden />
-                  <div className="min-w-0">
-                    <p className="font-semibold text-ink">{t('clinical.removedTitle')}</p>
-                    <p className="mt-0.5">{t('clinical.removedBody')}</p>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      className="mt-2"
-                      aria-expanded={open}
-                      onClick={() =>
-                        setEditing((cur) => {
-                          const next = new Set(cur);
-                          if (next.has(id)) next.delete(id);
-                          else next.add(id);
-                          return next;
-                        })
-                      }
-                    >
-                      {open ? t('clinical.removedHide') : t('clinical.removedEdit')}
-                    </Button>
-                  </div>
-                </div>
+                <RemovedNotice open={open} onToggle={() => toggleEditing(id)} />
                 {open && form(id)}
               </Card>
             );

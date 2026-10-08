@@ -42,13 +42,16 @@ export function FindingsStep({ embedded = false }: { embedded?: boolean }) {
           onToggle={toggleFlag}
           isOn={(_v, i) => !!c.findings[i]?.flag}
           toggleLabel={t('findings.flagHint')}
-          renderChipExtra={(_v, i) => (
-            <Flag
-              aria-hidden
-              className={cx('size-3.5 shrink-0 transition-opacity duration-150', c.findings[i]?.flag ? 'opacity-100' : 'opacity-60')}
-              fill={c.findings[i]?.flag ? 'currentColor' : 'none'}
-            />
-          )}
+          // in the diagnosis the important findings carry the flag and the others are plain pills; on a page of its own every chip shows its flag (lit or not)
+          renderChipExtra={(_v, i) =>
+            embedded && !c.findings[i]?.flag ? null : (
+              <Flag
+                aria-hidden
+                className={cx('size-3.5 shrink-0 transition-opacity duration-150', c.findings[i]?.flag ? 'opacity-100' : 'opacity-60')}
+                fill={c.findings[i]?.flag ? 'currentColor' : 'none'}
+              />
+            )
+          }
         />
         <p className="mt-2 text-[12.5px] text-ink-3">{t('findings.flagHint')}</p>
         {c.findings.length === 0 && <p className="mt-2 text-[12.5px] text-ink-3">{t('findings.empty')}</p>}

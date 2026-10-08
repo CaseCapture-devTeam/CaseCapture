@@ -33,6 +33,8 @@ import { NotesStep } from './NotesStep';
 const TeamSyncBar = lazy(() => import('@/features/team/TeamSyncBar'));
 // The Clinical step and every clinical tool's form load on demand, the first time a case with clinical tools opens that step.
 const ClinicalStep = lazy(() => import('./ClinicalStep').then((m) => ({ default: m.ClinicalStep })));
+// The Diagnose chapter's Records (the same tools as accordion rows): a chunk of its own too.
+const RecordsPanel = lazy(() => import('./RecordsPanel').then((m) => ({ default: m.RecordsPanel })));
 import { ExportStep } from './ExportStep';
 import { PendingBadge, PendingPhotosNotice } from '@/features/drive/PendingPhotos';
 import { PatientPageHost } from '@/features/patientPage/ui';
@@ -55,7 +57,8 @@ export default function Editor() {
   const teamsOn = useGlobalFeatures().teams;
   // The owner's switch for the connected flow: seven steps with the chapters Diagnose, Plan and Track, or the earlier ten separate steps.
   const cycleOn = useGlobalFeatures().cycle;
-  const stepName = (sid: StepId) => (sid === 'steps' && journeyOn ? t('journey.stepName') : t(`steps.${sid}`));
+  // with the connected flow the plan step is called just "Plan" (its chapter holds the problems, the plan and its steps)
+  const stepName = (sid: StepId) => (sid === 'steps' && journeyOn ? t('journey.stepName') : sid === 'plan' && cycleOn ? t('cycle.plan') : t(`steps.${sid}`));
 
   useEffect(() => {
     void open(id);
@@ -138,6 +141,11 @@ export default function Editor() {
       <ClinicalStep />
     </Suspense>
   );
+  const recordsNode = (
+    <Suspense fallback={<div className="grid min-h-40 place-items-center"><div className="size-6 animate-spin rounded-full border-2 border-line border-t-accent" /></div>}>
+      <RecordsPanel />
+    </Suspense>
+  );
   const body: Record<StepId, ReactNode> = {
     photos: <PhotosStep />,
     patient: <PatientStep />,
@@ -147,7 +155,7 @@ export default function Editor() {
     justify: <JustifyStep />,
     steps: journeyOn ? <JourneyStep /> : <ColumnsStep kind="steps" />,
     clinical: clinicalNode,
-    diagnose: <DiagnoseStep clinical={hasClinical ? clinicalNode : null} />,
+    diagnose: <DiagnoseStep clinical={hasClinical ? recordsNode : null} />,
     track: <TrackStep />,
     notes: <NotesStep />,
     export: <ExportStep />,
@@ -298,7 +306,7 @@ export default function Editor() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, transition: { duration: 0.08 } }}
                   transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
-                  className={cx('mx-auto w-full px-4 pb-28 pt-6 sm:px-6 lg:pb-16 lg:pt-8', current === 'export' || current === 'photos' ? 'max-w-[1100px]' : 'max-w-[820px]')}
+                  className={cx('mx-auto w-full px-4 pb-28 pt-6 sm:px-6 lg:pb-16 lg:pt-8', current === 'export' || current === 'photos' ? 'max-w-[1100px]' : cycleOn && (current === 'diagnose' || current === 'plan' || current === 'track') ? 'max-w-[820px] xl:max-w-[1240px]' : 'max-w-[820px]')}
                 >
                   {body[current]}
                   {/* Desktop footer navigation */}
