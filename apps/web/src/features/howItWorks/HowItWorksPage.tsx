@@ -70,6 +70,8 @@ export default function HowItWorksPage({ standalone = false }: { standalone?: bo
   if (opened.current === null && (asked !== null || ready)) opened.current = asked ?? defaultView(watched);
   // What the dentist chose since: a card, or Play on an end card. `id` restarts the player even when the same part is chosen again.
   const [picked, setPicked] = useState<{ view: StoryView; id: number; viaEnd: boolean } | null>(null);
+  // The player is on an end card (the selected card then says "Finished" instead of "Now playing").
+  const [ended, setEnded] = useState(false);
   const chosen = picked?.view ?? opened.current;
   const track = useMemo(() => (chosen ? trackFor(chosen, flags) : []), [chosen, flags]);
   // A playlist with nothing in it (the switches changed under it) falls back to the part the dentist is due.
@@ -146,7 +148,7 @@ export default function HowItWorksPage({ standalone = false }: { standalone?: bo
             id={titleId}
             ref={headingRef}
             tabIndex={-1}
-            className={cx('text-[13px] font-bold uppercase tracking-[0.1em] text-accent-text outline-none', loop && 'sr-only')}
+            className={cx('text-[13px] font-bold uppercase tracking-[0.1em] text-accent-text outline-none', loop ? 'sr-only' : 'max-sm:sr-only')}
           >
             {t('howItWorks.title')}
           </h1>
@@ -157,7 +159,7 @@ export default function HowItWorksPage({ standalone = false }: { standalone?: bo
             </p>
           )}
         </div>
-        {!loop && view && <PartCards selected={view.kind === 'part' ? view.part : null} watched={watched} count={count} calm={calm} onPick={(part) => pickPart(part)} />}
+        {!loop && view && <PartCards selected={view.kind === 'part' ? view.part : null} watched={watched} count={count} calm={calm} finished={ended} onPick={(part) => pickPart(part)} />}
       </div>
 
       {view ? (
@@ -173,6 +175,7 @@ export default function HowItWorksPage({ standalone = false }: { standalone?: bo
           watched={watched}
           onPick={pickPart}
           onPartEnd={onPartEnd}
+          onEndedChange={setEnded}
         />
       ) : (
         <div className="flex-1" />
@@ -186,7 +189,7 @@ export default function HowItWorksPage({ standalone = false }: { standalone?: bo
  * Its progress segments, counter, buttons, keys and swipes all stay inside the track; at the end it stops on an end card and never moves on by itself.
  */
 function PartPlayer({
-  view, track, loop, welcome, titleId, calm, focusControls, watched, onPick, onPartEnd,
+  view, track, loop, welcome, titleId, calm, focusControls, watched, onPick, onPartEnd, onEndedChange,
 }: {
   view: StoryView;
   track: readonly number[];
@@ -198,6 +201,7 @@ function PartPlayer({
   watched: readonly PartId[];
   onPick: (part: PartId, viaEnd?: boolean) => void;
   onPartEnd: (part: PartId) => void;
+  onEndedChange: (ended: boolean) => void;
 }) {
   const { t, i18n } = useTranslation();
   const nav = useNavigate();
@@ -217,6 +221,10 @@ function PartPlayer({
   };
   const player = useStoryPlayer({ loop, startAt: view.kind === 'news' ? 0 : view.startAt, count: total, onFinish });
   const { index, finished } = player;
+  useEffect(() => {
+    onEndedChange(finished);
+    return () => onEndedChange(false);
+  }, [finished, onEndedChange]);
 
   const skip = () => {
     markStoryWatched();
@@ -302,7 +310,7 @@ function PartPlayer({
         data-view={view.kind === 'part' ? `part-${view.part}` : view.kind}
         className={cx(
           'mx-auto flex w-full max-w-[1200px] flex-1 flex-col justify-center gap-5 px-4 pb-6 sm:px-6 lg:px-10',
-          loop ? 'pt-2' : 'pt-4',
+          loop ? 'pt-2' : 'pt-2 sm:pt-4',
           '@min-[860px]:grid @min-[860px]:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] @min-[860px]:items-center @min-[860px]:gap-14',
         )}
         style={{ touchAction: 'pan-y' }}

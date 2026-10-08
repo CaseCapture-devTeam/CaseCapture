@@ -16,6 +16,7 @@ const realSetTimeout = globalThis.setTimeout;
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 let reduced = false;
+let phone = false;
 const realMatchMedia = window.matchMedia;
 const realFetch = globalThis.fetch;
 
@@ -25,8 +26,9 @@ beforeAll(() => {
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
   reduced = false;
+  phone = false;
   window.matchMedia = ((q: string) => ({
-    matches: reduced && q.includes('prefers-reduced-motion'),
+    matches: (reduced && q.includes('prefers-reduced-motion')) || (phone && q.includes('max-width')),
     media: q,
     addEventListener() {},
     removeEventListener() {},
@@ -615,6 +617,79 @@ describe('How it works: "What’s new" (the playlist behind the chip on Home)', 
     await scenes(4);
     await headline('هذا هو الجديد');
     expect(btn('شاهد القصة كاملة')).toBeDefined();
+  });
+});
+
+describe('How it works: the parts on a phone (one compact row) and on a wide screen (three cards)', () => {
+  const variant = () => host!.querySelector('[data-testid="story-parts"]')!.getAttribute('data-variant');
+
+  it('a wide screen shows the three cards, with the message of each; "Now playing" becomes "Finished" on the end card', async () => {
+    mount();
+    expect(variant()).toBe('cards');
+    expect(card(2).textContent).toContain('The treatment journey, your patient’s page and your team');
+    expect(card(1).textContent).toContain('Now playing');
+    click(btn(/Skip to the end/));
+    await headline('Next: Treat, follow and share');
+    expect(card(1).textContent).toContain('Finished');
+    expect(card(1).textContent).not.toContain('Now playing');
+    expect(card(1).getAttribute('data-state')).toBe('finished');
+  });
+
+  it('a phone shows ONE compact row of three 44 px segments and one line for the selected part, not three cards', () => {
+    phone = true;
+    mount();
+    expect(variant()).toBe('segments');
+    expect(cards()).toHaveLength(3);
+    for (const c of cards()) {
+      expect(c.className).toContain('h-11');
+      expect(c.className).not.toContain('flex-col');
+      expect(c.querySelector('[data-testid="part-number"]')).not.toBeNull();
+    }
+    expect(cards().map((c) => c.getAttribute('aria-label'))).toEqual(['Part 1: Make a case', 'Part 2: Treat, follow and share', 'Part 3: Your account, your way']);
+    expect(pressed()).toEqual(['1']);
+    expect(card(1).getAttribute('aria-current')).toBe('true');
+    // One line, bold title and muted meta; the messages of the parts are not on the phone.
+    const line = host!.querySelector('[data-testid="part-line"]')!;
+    expect(line.textContent).toContain('Part 1 · Make a case');
+    expect(line.querySelector('[data-testid="part-meta"]')!.textContent).toBe('9 scenes · about 30 s');
+    expect(line.firstElementChild!.className).toContain('truncate');
+    expect(host!.querySelector('[data-testid="story-parts"]')!.textContent).not.toContain('From photos to a finished presentation');
+    // The picture and the controls are still there.
+    expect(host!.querySelector('[data-testid="story-stage"]')).not.toBeNull();
+    expect(btn('Pause')).toBeDefined();
+  });
+
+  it('a phone: a segment switches the part; a watched part has a tick and says so in its name; the end card says "Finished"', async () => {
+    phone = true;
+    mount();
+    click(card(3));
+    expect(pressed()).toEqual(['3']);
+    expect(host!.querySelector('[data-testid="part-line"]')!.textContent).toContain('Part 3 · Your account, your way');
+    expect(current()).toBe('11');
+    click(card(1));
+    await scenes(9);
+    await headline('Next: Treat, follow and share');
+    expect(ticks()).toEqual(['1']);
+    expect(card(1).getAttribute('aria-label')).toBe('Part 1: Make a case, watched');
+    expect(card(2).getAttribute('aria-label')).toBe('Part 2: Treat, follow and share');
+    expect(card(1).querySelector('[data-testid="part-watched"] svg')).not.toBeNull();
+    expect(host!.querySelector('[data-testid="part-line"] [data-testid="part-meta"]')!.textContent).toBe('Finished');
+    click(btn('Play'));
+    expect(pressed()).toEqual(['2']);
+    expect(host!.querySelector('[data-testid="part-line"] [data-testid="part-meta"]')!.textContent).toBe('6 scenes · about 20 s');
+  });
+
+  it('a phone in Arabic: names, the line and "Finished" read right to left', async () => {
+    await i18n.changeLanguage('ar');
+    document.documentElement.dir = 'rtl';
+    phone = true;
+    mount();
+    expect(cards().map((c) => c.getAttribute('aria-label'))).toEqual(['الجزء 1: أنشئ حالة', 'الجزء 2: عالِج وتابِع وشارِك', 'الجزء 3: حسابك على طريقتك']);
+    expect(host!.querySelector('[data-testid="part-line"]')!.textContent).toContain('الجزء 1 · أنشئ حالة');
+    expect(host!.querySelector('[data-testid="part-line"] [data-testid="part-meta"]')!.textContent).toBe('9 مشاهد · حوالي 30 ث');
+    click(btn(/انتقل إلى النهاية/));
+    await headline('التالي: عالِج وتابِع وشارِك');
+    expect(host!.querySelector('[data-testid="part-line"] [data-testid="part-meta"]')!.textContent).toBe('انتهى');
   });
 });
 
