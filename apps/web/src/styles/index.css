@@ -773,3 +773,21 @@ html[data-capturing] [data-support-bubble] {
 [dir='rtl'] .story-fill {
   transform-origin: right;
 }
+
+/*
+ * A tooth chart inside a half-width column (the Diagnose chapter's Records, the Plan chapter's chart beside the problems). The chart lays itself out in two columns
+ * (the map, and its list and controls) from the `lg` screen width, which is right on a page of its own but far too wide for half a page. From the `xl` width, where
+ * the chapters are in two columns, this makes the chart lay out as it does on a phone: the map, then its controls and list. It only resets the chart's own grid
+ * (found by its map, `[data-tooth-chart]`), so the chart itself is not touched.
+ */
+@media (min-width: 80rem) {
+  .chart-stacked :has(> [data-tooth-chart]) {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1rem;
+  }
+  .chart-stacked [data-tooth-chart] {
+    margin-inline: auto;
+  }
+}

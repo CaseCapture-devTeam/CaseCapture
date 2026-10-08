@@ -128,7 +128,7 @@ describe('How it works: the story', () => {
     expect(host!.querySelector('[data-testid="story-step-label"]')!.textContent).toBe('Step 1 · Photos');
     expect(host!.querySelector('h2')!.textContent).toBe('Drop your photos in, they sort themselves');
     expect(host!.textContent).toContain('Three photos a row on your phone. Drag any photo to any category.');
-    expect(segments()).toEqual(['1', '2', '3', '4', '5', '6', '23', '7', '8', '9']);
+    expect(segments()).toEqual(['1', '2', '3', '23', '4', '6', '7', '5', '8', '9']);
     expect(current()).toBe('1');
     expect(counter()).toBe('1 / 10');
     expect(document.title).toBe('How it works · CaseCapture');
@@ -214,12 +214,12 @@ describe('How it works: the story', () => {
     expect(current()).toBe('2');
     click(btn('Next scene'));
     expect(current()).toBe('3');
-    await headline('Clinical records in seconds');
+    await headline('Diagnose: record once');
     click(btn('Previous scene'));
     expect(current()).toBe('2');
-    click(btn(/^Go to scene 4:/));
+    click(btn(/^Go to scene 5:/)); // the buttons count positions in the part: the 5th is scene 4
     expect(current()).toBe('4');
-    expect(live()).toContain('Tap a few chips');
+    expect(live()).toContain('Plan: every problem gets a treatment');
     // Going by hand while paused stays paused.
     await tick(20_000);
     expect(current()).toBe('4');
@@ -283,7 +283,7 @@ describe('How it works: the story', () => {
     act(() => void section.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 200, clientY: 100 })));
     act(() => void section.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 201, clientY: 100 })));
     await tick(3300);
-    expect(current()).toBe('4');
+    expect(current()).toBe('23');
   });
 
   it('"Skip to the end" jumps to the end card of the part; "Watch again" replays the part from its first scene', async () => {
@@ -992,9 +992,9 @@ describe('How it works: reduced motion', () => {
     expect(current()).toBe('3');
     click(btn('Play'));
     await tick(3300);
-    expect(current()).toBe('4');
+    expect(current()).toBe('23');
     key('ArrowRight');
-    expect(current()).toBe('5');
+    expect(current()).toBe('4');
   });
 
   it('keeps playing after a swipe, and a looping link keeps looping', async () => {
@@ -1054,12 +1054,12 @@ describe('How it works: the steps behind the scenes', () => {
     expect([...labels.keys()].sort((a, b) => a - b).map((n) => labels.get(n))).toEqual([
       'Step 1 · Photos',
       'Step 2 · Patient',
-      'Step 3 · Clinical records',
-      'Step 4 · Key findings',
-      'Step 5 · Problem list',
-      'Steps 6–7 · Treatment plan & Justification',
-      'Step 8 · Treatment steps',
-      'Step 10 · Review & export',
+      'Step 3 · Diagnose',
+      'Step 4 · Plan',
+      'Step 5 · Track',
+      'Step 4 · Plan',
+      'Step 4 · Plan',
+      'Step 7 · Review & export',
       'After you export',
       'Sharing',
       'On every device',

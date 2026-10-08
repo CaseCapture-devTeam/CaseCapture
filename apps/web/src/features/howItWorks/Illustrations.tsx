@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { useTranslation } from 'react-i18next';
 import { animate, motion } from 'motion/react';
 import {
-  ArrowRight, AtSign, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Circle, ClipboardList, Clock, Cloud, FileText, Flag, Flame, Folder, FolderOpen, Gift, Globe, GripVertical, ImagePlus, Images, Link2, ListChecks, Lock, Mail, Medal, MessageCircle, MessageSquareQuote, Moon, MousePointer2, Pencil, Plus, Presentation, RefreshCw, Ruler,
-  Search, ShieldCheck, Smile, Sparkles, Stethoscope, UserRound, X, ZoomIn,
+  ArrowRight, AtSign, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Circle, ClipboardList, Clock, Cloud, FileText, Flag, Flame, Folder, FolderOpen, Gift, Globe, GripVertical, ImagePlus, Images, Link2, ListChecks, Lock, Mail, Medal, MessageCircle, MessageSquareQuote, Moon, MousePointer2, Pencil, Plus, Presentation, RefreshCw,
+  Search, ShieldCheck, Smile, Sparkles, Stethoscope, TriangleAlert, UserRound, X, ZoomIn,
   type LucideIcon,
 } from 'lucide-react';
 import { BrandLogo } from '@/ui/BrandLogo';
@@ -11,7 +11,7 @@ import { cx } from '@/ui/primitives';
 import { mouthLayout, outlineOf } from '@/features/specialties/widgets/teeth/mouthMap';
 
 /**
- * The twenty-six drawn scenes of the story (1 to 8 one per step of the case editor, 9 the end of a case, 10 to 26 the app around the editor), built only from the app's own look: tokens, the logo,
+ * The twenty-six drawn scenes of the story (1 to 8 follow the steps of the seven-step case editor: photos, patient, diagnose 3, plan 4 with its reasons 6 and steps 7, track 5, export 8; 9 the end of a case, 10 to 26 the app around the editor), built only from the app's own look: tokens, the logo,
  * Lucide icons and simplified mock UI made of divs and SVG. Everything moves with transform and opacity (plus a couple of tiny
  * clip and stroke reveals). With `calm` (reduced motion) nothing travels: each piece simply fades in, in order, at its final place,
  * and the things that only exist while moving (pointer, flash, ripple, drawing line) are left out.
@@ -334,88 +334,35 @@ function Patient({ calm }: { calm: boolean }) {
   );
 }
 
-/* ------------------------------------ scene 4: key findings ------------------------------------ */
+/* ------------------------------------ scene 3: diagnose, record once ------------------------------------ */
 
-const CHIPS = ['chipCrowding', 'chipDeepBite', 'chipClass2', 'chipSpacing', 'chipOpenBite', 'chipOverjet'] as const;
-const CHIP_W = 104;
-const CHIP_H = 30;
-const chipPos = (i: number) => ({ x: 18 + (i % 3) * (CHIP_W + 6), y: 178 + Math.floor(i / 3) * (CHIP_H + 8) });
-/** Which suggestion gets ticked, and when (seconds). */
-const PICKS = [
-  { chip: 0, at: 0.6 },
-  { chip: 2, at: 1.3 },
-  { chip: 4, at: 2.0 },
+type DiagState = 'caries' | 'missing';
+const DX_TOOTH_W = 22;
+const DX_TOOTH_H = 24;
+const dxToothX = (i: number) => 14 + i * (DX_TOOTH_W + 4);
+const DX_ROW_TOP = [44, 74] as const;
+/** The two marked teeth (row 0 = upper, 1 = lower; i = place in the row; at = second the dentist marks it) and the tooth number their chips carry. */
+const DX_MARKS = [
+  { row: 0, i: 1, state: 'caries' as const, at: 0.7, tooth: '16', label: 'diagCaries' },
+  { row: 1, i: 10, state: 'missing' as const, at: 1.2, tooth: '36', label: 'diagMissing' },
 ] as const;
+/** Where a mark sits on the artboard: the chart card starts at (10, 8). */
+const dxToothCentre = (m: (typeof DX_MARKS)[number]) => ({ x: 10 + dxToothX(m.i) + DX_TOOTH_W / 2, y: 8 + DX_ROW_TOP[m.row] + DX_TOOTH_H / 2 });
+const DX_LIST_LEFT = [10, 185] as const;
+const DX_LIST_TOP = 124;
+const DX_CHIP_W = 145;
+const dxChipTop = (i: number) => 44 + i * 40;
 
-function Findings({ calm }: { calm: boolean }) {
-  const { t } = useTranslation();
-  const D = 2.9;
-  const px = (i: number) => chipPos(i).x + CHIP_W / 2 - 4;
-  const py = (i: number) => chipPos(i).y + CHIP_H / 2 - 2;
-  const path = [{ x: 330, y: 276, t: 0.05 }, ...PICKS.map((p) => ({ x: px(p.chip), y: py(p.chip), t: p.at - 0.2 })), { x: 340, y: 280, t: 2.75 }];
-  return (
-    <>
-      <motion.div className="absolute rounded-2xl border border-line bg-surface shadow-md" style={{ left: 10, top: 14, width: 340, height: 100 }} {...enter(calm, { y: 10 }, 0, 0.4)}>
-        <CardHead icon={Flag} title={t('steps.findings')} className="px-3.5 pt-3" />
-        <div className="mt-3 flex gap-1.5 px-3.5" style={{ height: 30 }}>
-          {PICKS.map((p) => (
-            <motion.span key={p.chip} className={cx(pillBase, 'bg-accent text-on-accent')} {...enter(calm, { y: 14, scale: 0.85 }, p.at + 0.2, 0.35)}>
-              {t(`howItWorks.${CHIPS[p.chip]}`)}
-            </motion.span>
-          ))}
-        </div>
-      </motion.div>
-
-      <motion.div className="absolute rounded-2xl border border-line bg-surface-2 shadow-md" style={{ left: 10, top: 132, width: 340, height: 124 }} {...enter(calm, { y: 10 }, 0.15, 0.4)}>
-        <div className="flex items-center gap-1.5 px-3.5 pt-3 text-[12px] font-semibold text-ink-3">
-          <Sparkles className="size-3.5 text-reward-text" aria-hidden />
-          <span dir="auto">{t('howItWorks.suggestions')}</span>
-        </div>
-      </motion.div>
-      {CHIPS.map((k, i) => {
-        const p = chipPos(i);
-        const pick = PICKS.find((x) => x.chip === i);
-        return (
-          <motion.div key={k} className="absolute" style={{ left: p.x, top: p.y, width: CHIP_W, height: CHIP_H }} {...enter(calm, { y: 8 }, 0.3 + i * 0.05, 0.3)}>
-            <span className={cx(pillBase, 'absolute inset-0 justify-center border border-line-strong bg-surface text-ink-2')}>
-              <span className="truncate">{t(`howItWorks.${k}`)}</span>
-            </span>
-            {pick && (
-              <motion.span
-                className={cx(pillBase, 'absolute inset-0 justify-center bg-accent text-on-accent')}
-                initial={calm ? { opacity: 0 } : { opacity: 0, scale: 0.92 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ delay: calm ? pick.at * 0.8 : pick.at, duration: calm ? 0.4 : 0.25, ease: EASE }}
-              >
-                <Check className="size-3.5 shrink-0" strokeWidth={3} aria-hidden />
-                <span className="truncate">{t(`howItWorks.${k}`)}</span>
-              </motion.span>
-            )}
-          </motion.div>
-        );
-      })}
-      <Pointer calm={calm} path={path} total={D} />
-    </>
-  );
-}
-
-/* ------------------------------------ scene 3: clinical records ------------------------------------ */
-
-type ToothState = 'filled' | 'caries' | 'missing' | null;
-const UPPER: ToothState[] = [null, null, 'filled', null, null, 'caries', null, null];
-const LOWER: ToothState[] = [null, 'filled', null, null, null, null, 'missing', null];
-const TOOTH_AT: Record<string, number> = { 'u2': 0.9, 'u5': 1.25, 'l1': 1.6, 'l6': 1.95 };
-
-function Tooth({ calm, state, at, i }: { calm: boolean; state: ToothState; at: number; i: number }) {
+function DiagTooth({ calm, row, i, state, at }: { calm: boolean; row: 0 | 1; i: number; state?: DiagState; at: number }) {
   return (
     <motion.span
-      className="absolute grid size-[30px] place-items-center rounded-[10px] border border-line-strong bg-surface"
-      style={{ left: 24 + i * 38 }}
-      {...enter(calm, { y: 6 }, 0.15 + i * 0.04, 0.3)}
+      className="absolute rounded-[7px] border border-line-strong bg-surface"
+      style={{ left: dxToothX(i), top: DX_ROW_TOP[row], width: DX_TOOTH_W, height: DX_TOOTH_H }}
+      {...enter(calm, { y: 5 }, 0.1 + i * 0.03, 0.3)}
     >
       {state && (
         <motion.span
-          className={cx('absolute inset-0 rounded-[10px]', state === 'filled' && 'bg-accent', state === 'caries' && 'bg-danger', state === 'missing' && 'border-2 border-dashed border-ink-3 bg-surface-3')}
+          className={cx('absolute -inset-px rounded-[7px]', state === 'caries' ? 'bg-danger' : 'border-2 border-dashed border-ink-3 bg-surface-3')}
           {...fadeIn(calm, at, 0.3)}
         />
       )}
@@ -423,134 +370,225 @@ function Tooth({ calm, state, at, i }: { calm: boolean; state: ToothState; at: n
   );
 }
 
-const CEPH_ROWS = [
-  { name: 'SNA', value: '82°', at: 1.5 },
-  { name: 'SNB', value: '78°', at: 1.85 },
-  { name: 'ANB', value: '4°', at: 2.2 },
-] as const;
-
-function Clinical({ calm }: { calm: boolean }) {
+function Diagnose({ calm }: { calm: boolean }) {
   const { t } = useTranslation();
+  const D = 2.9;
+  const spots = DX_MARKS.map(dxToothCentre);
+  const path = [{ x: 330, y: 276, t: 0.05 }, ...DX_MARKS.map((m, k) => ({ x: spots[k]!.x - 2, y: spots[k]!.y - 2, t: m.at - 0.15 })), { x: 340, y: 280, t: 2.75 }];
   return (
     <>
-      <motion.div className="absolute rounded-2xl border border-line bg-surface shadow-md" style={{ left: 10, top: 8, width: 340, height: 130 }} {...enter(calm, { y: 10 }, 0, 0.4)}>
+      {/* the tooth chart: two teeth get marked, once */}
+      <motion.div className="absolute rounded-2xl border border-line bg-surface shadow-md" style={{ left: 10, top: 8, width: 340, height: 108 }} {...enter(calm, { y: 10 }, 0, 0.4)}>
         <CardHead icon={Stethoscope} title={t('howItWorks.toothChart')} className="px-3.5 pt-3" />
-        <div className="absolute inset-x-0" style={{ top: 46 }}>
-          {UPPER.map((s, i) => (
-            <div key={`u${i}`} className="absolute" style={{ top: 0, left: 0 }}>
-              <Tooth calm={calm} state={s} at={TOOTH_AT[`u${i}`] ?? 0} i={i} />
-            </div>
-          ))}
-        </div>
-        <div className="absolute inset-x-0" style={{ top: 86 }}>
-          {LOWER.map((s, i) => (
-            <div key={`l${i}`} className="absolute" style={{ top: 0, left: 0 }}>
-              <Tooth calm={calm} state={s} at={TOOTH_AT[`l${i}`] ?? 0} i={i} />
-            </div>
-          ))}
-        </div>
+        {([0, 1] as const).map((row) =>
+          Array.from({ length: 12 }, (_, i) => {
+            const mark = DX_MARKS.find((m) => m.row === row && m.i === i);
+            return <DiagTooth key={`${row}-${i}`} calm={calm} row={row} i={i} state={mark?.state} at={mark?.at ?? 0} />;
+          }),
+        )}
       </motion.div>
 
-      <motion.div className="absolute rounded-2xl border border-line bg-surface shadow-md" style={{ left: 10, top: 148, width: 340, height: 124 }} {...enter(calm, { y: 10 }, 0.15, 0.4)}>
-        <CardHead icon={Ruler} title={t('howItWorks.ceph')} className="px-3.5 pt-3" />
-        {/* the tracing: a profile line that draws itself, with the landmarks it reads */}
-        <svg viewBox="0 0 110 76" className="absolute" style={{ left: 16, top: 38, width: 110, height: 76 }} focusable="false">
-          <motion.path
-            d="M30 4 C44 6 40 24 44 32 C46 38 56 40 52 46 C50 50 54 54 50 58 C46 64 40 68 30 72"
-            fill="none"
-            stroke="var(--accent)"
-            strokeWidth="3"
-            strokeLinecap="round"
-            initial={calm ? { opacity: 0 } : { pathLength: 0 }}
-            animate={calm ? { opacity: 1 } : { pathLength: 1 }}
-            transition={calm ? { delay: 0.3, duration: 0.5 } : { delay: 0.3, duration: 1.1, ease: 'easeInOut' }}
-          />
-          {[
-            [30, 4],
-            [44, 32],
-            [52, 46],
-            [30, 72],
-          ].map(([x, y], i) => (
-            <motion.circle key={i} cx={x} cy={y} r="3.5" fill="var(--reward)" {...fadeIn(calm, 0.9 + i * 0.12, 0.25)} />
-          ))}
-        </svg>
-        <div className="absolute" style={{ left: 150, top: 38, width: 176 }}>
-          {CEPH_ROWS.map((r) => (
-            <div key={r.name} className="flex h-[24px] items-center justify-between border-b border-line last:border-0">
-              <span className="text-[12px] font-semibold text-ink-3">{r.name}</span>
-              <motion.span className="rounded-md bg-accent-soft px-2 text-[12.5px] font-bold text-accent-text tnum" {...enter(calm, { y: 6 }, r.at, 0.3)}>
-                {r.value}
-              </motion.span>
-            </div>
-          ))}
-        </div>
-      </motion.div>
+      {/* the chart feeds both lists */}
+      {(['keyFindings', 'problemList'] as const).map((k, c) => (
+        <motion.div
+          key={k}
+          className="absolute rounded-2xl border border-line bg-surface shadow-md"
+          style={{ left: DX_LIST_LEFT[c], top: DX_LIST_TOP, width: 165, height: 148 }}
+          {...enter(calm, { y: 10 }, 0.15 + c * 0.07, 0.4)}
+        >
+          <CardHead icon={c === 0 ? Flag : ListChecks} title={t(`howItWorks.${k}`)} className="px-3 pt-3" />
+        </motion.div>
+      ))}
+      {DX_MARKS.map((m, k) =>
+        ([0, 1] as const).map((c) => {
+          // The chip leaves the marked tooth and lands in its list.
+          const left = DX_LIST_LEFT[c] + 10;
+          const top = DX_LIST_TOP + dxChipTop(k);
+          const delay = m.at + 0.25 + c * 0.2;
+          return (
+            <motion.span
+              key={`${m.tooth}-${c}`}
+              className={cx(pillBase, 'absolute', c === 0 ? 'bg-danger-soft text-danger' : 'bg-accent text-on-accent')}
+              style={{ left, top, width: DX_CHIP_W }}
+              {...enter(calm, { x: spots[k]!.x - left - DX_CHIP_W / 2, y: spots[k]!.y - top - 15, scale: 0.5 }, delay, 0.5)}
+            >
+              {c === 0 ? <Flag className="size-3.5 shrink-0" aria-hidden /> : <Link2 className="size-3.5 shrink-0" aria-hidden />}
+              <span dir="auto" className="min-w-0 flex-1 truncate">
+                {t(`howItWorks.${m.label}`)}
+              </span>
+              <span className="tnum shrink-0">{m.tooth}</span>
+            </motion.span>
+          );
+        }),
+      )}
+      <Pointer calm={calm} path={path} total={D} />
     </>
   );
 }
 
-/* ------------------------------------ scene 5: problem list ------------------------------------ */
+/* ------------------------------------ scene 4: plan, every problem gets a treatment ------------------------------------ */
 
-const COL_X = [10, 126, 242];
-const COL_W = 108;
-const COL_TOP = 118;
-const TRAY_CHIPS = [
-  { key: 'chipClass2', col: 0, row: 0, at: 0.7 },
-  { key: 'chipCrowding', col: 1, row: 0, at: 1.0 },
-  { key: 'chipOpenBite', col: 0, row: 1, at: 1.3 },
-  { key: 'chipSpacing', col: 1, row: 1, at: 1.6 },
-  { key: 'chipDeepBite', col: 1, row: 2, at: 1.9 },
-  { key: 'chipLips', col: 2, row: 0, at: 2.2 },
+/** The third problem has no treatment yet: it is shown in the warning colour until a treatment appears (`PLAN_FIX_AT`). */
+const PLAN_FIX_AT = 1.7;
+const PLAN_ROWS = [
+  { tooth: '16', problem: 'diagCaries', plan: 'optRootCanal', steps: 3, at: 0.35, late: false },
+  { tooth: '36', problem: 'diagMissing', plan: 'jStepImplant', steps: 4, at: 0.5, late: false },
+  { tooth: '24', problem: 'diagFractured', plan: 'optCrown', steps: 3, at: 0.65, late: true },
 ] as const;
-/** Where each suggestion waits in the tray (3 by 2). */
-const trayPos = (i: number) => ({ x: 18 + (i % 3) * 110, y: 44 + Math.floor(i / 3) * 36 });
-const COLS = ['colSkeletal', 'colDental', 'colSoft'] as const;
+const PLAN_BAR: [number, number][] = [[0, 0], [0.9, 2 / 3], [PLAN_FIX_AT + 0.1, 2 / 3], [PLAN_FIX_AT + 0.6, 1]];
 
-function Problems({ calm }: { calm: boolean }) {
+function PlanRow({ calm, row, index }: { calm: boolean; row: (typeof PLAN_ROWS)[number]; index: number }) {
+  const { t } = useTranslation();
+  const warnEnd = PLAN_FIX_AT + 0.3;
+  const warnFade = { opacity: [1, 1, 0] };
+  const warnTimes = { duration: warnEnd, times: [0, PLAN_FIX_AT / warnEnd, 1], ease: 'linear' as const };
+  const treatment = (
+    <span className="flex items-center gap-1.5">
+      <span className="inline-flex h-[24px] items-center rounded-full bg-accent px-2.5 text-[12px] font-semibold text-on-accent">
+        <span dir="auto" className="truncate">
+          {t(`howItWorks.${row.plan}`)}
+        </span>
+      </span>
+      <span dir="auto" className="whitespace-nowrap text-[11.5px] font-semibold text-ink-3">
+        {t('howItWorks.stepsCount', { n: row.steps })}
+      </span>
+    </span>
+  );
+  return (
+    <motion.div
+      className="absolute overflow-hidden rounded-xl border border-line bg-surface-2"
+      style={{ left: 10, top: 44 + index * 54, width: 320, height: 46 }}
+      {...enter(calm, { y: 8 }, row.at, 0.35)}
+    >
+      {row.late && !calm && <motion.span className="pointer-events-none absolute inset-0 border border-warn bg-warn-soft" initial={{ opacity: 1 }} animate={warnFade} transition={warnTimes} />}
+      <div className="relative flex h-full items-center gap-2 px-2.5">
+        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-accent-soft text-[12px] font-bold text-accent-text tnum">{row.tooth}</span>
+        <span dir="auto" className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink">
+          {t(`howItWorks.${row.problem}`)}
+        </span>
+        <ArrowRight className="size-3.5 shrink-0 text-ink-3" aria-hidden />
+        <span className="relative h-[24px] shrink-0" style={{ width: 150 }}>
+          {row.late ? (
+            <motion.span className="absolute inset-y-0 left-0 flex items-center" {...fadeIn(calm, PLAN_FIX_AT, 0.3)}>
+              {treatment}
+            </motion.span>
+          ) : (
+            <span className="absolute inset-y-0 left-0 flex items-center">{treatment}</span>
+          )}
+          {row.late && !calm && (
+            <motion.span className="absolute inset-y-0 left-0 flex items-center gap-1 whitespace-nowrap text-[12px] font-bold text-warn" initial={{ opacity: 1 }} animate={warnFade} transition={warnTimes}>
+              <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
+              <span dir="auto">{t('howItWorks.notPlanned')}</span>
+            </motion.span>
+          )}
+        </span>
+      </div>
+    </motion.div>
+  );
+}
+
+function PlanChain({ calm }: { calm: boolean }) {
   const { t } = useTranslation();
   return (
-    <>
-      <motion.div className="absolute rounded-2xl border border-line bg-surface-2 shadow-md" style={{ left: 10, top: 6, width: 340, height: 100 }} {...enter(calm, { y: 8 }, 0, 0.35)}>
-        <div className="flex items-center gap-1.5 px-3.5 pt-2.5 text-[12px] font-semibold text-ink-3">
-          <Sparkles className="size-3.5 text-reward-text" aria-hidden />
-          <span dir="auto">{t('howItWorks.suggestions')}</span>
-        </div>
-      </motion.div>
-      {COLS.map((c, i) => (
-        <motion.div key={c} className="absolute rounded-2xl border border-line bg-surface shadow-md" style={{ left: COL_X[i], top: COL_TOP, width: COL_W, height: 154 }} {...enter(calm, { y: 10 }, 0.1 + i * 0.07, 0.35)}>
-          <div dir="auto" className="px-3 pt-2.5 text-[12.5px] font-bold text-ink">
-            {t(`howItWorks.${c}`)}
-          </div>
-        </motion.div>
+    <motion.div className="absolute rounded-2xl border border-line bg-surface shadow-md" style={{ left: 10, top: 8, width: 340, height: 262 }} {...enter(calm, { y: 10 }, 0, 0.4)}>
+      <CardHead icon={ClipboardList} title={t('howItWorks.stepNamePlan')} className="px-3.5 pt-3" />
+      {PLAN_ROWS.map((r, i) => (
+        <PlanRow key={r.tooth} calm={calm} row={r} index={i} />
       ))}
-      {TRAY_CHIPS.map((c, i) => {
-        const from = trayPos(i);
-        const tx = COL_X[c.col]! + 8;
-        const ty = COL_TOP + 34 + c.row * 36;
-        return (
-          <div key={c.key}>
-            {/* the suggestion waiting in the tray, left faded once it has gone */}
-            <motion.span
-              className={cx(pillBase, 'absolute justify-center border border-line-strong bg-surface text-ink-2')}
-              style={{ left: from.x, top: from.y, width: 100 }}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: [0, 1, 1, 0.3, 0.3] }}
-              transition={{ duration: 2.4, times: [0, 0.1, c.at / 2.4, (c.at + 0.2) / 2.4, 1], ease: 'easeOut' }}
-            >
-              <span className="truncate">{t(`howItWorks.${c.key}`)}</span>
-            </motion.span>
-            <motion.span
-              className={cx(pillBase, 'absolute justify-center bg-accent text-on-accent')}
-              style={{ left: tx, top: ty, width: 92 }}
-              initial={calm ? { opacity: 0 } : { opacity: 0, x: from.x - tx, y: from.y - ty }}
-              animate={calm ? { opacity: 1 } : { opacity: 1, x: 0, y: 0 }}
-              transition={calm ? { delay: c.at * 0.8, duration: 0.45, ease: 'easeOut' } : { delay: c.at, duration: 0.5, ease: EASE }}
-            >
-              <span className="truncate">{t(`howItWorks.${c.key}`)}</span>
-            </motion.span>
-          </div>
-        );
-      })}
+      <Cycle
+        calm={calm}
+        at={[0, PLAN_FIX_AT + 0.3]}
+        items={[2, 3].map((n) => (
+          <span key={n} dir="auto" className="whitespace-nowrap text-[12.5px] font-semibold text-ink-2">
+            {t('howItWorks.planCovered', { done: n, total: 3 })}
+          </span>
+        ))}
+        className="absolute"
+        style={{ left: 12, top: 214 }}
+      />
+      <FillBar calm={calm} pts={PLAN_BAR} fill="bg-ok-fill" className="absolute left-3 top-[240px] h-[6px] w-[316px]" />
+    </motion.div>
+  );
+}
+
+/* ------------------------------------ scene 5: track, tick and everything follows ------------------------------------ */
+
+const TRACK_TICK_AT = 1.0;
+const TRACK_ROWS = ['jStepXray', 'trackClean', 'trackFill'] as const;
+const TRACK_BAR: [number, number][] = [[0, 1 / 3], [TRACK_TICK_AT, 1 / 3], [TRACK_TICK_AT + 0.3, 2 / 3]];
+const TRACK_TEETH = 10;
+/** One finished tooth (green tick, from the start) and the tooth of this treatment (a dot, once the step is ticked). */
+const TRACK_TOOTH_DONE = 2;
+const TRACK_TOOTH_NOW = 6;
+const TRACK_TOOTH_NOW_AT = TRACK_TICK_AT + 0.45;
+
+function TrackTick({ calm }: { calm: boolean }) {
+  const { t } = useTranslation();
+  const D = 2.9;
+  const circle = { x: 10 + 14 + 9, y: 8 + 60 + 32 + 14 };
+  const path = [{ x: 330, y: 276, t: 0.05 }, { x: circle.x + 4, y: circle.y + 4, t: 0.8 }, { x: circle.x + 4, y: circle.y + 4, t: 1.1 }, { x: 340, y: 280, t: 2.75 }];
+  return (
+    <>
+      {/* the stage: its steps, one of them gets ticked, the bar follows */}
+      <motion.div className="absolute rounded-2xl border border-line bg-surface shadow-md" style={{ left: 10, top: 8, width: 340, height: 160 }} {...enter(calm, { y: 10 }, 0, 0.4)}>
+        <CardHead icon={ListChecks} title={t('howItWorks.optRootCanal')} className="px-3.5 pt-3" />
+        <Cycle
+          calm={calm}
+          at={[0, TRACK_TICK_AT + 0.05]}
+          items={[1, 2].map((n) => (
+            <span key={n} className="text-[13px] font-bold text-ink tnum">
+              {t('journey.progress', { done: n, total: 3 })}
+            </span>
+          ))}
+          className="absolute"
+          style={{ right: 14, top: 12 }}
+        />
+        <FillBar calm={calm} pts={TRACK_BAR} fill="bg-accent" className="absolute left-3 top-[44px] h-[6px] w-[316px]" />
+        {TRACK_ROWS.map((k, i) => (
+          <motion.div key={k} className="absolute flex items-center gap-2.5" style={{ left: 14, top: 60 + i * 32, width: 312, height: 28 }} {...enter(calm, { y: 6 }, 0.2 + i * 0.1, 0.3)}>
+            <span className="relative grid size-[18px] shrink-0 place-items-center">
+              {i === 0 && <CheckBadge calm={calm} delay={0.4} />}
+              {i > 0 && <span className="absolute inset-0 rounded-full border-2 border-line-strong" />}
+              {i === 1 && (
+                <>
+                  <CheckBadge calm={calm} delay={TRACK_TICK_AT} className="absolute inset-0" />
+                  {!calm && (
+                    <motion.span
+                      className="pointer-events-none absolute inset-0 rounded-full border-2 border-ok-fill"
+                      initial={{ opacity: 0, scale: 1 }}
+                      animate={{ opacity: [0, 0.9, 0], scale: [1, 1, 2.1] }}
+                      transition={{ delay: TRACK_TICK_AT, duration: 0.7, times: [0, 0.1, 1], ease: 'easeOut' }}
+                    />
+                  )}
+                </>
+              )}
+            </span>
+            <span dir="auto" className={cx('truncate text-[13px] font-semibold', i === 2 ? 'text-ink-3' : 'text-ink')}>
+              {t(`howItWorks.${k}`)}
+            </span>
+          </motion.div>
+        ))}
+      </motion.div>
+
+      {/* the mouth follows: one tooth is finished, this one is in progress */}
+      <motion.div className="absolute rounded-2xl border border-line bg-surface shadow-md" style={{ left: 10, top: 178, width: 340, height: 94 }} {...enter(calm, { y: 10 }, 0.3, 0.4)}>
+        <CardHead icon={Smile} title={t('howItWorks.mouthProgress')} className="px-3.5 pt-3" />
+        <span dir="auto" className="absolute text-[12px] font-semibold text-ink-3" style={{ right: 14, top: 14 }}>
+          {t('howItWorks.teethFinished', { done: 1, total: TRACK_TEETH })}
+        </span>
+        {Array.from({ length: TRACK_TEETH }, (_, i) => (
+          <motion.span
+            key={i}
+            className={cx('absolute rounded-[8px] border bg-surface-2', i === TRACK_TOOTH_DONE ? 'border-ok-fill' : 'border-line-strong')}
+            style={{ left: 14 + i * 32, top: 50, width: 24, height: 28 }}
+            {...enter(calm, { y: 5 }, 0.4 + i * 0.03, 0.3)}
+          >
+            {i === TRACK_TOOTH_DONE && <CheckBadge calm={calm} delay={0.9} className="absolute -right-2 -top-2 !size-4" />}
+            {i === TRACK_TOOTH_NOW && <motion.span className="absolute -right-1.5 -top-1.5 size-3 rounded-full border-2 border-surface bg-accent" {...enter(calm, { scale: 0.3 }, TRACK_TOOTH_NOW_AT, 0.3)} />}
+          </motion.span>
+        ))}
+      </motion.div>
+      <Pointer calm={calm} path={path} total={D} />
     </>
   );
 }
@@ -1186,6 +1224,9 @@ function Renamed({ calm, from, to, at, className }: { calm: boolean; from: strin
   );
 }
 
+/** The three columns of the "My templates" card (also the left edge and width of each). */
+const COL_X = [10, 126, 242];
+const COL_W = 108;
 const TPL_COLS = [
   { key: 'colSkeletal', chip: 'chipClass2' },
   { key: 'colDental', chip: 'chipCrowding' },
@@ -3023,9 +3064,9 @@ export function PartEndArt({ calm, partNo, title }: { calm: boolean; partNo: num
   );
 }
 
-/** The twenty-six scenes (22 and 26 are only played for a dentist whose Team cases switch is on, see `scenesFor` in logic.ts): 1 to 8 in the order of the case editor's steps (see `SCENE_STEPS` in logic.ts), then the end of a case and the app around the editor. */
+/** The twenty-six scenes (22 and 26 are only played for a dentist whose Team cases switch is on, see `scenesFor` in logic.ts): 1 to 8 follow the case editor's steps (3 diagnose, 4 plan, 5 track, 6 and 7 closer looks at the plan; the play order is in STORY_PARTS; see `SCENE_STEPS` in logic.ts), then the end of a case and the app around the editor. */
 export const SCENES = [
-  Photos, Patient, Clinical, Findings, Problems, PlanJustify, StepsScene, Export, Present,
+  Photos, Patient, Diagnose, PlanChain, TrackTick, PlanJustify, StepsScene, Export, Present,
   ShareLink, Everywhere, MyTemplates, Rewards,
   Journey, PatientPage, Account, Updates,
   StepPhotosScene, ToothOptions, Specialist, OwnTemplates,

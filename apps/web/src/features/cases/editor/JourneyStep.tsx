@@ -1,6 +1,7 @@
-import { Suspense, lazy, useEffect, useId, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, CheckCircle2, MoreHorizontal, PencilLine, Plus, RotateCcw, X } from 'lucide-react';
+import { ArrowRight, Check, CheckCircle2, MoreHorizontal, PencilLine, Plus, RotateCcw, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useEditor, getSpecialty, allSpecialties } from '@/app/stores';
 import { caseValues } from '@/features/learning/engine';
 import { Button, Card, Field, IconButton, Input, SectionTitle, cx, inputCls } from '@/ui/primitives';
@@ -17,12 +18,13 @@ import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import { chipKey } from '@/lib/chipAlias';
 import { slotKey } from '@/features/templates/identity';
 import type { Specialty } from '@/features/specialties/catalog';
-import { deriveJourney, hiddenStages, stagePresets, stageSettings, toDateInput, NOTE_MAX, TITLE_MAX, type StageView, type StepStatus } from '../journey';
+import { deriveJourney, hiddenStages, stagePresets, stageSettings, toDateInput, NOTE_MAX, TITLE_MAX, type JourneyView, type StageView, type StepStatus, type StepView } from '../journey';
 import { PatientPageButton, PatientPageUpdateBar } from '@/features/patientPage/ui';
 import { TeamPageButton } from '@/features/team/TeamPageButton';
 import { JourneyTimeline } from './JourneyTimeline';
 import { PlanStepsStrip } from './PlanStepsStrip';
 import { StepPhotosRow, usablePhotoIds } from './StepPhotos';
+import { StepTeethDialog, teethText, useCaseTeeth } from './StepTeeth';
 import { addOwnStage, addStageFrom, bringBackStage, changeDoneDate, changeNextVisit, changeNote, changeOwner, clearSpecialist, dropStage, inviteSpecialist, pickSpecialist, renameStage, setStageChips, shiftStage, specialistNotified, tapStep } from './journeyActions';
 
 /** The element id a stage card can be scrolled to by (a stage id has a colon in it). */
@@ -37,11 +39,18 @@ function scrollToStage(stageId: string) {
 }
 
 /**
+ * The two faces the connected flow gives the journey: `plan` (the Plan chapter: the stages as columns of ordered steps, where steps are added, put in order, renamed and
+ * removed and the specialist of a stage is chosen; nothing is ticked there) and `track` (the Track chapter: what is next with one tap to tick it, the steps as rows with
+ * their tick, date and photos). Without a mode it is the whole journey as it always was (the owner's switch off keeps that).
+ */
+export type JourneyMode = 'plan' | 'track';
+
+/**
  * "Treatment journey": the steps step grown into ordered stages. The phases of the case's specialty are the first stages; "Add stage" brings in
  * a stage from another specialty. Each step is the same chip as before with a status ring on it (tap: planned, done, skipped, planned).
  * Everything shown comes from `deriveJourney`; every change goes through `journeyActions`.
  */
-export function JourneyStep() {
+export function JourneyStep({ mode }: { mode?: JourneyMode } = {}) {
   const { t, i18n } = useTranslation();
   const c = useEditor((s) => s.c)!;
   const sp = getSpecialty(c.specialty);
@@ -54,36 +63,52 @@ export function JourneyStep() {
   const lang = i18n.language === 'ar' ? 'ar' : 'en';
 
   return (
-    <div className="flex flex-col gap-6">
-      <SectionTitle title={t('journey.title')} subtitle={t('journey.subtitle')} />
+    <div className={cx('flex flex-col', mode ? 'gap-4' : 'gap-6')} data-journey-mode={mode}>
+      {!mode && <SectionTitle title={t('journey.title')} subtitle={t('journey.subtitle')} />}
 
-      <Card className="flex flex-col gap-4 p-4 sm:p-5">
-        <JourneyTimeline stages={view.stages} />
-        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-          <NextLine view={view} />
-          <NextVisit value={view.nextVisit} />
-        </div>
-        {/* The patient's own page (hidden when the owner switched it off for everyone). */}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-3">
-          <PatientPageButton className="max-sm:w-full" />
-          {/* The team: the detailed page of a shared case, or the way to share it (team switch on). */}
-          <TeamPageButton c={c} className="max-sm:w-full" />
-        </div>
-      </Card>
+      {!mode && (
+        <Card className="flex flex-col gap-4 p-4 sm:p-5">
+          <JourneyTimeline stages={view.stages} />
+          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+            <NextLine view={view} />
+            <NextVisit value={view.nextVisit} />
+          </div>
+          {/* The patient's own page (hidden when the owner switched it off for everyone). */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-3">
+            <PatientPageButton className="max-sm:w-full" />
+            {/* The team: the detailed page of a shared case, or the way to share it (team switch on). */}
+            <TeamPageButton c={c} className="max-sm:w-full" />
+          </div>
+        </Card>
+      )}
 
-      <PlanStepsStrip stages={view.stages} onGo={scrollToStage} />
+      {mode === 'track' && <TrackHead view={view} />}
 
-      <div className="flex flex-col gap-4">
+      {mode !== 'track' && <PlanStepsStrip stages={view.stages} onGo={scrollToStage} />}
+
+      <div className={cx(!mode && 'flex flex-col gap-4', mode === 'plan' && 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] items-start gap-4', mode === 'track' && 'flex flex-col gap-4')}>
         {view.stages.map((stage, i) => (
-          <StageCard key={stage.id} stage={stage} index={i} count={view.stages.length} ctx={ctx} caseSpecialty={c.specialty} sp={sp} lang={lang} />
+          <StageCard key={stage.id} stage={stage} index={i} count={view.stages.length} ctx={ctx} caseSpecialty={c.specialty} sp={sp} lang={lang} mode={mode} next={view.next} />
         ))}
       </div>
 
-      <div>
-        <Button variant="secondary" size="lg" icon={<Plus className="size-4" />} onClick={() => setAdding(true)} className="max-sm:w-full">
-          {t('journey.addStage')}
-        </Button>
-      </div>
+      {mode === 'track' && (
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <PatientPageButton className="max-sm:w-full" />
+            <TeamPageButton c={c} className="max-sm:w-full" />
+          </div>
+          <NextVisit value={view.nextVisit} />
+        </div>
+      )}
+
+      {mode !== 'track' && (
+        <div>
+          <Button variant="secondary" size="lg" icon={<Plus className="size-4" />} onClick={() => setAdding(true)} className="max-sm:w-full">
+            {t('journey.addStage')}
+          </Button>
+        </div>
+      )}
       <AddStageDialog
         open={adding}
         onOpenChange={setAdding}
@@ -106,6 +131,89 @@ export function JourneyStep() {
         }}
       />
       <PatientPageUpdateBar />
+    </div>
+  );
+}
+
+/**
+ * The head of the Track chapter: "Next: <step> · tooth 16" with one button that ticks it (the next one then takes its place), and the bar of all the steps. The strip keeps its
+ * place and its size whatever it says, and the button stays where it is: after a tap it rests for a moment, so a second quick tap cannot tick the step after it.
+ */
+function TrackHead({ view }: { view: JourneyView }) {
+  const { t } = useTranslation();
+  const { system } = useCaseTeeth(useEditor((s) => s.c));
+  const [resting, setResting] = useState(false);
+  useEffect(() => {
+    if (!resting) return;
+    const id = window.setTimeout(() => setResting(false), 700);
+    return () => window.clearTimeout(id);
+  }, [resting]);
+  const next = view.next;
+  const nextStep = next ? view.stages.find((x) => x.id === next.stageId)?.steps.find((x) => x.text === next.text) : undefined;
+  const teeth = nextStep?.teeth.length ? teethText(nextStep.teeth, system) : '';
+  const line = next
+    ? teeth
+      ? t(nextStep!.teeth.length > 1 ? 'cycle.nextLineMany' : 'cycle.nextLine', { step: next.text, teeth: `\u2066${teeth}\u2069` })
+      : next.text
+    : view.complete
+      ? t('cycle.allDone')
+      : t('cycle.noStepsYet');
+  const pct = view.stepsTotal ? view.stepsDone / view.stepsTotal : 0;
+  const caseId = useEditor((s) => s.c?.id);
+  return (
+    <div className="flex flex-col gap-3" data-track-head>
+      <div data-next-strip className="flex min-h-[4.5rem] flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl border border-accent/40 bg-accent-soft/50 p-3 sm:px-4">
+        <div className="flex min-w-0 flex-1 basis-56 items-center gap-3">
+          {view.complete ? <CheckCircle2 className="size-5 shrink-0 text-ok" aria-hidden /> : <ArrowRight className="size-5 shrink-0 text-accent-text rtl:rotate-180" aria-hidden />}
+          <div className="min-w-0" aria-live="polite">
+            {next && <div className="text-[11.5px] font-bold uppercase tracking-wide text-accent-text">{t('cycle.nextLabel')}</div>}
+            <div data-next-line className="break-words text-[15px] font-bold text-ink">
+              {line}
+            </div>
+            {!next && !view.complete && caseId && (
+              <Link to={`/cases/${caseId}/plan`} className="text-[13px] font-semibold text-accent-text underline-offset-2 hover:underline">
+                {t('cycle.goToPlan')}
+              </Link>
+            )}
+          </div>
+        </div>
+        {/* the button always has its place (the strip does not change size when the last step is done) */}
+        <Button
+          variant="primary"
+          size="lg"
+          icon={<Check className="size-4" aria-hidden />}
+          data-mark-done
+          disabled={resting}
+          aria-label={next ? t('cycle.markDoneFor', { step: next.text }) : undefined}
+          className={cx('min-h-11 max-sm:w-full', !next && 'invisible')}
+          tabIndex={next ? undefined : -1}
+          onClick={() => {
+            if (!next) return;
+            setResting(true);
+            tapStep(t, next.stageId, next.text);
+          }}
+        >
+          {t('cycle.markDone')}
+        </Button>
+      </div>
+      {view.stepsTotal > 0 && (
+        <div data-steps-bar>
+          <div className="mb-1 flex items-baseline justify-between text-[13.5px] font-semibold text-ink-2 tnum">
+            <span>{t('cycle.stepsBar', { done: view.stepsDone, total: view.stepsTotal })}</span>
+            <span className="text-ink-3">{Math.round(pct * 100)}%</span>
+          </div>
+          <div
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={view.stepsTotal}
+            aria-valuenow={view.stepsDone}
+            aria-label={t('cycle.stepsBar', { done: view.stepsDone, total: view.stepsTotal })}
+            className="h-2 overflow-hidden rounded-full bg-surface-3"
+          >
+            <div className="h-full origin-left rounded-full bg-accent transition-transform duration-200 ease-out motion-reduce:transition-none rtl:origin-right" style={{ transform: `scaleX(${pct})` }} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -154,9 +262,50 @@ interface StageCardProps {
   caseSpecialty: string;
   sp: Specialty;
   lang: 'en' | 'ar';
+  /** The face of the connected flow (see `JourneyMode`); none = the whole card as it always was. */
+  mode?: JourneyMode;
+  /** The step that is next (Track marks it). */
+  next?: JourneyView['next'];
 }
 
-function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang }: StageCardProps) {
+/** The frame of a stage: a white card; in the Plan chapter a tinted column (the steps inside it are the white rows). */
+function Frame({ plan, className, children, ...rest }: { plan: boolean; className?: string; children: ReactNode } & Record<string, unknown>) {
+  return plan ? (
+    <section className={cx('scroll-mt-4 rounded-[var(--radius)] border border-line bg-surface-2 p-3 sm:p-4', className)} {...rest}>
+      {children}
+    </section>
+  ) : (
+    <Card as="section" className={cx('scroll-mt-4 p-4 sm:p-5', className)} {...rest}>
+      {children}
+    </Card>
+  );
+}
+
+/** The teeth a step is about, as the small badge in front of it ("16", "16, 26", "16, 26, 36 ..."). A button (opens the teeth of the step) where `onClick` is given. */
+function StepBadge({ step, system, onClick }: { step: StepView; system: ReturnType<typeof useCaseTeeth>['system']; onClick?: () => void }) {
+  const { t } = useTranslation();
+  if (!step.teeth.length) return null;
+  const shown = teethText(step.teeth.slice(0, 3), system) + (step.teeth.length > 3 ? ' …' : '');
+  const cls = 'inline-flex shrink-0 items-center rounded-md bg-surface-2 px-1.5 py-0.5 text-[12px] font-semibold tabular-nums text-ink-2';
+  return onClick ? (
+    <button
+      type="button"
+      data-step-badge={step.key}
+      dir="ltr"
+      onClick={onClick}
+      aria-label={t('journey.teeth.edit', { step: step.text })}
+      className={cx(cls, 'outline-none hover:bg-surface-3 focus-visible:ring-[3px] focus-visible:ring-accent/40 pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center')}
+    >
+      {shown}
+    </button>
+  ) : (
+    <span data-step-badge={step.key} dir="ltr" className={cls}>
+      {shown}
+    </span>
+  );
+}
+
+function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, next }: StageCardProps) {
   const { t, i18n } = useTranslation();
   const headingId = useId();
   const settings = stageSettings(useEditor((s) => s.c)?.journey, stage.id);
@@ -171,6 +320,10 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang }: StageC
   // Once opened the dialog stays mounted (closed), so it can give focus back to the button that opened it.
   const [shareUsed, setShareUsed] = useState(false);
   const wholeCase = useEditor((s) => s.c);
+  const plan = mode === 'plan';
+  const track = mode === 'track';
+  const { system } = useCaseTeeth(wholeCase);
+  const [teethFor, setTeethFor] = useState<{ key?: string } | null>(null);
 
   // The chips look exactly as before. A phase suggests from all of the case's phases; an added stage from ITS specialty's phases, which are
   // only suggestions (nothing is filled in for the dentist).
@@ -190,6 +343,7 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang }: StageC
   const statusByKey = new Map(stage.steps.map((s) => [s.key, s.status]));
   const statusOf = (text: string): StepStatus => statusByKey.get(chipKey(text)) ?? 'planned';
   const doneSteps = stage.steps.filter((s) => s.status === 'done');
+  const stepOf = (text: string): StepView | undefined => stage.steps.find((x) => x.key === chipKey(text));
   const pct = stage.total ? stage.done / stage.total : 0;
 
   // Any stage can be removed from THIS case (the specialty's template is not changed). One tap on Undo in the toast brings everything back exactly.
@@ -230,7 +384,7 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang }: StageC
   const fmt = new Intl.DateTimeFormat(i18n.language === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
   return (
-    <Card as="section" id={cardId(stage.id)} aria-labelledby={headingId} data-stage={stage.id} data-state={stage.state} className="scroll-mt-4 p-4 sm:p-5">
+    <Frame plan={plan} id={cardId(stage.id)} aria-labelledby={headingId} data-stage={stage.id} data-state={stage.state}>
       <div className="mb-3 flex items-center gap-2.5">
         <span
           className={cx(
@@ -240,28 +394,35 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang }: StageC
         >
           {stage.state === 'done' ? <Check className="size-3.5" aria-hidden /> : index + 1}
         </span>
-        <h3 id={headingId} className="min-w-0 flex-1 truncate text-[14.5px] font-bold text-ink" title={stage.title}>
+        <h3 id={headingId} className={cx('min-w-0 flex-1 text-[14.5px] font-bold text-ink', mode ? 'break-words' : 'truncate')} title={stage.title}>
           {stage.title}
         </h3>
         {isAdded && !noSuggest && specialtyName !== stage.title && (
           <span className="max-w-[9rem] shrink-0 truncate rounded-full bg-surface-2 px-2.5 py-0.5 text-[12px] font-semibold text-ink-2">{specialtyName}</span>
         )}
-        {stage.total > 0 && (
+        {plan && stage.steps.length > 0 && (
+          <span data-stage-count className="shrink-0 text-[13px] font-semibold text-ink-3 tnum">
+            {t('cycle.stageSteps', { count: stage.steps.length })}
+          </span>
+        )}
+        {!plan && stage.total > 0 && (
           <span className="shrink-0 text-[13px] font-semibold text-ink-2 tnum" aria-hidden>
             {t('journey.progress', { done: stage.done, total: stage.total })}
           </span>
         )}
-        <Menu
-          trigger={
-            <IconButton label={t('journey.stageMenu')} variant="ghost" size="sm" className="-me-1.5">
-              <MoreHorizontal className="size-[18px]" />
-            </IconButton>
-          }
-          items={items}
-        />
+        {!track && (
+          <Menu
+            trigger={
+              <IconButton label={t('journey.stageMenu')} variant="ghost" size="sm" className="-me-1.5">
+                <MoreHorizontal className="size-[18px]" />
+              </IconButton>
+            }
+            items={items}
+          />
+        )}
       </div>
       <RenameStageDialog open={renaming} onOpenChange={setRenaming} stage={stage} />
-      {stage.total > 0 && (
+      {!mode && stage.total > 0 && (
         <div
           role="progressbar"
           aria-valuemin={0}
@@ -274,6 +435,7 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang }: StageC
         </div>
       )}
 
+      {!track && (
       <SpecialistField
         owner={settings.owner}
         specialist={settings.specialist}
@@ -287,6 +449,7 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang }: StageC
         me={doctor || accountName}
         lang={lang}
       />
+      )}
       {teamsOn && shareUsed && wholeCase && (
         <Suspense fallback={null}>
           <InviteDialog open={!!shareWith} onOpenChange={(o) => !o && setShareWith(null)} c={wholeCase} stageId={stage.id} forUser={shareWith ?? undefined} />
@@ -299,18 +462,61 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang }: StageC
         label={stage.title}
         values={values}
         onChange={(next) => setStageChips(stage.id, next.map((v) => ({ text: v.text, hl: !!v.hl })))}
-        highlightable
-        reorderable
-        editable
+        highlightable={!mode}
+        reorderable={!track}
+        editable={!track}
         suggest={suggest}
         context={ctx}
-        statusOf={statusOf}
-        onStatus={(text) => tapStep(t, stage.id, text)}
+        statusOf={plan ? undefined : statusOf}
+        onStatus={plan ? undefined : (text) => tapStep(t, stage.id, text)}
+        {...(mode
+          ? {
+              rows: true,
+              addLabel: t('cycle.addStep'),
+              noRemove: track,
+              renderChipExtra: (v: ChipValue, i: number) => {
+                const step = stepOf(v.text);
+                return (
+                  <>
+                    {plan && (
+                      <span aria-hidden className="w-5 shrink-0 text-center text-[12px] font-semibold text-ink-3 tnum">
+                        {i + 1}
+                      </span>
+                    )}
+                    {step && <StepBadge step={step} system={system} onClick={plan ? () => setTeethFor({ key: step.key }) : undefined} />}
+                  </>
+                );
+              },
+              chipTone: (v: ChipValue) => (track && next?.stageId === stage.id && next.text === v.text ? ('next' as const) : ('default' as const)),
+              chipAction: track
+                ? (v: ChipValue) => {
+                    const step = stepOf(v.text);
+                    if (!step) return null;
+                    if (step.status === 'done') return <DoneDate text={v.text} at={step.doneAt} stageId={stage.id} label={step.doneAt ? fmt.format(new Date(step.doneAt)) : t('cycle.rowDone')} />;
+                    const word = step.status === 'skipped' ? t('cycle.rowSkipped') : next?.stageId === stage.id && next.text === v.text ? t('cycle.rowNext') : '';
+                    return word ? (
+                      <span data-row-word className={cx('me-3 shrink-0 text-[12.5px] font-bold', step.status === 'skipped' ? 'text-ink-3' : 'text-accent-text')}>
+                        {word}
+                      </span>
+                    ) : null;
+                  }
+                : undefined,
+            }
+          : {})}
       />
 
-      <StepPhotosRow stage={stage} />
+      {plan && stage.steps.length > 0 && (
+        <div className="mt-2">
+          <Button size="sm" variant="ghost" icon={<Plus className="size-4" aria-hidden />} onClick={() => setTeethFor({})} className="pointer-coarse:min-h-11" data-step-teeth-open>
+            {t('journey.teeth.add')}
+          </Button>
+        </div>
+      )}
+      {plan && <StepTeethDialog stage={stage} open={teethFor !== null} onOpenChange={(o) => !o && setTeethFor(null)} initialKey={teethFor?.key} />}
 
-      {doneSteps.length > 0 && (
+      {!plan && <StepPhotosRow stage={stage} />}
+
+      {!mode && doneSteps.length > 0 && (
         <div data-done-steps className="mt-3 border-t border-line pt-2.5">
           <div className="text-[12px] font-semibold text-ink-3">{t('journey.doneSteps')}</div>
           <ul className="mt-1 flex flex-col">
@@ -328,11 +534,13 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang }: StageC
         </div>
       )}
 
-      <label className="mt-3 flex flex-col gap-1">
-        <span className="text-[12px] font-semibold text-ink-3">{t('journey.note')}</span>
-        <Input value={settings.note} maxLength={NOTE_MAX} placeholder={t('journey.notePh')} onChange={(e) => changeNote(stage.id, e.target.value)} autoComplete="off" />
-      </label>
-    </Card>
+      {!plan && (
+        <label className="mt-3 flex flex-col gap-1">
+          <span className="text-[12px] font-semibold text-ink-3">{t('journey.note')}</span>
+          <Input value={settings.note} maxLength={NOTE_MAX} placeholder={t('journey.notePh')} onChange={(e) => changeNote(stage.id, e.target.value)} autoComplete="off" />
+        </label>
+      )}
+    </Frame>
   );
 }
 

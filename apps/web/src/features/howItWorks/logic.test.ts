@@ -102,11 +102,8 @@ describe('when the story opens by itself', () => {
 });
 
 describe('the twenty-six scenes follow the editor steps, then the app around the editor', () => {
-  /**
-   * The owner's order: Clinical records comes BEFORE Key findings. apps/web/src/features/cases/editor/steps.ts is being changed to
-   * match on another branch, so this is written out here and not read from the editor's array.
-   */
-  const EXPECTED = ['photos', 'patient', 'clinical', 'findings', 'problem', 'plan', 'justify', 'steps', 'export'];
+  /** The story describes the default seven-step editor (the connected case flow). Scenes 6 and 7 are closer looks at the plan, so `plan` shows three times. */
+  const EXPECTED = ['photos', 'patient', 'diagnose', 'plan', 'track', 'plan', 'plan', 'export'];
 
   it('has twenty-six scenes in the full story (twenty-four without Team cases), about 83 seconds in all', () => {
     expect(SCENE_COUNT).toBe(26);
@@ -114,18 +111,22 @@ describe('the twenty-six scenes follow the editor steps, then the app around the
     expect(SCENE_COUNT * SCENE_MS).toBeLessThan(85_000);
   });
 
-  it('shows the editor steps in the editor order (notes has no scene; plan and justification share one; scenes 9 to 26 have no editor step)', () => {
+  it('shows the editor steps in the editor order (notes has no scene; scenes 6 and 7 look closer at the plan; scenes 9 to 26 have no editor step)', () => {
     expect(SCENE_STEPS.flat()).toEqual(EXPECTED);
-    expect(SCENE_STEPS.map((ids) => ids.length)).toEqual([1, 1, 1, 1, 1, 2, 1, 1, ...Array(18).fill(0)]);
+    expect(SCENE_STEPS.map((ids) => ids.length)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, ...Array(18).fill(0)]);
     // The numbers the labels use are the editor's own numbers in that order.
-    expect(EDITOR_STEP_ORDER).toEqual(['photos', 'patient', 'clinical', 'findings', 'problem', 'plan', 'justify', 'steps', 'notes', 'export']);
+    expect(EDITOR_STEP_ORDER).toEqual(['photos', 'patient', 'diagnose', 'plan', 'track', 'notes', 'export']);
   });
 
-  it('covers every step of the earlier ten-step editor (in whatever order), except the optional notes page', () => {
-    // The story describes the ten separate steps. With the owner's "Connected case flow" switch on the editor has seven (Diagnose, Plan, Track instead of
-    // six of them); the scenes are rewritten for those in the screens branch, so this keeps comparing against the ten-step list explicitly.
-    const editor = stepsFor(getSpecialty('ortho'), undefined, false, { cycle: false }).map((s) => s.id).filter((id) => id !== 'notes');
-    expect([...editor].sort()).toEqual([...SCENE_STEPS.flat()].sort());
+  it('only names steps the story knows, in the order the dentist meets them (scenes 3, 4, 5 follow the editor)', () => {
+    for (const id of SCENE_STEPS.flat()) expect(EDITOR_STEP_ORDER).toContain(id);
+    expect(SCENE_STEPS.slice(0, 5).flat()).toEqual(['photos', 'patient', 'diagnose', 'plan', 'track']);
+  });
+
+  it('covers every step of the seven-step editor (the connected case flow), in the editor order, except the optional notes page', () => {
+    const editor = stepsFor(getSpecialty('ortho'), undefined, false, { cycle: true }).map((s) => s.id);
+    expect(editor).toEqual([...EDITOR_STEP_ORDER]);
+    expect([...new Set(SCENE_STEPS.flat())]).toEqual(editor.filter((id) => id !== 'notes'));
   });
 
   it('labels each scene "Step N · Name" from the editor step names, in English and Arabic', async () => {
@@ -135,12 +136,12 @@ describe('the twenty-six scenes follow the editor steps, then the app around the
     expect(labels(i18n.t.bind(i18n))).toEqual([
       'Step 1 · Photos',
       'Step 2 · Patient',
-      'Step 3 · Clinical records',
-      'Step 4 · Key findings',
-      'Step 5 · Problem list',
-      'Steps 6–7 · Treatment plan & Justification',
-      'Step 8 · Treatment steps',
-      'Step 10 · Review & export',
+      'Step 3 · Diagnose',
+      'Step 4 · Plan',
+      'Step 5 · Track',
+      'Step 4 · Plan',
+      'Step 4 · Plan',
+      'Step 7 · Review & export',
       'After you export',
       'Sharing',
       'On every device',
@@ -161,7 +162,9 @@ describe('the twenty-six scenes follow the editor steps, then the app around the
       'Notifications',
     ]);
     await i18n.changeLanguage('ar');
-    expect(labels(i18n.t.bind(i18n))[2]).toBe('الخطوة 3 · السجلات السريرية');
+    expect(labels(i18n.t.bind(i18n)).slice(0, 8)).toEqual([
+      'الخطوة 1 · الصور', 'الخطوة 2 · المريض', 'الخطوة 3 · التشخيص', 'الخطوة 4 · الخطة', 'الخطوة 5 · المتابعة', 'الخطوة 4 · الخطة', 'الخطوة 4 · الخطة', 'الخطوة 7 · المراجعة والتصدير',
+    ]);
     expect(labels(i18n.t.bind(i18n)).slice(8)).toEqual([
       'بعد التصدير', 'المشاركة', 'على كل جهاز', 'قوالبك', 'المكافآت', 'رحلة العلاج', 'صفحة المريض', 'حسابك', 'التحديثات', 'صور الخطوات', 'مخطط الأسنان', 'الأخصائيون', 'قوالبك الخاصة', 'الحالات المشتركة',
       'مخطط الأسنان الذكي', 'التقدّم', 'الصور', 'الإشعارات',
@@ -253,7 +256,7 @@ describe('the three parts of the story', () => {
   const off = { teams: false };
 
   it('are cut by topic: Make a case, Treat follow and share, Your account your way', () => {
-    expect(STORY_PARTS[1]).toEqual([1, 2, 3, 4, 5, 6, 23, 7, 8, 9]);
+    expect(STORY_PARTS[1]).toEqual([1, 2, 3, 23, 4, 6, 7, 5, 8, 9]);
     expect(STORY_PARTS[2]).toEqual([14, 24, 18, 19, 20, 15, 10, 22, 26]);
     expect(STORY_PARTS[3]).toEqual([11, 25, 16, 17, 12, 21, 13]);
     expect(PART_IDS).toEqual([1, 2, 3]);
@@ -277,9 +280,9 @@ describe('the three parts of the story', () => {
     expect(partOfScene(27, mine)).toBeNull();
   });
 
-  it('the new scenes sit by topic: 23 after the plan in part 1, 24 after the journey and 25 after “your cases everywhere”', () => {
+  it('the new scenes sit by topic: 23 after diagnose in part 1, 24 after the journey and 25 after “your cases everywhere”', () => {
     expect(partOfScene(23)).toBe(1);
-    expect(STORY_PARTS[1].indexOf(23)).toBe(STORY_PARTS[1].indexOf(6) + 1);
+    expect(STORY_PARTS[1].indexOf(23)).toBe(STORY_PARTS[1].indexOf(3) + 1);
     expect(partOfScene(24)).toBe(2);
     expect(STORY_PARTS[2].indexOf(24)).toBe(STORY_PARTS[2].indexOf(14) + 1);
     expect(partOfScene(25)).toBe(3);
@@ -409,7 +412,7 @@ describe('what an address asks for', () => {
   it('?scene=N opens the part that scene is in, at the right position (today’s scene numbers)', () => {
     expect(ask({ scene: '1' })).toEqual({ kind: 'part', part: 1, startAt: 0 });
     expect(ask({ scene: '9' })).toEqual({ kind: 'part', part: 1, startAt: 9 });
-    expect(ask({ scene: '23' })).toEqual({ kind: 'part', part: 1, startAt: 6 });
+    expect(ask({ scene: '23' })).toEqual({ kind: 'part', part: 1, startAt: 3 });
     expect(ask({ scene: '15' })).toEqual({ kind: 'part', part: 2, startAt: 5 });
     expect(ask({ scene: '10' })).toEqual({ kind: 'part', part: 2, startAt: 6 });
     expect(ask({ scene: '22' })).toEqual({ kind: 'part', part: 2, startAt: 7 });
@@ -449,6 +452,6 @@ describe('what an address asks for', () => {
     expect(ask({ loop: true, scene: '13' })).toEqual({ kind: 'all', startAt: 25 });
     expect(trackFor({ kind: 'all', startAt: 0 }, off)).toHaveLength(24);
     expect(trackFor({ kind: 'all', startAt: 0 }, on)).toHaveLength(26);
-    expect(trackFor({ kind: 'part', part: 1, startAt: 0 }, off)).toEqual([1, 2, 3, 4, 5, 6, 23, 7, 8, 9]);
+    expect(trackFor({ kind: 'part', part: 1, startAt: 0 }, off)).toEqual([1, 2, 3, 23, 4, 6, 7, 5, 8, 9]);
   });
 });

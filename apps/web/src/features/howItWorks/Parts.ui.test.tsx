@@ -209,7 +209,7 @@ describe('a new dentist and the "What’s new" chip land inside the parts', () =
     await mount('/', 0);
     expect(host!.querySelector('[data-testid="where"]')!.textContent).toBe('/how-it-works?part=1');
     expect(pressed()).toEqual(['1']);
-    expect(segments()).toEqual(['1', '2', '3', '4', '5', '6', '23', '7', '8', '9']);
+    expect(segments()).toEqual(['1', '2', '3', '23', '4', '6', '7', '5', '8', '9']);
     click(btn('Pause'));
     click(btn(/^Go to scene 10:/));
     click(btn('Next scene'));

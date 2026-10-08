@@ -329,6 +329,25 @@ export function addAllPlanSteps(ctx: PlanStepsContext = planStepsContext()): { c
   return { count: open.length, left, stageId: open[0]!.stageId };
 }
 
+/**
+ * The connected flow's Plan chapter: the suggestions with these ids become steps, in ONE editor update (so one Undo), each in its sure stage. Only the ones that are still open,
+ * not dismissed, and whose stage is sure are added; anything else is left for the strip to ask about. Returns how many, and the stage of the first.
+ */
+export function addPlanStepsById(ids: readonly string[], ctx: PlanStepsContext = planStepsContext()): { count: number; stageId: string | null } {
+  const c = current();
+  const sp = getSpecialty(c.specialty);
+  const tree = treeFor(c);
+  const open = planStepItems(c, sp, tree, ctx.lang, ctx).filter((x) => ids.includes(x.id) && !x.added && !x.dismissed && x.sure);
+  if (!open.length) return { count: 0, stageId: null };
+  editor().update((d) => {
+    let next: CaseRecord = d;
+    for (const s of open) next = applyPlanStep(next, sp, tree, s);
+    writePlanStepCase(d, next);
+  });
+  void trackJourneyStepTeeth(c);
+  return { count: open.length, stageId: open[0]!.stageId };
+}
+
 /** Take back a step added from the plan: out when untouched ('removed'), else it stays and is only forgotten ('kept'). Null when nothing was remembered. */
 export function undoPlanStep(optionId: string): 'removed' | 'kept' | null {
   const c = current();

@@ -56,7 +56,20 @@ interface Props {
   renderChipExtra?: (v: ChipValue, i: number) => ReactNode;
   /** An extra button on each picked chip, next to the pencil and the remove button (the star that makes a problem a key finding). Not shown while the chip is being edited. */
   chipAction?: (v: ChipValue, i: number) => ReactNode;
-  chipTone?: (v: ChipValue) => 'default' | 'flag';
+  /** `flag`: the red finding style. `next`: the row that is up next in a journey (rows only). */
+  chipTone?: (v: ChipValue) => 'default' | 'flag' | 'next';
+  /**
+   * The picked chips as full-width rows (one under the other) instead of pills that wrap: the treatment steps of the connected flow's Plan and Track chapters.
+   * Everything else (reordering, editing, status, suggestions) works as it does for pills.
+   */
+  rows?: boolean;
+  /** No remove (x) button on the picked chips (the Track chapter ticks steps, it does not take them out). */
+  noRemove?: boolean;
+  /**
+   * The text box and the suggestions stay folded away behind a quiet button with this label; a tap opens them BELOW the button (the button itself never moves).
+   * Without it the text box is always there, as it always was.
+   */
+  addLabel?: string;
   /** Picked chips can be dragged (mouse) or long-pressed and dragged (touch) to change their order; Alt+Arrow also moves one. */
   reorderable?: boolean;
   /** Each picked chip gets a pencil button that turns it into a text field. */
@@ -70,7 +83,7 @@ interface Props {
   onStatus?: (text: string) => void;
 }
 
-export function ChipInput({ field, presets, values, onChange, highlightable, onToggle, isOn, toggleLabel, suggest, context, placeholder, label, visible = 10, renderChipExtra, chipAction, chipTone, reorderable, editable, statusOf, onStatus }: Props) {
+export function ChipInput({ field, presets, values, onChange, highlightable, onToggle, isOn, toggleLabel, suggest, context, placeholder, label, visible = 10, renderChipExtra, chipAction, chipTone, rows: asRows, noRemove, addLabel, reorderable, editable, statusOf, onStatus }: Props) {
   const { t } = useTranslation();
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
@@ -84,6 +97,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
   const editDone = useRef(true);
   const [editing, setEditing] = useState<{ i: number; draft: string } | null>(null);
   const [dupErr, setDupErr] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
   const focusIndex = useRef<number | null>(null);
   const listId = useId();
   const recordUse = useLearning((s) => s.use);
@@ -281,10 +295,11 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
   return (
     <div ref={boxRef} className="flex flex-col gap-2.5" onMouseDown={keepFocus}>
       {values.length > 0 && (
-        <ul ref={ulRef} className="flex flex-wrap gap-1.5" aria-label={t('chips.selected')}>
+        <ul ref={ulRef} className={cx('flex gap-1.5', asRows ? 'flex-col' : 'flex-wrap')} aria-label={t('chips.selected')}>
           {order.map((i) => {
             const v = values[i]!;
-            const flag = chipTone?.(v) === 'flag';
+            const tone = chipTone?.(v);
+            const flag = tone === 'flag';
             const pressed = on(v, i);
             const label = toggleLabel ?? t('chips.highlight');
             const isEditing = editing?.i === i;
@@ -299,14 +314,14 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
               </>
             );
             return (
-              <li key={keys[i]} ref={(el) => void (liEls.current[i] = el)} className={lifted ? 'relative' : undefined}>
+              <li key={keys[i]} ref={(el) => void (liEls.current[i] = el)} className={cx(lifted && 'relative', asRows && 'w-full')}>
                 <span
                   onPointerDown={reorderable ? (e) => onPointerDown(e, i) : undefined}
                   onKeyDown={reorderable ? (e) => onKeyDown(e, i) : undefined}
                   onClickCapture={onClickCapture}
                   onContextMenu={reorderable ? onContextMenu : undefined}
                   className={cx(
-                    chipCls(v, flag, status),
+                    chipCls(v, flag, status, asRows, tone === 'next'),
                     reorderable && 'touch-pan-y select-none [-webkit-touch-callout:none]',
                     isEditing && (dupErr ? 'ring-2 ring-danger' : 'ring-2 ring-ink/40'),
                     lifted && 'opacity-0',
@@ -349,9 +364,15 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
                           aria-label={`${t(`journey.chip.${status}`)} · ${v.text}`}
                           title={t(`journey.chip.${status}`)}
                           onClick={() => onStatus(v.text)}
-                          className="ms-0.5 grid size-7 shrink-0 place-items-center rounded-full hover:bg-black/10 pointer-coarse:size-11"
+                          className={cx('ms-0.5 grid shrink-0 place-items-center rounded-full hover:bg-black/10 pointer-coarse:size-11', asRows ? 'size-9' : 'size-7')}
                         >
-                          {status === 'done' ? <Check className="size-4 text-ok" aria-hidden /> : status === 'skipped' ? <CircleSlash className="size-4" aria-hidden /> : <Circle className="size-4" aria-hidden />}
+                          {status === 'done' ? (
+                            <Check className={cx('text-ok', asRows ? 'size-5' : 'size-4')} aria-hidden />
+                          ) : status === 'skipped' ? (
+                            <CircleSlash className={asRows ? 'size-5' : 'size-4'} aria-hidden />
+                          ) : (
+                            <Circle className={asRows ? 'size-5' : 'size-4'} aria-hidden />
+                          )}
                         </button>
                       )}
                       {toggle ? (
@@ -362,7 +383,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
                           aria-keyshortcuts={reorderable ? 'Alt+ArrowLeft Alt+ArrowRight' : undefined}
                           title={label}
                           onClick={() => toggle(i)}
-                          className={cx('inline-flex min-h-[inherit] cursor-pointer items-center gap-1 pe-1', status ? 'ps-1' : 'rounded-s-full ps-3')}
+                          className={cx('inline-flex min-h-[inherit] cursor-pointer items-center gap-1 pe-1', asRows && 'min-w-0 flex-1 text-start', status ? 'ps-1' : asRows ? 'rounded-s-xl ps-3' : 'rounded-s-full ps-3')}
                         >
                           {body}
                         </button>
@@ -371,7 +392,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
                           data-chip-main
                           tabIndex={reorderable ? 0 : undefined}
                           aria-keyshortcuts={reorderable ? 'Alt+ArrowLeft Alt+ArrowRight' : undefined}
-                          className={cx('inline-flex items-center gap-1 pe-1', status ? 'ps-1' : 'ps-3')}
+                          className={cx('inline-flex items-center gap-1 pe-1', asRows && 'min-w-0 flex-1', status ? 'ps-1' : 'ps-3')}
                         >
                           {body}
                         </span>
@@ -389,15 +410,17 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
                           <Pencil className="size-3.5" />
                         </button>
                       )}
-                      <button
-                        type="button"
-                        data-chip-action
-                        aria-label={`${t('common.remove')} ${v.text}`}
-                        onClick={() => remove(i)}
-                        className="me-1 grid size-7 shrink-0 place-items-center rounded-full opacity-70 hover:bg-black/10 hover:opacity-100 pointer-coarse:size-11"
-                      >
-                        <X className="size-3.5" />
-                      </button>
+                      {!noRemove && (
+                        <button
+                          type="button"
+                          data-chip-action
+                          aria-label={`${t('common.remove')} ${v.text}`}
+                          onClick={() => remove(i)}
+                          className="me-1 grid size-7 shrink-0 place-items-center rounded-full opacity-70 hover:bg-black/10 hover:opacity-100 pointer-coarse:size-11"
+                        >
+                          <X className="size-3.5" />
+                        </button>
+                      )}
                     </>
                   )}
                 </span>
@@ -420,7 +443,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
         ? createPortal(
             // The outer box is moved by the hook (a transform written to it, never React state); the lift scale is on the inner chip.
             <span aria-hidden ref={floatRef} className="pointer-events-none fixed left-0 top-0 z-[var(--z-toast)] flex will-change-transform" style={{ width: drag.w }}>
-              <span className={cx(chipCls(values[drag.from]!, chipTone?.(values[drag.from]!) === 'flag'), 'w-full scale-105 cursor-grabbing shadow-lg motion-reduce:scale-100')}>
+              <span className={cx(chipCls(values[drag.from]!, chipTone?.(values[drag.from]!) === 'flag', undefined, asRows), 'w-full scale-105 cursor-grabbing shadow-lg motion-reduce:scale-100')}>
                 <span className="inline-flex items-center gap-1 px-3 py-1">
                   {renderChipExtra?.(values[drag.from]!, drag.from)}
                   {values[drag.from]!.text}
@@ -431,6 +454,20 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
           )
         : null}
 
+      {addLabel && (
+        <button
+          type="button"
+          aria-expanded={addOpen}
+          data-chip-add-toggle
+          onClick={() => setAddOpen((o) => !o)}
+          className="inline-flex min-h-11 items-center gap-1.5 self-start rounded-xl px-2.5 text-[13.5px] font-semibold text-accent-text outline-none transition-colors hover:bg-accent-soft focus-visible:ring-[3px] focus-visible:ring-accent/50"
+        >
+          <Plus className="size-4" aria-hidden />
+          {addLabel}
+        </button>
+      )}
+      {(!addLabel || addOpen) && (
+      <>
       <div className="relative">
         <input
           ref={inputRef}
@@ -552,14 +589,17 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
           )}
         </div>
       )}
+      </>
+      )}
     </div>
   );
 }
 
-function chipCls(v: ChipValue, flag: boolean, status?: ChipStatus) {
+function chipCls(v: ChipValue, flag: boolean, status?: ChipStatus, rows = false, next = false) {
   return cx(
-    'group inline-flex min-h-9 items-center rounded-full border text-[13.5px] font-semibold pointer-coarse:min-h-11',
+    'group inline-flex items-center border text-[13.5px] font-semibold',
     'transition-[background-color,border-color,color] duration-150',
+    rows ? 'min-h-11 w-full rounded-xl' : 'min-h-9 rounded-full pointer-coarse:min-h-11',
     // A settled step (done or skipped) looks quiet: muted text on a plain surface, the highlight kept as a soft tint. The check, the strike-through and the words keep it readable without colour.
     status === 'done' || status === 'skipped'
       ? cx('border-line text-ink-2', v.hl ? 'bg-hl/40' : 'bg-surface-2')
@@ -567,7 +607,11 @@ function chipCls(v: ChipValue, flag: boolean, status?: ChipStatus) {
         ? 'border-transparent bg-hl text-hl-text'
         : flag
           ? 'border-danger/30 bg-danger-soft text-danger'
-          : 'border-transparent bg-accent text-on-accent',
+          : next
+            ? 'border-accent bg-accent-soft text-ink'
+            : rows
+              ? 'border-line bg-surface text-ink'
+              : 'border-transparent bg-accent text-on-accent',
   );
 }
 
