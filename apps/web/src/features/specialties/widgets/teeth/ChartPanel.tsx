@@ -21,6 +21,7 @@ import type { Lang } from '../schema';
 import { OptionPicker, type OptionPickerProps, type PickerSuggestion } from './OptionPicker';
 import { toothName, toothText, type NumberingSystem } from './numbering';
 import { parseToothPlan, toothOverride } from './planModel';
+import type { ChartHost } from './host';
 import { ToothStoryView } from './ToothStoryView';
 import type { QuickScope } from './QuickSelect';
 import { useUsage } from './usage';
@@ -60,6 +61,8 @@ export interface ChartPanelProps {
   onClear: () => void;
   /** The numbering system the teeth are named in (the toast that follows the undo of a hand correction). */
   system?: NumberingSystem;
+  /** Outside the case editor (the team page): where the story comes from, and no by-hand correction (see `host.ts`). */
+  host?: ChartHost;
 }
 
 /** The story of one tooth in the open case: found, planned, the steps about it and its state. Nothing without an open case or for a tooth with no story. */
@@ -70,11 +73,15 @@ function useToothEntry(fdi: string, tree: ToothOptionTree): ToothJourneyEntry | 
 }
 
 /** A tooth with no story yet still gets its (quiet, empty) box, so the first option the dentist taps changes words and never adds a box. */
-function ToothStory({ fdi, tree, lang, kind }: { fdi: string; tree: ToothOptionTree; lang: Lang; kind: ChartPanelProps['kind'] }) {
+function ToothStory({ fdi, tree, lang, kind, host }: { fdi: string; tree: ToothOptionTree; lang: Lang; kind: ChartPanelProps['kind']; host?: ChartHost }) {
   const entry = useToothEntry(fdi, tree);
   const open = useEditor((s) => !!s.c);
-  const shown = entry ?? (open ? { fdi, findings: [], plan: [], steps: [], state: 'none' as const, auto: 'none' as const } : null);
-  return shown ? <ToothStoryView entry={shown} lang={lang} keep={kind === 'plan' ? 'plan' : 'found'} /> : null;
+  const empty = { fdi, findings: [], plan: [], steps: [], state: 'none' as const, auto: 'none' as const };
+  // A host (the team page) tells the story itself; the editor's open case is never read for it.
+  const shown = host ? (host.story?.(fdi) ?? empty) : (entry ?? (open ? empty : null));
+  const w = host?.waiting?.[fdi];
+  const waiting = host?.words ? { title: host.words.waitingTitle, none: host.words.waitingNone, ...(w ? { text: w.line } : {}) } : undefined;
+  return shown ? <ToothStoryView entry={shown} lang={lang} keep={kind === 'plan' ? 'plan' : 'found'} {...(waiting ? { waiting } : {})} /> : null;
 }
 
 /** The heading of the pop-up: one tooth by number and name, a quick scope by its name, or the numbers of several teeth. */
@@ -93,7 +100,7 @@ export function usePanelHeading(teeth: readonly string[], scope: QuickScope | nu
   );
 }
 
-export function ChartPanel({ kind, teeth, lang, tree, picker, suggestions, last, held, onToggle, note, canClear, onClear, system = 'FDI', labelledBy }: ChartPanelProps & { labelledBy?: string }) {
+export function ChartPanel({ kind, teeth, lang, tree, picker, suggestions, last, held, onToggle, note, canClear, onClear, system = 'FDI', host, labelledBy }: ChartPanelProps & { labelledBy?: string }) {
   const { t } = useTranslation();
   const ns = kind === 'plan' ? 'toothPlan' : 'widgets.teeth';
   const one = teeth.length === 1 ? teeth[0]! : null;
@@ -111,9 +118,10 @@ export function ChartPanel({ kind, teeth, lang, tree, picker, suggestions, last,
   // Teeth the dentist marked finished by hand (older cases): one quiet way back, at the bottom.
   const c = useEditor((s) => s.c);
   const byHand = useMemo(() => {
+    if (host) return [];
     const plan = parseToothPlan(c?.widgets?.teethPlan, tree);
     return teeth.filter((f) => toothOverride(plan, f) === 'done');
-  }, [c, tree, teeth]);
+  }, [c, tree, teeth, host]);
   const undoByHand = () => {
     const cleared = undoHandFinished(byHand);
     if (cleared.length) toast(t('widgets.teeth.popup.handUndone', { count: cleared.length, n: toothText(cleared[0]!, system) }));
@@ -122,7 +130,7 @@ export function ChartPanel({ kind, teeth, lang, tree, picker, suggestions, last,
   if (!teeth.length) return null;
   return (
     <div role="region" aria-labelledby={labelledBy} data-chart-panel className="flex flex-col gap-3">
-      {one && <ToothStory fdi={one} tree={tree} lang={lang} kind={kind} />}
+      {one && <ToothStory fdi={one} tree={tree} lang={lang} kind={kind} host={host} />}
       {repeat && (
         <button
           type="button"

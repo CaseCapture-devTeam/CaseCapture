@@ -99,8 +99,15 @@ export function ToothPopup({ panel, system, scope, rows, open, adding, keyboard,
   );
 
   const body = <ChartPanel {...panel} system={system} labelledBy={headingId} />;
+  // A host (the team page) can add one quiet line above the buttons; it never depends on what is tapped, so nothing moves.
+  const footnote = panel.host?.footnote;
   const footer = (
     <>
+      {footnote && (
+        <p className="basis-full text-start text-[12.5px] leading-snug text-ink-3" data-popup-footnote>
+          {footnote}
+        </p>
+      )}
       <Button variant="secondary" icon={<Plus className="size-4" aria-hidden />} onClick={onAddMore} data-add-more className="pointer-coarse:min-h-11">
         {t('widgets.teeth.popup.addMore')}
       </Button>

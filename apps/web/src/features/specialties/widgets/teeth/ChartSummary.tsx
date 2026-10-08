@@ -5,7 +5,7 @@
  * A row is one button: it selects those teeth on the map and opens the chart's pop-up for them.
  */
 import { useTranslation } from 'react-i18next';
-import { X } from 'lucide-react';
+import { Clock, X } from 'lucide-react';
 import { ancestorsOf, segmentLabel, type ToothOption, type ToothOptionLabels } from '@casecapture/shared';
 import { Button, cx } from '@/ui/primitives';
 import type { MarkContext } from './marks';
@@ -23,6 +23,8 @@ export interface SummaryRow {
   teeth: string[];
   /** The same teeth as text in the chart's numbering system (one each), notes included. */
   chips: string[];
+  /** The team page: some of these teeth wait for the lead's approval. `pill` is "Waiting for the lead", `who` the names (never colour alone: an icon and words). */
+  waiting?: { pill: string; who: string };
 }
 
 /** The name of an option split into its root and the rest of its path, from the tree's structure (never by cutting a printed string). */
@@ -71,6 +73,12 @@ export function ChartSummary({ side, heading, rows, marks, rowAttr, listAttr, cl
               <span className="min-w-0 pt-0.5">
                 <span className="block text-[13.5px] font-semibold leading-snug text-ink">{r.root}</span>
                 {r.sub && <span className="block text-[12.5px] leading-snug text-ink-3">{r.sub}</span>}
+                {r.waiting && (
+                  <span className="mt-0.5 inline-flex max-w-full items-center gap-1 rounded-full bg-warn-soft px-2 py-0.5 text-[11.5px] font-semibold text-warn" data-summary-waiting>
+                    <Clock className="size-3 shrink-0" aria-hidden />
+                    <span className="min-w-0 break-words">{r.waiting.who ? `${r.waiting.pill} · ${r.waiting.who}` : r.waiting.pill}</span>
+                  </span>
+                )}
               </span>
               <span
                 className={cx('min-w-6 rounded-full bg-surface-2 px-2 py-0.5 text-center text-[12px] font-semibold tabular-nums text-ink-3', !readOnly && 'transition-colors duration-150 group-hover:bg-surface-3')}
@@ -96,7 +104,7 @@ export function ChartSummary({ side, heading, rows, marks, rowAttr, listAttr, cl
                 <button
                   type="button"
                   onClick={() => onSelect?.(r.teeth)}
-                  aria-label={t('widgets.teeth.summaryRow', { count: r.teeth.length, name, teeth: r.chips.join(sep) })}
+                  aria-label={t('widgets.teeth.summaryRow', { count: r.teeth.length, name, teeth: r.chips.join(sep) }) + (r.waiting ? `. ${r.waiting.who ? `${r.waiting.pill} · ${r.waiting.who}` : r.waiting.pill}` : '')}
                   className={cx(
                     'group grid min-h-11 w-full grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1.5 px-3 py-2.5 text-start',
                     'transition-colors duration-150 hover:bg-surface-2 active:bg-surface-3',
