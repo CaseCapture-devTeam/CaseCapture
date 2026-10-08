@@ -17,6 +17,7 @@ export type TourAnchor =
   | 'add-photo'
   | 'comments'
   | 'suggest'
+  | 'charts'
   | 'waiting'
   | 'manage'
   | 'help';
@@ -26,7 +27,7 @@ export const tourAnchor = (name: TourAnchor): { 'data-tour': TourAnchor } => ({ 
 
 export interface TourStep {
   /** Looked up under `teamTour.step.<id>.title / .body`. */
-  id: 'tabs' | 'myStage' | 'addPhoto' | 'comments' | 'suggest' | 'journey' | 'activity' | 'help' | 'manage' | 'waiting' | 'leadJourney';
+  id: 'tabs' | 'myStage' | 'addPhoto' | 'comments' | 'suggest' | 'charts' | 'journey' | 'activity' | 'help' | 'manage' | 'waiting' | 'leadJourney';
   anchor: TourAnchor;
   /** The tab the page must show first (the tour asks the page to switch, then waits for the anchor). */
   tab?: TourTab;
@@ -59,6 +60,17 @@ export const TOUR_STEPS: Record<TourRole, readonly TourStep[]> = {
     { id: 'help', anchor: 'help' },
   ],
 };
+
+/** The extra step of a colleague the lead allowed to edit the tooth charts: it points at the tooth charts on the Records tab. */
+const CHARTS_STEP: TourStep = { id: 'charts', anchor: 'charts', tab: 'records', usesLead: true };
+
+/** The steps of a role. A colleague who may edit the tooth charts gets the "Add to the tooth charts" step after "Suggest a change"; nobody else does. */
+export function tourStepsFor(role: TourRole, opts: { charts?: boolean } = {}): readonly TourStep[] {
+  const base = TOUR_STEPS[role];
+  if (role !== 'contributor' || !opts.charts) return base;
+  const at = base.findIndex((s) => s.id === 'suggest');
+  return at < 0 ? base : [...base.slice(0, at + 1), CHARTS_STEP, ...base.slice(at + 1)];
+}
 
 export interface WelcomePoint {
   /** Looked up under `teamTour.point.<id>.title / .body`. */

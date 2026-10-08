@@ -7,7 +7,9 @@ import { caseToolIds, ensureCaseTools, readContextFor, toolOf } from '@/features
 import type { WidgetCell, WidgetTable } from '@/features/specialties/widgets/tool';
 import { slotKey } from '@/features/templates/identity';
 import { Card, cx } from '@/ui/primitives';
+import { waitingChartBatches } from '../charts/overlay';
 import { splitPlanValue } from './planValue';
+import type { ChartsCtx } from './teamCharts';
 import { hasToothCharts } from './toothData';
 
 // The top-view mouth charts are part of the tooth chart's own download: they load when the Records tab is opened.
@@ -16,9 +18,9 @@ const MouthRecords = lazy(() => import('./MouthRecords'));
 /** The two tooth charts are drawn as the editor's own mouth chart (`MouthRecords`), so the generic printed pictures and tables skip them. */
 const CHART_TOOLS = new Set(['teeth', 'teethPlan']);
 
-function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+function Section({ id, title, children, tour }: { id: string; title: string; children: ReactNode; tour?: 'charts' }) {
   return (
-    <Card as="section" aria-labelledby={id} className="p-4 sm:p-5">
+    <Card as="section" aria-labelledby={id} className="p-4 sm:p-5" {...(tour ? { 'data-tour': tour } : {})}>
       <h2 id={id} className="mb-3 text-[15px] font-bold text-ink">
         {title}
       </h2>
@@ -156,7 +158,7 @@ function useToolViews(body: CaseRecord, sp: Specialty, lang: 'en' | 'ar'): ToolV
 }
 
 /** Key findings, the problem list, the treatment plan and the clinical records: everything the lead wrote, read only. */
-export function ClinicalRead({ body, sp, lang }: { body: CaseRecord; sp: Specialty; lang: 'en' | 'ar' }) {
+export function ClinicalRead({ body, sp, lang, team }: { body: CaseRecord; sp: Specialty; lang: 'en' | 'ar'; team?: ChartsCtx }) {
   const { t } = useTranslation();
   const findings = body.findings.filter((f) => f.text.trim());
   const columns = sp.problem.map((col, i) => ({ label: col.label, tags: body.problem?.[slotKey(col, i)] ?? [] })).filter((c) => c.tags.length > 0);
@@ -231,10 +233,10 @@ export function ClinicalRead({ body, sp, lang }: { body: CaseRecord; sp: Special
           </dl>
         </Section>
       )}
-      {hasToothCharts(body.widgets) && (
-        <Section id="team-charts" title={t('team.page.records.chartsTitle')}>
+      {(hasToothCharts(body.widgets) || (!!team && (team.canEdit || waitingChartBatches(team.view).length > 0))) && (
+        <Section id="team-charts" title={t('team.page.records.chartsTitle')} {...(team?.canEdit ? { tour: 'charts' as const } : {})}>
           <Suspense fallback={<div role="status" aria-busy aria-label={t('common.loading')} className="h-48 animate-pulse rounded-xl bg-surface-2 motion-reduce:animate-none" />}>
-            <MouthRecords widgets={body.widgets} specialtyId={body.specialty} />
+            <MouthRecords widgets={body.widgets} specialtyId={body.specialty} {...(team ? { team } : {})} />
           </Suspense>
         </Section>
       )}

@@ -9,6 +9,7 @@ import { Badge, Button, IconButton, cx } from '@/ui/primitives';
 import type { TeamMember } from '../journal';
 import { RoleChip } from '../parts';
 import type { Invite } from '../store';
+import { MemberCharts } from './MemberCharts';
 import { MemberStages } from './MemberStages';
 
 export type Loadable<T> = 'loading' | 'error' | T;
@@ -86,6 +87,7 @@ export function MemberList({
   busyId,
   onRole,
   onStages,
+  onCharts,
   onRemove,
   emailInvites,
   onCancelEmail,
@@ -97,6 +99,8 @@ export function MemberList({
   onRole: (m: TeamMember, role: 'viewer' | 'contributor') => void;
   /** Saves the stages a colleague owns; true when it worked. */
   onStages: (m: TeamMember, stageIds: string[]) => Promise<boolean>;
+  /** Saves "may edit the tooth charts" for a colleague; true when it worked. */
+  onCharts?: (m: TeamMember, on: boolean) => Promise<boolean>;
   onRemove: (m: TeamMember) => void;
   /** Round 7: the invitations by e-mail that still wait (shown as rows under the colleagues, each with "Cancel invitation"). */
   emailInvites?: Loadable<TeamEmailInviteDto[]>;
@@ -124,6 +128,11 @@ export function MemberList({
                         {[sp ? (ar && sp.nameAr ? sp.nameAr : sp.name) : '', t('team.dialog.since', { date: formatDate(m.joinedAt, i18n.language) })].filter(Boolean).join(' · ')}
                       </div>
                     </div>
+                    {m.role === 'contributor' && m.charts === true && (
+                      <span data-testid="team-member-charts-label">
+                        <Badge tone="neutral">{t('team.charts.perm.badge')}</Badge>
+                      </span>
+                    )}
                     <RoleChip role={m.role} />
                     <IconButton label={t('team.dialog.remove', { name: m.name })} variant="ghost" disabled={busyId === m.userId} onClick={() => onRemove(m)}>
                       <Trash2 className="size-[18px]" />
@@ -151,6 +160,7 @@ export function MemberList({
                     </div>
                   )}
                   <MemberStages member={m} stages={stages} disabled={busyId === m.userId} onSave={onStages} />
+                  {onCharts && <MemberCharts member={m} disabled={busyId === m.userId} onSave={onCharts} />}
                 </li>
               );
             })}

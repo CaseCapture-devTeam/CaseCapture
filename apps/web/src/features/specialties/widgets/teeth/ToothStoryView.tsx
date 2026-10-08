@@ -4,7 +4,7 @@
  * keeps the box the same height while the dentist taps (`keep`); the team page reads it from the shared case and adds the name of the stage under each step (`showStage`).
  */
 import { useTranslation } from 'react-i18next';
-import { Check, Circle, ClipboardList, ListChecks, Search } from 'lucide-react';
+import { Check, Circle, ClipboardList, Clock, ListChecks, Search } from 'lucide-react';
 import type { ToothJourneyEntry } from '@/features/cases/toothJourney';
 import { Badge } from '@/ui/primitives';
 import { pick, type Lang } from '../schema';
@@ -14,7 +14,25 @@ import { pick, type Lang } from '../schema';
  * that nothing is recorded yet, and the planning chart's state has a row of its own that is always there too, so a tap that adds the first option changes
  * words and never the number of rows (nothing under the finger moves).
  */
-export function ToothStoryView({ entry, lang, keep, showStage = false, className }: { entry: ToothJourneyEntry; lang: Lang; keep?: 'found' | 'plan'; showStage?: boolean; className?: string }) {
+export function ToothStoryView({
+  entry,
+  lang,
+  keep,
+  showStage = false,
+  className,
+  waiting,
+}: {
+  entry: ToothJourneyEntry;
+  lang: Lang;
+  keep?: 'found' | 'plan';
+  showStage?: boolean;
+  className?: string;
+  /**
+   * The team page: what waits for the lead's approval on this tooth. The row is always there (quietly saying nothing waits), so a change never adds a row under
+   * the finger.
+   */
+  waiting?: { title: string; none: string; text?: string };
+}) {
   const { t } = useTranslation();
   const fdi = entry.fdi;
   const text = (list: ToothJourneyEntry['findings']) => list.map((e) => (e.id === 'other' && e.note ? e.note : pick(e.path, lang))).join(lang === 'ar' ? '، ' : ', ');
@@ -38,6 +56,15 @@ export function ToothStoryView({ entry, lang, keep, showStage = false, className
           <span className="min-w-0">
             <span className="font-semibold">{t('widgets.teeth.story.planned')}: </span>
             {entry.plan.length ? text(entry.plan) : <span className="text-ink-3">{t('widgets.teeth.story.nonePlanned')}</span>}
+          </span>
+        </p>
+      )}
+      {waiting && (
+        <p className={row} data-story-waiting={waiting.text ? '' : undefined}>
+          <Clock className={mark} aria-hidden />
+          <span className="min-w-0">
+            <span className="font-semibold">{waiting.title}: </span>
+            {waiting.text ? waiting.text : <span className="text-ink-3">{waiting.none}</span>}
           </span>
         </p>
       )}

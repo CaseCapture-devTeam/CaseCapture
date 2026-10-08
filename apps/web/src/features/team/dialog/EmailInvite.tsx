@@ -41,6 +41,7 @@ export function EmailInvite({ store, caseId, stages, initialEmail, suggestionId,
   const [email, setEmail] = useState(initialEmail ?? '');
   const [role, setRole] = useState<Role>('contributor');
   const [owned, setOwned] = useState<string[]>(stageId ? [stageId] : []);
+  const [charts, setCharts] = useState(true);
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<{ words: string; retry: boolean } | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -63,11 +64,13 @@ export function EmailInvite({ store, caseId, stages, initialEmail, suggestionId,
         email: clean,
         role,
         stageIds: role === 'contributor' ? owned : [],
+        ...(role === 'contributor' ? { charts } : {}),
         ...(suggestionId ? { suggestionId } : {}),
       });
       setSentTo(clean);
       setEmail('');
       setOwned([]);
+      setCharts(true);
       setRole('contributor');
       setChecked(false);
       onCreated();
@@ -137,7 +140,7 @@ export function EmailInvite({ store, caseId, stages, initialEmail, suggestionId,
               </p>
             )}
           </div>
-          <RoleStages role={role} setRole={setRole} owned={owned} setOwned={setOwned} stages={stages} />
+          <RoleStages role={role} setRole={setRole} owned={owned} setOwned={setOwned} stages={stages} charts={charts} setCharts={setCharts} />
           <p className="text-[12.5px] leading-snug text-ink-3" data-testid="team-email-new-hint">
             {t('team.net.email.newHint')}
           </p>

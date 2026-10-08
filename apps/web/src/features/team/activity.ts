@@ -121,7 +121,9 @@ export function activityFeed(view: TeamView, c: Pick<SharedCase, 'journals' | 'b
         if (batch) {
           // The lead's answer to a tooth-chart batch: the same decision entry, its `proposalId` is the batch's id.
           const by = batch.by.userId === viewerId ? t('team.page.activity.byYou') : t('team.page.activity.by', { name: plain(batch.by.name) });
-          push({ ...base, kind: 'decision', stageId: batch.stageId ? known(batch.stageId) : undefined, build: () => say(e.decision === 'accepted' ? 'chartApprove' : 'chartRefuse', { by }) });
+          // A refusal carries the lead's reason when he wrote one.
+          const why = e.decision === 'declined' && e.note ? `: ${excerpt(e.note)}` : '';
+          push({ ...base, kind: 'decision', stageId: batch.stageId ? known(batch.stageId) : undefined, build: () => say(e.decision === 'accepted' ? 'chartApprove' : 'chartRefuse', { by }) + why });
           break;
         }
         const p = proposals.get(e.proposalId);

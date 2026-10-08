@@ -6,7 +6,7 @@ import { readChartCore } from './charts/read';
 import type { ChartEditDraft } from './charts/types';
 import { uid } from '@/lib/text';
 import { applyDecision, makeEntry, mergeJournals, teamView, type Author, type EntryDraft, type JournalEntry, type ProposalView, type TeamView } from './journal';
-import { TeamLocked, TeamNotFound, type SharedCase, type SharedCaseSummary, type TeamStore } from './store';
+import { TeamChartError, TeamLocked, TeamNotFound, type SharedCase, type SharedCaseSummary, type TeamStore } from './store';
 import { useTeamNudge } from './cache';
 import { ServerTeamStore } from './serverStore';
 import { announceTurn, stageCompletedBy } from './turn';
@@ -165,10 +165,11 @@ export function useSharedCase(id: string, since?: number): SharedCaseApi {
           if (done) void announceTurn(store, id, done.stageId, done.recipients);
         }
         return true;
-      } catch {
+      } catch (e) {
         mine.current.delete(entry.id);
-        patch((c) => ({ ...c, journals: c.journals.map((j) => j.filter((e) => e.id !== entry.id)) }));
-        toast(t('team.error.write'), { tone: 'error' });
+        patch((c) => ({ ...c, journals: c.journals.map((j) => j.filter((x) => x.id !== entry.id)) }));
+        // A tooth-chart batch that was refused says why in plain words (no permission, too big); anything else is the general message.
+        toast(e instanceof TeamChartError && (e.why === 'not_allowed' || e.why === 'too_big') ? t(`team.charts.err.${e.why}`) : t('team.error.write'), { tone: 'error' });
         return false;
       }
     },

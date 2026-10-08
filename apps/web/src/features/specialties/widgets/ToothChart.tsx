@@ -17,6 +17,8 @@ import { QuickSelect, scopeOf } from './teeth/QuickSelect';
 import { MouthChart, OcclusalSwatch } from './teeth/MouthChart';
 import { ToothPopup } from './teeth/ToothPopup';
 import { ChartSummary, splitName, type SummaryRow } from './teeth/ChartSummary';
+import { hostBadge, rowWaiting, useHostPopup, waitingSuffix, type ChartHost } from './teeth/host';
+import { ChartsWaitingBar, useEditorWaiting } from '@/features/team/charts/editorWaiting';
 import { useChartPopup } from './teeth/useChartPopup';
 import { mouthRows } from './teeth/mouthMap';
 import {
@@ -45,7 +47,7 @@ export function useNumberingPreference(): [NumberingSystem, (s: NumberingSystem)
 
 const toLang = (l: string): Lang => (l.startsWith('ar') ? 'ar' : 'en');
 
-export function ToothChart({ value, onChange, specialty }: WidgetEditorProps<unknown>) {
+export function ToothChart({ value, onChange, specialty, host }: WidgetEditorProps<unknown> & { host?: ChartHost }) {
   const { t, i18n } = useTranslation();
   const lang = toLang(i18n.language);
   const [pref, savePref] = useNumberingPreference();
@@ -54,12 +56,16 @@ export function ToothChart({ value, onChange, specialty }: WidgetEditorProps<unk
   const tree = useToothTree(specialty);
   const parsed = useMemo(() => parseToothChart(value, tree), [value, tree]);
   // A new chart has no system of its own yet: it shows the dentist's saved preference.
-  const data: ToothChartData = useMemo(() => ({ ...parsed, system: stored ?? pref }), [parsed, stored, pref]);
+  const data: ToothChartData = useMemo(() => (host ? { ...parsed, system: host.system, dentition: host.dentition } : { ...parsed, system: stored ?? pref }), [parsed, stored, pref, host?.system, host?.dentition]); // eslint-disable-line react-hooks/exhaustive-deps -- `host` is read by its two fields
 
   const rows = useMemo(() => mouthRows(data.dentition), [data.dentition]);
   const root = useRef<HTMLDivElement>(null);
   const mapBox = useRef<HTMLDivElement>(null);
   const ui = useChartPopup(rows, root);
+  useHostPopup(host, ui.open);
+  // In the editor: the teeth that a colleague's edit waits on carry a clock (the chart itself is the lead's real one).
+  const editorWaiting = useEditorWaiting('findings', data, tree);
+  const marked = useMemo(() => host ?? (editorWaiting ? { waiting: editorWaiting } : undefined), [host, editorWaiting]);
   const sel = ui.sel;
   /** The finding applied last in this session (not kept): the pop-up offers it as "Same as last". */
   const [lastApplied, setLastApplied] = useState<string | null>(null);
@@ -70,9 +76,9 @@ export function ToothChart({ value, onChange, specialty }: WidgetEditorProps<unk
     (fdi: string) => {
       const n = data.system === 'FDI' ? fdi : `${toothText(fdi, data.system)} (FDI ${fdi})`;
       const list = (data.teeth[fdi]?.status ?? []).map((s) => pick(pathOf(tree, data.labels, s), lang).toLocaleLowerCase(lang)).join(lang === 'ar' ? '، ' : ', ');
-      return list ? t('widgets.teeth.toothAriaWith', { n, list }) : t('widgets.teeth.toothAria', { n });
+      return (list ? t('widgets.teeth.toothAriaWith', { n, list }) : t('widgets.teeth.toothAria', { n })) + waitingSuffix(marked, fdi, lang === 'ar' ? '، ' : ', ');
     },
-    [data, tree, lang, t],
+    [data, tree, lang, t, marked],
   );
 
   const setSystem = (s: NumberingSystem) => {
@@ -121,8 +127,12 @@ export function ToothChart({ value, onChange, specialty }: WidgetEditorProps<unk
   const summary = useMemo(() => summarize(data, tree), [data, tree]);
   const { main: mainRoots } = useMemo(() => findingsFor(specialty, tree), [specialty, tree]);
   const summaryRows = useMemo<SummaryRow[]>(
-    () => summary.map((x) => ({ id: x.status, ...splitName(tree.findings, data.labels, x.status, lang), teeth: x.teeth, chips: teethChips(data, x) })),
-    [summary, tree, data, lang],
+    () =>
+      summary.map((x) => {
+        const waiting = rowWaiting(host, x.status, x.teeth);
+        return { id: x.status, ...splitName(tree.findings, data.labels, x.status, lang), teeth: x.teeth, chips: teethChips(data, x), ...(waiting ? { waiting } : {}) };
+      }),
+    [summary, tree, data, lang, host?.waiting, host?.words], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const anyData = recordedTeeth(data).length > 0;
   const showSummary = summary.length > 0 || anyData;
@@ -145,87 +155,97 @@ export function ToothChart({ value, onChange, specialty }: WidgetEditorProps<unk
   const lastOption = lastApplied ? { id: lastApplied, label: pick(pathOf(tree, data.labels, lastApplied), lang) } : undefined;
 
   return (
-    <div ref={root} className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,484px)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-8 lg:gap-y-4">
-      {/* controls (the end column from `lg` on) */}
-      <div className="flex flex-wrap items-end gap-x-5 gap-y-3 lg:col-start-2 lg:row-start-1">
-        <div className="flex flex-col gap-1">
-          <span className="text-[12.5px] font-semibold text-ink-3">{t('widgets.teeth.numbering')}</span>
-          <Segmented size="sm" value={data.system} onChange={setSystem} options={NUMBERING_SYSTEMS.map((s) => ({ value: s, label: systemLabel(s) }))} />
+    <>
+      {!host && <ChartsWaitingBar side="findings" />}
+      <div ref={root} className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,484px)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-8 lg:gap-y-4">
+        {/* controls (the end column from `lg` on) */}
+        <div className="flex flex-wrap items-end gap-x-5 gap-y-3 lg:col-start-2 lg:row-start-1">
+          {/* the numbering and the dentition are the case's own outside the editor (a host): nothing to change here */}
+          {!host && (
+            <>
+              <div className="flex flex-col gap-1">
+                <span className="text-[12.5px] font-semibold text-ink-3">{t('widgets.teeth.numbering')}</span>
+                <Segmented size="sm" value={data.system} onChange={setSystem} options={NUMBERING_SYSTEMS.map((s) => ({ value: s, label: systemLabel(s) }))} />
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className="text-[12.5px] font-semibold text-ink-3">{t('widgets.teeth.dentition')}</span>
+                <Segmented
+                  size="sm"
+                  value={data.dentition}
+                  onChange={setDentition}
+                  options={(['permanent', 'primary', 'mixed'] as const).map((d) => ({ value: d, label: t(`widgets.teeth.dentitions.${d}`) }))}
+                />
+              </div>
+            </>
+          )}
+          <QuickSelect rows={rows} selected={sel.selected} onSelect={ui.select} onClear={ui.clear} />
         </div>
-        <div className="flex flex-col gap-1">
-          <span className="text-[12.5px] font-semibold text-ink-3">{t('widgets.teeth.dentition')}</span>
-          <Segmented
-            size="sm"
-            value={data.dentition}
-            onChange={setDentition}
-            options={(['permanent', 'primary', 'mixed'] as const).map((d) => ({ value: d, label: t(`widgets.teeth.dentitions.${d}`) }))}
-          />
-        </div>
-        <QuickSelect rows={rows} selected={sel.selected} onSelect={ui.select} onClear={ui.clear} />
-      </div>
 
-      {/* the map: the mouth seen from above (the pop-up opens next to it) */}
-      <div ref={mapBox} className="mx-auto w-full max-w-[508px] rounded-xl border border-line bg-surface-2 p-2 sm:p-3 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:mx-0" data-tooth-chart>
-        <MouthChart
-          dentition={data.dentition}
-          system={data.system}
-          statusOf={(f) => data.teeth[f]?.status ?? []}
-          marks={marks}
-          selected={sel.selected}
-          label={toothLabel}
-          onPick={ui.onPick}
-          onExtend={sel.extend}
-          onRange={ui.onRange}
-          quadrants={{ onSelect: ui.select }}
-          groupLabels={{ upper: t('widgets.teeth.upperTeeth'), lower: t('widgets.teeth.lowerTeeth') }}
-        />
-      </div>
-
-      {/* the pop-up: the story of one tooth, and the findings to set on the selected teeth */}
-      <ToothPopup
-        panel={{
-          kind: 'findings',
-          teeth: targets,
-          lang,
-          tree,
-          picker: pickerSpec,
-          last: lastOption,
-          held: heldByAll,
-          onToggle: applyToSelected,
-          note: targets.length ? { value: noteMixed ? '' : (noteTexts[0] ?? ''), max: NOTE_MAX, mixed: noteMixed, onChange: editNote } : undefined,
-          canClear: targets.some((f) => !!data.teeth[f]),
-          onClear: clearSelected,
-        }}
-        system={data.system}
-        scope={scope}
-        rows={rows}
-        open={ui.open}
-        adding={ui.adding}
-        keyboard={ui.keyboard}
-        sheet={ui.sheet}
-        anchor={mapBox}
-        onClose={ui.close}
-        onGo={ui.go}
-        onAddMore={ui.startAdding}
-        onDoneAdding={ui.doneAdding}
-        returnFocus={ui.focusTooth}
-      />
-
-      {/* summary: one row per finding in use; a row selects its teeth and opens the pop-up */}
-      {showSummary && (
-        <div className="lg:col-start-2 lg:row-start-2">
-          <ChartSummary
-            side="findings"
-            heading={t('widgets.teeth.summary')}
-            rows={summaryRows}
+        {/* the map: the mouth seen from above (the pop-up opens next to it) */}
+        <div ref={mapBox} className="mx-auto w-full max-w-[508px] rounded-xl border border-line bg-surface-2 p-2 sm:p-3 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:mx-0" data-tooth-chart>
+          <MouthChart
+            dentition={data.dentition}
+            system={data.system}
+            statusOf={(f) => data.teeth[f]?.status ?? []}
             marks={marks}
-            rowAttr="data-status"
-            clearLabel={t('widgets.teeth.clearChart')}
-            onClear={clearAll}
-            onSelect={ui.select}
+            badgeOf={hostBadge(marked)}
+            selected={sel.selected}
+            label={toothLabel}
+            onPick={ui.onPick}
+            onExtend={sel.extend}
+            onRange={ui.onRange}
+            quadrants={{ onSelect: ui.select }}
+            groupLabels={{ upper: t('widgets.teeth.upperTeeth'), lower: t('widgets.teeth.lowerTeeth') }}
           />
         </div>
-      )}
-    </div>
+
+        {/* the pop-up: the story of one tooth, and the findings to set on the selected teeth */}
+        <ToothPopup
+          panel={{
+            kind: 'findings',
+            teeth: targets,
+            lang,
+            tree,
+            picker: pickerSpec,
+            last: lastOption,
+            held: heldByAll,
+            onToggle: applyToSelected,
+            note: targets.length ? { value: noteMixed ? '' : (noteTexts[0] ?? ''), max: NOTE_MAX, mixed: noteMixed, onChange: editNote } : undefined,
+            canClear: targets.some((f) => !!data.teeth[f]),
+            onClear: clearSelected,
+            ...(host ? { host } : {}),
+          }}
+          system={data.system}
+          scope={scope}
+          rows={rows}
+          open={ui.open}
+          adding={ui.adding}
+          keyboard={ui.keyboard}
+          sheet={ui.sheet}
+          anchor={mapBox}
+          onClose={ui.close}
+          onGo={ui.go}
+          onAddMore={ui.startAdding}
+          onDoneAdding={ui.doneAdding}
+          returnFocus={ui.focusTooth}
+        />
+
+        {/* summary: one row per finding in use; a row selects its teeth and opens the pop-up */}
+        {showSummary && (
+          <div className="lg:col-start-2 lg:row-start-2">
+            <ChartSummary
+              side="findings"
+              heading={t('widgets.teeth.summary')}
+              rows={summaryRows}
+              marks={marks}
+              rowAttr="data-status"
+              clearLabel={t('widgets.teeth.clearChart')}
+              onClear={host ? undefined : clearAll}
+              onSelect={ui.select}
+            />
+          </div>
+        )}
+      </div>
+    </>
   );
 }

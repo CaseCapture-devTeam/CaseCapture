@@ -115,6 +115,7 @@ export function InviteForm({ store, caseId, lead, stages, stageId, forUser, forE
   const [picked, setPicked] = useState<{ id: string; name: string; line?: string } | null>(forUser ? { id: forUser.userId, name: forUser.name } : null);
   const [role, setRole] = useState<Role>('contributor');
   const [owned, setOwned] = useState<string[]>(stageId ? [stageId] : []);
+  const [charts, setCharts] = useState(true);
   const [adding, setAdding] = useState(false);
   const [problem, setProblem] = useState<{ words: string; retry: boolean } | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -133,10 +134,11 @@ export function InviteForm({ store, caseId, lead, stages, stageId, forUser, forE
     setAdding(true);
     setProblem(null);
     try {
-      await store.inviteDentist(caseId, { userId: picked.id, name: picked.name, role, stageIds: role === 'contributor' ? owned : [], ...(suggestionId ? { suggestionId } : {}) });
+      await store.inviteDentist(caseId, { userId: picked.id, name: picked.name, role, stageIds: role === 'contributor' ? owned : [], ...(role === 'contributor' ? { charts } : {}), ...(suggestionId ? { suggestionId } : {}) });
       toast(t('team.dialog.added', { name: picked.name }), { tone: 'ok' });
       setPicked(null);
       setOwned([]);
+      setCharts(true);
       setRole('contributor');
       onCreated();
       onInvited?.();
@@ -150,6 +152,7 @@ export function InviteForm({ store, caseId, lead, stages, stageId, forUser, forE
   /* ---- way 2: a link ---- */
   const [linkRole, setLinkRole] = useState<Role>('contributor');
   const [linkOwned, setLinkOwned] = useState<string[]>([]);
+  const [linkCharts, setLinkCharts] = useState(true);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [made, setMade] = useState<Invite | null>(null);
@@ -159,7 +162,7 @@ export function InviteForm({ store, caseId, lead, stages, stageId, forUser, forE
     setBusy(true);
     setFailed(false);
     try {
-      const opts: InviteOptions = { role: linkRole, stageIds: linkRole === 'contributor' ? linkOwned : [] };
+      const opts: InviteOptions = { role: linkRole, stageIds: linkRole === 'contributor' ? linkOwned : [], ...(linkRole === 'contributor' ? { charts: linkCharts } : {}) };
       const invite = await store.invite(caseId, opts);
       setMade(invite);
       onCreated();
@@ -202,7 +205,7 @@ export function InviteForm({ store, caseId, lead, stages, stageId, forUser, forE
               <X className="size-4" aria-hidden />
             </button>
           </div>
-          <RoleStages role={role} setRole={setRole} owned={owned} setOwned={setOwned} stages={stages} />
+          <RoleStages role={role} setRole={setRole} owned={owned} setOwned={setOwned} stages={stages} charts={charts} setCharts={setCharts} />
           {problem && (
             <ProblemBox onRetry={problem.retry ? () => void add() : undefined} retryLabel={t('team.dialog.retry')} testId="team-add-problem">
               {problem.words}
@@ -248,6 +251,7 @@ export function InviteForm({ store, caseId, lead, stages, stageId, forUser, forE
                   onClick={() => {
                     setMade(null);
                     setLinkOwned([]);
+                    setLinkCharts(true);
                   }}
                 >
                   {t('team.dialog.another')}
@@ -256,7 +260,7 @@ export function InviteForm({ store, caseId, lead, stages, stageId, forUser, forE
             </div>
           ) : (
             <>
-              <RoleStages role={linkRole} setRole={setLinkRole} owned={linkOwned} setOwned={setLinkOwned} stages={stages} />
+              <RoleStages role={linkRole} setRole={setLinkRole} owned={linkOwned} setOwned={setLinkOwned} stages={stages} charts={linkCharts} setCharts={setLinkCharts} />
               {failed && (
                 <ProblemBox onRetry={() => void create()} retryLabel={t('team.dialog.retry')} testId="team-invite-problem">
                   {t('team.dialog.inviteError')}

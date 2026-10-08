@@ -1,4 +1,5 @@
 import type { StageView, StepStatus } from '@/features/cases/journey';
+import type { ChartEditDraft } from '../charts/types';
 import type { ProposalView, TeamView } from '../journal';
 import type { ActivityRow } from '../activity';
 import type { SharedCase, SharedPhoto } from '../store';
@@ -34,6 +35,10 @@ export interface PageData {
   actions: StageActions;
   /** The lead decides on a suggestion (the page writes the decision and, when accepted, changes the case). */
   decide: (p: ProposalView, decision: 'accepted' | 'declined', note: string) => Promise<boolean>;
+  /** A colleague who may edit the tooth charts sends ONE batch (a pop-up session). Resolves its id, or null when it could not be saved (already told to the viewer). */
+  writeChart: (batch: ChartEditDraft) => Promise<string | null>;
+  /** The lead approves or refuses a colleague's tooth-chart batch. Resolves whether it worked (a failure is already told to the viewer). */
+  decideChart: (chartId: string, decision: 'accepted' | 'declined', note?: string) => Promise<boolean>;
   /** The name of the stage (or plan row) a suggestion is about. */
   whereOf: (p: ProposalView) => string;
   /** The activity feed, newest first. */

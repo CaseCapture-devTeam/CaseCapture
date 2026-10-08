@@ -5,7 +5,7 @@ import { Check, ChevronLeft, ChevronRight, Clock, X } from 'lucide-react';
 import { Button, IconButton, cx } from '@/ui/primitives';
 import { Dialog } from '@/ui/overlays';
 import { CARD_WIDTH, PHONE_MAX, boxOf, findAnchor, placeCard, sameBox, type Box } from './anchors';
-import { TOUR_STEPS, WELCOME_POINTS, type TourRole, type TourTab } from './steps';
+import { WELCOME_POINTS, tourStepsFor, type TourRole, type TourTab } from './steps';
 
 export type { TourRole, TourTab } from './steps';
 export type TourCloseReason = 'done' | 'skip';
@@ -23,6 +23,8 @@ export interface TeamTourProps {
   myStages: string[];
   /** The tour needs this tab on the page: the page switches to it (safe to call when it is already shown). */
   goTab(tab: TourTab): void;
+  /** The colleague may edit the tooth charts: the tour has a step for them. */
+  charts?: boolean;
 }
 
 /** How long a step waits for its anchor to show up (after asking the page to switch tab) before it is skipped. */
@@ -62,7 +64,7 @@ function joinList(items: string[], lang: string): string {
  * the page is skipped; a step that needs another tab asks the page to switch (`goTab`) and waits a moment for the part to appear.
  * The page does not wire anything but the props: it keeps the `open` flag (see `useTeamTour`).
  */
-export function TeamTour({ role, open, onClose, viewerName, leadName, myStages, goTab }: TeamTourProps) {
+export function TeamTour({ role, open, onClose, viewerName, leadName, myStages, goTab, charts = false }: TeamTourProps) {
   const { t, i18n } = useTranslation();
   const [phase, setPhase] = useState<'welcome' | 'tour'>('welcome');
   // What had focus when the tour opened (the "How this page works" button, say): it gets focus back when the pointing ends.
@@ -131,17 +133,17 @@ export function TeamTour({ role, open, onClose, viewerName, leadName, myStages, 
           <p className="mt-5 text-[13px] leading-relaxed text-ink-3">{t('teamTour.welcome.reopen')}</p>
         </div>
       </Dialog>
-      {open && phase === 'tour' && <CoachMarks role={role} leadName={leadName} goTab={goTab} onEnd={(reason) => end(reason, true)} />}
+      {open && phase === 'tour' && <CoachMarks role={role} charts={charts} leadName={leadName} goTab={goTab} onEnd={(reason) => end(reason, true)} />}
     </>
   );
 }
 
 /* ---------------- Pointing at the page ---------------- */
 
-function CoachMarks({ role, leadName, goTab, onEnd }: { role: TourRole; leadName: string; goTab: (tab: TourTab) => void; onEnd: (reason: TourCloseReason) => void }) {
+function CoachMarks({ role, charts, leadName, goTab, onEnd }: { role: TourRole; charts: boolean; leadName: string; goTab: (tab: TourTab) => void; onEnd: (reason: TourCloseReason) => void }) {
   const { t, i18n } = useTranslation();
   const rtl = i18n.dir() === 'rtl';
-  const steps = TOUR_STEPS[role];
+  const steps = useMemo(() => tourStepsFor(role, { charts }), [role, charts]);
   const ids = { title: useId(), body: useId() };
 
   // Where the tour is going (`pending`) and what it shows now (`shown`: the step and the real element it points at).

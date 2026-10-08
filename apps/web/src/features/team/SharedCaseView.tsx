@@ -2,12 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, KeyRound, RotateCw, TriangleAlert, Users } from 'lucide-react';
-import { getSpecialty } from '@/app/stores';
 import type { CaseRecord } from '@/domain/types';
 import { uid } from '@/lib/text';
 import type { StageView, StepStatus } from '@/features/cases/journey';
-import { slotKey } from '@/features/templates/identity';
-import { photoCategoriesFor, type Specialty } from '@/features/specialties/catalog';
+import { photoCategoriesFor } from '@/features/specialties/catalog';
 import { Button, EmptyState } from '@/ui/primitives';
 import { confirmDialog, toast } from '@/ui/overlays';
 import { activityFeed, countNew } from './activity';
@@ -15,6 +13,7 @@ import { CommentsSheet } from './CommentsSheet';
 import { InviteDialog } from './InviteDialog';
 import { SuggestSheet } from './SuggestSheet';
 import { drName } from './names';
+import { presetsFor } from './presets';
 import { OpenWithPassword } from './OpenWithPassword';
 import { ledCaseOf } from './keys';
 import type { ProposalChange, ProposalView } from './journal';
@@ -35,12 +34,7 @@ import { useTeamTour } from './tour/useTeamTour';
 import { AddPhotoSheet } from './view/AddPhotoSheet';
 import { useSharedLightbox } from './view/photos';
 
-/** The steps a colleague may be offered for a stage: the stage's own presets (a phase's column, or all of an added stage's specialty). */
-export function presetsFor(stage: StageView, sp: Pick<Specialty, 'steps'>, specialtyOf: (id: string) => Pick<Specialty, 'steps'> = getSpecialty): string[] {
-  if (stage.kind === 'added') return stage.noSuggest ? [] : [...new Set(specialtyOf(stage.specialty).steps.flatMap((col) => col.presets))];
-  const slot = stage.id.slice(2);
-  return sp.steps.find((col, i) => slotKey(col, i) === slot)?.presets ?? [];
-}
+export { presetsFor };
 
 /**
  * The page of a case this device has no key for. A colleague is told to open their invite link; the lead (who shared it from another device) has no link to
@@ -98,7 +92,7 @@ function CasePage({ id, api }: { id: string; api: ReadyApi }) {
   const { t, i18n } = useTranslation();
   const nav = useNavigate();
   const store = useTeamStore();
-  const { state, view, viewer, reload, write, decide } = api;
+  const { state, view, viewer, reload, write, decide, writeChart, decideChart } = api;
   const c = state.data;
   const lang: 'en' | 'ar' = i18n.language.startsWith('ar') ? 'ar' : 'en';
   const [commentsFor, setCommentsFor] = useState<string | null>(null);
@@ -190,6 +184,21 @@ function CasePage({ id, api }: { id: string; api: ReadyApi }) {
     setTab('overview');
     setPending({ tab: 'overview', waiting: true });
   };
+  // The lead's editor sends him here (`?review=1`) to answer the tooth-chart additions waiting for him: the Overview, scrolled to the box.
+  const reviewAsked = params.get('review') === '1';
+  useEffect(() => {
+    if (!reviewAsked) return;
+    setPending({ tab: 'overview', waiting: true });
+    setParams(
+      (cur) => {
+        const p = new URLSearchParams(cur);
+        p.delete('review');
+        p.delete('tab');
+        return p;
+      },
+      { replace: true },
+    );
+  }, [reviewAsked, setParams]);
 
   const commentStage = commentsFor ? stagesById.get(commentsFor) : undefined;
   const suggestStage = suggestFor ? stagesById.get(suggestFor) : undefined;
@@ -204,7 +213,7 @@ function CasePage({ id, api }: { id: string; api: ReadyApi }) {
     openPhoto,
     waitingNote,
   };
-  const data: PageData = { teamCaseId: id, c, view, viewerId: viewer.userId, lang, isLead, leadName, myStages, actions, decide: (p, d, note) => decide(p, d, note), whereOf, feed, goTab: setTab, goStage };
+  const data: PageData = { teamCaseId: id, c, view, viewerId: viewer.userId, lang, isLead, leadName, myStages, actions, decide: (p, d, note) => decide(p, d, note), writeChart, decideChart, whereOf, feed, goTab: setTab, goStage };
 
   const leave = async () => {
     const ok = await confirmDialog({ title: t('team.view.leaveTitle'), body: t('team.view.leaveBody'), confirmLabel: t('team.view.leaveConfirm'), danger: true });
@@ -248,6 +257,7 @@ function CasePage({ id, api }: { id: string; api: ReadyApi }) {
           leadName={leadName}
           myStages={tourStages}
           goTab={setTab}
+          charts={view.canEditCharts && !c.sample}
         />
       )}
       <CaseHeader data={data} manageReady={isLead && !!leadCase} onManage={() => setManageOpen(true)} onLeave={() => void leave()} onReview={review} />

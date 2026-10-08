@@ -52,8 +52,11 @@ export interface MouthChartProps {
   /** Planned items to draw on a tooth. */
   planOf?: (fdi: string) => readonly string[];
   planMarks?: MarkContext;
-  /** Where the tooth stands in the treatment: a tick when it is finished, a dot while it is in progress, on the outward side of the tooth. */
-  badgeOf?: (fdi: string) => 'done' | 'now' | undefined;
+  /**
+   * Where the tooth stands in the treatment: a tick when it is finished, a dot while it is in progress, on the outward side of the tooth. `waiting` (a clock) says
+   * that something on this tooth waits for the lead's approval (the team page); it wins over the other two.
+   */
+  badgeOf?: (fdi: string) => 'done' | 'now' | 'waiting' | undefined;
   selected?: ReadonlySet<string>;
   /** The accessible name of a tooth (an editor chart needs it; a read-only one does not draw teeth as buttons). */
   label?: (fdi: string) => string;
@@ -180,7 +183,7 @@ interface ToothProps {
   marks?: MarkContext;
   planMarks?: MarkContext;
   faded: boolean;
-  badge?: 'done' | 'now';
+  badge?: 'done' | 'now' | 'waiting';
   /** In the selection, or inside the range being dragged right now (never colour alone: the outline gets thicker too). */
   on: boolean;
   /** `aria-pressed` of the tooth button (an editor chart; a read-only chart has no selection, so none). */
@@ -280,9 +283,12 @@ const Tooth = memo(function Tooth(p: ToothProps) {
         )}
         {p.badge && badgeAt && (
           <g transform={`translate(${badgeAt.x} ${badgeAt.y}) scale(1.35)`} data-tooth-badge={p.badge}>
-            <circle r={4.6} style={{ fill: p.badge === 'done' ? 'var(--ok-fill)' : 'var(--accent)', stroke: 'var(--surface-2)', strokeWidth: 1.6 }} />
+            <circle r={4.6} style={{ fill: p.badge === 'done' ? 'var(--ok-fill)' : p.badge === 'waiting' ? 'var(--warn)' : 'var(--accent)', stroke: 'var(--surface-2)', strokeWidth: 1.6 }} />
             {p.badge === 'done' ? (
               <path d="M-2.3 0.1l1.6 1.7 3-3.6" style={{ fill: 'none', stroke: 'var(--on-accent)', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round' }} />
+            ) : p.badge === 'waiting' ? (
+              // a clock: the hands at twelve and at three
+              <path d="M0 -2.6V0.1H2.2" style={{ fill: 'none', stroke: 'var(--on-accent)', strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round' }} />
             ) : (
               <circle r={1.6} style={{ fill: 'var(--on-accent)' }} />
             )}

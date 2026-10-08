@@ -1,6 +1,7 @@
 import { Suspense, forwardRef, lazy, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, Hourglass } from 'lucide-react';
+import { batchesToAnswer } from '../charts/overlay';
 import { getSpecialty } from '@/app/stores';
 import { Avatar } from '@/features/support/parts';
 import { JourneyTimeline } from '@/features/cases/editor/JourneyTimeline';
@@ -18,6 +19,7 @@ import { PushCard } from '@/features/push/PushCard';
 import { GuestCard, useGuestCardWanted } from './GuestCard';
 import { NextStepStrip } from './NextStep';
 import { SuggestColleague } from './SuggestColleague';
+import { ChartsWaiting } from './ChartsWaiting';
 import { SuggestionsWaiting } from './SuggestionsWaiting';
 
 // The mouth chart drawing is part of the tooth chart's own download: it loads when the Overview is opened on a case that has teeth to show.
@@ -83,6 +85,8 @@ function Team({ members, viewerId, data }: { members: readonly TeamMember[]; vie
                 : names.length > 0
                   ? t('team.page.overview.canEdit', { stages: names.join(i18n.language.startsWith('ar') ? '، ' : ', ') })
                   : t('team.page.overview.commentOnly');
+          // A colleague the lead allowed to edit the tooth charts says so, after the stages.
+          const charts = m.role === 'contributor' && m.charts === true ? ` · ${t('team.charts.perm.badge')}` : '';
           return (
             <li key={m.userId} className="flex min-h-11 items-start gap-3 py-1.5" data-member={m.userId}>
               <span className="pt-0.5">
@@ -94,7 +98,10 @@ function Team({ members, viewerId, data }: { members: readonly TeamMember[]; vie
                   {m.userId === viewerId && <span className="ms-1.5 font-normal text-ink-3">{t('team.members.you')}</span>}
                 </div>
                 {sp && <div className="truncate text-[12.5px] text-ink-3">{i18n.language === 'ar' && sp.nameAr ? sp.nameAr : sp.name}</div>}
-                <div className="break-words text-[12.5px] text-ink-3">{can}</div>
+                <div className="break-words text-[12.5px] text-ink-3">
+                  {can}
+                  {charts && <span data-member-charts>{charts}</span>}
+                </div>
               </div>
               <RoleChip role={m.role} />
             </li>
@@ -138,9 +145,14 @@ export const OverviewPanel = forwardRef<HTMLElement, { data: PageData }>(functio
   const latest = data.feed.slice(0, 5);
   const hasTeeth = useMemo(() => hasPlanChart(c.body.widgets) || view.journey.stages.some((s) => s.teethSteps > 0), [c.body.widgets, view.journey.stages]);
   const guest = useGuestCardWanted(!isLead && !c.sample);
+  // "Review" scrolls to the first box that has something to answer: the suggestions, or (when there are none) the colleagues' tooth-chart additions.
+  const suggestionsFirst = view.proposals.some((p) => p.state === 'open');
+  const chartsWaiting = isLead && batchesToAnswer(view).length > 0;
   return (
     <div className="flex flex-col gap-6">
-      <WaitingBox ref={waitingRef} data={data} />
+      <WaitingBox ref={suggestionsFirst || !chartsWaiting ? waitingRef : undefined} data={data} />
+      {/* the tooth-chart additions colleagues made: the lead approves or refuses each (only the lead sees this box) */}
+      <ChartsWaiting ref={suggestionsFirst || !chartsWaiting ? undefined : waitingRef} data={data} />
       {/* colleagues' suggestions of who should join: only the lead sees them */}
       <SuggestionsWaiting data={data} />
       {/* "Get notified on this phone": draws nothing once alerts are on, blocked, unsupported or put off */}

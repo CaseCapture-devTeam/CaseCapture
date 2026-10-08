@@ -123,7 +123,7 @@ describe('"Share the case" beside Notify for a picked colleague', () => {
     expect(ticked).toHaveLength(1);
     await act(async () => dialog.querySelector<HTMLButtonElement>('[data-testid="team-add-dentist"]')!.click());
     await wait(60);
-    expect(inviteDentist).toHaveBeenCalledWith(c.id, { userId: 'u-sara', name: 'Dr Sara Hassan', role: 'contributor', stageIds: ['p:1'] });
+    expect(inviteDentist).toHaveBeenCalledWith(c.id, { userId: 'u-sara', name: 'Dr Sara Hassan', role: 'contributor', stageIds: ['p:1'], charts: true });
     expect(invite).not.toHaveBeenCalled();
   });
 

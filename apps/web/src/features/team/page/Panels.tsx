@@ -1,9 +1,12 @@
 import { useMemo } from 'react';
+import { batchesToAnswer } from '../charts/overlay';
+import { CHART_LIMITS } from '../charts/types';
 import { useTranslation } from 'react-i18next';
 import { JourneyTimeline } from '@/features/cases/editor/JourneyTimeline';
 import { Card } from '@/ui/primitives';
 import type { SharedPhoto } from '../store';
 import { ClinicalRead, PatientBlock } from '../view/clinical';
+import type { ChartsCtx } from '../view/teamCharts';
 import { PhotoTile, layoutPhotos } from '../view/photos';
 import type { PageData } from './ctx';
 import { StageList } from './StageCard';
@@ -25,13 +28,28 @@ export function JourneyPanel({ data }: { data: PageData }) {
 /** Records: the patient's details when the lead shares them, the plan, and the clinical records (the tooth charts as the editor's own top-view chart). */
 export function RecordsPanel({ data }: { data: PageData }) {
   const { t } = useTranslation();
-  const { c } = data;
+  const { c, view } = data;
   const lang = data.lang;
-  const nothing = !c.showPatient && c.body.findings.every((f) => !f.text.trim()) && c.body.plan.every((r) => r.values.length === 0) && Object.keys(c.body.widgets ?? {}).length === 0 && Object.values(c.body.problem ?? {}).every((x) => !x?.length);
+  // A colleague the lead allowed edits the two tooth charts here (never on the sample case, and not while the lead has as many edits to answer as the case may hold).
+  const team = useMemo<ChartsCtx>(
+    () => ({
+      view,
+      viewerId: data.viewerId,
+      body: c.body,
+      lang,
+      isLead: data.isLead,
+      canEdit: view.canEditCharts && !c.sample && batchesToAnswer(view).length < CHART_LIMITS.waiting,
+      myStages: data.myStages,
+      specialty: c.specialty,
+      writeChart: data.writeChart,
+    }),
+    [view, data.viewerId, c.body, c.sample, c.specialty, lang, data.isLead, data.myStages, data.writeChart],
+  );
+  const nothing = !team.canEdit && !c.showPatient && c.body.findings.every((f) => !f.text.trim()) && c.body.plan.every((r) => r.values.length === 0) && Object.keys(c.body.widgets ?? {}).length === 0 && Object.values(c.body.problem ?? {}).every((x) => !x?.length);
   return (
     <div className="flex flex-col gap-6" data-testid="records-panel">
       <PatientBlock body={c.body} show={c.showPatient} />
-      <ClinicalRead body={c.body} sp={c.specialty} lang={lang} />
+      <ClinicalRead body={c.body} sp={c.specialty} lang={lang} team={team} />
       {nothing && (
         <p className="px-1 text-[13.5px] text-ink-3" data-testid="records-empty">
           {t('team.page.records.empty')}
