@@ -35,6 +35,7 @@ import {
   type ToothChartData,
 } from './teeth/model';
 import { useToothTree } from './teeth/options.store';
+import { recordUse } from './teeth/usage';
 import { NUMBERING_SYSTEMS, isPrimary, toothText, type Dentition, type NumberingSystem } from './teeth/numbering';
 
 /** The dentist's preferred numbering system: an account preference (kept on this device, the same on their other devices), read when a new chart starts. */
@@ -98,7 +99,10 @@ export function ToothChart({ value, onChange, specialty, stateExtra }: WidgetEdi
     if (!targets.length) return;
     const everyHas = targets.every((f) => data.teeth[f]?.status.includes(s));
     commit(applyStatus(data, targets, s, !everyHas, tree));
-    if (!everyHas) setLastApplied(s);
+    if (!everyHas) {
+      setLastApplied(s);
+      recordUse('findings', s);
+    }
   };
   /** The options EVERY selected tooth holds (for one tooth: its own). */
   const heldByAll = useMemo(() => {
@@ -116,7 +120,7 @@ export function ToothChart({ value, onChange, specialty, stateExtra }: WidgetEdi
 
   const marks = useMemo(() => ({ tree, labels: data.labels }), [tree, data.labels]);
   const summary = useMemo(() => summarize(data, tree), [data, tree]);
-  const { main: mainRoots, more: moreRoots } = useMemo(() => findingsFor(specialty, tree), [specialty, tree]);
+  const { main: mainRoots } = useMemo(() => findingsFor(specialty, tree), [specialty, tree]);
   const summaryRows = useMemo<SummaryRow[]>(
     () => summary.map((x) => ({ id: x.status, ...splitName(tree.findings, data.labels, x.status, lang), teeth: x.teeth, chips: teethChips(data, x) })),
     [summary, tree, data, lang],
@@ -135,8 +139,8 @@ export function ToothChart({ value, onChange, specialty, stateExtra }: WidgetEdi
   const systemLabel = (s: NumberingSystem) => t(`widgets.teeth.system.${s}`);
   const scope = scopeOf(rows, sel.selected);
   const pickerSpec = useMemo<ChartPanelProps['picker']>(
-    () => ({ nodes: tree.findings, labels: data.labels, main: mainRoots, more: moreRoots, last: 'other', moreLabel: t('widgets.teeth.moreFindings'), fewerLabel: t('widgets.teeth.fewerFindings'), swatch: (id) => <OcclusalSwatch side="findings" id={id} marks={marks} className="size-8 shrink-0" /> }),
-    [tree, data.labels, mainRoots, moreRoots, marks, t],
+    () => ({ nodes: tree.findings, labels: data.labels, side: 'findings', specialty, main: mainRoots, swatch: (id) => <OcclusalSwatch side="findings" id={id} marks={marks} className="size-8 shrink-0" /> }),
+    [tree, data.labels, specialty, mainRoots, marks],
   );
 
   const lastOption = lastApplied ? { id: lastApplied, label: pick(pathOf(tree, data.labels, lastApplied), lang) } : undefined;

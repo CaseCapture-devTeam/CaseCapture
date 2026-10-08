@@ -1,6 +1,8 @@
 /** Small helpers for the widgets' component tests (react-dom + act, like the other UI tests in the app). Never imported by app code. */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { rootOf } from '@casecapture/shared';
+import { groupOfRoot } from './teeth/groups';
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -77,4 +79,19 @@ export const flush = async (ms = 0) => {
   await act(async () => {
     await new Promise((r) => setTimeout(r, ms));
   });
+};
+
+/** The search field of an open option picker. */
+export const searchBox = (within: ParentNode = document) => $<HTMLInputElement>('[data-option-search]', within);
+
+/** Reach any option from the first screen of the picker: type its name into the search field and tap the best match (or the row of `id`). */
+export const chooseBySearch = (within: ParentNode, text: string, id?: string) => {
+  typeInto(searchBox(within), text);
+  click(id ? $(`[data-result][data-option="${id}"]`, within) : $('[data-result]', within));
+};
+
+/** From the first screen of the picker: Browse all by specialty, then the tile of the group the root belongs to. Leaves you on that group's items. */
+export const browseTo = (within: ParentNode, side: 'findings' | 'plan', id: string) => {
+  click($('[data-browse]', within));
+  click($(`[data-group-tile="${groupOfRoot(side, rootOf(id))}"]`, within));
 };

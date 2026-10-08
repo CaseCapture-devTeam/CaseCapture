@@ -1,10 +1,11 @@
 import { act, useState } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import i18n from '@/i18n';
-import { deleteUserDb, kvSet, openUserDb } from '@/storage/db';
+import { deleteUserDb, kvDelete, kvSet, openUserDb } from '@/storage/db';
 import { ToothChart } from '../ToothChart';
 import { parseToothChart, type ToothChartData } from './model';
-import { $, $$, button, click, flush, key, mount, setupDom, unmount } from '../ui.testkit';
+import { $, $$, button, chooseBySearch, click, flush, key, mount, setupDom, unmount } from '../ui.testkit';
+import { resetUsageCache } from './usage';
 
 let latest: ToothChartData | undefined;
 
@@ -29,15 +30,8 @@ const media = (match: (q: string) => boolean) => {
 /** A mouse screen (popover, two columns) and a phone (bottom sheet). */
 const wide = (q: string) => q.includes('min-width');
 const phone = () => false;
-/** Choose an option by name. A root with sub-options opens its level first; the chip "Just <name>" then sets the root itself. */
-const choose = (name: string, within: ParentNode = panel()) => {
-  click(button(name, within));
-  const just = button(`Just ${name}`, within);
-  if (just) {
-    click(just);
-    click(button('Back to the list', within));
-  }
-};
+/** Choose an option by name from the first screen of the picker: type it into the search field and tap the best match. */
+const choose = (name: string, within: ParentNode = panel()) => chooseBySearch(within, name);
 /** A press on something: the pointer goes down and the click follows (the popover decides on the click). */
 const press = (el: Element) =>
   act(() => {
@@ -54,6 +48,9 @@ beforeEach(async () => {
   latest = undefined;
   media(wide);
   await kvSet('pref.toothNumbering', 'FDI');
+  await kvDelete('teeth.usage.findings');
+  await kvDelete('teeth.usage.plan');
+  resetUsageCache();
   await i18n.changeLanguage('en');
   document.documentElement.dir = 'ltr';
 });
@@ -252,7 +249,7 @@ describe('the tooth pop-up on a mouse screen', () => {
   it('keeps the story of the tooth and the note field of "other" inside the pop-up', () => {
     mount(<Harness initial={{ teeth: { 16: { status: ['other'], note: 'cracked cusp' } } }} />);
     click(tooth('16'));
-    expect(($('input', panel()) as HTMLInputElement).value).toBe('cracked cusp');
+    expect(($('[data-tooth-note]', panel()) as HTMLInputElement).value).toBe('cracked cusp');
     expect(button('Clear this tooth', panel())).toBeTruthy();
   });
 });
@@ -343,5 +340,75 @@ describe('the tooth pop-up on a phone', () => {
     click(button('Add more teeth', sheet()!)!);
     await flush(600);
     expect($('[data-add-bar]')!.textContent).toContain('18, 17, 16, 15 +12');
+  });
+});
+
+describe('the tooth pop-up: the levels of the picker take Escape before it closes', () => {
+  const depthOf = () => $('[data-picker-depth]', panel())!.getAttribute('data-picker-depth');
+  const search = () => $<HTMLInputElement>('[data-option-search]', panel())!;
+
+  it('popover: a typed search is cleared by Escape, which leaves the pop-up open; the second Escape closes it', () => {
+    mount(<Harness />);
+    click(tooth('16'));
+    const field = search();
+    act(() => void field.focus());
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    act(() => {
+      set.call(field, 'cro');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect($('[role="listbox"]', panel())).toBeTruthy();
+    escape();
+    expect(search().value).toBe('');
+    expect($('[role="listbox"]', panel())).toBeNull();
+    expect(popup()).not.toBeNull();
+    escape();
+    expect(popup()).toBeNull();
+  });
+
+  it('popover: Browse, a tile, an item with kinds; Escape walks back through every level before the pop-up closes', () => {
+    mount(<Harness />);
+    click(tooth('16'));
+    click(button('Browse all by specialty', panel()));
+    expect(depthOf()).toBe('1');
+    click($('[data-group-tile="resto"]', panel()));
+    expect(depthOf()).toBe('2');
+    click($('[data-option="caries"]', panel()));
+    expect(depthOf()).toBe('3');
+    for (const d of ['2', '1', '0']) {
+      escape();
+      expect(depthOf()).toBe(d);
+      expect(popup()).not.toBeNull();
+    }
+    escape();
+    expect(popup()).toBeNull();
+    expect(pressed()).toEqual(['16']);
+  });
+
+  it('sheet on a phone: the same levels, and Escape closes the sheet only from the first screen', async () => {
+    media(phone);
+    mount(<Harness />);
+    click(tooth('16'));
+    const dlg = sheet()!;
+    click(button('Browse all by specialty', dlg));
+    click($('[data-group-tile="endo"]', dlg));
+    expect($('[data-picker-depth]', dlg)!.getAttribute('data-picker-depth')).toBe('2');
+    escape();
+    expect($('[data-picker-depth]', dlg)!.getAttribute('data-picker-depth')).toBe('1');
+    expect(sheet()).toBe(dlg);
+    escape();
+    expect($('[data-picker-depth]', dlg)!.getAttribute('data-picker-depth')).toBe('0');
+    escape();
+    await flush(600);
+    expect(sheet()).toBeNull();
+  });
+
+  it('the body of the pop-up scrolls inside itself and the pop-up is never taller than the room it has', () => {
+    mount(<Harness />);
+    click(tooth('16'));
+    expect($('[data-tooth-popup-body]')!.className).toContain('overflow-y-auto');
+    expect($('[data-tooth-popup]')!.className).toContain('max-h-[var(--radix-popover-content-available-height)]');
+    click(button('Browse all by specialty', panel()));
+    expect($('[data-tooth-popup-body]')!.className).toContain('overflow-y-auto'); // the tiles live in the same scrolling body
   });
 });

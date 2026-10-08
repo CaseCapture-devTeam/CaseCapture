@@ -397,6 +397,7 @@ const en = {
       clearChart: 'Clear chart', clearConfirmTitle: 'Clear the whole tooth chart?', clearConfirmBody: 'Every finding on every tooth is removed. You can still undo it.',
       upperTeeth: 'Upper teeth', lowerTeeth: 'Lower teeth',
       moreFindings: 'More findings', fewerFindings: 'Fewer findings',
+      smart: { searchPh: 'Search a finding…', common: 'Common in {{group}}' },
       rightIsLeft: 'The patient’s right is on your left.',
     },
   },

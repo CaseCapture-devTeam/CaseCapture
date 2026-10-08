@@ -26,6 +26,7 @@ const en = {
   newRow: 'Treatment plan · new row “{{row}}”',
   clinicalBadge: 'Shown in the Treatment plan step',
   loading: 'Loading the planning chart…',
+  smart: { searchPh: 'Search a treatment…', title: 'Suggested for this tooth', titleMany: 'Suggested for these teeth' },
 };
 
 // Arabic has six plural forms: the extra `_zero`, `_two`, `_few`, `_many` keys are allowed on top of the English keys.
@@ -55,6 +56,7 @@ const ar: typeof en & Record<string, unknown> = {
   newRow: 'خطة العلاج · صف جديد «{{row}}»',
   clinicalBadge: 'يظهر في خطوة خطة العلاج',
   loading: 'جارٍ تحميل مخطط التخطيط…',
+  smart: { searchPh: 'ابحث عن علاج…', title: 'مقترح لهذا السن', titleMany: 'مقترح لهذه الأسنان' },
 };
 
 export const toothPlanI18n = { en, ar };

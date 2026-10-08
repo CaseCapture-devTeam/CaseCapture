@@ -1,23 +1,36 @@
 /**
- * The option picker both tooth charts share (the findings chart and the planning chart), inside the panel docked under the chart.
+ * The option picker both tooth charts share (the findings chart and the planning chart), inside the pop-up of a tooth.
  *
- * Level 0 is the grid the charts always had: the specialty's main options, the rest behind "More", "Other" last. A root that has
- * sub-options shows a chevron and, when the tooth holds one of them, its short name; tapping it opens level 1 in the same place: a Back button, the breadcrumb, a first chip "Just <root>", then the sub-options. A sub-option
- * that has sub-options opens level 2. A tap on a sub-option (or on "Just <root>") only ticks or unticks that chip: the picker STAYS on
- * the level, so several sub-options can be ticked in a row (a tooth may hold siblings, never an option with its own ancestor or
- * descendant; the chart's model takes care of that). Back, Escape and Backspace go back one level (Escape on the top level is left to the
- * chart, which clears the selection). Options the owner or the dentist retired are hidden unless the tooth holds them.
+ * THE FIRST SCREEN thinks for the dentist, top to bottom:
+ *   a. On this tooth: what the selection holds, as chips with a tick; a tap takes one off.
+ *   b. Suggested for this tooth (Plan chart: from the tooth's findings, see smartSuggest.ts) or Common in <the case's specialty> (Findings chart).
+ *   c. You use most: learned on this device (see usage.ts).
+ *   d. A search field over every option, in both languages (see optionSearch.ts). While it holds text its results replace a, b and c.
+ *   e. "Browse all by specialty".
+ * A tap on a chip of a, b, c or on a search result applies that exact option (or takes it off): the picker never leaves the screen.
+ *
+ * BROWSING: "Browse all by specialty" opens big specialty tiles (groups.ts), a tile opens that group's items, an item with kinds opens its
+ * kinds in the same place: a Back button, the breadcrumb, a first chip "Just <root>", then the kinds. A kind that has kinds opens one more
+ * level. "Bridge" is a display-only item: it asks for the abutment or the pontic and then shows that real root's own level. A tap on a kind (or
+ * on "Just <root>") only ticks or unticks that chip: the picker STAYS on the level, so several kinds can be ticked in a row (a tooth may hold
+ * siblings, never an option with its own ancestor or descendant; the chart's model takes care of that). Back, Escape and Backspace go back one
+ * level; Escape first empties the search field. Escape on the first screen is left to the chart. Options the owner or the dentist retired are
+ * hidden unless the tooth holds them. `data-picker-depth` is 0 on the first screen and the number of levels opened otherwise.
  *
  * The picker holds no data: `held` is what EVERY target tooth holds (the one selected tooth, or all the selected teeth), and
  * `onToggle(id)` tells the chart which id was tapped (the chart decides between "set" and "clear" for its teeth).
  */
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from 'lucide-react';
-import { ancestorsOf, pathLabel, segmentLabel, type ToothOption, type ToothOptionLabels } from '@casecapture/shared';
-import { Button, cx } from '@/ui/primitives';
+import { Check, ChevronLeft, ChevronRight, LayoutGrid, Search, Sparkles, Star } from 'lucide-react';
+import { ancestorsOf, pathLabel, rootOf, segmentLabel, type ToothOption, type ToothOptionLabels, type ToothOptionSide } from '@casecapture/shared';
+import { Button, Input, cx } from '@/ui/primitives';
+import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import type { Lang } from '../schema';
+import { BRIDGE, BRIDGE_PARTS, GROUPS, groupItems, groupOfRoot, groupOfSpecialty, orderedGroups, type GroupId, type GroupItem } from './groups';
 import { indexOf } from './optionIds';
+import { buildSearchIndex, searchOptions } from './optionSearch';
+import { topUsed, type UsageCounts } from './usage';
 
 export const optionButton = (on: boolean, disabled?: boolean) =>
   cx(
@@ -27,18 +40,31 @@ export const optionButton = (on: boolean, disabled?: boolean) =>
     disabled && 'pointer-events-none',
   );
 
+/** One chip of the "Suggested" block: the option to apply, a short reason (the finding it comes from) and, rarely, another name for it. */
+export interface PickerSuggestion {
+  id: string;
+  reason?: string;
+  label?: string;
+}
+
 export interface OptionPickerProps {
   /** The roots of the tree this picker chooses from (findings or plan). */
   nodes: readonly ToothOption[];
   /** The chart's label snapshot, for options it holds that the tree lacks. */
   labels?: ToothOptionLabels;
   lang: Lang;
-  /** Root ids shown first. */
+  /** Which tree: the findings chart or the planning chart (picks the words and the specialty groups). */
+  side: ToothOptionSide;
+  /** The case's specialty: its group comes first, is marked, and (Findings) fills "Common in …". */
+  specialty?: string;
+  /** Root ids the specialty lists first, after the owner's and the dentist's changes (the Findings chart's "Common in …"). */
   main: readonly string[];
-  /** Root ids behind "More" (hidden until asked, open by themselves when a tooth holds one of them). */
-  more?: readonly string[];
-  /** A root shown alone on the last row ("Other"). */
-  last?: string;
+  /** Plan chart: what the findings of the selected teeth suggest, best first. Nothing = no block. */
+  suggestions?: readonly PickerSuggestion[];
+  /** How often each option was applied by this dentist (usage.ts). */
+  usage?: UsageCounts;
+  /** How many teeth the choices apply to (the block titles say "tooth" or "teeth"). */
+  teethCount?: number;
   /** The ids every target tooth holds. */
   held: readonly string[];
   /** The options cannot be applied now (no tooth selected). */
@@ -46,27 +72,45 @@ export interface OptionPickerProps {
   onToggle: (id: string) => void;
   /** The small picture of an option (the chart draws its own mark). */
   swatch: (id: string) => ReactNode;
-  moreLabel?: string;
-  fewerLabel?: string;
   /** A data attribute written on every option button (the id), for tests and tooling. */
   dataAttr?: 'data-plan-item' | 'data-apply-item';
-  /** Grid columns of every group. */
+  /** Grid columns of every group of chips. */
   columns?: string;
-  /** Called when the picker moves between levels (0 = the root grid). */
+  /** Called when the picker moves between levels (0 = the first screen). */
   onDepthChange?: (depth: number) => void;
 }
 
+/** A level the picker has opened, and the selector of the control that opened it (to give the keyboard back there). */
+type Frame = { t: 'tiles' } | { t: 'group'; group: GroupId } | { t: 'bridge' } | { t: 'node'; id: string };
+interface Entry {
+  f: Frame;
+  from?: string;
+}
+
+/** Chips of each block of the first screen. */
+const BLOCK_MAX = 4;
+/** Rows of search results. */
+const RESULT_MAX = 8;
+
 const isInput = (el: EventTarget | null) => el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && el.isContentEditable);
 
-export function OptionPicker({ nodes, labels, lang, main, more = [], last, held, disabled, onToggle, swatch, moreLabel, fewerLabel, dataAttr, columns = 'grid-cols-2', onDepthChange }: OptionPickerProps) {
+export function OptionPicker({ nodes, labels, lang, side, specialty, main, suggestions = [], usage = {}, teethCount = 1, held, disabled, onToggle, swatch, dataAttr, columns = 'grid-cols-2', onDepthChange }: OptionPickerProps) {
   const { t } = useTranslation();
   const uid = useId();
+  const ns = side === 'plan' ? 'toothPlan' : 'widgets.teeth';
   const index = useMemo(() => indexOf(nodes), [nodes]);
-  const [path, setPath] = useState<string[]>([]);
-  const pathRef = useRef(path);
-  pathRef.current = path;
+  const [stack, setStack] = useState<Entry[]>([]);
+  const stackRef = useRef(stack);
+  stackRef.current = stack;
+  const [query, setQuery] = useState('');
+  const queryRef = useRef(query);
+  queryRef.current = query;
+  const [active, setActive] = useState(0);
   const box = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
   const refocus = useRef<string | undefined>(undefined);
+  /** After a tap on the first screen the chip moves; the keyboard follows it (`held` tells when it has). */
+  const after = useRef<{ held: string } | 'root' | null>(null);
 
   const name = (id: string) => segmentLabel(nodes, labels, id, lang);
   const labelOf = (id: string) => index.get(id)?.label[lang] || index.get(id)?.label.en || name(id);
@@ -79,39 +123,55 @@ export function OptionPicker({ nodes, labels, lang, main, more = [], last, held,
     const n = index.get(id);
     return !!n && (!n.retired || branchHeld(id));
   };
+  /** May this option be offered? It must be in the tree and neither it nor an ancestor may be retired (unless the tooth holds it). */
+  const offered = (id: string) => ancestorsOf(id).every((a) => {
+    const n = index.get(a);
+    return !!n && (!n.retired || branchHeld(a));
+  });
+  /** The kinds below a root, as a short text ("zirconia, PFM"), from the held ids. */
+  const kindsText = (id: string) =>
+    chosenUnder(id)
+      .map((u) => ancestorsOf(u).slice(ancestorsOf(id).length).map(name).join(' · '))
+      .join(', ');
 
-  const go = (next: string[]) => {
-    setPath(next);
+  // ---------------------------------------------------------------- moving between levels
+  const open = (f: Frame, from?: string) => {
+    const next = [...stackRef.current, { f, from }];
+    setStack(next);
     onDepthChange?.(next.length);
   };
   const back = (): boolean => {
-    const cur = pathRef.current;
+    const cur = stackRef.current;
     if (!cur.length) return false;
-    refocus.current = cur[cur.length - 1];
-    go(cur.slice(0, -1));
+    refocus.current = cur[cur.length - 1]!.from;
+    const next = cur.slice(0, -1);
+    setStack(next);
+    onDepthChange?.(next.length);
+    setQuery('');
     return true;
   };
-  /** Tick or untick a chip; the picker stays where it is and the chip keeps the keyboard focus. */
-  const choose = (id: string) => onToggle(id);
 
-  // Escape goes back one level before anything else sees it (the chart's own Escape and an enclosing dialog listen on the document in the
-  // capture phase too); from level 0 it is left alone. Not when the focus is on something else outside the picker.
+  // Escape empties the search field first, then goes back one level, before anything else sees it (the chart's own Escape and an enclosing
+  // dialog listen on the document in the capture phase too); on the first screen with no search it is left alone. Not when the focus is on
+  // something else outside the picker.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || !pathRef.current.length) return;
+      if (e.key !== 'Escape') return;
+      if (!queryRef.current && !stackRef.current.length) return;
       if (!box.current?.isConnected) return;
       const at = document.activeElement;
       if (at && at !== document.body && !box.current.contains(at)) return;
       e.stopImmediatePropagation();
       e.preventDefault();
-      back();
+      if (queryRef.current) setQuery('');
+      else back();
     };
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `back` reads the current level from a ref
   }, []);
 
-  // Keep the keyboard where the eyes are: the first chip of the new level, or the chip that opened the level we came back from.
+  // Keep the keyboard where the eyes are: the Back button of the new level, or the control that opened the level we came back from.
   const firstRun = useRef(true);
   useEffect(() => {
     if (firstRun.current) {
@@ -120,12 +180,43 @@ export function OptionPicker({ nodes, labels, lang, main, more = [], last, held,
     }
     const root = box.current;
     if (!root) return;
-    if (path.length) root.querySelector<HTMLElement>('[data-level-first]')?.focus({ preventScroll: true });
-    else if (refocus.current) root.querySelector<HTMLElement>(`[data-option="${refocus.current}"]`)?.focus({ preventScroll: true });
-  }, [path]);
+    const origin = refocus.current && root.querySelector<HTMLElement>(refocus.current);
+    refocus.current = undefined;
+    if (origin) origin.focus({ preventScroll: true });
+    else if (stack.length) root.querySelector<HTMLElement>('[data-level-first]')?.focus({ preventScroll: true });
+  }, [stack]);
+
+  // After a tap on the first screen: the chip moved to "On this tooth" (or went away): the keyboard goes there.
+  useEffect(() => {
+    const a = after.current;
+    if (!a) return;
+    after.current = null;
+    const root = box.current;
+    if (!root) return;
+    const target = a === 'root' ? null : root.querySelector<HTMLElement>(`[data-held-chip="${a.held}"]`);
+    (target ?? root).focus({ preventScroll: true });
+  }, [held]);
+
+  // ---------------------------------------------------------------- search
+  const searchIndex = useMemo(() => buildSearchIndex(nodes, labels, (n) => !n.retired || held.some((h) => h === n.id || h.startsWith(`${n.id}.`))), [nodes, labels, held]);
+  const results = useMemo(() => searchOptions(searchIndex, query, RESULT_MAX), [searchIndex, query]);
+  useEffect(() => setActive(0), [query]);
 
   const chipProps = (id: string) => ({ 'data-option': id, ...(dataAttr ? { [dataAttr]: id } : {}) });
+  const sel = (id: string) => `[data-option="${id}"]`;
 
+  /** A tap that applies (or takes off) an option from the first screen. */
+  const applyFromBlock = (id: string, removing?: boolean) => {
+    after.current = removing ? 'root' : { held: id };
+    onToggle(id);
+  };
+  const applyFromSearch = (id: string, byKeyboard: boolean) => {
+    onToggle(id);
+    setQuery('');
+    if (!byKeyboard) field.current?.blur();
+  };
+
+  // ---------------------------------------------------------------- chips
   const leaf = (id: string, text: string, opts: { on: boolean; first?: boolean }) => (
     <button
       key={`${id}|${text}`}
@@ -134,7 +225,7 @@ export function OptionPicker({ nodes, labels, lang, main, more = [], last, held,
       disabled={disabled}
       {...chipProps(id)}
       {...(opts.first ? { 'data-level-first': '' } : {})}
-      onClick={() => choose(id)}
+      onClick={() => onToggle(id)}
       className={optionButton(opts.on, disabled)}
     >
       {swatch(id)}
@@ -142,12 +233,9 @@ export function OptionPicker({ nodes, labels, lang, main, more = [], last, held,
     </button>
   );
 
-  /** A root or sub-option with sub-options: a chip that opens the next level. */
-  const branch = (n: ToothOption, trail: string[], first?: boolean) => {
-    const depth = ancestorsOf(n.id).length;
-    const sub = chosenUnder(n.id)
-      .map((u) => ancestorsOf(u).slice(depth).map(name).join(' · '))
-      .join(', ');
+  /** A root or kind with kinds: a chip that opens the next level. `text` is another name for it (a bridge part). */
+  const branch = (n: ToothOption, opts: { text?: string; first?: boolean } = {}) => {
+    const sub = kindsText(n.id);
     return (
       <button
         key={n.id}
@@ -156,13 +244,13 @@ export function OptionPicker({ nodes, labels, lang, main, more = [], last, held,
         aria-describedby={`${uid}-sub`}
         disabled={disabled}
         {...chipProps(n.id)}
-        {...(first ? { 'data-level-first': '' } : {})}
-        onClick={() => go([...trail, n.id])}
+        {...(opts.first ? { 'data-level-first': '' } : {})}
+        onClick={() => open({ t: 'node', id: n.id }, sel(n.id))}
         className={optionButton(branchHeld(n.id), disabled)}
       >
         {swatch(n.id)}
         <span className="min-w-0 flex-1 leading-tight">
-          {labelOf(n.id)}
+          {opts.text ?? labelOf(n.id)}
           {sub && <span className="line-clamp-2 block text-[11.5px] font-medium text-ink-3">{sub}</span>}
         </span>
         <ChevronRight className="size-4 shrink-0 text-ink-3 rtl:rotate-180" aria-hidden />
@@ -170,28 +258,191 @@ export function OptionPicker({ nodes, labels, lang, main, more = [], last, held,
     );
   };
 
-  const optionAt = (id: string, trail: string[]) => {
+  const optionAt = (id: string) => {
     const n = index.get(id)!;
-    return visibleKids(n).length ? branch(n, trail) : leaf(id, labelOf(id), { on: branchHeld(id) });
+    return visibleKids(n).length ? branch(n) : leaf(id, labelOf(id), { on: branchHeld(id) });
   };
 
-  const [showMore, setShowMore] = useState(() => more.some((i) => branchHeld(i) && i !== 'other'));
-  const orphans = held.filter((h) => !index.has(h));
+  const parts = BRIDGE_PARTS[side];
+  const bridgeParts = [parts.abutment, parts.pontic].filter(visibleRoot);
+  /** "abutment · conventional, pontic" for what the tooth holds under the two bridge roots. */
+  const bridgeHeldText = () =>
+    held
+      .filter((h) => h === parts.abutment || h === parts.pontic || h.startsWith(`${parts.abutment}.`) || h.startsWith(`${parts.pontic}.`))
+      .map((h) => {
+        const role = t(rootOf(h) === parts.abutment ? 'toothOptions.bridge.abutmentShort' : 'toothOptions.bridge.ponticShort');
+        const rest = ancestorsOf(h).slice(1).map(name).join(' · ');
+        return rest ? `${role} · ${rest}` : role;
+      })
+      .join(', ');
+
+  const bridgeChip = () => {
+    const on = bridgeParts.some(branchHeld);
+    const sub = bridgeHeldText() || t('toothOptions.bridge.hint');
+    return (
+      <button
+        key={BRIDGE}
+        type="button"
+        aria-pressed={on}
+        disabled={disabled}
+        data-option={BRIDGE}
+        onClick={() => open({ t: 'bridge' }, sel(BRIDGE))}
+        className={optionButton(on, disabled)}
+      >
+        {swatch(bridgeParts[0] ?? parts.abutment)}
+        <span className="min-w-0 flex-1 leading-tight">
+          {t('toothOptions.bridge.name')}
+          <span className="line-clamp-2 block text-[11.5px] font-medium text-ink-3">{sub}</span>
+        </span>
+        <ChevronRight className="size-4 shrink-0 text-ink-3 rtl:rotate-180" aria-hidden />
+      </button>
+    );
+  };
+
+  const itemChip = (i: GroupItem) => (i.kind === 'bridge' ? bridgeChip() : optionAt(i.id));
+
+  /** A chip of the first screen: tapping it applies exactly this option. */
+  const quickChip = (id: string, o: { text?: string; sub?: string } = {}) => (
+    <button key={id} type="button" disabled={disabled} {...chipProps(id)} onClick={() => applyFromBlock(id)} className={optionButton(false, disabled)}>
+      {swatch(id)}
+      <span className="min-w-0 leading-tight">
+        {o.text ?? pathLabel(nodes, labels, id, lang)}
+        {o.sub && <span className="line-clamp-2 block text-[11.5px] font-medium text-ink-3">{o.sub}</span>}
+      </span>
+    </button>
+  );
+
+  const heading = (icon: ReactNode, text: string) => (
+    <h3 className="flex items-center gap-1.5 text-[12.5px] font-bold text-ink-2">
+      {icon}
+      {text}
+    </h3>
+  );
+
+  const rootIds = useMemo(() => nodes.map((n) => n.id), [nodes]);
+  const marked = groupOfSpecialty(specialty);
+  const groupName = (g: GroupId) => t(`toothOptions.groups.${g}`);
+  const itemsOf = (g: GroupId) => groupItems(side, g, rootIds, visibleRoot);
+
+  // ---------------------------------------------------------------- the search field and its results
+  const searchField = (
+    <div role="search" className="relative">
+      <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" aria-hidden />
+      <Input
+        ref={field}
+        type="search"
+        role="combobox"
+        aria-expanded={!!query}
+        aria-controls={`${uid}-results`}
+        aria-autocomplete="list"
+        aria-activedescendant={query && results.length ? `${uid}-r${active}` : undefined}
+        aria-label={t(`${ns}.smart.searchPh`)}
+        placeholder={t(`${ns}.smart.searchPh`)}
+        data-option-search=""
+        disabled={disabled}
+        value={query}
+        autoComplete="off"
+        className="ps-9"
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            if (!results.length) return;
+            e.preventDefault();
+            setActive((a) => (a + (e.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length);
+          } else if (e.key === 'Enter' && query && results[active]) {
+            e.preventDefault();
+            applyFromSearch(results[active]!.id, true);
+          }
+        }}
+      />
+    </div>
+  );
+
+  const resultList = (
+    <div id={`${uid}-results`}>
+      {results.length === 0 ? (
+        <p role="status" data-no-match className="px-1 py-3 text-[13px] font-medium text-ink-3">
+          {t('toothOptions.noMatch')}
+        </p>
+      ) : (
+        <ul role="listbox" aria-label={t('toothOptions.resultsLabel')} className="flex flex-col gap-1">
+          {results.map((r, i) => {
+            const on = holds(r.id);
+            return (
+              <li
+                key={r.id}
+                id={`${uid}-r${i}`}
+                role="option"
+                aria-selected={i === active}
+                aria-disabled={disabled || undefined}
+                data-result=""
+                {...chipProps(r.id)}
+                onMouseDown={(e) => e.preventDefault()}
+                onMouseMove={() => setActive(i)}
+                onClick={() => !disabled && applyFromSearch(r.id, false)}
+                className={cx(
+                  'flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-2 py-1.5 text-start text-[13px] font-semibold text-ink',
+                  i === active ? 'border-accent bg-accent-soft' : 'border-line bg-surface hover:bg-surface-2',
+                  disabled && 'pointer-events-none opacity-45',
+                )}
+              >
+                {swatch(r.id)}
+                <span className="min-w-0 flex-1 leading-tight">
+                  {r.path[lang] || r.path.en}
+                  <span className="block text-[11.5px] font-medium text-ink-3">{groupName(groupOfRoot(side, rootOf(r.id)))}</span>
+                </span>
+                {on && (
+                  <>
+                    <Check className="size-4 shrink-0 text-accent-text" aria-hidden />
+                    <span className="sr-only">{t('toothOptions.alreadyHeld')}</span>
+                  </>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
 
   const onBackspace = (e: ReactKeyboardEvent<HTMLElement>) => {
     if (e.key === 'Backspace' && !isInput(e.target) && back()) e.preventDefault();
   };
 
-  // ---- a deeper level
-  const parentId = path[path.length - 1];
-  if (parentId) {
-    const parent = index.get(parentId);
+  /** The head of every level but the first screen: Back, and where we are. */
+  const head = (title: ReactNode, backLabel: string) => (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <Button variant="ghost" size="sm" className="min-h-11" icon={<ChevronLeft className="size-4 rtl:rotate-180" />} onClick={() => back()} data-level-first="" aria-label={backLabel}>
+        {t('toothOptions.back')}
+      </Button>
+      <div className="min-w-0 flex-1 text-[13px] font-bold text-ink">{title}</div>
+    </div>
+  );
+  const level = (children: ReactNode) => (
+    <div ref={box} data-picker-depth={stack.length} tabIndex={-1} className="flex flex-col gap-3 outline-none" onKeyDown={onBackspace}>
+      {children}
+    </div>
+  );
+  const backToList = t('toothOptions.backTo');
+  const hint = (
+    <span id={`${uid}-sub`} hidden>
+      {t('toothOptions.subHint')}
+    </span>
+  );
+
+  // ---------------------------------------------------------------- a deeper level
+  const top = stack[stack.length - 1]?.f;
+
+  if (top?.t === 'node') {
+    const crumbs = stack.filter((e) => e.f.t === 'node').map((e) => ({ id: (e.f as { id: string }).id, text: labelOf((e.f as { id: string }).id) }));
+    const parent = index.get(top.id);
     const kids = parent ? visibleKids(parent) : [];
-    const crumbs = path.map((id) => ({ id, text: labelOf(id) }));
-    return (
-      <div ref={box} data-picker-depth={path.length} className="flex flex-col gap-3" onKeyDown={onBackspace}>
+    const here = crumbs[crumbs.length - 1]?.text;
+    return level(
+      <>
+        {hint}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <Button variant="ghost" size="sm" className="min-h-11" icon={<ChevronLeft className="size-4 rtl:rotate-180" />} onClick={() => back()} data-level-first="" aria-label={t('toothOptions.backTo')}>
+          <Button variant="ghost" size="sm" className="min-h-11" icon={<ChevronLeft className="size-4 rtl:rotate-180" />} onClick={() => back()} data-level-first="" aria-label={backToList}>
             {t('toothOptions.back')}
           </Button>
           <nav aria-label={t('toothOptions.breadcrumb', { name: crumbs[0]?.text })} className="min-w-0 flex-1">
@@ -205,45 +456,178 @@ export function OptionPicker({ nodes, labels, lang, main, more = [], last, held,
             </ol>
           </nav>
         </div>
-        <div className={cx('grid gap-1.5', columns)} role="group" aria-label={t('toothOptions.levelHint', { name: crumbs[crumbs.length - 1]?.text })}>
-          {leaf(parentId, t('toothOptions.justThis', { name: crumbs[crumbs.length - 1]?.text }), { on: holds(parentId) })}
-          {kids.map((k) => (visibleKids(k).length ? branch(k, path) : leaf(k.id, labelOf(k.id), { on: branchHeld(k.id) })))}
+        <div className={cx('grid gap-1.5', columns)} role="group" aria-label={t('toothOptions.levelHint', { name: here })}>
+          {leaf(top.id, t('toothOptions.justThis', { name: here }), { on: holds(top.id) })}
+          {kids.map((k) => (visibleKids(k).length ? branch(k) : leaf(k.id, labelOf(k.id), { on: branchHeld(k.id) })))}
         </div>
-      </div>
+      </>,
     );
   }
 
-  // ---- level 0
-  const shownMain = main.filter(visibleRoot);
-  const rest = more.filter((i) => i !== last && visibleRoot(i));
-  return (
-    <div ref={box} data-picker-depth={0} className="flex flex-col gap-3">
-      <span id={`${uid}-sub`} hidden>
-        {t('toothOptions.subHint')}
-      </span>
-      <div className={cx('grid gap-1.5', columns)}>{shownMain.map((id) => optionAt(id, []))}</div>
-      {rest.length > 0 && (
-        <div className="flex flex-col gap-1.5">
-          <Button variant="ghost" size="sm" aria-expanded={showMore} icon={showMore ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />} onClick={() => setShowMore((v) => !v)} className="min-h-11 self-start">
-            {showMore ? fewerLabel : moreLabel}
-          </Button>
-          {showMore && <div className={cx('grid gap-1.5', columns)}>{rest.map((id) => optionAt(id, []))}</div>}
+  if (top?.t === 'bridge') {
+    return level(
+      <>
+        {hint}
+        {head(t('toothOptions.bridge.name'), backToList)}
+        <div className={cx('grid gap-1.5', columns)} role="group" aria-label={t('toothOptions.bridge.level')}>
+          {bridgeParts.map((id, i) => {
+            const n = index.get(id)!;
+            const text = t(id === parts.abutment ? 'toothOptions.bridge.abutment' : 'toothOptions.bridge.pontic');
+            return visibleKids(n).length ? branch(n, { text, first: i === 0 }) : leaf(id, text, { on: branchHeld(id), first: i === 0 });
+          })}
         </div>
-      )}
-      {last && visibleRoot(last) && <div className={cx('grid gap-1.5', columns)}>{optionAt(last, [])}</div>}
-      {orphans.length > 0 && (
-        <div className="flex flex-col gap-1.5">
-          <p className="text-[12px] font-semibold text-ink-3">{t('toothOptions.orphan')}</p>
-          <div className={cx('grid gap-1.5', columns)}>
-            {orphans.map((id) => (
-              <button key={id} type="button" aria-pressed disabled={disabled} {...chipProps(id)} onClick={() => choose(id)} className={optionButton(true, disabled)} aria-label={t('toothOptions.orphanAria', { name: pathLabel(nodes, labels, id, lang) })}>
-                {swatch(id)}
-                <span className="min-w-0 leading-tight">{pathLabel(nodes, labels, id, lang)}</span>
-              </button>
-            ))}
+      </>,
+    );
+  }
+
+  if (top?.t === 'group') {
+    const g = top.group;
+    const items = itemsOf(g);
+    return level(
+      <>
+        {hint}
+        {head(
+          <span className="flex items-center gap-2">
+            <SpecialtyIcon id={GROUPS[g].icon} size="sm" />
+            {groupName(g)}
+          </span>,
+          t('toothOptions.backToSpecialties'),
+        )}
+        <div className={cx('grid gap-1.5', columns)} role="group" aria-label={t('toothOptions.itemsOf', { name: groupName(g) })}>
+          {items.map(itemChip)}
+        </div>
+      </>,
+    );
+  }
+
+  if (top?.t === 'tiles') {
+    return level(
+      <>
+        {head(t('toothOptions.browseTitle'), t('toothOptions.backToSuggestions'))}
+        {searchField}
+        {query ? (
+          resultList
+        ) : (
+          <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4" role="group" aria-label={t('toothOptions.browseTitle')}>
+            {orderedGroups(marked)
+              .map((g) => ({ g, count: itemsOf(g).length }))
+              .filter((x) => x.count > 0)
+              .map(({ g, count }) => {
+                const mine = g === marked;
+                const nameText = groupName(g);
+                return (
+                  <button
+                    key={g}
+                    type="button"
+                    data-group-tile={g}
+                    {...(mine ? { 'data-case-group': '' } : {})}
+                    aria-label={t(mine ? 'toothOptions.tileAriaMine' : 'toothOptions.tileAria', { name: nameText, count })}
+                    onClick={() => open({ t: 'group', group: g }, `[data-group-tile="${g}"]`)}
+                    className={cx(
+                      'flex min-h-[88px] flex-col items-center justify-center gap-1 rounded-lg border px-1 py-2 text-center outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-accent/50',
+                      mine ? 'border-accent bg-accent-soft' : 'border-line bg-surface hover:bg-surface-2',
+                    )}
+                  >
+                    <SpecialtyIcon id={GROUPS[g].icon} size="sm" />
+                    <span className="text-[12.5px] font-semibold leading-tight text-ink">{nameText}</span>
+                    <span className="text-[11.5px] leading-none text-ink-3">{t('toothOptions.itemCount', { count })}</span>
+                  </button>
+                );
+              })}
           </div>
-        </div>
+        )}
+      </>,
+    );
+  }
+
+  // ---------------------------------------------------------------- the first screen
+  const taken = new Set<string>(held);
+
+  // b. Suggested (Plan) / Common in <specialty> (Findings)
+  let suggestBlock: ReactNode = null;
+  if (side === 'plan') {
+    const items = suggestions.filter((s) => offered(s.id) && !branchHeld(s.id)).slice(0, BLOCK_MAX);
+    if (items.length) {
+      items.forEach((s) => taken.add(s.id));
+      suggestBlock = (
+        <section className="flex flex-col gap-1.5" data-block="suggested" aria-label={t(teethCount > 1 ? 'toothPlan.smart.titleMany' : 'toothPlan.smart.title')}>
+          {heading(<Sparkles className="size-4 text-accent-text" aria-hidden />, t(teethCount > 1 ? 'toothPlan.smart.titleMany' : 'toothPlan.smart.title'))}
+          <div className={cx('grid gap-1.5', columns)}>{items.map((s) => quickChip(s.id, { text: s.label, sub: s.reason }))}</div>
+        </section>
+      );
+    }
+  } else if (marked) {
+    const items = main.filter((id) => visibleRoot(id) && !branchHeld(id)).slice(0, BLOCK_MAX);
+    if (items.length) {
+      items.forEach((id) => taken.add(id));
+      const title = t('widgets.teeth.smart.common', { group: groupName(marked) });
+      suggestBlock = (
+        <section className="flex flex-col gap-1.5" data-block="common" aria-label={title}>
+          {heading(<Sparkles className="size-4 text-accent-text" aria-hidden />, title)}
+          <div className={cx('grid gap-1.5', columns)}>{items.map((id) => quickChip(id, { text: labelOf(id) }))}</div>
+        </section>
+      );
+    }
+  }
+
+  // c. You use most
+  const usedIds = topUsed(usage, { skip: taken, offered: (id) => offered(id) && !branchHeld(id), limit: BLOCK_MAX });
+  const usedBlock = usedIds.length ? (
+    <section className="flex flex-col gap-1.5" data-block="used" aria-label={t('toothOptions.usedTitle')}>
+      {heading(<Star className="size-4 text-accent-text" aria-hidden />, t('toothOptions.usedTitle'))}
+      <div className={cx('grid gap-1.5', columns)}>
+        {usedIds.map((id) => {
+          const kind = id.includes('.');
+          return quickChip(id, { text: kind ? labelOf(rootOf(id)) : labelOf(id), sub: kind ? ancestorsOf(id).slice(1).map(name).join(' · ') : undefined });
+        })}
+      </div>
+    </section>
+  ) : null;
+
+  // a. On this tooth
+  const heldBlock = held.length ? (
+    <section className="flex flex-col gap-1.5" data-block="held" aria-label={t(teethCount > 1 ? 'toothOptions.onThese' : 'toothOptions.onThis')}>
+      {heading(<Check className="size-4 text-accent-text" aria-hidden />, t(teethCount > 1 ? 'toothOptions.onThese' : 'toothOptions.onThis'))}
+      <div className={cx('grid gap-1.5', columns)}>
+        {held.map((id) => {
+          const text = pathLabel(nodes, labels, id, lang);
+          const orphan = !index.has(id);
+          return (
+            <button
+              key={id}
+              type="button"
+              disabled={disabled}
+              data-held-chip={id}
+              {...chipProps(id)}
+              aria-label={orphan ? t('toothOptions.orphanAria', { name: text }) : t('toothOptions.remove', { name: text })}
+              onClick={() => applyFromBlock(id, true)}
+              className={optionButton(true, disabled)}
+            >
+              {swatch(id)}
+              <span className="min-w-0 flex-1 leading-tight">{text}</span>
+              <Check className="size-4 shrink-0" aria-hidden />
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  ) : null;
+
+  return (
+    <div ref={box} data-picker-depth={0} tabIndex={-1} className="flex flex-col gap-3 outline-none">
+      {query ? (
+        resultList
+      ) : (
+        <>
+          {heldBlock}
+          {suggestBlock}
+          {usedBlock}
+        </>
       )}
+      {searchField}
+      <Button variant="ghost" size="sm" data-browse="" icon={<LayoutGrid className="size-4" aria-hidden />} onClick={() => open({ t: 'tiles' }, '[data-browse]')} disabled={disabled} className="min-h-11 self-start">
+        {t('toothOptions.browse')}
+      </Button>
     </div>
   );
 }

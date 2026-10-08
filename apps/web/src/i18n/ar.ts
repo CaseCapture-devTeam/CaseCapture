@@ -433,6 +433,7 @@ const ar = {
       clearChart: 'مسح المخطط', clearConfirmTitle: 'مسح مخطط الأسنان بالكامل؟', clearConfirmBody: 'ستُزال كل الموجودات على كل الأسنان. ويمكنك التراجع بعد ذلك.',
       upperTeeth: 'الأسنان العلوية', lowerTeeth: 'الأسنان السفلية',
       moreFindings: 'نتائج أخرى', fewerFindings: 'نتائج أقل',
+      smart: { searchPh: 'ابحث عن نتيجة…', common: 'شائع في {{group}}' },
       rightIsLeft: 'يمين المريض على يسارك.',
     },
   },
