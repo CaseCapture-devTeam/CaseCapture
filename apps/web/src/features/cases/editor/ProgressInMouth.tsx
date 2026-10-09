@@ -15,7 +15,7 @@ import { useToothTree } from '@/features/specialties/widgets/teeth/options.store
 import { planChartContext } from '@/features/specialties/widgets/teeth/planContext';
 import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
 import { ToothStoryView } from '@/features/specialties/widgets/teeth/ToothStoryView';
-import { mouthProgress } from '@/features/team/view/progress';
+import { mouthProgress, progressChips } from '@/features/team/view/progress';
 import { Dialog } from '@/ui/overlays';
 import { Card, cx } from '@/ui/primitives';
 import { deriveJourney } from '../journey';
@@ -89,7 +89,9 @@ export default function ProgressInMouth() {
     { id: 'now', title: t('team.page.progress.listNow'), teeth: prog.inProgress },
     { id: 'planned', title: t('team.page.progress.listPlanned'), teeth: prog.planned },
   ].filter((g) => g.teeth.length > 0);
-  const words = [t('cycle.progressTitle'), count, ...groups.map((g) => `${g.title}: ${g.teeth.map((f) => toothText(f, system)).join(sep)}`)].join('. ');
+  // A list of teeth is the fewest chips: a whole group the teeth contain is one chip ("Upper arch"), not sixteen numbers.
+  const chipsOf = (teeth: string[]) => progressChips(teeth, dentition, system, lang);
+  const words = [t('cycle.progressTitle'), count, ...groups.map((g) => `${g.title}: ${chipsOf(g.teeth).map((x) => x.text).join(sep)}`)].join('. ');
   const entry = open ? prog.byFdi.get(open) : undefined;
 
   return (
@@ -140,9 +142,9 @@ export default function ProgressInMouth() {
             <div key={g.id} data-progress-group={g.id} className="flex items-start justify-between gap-3">
               <h4 className="pt-0.5 text-[12.5px] font-semibold text-ink-3">{g.title}</h4>
               <ul dir="ltr" className={cx('flex flex-wrap gap-1', lang === 'ar' ? 'justify-start' : 'justify-end')}>
-                {g.teeth.map((f) => (
-                  <li key={f} className={CHIP}>
-                    {toothText(f, system)}
+                {chipsOf(g.teeth).map((x) => (
+                  <li key={x.key} dir={x.group ? (lang === 'ar' ? 'rtl' : 'ltr') : undefined} className={CHIP} data-progress-chip={x.group ? 'group' : 'tooth'}>
+                    {x.text}
                   </li>
                 ))}
               </ul>

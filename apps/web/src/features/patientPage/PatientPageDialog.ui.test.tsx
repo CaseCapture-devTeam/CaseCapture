@@ -818,6 +818,44 @@ describe('Patient page: "Your teeth"', () => {
   });
 });
 
+describe('Patient page: a group of teeth', () => {
+  const UPPER = ['18', '17', '16', '15', '14', '13', '12', '11', '21', '22', '23', '24', '25', '26', '27', '28'];
+  const withGroup = async () => {
+    c.widgets = { teethPlan: { formatVersion: 1, teeth: Object.fromEntries(UPPER.map((f) => [f, { plan: ['whitening'] }])) } };
+    await saveCase(c);
+  };
+  const sent = async () => decryptHtml(sentBodies[0]!, await importKey(useEditor.getState().c!.patientPage!.key));
+
+  it('lists the arch as ONE entry that can be reworded, and no tooth under it', async () => {
+    await withGroup();
+    await i18n.changeLanguage('en');
+    await render();
+    expect(all('[data-group]').map((e) => e.dataset.group)).toEqual(['upper']);
+    expect(q('[data-tooth]')).toBeNull();
+    const row = () => all('[data-line]').find((li) => li.dataset.line === 'group:upper')!;
+    expect(row().querySelector('[data-testid="pp-line-text"]')!.textContent).toBe('Your upper teeth');
+    expect(all('[data-line]').some((li) => li.dataset.line === 'group:upper:p:whitening')).toBe(true);
+    await click(row().querySelector('[data-testid="pp-line-edit"]'));
+    await type(row().querySelector<HTMLTextAreaElement>('[data-testid="pp-line-input"]')!, 'Your top teeth');
+    await click(row().querySelector('[data-testid="pp-line-save"]'));
+    await click(create());
+    await settle(200);
+    const html = await sent();
+    expect(copyOf(html, 'en')).toContain('Your top teeth');
+    expect(copyOf(html, 'en')).not.toMatch(/id="en-tdd"/);
+    expect(copyOf(html, 'ar')).toContain('أسنانك العلوية');
+    expect(useEditor.getState().c!.patientPage!.sayBy).toEqual({ en: { 'group:upper': 'Your top teeth' }, ar: {} });
+  });
+
+  it('reads the group lines in Arabic when Arabic is the language being reviewed', async () => {
+    await withGroup();
+    await render();
+    await click(btn('العربية'));
+    const row = all('[data-line]').find((li) => li.dataset.line === 'group:upper')!;
+    expect(row.querySelector('[data-testid="pp-line-text"]')!.textContent).toBe('أسنانك العلوية');
+  });
+});
+
 describe('Patient page: "Show the specialists\' names"', () => {
   const withOwner = async () => {
     c.journey = setOwner(undefined, 'p:1', 'Dr. Khaled');

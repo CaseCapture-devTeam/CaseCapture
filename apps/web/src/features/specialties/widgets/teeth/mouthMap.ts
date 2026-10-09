@@ -16,6 +16,11 @@
  *
  * A tooth's touch area is a WEDGE: a rectangle in (arc length, offset) space, mapped onto the curve. Neighbouring wedges cannot overlap while the
  * offsets stay below the smallest radius of curvature. A listed tooth next to an unlisted one grows its wedge into the free side.
+ *
+ * A GROUP of teeth (all the teeth, one arch, one quarter) is drawn ONCE, not tooth by tooth: a soft BAND that follows the arch behind its teeth (the teeth keep
+ * their plain look and sit on top of it), one link over the whole band, and one badge in the hollow of the arch that says the state (tick, dot, diamond, or
+ * nothing but the dashed outline of a planned one). Its classes are the same `b-…`, `a1`, `c1` as a tooth's, so the three views switch it the same way.
+ * Teeth that have something of their own are `listed` as before and are drawn after the band, so a tap on them reaches them first.
  */
 import { esc } from '@/lib/text';
 import { ARCH_ORDER, isPrimary, isUpper, quadrantOf, toothGlyph, toothType, type Dentition, type NumberingSystem, type Quadrant } from './numbering';
@@ -31,11 +36,27 @@ export interface MouthMapTooth {
   aria: string;
 }
 
+/** A group of teeth drawn as one band. Not a tooth: its teeth are drawn plain unless they are also `listed`. */
+export interface MouthMapGroup {
+  /** The group's id on the page (`upper`, `UR`, …): the link goes to `#<prefix>g-<id>`. */
+  id: string;
+  /** The teeth of the group (FDI numbers) in the dentition that is drawn. */
+  teeth: readonly string[];
+  /** Its state today, and whether it is marked in the "At the start" and the "The plan" views. */
+  today: 'done' | 'now' | 'planned';
+  start: boolean;
+  end: boolean;
+  /** The whole accessible name of the group ("Your upper teeth, Night guard: still to do"). */
+  aria: string;
+}
+
 export interface MouthMapOptions {
   system: NumberingSystem;
   dentition: Dentition;
   /** The listed teeth by FDI number. Any other tooth is drawn plain and hidden from screen readers. */
   listed: ReadonlyMap<string, MouthMapTooth>;
+  /** The groups of teeth, drawn as bands behind the teeth, the biggest first (a later band lies over an earlier one). */
+  groups?: readonly MouthMapGroup[];
   /** The accessible name of the whole map ("Your teeth"). */
   label: string;
   /** The page's own words for the patient's right and left ("Your right" / "Your left"), printed in the two top corners. */
@@ -312,6 +333,83 @@ export function hitArea(d: Dentition, fdi: string, listed: ReadonlySet<string>):
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------
+// Groups: one band behind the teeth of an arch
+// ---------------------------------------------------------------------------------------------------------------------------------------------------
+
+/**
+ * How far a group's band reaches across the arch, measured from the curve of the tooth centres (outward positive). The outer ring's band covers the crowns
+ * (at most 15 either side) with a few units to spare; its touch area also covers the numbers outside the arch. The inner ring of a mixed dentition has a band of its
+ * own, clear of the outer one. The badge sits in the hollow of the arch, further in than the crowns of the inner ring reach.
+ */
+export const GROUP_REACH = {
+  band: { in: -20, out: 20 },
+  hit: { in: -22, out: 31 },
+  innerBand: { in: -47, out: -19 },
+  innerHit: { in: -49, out: -17 },
+  badgeIn: -62,
+  badgeR: 9,
+} as const;
+
+export type MouthPoly = [number, number][];
+
+/** One stretch of a group on one ring of one arch. */
+export interface GroupRun {
+  arch: 'upper' | 'lower';
+  ring: 0 | 1;
+  /** The soft band behind the teeth, and the touch area (it also covers the numbers), as bent polygons in SVG units. */
+  band: MouthPoly;
+  hit: MouthPoly;
+  /** Where the badge of the group sits (only on the outer ring: a group has one badge per arch). */
+  badge: { x: number; y: number } | null;
+}
+
+const BAND_STEP = 10;
+
+/** The polygon that follows a stretch of arch (arc length `a` to `b` of the slot's curve) between two offsets. */
+function bandPoly(sl: Slot, a: number, b: number, from: number, to: number): MouthPoly {
+  const n = Math.max(2, Math.ceil((b - a) / BAND_STEP));
+  const pts: MouthPoly = [];
+  for (let i = 0; i <= n; i++) {
+    const p = place(sl, a + ((b - a) * i) / n, to);
+    pts.push([round1(p.x), round1(p.y)]);
+  }
+  for (let i = n; i >= 0; i--) {
+    const p = place(sl, a + ((b - a) * i) / n, from);
+    pts.push([round1(p.x), round1(p.y)]);
+  }
+  return pts;
+}
+
+/** The bands of a group of teeth: one run per stretch of neighbouring teeth on each ring of each arch (a whole arch is one run, a quarter is one run, the whole mouth is two or four). */
+export function groupRuns(d: Dentition, teeth: readonly string[]): GroupRun[] {
+  const slots = teeth.map((f) => slotOf(d, f));
+  const out: GroupRun[] = [];
+  for (const arch of ['upper', 'lower'] as const) {
+    for (const ring of [0, 1] as const) {
+      const mine = slots.filter((sl) => sl.arch === arch && sl.ring === ring).sort((x, y) => x.idx - y.idx);
+      let run: Slot[] = [];
+      const flush = () => {
+        if (!run.length) return;
+        const first = run[0]!;
+        const s0 = first.s0;
+        const s1 = run[run.length - 1]!.s1;
+        const band = ring === 0 ? GROUP_REACH.band : GROUP_REACH.innerBand;
+        const hit = ring === 0 ? GROUP_REACH.hit : GROUP_REACH.innerHit;
+        const mid = place(first, (s0 + s1) / 2, GROUP_REACH.badgeIn);
+        out.push({ arch, ring, band: bandPoly(first, s0, s1, band.in, band.out), hit: bandPoly(first, s0, s1, hit.in, hit.out), badge: ring === 0 ? { x: round1(mid.x), y: round1(mid.y) } : null });
+        run = [];
+      };
+      for (const sl of mine) {
+        if (run.length && sl.idx !== run[run.length - 1]!.idx + 1) flush();
+        run.push(sl);
+      }
+      flush();
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------
 // The editor's chart: the same arches, every tooth tappable
 // ---------------------------------------------------------------------------------------------------------------------------------------------------
 
@@ -471,6 +569,11 @@ export const MOUTH_MAP_CSS = `
 .mouth .br{fill:none;stroke:var(--ink2);stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
 .mouth .rl{font-size:11px;font-weight:600;fill:var(--ink2);text-anchor:start}
 .mouth .rl.re{text-anchor:end}
+.mouth .u,.mouth .gbd{pointer-events:none}
+.mouth .gband{fill:var(--track);stroke:var(--line);stroke-width:1.3;stroke-linejoin:round}
+.mouth .b-done .gband{fill:var(--ok-soft);stroke:var(--ok);stroke-width:2}
+.mouth .b-now .gband{fill:var(--now-soft);stroke:var(--accent-fill);stroke-width:2}
+.mouth .b-plan .gband{fill:var(--now-soft);stroke:var(--accent);stroke-width:2;stroke-dasharray:4 2.6}
 .mouth .m-tick,.mouth .m-dot,.mouth .m-dia{display:none}
 .mouth .m-tick{fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 .mouth .hit{fill:var(--now-soft);opacity:0;stroke:none}
@@ -497,11 +600,15 @@ export function mouthViewCss(prefix: { start: string; plan: string }): string {
   return `
 ${s} .th .cr{fill:var(--card);stroke:var(--ink2);stroke-width:1.3;stroke-dasharray:none}
 ${s} .th.a1 .cr{fill:var(--warn-soft,#B4530947);stroke:var(--warn,#B45309);stroke-width:2.2}
+${s} .th .gband{fill:var(--track);stroke:var(--line);stroke-width:1.3;stroke-dasharray:none}
+${s} .th.a1 .gband{fill:var(--warn-soft,#B4530947);stroke:var(--warn,#B45309);stroke-width:2}
 ${s} .th .m-tick,${s} .th .m-dot{display:none}
 ${s} .th.a1 .m-dia{display:inline;fill:var(--warn,#B45309)}
 ${s} .th .hit{animation:none}
 ${p} .th .cr{fill:var(--card);stroke:var(--ink2);stroke-width:1.3;stroke-dasharray:none}
 ${p} .th.c1 .cr{fill:var(--ok-soft);stroke:var(--ok);stroke-width:2}
+${p} .th .gband{fill:var(--track);stroke:var(--line);stroke-width:1.3;stroke-dasharray:none}
+${p} .th.c1 .gband{fill:var(--ok-soft);stroke:var(--ok);stroke-width:2}
 ${p} .th .m-tick,${p} .th .m-dot,${p} .th .m-dia{display:none}
 ${p} .th.c1 .m-tick{display:inline;stroke:var(--ok)}
 ${p} .th .hit{animation:none}
@@ -521,6 +628,24 @@ export function mouthMapSvg(o: MouthMapOptions): { svg: string; w: number; h: nu
   const lay = mouthLayout(o.dentition);
   const listedSet = new Set(o.listed.keys());
   const parts: string[] = [];
+
+  // The groups first: a band lies behind the teeth, and a listed tooth drawn after it is tapped before it.
+  const badges: string[] = [];
+  for (const g of o.groups ?? []) {
+    const runs = groupRuns(o.dentition, g.teeth);
+    const classes = `th gb${g.start ? ' a1' : ''} ${STATE_CLASS[g.today]}${g.end ? ' c1' : ''}`;
+    const poly = (pts: MouthPoly) => `M${pts.map(([x, y]) => `${x} ${y}`).join('L')}z`;
+    parts.push(
+      `<a class="gl" href="#${o.idPrefix ?? ''}g-${esc(g.id)}" aria-label="${esc(g.aria)}"><g class="${classes}">` +
+        runs.map((r) => `<path class="hit" d="${poly(r.hit)}"/><path class="gband" d="${poly(r.band)}"/>`).join('') +
+        `</g></a>`,
+    );
+    badges.push(
+      `<g class="gbd ${classes}" aria-hidden="true">` +
+        runs.flatMap((r) => (r.badge ? [`<g transform="translate(${r.badge.x} ${r.badge.y})"><circle class="cr" r="${GROUP_REACH.badgeR}"/>${MARKS}</g>`] : [])).join('') +
+        `</g>`,
+    );
+  }
 
   for (const { arch, ring, row } of plan.rings) {
     for (const fdi of row) {
@@ -547,6 +672,8 @@ export function mouthMapSvg(o: MouthMapOptions): { svg: string; w: number; h: nu
       );
     }
   }
+  // The badges of the groups lie over the teeth (they sit in the hollow of the arch, clear of them) and take no tap of their own.
+  parts.push(...badges);
   const corners =
     `<text class="rl" aria-hidden="true" x="6" y="15">${esc(o.right)}</text>` + `<text class="rl re" aria-hidden="true" x="${plan.w - 6}" y="15">${esc(o.left)}</text>`;
   const svg = `<svg class="mouth" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${plan.w} ${plan.h}" role="group" aria-label="${esc(o.label)}">${corners}${parts.join('')}</svg>`;

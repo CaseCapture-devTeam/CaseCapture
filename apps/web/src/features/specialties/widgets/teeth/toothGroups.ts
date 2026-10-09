@@ -99,3 +99,39 @@ export function groupWordingsOf(teeth: readonly string[]): string[] {
   }
   return [...out];
 }
+
+/** A group by name: `whole`, `upper`, `lower` or the quarter (`UR`, `UL`, `LR`, `LL`). It is how a group is keyed in a page and in the dentist's own wording. */
+export type GroupId = QuickScope | Quadrant;
+
+/** Every group id, the biggest first (the order groups are drawn and listed in). */
+export const GROUP_IDS: readonly GroupId[] = ['whole', 'upper', 'lower', 'UR', 'UL', 'LR', 'LL'];
+
+export const groupIdOf = (group: ToothGroup): GroupId => (group.kind === 'quadrant' ? group.quadrant : group.kind);
+
+export const groupOfId = (id: GroupId): ToothGroup => (id === 'whole' || id === 'upper' || id === 'lower' ? { kind: id } : { kind: 'quadrant', quadrant: id });
+
+/** The teeth of a group in a chart of this dentition (FDI numbers, in the rows' order). */
+export function groupTeeth(group: ToothGroup, dentition: Dentition): string[] {
+  const rows = mouthRows(dentition);
+  return group.kind === 'quadrant' ? quadrantTeeth(rows, group.quadrant) : scopeTeeth(rows, group.kind);
+}
+
+/**
+ * A list of teeth as the fewest chips: every WHOLE group the teeth contain is one chip (the full mouth swallows the arches and the quarters, an arch swallows
+ * its quarters), and the teeth left over stay single. Used where a dentist reads lists of teeth ("Finished: upper arch, 36").
+ */
+export function groupedTeeth(teeth: readonly string[], dentition: Dentition): { groups: ToothGroup[]; rest: string[] } {
+  const have = new Set(teeth);
+  const taken = new Set<string>();
+  const groups: ToothGroup[] = [];
+  for (const id of GROUP_IDS) {
+    const g = groupOfId(id);
+    const list = groupTeeth(g, dentition);
+    if (!list.length || !list.every((f) => have.has(f))) continue;
+    // a group that lies wholly inside a bigger one already taken adds nothing
+    if (list.every((f) => taken.has(f))) continue;
+    groups.push(g);
+    for (const f of list) taken.add(f);
+  }
+  return { groups, rest: teeth.filter((f) => !taken.has(f)) };
+}

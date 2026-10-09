@@ -2,6 +2,8 @@ import type { ToothOptionTree } from '@casecapture/shared';
 import type { CaseRecord } from '@/domain/types';
 import type { JourneyView } from '@/features/cases/journey';
 import { toothJourney, type ToothJourney, type ToothJourneyEntry } from '@/features/cases/toothJourney';
+import { toothText, type Dentition, type NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
+import { groupIdOf, groupWords, groupedTeeth } from '@/features/specialties/widgets/teeth/toothGroups';
 
 /**
  * Where the teeth of a shared case stand, for the Overview's "Progress in the mouth". The body comes from another device and is never trusted: the tooth
@@ -32,4 +34,21 @@ export function mouthProgress(body: Pick<CaseRecord, 'widgets'> & Partial<Pick<C
   } catch {
     return EMPTY;
   }
+}
+
+/** One chip of a list of teeth: a single tooth, or a whole group ("Upper arch") standing for all its teeth. */
+export interface ProgressChip {
+  key: string;
+  text: string;
+  /** A group's words are read in the app's language; a tooth's number is always left to right. */
+  group: boolean;
+}
+
+/**
+ * A list of teeth ("Finished", "In progress", "Still planned") as the fewest chips: a whole group the teeth contain (the full mouth, an arch, a quarter) is ONE chip with
+ * the dentist's words for it, the other teeth keep their number in the case's numbering system. The same words as everywhere else a group is named.
+ */
+export function progressChips(teeth: readonly string[], dentition: Dentition, system: NumberingSystem, lang: 'en' | 'ar'): ProgressChip[] {
+  const { groups, rest } = groupedTeeth(teeth, dentition);
+  return [...groups.map((g) => ({ key: `group:${groupIdOf(g)}`, text: groupWords(g, lang), group: true })), ...rest.map((f) => ({ key: f, text: toothText(f, system), group: false }))];
 }

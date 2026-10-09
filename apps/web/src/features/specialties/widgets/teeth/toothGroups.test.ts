@@ -3,7 +3,7 @@ import en from '@/i18n/en';
 import ar from '@/i18n/ar';
 import { mouthRows } from './mouthMap';
 import { ARCH_ORDER, teethOf, type Dentition } from './numbering';
-import { groupInRows, groupTextOf, groupWordingsOf, groupWords, scopeOf, scopeTeeth, teethListText, toothGroupOf } from './toothGroups';
+import { GROUP_IDS, groupIdOf, groupInRows, groupOfId, groupTeeth, groupTextOf, groupWordingsOf, groupWords, groupedTeeth, scopeOf, scopeTeeth, teethListText, toothGroupOf } from './toothGroups';
 
 const DENTITIONS: Dentition[] = ['permanent', 'primary', 'mixed'];
 const without = (teeth: readonly string[], drop: string) => teeth.filter((f) => f !== drop);
@@ -101,5 +101,40 @@ describe('the words of a group', () => {
     expect(words).toEqual(expect.arrayContaining(['Full mouth', 'full mouth', 'الفم كامل']));
     expect(groupWordingsOf(['16', '26'])).toEqual([]);
     expect(groupWordingsOf(teethOf('mixed'))).toContain('full mouth');
+  });
+});
+
+describe('a list of teeth as the fewest chips', () => {
+  it('is the group for exactly a group, in every dentition', () => {
+    for (const d of DENTITIONS) {
+      expect(groupedTeeth(teethOf(d), d)).toEqual({ groups: [{ kind: 'whole' }], rest: [] });
+    }
+    expect(groupedTeeth(ARCH_ORDER.permanent.upper, 'permanent')).toEqual({ groups: [{ kind: 'upper' }], rest: [] });
+    expect(groupedTeeth(['21', '22', '23', '24', '25', '26', '27', '28'], 'permanent')).toEqual({ groups: [{ kind: 'quadrant', quadrant: 'UL' }], rest: [] });
+  });
+
+  it('keeps the group and the single teeth when the teeth contain a whole group and more', () => {
+    expect(groupedTeeth([...ARCH_ORDER.permanent.upper, '36', '46'], 'permanent')).toEqual({ groups: [{ kind: 'upper' }], rest: ['36', '46'] });
+    // a quarter inside the lower arch, and a tooth of the upper arch
+    expect(groupedTeeth(['31', '32', '33', '34', '35', '36', '37', '38', '16'], 'permanent')).toEqual({ groups: [{ kind: 'quadrant', quadrant: 'LL' }], rest: ['16'] });
+    // both arches are the whole mouth; the arches and quarters inside it add nothing
+    expect(groupedTeeth(teethOf('permanent'), 'permanent').groups).toHaveLength(1);
+    // two arches in a mixed chart that is missing a primary tooth are the arches, not the whole
+    const mixed = without(teethOf('mixed'), '55');
+    expect(groupedTeeth(mixed, 'mixed').groups.map((g) => g.kind)).not.toContain('whole');
+  });
+
+  it('leaves a near miss as single teeth', () => {
+    const near = without(teethOf('permanent'), '48');
+    const { groups, rest } = groupedTeeth(near, 'permanent');
+    expect(groups.map((g) => (g.kind === 'quadrant' ? g.quadrant : g.kind))).toEqual(['upper', 'LL']);
+    expect([...rest].sort()).toEqual(['41', '42', '43', '44', '45', '46', '47']);
+    expect(groupedTeeth(['16', '26'], 'permanent')).toEqual({ groups: [], rest: ['16', '26'] });
+  });
+
+  it('names its groups', () => {
+    expect(GROUP_IDS[0]).toBe('whole');
+    expect(groupTeeth(groupOfId('UR'), 'permanent')).toEqual(['18', '17', '16', '15', '14', '13', '12', '11']);
+    expect(groupIdOf(groupOfId('LL'))).toBe('LL');
   });
 });

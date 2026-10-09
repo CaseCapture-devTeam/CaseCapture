@@ -2,15 +2,17 @@ import { plainToothOption, rootOf, wordingKey } from '@casecapture/shared';
 import type { CaseRecord, Tag } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { deriveJourney, fromDateInput, stepWhen, toDateInput, type StageView } from '@/features/cases/journey';
-import { toothJourney } from '@/features/cases/toothJourney';
+import { toothJourney, toothState } from '@/features/cases/toothJourney';
 import { toothName, toothText, type Dentition, type NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
 import { treeFor } from '@/features/specialties/widgets/teeth/options.store';
+import { GROUP_IDS, groupIdOf, groupTeeth, groupOfId, toothGroupOf, type GroupId } from '@/features/specialties/widgets/teeth/toothGroups';
 import type { StoryEntry } from '@/features/specialties/widgets/teeth/story';
 import { slotKey } from '@/features/templates/identity';
 import { presetAr } from '@/features/export/labels';
 import { currentChipText } from '@/lib/chipAlias';
 import { hasColleague, teamCredit, type CreditMember, type CreditRow } from '@/features/team/credit';
 import { formatDoctor } from '@/lib/text';
+import { pageWords } from './pageWords';
 import { pairOf, type PhotoMeta } from './photos';
 import { sha256Hex } from './sha256';
 import { chipTwin, labelTwin, type PageWording } from './wording';
@@ -27,6 +29,9 @@ import { chipTwin, labelTwin, type PageWording } from './wording';
  *   step         `s:<stage id>|<chip>`         one step of a stage (the same chip in two stages is two lines)
  *   tooth found  `tooth:<fdi>:f:<option id>`   what was found on a tooth ("tooth:16:f:caries.deep")
  *   tooth plan   `tooth:<fdi>:p:<option id>`   what is planned for it ("tooth:16:p:crown.zirconia")
+ *   group name   `group:<id>`                   what a GROUP of teeth is called ("group:upper"; ids: whole, upper, lower, UR, UL, LR, LL)
+ *   group found  `group:<id>:f:<option id>`     what was found on the whole group      group plan  `group:<id>:p:<option id>`
+ * A treatment, a finding or a step whose teeth are EXACTLY a group (all the teeth, one arch, one quarter) is ONE entry of that group, never one per tooth.
  * The page no longer prints the whole-mouth plan rows (what is planned for a tooth lives in that tooth), so the keys that addressed them, `pg:…` and
  * `p:<row label>|<chip>`, belong to no line any more: `withoutRetiredSay` drops them when the dentist's wording is saved.
  */
@@ -72,12 +77,32 @@ export interface PageTooth {
   steps: Array<{ key: string; text: string; status: PageStepStatus }>;
   /** The ticked photos of those steps. */
   photos: PagePhoto[];
+  /** The groups (listed in `PageTeeth.groups`) this tooth is also part of; absent when it is in none. */
+  groups?: GroupId[];
+}
+
+/**
+ * A GROUP of teeth as the patient meets it: "Your upper teeth" with a night guard, one entry instead of sixteen. Its story is the story of a tooth
+ * (what was found, the plan, the steps, the photos), made only of the things whose teeth are exactly the group.
+ */
+export interface PageGroup {
+  id: GroupId;
+  /** What the group is called on the page (the patient wording, or the dentist's own: key `group:<id>`). */
+  name: PageLine;
+  state: PageToothState;
+  found: PageLine[];
+  plan: PageLine[];
+  steps: PageTooth['steps'];
+  photos: PagePhoto[];
 }
 
 export interface PageTeeth {
   system: NumberingSystem;
   dentition: Dentition;
+  /** The teeth that have something of their own. A tooth that is only part of a group is not here. */
   items: PageTooth[];
+  /** The groups of teeth that have a treatment or a step, the biggest group first. Absent when there are none. */
+  groups?: PageGroup[];
 }
 
 export interface PageStep extends PageLine {
@@ -294,41 +319,146 @@ function toothOptionLine(side: 'findings' | 'plan', fdi: string, e: StoryEntry, 
   return { key, text: auto, source: twin ? 'plain' : 'typed', auto };
 }
 
+/** The words of a group's name: the dentist's own (`group:<id>`), else the patient wording of the page. */
+function groupName(id: GroupId, lang: PageLang, say: Readonly<Record<string, string>>): PageLine {
+  const key = `group:${id}`;
+  const auto = pageWords(lang).teeth.group.name[id];
+  const own = ownOf(key, say);
+  return own ? { key, text: own, source: 'edited', auto } : { key, text: auto, source: 'plain', auto };
+}
+
+/** One option (a finding or a planned treatment) as a thing that can belong to a group: the same option, and the same note on an "other", on exactly the teeth of a group. */
+const itemKey = (e: StoryEntry): string => `${e.id}\u0000${e.note ?? ''}`;
+
+/**
+ * One option on a whole GROUP of teeth as a line of the page: "Night guard", "Crown · zirconia". The friendly line of an option ("A crown on the tooth") speaks of ONE tooth,
+ * so a group says the option as it is named instead (in the page language), with the dentist's short note on an "Other" after it.
+ */
+function groupOptionLine(side: 'findings' | 'plan', id: GroupId, e: StoryEntry, lang: PageLang, say: Readonly<Record<string, string>>): PageLine {
+  const key = `group:${id}:${side === 'findings' ? 'f' : 'p'}:${e.id}`;
+  const path = e.path[lang] || e.path.en;
+  const auto = e.note ? `${path}: ${e.note}` : path;
+  const own = ownOf(key, say);
+  return own ? { key, text: own, source: 'edited', auto } : { key, text: auto, source: 'plain', auto };
+}
+
 /**
  * "Your teeth": the teeth that a step of the journey or the planned-treatment chart is about, each with what was found, what is planned and the steps
  * about it. A tooth with only a finding is not listed (findings alone say nothing about what happens to the tooth), but a listed tooth shows its findings.
+ *
+ * A GROUP: a planned treatment, a finding or a step whose teeth are EXACTLY a group (see `toothGroups.ts`: all the teeth, one arch, one quarter) is one entry of
+ * that group (`teeth.groups`), not one per tooth. A tooth keeps its own entry only for what is its own: a tooth that is nothing but part of group items is not
+ * listed, and a tooth that also has something of its own (a crown on 16 and a night guard on the upper arch) is listed with the crown, and says it is also part
+ * of the group (`groups`). The state of a tooth is worked out from its own steps and plan only; the state of a group from the group's own steps and plan.
  */
 function teethOf(c: CaseRecord, view: ReturnType<typeof deriveJourney>, stages: readonly PageStage[], lang: PageLang, say: Readonly<Record<string, string>>, chosen: ReadonlySet<string>): PageTeeth | undefined {
   const tj = toothJourney(c, view, treeFor(c));
+  const dentition = tj.dentition;
   const pageSteps = new Map(stages.flatMap((s) => s.steps.map((x) => [x.key, x] as const)));
+
+  // The steps that are about exactly a group.
+  const stepGroup = new Map<string, GroupId>();
+  for (const stage of view.stages) {
+    if (stage.state === 'empty') continue;
+    for (const step of stage.steps) {
+      const key = `s:${stage.id}|${step.key}`;
+      const g = pageSteps.has(key) ? toothGroupOf(step.teeth, dentition) : null;
+      if (g) stepGroup.set(key, groupIdOf(g));
+    }
+  }
+  // The findings and the planned treatments that are on exactly a group of teeth.
+  const itemGroup = { findings: new Map<string, GroupId>(), plan: new Map<string, GroupId>() };
+  const itemEntry = { findings: new Map<string, StoryEntry>(), plan: new Map<string, StoryEntry>() };
+  for (const side of ['findings', 'plan'] as const) {
+    const teethOfItem = new Map<string, string[]>();
+    for (const t of tj.teeth) {
+      for (const e of t[side]) {
+        const k = itemKey(e);
+        teethOfItem.set(k, [...(teethOfItem.get(k) ?? []), t.fdi]);
+        if (!itemEntry[side].has(k)) itemEntry[side].set(k, e);
+      }
+    }
+    for (const [k, teeth] of teethOfItem) {
+      const g = toothGroupOf(teeth, dentition);
+      if (g) itemGroup[side].set(k, groupIdOf(g));
+    }
+  }
+  const isGroupItem = (side: 'findings' | 'plan', e: StoryEntry): boolean => itemGroup[side].has(itemKey(e));
+
   const items: PageTooth[] = [];
   for (const t of tj.teeth) {
-    const steps = t.steps.flatMap((st) => {
+    const own = t.steps.filter((st) => !stepGroup.has(`s:${st.stageId}|${st.stepKey}`));
+    const plan = t.plan.filter((e) => !isGroupItem('plan', e));
+    const steps = own.flatMap((st) => {
       const shown = pageSteps.get(`s:${st.stageId}|${st.stepKey}`);
       return shown ? [{ key: shown.key, text: shown.text, status: shown.status }] : [];
     });
-    if (!steps.length && !t.plan.length) continue;
+    if (!steps.length && !plan.length) continue;
     const seen = new Set<string>();
     const photos: PagePhoto[] = [];
-    for (const st of t.steps) {
+    for (const st of own) {
       for (const x of st.photos) {
         if (!chosen.has(x.id) || seen.has(x.id)) continue;
         seen.add(x.id);
         photos.push({ id: x.id, role: x.role === 'during' ? 'other' : x.role });
       }
     }
+    const state = toothState(own, plan.length, t.override);
     items.push({
       fdi: t.fdi,
       label: toothText(t.fdi, tj.system),
       name: toothName(t.fdi, lang),
-      state: t.state === 'none' ? 'planned' : t.state,
-      found: t.findings.map((e) => toothOptionLine('findings', t.fdi, e, lang, say)),
-      plan: t.plan.map((e) => toothOptionLine('plan', t.fdi, e, lang, say)),
+      state: state === 'none' ? 'planned' : state,
+      found: t.findings.filter((e) => !isGroupItem('findings', e)).map((e) => toothOptionLine('findings', t.fdi, e, lang, say)),
+      plan: plan.map((e) => toothOptionLine('plan', t.fdi, e, lang, say)),
       steps,
       photos,
     });
   }
-  return items.length ? { system: tj.system, dentition: tj.dentition, items } : undefined;
+
+  const groups: PageGroup[] = [];
+  for (const id of GROUP_IDS) {
+    const steps: PageTooth['steps'] = [];
+    const journeySteps: Array<{ status: PageStepStatus }> = [];
+    const photos: PagePhoto[] = [];
+    const seen = new Set<string>();
+    for (const stage of view.stages) {
+      if (stage.state === 'empty') continue;
+      for (const step of stage.steps) {
+        const key = `s:${stage.id}|${step.key}`;
+        const shown = pageSteps.get(key);
+        if (!shown || stepGroup.get(key) !== id) continue;
+        steps.push({ key, text: shown.text, status: shown.status });
+        journeySteps.push({ status: shown.status });
+        for (const x of step.photos) {
+          if (!chosen.has(x.id) || seen.has(x.id)) continue;
+          seen.add(x.id);
+          photos.push({ id: x.id, role: x.role === 'during' ? 'other' : x.role });
+        }
+      }
+    }
+    const entries = (side: 'findings' | 'plan') => [...itemGroup[side]].filter(([, g]) => g === id).map(([k]) => itemEntry[side].get(k)!);
+    const planEntries = entries('plan');
+    // A group that nothing is planned or stepped for says nothing about what happens to it (as a tooth with only a finding).
+    if (!steps.length && !planEntries.length) continue;
+    const state = toothState(journeySteps, planEntries.length);
+    groups.push({
+      id,
+      name: groupName(id, lang, say),
+      state: state === 'none' ? 'planned' : state,
+      found: entries('findings').map((e) => groupOptionLine('findings', id, e, lang, say)),
+      plan: planEntries.map((e) => groupOptionLine('plan', id, e, lang, say)),
+      steps,
+      photos,
+    });
+  }
+  // A tooth that has something of its own and is also part of a group says so.
+  const partOf = new Map(groups.map((g) => [g.id, new Set(groupTeeth(groupOfId(g.id), dentition))] as const));
+  const listed = items.map((t) => {
+    const also = groups.filter((g) => partOf.get(g.id)!.has(t.fdi)).map((g) => g.id);
+    return also.length ? { ...t, groups: also } : t;
+  });
+  return listed.length || groups.length ? { system: tj.system, dentition, items: listed, ...(groups.length ? { groups } : {}) } : undefined;
 }
 
 export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWording | null, opts: ContentOptions): PageContent {
@@ -447,7 +577,7 @@ export function previewLines(content: PageContent): PreviewGroup[] {
   const journey: PageLine[] = content.stages.flatMap((s) => [s.title, ...s.steps]);
   const groups: PreviewGroup[] = [
     { id: 'found', lines: content.found },
-    { id: 'teeth', lines: (content.teeth?.items ?? []).flatMap((t) => [...t.found, ...t.plan]) },
+    { id: 'teeth', lines: [...(content.teeth?.groups ?? []).flatMap((g) => [g.name, ...g.found, ...g.plan]), ...(content.teeth?.items ?? []).flatMap((t) => [...t.found, ...t.plan])] },
     { id: 'journey', lines: journey },
   ];
   return groups.filter((g) => g.lines.length > 0);
@@ -460,14 +590,17 @@ export function withoutTeeth(content: PageContent): PageContent {
   return rest;
 }
 
-/** The counts a page can say ("3 of 5 teeth done", "2 steps left"), worked out from the content (so they are not stored and not in the hash). No teeth section = zeros. */
+/**
+ * The counts a page can say ("3 of 5 teeth done", "2 steps left"), worked out from the content (so they are not stored and not in the hash). No teeth section = zeros.
+ * `teeth` counts what the chips of the section are: a tooth with something of its own is one, and a GROUP of teeth is one too (never the number of teeth in it).
+ */
 export interface TeethSummary {
   teeth: { done: number; now: number; planned: number; total: number };
   steps: { done: number; left: number; total: number };
 }
 
 export function teethSummary(content: PageContent): TeethSummary {
-  const items = content.teeth?.items ?? [];
+  const items = [...(content.teeth?.items ?? []), ...(content.teeth?.groups ?? [])];
   const count = (state: PageToothState) => items.filter((t) => t.state === state).length;
   const { done, total } = content.progress;
   return { teeth: { done: count('done'), now: count('now'), planned: count('planned'), total: items.length }, steps: { done, left: Math.max(0, total - done), total } };
@@ -483,7 +616,15 @@ export function withPhotos(content: PageContent, keep: ReadonlySet<string>): Pag
   return {
     ...content,
     photos: content.photos.filter((p) => keep.has(p.id)),
-    ...(content.teeth ? { teeth: { ...content.teeth, items: content.teeth.items.map((t) => ({ ...t, photos: t.photos.filter((p) => keep.has(p.id)) })) } } : {}),
+    ...(content.teeth
+      ? {
+          teeth: {
+            ...content.teeth,
+            items: content.teeth.items.map((t) => ({ ...t, photos: t.photos.filter((p) => keep.has(p.id)) })),
+            ...(content.teeth.groups ? { groups: content.teeth.groups.map((g) => ({ ...g, photos: g.photos.filter((p) => keep.has(p.id)) })) } : {}),
+          },
+        }
+      : {}),
     stages: content.stages.map((s) => ({
       ...s,
       steps: s.steps.map((x) => {
@@ -495,4 +636,25 @@ export function withPhotos(content: PageContent, keep: ReadonlySet<string>): Pag
       }),
     })),
   };
+}
+
+/** The keys of the lines about teeth and groups of teeth (the ones whose wording is addressed `tooth:…` and `group:…`) that a content holds. */
+function toothLineKeys(content: PageContent): Set<string> {
+  const keys = new Set<string>();
+  for (const t of content.teeth?.items ?? []) for (const l of [...t.found, ...t.plan]) keys.add(l.key);
+  for (const g of content.teeth?.groups ?? []) for (const l of [g.name, ...g.found, ...g.plan]) keys.add(l.key);
+  return keys;
+}
+
+/**
+ * The dentist's wording without the lines about teeth that the page no longer has: the words of a tooth that is no longer listed (it became part of a group,
+ * or its treatment was taken off) or of a group that has no treatment now. Pass a content built WITH the teeth section, whatever the dentist chose for
+ * showing it. Wording that is not about a tooth or a group (a step, a finding) is never touched.
+ */
+export function withoutOrphanToothSay(say: PageSay, content: BilingualContent): PageSay {
+  const keep = (lang: PageLang) => {
+    const live = toothLineKeys(content[lang]);
+    return Object.fromEntries(Object.entries(say[lang]).filter(([k]) => !/^(?:tooth|group):/.test(k) || live.has(k)));
+  };
+  return { en: keep('en'), ar: keep('ar') };
 }
