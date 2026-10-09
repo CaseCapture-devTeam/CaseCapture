@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, Clock, Plus, TriangleAlert } from 'lucide-react';
 import { Button, cx } from '@/ui/primitives';
@@ -42,6 +43,8 @@ export interface ProblemRowsProps {
     stages: readonly StageView[];
     onStage: (step: TreatmentStep, stageId: string) => void;
     onAddStep: (treatment: Treatment) => void;
+    /** The "…" menu of a step (split, join); missing: none. */
+    stepMenu?: (step: TreatmentStep) => ReactNode;
   };
 }
 
@@ -147,7 +150,7 @@ function ProblemRow({ row, words, onPlan, onOpenTeeth, waiting, decided }: { row
           {row.suggested && <p className="text-[12.5px] text-ink-3">{t('cycle.usualChoice', { treatment: row.suggested.label })}</p>}
         </div>
       )}
-      {decided && <TreatmentLines treatments={decided.treatmentsOf(row)} stages={decided.stages} onStage={decided.onStage} onAddStep={decided.onAddStep} />}
+      {decided && <TreatmentLines treatments={decided.treatmentsOf(row)} stages={decided.stages} onStage={decided.onStage} onAddStep={decided.onAddStep} stepMenu={decided.stepMenu} />}
     </li>
   );
 }

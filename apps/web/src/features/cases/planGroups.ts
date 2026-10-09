@@ -235,3 +235,41 @@ export function remakeSteps(c: CaseRecord, sp: Specialty, tree: ToothOptionTree,
   }
   return next;
 }
+
+/** What the menus of a step offer: can it be split, and which other open steps of its treatment can it be joined with. */
+export interface StepGroupInfo {
+  canSplit: boolean;
+  /** The teeth of the step (FDI, chart order). */
+  teeth: string[];
+  joins: JoinChoice[];
+}
+
+/** `stepGroupInfo` is keyed by this. */
+export const stepGroupKey = (ref: StepRef): string => `${ref.stageId}|${chipKey(ref.text)}`;
+
+/**
+ * For every open step the plan made: what its menu offers (see `canSplit`, `joinChoices`), worked out for the whole case at once. A step not in the map has nothing to offer
+ * (it is ticked or skipped, or the plan did not make it).
+ */
+export function stepGroupInfo(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree: ToothOptionTree): Map<string, StepGroupInfo> {
+  const plan = parseToothPlan(c.widgets?.teethPlan, tree);
+  const out = new Map<string, StepGroupInfo>();
+  if (!plan._steps) return out;
+  const view = deriveJourney(c, sp);
+  const open: Array<{ item: string; ref: StepRef; teeth: number; at: number; stageTitle: string; list: string[] }> = [];
+  for (const [key, rec] of Object.entries(plan._steps)) {
+    const at = view.stages.findIndex((x) => x.id === rec.stage);
+    const stage = view.stages[at];
+    const step = stage?.steps.find((x) => x.key === chipKey(rec.text));
+    if (!stage || !step || isClosed(step)) continue;
+    open.push({ item: planStepOptionOf(key), ref: { stageId: stage.id, text: step.text }, teeth: step.teeth.length, at, stageTitle: stage.title, list: [...step.teeth] });
+  }
+  for (const x of open) {
+    const joins = open
+      .filter((y) => y !== x && y.item === x.item)
+      .sort((a, b) => a.at - b.at)
+      .map((y): JoinChoice => ({ ...y.ref, teeth: y.list, stageTitle: y.stageTitle }));
+    out.set(stepGroupKey(x.ref), { canSplit: x.teeth >= 2, teeth: x.list, joins });
+  }
+  return out;
+}

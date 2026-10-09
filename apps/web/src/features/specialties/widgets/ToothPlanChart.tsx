@@ -225,8 +225,10 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
   const applyToSelected = (item: string) => {
     if (!targets.length) return;
     const everyHas = targets.every((f) => plan.teeth[f]?.plan.includes(item));
+    // the teeth this tap gives the treatment: what the pop-up's steps and lines are about (a tooth that had it already is not one of them)
+    const gained = targets.filter((f) => !plan.teeth[f]?.plan.includes(item));
     commit(applyPlanItem(plan, targets, item, !everyHas, tree));
-    decide.note(item, !everyHas);
+    decide.note(item, !everyHas, gained);
     if (!everyHas) {
       setLastApplied(item);
       recordUse('plan', item);
