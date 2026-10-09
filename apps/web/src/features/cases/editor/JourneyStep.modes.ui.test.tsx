@@ -9,12 +9,11 @@ import { ConfirmHost, ToastHost, dismissAllConfirms } from '@/ui/overlays';
 import type { CaseRecord } from '@/domain/types';
 import { usePagePrompt } from '@/features/patientPage/store';
 import { blankCase } from '../repo';
-import { deriveJourney } from '../journey';
 import { JourneyStep, type JourneyMode } from './JourneyStep';
 import { addOwnStage } from './journeyActions';
 
 /**
- * The two faces of the connected flow's journey, Plan and Track: the add-a-step field that is always there, the "…" menu of every step in Track (edit, teeth, move, remove),
+ * The two faces of the connected flow's journey, Plan and Track: the add-a-step field that is always there, the "…" menu of every step in Track (edit, teeth, remove),
  * the stage menu and "Add a stage" in Track, and the specialist folded behind "Specialist: you · Change".
  */
 vi.setConfig({ testTimeout: 20000 });
@@ -192,17 +191,10 @@ describe('Track: the menu of every step', () => {
     expect(stageEl().querySelector('button[aria-label^="Edit"]')).toBeNull();
   });
 
-  it('lists Edit name, Teeth, Move up, Move down and Remove (Remove last, as a danger item); the ends cannot move past themselves', async () => {
+  it('lists Edit name, Teeth and Remove (Remove last, as a danger item); moving is by hold-and-drag, so there is no Move up or Move down', async () => {
     await openRowMenu(0);
-    expect(menuItems().map((i) => i.textContent)).toEqual(['Edit name', 'Teeth', 'Move up', 'Move down', 'Remove']);
-    expect(item('Move up')!.getAttribute('aria-disabled')).toBe('true');
-    expect(item('Move down')!.getAttribute('aria-disabled')).toBeNull();
+    expect(menuItems().map((i) => i.textContent)).toEqual(['Edit name', 'Teeth', 'Remove']);
     expect(item('Remove')!.className).toContain('text-danger');
-    await key(document.activeElement ?? document.body, 'Escape');
-    await settle();
-    await openRowMenu(2);
-    expect(item('Move down')!.getAttribute('aria-disabled')).toBe('true');
-    expect(item('Move up')!.getAttribute('aria-disabled')).toBeNull();
   });
 
   it('Edit name renames in the row and the step keeps its tick, date, teeth and photos', async () => {
@@ -221,28 +213,6 @@ describe('Track: the menu of every step', () => {
     expect(marks()['p:0|scaling']).toEqual({ s: 'skipped' });
     // the row shows it as done, with its date
     expect(rowsOf()[0]!.querySelector('[data-chip-status]')!.getAttribute('data-chip-status')).toBe('done');
-  });
-
-  it('Move down and Move up reorder inside the stage and the marks, teeth and photos stay with their steps', async () => {
-    await openRowMenu(0);
-    await chooseItem('Move down');
-    expect(stepsOf()).toEqual(['Bond upper', 'Extractions', 'Scaling']);
-    const statuses = () => rowsOf().map((li) => li.querySelector('[data-chip-status]')!.getAttribute('data-chip-status'));
-    expect(statuses()).toEqual(['planned', 'done', 'skipped']);
-    expect(marks()['p:0|extractions']).toEqual({ s: 'done', at: 1_700_000_000_000 });
-    // focus comes back to the "…" of the step that moved, so the keyboard can go on
-    expect(document.activeElement).toBe(menuButton(1));
-    await openRowMenu(2);
-    await chooseItem('Move up');
-    expect(stepsOf()).toEqual(['Bond upper', 'Scaling', 'Extractions']);
-    expect(statuses()).toEqual(['planned', 'skipped', 'done']);
-    const view = deriveJourney(store(), sp).stages[0]!.steps;
-    expect(view.map((s) => [s.text, s.status, s.teeth, s.photos.length])).toEqual([
-      ['Bond upper', 'planned', ['11'], 0],
-      ['Scaling', 'skipped', [], 0],
-      ['Extractions', 'done', ['14'], 1], // the photo link goes with the step
-    ]);
-    expect(store().journey?.photos?.['p:0|extractions']).toEqual([{ id: 'ph1', r: 'd' }]);
   });
 
   it('Remove takes the step out with an Undo that brings it back with its tick, date, teeth and photo link', async () => {
@@ -296,7 +266,7 @@ describe('Track: the menu of every step', () => {
     await act(async () => btn.focus());
     await key(btn, 'Enter');
     await settle();
-    expect(menuItems().length).toBe(5);
+    expect(menuItems().length).toBe(3);
     await key(document.activeElement ?? document.body, 'ArrowDown');
     await settle();
     expect(menuItems()).toContain(document.activeElement as HTMLElement);
@@ -307,7 +277,7 @@ describe('Track: the menu of every step', () => {
     // Space opens it too
     await key(btn, ' ');
     await settle();
-    expect(menuItems().length).toBe(5);
+    expect(menuItems().length).toBe(3);
   });
 });
 
@@ -470,7 +440,7 @@ describe('in Arabic (right to left)', () => {
     expect(menuButton(0).getAttribute('aria-label')).toBe('المزيد لـ Extractions');
     expect(stageEl().querySelector('[data-specialist-block]')!.textContent).toContain('الأخصائي: أنت');
     await openRowMenu(1);
-    expect(menuItems().map((i) => i.textContent)).toEqual(['تعديل الاسم', 'الأسنان', 'تحريك لأعلى', 'تحريك لأسفل', 'حذف']);
+    expect(menuItems().map((i) => i.textContent)).toEqual(['تعديل الاسم', 'الأسنان', 'حذف']);
     // the "…" is still the last thing in the row (it sits at the left in right-to-left, by logical order)
     const li = rowsOf()[1]!;
     const buttons = [...li.querySelectorAll('button')];

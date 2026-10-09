@@ -30,15 +30,15 @@ export interface ChipValue {
 export type ChipStatus = 'planned' | 'done' | 'skipped';
 
 /**
- * A small "…" menu at the end of every picked row (rows only): Edit, the caller's own items, Move up, Move down and Remove. It is how a row is changed where the row itself
+ * A small "…" menu at the end of every picked row (rows only): Edit, the caller's own items, Move up, Move down (only when the caller gives their words; rows that can be dragged do without) and Remove. It is how a row is changed where the row itself
  * is mostly a tap target (the Track chapter's tick), so nothing there is a slip away from deleting. The words are the caller's, in the app language.
  */
 export interface RowMenu {
   /** The accessible name of a row's "…" button, e.g. "More for Crown". */
   label: (v: ChipValue) => string;
   edit: string;
-  up: string;
-  down: string;
+  up?: string;
+  down?: string;
   remove: string;
   /** More items, between Edit and Move up. */
   extra?: (v: ChipValue, i: number) => MenuItem[];
@@ -227,8 +227,8 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
       ? [
           { label: rowMenu.edit, icon: <Pencil aria-hidden />, onSelect: () => startEdit(i) },
           ...(rowMenu.extra?.(v, i) ?? []),
-          { label: rowMenu.up, icon: <ArrowUp aria-hidden />, onSelect: () => shift(i, -1), disabled: i === 0 },
-          { label: rowMenu.down, icon: <ArrowDown aria-hidden />, onSelect: () => shift(i, 1), disabled: i === values.length - 1 },
+          ...(rowMenu.up ? [{ label: rowMenu.up, icon: <ArrowUp aria-hidden />, onSelect: () => shift(i, -1), disabled: i === 0 }] : []),
+          ...(rowMenu.down ? [{ label: rowMenu.down, icon: <ArrowDown aria-hidden />, onSelect: () => shift(i, 1), disabled: i === values.length - 1 }] : []),
           { label: rowMenu.remove, icon: <Trash2 aria-hidden />, onSelect: () => removeFromMenu(i), danger: true, separatorBefore: true },
         ]
       : [];
