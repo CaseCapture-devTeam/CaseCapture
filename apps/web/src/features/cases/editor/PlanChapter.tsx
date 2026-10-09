@@ -8,7 +8,7 @@ import type { Lang } from '@/features/specialties/widgets/schema';
 import { useAccountPref } from '@/features/prefs/accountPref';
 import { PatientPageUpdateBar } from '@/features/patientPage/ui';
 import { NUMBERING_SYSTEMS } from '@/features/specialties/widgets/teeth/numbering';
-import { askPlanChart, dropPlanChartAsk } from '@/features/specialties/widgets/teeth/planChartAsk';
+import { askPlanChart, dropOwnEditorAsk } from '@/features/specialties/widgets/teeth/planChartAsk';
 import { planChartContext } from '@/features/specialties/widgets/teeth/planContext';
 import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
 import type { CoverageRow } from '../cycle/coverage';
@@ -79,7 +79,7 @@ function ProblemsAndTreatment({ chart }: { chart: boolean }) {
   const lang: Lang = i18n.language.startsWith('ar') ? 'ar' : 'en';
   const words = useMemo(() => problemWords({ t, lang, system: ctx.system, dentition: ctx.dentition }), [t, lang, ctx.system, ctx.dentition]);
   // a request that nobody took (the page was left before the chart was drawn) must not open a pop-up the next time a chart is drawn
-  useEffect(() => () => dropPlanChartAsk('editor'), []);
+  useEffect(() => () => dropOwnEditorAsk(), []);
   if (!view) return null;
   const { rows, planned, toPlan } = view.coverage;
   const linked = rows.filter((r) => r.status);

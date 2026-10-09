@@ -77,6 +77,16 @@ export function dropPlanChartAsk(target: AskTarget): void {
 }
 
 /**
+ * The case editor's own clean-up when its Plan chapter goes away: forget a request made ON that page that nobody took. A request that came from another page (the lead's
+ * button on the team page: it names its case and runs out by itself) is left alone, because the editor may draw the chapter, load the case and draw it again before
+ * the chart is there, and the first of those must not eat it.
+ */
+export function dropOwnEditorAsk(): void {
+  const p = usePlanChartAsk.getState().pending;
+  if (p?.target === 'editor' && !p.caseId) usePlanChartAsk.setState({ pending: null });
+}
+
+/**
  * What a planning chart does with the pending request. `other`: it is for another chart, leave it. `stale`: it is for this chart but has run out, or names another
  * case: take it and do nothing. `mine`: take it and open the pop-up.
  */
