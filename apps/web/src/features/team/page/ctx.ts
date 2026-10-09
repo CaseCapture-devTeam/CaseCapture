@@ -1,14 +1,30 @@
+import type { CaseRecord } from '@/domain/types';
 import type { StageView, StepStatus } from '@/features/cases/journey';
+import type { CycleView } from '@/features/cases/cycle/useCycleView';
 import type { ChartEditDraft } from '../charts/types';
 import type { ProposalView, TeamView } from '../journal';
 import type { ActivityRow } from '../activity';
 import type { SharedCase, SharedPhoto } from '../store';
 
-/** The five parts of the page, in the order of the tab bar. The address carries the open one (`?tab=journey`). */
-export const TAB_IDS = ['overview', 'journey', 'records', 'photos', 'activity'] as const;
+/**
+ * The five parts of the page, in the order of the chain row: the overview, the three chapters of the connected flow (the same Diagnose, Plan and Track as the case
+ * editor), and the activity. The address carries the open one (`?tab=track`). The photos are not a tab: the photo bar's "All" opens them in a dialog.
+ */
+export const TAB_IDS = ['overview', 'diagnose', 'plan', 'track', 'activity'] as const;
 export type TabId = (typeof TAB_IDS)[number];
 
+/** The three chapters among the tabs, in order. */
+export const CHAPTER_TABS = ['diagnose', 'plan', 'track'] as const satisfies readonly TabId[];
+export type ChapterTab = (typeof CHAPTER_TABS)[number];
+export const isChapterTab = (v: TabId): v is ChapterTab => (CHAPTER_TABS as readonly string[]).includes(v);
+
+/** The old names of the tabs (the page had Journey, Records and Photos before the chapters): bell notices, e-mails, push alerts and older links still use them. `photos` opens the Overview (and the page opens the photos dialog on it). */
+export const TAB_ALIASES: Readonly<Record<string, TabId>> = { journey: 'track', records: 'diagnose', photos: 'overview' };
+
 export const isTabId = (v: unknown): v is TabId => typeof v === 'string' && (TAB_IDS as readonly string[]).includes(v);
+
+/** The tab an address asks for (`?tab=…`): a current name, or an old one; anything else is null (the page then opens the Overview). */
+export const tabFromParam = (v: string | null | undefined): TabId | null => (isTabId(v) ? v : typeof v === 'string' && Object.hasOwn(TAB_ALIASES, v) ? TAB_ALIASES[v]! : null);
 
 /** What a stage card can ask the page to do (the sheets and dialogs live at page level). */
 export interface StageActions {
@@ -44,5 +60,15 @@ export interface PageData {
   /** The activity feed, newest first. */
   feed: ActivityRow[];
   goTab: (tab: TabId) => void;
+  /** Opens the Track tab and brings the stage into view. */
   goStage: (stageId: string) => void;
+  /**
+   * The case as the chapters count it: the lead's shared copy with the tooth-chart edits that were approved but have not reached that copy yet folded in (they already
+   * look part of the chart), and WITHOUT the ones still waiting for the lead (they are drawn marked, but are not part of the case until he approves them).
+   */
+  chainBody: CaseRecord;
+  /** The connected flow's numbers for this case, from `chainBody` and the team's live journey (colleagues' ticks included). */
+  cycle: CycleView;
+  /** Where the lead edits this chapter in his own case, when the case is on this device and the viewer is the lead; null for everyone else. */
+  editHref: (chapter: ChapterTab) => string | null;
 }

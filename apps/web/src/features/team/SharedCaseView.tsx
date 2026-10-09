@@ -22,12 +22,17 @@ import type { SharedPhoto } from './store';
 import { StopRemoteButton } from './StopRemoteButton';
 import { useSharedCase, useSharedList, useTeamStore, type SharedCaseApi } from './useTeam';
 import { ActivityPanel } from './page/ActivityTab';
-import { isTabId, type PageData, type StageActions, type TabId } from './page/ctx';
+import { tabFromParam, type ChapterTab, type PageData, type StageActions, type TabId } from './page/ctx';
 import { CaseHeader } from './page/Header';
 import { OverviewPanel } from './page/Overview';
-import { JourneyPanel, PhotosPanel, RecordsPanel } from './page/Panels';
+import { DiagnosePanel } from './page/DiagnosePanel';
+import { PhotoBar } from './page/PhotoBar';
+import { PhotosDialog } from './page/Panels';
+import { PlanPanel } from './page/PlanPanel';
 import { TeamTabs, tabButtonId, tabPanelId } from './page/TeamTabs';
+import { TrackPanel } from './page/TrackPanel';
 import { useCommentsParam } from './page/useCommentsParam';
+import { useTeamCycle } from './page/useTeamCycle';
 import { tourBus } from './tour/hook';
 import { TeamTour } from './tour/TeamTour';
 import { useTeamTour } from './tour/useTeamTour';
@@ -84,7 +89,7 @@ interface Pending {
 }
 
 /**
- * One shared case: a header card that stays above five tabs (Overview, Journey, Records, Photos, Activity). What each person may do comes from `teamView`
+ * One shared case: a header card and the photo bar that stay above one row that is both the menu and the chain of the case (Overview, the three chapters Diagnose, Plan and Track with their numbers, Activity). What each person may do comes from `teamView`
  * (never from the screen): the lead decides on suggestions, a contributor ticks and adds pictures on the stages they own and suggests everywhere else, a viewer
  * only reads. Every action is shown at once and never blocks the screen. Only the open tab is drawn; the sheets and dialogs stay at page level.
  */
@@ -99,12 +104,27 @@ function CasePage({ id, api }: { id: string; api: ReadyApi }) {
   const [suggestFor, setSuggestFor] = useState<string | null>(null);
   const [photoFor, setPhotoFor] = useState<string | null>(null);
   const [manageOpen, setManageOpen] = useState(false);
+  // the full grid of pictures ("All" on the photo bar); an old `?tab=photos` address opens it over the Overview
+  const [photosOpen, setPhotosOpen] = useState(false);
   const [leadCase, setLeadCase] = useState<CaseRecord | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const waitingRef = useRef<HTMLElement>(null);
   const [params, setParams] = useSearchParams();
   const asked = params.get('tab');
-  const tab: TabId = isTabId(asked) ? asked : 'overview';
+  // an old name (`journey`, `records`) opens the chapter that took its place
+  const tab: TabId = tabFromParam(asked) ?? 'overview';
+  useEffect(() => {
+    if (asked !== 'photos') return;
+    setPhotosOpen(true);
+    setParams(
+      (cur) => {
+        const p = new URLSearchParams(cur);
+        p.delete('tab');
+        return p;
+      },
+      { replace: true },
+    );
+  }, [asked, setParams]);
 
   const isLead = view.viewerRole === 'lead';
   // The lead's own case (for "Manage sharing"): looked up on this device by the team case id.
@@ -129,7 +149,7 @@ function CasePage({ id, api }: { id: string; api: ReadyApi }) {
     (p) => catLabel(p),
   );
 
-  // The open tab lives in the address (`?tab=journey`), replacing the entry so Back still leaves the page.
+  // The open tab lives in the address (`?tab=track`), replacing the entry so Back still leaves the page.
   const setTab = useCallback(
     (next: TabId) =>
       setParams(
@@ -175,8 +195,8 @@ function CasePage({ id, api }: { id: string; api: ReadyApi }) {
 
   const goStage = useCallback(
     (stageId: string) => {
-      setTab('journey');
-      setPending({ tab: 'journey', stageId });
+      setTab('track');
+      setPending({ tab: 'track', stageId });
     },
     [setTab],
   );
@@ -213,7 +233,11 @@ function CasePage({ id, api }: { id: string; api: ReadyApi }) {
     openPhoto,
     waitingNote,
   };
-  const data: PageData = { teamCaseId: id, c, view, viewerId: viewer.userId, lang, isLead, leadName, myStages, actions, decide: (p, d, note) => decide(p, d, note), writeChart, decideChart, whereOf, feed, goTab: setTab, goStage };
+  // The numbers of the three chapters: one reading per change of the case, the approved chart edits or the team's journey (see `useTeamCycle`).
+  const { chainBody, cycle } = useTeamCycle(c.body, c.specialty, view, lang);
+  // The lead's way into the same chapter of his own case, when that case is on this device.
+  const editHref = useCallback((chapter: ChapterTab) => (isLead && leadCase ? `/cases/${leadCase.id}/${chapter}` : null), [isLead, leadCase]);
+  const data: PageData = { teamCaseId: id, c, view, viewerId: viewer.userId, lang, isLead, leadName, myStages, actions, decide: (p, d, note) => decide(p, d, note), writeChart, decideChart, whereOf, feed, goTab: setTab, goStage, chainBody, cycle, editHref };
 
   const leave = async () => {
     const ok = await confirmDialog({ title: t('team.view.leaveTitle'), body: t('team.view.leaveBody'), confirmLabel: t('team.view.leaveConfirm'), danger: true });
@@ -262,17 +286,21 @@ function CasePage({ id, api }: { id: string; api: ReadyApi }) {
       )}
       <CaseHeader data={data} manageReady={isLead && !!leadCase} onManage={() => setManageOpen(true)} onLeave={() => void leave()} onReview={review} />
 
+      {/* the case's pictures in one row, under the details card, whatever tab is open */}
+      <PhotoBar data={data} onAll={() => setPhotosOpen(true)} />
+
       <div>
-        <TeamTabs value={tab} onChange={setTab} badges={{ activity: newCount }} />
+        <TeamTabs value={tab} onChange={setTab} numbers={cycle.chain} badges={{ activity: newCount }} />
         <div role="tabpanel" id={tabPanelId(tab)} aria-labelledby={tabButtonId(tab)} data-testid={`team-panel-${tab}`} className="mt-5">
           {tab === 'overview' && <OverviewPanel ref={waitingRef} data={data} />}
-          {tab === 'journey' && <JourneyPanel data={data} />}
-          {tab === 'records' && <RecordsPanel data={data} />}
-          {tab === 'photos' && <PhotosPanel data={data} />}
+          {tab === 'diagnose' && <DiagnosePanel data={data} />}
+          {tab === 'plan' && <PlanPanel data={data} />}
+          {tab === 'track' && <TrackPanel data={data} />}
           {tab === 'activity' && <ActivityPanel rows={feed} onOpenStage={goStage} />}
         </div>
       </div>
 
+      <PhotosDialog data={data} open={photosOpen} onOpenChange={setPhotosOpen} />
       <CommentsSheet
         open={!!commentStage}
         onOpenChange={(o) => !o && setCommentsFor(null)}
@@ -325,7 +353,7 @@ export default function SharedCaseView() {
     </Link>
   );
   const frame = (children: ReactNode) => (
-    <div className="mx-auto w-full max-w-[1000px] px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
+    <div className="mx-auto w-full max-w-[1000px] px-4 py-6 sm:px-6 lg:px-10 lg:py-10 xl:max-w-[1240px]">
       {back}
       {children}
     </div>

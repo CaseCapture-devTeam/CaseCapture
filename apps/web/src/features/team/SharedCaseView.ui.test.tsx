@@ -18,7 +18,7 @@ const stage = (id: string) => h.q(`[data-stage="${id}"]`)!;
 const step = (stageId: string, key: string) => stage(stageId).querySelector<HTMLElement>(`[data-step="${key}"]`)!;
 const stored = (id: string): JournalEntry[] => ((kv.rows.get(`team.sample.${id}`) as { entries?: unknown[] } | undefined)?.entries ?? []).map((e) => parseEntry(e)!);
 /** Open one of the page's tabs the way a person does: by tapping it. */
-const tabTo = async (name: 'overview' | 'journey' | 'records' | 'photos' | 'activity') => {
+const tabTo = async (name: 'overview' | 'diagnose' | 'plan' | 'track' | 'photos' | 'activity') => {
   await h.click(h.q(`[data-testid="team-tab-${name}"]`));
   await flush();
 };
@@ -48,9 +48,9 @@ describe('a shared case: the page', () => {
     // the Overview is the first tab: the team is listed there, with what each person may do
     const team = h.q('[data-testid="team-members"]')!.textContent!;
     for (const name of ['Dr. Sara Adel', 'Dr. Omar Nabil', 'Dr. Viewer']) expect(team).toContain(name);
-    await tabTo('journey');
+    await tabTo('track');
     expect(h.all('[data-stage]').map((s) => s.getAttribute('data-stage'))).toEqual(['p:0', 'p:1', 'p:2', 'x:sample-perio']);
-    expect(h.q('nav[aria-label]')).not.toBeNull(); // the journey timeline
+    expect(h.q('[data-steps-bar]')).not.toBeNull(); // the bar of all the steps
     expect(stage('p:0').textContent).toContain('4/4');
     expect(stage('x:sample-perio').textContent).toContain('Owner: Dr. Omar Nabil');
   });
@@ -82,7 +82,7 @@ describe('a shared case: the page', () => {
 
 describe('a contributor', () => {
   beforeEach(async () => {
-    await h.mount(page, '/cases/shared/sample-1?tab=journey');
+    await h.mount(page, '/cases/shared/sample-1?tab=track');
   });
 
   it('can tick the steps of a stage they own, and only those', async () => {
@@ -190,7 +190,7 @@ describe('a contributor', () => {
     const { store } = plugSampleStore();
     setTeamStore(wrapStore(store, { append: () => Promise.reject(new Error('disk full')) }));
     await h.unmount();
-    await h.mount(page, '/cases/shared/sample-1?tab=journey');
+    await h.mount(page, '/cases/shared/sample-1?tab=track');
     await h.click(step('p:2', 'master cone fit').querySelector('button'));
     await flush();
     expect(step('p:2', 'master cone fit').dataset.status).toBe('planned');
@@ -203,7 +203,7 @@ describe('the lead', () => {
   });
 
   it('can tick every stage', async () => {
-    await tabTo('journey');
+    await tabTo('track');
     for (const id of ['p:0', 'p:1', 'p:2', 'x:sample-endo']) expect(stage(id).querySelector('li button')).not.toBeNull();
     await h.click(step('p:1', 're-probe pockets').querySelector('button'));
     expect(step('p:1', 're-probe pockets').dataset.status).toBe('done');
@@ -228,7 +228,7 @@ describe('the lead', () => {
     // an answered suggestion leaves the waiting box (the last ones decided are folded away under the others)
     expect(h.q('[data-proposal="smpprop0004"]')!.dataset.state).toBe('accepted');
     expect(h.q('[data-proposal="smpprop0004"]')!.textContent).toContain('Dr. Viewer replied: Please add the date.');
-    await tabTo('journey');
+    await tabTo('track');
     expect(h.all('[data-stage]').map((s) => s.getAttribute('data-stage'))).toEqual(['p:0', 'p:1', 'p:2', 'x:sample-endo', 'x:smpprop0004']);
     expect(stage('x:smpprop0004').textContent).toContain('Prosthodontics');
     expect(stage('x:smpprop0004').textContent).toContain('Crown 16');
@@ -241,12 +241,12 @@ describe('the lead', () => {
   it('accepting a suggestion that adds a step puts the step in the stage', async () => {
     const card = h.q('[data-proposal="smpprop0005"]')!;
     expect(card.textContent).toContain('Dr. Sara Adel proposes: add “GTR / bone graft” to Phase II – Surgical / Maintenance');
-    await tabTo('journey');
+    await tabTo('track');
     expect(stage('p:2').textContent).toContain('0/2');
     await tabTo('overview');
     await h.click(within(h.q('[data-proposal="smpprop0005"]')!, 'Accept'));
     await flush(60);
-    await tabTo('journey');
+    await tabTo('track');
     expect(step('p:2', 'gtr / bone graft')).not.toBeNull();
     expect(stage('p:2').textContent).toContain('0/3');
     await tabTo('overview');
@@ -257,7 +257,7 @@ describe('the lead', () => {
     await h.click(within(h.q('[data-proposal="smpprop0004"]')!, 'Decline'));
     await flush(60);
     expect(h.q('[data-proposal="smpprop0004"]')!.dataset.state).toBe('declined');
-    await tabTo('journey');
+    await tabTo('track');
     expect(h.all('[data-stage]').map((s) => s.getAttribute('data-stage'))).toEqual(['p:0', 'p:1', 'p:2', 'x:sample-endo']);
     expect(stored('sample-2').at(-1)).toMatchObject({ type: 'proposal_decision', decision: 'declined' });
     const row = kv.rows.get('team.sample.sample-2') as { body?: unknown };
@@ -271,7 +271,7 @@ describe('the lead', () => {
     plugSampleStore(undefined, kv);
     await h.mount(page, '/cases/shared/sample-2');
     expect(h.q('[data-proposal="smpprop0004"]')!.dataset.state).toBe('accepted');
-    await tabTo('journey');
+    await tabTo('track');
     expect(h.all('[data-stage]')).toHaveLength(5);
   });
 });
@@ -279,7 +279,7 @@ describe('the lead', () => {
 describe('a viewer', () => {
   beforeEach(async () => {
     plugSampleStore(asRole('viewer'));
-    await h.mount(page, '/cases/shared/sample-1?tab=journey');
+    await h.mount(page, '/cases/shared/sample-1?tab=track');
   });
 
   it('reads only: no tick, no suggestion, no decision, no comment box', async () => {
@@ -312,13 +312,13 @@ describe('Arabic and right to left', () => {
     expect(h.body()).toContain('رفض');
     expect(h.body()).toContain('هذه معاينة لحالات الفريق ببيانات تجريبية.');
     expect(h.q('a[href="/cases/shared"] svg')!.getAttribute('class')).toContain('rtl:rotate-180');
-    await tabTo('journey');
+    await tabTo('track');
     const html = h.q('[data-stage="p:0"]')!.outerHTML;
     expect(html).not.toMatch(/\b(ml|mr|pl|pr|left|right)-\d/);
   });
   it('the comment and suggestion sheets are in Arabic too', async () => {
     await setLanguage('ar');
-    await h.mount(page, '/cases/shared/sample-1?tab=journey');
+    await h.mount(page, '/cases/shared/sample-1?tab=track');
     await h.click(within(stage('p:2'), 'التعليقات (1)'));
     expect(h.q('textarea')!.getAttribute('placeholder')).toBe('اكتب تعليقًا للفريق…');
     await h.click(h.btn('إغلاق'));

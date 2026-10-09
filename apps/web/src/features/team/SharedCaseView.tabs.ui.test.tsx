@@ -7,7 +7,7 @@ import { tourBus } from './tour/hook';
 import type { SharedCase } from './store';
 import SharedCaseView from './SharedCaseView';
 
-/** The page's header card and its five tabs: roles, keyboard, the address, the strip with the viewer's own part, the waiting box, the activity badge, the records. */
+/** The page's header card and its five tabs, which are also the chain of the case (Overview, Diagnose, Plan, Track, Activity): roles, keyboard, the address, the strip with the viewer's own part, the waiting box, the activity badge, the records. */
 
 const h = harness();
 function Where() {
@@ -67,34 +67,64 @@ describe('the tabs', () => {
     await h.mount(page, '/cases/shared/sample-1');
     const list = h.q('[role="tablist"]')!;
     expect(list.getAttribute('data-tour')).toBe('tabs');
-    expect(h.all('[role="tab"]').map((b) => b.textContent!.trim())).toEqual(['Overview', 'Journey', 'Records', 'Photos', 'Activity'].map((x, i) => (i === 4 ? expect.stringContaining(x) : x)));
+    // each tab's name carries its numbers
+    expect(h.all('[role="tab"]').map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Overview',
+      expect.stringMatching(/^Diagnose, \d+ found$/),
+      expect.stringMatching(/^Plan, \d+ planned/),
+      expect.stringMatching(/^Track, \d+ of \d+ steps$/),
+      expect.stringMatching(/^Activity/),
+    ]);
     expect(selected()).toEqual(['team-tab-overview']);
     expect(h.all('[role="tabpanel"]')).toHaveLength(1);
     const panel = h.q('[role="tabpanel"]')!;
     expect(panel.getAttribute('aria-labelledby')).toBe('team-tab-overview');
     expect(tabBtn('overview').getAttribute('aria-controls')).toBe(panel.id);
     expect(h.all('[role="tab"]').map((b) => b.tabIndex)).toEqual([0, -1, -1, -1, -1]);
-    for (const n of ['overview', 'journey', 'records', 'photos', 'activity']) expect(h.q(`[data-tour="tab-${n}"]`)).toBe(tabBtn(n));
+    for (const n of ['overview', 'diagnose', 'plan', 'track', 'activity']) expect(h.q(`[data-tour="tab-${n}"]`)).toBe(tabBtn(n));
     expect(where()).toBe('');
     expect(h.q('[data-testid="next-step"]')).not.toBeNull(); // the viewer's next step, on the Overview
-    expect(h.q('[data-stage]')).toBeNull(); // the stages themselves are in the Journey tab
+    expect(h.q('[data-stage]')).toBeNull(); // the stages themselves are in the Track tab
   });
 
   it('open on a tap, say so, and keep the choice in the address without adding a history entry', async () => {
     await h.mount(page, '/cases/shared/sample-1');
-    await tabTo('journey');
-    expect(selected()).toEqual(['team-tab-journey']);
-    expect(where()).toBe('?tab=journey');
+    await tabTo('track');
+    expect(selected()).toEqual(['team-tab-track']);
+    expect(where()).toBe('?tab=track');
     expect(h.all('[data-stage]')).toHaveLength(4);
     expect(h.q('[data-testid="team-panel-overview"]')).toBeNull();
     await tabTo('overview');
     expect(where()).toBe('');
   });
 
-  it('a link can open a tab, and an unknown tab opens the Overview', async () => {
+  it('the old addresses still work: journey opens Track and records opens Diagnose, and the address is left as it came', async () => {
+    await h.mount(page, '/cases/shared/sample-1?tab=journey');
+    expect(selected()).toEqual(['team-tab-track']);
+    expect(where()).toBe('?tab=journey');
+    expect(h.all('[data-stage]')).toHaveLength(4);
+    await h.unmount();
+    await h.mount(page, '/cases/shared/sample-1?tab=records');
+    expect(selected()).toEqual(['team-tab-diagnose']);
+    expect(h.q('[data-testid="diagnose-panel"]')).not.toBeNull();
+    await tabTo('plan');
+    expect(where()).toBe('?tab=plan');
+    await h.unmount();
+    await h.mount(page, '/cases/shared/sample-1?tab=constructor');
+    expect(selected()).toEqual(['team-tab-overview']);
+  });
+
+  it('an old photos address opens the Overview with the photos dialog on top of it, and takes the tab off the address', async () => {
     await h.mount(page, '/cases/shared/sample-1?tab=photos');
-    expect(selected()).toEqual(['team-tab-photos']);
-    expect(h.q('[data-testid="photos-section"]')).not.toBeNull();
+    await flush(60);
+    expect(selected()).toEqual(['team-tab-overview']);
+    expect(h.q('[role="dialog"] [data-testid="photos-section"]')).not.toBeNull();
+    expect(where()).toBe('');
+  });
+
+  it('a link can open a tab, and an unknown tab opens the Overview', async () => {
+    await h.mount(page, '/cases/shared/sample-1?tab=activity');
+    expect(selected()).toEqual(['team-tab-activity']);
     await h.unmount();
     await h.mount(page, '/cases/shared/sample-1?tab=nonsense');
     expect(selected()).toEqual(['team-tab-overview']);
@@ -103,9 +133,13 @@ describe('the tabs', () => {
   it('move with the arrow keys, Home and End, and open the tab they land on', async () => {
     await h.mount(page, '/cases/shared/sample-1');
     await key(tabBtn('overview'), 'ArrowRight');
-    expect(selected()).toEqual(['team-tab-journey']);
-    expect(document.activeElement).toBe(tabBtn('journey'));
-    await key(tabBtn('journey'), 'End');
+    expect(selected()).toEqual(['team-tab-diagnose']);
+    expect(document.activeElement).toBe(tabBtn('diagnose'));
+    await key(tabBtn('diagnose'), 'ArrowRight');
+    expect(selected()).toEqual(['team-tab-plan']);
+    await key(tabBtn('plan'), 'ArrowRight');
+    expect(selected()).toEqual(['team-tab-track']);
+    await key(tabBtn('track'), 'End');
     expect(selected()).toEqual(['team-tab-activity']);
     await key(tabBtn('activity'), 'ArrowRight');
     expect(selected()).toEqual(['team-tab-overview']); // wraps round
@@ -119,21 +153,25 @@ describe('the tabs', () => {
     await setLanguage('ar');
     await h.mount(page, '/cases/shared/sample-1');
     await key(tabBtn('overview'), 'ArrowLeft');
-    expect(selected()).toEqual(['team-tab-journey']);
-    await key(tabBtn('journey'), 'ArrowRight');
+    expect(selected()).toEqual(['team-tab-diagnose']);
+    await key(tabBtn('diagnose'), 'ArrowRight');
     expect(selected()).toEqual(['team-tab-overview']);
-    expect(h.all('[role="tab"]').map((b) => b.textContent!.replace(/\d+/g, '').trim())).toEqual(expect.arrayContaining(['نظرة عامة', 'الرحلة', 'السجلات', 'الصور']));
+    const names = h.all('[role="tab"]').map((b) => b.getAttribute('aria-label')!);
+    for (const word of ['نظرة عامة', 'التشخيص', 'الخطة', 'المتابعة', 'النشاط']) expect(names.some((n) => n.startsWith(word))).toBe(true);
   });
 
-  it('are 44px tall and scroll sideways on a phone instead of the page', async () => {
+  it('are 56px tall cells that fit the screen with no sideways scrolling (a phone shows Overview and Activity as 56px icon tabs with their names)', async () => {
     await h.mount(page, '/cases/shared/sample-1');
     const list = h.q('[role="tablist"]')!;
-    expect(list.className).toContain('overflow-x-auto');
-    expect(list.className).toContain('no-scrollbar');
-    for (const b of h.all('[role="tab"]')) {
-      expect(b.className).toContain('min-h-11');
-      expect(b.className).toContain('shrink-0');
+    expect(list.className).not.toContain('overflow-x');
+    for (const b of h.all('[role="tab"]')) expect(b.className).toContain('min-h-14');
+    for (const n of ['overview', 'activity']) {
+      expect(tabBtn(n).className).toContain('max-sm:size-14');
+      expect(tabBtn(n).getAttribute('aria-label')).toBeTruthy();
     }
+    // the chapters say their numbers in two forms: the short one for a phone, the long one for a bigger screen
+    expect(tabBtn('plan').querySelector('.sm\\:hidden')).not.toBeNull();
+    expect(tabBtn('plan').querySelector('.max-sm\\:hidden')).not.toBeNull();
   });
 });
 
@@ -193,8 +231,8 @@ describe('the header card', () => {
     expect(go.textContent).toBe('Go to my stage');
     await h.click(go);
     await flush();
-    expect(selected()).toEqual(['team-tab-journey']);
-    expect(where()).toBe('?tab=journey');
+    expect(selected()).toEqual(['team-tab-track']);
+    expect(where()).toBe('?tab=track');
     expect(scroll).toHaveBeenCalled();
     expect(stage('p:2').querySelector('h3')!.textContent).toBe(title);
     expect(document.activeElement).toBe(stage('p:2'));
@@ -271,7 +309,7 @@ describe('the Overview', () => {
     expect(h.q('[data-proposal]')).toBeNull();
   });
 
-  it('does not repeat the stages (they are in the Journey tab) and, with no teeth to draw, shows the journey strip with the next step', async () => {
+  it('does not repeat the stages (they are in the Track tab) and, with no teeth to draw, shows the journey strip with the next step', async () => {
     await h.mount(page, '/cases/shared/sample-2');
     expect(h.q('[data-stage]')).toBeNull();
     expect(h.q('#team-now')).toBeNull();
@@ -324,14 +362,13 @@ describe('the Overview', () => {
   });
 });
 
-describe('the Journey', () => {
+describe('the Track tab', () => {
   it('lights the contributor\'s own stage, says whose the others are, and puts each tour anchor on exactly one card', async () => {
-    await h.mount(page, '/cases/shared/sample-1?tab=journey');
+    await h.mount(page, '/cases/shared/sample-1?tab=track');
     expect(h.all('[data-stage][data-mine]').map((s) => s.getAttribute('data-stage'))).toEqual(['p:2']);
     expect(stage('p:2').textContent).toContain('Your stage');
     expect(stage('p:0').textContent).toContain('Owner: Dr. Sara Adel');
     expect(stage('x:sample-perio').textContent).toContain('Owner: Dr. Omar Nabil');
-    expect(h.q('nav[aria-label]')).not.toBeNull();
     for (const a of ['comments', 'suggest', 'add-photo', 'my-stage']) expect(h.all(`[data-tour="${a}"]`).length).toBeLessThanOrEqual(1);
     expect(stage('p:2').contains(h.q('[data-tour="comments"]'))).toBe(true); // a card of their own first
     expect(stage('p:2').contains(h.q('[data-tour="suggest"]'))).toBe(true);
@@ -340,7 +377,7 @@ describe('the Journey', () => {
   });
 
   it('lights nothing for the lead and puts the anchors on the first card', async () => {
-    await h.mount(page, '/cases/shared/sample-2?tab=journey');
+    await h.mount(page, '/cases/shared/sample-2?tab=track');
     expect(h.all('[data-stage][data-mine]')).toHaveLength(0);
     expect(stage('p:0').contains(h.q('[data-tour="comments"]'))).toBe(true);
     expect(h.q('[data-tour="suggest"]')).toBeNull();
@@ -362,7 +399,7 @@ describe('the Activity tab', () => {
     expect(row.getAttribute('aria-label')).not.toContain('');
     await h.click(row);
     await flush();
-    expect(selected()).toEqual(['team-tab-journey']);
+    expect(selected()).toEqual(['team-tab-track']);
     expect(document.activeElement!.getAttribute('data-stage')).toBeTruthy();
     expect(panel.querySelector('li div') ?? panel).toBeTruthy();
   });
@@ -374,7 +411,7 @@ describe('the Activity tab', () => {
     const badge = h.q('[data-testid="team-tab-activity-badge"]')!;
     const n = Number(badge.textContent);
     expect(n).toBeGreaterThan(0);
-    expect(tabBtn('activity').textContent).toContain(`${n} new`);
+    expect(tabBtn('activity').getAttribute('aria-label')).toContain(`${n} new`);
     await tabTo('activity');
     expect(h.q('[data-testid="team-tab-activity-badge"]')).toBeNull();
     expect(h.all('[data-activity][data-new]')).toHaveLength(n);
@@ -419,23 +456,32 @@ describe('the Activity tab', () => {
   });
 });
 
-describe('the Records tab', () => {
+describe('the Diagnose and Plan tabs', () => {
   const FINDINGS = { formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: { '18': { status: ['missing'] }, '16': { status: ['caries.deep'] }, '36': { status: ['caries'] } } };
   const PLAN = { formatVersion: 1, teeth: { '16': { plan: ['crown'] }, '18': { plan: ['extraction'] } } };
 
   it('draws the lead\'s two tooth charts as the read-only top-view mouth chart with plain summary rows', async () => {
     plugSampleStore(withBody((b) => void (b.widgets = { teeth: FINDINGS, teethPlan: PLAN })));
-    await h.mount(page, '/cases/shared/sample-1?tab=records');
+    await h.mount(page, '/cases/shared/sample-1?tab=diagnose');
     await flush(400);
-    const charts = h.q('[data-testid="tooth-charts"]')!;
+    // Diagnose draws the findings chart only
+    let charts = h.q('[data-testid="tooth-charts"]')!;
     expect(charts).not.toBeNull();
-    expect(charts.querySelectorAll('svg[data-read-only][role="img"]')).toHaveLength(2);
+    expect(charts.querySelectorAll('svg[data-read-only][role="img"]')).toHaveLength(1);
     expect(charts.querySelector('[data-testid="chart-findings"] svg[data-read-only]')!.getAttribute('aria-label')).toMatch(/^Tooth chart: .*Missing: 18/);
-    expect(charts.querySelector('[data-testid="chart-plan"] svg[data-read-only]')!.getAttribute('aria-label')).toMatch(/^Planned treatment: /);
+    expect(charts.querySelector('[data-testid="chart-plan"]')).toBeNull();
     expect(charts.querySelectorAll('[role="button"], button, [tabindex], input, textarea, select')).toHaveLength(0);
     expect(charts.querySelectorAll('[data-status]').length).toBeGreaterThan(1);
-    expect(charts.querySelectorAll('[data-plan-summary-item]').length).toBeGreaterThan(0);
     expect(charts.querySelector('[data-quadrant]')).toBeNull();
+    await tabTo('plan');
+    await flush(400);
+    // Plan draws the planned-treatment chart only
+    charts = h.q('[data-testid="tooth-charts"]')!;
+    expect(charts.querySelectorAll('svg[data-read-only][role="img"]')).toHaveLength(1);
+    expect(charts.querySelector('[data-testid="chart-plan"] svg[data-read-only]')!.getAttribute('aria-label')).toMatch(/^Planned treatment: /);
+    expect(charts.querySelector('[data-testid="chart-findings"]')).toBeNull();
+    expect(charts.querySelectorAll('[role="button"], button, [tabindex], input, textarea, select')).toHaveLength(0);
+    expect(charts.querySelectorAll('[data-plan-summary-item]').length).toBeGreaterThan(0);
     // no printed side-view picture of a tooth chart any more
     expect(h.q('[data-testid="clinical-tools"] [data-tool="teeth"]')).toBeNull();
     expect(h.q('[data-testid="clinical-tools"] [data-tool="teethPlan"]')).toBeNull();
@@ -445,26 +491,31 @@ describe('the Records tab', () => {
   it('shows no tooth chart for a case that holds none, and does not crash on a damaged or unexpected value', async () => {
     for (const widgets of [undefined, { teeth: 'garbage', teethPlan: [1, 2] }, { teeth: { teeth: { '99': { status: ['caries'] }, '16': 'x', '17': { status: 5 } } }, teethPlan: { teeth: null } }, { teeth: null, teethPlan: 7 }]) {
       plugSampleStore(withBody((b) => void (b.widgets = widgets as never)));
-      await h.mount(page, '/cases/shared/sample-1?tab=records');
-      await flush(150);
-      expect(h.q('[data-testid="tooth-charts"]')).toBeNull();
-      expect(h.q('[data-testid="records-panel"]')).not.toBeNull();
-      await h.unmount();
+      for (const tab of ['diagnose', 'plan']) {
+        await h.mount(page, '/cases/shared/sample-1?tab=' + tab);
+        await flush(150);
+        expect(h.q('[data-testid="tooth-charts"]')).toBeNull();
+        expect(h.q('[data-testid="' + tab + '-panel"]')).not.toBeNull();
+        await h.unmount();
+      }
     }
   });
 
   it('draws one chart when only one of the two holds data, and an unknown option still shows with its own word', async () => {
     plugSampleStore(withBody((b) => void (b.widgets = { teeth: { ...FINDINGS, teeth: { '16': { status: ['u_unknown0001'] } }, labels: { u_unknown0001: { en: 'Wedge defect', ar: 'عيب إسفيني' } } } })));
-    await h.mount(page, '/cases/shared/sample-1?tab=records');
+    await h.mount(page, '/cases/shared/sample-1?tab=diagnose');
     await flush(400);
     expect(h.q('[data-testid="chart-findings"]')).not.toBeNull();
     expect(h.q('[data-testid="chart-plan"]')).toBeNull();
     expect(h.q('[data-testid="chart-findings"]')!.textContent).toContain('Wedge defect');
+    await tabTo('plan');
+    await flush(100);
+    expect(h.q('[data-testid="chart-plan"]')).toBeNull(); // nothing planned: no planning chart to draw
   });
 
   it('splits a plan value like "Veneer: 15, 14, 13" into a name and one chip per tooth, and keeps other text', async () => {
     plugSampleStore(withBody((b) => void (b.plan = [{ ...b.plan[0]!, id: 'row-a', label: 'Restorative', values: ['Veneer: 15, 14, 13', 'Whitening', 'Review in: two weeks'] }])));
-    await h.mount(page, '/cases/shared/sample-1?tab=records');
+    await h.mount(page, '/cases/shared/sample-1?tab=plan');
     await flush(100);
     const row = h.q('[data-plan-row="row-a"]')!;
     expect(row.querySelector('dt')!.textContent).toBe('Restorative');
@@ -487,8 +538,8 @@ describe('the Records tab', () => {
         b.problem = {};
       }),
     );
-    await h.mount(page, '/cases/shared/sample-1?tab=records');
-    expect(h.q('[data-testid="records-empty"]')!.textContent).toBe('No clinical records are shared on this case.');
+    await h.mount(page, '/cases/shared/sample-1?tab=diagnose');
+    expect(h.q('[data-testid="diagnose-empty"]')!.textContent).toContain('Nothing has been recorded yet');
     expect(h.q('[data-testid="patient-hidden"]')).not.toBeNull();
   });
 });
@@ -497,9 +548,9 @@ describe('Arabic and right to left, and the phone', () => {
   it('reads every tab in Arabic with no key left showing, and writes nothing with a physical left or right', async () => {
     await setLanguage('ar');
     plugSampleStore(withBody((b) => void (b.widgets = { teeth: { formatVersion: 1, teeth: { '16': { status: ['caries'] } } } })));
-    for (const tab of ['overview', 'journey', 'records', 'photos', 'activity']) {
+    for (const tab of ['overview', 'diagnose', 'plan', 'track', 'activity']) {
       await h.mount(page, `/cases/shared/sample-1?tab=${tab}`);
-      await flush(tab === 'records' ? 400 : 50);
+      await flush(tab === 'diagnose' || tab === 'plan' ? 400 : 50);
       const text = h.body();
       expect(text).not.toMatch(/\{\{|team\.page|team\.view|team\.card/);
       const html = h.q('[data-testid="team-header"]')!.outerHTML + h.q('[role="tablist"]')!.outerHTML + h.q('[role="tabpanel"]')!.outerHTML;
@@ -514,16 +565,16 @@ describe('Arabic and right to left, and the phone', () => {
     expect(h.q('[data-testid="team-ring"] svg')!.getAttribute('class')).toContain('rtl:');
   });
 
-  it('keeps the header and the panels inside a 360px screen by structure: things wrap, titles break, only the tab bar and tables scroll', async () => {
+  it('keeps the header and the panels inside a 360px screen by structure: things wrap, titles break, only tables scroll', async () => {
     plugSampleStore(withBody((b) => void (b.widgets = { teeth: { formatVersion: 1, teeth: { '16': { status: ['caries'] } } } })));
     await h.mount(page, '/cases/shared/sample-1');
     const head = h.q('[data-testid="team-header"]')!;
     expect(head.querySelector('h1')!.className).toContain('break-words');
     expect(head.innerHTML).toContain('flex-wrap');
     expect(h.q('[data-testid="team-part"]')!.className).toContain('flex-wrap');
-    for (const tab of ['overview', 'journey', 'records', 'photos', 'activity']) {
+    for (const tab of ['overview', 'diagnose', 'plan', 'track', 'activity']) {
       await tabTo(tab);
-      await flush(tab === 'records' ? 300 : 20);
+      await flush(tab === 'diagnose' || tab === 'plan' ? 300 : 20);
       const bad = h.all('[data-testid^="team-panel-"] *').filter((el) => /(^|\s)(min-w-\[(?!0)\d|w-\[\d{3,}px\]|w-\d{3,}(\s|$))/.test(el.getAttribute('class') ?? '') && !el.closest('.overflow-x-auto'));
       expect(bad.map((x) => x.className)).toEqual([]);
     }

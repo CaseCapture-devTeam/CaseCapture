@@ -106,18 +106,18 @@ describe('the tour definitions', () => {
   const roles: TourRole[] = ['contributor', 'viewer', 'lead'];
 
   it('each role has the steps and points of the brief, in order', () => {
-    expect(TOUR_STEPS.contributor.map((s) => s.anchor)).toEqual(['tabs', 'my-stage', 'add-photo', 'comments', 'suggest', 'tab-activity', 'help']);
-    expect(TOUR_STEPS.viewer.map((s) => s.anchor)).toEqual(['tabs', 'tab-journey', 'tab-activity', 'help']);
-    expect(TOUR_STEPS.lead.map((s) => s.anchor)).toEqual(['manage', 'waiting', 'tab-journey', 'tab-activity', 'help']);
+    expect(TOUR_STEPS.contributor.map((s) => s.anchor)).toEqual(['photo-bar', 'tabs', 'my-stage', 'add-photo', 'comments', 'suggest', 'tab-activity', 'help']);
+    expect(TOUR_STEPS.viewer.map((s) => s.anchor)).toEqual(['photo-bar', 'tabs', 'tab-activity', 'help']);
+    expect(TOUR_STEPS.lead.map((s) => s.anchor)).toEqual(['manage', 'waiting', 'tabs', 'tab-track', 'tab-activity', 'help']);
     expect(WELCOME_POINTS.contributor.map((p) => p.id)).toEqual(['see', 'stage', 'photo', 'comment']);
     expect(WELCOME_POINTS.viewer.map((p) => p.id)).toEqual(['see', 'progress', 'activity']);
     expect(WELCOME_POINTS.lead.map((p) => p.id)).toEqual(['invite', 'decide', 'together', 'follow']);
   });
 
-  it('the contributor’s “your stage” step looks on the Overview (the next-step strip); the stage controls are on the Journey tab', () => {
+  it('the contributor’s “your stage” step looks on the Overview (the next-step strip); the stage controls are on the Track tab', () => {
     const tabs = Object.fromEntries(TOUR_STEPS.contributor.map((x) => [x.id, x.tab]));
     expect(tabs.myStage).toBe('overview');
-    for (const id of ['addPhoto', 'comments', 'suggest'] as const) expect(tabs[id]).toBe('journey');
+    for (const id of ['addPhoto', 'comments', 'suggest'] as const) expect(tabs[id]).toBe('track');
   });
 
   it('every step and point has words in English and Arabic, with the same blanks', () => {

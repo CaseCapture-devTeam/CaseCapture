@@ -332,13 +332,13 @@ describe('Your next step', () => {
     expect(h.btn('Mark done')!.disabled).toBe(false);
   });
 
-  it('Open my stage goes to the Journey tab, at the stage', async () => {
+  it('Open my stage goes to the Track tab, at the stage', async () => {
     Element.prototype.scrollIntoView = vi.fn();
     await h.mount(page, '/cases/shared/sample-1');
     await flush(50);
     await h.click(h.q('[data-testid="next-open-stage"]'));
     await flush();
-    expect(where()).toBe('/cases/shared/sample-1?tab=journey');
+    expect(where()).toBe('/cases/shared/sample-1?tab=track');
     expect(document.activeElement).toBe(h.q('[data-stage="p:2"]'));
   });
 
