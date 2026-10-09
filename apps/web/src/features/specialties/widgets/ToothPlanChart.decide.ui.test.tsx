@@ -91,8 +91,8 @@ describe('the pop-up of the planning chart in the connected flow', () => {
     choose('Root canal', 'rct');
     const chip = $('[data-plan-item="rct"]', panel())!;
     expect(block().hasAttribute('data-decide-empty')).toBe(false);
-    expect(block().className).toContain('min-h-[19.75rem]'); // the same reserved height
-    expect(before).toContain('min-h-[19.75rem]');
+    expect(block().className).toContain('min-h-[21.5rem]'); // the same reserved height
+    expect(before).toContain('min-h-[21.5rem]');
     expect($('[data-decide-title]')!.textContent).toBe('Root canal: 16 is now in your plan and your steps');
     expect($('[data-decide-stage] [data-stage-picker]')).not.toBeNull();
     // everything was written by the one tap: the plan line, the step, the stage
@@ -182,7 +182,7 @@ describe('the pop-up of the planning chart in the connected flow', () => {
     expect($('[data-decide-switch]')!.className).not.toContain('invisible');
     click($('[data-decide-switch] button'));
     expect($('[data-decide-title]')!.textContent).toContain('Root canal: 16');
-    expect(block().className).toContain('min-h-[19.75rem]');
+    expect(block().className).toContain('min-h-[21.5rem]');
   });
 
   it('teeth chosen together for single-tooth work get one step and one line per tooth (offered first), and a reason applies to each', () => {
