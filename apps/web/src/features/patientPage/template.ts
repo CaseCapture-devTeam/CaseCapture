@@ -170,8 +170,13 @@ summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 ${extra}`.replaceAll('\n', '');
 
 /** Every picture is a symbol shown through `<use>`: these two rules are for those windows, and for the hidden SVG that holds the symbols. Only a page with a picture or a logo has them. */
-const PICTURE_CSS = '.defs{position:absolute;width:0;height:0;overflow:hidden}svg.ph{display:block;width:100%;height:auto;border-radius:12px;background:var(--track)}.fpics{margin-block-start:12px}' +
-  // Thumbnails (a finding's row, a folded stage's strip): a square window on the same symbol, at least 44 px; the strip of a stage is hidden while the stage is open.
+const PICTURE_CSS = '.defs{position:absolute;width:0;height:0;overflow:hidden}svg.ph{display:block;width:100%;height:auto;border-radius:12px;background:var(--track)}.fpics{margin-block-start:12px}';
+
+/**
+ * Thumbnails (a finding's row, a folded stage's strip): a square window on the same symbol, at least 44 px; the strip of a stage is hidden while the stage is open.
+ * Only a page that has a thumbnail carries these rules, so a page without any is written exactly as it always was.
+ */
+const THUMB_CSS =
   'svg.th{display:block;flex:none;width:52px;height:52px;border-radius:10px;background:var(--track)}' +
   '.ths{display:flex;flex-wrap:wrap;align-items:center;gap:6px}' +
   '.thn{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:44px;height:52px;padding:0 8px;border-radius:10px;background:var(--track);color:var(--ink2);font-size:16px;font-weight:700}' +
@@ -714,17 +719,18 @@ export function renderPatientPage(contents: BilingualContent, images: Readonly<R
     `<span id="lg-d" class="sr">${esc(LANGUAGE_NAME)}</span>`;
   const bar = `<div class="lgbar"><div class="lgs" role="group" aria-label="${esc(LANGUAGE_NAME)}"><label for="lg-en" lang="en">English</label><label for="lg-ar" lang="ar">العربية</label></div></div>`;
 
+  const body = bar + copy(en, contents.en) + copy(ar, contents.ar);
+  const thumbs = body.includes('<svg class="th"') ? THUMB_CSS : '';
+
   return (
     `<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8">` +
     `<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><meta name="color-scheme" content="light dark">` +
     // Only a page with tooth links needs it: see the note at the top of this file.
     `${hasTeeth ? '<base href="about:srcdoc">' : ''}` +
-    `<title>${esc(en.w.docTitle)} · ${esc(ar.w.docTitle)}</title><style>${STYLE(`${shared.size || logo ? PICTURE_CSS : ''}${hasTeeth ? TEETH_CSS : ''}`)}</style></head><body>` +
+    `<title>${esc(en.w.docTitle)} · ${esc(ar.w.docTitle)}</title><style>${STYLE(`${shared.size || logo ? PICTURE_CSS : ''}${thumbs}${hasTeeth ? TEETH_CSS : ''}`)}</style></head><body>` +
     pictureDefs(shared, images, logo, logoBox) +
     radios +
-    bar +
-    copy(en, contents.en) +
-    copy(ar, contents.ar) +
+    body +
     `</body></html>`
   );
 }
