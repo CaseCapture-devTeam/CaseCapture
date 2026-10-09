@@ -14,7 +14,7 @@ import { useTreatments } from './useTreatments';
 import { useWayTaught } from './wayTaught';
 
 /** The reserved place of the block: the same height whatever it says, so choosing a treatment never pushes what is under the finger. */
-const BLOCK_H = 'min-h-[19.75rem]';
+const BLOCK_H = 'min-h-[21.5rem]';
 /** Room for two rows of reason chips (or the field a reason is typed in). */
 const CHIPS_H = 'h-[6rem]';
 
