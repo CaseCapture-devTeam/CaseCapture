@@ -29,6 +29,19 @@ export const ENTRY_MAX_CHARS = 120;
 
 export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
   {
+    id: 'track-drag-steps',
+    month: '2026-10',
+    en: 'Track: hold a step and drag it to reorder, just like in Plan. Move up and Move down left the step menu.',
+    ar: 'المتابعة: اضغط مطولاً على خطوة واسحبها لإعادة ترتيبها كما في الخطة. وغاب «تحريك لأعلى/لأسفل» من قائمة الخطوة.',
+  },
+  {
+    id: 'team-page-from-menu',
+    month: '2026-10',
+    en: 'Open the team page of a case, or share it with colleagues, from its three-dots menu in the list and in the case.',
+    ar: 'افتح صفحة فريق الحالة أو شاركها مع الزملاء من قائمة النقاط الثلاث في قائمة الحالات وداخل الحالة.',
+    teamsOnly: true,
+  },
+  {
     id: 'in-progress-real',
     month: '2026-10',
     en: 'A tooth shows as in progress only after one of its steps is ticked, not just because its step is next.',

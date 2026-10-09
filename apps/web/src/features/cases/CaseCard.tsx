@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import Dexie from 'dexie';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Check, Copy, FileStack, Image as ImageIcon, Link2, MoreHorizontal, Send, RotateCcw, Trash2 } from 'lucide-react';
+import { Check, Copy, FileStack, Image as ImageIcon, Link2, MoreHorizontal, Send, RotateCcw, Trash2, UserPlus, Users } from 'lucide-react';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { db } from '@/storage/db';
 import { useRelativeTime } from '@/lib/hooks';
@@ -18,7 +18,8 @@ import { getSpecialty } from '@/app/stores';
 import { JourneyProgress } from './JourneyProgress';
 import { useJourneyView } from './useJourneyView';
 import { dotted } from '@/lib/text';
-import { TeamChip } from '@/features/team/TeamChip';
+import { TeamChip, useTeamChipData } from '@/features/team/TeamChip';
+import { TeamPageMenuLabel } from '@/features/team/useShareFromMenu';
 
 export const STATUS_TONE = { draft: 'neutral', active: 'accent', completed: 'ok', archived: 'neutral' } as const;
 
@@ -92,9 +93,13 @@ export interface CaseActions {
   destroy?: (c: CaseRecord) => void;
   /** Trash only: a tap on a trashed case (it cannot be opened) asks what to do with it. */
   inspectTrashed?: (c: CaseRecord) => void;
+  /** Go to the team page of a shared case (team switch on). */
+  teamPage?: (c: CaseRecord) => void;
+  /** Open the sharing dialog for a case that is not shared yet (team switch on; left out where the page has no dialog for it). */
+  shareTeam?: (c: CaseRecord) => void;
 }
 
-function menuItems(c: CaseRecord, a: CaseActions, t: (k: string) => string, templatesOn: boolean, shareOn: boolean, pageOn: boolean): MenuItem[] {
+function menuItems(c: CaseRecord, a: CaseActions, t: (k: string) => string, templatesOn: boolean, shareOn: boolean, pageOn: boolean, teamsOn: boolean, unread: number): MenuItem[] {
   if (c.deletedAt)
     return [
       { label: t('common.restore'), icon: <RotateCcw />, onSelect: () => a.restore?.(c) },
@@ -105,6 +110,9 @@ function menuItems(c: CaseRecord, a: CaseActions, t: (k: string) => string, temp
     ...(templatesOn ? [{ label: t('library.useAsTemplate'), icon: <FileStack />, onSelect: () => a.template(c) }] : []),
     ...(pageOn && a.patientPage ? [{ label: t('patientPage.menu'), icon: <Send />, onSelect: () => a.patientPage?.(c) }] : []),
     ...(shareOn && c.exportedAt && a.share ? [{ label: t('share.menu'), icon: <Link2 />, onSelect: () => a.share?.(c) }] : []),
+    // The team, next to the other ways of sharing: a shared case opens its team page, any other case can be shared with colleagues.
+    ...(teamsOn && c.team && a.teamPage ? [{ label: <TeamPageMenuLabel unread={unread} />, icon: <Users />, onSelect: () => a.teamPage?.(c) }] : []),
+    ...(teamsOn && !c.team && a.shareTeam ? [{ label: t('team.chip.menuShare'), icon: <UserPlus />, onSelect: () => a.shareTeam?.(c) }] : []),
     { label: t('library.moveToTrash'), icon: <Trash2 />, danger: true, separatorBefore: true, onSelect: () => a.trash(c) },
   ];
 }
@@ -119,6 +127,8 @@ export function CaseCard({ c, actions, selected, onSelect }: { c: CaseRecord; ac
   const templatesOn = features.templates;
   const shareOn = features.htmlExport;
   const pageOn = features.patientPage;
+  const teamsOn = features.teams;
+  const teamNews = useTeamChipData(teamsOn ? c.team?.id : undefined);
   const [menuOpen, setMenuOpen] = useState(false);
   const journey = useJourneyView(c, true);
   const progress = !!journey?.started && journey.total > 0;
@@ -200,7 +210,7 @@ export function CaseCard({ c, actions, selected, onSelect }: { c: CaseRecord; ac
               <MoreHorizontal className="size-4" />
             </IconButton>
           }
-          items={menuItems(c, actions, t, templatesOn, shareOn, pageOn)}
+          items={menuItems(c, actions, t, templatesOn, shareOn, pageOn, teamsOn, teamNews?.unread ?? 0)}
           open={menuOpen}
           onOpenChange={setMenuOpen}
         />
@@ -219,6 +229,8 @@ export function CaseRow({ c, actions, selected, onSelect }: { c: CaseRecord; act
   const templatesOn = features.templates;
   const shareOn = features.htmlExport;
   const pageOn = features.patientPage;
+  const teamsOn = features.teams;
+  const teamNews = useTeamChipData(teamsOn ? c.team?.id : undefined);
   const [menuOpen, setMenuOpen] = useState(false);
   const journey = useJourneyView(c, true);
   return (
@@ -256,7 +268,7 @@ export function CaseRow({ c, actions, selected, onSelect }: { c: CaseRecord; act
             <MoreHorizontal className="size-4" />
           </IconButton>
         }
-        items={menuItems(c, actions, t, templatesOn, shareOn, pageOn)}
+        items={menuItems(c, actions, t, templatesOn, shareOn, pageOn, teamsOn, teamNews?.unread ?? 0)}
         open={menuOpen}
         onOpenChange={setMenuOpen}
       />

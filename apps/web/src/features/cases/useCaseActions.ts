@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import { stepFor } from './editor/steps';
+import { sharedCaseRoute } from '@/features/team/links';
 import type { CaseRecord } from '@/domain/types';
 import { confirmDialogWithOption, toast } from '@/ui/overlays';
 import { driveDeleteOption } from '@/features/drive/deleteOption';
@@ -34,6 +35,10 @@ export function useCaseActions(): CaseActions {
     share: (c: CaseRecord) => nav(`/cases/${c.id}/export?share=1`),
     // The patient page's dialog lives in the editor (it needs the case and its photos): `?patientPage=1` opens it on arrival, on the treatment steps.
     patientPage: (c: CaseRecord) => nav(`/cases/${c.id}/${stepFor('steps', { cycle })}?patientPage=1`),
+    // The team page of a shared case (the cards offer it only while the team switch is on).
+    teamPage: (c: CaseRecord) => {
+      if (c.team) nav(sharedCaseRoute(c.team.id));
+    },
     trash: (c: CaseRecord) =>
       void run(`trash:${c.id}`, async () => {
         await trashCase(c.id);

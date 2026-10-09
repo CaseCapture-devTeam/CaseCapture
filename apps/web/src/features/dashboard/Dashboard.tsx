@@ -38,6 +38,7 @@ import { useWelcomeBack } from './useWelcomeBack';
 import { dotted } from '@/lib/text';
 import { SharedCard } from '@/features/team/SharedWithMe';
 import { useSharedList } from '@/features/team/useTeam';
+import { useShareFromMenu } from '@/features/team/useShareFromMenu';
 import { homeShared, mergeRecent, type RecentItem } from './recentMix';
 
 const CHECKLIST_DISMISSED_KEY = 'engage.checklist.dismissed';
@@ -49,7 +50,9 @@ export function Dashboard() {
   const { t, i18n } = useTranslation();
   const nav = useNavigate();
   const showNew = useNewCase((s) => s.show);
-  const actions = useCaseActions();
+  const teamShare = useShareFromMenu();
+  const baseActions = useCaseActions();
+  const actions = { ...baseActions, shareTeam: teamShare.share };
   const rel = useRelativeTime();
   const recentSp = useSettings((s) => s.recentSpecialties);
   const ar = i18n.language === 'ar';
@@ -281,6 +284,7 @@ export function Dashboard() {
         <ShieldCheck className="size-4 shrink-0 text-ok" />
         {t('dashboard.privacy')}
       </p>
+      {teamShare.dialog}
     </div>
   );
 }

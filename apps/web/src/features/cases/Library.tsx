@@ -16,6 +16,7 @@ import { trackStatusChanged } from '@/features/sync/caseEvents';
 import { deleteCasesForever, emptyTrash, restoreCases, trashCases } from './repo';
 import { pruneSelection } from './selection';
 import { useSafeRunner } from './useSafeRunner';
+import { useShareFromMenu } from '@/features/team/useShareFromMenu';
 
 type Sort = 'updated' | 'created' | 'name';
 const STATUSES: CaseStatus[] = ['draft', 'active', 'completed', 'archived'];
@@ -45,7 +46,9 @@ export default function Library() {
   const [busy, setBusy] = useState(false);
   /** In the trash, the case the dentist tapped (it cannot be opened, so it offers Restore / Delete forever). */
   const [trashTarget, setTrashTarget] = useState<CaseRecord | null>(null);
-  const actions = useMemo(() => ({ ...baseActions, inspectTrashed: trash ? setTrashTarget : undefined }), [baseActions, trash]);
+  // "Share with colleagues" from a card's menu: one dialog for the whole page.
+  const teamShare = useShareFromMenu();
+  const actions = useMemo(() => ({ ...baseActions, inspectTrashed: trash ? setTrashTarget : undefined, shareTeam: teamShare.share }), [baseActions, trash, teamShare.share]);
   const ar = i18n.language === 'ar';
 
   const all = useLiveQuery(() => db.cases.toArray(), []);
@@ -299,6 +302,8 @@ export default function Library() {
           </div>
         )}
       </div>
+
+      {teamShare.dialog}
 
       <Dialog
         open={!!trashTarget}
