@@ -79,8 +79,7 @@ function placed(c: Pick<CaseRecord, 'plan'>, text: string | undefined): PlanLine
  * The plan line of one group of a treatment: the line the chart remembers for the group, else the option's older joined line, else the words the group would have when the
  * dentist typed exactly those (unless he made that line his own).
  */
-function lineOfLineGroup(c: CaseRecord, tree: ToothOptionTree, plan: ToothPlanData, item: string, g: LineGroup, groups: readonly LineGroup[], system?: ReturnType<typeof chartTeeth>['system']): PlanLine | null {
-  const how = chartTeeth(c, plan, tree, system ?? storedSystem(c.widgets?.teeth) ?? 'FDI');
+function lineOfLineGroup(c: CaseRecord, tree: ToothOptionTree, plan: ToothPlanData, item: string, g: LineGroup, groups: readonly LineGroup[], how: ReturnType<typeof chartTeeth>): PlanLine | null {
   const mine = lineTextOf(plan, item, g, groups);
   return placed(c, mine.text ?? (mine.blocked ? undefined : planChipTextFor(plan, item, g.teeth, how.system, caseLangOf(c), tree, how.dentition)));
 }
@@ -92,20 +91,21 @@ export function lineOfGroup(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree: T
   if (!s) return null;
   const groups = lineGroups(c, sp, tree, s);
   const g = groups.find((x) => x.key === key);
-  return g ? lineOfLineGroup(c, tree, plan, item, g, groups, system) : null;
+  return g ? lineOfLineGroup(c, tree, plan, item, g, groups, chartTeeth(c, plan, tree, system ?? storedSystem(c.widgets?.teeth) ?? 'FDI')) : null;
 }
 
 export function planTreatments(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree: ToothOptionTree, opts: DecideOptions): Treatment[] {
   const plan = parseToothPlan(c.widgets?.[PLAN_KEY], tree);
   const system = storedSystem(c.widgets?.teeth) ?? opts.system ?? 'FDI';
-  const how = { ...chartTeeth(c, plan, tree, system), lang: opts.lang };
+  const chart = chartTeeth(c, plan, tree, system);
+  const how = { ...chart, lang: opts.lang };
   return summarizePlan(plan, tree).map((s) => {
     const steps = s.item === 'other' ? [] : stepsOfOption(c, sp, tree, s.item, s.teeth, opts);
     const teethText = stepTeethWording(plan, s.item, s.teeth, how);
     const name = pick(s.path, opts.lang);
     const parts = lineGroups(c, sp, tree, s, steps);
     const groups = parts.map((g): TreatmentGroup => {
-      const line = lineOfLineGroup(c, tree, plan, s.item, g, parts, system);
+      const line = lineOfLineGroup(c, tree, plan, s.item, g, parts, chart);
       const words = stepTeethWording(plan, s.item, g.teeth, how);
       return { key: g.key, teeth: g.teeth, teethText: words, label: `${name}: ${words}`, steps: g.step ? [g.step] : [], line, reasons: line ? splitReasons(c.justify[line.key] ?? '') : [] };
     });

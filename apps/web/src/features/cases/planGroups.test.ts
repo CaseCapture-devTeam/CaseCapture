@@ -108,7 +108,7 @@ describe('split, by the dentist only', () => {
     expect(stepsOf(x)).toEqual([['Crown: 16, 15, 14', 'planned']]);
     expect(lines(x)).toEqual(['Crown: 16, 15, 14']);
     const ref = refOf(x, 'Crown: 16, 15, 14');
-    let y = structuredClone(x);
+    const y = structuredClone(x);
     y.justify[justifyKey(ROW, 'Crown: 16, 15, 14')] = 'Open margin';
     y.journey = setStepPhotos(y.journey, ref.stageId, ref.text, [{ id: 'photoA', role: 'before' }]);
     expect(canSplit(y, sp, tree, ref)).toBe(true);
@@ -185,13 +185,12 @@ describe('join, by the dentist only', () => {
   }
 
   it('offers the other OPEN steps of the same treatment, and nothing else', () => {
-    let x = threeSteps();
+    const x = threeSteps();
     const ref = refOf(x, 'Crown: 16');
     expect(joinChoices(x, sp, tree, ref).map((j) => j.text)).toEqual(['Crown: 15', 'Crown: 14']);
     const ticked = structuredClone(x);
     writeJourney(ticked, cycleMark(ticked.journey, refOf(x, 'Crown: 15').stageId, 'Crown: 15', 1));
     expect(joinChoices(ticked, sp, tree, ref).map((j) => j.text)).toEqual(['Crown: 14']); // a ticked step is history
-    x = structuredClone(x);
     choose(withItems([['rct', ['16']]], plan()));
     expect(joinChoices(c(), sp, tree, refOf(c(), 'Crown: 16')).map((j) => j.text)).toEqual(['Crown: 15', 'Crown: 14']); // another treatment is not offered
   });
