@@ -48,7 +48,7 @@ afterEach(async () => {
   await i18n.changeLanguage('en');
 });
 
-const TABS: TourTab[] = ['overview', 'journey', 'records', 'photos', 'activity'];
+const TABS: TourTab[] = ['overview', 'diagnose', 'plan', 'track', 'activity'];
 
 interface HarnessProps {
   role: TourRole;
@@ -70,6 +70,7 @@ function Harness({ role, myStages = ['Surgery'], missing = [], initialTab = 'ove
   return (
     <>
       <div id="page">
+        {has('photo-bar') && <div data-tour="photo-bar">Photos</div>}
         <nav data-tour="tabs">
           {TABS.map((x) => (
             <button key={x} type="button" data-tour={`tab-${x}`} onClick={onAnchorClick}>
@@ -87,7 +88,7 @@ function Harness({ role, myStages = ['Surgery'], missing = [], initialTab = 'ove
         )}
         {tab === 'overview' && has('waiting') && <div data-tour="waiting">waiting</div>}
         {tab === 'overview' && has('my-stage') && <div data-tour="my-stage">Your next step</div>}
-        {tab === 'journey' && has('my-stage') && (
+        {tab === 'track' && has('my-stage') && (
           <div data-tour="my-stage">
             {has('add-photo') && <button type="button" data-tour="add-photo" onClick={onAnchorClick}>Add photo</button>}
             {has('comments') && <button type="button" data-tour="comments">Comments</button>}
@@ -172,7 +173,7 @@ describe('the welcome pop-up', () => {
     await mount({ role: 'viewer', myStages: [] });
     expect(welcomeTitle()).toBe('Welcome to the case, Dr Nour');
     expect(pointTitles()).toEqual(['See the whole case', 'Follow the progress', 'See what happened']);
-    expect(document.querySelector('[data-tour-welcome]')!.textContent).toContain('The Journey tab shows what is done and what comes next.');
+    expect(document.querySelector('[data-tour-welcome]')!.textContent).toContain('The Track chapter shows what is done and what comes next.');
   });
 
   it('the lead: the case is shared, and four points about the team', async () => {
@@ -213,24 +214,24 @@ describe('the welcome pop-up', () => {
 });
 
 describe('pointing at the page', () => {
-  it('a colleague who can edit: seven steps in order, asking the page for the tab each step needs', async () => {
+  it('a colleague who can edit: eight steps in order, asking the page for the tab each step needs', async () => {
     const goTab = vi.fn();
     await mount({ role: 'contributor', goTab });
     await showMe();
     const seen: string[] = [];
     const counts: string[] = [];
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 8; i++) {
       seen.push(cardId()!);
       counts.push(count()!);
-      if (i < 6) {
+      if (i < 7) {
         await next();
         await wait();
       }
     }
-    expect(seen).toEqual(['tabs', 'myStage', 'addPhoto', 'comments', 'suggest', 'activity', 'help']);
-    expect(counts).toEqual(['1 of 7', '2 of 7', '3 of 7', '4 of 7', '5 of 7', '6 of 7', '7 of 7']);
-    // The page was asked to show the Overview tab for the next-step strip, the Journey tab for the stage controls, and the Activity tab before its step.
-    expect(goTab.mock.calls.map((c) => c[0])).toEqual(['overview', 'journey', 'journey', 'journey', 'activity']);
+    expect(seen).toEqual(['photoBar', 'tabs', 'myStage', 'addPhoto', 'comments', 'suggest', 'activity', 'help']);
+    expect(counts).toEqual(['1 of 8', '2 of 8', '3 of 8', '4 of 8', '5 of 8', '6 of 8', '7 of 8', '8 of 8']);
+    // The page was asked to show the Overview tab for the next-step strip, the Track tab for the stage controls, and the Activity tab before its step.
+    expect(goTab.mock.calls.map((c) => c[0])).toEqual(['overview', 'track', 'track', 'track', 'activity']);
     expect(card()!.querySelector('[data-tour-next]')!.textContent).toContain('Done');
   });
 
@@ -241,12 +242,15 @@ describe('pointing at the page', () => {
     await showMe();
     await next();
     await wait();
+    expect(cardId()).toBe('tabs');
+    await next();
+    await wait();
     expect(cardId()).toBe('myStage');
     expect(card()!.textContent).toContain('This is your next step');
     expect(card()!.textContent).toContain('Tap Mark done when you finish it');
     await next();
     await wait();
-    expect(goTab).toHaveBeenCalledWith('journey');
+    expect(goTab).toHaveBeenCalledWith('track');
     expect(cardId()).toBe('addPhoto');
   });
 
@@ -259,7 +263,7 @@ describe('pointing at the page', () => {
     expect(card()!.textContent).toContain('Dr Yousef Samy decides.');
   });
 
-  it('a viewer sees four steps and a lead five, ending with the help button', async () => {
+  it('a viewer sees four steps and a lead six, ending with the help button', async () => {
     await mount({ role: 'viewer', myStages: [] });
     await showMe();
     await nextUntil('help');
@@ -271,7 +275,7 @@ describe('pointing at the page', () => {
     await showMe();
     expect(cardId()).toBe('manage');
     await nextUntil('help');
-    expect(count()).toBe('5 of 5');
+    expect(count()).toBe('6 of 6');
   });
 
   it('a step whose anchor is not on the page is skipped after a short wait, and the count follows', async () => {
@@ -280,15 +284,15 @@ describe('pointing at the page', () => {
     await click(document.querySelector('[data-tour-show]'));
     const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
     await advance(100);
-    expect(count()).toBe('1 of 7');
+    expect(count()).toBe('1 of 8');
     const seen: string[] = [];
     for (let i = 0; i < 10 && cardId() !== 'help'; i++) {
       await next();
       await advance(1300);
       seen.push(cardId()!);
     }
-    expect(seen).toEqual(['myStage', 'addPhoto', 'comments', 'activity', 'help']);
-    expect(count()).toBe('6 of 6');
+    expect(seen).toEqual(['tabs', 'myStage', 'addPhoto', 'comments', 'activity', 'help']);
+    expect(count()).toBe('7 of 7');
   });
 
   it('a lead with nothing waiting skips the waiting step', async () => {
@@ -299,8 +303,8 @@ describe('pointing at the page', () => {
     expect(cardId()).toBe('manage');
     await next();
     await act(async () => void (await vi.advanceTimersByTimeAsync(1300)));
-    expect(cardId()).toBe('leadJourney');
-    expect(count()).toBe('2 of 4');
+    expect(cardId()).toBe('tabs');
+    expect(count()).toBe('2 of 5');
   });
 
   it('ends with done when no step is left to show', async () => {
@@ -322,15 +326,11 @@ describe('pointing at the page', () => {
     await mount({ role: 'contributor' });
     await showMe();
     expect((card()!.querySelector('[data-tour-back]') as HTMLButtonElement).disabled).toBe(true);
-    await next();
-    await wait();
-    await next();
-    await wait();
-    expect(cardId()).toBe('addPhoto');
+    await nextUntil('addPhoto');
     await back();
     await wait();
     expect(cardId()).toBe('myStage');
-    expect(count()).toBe('2 of 7');
+    expect(count()).toBe('3 of 8');
     expect((card()!.querySelector('[data-tour-back]') as HTMLButtonElement).disabled).toBe(false);
   });
 
@@ -367,10 +367,10 @@ describe('pointing at the page', () => {
     await showMe();
     await press('ArrowRight');
     await wait();
-    expect(cardId()).toBe('journey');
+    expect(cardId()).toBe('tabs');
     await press('ArrowLeft');
     await wait();
-    expect(cardId()).toBe('tabs');
+    expect(cardId()).toBe('photoBar');
     await act(async () => root!.unmount());
     host!.remove();
     document.body.innerHTML = '';
@@ -379,13 +379,13 @@ describe('pointing at the page', () => {
     await showMe();
     await press('ArrowRight');
     await wait();
-    expect(cardId()).toBe('tabs');
+    expect(cardId()).toBe('photoBar');
     await press('ArrowLeft');
     await wait();
-    expect(cardId()).toBe('journey');
+    expect(cardId()).toBe('tabs');
     await press('ArrowRight');
     await wait();
-    expect(cardId()).toBe('tabs');
+    expect(cardId()).toBe('photoBar');
   });
 
   it('keeps Tab on the card, and makes the page behind inert until it ends', async () => {
@@ -418,7 +418,7 @@ describe('pointing at the page', () => {
     await act(async () => void document.querySelector('[data-tour-backdrop]')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
     expect(onClose).not.toHaveBeenCalled();
     expect(onAnchorClick).not.toHaveBeenCalled();
-    expect(cardId()).toBe('tabs');
+    expect(cardId()).toBe('photoBar');
   });
 
   it('cuts a rounded hole around the element and scrolls it to the centre', async () => {
@@ -438,14 +438,14 @@ describe('pointing at the page', () => {
     await showMe();
     const c = card()!;
     expect(c.getAttribute('role')).toBe('dialog');
-    expect(document.getElementById(c.getAttribute('aria-labelledby')!)!.textContent).toBe('The case is in these tabs');
-    expect(document.getElementById(c.getAttribute('aria-describedby')!)!.textContent).toContain('Overview, Journey');
+    expect(document.getElementById(c.getAttribute('aria-labelledby')!)!.textContent).toBe('The photos are always here');
+    expect(document.getElementById(c.getAttribute('aria-describedby')!)!.textContent).toContain('Tap a picture to enlarge it');
     const live = document.querySelector('[data-tour-live]')!;
     expect(live.getAttribute('aria-live')).toBe('polite');
-    expect(live.textContent).toContain('Step 1 of 4: The case is in these tabs.');
+    expect(live.textContent).toContain('Step 1 of 4: The photos are always here.');
     await next();
     await wait();
-    expect(live.textContent).toContain('Step 2 of 4: Follow the progress.');
+    expect(live.textContent).toContain('Step 2 of 4: Three chapters, one after the other.');
   });
 
   it('floats beside the element on a wide screen and docks at the bottom on a phone', async () => {
@@ -492,7 +492,7 @@ describe('reduced motion', () => {
     await showMe();
     await next();
     await wait();
-    expect(cardId()).toBe('journey');
+    expect(cardId()).toBe('tabs');
     expect(animate).not.toHaveBeenCalled();
     expect(scrollIntoView).toHaveBeenCalled();
     for (const call of scrollIntoView.mock.calls) expect(call[0]).toMatchObject({ behavior: 'auto' });
@@ -508,8 +508,8 @@ describe('in Arabic', () => {
     expect(pointTitles()).toEqual(['شاهد الحالة كاملة', 'مرحلتك مُعلَّمة', 'أضف صورك', 'علّق أو اقترح']);
     expect(document.querySelector('[data-tour-welcome]')!.textContent).toMatch(/الجراحة|التركيبات/);
     await showMe();
-    expect(count()).toBe('1 من 7');
-    expect(card()!.textContent).toContain('الحالة موزّعة على هذه التبويبات');
+    expect(count()).toBe('1 من 8');
+    expect(card()!.textContent).toContain('الصور دائمًا هنا');
     expect(card()!.querySelector('[data-tour-next]')!.textContent).toContain('التالي');
     expect(card()!.querySelector('[data-tour-back]')!.textContent).toContain('السابق');
     // The arrows on the buttons turn around.

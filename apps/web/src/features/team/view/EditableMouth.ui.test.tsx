@@ -17,7 +17,7 @@ import { setTeamStore } from '../useTeam';
 import { useSession } from '@/features/auth/session';
 import type { ChartEditDraft } from '../charts/types';
 
-/** A colleague the lead allowed edits the two tooth charts on the Records tab: the editor's pop-up, one batch per pop-up session, "waiting for the lead" marks. */
+/** A colleague the lead allowed edits the two tooth charts (the findings chart in Diagnose, the planned treatment in Plan): the editor's pop-up, one batch per pop-up session, "waiting for the lead" marks. */
 
 const h = harness();
 let w: World | null = null;
@@ -42,7 +42,7 @@ async function until(ok: () => boolean, ms = 6000): Promise<void> {
 const emptyCharts = (c: CaseRecord) => {
   c.widgets = {};
 };
-const open = async (world: Shared, tab = 'records') => {
+const open = async (world: Shared, tab = 'diagnose') => {
   w = world.w;
   // The test server's clock runs ahead of the real one: what the page writes now must come after the colleague joined.
   vi.useFakeTimers({ toFake: ['Date'], now: world.w.server.clock + 5000 });
@@ -51,6 +51,11 @@ const open = async (world: Shared, tab = 'records') => {
 };
 const member = (over: Parameters<typeof sharedWorld>[0] = {}) => sharedWorld({ as: 'member', role: 'contributor', stageIds: ['p:1'], charts: true, prepare: emptyCharts, ...over });
 
+/** Opens another tab of the page (the pop-up of the chart on the tab being left is closed first). */
+const goTab = async (name: string) => {
+  await h.click(h.q('[data-testid="team-tab-' + name + '"]'));
+  await until(() => !!$('[data-testid="tooth-charts"]'));
+};
 const chart = (side: 'findings' | 'plan') => $(`[data-testid="chart-${side}"]`)!;
 const tooth = (side: 'findings' | 'plan', fdi: string) => $<SVGGElement>(`[data-fdi="${fdi}"]`, chart(side))!;
 const panel = () => $('[data-chart-panel]')!;
@@ -190,7 +195,7 @@ describe('a session of several taps is ONE batch', () => {
 
   it("the plan chart: the planned treatment is sent with the colleague's stage and one step, and the pop-up says where the steps will go", async () => {
     const world = await member();
-    await open(world);
+    await open(world, 'plan');
     click(tooth('plan', '16'));
     await flush(50);
     expect($('[data-popup-footnote]')!.textContent).toMatch(/^Its steps will go to your stage: .+/);
@@ -206,7 +211,7 @@ describe('a session of several taps is ONE batch', () => {
 
   it('a colleague who owns no stage sends no stage and no steps, and the pop-up says the lead will place them', async () => {
     const world = await member({ stageIds: [] });
-    await open(world);
+    await open(world, 'plan');
     click(tooth('plan', '16'));
     await flush(50);
     expect($('[data-popup-footnote]')!.textContent).toBe('The lead will place its steps');
@@ -222,7 +227,7 @@ describe('a session of several taps is ONE batch', () => {
 
   it('a colleague who owns several stages has the pop-up say it goes to the matching one; the stage is one of his', async () => {
     const world = await member({ stageIds: ['p:0', 'p:1', 'p:2'] });
-    await open(world);
+    await open(world, 'plan');
     click(tooth('plan', '16'));
     await flush(50);
     expect($('[data-popup-footnote]')!.textContent).toBe('Its steps will go to the matching one of your stages');
@@ -247,14 +252,14 @@ describe('a session of several taps is ONE batch', () => {
     expect(sentCount(world)).toBe(1);
   });
 
-  it('leaving the Records tab with the pop-up open sends what was chosen', async () => {
+  it('leaving the Diagnose tab with the pop-up open sends what was chosen', async () => {
     const world = await member();
     await open(world);
     click(tooth('findings', '16'));
     await flush(50);
     chooseBySearch(panel(), 'Caries', 'caries');
     await flush(30);
-    await h.click(h.q('[data-testid="team-tab-journey"]'));
+    await h.click(h.q('[data-testid="team-tab-track"]'));
     await flush(400);
     expect(sentCount(world)).toBe(1);
   });
@@ -334,7 +339,7 @@ describe('who gets the editable charts', () => {
     }
   });
 
-  it("the lead sees the colleague's waiting additions on the Records tab (marked, with who added them), not an editable chart", async () => {
+  it("the lead sees the colleague's waiting additions on the Diagnose tab (marked, with who added them), not an editable chart", async () => {
     const world = await sharedWorld({ role: 'contributor', stageIds: ['p:1'], charts: true, prepare: emptyCharts });
     await world.w.as(world.col, () => world.col.store.writeChartEdit(world.teamCaseId, { side: 'findings', ops: [{ fdi: '16', id: 'caries', on: true }] }));
     await open(world);
@@ -425,7 +430,7 @@ describe('nothing the colleague taps moves', () => {
     expect($$('[data-option]', panel()).slice(0, before.length)).toEqual(before);
   };
 
-  it('in the popover (1024 px and wider), on both charts', async () => {
+  it('in the popover (1024 px and wider), on both charts (one per chapter)', async () => {
     const world = await member();
     await open(world);
     expect($('[data-tooth-popup]')).toBeNull();
@@ -433,6 +438,7 @@ describe('nothing the colleague taps moves', () => {
     expect($('[data-tooth-popup]')).not.toBeNull();
     done();
     await flush(200);
+    await goTab('plan');
     await tapAndCompare('plan', ['crown.zirconia']);
     expect($('[data-tooth-popup]')).not.toBeNull();
     done();
@@ -448,6 +454,7 @@ describe('nothing the colleague taps moves', () => {
     expect($('[data-tooth-sheet]')).not.toBeNull();
     done();
     await flush(300);
+    await goTab('plan');
     await tapAndCompare('plan', ['crown.zirconia']);
     expect($('[data-tooth-sheet]')).not.toBeNull();
     done();
@@ -457,7 +464,7 @@ describe('nothing the colleague taps moves', () => {
 
   it('the footer line of the pop-up never changes while choosing', async () => {
     const world = await member({ stageIds: ['p:0', 'p:1'] });
-    await open(world);
+    await open(world, 'plan');
     click(tooth('plan', '16'));
     await flush(50);
     const line = $('[data-popup-footnote]')!.textContent;

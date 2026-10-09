@@ -1,65 +1,23 @@
 import { useMemo } from 'react';
-import { batchesToAnswer } from '../charts/overlay';
-import { CHART_LIMITS } from '../charts/types';
 import { useTranslation } from 'react-i18next';
-import { JourneyTimeline } from '@/features/cases/editor/JourneyTimeline';
+import { useLightbox } from '@/ui/Lightbox';
+import { Dialog } from '@/ui/overlays';
 import { Card } from '@/ui/primitives';
 import type { SharedPhoto } from '../store';
-import { ClinicalRead, PatientBlock } from '../view/clinical';
-import type { ChartsCtx } from '../view/teamCharts';
 import { PhotoTile, layoutPhotos } from '../view/photos';
 import type { PageData } from './ctx';
-import { StageList } from './StageCard';
 
-/** Journey: the timeline of the whole case, then every stage as a card. The viewer's own stages are lit; the others say whose they are. */
-export function JourneyPanel({ data }: { data: PageData }) {
-  const { view, myStages } = data;
-  const mineIds = useMemo(() => new Set(myStages.map((s) => s.id)), [myStages]);
-  return (
-    <div className="flex flex-col gap-4">
-      <Card className="p-4 sm:p-5">
-        <JourneyTimeline stages={view.journey.stages} />
-      </Card>
-      <StageList data={data} stages={view.journey.stages} mineIds={mineIds} />
-    </div>
-  );
-}
-
-/** Records: the patient's details when the lead shares them, the plan, and the clinical records (the tooth charts as the editor's own top-view chart). */
-export function RecordsPanel({ data }: { data: PageData }) {
+/** All the pictures of the case in one grid (what the photo bar's "All" opens): a bottom sheet on a phone, a dialog on a bigger screen. The lightbox opens on top of it. */
+export function PhotosDialog({ data, open, onOpenChange }: { data: PageData; open: boolean; onOpenChange: (o: boolean) => void }) {
   const { t } = useTranslation();
-  const { c, view } = data;
-  const lang = data.lang;
-  // A colleague the lead allowed edits the two tooth charts here (never on the sample case, and not while the lead has as many edits to answer as the case may hold).
-  const team = useMemo<ChartsCtx>(
-    () => ({
-      view,
-      viewerId: data.viewerId,
-      body: c.body,
-      lang,
-      isLead: data.isLead,
-      canEdit: view.canEditCharts && !c.sample && batchesToAnswer(view).length < CHART_LIMITS.waiting,
-      myStages: data.myStages,
-      specialty: c.specialty,
-      writeChart: data.writeChart,
-    }),
-    [view, data.viewerId, c.body, c.sample, c.specialty, lang, data.isLead, data.myStages, data.writeChart],
-  );
-  const nothing = !team.canEdit && !c.showPatient && c.body.findings.every((f) => !f.text.trim()) && c.body.plan.every((r) => r.values.length === 0) && Object.keys(c.body.widgets ?? {}).length === 0 && Object.values(c.body.problem ?? {}).every((x) => !x?.length);
   return (
-    <div className="flex flex-col gap-6" data-testid="records-panel">
-      <PatientBlock body={c.body} show={c.showPatient} />
-      <ClinicalRead body={c.body} sp={c.specialty} lang={lang} team={team} />
-      {nothing && (
-        <p className="px-1 text-[13.5px] text-ink-3" data-testid="records-empty">
-          {t('team.page.records.empty')}
-        </p>
-      )}
-    </div>
+    <Dialog open={open} onOpenChange={onOpenChange} title={t('team.view.photosTitle')} size="xl" onEscapeKeyDown={(e) => useLightbox.getState().index >= 0 && e.preventDefault()}>
+      {open && <PhotosPanel data={data} />}
+    </Dialog>
   );
 }
 
-/** Photos: the case's own pictures (before and after, then by category), and below them the pictures colleagues added to the stages, grouped by stage. */
+/** The case's own pictures (before and after, then by category), and below them the pictures colleagues added to the stages, grouped by stage. */
 export function PhotosPanel({ data }: { data: PageData }) {
   const { t } = useTranslation();
   const { c, view, actions } = data;

@@ -2,15 +2,20 @@ import { parseToothChart } from '@/features/specialties/widgets/teeth/model';
 import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
 
 /**
- * Does the shared case hold a tooth chart worth drawing (a tooth with a finding, or a planned one)? Read with the editor's own tolerant readers, so a damaged
- * or unexpected value simply answers no. Kept out of the lazy chart file so the page can decide without loading the drawing.
+ * Does the shared case hold a findings chart worth drawing (a tooth with a finding)? Read with the editor's own tolerant reader, so a damaged or unexpected value simply
+ * answers no. Kept out of the lazy chart file so the page can decide without loading the drawing.
  */
-export function hasToothCharts(widgets: Record<string, unknown> | undefined): boolean {
+export function hasFindingsChart(widgets: Record<string, unknown> | undefined): boolean {
   try {
-    return Object.keys(parseToothChart(widgets?.teeth).teeth).length > 0 || Object.keys(parseToothPlan(widgets?.teethPlan).teeth).length > 0;
+    return Object.keys(parseToothChart(widgets?.teeth).teeth).length > 0;
   } catch {
     return false;
   }
+}
+
+/** Does the shared case hold a tooth chart worth drawing, of either side? */
+export function hasToothCharts(widgets: Record<string, unknown> | undefined): boolean {
+  return hasFindingsChart(widgets) || hasPlanChart(widgets);
 }
 
 /**

@@ -29,6 +29,13 @@ export const ENTRY_MAX_CHARS = 120;
 
 export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
   {
+    id: 'team-page-chapters',
+    month: '2026-10',
+    en: 'The team page keeps the photos in view and follows your case: Diagnose, Plan and Track in order.',
+    ar: 'تبقى الصور ظاهرة في صفحة الفريق، وتتبع ترتيب حالتك: التشخيص ثم الخطة ثم المتابعة.',
+    teamsOnly: true,
+  },
+  {
     id: 'track-drag-steps',
     month: '2026-10',
     en: 'Track: hold a step and drag it to change the order, the same way as in Plan.',

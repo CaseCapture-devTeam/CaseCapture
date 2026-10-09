@@ -26,7 +26,7 @@ import { mouthProgress } from './progress';
 import { useChartSession } from './useChartSession';
 import { useTeamCharts, type ChartsCtx } from './teamCharts';
 
-export default function EditableMouth({ widgets, specialtyId, ctx }: { widgets: Record<string, unknown> | undefined; specialtyId: string; ctx: ChartsCtx }) {
+export default function EditableMouth({ widgets, specialtyId, ctx, side: only }: { widgets: Record<string, unknown> | undefined; specialtyId: string; ctx: ChartsCtx; side?: ChartSide }) {
   const { t } = useTranslation();
   const online = useSession((s) => s.online);
   const { lang, view } = ctx;
@@ -94,16 +94,20 @@ export default function EditableMouth({ widgets, specialtyId, ctx }: { widgets: 
       <p className="text-[13.5px] leading-snug text-ink-2" data-testid="charts-intro">
         {t('team.charts.edit.intro')}
       </p>
-      <section className="flex flex-col gap-3" data-testid="chart-findings" aria-label={findingsTitle}>
-        <h3 className="text-[14px] font-bold text-ink">{findingsTitle}</h3>
-        <ToothChart value={vF} onChange={sf.onChange as (v: unknown) => void} specialty={specialtyId} host={hostF} />
-        <WaitingList side="findings" batches={tc.waiting} tree={tree} system={sys} lang={lang} isLead={ctx.isLead} viewerId={ctx.viewerId} />
-      </section>
-      <section className="flex flex-col gap-3" data-testid="chart-plan" aria-label={planTitle}>
-        <h3 className="text-[14px] font-bold text-ink">{planTitle}</h3>
-        <ToothPlanChart value={vP} onChange={sp.onChange as (v: unknown) => void} specialty={specialtyId} host={hostP} />
-        <WaitingList side="plan" batches={tc.waiting} tree={tree} system={sys} lang={lang} isLead={ctx.isLead} viewerId={ctx.viewerId} />
-      </section>
+      {only !== 'plan' && (
+        <section className="flex flex-col gap-3" data-testid="chart-findings" aria-label={findingsTitle}>
+          <h3 className="text-[14px] font-bold text-ink">{findingsTitle}</h3>
+          <ToothChart value={vF} onChange={sf.onChange as (v: unknown) => void} specialty={specialtyId} host={hostF} />
+          <WaitingList side="findings" batches={tc.waiting} tree={tree} system={sys} lang={lang} isLead={ctx.isLead} viewerId={ctx.viewerId} />
+        </section>
+      )}
+      {only !== 'findings' && (
+        <section className="flex flex-col gap-3" data-testid="chart-plan" aria-label={planTitle}>
+          <h3 className="text-[14px] font-bold text-ink">{planTitle}</h3>
+          <ToothPlanChart value={vP} onChange={sp.onChange as (v: unknown) => void} specialty={specialtyId} host={hostP} />
+          <WaitingList side="plan" batches={tc.waiting} tree={tree} system={sys} lang={lang} isLead={ctx.isLead} viewerId={ctx.viewerId} />
+        </section>
+      )}
       {/* below the charts, so a change of connection never moves them */}
       {!online && (
         <p className="flex items-start gap-2 text-[13px] leading-snug text-warn" role="status" data-testid="charts-offline">

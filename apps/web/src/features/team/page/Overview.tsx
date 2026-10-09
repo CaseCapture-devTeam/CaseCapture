@@ -137,7 +137,7 @@ function JourneyCard({ data }: { data: PageData }) {
 
 /**
  * The first tab: what needs an answer (suggestions), a colleague's next step, how far the treatment is in the mouth (or the journey strip when the case has
- * no teeth to draw), the newest five things that happened, the team, and the patient and export details. The stages themselves are in the Journey tab.
+ * no teeth to draw), the newest five things that happened, the team, and the patient and export details. The three chapters (Diagnose, Plan, Track) are tabs of their own.
  */
 export const OverviewPanel = forwardRef<HTMLElement, { data: PageData }>(function OverviewPanel({ data }, waitingRef) {
   const { t } = useTranslation();

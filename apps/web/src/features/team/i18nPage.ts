@@ -1,5 +1,5 @@
 /**
- * Texts of the team case PAGE (English and Arabic): the header card, the five tabs (Overview, Journey, Records, Photos, Activity) and the activity sentences.
+ * Texts of the team case PAGE (English and Arabic): the header card, the five tabs (Overview, Diagnose, Plan, Track, Activity; the three chapters take their names from `cycle.*`) and the activity sentences.
  * Merged into `team.page.*` by `i18n.ts`.
  *
  * A word that must show in bold inside a sentence (a stage name, a count) is handed to the text between two private marker characters (see `page/rich.tsx`),
@@ -11,9 +11,6 @@ const en = {
   tabs: {
     label: 'Parts of this case',
     overview: 'Overview',
-    journey: 'Journey',
-    records: 'Records',
-    photos: 'Photos',
     activity: 'Activity',
     newN_one: '{{count}} new',
     newN_other: '{{count}} new',
@@ -95,6 +92,32 @@ const en = {
   photos: {
     byStage: 'Photos on the stages',
   },
+  chapter: {
+    edit: 'Edit in my case',
+  },
+  nav: {
+    stepsShort: '{{done}} of {{total}}',
+  },
+  diagnose: {
+    empty: 'Nothing has been recorded yet',
+    emptyBody: 'The records and the diagnosis appear here once they are filled in.',
+  },
+  plan: {
+    caseType: 'Case type:',
+    empty: 'There is no plan yet',
+    emptyBody: 'The treatment plan and its steps appear here once they are made.',
+  },
+  track: {
+    noSteps: 'No steps yet',
+    inStage: 'In {{stage}}',
+    empty: 'No steps yet',
+    emptyBody: 'The steps of the treatment appear here once they are planned.',
+  },
+  bar: {
+    count_one: '{{count}} photo',
+    count_other: '{{count}} photos',
+    all: 'All',
+  },
   activity: {
     title: 'Activity',
     empty: 'Nothing has happened on this case yet.',
@@ -140,9 +163,6 @@ const ar = {
   tabs: {
     label: 'أجزاء هذه الحالة',
     overview: 'نظرة عامة',
-    journey: 'الرحلة',
-    records: 'السجلات',
-    photos: 'الصور',
     activity: 'النشاط',
     newN_zero: 'لا جديد',
     newN_one: 'جديد واحد',
@@ -252,6 +272,36 @@ const ar = {
   },
   photos: {
     byStage: 'صور المراحل',
+  },
+  chapter: {
+    edit: 'تعديل في حالتي',
+  },
+  nav: {
+    stepsShort: '{{done}} من {{total}}',
+  },
+  diagnose: {
+    empty: 'لم يُسجَّل شيء بعد',
+    emptyBody: 'تظهر السجلات والتشخيص هنا فور تعبئتها.',
+  },
+  plan: {
+    caseType: 'نوع الحالة:',
+    empty: 'لا توجد خطة بعد',
+    emptyBody: 'تظهر خطة العلاج وخطواتها هنا فور إعدادها.',
+  },
+  track: {
+    noSteps: 'لا توجد خطوات بعد',
+    inStage: 'في {{stage}}',
+    empty: 'لا توجد خطوات بعد',
+    emptyBody: 'تظهر خطوات العلاج هنا فور تخطيطها.',
+  },
+  bar: {
+    count_zero: 'لا توجد صور',
+    count_one: 'صورة واحدة',
+    count_two: 'صورتان',
+    count_few: '{{count}} صور',
+    count_many: '{{count}} صورة',
+    count_other: '{{count}} صورة',
+    all: 'الكل',
   },
   activity: {
     title: 'النشاط',

@@ -17,9 +17,9 @@ export function nextStepOf(stages: readonly StageView[]): { stage: StageView; st
 
 /**
  * "Your next step", at the top of the Overview for a colleague who may tick at least one stage: the one step to do next, a button that ticks it (the same
- * write as a tap on the step in the Journey tab; the strip then moves on to the next one) and a way into the stage. When nothing is left it says so.
+ * write as a tap on the step in the Track tab; the strip then moves on to the next one) and a way into the stage. When nothing is left it says so. `tour`: it carries the tour's "my stage" anchor (off in Track, where the stage card has it).
  */
-export function NextStepStrip({ data }: { data: PageData }) {
+export function NextStepStrip({ data, tour = true }: { data: PageData; tour?: boolean }) {
   const { t } = useTranslation();
   const { myStages, actions } = data;
   const next = useMemo(() => nextStepOf(myStages), [myStages]);
@@ -58,7 +58,7 @@ export function NextStepStrip({ data }: { data: PageData }) {
       ref={box}
       tabIndex={-1}
       aria-label={t('team.page.next.region')}
-      data-tour="my-stage"
+      {...(tour ? { 'data-tour': 'my-stage' } : {})}
       data-testid="next-step"
       className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-[var(--radius)] border border-accent/40 bg-accent-soft/40 p-4 outline-none sm:p-5"
     >

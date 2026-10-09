@@ -3,15 +3,16 @@ import { Activity, Camera, CircleCheckBig, Eye, History, ListChecks, MessageSqua
 /** Who is looking at the page: the lead of the case, or a colleague who may edit some stages, or one who can only follow. */
 export type TourRole = 'lead' | 'contributor' | 'viewer';
 /** The tabs of the shared-case page (the page switches to one when the tour asks). */
-export type TourTab = 'overview' | 'journey' | 'records' | 'photos' | 'activity';
+export type TourTab = 'overview' | 'diagnose' | 'plan' | 'track' | 'activity';
 
 /** The `data-tour` names the page puts on real elements; the tour points at these. */
 export type TourAnchor =
+  | 'photo-bar'
   | 'tabs'
   | 'tab-overview'
-  | 'tab-journey'
-  | 'tab-records'
-  | 'tab-photos'
+  | 'tab-diagnose'
+  | 'tab-plan'
+  | 'tab-track'
   | 'tab-activity'
   | 'my-stage'
   | 'add-photo'
@@ -27,7 +28,7 @@ export const tourAnchor = (name: TourAnchor): { 'data-tour': TourAnchor } => ({ 
 
 export interface TourStep {
   /** Looked up under `teamTour.step.<id>.title / .body`. */
-  id: 'tabs' | 'myStage' | 'addPhoto' | 'comments' | 'suggest' | 'charts' | 'journey' | 'activity' | 'help' | 'manage' | 'waiting' | 'leadJourney';
+  id: 'photoBar' | 'tabs' | 'myStage' | 'addPhoto' | 'comments' | 'suggest' | 'charts' | 'activity' | 'help' | 'manage' | 'waiting' | 'leadTrack';
   anchor: TourAnchor;
   /** The tab the page must show first (the tour asks the page to switch, then waits for the anchor). */
   tab?: TourTab;
@@ -38,31 +39,33 @@ export interface TourStep {
 /** The pointing steps, in order, per role. A step whose anchor is not on the page is skipped. */
 export const TOUR_STEPS: Record<TourRole, readonly TourStep[]> = {
   contributor: [
+    { id: 'photoBar', anchor: 'photo-bar' },
     { id: 'tabs', anchor: 'tabs' },
     { id: 'myStage', anchor: 'my-stage', tab: 'overview' },
-    { id: 'addPhoto', anchor: 'add-photo', tab: 'journey', usesLead: true },
-    { id: 'comments', anchor: 'comments', tab: 'journey' },
-    { id: 'suggest', anchor: 'suggest', tab: 'journey', usesLead: true },
+    { id: 'addPhoto', anchor: 'add-photo', tab: 'track', usesLead: true },
+    { id: 'comments', anchor: 'comments', tab: 'track' },
+    { id: 'suggest', anchor: 'suggest', tab: 'track', usesLead: true },
     { id: 'activity', anchor: 'tab-activity', tab: 'activity' },
     { id: 'help', anchor: 'help' },
   ],
   viewer: [
+    { id: 'photoBar', anchor: 'photo-bar' },
     { id: 'tabs', anchor: 'tabs' },
-    { id: 'journey', anchor: 'tab-journey', tab: 'journey' },
     { id: 'activity', anchor: 'tab-activity', tab: 'activity' },
     { id: 'help', anchor: 'help' },
   ],
   lead: [
     { id: 'manage', anchor: 'manage' },
     { id: 'waiting', anchor: 'waiting', tab: 'overview' },
-    { id: 'leadJourney', anchor: 'tab-journey', tab: 'journey' },
+    { id: 'tabs', anchor: 'tabs' },
+    { id: 'leadTrack', anchor: 'tab-track', tab: 'track' },
     { id: 'activity', anchor: 'tab-activity', tab: 'activity' },
     { id: 'help', anchor: 'help' },
   ],
 };
 
-/** The extra step of a colleague the lead allowed to edit the tooth charts: it points at the tooth charts on the Records tab. */
-const CHARTS_STEP: TourStep = { id: 'charts', anchor: 'charts', tab: 'records', usesLead: true };
+/** The extra step of a colleague the lead allowed to edit the tooth charts: it points at the findings tooth chart on the Diagnose tab. */
+const CHARTS_STEP: TourStep = { id: 'charts', anchor: 'charts', tab: 'diagnose', usesLead: true };
 
 /** The steps of a role. A colleague who may edit the tooth charts gets the "Add to the tooth charts" step after "Suggest a change"; nobody else does. */
 export function tourStepsFor(role: TourRole, opts: { charts?: boolean } = {}): readonly TourStep[] {
