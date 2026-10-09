@@ -84,8 +84,17 @@ export function planTreatments(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree
   });
 }
 
-/** The treatments that touch any of these teeth (a problem row's teeth, or the teeth selected in the pop-up). */
-export const treatmentsOn = (all: readonly Treatment[], teeth: readonly string[]): Treatment[] => all.filter((t) => t.teeth.some((f) => teeth.includes(f)));
+/**
+ * The treatments that touch any of these teeth (a problem row's teeth, or the teeth selected in the pop-up), each with only ITS steps for those teeth: the same treatment on
+ * another tooth has its own step (teeth planned at different times are separate steps), and that step belongs to the other tooth's row, not to this one.
+ */
+export const treatmentsOn = (all: readonly Treatment[], teeth: readonly string[]): Treatment[] =>
+  all
+    .filter((t) => t.teeth.some((f) => teeth.includes(f)))
+    .map((t) => {
+      const steps = t.steps.filter((s) => s.teeth.length === 0 || s.teeth.some((f) => teeth.includes(f)));
+      return steps.length === t.steps.length ? t : { ...t, steps, needsStep: t.item !== 'other' && steps.length === 0 };
+    });
 
 /** The planned treatments that have no step. */
 export const withoutStep = (all: readonly Treatment[]): Treatment[] => all.filter((t) => t.needsStep);
