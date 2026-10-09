@@ -79,6 +79,21 @@ const en = {
   rowNext: 'Next',
   stageSteps: '{{count}} steps',
   addTeeth: 'Teeth',
+  addStepPh: 'Add a step and press Enter',
+  stepMenu: 'More for {{step}}',
+  stepEdit: 'Edit name',
+  stepTeeth: 'Teeth',
+  stepMoveUp: 'Move up',
+  stepMoveDown: 'Move down',
+  stepRemove: 'Remove',
+  stepRemoved: 'Step removed: {{step}}',
+  specialistLine: 'Specialist: {{who}}',
+  specialistYou: 'you',
+  specialistWho: 'Dr {{name}}',
+  specialistWith: 'with Dr {{name}}',
+  specialistChange: 'Change',
+  specialistChangeFor: 'Change the specialist of {{stage}}',
+  specialistMenu: 'Specialist…',
 };
 
 const ar = {
@@ -163,6 +178,21 @@ const ar = {
   rowNext: 'التالية',
   stageSteps: '{{count}} خطوات',
   addTeeth: 'الأسنان',
+  addStepPh: 'أضف خطوة واضغط Enter',
+  stepMenu: 'المزيد لـ {{step}}',
+  stepEdit: 'تعديل الاسم',
+  stepTeeth: 'الأسنان',
+  stepMoveUp: 'تحريك لأعلى',
+  stepMoveDown: 'تحريك لأسفل',
+  stepRemove: 'حذف',
+  stepRemoved: 'حُذفت الخطوة: {{step}}',
+  specialistLine: 'الأخصائي: {{who}}',
+  specialistYou: 'أنت',
+  specialistWho: 'د. {{name}}',
+  specialistWith: 'مع د. {{name}}',
+  specialistChange: 'تغيير',
+  specialistChangeFor: 'تغيير أخصائي {{stage}}',
+  specialistMenu: 'الأخصائي…',
 };
 
 export const cycleI18n = { en, ar };
