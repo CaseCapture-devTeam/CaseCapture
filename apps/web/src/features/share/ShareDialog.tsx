@@ -16,6 +16,8 @@ import { listPhotos } from '@/features/cases/repo';
 import { ensureFullPhotos } from '@/features/drive/fullPhotos';
 import { fullPhotosMessage } from '@/features/drive/photosMessage';
 import { trackFeature } from '@/features/sync/caseEvents';
+import { OutOfCasesCard } from '@/features/cases/editor/ExportCharge';
+import type { BlockReason } from '@/features/sync/quotaDialogState';
 import { buildShareHtml, type ShareBuildOptions, type ShareScope } from './build';
 import { encryptHtml, generateKey, hasWebCrypto } from './crypto';
 import { beginBusy } from '@/app/busy';
@@ -23,13 +25,17 @@ import { PicturesUnreadableError, assertAllReadable } from '@/features/photos/he
 import { ShareCreateError, createShare, listShares, revokeShare } from './api';
 import { allLocalShares, forgetShare, loadShares, rememberShare, type ShareLocal } from './store';
 import { ShareLinkCard, useShareStatus } from './ShareLinkCard';
+import { ensureShareCharged, useShareCost } from './charge';
+import { ShareCostLine } from './ShareCostLine';
 
 /** The encrypted page is this much larger than the page itself: "CCS1" (4) + iv (12) + tag (16). */
 const ENCRYPTION_OVERHEAD = 32;
 
-type Step = 'photos' | 'building' | 'encrypting' | 'uploading';
+type Step = 'photos' | 'building' | 'encrypting' | 'charging' | 'uploading';
 type Phase = { kind: 'form' } | { kind: 'busy'; step: Step; progress?: string } | { kind: 'done'; share: ShareLocal; dto: ShareDto; saved: boolean };
-type Problem = { kind: 'too_large'; size?: number } | { kind: 'limit_active' } | { kind: 'limit_daily' } | { kind: 'crypto' } | { kind: 'consent' } | { kind: 'photos'; message: string } | { kind: 'failed' };
+type Problem = { kind: 'too_large'; size?: number } | { kind: 'limit_active' } | { kind: 'limit_daily' } | { kind: 'crypto' } | { kind: 'consent' } | { kind: 'photos'; message: string } | { kind: 'failed' }
+  /** The case's first link could not be paid for (nothing was charged, nothing was uploaded): no connection, a server problem, or nothing left to pay with. */
+  | { kind: 'charge_offline' } | { kind: 'charge_error' } | { kind: 'blocked'; reason: BlockReason };
 type Preview = { status: 'building' } | { status: 'ready'; bytes: number; hasFacePhotos: boolean } | { status: 'error' };
 interface LiveLink {
   local: ShareLocal;
@@ -186,7 +192,9 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
   const selected = previews[scope];
   const facesKnown = selected?.status === 'ready' && selected.hasFacePhotos;
   const showConsent = facesKnown || needConsent;
-  const canCreate = online && !busy && (!showConsent || consent);
+  // What the first link of a never-charged case uses (nothing for a charged case). A used-up free trial is a local stop; a used-up plan still asks the server.
+  const cost = useShareCost(c);
+  const canCreate = online && !busy && (!showConsent || consent) && !(cost.kind === 'blocked' && cost.reason === 'trial_exhausted');
 
   const handleOpenChange = (o: boolean) => {
     // Closing while the page is being made stops it; once the upload has started it cannot be taken back (see `create`).
@@ -266,6 +274,13 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
       setPhase({ kind: 'busy', step: 'encrypting' });
       const { key, keyB64 } = await generateKey();
       const bytes = await encryptHtml(built.html, key);
+      guard();
+
+      // A case that was never charged pays for its first link NOW, before anything leaves this device: it counts as the case's export (see ./charge.ts). The answer is saved on
+      // the case before going on, so an upload that fails and is tried again, or an export afterwards, never charges a second time.
+      setPhase({ kind: 'busy', step: 'charging' });
+      const paid = await ensureShareCharged(c, fresh);
+      if (!paid.ok) return back(paid.why === 'no_allowance' ? { kind: 'blocked', reason: paid.reason } : paid.why === 'offline' ? { kind: 'charge_offline' } : { kind: 'charge_error' });
       guard();
 
       // A new link replaces the old one of this case (unless the dentist wants both). A link that could not be stopped keeps its key here,
@@ -363,6 +378,8 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
           {problem.kind === 'consent' && t('share.error.consent')}
           {problem.kind === 'photos' && problem.message}
           {problem.kind === 'failed' && t('share.error.failed')}
+          {problem.kind === 'charge_offline' && t('share.cost.offlineBlock')}
+          {problem.kind === 'charge_error' && t('share.cost.errorBlock')}
         </span>
       </p>
       {problem.kind === 'too_large' && scope === 'full' && (
@@ -372,7 +389,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
           </Button>
         </div>
       )}
-      {(problem.kind === 'failed' || problem.kind === 'photos') && (
+      {(problem.kind === 'failed' || problem.kind === 'photos' || problem.kind === 'charge_offline' || problem.kind === 'charge_error') && (
         <div>
           <Button size="sm" disabled={!canCreate} onClick={() => void create()}>
             {t('share.error.retry')}
@@ -508,7 +525,10 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
           </div>
         )}
 
-        {problemBox}
+        {/* What the first link of this case uses, right above the button (nothing is said for a case that is already charged). The "nothing left" card is not shown twice. */}
+        {problem?.kind !== 'blocked' && !busy && <ShareCostLine plan={cost} />}
+
+        {problem?.kind === 'blocked' ? <OutOfCasesCard message={t(problem.reason === 'trial_exhausted' ? 'share.cost.blockedTrial' : 'share.cost.blockedLimit')} /> : problemBox}
 
         {busy && (
           <p className="flex items-center gap-2 text-[14px] font-medium text-ink-2" role="status" aria-live="polite" data-testid="share-progress">

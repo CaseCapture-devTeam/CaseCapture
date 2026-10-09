@@ -149,7 +149,19 @@ describe('?share=1', () => {
     expect(search).toBe('?x=2');
   });
 
-  it('does nothing for a case that was never exported (the address is still cleaned)', async () => {
+  it('opens the dialog for a case that was never exported too (its first link counts as its export), over the normal export page', async () => {
+    await seed(null);
+    await render('/cases/c1/export?share=1');
+    expect(dialog()!.textContent).toContain('Anyone with the link can open this case in a browser.');
+    expect(search).toBe('');
+    // The page behind it is the ordinary export step: the Generate button, no finished files, nothing marked as exported.
+    expect(generate()).toBeTruthy();
+    expect(host!.querySelector('[data-testid="export-results"]')).toBeNull();
+    expect(useEditor.getState().c!.exportedAt).toBeNull();
+  });
+
+  it('does not open for a case in the trash, or when the owner switched the web-page export off (the address is still cleaned)', async () => {
+    features(false);
     await seed(null);
     await render('/cases/c1/export?share=1');
     expect(dialog()).toBeNull();

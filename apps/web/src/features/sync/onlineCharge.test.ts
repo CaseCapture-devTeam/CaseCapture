@@ -75,6 +75,19 @@ describe('authoriseCharge()', () => {
     expect(applyLicence).not.toHaveBeenCalled();
   });
 
+  it('402 no_allowance in a dialog of its own (quiet: a share link) answers the same but does not open the global dialog', async () => {
+    vi.spyOn(api, 'charge').mockRejectedValue(new ApiError(402, 'no_allowance', 'no', { reason: 'trial_exhausted', canTopUp: 'false' }));
+    expect(await authoriseCharge(CASE, 1, 'first', { quiet: true })).toEqual({ ok: false, why: 'no_allowance', reason: 'trial_exhausted' });
+    expect(useQuotaDialog.getState().reason).toBeNull();
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it('quiet changes nothing in the request itself: a share link asks exactly what an export asks', async () => {
+    const charge = vi.spyOn(api, 'charge').mockResolvedValue(answer());
+    await authoriseCharge(CASE, 1, 'first', { quiet: true });
+    expect(charge).toHaveBeenCalledWith({ caseRef: CASE.syncId, cycle: 1, reason: 'first' });
+  });
+
   it('any other refusal is reported with its code and nothing is applied', async () => {
     vi.spyOn(api, 'charge').mockRejectedValue(new ApiError(403, 'account_suspended'));
     expect(await authoriseCharge(CASE, 1, 'first')).toEqual({ ok: false, why: 'error', code: 'account_suspended' });

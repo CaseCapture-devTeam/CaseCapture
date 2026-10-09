@@ -30,24 +30,29 @@ const isOnline = () => typeof navigator === 'undefined' || navigator.onLine !== 
 /** One request at a time per case (and per kind: an export and a patient page of the same case are two charges): a double tap (or two tabs of the editor) shares the call that is already running. */
 const inFlight = new Map<string, Promise<ChargeAttempt>>();
 
-export function authoriseCharge(c: Pick<CaseRecord, 'id' | 'syncId'>, cycle: number, reason: ChargeReason): Promise<ChargeAttempt> {
+export function authoriseCharge(c: Pick<CaseRecord, 'id' | 'syncId'>, cycle: number, reason: ChargeReason, opts: ChargeOptions = {}): Promise<ChargeAttempt> {
   const running = inFlight.get(c.id);
   if (running) return running;
-  const attempt = run(c, { cycle, reason }).finally(() => inFlight.delete(c.id));
+  const attempt = run(c, { cycle, reason, ...(opts.quiet ? { quiet: true as const } : {}) }).finally(() => inFlight.delete(c.id));
   inFlight.set(c.id, attempt);
   return attempt;
 }
 
+/** `quiet`: the caller shows the "out of cases" answer inside its own dialog (a share link), so the global "out of cases" dialog is not opened on top of it. */
+export interface ChargeOptions {
+  quiet?: boolean;
+}
+
 /**
- * What one charge asks for: an export's cycle and reason, the case's patient page (once per case; `legacy` = the page was made before pages cost a case), or the case's
- * team sharing (once per case).
+ * What one charge asks for: an export's cycle and reason (an export, or the first share link of a case, which counts as its export: same request), the case's patient page
+ * (once per case; `legacy` = the page was made before pages cost a case), or the case's team sharing (once per case).
  */
-type Wanted = { cycle: number; reason: ChargeReason } | { page: true; legacy: boolean } | { team: true };
+type Wanted = { cycle: number; reason: ChargeReason; quiet?: true } | { page: true; legacy: boolean } | { team: true };
 
 async function run(c: Pick<CaseRecord, 'id' | 'syncId'>, wanted: Wanted): Promise<ChargeAttempt> {
   if (!isOnline()) return { ok: false, why: 'offline' };
-  // Only an export opens the global "out of cases" dialog; a patient page and a shared case show the same message inside their own dialog.
-  const own = 'page' in wanted || 'team' in wanted;
+  // Only an export opens the global "out of cases" dialog; a patient page, a shared case and a share link show the same message inside their own dialog.
+  const own = 'page' in wanted || 'team' in wanted || ('quiet' in wanted && wanted.quiet === true);
   try {
     const res = await api.charge(
       'page' in wanted
@@ -98,11 +103,12 @@ export async function authoriseExport(
   plan: PlanLike,
   c: Pick<CaseRecord, 'id' | 'syncId'>,
   needsCharge = false,
+  opts: ChargeOptions = {},
 ): Promise<{ ok: true; charge: Extract<ChargeAttempt, { ok: true }> | null } | Exclude<ChargeAttempt, { ok: true }>> {
   if (plan.kind !== 'charge' && !asksServerWhenBlocked(plan) && !needsCharge) return { ok: true, charge: null };
   const wanted =
     plan.kind === 'charge' ? plan : plan.kind === 'blocked' ? { cycle: plan.cycle, reason: plan.chargeReason } : { cycle: 1, reason: 'first' as const };
-  const attempt = await authoriseCharge(c, wanted.cycle, wanted.reason);
+  const attempt = await authoriseCharge(c, wanted.cycle, wanted.reason, opts);
   return attempt.ok ? { ok: true, charge: attempt } : attempt;
 }
 
