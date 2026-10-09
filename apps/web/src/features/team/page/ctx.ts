@@ -71,4 +71,6 @@ export interface PageData {
   cycle: CycleView;
   /** Where the lead edits this chapter in his own case, when the case is on this device and the viewer is the lead; null for everyone else. */
   editHref: (chapter: ChapterTab) => string | null;
+  /** The id of the lead's own case on this device, when the viewer is the lead and it is here (what `editHref` goes to); null for everyone else. */
+  leadCaseId: string | null;
 }

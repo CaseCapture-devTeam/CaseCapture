@@ -23,7 +23,7 @@ import { toothJourney } from '@/features/cases/toothJourney';
 import { useJourneyView } from '@/features/cases/useJourneyView';
 import { QuickSelect, scopeOf } from './teeth/QuickSelect';
 import { groupTextOf } from './teeth/toothGroups';
-import { focusAskingRow, usePlanChartAsk } from './teeth/planChartAsk';
+import { askVerdict, focusAskingRow, usePlanChartAsk } from './teeth/planChartAsk';
 import { MouthChart, OcclusalSwatch } from './teeth/MouthChart';
 import { ToothPopup } from './teeth/ToothPopup';
 import { ChartSummary, splitName, type SummaryRow } from './teeth/ChartSummary';
@@ -92,15 +92,19 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
   const marked = useMemo(() => host ?? (editorWaiting ? { waiting: editorWaiting } : undefined), [host, editorWaiting]);
   const sel = ui.sel;
 
-  // A button elsewhere on the page ("Choose a treatment" of a problem, its tooth badge) asks for the pop-up on its teeth (see teeth/planChartAsk.ts). Only the chart of the
-  // case editor takes the request; a request made while the chart was folded away or still loading waits until it is here.
+  // A button elsewhere on the page ("Choose a treatment" of a problem, its tooth badge) asks for the pop-up on its teeth (see teeth/planChartAsk.ts). A request is
+  // addressed: the chart of the case editor takes the ones for the editor, the chart of a host (the team page) the ones for the team page, and each leaves the others
+  // alone. A request made while the chart was folded away or still loading waits until it is here.
   const asked = usePlanChartAsk((a) => a.pending);
+  const hosted = !!host;
   /** The problem row whose button opened the pop-up: the keyboard goes back to it when the pop-up closes. Any tap in the chart itself ends that. */
   const askedBy = useRef<string | null>(null);
   const { select: openOn, onPick: pickTooth, onRange: rangeTeeth, focusTooth, sheet } = ui;
   useEffect(() => {
-    if (host || !asked) return;
+    const verdict = askVerdict(asked, { hosted, caseId: useEditor.getState().c?.id });
+    if (!asked || verdict === 'none' || verdict === 'other') return;
     usePlanChartAsk.getState().take(asked.id);
+    if (verdict === 'stale') return;
     // the page scrolls only when the mouth is (mostly) out of view and there is no sheet to cover it; never for someone who asked for less motion
     const box = mapBox.current;
     if (!sheet && box?.scrollIntoView) {
@@ -114,7 +118,7 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
     }
     askedBy.current = asked.rowId ?? null;
     openOn([...asked.teeth], { keyboard: asked.keyboard });
-  }, [asked, host, openOn, sheet]);
+  }, [asked, hosted, openOn, sheet]);
   const selectTeeth = useCallback(
     (teeth: string[]) => {
       askedBy.current = null;

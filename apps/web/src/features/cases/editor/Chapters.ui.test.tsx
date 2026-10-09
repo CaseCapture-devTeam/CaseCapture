@@ -285,7 +285,7 @@ describe('the Plan chapter', () => {
     });
     await mount(<PlanChapter />);
     expect(row('Caries · deep').getAttribute('data-status')).toBe('partly');
-    expect(clean(row('Caries · deep').textContent)).toContain('Teeth 26 are not planned yet');
+    expect(clean(row('Caries · deep').textContent)).toContain('Tooth 26 is not planned yet');
   });
 
   it('"Choose a treatment" unfolds the planning chart (folded while nothing is planned) and asks it for its pop-up on the teeth of the problem, with no hint line', async () => {

@@ -22,7 +22,7 @@ export interface BadgeWords {
 
 export interface ProblemWords {
   badge: (teeth: readonly string[]) => BadgeWords;
-  /** The warning of an open row ("Not planned yet", "Teeth 14, 15 are not planned yet", "Lower arch is not planned yet", "29 teeth are not planned yet"); `full` is the list of teeth when `text` says only how many. */
+  /** The warning of an open row ("Not planned yet", "Tooth 14 is not planned yet", "Teeth 14, 15 are not planned yet", "Lower arch is not planned yet", "29 teeth are not planned yet"); `full` is the list of teeth when `text` says only how many. */
   unplanned: (row: CoverageRow) => { text: string; full?: string };
   /** The name of the badge as a button ("Plan teeth 36, 37", "Plan: Full mouth"). */
   planName: (teeth: readonly string[]) => string;
@@ -47,7 +47,7 @@ export function problemWords(opts: { t: TFunction; lang: Lang; system: Numbering
       const group = groupOf(teeth);
       if (group) return { text: t('cycle.partlyPlannedGroup', { group }) };
       if (teeth.length > COUNT_FORM_OVER) return { text: t('cycle.partlyPlannedCount', { count: teeth.length }), full: isolate(numbers(teeth)) };
-      return { text: t('cycle.partlyPlanned', { teeth: isolate(numbers(teeth)) }) };
+      return { text: t('cycle.partlyPlanned', { count: teeth.length, teeth: isolate(numbers(teeth)) }) };
     },
     planName: (teeth) => {
       const group = groupOf(teeth);

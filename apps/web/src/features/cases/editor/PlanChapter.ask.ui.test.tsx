@@ -7,7 +7,7 @@ import { useEditor } from '@/app/stores';
 import { deleteUserDb, openUserDb } from '@/storage/db';
 import { preloadEditors } from '@/features/specialties/widgets/editors';
 import { ToothPlanChart } from '@/features/specialties/widgets/ToothPlanChart';
-import { askPlanChart, usePlanChartAsk } from '@/features/specialties/widgets/teeth/planChartAsk';
+import { askPlanChart, usePlanChartAsk, type PlanChartAsk } from '@/features/specialties/widgets/teeth/planChartAsk';
 import { chartOf, current, openCase, planOf, setCycle, writeTool } from '../cycle/cycle.testkit';
 import { PlanChapter } from './PlanChapter';
 
@@ -299,6 +299,83 @@ describe('a chart that belongs to a host (the team page) never takes the request
     expect(usePlanChartAsk.getState().pending).toMatchObject({ teeth: ['16', '26'] });
     expect($('[data-tooth-popup]')).toBeNull();
     expect(selected()).toEqual([]);
+  });
+});
+
+describe('a request is addressed to one chart', () => {
+  const mountHosted = async () => {
+    openCase('prostho');
+    const hostInfo = { system: 'FDI', dentition: 'permanent', lang: 'en', widgets: { teeth: chartOf(allWith('wear')) } } as const;
+    await act(async () => {
+      host = document.createElement('div');
+      document.body.appendChild(host);
+      root = createRoot(host);
+      root.render(<ToothPlanChart value={undefined} onChange={() => undefined} specialty="prostho" host={hostInfo} />);
+    });
+    await settle();
+  };
+  const pendingAsk = (over: Partial<PlanChartAsk> = {}): PlanChartAsk => ({ id: 9001, teeth: ['16', '26'], keyboard: false, target: 'editor', ...over });
+
+  it("the editor's chart leaves a request for the team page alone: it stays pending, nothing opens, the chart stays folded", async () => {
+    startWith(allWith('wear'));
+    await mount(<PlanChapter />);
+    askPlanChart(['16', '26'], { rowId: 'x', target: 'team' });
+    await settle();
+    expect(usePlanChartAsk.getState().pending).toMatchObject({ target: 'team', teeth: ['16', '26'] });
+    expect($('[data-tooth-popup]')).toBeNull();
+    expect($('[data-plan-chart="collapsed"]')).not.toBeNull();
+  });
+
+  it("the chart of a host (the team page) takes a request for the team page and opens its pop-up on those teeth", async () => {
+    await mountHosted();
+    askPlanChart(['16', '26'], { rowId: 'x', target: 'team' });
+    await settle();
+    expect(usePlanChartAsk.getState().pending).toBeNull();
+    expect($('[data-tooth-popup]')).not.toBeNull();
+    expect(sorted(selected())).toEqual(['16', '26']);
+  });
+
+  it("the chart of a host leaves a request for the editor alone", async () => {
+    await mountHosted();
+    askPlanChart(['16', '26'], { rowId: 'x', target: 'editor' });
+    await settle();
+    expect(usePlanChartAsk.getState().pending).toMatchObject({ target: 'editor' });
+    expect($('[data-tooth-popup]')).toBeNull();
+  });
+
+  it("a request made BEFORE the editor was there (the lead's button on the team page) opens the pop-up as soon as the chart is drawn", async () => {
+    startWith(allWith('wear'));
+    askPlanChart(MOUTH, { rowId: 'x', target: 'editor', caseId: current().id, ttl: 15_000 });
+    await mount(<PlanChapter />);
+    expect(usePlanChartAsk.getState().pending).toBeNull();
+    expect($('[data-plan-chart="open"]')).not.toBeNull();
+    expect(heading()).toBe('Full mouth');
+    expect(sorted(selected())).toEqual(sorted(MOUTH));
+  });
+
+  it("a request that ran out, or names another case, is dropped without opening anything", async () => {
+    startWith(allWith('wear'));
+    usePlanChartAsk.setState({ pending: pendingAsk({ expires: Date.now() - 1 }) });
+    await mount(<PlanChapter />);
+    expect(usePlanChartAsk.getState().pending).toBeNull();
+    expect($('[data-tooth-popup]')).toBeNull();
+    act(() => root?.unmount());
+    host?.remove();
+    root = host = null;
+    usePlanChartAsk.setState({ pending: pendingAsk({ caseId: 'another-case' }) });
+    await mount(<PlanChapter />);
+    expect(usePlanChartAsk.getState().pending).toBeNull();
+    expect($('[data-tooth-popup]')).toBeNull();
+  });
+
+  it('leaving the chapter takes back a request for the editor, but never one for the team page', async () => {
+    startWith(allWith('wear'));
+    await mount(<PlanChapter />);
+    usePlanChartAsk.setState({ pending: pendingAsk({ target: 'team' }) });
+    act(() => root?.unmount());
+    host?.remove();
+    root = host = null;
+    expect(usePlanChartAsk.getState().pending).toMatchObject({ target: 'team' });
   });
 });
 
