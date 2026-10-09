@@ -504,6 +504,75 @@ describe('indexFromPoint: the gap between chips counts when judging whether two 
   });
 });
 
+describe('rows of different heights (a step with its pictures under it is taller)', () => {
+  const W = 300;
+  const ROW_GAP = 6;
+  /** The boxes of a column of full-width rows with these heights (in this order), one under the other. */
+  const column = (heights: readonly number[]): Box[] => {
+    let y = 0;
+    return heights.map((h) => {
+      const b = { left: 0, right: W, top: y, bottom: y + h };
+      y += h + ROW_GAP;
+      return b;
+    });
+  };
+  /** The slot a pointer at y settles on while row `held` is dragged: the rule, the rest guard, and the column re-flowing around the placeholder, until it stops changing. */
+  const settleAt = (heights: readonly number[], held: number, from: number, y: number): number => {
+    const range = heights.map((_, i) => i);
+    let slot = from;
+    let rest: Parameters<typeof resolveSlot>[3] = null;
+    for (let n = 0; n < 12; n++) {
+      const order = moveItem(range, held, slot);
+      const boxes = column(order.map((k) => heights[k]!));
+      const at = order.indexOf(held);
+      const proposed = indexFromPoint(boxes.filter((_, k) => k !== at), 20, y, false, boxes[at], W, ROW_GAP);
+      const next = resolveSlot(slot, proposed, { x: 20, y }, rest);
+      rest = next.rest;
+      if (next.slot === slot) return slot;
+      slot = next.slot;
+    }
+    throw new Error('the slot never came to rest at y=' + y);
+  };
+
+  it('a held tall row follows a straight drag through short and tall neighbours, and always comes to rest', () => {
+    const heights = [44, 130, 44, 92, 44];
+    for (let held = 0; held < heights.length; held++) {
+      let slot = held;
+      const ys: number[] = [];
+      const total = column(heights)[heights.length - 1]!.bottom;
+      for (let y = column(heights)[held]!.top + 10; y <= total + 30; y += 3) ys.push(y);
+      const seen: number[] = [];
+      for (const y of ys) {
+        slot = settleAt(heights, held, slot, y);
+        seen.push(slot);
+      }
+      // dragging down never goes back up, and it reaches the last slot below the last row
+      expect(seen.every((v, i) => i === 0 || v >= seen[i - 1]!)).toBe(true);
+      expect(seen[seen.length - 1]).toBe(heights.length - 1);
+    }
+  });
+
+  it('a straight drag up reaches the first slot and never comes back down', () => {
+    const heights = [44, 130, 44, 92, 44];
+    for (let held = 0; held < heights.length; held++) {
+      let slot = held;
+      const seen: number[] = [];
+      for (let y = column(heights)[held]!.bottom - 10; y >= -30; y -= 3) {
+        slot = settleAt(heights, held, slot, y);
+        seen.push(slot);
+      }
+      expect(seen.every((v, i) => i === 0 || v <= seen[i - 1]!)).toBe(true);
+      expect(seen[seen.length - 1]).toBe(0);
+    }
+  });
+
+  it('pressing a tall row and not moving is not a move, wherever on it the finger is', () => {
+    const heights = [44, 130, 44];
+    const box1 = column(heights)[1]!;
+    for (let y = box1.top; y <= box1.bottom; y += 5) expect(settleAt(heights, 1, 1, y)).toBe(1);
+  });
+});
+
 describe('resolveSlot (the rest guard)', () => {
   const at = (x: number, y: number) => ({ x, y });
   it('lets a first change through and remembers where it happened', () => {

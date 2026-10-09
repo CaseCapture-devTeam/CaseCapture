@@ -344,7 +344,9 @@ describe('Track: the controls of a stage', () => {
     const lastStage = host!.querySelectorAll('[data-stage]').item(host!.querySelectorAll('[data-stage]').length - 1);
     expect(lastStage.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(host!.querySelector('input[type="date"][id]')).not.toBeNull();
-    expect(stageEl('p:0').querySelector('[data-step-photos]')).not.toBeNull();
+    // Track has no block of photos under the steps: every step has its own camera button and its pictures under its row
+    expect(stageEl('p:0').querySelector('[data-step-photos]')).toBeNull();
+    expect(stageEl('p:0').querySelectorAll('[data-step-camera]')).toHaveLength(3);
   });
 });
 

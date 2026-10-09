@@ -258,6 +258,22 @@ export function linkStepPhotos(stageId: string, text: string, ids: readonly stri
   void trackJourneyStepPhoto(c);
 }
 
+/**
+ * The photo picker of one step ("From this case's photos"): the photos it ticked are put on the step (they move there from any other step), the ones that
+ * were on the step and are no longer ticked come off it. One editor update, so one Undo. Counted as a step photo only when something was put on.
+ */
+export function pickStepPhotos(stageId: string, text: string, add: readonly string[], remove: readonly string[], role: StepPhotoRole): void {
+  if (!add.length && !remove.length) return;
+  const c = current();
+  editor().update((d) => {
+    let j = d.journey;
+    for (const id of remove) j = removeStepPhoto(j, stageId, text, id);
+    for (const id of add) j = addStepPhoto(j, stageId, text, id, role);
+    writeJourney(d, j);
+  });
+  if (add.length) void trackJourneyStepPhoto(c);
+}
+
 /** Take a photo off the step it is on (the photo stays in the case). */
 export function unlinkStepPhoto(stageId: string, text: string, id: string): void {
   editor().update((d) => writeJourney(d, removeStepPhoto(d.journey, stageId, text, id)));
