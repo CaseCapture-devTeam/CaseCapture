@@ -755,3 +755,90 @@ describe('ChipInput: step status (treatment journey)', () => {
     expect(statusButtons(el)[0]!.hasAttribute('data-chip-action')).toBe(true);
   });
 });
+
+describe('ChipInput: something under a row (renderRowBelow)', () => {
+  function Rows({ below, reorderable = true, asRows = true }: { below?: (v: ChipValue, i: number) => React.ReactNode; reorderable?: boolean; asRows?: boolean }) {
+    const [values, setValues] = useState<ChipValue[]>([{ text: 'Extraction' }, { text: 'Implant' }, { text: 'Crown' }]);
+    latest = values;
+    return <ChipInput field="test|below" presets={[]} values={values} onChange={setValues} rows={asRows} reorderable={reorderable} renderRowBelow={below} />;
+  }
+  const strip = (v: ChipValue) =>
+    v.text === 'Implant' ? null : (
+      <span data-chip-action data-test-strip={v.text} className="flex gap-2 border-t border-line px-3 py-2">
+        <button type="button" data-test-thumb>
+          photo
+        </button>
+      </span>
+    );
+  const lis = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>('ul[aria-label] > li')];
+  const ptr = (target: EventTarget, type: string, x: number, y: number) =>
+    act(() => {
+      const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 });
+      Object.defineProperties(e, { pointerId: { value: 1 }, pointerType: { value: 'mouse' } });
+      target.dispatchEvent(e);
+      if (type === 'pointermove') flushFrame();
+    });
+
+  it('draws what it is given inside the row\'s own card, after its line, and nothing for a row that gets null', () => {
+    const el = mount(<Rows below={strip} />);
+    const rows = lis(el);
+    const card = (li: HTMLElement) => li.querySelector<HTMLElement>(':scope > span')!;
+    expect(card(rows[0]!).querySelector('[data-test-strip="Extraction"]')).not.toBeNull();
+    expect(card(rows[1]!).querySelector('[data-test-strip]')).toBeNull();
+    expect(card(rows[2]!).querySelector('[data-test-strip="Crown"]')).not.toBeNull();
+    // after the row's own line (its text), as the last thing of the card, asking for the whole width so it wraps under the line
+    const holder = card(rows[0]!).lastElementChild as HTMLElement;
+    expect(holder.contains(card(rows[0]!).querySelector('[data-test-strip]'))).toBe(true);
+    expect(holder.className).toContain('basis-full');
+    expect(holder.className).toContain('order-last');
+    expect(card(rows[0]!).className).toContain('flex-wrap');
+  });
+
+  it('every row of such a list wraps (so a row never changes how it is laid out when something appears under it); without the prop nothing changes', () => {
+    const el = mount(<Rows below={strip} />);
+    expect(lis(el).every((li) => li.querySelector(':scope > span')!.className.includes('flex-wrap'))).toBe(true);
+    act(() => root!.unmount());
+    host!.remove();
+    const plain = mount(<Rows />);
+    expect(plain.querySelector('.flex-wrap.min-h-11')).toBeNull();
+    expect(plain.querySelector('.order-last')).toBeNull();
+  });
+
+  it('is only for rows: pills ignore it', () => {
+    const el = mount(<Rows below={strip} asRows={false} />);
+    expect(el.querySelector('[data-test-strip]')).toBeNull();
+  });
+
+  it('a press that starts on what is under a row never starts a drag, and a press on the row itself still does', () => {
+    const el = mount(<Rows below={strip} />);
+    ptr(el.querySelector('[data-test-thumb]')!, 'pointerdown', 10, 10);
+    ptr(window, 'pointermove', 10, 200);
+    expect(document.body.querySelector('body > .fixed')).toBeNull();
+    ptr(window, 'pointerup', 10, 200);
+    expect(texts()).toEqual(['Extraction', 'Implant', 'Crown']);
+    ptr(lis(el)[0]!.querySelector('[data-chip-main]')!, 'pointerdown', 10, 10);
+    ptr(window, 'pointermove', 10, 200);
+    expect(document.body.querySelector('body > .fixed')).not.toBeNull();
+    ptr(window, 'pointerup', 10, 200);
+  });
+
+  it('the placeholder of a lifted row is as tall as the row (what is under it stays in the list, hidden)', () => {
+    const el = mount(<Rows below={strip} />);
+    const first = lis(el)[0]!;
+    ptr(first.querySelector('[data-chip-main]')!, 'pointerdown', 10, 10);
+    ptr(window, 'pointermove', 10, 8);
+    ptr(window, 'pointermove', 10, 60);
+    const lifted = lis(el).find((li) => li.className.includes('relative'))!;
+    expect(lifted.querySelector('[data-test-strip]')).not.toBeNull(); // still in the list: it is what makes the gap tall
+    expect(lifted.querySelector<HTMLElement>(':scope > span')!.className).toContain('opacity-0');
+    ptr(window, 'pointerup', 10, 60);
+  });
+
+  it('Alt+Arrow still moves a row that has a strip, and the strip goes with it', () => {
+    const el = mount(<Rows below={strip} />);
+    const main = lis(el)[0]!.querySelector<HTMLElement>('[data-chip-main]')!;
+    act(() => void main.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true, cancelable: true })));
+    expect(texts()).toEqual(['Implant', 'Extraction', 'Crown']);
+    expect(lis(el)[1]!.querySelector('[data-test-strip="Extraction"]')).not.toBeNull();
+  });
+});

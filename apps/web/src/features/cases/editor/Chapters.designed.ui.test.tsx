@@ -445,7 +445,8 @@ describe('the Track chapter, designed', () => {
     expect(clean($('[data-steps-bar]')!.textContent)).toContain('0 of 3 steps');
     const stage = $('[data-stage="p:0"]')!;
     expect(stage.querySelectorAll('[data-chip-status]')).toHaveLength(3);
-    expect(stage.querySelector('[data-step-photos]')).not.toBeNull();
+    expect(stage.querySelector('[data-step-photos]')).toBeNull(); // the block is gone: every step has its own camera
+    expect(stage.querySelectorAll('[data-step-camera]')).toHaveLength(3);
     expect($('[data-journey-mode="track"] [data-chip-add-toggle]')).toBeNull();
     expect(stage.querySelector('input[role="combobox"]')).not.toBeNull(); // the add field is always there
     expect($$('[data-journey-mode="track"] button').some((b) => b.textContent === 'Patient’s page' || /page/i.test(b.textContent ?? ''))).toBe(true);

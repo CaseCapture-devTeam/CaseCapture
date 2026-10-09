@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, Check, CheckCircle2, MoreHorizontal, PencilLine, Plus, RotateCcw, X } from 'lucide-react';
+import { ArrowRight, Camera, Check, CheckCircle2, MoreHorizontal, PencilLine, Plus, RotateCcw, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useEditor, getSpecialty, allSpecialties } from '@/app/stores';
 import { caseValues } from '@/features/learning/engine';
@@ -24,7 +24,7 @@ import { PatientPageButton, PatientPageUpdateBar } from '@/features/patientPage/
 import { TeamPageButton } from '@/features/team/TeamPageButton';
 import { JourneyTimeline } from './JourneyTimeline';
 import { PlanStepsStrip } from './PlanStepsStrip';
-import { StepPhotosRow, usablePhotoIds } from './StepPhotos';
+import { StepPhotoSheet, StepPhotoStrip, StepPhotosRow, UnlinkedStepPhotos, usablePhotoIds } from './StepPhotos';
 import { StepTeethDialog, teethInName, teethText, teethWords, useCaseTeeth } from './StepTeeth';
 import { addOwnStage, addStageFrom, bringBackStage, changeDoneDate, changeNextVisit, changeNote, changeOwner, clearSpecialist, dropStage, inviteSpecialist, pickSpecialist, renameStage, setStageChips, shiftStage, specialistNotified, tapStep } from './journeyActions';
 
@@ -93,6 +93,9 @@ export function JourneyStep({ mode }: { mode?: JourneyMode } = {}) {
           <StageCard key={stage.id} stage={stage} index={i} count={view.stages.length} ctx={ctx} caseSpecialty={c.specialty} sp={sp} lang={lang} mode={mode} next={view.next} />
         ))}
       </div>
+
+      {/* the photos of the treatment steps that no step has claimed yet, with the one tap that puts each on a step */}
+      {mode === 'track' && <UnlinkedStepPhotos view={view} />}
 
       <div>
         <Button variant="secondary" size="lg" icon={<Plus className="size-4" />} onClick={() => setAdding(true)} className="max-sm:w-full">
@@ -331,6 +334,9 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
   const track = mode === 'track';
   const { system, dentition } = useCaseTeeth(wholeCase);
   const [teethFor, setTeethFor] = useState<{ key?: string } | null>(null);
+  // Track: the step whose camera button was tapped (its add-a-photo sheet is open); the sheet stays mounted, closed, so it can give focus back to that button
+  const [photoFor, setPhotoFor] = useState<string | null>(null);
+  const [photoUsed, setPhotoUsed] = useState(false);
   // Plan and Track keep the specialist folded behind one quiet line ("Specialist: you · Change"); the stage's menu opens it too (and then moves focus into it).
   const [specOpen, setSpecOpen] = useState(false);
   const [specFocus, setSpecFocus] = useState(0);
@@ -556,24 +562,41 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
                 );
               },
               chipTone: (v: ChipValue) => (track && next?.stageId === stage.id && next.text === v.text ? ('next' as const) : ('default' as const)),
+              // Track: the date (or "Next") and the camera button of the step. On a phone the date goes under the name (a second line of the row, aligned with the name), so the name keeps
+              // its room beside the tick, the camera and the "…"; from 640 px up it stays on the line, before the camera.
               chipAction: track
                 ? (v: ChipValue) => {
                     const step = stepOf(v.text);
                     if (!step) return null;
-                    if (step.status === 'done') return <DoneDate text={v.text} at={step.doneAt} stageId={stage.id} label={step.doneAt ? fmt.format(new Date(step.doneAt)) : t('cycle.rowDone')} />;
                     const word = step.status === 'skipped' ? t('cycle.rowSkipped') : next?.stageId === stage.id && next.text === v.text ? t('cycle.rowNext') : '';
-                    return word ? (
-                      <span data-row-word className={cx('me-3 shrink-0 text-[12.5px] font-bold', step.status === 'skipped' ? 'text-ink-3' : 'text-accent-text')}>
-                        {word}
-                      </span>
-                    ) : null;
+                    return (
+                      <>
+                        {step.status === 'done' ? (
+                          <span data-row-date className="max-sm:order-1 max-sm:basis-full max-sm:ps-11 sm:contents">
+                            <DoneDate text={v.text} at={step.doneAt} stageId={stage.id} label={step.doneAt ? fmt.format(new Date(step.doneAt)) : t('cycle.rowDone')} />
+                          </span>
+                        ) : word ? (
+                          <span data-row-word className={cx('shrink-0 text-[12.5px] font-bold max-sm:order-1 max-sm:basis-full max-sm:ps-[3.25rem] sm:me-3', step.status === 'skipped' ? 'text-ink-3' : 'text-accent-text')}>
+                            {word}
+                          </span>
+                        ) : null}
+                        <StepCamera step={step} onOpen={() => (setPhotoUsed(true), setPhotoFor(step.key))} />
+                      </>
+                    );
+                  }
+                : undefined,
+              // Track: the step's pictures sit under its row, inside its card
+              renderRowBelow: track
+                ? (v: ChipValue) => {
+                    const step = stepOf(v.text);
+                    return step && step.photos.length > 0 ? <StepPhotoStrip stageId={stage.id} step={step} /> : null;
                   }
                 : undefined,
             }
           : {})}
       />
 
-      {plan && stage.steps.length > 0 && (
+      {mode && stage.steps.length > 0 && (
         <div className="mt-2">
           <Button size="sm" variant="ghost" icon={<Plus className="size-4" aria-hidden />} onClick={() => setTeethFor({})} className="pointer-coarse:min-h-11" data-step-teeth-open>
             {t('journey.teeth.add')}
@@ -582,7 +605,9 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
       )}
       {mode && <StepTeethDialog stage={stage} open={teethFor !== null} onOpenChange={(o) => !o && setTeethFor(null)} initialKey={teethFor?.key} />}
 
-      {!plan && <StepPhotosRow stage={stage} />}
+      {/* the whole journey keeps its block of photos under the steps; in Track every step has its own camera and its pictures under it */}
+      {!mode && <StepPhotosRow stage={stage} />}
+      {track && photoUsed && <StepPhotoSheet stage={stage} open={photoFor !== null} onOpenChange={(o) => !o && setPhotoFor(null)} stepKey={photoFor ?? undefined} />}
 
       {!mode && doneSteps.length > 0 && (
         <div data-done-steps className="mt-3 border-t border-line pt-2.5">
@@ -634,6 +659,39 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
         </div>
       )}
     </Frame>
+  );
+}
+
+/**
+ * The camera button of a step's row in Track: one tap opens the add-a-photo sheet already on that step. The number is how many photos the step has (the button is filled
+ * when it has some). It is a "chip action": a press on it never ticks the step and never starts a drag of the row, and it is always there, so it does not move when the first photo comes.
+ */
+function StepCamera({ step, onOpen }: { step: StepView; onOpen: () => void }) {
+  const { t } = useTranslation();
+  const n = step.photos.length;
+  const label = n ? `${t('journey.photos.camera', { step: step.text })} · ${t('journey.photos.count', { count: n })}` : t('journey.photos.camera', { step: step.text });
+  return (
+    <button
+      type="button"
+      data-chip-action
+      data-step-camera={step.key}
+      data-count={n}
+      aria-label={label}
+      title={t('journey.photos.camera', { step: step.text })}
+      onClick={onOpen}
+      className={cx(
+        // a 36 px button inside the 44 px line of the row (so it does not touch the card's edge), with a hit area of 44 px
+        'relative me-1 grid size-9 shrink-0 place-items-center rounded-xl border outline-none transition-colors duration-150 after:absolute after:-inset-1 after:content-[""] focus-visible:ring-[3px] focus-visible:ring-accent/40',
+        n > 0 ? 'border-accent/50 bg-accent-soft text-accent-text hover:bg-accent-soft/70' : 'border-line bg-surface text-ink-3 hover:text-ink',
+      )}
+    >
+      <Camera className="size-[18px]" aria-hidden />
+      {n > 0 && (
+        <span aria-hidden className="absolute -end-1 -top-1 min-w-5 rounded-full bg-accent px-1 text-center text-[11px] font-bold leading-5 text-on-accent tnum">
+          {n}
+        </span>
+      )}
+    </button>
   );
 }
 

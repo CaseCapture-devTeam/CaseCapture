@@ -74,6 +74,12 @@ interface Props {
   renderChipExtra?: (v: ChipValue, i: number) => ReactNode;
   /** An extra button on each picked chip, next to the pencil and the remove button (the star that makes a problem a key finding). Not shown while the chip is being edited. */
   chipAction?: (v: ChipValue, i: number) => ReactNode;
+  /**
+   * Something drawn inside a row's own card, under its line (rows only): the pictures of a treatment step. A row with nothing (null) is the usual one-line row. The row's own
+   * line keeps its place and its size whatever comes under it, so a control on it never moves when this appears; a press that starts inside it is the caller's: mark what
+   * is pressable with `data-chip-action`, which never starts a drag. A row with something under it is taller: the drag, its placeholder and the slots work from the row's whole box.
+   */
+  renderRowBelow?: (v: ChipValue, i: number) => ReactNode;
   /** `flag`: the red finding style. `next`: the row that is up next in a journey (rows only). */
   chipTone?: (v: ChipValue) => 'default' | 'flag' | 'next';
   /**
@@ -100,7 +106,7 @@ interface Props {
   onStatus?: (text: string) => void;
 }
 
-export function ChipInput({ field, presets, values, onChange, highlightable, onToggle, isOn, toggleLabel, suggest, context, placeholder, label, visible = 10, renderChipExtra, chipAction, chipTone, rows: asRows, noRemove, rowMenu, reorderable, reorderHint, editable, statusOf, onStatus }: Props) {
+export function ChipInput({ field, presets, values, onChange, highlightable, onToggle, isOn, toggleLabel, suggest, context, placeholder, label, visible = 10, renderChipExtra, chipAction, renderRowBelow, chipTone, rows: asRows, noRemove, rowMenu, reorderable, reorderHint, editable, statusOf, onStatus }: Props) {
   const { t, i18n } = useTranslation();
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
@@ -362,6 +368,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
             const isEditing = editing?.i === i;
             const lifted = drag?.from === i;
             const status = statusOf && onStatus ? statusOf(v.text) : undefined;
+            const below = asRows ? renderRowBelow?.(v, i) : null;
             const body = (
               <>
                 {renderChipExtra?.(v, i)}
@@ -379,6 +386,8 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
                   onContextMenu={reorderable ? onContextMenu : undefined}
                   className={cx(
                     chipCls(v, flag, status, asRows, tone === 'next'),
+                    // With something under the line the card wraps: the line is the first row of it, and what is under it the second (it asks for the whole width)
+                    asRows && renderRowBelow && 'flex-wrap',
                     reorderable && 'touch-pan-y select-none [-webkit-touch-callout:none]',
                     isEditing && (dupErr ? 'ring-2 ring-danger' : 'ring-2 ring-ink/40'),
                     lifted && 'opacity-0',
@@ -498,6 +507,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
                       )}
                     </>
                   )}
+                  {below ? <span className="order-last block min-w-0 basis-full">{below}</span> : null}
                 </span>
                 {lifted && <span aria-hidden className={cx('pointer-events-none absolute inset-0 border-2 border-dashed border-accent/50', asRows ? 'rounded-xl' : 'rounded-full')} />}
               </li>
