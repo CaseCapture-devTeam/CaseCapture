@@ -280,16 +280,6 @@ const en = {
   notifyComment: 'Comments',
   notifyMention: 'Mentions',
   notifyTurn: 'Your turn',
-
-  // The "What's new" list (a dated line for every improvement) and its sheet
-  newsTitle: 'What’s new',
-  newsIntro: 'Every change you can notice, newest first.',
-  newsListLabel: 'Recent improvements',
-  newsWatchAll: 'Watch the new scenes',
-  newsWatch: 'Watch',
-  newsWatchAria: 'Watch the scene: {{title}}',
-  newsNew: 'New',
-  newsOpen: 'What’s new',
 };
 
 const ar: typeof en = {
@@ -541,15 +531,6 @@ const ar: typeof en = {
   notifyComment: 'تعليقات',
   notifyMention: 'إشارات إليك',
   notifyTurn: 'دورك',
-
-  newsTitle: 'الجديد',
-  newsIntro: 'كل تغيير يمكنك ملاحظته، من الأحدث إلى الأقدم.',
-  newsListLabel: 'آخر التحسينات',
-  newsWatchAll: 'شاهد المشاهد الجديدة',
-  newsWatch: 'شاهد',
-  newsWatchAria: 'شاهد المشهد: {{title}}',
-  newsNew: 'جديد',
-  newsOpen: 'الجديد',
 };
 
 export const howItWorksI18n = { en, ar };

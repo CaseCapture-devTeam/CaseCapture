@@ -25,9 +25,9 @@ background**. Master plan: see `docs/PLAN.md`.
    payments and anonymous usage stats only. The one exception is "Share a link": it keeps an **encrypted** copy of the shared
    case page that we cannot read (the key is only in the link) until the link dies or the dentist removes it.
 
-8. **What's new.** Every change a dentist can notice gets ONE plain-words line (English + Arabic) at the top of
-   `apps/web/src/features/whatsNew/entries.ts`, in the same branch as the change. Big features also get a scene in the
-   "How it works" story (`apps/web/src/features/howItWorks`, bump the story version). Team-only things are marked team-only.
+8. **What's new.** There is no "What's new" list inside the app any more (anyone could copy it). A big feature a dentist should
+   learn about gets a scene in the "How it works" story (`apps/web/src/features/howItWorks`, bump the story version; team-only
+   things are marked team-only). Small changes are only recorded in that round's checklist under `docs/`.
 
 ## Stack
 
