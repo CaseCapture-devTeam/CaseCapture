@@ -4,7 +4,9 @@ import { BUILT_IN_SPECIALTIES, type Specialty } from '@/features/specialties/cat
 import { pick, type Lang } from '@/features/specialties/widgets/schema';
 import { BUILTIN_TREE } from '@/features/specialties/widgets/teeth/builtinTree';
 import { storedSystem } from '@/features/specialties/widgets/teeth/model';
-import { NUMBERING_SYSTEMS, type NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
+import { DENTITIONS, NUMBERING_SYSTEMS, type Dentition, type NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
+import { planChartContext } from '@/features/specialties/widgets/teeth/planContext';
+import { groupTextOf } from '@/features/specialties/widgets/teeth/toothGroups';
 import { PLAN_STEPS_MAX, parseToothPlan, planStepKey, planStepOptionOf, planTeethText, summarizePlan, type PlanItemId, type PlanSummary, type ToothPlanData } from '@/features/specialties/widgets/teeth/planModel';
 import { chipKey } from '@/lib/chipAlias';
 import { carryRename, deriveJourney, markKey, pruneMarks, setAddedSteps, setStepTeeth, stagePresets, stepTeethOf, writeJourney, type JourneyView, type StageView, type StepView } from './journey';
@@ -78,7 +80,7 @@ export interface PlanStepSuggestion {
   text: string;
   /** FDI numbers, in chart order. */
   teeth: string[];
-  /** The same teeth in the case's numbering system ("16, 26"). */
+  /** The same teeth as the step's name says them: the words of the group they are ("full mouth"), else the numbers in the case's numbering system ("16, 26"). */
   teethText: string;
   /** The stage it is suggested for (a stage of the case right now) and that stage's name. */
   stageId: string;
@@ -116,8 +118,28 @@ const namedSteps = (view: Pick<JourneyView, 'stages'>, plan: ToothPlanData, tree
   view.stages.flatMap((stage) => stage.steps.map((step) => ({ stage, step, named: new Set(planOptionsNamed(step.text, plan, tree)) })));
 type NamedStep = ReturnType<typeof namedSteps>[number];
 
-/** The wording of a step made from the plan: "Extraction: 16", "Extraction: 44, 45". */
+/** The wording of a step made from the plan: "Extraction: 16", "Extraction: 44, 45", "Crown: full mouth". */
 const stepWording = (name: string, teethText: string): string => `${name}: ${teethText}`;
+
+/** The numbering and the dentition the planning chart shows for the case (the dentition decides which sets of teeth are a group). */
+function chartTeeth(c: Pick<CaseRecord, 'widgets' | 'specialty'>, plan: ToothPlanData, tree: ToothOptionTree, system?: NumberingSystem): { system: NumberingSystem; dentition: Dentition } {
+  const ctx = planChartContext(c.widgets, plan, system ?? 'FDI', c.specialty === 'pedo' ? 'mixed' : 'permanent', tree);
+  return { system: ctx.system, dentition: ctx.dentition };
+}
+
+/**
+ * The teeth of a step as its name says them: the words of the group they are exactly ("full mouth", "upper arch", "upper right", in the step's language), else the
+ * numbers in the case's numbering ("16, 26"). "Other" keeps its notes, so it is always numbers.
+ */
+function stepTeethWording(plan: ToothPlanData, item: string, teeth: readonly string[], how: { system: NumberingSystem; dentition: Dentition; lang: Lang }): string {
+  const group = item === 'other' ? null : groupTextOf(teeth, how.dentition, how.lang, true);
+  return group ?? planTeethText(plan, { item, teeth: [...teeth] }, how.system);
+}
+
+/** The teeth of a step made from the plan as its name says them (see `stepTeethWording`), for the code that builds a suggestion itself (a colleague's step the lead approves). */
+export function planStepTeethText(c: Pick<CaseRecord, 'widgets' | 'specialty'>, plan: ToothPlanData, tree: ToothOptionTree, item: string, teeth: readonly string[], lang: Lang, system?: NumberingSystem): string {
+  return stepTeethWording(plan, item, teeth, { ...chartTeeth(c, plan, tree, system), lang });
+}
 
 /** The records with one added (a record with the same key is replaced in place; a new one goes last). */
 const withRecord = (steps: ToothPlanData['_steps'], key: string, rec: NonNullable<ToothPlanData['_steps']>[string]): NonNullable<ToothPlanData['_steps']> => ({ ...(steps ?? {}), [key]: rec });
@@ -307,6 +329,7 @@ export function planStepItems(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree:
   const planned = summarizePlan(plan, tree).filter((s) => s.root !== 'other');
   if (!planned.length) return [];
   const system: NumberingSystem = storedSystem(c.widgets?.teeth) ?? opts.system ?? 'FDI';
+  const how = { ...chartTeeth(c, plan, tree, system), lang };
   const view = deriveJourney(c, sp, opts.untitled ? { untitled: opts.untitled } : {});
   const dismissed = new Set(plan._stepsDismissed ?? []);
   const specialtyOf = opts.specialtyOf ?? ((id: string) => BUILT_IN_SPECIALTIES[id] ?? sp);
@@ -338,7 +361,7 @@ export function planStepItems(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree:
         root: s.root,
         text: pick(s.path, lang),
         teeth: [...teeth],
-        teethText: planTeethText(plan, { item: s.item, teeth }, system),
+        teethText: stepTeethWording(plan, s.item, teeth, how),
         stageId: at.id,
         stageTitle: at.title,
         sure: true,
@@ -358,7 +381,7 @@ export function planStepItems(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree:
       root: s.root,
       text: pick(s.path, lang),
       teeth: [...missing],
-      teethText: planTeethText(plan, { item: s.item, teeth: missing }, system),
+      teethText: stepTeethWording(plan, s.item, missing, how),
       stageId: match.stage.id,
       stageTitle: match.stage.title,
       sure: match.sure,
@@ -461,9 +484,10 @@ export function restorePlanStep(c: CaseRecord, tree: ToothOptionTree, id: string
  * later gets a step of its own). A step that is done or skipped is closed: left exactly as it is, and forgotten. A step that is gone is forgotten too. Dismissed
  * suggestions whose option or teeth are no longer in the plan are forgotten.
  */
-export function syncPlanSteps(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree: ToothOptionTree = BUILTIN_TREE): CaseRecord {
+export function syncPlanSteps(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree: ToothOptionTree = BUILTIN_TREE, opts: Pick<PlanStepOptions, 'system'> = {}): CaseRecord {
   const plan = parseToothPlan(c.widgets?.[PLAN_KEY], tree);
   if (!plan._steps && !plan._stepsDismissed) return c;
+  const how = chartTeeth(c, plan, tree, storedSystem(c.widgets?.teeth) ?? opts.system);
   const planned = new Map(summarizePlan(plan, tree).map((s) => [s.item, s]));
   const view = deriveJourney(c, sp);
   let next = c;
@@ -484,7 +508,7 @@ export function syncPlanSteps(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree:
     }
     // Some teeth are no longer planned: the step loses exactly those (teeth the dentist added by hand stay).
     const remaining = step.teeth.filter((t) => tracked.includes(t) || !rec.teeth.includes(t));
-    const wording = renamedTo(plan, s!, rec.teeth, tracked, step.text, tagsOf(next, rec.stage));
+    const wording = renamedTo(plan, s!, rec.teeth, tracked, step.text, tagsOf(next, rec.stage), how);
     let text = step.text;
     if (wording) {
       next = withTags(next, rec.stage, tagsOf(next, rec.stage).map((x) => (chipKey(x.text) === chipKey(step.text) ? { ...x, text: wording } : x)));
@@ -512,16 +536,26 @@ export function syncPlanSteps(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree:
 }
 
 /**
- * The new wording of a step that lost teeth, when its wording is still exactly the one the plan gave it (in either language, any numbering of the teeth): the
- * same wording for the teeth that are left. Null when the dentist reworded it, or when the new wording is already another step of the stage.
+ * The new wording of a step that lost teeth, when its wording is still exactly the one the plan gave it (in either language, any numbering of the teeth, or the
+ * words of the group the teeth were: "Crown: full mouth"): the same wording for the teeth that are left (the words of the group they are now, else their numbers).
+ * Null when the dentist reworded it, or when the new wording is already another step of the stage.
  */
-function renamedTo(plan: ToothPlanData, s: Pick<PlanSummary, 'item' | 'path'>, was: readonly string[], now: readonly string[], text: string, tags: readonly Tag[]): string | null {
+function renamedTo(plan: ToothPlanData, s: Pick<PlanSummary, 'item' | 'path'>, was: readonly string[], now: readonly string[], text: string, tags: readonly Tag[], how: { system: NumberingSystem; dentition: Dentition }): string | null {
+  const taken = (fresh: string) => tags.some((x) => chipKey(x.text) === chipKey(fresh));
   for (const lang of ['en', 'ar'] as const) {
+    const name = pick(s.path, lang);
+    // written as numbers, in any numbering system
     for (const system of NUMBERING_SYSTEMS) {
-      const old = stepWording(pick(s.path, lang), planTeethText(plan, { item: s.item, teeth: [...was] }, system));
-      if (old !== text) continue;
-      const fresh = stepWording(pick(s.path, lang), planTeethText(plan, { item: s.item, teeth: [...now] }, system));
-      return tags.some((x) => chipKey(x.text) === chipKey(fresh)) ? null : fresh;
+      if (stepWording(name, planTeethText(plan, { item: s.item, teeth: [...was] }, system)) !== text) continue;
+      const fresh = stepWording(name, stepTeethWording(plan, s.item, now, { system, dentition: how.dentition, lang }));
+      return taken(fresh) ? null : fresh;
+    }
+    // written as the words of a group (the chart may have had another dentition then)
+    for (const dentition of DENTITIONS) {
+      const group = s.item === 'other' ? null : groupTextOf(was, dentition, lang, true);
+      if (!group || stepWording(name, group) !== text) continue;
+      const fresh = stepWording(name, stepTeethWording(plan, s.item, now, { system: how.system, dentition: how.dentition, lang }));
+      return taken(fresh) ? null : fresh;
     }
   }
   return null;

@@ -75,6 +75,17 @@ describe('does the plan answer the problems?', () => {
     expect(cover(c).rows.map((r) => r.text)).toEqual(['Caries · deep: 16']);
   });
 
+  it('an older chip with the old wording is the same problem as its record, not another one under "other problems"', () => {
+    const permanent = ['18', '17', '16', '15', '14', '13', '12', '11', '21', '22', '23', '24', '25', '26', '27', '28', '48', '47', '46', '45', '44', '43', '42', '41', '31', '32', '33', '34', '35', '36', '37', '38'];
+    const written = { wear: { problem: { slot: '1', text: 'Wear: 32 teeth' } } };
+    const c = caseOf('prostho', { teeth: { ...chartOf(Object.fromEntries(permanent.map((f) => [f, ['wear']]))), _auto: written } });
+    c.problem = { '1': [{ text: 'Wear: 32 teeth', hl: false }] };
+    const rows = cover(c).rows;
+    expect(rows.map((r) => r.text)).toEqual(['Wear: full mouth']);
+    expect(rows[0].teeth).toHaveLength(32);
+    expect(rows[0].status).toBe('none');
+  });
+
   it('has no rows for a case without records', () => {
     expect(cover(caseOf('prostho', {}))).toEqual({ rows: [], planned: 0, toPlan: 0 });
   });

@@ -1,0 +1,95 @@
+/**
+ * Teeth that are a GROUP are written with the group's name: "Full mouth", "Upper arch", "Lower arch" or one quarter ("Upper right"), never tooth by tooth.
+ * A set of teeth is a group only when it is EXACTLY what the quick-select buttons and the quarter buttons of the chart select for the chart's dentition
+ * (permanent, primary or mixed), so a near miss (all teeth but one) is a list, and the words always agree with the pop-up's heading. Pure: no UI.
+ *
+ * `scopeTeeth` / `scopeOf` (Full mouth, Upper, Lower) and `quadrantTeeth` are the ONE definition the chart's buttons use (QuickSelect.tsx, MouthChart.tsx).
+ */
+import type { Lang } from '../schema';
+import { DENTITIONS, isUpper, quadrantOf, toothText, type Dentition, type NumberingSystem, type Quadrant } from './numbering';
+import { mouthRows } from './mouthMap';
+
+export type QuickScope = 'whole' | 'upper' | 'lower';
+export const QUICK_SCOPES: readonly QuickScope[] = ['whole', 'upper', 'lower'];
+export const QUADRANTS: readonly Quadrant[] = ['UR', 'UL', 'LR', 'LL'];
+
+/** The teeth a quick-select button stands for, in the rows that are drawn. */
+export function scopeTeeth(rows: readonly (readonly string[])[], scope: QuickScope): string[] {
+  return rows.filter((r) => scope === 'whole' || (scope === 'upper') === isUpper(r[0]!)).flat();
+}
+
+/** The teeth of one quarter of the mouth, in the rows that are drawn. */
+export function quadrantTeeth(rows: readonly (readonly string[])[], q: Quadrant): string[] {
+  return rows.flat().filter((f) => quadrantOf(f) === q);
+}
+
+const sameTeeth = (teeth: readonly string[], selected: ReadonlySet<string>): boolean => teeth.length === selected.size && teeth.every((f) => selected.has(f));
+
+/** Which quick-select button matches the selection exactly (or none). */
+export function scopeOf(rows: readonly (readonly string[])[], selected: ReadonlySet<string>): QuickScope | null {
+  if (!selected.size) return null;
+  return QUICK_SCOPES.find((s) => sameTeeth(scopeTeeth(rows, s), selected)) ?? null;
+}
+
+/** A group of teeth: the whole mouth, one arch, or one quarter. */
+export type ToothGroup = { kind: QuickScope } | { kind: 'quadrant'; quadrant: Quadrant };
+
+/** The group these teeth are EXACTLY (FDI numbers, any order), for the teeth a chart of this dentition draws; null when they are no group. */
+export function toothGroupOf(teeth: Iterable<string>, dentition: Dentition): ToothGroup | null {
+  return groupInRows(mouthRows(dentition), new Set(teeth));
+}
+
+/** The same for the rows a chart draws (the pop-up has the rows, not the dentition). */
+export function groupInRows(rows: readonly (readonly string[])[], set: ReadonlySet<string>): ToothGroup | null {
+  if (!set.size) return null;
+  const scope = scopeOf(rows, set);
+  if (scope) return { kind: scope };
+  const quadrant = QUADRANTS.find((q) => sameTeeth(quadrantTeeth(rows, q), set));
+  return quadrant ? { kind: 'quadrant', quadrant } : null;
+}
+
+/** The words of a group, in sentence case ("Full mouth", "Upper right"). The same words as the chart's buttons (a test keeps them in step). */
+const WORDS: Record<Lang, { whole: string; upper: string; lower: string; UR: string; UL: string; LR: string; LL: string }> = {
+  en: { whole: 'Full mouth', upper: 'Upper arch', lower: 'Lower arch', UR: 'Upper right', UL: 'Upper left', LR: 'Lower right', LL: 'Lower left' },
+  ar: { whole: 'الفم كامل', upper: 'الفك العلوي', lower: 'الفك السفلي', UR: 'العلوي الأيمن', UL: 'العلوي الأيسر', LR: 'السفلي الأيمن', LL: 'السفلي الأيسر' },
+};
+
+/**
+ * What a group is called. `inline` is for the middle of a line ("Bruxism: full mouth"): English starts with a small letter there (Arabic has no case).
+ */
+export function groupWords(group: ToothGroup, lang: Lang, inline = false): string {
+  const w = WORDS[lang][group.kind === 'quadrant' ? group.quadrant : group.kind];
+  return inline && lang === 'en' ? w.charAt(0).toLowerCase() + w.slice(1) : w;
+}
+
+/** The words of the group these teeth are, or null when they are no group. */
+export function groupTextOf(teeth: Iterable<string>, dentition: Dentition, lang: Lang, inline = false): string | null {
+  const g = toothGroupOf(teeth, dentition);
+  return g ? groupWords(g, lang, inline) : null;
+}
+
+/**
+ * The teeth as a dentist reads them: the group's words when they are a group, else the numbers in the case's numbering ("16, 26"). `inline`: see `groupWords`.
+ * The numbered form is exactly what the app wrote before groups, so a list that is no group reads as it always did.
+ */
+export function teethListText(teeth: readonly string[], opts: { system: NumberingSystem; dentition: Dentition; lang: Lang; inline?: boolean }): string {
+  return groupTextOf(teeth, opts.dentition, opts.lang, opts.inline) ?? teeth.map((f) => toothText(f, opts.system)).join(', ');
+}
+
+/** Every wording the group could be written in (both languages, sentence case and inline). */
+export function groupWordings(group: ToothGroup): string[] {
+  return (['en', 'ar'] as const).flatMap((lang) => [...new Set([groupWords(group, lang), groupWords(group, lang, true)])]);
+}
+
+/**
+ * Every wording of the group these teeth are, whatever dentition the chart had when it was written (none when they are no group in any): what a step name, a chip or a
+ * heading written earlier may say instead of the numbers.
+ */
+export function groupWordingsOf(teeth: readonly string[]): string[] {
+  const out = new Set<string>();
+  for (const d of DENTITIONS) {
+    const g = toothGroupOf(teeth, d);
+    if (g) for (const w of groupWordings(g)) out.add(w);
+  }
+  return [...out];
+}

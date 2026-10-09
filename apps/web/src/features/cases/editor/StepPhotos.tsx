@@ -41,7 +41,7 @@ export function StepPhotosRow({ stage }: { stage: StageView }) {
   const byId = useMemo(() => new Map(photos.map((p) => [p.id, p])), [photos]);
   const [adding, setAdding] = useState(false);
   const [teethFor, setTeethFor] = useState<{ key?: string } | null>(null);
-  const { system } = useCaseTeeth(useEditor((s) => s.c));
+  const { system, dentition } = useCaseTeeth(useEditor((s) => s.c));
   if (stage.steps.length === 0) return null;
   // A step is listed when it has photos or teeth; a step with neither only has the two compact buttons of the header.
   const groups = stage.steps.map((step) => ({ step, list: step.photos.flatMap((x) => (byId.has(x.id) ? [{ photo: byId.get(x.id)!, role: x.role }] : [])) })).filter((g) => g.list.length > 0 || g.step.teeth.length > 0);
@@ -68,7 +68,7 @@ export function StepPhotosRow({ stage }: { stage: StageView }) {
                 {list.length > 0 && <span className="shrink-0 font-normal text-ink-3 tnum">{t('journey.photos.count', { count: list.length })}</span>}
               </h4>
               <div className="mb-1.5">
-                <StepTeethLine step={step} system={system} onEdit={() => setTeethFor({ key: step.key })} />
+                <StepTeethLine step={step} system={system} dentition={dentition} onEdit={() => setTeethFor({ key: step.key })} />
               </div>
               <ul className="flex flex-wrap gap-2">
                 {list.map(({ photo, role }) => (

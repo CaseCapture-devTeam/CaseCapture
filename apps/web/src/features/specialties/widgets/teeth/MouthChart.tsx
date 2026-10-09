@@ -29,6 +29,7 @@ import {
   type MouthMapPlace,
 } from './mouthMap';
 import { isUpper, quadrantOf, toothGlyph, type Dentition, type NumberingSystem, type Quadrant } from './numbering';
+import { QUADRANTS, quadrantTeeth as teethOfQuadrant } from './toothGroups';
 import { isGhost, occlusalPrims, type OccPrim } from './occlusalArt';
 import { FADED_OPACITY, FADED_SCREEN, PLAN_SCREEN } from './planArt';
 
@@ -340,7 +341,7 @@ const Tooth = memo(function Tooth(p: ToothProps) {
 // The quadrant buttons
 // ---------------------------------------------------------------------------------------------------------------------------------------------------
 
-const QUADRANT_ORDER: readonly Quadrant[] = ['UR', 'UL', 'LR', 'LL'];
+const QUADRANT_ORDER: readonly Quadrant[] = QUADRANTS;
 /** The cell of the 2 × 2 icon each quadrant fills (the patient's right is on the viewer's left). */
 const QUADRANT_CELL: Record<Quadrant, [number, number]> = { UR: [0, 0], UL: [1, 0], LR: [0, 1], LL: [1, 1] };
 
@@ -594,8 +595,7 @@ export function MouthChart({
 
   // ---- quadrants
   const quadrantTeeth = useMemo(() => {
-    const all = rows.flat();
-    return Object.fromEntries(QUADRANT_ORDER.map((q) => [q, all.filter((f) => quadrantOf(f) === q)])) as Record<Quadrant, string[]>;
+    return Object.fromEntries(QUADRANT_ORDER.map((q) => [q, teethOfQuadrant(rows, q)])) as Record<Quadrant, string[]>;
   }, [rows]);
   const pressedQuadrant = (q: Quadrant): boolean => selected.size > 0 && quadrantTeeth[q].length === selected.size && quadrantTeeth[q].every((f) => selected.has(f));
 

@@ -220,7 +220,7 @@ describe('the tooth pop-up on a mouse screen', () => {
     mount(<Harness />);
     click($('[data-quadrant="LR"]'));
     expect(pressed()).toEqual(['48', '47', '46', '45', '44', '43', '42', '41']);
-    expect(heading()).toBe('8 teeth: 48, 47, 46, 45, 44, 43, 42, 41');
+    expect(heading()).toBe('Lower right'); // a whole quarter is named by its words
     choose('Missing');
     expect(Object.keys(latest!.teeth).sort()).toEqual(['41', '42', '43', '44', '45', '46', '47', '48']);
     expect(Object.values(latest!.teeth).every((x) => x.status.join() === 'missing')).toBe(true);

@@ -20,6 +20,7 @@ import {
 } from './planSteps';
 import { BUILTIN_TREE } from '@/features/specialties/widgets/teeth/builtinTree';
 import { toothJourney } from './toothJourney';
+import { suggestStepTeeth } from './suggestStepTeeth';
 
 const sp = BUILT_IN_SPECIALTIES.ortho!; // three phases: Initial, In progress, Finishing
 const tree = BUILTIN_TREE;
@@ -864,5 +865,89 @@ describe('copies and unknown keys', () => {
     expect(d._steps).toEqual({ rct: { stage: 'p:0', text: 'Root canal', teeth: ['16'] } });
     expect(d._stepsDismissed).toEqual(['a']);
     expect(() => planStepItems(caseOf(bad as unknown as ToothPlanData), sp, tree, 'en')).not.toThrow();
+  });
+});
+
+describe('steps for teeth that are a group are worded by the group, never tooth by tooth', () => {
+  const MOUTH = ['18', '17', '16', '15', '14', '13', '12', '11', '21', '22', '23', '24', '25', '26', '27', '28', '48', '47', '46', '45', '44', '43', '42', '41', '31', '32', '33', '34', '35', '36', '37', '38'];
+  const UPPER = MOUTH.slice(0, 16);
+  const full = () => caseOf(plan([['crown', MOUTH]]));
+  const open = (c: CaseRecord, lang: 'en' | 'ar' = 'en') => planStepItems(c, sp, tree, lang).find((x) => !x.added)!;
+  const retooth = (c: CaseRecord, f: (p: ToothPlanData) => ToothPlanData) => ({ ...c, widgets: { ...c.widgets, teethPlan: f(planOf(c)) } });
+
+  it('words the suggestion and the new step "treatment: full mouth" (or the arch, or the quarter), in the language asked for', () => {
+    expect(open(full()).teethText).toBe('full mouth');
+    expect(open(caseOf(plan([['crown', UPPER]]))).teethText).toBe('upper arch');
+    expect(open(caseOf(plan([['crown', ['18', '17', '16', '15', '14', '13', '12', '11']]]))).teethText).toBe('upper right');
+    expect(open(full(), 'ar').teethText).toBe('الفم كامل');
+    const c = full();
+    const next = applyPlanStep(c, sp, tree, open(c));
+    expect(next.steps['2']).toEqual([tag('Crown: full mouth')]);
+    expect(applyPlanStep(c, sp, tree, open(c, 'ar')).steps['2']).toEqual([tag('تاج: الفم كامل')]);
+  });
+
+  it('keeps every key and every tooth link in FDI numbers: only the name has words', () => {
+    const next = applyPlanStep(full(), sp, tree, open(full()));
+    const [key] = Object.keys(planOf(next)._steps!);
+    expect(key).toMatch(/^crown@\d\d(,\d\d)+$/);
+    expect(planOf(next)._steps![key!]).toMatchObject({ text: 'Crown: full mouth', teeth: expect.arrayContaining(['18', '48']) });
+    expect(stepTeethOf(next.journey, markKey('p:2', 'Crown: full mouth'))).toHaveLength(32);
+  });
+
+  it('teeth that are no group are still listed as numbers, as before', () => {
+    const c = caseOf(plan([['crown', MOUTH.filter((f) => f !== '18')]]));
+    expect(open(c).teethText.split(', ')).toHaveLength(31);
+    expect(open(caseOf(plan([['extraction', ['18', '28']]]))).teethText).toBe('18, 28');
+  });
+
+  it('does not rename a step the plan made earlier with the numbers, nor a ticked one: only NEW steps get the words', () => {
+    const old = `Crown: ${MOUTH.join(', ')}`;
+    const made = applyPlanStep(full(), sp, tree, { ...open(full()), teethText: MOUTH.join(', ') });
+    expect(made.steps['2']).toEqual([tag(old)]);
+    // it still covers its teeth: nothing is suggested again, and the step is shown as added
+    expect(planStepItems(made, sp, tree, 'en').map((x) => [x.added, x.teethText])).toEqual([[true, 'full mouth']]);
+    expect(syncPlanSteps(made, sp, tree)).toBe(made);
+    const ticked = { ...made, journey: cycleMark(made.journey, 'p:2', old, 1) };
+    const shrunk = retooth(ticked, (p) => applyPlanItem(p, ['18'], 'crown', false, tree));
+    expect(syncPlanSteps(shrunk, sp, tree).steps['2']!.map((x) => x.text)).toEqual([old]);
+  });
+
+  it('a tooth planned later still gets a step of its own, and never joins the full-mouth step', () => {
+    const c0 = applyPlanStep(full(), sp, tree, open(full()));
+    const c1 = retooth(c0, (p) => applyPlanItem(p, ['18'], 'crown', false, tree)); // the plan loses a tooth
+    const synced = syncPlanSteps(c1, sp, tree);
+    expect(synced.steps['2']![0]!.text).toMatch(/^Crown: 17, 16, 15/); // no longer a group: its numbers
+    const back = retooth(synced, (p) => applyPlanItem(p, ['18'], 'crown', true, tree));
+    const items = planStepItems(back, sp, tree, 'en');
+    expect(items.map((x) => [x.added, x.teeth])).toEqual([[true, MOUTH.filter((f) => f !== '18').sort((a, b) => MOUTH.indexOf(a) - MOUTH.indexOf(b))], [false, ['18']]]);
+    expect(applyPlanStep(back, sp, tree, items.find((x) => !x.added)!).steps['2']!.map((x) => x.text)).toEqual([expect.stringMatching(/^Crown: 17, 16/), 'Crown: 18']);
+  });
+
+  it('when a step named by words loses teeth its name follows (as "Extraction: 44, 45" became "Extraction: 44"), unless the dentist reworded it', () => {
+    const c0 = applyPlanStep(full(), sp, tree, open(full()));
+    const shrunk = syncPlanSteps(retooth(c0, (p) => applyPlanItem(p, ['18'], 'crown', false, tree)), sp, tree);
+    expect(shrunk.steps['2']![0]!.text).toBe(`Crown: ${MOUTH.slice(1).join(', ')}`);
+    expect(Object.keys(planOf(shrunk)._steps!)).toHaveLength(1);
+    // reworded by hand: the dentist's words stay
+    const mine = { ...c0, steps: { ...c0.steps, '2': [tag('Crown: whole arch work')] } };
+    const kept = syncPlanSteps(retooth(mine, (p) => applyPlanItem(p, ['18'], 'crown', false, tree)), sp, tree);
+    expect(kept.steps['2']!.map((x) => x.text)).toEqual(['Crown: whole arch work']);
+    // a group that shrinks into another group is named by the new group
+    const upper = applyPlanStep(caseOf(plan([['crown', UPPER.concat('36')]])), sp, tree, planStepItems(caseOf(plan([['crown', UPPER.concat('36')]])), sp, tree, 'en')[0]!);
+    const toUpper = syncPlanSteps(retooth(upper, (p) => applyPlanItem(p, ['36'], 'crown', false, tree)), sp, tree);
+    expect(toUpper.steps['2']!.map((x) => x.text)).toEqual(['Crown: upper arch']);
+  });
+
+  it('works in the other language too: an Arabic step "تاج: الفم كامل" follows its teeth', () => {
+    const c0 = applyPlanStep(full(), sp, tree, open(full(), 'ar'));
+    const shrunk = syncPlanSteps(retooth(c0, (p) => applyPlanItem(p, ['18'], 'crown', false, tree)), sp, tree);
+    expect(shrunk.steps['2']![0]!.text).toBe(`تاج: ${MOUTH.slice(1).join(', ')}`);
+  });
+
+  it('the teeth of a step named by words are still read from the plan by option name', () => {
+    const c = full();
+    const widgets = { ...c.widgets, teeth: { formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: {} } };
+    expect(suggestStepTeeth('Crown: full mouth', { specialty: 'ortho', widgets }, tree).sort()).toEqual([...MOUTH].sort());
+    expect(suggestStepTeeth('Wear guard: upper arch', { specialty: 'ortho', widgets }, tree)).toEqual([]);
   });
 });

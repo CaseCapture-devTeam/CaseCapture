@@ -23,6 +23,8 @@ export interface SummaryRow {
   teeth: string[];
   /** The same teeth as text in the chart's numbering system (one each), notes included. */
   chips: string[];
+  /** The teeth are a group (the whole mouth, an arch, a quarter): its words ("Full mouth"). Then they are said in words instead of one chip each. */
+  group?: string;
   /** The team page: some of these teeth wait for the lead's approval. `pill` is "Waiting for the lead", `who` the names (never colour alone: an icon and words). */
   waiting?: { pill: string; who: string };
 }
@@ -88,8 +90,8 @@ export function ChartSummary({ side, heading, rows, marks, rowAttr, listAttr, cl
               </span>
               {/* numbers keep their chart order (left to right) in every language; in Arabic the row still starts under the name, on the right */}
               <span dir="ltr" className={cx('col-start-2 col-end-4 flex min-w-0 flex-wrap gap-1', rtl ? 'justify-end' : 'justify-start')} data-summary-teeth>
-                {r.chips.map((c, i) => (
-                  <span key={`${r.teeth[i]}`} className={cx('rounded-md bg-surface-2 px-1.5 py-0.5 text-[12px] font-semibold tabular-nums text-ink-2', !readOnly && 'transition-colors duration-150 group-hover:bg-surface-3')}>
+                {(r.group ? [r.group] : r.chips).map((c, i) => (
+                  <span key={r.group ?? `${r.teeth[i]}`} className={cx('rounded-md bg-surface-2 px-1.5 py-0.5 text-[12px] font-semibold tabular-nums text-ink-2', !readOnly && 'transition-colors duration-150 group-hover:bg-surface-3')}>
                     {c}
                   </span>
                 ))}
@@ -104,7 +106,7 @@ export function ChartSummary({ side, heading, rows, marks, rowAttr, listAttr, cl
                 <button
                   type="button"
                   onClick={() => onSelect?.(r.teeth)}
-                  aria-label={t('widgets.teeth.summaryRow', { count: r.teeth.length, name, teeth: r.chips.join(sep) }) + (r.waiting ? `. ${r.waiting.who ? `${r.waiting.pill} · ${r.waiting.who}` : r.waiting.pill}` : '')}
+                  aria-label={t('widgets.teeth.summaryRow', { count: r.teeth.length, name, teeth: r.group ?? r.chips.join(sep) }) + (r.waiting ? `. ${r.waiting.who ? `${r.waiting.pill} · ${r.waiting.who}` : r.waiting.pill}` : '')}
                   className={cx(
                     'group grid min-h-11 w-full grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1.5 px-3 py-2.5 text-start',
                     'transition-colors duration-150 hover:bg-surface-2 active:bg-surface-3',

@@ -15,6 +15,7 @@ import { hostBadge, rowWaiting, type ChartHost } from '@/features/specialties/wi
 import { recordedTeeth, summarize, teethChips } from '@/features/specialties/widgets/teeth/model';
 import { planChartContext } from '@/features/specialties/widgets/teeth/planContext';
 import { planTeethChips, summarizePlan } from '@/features/specialties/widgets/teeth/planModel';
+import { groupTextOf } from '@/features/specialties/widgets/teeth/toothGroups';
 import { Calm } from './Calm';
 import { CHART_LIMITS, type ChartSide } from '../charts/types';
 import { WaitingList } from './BatchLines';
@@ -80,7 +81,9 @@ function ReadMouth({ widgets, specialtyId, team, side }: MouthRecordsProps) {
     () =>
       found.map((x) => {
         const waiting = rowWaiting(hostF, x.status, x.teeth);
-        return { id: x.status, ...splitName(tree.findings, findings.labels, x.status, lang), teeth: x.teeth, chips: teethChips(findings, x), ...(waiting ? { waiting } : {}) };
+        // a whole mouth, an arch or a quarter is said by its name, not tooth by tooth (the same as the editor's chart)
+        const group = x.status === 'other' ? null : groupTextOf(x.teeth, findings.dentition, lang);
+        return { id: x.status, ...splitName(tree.findings, findings.labels, x.status, lang), teeth: x.teeth, chips: teethChips(findings, x), ...(group ? { group } : {}), ...(waiting ? { waiting } : {}) };
       }),
     [found, tree, findings, lang, hostF],
   );
@@ -89,9 +92,10 @@ function ReadMouth({ widgets, specialtyId, team, side }: MouthRecordsProps) {
     () =>
       planned.map((x) => {
         const waiting = rowWaiting(hostP, x.item, x.teeth);
-        return { id: x.item, ...splitName(tree.plan, plan.labels, x.item, lang), teeth: x.teeth, chips: planTeethChips(plan, x, ctx.system), ...(waiting ? { waiting } : {}) };
+        const group = x.item === 'other' ? null : groupTextOf(x.teeth, ctx.dentition, lang);
+        return { id: x.item, ...splitName(tree.plan, plan.labels, x.item, lang), teeth: x.teeth, chips: planTeethChips(plan, x, ctx.system), ...(group ? { group } : {}), ...(waiting ? { waiting } : {}) };
       }),
-    [planned, tree, plan, ctx.system, lang, hostP],
+    [planned, tree, plan, ctx.system, ctx.dentition, lang, hostP],
   );
   const findingMarks = useMemo<MarkContext>(() => ({ tree, labels: findings.labels }), [tree, findings.labels]);
   const planMarks = useMemo<MarkContext>(() => ({ tree, labels: plan.labels }), [tree, plan.labels]);
@@ -102,7 +106,7 @@ function ReadMouth({ widgets, specialtyId, team, side }: MouthRecordsProps) {
   if (!showFindings && !showPlan) return null;
 
   const words = (title: string, rows: readonly SummaryRow[], waiting: ChartHost['waiting']) => {
-    const base = `${title}: ${rows.map((r) => `${r.sub ? `${r.root} · ${r.sub}` : r.root}: ${r.chips.join(sep)}`).join('. ')}`;
+    const base = `${title}: ${rows.map((r) => `${r.sub ? `${r.root} · ${r.sub}` : r.root}: ${r.group ?? r.chips.join(sep)}`).join('. ')}`;
     const lines = Object.values(waiting ?? {}).map((w) => w.line);
     return lines.length ? `${base}. ${tc.words.waitingTitle}: ${lines.join('. ')}` : base;
   };

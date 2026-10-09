@@ -377,7 +377,7 @@ const en = {
       dentition: 'Dentition', dentitions: { permanent: 'Permanent', primary: 'Primary', mixed: 'Mixed' },
       dentitionBlocked: 'Some of the teeth that would be hidden have findings. Clear them first.',
       quadrant: { group: 'Select a quarter of the mouth', UR: 'Upper right', UL: 'Upper left', LR: 'Lower right', LL: 'Lower left' },
-      quick: { group: 'Select teeth', whole: 'Whole mouth', upper: 'Upper', lower: 'Lower', clear: 'Clear' },
+      quick: { group: 'Select teeth', whole: 'Full mouth', upper: 'Upper', lower: 'Lower', clear: 'Clear' },
       // The panel under the chart: its heading says what is selected; the story block tells where one tooth stands.
       panel: { one: 'Tooth {{n}} · {{name}}', many_one: '{{count}} tooth:', many_other: '{{count}} teeth:', more: '… +{{count}}' },
       // The pop-up that opens when a tooth is tapped (a popover where the page has two columns, a bottom sheet on phones and tablets).

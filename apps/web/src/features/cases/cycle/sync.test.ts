@@ -142,6 +142,82 @@ describe('writing the diagnosis from the tooth chart', () => {
   });
 });
 
+describe('teeth that are a group: the older tooth-by-tooth line is replaced, not doubled', () => {
+  const PERMANENT = ['18', '17', '16', '15', '14', '13', '12', '11', '21', '22', '23', '24', '25', '26', '27', '28', '48', '47', '46', '45', '44', '43', '42', '41', '31', '32', '33', '34', '35', '36', '37', '38'];
+  const missingOn = (teeth: string[]) => teethChart(Object.fromEntries(teeth.map((f) => [f, ['missing']])));
+  /** A case as the older version left it: the chip, the key finding and the memory all say the old words. */
+  const olderCase = (old: string, patch: { star?: 'on'; hl?: boolean; flag?: boolean } = {}) => {
+    openCase('prostho');
+    useEditor.setState((s) => ({
+      c: {
+        ...s.c!,
+        problem: { '0': [{ text: old, hl: !!patch.hl }] },
+        findings: [{ text: old, flag: !!patch.flag }],
+        widgets: { teeth: { ...missingOn(PERMANENT), _auto: { missing: { problem: { slot: '0', text: old }, finding: { text: old }, ...(patch.star ? { key: patch.star } : {}) } } } },
+      },
+    }));
+  };
+  const again = (teeth: string[]) => writeTool('teeth', { ...(current().widgets.teeth as object), ...missingOn(teeth) });
+
+  it('writes a new full mouth in words', () => {
+    openCase('prostho');
+    writeTool('teeth', missingOn(PERMANENT));
+    expect(problemTexts(current())).toEqual({ '0': ['Missing: full mouth'] });
+    expect(findingTexts(current())).toEqual(['Missing: full mouth']);
+  });
+
+  it('opening an older case writes nothing: its line keeps the old words until the records are written again', () => {
+    olderCase('Missing teeth: 32');
+    expect(problemTexts(current())).toEqual({ '0': ['Missing teeth: 32'] });
+    expect(findingTexts(current())).toEqual(['Missing teeth: 32']);
+  });
+
+  it('the next write for that record REPLACES the old line (chip and key finding) in place: one line, its highlight and flag kept, never treated as deleted', () => {
+    olderCase('Missing teeth: 32', { hl: true, flag: true });
+    again(PERMANENT);
+    const c = current();
+    expect(problemTexts(c)).toEqual({ '0': ['Missing: full mouth'] });
+    expect(c.problem['0'][0].hl).toBe(true);
+    expect(c.findings).toEqual([{ text: 'Missing: full mouth', flag: true }]);
+    const e = memory().missing!;
+    expect(e).toEqual({ problem: { slot: '0', text: 'Missing: full mouth' }, finding: { text: 'Missing: full mouth' } });
+    expect(e.off).toBeUndefined();
+  });
+
+  it('keeps the star the dentist put on it (his own word survives the new wording)', () => {
+    olderCase('Missing teeth: 32', { star: 'on' });
+    again(PERMANENT);
+    expect(findingTexts(current())).toEqual(['Missing: full mouth']);
+    expect(memory().missing).toMatchObject({ key: 'on', problem: { text: 'Missing: full mouth' }, finding: { text: 'Missing: full mouth' } });
+  });
+
+  it('a write about ANOTHER record also brings the older line up to date, from the long tooth-by-tooth form too', () => {
+    olderCase(`Missing: ${PERMANENT.join(', ')}`);
+    writeTool('teeth', { ...(current().widgets.teeth as object), teeth: Object.fromEntries(PERMANENT.map((f) => [f, { status: f === '36' ? ['missing', 'caries'] : ['missing'] }])) });
+    const c = current();
+    expect(c.problem['0'].map((t) => t.text)).toEqual(['Missing: full mouth']);
+    expect(c.problem['2'].map((t) => t.text)).toEqual(['Caries: 36']);
+    expect(c.findings.filter((f) => f.text.startsWith('Missing'))).toEqual([{ text: 'Missing: full mouth', flag: false }]);
+  });
+
+  it('a line the dentist edited by hand is still his: it is not replaced and not written a second time', () => {
+    olderCase('Missing teeth: 32');
+    editProblem('0', () => ['No teeth at all']);
+    again(PERMANENT);
+    expect(problemTexts(current())).toEqual({ '0': ['No teeth at all'] });
+    expect(memory().missing!.off).toBe(true);
+  });
+
+  it('goes back to the count and then to numbers when the teeth stop being a group', () => {
+    openCase('prostho');
+    writeTool('teeth', missingOn(PERMANENT));
+    again(PERMANENT.filter((f) => f !== '18'));
+    expect(problemTexts(current())).toEqual({ '0': ['Missing teeth: 31'] });
+    writeTool('teeth', missingOn(['18', '17']));
+    expect(problemTexts(current())).toEqual({ '0': ['Missing: 18, 17'] });
+  });
+});
+
 describe('the cap of five key findings chosen by the rules', () => {
   beforeEach(() => void openCase('prostho'));
   const SIX = { '11': ['pulp.necrosis'], '12': ['fractured.verticalRoot'], '13': ['implant.failing'], '14': ['mobile.grade3'], '15': ['trauma.avulsion'], '16': ['caries.deep'] };

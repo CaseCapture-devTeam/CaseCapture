@@ -30,15 +30,15 @@ export interface ChipValue {
 export type ChipStatus = 'planned' | 'done' | 'skipped';
 
 /**
- * A small "…" menu at the end of every picked row (rows only): Edit, the caller's own items, Move up, Move down and Remove. It is how a row is changed where the row itself
+ * A small "…" menu at the end of every picked row (rows only): Edit, the caller's own items, Move up, Move down (only when the caller gives their words; rows that can be dragged do without) and Remove. It is how a row is changed where the row itself
  * is mostly a tap target (the Track chapter's tick), so nothing there is a slip away from deleting. The words are the caller's, in the app language.
  */
 export interface RowMenu {
   /** The accessible name of a row's "…" button, e.g. "More for Crown". */
   label: (v: ChipValue) => string;
   edit: string;
-  up: string;
-  down: string;
+  up?: string;
+  down?: string;
   remove: string;
   /** More items, between Edit and Move up. */
   extra?: (v: ChipValue, i: number) => MenuItem[];
@@ -87,6 +87,8 @@ interface Props {
   rowMenu?: RowMenu;
   /** Picked chips can be dragged (mouse) or long-pressed and dragged (touch) to change their order; Alt+Arrow also moves one. */
   reorderable?: boolean;
+  /** The line under a list that can be put in order, in the caller's own words ("Hold a step and drag it…"); without it the usual one about chips. */
+  reorderHint?: string;
   /** Each picked chip gets a pencil button that turns it into a text field. */
   editable?: boolean;
   /**
@@ -98,7 +100,7 @@ interface Props {
   onStatus?: (text: string) => void;
 }
 
-export function ChipInput({ field, presets, values, onChange, highlightable, onToggle, isOn, toggleLabel, suggest, context, placeholder, label, visible = 10, renderChipExtra, chipAction, chipTone, rows: asRows, noRemove, rowMenu, reorderable, editable, statusOf, onStatus }: Props) {
+export function ChipInput({ field, presets, values, onChange, highlightable, onToggle, isOn, toggleLabel, suggest, context, placeholder, label, visible = 10, renderChipExtra, chipAction, chipTone, rows: asRows, noRemove, rowMenu, reorderable, reorderHint, editable, statusOf, onStatus }: Props) {
   const { t, i18n } = useTranslation();
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
@@ -227,8 +229,8 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
       ? [
           { label: rowMenu.edit, icon: <Pencil aria-hidden />, onSelect: () => startEdit(i) },
           ...(rowMenu.extra?.(v, i) ?? []),
-          { label: rowMenu.up, icon: <ArrowUp aria-hidden />, onSelect: () => shift(i, -1), disabled: i === 0 },
-          { label: rowMenu.down, icon: <ArrowDown aria-hidden />, onSelect: () => shift(i, 1), disabled: i === values.length - 1 },
+          ...(rowMenu.up ? [{ label: rowMenu.up, icon: <ArrowUp aria-hidden />, onSelect: () => shift(i, -1), disabled: i === 0 }] : []),
+          ...(rowMenu.down ? [{ label: rowMenu.down, icon: <ArrowDown aria-hidden />, onSelect: () => shift(i, 1), disabled: i === values.length - 1 }] : []),
           { label: rowMenu.remove, icon: <Trash2 aria-hidden />, onSelect: () => removeFromMenu(i), danger: true, separatorBefore: true },
         ]
       : [];
@@ -497,7 +499,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
                     </>
                   )}
                 </span>
-                {lifted && <span aria-hidden className="pointer-events-none absolute inset-0 rounded-full border-2 border-dashed border-accent/50" />}
+                {lifted && <span aria-hidden className={cx('pointer-events-none absolute inset-0 border-2 border-dashed border-accent/50', asRows ? 'rounded-xl' : 'rounded-full')} />}
               </li>
             );
           })}
@@ -508,7 +510,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
           {t('chips.duplicate')}
         </p>
       )}
-      {reorderable && values.length >= 2 && !editing && <p className="text-[12px] text-ink-3">{t('chips.reorderHint')}</p>}
+      {reorderable && values.length >= 2 && !editing && <p className="text-[12px] text-ink-3">{reorderHint ?? t('chips.reorderHint')}</p>}
       <div className="sr-only" aria-live="polite">
         {announce}
       </div>

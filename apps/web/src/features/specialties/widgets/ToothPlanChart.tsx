@@ -1,13 +1,13 @@
 /**
  * The planned-treatment tooth chart (`teethPlan`), inside the Treatment plan step: the same mouth seen from above as the findings chart, with
  * today's findings faded underneath and the plan drawn on top. Tap a tooth and a pop-up opens at once with the treatments to plan (see
- * teeth/ToothPopup.tsx); Shift / Ctrl + click, "Add more teeth", a drag, the quarter buttons and Whole mouth / Upper / Lower select several.
+ * teeth/ToothPopup.tsx); Shift / Ctrl + click, "Add more teeth", a drag, the quarter buttons and Full mouth / Upper / Lower select several.
  *
  * Numbering and dentition are not stored here: they follow the tooth chart of the same case (or the dentist's saved numbering
  * preference when the case has none). Every change goes into the case through `commitPlanChart`, which also keeps the plan chips
  * this chart added to the Treatment plan in step with it, in one undoable update (see teeth/planSuggest.ts).
  */
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Copy } from 'lucide-react';
 import { ancestorsOf, pathLabel, rootOf, segmentLabel } from '@casecapture/shared';
@@ -22,6 +22,8 @@ import { type ChartPanelProps } from './teeth/ChartPanel';
 import { toothJourney } from '@/features/cases/toothJourney';
 import { useJourneyView } from '@/features/cases/useJourneyView';
 import { QuickSelect, scopeOf } from './teeth/QuickSelect';
+import { groupTextOf } from './teeth/toothGroups';
+import { focusAskingRow, usePlanChartAsk } from './teeth/planChartAsk';
 import { MouthChart, OcclusalSwatch } from './teeth/MouthChart';
 import { ToothPopup } from './teeth/ToothPopup';
 import { ChartSummary, splitName, type SummaryRow } from './teeth/ChartSummary';
@@ -89,6 +91,58 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
   const editorWaiting = useEditorWaiting('plan', plan, tree);
   const marked = useMemo(() => host ?? (editorWaiting ? { waiting: editorWaiting } : undefined), [host, editorWaiting]);
   const sel = ui.sel;
+
+  // A button elsewhere on the page ("Choose a treatment" of a problem, its tooth badge) asks for the pop-up on its teeth (see teeth/planChartAsk.ts). Only the chart of the
+  // case editor takes the request; a request made while the chart was folded away or still loading waits until it is here.
+  const asked = usePlanChartAsk((a) => a.pending);
+  /** The problem row whose button opened the pop-up: the keyboard goes back to it when the pop-up closes. Any tap in the chart itself ends that. */
+  const askedBy = useRef<string | null>(null);
+  const { select: openOn, onPick: pickTooth, onRange: rangeTeeth, focusTooth, sheet } = ui;
+  useEffect(() => {
+    if (host || !asked) return;
+    usePlanChartAsk.getState().take(asked.id);
+    // the page scrolls only when the mouth is (mostly) out of view and there is no sheet to cover it; never for someone who asked for less motion
+    const box = mapBox.current;
+    if (!sheet && box?.scrollIntoView) {
+      const r = box.getBoundingClientRect();
+      const vh = window.innerHeight;
+      const seen = Math.min(r.bottom, vh) - Math.max(r.top, 0);
+      if (seen < Math.min(r.height, vh) * 0.8) {
+        const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+        box.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+      }
+    }
+    askedBy.current = asked.rowId ?? null;
+    openOn([...asked.teeth], { keyboard: asked.keyboard });
+  }, [asked, host, openOn, sheet]);
+  const selectTeeth = useCallback(
+    (teeth: string[]) => {
+      askedBy.current = null;
+      openOn(teeth);
+    },
+    [openOn],
+  );
+  const onPick = useCallback(
+    (...args: Parameters<typeof pickTooth>) => {
+      askedBy.current = null;
+      pickTooth(...args);
+    },
+    [pickTooth],
+  );
+  const onRange = useCallback(
+    (fdis: string[]) => {
+      askedBy.current = null;
+      rangeTeeth(fdis);
+    },
+    [rangeTeeth],
+  );
+  /** The pop-up closed: the keyboard goes back to the button that asked for it (or the tooth badge of that problem once its button is gone), else to the last tapped tooth. */
+  const returnFocus = useCallback(() => {
+    const row = askedBy.current;
+    askedBy.current = null;
+    if (row && focusAskingRow(row)) return;
+    focusTooth();
+  }, [focusTooth]);
   /** The treatment planned last in this session (not kept): the pop-up offers it as "Same as last". */
   const [lastApplied, setLastApplied] = useState<string | null>(null);
 
@@ -183,10 +237,14 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
   const summaryRows = useMemo<SummaryRow[]>(
     () =>
       summary.map((x) => {
+        const group = (teeth: readonly string[]) => {
+          const words = groupTextOf(teeth, dentition, lang);
+          return words ? { group: words } : {};
+        };
         const waiting = rowWaiting(host, x.item, x.teeth);
-        return { id: x.item, ...splitName(tree.plan, plan.labels, x.item, lang), teeth: x.teeth, chips: planTeethChips(plan, x, system), ...(waiting ? { waiting } : {}) };
+        return { id: x.item, ...splitName(tree.plan, plan.labels, x.item, lang), teeth: x.teeth, chips: planTeethChips(plan, x, system), ...(x.item === 'other' ? {} : group(x.teeth)), ...(waiting ? { waiting } : {}) };
       }),
-    [summary, tree, plan, system, lang, host?.waiting, host?.words], // eslint-disable-line react-hooks/exhaustive-deps
+    [summary, tree, plan, system, lang, dentition, host?.waiting, host?.words], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const planMarks = useMemo<MarkContext>(() => ({ tree, labels: plan.labels }), [tree, plan.labels]);
   const findingMarks = useMemo<MarkContext>(() => ({ tree, labels: findings?.labels }), [tree, findings?.labels]);
@@ -239,7 +297,7 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
                 <Segmented size="sm" value={dentition} onChange={setOwnDentition} options={DENTITIONS.map((d) => ({ value: d, label: t(`toothPlan.dentitions.${d}`) }))} />
               </div>
             )}
-            <QuickSelect rows={rows} selected={sel.selected} onSelect={ui.select} onClear={ui.clear} />
+            <QuickSelect rows={rows} selected={sel.selected} onSelect={selectTeeth} onClear={ui.clear} />
           </div>
           {toCopy.length > 0 && !host && (
             <div>
@@ -277,10 +335,10 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
             badgeOf={hostBadge(marked, badgeOf)}
             selected={sel.selected}
             label={toothLabel}
-            onPick={ui.onPick}
+            onPick={onPick}
             onExtend={sel.extend}
-            onRange={ui.onRange}
-            quadrants={{ onSelect: ui.select }}
+            onRange={onRange}
+            quadrants={{ onSelect: selectTeeth }}
             groupLabels={{ upper: t('widgets.teeth.upperTeeth'), lower: t('widgets.teeth.lowerTeeth') }}
           />
         </div>
@@ -314,7 +372,7 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
           onGo={ui.go}
           onAddMore={ui.startAdding}
           onDoneAdding={ui.doneAdding}
-          returnFocus={ui.focusTooth}
+          returnFocus={returnFocus}
         />
 
         {/* summary: one row per planned treatment; a row selects its teeth and opens the pop-up */}
@@ -329,7 +387,7 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
               listAttr="data-plan-summary"
               clearLabel={t('toothPlan.clearChart')}
               onClear={host ? undefined : clearAll}
-              onSelect={ui.select}
+              onSelect={selectTeeth}
             />
           </div>
         )}

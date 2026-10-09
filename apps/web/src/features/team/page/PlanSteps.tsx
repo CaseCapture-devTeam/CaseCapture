@@ -3,34 +3,50 @@ import { useTranslation } from 'react-i18next';
 import { Lightbulb } from 'lucide-react';
 import { useAccountPref } from '@/features/prefs/accountPref';
 import type { StageView } from '@/features/cases/journey';
-import { NUMBERING_SYSTEMS, toothText, type NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
+import { NUMBERING_SYSTEMS, toothText, type Dentition, type NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
+import { groupTextOf, groupWordingsOf } from '@/features/specialties/widgets/teeth/toothGroups';
 import { planChartContext } from '@/features/specialties/widgets/teeth/planContext';
 import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
 import { Button, Card } from '@/ui/primitives';
 import type { PageData } from './ctx';
 
-/** The teeth a step is about, as the small badge after it ("16", "16, 26", "16, 26, 36 ..."), in the numbering the case's charts use. Digits never mirror. */
-function TeethBadge({ teeth, system }: { teeth: readonly string[]; system: NumberingSystem }) {
-  if (teeth.length === 0) return null;
-  const shown = teeth.slice(0, 3).map((f) => toothText(f, system)).join(', ') + (teeth.length > 3 ? ' …' : '');
-  return (
-    <span data-step-badge dir="ltr" className="inline-flex shrink-0 items-center rounded-md bg-surface-2 px-1.5 py-0.5 text-[12px] font-semibold tabular-nums text-ink-2">
-      {shown}
-    </span>
-  );
+/** The numbering and the dentition of the case: what its planning chart draws, else the viewer's saved numbering (the editor reads them the same way). */
+export interface CaseTeeth {
+  system: NumberingSystem;
+  dentition: Dentition;
+}
+export function useCaseTeeth(data: PageData): CaseTeeth {
+  const [pref] = useAccountPref('toothNumbering');
+  const { chainBody } = data;
+  const ctx = planChartContext(chainBody.widgets, parseToothPlan(chainBody.widgets?.teethPlan), pref && NUMBERING_SYSTEMS.includes(pref) ? pref : 'FDI', chainBody.specialty === 'pedo' ? 'mixed' : 'permanent');
+  return { system: ctx.system, dentition: ctx.dentition };
 }
 
 /** "16, 26" in the given numbering. */
 export const teethLine = (fdis: readonly string[], system: NumberingSystem): string => fdis.map((f) => toothText(f, system)).join(', ');
 
-/** Does the step's name already say its teeth (a step made from the plan is called "Extraction: 16")? Then they need not be said again next to it. */
-export const nameSaysTeeth = (text: string, fdis: readonly string[], system: NumberingSystem): boolean => text.toLowerCase().includes(teethLine(fdis, system).toLowerCase());
+/** The teeth of a step in a few words: the group they are ("Full mouth", "Upper arch"), else the numbers ("16, 26"). `group` tells which, so numbers keep their left-to-right order. */
+export function teethWords(fdis: readonly string[], opts: CaseTeeth & { lang: 'en' | 'ar' }): { text: string; group: boolean } {
+  const group = groupTextOf(fdis, opts.dentition, opts.lang);
+  return group ? { text: group, group: true } : { text: teethLine(fdis, opts.system), group: false };
+}
 
-/** The tooth numbering of the case: its charts say, else the viewer's saved preference. */
-export function useCaseNumbering(data: PageData): NumberingSystem {
-  const [pref] = useAccountPref('toothNumbering');
-  const { chainBody } = data;
-  return planChartContext(chainBody.widgets, parseToothPlan(chainBody.widgets?.teethPlan), pref && NUMBERING_SYSTEMS.includes(pref) ? pref : 'FDI').system;
+/** Does the step's name already say its teeth (a step made from the plan is called "Extraction: 16", or "Crown: full mouth")? Then they need not be said again next to it. */
+export const nameSaysTeeth = (text: string, fdis: readonly string[], system: NumberingSystem): boolean => {
+  const name = text.toLowerCase();
+  return name.includes(teethLine(fdis, system).toLowerCase()) || groupWordingsOf(fdis).some((w) => name.includes(w.toLowerCase()));
+};
+
+/** The teeth a step is about, as the small badge after it: the group's words, else the first three numbers ("16, 26, 36 ..."). Numbers never mirror. */
+function TeethBadge({ teeth, tt, lang }: { teeth: readonly string[]; tt: CaseTeeth; lang: 'en' | 'ar' }) {
+  if (teeth.length === 0) return null;
+  const group = groupTextOf(teeth, tt.dentition, lang);
+  const shown = group ?? teeth.slice(0, 3).map((f) => toothText(f, tt.system)).join(', ') + (teeth.length > 3 ? ' …' : '');
+  return (
+    <span data-step-badge {...(group ? {} : { dir: 'ltr' })} title={group ? teethLine(teeth, tt.system) : undefined} className="inline-flex shrink-0 items-center rounded-md bg-surface-2 px-1.5 py-0.5 text-[12px] font-semibold tabular-nums text-ink-2">
+      {shown}
+    </span>
+  );
 }
 
 /**
@@ -40,8 +56,8 @@ export function useCaseNumbering(data: PageData): NumberingSystem {
 export function PlanSteps({ data }: { data: PageData }) {
   const { t } = useTranslation();
   const titleId = useId();
-  const { view, actions } = data;
-  const system = useCaseNumbering(data);
+  const { view, actions, lang } = data;
+  const tt = useCaseTeeth(data);
   return (
     <Card as="section" aria-labelledby={titleId} data-testid="plan-steps" className="flex flex-col gap-4 p-4 sm:p-5">
       <div>
@@ -52,14 +68,14 @@ export function PlanSteps({ data }: { data: PageData }) {
       </div>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] items-start gap-4">
         {view.journey.stages.map((stage, i) => (
-          <StageColumn key={stage.id} stage={stage} index={i} system={system} canSuggest={view.canPropose} onSuggest={() => actions.suggest(stage)} />
+          <StageColumn key={stage.id} stage={stage} index={i} tt={tt} lang={lang} canSuggest={view.canPropose} onSuggest={() => actions.suggest(stage)} />
         ))}
       </div>
     </Card>
   );
 }
 
-function StageColumn({ stage, index, system, canSuggest, onSuggest }: { stage: StageView; index: number; system: NumberingSystem; canSuggest: boolean; onSuggest: () => void }) {
+function StageColumn({ stage, index, tt, lang, canSuggest, onSuggest }: { stage: StageView; index: number; tt: CaseTeeth; lang: 'en' | 'ar'; canSuggest: boolean; onSuggest: () => void }) {
   const { t } = useTranslation();
   const headingId = useId();
   return (
@@ -85,7 +101,7 @@ function StageColumn({ stage, index, system, canSuggest, onSuggest }: { stage: S
                 {i + 1}
               </span>
               <span className="min-w-0 flex-1 break-words text-[14px] text-ink">{s.text}</span>
-              <TeethBadge teeth={s.teeth} system={system} />
+              <TeethBadge teeth={s.teeth} tt={tt} lang={lang} />
             </li>
           ))}
         </ol>

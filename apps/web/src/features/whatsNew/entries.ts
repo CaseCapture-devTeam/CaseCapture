@@ -36,6 +36,31 @@ export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
     teamsOnly: true,
   },
   {
+    id: 'track-drag-steps',
+    month: '2026-10',
+    en: 'Track: hold a step and drag it to change the order, the same way as in Plan.',
+    ar: 'المتابعة: اضغط مطولًا على الخطوة واسحبها لتغيير ترتيبها، كما في الخطة تمامًا.',
+  },
+  {
+    id: 'team-page-from-menu',
+    month: '2026-10',
+    en: 'Open the team page of a case, or share it with colleagues, from its three-dots menu in the list and in the case.',
+    ar: 'افتح صفحة فريق الحالة أو شاركها مع الزملاء من قائمة النقاط الثلاث في قائمة الحالات وداخل الحالة.',
+    teamsOnly: true,
+  },
+  {
+    id: 'choose-treatment-opens-popup',
+    month: '2026-10',
+    en: 'Choose a treatment opens the treatment pop-up on the teeth of the problem. Tap the teeth badge to change a plan.',
+    ar: 'زر «اختر علاجاً» يفتح نافذة العلاج على أسنان المشكلة، ولمس شارة الأسنان يتيح تغيير الخطة.',
+  },
+  {
+    id: 'full-mouth-by-name',
+    month: '2026-10',
+    en: 'A full mouth, an arch or a quarter is written by its name (“Full mouth”), not tooth by tooth.',
+    ar: 'يُكتب الفم كاملًا أو الفك أو الربع باسمه («الفم كامل») بدل ذكر الأسنان واحدًا واحدًا.',
+  },
+  {
     id: 'in-progress-real',
     month: '2026-10',
     en: 'A tooth shows as in progress only after one of its steps is ticked, not just because its step is next.',

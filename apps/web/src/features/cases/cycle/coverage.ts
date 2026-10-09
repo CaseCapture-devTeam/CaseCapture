@@ -71,6 +71,9 @@ export function coverageOf(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, 
   for (const it of items) {
     if (!isToothItem(it)) continue;
     toothTexts.push(it.text);
+    // the chip this record wrote earlier may still carry older words ("Bruxism: 32 teeth" before "Bruxism: full mouth"): it is the same problem, not another one
+    const written = memory[it.id]?.problem?.text;
+    if (written) toothTexts.push(written);
     if (memory[it.id]?.off) continue;
     const planned = it.teeth.filter((f) => (plan.teeth[f]?.plan.length ?? 0) > 0);
     const unplanned = it.teeth.filter((f) => !planned.includes(f));

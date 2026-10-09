@@ -5,6 +5,7 @@ import { useEditor, useSpecialties } from '@/app/stores';
 import { ensureTools, toolsLoaded } from '@/features/specialties/widgets/registry';
 import { widgetEditor } from '@/features/specialties/widgets/editors';
 import { toolIdsForStep } from '@/features/specialties/widgets/effective';
+import { usePlanChartAsk } from '@/features/specialties/widgets/teeth/planChartAsk';
 import { hasPlanData } from '@/features/specialties/widgets/teeth/planModel';
 import { Button, Card } from '@/ui/primitives';
 
@@ -28,6 +29,11 @@ export function PlanChartCard() {
   const filled = hasPlanData(value);
   const [open, setOpen] = useState(filled);
   const visible = open || filled;
+  // a problem asked for the pop-up on its teeth while the chart is folded away: unfold it (the chart takes the request as soon as it is drawn)
+  const asked = usePlanChartAsk((a) => a.pending);
+  useEffect(() => {
+    if (asked) setOpen(true);
+  }, [asked]);
 
   // The tool's code is loaded when it is needed (it is part of the case's tools, but a template can add it while the case is open).
   const [, setLoaded] = useState(0);

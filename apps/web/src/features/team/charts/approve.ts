@@ -1,10 +1,10 @@
 import { rootOf, type ToothOptionTree } from '@casecapture/shared';
 import type { CaseRecord } from '@/domain/types';
-import { applyPlanStep, planStepSuggestionId, syncPlanSteps, writePlanStepCase, type PlanStepSuggestion } from '@/features/cases/planSteps';
+import { applyPlanStep, planStepSuggestionId, planStepTeethText, syncPlanSteps, writePlanStepCase, type PlanStepSuggestion } from '@/features/cases/planSteps';
 import type { Specialty } from '@/features/specialties/catalog';
 import { BUILTIN_TREE } from '@/features/specialties/widgets/teeth/builtinTree';
 import { parseToothChart, storedSystem } from '@/features/specialties/widgets/teeth/model';
-import { toothText, type NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
+import type { NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
 import { planChartContext } from '@/features/specialties/widgets/teeth/planContext';
 import { parseToothPlan, summarizePlan } from '@/features/specialties/widgets/teeth/planModel';
 import { planSuggestions, pruneDismissed, syncAppliedChips } from '@/features/specialties/widgets/teeth/planSuggest';
@@ -64,7 +64,7 @@ export function approveChartBatch(c: CaseRecord, batch: AnsweredBatch, ctx: Char
     const synced = syncAppliedChips(d, plan, sync);
     const pruned = pruneDismissed(synced, planSuggestions(synced, system, sync.lang, d.specialty, tree));
     d.widgets = { ...(d.widgets ?? {}), [CHART_WIDGET.plan]: pruned };
-    writePlanStepCase(d, syncPlanSteps(d, ctx.sp, tree));
+    writePlanStepCase(d, syncPlanSteps(d, ctx.sp, tree, { system }));
     d = addSteps(d, batch, ctx, tree, system);
   }
   d = recordAnswer(removePending(d, batch.chartId), batch.side, batch.chartId, 'a');
@@ -80,7 +80,8 @@ function addSteps(c: CaseRecord, batch: AnsweredBatch, ctx: ChartApplyContext, t
   if (!batch.stageId || !batch.steps?.length) return c;
   let next = c;
   for (const step of batch.steps) {
-    const planned = summarizePlan(parseToothPlan(next.widgets?.[CHART_WIDGET.plan], tree), tree).find((s) => s.item === step.optionId);
+    const plan = parseToothPlan(next.widgets?.[CHART_WIDGET.plan], tree);
+    const planned = summarizePlan(plan, tree).find((s) => s.item === step.optionId);
     const teeth = planned ? step.teeth.filter((t) => planned.teeth.includes(t)) : [];
     if (!planned || !teeth.length) continue;
     const suggestion: PlanStepSuggestion = {
@@ -89,7 +90,8 @@ function addSteps(c: CaseRecord, batch: AnsweredBatch, ctx: ChartApplyContext, t
       root: rootOf(step.optionId),
       text: step.text,
       teeth,
-      teethText: teeth.map((t) => toothText(t, system)).join(', '),
+      // the teeth in the words of the colleague's step name (a group reads "full mouth" / الفم كامل), else their numbers
+      teethText: planStepTeethText(next, plan, tree, step.optionId, teeth, /\p{Script=Arabic}/u.test(step.text) ? 'ar' : 'en', system),
       stageId: batch.stageId,
       stageTitle: '',
       sure: true,

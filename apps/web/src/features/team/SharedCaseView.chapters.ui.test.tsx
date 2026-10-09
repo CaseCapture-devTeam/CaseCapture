@@ -202,19 +202,58 @@ describe('Plan', () => {
     expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 
-  it('shows the teeth of a step as a badge that never mirrors', async () => {
+  it('says the teeth of a step as numbers that never mirror, or as the group they are ("Full mouth") when they are one', async () => {
+    plugSampleStore(planBody);
+    await h.mount(page, '/cases/shared/sample-1?tab=plan');
+    await flush(100);
+    const first = h.q('[data-plan-stage="p:2"] [data-step]')!;
+    const stepKey = first.getAttribute('data-step')!;
+    await h.unmount();
+    const ALL = ['1', '2'].flatMap((q) => [1, 2, 3, 4, 5, 6, 7, 8].map((n) => q + n)).concat(['3', '4'].flatMap((q) => [1, 2, 3, 4, 5, 6, 7, 8].map((n) => q + n)));
+    for (const [teeth, words] of [[['16', '26'], '16, 26'], [ALL, 'Full mouth']] as const) {
+      plugSampleStore(both(planBody, withBody((b) => void (b.journey = { ...(b.journey ?? { v: 1 }), teeth: { ['p:2|' + stepKey]: [...teeth] } } as never))));
+      await h.mount(page, '/cases/shared/sample-1?tab=plan');
+      await flush(150);
+      const badge = h.q('[data-plan-stage="p:2"] [data-step-badge]')!;
+      expect(badge.textContent).toBe(words);
+      expect(badge.getAttribute('dir')).toBe(words === 'Full mouth' ? null : 'ltr');
+      await h.unmount();
+    }
+  });
+
+  it('reads "Problems and their treatment" beside the chart: the editor rows with no buttons, other problems as chips, and the coverage line', async () => {
     plugSampleStore(
       both(
         planBody,
         withBody((b) => {
-          b.journey = { ...(b.journey ?? { v: 1 }), teeth: { 'p:2|master cone fit': ['16', '26'] } } as never;
+          b.problem = { '0': [{ text: 'Bruxism' }] };
         }),
       ),
     );
     await h.mount(page, '/cases/shared/sample-1?tab=plan');
+    await flush(400);
+    const card = h.q('[data-testid="plan-problems"]')!;
+    expect(card.querySelector('h3')!.textContent).toBe('Problems and their treatment');
+    const rows = [...card.querySelectorAll('[data-problem-row][data-status]')].filter((r) => r.getAttribute('data-status') !== 'no-teeth');
+    expect(rows.length).toBeGreaterThan(1);
+    expect(card.querySelector('[data-status="planned"] [data-treatments]')).not.toBeNull();
+    expect(card.querySelector('[data-status="none"] [data-not-planned]')!.textContent).toContain('Not planned yet');
+    expect(card.querySelectorAll('button')).toHaveLength(0); // read only: no "Choose a treatment", no tooth buttons
+    expect(card.querySelector('[data-plan-it]')).toBeNull();
+    expect(card.querySelector('[data-coverage]')!.textContent).toMatch(/^\d+ of \d+ problems have a treatment/);
+    // beside the chart (in the same top grid), before the plan rows
+    const top = h.q('[data-plan-top]')!;
+    expect(top.contains(card)).toBe(true);
+    expect(top.className).toContain('xl:grid-cols-2');
+    expect(top.querySelector('[data-testid="chart-plan"]')).not.toBeNull();
+  });
+
+  it('draws no "Problems and their treatment" card while nothing was found, and the chart then takes the whole row', async () => {
+    plugSampleStore(withBody((b) => void ((b.widgets = { teethPlan: PLAN }), (b.problem = {}), (b.findings = []))));
+    await h.mount(page, '/cases/shared/sample-1?tab=plan');
     await flush(300);
-    const badge = h.q('[data-plan-stage] [data-step-badge]');
-    if (badge) expect(badge.getAttribute('dir')).toBe('ltr');
+    expect(h.q('[data-testid="plan-problems"]')).toBeNull();
+    expect(h.q('[data-plan-top]')!.className).not.toContain('xl:grid-cols-2');
   });
 
   it('hides "Why this plan" while there are no reasons, and the planning chart when nothing is planned', async () => {

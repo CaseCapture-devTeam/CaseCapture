@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Copy, Files, FileStack, FolderOpen, History as HistoryIcon, Link2, MoreHorizontal, Repeat, Send, Settings2, SlidersHorizontal, Trash2, UserPlus, X } from 'lucide-react';
+import { Copy, Files, FileStack, FolderOpen, History as HistoryIcon, Link2, MoreHorizontal, Repeat, Send, Settings2, SlidersHorizontal, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { useEditor, allSpecialties, getSpecialty } from '@/app/stores';
 import { setPhotoCategory } from '@/features/photos/service';
 import type { CaseStatus, Snapshot } from '@/domain/types';
@@ -29,6 +29,8 @@ import { ShareDialog } from '@/features/share/ShareDialog';
 import { usePatientPageUi } from '@/features/patientPage/store';
 import { usePatientPageStale } from '@/features/patientPage/hooks';
 import { useTeamChipData } from '@/features/team/TeamChip';
+import { TeamPageMenuLabel } from '@/features/team/useShareFromMenu';
+import { sharedCaseRoute } from '@/features/team/links';
 
 // "Share with colleagues" / "Team · N" (team switch on): its own chunk, fetched only when the dialog is first opened.
 const InviteDialog = lazy(() => import('@/features/team/InviteDialog').then((m) => ({ default: m.InviteDialog })));
@@ -101,7 +103,9 @@ export function CaseMenu() {
     ...(templatesOn ? [{ label: t('library.useAsTemplate'), icon: <FileStack />, onSelect: () => void run('template', makeTemplate) }] : []),
     ...(pageOn ? [{ label: pageStale ? t('patientPage.menuStale') : t('patientPage.menu'), icon: <Send />, separatorBefore: true, onSelect: () => usePatientPageUi.getState().setOpen(true) }] : []),
     ...(shareOffered ? [{ label: t('share.menu'), icon: <Link2 />, separatorBefore: true, onSelect: () => setShareOpen(true) }] : []),
-    ...(teamsOn ? [{ label: teamLabel, icon: <UserPlus />, separatorBefore: !pageOn, onSelect: () => setInviteOpen(true) }] : []),
+    // A shared case: its team page first, then the sharing (who is on it, stop sharing).
+    ...(teamsOn && c.team ? [{ label: <TeamPageMenuLabel unread={teamChip?.unread ?? 0} />, icon: <Users />, separatorBefore: !pageOn, onSelect: () => nav(sharedCaseRoute(c.team!.id)) }] : []),
+    ...(teamsOn ? [{ label: teamLabel, icon: <UserPlus />, separatorBefore: !pageOn && !c.team, onSelect: () => setInviteOpen(true) }] : []),
     ...(driveOn && driveFolder ? [{ label: t('drive.export.openFolderItem'), icon: <FolderOpen />, separatorBefore: !shareOffered, onSelect: () => void window.open(driveFolder, '_blank', 'noopener') }] : []),
     ...(driveOn && driveConnected ? [{ label: t('drive.files.menu'), icon: <Files />, separatorBefore: !driveFolder && !shareOffered, onSelect: () => setDriveFilesOpen(true) }] : []),
     { label: t('editor.history'), icon: <HistoryIcon />, separatorBefore: !shareOffered && !(driveOn && (driveFolder || driveConnected)), onSelect: () => setHistoryOpen(true) },
