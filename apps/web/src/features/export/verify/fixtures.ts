@@ -3,7 +3,7 @@ import { deflateSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { buildPreviewContext, type DeckContext } from '../context';
-import { fixtureCase, fullestCase, journeyCase, sampleTeam, stepPhotoCase, type Fixture, type JourneyFixtureOptions, type StepPhotoFixtureOptions } from '../preview/fixtures';
+import { findingPhotoCase, fixtureCase, fullestCase, journeyCase, sampleTeam, stepPhotoCase, type Fixture, type FindingPhotoFixtureOptions, type JourneyFixtureOptions, type StepPhotoFixtureOptions } from '../preview/fixtures';
 import type { ArabicFontFile } from '../pdf/render';
 
 const crcTable = (() => {
@@ -63,6 +63,8 @@ export interface FixtureOptions {
   journey?: Omit<JourneyFixtureOptions, 'lang'>;
   /** Put pictures on the steps of a started journey (see `stepPhotoCase`); it starts the journey too. */
   stepPhotos?: Omit<StepPhotoFixtureOptions, 'lang'>;
+  /** Link pictures to the findings of the diagnosis (see `findingPhotoCase`): the findings of the case and its photos are those of that fixture. */
+  findingPhotos?: Omit<FindingPhotoFixtureOptions, 'lang'>;
   /** A shared case with this many dentists (the lead included; see `sampleTeam`): the context carries the "Treatment team" credit. Needs `journey` for the stages they edit. */
   team?: number;
   /** Change the case before the context is built (doctor, age...). */
@@ -93,6 +95,12 @@ export function deckFixture(o: FixtureOptions): DeckFixture {
     f.c.steps = j.c.steps;
     f.c.journey = j.c.journey;
     f.photos.push(...j.photos.filter((p) => p.id.startsWith('sp') || p.id.startsWith('loose')));
+  }
+  if (o.findingPhotos) {
+    const j = findingPhotoCase(sp, { ...o.findingPhotos, lang: o.lang });
+    f.c.findings = j.c.findings;
+    if (j.c.pointPhotos) f.c.pointPhotos = j.c.pointPhotos;
+    f.photos.push(...j.photos.filter((p) => p.id.startsWith('fp') || p.id.startsWith('fl')));
   }
   o.mutate?.(f);
   // the web page shows a before/after slider when the case has a pair

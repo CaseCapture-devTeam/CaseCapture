@@ -4,11 +4,12 @@ import { presetAr } from '../labels';
 import { deckPhotoCats } from '@/features/specialties/catalog';
 import { blobToDataUrl } from '@/features/photos/service';
 import { shrinkDataUrl } from '@/features/photos/shrink';
-import { beforeAfterPhotos, catPhotos, type DeckContext } from '../context';
+import { beforeAfterPhotos, catPhotos, galleryPhotos, type DeckContext } from '../context';
 import { patientSteps, referenceLines } from '../pptx/deck';
 import { journeyOutline } from '../journeyPlan';
 import { teamOutline } from '../teamPlan';
 import { stepPhotoGroups } from '../journeyPhotoPlan';
+import { findingGroups } from '../findingPhotoPlan';
 import { ISTYLES, WEB_FONTS } from '../styles';
 import { buildCaseHTML } from './buildCaseHtml';
 import { planDisplayRows } from '../planRows';
@@ -104,7 +105,8 @@ export async function caseHtmlData(ctx: DeckContext, opts: HtmlOptions = {}) {
   const gallery: { src: string; label: string }[] = [];
   deckPhotoCats(cats).forEach((cat) => {
     if (hidden.has(`photos:${cat.id}`)) return;
-    catPhotos(ctx, cat.id).forEach((p) => gallery.push({ src: p.dataUrl, label: cat.label }));
+    // the "Diagnosis photos" bucket keeps only the photos no finding holds: the rest are under their finding ("Findings in pictures")
+    galleryPhotos(ctx, cat.id).forEach((p) => gallery.push({ src: p.dataUrl, label: cat.label }));
   });
   const planRows = planDisplayRows(c, ctx.L.caseType, { dropEmpty: true });
   // A page whose plan is empty keeps hiding the section: the case type alone is not a plan.
@@ -149,6 +151,8 @@ export async function caseHtmlData(ctx: DeckContext, opts: HtmlOptions = {}) {
   const photosOf = (id: string) => stepPhotos.find((g) => g.stageId === id)?.steps ?? [];
   const journeyRows = journey.map((r) => ({ ...r, photos: photosOf(r.id) }));
   const inJourney = new Set(journeyRows.filter((r) => r.chips.length).map((r) => r.id));
+  // The findings that have photos: one card each, key findings first. Not in the patient-friendly page and not in the shared highlights (nothing clinical there); hidden like any slide.
+  const findingPhotos = brief || hidden.has('findingPhotos') ? [] : findingGroups(ctx).map((g) => ({ text: g.text, teeth: g.teeth, isKey: g.isKey, photos: g.cells.map((x) => ({ src: x.photo.dataUrl, caption: x.caption })) }));
   const stepGallery = brief || hidden.has('photos:steps') ? [] : ctx.stepBucket.map((p) => ({ src: p.dataUrl, label: ctx.L.stepPhotosTitle }));
   return {
     lang,
@@ -197,6 +201,9 @@ export async function caseHtmlData(ctx: DeckContext, opts: HtmlOptions = {}) {
     stepPhotos: stepPhotos.filter((g) => !inJourney.has(g.stageId)),
     stepPhotosTitle: c.slides.titles.journeyPhotos?.trim() || (patient ? ctx.L.yourJourneyPhotos : ctx.L.journeyPhotosTitle),
     stepGallery,
+    /** The findings with their pictures (empty = none, hidden, or a patient / highlights page): their title and one entry per finding. */
+    findingPhotosTitle: c.slides.titles.findingPhotos?.trim() || ctx.L.findingPhotosTitle,
+    findingPhotos,
     stepGalleryTitle: c.slides.titles['photos:steps']?.trim() || ctx.L.stepPhotosTitle,
     clinical: brief ? [] : clinicalSections(ctx),
     planChart: brief ? [] : planChartSections(ctx),

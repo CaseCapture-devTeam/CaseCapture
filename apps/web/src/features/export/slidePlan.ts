@@ -1,15 +1,16 @@
 import { deckPhotoCats } from '@/features/specialties/catalog';
 import { justifyKey } from '@/domain/types';
 import type { DeckContext } from './context';
-import { catPhotos } from './context';
+import { catPhotos, galleryPhotos } from './context';
 import { presetAr } from './labels';
 import { hasJourneySlide, planJourney, stepsPageCount } from './journeyPlan';
 import { hasTeamSlide, planTeam } from './teamPlan';
 import { hasJourneyPhotos, planJourneyPhotos, planStepGallery } from './journeyPhotoPlan';
+import { hasFindingPhotos, planFindingPhotos } from './findingPhotoPlan';
 import { widgetSlides } from '@/features/specialties/widgets/slides';
 import { isPlanStepWidget } from '@casecapture/shared';
 
-export type SlideKind = 'cover' | 'notes' | 'photos' | 'problem' | 'plan' | 'justify' | 'steps' | 'journey' | 'team' | 'journeyPhotos' | 'record' | 'widget' | 'before' | 'after' | 'references';
+export type SlideKind = 'cover' | 'notes' | 'photos' | 'problem' | 'plan' | 'justify' | 'steps' | 'journey' | 'team' | 'journeyPhotos' | 'findingPhotos' | 'record' | 'widget' | 'before' | 'after' | 'references';
 
 export interface SlideEntry {
   id: string;
@@ -32,7 +33,7 @@ export function hasRationale(ctx: DeckContext) {
 
 /**
  * Default slide order for the case, before the user's reordering: cover, notes (when included), one slide per photo category,
- * the clinical records (one entry per widget with data), problem list, plan, the plan-step charts (the treatment plan chart: right after
+ * the clinical records (one entry per widget with data), problem list, the findings that have photos ("Findings in pictures", only then), plan, the plan-step charts (the treatment plan chart: right after
  * the plan), rationale (when there is one), treatment steps, the treatment journey (only once the dentist has started it: a step marked
  * or a stage added), the treatment team (only for a shared case with a colleague), then the photos in the order the treatment happened: the "during" record (in a cosmetic case this is "Before"),
  * the photos put on steps, the gallery of step photos no step holds, and last the "final" record (the "After" of a cosmetic case).
@@ -47,7 +48,8 @@ export function defaultSlides(ctx: DeckContext): Omit<SlideEntry, 'title' | 'hid
     out.push({ id: 'notes', kind: 'notes', defaultTitle: L.notesTitle, pages, note: `${pages} × 6 rows` });
   }
   deckPhotoCats(ctx.cats).forEach((cat) => {
-    const n = catPhotos(ctx, cat.id).length;
+    // the "Diagnosis photos" bucket keeps only what no finding holds (the rest is in "Findings in pictures"): see galleryPhotos
+    const n = galleryPhotos(ctx, cat.id).length;
     if (n) out.push({ id: `photos:${cat.id}`, kind: 'photos', ref: cat.id, defaultTitle: cat.label, pages: 1, note: `${n} photo${n > 1 ? 's' : ''}` });
   });
   // Clinical records (tooth chart, cephalometric table...) come right after the case photos and before the problem list, the same
@@ -55,6 +57,8 @@ export function defaultSlides(ctx: DeckContext): Omit<SlideEntry, 'title' | 'hid
   const widgets = widgetSlides(ctx);
   widgets.filter((w) => !isPlanStepWidget(w.id)).forEach((w) => out.push({ id: `widget:${w.id}`, kind: 'widget', ref: w.id, defaultTitle: w.title, pages: w.pages }));
   out.push({ id: 'problem', kind: 'problem', defaultTitle: presetAr(sp.titles.problem || 'Problem list', c.output.lang), pages: 1 });
+  // The findings that have photos, each with its pictures beside it: right after the problem list, before the plan (only when some finding has a picture in the file).
+  if (hasFindingPhotos(ctx)) out.push({ id: 'findingPhotos', kind: 'findingPhotos', defaultTitle: L.findingPhotosTitle, pages: planFindingPhotos(ctx).length });
   out.push({ id: 'plan', kind: 'plan', defaultTitle: presetAr(sp.titles.plan || 'Treatment plan', c.output.lang), pages: 1 });
   // The charts that belong to the treatment plan (the planning tooth chart) follow it directly, apart from the clinical records.
   widgets.filter((w) => isPlanStepWidget(w.id)).forEach((w) => out.push({ id: `widget:${w.id}`, kind: 'widget', ref: w.id, defaultTitle: w.title, pages: w.pages }));

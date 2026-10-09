@@ -4,7 +4,8 @@ import { isDeviceOnlyKey, readLibraryData } from '@/storage/backup';
 import { deleteCasesForever } from '@/features/cases/repo';
 import { discardStash, stashExports, takeStashedExports } from '@/features/drive/exports';
 import { removeStage, restoreStage } from '@/features/cases/journey';
-import { fixtureCase } from '@/features/export/preview/fixtures';
+import { findingPhotoCase, fixtureCase } from '@/features/export/preview/fixtures';
+import { addPointPhoto, unlinkPointPhoto } from '@/features/cases/pointPhotos';
 import type { GeneratedFile } from './generate';
 import type { StoryFile } from './stories/makeStories';
 import { KEPT_INDEX_KEY, KEPT_MAX_AGE_MS, KEPT_PREFIX, dropAllKept, dropKept, fingerprintOf, isStale, keepExports, loadKept } from './kept';
@@ -318,5 +319,33 @@ describe('the Google round trip (Drive stash) is a thin layer on top', () => {
   it('a stash is reported as not persisted when the store fails', async () => {
     vi.spyOn(db.kv, 'put').mockRejectedValue(new Error('full'));
     expect(await stashExports('case-1', files())).toBe(false);
+  });
+});
+
+describe('"made before your last changes": findings with pictures', () => {
+  it('changes when a picture is linked to a finding, moved to another, given a tooth or taken off; hiding the slide is a change like hiding any slide', () => {
+    const f = findingPhotoCase('ortho', { plan: [2, 1] });
+    const none = { ...f.c, pointPhotos: undefined };
+    const keys = Object.keys(f.c.pointPhotos!.points);
+    const linked = fingerprintOf(f.c, f.photos);
+    expect(linked).not.toBe(fingerprintOf(none, f.photos));
+    expect(fingerprintOf({ ...f.c }, f.photos)).toBe(linked);
+    expect(fingerprintOf({ ...f.c, pointPhotos: addPointPhoto(f.c.pointPhotos, keys[1]!, 'fp0') }, f.photos)).not.toBe(linked);
+    expect(fingerprintOf({ ...f.c, pointPhotos: addPointPhoto(f.c.pointPhotos, keys[0]!, 'fp1', '16') }, f.photos)).not.toBe(linked);
+    expect(fingerprintOf({ ...f.c, pointPhotos: unlinkPointPhoto(f.c.pointPhotos, 'fp0') }, f.photos)).not.toBe(linked);
+    expect(fingerprintOf({ ...f.c, slides: { ...f.c.slides, hidden: [...f.c.slides.hidden, 'findingPhotos'] } }, f.photos)).not.toBe(linked);
+  });
+
+  it('a case with nothing linked keeps exactly the fingerprint it had (an empty or absent link list is the same)', () => {
+    const { c, photos } = fixtureCase('ortho');
+    const before = fingerprintOf(c, photos);
+    expect(fingerprintOf({ ...c, pointPhotos: { v: 1, points: {} } }, photos)).toBe(before);
+    expect(fingerprintOf({ ...c, pointPhotos: undefined }, photos)).toBe(before);
+  });
+
+  it('a picture that moves from the Diagnosis bucket to another category (what a file shows) changes the fingerprint through its category', () => {
+    const f = findingPhotoCase('ortho', { plan: [1] });
+    const was = fingerprintOf(f.c, f.photos);
+    expect(fingerprintOf(f.c, f.photos.map((p) => (p.id === 'fp0' ? { ...p, category: 'extraoral' } : p)))).not.toBe(was);
   });
 });

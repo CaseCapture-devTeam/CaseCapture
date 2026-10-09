@@ -1,9 +1,12 @@
 /** Test fixtures: a believable filled-in case for any built-in specialty (never imported by app code). */
-import { justifyKey, type CaseRecord, type PhotoRecord } from '@/domain/types';
+import { justifyKey, type CaseRecord, type PhotoRecord, type PointPhotos } from '@/domain/types';
 import { getSpecialty } from '@/app/stores';
 import type { CreditMember } from '@/features/team/credit';
 import { blankCase } from '@/features/cases/repo';
 import { addStage, addStepPhoto, cycleMark, setAddedSteps, setOwner } from '@/features/cases/journey';
+import { diagnosisPoints } from '@/features/cases/diagnosisPoints';
+import { addPointPhoto } from '@/features/cases/pointPhotos';
+import { treeFor } from '@/features/specialties/widgets/teeth/options.store';
 import { deckPhotoCats, type Specialty } from '@/features/specialties/catalog';
 import { WIDGET_SCHEMAS } from '@/features/specialties/widgets/registry';
 import type { Field } from '@/features/specialties/widgets/schema';
@@ -369,5 +372,66 @@ export function stepPhotoCase(specialtyId: string, o: StepPhotoFixtureOptions = 
       createdAt: 1,
     });
   }
+  return f;
+}
+
+/* ---------------------------------------------------------------- a case with photos linked to diagnosis points */
+
+export interface FindingPhotoFixtureOptions {
+  lang?: 'en' | 'ar';
+  /** How many pictures each finding gets, in the order of the diagnosis (`diagnosisPoints`: key findings and the tooth chart's findings first). 0 = none. */
+  plan?: readonly number[];
+  /** Which category the pictures are in: the "Diagnosis photos" bucket (taken from the point; the default) or an ordinary category of the specialty (picked from the case). */
+  category?: 'diagnosis' | 'own';
+  /** Extra "Diagnosis photos" that no finding holds (the link was taken off). */
+  loose?: number;
+  /** Link the first picture of the first finding to the second finding too (one photo under two findings). */
+  shared?: boolean;
+  /** Give the first finding a very long name (the slide must still hold it). */
+  long?: boolean;
+  /** Say which tooth the first picture of the first finding shows. */
+  tooth?: string;
+}
+
+/**
+ * A believable case whose diagnosis points carry pictures: each entry of `plan` is the number of pictures of the next point of the diagnosis. The pictures
+ * have their own ids (`fp0`, `fp1`...), `loose` more sit in the bucket with no link.
+ */
+export function findingPhotoCase(specialtyId: string, o: FindingPhotoFixtureOptions = {}): Fixture {
+  const f = fixtureCase(specialtyId, { lang: o.lang });
+  const lang = o.lang === 'ar' ? 'ar' : 'en';
+  if (o.long) f.c.findings[0] = { ...f.c.findings[0]!, text: 'Generalised moderate to severe horizontal bone loss with grade II furcation involvement and deep periodontal pockets around the upper molars' };
+  const points = diagnosisPoints(f.c, f.sp, treeFor(f.c), lang);
+  const own = deckPhotoCats(f.sp.photoCats)[0]!.id;
+  let n = 0;
+  const mk = (id: string, category: string) =>
+    f.photos.push({
+      id,
+      caseId: f.c.id,
+      name: `finding-${id}.jpg`,
+      category,
+      order: f.photos.length,
+      cover: false,
+      w: n % 2 ? 1200 : 1600,
+      h: n % 2 ? 1600 : 1200,
+      blob: new Blob(['full'], { type: 'image/jpeg' }),
+      thumb: new Blob(['thumb' + id], { type: 'image/jpeg' }),
+      mime: 'image/jpeg',
+      createdAt: 1,
+    });
+  let pp: PointPhotos | undefined;
+  (o.plan ?? [2]).forEach((count, i) => {
+    const point = points[i];
+    if (!point) return;
+    for (let k = 0; k < count; k++) {
+      const id = `fp${n}`;
+      mk(id, o.category === 'own' ? own : 'diagnosis');
+      pp = addPointPhoto(pp, point.key, id, i === 0 && k === 0 ? o.tooth : undefined);
+      if (o.shared && i === 0 && k === 0 && points[1]) pp = addPointPhoto(pp, points[1].key, id);
+      n++;
+    }
+  });
+  for (let i = 0; i < (o.loose ?? 0); i++) mk(`fl${i}`, 'diagnosis');
+  if (pp) f.c.pointPhotos = pp;
   return f;
 }
