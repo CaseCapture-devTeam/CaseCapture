@@ -512,7 +512,7 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
         values={values}
         onChange={(next) => setStageChips(stage.id, next.map((v) => ({ text: v.text, hl: !!v.hl })))}
         highlightable={!mode}
-        reorderable={!track}
+        reorderable
         editable={!track}
         // the connected flow's add field is always there (its placeholder says how it works); the usual suggestions sit under it, six at a time
         {...(mode ? { placeholder: t('cycle.addStepPh'), visible: 6 } : {})}
@@ -529,8 +529,6 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
                 ? {
                     label: (v: ChipValue) => t('cycle.stepMenu', { step: v.text }),
                     edit: t('cycle.stepEdit'),
-                    up: t('cycle.stepMoveUp'),
-                    down: t('cycle.stepMoveDown'),
                     remove: t('cycle.stepRemove'),
                     extra: (v: ChipValue): MenuItem[] => {
                       const step = stepOf(v.text);

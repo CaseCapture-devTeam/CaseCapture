@@ -464,13 +464,14 @@ describe('the Track chapter, designed', () => {
     expect(clean($('[data-next-line]')!.textContent)).toBe('Extraction: 16');
   });
 
-  it('keeps the rows calm: no pencil, no cross and no drag handles; everything a step can do is behind its one menu', async () => {
+  it('keeps the rows calm: no pencil, no cross and no drag handles; steps are held and dragged, and everything else a step can do is behind its one menu', async () => {
     await mount(<TrackStep />);
     const journey = $('[data-journey-mode="track"]')!;
-    expect(journey.querySelector('[aria-keyshortcuts]')).toBeNull();
+    // the same hold-and-drag (and Alt+Arrow) as in Plan, with its hint line
+    expect(journey.querySelector('[aria-keyshortcuts]')).not.toBeNull();
     expect(journey.querySelector('button[aria-label^="Remove"]')).toBeNull();
     expect(journey.querySelector('button[aria-label^="Edit"]')).toBeNull();
-    expect(journey.textContent).not.toContain('drag to reorder');
+    expect(journey.textContent).toContain('drag to reorder');
     expect(journey.querySelectorAll('[data-stage="p:0"] [data-chip-menu]')).toHaveLength(3);
     expect(journey.querySelector('[data-stage="p:0"] [aria-label="Stage options"]')).not.toBeNull();
   });
