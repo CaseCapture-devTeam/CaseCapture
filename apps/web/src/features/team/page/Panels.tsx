@@ -34,7 +34,8 @@ export function PhotosPanel({ data }: { data: PageData }) {
   return (
     <div className="flex flex-col gap-6">
       <Card as="section" aria-labelledby="team-photos" className="flex flex-col gap-4 p-4 sm:p-5" data-testid="photos-section">
-        <h2 id="team-photos" className="text-[15px] font-bold text-ink">
+        {/* the dialog's own title already says "Photos": the section keeps its name for a screen reader only */}
+        <h2 id="team-photos" className="sr-only">
           {t('team.view.photosTitle')}
         </h2>
         {shown.length === 0 && <p className="text-[13.5px] text-ink-3">{t('team.view.photosNone')}</p>}
