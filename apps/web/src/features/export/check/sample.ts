@@ -5,6 +5,7 @@ import { deckPhotoCats, type Specialty } from '@/features/specialties/catalog';
 import { ARRANGES, BGFX, ISTYLES, MOTIONS } from '@/features/export/styles';
 import { isStyleId } from '@/features/export/looks/exportStyles';
 import { addStage, addStepPhoto, cycleMark, setAddedSteps, setOwner } from '@/features/cases/journey';
+import { addPointPhoto, pointKeyOfChip } from '@/features/cases/pointPhotos';
 
 /**
  * A made-up case for the export check: no patient, no database row, nothing charged. It is built in memory and handed to the same
@@ -44,6 +45,8 @@ export type SampleLook = Partial<Pick<OutputSettings, 'motion' | 'style' | 'isty
   journey?: boolean;
   /** Also put pictures on two steps (a before / after pair and a during picture), so the step-photo slide and the page's step pictures are made. */
   stepPhotos?: boolean;
+  /** Also link three pictures to two of the findings, so the "Findings in pictures" slide and the page's section are made. */
+  findingPhotos?: boolean;
 };
 
 /**
@@ -71,6 +74,7 @@ export function sampleLookFromQuery(search: string): SampleLook {
   if (q.get('ba') === '1') look.beforeAfter = true;
   if (q.get('journey') === '1') look.journey = true;
   if (q.get('stepphotos') === '1') look.stepPhotos = true;
+  if (q.get('findingphotos') === '1') look.findingPhotos = true;
   return look;
 }
 
@@ -173,7 +177,7 @@ export async function buildSample(lang: 'en' | 'ar', draw: typeof drawSamplePict
   const x = TEXT[lang];
   const c = blankCase(sp);
   c.id = 'export-check';
-  const { beforeAfter, journey, stepPhotos, ...outputLook } = look;
+  const { beforeAfter, journey, stepPhotos, findingPhotos, ...outputLook } = look;
   c.output = { ...c.output, ...outputLook, lang, formats: ['pptx', 'pdf', 'html'] };
   c.patient = { name: x.name, age: '30', dob: '', gender: x.gender, cc: x.cc, fileNo: 'CHECK' };
   c.doctor = x.doctor;
@@ -225,6 +229,14 @@ export async function buildSample(lang: 'en' | 'ar', draw: typeof drawSamplePict
         photos.push({ id: `samplestep${k}`, caseId: c.id, name: `step-${k + 1}.jpg`, category: 'steps', order: photos.length, cover: false, w: 480, h: 360, blob, thumb: blob, mime: blob.type || 'image/jpeg', createdAt: 1 });
         c.journey = addStepPhoto(c.journey, 'p:0', text, `samplestep${k}`, role);
       }
+    }
+  }
+  if (findingPhotos) {
+    // two pictures on the second finding (a key one), one on the first: all in the "Diagnosis photos" bucket, taken from the finding
+    for (const [k, text] of [[0, x.findings[1]], [1, x.findings[1]], [2, x.findings[0]]] as const) {
+      const blob = await draw(photos.length, 480, 360);
+      photos.push({ id: `samplefind${k}`, caseId: c.id, name: `finding-${k + 1}.jpg`, category: 'diagnosis', order: photos.length, cover: false, w: 480, h: 360, blob, thumb: blob, mime: blob.type || 'image/jpeg', createdAt: 1 });
+      c.pointPhotos = addPointPhoto(c.pointPhotos, pointKeyOfChip(text), `samplefind${k}`);
     }
   }
   if (beforeAfter && photos.length >= 3) {

@@ -377,8 +377,9 @@ export function resolveKind(cats: PhotoCategory[], kind: string): string {
 }
 
 /**
- * Photo categories that get their own slide in the deck (not cover/unused/during/final/steps). The diagnosis bucket is NOT left out: until the files
- * show the photos of each diagnosis point, "Diagnosis photos" is an ordinary gallery category there (PowerPoint, PDF, web page, share links, stories).
+ * Photo categories that get their own slide in the deck (not cover/unused/during/final/steps). The diagnosis bucket is NOT left out: it is the gallery of
+ * the diagnosis photos that no finding holds (the files show a photo that is linked to a finding under it, in "Findings in pictures", and not again here:
+ * `galleryPhotos` in export/context.ts decides which photos a category's gallery shows).
  */
 export function deckPhotoCats(cats: PhotoCategory[]): PhotoCategory[] {
   return cats.filter((c) => !['profile', 'unused'].includes(c.id) && !['during', 'final', 'steps'].includes(c.kind));

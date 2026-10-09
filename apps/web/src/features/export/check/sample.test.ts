@@ -58,6 +58,16 @@ describe('the sample case of the export check', () => {
     }
   });
 
+  it('links pictures to two findings only when asked, in the Diagnosis photos bucket', async () => {
+    expect((await buildSample('en', draw)).c.pointPhotos).toBeUndefined();
+    expect(sampleLookFromQuery('?findingphotos=1')).toEqual({ findingPhotos: true });
+    for (const lang of ['en', 'ar'] as const) {
+      const s = await buildSample(lang, draw, { findingPhotos: true });
+      expect(s.photos.filter((p) => p.category === 'diagnosis')).toHaveLength(3);
+      expect(Object.values(s.c.pointPhotos!.points).map((l) => l.length).sort()).toEqual([1, 2]);
+    }
+  });
+
   it('falls back to a tiny picture when the browser cannot draw', async () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     const blob = await drawSamplePicture(0, 100, 100);

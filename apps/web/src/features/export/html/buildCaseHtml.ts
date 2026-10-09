@@ -128,6 +128,20 @@ export function buildCaseHTML(data: any): string {
     </section>`);
   }
 
+  // The findings that have photos ("Findings in pictures"): one card per finding, its words (and its teeth) beside its pictures. The pictures are the gallery's own
+  // cards (same lightbox, same single copy of their data: a picture under two findings is written once).
+  const fpics=(data.findingPhotos||[]).filter(f=>f&&f.text&&(f.photos||[]).some(p=>p&&p.src));
+  if(fpics.length){
+    const fpFig=(p,i)=>{const id=uses.length;return `<figure class="card${phClass(id)}" style="--i:${i}">${ph(p.src,0,'alt="'+esc(p.caption||p.alt||'')+'"')}${p.caption?`<figcaption>${esc(p.caption)}</figcaption>`:''}</figure>`;};
+    sections.push(`
+    <section class="sec fpics" data-name="${esc(data.findingPhotosTitle||'Findings in pictures')}">
+      <h2 class="stitle reveal">${ttl('',data.findingPhotosTitle||'Findings in pictures')}</h2>
+      <div class="fp-list reveal" data-d="1">
+        ${fpics.map((f,i)=>`<article class="colcard fp-item${f.isKey?' fp-key':''}" style="--i:${i}"><div class="fp-words"><h3 dir="auto">${esc(f.text)}</h3>${f.teeth?`<p class="fp-teeth" dir="auto">${esc(f.teeth)}</p>`:''}</div><div class="fp-grid">${f.photos.filter(p=>p&&p.src).map((p,k)=>fpFig({src:p.src,caption:p.caption||'',alt:f.text},k)).join('')}</div></article>`).join('')}
+      </div>
+    </section>`);
+  }
+
   const plan=(data.plan||[]).filter(r=>r.values&&r.values.length);
   if(plan.length){
     sections.push(`
@@ -297,6 +311,17 @@ export function buildCaseHTML(data: any): string {
 .jr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .jr-photos .card figcaption{padding:18px 8px 6px;font-size:11.5px;line-height:1.25}
 .tstep.jr-spstage{grid-template-columns:1fr}`:'';
+  const FPCSS=fpics.length?`
+/* findings with their pictures: the words on the start side, the pictures (the gallery's own cards) beside them; one column on a phone */
+.fp-list{display:flex;flex-direction:column;gap:18px;width:min(94vw,1200px);z-index:2}
+.fp-item{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
+@media(min-width:720px){.fp-item{grid-template-columns:minmax(170px,.32fr) minmax(0,1fr);gap:22px}}
+.fp-item h3{font-size:17px;font-weight:700;letter-spacing:0;text-transform:none;color:var(--ink);border:0;margin:0;padding:0;line-height:1.35;overflow-wrap:anywhere}
+.fp-teeth{margin-top:6px;color:var(--mut);font-size:13.5px}
+.fp-key{border-inline-start:4px solid var(--a)}
+.fp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.fp-item .card figcaption{padding:18px 8px 6px;font-size:11.5px;line-height:1.25}
+@media print{.fp-item{break-inside:avoid;page-break-inside:avoid}}`:'';
   const TEAMCSS=team.length?`
 /* treatment team: a round avatar of initials (the tick colour reads on the accent), the name, the role and the stages as chips */
 .tav{width:64px;height:64px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:21px;font-weight:800;color:#${TICK};background:var(--a);flex:none}
@@ -420,7 +445,7 @@ body.light .glow{opacity:.2}
 .tbody{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 22px;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 .tbody h3{font-size:17px;margin-bottom:10px;color:var(--ink)}
 .tchips span{display:inline-block;padding:6px 13px;margin:3px 0;margin-inline-end:6px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:13.5px;color:var(--ink)}
-.tchips span.hot{color:#e0483f;border-color:rgba(244,110,110,.4)}${JRCSS}${SPCSS}${TEAMCSS}
+.tchips span.hot{color:#e0483f;border-color:rgba(244,110,110,.4)}${JRCSS}${SPCSS}${TEAMCSS}${FPCSS}
 /* clinical records */
 .clin-list{width:min(94vw,1100px);z-index:2;display:flex;flex-direction:column;gap:22px}
 .clin-card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px 24px;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}

@@ -5,7 +5,7 @@
  * All inputs come from the DeckContext; there are no globals.
  */
 import { justifyKey, type Tag } from '@/domain/types';
-import { beforeAfterPhotos, catPhotos, type DeckContext, type DeckPhoto } from '../context';
+import { beforeAfterPhotos, catPhotos, galleryPhotos, type DeckContext, type DeckPhoto } from '../context';
 import { markColors, tokens } from '../looks/tokens';
 import { slidePlan, type SlideEntry } from '../slidePlan';
 import { planDisplayRows } from '../planRows';
@@ -13,6 +13,7 @@ import { fillLabel, presetAr } from '../labels';
 import { CHIP_DASH, CHIP_SEP, JOURNEY_COLS, JOURNEY_FS, JOURNEY_TOP, STEPS_TABLE, planJourney, planSteps, type JourneyRow, type MarkKind } from '../journeyPlan';
 import { TEAM_COLS, TEAM_FS, TEAM_MARGIN, TEAM_TOP, planTeam } from '../teamPlan';
 import { JP_BOX, JP_COLS, planJourneyPhotos, planStepGallery } from '../journeyPhotoPlan';
+import { FP_BOX, FP_CELL_W, FP_TEXT_W, planFindingPhotos } from '../findingPhotoPlan';
 import { madeWithHost } from '../madeWith';
 import { pageTitle, renderWidgetSlide, widgetPages } from '@/features/specialties/widgets/slides';
 
@@ -830,6 +831,40 @@ function journeyPhotoSlides(ctx: DeckContext, t: Target, title: string) {
   }
 }
 
+/**
+ * The findings of the diagnosis with their pictures: one card per finding (key findings first), its words (and its teeth) on the start side and its
+ * pictures beside them, up to three a row; up to three rows a slide. Which finding goes where is decided in `findingPhotoPlan.ts` (the slide plan asks
+ * the same function how many slides there are). A right-to-left deck mirrors every card: the words on the right, the first picture next to them.
+ */
+function findingPhotoSlides(ctx: DeckContext, t: Target, title: string) {
+  const { C } = ctx;
+  const T = tk(ctx);
+  const align = isAr(ctx) ? 'right' : 'left';
+  const picsX = FP_BOX.x + FP_BOX.inner + FP_BOX.textW + FP_BOX.textGap;
+  for (const page of planFindingPhotos(ctx)) {
+    const s = baseSlide(ctx, t);
+    header(ctx, s, title + (page.count > 1 ? ` (${page.index}/${page.count})` : ''));
+    let top = FP_BOX.y;
+    page.blocks.forEach((block) => {
+      const h = block.rows.length * page.rowH;
+      s.addShape('roundRect', { x: mx(ctx, FP_BOX.x, FP_BOX.w), y: top, w: FP_BOX.w, h, rectRadius: 0.1, fill: { color: C.soft }, line: { color: block.isKey ? C.accent : C.soft, width: block.isKey ? 1.25 : 0.5 } });
+      const subH = block.teeth ? FP_BOX.subH : 0;
+      s.addText(block.text, { x: mx(ctx, FP_BOX.x + FP_BOX.inner, FP_TEXT_W), y: top + FP_BOX.pad, w: FP_TEXT_W, h: h - 2 * FP_BOX.pad - subH, fontSize: FP_BOX.textFs, bold: true, color: C.ink, valign: block.teeth ? 'bottom' : 'middle', align, ...rtl(ctx) });
+      if (block.teeth) s.addText(block.teeth, { x: mx(ctx, FP_BOX.x + FP_BOX.inner, FP_TEXT_W), y: top + h - FP_BOX.pad - subH, w: FP_TEXT_W, h: subH, fontSize: FP_BOX.subFs, color: C.muted, valign: 'top', align, ...rtl(ctx) });
+      block.rows.forEach((row, r) => {
+        const rowTop = top + r * page.rowH;
+        row.forEach((cell, k) => {
+          const x = mx(ctx, picsX + k * (FP_CELL_W + FP_BOX.pad), FP_CELL_W);
+          framedPhoto(ctx, s, cell.photo, x, rowTop + FP_BOX.pad, FP_CELL_W, page.rowH - 2 * FP_BOX.pad - FP_BOX.capH, { inset: 0.05 });
+          if (cell.caption) s.addText(cell.caption, { x, y: rowTop + page.rowH - FP_BOX.pad - FP_BOX.capH, w: FP_CELL_W, h: FP_BOX.capH, fontSize: FP_BOX.capFs, color: T.body, align: 'center', valign: 'middle', ...rtl(ctx) });
+        });
+      });
+      top += h + FP_BOX.gap;
+    });
+    footerBar(ctx, s);
+  }
+}
+
 /** The step photos no step holds: ALL of them, up to six a slide (`planStepGallery`), drawn like any photo slide. */
 function stepGallerySlides(ctx: DeckContext, t: Target, title: string) {
   const pages = planStepGallery(ctx.stepBucket);
@@ -857,7 +892,7 @@ function renderEntry(ctx: DeckContext, t: Target, e: SlideEntry) {
   switch (e.kind) {
     case 'cover': return coverSlide(ctx, t);
     case 'notes': return notesSlides(ctx, t, e.title);
-    case 'photos': return e.ref === 'steps' ? stepGallerySlides(ctx, t, e.title) : photoGridSlide(ctx, t, catPhotos(ctx, e.ref!), e.title);
+    case 'photos': return e.ref === 'steps' ? stepGallerySlides(ctx, t, e.title) : photoGridSlide(ctx, t, galleryPhotos(ctx, e.ref!), e.title);
     case 'problem': return problemSlide(ctx, t, e.title);
     case 'plan': return planSlide(ctx, t, e.title);
     case 'justify': return justifySlide(ctx, t, e.title);
@@ -865,6 +900,7 @@ function renderEntry(ctx: DeckContext, t: Target, e: SlideEntry) {
     case 'journey': return journeySlides(ctx, t, e.title);
     case 'team': return teamSlides(ctx, t, e.title);
     case 'journeyPhotos': return journeyPhotoSlides(ctx, t, e.title);
+    case 'findingPhotos': return findingPhotoSlides(ctx, t, e.title);
     case 'before': return beforeAfterSlide(ctx, t, e.title, beforeAfterPhotos(ctx).before);
     case 'after': return beforeAfterSlide(ctx, t, e.title, beforeAfterPhotos(ctx).after);
     case 'references': return referencesSlide(ctx, t, e.title);

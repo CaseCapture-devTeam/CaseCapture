@@ -13,6 +13,13 @@ import { widgetImagesPng, widgetImagesSync, type WidgetImage } from '@/features/
 import { ensureCaseTools } from '@/features/specialties/widgets/registry';
 import type { MadeWith } from './madeWith';
 import { teamCredit, type CreditMember, type CreditRow } from '@/features/team/credit';
+import { diagnosisPoints } from '@/features/cases/diagnosisPoints';
+import { hasPointPhotos } from '@/features/cases/pointPhotos';
+import { treeFor } from '@/features/specialties/widgets/teeth/options.store';
+import { planChartContext } from '@/features/specialties/widgets/teeth/planContext';
+import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
+import { teethListText } from '@/features/specialties/widgets/teeth/toothGroups';
+import { toothText } from '@/features/specialties/widgets/teeth/numbering';
 
 /** The case as the export engines get it: without the patient's phone number (it is only for the chat with the patient, never for a file). */
 const forFiles = (c: CaseRecord): CaseRecord => {
@@ -60,6 +67,23 @@ export interface PhaseView {
   steps: StepView[];
 }
 
+/**
+ * One finding of the diagnosis that has at least one photo in the export ("Findings in pictures"): the words the diagnosis writes it in (the deck's
+ * language), the teeth as the deck numbers them, and its photos that really are in the file, in the order they were linked.
+ * Nothing here is the patient's name.
+ */
+export interface FindingView {
+  /** The point key (see `features/cases/pointPhotos.ts`). */
+  key: string;
+  text: string;
+  /** The teeth in the case's numbering, or the name of their group ("Upper arch"); '' when the finding is about no tooth, or its words already say them. */
+  teeth: string;
+  /** A key finding: listed first. */
+  isKey: boolean;
+  /** Its photos that are in the file; `tooth` = the tooth the photo shows (as the deck numbers it) when the dentist said which. */
+  photos: { id: string; tooth?: string }[];
+}
+
 /** Everything the export engines need, resolved once — no globals, no DOM. */
 export interface DeckContext {
   c: CaseRecord;
@@ -92,6 +116,11 @@ export interface DeckContext {
    * their own gallery; the photos a step holds are printed with the step (`PhaseView.steps[].photos`).
    */
   stepBucket: DeckPhoto[];
+  /**
+   * The findings of the diagnosis that have a photo in the file, key findings first, then in diagnosis order. Missing or empty = the case links no photo
+   * to a finding: no "Findings in pictures" part, and the "Diagnosis photos" bucket is one plain gallery (see `galleryPhotos`).
+   */
+  findings?: FindingView[];
   /**
    * The treatment journey, derived with the resolved specialty. With the journey switched off for everybody it is the "nothing marked yet"
    * journey (`started` is false), so no exporter shows it.
@@ -186,6 +215,7 @@ export async function buildContext(
       .filter((x) => x.name),
     phases,
     stepBucket: stepBucketOf(phases, deckPhotos),
+    ...findingsField(c, sp, deckPhotos),
     journey,
     team: creditFor(opts.team, phases, c.output.lang),
   };
@@ -211,6 +241,55 @@ export function stepBucketOf(phases: readonly PhaseView[], photos: readonly Deck
   const claimed = new Set(phases.flatMap((p) => p.steps.flatMap((s) => s.photos.map((x) => x.id))));
   return photos.filter((p) => p.category === 'steps' && !claimed.has(p.id));
 }
+
+/**
+ * The diagnosis findings that have a photo in the file, for "Findings in pictures": key findings first, then in diagnosis order (the order of
+ * `diagnosisPoints`). Only photos that are in the file count (a deleted photo, one in "Don't use", or one a category lost is not). The words are the
+ * diagnosis's own, in the deck's language; the teeth are numbered in the system of the case's tooth chart (FDI when it has none), a group by its name.
+ * A case that links no photo to a finding gets `[]` without the diagnosis being worked out at all.
+ */
+export function findingsFor(c: CaseRecord, sp: Specialty, photos: readonly Pick<DeckPhoto, 'id' | 'category'>[]): FindingView[] {
+  if (!hasPointPhotos(c)) return [];
+  const lang = c.output.lang === 'ar' ? 'ar' : 'en';
+  const tree = treeFor(c);
+  const photoIds = new Set(photos.filter((p) => p.category !== 'unused').map((p) => p.id));
+  const { system, dentition } = planChartContext(c.widgets, parseToothPlan(c.widgets?.teethPlan, tree), 'FDI', c.specialty === 'pedo' ? 'mixed' : 'permanent', tree);
+  const points = diagnosisPoints(c, sp, tree, lang, { photoIds }).filter((p) => p.photos.length > 0);
+  const view = points.map((p): FindingView => {
+    const line = p.teeth.length ? teethListText(p.teeth, { system, dentition, lang }) : '';
+    return {
+      key: p.key,
+      text: p.text,
+      teeth: line && !p.text.toLowerCase().includes(line.toLowerCase()) ? line : '',
+      isKey: p.isKey,
+      photos: p.photos.map((x) => ({ id: x.id, ...(x.t ? { tooth: toothText(x.t, system) } : {}) })),
+    };
+  });
+  return [...view.filter((f) => f.isKey), ...view.filter((f) => !f.isKey)];
+}
+
+/** `{ findings }` when the case has findings with photos in the file, else nothing at all (the context of a case without such photos is exactly what it was). */
+function findingsField(c: CaseRecord, sp: Specialty, photos: readonly Pick<DeckPhoto, 'id' | 'category'>[]): { findings?: FindingView[] } {
+  const findings = findingsFor(c, sp, photos);
+  return findings.length ? { findings } : {};
+}
+
+/**
+ * The photos of the "Diagnosis photos" bucket that no printed finding holds: what is left of it after "Findings in pictures" took its photos. A photo that
+ * is linked to a finding is shown with the finding (it is not shown twice); a photo whose link was taken off (or whose finding is gone) stays a gallery
+ * picture, so nothing is ever dropped. A context that knows no findings gives the whole bucket.
+ */
+export function diagnosisBucketOf(ctx: Pick<DeckContext, 'photos' | 'findings'>): DeckPhoto[] {
+  const linked = new Set((ctx.findings ?? []).flatMap((f) => f.photos.map((x) => x.id)));
+  return ctx.photos.filter((p) => p.category === 'diagnosis' && !linked.has(p.id));
+}
+
+/**
+ * The photos a category's gallery slide / web section shows: the photos of the category, except that the "Diagnosis photos" bucket shows only what no
+ * finding holds (`diagnosisBucketOf`). A photo of ANOTHER category that is linked to a finding stays in its own gallery too.
+ */
+export const galleryPhotos = (ctx: Pick<DeckContext, 'photos' | 'findings'>, catId: string): DeckPhoto[] =>
+  catId === 'diagnosis' ? diagnosisBucketOf(ctx) : ctx.photos.filter((p) => p.category === catId);
 
 /**
  * The phases the exports print, from the one journey view. Not started: exactly the specialty's named phases with the chips of each slot,
@@ -329,6 +408,7 @@ export function buildPreviewContext(c: CaseRecord, sp: Specialty, photos: PhotoR
       .filter((x) => x.name),
     phases,
     stepBucket: stepBucketOf(phases, deckPhotos),
+    ...findingsField(c, sp, deckPhotos),
     journey,
     team: creditFor(opts.team, phases, c.output.lang),
   };
