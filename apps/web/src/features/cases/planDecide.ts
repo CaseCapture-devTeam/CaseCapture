@@ -6,6 +6,7 @@ import { storedSystem } from '@/features/specialties/widgets/teeth/model';
 import type { NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
 import { parseToothPlan, planStepOptionOf, summarizePlan, type PlanStepMemory, type ToothPlanData } from '@/features/specialties/widgets/teeth/planModel';
 import { chipKey } from '@/lib/chipAlias';
+import type { StepWay } from './stepWay';
 import { deriveJourney, moveStepMarks, pruneMarks, stagePresets, writeJourney, type StageView, type StepStatus } from './journey';
 import {
   applyPlanStep,
@@ -36,6 +37,11 @@ const PLAN_KEY = 'teethPlan';
 /** What the step maker needs to word a step: the language of its text and the numbering of its teeth (see `PlanStepOptions`). */
 export interface DecideOptions extends PlanStepOptions {
   lang: Lang;
+  /**
+   * How teeth that gained a treatment together become steps: one for all of them, or one per tooth (see stepWay.ts). Missing: one for all, as the plan has them (the
+   * screens that ask the dentist pass what they offer first).
+   */
+  way?: (item: string) => StepWay;
 }
 
 /** The teeth each planned option gained between two versions of the chart (an option that gained nothing is left out), in the chart's order. */
@@ -76,7 +82,8 @@ export function suggestionFor(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree:
 }
 
 /**
- * Every treatment that gained teeth gets its step now. The teeth it gained together make ONE step (a tooth chosen later is another); a tooth that an OPEN step naming the
+ * Every treatment that gained teeth gets its step now. The teeth it gained together make ONE step, or one step per tooth when `opts.way` says so for that treatment (a
+ * tooth chosen later is another step either way); a tooth that an OPEN step naming the
  * treatment already holds is not given a second one. A ticked or skipped step covers nothing: a tooth planned again after its step was finished gets a new open step
  * (worded with a counter when the words are the same, see `applyPlanStep`). The stage is the one `matchStage` finds; when it is only a guess the record carries the
  * "check stage" mark. "Other" brings no step (a step called Other says nothing).
@@ -88,9 +95,13 @@ export function ensureSteps(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree: T
     const plan = parseToothPlan(next.widgets?.[PLAN_KEY], tree);
     const open = namedSteps(deriveJourney(next, sp, opts.untitled ? { untitled: opts.untitled } : {}), plan, tree).filter((x) => x.named.has(g.item) && !isClosed(x.step));
     const teeth = g.teeth.filter((t) => !open.some((x) => x.step.teeth.includes(t)));
-    const made = suggestionFor(next, sp, tree, g.item, teeth, opts);
-    if (!made) continue;
-    next = applyPlanStep(next, sp, tree, made.suggestion, made.suggestion.stageId, { guess: !made.sure });
+    // one step per tooth: each tooth is made in turn, in the stage the first one found (the stage depends on the treatment, not on the tooth)
+    const groups = teeth.length > 1 && opts.way?.(g.item) === 'each' ? teeth.map((t) => [t]) : [teeth];
+    for (const group of groups) {
+      const made = suggestionFor(next, sp, tree, g.item, group, opts);
+      if (!made) break;
+      next = applyPlanStep(next, sp, tree, made.suggestion, made.suggestion.stageId, { guess: !made.sure });
+    }
   }
   return next;
 }
@@ -109,6 +120,10 @@ export interface TreatmentStep {
   /** The app guessed the stage and the dentist has not confirmed it yet (never on a closed step). */
   guess: boolean;
   teeth: string[];
+  /** The key of the chart's record for this step (`<optionId>@<teeth>`), when the plan made it: the id of its group of teeth. */
+  key?: string;
+  /** The teeth the chart made the step for (the record's, which follow the plan), when the plan made it. The step's own `teeth` also hold teeth the dentist added by hand. */
+  made?: string[];
 }
 
 /**
@@ -120,16 +135,16 @@ export function stepsOfOption(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree:
   const view = deriveJourney(c, sp, opts.untitled ? { untitled: opts.untitled } : {});
   const out: TreatmentStep[] = [];
   const seen = new Set<string>();
-  const add = (stage: StageView, index: number, stepKey: string, guess: boolean) => {
+  const add = (stage: StageView, index: number, stepKey: string, guess: boolean, rec?: { key: string; teeth: readonly string[] }) => {
     const step = stage.steps.find((x) => x.key === stepKey);
     if (!step || seen.has(`${stage.id}|${stepKey}`)) return;
     seen.add(`${stage.id}|${stepKey}`);
-    out.push({ stageId: stage.id, stageTitle: stage.title, stageNo: index + 1, text: step.text, status: step.status, closed: isClosed(step), guess: guess && !isClosed(step), teeth: [...step.teeth] });
+    out.push({ stageId: stage.id, stageTitle: stage.title, stageNo: index + 1, text: step.text, status: step.status, closed: isClosed(step), guess: guess && !isClosed(step), teeth: [...step.teeth], ...(rec ? { key: rec.key, made: [...rec.teeth] } : {}) });
   };
   for (const [key, rec] of Object.entries(plan._steps ?? {})) {
     if (planStepOptionOf(key) !== item || !rec.teeth.some((t) => teeth.includes(t))) continue;
     const at = view.stages.findIndex((x) => x.id === rec.stage);
-    if (at >= 0) add(view.stages[at]!, at, chipKey(rec.text), rec.guess === true);
+    if (at >= 0) add(view.stages[at]!, at, chipKey(rec.text), rec.guess === true, { key, teeth: rec.teeth });
   }
   for (const x of namedSteps(view, plan, tree)) {
     if (!x.named.has(item) || !x.step.teeth.some((t) => teeth.includes(t))) continue;

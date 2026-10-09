@@ -57,13 +57,18 @@ export interface ToothPlanData {
   teeth: Record<string, PlanToothEntry>;
   /** Names of the options held here that are not in the built-in tree (a dentist's own, or one the owner added). */
   labels?: ToothOptionLabels;
-  /** Per option (its full id): the exact plan-chip text this chart last put in the treatment plan (so it can replace it when the teeth change). */
+  /**
+   * The exact plan-chip text this chart last put in the treatment plan (so it can replace it when the teeth change). A key is either an option's full id ("crown":
+   * older data, ONE joined line for all the option's teeth, or the strip's chip) or `<optionId>@<teeth>` ("crown@14,15": the connected flow's line of ONE group of
+   * teeth, named like the step record of that group, see `planStepKey`). Lines follow the groups the dentist chose, so an option can have several.
+   */
   _applied?: Record<string, string>;
   /** Plan chips the dentist dismissed (suggestion ids): not offered again until the teeth of that item change. */
   _dismissed?: string[];
   /**
-   * Options (full ids) whose plan line the dentist deleted or reworded after the app wrote it: the app does not write that line again, nor overwrite his words, while the
-   * option stays planned (the same memory the diagnosis keeps, see cases/cycle/sync.ts). Only written with the connected flow on; forgotten when the option has no teeth left.
+   * Lines (keys as in `_applied`: an option's full id, or `<optionId>@<teeth>` for one group) that the dentist deleted or reworded after the app wrote them: the app does
+   * not write that line again, nor overwrite his words, while the option stays planned (the same memory the diagnosis keeps, see cases/cycle/sync.ts). Only written with
+   * the connected flow on; forgotten when the option has no teeth left.
    */
   _lineOff?: string[];
   /**
@@ -113,9 +118,16 @@ export const planStepKey = (optionId: string, teeth: readonly string[]): string 
 export const planStepOptionOf = (key: string): string => key.split('@')[0]!;
 
 const STEP_KEY_TEETH_RE = /^\d{2}(,\d{2}){0,31}$/;
-const isStepKey = (k: string): boolean => {
+/** Is this a well-formed `<optionId>` or `<optionId>@<teeth>` (the key of a step record, and of a plan line's memory)? */
+export const isStepKey = (k: string): boolean => {
   const [option, teeth, ...more] = k.split('@');
   return !more.length && TOOTH_OPTION_ID_RE.test(option!) && (teeth === undefined || STEP_KEY_TEETH_RE.test(teeth));
+};
+
+/** The teeth a `<optionId>@<teeth>` key names (FDI, as written); none for a key that is an option id alone. */
+export const planStepKeyTeeth = (key: string): string[] => {
+  const at = key.indexOf('@');
+  return at < 0 ? [] : key.slice(at + 1).split(',').filter(Boolean);
 };
 
 function readPlanSteps(raw: unknown): Record<string, PlanStepMemory> {
@@ -147,9 +159,9 @@ export function parseToothPlan(raw: unknown, tree: ToothOptionTree = BUILTIN_TRE
   }
   const { teeth: _t, formatVersion: _f, labels: rawLabels, _applied: rawApplied, _dismissed: rawDismissed, _lineOff: rawLineOff, _steps: rawSteps, _stepsDismissed: rawStepsDismissed, _state: rawState, ...unknown } = rec;
   const applied: Record<string, string> = {};
-  if (isRecord(rawApplied)) for (const [k, v] of Object.entries(rawApplied)) if (TOOTH_OPTION_ID_RE.test(k) && typeof v === 'string' && v.trim()) applied[k] = v;
+  if (isRecord(rawApplied)) for (const [k, v] of Object.entries(rawApplied)) if (isStepKey(k) && typeof v === 'string' && v.trim()) applied[k] = v;
   const dismissed = Array.isArray(rawDismissed) ? [...new Set(rawDismissed.filter((x): x is string => typeof x === 'string'))].slice(-DISMISSED_MAX) : [];
-  const lineOff = Array.isArray(rawLineOff) ? [...new Set(rawLineOff.filter((x): x is string => typeof x === 'string' && TOOTH_OPTION_ID_RE.test(x)))].slice(-DISMISSED_MAX) : [];
+  const lineOff = Array.isArray(rawLineOff) ? [...new Set(rawLineOff.filter((x): x is string => typeof x === 'string' && isStepKey(x)))].slice(-DISMISSED_MAX) : [];
   const labels = readLabels('plan', rawLabels, Object.values(teeth).flatMap((t) => t.plan));
   const steps = readPlanSteps(rawSteps);
   const stepsDismissed = Array.isArray(rawStepsDismissed) ? [...new Set(rawStepsDismissed.filter((x): x is string => typeof x === 'string'))].slice(-DISMISSED_MAX) : [];
