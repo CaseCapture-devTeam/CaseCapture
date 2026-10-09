@@ -107,14 +107,14 @@ function addReasons(d: Pick<CaseRecord, 'justify'>, label: string, text: string,
   if (joined) d.justify[key] = joined;
 }
 
-/** The reasons of the line `from` go to the line `to` (both kept, each once) and the old key goes. Nothing happens when they are the same line. */
-function moveReasons(d: Pick<CaseRecord, 'justify'>, label: string, from: string, to: string): void {
-  const a = justifyKey(label, from);
-  if (a === justifyKey(label, to)) return;
+/** The reasons of the line `from` (in the row `fromLabel`) go to the line `to` (in `toLabel`, the same row when not said): both kept, each once, and the old key goes. Nothing happens for the same line. */
+function moveReasons(d: Pick<CaseRecord, 'justify'>, fromLabel: string, from: string, to: string, toLabel: string = fromLabel): void {
+  const a = justifyKey(fromLabel, from);
+  if (a === justifyKey(toLabel, to)) return;
   const text = d.justify[a];
   if (text === undefined) return;
   delete d.justify[a];
-  addReasons(d, label, to, text);
+  addReasons(d, toLabel, to, text);
 }
 
 export interface LineTouch {
@@ -124,11 +124,8 @@ export interface LineTouch {
   keys?: readonly string[];
 }
 
-/** The reasons of this line, if it is one of the plan's. */
-const reasonsAt = (d: Pick<CaseRecord, 'plan' | 'justify'>, text: string): { label: string; text: string } | undefined => {
-  const at = locate(d.plan, text);
-  return at ? { label: at.row.label, text: (d.justify[justifyKey(at.row.label, text)] ?? '') } : undefined;
-};
+/** The label of the plan row this line is in, if it is one of the plan's. */
+const rowLabelOf = (d: Pick<CaseRecord, 'plan'>, text: string): string | undefined => locate(d.plan, text)?.row.label;
 
 /**
  * Bring the plan lines of the connected flow in step with the chart AND its steps, on the draft `d` whose chart (with its step records) is final. `before` is the chart
@@ -212,8 +209,9 @@ export function syncLinesOnDraft(d: CaseRecord, sp: Specialty, before: ToothPlan
       const mine = planStepKeyTeeth(mk);
       const into = groups.find((g) => lineOf.has(g.key) && overlaps(g.teeth, mine));
       at.row.values = at.row.values.filter((_, i) => i !== at.at);
-      const target = into ? reasonsAt(d, lineOf.get(into.key)!) : undefined;
-      if (target) moveReasons(d, at.row.label, old, target.text);
+      const to = into ? lineOf.get(into.key) : undefined;
+      const toLabel = to ? rowLabelOf(d, to) : undefined;
+      if (to && toLabel) moveReasons(d, at.row.label, old, to, toLabel);
     }
 
     // 2. the joined line of the older kind
@@ -252,15 +250,16 @@ export function syncLinesOnDraft(d: CaseRecord, sp: Specialty, before: ToothPlan
         for (const m of made) {
           applied[m.g.key] = m.text;
           lineOf.set(m.g.key, m.text);
-          if (reason) addReasons(d, at.row.label, m.text, reason);
+          // the reason belongs to the teeth the joined line was about, not to a tooth that is new in this change
+          if (reason && (!was.has(item) || overlaps(m.g.teeth, was.get(item)!))) addReasons(d, at.row.label, m.text, reason);
         }
         if (!texts.includes(old)) delete d.justify[justifyKey(at.row.label, old)];
         delete applied[legacy];
         // the groups that already had a line of their own: the old reason is theirs too, when they have none
         if (reason && !made.length) {
-          const first = groups.find((g) => lineOf.has(g.key));
-          const target = first ? reasonsAt(d, lineOf.get(first.key)!) : undefined;
-          if (target) addReasons(d, target.label, target.text, reason);
+          const to = groups.map((g) => lineOf.get(g.key)).find(Boolean);
+          const toLabel = to ? rowLabelOf(d, to) : undefined;
+          if (to && toLabel) addReasons(d, toLabel, to, reason);
         }
       }
     }

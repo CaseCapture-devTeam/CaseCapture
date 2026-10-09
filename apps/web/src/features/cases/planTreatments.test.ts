@@ -7,7 +7,7 @@ import type { LearnedItem } from '@/storage/db';
 import { blankCase } from './repo';
 import { deriveJourney } from './journey';
 import { ensureSteps } from './planDecide';
-import { addMissingSteps, cleanReason, lineOf, planTreatments, reasonChips, reasonCount, treatmentsOn, withReasons, withoutStep } from './planTreatments';
+import { addMissingSteps, cleanReason, lineOfGroup, planTreatments, reasonChips, reasonCount, treatmentsOn, withReasons, withoutStep } from './planTreatments';
 
 const tree = BUILTIN_TREE;
 const sp = getSpecialty('prostho');
@@ -24,14 +24,15 @@ function caseWith(p: ToothPlanData, values: string[] = [], extra: Partial<ToothP
 
 describe('planTreatments: what each planned treatment became', () => {
   it('tells its name, teeth, step (made for it), line and reason', () => {
-    let c = caseWith(withItems([['crown.zirconia', ['22']]]), ['Crown · zirconia: 22'], { _applied: { 'crown.zirconia': 'Crown · zirconia: 22' } });
+    let c = caseWith(withItems([['crown.zirconia', ['22']]]), ['Crown · zirconia: 22'], { _applied: { 'crown.zirconia@22': 'Crown · zirconia: 22' } });
     c.justify[justifyKey(ROW, 'Crown · zirconia: 22')] = 'Open margin; Aesthetics';
     c = ensureSteps(c, sp, tree, [{ item: 'crown.zirconia', teeth: ['22'] }], opts);
     const [t] = planTreatments(c, sp, tree, opts);
     expect(t).toMatchObject({ item: 'crown.zirconia', name: 'Crown · zirconia', label: 'Crown · zirconia: 22', teeth: ['22'], needsStep: false });
     expect(t!.steps.map((x) => x.text)).toEqual(['Crown · zirconia: 22']);
-    expect(t!.line).toMatchObject({ row: ROW, text: 'Crown · zirconia: 22', key: justifyKey(ROW, 'Crown · zirconia: 22') });
-    expect(t!.reasons).toEqual(['Open margin', 'Aesthetics']);
+    expect(t!.groups).toHaveLength(1);
+    expect(t!.groups[0]).toMatchObject({ key: 'crown.zirconia@22', teeth: ['22'], label: 'Crown · zirconia: 22', reasons: ['Open margin', 'Aesthetics'] });
+    expect(t!.groups[0]!.line).toMatchObject({ row: ROW, text: 'Crown · zirconia: 22', key: justifyKey(ROW, 'Crown · zirconia: 22') });
   });
 
   it('says "no step yet" for a treatment planned before steps were made by themselves, and not for "Other"', () => {
@@ -56,12 +57,15 @@ describe('planTreatments: what each planned treatment became', () => {
   });
 
   it('a line the dentist made his own has nowhere for a reason; a line he typed with the same words is found', () => {
-    const own = caseWith({ ...withItems([['crown', ['16']]]), _lineOff: ['crown'] } as ToothPlanData, ['Crown: 16']);
-    expect(lineOf(own, 'crown', tree)).toBeNull();
+    const line = (c: CaseRecord) => lineOfGroup(c, sp, tree, 'crown', 'crown@16');
+    const own = caseWith({ ...withItems([['crown', ['16']]]), _lineOff: ['crown@16'] } as ToothPlanData, ['Crown: 16']);
+    expect(line(own)).toBeNull();
+    const ownJoined = caseWith({ ...withItems([['crown', ['16']]]), _lineOff: ['crown'] } as ToothPlanData, ['Crown: 16']);
+    expect(line(ownJoined)).toBeNull(); // an older mark covers every group of the treatment
     const typed = caseWith(withItems([['crown', ['16']]]), ['Crown: 16']);
-    expect(lineOf(typed, 'crown', tree)?.key).toBe(justifyKey(ROW, 'Crown: 16'));
-    const reworded = caseWith(withItems([['crown', ['16']]]), ['Crowns, all of them'], { _applied: { crown: 'Crown: 16' } });
-    expect(lineOf(reworded, 'crown', tree)).toBeNull();
+    expect(line(typed)?.key).toBe(justifyKey(ROW, 'Crown: 16'));
+    const reworded = caseWith(withItems([['crown', ['16']]]), ['Crowns, all of them'], { _applied: { 'crown@16': 'Crown: 16' } });
+    expect(line(reworded)).toBeNull();
   });
 });
 
