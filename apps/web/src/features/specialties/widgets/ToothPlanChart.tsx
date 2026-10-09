@@ -6,12 +6,17 @@
  * Numbering and dentition are not stored here: they follow the tooth chart of the same case (or the dentist's saved numbering
  * preference when the case has none). Every change goes into the case through `commitPlanChart`, which also keeps the plan chips
  * this chart added to the Treatment plan in step with it, in one undoable update (see teeth/planSuggest.ts).
+ *
+ * With the connected flow on (the case editor's own chart, never a host), choosing a treatment decides everything at once: its plan line and its step are written in that same
+ * update (nothing is left to pick up), and the pop-up says so under the choices, with the stage of the step and an optional reason (cases/cycle/DecideBlock.tsx).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Copy } from 'lucide-react';
 import { ancestorsOf, pathLabel, rootOf, segmentLabel } from '@casecapture/shared';
 import { useEditor } from '@/app/stores';
+import { useGlobalFeatures } from '@/features/appconfig/store';
+import { useDecide } from '@/features/cases/cycle/useDecide';
 import { trackClinicalWidget } from '@/features/sync/caseEvents';
 import { Button, Segmented } from '@/ui/primitives';
 import { confirmDialog } from '@/ui/overlays';
@@ -97,8 +102,17 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
   // alone. A request made while the chart was folded away or still loading waits until it is here.
   const asked = usePlanChartAsk((a) => a.pending);
   const hosted = !!host;
+  /** The connected flow, for the case editor's own chart: treatments write their plan line and step by themselves, and the pop-up shows what they became. */
+  const cycleOn = useGlobalFeatures().cycle;
+  const auto = !host && cycleOn;
   /** The problem row whose button opened the pop-up: the keyboard goes back to it when the pop-up closes. Any tap in the chart itself ends that. */
   const askedBy = useRef<string | null>(null);
+  /** The same row, as state: "Next problem" is worked out from the problem the dentist is on. */
+  const [asking, setAsking] = useState<string | null>(null);
+  const askRow = useCallback((rowId: string | null) => {
+    askedBy.current = rowId;
+    setAsking(rowId);
+  }, []);
   const { select: openOn, onPick: pickTooth, onRange: rangeTeeth, focusTooth, sheet } = ui;
   useEffect(() => {
     const verdict = askVerdict(asked, { hosted, caseId: useEditor.getState().c?.id });
@@ -116,29 +130,29 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
         box.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
       }
     }
-    askedBy.current = asked.rowId ?? null;
+    askRow(asked.rowId ?? null);
     openOn([...asked.teeth], { keyboard: asked.keyboard });
-  }, [asked, hosted, openOn, sheet]);
+  }, [asked, hosted, openOn, sheet, askRow]);
   const selectTeeth = useCallback(
     (teeth: string[]) => {
-      askedBy.current = null;
+      askRow(null);
       openOn(teeth);
     },
-    [openOn],
+    [openOn, askRow],
   );
   const onPick = useCallback(
     (...args: Parameters<typeof pickTooth>) => {
-      askedBy.current = null;
+      askRow(null);
       pickTooth(...args);
     },
-    [pickTooth],
+    [pickTooth, askRow],
   );
   const onRange = useCallback(
     (fdis: string[]) => {
-      askedBy.current = null;
+      askRow(null);
       rangeTeeth(fdis);
     },
-    [rangeTeeth],
+    [rangeTeeth, askRow],
   );
   /** The pop-up closed: the keyboard goes back to the button that asked for it (or the tooth badge of that problem once its button is gone), else to the last tapped tooth. */
   const returnFocus = useCallback(() => {
@@ -158,9 +172,9 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
         return;
       }
       if (!hasPlanData(plan) && hasPlanData(next)) void trackClinicalWidget(c, 'teethPlan');
-      commitPlanChart(next, { lang: caseLang, system, specialtyId: specialty, tree, dentition }, coalesce);
+      commitPlanChart(next, { lang: caseLang, system, specialtyId: specialty, tree, dentition, ...(auto ? { auto: { lang, untitled: (n: number) => t('journey.untitled', { n }) } } : {}) }, coalesce);
     },
-    [onChange, plan, caseLang, system, specialty, tree, host, dentition],
+    [onChange, plan, caseLang, system, specialty, tree, host, dentition, auto, lang, t],
   );
 
   // Where each tooth stands in the treatment (finished / in progress), from the journey of the open case: drawn as a small mark on the tooth.
@@ -194,11 +208,25 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
   );
 
   const targets = sel.list;
+  const decide = useDecide({
+    enabled: auto,
+    teeth: targets,
+    open: ui.open,
+    lang,
+    system,
+    dentition,
+    asking,
+    goTo: (teeth, rowId, keyboard) => {
+      openOn(teeth, { keyboard });
+      askRow(rowId);
+    },
+  });
   /** A tap on a treatment: plan it on every selected tooth, or take it off them all when they all have it. */
   const applyToSelected = (item: string) => {
     if (!targets.length) return;
     const everyHas = targets.every((f) => plan.teeth[f]?.plan.includes(item));
     commit(applyPlanItem(plan, targets, item, !everyHas, tree));
+    decide.note(item, !everyHas);
     if (!everyHas) {
       setLastApplied(item);
       recordUse('plan', item);
@@ -363,6 +391,8 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
             canClear: targets.some((f) => !!plan.teeth[f]),
             onClear: clearSelected,
             ...(host ? { host } : {}),
+            ...(decide.block ? { decide: decide.block } : {}),
+            ...(decide.next ? { nextProblem: decide.next } : {}),
           }}
           system={system}
           scope={scope}
@@ -397,7 +427,7 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
         )}
 
         {/* plan chips: "Extraction: 18, 28" → the matching plan row */}
-        {suggested.length > 0 && !host && (
+        {suggested.length > 0 && !host && !auto && (
           <div className="lg:col-start-2 lg:row-start-3">
           <SuggestionStrip
             suggested={suggested}

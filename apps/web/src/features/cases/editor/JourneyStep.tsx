@@ -86,7 +86,8 @@ export function JourneyStep({ mode }: { mode?: JourneyMode } = {}) {
 
       {mode === 'track' && <TrackHead view={view} />}
 
-      {mode !== 'track' && <PlanStepsStrip stages={view.stages} onGo={scrollToStage} />}
+      {/* the Plan chapter has nothing to pick up: choosing a treatment on the chart already made its step (see planDecide.ts) */}
+      {!mode && <PlanStepsStrip stages={view.stages} onGo={scrollToStage} />}
 
       <div className={cx(!mode && 'flex flex-col gap-4', mode === 'plan' && 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] items-start gap-4', mode === 'track' && 'flex flex-col gap-4')}>
         {view.stages.map((stage, i) => (

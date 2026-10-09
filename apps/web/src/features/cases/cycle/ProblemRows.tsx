@@ -1,14 +1,21 @@
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, Clock, Plus, TriangleAlert } from 'lucide-react';
 import { Button, cx } from '@/ui/primitives';
+import type { TreatmentStep } from '../planDecide';
+import type { Treatment } from '../planTreatments';
+import type { StageView } from '../journey';
 import type { CoverageRow } from './coverage';
 import type { ProblemWords } from './problemWords';
+import { TreatmentLines } from './TreatmentLines';
 
 /**
  * The tooth-linked rows of "Problems and their treatment": each problem with its tooth badge, an arrow and the treatments planned for it with how many steps they bring.
  * A problem whose teeth are not all planned is a warning row (words and an icon, not only a colour). Purely presentational: the case's coverage and the words come in,
  * and WITHOUT the callbacks the rows are read-only (the team page reads them that way). With them, "Choose a treatment" and the tooth badge of every row are buttons
  * that ask for the planning chart's pop-up on the row's teeth; `keyboard` says the button was pressed with the keyboard.
+ *
+ * `decided` is the case editor's way of telling the whole line: under a row with treatments, each one's step with the stage it is in (a menu), the reason, and for a treatment with
+ * no step "No step yet" with a button that adds it (see TreatmentLines.tsx). Without it a planned row only says how many steps there are, as the team page does.
  *
  * `waitingOf` is for the team page: a colleague's choice for some of the row's teeth that still waits for the lead's answer. The row then says so in words with a clock
  * (the numbers still say "not planned": that is the truth until he answers), and says "not planned yet" only about the teeth nobody has chosen for. While every open
@@ -30,21 +37,27 @@ export interface ProblemRowsProps {
   onOpenTeeth?: (row: CoverageRow, keyboard: boolean) => void;
   /** A choice waiting for the lead on this row's teeth. Missing, or nothing returned: the row reads as it does in the editor. */
   waitingOf?: (row: CoverageRow) => RowWaiting | undefined;
+  decided?: {
+    treatmentsOf: (row: CoverageRow) => readonly Treatment[];
+    stages: readonly StageView[];
+    onStage: (step: TreatmentStep, stageId: string) => void;
+    onAddStep: (treatment: Treatment) => void;
+  };
 }
 
 const badgeClass = 'inline-flex shrink-0 items-center rounded-md bg-surface-2 px-2 py-0.5 text-[13px] font-semibold tabular-nums text-ink-2';
 
-export function ProblemRows({ rows, words, onPlan, onOpenTeeth, waitingOf }: ProblemRowsProps) {
+export function ProblemRows({ rows, words, onPlan, onOpenTeeth, waitingOf, decided }: ProblemRowsProps) {
   return (
     <ul className="flex flex-col gap-2">
       {rows.map((row) => (
-        <ProblemRow key={row.id} row={row} words={words} onPlan={onPlan} onOpenTeeth={onOpenTeeth} waiting={waitingOf?.(row)} />
+        <ProblemRow key={row.id} row={row} words={words} onPlan={onPlan} onOpenTeeth={onOpenTeeth} waiting={waitingOf?.(row)} decided={decided} />
       ))}
     </ul>
   );
 }
 
-function ProblemRow({ row, words, onPlan, onOpenTeeth, waiting }: { row: CoverageRow; words: ProblemWords; waiting?: RowWaiting } & Pick<ProblemRowsProps, 'onPlan' | 'onOpenTeeth'>) {
+function ProblemRow({ row, words, onPlan, onOpenTeeth, waiting, decided }: { row: CoverageRow; words: ProblemWords; waiting?: RowWaiting } & Pick<ProblemRowsProps, 'onPlan' | 'onOpenTeeth' | 'decided'>) {
   const { t } = useTranslation();
   const open = row.status === 'none' || row.status === 'partly';
   // the badge already says which teeth: the words keep only the problem ("Caries · deep: 16, 26" reads "Caries · deep", "Bruxism: full mouth" reads "Bruxism")
@@ -94,9 +107,11 @@ function ProblemRow({ row, words, onPlan, onOpenTeeth, waiting }: { row: Coverag
                 </li>
               ))}
             </ul>
-            <span data-problem-steps className="shrink-0 text-[12.5px] text-ink-3 tnum max-sm:basis-full">
-              {t('cycle.stepsCount', { count: row.steps })}
-            </span>
+            {!decided && (
+              <span data-problem-steps className="shrink-0 text-[12.5px] text-ink-3 tnum max-sm:basis-full">
+                {t('cycle.stepsCount', { count: row.steps })}
+              </span>
+            )}
           </>
         )}
         {warning && (
@@ -132,6 +147,7 @@ function ProblemRow({ row, words, onPlan, onOpenTeeth, waiting }: { row: Coverag
           {row.suggested && <p className="text-[12.5px] text-ink-3">{t('cycle.usualChoice', { treatment: row.suggested.label })}</p>}
         </div>
       )}
+      {decided && <TreatmentLines treatments={decided.treatmentsOf(row)} stages={decided.stages} onStage={decided.onStage} onAddStep={decided.onAddStep} />}
     </li>
   );
 }

@@ -6,10 +6,13 @@ import i18n, { applyDir } from '@/i18n';
 import { getSpecialty, useEditor } from '@/app/stores';
 import { cycleMark, deriveJourney } from '../journey';
 import { planStepItems } from '../planSteps';
+import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
 import { toothJourney } from '../toothJourney';
 import { closeUserDb, openUserDb } from '@/storage/db';
 import { preloadEditors } from '@/features/specialties/widgets/editors';
-import { chartOf, current, openCase, planOf, setCycle, writeTool } from '../cycle/cycle.testkit';
+import { chartOf, current, openCase, planOf, resetPlanFold, setCycle, writeTool } from '../cycle/cycle.testkit';
+import { BUILTIN_TREE } from '@/features/specialties/widgets/teeth/builtinTree';
+import { commitPlanChart } from '@/features/specialties/widgets/teeth/planSuggest';
 import { CycleBar } from './CycleBar';
 import { DiagnoseStep } from './DiagnoseStep';
 import { PlanChapter } from './PlanChapter';
@@ -27,6 +30,7 @@ beforeAll(() => {
 });
 beforeEach(async () => {
   setCycle(true);
+  resetPlanFold();
   await i18n.changeLanguage('en');
   await openUserDb('chapters-designed-test');
   await preloadEditors();
@@ -64,6 +68,13 @@ const $ = <T extends Element = HTMLElement>(sel: string) => host!.querySelector<
 const $$ = <T extends Element = HTMLElement>(sel: string) => [...host!.querySelectorAll<T>(sel)];
 const click = (el: Element | null | undefined) => act(async () => void (el as HTMLElement | undefined)?.click());
 const clean = (s: string | null | undefined) => (s ?? '').replace(/[⁦⁩]/g, '').replace(/\s+/g, ' ');
+/** The dentist chooses treatments on the planning chart: the chart's own commit (the plan line and the steps are made in the same update). */
+const choose = (teeth: Record<string, string[]>) =>
+  act(async () =>
+    commitPlanChart(planOf(teeth) as never, { lang: 'en', system: 'FDI', specialtyId: current().specialty, tree: BUILTIN_TREE, dentition: 'permanent', auto: { lang: 'en' } }),
+  );
+/** The folded section of the Plan page, opened. */
+const openFold = (name: string) => click($(`[data-fold-toggle="${name}"]`));
 const settle = (ms = 60) => act(async () => new Promise((r) => setTimeout(r, ms)));
 const until = async (done: () => boolean) => {
   for (let i = 0; i < 80 && !done(); i++) await settle(25);
@@ -316,6 +327,8 @@ describe('the Plan chapter, designed', () => {
     await mount(<PlanChapter />);
     const steps = $('[data-treatment-steps]')!;
     expect(steps.textContent).toContain('Treatment steps, in order');
+    expect(steps.querySelector('[data-fold-summary]')!.textContent).toContain('2 steps in 1 stage'); // folded to one line
+    await openFold('steps');
     const journey = steps.querySelector('[data-journey-mode="plan"]')!;
     const stage = journey.querySelector('[data-stage="p:0"]')!;
     expect(stage.textContent).toContain('Access and cleaning');
@@ -346,33 +359,32 @@ describe('the Plan chapter, designed', () => {
     });
     changeStepTeeth('p:0', 'Obturation', ['16']);
     await mount(<PlanChapter />);
+    await openFold('steps');
     const badge = $<HTMLButtonElement>('[data-journey-mode="plan"] [data-step-badge]')!;
     expect(clean(badge.textContent)).toBe('16');
     expect(badge.tagName).toBe('BUTTON');
   });
 
-  it('adds the steps of a treatment chosen on the chart by itself (when its stage is sure), asks for the others, and never adds what was waiting when the chapter opened', async () => {
+  it('choosing a treatment makes its step at once: in its stage when that is sure, else in the best guess marked "check stage"; one undo takes all of it back', async () => {
     await mount(<PlanChapter />);
-    const waiting = JSON.stringify(current().steps); // the root canal on 16 was planned before the chapter opened
-    await act(async () =>
-      useEditor.getState().update((d) => {
-        d.widgets = { ...d.widgets, teethPlan: planOf({ '16': ['rct'], '26': ['crown'], '36': ['implant'] }) };
-      }),
-    );
-    const added = Object.values(current().steps).flat().map((x) => x.text);
-    expect(JSON.stringify(current().steps)).not.toBe(waiting);
-    expect(added).toEqual(['Crown: 26']); // a crown surely belongs to its stage; the root canal and the implant are left to the strip, which asks
-    expect($('[data-plan-steps] [data-plan-step="rct"]')).not.toBeNull();
-    // one undo takes the steps back (the chosen treatment stays)
     const depth = useEditor.getState().past.length;
+    await choose({ '16': ['rct'], '26': ['crown'], '36': ['implant'], '46': ['rct'] }); // the root canal on 16 was planned before this chapter made steps by itself
+    const added = Object.values(current().steps).flat().map((x) => x.text).sort();
+    expect(added).toEqual(['Crown: 26', 'Implant: 36', 'Root canal: 46']); // nothing is left to pick up, and what was planned before is not rewritten
+    const records = parseToothPlan(current().widgets.teethPlan)._steps!;
+    expect(records['crown@26']!.guess).toBeUndefined(); // a crown surely belongs to a prosthodontic stage
+    expect(Object.values(records).some((r) => r.guess === true)).toBe(true); // the others are only guessed: "check stage"
+    expect($('[data-plan-steps]')).toBeNull(); // the strip "From your plan" is not shown in this chapter
+    expect(useEditor.getState().past.length).toBe(depth + 1); // the treatments, their lines and their steps are ONE change
     await act(async () => useEditor.getState().undo());
-    expect(useEditor.getState().past.length).toBe(depth - 1);
+    expect(Object.values(current().steps).flat()).toEqual([]);
+    expect(Object.keys(parseToothPlan(current().widgets.teethPlan).teeth)).toEqual(['16']); // back to what was planned before
   });
 
   it('a tooth planned later gets its own open step: it never joins a step that is already ticked, so it is not shown as finished', async () => {
-    const crowns = (teeth: string[]) => planOf(Object.fromEntries(teeth.map((t) => [t, ['crown']])));
+    const crowns = (teeth: string[]) => Object.fromEntries(teeth.map((t) => [t, ['crown']]));
     useEditor.getState().update((d) => {
-      d.widgets = { ...d.widgets, teethPlan: crowns(['36', '46']) };
+      d.widgets = { ...d.widgets, teethPlan: planOf(crowns(['36', '46'])) };
     });
     const stageId = planStepItems(current(), getSpecialty(current().specialty)).find((x) => x.optionId === 'crown')!.stageId;
     const slot = stageId.slice(2);
@@ -382,11 +394,7 @@ describe('the Plan chapter, designed', () => {
     });
     changeStepTeeth(stageId, 'Crown', ['36', '46']);
     await mount(<PlanChapter />);
-    await act(async () =>
-      useEditor.getState().update((d) => {
-        d.widgets = { ...d.widgets, teethPlan: crowns(['36', '46', '26']) };
-      }),
-    );
+    await choose(crowns(['36', '46', '26']));
     const steps = deriveJourney(current(), getSpecialty(current().specialty)).stages.find((x) => x.id === stageId)!.steps;
     expect(steps.map((x) => [x.text, x.status, x.teeth])).toEqual([
       ['Seat the provisional', 'planned', []],
@@ -398,20 +406,12 @@ describe('the Plan chapter, designed', () => {
   });
 
   it('each time teeth are chosen on the chart they make their own step: 44 and 45 together are one, a later 16 is another', async () => {
-    const extract = (teeth: string[]) => planOf(Object.fromEntries(teeth.map((t) => [t, ['crown']])));
+    const crowns = (teeth: string[]) => Object.fromEntries(teeth.map((t) => [t, ['crown']]));
     await mount(<PlanChapter />);
     const texts = () => Object.values(current().steps).flat().map((x) => x.text);
-    await act(async () =>
-      useEditor.getState().update((d) => {
-        d.widgets = { ...d.widgets, teethPlan: extract(['44', '45']) };
-      }),
-    );
+    await choose(crowns(['44', '45']));
     expect(texts().filter((x) => x.startsWith('Crown'))).toEqual(['Crown: 45, 44']);
-    await act(async () =>
-      useEditor.getState().update((d) => {
-        d.widgets = { ...d.widgets, teethPlan: extract(['44', '45', '16']) };
-      }),
-    );
+    await choose(crowns(['44', '45', '16']));
     expect(texts().filter((x) => x.startsWith('Crown'))).toEqual(['Crown: 45, 44', 'Crown: 16']);
     const steps = deriveJourney(current(), getSpecialty(current().specialty)).stages.flatMap((x) => x.steps).filter((x) => x.text.startsWith('Crown'));
     expect(steps.map((x) => x.teeth)).toEqual([['45', '44'], ['16']]);

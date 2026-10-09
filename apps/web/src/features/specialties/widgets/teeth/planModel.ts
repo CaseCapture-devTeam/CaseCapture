@@ -62,6 +62,11 @@ export interface ToothPlanData {
   /** Plan chips the dentist dismissed (suggestion ids): not offered again until the teeth of that item change. */
   _dismissed?: string[];
   /**
+   * Options (full ids) whose plan line the dentist deleted or reworded after the app wrote it: the app does not write that line again, nor overwrite his words, while the
+   * option stays planned (the same memory the diagnosis keeps, see cases/cycle/sync.ts). Only written with the connected flow on; forgotten when the option has no teeth left.
+   */
+  _lineOff?: string[];
+  /**
    * The journey steps made from the plan, one record each (so one treatment can have several steps, told apart by their teeth). A key is either an option id
    * ("extraction", older data: one record per option) or `<optionId>@<teeth>` ("extraction@44,45": the option and the FDI teeth the step was made for, in chart
    * order; it names the record and is not changed when the step later loses a tooth). See `planStepKey`. At most `PLAN_STEPS_MAX` records (the oldest go first).
@@ -91,6 +96,11 @@ export interface PlanStepMemory {
   text: string;
   /** The teeth that were written on the step (FDI): the step follows the plan only while it still holds exactly these. */
   teeth: string[];
+  /**
+   * The app put the step in the stage it GUESSED (no stage matched for sure): the screens say "check stage" until the dentist confirms or changes the stage. Additive: older
+   * versions keep it as an unknown key. A step that is ticked or skipped is closed, so the mark no longer counts (see `cases/planDecide.ts`).
+   */
+  guess?: true;
 }
 
 /** How many step records the chart remembers. */
@@ -114,7 +124,7 @@ function readPlanSteps(raw: unknown): Record<string, PlanStepMemory> {
   for (const [k, v] of Object.entries(raw).slice(-PLAN_STEPS_MAX)) {
     if (!isStepKey(k) || !isRecord(v) || typeof v.stage !== 'string' || !v.stage || typeof v.text !== 'string' || !v.text.trim()) continue;
     const teeth = Array.isArray(v.teeth) ? [...new Set(v.teeth.filter((x): x is string => isValidFdi(x)))].sort(compareFdi) : [];
-    out[k] = { stage: v.stage, text: v.text, teeth };
+    out[k] = { stage: v.stage, text: v.text, teeth, ...(v.guess === true ? { guess: true as const } : {}) };
   }
   return out;
 }
@@ -135,10 +145,11 @@ export function parseToothPlan(raw: unknown, tree: ToothOptionTree = BUILTIN_TRE
     if (!plan.length) continue;
     teeth[fdi] = { plan, ...(note && plan.includes('other') ? { note } : {}) };
   }
-  const { teeth: _t, formatVersion: _f, labels: rawLabels, _applied: rawApplied, _dismissed: rawDismissed, _steps: rawSteps, _stepsDismissed: rawStepsDismissed, _state: rawState, ...unknown } = rec;
+  const { teeth: _t, formatVersion: _f, labels: rawLabels, _applied: rawApplied, _dismissed: rawDismissed, _lineOff: rawLineOff, _steps: rawSteps, _stepsDismissed: rawStepsDismissed, _state: rawState, ...unknown } = rec;
   const applied: Record<string, string> = {};
   if (isRecord(rawApplied)) for (const [k, v] of Object.entries(rawApplied)) if (TOOTH_OPTION_ID_RE.test(k) && typeof v === 'string' && v.trim()) applied[k] = v;
   const dismissed = Array.isArray(rawDismissed) ? [...new Set(rawDismissed.filter((x): x is string => typeof x === 'string'))].slice(-DISMISSED_MAX) : [];
+  const lineOff = Array.isArray(rawLineOff) ? [...new Set(rawLineOff.filter((x): x is string => typeof x === 'string' && TOOTH_OPTION_ID_RE.test(x)))].slice(-DISMISSED_MAX) : [];
   const labels = readLabels('plan', rawLabels, Object.values(teeth).flatMap((t) => t.plan));
   const steps = readPlanSteps(rawSteps);
   const stepsDismissed = Array.isArray(rawStepsDismissed) ? [...new Set(rawStepsDismissed.filter((x): x is string => typeof x === 'string'))].slice(-DISMISSED_MAX) : [];
@@ -156,6 +167,7 @@ export function parseToothPlan(raw: unknown, tree: ToothOptionTree = BUILTIN_TRE
     ...(labels ? { labels } : {}),
     ...(Object.keys(applied).length ? { _applied: applied } : {}),
     ...(dismissed.length ? { _dismissed: dismissed } : {}),
+    ...(lineOff.length ? { _lineOff: lineOff } : {}),
     ...(Object.keys(steps).length ? { _steps: steps } : {}),
     ...(stepsDismissed.length ? { _stepsDismissed: stepsDismissed } : {}),
     ...(Object.keys(state).length ? { _state: state } : {}),

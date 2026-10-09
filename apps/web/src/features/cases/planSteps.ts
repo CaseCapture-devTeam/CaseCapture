@@ -108,21 +108,21 @@ export const planStepSuggestionId = (optionId: string, teeth: readonly string[])
 
 /* ------------------------------ small helpers ------------------------------ */
 
-const sameList = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
+export const sameList = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /** A step that is ticked or skipped is closed: history, not part of what is still to be done. */
-const isClosed = (step: Pick<StepView, 'status'>): boolean => step.status !== 'planned';
+export const isClosed = (step: Pick<StepView, 'status'>): boolean => step.status !== 'planned';
 
 /** Every step of the journey with the plan options its words name (computed once; see `planOptionsNamed`). */
-const namedSteps = (view: Pick<JourneyView, 'stages'>, plan: ToothPlanData, tree: ToothOptionTree) =>
+export const namedSteps = (view: Pick<JourneyView, 'stages'>, plan: ToothPlanData, tree: ToothOptionTree) =>
   view.stages.flatMap((stage) => stage.steps.map((step) => ({ stage, step, named: new Set(planOptionsNamed(step.text, plan, tree)) })));
-type NamedStep = ReturnType<typeof namedSteps>[number];
+export type NamedStep = ReturnType<typeof namedSteps>[number];
 
 /** The wording of a step made from the plan: "Extraction: 16", "Extraction: 44, 45", "Crown: full mouth". */
-const stepWording = (name: string, teethText: string): string => `${name}: ${teethText}`;
+export const stepWording = (name: string, teethText: string): string => `${name}: ${teethText}`;
 
 /** The numbering and the dentition the planning chart shows for the case (the dentition decides which sets of teeth are a group). */
-function chartTeeth(c: Pick<CaseRecord, 'widgets' | 'specialty'>, plan: ToothPlanData, tree: ToothOptionTree, system?: NumberingSystem): { system: NumberingSystem; dentition: Dentition } {
+export function chartTeeth(c: Pick<CaseRecord, 'widgets' | 'specialty'>, plan: ToothPlanData, tree: ToothOptionTree, system?: NumberingSystem): { system: NumberingSystem; dentition: Dentition } {
   const ctx = planChartContext(c.widgets, plan, system ?? 'FDI', c.specialty === 'pedo' ? 'mixed' : 'permanent', tree);
   return { system: ctx.system, dentition: ctx.dentition };
 }
@@ -131,7 +131,7 @@ function chartTeeth(c: Pick<CaseRecord, 'widgets' | 'specialty'>, plan: ToothPla
  * The teeth of a step as its name says them: the words of the group they are exactly ("full mouth", "upper arch", "upper right", in the step's language), else the
  * numbers in the case's numbering ("16, 26"). "Other" keeps its notes, so it is always numbers.
  */
-function stepTeethWording(plan: ToothPlanData, item: string, teeth: readonly string[], how: { system: NumberingSystem; dentition: Dentition; lang: Lang }): string {
+export function stepTeethWording(plan: ToothPlanData, item: string, teeth: readonly string[], how: { system: NumberingSystem; dentition: Dentition; lang: Lang }): string {
   const group = item === 'other' ? null : groupTextOf(teeth, how.dentition, how.lang, true);
   return group ?? planTeethText(plan, { item, teeth: [...teeth] }, how.system);
 }
@@ -142,35 +142,35 @@ export function planStepTeethText(c: Pick<CaseRecord, 'widgets' | 'specialty'>, 
 }
 
 /** The records with one added (a record with the same key is replaced in place; a new one goes last). */
-const withRecord = (steps: ToothPlanData['_steps'], key: string, rec: NonNullable<ToothPlanData['_steps']>[string]): NonNullable<ToothPlanData['_steps']> => ({ ...(steps ?? {}), [key]: rec });
+export const withRecord = (steps: ToothPlanData['_steps'], key: string, rec: NonNullable<ToothPlanData['_steps']>[string]): NonNullable<ToothPlanData['_steps']> => ({ ...(steps ?? {}), [key]: rec });
 
 /** The teeth of an option that no step covers: a tooth is covered when a step that names the option has it linked (any status). */
-const uncoveredOf = (steps: readonly NamedStep[], optionId: string, teeth: readonly string[]): string[] =>
+export const uncoveredOf = (steps: readonly NamedStep[], optionId: string, teeth: readonly string[]): string[] =>
   teeth.filter((t) => !steps.some((x) => x.named.has(optionId) && x.step.teeth.includes(t)));
 
 /** The steps a stage holds: a phase's chips are in `steps`, an added stage's in the journey. */
-function tagsOf(c: Pick<CaseRecord, 'steps' | 'journey'>, stageId: string): Tag[] {
+export function tagsOf(c: Pick<CaseRecord, 'steps' | 'journey'>, stageId: string): Tag[] {
   if (stageId.startsWith('x:')) return c.journey?.added?.find((a) => a.id === stageId)?.steps ?? [];
   return c.steps?.[stageId.slice(2)] ?? [];
 }
 
-function withJourney(c: CaseRecord, j: CaseRecord['journey']): CaseRecord {
+export function withJourney(c: CaseRecord, j: CaseRecord['journey']): CaseRecord {
   const next = { ...c };
   writeJourney(next, j);
   return next;
 }
 
 /** The case with a stage's chips replaced (the journey's own bookkeeping is the caller's). */
-function withTags(c: CaseRecord, stageId: string, tags: Tag[]): CaseRecord {
+export function withTags(c: CaseRecord, stageId: string, tags: Tag[]): CaseRecord {
   const list = tags.map((x) => ({ text: x.text, hl: !!x.hl }));
   if (stageId.startsWith('x:')) return withJourney(c, setAddedSteps(c.journey, stageId, list));
   return { ...c, steps: { ...c.steps, [stageId.slice(2)]: list } };
 }
 
-const withPlan = (c: CaseRecord, plan: ToothPlanData): CaseRecord => ({ ...c, widgets: { ...(c.widgets ?? {}), [PLAN_KEY]: plan } });
+export const withPlan = (c: CaseRecord, plan: ToothPlanData): CaseRecord => ({ ...c, widgets: { ...(c.widgets ?? {}), [PLAN_KEY]: plan } });
 
 /** The chart data with `_steps` / `_stepsDismissed` set (an empty one is removed from the data). */
-function remember(plan: ToothPlanData, steps: ToothPlanData['_steps'], dismissed: string[] | undefined): ToothPlanData {
+export function remember(plan: ToothPlanData, steps: ToothPlanData['_steps'], dismissed: string[] | undefined): ToothPlanData {
   const { _steps: _s, _stepsDismissed: _d, ...rest } = plan;
   const kept = steps ? Object.fromEntries(Object.entries(steps).slice(-PLAN_STEPS_MAX)) : undefined;
   return { ...rest, ...(kept && Object.keys(kept).length ? { _steps: kept } : {}), ...(dismissed?.length ? { _stepsDismissed: dismissed.slice(-DISMISSED_MAX) } : {}) };
@@ -404,7 +404,7 @@ export const planStepSuggestions = (c: CaseRecord, sp: Pick<Specialty, 'steps'>,
  * another step. Nothing joins an existing step: only a chip with exactly that wording that is still OPEN is reused (never a duplicate); one that is done or
  * skipped is history, so the wording gets a counter ("Extraction: 16 (2)") and a new open step is added. A stage the case does not have changes nothing.
  */
-export function applyPlanStep(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree: ToothOptionTree, s: PlanStepSuggestion, stageId: string = s.stageId): CaseRecord {
+export function applyPlanStep(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree: ToothOptionTree, s: PlanStepSuggestion, stageId: string = s.stageId, opts: { guess?: boolean } = {}): CaseRecord {
   const stage = deriveJourney(c, sp).stages.find((x) => x.id === stageId);
   if (!stage) return c;
   const plan = parseToothPlan(c.widgets?.[PLAN_KEY], tree);
@@ -426,18 +426,18 @@ export function applyPlanStep(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree:
   const key = markKey(stageId, text);
   next = withJourney(next, setStepTeeth(next.journey, stageId, text, [...(have ? stepTeethOf(next.journey, key) : []), ...s.teeth]));
   const written = stepTeethOf(next.journey, key);
-  return withPlan(next, remember(plan, withRecord(plan._steps, planStepKey(s.optionId, s.teeth), { stage: stageId, text, teeth: written }), (plan._stepsDismissed ?? []).filter((x) => x !== s.id)));
+  return withPlan(next, remember(plan, withRecord(plan._steps, planStepKey(s.optionId, s.teeth), { stage: stageId, text, teeth: written, ...(opts.guess ? { guess: true as const } : {}) }), (plan._stepsDismissed ?? []).filter((x) => x !== s.id)));
 }
 
 /** The case without one step (its chip, and what the journey holds for it). */
-function withoutStep(c: CaseRecord, sp: Pick<Specialty, 'steps'>, stageId: string, text: string): CaseRecord {
+export function withoutStep(c: CaseRecord, sp: Pick<Specialty, 'steps'>, stageId: string, text: string): CaseRecord {
   const next = withTags(c, stageId, tagsOf(c, stageId).filter((x) => chipKey(x.text) !== chipKey(text)));
   writeJourney(next, pruneMarks({ steps: next.steps, specialty: next.specialty, journey: next.journey }, sp));
   return next;
 }
 
 /** Is the step still exactly as the plan made it: same wording, same teeth, open, no photo? Only such a step is taken out again. */
-const untouched = (step: StepView, rec: { text: string; teeth: readonly string[] }): boolean => step.text === rec.text && step.status === 'planned' && !step.photos.length && sameList(step.teeth, rec.teeth);
+export const untouched = (step: StepView, rec: { text: string; teeth: readonly string[] }): boolean => step.text === rec.text && step.status === 'planned' && !step.photos.length && sameList(step.teeth, rec.teeth);
 
 /**
  * The opposite of `applyPlanStep`: the step comes out again, but only when it is still exactly the one that was added (same wording, same teeth, no tick,
@@ -518,7 +518,7 @@ export function syncPlanSteps(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree:
     next = withJourney(next, setStepTeeth(next.journey, rec.stage, text, remaining));
     // The record is filed under the teeth it has now, unless another record already has that key.
     const fresh = planStepKey(optionId, tracked);
-    steps[fresh in steps || fresh in (plan._steps ?? {}) ? key : fresh] = { stage: rec.stage, text, teeth: tracked };
+    steps[fresh in steps || fresh in (plan._steps ?? {}) ? key : fresh] = { stage: rec.stage, text, teeth: tracked, ...(rec.guess ? { guess: true as const } : {}) };
   }
   // A suggestion is live while the option has it: for all its teeth, or for the ones no step covers (after the changes above).
   const after = namedSteps(next === c ? view : deriveJourney(next, sp), plan, tree);

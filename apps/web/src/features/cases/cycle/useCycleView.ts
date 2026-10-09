@@ -18,12 +18,12 @@ export interface CycleView {
 let last: { c: CaseRecord; tree: ToothOptionTree; lang: string; custom: unknown; view: CycleView } | null = null;
 
 /** The connected flow's numbers for the open case: worked out once per version of the case and shared by every screen that shows them (the bar, the plan list). */
-export function useCycleView(): CycleView | null {
+export function useCycleView(enabled = true): CycleView | null {
   const { i18n } = useTranslation();
   const c = useEditor((s) => s.c);
   const custom = useSpecialties((s) => s.custom);
   const tree = useToothTree(c?.specialty);
-  if (!c) return null;
+  if (!c || !enabled) return null;
   const lang = i18n.language.startsWith('ar') ? 'ar' : 'en';
   if (last && last.c === c && last.tree === tree && last.lang === lang && last.custom === custom) return last.view;
   const sp = getSpecialty(c.specialty);

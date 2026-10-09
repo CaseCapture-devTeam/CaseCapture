@@ -50,9 +50,13 @@ export interface ToothPopupProps {
   returnFocus: () => void;
 }
 
-/** Whether the option picker inside the pop-up is on a deeper level and takes Escape (it goes back one level). */
+/**
+ * Whether the pop-up has something that takes Escape before the pop-up does: the option picker on a deeper level (it goes back one level), or the field a reason is being typed in
+ * (it stops the typing).
+ */
 const pickerIsDeep = (inside: HTMLElement | null): boolean => {
   const at = document.activeElement;
+  if (inside && at instanceof HTMLElement && at.matches('[data-reason-input]') && inside.contains(at)) return true;
   return !!inside && (!at || at === document.body || inside.contains(at)) && !!inside.querySelector('[data-picker-depth]:not([data-picker-depth="0"])');
 };
 
@@ -102,6 +106,7 @@ export function ToothPopup({ panel, system, rows, open, adding, keyboard, sheet,
   const body = <ChartPanel {...panel} system={system} labelledBy={headingId} />;
   // A host (the team page) can add one quiet line above the buttons; it never depends on what is tapped, so nothing moves.
   const footnote = panel.host?.footnote;
+  const next = panel.nextProblem;
   const footer = (
     <>
       {footnote && (
@@ -112,6 +117,25 @@ export function ToothPopup({ panel, system, rows, open, adding, keyboard, sheet,
       <Button variant="secondary" icon={<Plus className="size-4" aria-hidden />} onClick={onAddMore} data-add-more className="pointer-coarse:min-h-11">
         {t('widgets.teeth.popup.addMore')}
       </Button>
+      {/* the planning chart's "Next problem". On a phone it has a row of its own that is there whether or not there is a next problem, so the footer never changes height under a finger. */}
+      {panel.nextProblem !== undefined || panel.decide ? (
+        <div className="max-sm:min-h-11 max-sm:basis-full sm:contents" data-next-slot>
+          {next && (
+            <Button
+              variant="secondary"
+              icon={<ChevronRight className="size-4 rtl:rotate-180" aria-hidden />}
+              data-next-problem
+              onClick={(e) => {
+                next.onGo(e.detail === 0);
+                if (e.detail === 0) heading.current?.focus({ preventScroll: true });
+              }}
+              className="max-w-full pointer-coarse:min-h-11 max-sm:w-full sm:max-w-[16rem]"
+            >
+              <span className="min-w-0 truncate">{next.label}</span>
+            </Button>
+          )}
+        </div>
+      ) : null}
       <Button variant="primary" onClick={onClose} data-popup-done>
         {t('common.done')}
       </Button>
