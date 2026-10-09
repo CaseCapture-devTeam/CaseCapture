@@ -160,13 +160,13 @@ describe('the tabs', () => {
     for (const word of ['نظرة عامة', 'التشخيص', 'الخطة', 'المتابعة', 'النشاط']) expect(names.some((n) => n.startsWith(word))).toBe(true);
   });
 
-  it('are 56px tall cells that fit the screen with no sideways scrolling (a phone shows Overview and Activity as 56px icon tabs with their names)', async () => {
+  it('are 56px tall cells that fit the screen with no sideways scrolling (a phone and a tablet show Overview and Activity as icon tabs with their names)', async () => {
     await h.mount(page, '/cases/shared/sample-1');
     const list = h.q('[role="tablist"]')!;
     expect(list.className).not.toContain('overflow-x');
     for (const b of h.all('[role="tab"]')) expect(b.className).toContain('min-h-14');
     for (const n of ['overview', 'activity']) {
-      expect(tabBtn(n).className).toContain('max-sm:size-14');
+      expect(tabBtn(n).className).toContain('max-lg:w-14');
       expect(tabBtn(n).getAttribute('aria-label')).toBeTruthy();
     }
     // the chapters say their numbers in two forms: the short one for a phone, the long one for a bigger screen

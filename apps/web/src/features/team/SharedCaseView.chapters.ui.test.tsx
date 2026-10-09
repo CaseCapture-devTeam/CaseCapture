@@ -65,7 +65,7 @@ describe('the chain row', () => {
     expect(seg('diagnose').textContent).toContain('1');
     expect(seg('plan').textContent).toContain('2');
     expect(seg('track').textContent).toContain('3');
-    expect(['diagnose', 'plan', 'track'].map((x) => seg(x).querySelector('.truncate')!.textContent)).toEqual(['Diagnose', 'Plan', 'Track']);
+    expect(['diagnose', 'plan', 'track'].map((x) => seg(x).querySelector('[data-chapter-name]')!.textContent)).toEqual(['Diagnose', 'Plan', 'Track']);
     // the arrows between the chapters are decoration
     const arrows = [...list.children].filter((el) => el.tagName.toLowerCase() === 'svg');
     expect(arrows).toHaveLength(2);
