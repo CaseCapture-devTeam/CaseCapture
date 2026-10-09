@@ -1,4 +1,4 @@
-import { plainToothOption, rootOf, wordingKey } from '@casecapture/shared';
+import { plainToothOption, rootOf } from '@casecapture/shared';
 import type { CaseRecord, Tag } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { deriveJourney, fromDateInput, stepWhen, toDateInput, type StageView } from '@/features/cases/journey';
@@ -12,8 +12,9 @@ import { presetAr } from '@/features/export/labels';
 import { currentChipText } from '@/lib/chipAlias';
 import { hasColleague, teamCredit, type CreditMember, type CreditRow } from '@/features/team/credit';
 import { formatDoctor } from '@/lib/text';
+import { chipOf, findingOnlyIds, findingRefs, generalFindingPhotos, placeInPanels, type FindingRef } from './findingPhotos';
 import { pageWords } from './pageWords';
-import { pairOf, type PhotoMeta } from './photos';
+import { homePhotoIds, pairOf, type PhotoMeta } from './photos';
 import { sha256Hex } from './sha256';
 import { chipTwin, labelTwin, type PageWording } from './wording';
 
@@ -32,6 +33,8 @@ import { chipTwin, labelTwin, type PageWording } from './wording';
  *   group name   `group:<id>`                   what a GROUP of teeth is called ("group:upper"; ids: whole, upper, lower, UR, UL, LR, LL)
  *   group found  `group:<id>:f:<option id>`     what was found on the whole group      group plan  `group:<id>:p:<option id>`
  * A treatment, a finding or a step whose teeth are EXACTLY a group (all the teeth, one arch, one quarter) is ONE entry of that group, never one per tooth.
+ * DIAGNOSIS PHOTOS: a photo linked to a finding (see findingPhotos.ts) that the dentist ticked is `foundPhotos` of the tooth, the group or the page whose "What we found" it belongs to.
+ * They add no line (no wording to edit) and no field at all when there is none, so a case without a ticked diagnosis photo keeps the fingerprint it always had.
  * The page no longer prints the whole-mouth plan rows (what is planned for a tooth lives in that tooth), so the keys that addressed them, `pg:…` and
  * `p:<row label>|<chip>`, belong to no line any more: `withoutRetiredSay` drops them when the dentist's wording is saved.
  */
@@ -53,6 +56,11 @@ export interface PageLine {
 export interface PagePhoto {
   id: string;
   role: 'before' | 'after' | 'other';
+}
+
+/** A diagnosis photo the dentist ticked, in the story of its finding. `caption` is words the page already prints (the finding's line, or the tooth's name), only when they say something the place does not. */
+export interface PageFindingPhoto extends PagePhoto {
+  caption?: string;
 }
 
 export type PageStepStatus = 'done' | 'now' | 'next';
@@ -79,6 +87,8 @@ export interface PageTooth {
   photos: PagePhoto[];
   /** The groups (listed in `PageTeeth.groups`) this tooth is also part of; absent when it is in none. */
   groups?: GroupId[];
+  /** The diagnosis photos the dentist ticked for this tooth (shown under "What we found"); absent when there are none. */
+  foundPhotos?: PageFindingPhoto[];
 }
 
 /**
@@ -94,6 +104,8 @@ export interface PageGroup {
   plan: PageLine[];
   steps: PageTooth['steps'];
   photos: PagePhoto[];
+  /** The diagnosis photos the dentist ticked for this group (shown under "What we found"); absent when there are none. */
+  foundPhotos?: PageFindingPhoto[];
 }
 
 export interface PageTeeth {
@@ -132,6 +144,8 @@ export interface PageContent {
   /** The photos of the page's first block ("Your situation"): the ticked ones that no step of the page holds. */
   photos: PagePhoto[];
   found: PageLine[];
+  /** The diagnosis photos the dentist ticked that have no tooth or group panel to sit in, shown under the lines of "What we found". Absent when there are none. */
+  foundPhotos?: PageFindingPhoto[];
   stages: PageStage[];
   /** The "Your teeth" section: only the teeth a step or the plan chart is about. Absent when there are none (or the dentist switched it off). */
   teeth?: PageTeeth;
@@ -186,7 +200,6 @@ export interface ContentOptions {
 export const SAY_MAX = 400;
 
 const norm = (s: string): string => s.trim().toLowerCase();
-const chipOf = (text: string): string => wordingKey(currentChipText(text));
 
 function tagsOf(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
@@ -351,7 +364,7 @@ function groupOptionLine(side: 'findings' | 'plan', id: GroupId, e: StoryEntry, 
  * listed, and a tooth that also has something of its own (a crown on 16 and a night guard on the upper arch) is listed with the crown, and says it is also part
  * of the group (`groups`). The state of a tooth is worked out from its own steps and plan only; the state of a group from the group's own steps and plan.
  */
-function teethOf(c: CaseRecord, view: ReturnType<typeof deriveJourney>, stages: readonly PageStage[], lang: PageLang, say: Readonly<Record<string, string>>, chosen: ReadonlySet<string>): PageTeeth | undefined {
+function teethOf(c: CaseRecord, view: ReturnType<typeof deriveJourney>, stages: readonly PageStage[], lang: PageLang, say: Readonly<Record<string, string>>, chosen: ReadonlySet<string>, refs: readonly FindingRef[]): { teeth: PageTeeth | undefined; left: FindingRef[] } {
   const tj = toothJourney(c, view, treeFor(c));
   const dentition = tj.dentition;
   const pageSteps = new Map(stages.flatMap((s) => s.steps.map((x) => [x.key, x] as const)));
@@ -454,11 +467,14 @@ function teethOf(c: CaseRecord, view: ReturnType<typeof deriveJourney>, stages: 
   }
   // A tooth that has something of its own and is also part of a group says so.
   const partOf = new Map(groups.map((g) => [g.id, new Set(groupTeeth(groupOfId(g.id), dentition))] as const));
-  const listed = items.map((t) => {
-    const also = groups.filter((g) => partOf.get(g.id)!.has(t.fdi)).map((g) => g.id);
+  // The diagnosis photos the dentist ticked go under "What we found" of the panel they belong to; those with no panel are the general section's.
+  const placed = placeInPanels(refs, items, groups, dentition);
+  const listed = placed.items.map((t) => {
+    const also = placed.groups.filter((g) => partOf.get(g.id)!.has(t.fdi)).map((g) => g.id);
     return also.length ? { ...t, groups: also } : t;
   });
-  return listed.length || groups.length ? { system: tj.system, dentition, items: listed, ...(groups.length ? { groups } : {}) } : undefined;
+  const teeth: PageTeeth | undefined = listed.length || placed.groups.length ? { system: tj.system, dentition, items: listed, ...(placed.groups.length ? { groups: placed.groups } : {}) } : undefined;
+  return { teeth, left: teeth ? placed.left : [...refs] };
 }
 
 export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWording | null, opts: ContentOptions): PageContent {
@@ -500,7 +516,12 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWo
     stages.push({ id: s.id, title: stageTitle(c, s, stages.length + 1, lang, wording, say, opts.specialtyName), owner: opts.showSpecialists ? s.owner : null, state: s.state, steps });
   }
 
-  const teeth = opts.teeth === false ? undefined : teethOf(c, view, stages, lang, say, chosen);
+  // The diagnosis photos the dentist ticked (linked to a point of the diagnosis), each placed in the story of its finding.
+  const refs = findingRefs(c, sp, treeFor(c), chosen, homePhotoIds(c, sp, opts.photos));
+  const findingOnly = findingOnlyIds(refs, onSteps);
+  const placed = opts.teeth === false ? { teeth: undefined, left: refs } : teethOf(c, view, stages, lang, say, chosen, refs);
+  const teeth = placed.teeth;
+  const foundPhotos = generalFindingPhotos(placed.left, found, lang);
   // The team, with each stage titled as the patient reads it (the page's own words, the dentist's edit included). Only on request, and only with a colleague.
   const team = opts.showTeam && opts.roster?.length ? teamCredit(opts.roster, stages.map((s) => ({ id: s.id, title: s.title.text })), lang) : [];
 
@@ -512,7 +533,7 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWo
 
   const pair = pairOf(c, sp, opts.photos);
   const photos: PagePhoto[] = [...new Set(opts.photoIds)]
-    .filter((id) => known.has(id) && !onSteps.has(id))
+    .filter((id) => known.has(id) && !onSteps.has(id) && !findingOnly.has(id))
     .map((id) => ({ id, role: id === pair.before ? ('before' as const) : id === pair.after ? ('after' as const) : ('other' as const) }));
 
   const doctor = formatDoctor(c.doctor || opts.doctor || '', lang);
@@ -523,6 +544,7 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWo
     firstName: opts.showName ? firstNameOf(c.patient?.name ?? '') : null,
     photos,
     found,
+    ...(foundPhotos.length ? { foundPhotos } : {}),
     stages,
     ...(teeth ? { teeth } : {}),
     ...(hasColleague(team) ? { team } : {}),
@@ -606,22 +628,39 @@ export function teethSummary(content: PageContent): TeethSummary {
   return { teeth: { done: count('done'), now: count('now'), planned: count('planned'), total: items.length }, steps: { done, left: Math.max(0, total - done), total } };
 }
 
-/** Every photo the page shows, the first block's and the ones under steps, each once, in reading order. */
-export function pagePhotoIds(content: PageContent): string[] {
-  return [...new Set([...content.photos.map((p) => p.id), ...content.stages.flatMap((s) => s.steps.flatMap((x) => (x.photos ?? []).map((p) => p.id)))])];
+/** The diagnosis photos of every place of the page that holds some: the general "What we found", each tooth's panel and each group's panel. */
+function findingPhotosOf(content: PageContent): PageFindingPhoto[] {
+  return [...(content.foundPhotos ?? []), ...(content.teeth?.items ?? []).flatMap((t) => t.foundPhotos ?? []), ...(content.teeth?.groups ?? []).flatMap((g) => g.foundPhotos ?? [])];
 }
 
-/** The same content with only the photos in `keep` (the others are left out of the first block and of every step). */
+/** The ids of the diagnosis photos the page shows (each once). */
+export const findingPhotoIds = (content: PageContent): string[] => [...new Set(findingPhotosOf(content).map((p) => p.id))];
+
+/** Every photo the page shows, the first block's, the ones under steps and the diagnosis photos of "What we found", each once, in reading order. */
+export function pagePhotoIds(content: PageContent): string[] {
+  return [...new Set([...content.photos.map((p) => p.id), ...content.stages.flatMap((s) => s.steps.flatMap((x) => (x.photos ?? []).map((p) => p.id))), ...findingPhotosOf(content).map((p) => p.id)])];
+}
+
+/** The same content with only the photos in `keep` (the others are left out of the first block, of every step and of every "What we found"). */
 export function withPhotos(content: PageContent, keep: ReadonlySet<string>): PageContent {
-  return {
+  const kept = <T extends { id: string }>(list: readonly T[]): T[] => list.filter((p) => keep.has(p.id));
+  /** A place's diagnosis photos without those left out; the field is removed when none is left (an untouched place stays as it was). */
+  const found = <T extends { foundPhotos?: PageFindingPhoto[] }>(x: T): T => {
+    if (!x.foundPhotos) return x;
+    const { foundPhotos: _drop, ...rest } = x;
+    void _drop;
+    const left = kept(x.foundPhotos);
+    return (left.length ? { ...rest, foundPhotos: left } : rest) as T;
+  };
+  return found({
     ...content,
-    photos: content.photos.filter((p) => keep.has(p.id)),
+    photos: kept(content.photos),
     ...(content.teeth
       ? {
           teeth: {
             ...content.teeth,
-            items: content.teeth.items.map((t) => ({ ...t, photos: t.photos.filter((p) => keep.has(p.id)) })),
-            ...(content.teeth.groups ? { groups: content.teeth.groups.map((g) => ({ ...g, photos: g.photos.filter((p) => keep.has(p.id)) })) } : {}),
+            items: content.teeth.items.map((t) => found({ ...t, photos: kept(t.photos) })),
+            ...(content.teeth.groups ? { groups: content.teeth.groups.map((g) => found({ ...g, photos: kept(g.photos) })) } : {}),
           },
         }
       : {}),
@@ -635,7 +674,7 @@ export function withPhotos(content: PageContent, keep: ReadonlySet<string>): Pag
         return left.length ? { ...rest, photos: left } : rest;
       }),
     })),
-  };
+  });
 }
 
 /** The keys of the lines about teeth and groups of teeth (the ones whose wording is addressed `tooth:…` and `group:…`) that a content holds. */

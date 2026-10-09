@@ -18,6 +18,11 @@ import { blobToDataUrl } from '@/features/photos/service';
 import { hasWebCrypto } from '@/features/share/crypto';
 import { changeNextVisit } from '@/features/cases/editor/journeyActions';
 import { deriveJourney } from '@/features/cases/journey';
+import { diagnosisPoints } from '@/features/cases/diagnosisPoints';
+import { useNumberingPreference } from '@/features/specialties/widgets/ToothChart';
+import { storedSystem } from '@/features/specialties/widgets/teeth/model';
+import { toothText } from '@/features/specialties/widgets/teeth/numbering';
+import { treeFor } from '@/features/specialties/widgets/teeth/options.store';
 import { useQuota } from '@/features/sync/useQuota';
 import { OutOfCasesCard } from '@/features/cases/editor/ExportCharge';
 import { PatientPageError, listPatientPages } from './api';
@@ -27,7 +32,7 @@ import { PatientPageTooLargeError, contentFor } from './build';
 import { NO_SAY, SAY_MAX, cleanSay, mapContents, pagePhotoIds, withoutOrphanToothSay, withoutTeeth, type BilingualContent, type PageLang, type PageLine, type PageSay } from './content';
 import { usePageBrand, usePatientPageStale, useWording } from './hooks';
 import { isLive, saysOf } from './model';
-import { defaultPhotoIds, hasFacePhoto, pairOf, selectablePhotos } from './photos';
+import { defaultPhotoIds, hasFacePhoto, homePhotoIds, pairOf, selectablePhotos } from './photos';
 import { PatientLinkCard } from './PatientLinkCard';
 import { renderPatientPage } from './template';
 import { PatientPageChargeError, createOrUpdate, loadPagePhotos, stop } from './service';
@@ -227,6 +232,28 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
     );
   }, [c, sp, offered, t]);
   const onSteps = useMemo(() => new Set(byStep.flatMap((g) => g.photos.map((x) => x.rec.id))), [byStep]);
+  // The photos the dentist linked to a finding of the diagnosis ("Caries · deep: 47") and that have no other place in the list: they are listed under their finding ("By finding").
+  // None is ticked at first; the page shows a ticked one in the story of its finding. The cover and the before / after pair stay in the first list.
+  const [numbering] = useNumberingPreference();
+  const system = storedSystem(c.widgets?.teeth) ?? numbering;
+  const byFinding = useMemo(() => {
+    if (!c.pointPhotos) return [];
+    const rec = new Map(offered.map((p) => [p.id, p]));
+    const home = homePhotoIds(c, sp, photos);
+    const seen = new Set<string>();
+    const out: Array<{ key: string; title: string; photos: Array<{ rec: PhotoRecord; tooth?: string }> }> = [];
+    for (const point of diagnosisPoints(c, sp, treeFor(c), undefined, { photoIds: new Set(rec.keys()) })) {
+      const list = point.photos.flatMap((x) => {
+        if (seen.has(x.id) || onSteps.has(x.id) || home.has(x.id) || !rec.has(x.id)) return [];
+        seen.add(x.id);
+        // The tooth a photo was taken for is said when the finding's own words do not already name that one tooth.
+        return [{ rec: rec.get(x.id)!, ...(x.t && !(point.teeth.length === 1 && point.teeth[0] === x.t) ? { tooth: x.t } : {}) }];
+      });
+      if (list.length) out.push({ key: point.key, title: point.text, photos: list });
+    }
+    return out;
+  }, [c, sp, photos, offered, onSteps]);
+  const onFindings = useMemo(() => new Set(byFinding.flatMap((g) => g.photos.map((x) => x.rec.id))), [byFinding]);
   const coverId = useMemo(() => (c.heroId && offered.some((p) => p.id === c.heroId) ? c.heroId : offered.find((p) => p.cover)?.id ?? null), [c.heroId, offered]);
 
   // Every time the dialog opens: start from the page's own settings, or from the suggestions for a new page.
@@ -577,13 +604,14 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
   );
 
   /** One photo of the list: a tap ticks it. `role` is what the photo shows on its step, when it is on one. */
-  const photoTile = (p: PhotoRecord, i: number, role?: 'before' | 'during' | 'after') => {
+  const photoTile = (p: PhotoRecord, i: number, role?: 'before' | 'during' | 'after', tooth?: string) => {
     const on = photoIds.includes(p.id);
     const tags = [
       p.id === coverId && t('patientPage.photos.cover'),
       (p.id === pair.before || role === 'before') && t('patientPage.photos.before'),
       (p.id === pair.after || role === 'after') && t('patientPage.photos.after'),
       role === 'during' && t('patientPage.photos.during'),
+      tooth && t('patientPage.photos.tooth', { n: toothText(tooth, system) }),
     ].filter(Boolean) as string[];
     const face = hasFacePhoto([p.id], sp, photos);
     return (
@@ -623,9 +651,9 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
         <p className="text-[13.5px] text-ink-3">{t('patientPage.photos.none')}</p>
       ) : (
         <>
-          {offered.some((p) => !onSteps.has(p.id)) && (
+          {offered.some((p) => !onSteps.has(p.id) && !onFindings.has(p.id)) && (
             <ul className="grid grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-2" data-testid="pp-photos">
-              {offered.map((p, i) => (onSteps.has(p.id) ? null : photoTile(p, i)))}
+              {offered.map((p, i) => (onSteps.has(p.id) || onFindings.has(p.id) ? null : photoTile(p, i)))}
             </ul>
           )}
           {byStep.length > 0 && (
@@ -640,6 +668,22 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
                     {g.title}
                   </h5>
                   <ul className="grid grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-2">{g.photos.map((x) => photoTile(x.rec, offered.indexOf(x.rec), x.role))}</ul>
+                </div>
+              ))}
+            </div>
+          )}
+          {byFinding.length > 0 && (
+            <div className="mt-1 flex flex-col gap-3" data-testid="pp-photos-by-finding">
+              <div>
+                <h4 className="text-[14px] font-bold text-ink">{t('patientPage.photos.byFinding')}</h4>
+                <p className="text-[12.5px] leading-snug text-ink-3">{t('patientPage.photos.byFindingHint')}</p>
+              </div>
+              {byFinding.map((g) => (
+                <div key={g.key} data-finding-group={g.key}>
+                  <h5 className="mb-1.5 truncate text-[13px] font-semibold text-ink-2" dir="auto" title={g.title}>
+                    {g.title}
+                  </h5>
+                  <ul className="grid grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-2">{g.photos.map((x) => photoTile(x.rec, offered.indexOf(x.rec), undefined, x.tooth))}</ul>
                 </div>
               ))}
             </div>
