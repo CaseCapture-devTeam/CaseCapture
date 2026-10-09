@@ -5,6 +5,7 @@
 import { both, pick } from '../schema';
 import { hasToothData, parseToothChart, summarize, teethText } from '../teeth/model';
 import { treeFor } from '../teeth/options.store';
+import { groupTextOf } from '../teeth/toothGroups';
 import { toothChartSvg } from '../teeth/printSvg';
 import { langOf, type ClinicalTool, type WidgetDef } from '../tool';
 
@@ -21,7 +22,8 @@ const def: WidgetDef = {
     const chart = parseToothChart(data, tree);
     return {
       head: [pick(TOOTH_HEAD.status, lang), pick(TOOTH_HEAD.teeth, lang)],
-      rows: summarize(chart, tree).map((s) => [pick(s.short, lang), teethText(chart, s)]),
+      // teeth that are exactly the full mouth, an arch or a quarter are named by it; "other" keeps its notes, so it stays a list
+      rows: summarize(chart, tree).map((s) => [pick(s.short, lang), (s.status === 'other' ? null : groupTextOf(s.teeth, chart.dentition, lang)) ?? teethText(chart, s)]),
       colW: [2.2, 3.8],
     };
   },

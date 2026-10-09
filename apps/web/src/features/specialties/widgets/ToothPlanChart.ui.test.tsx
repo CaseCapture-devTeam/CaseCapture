@@ -556,6 +556,22 @@ describe('plan chips', () => {
     expect(row('Extractions').values).toHaveLength(1);
   });
 
+  it('words a treatment planned on a group by its name ("Extraction: full mouth"), follows the teeth, and is never tooth by tooth', () => {
+    start('ortho');
+    mount(<Host specialty="ortho" />);
+    click(quick('Full mouth'));
+    chooseIn('data-plan-item', document, 'extraction');
+    expect(chip('Extraction: full mouth')).toBeTruthy();
+    click(chip('Extraction: full mouth'));
+    expect(row('Extractions').values).toEqual(['Extraction: full mouth']);
+    expect(plan()._applied).toEqual({ extraction: 'Extraction: full mouth' });
+    // a tooth less: the same chip is replaced by the numbers, in place
+    click(tooth('18'));
+    click(button('Clear this tooth')!);
+    expect(row('Extractions').values).toHaveLength(1);
+    expect(row('Extractions').values[0]).toMatch(/^Extraction: 17, 16, 15/);
+  });
+
   it('takes its chip out when tapped again: out of the row, forgotten by the chart, still on offer (un-added), and Undo restores all of it', () => {
     start('ortho');
     mount(<Host specialty="ortho" />);

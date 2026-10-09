@@ -4,6 +4,8 @@
  * text stays as it is. The value comes from another device, so nothing is assumed: a value that does not have exactly that shape is plain text.
  */
 
+import { isGroupWords } from '@/features/specialties/widgets/teeth/toothGroups';
+
 export interface PlanValue {
   /** What is planned ("Veneer"); the whole text when the value has no tooth list. */
   name: string;
@@ -25,6 +27,7 @@ export function splitPlanValue(raw: string): PlanValue {
     .split(/\s*[,،]\s*/)
     .map((x) => x.trim())
     .filter(Boolean);
+  if (name && parts.length === 1 && isGroupWords(parts[0]!)) return { name, teeth: parts }; // "Crown: full mouth": the group's words are the one chip
   if (!name || parts.length === 0 || parts.length > MAX_TEETH || !parts.every((x) => TOOTH.test(x))) return { name: text, teeth: [] };
   return { name, teeth: parts };
 }

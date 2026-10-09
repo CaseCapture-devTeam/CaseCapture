@@ -9,6 +9,7 @@ import { treeFor } from '../teeth/options.store';
 import { planChartContext } from '../teeth/planContext';
 import { hasPlanData, parseToothPlan, planTeethText, summarizePlan } from '../teeth/planModel';
 import { toothPlanSvg } from '../teeth/planSvg';
+import { groupTextOf } from '../teeth/toothGroups';
 import type { PrintedChart } from '../teeth/printSvg';
 import { langOf, type ClinicalTool, type WidgetDef } from '../tool';
 
@@ -24,10 +25,11 @@ const def: WidgetDef = {
     const lang = langOf(ctx);
     const tree = treeFor(ctx.c);
     const plan = parseToothPlan(data, tree);
-    const { system } = planChartContext(ctx.c.widgets, plan, undefined, undefined, tree);
+    const { system, dentition } = planChartContext(ctx.c.widgets, plan, undefined, undefined, tree);
     return {
       head: [pick(HEAD.item, lang), pick(HEAD.teeth, lang)],
-      rows: summarizePlan(plan, tree).map((s) => [pick(s.short, lang), planTeethText(plan, s, system)]),
+      // teeth that are exactly the full mouth, an arch or a quarter are named by it; "other" keeps its notes, so it stays a list
+      rows: summarizePlan(plan, tree).map((s) => [pick(s.short, lang), (s.item === 'other' ? null : groupTextOf(s.teeth, dentition, lang)) ?? planTeethText(plan, s, system)]),
       colW: [2.2, 3.8],
     };
   },
