@@ -208,11 +208,11 @@ describe('Diagnose, two halves', () => {
     expect(chip('Bruxism').querySelector('svg[aria-label="Written from your records"]')).toBeNull();
   });
 
-  it('the problem columns choose how many fit from the card, not from the page', async () => {
+  it('the problem columns choose how many fit from the card, not from the page (two only when wide: each row carries a camera and its pictures)', async () => {
     await mount(<DiagnoseStep clinical={null} />);
     const grid = $('#problem-list-title ~ div > div > div')!;
     expect(grid.parentElement!.className).toContain('@container');
-    expect(grid.className).toContain('@[26rem]:grid-cols-2');
+    expect(grid.className).toContain('@[44rem]:grid-cols-2');
   });
 });
 
