@@ -1,9 +1,9 @@
 # Round 10: the connected case flow, notifications for everyone, patient page languages, own tooth items, colleagues on the charts
 
-Everything below is on the **test site** (casecapture.pages.dev, build 1470f47). Nothing is on `main`. Built on 2026-10-08 / 09 from your
+Everything below is on the **test site** (casecapture.pages.dev, build a8b96c4). Nothing is on `main`. Built on 2026-10-08 / 09 from your
 five requests and your pop-up answers. The test database got one small update (0029, for colleagues' chart additions). Use made-up cases.
 
-Pictures: `docs/round-10-preview/` (17 pictures). The design pictures you chose from: `docs/cycle-preview/`.
+Pictures: `docs/round-10-preview/` (20 pictures). The design pictures you chose from: `docs/cycle-preview/`.
 
 ## 1. The connected case flow: Diagnose → Plan → Track
 
@@ -94,6 +94,20 @@ lead's card showed it, and Approve put the implant on the real case.
 
 Things to know: approving works on a device that holds your case (as with other team decisions); the colleague chooses from his own list
 of options; numbering, dentition and "Clear chart" stay yours; a colleague who takes his own addition back sends a second, opposite addition.
+
+## 6. Fixes from your first test of the new flow (9 October)
+
+| What you found | What it does now |
+|---|---|
+| Choosing a treatment for tooth 16 showed it **Finished** at once | Cause: the tooth was attached to an "Extraction" step that was already ticked for other teeth. A ticked (or skipped) step is now **closed**: the plan chart never adds teeth to it. The tooth gets its own open step and shows Planned |
+| "Do not combine all teeth with the same operation" | Teeth chosen together stay together ("Extraction: 44, 45"); a tooth planned later gets **its own step** ("Extraction: 16"), so they can be done at different visits. Nothing joins an existing step by itself. The teeth are part of the step's name |
+| A tooth read "in progress" with nothing done | A tooth is **in progress only after one of its steps is ticked**; being next in line is still Planned |
+| The "add a step" field was hidden; Track had no way to edit, move or remove | **Track**: the typing field is always visible under each stage; every step has a small **…** menu (Edit name, Teeth, Move up, Move down, Remove with Undo); the stage menu is back (Rename, Specialist, Move, Remove) and so is "Add a stage". The tick stays the big target. **Plan** keeps its pencil, X and drag, and also shows the typing field |
+| The Specialist field took the main place in every stage | It is now one quiet line at the bottom of the stage ("Specialist: you · Change"); when someone is set, "with Dr …" shows beside the stage title |
+
+**To correct the case you showed me:** tooth 16 was attached to the ticked Extraction step before the fix. Open Plan → Treatment steps (or Track), open that step's teeth and take 16 out; it goes back to Planned and you can add its own step from "From your plan".
+
+Things to know: a step made from the plan is now always named "<treatment>: <teeth>". If you un-plan a tooth, an open step loses it (and is renamed), and an untouched step with no teeth left is removed; a ticked step is never changed. In the "From your plan" strip, teeth of one treatment that are not yet in any step are offered together as one suggestion.
 
 ## Things I decided myself (tell me if you disagree)
 
