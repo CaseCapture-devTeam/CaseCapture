@@ -122,6 +122,8 @@ export interface LineTouch {
   items?: readonly string[];
   /** Groups (`<optionId>@<teeth>`) whose line is written now even though their teeth were planned before (a step the dentist made by splitting or joining). */
   keys?: readonly string[];
+  /** Write no new line at all (a colleague's approved chart batch: the lines that are there follow the groups, nothing else is written). */
+  noNew?: boolean;
 }
 
 /** The label of the plan row this line is in, if it is one of the plan's. */
@@ -265,7 +267,7 @@ export function syncLinesOnDraft(d: CaseRecord, sp: Specialty, before: ToothPlan
     }
 
     // 3. the lines of groups that gained teeth, or that the dentist just made
-    if (auto && s) {
+    if (auto && s && !touch.noNew) {
       const got = gained.get(item) ?? [];
       const offKeys = keysOfOption(off, item);
       for (const g of groups) {
