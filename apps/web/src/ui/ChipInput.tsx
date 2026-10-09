@@ -499,7 +499,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
                     </>
                   )}
                 </span>
-                {lifted && <span aria-hidden className="pointer-events-none absolute inset-0 rounded-full border-2 border-dashed border-accent/50" />}
+                {lifted && <span aria-hidden className={cx('pointer-events-none absolute inset-0 border-2 border-dashed border-accent/50', asRows ? 'rounded-xl' : 'rounded-full')} />}
               </li>
             );
           })}
