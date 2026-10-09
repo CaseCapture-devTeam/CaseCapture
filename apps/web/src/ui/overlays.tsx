@@ -258,7 +258,8 @@ export function Menu({
               e.preventDefault();
             }
           }}
-          className="z-[var(--z-popover)] min-w-52 rounded-xl border border-line bg-surface p-1.5 shadow-lg data-[state=open]:animate-[menu-in_140ms_ease-out]"
+          // above windows and sheets: a menu opened from inside one (the stage of a step in the tooth pop-up's sheet) must not open behind it
+          className="z-[calc(var(--z-modal)_+_2)] min-w-52 rounded-xl border border-line bg-surface p-1.5 shadow-lg data-[state=open]:animate-[menu-in_140ms_ease-out]"
         >
           {header && <div className="px-2.5 pb-1.5 pt-1">{header}</div>}
           {header && <RMenu.Separator className="mb-1 h-px bg-line" />}
