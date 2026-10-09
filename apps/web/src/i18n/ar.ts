@@ -411,7 +411,7 @@ const ar = {
       dentition: 'مرحلة الأسنان', dentitions: { permanent: 'دائمة', primary: 'لبنية', mixed: 'مختلطة' },
       dentitionBlocked: 'بعض الأسنان التي ستختفي عليها موجودات. امسحها أولًا.',
       quadrant: { group: 'تحديد ربع الفم', UR: 'العلوي الأيمن', UL: 'العلوي الأيسر', LR: 'السفلي الأيمن', LL: 'السفلي الأيسر' },
-      quick: { group: 'تحديد الأسنان', whole: 'الفم كله', upper: 'العلوية', lower: 'السفلية', clear: 'مسح' },
+      quick: { group: 'تحديد الأسنان', whole: 'الفم كامل', upper: 'العلوية', lower: 'السفلية', clear: 'مسح' },
       panel: { one: 'السن {{n}} · {{name}}', many_one: 'سن واحد:', many_two: 'سنّان:', many_few: '{{count}} أسنان:', many_many: '{{count}} سنًّا:', many_other: '{{count}} سن:', more: '… +{{count}}' },
       popup: {
         walk: 'الانتقال إلى سن آخر', prev: 'السن السابق، {{n}}', next: 'السن التالي، {{n}}', sameAsLast: 'مثل الأخير: {{name}}',

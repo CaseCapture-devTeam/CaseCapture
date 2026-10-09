@@ -287,16 +287,13 @@ describe('the Plan chapter, designed', () => {
     expect($('[data-coverage] [role="progressbar"]')!.getAttribute('aria-valuenow')).toBe('1');
   });
 
-  it('"Choose a treatment" opens the chart and tells which teeth to tap, without moving anything', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+  it('"Choose a treatment" opens the chart and asks for its pop-up, without moving the button', async () => {
     await mount(<PlanChapter />);
     const button = $$<HTMLButtonElement>('[data-plan-it]')[0]!;
     await click(button);
-    await act(async () => void vi.advanceTimersByTime(200));
-    vi.useRealTimers();
     expect($('[data-plan-chart]')).not.toBeNull();
-    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
     expect(button.isConnected).toBe(true);
+    expect($$('[data-plan-it]')[0]).toBe(button); // the button stayed where it was: it is still the first one
   });
 
   it('points back to Diagnose when nothing was found', async () => {
@@ -462,6 +459,22 @@ describe('the Track chapter, designed', () => {
     changeStepTeeth('p:0', 'Crown', ['36']);
     await mount(<TrackStep />);
     expect(clean($('[data-next-line]')!.textContent)).toBe('Extraction: 16');
+  });
+
+  it('says "Full mouth" for a step on all the teeth: in the Next line (not twice when the name says it) and on the badge, never tooth by tooth', async () => {
+    const mouth = ['18', '17', '16', '15', '14', '13', '12', '11', '21', '22', '23', '24', '25', '26', '27', '28', '48', '47', '46', '45', '44', '43', '42', '41', '31', '32', '33', '34', '35', '36', '37', '38'];
+    useEditor.getState().update((d) => {
+      d.steps = { '0': [{ text: 'Whitening', hl: false }, { text: 'Crown: full mouth', hl: false }] };
+    });
+    changeStepTeeth('p:0', 'Whitening', mouth);
+    changeStepTeeth('p:0', 'Crown: full mouth', mouth);
+    await mount(<TrackStep />);
+    // a step that only has the teeth linked: the Next line says the group, not 32 numbers
+    expect(clean($('[data-next-line]')!.textContent)).toBe('Whitening · Full mouth');
+    expect($$('[data-step-badge]').map((b) => clean(b.textContent))).toEqual(['Full mouth', 'Full mouth']);
+    // a step that is called by the group already: nothing is added to its name
+    await click($('[data-mark-done]'));
+    expect(clean($('[data-next-line]')!.textContent)).toBe('Crown: full mouth');
   });
 
   it('keeps the rows calm: no pencil, no cross and no drag handles; steps are held and dragged, and everything else a step can do is behind its one menu', async () => {

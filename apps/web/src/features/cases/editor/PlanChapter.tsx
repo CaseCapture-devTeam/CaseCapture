@@ -1,15 +1,20 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, ChevronDown, ClipboardList, Plus, TriangleAlert } from 'lucide-react';
+import { ChevronDown, ClipboardList } from 'lucide-react';
 import { getSpecialty, useEditor } from '@/app/stores';
 import { Button, Card, EmptyState, cx } from '@/ui/primitives';
+import type { Lang } from '@/features/specialties/widgets/schema';
 import { useAccountPref } from '@/features/prefs/accountPref';
 import { PatientPageUpdateBar } from '@/features/patientPage/ui';
-import { NUMBERING_SYSTEMS, toothText } from '@/features/specialties/widgets/teeth/numbering';
+import { NUMBERING_SYSTEMS } from '@/features/specialties/widgets/teeth/numbering';
+import { askPlanChart, usePlanChartAsk } from '@/features/specialties/widgets/teeth/planChartAsk';
+import { toothGroupOf } from '@/features/specialties/widgets/teeth/toothGroups';
 import { planChartContext } from '@/features/specialties/widgets/teeth/planContext';
 import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
 import type { CoverageRow } from '../cycle/coverage';
+import { ProblemRows } from '../cycle/ProblemRows';
+import { problemWords } from '../cycle/problemWords';
 import { useCycleView } from '../cycle/useCycleView';
 import { ChapterHeader } from './CycleBar';
 import { JourneyStep } from './JourneyStep';
@@ -63,26 +68,21 @@ export function PlanChapter() {
   );
 }
 
-/** Scroll to the planning chart (opening it when it is folded away). The chart's own selection cannot be reached from here, so the row says which teeth to tap. */
-function goToPlanChart(): void {
-  document.querySelector<HTMLElement>('[data-plan-chart="collapsed"] button')?.click();
-  window.setTimeout(() => {
-    const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    document.querySelector<HTMLElement>('[data-plan-chart]')?.scrollIntoView?.({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
-  }, 60);
-}
-
 function ProblemsAndTreatment({ chart }: { chart: boolean }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const c = useEditor((s) => s.c)!;
   const view = useCycleView();
   const [pref] = useAccountPref('toothNumbering');
-  const [asked, setAsked] = useState<string | null>(null);
   const titleId = useId();
+  // the numbering and the dentition the planning chart draws: the words of a row ("Full mouth", "18, 17, 16 …") and the teeth a button selects follow them
+  const ctx = planChartContext(c.widgets, parseToothPlan(c.widgets?.teethPlan), pref && NUMBERING_SYSTEMS.includes(pref) ? pref : 'FDI', c.specialty === 'pedo' ? 'mixed' : 'permanent');
+  const lang: Lang = i18n.language.startsWith('ar') ? 'ar' : 'en';
+  const words = useMemo(() => problemWords({ t, lang, system: ctx.system, dentition: ctx.dentition }), [t, lang, ctx.system, ctx.dentition]);
+  // a request that nobody took (the page was left before the chart was drawn) must not open a pop-up the next time a chart is drawn
+  useEffect(() => () => usePlanChartAsk.setState({ pending: null }), []);
   if (!view) return null;
-  const system = planChartContext(c.widgets, parseToothPlan(c.widgets?.teethPlan), pref && NUMBERING_SYSTEMS.includes(pref) ? pref : 'FDI').system;
-  const numbered = (teeth: readonly string[]) => `⁦${teeth.map((f) => toothText(f, system)).join(', ')}⁩`;
-  const badge = (teeth: readonly string[]) => `⁦${teeth.slice(0, 3).map((f) => toothText(f, system)).join(', ')}${teeth.length > 3 ? ' …' : ''}⁩`;
+  /** The teeth a button of a row opens the pop-up on: a group (full mouth, an arch, a quarter) as a whole, else the teeth that still need a plan. */
+  const planTeeth = (row: CoverageRow): string[] => (toothGroupOf(row.teeth, ctx.dentition) ? row.teeth : row.unplannedTeeth);
   const { rows, planned, toPlan } = view.coverage;
   const linked = rows.filter((r) => r.status);
   const other = rows.filter((r) => !r.status);
@@ -109,11 +109,16 @@ function ProblemsAndTreatment({ chart }: { chart: boolean }) {
       ) : (
         <>
           {linked.length > 0 && (
-            <ul className="flex flex-col gap-2">
-              {linked.map((row) => (
-                <ProblemRow key={row.id} row={row} badge={badge} numbered={numbered} chart={chart} asked={asked === row.id} onAsk={() => { setAsked(row.id); goToPlanChart(); }} />
-              ))}
-            </ul>
+            <ProblemRows
+              rows={linked}
+              words={words}
+              {...(chart
+                ? {
+                    onPlan: (row: CoverageRow, keyboard: boolean) => askPlanChart(planTeeth(row), { rowId: row.id, keyboard }),
+                    onOpenTeeth: (row: CoverageRow, keyboard: boolean) => askPlanChart(row.teeth, { rowId: row.id, keyboard }),
+                  }
+                : {})}
+            />
           )}
           {other.length > 0 && (
             <div data-other-problems className="flex flex-col gap-1.5">
@@ -146,72 +151,6 @@ function ProblemsAndTreatment({ chart }: { chart: boolean }) {
         </>
       )}
     </Card>
-  );
-}
-
-/**
- * One problem on a tooth: its tooth badge, the problem, an arrow and the treatments planned for it with how many steps they bring. A problem whose teeth are not all planned
- * is a warning row (words and an icon, not only a colour) with the usual choice and a button that takes the dentist to the planning chart.
- */
-function ProblemRow({ row, badge, numbered, chart, asked, onAsk }: { row: CoverageRow; badge: (teeth: readonly string[]) => string; numbered: (teeth: readonly string[]) => string; chart: boolean; asked: boolean; onAsk: () => void }) {
-  const { t } = useTranslation();
-  const open = row.status === 'none' || row.status === 'partly';
-  // the badge already says which teeth: the words keep only the problem ("Caries · deep: 16, 26" reads "Caries · deep")
-  const label = row.status ? row.text.replace(/:\s[^:]*$/, '') : row.text;
-  return (
-    <li data-problem-row={row.id} data-status={row.status ?? 'no-teeth'} className={cx('flex flex-col gap-2 rounded-xl border p-3', open ? 'border-warn/40 bg-warn-soft' : 'border-line bg-surface')}>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <span data-problem-teeth dir="ltr" className="inline-flex shrink-0 items-center rounded-md bg-surface-2 px-2 py-0.5 text-[13px] font-semibold tabular-nums text-ink-2">
-          {badge(row.teeth)}
-        </span>
-        <span className="min-w-0 flex-1 basis-32 break-words text-[14px] font-semibold text-ink">{label}</span>
-        <ArrowRight aria-hidden className="size-4 shrink-0 text-ink-3 rtl:rotate-180 max-sm:hidden" />
-        {row.status === 'planned' && (
-          <>
-            <ul data-treatments className="flex min-w-0 flex-wrap gap-1.5 max-sm:basis-full">
-              {row.treatments.map((x) => (
-                <li key={x} className="rounded-full bg-accent px-3 py-1 text-[13px] font-semibold text-on-accent">
-                  {x}
-                </li>
-              ))}
-            </ul>
-            <span data-problem-steps className="shrink-0 text-[12.5px] text-ink-3 tnum max-sm:basis-full">
-              {t('cycle.stepsCount', { count: row.steps })}
-            </span>
-          </>
-        )}
-        {open && (
-          <p data-not-planned className="flex min-w-0 items-center gap-1.5 text-[13.5px] font-semibold text-warn">
-            <TriangleAlert className="size-4 shrink-0" aria-hidden />
-            <span>{row.status === 'partly' ? t('cycle.partlyPlanned', { teeth: numbered(row.unplannedTeeth) }) : t('cycle.notPlanned')}</span>
-          </p>
-        )}
-      </div>
-      {open && (
-        <div className="flex flex-col items-start gap-1.5">
-          {row.treatments.length > 0 && (
-            <ul data-treatments className="flex flex-wrap gap-1.5">
-              {row.treatments.map((x) => (
-                <li key={x} className="rounded-full bg-accent px-3 py-1 text-[13px] font-semibold text-on-accent">
-                  {x}
-                </li>
-              ))}
-            </ul>
-          )}
-          {chart && (
-            <Button variant="secondary" size="sm" icon={<Plus className="size-4" aria-hidden />} className="min-h-11" data-plan-it onClick={onAsk}>
-              {t('cycle.planIt')}
-            </Button>
-          )}
-          {row.suggested && <p className="text-[12.5px] text-ink-3">{t('cycle.usualChoice', { treatment: row.suggested.label })}</p>}
-          {asked && (
-            <p role="status" className="text-[12.5px] font-medium text-ink-2">
-              {t('cycle.planItHint', { teeth: numbered(row.unplannedTeeth) })}
-            </p>
-          )}
-        </div>
-      )}
-    </li>
   );
 }
 

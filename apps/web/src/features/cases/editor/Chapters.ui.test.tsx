@@ -288,15 +288,13 @@ describe('the Plan chapter', () => {
     expect(clean(row('Caries · deep').textContent)).toContain('Teeth 26 are not planned yet');
   });
 
-  it('"Plan it" brings the planning chart into view and says which teeth to tap', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+  it('"Choose a treatment" unfolds the planning chart (folded while nothing is planned) and asks it for its pop-up on the teeth of the problem, with no hint line', async () => {
     await mount(<PlanChapter />);
     expect($('[data-plan-chart="collapsed"]')).not.toBeNull(); // nothing planned yet: the chart is folded away
     await click(row('Missing').querySelector('[data-plan-it]'));
-    await act(async () => void vi.advanceTimersByTime(200));
-    expect($('[data-plan-chart="open"]')).not.toBeNull(); // and "Plan it" opened it
-    expect(clean(row('Missing').textContent)).toContain('Tap 36 on it');
-    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+    expect($('[data-plan-chart="open"]')).not.toBeNull(); // and "Choose a treatment" opened it
+    expect(clean(row('Missing').textContent)).not.toContain('Tap 36');
+    expect(clean(row('Missing').textContent)).not.toContain('planning chart is on the page');
   });
 
   it('numbers the teeth the way the chart does', async () => {
@@ -304,8 +302,9 @@ describe('the Plan chapter', () => {
       d.widgets = { ...d.widgets, teeth: { ...(d.widgets.teeth as object), system: 'Universal' } };
     });
     await mount(<PlanChapter />);
-    await click(row('Missing').querySelector('[data-plan-it]'));
-    expect(clean(row('Missing').textContent)).toContain('Tap 19 on it');
+    const badge = row('Missing').querySelector('[data-problem-teeth]')!;
+    expect(clean(badge.textContent)).toBe('19');
+    expect(badge.getAttribute('aria-label')).toBe('Plan tooth 19');
   });
 
   it('a problem that is not tied to teeth is listed without a status', async () => {

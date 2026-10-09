@@ -1,7 +1,7 @@
 /**
  * The tooth chart widget (`teeth`): the mouth seen from above (see teeth/MouthChart.tsx). Tap a tooth and a pop-up opens at once with its story and
  * the findings to set (see teeth/ToothPopup.tsx); Shift / Ctrl + click or "Add more teeth" selects several, and so do a drag, the four quarter
- * buttons and Whole mouth / Upper / Lower. On wide screens the map is on the start side and the controls, key and summary on the end side, where
+ * buttons and Full mouth / Upper / Lower. On wide screens the map is on the start side and the controls, key and summary on the end side, where
  * the pop-up opens; on narrower screens everything is one column. The page never moves by itself.
  * Stored by FDI number whatever numbering is shown; the numbering and dentition switches never change the data.
  */
@@ -14,6 +14,7 @@ import type { WidgetEditorProps } from './editors';
 import { pick, type Lang } from './schema';
 import { type ChartPanelProps } from './teeth/ChartPanel';
 import { QuickSelect, scopeOf } from './teeth/QuickSelect';
+import { groupTextOf } from './teeth/toothGroups';
 import { MouthChart, OcclusalSwatch } from './teeth/MouthChart';
 import { ToothPopup } from './teeth/ToothPopup';
 import { ChartSummary, splitName, type SummaryRow } from './teeth/ChartSummary';
@@ -129,8 +130,12 @@ export function ToothChart({ value, onChange, specialty, host }: WidgetEditorPro
   const summaryRows = useMemo<SummaryRow[]>(
     () =>
       summary.map((x) => {
+        const groupOf = (teeth: readonly string[]) => {
+          const group = groupTextOf(teeth, data.dentition, lang);
+          return group ? { group } : {};
+        };
         const waiting = rowWaiting(host, x.status, x.teeth);
-        return { id: x.status, ...splitName(tree.findings, data.labels, x.status, lang), teeth: x.teeth, chips: teethChips(data, x), ...(waiting ? { waiting } : {}) };
+        return { id: x.status, ...splitName(tree.findings, data.labels, x.status, lang), teeth: x.teeth, chips: teethChips(data, x), ...(x.status === 'other' ? {} : groupOf(x.teeth)), ...(waiting ? { waiting } : {}) };
       }),
     [summary, tree, data, lang, host?.waiting, host?.words], // eslint-disable-line react-hooks/exhaustive-deps
   );

@@ -60,14 +60,14 @@ export function useChartPopup(rows: readonly (readonly string[])[], root: RefObj
     },
     [adding, addAll, replace],
   );
-  /** Quadrant and quick-select buttons: exactly these teeth (none = clear). */
+  /** Quadrant and quick-select buttons, and a button elsewhere on the page that asks for the pop-up: exactly these teeth (none = clear). */
   const select = useCallback(
-    (teeth: string[]) => {
+    (teeth: string[], opts?: { keyboard?: boolean }) => {
       if (!teeth.length) {
         clear();
         return;
       }
-      setKeyboard(false);
+      setKeyboard(!!opts?.keyboard);
       replace(teeth);
       setAdding(false);
       setOpen(true);

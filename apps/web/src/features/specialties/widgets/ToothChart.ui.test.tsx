@@ -290,32 +290,32 @@ describe('tooth chart', () => {
   });
 
   describe('quick select', () => {
-    it('is a labelled group of Whole mouth, Upper, Lower and Clear in the header', () => {
+    it('is a labelled group of Full mouth, Upper, Lower and Clear in the header', () => {
       mount(<Harness />);
       const group = $('[data-quick-select]')!;
       expect(group.getAttribute('role')).toBe('group');
       expect(group.getAttribute('aria-label')).toBe('Select teeth');
-      expect($$('button', group).map((b) => b.textContent)).toEqual(['Whole mouth', 'Upper', 'Lower', 'Clear']);
+      expect($$('button', group).map((b) => b.textContent)).toEqual(['Full mouth', 'Upper', 'Lower', 'Clear']);
       expect(quick('Clear').disabled).toBe(true);
       expect($$('button[aria-pressed]', group).every((b) => b.getAttribute('aria-pressed') === 'false')).toBe(true);
     });
 
-    it('Whole mouth, Upper and Lower REPLACE the selection and show as pressed when they match exactly', () => {
+    it('Full mouth, Upper and Lower REPLACE the selection and show as pressed when they match exactly', () => {
       mount(<Harness />);
-      click(quick('Whole mouth'));
+      click(quick('Full mouth'));
       expect(pressed()).toHaveLength(32);
-      expect(heading()).toBe('Whole mouth');
+      expect(heading()).toBe('Full mouth');
       expect(popup()).not.toBeNull();
-      expect(quick('Whole mouth').getAttribute('aria-pressed')).toBe('true');
+      expect(quick('Full mouth').getAttribute('aria-pressed')).toBe('true');
       expect(quick('Clear').disabled).toBe(false);
       click(quick('Upper'));
       expect(pressed()).toEqual(teeth().slice(0, 16).map((b) => b.dataset.fdi));
-      expect(heading()).toBe('Upper teeth');
+      expect(heading()).toBe('Upper arch');
       expect(quick('Upper').getAttribute('aria-pressed')).toBe('true');
-      expect(quick('Whole mouth').getAttribute('aria-pressed')).toBe('false');
+      expect(quick('Full mouth').getAttribute('aria-pressed')).toBe('false');
       click(quick('Lower'));
       expect(pressed()).toEqual(teeth().slice(16).map((b) => b.dataset.fdi));
-      expect(heading()).toBe('Lower teeth');
+      expect(heading()).toBe('Lower arch');
       // one more tooth than the lower arch: nothing is pressed
       click(tooth('16'));
       expect(quick('Lower').getAttribute('aria-pressed')).toBe('false');
@@ -326,7 +326,7 @@ describe('tooth chart', () => {
       click(quick('Upper'));
       click(quick('Upper'));
       expect(pressed()).toEqual([]);
-      click(quick('Whole mouth'));
+      click(quick('Full mouth'));
       click(quick('Clear'));
       expect(pressed()).toEqual([]);
       expect(quick('Clear').disabled).toBe(true);
@@ -344,13 +344,13 @@ describe('tooth chart', () => {
 
     it('follows the dentition: 20 primary teeth, and in a mixed mouth both rows of an arch', () => {
       mount(<Harness initial={{ dentition: 'primary' }} />);
-      click(quick('Whole mouth'));
+      click(quick('Full mouth'));
       expect(pressed()).toHaveLength(20);
       click(quick('Upper'));
       expect(pressed()).toEqual(['55', '54', '53', '52', '51', '61', '62', '63', '64', '65']);
       unmount();
       mount(<Harness initial={{ dentition: 'mixed' }} />);
-      click(quick('Whole mouth'));
+      click(quick('Full mouth'));
       expect(pressed()).toHaveLength(52);
       click(quick('Upper'));
       expect(pressed()).toHaveLength(26); // 16 permanent + 10 primary
@@ -473,7 +473,7 @@ describe('tooth chart', () => {
     expect(button('بالمر (Palmer)')).toBeTruthy();
     expect(document.body.textContent).toContain('تسوس');
     expect($('[data-quick-select]')!.getAttribute('aria-label')).toBe('تحديد الأسنان');
-    expect($$('button', $('[data-quick-select]')!).map((b) => b.textContent)).toEqual(['الفم كله', 'العلوية', 'السفلية', 'مسح']);
+    expect($$('button', $('[data-quick-select]')!).map((b) => b.textContent)).toEqual(['الفم كامل', 'العلوية', 'السفلية', 'مسح']);
     expect($('.sr-only', $('[data-tooth-chart]')!)!.textContent).toBe('يمين المريض على يسارك.');
     click(tooth('16'));
     expect(heading()).toBe('السن 16 · الرحى الأولى — أعلى اليمين');
@@ -486,9 +486,9 @@ describe('tooth chart', () => {
     expect(button('تم', popup()!) ?? button('تمّ', popup()!) ?? button(/^(تم|تمّ|انتهى)$/, popup()!)).toBeTruthy();
     ctrl('26');
     expect(heading()).toBe('سنّان: 16, 26');
-    click(quick('الفم كله'));
-    expect(heading()).toBe('الفم كله');
-    click(quick('الفم كله'));
+    click(quick('الفم كامل'));
+    expect(heading()).toBe('الفم كامل');
+    click(quick('الفم كامل'));
     click(tooth('18'));
     ctrl('17');
     ctrl('13');
@@ -1114,7 +1114,7 @@ describe('tooth chart: the first screen of the pop-up', () => {
     expect($('[data-picker-depth="1"]', panel())).toBeTruthy();
     click(button('Next tooth, 15')!);
     expect($('[data-picker-depth="0"]', panel())).toBeTruthy();
-    click(quick('Whole mouth'));
+    click(quick('Full mouth'));
     choose('Missing');
     expect(Object.keys(latest!.teeth)).toHaveLength(32);
   });

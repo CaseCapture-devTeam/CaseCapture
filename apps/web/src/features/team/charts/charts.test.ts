@@ -328,6 +328,18 @@ describe('approving and refusing (the lead\'s real case)', () => {
     expect(c.updatedAt).toBe(42);
   });
 
+  it('a colleague\'s step on a whole arch is called by the group ("Crown: upper arch"), the key and the linked teeth stay in FDI numbers', () => {
+    const upper = ['18', '17', '16', '15', '14', '13', '12', '11', '21', '22', '23', '24', '25', '26', '27', '28'];
+    const b = { chartId: ID(1), side: 'plan' as const, ops: upper.map((fdi) => ({ fdi, id: 'crown', on: true })), stageId: 'p:1', steps: [{ optionId: 'crown', text: 'Crown', teeth: upper }] };
+    const c = approveChartBatch(baseCase(), b, env);
+    expect(c.steps['1']?.map((t) => t.text)).toContain('Crown: upper arch');
+    expect(Object.keys(plan(c)._steps ?? {})).toEqual([`crown@${upper.join(',')}`]);
+    expect(c.journey?.teeth?.['p:1|crown: upper arch']).toEqual(upper);
+    // a colleague who writes in Arabic gets the Arabic words
+    const ar = approveChartBatch(baseCase(), { ...b, chartId: ID(2), steps: [{ optionId: 'crown', text: 'تاج', teeth: upper }] }, env);
+    expect(ar.steps['1']?.map((t) => t.text)).toContain('تاج: الفك العلوي');
+  });
+
   it('the plan side: ops, then the plan follow-ups, then the steps go into the colleague\'s stage', () => {
     const stage = 'p:1';
     const b = { chartId: ID(1), side: 'plan' as const, ops: [{ fdi: '16', id: 'crown', on: true }, { fdi: '26', id: 'crown', on: true }], stageId: stage, steps: [{ optionId: 'crown', text: 'Crown', teeth: ['16', '26'] }] };

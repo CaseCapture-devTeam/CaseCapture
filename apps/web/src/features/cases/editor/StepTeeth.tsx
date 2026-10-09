@@ -10,6 +10,8 @@ import { QuickSelect } from '@/features/specialties/widgets/teeth/QuickSelect';
 import { MouthChart } from '@/features/specialties/widgets/teeth/MouthChart';
 import { mouthRows } from '@/features/specialties/widgets/teeth/mouthMap';
 import { compareFdi, dentitionNeeded, toothName, toothText, type Dentition, type NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
+import { groupTextOf, groupWordingsOf } from '@/features/specialties/widgets/teeth/toothGroups';
+import type { Lang } from '@/features/specialties/widgets/schema';
 import { planChartContext } from '@/features/specialties/widgets/teeth/planContext';
 import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
 import { treeFor } from '@/features/specialties/widgets/teeth/options.store';
@@ -39,11 +41,23 @@ const nowStep = (steps: readonly StepView[]): StepView | undefined => steps.find
 /** "16, 26" in the given numbering (the digits and letters of a tooth number never mirror: the caller sets `dir="ltr"`). */
 export const teethText = (fdis: readonly string[], system: NumberingSystem): string => fdis.map((f) => toothText(f, system)).join(', ');
 
-/** Does the step's name already say its teeth (a step made from the plan is called "Extraction: 16")? Then they need not be said again next to it. */
-export const teethInName = (text: string, fdis: readonly string[], system: NumberingSystem): boolean => text.toLowerCase().includes(teethText(fdis, system).toLowerCase());
+/**
+ * Does the step's name already say its teeth (a step made from the plan is called "Extraction: 16", or "Crown: full mouth" when the teeth are a group)? Then they need not
+ * be said again next to it.
+ */
+export const teethInName = (text: string, fdis: readonly string[], system: NumberingSystem): boolean => {
+  const name = text.toLowerCase();
+  return name.includes(teethText(fdis, system).toLowerCase()) || groupWordingsOf(fdis).some((w) => name.includes(w.toLowerCase()));
+};
+
+/** The teeth of a step in a few words: the group they are ("Full mouth"), else the numbers ("16, 26"). `group` tells which, so the caller keeps numbers left to right. */
+export function teethWords(fdis: readonly string[], opts: { system: NumberingSystem; dentition: Dentition; lang: Lang }): { text: string; group: boolean } {
+  const group = groupTextOf(fdis, opts.dentition, opts.lang);
+  return group ? { text: group, group: true } : { text: teethText(fdis, opts.system), group: false };
+}
 
 /** The quiet line under a step: "Teeth: 16, 26" with a pencil, or an "Add teeth" button when the step has none. */
-export function StepTeethLine({ step, system, onEdit }: { step: StepView; system: NumberingSystem; onEdit: () => void }) {
+export function StepTeethLine({ step, system, dentition, onEdit }: { step: StepView; system: NumberingSystem; dentition?: Dentition; onEdit: () => void }) {
   const { t, i18n } = useTranslation();
   if (!step.teeth.length) {
     return (
@@ -52,11 +66,13 @@ export function StepTeethLine({ step, system, onEdit }: { step: StepView; system
       </Button>
     );
   }
+  const lang = i18n.language === 'ar' ? 'ar' : 'en';
+  const words = dentition ? teethWords(step.teeth, { system, dentition, lang }) : { text: teethText(step.teeth, system), group: false };
   return (
     <div className="flex min-w-0 items-center gap-1.5 text-[12.5px] text-ink-2" data-step-teeth={step.key}>
       <span className="shrink-0 font-semibold">{t('journey.teeth.label')}</span>
-      <span dir="ltr" className="min-w-0 truncate font-bold tabular-nums text-ink" title={step.teeth.map((f) => toothName(f, i18n.language === 'ar' ? 'ar' : 'en')).join(', ')}>
-        {teethText(step.teeth, system)}
+      <span dir={words.group ? undefined : 'ltr'} className="min-w-0 truncate font-bold tabular-nums text-ink" title={step.teeth.map((f) => toothName(f, lang)).join(', ')}>
+        {words.text}
       </span>
       <button
         type="button"
