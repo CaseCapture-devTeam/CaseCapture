@@ -4,7 +4,7 @@ import type { Specialty } from '@/features/specialties/catalog';
 import { getSpecialty } from '@/app/stores';
 import { blobToDataUrl } from '@/features/photos/service';
 import { shrinkDataUrl, shrinkImage } from '@/features/photos/shrink';
-import { hashOfContent, mapContents, pagePhotoIds, patientPageContents, withPhotos, type BilingualContent, type PageSay } from './content';
+import { findingPhotoIds, hashOfContent, mapContents, pagePhotoIds, patientPageContents, withPhotos, type BilingualContent, type PageSay } from './content';
 import { hasFacePhoto } from './photos';
 import { saysOf } from './model';
 import type { CreditMember } from '@/features/team/credit';
@@ -171,9 +171,13 @@ export async function buildPatientPage(c: CaseRecord, sp: Specialty, opts: Patie
   const size = (html: string) => new TextEncoder().encode(html).length + ENCRYPTION_OVERHEAD;
   const render = (content: BilingualContent, images: Record<string, string>) => renderPatientPage(content, images, { origin });
   // Drop order when even the smallest pictures do not fit: the extra pictures first (last ticked first), then the "after" and the "before" of the first block,
-  // and the before / after pairs of the steps last.
+  // and the before / after pairs of the steps last. The diagnosis photos are "extra pictures" too, listed after the others so they go FIRST among them: a close-up
+  // of a finding goes before a picture the dentist put in the first block or on a step. A diagnosis photo that is also shown elsewhere is only another `<use>` of the
+  // same picture, so it has no entry of its own: it leaves the page with that other place.
   const stepPics = base.en.stages.flatMap((s) => s.steps.flatMap((x) => x.photos ?? []));
-  const ranked = [...base.en.photos.map((p) => ({ ...p, onStep: false })), ...stepPics.map((p) => ({ ...p, onStep: true }))];
+  const elsewhere = new Set([...base.en.photos, ...stepPics].map((p) => p.id));
+  const findingPics = findingPhotoIds(base.en).filter((id) => !elsewhere.has(id)).map((id) => ({ id, role: 'other' as const }));
+  const ranked = [...base.en.photos.map((p) => ({ ...p, onStep: false })), ...stepPics.map((p) => ({ ...p, onStep: true })), ...findingPics.map((p) => ({ ...p, onStep: false }))];
   const rank = (p: { role: 'before' | 'after' | 'other'; onStep: boolean }) => (p.role === 'other' ? 0 : (p.onStep ? 3 : 1) + (p.role === 'before' ? 1 : 0));
   const dropOrder = ranked.map((p, i) => ({ p, i })).sort((a, b) => rank(a.p) - rank(b.p) || b.i - a.i);
 

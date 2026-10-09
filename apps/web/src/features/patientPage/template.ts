@@ -2,7 +2,7 @@ import { esc } from '@/lib/text';
 import { ARABIC_STACK } from '@/features/export/html/buildCaseHtml';
 import { MOUTH_MAP_CSS, mouthMapSvg, mouthViewCss, type MouthMapGroup, type MouthMapTooth } from '@/features/specialties/widgets/teeth/mouthMap';
 import { groupOfId, groupTeeth, type GroupId } from '@/features/specialties/widgets/teeth/toothGroups';
-import { teethSummary, type BilingualContent, type PageContent, type PageGroup, type PageLang, type PagePhoto, type PageStage, type PageStep, type PageTeeth, type PageTooth, type PageToothState } from './content';
+import { teethSummary, type BilingualContent, type PageContent, type PageFindingPhoto, type PageGroup, type PageLang, type PagePhoto, type PageStage, type PageStep, type PageTeeth, type PageTooth, type PageToothState } from './content';
 import { imageSize } from './imageSize';
 import { pageWords, type PageWords } from './pageWords';
 
@@ -33,6 +33,9 @@ import { pageWords, type PageWords } from './pageWords';
  * HIDDEN copy is never drawn (its copy is `display:none`), and the scroll lock (`html:has(…)`) only counts a sheet inside the copy that is showing.
  * Because the page lives in a `srcdoc` frame, whose base address is the app's own, a link that is only "#something" would load the app inside the frame:
  * the page therefore says `<base href="about:srcdoc">` (only when it has the teeth section).
+ *
+ * DIAGNOSIS PHOTOS (the ones the dentist linked to a finding and ticked) sit under "What we found": in a tooth's or a group's sheet, or in the general section at the top
+ * (`findingPicsHtml`; where each one goes is decided in `findingPhotos.ts`). They are figures like the others: a `<use>` of the one symbol, with a caption only when the content gave one.
  *
  * EVERY picture (and the clinic's logo) is written ONCE, as a `<symbol>` in a hidden SVG, and each place shows it with `<svg><use href="#ph1"/></svg>`:
  * a picture appears in both copies, often twice in one, and its bytes are never repeated. No script is involved.
@@ -161,7 +164,7 @@ summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 ${extra}`.replaceAll('\n', '');
 
 /** Every picture is a symbol shown through `<use>`: these two rules are for those windows, and for the hidden SVG that holds the symbols. Only a page with a picture or a logo has them. */
-const PICTURE_CSS = '.defs{position:absolute;width:0;height:0;overflow:hidden}svg.ph{display:block;width:100%;height:auto;border-radius:12px;background:var(--track)}';
+const PICTURE_CSS = '.defs{position:absolute;width:0;height:0;overflow:hidden}svg.ph{display:block;width:100%;height:auto;border-radius:12px;background:var(--track)}.fpics{margin-block-start:12px}';
 
 /**
  * The styles of the "Your mouth" section: the map's own (`mouthMap.ts`; its base rules draw TODAY, so that is what shows whenever nothing else is
@@ -275,8 +278,9 @@ function sharedPictures(contents: readonly PageContent[], images: Readonly<Recor
   for (const content of contents) {
     add(content.photos);
     for (const s of content.stages) for (const x of s.steps) add(x.photos ?? []);
-    for (const t of content.teeth?.items ?? []) add(t.photos);
-    for (const g of content.teeth?.groups ?? []) add(g.photos);
+    add(content.foundPhotos ?? []);
+    for (const t of content.teeth?.items ?? []) add([...t.photos, ...(t.foundPhotos ?? [])]);
+    for (const g of content.teeth?.groups ?? []) add([...g.photos, ...(g.foundPhotos ?? [])]);
   }
   return out;
 }
@@ -309,6 +313,21 @@ function photosHtml(photos: readonly PagePhoto[], w: PageWords, onStep: boolean,
   const pair = before && after ? `<div class="pair">${figure(before, w, onStep, shared)}${figure(after, w, onStep, shared)}</div>` : '';
   const grid = rest.length ? `<div class="grid${rest.length === 1 ? ' one' : ''}">${rest.map((p) => figure(p, w, onStep, shared)).join('')}</div>` : '';
   return pair + grid;
+}
+
+/**
+ * The diagnosis photos of "What we found": a picture of the finding and, when the place has several lines, the words of the line it belongs to (nothing clinical of its own).
+ * The same `<use>` of the one symbol as every other picture of the page.
+ */
+function findingPicsHtml(photos: readonly PageFindingPhoto[], shared: Shared): string {
+  const shown = photos.filter((p) => shared.has(p.id));
+  if (!shown.length) return '';
+  const one = (p: PageFindingPhoto): string => {
+    const sym = shared.get(p.id)!;
+    const pic = `<svg class="ph" viewBox="0 0 ${sym.w} ${sym.h}" style="aspect-ratio:${sym.w}/${sym.h}" aria-hidden="true"><use href="#${sym.id}"/></svg>`;
+    return `<figure>${pic}${p.caption ? `<figcaption>${esc(p.caption)}</figcaption>` : ''}</figure>`;
+  };
+  return `<div class="grid fpics${shown.length === 1 ? ' one' : ''}">${shown.map(one).join('')}</div>`;
 }
 
 const lowerFirst = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
@@ -443,6 +462,8 @@ interface Sheet {
   planTitle: string;
   steps: PageTooth['steps'];
   photos: PageTooth['photos'];
+  /** The diagnosis photos of "What we found". */
+  foundPhotos: readonly PageFindingPhoto[];
   /** Links to the groups a tooth is also part of (already built), or ''. */
   also: string;
 }
@@ -454,6 +475,7 @@ interface Sheet {
 function sheetHtml(o: Sheet, shared: Shared, k: Copy): string {
   const { w } = k;
   const pics = photosHtml(o.photos, w, true, shared);
+  const foundPics = findingPicsHtml(o.foundPhotos, shared);
   const lines = (list: PageTooth['found']) => `<ul class="lines">${list.map((l) => `<li>${esc(l.text)}</li>`).join('')}</ul>`;
   const steps = (list: PageTooth['steps']) => `<ul class="steps">${list.map((x) => toothStepHtml(x, w)).join('')}</ul>`;
   const done = o.steps.filter((x) => x.status === 'done');
@@ -464,7 +486,7 @@ function sheetHtml(o: Sheet, shared: Shared, k: Copy): string {
     `<div class="sheet"><div class="shead"><h3 id="${k.p}${o.headingId}">${o.heading}</h3><a class="close" href="#close">${esc(w.teeth.sheet.close)}</a></div>` +
     `<div class="story"><p class="meta"><span class="tag st-${o.state}">${esc(w.teeth.state[o.state])}</span></p>` +
     o.also +
-    (o.found.length ? `<h4>${esc(w.teeth.found)}</h4>${lines(o.found)}` : '') +
+    (o.found.length || foundPics ? `<h4>${esc(w.teeth.found)}</h4>${o.found.length ? lines(o.found) : ''}${foundPics}` : '') +
     (o.plan.length ? `<h4>${esc(o.planTitle)}</h4>${lines(o.plan)}` : '') +
     (done.length ? `<h4>${esc(w.teeth.sheet.done)}</h4>${steps(done)}` : '') +
     (left.length ? `<h4>${esc(w.teeth.sheet.todo)}</h4>${steps(left)}` : '') +
@@ -488,6 +510,7 @@ function toothSheetHtml(t: PageTooth, groups: ReadonlyMap<GroupId, PageGroup>, s
       planTitle: w.teeth.plan,
       steps: t.steps,
       photos: t.photos,
+      foundPhotos: t.foundPhotos ?? [],
       also: also.length
         ? `<div class="also"><span>${esc(w.teeth.group.also)}</span>${also.map((g) => `<a class="tb tbg" href="#${k.p}g-${g.id}"><bdi>${esc(groupLabel(g, w))}</bdi></a>`).join('')}</div>`
         : '',
@@ -499,7 +522,7 @@ function toothSheetHtml(t: PageTooth, groups: ReadonlyMap<GroupId, PageGroup>, s
 
 /** One group's sheet: the group's name, what was found on all of it, its plan, its steps, its photos. */
 function groupSheetHtml(g: PageGroup, shared: Shared, k: Copy): string {
-  return sheetHtml({ id: `g-${g.id}`, headingId: `gh-${g.id}`, heading: `<bdi>${esc(g.name.text)}</bdi>`, state: g.state, found: g.found, plan: g.plan, planTitle: k.w.teeth.group.plan, steps: g.steps, photos: g.photos, also: '' }, shared, k);
+  return sheetHtml({ id: `g-${g.id}`, headingId: `gh-${g.id}`, heading: `<bdi>${esc(g.name.text)}</bdi>`, state: g.state, found: g.found, plan: g.plan, planTitle: k.w.teeth.group.plan, steps: g.steps, photos: g.photos, foundPhotos: g.foundPhotos ?? [], also: '' }, shared, k);
 }
 
 /** The two views besides today's, and today's, as radio buttons. Today's is checked: it is what shows when nothing else is chosen. */
@@ -583,9 +606,11 @@ function copyHtml(content: PageContent, k: Copy, shared: Shared, logoBox: { w: n
 
   const photos = photosHtml(content.photos, w, false, shared);
   const situation = photos ? `<section aria-labelledby="${k.p}h-situation"><h2 id="${k.p}h-situation">${esc(w.situation)}</h2>${photos}</section>` : '';
-  const found = content.found.length
-    ? `<section aria-labelledby="${k.p}h-found"><h2 id="${k.p}h-found">${esc(w.found)}</h2><ul class="lines">${content.found.map((l) => `<li>${esc(l.text)}</li>`).join('')}</ul></section>`
-    : '';
+  const foundPics = findingPicsHtml(content.foundPhotos ?? [], shared);
+  const found =
+    content.found.length || foundPics
+      ? `<section aria-labelledby="${k.p}h-found"><h2 id="${k.p}h-found">${esc(w.found)}</h2>${content.found.length ? `<ul class="lines">${content.found.map((l) => `<li>${esc(l.text)}</li>`).join('')}</ul>` : ''}${foundPics}</section>`
+      : '';
   const teeth = content.teeth?.items.length || content.teeth?.groups?.length ? teethHtml(content, content.teeth, shared, k) : '';
 
   const visit = content.nextVisit ? `<section aria-labelledby="${k.p}h-visit"><h2 id="${k.p}h-visit">${esc(w.nextVisit)}</h2><p class="visit">${esc(content.nextVisit)}</p></section>` : '';

@@ -291,6 +291,107 @@ describe('buildPatientPage', () => {
   });
 });
 
+describe('diagnosis photos on the built page', () => {
+  /** Tooth 16 has a deep cavity and a planned root canal (so it has a panel); the first block holds the cover (photos[1]) and a before / after pair (photos[2], photos[3]). */
+  function withFinding(n: number, linked: number[]): Fixture {
+    const f = caseWith(n);
+    f.c.beforeIds = [f.photos[2]!.id];
+    f.c.afterIds = [f.photos[3]!.id];
+    f.c.widgets = { teeth: { formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: { '16': { status: ['caries.deep'] }, '26': { status: ['caries.deep'] } } }, teethPlan: { formatVersion: 1, teeth: { '16': { plan: ['rct'] }, '26': { plan: ['crown'] } } } };
+    f.c.pointPhotos = { v: 1, points: { 'i:teeth|caries.deep': linked.map((i) => ({ id: f.photos[i]!.id, t: '16' })) } };
+    return f;
+  }
+  const FIRST_BLOCK = (f: Fixture) => [f.photos[1]!.id, f.photos[2]!.id, f.photos[3]!.id];
+
+  it('writes a ticked diagnosis photo once, in the panel of its tooth in both languages, and not in "Your situation"', async () => {
+    const f = withFinding(10, [6, 7]);
+    const ids = [...FIRST_BLOCK(f), f.photos[6]!.id, f.photos[7]!.id];
+    const built = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids }));
+    expect(built.droppedPhotos).toBe(0);
+    expect(built.content.en.photos.map((p) => p.id).sort()).toEqual(FIRST_BLOCK(f).sort());
+    expect(pagePhotoIds(built.content.en)).toHaveLength(5);
+    expect((built.html.match(/<symbol /g) ?? []).length).toBe(5);
+    expect(built.html.split('data:image/jpeg;base64,').length - 1).toBe(5);
+    expect(built.html).not.toContain('<script');
+    for (const lang of ['en', 'ar'] as const) {
+      const sheet = copyOf(built.html, lang).split(`<div id="${lang}-t16" class="tp"`)[1]!.split('<div id="')[0]!;
+      expect(sheet.match(/<use /g)).toHaveLength(2);
+    }
+    expect(built.bytes + ENCRYPTION_OVERHEAD).toBeLessThan(PATIENT_PAGE_MAX_BYTES);
+  });
+
+  it('a diagnosis photo that is not ticked is not worked on and not on the page; the fingerprint is the one without it', async () => {
+    const f = withFinding(10, [6, 7]);
+    const bare = withFinding(10, [6, 7]);
+    bare.c.pointPhotos = undefined;
+    const a = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: FIRST_BLOCK(f) }));
+    const b = await buildPatientPage(bare.c, bare.sp, opts(bare, { photoIds: FIRST_BLOCK(bare) }));
+    expect(a.hash).toBe(b.hash);
+    expect(pagePhotoIds(a.content.en)).toHaveLength(3);
+    expect(pixels.calls).toHaveLength(6);
+    const ticked = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: [...FIRST_BLOCK(f), f.photos[6]!.id] }));
+    expect(ticked.hash).not.toBe(a.hash);
+  });
+
+  it('when the page is too big the diagnosis photos are the first to go (last ticked first), before the first block and the steps', async () => {
+    const f = withFinding(10, [6, 7]);
+    const ids = [f.photos[2]!.id, f.photos[3]!.id, f.photos[6]!.id, f.photos[7]!.id];
+    pixels.fixed = 600 * 1024; // two pictures fit, three do not
+    const built = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids }));
+    expect(built.droppedPhotos).toBe(2);
+    expect(pagePhotoIds(built.content.en).sort()).toEqual([f.photos[2]!.id, f.photos[3]!.id].sort());
+    expect(built.content.en.teeth!.items.every((t) => !t.foundPhotos)).toBe(true);
+    expect(built.content.ar.foundPhotos).toBeUndefined();
+    expect(built.bytes + ENCRYPTION_OVERHEAD).toBeLessThanOrEqual(PATIENT_PAGE_MAX_BYTES);
+    // dropping one is enough when only one has to go: the one ticked last
+    const three = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: [f.photos[2]!.id, f.photos[6]!.id, f.photos[7]!.id] }));
+    expect(three.droppedPhotos).toBe(1);
+    expect(pagePhotoIds(three.content.en).sort()).toEqual([f.photos[2]!.id, f.photos[6]!.id].sort());
+    // the fingerprint is the one of what was asked for
+    pixels.fixed = null;
+    const normal = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids }));
+    expect(built.hash).toBe(normal.hash);
+  });
+
+  it('a diagnosis photo that is also a step picture is only another window on it: trimming leaves it where it is a step picture', async () => {
+    const f = withFinding(10, [6]);
+    const step = f.c.steps['0']![0]!.text;
+    f.photos[4]!.category = 'steps';
+    f.photos[5]!.category = 'steps';
+    // the step is about tooth 26 and its before photo is also a photo of the cavity on 16
+    f.c.journey = setStepTeeth(addStepPhoto(addStepPhoto(undefined, 'p:0', step, f.photos[4]!.id, 'before'), 'p:0', step, f.photos[5]!.id, 'after'), 'p:0', step, ['26']);
+    f.c.pointPhotos = { v: 1, points: { 'i:teeth|caries.deep': [{ id: f.photos[4]!.id, t: '16' }, { id: f.photos[6]!.id, t: '16' }] } };
+    const ids = [f.photos[4]!.id, f.photos[5]!.id, f.photos[6]!.id];
+    const normal = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids }));
+    expect(normal.droppedPhotos).toBe(0);
+    expect(normal.content.en.teeth!.items.find((t) => t.fdi === '16')!.foundPhotos!.map((p) => p.id)).toEqual([f.photos[4]!.id, f.photos[6]!.id]);
+    pixels.fixed = 600 * 1024;
+    const tight = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids }));
+    expect(tight.droppedPhotos).toBe(1);
+    expect(pagePhotoIds(tight.content.en).sort()).toEqual([f.photos[4]!.id, f.photos[5]!.id].sort());
+    expect(tight.content.en.teeth!.items.find((t) => t.fdi === '16')!.foundPhotos!.map((p) => p.id)).toEqual([f.photos[4]!.id]);
+    expect(tight.content.en.stages[0]!.steps[0]!.photos).toHaveLength(2);
+  });
+
+  it('with many diagnosis photos ticked the page still fits the budget and every picture is written once', async () => {
+    const f = withFinding(15, [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+    const ids = f.photos.map((p) => p.id);
+    const built = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids }));
+    expect(built.bytes + ENCRYPTION_OVERHEAD).toBeLessThanOrEqual(PATIENT_PAGE_MAX_BYTES);
+    const shown = pagePhotoIds(built.content.en).length;
+    expect((built.html.match(/<symbol /g) ?? []).length).toBe(shown);
+    expect(shown + built.droppedPhotos).toBe(15);
+  });
+
+  it('knows when a ticked diagnosis photo is a face photo', async () => {
+    const f = withFinding(10, [6]);
+    const faceCat = photoCategoriesFor(f.sp).find((x) => x.kind === 'face')!;
+    f.photos[6]!.category = faceCat.id;
+    expect((await buildPatientPage(f.c, f.sp, opts(f, { photoIds: [f.photos[6]!.id] }))).hasFacePhotos).toBe(true);
+    expect((await buildPatientPage(f.c, f.sp, opts(f, { photoIds: [f.photos[7]!.id] }))).hasFacePhotos).toBe(false);
+  });
+});
+
 describe('the wording a page is made from', () => {
   it("draws on the case's own specialty and one for every stage added from another, each once", () => {
     expect(specialtiesOf({ specialty: 'perio', journey: undefined })).toEqual(['perio']);

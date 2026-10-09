@@ -941,3 +941,115 @@ describe('Patient page: "Show the specialists\' names"', () => {
     document.documentElement.dir = 'ltr';
   });
 });
+
+describe('Patient page: photos of the findings', () => {
+  /** Tooth 16 has a deep cavity (a point of the diagnosis) and a planned root canal; two photos are linked to the cavity (one of them is the face photo, taken for tooth 16), and the cover to it too. */
+  const withFindings = async () => {
+    c.widgets = { teeth: { formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: { '16': { status: ['caries.deep'] } } }, teethPlan: { formatVersion: 1, teeth: { '16': { plan: ['rct'] } } } };
+    c.pointPhotos = { v: 1, points: { 'i:teeth|caries.deep': [{ id: photos[4]!.id }, { id: photos[0]!.id, t: '16' }, { id: photos[1]!.id }] } };
+    await saveCase(c);
+  };
+  const group = () => q('[data-testid="pp-photos-by-finding"]')!;
+  /** Tooth 16's sheet in one copy of the page (the only sheet: it ends where its section ends). */
+  const sheetOf = (html: string, lang: 'en' | 'ar') => copyOf(html, lang).split(`<div id="${lang}-t16" class="tp"`)[1]!.split('</section>')[0]!;
+  const frameDoc = async () => {
+    await click(q('[data-testid="pp-preview-toggle"]'));
+    await settle(80);
+    return (q('[data-testid="pp-preview-frame"]') as HTMLIFrameElement).getAttribute('srcdoc')!;
+  };
+
+  it('lists the photos of a finding under "By finding" with the finding\'s words, none of them ticked, and out of the first list', async () => {
+    await withFindings();
+    await render();
+    expect(group().querySelector('h4')!.textContent).toBe('By finding');
+    const heads = [...group().querySelectorAll('h5')].map((h) => h.textContent);
+    expect(heads).toHaveLength(1);
+    expect(heads[0]).toMatch(/^Caries.*16$/);
+    expect([...group().querySelectorAll<HTMLElement>('[data-photo-id]')].map((b) => b.dataset.photoId)).toEqual([photos[4]!.id, photos[0]!.id]);
+    expect([...group().querySelectorAll<HTMLElement>('[data-photo-id]')].every((b) => b.getAttribute('aria-pressed') === 'false')).toBe(true);
+    const first = all('[data-testid="pp-photos"] [data-photo-id]').map((b) => b.dataset.photoId);
+    expect(first).not.toContain(photos[4]!.id);
+    expect(first).not.toContain(photos[0]!.id);
+    // the cover stays in the first list, ticked, even though it is linked to the finding
+    expect(pressed()).toContain(photos[1]!.id);
+    expect(group().querySelector(`[data-photo-id="${photos[1]!.id}"]`)).toBeNull();
+    // the same three photos as without any link are ticked
+    expect(q('[data-testid="pp-photo-count"]')!.textContent).toBe('3 photos on the page');
+  });
+
+  it('says the tooth a photo was taken for when the finding\'s words do not', async () => {
+    await withFindings();
+    c.widgets = { teeth: { formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: { '16': { status: ['caries.deep'] }, '26': { status: ['caries.deep'] } } }, teethPlan: { formatVersion: 1, teeth: { '16': { plan: ['rct'] } } } };
+    await saveCase(c);
+    await render();
+    expect(group().querySelector(`[data-photo-id="${photos[0]!.id}"]`)!.getAttribute('aria-label')).toContain('tooth 16');
+    expect(group().querySelector(`[data-photo-id="${photos[4]!.id}"]`)!.getAttribute('aria-label')).not.toContain('tooth');
+  });
+
+  it('ticking one puts it in the story of its tooth on the preview and on the page that is sent; the tick is remembered with the page', async () => {
+    await withFindings();
+    await render();
+    await click(group().querySelector(`[data-photo-id="${photos[4]!.id}"]`));
+    expect(q('[data-testid="pp-photo-count"]')!.textContent).toBe('4 photos on the page');
+    const doc = await frameDoc();
+    const sheet = sheetOf(doc, 'en');
+    expect(sheet).toContain('<h4>What we found</h4>');
+    expect(sheet.match(/<use /g)).toHaveLength(1);
+    await click(create());
+    await settle(200);
+    const page = useEditor.getState().c!.patientPage!;
+    expect(page.photoIds).toContain(photos[4]!.id);
+    expect(page.photoIds).not.toContain(photos[0]!.id);
+    const html = await decryptHtml(sentBodies[0]!, await importKey(page.key));
+    expect(html).not.toContain('<script');
+    for (const lang of ['en', 'ar'] as const) {
+      expect(sheetOf(html, lang).match(/<use /g)).toHaveLength(1);
+    }
+    expect(html.match(/data:image\/jpeg/g)).toHaveLength(page.photoIds.length);
+    // opened again: the tick is still there
+    await act(async () => root!.unmount());
+    host!.remove();
+    root = host = null;
+    document.body.innerHTML = '';
+    await render();
+    expect(group().querySelector(`[data-photo-id="${photos[4]!.id}"]`)!.getAttribute('aria-pressed')).toBe('true');
+    expect(group().querySelector(`[data-photo-id="${photos[0]!.id}"]`)!.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('a photo that is not ticked is not on the preview', async () => {
+    await withFindings();
+    await render();
+    const doc = await frameDoc();
+    expect(doc).not.toContain('class="grid fpics');
+    expect(doc.match(/<symbol /g)).toHaveLength(3);
+  });
+
+  it('a ticked face photo among them asks for the patient\'s agreement, like any other', async () => {
+    await withFindings();
+    await render();
+    expect(q('[data-testid="pp-consent"]')).toBeNull();
+    await click(group().querySelector(`[data-photo-id="${photos[0]!.id}"]`));
+    expect(q('[data-testid="pp-consent"]')).not.toBeNull();
+    expect(create().disabled).toBe(true);
+    await click(q('[data-testid="pp-consent-check"]'));
+    expect(create().disabled).toBe(false);
+    await click(group().querySelector(`[data-photo-id="${photos[0]!.id}"]`));
+    expect(q('[data-testid="pp-consent"]')).toBeNull();
+  });
+
+  it('has no "By finding" part for a case whose findings have no photos', async () => {
+    await render();
+    expect(q('[data-testid="pp-photos-by-finding"]')).toBeNull();
+  });
+
+  it('reads in Arabic, right to left, with no raw key on the screen', async () => {
+    await withFindings();
+    await i18n.changeLanguage('ar');
+    document.documentElement.dir = 'rtl';
+    await render();
+    expect(group().querySelector('h4')!.textContent).toBe('حسب الحالة');
+    expect(body()).not.toContain('patientPage.');
+    expect(body()).not.toContain('{{');
+    document.documentElement.dir = 'ltr';
+  });
+});
