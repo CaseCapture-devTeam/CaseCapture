@@ -49,6 +49,8 @@ export interface PageWords {
   madeWith: string;
   /** Words only a screen reader hears. */
   photoGroup: string;
+  /** "2 photos": how many pictures a closed stage or a finding holds (read after the picture strip is seen). */
+  photoCount: (n: number) => string;
   /** The "Your mouth" section. */
   teeth: {
     title: string;
@@ -145,6 +147,7 @@ const en: PageWords = {
   private: 'This page is private: only people with this link can open it.',
   madeWith: 'Made with CaseCapture',
   photoGroup: 'Photos',
+  photoCount: (n) => `${n} ${n === 1 ? 'photo' : 'photos'}`,
   teeth: {
     title: 'Your mouth',
     hint: 'Tap a coloured tooth to read its story.',
@@ -227,6 +230,8 @@ const ar: PageWords = {
   private: 'هذه الصفحة خاصة: لا يفتحها إلا من لديه هذا الرابط.',
   madeWith: 'صُنع بواسطة CaseCapture',
   photoGroup: 'الصور',
+  // Label first, then the number, like the count of the steps.
+  photoCount: (n) => `الصور: ${n}`,
   teeth: {
     title: 'فمك',
     hint: 'اضغط على أي سنّ ملوَّن لقراءة قصته.',

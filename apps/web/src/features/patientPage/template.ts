@@ -5,6 +5,7 @@ import { groupOfId, groupTeeth, type GroupId } from '@/features/specialties/widg
 import { teethSummary, type BilingualContent, type PageContent, type PageFindingPhoto, type PageGroup, type PageLang, type PagePhoto, type PageStage, type PageStep, type PageTeeth, type PageTooth, type PageToothState } from './content';
 import { imageSize } from './imageSize';
 import { pageWords, type PageWords } from './pageWords';
+import { stageIsOpen } from './photoPlaces';
 
 /**
  * The patient page as ONE standalone HTML document: inline styles, no script of any kind, nothing loaded from anywhere (the pictures are inside
@@ -36,6 +37,11 @@ import { pageWords, type PageWords } from './pageWords';
  *
  * DIAGNOSIS PHOTOS (the ones the dentist linked to a finding and ticked) sit under "What we found": in a tooth's or a group's sheet, or in the general section at the top
  * (`findingPicsHtml`; where each one goes is decided in `findingPhotos.ts`). They are figures like the others: a `<use>` of the one symbol, with a caption only when the content gave one.
+ * A photo that sits in a tooth's or a group's story is ALSO shown in the general "What we found" as a small row (`foundRowsHtml`): the finding's words, up to two thumbnails and "+n",
+ * and the tooth (or group) chip; the whole row is one link to that story's sheet, where the photo is big. So a ticked photo is never hidden behind a tap the patient has no reason to make.
+ *
+ * A FINISHED STAGE is folded, but its ticked step photos are not hidden: its summary says "1 step · 2 photos" and shows a strip of thumbnails (first two and "+n"). The strip is part of the
+ * summary, so a tap on it opens the stage like a tap anywhere on the line; it disappears while the stage is open (the photos are then under their steps).
  *
  * EVERY picture (and the clinic's logo) is written ONCE, as a `<symbol>` in a hidden SVG, and each place shows it with `<svg><use href="#ph1"/></svg>`:
  * a picture appears in both copies, often twice in one, and its bytes are never repeated. No script is involved.
@@ -164,7 +170,13 @@ summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 ${extra}`.replaceAll('\n', '');
 
 /** Every picture is a symbol shown through `<use>`: these two rules are for those windows, and for the hidden SVG that holds the symbols. Only a page with a picture or a logo has them. */
-const PICTURE_CSS = '.defs{position:absolute;width:0;height:0;overflow:hidden}svg.ph{display:block;width:100%;height:auto;border-radius:12px;background:var(--track)}.fpics{margin-block-start:12px}';
+const PICTURE_CSS = '.defs{position:absolute;width:0;height:0;overflow:hidden}svg.ph{display:block;width:100%;height:auto;border-radius:12px;background:var(--track)}.fpics{margin-block-start:12px}' +
+  // Thumbnails (a finding's row, a folded stage's strip): a square window on the same symbol, at least 44 px; the strip of a stage is hidden while the stage is open.
+  'svg.th{display:block;flex:none;width:52px;height:52px;border-radius:10px;background:var(--track)}' +
+  '.ths{display:flex;flex-wrap:wrap;align-items:center;gap:6px}' +
+  '.thn{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:44px;height:52px;padding:0 8px;border-radius:10px;background:var(--track);color:var(--ink2);font-size:16px;font-weight:700}' +
+  '.stage>details>summary .ths{flex:1 1 100%;margin-block-start:6px}details[open]>summary .ths{display:none}' +
+  '.fshots .ft{display:block}.fsa{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:44px;margin-block-start:6px;text-decoration:none}';
 
 /**
  * The styles of the "Your mouth" section: the map's own (`mouthMap.ts`; its base rules draw TODAY, so that is what shows whenever nothing else is
@@ -330,6 +342,50 @@ function findingPicsHtml(photos: readonly PageFindingPhoto[], shared: Shared): s
   return `<div class="grid fpics${shown.length === 1 ? ' one' : ''}">${shown.map(one).join('')}</div>`;
 }
 
+/** How many thumbnails a row or a strip shows before it says "+n". */
+const THUMBS = 2;
+
+/** A square thumbnail of a picture: the page's one symbol again, cropped to a square window (no extra bytes). */
+function thumbHtml(id: string, shared: Shared): string {
+  const sym = shared.get(id)!;
+  return `<svg class="th" viewBox="0 0 ${sym.w} ${sym.h}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#${sym.id}"/></svg>`;
+}
+
+/** The first two thumbnails of the pictures that exist, and "+n" for the rest. `ids` are already known to be in `shared`. */
+function thumbsHtml(ids: readonly string[], shared: Shared): string {
+  const more = ids.length - THUMBS;
+  return ids.slice(0, THUMBS).map((id) => thumbHtml(id, shared)).join('') + (more > 0 ? `<span class="thn" aria-hidden="true"><bdi dir="ltr">+${more}</bdi></span>` : '');
+}
+
+/**
+ * The ticked photos linked to findings that sit in a tooth's or a group's story, shown in the general "What we found": one row per finding line, with the finding's words,
+ * up to two thumbnails, and the tooth (or group) chip. The row is ONE link to that story's sheet (tapping opens the story, where the photo is big): a 44 px target in either language.
+ */
+function foundRowsHtml(teeth: PageTeeth | undefined, shared: Shared, k: Copy): string {
+  if (!teeth) return '';
+  const { w } = k;
+  const rows: string[] = [];
+  const panel = (sheet: string, photos: readonly PageFindingPhoto[] | undefined, lines: PageTooth['found'], chip: string, group: boolean) => {
+    const byLine = new Map<string, string[]>();
+    for (const p of photos ?? []) {
+      if (!shared.has(p.id)) continue;
+      const key = p.line ?? '';
+      const list = byLine.get(key) ?? [];
+      if (!list.includes(p.id)) byLine.set(key, [...list, p.id]);
+    }
+    for (const [key, ids] of byLine) {
+      const text = key ? lines.find((l) => l.key === key)?.text : undefined;
+      rows.push(
+        `<li>${text ? `<span class="ft">${esc(text)}</span>` : ''}` +
+          `<a class="fsa" href="#${k.p}${sheet}" aria-label="${esc(`${chip}, ${w.photoCount(ids.length)}`)}"><span class="ths">${thumbsHtml(ids, shared)}</span><span class="tb${group ? ' tbg' : ''}"><bdi>${esc(chip)}</bdi></span></a></li>`,
+      );
+    }
+  };
+  for (const g of teeth.groups ?? []) panel(`g-${g.id}`, g.foundPhotos, g.found, g.name.text, true);
+  for (const t of teeth.items) panel(`t${t.fdi}`, t.foundPhotos, t.found, w.teeth.badge(t.label), false);
+  return rows.length ? `<ul class="lines fshots">${rows.join('')}</ul>` : '';
+}
+
 const lowerFirst = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
 const nameOf = (t: PageTooth, w: PageWords): string => (w.teeth.lowerName ? lowerFirst(t.name) : t.name);
 
@@ -388,9 +444,12 @@ function stepHtml(s: PageStep, w: PageWords, shared: Shared, badges: ReadonlyMap
 function stageHtml(s: PageStage, open: boolean, shared: Shared, badges: ReadonlyMap<string, About[]>, k: Copy): string {
   const { w } = k;
   const word = s.state === 'done' ? w.stage.done : s.state === 'current' ? w.stage.current : w.stage.todo;
+  // A folded stage still shows its ticked photos: the count and a strip of thumbnails on the closed line (both are hidden / harmless once the stage is open).
+  const pics = open ? [] : [...new Set(s.steps.flatMap((x) => (x.photos ?? []).map((p) => p.id)))].filter((id) => shared.has(id));
+  const count = pics.length ? `${w.stage.count(s.steps.length)} · ${w.photoCount(pics.length)}` : w.stage.count(s.steps.length);
   return (
     `<li class="stage is-${s.state}">${mark('mark')}<details${open ? ' open' : ''}><summary>` +
-    `<h3>${esc(s.title.text)}</h3><span class="tag">${esc(word)}</span><span class="cnt">${esc(w.stage.count(s.steps.length))}</span></summary>` +
+    `<h3>${esc(s.title.text)}</h3><span class="tag">${esc(word)}</span><span class="cnt">${esc(count)}</span>${pics.length ? `<span class="ths">${thumbsHtml(pics, shared)}</span>` : ''}</summary>` +
     (s.owner ? `<p class="meta"><span class="owner"><bdi>${esc(w.with(s.owner))}</bdi></span></p>` : '') +
     `<ul class="steps">${s.steps.map((x) => stepHtml(x, w, shared, badges, k)).join('')}</ul></details></li>`
   );
@@ -417,11 +476,9 @@ function teamHtml(content: PageContent, k: Copy): string {
 function timelineHtml(content: PageContent, shared: Shared, k: Copy): string {
   if (content.progress.total <= 0) return '';
   const badges = aboutByStep(content.teeth, k.w);
-  const allDone = content.stages.length > 0 && content.stages.every((s) => s.state === 'done');
-  const last = content.stages.length - 1;
   return (
     `<section aria-labelledby="${k.p}h-steps"><h2 id="${k.p}h-steps">${esc(k.w.timeline)}</h2>` +
-    `<ol class="stages">${content.stages.map((s, i) => stageHtml(s, s.state !== 'done' || (allDone && i === last), shared, badges, k)).join('')}</ol></section>`
+    `<ol class="stages">${content.stages.map((s, i) => stageHtml(s, stageIsOpen(content, i), shared, badges, k)).join('')}</ol></section>`
   );
 }
 
@@ -607,9 +664,10 @@ function copyHtml(content: PageContent, k: Copy, shared: Shared, logoBox: { w: n
   const photos = photosHtml(content.photos, w, false, shared);
   const situation = photos ? `<section aria-labelledby="${k.p}h-situation"><h2 id="${k.p}h-situation">${esc(w.situation)}</h2>${photos}</section>` : '';
   const foundPics = findingPicsHtml(content.foundPhotos ?? [], shared);
+  const foundRows = foundRowsHtml(content.teeth, shared, k);
   const found =
-    content.found.length || foundPics
-      ? `<section aria-labelledby="${k.p}h-found"><h2 id="${k.p}h-found">${esc(w.found)}</h2>${content.found.length ? `<ul class="lines">${content.found.map((l) => `<li>${esc(l.text)}</li>`).join('')}</ul>` : ''}${foundPics}</section>`
+    content.found.length || foundPics || foundRows
+      ? `<section aria-labelledby="${k.p}h-found"><h2 id="${k.p}h-found">${esc(w.found)}</h2>${content.found.length ? `<ul class="lines">${content.found.map((l) => `<li>${esc(l.text)}</li>`).join('')}</ul>` : ''}${foundRows}${foundPics}</section>`
       : '';
   const teeth = content.teeth?.items.length || content.teeth?.groups?.length ? teethHtml(content, content.teeth, shared, k) : '';
 

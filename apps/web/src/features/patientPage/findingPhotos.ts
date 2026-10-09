@@ -75,8 +75,9 @@ export function placeInPanels(refs: readonly FindingRef[], items: readonly PageT
   // Where each photo's finding line stands in its panel, to put the photos in the order of the lines (the diagnosis lists the findings in its own order).
   const at = new Map<object, Map<string, number>>();
   const add = (panel: PageTooth | PageGroup, lineKey: string | null, id: string, caption: string | undefined) => {
-    panel.foundPhotos = withPhoto(panel.foundPhotos, { id, role: 'other', ...(caption ? { caption } : {}) });
     const line = lineKey ? panel.found.findIndex((l) => l.key === lineKey) : -1;
+    // `line`: the finding line of the panel this photo belongs to, so "What we found" can show the photo beside that line.
+    panel.foundPhotos = withPhoto(panel.foundPhotos, { id, role: 'other', ...(caption ? { caption } : {}), ...(line >= 0 ? { line: lineKey! } : {}) });
     at.set(panel, (at.get(panel) ?? new Map()).set(id, line >= 0 ? line : panel.found.length));
   };
   const has = (list: readonly { id: string }[] | undefined, id: string) => !!list?.some((x) => x.id === id);
