@@ -317,6 +317,8 @@ const NEW_SPECIALTIES: Record<string, Omit<Specialty, 'id' | 'nameAr' | 'descAr'
 
 export const CAT_PROFILE: PhotoCategory = { id: 'profile', label: 'Cover / profile photo', kind: 'profile' };
 export const CAT_STEPS: PhotoCategory = { id: 'steps', label: 'Treatment-step photos', kind: 'steps' };
+/** The photos taken for a diagnosis point (Camera or files, from the Diagnose chapter or the tooth pop-up); a photo only picked from the case stays in its own category. */
+export const CAT_DIAGNOSIS: PhotoCategory = { id: 'diagnosis', label: 'Diagnosis photos', kind: 'diagnosis' };
 export const CAT_UNUSED: PhotoCategory = { id: 'unused', label: "Don't use", kind: 'unused' };
 
 function build(id: string): Specialty {
@@ -348,15 +350,15 @@ export const BUILT_IN_SPECIALTIES: Record<string, Specialty> = Object.fromEntrie
 );
 
 /**
- * Full category list for a specialty: cover photo + the specialty's categories + step photos + unused. The step photos sit in the order the
- * treatment happens: right before the specialty's first "final" category (after its "during" one). A specialty with no final category keeps
- * them at the end, before "Don't use". Only the order of the list depends on this; nothing reads a position.
+ * Full category list for a specialty: cover photo + the specialty's categories + diagnosis photos + step photos + unused. The step photos sit in the order the
+ * treatment happens: right before the specialty's first "final" category (after its "during" one), and the diagnosis photos right before them (the diagnosis
+ * comes first). A specialty with no final category keeps them at the end, before "Don't use". Only the order of the list depends on this; nothing reads a position.
  */
 export function photoCategoriesFor(sp: Specialty): PhotoCategory[] {
   const own = sp.photoCats.map((c) => ({ ...c }));
   const final = own.findIndex((c) => c.kind === 'final');
   const at = final < 0 ? own.length : final;
-  return [CAT_PROFILE, ...own.slice(0, at), CAT_STEPS, ...own.slice(at), CAT_UNUSED];
+  return [CAT_PROFILE, ...own.slice(0, at), CAT_DIAGNOSIS, CAT_STEPS, ...own.slice(at), CAT_UNUSED];
 }
 
 /** Map a classifier kind to the closest category the specialty actually has. */
@@ -370,11 +372,14 @@ export function resolveKind(cats: PhotoCategory[], kind: string): string {
     if (h) return h.id;
     k = fb[k];
   }
-  const any = cats.find((c) => !['profile', 'unused', 'steps'].includes(c.id));
+  const any = cats.find((c) => !['profile', 'unused', 'steps', 'diagnosis'].includes(c.id));
   return any ? any.id : 'unused';
 }
 
-/** Photo categories that get their own slide in the deck (not cover/unused/during/final/steps). */
+/**
+ * Photo categories that get their own slide in the deck (not cover/unused/during/final/steps). The diagnosis bucket is NOT left out: until the files
+ * show the photos of each diagnosis point, "Diagnosis photos" is an ordinary gallery category there (PowerPoint, PDF, web page, share links, stories).
+ */
 export function deckPhotoCats(cats: PhotoCategory[]): PhotoCategory[] {
   return cats.filter((c) => !['profile', 'unused'].includes(c.id) && !['during', 'final', 'steps'].includes(c.kind));
 }

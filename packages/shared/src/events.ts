@@ -67,6 +67,8 @@ export const FEATURES = ['ocr', 'html_export', 'template', 'duplicate', 'backup'
   'team_share', 'team_invite', 'team_join', 'team_comment', 'team_suggest', 'team_decide', 'team_photo', 'team_export', 'team_stop',
   // Added with picture health (this device could not open its stored pictures / they came back by themselves; once per device per day each)
   'photos_stuck', 'photos_healed',
+  // Added with photos on diagnosis points (a photo taken for a finding, one picked from the case, and the album's "By case story" view; each once per case)
+  'point_photo_add', 'point_photo_pick', 'album_story_view',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 

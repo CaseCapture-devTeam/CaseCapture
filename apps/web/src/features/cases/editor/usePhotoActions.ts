@@ -6,6 +6,8 @@ import { PicturesUnreadableError } from '@/features/photos/health/guard';
 import { deletePhoto, recategorize, restorePhoto } from '@/features/photos/service';
 import type { PhotoCategory } from '@/features/specialties/catalog';
 import { toast } from '@/ui/overlays';
+import { addPointPhoto, photosOfPoint, pointsOfPhoto, writePointPhotos } from '../pointPhotos';
+import { dropPointLinks, dropPointLinksOnDraft } from './pointPhotoActions';
 
 /** Where a photo stood in the case's "beside the name", "before" and "after" lists, so a deletion can be undone completely. */
 export interface PhotoRoles {
@@ -13,10 +15,16 @@ export interface PhotoRoles {
   /** Position in `beforeIds` / `afterIds`, or -1. */
   before: number;
   after: number;
+  /** The diagnosis points the photo was on (and the tooth it was taken for), so the same undo links it back. */
+  points: Array<{ key: string; t?: string }>;
 }
 
 export function rolesOf(c: CaseRecord | null, id: string): PhotoRoles {
-  return { hero: c?.heroId === id, before: c?.beforeIds.indexOf(id) ?? -1, after: c?.afterIds.indexOf(id) ?? -1 };
+  const points = pointsOfPhoto(c?.pointPhotos, id).map((key) => {
+    const t = photosOfPoint(c?.pointPhotos, key).find((x) => x.id === id)?.t;
+    return { key, ...(t ? { t } : {}) };
+  });
+  return { hero: c?.heroId === id, before: c?.beforeIds.indexOf(id) ?? -1, after: c?.afterIds.indexOf(id) ?? -1, points };
 }
 
 /** Put a photo back into the roles it had (only where nothing else has taken the place since). */
@@ -24,6 +32,11 @@ export function restoreRoles(d: CaseRecord, id: string, r: PhotoRoles) {
   if (r.hero && d.heroId === null) d.heroId = id;
   if (r.before >= 0 && !d.beforeIds.includes(id)) d.beforeIds.splice(Math.min(r.before, d.beforeIds.length), 0, id);
   if (r.after >= 0 && !d.afterIds.includes(id)) d.afterIds.splice(Math.min(r.after, d.afterIds.length), 0, id);
+  if (r.points.length) {
+    let pp = d.pointPhotos;
+    for (const x of r.points) pp = addPointPhoto(pp, x.key, id, x.t);
+    writePointPhotos(d, pp);
+  }
 }
 
 /**
@@ -44,6 +57,8 @@ export async function removePhoto(p: PhotoRecord, t: TFunction): Promise<void> {
     if (d.heroId === p.id) d.heroId = null;
     d.beforeIds = d.beforeIds.filter((x) => x !== p.id);
     d.afterIds = d.afterIds.filter((x) => x !== p.id);
+    // The photo is gone: it leaves the diagnosis points too (an undo puts it back on them).
+    dropPointLinksOnDraft(d, p.id);
   });
   await useEditor.getState().refreshPhotos();
   toast(t('photos.deleted'), {
@@ -93,6 +108,8 @@ export function usePhotoActions(p: PhotoRecord, c: CaseRecord, cats: PhotoCatego
     if (to === p.category) return;
     const from = p.autoCategory;
     await recategorize(p, to, c.specialty);
+    // A photo in "Don't use" is shown nowhere: it leaves the diagnosis points.
+    if (to === 'unused') dropPointLinks(p.id);
     await useEditor.getState().refreshPhotos();
     if (from && from !== to) {
       const label = cats.find((x) => x.id === to)?.label ?? to;

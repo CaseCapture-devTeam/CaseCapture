@@ -8,6 +8,7 @@ import { exportKey } from '@/features/drive/bookkeeping';
 import { dropKept } from '@/features/export/kept';
 import { withoutChartLayer } from '@/features/team/charts/layer';
 import { journeyForCopy, remapStepPhotos, writeJourney } from './journey';
+import { remapPointPhotos, writePointPhotos } from './pointPhotos';
 import { withoutTiny } from '@/features/photos/tiny';
 
 export const DEFAULT_OUTPUT: OutputSettings = {
@@ -127,6 +128,8 @@ export async function duplicateCase(id: string, asTemplate = false): Promise<str
   // A copy must never be able to publish over (or stop) another case's team case, and it is a new case for the charge too.
   delete copy.team;
   delete copy.teamCharge;
+  // A template has no photos, so the links of the diagnosis points have nothing to point at; a plain duplicate re-links its own copies below.
+  if (asTemplate) delete copy.pointPhotos;
   if (asTemplate) {
     copy.patient = { name: '', age: '', dob: '', gender: '', cc: '', fileNo: '' };
     copy.heroId = null;
@@ -152,6 +155,8 @@ export async function duplicateCase(id: string, asTemplate = false): Promise<str
       copy.afterIds = copy.afterIds.map((x) => idMap.get(x)!).filter(Boolean);
       // The photos of the steps are copied too, so the copy's steps link to the copies.
       writeJourney(copy, remapStepPhotos(copy.journey, src.journey, idMap));
+      // ...and so are the photos of the diagnosis points.
+      writePointPhotos(copy, remapPointPhotos(src.pointPhotos, idMap));
       await db.cases.put(copy);
     }
   });

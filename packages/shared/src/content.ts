@@ -51,14 +51,14 @@ export const CONTENT_ICONS = [
 export type ContentIcon = (typeof CONTENT_ICONS)[number];
 
 /**
- * What a photo category holds (the app's PhotoKind without the three fixed categories "profile", "steps" and
+ * What a photo category holds (the app's PhotoKind without the four fixed categories "profile", "steps", "diagnosis" and
  * "unused", which every specialty always has).
  */
 export const CONTENT_PHOTO_KINDS = ['face', 'intra', 'opg', 'ceph', 'rad', 'during', 'final'] as const;
 export type ContentPhotoKind = (typeof CONTENT_PHOTO_KINDS)[number];
 
 /** Category ids the app reserves for its own fixed categories. */
-export const RESERVED_PHOTO_CAT_IDS = ['profile', 'steps', 'unused'] as const;
+export const RESERVED_PHOTO_CAT_IDS = ['profile', 'steps', 'diagnosis', 'unused'] as const;
 
 /** Silhouette drawn in the guided photo checklist. */
 export const CONTENT_SHOT_ICONS = [

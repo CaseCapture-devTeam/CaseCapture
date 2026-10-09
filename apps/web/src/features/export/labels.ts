@@ -341,6 +341,7 @@ const PRESET_AR: Record<string, string> = {
   'Aligner stages': 'مراحل المصففات',
   'Aligner plan': 'خطة المصففات',
   Diagnosis: 'التشخيص',
+  'Diagnosis photos': 'صور التشخيص',
   'Treatment sequence': 'تسلسل العلاج',
   'Diagnosis & findings': 'التشخيص والنتائج',
   'Treatment phases': 'مراحل العلاج',

@@ -2,6 +2,7 @@ import type { CaseJourney, CaseRecord, PhotoRecord } from '@/domain/types';
 import { STASH_PREFIX } from '@/features/drive/bookkeeping';
 import { db } from '@/storage/db';
 import { isEmptyJourney } from '@/features/cases/journey';
+import { isEmptyPointPhotos } from '@/features/cases/pointPhotos';
 import { withoutChartLayer } from '@/features/team/charts/layer';
 import { creditKey, type CreditRow } from '@/features/team/credit';
 import type { GeneratedFile } from './generate';
@@ -110,6 +111,7 @@ export function fingerprintOf(c: CaseRecord, photos: readonly PhotoRecord[] = []
   const { teeth: _teeth, ...inFiles } = c.journey ?? { v: 1 as const };
   void _teeth;
   const journeyInFiles = c.journey && !isEmptyJourney(inFiles as CaseJourney) ? inFiles : undefined;
+  const pointsInFiles = c.pointPhotos && !isEmptyPointPhotos(c.pointPhotos) ? c.pointPhotos : undefined;
   // The patient's phone number is for the chat only: no file shows it, so changing it does not make the files 'old'.
   const { phone: _phone, ...patientInFiles } = c.patient;
   void _phone;
@@ -137,6 +139,8 @@ export function fingerprintOf(c: CaseRecord, photos: readonly PhotoRecord[] = []
     // Only when the case has one: a case without a journey gets exactly the fingerprint it always had (its old files are not 'old' because of a new field).
     // The teeth of a step are for the patient page only: no file shows them, so choosing them does not make the files 'old'.
     ...(journeyInFiles ? { journey: journeyInFiles } : {}),
+    // The photos of the diagnosis points, also only when there are some (an untouched case keeps its fingerprint). What they show in a file is decided by the file, so the links count.
+    ...(pointsInFiles ? { pointPhotos: pointsInFiles } : {}),
     ...(teamKey ? { team: teamKey } : {}),
   };
   const pics = photos

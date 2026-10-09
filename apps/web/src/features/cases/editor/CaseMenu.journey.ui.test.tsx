@@ -37,6 +37,8 @@ beforeEach(async () => {
   j = setAddedSteps(j, 'x:a1', [{ text: 'Place implant', hl: false }]);
   j = cycleMark(cycleMark(j, 'x:a1', 'Place implant', 5), 'p:0', 'Extractions', 6);
   c.journey = setNextVisit(setOwner(j, 'p:0', 'Dr Sara'), '2026-12-01');
+  // the photos of two diagnosis points: one a record wrote, one the dentist typed
+  c.pointPhotos = { v: 1, points: { 'i:teeth|caries.deep': [{ id: 'ph1', t: '47' }], 'c:bruxism': [{ id: 'ph2' }] } };
   await db.cases.put(c);
   useEditor.setState({ c, photos: [], past: [], future: [], loading: false, missing: false, save: 'saved' });
   host = document.createElement('div');
@@ -78,6 +80,15 @@ describe('case menu: the journey and "Change specialty"', () => {
     expect(c.journey!.marks).toEqual({ 'x:a1|place implant': { s: 'done', at: 5 } });
     expect(c.journey!.stages).toBeUndefined();
     expect(c.journey!.nextVisit).toBe('2026-12-01');
+  });
+
+  it('"Change specialty" clears the records, so the links of what they wrote go; the photos of findings he typed stay with those words', async () => {
+    await openItem('Change specialty');
+    const endo = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => /Endodontics/.test(b.textContent ?? ''))!;
+    await act(async () => endo.click());
+    await wait(200);
+    expect(store().specialty).toBe('endo');
+    expect(store().pointPhotos).toEqual({ v: 1, points: { 'c:bruxism': [{ id: 'ph2' }] } });
   });
 
   it('the new specialty starts with no case type, never its first one', async () => {

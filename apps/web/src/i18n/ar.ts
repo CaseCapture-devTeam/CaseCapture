@@ -11,6 +11,7 @@ import { readerI18n } from '@/features/reader/i18n';
 import { cephReaderI18n } from '@/features/photos/ceph/i18n';
 import { patientReadI18n } from '@/features/cases/editor/patientRead.i18n';
 import { photoTileI18n } from '@/features/cases/editor/photoTile.i18n';
+import { pointPhotosI18n } from '@/features/cases/pointPhotos.i18n';
 import { exportDeliveryI18n } from '@/features/export/delivery.i18n';
 import { toothOptionsI18n } from '@/features/specialties/widgets/teeth/options.i18n';
 import { toothPlanI18n } from '@/features/specialties/widgets/teeth/plan.i18n';
@@ -600,6 +601,7 @@ const ar = {
   cephReader: cephReaderI18n.ar,
   patientRead: patientReadI18n.ar,
   photoTile: photoTileI18n.ar,
+  pointPhotos: pointPhotosI18n.ar,
   exportDelivery: exportDeliveryI18n.ar,
   toothPlan: toothPlanI18n.ar,
   cycle: cycleI18n.ar,

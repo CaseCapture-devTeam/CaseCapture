@@ -9,6 +9,7 @@ import { thumbUrl } from '@/features/photos/thumbUrl';
 import { PendingBadge } from '@/features/drive/PendingPhotos';
 import { usePhotoActions } from './usePhotoActions';
 import { StepLinkMenu } from './StepLinkMenu';
+import { PhotoLinkButton } from './PointLinkDialog';
 
 /**
  * A round toggle on top of a photo. Icon only on a narrow tile (hover shows its name as a tooltip, a long press does on touch);
@@ -226,6 +227,8 @@ export const PhotoCard = memo(function PhotoCard({
       </select>
       {/* A treatment-step photo says which step of the journey it belongs to. */}
       {p.category === 'steps' && <StepLinkMenu photoId={p.id} />}
+      {/* Any photo can show a finding of the diagnosis. */}
+      <PhotoLinkButton photoId={p.id} />
     </Card>
   );
 });

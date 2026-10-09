@@ -94,6 +94,16 @@ export const trackClinicalWidget = (c: Pick<CaseRecord, 'id' | 'specialty'>, wid
   });
 
 const JOURNEY_SEEN_KEY = 'tracked.journey';
+const JOURNEY_FEATURE = {
+  mark: 'journey_mark',
+  photo: 'journey_step_photo',
+  teeth: 'journey_step_teeth',
+  rename: 'journey_stage_rename',
+  owner: 'journey_owner',
+  point_add: 'point_photo_add',
+  point_pick: 'point_photo_pick',
+  album_story: 'album_story_view',
+} as const satisfies Record<string, Feature>;
 const journeySeenNow = new Set<string>();
 
 /**
@@ -101,7 +111,7 @@ const journeySeenNow = new Set<string>();
  * (case, kind) pairs it has counted (that memory never leaves the device, same gate as `trackClinicalWidget`); the event carries only the
  * feature name and the specialty id, never a step, an owner name or a note.
  */
-const trackJourneyOnce = (c: Pick<CaseRecord, 'id' | 'specialty'>, kind: 'mark' | 'owner' | 'photo' | 'teeth' | 'rename'): Promise<void> =>
+const trackJourneyOnce = (c: Pick<CaseRecord, 'id' | 'specialty'>, kind: 'mark' | 'owner' | 'photo' | 'teeth' | 'rename' | 'point_add' | 'point_pick' | 'album_story'): Promise<void> =>
   safe(async () => {
     const key = `${c.id}|${kind}`;
     if (journeySeenNow.has(key)) return;
@@ -109,8 +119,15 @@ const trackJourneyOnce = (c: Pick<CaseRecord, 'id' | 'specialty'>, kind: 'mark' 
     const seen = await kvGet<string[]>(JOURNEY_SEEN_KEY, []);
     if (seen.includes(key)) return;
     await kvSet(JOURNEY_SEEN_KEY, [...seen, key].slice(-2000));
-    await trackFeature(kind === 'mark' ? 'journey_mark' : kind === 'photo' ? 'journey_step_photo' : kind === 'teeth' ? 'journey_step_teeth' : kind === 'rename' ? 'journey_stage_rename' : 'journey_owner', c.specialty);
+    await trackFeature(JOURNEY_FEATURE[kind], c.specialty);
   });
+
+/** The first photo taken for a diagnosis finding in a case (once per case; the event carries the specialty id only, never a finding or a tooth). */
+export const trackPointPhotoAdd = (c: Pick<CaseRecord, 'id' | 'specialty'>): Promise<void> => trackJourneyOnce(c, 'point_add');
+/** The first case photo attached to a diagnosis finding in a case (once per case). */
+export const trackPointPhotoPick = (c: Pick<CaseRecord, 'id' | 'specialty'>): Promise<void> => trackJourneyOnce(c, 'point_pick');
+/** The Photos step shown "By case story" for the first time in a case (once per case). */
+export const trackAlbumStoryView = (c: Pick<CaseRecord, 'id' | 'specialty'>): Promise<void> => trackJourneyOnce(c, 'album_story');
 
 export const trackJourneyMark = (c: Pick<CaseRecord, 'id' | 'specialty'>): Promise<void> => trackJourneyOnce(c, 'mark');
 /** The first photo put on a step of a case (once per case; the event carries the specialty id only). */
