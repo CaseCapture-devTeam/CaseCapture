@@ -1,0 +1,116 @@
+import { useTranslation } from 'react-i18next';
+import { ArrowRight, Plus, TriangleAlert } from 'lucide-react';
+import { Button, cx } from '@/ui/primitives';
+import type { CoverageRow } from './coverage';
+import type { ProblemWords } from './problemWords';
+
+/**
+ * The tooth-linked rows of "Problems and their treatment": each problem with its tooth badge, an arrow and the treatments planned for it with how many steps they bring.
+ * A problem whose teeth are not all planned is a warning row (words and an icon, not only a colour). Purely presentational: the case's coverage and the words come in,
+ * and WITHOUT the callbacks the rows are read-only (the team page reads them that way). With them, "Choose a treatment" and the tooth badge of every row are buttons
+ * that ask for the planning chart's pop-up on the row's teeth; `keyboard` says the button was pressed with the keyboard.
+ */
+export interface ProblemRowsProps {
+  rows: readonly CoverageRow[];
+  words: ProblemWords;
+  /** "Choose a treatment" of an open row. Missing: no button. */
+  onPlan?: (row: CoverageRow, keyboard: boolean) => void;
+  /** The tooth badge of any row. Missing: the badge is plain text. */
+  onOpenTeeth?: (row: CoverageRow, keyboard: boolean) => void;
+}
+
+const badgeClass = 'inline-flex shrink-0 items-center rounded-md bg-surface-2 px-2 py-0.5 text-[13px] font-semibold tabular-nums text-ink-2';
+
+export function ProblemRows({ rows, words, onPlan, onOpenTeeth }: ProblemRowsProps) {
+  return (
+    <ul className="flex flex-col gap-2">
+      {rows.map((row) => (
+        <ProblemRow key={row.id} row={row} words={words} onPlan={onPlan} onOpenTeeth={onOpenTeeth} />
+      ))}
+    </ul>
+  );
+}
+
+function ProblemRow({ row, words, onPlan, onOpenTeeth }: { row: CoverageRow; words: ProblemWords } & Pick<ProblemRowsProps, 'onPlan' | 'onOpenTeeth'>) {
+  const { t } = useTranslation();
+  const open = row.status === 'none' || row.status === 'partly';
+  // the badge already says which teeth: the words keep only the problem ("Caries · deep: 16, 26" reads "Caries · deep", "Bruxism: full mouth" reads "Bruxism")
+  const label = row.status ? row.text.replace(/:\s[^:]*$/, '') : row.text;
+  const badge = words.badge(row.teeth);
+  const warning = open ? words.unplanned(row) : null;
+  return (
+    <li data-problem-row={row.id} data-status={row.status ?? 'no-teeth'} className={cx('flex flex-col gap-2 rounded-xl border p-3', open ? 'border-warn/40 bg-warn-soft' : 'border-line bg-surface')}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        {onOpenTeeth ? (
+          <button
+            type="button"
+            data-problem-teeth
+            dir={badge.group ? undefined : 'ltr'}
+            aria-label={words.planName(row.teeth)}
+            title={badge.full}
+            onClick={(e) => onOpenTeeth(row, e.detail === 0)}
+            className={cx(
+              badgeClass,
+              'outline-none transition-colors duration-150 hover:bg-surface-3 focus-visible:ring-[3px] focus-visible:ring-accent/50 motion-reduce:transition-none pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center',
+            )}
+          >
+            {badge.text}
+          </button>
+        ) : (
+          <span data-problem-teeth dir={badge.group ? undefined : 'ltr'} title={badge.full} className={badgeClass}>
+            {badge.full === badge.text ? (
+              badge.text
+            ) : (
+              <>
+                <span aria-hidden>{badge.text}</span>
+                <span className="sr-only">{badge.full}</span>
+              </>
+            )}
+          </span>
+        )}
+        <span className="min-w-0 flex-1 basis-32 break-words text-[14px] font-semibold text-ink">{label}</span>
+        <ArrowRight aria-hidden className="size-4 shrink-0 text-ink-3 rtl:rotate-180 max-sm:hidden" />
+        {row.status === 'planned' && (
+          <>
+            <ul data-treatments className="flex min-w-0 flex-wrap gap-1.5 max-sm:basis-full">
+              {row.treatments.map((x) => (
+                <li key={x} className="rounded-full bg-accent px-3 py-1 text-[13px] font-semibold text-on-accent">
+                  {x}
+                </li>
+              ))}
+            </ul>
+            <span data-problem-steps className="shrink-0 text-[12.5px] text-ink-3 tnum max-sm:basis-full">
+              {t('cycle.stepsCount', { count: row.steps })}
+            </span>
+          </>
+        )}
+        {warning && (
+          <p data-not-planned className="flex min-w-0 items-center gap-1.5 text-[13.5px] font-semibold text-warn" title={warning.full}>
+            <TriangleAlert className="size-4 shrink-0" aria-hidden />
+            <span>{warning.text}</span>
+            {warning.full && <span className="sr-only" dir="ltr">{warning.full}</span>}
+          </p>
+        )}
+      </div>
+      {open && (
+        <div className="flex flex-col items-start gap-1.5">
+          {row.treatments.length > 0 && (
+            <ul data-treatments className="flex flex-wrap gap-1.5">
+              {row.treatments.map((x) => (
+                <li key={x} className="rounded-full bg-accent px-3 py-1 text-[13px] font-semibold text-on-accent">
+                  {x}
+                </li>
+              ))}
+            </ul>
+          )}
+          {onPlan && (
+            <Button variant="secondary" size="sm" icon={<Plus className="size-4" aria-hidden />} className="min-h-11" data-plan-it onClick={(e) => onPlan(row, e.detail === 0)}>
+              {t('cycle.planIt')}
+            </Button>
+          )}
+          {row.suggested && <p className="text-[12.5px] text-ink-3">{t('cycle.usualChoice', { treatment: row.suggested.label })}</p>}
+        </div>
+      )}
+    </li>
+  );
+}

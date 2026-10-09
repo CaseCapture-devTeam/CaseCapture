@@ -13,6 +13,9 @@ const caseOf = (specialty: string, widgets: Record<string, unknown>, lang: 'en' 
 };
 const derive = (c: ReturnType<typeof caseOf>, lang: 'en' | 'ar' = 'en') => deriveDiagnosis(c, getSpecialty(c.specialty), BUILTIN_TREE, lang, { taught: {} });
 
+/** The 32 permanent teeth, as a chart draws them. */
+const PERMANENT = ['18', '17', '16', '15', '14', '13', '12', '11', '21', '22', '23', '24', '25', '26', '27', '28', '48', '47', '46', '45', '44', '43', '42', '41', '31', '32', '33', '34', '35', '36', '37', '38'];
+
 describe('the diagnosis the tooth chart implies', () => {
   it('writes one item per recorded option, grouped over the teeth, worded like the plan chips', () => {
     const c = caseOf('prostho', { teeth: chartOf({ '16': ['caries.deep'], '26': ['caries.deep'], '36': ['missing'], '46': ['missing'] }) });
@@ -28,8 +31,32 @@ describe('the diagnosis the tooth chart implies', () => {
     expect(items.map((i) => i.text)).toEqual(['Missing teeth: 7']);
     const six = Object.fromEntries(['18', '17', '16', '15', '14', '13'].map((f) => [f, ['caries']]));
     expect(derive(caseOf('prostho', { teeth: chartOf(six) }))[0].text).toBe('Caries: 18, 17, 16, 15, 14, 13');
-    const wear = Object.fromEntries(['18', '17', '16', '15', '14', '13', '12', '11'].map((f) => [f, ['wear.erosion']]));
+    const wear = Object.fromEntries(['18', '17', '16', '15', '14', '13', '12', '21'].map((f) => [f, ['wear.erosion']]));
     expect(derive(caseOf('prostho', { teeth: chartOf(wear) }))[0].text).toBe('Wear · erosion: 8 teeth');
+  });
+
+  it('names teeth that are exactly a group by its words, in the language of the case, before any count', () => {
+    const on = (ids: string[], status: string) => chartOf(Object.fromEntries(ids.map((f) => [f, [status]])));
+    expect(derive(caseOf('prostho', { teeth: on(PERMANENT, 'wear.erosion') }))[0].text).toBe('Wear · erosion: full mouth');
+    expect(derive(caseOf('prostho', { teeth: on(PERMANENT, 'missing') }))[0].text).toBe('Missing: full mouth');
+    expect(derive(caseOf('prostho', { teeth: on(PERMANENT, 'wear') }, 'ar'), 'ar')[0].text).toBe('تآكل: الفم كامل');
+    expect(derive(caseOf('prostho', { teeth: on(PERMANENT.slice(0, 16), 'wear') }))[0].text).toBe('Wear: upper arch');
+    expect(derive(caseOf('prostho', { teeth: on(PERMANENT.slice(16), 'wear') }))[0].text).toBe('Wear: lower arch');
+    expect(derive(caseOf('prostho', { teeth: on(['18', '17', '16', '15', '14', '13', '12', '11'], 'caries') }))[0].text).toBe('Caries: upper right');
+  });
+
+  it('keeps the count for a long list that is no group, and numbers for a short one (a near miss is not a group)', () => {
+    const on = (ids: string[], status: string) => chartOf(Object.fromEntries(ids.map((f) => [f, [status]])));
+    expect(derive(caseOf('prostho', { teeth: on(PERMANENT.slice(0, 15), 'wear') }))[0].text).toBe('Wear: 15 teeth');
+    expect(derive(caseOf('prostho', { teeth: on(PERMANENT.slice(0, 7), 'caries') }))[0].text).toBe('Caries: 7 teeth');
+    expect(derive(caseOf('prostho', { teeth: on(PERMANENT.slice(0, 7), 'caries') }, 'ar'), 'ar')[0].text).toBe('تسوس: 7 أسنان');
+  });
+
+  it('follows the dentition of the chart: a primary mouth is 20 teeth, a permanent mouth of a mixed chart is no group', () => {
+    const primary = Object.fromEntries(['55', '54', '53', '52', '51', '61', '62', '63', '64', '65', '85', '84', '83', '82', '81', '71', '72', '73', '74', '75'].map((f) => [f, ['caries']]));
+    expect(derive(caseOf('pedo', { teeth: chartOf(primary, { dentition: 'primary' }) }))[0].text).toBe('Caries: full mouth');
+    const mixed = Object.fromEntries([...PERMANENT, '55'].map((f) => [f, ['caries']]));
+    expect(derive(caseOf('pedo', { teeth: chartOf(mixed, { dentition: 'mixed' }) }))[0].text).toBe('Caries: 33 teeth');
   });
 
   it('numbers the teeth the way the chart does', () => {

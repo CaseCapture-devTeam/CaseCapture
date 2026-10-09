@@ -114,12 +114,12 @@ describe('the teeth of a step', () => {
     expect(line.querySelector('[dir="ltr"]')!.textContent).toBe('16, 26');
   });
 
-  it('has the Whole mouth / Upper / Lower row (the footer keeps its own Clear) and no orientation sentence', async () => {
+  it('has the Full mouth / Upper / Lower row (the footer keeps its own Clear) and no orientation sentence', async () => {
     await show();
     await openAdd();
     const group = dialog()!.querySelector<HTMLElement>('[data-quick-select]')!;
     expect(group.getAttribute('aria-label')).toBe('Select teeth');
-    expect([...group.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Whole mouth', 'Upper', 'Lower']);
+    expect([...group.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Full mouth', 'Upper', 'Lower']);
     await tap(group.querySelector('[data-quick="upper"]'));
     expect(pressed()).toHaveLength(16);
     expect(dialog()!.textContent).toContain('16 teeth:');

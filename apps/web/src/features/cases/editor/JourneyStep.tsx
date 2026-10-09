@@ -25,7 +25,7 @@ import { TeamPageButton } from '@/features/team/TeamPageButton';
 import { JourneyTimeline } from './JourneyTimeline';
 import { PlanStepsStrip } from './PlanStepsStrip';
 import { StepPhotosRow, usablePhotoIds } from './StepPhotos';
-import { StepTeethDialog, teethInName, teethText, useCaseTeeth } from './StepTeeth';
+import { StepTeethDialog, teethInName, teethText, teethWords, useCaseTeeth } from './StepTeeth';
 import { addOwnStage, addStageFrom, bringBackStage, changeDoneDate, changeNextVisit, changeNote, changeOwner, clearSpecialist, dropStage, inviteSpecialist, pickSpecialist, renameStage, setStageChips, shiftStage, specialistNotified, tapStep } from './journeyActions';
 
 /** The element id a stage card can be scrolled to by (a stage id has a colon in it). */
@@ -141,8 +141,8 @@ export function JourneyStep({ mode }: { mode?: JourneyMode } = {}) {
  * place and its size whatever it says, and the button stays where it is: after a tap it rests for a moment, so a second quick tap cannot tick the step after it.
  */
 function TrackHead({ view }: { view: JourneyView }) {
-  const { t } = useTranslation();
-  const { system } = useCaseTeeth(useEditor((s) => s.c));
+  const { t, i18n } = useTranslation();
+  const { system, dentition } = useCaseTeeth(useEditor((s) => s.c));
   const [resting, setResting] = useState(false);
   useEffect(() => {
     if (!resting) return;
@@ -152,10 +152,12 @@ function TrackHead({ view }: { view: JourneyView }) {
   const next = view.next;
   const nextStep = next ? view.stages.find((x) => x.id === next.stageId)?.steps.find((x) => x.text === next.text) : undefined;
   // a step made from the plan already has its teeth in its name ("Extraction: 16"): they are not said twice
-  const teeth = nextStep?.teeth.length && !teethInName(next!.text, nextStep.teeth, system) ? teethText(nextStep.teeth, system) : '';
+  const teeth = nextStep?.teeth.length && !teethInName(next!.text, nextStep.teeth, system) ? teethWords(nextStep.teeth, { system, dentition, lang: i18n.language === 'ar' ? 'ar' : 'en' }) : null;
   const line = next
     ? teeth
-      ? t(nextStep!.teeth.length > 1 ? 'cycle.nextLineMany' : 'cycle.nextLine', { step: next.text, teeth: `\u2066${teeth}\u2069` })
+      ? teeth.group
+        ? t('cycle.nextLineGroup', { step: next.text, group: teeth.text })
+        : t(nextStep!.teeth.length > 1 ? 'cycle.nextLineMany' : 'cycle.nextLine', { step: next.text, teeth: `\u2066${teeth.text}\u2069` })
       : next.text
     : view.complete
       ? t('cycle.allDone')
@@ -284,16 +286,19 @@ function Frame({ plan, className, children, ...rest }: { plan: boolean; classNam
 }
 
 /** The teeth a step is about, as the small badge in front of it ("16", "16, 26", "16, 26, 36 ..."). A button (opens the teeth of the step) where `onClick` is given. */
-function StepBadge({ step, system, onClick }: { step: StepView; system: ReturnType<typeof useCaseTeeth>['system']; onClick?: () => void }) {
-  const { t } = useTranslation();
+function StepBadge({ step, system, dentition, onClick }: { step: StepView; system: ReturnType<typeof useCaseTeeth>['system']; dentition: ReturnType<typeof useCaseTeeth>['dentition']; onClick?: () => void }) {
+  const { t, i18n } = useTranslation();
   if (!step.teeth.length) return null;
-  const shown = teethText(step.teeth.slice(0, 3), system) + (step.teeth.length > 3 ? ' …' : '');
+  // teeth that are a group read as its words ("Full mouth"), else the first three numbers
+  const group = teethWords(step.teeth, { system, dentition, lang: i18n.language === 'ar' ? 'ar' : 'en' });
+  const shown = group.group ? group.text : teethText(step.teeth.slice(0, 3), system) + (step.teeth.length > 3 ? ' …' : '');
+  const dir = group.group ? undefined : 'ltr';
   const cls = 'inline-flex shrink-0 items-center rounded-md bg-surface-2 px-1.5 py-0.5 text-[12px] font-semibold tabular-nums text-ink-2';
   return onClick ? (
     <button
       type="button"
       data-step-badge={step.key}
-      dir="ltr"
+      dir={dir}
       onClick={onClick}
       aria-label={t('journey.teeth.edit', { step: step.text })}
       className={cx(cls, 'outline-none hover:bg-surface-3 focus-visible:ring-[3px] focus-visible:ring-accent/40 pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center')}
@@ -301,7 +306,7 @@ function StepBadge({ step, system, onClick }: { step: StepView; system: ReturnTy
       {shown}
     </button>
   ) : (
-    <span data-step-badge={step.key} dir="ltr" className={cls}>
+    <span data-step-badge={step.key} dir={dir} className={cls}>
       {shown}
     </span>
   );
@@ -324,7 +329,7 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
   const wholeCase = useEditor((s) => s.c);
   const plan = mode === 'plan';
   const track = mode === 'track';
-  const { system } = useCaseTeeth(wholeCase);
+  const { system, dentition } = useCaseTeeth(wholeCase);
   const [teethFor, setTeethFor] = useState<{ key?: string } | null>(null);
   // Plan and Track keep the specialist folded behind one quiet line ("Specialist: you · Change"); the stage's menu opens it too (and then moves focus into it).
   const [specOpen, setSpecOpen] = useState(false);
@@ -548,7 +553,7 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
                         {i + 1}
                       </span>
                     )}
-                    {step && <StepBadge step={step} system={system} onClick={plan ? () => setTeethFor({ key: step.key }) : undefined} />}
+                    {step && <StepBadge step={step} system={system} dentition={dentition} onClick={plan ? () => setTeethFor({ key: step.key }) : undefined} />}
                   </>
                 );
               },

@@ -2,7 +2,8 @@
  * What the clinical records imply for the DIAGNOSIS, worked out as a list of items (pure: nothing is written here, see `sync.ts`):
  *
  *  - the TOOTH CHART: one item per recorded option, grouped over the teeth that hold it ("Caries · deep: 16, 26", "Missing: 36, 46"), worded in the case's
- *    language and numbered the way the chart is. An option on more than 6 teeth reads as a count ("Missing teeth: 8", "Wear · erosion: 9 teeth").
+ *    language and numbered the way the chart is. Teeth that are exactly a group read as its words ("Bruxism: full mouth", "Caries: upper right"); an option on more than 6 other
+ *    teeth reads as a count ("Missing teeth: 8", "Wear · erosion: 9 teeth").
  *    "Other (note)" is never written for the dentist.
  *  - the CLINICAL TOOLS: every suggestion a tool makes for the key findings or a problem column (they used to be tap-to-add chips; with the connected flow on they
  *    are written for the dentist). Suggestions for the treatment plan are not part of this.
@@ -19,6 +20,7 @@ import { parseWidgetData, pick, suggestions, type Lang } from '@/features/specia
 import { placementOf } from '@/features/specialties/widgets/suggest';
 import { parseToothChart, storedSystem, summarize, teethText } from '@/features/specialties/widgets/teeth/model';
 import type { NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
+import { groupTextOf } from '@/features/specialties/widgets/teeth/toothGroups';
 import { toolKeyRank, toothKeyRank, type KeyRank } from './keyRules';
 import { getKeyTaught, type KeyTaught } from './keyTaught';
 import { problemPlacement } from './problemColumn';
@@ -77,7 +79,9 @@ function toothItems(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, lang: L
   for (const s of summarize(chart, tree)) {
     if (s.root === 'other') continue;
     const label = pick(s.short, lang);
-    const text = s.teeth.length > COUNT_FORM_OVER ? countText(label, s.status, s.teeth.length, lang) : `${label}: ${teethText(chart, s)}`;
+    // teeth that are a group are named by it ("Bruxism: full mouth"), never listed; else more than 6 teeth are a count, else the numbers
+    const group = groupTextOf(s.teeth, chart.dentition, lang, true);
+    const text = group ? `${label}: ${group}` : s.teeth.length > COUNT_FORM_OVER ? countText(label, s.status, s.teeth.length, lang) : `${label}: ${teethText(chart, s)}`;
     const teachKey = `findings:${s.status}`;
     const place = problemPlacement(c, sp, s.status, text);
     out.push({

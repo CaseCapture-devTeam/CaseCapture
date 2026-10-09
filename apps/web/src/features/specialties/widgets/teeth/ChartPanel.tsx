@@ -3,7 +3,7 @@
  * story of one tooth (found, planned, the steps about it, where it stands; its box keeps its rows while the dentist taps), a chip that repeats
  * the last choice, the choices for the selected teeth (the note field of "Other" is part of them) and the clear button (with, rarely, a quiet way back from an old "marked
  * finished by hand"). A tooth is finished by its steps in the Treatment journey, never from here. The heading is the host's (it is the title of the sheet or of the popover):
- * `usePanelHeading` builds its words for one tooth ("Tooth 16 · upper right first molar"), for several teeth, or for a quick scope.
+ * `usePanelHeading` builds its words for one tooth ("Tooth 16 · upper right first molar"), for several teeth, or for a group (Full mouth, an arch, a quarter).
  * Several teeth: the choices apply to all of them (a tap applies to all, a tap on a held one takes it off all).
  * The panel holds no data: the chart tells it what the selected teeth hold (`held`) and what a tap means (`onToggle`).
  */
@@ -23,7 +23,7 @@ import { toothName, toothText, type NumberingSystem } from './numbering';
 import { parseToothPlan, toothOverride } from './planModel';
 import type { ChartHost } from './host';
 import { ToothStoryView } from './ToothStoryView';
-import type { QuickScope } from './QuickSelect';
+import { groupWords, type ToothGroup } from './toothGroups';
 import { useUsage } from './usage';
 
 /** Teeth named in the heading of a long selection before "… +n". */
@@ -84,13 +84,11 @@ function ToothStory({ fdi, tree, lang, kind, host }: { fdi: string; tree: ToothO
   return shown ? <ToothStoryView entry={shown} lang={lang} keep={kind === 'plan' ? 'plan' : 'found'} {...(waiting ? { waiting } : {})} /> : null;
 }
 
-/** The heading of the pop-up: one tooth by number and name, a quick scope by its name, or the numbers of several teeth. */
-export function usePanelHeading(teeth: readonly string[], scope: QuickScope | null, system: NumberingSystem, lang: Lang): ReactNode {
+/** The heading of the pop-up: one tooth by number and name, a group (Full mouth, an arch, a quarter) by its name, or the numbers of several teeth. */
+export function usePanelHeading(teeth: readonly string[], group: ToothGroup | null, system: NumberingSystem, lang: Lang): ReactNode {
   const { t } = useTranslation();
   if (teeth.length === 1) return t('widgets.teeth.panel.one', { n: toothText(teeth[0]!, system), name: toothName(teeth[0]!, lang).toLocaleLowerCase(lang) });
-  if (scope === 'whole') return t('widgets.teeth.quick.whole');
-  if (scope === 'upper') return t('widgets.teeth.upperTeeth');
-  if (scope === 'lower') return t('widgets.teeth.lowerTeeth');
+  if (group) return groupWords(group, lang);
   const named = teeth.slice(0, LIST_MAX).map((f) => toothText(f, system)).join(', ');
   const more = teeth.length > LIST_MAX ? ` ${t('widgets.teeth.panel.more', { count: teeth.length - LIST_MAX })}` : '';
   return (

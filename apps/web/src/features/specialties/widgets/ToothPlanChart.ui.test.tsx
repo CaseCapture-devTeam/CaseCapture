@@ -182,28 +182,46 @@ describe('planning tooth chart', () => {
     expect(pressed()).toEqual(['16', '15', '14', '13']);
   });
 
-  it('has the same quick-select buttons as the findings chart: Whole mouth, Upper, Lower, Clear', () => {
+  it('has the same quick-select buttons as the findings chart: Full mouth, Upper, Lower, Clear', () => {
     start();
     mount(<Host specialty="ortho" />);
     const group = $('[data-quick-select]')!;
     expect(group.getAttribute('aria-label')).toBe('Select teeth');
-    expect($$('button', group).map((b) => b.textContent)).toEqual(['Whole mouth', 'Upper', 'Lower', 'Clear']);
-    click(quick('Whole mouth'));
+    expect($$('button', group).map((b) => b.textContent)).toEqual(['Full mouth', 'Upper', 'Lower', 'Clear']);
+    click(quick('Full mouth'));
     expect(pressed()).toHaveLength(32);
-    expect(heading()).toBe('Whole mouth');
-    expect(quick('Whole mouth').getAttribute('aria-pressed')).toBe('true');
+    expect(heading()).toBe('Full mouth');
+    expect(quick('Full mouth').getAttribute('aria-pressed')).toBe('true');
     click(quick('Lower'));
     expect(pressed()).toHaveLength(16);
-    expect(heading()).toBe('Lower teeth');
+    expect(heading()).toBe('Lower arch');
     chooseIn('data-plan-item', document, 'observe');
     expect(Object.keys(plan().teeth)).toHaveLength(16);
     click(quick('Lower')); // pressed: clears
     expect(pressed()).toEqual([]);
     click(quick('Upper'));
-    expect(heading()).toBe('Upper teeth');
+    expect(heading()).toBe('Upper arch');
     click(quick('Clear'));
     expect(quick('Clear').disabled).toBe(true);
     expect(popup()).toBeNull();
+  });
+
+  it('names a quarter by its words in the heading, and writes a treatment on a group in the summary by the group\'s words, not tooth by tooth', () => {
+    start();
+    mount(<Host specialty="ortho" />);
+    click($('[data-quadrant="UR"]'));
+    expect(pressed()).toHaveLength(8);
+    expect(heading()).toBe('Upper right');
+    click(quick('Full mouth'));
+    chooseIn('data-plan-item', document, 'observe');
+    const summaryRow = $('[data-plan-summary-item="observe"]')!;
+    expect($$('[data-summary-teeth] span', summaryRow).map((s) => s.textContent)).toEqual(['Full mouth']);
+    expect($('[data-summary-count]', summaryRow)!.textContent).toBe('32');
+    expect(summaryRow.querySelector('button')!.getAttribute('aria-label')).toContain('32 teeth, Full mouth');
+    // a tooth less is no group any more: the numbers come back
+    click(tooth('18'));
+    click(button('Clear this tooth')!);
+    expect($$('[data-summary-teeth] span', $('[data-plan-summary-item="observe"]')!)).toHaveLength(31);
   });
 
   it('follows the dentition of the findings chart: primary and mixed rows', () => {
@@ -211,7 +229,7 @@ describe('planning tooth chart', () => {
       c.widgets.teeth = { formatVersion: 1, system: 'FDI', dentition: 'primary', teeth: {} };
     });
     mount(<Host specialty="ortho" />);
-    click(quick('Whole mouth'));
+    click(quick('Full mouth'));
     expect(pressed()).toHaveLength(20);
     unmount();
     start('ortho', (c) => {
@@ -441,14 +459,14 @@ describe('planning tooth chart', () => {
     });
     mount(<Host specialty="ortho" />);
     expect($('[data-quick-select]')!.getAttribute('aria-label')).toBe('تحديد الأسنان');
-    expect($$('button', $('[data-quick-select]')!).map((b) => b.textContent)).toEqual(['الفم كله', 'العلوية', 'السفلية', 'مسح']);
+    expect($$('button', $('[data-quick-select]')!).map((b) => b.textContent)).toEqual(['الفم كامل', 'العلوية', 'السفلية', 'مسح']);
     expect(document.body.textContent).not.toContain('الباهت');
     click(tooth('16'));
     expect(popup()!.getAttribute('dir')).toBe('rtl');
     ctrl('26');
     expect(heading()).toBe('سنّان: 16, 26');
     click(quick('العلوية'));
-    expect(heading()).toBe('الأسنان العلوية');
+    expect(heading()).toBe('الفك العلوي');
     expect($('.sr-only', $('[data-tooth-chart]')!)!.textContent).toBe('يمين المريض على يسارك.');
     const text = document.body.textContent!;
     expect(text).not.toMatch(/\{\{|toothPlan\.|widgets\.teeth|undefined/);

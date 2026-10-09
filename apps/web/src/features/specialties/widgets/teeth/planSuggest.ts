@@ -148,7 +148,7 @@ export function commitPlanChart(next: ToothPlanData, ctx: PlanSyncContext & { sp
     const synced = syncAppliedChips(d, next, ctx);
     const pruned = pruneDismissed(synced, planSuggestions(synced, ctx.system, ctx.lang, ctx.specialtyId, ctx.tree));
     d.widgets = { ...(d.widgets ?? {}), [STORE_KEY]: pruned };
-    writePlanStepCase(d, syncPlanSteps(d, getSpecialty(d.specialty), ctx.tree)); // steps added from the plan follow the teeth
+    writePlanStepCase(d, syncPlanSteps(d, getSpecialty(d.specialty), ctx.tree, { system: ctx.system })); // steps added from the plan follow the teeth
   }, coalesce ? `widget.${STORE_KEY}.${coalesce}` : undefined);
 }
 

@@ -20,14 +20,14 @@ import { Button, IconButton } from '@/ui/primitives';
 import { Dialog } from '@/ui/overlays';
 import { ChartPanel, usePanelHeading, type ChartPanelProps } from './ChartPanel';
 import { toothText, type NumberingSystem } from './numbering';
-import type { QuickScope } from './QuickSelect';
+import { groupInRows, type QuickScope } from './toothGroups';
 import { neighbourInRow } from './useToothSelection';
 
 export interface ToothPopupProps {
   /** What is inside: the story, the choices, the note and the clear button (the chart fills them in). */
   panel: Omit<ChartPanelProps, 'labelledBy'>;
   system: NumberingSystem;
-  /** The quick-select button that matches the selection exactly (the heading then says "Whole mouth" and so on). */
+  /** The quick-select button that matches the selection exactly (kept for the callers; the heading works the group out from `rows`: Full mouth, an arch or a quarter). */
   scope: QuickScope | null;
   /** The rows of the map in viewer order: the arrows walk along the row of the tooth. */
   rows: readonly (readonly string[])[];
@@ -58,7 +58,7 @@ const pickerIsDeep = (inside: HTMLElement | null): boolean => {
 /** Teeth named in the slim bar before "+n". */
 const LIST_MAX = 4;
 
-export function ToothPopup({ panel, system, scope, rows, open, adding, keyboard, sheet, anchor, onClose, onGo, onAddMore, onDoneAdding, returnFocus }: ToothPopupProps) {
+export function ToothPopup({ panel, system, rows, open, adding, keyboard, sheet, anchor, onClose, onGo, onAddMore, onDoneAdding, returnFocus }: ToothPopupProps) {
   const { t, i18n } = useTranslation();
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -68,7 +68,7 @@ export function ToothPopup({ panel, system, scope, rows, open, adding, keyboard,
   const rtl = i18n.dir() === 'rtl';
   const { teeth } = panel;
   const one = teeth.length === 1 ? teeth[0]! : null;
-  const title = usePanelHeading(teeth, scope, system, panel.lang);
+  const title = usePanelHeading(teeth, groupInRows(rows, new Set(teeth)), system, panel.lang);
 
   const sheetOpen = sheet && open && !adding;
   // The sheet went away (Done, Escape, or folded into the bar): the keyboard goes back to the map.
