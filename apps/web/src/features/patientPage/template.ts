@@ -377,7 +377,7 @@ function foundRowsHtml(teeth: PageTeeth | undefined, shared: Shared, k: Copy): s
       const text = key ? lines.find((l) => l.key === key)?.text : undefined;
       rows.push(
         `<li>${text ? `<span class="ft">${esc(text)}</span>` : ''}` +
-          `<a class="fsa" href="#${k.p}${sheet}" aria-label="${esc(`${chip}, ${w.photoCount(ids.length)}`)}"><span class="ths">${thumbsHtml(ids, shared)}</span><span class="tb${group ? ' tbg' : ''}"><bdi>${esc(chip)}</bdi></span></a></li>`,
+          `<a class="fsa" href="#${k.p}${sheet}" aria-label="${esc(`${chip}${k.lang === 'ar' ? '، ' : ', '}${w.photoCount(ids.length)}`)}"><span class="ths">${thumbsHtml(ids, shared)}</span><span class="tb${group ? ' tbg' : ''}"><bdi>${esc(chip)}</bdi></span></a></li>`,
       );
     }
   };
