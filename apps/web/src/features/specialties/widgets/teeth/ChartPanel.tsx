@@ -3,6 +3,7 @@
  * story of one tooth (found, planned, the steps about it, where it stands; its box keeps its rows while the dentist taps), a chip that repeats
  * the last choice, the choices for the selected teeth (the note field of "Other" is part of them) and the clear button (with, rarely, a quiet way back from an old "marked
  * finished by hand"). A tooth is finished by its steps in the Treatment journey, never from here. The heading is the host's (it is the title of the sheet or of the popover):
+ * The findings chart in the case editor also carries a camera for each finding the teeth hold (ToothPhotos.tsx: the photo is attached to that finding of the diagnosis).
  * `usePanelHeading` builds its words for one tooth ("Tooth 16 · upper right first molar"), for several teeth, or for a group (Full mouth, an arch, a quarter).
  * Several teeth: the choices apply to all of them (a tap applies to all, a tap on a held one takes it off all).
  * The panel holds no data: the chart tells it what the selected teeth hold (`held`) and what a tap means (`onToggle`).
@@ -22,6 +23,7 @@ import { OptionPicker, type OptionPickerProps, type PickerSuggestion } from './O
 import { toothName, toothText, type NumberingSystem } from './numbering';
 import { parseToothPlan, toothOverride } from './planModel';
 import type { ChartHost } from './host';
+import { ToothPhotos } from './ToothPhotos';
 import { ToothStoryView } from './ToothStoryView';
 import { groupWords, type ToothGroup } from './toothGroups';
 import { useUsage } from './usage';
@@ -129,6 +131,8 @@ export function ChartPanel({ kind, teeth, lang, tree, picker, suggestions, last,
   return (
     <div role="region" aria-labelledby={labelledBy} data-chart-panel className="flex flex-col gap-3">
       {one && <ToothStory fdi={one} tree={tree} lang={lang} kind={kind} host={host} />}
+      {/* The findings chart in the case editor: a camera for each finding the teeth hold (never on the planning chart or the team page). */}
+      {kind === 'findings' && !host && <ToothPhotos teeth={teeth} held={held} nodes={picker.nodes} labels={picker.labels} lang={lang} />}
       {repeat && (
         <button
           type="button"

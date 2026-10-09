@@ -6,27 +6,55 @@ import { photoCategoriesFor } from '@/features/specialties/catalog';
 import { addPhotos, recategorize, reorderPhotos } from '@/features/photos/service';
 import { moveToCategory, reorderWithinCategory } from '@/features/photos/reorder';
 import type { PhotoRecord } from '@/domain/types';
-import { Button, Card, EmptyState, SectionTitle, cx } from '@/ui/primitives';
+import { Button, Card, EmptyState, SectionTitle, Segmented, cx } from '@/ui/primitives';
+import { useGlobalFeatures } from '@/features/appconfig/store';
 import { useLightbox } from '@/ui/Lightbox';
 import { objectUrl, useMediaQuery } from '@/lib/hooks';
 import { CoverStrip } from './CoverStripCard';
 import { toast } from '@/ui/overlays';
-import { trackFeature } from '@/features/sync/caseEvents';
+import { trackAlbumStoryView, trackFeature } from '@/features/sync/caseEvents';
+import { dropPointLinks } from './pointPhotoActions';
 import { PhotoDropBar } from './PhotoDropBar';
 import { PhotoSection } from './PhotoSection';
+import { PhotosByStory } from './PhotosByStory';
+import { DiagnosisPointsContext, useDiagnosisPoints, usePointsFromContext } from './useDiagnosisPoints';
 import { DropZones, DropZonesContext, type DropHit } from './photoDrop';
 
 // The editors are heavy (canvas drawing, handles, gestures) and only needed on request: they load as their own chunks.
 const EditorDialog = lazy(() => import('@/features/photos/editor/EditorDialog'));
 const BeforeAfterDialog = lazy(() => import('@/features/photos/editor/BeforeAfterDialog'));
 
+/** How the album is arranged, remembered per device: by type (the categories) or by case story (diagnosis, treatment steps, not linked yet). */
+type AlbumView = 'type' | 'story';
+const VIEW_KEY = 'cc.photosView';
+function readView(): AlbumView {
+  try {
+    return localStorage.getItem(VIEW_KEY) === 'story' ? 'story' : 'type';
+  } catch {
+    return 'type'; // no storage (a private window): the usual view
+  }
+}
+function saveView(v: AlbumView): void {
+  try {
+    localStorage.setItem(VIEW_KEY, v);
+  } catch {
+    /* the choice just does not outlive this screen */
+  }
+}
+
 export function PhotosStep() {
   // Where photos can be dropped while one is dragged (the other categories' grids, headers and the chip bar); one per page.
   const [zones] = useState(() => new DropZones());
+  // The diagnosis points (with their photos) are worked out ONCE for the whole album: the cards, the link dialog and the "By case story" view read them. With the
+  // owner's connected-flow switch off there are no diagnosis photos (null).
+  const cycleOn = useGlobalFeatures().cycle;
+  const points = useDiagnosisPoints(cycleOn);
   return (
-    <DropZonesContext.Provider value={zones}>
-      <PhotosStepBody zones={zones} />
-    </DropZonesContext.Provider>
+    <DiagnosisPointsContext.Provider value={cycleOn ? points : null}>
+      <DropZonesContext.Provider value={zones}>
+        <PhotosStepBody zones={zones} />
+      </DropZonesContext.Provider>
+    </DiagnosisPointsContext.Provider>
   );
 }
 
@@ -43,6 +71,17 @@ function PhotosStepBody({ zones }: { zones: DropZones }) {
   }, [storedPhotos, cats]);
   const isTouch = useMediaQuery('(pointer: coarse)');
   const openLb = useLightbox((s) => s.open);
+  // The diagnosis points were worked out once for the whole album (see PhotosStep); with the connected flow off there are none (null).
+  const points = usePointsFromContext();
+  const [view, setViewState] = useState<AlbumView>(readView);
+  const setView = (v: AlbumView) => {
+    setViewState(v);
+    saveView(v);
+  };
+  const story = view === 'story' && photos.length > 0;
+  useEffect(() => {
+    if (story) void trackAlbumStoryView(useEditor.getState().c!);
+  }, [story]);
 
   const [dragOver, setDragOver] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -142,6 +181,7 @@ function PhotosStepBody({ zones }: { zones: DropZones }) {
     useEditor.setState((s) => ({ photos: s.photos.map((p) => ({ ...p, category: p.id === id ? hit.category : p.category, order: place.get(p.id) ?? p.order })).sort((a, b) => a.order - b.order) }));
     try {
       await recategorize(stored, hit.category, c.specialty);
+      if (hit.category === 'unused') dropPointLinks(id); // "Don't use" shows nowhere: the photo leaves the diagnosis points
       await reorderPhotos(ids);
       if (stored.autoCategory && stored.autoCategory !== hit.category) toast(t('photos.learned', { cat: label }));
       setMoveNote(t('photos.movedTo', { cat: label, pos: members.indexOf(id) + 1, total: members.length }));
@@ -159,7 +199,10 @@ function PhotosStepBody({ zones }: { zones: DropZones }) {
   });
 
   const moveAll = async (list: PhotoRecord[], to: string) => {
-    for (const p of list) await recategorize(p, to, c.specialty);
+    for (const p of list) {
+      await recategorize(p, to, c.specialty);
+      if (to === 'unused') dropPointLinks(p.id);
+    }
     await useEditor.getState().refreshPhotos();
   };
 
@@ -190,6 +233,22 @@ function PhotosStepBody({ zones }: { zones: DropZones }) {
           ) : undefined
         }
       />
+
+      {photos.length > 0 && (
+        <div className="-mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <Segmented
+            size="sm"
+            value={view}
+            onChange={setView}
+            className="[&>button]:min-h-9"
+            options={[
+              { value: 'type' as const, label: t('pointPhotos.byType'), ariaLabel: `${t('pointPhotos.viewLabel')}: ${t('pointPhotos.byType')}` },
+              { value: 'story' as const, label: t('pointPhotos.byStory'), ariaLabel: `${t('pointPhotos.viewLabel')}: ${t('pointPhotos.byStory')}` },
+            ]}
+          />
+          {story && <span className="text-[12.5px] text-ink-3">{t('pointPhotos.storyHint')}</span>}
+        </div>
+      )}
 
       <div className="grid gap-6 xl:grid-cols-[1fr_260px]">
         <div className="order-2 flex min-w-0 flex-col gap-6 xl:order-1">
@@ -268,6 +327,8 @@ function PhotosStepBody({ zones }: { zones: DropZones }) {
 
           {photos.length === 0 ? (
             <EmptyState icon={<ImagePlus className="size-6" />} title={t('photos.empty')} body={t('photos.tips')} />
+          ) : story ? (
+            <PhotosByStory points={points} photos={photos} />
           ) : (
             <div className="flex flex-col gap-6">
               {nonEmptyCats.map((cat) => (

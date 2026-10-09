@@ -18,6 +18,7 @@ import * as Popover from '@radix-ui/react-popover';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { Button, IconButton } from '@/ui/primitives';
 import { Dialog } from '@/ui/overlays';
+import { pointSheetIsOpen } from '@/features/cases/editor/pointSheetFlag';
 import { ChartPanel, usePanelHeading, type ChartPanelProps } from './ChartPanel';
 import { toothText, type NumberingSystem } from './numbering';
 import { groupInRows, type QuickScope } from './toothGroups';
@@ -193,7 +194,9 @@ export function ToothPopup({ panel, system, rows, open, adding, keyboard, sheet,
           onInteractOutside={(e) => {
             // Taps on the map switch the pop-up to that tooth; only something else closes it.
             const target = e.target instanceof Node ? e.target : null;
-            if (target && anchor.current?.contains(target)) e.preventDefault();
+            // The "Add a photo to…" sheet of a finding opens from inside the pop-up: a tap on it is outside the popover, but is not leaving it.
+            if (pointSheetIsOpen()) e.preventDefault();
+            else if (target && anchor.current?.contains(target)) e.preventDefault();
             else closedByOutside.current = true;
           }}
           onEscapeKeyDown={(e) => {

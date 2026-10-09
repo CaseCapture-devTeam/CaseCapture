@@ -1,8 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { AnimatePresence, motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight, Eye, EyeOff, Pencil, X } from 'lucide-react';
+
+/** An extra button in the viewer's header for the photo on show: the viewer closes first, then `onSelect` runs (so a question it asks is never hidden behind the viewer). */
+export interface LightboxAction {
+  label: string;
+  icon?: ReactNode;
+  danger?: boolean;
+  onSelect: () => void;
+}
 
 export interface LightboxItem {
   src: string;
@@ -11,6 +19,8 @@ export interface LightboxItem {
   origSrc?: string;
   /** Opens the photo editor for this photo (the viewer closes first). */
   onEdit?: () => void;
+  /** More buttons for this photo, before the edit button (take it off a finding, delete it...). */
+  actions?: LightboxAction[];
   /** The picture itself could not be shown (its bytes cannot be read or decoded): the owner of the item swaps in something else. */
   onError?: () => void;
 }
@@ -85,6 +95,23 @@ export function LightboxHost() {
                   <span className="max-sm:sr-only">{showOrig ? t('photoEditor.showEdited') : t('photoEditor.showOriginal')}</span>
                 </button>
               )}
+              {items[index].actions?.map((a) => (
+                <button
+                  key={a.label}
+                  type="button"
+                  data-lightbox-action
+                  title={a.label}
+                  className={`flex h-11 min-w-11 items-center justify-center gap-2 whitespace-nowrap rounded-full px-3 text-[13px] font-semibold ${a.danger ? 'bg-danger text-on-danger hover:opacity-90' : 'text-white hover:bg-white/10'}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    close();
+                    a.onSelect();
+                  }}
+                >
+                  {a.icon}
+                  <span className="max-sm:sr-only">{a.label}</span>
+                </button>
+              ))}
               {items[index].onEdit && (
                 <button
                   type="button"

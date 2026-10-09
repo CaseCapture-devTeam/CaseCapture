@@ -10,12 +10,15 @@ import { useCycleView } from '../cycle/useCycleView';
 import { ChapterHeader } from './CycleBar';
 import { ColumnsStep } from './ColumnsStep';
 import { FindingsStep } from './FindingsStep';
+import { PointPhotoSheet, type PointTarget } from './PointPhotoSheet';
+import { useDiagnosisPoints } from './useDiagnosisPoints';
 
 /**
  * The first chapter of the connected flow: what the dentist found. Two halves from the `xl` width: "Records" on the left (the specialty's clinical tools, passed in as `records`, already
  * wrapped for lazy loading by the editor, or null when the specialty has none) and "Your diagnosis" on the right, which stays in view while the records scroll. Below that width it is
  * one column, the records first, with a small jump chip at the bottom edge that leads to the diagnosis. "Your diagnosis" holds the key findings and the problem list, which the records
  * write for the dentist (see features/cases/cycle); every problem has a star that makes it a key finding. A specialty without clinical tools gets the diagnosis at full width.
+ * Every point of "Your diagnosis" is a row with a camera button (the number of its photos on it) and, under it, the small pictures of those photos.
  */
 export function DiagnoseStep({ clinical }: { clinical: ReactNode }) {
   const { t } = useTranslation();
@@ -85,6 +88,10 @@ function DiagnosisCard() {
   // an older case that holds records but no written diagnosis yet: one tap writes it (nothing is written just by opening)
   const waiting = needsFirstWrite(c);
   const empty = !waiting && (view?.chain.found ?? 0) === 0;
+  // Every point of the diagnosis has a camera button and the small pictures of its photos; ONE sheet ("Add a photo to…") serves them all.
+  const points = useDiagnosisPoints();
+  const [target, setTarget] = useState<PointTarget | null>(null);
+  const photos = { points, onAdd: setTarget };
 
   return (
     <Card as="section" aria-labelledby="diagnosis-title" data-diagnosis className="flex flex-col gap-5 p-4 sm:p-5">
@@ -111,15 +118,16 @@ function DiagnosisCard() {
         <h4 id="key-findings-title" className="text-[14.5px] font-bold text-ink">
           {t('cycle.keyFindings')}
         </h4>
-        <FindingsStep embedded />
+        <FindingsStep embedded pointPhotos={photos} />
       </section>
       <section aria-labelledby="problem-list-title" className="flex flex-col gap-2">
         <h4 id="problem-list-title" className="text-[14.5px] font-bold text-ink">
           {t('cycle.problemList')}
         </h4>
-        <ColumnsStep kind="problem" embedded keyStar />
+        <ColumnsStep kind="problem" embedded keyStar pointPhotos={photos} />
         <p className="text-[12.5px] text-ink-3">{t('cycle.starHelp')}</p>
       </section>
+      <PointPhotoSheet target={target} onClose={() => setTarget(null)} />
     </Card>
   );
 }
