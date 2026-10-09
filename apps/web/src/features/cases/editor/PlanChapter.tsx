@@ -26,6 +26,7 @@ import { useCycleView } from '../cycle/useCycleView';
 import { useTreatments } from '../cycle/useTreatments';
 import { ChapterHeader } from './CycleBar';
 import { addMissingStepsNow, changeStepStage, undoIfLast } from './decideActions';
+import { useStepGroups } from './StepGroups';
 import { JourneyStep } from './JourneyStep';
 import { JustifyStep } from './JustifyStep';
 import { PlanChartCard, showsPlanChart } from './PlanChartCard';
@@ -121,6 +122,7 @@ function ProblemsAndTreatment({ chart }: { chart: boolean }) {
   const treatments = useTreatments();
   const titleId = useId();
   const { ctx, words } = usePlanWords();
+  const groups = useStepGroups();
   // a request that nobody took (the page was left before the chart was drawn) must not open a pop-up the next time a chart is drawn
   useEffect(() => () => dropOwnEditorAsk(), []);
   if (!view) return null;
@@ -137,6 +139,7 @@ function ProblemsAndTreatment({ chart }: { chart: boolean }) {
         </h3>
         <p className="mt-0.5 text-[13px] text-ink-3">{t('cycle.problemsHint')}</p>
       </div>
+      {groups.dialog}
       {rows.length === 0 ? (
         <EmptyState
           icon={<ClipboardList className="size-6" />}
@@ -171,6 +174,7 @@ function ProblemsAndTreatment({ chart }: { chart: boolean }) {
                       treatmentsOf: (row: CoverageRow) => treatmentsOn(treatments.treatments, row.teeth),
                       stages: treatments.stages,
                       onStage: (step, stageId) => changeStepStage({ stageId: step.stageId, text: step.text }, stageId),
+                      stepMenu: (step) => groups.menuFor({ stageId: step.stageId, text: step.text }),
                       onAddStep: (treatment) => {
                         const undo = undoIfLast();
                         const made = addMissingStepsNow(treatments.ctx, [treatment.item]);

@@ -492,6 +492,8 @@ export function syncPlanSteps(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree:
   const view = deriveJourney(c, sp);
   let next = c;
   const steps: NonNullable<ToothPlanData['_steps']> = {};
+  /** A record filed under new teeth: the memory of its plan line follows it (see `_applied`). */
+  const refiled = new Map<string, string>();
   for (const [key, rec] of Object.entries(plan._steps ?? {})) {
     const optionId = planStepOptionOf(key);
     const s = planned.get(optionId);
@@ -518,7 +520,9 @@ export function syncPlanSteps(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree:
     next = withJourney(next, setStepTeeth(next.journey, rec.stage, text, remaining));
     // The record is filed under the teeth it has now, unless another record already has that key.
     const fresh = planStepKey(optionId, tracked);
-    steps[fresh in steps || fresh in (plan._steps ?? {}) ? key : fresh] = { stage: rec.stage, text, teeth: tracked, ...(rec.guess ? { guess: true as const } : {}) };
+    const filed = fresh in steps || fresh in (plan._steps ?? {}) ? key : fresh;
+    if (filed !== key) refiled.set(key, filed);
+    steps[filed] = { stage: rec.stage, text, teeth: tracked, ...(rec.guess ? { guess: true as const } : {}) };
   }
   // A suggestion is live while the option has it: for all its teeth, or for the ones no step covers (after the changes above).
   const after = namedSteps(next === c ? view : deriveJourney(next, sp), plan, tree);
@@ -529,10 +533,19 @@ export function syncPlanSteps(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree:
     if (missing.length) live.add(planStepSuggestionId(s.item, missing));
   }
   const dismissed = (plan._stepsDismissed ?? []).filter((id) => live.has(id));
-  const nextPlan = remember(plan, steps, dismissed);
-  const changed = next !== c || JSON.stringify(nextPlan._steps ?? null) !== JSON.stringify(plan._steps ?? null) || !sameList(dismissed, plan._stepsDismissed ?? []);
+  const nextPlan = followRefiled(remember(plan, steps, dismissed), refiled);
+  const changed = next !== c || JSON.stringify(nextPlan._steps ?? null) !== JSON.stringify(plan._steps ?? null) || !sameList(dismissed, plan._stepsDismissed ?? []) || JSON.stringify(nextPlan._applied ?? null) !== JSON.stringify(plan._applied ?? null) || JSON.stringify(nextPlan._lineOff ?? null) !== JSON.stringify(plan._lineOff ?? null);
   if (!changed) return c;
   return withPlan(next, nextPlan);
+}
+
+/** The memory of plan lines (`_applied`, `_lineOff`) under the new keys of step records that were filed again. A key already taken is left as it is. */
+function followRefiled(plan: ToothPlanData, refiled: ReadonlyMap<string, string>): ToothPlanData {
+  if (!refiled.size) return plan;
+  const { _applied, _lineOff, ...rest } = plan;
+  const applied = Object.fromEntries(Object.entries(_applied ?? {}).map(([k, v]) => [refiled.get(k) && !(refiled.get(k)! in (_applied ?? {})) ? refiled.get(k)! : k, v]));
+  const off = [...new Set((_lineOff ?? []).map((k) => (refiled.get(k) && !(_lineOff ?? []).includes(refiled.get(k)!) ? refiled.get(k)! : k)))];
+  return { ...rest, ...(Object.keys(applied).length ? { _applied: applied } : {}), ...(off.length ? { _lineOff: off } : {}) };
 }
 
 /**
@@ -540,7 +553,7 @@ export function syncPlanSteps(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree:
  * words of the group the teeth were: "Crown: full mouth"): the same wording for the teeth that are left (the words of the group they are now, else their numbers).
  * Null when the dentist reworded it, or when the new wording is already another step of the stage.
  */
-function renamedTo(plan: ToothPlanData, s: Pick<PlanSummary, 'item' | 'path'>, was: readonly string[], now: readonly string[], text: string, tags: readonly Tag[], how: { system: NumberingSystem; dentition: Dentition }): string | null {
+export function renamedTo(plan: ToothPlanData, s: Pick<PlanSummary, 'item' | 'path'>, was: readonly string[], now: readonly string[], text: string, tags: readonly Tag[], how: { system: NumberingSystem; dentition: Dentition }): string | null {
   const taken = (fresh: string) => tags.some((x) => chipKey(x.text) === chipKey(fresh));
   for (const lang of ['en', 'ar'] as const) {
     const name = pick(s.path, lang);

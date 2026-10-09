@@ -1,5 +1,6 @@
 import { rootOf, type ToothOptionTree } from '@casecapture/shared';
 import type { CaseRecord } from '@/domain/types';
+import { currentGlobalFeatures } from '@/features/appconfig/store';
 import { applyPlanStep, planStepSuggestionId, planStepTeethText, syncPlanSteps, writePlanStepCase, type PlanStepSuggestion } from '@/features/cases/planSteps';
 import type { Specialty } from '@/features/specialties/catalog';
 import { BUILTIN_TREE } from '@/features/specialties/widgets/teeth/builtinTree';
@@ -7,6 +8,7 @@ import { parseToothChart, storedSystem } from '@/features/specialties/widgets/te
 import type { NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
 import { planChartContext } from '@/features/specialties/widgets/teeth/planContext';
 import { parseToothPlan, summarizePlan } from '@/features/specialties/widgets/teeth/planModel';
+import { syncLinesOnDraft } from '@/features/specialties/widgets/teeth/planLines';
 import { chipDentition, legacyIds, planSuggestions, pruneDismissed, syncAppliedChips } from '@/features/specialties/widgets/teeth/planSuggest';
 import { applyToFindings, applyToPlan } from './apply';
 import { answerOf, recordAnswer, removePending } from './layer';
@@ -29,6 +31,8 @@ export interface ChartApplyContext {
   now: number;
   /** The numbering of the plan chips when the case has no findings chart that states it (default FDI). */
   system?: NumberingSystem;
+  /** The connected flow is on: the plan lines follow the groups of teeth (one line per step group, see planLines.ts). Default: what the owner switched for everybody. */
+  cycle?: boolean;
 }
 
 /** What approving or refusing needs of a batch. */
@@ -58,15 +62,20 @@ export function approveChartBatch(c: CaseRecord, batch: AnsweredBatch, ctx: Char
     d.widgets = { ...(d.widgets ?? {}), [CHART_WIDGET.findings]: storedSystem(before) ? data : rest };
     void system;
   } else {
-    const plan = applyToPlan(parseToothPlan(d.widgets?.[CHART_WIDGET.plan], tree), batch, tree);
+    const was = parseToothPlan(d.widgets?.[CHART_WIDGET.plan], tree);
+    const plan = applyToPlan(was, batch, tree);
     const system = planChartContext(d.widgets, plan, ctx.system ?? 'FDI', 'permanent', tree).system;
-    const sync = { lang: caseLang(d), system, tree };
-    const synced = syncAppliedChips(d, plan, sync);
+    const grouped = ctx.cycle ?? currentGlobalFeatures().cycle;
+    const sync = { lang: caseLang(d), system, tree, ...(grouped ? { auto: { lang: caseLang(d) } } : {}) };
+    // with the connected flow the lines follow the steps' groups, once the steps are final (below); otherwise they follow their option here
+    const synced = grouped ? plan : syncAppliedChips(d, plan, sync);
     const dentition = chipDentition(d, synced, sync);
     const pruned = pruneDismissed(synced, planSuggestions(synced, system, sync.lang, d.specialty, tree, dentition), legacyIds(synced, system, sync.lang, d.specialty, tree, dentition));
     d.widgets = { ...(d.widgets ?? {}), [CHART_WIDGET.plan]: pruned };
     writePlanStepCase(d, syncPlanSteps(d, ctx.sp, tree, { system }));
     d = addSteps(d, batch, ctx, tree, system);
+    // the lines already there follow their groups (a batch makes one step as selected; nothing new is written here, as before)
+    if (grouped) syncLinesOnDraft(d, ctx.sp as Specialty, was, sync, { noNew: true });
   }
   d = recordAnswer(removePending(d, batch.chartId), batch.side, batch.chartId, 'a');
   d.updatedAt = ctx.now;

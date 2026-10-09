@@ -25,6 +25,7 @@ import { TeamPageButton } from '@/features/team/TeamPageButton';
 import { JourneyTimeline } from './JourneyTimeline';
 import { PlanStepsStrip } from './PlanStepsStrip';
 import { StepPhotoSheet, StepPhotoStrip, StepPhotosRow, UnlinkedStepPhotos, usablePhotoIds } from './StepPhotos';
+import { useStepGroups } from './StepGroups';
 import { StepTeethDialog, teethInName, teethText, teethWords, useCaseTeeth } from './StepTeeth';
 import { addOwnStage, addStageFrom, bringBackStage, changeDoneDate, changeNextVisit, changeNote, changeOwner, clearSpecialist, dropStage, inviteSpecialist, pickSpecialist, renameStage, setStageChips, shiftStage, specialistNotified, tapStep } from './journeyActions';
 
@@ -335,6 +336,8 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
   const track = mode === 'track';
   const { system, dentition } = useCaseTeeth(wholeCase);
   const [teethFor, setTeethFor] = useState<{ key?: string } | null>(null);
+  // split and join: a "…" menu on a step the plan made (Plan: at the end of its row; Track: in the row's menu)
+  const groups = useStepGroups(!!mode);
   // Track: the step whose camera button was tapped (its add-a-photo sheet is open); the sheet stays mounted, closed, so it can give focus back to that button
   const [photoFor, setPhotoFor] = useState<string | null>(null);
   const [photoUsed, setPhotoUsed] = useState(false);
@@ -544,7 +547,8 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
                     remove: t('cycle.stepRemove'),
                     extra: (v: ChipValue): MenuItem[] => {
                       const step = stepOf(v.text);
-                      return step ? [{ label: t('cycle.stepTeeth'), onSelect: () => setTeethFor({ key: step.key }) }] : [];
+                      const split = groups.itemsFor({ stageId: stage.id, text: v.text }).map((item, i) => (i === 0 ? { ...item, separatorBefore: true } : item));
+                      return [...(step ? [{ label: t('cycle.stepTeeth'), onSelect: () => setTeethFor({ key: step.key }) }] : []), ...split];
                     },
                     onRemoved: stepRemoved,
                   }
@@ -585,7 +589,9 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
                       </>
                     );
                   }
-                : undefined,
+                : plan
+                  ? (v: ChipValue) => groups.menuFor({ stageId: stage.id, text: v.text })
+                  : undefined,
               // Track: the step's pictures sit under its row, inside its card
               renderRowBelow: track
                 ? (v: ChipValue) => {
@@ -604,6 +610,7 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
           </Button>
         </div>
       )}
+      {mode && groups.dialog}
       {mode && <StepTeethDialog stage={stage} open={teethFor !== null} onOpenChange={(o) => !o && setTeethFor(null)} initialKey={teethFor?.key} />}
 
       {/* the whole journey keeps its block of photos under the steps; in Track every step has its own camera and its pictures under it */}

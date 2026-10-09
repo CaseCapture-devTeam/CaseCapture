@@ -4,20 +4,25 @@ import { Check, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { getSpecialty, useEditor } from '@/app/stores';
 import { useLearning } from '@/features/learning/engine';
 import { Button, IconButton, Input, cx } from '@/ui/primitives';
+import { toast } from '@/ui/overlays';
 import { sameChip } from '@/lib/chipAlias';
-import { changeStepStage, setReasons } from '../editor/decideActions';
+import { changeReasons, changeStepStage, changeStepsStage, remakeStepsNow, undoIfLast } from '../editor/decideActions';
 import { cleanReason, reasonChips } from '../planTreatments';
+import { offeredWay, type StepWay } from '../stepWay';
 import { StagePicker } from './StagePicker';
 import { useTreatments } from './useTreatments';
+import { useWayTaught } from './wayTaught';
 
 /** The reserved place of the block: the same height whatever it says, so choosing a treatment never pushes what is under the finger. */
-const BLOCK_H = 'min-h-[16.5rem]';
+const BLOCK_H = 'min-h-[19.75rem]';
 /** Room for two rows of reason chips (or the field a reason is typed in). */
 const CHIPS_H = 'h-[6rem]';
 
 interface Props {
   /** The treatments chosen in this pop-up session on these teeth, oldest first (their option ids). */
   chosen: readonly string[];
+  /** For each of them, the teeth it gained in this session (the steps and lines the session made are about these). */
+  made: Readonly<Record<string, readonly string[]>>;
   /** The teeth the pop-up is about. */
   teeth: readonly string[];
   /** Changes when the pop-up is about other teeth: what was frozen for the old ones is forgotten. */
@@ -30,12 +35,20 @@ interface Props {
  * is chosen it holds a quiet line, afterwards the same box holds the answer, so the choices above never move. The reason chips are worked out once for the teeth and the
  * treatment shown and kept, so a tap never reorders them; a reason typed here stays among them (and can be tapped again to take it back). Skipping the reason writes nothing.
  * With several treatments chosen in one go the block shows the last one and a small switcher steps through the others in the same place.
+ *
+ * When a treatment was chosen on two or more teeth at once, a two-way choice has its own reserved row: "One step for all" or "One step per tooth". The app has already made the steps
+ * the way it offers first (single-tooth work per tooth, area work for all, or the way the dentist last chose for that kind of treatment); a tap re-makes only the open steps and lines
+ * this session made, in one undo. The choice keeps its order while the block is shown, so a tap never moves the other button. With one step per tooth, the stage and the reason
+ * apply to all the steps of the session at once (the block says how many), rather than stepping through the teeth.
  */
-export function DecideBlock({ chosen, teeth, scopeKey }: Props) {
+export function DecideBlock({ chosen, made, scopeKey }: Props) {
   const { t } = useTranslation();
   const c = useEditor((s) => s.c);
   const view = useTreatments();
   const learned = useLearning((s) => s.items);
+  const taught = useWayTaught((s) => s.taught);
+  /** The order of the two ways for a treatment, fixed the first time it is shown: what is offered first stays first, whatever he taps. */
+  const wayOrder = useRef(new Map<string, StepWay[]>());
   /** The treatment the dentist stepped to (valid until he chooses another: the newest choice is always shown first). */
   const [stepped, setStepped] = useState<{ scope: string; count: number; item: string } | null>(null);
   const [writing, setWriting] = useState<string | null>(null);
@@ -44,9 +57,11 @@ export function DecideBlock({ chosen, teeth, scopeKey }: Props) {
   const [text, setText] = useState('');
 
   const list = view ? chosen.filter((item) => view.treatments.some((x) => x.item === item)) : [];
+  // a treatment taken off the teeth and chosen again starts its choice afresh (the order is fixed only while the treatment stays chosen)
+  for (const k of [...wayOrder.current.keys()]) if (!list.some((item) => k === `${scopeKey}|${item}`)) wayOrder.current.delete(k);
   const shown = stepped && stepped.scope === scopeKey && stepped.count === chosen.length && list.includes(stepped.item) ? stepped.item : (list[list.length - 1] ?? null);
   const tr = view && shown ? view.treatments.find((x) => x.item === shown) : undefined;
-  const key = tr ? `${scopeKey}|${tr.item}|${tr.line?.row ?? ''}` : '';
+  const key = tr ? `${scopeKey}|${tr.item}` : '';
   const typing = writing === key && !!key;
 
   useEffect(() => {
@@ -61,28 +76,54 @@ export function DecideBlock({ chosen, teeth, scopeKey }: Props) {
     );
   }
 
-  const step = tr.steps.find((x) => x.teeth.some((f) => teeth.includes(f))) ?? tr.steps[0];
   const sp = getSpecialty(c.specialty);
 
+  // what this session made for the treatment: the groups of the teeth it gained (all the treatment's groups when it cannot tell)
+  const sessionTeeth = made[tr.item] ?? [];
+  const mine = tr.groups.filter((g) => g.teeth.some((f) => sessionTeeth.includes(f)));
+  const groups = mine.length ? mine : tr.groups;
+  const openSteps = groups.flatMap((g) => g.steps).filter((x) => !x.closed);
+  const step = openSteps[0] ?? groups.flatMap((g) => g.steps)[0];
+  const lines = groups.filter((g) => g.line);
+  const keys = lines.map((g) => g.key);
+  const title = groups.length === 1 ? groups[0]!.label : `${tr.name}: ${groups.map((g) => g.teethText).join(', ')}`;
+
+  // the way the steps are made: the case says it (several groups = one per tooth)
+  const showWay = sessionTeeth.length >= 2 && tr.item !== 'other';
+  const way: StepWay = groups.length > 1 ? 'each' : 'all';
+  let order = wayOrder.current.get(key);
+  if (!order) {
+    const first = offeredWay(tr.item, taught);
+    order = [first, first === 'all' ? 'each' : 'all'];
+    if (showWay) wayOrder.current.set(key, order);
+  }
+  const chooseWay = (next: StepWay) => {
+    if (next === way) return;
+    const undo = undoIfLast();
+    if (remakeStepsNow(tr.item, tr.root, sessionTeeth, next, view.ctx)) toast(t(next === 'each' ? 'cycle.decide.wayToEach' : 'cycle.decide.wayToAll'), { tone: 'ok', action: { label: t('common.undo'), run: undo } });
+  };
+
   // the one-tap reasons: frozen the first time they are shown for these teeth and this treatment, so a tap never moves them
+  const row = lines[0]?.line?.row;
   let chips = frozen.current.get(key);
-  if (!chips && tr.line) {
-    chips = { chips: reasonChips({ learned, specialty: c.specialty, rowLabel: tr.line.row, specialtyPlan: sp.plan, name: tr.name }), extra: [] };
+  if (!chips && row) {
+    chips = { chips: reasonChips({ learned, specialty: c.specialty, rowLabel: row, specialtyPlan: sp.plan, name: tr.name }), extra: [] };
     frozen.current.set(key, chips);
   }
-  if (chips) for (const r of tr.reasons) if (![...chips.chips, ...chips.extra].some((x) => sameChip(x, r))) chips.extra.push(r);
+  if (chips) for (const g of lines) for (const r of g.reasons) if (![...chips.chips, ...chips.extra].some((x) => sameChip(x, r))) chips.extra.push(r);
   const offered = chips ? [...chips.chips, ...chips.extra] : [];
-  const isOn = (r: string) => tr.reasons.some((x) => sameChip(x, r));
+  // a reason is on when every line of the session has it
+  const isOn = (r: string) => lines.length > 0 && lines.every((g) => g.reasons.some((x) => sameChip(x, r)));
 
   const toggle = (r: string) => {
-    if (isOn(r)) setReasons(tr.item, tr.reasons.filter((x) => !sameChip(x, r)));
-    else setReasons(tr.item, [...tr.reasons, r], r);
+    if (isOn(r)) changeReasons(tr.item, keys, (cur) => cur.filter((x) => !sameChip(x, r)));
+    else changeReasons(tr.item, keys, (cur) => (cur.some((x) => sameChip(x, r)) ? cur : [...cur, r]), r);
   };
   const add = () => {
     const r = cleanReason(text);
     if (!r) return;
     if (chips && ![...chips.chips, ...chips.extra].some((x) => sameChip(x, r))) chips.extra.push(r);
-    if (!isOn(r)) setReasons(tr.item, [...tr.reasons, r], r);
+    if (!isOn(r)) changeReasons(tr.item, keys, (cur) => (cur.some((x) => sameChip(x, r)) ? cur : [...cur, r]), r);
     setText('');
     setWriting(null);
   };
@@ -102,7 +143,7 @@ export function DecideBlock({ chosen, teeth, scopeKey }: Props) {
           <Check className="size-4" />
         </span>
         <p data-decide-title className="line-clamp-2 min-w-0 flex-1 text-[13px] leading-snug text-ink-2">
-          <bdi className="font-bold text-ink">{tr.label}</bdi> {t(tr.item === 'other' ? 'cycle.decide.nowPlan' : 'cycle.decide.now')}
+          <bdi className="font-bold text-ink">{title}</bdi> {t(tr.item === 'other' ? 'cycle.decide.nowPlan' : 'cycle.decide.now')}
         </p>
         {/* the switcher keeps its place whether or not there is anything to switch to */}
         <div dir="ltr" role="group" aria-label={t('cycle.decide.switchLabel')} data-decide-switch className={cx('flex shrink-0 items-center', !several && 'invisible')} aria-hidden={!several || undefined}>
@@ -116,13 +157,37 @@ export function DecideBlock({ chosen, teeth, scopeKey }: Props) {
         </div>
       </div>
 
+      {/* the choice keeps its place whether or not there is anything to choose (a single tooth, or "Other") */}
+      <div role="group" aria-label={t('cycle.decide.wayLabel')} data-decide-way className={cx('grid min-h-11 grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1', !showWay && 'invisible')} aria-hidden={!showWay || undefined}>
+        {order.map((w) => (
+          <button
+            key={w}
+            type="button"
+            data-way={w}
+            aria-pressed={showWay ? way === w : undefined}
+            tabIndex={showWay ? undefined : -1}
+            onClick={() => chooseWay(w)}
+            className={cx(
+              'min-h-11 rounded-lg px-2 text-[13px] font-semibold leading-tight outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-accent/50 motion-reduce:transition-none',
+              way === w ? 'bg-accent text-on-accent' : 'text-ink-2 hover:bg-surface-3',
+            )}
+          >
+            {t(w === 'all' ? 'cycle.decide.wayAll' : 'cycle.decide.wayEach')}
+          </button>
+        ))}
+      </div>
+
       <div className="flex min-h-11 items-center gap-2" data-decide-stage>
         {tr.item === 'other' ? (
           <p className="text-[13px] text-ink-3">{t('cycle.decide.noStepOther')}</p>
         ) : step ? (
           <>
-            <span className="shrink-0 text-[13px] text-ink-2">{t('cycle.decide.stepGoes')}</span>
-            <StagePicker step={step} stages={view.stages} onPick={(id) => changeStepStage({ stageId: step.stageId, text: step.text }, id)} />
+            <span className="shrink-0 text-[13px] text-ink-2">{t(openSteps.length > 1 ? 'cycle.decide.stepsGoMany' : 'cycle.decide.stepGoes', { count: openSteps.length })}</span>
+            <StagePicker
+              step={step}
+              stages={view.stages}
+              onPick={(id) => (openSteps.length > 1 ? changeStepsStage(openSteps.map((x) => ({ stageId: x.stageId, text: x.text })), id) : changeStepStage({ stageId: step.stageId, text: step.text }, id))}
+            />
           </>
         ) : (
           <p className="text-[13px] text-ink-3">{t('cycle.decide.noStage')}</p>
@@ -133,7 +198,7 @@ export function DecideBlock({ chosen, teeth, scopeKey }: Props) {
         <span className="font-bold text-ink-2">{t('cycle.decide.why')}</span> <span className="text-ink-3">({t('cycle.decide.whyHint')})</span>
       </div>
 
-      {!tr.line ? (
+      {!lines.length ? (
         <p data-decide-own className={cx('text-[13px] leading-snug text-ink-3', CHIPS_H)}>
           {t('cycle.decide.ownLine')}
         </p>

@@ -118,7 +118,7 @@ describe('the problem rows tell the whole line', () => {
     expect($('[data-stage-picker]', rowOf('Missing'))!.getAttribute('data-stage-picker')).toBe('check');
     expect(rowOf('Missing').textContent).toContain('check stage');
     expect($('[data-row-why]', rowOf('Caries'))).toBeNull();
-    await act(async () => void setReasons('crown', ['Open margin']));
+    await act(async () => void setReasons('crown', 'crown@16', ['Open margin']));
     expect(clean($('[data-row-why]', rowOf('Caries'))!.textContent)).toBe('Why: Open margin');
     expect(rowOf('Caries').textContent).not.toContain('No step yet');
   });
@@ -190,7 +190,7 @@ describe('the short Plan page: three sections of one line each', () => {
     expect(summary('steps')).toContain('1 step in 1 stage');
     expect(summary('summary')).toBe('Written for you from the chart: Crown: 16');
     expect(summary('why')).toBe('No reason written · they are optional');
-    await act(async () => void setReasons('crown', ['Open margin']));
+    await act(async () => void setReasons('crown', 'crown@16', ['Open margin']));
     expect(summary('why')).toBe('1 reason written');
     await click(toggle('steps'));
     expect(toggle('steps').getAttribute('aria-expanded')).toBe('true');

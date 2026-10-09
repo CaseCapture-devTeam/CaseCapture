@@ -3,8 +3,9 @@ import { justifyKey, type CaseRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { pick, type Lang } from '@/features/specialties/widgets/schema';
 import { storedSystem } from '@/features/specialties/widgets/teeth/model';
-import { parseToothPlan, summarizePlan } from '@/features/specialties/widgets/teeth/planModel';
-import { locate, planChipText } from '@/features/specialties/widgets/teeth/planSuggest';
+import { lineGroups, lineTextOf, type LineGroup } from '@/features/specialties/widgets/teeth/planLines';
+import { parseToothPlan, summarizePlan, type ToothPlanData } from '@/features/specialties/widgets/teeth/planModel';
+import { locate, planChipTextFor } from '@/features/specialties/widgets/teeth/planSuggest';
 import { chipKey } from '@/lib/chipAlias';
 import type { LearnedItem } from '@/storage/db';
 import { matchPlanRow } from '@/features/templates/identity';
@@ -13,8 +14,8 @@ import { chartTeeth, stepTeethWording } from './planSteps';
 import { joinReasons, splitReasons } from './justifyText';
 
 /**
- * What each planned treatment has become, read from the case: its plan line (the row and the exact words the chart wrote there), its step or steps with the stage each is
- * in, and the reason the dentist gave. The problem rows, the pop-up's block, the Track safety net and the folds' one-line summaries all read this, so they cannot disagree.
+ * What each planned treatment has become, read from the case: its groups of teeth (the ones the dentist chose; each has its own plan line, step and reason), the stage each
+ * step is in, and the reason the dentist gave. The problem rows, the pop-up's block, the Track safety net and the folds' one-line summaries all read this, so they cannot disagree.
  * Pure: reads the case only.
  */
 
@@ -29,6 +30,23 @@ export interface PlanLine {
   key: string;
 }
 
+/** One group of a treatment's teeth, as the dentist chose them: "Root canal: 47" and "Root canal: 22" are two groups of the same treatment. */
+export interface TreatmentGroup {
+  /** `<optionId>@<teeth>`: the id of the group (the key of its step record and of its plan line's memory). */
+  key: string;
+  /** FDI, in chart order. */
+  teeth: string[];
+  /** The teeth as a step's name says them. */
+  teethText: string;
+  /** What the group's step is called: "Crown · zirconia: 22". */
+  label: string;
+  /** The step of the group (a ticked one too); none when no step holds these teeth. */
+  steps: TreatmentStep[];
+  /** Null when the dentist made the line his own (deleted or reworded it) or the group has none: a reason has nowhere to go from here. */
+  line: PlanLine | null;
+  reasons: string[];
+}
+
 export interface Treatment {
   /** The option's full id ("crown.zirconia"). */
   item: string;
@@ -39,48 +57,59 @@ export interface Treatment {
   teeth: string[];
   /** The teeth as a step's name says them ("22", "full mouth"). */
   teethText: string;
-  /** What a step made for it is called: "Crown · zirconia: 22". */
+  /** What a step made for all its teeth is called: "Crown · zirconia: 22". */
   label: string;
+  /** All the steps of the treatment, whatever group they are in. */
   steps: TreatmentStep[];
-  /** Null when the dentist made the line his own (deleted or reworded it) or the treatment has none: a reason has nowhere to go from here. */
-  line: PlanLine | null;
-  reasons: string[];
+  /** The groups of teeth the dentist chose: each has its own step, plan line and reason. */
+  groups: TreatmentGroup[];
   /** A treatment that should have a step and has none ("Other" never needs one). */
   needsStep: boolean;
 }
 
 const caseLangOf = (c: Pick<CaseRecord, 'output'>): Lang => (c.output?.lang === 'ar' ? 'ar' : 'en');
 
-/** The plan line a treatment has now, or null (see `Treatment.line`). */
-export function lineOf(c: CaseRecord, item: string, tree: ToothOptionTree, plan = parseToothPlan(c.widgets?.[PLAN_KEY], tree), system?: ReturnType<typeof chartTeeth>['system']): PlanLine | null {
-  const how = chartTeeth(c, plan, tree, system ?? storedSystem(c.widgets?.teeth) ?? 'FDI');
-  const text = plan._applied?.[item] ?? (plan._lineOff?.includes(item) ? undefined : planChipText(plan, item, how.system, caseLangOf(c), tree, how.dentition));
-  if (!text) return null;
-  const at = locate(c.plan, text);
-  return at ? { rowId: at.row.id, row: at.row.label, text, key: justifyKey(at.row.label, text) } : null;
+/** Where a plan line sits in the case (its row and exact words), or null when the text is not in the plan. */
+function placed(c: Pick<CaseRecord, 'plan'>, text: string | undefined): PlanLine | null {
+  const at = text ? locate(c.plan, text) : undefined;
+  return at && text ? { rowId: at.row.id, row: at.row.label, text, key: justifyKey(at.row.label, text) } : null;
+}
+
+/**
+ * The plan line of one group of a treatment: the line the chart remembers for the group, else the option's older joined line, else the words the group would have when the
+ * dentist typed exactly those (unless he made that line his own).
+ */
+function lineOfLineGroup(c: CaseRecord, tree: ToothOptionTree, plan: ToothPlanData, item: string, g: LineGroup, groups: readonly LineGroup[], how: ReturnType<typeof chartTeeth>): PlanLine | null {
+  const mine = lineTextOf(plan, item, g, groups);
+  return placed(c, mine.text ?? (mine.blocked ? undefined : planChipTextFor(plan, item, g.teeth, how.system, caseLangOf(c), tree, how.dentition)));
+}
+
+/** The plan line of the group `key` of a treatment now, or null (see `TreatmentGroup.line`). */
+export function lineOfGroup(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree: ToothOptionTree, item: string, key: string, system?: ReturnType<typeof chartTeeth>['system']): PlanLine | null {
+  const plan = parseToothPlan(c.widgets?.[PLAN_KEY], tree);
+  const s = summarizePlan(plan, tree).find((x) => x.item === item);
+  if (!s) return null;
+  const groups = lineGroups(c, sp, tree, s);
+  const g = groups.find((x) => x.key === key);
+  return g ? lineOfLineGroup(c, tree, plan, item, g, groups, chartTeeth(c, plan, tree, system ?? storedSystem(c.widgets?.teeth) ?? 'FDI')) : null;
 }
 
 export function planTreatments(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree: ToothOptionTree, opts: DecideOptions): Treatment[] {
   const plan = parseToothPlan(c.widgets?.[PLAN_KEY], tree);
   const system = storedSystem(c.widgets?.teeth) ?? opts.system ?? 'FDI';
-  const how = { ...chartTeeth(c, plan, tree, system), lang: opts.lang };
+  const chart = chartTeeth(c, plan, tree, system);
+  const how = { ...chart, lang: opts.lang };
   return summarizePlan(plan, tree).map((s) => {
     const steps = s.item === 'other' ? [] : stepsOfOption(c, sp, tree, s.item, s.teeth, opts);
     const teethText = stepTeethWording(plan, s.item, s.teeth, how);
     const name = pick(s.path, opts.lang);
-    const line = lineOf(c, s.item, tree, plan, system);
-    return {
-      item: s.item,
-      root: s.root,
-      name,
-      teeth: s.teeth,
-      teethText,
-      label: `${name}: ${teethText}`,
-      steps,
-      line,
-      reasons: line ? splitReasons(c.justify[line.key] ?? '') : [],
-      needsStep: s.item !== 'other' && steps.length === 0,
-    };
+    const parts = lineGroups(c, sp, tree, s, steps);
+    const groups = parts.map((g): TreatmentGroup => {
+      const line = lineOfLineGroup(c, tree, plan, s.item, g, parts, chart);
+      const words = stepTeethWording(plan, s.item, g.teeth, how);
+      return { key: g.key, teeth: g.teeth, teethText: words, label: `${name}: ${words}`, steps: g.step ? [g.step] : [], line, reasons: line ? splitReasons(c.justify[line.key] ?? '') : [] };
+    });
+    return { item: s.item, root: s.root, name, teeth: s.teeth, teethText, label: `${name}: ${teethText}`, steps, groups, needsStep: s.item !== 'other' && steps.length === 0 };
   });
 }
 
@@ -93,7 +122,8 @@ export const treatmentsOn = (all: readonly Treatment[], teeth: readonly string[]
     .filter((t) => t.teeth.some((f) => teeth.includes(f)))
     .map((t) => {
       const steps = t.steps.filter((s) => s.teeth.length === 0 || s.teeth.some((f) => teeth.includes(f)));
-      return steps.length === t.steps.length ? t : { ...t, steps, needsStep: t.item !== 'other' && steps.length === 0 };
+      const groups = t.groups.filter((g) => g.teeth.some((f) => teeth.includes(f)));
+      return steps.length === t.steps.length && groups.length === t.groups.length ? t : { ...t, steps, groups, needsStep: t.item !== 'other' && steps.length === 0 };
     });
 
 /** The planned treatments that have no step. */

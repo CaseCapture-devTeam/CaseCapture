@@ -405,16 +405,26 @@ describe('the Plan chapter, designed', () => {
     expect(states).toMatchObject({ 26: 'planned', 36: 'done', 46: 'done' });
   });
 
-  it('each time teeth are chosen on the chart they make their own step: 44 and 45 together are one, a later 16 is another', async () => {
+  it('each time teeth are chosen on the chart they make their own step: area work chosen together is one step, a later tooth is another', async () => {
+    const same = (teeth: string[]) => Object.fromEntries(teeth.map((t) => [t, ['scaling']]));
+    await mount(<PlanChapter />);
+    const texts = () => Object.values(current().steps).flat().map((x) => x.text);
+    await choose(same(['44', '45']));
+    expect(texts().filter((x) => x.startsWith('Scaling'))).toEqual(['Scaling: 45, 44']);
+    await choose(same(['44', '45', '16']));
+    expect(texts().filter((x) => x.startsWith('Scaling'))).toEqual(['Scaling: 45, 44', 'Scaling: 16']);
+    const steps = deriveJourney(current(), getSpecialty(current().specialty)).stages.flatMap((x) => x.steps).filter((x) => x.text.startsWith('Scaling'));
+    expect(steps.map((x) => x.teeth)).toEqual([['45', '44'], ['16']]);
+  });
+
+  it('single-tooth work chosen on several teeth at once is offered one step per tooth, each with its own plan line', async () => {
     const crowns = (teeth: string[]) => Object.fromEntries(teeth.map((t) => [t, ['crown']]));
     await mount(<PlanChapter />);
     const texts = () => Object.values(current().steps).flat().map((x) => x.text);
     await choose(crowns(['44', '45']));
-    expect(texts().filter((x) => x.startsWith('Crown'))).toEqual(['Crown: 45, 44']);
-    await choose(crowns(['44', '45', '16']));
-    expect(texts().filter((x) => x.startsWith('Crown'))).toEqual(['Crown: 45, 44', 'Crown: 16']);
-    const steps = deriveJourney(current(), getSpecialty(current().specialty)).stages.flatMap((x) => x.steps).filter((x) => x.text.startsWith('Crown'));
-    expect(steps.map((x) => x.teeth)).toEqual([['45', '44'], ['16']]);
+    expect(texts().filter((x) => x.startsWith('Crown'))).toEqual(['Crown: 45', 'Crown: 44']);
+    const lines = current().plan.flatMap((r) => r.values).filter((v) => v.startsWith('Crown'));
+    expect(lines.sort()).toEqual(['Crown: 44', 'Crown: 45']);
   });
 
   it('Why this plan is folded while empty (tested with the older chapter tests) and the bar is under the title', async () => {

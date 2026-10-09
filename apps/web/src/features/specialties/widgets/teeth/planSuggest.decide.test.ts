@@ -6,7 +6,7 @@ import { cycleMark, deriveJourney, writeJourney } from '@/features/cases/journey
 import { deleteUserDb, openUserDb } from '@/storage/db';
 import { BUILTIN_TREE } from './builtinTree';
 import { applyPlanItem, parseToothPlan, type ToothPlanData } from './planModel';
-import { applyPlanChip, commitPlanChart, planSuggestions, writeNewLines } from './planSuggest';
+import { applyPlanChip, commitPlanChart, planSuggestions } from './planSuggest';
 
 const tree = BUILTIN_TREE;
 const empty = (): ToothPlanData => ({ formatVersion: 1, teeth: {} });
@@ -41,7 +41,7 @@ describe('choosing a treatment writes its line and its step in one update', () =
     start();
     choose(withItems([['crown', ['16']]]));
     expect(rowValues()).toContain('Crown: 16');
-    expect(plan()._applied).toEqual({ crown: 'Crown: 16' });
+    expect(plan()._applied).toEqual({ 'crown@16': 'Crown: 16' }); // a line is remembered per group of teeth
     expect(steps()).toEqual([['Crown: 16', 'planned']]);
     expect(useEditor.getState().past).toHaveLength(1);
     useEditor.getState().undo();
@@ -50,17 +50,38 @@ describe('choosing a treatment writes its line and its step in one update', () =
     expect(c().widgets.teethPlan).toBeUndefined();
   });
 
-  it('keeps the line and the step in step with the teeth, and takes both back when the treatment leaves the tooth', () => {
+  it('teeth chosen at different times are separate lines, as their steps are; each follows its own teeth, and both go when the treatment leaves', () => {
     start();
     choose(withItems([['crown', ['16']]]));
     choose(withItems([['crown', ['16', '26']]], plan()));
-    expect(rowValues()).toContain('Crown: 16, 26');
-    expect(rowValues()).not.toContain('Crown: 16');
-    expect(steps().map((x) => x[0]).sort()).toEqual(['Crown: 16', 'Crown: 26']); // 26 is chosen later: its own step
-    choose({ ...plan(), teeth: {} });
+    expect(rowValues()).toEqual(expect.arrayContaining(['Crown: 16', 'Crown: 26']));
     expect(rowValues()).not.toContain('Crown: 16, 26');
+    expect(steps().map((x) => x[0]).sort()).toEqual(['Crown: 16', 'Crown: 26']);
+    expect(plan()._applied).toEqual({ 'crown@16': 'Crown: 16', 'crown@26': 'Crown: 26' });
+    choose({ ...plan(), teeth: {} });
+    expect(rowValues().some((v) => v.startsWith('Crown'))).toBe(false);
     expect(steps()).toEqual([]);
     expect(plan()._applied).toBeUndefined();
+  });
+
+  it('teeth chosen together for area work are ONE line and ONE step; one taken off, the line follows', () => {
+    start();
+    choose(withItems([['scaling', ['16', '26', '36']]]));
+    expect(rowValues('Scaling')).toContain('Scaling: 16, 26, 36');
+    expect(steps().map((x) => x[0])).toEqual(['Scaling: 16, 26, 36']);
+    choose(applyPlanItem(plan(), ['36'], 'scaling', false, tree));
+    expect(rowValues('Scaling')).toEqual(['Scaling: 16, 26']);
+    expect(steps().map((x) => x[0])).toEqual(['Scaling: 16, 26']);
+    expect(plan()._applied).toEqual({ 'scaling@16,26': 'Scaling: 16, 26' }); // the memory follows the step record's new key
+  });
+
+  it('teeth chosen together for single-tooth work are offered one step and one line per tooth (the smart default)', () => {
+    start();
+    choose(withItems([['crown', ['14', '15', '16']]]));
+    expect(steps().map((x) => x[0])).toEqual(['Crown: 16', 'Crown: 15', 'Crown: 14']); // in the chart's order
+    expect(rowValues()).toEqual(expect.arrayContaining(['Crown: 14', 'Crown: 15', 'Crown: 16']));
+    expect(Object.keys(plan()._applied ?? {}).sort()).toEqual(['crown@14', 'crown@15', 'crown@16']);
+    expect(useEditor.getState().past).toHaveLength(1); // one undo takes all of it
   });
 
   it('never writes a line he deleted, nor overwrites one he reworded, while the treatment stays planned', () => {
@@ -71,15 +92,16 @@ describe('choosing a treatment writes its line and its step in one update', () =
     useEditor.getState().update((d) => {
       for (const r of d.plan) r.values = r.values.filter((v) => v !== 'Crown: 16').map((v) => (v === 'Root canal: 26' ? 'RCT with a new file' : v));
     });
-    // the next change of the chart (a tooth added to each) touches both treatments
+    // the next change of the chart (a tooth added to each) touches both treatments: the new teeth are new groups with lines of their own, his lines are left alone
     choose(withItems([['crown', ['17']], ['rct', ['27']]], plan()));
     const lines = c().plan.flatMap((r) => r.values);
+    expect(lines).not.toContain('Crown: 16'); // not written again
     expect(lines).not.toContain('Crown: 16, 17');
-    expect(lines.some((v) => v.startsWith('Crown:'))).toBe(false); // not written again
     expect(lines).toContain('RCT with a new file'); // not overwritten
-    expect(lines).not.toContain('Root canal: 26, 27');
-    expect(plan()._lineOff?.sort()).toEqual(['crown', 'rct']);
-    expect(plan()._applied).toBeUndefined();
+    expect(lines).not.toContain('Root canal: 26');
+    expect(lines).toEqual(expect.arrayContaining(['Crown: 17', 'Root canal: 27']));
+    expect(plan()._lineOff?.sort()).toEqual(['crown@16', 'rct@26']);
+    expect(plan()._applied).toEqual({ 'crown@17': 'Crown: 17', 'rct@27': 'Root canal: 27' });
     // the steps are still made: the line is his, the step is the app's
     expect(steps().map((x) => x[0]).sort()).toEqual(['Crown: 16', 'Crown: 17', 'Root canal: 26', 'Root canal: 27']);
   });
@@ -91,7 +113,7 @@ describe('choosing a treatment writes its line and its step in one update', () =
       for (const r of d.plan) r.values = r.values.filter((v) => v !== 'Crown: 16');
     });
     choose(withItems([['crown', ['17']]], plan())); // the deletion is noticed now
-    expect(plan()._lineOff).toEqual(['crown']);
+    expect(plan()._lineOff).toEqual(['crown@16']);
     choose({ ...plan(), teeth: {} });
     expect(plan()._lineOff).toBeUndefined();
     choose(withItems([['crown', ['36']]], plan()));
@@ -151,24 +173,16 @@ describe('choosing a treatment writes its line and its step in one update', () =
     expect(plan()._applied).toEqual({ crown: 'Crown: 16' });
   });
 
-  it('moves the reason of a line with it when its teeth change', () => {
+  it('moves the reason of a line with it when its teeth change, and a tooth chosen later does not take it', () => {
     start();
-    choose(withItems([['crown', ['16']]]));
+    choose(withItems([['scaling', ['16', '26']]]));
     useEditor.getState().update((d) => {
-      d.justify[justifyKey(ROW, 'Crown: 16')] = 'Open margin';
+      d.justify[justifyKey('Scaling', 'Scaling: 16, 26')] = 'Deep pockets';
     });
-    choose(withItems([['crown', ['26']]], plan()));
-    expect(c().justify[justifyKey(ROW, 'Crown: 16, 26')]).toBe('Open margin');
-  });
-
-  it('writeNewLines alone writes nothing for an option that gained no tooth', () => {
-    start();
-    const p = withItems([['crown', ['16']]]);
-    let out: ToothPlanData | undefined;
-    useEditor.getState().update((d) => {
-      out = writeNewLines(d, getSpecialty('prostho'), p, p, ctx);
-    });
-    expect(out).toBe(p);
-    expect(rowValues()).not.toContain('Crown: 16');
+    choose(applyPlanItem(plan(), ['26'], 'scaling', false, tree));
+    expect(c().justify[justifyKey('Scaling', 'Scaling: 16')]).toBe('Deep pockets');
+    choose(withItems([['scaling', ['36']]], plan()));
+    expect(c().justify[justifyKey('Scaling', 'Scaling: 36')]).toBeUndefined(); // its own line, its own reason
+    expect(c().justify[justifyKey('Scaling', 'Scaling: 16')]).toBe('Deep pockets');
   });
 });

@@ -364,6 +364,31 @@ describe('approving and refusing (the lead\'s real case)', () => {
     expect(chipped.plan[0]!.values).toEqual(['Crown: 16, 26']);
   });
 
+  it('with the connected flow the plan lines follow the groups: one batch is one step as selected, its lines are not written, the lines that are there follow their group', () => {
+    const grouped = { ...env, cycle: true };
+    const stage = 'p:1';
+    const first = approveChartBatch(baseCase(), { chartId: ID(1), side: 'plan', ops: [{ fdi: '16', id: 'crown', on: true }, { fdi: '26', id: 'crown', on: true }], stageId: stage, steps: [{ optionId: 'crown', text: 'Crown', teeth: ['16', '26'] }] }, grouped);
+    expect(first.steps['1']?.map((t) => t.text)).toContain('Crown: 16, 26'); // as selected: ONE step for the batch, whatever the smart default
+    expect(first.plan.flatMap((r) => r.values).some((v) => v.startsWith('Crown'))).toBe(false); // nothing new is written for a colleague's batch
+    // a line of one group (written by the lead's own chart) follows that group; a second group is its own line
+    const c = baseCase();
+    c.plan = [{ id: 'row1', label: 'Additional dental TTT', values: ['Crown: 16', 'Crown: 36'] }];
+    c.justify = { 'Additional dental TTT|Crown: 16': 'Open margin' };
+    c.widgets = { teethPlan: { formatVersion: 1, teeth: { '16': { plan: ['crown'] }, '36': { plan: ['crown'] } }, _applied: { 'crown@16': 'Crown: 16', 'crown@36': 'Crown: 36' }, _steps: { 'crown@16': { stage, text: 'Crown: 16', teeth: ['16'] }, 'crown@36': { stage, text: 'Crown: 36', teeth: ['36'] } } } };
+    c.steps = { ...c.steps, '1': [{ text: 'Crown: 16', hl: false }, { text: 'Crown: 36', hl: false }] };
+    c.journey = setStepTeeth(setStepTeeth(undefined, stage, 'Crown: 16', ['16']), stage, 'Crown: 36', ['36']);
+    const gone = approveChartBatch(c, { chartId: ID(2), side: 'plan', ops: [{ fdi: '36', id: 'crown', on: false }] }, grouped);
+    expect(gone.plan[0]!.values).toEqual(['Crown: 16']); // the line of the group that left goes
+    expect(gone.justify['Additional dental TTT|Crown: 16']).toBe('Open margin'); // the other keeps its reason
+    expect(plan(gone)._applied).toEqual({ 'crown@16': 'Crown: 16' });
+    // an older joined line is rewritten only when its treatment changes
+    const old = baseCase();
+    old.plan = [{ id: 'row1', label: 'Additional dental TTT', values: ['Crown: 16, 36'] }];
+    old.widgets = { teethPlan: { formatVersion: 1, teeth: { '16': { plan: ['crown'] }, '36': { plan: ['crown'] }, '11': { plan: ['rct'] } }, _applied: { crown: 'Crown: 16, 36' } } };
+    const other = approveChartBatch(old, { chartId: ID(3), side: 'plan', ops: [{ fdi: '11', id: 'rct', on: false }] }, grouped);
+    expect(other.plan[0]!.values).toEqual(['Crown: 16, 36']);
+  });
+
   it('a treatment the colleague proposes never lands in a closed step: a ticked or skipped step is history, the new one is its own', () => {
     const stage = 'p:1';
     const b = { chartId: ID(1), side: 'plan' as const, ops: [{ fdi: '26', id: 'crown', on: true }], stageId: stage, steps: [{ optionId: 'crown', text: 'Crown', teeth: ['26'] }] };
