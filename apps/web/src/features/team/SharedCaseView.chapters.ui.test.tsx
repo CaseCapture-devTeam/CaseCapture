@@ -226,7 +226,7 @@ describe('Plan', () => {
       both(
         planBody,
         withBody((b) => {
-          b.problem = { '0': [{ text: 'Bruxism' }] };
+          b.problem = { '0': [{ text: 'Bruxism', hl: false }] };
         }),
       ),
     );
