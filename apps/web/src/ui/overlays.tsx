@@ -71,7 +71,15 @@ export function Dialog({
             <RDialog.Content
               asChild
               forceMount
-              onEscapeKeyDown={onEscapeKeyDown}
+              // The photo viewer is drawn above every window (ui/Lightbox.tsx). While it is open it is part of this window for the dentist: a press in it,
+              // or Escape (which closes the viewer), must not also close the window it was opened from.
+              onInteractOutside={(e) => {
+                if ((e.target as HTMLElement | null)?.closest?.('[data-lightbox]')) e.preventDefault();
+              }}
+              onEscapeKeyDown={(e) => {
+                if (document.querySelector('[data-lightbox]')) e.preventDefault();
+                onEscapeKeyDown?.(e);
+              }}
               onCloseAutoFocus={(e) => {
                 // We already returned focus to the opener; stop Radix sending it to the page background.
                 e.preventDefault();

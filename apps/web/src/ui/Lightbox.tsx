@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { AnimatePresence, motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
@@ -61,11 +62,13 @@ export function LightboxHost() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, close, go]);
-  return (
+  // Drawn at the end of the page, above everything: a photo opened from inside a window (the team page's "All photos", a sheet) must show over that window, not behind it.
+  return createPortal(
     <AnimatePresence>
       {open && (
         <motion.div
-          className="pointer-events-auto fixed inset-0 z-[var(--z-modal)] flex flex-col bg-[rgb(6_9_14/0.94)]"
+          data-lightbox
+          className="pointer-events-auto fixed inset-0 z-[calc(var(--z-modal)_+_5)] flex flex-col bg-[rgb(6_9_14/0.94)]"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -159,6 +162,7 @@ export function LightboxHost() {
           </div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 }
