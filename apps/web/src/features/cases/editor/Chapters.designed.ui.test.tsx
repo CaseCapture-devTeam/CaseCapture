@@ -471,7 +471,7 @@ describe('the Track chapter, designed', () => {
     expect(journey.querySelector('[aria-keyshortcuts]')).not.toBeNull();
     expect(journey.querySelector('button[aria-label^="Remove"]')).toBeNull();
     expect(journey.querySelector('button[aria-label^="Edit"]')).toBeNull();
-    expect(journey.textContent).toContain('drag to reorder');
+    expect(journey.textContent).toContain('Hold a step and drag it to change the order');
     expect(journey.querySelectorAll('[data-stage="p:0"] [data-chip-menu]')).toHaveLength(3);
     expect(journey.querySelector('[data-stage="p:0"] [aria-label="Stage options"]')).not.toBeNull();
   });

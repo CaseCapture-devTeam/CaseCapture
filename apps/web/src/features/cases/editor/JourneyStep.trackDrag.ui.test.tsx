@@ -124,7 +124,7 @@ describe('Track: drag a step to a new place', () => {
   beforeEach(() => show('track'));
 
   it('shows the same hint line as Plan, and the rows can be picked up (touch-pan-y so a swipe still scrolls)', () => {
-    expect(host!.textContent).toContain('Hold a chip and drag to reorder');
+    expect(host!.textContent).toContain('Hold a step and drag it to change the order');
     expect(host!.querySelector('[data-journey-mode="track"]')).not.toBeNull();
     expect(mainOf(0).parentElement!.className).toContain('touch-pan-y');
     expect(mainOf(0).getAttribute('aria-keyshortcuts')).toBe('Alt+ArrowLeft Alt+ArrowRight');
@@ -283,7 +283,7 @@ describe('Track in Arabic (right to left)', () => {
   });
 
   it('shows the hint line in Arabic', () => {
-    expect(host!.textContent).toContain(i18n.t('chips.reorderHint'));
+    expect(host!.textContent).toContain(i18n.t('cycle.reorderHint'));
   });
 });
 
