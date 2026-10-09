@@ -9,6 +9,7 @@ import type { TeamApi } from '../api';
 import { blobBytes, sealBytes, sealJson } from '../crypto';
 import { reportUpload } from './progress';
 import { bodyHash, opaquePhotoId, toSharedBody, type BodyPhoto, type BodyPhotoInput, type SharedBody } from '../body';
+import { linkedLocalIds, type PointWords } from '../pointLinks';
 
 /**
  * Publishing the shared copy: the lead's device builds the body from the lead's REAL case, makes sure every picture it names is on the server (shrunk to
@@ -66,7 +67,7 @@ const LADDER: ReadonlyArray<readonly [number, number]> = [
 ];
 
 export interface PublishPlan {
-  /** The pictures the shared copy names, in order (cover, before and after, step pictures, then the rest; at most 60). */
+  /** The pictures the shared copy names, in order (cover, before and after, step pictures, then the rest; at most 60: past that the cover, the pair, the step pictures and the ones linked to a finding are kept first). */
   order: PhotoRecord[];
   /** What each already has on the server (no upload needed). */
   reuse: Map<string, BodyPhotoInput>;
@@ -81,10 +82,21 @@ const signatureOf = (p: PhotoRecord): string => photoSignature({ blob: p.blob, t
  * manifest has it with the same signature and its encrypted copy still exists on the server (`blobs`), or when it is a colleague's picture the lead
  * imported (its id says which server picture it came from).
  */
-export function planPhotos(c: CaseRecord, sp: Specialty, photos: readonly PhotoRecord[], lastManifest: readonly BodyPhoto[], blobs: readonly TeamBlobDto[], salt: string): PublishPlan {
+export function planPhotos(c: CaseRecord, sp: Specialty, photos: readonly PhotoRecord[], lastManifest: readonly BodyPhoto[], blobs: readonly TeamBlobDto[], salt: string, pointWords?: PointWords): PublishPlan {
   const offered = selectablePhotos(c, photos);
   const first = defaultPhotoIds(c, sp, offered);
-  const ids = [...new Set([...first, ...offered.map((p) => p.id)])].slice(0, TEAM_PHOTOS_MAX);
+  const all = [...new Set([...first, ...offered.map((p) => p.id)])];
+  let ids = all.slice(0, TEAM_PHOTOS_MAX);
+  if (all.length > TEAM_PHOTOS_MAX) {
+    // Over the cap: the pictures linked to a finding the colleagues read are not the first to be left out. They come right after the cover, the pair and the step pictures,
+    // and the order of the manifest stays the order it always was (only WHICH pictures make it changes).
+    const offeredIds = new Set(offered.map((p) => p.id));
+    const linked = linkedLocalIds(c.pointPhotos, pointWords).filter((id) => offeredIds.has(id));
+    if (linked.length) {
+      const keep = new Set([...new Set([...first, ...linked, ...all])].slice(0, TEAM_PHOTOS_MAX));
+      ids = all.filter((id) => keep.has(id));
+    }
+  }
   const byId = new Map(photos.map((p) => [p.id, p]));
   const order = ids.map((id) => byId.get(id)).filter((p): p is PhotoRecord => !!p);
   const onServer = new Set(blobs.map((b) => b.id));
@@ -112,11 +124,11 @@ const PENDING = (p: PhotoRecord): string => `pending-${p.id}`;
  * The shared copy as it would be right now, with a placeholder for every picture that still has to be uploaded. The engine compares its fingerprint with
  * the one it last published: equal (and nothing to upload) = nothing changed, no request is made.
  */
-export function candidateBody(c: CaseRecord, sp: Specialty, team: CaseTeam, plan: PublishPlan, foldedSeq: number): SharedBody {
+export function candidateBody(c: CaseRecord, sp: Specialty, team: CaseTeam, plan: PublishPlan, foldedSeq: number, pointWords?: PointWords): SharedBody {
   const inputs = plan.order.map(
     (p): BodyPhotoInput => plan.reuse.get(p.id) ?? { localId: p.id, blobId: PENDING(p), w: p.w, h: p.h, category: p.category, cover: p.cover, thumb: '', sig: signatureOf(p) },
   );
-  return toSharedBody(c, sp, inputs, { showPatient: team.showPatient, foldedSeq, caseUpdatedAt: c.updatedAt, salt: team.key });
+  return toSharedBody(c, sp, inputs, { showPatient: team.showPatient, foldedSeq, caseUpdatedAt: c.updatedAt, salt: team.key, ...(pointWords ? { pointWords } : {}) });
 }
 
 export interface PublishOutcome {
@@ -145,6 +157,8 @@ export interface PublishInput {
   photos: readonly PhotoRecord[];
   /** The case's team case id; the same as `team.id`. */
   teamCaseId: string;
+  /** The words of the diagnosis points (`lead/pointWords.ts`), when the case has photo links. */
+  pointWords?: PointWords;
 }
 
 export interface PublishDeps {
@@ -211,7 +225,7 @@ async function publishNow(deps: PublishDeps, input: PublishInput): Promise<Publi
   const { api, now } = deps;
   const images = deps.images ?? realImageTools;
   const { c, sp, team, cryptoKey: key } = input;
-  const plan = planPhotos(c, sp, input.photos, input.lastManifest, input.blobs, team.key);
+  const plan = planPhotos(c, sp, input.photos, input.lastManifest, input.blobs, team.key, input.pointWords);
 
   // A picture that is only a small preview on this device (restored from Google Drive) is completed first: its thumbnail is never uploaded as the picture.
   const ensure =
@@ -249,7 +263,7 @@ async function publishNow(deps: PublishDeps, input: PublishInput): Promise<Publi
     inputs.push({ localId: p.id, blobId, w: sealed.w, h: sealed.h, category: p.category, cover: p.cover, thumb: await thumbFor(p, images), sig: signatureOf(p) });
   }
 
-  const make = (withThumbs: boolean) => toSharedBody(c, sp, withThumbs ? inputs : inputs.map((i) => ({ ...i, thumb: '' })), { showPatient: team.showPatient, foldedSeq: input.foldedSeq, caseUpdatedAt: c.updatedAt, salt: team.key });
+  const make = (withThumbs: boolean) => toSharedBody(c, sp, withThumbs ? inputs : inputs.map((i) => ({ ...i, thumb: '' })), { showPatient: team.showPatient, foldedSeq: input.foldedSeq, caseUpdatedAt: c.updatedAt, salt: team.key, ...(input.pointWords ? { pointWords: input.pointWords } : {}) });
   let body = make(true);
   let sealedBody = await sealJson(body, key);
   if (sealedBody.length > TEAM_BODY_MAX_BYTES) {

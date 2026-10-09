@@ -9,6 +9,9 @@ import { slotKey } from '@/features/templates/identity';
 import { Card, cx } from '@/ui/primitives';
 import { waitingChartBatches } from '../charts/overlay';
 import type { ChartSide } from '../charts/types';
+import { FindingPhotos } from '../page/FindingPhotos';
+import type { FindingPhotoLookup } from '../page/findingLookup';
+import type { StageActions } from '../page/ctx';
 import { splitPlanValue } from './planValue';
 import type { ChartsCtx } from './teamCharts';
 import { hasFindingsChart, hasPlanChart } from './toothData';
@@ -158,8 +161,14 @@ function useToolViews(body: CaseRecord, sp: Specialty, lang: 'en' | 'ar'): ToolV
   }, [ready, body, sp.widgets, lang]);
 }
 
-/** Key findings: what the lead marked as the important few, flagged ones first as he wrote them. Nothing when there are none. */
-export function FindingsRead({ body }: { body: CaseRecord }) {
+/** The pictures linked to the findings (read-only) and what a tap on one does. Without it a finding shows its words only. */
+export interface FindingPhotosProps {
+  lookup: FindingPhotoLookup;
+  actions: Pick<StageActions, 'openPhoto' | 'waitingNote'>;
+}
+
+/** Key findings: what the lead marked as the important few, flagged ones first as he wrote them, each with the pictures linked to it. Nothing when there are none. */
+export function FindingsRead({ body, photos }: { body: CaseRecord; photos?: FindingPhotosProps }) {
   const { t } = useTranslation();
   const findings = body.findings.filter((f) => f.text.trim());
   if (findings.length === 0) return null;
@@ -174,7 +183,10 @@ export function FindingsRead({ body }: { body: CaseRecord }) {
                 {t('team.view.important')}
               </span>
             )}
-            <span className="min-w-0 break-words">{f.text}</span>
+            <div className="min-w-0">
+              <span className="break-words">{f.text}</span>
+              {photos && <FindingPhotos text={f.text} photos={photos.lookup.of(f.text)} actions={photos.actions} />}
+            </div>
           </li>
         ))}
       </ul>
@@ -182,8 +194,8 @@ export function FindingsRead({ body }: { body: CaseRecord }) {
   );
 }
 
-/** The problem list in the columns of the lead's specialty. Nothing when it is empty. */
-export function ProblemListRead({ body, sp }: { body: CaseRecord; sp: Specialty }) {
+/** The problem list in the columns of the lead's specialty, each chip with the pictures linked to it. Nothing when it is empty. */
+export function ProblemListRead({ body, sp, photos }: { body: CaseRecord; sp: Specialty; photos?: FindingPhotosProps }) {
   const columns = sp.problem.map((col, i) => ({ label: col.label, tags: body.problem?.[slotKey(col, i)] ?? [] })).filter((c) => c.tags.length > 0);
   if (columns.length === 0) return null;
   return (
@@ -192,12 +204,22 @@ export function ProblemListRead({ body, sp }: { body: CaseRecord; sp: Specialty 
         {columns.map((c) => (
           <div key={c.label}>
             <h3 className="mb-1.5 text-[12.5px] font-semibold text-ink-3">{c.label}</h3>
-            <ul className="flex flex-wrap gap-1.5">
-              {c.tags.map((tag, i) => (
-                <li key={i} className={cx('rounded-full px-2.5 py-1 text-[13px]', tag.hl ? 'bg-hl text-hl-text' : 'bg-surface-2 text-ink-2')}>
-                  {tag.text}
-                </li>
-              ))}
+            <ul className="flex flex-wrap items-start gap-1.5">
+              {c.tags.map((tag, i) => {
+                const pics = photos?.lookup.of(tag.text) ?? [];
+                const chip = cx('rounded-full px-2.5 py-1 text-[13px]', tag.hl ? 'bg-hl text-hl-text' : 'bg-surface-2 text-ink-2');
+                // A chip with pictures keeps its pill and carries the pictures under it; one without is exactly the pill it always was.
+                return pics.length === 0 || !photos ? (
+                  <li key={i} className={chip}>
+                    {tag.text}
+                  </li>
+                ) : (
+                  <li key={i} className="max-w-full">
+                    <span className={cx('inline-block max-w-full break-words', chip)}>{tag.text}</span>
+                    <FindingPhotos text={tag.text} photos={pics} actions={photos.actions} />
+                  </li>
+                );
+              })}
             </ul>
           </div>
         ))}

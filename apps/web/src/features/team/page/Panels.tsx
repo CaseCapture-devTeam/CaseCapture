@@ -6,6 +6,7 @@ import { Card } from '@/ui/primitives';
 import type { SharedPhoto } from '../store';
 import { PhotoTile, layoutPhotos } from '../view/photos';
 import type { PageData } from './ctx';
+import { findingGroups, findingPhotoLookup } from './findingLookup';
 
 /** All the pictures of the case in one grid (what the photo bar's "All" opens): a bottom sheet on a phone, a dialog on a bigger screen. The lightbox opens on top of it. */
 export function PhotosDialog({ data, open, onOpenChange }: { data: PageData; open: boolean; onOpenChange: (o: boolean) => void }) {
@@ -17,11 +18,23 @@ export function PhotosDialog({ data, open, onOpenChange }: { data: PageData; ope
   );
 }
 
-/** The case's own pictures (before and after, then by category), and below them the pictures colleagues added to the stages, grouped by stage. */
+/**
+ * The case's own pictures (before and after, then by category), then the pictures linked to a finding (grouped by finding), and the pictures colleagues added to the stages
+ * (grouped by stage). A picture linked to a finding leaves its category group and sits under that finding (under each finding it is linked to), the way a picture on a stage
+ * sits under its stage; the before / after pair always stays in the pair. A diagnosis picture with no link stays in "Diagnosis photos".
+ */
 export function PhotosPanel({ data }: { data: PageData }) {
   const { t } = useTranslation();
   const { c, view, actions } = data;
-  const layout = useMemo(() => layoutPhotos(c.photos, c.body, c.specialty), [c.photos, c.body, c.specialty]);
+  const byFinding = useMemo(() => findingGroups(c.body, c.specialty, findingPhotoLookup(c.pointPhotos, c.photos)), [c.body, c.specialty, c.pointPhotos, c.photos]);
+  const layout = useMemo(() => {
+    const base = layoutPhotos(c.photos, c.body, c.specialty);
+    const linked = new Set(byFinding.flatMap((g) => g.photos.map((p) => p.id)));
+    if (linked.size === 0) return base;
+    return { ...base, groups: base.groups.map((g) => ({ ...g, items: g.items.filter((p) => !linked.has(p.id)) })).filter((g) => g.items.length > 0) };
+  }, [c.photos, c.body, c.specialty, byFinding]);
+  /** The built-in "Diagnosis photos" bucket is named in the viewer's language (the lead's own categories carry his words). */
+  const nameOf = (g: { id: string; label: string }) => (g.id === 'diagnosis' ? t('team.page.photos.diagnosis') : g.label);
   const shown = useMemo(() => [...(layout.pair ? [layout.pair.before, layout.pair.after].filter((x): x is SharedPhoto => !!x) : []), ...layout.groups.flatMap((g) => g.items)], [layout]);
   const byStage = useMemo(
     () =>
@@ -38,7 +51,7 @@ export function PhotosPanel({ data }: { data: PageData }) {
         <h2 id="team-photos" className="sr-only">
           {t('team.view.photosTitle')}
         </h2>
-        {shown.length === 0 && <p className="text-[13.5px] text-ink-3">{t('team.view.photosNone')}</p>}
+        {shown.length === 0 && byFinding.length === 0 && <p className="text-[13.5px] text-ink-3">{t('team.view.photosNone')}</p>}
         {layout.pair && (
           <div>
             <h3 className="mb-1.5 text-[12.5px] font-semibold text-ink-3">{t('team.view.beforeAfter')}</h3>
@@ -59,13 +72,13 @@ export function PhotosPanel({ data }: { data: PageData }) {
         )}
         {layout.groups.map((g) => (
           <div key={g.id} data-photo-group={g.id}>
-            <h3 className="mb-1.5 text-[12.5px] font-semibold text-ink-3">{g.label || t('team.view.photosTitle')}</h3>
+            <h3 className="mb-1.5 text-[12.5px] font-semibold text-ink-3">{nameOf(g) || t('team.view.photosTitle')}</h3>
             <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-5">
               {g.items.map((p) => (
                 <PhotoTile
                   key={p.id}
                   photo={p}
-                  label={t('team.view.photoLabel', { what: g.label || t('team.view.photosTitle'), n: shown.indexOf(p) + 1, total: shown.length })}
+                  label={t('team.view.photoLabel', { what: nameOf(g) || t('team.view.photosTitle'), n: shown.indexOf(p) + 1, total: shown.length })}
                   note={actions.waitingNote(p)}
                   onOpen={() => open(p)}
                 />
@@ -74,6 +87,30 @@ export function PhotosPanel({ data }: { data: PageData }) {
           </div>
         ))}
       </Card>
+
+      {byFinding.length > 0 && (
+        <Card as="section" aria-labelledby="team-finding-photos" className="flex flex-col gap-4 p-4 sm:p-5" data-testid="finding-photos-section">
+          <h2 id="team-finding-photos" className="text-[15px] font-bold text-ink">
+            {t('team.page.photos.byFinding')}
+          </h2>
+          {byFinding.map((g) => (
+            <div key={g.text} data-photo-finding>
+              <h3 className="mb-1.5 break-words text-[12.5px] font-semibold text-ink-3">{g.text}</h3>
+              <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-5">
+                {g.photos.map((p, i) => (
+                  <PhotoTile
+                    key={p.id}
+                    photo={p}
+                    label={t('team.view.photoLabel', { what: g.text, n: i + 1, total: g.photos.length })}
+                    note={actions.waitingNote(p)}
+                    onOpen={() => actions.openPhoto(g.photos, i, g.text)}
+                  />
+                ))}
+              </ul>
+            </div>
+          ))}
+        </Card>
+      )}
 
       {byStage.length > 0 && (
         <Card as="section" aria-labelledby="team-stage-photos" className="flex flex-col gap-4 p-4 sm:p-5" data-testid="stage-photos-section">

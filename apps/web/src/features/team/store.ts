@@ -9,7 +9,7 @@
 
 import type { TeamEmailInviteDto, TeamMySuggestion, TeamSuggestionDto } from '@casecapture/shared';
 import { getSpecialty } from '@/app/stores';
-import type { CaseRecord } from '@/domain/types';
+import type { CaseRecord, PointPhotos } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { db } from '@/storage/db';
 import { isThumbUrl } from './body';
@@ -57,6 +57,8 @@ export interface SharedCase {
   specialty: Specialty;
   /** The pictures of the case (empty when none were shared). */
   photos: SharedPhoto[];
+  /** The photos of the diagnosis points: `c:<words>` of a key finding or problem chip to the ids of `photos` on it (read-only: nobody but the lead links photos). Absent = none. */
+  pointPhotos?: PointPhotos;
   /** The team as the store knows it (joins and removals written in the journals are applied by `teamView`). */
   members: TeamMember[];
   /** One list per member. */

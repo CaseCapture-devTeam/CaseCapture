@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Stethoscope } from 'lucide-react';
 import { cx } from '@/ui/primitives';
@@ -5,6 +6,7 @@ import { CHART_TOOLS, ChartSection, FindingsRead, PatientBlock, ProblemListRead,
 import { ChapterEmpty, ChapterTop } from './Chain';
 import type { PageData } from './ctx';
 import { useChartsCtx } from './chartsCtx';
+import { findingPhotoLookup } from './findingLookup';
 
 /**
  * Diagnose, the first chapter: what was found. The patient's details (when the lead shares them), then the records on the left (the findings tooth chart, which a colleague
@@ -16,6 +18,9 @@ export function DiagnosePanel({ data }: { data: PageData }) {
   const { c, lang } = data;
   const team = useChartsCtx(data);
   const body = c.body;
+  // The pictures linked to the findings (read-only for every role: only the lead links pictures, on his own device).
+  const lookup = useMemo(() => findingPhotoLookup(c.pointPhotos, c.photos), [c.pointPhotos, c.photos]);
+  const photos = { lookup, actions: data.actions };
 
   const chart = showsChart(body, 'findings', team);
   const otherTools = Object.keys(body.widgets ?? {}).some((id) => !CHART_TOOLS.has(id));
@@ -40,8 +45,8 @@ export function DiagnosePanel({ data }: { data: PageData }) {
           )}
           {diagnosis && (
             <div data-diagnosis-column className={cx('flex min-w-0 flex-col gap-5', both && 'xl:sticky xl:top-20 xl:max-h-[calc(100dvh-7rem)] xl:overflow-y-auto xl:overscroll-contain xl:rounded-2xl')}>
-              <FindingsRead body={body} />
-              <ProblemListRead body={body} sp={c.specialty} />
+              <FindingsRead body={body} photos={photos} />
+              <ProblemListRead body={body} sp={c.specialty} photos={photos} />
             </div>
           )}
         </div>

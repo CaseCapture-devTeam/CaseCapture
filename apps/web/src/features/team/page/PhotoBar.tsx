@@ -20,12 +20,12 @@ interface Entry {
  * The case's pictures in the order the bar shows them: the before / after pair, then the lead's categories, then the pictures on the stages (stage by stage, before
  * during and after). The same pictures as the full grid ("All"); nothing is loaded here, the small preview is part of the shared copy.
  */
-export function photoBarEntries(c: Pick<PageData['c'], 'photos' | 'body' | 'specialty'>, stages: readonly StageView[], labels: { before: string; after: string }): Entry[] {
+export function photoBarEntries(c: Pick<PageData['c'], 'photos' | 'body' | 'specialty'>, stages: readonly StageView[], labels: { before: string; after: string; diagnosis?: string }): Entry[] {
   const layout = layoutPhotos(c.photos, c.body, c.specialty);
   const out: Entry[] = [];
   if (layout.pair?.before) out.push({ photo: layout.pair.before, what: labels.before });
   if (layout.pair?.after) out.push({ photo: layout.pair.after, what: labels.after });
-  for (const g of layout.groups) for (const p of g.items) out.push({ photo: p, what: g.label });
+  for (const g of layout.groups) for (const p of g.items) out.push({ photo: p, what: g.id === 'diagnosis' && labels.diagnosis ? labels.diagnosis : g.label });
   for (const s of stages) {
     const mine = c.photos.filter((p) => p.stageId === s.id).sort((a, b) => ROLE_ORDER[a.role ?? 'during'] - ROLE_ORDER[b.role ?? 'during']);
     for (const p of mine) out.push({ photo: p, what: s.title });
@@ -50,7 +50,7 @@ export function PhotoBar({ data, onAll }: { data: PageData; onAll: () => void })
   const { photos: casePhotos, body, specialty } = data.c;
   const stages = data.view.journey.stages;
   const entries = useMemo(
-    () => photoBarEntries({ photos: casePhotos, body, specialty }, stages, { before: t('team.view.before'), after: t('team.view.after') }),
+    () => photoBarEntries({ photos: casePhotos, body, specialty }, stages, { before: t('team.view.before'), after: t('team.view.after'), diagnosis: t('team.page.photos.diagnosis') }),
     [casePhotos, body, specialty, stages, t],
   );
   if (entries.length === 0) return null;
