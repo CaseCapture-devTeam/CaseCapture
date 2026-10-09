@@ -141,9 +141,9 @@ describe('moveStep: the stage of an open step', () => {
   };
 
   it('moves the open step (with its teeth and photos), clears the "check stage" mark and follows the record', () => {
-    let { c, from, to } = made();
-    expect(planOf(c)._steps!['implant@46']!.guess).toBe(true);
-    c = { ...c };
+    const { c: start, from, to } = made();
+    expect(planOf(start)._steps!['implant@46']!.guess).toBe(true);
+    const c = { ...start };
     writeJourney(c, setStepPhotos(c.journey, from.id, 'Implant: 46', [{ id: 'ph1', role: 'during' }]));
     const next = moveStep(c, sp, tree, { stageId: from.id, text: 'Implant: 46' }, to.id);
     expect(stages(next).find((s) => s.id === from.id)!.steps.map((x) => x.text)).not.toContain('Implant: 46');
