@@ -300,7 +300,7 @@ describe('Dashboard, box v3', () => {
       // The slogan stays the line right under the box; the chip comes after it.
       expect(hero.nextElementSibling!.textContent).toContain(i18n.t('dashboard.subtitle'));
       expect(hero.nextElementSibling!.nextElementSibling).toBe(chip);
-      // It opens the What's new sheet (the first button); the small close button (the second) dismisses it.
+      // The first button plays the new scenes; the small close button (the second) dismisses it.
       expect(chip.querySelectorAll('button')[0]!.textContent).toBe(i18n.t('howItWorks.whatsNew'));
       await act(async () => chip.querySelectorAll<HTMLButtonElement>('button')[1]!.click());
       expect(host!.querySelector('[data-testid="whats-new"]')).toBeNull();

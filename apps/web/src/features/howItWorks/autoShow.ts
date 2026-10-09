@@ -7,7 +7,6 @@ import { useAccountUsesDrive } from '@/features/drive/account';
 import { usePrefsSettled } from '@/features/prefs/sync';
 import { usePulse } from '@/features/pulse/store';
 import { useAnswerGrace } from '@/features/pulse/useAnswerGrace';
-import { markEntriesSeen } from '@/features/whatsNew/seen';
 import { SEEN_STORY_VERSION_KEY, SEEN_TEAM_SCENES_KEY, STORY_ANSWER_GRACE_MS, autoShowDecision, cleanVersion, markedSeen, teamSeenFrom } from './logic';
 import { currentStoryFlags } from './storyFlags';
 
@@ -74,9 +73,8 @@ export function useFirstRunStory(caseCount: number | null) {
     if (what === 'markSeen') markStorySeen();
     else if (what === 'show') {
       shownThisVisit = true;
-      // A brand-new dentist is about to see every scene, so the "What's new" chip is never for them (nor for the lines of the list: all of them are older than their first visit).
+      // A brand-new dentist is about to see every scene, so the "What's new" chip is never for them.
       void markWhatsNewSeen();
-      void markEntriesSeen();
       // A new dentist is shown Part 1 only ("Make a case"); its end card offers the next part, nothing continues by itself.
       nav('/how-it-works?part=1', { replace: true, state: { welcome: true } });
     }

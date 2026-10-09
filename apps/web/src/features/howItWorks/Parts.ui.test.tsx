@@ -2,8 +2,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-// The list on screen is the frozen copy (entries.fixture.ts), so a new line in the real list never breaks these tests.
-vi.mock('@/features/whatsNew/entries', async () => await import('@/features/whatsNew/entries.fixture'));
 import i18n from '@/i18n';
 import { usePrefsSettled } from '@/features/prefs/sync';
 import { usePulse } from '@/features/pulse/store';
@@ -66,10 +64,6 @@ const wait = (ms = 30) => act(async () => new Promise((r) => setTimeout(r, ms)))
 async function settle() {
   for (let i = 0; i < 6; i++) await wait();
 }
-/** The sheet leaves with a short animation: wait until it is really gone (at most about a second) before looking. */
-async function sheetGone() {
-  for (let i = 0; i < 40 && document.querySelector('[role="dialog"]'); i++) await wait();
-}
 /** Wait until the headline on screen is the expected one: the old text fades out first. */
 async function headline(text: string) {
   for (let i = 0; i < 60; i++) {
@@ -85,9 +79,6 @@ const pressed = () => [...host!.querySelectorAll('[data-testid="story-parts"] bu
 const ticks = () => [...host!.querySelectorAll('[data-testid="part-watched"]')].map((el) => el.closest('button')!.getAttribute('data-part'));
 const current = () => host!.querySelector('[aria-current="step"]')?.getAttribute('data-segment') ?? null;
 const segments = () => [...host!.querySelectorAll('[data-segment]')].map((s) => s.getAttribute('data-segment'));
-/** A button inside the What's new sheet (a dialog in a portal, outside the host). */
-const sheetButton = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent === label);
-
 async function mount(url: string, count: number | null = 0) {
   host = document.createElement('div');
   document.body.appendChild(host);
@@ -220,12 +211,10 @@ describe('a new dentist and the "What’s new" chip land inside the parts', () =
     expect(pressed()).toEqual(['1']);
   });
 
-  it('the chip opens the What’s new sheet, whose button plays what was added since the seen version (3: scenes 18 to 21 and 23 to 25), then the whole story', async () => {
+  it('the chip plays what was added since the seen version (3: scenes 18 to 21 and 23 to 25), then the whole story', async () => {
     await kvSet(SEEN_STORY_VERSION_KEY, 3);
     await mount('/', 2);
     click(host!.querySelector('[data-testid="whats-new"] button'));
-    await settle();
-    click(sheetButton('Watch the new scenes'));
     await settle();
     expect(host!.querySelector('[data-testid="where"]')!.textContent).toBe('/how-it-works?since=3');
     expect(host!.querySelector('[data-testid="story-news-tag"]')!.textContent).toBe('What’s new');
@@ -250,69 +239,21 @@ describe('a new dentist and the "What’s new" chip land inside the parts', () =
     await mount('/', 2);
     click(host!.querySelector('[data-testid="whats-new"] button'));
     await settle();
-    click(sheetButton('Watch the new scenes'));
-    await settle();
     expect(segments()).toEqual(expected);
   });
 });
 
-describe('the permanent "What’s new" door on the How it works page', () => {
-  const door = () => host!.querySelector<HTMLButtonElement>('[data-testid="whats-new-open"]');
-  const sheet = () => document.querySelector<HTMLElement>('[role="dialog"]');
-
-  it('a signed-in dentist has a quiet “What’s new” button that opens the sheet at any time, and Escape closes it', async () => {
+describe('the How it works page has no dated list any more', () => {
+  it('a signed-in dentist sees the three parts and no “What’s new” button or sheet; the playlist still plays from its address', async () => {
     await mount('/how-it-works');
-    expect(door()!.textContent).toBe('What’s new');
-    expect(door()!.getAttribute('aria-haspopup')).toBe('dialog');
-    expect(door()!.className).toContain('h-11');
-    expect(sheet()).toBeNull();
-    click(door());
-    await settle();
-    expect(sheet()!.querySelector('h2')!.textContent).toBe('What’s new');
-    expect(track.mock.calls).toEqual([['how_it_works_whats_new']]);
-    await act(async () => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
-    await sheetGone();
-    expect(sheet()).toBeNull();
-    // It does not touch the story that is playing.
-    expect(pressed()).toEqual(['1']);
-  });
-
-  it('is not there for a visitor who is signed out, nor in the clean recording loop', async () => {
-    useSession.setState({ status: 'signedOut', user: null });
-    await mount('/how-it-works');
-    expect(door()).toBeNull();
+    expect(host!.querySelector('[data-testid="whats-new-open"]')).toBeNull();
+    expect(host!.textContent).not.toContain('Every change you can notice');
+    expect(host!.querySelectorAll('[data-testid="story-parts"] button')).toHaveLength(3);
     act(() => root!.unmount());
     host!.remove();
-    useSession.setState({ status: 'signedIn', user: { id: 'u1', name: 'Dr A', email: 'a@x.com', role: 'dentist' } as never });
-    await mount('/how-it-works?loop=1');
-    expect(door()).toBeNull();
-  });
-
-  it('“Watch the new scenes” switches the player to the playlist on the spot (the page reads its address only once)', async () => {
-    await kvSet(SEEN_STORY_VERSION_KEY, 3);
-    await mount('/how-it-works?part=1');
-    click(door());
-    await settle();
-    click(sheetButton('Watch the new scenes'));
-    await settle();
-    expect(host!.querySelector('[data-testid="where"]')!.textContent).toBe('/how-it-works?part=1');
+    await mount('/how-it-works?since=3');
     expect(host!.querySelector('[data-testid="story-news-tag"]')!.textContent).toBe('What’s new');
     expect(segments()).toEqual(['23', '24', '18', '19', '20', '25', '21']);
-    expect(current()).toBe('23');
-    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(6);
-  });
-
-  it('a “Watch” link of a line opens that scene inside its part', async () => {
-    await mount('/how-it-works?part=1');
-    click(door());
-    await settle();
-    const links = [...sheet()!.querySelectorAll<HTMLAnchorElement>('a[data-testid="news-watch"]')];
-    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/how-it-works?scene=23', '/how-it-works?scene=25', '/how-it-works?scene=24']);
-    click(links[1]);
-    await sheetGone();
-    expect(sheet()).toBeNull();
-    expect(host!.querySelector('[data-testid="where"]')!.textContent).toBe('/how-it-works?part=1');
-    expect(pressed()).toEqual(['3']);
-    expect(current()).toBe('25');
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 });

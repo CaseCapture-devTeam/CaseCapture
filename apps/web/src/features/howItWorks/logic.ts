@@ -359,10 +359,10 @@ export function autoShowDecision(s: AutoShowInput): AutoShow {
 
 /**
  * Should the "What's new" chip show on Home? Only for a dentist who is already past the first-run story (`onboarded`), has worked with at least one case, and
- * has something new: scenes of the story they have not seen (`unseenScenes`, see `whatsNewScenes`) or lines of the "What's new" list they have not opened
- * (`unseenEntries`). Nothing shows until the dentist's settings and the two device notes have loaded (both counts are null while loading). A brand-new dentist never sees it.
+ * has scenes of the story they have not seen (`unseenScenes`, see `whatsNewScenes`). Nothing shows until the dentist's settings and the device notes have loaded
+ * (the count is null while loading). A brand-new dentist never sees it.
  */
-export function whatsNewDecision(s: { settingsLoaded: boolean; onboarded: boolean; caseCount: number | null; unseenScenes: number | null; unseenEntries: number | null }): boolean {
-  if (!s.settingsLoaded || s.caseCount === null || s.unseenScenes === null || s.unseenEntries === null) return false;
-  return s.onboarded && s.caseCount > 0 && (s.unseenScenes > 0 || s.unseenEntries > 0);
+export function whatsNewDecision(s: { settingsLoaded: boolean; onboarded: boolean; caseCount: number | null; unseenScenes: number | null }): boolean {
+  if (!s.settingsLoaded || s.caseCount === null || s.unseenScenes === null) return false;
+  return s.onboarded && s.caseCount > 0 && s.unseenScenes > 0;
 }

@@ -199,16 +199,14 @@ describe('the scenes each kind of dentist has (the owner’s Team cases switch)'
 });
 
 describe('the "What’s new" chip rule', () => {
-  const base = { settingsLoaded: true, onboarded: true, caseCount: 3, unseenScenes: 0 as number | null, unseenEntries: 0 as number | null };
+  const base = { settingsLoaded: true, onboarded: true, caseCount: 3, unseenScenes: 0 as number | null };
 
   it('remembers what was seen under two device-only keys', () => {
     expect(SEEN_STORY_VERSION_KEY).toBe('howItWorks.seenStoryVersion');
     expect(SEEN_TEAM_SCENES_KEY).toBe('howItWorks.seenTeamScenes');
   });
-  it('shows for a dentist past the first run, with a case, who has unseen scenes OR unseen lines of the list', () => {
+  it('shows for a dentist past the first run, with a case, who has unseen scenes', () => {
     expect(whatsNewDecision({ ...base, unseenScenes: 3 })).toBe(true);
-    expect(whatsNewDecision({ ...base, unseenEntries: 2 })).toBe(true);
-    expect(whatsNewDecision({ ...base, unseenScenes: 3, unseenEntries: 2 })).toBe(true);
   });
   it('is hidden when nothing is new', () => {
     expect(whatsNewDecision(base)).toBe(false);
@@ -220,10 +218,9 @@ describe('the "What’s new" chip rule', () => {
     expect(whatsNewDecision({ ...base, unseenScenes: 3, caseCount: 0 })).toBe(false);
     expect(whatsNewDecision({ ...base, unseenScenes: 3, caseCount: null })).toBe(false);
   });
-  it('waits for the settings and for both device notes to load (never flashes)', () => {
+  it('waits for the settings and for the device notes to load (never flashes)', () => {
     expect(whatsNewDecision({ ...base, unseenScenes: 3, settingsLoaded: false })).toBe(false);
-    expect(whatsNewDecision({ ...base, unseenScenes: null, unseenEntries: 2 })).toBe(false);
-    expect(whatsNewDecision({ ...base, unseenScenes: 3, unseenEntries: null })).toBe(false);
+    expect(whatsNewDecision({ ...base, unseenScenes: null })).toBe(false);
   });
 });
 
