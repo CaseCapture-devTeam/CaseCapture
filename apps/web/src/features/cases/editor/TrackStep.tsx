@@ -4,6 +4,7 @@ import { useGlobalFeatures } from '@/features/appconfig/store';
 import { ColumnsStep } from './ColumnsStep';
 import { ChapterHeader } from './CycleBar';
 import { JourneyStep } from './JourneyStep';
+import { MissingStepsNote } from './MissingSteps';
 
 // the mouth picture (the tooth chart drawing) is fetched when the chapter opens, not with the editor
 const ProgressInMouth = lazy(() => import('./ProgressInMouth'));
@@ -28,6 +29,7 @@ export function TrackStep() {
   return (
     <div className="flex flex-col gap-5">
       <ChapterHeader chapter="track" subtitle={t('cycle.trackSub')} />
+      <MissingStepsNote />
       {journeyOn ? (
         <div data-track-layout className="flex flex-col gap-5 xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] xl:items-start xl:gap-6">
           {/* what to tick comes first (on a phone it is what matters); from the xl width the mouth sits on the left of it */}

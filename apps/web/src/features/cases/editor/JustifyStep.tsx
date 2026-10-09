@@ -7,6 +7,7 @@ import { matchPlanRow } from '@/features/templates/identity';
 import { Button, Card, EmptyState, SectionTitle } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
 import { ChipInput, type ChipValue } from '@/ui/ChipInput';
+import { joinReasons, splitReasons } from '../justifyText';
 
 /** `embedded`: part of the Plan chapter ("Why this plan"): no page title; the fill button stands alone. */
 export function JustifyStep({ embedded = false }: { embedded?: boolean }) {
@@ -76,14 +77,7 @@ export function JustifyStep({ embedded = false }: { embedded?: boolean }) {
   );
 }
 
-/** Several reasons for one point are stored as one text joined by "; " (the slides and checks already read it as text). */
-const REASON_SEP = '; ';
-export const splitReasons = (text: string): string[] =>
-  text
-    .split(/\s*[;؛]\s*/)
-    .map((r) => r.trim())
-    .filter(Boolean);
-export const joinReasons = (reasons: readonly string[]): string => reasons.map((r) => r.trim()).filter(Boolean).join(REASON_SEP);
+export { joinReasons, splitReasons };
 
 function JustifyItem({ sp, label, value }: { sp: string; label: string; value: string }) {
   const { t } = useTranslation();

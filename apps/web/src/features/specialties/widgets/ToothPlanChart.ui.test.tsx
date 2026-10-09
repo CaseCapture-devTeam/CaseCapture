@@ -7,6 +7,7 @@ import { blankCase } from '@/features/cases/repo';
 import { justifyKey } from '@/domain/types';
 import { db, deleteUserDb, kvDelete, kvSet, openUserDb } from '@/storage/db';
 import { ConfirmHost, ToastHost } from '@/ui/overlays';
+import { setCycle } from '@/test/cycleSwitch';
 import { ToothPlanChart } from './ToothPlanChart';
 import { cycleMark, setStepTeeth } from '@/features/cases/journey';
 import { parseToothPlan, type ToothPlanData } from './teeth/planModel';
@@ -63,6 +64,7 @@ beforeAll(async () => {
 });
 afterAll(() => deleteUserDb('tooth-plan-test'));
 beforeEach(async () => {
+  setCycle(false); // the earlier ten steps: the chart offers its plan chips as a strip (the connected flow writes them by itself, see ToothPlanChart.decide.ui.test.tsx)
   setMedia(wide);
   await i18n.changeLanguage('en');
   await kvSet('pref.toothNumbering', 'FDI');
@@ -72,6 +74,7 @@ beforeEach(async () => {
   resetUsageCache();
 });
 afterEach(async () => {
+  setCycle(null);
   unmount();
   await useEditor.getState().flush();
   useEditor.setState({ c: null, past: [], future: [] });

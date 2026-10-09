@@ -4,8 +4,9 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n, { applyDir } from '@/i18n';
 import { useEditor } from '@/app/stores';
+import { justifyKey } from '@/domain/types';
 import { closeUserDb, openUserDb } from '@/storage/db';
-import { chartOf, current, findingTexts, openCase, planOf, problemTexts, setCycle, writeTool } from '../cycle/cycle.testkit';
+import { chartOf, current, findingTexts, openCase, planOf, problemTexts, resetPlanFold, setCycle, writeTool } from '../cycle/cycle.testkit';
 import { CycleBar, type Chapter } from './CycleBar';
 import { DiagnoseStep } from './DiagnoseStep';
 import { PlanChapter } from './PlanChapter';
@@ -26,6 +27,7 @@ beforeAll(() => {
 });
 beforeEach(async () => {
   setCycle(true);
+  resetPlanFold();
   await i18n.changeLanguage('en');
   await openUserDb('chapters-test');
   Element.prototype.scrollTo = vi.fn() as unknown as typeof Element.prototype.scrollTo;
@@ -269,7 +271,7 @@ describe('the Plan chapter', () => {
     expect(planned.getAttribute('data-status')).toBe('planned');
     expect(planned.textContent).toContain('Root canal');
     expect(planned.textContent).toContain('Crown');
-    expect(planned.textContent).toContain('No steps yet');
+    expect(planned.textContent).toContain('No step yet'); // planned before steps were made by themselves: each treatment says so and can add its step
     expect(clean(planned.querySelector('[data-problem-teeth]')?.textContent)).toBe('16, 26');
     const open = row('Missing');
     expect(open.getAttribute('data-status')).toBe('none');
@@ -322,14 +324,15 @@ describe('the Plan chapter', () => {
     expect(text()).toContain('Nothing found yet.');
   });
 
-  it('keeps today\'s treatment plan below the list', async () => {
+  it('keeps the plan summary below the list, folded to one line', async () => {
     await mount(<PlanChapter />);
     const list = $('[data-problems-treatment]')!;
-    const plan = $$('h3').find((h) => h.textContent === 'Treatment plan')!;
+    const plan = $('[data-fold="summary"]')!;
+    expect(plan.textContent).toContain('Plan summary for the files');
     expect(list.compareDocumentPosition(plan) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('"Why this plan" is folded away while there are no reasons, opens on a tap, and is open when there are some', async () => {
+  it('"Why this plan" is folded to one line, opens on a tap, and stays closed (with its summary) when there are reasons', async () => {
     await mount(<PlanChapter />);
     const toggle = () => $<HTMLButtonElement>('[data-why-plan] button[aria-expanded]')!;
     expect(toggle().textContent).toContain('Why this plan');
@@ -339,12 +342,14 @@ describe('the Plan chapter', () => {
     expect($('[data-why-plan]')?.textContent).toContain('Fill in the treatment plan first');
     act(() => root?.unmount());
     host?.remove();
+    resetPlanFold();
     useEditor.getState().update((d) => {
       d.plan[0].values = ['Zirconia crown'];
-      d.justify[`${d.plan[0].label}::Zirconia crown`] = 'Aesthetics';
+      d.justify[justifyKey(d.plan[0].label, 'Zirconia crown')] = 'Aesthetics';
     });
     await mount(<PlanChapter />);
-    expect(toggle().getAttribute('aria-expanded')).toBe('true');
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
+    expect($('[data-why-plan] [data-fold-summary]')?.textContent).toBe('1 reason written');
   });
 
   it('is in Arabic too', async () => {

@@ -12,6 +12,7 @@ import { TOOTH_OPTION_ID_RE, rootOf, type ToothOptionLabels, type ToothOptionTre
 import type { CaseRecord, PlanRow } from '@/domain/types';
 import { justifyKey } from '@/domain/types';
 import { getSpecialty, useEditor } from '@/app/stores';
+import { ensureSteps, gainedTeeth } from '@/features/cases/planDecide';
 import { syncPlanSteps, writePlanStepCase } from '@/features/cases/planSteps';
 import type { Specialty } from '@/features/specialties/catalog';
 import { eqi, uid } from '@/lib/text';
@@ -105,6 +106,12 @@ export function placePlanChip(c: CaseRecord, sp: Specialty, s: Suggested): Place
 export interface PlanSyncContext {
   lang: Lang;
   system: NumberingSystem;
+  /**
+   * The connected flow, for the case editor's own chart (never a host): what the chart's treatments mean is written FOR the dentist in the same update, as plan lines and
+   * steps, and a line he deleted or reworded is remembered (`_lineOff`) so it is not written again. `lang` here is the language of the step texts (the app's), and
+   * `untitled` words a stage that has no name.
+   */
+  auto?: { lang: Lang; untitled?: (n: number) => string };
   /** The dentition the chart draws (groups of teeth are worded by it); when missing it is worked out from the case, as the chart does. */
   dentition?: Dentition;
   /** The option tree the chart reads (default: the built-in tree). */
@@ -117,7 +124,7 @@ export function chipDentition(d: Pick<CaseRecord, 'widgets' | 'specialty'>, plan
 }
 
 /** Where a chip's exact text sits in the plan (the first row that holds it). */
-function locate(plan: readonly PlanRow[], text: string): { row: PlanRow; at: number } | undefined {
+export function locate(plan: readonly PlanRow[], text: string): { row: PlanRow; at: number } | undefined {
   for (const row of plan) {
     const at = row.values.indexOf(text);
     if (at >= 0) return { row, at };
@@ -141,12 +148,14 @@ function moveRationale(d: Pick<CaseRecord, 'justify'>, label: string, from: stri
  */
 export function syncAppliedChips(d: CaseRecord, next: ToothPlanData, ctx: PlanSyncContext): ToothPlanData {
   const applied = { ...(next._applied ?? {}) };
+  const off = new Set(next._lineOff ?? []);
   const dentition = chipDentition(d, next, ctx);
   for (const [item, old] of Object.entries(applied)) {
     const text = planChipText(next, item, ctx.system, ctx.lang, ctx.tree, dentition);
     const at = locate(d.plan, old);
     if (!at) {
       delete applied[item]; // the dentist edited or removed it: hands off
+      if (ctx.auto && text) off.add(item); // ...and with the connected flow it is not written again while the treatment stays planned
       continue;
     }
     if (text === old) continue;
@@ -161,8 +170,48 @@ export function syncAppliedChips(d: CaseRecord, next: ToothPlanData, ctx: PlanSy
     moveRationale(d, row.label, old, text);
     applied[item] = text;
   }
+  const { _applied: _drop, _lineOff: _off, ...rest } = next;
+  // the memory of a line he made his own is kept only while its treatment is planned: planned again later, it is written again
+  const planned = ctx.auto ? new Set(summarizePlan(next, ctx.tree).map((s) => s.item)) : null;
+  const lineOff = ctx.auto ? [...off].filter((i) => planned!.has(i)) : [...off];
+  return { ...rest, ...(Object.keys(applied).length ? { _applied: applied } : {}), ...(lineOff.length ? { _lineOff: lineOff } : {}) };
+}
+
+/**
+ * The connected flow's "nothing to pick up": for every treatment that GAINED teeth in this change and whose line is neither written nor the dentist's own, write its plan
+ * line now (what the "Suggested for this case" chip would have added), remembered in `_applied` like a tapped chip. A treatment planned before this change and not touched keeps
+ * whatever lines it has. A line he typed with the same words is never doubled. Returns the chart with its memory updated. `d` is the editor's draft.
+ */
+export function writeNewLines(d: CaseRecord, sp: Specialty, before: ToothPlanData, next: ToothPlanData, ctx: PlanSyncContext): ToothPlanData {
+  const gained = new Set(gainedTeeth(before, next, ctx.tree ?? BUILTIN_TREE).map((g) => g.item));
+  if (!gained.size) return next;
+  const off = new Set(next._lineOff ?? []);
+  const applied = { ...(next._applied ?? {}) };
+  const dentition = chipDentition(d, next, ctx);
+  for (const s of planSuggestions(next, ctx.system, ctx.lang, d.specialty, ctx.tree, dentition)) {
+    const item = itemOf(s);
+    if (!item || !gained.has(item) || applied[item] || off.has(item)) continue;
+    const row = rowFor(d, sp, s, item, ctx, next);
+    if (row.values.some((v) => eqi(v, s.text))) continue; // typed by the dentist already: never doubled
+    row.values = [...row.values, s.text];
+    applied[item] = s.text;
+  }
   const { _applied: _drop, ...rest } = next;
   return { ...rest, ...(Object.keys(applied).length ? { _applied: applied } : {}) };
+}
+
+/** The plan row a chip goes into on the draft: the matching row of the case, else a row named after the item (made when there is none). */
+function rowFor(d: CaseRecord, sp: Specialty, s: Suggested, item: string, ctx: PlanSyncContext, data: ToothPlanData): PlanRow {
+  const p = placementOf(d, sp, s);
+  const found = p ? d.plan[p.index] : undefined;
+  if (found) return found;
+  const label = newRowName(item, ctx.lang, ctx.tree, data.labels);
+  let row = d.plan.find((r) => eqi(r.label, label));
+  if (!row) {
+    row = { id: uid(6), label, values: [] };
+    d.plan.push(row);
+  }
+  return row;
 }
 
 /** Drop dismissed suggestions that are no longer on offer (their teeth changed): a change of the teeth makes a chip new again. */
@@ -175,11 +224,20 @@ export const pruneDismissed = (plan: ToothPlanData, current: readonly Suggested[
 /** Write a changed chart into the case together with its plan chips, in ONE editor update (one Undo step). */
 export function commitPlanChart(next: ToothPlanData, ctx: PlanSyncContext & { specialtyId: string }, coalesce?: string) {
   useEditor.getState().update((d) => {
-    const synced = syncAppliedChips(d, next, ctx);
+    const before = parseToothPlan(d.widgets?.[STORE_KEY], ctx.tree);
+    const sp = getSpecialty(d.specialty);
+    const kept = syncAppliedChips(d, next, ctx);
+    const synced = ctx.auto ? writeNewLines(d, sp, before, kept, ctx) : kept;
     const dentition = chipDentition(d, synced, ctx);
     const pruned = pruneDismissed(synced, planSuggestions(synced, ctx.system, ctx.lang, ctx.specialtyId, ctx.tree, dentition), legacyIds(synced, ctx.system, ctx.lang, ctx.specialtyId, ctx.tree, dentition));
     d.widgets = { ...(d.widgets ?? {}), [STORE_KEY]: pruned };
-    writePlanStepCase(d, syncPlanSteps(d, getSpecialty(d.specialty), ctx.tree, { system: ctx.system })); // steps added from the plan follow the teeth
+    writePlanStepCase(d, syncPlanSteps(d, sp, ctx.tree, { system: ctx.system })); // steps added from the plan follow the teeth
+    // the connected flow: every treatment that gained teeth has its step at once (one Undo takes the treatment, its line and its step back together)
+    if (ctx.auto) {
+      const tree = ctx.tree ?? BUILTIN_TREE;
+      const gained = gainedTeeth(before, parseToothPlan(d.widgets?.[STORE_KEY], tree), tree);
+      writePlanStepCase(d, ensureSteps(d, sp, tree, gained, { lang: ctx.auto.lang, system: ctx.system, specialtyOf: getSpecialty, ...(ctx.auto.untitled ? { untitled: ctx.auto.untitled } : {}) }));
+    }
   }, coalesce ? `widget.${STORE_KEY}.${coalesce}` : undefined);
 }
 
@@ -209,7 +267,10 @@ export function applyPlanChip(s: Suggested, sp: Specialty, ctx: PlanSyncContext)
       at.row.values = at.row.values.map((v, i) => (i === at.at ? s.text : v));
       moveRationale(d, at.row.label, old!, s.text);
     } else row.values = [...row.values, s.text];
-    d.widgets = { ...(d.widgets ?? {}), [STORE_KEY]: { ...synced, _applied: { ...(synced._applied ?? {}), [item]: s.text } } };
+    // a line he asks for himself is the app's to keep in step again
+    const { _lineOff: off, ...kept } = synced;
+    const lineOff = (off ?? []).filter((i) => i !== item);
+    d.widgets = { ...(d.widgets ?? {}), [STORE_KEY]: { ...kept, _applied: { ...(synced._applied ?? {}), [item]: s.text }, ...(lineOff.length ? { _lineOff: lineOff } : {}) } };
     added = true;
   });
   return added;

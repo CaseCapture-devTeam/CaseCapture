@@ -13,6 +13,10 @@ import { pick, type Lang } from '../schema';
  * `keep`: the box of the editor's pop-up. The row of this chart (Found on the findings chart, Planned on the planning chart) is always there, quietly saying
  * that nothing is recorded yet, and the planning chart's state has a row of its own that is always there too, so a tap that adds the first option changes
  * words and never the number of rows (nothing under the finger moves).
+ *
+ * `oneLineSteps` (the planning chart of the connected flow, where choosing a treatment makes its step at once): the steps are ONE quiet line that is always there
+ * ("Steps: none yet", then the count and the names, cut short on one line), so the step a tap makes never adds height above the choices. The step and its stage are
+ * told in the block under the choices.
  */
 export function ToothStoryView({
   entry,
@@ -21,6 +25,7 @@ export function ToothStoryView({
   showStage = false,
   className,
   waiting,
+  oneLineSteps = false,
 }: {
   entry: ToothJourneyEntry;
   lang: Lang;
@@ -32,6 +37,7 @@ export function ToothStoryView({
    * the finger.
    */
   waiting?: { title: string; none: string; text?: string };
+  oneLineSteps?: boolean;
 }) {
   const { t } = useTranslation();
   const fdi = entry.fdi;
@@ -68,7 +74,21 @@ export function ToothStoryView({
           </span>
         </p>
       )}
-      {entry.steps.length > 0 && (
+      {oneLineSteps && (
+        <p className={row} data-story-steps-line>
+          <ListChecks className={mark} aria-hidden />
+          <span className="min-w-0 flex-1 truncate" title={entry.steps.map((s) => s.stepText).join(', ')}>
+            {entry.steps.length ? (
+              <>
+                <span className="font-semibold">{t('widgets.teeth.story.steps', { done, total: entry.steps.length })}</span> · {entry.steps.map((s) => s.stepText).join(', ')}
+              </>
+            ) : (
+              <span className="text-ink-3">{t('cycle.decide.storyNoSteps')}</span>
+            )}
+          </span>
+        </p>
+      )}
+      {!oneLineSteps && entry.steps.length > 0 && (
         <div className={row}>
           <ListChecks className={mark} aria-hidden />
           <div className="min-w-0">

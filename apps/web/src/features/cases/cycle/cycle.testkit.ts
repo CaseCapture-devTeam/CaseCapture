@@ -4,6 +4,7 @@ import type { CaseRecord } from '@/domain/types';
 import { blankCase } from '@/features/cases/repo';
 import { writeToolOnDraft } from './sync';
 import { useKeyTaught } from './keyTaught';
+import { FOLD_KEY, usePlanFold } from './planFold';
 
 /** A tooth chart from `{ '16': ['caries.deep'], ... }`. */
 export const chartOf = (teeth: Record<string, string[]>, extra: Record<string, unknown> = {}) => ({
@@ -40,5 +41,15 @@ export function writeTool(toolId: string, data: unknown, cycle = true, coalesce?
 export const problemTexts = (c: CaseRecord): Record<string, string[]> =>
   Object.fromEntries(Object.entries(c.problem).filter(([, v]) => v.length).map(([slot, v]) => [slot, v.map((t) => t.text)]));
 export const findingTexts = (c: CaseRecord): string[] => c.findings.map((f) => f.text);
+
+/** The Plan page's three folded sections start closed again (what a dentist left open is kept on the device, which the next test must not inherit). */
+export function resetPlanFold(): void {
+  try {
+    localStorage.removeItem(FOLD_KEY);
+  } catch {
+    /* no storage in this environment */
+  }
+  usePlanFold.setState({ saved: {}, forced: {} });
+}
 
 export { setCycle } from '@/test/cycleSwitch';

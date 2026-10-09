@@ -65,6 +65,13 @@ export interface ChartPanelProps {
   system?: NumberingSystem;
   /** Outside the case editor (the team page): where the story comes from, and no by-hand correction (see `host.ts`). */
   host?: ChartHost;
+  /**
+   * Planning chart in the case editor with the connected flow on: what the chosen treatment became (plan line, step and its stage, the optional reason), drawn under the choices
+   * in a place that is always there. See cases/cycle/DecideBlock.tsx.
+   */
+  decide?: ReactNode;
+  /** The footer's "Next problem" button (the chart works out which problem it is). Missing: no button. */
+  nextProblem?: { label: string; onGo: (keyboard: boolean) => void };
 }
 
 /** The story of one tooth in the open case: found, planned, the steps about it and its state. Nothing without an open case or for a tooth with no story. */
@@ -75,7 +82,7 @@ function useToothEntry(fdi: string, tree: ToothOptionTree): ToothJourneyEntry | 
 }
 
 /** A tooth with no story yet still gets its (quiet, empty) box, so the first option the dentist taps changes words and never adds a box. */
-function ToothStory({ fdi, tree, lang, kind, host }: { fdi: string; tree: ToothOptionTree; lang: Lang; kind: ChartPanelProps['kind']; host?: ChartHost }) {
+function ToothStory({ fdi, tree, lang, kind, host, oneLineSteps }: { fdi: string; tree: ToothOptionTree; lang: Lang; kind: ChartPanelProps['kind']; host?: ChartHost; oneLineSteps?: boolean }) {
   const entry = useToothEntry(fdi, tree);
   const open = useEditor((s) => !!s.c);
   const empty = { fdi, findings: [], plan: [], steps: [], state: 'none' as const, auto: 'none' as const };
@@ -83,7 +90,7 @@ function ToothStory({ fdi, tree, lang, kind, host }: { fdi: string; tree: ToothO
   const shown = host ? (host.story?.(fdi) ?? empty) : (entry ?? (open ? empty : null));
   const w = host?.waiting?.[fdi];
   const waiting = host?.words ? { title: host.words.waitingTitle, none: host.words.waitingNone, ...(w ? { text: w.line } : {}) } : undefined;
-  return shown ? <ToothStoryView entry={shown} lang={lang} keep={kind === 'plan' ? 'plan' : 'found'} {...(waiting ? { waiting } : {})} /> : null;
+  return shown ? <ToothStoryView entry={shown} lang={lang} keep={kind === 'plan' ? 'plan' : 'found'} {...(waiting ? { waiting } : {})} {...(oneLineSteps ? { oneLineSteps } : {})} /> : null;
 }
 
 /** The heading of the pop-up: one tooth by number and name, a group (Full mouth, an arch, a quarter) by its name, or the numbers of several teeth. */
@@ -100,7 +107,7 @@ export function usePanelHeading(teeth: readonly string[], group: ToothGroup | nu
   );
 }
 
-export function ChartPanel({ kind, teeth, lang, tree, picker, suggestions, last, held, onToggle, note, canClear, onClear, system = 'FDI', host, labelledBy }: ChartPanelProps & { labelledBy?: string }) {
+export function ChartPanel({ kind, teeth, lang, tree, picker, suggestions, last, held, onToggle, note, canClear, onClear, system = 'FDI', host, decide, labelledBy }: ChartPanelProps & { labelledBy?: string }) {
   const { t } = useTranslation();
   const ns = kind === 'plan' ? 'toothPlan' : 'widgets.teeth';
   const one = teeth.length === 1 ? teeth[0]! : null;
@@ -130,7 +137,7 @@ export function ChartPanel({ kind, teeth, lang, tree, picker, suggestions, last,
   if (!teeth.length) return null;
   return (
     <div role="region" aria-labelledby={labelledBy} data-chart-panel className="flex flex-col gap-3">
-      {one && <ToothStory fdi={one} tree={tree} lang={lang} kind={kind} host={host} />}
+      {one && <ToothStory fdi={one} tree={tree} lang={lang} kind={kind} host={host} oneLineSteps={!!decide} />}
       {/* The findings chart in the case editor: a camera for each finding the teeth hold (never on the planning chart or the team page). */}
       {kind === 'findings' && !host && <ToothPhotos teeth={teeth} held={held} nodes={picker.nodes} labels={picker.labels} lang={lang} />}
       {repeat && (
@@ -166,6 +173,7 @@ export function ChartPanel({ kind, teeth, lang, tree, picker, suggestions, last,
         note={note && { ...note, label: t(`${ns}.note`), placeholder: t(`${ns}.notePh`) }}
         noteAsk={noteAsk}
       />
+      {decide}
       <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
         {byHand.length > 0 && (
           <Button variant="ghost" size="sm" data-undo-by-hand="" onClick={undoByHand} className="me-auto text-ink-3 pointer-coarse:min-h-11">

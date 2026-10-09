@@ -463,6 +463,31 @@ export function carryRename(j: CaseJourney | undefined, stageId: string, oldText
 }
 
 /**
+ * A step moved to another stage (its wording may change when the new stage already has a step of that wording): its photos and teeth go with it. Only an open step is
+ * ever moved, so there is no status to carry. If the new key already holds photos or teeth, the moved step's are added after them.
+ */
+export function moveStepMarks(j: CaseJourney | undefined, fromStage: string, fromText: string, toStage: string, toText: string): CaseJourney {
+  const d = draft(j);
+  const from = markKey(fromStage, fromText);
+  const to = markKey(toStage, toText);
+  if (from === to) return d;
+  if (d.photos?.[from]) {
+    const photos = { ...d.photos };
+    const merged = [...(photos[to] ?? []), ...photos[from]!].slice(0, STEP_PHOTOS_MAX);
+    delete photos[from];
+    photos[to] = merged;
+    d.photos = photos;
+  }
+  if (d.teeth?.[from]) {
+    const teeth = { ...d.teeth };
+    teeth[to] = cleanTeeth([...(teeth[to] ?? []), ...teeth[from]!]);
+    delete teeth[from];
+    d.teeth = teeth;
+  }
+  return d;
+}
+
+/**
  * When a stage's chips changed from `prev` to `next` and exactly one chip was replaced by another, that is a rename (the new chip
  * takes over the old one's status). Anything else (a chip added, removed, or the order changed) is not.
  */

@@ -6,6 +6,7 @@ import { deleteUserDb, openUserDb } from '@/storage/db';
 import { preloadEditors } from '@/features/specialties/widgets/editors';
 import type { ClinicalConfig } from '@/features/specialties/widgets/clinicalConfig';
 import { $, $$, button, click, flush, mount, setupDom, unmount } from '@/features/specialties/widgets/ui.testkit';
+import { setCycle } from '@/test/cycleSwitch';
 import { PlanStep } from './PlanStep';
 
 const PLAN = { formatVersion: 1, teeth: { '18': { plan: ['extraction'] }, '28': { plan: ['extraction'] } } };
@@ -30,9 +31,11 @@ beforeAll(async () => {
 }, 120_000); // cold-loading a form can take a while under load
 afterAll(() => deleteUserDb('plan-step-chart-test'));
 beforeEach(async () => {
+  setCycle(false); // the earlier ten steps: the step hosts the chart and its plan chips are offered as a strip
   await i18n.changeLanguage('en');
 });
 afterEach(async () => {
+  setCycle(null);
   unmount();
   useSpecialties.setState({ custom: [] });
   await useEditor.getState().flush();
