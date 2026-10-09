@@ -154,9 +154,9 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
         return;
       }
       if (!hasPlanData(plan) && hasPlanData(next)) void trackClinicalWidget(c, 'teethPlan');
-      commitPlanChart(next, { lang: caseLang, system, specialtyId: specialty, tree }, coalesce);
+      commitPlanChart(next, { lang: caseLang, system, specialtyId: specialty, tree, dentition }, coalesce);
     },
-    [onChange, plan, caseLang, system, specialty, tree, host],
+    [onChange, plan, caseLang, system, specialty, tree, host, dentition],
   );
 
   // Where each tooth stands in the treatment (finished / in progress), from the journey of the open case: drawn as a small mark on the tooth.
@@ -261,8 +261,8 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
     }
   };
 
-  const suggested = useMemo(() => planSuggestions(plan, system, caseLang, specialty, tree), [plan, system, caseLang, specialty, tree]);
-  const apply = useCallback((_p: unknown, s: (typeof suggested)[number], sp2: Parameters<typeof applyPlanChip>[1]) => applyPlanChip(s, sp2, { lang: caseLang, system, tree }), [caseLang, system, tree]);
+  const suggested = useMemo(() => planSuggestions(plan, system, caseLang, specialty, tree, dentition), [plan, system, caseLang, specialty, tree, dentition]);
+  const apply = useCallback((_p: unknown, s: (typeof suggested)[number], sp2: Parameters<typeof applyPlanChip>[1]) => applyPlanChip(s, sp2, { lang: caseLang, system, tree, dentition }), [caseLang, system, tree, dentition]);
 
   const scope = scopeOf(rows, sel.selected);
   const pickerSpec = useMemo<ChartPanelProps['picker']>(

@@ -7,7 +7,7 @@ import { parseToothChart, storedSystem } from '@/features/specialties/widgets/te
 import type { NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
 import { planChartContext } from '@/features/specialties/widgets/teeth/planContext';
 import { parseToothPlan, summarizePlan } from '@/features/specialties/widgets/teeth/planModel';
-import { planSuggestions, pruneDismissed, syncAppliedChips } from '@/features/specialties/widgets/teeth/planSuggest';
+import { chipDentition, legacyIds, planSuggestions, pruneDismissed, syncAppliedChips } from '@/features/specialties/widgets/teeth/planSuggest';
 import { applyToFindings, applyToPlan } from './apply';
 import { answerOf, recordAnswer, removePending } from './layer';
 import { CHART_WIDGET, type ChartEditCore, type ChartSide } from './types';
@@ -62,7 +62,8 @@ export function approveChartBatch(c: CaseRecord, batch: AnsweredBatch, ctx: Char
     const system = planChartContext(d.widgets, plan, ctx.system ?? 'FDI', 'permanent', tree).system;
     const sync = { lang: caseLang(d), system, tree };
     const synced = syncAppliedChips(d, plan, sync);
-    const pruned = pruneDismissed(synced, planSuggestions(synced, system, sync.lang, d.specialty, tree));
+    const dentition = chipDentition(d, synced, sync);
+    const pruned = pruneDismissed(synced, planSuggestions(synced, system, sync.lang, d.specialty, tree, dentition), legacyIds(synced, system, sync.lang, d.specialty, tree, dentition));
     d.widgets = { ...(d.widgets ?? {}), [CHART_WIDGET.plan]: pruned };
     writePlanStepCase(d, syncPlanSteps(d, ctx.sp, tree, { system }));
     d = addSteps(d, batch, ctx, tree, system);

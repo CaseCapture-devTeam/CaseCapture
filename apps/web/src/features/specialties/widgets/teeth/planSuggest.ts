@@ -18,7 +18,9 @@ import { eqi, uid } from '@/lib/text';
 import { pick, suggestionId, type Lang, type Suggested } from '../schema';
 import { placementOf, removeFromDraft, type Placement } from '../suggest';
 import { BUILTIN_TREE } from './builtinTree';
-import type { NumberingSystem } from './numbering';
+import type { Dentition, NumberingSystem } from './numbering';
+import { planChartContext } from './planContext';
+import { groupTextOf } from './toothGroups';
 import { namesOf } from './optionIds';
 import { treeFor } from './options.store';
 import { parseToothPlan, planTeethText, summarizePlan, type PlanItemId, type ToothPlanData } from './planModel';
@@ -47,20 +49,40 @@ export const PLAN_ROW_HINTS: Readonly<Record<string, Partial<Record<PlanItemId, 
 
 const caseLang = (c: Pick<CaseRecord, 'output'>): Lang => (c.output?.lang === 'ar' ? 'ar' : 'en');
 
-/** The chip of one option: "Extraction · surgical: 18, 28", the teeth numbered the way the chart shows them. `item` is the full option id. */
-export function planChipText(plan: ToothPlanData, item: string, system: NumberingSystem, lang: Lang, tree: ToothOptionTree = BUILTIN_TREE): string | undefined {
+/**
+ * The chip of one option: "Extraction · surgical: 18, 28", the teeth numbered the way the chart shows them. `item` is the full option id. With the chart's `dentition`, teeth
+ * that are exactly the full mouth, an arch or a quarter read as its words in the language of the chip: "Crown: full mouth" (see `toothGroups.ts`). Without it, always the numbers.
+ */
+export function planChipText(plan: ToothPlanData, item: string, system: NumberingSystem, lang: Lang, tree: ToothOptionTree = BUILTIN_TREE, dentition?: Dentition): string | undefined {
   const s = summarizePlan(plan, tree).find((x) => x.item === item);
-  return s ? `${pick(s.short, lang)}: ${planTeethText(plan, s, system)}` : undefined;
+  if (!s) return undefined;
+  // "Other" keeps the notes written on its teeth, so it is always numbers
+  const group = dentition && item !== 'other' ? groupTextOf(s.teeth, dentition, lang, true) : null;
+  return `${pick(s.short, lang)}: ${group ?? planTeethText(plan, s, system)}`;
 }
 
 /** One plan chip per planned option, in tree order, each pointing at the plan row of its ROOT item in the specialty. */
-export function planSuggestions(plan: ToothPlanData, system: NumberingSystem, lang: Lang, specialtyId?: string, tree: ToothOptionTree = BUILTIN_TREE): Suggested[] {
+export function planSuggestions(plan: ToothPlanData, system: NumberingSystem, lang: Lang, specialtyId?: string, tree: ToothOptionTree = BUILTIN_TREE, dentition?: Dentition): Suggested[] {
   return summarizePlan(plan, tree).map((s) => {
-    const text = planChipText(plan, s.item, system, lang, tree)!;
+    const text = planChipText(plan, s.item, system, lang, tree, dentition)!;
     const hint = specialtyId ? PLAN_ROW_HINTS[specialtyId]?.[s.root as PlanItemId] : undefined;
     const base = { target: 'plan' as const, text, ...(hint ? { hint } : {}) };
     return { id: suggestionId(base), target: 'plan', hint: hint ? [hint] : [], text, flag: false, from: [s.item] };
   });
+}
+
+/**
+ * The ids a dismissed chip had before its teeth were worded as a group (the id holds the text), mapped to the id it has now, for the items that are a group. A chip the
+ * dentist dismissed when it read "Crown: 18, 17, …" stays dismissed when it reads "Crown: full mouth".
+ */
+export function legacyIds(plan: ToothPlanData, system: NumberingSystem, lang: Lang, specialtyId: string | undefined, tree: ToothOptionTree | undefined, dentition: Dentition): Map<string, string> {
+  const now = planSuggestions(plan, system, lang, specialtyId, tree, dentition);
+  const was = planSuggestions(plan, system, lang, specialtyId, tree);
+  const out = new Map<string, string>();
+  now.forEach((n, i) => {
+    if (n.id !== was[i]!.id) out.set(was[i]!.id, n.id);
+  });
+  return out;
 }
 
 /** The name of the new plan row an option's chip goes into when the specialty has no matching row: its ROOT item's short name ("Extraction"). */
@@ -83,8 +105,15 @@ export function placePlanChip(c: CaseRecord, sp: Specialty, s: Suggested): Place
 export interface PlanSyncContext {
   lang: Lang;
   system: NumberingSystem;
+  /** The dentition the chart draws (groups of teeth are worded by it); when missing it is worked out from the case, as the chart does. */
+  dentition?: Dentition;
   /** The option tree the chart reads (default: the built-in tree). */
   tree?: ToothOptionTree;
+}
+
+/** The dentition chips are worded by: the chart's own when the caller has it, else what the case's charts say (the same rule the chart uses). */
+export function chipDentition(d: Pick<CaseRecord, 'widgets' | 'specialty'>, plan: ToothPlanData, ctx: Pick<PlanSyncContext, 'dentition' | 'system' | 'tree'>): Dentition {
+  return ctx.dentition ?? planChartContext(d.widgets, plan, ctx.system, d.specialty === 'pedo' ? 'mixed' : 'permanent', ctx.tree).dentition;
 }
 
 /** Where a chip's exact text sits in the plan (the first row that holds it). */
@@ -112,8 +141,9 @@ function moveRationale(d: Pick<CaseRecord, 'justify'>, label: string, from: stri
  */
 export function syncAppliedChips(d: CaseRecord, next: ToothPlanData, ctx: PlanSyncContext): ToothPlanData {
   const applied = { ...(next._applied ?? {}) };
+  const dentition = chipDentition(d, next, ctx);
   for (const [item, old] of Object.entries(applied)) {
-    const text = planChipText(next, item, ctx.system, ctx.lang, ctx.tree);
+    const text = planChipText(next, item, ctx.system, ctx.lang, ctx.tree, dentition);
     const at = locate(d.plan, old);
     if (!at) {
       delete applied[item]; // the dentist edited or removed it: hands off
@@ -136,8 +166,8 @@ export function syncAppliedChips(d: CaseRecord, next: ToothPlanData, ctx: PlanSy
 }
 
 /** Drop dismissed suggestions that are no longer on offer (their teeth changed): a change of the teeth makes a chip new again. */
-export const pruneDismissed = (plan: ToothPlanData, current: readonly Suggested[]): ToothPlanData => {
-  const keep = (plan._dismissed ?? []).filter((id) => current.some((s) => s.id === id));
+export const pruneDismissed = (plan: ToothPlanData, current: readonly Suggested[], renamed: ReadonlyMap<string, string> = new Map()): ToothPlanData => {
+  const keep = (plan._dismissed ?? []).map((id) => renamed.get(id) ?? id).filter((id, i, all) => current.some((s) => s.id === id) && all.indexOf(id) === i);
   const { _dismissed: _drop, ...rest } = plan;
   return keep.length ? { ...rest, _dismissed: keep } : rest;
 };
@@ -146,7 +176,8 @@ export const pruneDismissed = (plan: ToothPlanData, current: readonly Suggested[
 export function commitPlanChart(next: ToothPlanData, ctx: PlanSyncContext & { specialtyId: string }, coalesce?: string) {
   useEditor.getState().update((d) => {
     const synced = syncAppliedChips(d, next, ctx);
-    const pruned = pruneDismissed(synced, planSuggestions(synced, ctx.system, ctx.lang, ctx.specialtyId, ctx.tree));
+    const dentition = chipDentition(d, synced, ctx);
+    const pruned = pruneDismissed(synced, planSuggestions(synced, ctx.system, ctx.lang, ctx.specialtyId, ctx.tree, dentition), legacyIds(synced, ctx.system, ctx.lang, ctx.specialtyId, ctx.tree, dentition));
     d.widgets = { ...(d.widgets ?? {}), [STORE_KEY]: pruned };
     writePlanStepCase(d, syncPlanSteps(d, getSpecialty(d.specialty), ctx.tree, { system: ctx.system })); // steps added from the plan follow the teeth
   }, coalesce ? `widget.${STORE_KEY}.${coalesce}` : undefined);

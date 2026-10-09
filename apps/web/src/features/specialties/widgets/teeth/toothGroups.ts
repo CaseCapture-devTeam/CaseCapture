@@ -81,6 +81,12 @@ export function groupWordings(group: ToothGroup): string[] {
   return (['en', 'ar'] as const).flatMap((lang) => [...new Set([groupWords(group, lang), groupWords(group, lang, true)])]);
 }
 
+/** Is this text one of the group words (any group, either language, either case)? A plan chip says "Crown: full mouth" instead of the numbers. */
+export function isGroupWords(text: string): boolean {
+  const t = text.trim().toLocaleLowerCase('en');
+  return (['en', 'ar'] as const).some((lang) => Object.values(WORDS[lang]).some((w) => w.toLocaleLowerCase('en') === t));
+}
+
 /**
  * Every wording of the group these teeth are, whatever dentition the chart had when it was written (none when they are no group in any): what a step name, a chip or a
  * heading written earlier may say instead of the numbers.
