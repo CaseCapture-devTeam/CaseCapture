@@ -162,8 +162,8 @@ export function ExportStep() {
 
   // What the plan on the licence card allows. A card without these details (an old one) allows everything.
   const licence = useSession((s) => s.licence);
-  // "Share a link" is offered for a case that was exported once, while the owner keeps the web-page export on.
-  const shareOffered = !!c.exportedAt && globalFeatures.htmlExport;
+  // "Share a link" is offered for any case that is not in the trash, while the owner keeps the web-page export on (the first link of a never-charged case counts as its export).
+  const shareOffered = !c.deletedAt && globalFeatures.htmlExport;
   const [shareOpen, setShareOpen] = useState(false);
   // `?share=1` (from the library's menu) opens the dialog once on arrival; the address is then cleaned so a refresh does not open it again.
   useEffect(() => {

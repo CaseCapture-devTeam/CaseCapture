@@ -84,7 +84,7 @@ function CaseTap({ c, actions, className, children }: { c: CaseRecord; actions: 
 export interface CaseActions {
   duplicate: (c: CaseRecord) => void;
   template: (c: CaseRecord) => void;
-  /** Open the "Share a link" dialog of an exported case (left out where sharing a link is not offered). */
+  /** Open the "Share a link" dialog of a case (any case that is not in the trash; left out where sharing a link is not offered). */
   share?: (c: CaseRecord) => void;
   /** Open the editor of a case on its journey with the "Patient page" dialog open (left out where the patient page is switched off). */
   patientPage?: (c: CaseRecord) => void;
@@ -109,7 +109,7 @@ function menuItems(c: CaseRecord, a: CaseActions, t: (k: string) => string, temp
     { label: t('common.duplicate'), icon: <Copy />, onSelect: () => a.duplicate(c) },
     ...(templatesOn ? [{ label: t('library.useAsTemplate'), icon: <FileStack />, onSelect: () => a.template(c) }] : []),
     ...(pageOn && a.patientPage ? [{ label: t('patientPage.menu'), icon: <Send />, onSelect: () => a.patientPage?.(c) }] : []),
-    ...(shareOn && c.exportedAt && a.share ? [{ label: t('share.menu'), icon: <Link2 />, onSelect: () => a.share?.(c) }] : []),
+    ...(shareOn && a.share ? [{ label: t('share.menu'), icon: <Link2 />, onSelect: () => a.share?.(c) }] : []),
     // The team, next to the other ways of sharing: a shared case opens its team page, any other case can be shared with colleagues.
     ...(teamsOn && c.team && a.teamPage ? [{ label: <TeamPageMenuLabel unread={unread} />, icon: <Users />, onSelect: () => a.teamPage?.(c) }] : []),
     ...(teamsOn && !c.team && a.shareTeam ? [{ label: t('team.chip.menuShare'), icon: <UserPlus />, onSelect: () => a.shareTeam?.(c) }] : []),

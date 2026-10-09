@@ -46,8 +46,8 @@ export function CaseMenu() {
   // "Patient page": for every case, unless the owner switched it off for everyone.
   const pageOn = features.patientPage;
   const pageStale = usePatientPageStale();
-  // "Share a link": for a case that was exported once, while the owner keeps the web-page export on.
-  const shareOffered = !!c.exportedAt && features.htmlExport;
+  // "Share a link": for any case that is not in the trash, while the owner keeps the web-page export on. A case that was never charged pays for its first link (it counts as its export).
+  const shareOffered = !c.deletedAt && features.htmlExport;
   const photos = useEditor((s) => s.photos);
   const [shareOpen, setShareOpen] = useState(false);
   const teamsOn = features.teams;

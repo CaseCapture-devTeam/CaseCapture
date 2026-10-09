@@ -121,8 +121,18 @@ describe('the editor menu', () => {
     expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('Anyone with the link can open this case in a browser.');
   });
 
-  it('does not offer it for a case that was never exported', async () => {
+  it('offers it for a case that was never exported too (its first link counts as its export), and it opens the dialog', async () => {
     await seed({ exportedAt: null });
+    await mount(<CaseMenu />);
+    await openMenu();
+    expect(shareItem()).toBeDefined();
+    await act(async () => shareItem()!.click());
+    await settle(60);
+    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('Anyone with the link can open this case in a browser.');
+  });
+
+  it('does not offer it for a case in the trash', async () => {
+    await seed({ exportedAt: 4000, deletedAt: 4500 });
     await mount(<CaseMenu />);
     await openMenu();
     expect(items().length).toBeGreaterThan(0);
@@ -153,8 +163,19 @@ describe('the Library card menu', () => {
     expect(a.share).toHaveBeenCalledWith(c);
   });
 
-  it('does not offer it for a case never exported, nor with the export switched off', async () => {
-    await mount(<CaseCard c={makeCase('c1', 5000, { exportedAt: null })} actions={actions()} />);
+  it('offers it for a case never exported too, and calls the share action with it', async () => {
+    const c = makeCase('c1', 5000, { exportedAt: null });
+    const a = actions();
+    await mount(<CaseCard c={c} actions={a} />);
+    await openMenu();
+    expect(shareItem()).toBeDefined();
+    await act(async () => shareItem()!.click());
+    await settle();
+    expect(a.share).toHaveBeenCalledWith(c);
+  });
+
+  it('does not offer it with the export switched off, nor for a case in the trash', async () => {
+    await mount(<CaseCard c={makeCase('c1', 5000, { exportedAt: 4000, deletedAt: 4500 })} actions={actions()} />);
     await openMenu();
     expect(items().length).toBeGreaterThan(0);
     expect(shareItem()).toBeUndefined();
