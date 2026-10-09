@@ -9,6 +9,8 @@ import { useAccountPref } from '@/features/prefs/accountPref';
 import { PatientPageUpdateBar } from '@/features/patientPage/ui';
 import { NUMBERING_SYSTEMS } from '@/features/specialties/widgets/teeth/numbering';
 import { askPlanChart, usePlanChartAsk } from '@/features/specialties/widgets/teeth/planChartAsk';
+import { POPOVER_QUERY } from '@/features/specialties/widgets/teeth/useChartPopup';
+import { applyScrollDelta, findScrollParent, scrollDelta } from '@/ui/scrollStable';
 import { toothGroupOf } from '@/features/specialties/widgets/teeth/toothGroups';
 import { planChartContext } from '@/features/specialties/widgets/teeth/planContext';
 import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
@@ -68,6 +70,27 @@ export function PlanChapter() {
   );
 }
 
+/**
+ * Nothing moves under the finger. On a phone or a tablet the pop-up is a sheet over the page and the planning chart sits ABOVE the list of problems: when the chart
+ * unfolds or finishes loading for a request, everything under it is pushed down. The row that was tapped is kept exactly where it was (the page is scrolled by what
+ * the chart grew), so when the sheet closes the dentist is still looking at the same problem. From the popover width the chart scrolls itself into view instead.
+ */
+function keepRowSteady(rowId: string): void {
+  if (typeof matchMedia !== 'function' || typeof ResizeObserver !== 'function' || matchMedia(POPOVER_QUERY).matches) return;
+  const find = () => [...document.querySelectorAll<HTMLElement>('[data-problem-row]')].find((r) => r.dataset.problemRow === rowId);
+  const row = find();
+  const above = document.querySelector<HTMLElement>('[data-plan-top] .chart-stacked');
+  if (!row || !above) return;
+  const top = row.getBoundingClientRect().top;
+  const watch = new ResizeObserver(() => {
+    const now = find();
+    if (now) applyScrollDelta(findScrollParent(now), scrollDelta(top, now.getBoundingClientRect().top, { max: 4000 }));
+  });
+  watch.observe(above);
+  // long enough for the chart's own code to arrive on a slow connection the first time
+  window.setTimeout(() => watch.disconnect(), 6000);
+}
+
 function ProblemsAndTreatment({ chart }: { chart: boolean }) {
   const { t, i18n } = useTranslation();
   const c = useEditor((s) => s.c)!;
@@ -114,8 +137,14 @@ function ProblemsAndTreatment({ chart }: { chart: boolean }) {
               words={words}
               {...(chart
                 ? {
-                    onPlan: (row: CoverageRow, keyboard: boolean) => askPlanChart(planTeeth(row), { rowId: row.id, keyboard }),
-                    onOpenTeeth: (row: CoverageRow, keyboard: boolean) => askPlanChart(row.teeth, { rowId: row.id, keyboard }),
+                    onPlan: (row: CoverageRow, keyboard: boolean) => {
+                      keepRowSteady(row.id);
+                      askPlanChart(planTeeth(row), { rowId: row.id, keyboard });
+                    },
+                    onOpenTeeth: (row: CoverageRow, keyboard: boolean) => {
+                      keepRowSteady(row.id);
+                      askPlanChart(row.teeth, { rowId: row.id, keyboard });
+                    },
                   }
                 : {})}
             />
