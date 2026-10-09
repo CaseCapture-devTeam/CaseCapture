@@ -332,14 +332,12 @@ describe('the Plan chapter, designed', () => {
     expect(stage.querySelector('[aria-keyshortcuts]')).not.toBeNull();
     expect(stage.querySelector('button[aria-label^="Remove"]')).not.toBeNull();
     expect(stage.querySelector('button[aria-label^="Edit"]')).not.toBeNull();
-    // and added behind one quiet button that opens its field BELOW itself
-    const toggle = stage.querySelector<HTMLButtonElement>('[data-chip-add-toggle]')!;
-    const boxes = () => stage.querySelectorAll<HTMLInputElement>('input[role="combobox"]').length;
-    const before = boxes(); // the specialist field has one of its own
-    await click(toggle);
-    expect(boxes()).toBe(before + 1);
-    const input = [...stage.querySelectorAll<HTMLInputElement>('input[role="combobox"]')].find((i) => toggle.compareDocumentPosition(i) & Node.DOCUMENT_POSITION_FOLLOWING)!;
-    expect(input).toBeTruthy(); // below the button, which has not moved
+    // and added by typing in the field that is always there (no button to open first), which keeps the specialist folded away
+    expect(stage.querySelector('[data-chip-add-toggle]')).toBeNull();
+    const inputs = stage.querySelectorAll<HTMLInputElement>('input[role="combobox"]');
+    expect(inputs).toHaveLength(1); // the specialist field is not open
+    const input = inputs[0]!;
+    expect(input.placeholder).toBe('Add a step and press Enter');
     await fakeInput(input, 'Final check');
     await act(async () => void input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
     expect(current().steps['0']!.map((x) => x.text)).toContain('Final check');
@@ -451,7 +449,8 @@ describe('the Track chapter, designed', () => {
     const stage = $('[data-stage="p:0"]')!;
     expect(stage.querySelectorAll('[data-chip-status]')).toHaveLength(3);
     expect(stage.querySelector('[data-step-photos]')).not.toBeNull();
-    expect($('[data-journey-mode="track"] [data-chip-add-toggle]')).not.toBeNull(); // "Add a step", quietly
+    expect($('[data-journey-mode="track"] [data-chip-add-toggle]')).toBeNull();
+    expect(stage.querySelector('input[role="combobox"]')).not.toBeNull(); // the add field is always there
     expect($$('[data-journey-mode="track"] button').some((b) => b.textContent === 'Patient’s page' || /page/i.test(b.textContent ?? ''))).toBe(true);
   });
 
@@ -465,14 +464,15 @@ describe('the Track chapter, designed', () => {
     expect(clean($('[data-next-line]')!.textContent)).toBe('Extraction: 16');
   });
 
-  it('has no way to reorder, rename or remove a step here', async () => {
+  it('keeps the rows calm: no pencil, no cross and no drag handles; everything a step can do is behind its one menu', async () => {
     await mount(<TrackStep />);
     const journey = $('[data-journey-mode="track"]')!;
     expect(journey.querySelector('[aria-keyshortcuts]')).toBeNull();
     expect(journey.querySelector('button[aria-label^="Remove"]')).toBeNull();
     expect(journey.querySelector('button[aria-label^="Edit"]')).toBeNull();
-    expect(journey.querySelector('[data-stage] [aria-label="Stage menu"]')).toBeNull();
     expect(journey.textContent).not.toContain('drag to reorder');
+    expect(journey.querySelectorAll('[data-stage="p:0"] [data-chip-menu]')).toHaveLength(3);
+    expect(journey.querySelector('[data-stage="p:0"] [aria-label="Stage options"]')).not.toBeNull();
   });
 
   it('"Mark done" ticks the next step and moves on; the strip and the button keep their place', async () => {

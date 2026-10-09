@@ -11,12 +11,13 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { Check, Circle, CircleSlash, Plus, X, Pin, EyeOff, Sparkles, Pencil } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Circle, CircleSlash, MoreHorizontal, Plus, X, Pin, EyeOff, Sparkles, Pencil, Trash2 } from 'lucide-react';
 import { useLearning, useSuggestions, type RankOpts } from '@/features/learning/engine';
 import { eqi, splitChipText } from '@/lib/text';
 import { isCoarsePointer } from '@/lib/hooks';
 import { applyScrollDelta, findScrollParent, scrollDelta, stableOrder } from './scrollStable';
 import { cx, inputCls } from './primitives';
+import { Menu, type MenuItem } from './overlays';
 import { moveItem } from './chipReorder';
 import { useReorderGesture } from './useReorderGesture';
 
@@ -27,6 +28,23 @@ export interface ChipValue {
 
 /** The state of a chip that is a step of a treatment journey. */
 export type ChipStatus = 'planned' | 'done' | 'skipped';
+
+/**
+ * A small "…" menu at the end of every picked row (rows only): Edit, the caller's own items, Move up, Move down and Remove. It is how a row is changed where the row itself
+ * is mostly a tap target (the Track chapter's tick), so nothing there is a slip away from deleting. The words are the caller's, in the app language.
+ */
+export interface RowMenu {
+  /** The accessible name of a row's "…" button, e.g. "More for Crown". */
+  label: (v: ChipValue) => string;
+  edit: string;
+  up: string;
+  down: string;
+  remove: string;
+  /** More items, between Edit and Move up. */
+  extra?: (v: ChipValue, i: number) => MenuItem[];
+  /** A row was removed from the menu (the caller can offer Undo). */
+  onRemoved?: (v: ChipValue, i: number) => void;
+}
 
 interface Props {
   /** Learning field key, e.g. "ortho|problem.0". */
@@ -63,13 +81,10 @@ interface Props {
    * Everything else (reordering, editing, status, suggestions) works as it does for pills.
    */
   rows?: boolean;
-  /** No remove (x) button on the picked chips (the Track chapter ticks steps, it does not take them out). */
+  /** No remove (x) button on the picked chips (the Track chapter has the menu instead). */
   noRemove?: boolean;
-  /**
-   * The text box and the suggestions stay folded away behind a quiet button with this label; a tap opens them BELOW the button (the button itself never moves).
-   * Without it the text box is always there, as it always was.
-   */
-  addLabel?: string;
+  /** A "…" menu at the end of each picked row (rows only; see `RowMenu`). */
+  rowMenu?: RowMenu;
   /** Picked chips can be dragged (mouse) or long-pressed and dragged (touch) to change their order; Alt+Arrow also moves one. */
   reorderable?: boolean;
   /** Each picked chip gets a pencil button that turns it into a text field. */
@@ -83,8 +98,8 @@ interface Props {
   onStatus?: (text: string) => void;
 }
 
-export function ChipInput({ field, presets, values, onChange, highlightable, onToggle, isOn, toggleLabel, suggest, context, placeholder, label, visible = 10, renderChipExtra, chipAction, chipTone, rows: asRows, noRemove, addLabel, reorderable, editable, statusOf, onStatus }: Props) {
-  const { t } = useTranslation();
+export function ChipInput({ field, presets, values, onChange, highlightable, onToggle, isOn, toggleLabel, suggest, context, placeholder, label, visible = 10, renderChipExtra, chipAction, chipTone, rows: asRows, noRemove, rowMenu, reorderable, editable, statusOf, onStatus }: Props) {
+  const { t, i18n } = useTranslation();
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -97,8 +112,9 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
   const editDone = useRef(true);
   const [editing, setEditing] = useState<{ i: number; draft: string } | null>(null);
   const [dupErr, setDupErr] = useState(false);
-  const [addOpen, setAddOpen] = useState(false);
   const focusIndex = useRef<number | null>(null);
+  /** The row whose "…" button gets focus after a change made from its menu (-1: the text box). */
+  const menuFocus = useRef<number | null>(null);
   const listId = useId();
   const recordUse = useLearning((s) => s.use);
   const setFlag = useLearning((s) => s.setFlag);
@@ -114,6 +130,9 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
   const sticky = useRef(new Set<string>());
   const blockRef = useRef<HTMLDivElement>(null);
   const beforeTop = useRef<number | null>(null);
+  /** The text box's wrapper: the fixed point for rows, whose field has to stay under the finger even when it has no suggestions under it. */
+  const fieldRef = useRef<HTMLDivElement>(null);
+  const beforeEl = useRef<HTMLElement | null>(null);
   const q = text.trim().toLowerCase();
   const matches = useMemo(
     () => (q ? ranked.filter((s) => s.value.toLowerCase().includes(q)).slice(0, 8) : []),
@@ -122,7 +141,9 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
 
   /** Remember where the suggestions sit now, so a layout change above them can be scrolled away (see scrollStable). */
   const captureTop = () => {
-    beforeTop.current = blockRef.current ? blockRef.current.getBoundingClientRect().top : null;
+    const el = blockRef.current ?? (asRows ? fieldRef.current : null);
+    beforeEl.current = el;
+    beforeTop.current = el ? el.getBoundingClientRect().top : null;
   };
   const commit = (next: ChipValue[]) => {
     captureTop();
@@ -130,10 +151,12 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
   };
   useLayoutEffect(() => {
     const before = beforeTop.current;
+    const el = beforeEl.current;
     beforeTop.current = null;
-    if (before === null || !blockRef.current) return;
-    const delta = scrollDelta(before, blockRef.current.getBoundingClientRect().top);
-    if (delta) applyScrollDelta(findScrollParent(blockRef.current), delta);
+    beforeEl.current = null;
+    if (before === null || !el?.isConnected) return;
+    const delta = scrollDelta(before, el.getBoundingClientRect().top);
+    if (delta) applyScrollDelta(findScrollParent(el), delta);
   }, [values]);
 
   // After a keyboard move React re-inserts the chip, which drops focus: give it back to the moved chip.
@@ -141,6 +164,14 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
     const at = focusIndex.current;
     focusIndex.current = null;
     if (at !== null) liEls.current[at]?.querySelector<HTMLElement>('[data-chip-main]')?.focus();
+  }, [values]);
+  useLayoutEffect(() => {
+    const at = menuFocus.current;
+    menuFocus.current = null;
+    if (at === null) return;
+    const menu = at >= 0 ? liEls.current[at]?.querySelector<HTMLElement>('[data-chip-menu]') : null;
+    // With no row left the text box is next, unless that would open the keyboard of a phone.
+    (menu ?? (isCoarsePointer() ? null : inputRef.current))?.focus();
   }, [values]);
   useLayoutEffect(() => {
     if (editing) {
@@ -177,6 +208,30 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
   };
   const remove = (i: number) => commit(values.filter((_, j) => j !== i));
   const toggleHl = (i: number) => commit(values.map((v, j) => (j === i ? { ...v, hl: !v.hl } : v)));
+  /** Move a row one place from its menu; the "…" button of the moved row gets focus back. */
+  const shift = (i: number, by: -1 | 1) => {
+    const to = i + by;
+    if (to < 0 || to >= values.length) return;
+    menuFocus.current = to;
+    commit(moveItem(values, i, to));
+  };
+  const removeFromMenu = (i: number) => {
+    const gone = values[i];
+    if (!gone) return;
+    menuFocus.current = Math.min(i, values.length - 2);
+    commit(values.filter((_, j) => j !== i));
+    rowMenu?.onRemoved?.(gone, i);
+  };
+  const rowItems = (v: ChipValue, i: number): MenuItem[] =>
+    rowMenu
+      ? [
+          { label: rowMenu.edit, icon: <Pencil aria-hidden />, onSelect: () => startEdit(i) },
+          ...(rowMenu.extra?.(v, i) ?? []),
+          { label: rowMenu.up, icon: <ArrowUp aria-hidden />, onSelect: () => shift(i, -1), disabled: i === 0 },
+          { label: rowMenu.down, icon: <ArrowDown aria-hidden />, onSelect: () => shift(i, 1), disabled: i === values.length - 1 },
+          { label: rowMenu.remove, icon: <Trash2 aria-hidden />, onSelect: () => removeFromMenu(i), danger: true, separatorBefore: true },
+        ]
+      : [];
   const toggle = onToggle ?? (highlightable ? toggleHl : undefined);
   const on = (v: ChipValue, i: number) => (isOn ? isOn(v, i) : !!v.hl);
 
@@ -308,7 +363,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
             const body = (
               <>
                 {renderChipExtra?.(v, i)}
-                <span className={cx('py-1 text-start', status === 'skipped' && 'line-through')}>{v.text}</span>
+                <span className={cx('py-1 text-start', asRows && 'min-w-0 break-words', status === 'skipped' && 'line-through')}>{v.text}</span>
                 {/* A strike-through is only visual: say it in words too. */}
                 {status === 'skipped' && <span className="sr-only">{t('journey.chipSkippedWord')}</span>}
               </>
@@ -421,6 +476,24 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
                           <X className="size-3.5" />
                         </button>
                       )}
+                      {asRows && rowMenu && (
+                        <Menu
+                          align={i18n.language === 'ar' ? 'start' : 'end'}
+                          trigger={
+                            <button
+                              type="button"
+                              data-chip-action
+                              data-chip-menu
+                              aria-label={rowMenu.label(v)}
+                              title={rowMenu.label(v)}
+                              className="me-0.5 grid size-11 shrink-0 place-items-center rounded-full text-ink-3 outline-none transition-colors duration-150 hover:bg-black/10 hover:text-ink focus-visible:ring-[3px] focus-visible:ring-accent/40"
+                            >
+                              <MoreHorizontal className="size-[18px]" aria-hidden />
+                            </button>
+                          }
+                          items={rowItems(v, i)}
+                        />
+                      )}
                     </>
                   )}
                 </span>
@@ -454,21 +527,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
           )
         : null}
 
-      {addLabel && (
-        <button
-          type="button"
-          aria-expanded={addOpen}
-          data-chip-add-toggle
-          onClick={() => setAddOpen((o) => !o)}
-          className="inline-flex min-h-11 items-center gap-1.5 self-start rounded-xl px-2.5 text-[13.5px] font-semibold text-accent-text outline-none transition-colors hover:bg-accent-soft focus-visible:ring-[3px] focus-visible:ring-accent/50"
-        >
-          <Plus className="size-4" aria-hidden />
-          {addLabel}
-        </button>
-      )}
-      {(!addLabel || addOpen) && (
-      <>
-      <div className="relative">
+      <div ref={fieldRef} className="relative">
         <input
           ref={inputRef}
           value={text}
@@ -588,8 +647,6 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
             </button>
           )}
         </div>
-      )}
-      </>
       )}
     </div>
   );

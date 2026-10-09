@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, Check, CheckCircle2, MoreHorizontal, PencilLine, Plus, RotateCcw, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -16,6 +16,7 @@ import { ChipInput, type ChipValue } from '@/ui/ChipInput';
 import { Dialog, Menu, confirmDialog, toast, type MenuItem } from '@/ui/overlays';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import { chipKey } from '@/lib/chipAlias';
+import { plainName } from '@/lib/text';
 import { slotKey } from '@/features/templates/identity';
 import type { Specialty } from '@/features/specialties/catalog';
 import { deriveJourney, hiddenStages, stagePresets, stageSettings, toDateInput, NOTE_MAX, TITLE_MAX, type JourneyView, type StageView, type StepStatus, type StepView } from '../journey';
@@ -39,9 +40,10 @@ function scrollToStage(stageId: string) {
 }
 
 /**
- * The two faces the connected flow gives the journey: `plan` (the Plan chapter: the stages as columns of ordered steps, where steps are added, put in order, renamed and
- * removed and the specialist of a stage is chosen; nothing is ticked there) and `track` (the Track chapter: what is next with one tap to tick it, the steps as rows with
- * their tick, date and photos). Without a mode it is the whole journey as it always was (the owner's switch off keeps that).
+ * The two faces the connected flow gives the journey: `plan` (the Plan chapter: the stages as columns of ordered steps, where steps are added, put in order (drag), renamed
+ * and removed with the pencil and the cross; nothing is ticked there) and `track` (the Track chapter: what is next with one tap to tick it, the steps as rows with
+ * their tick, date and photos; every other thing a step can do is behind the one "…" at the end of its row). In both, the add-a-step field is always there, and the
+ * specialist of a stage is folded behind "Specialist: you · Change". Without a mode it is the whole journey as it always was (the owner's switch off keeps that).
  */
 export type JourneyMode = 'plan' | 'track';
 
@@ -92,6 +94,12 @@ export function JourneyStep({ mode }: { mode?: JourneyMode } = {}) {
         ))}
       </div>
 
+      <div>
+        <Button variant="secondary" size="lg" icon={<Plus className="size-4" />} onClick={() => setAdding(true)} className="max-sm:w-full">
+          {t('journey.addStage')}
+        </Button>
+      </div>
+
       {mode === 'track' && (
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -102,13 +110,6 @@ export function JourneyStep({ mode }: { mode?: JourneyMode } = {}) {
         </div>
       )}
 
-      {mode !== 'track' && (
-        <div>
-          <Button variant="secondary" size="lg" icon={<Plus className="size-4" />} onClick={() => setAdding(true)} className="max-sm:w-full">
-            {t('journey.addStage')}
-          </Button>
-        </div>
-      )}
       <AddStageDialog
         open={adding}
         onOpenChange={setAdding}
@@ -325,6 +326,15 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
   const track = mode === 'track';
   const { system } = useCaseTeeth(wholeCase);
   const [teethFor, setTeethFor] = useState<{ key?: string } | null>(null);
+  // Plan and Track keep the specialist folded behind one quiet line ("Specialist: you · Change"); the stage's menu opens it too (and then moves focus into it).
+  const [specOpen, setSpecOpen] = useState(false);
+  const [specFocus, setSpecFocus] = useState(0);
+  const specRef = useRef<HTMLDivElement>(null);
+  const specId = useId();
+  useEffect(() => {
+    if (specFocus) specRef.current?.querySelector<HTMLElement>('input,button')?.focus();
+  }, [specFocus]);
+  const who = (settings.specialist?.name ?? settings.owner).trim();
 
   // The chips look exactly as before. A phase suggests from all of the case's phases; an added stage from ITS specialty's phases, which are
   // only suggestions (nothing is filled in for the dentist).
@@ -371,9 +381,34 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
       },
     });
   };
+  // A step taken out from its menu: one tap on Undo in the toast brings it back with its tick, date, teeth and photos (the editor's own undo, offered only while the removal is still the last change).
+  const stepRemoved = (v: ChipValue) => {
+    const store = useEditor.getState();
+    const [caseId, steps] = [store.c?.id, store.past.length];
+    toast(t('cycle.stepRemoved', { step: v.text }), {
+      action: {
+        label: t('common.undo'),
+        run: () => {
+          const now = useEditor.getState();
+          if (now.c?.id === caseId && now.past.length === steps) now.undo();
+        },
+      },
+    });
+  };
   // Every stage can be renamed and removed in this case; only a stage the dentist added can also be moved (a phase's place comes from the template).
   const items: MenuItem[] = [
     { label: t('journey.rename'), onSelect: () => setRenaming(true) },
+    ...(mode
+      ? [
+          {
+            label: t('cycle.specialistMenu'),
+            onSelect: () => {
+              setSpecOpen(true);
+              setSpecFocus((n) => n + 1);
+            },
+          },
+        ]
+      : []),
     ...(isAdded
       ? [
           { label: t('journey.moveUp'), onSelect: () => shiftStage(stage.id, -1), disabled: index === 0 },
@@ -382,6 +417,21 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
       : []),
     { label: t('journey.remove'), onSelect: () => void remove(), danger: true, separatorBefore: true },
   ];
+  const specialistField = (
+    <SpecialistField
+      owner={settings.owner}
+      specialist={settings.specialist}
+      stageTitle={stage.title}
+      onType={(text) => changeOwner(stage.id, text)}
+      onPick={(match) => pickSpecialist(stage.id, match)}
+      onClear={() => clearSpecialist(stage.id)}
+      onInvite={inviteSpecialist}
+      onNotified={({ userId, at, sent }) => specialistNotified(stage.id, userId, at, sent)}
+      onShare={teamsOn ? (s) => (setShareUsed(true), setShareWith({ userId: s.userId, name: s.name })) : undefined}
+      me={doctor || accountName}
+      lang={lang}
+    />
+  );
   const fmt = new Intl.DateTimeFormat(i18n.language === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
   return (
@@ -395,9 +445,23 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
         >
           {stage.state === 'done' ? <Check className="size-3.5" aria-hidden /> : index + 1}
         </span>
-        <h3 id={headingId} className={cx('min-w-0 flex-1 text-[14.5px] font-bold text-ink', mode ? 'break-words' : 'truncate')} title={stage.title}>
-          {stage.title}
-        </h3>
+        {mode ? (
+          // the specialist, when there is one, sits beside the title ("with Dr Sara"); a long name wraps under it instead of pushing the menu away
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+            <h3 id={headingId} className="min-w-0 break-words text-[14.5px] font-bold text-ink" title={stage.title}>
+              {stage.title}
+            </h3>
+            {who && (
+              <span data-stage-specialist className="max-w-full truncate rounded-full bg-accent-soft px-2.5 py-0.5 text-[12px] font-semibold text-accent-text">
+                {t('cycle.specialistWith', { name: plainName(who) })}
+              </span>
+            )}
+          </div>
+        ) : (
+          <h3 id={headingId} className="min-w-0 flex-1 truncate text-[14.5px] font-bold text-ink" title={stage.title}>
+            {stage.title}
+          </h3>
+        )}
         {isAdded && !noSuggest && specialtyName !== stage.title && (
           <span className="max-w-[9rem] shrink-0 truncate rounded-full bg-surface-2 px-2.5 py-0.5 text-[12px] font-semibold text-ink-2">{specialtyName}</span>
         )}
@@ -411,16 +475,14 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
             {t('journey.progress', { done: stage.done, total: stage.total })}
           </span>
         )}
-        {!track && (
-          <Menu
-            trigger={
-              <IconButton label={t('journey.stageMenu')} variant="ghost" size="sm" className="-me-1.5">
-                <MoreHorizontal className="size-[18px]" />
-              </IconButton>
-            }
-            items={items}
-          />
-        )}
+        <Menu
+          trigger={
+            <IconButton label={t('journey.stageMenu')} variant="ghost" size="sm" className="-me-1.5">
+              <MoreHorizontal className="size-[18px]" />
+            </IconButton>
+          }
+          items={items}
+        />
       </div>
       <RenameStageDialog open={renaming} onOpenChange={setRenaming} stage={stage} />
       {!mode && stage.total > 0 && (
@@ -436,21 +498,7 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
         </div>
       )}
 
-      {!track && (
-      <SpecialistField
-        owner={settings.owner}
-        specialist={settings.specialist}
-        stageTitle={stage.title}
-        onType={(text) => changeOwner(stage.id, text)}
-        onPick={(match) => pickSpecialist(stage.id, match)}
-        onClear={() => clearSpecialist(stage.id)}
-        onInvite={inviteSpecialist}
-        onNotified={({ userId, at, sent }) => specialistNotified(stage.id, userId, at, sent)}
-        onShare={teamsOn ? (s) => (setShareUsed(true), setShareWith({ userId: s.userId, name: s.name })) : undefined}
-        me={doctor || accountName}
-        lang={lang}
-      />
-      )}
+      {!mode && specialistField}
       {teamsOn && shareUsed && wholeCase && (
         <Suspense fallback={null}>
           <InviteDialog open={!!shareWith} onOpenChange={(o) => !o && setShareWith(null)} c={wholeCase} stageId={stage.id} forUser={shareWith ?? undefined} />
@@ -466,6 +514,8 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
         highlightable={!mode}
         reorderable={!track}
         editable={!track}
+        // the connected flow's add field is always there (its placeholder says how it works); the usual suggestions sit under it, six at a time
+        {...(mode ? { placeholder: t('cycle.addStepPh'), visible: 6 } : {})}
         suggest={suggest}
         context={ctx}
         statusOf={plan ? undefined : statusOf}
@@ -473,8 +523,22 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
         {...(mode
           ? {
               rows: true,
-              addLabel: t('cycle.addStep'),
               noRemove: track,
+              // Track: everything a step can do is behind one "…" at the end of its row, so the tick stays the only big, safe target
+              rowMenu: track
+                ? {
+                    label: (v: ChipValue) => t('cycle.stepMenu', { step: v.text }),
+                    edit: t('cycle.stepEdit'),
+                    up: t('cycle.stepMoveUp'),
+                    down: t('cycle.stepMoveDown'),
+                    remove: t('cycle.stepRemove'),
+                    extra: (v: ChipValue): MenuItem[] => {
+                      const step = stepOf(v.text);
+                      return step ? [{ label: t('cycle.stepTeeth'), onSelect: () => setTeethFor({ key: step.key }) }] : [];
+                    },
+                    onRemoved: stepRemoved,
+                  }
+                : undefined,
               renderChipExtra: (v: ChipValue, i: number) => {
                 const step = stepOf(v.text);
                 return (
@@ -513,7 +577,7 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
           </Button>
         </div>
       )}
-      {plan && <StepTeethDialog stage={stage} open={teethFor !== null} onOpenChange={(o) => !o && setTeethFor(null)} initialKey={teethFor?.key} />}
+      {mode && <StepTeethDialog stage={stage} open={teethFor !== null} onOpenChange={(o) => !o && setTeethFor(null)} initialKey={teethFor?.key} />}
 
       {!plan && <StepPhotosRow stage={stage} />}
 
@@ -540,6 +604,31 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
           <span className="text-[12px] font-semibold text-ink-3">{t('journey.note')}</span>
           <Input value={settings.note} maxLength={NOTE_MAX} placeholder={t('journey.notePh')} onChange={(e) => changeNote(stage.id, e.target.value)} autoComplete="off" />
         </label>
+      )}
+
+      {mode && (
+        <div data-specialist-block className="mt-2 flex flex-col">
+          <div className="flex flex-wrap items-center gap-x-1 text-[13px] text-ink-3">
+            <span>{t('cycle.specialistLine', { who: who ? t('cycle.specialistWho', { name: plainName(who) }) : t('cycle.specialistYou') })}</span>
+            <button
+              type="button"
+              data-specialist-change
+              aria-expanded={specOpen}
+              aria-controls={specOpen ? specId : undefined}
+              aria-label={t('cycle.specialistChangeFor', { stage: stage.title })}
+              onClick={() => setSpecOpen((o) => !o)}
+              className="inline-flex min-h-11 items-center rounded-lg px-2 text-[13px] font-semibold text-accent-text outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-accent/40"
+            >
+              {t('cycle.specialistChange')}
+            </button>
+          </div>
+          {/* opens below the line, so the button that was tapped stays where it is */}
+          {specOpen && (
+            <div id={specId} ref={specRef} className="mt-1">
+              {specialistField}
+            </div>
+          )}
+        </div>
       )}
     </Frame>
   );

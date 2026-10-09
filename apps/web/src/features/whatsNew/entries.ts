@@ -35,6 +35,12 @@ export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
     ar: 'يظهر السن «قيد العمل» فقط بعد إنجاز إحدى خطواته، لا لمجرد أن خطوته هي التالية.',
   },
   {
+    id: 'track-full-control',
+    month: '2026-10',
+    en: 'Track: add a step by typing, and edit, move or remove any step from its menu. Stage controls are back too.',
+    ar: 'المتابعة: أضف خطوة بالكتابة، وعدّل أي خطوة أو انقلها أو احذفها من قائمتها. وعادت أدوات المراحل أيضًا.',
+  },
+  {
     id: 'steps-per-tooth-group',
     month: '2026-10',
     en: 'The same treatment on different teeth now makes separate steps, named with their teeth, for separate visits.',
