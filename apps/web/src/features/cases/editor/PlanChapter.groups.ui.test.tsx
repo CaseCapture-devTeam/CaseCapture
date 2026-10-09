@@ -112,7 +112,7 @@ describe('the problem rows read well with several groups', () => {
     await mount(<PlanChapter />);
     await choose(same('crown', ['16', '15', '14']));
     const row = rowOf('Caries');
-    expect(rowSteps('Caries').map((s) => clean(s.textContent).replace(/\s+/g, ' ').split(' in ')[0])).toEqual(['Step Crown: 16', 'Step Crown: 15', 'Step Crown: 14']);
+    expect(rowSteps('Caries').map((s) => clean($('bdi', s)!.textContent))).toEqual(['Crown: 16', 'Crown: 15', 'Crown: 14']);
     expect($('[data-row-fold]', row)).toBeNull();
     expect($$('[data-stage-picker]', row)).toHaveLength(3);
   });
