@@ -87,6 +87,8 @@ interface Props {
   rowMenu?: RowMenu;
   /** Picked chips can be dragged (mouse) or long-pressed and dragged (touch) to change their order; Alt+Arrow also moves one. */
   reorderable?: boolean;
+  /** The line under a list that can be put in order, in the caller's own words ("Hold a step and drag it…"); without it the usual one about chips. */
+  reorderHint?: string;
   /** Each picked chip gets a pencil button that turns it into a text field. */
   editable?: boolean;
   /**
@@ -98,7 +100,7 @@ interface Props {
   onStatus?: (text: string) => void;
 }
 
-export function ChipInput({ field, presets, values, onChange, highlightable, onToggle, isOn, toggleLabel, suggest, context, placeholder, label, visible = 10, renderChipExtra, chipAction, chipTone, rows: asRows, noRemove, rowMenu, reorderable, editable, statusOf, onStatus }: Props) {
+export function ChipInput({ field, presets, values, onChange, highlightable, onToggle, isOn, toggleLabel, suggest, context, placeholder, label, visible = 10, renderChipExtra, chipAction, chipTone, rows: asRows, noRemove, rowMenu, reorderable, reorderHint, editable, statusOf, onStatus }: Props) {
   const { t, i18n } = useTranslation();
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
@@ -508,7 +510,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
           {t('chips.duplicate')}
         </p>
       )}
-      {reorderable && values.length >= 2 && !editing && <p className="text-[12px] text-ink-3">{t('chips.reorderHint')}</p>}
+      {reorderable && values.length >= 2 && !editing && <p className="text-[12px] text-ink-3">{reorderHint ?? t('chips.reorderHint')}</p>}
       <div className="sr-only" aria-live="polite">
         {announce}
       </div>

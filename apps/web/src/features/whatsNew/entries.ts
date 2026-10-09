@@ -31,8 +31,8 @@ export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
   {
     id: 'track-drag-steps',
     month: '2026-10',
-    en: 'Track: hold a step and drag it to reorder, just like in Plan. Move up and Move down left the step menu.',
-    ar: 'المتابعة: اضغط مطولاً على خطوة واسحبها لإعادة ترتيبها كما في الخطة. وغاب «تحريك لأعلى/لأسفل» من قائمة الخطوة.',
+    en: 'Track: hold a step and drag it to change the order, the same way as in Plan.',
+    ar: 'المتابعة: اضغط مطولًا على الخطوة واسحبها لتغيير ترتيبها، كما في الخطة تمامًا.',
   },
   {
     id: 'team-page-from-menu',

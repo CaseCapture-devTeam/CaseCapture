@@ -515,7 +515,7 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
         reorderable
         editable={!track}
         // the connected flow's add field is always there (its placeholder says how it works); the usual suggestions sit under it, six at a time
-        {...(mode ? { placeholder: t('cycle.addStepPh'), visible: 6 } : {})}
+        {...(mode ? { placeholder: t('cycle.addStepPh'), visible: 6, reorderHint: t('cycle.reorderHint') } : {})}
         suggest={suggest}
         context={ctx}
         statusOf={plan ? undefined : statusOf}
