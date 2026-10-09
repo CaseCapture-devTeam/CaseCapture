@@ -5,7 +5,8 @@ import i18n, { applyDir } from '@/i18n';
 import { BUILTIN_TREE } from './teeth/builtinTree';
 import { getSpecialty, useEditor } from '@/app/stores';
 import { blankCase } from '@/features/cases/repo';
-import { deriveJourney } from '@/features/cases/journey';
+import { cycleMark, deriveJourney, writeJourney } from '@/features/cases/journey';
+import { useWayTaught } from '@/features/cases/cycle/wayTaught';
 import { justifyKey } from '@/domain/types';
 import { setCycle } from '@/test/cycleSwitch';
 import { db, deleteUserDb, kvSet, openUserDb } from '@/storage/db';
@@ -63,6 +64,7 @@ beforeAll(async () => {
 });
 afterAll(() => deleteUserDb('tooth-plan-decide-test'));
 beforeEach(async () => {
+  useWayTaught.setState({ taught: {}, loaded: true });
   setCycle(true);
   setMedia(true);
   await i18n.changeLanguage('en');
@@ -89,8 +91,8 @@ describe('the pop-up of the planning chart in the connected flow', () => {
     choose('Root canal', 'rct');
     const chip = $('[data-plan-item="rct"]', panel())!;
     expect(block().hasAttribute('data-decide-empty')).toBe(false);
-    expect(block().className).toContain('min-h-[16.5rem]'); // the same reserved height
-    expect(before).toContain('min-h-[16.5rem]');
+    expect(block().className).toContain('min-h-[19.75rem]'); // the same reserved height
+    expect(before).toContain('min-h-[19.75rem]');
     expect($('[data-decide-title]')!.textContent).toBe('Root canal: 16 is now in your plan and your steps');
     expect($('[data-decide-stage] [data-stage-picker]')).not.toBeNull();
     // everything was written by the one tap: the plan line, the step, the stage
@@ -180,18 +182,109 @@ describe('the pop-up of the planning chart in the connected flow', () => {
     expect($('[data-decide-switch]')!.className).not.toContain('invisible');
     click($('[data-decide-switch] button'));
     expect($('[data-decide-title]')!.textContent).toContain('Root canal: 16');
-    expect(block().className).toContain('min-h-[16.5rem]');
+    expect(block().className).toContain('min-h-[19.75rem]');
   });
 
-  it('one step and one reason for a group of teeth chosen together', () => {
+  it('teeth chosen together for single-tooth work get one step and one line per tooth (offered first), and a reason applies to each', () => {
+    start();
+    mount(<Host />);
+    click(tooth('16'));
+    act(() => void tooth('26').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true })));
+    choose('Crown', 'crown');
+    expect($('[data-decide-title]')!.textContent).toContain('Crown: 16, 26');
+    expect(steps().sort()).toEqual(['Crown: 16', 'Crown: 26']);
+    expect(lines().filter((v) => v.startsWith('Crown')).sort()).toEqual(['Crown: 16', 'Crown: 26']);
+    expect($('[data-decide-stage]')!.textContent).toContain('Their 2 steps go to');
+    const chip = $$<HTMLButtonElement>('[data-reason]')[0]!;
+    click(chip);
+    expect(c().justify[justifyKey(ROW, 'Crown: 16')]).toBe(chip.dataset.reason);
+    expect(c().justify[justifyKey(ROW, 'Crown: 26')]).toBe(chip.dataset.reason);
+    expect(chip.getAttribute('aria-pressed')).toBe('true');
+    click(chip);
+    expect(c().justify[justifyKey(ROW, 'Crown: 16')]).toBeUndefined();
+    expect(c().justify[justifyKey(ROW, 'Crown: 26')]).toBeUndefined();
+  });
+
+  const way = () => $('[data-decide-way]')!;
+  const order = () => $$<HTMLButtonElement>('[data-way]').map((b) => b.dataset.way);
+
+  it('the two-way choice has its own reserved place (hidden for one tooth), offers single-tooth work per tooth first and area work for all first', () => {
+    start();
+    mount(<Host />);
+    click(tooth('16'));
+    choose('Root canal', 'rct');
+    expect(way().className).toContain('invisible'); // a place is kept, with nothing to choose
+    click($('[data-plan-item="rct"]', panel())); // take it off again
+    act(() => void tooth('26').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true })));
+    choose('Root canal', 'rct');
+    expect(way().className).not.toContain('invisible');
+    expect(order()).toEqual(['each', 'all']);
+    expect($('[data-way="each"]')!.getAttribute('aria-pressed')).toBe('true');
+    expect($('[data-way="all"]')!.getAttribute('aria-pressed')).toBe('false');
+    click($('[data-plan-item="rct"]', panel()));
+    choose('Scaling', 'scaling');
+    expect(order()).toEqual(['all', 'each']);
+    expect($('[data-way="all"]')!.getAttribute('aria-pressed')).toBe('true');
+    expect(steps()).toEqual(['Scaling: 16, 26']);
+  });
+
+  it('a tap re-makes only the steps and lines of this session, in one undo; the order of the two buttons never changes under the finger; his choice is offered first next time', () => {
     start();
     mount(<Host />);
     click(tooth('16'));
     act(() => void tooth('26').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true })));
     choose('Root canal', 'rct');
-    expect($('[data-decide-title]')!.textContent).toContain('Root canal: 26, 16'.replace('26, 16', '16, 26'));
-    expect(steps()).toHaveLength(1);
-    expect(lines()).toContain('Root canal: 16, 26');
+    const first = order();
+    const depth = useEditor.getState().past.length;
+    click($('[data-way="all"]'));
+    expect(steps()).toEqual(['Root canal: 16, 26']);
+    expect(lines().filter((v) => v.startsWith('Root canal'))).toEqual(['Root canal: 16, 26']);
+    expect(useEditor.getState().past).toHaveLength(depth + 1); // one undo per choice
+    expect(order()).toEqual(first); // nothing moved
+    expect($('[data-way="all"]')!.getAttribute('aria-pressed')).toBe('true');
+    expect($('[data-decide-stage]')!.textContent).toContain('Its step goes to');
+    act(() => useEditor.getState().undo());
+    expect(steps().sort()).toEqual(['Root canal: 16', 'Root canal: 26']);
+    click($('[data-way="all"]'));
+    // remembered on this device: the next time root canals are chosen on several teeth, "for all" is offered first
+    expect(useWayTaught.getState().taught).toEqual({ rct: 'all' });
+    click($('[data-plan-item="rct"]', panel()));
+    choose('Root canal', 'rct');
+    expect(steps()).toEqual(['Root canal: 16, 26']);
+    expect(order()[0]).toBe('all');
+  });
+
+  it('with one step per tooth the stage applies to all the steps of the session at once', async () => {
+    start();
+    mount(<Host />);
+    click(tooth('16'));
+    act(() => void tooth('26').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true })));
+    choose('Root canal', 'rct');
+    const picker = () => $<HTMLButtonElement>('[data-decide-stage] [data-stage-picker]')!;
+    const stages = () => Object.values(plan()._steps ?? {}).map((r) => r.stage);
+    const was = stages();
+    expect(new Set(was).size).toBe(1);
+    await openMenu(picker());
+    await act(async () => menuItems()[menuItems().length - 1]!.click());
+    await flush(10);
+    expect(new Set(stages()).size).toBe(1);
+    expect(stages()[0]).not.toBe(was[0]);
+    expect(stages()).toHaveLength(2);
+  });
+
+  it('a ticked step is history: switching the choice leaves it alone', () => {
+    start();
+    mount(<Host />);
+    click(tooth('16'));
+    act(() => void tooth('26').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true })));
+    choose('Root canal', 'rct');
+    const sp = getSpecialty('prostho');
+    const stage = deriveJourney(c(), sp).stages.find((x) => x.steps.some((st) => st.text === 'Root canal: 16'))!;
+    useEditor.getState().update((d) => writeJourney(d, cycleMark(d.journey, stage.id, 'Root canal: 16', 1)));
+    click($('[data-way="all"]'));
+    const status = Object.fromEntries(deriveJourney(c(), sp).stages.flatMap((x) => x.steps.map((st) => [st.text, st.status])));
+    expect(status['Root canal: 16']).toBe('done');
+    expect(status['Root canal: 26']).toBe('planned');
   });
 
   it('taking the treatment off takes back its line and step, and the block goes back to its quiet line', () => {
@@ -228,6 +321,12 @@ describe('the pop-up of the planning chart in the connected flow', () => {
     expect($('[data-decide-title]')!.textContent).toContain('أصبح الآن في خطتك وخطواتك');
     expect(block().textContent).toContain('لماذا هذا العلاج؟');
     expect(block().textContent).toContain('اكتب سبباً');
+    click($('[data-plan-item="rct"]', panel()));
+    act(() => void tooth('26').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true })));
+    choose(pathLabel(BUILTIN_TREE.plan, undefined, 'rct', 'ar'), 'rct');
+    expect(way().textContent).toContain('خطوة لكل سن');
+    expect(way().textContent).toContain('خطوة واحدة للكل');
+    expect($('[data-decide-stage]')!.textContent).toContain('تذهب خطوتاهما إلى');
   });
 });
 

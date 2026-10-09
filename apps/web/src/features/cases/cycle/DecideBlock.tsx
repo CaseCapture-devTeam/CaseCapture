@@ -57,6 +57,8 @@ export function DecideBlock({ chosen, made, scopeKey }: Props) {
   const [text, setText] = useState('');
 
   const list = view ? chosen.filter((item) => view.treatments.some((x) => x.item === item)) : [];
+  // a treatment taken off the teeth and chosen again starts its choice afresh (the order is fixed only while the treatment stays chosen)
+  for (const k of [...wayOrder.current.keys()]) if (!list.some((item) => k === `${scopeKey}|${item}`)) wayOrder.current.delete(k);
   const shown = stepped && stepped.scope === scopeKey && stepped.count === chosen.length && list.includes(stepped.item) ? stepped.item : (list[list.length - 1] ?? null);
   const tr = view && shown ? view.treatments.find((x) => x.item === shown) : undefined;
   const key = tr ? `${scopeKey}|${tr.item}` : '';
