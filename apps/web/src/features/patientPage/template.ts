@@ -1,7 +1,8 @@
 import { esc } from '@/lib/text';
 import { ARABIC_STACK } from '@/features/export/html/buildCaseHtml';
-import { MOUTH_MAP_CSS, mouthMapSvg, mouthViewCss, type MouthMapTooth } from '@/features/specialties/widgets/teeth/mouthMap';
-import { teethSummary, type BilingualContent, type PageContent, type PageLang, type PagePhoto, type PageStage, type PageStep, type PageTeeth, type PageTooth } from './content';
+import { MOUTH_MAP_CSS, mouthMapSvg, mouthViewCss, type MouthMapGroup, type MouthMapTooth } from '@/features/specialties/widgets/teeth/mouthMap';
+import { groupOfId, groupTeeth, type GroupId } from '@/features/specialties/widgets/teeth/toothGroups';
+import { teethSummary, type BilingualContent, type PageContent, type PageGroup, type PageLang, type PagePhoto, type PageStage, type PageStep, type PageTeeth, type PageTooth, type PageToothState } from './content';
 import { imageSize } from './imageSize';
 import { pageWords, type PageWords } from './pageWords';
 
@@ -201,6 +202,12 @@ const TEETH_CSS = `${MOUTH_MAP_CSS}${mouthViewCss({ start: '.mv-start:checked~.m
 .tmore>.tbs{margin-block-start:6px}
 .chipsT{margin:18px 0 0;font-size:16px;font-weight:700;color:var(--ink2)}
 .tchips{display:flex;flex-wrap:wrap;gap:8px;margin-block:6px 0}
+.tchips li{max-width:100%}
+.tchip.tgrp{max-width:100%;border-radius:22px;text-align:start;line-height:1.35}
+.tgrp .gtx{min-width:0}
+.tgrp .lgm{flex:none}
+.tbg{padding:0 14px;text-align:start;line-height:1.3}
+.also{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-block-start:10px;font-size:16px;color:var(--ink2)}
 .sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:10px;margin-block-start:18px}
 .sbox{padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--bg)}
 .sbox h3{margin:0 0 4px;font-size:16px;color:var(--ink2)}
@@ -269,6 +276,7 @@ function sharedPictures(contents: readonly PageContent[], images: Readonly<Recor
     add(content.photos);
     for (const s of content.stages) for (const x of s.steps) add(x.photos ?? []);
     for (const t of content.teeth?.items ?? []) add(t.photos);
+    for (const g of content.teeth?.groups ?? []) add(g.photos);
   }
   return out;
 }
@@ -309,30 +317,47 @@ const nameOf = (t: PageTooth, w: PageWords): string => (w.teeth.lowerName ? lowe
 /** A tooth's state as the mark of the chips and of the legend. */
 const cueOf = (state: PageTooth['state']): string => (state === 'planned' ? 'plan' : state);
 
-/** The teeth a step is about, by the step's key (turned around from `tooth.steps[].key`), in the order the teeth are listed. */
-function teethByStep(teeth: PageTeeth | undefined): Map<string, PageTooth[]> {
-  const out = new Map<string, PageTooth[]>();
-  for (const t of teeth?.items ?? []) {
-    for (const x of t.steps) {
-      const list = out.get(x.key);
-      if (list) list.push(t);
-      else out.set(x.key, [t]);
-    }
-  }
+/** Where a badge under a step leads: a tooth's story, or the story of a group of teeth ("Your upper teeth"). */
+interface About {
+  /** The id of the sheet without the copy's prefix (`t16`, `g-upper`). */
+  id: string;
+  /** What the badge says, and its accessible name. */
+  text: string;
+  aria: string;
+  /** A tooth badge shows the number (read left to right whatever the language); a group badge shows words. */
+  group: boolean;
+}
+
+/** The label of a group wherever it is a link or a chip: its name, and what it is treated with ("Your upper teeth · Night guard"). */
+function groupWhat(g: PageGroup, w: PageWords): string {
+  return g.plan.length === 1 ? g.plan[0]!.text : g.plan.length > 1 ? w.teeth.group.treatments(g.plan.length) : '';
+}
+const groupLabel = (g: PageGroup, w: PageWords): string => {
+  const what = groupWhat(g, w);
+  return what ? `${g.name.text} · ${what}` : g.name.text;
+};
+
+/** What each step is about, by the step's key (turned around from `tooth.steps[].key` and `group.steps[].key`), the groups first, then the teeth in the order they are listed. */
+function aboutByStep(teeth: PageTeeth | undefined, w: PageWords): Map<string, About[]> {
+  const out = new Map<string, About[]>();
+  const add = (key: string, a: About) => out.set(key, [...(out.get(key) ?? []), a]);
+  for (const g of teeth?.groups ?? []) for (const x of g.steps) add(x.key, { id: `g-${g.id}`, text: g.name.text, aria: g.name.text, group: true });
+  for (const t of teeth?.items ?? []) for (const x of t.steps) add(x.key, { id: `t${t.fdi}`, text: t.label, aria: w.teeth.badge(t.label), group: false });
   return out;
 }
 
 /** Up to this many tooth badges sit in the open under a step; more of them go inside a small `<details>`. */
 const BADGES_OPEN = 6;
 
-/** The badges of the teeth a step is about: 44 px links to those teeth's sheets, the number written in the dentist's system. */
-function badgesHtml(list: readonly PageTooth[], k: Copy): string {
+/** The badges of what a step is about: 44 px links to those teeth's (or that group's) sheets, a tooth's number written in the dentist's system. */
+function badgesHtml(list: readonly About[], k: Copy): string {
   if (!list.length) return '';
-  const all = `<div class="tbs">${list.map((t) => `<a class="tb" href="#${k.p}t${t.fdi}" aria-label="${esc(k.w.teeth.badge(t.label))}"><bdi dir="ltr">${esc(t.label)}</bdi></a>`).join('')}</div>`;
+  const one = (a: About) => `<a class="tb${a.group ? ' tbg' : ''}" href="#${k.p}${a.id}" aria-label="${esc(a.aria)}">${a.group ? `<bdi>${esc(a.text)}</bdi>` : `<bdi dir="ltr">${esc(a.text)}</bdi>`}</a>`;
+  const all = `<div class="tbs">${list.map(one).join('')}</div>`;
   return list.length > BADGES_OPEN ? `<details class="tmore"><summary>${esc(k.w.teeth.more(list.length))}</summary>${all}</details>` : all;
 }
 
-function stepHtml(s: PageStep, w: PageWords, shared: Shared, badges: ReadonlyMap<string, PageTooth[]>, k: Copy): string {
+function stepHtml(s: PageStep, w: PageWords, shared: Shared, badges: ReadonlyMap<string, About[]>, k: Copy): string {
   const word = s.status === 'done' ? w.step.done : w.step.next;
   const tail = s.status === 'now' ? `<span class="now-tag">${esc(w.step.now)}</span>` : `<span class="sr"> (${esc(word)})</span>`;
   const pics = photosHtml(s.photos ?? [], w, true, shared);
@@ -341,7 +366,7 @@ function stepHtml(s: PageStep, w: PageWords, shared: Shared, badges: ReadonlyMap
 }
 
 /** One stage of the timeline: a closed or open `<details>` whose summary is the stage's title, its word and how many steps it has. */
-function stageHtml(s: PageStage, open: boolean, shared: Shared, badges: ReadonlyMap<string, PageTooth[]>, k: Copy): string {
+function stageHtml(s: PageStage, open: boolean, shared: Shared, badges: ReadonlyMap<string, About[]>, k: Copy): string {
   const { w } = k;
   const word = s.state === 'done' ? w.stage.done : s.state === 'current' ? w.stage.current : w.stage.todo;
   return (
@@ -372,7 +397,7 @@ function teamHtml(content: PageContent, k: Copy): string {
 /** "Step by step": every stage; the finished ones are closed, the others open; when every stage is finished the last one stays open. */
 function timelineHtml(content: PageContent, shared: Shared, k: Copy): string {
   if (content.progress.total <= 0) return '';
-  const badges = teethByStep(content.teeth);
+  const badges = aboutByStep(content.teeth, k.w);
   const allDone = content.stages.length > 0 && content.stages.every((s) => s.state === 'done');
   const last = content.stages.length - 1;
   return (
@@ -405,29 +430,76 @@ function toothStepHtml(x: PageTooth['steps'][number], w: PageWords): string {
   return `<li class="step is-${x.status}">${mark('sm')}<span class="txt">${esc(x.text)}${tail}</span></li>`;
 }
 
+/** Everything one sheet holds, whether it is a tooth's or a group's. */
+interface Sheet {
+  /** The id of the sheet without the copy's prefix, and the id of its heading. */
+  id: string;
+  headingId: string;
+  /** The heading, already escaped. */
+  heading: string;
+  state: PageToothState;
+  found: PageTooth['found'];
+  plan: PageTooth['plan'];
+  planTitle: string;
+  steps: PageTooth['steps'];
+  photos: PageTooth['photos'];
+  /** Links to the groups a tooth is also part of (already built), or ''. */
+  also: string;
+}
+
 /**
- * The sheet of one tooth: hidden until a link to it is tapped (`.tp:target`). Its story: what we found, the plan for this tooth, what is done so far,
+ * The sheet of one tooth or one group: hidden until a link to it is tapped (`.tp:target`). Its story: what we found, the plan, what is done so far,
  * what is still to do (the step that is happening now is flagged), then its photos.
  */
-function toothSheetHtml(t: PageTooth, shared: Shared, k: Copy): string {
+function sheetHtml(o: Sheet, shared: Shared, k: Copy): string {
   const { w } = k;
-  const pics = photosHtml(t.photos, w, true, shared);
+  const pics = photosHtml(o.photos, w, true, shared);
   const lines = (list: PageTooth['found']) => `<ul class="lines">${list.map((l) => `<li>${esc(l.text)}</li>`).join('')}</ul>`;
   const steps = (list: PageTooth['steps']) => `<ul class="steps">${list.map((x) => toothStepHtml(x, w)).join('')}</ul>`;
-  const done = t.steps.filter((x) => x.status === 'done');
-  const left = t.steps.filter((x) => x.status !== 'done');
+  const done = o.steps.filter((x) => x.status === 'done');
+  const left = o.steps.filter((x) => x.status !== 'done');
   return (
-    `<div id="${k.p}t${t.fdi}" class="tp" role="dialog" aria-labelledby="${k.p}th${t.fdi}" tabindex="-1">` +
+    `<div id="${k.p}${o.id}" class="tp" role="dialog" aria-labelledby="${k.p}${o.headingId}" tabindex="-1">` +
     `<a class="scrim" href="#close" tabindex="-1" aria-hidden="true"></a>` +
-    `<div class="sheet"><div class="shead"><h3 id="${k.p}th${t.fdi}"><bdi>${esc(w.teeth.heading(t.label, nameOf(t, w)))}</bdi></h3><a class="close" href="#close">${esc(w.teeth.sheet.close)}</a></div>` +
-    `<div class="story"><p class="meta"><span class="tag st-${t.state}">${esc(w.teeth.state[t.state])}</span></p>` +
-    (t.found.length ? `<h4>${esc(w.teeth.found)}</h4>${lines(t.found)}` : '') +
-    (t.plan.length ? `<h4>${esc(w.teeth.plan)}</h4>${lines(t.plan)}` : '') +
+    `<div class="sheet"><div class="shead"><h3 id="${k.p}${o.headingId}">${o.heading}</h3><a class="close" href="#close">${esc(w.teeth.sheet.close)}</a></div>` +
+    `<div class="story"><p class="meta"><span class="tag st-${o.state}">${esc(w.teeth.state[o.state])}</span></p>` +
+    o.also +
+    (o.found.length ? `<h4>${esc(w.teeth.found)}</h4>${lines(o.found)}` : '') +
+    (o.plan.length ? `<h4>${esc(o.planTitle)}</h4>${lines(o.plan)}` : '') +
     (done.length ? `<h4>${esc(w.teeth.sheet.done)}</h4>${steps(done)}` : '') +
     (left.length ? `<h4>${esc(w.teeth.sheet.todo)}</h4>${steps(left)}` : '') +
     (pics ? `<div class="pics">${pics}</div>` : '') +
     `</div></div></div>`
   );
+}
+
+/** One tooth's sheet. A tooth that is also part of a group says so, with a link to the group's sheet. */
+function toothSheetHtml(t: PageTooth, groups: ReadonlyMap<GroupId, PageGroup>, shared: Shared, k: Copy): string {
+  const { w } = k;
+  const also = (t.groups ?? []).flatMap((id) => (groups.has(id) ? [groups.get(id)!] : []));
+  return sheetHtml(
+    {
+      id: `t${t.fdi}`,
+      headingId: `th${t.fdi}`,
+      heading: `<bdi>${esc(w.teeth.heading(t.label, nameOf(t, w)))}</bdi>`,
+      state: t.state,
+      found: t.found,
+      plan: t.plan,
+      planTitle: w.teeth.plan,
+      steps: t.steps,
+      photos: t.photos,
+      also: also.length
+        ? `<div class="also"><span>${esc(w.teeth.group.also)}</span>${also.map((g) => `<a class="tb tbg" href="#${k.p}g-${g.id}"><bdi>${esc(groupLabel(g, w))}</bdi></a>`).join('')}</div>`
+        : '',
+    },
+    shared,
+    k,
+  );
+}
+
+/** One group's sheet: the group's name, what was found on all of it, its plan, its steps, its photos. */
+function groupSheetHtml(g: PageGroup, shared: Shared, k: Copy): string {
+  return sheetHtml({ id: `g-${g.id}`, headingId: `gh-${g.id}`, heading: `<bdi>${esc(g.name.text)}</bdi>`, state: g.state, found: g.found, plan: g.plan, planTitle: k.w.teeth.group.plan, steps: g.steps, photos: g.photos, also: '' }, shared, k);
 }
 
 /** The two views besides today's, and today's, as radio buttons. Today's is checked: it is what shows when nothing else is chosen. */
@@ -436,8 +508,11 @@ const VIEWS = ['start', 'today', 'plan'] as const;
 /** The "Your mouth" section: the map with its three views, the chips, the counts, and the sheets. */
 function teethHtml(content: PageContent, teeth: PageTeeth, shared: Shared, k: Copy): string {
   const { w } = k;
+  const groups = teeth.groups ?? [];
   const listed = new Map<string, MouthMapTooth>(teeth.items.map((t) => [t.fdi, { today: t.state, start: true, end: true, aria: w.teeth.aria(t.label, nameOf(t, w), w.teeth.state[t.state]) }] as const));
-  const map = mouthMapSvg({ system: teeth.system, dentition: teeth.dentition, listed, label: w.teeth.title, right: w.teeth.right, left: w.teeth.left, idPrefix: k.p });
+  // A group is drawn once, as a band behind its teeth (the teeth that are only part of it are plain); the biggest group first.
+  const bands: MouthMapGroup[] = groups.map((g) => ({ id: g.id, teeth: groupTeeth(groupOfId(g.id), teeth.dentition), today: g.state, start: true, end: true, aria: w.teeth.group.aria(g.name.text, groupWhat(g, w), w.teeth.state[g.state]) }));
+  const map = mouthMapSvg({ system: teeth.system, dentition: teeth.dentition, listed, groups: bands, label: w.teeth.title, right: w.teeth.right, left: w.teeth.left, idPrefix: k.p });
   // The radios of the two copies are two groups (`mv-en`, `mv-ar`): choosing a view in one never touches the other.
   const radios = VIEWS.map((v) => `<input class="sr mv mv-${v}" type="radio" name="mv-${k.lang}" id="mv-${k.lang}-${v}" autocomplete="off" aria-describedby="mv-${k.lang}-d"${v === 'today' ? ' checked' : ''}>`).join('');
   const tabs = `<div class="mtabs pad">${VIEWS.map((v) => `<label class="lb-${v}" for="mv-${k.lang}-${v}">${esc(w.teeth.view[v])}</label>`).join('')}</div>`;
@@ -449,7 +524,13 @@ function teethHtml(content: PageContent, teeth: PageTeeth, shared: Shared, k: Co
     `<ul class="mleg pad v-plan">${item('end', w.teeth.legend.end)}</ul>`,
   ].join('');
 
-  const chips = teeth.items
+  const groupChips = groups.map(
+    (g) =>
+      `<li><a class="tchip tgrp" href="#${k.p}g-${g.id}" aria-label="${esc(w.teeth.group.aria(g.name.text, groupWhat(g, w), w.teeth.state[g.state]))}"><span class="lgm ${cueOf(g.state)}"></span><span class="gtx">${esc(groupLabel(g, w))}</span></a></li>`,
+  );
+  const chips =
+    groupChips.join('') +
+    teeth.items
     .map(
       (t) =>
         `<li><a class="tchip" href="#${k.p}t${t.fdi}" aria-label="${esc(w.teeth.aria(t.label, nameOf(t, w), w.teeth.state[t.state]))}"><span class="lgm ${cueOf(t.state)}"></span><bdi dir="ltr">${esc(t.label)}</bdi></a></li>`,
@@ -457,26 +538,30 @@ function teethHtml(content: PageContent, teeth: PageTeeth, shared: Shared, k: Co
     .join('');
 
   const sum = teethSummary(content);
+  // A group is one area of the mouth, so with a group the counts speak of areas, never of a number of teeth.
+  const teethDone = groups.length ? w.teeth.group.areasDone : w.teeth.sum.teethDone;
+  const teethTodo = groups.length ? w.teeth.group.areasTodo : w.teeth.sum.teethTodo;
   const row = (word: string, n: number) => `<div class="srow"><dt>${esc(word)}</dt><dd>${n}</dd></div>`;
   const haveSteps = sum.steps.total > 0;
   const box = (cls: string, title: string, rows: string) => `<div class="sbox${cls}"><h3>${esc(title)}</h3><dl>${rows}</dl></div>`;
   const counts =
     `<div class="sum pad">` +
-    box(' is-done', w.teeth.sum.done, row(w.teeth.sum.teethDone, sum.teeth.done) + (haveSteps ? row(w.teeth.sum.stepsDone, sum.steps.done) : '')) +
-    box('', w.teeth.sum.todo, row(w.teeth.sum.teethTodo, sum.teeth.total - sum.teeth.done) + (haveSteps ? row(w.teeth.sum.stepsLeft, sum.steps.left) : '')) +
+    box(' is-done', w.teeth.sum.done, row(teethDone, sum.teeth.done) + (haveSteps ? row(w.teeth.sum.stepsDone, sum.steps.done) : '')) +
+    box('', w.teeth.sum.todo, row(teethTodo, sum.teeth.total - sum.teeth.done) + (haveSteps ? row(w.teeth.sum.stepsLeft, sum.steps.left) : '')) +
     `</div>`;
   const cheer = content.milestone ? `<p class="cheer pad">${esc(w.teeth.cheer[content.milestone])}</p>` : '';
   const now = content.stages.flatMap((s) => s.steps).find((x) => x.status === 'now');
-  const next = now ? `<div class="nextb pad"><p class="nextl">${esc(w.teeth.next(now.text))}</p>${badgesHtml(teethByStep(teeth).get(now.key) ?? [], k)}</div>` : '';
+  const next = now ? `<div class="nextb pad"><p class="nextl">${esc(w.teeth.next(now.text))}</p>${badgesHtml(aboutByStep(teeth, w).get(now.key) ?? [], k)}</div>` : '';
 
   return (
-    `<section class="tsec" aria-labelledby="${k.p}h-teeth"><h2 id="${k.p}h-teeth" class="pad">${esc(w.teeth.title)}</h2><p class="thint pad">${esc(w.teeth.hint)}</p>` +
+    `<section class="tsec" aria-labelledby="${k.p}h-teeth"><h2 id="${k.p}h-teeth" class="pad">${esc(w.teeth.title)}</h2><p class="thint pad">${esc(groups.length ? w.teeth.group.hint : w.teeth.hint)}</p>` +
     `<div class="mm">${radios}<span id="mv-${k.lang}-d" class="sr">${esc(w.teeth.views)}</span>${tabs}<div class="mwrap">${map.svg}</div>${caps}${legends}</div>` +
     `<p class="chipsT pad">${esc(w.teeth.chips)}</p><ul class="tchips pad">${chips}</ul>` +
     counts +
     cheer +
     next +
-    teeth.items.map((t) => toothSheetHtml(t, shared, k)).join('') +
+    groups.map((g) => groupSheetHtml(g, shared, k)).join('') +
+    teeth.items.map((t) => toothSheetHtml(t, new Map(groups.map((g) => [g.id, g] as const)), shared, k)).join('') +
     `</section>`
   );
 }
@@ -501,7 +586,7 @@ function copyHtml(content: PageContent, k: Copy, shared: Shared, logoBox: { w: n
   const found = content.found.length
     ? `<section aria-labelledby="${k.p}h-found"><h2 id="${k.p}h-found">${esc(w.found)}</h2><ul class="lines">${content.found.map((l) => `<li>${esc(l.text)}</li>`).join('')}</ul></section>`
     : '';
-  const teeth = content.teeth?.items.length ? teethHtml(content, content.teeth, shared, k) : '';
+  const teeth = content.teeth?.items.length || content.teeth?.groups?.length ? teethHtml(content, content.teeth, shared, k) : '';
 
   const visit = content.nextVisit ? `<section aria-labelledby="${k.p}h-visit"><h2 id="${k.p}h-visit">${esc(w.nextVisit)}</h2><p class="visit">${esc(content.nextVisit)}</p></section>` : '';
   const ask = content.whatsapp
@@ -536,7 +621,7 @@ export function renderPatientPage(contents: BilingualContent, images: Readonly<R
   const shared = sharedPictures([contents.en, contents.ar], images);
   const logo = isImage(contents.en.clinic.logo) ? contents.en.clinic.logo : null;
   const logoBox = logo ? imageSize(logo) ?? { w: 1, h: 1 } : null;
-  const hasTeeth = !!contents.en.teeth?.items.length || !!contents.ar.teeth?.items.length;
+  const hasTeeth = [contents.en, contents.ar].some((c) => !!c.teeth?.items.length || !!c.teeth?.groups?.length);
   const copy = (k: Copy, content: PageContent) => `<div class="L L-${k.lang}" lang="${k.lang}" dir="${k.lang === 'ar' ? 'rtl' : 'ltr'}">${copyHtml(content, k, shared, logoBox, origin)}</div>`;
 
   // The switch: two radio buttons first (so that `~` reaches both copies), then the labels the patient sees, then the copies.

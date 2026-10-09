@@ -1,3 +1,4 @@
+import type { GroupId } from '@/features/specialties/widgets/teeth/toothGroups';
 import type { Milestone, PageLang, PageToothState } from './content';
 
 /**
@@ -87,6 +88,26 @@ export interface PageWords {
     sheet: { done: string; todo: string; close: string };
     /** The English tooth name starts with a capital: it is lower-cased inside a sentence. */
     lowerName: boolean;
+    /**
+     * Teeth treated as a GROUP (all the teeth, one arch, one quarter) are ONE entry, never tooth by tooth. `name` is what the patient reads for each group;
+     * the dentist's own words for the group (`group:<id>`) win over it.
+     */
+    group: {
+      name: Record<GroupId, string>;
+      /** Tells what the coloured teeth and bands are, and what to do (used instead of `hint` when a group is on the page). */
+      hint: string;
+      /** "3 treatments": what a group chip says when the group holds more than one treatment. */
+      treatments: (n: number) => string;
+      /** The accessible name of a group in the picture and of its chip: "Your upper teeth, Night guard: Still to do". `what` may be empty. */
+      aria: (name: string, what: string, state: string) => string;
+      /** The heading of the plan list in a group's story. */
+      plan: string;
+      /** The line in a tooth's story that links to the group it is also part of: "Also part of: Your upper teeth". */
+      also: string;
+      /** The two rows of the counts when the page has a group (a group is one area, not a number of teeth). */
+      areasDone: string;
+      areasTodo: string;
+    };
   };
 }
 
@@ -156,6 +177,16 @@ const en: PageWords = {
     plan: 'The plan for this tooth',
     sheet: { done: 'Done so far', todo: 'Still to do', close: 'Close' },
     lowerName: true,
+    group: {
+      name: { whole: 'All your teeth', upper: 'Your upper teeth', lower: 'Your lower teeth', UR: 'Your upper right teeth', UL: 'Your upper left teeth', LR: 'Your lower right teeth', LL: 'Your lower left teeth' },
+      hint: 'Tap a coloured tooth, or a coloured band around the teeth, to read its story.',
+      treatments: (n) => `${n} treatments`,
+      aria: (name, what, state) => `${name}${what ? `, ${what}` : ''}: ${state}`,
+      plan: 'The plan for these teeth',
+      also: 'Also part of:',
+      areasDone: 'Areas finished',
+      areasTodo: 'Areas still to treat',
+    },
   },
 };
 
@@ -228,6 +259,16 @@ const ar: PageWords = {
     plan: 'خطة هذا السن',
     sheet: { done: 'ما تمّ', todo: 'ما بقي', close: 'إغلاق' },
     lowerName: false,
+    group: {
+      name: { whole: 'كل أسنانك', upper: 'أسنانك العلوية', lower: 'أسنانك السفلية', UR: 'أسنانك العلوية اليمنى', UL: 'أسنانك العلوية اليسرى', LR: 'أسنانك السفلية اليمنى', LL: 'أسنانك السفلية اليسرى' },
+      hint: 'اضغط على أي سنّ ملوَّن، أو على الشريط الملوَّن حول الأسنان، لقراءة قصته.',
+      treatments: (n) => `العلاجات: ${n}`,
+      aria: (name, what, state) => `${name}${what ? `، ${what}` : ''}: ${state}`,
+      plan: 'خطة هذه الأسنان',
+      also: 'يدخل أيضًا ضمن:',
+      areasDone: 'مناطق اكتمل علاجها',
+      areasTodo: 'مناطق بقي علاجها',
+    },
   },
 };
 

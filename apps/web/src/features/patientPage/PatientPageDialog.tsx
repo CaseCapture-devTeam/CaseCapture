@@ -24,7 +24,7 @@ import { PatientPageError, listPatientPages } from './api';
 import { planPageCost } from './cost';
 import { PageCostLine, pageCostText } from './PageCostLine';
 import { PatientPageTooLargeError, contentFor } from './build';
-import { NO_SAY, SAY_MAX, cleanSay, mapContents, pagePhotoIds, withoutTeeth, type BilingualContent, type PageLang, type PageLine, type PageSay } from './content';
+import { NO_SAY, SAY_MAX, cleanSay, mapContents, pagePhotoIds, withoutOrphanToothSay, withoutTeeth, type BilingualContent, type PageLang, type PageLine, type PageSay } from './content';
 import { usePageBrand, usePatientPageStale, useWording } from './hooks';
 import { isLive, saysOf } from './model';
 import { defaultPhotoIds, hasFacePhoto, pairOf, selectablePhotos } from './photos';
@@ -299,7 +299,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
   }, [full, showTeeth, showSpecialists, specialistsAvailable, showTeam]);
   // The words the list shows: the language being reviewed (both languages have the same lines).
   const reviewed = content ? content[reviewLang] : null;
-  const teethLines = reviewed?.teeth ? reviewed.teeth.items.reduce((n, t) => n + t.found.length + t.plan.length, 0) : 0;
+  const teethLines = reviewed?.teeth ? reviewed.teeth.items.reduce((n, t) => n + t.found.length + t.plan.length, 0) + (reviewed.teeth.groups ?? []).reduce((n, g) => n + 1 + g.found.length + g.plan.length, 0) : 0;
   const lineCount = reviewed ? reviewed.found.length + teethLines + reviewed.stages.reduce((n, s) => n + s.steps.length, 0) : 0;
 
   // What the first page of this case will cost (nothing is said once it is paid for). The server has the last word; this is the forecast the dentist sees before tapping.
@@ -381,7 +381,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
     try {
       if (!hasWebCrypto()) throw new Error('web_crypto_missing');
       const all = await loadPagePhotos(live.id, photoIds, (n, total) => alive.current && setPhase({ kind: 'busy', step: 'photos', progress: `${Math.min(n + 1, total)} / ${total}` }));
-      const r = await createOrUpdate(useEditor.getState().c ?? live, { photoIds, showName, say, ...(teethAvailable && !showTeeth ? { teeth: false as const } : {}), ...(specialistsAvailable && showSpecialists ? { showSpecialists: true } : {}), ...(teamAvailable && showTeam ? { showTeam: true, roster } : {}), photos: all, onStep: (step) => alive.current && setPhase({ kind: 'busy', step }) });
+      const r = await createOrUpdate(useEditor.getState().c ?? live, { photoIds, showName, say: full ? withoutOrphanToothSay(say, full) : say, ...(teethAvailable && !showTeeth ? { teeth: false as const } : {}), ...(specialistsAvailable && showSpecialists ? { showSpecialists: true } : {}), ...(teamAvailable && showTeam ? { showTeam: true, roster } : {}), photos: all, onStep: (step) => alive.current && setPhase({ kind: 'busy', step }) });
       if (hadPage && !r.linkChanged) toast(t('patientPage.updatedToast'), { tone: 'ok' });
       else if (!alive.current) toast(t('patientPage.ready'), { tone: 'ok' });
       if (!alive.current) return;
@@ -520,9 +520,21 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
                 </ul>
               </>
             )}
-            {reviewed.teeth && reviewed.teeth.items.length > 0 && (
+            {reviewed.teeth && (reviewed.teeth.items.length > 0 || (reviewed.teeth.groups?.length ?? 0) > 0) && (
               <>
                 {groupTitle('teeth')}
+                {(reviewed.teeth.groups ?? []).map((g) => (
+                  <ul key={g.id} className="mb-1" data-group={g.id}>
+                    <LineRow {...rowProps(g.name)} flagTyped strong note={t('patientPage.read.group')} />
+                    {[...g.found, ...g.plan].map((l) => (
+                      <li key={l.key} className="ms-4 list-none">
+                        <ul>
+                          <LineRow {...rowProps(l)} flagTyped note={t(l.key.includes(':f:') ? 'patientPage.read.toothFound' : 'patientPage.read.toothPlan')} />
+                        </ul>
+                      </li>
+                    ))}
+                  </ul>
+                ))}
                 {reviewed.teeth.items.map((tooth) => (
                   <ul key={tooth.fdi} className="mb-1" data-tooth={tooth.fdi}>
                     <li className="py-1.5">

@@ -17,7 +17,7 @@ import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
 import { ToothStoryView } from '@/features/specialties/widgets/teeth/ToothStoryView';
 import { Dialog } from '@/ui/overlays';
 import { Card, cx } from '@/ui/primitives';
-import { mouthProgress } from './progress';
+import { mouthProgress, progressChips } from './progress';
 
 const CHIP = 'rounded-md bg-surface-2 px-1.5 py-0.5 text-[12px] font-semibold tabular-nums text-ink-2';
 
@@ -87,7 +87,9 @@ export default function ProgressMouth({ body, journey }: { body: CaseRecord; jou
     { id: 'now', title: t('team.page.progress.listNow'), teeth: prog.inProgress },
     { id: 'planned', title: t('team.page.progress.listPlanned'), teeth: prog.planned },
   ].filter((g) => g.teeth.length > 0);
-  const words = [t('team.page.progress.title'), count, ...groups.map((g) => `${g.title}: ${g.teeth.map((f) => toothText(f, system)).join(sep)}`)].join('. ');
+  // A list of teeth is the fewest chips: a whole group the teeth contain is one chip ("Upper arch"), not sixteen numbers.
+  const chipsOf = (teeth: string[]) => progressChips(teeth, dentition, system, lang);
+  const words = [t('team.page.progress.title'), count, ...groups.map((g) => `${g.title}: ${chipsOf(g.teeth).map((x) => x.text).join(sep)}`)].join('. ');
   const entry = open ? prog.byFdi.get(open) : undefined;
 
   return (
@@ -122,9 +124,9 @@ export default function ProgressMouth({ body, journey }: { body: CaseRecord; jou
               <div key={g.id} data-progress-group={g.id}>
                 <h3 className="mb-1 text-[12.5px] font-semibold text-ink-3">{g.title}</h3>
                 <ul dir="ltr" className={cx('flex flex-wrap gap-1', lang === 'ar' ? 'justify-end' : 'justify-start')}>
-                  {g.teeth.map((f) => (
-                    <li key={f} className={CHIP}>
-                      {toothText(f, system)}
+                  {chipsOf(g.teeth).map((x) => (
+                    <li key={x.key} dir={x.group ? (lang === 'ar' ? 'rtl' : 'ltr') : undefined} className={CHIP} data-progress-chip={x.group ? 'group' : 'tooth'}>
+                      {x.text}
                     </li>
                   ))}
                 </ul>

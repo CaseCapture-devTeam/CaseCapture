@@ -148,6 +148,40 @@ describe('Progress in the mouth', () => {
     expect(h.q('[data-progress-group="planned"] h3')!.textContent).toBe('Still planned');
   });
 
+  it('lists a whole group of teeth as ONE chip with the dentist’s words, not as thirty-two numbers', async () => {
+    const all = ['11', '12', '13', '14', '15', '16', '17', '18', '21', '22', '23', '24', '25', '26', '27', '28', '31', '32', '33', '34', '35', '36', '37', '38', '41', '42', '43', '44', '45', '46', '47', '48'];
+    plugSampleStore(
+      withBody((b) => {
+        b.widgets = { teethPlan: { formatVersion: 1, teeth: Object.fromEntries(all.map((f) => [f, { plan: ['crown'] }])) } };
+      }),
+    );
+    await h.mount(page, '/cases/shared/sample-1');
+    await mouth();
+    const list = (g: string) => [...h.q(`[data-progress-group="${g}"]`)!.querySelectorAll('li')].map((x) => x.textContent);
+    expect(list('planned')).toEqual(['Full mouth']);
+    expect(h.q('[data-progress-group="planned"] li')!.getAttribute('data-progress-chip')).toBe('group');
+    // the count still says how many teeth, and that is true
+    expect(count()).toBe('0 of 32 teeth finished');
+  });
+
+  it('lists an arch as one chip and the other teeth by number, and speaks Arabic', async () => {
+    const upper = ['11', '12', '13', '14', '15', '16', '17', '18', '21', '22', '23', '24', '25', '26', '27', '28'];
+    const plugged = withBody((b) => {
+      b.widgets = { teethPlan: { formatVersion: 1, teeth: Object.fromEntries([...upper, '36'].map((f) => [f, { plan: ['crown'] }])) } };
+    });
+    plugSampleStore(plugged);
+    await h.mount(page, '/cases/shared/sample-1');
+    await mouth();
+    const list = (g: string) => [...h.q(`[data-progress-group="${g}"]`)!.querySelectorAll('li')].map((x) => x.textContent);
+    expect(list('planned')).toEqual(['Upper arch', '36']);
+    await h.unmount();
+    await setLanguage('ar');
+    plugSampleStore(plugged);
+    await h.mount(page, '/cases/shared/sample-1');
+    await mouth();
+    expect(list('planned')).toEqual(['الفك العلوي', '36']);
+  });
+
   it('counts a tick a colleague just made (not yet folded into the lead’s copy) at once', async () => {
     plugSampleStore(compose(withBody(FULL), tickBy('master cone fit', 'core build-up')));
     await h.mount(page, '/cases/shared/sample-1');
