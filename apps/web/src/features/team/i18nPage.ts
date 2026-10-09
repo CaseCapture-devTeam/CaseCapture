@@ -91,6 +91,8 @@ const en = {
   },
   photos: {
     byStage: 'Photos on the stages',
+    byFinding: 'Photos by finding',
+    diagnosis: 'Diagnosis photos',
   },
   chapter: {
     edit: 'Edit in my case',
@@ -101,6 +103,9 @@ const en = {
   diagnose: {
     empty: 'Nothing has been recorded yet',
     emptyBody: 'The records and the diagnosis appear here once they are filled in.',
+    photosOf_one: '{{count}} photo of: {{what}}',
+    photosOf_other: '{{count}} photos of: {{what}}',
+    photosMore: 'Show all {{count}} photos of: {{what}}',
   },
   plan: {
     caseType: 'Case type:',
@@ -278,6 +283,8 @@ const ar = {
   },
   photos: {
     byStage: 'صور المراحل',
+    byFinding: 'الصور حسب الموجودات',
+    diagnosis: 'صور التشخيص',
   },
   chapter: {
     edit: 'تعديل في حالتي',
@@ -288,6 +295,13 @@ const ar = {
   diagnose: {
     empty: 'لم يُسجَّل شيء بعد',
     emptyBody: 'تظهر السجلات والتشخيص هنا فور تعبئتها.',
+    photosOf_zero: 'لا صور لـ: {{what}}',
+    photosOf_one: 'صورة واحدة لـ: {{what}}',
+    photosOf_two: 'صورتان لـ: {{what}}',
+    photosOf_few: '{{count}} صور لـ: {{what}}',
+    photosOf_many: '{{count}} صورة لـ: {{what}}',
+    photosOf_other: '{{count}} صورة لـ: {{what}}',
+    photosMore: 'عرض كل الصور ({{count}}) لـ: {{what}}',
   },
   plan: {
     caseType: 'نوع الحالة:',

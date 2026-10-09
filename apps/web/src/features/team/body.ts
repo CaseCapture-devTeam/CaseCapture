@@ -1,9 +1,11 @@
 import { TEAM_CASE_ID_RE, TEAM_PHOTOS_MAX } from '@casecapture/shared';
-import type { CaseJourney, CaseRecord, CaseStatus, Finding, NotesConfig, Patient, PhotoKind, PlanRow, Tag } from '@/domain/types';
+import type { CaseJourney, CaseRecord, CaseStatus, Finding, NotesConfig, Patient, PhotoKind, PlanRow, PointPhotos, Tag } from '@/domain/types';
 import { parseJourney } from '@/features/cases/journey';
 import { DEFAULT_OUTPUT } from '@/features/cases/repo';
 import { sha256Hex } from '@/features/patientPage/sha256';
 import type { Column, PhotoCategory, PlanRowSpec, ShotSpec, Specialty } from '@/features/specialties/catalog';
+import { chipKey } from '@/lib/chipAlias';
+import { readPointPhotos, sharedPointPhotos, type PointWords } from './pointLinks';
 
 /**
  * The shared copy of a case ("the body"): what the lead's device encrypts and publishes, and what a colleague's device reads back.
@@ -13,6 +15,7 @@ import type { Column, PhotoCategory, PlanRowSpec, ShotSpec, Specialty } from '@/
  *     newer app wrote) can never leak into a shared copy by accident. Never copied: the patient page and its key, the charge memories, the anonymous
  *     ids, Drive bookkeeping, tags, export settings, slides, references, the local case id, the photos' file names.
  *     The patient's name, age, date of birth and file number go in ONLY when the lead switched "Show the patient's name and details" on.
+ *     The photos of the diagnosis points go in as links from the WORDS of a key finding or problem chip to manifest photos only (pointLinks.ts).
  *  2. READING is tolerant and clamping (`parseSharedBody`): on a colleague's device the decrypted body is UNTRUSTED input (any member holds the key,
  *     and an older or newer app may have made it). Every field is checked, every text and list is cut to a sane size, every picture is forced to a
  *     plain JPEG entry, and what it cannot read it drops instead of throwing.
@@ -49,6 +52,11 @@ export interface BodyContent {
   problem: Record<string, Tag[]>;
   steps: Record<string, Tag[]>;
   journey?: CaseJourney;
+  /**
+   * The photos of the diagnosis points: `c:<words>` of a key finding or problem chip to the manifest photos (opaque ids) on it. Only when something is linked.
+   * Older apps never write it and ignore it. See pointLinks.ts.
+   */
+  pointPhotos?: PointPhotos;
   plan: PlanRow[];
   justify: Record<string, string>;
   notes: NotesConfig;
@@ -128,6 +136,8 @@ export interface BodyOptions {
   caseUpdatedAt: number;
   /** Makes the opaque photo ids: the case key's text (it never leaves the encrypted body, only hashed into the ids). */
   salt: string;
+  /** The words of each diagnosis point of the lead's case (`lead/pointWords.ts`). Without it no photo link is shared. */
+  pointWords?: PointWords;
 }
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
@@ -229,6 +239,11 @@ export function toSharedBody(c: CaseRecord, sp: Specialty, photos: readonly Body
     beforeIds: mapIds(c.beforeIds ?? []),
     afterIds: mapIds(c.afterIds ?? []),
   };
+  const bodyWords = new Set<string>();
+  for (const f of content.findings) if (f.text.trim()) bodyWords.add(chipKey(f.text));
+  for (const list of Object.values(content.problem)) for (const tag of list) if (tag.text.trim()) bodyWords.add(chipKey(tag.text));
+  const pointPhotos = sharedPointPhotos(c.pointPhotos, opts.pointWords, idOf, bodyWords);
+  if (pointPhotos) content.pointPhotos = pointPhotos;
   return {
     v: SHARED_BODY_VERSION,
     showPatient: opts.showPatient,
@@ -460,6 +475,7 @@ export function parseSharedBody(raw: unknown): SharedBody | null {
       }
     }
     const heroRaw = typeof c.heroId === 'string' && ids.has(c.heroId) ? c.heroId : null;
+    const pointPhotos = readPointPhotos(c.pointPhotos, ids);
     const content: BodyContent = {
       specialty: specialtyId,
       status: STATUSES.includes(c.status as CaseStatus) ? (c.status as CaseStatus) : 'active',
@@ -470,6 +486,7 @@ export function parseSharedBody(raw: unknown): SharedBody | null {
       problem: readTagMap(c.problem),
       steps: readTagMap(c.steps),
       ...(journey ? { journey } : {}),
+      ...(pointPhotos ? { pointPhotos } : {}),
       plan: readPlan(c.plan),
       justify,
       notes: { include: bool(notes.include), rows: Math.min(40, Math.max(1, Math.round(num(notes.rows, 12)))), date: bool(notes.date), wire: bool(notes.wire), next: bool(notes.next) },

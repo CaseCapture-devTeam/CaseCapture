@@ -21,6 +21,7 @@ import { pullCase, rosterView, type StampedRow } from '../pull';
 import { applyEntries, type PhotoImport } from './apply';
 import { absorbCharts, backfillChartAnswers } from './charts';
 import { commitTeam, commitTeamQuiet, currentCase, isQuiet, mutateCaseQuietly } from './commit';
+import { pointWordsOf } from './pointWords';
 import { candidateBody, planPhotos, publishBody, realImageTools, type ImageTools, type PublishDeps } from './publish';
 
 /**
@@ -258,9 +259,11 @@ async function pass(caseId: string, deps: EngineDeps, attempt: number): Promise<
   const publishedBody = remote ?? cachedBody;
   const lastManifest: BodyPhoto[] = publishedBody?.photos ?? [];
   const blobs = pulled.blobs ?? [];
-  const plan = planPhotos(c1, sp, photos, lastManifest, blobs, team1.key);
+  // The words of the diagnosis points, so the photos linked to them reach colleagues (nothing to do while the case has no such links).
+  const pointWords = await pointWordsOf(c1, sp);
+  const plan = planPhotos(c1, sp, photos, lastManifest, blobs, team1.key, pointWords);
   const foldedSeq = Math.max(appliedSeq, team1.appliedSeq);
-  const candidate = candidateBody(c1, sp, team1, plan, foldedSeq);
+  const candidate = candidateBody(c1, sp, team1, plan, foldedSeq, pointWords);
   const publishedFolded = publishedBody?.foldedSeq ?? 0;
   const foldsSomething = pulled.rows.some((r) => (r.kind === 'step' || r.kind === 'photo') && r.seq > publishedFolded && r.seq <= foldedSeq);
   const candidateHash = bodyHash(candidate);
@@ -284,7 +287,7 @@ async function pass(caseId: string, deps: EngineDeps, attempt: number): Promise<
   // 6. Publish.
   try {
     const keep = new Set(pulled.rows.filter((r) => r.kind === 'photo' && r.seq > foldedSeq && r.entry.type === 'photo_added').map((r) => (r.entry.type === 'photo_added' ? r.entry.blobId : '')));
-    const out = await publishBody(deps, { c: c1, sp, team: team1, cryptoKey, rev: pulled.dto.bodyRev, foldedSeq, lastManifest, blobs, keep, photos, teamCaseId: teamId });
+    const out = await publishBody(deps, { c: c1, sp, team: team1, cryptoKey, rev: pulled.dto.bodyRev, foldedSeq, lastManifest, blobs, keep, photos, teamCaseId: teamId, ...(pointWords ? { pointWords } : {}) });
     const latest = (await currentCase(caseId))?.team;
     if (latest) await commitTeamQuiet(caseId, { ...latest, hash: out.hash, publishedAt: deps.now(), appliedSeq: Math.max(latest.appliedSeq, foldedSeq) });
     await keepRow(out.rev, out.body);

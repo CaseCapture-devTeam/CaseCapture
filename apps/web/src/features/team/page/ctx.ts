@@ -33,7 +33,8 @@ export interface StageActions {
   comments: (stage: StageView) => void;
   suggest: (stage: StageView) => void;
   addPhoto: (stage: StageView) => void;
-  openPhoto: (list: SharedPhoto[], index: number) => void;
+  /** Opens the lightbox on `list`; `caption` (a finding's words) replaces the picture's own caption for every picture of this opening. */
+  openPhoto: (list: SharedPhoto[], index: number, caption?: string) => void;
   waitingNote: (p: SharedPhoto) => string | undefined;
 }
 

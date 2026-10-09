@@ -74,8 +74,10 @@ export function useSharedLightbox(fetchFull: Fetcher, captionOf: (p: SharedPhoto
   useEffect(() => end, [end]);
 
   return useCallback(
-    (list: readonly SharedPhoto[], index: number) => {
+    (list: readonly SharedPhoto[], index: number, caption?: string) => {
       end();
+      // A caption given by the caller (a finding's words) stands for every picture of this opening; otherwise each picture is captioned by `captionOf`.
+      const capOf = (p: SharedPhoto): string => caption || capRef.current(p);
       const photos = [...list];
       const status = new Map<string, 'loading' | 'done' | 'failed'>();
       const urls: string[] = [];
@@ -95,13 +97,13 @@ export function useSharedLightbox(fetchFull: Fetcher, captionOf: (p: SharedPhoto
           URL.revokeObjectURL(url);
         }
         const key = e instanceof PicturesUnreadableError ? 'team.view.fullStuck' : !useSession.getState().online ? 'team.view.fullOffline' : 'team.view.fullFailed';
-        patch(i, { src: p.thumb, caption: `${capRef.current(p)} · ${tRef.current(key)}`, onError: undefined });
+        patch(i, { src: p.thumb, caption: `${capOf(p)} · ${tRef.current(key)}`, onError: undefined });
       };
       const load = (i: number) => {
         const p = photos[i];
         if (!p || status.get(p.id) === 'loading' || status.get(p.id) === 'done') return;
         status.set(p.id, 'loading');
-        patch(i, { caption: `${capRef.current(p)} · ${tRef.current('team.view.loadingFull')}` });
+        patch(i, { caption: `${capOf(p)} · ${tRef.current('team.view.loadingFull')}` });
         void fetchRef.current(p).then(
           (blob) => {
             if (session.current?.status !== status) return;
@@ -110,7 +112,7 @@ export function useSharedLightbox(fetchFull: Fetcher, captionOf: (p: SharedPhoto
             status.set(p.id, 'done');
             // A picture that was fetched but cannot be shown (it does not decode, or its bytes cannot be read) is the same as one that was not fetched: the
             // preview comes back with the failed caption, and moving away and back tries again. Never a broken-image icon.
-            patch(i, { src: url, caption: capRef.current(p), onError: () => fail(i, p, undefined, url) });
+            patch(i, { src: url, caption: capOf(p), onError: () => fail(i, p, undefined, url) });
           },
           (e) => fail(i, p, e),
         );
@@ -130,7 +132,7 @@ export function useSharedLightbox(fetchFull: Fetcher, captionOf: (p: SharedPhoto
       });
       session.current = { list: photos, urls, status, stop: unsub };
       useLightbox.getState().open(
-        photos.map((p) => ({ src: p.thumb, caption: capRef.current(p) })),
+        photos.map((p) => ({ src: p.thumb, caption: capOf(p) })),
         index,
       );
     },

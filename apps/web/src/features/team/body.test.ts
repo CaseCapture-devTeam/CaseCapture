@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CaseRecord } from '@/domain/types';
 import { addStepPhoto, cycleMark, setOwner, writeJourney } from '@/features/cases/journey';
 import { fixtureCase } from '@/features/export/preview/fixtures';
+import { pointKeyOfChip } from '@/features/cases/pointPhotos';
 import { bodyHash, caseFromBody, opaquePhotoId, parseSharedBody, specialtyOf, toSharedBody, type BodyPhotoInput } from './body';
 
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any -- a test reads and breaks a body by hand
@@ -246,5 +247,154 @@ describe('caseFromBody', () => {
     expect(out.syncId).toBeUndefined();
     expect(out.tags).toEqual([]);
     expect(out.specialty).toBe('ortho');
+  });
+});
+
+/* ------------------------------ the photos of the diagnosis points ------------------------------ */
+
+describe('the photos of the diagnosis points travel as links from the words of a finding', () => {
+  const OPTS = { showPatient: false, foldedSeq: 0, caseUpdatedAt: 1, salt: KEY };
+  const OPAQUE = (id: string) => opaquePhotoId(KEY, id);
+  const withLinks = () => {
+    const { c, photos, markers } = fullCase();
+    const sp = fixtureCase('ortho').sp;
+    c.pointPhotos = {
+      v: 1,
+      points: {
+        // a typed point, a record point (`i:`), a point whose words are no longer in the diagnosis, and a record point whose words are in no chip of the copy
+        [pointKeyOfChip('Crowding')]: [{ id: 'ph0', t: '16' }, { id: 'ph1' }],
+        'i:teeth|caries.deep': [{ id: 'ph1', t: '26' }],
+        'c:a finding that was deleted': [{ id: 'ph0' }],
+        'i:teeth|missing': [{ id: 'ph0' }],
+      },
+    };
+    const words = new Map([
+      [pointKeyOfChip('Crowding'), 'Crowding'],
+      ['i:teeth|caries.deep', 'Deep bite'],
+      ['i:teeth|missing', 'Missing teeth: 8'],
+    ]);
+    return { c, photos, markers, sp, words };
+  };
+
+  it('carries only the links of a key finding or problem chip, keyed by its words, with the opaque photo ids (never the local ids or an i: key)', () => {
+    const { c, photos, sp, words } = withLinks();
+    const body = toSharedBody(c, sp, photos, { ...OPTS, pointWords: words });
+    expect(body.content.pointPhotos).toEqual({
+      v: 1,
+      points: {
+        [pointKeyOfChip('Crowding')]: [{ id: OPAQUE('ph0'), t: '16' }, { id: OPAQUE('ph1') }],
+        [pointKeyOfChip('Deep bite')]: [{ id: OPAQUE('ph1'), t: '26' }],
+      },
+    });
+    const json = JSON.stringify(body);
+    expect(json).not.toContain('"ph0"');
+    expect(json).not.toContain('"ph1"');
+    expect(json).not.toContain('i:teeth');
+    expect(json).not.toContain('deleted');
+    expect(json).not.toContain('Missing teeth');
+  });
+
+  it('shares nothing about the links when the case has none, when the words are not known, or when the photos are not in the manifest', () => {
+    const { c, photos, sp, words } = withLinks();
+    expect('pointPhotos' in toSharedBody(c, sp, photos, OPTS).content).toBe(false);
+    expect('pointPhotos' in toSharedBody(c, sp, [], { ...OPTS, pointWords: words }).content).toBe(false);
+    const plain = fullCase();
+    expect('pointPhotos' in toSharedBody(plain.c, sp, plain.photos, { ...OPTS, pointWords: words }).content).toBe(false);
+    // one photo left out of the manifest: only the other one is linked
+    const one = toSharedBody(c, sp, [photos[1]!], { ...OPTS, pointWords: words }).content.pointPhotos!;
+    expect(Object.values(one.points).flat().map((x) => x.id)).toEqual([OPAQUE('ph1'), OPAQUE('ph1')]);
+  });
+
+  it('keeps the allow-list: the other private fields are still absent when links are shared', () => {
+    const { c, photos, sp, words, markers } = withLinks();
+    const body = toSharedBody(c, sp, photos, { ...OPTS, pointWords: words });
+    const json = JSON.stringify(body);
+    for (const m of markers) expect(json, m).not.toContain(m);
+    const keys = keysOf(body.content);
+    for (const k of ['patientPage', 'charge', 'syncId', 'team', 'tags', 'output', 'slides', 'references', 'somethingNew', 'somethingElse', 'notifiedAt', 'photoHashes']) expect(keys.has(k), k).toBe(false);
+  });
+
+  it('two points with the same words are one entry (no photo twice)', () => {
+    const { c, photos, sp } = withLinks();
+    c.pointPhotos = { v: 1, points: { 'i:teeth|a': [{ id: 'ph0' }], [pointKeyOfChip('Crowding')]: [{ id: 'ph0' }, { id: 'ph1' }] } };
+    const words = new Map([
+      ['i:teeth|a', 'Crowding'],
+      [pointKeyOfChip('Crowding'), 'Crowding'],
+    ]);
+    const body = toSharedBody(c, sp, photos, { ...OPTS, pointWords: words });
+    expect(body.content.pointPhotos!.points[pointKeyOfChip('Crowding')]!.map((x) => x.id)).toEqual([OPAQUE('ph0'), OPAQUE('ph1')]);
+  });
+
+  it('moves the fingerprint when a link changes (and not when only the position moves), so colleagues get the update once', () => {
+    const { c, photos, sp, words } = withLinks();
+    const a = bodyHash(toSharedBody(c, sp, photos, { ...OPTS, pointWords: words }));
+    expect(bodyHash(toSharedBody(c, sp, photos, { ...OPTS, foldedSeq: 9, caseUpdatedAt: 77, pointWords: words }))).toBe(a);
+    expect(bodyHash(toSharedBody(c, sp, photos, OPTS))).not.toBe(a);
+    c.pointPhotos = { v: 1, points: { ...c.pointPhotos!.points, [pointKeyOfChip('Crowding')]: [{ id: 'ph0', t: '16' }] } };
+    expect(bodyHash(toSharedBody(c, sp, photos, { ...OPTS, pointWords: words }))).not.toBe(a);
+  });
+
+  describe('the reader', () => {
+    const make = () => {
+      const { c, photos, sp, words } = withLinks();
+      return JSON.parse(JSON.stringify(toSharedBody(c, sp, photos, { ...OPTS, pointWords: words }))) as Record<string, Any>;
+    };
+
+    it('reads back what was written, and a body without the field parses exactly as before', () => {
+      const raw = make();
+      expect(parseSharedBody(raw)!.content.pointPhotos).toEqual(raw.content.pointPhotos);
+      const old = make();
+      delete old.content.pointPhotos;
+      const back = parseSharedBody(old)!;
+      expect(back).not.toBeNull();
+      expect('pointPhotos' in back.content).toBe(false);
+      expect(back.content.findings).toHaveLength(3);
+    });
+
+    it('drops links to photos outside the manifest, record keys and bad keys, and tooth numbers that are not teeth', () => {
+      const raw = make();
+      const real = raw.photos[0].id as string;
+      raw.content.pointPhotos = {
+        v: 1,
+        points: {
+          'c:crowding': [{ id: 'ghost' }, { id: real, t: '99' }, { id: real }, 5, null, { id: 7 }],
+          'i:teeth|caries.deep': [{ id: real }],
+          nokey: [{ id: real }],
+          'c:': [{ id: real }],
+          'c:only ghosts': [{ id: 'ghost' }],
+        },
+      };
+      expect(parseSharedBody(raw)!.content.pointPhotos).toEqual({ v: 1, points: { 'c:crowding': [{ id: real }] } });
+    });
+
+    it('ignores a field that is not the right shape or version', () => {
+      for (const bad of [null, 5, 'x', [], { v: 2, points: {} }, { v: 1 }, { v: 1, points: [] }, { v: 1, points: { 'c:x': 'nope' } }]) {
+        const raw = make();
+        raw.content.pointPhotos = bad;
+        const back = parseSharedBody(raw);
+        expect(back, JSON.stringify(bad)).not.toBeNull();
+        expect(back!.content.pointPhotos).toBeUndefined();
+      }
+    });
+
+    it('clamps: one photo once on a point, 8 points on a photo, and a key of at most 210 characters', () => {
+      const raw = make();
+      const ids = raw.photos.map((p: Any) => p.id as string);
+      raw.content.pointPhotos = { v: 1, points: { 'c:one': Array.from({ length: 500 }, () => ids[0]).map((id) => ({ id })) } };
+      expect(parseSharedBody(raw)!.content.pointPhotos!.points['c:one']).toHaveLength(1);
+      // a photo on 12 points stays on 8
+      const points: Record<string, unknown> = {};
+      for (let i = 0; i < 12; i++) points[`c:p${i}`] = [{ id: ids[0] }];
+      raw.content.pointPhotos = { v: 1, points };
+      expect(Object.keys(parseSharedBody(raw)!.content.pointPhotos!.points)).toHaveLength(8);
+      // a huge number of points and a huge key: with two photos at most 16 links survive
+      const lots: Record<string, unknown> = {};
+      for (let i = 0; i < 1000; i++) lots[`c:k${i}`] = [{ id: ids[i % 2] }];
+      lots[`c:${'x'.repeat(500)}`] = [{ id: ids[0] }];
+      raw.content.pointPhotos = { v: 1, points: lots };
+      const out = parseSharedBody(raw)!.content.pointPhotos!;
+      expect(Object.keys(out.points).length).toBeLessThanOrEqual(16);
+      expect(Object.keys(out.points).every((k) => k.length <= 210)).toBe(true);
+    });
   });
 });
