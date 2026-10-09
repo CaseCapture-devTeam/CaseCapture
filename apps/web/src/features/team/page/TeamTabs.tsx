@@ -82,20 +82,20 @@ export function TeamTabs({ value, onChange, numbers: n, badges = {} }: { value: 
     };
   };
 
-  /** Overview and Activity: an icon and a word on a PC, the icon alone (still a 44px target, still named) on a phone. */
+  /** Overview and Activity: an icon and a word on a PC, the icon alone (still a 44px target, still named) on a phone and a tablet, so the three chapters keep their whole names and numbers. */
   const side = (tab: 'overview' | 'activity', icon: ReactNode, name: string) => {
     const count = badges[tab] ?? 0;
     const label = count > 0 ? `${name}, ${t('team.page.tabs.newN', { count })}` : name;
     return (
-      <button {...props(tab, label, 'inline-flex shrink-0 items-center justify-center gap-2 px-3.5 text-[14.5px] font-bold max-sm:h-14 max-sm:w-11 max-sm:px-0')}>
-        <span aria-hidden className="inline-flex shrink-0 [&>svg]:size-5 sm:[&>svg]:size-4">
+      <button {...props(tab, label, 'inline-flex shrink-0 items-center justify-center gap-2 px-3.5 text-[14.5px] font-bold max-lg:w-14 max-lg:px-0 max-sm:h-14 max-sm:w-11')}>
+        <span aria-hidden className="inline-flex shrink-0 [&>svg]:size-5 lg:[&>svg]:size-4">
           {icon}
         </span>
-        <span aria-hidden className="max-sm:hidden">
+        <span aria-hidden className="max-lg:hidden">
           {name}
         </span>
         {count > 0 && (
-          <span aria-hidden data-testid={`team-tab-${tab}-badge`} className="min-w-5 rounded-full bg-accent px-1.5 text-center text-[11.5px] font-bold leading-5 text-on-accent tnum max-sm:absolute max-sm:-end-1 max-sm:-top-1 max-sm:ring-2 max-sm:ring-bg">
+          <span aria-hidden data-testid={`team-tab-${tab}-badge`} className="min-w-5 rounded-full bg-accent px-1.5 text-center text-[11.5px] font-bold leading-5 text-on-accent tnum max-lg:absolute max-lg:-end-1 max-lg:-top-1 max-lg:ring-2 max-lg:ring-bg">
             {count > 99 ? '99+' : count}
           </span>
         )}
@@ -117,7 +117,7 @@ export function TeamTabs({ value, onChange, numbers: n, badges = {} }: { value: 
           <span className="flex items-center gap-1 max-sm:justify-center">
             <span className={cx('hidden size-[18px] shrink-0 place-items-center rounded-full text-[10.5px] font-bold max-sm:grid max-[379px]:!hidden', on ? 'bg-white/25 text-on-accent' : 'bg-accent-soft text-accent-text')}>{number}</span>
             {/* a phone shows the whole chapter name (the two icon tabs are narrow to leave it the room) */}
-            <span className="block min-w-0 text-[12.5px] font-bold leading-tight max-sm:whitespace-nowrap sm:truncate sm:text-[14.5px]">{name}</span>
+            <span data-chapter-name className="block min-w-0 text-[12.5px] font-bold leading-tight max-sm:whitespace-nowrap sm:truncate sm:text-[14.5px]">{name}</span>
           </span>
           <span data-chapter-count className={cx('block max-w-full truncate text-[11.5px] font-semibold leading-tight tnum sm:text-[12.5px]', on ? 'text-on-accent/85' : warn ? 'text-warn' : 'text-ink-3')}>
             <span className="sm:hidden">{w.short}</span>
