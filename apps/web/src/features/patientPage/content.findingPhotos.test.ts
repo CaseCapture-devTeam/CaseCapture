@@ -66,7 +66,7 @@ describe('diagnosis photos in the story of a tooth', () => {
     c.pointPhotos = links({ 'i:teeth|caries.deep': [{ id: 'p1' }, { id: 'p2' }] });
     const content = make(c, { photoIds: ['p1'] });
     expect(content.teeth!.items.map((t) => t.fdi)).toEqual(['47']);
-    expect(content.teeth!.items[0]!.foundPhotos).toEqual([{ id: 'p1', role: 'other' }]);
+    expect(content.teeth!.items[0]!.foundPhotos).toEqual([{ id: 'p1', role: 'other', line: 'tooth:47:f:caries.deep' }]);
     expect(content.photos).toEqual([]);
     expect(content.foundPhotos).toBeUndefined();
     expect(pagePhotoIds(content)).toEqual(['p1']);
@@ -135,10 +135,10 @@ describe('diagnosis photos in the story of a tooth', () => {
     expect(t.found).toHaveLength(2);
     // in the order of the lines of the panel, each with its own line's words
     const line = (end: string) => t.found.find((l) => l.key.endsWith(end))!;
-    expect(t.foundPhotos).toEqual(t.found.map((l) => ({ id: l === line('caries.deep') ? 'p1' : 'p2', role: 'other', caption: l.text })));
+    expect(t.foundPhotos).toEqual(t.found.map((l) => ({ id: l === line('caries.deep') ? 'p1' : 'p2', role: 'other', caption: l.text, line: l.key })));
     const single = tooth47();
     single.pointPhotos = links({ 'i:teeth|caries.deep': [{ id: 'p1' }] });
-    expect(make(single, { photoIds: ['p1'] }).teeth!.items[0]!.foundPhotos).toEqual([{ id: 'p1', role: 'other' }]);
+    expect(make(single, { photoIds: ['p1'] }).teeth!.items[0]!.foundPhotos).toEqual([{ id: 'p1', role: 'other', line: 'tooth:47:f:caries.deep' }]);
   });
 
   it('a tooth that is not listed (only a finding, no plan, no step) does not get a panel for a photo: the photo goes to the general "What we found", named by the tooth', () => {

@@ -34,6 +34,8 @@ import { usePageBrand, usePatientPageStale, useWording } from './hooks';
 import { isLive, saysOf } from './model';
 import { defaultPhotoIds, hasFacePhoto, homePhotoIds, pairOf, selectablePhotos } from './photos';
 import { PatientLinkCard } from './PatientLinkCard';
+import { pageWords } from './pageWords';
+import { photoPlaces, placesOf } from './photoPlaces';
 import { renderPatientPage } from './template';
 import { PatientPageChargeError, createOrUpdate, loadPagePhotos, stop } from './service';
 
@@ -311,6 +313,15 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
   const specialistsAvailable = !!full?.en.stages.some((s) => !!s.owner);
   // …and the team switch only when the shared case has a colleague.
   const teamAvailable = !!full?.en.team?.length;
+  // Where each photo WOULD show on the page, whichever are ticked: read from the page's own content with every photo ticked (the rules of placement are the ones that build the page;
+  // they never depend on which other photos are ticked), with the mouth map switched as the dentist has it. The page's own words it quotes (its section names, a step) are in the
+  // language of this dialog, so the sentence reads in one language.
+  const noteLang: PageLang = i18n.language.startsWith('ar') ? 'ar' : 'en';
+  const places = useMemo(() => {
+    if (word.status !== 'ready') return null;
+    const built = contentFor(c, sp, word.wording, { photoIds: offered.map((p) => p.id), showName: false, say, ...(teethAvailable && !showTeeth ? { teeth: false as const } : {}) }, photos, brand);
+    return photoPlaces(built[noteLang]);
+  }, [word.status, word.wording, c, sp, offered, say, teethAvailable, showTeeth, photos, brand, noteLang]);
   const content: BilingualContent | null = useMemo(() => {
     if (!full) return full;
     return mapContents(full, (x) => {
@@ -603,6 +614,28 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
     </section>
   );
 
+  /** A short line saying where the photos of one group will show on the page (it follows the placement rules of the page, see `photoPlaces`). Nothing until the page's words are loaded. */
+  const whereNote = (ids: readonly string[], testId: string) => {
+    if (!places) return null;
+    const words = pageWords(noteLang);
+    const list = placesOf(places, ids);
+    const sentences: string[] = [];
+    const wheres: string[] = [];
+    for (const p of list) {
+      if (p.kind === 'situation') sentences.push(t('patientPage.photos.where.situation', { section: words.situation }));
+      else if (p.kind === 'step') sentences.push(t(p.folded ? 'patientPage.photos.where.stepFolded' : 'patientPage.photos.where.step', { step: p.step }));
+      else if (p.kind === 'found') sentences.push(t('patientPage.photos.where.found', { section: words.found }));
+      else wheres.push(p.kind === 'tooth' ? t('patientPage.photos.tooth', { n: p.label }) : `“${p.name}”`);
+    }
+    if (wheres.length) sentences.push(t('patientPage.photos.where.finding', { section: words.found, where: new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(wheres) }));
+    if (!sentences.length) return null;
+    return (
+      <p className="mt-1.5 text-[12.5px] leading-snug text-ink-3" data-testid={testId}>
+        {sentences.join(' ')}
+      </p>
+    );
+  };
+
   /** One photo of the list: a tap ticks it. `role` is what the photo shows on its step, when it is on one. */
   const photoTile = (p: PhotoRecord, i: number, role?: 'before' | 'during' | 'after', tooth?: string) => {
     const on = photoIds.includes(p.id);
@@ -652,9 +685,15 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
       ) : (
         <>
           {offered.some((p) => !onSteps.has(p.id) && !onFindings.has(p.id)) && (
-            <ul className="grid grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-2" data-testid="pp-photos">
-              {offered.map((p, i) => (onSteps.has(p.id) || onFindings.has(p.id) ? null : photoTile(p, i)))}
-            </ul>
+            <div>
+              <ul className="grid grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-2" data-testid="pp-photos">
+                {offered.map((p, i) => (onSteps.has(p.id) || onFindings.has(p.id) ? null : photoTile(p, i)))}
+              </ul>
+              {whereNote(
+                offered.filter((p) => !onSteps.has(p.id) && !onFindings.has(p.id)).map((p) => p.id),
+                'pp-where-first',
+              )}
+            </div>
           )}
           {byStep.length > 0 && (
             <div className="mt-1 flex flex-col gap-3" data-testid="pp-photos-by-step">
@@ -668,6 +707,10 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
                     {g.title}
                   </h5>
                   <ul className="grid grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-2">{g.photos.map((x) => photoTile(x.rec, offered.indexOf(x.rec), x.role))}</ul>
+                  {whereNote(
+                    g.photos.map((x) => x.rec.id),
+                    'pp-where',
+                  )}
                 </div>
               ))}
             </div>
@@ -684,6 +727,10 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
                     {g.title}
                   </h5>
                   <ul className="grid grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-2">{g.photos.map((x) => photoTile(x.rec, offered.indexOf(x.rec), undefined, x.tooth))}</ul>
+                  {whereNote(
+                    g.photos.map((x) => x.rec.id),
+                    'pp-where',
+                  )}
                 </div>
               ))}
             </div>

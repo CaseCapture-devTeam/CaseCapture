@@ -61,6 +61,8 @@ export interface PagePhoto {
 /** A diagnosis photo the dentist ticked, in the story of its finding. `caption` is words the page already prints (the finding's line, or the tooth's name), only when they say something the place does not. */
 export interface PageFindingPhoto extends PagePhoto {
   caption?: string;
+  /** Only for a photo placed in a tooth's or a group's panel: the key of the finding line of that panel it belongs to (absent when it belongs to no printed line). "What we found" shows the photo beside that line. */
+  line?: string;
 }
 
 export type PageStepStatus = 'done' | 'now' | 'next';

@@ -68,9 +68,9 @@ describe("diagnosis photos in a tooth's panel", () => {
     const c = content({ foundPhotos: [fp('d1')] }, [tooth({ foundPhotos: [fp('d1'), fp('d2')] })], [group({ foundPhotos: [fp('d1')] })]);
     const html = render(c);
     expect(count(html, '<symbol ')).toBe(2);
-    // d1: general section + tooth + group = 3 windows per language; d2: 1 per language
-    expect(count(copyOf(html, 'en'), '<use ')).toBe(4);
-    expect(count(copyOf(html, 'ar'), '<use ')).toBe(4);
+    // d1: general section + tooth + group = 3 windows per language; d2: 1 per language; the two panels' photos are also small thumbnails in "What we found" (3 more)
+    expect(count(copyOf(html, 'en'), '<use ')).toBe(7);
+    expect(count(copyOf(html, 'ar'), '<use ')).toBe(7);
     expect(html).not.toContain('<script');
   });
 

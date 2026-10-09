@@ -383,6 +383,78 @@ describe('diagnosis photos on the built page', () => {
     expect(shown + built.droppedPhotos).toBe(15);
   });
 
+  it('the same photos are small thumbnails beside their finding in "What we found", written once, and a photo left out for size leaves its row too', async () => {
+    const f = withFinding(10, [6, 7]);
+    const ids = [f.photos[2]!.id, f.photos[3]!.id, f.photos[6]!.id, f.photos[7]!.id];
+    const normal = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids }));
+    expect(normal.droppedPhotos).toBe(0);
+    for (const lang of ['en', 'ar'] as const) {
+      const copy = copyOf(normal.html, lang);
+      const row = copy.slice(copy.indexOf('<ul class="lines fshots">'), copy.indexOf('</ul>', copy.indexOf('<ul class="lines fshots">')));
+      expect(row).toContain(`href="#${lang}-t16"`);
+      expect(row.match(/<svg class="th"/g)).toHaveLength(2);
+    }
+    // 4 pictures, each once: the thumbnails are more windows on the same symbols
+    expect(normal.html.match(/<symbol /g)).toHaveLength(4);
+    expect(normal.html.split('data:image/jpeg;base64,').length - 1).toBe(4);
+    // only one fits: the two diagnosis photos go first, and their row with them
+    pixels.fixed = 1000 * 1024;
+    const tight = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids }));
+    expect(tight.droppedPhotos).toBe(3);
+    expect(tight.html).not.toContain('class="fsa"');
+    expect(tight.html).not.toContain('class="lines fshots"');
+    expect(tight.hash).toBe(normal.hash);
+    // two fit: one diagnosis photo is dropped (the one ticked last) and the row shows the other alone
+    pixels.fixed = 700 * 1024;
+    const two = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids }));
+    expect(two.droppedPhotos).toBe(2);
+    expect(two.html).not.toContain('class="fsa"');
+    pixels.fixed = 450 * 1024;
+    const three = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids }));
+    expect(three.droppedPhotos).toBe(1);
+    expect(copyOf(three.html, 'en')).toContain('aria-label="Tooth 16, 1 photo"');
+    expect(copyOf(three.html, 'en').match(/<svg class="th"/g)).toHaveLength(1);
+  });
+
+  it('the photos of a finished (folded) stage are a count and a strip on its closed line, and trimming a picture for size updates both together', async () => {
+    const f = caseWith(10);
+    const first = f.c.steps['0']![0]!.text;
+    f.photos[4]!.category = 'steps';
+    f.photos[5]!.category = 'steps';
+    f.photos[6]!.category = 'steps';
+    let j = addStepPhoto(addStepPhoto(undefined, 'p:0', first, f.photos[4]!.id, 'before'), 'p:0', first, f.photos[5]!.id, 'after');
+    j = addStepPhoto(j, 'p:0', first, f.photos[6]!.id, 'after');
+    for (const st of f.c.steps['0']!) j = cycleMark(j, 'p:0', st.text, 1);
+    f.c.journey = j;
+    const ids = [f.photos[4]!.id, f.photos[5]!.id, f.photos[6]!.id];
+    const normal = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids }));
+    expect(normal.droppedPhotos).toBe(0);
+    expect(normal.content.en.stages[0]!.state).toBe('done');
+    const summary = (html: string) => [...copyOf(html, 'en').matchAll(/<summary>([\s\S]*?)<\/summary>/g)].map((m) => m[1]!)[0]!;
+    expect(summary(normal.html)).toContain('photos</span>');
+    expect(summary(normal.html).match(/<svg class="th"/g)).toHaveLength(2);
+    expect(normal.html.match(/<symbol /g)).toHaveLength(3);
+    // one picture fits only: the page keeps a single step picture, the closed line says "1 photo" with one thumbnail
+    pixels.fixed = 1000 * 1024;
+    const tight = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids }));
+    expect(tight.droppedPhotos).toBe(2);
+    expect(summary(tight.html)).toContain('1 photo</span>');
+    expect(summary(tight.html).match(/<svg class="th"/g)).toHaveLength(1);
+    expect(tight.html).not.toContain('<script');
+    expect(tight.hash).toBe(normal.hash);
+  });
+
+  it('a page with neither finding photos nor folded step photos is written exactly as before: no thumbnail, no strip, no new rule used', async () => {
+    const f = caseWith(10);
+    const built = await buildPatientPage(f.c, f.sp, opts(f));
+    expect(built.html).not.toContain('<svg class="th"');
+    expect(built.html).not.toContain('class="ths"');
+    expect(built.html).not.toContain('class="fsa"');
+    // …and the rules for them are not in the page either
+    expect(built.html).not.toContain('svg.th{');
+    expect(JSON.stringify(built.content)).not.toContain('"line"');
+  });
+
   it('knows when a ticked diagnosis photo is a face photo', async () => {
     const f = withFinding(10, [6]);
     const faceCat = photoCategoriesFor(f.sp).find((x) => x.kind === 'face')!;
