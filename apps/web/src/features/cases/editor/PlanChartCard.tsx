@@ -32,7 +32,7 @@ export function PlanChartCard() {
   // a problem asked for the pop-up on its teeth while the chart is folded away: unfold it (the chart takes the request as soon as it is drawn)
   const asked = usePlanChartAsk((a) => a.pending);
   useEffect(() => {
-    if (asked) setOpen(true);
+    if (asked && asked.target === 'editor') setOpen(true);
   }, [asked]);
 
   // The tool's code is loaded when it is needed (it is part of the case's tools, but a template can add it while the case is open).

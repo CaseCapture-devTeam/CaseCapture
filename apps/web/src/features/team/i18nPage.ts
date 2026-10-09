@@ -106,6 +106,12 @@ const en = {
     caseType: 'Case type:',
     empty: 'There is no plan yet',
     emptyBody: 'The treatment plan and its steps appear here once they are made.',
+    // "Problems and their treatment": a colleague's choice that waits for the lead (shown on the problem; the page's numbers count it only once he approves)
+    chose: '{{who}} chose {{what}}',
+    chose_you: 'You chose {{what}}',
+    choseFor: '{{who}} chose {{what}} for {{teeth}}',
+    choseFor_you: 'You chose {{what}} for {{teeth}}',
+    you: 'You',
   },
   track: {
     noSteps: 'No steps yet',
@@ -287,6 +293,11 @@ const ar = {
     caseType: 'نوع الحالة:',
     empty: 'لا توجد خطة بعد',
     emptyBody: 'تظهر خطة العلاج وخطواتها هنا فور إعدادها.',
+    chose: '{{who}} اختار {{what}}',
+    chose_you: 'اخترت {{what}}',
+    choseFor: '{{who}} اختار {{what}} لـ{{teeth}}',
+    choseFor_you: 'اخترت {{what}} لـ{{teeth}}',
+    you: 'أنت',
   },
   track: {
     noSteps: 'لا توجد خطوات بعد',

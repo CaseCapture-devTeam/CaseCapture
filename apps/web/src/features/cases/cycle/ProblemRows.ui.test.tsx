@@ -62,4 +62,54 @@ describe('ProblemRows', () => {
     expect(host!.querySelector('[data-plan-it]')).toBeNull();
     expect(host!.querySelector('button[data-problem-teeth]')).not.toBeNull();
   });
+
+  it('a row with a choice waiting for the lead says so with a clock; the warning is about the other teeth only, and "Choose a treatment" stays only for them', () => {
+    const onPlan = vi.fn();
+    const r = row({ id: 'teeth|caries', text: 'Caries: 16, 26', teeth: ['16', '26'], unplannedTeeth: ['16', '26'] });
+    show(<ProblemRows rows={[r]} words={words()} onPlan={onPlan} onOpenTeeth={vi.fn()} waitingOf={() => ({ text: 'Dr Sara chose Crown for 16 · waiting for the lead', remaining: ['26'] })} />);
+    const waiting = host!.querySelector('[data-plan-waiting]')!;
+    expect(waiting.textContent).toBe('Dr Sara chose Crown for 16 · waiting for the lead');
+    expect(waiting.querySelector('svg')).not.toBeNull();
+    expect(clean(host!.querySelector('[data-not-planned]')!.textContent)).toBe('Tooth 26 is not planned yet');
+    expect(host!.querySelector('[data-plan-it]')).not.toBeNull();
+  });
+
+  it('a row whose open teeth all have a choice waiting has no warning and no second "Choose a treatment", but keeps its tooth button', () => {
+    const r = row({ id: 'teeth|missing', text: 'Missing: 36', teeth: ['36'], unplannedTeeth: ['36'] });
+    show(<ProblemRows rows={[r]} words={words()} onPlan={vi.fn()} onOpenTeeth={vi.fn()} waitingOf={() => ({ text: 'Dr Sara chose Implant · waiting for the lead', remaining: [] })} />);
+    expect(host!.querySelector('[data-plan-waiting]')).not.toBeNull();
+    expect(host!.querySelector('[data-not-planned]')).toBeNull();
+    expect(host!.querySelector('[data-plan-it]')).toBeNull();
+    expect(host!.querySelector('button[data-problem-teeth]')).not.toBeNull();
+    expect(host!.querySelector('li')!.getAttribute('data-status')).toBe('none'); // the numbers still say it is not planned
+  });
+
+  it('a row nothing waits on reads as it always did', () => {
+    const r = row({ id: 'teeth|missing', text: 'Missing: 36', teeth: ['36'], unplannedTeeth: ['36'] });
+    show(<ProblemRows rows={[r]} words={words()} onPlan={vi.fn()} waitingOf={() => undefined} />);
+    expect(host!.querySelector('[data-plan-waiting]')).toBeNull();
+    expect(clean(host!.querySelector('[data-not-planned]')!.textContent)).toBe('Not planned yet');
+    expect(host!.querySelector('[data-plan-it]')).not.toBeNull();
+  });
+});
+
+describe('"not planned yet" for a few teeth', () => {
+  const said = (teeth: string[], lang: 'en' | 'ar' = 'en') => {
+    const w = problemWords({ t: i18n.t.bind(i18n), lang, system: 'FDI', dentition: 'permanent' });
+    return clean(w.unplanned(row({ status: 'partly', teeth: ['16', '26', '36', '46', '14', '24'], unplannedTeeth: teeth })).text);
+  };
+
+  it('one tooth is "Tooth 12 is not planned yet", two or more are "Teeth 12, 22 are not planned yet"', () => {
+    expect(said(['12'])).toBe('Tooth 12 is not planned yet');
+    expect(said(['12', '22'])).toBe('Teeth 12, 22 are not planned yet');
+    expect(said(['12', '22', '32'])).toBe('Teeth 12, 22, 32 are not planned yet');
+  });
+
+  it('says one, two and several teeth in Arabic with the right singular, dual and plural', async () => {
+    await i18n.changeLanguage('ar');
+    expect(said(['12'], 'ar')).toBe('السن 12 لم يُخطَّط بعد');
+    expect(said(['12', '22'], 'ar')).toBe('السنّان 12, 22 لم يُخطَّطا بعد');
+    expect(said(['12', '22', '32'], 'ar')).toBe('الأسنان 12, 22, 32 لم تُخطَّط بعد');
+    expect(said(['12', '22', '32', '42', '13', '23'], 'ar')).toBe('الأسنان 12, 22, 32, 42, 13, 23 لم تُخطَّط بعد');
+  });
 });

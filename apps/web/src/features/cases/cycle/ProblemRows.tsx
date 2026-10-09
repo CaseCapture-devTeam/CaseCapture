@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, Plus, TriangleAlert } from 'lucide-react';
+import { ArrowRight, Clock, Plus, TriangleAlert } from 'lucide-react';
 import { Button, cx } from '@/ui/primitives';
 import type { CoverageRow } from './coverage';
 import type { ProblemWords } from './problemWords';
@@ -9,7 +9,18 @@ import type { ProblemWords } from './problemWords';
  * A problem whose teeth are not all planned is a warning row (words and an icon, not only a colour). Purely presentational: the case's coverage and the words come in,
  * and WITHOUT the callbacks the rows are read-only (the team page reads them that way). With them, "Choose a treatment" and the tooth badge of every row are buttons
  * that ask for the planning chart's pop-up on the row's teeth; `keyboard` says the button was pressed with the keyboard.
+ *
+ * `waitingOf` is for the team page: a colleague's choice for some of the row's teeth that still waits for the lead's answer. The row then says so in words with a clock
+ * (the numbers still say "not planned": that is the truth until he answers), and says "not planned yet" only about the teeth nobody has chosen for. While every open
+ * tooth has a choice waiting there is no "Choose a treatment" button to press a second time.
  */
+/** What waits on a row: the words ("Dr Sara chose Implant · waiting for the lead") and the open teeth nobody has chosen for yet. */
+export interface RowWaiting {
+  text: string;
+  /** The row's unplanned teeth with no choice waiting (empty: every one has a choice waiting). */
+  remaining: readonly string[];
+}
+
 export interface ProblemRowsProps {
   rows: readonly CoverageRow[];
   words: ProblemWords;
@@ -17,27 +28,31 @@ export interface ProblemRowsProps {
   onPlan?: (row: CoverageRow, keyboard: boolean) => void;
   /** The tooth badge of any row. Missing: the badge is plain text. */
   onOpenTeeth?: (row: CoverageRow, keyboard: boolean) => void;
+  /** A choice waiting for the lead on this row's teeth. Missing, or nothing returned: the row reads as it does in the editor. */
+  waitingOf?: (row: CoverageRow) => RowWaiting | undefined;
 }
 
 const badgeClass = 'inline-flex shrink-0 items-center rounded-md bg-surface-2 px-2 py-0.5 text-[13px] font-semibold tabular-nums text-ink-2';
 
-export function ProblemRows({ rows, words, onPlan, onOpenTeeth }: ProblemRowsProps) {
+export function ProblemRows({ rows, words, onPlan, onOpenTeeth, waitingOf }: ProblemRowsProps) {
   return (
     <ul className="flex flex-col gap-2">
       {rows.map((row) => (
-        <ProblemRow key={row.id} row={row} words={words} onPlan={onPlan} onOpenTeeth={onOpenTeeth} />
+        <ProblemRow key={row.id} row={row} words={words} onPlan={onPlan} onOpenTeeth={onOpenTeeth} waiting={waitingOf?.(row)} />
       ))}
     </ul>
   );
 }
 
-function ProblemRow({ row, words, onPlan, onOpenTeeth }: { row: CoverageRow; words: ProblemWords } & Pick<ProblemRowsProps, 'onPlan' | 'onOpenTeeth'>) {
+function ProblemRow({ row, words, onPlan, onOpenTeeth, waiting }: { row: CoverageRow; words: ProblemWords; waiting?: RowWaiting } & Pick<ProblemRowsProps, 'onPlan' | 'onOpenTeeth'>) {
   const { t } = useTranslation();
   const open = row.status === 'none' || row.status === 'partly';
   // the badge already says which teeth: the words keep only the problem ("Caries · deep: 16, 26" reads "Caries · deep", "Bruxism: full mouth" reads "Bruxism")
   const label = row.status ? row.text.replace(/:\s[^:]*$/, '') : row.text;
   const badge = words.badge(row.teeth);
-  const warning = open ? words.unplanned(row) : null;
+  // with a choice waiting for some teeth the warning is about the others only, and about none when every one has a choice waiting
+  const warning = !open ? null : !waiting ? words.unplanned(row) : waiting.remaining.length ? words.unplanned({ ...row, status: 'partly', unplannedTeeth: [...waiting.remaining] }) : null;
+  const askAgain = !waiting || waiting.remaining.length > 0;
   return (
     <li data-problem-row={row.id} data-status={row.status ?? 'no-teeth'} className={cx('flex flex-col gap-2 rounded-xl border p-3', open ? 'border-warn/40 bg-warn-soft' : 'border-line bg-surface')}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -94,6 +109,12 @@ function ProblemRow({ row, words, onPlan, onOpenTeeth }: { row: CoverageRow; wor
       </div>
       {open && (
         <div className="flex flex-col items-start gap-1.5">
+          {waiting && (
+            <p data-plan-waiting className="flex min-w-0 items-start gap-1.5 text-[13.5px] font-semibold text-ink-2">
+              <Clock className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <span>{waiting.text}</span>
+            </p>
+          )}
           {row.treatments.length > 0 && (
             <ul data-treatments className="flex flex-wrap gap-1.5">
               {row.treatments.map((x) => (
@@ -103,7 +124,7 @@ function ProblemRow({ row, words, onPlan, onOpenTeeth }: { row: CoverageRow; wor
               ))}
             </ul>
           )}
-          {onPlan && (
+          {onPlan && askAgain && (
             <Button variant="secondary" size="sm" icon={<Plus className="size-4" aria-hidden />} className="min-h-11" data-plan-it onClick={(e) => onPlan(row, e.detail === 0)}>
               {t('cycle.planIt')}
             </Button>

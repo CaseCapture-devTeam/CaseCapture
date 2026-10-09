@@ -8,13 +8,11 @@ import type { Lang } from '@/features/specialties/widgets/schema';
 import { useAccountPref } from '@/features/prefs/accountPref';
 import { PatientPageUpdateBar } from '@/features/patientPage/ui';
 import { NUMBERING_SYSTEMS } from '@/features/specialties/widgets/teeth/numbering';
-import { askPlanChart, usePlanChartAsk } from '@/features/specialties/widgets/teeth/planChartAsk';
-import { POPOVER_QUERY } from '@/features/specialties/widgets/teeth/useChartPopup';
-import { applyScrollDelta, findScrollParent, scrollDelta } from '@/ui/scrollStable';
-import { toothGroupOf } from '@/features/specialties/widgets/teeth/toothGroups';
+import { askPlanChart, dropPlanChartAsk } from '@/features/specialties/widgets/teeth/planChartAsk';
 import { planChartContext } from '@/features/specialties/widgets/teeth/planContext';
 import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
 import type { CoverageRow } from '../cycle/coverage';
+import { keepRowSteady, planTeeth } from '../cycle/askPlan';
 import { ProblemRows } from '../cycle/ProblemRows';
 import { problemWords } from '../cycle/problemWords';
 import { useCycleView } from '../cycle/useCycleView';
@@ -70,27 +68,6 @@ export function PlanChapter() {
   );
 }
 
-/**
- * Nothing moves under the finger. On a phone or a tablet the pop-up is a sheet over the page and the planning chart sits ABOVE the list of problems: when the chart
- * unfolds or finishes loading for a request, everything under it is pushed down. The row that was tapped is kept exactly where it was (the page is scrolled by what
- * the chart grew), so when the sheet closes the dentist is still looking at the same problem. From the popover width the chart scrolls itself into view instead.
- */
-function keepRowSteady(rowId: string): void {
-  if (typeof matchMedia !== 'function' || typeof ResizeObserver !== 'function' || matchMedia(POPOVER_QUERY).matches) return;
-  const find = () => [...document.querySelectorAll<HTMLElement>('[data-problem-row]')].find((r) => r.dataset.problemRow === rowId);
-  const row = find();
-  const above = document.querySelector<HTMLElement>('[data-plan-top] .chart-stacked');
-  if (!row || !above) return;
-  const top = row.getBoundingClientRect().top;
-  const watch = new ResizeObserver(() => {
-    const now = find();
-    if (now) applyScrollDelta(findScrollParent(now), scrollDelta(top, now.getBoundingClientRect().top, { max: 4000 }));
-  });
-  watch.observe(above);
-  // long enough for the chart's own code to arrive on a slow connection the first time
-  window.setTimeout(() => watch.disconnect(), 6000);
-}
-
 function ProblemsAndTreatment({ chart }: { chart: boolean }) {
   const { t, i18n } = useTranslation();
   const c = useEditor((s) => s.c)!;
@@ -102,10 +79,8 @@ function ProblemsAndTreatment({ chart }: { chart: boolean }) {
   const lang: Lang = i18n.language.startsWith('ar') ? 'ar' : 'en';
   const words = useMemo(() => problemWords({ t, lang, system: ctx.system, dentition: ctx.dentition }), [t, lang, ctx.system, ctx.dentition]);
   // a request that nobody took (the page was left before the chart was drawn) must not open a pop-up the next time a chart is drawn
-  useEffect(() => () => usePlanChartAsk.setState({ pending: null }), []);
+  useEffect(() => () => dropPlanChartAsk('editor'), []);
   if (!view) return null;
-  /** The teeth a button of a row opens the pop-up on: a group (full mouth, an arch, a quarter) as a whole, else the teeth that still need a plan. */
-  const planTeeth = (row: CoverageRow): string[] => (toothGroupOf(row.teeth, ctx.dentition) ? row.teeth : row.unplannedTeeth);
   const { rows, planned, toPlan } = view.coverage;
   const linked = rows.filter((r) => r.status);
   const other = rows.filter((r) => !r.status);
@@ -139,7 +114,7 @@ function ProblemsAndTreatment({ chart }: { chart: boolean }) {
                 ? {
                     onPlan: (row: CoverageRow, keyboard: boolean) => {
                       keepRowSteady(row.id);
-                      askPlanChart(planTeeth(row), { rowId: row.id, keyboard });
+                      askPlanChart(planTeeth(row, ctx.dentition), { rowId: row.id, keyboard });
                     },
                     onOpenTeeth: (row: CoverageRow, keyboard: boolean) => {
                       keepRowSteady(row.id);

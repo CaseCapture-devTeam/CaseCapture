@@ -41,7 +41,7 @@ export function PlanPanel({ data }: { data: PageData }) {
                 <ChartSection body={body} side="plan" team={team} />
               </div>
             )}
-            <PlanProblems data={data} />
+            <PlanProblems data={data} team={team} />
           </div>
           <PlanRead body={body} sp={c.specialty} />
           {stepsShown && <PlanSteps data={data} />}
