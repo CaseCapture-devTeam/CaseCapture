@@ -314,12 +314,14 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
   // …and the team switch only when the shared case has a colleague.
   const teamAvailable = !!full?.en.team?.length;
   // Where each photo WOULD show on the page, whichever are ticked: read from the page's own content with every photo ticked (the rules of placement are the ones that build the page;
-  // they never depend on which other photos are ticked), in the language the list is showing, with the mouth map switched as the dentist has it.
+  // they never depend on which other photos are ticked), with the mouth map switched as the dentist has it. The page's own words it quotes (its section names, a step) are in the
+  // language of this dialog, so the sentence reads in one language.
+  const noteLang: PageLang = i18n.language.startsWith('ar') ? 'ar' : 'en';
   const places = useMemo(() => {
     if (word.status !== 'ready') return null;
     const built = contentFor(c, sp, word.wording, { photoIds: offered.map((p) => p.id), showName: false, say, ...(teethAvailable && !showTeeth ? { teeth: false as const } : {}) }, photos, brand);
-    return photoPlaces(built[reviewLang]);
-  }, [word.status, word.wording, c, sp, offered, say, teethAvailable, showTeeth, photos, brand, reviewLang]);
+    return photoPlaces(built[noteLang]);
+  }, [word.status, word.wording, c, sp, offered, say, teethAvailable, showTeeth, photos, brand, noteLang]);
   const content: BilingualContent | null = useMemo(() => {
     if (!full) return full;
     return mapContents(full, (x) => {
@@ -615,7 +617,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
   /** A short line saying where the photos of one group will show on the page (it follows the placement rules of the page, see `photoPlaces`). Nothing until the page's words are loaded. */
   const whereNote = (ids: readonly string[], testId: string) => {
     if (!places) return null;
-    const words = pageWords(reviewLang);
+    const words = pageWords(noteLang);
     const list = placesOf(places, ids);
     const sentences: string[] = [];
     const wheres: string[] = [];
@@ -626,7 +628,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
       else wheres.push(p.kind === 'tooth' ? t('patientPage.photos.tooth', { n: p.label }) : `“${p.name}”`);
     }
     if (wheres.length) sentences.push(t('patientPage.photos.where.finding', { section: words.found, where: new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(wheres) }));
-    if (!sentences.length) sentences.push(t('patientPage.photos.where.none'));
+    if (!sentences.length) return null;
     return (
       <p className="mt-1.5 text-[12.5px] leading-snug text-ink-3" data-testid={testId}>
         {sentences.join(' ')}

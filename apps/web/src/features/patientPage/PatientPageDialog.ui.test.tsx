@@ -1053,3 +1053,68 @@ describe('Patient page: photos of the findings', () => {
     document.documentElement.dir = 'ltr';
   });
 });
+
+describe('Patient page: where each group of photos shows on the page', () => {
+  /** Two more pictures; one on each of the first two steps (Extractions: p:0, Space closure: p:1). */
+  async function onTwoSteps() {
+    const extra = [5, 6].map((k) => ({ ...photos[3]!, id: `${photos[3]!.id}-w${k}`, name: `where-${k}.jpg`, category: 'steps', order: k, cover: false, caseId: c.id }));
+    photos.push(...extra);
+    await db.photos.bulkAdd(extra);
+    c.journey = { v: 1, photos: { 'p:0|extractions': [{ id: extra[0]!.id, r: 'b' }], 'p:1|space closure': [{ id: extra[1]!.id, r: 'd' }] } };
+    await saveCase(c);
+    return extra;
+  }
+  const whereOf = (id: string) => q(`[data-step-group] [data-photo-id="${id}"]`)!.closest('[data-step-group]')!.querySelector('[data-testid="pp-where"]')!.textContent!;
+  const finish = (stage: string, steps: string[]) => steps.forEach((x) => useEditor.getState().update((d) => writeJourney(d, cycleMark(d.journey, stage, x, 5))));
+
+  it('under a step of a FINISHED stage it says the stage is folded and its photos still show on the folded line; under one of an open stage it says only where', async () => {
+    const extra = await onTwoSteps();
+    await render();
+    finish('p:0', ['Extractions', 'Bond upper']);
+    await settle(80);
+    const folded = whereOf(extra[0]!.id);
+    expect(folded).toMatch(/^Shows under the step “.+”\./);
+    expect(folded).toContain('That stage is finished, so it is folded on the page (its photos still show on the folded line).');
+    const open = whereOf(extra[1]!.id);
+    expect(open).toMatch(/^Shows under the step “.+”\.$/);
+    expect(open).not.toContain('finished');
+  });
+
+  it('under the first list it says "Your situation"', async () => {
+    await render();
+    expect(q('[data-testid="pp-where-first"]')!.textContent).toBe('Shows in “Your situation”, at the top of the page.');
+  });
+
+  it('under a finding it says it shows beside the finding in "What we found" and in the tooth\'s story; with the mouth map off, only in "What we found"', async () => {
+    c.widgets = { teeth: { formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: { '16': { status: ['caries.deep'] } } }, teethPlan: { formatVersion: 1, teeth: { '16': { plan: ['rct'] } } } };
+    c.pointPhotos = { v: 1, points: { 'i:teeth|caries.deep': [{ id: photos[4]!.id }, { id: photos[0]!.id, t: '16' }] } };
+    await saveCase(c);
+    await render();
+    const note = () => q('[data-testid="pp-photos-by-finding"] [data-testid="pp-where"]')!.textContent;
+    expect(note()).toBe('Shows beside the finding in “What we found”, and in the story of tooth 16.');
+    await click(q('#pp-show-teeth'));
+    expect(note()).toBe('Shows in “What we found”.');
+  });
+
+  it('a photo of a step the patient does not see (a skipped step) is said to show in "Your situation", as the page puts it', async () => {
+    const extra = await onTwoSteps();
+    await render();
+    useEditor.getState().update((d) => writeJourney(d, cycleMark(cycleMark(d.journey, 'p:1', 'Space closure', 5), 'p:1', 'Space closure', 6)));
+    await settle(80);
+    expect(whereOf(extra[1]!.id)).toBe('Shows in “Your situation”, at the top of the page.');
+  });
+
+  it('is written in Arabic, right to left, with no raw key on the screen', async () => {
+    const extra = await onTwoSteps();
+    await i18n.changeLanguage('ar');
+    document.documentElement.dir = 'rtl';
+    await render();
+    finish('p:0', ['Extractions', 'Bond upper']);
+    await settle(80);
+    expect(q('[data-testid="pp-where-first"]')!.textContent).toBe('تظهر في «حالتك»، أعلى الصفحة.');
+    expect(whereOf(extra[0]!.id)).toContain('هذه المرحلة منتهية');
+    expect(body()).not.toContain('patientPage.photos.where');
+    expect(body()).not.toContain('{{');
+    document.documentElement.dir = 'ltr';
+  });
+});
