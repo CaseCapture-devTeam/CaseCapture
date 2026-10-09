@@ -4,7 +4,7 @@ import type { CompositeInfo, EditRecipe } from '@casecapture/shared';
 
 export type SpecialtyId = string;
 export type CaseStatus = 'draft' | 'active' | 'completed' | 'archived';
-export type PhotoKind = 'face' | 'intra' | 'opg' | 'ceph' | 'rad' | 'during' | 'final' | 'profile' | 'steps' | 'unused';
+export type PhotoKind = 'face' | 'intra' | 'opg' | 'ceph' | 'rad' | 'during' | 'final' | 'profile' | 'steps' | 'diagnosis' | 'unused';
 
 export interface Tag {
   text: string;
@@ -150,6 +150,24 @@ export interface CaseJourney {
   hidden?: string[];
 }
 
+/** A photo linked to a diagnosis point: `t` is the tooth (FDI) it was taken for, when there is one. */
+export interface PointPhotoRef {
+  id: string;
+  t?: string;
+}
+
+/**
+ * The photos of the case's DIAGNOSIS POINTS, on top of the case (an older app version ignores the field). A point key is `i:<tool>|<item id>` for a finding
+ * the clinical records wrote (a tooth-chart finding is `i:teeth|caries.deep`) and `c:<chipKey(text)>` for a finding or problem the dentist typed himself.
+ * One photo may sit on several points (at most 8) and, independently, on one treatment step; one point holds at most 40 photos. A link to a photo that is gone
+ * is skipped when read; a point that no longer exists keeps its links (nothing is destroyed by a passing state). Everything reads it through
+ * `diagnosisPoints` (features/cases/pointPhotos.ts).
+ */
+export interface PointPhotos {
+  v: 1;
+  points: Record<string, PointPhotoRef[]>;
+}
+
 /**
  * The patient's living page for a case ("Your treatment journey"). It lives INSIDE the case on purpose: the case exists only on the dentist's
  * devices and in their own backup, so any of their devices can update the same link, and nothing new reaches our server. The `key` opens the
@@ -254,6 +272,8 @@ export interface CaseRecord {
   steps: Record<string, Tag[]>;
   /** The treatment journey on top of `steps` (stage owners, step status, added stages). Missing = nothing marked yet. */
   journey?: CaseJourney;
+  /** The photos of the diagnosis points (key findings and problem list). Missing = no photo on any point. */
+  pointPhotos?: PointPhotos;
   plan: PlanRow[];
   /** Rationale per plan value, keyed by justifyKey(label, value). */
   justify: Record<string, string>;

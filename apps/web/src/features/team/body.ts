@@ -92,7 +92,7 @@ const WIDGETS_MAX = 60;
 const THUMB_MAX_CHARS = 40_000;
 const PIXELS_MAX = 20_000;
 const SNAPSHOT_LIST_MAX = 60;
-const PHOTO_KINDS: readonly PhotoKind[] = ['face', 'intra', 'opg', 'ceph', 'rad', 'during', 'final', 'profile', 'steps', 'unused'];
+const PHOTO_KINDS: readonly PhotoKind[] = ['face', 'intra', 'opg', 'ceph', 'rad', 'during', 'final', 'profile', 'steps', 'diagnosis', 'unused'];
 const STATUSES: readonly CaseStatus[] = ['draft', 'active', 'completed', 'archived'];
 const ICONS: ReadonlySet<string> = new Set(['face-front', 'face-profile', 'face-smile', 'face-34', 'intra-front', 'intra-right', 'intra-left', 'occ-upper', 'occ-lower', 'xray-pano', 'xray-ceph', 'xray-pa', 'xray-cbct', 'tooth']);
 /** Only a plain data URL of a JPEG (or PNG/WEBP the browser made) is accepted as a preview: never an address, never script. */

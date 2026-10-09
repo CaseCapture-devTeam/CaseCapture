@@ -114,7 +114,7 @@ export function stagePresets(
 export const OWNER_MAX = 60;
 /** The most photos one step holds, and the longest id a photo link may carry (a photo id is 12 characters). */
 export const STEP_PHOTOS_MAX = 40;
-const PHOTO_ID_MAX = 12;
+export const PHOTO_ID_MAX = 12;
 /** The most teeth one step names (a full permanent dentition). */
 export const STEP_TEETH_MAX = 32;
 export const NOTE_MAX = 140;

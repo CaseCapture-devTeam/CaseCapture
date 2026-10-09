@@ -65,7 +65,8 @@ async function dump() {
 }
 
 async function seed() {
-  const a = newCase({ id: 'case-a', updatedAt: 5000 });
+  // case a carries photos on diagnosis points (a finding the records wrote, one the dentist typed): they must come back with the case
+  const a = newCase({ id: 'case-a', updatedAt: 5000, pointPhotos: { v: 1, points: { 'i:teeth|caries.deep': [{ id: 'case-a-p1', t: '47' }], 'c:bruxism': [{ id: 'case-a-p0' }, { id: 'case-a-p1' }] } } });
   const b = newCase({ id: 'case-b', updatedAt: 6000 });
   await db.cases.bulkPut([a, b]);
   await db.photos.bulkPut([photo(a.id, 0), photo(a.id, 1, { cover: true, category: 'intraoral' }), photo(b.id, 0)]);
@@ -124,6 +125,8 @@ describe('.ccbackup round trip', () => {
     expect([...sizes.keys()].sort()).toEqual(['case-a-p0', 'case-a-p1', 'case-b-p0']);
 
     const after = await dump();
+    expect(after.cases.find((c) => c.id === 'case-a')!.pointPhotos).toEqual(before.cases.find((c) => c.id === 'case-a')!.pointPhotos);
+    expect(after.cases.find((c) => c.id === 'case-b')!.pointPhotos).toBeUndefined();
     // The database cannot hold the imported pictures as real bytes in this test, so compare everything except their length.
     const strip = (d: typeof before) => ({ ...d, photos: d.photos.map(({ blob: _b, thumb: _t, ...rest }) => rest) });
     expect(strip(after)).toEqual(strip(before));

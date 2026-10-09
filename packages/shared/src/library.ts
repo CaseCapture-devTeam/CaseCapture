@@ -122,7 +122,7 @@ const planRow = obj({ label: str(), presets: list(str(), 200), why: list(str(), 
 const photoCategory = obj({
   id: categoryId,
   label: str(),
-  kind: z.enum(['face', 'intra', 'opg', 'ceph', 'rad', 'during', 'final', 'profile', 'steps', 'unused'], E.invalid),
+  kind: z.enum(['face', 'intra', 'opg', 'ceph', 'rad', 'during', 'final', 'profile', 'steps', 'diagnosis', 'unused'], E.invalid),
 });
 const shot = obj({
   label: str(),

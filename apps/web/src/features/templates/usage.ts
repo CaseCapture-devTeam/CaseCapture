@@ -111,7 +111,7 @@ export function removedCaseTypes(types: readonly string[], usage: TemplateUsage)
 
 /** Photo categories (id -> label) that photos still sit in but the draft no longer has. */
 export function removedCategories(cats: readonly { id: string }[], photos: Record<string, number>, labels: Record<string, string>): RemovedItem[] {
-  const fixed = new Set(['profile', 'steps', 'unused']);
+  const fixed = new Set(['profile', 'steps', 'diagnosis', 'unused']);
   return Object.entries(photos)
     .filter(([id, n]) => n > 0 && !fixed.has(id) && !cats.some((c) => c.id === id))
     .map(([id, count]) => ({ name: labels[id] ?? id, count }))

@@ -2,6 +2,7 @@ import { parseCompositeInfo, parseEditRecipe } from '@casecapture/shared';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import type { LibraryData } from '@/storage/backup';
 import { parseJourney } from '@/features/cases/journey';
+import { parsePointPhotos } from '@/features/cases/pointPhotos';
 import { parsePatientPage, parsePatientPageCharge } from '@/features/patientPage/model';
 import { parseCaseTeam, parseCaseTeamCharge } from '@/features/team/model';
 import { TINY_KEYS } from '@/features/photos/tiny';
@@ -92,6 +93,12 @@ export function parseCaseBackup(raw: unknown): ParsedCase {
     const journey = parseJourney(c.journey);
     if (journey) c.journey = journey;
     else delete c.journey;
+  }
+  // The photos of the diagnosis points are optional too and read the same way: a damaged value is dropped, a usable part is kept.
+  if ('pointPhotos' in c) {
+    const pointPhotos = parsePointPhotos(c.pointPhotos);
+    if (pointPhotos && Object.keys(pointPhotos.points).length) c.pointPhotos = pointPhotos;
+    else delete c.pointPhotos;
   }
   // The patient's page (id and key) is optional too: a damaged one is dropped (never half-read, so it cannot become a link to another page).
   if ('patientPage' in c) {
