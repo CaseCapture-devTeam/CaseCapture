@@ -32,6 +32,8 @@ export interface LineGroup {
   open: boolean;
   /** No step holds these teeth (a treatment planned before steps were made by themselves, or a step he took out). */
   stepless: boolean;
+  /** The step of the journey this group is (none for the teeth no step holds). */
+  step?: TreatmentStep;
 }
 
 const overlaps = (a: readonly string[], b: readonly string[]): boolean => a.some((t) => b.includes(t));
@@ -52,7 +54,7 @@ export function lineGroups(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree: To
     teeth.forEach((t) => taken.add(t));
     // a record filed under the option alone (the oldest data) is no group key: the group is named by its teeth
     const key = step.key && step.key.includes('@') ? step.key : planStepKey(s.item, teeth);
-    out.push({ key, teeth, open: !step.closed, stepless: false });
+    out.push({ key, teeth, open: !step.closed, stepless: false, step });
   }
   const rest = s.teeth.filter((t) => !taken.has(t));
   if (rest.length) out.push({ key: planStepKey(s.item, rest), teeth: rest, open: false, stepless: true });

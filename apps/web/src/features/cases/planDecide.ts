@@ -156,7 +156,7 @@ export function stepsOfOption(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree:
 /* ------------------------------ changing the stage ------------------------------ */
 
 /** The record the chart keeps for the step in this stage with these words, if it made it. */
-function recordOf(plan: ToothPlanData, stageId: string, text: string): [string, PlanStepMemory] | undefined {
+export function recordOf(plan: ToothPlanData, stageId: string, text: string): [string, PlanStepMemory] | undefined {
   return Object.entries(plan._steps ?? {}).find(([, r]) => r.stage === stageId && chipKey(r.text) === chipKey(text));
 }
 

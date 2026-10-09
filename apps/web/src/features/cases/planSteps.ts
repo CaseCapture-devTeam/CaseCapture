@@ -553,7 +553,7 @@ function followRefiled(plan: ToothPlanData, refiled: ReadonlyMap<string, string>
  * words of the group the teeth were: "Crown: full mouth"): the same wording for the teeth that are left (the words of the group they are now, else their numbers).
  * Null when the dentist reworded it, or when the new wording is already another step of the stage.
  */
-function renamedTo(plan: ToothPlanData, s: Pick<PlanSummary, 'item' | 'path'>, was: readonly string[], now: readonly string[], text: string, tags: readonly Tag[], how: { system: NumberingSystem; dentition: Dentition }): string | null {
+export function renamedTo(plan: ToothPlanData, s: Pick<PlanSummary, 'item' | 'path'>, was: readonly string[], now: readonly string[], text: string, tags: readonly Tag[], how: { system: NumberingSystem; dentition: Dentition }): string | null {
   const taken = (fresh: string) => tags.some((x) => chipKey(x.text) === chipKey(fresh));
   for (const lang of ['en', 'ar'] as const) {
     const name = pick(s.path, lang);
