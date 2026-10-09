@@ -42,6 +42,19 @@ describe('planTreatments: what each planned treatment became', () => {
     expect(treatmentsOn(all, ['16']).map((x) => x.item)).toEqual(['crown']);
   });
 
+  it('a row shows only the steps of ITS teeth: the same treatment planned later on another tooth has its own step, on the other row', () => {
+    let c = caseWith(withItems([['rct', ['47']]]));
+    c = ensureSteps(c, sp, tree, [{ item: 'rct', teeth: ['47'] }], opts);
+    c = { ...c, widgets: { teethPlan: applyPlanItem(c.widgets!.teethPlan as ToothPlanData, ['22'], 'rct', true, tree) } };
+    c = ensureSteps(c, sp, tree, [{ item: 'rct', teeth: ['22'] }], opts);
+    const all = planTreatments(c, sp, tree, opts);
+    expect(all[0]!.steps.map((s) => s.text).sort()).toEqual(['Root canal: 22', 'Root canal: 47']);
+    expect(treatmentsOn(all, ['47'])[0]!.steps.map((s) => s.text)).toEqual(['Root canal: 47']);
+    expect(treatmentsOn(all, ['22'])[0]!.steps.map((s) => s.text)).toEqual(['Root canal: 22']);
+    expect(treatmentsOn(all, ['47', '22'])[0]!.steps).toHaveLength(2);
+    expect(treatmentsOn(all, ['47'])[0]!.needsStep).toBe(false);
+  });
+
   it('a line the dentist made his own has nowhere for a reason; a line he typed with the same words is found', () => {
     const own = caseWith({ ...withItems([['crown', ['16']]]), _lineOff: ['crown'] } as ToothPlanData, ['Crown: 16']);
     expect(lineOf(own, 'crown', tree)).toBeNull();
