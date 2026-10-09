@@ -61,3 +61,15 @@ together).
 ## Waiting for you
 
 - Rounds 2 to 14 are on the test site waiting for your test. Say "merge" when you are happy.
+
+## Added on 10 October
+
+- **The tooth pop-up is now perfectly still** when you choose a treatment (measured 0 pixels on PC, tablet and phone).
+- **Photos on the patient's page are easier to find** (your choices A, B and D from `docs/round-15-preview/patient-photos-A-B-C-D.png`):
+  - A: in "What we found", a finding with a ticked photo shows it as a small picture with "Tooth 47"; a tap opens that tooth's story
+    with the photo large.
+  - B: a finished stage stays folded but says "1 step · 1 photo" and shows its photos on the folded line; a tap opens it.
+  - D: in your page dialog, each group of photos says where it will appear ("Shows under the step …; that stage is finished, so it is
+    folded", "Shows beside the finding in 'What we found', and in the story of tooth 46").
+  - Pages without such photos are unchanged (no "changes not sent yet" for them).
+  - Test: tick a finding photo and a photo of a finished step → Update the page → open the link on your phone.
