@@ -2,6 +2,7 @@ import { plainToothOption, rootOf } from '@casecapture/shared';
 import type { CaseRecord, Tag } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { deriveJourney, fromDateInput, stepWhen, toDateInput, type StageView } from '@/features/cases/journey';
+import { NO_APP_WORDS, buildAppWords, type AppWords } from '@/features/cases/appWords';
 import { toothJourney, toothState } from '@/features/cases/toothJourney';
 import { toothName, toothText, type Dentition, type NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
 import { treeFor } from '@/features/specialties/widgets/teeth/options.store';
@@ -196,6 +197,8 @@ export interface ContentOptions {
   specialtyName?: (specialtyId: string) => { en: string; ar: string } | null;
   /** Today as YYYY-MM-DD: a next visit before today is not shown. Default: today on this device. */
   today?: string;
+  /** The words the app wrote in the case, in both languages (worked out from the case when left out; `patientPageContents` works them out once for both languages). */
+  words?: AppWords;
 }
 
 /** The longest wording a dentist may give one line. */
@@ -242,9 +245,11 @@ function twinOf(wording: PageWording | null, specialtyId: string, typed: string,
 }
 
 /** One line: the override, else the plain twin, else the typed text. `specialtyId` is the specialty the chip belongs to (an added stage's steps belong to ITS specialty). */
-function lineOf(key: string, typed: string, specialtyId: string, lang: PageLang, wording: PageWording | null, say: Readonly<Record<string, string>>): PageLine {
-  const twin = twinOf(wording, specialtyId, typed, lang);
-  const auto = twin ?? typed;
+function lineOf(key: string, typed: string, specialtyId: string, lang: PageLang, wording: PageWording | null, say: Readonly<Record<string, string>>, words: AppWords = NO_APP_WORDS): PageLine {
+  // A name the app wrote ("تاج: 16") is looked up by its English form, which is what the twins are keyed by, and shown in the language of the page when it has no twin.
+  // The KEY stays the stored text, so the dentist's own wording for the line is not lost.
+  const twin = twinOf(wording, specialtyId, words.say(typed, 'en'), lang);
+  const auto = twin ?? words.say(typed, lang);
   const own = ownOf(key, say);
   if (own) return { key, text: own, source: 'edited', auto };
   return { key, text: auto, source: twin ? 'plain' : 'typed', auto };
@@ -481,6 +486,7 @@ function teethOf(c: CaseRecord, view: ReturnType<typeof deriveJourney>, stages: 
 
 export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWording | null, opts: ContentOptions): PageContent {
   const { lang, say } = opts;
+  const words = opts.words ?? buildAppWords(c, treeFor(c));
   const known = new Set(opts.photos.map((p) => p.id));
   const chosen = new Set(opts.photoIds.filter((id) => known.has(id)));
   // A link to a photo that is gone is skipped; the pictures put on steps are printed under their step, only when ticked.
@@ -494,7 +500,7 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWo
       const key = `f:${chipOf(text)}`;
       if (seenFound.has(key)) continue;
       seenFound.add(key);
-      found.push(lineOf(key, text, c.specialty, lang, wording, say));
+      found.push(lineOf(key, text, c.specialty, lang, wording, say, words));
     }
   });
 
@@ -512,7 +518,7 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWo
       // A step is looked up in the wording of the specialty of ITS stage (an endodontic stage added to a periodontal case).
       const shown: PagePhoto[] = st.photos.filter((x) => chosen.has(x.id)).map((x) => ({ id: x.id, role: x.role === 'during' ? ('other' as const) : x.role }));
       shown.forEach((x) => onSteps.add(x.id));
-      steps.push({ ...lineOf(`s:${s.id}|${st.key}`, st.text, s.specialty, lang, wording, say), status, ...(shown.length ? { photos: shown } : {}) });
+      steps.push({ ...lineOf(`s:${s.id}|${st.key}`, st.text, s.specialty, lang, wording, say, words), status, ...(shown.length ? { photos: shown } : {}) });
     }
     if (!steps.length) continue;
     stages.push({ id: s.id, title: stageTitle(c, s, stages.length + 1, lang, wording, say, opts.specialtyName), owner: opts.showSpecialists ? s.owner : null, state: s.state, steps });
@@ -572,9 +578,10 @@ export interface BilingualOptions extends Omit<ContentOptions, 'lang' | 'say'> {
 /** The content of the page in English AND in Arabic, from one case (the wording of both languages is already in memory once it is loaded). */
 export function patientPageContents(c: CaseRecord, sp: Specialty, wording: PageWording | null, opts: BilingualOptions): BilingualContent {
   const { say, ...rest } = opts;
+  const words = rest.words ?? buildAppWords(c, treeFor(c));
   return {
-    en: patientPageContent(c, sp, wording, { ...rest, lang: 'en', say: say.en }),
-    ar: patientPageContent(c, sp, wording, { ...rest, lang: 'ar', say: say.ar }),
+    en: patientPageContent(c, sp, wording, { ...rest, words, lang: 'en', say: say.en }),
+    ar: patientPageContent(c, sp, wording, { ...rest, words, lang: 'ar', say: say.ar }),
   };
 }
 

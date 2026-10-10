@@ -13,6 +13,7 @@ import { widgetImagesPng, widgetImagesSync, type WidgetImage } from '@/features/
 import { ensureCaseTools } from '@/features/specialties/widgets/registry';
 import type { MadeWith } from './madeWith';
 import { teamCredit, type CreditMember, type CreditRow } from '@/features/team/credit';
+import { localizeCase } from '@/features/cases/appWords';
 import { diagnosisPoints } from '@/features/cases/diagnosisPoints';
 import { hasPointPhotos } from '@/features/cases/pointPhotos';
 import { treeFor } from '@/features/specialties/widgets/teeth/options.store';
@@ -27,6 +28,12 @@ const forFiles = (c: CaseRecord): CaseRecord => {
   const { phone: _phone, ...patient } = c.patient;
   return { ...c, patient };
 };
+
+/**
+ * The case as the deck prints it: the names the app wrote (steps, plan lines, findings of the charts) in the deck's language, whatever language the app was in when they
+ * were written. A copy; the saved case is never changed. See `features/cases/appWords.ts`.
+ */
+const inDeckLanguage = (c: CaseRecord): CaseRecord => localizeCase(c, treeFor(c), c.output.lang === 'ar' ? 'ar' : 'en');
 
 export interface DeckPhoto {
   id: string;
@@ -153,7 +160,7 @@ async function assetDataUrl(path: string): Promise<string> {
 }
 
 export async function buildContext(
-  c: CaseRecord,
+  saved: CaseRecord,
   sp: Specialty,
   photos: PhotoRecord[],
   opts: {
@@ -170,6 +177,7 @@ export async function buildContext(
     team?: readonly CreditMember[] | null;
   } = {},
 ): Promise<DeckContext> {
+  const c = inDeckLanguage(saved);
   const cats = photoCategoriesFor(sp).map((x) => ({ ...x, label: presetAr(x.label, c.output.lang) }));
   const valid = new Set(cats.map((x) => x.id));
   // Pictures are turned into base64 text ONE AT A TIME (a case can hold dozens of multi-megabyte photos; doing them all at once is what
@@ -367,7 +375,8 @@ export function buildLivePreviewContext(
  * data URLs are left empty (no blob→base64 conversion) so the slide list can be rebuilt instantly while
  * the dentist reorders/toggles slides. Never pass this context to the actual export engines.
  */
-export function buildPreviewContext(c: CaseRecord, sp: Specialty, photos: PhotoRecord[], opts: { palette?: BrandPalette | null; journey?: boolean; team?: readonly CreditMember[] | null } = {}): DeckContext {
+export function buildPreviewContext(saved: CaseRecord, sp: Specialty, photos: PhotoRecord[], opts: { palette?: BrandPalette | null; journey?: boolean; team?: readonly CreditMember[] | null } = {}): DeckContext {
+  const c = inDeckLanguage(saved);
   const cats = photoCategoriesFor(sp).map((x) => ({ ...x, label: presetAr(x.label, c.output.lang) }));
   const valid = new Set(cats.map((x) => x.id));
   const deckPhotos: DeckPhoto[] = photos
