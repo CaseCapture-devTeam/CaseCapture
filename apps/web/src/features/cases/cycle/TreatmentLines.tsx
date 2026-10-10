@@ -5,6 +5,7 @@ import { Button, cx } from '@/ui/primitives';
 import type { StageView } from '../journey';
 import type { TreatmentStep } from '../planDecide';
 import type { Treatment, TreatmentGroup } from '../planTreatments';
+import { useEditorWords } from '../editor/useEditorWords';
 import { StagePicker } from './StagePicker';
 
 export interface TreatmentLinesProps {
@@ -85,13 +86,14 @@ function TreatmentBlock({ x, stages, onStage, onAddStep, stepMenu }: { x: Treatm
 /** One group of teeth: its step(s) with the stage menu and the "…" menu, then its own reason. */
 function GroupLines({ g, stages, onStage, stepMenu }: { g: TreatmentGroup } & Pick<TreatmentLinesProps, 'stages' | 'onStage' | 'stepMenu'>) {
   const { t } = useTranslation();
+  const { say } = useEditorWords();
   if (!g.steps.length && !g.reasons.length) return null;
   return (
     <div data-row-group={g.key} className="flex flex-col gap-1">
       {g.steps.map((step) => (
         <div key={`${step.stageId}|${step.text}`} data-row-step className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-ink-2">
           <span className="shrink-0 text-ink-3">{t('cycle.decide.rowStep')}</span>
-          <bdi className="min-w-0 break-words font-bold text-ink">{step.text}</bdi>
+          <bdi className="min-w-0 break-words font-bold text-ink">{say(step.text)}</bdi>
           <span className="shrink-0 text-ink-3">{t('cycle.decide.rowIn')}</span>
           <StagePicker step={step} stages={stages} onPick={(id) => onStage(step, id)} />
           {stepMenu?.(step)}

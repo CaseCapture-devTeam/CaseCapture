@@ -22,6 +22,7 @@ import type { SharedPhoto } from './store';
 import { StopRemoteButton } from './StopRemoteButton';
 import { useSharedCase, useSharedList, useTeamStore, type SharedCaseApi } from './useTeam';
 import { ActivityPanel } from './page/ActivityTab';
+import { useCaseWords } from '@/features/cases/useCaseWords';
 import { tabFromParam, type ChapterTab, type PageData, type StageActions, type TabId } from './page/ctx';
 import { CaseHeader } from './page/Header';
 import { OverviewPanel } from './page/Overview';
@@ -100,6 +101,8 @@ function CasePage({ id, api }: { id: string; api: ReadyApi }) {
   const { state, view, viewer, reload, write, decide, writeChart, decideChart } = api;
   const c = state.data;
   const lang: 'en' | 'ar' = i18n.language.startsWith('ar') ? 'ar' : 'en';
+  // The names the app wrote in this case, printed in the language in use. Display only: ticks, comments and suggestions keep the stored text.
+  const { say, sayDerived } = useCaseWords(c.body);
   const [commentsFor, setCommentsFor] = useState<string | null>(null);
   const [suggestFor, setSuggestFor] = useState<string | null>(null);
   const [photoFor, setPhotoFor] = useState<string | null>(null);
@@ -176,7 +179,7 @@ function CasePage({ id, api }: { id: string; api: ReadyApi }) {
   const lastSeen = useLastSeen(id, true);
   const joinedAt = view.members.find((m) => m.userId === viewer.userId)?.joinedAt ?? null;
   const since = lastSeen.loaded ? (lastSeen.before ?? joinedAt) : null;
-  const feed = useMemo(() => activityFeed(view, c, viewer.userId, t, { since }), [view, c, viewer.userId, t, since]);
+  const feed = useMemo(() => activityFeed(view, c, viewer.userId, t, { since, say }), [view, c, viewer.userId, t, since, say]);
   const newCount = lastSeen.seen ? 0 : countNew(feed);
   const { markSeen, loaded: seenLoaded, seen: seenNow } = lastSeen;
   useEffect(() => {
@@ -237,7 +240,7 @@ function CasePage({ id, api }: { id: string; api: ReadyApi }) {
   const { chainBody, cycle } = useTeamCycle(c.body, c.specialty, view, lang);
   // The lead's way into the same chapter of his own case, when that case is on this device.
   const editHref = useCallback((chapter: ChapterTab) => (isLead && leadCase ? `/cases/${leadCase.id}/${chapter}` : null), [isLead, leadCase]);
-  const data: PageData = { teamCaseId: id, c, view, viewerId: viewer.userId, lang, isLead, leadName, myStages, actions, decide: (p, d, note) => decide(p, d, note), writeChart, decideChart, whereOf, feed, goTab: setTab, goStage, chainBody, cycle, editHref, leadCaseId: isLead && leadCase ? leadCase.id : null };
+  const data: PageData = { teamCaseId: id, c, view, viewerId: viewer.userId, lang, say, sayDerived, isLead, leadName, myStages, actions, decide: (p, d, note) => decide(p, d, note), writeChart, decideChart, whereOf, feed, goTab: setTab, goStage, chainBody, cycle, editHref, leadCaseId: isLead && leadCase ? leadCase.id : null };
 
   const leave = async () => {
     const ok = await confirmDialog({ title: t('team.view.leaveTitle'), body: t('team.view.leaveBody'), confirmLabel: t('team.view.leaveConfirm'), danger: true });
@@ -316,6 +319,7 @@ function CasePage({ id, api }: { id: string; api: ReadyApi }) {
         onOpenChange={(o) => !o && setSuggestFor(null)}
         stageTitle={suggestStage?.title ?? ''}
         steps={suggestStage?.steps ?? []}
+        say={say}
         // The lead's own columns (the snapshot that came with the case), not this device's template of the same specialty.
         presets={suggestStage ? presetsFor(suggestStage, c.specialty) : []}
         onSend={async (change: ProposalChange, reason: string) => {
@@ -328,6 +332,7 @@ function CasePage({ id, api }: { id: string; api: ReadyApi }) {
         open={!!photoStage}
         onOpenChange={(o) => !o && setPhotoFor(null)}
         stage={photoStage}
+        say={say}
         lead={leadName}
         send={async (input) => {
           await store.addPhoto(id, input);

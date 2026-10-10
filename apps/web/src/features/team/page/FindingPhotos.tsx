@@ -14,20 +14,22 @@ const TILE = 'relative grid size-11 shrink-0 place-items-center overflow-hidden 
  * A picture whose preview is missing shows an icon until it is opened (as everywhere on the page); one that waits for the lead keeps its clock. Read-only: there is no control
  * to add or link a picture here. Nothing is drawn for a finding without pictures.
  */
-export function FindingPhotos({ text, photos, actions }: { text: string; photos: readonly SharedPhoto[]; actions: Pick<StageActions, 'openPhoto' | 'waitingNote'> }) {
+export function FindingPhotos({ text, label: printed, photos, actions }: { text: string; label?: string; photos: readonly SharedPhoto[]; actions: Pick<StageActions, 'openPhoto' | 'waitingNote'> }) {
   const { t } = useTranslation();
+  // `text` is the finding as stored (it names the finding); only what is printed or spoken follows the language in use
+  const what = printed ?? text;
   if (photos.length === 0) return null;
   const list = [...photos];
   const shown = list.slice(0, FINDING_PHOTOS_SHOWN);
   const more = list.length - shown.length;
   return (
-    <ul className="mt-1.5 flex flex-wrap items-center gap-1.5" data-finding-photos aria-label={t('team.page.diagnose.photosOf', { what: text, count: list.length })}>
+    <ul className="mt-1.5 flex flex-wrap items-center gap-1.5" data-finding-photos aria-label={t('team.page.diagnose.photosOf', { what, count: list.length })}>
       {shown.map((p, i) => {
         const note = actions.waitingNote(p);
-        const label = [t('team.view.photoLabel', { what: text, n: i + 1, total: list.length }), note].filter(Boolean).join(', ');
+        const label = [t('team.view.photoLabel', { what, n: i + 1, total: list.length }), note].filter(Boolean).join(', ');
         return (
           <li key={p.id} className="shrink-0">
-            <button type="button" className={TILE} data-photo={p.id} aria-label={label} {...(p.waiting ? { 'data-waiting': '' } : {})} onClick={() => actions.openPhoto(list, i, text)}>
+            <button type="button" className={TILE} data-photo={p.id} aria-label={label} {...(p.waiting ? { 'data-waiting': '' } : {})} onClick={() => actions.openPhoto(list, i, what)}>
               {p.thumb ? <img data-patient-photo src={p.thumb} alt="" loading="lazy" draggable={false} className="size-full object-cover" /> : <ImageIcon className="size-5 opacity-60" aria-hidden />}
               {note && (
                 <span className="absolute end-0.5 top-0.5 grid size-4 place-items-center rounded-full bg-warn-soft text-warn" aria-hidden>
@@ -43,8 +45,8 @@ export function FindingPhotos({ text, photos, actions }: { text: string; photos:
           <button
             type="button"
             data-finding-more
-            aria-label={t('team.page.diagnose.photosMore', { what: text, count: list.length })}
-            onClick={() => actions.openPhoto(list, FINDING_PHOTOS_SHOWN, text)}
+            aria-label={t('team.page.diagnose.photosMore', { what, count: list.length })}
+            onClick={() => actions.openPhoto(list, FINDING_PHOTOS_SHOWN, what)}
             className={cx(TILE, 'tnum text-[13px] font-semibold text-ink-2 hover:text-ink')}
           >
             +{more}

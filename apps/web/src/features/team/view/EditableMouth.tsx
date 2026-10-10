@@ -16,6 +16,7 @@ import type { ChartHost } from '@/features/specialties/widgets/teeth/host';
 import type { ToothChartData } from '@/features/specialties/widgets/teeth/model';
 import { planChartContext } from '@/features/specialties/widgets/teeth/planContext';
 import type { ToothPlanData } from '@/features/specialties/widgets/teeth/planModel';
+import { useCaseWords } from '@/features/cases/useCaseWords';
 import { toast } from '@/ui/overlays';
 import { batchesToAnswer } from '../charts/overlay';
 import { sessionDrafts } from '../charts/session';
@@ -64,7 +65,9 @@ export default function EditableMouth({ widgets, specialtyId, ctx, side: only }:
 
   // The widgets as the colleague sees them right now: the lead's, with both charts as they will look (plus the open session's choices).
   const shown = useMemo<Record<string, unknown>>(() => ({ ...(widgets ?? {}), teeth: vF, teethPlan: vP }), [widgets, vF, vP]);
-  const prog = useMemo(() => mouthProgress({ widgets: shown, specialty: ctx.body.specialty }, view.journey, tree), [shown, ctx.body.specialty, view.journey, tree]);
+  // the story of a tooth prints the steps in the language in use (the dictionary is of the lead's real case, not of the session's copy of the charts)
+  const { say } = useCaseWords(ctx.body);
+  const prog = useMemo(() => mouthProgress({ widgets: shown, specialty: ctx.body.specialty }, view.journey, tree, say), [shown, ctx.body.specialty, view.journey, tree, say]);
   const planCtx = useMemo(() => planChartContext(shown, vP, 'FDI', 'permanent', tree), [shown, vP, tree]);
   const progress = useMemo(() => {
     const out = new Map<string, 'done' | 'now'>();

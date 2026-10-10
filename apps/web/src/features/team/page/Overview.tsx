@@ -45,7 +45,7 @@ export const WaitingBox = forwardRef<HTMLElement, { data: PageData }>(function W
       </div>
       <div className="flex flex-col gap-3">
         {open.map((p) => (
-          <ProposalCard key={p.proposalId} p={p} where={data.whereOf(p)} canDecide={view.canDecide} onDecide={(pr, d, note) => data.decide(pr, d, note)} />
+          <ProposalCard key={p.proposalId} p={p} where={data.whereOf(p)} say={data.say} canDecide={view.canDecide} onDecide={(pr, d, note) => data.decide(pr, d, note)} />
         ))}
       </div>
       {decided.length > 0 && (
@@ -56,7 +56,7 @@ export const WaitingBox = forwardRef<HTMLElement, { data: PageData }>(function W
           </summary>
           <div className="flex flex-col gap-3 px-3 pb-3">
             {decided.map((p) => (
-              <ProposalCard key={p.proposalId} p={p} where={data.whereOf(p)} canDecide={false} onDecide={async () => false} />
+              <ProposalCard key={p.proposalId} p={p} where={data.whereOf(p)} say={data.say} canDecide={false} onDecide={async () => false} />
             ))}
           </div>
         </details>
@@ -129,7 +129,7 @@ function JourneyCard({ data }: { data: PageData }) {
       </h2>
       <JourneyTimeline stages={j.stages} />
       <p className="mt-3 text-[14px] font-semibold text-ink" data-testid="overview-next">
-        {j.next ? t('journey.next', { step: j.next.text }) : j.complete ? t('journey.allDone') : t('journey.firstStep')}
+        {j.next ? t('journey.next', { step: data.say(j.next.text) }) : j.complete ? t('journey.allDone') : t('journey.firstStep')}
       </p>
     </Card>
   );

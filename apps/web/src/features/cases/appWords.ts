@@ -39,6 +39,11 @@ export interface AppWords {
   get(text: string): AppWord | undefined;
   /** The text in `lang` when the app wrote it, else the text unchanged. */
   say(text: string, lang: Lang): string;
+  /**
+   * The same for a finding the app works out NOW from the charts (the rows of "Problems and their treatment" are worded in the case's language and are not stored as such), which
+   * may not be among the case's texts. Read the same way, and remembered.
+   */
+  sayDerived(text: string, lang: Lang): string;
 }
 
 /** Where a text sits, which decides which option names it is read with (plan names for steps and lines, findings names for findings and problem chips) and what it may carry. */
@@ -66,20 +71,35 @@ interface OptionName {
 /** Option name (in either language) → the options that carry it. */
 type NameIndex = Map<string, OptionName[]>;
 
+const treeNamesCache = new WeakMap<readonly ToothOption[], OptionName[]>();
+/** The name paths of every option of a tree, worked out once per tree (a path walks the tree, so doing it for every option on every change of a case would be wasted work). */
+function treeNames(nodes: readonly ToothOption[]): OptionName[] {
+  let list = treeNamesCache.get(nodes);
+  if (!list) {
+    list = walkOrder(nodes).map((id) => {
+      const p = pathLabels(nodes, undefined, id);
+      return { id, en: p.en, ar: p.ar };
+    });
+    treeNamesCache.set(nodes, list);
+  }
+  return list;
+}
+
 /** Every option the tree or the chart's snapshot knows, by the name path the app writes ("Crown · zirconia"), in both languages. */
 function nameIndex(nodes: readonly ToothOption[], labels: ToothOptionLabels | undefined, extraIds: Iterable<string>): NameIndex {
-  const ids = new Set<string>([...walkOrder(nodes), ...Object.keys(labels ?? {}), ...extraIds]);
+  const names = treeNames(nodes);
+  const inTree = new Set(names.map((n) => n.id));
+  const outside = new Set([...Object.keys(labels ?? {}), ...extraIds].filter((id) => !inTree.has(id)));
+  const all = [...names, ...[...outside].map((id): OptionName => ({ id, ...pathLabels(nodes, labels, id) }))];
   const index: NameIndex = new Map();
   const add = (key: string, name: OptionName) => {
     const list = index.get(key);
     if (list) list.push(name);
     else index.set(key, [name]);
   };
-  for (const id of ids) {
-    const p = pathLabels(nodes, labels, id);
-    const name: OptionName = { id, en: p.en, ar: p.ar };
-    add(p.en, name);
-    if (p.ar !== p.en) add(p.ar, name);
+  for (const name of all) {
+    add(name.en, name);
+    if (name.ar !== name.en) add(name.ar, name);
   }
   return index;
 }
@@ -195,7 +215,7 @@ function memoryTexts(widgets: Readonly<Record<string, unknown>> | undefined): { 
   return { steps, lines, findings };
 }
 
-export const NO_APP_WORDS: AppWords = { size: 0, get: () => undefined, say: (text) => text };
+export const NO_APP_WORDS: AppWords = { size: 0, get: () => undefined, say: (text) => text, sayDerived: (text) => text };
 
 /**
  * The dictionary of a case: every text in it that is still exactly what the app wrote (steps, plan lines, findings and problem chips of the tooth charts), with its
@@ -206,7 +226,6 @@ export function buildAppWords(c: AppWordsSource, tree: ToothOptionTree): AppWord
   const steps = [...textsOf(Object.values(c.steps ?? {})), ...textsOf((c.journey?.added ?? []).map((a) => a.steps)), ...memory.steps];
   const lines = [...(c.plan ?? []).flatMap((r) => r.values), ...memory.lines];
   const findings = [...textsOf([c.findings]), ...textsOf(Object.values(c.problem ?? {})), ...memory.findings];
-  if (!steps.length && !lines.length && !findings.length) return NO_APP_WORDS;
   const plan = parseToothPlan(c.widgets?.teethPlan, tree);
   const planNames = nameIndex(tree.plan, plan.labels, [...Object.values(plan.teeth).flatMap((t) => t.plan), ...Object.keys(plan._steps ?? {}).map((k) => k.split('@')[0]!), ...Object.keys(plan._applied ?? {}).map((k) => k.split('@')[0]!)]);
   const chart = parseToothChart(c.widgets?.teeth, tree);
@@ -220,11 +239,18 @@ export function buildAppWords(c: AppWordsSource, tree: ToothOptionTree): AppWord
   for (const t of steps) read(t, 'step', planNames);
   for (const t of lines) read(t, 'line', planNames);
   for (const t of findings) read(t, 'finding', findingNames);
-  if (!map.size) return NO_APP_WORDS;
+  const derived = new Map<string, AppWord | null>();
+  const sayDerived = (text: string, lang: Lang): string => {
+    const known = map.get(text);
+    if (known) return known[lang];
+    if (!derived.has(text)) derived.set(text, readWord(text, 'finding', findingNames));
+    return derived.get(text)?.[lang] ?? text;
+  };
   return {
     size: map.size,
     get: (text) => map.get(text),
     say: (text, lang) => map.get(text)?.[lang] ?? text,
+    sayDerived,
   };
 }
 

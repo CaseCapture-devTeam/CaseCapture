@@ -18,6 +18,7 @@ import { treeFor } from '@/features/specialties/widgets/teeth/options.store';
 import type { StageView, StepView } from '../journey';
 import { suggestStepTeeth } from '../suggestStepTeeth';
 import { changeStepTeeth } from './journeyActions';
+import { useEditorWords } from './useEditorWords';
 
 /**
  * Teeth on the steps of a stage. A step names the teeth it is about (the patient page then shows them as a chart the patient can tap). The line
@@ -59,6 +60,7 @@ export function teethWords(fdis: readonly string[], opts: { system: NumberingSys
 /** The quiet line under a step: "Teeth: 16, 26" with a pencil, or an "Add teeth" button when the step has none. */
 export function StepTeethLine({ step, system, dentition, onEdit }: { step: StepView; system: NumberingSystem; dentition?: Dentition; onEdit: () => void }) {
   const { t, i18n } = useTranslation();
+  const { say } = useEditorWords();
   if (!step.teeth.length) {
     return (
       <Button size="sm" variant="ghost" icon={<Plus className="size-4" aria-hidden />} onClick={onEdit} className="pointer-coarse:min-h-11" data-step-teeth-add={step.key}>
@@ -77,7 +79,7 @@ export function StepTeethLine({ step, system, dentition, onEdit }: { step: StepV
       <button
         type="button"
         onClick={onEdit}
-        aria-label={t('journey.teeth.edit', { step: step.text })}
+        aria-label={t('journey.teeth.edit', { step: say(step.text) })}
         title={t('journey.teeth.editShort')}
         className="grid size-9 shrink-0 place-items-center rounded-lg text-ink-3 hover:bg-surface-2 hover:text-ink focus-visible:ring-[3px] focus-visible:ring-accent/30 pointer-coarse:size-11"
       >
@@ -90,6 +92,7 @@ export function StepTeethLine({ step, system, dentition, onEdit }: { step: StepV
 /** The picker. `initialKey` is the step to start from (the one still to do first when not given). */
 export function StepTeethDialog({ stage, open, onOpenChange, initialKey }: { stage: StageView; open: boolean; onOpenChange: (o: boolean) => void; initialKey?: string }) {
   const { t } = useTranslation();
+  const { say } = useEditorWords();
   const c = useEditor((s) => s.c);
   const { system, dentition: chartDentition } = useCaseTeeth(c);
   const [key, setKey] = useState('');
@@ -158,13 +161,13 @@ export function StepTeethDialog({ stage, open, onOpenChange, initialKey }: { sta
             <select value={step?.key ?? ''} onChange={(e) => start(e.target.value)} className="h-11 w-full rounded-[10px] border border-line bg-surface px-3 pe-8 text-[14px] text-ink">
               {stage.steps.map((s) => (
                 <option key={s.key} value={s.key}>
-                  {s.text}
+                  {say(s.text)}
                 </option>
               ))}
             </select>
           </label>
         )}
-        {stage.steps.length === 1 && step && <p className="text-[14px] font-semibold text-ink">{step.text}</p>}
+        {stage.steps.length === 1 && step && <p className="text-[14px] font-semibold text-ink">{say(step.text)}</p>}
 
         {missing.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-accent/40 bg-accent-soft/50 p-3" data-step-teeth-suggestion>

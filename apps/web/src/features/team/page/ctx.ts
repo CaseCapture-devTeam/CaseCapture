@@ -45,6 +45,10 @@ export interface PageData {
   view: TeamView;
   viewerId: string;
   lang: 'en' | 'ar';
+  /** Prints a step, plan line or finding the APP wrote in the language in use (what the dentist typed comes back as it is). DISPLAY ONLY: every key, tick, comment and write keeps the stored text. */
+  say: (text: string) => string;
+  /** The same for a problem the app works out live from the charts (the rows of "Problems and their treatment"). */
+  sayDerived: (text: string) => string;
   isLead: boolean;
   leadName: string;
   /** The stages a contributor may tick and add photos to, in journey order (empty for the lead, a viewer, and a contributor with no stage). */

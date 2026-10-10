@@ -10,6 +10,8 @@ export interface CaseWords {
   lang: Lang;
   /** The text in the app's language when the app wrote it, else the text unchanged. Stable while the case's words and the language stay. */
   say: (text: string) => string;
+  /** `say` for a finding the app works out right now from the charts (the rows of "Problems and their treatment"), which need not be among the case's stored texts. */
+  sayDerived: (text: string) => string;
   words: AppWords;
 }
 
@@ -48,5 +50,6 @@ export function useCaseWords(c: (AppWordsSource & { specialty?: string }) | null
     [!!c, findings, problem, steps, added, plan, widgets, tree],
   );
   const say = useMemo(() => (words.size ? (text: string) => words.say(text, lang) : identity), [words, lang]);
-  return useMemo(() => ({ lang, say, words }), [lang, say, words]);
+  const sayDerived = useMemo(() => (text: string) => words.sayDerived(text, lang), [words, lang]);
+  return useMemo(() => ({ lang, say, sayDerived, words }), [lang, say, sayDerived, words]);
 }

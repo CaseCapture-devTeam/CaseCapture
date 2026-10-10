@@ -18,12 +18,15 @@ export function AddPhotoSheet({
   open,
   onOpenChange,
   stage,
+  say = (x) => x,
   lead,
   send,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   stage: StageView | undefined;
+  /** Prints a step the app wrote in the language in use; the picture is still filed under the step's key. */
+  say?: (text: string) => string;
   /** The lead's name, for "waiting for Dr X's device". */
   lead: string;
   send: (input: { stageId: string; stepKey?: string; role: When; file: File }) => Promise<void>;
@@ -106,7 +109,7 @@ export function AddPhotoSheet({
               <option value="">{t('team.addPhoto.wholeStage')}</option>
               {stage.steps.map((s) => (
                 <option key={s.key} value={s.key}>
-                  {s.text}
+                  {say(s.text)}
                 </option>
               ))}
             </select>

@@ -15,6 +15,7 @@ import { STEP_PHOTOS_MAX, unlinkedBucketPhotos, type JourneyView, type StageView
 import { changeStepPhotoRole, linkStepPhotos, moveStepPhoto, pickStepPhotos, unlinkStepPhoto } from './journeyActions';
 import { removePhoto } from './usePhotoActions';
 import { StepTeethDialog, StepTeethLine, useCaseTeeth } from './StepTeeth';
+import { useEditorWords } from './useEditorWords';
 
 /** The most photos that are picked from the case in one go. */
 const PICK_MAX = 12;
@@ -44,6 +45,7 @@ export const defaultRoleFor = (step: StepView | undefined): StepPhotoRole =>
  */
 export function StepPhotosRow({ stage }: { stage: StageView }) {
   const { t } = useTranslation();
+  const { say } = useEditorWords();
   const photos = useEditor((s) => s.photos);
   const byId = useMemo(() => new Map(photos.map((p) => [p.id, p])), [photos]);
   const [adding, setAdding] = useState(false);
@@ -69,9 +71,11 @@ export function StepPhotosRow({ stage }: { stage: StageView }) {
       {groups.length > 0 && (
         <div className="mt-2.5 flex flex-col gap-3">
           {groups.map(({ step, list }) => (
-            <section key={step.key} aria-label={t('journey.photos.group', { step: step.text })} data-step-group={step.key}>
+            <section key={step.key} aria-label={t('journey.photos.group', { step: say(step.text) })} data-step-group={step.key}>
               <h4 className="mb-1.5 flex min-w-0 items-baseline gap-2 text-[12.5px] font-semibold text-ink-2">
-                <span className="min-w-0 truncate">{step.text}</span>
+                <span className="min-w-0 truncate">
+                  <bdi>{say(step.text)}</bdi>
+                </span>
                 {list.length > 0 && <span className="shrink-0 font-normal text-ink-3 tnum">{t('journey.photos.count', { count: list.length })}</span>}
               </h4>
               <div className="mb-1.5">
@@ -144,12 +148,13 @@ export function StepThumb({ stageId, step, photo, role, small }: { stageId: stri
  */
 export function StepPhotoStrip({ stageId, step }: { stageId: string; step: StepView }) {
   const { t } = useTranslation();
+  const { say } = useEditorWords();
   const photos = useEditor((s) => s.photos);
   const byId = useMemo(() => new Map(photos.map((p) => [p.id, p])), [photos]);
   const list = step.photos.flatMap((x) => (byId.has(x.id) ? [{ photo: byId.get(x.id)!, role: x.role }] : []));
   if (!list.length) return null;
   return (
-    <span data-chip-action data-step-strip={step.key} role="group" aria-label={t('journey.photos.group', { step: step.text })} className="flex flex-wrap gap-2 border-t border-line px-3 py-2">
+    <span data-chip-action data-step-strip={step.key} role="group" aria-label={t('journey.photos.group', { step: say(step.text) })} className="flex flex-wrap gap-2 border-t border-line px-3 py-2">
       {list.map(({ photo, role }) => (
         <StepThumb key={photo.id} stageId={stageId} step={step} photo={photo} role={role} small />
       ))}
@@ -164,6 +169,7 @@ export function StepPhotoStrip({ stageId, step }: { stageId: string; step: StepV
  * files. A photo taken or chosen from files lands in the case's "Treatment-step photos" and is linked to the step.
  */
 export function StepPhotoSheet({ stage, open, onOpenChange, stepKey }: { stage: StageView; open: boolean; onOpenChange: (o: boolean) => void; stepKey?: string }) {
+  const { say } = useEditorWords();
   const { t } = useTranslation();
   const storePhotos = useEditor((s) => s.photos);
   const specialty = useEditor((s) => s.c?.specialty ?? '');
@@ -195,7 +201,7 @@ export function StepPhotoSheet({ stage, open, onOpenChange, stepKey }: { stage: 
   const done = (ids: string[]) => {
     if (!step || !ids.length) return;
     linkStepPhotos(stage.id, step.text, ids, role);
-    toast(t('journey.photos.added', { count: ids.length, step: step.text }));
+    toast(t('journey.photos.added', { count: ids.length, step: say(step.text) }));
     onOpenChange(false);
   };
   /** The ticks of the picker of a fixed step: what is new goes onto the step, what lost its tick comes off. */
@@ -205,7 +211,7 @@ export function StepPhotoSheet({ stage, open, onOpenChange, stepKey }: { stage: 
     const was = step.photos.map((x) => x.id);
     const add = ids.filter((id) => !was.includes(id));
     pickStepPhotos(stage.id, step.text, add, was.filter((id) => !ids.includes(id)), role);
-    if (add.length) toast(t('journey.photos.added', { count: add.length, step: step.text }));
+    if (add.length) toast(t('journey.photos.added', { count: add.length, step: say(step.text) }));
     onOpenChange(false);
   };
 
@@ -248,7 +254,7 @@ export function StepPhotoSheet({ stage, open, onOpenChange, stepKey }: { stage: 
         open={open}
         onOpenChange={(o) => !busy && onOpenChange(o)}
         // the step's own words are isolated, so a Latin name keeps its order inside an Arabic title (and the other way round)
-        title={fixed ? t('journey.photos.sheetTitleFor', { step: `\u2068${step?.text ?? ''}\u2069` }) : t('journey.photos.sheetTitle')}
+        title={fixed ? t('journey.photos.sheetTitleFor', { step: `\u2068${say(step?.text ?? '')}\u2069` }) : t('journey.photos.sheetTitle')}
         description={fixed ? t('journey.photos.sheetHintFor') : t('journey.photos.sheetHint')}
         size="sm"
       >
@@ -264,7 +270,7 @@ export function StepPhotoSheet({ stage, open, onOpenChange, stepKey }: { stage: 
               >
                 {stage.steps.map((s) => (
                   <option key={s.key} value={s.key}>
-                    {s.text}
+                    {say(s.text)}
                   </option>
                 ))}
               </select>
@@ -325,6 +331,7 @@ export function StepPhotoSheet({ stage, open, onOpenChange, stepKey }: { stage: 
  */
 export function UnlinkedStepPhotos({ view }: { view: JourneyView }) {
   const { t } = useTranslation();
+  const { say } = useEditorWords();
   const c = useEditor((s) => s.c);
   const photos = useEditor((s) => s.photos);
   const openLb = useLightbox((s) => s.open);
@@ -341,12 +348,12 @@ export function UnlinkedStepPhotos({ view }: { view: JourneyView }) {
 
   const putOn = (photo: PhotoRecord, stageId: string, text: string, role: StepPhotoRole) => {
     moveStepPhoto(photo.id, { stageId, text }, role);
-    toast(t('journey.photos.added', { count: 1, step: text }));
+    toast(t('journey.photos.added', { count: 1, step: say(text) }));
   };
   const itemsFor = (photo: PhotoRecord): MenuItem[] => [
     ...(target
       ? [
-          { label: t('journey.photos.putOn', { step: target.step.text }), onSelect: () => putOn(photo, target.stage.id, target.step.text, 'during') },
+          { label: t('journey.photos.putOn', { step: say(target.step.text) }), onSelect: () => putOn(photo, target.stage.id, target.step.text, 'during') },
           ...(steps.length > 1 ? [{ label: t('journey.photos.putOnOther'), onSelect: () => setChoosing(photo) }] : []),
         ]
       : []),
@@ -392,6 +399,7 @@ export function UnlinkedStepPhotos({ view }: { view: JourneyView }) {
 
 /** "Put on another step": every step of the journey (under its stage) and what the photo shows; one tap on a step puts the photo there. */
 function PutOnStepDialog({ view, photo, onClose, onPut }: { view: JourneyView; photo: PhotoRecord | null; onClose: () => void; onPut: (photo: PhotoRecord, stageId: string, text: string, role: StepPhotoRole) => void }) {
+  const { say } = useEditorWords();
   const { t } = useTranslation();
   const roleId = useId();
   const [role, setRole] = useState<StepPhotoRole>('during');
@@ -421,7 +429,7 @@ function PutOnStepDialog({ view, photo, onClose, onPut }: { view: JourneyView; p
                       }}
                       className="flex min-h-11 w-full items-center rounded-xl border border-line bg-surface px-3 py-1.5 text-start text-[14px] font-semibold text-ink outline-none transition-colors duration-150 hover:border-accent/60 hover:bg-accent-soft/40 focus-visible:ring-[3px] focus-visible:ring-accent/40"
                     >
-                      {step.text}
+                      <bdi>{say(step.text)}</bdi>
                     </button>
                   </li>
                 ))}

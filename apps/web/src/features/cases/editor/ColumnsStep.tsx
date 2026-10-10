@@ -12,6 +12,7 @@ import { pointRefOf, type PointPhotoUi } from './pointRef';
 import { Link2 } from 'lucide-react';
 import { writtenFromRecords } from '../cycle/written';
 import { KeyStar } from './KeyStar';
+import { useEditorWords } from './useEditorWords';
 
 /**
  * `embedded`: part of a bigger page (the Diagnose chapter's "Your diagnosis"): no page title, and each column is a plain box instead of a card.
@@ -20,6 +21,7 @@ import { KeyStar } from './KeyStar';
  */
 export function ColumnsStep({ kind, embedded = false, keyStar = false, pointPhotos }: { kind: 'problem' | 'steps'; embedded?: boolean; keyStar?: boolean; pointPhotos?: PointPhotoUi }) {
   const { t } = useTranslation();
+  const { say } = useEditorWords();
   const c = useEditor((s) => s.c)!;
   const sp = getSpecialty(c.specialty);
   const columns = sp[kind];
@@ -73,6 +75,7 @@ export function ColumnsStep({ kind, embedded = false, keyStar = false, pointPhot
                 label={col.label}
                 values={values}
                 onChange={(next) => setColumn(slot, next)}
+                labelOf={(v) => say(v.text)}
                 highlightable
                 reorderable
                 editable

@@ -21,6 +21,7 @@ import { keepRowSteady, planTeeth } from '../cycle/askPlan';
 import { firstOpenProblem } from '../cycle/nextProblem';
 import { foldOfHash, isFoldOpen, requestPlanSection, usePlanFold, type FoldName } from '../cycle/planFold';
 import { ProblemRows } from '../cycle/ProblemRows';
+import { useEditorWords } from './useEditorWords';
 import { problemWords } from '../cycle/problemWords';
 import { useCycleView } from '../cycle/useCycleView';
 import { useTreatments } from '../cycle/useTreatments';
@@ -122,6 +123,7 @@ function ProblemsAndTreatment({ chart }: { chart: boolean }) {
   const treatments = useTreatments();
   const titleId = useId();
   const { ctx, words } = usePlanWords();
+  const { sayDerived } = useEditorWords();
   const groups = useStepGroups();
   // a request that nobody took (the page was left before the chart was drawn) must not open a pop-up the next time a chart is drawn
   useEffect(() => () => dropOwnEditorAsk(), []);
@@ -156,6 +158,7 @@ function ProblemsAndTreatment({ chart }: { chart: boolean }) {
             <ProblemRows
               rows={linked}
               words={words}
+              say={sayDerived}
               {...(chart
                 ? {
                     onPlan: (row: CoverageRow, keyboard: boolean) => {
@@ -193,7 +196,7 @@ function ProblemsAndTreatment({ chart }: { chart: boolean }) {
               <ul className="flex flex-wrap gap-1.5">
                 {other.map((row) => (
                   <li key={row.id} data-problem-row={row.id} data-status="no-teeth" className="rounded-full bg-surface-2 px-3 py-1 text-[13px] font-medium text-ink-2">
-                    {row.text}
+                    <bdi>{sayDerived(row.text)}</bdi>
                   </li>
                 ))}
               </ul>
@@ -282,6 +285,7 @@ function FoldedSections() {
   const c = useEditor((s) => s.c)!;
   const sp = getSpecialty(c.specialty);
   const tree = useToothTree(c.specialty);
+  const { say } = useEditorWords();
   const stepsView = useMemo(() => deriveJourney(c, sp, { untitled: (n) => t('journey.untitled', { n }) }), [c, sp, t]);
 
   const stages = stepsView.stages.filter((s) => s.steps.length > 0).length;
@@ -294,7 +298,7 @@ function FoldedSections() {
   const written = Object.values(plan._applied ?? {}).filter((text) => locate(c.plan, text));
   const lineCount = c.plan.reduce((n, row) => n + (row.label.trim() ? row.values.filter((v) => v.trim()).length : 0), 0);
   const summaryLine = written.length
-    ? t('cycle.fold.summaryWritten', { lines: written.slice(0, 3).join(' · ') + (written.length > 3 ? ` ${t('cycle.net.more', { count: written.length - 3 })}` : '') })
+    ? t('cycle.fold.summaryWritten', { lines: written.slice(0, 3).map(say).join(' · ') + (written.length > 3 ? ` ${t('cycle.net.more', { count: written.length - 3 })}` : '') })
     : lineCount
       ? t('cycle.fold.summaryLines', { count: lineCount })
       : `${t('cycle.fold.summaryNone')} · ${t('cycle.fold.summaryHint')}`;

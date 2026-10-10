@@ -7,6 +7,7 @@ import type { DiagnosisPoint } from '../diagnosisPoints';
 import { PHOTO_POINTS_MAX, POINT_PHOTOS_MAX } from '../pointPhotos';
 import { setPointsOfPhoto } from './pointPhotoActions';
 import { usePointsFromContext } from './useDiagnosisPoints';
+import { useEditorWords } from './useEditorWords';
 
 /**
  * "Link to a finding…" on a photo: the case's diagnosis points as a list to tick (several), then Save. One photo can be on up to 8 findings, and a finding holds up to
@@ -14,6 +15,7 @@ import { usePointsFromContext } from './useDiagnosisPoints';
  */
 export function PointLinkDialog({ photoId, points, open, onClose }: { photoId: string; points: readonly DiagnosisPoint[]; open: boolean; onClose: () => void }) {
   const { t } = useTranslation();
+  const { sayDerived } = useEditorWords();
   const on = useMemo(() => points.filter((p) => p.photos.some((x) => x.id === photoId)).map((p) => p.key), [points, photoId]);
   const [sel, setSel] = useState<string[]>([]);
   const [wasOpen, setWasOpen] = useState(false);
@@ -79,7 +81,7 @@ export function PointLinkDialog({ photoId, points, open, onClose }: { photoId: s
                         {ticked && <Check className="size-4" />}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block break-words text-[14px] font-semibold text-ink">{p.text}</span>
+                        <span className="block break-words text-[14px] font-semibold text-ink"><bdi>{sayDerived(p.text)}</bdi></span>
                         {full && <span className="block text-[12px] text-ink-3">{t('pointPhotos.linkFull', { max: POINT_PHOTOS_MAX })}</span>}
                       </span>
                       {p.isKey && (
@@ -106,11 +108,12 @@ export function PointLinkDialog({ photoId, points, open, onClose }: { photoId: s
  */
 export function PhotoLinkButton({ photoId, className }: { photoId: string; className?: string }) {
   const { t } = useTranslation();
+  const { sayDerived } = useEditorWords();
   const points = usePointsFromContext();
   const [open, setOpen] = useState(false);
   if (!points) return null;
   const mine = points.filter((p) => p.photos.some((x) => x.id === photoId));
-  const names = mine.slice(0, 2).map((p) => p.text).join(', ');
+  const names = mine.slice(0, 2).map((p) => sayDerived(p.text)).join(', ');
   return (
     <div data-photo-link className={cx('flex flex-col gap-1', className)}>
       <button

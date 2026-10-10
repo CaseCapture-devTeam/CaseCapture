@@ -8,6 +8,7 @@ import { thumbUrl } from '@/features/photos/thumbUrl';
 import { objectUrl } from '@/lib/hooks';
 import { confirmDialog, toast } from '@/ui/overlays';
 import { useLightbox, type LightboxItem } from '@/ui/Lightbox';
+import { useEditorWords } from './useEditorWords';
 import { cx } from '@/ui/primitives';
 import type { DiagnosisPoint } from '../diagnosisPoints';
 import { unlinkFromPoint } from './pointPhotoActions';
@@ -34,7 +35,7 @@ function usePointPhotoRecords(point: Pick<PointRef, 'photos'>): PhotoRecord[] {
  * The app's viewer on a point's photos, starting at `index`. Each photo has two extra buttons: take it OFF this point (it stays in the case and on its other points)
  * and delete it (the usual question first, since the whole case loses it).
  */
-export function openPointViewer(point: Pick<PointRef, 'key' | 'text'>, list: readonly PhotoRecord[], index: number, t: TFunction): void {
+export function openPointViewer(point: Pick<PointRef, 'key' | 'text'>, list: readonly PhotoRecord[], index: number, t: TFunction, say: (text: string) => string = (x) => x): void {
   const items: LightboxItem[] = list.map((photo) => ({
     src: objectUrl(photo.blob)!,
     caption: photo.name,
@@ -44,7 +45,7 @@ export function openPointViewer(point: Pick<PointRef, 'key' | 'text'>, list: rea
         icon: <Unlink className="size-4" aria-hidden />,
         onSelect: () => {
           unlinkFromPoint(point.key, photo.id);
-          toast(t('pointPhotos.takenOff', { point: point.text }));
+          toast(t('pointPhotos.takenOff', { point: say(point.text) }));
         },
       },
       {
@@ -67,14 +68,15 @@ export function openPointViewer(point: Pick<PointRef, 'key' | 'text'>, list: rea
  */
 export function PointCameraButton({ point, onOpen, className }: { point: PointRef; onOpen: (target: PointTarget) => void; className?: string }) {
   const { t } = useTranslation();
+  const { sayDerived } = useEditorWords();
   const n = usePointPhotoRecords(point).length;
   return (
     <button
       type="button"
       data-point-camera={point.key}
       data-count={n}
-      aria-label={n ? t('pointPhotos.cameraCount', { point: point.text, count: n }) : t('pointPhotos.camera', { point: point.text })}
-      title={t('pointPhotos.camera', { point: point.text })}
+      aria-label={n ? t('pointPhotos.cameraCount', { point: sayDerived(point.text), count: n }) : t('pointPhotos.camera', { point: sayDerived(point.text) })}
+      title={t('pointPhotos.camera', { point: sayDerived(point.text) })}
       onClick={() => onOpen(targetOf(point))}
       className={cx(
         'relative grid size-11 shrink-0 place-items-center rounded-xl border outline-none transition-colors duration-150 focus-visible:ring-[3px] focus-visible:ring-accent/50',
@@ -98,6 +100,7 @@ export function PointCameraButton({ point, onOpen, className }: { point: PointRe
  */
 export function PointThumbs({ point, className }: { point: PointRef; className?: string }) {
   const { t } = useTranslation();
+  const { sayDerived } = useEditorWords();
   const list = usePointPhotoRecords(point);
   if (!list.length) return null;
   const shown = list.slice(0, THUMBS_SHOWN);
@@ -109,9 +112,9 @@ export function PointThumbs({ point, className }: { point: PointRef; className?:
           <button
             type="button"
             data-point-thumb={p.id}
-            aria-label={t('pointPhotos.thumb', { n: i + 1, total: list.length, point: point.text })}
+            aria-label={t('pointPhotos.thumb', { n: i + 1, total: list.length, point: sayDerived(point.text) })}
             title={p.name}
-            onClick={() => openPointViewer(point, list, i, t)}
+            onClick={() => openPointViewer(point, list, i, t, sayDerived)}
             className="block size-11 overflow-hidden rounded-lg border border-line bg-surface-2 outline-none focus-visible:ring-[3px] focus-visible:ring-accent/50"
           >
             <img data-patient-photo src={thumbUrl(p)} alt="" draggable={false} loading="lazy" className={cx('size-full', p.composite ? 'object-contain' : 'object-cover')} />
@@ -123,8 +126,8 @@ export function PointThumbs({ point, className }: { point: PointRef; className?:
           <button
             type="button"
             data-point-more
-            aria-label={t('pointPhotos.moreThumbs', { count: more, point: point.text })}
-            onClick={() => openPointViewer(point, list, shown.length, t)}
+            aria-label={t('pointPhotos.moreThumbs', { count: more, point: sayDerived(point.text) })}
+            onClick={() => openPointViewer(point, list, shown.length, t, sayDerived)}
             className="grid size-11 place-items-center rounded-lg border border-line bg-surface-2 text-[13px] font-bold text-ink-2 outline-none tnum hover:bg-surface-3 focus-visible:ring-[3px] focus-visible:ring-accent/50"
           >
             +{more}
