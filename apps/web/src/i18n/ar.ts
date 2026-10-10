@@ -199,7 +199,7 @@ const ar = {
     stagesLabel_few: '{{done}} من {{count}} مراحل منجزة',
     stagesLabel_many: '{{done}} من {{count}} مرحلة منجزة',
     stagesLabel_other: '{{done}} من {{count}} مرحلة منجزة',
-    chip: { planned: 'مخططة. اضغط لتعليمها منجزة', done: 'منجزة. اضغط لتخطّيها', skipped: 'متخطّاة. اضغط لإعادتها إلى المخطط' },
+    chip: { planned: 'لم تُنجز بعد. اضغط لتعليمها منجزة', done: 'منجزة. اضغط لإزالة العلامة', skipped: 'متخطّاة. اضغط لإعادتها إلى غير منجزة' },
     chipSkippedWord: ' (متخطّاة)',
     doneSteps: 'الخطوات المنجزة',
     doneDateLabel: 'تاريخ الإنجاز: {{step}}',

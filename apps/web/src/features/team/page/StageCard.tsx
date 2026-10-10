@@ -8,7 +8,8 @@ import type { SharedPhoto } from '../store';
 import { PhotoTile } from '../view/photos';
 import type { PageData } from './ctx';
 
-const NEXT: Record<StepStatus, StepStatus> = { planned: 'done', done: 'skipped', skipped: 'planned' };
+// One tap ticks a step done, the next takes the tick off (no "skipped" in between; a step left skipped by an older version goes back to not done).
+const NEXT: Record<StepStatus, StepStatus> = { planned: 'done', done: 'planned', skipped: 'planned' };
 const ROLE_ORDER = { before: 0, during: 1, after: 2 } as const;
 
 function StatusIcon({ status }: { status: StepStatus }) {

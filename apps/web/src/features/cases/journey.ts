@@ -410,14 +410,16 @@ function draft(j: CaseJourney | undefined): CaseJourney {
   return parseJourney(j) ?? { v: 1 };
 }
 
-/** planned -> done (dated `now`) -> skipped -> planned. */
+/**
+ * One tap on a step's tick: not done -> done (dated `now`); a second tap takes the tick off again. There is no "skipped" in between any more: a step that
+ * will not be done is removed (the owner's rule). A step an older version left as skipped is still shown as skipped, and a tap brings it back to "not done".
+ */
 export function cycleMark(j: CaseJourney | undefined, stageId: string, text: string, now: number = Date.now()): CaseJourney {
   const d = draft(j);
   const key = markKey(stageId, text);
   const marks = { ...(d.marks ?? {}) };
   const cur = marks[key]?.s;
   if (cur === undefined) marks[key] = { s: 'done', at: now };
-  else if (cur === 'done') marks[key] = { s: 'skipped' };
   else delete marks[key];
   if (Object.keys(marks).length) d.marks = marks;
   else delete d.marks;
