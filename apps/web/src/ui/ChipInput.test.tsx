@@ -700,9 +700,9 @@ describe('ChipInput: step status (treatment journey)', () => {
     const b = statusButtons(el);
     expect(b.map((x) => x.dataset.chipStatus)).toEqual(['planned', 'done', 'skipped']);
     expect(b.map((x) => x.getAttribute('aria-label'))).toEqual([
-      'Planned. Tap to mark done · Extract',
-      'Done. Tap to mark skipped · Scaling',
-      'Skipped. Tap to mark planned · Polish',
+      'Not done yet. Tap to mark done · Extract',
+      'Done. Tap to take the tick off · Scaling',
+      'Skipped. Tap to mark not done · Polish',
     ]);
     expect(b.map((x) => x.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'mixed']);
     // the button comes first in its chip, so it is the first thing a keyboard reaches

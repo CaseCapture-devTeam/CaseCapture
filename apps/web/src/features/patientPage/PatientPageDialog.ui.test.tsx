@@ -10,7 +10,7 @@ import { api } from '@/features/auth/api';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import { fixtureCase } from '@/features/export/preview/fixtures';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
-import { addStage, cycleMark, setAddedSteps, setOwner, setStepTeeth, writeJourney } from '@/features/cases/journey';
+import { addStage, cycleMark, markKey, setAddedSteps, setOwner, setStepTeeth, writeJourney } from '@/features/cases/journey';
 import { saveCase } from '@/features/cases/repo';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { decryptHtml, importKey } from '@/features/share/crypto';
@@ -1096,10 +1096,10 @@ describe('Patient page: where each group of photos shows on the page', () => {
     expect(note()).toBe('Shows in “What we found”.');
   });
 
-  it('a photo of a step the patient does not see (a skipped step) is said to show in "Your situation", as the page puts it', async () => {
+  it('a photo of a step the patient does not see (a step an older version left skipped) is said to show in "Your situation", as the page puts it', async () => {
     const extra = await onTwoSteps();
     await render();
-    useEditor.getState().update((d) => writeJourney(d, cycleMark(cycleMark(d.journey, 'p:1', 'Space closure', 5), 'p:1', 'Space closure', 6)));
+    useEditor.getState().update((d) => writeJourney(d, { ...(d.journey ?? { v: 1 }), marks: { ...(d.journey?.marks ?? {}), [markKey('p:1', 'Space closure')]: { s: 'skipped' } } }));
     await settle(80);
     expect(whereOf(extra[1]!.id)).toBe('Shows in “Your situation”, at the top of the page.');
   });
