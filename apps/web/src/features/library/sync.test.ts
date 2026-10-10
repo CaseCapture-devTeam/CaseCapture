@@ -23,7 +23,7 @@ vi.mock('@/features/prefs/sync', () => ({
   },
 }));
 
-import { LEARNING_PUSH_MS, RETRY_MS, STATE_KEY, TEMPLATE_PUSH_MS, libraryRunningFor, pullLibraryNow, startLibrarySync, stopLibrarySync, type LibraryState } from './sync';
+import { LAZY_PUSH_MS, LEARNING_PUSH_MS, RETRY_MS, STATE_KEY, TEMPLATE_PUSH_MS, libraryRunningFor, pullLibraryNow, startLibrarySync, stopLibrarySync, type LibraryState } from './sync';
 import { noteLibraryChange } from './changes';
 import { buildLibraryPayload, hashLibrary, type LibraryRows } from './payload';
 
@@ -266,7 +266,7 @@ describe('sending a change', () => {
     expect(sentBody().templates.map((t) => t.id)).toEqual(['endo', 'ortho']);
   });
 
-  it('learning is sent about a minute later, and a busy dentist still gets a save each minute', async () => {
+  it('a new learned value is sent about a minute later (not extended by further use), with the latest numbers', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     startLibrarySync(userId);
     await vi.waitFor(() => expect(api.get).toHaveBeenCalled());
@@ -438,5 +438,6 @@ describe('the fingerprint rule', () => {
     expect(await hashLibrary(a)).toBe(await hashLibrary(b));
     expect(TEMPLATE_PUSH_MS).toBe(5000);
     expect(LEARNING_PUSH_MS).toBe(60_000);
+    expect(LAZY_PUSH_MS).toBe(30 * 60_000);
   });
 });

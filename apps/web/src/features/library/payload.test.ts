@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { librarySchema, type Library } from '@casecapture/shared';
 import type { CustomTemplate, LearnedItem, PairItem, PhotoCorrection } from '@/storage/db';
-import { LIBRARY_PAIRS_SENT_MAX, buildLibraryPayload, hashLibrary, isEmptyLibrary, stableJson, type LibraryRows } from './payload';
+import { LIBRARY_PAIRS_SENT_MAX, buildLibraryPayload, hashLibrary, hashLibraryNews, isEmptyLibrary, stableJson, type LibraryRows } from './payload';
+import { addOwn, changeOwn, emptyMyToothOptions, type MyToothOptions } from '@/features/specialties/widgets/toothOptionsConfig';
 
 const learned = (field: string, value: string, over: Partial<LearnedItem> = {}): LearnedItem => ({
   id: `${field}::${value.toLowerCase()}`,
@@ -188,5 +189,49 @@ describe('a stable file and fingerprint', () => {
     expect(await hashLibrary(a)).not.toBe(await hashLibrary(b));
     expect(isEmptyLibrary(buildLibraryPayload(rows())!)).toBe(true);
     expect(isEmptyLibrary(a)).toBe(false);
+  });
+});
+
+describe('the news fingerprint (what another device would take in as new)', () => {
+  const news = (over: Partial<LibraryRows>) => hashLibraryNews(buildLibraryPayload(rows(over))!);
+  const base = (): Partial<LibraryRows> => ({
+    templates: [template()],
+    learned: [learned(FINDINGS, 'Crowding'), learned(PLAN, 'Braces')],
+    pairs: [pair(side(FINDINGS, 'Crowding'), side(PLAN, 'Braces'), 2)],
+    corrections: [correction()],
+  });
+  const tooth = (name: string, at: number): MyToothOptions =>
+    changeOwn(addOwn(emptyMyToothOptions(), 'plan', 'u_aaaaaaa1', at), 'plan', 'u_aaaaaaa1', { label: { en: name, ar: name } }, at + 1);
+
+  it('a count, a last-used time or a pair (new, changed or gone) is not news', async () => {
+    const before = await news(base());
+    expect(await news({ ...base(), learned: [learned(FINDINGS, 'Crowding', { count: 40, lastUsed: 9999 }), learned(PLAN, 'Braces', { count: 7 })] })).toBe(before);
+    expect(await news({ ...base(), pairs: [pair(side(FINDINGS, 'Crowding'), side(PLAN, 'Braces'), 50)] })).toBe(before);
+    expect(await news({ ...base(), pairs: [] })).toBe(before);
+    // pinned/hidden change on a value that exists: the other devices leave an existing value as it is, so it is not news either
+    expect(await news({ ...base(), learned: [learned(FINDINGS, 'Crowding', { pinned: true }), learned(PLAN, 'Braces', { hidden: true })] })).toBe(before);
+  });
+
+  it('a new learned value, a new correction, a template change and a tooth-options change are news', async () => {
+    const before = await news(base());
+    expect(await news({ ...base(), learned: [...base().learned!, learned(FINDINGS, 'Spacing')] })).not.toBe(before);
+    expect(await news({ ...base(), corrections: [correction(), correction({ at: 100 })] })).not.toBe(before);
+    expect(await news({ ...base(), corrections: [] })).not.toBe(before);
+    expect(await news({ ...base(), templates: [template({ name: 'Renamed', updatedAt: 6 })] })).not.toBe(before);
+    expect(await news({ ...base(), templates: [] })).not.toBe(before);
+    expect(await news({ ...base(), toothOptions: tooth('Splint', 1000) })).not.toBe(before);
+    expect(await news({ ...base(), toothOptions: tooth('Splint', 1000) })).not.toBe(await news({ ...base(), toothOptions: tooth('Splints', 1000) }));
+  });
+
+  it('is the same whatever the order of the rows, and a correction counts by identity (the row number and file-name hint do not matter)', async () => {
+    const a = await news({ ...base(), learned: [learned(PLAN, 'Braces'), learned(FINDINGS, 'Crowding')], templates: [template({ id: 'z', baseId: 'z' }), template()] });
+    const b = await news({ ...base(), templates: [template(), template({ id: 'z', baseId: 'z' })] });
+    expect(a).toBe(b);
+    expect(await news({ ...base(), corrections: [correction({ id: 99, nameHint: 'other' })] })).toBe(await news(base()));
+  });
+
+  it('is not the full fingerprint (the two never stand for each other)', async () => {
+    const lib = buildLibraryPayload(rows(base()))!;
+    expect(await hashLibraryNews(lib)).not.toBe(await hashLibrary(lib));
   });
 });
