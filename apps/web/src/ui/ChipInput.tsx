@@ -130,9 +130,15 @@ interface Props<A = never> {
    */
   statusOf?: (text: string) => ChipStatus;
   onStatus?: (text: string) => void;
+  /**
+   * What a picked chip SHOWS (and what its buttons are called for a screen reader), when that is not the stored text: the name the app wrote in the language in use (see
+   * `features/cases/appWords.ts`). Only the print changes: a chip's identity, order, duplicates, learning and every `onChange` value stay the stored text. The pencil starts
+   * from the shown words, saving them unchanged changes nothing, and saving different words stores what was typed. Without it the component is exactly what it always was.
+   */
+  labelOf?: (v: ChipValue) => string;
 }
 
-export function ChipInput<A = never>({ field, presets, values, onChange, highlightable, onToggle, isOn, toggleLabel, suggest, context, placeholder, label, visible = 10, renderChipExtra, chipAction, renderRowBelow, renderChipBelow, chipTone, rows: asRows, noRemove, rowMenu, reorderable, reorderHint, away, incoming, register, editable, statusOf, onStatus }: Props<A>) {
+export function ChipInput<A = never>({ field, presets, values, onChange, highlightable, onToggle, isOn, toggleLabel, suggest, context, placeholder, label, visible = 10, renderChipExtra, chipAction, renderRowBelow, renderChipBelow, chipTone, rows: asRows, noRemove, rowMenu, reorderable, reorderHint, away, incoming, register, editable, statusOf, onStatus, labelOf }: Props<A>) {
   const { t, i18n } = useTranslation();
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
@@ -153,6 +159,8 @@ export function ChipInput<A = never>({ field, presets, values, onChange, highlig
   /** The row whose "…" button gets focus after a change made from its menu (-1: the text box). */
   const menuFocus = useRef<number | null>(null);
   const listId = useId();
+  /** What a picked chip shows: its stored text, unless the caller words it for the language in use. */
+  const shownOf = (v: ChipValue): string => (labelOf ? labelOf(v) : v.text);
   const recordUse = useLearning((s) => s.use);
   const setFlag = useLearning((s) => s.setFlag);
 
@@ -277,7 +285,7 @@ export function ChipInput<A = never>({ field, presets, values, onChange, highlig
   const startEdit = (i: number) => {
     editDone.current = false;
     setDupErr(false);
-    setEditing({ i, draft: values[i]?.text ?? '' });
+    setEditing({ i, draft: values[i] ? shownOf(values[i]!) : '' });
   };
   const finishEdit = () => {
     editDone.current = true;
@@ -290,8 +298,8 @@ export function ChipInput<A = never>({ field, presets, values, onChange, highlig
     const { i, draft } = editing;
     const old = values[i];
     const next = draft.trim();
-    if (!old || !next || next === old.text) return finishEdit();
-    if (values.some((x, j) => j !== i && eqi(x.text, next))) {
+    if (!old || !next || next === old.text || next === shownOf(old)) return finishEdit();
+    if (values.some((x, j) => j !== i && (eqi(x.text, next) || eqi(shownOf(x), next)))) {
       if (fromBlur) return finishEdit();
       setDupErr(true);
       return;
@@ -429,7 +437,7 @@ export function ChipInput<A = never>({ field, presets, values, onChange, highlig
             const body = (
               <>
                 {renderChipExtra?.(v, i)}
-                <span className={cx('py-1 text-start', asRows && 'min-w-0 break-words', status === 'skipped' && 'line-through')}>{v.text}</span>
+                <span className={cx('py-1 text-start', asRows && 'min-w-0 break-words', status === 'skipped' && 'line-through')}>{labelOf ? <bdi>{shownOf(v)}</bdi> : v.text}</span>
                 {/* A strike-through is only visual: say it in words too. */}
                 {status === 'skipped' && <span className="sr-only">{t('journey.chipSkippedWord')}</span>}
               </>
@@ -484,7 +492,7 @@ export function ChipInput<A = never>({ field, presets, values, onChange, highlig
                           data-chip-action
                           data-chip-status={status}
                           aria-pressed={status === 'done' ? true : status === 'skipped' ? 'mixed' : false}
-                          aria-label={`${t(`journey.chip.${status}`)} · ${v.text}`}
+                          aria-label={`${t(`journey.chip.${status}`)} · ${shownOf(v)}`}
                           title={t(`journey.chip.${status}`)}
                           onClick={() => onStatus(v.text)}
                           className={cx('ms-0.5 grid shrink-0 place-items-center rounded-full hover:bg-black/10 pointer-coarse:size-11', asRows ? 'size-9' : 'size-7')}
@@ -526,7 +534,7 @@ export function ChipInput<A = never>({ field, presets, values, onChange, highlig
                           type="button"
                           data-chip-action
                           title={t('chips.edit')}
-                          aria-label={`${t('chips.edit')} ${v.text}`}
+                          aria-label={`${t('chips.edit')} ${shownOf(v)}`}
                           onClick={() => startEdit(i)}
                           className="grid h-7 w-7 shrink-0 place-items-center rounded-full opacity-70 hover:bg-black/10 hover:opacity-100 pointer-coarse:h-11 pointer-coarse:w-11"
                         >
@@ -537,7 +545,7 @@ export function ChipInput<A = never>({ field, presets, values, onChange, highlig
                         <button
                           type="button"
                           data-chip-action
-                          aria-label={`${t('common.remove')} ${v.text}`}
+                          aria-label={`${t('common.remove')} ${shownOf(v)}`}
                           onClick={() => remove(i)}
                           className="me-1 grid size-7 shrink-0 place-items-center rounded-full opacity-70 hover:bg-black/10 hover:opacity-100 pointer-coarse:size-11"
                         >
@@ -589,7 +597,7 @@ export function ChipInput<A = never>({ field, presets, values, onChange, highlig
               <span className={cx(chipCls(values[drag.from]!, chipTone?.(values[drag.from]!) === 'flag', undefined, asRows), 'w-full scale-105 cursor-grabbing shadow-lg motion-reduce:scale-100')}>
                 <span className="inline-flex items-center gap-1 px-3 py-1">
                   {renderChipExtra?.(values[drag.from]!, drag.from)}
-                  {values[drag.from]!.text}
+                  {shownOf(values[drag.from]!)}
                 </span>
               </span>
             </span>,
