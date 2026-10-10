@@ -83,12 +83,19 @@ describe('StepZones: where a dragged step would land', () => {
     expect(hit(route(100, 600))).toEqual({ stageId: 'C', slot: 0 });
   });
 
-  it('between the cards, or outside all of them, there is no target: a release cancels', () => {
+  it('the thin gap between two cards belongs to the nearer card, so a release there is never thrown away', () => {
+    const { zones, route, hit } = world();
+    expect(route(100, 205)).toEqual({ kind: 'here' }); // just under the step's own stage: its own list decides, as before
+    expect(zones.get().over).toBeNull();
+    expect(hit(route(100, 215))).toEqual({ stageId: 'B', slot: 3 }); // just above B: the end of B, like its header
+    expect(hit(route(100, 527))).toEqual({ stageId: 'B', slot: 3 }); // between B and C, nearer B
+  });
+
+  it('well outside all the cards there is no target: a release cancels', () => {
     const { zones, route, hit } = world();
     expect(hit(route(100, 275))).not.toBeNull();
-    expect(route(100, 210)).toEqual({ kind: 'nowhere' }); // the gap between A and B
-    expect(zones.get().over).toBeNull();
     expect(route(400, 275)).toEqual({ kind: 'nowhere' }); // beside the cards
+    expect(zones.get().over).toBeNull();
     expect(route(100, 700)).toEqual({ kind: 'nowhere' }); // under the last card
   });
 

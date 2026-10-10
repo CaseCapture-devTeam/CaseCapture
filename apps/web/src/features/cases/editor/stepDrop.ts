@@ -41,6 +41,13 @@ export interface StepDropState {
 const HERE: AwayRoute<StepHit> = { kind: 'here' };
 const NOWHERE: AwayRoute<StepHit> = { kind: 'nowhere' };
 
+/** How far (px) outside a stage card a pointer still counts as over it: a little more than half the space between two cards (16 px), so the gaps belong to a card. */
+const GAP_REACH = 10;
+
+/** A box made `by` px bigger on every side (a box with no size stays one: it is not on the screen). */
+const grown = (r: DOMRect, by: number) =>
+  by && r.width > 0 && r.height > 0 ? { left: r.left - by, right: r.right + by, top: r.top - by, bottom: r.bottom + by, width: r.width + 2 * by, height: r.height + 2 * by } : r;
+
 export class StepZones {
   private state: StepDropState = { drag: null, over: null };
   private listeners = new Set<() => void>();
@@ -102,31 +109,35 @@ export class StepZones {
   private route(x: number, y: number, rtl: boolean): AwayRoute<StepHit> {
     const drag = this.state.drag;
     if (!drag) return HERE;
+    // First the cards themselves, then the thin space around each one: a finger that lets go in the gap between two stages means the nearer one, not "nothing"
+    // (a release there used to put the step in its own list, and must not be thrown away now).
+    return this.routeWithin(drag.stageId, x, y, rtl, 0) ?? this.routeWithin(drag.stageId, x, y, rtl, GAP_REACH) ?? (this.over(null), NOWHERE);
+  }
 
-    // The step's own stage: its list reorders it as it always did (the whole card counts, so the header and the gaps are not "nothing").
-    const own = this.sections.get(drag.stageId)?.();
-    if (own && inside(own.getBoundingClientRect(), x, y)) {
+  /** Where the pointer is, counting every card as `reach` px bigger on each side; undefined when it is over none of them. */
+  private routeWithin(ownId: string, x: number, y: number, rtl: boolean, reach: number): AwayRoute<StepHit> | undefined {
+    // The step's own stage: its list reorders it as it always did (the whole card counts, so the header is not "nothing").
+    const own = this.sections.get(ownId)?.();
+    if (own && inside(grown(own.getBoundingClientRect(), reach), x, y)) {
       this.over(null);
       return HERE;
     }
 
     // Another stage's card. Only the part the person can see counts: a card partly under the page's header is not a target there.
     const clip = this.scroller ? this.scroller.getBoundingClientRect() : null;
-    if (!clip || inside(clip, x, y)) {
-      for (const [stageId, find] of this.sections) {
-        const api = this.lists.get(stageId);
-        const section = find();
-        if (stageId === drag.stageId || !api || !section || !inside(section.getBoundingClientRect(), x, y)) continue;
-        const list = api.list();
-        const box = list?.getBoundingClientRect();
-        const slot = list && box && inside(box, x, y) ? this.slotIn(stageId, api, list, box, x, y, rtl) : api.count();
-        const hit: StepHit = { stageId, slot };
-        this.over(hit);
-        return { kind: 'away', hit, vacate: true };
-      }
+    if (clip && !inside(clip, x, y)) return undefined;
+    for (const [stageId, find] of this.sections) {
+      const api = this.lists.get(stageId);
+      const section = find();
+      if (stageId === ownId || !api || !section || !inside(grown(section.getBoundingClientRect(), reach), x, y)) continue;
+      const list = api.list();
+      const box = list?.getBoundingClientRect();
+      const slot = list && box && inside(box, x, y) ? this.slotIn(stageId, api, list, box, x, y, rtl) : api.count();
+      const hit: StepHit = { stageId, slot };
+      this.over(hit);
+      return { kind: 'away', hit, vacate: true };
     }
-    this.over(null);
-    return NOWHERE;
+    return undefined;
   }
 
   /** The slot the step would take among the rows of another stage's list: the same maths as inside its own list (`chipReorder`). */
