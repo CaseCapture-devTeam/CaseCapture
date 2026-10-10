@@ -56,6 +56,14 @@ Also fixed on the way: a stage with one step now reads "1 step" (it said "1 step
   move up by one row while you are still holding the step. What you see is always where it lands. If it feels jumpy, tell me and I will
   keep the empty place open until you let go.
 
+## Added the same day: the menu on "Shared with me"
+
+- **What was wrong:** on a phone (and a small tablet), the **Shared with me** tab had no bottom menu, no bell and no chat bubble, so there
+  was no way to go Home from it. The app was treating that tab as if you were inside a case.
+- **Now:** the tab is an ordinary page of Cases, like "My templates": bottom menu, bell and chat bubble are back. Opening a shared case
+  still gives the whole screen to the case, with "Back" to the tab, as before.
+- **Test:** phone → Cases → Shared with me → the bottom menu is there → tap Home.
+
 ## Waiting for you
 
 - Rounds 2 to 16 are on the test site waiting for your test. Say "merge" when you are happy.

@@ -18,6 +18,15 @@ describe('isCaseEditorPath: inside a case, as opposed to a page of the Cases are
     expect(isCaseEditorPath('/cases/templates/anything')).toBe(false);
   });
 
+  it('the Shared with me tab is a page of the Cases area (it keeps the menu), while a shared case is inside a case', () => {
+    expect(isCaseEditorPath('/cases/shared')).toBe(false);
+    expect(isCaseEditorPath('/cases/shared/')).toBe(false);
+    expect(isCaseEditorPath('/cases/shared?tab=x')).toBe(false);
+    expect(isCaseEditorPath('/cases/shared/0b5c1c1e-1111-4222-8333-444455556666')).toBe(true);
+    expect(isCaseEditorPath('/cases/shared/0b5c1c1e-1111-4222-8333-444455556666?tab=track')).toBe(true);
+    expect(isCaseEditorPath('/cases/shared2')).toBe(true);
+  });
+
   it('an id that merely starts with "templates" is still a case', () => {
     expect(isCaseEditorPath('/cases/templates2')).toBe(true);
     expect(isCaseEditorPath('/cases/templatesabc/photos')).toBe(true);
