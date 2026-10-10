@@ -152,11 +152,13 @@ async function putFileRow(
   await storage.put(storageKey, bytes, mime);
   const meta: FileMeta = { storageKey, sha256, size: bytes.length };
   const read = () => db.all(sql`select value, updated_at from user_prefs where user_id = ${userId} and key = ${rowKey}`) as unknown as BatchItem<'sqlite'>;
-  // The fingerprint is 64 hex characters (checked by the caller), so it cannot hold a LIKE wildcard.
+  // The stored value is our own small JSON; its fingerprint is read with json_extract and compared for equality. NOT with LIKE: Cloudflare D1 refuses a LIKE
+  // pattern longer than 50 bytes ("LIKE or GLOB pattern too complex") and the fingerprint alone is 64, so with LIKE every save that named the file it was
+  // merged into failed on the real database (after its bytes were written and deleted again), while the local test database accepted it.
   const unchanged = (): BatchItem<'sqlite'>[] =>
     expectSha256 === undefined
       ? []
-      : [guard(db, sql`exists (select 1 from user_prefs where user_id = ${userId} and key = ${rowKey} and value like ${`%"sha256":"${expectSha256}"%`})`)];
+      : [guard(db, sql`exists (select 1 from user_prefs where user_id = ${userId} and key = ${rowKey} and json_extract(value, '$.sha256') = ${expectSha256})`)];
   let raw: unknown[];
   try {
     raw = (await db.batch([read(), ...unchanged(), upsert(db, userId, rowKey, JSON.stringify(meta), now), read()] as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];

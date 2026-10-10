@@ -128,7 +128,7 @@ export class ServerTeamStore implements TeamStore {
       list = await this.api.list();
     } catch {
       // Offline (or the server is down): what this device already knows. Nothing is wiped on a failed list.
-      return this.cachedSummaries();
+      return this.knownShared();
     }
     const all: Array<{ dto: TeamCaseDto }> = [...list.led, ...list.joined].map((dto) => ({ dto }));
     // A case the server no longer lists is one this person was removed from, left, or that ended: nothing about it stays on this device.
@@ -222,7 +222,8 @@ export class ServerTeamStore implements TeamStore {
     };
   }
 
-  private async cachedSummaries(): Promise<SharedCaseSummary[]> {
+  /** What this device already knows about the shared cases (the cards it showed last time), without asking the server. */
+  async knownShared(): Promise<SharedCaseSummary[]> {
     const out: SharedCaseSummary[] = [];
     for (const row of await listCaseRows()) {
       const s = row.summary as SharedCaseSummary | undefined;
