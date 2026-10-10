@@ -164,22 +164,31 @@ export function recordOf(plan: ToothPlanData, stageId: string, text: string): [s
  * The open step goes to another stage of the case (its photos and teeth go with it), and the "check stage" mark is cleared: the dentist has chosen. A step that is ticked or
  * skipped never moves, and a stage the case does not have changes nothing. When the new stage already has a step with these words, the moved step gets a counter ("Crown: 22 (2)"),
  * so it never joins that step. The chart's record follows (stage and wording), so the step still follows the plan's teeth.
+ *
+ * Options (the callers above that pick a stage from a list use none): `at` is the place among the new stage's steps (0 = first; missing, or past the end: last), and `closed`
+ * lets a ticked or skipped step move too, taking its tick and its date with it.
  */
-export function moveStep(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree: ToothOptionTree, from: { stageId: string; text: string }, toStageId: string): CaseRecord {
+export interface MoveStepOptions {
+  at?: number;
+  closed?: boolean;
+}
+
+export function moveStep(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree: ToothOptionTree, from: { stageId: string; text: string }, toStageId: string, opts: MoveStepOptions = {}): CaseRecord {
   if (from.stageId === toStageId) return confirmStep(c, tree, from.stageId, from.text);
   const view = deriveJourney(c, sp);
   const stage = view.stages.find((x) => x.id === from.stageId);
   const step = stage?.steps.find((x) => x.key === chipKey(from.text));
-  if (!stage || !step || isClosed(step) || !view.stages.some((x) => x.id === toStageId)) return c;
+  if (!stage || !step || (isClosed(step) && !opts.closed) || !view.stages.some((x) => x.id === toStageId)) return c;
   const destTags = tagsOf(c, toStageId);
   const taken = (text: string) => destTags.some((x) => chipKey(x.text) === chipKey(text));
   let text = step.text;
   for (let n = 2; taken(text); n++) text = `${step.text} (${n})`;
   const plan = parseToothPlan(c.widgets?.[PLAN_KEY], tree);
   const rec = recordOf(plan, from.stageId, step.text);
-  let next = withJourney(c, moveStepMarks(c.journey, from.stageId, step.text, toStageId, text));
+  let next = withJourney(c, moveStepMarks(c.journey, from.stageId, step.text, toStageId, text, opts.closed === true));
   next = withTags(next, from.stageId, tagsOf(c, from.stageId).filter((x) => chipKey(x.text) !== chipKey(step.text)));
-  next = withTags(next, toStageId, [...destTags, { text, hl: false }]);
+  const place = opts.at === undefined || !Number.isFinite(opts.at) ? destTags.length : Math.max(0, Math.min(destTags.length, Math.trunc(opts.at)));
+  next = withTags(next, toStageId, [...destTags.slice(0, place), { text, hl: !!step.hl }, ...destTags.slice(place)]);
   writeJourney(next, pruneMarks({ steps: next.steps, specialty: next.specialty, journey: next.journey }, sp));
   if (!rec) return next;
   const { guess: _drop, ...kept } = rec[1];

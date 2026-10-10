@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, Camera, Check, CheckCircle2, MoreHorizontal, PencilLine, Plus, RotateCcw, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -12,7 +12,8 @@ import { useGlobalFeatures } from '@/features/appconfig/store';
 
 // "Share the case" for a picked colleague (team switch on): the sharing dialog is its own chunk, fetched when first needed.
 const InviteDialog = lazy(() => import('@/features/team/InviteDialog').then((m) => ({ default: m.InviteDialog })));
-import { ChipInput, type ChipValue } from '@/ui/ChipInput';
+import { ChipInput, type ChipListApi, type ChipValue } from '@/ui/ChipInput';
+import type { AwayOptions } from '@/ui/useReorderGesture';
 import { Dialog, Menu, confirmDialog, toast, type MenuItem } from '@/ui/overlays';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import { chipKey } from '@/lib/chipAlias';
@@ -26,6 +27,8 @@ import { JourneyTimeline } from './JourneyTimeline';
 import { PlanStepsStrip } from './PlanStepsStrip';
 import { StepPhotoSheet, StepPhotoStrip, StepPhotosRow, UnlinkedStepPhotos, usablePhotoIds } from './StepPhotos';
 import { useStepGroups } from './StepGroups';
+import { moveStepTo, undoIfLast } from './decideActions';
+import { StepZones, StepZonesContext, useStepZones, useStepZoneValue, type DraggedStep, type StepHit } from './stepDrop';
 import { StepTeethDialog, teethInName, teethText, teethWords, useCaseTeeth } from './StepTeeth';
 import { addOwnStage, addStageFrom, bringBackStage, changeDoneDate, changeNextVisit, changeNote, changeOwner, clearSpecialist, dropStage, inviteSpecialist, pickSpecialist, renameStage, setStageChips, shiftStage, specialistNotified, tapStep } from './journeyActions';
 
@@ -54,6 +57,16 @@ export type JourneyMode = 'plan' | 'track';
  * Everything shown comes from `deriveJourney`; every change goes through `journeyActions`.
  */
 export function JourneyStep({ mode }: { mode?: JourneyMode } = {}) {
+  // One set of drop zones per screen: the stage cards register themselves in it (see stepDrop.ts).
+  const [zones] = useState(() => new StepZones());
+  return (
+    <StepZonesContext.Provider value={zones}>
+      <JourneyScreen mode={mode} zones={zones} />
+    </StepZonesContext.Provider>
+  );
+}
+
+function JourneyScreen({ mode, zones }: { mode?: JourneyMode; zones: StepZones }) {
   const { t, i18n } = useTranslation();
   const c = useEditor((s) => s.c)!;
   const sp = getSpecialty(c.specialty);
@@ -64,6 +77,41 @@ export function JourneyStep({ mode }: { mode?: JourneyMode } = {}) {
   const ctx = caseValues(c);
   const [adding, setAdding] = useState(false);
   const lang = i18n.language === 'ar' ? 'ar' : 'en';
+
+  // Moving a step to another stage: by dragging it there (the zones know where every stage is) or from its "…" menu (a dialog that lists the stages). Both are ONE editor update
+  // and say so in a toast with Undo, offered only while the move is still the last change.
+  const [moving, setMoving] = useState<DraggedStep | null>(null);
+  const stagesNow = useRef(view.stages);
+  stagesNow.current = view.stages;
+  const moveStep = (from: DraggedStep, toStageId: string, at?: number): boolean => {
+    const undo = undoIfLast();
+    if (!moveStepTo(from, toStageId, at)) return false;
+    const title = stagesNow.current.find((x) => x.id === toStageId)?.title ?? '';
+    toast(t('cycle.stepMoved', { stage: title }), { action: { label: t('common.undo'), run: undo } });
+    return true;
+  };
+  zones.mover = (from, hit) => void moveStep(from, hit.stageId, hit.slot);
+  // After the dialog moved a step its row is somewhere else: keyboard focus goes to it there (once the dialog is gone), without scrolling the page.
+  const refocus = useRef<{ stageId: string; at: number } | null>(null);
+  const pickStage = (stageId: string) => {
+    const from = moving;
+    setMoving(null);
+    if (!from) return;
+    const at = stagesNow.current.find((x) => x.id === stageId)?.steps.length ?? 0;
+    if (moveStep(from, stageId)) refocus.current = { stageId, at };
+  };
+  useEffect(() => {
+    const r = refocus.current;
+    if (!r) return;
+    refocus.current = null;
+    window.setTimeout(() => {
+      const active = document.activeElement;
+      if (active && active !== document.body && active.isConnected && !active.closest('[role="dialog"]')) return;
+      const rows = document.getElementById(cardId(r.stageId))?.querySelector('ul')?.querySelectorAll(':scope > li');
+      const row = [...(rows ?? [])].filter((li) => li.querySelector('[data-chip-main]'))[r.at];
+      row?.querySelector<HTMLElement>('[data-chip-main]')?.focus({ preventScroll: true });
+    }, 260);
+  });
 
   return (
     <div className={cx('flex flex-col', mode ? 'gap-4' : 'gap-6')} data-journey-mode={mode}>
@@ -92,7 +140,7 @@ export function JourneyStep({ mode }: { mode?: JourneyMode } = {}) {
 
       <div className={cx(!mode && 'flex flex-col gap-4', mode === 'plan' && 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] items-start gap-4', mode === 'track' && 'flex flex-col gap-4')}>
         {view.stages.map((stage, i) => (
-          <StageCard key={stage.id} stage={stage} index={i} count={view.stages.length} ctx={ctx} caseSpecialty={c.specialty} sp={sp} lang={lang} mode={mode} next={view.next} />
+          <StageCard key={stage.id} stage={stage} index={i} count={view.stages.length} ctx={ctx} caseSpecialty={c.specialty} sp={sp} lang={lang} mode={mode} next={view.next} onMoveStep={mode ? setMoving : undefined} />
         ))}
       </div>
 
@@ -136,6 +184,7 @@ export function JourneyStep({ mode }: { mode?: JourneyMode } = {}) {
           if (id) scrollToStage(id);
         }}
       />
+      {mode && <MoveStepDialog from={moving} stages={view.stages} onClose={() => setMoving(null)} onPick={pickStage} />}
       <PatientPageUpdateBar />
     </div>
   );
@@ -275,6 +324,8 @@ interface StageCardProps {
   mode?: JourneyMode;
   /** The step that is next (Track marks it). */
   next?: JourneyView['next'];
+  /** "Move to stage…" was chosen in a step's menu (Plan and Track): the screen opens its list of stages for that step. */
+  onMoveStep?: (step: DraggedStep) => void;
 }
 
 /** The frame of a stage: a white card; in the Plan chapter a tinted column (the steps inside it are the white rows). */
@@ -317,7 +368,7 @@ function StepBadge({ step, system, dentition, onClick }: { step: StepView; syste
   );
 }
 
-function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, next }: StageCardProps) {
+function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, next, onMoveStep }: StageCardProps) {
   const { t, i18n } = useTranslation();
   const headingId = useId();
   const settings = stageSettings(useEditor((s) => s.c)?.journey, stage.id);
@@ -351,6 +402,20 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
   }, [specFocus]);
   const who = (settings.specialist?.name ?? settings.owner).trim();
 
+  // Dragging a step into another stage (see stepDrop.ts): this card is a target (the zones find it, and its list of steps), and its own steps can be picked up and carried to the others.
+  const zones = useStepZones();
+  useEffect(() => {
+    if (!zones) return;
+    zones.setSection(stage.id, () => document.getElementById(cardId(stage.id)));
+    return () => zones.setSection(stage.id, null);
+  }, [zones, stage.id]);
+  const registerList = useCallback((api: ChipListApi | null) => zones?.setList(stage.id, api), [zones, stage.id]);
+  // Primitives only, so this card is redrawn when ITS slot changes and not on every pointer move.
+  const targeted = useStepZoneValue(zones, (z) => z.over?.stageId === stage.id, false);
+  const inSlot = useStepZoneValue(zones, (z) => (z.over?.stageId === stage.id ? z.over.slot : -1), -1);
+  const slotW = useStepZoneValue(zones, (z) => (z.over?.stageId === stage.id ? (z.drag?.w ?? 0) : 0), 0);
+  const slotH = useStepZoneValue(zones, (z) => (z.over?.stageId === stage.id ? (z.drag?.h ?? 0) : 0), 0);
+
   // The chips look exactly as before. A phase suggests from all of the case's phases; an added stage from ITS specialty's phases, which are
   // only suggestions (nothing is filled in for the dentist).
   const slot = stage.id.slice(2);
@@ -366,6 +431,22 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
   const suggest = noSuggest ? { pool: 'own|', poolPresets: [] } : isAdded ? { pool: `${stage.specialty}|`, poolPresets: presets } : { pool: `${caseSpecialty}|`, poolPresets: sp.steps.flatMap((col) => col.presets) };
 
   const values: ChipValue[] = stage.steps.map((s) => ({ text: s.text, hl: s.hl }));
+  const valuesNow = useRef(values);
+  valuesNow.current = values;
+  const away = useMemo<AwayOptions<StepHit> | undefined>(
+    () =>
+      zones
+        ? {
+            ...zones.away,
+            begin: (_from, size) => zones.begin(stage.id, size),
+            drop: (from, hit) => {
+              const text = valuesNow.current[from]?.text;
+              if (text !== undefined) zones.drop({ stageId: stage.id, text }, hit);
+            },
+          }
+        : undefined,
+    [zones, stage.id],
+  );
   const statusByKey = new Map(stage.steps.map((s) => [s.key, s.status]));
   const statusOf = (text: string): StepStatus => statusByKey.get(chipKey(text)) ?? 'planned';
   const doneSteps = stage.steps.filter((s) => s.status === 'done');
@@ -410,6 +491,8 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
       },
     });
   };
+  // "Move to stage…" in a step's menu (Plan and Track), when the case has another stage to move it to.
+  const moveLine = (v: ChipValue): MenuItem[] => (onMoveStep && count > 1 ? [{ label: t('cycle.moveToStage'), onSelect: () => onMoveStep({ stageId: stage.id, text: v.text }) }] : []);
   // Every stage can be renamed and removed in this case; only a stage the dentist added can also be moved (a phase's place comes from the template).
   const items: MenuItem[] = [
     { label: t('journey.rename'), onSelect: () => setRenaming(true) },
@@ -450,7 +533,16 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
   const fmt = new Intl.DateTimeFormat(i18n.language === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
   return (
-    <Frame plan={plan} id={cardId(stage.id)} aria-labelledby={headingId} data-stage={stage.id} data-state={stage.state}>
+    <Frame
+      plan={plan}
+      id={cardId(stage.id)}
+      aria-labelledby={headingId}
+      data-stage={stage.id}
+      data-state={stage.state}
+      data-drop-target={targeted ? '' : undefined}
+      // a step dragged from another stage is over this card: it is the target, and the dashed slot in its list shows where the step lands
+      className={targeted ? 'outline-2 outline-offset-2 outline-accent' : undefined}
+    >
       <div className="mb-3 flex items-center gap-2.5">
         <span
           className={cx(
@@ -528,6 +620,9 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
         onChange={(next) => setStageChips(stage.id, next.map((v) => ({ text: v.text, hl: !!v.hl })))}
         highlightable={!mode}
         reorderable
+        away={away}
+        incoming={inSlot >= 0 ? { slot: inSlot, w: slotW, h: slotH } : null}
+        register={zones ? registerList : undefined}
         editable={!track}
         // the connected flow's add field is always there (its placeholder says how it works); the usual suggestions sit under it, six at a time
         {...(mode ? { placeholder: t('cycle.addStepPh'), visible: 6, reorderHint: t('cycle.reorderHint') } : {})}
@@ -548,7 +643,11 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
                     extra: (v: ChipValue): MenuItem[] => {
                       const step = stepOf(v.text);
                       const split = groups.itemsFor({ stageId: stage.id, text: v.text }).map((item, i) => (i === 0 ? { ...item, separatorBefore: true } : item));
-                      return [...(step ? [{ label: t('cycle.stepTeeth'), onSelect: () => setTeethFor({ key: step.key }) }] : []), ...split];
+                      return [
+                        ...(step ? [{ label: t('cycle.stepTeeth'), onSelect: () => setTeethFor({ key: step.key }) }] : []),
+                        ...moveLine(v),
+                        ...split,
+                      ];
                     },
                     onRemoved: stepRemoved,
                   }
@@ -590,7 +689,7 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
                     );
                   }
                 : plan
-                  ? (v: ChipValue) => groups.menuFor({ stageId: stage.id, text: v.text })
+                  ? (v: ChipValue) => groups.menuFor({ stageId: stage.id, text: v.text }, { ariaLabel: t('cycle.stepMenu', { step: v.text }), extra: moveLine(v) })
                   : undefined,
               // Track: the step's pictures sit under its row, inside its card
               renderRowBelow: track
@@ -667,6 +766,58 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
         </div>
       )}
     </Frame>
+  );
+}
+
+/**
+ * "Move to stage…": every stage of the case in its order (number, title, how many steps), and one tap sends the step to the END of that stage. The stage the step is in is marked
+ * and cannot be chosen. It is the precise, keyboard way to do what dragging a step into another stage does; a ticked or skipped step can move too and keeps its tick and date.
+ */
+function MoveStepDialog({ from, stages, onClose, onPick }: { from: DraggedStep | null; stages: StageView[]; onClose: () => void; onPick: (stageId: string) => void }) {
+  const { t } = useTranslation();
+  return (
+    <Dialog open={from !== null} onOpenChange={(o) => !o && onClose()} title={t('cycle.moveTitle')} description={t('cycle.moveHint')} size="sm">
+      <div data-move-stage-dialog className="flex flex-col gap-3 pt-1">
+        {from && (
+          <p className="break-words text-[14px] font-semibold text-ink">
+            <bdi>{from.text}</bdi>
+          </p>
+        )}
+        <ul aria-label={t('cycle.moveStages')} className="flex flex-col gap-2">
+          {stages.map((stage, i) => {
+            const here = stage.id === from?.stageId;
+            return (
+              <li key={stage.id}>
+                <button
+                  type="button"
+                  data-move-to={stage.id}
+                  disabled={here}
+                  aria-current={here ? 'true' : undefined}
+                  onClick={() => onPick(stage.id)}
+                  className={cx(
+                    'flex min-h-11 w-full items-center gap-3 rounded-xl border px-3 py-2 text-start outline-none transition-colors duration-150 motion-reduce:transition-none focus-visible:ring-[3px] focus-visible:ring-accent/50',
+                    here ? 'border-accent/40 bg-accent-soft/40 text-ink-2' : 'border-line bg-surface text-ink hover:bg-surface-2',
+                  )}
+                >
+                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-accent-soft text-[12px] font-bold text-accent-text tnum" aria-hidden>
+                    {i + 1}
+                  </span>
+                  <span className="min-w-0 flex-1 break-words text-[14.5px] font-bold">{stage.title}</span>
+                  {here ? (
+                    <span data-move-here className="inline-flex shrink-0 items-center gap-1 text-[12.5px] font-semibold text-accent-text">
+                      <Check className="size-3.5" aria-hidden />
+                      {t('cycle.moveHere')}
+                    </span>
+                  ) : (
+                    <span className="shrink-0 text-[13px] font-semibold text-ink-3 tnum">{t('cycle.moveCount', { count: stage.steps.length })}</span>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </Dialog>
   );
 }
 

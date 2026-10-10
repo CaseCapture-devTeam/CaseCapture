@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
@@ -19,7 +20,7 @@ import { applyScrollDelta, findScrollParent, scrollDelta, stableOrder } from './
 import { cx, inputCls } from './primitives';
 import { Menu, type MenuItem } from './overlays';
 import { moveItem } from './chipReorder';
-import { useReorderGesture } from './useReorderGesture';
+import { useReorderGesture, type AwayOptions } from './useReorderGesture';
 
 export interface ChipValue {
   text: string;
@@ -46,7 +47,18 @@ export interface RowMenu {
   onRemoved?: (v: ChipValue, i: number) => void;
 }
 
-interface Props {
+/**
+ * What a page that lets items be dragged from one list into another needs to know about a list (see `register`): its element, its items in stored order, the dashed
+ * slot while it has one and how many items it holds. The lists hand out functions, not elements, so the page always reads the current ones.
+ */
+export interface ChipListApi {
+  list: () => HTMLElement | null;
+  item: (i: number) => HTMLElement | null;
+  placeholder: () => HTMLElement | null;
+  count: () => number;
+}
+
+interface Props<A = never> {
   /** Learning field key, e.g. "ortho|problem.0". */
   field: string;
   presets: readonly string[];
@@ -97,6 +109,18 @@ interface Props {
   reorderable?: boolean;
   /** The line under a list that can be put in order, in the caller's own words ("Hold a step and drag it…"); without it the usual one about chips. */
   reorderHint?: string;
+  /**
+   * Places OUTSIDE this list a picked item can be dropped (a step dragged into another stage), handed to the reorder gesture as it is (see `AwayOptions`). While the item is over one the
+   * gap it leaves closes, but its element stays mounted (a touch drag keeps sending its events to the element it started on). With it a list can be dragged from even with one item.
+   */
+  away?: AwayOptions<A>;
+  /**
+   * An item from another list is over this one: a dashed slot of that size (px) is drawn at that place (0 = first; past the end = last) and the items make room around it. The list is
+   * drawn even when it is empty while it has one. The page that routes the drag finds the slot again through `register` (`placeholder`).
+   */
+  incoming?: { slot: number; w: number; h: number } | null;
+  /** Called with this list's `ChipListApi` when it appears and with null when it goes away. Pass a stable function (it is called again whenever it changes). */
+  register?: (api: ChipListApi | null) => void;
   /** Each picked chip gets a pencil button that turns it into a text field. */
   editable?: boolean;
   /**
@@ -108,7 +132,7 @@ interface Props {
   onStatus?: (text: string) => void;
 }
 
-export function ChipInput({ field, presets, values, onChange, highlightable, onToggle, isOn, toggleLabel, suggest, context, placeholder, label, visible = 10, renderChipExtra, chipAction, renderRowBelow, renderChipBelow, chipTone, rows: asRows, noRemove, rowMenu, reorderable, reorderHint, editable, statusOf, onStatus }: Props) {
+export function ChipInput<A = never>({ field, presets, values, onChange, highlightable, onToggle, isOn, toggleLabel, suggest, context, placeholder, label, visible = 10, renderChipExtra, chipAction, renderRowBelow, renderChipBelow, chipTone, rows: asRows, noRemove, rowMenu, reorderable, reorderHint, away, incoming, register, editable, statusOf, onStatus }: Props<A>) {
   const { t, i18n } = useTranslation();
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
@@ -118,6 +142,9 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
   const boxRef = useRef<HTMLDivElement>(null);
   const ulRef = useRef<HTMLUListElement>(null);
   const liEls = useRef<(HTMLLIElement | null)[]>([]);
+  const slotEl = useRef<HTMLLIElement>(null);
+  const count = useRef(values.length);
+  count.current = values.length;
   const editRef = useRef<HTMLInputElement>(null);
   const editDone = useRef(true);
   const [editing, setEditing] = useState<{ i: number; draft: string } | null>(null);
@@ -275,9 +302,17 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
     finishEdit();
   };
 
-  const { drag, order, announce, floatRef, onPointerDown, onKeyDown, onClickCapture, onContextMenu } = useReorderGesture({
+  // A page that moves items between lists asks each one for its elements (read when it needs them, once per frame at most).
+  useEffect(() => {
+    if (!register) return;
+    register({ list: () => ulRef.current, item: (i) => liEls.current[i] ?? null, placeholder: () => slotEl.current, count: () => count.current });
+    return () => register(null);
+  }, [register]);
+
+  const { drag, order, announce, floatRef, onPointerDown, onKeyDown, onClickCapture, onContextMenu } = useReorderGesture<A>({
     enabled: !!reorderable,
     paused: !!editing,
+    away,
     count: values.length,
     getItem: (i) => liEls.current[i] ?? null,
     getContainer: () => ulRef.current,
@@ -359,11 +394,27 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
       return `${k}#${n}`;
     });
   }, [values]);
+  /** Another list's item is over this one: its dashed slot goes in at the place it would take (the items around it make room). */
+  const withSlot = (items: ReactNode[]): ReactNode[] => {
+    if (!incoming) return items;
+    const at = Math.max(0, Math.min(items.length, Math.trunc(incoming.slot)));
+    const slot = (
+      <li
+        key="drop-slot"
+        ref={slotEl}
+        aria-hidden
+        data-drop-slot
+        style={asRows ? { height: incoming.h } : { width: incoming.w, height: incoming.h }}
+        className={cx('max-w-full border-2 border-dashed border-accent/60 bg-accent-soft/30', asRows ? 'w-full rounded-xl' : 'rounded-full')}
+      />
+    );
+    return [...items.slice(0, at), slot, ...items.slice(at)];
+  };
   return (
     <div ref={boxRef} className="flex flex-col gap-2.5" onMouseDown={keepFocus}>
-      {values.length > 0 && (
+      {(values.length > 0 || !!incoming) && (
         <ul ref={ulRef} className={cx('flex gap-1.5', asRows ? 'flex-col' : 'flex-wrap')} aria-label={t('chips.selected')}>
-          {order.map((i) => {
+          {withSlot(order.map((i) => {
             const v = values[i]!;
             const tone = chipTone?.(v);
             const flag = tone === 'flag';
@@ -371,6 +422,8 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
             const label = toggleLabel ?? t('chips.highlight');
             const isEditing = editing?.i === i;
             const lifted = drag?.from === i;
+            // The item that is over another list leaves this one (the gap closes), but its element stays: a touch drag would stop sending its events to a removed element.
+            const gone = lifted && drag?.away === true;
             const status = statusOf && onStatus ? statusOf(v.text) : undefined;
             const below = asRows ? renderRowBelow?.(v, i) : null;
             const body = (
@@ -382,7 +435,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
               </>
             );
             return (
-              <li key={keys[i]} ref={(el) => void (liEls.current[i] = el)} className={cx(lifted && 'relative', asRows && 'w-full')}>
+              <li key={keys[i]} ref={(el) => void (liEls.current[i] = el)} className={gone ? 'absolute size-0 overflow-hidden' : cx(lifted && 'relative', asRows && 'w-full')}>
                 <span
                   onPointerDown={reorderable ? (e) => onPointerDown(e, i) : undefined}
                   onKeyDown={reorderable ? (e) => onKeyDown(e, i) : undefined}
@@ -517,7 +570,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
                 {lifted && <span aria-hidden className={cx('pointer-events-none absolute inset-0 border-2 border-dashed border-accent/50', asRows ? 'rounded-xl' : 'rounded-full')} />}
               </li>
             );
-          })}
+          }))}
         </ul>
       )}
       {dupErr && (
@@ -525,7 +578,7 @@ export function ChipInput({ field, presets, values, onChange, highlightable, onT
           {t('chips.duplicate')}
         </p>
       )}
-      {reorderable && values.length >= 2 && !editing && <p className="text-[12px] text-ink-3">{reorderHint ?? t('chips.reorderHint')}</p>}
+      {reorderable && values.length >= (away ? 1 : 2) && !editing && <p className="text-[12px] text-ink-3">{reorderHint ?? t('chips.reorderHint')}</p>}
       <div className="sr-only" aria-live="polite">
         {announce}
       </div>
