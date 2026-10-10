@@ -50,6 +50,10 @@ export interface EngineStatus {
   restoreOffer: number | null;
   /** Cases waiting for the editor to be closed before a newer copy from Drive can come in. */
   restoreHeld: number;
+  /** Which cases those are (ids stay on this device: the status is only read by the app's own screens). */
+  restoreHeldIds: string[];
+  /** Of those, the ones that were changed on BOTH devices (they are never brought in by themselves while open). */
+  restoreHeldConflict: string[];
   /** Case files of the last restore that could not be read (skipped). */
   restoreUnreadable: number;
 }
@@ -63,6 +67,13 @@ export interface RestoreSummary extends Omit<RestoreOutcome, 'remote'> {
 export interface RestoreHooks {
   /** Is this case open in the editor? (Never replaced under the dentist's hands.) */
   isOpen?: (caseId: string) => boolean;
+  /**
+   * An open case may still be replaced by the newer copy when this says so: `'newer'` = this device has no changes of its own waiting for it,
+   * `'conflict'` = both devices changed it. Asked again at the very moment of writing, so a moment that turned wrong in between holds it back.
+   */
+  mayReplaceOpen?: (caseId: string, kind: 'newer' | 'conflict') => boolean;
+  /** An open case was just replaced by the newer copy (called right after it was written, before anything else is done): the editor must load it. */
+  onOpenReplaced?: (caseId: string) => void;
   /** Texts of the versions saved when two devices changed the same case. */
   labels?: () => RestoreLabels;
   placeholder?: () => Blob;
@@ -101,6 +112,12 @@ export interface EngineDeps {
    * backoff after a problem. When it is off or not allowed, the normal cadence carries on unchanged.
    */
   fast?: FastCheck;
+  /**
+   * Called once after a pass in which something was really SENT to the provider (a case file, a deletion note, the library file): never after a pass
+   * that only looked, and never for what came in from the provider. The app uses it to tell the account that this Drive changed (see `beat.ts`).
+   * Must not throw or wait: a failure here is ignored.
+   */
+  onSent?: () => void;
 }
 
 export interface FastCheck {
@@ -136,6 +153,13 @@ export interface DriveEngine {
    * sign-in, a pass running, a backoff after a problem, offline) or Drive was looked at less than 2 minutes ago. Returns whether a look started.
    */
   lookOnForeground(): boolean;
+  /**
+   * Look at Drive now, quietly: because another device said its Drive changed, or because a case was just opened. Like `lookOnForeground` without the
+   * 2-minute minimum (`ifOlderThanMs`: skip it when Drive was looked at more recently than that), and also while a case waits for readable pictures
+   * (that is a problem of SENDING; it must not delay RECEIVING). Never when stopped, not started, the sign-in is dead or Drive is full, offline, or backing
+   * off after a problem. While a pass is running the look is not lost: it follows right after. Returns whether a look was started or promised.
+   */
+  lookNow(opts?: { ifOlderThanMs?: number }): boolean;
 }
 
 export const AFTER_ACTIVITY_MS = 5_000;
@@ -192,6 +216,9 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   let restoreForced = false;
   let declined = false;
   let held = new Set<string>();
+  let heldConflict = new Set<string>();
+  // Something was really sent to the provider in the pass that is running (see `onSent`).
+  let sentThisPass = false;
   let remoteIndex: Map<string, RemoteCaseEntry> | null = null;
   let timer: unknown = null;
   let interval: unknown = null;
@@ -212,6 +239,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     lastRestoreAt: null,
     restoreOffer: null,
     restoreHeld: 0,
+    restoreHeldIds: [],
+    restoreHeldConflict: [],
     restoreUnreadable: 0,
   };
   const emit = (patch: Partial<EngineStatus>) => {
@@ -282,10 +311,14 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
         const there = remoteIndex?.get(t.refId);
         if (!(there?.deleted && there.updatedAt >= t.at && !t.trashDriveFolder)) {
           await provider.markDeleted(t.caseId, t.at, t.trashDriveFolder ? { trashFolder: true } : undefined);
+          sentThisPass = true;
           // The choice has been carried out: it is not kept (it is never exported, shared or applied a second time).
           if (t.trashDriveFolder) await db.tombstones.update(t.id, { trashDriveFolder: undefined });
         }
-      } else await provider.deletePhoto(t.caseId, t.refId);
+      } else {
+        await provider.deletePhoto(t.caseId, t.refId);
+        sentThisPass = true;
+      }
       // Confirmed: the marker moves on at once (a pass that fails later does not start from the beginning). Notes with the same time are one group.
       if (all[i + 1]?.at !== t.at) await db.kv.put({ key: KV.lastTombstoneAt, value: t.at });
     }
@@ -396,6 +429,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     const believed = (await db.photos.where('caseId').equals(caseId).toArray()).filter((p) => !p.pending && !!p.driveFileId && !sentNow.has(p.id)).map((p) => ({ id: p.id, fileId: p.driveFileId ?? null }));
     const res = await provider.putCase(caseId, json, { updatedAt: readAt }, { folderId: row.driveFolderId, expectPhotos: believed }, display);
     const { folderId } = res;
+    // The case file is in Drive: another device has something new to read (even if the pictures must still be finished).
+    sentThisPass = true;
     // A newer copy of the case in Drive (another device) that this device has not brought in yet decides what the pictures are: no re-send then.
     const remoteNewer = (remoteIndex?.get(caseId)?.updatedAt ?? 0) > readAt;
     const needsResend = !!res.recreated || (!!res.missing && res.missing.length > 0);
@@ -488,6 +523,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
           now: deps.now,
           check,
           isOpen: hooks.isOpen ?? (() => false),
+          ...(hooks.mayReplaceOpen ? { mayReplaceOpen: hooks.mayReplaceOpen } : {}),
+          ...(hooks.onOpenReplaced ? { onReplacedOpen: hooks.onOpenReplaced } : {}),
           labels: hooks.labels ?? (() => ({ fromOtherDevice: 'Copy from another device', replacedHere: 'Replaced by a newer copy from another device' })),
           placeholder: hooks.placeholder ?? neutralPlaceholder,
           onProgress: (p) => emit({ phase: 'restoring', restore: p }),
@@ -511,7 +548,15 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     restoreBlocked = outcome.blocked;
     remoteIndex = outcome.remote;
     held = new Set(outcome.held);
-    const patch: Partial<EngineStatus> = { restore: null, restoreOffer: outcome.offered, restoreHeld: held.size, restoreUnreadable: outcome.unreadable };
+    heldConflict = new Set(outcome.heldConflict);
+    const patch: Partial<EngineStatus> = {
+      restore: null,
+      restoreOffer: outcome.offered,
+      restoreHeld: held.size,
+      restoreHeldIds: [...held],
+      restoreHeldConflict: [...heldConflict],
+      restoreUnreadable: outcome.unreadable,
+    };
     if (outcome.offered === null && !outcome.declined) {
       const at = deps.now();
       await db.kv.put({ key: KV.lastRestoreAt, value: at });
@@ -630,7 +675,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     let blocked = 0;
     // A quiet check that finds nothing waiting stays quiet: no "Backing up…" flicker once a minute.
     if (quiet && total + w.tombstones.length === 0 && !w.library.changed) return { failed: 0, blocked: restoreBlocked };
-    if (quiet) emit({ phase: 'backing_up', restore: null });
+    // (A look made while a case waits for readable pictures stays in that calm state: if the case is still blocked it ends there again.)
+    if (quiet && st.phase !== 'paused_pictures') emit({ phase: 'backing_up', restore: null });
     emit({ pending: total + w.tombstones.length + (w.library.changed ? 1 : 0), progress: total > 0 ? { done, total } : null });
 
     if (await pushTombstones(w.tombstones)) schedule(AFTER_ACTIVITY_MS);
@@ -660,6 +706,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     if (lib.changed) {
       await provider.putLibrary(JSON.stringify(libraryBackupFile(lib.data, deps.now())));
       await db.kv.put({ key: KV.libraryHash, value: lib.hash });
+      sentThisPass = true;
     }
     return { failed, blocked: blocked + restoreBlocked };
   }
@@ -697,7 +744,26 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     schedule(delay);
   }
 
+  /** One pass; afterwards, if it really sent something, the app is told once (even when the pass ended in a problem later: what went up is up). */
   async function pass(): Promise<void> {
+    sentThisPass = false;
+    try {
+      await passInner();
+    } finally {
+      if (sentThisPass) {
+        sentThisPass = false;
+        if (!stopped) {
+          try {
+            deps.onSent?.();
+          } catch {
+            /* telling the account is a courtesy: it never breaks a pass */
+          }
+        }
+      }
+    }
+  }
+
+  async function passInner(): Promise<void> {
     if (stopped || !started || sticky) return;
     if (!deps.isOnline()) {
       emit({ phase: 'paused_offline', progress: null, restore: null, lastError: 'offline' });
@@ -800,7 +866,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   function fastTick() {
     const f = deps.fast;
     // Never on top of a running pass, a backoff after a problem, a dead sign-in, or when the moment is not right.
-    if (!f || stopped || !started || sticky || running || failures > 0 || st.phase === 'paused_pictures') return;
+    // (A case that cannot be SENT because a picture is unreadable does not hold back RECEIVING: see `lookNow`.)
+    if (!f || stopped || !started || sticky || running || failures > 0) return;
     if (!f.enabled() || !deps.isOnline() || !f.allowed()) return;
     quietNext = true;
     restoreRequested = true;
@@ -810,11 +877,27 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   }
   /** The app came back to the front (tab shown again, page restored from the back-forward cache): look at Drive, quietly, unless it was just looked at. */
   function lookOnForeground(): boolean {
-    if (stopped || !started || sticky || running || failures > 0 || st.phase === 'paused_pictures') return false;
+    if (stopped || !started || sticky || running || failures > 0) return false;
     if (!deps.isOnline()) return false;
     if (lastRestoreCheck !== null && deps.now() - lastRestoreCheck < FOREGROUND_LOOK_MIN_MS) return false;
     quietNext = true;
     restoreRequested = true;
+    void runPass().finally(() => {
+      quietNext = false;
+    });
+    return true;
+  }
+  function lookNow(opts: { ifOlderThanMs?: number } = {}): boolean {
+    if (stopped || !started || sticky || failures > 0) return false;
+    if (!deps.isOnline()) return false;
+    if (opts.ifOlderThanMs !== undefined && lastRestoreCheck !== null && deps.now() - lastRestoreCheck < opts.ifOlderThanMs) return false;
+    quietNext = true;
+    restoreRequested = true;
+    if (running) {
+      // Not lost: `runPass` marks a rerun, which starts a pass soon after this one; that pass takes the quiet look.
+      void runPass();
+      return true;
+    }
     void runPass().finally(() => {
       quietNext = false;
     });
@@ -976,6 +1059,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
 
     heldCases: () => [...held],
     lookOnForeground,
+    lookNow,
     schedule,
     runPass,
     status: () => st,

@@ -616,7 +616,7 @@ const ar = {
   photoHealth: photoHealthI18n.ar,
   sync: {
     title: 'حالة المزامنة',
-    synced: 'كل شيء متزامن', waiting: '{{count}} بانتظار الإرسال', syncing: 'جارٍ المزامنة…', offline: 'بدون إنترنت', paused: 'متوقفة', backupIssue: 'مشكلة في النسخ الاحتياطي',
+    synced: 'كل شيء متزامن', waiting: '{{count}} بانتظار الإرسال', newerWaiting: 'تحديث بانتظارك', syncing: 'جارٍ المزامنة…', offline: 'بدون إنترنت', paused: 'متوقفة', backupIssue: 'مشكلة في النسخ الاحتياطي',
     bringing: 'جارٍ جلب حالاتك {{done}}/{{total}}', bringingNoTotal: 'جارٍ جلب حالاتك…',
     syncedBody: 'كل شيء محدَّث.',
     pausedBody: 'المزامنة متوقفة حتى تؤكد بريدك الإلكتروني. كل شيء ما زال محفوظًا على هذا الجهاز.',

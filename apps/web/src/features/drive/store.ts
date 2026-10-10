@@ -56,6 +56,9 @@ export interface DriveState {
   restoreWanted: boolean;
   /** Cases waiting for the editor to be closed before a newer copy from Drive can come in. */
   restoreHeld: number;
+  /** Which cases those are, and of them the ones changed on both devices (the bar inside an open case reads these). */
+  restoreHeldIds: string[];
+  restoreHeldConflict: string[];
   /** Case files of the last restore that could not be read (skipped). */
   restoreUnreadable: number;
   /** How the last "Sync now" ended (null until the dentist presses it, and again after a disconnect). */
@@ -70,6 +73,8 @@ export interface DriveState {
   restoreNow: () => Promise<RestoreSummary | undefined>;
   /** "Sync now": one full pass right now (what is new in Drive comes in, then what is new here goes up). Resolves with how it ended (undefined when not connected). */
   syncNow: () => Promise<DriveSyncResult | undefined>;
+  /** "Update now" on an open case a newer copy is waiting for: saves what is typed, brings the other device's copy in and loads it. Resolves with whether it came in. */
+  updateOpenCase: (caseId: string) => Promise<boolean>;
 }
 
 export const DRIVE_IDLE = {
@@ -86,6 +91,8 @@ export const DRIVE_IDLE = {
   restoreOffer: null,
   restoreWanted: false,
   restoreHeld: 0,
+  restoreHeldIds: [],
+  restoreHeldConflict: [],
   restoreUnreadable: 0,
   lastSync: null,
 } as const satisfies Partial<DriveState>;
@@ -98,4 +105,5 @@ export const useDrive = create<DriveState>(() => ({
   backupNow: async () => (await import('./lifecycle')).backupNowDrive(),
   restoreNow: async () => (await import('./lifecycle')).restoreNowDrive(),
   syncNow: async () => (await import('./lifecycle')).syncNowDrive(),
+  updateOpenCase: async (caseId) => (await import('./lifecycle')).updateOpenCaseNow(caseId),
 }));

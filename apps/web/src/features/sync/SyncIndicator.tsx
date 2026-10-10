@@ -115,6 +115,8 @@ export function SyncIndicator({
   const drive = useDrive();
   const driveText = driveOn ? driveLine(drive, t, rel) : null;
   const driveProblem = driveOn && isProblemStatus(drive.status);
+  // A newer copy of a case waits in Google Drive (it is open on this device): not a plain "all synced" until it has come in.
+  const newerHeld = driveOn && isConnectedStatus(drive.status) && drive.restoreHeld > 0;
   // With Google Drive connected, "Sync now" also runs one full Drive pass (what is new there comes in, then what is new here goes up).
   const driveConnected = driveOn && isConnectedStatus(drive.status);
   const driveSync = useDriveSyncNow();
@@ -143,7 +145,7 @@ export function SyncIndicator({
         ? 'offline'
         : paused
           ? 'paused'
-          : pending > 0
+          : pending > 0 || newerHeld
             ? 'waiting'
             : driveProblem
               ? 'backup'
@@ -152,7 +154,7 @@ export function SyncIndicator({
       ? 'syncing'
       : !online
         ? 'offline'
-        : pending > 0
+        : pending > 0 || newerHeld
           ? 'waiting'
           : 'synced';
   const Icon = ICON[state];
@@ -168,7 +170,9 @@ export function SyncIndicator({
         : state === 'paused'
           ? t('sync.paused')
           : state === 'waiting'
-            ? t('sync.waiting', { count: pending })
+            ? pending > 0
+              ? t('sync.waiting', { count: pending })
+              : t('sync.newerWaiting')
             : state === 'backup'
               ? t('sync.backupIssue')
               : t('sync.synced');
@@ -184,7 +188,9 @@ export function SyncIndicator({
             ? t('sync.errorBody')
             : pending > 0
               ? t('sync.waitingBody', { count: pending })
-              : t('sync.syncedBody');
+              : newerHeld
+                ? t('drive.restore.held', { count: drive.restoreHeld })
+                : t('sync.syncedBody');
   const attention = state === 'offline' || state === 'paused' || state === 'backup';
 
   const run = async () => {

@@ -48,6 +48,13 @@ export interface RestoreDeps {
   check: () => void;
   /** Is this case open in the editor right now? It is never replaced under the dentist's hands. */
   isOpen: (caseId: string) => boolean;
+  /**
+   * An open case that a newer copy is waiting for may still be replaced when this says so (see `RestoreHooks.mayReplaceOpen`). Without it an open case is
+   * always held. It is asked again inside the write, so a moment that turned wrong while the pictures were coming holds the case back.
+   */
+  mayReplaceOpen?: (caseId: string, kind: 'newer' | 'conflict') => boolean;
+  /** Called right after an open case was replaced (before anything else is done), so the editor can load the new copy at once. */
+  onReplacedOpen?: (caseId: string) => void;
   labels: () => RestoreLabels;
   /** A neutral picture for a thumbnail that is missing in Drive. */
   placeholder: () => Blob;
@@ -79,6 +86,8 @@ export interface RestoreOutcome {
   blocked: number;
   /** Cases not touched because they are open in the editor; they are brought in once it is closed. */
   held: string[];
+  /** Of those held, the ones that were changed on both devices (the others only have a newer copy in Drive). */
+  heldConflict: string[];
   /** An empty device and Drive has cases: how many, waiting for the dentist's yes. */
   offered: number | null;
   /** Empty device, Drive has cases, and the dentist said "Not now". */
@@ -133,7 +142,7 @@ function restoredPhoto(caseId: string, m: BackupPhotoMeta, thumb: Blob | null, p
 
 export async function runRestore(deps: RestoreDeps, req: RestoreRequest): Promise<RestoreOutcome> {
   const { db, provider } = deps;
-  const out: RestoreOutcome = { restored: 0, added: 0, removed: 0, conflicts: 0, unreadable: 0, blocked: 0, held: [], offered: null, declined: false, libraryChanged: false, remote: new Map() };
+  const out: RestoreOutcome = { restored: 0, added: 0, removed: 0, conflicts: 0, unreadable: 0, blocked: 0, held: [], heldConflict: [], offered: null, declined: false, libraryChanged: false, remote: new Map() };
 
   for await (const entry of provider.listCases()) {
     deps.check();
@@ -162,8 +171,9 @@ export async function runRestore(deps: RestoreDeps, req: RestoreRequest): Promis
   // What is open in the editor is left alone (it comes in when the editor is closed).
   jobs = jobs.filter((j) => {
     const replaces = j.decision === 'restore' || j.decision === 'restore_conflict' || j.decision === 'delete_local';
-    if (replaces && deps.isOpen(j.entry.caseId)) {
+    if (replaces && deps.isOpen(j.entry.caseId) && !mayReplace(deps, j.entry.caseId, j.decision)) {
       out.held.push(j.entry.caseId);
+      if (j.decision === 'restore_conflict') out.heldConflict.push(j.entry.caseId);
       return false;
     }
     return true;
@@ -193,7 +203,10 @@ export async function runRestore(deps: RestoreDeps, req: RestoreRequest): Promis
             if (r.conflict) out.conflicts++;
           } else if (r.kind === 'kept') out.conflicts++;
           else if (r.kind === 'removed') out.removed++;
-          else if (r.kind === 'held') out.held.push(entry.caseId);
+          else if (r.kind === 'held') {
+            out.held.push(entry.caseId);
+            if (r.conflict) out.heldConflict.push(entry.caseId);
+          }
         }
       }
     } catch (e) {
@@ -210,6 +223,12 @@ export async function runRestore(deps: RestoreDeps, req: RestoreRequest): Promis
 
   await repairThumbnails(deps);
   return out;
+}
+
+/** An open case is replaced only for a newer copy (never a deletion) and only when the app says the moment is right (or the dentist said "Update now"). */
+function mayReplace(deps: RestoreDeps, caseId: string, decision: RemoteCaseDecision): boolean {
+  if (decision !== 'restore' && decision !== 'restore_conflict') return false;
+  return deps.mayReplaceOpen?.(caseId, decision === 'restore' ? 'newer' : 'conflict') === true;
 }
 
 /** Is a failed local write explained by pictures this device cannot open? (Asks for a health check when it is.) */
@@ -277,7 +296,7 @@ async function markForUpload(db: CaseCaptureDB, caseId: string): Promise<void> {
 
 /* ------------------------------ one case ------------------------------ */
 
-type CaseResult = { kind: 'restored'; added: boolean; conflict: boolean } | { kind: 'kept' } | { kind: 'removed' } | { kind: 'held' } | { kind: 'unchanged' };
+type CaseResult = { kind: 'restored'; added: boolean; conflict: boolean } | { kind: 'kept' } | { kind: 'removed' } | { kind: 'held'; conflict: boolean } | { kind: 'unchanged' };
 
 async function readCaseFile(deps: RestoreDeps, caseId: string): Promise<CaseBackupFile | { deletedAt: number }> {
   let raw: unknown;
@@ -331,15 +350,20 @@ async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry): Promise<C
   // Then ONE transaction: the case, its photos, the versions: all of it or none.
   let outcome: CaseResult = { kind: 'unchanged' };
   let usedStandIn = false;
+  let openReplaced = false;
   await db.transaction('rw', [db.cases, db.photos, db.snapshots, db.tombstones], async () => {
     const cur = await db.cases.get(caseId);
     const caseNote = await db.tombstones.get(tombstoneId('case', caseId));
     const decided = decideRemoteCase(cur, caseNote, { updatedAt: remoteAt, deleted: false });
     // Something changed here while the pictures were coming: look again on the next pass.
     if (decided !== 'restore' && decided !== 'restore_conflict') return;
+    let replacedOpen = false;
     if (deps.isOpen(caseId)) {
-      outcome = { kind: 'held' };
-      return;
+      if (!mayReplace(deps, caseId, decided)) {
+        outcome = { kind: 'held', conflict: decided === 'restore_conflict' };
+        return;
+      }
+      replacedOpen = true;
     }
     const curPhotos = new Map((await db.photos.where('caseId').equals(caseId).toArray()).map((p) => [p.id, p]));
     const curNotes = await photoTombstones(db, file.photos.filter((m) => !curPhotos.has(m.id)));
@@ -414,7 +438,16 @@ async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry): Promise<C
     if (caseNote) await db.tombstones.delete(caseNote.id); // edited after it was deleted: the note no longer applies
     if (clearNotes.length) await db.tombstones.bulkDelete(clearNotes);
     outcome = { kind: 'restored', added: !cur, conflict: decided === 'restore_conflict' };
+    openReplaced = replacedOpen;
   });
+  // The editor loads the new copy at once (before the rest of the pass goes on), so nothing typed on the old one can be saved over it.
+  if (openReplaced) {
+    try {
+      deps.onReplacedOpen?.(caseId);
+    } catch (e) {
+      console.warn('The open case could not be refreshed', e);
+    }
+  }
 
   if (usedStandIn) await rememberRetry(db, caseId);
   return outcome;
