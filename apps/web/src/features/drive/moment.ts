@@ -33,7 +33,8 @@ export function isRightMoment(i: MomentInputs, quietForMs: number = QUIET_FOR_MS
 /** Inputs that do not take a text: buttons and toggles keep the focus after a tap, which says nothing about typing. */
 const NO_TEXT_INPUT = new Set(['button', 'checkbox', 'radio', 'range', 'submit', 'reset', 'file', 'image', 'color']);
 
-const OVERLAY_SELECTOR = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [aria-modal="true"]';
+// (The full-screen photo viewer and the floating panels of the tooth charts are not all marked as dialogs: they are named here too.)
+const OVERLAY_SELECTOR = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [aria-modal="true"], [data-lightbox], [data-radix-popper-content-wrapper]';
 
 /** Does a text field of the page have the focus? */
 export function textFieldFocused(doc: Document = document): boolean {

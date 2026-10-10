@@ -60,6 +60,20 @@ describe('useEditor.reloadFromDb', () => {
     expect(useEditor.getState().c?.patient.name).toBe('From the other device');
   });
 
+  it('a save asked while the new copy is being loaded writes nothing: the old copy in memory can never land on top of the new one', async () => {
+    await db.cases.put(named('From the other device', 9000));
+    const loading = useEditor.getState().reloadFromDb('c1');
+    // In the same breath the dentist changes something and the page asks for a save (it went to the background, a step changed...).
+    useEditor.getState().update((d) => void (d.patient.name = 'Old copy, edited'));
+    await useEditor.getState().flush();
+    expect((await db.cases.get('c1'))!.patient.name).toBe('From the other device');
+    expect(await loading).toBe(true);
+    await new Promise((r) => setTimeout(r, 750)); // past the autosave delay: nothing is waiting any more
+    expect((await db.cases.get('c1'))!.patient.name).toBe('From the other device');
+    expect(useEditor.getState().c!.patient.name).toBe('From the other device');
+    expect(useEditor.getState().save).toBe('saved');
+  });
+
   it('does nothing for a case that is not the open one, or no longer exists', async () => {
     expect(await useEditor.getState().reloadFromDb('other')).toBe(false);
     expect(useEditor.getState().c?.patient.name).toBe('Old');

@@ -54,8 +54,15 @@ async function send(): Promise<void> {
   try {
     const raw = await authedCall<unknown>('POST', '/me/drive-beat');
     const parsed = driveBeatResponseSchema.safeParse(raw);
-    // The time the server answered is this device's own beat: remembered as seen, so the pulse that carries it later does not make this device look.
-    if (parsed.success && mine === epoch) remember(String(parsed.data.at));
+    if (parsed.success && mine === epoch) {
+      // Another device's beat came just before this one and this device never saw it (the pulse will now only show this device's own time): its change
+      // must still be fetched, so look. A `prev` this device knows (its own last beat, or one the pulse already showed) means nothing was missed.
+      const prev = parsed.data.prev;
+      const missed = prev !== undefined && prev !== 0 && seen !== null && String(prev) !== seen;
+      // The time the server answered is this device's own beat: remembered as seen, so the pulse that carries it later does not make this device look.
+      remember(String(parsed.data.at));
+      if (missed) lookAtDriveNow();
+    }
   } catch {
     /* dropped */
   } finally {

@@ -52,5 +52,9 @@ export function pulseIntervalMs(configured: number | null | undefined): number {
 }
 
 /** Answer of POST /v1/me/drive-beat (an empty request): the server's own clock in ms, which is also what the pulse's `drive` will say. A device remembers it so it does not react to its own beat. */
-export const driveBeatResponseSchema = z.object({ at: z.number().int().min(0) });
+export const driveBeatResponseSchema = z.object({
+  at: z.number().int().min(0),
+  /** The time that was stored before this beat (0: none). Not the sender's own last `at` = another device sent something in between. Missing on an older server. */
+  prev: z.number().int().min(0).optional(),
+});
 export type DriveBeatResponse = z.infer<typeof driveBeatResponseSchema>;

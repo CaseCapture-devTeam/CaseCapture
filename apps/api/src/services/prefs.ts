@@ -231,16 +231,16 @@ export async function readLibrary(db: Db, storage: FileStorage, userId: string):
 
 /**
  * A device sent something to the dentist's own Google Drive: remember WHEN, on the server's clock, and nothing else (no case, no count, no name). The
- * other devices see the time move in the pulse and look at Drive soon. One database call (the write and the read-back are one batch); the answer is the
- * stored time, which is also what the pulse will say.
+ * other devices see the time move in the pulse and look at Drive soon. One database call (the read before, the write and the read-back are one batch).
+ * `at` is the stored time, which is also what the pulse will say; `prev` is the time that was there before (0: none). The sender needs `prev`: when another
+ * device's beat came just before its own, the pulse will only ever show it its own time, so this is its one chance to learn that the other device sent something.
  */
-export async function recordDriveBeat(db: Db, userId: string, now: number): Promise<number> {
-  const raw = (await db.batch([
-    upsert(db, userId, DRIVE_BEAT_KEY, '0', now),
-    db.all(sql`select updated_at from user_prefs where user_id = ${userId} and key = ${DRIVE_BEAT_KEY}`) as unknown as BatchItem<'sqlite'>,
-  ])) as unknown as unknown[];
-  const row = rowsOfBatchEntry(raw[1])[0] as { updated_at: number } | undefined;
-  return row?.updated_at ?? now;
+export async function recordDriveBeat(db: Db, userId: string, now: number): Promise<{ at: number; prev: number }> {
+  const read = () => db.all(sql`select updated_at from user_prefs where user_id = ${userId} and key = ${DRIVE_BEAT_KEY}`) as unknown as BatchItem<'sqlite'>;
+  const raw = (await db.batch([read(), upsert(db, userId, DRIVE_BEAT_KEY, '0', now), read()])) as unknown as unknown[];
+  const before = rowsOfBatchEntry(raw[0])[0] as { updated_at: number } | undefined;
+  const after = rowsOfBatchEntry(raw[2])[0] as { updated_at: number } | undefined;
+  return { at: after?.updated_at ?? now, prev: before?.updated_at ?? 0 };
 }
 
 // ---------------------------------------------------------------- Google Drive hint

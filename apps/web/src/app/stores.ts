@@ -242,6 +242,8 @@ interface EditorState {
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+/** The case whose newer copy is being loaded into the open editor (see `reloadFromDb`): nothing of the old copy may be saved meanwhile. */
+let reloadingId: string | null = null;
 let lastCoalesce = { key: '', at: 0 };
 const HISTORY = 60;
 
@@ -351,18 +353,25 @@ export const useEditor = create<EditorState>((set, get) => {
         clearTimeout(saveTimer);
         saveTimer = null;
       }
-      const [c, photos] = await Promise.all([getCase(id), listPhotos(id).then(withTiny)]);
-      if (!c || get().c?.id !== id) return false;
-      c.syncId = await ensureSyncId(c);
-      await ensureCaseToolsOf(c).catch((e: unknown) => console.error('clinical tools did not load', e));
-      if (get().c?.id !== id) return false;
-      if (saveTimer) {
-        clearTimeout(saveTimer);
-        saveTimer = null;
+      // While the new copy is being read, a save asked from anywhere (the page going to the background, a step change) would write the OLD copy over it,
+      // stamped as newer, and this device would then send it over the other device's work: `flush` saves nothing for this case until the load is over.
+      reloadingId = id;
+      try {
+        const [c, photos] = await Promise.all([getCase(id), listPhotos(id).then(withTiny)]);
+        if (!c || get().c?.id !== id) return false;
+        c.syncId = await ensureSyncId(c);
+        await ensureCaseToolsOf(c).catch((e: unknown) => console.error('clinical tools did not load', e));
+        if (get().c?.id !== id) return false;
+        if (saveTimer) {
+          clearTimeout(saveTimer);
+          saveTimer = null;
+        }
+        lastCoalesce = { key: '', at: 0 };
+        set({ c, photos, past: [], future: [], save: 'saved', savedAt: c.updatedAt });
+        return true;
+      } finally {
+        reloadingId = null;
       }
-      lastCoalesce = { key: '', at: 0 };
-      set({ c, photos, past: [], future: [], save: 'saved', savedAt: c.updatedAt });
-      return true;
     },
 
     async flush() {
@@ -372,6 +381,8 @@ export const useEditor = create<EditorState>((set, get) => {
       }
       const c = get().c;
       if (!c || get().save !== 'saving') return;
+      // A newer copy of this case is being loaded right now: what is in memory is the old one and must not be written (see `reloadFromDb`).
+      if (reloadingId === c.id) return;
       try {
         await saveCase(c);
         set({ save: 'saved', savedAt: Date.now() });

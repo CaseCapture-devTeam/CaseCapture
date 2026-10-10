@@ -52,6 +52,32 @@ describe('sending the beat', () => {
     expect(sentBeats()).toBe(3); // a calm period later it goes at once
   });
 
+  it("another device's beat that came just before this one, and that this device never saw, still makes it look (the pulse will only show its own time)", async () => {
+    const look = vi.fn(() => true);
+    setDriveLook(look);
+    onPulseDrive('500', true); // what this device knows: the last beat was at 500
+    mocks.call.mockResolvedValueOnce({ at: 900, prev: 700 }); // the server had 700 stored: another device's, never seen here
+    tellDriveChanged();
+    await advance(0);
+    expect(look).toHaveBeenCalledTimes(1);
+    expect(beatSeen()).toBe('900');
+    onPulseDrive('900', false); // its own beat in the pulse: no second look
+    expect(look).toHaveBeenCalledTimes(1);
+  });
+
+  it('a beat that follows one this device already knows (its own last one, or one the pulse showed) does not look', async () => {
+    const look = vi.fn(() => true);
+    setDriveLook(look);
+    onPulseDrive('500', true);
+    mocks.call.mockResolvedValueOnce({ at: 900, prev: 500 }).mockResolvedValueOnce({ at: 1900, prev: 900 }).mockResolvedValueOnce({ at: 2900 });
+    for (let i = 0; i < 3; i++) {
+      tellDriveChanged();
+      await advance(BEAT_GAP_MS);
+    }
+    expect(sentBeats()).toBe(3);
+    expect(look).not.toHaveBeenCalled(); // (the last answer is an older server's, without `prev`: nothing to compare)
+  });
+
   it('a failed beat is dropped: it never throws, and it is not retried by itself', async () => {
     mocks.call.mockRejectedValue(new Error('network'));
     expect(() => tellDriveChanged()).not.toThrow();

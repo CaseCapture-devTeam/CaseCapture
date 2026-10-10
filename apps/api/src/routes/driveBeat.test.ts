@@ -32,7 +32,8 @@ describe('POST /v1/me/drive-beat ("my Google Drive changed")', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('private, no-store');
     const body = await json(res);
-    expect(Object.keys(body)).toEqual(['at']);
+    expect(Object.keys(body)).toEqual(['at', 'prev']);
+    expect(body.prev).toBe(0); // nothing was stored before
     expect(driveBeatResponseSchema.safeParse(body).success).toBe(true);
     expect(body.at).toBe(at0);
 
@@ -53,7 +54,7 @@ describe('POST /v1/me/drive-beat ("my Google Drive changed")', () => {
       body: JSON.stringify({ caseId: 'abc123', patient: 'Ahmed Ali', note: 'root canal 36' }),
     });
     expect(res.status).toBe(200);
-    expect(Object.keys(await json(res))).toEqual(['at']);
+    expect(Object.keys(await json(res))).toEqual(['at', 'prev']);
     const rows = await ctx.db.select().from(userPrefs).where(eq(userPrefs.userId, u.id));
     expect(JSON.stringify(rows)).not.toMatch(/abc123|Ahmed|canal/);
     expect(rows[0]!.value).toBe('0');
@@ -80,8 +81,10 @@ describe('the Drive beat in the pulse and in the preferences', () => {
     expect((await pulse(ctx, u)).drive).toBe('0');
     const { at } = (await json(await beat(ctx, u))) as { at: number };
     expect((await pulse(ctx, u)).drive).toBe(String(at));
-    const { at: later } = (await json(await beat(ctx, u))) as { at: number };
+    const { at: later, prev } = (await json(await beat(ctx, u))) as { at: number; prev: number };
     expect(later).toBeGreaterThan(at);
+    // The answer also says the time that was stored before: a sender that never saw that time knows another device sent something in between.
+    expect(prev).toBe(at);
     expect((await pulse(ctx, u)).drive).toBe(String(later));
     await ctx.close();
   });

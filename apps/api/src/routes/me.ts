@@ -42,10 +42,10 @@ export function createMeRoutes(deps: AppDeps): Hono {
   });
 
   // "My Google Drive changed": an empty request (the body is never read). The server keeps the time and nothing else (no case, no count); the dentist's other
-  // devices see it in the pulse and look at their Drive soon. Answers the server's clock so the sender can tell its own beat from another device's. One database call.
+  // devices see it in the pulse and look at their Drive soon. Answers the server's clock (and the time that was stored before) so the sender can tell its own beat from another device's. One database call.
   app.post('/me/drive-beat', rateLimitMiddleware(driveBeatLimiter, now, byUser('drive-beat')), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json({ at: await recordDriveBeat(db, getAuth(c).userId, now()) });
+    return c.json(await recordDriveBeat(db, getAuth(c).userId, now()));
   });
 
   // "Is this my current password?" before the app makes the account lock of team cases (it is locked with that password). The same check as the login, 5 tries
