@@ -146,35 +146,63 @@ export function useSharedCase(id: string, since?: number): SharedCaseApi {
   const mine = useRef(new Map<string, JournalEntry>());
   const lastAttempt = useRef(attempt);
 
+  const ask = useRef<(() => void) | null>(null);
   useEffect(() => {
-    let live = true;
+    let alive = true;
+    let busy = false;
+    let again = false;
     // The first load, a retry and a change of case show "loading"; a nudge reloads quietly.
-    const quiet = lastAttempt.current === attempt && stateRef.current.kind === 'ready' && stateRef.current.data.id === id;
+    const quietFirst = lastAttempt.current === attempt && stateRef.current.kind === 'ready' && stateRef.current.data.id === id;
     lastAttempt.current = attempt;
-    if (!quiet) {
+    if (!quietFirst) {
       setState({ kind: 'loading' });
       setLocked(false);
     }
-    store.open(id).then(
-      (data) => {
-        if (!live) return;
-        const have = new Set(data.journals.flat().map((e) => e.id));
-        for (const k of [...mine.current.keys()]) if (have.has(k)) mine.current.delete(k);
-        const extra = [...mine.current.values()];
-        setLocked(false);
-        setState({ kind: 'ready', data: extra.length ? { ...data, journals: [...data.journals, extra] } : data });
-      },
-      (e: unknown) => {
-        if (!live) return;
-        setLocked(e instanceof TeamLocked);
-        // A quiet reload that fails keeps what is on screen.
-        setState((cur) => (quiet && cur.kind === 'ready' && !(e instanceof TeamNotFound) ? cur : { kind: e instanceof TeamNotFound ? 'missing' : 'error' }));
-      },
-    );
-    return () => {
-      live = false;
+    // One load at a time. A nudge that comes while a load runs asks for exactly one more after it, and a load that finished is ALWAYS shown. (Every nudge
+    // used to throw the running load's answer away and start another on top of it; opening a case causes nudges itself, so on a slow phone or tablet the
+    // answer never came and the page stayed on its empty loading frame.)
+    const load = async (quiet: boolean): Promise<void> => {
+      if (busy) {
+        again = true;
+        return;
+      }
+      busy = true;
+      try {
+        const data = await store.open(id);
+        if (alive) {
+          const have = new Set(data.journals.flat().map((e) => e.id));
+          for (const k of [...mine.current.keys()]) if (have.has(k)) mine.current.delete(k);
+          const extra = [...mine.current.values()];
+          setLocked(false);
+          setState({ kind: 'ready', data: extra.length ? { ...data, journals: [...data.journals, extra] } : data });
+        }
+      } catch (e: unknown) {
+        if (alive) {
+          setLocked(e instanceof TeamLocked);
+          // A quiet reload that fails keeps what is on screen.
+          setState((cur) => (quiet && cur.kind === 'ready' && !(e instanceof TeamNotFound) ? cur : { kind: e instanceof TeamNotFound ? 'missing' : 'error' }));
+        }
+      } finally {
+        busy = false;
+        if (alive && again) {
+          again = false;
+          void load(true);
+        }
+      }
     };
-  }, [store, id, attempt, nudge]);
+    ask.current = () => void load(true);
+    void load(quietFirst);
+    return () => {
+      alive = false;
+      ask.current = null;
+    };
+  }, [store, id, attempt]);
+  const caseNudge = useRef(nudge);
+  useEffect(() => {
+    if (nudge === caseNudge.current) return;
+    caseNudge.current = nudge;
+    ask.current?.();
+  }, [nudge]);
 
   const seen = since ?? (state.kind === 'ready' ? (state.data.seenAt ?? 0) : 0);
 
