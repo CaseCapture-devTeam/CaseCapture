@@ -226,7 +226,7 @@ describe('split and join, by the dentist only', () => {
     const inPlan = $<HTMLButtonElement>('[data-treatment-steps] [data-group-menu]')!;
     expect(inPlan).not.toBeNull();
     await openMenu(inPlan);
-    expect(menuItems().map((i) => clean(i.textContent))).toEqual(['Split per tooth', 'Split off some teeth…']);
+    expect(menuItems().map((i) => clean(i.textContent))).toEqual(['Move to stage…', 'Split per tooth', 'Split off some teeth…']);
     await click(itemNamed('Split per tooth')!);
     expect(stepTexts()).toEqual(['Scaling: 16', 'Scaling: 26']);
     act(() => root?.unmount());

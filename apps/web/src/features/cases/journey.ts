@@ -463,14 +463,21 @@ export function carryRename(j: CaseJourney | undefined, stageId: string, oldText
 }
 
 /**
- * A step moved to another stage (its wording may change when the new stage already has a step of that wording): its photos and teeth go with it. Only an open step is
- * ever moved, so there is no status to carry. If the new key already holds photos or teeth, the moved step's are added after them.
+ * A step moved to another stage (its wording may change when the new stage already has a step of that wording): its photos and teeth go with it. If the new key already
+ * holds photos or teeth, the moved step's are added after them. The status mark (done with its date, or skipped) stays behind unless `withMark` is true: the callers that
+ * only ever move an open step have nothing to carry, and one that moves a closed step too asks for it. A mark the new key somehow already has gives way to the moved step's.
  */
-export function moveStepMarks(j: CaseJourney | undefined, fromStage: string, fromText: string, toStage: string, toText: string): CaseJourney {
+export function moveStepMarks(j: CaseJourney | undefined, fromStage: string, fromText: string, toStage: string, toText: string, withMark = false): CaseJourney {
   const d = draft(j);
   const from = markKey(fromStage, fromText);
   const to = markKey(toStage, toText);
   if (from === to) return d;
+  if (withMark && d.marks?.[from]) {
+    const marks = { ...d.marks };
+    marks[to] = marks[from]!;
+    delete marks[from];
+    d.marks = marks;
+  }
   if (d.photos?.[from]) {
     const photos = { ...d.photos };
     const merged = [...(photos[to] ?? []), ...photos[from]!].slice(0, STEP_PHOTOS_MAX);

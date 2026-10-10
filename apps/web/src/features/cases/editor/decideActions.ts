@@ -38,6 +38,22 @@ export function changeStepStage(from: { stageId: string; text: string }, toStage
   useEditor.getState().update((d) => writePlanStepCase(d, moveStep(d, sp, tree, from, toStageId)));
 }
 
+/**
+ * A step goes to another stage by hand: dragged there or chosen in "Move to stage…". Unlike the stage picker above it may be ticked or skipped (the tick and its date go with it),
+ * and it lands at `at` among the new stage's steps (missing: at the end). One editor update, so one Undo. Returns whether anything moved (the stage it is in, or one the case
+ * does not have, moves nothing).
+ */
+export function moveStepTo(from: { stageId: string; text: string }, toStageId: string, at?: number): boolean {
+  const c = useEditor.getState().c;
+  if (!c || from.stageId === toStageId) return false;
+  const sp = getSpecialty(c.specialty);
+  const tree = treeFor(c);
+  const how = { closed: true, ...(at === undefined ? {} : { at }) };
+  if (moveStep(c, sp, tree, from, toStageId, how) === c) return false;
+  useEditor.getState().update((d) => writePlanStepCase(d, moveStep(d, sp, tree, from, toStageId, how)));
+  return true;
+}
+
 /** Several open steps (the ones a pop-up session made, one per tooth) move to the same stage, in ONE editor update. */
 export function changeStepsStage(from: ReadonlyArray<{ stageId: string; text: string }>, toStageId: string): void {
   const c = useEditor.getState().c;

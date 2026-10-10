@@ -10,6 +10,7 @@ import { useLightbox } from '@/ui/Lightbox';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { usePagePrompt } from '@/features/patientPage/store';
 import { flushFrame, installFrames, removeFrames } from '@/test/frames';
+import { installStageLayout } from '@/test/stageLayout';
 import { blankCase } from '../repo';
 import { JourneyStep, type JourneyMode } from './JourneyStep';
 
@@ -39,6 +40,7 @@ let host: HTMLElement | null = null;
 let userId = '';
 let n = 0;
 const origRect = HTMLLIElement.prototype.getBoundingClientRect;
+let unstage: (() => void) | null = null;
 
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -49,6 +51,7 @@ beforeAll(() => {
   };
 });
 beforeEach(async () => {
+  unstage = installStageLayout(); // the stage card is as big as the page: a drop anywhere is in the step's own stage
   userId = `journey-step-photos-ui-${++n}`;
   await openUserDb(userId);
   await i18n.changeLanguage('en');
@@ -63,6 +66,8 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   HTMLLIElement.prototype.getBoundingClientRect = origRect;
+  unstage?.();
+  unstage = null;
   removeFrames();
   dismissAllConfirms();
   await act(async () => root?.unmount());

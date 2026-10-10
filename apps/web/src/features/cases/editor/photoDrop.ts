@@ -49,11 +49,11 @@ interface Box {
   bottom: number;
 }
 
-const inside = (r: Box & { width?: number; height?: number }, x: number, y: number) =>
+export const inside = (r: Box & { width?: number; height?: number }, x: number, y: number) =>
   (r.width === undefined || r.width > 0) && (r.height === undefined || r.height > 0) && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
 
 /** The nearest ancestor that scrolls (whether or not its content overflows right now), else null for the page itself. */
-function scrollBox(el: Element | null): HTMLElement | null {
+export function scrollBox(el: Element | null): HTMLElement | null {
   for (let p = el?.parentElement ?? null; p; p = p.parentElement) {
     if (p === document.body || p === document.documentElement) break;
     if (/(auto|scroll|overlay)/.test(getComputedStyle(p).overflowY)) return p;

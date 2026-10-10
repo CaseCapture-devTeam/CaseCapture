@@ -17,7 +17,18 @@ import { useCaseTeeth } from './StepTeeth';
  * treatment. A step that is ticked or skipped, or that the dentist wrote himself, offers nothing (and has no button). Every choice is ONE editor update and says so in a toast
  * with Undo. Nothing here happens by itself.
  */
-export function useStepGroups(enabled = true): { has: (ref: StepRef) => boolean; itemsFor: (ref: StepRef) => MenuItem[]; menuFor: (ref: StepRef, opts?: { label?: string; className?: string }) => ReactNode; dialog: ReactNode } {
+/**
+ * `label`: the step's name in the button's name ("Split or join Crown"); `ariaLabel`: the whole name when the menu holds more than split and join. `extra`: more lines at the top of
+ * the menu (Plan's "Move to stage…"); with some, the button is there for every step, not only for the ones that can be split or joined.
+ */
+interface MenuForOptions {
+  label?: string;
+  ariaLabel?: string;
+  className?: string;
+  extra?: MenuItem[];
+}
+
+export function useStepGroups(enabled = true): { has: (ref: StepRef) => boolean; itemsFor: (ref: StepRef) => MenuItem[]; menuFor: (ref: StepRef, opts?: MenuForOptions) => ReactNode; dialog: ReactNode } {
   const { t } = useTranslation();
   const c = useEditor((s) => s.c);
   const tree = useToothTree(c?.specialty);
@@ -57,8 +68,8 @@ export function useStepGroups(enabled = true): { has: (ref: StepRef) => boolean;
     const here = offeredFor(ref);
     return !!here && (here.canSplit || here.joins.length > 0);
   };
-  const menuFor = (ref: StepRef, opts: { label?: string; className?: string } = {}) =>
-    has(ref) ? (
+  const menuFor = (ref: StepRef, opts: MenuForOptions = {}) =>
+    has(ref) || opts.extra?.length ? (
       <Menu
         align="end"
         trigger={
@@ -66,14 +77,14 @@ export function useStepGroups(enabled = true): { has: (ref: StepRef) => boolean;
             type="button"
             data-chip-action
             data-group-menu
-            aria-label={t('cycle.group.menu', { step: opts.label ?? ref.text })}
-            title={t('cycle.group.menu', { step: opts.label ?? ref.text })}
+            aria-label={opts.ariaLabel ?? t('cycle.group.menu', { step: opts.label ?? ref.text })}
+            title={opts.ariaLabel ?? t('cycle.group.menu', { step: opts.label ?? ref.text })}
             className={cx('grid size-11 shrink-0 place-items-center rounded-full text-ink-3 outline-none transition-colors duration-150 hover:bg-black/10 hover:text-ink focus-visible:ring-[3px] focus-visible:ring-accent/40 motion-reduce:transition-none', opts.className)}
           >
             <MoreHorizontal className="size-[18px]" aria-hidden />
           </button>
         }
-        items={itemsFor(ref)}
+        items={[...(opts.extra ?? []), ...itemsFor(ref).map((item, i) => (i === 0 && opts.extra?.length ? { ...item, separatorBefore: true } : item))]}
       />
     ) : null;
 

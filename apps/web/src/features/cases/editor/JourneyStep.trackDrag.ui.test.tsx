@@ -9,6 +9,7 @@ import { ConfirmHost, ToastHost, dismissAllConfirms } from '@/ui/overlays';
 import type { CaseRecord } from '@/domain/types';
 import { usePagePrompt } from '@/features/patientPage/store';
 import { flushFrame, installFrames, removeFrames } from '@/test/frames';
+import { installStageLayout } from '@/test/stageLayout';
 import { blankCase } from '../repo';
 import { deriveJourney } from '../journey';
 import { JourneyStep, type JourneyMode } from './JourneyStep';
@@ -25,6 +26,7 @@ let host: HTMLElement | null = null;
 let userId = '';
 let n = 0;
 const origRect = HTMLLIElement.prototype.getBoundingClientRect;
+let unstage: (() => void) | null = null;
 
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -35,6 +37,7 @@ beforeAll(() => {
   };
 });
 beforeEach(async () => {
+  unstage = installStageLayout(); // the stage card is as big as the page: a drop anywhere is in the step's own stage
   userId = `journey-track-drag-ui-${++n}`;
   await openUserDb(userId);
   await i18n.changeLanguage('en');
@@ -50,6 +53,8 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   HTMLLIElement.prototype.getBoundingClientRect = origRect;
+  unstage?.();
+  unstage = null;
   removeFrames();
   dismissAllConfirms();
   await act(async () => root?.unmount());
@@ -247,9 +252,9 @@ describe('Track: drag a step to a new place', () => {
     expect(stepsOf()).toEqual(['Extractions', 'Bond upper', 'Scaling']);
   });
 
-  it('the "…" menu has no Move up or Move down any more (dragging and Alt+Arrow are the ways), but still Edit name, Teeth and Remove', async () => {
+  it('the "…" menu has no Move up or Move down any more (dragging and Alt+Arrow are the ways), but Edit name, Teeth, Move to stage… and Remove', async () => {
     await act(async () => void menuOf(0).dispatchEvent(new MouseEvent('pointerdown', { button: 0, bubbles: true })));
-    expect([...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((i) => i.textContent)).toEqual(['Edit name', 'Teeth', 'Remove']);
+    expect([...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((i) => i.textContent)).toEqual(['Edit name', 'Teeth', 'Move to stage…', 'Remove']);
   });
 
   it('a row being renamed cannot be picked up', async () => {

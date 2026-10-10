@@ -186,6 +186,105 @@ describe('moveStep: the stage of an open step', () => {
   });
 });
 
+describe('moveStep: a place in the new stage, and ticked or skipped steps that move too', () => {
+  const hand = () =>
+    caseOf(undefined, {
+      steps: {
+        '0': [{ text: 'Scale', hl: true }, { text: 'Polish', hl: false }],
+        '1': [{ text: 'X', hl: false }, { text: 'Y', hl: false }, { text: 'Z', hl: false }],
+      },
+    });
+  const [a, b] = ((c) => [stages(c)[0]!.id, stages(c)[1]!.id] as const)(hand());
+  const names = (c: CaseRecord, id: string) => stages(c).find((s) => s.id === id)!.steps.map((x) => x.text);
+  const from = { stageId: a, text: 'Scale' };
+  const done = (c: CaseRecord, text = 'Scale', at = 1_700_000_000_000) => {
+    const next = { ...c };
+    writeJourney(next, cycleMark(next.journey, a, text, at));
+    return next;
+  };
+
+  it('puts the step at the place asked for among the steps of the new stage: first, middle, last; a place out of range is clamped', () => {
+    expect(names(moveStep(hand(), sp, tree, from, b, { at: 0 }), b)).toEqual(['Scale', 'X', 'Y', 'Z']);
+    expect(names(moveStep(hand(), sp, tree, from, b, { at: 1 }), b)).toEqual(['X', 'Scale', 'Y', 'Z']);
+    expect(names(moveStep(hand(), sp, tree, from, b, { at: 3 }), b)).toEqual(['X', 'Y', 'Z', 'Scale']);
+    expect(names(moveStep(hand(), sp, tree, from, b, { at: 99 }), b)).toEqual(['X', 'Y', 'Z', 'Scale']);
+    expect(names(moveStep(hand(), sp, tree, from, b, { at: -4 }), b)).toEqual(['Scale', 'X', 'Y', 'Z']);
+    expect(names(moveStep(hand(), sp, tree, from, b, { at: Number.NaN }), b)).toEqual(['X', 'Y', 'Z', 'Scale']);
+    expect(names(moveStep(hand(), sp, tree, from, b), b)).toEqual(['X', 'Y', 'Z', 'Scale']); // no place: the end, as before
+    expect(names(moveStep(hand(), sp, tree, from, b, { at: 1 }), a)).toEqual(['Polish']);
+  });
+
+  it('a step the dentist wrote moves like any other, and keeps its highlight', () => {
+    const next = moveStep(hand(), sp, tree, from, b, { at: 2 });
+    expect(stages(next).find((s) => s.id === b)!.steps.map((x) => [x.text, x.hl])).toEqual([['X', false], ['Y', false], ['Scale', true], ['Z', false]]);
+  });
+
+  it('a ticked step moves only when asked to, and takes its tick and its date with it', () => {
+    const ticked = done(hand());
+    expect(moveStep(ticked, sp, tree, from, b)).toBe(ticked);
+    expect(moveStep(ticked, sp, tree, from, b, { at: 0 })).toBe(ticked);
+    const next = moveStep(ticked, sp, tree, from, b, { closed: true, at: 1 });
+    const moved = stages(next).find((s) => s.id === b)!.steps;
+    expect(moved.map((x) => [x.text, x.status, x.doneAt])).toEqual([['X', 'planned', null], ['Scale', 'done', 1_700_000_000_000], ['Y', 'planned', null], ['Z', 'planned', null]]);
+    expect(names(next, a)).toEqual(['Polish']);
+    expect(Object.keys(next.journey?.marks ?? {})).toEqual([markKey(b, 'Scale')]); // nothing is left behind under the old stage
+  });
+
+  it('a skipped step moves with its mark too', () => {
+    const skipped = done(done(hand()));
+    const next = moveStep(skipped, sp, tree, from, b, { closed: true });
+    expect(stages(next).find((s) => s.id === b)!.steps.at(-1)).toMatchObject({ text: 'Scale', status: 'skipped', doneAt: null });
+    expect(Object.keys(next.journey?.marks ?? {})).toEqual([markKey(b, 'Scale')]);
+  });
+
+  it('the photos and the teeth of a ticked step go with it', () => {
+    const c = done(hand());
+    writeJourney(c, setStepTeeth(setStepPhotos(c.journey, a, 'Scale', [{ id: 'ph1', role: 'during' }]), a, 'Scale', ['16', '17']));
+    const next = moveStep(c, sp, tree, from, b, { closed: true });
+    const moved = stages(next).find((s) => s.id === b)!.steps.find((x) => x.text === 'Scale')!;
+    expect(moved).toMatchObject({ status: 'done', teeth: ['17', '16'] }); // chart order
+    expect(moved.photos.map((p) => p.id)).toEqual(['ph1']);
+    expect(stepTeethOf(next.journey, markKey(a, 'Scale'))).toEqual([]);
+  });
+
+  it('never joins a step of the same words: the moved one gets a counter, and its tick follows the new words', () => {
+    const twin = caseOf(undefined, { steps: { '0': [{ text: 'Scale', hl: false }], '1': [{ text: 'Scale', hl: false }, { text: 'Y', hl: false }] } });
+    const ticked = done(twin);
+    const next = moveStep(ticked, sp, tree, from, b, { closed: true, at: 0 });
+    expect(stages(next).find((s) => s.id === b)!.steps.map((x) => [x.text, x.status])).toEqual([['Scale (2)', 'done'], ['Scale', 'planned'], ['Y', 'planned']]);
+    expect(Object.keys(next.journey?.marks ?? {})).toEqual([markKey(b, 'Scale (2)')]);
+  });
+
+  it('a mark the new stage already holds for those words (left over) gives way to the one of the moved step', () => {
+    const c = done(hand());
+    writeJourney(c, { ...c.journey!, marks: { ...c.journey!.marks, [markKey(b, 'Scale')]: { s: 'skipped' } } });
+    const next = moveStep(c, sp, tree, from, b, { closed: true });
+    expect(next.journey?.marks?.[markKey(b, 'Scale')]).toEqual({ s: 'done', at: 1_700_000_000_000 });
+  });
+
+  it('the record of the chart follows a ticked step: its stage and its words', () => {
+    const { c: start, from: f, to } = (() => {
+      const c0 = choose(caseOf(undefined), planWith([['implant', ['46']]]));
+      const fr = stages(c0).find((s) => s.steps.some((x) => x.text === 'Implant: 46'))!;
+      return { c: c0, from: fr, to: stages(c0).find((s) => s.id !== fr.id)! };
+    })();
+    const c = { ...start };
+    writeJourney(c, cycleMark(c.journey, f.id, 'Implant: 46', 5));
+    const next = moveStep(c, sp, tree, { stageId: f.id, text: 'Implant: 46' }, to.id, { closed: true, at: 0 });
+    const rec = planOf(next)._steps!['implant@46']!;
+    expect(rec.stage).toBe(to.id);
+    expect(rec.guess).toBeUndefined();
+    expect(stages(next).find((s) => s.id === to.id)!.steps[0]).toMatchObject({ text: 'Implant: 46', status: 'done', doneAt: 5, teeth: ['46'] });
+  });
+
+  it('the stage it is in behaves as today (it only confirms), and a stage the case does not have changes nothing, ticked or not', () => {
+    const c = done(hand());
+    expect(moveStep(c, sp, tree, from, a, { closed: true, at: 0 })).toBe(c);
+    expect(moveStep(c, sp, tree, from, 'p:99', { closed: true })).toBe(c);
+    expect(moveStep(hand(), sp, tree, { stageId: a, text: 'Nope' }, b, { closed: true })).toEqual(hand());
+  });
+});
+
 describe('stepsOfOption', () => {
   it('finds the steps made for an option and, in older cases, the steps whose words name it and that hold its teeth', () => {
     let c = caseOf(planWith([['crown', ['16']], ['rct', ['26']]]), { steps: { '0': [{ text: 'Crown prep', hl: false }] } });
