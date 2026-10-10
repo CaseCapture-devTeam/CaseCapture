@@ -3,7 +3,7 @@ import { justifyKey, type CaseRecord, type PhotoRecord, type PointPhotos } from 
 import { getSpecialty } from '@/app/stores';
 import type { CreditMember } from '@/features/team/credit';
 import { blankCase } from '@/features/cases/repo';
-import { addStage, addStepPhoto, cycleMark, setAddedSteps, setOwner } from '@/features/cases/journey';
+import { addStage, addStepPhoto, cycleMark, markKey, setAddedSteps, setOwner } from '@/features/cases/journey';
 import { diagnosisPoints } from '@/features/cases/diagnosisPoints';
 import { addPointPhoto } from '@/features/cases/pointPhotos';
 import { treeFor } from '@/features/specialties/widgets/teeth/options.store';
@@ -268,7 +268,8 @@ export function journeyCase(specialtyId: string, o: JourneyFixtureOptions = {}):
     texts.forEach((text, k) => {
       const p = pattern[k] ?? 'plan';
       if (p === 'done') j = cycleMark(j, stageId, text, journeyDay(day0 + k));
-      if (p === 'skip') j = cycleMark(cycleMark(j, stageId, text, journeyDay(day0 + k)), stageId, text);
+      // a skipped step is how an older version saved one (a tap can no longer make it, but the exports still show it)
+      if (p === 'skip') j = { ...(j ?? { v: 1 }), marks: { ...(j?.marks ?? {}), [markKey(stageId, text)]: { s: 'skipped' } } };
     });
   };
   marks('p:0', f.c.steps['0']!.map((t) => t.text), f.c.steps['0']!.map(() => 'done'), 5);
