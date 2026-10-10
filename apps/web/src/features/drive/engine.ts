@@ -217,6 +217,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   let declined = false;
   let held = new Set<string>();
   let heldConflict = new Set<string>();
+  // The quiet look that is running started while a case waits for readable pictures: it must not show "Backing up…" for that same case.
+  let lookInBlockedState = false;
   // Something was really sent to the provider in the pass that is running (see `onSent`).
   let sentThisPass = false;
   let remoteIndex: Map<string, RemoteCaseEntry> | null = null;
@@ -676,7 +678,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     // A quiet check that finds nothing waiting stays quiet: no "Backing up…" flicker once a minute.
     if (quiet && total + w.tombstones.length === 0 && !w.library.changed) return { failed: 0, blocked: restoreBlocked };
     // (A look made while a case waits for readable pictures stays in that calm state: if the case is still blocked it ends there again.)
-    if (quiet && st.phase !== 'paused_pictures') emit({ phase: 'backing_up', restore: null });
+    if (quiet && !lookInBlockedState) emit({ phase: 'backing_up', restore: null });
     emit({ pending: total + w.tombstones.length + (w.library.changed ? 1 : 0), progress: total > 0 ? { done, total } : null });
 
     if (await pushTombstones(w.tombstones)) schedule(AFTER_ACTIVITY_MS);
@@ -774,6 +776,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     // A "Faster" check stays quiet (see `work`), unless the dentist asked for a pass meanwhile.
     const quiet = quietNext && !manual;
     quietNext = false;
+    lookInBlockedState = quiet && st.phase === 'paused_pictures';
     if (!quiet) emit({ phase: 'backing_up', lastError: null, nextRetryAt: null });
     try {
       let outcome: { failed: number; blocked: number } | undefined;
