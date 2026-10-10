@@ -28,6 +28,7 @@ import { PlanStepsStrip } from './PlanStepsStrip';
 import { StepPhotoSheet, StepPhotoStrip, StepPhotosRow, UnlinkedStepPhotos, usablePhotoIds } from './StepPhotos';
 import { useStepGroups } from './StepGroups';
 import { moveStepTo, undoIfLast } from './decideActions';
+import { useEditorWords } from './useEditorWords';
 import { StepZones, StepZonesContext, useStepZones, useStepZoneValue, type DraggedStep, type StepHit } from './stepDrop';
 import { StepTeethDialog, teethInName, teethText, teethWords, useCaseTeeth } from './StepTeeth';
 import { addOwnStage, addStageFrom, bringBackStage, changeDoneDate, changeNextVisit, changeNote, changeOwner, clearSpecialist, dropStage, inviteSpecialist, pickSpecialist, renameStage, setStageChips, shiftStage, specialistNotified, tapStep } from './journeyActions';
@@ -197,6 +198,7 @@ function JourneyScreen({ mode, zones }: { mode?: JourneyMode; zones: StepZones }
 function TrackHead({ view }: { view: JourneyView }) {
   const { t, i18n } = useTranslation();
   const { system, dentition } = useCaseTeeth(useEditor((s) => s.c));
+  const { say } = useEditorWords();
   const [resting, setResting] = useState(false);
   useEffect(() => {
     if (!resting) return;
@@ -210,9 +212,9 @@ function TrackHead({ view }: { view: JourneyView }) {
   const line = next
     ? teeth
       ? teeth.group
-        ? t('cycle.nextLineGroup', { step: next.text, group: teeth.text })
-        : t(nextStep!.teeth.length > 1 ? 'cycle.nextLineMany' : 'cycle.nextLine', { step: next.text, teeth: `\u2066${teeth.text}\u2069` })
-      : next.text
+        ? t('cycle.nextLineGroup', { step: say(next.text), group: teeth.text })
+        : t(nextStep!.teeth.length > 1 ? 'cycle.nextLineMany' : 'cycle.nextLine', { step: say(next.text), teeth: `\u2066${teeth.text}\u2069` })
+      : say(next.text)
     : view.complete
       ? t('cycle.allDone')
       : t('cycle.noStepsYet');
@@ -242,7 +244,7 @@ function TrackHead({ view }: { view: JourneyView }) {
           icon={<Check className="size-4" aria-hidden />}
           data-mark-done
           disabled={resting}
-          aria-label={next ? t('cycle.markDoneFor', { step: next.text }) : undefined}
+          aria-label={next ? t('cycle.markDoneFor', { step: say(next.text) }) : undefined}
           className={cx('min-h-11 max-sm:w-full', !next && 'invisible')}
           tabIndex={next ? undefined : -1}
           onClick={() => {
@@ -279,8 +281,9 @@ function TrackHead({ view }: { view: JourneyView }) {
 /** "Next: <first planned step of the first unfinished stage> · <its owner>", or the words for "nothing left" and "nothing yet". */
 function NextLine({ view }: { view: ReturnType<typeof deriveJourney> }) {
   const { t } = useTranslation();
+  const { say } = useEditorWords();
   const next = view.next;
-  const text = next ? (next.owner ? t('journey.nextWithOwner', { step: next.text, owner: next.owner }) : t('journey.next', { step: next.text })) : view.complete ? t('journey.allDone') : t('journey.firstStep');
+  const text = next ? (next.owner ? t('journey.nextWithOwner', { step: say(next.text), owner: next.owner }) : t('journey.next', { step: say(next.text) })) : view.complete ? t('journey.allDone') : t('journey.firstStep');
   return (
     <p aria-live="polite" className="flex min-w-0 flex-1 items-center gap-2 text-[14.5px] font-semibold text-ink">
       {view.complete && <CheckCircle2 className="size-[18px] shrink-0 text-ok" aria-hidden />}
@@ -344,6 +347,7 @@ function Frame({ plan, className, children, ...rest }: { plan: boolean; classNam
 /** The teeth a step is about, as the small badge in front of it ("16", "16, 26", "16, 26, 36 ..."). A button (opens the teeth of the step) where `onClick` is given. */
 function StepBadge({ step, system, dentition, onClick }: { step: StepView; system: ReturnType<typeof useCaseTeeth>['system']; dentition: ReturnType<typeof useCaseTeeth>['dentition']; onClick?: () => void }) {
   const { t, i18n } = useTranslation();
+  const { say } = useEditorWords();
   if (!step.teeth.length) return null;
   // teeth that are a group read as its words ("Full mouth"), else the first three numbers
   const group = teethWords(step.teeth, { system, dentition, lang: i18n.language === 'ar' ? 'ar' : 'en' });
@@ -356,7 +360,7 @@ function StepBadge({ step, system, dentition, onClick }: { step: StepView; syste
       data-step-badge={step.key}
       dir={dir}
       onClick={onClick}
-      aria-label={t('journey.teeth.edit', { step: step.text })}
+      aria-label={t('journey.teeth.edit', { step: say(step.text) })}
       className={cx(cls, 'outline-none hover:bg-surface-3 focus-visible:ring-[3px] focus-visible:ring-accent/40 pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center')}
     >
       {shown}
@@ -370,6 +374,7 @@ function StepBadge({ step, system, dentition, onClick }: { step: StepView; syste
 
 function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, next, onMoveStep }: StageCardProps) {
   const { t, i18n } = useTranslation();
+  const { say } = useEditorWords();
   const headingId = useId();
   const settings = stageSettings(useEditor((s) => s.c)?.journey, stage.id);
   const doctor = useSettings((s) => s.doctor);
@@ -481,7 +486,7 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
   const stepRemoved = (v: ChipValue) => {
     const store = useEditor.getState();
     const [caseId, steps] = [store.c?.id, store.past.length];
-    toast(t('cycle.stepRemoved', { step: v.text }), {
+    toast(t('cycle.stepRemoved', { step: say(v.text) }), {
       action: {
         label: t('common.undo'),
         run: () => {
@@ -619,6 +624,7 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
         values={values}
         onChange={(next) => setStageChips(stage.id, next.map((v) => ({ text: v.text, hl: !!v.hl })))}
         highlightable={!mode}
+        labelOf={(v) => say(v.text)}
         reorderable
         away={away}
         incoming={inSlot >= 0 ? { slot: inSlot, w: slotW, h: slotH } : null}
@@ -637,7 +643,7 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
               // Track: everything a step can do is behind one "…" at the end of its row, so the tick stays the only big, safe target
               rowMenu: track
                 ? {
-                    label: (v: ChipValue) => t('cycle.stepMenu', { step: v.text }),
+                    label: (v: ChipValue) => t('cycle.stepMenu', { step: say(v.text) }),
                     edit: t('cycle.stepEdit'),
                     remove: t('cycle.stepRemove'),
                     extra: (v: ChipValue): MenuItem[] => {
@@ -689,7 +695,7 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
                     );
                   }
                 : plan
-                  ? (v: ChipValue) => groups.menuFor({ stageId: stage.id, text: v.text }, { ariaLabel: t('cycle.stepMenu', { step: v.text }), extra: moveLine(v) })
+                  ? (v: ChipValue) => groups.menuFor({ stageId: stage.id, text: v.text }, { ariaLabel: t('cycle.stepMenu', { step: say(v.text) }), extra: moveLine(v) })
                   : undefined,
               // Track: the step's pictures sit under its row, inside its card
               renderRowBelow: track
@@ -724,7 +730,9 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
               <li key={s.key} className="flex items-center justify-between gap-3">
                 <span className="flex min-w-0 items-center gap-1.5 text-[13px] text-ink-2">
                   <Check className="size-3.5 shrink-0 text-ok" aria-hidden />
-                  <span className="truncate">{s.text}</span>
+                  <span className="truncate">
+                    <bdi>{say(s.text)}</bdi>
+                  </span>
                   {s.photos.length > 0 && <span className="shrink-0 text-ink-3 tnum">{t('journey.photos.count', { count: s.photos.length })}</span>}
                 </span>
                 <DoneDate text={s.text} at={s.doneAt} stageId={stage.id} label={s.doneAt ? fmt.format(new Date(s.doneAt)) : t('journey.pickDate')} />
@@ -775,12 +783,13 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
  */
 function MoveStepDialog({ from, stages, onClose, onPick }: { from: DraggedStep | null; stages: StageView[]; onClose: () => void; onPick: (stageId: string) => void }) {
   const { t } = useTranslation();
+  const { say } = useEditorWords();
   return (
     <Dialog open={from !== null} onOpenChange={(o) => !o && onClose()} title={t('cycle.moveTitle')} description={t('cycle.moveHint')} size="sm">
       <div data-move-stage-dialog className="flex flex-col gap-3 pt-1">
         {from && (
           <p className="break-words text-[14px] font-semibold text-ink">
-            <bdi>{from.text}</bdi>
+            <bdi>{say(from.text)}</bdi>
           </p>
         )}
         <ul aria-label={t('cycle.moveStages')} className="flex flex-col gap-2">
@@ -827,8 +836,9 @@ function MoveStepDialog({ from, stages, onClose, onPick }: { from: DraggedStep |
  */
 function StepCamera({ step, onOpen }: { step: StepView; onOpen: () => void }) {
   const { t } = useTranslation();
+  const { say } = useEditorWords();
   const n = step.photos.length;
-  const label = n ? `${t('journey.photos.camera', { step: step.text })} · ${t('journey.photos.count', { count: n })}` : t('journey.photos.camera', { step: step.text });
+  const label = n ? `${t('journey.photos.camera', { step: say(step.text) })} · ${t('journey.photos.count', { count: n })}` : t('journey.photos.camera', { step: say(step.text) });
   return (
     <button
       type="button"
@@ -836,7 +846,7 @@ function StepCamera({ step, onOpen }: { step: StepView; onOpen: () => void }) {
       data-step-camera={step.key}
       data-count={n}
       aria-label={label}
-      title={t('journey.photos.camera', { step: step.text })}
+      title={t('journey.photos.camera', { step: say(step.text) })}
       onClick={onOpen}
       className={cx(
         // a 36 px button inside the 44 px line of the row (so it does not touch the card's edge), with a hit area of 44 px
@@ -860,6 +870,7 @@ function StepCamera({ step, onOpen }: { step: StepView; onOpen: () => void }) {
  */
 function DoneDate({ stageId, text, at, label }: { stageId: string; text: string; at: number | null; label: string }) {
   const { t } = useTranslation();
+  const { say } = useEditorWords();
   return (
     <span className="relative inline-flex min-h-9 shrink-0 items-center rounded-lg px-2 text-[12.5px] font-semibold text-accent-text hover:bg-accent-soft focus-within:ring-[3px] focus-within:ring-accent/30 pointer-coarse:min-h-11">
       <span aria-hidden className="tnum">
@@ -868,7 +879,7 @@ function DoneDate({ stageId, text, at, label }: { stageId: string; text: string;
       <input
         type="date"
         value={at ? toDateInput(at) : ''}
-        aria-label={t('journey.doneDateLabel', { step: text })}
+        aria-label={t('journey.doneDateLabel', { step: say(text) })}
         onChange={(e) => changeDoneDate(stageId, text, e.target.value)}
         onClick={(e) => {
           try {

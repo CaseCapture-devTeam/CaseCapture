@@ -8,6 +8,7 @@ import { renamedChip } from '../journey';
 import { carryRenameOnDraft } from './pointPhotoActions';
 import { PointCameraButton, PointThumbs } from './PointPhotoStrip';
 import { pointRefOf, type PointPhotoUi } from './pointRef';
+import { useEditorWords } from './useEditorWords';
 
 /**
  * `embedded`: part of a bigger page (the Diagnose chapter's "Your diagnosis"): no page title and no card of its own.
@@ -15,6 +16,7 @@ import { pointRefOf, type PointPhotoUi } from './pointRef';
  */
 export function FindingsStep({ embedded = false, pointPhotos }: { embedded?: boolean; pointPhotos?: PointPhotoUi }) {
   const { t } = useTranslation();
+  const { say } = useEditorWords();
   const c = useEditor((s) => s.c)!;
   const sp = getSpecialty(c.specialty);
   const field = `${c.specialty}|findings`;
@@ -46,6 +48,7 @@ export function FindingsStep({ embedded = false, pointPhotos }: { embedded?: boo
           label={t('steps.findings')}
           values={values}
           onChange={onChange}
+          labelOf={(v) => say(v.text)}
           context={caseValues(c)}
           placeholder={t('findings.placeholder')}
           chipTone={(v) => (c.findings.find((f) => f.text === v.text)?.flag ? 'flag' : 'default')}

@@ -39,6 +39,8 @@ export interface ActivityRow {
 export interface ActivityOptions {
   /** The viewer's last visit (ms). Rows by other people after it are "new"; null / missing = nothing is new. */
   since?: number | null;
+  /** Prints a step the app wrote in the language in use (display only: the entries and the case keep the stored text). Missing: as stored. */
+  say?: (text: string) => string;
 }
 
 /** Pictures by one person on one stage that follow each other within this many minutes read as one row. */
@@ -64,10 +66,12 @@ interface Draft {
 
 export function activityFeed(view: TeamView, c: Pick<SharedCase, 'journals' | 'body'>, viewerId: string, t: TFunction, opts: ActivityOptions = {}): ActivityRow[] {
   const since = opts.since ?? null;
+  const sayStep = opts.say ?? ((text: string) => text);
   const rejected = new Set(view.rejected.map((r) => r.entry.id));
   const stages = new Map(view.journey.stages.map((s) => [s.id, s]));
   const proposals = new Map(view.proposals.map((p) => [p.proposalId, p]));
   const stepName = (stageId: string, key: string): string => stages.get(stageId)?.steps.find((s) => s.key === key)?.text ?? key;
+  const stepLabel = (stageId: string, key: string): string => sayStep(stepName(stageId, key));
   const stageName = (stageId: string): string => stages.get(stageId)?.title ?? t('team.proposal.thisStage');
   const planName = (rowId: string): string => c.body.plan.find((r) => r.id === rowId)?.label || t('team.proposal.thisRow');
   const known = (stageId: string): string | undefined => (stages.has(stageId) ? stageId : undefined);
@@ -92,7 +96,7 @@ export function activityFeed(view: TeamView, c: Pick<SharedCase, 'journals' | 'b
     switch (e.type) {
       case 'step_status': {
         const key = e.status === 'done' ? 'tick' : e.status === 'skipped' ? 'skip' : 'reset';
-        push({ ...base, kind: 'step', stageId: known(e.stageId), build: () => say(key, { step: bold(stepName(e.stageId, e.stepKey)) }) });
+        push({ ...base, kind: 'step', stageId: known(e.stageId), build: () => say(key, { step: bold(stepLabel(e.stageId, e.stepKey)) }) });
         break;
       }
       case 'comment':

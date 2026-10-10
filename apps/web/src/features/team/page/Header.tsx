@@ -112,7 +112,7 @@ export function CaseHeader({ data, manageReady, onManage, onLeave, onReview }: {
             <MemberStack members={view.members} />
           </div>
           <p className="text-[14px] font-semibold text-ink" aria-live="polite" data-testid="team-next">
-            {j.next ? t('journey.next', { step: j.next.text }) : j.complete ? t('journey.allDone') : t('journey.firstStep')}
+            {j.next ? t('journey.next', { step: data.say(j.next.text) }) : j.complete ? t('journey.allDone') : t('journey.firstStep')}
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="ghost" icon={<CircleHelp className="size-4" />} onClick={() => tourBus.open?.()} data-tour="help" data-testid="team-help">

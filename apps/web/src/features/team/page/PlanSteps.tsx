@@ -68,14 +68,14 @@ export function PlanSteps({ data }: { data: PageData }) {
       </div>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] items-start gap-4">
         {view.journey.stages.map((stage, i) => (
-          <StageColumn key={stage.id} stage={stage} index={i} tt={tt} lang={lang} canSuggest={view.canPropose} onSuggest={() => actions.suggest(stage)} />
+          <StageColumn key={stage.id} stage={stage} index={i} tt={tt} lang={lang} say={data.say} canSuggest={view.canPropose} onSuggest={() => actions.suggest(stage)} />
         ))}
       </div>
     </Card>
   );
 }
 
-function StageColumn({ stage, index, tt, lang, canSuggest, onSuggest }: { stage: StageView; index: number; tt: CaseTeeth; lang: 'en' | 'ar'; canSuggest: boolean; onSuggest: () => void }) {
+function StageColumn({ stage, index, tt, lang, say, canSuggest, onSuggest }: { stage: StageView; index: number; tt: CaseTeeth; lang: 'en' | 'ar'; say: (text: string) => string; canSuggest: boolean; onSuggest: () => void }) {
   const { t } = useTranslation();
   const headingId = useId();
   return (
@@ -100,7 +100,7 @@ function StageColumn({ stage, index, tt, lang, canSuggest, onSuggest }: { stage:
               <span aria-hidden className="w-5 shrink-0 text-center text-[12px] font-semibold text-ink-3 tnum">
                 {i + 1}
               </span>
-              <span className="min-w-0 flex-1 break-words text-[14px] text-ink">{s.text}</span>
+              <span className="min-w-0 flex-1 break-words text-[14px] text-ink">{say(s.text)}</span>
               <TeethBadge teeth={s.teeth} tt={tt} lang={lang} />
             </li>
           ))}

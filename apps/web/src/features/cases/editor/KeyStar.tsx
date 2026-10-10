@@ -5,6 +5,7 @@ import { useEditor } from '@/app/stores';
 import { cx } from '@/ui/primitives';
 import { applyScrollDelta, findScrollParent, scrollDelta } from '@/ui/scrollStable';
 import { isKeyText, setKeyFinding } from '../cycle/sync';
+import { useEditorWords } from './useEditorWords';
 
 /**
  * The small star on a problem chip: lit when the problem is also a key finding. One tap makes it one, or takes it out of the key findings (one undo step);
@@ -12,6 +13,7 @@ import { isKeyText, setKeyFinding } from '../cycle/sync';
  */
 export function KeyStar({ slot, text }: { slot: string; text: string }) {
   const { t } = useTranslation();
+  const { sayDerived } = useEditorWords();
   const on = useEditor((s) => (s.c ? isKeyText(s.c, text) : false));
   const button = useRef<HTMLButtonElement>(null);
   // A new key finding can add a row of pills ABOVE the problem list: the page scrolls by that much, so the chip under the finger stays where it is.
@@ -30,7 +32,7 @@ export function KeyStar({ slot, text }: { slot: string; text: string }) {
       data-chip-action
       data-key-star
       aria-pressed={on}
-      aria-label={t('cycle.star', { text })}
+      aria-label={t('cycle.star', { text: sayDerived(text) })}
       title={t('cycle.starTitle')}
       onClick={tap}
       className={cx(

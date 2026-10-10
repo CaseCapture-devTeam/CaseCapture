@@ -20,6 +20,7 @@ export function SuggestSheet({
   stageTitle,
   steps,
   presets,
+  say = (x) => x,
   onSend,
 }: {
   open: boolean;
@@ -27,6 +28,8 @@ export function SuggestSheet({
   stageTitle: string;
   steps: readonly StepView[];
   presets: readonly string[];
+  /** Prints a step the app wrote in the language in use; the checkbox still sends the stored text. */
+  say?: (text: string) => string;
   onSend: (change: ProposalChange, reason: string) => Promise<boolean>;
 }) {
   const { t } = useTranslation();
@@ -169,7 +172,7 @@ export function SuggestSheet({
             steps.map((s) => (
               <label key={s.key} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-1 text-[14.5px] text-ink hover:bg-surface-2">
                 <input type="checkbox" checked={remove.some((x) => chipKey(x) === s.key)} onChange={() => setRemove((cur) => toggle(cur, s.text))} className="size-[18px] rounded accent-[var(--accent)]" />
-                <span className="min-w-0 break-words">{s.text}</span>
+                <span className="min-w-0 break-words">{say(s.text)}</span>
               </label>
             ))
           )}

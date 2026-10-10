@@ -5,6 +5,7 @@ import { useGlobalFeatures } from '@/features/appconfig/store';
 import { Segmented, cx, inputCls } from '@/ui/primitives';
 import { deriveJourney, stepOfPhoto, type StepPhotoRole } from '../journey';
 import { changeStepPhotoRole, moveStepPhoto } from './journeyActions';
+import { useEditorWords } from './useEditorWords';
 
 const ROLES: StepPhotoRole[] = ['before', 'during', 'after'];
 
@@ -15,6 +16,7 @@ const ROLES: StepPhotoRole[] = ['before', 'during', 'after'];
  */
 export function StepLinkMenu({ photoId, className }: { photoId: string; className?: string }) {
   const { t } = useTranslation();
+  const { say } = useEditorWords();
   const on = useGlobalFeatures().journey;
   const c = useEditor((s) => s.c);
   const id = useId();
@@ -45,7 +47,7 @@ export function StepLinkMenu({ photoId, className }: { photoId: string; classNam
           <optgroup key={s.id} label={s.title}>
             {s.steps.map((st) => (
               <option key={st.key} value={`${s.id}|${st.key}`}>
-                {st.text}
+                {say(st.text)}
               </option>
             ))}
           </optgroup>

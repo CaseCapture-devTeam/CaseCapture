@@ -7,6 +7,7 @@ import { matchPlanRow } from '@/features/templates/identity';
 import { Button, Card, EmptyState, SectionTitle } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
 import { ChipInput, type ChipValue } from '@/ui/ChipInput';
+import { useEditorWords } from './useEditorWords';
 import { joinReasons, splitReasons } from '../justifyText';
 
 /** `embedded`: part of the Plan chapter ("Why this plan"): no page title; the fill button stands alone. */
@@ -81,6 +82,7 @@ export { joinReasons, splitReasons };
 
 function JustifyItem({ sp, label, value }: { sp: string; label: string; value: string }) {
   const { t } = useTranslation();
+  const { say } = useEditorWords();
   const c = useEditor((s) => s.c)!;
   const spData = getSpecialty(sp);
   const match = matchPlanRow(spData.plan, label);
@@ -95,14 +97,16 @@ function JustifyItem({ sp, label, value }: { sp: string; label: string; value: s
       <div className="mb-2.5 flex items-center gap-1.5 text-[13px] font-semibold">
         <span className="truncate text-ink-2">{label}</span>
         <ChevronRight className="size-3.5 shrink-0 text-ink-3 rtl:rotate-180" />
-        <span className="truncate text-ink">{value}</span>
+        <span className="truncate text-ink">
+          <bdi>{say(value)}</bdi>
+        </span>
       </div>
       {/* Same chip field as the other steps: pick or type several reasons; this option's own reasons first, then reasons
           used for any other treatment in this specialty (and the plan's curated reasons). */}
       <ChipInput
         field={field}
         presets={match?.why ?? []}
-        label={`${label}: ${value}`}
+        label={`${label}: ${say(value)}`}
         suggest={{ pool: `${sp}|why.`, poolPresets: spData.plan.flatMap((r) => r.why ?? []) }}
         values={values}
         onChange={(next) =>

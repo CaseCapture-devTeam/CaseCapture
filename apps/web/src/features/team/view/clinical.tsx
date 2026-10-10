@@ -6,6 +6,7 @@ import type { Specialty } from '@/features/specialties/catalog';
 import { caseToolIds, ensureCaseTools, readContextFor, toolOf } from '@/features/specialties/widgets/registry';
 import type { WidgetCell, WidgetTable } from '@/features/specialties/widgets/tool';
 import { slotKey } from '@/features/templates/identity';
+import { useCaseWords } from '@/features/cases/useCaseWords';
 import { Card, cx } from '@/ui/primitives';
 import { waitingChartBatches } from '../charts/overlay';
 import type { ChartSide } from '../charts/types';
@@ -170,6 +171,7 @@ export interface FindingPhotosProps {
 /** Key findings: what the lead marked as the important few, flagged ones first as he wrote them, each with the pictures linked to it. Nothing when there are none. */
 export function FindingsRead({ body, photos }: { body: CaseRecord; photos?: FindingPhotosProps }) {
   const { t } = useTranslation();
+  const { say } = useCaseWords(body);
   const findings = body.findings.filter((f) => f.text.trim());
   if (findings.length === 0) return null;
   return (
@@ -184,8 +186,8 @@ export function FindingsRead({ body, photos }: { body: CaseRecord; photos?: Find
               </span>
             )}
             <div className="min-w-0">
-              <span className="break-words">{f.text}</span>
-              {photos && <FindingPhotos text={f.text} photos={photos.lookup.of(f.text)} actions={photos.actions} />}
+              <span className="break-words">{say(f.text)}</span>
+              {photos && <FindingPhotos text={f.text} label={say(f.text)} photos={photos.lookup.of(f.text)} actions={photos.actions} />}
             </div>
           </li>
         ))}
@@ -196,6 +198,7 @@ export function FindingsRead({ body, photos }: { body: CaseRecord; photos?: Find
 
 /** The problem list in the columns of the lead's specialty, each chip with the pictures linked to it. Nothing when it is empty. */
 export function ProblemListRead({ body, sp, photos }: { body: CaseRecord; sp: Specialty; photos?: FindingPhotosProps }) {
+  const { say } = useCaseWords(body);
   const columns = sp.problem.map((col, i) => ({ label: col.label, tags: body.problem?.[slotKey(col, i)] ?? [] })).filter((c) => c.tags.length > 0);
   if (columns.length === 0) return null;
   return (
@@ -211,12 +214,12 @@ export function ProblemListRead({ body, sp, photos }: { body: CaseRecord; sp: Sp
                 // A chip with pictures keeps its pill and carries the pictures under it; one without is exactly the pill it always was.
                 return pics.length === 0 || !photos ? (
                   <li key={i} className={chip}>
-                    {tag.text}
+                    {say(tag.text)}
                   </li>
                 ) : (
                   <li key={i} className="max-w-full">
-                    <span className={cx('inline-block max-w-full break-words', chip)}>{tag.text}</span>
-                    <FindingPhotos text={tag.text} photos={pics} actions={photos.actions} />
+                    <span className={cx('inline-block max-w-full break-words', chip)}>{say(tag.text)}</span>
+                    <FindingPhotos text={tag.text} label={say(tag.text)} photos={pics} actions={photos.actions} />
                   </li>
                 );
               })}
@@ -234,6 +237,7 @@ export const hasPlanRows = (body: CaseRecord): boolean => body.plan.some((r) => 
 /** The treatment plan as the lead wrote it: the case type, then every plan row with its values (and the teeth a value names). Nothing when no row holds a value. */
 export function PlanRead({ body, sp }: { body: CaseRecord; sp: Specialty }) {
   const { t } = useTranslation();
+  const { say } = useCaseWords(body);
   const plan = body.plan.filter((r) => r.values.length > 0);
   const type = body.casetype.trim();
   if (plan.length === 0) return null;
@@ -251,7 +255,7 @@ export function PlanRead({ body, sp }: { body: CaseRecord; sp: Specialty }) {
             <dd>
               <ul className="flex flex-wrap gap-1.5">
                 {r.values.map((v, i) => {
-                  const pv = splitPlanValue(v);
+                  const pv = splitPlanValue(say(v));
                   return (
                     <li key={i} className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-lg bg-surface-2 px-2.5 py-1 text-[13.5px] text-ink" data-plan-value>
                       <span className="min-w-0 break-words font-medium">{pv.name}</span>
@@ -279,11 +283,12 @@ export function PlanRead({ body, sp }: { body: CaseRecord; sp: Specialty }) {
 /** "Why this plan": the lead's reason for each plan value that has one. Nothing while there are none. */
 export function JustifyRead({ body }: { body: CaseRecord }) {
   const { t } = useTranslation();
+  const { say } = useCaseWords(body);
   const items = body.plan.flatMap((row) =>
     row.label.trim()
       ? row.values.flatMap((value) => {
           const why = (body.justify[justifyKey(row.label, value)] ?? '').trim();
-          return why ? [{ key: `${row.id}|${value}`, label: row.label, name: splitPlanValue(value).name, why }] : [];
+          return why ? [{ key: `${row.id}|${value}`, label: row.label, name: splitPlanValue(say(value)).name, why }] : [];
         })
       : [],
   );

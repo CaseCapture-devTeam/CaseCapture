@@ -17,13 +17,15 @@ function StatusIcon({ status }: { status: StepStatus }) {
   return <Circle className="size-[22px] text-ink-3" aria-hidden />;
 }
 
-function Step({ stage, step, canEdit, onTap }: { stage: StageView; step: StageView['steps'][number]; canEdit: boolean; onTap: (status: StepStatus) => void }) {
+function Step({ stage, step, canEdit, say, onTap }: { stage: StageView; step: StageView['steps'][number]; canEdit: boolean; say: (text: string) => string; onTap: (status: StepStatus) => void }) {
   const { t, i18n } = useTranslation();
+  // printed in the language in use; the tap still acts on the step by its stored text (`step.key`)
+  const name = say(step.text);
   const word = t(`team.step.${step.status}`);
   const date = step.doneAt ? new Intl.DateTimeFormat(i18n.language === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short' }).format(new Date(step.doneAt)) : null;
   const label = (
     <>
-      <span className={cx('min-w-0 flex-1 break-words text-start text-[14.5px]', step.status === 'planned' ? 'text-ink' : 'text-ink-2', step.status === 'skipped' && 'line-through')}>{step.text}</span>
+      <span className={cx('min-w-0 flex-1 break-words text-start text-[14.5px]', step.status === 'planned' ? 'text-ink' : 'text-ink-2', step.status === 'skipped' && 'line-through')}>{name}</span>
       {date && <span className="shrink-0 text-[12.5px] text-ink-3 tnum">{date}</span>}
     </>
   );
@@ -33,7 +35,7 @@ function Step({ stage, step, canEdit, onTap }: { stage: StageView; step: StageVi
         <button
           type="button"
           onClick={() => onTap(NEXT[step.status])}
-          aria-label={t('team.step.change', { step: step.text, status: word })}
+          aria-label={t('team.step.change', { step: name, status: word })}
           className="flex min-h-11 w-full items-center gap-3 rounded-lg px-1 transition-[background-color] duration-150 hover:bg-surface-2"
         >
           <StatusIcon status={step.status} />
@@ -64,11 +66,11 @@ export interface StageTour {
  */
 export function StageCard({ data, stage, index, mine, tour = {} }: { data: PageData; stage: StageView; index: number; mine: boolean; tour?: StageTour }) {
   const { t } = useTranslation();
-  const { view, c, actions } = data;
+  const { view, c, actions, say } = data;
   const info: StageTeamInfo = view.stages[stage.id]!;
   const photos = useMemo(() => c.photos.filter((p) => p.stageId === stage.id), [c.photos, stage.id]);
   const owners = info.owners.map((m) => m.name).join(', ') || c.lead.name;
-  const stepText = useMemo(() => new Map(stage.steps.map((s) => [s.key, s.text])), [stage.steps]);
+  const stepText = useMemo(() => new Map(stage.steps.map((s) => [s.key, say(s.text)])), [stage.steps, say]);
   const sorted = useMemo(() => [...photos].sort((a, b) => ROLE_ORDER[a.role ?? 'during'] - ROLE_ORDER[b.role ?? 'during']), [photos]);
   const labelOf = (p: SharedPhoto, n: number) => t('team.view.photoLabel', { what: [p.stepKey ? stepText.get(p.stepKey) : '', p.role ? t(`team.view.${p.role}`) : ''].filter(Boolean).join(', ') || stage.title, n: n + 1, total: sorted.length });
   const canAddPhoto = view.viewerRole === 'contributor' && info.canEdit;
@@ -101,7 +103,7 @@ export function StageCard({ data, stage, index, mine, tour = {} }: { data: PageD
       ) : (
         <ul className="flex flex-col">
           {stage.steps.map((s) => (
-            <Step key={s.key} stage={stage} step={s} canEdit={info.canEdit} onTap={(status) => void actions.tick(stage, s, status)} />
+            <Step key={s.key} stage={stage} step={s} canEdit={info.canEdit} say={say} onTap={(status) => void actions.tick(stage, s, status)} />
           ))}
         </ul>
       )}

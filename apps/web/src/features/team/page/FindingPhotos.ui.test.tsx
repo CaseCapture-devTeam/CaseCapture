@@ -154,6 +154,7 @@ describe('the "All" dialog', () => {
     return {
       c: { photos, specialty: sp, body: { beforeIds: [], afterIds: [], findings: [{ text: 'Crowding', flag: false }], problem: {} }, pointPhotos: pp },
       view: { journey: { stages: [] } },
+      say: (text: string) => text,
       actions: { openPhoto: vi.fn(), waitingNote: () => undefined, ...over },
     } as unknown as PageData;
   }

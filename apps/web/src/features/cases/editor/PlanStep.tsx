@@ -15,12 +15,14 @@ import { planChartContext } from '@/features/specialties/widgets/teeth/planConte
 import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
 import { caseTypeHint } from './caseTypeHint';
 import { ChipInput, type ChipValue } from '@/ui/ChipInput';
+import { useEditorWords } from './useEditorWords';
 import { PlanChartCard, showsPlanChart } from './PlanChartCard';
 import { PatientPageUpdateBar } from '@/features/patientPage/ui';
 
 /** `embedded`: part of the Plan chapter (the chart and the page title are the chapter's own): only the case type and the plan rows. */
 export function PlanStep({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useTranslation();
+  const { say } = useEditorWords();
   const c = useEditor((s) => s.c)!;
   const sp = getSpecialty(c.specialty);
   const ctx = caseValues(c);
@@ -162,6 +164,7 @@ export function PlanStep({ embedded = false }: { embedded?: boolean } = {}) {
                 label={row.label || t('plan.rowLabel')}
                 values={values}
                 onChange={(next) => updateRow(i, { values: next.map((v) => v.text) })}
+                labelOf={(v) => say(v.text)}
                 context={ctx}
                 placeholder={t('plan.valuePh')}
               />

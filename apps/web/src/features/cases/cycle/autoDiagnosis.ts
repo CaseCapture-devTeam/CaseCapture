@@ -21,14 +21,14 @@ import { placementOf } from '@/features/specialties/widgets/suggest';
 import { parseToothChart, storedSystem, summarize, teethText } from '@/features/specialties/widgets/teeth/model';
 import type { NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
 import { groupTextOf } from '@/features/specialties/widgets/teeth/toothGroups';
+import { COUNT_FORM_OVER, countText } from './countText';
 import { toolKeyRank, toothKeyRank, type KeyRank } from './keyRules';
 import { getKeyTaught, type KeyTaught } from './keyTaught';
 import { problemPlacement } from './problemColumn';
 
 /** The tool whose data holds the tooth chart. */
 export const TEETH_TOOL = 'teeth';
-/** An option on more than this many teeth is written as a count. */
-export const COUNT_FORM_OVER = 6;
+export { COUNT_FORM_OVER };
 
 export interface DiagnosisItem {
   /** Stable within `tool`: the option id of a tooth item, the suggestion id of a tool item. The `_auto` memory is keyed by it. */
@@ -62,12 +62,6 @@ export interface DeriveOptions {
 }
 
 const caseLang = (c: Pick<CaseRecord, 'output'>): Lang => (c.output?.lang === 'ar' ? 'ar' : 'en');
-
-/** "Missing teeth: 8" (the owner's wording for the common one), else "Wear · erosion: 9 teeth". */
-function countText(label: string, optionId: string, n: number, lang: Lang): string {
-  if (lang === 'ar') return `${label}: ${n} ${n <= 10 ? 'أسنان' : 'سنًا'}`;
-  return optionId === 'missing' ? `Missing teeth: ${n}` : `${label}: ${n} teeth`;
-}
 
 /** The items the tooth chart implies, in tree order. */
 function toothItems(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, lang: Lang, opts: DeriveOptions, taught: KeyTaught, start: number): DiagnosisItem[] {

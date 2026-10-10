@@ -5,6 +5,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import i18n, { applyDir } from '@/i18n';
 import { useEditor } from '@/app/stores';
 import { justifyKey } from '@/domain/types';
+import { buildAppWords } from '@/features/cases/appWords';
+import { treeFor } from '@/features/specialties/widgets/teeth/options.store';
 import { closeUserDb, openUserDb } from '@/storage/db';
 import { chartOf, current, findingTexts, openCase, planOf, problemTexts, resetPlanFold, setCycle, writeTool } from '../cycle/cycle.testkit';
 import { CycleBar, type Chapter } from './CycleBar';
@@ -140,7 +142,13 @@ describe('the Diagnose chapter', () => {
     await mount(<DiagnoseStep clinical={null} />);
     expect($('[data-diagnosis]')?.textContent).toContain('تشخيصك');
     expect($('#key-findings-title')?.textContent).toBe('أهم النتائج');
-    expect(starOf('Caries · initial: 16').getAttribute('aria-label')).toContain('من أهم النتائج');
+    // The finding was written while the app was in English; in Arabic it is SHOWN in Arabic (the saved words stay as they are).
+    const c = useEditor.getState().c!;
+    const inArabic = buildAppWords(c, treeFor(c)).say('Caries · initial: 16', 'ar');
+    expect(inArabic).not.toBe('Caries · initial: 16');
+    expect(inArabic).toMatch(/: 16$/);
+    expect(starOf(inArabic).getAttribute('aria-label')).toContain('من أهم النتائج');
+    expect(text()).not.toContain('Caries · initial: 16');
   });
 });
 
@@ -357,7 +365,10 @@ describe('the Plan chapter', () => {
     applyDir('ar');
     await mount(<PlanChapter />);
     expect($('[data-problems-treatment]')?.textContent).toContain('المشكلات وعلاجها');
-    expect(row('Missing').textContent).toContain('لم تُخطَّط بعد');
+    // The problem's name was written in English; the row shows it in Arabic now, with the Arabic "not planned yet".
+    const waiting = rows().find((r) => clean(r.textContent).includes('لم تُخطَّط بعد'));
+    expect(waiting).toBeTruthy();
+    expect(clean(waiting!.textContent)).not.toContain('Missing');
     expect($('[data-why-plan]')?.textContent).toContain('لماذا هذه الخطة');
   });
 });

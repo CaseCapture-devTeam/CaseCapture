@@ -15,6 +15,7 @@ import { useToothTree } from '@/features/specialties/widgets/teeth/options.store
 import { planChartContext } from '@/features/specialties/widgets/teeth/planContext';
 import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
 import { ToothStoryView } from '@/features/specialties/widgets/teeth/ToothStoryView';
+import { useCaseWords } from '@/features/cases/useCaseWords';
 import { Dialog } from '@/ui/overlays';
 import { Card, cx } from '@/ui/primitives';
 import { mouthProgress, progressChips } from './progress';
@@ -42,7 +43,8 @@ export default function ProgressMouth({ body, journey }: { body: CaseRecord; jou
   const widgets = body.widgets as Record<string, unknown> | undefined;
   const plan = useMemo(() => parseToothPlan(widgets?.teethPlan, tree), [widgets, tree]);
   const ctx = useMemo(() => planChartContext(widgets, plan, 'FDI', 'permanent', tree), [widgets, plan, tree]);
-  const prog = useMemo(() => mouthProgress(body, journey, tree), [body, journey, tree]);
+  const { say } = useCaseWords(body);
+  const prog = useMemo(() => mouthProgress(body, journey, tree, say), [body, journey, tree, say]);
   const system = ctx.system;
   const planMarks = useMemo<MarkContext>(() => ({ tree, labels: plan.labels }), [tree, plan.labels]);
   const findingMarks = useMemo<MarkContext>(() => ({ tree, labels: ctx.findings?.labels }), [tree, ctx.findings?.labels]);

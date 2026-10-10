@@ -25,7 +25,7 @@ export function PhotosDialog({ data, open, onOpenChange }: { data: PageData; ope
  */
 export function PhotosPanel({ data }: { data: PageData }) {
   const { t } = useTranslation();
-  const { c, view, actions } = data;
+  const { c, view, actions, say } = data;
   const byFinding = useMemo(() => findingGroups(c.body, c.specialty, findingPhotoLookup(c.pointPhotos, c.photos)), [c.body, c.specialty, c.pointPhotos, c.photos]);
   const layout = useMemo(() => {
     const base = layoutPhotos(c.photos, c.body, c.specialty);
@@ -95,15 +95,15 @@ export function PhotosPanel({ data }: { data: PageData }) {
           </h2>
           {byFinding.map((g) => (
             <div key={g.text} data-photo-finding>
-              <h3 className="mb-1.5 break-words text-[12.5px] font-semibold text-ink-3">{g.text}</h3>
+              <h3 className="mb-1.5 break-words text-[12.5px] font-semibold text-ink-3">{say(g.text)}</h3>
               <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-5">
                 {g.photos.map((p, i) => (
                   <PhotoTile
                     key={p.id}
                     photo={p}
-                    label={t('team.view.photoLabel', { what: g.text, n: i + 1, total: g.photos.length })}
+                    label={t('team.view.photoLabel', { what: say(g.text), n: i + 1, total: g.photos.length })}
                     note={actions.waitingNote(p)}
-                    onOpen={() => actions.openPhoto(g.photos, i, g.text)}
+                    onOpen={() => actions.openPhoto(g.photos, i, say(g.text))}
                   />
                 ))}
               </ul>
@@ -118,7 +118,7 @@ export function PhotosPanel({ data }: { data: PageData }) {
             {t('team.page.photos.byStage')}
           </h2>
           {byStage.map(({ stage, photos }) => {
-            const stepText = new Map(stage.steps.map((s) => [s.key, s.text]));
+            const stepText = new Map(stage.steps.map((s) => [s.key, say(s.text)]));
             const sorted = [...photos].sort((a, b) => ({ before: 0, during: 1, after: 2 })[a.role ?? 'during'] - { before: 0, during: 1, after: 2 }[b.role ?? 'during']);
             return (
               <div key={stage.id} data-photo-stage={stage.id}>

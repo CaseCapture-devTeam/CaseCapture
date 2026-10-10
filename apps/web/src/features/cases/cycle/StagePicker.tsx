@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Check, ChevronDown, TriangleAlert } from 'lucide-react';
 import { Menu, type MenuItem } from '@/ui/overlays';
 import { cx } from '@/ui/primitives';
+import { useEditorWords } from '../editor/useEditorWords';
 import type { StageView } from '../journey';
 import type { TreatmentStep } from '../planDecide';
 
@@ -15,12 +16,13 @@ export const stageText = (stage: Pick<StageView, 'title'>, index: number): strin
  */
 export function StagePicker({ step, stages, onPick, className }: { step: TreatmentStep; stages: readonly StageView[]; onPick: (stageId: string) => void; className?: string }) {
   const { t } = useTranslation();
+  const { say } = useEditorWords();
   const at = stages.findIndex((s) => s.id === step.stageId);
   const stage = at >= 0 ? stageText(stages[at]!, at) : step.stageTitle;
   const check = step.guess;
   if (step.closed) {
     return (
-      <span data-stage-picker="closed" aria-label={t('cycle.decide.stageDone', { step: step.text, stage })} className={cx('inline-flex min-h-11 min-w-0 items-center rounded-lg bg-surface-2 px-2.5 text-[13px] font-semibold text-ink-2', className)}>
+      <span data-stage-picker="closed" aria-label={t('cycle.decide.stageDone', { step: say(step.text), stage })} className={cx('inline-flex min-h-11 min-w-0 items-center rounded-lg bg-surface-2 px-2.5 text-[13px] font-semibold text-ink-2', className)}>
         <span className="truncate">{stage}</span>
       </span>
     );
@@ -43,7 +45,7 @@ export function StagePicker({ step, stages, onPick, className }: { step: Treatme
         <button
           type="button"
           data-stage-picker={check ? 'check' : 'sure'}
-          aria-label={t(check ? 'cycle.decide.stageCheck' : 'cycle.decide.stageNow', { step: step.text, stage })}
+          aria-label={t(check ? 'cycle.decide.stageCheck' : 'cycle.decide.stageNow', { step: say(step.text), stage })}
           className={cx(
             'inline-flex min-h-11 min-w-0 max-w-full items-center gap-1.5 rounded-lg border px-2.5 text-start text-[13px] font-semibold outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-accent/50 motion-reduce:transition-none',
             check ? 'border-warn/60 bg-warn-soft text-warn hover:bg-warn-soft/70' : 'border-accent/30 bg-accent-soft text-accent-text hover:bg-accent-soft/70',

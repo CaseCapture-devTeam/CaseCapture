@@ -10,6 +10,7 @@ import { useDecideCtx } from '../cycle/useDecideCtx';
 import { stepGroupInfo, stepGroupKey, type StepRef } from '../planGroups';
 import { joinStepsNow, splitStepNow, undoIfLast } from './decideActions';
 import { useCaseTeeth } from './StepTeeth';
+import { useEditorWords } from './useEditorWords';
 
 /**
  * Split and join, where a step is shown: a "…" menu on the step (in Plan's list of steps, on the problem row's step line and in Track's row menu). It offers only what the
@@ -30,6 +31,7 @@ interface MenuForOptions {
 
 export function useStepGroups(enabled = true): { has: (ref: StepRef) => boolean; itemsFor: (ref: StepRef) => MenuItem[]; menuFor: (ref: StepRef, opts?: MenuForOptions) => ReactNode; dialog: ReactNode } {
   const { t } = useTranslation();
+  const { say } = useEditorWords();
   const c = useEditor((s) => s.c);
   const tree = useToothTree(c?.specialty);
   const ctx = useDecideCtx();
@@ -55,7 +57,7 @@ export function useStepGroups(enabled = true): { has: (ref: StepRef) => boolean;
     }
     for (const other of here.joins) {
       items.push({
-        label: <span className="min-w-0 break-words">{t('cycle.group.joinWith', { step: other.text })}</span>,
+        label: <span className="min-w-0 break-words">{t('cycle.group.joinWith', { step: say(other.text) })}</span>,
         onSelect: () => {
           const undo = undoIfLast();
           if (joinStepsNow(ref, other, ctx)) said(t('cycle.group.joinDone'), undo);
@@ -77,8 +79,8 @@ export function useStepGroups(enabled = true): { has: (ref: StepRef) => boolean;
             type="button"
             data-chip-action
             data-group-menu
-            aria-label={opts.ariaLabel ?? t('cycle.group.menu', { step: opts.label ?? ref.text })}
-            title={opts.ariaLabel ?? t('cycle.group.menu', { step: opts.label ?? ref.text })}
+            aria-label={opts.ariaLabel ?? t('cycle.group.menu', { step: opts.label ?? say(ref.text) })}
+            title={opts.ariaLabel ?? t('cycle.group.menu', { step: opts.label ?? say(ref.text) })}
             className={cx('grid size-11 shrink-0 place-items-center rounded-full text-ink-3 outline-none transition-colors duration-150 hover:bg-black/10 hover:text-ink focus-visible:ring-[3px] focus-visible:ring-accent/40 motion-reduce:transition-none', opts.className)}
           >
             <MoreHorizontal className="size-[18px]" aria-hidden />
@@ -105,6 +107,7 @@ export function useStepGroups(enabled = true): { has: (ref: StepRef) => boolean;
 
 /** "Split off some teeth": the step's teeth as buttons, the ones tapped become a new step right after it. At least one must go and at least one must stay. */
 function SplitOffDialog({ step, teeth, onClose, onSplit }: { step: StepRef; teeth: readonly string[]; onClose: () => void; onSplit: (teeth: string[]) => void }) {
+  const { say } = useEditorWords();
   const { t } = useTranslation();
   const c = useEditor((s) => s.c);
   const { system } = useCaseTeeth(c);
@@ -135,9 +138,9 @@ function SplitOffDialog({ step, teeth, onClose, onSplit }: { step: StepRef; teet
     >
       <div data-split-off className="flex flex-col gap-3 pt-1">
         <p className="break-words text-[14px] font-semibold text-ink">
-          <bdi>{step.text}</bdi>
+          <bdi>{say(step.text)}</bdi>
         </p>
-        <div role="group" aria-label={t('cycle.group.splitOffTeeth', { step: step.text })} className="flex flex-wrap gap-2">
+        <div role="group" aria-label={t('cycle.group.splitOffTeeth', { step: say(step.text) })} className="flex flex-wrap gap-2">
           {teeth.map((f) => {
             const on = chosen.has(f);
             return (

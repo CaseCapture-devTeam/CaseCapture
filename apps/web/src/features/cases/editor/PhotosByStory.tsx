@@ -15,6 +15,7 @@ import { unlinkFromPoint } from './pointPhotoActions';
 import { PhotoLinkButton } from './PointLinkDialog';
 import { StepLinkMenu } from './StepLinkMenu';
 import { usablePhotoIds } from './StepPhotos';
+import { useEditorWords } from './useEditorWords';
 
 /** One photo as the story shows it: where it sits (a point or a step) is the group it is drawn in; `role` is its word on a step. */
 interface Placed {
@@ -39,6 +40,7 @@ interface Open {
  */
 export function PhotosByStory({ points, photos }: { points: readonly DiagnosisPoint[] | null; photos: readonly PhotoRecord[] }) {
   const { t, i18n } = useTranslation();
+  const { say, sayDerived } = useEditorWords();
   const c = useEditor((s) => s.c)!;
   const journeyOn = useGlobalFeatures().journey;
   const [open, setOpen] = useState<Open | null>(null);
@@ -83,7 +85,7 @@ export function PhotosByStory({ points, photos }: { points: readonly DiagnosisPo
               <Box
                 key={point.key}
                 data-story-point={point.key}
-                title={point.text}
+                title={sayDerived(point.text)}
                 list={list}
                 onSelect={(photo) => setOpen({ photo, from: { key: point.key, text: point.text }, siblings: list })}
               />
@@ -102,7 +104,7 @@ export function PhotosByStory({ points, photos }: { points: readonly DiagnosisPo
                 <Box
                   key={`${stage.id}|${step.key}`}
                   data-story-step={`${stage.id}|${step.key}`}
-                  title={step.text}
+                  title={say(step.text)}
                   sub={t('pointPhotos.storyStep', { stage: stage.title, when: when(step, stage.state) })}
                   list={list}
                   roleWord={(r) => t(`journey.photos.roles.${r}`)}
@@ -184,6 +186,7 @@ function Thumbs({ list, roleWord, onSelect, className }: { list: Placed[]; roleW
 /** What a tap on a photo opens: the picture (tap to see it big), "Link to a finding…", "Which step?" and, from a finding's box, "Take off this finding". */
 function StoryPhotoPanel({ open, onClose }: { open: Open | null; onClose: () => void }) {
   const { t } = useTranslation();
+  const { sayDerived } = useEditorWords();
   const openLb = useLightbox((s) => s.open);
   // The panel keeps showing the last photo while it slides away.
   const [last, setLast] = useState<Open | null>(open);
@@ -216,7 +219,7 @@ function StoryPhotoPanel({ open, onClose }: { open: Open | null; onClose: () => 
                 onClose();
               }}
             >
-              {t('pointPhotos.removeFromPoint', { point: shown.from.text })}
+              {t('pointPhotos.removeFromPoint', { point: sayDerived(shown.from.text) })}
             </Button>
           )}
         </div>

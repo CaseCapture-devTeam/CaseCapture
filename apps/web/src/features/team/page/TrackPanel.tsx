@@ -19,8 +19,10 @@ function NextLine({ data }: { data: PageData }) {
   const next = j.next;
   const step = next ? j.stages.find((s) => s.id === next.stageId)?.steps.find((s) => s.text === next.text) : undefined;
   // a step made from the plan already has its teeth in its name ("Extraction: 16"): they are not said twice
-  const teeth = step?.teeth.length && !nameSaysTeeth(next!.text, step.teeth, tt.system) ? teethWords(step.teeth, { ...tt, lang: data.lang }) : null;
-  const line = next ? (teeth ? (teeth.group ? t('cycle.nextLineGroup', { step: next.text, group: teeth.text }) : t(step!.teeth.length > 1 ? 'cycle.nextLineMany' : 'cycle.nextLine', { step: next.text, teeth: `⁦${teeth.text}⁩` })) : next.text) : j.complete ? t('cycle.allDone') : t('team.page.track.noSteps');
+  // what is printed is the name in the language in use; the step is still found by its stored text
+  const name = next ? data.say(next.text) : '';
+  const teeth = step?.teeth.length && !nameSaysTeeth(name, step.teeth, tt.system) ? teethWords(step.teeth, { ...tt, lang: data.lang }) : null;
+  const line = next ? (teeth ? (teeth.group ? t('cycle.nextLineGroup', { step: name, group: teeth.text }) : t(step!.teeth.length > 1 ? 'cycle.nextLineMany' : 'cycle.nextLine', { step: name, teeth: `⁦${teeth.text}⁩` })) : name) : j.complete ? t('cycle.allDone') : t('team.page.track.noSteps');
   return (
     <div data-next-strip data-testid="track-next" className="flex min-h-[4.5rem] items-center gap-3 rounded-2xl border border-accent/40 bg-accent-soft/50 p-3 sm:px-4">
       {j.complete ? <CheckCircle2 className="size-5 shrink-0 text-ok" aria-hidden /> : <ArrowRight className="size-5 shrink-0 text-accent-text rtl:rotate-180" aria-hidden />}

@@ -38,6 +38,8 @@ export interface ProblemRowsProps {
   onOpenTeeth?: (row: CoverageRow, keyboard: boolean) => void;
   /** A choice waiting for the lead on this row's teeth. Missing, or nothing returned: the row reads as it does in the editor. */
   waitingOf?: (row: CoverageRow) => RowWaiting | undefined;
+  /** Prints the problem's words in the language in use (`useCaseWords().sayDerived`): the rows are worded in the case's language, not stored as such. Missing: as they are. */
+  say?: (text: string) => string;
   decided?: {
     treatmentsOf: (row: CoverageRow) => readonly Treatment[];
     stages: readonly StageView[];
@@ -50,21 +52,22 @@ export interface ProblemRowsProps {
 
 const badgeClass = 'inline-flex shrink-0 items-center rounded-md bg-surface-2 px-2 py-0.5 text-[13px] font-semibold tabular-nums text-ink-2';
 
-export function ProblemRows({ rows, words, onPlan, onOpenTeeth, waitingOf, decided }: ProblemRowsProps) {
+export function ProblemRows({ rows, words, onPlan, onOpenTeeth, waitingOf, say, decided }: ProblemRowsProps) {
   return (
     <ul className="flex flex-col gap-2">
       {rows.map((row) => (
-        <ProblemRow key={row.id} row={row} words={words} onPlan={onPlan} onOpenTeeth={onOpenTeeth} waiting={waitingOf?.(row)} decided={decided} />
+        <ProblemRow key={row.id} row={row} words={words} onPlan={onPlan} onOpenTeeth={onOpenTeeth} waiting={waitingOf?.(row)} say={say} decided={decided} />
       ))}
     </ul>
   );
 }
 
-function ProblemRow({ row, words, onPlan, onOpenTeeth, waiting, decided }: { row: CoverageRow; words: ProblemWords; waiting?: RowWaiting } & Pick<ProblemRowsProps, 'onPlan' | 'onOpenTeeth' | 'decided'>) {
+function ProblemRow({ row, words, onPlan, onOpenTeeth, waiting, say, decided }: { row: CoverageRow; words: ProblemWords; waiting?: RowWaiting } & Pick<ProblemRowsProps, 'onPlan' | 'onOpenTeeth' | 'say' | 'decided'>) {
   const { t } = useTranslation();
   const open = row.status === 'none' || row.status === 'partly';
   // the badge already says which teeth: the words keep only the problem ("Caries · deep: 16, 26" reads "Caries · deep", "Bruxism: full mouth" reads "Bruxism")
-  const label = row.status ? row.text.replace(/:\s[^:]*$/, '') : row.text;
+  const written = say ? say(row.text) : row.text;
+  const label = row.status ? written.replace(/:\s[^:]*$/, '') : written;
   const badge = words.badge(row.teeth);
   // with a choice waiting for some teeth the warning is about the others only, and about none when every one has a choice waiting
   const warning = !open ? null : !waiting ? words.unplanned(row) : waiting.remaining.length ? words.unplanned({ ...row, status: 'partly', unplannedTeeth: [...waiting.remaining] }) : null;

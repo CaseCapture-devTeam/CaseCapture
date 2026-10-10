@@ -23,9 +23,16 @@ export interface MouthProgress {
 
 const EMPTY: MouthProgress = { journey: { system: 'FDI', dentition: 'permanent', teeth: [] }, byFdi: new Map(), finished: [], inProgress: [], planned: [], total: 0 };
 
-export function mouthProgress(body: Pick<CaseRecord, 'widgets'> & Partial<Pick<CaseRecord, 'specialty'>>, journey: Pick<JourneyView, 'stages'>, tree: ToothOptionTree): MouthProgress {
+/** The story with each step named in the language in use. Only the printed `stepText` changes; `stepKey` (how a step is found) stays the stored text's key. */
+function saidJourney(j: ToothJourney, say: (text: string) => string): ToothJourney {
+  return { ...j, teeth: j.teeth.map((x) => (x.steps.length ? { ...x, steps: x.steps.map((s) => ({ ...s, stepText: say(s.stepText) })) } : x)) };
+}
+
+/** `say` (optional) prints the names the app wrote in the language in use, for the tooth story. It changes no state, no key and nothing stored. */
+export function mouthProgress(body: Pick<CaseRecord, 'widgets'> & Partial<Pick<CaseRecord, 'specialty'>>, journey: Pick<JourneyView, 'stages'>, tree: ToothOptionTree, say?: (text: string) => string): MouthProgress {
   try {
-    const j = toothJourney({ widgets: body.widgets, specialty: body.specialty }, journey, tree);
+    const j0 = toothJourney({ widgets: body.widgets, specialty: body.specialty }, journey, tree);
+    const j = say ? saidJourney(j0, say) : j0;
     const of = (state: ToothJourneyEntry['state']) => j.teeth.filter((x) => x.state === state).map((x) => x.fdi);
     const finished = of('done');
     const inProgress = of('now');

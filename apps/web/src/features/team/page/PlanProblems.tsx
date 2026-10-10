@@ -95,14 +95,14 @@ export function PlanProblems({ data, team }: { data: PageData; team?: ChartsCtx 
         </h3>
         <p className="mt-0.5 text-[13px] text-ink-3">{t('cycle.problemsHint')}</p>
       </div>
-      {linked.length > 0 && <ProblemRows rows={linked} words={words} waitingOf={waitingOf} {...buttons} />}
+      {linked.length > 0 && <ProblemRows rows={linked} words={words} waitingOf={waitingOf} say={data.sayDerived} {...buttons} />}
       {other.length > 0 && (
         <div data-other-problems className="flex flex-col gap-1.5">
           <h4 className="text-[12.5px] font-semibold text-ink-3">{t('cycle.otherProblems')}</h4>
           <ul className="flex flex-wrap gap-1.5">
             {other.map((row) => (
               <li key={row.id} data-problem-row={row.id} data-status="no-teeth" className="rounded-full bg-surface-2 px-3 py-1 text-[13px] font-medium text-ink-2">
-                {row.text}
+                {data.sayDerived(row.text)}
               </li>
             ))}
           </ul>

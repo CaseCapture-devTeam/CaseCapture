@@ -67,7 +67,7 @@ export function NextStepStrip({ data, tour = true }: { data: PageData; tour?: bo
           <div className="min-w-0 flex-1 basis-64" aria-live="polite">
             <p className="text-[12.5px] font-semibold text-accent-text">{t('team.page.next.label')}</p>
             <p className="mt-0.5 break-words text-[15px] leading-snug text-ink" data-testid="next-step-text">
-              <Rich text={t('team.page.next.line', { step: bold(next.step.text), stage: next.stage.title })} />
+              <Rich text={t('team.page.next.line', { step: bold(data.say(next.step.text)), stage: next.stage.title })} />
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

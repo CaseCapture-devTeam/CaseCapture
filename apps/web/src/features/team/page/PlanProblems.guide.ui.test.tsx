@@ -156,7 +156,8 @@ describe('a colleague who may edit the charts', () => {
     await open(world);
     await setLanguage('ar');
     await flush(50);
-    click(planIt('Missing'));
+    // the problem's words follow the language in use too (the case was written in English)
+    click(planIt('مفقود'));
     await flush(80);
     chooseBySearch(panel(), 'Implant', 'implant');
     await flush(50);
