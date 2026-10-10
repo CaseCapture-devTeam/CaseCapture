@@ -62,7 +62,7 @@ export interface StageTour {
 }
 
 /**
- * One stage of the journey: its steps (a tap cycles planned, done, skipped when the viewer may tick them), its pictures, and the three things a colleague can
+ * One stage of the journey: its steps (a tap ticks it done, the next takes the tick off, when the viewer may tick them), its pictures, and the three things a colleague can
  * do on it (comment, suggest a change, add a photo). A stage the contributor owns is lit and says so; the others say whose they are.
  */
 export function StageCard({ data, stage, index, mine, tour = {} }: { data: PageData; stage: StageView; index: number; mine: boolean; tour?: StageTour }) {
