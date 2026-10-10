@@ -246,7 +246,7 @@ describe('Track: the menu of every step', () => {
     expect(dialog()!.textContent).toContain('Bond upper');
   });
 
-  it('the tick is still one tap, and the very same element stays at the same place afterwards', async () => {
+  it('the tick is still one tap (done, then not done), and the very same element stays at the same place afterwards', async () => {
     const before = rowsOf();
     const tick = before[1]!.querySelector<HTMLButtonElement>('[data-chip-status]')!;
     await tap(tick);
@@ -255,9 +255,9 @@ describe('Track: the menu of every step', () => {
     expect(after[1]).toBe(before[1]);
     expect(after[1]!.querySelector('[data-chip-status]')).toBe(tick);
     expect(after.map((li) => li.querySelector('[data-chip-menu]'))).toEqual(before.map((li) => li.querySelector('[data-chip-menu]')));
-    // one more tap: skipped, still the same element
+    // one more tap takes the tick off again, still the same element
     await tap(tick);
-    expect(marks()['p:0|bond upper']?.s).toBe('skipped');
+    expect(marks()['p:0|bond upper']).toBeUndefined();
     expect(rowsOf()[1]!.querySelector('[data-chip-status]')).toBe(tick);
   });
 

@@ -134,26 +134,37 @@ describe('the journey screen', () => {
 });
 
 describe('marking a step', () => {
-  it('a tap goes planned -> done (dated today) -> skipped -> planned, and the labels follow', async () => {
+  it('a tap goes not done -> done (dated today) -> not done, with no skipped in between, and the labels follow', async () => {
     await show();
     const first = () => statusBtns('p:0')[0]!;
-    expect(first().getAttribute('aria-label')).toBe('Planned. Tap to mark done · Extractions');
+    expect(first().getAttribute('aria-label')).toBe('Not done yet. Tap to mark done · Extractions');
     expect(store().journey).toBeUndefined();
     const before = Date.now();
     await tap(first());
-    expect(first().getAttribute('aria-label')).toBe('Done. Tap to mark skipped · Extractions');
+    expect(first().getAttribute('aria-label')).toBe('Done. Tap to take the tick off · Extractions');
     expect(first().getAttribute('aria-pressed')).toBe('true');
     const mark = store().journey!.marks!['p:0|extractions']!;
     expect(mark.s).toBe('done');
     expect(mark.at!).toBeGreaterThanOrEqual(before);
     await tap(first());
-    expect(first().getAttribute('aria-label')).toBe('Skipped. Tap to mark planned · Extractions');
+    expect(first().getAttribute('aria-label')).toBe('Not done yet. Tap to mark done · Extractions');
+    expect(first().getAttribute('aria-pressed')).toBe('false');
+    expect(stageEl('p:0').textContent).not.toContain('(skipped)');
+    // back to nothing: the case keeps no journey at all
+    expect(store().journey).toBeUndefined();
+  });
+
+  it('a step an older version left as skipped is still shown struck through and spoken as skipped; one tap makes it not done', async () => {
+    const c = newCase();
+    c.journey = { v: 1, marks: { 'p:0|extractions': { s: 'skipped' } } };
+    await show(c);
+    const first = () => statusBtns('p:0')[0]!;
+    expect(first().getAttribute('aria-label')).toBe('Skipped. Tap to mark not done · Extractions');
     expect(first().getAttribute('aria-pressed')).toBe('mixed');
     expect(stageEl('p:0').textContent).toContain('(skipped)');
-    expect(store().journey!.marks!['p:0|extractions']).toEqual({ s: 'skipped' });
     await tap(first());
-    expect(first().getAttribute('aria-label')).toBe('Planned. Tap to mark done · Extractions');
-    // back to nothing: the case keeps no journey at all
+    expect(first().getAttribute('aria-label')).toBe('Not done yet. Tap to mark done · Extractions');
+    expect(stageEl('p:0').textContent).not.toContain('(skipped)');
     expect(store().journey).toBeUndefined();
   });
 
@@ -175,9 +186,9 @@ describe('marking a step', () => {
     await tap(statusBtns('p:0')[0]);
     expect(events.trackJourneyMark).toHaveBeenCalledTimes(1);
     expect(events.trackJourneyMark.mock.calls[0]![0]).toMatchObject({ specialty: 'ortho' });
-    await tap(statusBtns('p:0')[0]); // skipped: still a mark
-    expect(events.trackJourneyMark).toHaveBeenCalledTimes(2); // the helper itself keeps the once-per-case gate (see caseEvents.journey.test)
-    await tap(statusBtns('p:0')[0]); // planned again: nothing to count
+    await tap(statusBtns('p:0')[0]); // tick taken off: nothing to count
+    expect(events.trackJourneyMark).toHaveBeenCalledTimes(1);
+    await tap(statusBtns('p:0')[0]); // ticked again: counted again (the helper itself keeps the once-per-case gate, see caseEvents.journey.test)
     expect(events.trackJourneyMark).toHaveBeenCalledTimes(2);
   });
 
@@ -528,14 +539,11 @@ describe('finishing the journey', () => {
     expect(store().status).toBe('draft');
     expect(events.trackStatusChanged).not.toHaveBeenCalled();
     expect(events.trackJourneyCompleted).not.toHaveBeenCalled();
-    // done -> skipped: still complete, no question
+    // tick taken off (not complete any more): no question
     await tap(statusBtns('p:2')[0]);
     await settle();
     expect(dialog()).toBeNull();
-    // skipped -> planned (not complete) -> done (complete again): asked again
-    await tap(statusBtns('p:2')[0]);
-    await settle();
-    expect(dialog()).toBeNull();
+    // ticked again (complete again): asked again
     await tap(statusBtns('p:2')[0]);
     await settle();
     expect(dialog()?.textContent).toContain('Mark case completed?');
@@ -570,7 +578,7 @@ describe('Arabic and right-to-left', () => {
     const words = [...host!.querySelectorAll('nav ol.sr-only li')].map((l) => l.textContent);
     expect(words[0]).toBe('المرحلة 1: Initial، جارية');
     expect(host!.querySelector('nav ol[aria-hidden="true"] svg.rtl\\:rotate-180')).not.toBeNull();
-    expect(statusBtns('p:0')[0]!.getAttribute('aria-label')).toBe('مخططة. اضغط لتعليمها منجزة · Extractions');
+    expect(statusBtns('p:0')[0]!.getAttribute('aria-label')).toBe('لم تُنجز بعد. اضغط لتعليمها منجزة · Extractions');
     expect(stageEl('p:0').querySelector<HTMLInputElement>('input[placeholder="أنت (اتركه فارغاً)"]')).not.toBeNull();
     await tap(statusBtns('p:0')[0]);
     expect(stageEl('p:0').querySelector('[role="progressbar"]')!.getAttribute('aria-label')).toBe('1 من خطوتين منجزتين');
