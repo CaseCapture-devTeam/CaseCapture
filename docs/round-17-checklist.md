@@ -69,6 +69,22 @@ only through your Google Drive.
 - The feel on a real tablet: whether the case ever updates while you are in the middle of something. Tell me if it does.
 - The new words, especially the Arabic.
 
+## Added the same day: far fewer uploads of your templates-and-suggestions file
+
+- **What was wrong:** Cloudflare kept warning that the daily limit of storage writes (1,000 on the free plan) was nearly used. I measured
+  it: you alone used about 900 a day. The cause was in our app: every time you used a suggestion, the whole templates-and-suggestions
+  file was sent to our server about a minute later, and each of your other devices then sent its own copy back.
+- **Now:** the file is sent only when there is something **new** (a new word the app learned, a template or tooth-chart option you
+  changed, a new photo-sorting correction). Plain "used again" counts travel at most once every half hour per device, or together with
+  the next real change. In a simulated hour of work on two devices the uploads went from 23 to 4.
+- **What you may notice:** nothing, except that the "most used first" order of suggestions on your OTHER devices catches up within half
+  an hour instead of a minute. No word, template or case is affected, and nothing is lost if the app closes: the counts stay on the
+  device until they go.
+- **What I will do next:** read the real Cloudflare numbers again in two or three days. If they are still high, the next step is to keep
+  that file in the database instead (no limit problem); if they are low, nothing more is needed.
+- **Still yours:** the Cloudflare paid plan (5 USD a month) before launch, as you decided.
+- Also: the Arabic hint under the steps now says "اتركها" instead of "أفلتها" (your choice).
+
 ## Waiting for you
 
 - Rounds 2 to 17 are on the test site waiting for your test. Say "merge" when you are happy.
