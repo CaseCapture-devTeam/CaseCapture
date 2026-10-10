@@ -43,21 +43,58 @@ export function useSharedList(enabled = true): { state: Loaded<SharedCaseSummary
   const store = useTeamStore();
   const [state, setState] = useState<Loaded<SharedCaseSummary[]>>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
-  // The pulse, the network coming back, an accepted invitation or a stored key moves this: the list reloads without going back to "loading".
+  // The pulse, the network coming back, an accepted invitation or a stored key moves this: the list looks again without going back to "loading".
   const nudge = useTeamNudge((s) => s.n);
+  const ask = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (!enabled) return;
-    let live = true;
+    let alive = true;
+    let busy = false;
+    let again = false;
     // Only the first load and an explicit retry show the loading state: a quiet refresh keeps what is on screen until the new list arrives.
-    setState((s) => (s.kind === 'ready' && nudge > 0 && attempt === 0 ? s : { kind: 'loading' }));
-    store.listShared().then(
-      (data) => live && setState({ kind: 'ready', data }),
-      () => live && setState((s) => (s.kind === 'ready' ? s : { kind: 'error' })),
-    );
-    return () => {
-      live = false;
+    setState((s) => (s.kind === 'ready' && attempt === 0 ? s : { kind: 'loading' }));
+    // One look at a time. A nudge that comes while a look runs asks for exactly one more after it, and a look that finished is ALWAYS shown. (Every nudge
+    // used to throw the running look's answer away and start another on top of it: on a slow phone with several nudges in a row the answer never came,
+    // and the page stayed on its grey cards.)
+    const look = async (): Promise<void> => {
+      if (busy) {
+        again = true;
+        return;
+      }
+      busy = true;
+      try {
+        const data = await store.listShared();
+        if (alive) setState({ kind: 'ready', data });
+      } catch {
+        if (alive) setState((s) => (s.kind === 'ready' ? s : { kind: 'error' }));
+      } finally {
+        busy = false;
+        if (alive && again) {
+          again = false;
+          void look();
+        }
+      }
     };
-  }, [store, attempt, nudge, enabled]);
+    ask.current = () => void look();
+    // What this device already knows is shown at once (nothing is asked from the server for it); the look that follows replaces it.
+    void store
+      .knownShared?.()
+      .then((known) => {
+        if (alive && known.length) setState((s) => (s.kind === 'loading' ? { kind: 'ready', data: known } : s));
+      })
+      .catch(() => undefined);
+    void look();
+    return () => {
+      alive = false;
+      ask.current = null;
+    };
+  }, [store, attempt, enabled]);
+  const firstNudge = useRef(nudge);
+  useEffect(() => {
+    if (nudge === firstNudge.current) return;
+    firstNudge.current = nudge;
+    ask.current?.();
+  }, [nudge]);
   return { state, reload: () => setAttempt((n) => n + 1) };
 }
 

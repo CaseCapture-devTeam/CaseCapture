@@ -228,6 +228,8 @@ export class TeamLocked extends Error {
 export interface TeamStore {
   /** The cases other dentists shared with the viewer, and the cases the viewer leads that have a team. */
   listShared(): Promise<SharedCaseSummary[]>;
+  /** The same list as this device last saw it, read from the device only (no network): shown at once while `listShared` looks. A store may leave it out. */
+  knownShared?(): Promise<SharedCaseSummary[]>;
   /** Throws `TeamNotFound`; throws `TeamLocked` when this device has no key for the case. */
   open(id: string): Promise<SharedCase>;
   /** Adds one entry to the VIEWER'S OWN journal (throws when the entry is by someone else). */

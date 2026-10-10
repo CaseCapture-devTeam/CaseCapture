@@ -94,6 +94,22 @@ only through your Google Drive.
 - **Test:** on that PC type www.casecapture.pro → the address bar changes to casecapture.pro → log in → Settings → Data & privacy →
   Connect Google Drive.
 
+## Added the same day: "Shared with me" stuck on grey cards, and the real cause of the Cloudflare alerts
+
+- **"Shared with me" stuck on grey cards (tablet and phone).** The list asked the server, and every time the app nudged it meanwhile (the
+  20-second live check, the team engine, a key arriving) it threw the running answer away and started again on top of it. A PC was fast
+  enough to finish between two nudges; a tablet or phone was not. **Now:** the cards this device showed last time appear at once, one
+  look runs at a time, and a look that finished is always shown.
+- **The real cause of the Cloudflare alerts (a server bug).** Saving the templates-and-suggestions file FAILED on the real database every
+  time a device named the copy it had merged (which is every save after the first): the database refused the way the check was written
+  ("pattern too complex"). Each failed save had already written the file and then deleted it again, and the app tried again every minute
+  on every device. That loop, not normal use, was most of the 900 writes a day. It also means your templates and suggestions were NOT
+  reaching your other devices after the first save. **Now:** the check is written the way the real database accepts.
+  My earlier explanation ("the file is re-sent every minute of work") was only part of the truth: the fix from this afternoon (send only
+  what is new) is still right, but this server bug was the bigger cause.
+- **Test:** phone → Cases → Shared with me: the cards appear at once. Then change a template on the PC and look for it on the tablet
+  after about a minute.
+
 ## Waiting for you
 
 - Rounds 2 to 17 are on the test site waiting for your test. Say "merge" when you are happy.
