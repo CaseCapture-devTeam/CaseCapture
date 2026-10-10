@@ -71,7 +71,7 @@ function fakeServer(initial: Library | null = null) {
 const dbs: string[] = [];
 let n = 0;
 const newDevice = () => `library-news-${++n}`;
-async function useDevice(name: string) {
+async function switchDevice(name: string) {
   stopLibrarySync();
   closeUserDb();
   if (!dbs.includes(name)) dbs.push(name);
@@ -84,7 +84,7 @@ async function flush(ms = 60) {
   while (performance.now() < end) await new Promise<void>((r) => setImmediate(r));
 }
 async function startDevice(name: string) {
-  await useDevice(name);
+  await switchDevice(name);
   startLibrarySync(name);
   await flush();
 }
@@ -128,7 +128,7 @@ describe('usage numbers alone are not sent', () => {
   it('ten minutes of repeat chip use: no save; then a NEW learned value: exactly one save about a minute later', async () => {
     const server = fakeServer();
     const me = newDevice();
-    await useDevice(me);
+    await switchDevice(me);
     await db.templates.put(tpl('ortho'));
     await db.learned.bulkPut([lrn('Crowding'), lrn('Spacing')]);
     startLibrarySync(me);
@@ -158,7 +158,7 @@ describe('usage numbers alone are not sent', () => {
   it('a usage-only change waits for the 30 minutes since the last save: no save before, exactly one after, and none after that by itself', async () => {
     const server = fakeServer();
     const me = newDevice();
-    await useDevice(me);
+    await switchDevice(me);
     await db.learned.put(lrn('Crowding'));
     startLibrarySync(me);
     await vi.waitFor(() => expect(server.puts).toBe(1));
@@ -182,7 +182,7 @@ describe('usage numbers alone are not sent', () => {
   it('a waiting usage change goes along with the next file that has news, whatever starts it', async () => {
     const server = fakeServer();
     const me = newDevice();
-    await useDevice(me);
+    await switchDevice(me);
     await db.learned.put(lrn('Crowding'));
     startLibrarySync(me);
     await vi.waitFor(() => expect(server.puts).toBe(1));
@@ -203,7 +203,7 @@ describe('usage numbers alone are not sent', () => {
   it('the waiting change needs one timer, not many: a minute of learning notes over a long wait sets one lazy save', async () => {
     const server = fakeServer();
     const me = newDevice();
-    await useDevice(me);
+    await switchDevice(me);
     await db.learned.put(lrn('Crowding'));
     startLibrarySync(me);
     await vi.waitFor(() => expect(server.puts).toBe(1));
@@ -224,7 +224,7 @@ describe('the tab going hidden', () => {
   it('news goes at once; usage numbers only when 30 minutes have passed', async () => {
     const server = fakeServer();
     const me = newDevice();
-    await useDevice(me);
+    await switchDevice(me);
     await db.learned.put(lrn('Crowding'));
     startLibrarySync(me);
     await vi.waitFor(() => expect(server.puts).toBe(1));
@@ -259,7 +259,7 @@ describe('start', () => {
     const lib = file({ learned: [lrn('Crowding')] });
     const server = fakeServer(lib);
     const me = newDevice();
-    await useDevice(me);
+    await switchDevice(me);
     await kvSet(STATE_KEY, await notesFor(lib)); // saved 5 minutes ago
     await db.learned.put(lrn('Crowding', { count: 9 }));
     startLibrarySync(me);
@@ -277,7 +277,7 @@ describe('start', () => {
     const lib = file({ learned: [lrn('Crowding')] });
     const server = fakeServer(lib);
     const me = newDevice();
-    await useDevice(me);
+    await switchDevice(me);
     await kvSet(STATE_KEY, { sha: hex(1), sentHash: await hashLibrary(lib) });
     await db.learned.put(lrn('Crowding', { count: 9 }));
     startLibrarySync(me);
@@ -295,7 +295,7 @@ describe('start', () => {
     const lib = file({ learned: [lrn('Crowding')] });
     const server = fakeServer(lib);
     const me = newDevice();
-    await useDevice(me);
+    await switchDevice(me);
     await kvSet(STATE_KEY, { sha: hex(1), sentHash: await hashLibrary(lib) });
     await db.learned.put(lrn('Crowding'));
     startLibrarySync(me);
@@ -308,7 +308,7 @@ describe('start', () => {
     const lib = file({ learned: [lrn('Crowding')] });
     const server = fakeServer(lib);
     const me = newDevice();
-    await useDevice(me);
+    await switchDevice(me);
     await db.learned.put(lrn('Crowding', { count: 9 }));
     startLibrarySync(me);
     await flush();
@@ -323,7 +323,7 @@ describe('two devices on one server', () => {
     const B = newDevice();
 
     // A seeds the account
-    await useDevice(A);
+    await switchDevice(A);
     await db.templates.put(tpl('ortho'));
     await db.learned.bulkPut([lrn('Crowding'), lrn('Spacing')]);
     await db.pairs.put(prs('Crowding', 'Spacing', 3));
@@ -382,7 +382,7 @@ describe('two devices on one server', () => {
     const server = fakeServer(lib);
     server.ver = 4; // the file is a newer one than this device has merged
     const me = newDevice();
-    await useDevice(me);
+    await switchDevice(me);
     await kvSet(STATE_KEY, { sha: hex(1), sentHash: 'old', newsHash: 'old', putAt: Date.now() - 2 * MIN });
     await db.learned.bulkPut([lrn('Crowding'), lrn('Spacing')]);
     await db.pairs.put(prs('Crowding', 'Spacing', 9)); // ours is higher: kept after the merge
@@ -401,7 +401,7 @@ describe('two devices on one server', () => {
     const lib = file({ corrections: [cor()] });
     const server = fakeServer(lib);
     const me = newDevice();
-    await useDevice(me);
+    await switchDevice(me);
     await kvSet(STATE_KEY, await notesFor(lib));
     await db.corrections.add(cor({ id: undefined }));
     startLibrarySync(me);
@@ -420,7 +420,7 @@ describe('another device saved in between (412)', () => {
     const lib = file({ learned: [lrn('Crowding')] });
     const server = fakeServer(lib);
     const me = newDevice();
-    await useDevice(me);
+    await switchDevice(me);
     await kvSet(STATE_KEY, await notesFor(lib));
     await db.learned.put(lrn('Crowding'));
     startLibrarySync(me);
@@ -443,7 +443,7 @@ describe('another device saved in between (412)', () => {
     const lib = file({ learned: [lrn('Crowding')] });
     const server = fakeServer(lib);
     const me = newDevice();
-    await useDevice(me);
+    await switchDevice(me);
     await kvSet(STATE_KEY, await notesFor(lib));
     await db.learned.put(lrn('Crowding', { count: 9 }));
     startLibrarySync(me);
