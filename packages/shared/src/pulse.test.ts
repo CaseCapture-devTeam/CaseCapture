@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PULSE_DEFAULT_MS, PULSE_IDLE_AFTER_MS, PULSE_IDLE_MS, PULSE_MAX_MS, PULSE_MIN_MS, pulseIntervalMs, pulseResponseSchema } from './pulse.js';
+import { PULSE_DEFAULT_MS, driveBeatResponseSchema,PULSE_IDLE_AFTER_MS, PULSE_IDLE_MS, PULSE_MAX_MS, PULSE_MIN_MS, pulseIntervalMs, pulseResponseSchema } from './pulse.js';
 import { rulesSettingsPutSchema, rulesSettingsSchema } from './settings.js';
 
 const GOOD = {
@@ -24,6 +24,21 @@ describe('the pulse', () => {
     expect(pulseResponseSchema.safeParse({ ...GOOD, casesElsewhere: -1 }).success).toBe(false);
     expect(pulseResponseSchema.safeParse({ ...GOOD, bell: '' }).success).toBe(false);
     expect(pulseResponseSchema.safeParse({ ...GOOD, support: { unread: 1, enabled: true } }).success).toBe(false);
+  });
+
+  it('reads the answer with and without the Drive beat time (an older server has none)', () => {
+    const withDrive = pulseResponseSchema.safeParse({ ...GOOD, drive: '1790000000123' });
+    expect(withDrive.success && withDrive.data.drive).toBe('1790000000123');
+    const without = pulseResponseSchema.safeParse(GOOD);
+    expect(without.success && without.data.drive).toBeUndefined();
+    expect(pulseResponseSchema.safeParse({ ...GOOD, drive: '0' }).success).toBe(true);
+    expect(pulseResponseSchema.safeParse({ ...GOOD, drive: '' }).success).toBe(false);
+  });
+
+  it('the beat answer is a time and nothing else', () => {
+    expect(driveBeatResponseSchema.safeParse({ at: 1790000000123 }).success).toBe(true);
+    expect(driveBeatResponseSchema.safeParse({ at: -1 }).success).toBe(false);
+    expect(driveBeatResponseSchema.safeParse({}).success).toBe(false);
   });
 
   it('forces the owner\'s interval into the allowed range', () => {

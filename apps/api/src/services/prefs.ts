@@ -18,6 +18,12 @@ export const LOGO_KEY = 'logo';
 /** Same for the synced library file (templates + learned vocabulary): server-internal, written only by PUT /v1/me/library. */
 export const LIBRARY_KEY = 'library';
 
+/**
+ * Server-internal too: "this account's Google Drive changed at <time>" (POST /v1/me/drive-beat). The row's TIME is the whole message; its value is a fixed
+ * placeholder. It is not a preference: the synced preferences never include it and it does not move the `prefs` fingerprint of the pulse (it has its own, `drive`).
+ */
+export const DRIVE_BEAT_KEY = 'drive_beat';
+
 export const clampAgo = (agoMs: number | undefined): number => Math.min(Math.max(agoMs ?? 0, 0), PREF_CHANGE_AGE_MAX_MS);
 
 interface PrefRow {
@@ -76,7 +82,7 @@ function answerFrom(rows: PrefRow[], now: number): PrefsAnswer {
 
 /** GET: every preference of this dentist. One database call. */
 export async function readPrefs(db: Db, userId: string, now: number): Promise<PrefsAnswer> {
-  const rows = (await db.all(sql`select key, value, updated_at from user_prefs where user_id = ${userId}`)) as unknown as PrefRow[];
+  const rows = (await db.all(sql`select key, value, updated_at from user_prefs where user_id = ${userId} and key <> ${DRIVE_BEAT_KEY}`)) as unknown as PrefRow[];
   return answerFrom(
     rows.map((r) => ({ ...r })),
     now,
@@ -219,6 +225,22 @@ export async function readLibrary(db: Db, storage: FileStorage, userId: string):
   const meta = await readFileRow(db, userId, LIBRARY_KEY);
   const bytes = meta ? await storage.get(meta.storageKey) : null;
   return meta && bytes ? { bytes, sha256: meta.sha256 } : null;
+}
+
+// ---------------------------------------------------------------- Google Drive beat
+
+/**
+ * A device sent something to the dentist's own Google Drive: remember WHEN, on the server's clock, and nothing else (no case, no count, no name). The
+ * other devices see the time move in the pulse and look at Drive soon. One database call (the write and the read-back are one batch); the answer is the
+ * stored time, which is also what the pulse will say.
+ */
+export async function recordDriveBeat(db: Db, userId: string, now: number): Promise<number> {
+  const raw = (await db.batch([
+    upsert(db, userId, DRIVE_BEAT_KEY, '0', now),
+    db.all(sql`select updated_at from user_prefs where user_id = ${userId} and key = ${DRIVE_BEAT_KEY}`) as unknown as BatchItem<'sqlite'>,
+  ])) as unknown as unknown[];
+  const row = rowsOfBatchEntry(raw[1])[0] as { updated_at: number } | undefined;
+  return row?.updated_at ?? now;
 }
 
 // ---------------------------------------------------------------- Google Drive hint

@@ -8,7 +8,7 @@ import { getDummyHash, verifyPassword } from '../lib/password.js';
 import { parseJsonBody } from '../lib/validate.js';
 import { createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';
 import { readImageSize } from '../services/files.js';
-import { checkLogo, deleteLogo, putLibrary, putLogo, readLibrary, readLogo, readPrefs, setDriveHint, writePrefs } from '../services/prefs.js';
+import { checkLogo, deleteLogo, putLibrary, putLogo, readLibrary, readLogo, readPrefs, recordDriveBeat, setDriveHint, writePrefs } from '../services/prefs.js';
 import { getPulse } from '../services/pulse.js';
 import { findUserById, toUserDto, updateProfile } from '../services/users.js';
 
@@ -22,6 +22,7 @@ export function createMeRoutes(deps: AppDeps): Hono {
   const logoLimiter = createRateLimiter({ windowMs: 60_000, max: 6 });
   const driveLimiter = createRateLimiter({ windowMs: 60_000, max: 10 });
   const pulseLimiter = createRateLimiter({ windowMs: 60_000, max: 10 });
+  const driveBeatLimiter = createRateLimiter({ windowMs: 60_000, max: 12 });
   const libraryWriteLimiter = createRateLimiter({ windowMs: 60_000, max: 6 });
   const libraryReadLimiter = createRateLimiter({ windowMs: 60_000, max: 30 });
   const passwordCheckLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 5 });
@@ -38,6 +39,13 @@ export function createMeRoutes(deps: AppDeps): Hono {
   app.get('/me/pulse', rateLimitMiddleware(pulseLimiter, now, byUser('pulse')), async (c) => {
     c.header('Cache-Control', 'private, no-store');
     return c.json(await getPulse(db, getAuth(c).userId, now(), deps.config.BUILD_ID));
+  });
+
+  // "My Google Drive changed": an empty request (the body is never read). The server keeps the time and nothing else (no case, no count); the dentist's other
+  // devices see it in the pulse and look at their Drive soon. Answers the server's clock so the sender can tell its own beat from another device's. One database call.
+  app.post('/me/drive-beat', rateLimitMiddleware(driveBeatLimiter, now, byUser('drive-beat')), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json({ at: await recordDriveBeat(db, getAuth(c).userId, now()) });
   });
 
   // "Is this my current password?" before the app makes the account lock of team cases (it is locked with that password). The same check as the login, 5 tries

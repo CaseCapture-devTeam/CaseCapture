@@ -4,6 +4,7 @@ import type { Db } from '../db/client.js';
 import { selectBatch } from '../db/atomic.js';
 import { supportSummaryFrom, supportSummaryQueries } from './support.js';
 import { subscriptionsFingerprintSql } from './subscriptions.js';
+import { DRIVE_BEAT_KEY } from './prefs.js';
 
 /**
  * The pulse (GET /v1/me/pulse): a handful of short fingerprints that tell an open app WHICH part of the account changed, so it refreshes only that part.
@@ -24,11 +25,14 @@ const fp = (rows: readonly Row[] | undefined): string => {
 };
 
 /**
- * `prefs`: every row of `user_prefs` of the account. That is the synced preferences AND the two server-internal rows (the clinic logo and the
- * library file), so a logo or library change moves it as well.
+ * `prefs`: every row of `user_prefs` of the account except the Drive beat. That is the synced preferences AND the two server-internal rows (the clinic logo and the
+ * library file), so a logo or library change moves it as well. The beat has its own part (`drive`): a beat after every upload would otherwise make every device pull its preferences again.
  */
 const prefsQuery = (userId: string) =>
-  sql`select count(*) || ':' || coalesce(max(updated_at), 0) || ':' || coalesce(sum(updated_at), 0) as fp from user_prefs where user_id = ${userId}`;
+  sql`select count(*) || ':' || coalesce(max(updated_at), 0) || ':' || coalesce(sum(updated_at), 0) as fp from user_prefs where user_id = ${userId} and key <> ${DRIVE_BEAT_KEY}`;
+
+/** `drive`: when a device last said "my Google Drive changed" (the server's clock; 0 when never). A time only. */
+const driveQuery = (userId: string) => sql`select coalesce(max(updated_at), 0) as fp from user_prefs where user_id = ${userId} and key = ${DRIVE_BEAT_KEY}`;
 
 /**
  * `profile`: what the app shows about the account. Every write path (profile answers, Google Drive hint, e-mail verification, password, staff
@@ -75,8 +79,9 @@ const casesQuery = (userId: string) => sql`select count(*) as n from case_finger
  * (a team case expires 180 days after its last activity); every other part depends on stored data only.
  */
 export async function getPulse(db: Db, userId: string, now: number, build: string): Promise<PulseResponse> {
-  const [prefs, profile, licence, bell, settingsRows, threadRows, cases, team] = await selectBatch(db, [
+  const [prefs, drive, profile, licence, bell, settingsRows, threadRows, cases, team] = await selectBatch(db, [
     prefsQuery(userId),
+    driveQuery(userId),
     profileQuery(userId),
     licenceQuery(userId),
     bellQuery(userId),
@@ -87,6 +92,7 @@ export async function getPulse(db: Db, userId: string, now: number, build: strin
   return {
     build,
     prefs: fp(prefs),
+    drive: fp(drive),
     profile: fp(profile),
     licence: fp(licence),
     bell: fp(bell),

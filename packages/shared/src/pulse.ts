@@ -33,6 +33,11 @@ export const pulseResponseSchema = z.object({
   bell: fingerprint,
   /** Changes when a team case the account leads or belongs to changes (count : latest change : revisions + entries : device boxes). Missing on an older server. */
   team: fingerprint.optional(),
+  /**
+   * When a device last told the server "my Google Drive changed" (the server's clock, in ms, as text; '0' when there never was one). A time and nothing else:
+   * no case, no count. Another device that sees it move looks at the dentist's Drive soon instead of waiting for its half-hour look. Missing on an older server.
+   */
+  drive: fingerprint.optional(),
   /** The same three facts as GET /v1/support/summary. */
   support: z.object({ unread: count, enabled: z.boolean(), whatsapp: z.string().nullable() }),
   /** How many (not deleted) cases of this account were counted on any device: the app shows "N cases on your other devices" from it. A number, never a case. */
@@ -45,3 +50,7 @@ export function pulseIntervalMs(configured: number | null | undefined): number {
   if (typeof configured !== 'number' || !Number.isFinite(configured)) return PULSE_DEFAULT_MS;
   return Math.min(PULSE_MAX_MS, Math.max(PULSE_MIN_MS, Math.round(configured)));
 }
+
+/** Answer of POST /v1/me/drive-beat (an empty request): the server's own clock in ms, which is also what the pulse's `drive` will say. A device remembers it so it does not react to its own beat. */
+export const driveBeatResponseSchema = z.object({ at: z.number().int().min(0) });
+export type DriveBeatResponse = z.infer<typeof driveBeatResponseSchema>;

@@ -35,6 +35,18 @@ describe('what the live endpoints cost, in Cloudflare D1 calls', () => {
     await ctx.db.insert(caseFingerprints).values({ userId: u.id, caseUuid: randomUUID() });
     await api(ctx, u.token, '/v1/support/messages', { body: { body: 'Hello', clientId: randomUUID() } });
     await submitPlanRequest(ctx, u.token, 'monthly');
+    await api(ctx, u.token, '/v1/me/drive-beat', { method: 'POST' });
+    ctx.advance(61_000);
+    expect(await calls(() => api(ctx, u.token, '/v1/me/pulse'))).toEqual({ calls: 1, status: 200 });
+  });
+
+  it('POST /v1/me/drive-beat is exactly 1 call, the first time and the next (the write and the read-back are one batch)', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true, d1Meter: meter });
+    const u = await makeUser(ctx, 'user');
+    expect(await calls(() => api(ctx, u.token, '/v1/me/drive-beat', { method: 'POST' }))).toEqual({ calls: 1, status: 200 });
+    ctx.advance(1000);
+    expect(await calls(() => api(ctx, u.token, '/v1/me/drive-beat', { method: 'POST' }))).toEqual({ calls: 1, status: 200 });
+    // and the pulse that carries its time is still one call
     ctx.advance(61_000);
     expect(await calls(() => api(ctx, u.token, '/v1/me/pulse'))).toEqual({ calls: 1, status: 200 });
   });
