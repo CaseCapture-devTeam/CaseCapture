@@ -2,8 +2,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { nudgeTeam } from './cache';
-import type { SharedCaseSummary, TeamStore } from './store';
-import { setTeamStore, useSharedList } from './useTeam';
+import { SampleTeamStore, type SharedCase, type SharedCaseSummary, type TeamStore } from './store';
+import { setTeamStore, useSharedCase, useSharedList } from './useTeam';
 
 /**
  * The list of shared cases on a slow device. A look at the server can take long there (every case that changed is read and opened), and while it runs the
@@ -138,5 +138,55 @@ describe('useSharedList: a slow look and nudges in a row', () => {
     renderHook(() => useSharedList(false));
     await new Promise((r) => setTimeout(r, 30));
     expect(s.calls()).toBe(0);
+  });
+});
+
+describe('useSharedCase: opening a case on a slow device', () => {
+  /** A real sample case behind a store whose `open` finishes only when the test says so. */
+  async function slowCase() {
+    const base = new SampleTeamStore({ userId: 'local', name: 'Dr. You' });
+    const id = (await base.listShared())[0]!.id;
+    const real = await base.open(id);
+    const waiting: Array<(c: SharedCase) => void> = [];
+    let calls = 0;
+    const store = new Proxy(base, {
+      get: (target, prop, receiver) =>
+        prop === 'open'
+          ? () => {
+              calls++;
+              return new Promise<SharedCase>((resolve) => waiting.push(resolve));
+            }
+          : (Reflect.get(target, prop, receiver) as unknown),
+    }) as unknown as TeamStore;
+    return { store, id, real, calls: () => calls, finish: (c: SharedCase) => waiting.shift()?.(c), running: () => waiting.length };
+  }
+
+  it('shows the case when its load finishes, however many nudges came while it ran (opening a case causes nudges itself)', async () => {
+    const s = await slowCase();
+    setTeamStore(s.store);
+    const { result } = renderHook(() => useSharedCase(s.id));
+    await waitFor(() => expect(s.calls()).toBe(1));
+    expect(result.current.state.kind).toBe('loading');
+    for (let i = 0; i < 4; i++) await act(async () => nudgeTeam());
+    expect(s.calls()).toBe(1); // no second load on top of the first
+    await act(async () => s.finish(s.real));
+    await waitFor(() => expect(result.current.state.kind).toBe('ready'));
+    expect(result.current.view).not.toBeNull();
+  });
+
+  it('then looks exactly once more for what the nudges announced, keeping the case on screen meanwhile', async () => {
+    const s = await slowCase();
+    setTeamStore(s.store);
+    const { result } = renderHook(() => useSharedCase(s.id));
+    await waitFor(() => expect(s.calls()).toBe(1));
+    for (let i = 0; i < 4; i++) await act(async () => nudgeTeam());
+    await act(async () => s.finish(s.real));
+    await waitFor(() => expect(s.calls()).toBe(2));
+    expect(result.current.state.kind).toBe('ready'); // never back to the empty loading frame
+    await act(async () => s.finish(s.real));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(s.calls()).toBe(2);
+    expect(s.running()).toBe(0);
+    expect(result.current.state.kind).toBe('ready');
   });
 });
