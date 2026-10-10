@@ -1,0 +1,74 @@
+# Round 17: your devices stay in step
+
+On the **test site** (casecapture.pro). Nothing is on `main`. Built on 2026-10-10 after your two screenshots (PC up to date, tablet an hour
+behind) and your three pop-up choices. No database change. Use made-up cases.
+
+## What was wrong
+
+Your cases travel between your devices through **your own Google Drive**. Three rules in the app caused what you saw:
+
+| Rule before | What it did to you |
+|---|---|
+| An open app looked at Drive when it started, then only about every 30 minutes | A tablet left open could be half an hour behind |
+| A case open on the screen was never replaced | Even after the tablet found the newer copy, it kept the old one until you closed the case |
+| The only notice was one line in Settings | Nothing in the case told you a newer version was waiting |
+| A device that could not send a case because of an unreadable picture also stopped its quick looks | A sending problem delayed receiving (your tablet had that picture problem in round 9) |
+
+## What happens now
+
+| | Now |
+|---|---|
+| **The other devices hear at once** | When a device finishes saving to Drive it tells our server only "my Drive changed". Your other open devices hear it within about 20 seconds and fetch from Drive |
+| **An open case catches up by itself** | When it is safe: this device has nothing of its own waiting for that case, you are not typing, no pop-up is open, and you have not touched the screen for a second or two. It stays on the same page and place, and says **"Updated from your other device"** |
+| **It tells you** | If it cannot update by itself, a bar inside the case says **"A newer version of this case is on your other device · Update now"**. The cloud icon says "Update waiting" |
+| **Both devices changed the same case** | It never overwrites silently. The bar says so; **Update now** takes the other device's version and keeps what you changed here as an older version of the case. **Later** hides the bar for now |
+| **Opening a case** | Opening a case looks at Drive right then, so a case that is behind catches up within seconds |
+| **A picture problem on one device** | It no longer delays receiving cases from your other devices |
+
+## What our server learns (privacy)
+
+Only one thing: **the time** at which one of your devices changed your Drive. No patient, no case, no count, no name. The cases still travel
+only through your Google Drive.
+
+## Good to know
+
+- A device hears the signal only while the app is **open and on the screen**. A phone in your pocket catches up when you bring the app
+  back to the front.
+- After an open case is updated from another device, **Undo** starts fresh for that case (an old Undo would bring the old version back).
+- The setting "Keep my devices in step: Faster" is still there, but is rarely needed now.
+- If the internet is off, nothing is lost: the half-hour look and the look when you open a case are still there.
+
+## Test (two devices, the same account, Google Drive connected on both)
+
+1. Open the same case on the **PC** and on the **tablet**. Leave the tablet on the Track page, hands off.
+2. On the PC, add a step (or move one). Wait about half a minute.
+3. Look at the tablet: the step appears by itself, with "Updated from your other device".
+4. Now keep the tablet busy: tap into a text box on the tablet and leave the keyboard open. Change the case on the PC again. Close the
+   keyboard on the tablet: after a moment the bar appears, or the case updates by itself.
+5. Both at once: change the case on the tablet and, within a few seconds, on the PC too. One of them shows the bar that says the case
+   was also changed on your other device. Tap **Update now**.
+6. On the tablet: Settings → Data & privacy → the Google Drive card. If it says anything about pictures that cannot be read, or cases
+   waiting, send me a screenshot.
+
+## How I checked
+
+- **The signal, with two real browsers on my local copy** signed in to the same account: one sent "my Drive changed" three times in a
+  burst (it went out as one message); the other heard it after 10.8 seconds and asked for a look at Drive; the sender did not react to
+  its own message.
+- **An open case reloading in place** in a real browser, PC and tablet size: the new step appeared, the page and the scroll position
+  stayed, Undo was cleared, and nothing was marked as changed on this device.
+- **The bar**, both wordings, at PC, tablet and phone size, English and Arabic: it does not cover the top bar or the bottom bar and the
+  page does not scroll sideways. Pictures: `docs/round-17-preview/`.
+- **Tests**: the rules for an open case (safe, busy, changed on both devices, "Update now"), the signal, and the picture-problem case run
+  against a stand-in for Google Drive. All suites passed (see my message for the numbers).
+
+## Not checked (yours)
+
+- **The real Google Drive leg on real devices.** My local copy cannot sign in to your Google, so the full chain "PC saves → Drive → signal
+  → tablet fetches → case updates" was proven only in pieces. Your test above is the real proof.
+- The feel on a real tablet: whether the case ever updates while you are in the middle of something. Tell me if it does.
+- The new words, especially the Arabic.
+
+## Waiting for you
+
+- Rounds 2 to 17 are on the test site waiting for your test. Say "merge" when you are happy.
