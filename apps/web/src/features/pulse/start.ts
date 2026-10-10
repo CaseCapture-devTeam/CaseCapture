@@ -4,6 +4,7 @@ import { useAppConfig } from '@/features/appconfig/store';
 import { isApiError } from '@/features/auth/api';
 import { useSession } from '@/features/auth/session';
 import { useBilling } from '@/features/billing/store';
+import { onPulseDrive } from '@/features/drive/beat';
 import { pullLibraryNow } from '@/features/library/sync';
 import { pullNow as pullPrefsNow } from '@/features/prefs/sync';
 import { onTeamPulse } from '@/features/team/lifecycle';
@@ -88,6 +89,8 @@ export function startPulse(userId: string): () => void {
     usePulse.setState({ last: p, casesElsewhere: p.casesElsewhere, at: now() });
     const before = prev;
     prev = p;
+    // The beat from the dentist's other device ("my Drive changed"): the first answer of a session only records it, later a new time asks for a quiet look.
+    quiet('the Drive beat', () => onPulseDrive(p.drive, !before));
     if (!before) return;
     if (before.prefs !== p.prefs) {
       // Preferences, the clinic logo or the library file changed on another device (or this one: a harmless extra look, never a loop).

@@ -9,6 +9,8 @@ import { confirmDialog, toast } from '@/ui/overlays';
 import { driveAuth, type ConnectIntent } from './auth';
 import { clearDriveHint, reportDriveHint, reportDriveHintOnce } from './account';
 import { recordMirror } from './offer';
+import { resetBeat, setDriveLook, tellDriveChanged } from './beat';
+import { isRightMoment, readMoment, watchActivity } from './moment';
 import { KV, createKvIdCache, prepareAccount } from './bookkeeping';
 import { driveAvailableNow } from './available';
 import { createDriveEngine, type DriveEngine, type EngineStatus, type RestoreSummary } from './engine';
@@ -42,6 +44,9 @@ let current: Running | null = null;
 
 const set = useDrive.setState;
 
+/** Opening a case looks at Drive again unless that was done less than this long ago. */
+export const OPEN_LOOK_MIN_MS = 20_000;
+
 function fromEngine(s: EngineStatus) {
   set({
     status: s.phase,
@@ -54,6 +59,8 @@ function fromEngine(s: EngineStatus) {
     lastRestoreAt: s.lastRestoreAt,
     restoreOffer: s.restoreOffer,
     restoreHeld: s.restoreHeld,
+    restoreHeldIds: s.restoreHeldIds,
+    restoreHeldConflict: s.restoreHeldConflict,
     restoreUnreadable: s.restoreUnreadable,
   });
 }
@@ -108,10 +115,112 @@ async function askToRestore(count: number): Promise<void> {
   }
 }
 
+/* ------------------------------ an open case catches up ------------------------------ */
+
+/** Cases the dentist said "Update now" for, while that update runs: the open case may be replaced whatever the moment. */
+const forced = new Set<string>();
+/** Open cases replaced since the last "N cases arrived" notice: they have their own notice ("Updated from your other device"), so they are not counted twice. */
+let replacedOpenSinceDone = 0;
+
+const editorSaving = (): boolean => {
+  const save = useEditor.getState().save;
+  return save === 'saving' || save === 'error';
+};
+
+/** Is it a good moment to swap the open editor for a newer copy (see `moment.ts`)? */
+const momentIsRight = (): boolean => isRightMoment(readMoment(editorSaving()));
+
+/**
+ * May the open case `caseId` be replaced now? Yes after "Update now"; otherwise only a case with no changes of its own waiting here (`'newer'`) and
+ * only at a good moment. A case changed on both devices (`'conflict'`) is never replaced by itself while it is open.
+ */
+function mayReplaceOpen(caseId: string, kind: 'newer' | 'conflict'): boolean {
+  if (forced.has(caseId)) return true;
+  return kind === 'newer' && useEditor.getState().c?.id === caseId && momentIsRight();
+}
+
+/** The newer copy was just written for the open case: load it into the editor and say so. */
+function onOpenReplaced(caseId: string): void {
+  replacedOpenSinceDone++;
+  void useEditor
+    .getState()
+    .reloadFromDb(caseId)
+    .then((loaded) => {
+      if (loaded) toast(i18n.t('drive.restore.updatedFromOther'), { tone: 'ok' });
+    })
+    .catch((e: unknown) => console.warn('The open case could not be reloaded', e));
+}
+
+/**
+ * "Update now" on the open case a newer copy is waiting for: what is typed is saved first, then the other device's copy comes in and is loaded.
+ * If this device also changed the case, the existing conflict path keeps this device's copy as a saved version. Resolves with whether it came in.
+ */
+export async function updateOpenCaseNow(caseId: string): Promise<boolean> {
+  const engine = current?.engine;
+  if (!engine) return false;
+  forced.add(caseId);
+  try {
+    await useEditor.getState().flush();
+    // A pass that is already running may be past its look: ask again (a few times at most, like "Sync now").
+    for (let i = 0; i < 3 && engine.heldCases().includes(caseId) && current?.engine === engine; i++) await engine.checkRestore();
+  } finally {
+    forced.delete(caseId);
+  }
+  const done = !engine.heldCases().includes(caseId);
+  if (!done) toast(i18n.t('drive.restore.updateFailed'), { tone: 'error' });
+  return done;
+}
+
+/** A newer copy that waits for a good moment is tried again about every second (the check is local); the look at Drive itself is rarer and backs off. */
+const HELD_TICK_MS = 1_000;
+const HELD_RETRY_MS = 8_000;
+const HELD_RETRY_MAX_MS = 120_000;
+
+/**
+ * While a newer copy waits for the OPEN case (safe case only: a case changed on both devices waits for the dentist's "Update now"), watch for the moment to
+ * turn right and then look at Drive once; that look brings it in. Runs only while there is such a case, and stops with the editor or the engine.
+ */
+function watchHeldOpenCase(r: Running): () => void {
+  let tick: ReturnType<typeof setInterval> | null = null;
+  let lastTry = 0;
+  let tries = 0;
+  const waitingCase = (): boolean => {
+    const id = useEditor.getState().c?.id;
+    const d = useDrive.getState();
+    return !!id && d.restoreHeldIds.includes(id) && !d.restoreHeldConflict.includes(id);
+  };
+  const stopTick = () => {
+    if (tick !== null) clearInterval(tick);
+    tick = null;
+    tries = 0;
+  };
+  const onTick = () => {
+    if (current !== r || !r.engine || !waitingCase()) return stopTick();
+    if (!momentIsRight()) return;
+    const wait = Math.min(HELD_RETRY_MAX_MS, HELD_RETRY_MS * 2 ** Math.min(tries, 4));
+    if (Date.now() - lastTry < wait) return;
+    lastTry = Date.now();
+    tries++;
+    r.engine.lookNow();
+  };
+  const sync = () => {
+    if (waitingCase()) tick ??= setInterval(onTick, HELD_TICK_MS);
+    else if (tick !== null) stopTick();
+  };
+  const offs = [useDrive.subscribe(sync), useEditor.subscribe(sync)];
+  sync();
+  return () => {
+    offs.forEach((off) => off());
+    stopTick();
+  };
+}
+
 function onRestoreDone(s: RestoreSummary) {
   if (s.manual) manualSummary = s;
   if (s.libraryChanged) reloadLibraryStores();
-  if (s.restored > 0 && !syncingByHand) toast(i18n.t('drive.restore.arrived', { count: s.restored }), { tone: 'ok' });
+  const arrived = Math.max(0, s.restored - replacedOpenSinceDone);
+  replacedOpenSinceDone = 0;
+  if (arrived > 0 && !syncingByHand) toast(i18n.t('drive.restore.arrived', { count: arrived }), { tone: 'ok' });
   if (s.offered !== null) void askToRestore(s.offered);
   // Full-size pictures are fetched slowly in the background, for a few recent cases (bounded; the editor fetches what it opens).
   if (s.offered === null && (s.restored > 0 || !backgroundStarted)) {
@@ -129,6 +238,7 @@ function currentSyncMode(): DriveSyncMode {
 function stopEngine(r: Running) {
   setFullPhotoSource(null);
   setExportSource(null);
+  setDriveLook(null);
   r.engine?.stop();
   r.abort?.abort();
   r.engine = null;
@@ -171,9 +281,14 @@ function startEngine(r: Running) {
     restore: {
       // A case open in the editor is never replaced under the dentist's hands: it waits until the editor is closed.
       isOpen: (caseId) => useEditor.getState().c?.id === caseId,
+      // ...unless it is safe: nothing of its own waiting here and a calm moment, or the dentist said "Update now" (see `mayReplaceOpen`).
+      mayReplaceOpen,
+      onOpenReplaced,
       labels: () => ({ fromOtherDevice: i18n.t('drive.restore.versionOther'), replacedHere: i18n.t('drive.restore.versionHere') }),
       onDone: onRestoreDone,
     },
+    // The other devices are told (by a time only) when this one has put something into Drive.
+    onSent: tellDriveChanged,
     // One pass at a time across all open tabs of this dentist. An automatic pass steps aside when another tab is busy; a pass the
     // dentist asked for (the button, "Restore them") waits for that tab to finish instead of silently doing nothing.
     withLock: locks
@@ -182,6 +297,9 @@ function startEngine(r: Running) {
       : undefined,
   });
   set({ status: 'idle' });
+  const engine = r.engine;
+  // The pulse (another device sent something) asks for a quiet look through this.
+  setDriveLook((opts) => engine.lookNow(opts));
   r.engine.start();
   if (pendingConfirmedRestore) {
     pendingConfirmedRestore = false;
@@ -242,6 +360,11 @@ export function startDrive(userId: string): void {
     useAppConfig.subscribe((s, prev) => {
       if (s.config?.driveClientId !== prev.config?.driveClientId || s.config?.globalFeatures !== prev.config?.globalFeatures) void reconcileDrive();
     }),
+    // A case was opened: if Drive was not looked at in the last 20 seconds, look now (quietly), so a case that is behind updates within seconds.
+    useEditor.subscribe((s, prev) => {
+      const id = s.c?.id;
+      if (id && id !== prev.c?.id) r.engine?.lookNow({ ifOlderThanMs: OPEN_LOOK_MIN_MS });
+    }),
     // The editor was closed on a case a newer copy was waiting for: bring it in (after the editor's own save has landed).
     useEditor.subscribe((s, prev) => {
       const was = prev.c?.id;
@@ -251,6 +374,8 @@ export function startDrive(userId: string): void {
       }, 1_500);
     }),
   ];
+  // What the dentist is doing (touching, typing, dragging) decides when an open case may be swapped; and a newer copy that waits for a calm moment is watched.
+  unsubs.push(watchActivity(), watchHeldOpenCase(r));
   r.stopWatching = () => unsubs.forEach((u) => u());
   void reconcileDrive();
 }
@@ -262,6 +387,9 @@ export function stopDrive(): void {
   backgroundStarted = false;
   pendingConfirmedRestore = false;
   restoreWantedNow = false;
+  forced.clear();
+  replacedOpenSinceDone = 0;
+  resetBeat();
   r.stopWatching();
   stopEngine(r);
   set({ ...DRIVE_IDLE });

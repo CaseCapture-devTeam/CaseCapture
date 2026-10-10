@@ -58,8 +58,8 @@ describe('GET /v1/me/pulse', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('private, no-store');
     const body = await json(res);
-    expect(Object.keys(body).sort()).toEqual(['bell', 'build', 'casesElsewhere', 'licence', 'prefs', 'profile', 'support', 'team']);
-    expect(body).toMatchObject({ build: 'abc1234-lq3x9', support: { unread: 0, enabled: true, whatsapp: null }, casesElsewhere: 0, prefs: '0:0:0', bell: '0:0:0', team: '0:0:0' });
+    expect(Object.keys(body).sort()).toEqual(['bell', 'build', 'casesElsewhere', 'drive', 'licence', 'prefs', 'profile', 'support', 'team']);
+    expect(body).toMatchObject({ build: 'abc1234-lq3x9', support: { unread: 0, enabled: true, whatsapp: null }, casesElsewhere: 0, prefs: '0:0:0', drive: '0', bell: '0:0:0', team: '0:0:0' });
     expect(pulseResponseSchema.safeParse(body).success).toBe(true);
     await ctx.close();
   });

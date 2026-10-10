@@ -575,7 +575,7 @@ const en = {
   photoHealth: photoHealthI18n.en,
   sync: {
     title: 'Sync status',
-    synced: 'All synced', waiting: '{{count}} waiting', syncing: 'Syncing…', offline: 'Offline', paused: 'Paused', backupIssue: 'Backup issue',
+    synced: 'All synced', waiting: '{{count}} waiting', newerWaiting: 'Update waiting', syncing: 'Syncing…', offline: 'Offline', paused: 'Paused', backupIssue: 'Backup issue',
     bringing: 'Bringing your cases {{done}}/{{total}}', bringingNoTotal: 'Bringing your cases…',
     syncedBody: 'Everything is up to date.',
     pausedBody: 'Syncing is paused until you verify your email. Everything is still saved on this device.',

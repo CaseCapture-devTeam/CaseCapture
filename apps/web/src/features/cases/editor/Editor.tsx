@@ -37,6 +37,7 @@ const ClinicalStep = lazy(() => import('./ClinicalStep').then((m) => ({ default:
 const RecordsPanel = lazy(() => import('./RecordsPanel').then((m) => ({ default: m.RecordsPanel })));
 import { ExportStep } from './ExportStep';
 import { PendingBadge, PendingPhotosNotice } from '@/features/drive/PendingPhotos';
+import { NewerCopyBar } from '@/features/drive/NewerCopyBar';
 import { PatientPageHost } from '@/features/patientPage/ui';
 import { TeamChip } from '@/features/team/TeamChip';
 import { dotted } from '@/lib/text';
@@ -292,7 +293,7 @@ export default function Editor() {
             </nav>
           )}
 
-          <div className="flex min-h-0 flex-1">
+          <div className="relative flex min-h-0 flex-1">
             <div ref={scroller} className="scroll-thin relative min-w-0 flex-1 overflow-y-auto overscroll-y-contain [overflow-anchor:auto]">
               <h1 className="sr-only">
                 {c.patient.name || t('editor.untitled')} — {stepName(current)}
@@ -324,6 +325,8 @@ export default function Editor() {
                 </motion.div>
               </AnimatePresence>
             </div>
+            {/* "A newer version of this case is on your other device": floats over the bottom of this area, so nothing moves. */}
+            <NewerCopyBar />
           </div>
         </div>
       </div>
