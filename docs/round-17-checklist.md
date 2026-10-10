@@ -110,6 +110,18 @@ only through your Google Drive.
 - **Test:** phone → Cases → Shared with me: the cards appear at once. Then change a template on the PC and look for it on the tablet
   after about a minute.
 
+## Added the same day: names the app wrote follow the language
+
+- **What was wrong:** a case made while the app was in Arabic kept its step names, plan lines and tooth-chart findings in Arabic after
+  you switched to English, because the app saved them as plain words in the language of that moment.
+- **Now:** names the app itself wrote are shown in the language in use: in Diagnose, Plan and Track, on the team page (each dentist in
+  their own language), in exported files (the language of the file) and on the patient page (each side in its own language). Tooth numbers
+  stay numbers; words like "full mouth" switch too.
+- **What does not change:** the saved case (opening it in another language does not mark it changed), words you typed, and a name you
+  edited by hand. Ready-made suggestion chips you picked (for example "Bond upper") stay as picked: the app holds them in one language.
+- **Test:** open the Arabic case from your screenshot with the app in English: the steps should read in English. Switch back: Arabic.
+  Then export it in English and look at the steps slide.
+
 ## Waiting for you
 
 - Rounds 2 to 17 are on the test site waiting for your test. Say "merge" when you are happy.
