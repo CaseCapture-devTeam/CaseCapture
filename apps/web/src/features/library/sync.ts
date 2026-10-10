@@ -8,7 +8,7 @@ import { useDrive } from '@/features/drive/store';
 import { onPrefsAnswer } from '@/features/prefs/sync';
 import { libraryApi } from './api';
 import { setLibraryChangeHandler, type LibraryChangeKind } from './changes';
-import { buildLibraryPayload, hashLibrary, isEmptyLibrary, type LibraryRows } from './payload';
+import { buildLibraryPayload, hashLibrary, hashLibraryNews, isEmptyLibrary, type LibraryRows } from './payload';
 
 /**
  * Keeps the dentist's library (their own templates, their own tooth-chart options, the chips the app learned they use, the photo-sorting corrections) the same on every device,
@@ -21,10 +21,14 @@ import { buildLibraryPayload, hashLibrary, isEmptyLibrary, type LibraryRows } fr
  * the Google Drive library uses (`mergeLibraryData`, one function for both): a template with the newer change time wins, a learned value that is
  * missing here is added (one that exists here is left as it is), a pair keeps the higher count, a correction is added when it is new.
  *
- * Writing: a saved or deleted template is sent about 5 seconds later, learning (a chip used, a correction) about a minute later, and a change that
- * is still waiting when the tab is hidden is sent at once. The file is built again from the database each time and compared with the one last sent
- * or merged: an unchanged file is NEVER sent (every save wakes every other device). The save carries the fingerprint it was merged into
- * (`If-Match`): when another device saved in between the server says 412, the new file is read, merged and the save is tried once more.
+ * Writing: the file is sent only when there is NEWS, that is something another device would take in as new (see `hashLibraryNews`): a saved or
+ * deleted template or changed tooth-chart options (about 5 seconds later), a learned value or a correction the server's file does not have yet
+ * (about a minute after learning), and a change that is still waiting when the tab is hidden is sent at once. Usage numbers alone (counts,
+ * last-used times, pairs) change with every chip used and no other device reacts to them, so they travel lazily: with the next file that
+ * has news, or after at least `LAZY_PUSH_MS` since this device last sent (one timer waits for that, never a loop). The file is built again from the
+ * database each time and compared with the one last sent or merged: an unchanged file is NEVER sent (every save wakes every other device).
+ * The save carries the fingerprint it was merged into (`If-Match`): when another device saved in between the server says 412, the new file
+ * is read, merged and the same rule decides once more.
  *
  * It never runs while a Google Drive restore is bringing in cases (it waits until that ends), and waits for the internet when offline.
  */
@@ -32,8 +36,10 @@ import { buildLibraryPayload, hashLibrary, isEmptyLibrary, type LibraryRows } fr
 export const STATE_KEY = 'mirror.library';
 /** After a template is saved or deleted. */
 export const TEMPLATE_PUSH_MS = 5_000;
-/** After learning (a chip used, a photo corrected). Not extended by further changes: a busy dentist still gets a save every minute. */
+/** After learning (a chip used, a photo corrected): looks at the file about a minute later. Not extended by further changes. It only sends when the file has news (a new learned value or correction); usage numbers wait for `LAZY_PUSH_MS`. */
 export const LEARNING_PUSH_MS = 60_000;
+/** How long this device waits after a save before it sends a file that differs only in usage numbers (counts, last-used times, pairs). The server allows few writes a day. */
+export const LAZY_PUSH_MS = 30 * 60_000;
 /** After a failed attempt (server asleep, too many requests) while a change is waiting. */
 export const RETRY_MS = 60_000;
 
@@ -43,8 +49,12 @@ export interface LibraryState {
   sha: string | null;
   /** The fingerprint of OUR OWN canonical form of the file the server is known to hold (what we last sent, or what we saw when we read it). */
   sentHash: string | null;
+  /** The "news" fingerprint (`hashLibraryNews`) of the file the server is known to hold: what we last sent, or what we saw when we read it. null = unknown (written by an older version of the app): counts as news once. */
+  newsHash: string | null;
+  /** When (ms) this device last sent the file; null = never. */
+  putAt: number | null;
 }
-const emptyState = (): LibraryState => ({ sha: null, sentHash: null });
+const emptyState = (): LibraryState => ({ sha: null, sentHash: null, newsHash: null, putAt: null });
 
 type Mode = 'start' | 'pull' | 'push';
 
@@ -60,6 +70,8 @@ interface Running {
   templateTimer: ReturnType<typeof setTimeout> | null;
   learningTimer: ReturnType<typeof setTimeout> | null;
   retryTimer: ReturnType<typeof setTimeout> | null;
+  /** Waits until a usage-only change may be sent (`LAZY_PUSH_MS` after the last save). */
+  lazyTimer: ReturnType<typeof setTimeout> | null;
   /** What this tab believes the server holds (to tell, from a preferences answer, whether the file changed). */
   sha: string | null;
   cleanup: () => void;
@@ -74,7 +86,12 @@ const blocked = () => !isOnline() || useDrive.getState().status === 'restoring';
 
 async function readState(): Promise<LibraryState> {
   const raw = await kvGet<Partial<LibraryState> | null>(STATE_KEY, null).catch(() => null);
-  return { sha: typeof raw?.sha === 'string' ? raw.sha : null, sentHash: typeof raw?.sentHash === 'string' ? raw.sentHash : null };
+  return {
+    sha: typeof raw?.sha === 'string' ? raw.sha : null,
+    sentHash: typeof raw?.sentHash === 'string' ? raw.sentHash : null,
+    newsHash: typeof raw?.newsHash === 'string' ? raw.newsHash : null,
+    putAt: typeof raw?.putAt === 'number' && Number.isFinite(raw.putAt) ? raw.putAt : null,
+  };
 }
 
 async function writeState(r: Running, state: LibraryState): Promise<void> {
@@ -100,7 +117,7 @@ async function pullMerge(r: Running): Promise<PullResult> {
   if (res.kind === 'unchanged') return { kind: 'unchanged' };
   if (res.kind === 'none') {
     // The account has no file (never saved, or removed): whatever we remembered about it is void; our rows seed it.
-    if (state.sha !== null || state.sentHash !== null) await writeState(r, emptyState());
+    if (state.sha !== null || state.sentHash !== null || state.newsHash !== null || state.putAt !== null) await writeState(r, emptyState());
     return { kind: 'none' };
   }
   // The same filter as for sending: a value the dentist typed (from an old or foreign file) is not taken in either.
@@ -119,7 +136,8 @@ async function pullMerge(r: Running): Promise<PullResult> {
     changed = written > 0;
   }
   if (running !== r) return { kind: 'blocked' };
-  await writeState(r, { ...(await readState()), sha: res.sha256 });
+  // What the server holds is now known: its news is what we compare our own against.
+  await writeState(r, { ...(await readState()), sha: res.sha256, newsHash: filtered ? await hashLibraryNews(filtered) : null });
   if (changed) {
     reloadLibraryStores({ settings: false });
     postAccount('library');
@@ -127,7 +145,22 @@ async function pullMerge(r: Running): Promise<PullResult> {
   return { kind: 'merged', changed, serverHash: filtered ? await hashLibrary(filtered) : null };
 }
 
-/** Build the file from the database and send it, unless it is the one the server already holds. */
+/** How long (ms) a usage-only change must still wait: 0 = may go now (never sent, `LAZY_PUSH_MS` passed, or a clock that went backwards). */
+function lazyWaitMs(putAt: number | null, now: number = Date.now()): number {
+  if (putAt === null || putAt > now) return 0;
+  return Math.max(0, putAt + LAZY_PUSH_MS - now);
+}
+
+/** One timer for the waiting usage numbers: it only looks again when the time is over (a loop is impossible: it is set again only by that look). */
+function scheduleLazy(r: Running, waitMs: number) {
+  if (r.lazyTimer) return;
+  r.lazyTimer = setTimeout(() => {
+    r.lazyTimer = null;
+    void enqueue(r, 'push');
+  }, Math.max(waitMs, 1000));
+}
+
+/** Build the file from the database and send it, unless it is the one the server already holds or only usage numbers differ and it is too soon. */
 async function pushStep(r: Running, serverHash: string | null, retried = false): Promise<void> {
   if (blocked()) return;
   const payload = buildLibraryPayload(await readRows());
@@ -136,22 +169,36 @@ async function pushStep(r: Running, serverHash: string | null, retried = false):
     return;
   }
   const hash = await hashLibrary(payload);
+  const news = await hashLibraryNews(payload);
   const state = await readState();
   if (serverHash !== null && hash === serverHash) {
     // We just read exactly this: nothing to say.
-    if (state.sentHash !== hash) await writeState(r, { ...state, sentHash: hash });
+    if (state.sentHash !== hash || state.newsHash !== news) await writeState(r, { ...state, sentHash: hash, newsHash: news });
     r.wish = false;
     return;
   }
   if (hash === state.sentHash || (state.sha === null && isEmptyLibrary(payload))) {
+    // The server holds this very file (or there is nothing to say): what it holds has this news (also fills in a state from an older version).
+    if (hash === state.sentHash && state.newsHash !== news) await writeState(r, { ...state, newsHash: news });
     r.wish = false;
     return;
+  }
+  // Only usage numbers differ from the server's file (an unknown server news counts as news): send when the last save was long enough ago, else wait.
+  if (state.newsHash !== null && news === state.newsHash) {
+    const wait = lazyWaitMs(state.putAt);
+    if (wait > 0) {
+      r.wish = true;
+      scheduleLazy(r, wait);
+      return;
+    }
   }
   try {
     const fp = await libraryApi.put(payload, state.sha);
     if (running !== r) return;
-    await writeState(r, { sha: fp.sha256, sentHash: hash });
+    await writeState(r, { sha: fp.sha256, sentHash: hash, newsHash: news, putAt: Date.now() });
     r.wish = false;
+    if (r.lazyTimer) clearTimeout(r.lazyTimer);
+    r.lazyTimer = null;
   } catch (e) {
     if (!(isApiError(e) && e.status === 412) || retried) throw e;
     // Another device saved in between: read its file, merge, build again, try once more.
@@ -223,14 +270,14 @@ function noteChange(r: Running, kind: LibraryChangeKind) {
 }
 
 function clearTimers(r: Running) {
-  for (const t of [r.templateTimer, r.learningTimer, r.retryTimer]) if (t) clearTimeout(t);
-  r.templateTimer = r.learningTimer = r.retryTimer = null;
+  for (const t of [r.templateTimer, r.learningTimer, r.retryTimer, r.lazyTimer]) if (t) clearTimeout(t);
+  r.templateTimer = r.learningTimer = r.retryTimer = r.lazyTimer = null;
 }
 
 /** Start for the signed-in dentist. Reads the file now (a "nothing new" answer is a tiny request). Returns the stop function. */
 export function startLibrarySync(userId: string): () => void {
   stopLibrarySync();
-  const r: Running = { gen: ++gen, userId, chain: Promise.resolve(), wish: false, pulledOnce: false, pullQueued: false, templateTimer: null, learningTimer: null, retryTimer: null, sha: null, cleanup: () => undefined };
+  const r: Running = { gen: ++gen, userId, chain: Promise.resolve(), wish: false, pulledOnce: false, pullQueued: false, templateTimer: null, learningTimer: null, retryTimer: null, lazyTimer: null, sha: null, cleanup: () => undefined };
   running = r;
   setLibraryChangeHandler((kind) => {
     if (running === r) noteChange(r, kind);

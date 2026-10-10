@@ -221,9 +221,37 @@ function cheapHash(text: string): string {
   return `h:${(h2 >>> 0).toString(16).padStart(8, '0')}${(h1 >>> 0).toString(16).padStart(8, '0')}:${text.length}`;
 }
 
+/**
+ * The "news" of a file: only what another device would take in as NEW (see `mergeLibraryData`), in a fixed form. The usage numbers are left out
+ * on purpose (a count, a last-used time, every pair): they change with each chip used and no other device reacts to them.
+ *  - templates and the tooth options: in full (a newer copy wins on the other devices);
+ *  - a learned value: its id only (a value that exists on the other device is left as it is, so only a missing one is news);
+ *  - a correction: its identity only (`correctionKey`: a correction is added when it is new);
+ *  - pairs: not at all.
+ */
+export function newsText(lib: Library): string {
+  const news = {
+    kind: 'news',
+    v: lib.v,
+    templates: [...lib.templates].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+    toothOptions: lib.toothOptions ?? null,
+    learned: lib.learned.map((l) => l.id).sort(),
+    corrections: lib.corrections.map((c) => correctionKey(c)).sort(),
+  };
+  return stableJson(news);
+}
+
+/** The fingerprint of the news of a file (see `newsText`). Only ever compared for equality, and never with `hashLibrary`'s. */
+export async function hashLibraryNews(lib: Library): Promise<string> {
+  return digest(newsText(lib));
+}
+
 /** The fingerprint of a library file (sha-256 of its stable JSON; a cheap one where WebCrypto is missing). Only ever compared for equality. */
 export async function hashLibrary(lib: Library): Promise<string> {
-  const text = stableJson(lib);
+  return digest(stableJson(lib));
+}
+
+async function digest(text: string): Promise<string> {
   try {
     if (typeof crypto !== 'undefined' && crypto.subtle) {
       const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
