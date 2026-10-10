@@ -1,3 +1,5 @@
+// Must stay the first import: a visit to `www.` leaves for the main address before anything of the app runs (see the file).
+import './app/oneAddress';
 import { StrictMode, lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider, Navigate, Outlet, type RouteObject } from 'react-router-dom';

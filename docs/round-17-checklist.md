@@ -85,6 +85,15 @@ only through your Google Drive.
 - **Still yours:** the Cloudflare paid plan (5 USD a month) before launch, as you decided.
 - Also: the Arabic hint under the steps now says "اتركها" instead of "أفلتها" (your choice).
 
+## Added the same day: "Access blocked, Error 400" when connecting Google Drive from another PC
+
+- **What was wrong:** the site also opens at **www.casecapture.pro**. To a browser and to Google that is a different address: Google only
+  accepts the Drive sign-in for casecapture.pro without "www", so from the www address it answered "Access blocked … Error 400:
+  redirect_uri_mismatch". The www address also kept its own separate login and its own cases on the device.
+- **Now:** opening any page at www.casecapture.pro goes straight to the same page at casecapture.pro. There is one address only.
+- **Test:** on that PC type www.casecapture.pro → the address bar changes to casecapture.pro → log in → Settings → Data & privacy →
+  Connect Google Drive.
+
 ## Waiting for you
 
 - Rounds 2 to 17 are on the test site waiting for your test. Say "merge" when you are happy.
