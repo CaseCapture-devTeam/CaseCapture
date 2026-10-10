@@ -58,8 +58,9 @@
       "vars": {
         "NODE_ENV": "development",
         "DEV_SKIP_STAFF_MFA": "true",
-        "WEB_ORIGIN": "https://casecapture-preview.fayoum.workers.dev",
-        "APP_URL": "https://casecapture.pages.dev",
+        "WEB_ORIGIN": "https://casecapture.pages.dev",
+        "APP_URL": "https://casecapture.pro",
+        "MAIL_FROM": "CaseCapture <hello@casecapture.pro>",
         // Google Drive backup: the PUBLIC id of the OAuth client (Google Cloud project "CaseCapture"). The secret that goes with it is
         // never in this file: it is the Worker secret GOOGLE_CLIENT_SECRET, added by the owner in the Cloudflare dashboard.
         "GOOGLE_CLIENT_ID": "165004775575-to4amcpeahf1afpbavvqaa5i32cafiis.apps.googleusercontent.com"
