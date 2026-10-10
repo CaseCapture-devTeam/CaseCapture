@@ -5,7 +5,7 @@ import { BUILT_IN_SPECIALTIES } from '@/features/specialties/catalog';
 import { CHIP_ALIASES } from '@/lib/chipAlias';
 import {
   TITLE_MAX, addStage, carryRename, cycleMark, deriveJourney, fromDateInput, isEmptyJourney, journeyForCopy, journeyForNewSpecialty, lastAddedId, markKey, markSpecialistNotified, moveStage, parseJourney,
-  addStepPhoto, hiddenStages, pruneMarks, removeStage, renamedChip, restoreSlots, restoreStage, setAddedSteps, setStepTeeth, setDoneDate, setNextVisit, setNote, setOwner, setSpecialist, setStageTitle, stageSettings, toDateInput, writeJourney,
+  addStepPhoto, hiddenStages, moveStepMarks, pruneMarks, removeStage, renamedChip, restoreSlots, restoreStage, setAddedSteps, setStepTeeth, setDoneDate, setNextVisit, setNote, setOwner, setSpecialist, setStageTitle, stageSettings, toDateInput, writeJourney,
 } from './journey';
 
 const sp = BUILT_IN_SPECIALTIES.ortho!;
@@ -777,5 +777,40 @@ describe('removing a stage of the specialty from this case', () => {
     it('a copy of the case (duplicate, template) keeps it: the same stages are removed from the plan', () => {
       expect(journeyForCopy(removeStage(rich(), 'p:1'))!.hidden).toEqual(['p:1']);
     });
+  });
+});
+
+describe('moveStepMarks: the marks of a step that changes stage', () => {
+  const j: CaseJourney = {
+    v: 1,
+    marks: { 'p:0|scale': { s: 'done', at: 1_700_000_000_000 }, 'p:0|polish': { s: 'skipped' } },
+    photos: { 'p:0|scale': [{ id: 'ph1', r: 'd' }] },
+    teeth: { 'p:0|scale': ['16'] },
+  };
+
+  it('carries photos and teeth, and leaves the status behind unless it is asked to carry it (the callers that move open steps only)', () => {
+    const moved = moveStepMarks(j, 'p:0', 'Scale', 'p:1', 'Scale');
+    expect(moved.photos).toEqual({ 'p:1|scale': [{ id: 'ph1', r: 'd' }] });
+    expect(moved.teeth).toEqual({ 'p:1|scale': ['16'] });
+    expect(moved.marks).toEqual(j.marks);
+  });
+
+  it('with the mark: the tick and its date (or the skip) go to the new key, and nothing stays under the old one', () => {
+    const done = moveStepMarks(j, 'p:0', 'Scale', 'p:1', 'Scale (2)', true);
+    expect(done.marks).toEqual({ 'p:0|polish': { s: 'skipped' }, 'p:1|scale (2)': { s: 'done', at: 1_700_000_000_000 } });
+    expect(done.photos).toEqual({ 'p:1|scale (2)': [{ id: 'ph1', r: 'd' }] });
+    expect(moveStepMarks(j, 'p:0', 'Polish', 'p:2', 'Polish', true).marks).toEqual({ 'p:0|scale': { s: 'done', at: 1_700_000_000_000 }, 'p:2|polish': { s: 'skipped' } });
+  });
+
+  it('a mark the new key already has gives way to the one of the moved step; a step with no mark leaves the marks alone', () => {
+    const taken: CaseJourney = { ...j, marks: { ...j.marks, 'p:1|scale': { s: 'skipped' } } };
+    expect(moveStepMarks(taken, 'p:0', 'Scale', 'p:1', 'Scale', true).marks?.['p:1|scale']).toEqual({ s: 'done', at: 1_700_000_000_000 });
+    expect(moveStepMarks(j, 'p:0', 'Bond', 'p:1', 'Bond', true).marks).toEqual(j.marks);
+  });
+
+  it('is a copy: the journey it was given is not changed', () => {
+    const before = JSON.stringify(j);
+    moveStepMarks(j, 'p:0', 'Scale', 'p:1', 'Scale', true);
+    expect(JSON.stringify(j)).toBe(before);
   });
 });

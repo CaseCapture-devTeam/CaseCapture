@@ -137,8 +137,14 @@ export class StepZones {
       const el = api.item(i);
       if (el) rects.push(el.getBoundingClientRect());
     }
-    // The dashed slot, once the list has one, is the "self" of the maths: the rows have already made room around it.
-    const self = api.placeholder()?.getBoundingClientRect();
+    // The dashed slot, once the list has one, is the "self" of the maths: the rows have already made room around it. On the first frame over this list it is not drawn yet; the
+    // step then counts as sitting just below the last row (alone on its own row), so that rows are told apart by their vertical middle from the very first frame, as they are
+    // after it, and the slot does not jump once the dashed slot appears.
+    const last = rects[rects.length - 1];
+    const drag = this.state.drag;
+    const self =
+      api.placeholder()?.getBoundingClientRect() ??
+      (last && drag ? { left: box.left, right: box.left + drag.w, top: last.bottom + 1, bottom: last.bottom + 1 + drag.h } : undefined);
     const proposed = indexFromPoint(rects, x, y, rtl, self, box.width, columnGapOf(list));
     const cur = this.state.over;
     const same = cur?.stageId === stageId;
