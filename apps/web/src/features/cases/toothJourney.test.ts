@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { BUILT_IN_SPECIALTIES } from '@/features/specialties/catalog';
 import type { CaseJourney, CaseRecord } from '@/domain/types';
-import { addStepPhoto, cycleMark, deriveJourney, setStepTeeth, stepWhen } from './journey';
+import { addStepPhoto, cycleMark, deriveJourney, markKey, setStepTeeth, stepWhen } from './journey';
 import { toothJourney, toothState } from './toothJourney';
 import { setToothOverride, parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
 
 const sp = BUILT_IN_SPECIALTIES.ortho!;
+/** A step an OLDER version of the app left as skipped: a tap can no longer make one, so the saved data is built by hand. */
+const skippedMark = (j: CaseJourney | undefined, stageId: string, text: string): CaseJourney => ({ ...(j ?? { v: 1 }), marks: { ...(j?.marks ?? {}), [markKey(stageId, text)]: { s: 'skipped' } } });
 const tag = (text: string) => ({ text, hl: false });
 const steps = { '0': [tag('Extractions'), tag('Bond upper')], '1': [tag('Space closure')], '2': [tag('Debond')] };
 const plan = (teeth: Record<string, string[]>) => ({ teethPlan: { formatVersion: 1, teeth: Object.fromEntries(Object.entries(teeth).map(([f, p]) => [f, { plan: p }])) } });
@@ -18,10 +20,10 @@ function make(journey: CaseJourney | undefined, widgets: Record<string, unknown>
 const tooth = (j: ReturnType<typeof toothJourney>, fdi: string) => j.teeth.find((t) => t.fdi === fdi);
 
 describe('stepWhen', () => {
-  it('is done, now (the first planned step of the current stage), next, and null for a skipped step', () => {
+  it('is done, now (the first planned step of the current stage), next, and null for a step left skipped by an older version', () => {
     let j = cycleMark(undefined, 'p:0', 'Extractions', 1);
     expect(stepWhen(deriveJourney(make(j).c, sp).stages[0]!)).toEqual(['done', 'now']);
-    j = cycleMark(cycleMark(j, 'p:0', 'Bond upper', 1), 'p:0', 'Bond upper', 1); // done, then skipped
+    j = skippedMark(j, 'p:0', 'Bond upper'); // left skipped by an older version
     const v = deriveJourney(make(j).c, sp);
     expect(stepWhen(v.stages[0]!)).toEqual(['done', null]);
     expect(stepWhen(v.stages[1]!)).toEqual(['now']);
@@ -73,7 +75,7 @@ describe('toothJourney', () => {
   });
 
   it('leaves a skipped step out of the story, and carries the photos of a step', () => {
-    let j = cycleMark(cycleMark(undefined, 'p:0', 'Bond upper', 1), 'p:0', 'Bond upper', 1);
+    let j = skippedMark(undefined, 'p:0', 'Bond upper');
     j = setStepTeeth(j, 'p:0', 'Bond upper', ['16']);
     j = setStepTeeth(j, 'p:0', 'Extractions', ['16']);
     j = addStepPhoto(j, 'p:0', 'Extractions', 'ph1', 'before');
