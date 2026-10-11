@@ -4,11 +4,17 @@ import {
   PATIENT_PAGES_MAX_MAX,
   PATIENT_PAGES_MAX_MIN,
   PATIENT_PAGE_DAYS,
+  PATIENT_PAGE_ADOPT_HEADER,
+  PATIENT_PAGE_CASE_HEADER,
   PATIENT_PAGE_ID_RE,
+  PATIENT_PAGE_KEY_BOX_HEADER,
+  PATIENT_PAGE_KEY_BOX_RE,
+  PATIENT_PAGE_REPLACE_HEADER,
   PATIENT_PAGE_MAX_BYTES,
   PATIENT_PAGE_TTL_SECONDS,
   patientPageEndsAt,
 } from './patientPage.js';
+import { TEAM_BOX_CHARS } from './teamCase.js';
 import { DEFAULT_PATIENT_PAGES_MAX, DEFAULT_PATIENT_PAGE_FREE, rulesSettingsPutSchema, rulesSettingsSchema } from './settings.js';
 
 const DAY = 86_400_000;
@@ -80,5 +86,20 @@ describe('the owner setting rules.patientPageFree', () => {
     expect(rulesSettingsPutSchema.safeParse({ countRule: 'export', offlineGraceDays: 14 }).success).toBe(true);
     expect(rulesSettingsPutSchema.safeParse({ ...base, patientPageFree: 0 }).success).toBe(true);
     expect(rulesSettingsPutSchema.safeParse({ ...base, patientPageFree: 21 }).success).toBe(false);
+  });
+});
+
+describe('one patient, one link: the headers and the locked key', () => {
+  it('the header names are lower-case and distinct', () => {
+    const names = [PATIENT_PAGE_KEY_BOX_HEADER, PATIENT_PAGE_ADOPT_HEADER, PATIENT_PAGE_REPLACE_HEADER, PATIENT_PAGE_CASE_HEADER];
+    expect(new Set(names).size).toBe(4);
+    for (const n of names) expect(n).toMatch(/^x-patient-page-[a-z-]+$/);
+  });
+
+  it('a locked key is exactly the length of an account box (the RSA-OAEP 2048 box the app makes), URL-safe only', () => {
+    expect(PATIENT_PAGE_KEY_BOX_RE.test('A'.repeat(TEAM_BOX_CHARS))).toBe(true);
+    expect(PATIENT_PAGE_KEY_BOX_RE.test('A'.repeat(TEAM_BOX_CHARS - 1))).toBe(false);
+    expect(PATIENT_PAGE_KEY_BOX_RE.test('A'.repeat(TEAM_BOX_CHARS + 1))).toBe(false);
+    expect(PATIENT_PAGE_KEY_BOX_RE.test('+'.repeat(TEAM_BOX_CHARS))).toBe(false);
   });
 });

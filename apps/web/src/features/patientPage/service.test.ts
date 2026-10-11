@@ -42,6 +42,10 @@ interface Sent {
   body: Uint8Array | null;
 }
 let sent: Sent[] = [];
+/** The look-ups "which page does this case have?" (`GET /patient-pages/case/<ref>`): kept apart so the older tests count only uploads, stops and charges. */
+let lookups: Sent[] = [];
+/** What the stand-in server says to a look-up: by default the case has no page. */
+let caseAnswer: (req: Sent) => Response;
 let userId = '';
 let n = 0;
 /** What the stand-in server answers next: a function of the request, or a status. */
@@ -54,7 +58,7 @@ const readBytes = (b: Blob) =>
     r.onerror = () => rej(r.error);
     r.readAsArrayBuffer(b);
   });
-const dto = (id: string) => ({ id, createdAt: 1, updatedAt: 2, endsAt: 3, size: 4, openCount: 0, lastOpenedAt: null });
+const dto = (id: string) => ({ id, createdAt: 1, updatedAt: 2, endsAt: 3, size: 4, openCount: 0, lastOpenedAt: null, alive: true });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 /** What the stand-in server answers to a patient page charge. */
@@ -71,6 +75,8 @@ beforeEach(async () => {
   userId = `pp-service-${++n}`;
   await openUserDb(userId);
   sent = [];
+  lookups = [];
+  caseAnswer = () => json({ error: { code: 'page_none', message: 'none' } }, 404);
   track.mockClear();
   setAccessToken('pass');
   let created = 0;
@@ -80,6 +86,10 @@ beforeEach(async () => {
     vi.fn(async (url: string, init: RequestInit = {}) => {
       const body = init.body instanceof Blob ? await readBytes(init.body) : null;
       const req: Sent = { method: init.method ?? 'GET', url: String(url), headers: { ...(init.headers as Record<string, string>) }, body };
+      if (req.method === 'GET' && req.url.includes('/patient-pages/case/')) {
+        lookups.push(req);
+        return caseAnswer(req);
+      }
       sent.push(req);
       return answer(req);
     }),
@@ -197,7 +207,7 @@ describe('creating a page', () => {
     expect(patientPageUrl('https://app.test/', ID1, r.page.key)).toBe(`https://app.test/p/${ID1}#${r.page.key}`);
   });
 
-  it('an undo can never lose the page, and never brings back a stopped one', async () => {
+  it('an undo can never lose the page, and never switches a page that was switched off back on', async () => {
     await open(aCase());
     useEditor.getState().update((d) => void (d.casetype = 'Edited once'));
     await createOrUpdate(useEditor.getState().c!, base());
@@ -208,7 +218,8 @@ describe('creating a page', () => {
     expect(useEditor.getState().c!.patientPage?.id).toBe(ID1);
     await stop(useEditor.getState().c!);
     useEditor.getState().undo();
-    expect(useEditor.getState().c!.patientPage).toBeUndefined();
+    // The page stays on the case (its link is kept) and stays switched off.
+    expect(useEditor.getState().c!.patientPage).toMatchObject({ id: ID1, stoppedAt: expect.any(Number) });
   });
 
   it('saves on a case that is not open in the editor', async () => {
@@ -506,15 +517,18 @@ describe('knowing that something changed', () => {
 });
 
 describe('stopping a page', () => {
-  it('asks the server to stop it, then takes it off the case', async () => {
+  it('asks the server to stop it, then keeps the page (same id, same key) on the case marked as switched off', async () => {
     await open(aCase());
-    await createOrUpdate(useEditor.getState().c!, base());
+    const made = await createOrUpdate(useEditor.getState().c!, base());
     await stop(useEditor.getState().c!);
     const del = sent.at(-1)!;
     expect(del.method).toBe('DELETE');
     expect(del.url).toContain(`/patient-pages/${ID1}`);
-    expect(useEditor.getState().c!.patientPage).toBeUndefined();
-    expect((await getCase(useEditor.getState().c!.id))!.patientPage).toBeUndefined();
+    const kept = useEditor.getState().c!.patientPage!;
+    expect(kept).toMatchObject({ id: ID1, key: made.page.key, hash: made.page.hash });
+    expect(kept.stoppedAt).toBeGreaterThan(0);
+    expect(isLive(kept)).toBe(false);
+    expect((await getCase(useEditor.getState().c!.id))!.patientPage).toEqual(kept);
     expect(track).toHaveBeenLastCalledWith('patient_page_stop', 'ortho');
   });
 
@@ -582,17 +596,18 @@ describe('what a page costs (once per case)', () => {
     expect(sent.map((s) => s.method)).toEqual(['POST', 'PUT', 'PUT']);
   });
 
-  it('stopping and making the page again for the SAME case is free: nothing is asked, the proof handle is still sent', async () => {
+  it('switching the page off and on again for the SAME case is free: nothing is asked, no second page is made, the same link comes back', async () => {
     await open(withSync(aCase()));
-    await createOrUpdate(useEditor.getState().c!, base());
+    const first = await createOrUpdate(useEditor.getState().c!, base());
     await stop(useEditor.getState().c!);
-    expect(useEditor.getState().c!.patientPage).toBeUndefined();
+    expect(useEditor.getState().c!.patientPage!.stoppedAt).toBeGreaterThan(0);
     expect(useEditor.getState().c!.patientPageCharge).toEqual({ chargedAt: 1_800_000_000_000 });
-    await createOrUpdate(useEditor.getState().c!, base());
+    const back = await createOrUpdate(useEditor.getState().c!, base());
     expect(charge).toHaveBeenCalledTimes(1);
-    const posts = sent.filter((s) => s.method === 'POST');
-    expect(posts).toHaveLength(2);
-    expect(posts[1]!.headers['x-charge-for']).toBe(CASE_REF);
+    expect(sent.filter((s) => s.method === 'POST')).toHaveLength(1);
+    expect(back.page).toMatchObject({ id: first.page.id, key: first.page.key });
+    expect(back.page.stoppedAt).toBeUndefined();
+    expect(back.linkChanged).toBe(false);
   });
 
   it('the page gone on the server (a new page is made) is free too', async () => {
@@ -697,17 +712,17 @@ describe('what a page costs (once per case)', () => {
       expect(useEditor.getState().c!.patientPageCharge).toBeUndefined();
     });
 
-    it('stopping an old page remembers "legacy"; making the page again swaps a grandfathered token (the request says legacy)', async () => {
+    it('stopping an old page remembers "legacy"; switching it on again is a plain update of the same page (nothing is charged or swapped)', async () => {
       const c = legacyCase();
+      const { generateKey } = await import('@/features/share/crypto');
+      c.patientPage!.key = (await generateKey()).keyB64;
       await open(c);
       await stop(useEditor.getState().c!);
       expect(useEditor.getState().c!.patientPageCharge).toEqual({ legacy: true });
-      charge.mockResolvedValue(chargeAnswer({ source: 'grandfathered', freePagesLeft: 2 }));
       await createOrUpdate(useEditor.getState().c!, base());
-      expect(charge).toHaveBeenCalledWith({ caseRef: CASE_REF, cycle: 1, reason: 'first', kind: 'patient_page', legacy: true });
-      expect(useEditor.getState().c!.patientPageCharge).toEqual({ chargedAt: 1_800_000_000_000 });
-      // Counted as neither a charged nor a free page.
-      expect(tracked()).toEqual(['patient_page_stop', 'patient_page_charged', 'patient_page_create']);
+      expect(charge).not.toHaveBeenCalled();
+      expect(sent.map((s) => s.method)).toEqual(['DELETE', 'PUT']);
+      expect(tracked()).toEqual(['patient_page_stop', 'patient_page_update']);
     });
 
     it('an old page the server no longer has is made again with the legacy flag too', async () => {

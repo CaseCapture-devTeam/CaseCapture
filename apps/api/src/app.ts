@@ -141,7 +141,7 @@ export function createApp(given: AppDeps): Hono {
 
   app.onError((err, c) => {
     if (err instanceof ApiError) {
-      return sendError(c, err.status, err.code, err.message, err.fields);
+      return sendError(c, err.status, err.code, err.message, err.fields, err.extra);
     }
     if (err instanceof HTTPException && err.status === 413) {
       return sendError(c, 413, 'payload_too_large', 'The request body is too large.');

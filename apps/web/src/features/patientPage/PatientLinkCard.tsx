@@ -21,8 +21,10 @@ const dateOnly = (lang: string, ms: number): string => new Date(ms).toLocaleDate
  */
 export function usePageStatus() {
   const { t, i18n } = useTranslation();
-  return (page: Pick<CasePatientPage, 'updatedAt'>, dto: PatientPageDto | null): string => {
+  return (page: Pick<CasePatientPage, 'updatedAt' | 'stoppedAt'>, dto: PatientPageDto | null): string => {
     const lang = i18n.language;
+    // A page that is switched off works no more: it says when it was switched off instead of when it works until.
+    if (page.stoppedAt !== undefined) return t('patientPage.status.off', { when: dateTime(lang, page.stoppedAt) });
     const parts = [t('patientPage.status.updated', { when: dateTime(lang, dto?.updatedAt ?? page.updatedAt) }), t('patientPage.status.until', { date: dateOnly(lang, dto?.endsAt ?? pageEndsAt(page)) })];
     if (dto) parts.push(dto.openCount > 0 ? t('patientPage.status.opened', { count: dto.openCount }) : t('patientPage.status.notOpened'));
     return parts.join(' · ');
@@ -81,7 +83,7 @@ export function PatientLinkCard({ page, dto, specialty, phone, caption }: { page
   };
 
   return (
-    <div className="flex flex-col gap-2.5 rounded-xl border border-line p-3" data-testid="pp-link-card" data-page-id={page.id}>
+    <div className="flex flex-col gap-2.5 rounded-xl border border-line p-3" data-testid="pp-link-card" data-page-id={page.id} data-off={page.stoppedAt !== undefined ? 'true' : undefined}>
       <div className="text-[13px] font-semibold text-ink-2">{t('patientPage.linkTitle')}</div>
       <label className="sr-only" htmlFor={`pp-url-${page.id}`}>
         {t('patientPage.link.label')}

@@ -1052,10 +1052,18 @@ export const patientPages = sqliteTable(
     revokedAt: tsOptional('revoked_at'),
     openCount: integer('open_count').notNull().default(0),
     lastOpenedAt: tsOptional('last_opened_at'),
+    /**
+     * The case's anonymous sync id (a random UUID that tells nothing about the patient), lower-cased: it makes ONE patient = ONE link. A row that has it is kept when the
+     * page stops or passes its 90 days (only its bytes go; the storage key then becomes `gone:<id>`), so the same link comes back. Null = a page that no case claims.
+     */
+    caseRef: text('case_ref'),
+    /** The page key locked for the dentist's ACCOUNT (an RSA-OAEP box only a device holding the account lock can open): the server keeps it but can never read the key. */
+    keyBox: text('key_box'),
   },
   (table) => [
     uniqueIndex('patient_pages_storage_key_unique').on(table.storageKey),
     index('patient_pages_user_updated_idx').on(table.userId, table.updatedAt),
+    uniqueIndex('patient_pages_user_case_unique').on(table.userId, table.caseRef).where(sql`${table.caseRef} is not null`),
     check('patient_pages_size_check', sql`${table.size} > 0`),
   ],
 );

@@ -14,20 +14,39 @@ const PAID_CASE = '7d0f0c1e-5b7a-4b3e-9a55-0a1b2c3d4e5f';
 async function dentist(ctx: TestContext, role: 'user' | 'owner' = 'user') {
   const u = await makeUser(ctx, role);
   await ctx.db.run(sql`insert into quota_ledger (id, user_id, case_uuid, event_id, source, counted_at, kind) values (${'pp-' + u.id}, ${u.id}, ${PAID_CASE}, ${'ev-' + u.id}, 'free_page', 1, 'patient_page')`);
+  ownerOfToken.set(u.token, u.id);
   return u;
+}
+
+/** Who a test token belongs to (set by `dentist`): every page these tests create is for its OWN, freshly charged case, because one case can have only ONE page (see the "one patient, one link" tests). */
+const ownerOfToken = new Map<string, string>();
+let caseCounter = 0;
+const freshCase = (): string => `00000000-0000-4000-8000-${String(++caseCounter).padStart(12, '0')}`;
+/** A case this dentist has paid the page charge of. */
+async function chargedCase(ctx: TestContext, userId: string): Promise<string> {
+  const uuid = freshCase();
+  await ctx.db.run(sql`insert into quota_ledger (id, user_id, case_uuid, event_id, source, counted_at, kind) values (${'pp-' + uuid}, ${userId}, ${uuid}, ${'ev-' + uuid}, 'free_page', 1, 'patient_page')`);
+  return uuid;
 }
 
 const bytesOf = (n: number, fill = 7): Uint8Array<ArrayBuffer> => new Uint8Array(new ArrayBuffer(n)).fill(fill);
 
-function send(ctx: TestContext, method: 'POST' | 'PUT', path: string, token: string | null, body: Uint8Array | string, contentType: string | null = 'application/octet-stream') {
+/** Extra things a test may say: the case to charge the page to (default: a fresh charged case), and more headers. */
+interface SendOpts {
+  caseRef?: string;
+  headers?: Record<string, string>;
+}
+async function send(ctx: TestContext, method: 'POST' | 'PUT', path: string, token: string | null, body: Uint8Array | string, contentType: string | null = 'application/octet-stream', opts: SendOpts = {}) {
+  const owner = token ? ownerOfToken.get(token) : undefined;
+  const caseRef = opts.caseRef ?? (method === 'POST' ? (owner ? await chargedCase(ctx, owner) : PAID_CASE) : undefined);
   return ctx.app.request(path, {
     method,
-    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(contentType ? { 'Content-Type': contentType } : {}), ...(method === 'POST' ? { 'X-Charge-For': PAID_CASE } : {}) },
+    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(contentType ? { 'Content-Type': contentType } : {}), ...(method === 'POST' && caseRef ? { 'X-Charge-For': caseRef } : {}), ...(opts.headers ?? {}) },
     body: body as RequestInit['body'],
   });
 }
-const post = (ctx: TestContext, token: string | null, body: Uint8Array | string, contentType: string | null = 'application/octet-stream') => send(ctx, 'POST', '/v1/patient-pages', token, body, contentType);
-const put = (ctx: TestContext, token: string | null, id: string, body: Uint8Array | string, contentType: string | null = 'application/octet-stream') => send(ctx, 'PUT', `/v1/patient-pages/${id}`, token, body, contentType);
+const post = (ctx: TestContext, token: string | null, body: Uint8Array | string, contentType: string | null = 'application/octet-stream', opts: SendOpts = {}) => send(ctx, 'POST', '/v1/patient-pages', token, body, contentType, opts);
+const put = (ctx: TestContext, token: string | null, id: string, body: Uint8Array | string, contentType: string | null = 'application/octet-stream', opts: SendOpts = {}) => send(ctx, 'PUT', `/v1/patient-pages/${id}`, token, body, contentType, opts);
 const list = (ctx: TestContext, token: string | null) => ctx.app.request('/v1/patient-pages', { headers: token ? { Authorization: `Bearer ${token}` } : {} });
 const stop = (ctx: TestContext, token: string | null, id: string) => ctx.app.request(`/v1/patient-pages/${id}`, { method: 'DELETE', headers: token ? { Authorization: `Bearer ${token}` } : {} });
 const open = (ctx: TestContext, id: string, ip = '203.0.113.1') => ctx.app.request(`/v1/public/patient-page/${id}`, { headers: { 'cf-connecting-ip': ip } });
@@ -53,7 +72,7 @@ describe('POST /v1/patient-pages', () => {
     expect(res.headers.get('cache-control')).toBe('private, no-store');
     const { page } = await json(res);
     expect(page.id).toMatch(PATIENT_PAGE_ID_RE);
-    expect(page).toEqual({ id: page.id, createdAt: ctx.now(), updatedAt: ctx.now(), endsAt: ctx.now() + 90 * DAY, size: 300, openCount: 0, lastOpenedAt: null });
+    expect(page).toEqual({ id: page.id, createdAt: ctx.now(), updatedAt: ctx.now(), endsAt: ctx.now() + 90 * DAY, size: 300, openCount: 0, lastOpenedAt: null, alive: true });
 
     const stored = await row(ctx, page.id);
     expect(stored).toMatchObject({ user_id: u.id, size: 300, created_at: ctx.now(), updated_at: ctx.now(), revoked_at: null, open_count: 0, last_opened_at: null });
@@ -223,7 +242,7 @@ describe('PUT /v1/patient-pages/:id', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('private, no-store');
     const body = await json(res);
-    expect(body.page).toEqual({ id: page.id, createdAt: page.createdAt, updatedAt: ctx.now(), endsAt: ctx.now() + 90 * DAY, size: 250, openCount: 2, lastOpenedAt: page.createdAt });
+    expect(body.page).toEqual({ id: page.id, createdAt: page.createdAt, updatedAt: ctx.now(), endsAt: ctx.now() + 90 * DAY, size: 250, openCount: 2, lastOpenedAt: page.createdAt, alive: true });
 
     const stored = (await row(ctx, page.id))!;
     expect(stored).toMatchObject({ size: 250, created_at: page.createdAt, updated_at: ctx.now(), open_count: 2, revoked_at: null });
@@ -255,21 +274,18 @@ describe('PUT /v1/patient-pages/:id', () => {
     expect([...new Uint8Array(await served.arrayBuffer())]).toEqual([...bytesOf(64, 5)]);
   });
 
-  it('answers 404 page_gone for a stopped page, an expired page, an unknown id and a malformed id, keeping no bytes', async () => {
+  it('answers 404 page_gone for an unknown id and a malformed id, keeping no bytes (a stopped or expired page of theirs is not gone: see "comes back")', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
     const u = await dentist(ctx);
-    const stopped = await create(ctx, u);
-    await stop(ctx, u.token, stopped.id);
-    const expired = await create(ctx, u);
-    ctx.advance(91 * DAY);
+    const live = await create(ctx, u);
     const filesBefore = ctx.storage.files.size;
-    for (const id of [stopped.id, expired.id, 'AAAAAAAAAAAAAAAA', 'short', '..%2F..%2Fetc']) {
+    for (const id of ['AAAAAAAAAAAAAAAA', 'short', '..%2F..%2Fetc']) {
       const res = await put(ctx, u.token, id, bytesOf(20));
       expect([id, res.status]).toEqual([id, 404]);
       expect((await json(res)).error.code).toBe('page_gone');
     }
     expect(ctx.storage.files.size).toBe(filesBefore);
-    expect((await row(ctx, expired.id))!.size).toBe(64); // untouched (a refused update changes nothing)
+    expect((await row(ctx, live.id))!.size).toBe(64); // untouched (a refused update changes nothing)
   });
 
   it('refuses a wrong content type (415), an empty body (422) and anything over 2 MB (413) without touching the page', async () => {
@@ -298,7 +314,8 @@ describe('PUT /v1/patient-pages/:id', () => {
     expect((await json(await list(ctx, u.token))).items.map((p: { id: string }) => p.id)).toEqual([page.id]);
     ctx.advance(2 * DAY); // day 171: 91 days after the update
     expect((await open(ctx, page.id, '198.51.100.2')).status).toBe(404);
-    expect((await put(ctx, u.token, page.id, bytesOf(32))).status).toBe(404);
+    expect((await put(ctx, u.token, page.id, bytesOf(32))).status).toBe(200); // the page is theirs: it comes back under the same id
+    expect((await open(ctx, page.id, '198.51.100.3')).status).toBe(200);
   });
 
   it('two updates at the same moment both succeed, the later swap wins, and no bytes are left behind', async () => {
@@ -394,9 +411,10 @@ describe('GET /v1/patient-pages and DELETE /v1/patient-pages/:id', () => {
     expect(ctx.storage.files.size).toBe(2);
     const body = await json(await list(ctx, u.token));
     expect(body.items.map((p: { id: string }) => p.id)).toEqual([young.id]);
-    expect(await row(ctx, old.id)).toBeUndefined();
-    expect(await row(ctx, stopped.id)).toBeUndefined();
-    expect(await row(ctx, young.id)).toBeDefined();
+    // Their cases keep the rows (the same link can come back), but the bytes are gone and the rows say so.
+    expect((await row(ctx, old.id))!.storage_key).toBe(`gone:${old.id}`);
+    expect((await row(ctx, stopped.id))!.storage_key).toBe(`gone:${stopped.id}`);
+    expect(String((await row(ctx, young.id))!.storage_key)).toMatch(/^[a-f0-9]{48}$/);
     expect(ctx.storage.files.size).toBe(1);
   });
 
@@ -410,9 +428,9 @@ describe('GET /v1/patient-pages and DELETE /v1/patient-pages/:id', () => {
     const othersOld = await create(ctx, other);
     ctx.advance(91 * DAY);
     const fresh = await create(ctx, u);
-    expect(await row(ctx, old.id)).toBeUndefined();
-    expect(await row(ctx, stopped.id)).toBeUndefined();
-    expect(await row(ctx, othersOld.id)).toBeDefined(); // somebody else's dead page waits for their own next visit
+    expect((await row(ctx, old.id))!.storage_key).toBe(`gone:${old.id}`);
+    expect((await row(ctx, stopped.id))!.storage_key).toBe(`gone:${stopped.id}`);
+    expect(String((await row(ctx, othersOld.id))!.storage_key)).toMatch(/^[a-f0-9]{48}$/); // somebody else's dead page waits for their own next visit
     expect(await row(ctx, fresh.id)).toBeDefined();
     expect(ctx.storage.files.size).toBe(2); // other's old bytes + the new one
   });
@@ -555,7 +573,7 @@ describe('GET /v1/public/patient-page/:id', () => {
 
 describe('what the server can learn from a patient page', () => {
   const MARKER = 'PATIENT-AHMED-SPECIALTY-ORTHO LANG-AR <html><body>case text</body></html>';
-  const COLUMNS = ['created_at', 'id', 'last_opened_at', 'open_count', 'revoked_at', 'size', 'storage_key', 'updated_at', 'user_id'];
+  const COLUMNS = ['case_ref', 'created_at', 'id', 'key_box', 'last_opened_at', 'open_count', 'revoked_at', 'size', 'storage_key', 'updated_at', 'user_id'];
 
   it('keeps nothing about the patient: no answer and no stored row carries text, names, a language or a specialty, and the bytes are stored exactly as sent', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
@@ -604,7 +622,7 @@ describe('what the server can learn from a patient page', () => {
     expect(text.replaceAll('patient_page_limit', 'LIMIT')).not.toMatch(/patient|specialty|name|ahmed|lang/i);
   });
 
-  it('the stored row is only ids, a size, times and a count', async () => {
+  it('the stored row is only ids, a size, times, a count and the anonymous case reference', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
     const u = await dentist(ctx);
     const { id } = await create(ctx, u, new TextEncoder().encode(MARKER));
@@ -615,6 +633,8 @@ describe('what the server can learn from a patient page', () => {
     expect(String(stored.storage_key)).toMatch(/^[a-f0-9]{48}$/);
     expect(stored.size).toBe(MARKER.length);
     expect(stored.user_id).toBe(u.id);
-    expect(Object.values(stored).filter((v) => typeof v === 'string').sort()).toEqual([u.id, String(stored.id), String(stored.storage_key)].sort());
+    expect(Object.values(stored).filter((v) => typeof v === 'string').sort()).toEqual([u.id, String(stored.id), String(stored.storage_key), String(stored.case_ref)].sort());
+    expect(stored.case_ref).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/); // the case's anonymous sync id, nothing else
+    expect(stored.key_box).toBeNull();
   });
 });

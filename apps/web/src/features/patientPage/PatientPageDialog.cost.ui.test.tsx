@@ -25,7 +25,7 @@ import { PatientPageDialog } from './PatientPageDialog';
 vi.setConfig({ testTimeout: 30000 });
 
 const ID = 'AAAAAAAAAAAAAAAA';
-const dto = (): PatientPageDto => ({ id: ID, createdAt: Date.now(), updatedAt: Date.now(), endsAt: Date.now() + 80 * 86_400_000, size: 5000, openCount: 0, lastOpenedAt: null });
+const dto = (): PatientPageDto => ({ id: ID, createdAt: Date.now(), updatedAt: Date.now(), endsAt: Date.now() + 80 * 86_400_000, size: 5000, openCount: 0, lastOpenedAt: null, alive: true });
 const DAY = 86_400_000;
 
 let root: Root | null = null;

@@ -210,6 +210,11 @@ export interface CasePatientPage {
   updatedAt: number;
   /** Fingerprint of the content that was last uploaded (without times), to tell whether anything changed since. */
   hash: string;
+  /**
+   * Set (ms) while the dentist has the page SWITCHED OFF: the page, its link and its key stay on the case (one patient = one link, for good) and "Switch the page on" uploads it again
+   * under the same address. Absent = the page is on (or was never switched off).
+   */
+  stoppedAt?: number;
 }
 
 /**

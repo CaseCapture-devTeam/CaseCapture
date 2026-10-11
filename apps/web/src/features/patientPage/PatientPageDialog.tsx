@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { Check, Clock, Eye, EyeOff, Info, LoaderCircle, Lock, Pencil, RotateCcw, ShieldAlert, TriangleAlert, X } from 'lucide-react';
+import { Check, Clock, Eye, EyeOff, Info, Link2, LoaderCircle, Lock, Pencil, Power, RotateCcw, ShieldAlert, TriangleAlert, X } from 'lucide-react';
 import { cleanWhatsAppNumber, type ListPatientPagesResponse } from '@casecapture/shared';
 import { publicOrigin } from '@/app/publicAddress';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
@@ -11,6 +11,7 @@ import { Button, Input, Segmented, Switch, Textarea, cx } from '@/ui/primitives'
 import { Dialog, confirmDialog, toast } from '@/ui/overlays';
 import { thumbUrl } from '@/features/photos/thumbUrl';
 import { useLeadRoster } from '@/features/team/useLeadRoster';
+import { OpenWithPassword } from '@/features/team/OpenWithPassword';
 import { PicturesUnreadableError } from '@/features/photos/health/guard';
 import { useSession } from '@/features/auth/session';
 import { FullPhotosError } from '@/features/drive/fullPhotos';
@@ -32,13 +33,13 @@ import { PageCostLine, pageCostText } from './PageCostLine';
 import { PatientPageTooLargeError, contentFor } from './build';
 import { NO_SAY, SAY_MAX, cleanSay, firstNameOf, mapContents, pagePhotoIds, withoutOrphanToothSay, withoutTeeth, type BilingualContent, type PageLang, type PageLine, type PageSay } from './content';
 import { usePageBrand, usePatientPageStale, useWording } from './hooks';
-import { isLive, saysOf } from './model';
+import { isLive, parsePatientLink, saysOf } from './model';
 import { defaultPhotoIds, hasFacePhoto, homePhotoIds, pairOf, selectablePhotos } from './photos';
 import { PatientLinkCard } from './PatientLinkCard';
 import { pageWords } from './pageWords';
 import { photoPlaces, placesOf } from './photoPlaces';
 import { renderPatientPage } from './template';
-import { PatientPageChargeError, createOrUpdate, loadPagePhotos, stop } from './service';
+import { PatientPageChargeError, adoptKnownPage, createOrUpdate, loadPagePhotos, stop } from './service';
 
 /** A checkbox row with a 44px tall tap area. */
 function CheckRow({ checked, onChange, children, testId }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode; testId?: string }) {
@@ -173,7 +174,7 @@ type Problem =
 /** What went wrong, as something the dialog can say. */
 function problemOf(e: unknown, t: TFunction, max?: number): Problem {
   if (e instanceof PatientPageChargeError) return e.why === 'offline' ? { kind: 'charge_offline' } : e.why === 'no_allowance' ? { kind: 'blocked', reason: e.reason ?? 'limit_reached' } : { kind: 'charge_error' };
-  if (e instanceof PatientPageError) return e.reason === 'limit' ? { kind: 'limit', max } : { kind: 'too_large' };
+  if (e instanceof PatientPageError) return e.reason === 'limit' ? { kind: 'limit', max } : e.reason === 'too_large' ? { kind: 'too_large' } : { kind: 'failed' };
   if (e instanceof PatientPageTooLargeError) return { kind: 'too_large' };
   if (e instanceof FullPhotosError) return { kind: 'photos', message: fullPhotosMessage(e, t) };
   if (e instanceof PicturesUnreadableError) return { kind: 'photos', message: t('photoHealth.shareBlocked') };
@@ -214,6 +215,13 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
   const [phase, setPhase] = useState<Phase>({ kind: 'form' });
   const [problem, setProblem] = useState<Problem | null>(null);
   const [done, setDone] = useState<{ created: boolean; linkChanged: boolean } | null>(null);
+  // The case has a page this device cannot open the key of (made on another device): the password prompt and the paste field are shown.
+  const [locked, setLocked] = useState(false);
+  // Bumped when a page made on another device was brought here, so the form starts from it.
+  const [adoptTick, setAdoptTick] = useState(0);
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasteText, setPasteText] = useState('');
+  const [pasteError, setPasteError] = useState<'invalid' | 'notYours' | null>(null);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -279,8 +287,40 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
     setPhase({ kind: 'form' });
     setProblem(null);
     setDone(null);
+    setLocked(false);
+    setPasteOpen(false);
+    setPasteText('');
+    setPasteError(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, c.id]);
+
+  // Opening the dialog (online): the server may know a page for this case that this device does not (made on another device). Its link is brought here at once (the key comes out of the
+  // locked box), so the dialog shows the SAME link instead of offering to make another. A page whose key cannot be opened here shows the password prompt.
+  const askKnownPage = async () => {
+    const r = await adoptKnownPage(useEditor.getState().c?.id === c.id ? useEditor.getState().c! : c);
+    if (!alive.current) return;
+    setLocked(r === 'locked');
+    if (r === 'adopted') setAdoptTick((n) => n + 1);
+  };
+  useEffect(() => {
+    if (!open || !online) return;
+    void askKnownPage();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, online, c.id]);
+  // …and the form starts from the page that arrived. A page that was only heard of (no choices of this device) starts from the suggestions for the photos.
+  useEffect(() => {
+    if (!adoptTick) return;
+    const p = useEditor.getState().c?.patientPage ?? c.patientPage;
+    if (!p) return;
+    const exist = new Set(photos.map((x) => x.id));
+    setShowName(p.showName);
+    setShowTeeth(p.teeth !== false);
+    setShowSpecialists(p.specialists === true);
+    setShowTeam(p.team === true);
+    setPhotoIds(p.hash === '' && p.photoIds.length === 0 ? defaultPhotoIds(c, sp, photos) : p.photoIds.filter((id) => exist.has(id)));
+    setSay(saysOf(p));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [adoptTick]);
 
   // What the server knows about the page: when it works until, how often it was opened. Without it (offline) the page is shown from what this device knows.
   const pageId = page?.id;
@@ -301,7 +341,9 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
   }, [open, pageId, pageAt, online]);
 
   const item = page && server ? server.items.find((x) => x.id === page.id) ?? null : null;
-  const gone = !!page && (!isLive(page) || (!!server && !item));
+  // Switched off by the dentist: the link stays (and is shown), the primary button switches it on. Gone = past its 90 days, or the server no longer lists it: the same Update brings it back.
+  const off = !!page && page.stoppedAt !== undefined;
+  const gone = !!page && !off && (!isLive(page) || (!!server && !item));
 
   // The page as it would be with its teeth section and the specialists' names; "Show the mouth map" off simply leaves the section out of it (same as asking
   // for a page without it), and "Show the specialists' names" off takes each stage's owner off it (what `showSpecialists` false gives).
@@ -410,29 +452,47 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
     setEditing(null);
   };
 
-  const go = async () => {
+  const go = async (extra: { newLink?: true; adopt?: { id: string; key: string } } = {}) => {
     if (!canRun) return;
     const live = useEditor.getState().c ?? c;
     const hadPage = !!live.patientPage;
+    const wasOff = live.patientPage?.stoppedAt !== undefined;
     setProblem(null);
+    setPasteError(null);
     setDone(null);
     setPhase({ kind: 'busy', step: 'photos' });
     try {
       if (!hasWebCrypto()) throw new Error('web_crypto_missing');
       const all = await loadPagePhotos(live.id, photoIds, (n, total) => alive.current && setPhase({ kind: 'busy', step: 'photos', progress: `${Math.min(n + 1, total)} / ${total}` }));
-      const r = await createOrUpdate(useEditor.getState().c ?? live, { photoIds, showName, say: full ? withoutOrphanToothSay(say, full) : say, ...(teethAvailable && !showTeeth ? { teeth: false as const } : {}), ...(specialistsAvailable && showSpecialists ? { showSpecialists: true } : {}), ...(teamAvailable && showTeam ? { showTeam: true, roster } : {}), photos: all, onStep: (step) => alive.current && setPhase({ kind: 'busy', step }) });
-      if (hadPage && !r.linkChanged) toast(t('patientPage.updatedToast'), { tone: 'ok' });
+      const r = await createOrUpdate(useEditor.getState().c ?? live, { photoIds, showName, say: full ? withoutOrphanToothSay(say, full) : say, ...(teethAvailable && !showTeeth ? { teeth: false as const } : {}), ...(specialistsAvailable && showSpecialists ? { showSpecialists: true } : {}), ...(teamAvailable && showTeam ? { showTeam: true, roster } : {}), ...extra, photos: all, onStep: (step) => alive.current && setPhase({ kind: 'busy', step }) });
+      if (extra.adopt) toast(t('patientPage.useLink.done'), { tone: 'ok' });
+      else if (hadPage && !r.linkChanged) toast(t(wasOff ? 'patientPage.switchedOn' : 'patientPage.updatedToast'), { tone: 'ok' });
       else if (!alive.current) toast(t('patientPage.ready'), { tone: 'ok' });
       if (!alive.current) return;
       setPhase({ kind: 'form' });
-      setDone({ created: !hadPage || r.linkChanged, linkChanged: r.linkChanged });
+      setLocked(false);
+      if (extra.adopt) {
+        setPasteOpen(false);
+        setPasteText('');
+      } else {
+        setDone({ created: !hadPage || r.linkChanged, linkChanged: r.linkChanged });
+      }
       setDropped(r.droppedPhotos);
       setConsent(false);
     } catch (e) {
       const max = e instanceof PatientPageError && e.reason === 'limit' ? (await listPatientPages().catch(() => null))?.max : undefined;
       if (!alive.current) return;
-      setProblem(problemOf(e, t, max));
       setPhase({ kind: 'form' });
+      if (e instanceof PatientPageError && e.reason === 'elsewhere') {
+        // The case's page was made on another device and its key cannot be opened here: nothing was changed. The prompt shows how to bring the link here.
+        setLocked(true);
+        return;
+      }
+      if (extra.adopt && e instanceof PatientPageError && e.reason === 'gone') {
+        setPasteError('notYours');
+        return;
+      }
+      setProblem(problemOf(e, t, max));
     }
   };
 
@@ -448,6 +508,22 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
     } catch {
       toast(t('patientPage.stop.failed'), { tone: 'error' });
     }
+  };
+
+  // A link that reached the wrong person: a new page and key replace the old ones, which stop working for good.
+  const changeLink = async () => {
+    const ok = await confirmDialog({ title: t('patientPage.changeLink.title'), body: t('patientPage.changeLink.body'), confirmLabel: t('patientPage.changeLink.confirm'), danger: true });
+    if (ok) await go({ newLink: true });
+  };
+
+  // The link the patient already has (sent from another app, or before this device knew the page): the pasted page becomes the case's page.
+  const takePastedLink = async () => {
+    const found = parsePatientLink(pasteText);
+    if (!found) {
+      setPasteError('invalid');
+      return;
+    }
+    await go({ adopt: found });
   };
 
   const saveNumber = () => {
@@ -479,9 +555,28 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
     }
   };
 
-  const statusBoxes = page && (
+  const statusBoxes = (
     <>
-      {gone && (
+      {locked && (
+        <div role="alert" className="flex flex-col gap-2 rounded-xl border border-warn/30 bg-warn-soft p-3" data-testid="pp-elsewhere">
+          <div className="flex items-center gap-2 text-[14px] font-bold text-ink">
+            <TriangleAlert className="size-4 shrink-0 text-warn" aria-hidden />
+            {t('patientPage.elsewhere.title')}
+          </div>
+          <p className="text-[13.5px] leading-snug text-ink-2">{t('patientPage.elsewhere.body')}</p>
+          <OpenWithPassword leadName="" acceptedText={t('patientPage.elsewhere.opened')} onOpened={() => void askKnownPage()} />
+        </div>
+      )}
+      {page && off && (
+        <div role="status" className="flex flex-col gap-1 rounded-xl border border-warn/30 bg-warn-soft p-3" data-testid="pp-off">
+          <div className="flex items-center gap-2 text-[14px] font-bold text-ink">
+            <Power className="size-4 shrink-0 text-warn" aria-hidden />
+            {t('patientPage.off.title')}
+          </div>
+          <p className="text-[13.5px] leading-snug text-ink-2">{t('patientPage.off.body')}</p>
+        </div>
+      )}
+      {page && gone && (
         <div role="status" className="flex flex-col gap-1 rounded-xl border border-warn/30 bg-warn-soft p-3" data-testid="pp-gone">
           <div className="flex items-center gap-2 text-[14px] font-bold text-ink">
             <TriangleAlert className="size-4 shrink-0 text-warn" aria-hidden />
@@ -490,7 +585,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
           <p className="text-[13.5px] leading-snug text-ink-2">{t('patientPage.gone.body')}</p>
         </div>
       )}
-      {!gone && stale && (
+      {page && !off && !gone && stale && (
         <div role="status" className="flex flex-col gap-1 rounded-xl border border-accent/30 bg-accent-soft/50 p-3" data-testid="pp-changes">
           <div className="text-[14px] font-bold text-ink">{t('patientPage.changes.title')}</div>
           <p className="text-[13.5px] leading-snug text-ink-2">{t('patientPage.changes.body')}</p>
@@ -744,6 +839,66 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
     </section>
   );
 
+  // Two quiet actions about the link itself: a new link on purpose (it reached the wrong person), and "the patient already has this link" (pasted).
+  const linkBusy = busy || !online;
+  const showPaste = pasteOpen || locked;
+  const linkTools = (
+    <div className="flex flex-col gap-1" data-testid="pp-link-tools">
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5">
+        {page && (
+          <Button variant="ghost" size="sm" icon={<RotateCcw className="size-4" aria-hidden />} disabled={linkBusy || !canRun} onClick={() => void changeLink()} data-testid="pp-change-link">
+            {t('patientPage.changeLink.button')}
+          </Button>
+        )}
+        {!locked && (
+          <Button variant="ghost" size="sm" icon={<Link2 className="size-4" aria-hidden />} aria-expanded={pasteOpen} disabled={busy} onClick={() => setPasteOpen((v) => !v)} data-testid="pp-use-link">
+            {t('patientPage.useLink.button')}
+          </Button>
+        )}
+      </div>
+      {showPaste && (
+        <form
+          className="flex flex-col gap-1.5 rounded-xl border border-line p-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void takePastedLink();
+          }}
+          data-testid="pp-paste"
+        >
+          <label htmlFor="pp-paste-link" className="text-[13px] font-semibold text-ink-2">
+            {t('patientPage.useLink.label')}
+          </label>
+          <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <Input
+                id="pp-paste-link"
+                dir="ltr"
+                autoComplete="off"
+                spellCheck={false}
+                inputMode="url"
+                value={pasteText}
+                aria-invalid={pasteError ? true : undefined}
+                aria-describedby={pasteError ? 'pp-paste-error' : undefined}
+                onChange={(e) => {
+                  setPasteText(e.target.value);
+                  setPasteError(null);
+                }}
+              />
+            </div>
+            <Button type="submit" size="md" loading={busy} disabled={linkBusy || !canRun || !pasteText.trim()} data-testid="pp-paste-use">
+              {t('patientPage.useLink.use')}
+            </Button>
+          </div>
+          {pasteError && (
+            <p id="pp-paste-error" role="alert" className="text-[13px] leading-snug text-danger" data-testid="pp-paste-error">
+              {t(pasteError === 'invalid' ? 'patientPage.useLink.invalid' : 'patientPage.useLink.notYours')}
+            </p>
+          )}
+        </form>
+      )}
+    </div>
+  );
+
   const form = (
     <div className="flex flex-col gap-5">
       <section className="flex flex-col gap-4" aria-label={t('patientPage.settings')}>
@@ -875,7 +1030,9 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
       )}
 
       {statusBoxes}
-      {page && <PatientLinkCard page={page} dto={item} specialty={c.specialty} phone={c.patient.phone} caption={{ content: content?.[noteLang] ?? null, fresh: !stale, firstName: page.showName ? firstNameOf(c.patient.name) : null }} />}
+      {page && <PatientLinkCard page={page} dto={off ? null : item} specialty={c.specialty} phone={c.patient.phone} caption={{ content: content?.[noteLang] ?? null, fresh: !stale, firstName: page.showName ? firstNameOf(c.patient.name) : null }} />}
+
+      {linkTools}
 
       {form}
 
@@ -931,11 +1088,13 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
       footer={
         page ? (
           <>
-            <Button variant="ghost" className="text-danger hover:text-danger" disabled={busy || !online} onClick={() => void stopPage()} data-testid="pp-stop">
-              {t('patientPage.stopButton')}
-            </Button>
+            {!off && (
+              <Button variant="ghost" className="text-danger hover:text-danger" disabled={busy || !online} onClick={() => void stopPage()} data-testid="pp-stop">
+                {t('patientPage.stopButton')}
+              </Button>
+            )}
             <Button variant="primary" loading={busy} disabled={!canRun && !busy} onClick={() => void go()} data-testid="pp-update">
-              {t('patientPage.update')}
+              {t(off ? 'patientPage.switchOn' : 'patientPage.update')}
             </Button>
           </>
         ) : (
