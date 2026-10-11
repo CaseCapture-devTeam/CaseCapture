@@ -30,7 +30,7 @@ import { PatientPageError, listPatientPages } from './api';
 import { planPageCost } from './cost';
 import { PageCostLine, pageCostText } from './PageCostLine';
 import { PatientPageTooLargeError, contentFor } from './build';
-import { NO_SAY, SAY_MAX, cleanSay, mapContents, pagePhotoIds, withoutOrphanToothSay, withoutTeeth, type BilingualContent, type PageLang, type PageLine, type PageSay } from './content';
+import { NO_SAY, SAY_MAX, cleanSay, firstNameOf, mapContents, pagePhotoIds, withoutOrphanToothSay, withoutTeeth, type BilingualContent, type PageLang, type PageLine, type PageSay } from './content';
 import { usePageBrand, usePatientPageStale, useWording } from './hooks';
 import { isLive, saysOf } from './model';
 import { defaultPhotoIds, hasFacePhoto, homePhotoIds, pairOf, selectablePhotos } from './photos';
@@ -875,7 +875,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
       )}
 
       {statusBoxes}
-      {page && <PatientLinkCard page={page} dto={item} specialty={c.specialty} phone={c.patient.phone} />}
+      {page && <PatientLinkCard page={page} dto={item} specialty={c.specialty} phone={c.patient.phone} caption={{ content: content?.[noteLang] ?? null, fresh: !stale, firstName: page.showName ? firstNameOf(c.patient.name) : null }} />}
 
       {form}
 

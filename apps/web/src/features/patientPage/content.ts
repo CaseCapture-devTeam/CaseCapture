@@ -638,7 +638,7 @@ export function teethSummary(content: PageContent): TeethSummary {
 }
 
 /** The diagnosis photos of every place of the page that holds some: the general "What we found", each tooth's panel and each group's panel. */
-function findingPhotosOf(content: PageContent): PageFindingPhoto[] {
+export function findingPhotosOf(content: PageContent): PageFindingPhoto[] {
   return [...(content.foundPhotos ?? []), ...(content.teeth?.items ?? []).flatMap((t) => t.foundPhotos ?? []), ...(content.teeth?.groups ?? []).flatMap((g) => g.foundPhotos ?? [])];
 }
 

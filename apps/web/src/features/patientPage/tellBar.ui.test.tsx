@@ -220,7 +220,11 @@ describe('the bar: "Tell the patient"', () => {
     await settle();
     expect(mocks.update).toHaveBeenCalledTimes(1);
     expect(whatsapp()).toMatch(/^https:\/\/wa\.me\/\?text=/);
-    expect(message()).toBe(`Good news: the treatment of your upper right first molar is finished. You can see your progress here:\n${window.location.origin}/p/AAAAAAAAAAAAAAAA#${c.patientPage!.key}`);
+    const url = `${window.location.origin}/p/AAAAAAAAAAAAAAAA#${c.patientPage!.key}`;
+    expect(message()).toMatch(/^Hello,\n\nGood news: the treatment of your upper right first molar is finished\.\nYour page is updated\.\n\n\*On your page:\*\n• /);
+    // the link sits alone on its own line, then the closing block
+    expect(message()!.split('\n')).toContain(url);
+    expect(message()).toContain(`\n\n*Open your page:*\n${url}\n\nThis page is private.`);
     expect(bar()).toBeNull();
     expect(usePagePrompt.getState().caseId).toBeNull();
   });
@@ -230,7 +234,7 @@ describe('the bar: "Tell the patient"', () => {
     await act(async () => q('[data-testid="pp-bar-tell"]')!.click());
     await settle();
     expect(whatsapp()).toMatch(/^https:\/\/wa\.me\/201012345678\?text=/);
-    expect(message()).toMatch(/^Good news, Mona: /);
+    expect(message()).toMatch(/^Hello Mona,\n\nGood news: /);
     expect(message()).not.toContain('Hassan');
   });
 
@@ -241,14 +245,14 @@ describe('the bar: "Tell the patient"', () => {
     expect(q('[data-testid="pp-bar-tell"]')!.textContent).toBe('أخبر المريض');
     await act(async () => q('[data-testid="pp-bar-tell"]')!.click());
     await settle();
-    expect(message()).toMatch(/^خبر سار: اكتمل علاج /);
+    expect(message()).toMatch(/^السلام عليكم،\n\nخبر سار: اكتمل علاج /);
   });
 
   it('an English app gets an English message, whatever language an older page was written in', async () => {
     await staleTooth({ lang: 'ar' });
     await act(async () => q('[data-testid="pp-bar-tell"]')!.click());
     await settle();
-    expect(message()).toMatch(/^Good news: the treatment of your upper right first molar/);
+    expect(message()).toMatch(/^Hello,\n\nGood news: the treatment of your upper right first molar/);
   });
 
   it("quotes a finished stage's title in the dentist's language too", async () => {
@@ -264,8 +268,8 @@ describe('the bar: "Tell the patient"', () => {
     await act(async () => q('[data-testid="pp-bar-tell"]')!.click());
     await settle();
     const text = message()!;
-    expect(text).toMatch(/^خبر سار: اكتمل جزء من علاجك: /);
-    expect(text.split('\n')[0]).not.toMatch(/[A-Za-z]/);
+    expect(text).toContain('\n\nخبر سار: اكتمل جزء من علاجك: ');
+    expect(text.split('\n')[2]).not.toMatch(/[A-Za-z]/);
   });
 
   it('"Update the page only" updates and opens no chat', async () => {
@@ -338,7 +342,7 @@ describe('the bar: "Tell the patient"', () => {
     expect(bar()!.textContent).toMatch(/^.*is finished/);
     await act(async () => q('[data-testid="pp-bar-tell"]')!.click());
     await settle();
-    expect(message()).toMatch(/^Good news: this part of your treatment is finished: .+\. You can see your progress here:\n/);
+    expect(message()).toMatch(/^Hello,\n\nGood news: this part of your treatment is finished: .+\.\nYour page is updated\.\n\n/);
     expect(stage.id).toBe(c.id);
   });
 

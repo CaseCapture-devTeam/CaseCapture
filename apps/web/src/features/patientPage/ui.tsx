@@ -16,7 +16,7 @@ import { whatsappChatUrl } from '@/features/referral/logic';
 import { firstNameOf, hashOfContent } from './content';
 import { useLivePageContent, usePatientPageStale } from './hooks';
 import { isLive, patientPageUrl } from './model';
-import { tellPatientText } from './tell';
+import { captionPageOf, patientCaption } from './tell';
 import { PatientPageDialog } from './PatientPageDialog';
 import { updateFromSaved } from './service';
 import { usePagePrompt, usePatientPageUi } from './store';
@@ -140,11 +140,21 @@ export function PatientPageUpdateBar() {
     try {
       const latest = stale ? (await updateFromSaved(current)).page : current.patientPage!;
       if (then === 'tell') {
-        // The message is in the dentist's own language, and so is the stage's title inside it.
+        // The message is in the dentist's own language, and so are the stage's title and the list of what the page holds inside it. The page was just updated (or was not stale), so it shows this content.
         const lang = i18n.language === 'ar' ? 'ar' : 'en';
-        const stageTitle = reason.kind === 'stage' ? content?.[lang].stages.find((x) => x.id === reason.stageId)?.title.text : undefined;
-        const text = tellPatientText(
-          { lang, url: patientPageUrl(publicOrigin(), latest.id, latest.key), firstName: latest.showName ? firstNameOf(current.patient.name) : null, reason, stageTitle },
+        const words = content?.[lang];
+        const stageTitle = reason.kind === 'stage' ? words?.stages.find((x) => x.id === reason.stageId)?.title.text : undefined;
+        const text = patientCaption(
+          {
+            lang,
+            url: patientPageUrl(publicOrigin(), latest.id, latest.key),
+            firstName: latest.showName ? firstNameOf(current.patient.name) : null,
+            reason,
+            stageTitle,
+            doctor: words?.clinic.doctor,
+            clinic: words?.clinic.name,
+            page: words ? captionPageOf(words, { fresh: true }) : undefined,
+          },
           (key, options) => i18n.t(key, options),
         );
         openChat(whatsappChatUrl(text, current.patient.phone), early);
