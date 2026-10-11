@@ -156,7 +156,7 @@ function onOpenReplaced(caseId: string): void {
  * copy in memory is written back, and the dentist is told once.
  */
 function onOpenGone(caseId: string, why: 'deleted' | 'trashed'): void {
-  if (!useEditor.getState().letGo(caseId)) return;
+  if (!useEditor.getState().letGo(caseId, why)) return;
   // It has its own notice, so the "N cases arrived" notice does not count it as well.
   if (why === 'trashed') replacedOpenSinceDone++;
   toast(i18n.t(why === 'deleted' ? 'drive.restore.removedElsewhere' : 'drive.restore.trashedElsewhere'), { tone: 'ok' });

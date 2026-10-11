@@ -244,7 +244,9 @@ interface EditorState {
    * undo history go with it, so nothing of this copy is written back; the page shows its "not found" screen. Does nothing when another case is open.
    * Returns whether the case was open.
    */
-  letGo: (id: string) => boolean;
+  letGo: (id: string, why?: 'deleted' | 'trashed') => boolean;
+  /** Why the open case went away under the dentist's eyes (see `letGo`): the "not found" screen then says so. Null for an ordinary missing case. */
+  gone: 'deleted' | 'trashed' | null;
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -285,6 +287,7 @@ export const useEditor = create<EditorState>((set, get) => {
     photos: [],
     loading: false,
     missing: false,
+    gone: null,
     save: 'idle',
     savedAt: 0,
     past: [],
@@ -293,7 +296,7 @@ export const useEditor = create<EditorState>((set, get) => {
     async open(id) {
       if (get().c?.id === id) return;
       await get().flush();
-      set({ loading: true, missing: false, c: null, photos: [], past: [], future: [] });
+      set({ loading: true, missing: false, gone: null, c: null, photos: [], past: [], future: [] });
       // The photos carry the small display copy of each thumbnail in memory (see withTiny); it is never written back.
       const [c, photos] = await Promise.all([getCase(id), listPhotos(id).then(withTiny)]);
       if (!c) return set({ loading: false, missing: true });
@@ -380,7 +383,7 @@ export const useEditor = create<EditorState>((set, get) => {
       }
     },
 
-    letGo(id) {
+    letGo(id, why) {
       if (get().c?.id !== id) return false;
       if (saveTimer) {
         clearTimeout(saveTimer);
@@ -388,7 +391,7 @@ export const useEditor = create<EditorState>((set, get) => {
       }
       lastCoalesce = { key: '', at: 0 };
       // `save: 'idle'` and no case: `flush` has nothing to write, whatever asks for it.
-      set({ c: null, photos: [], past: [], future: [], loading: false, missing: true, save: 'idle' });
+      set({ c: null, photos: [], past: [], future: [], loading: false, missing: true, gone: why ?? null, save: 'idle' });
       return true;
     },
 
