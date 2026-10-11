@@ -196,6 +196,27 @@ only through your Google Drive.
 - **Test:** Diagnose → Full mouth → Calculus; then 11 + 21 → Surface stain. Plan → Choose a treatment on the calculus → Scaling.
   The stain row must still say "Not planned yet" and "1 of 2". Tap "Scaling also treats this" (or choose Whitening): "2 of 2".
 
+## Added on 12 October: one patient, one link, for good
+
+- **What was wrong:** the same case showed two different patient links on the phone and on the tablet, so an update from the tablet
+  never reached the patient. And "Stop this page" followed by a new page gave a new link every time.
+- **Why:** the link was kept only inside the case on each device. A device that had not received the link yet made a second page.
+- **Now:**
+  - Our server remembers which page belongs to which case (by the case's anonymous code) and keeps a LOCKED copy of the page's key
+    that only your account can open. We still cannot read the page.
+  - A second device asks "does this case have a page?" and shows the SAME link. It never makes a second one.
+  - "Stop this page" is now **Switch the page off**. Switch it on again and the link is the same. A page past its 90 days also comes
+    back under the same link.
+  - **Change the link** (small button, with a warning) makes a new link only when you really want one, for a link that reached the
+    wrong person.
+  - **Use a link I already sent**: paste a link from your WhatsApp chat and the case takes it back.
+  - When two links already exist for one case, the one your patient opened stays and the other is switched off.
+- **For Ahmed's page:** open Patient page on the phone or the tablet and tap Update. If the device still shows the new link
+  (8zsv9…), tap "Use a link I already sent" and paste the old link (-2KAg4…) from your chat with him.
+- **Good to know:** a device that was signed in long ago may ask for your password once to bring a link from another device.
+- **Test:** make a page on the phone → open Patient page for the same case on the tablet: the same link, no second page. Switch the
+  page off: the link stops opening. Switch it on: the same link opens again.
+
 ## Waiting for you
 
 - Rounds 2 to 17 are on the test site waiting for your test. Say "merge" when you are happy.
