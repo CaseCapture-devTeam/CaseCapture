@@ -14,6 +14,7 @@ import {
   type TeamEmailInviteDto,
   type TeamInviteDto,
 } from '@casecapture/shared';
+import { publicOrigin } from '@/app/publicAddress';
 import { getSpecialty } from '@/app/stores';
 import type { CaseRecord } from '@/domain/types';
 import { listPhotos } from '@/features/cases/repo';
@@ -111,7 +112,7 @@ export class ServerTeamStore implements TeamStore {
   constructor(private readonly opts: ServerStoreOptions) {
     this.api = opts.api ?? teamApi;
     this.now = opts.now ?? (() => Date.now());
-    this.origin = opts.origin ?? (() => (typeof location === 'undefined' ? '' : location.origin));
+    this.origin = opts.origin ?? (() => (publicOrigin()));
     this.deps = { ...defaultDeps(), api: this.api, now: this.now, ...(opts.deps ?? {}) };
     this.images = this.deps.images ?? realImageTools;
   }

@@ -415,7 +415,7 @@ describe('Patient page: making and sending it', () => {
     expect(wa.href).toContain('https://wa.me/?text=');
     expect(decodeURIComponent(wa.href)).toContain(`/p/${ID}#${page.key}`);
     // the message is written in the dentist's own language (the app's): the page has both
-    expect(decodeURIComponent(wa.href)).toContain('Hello, here is the private page for your treatment.');
+    expect(decodeURIComponent(wa.href)).toContain('Dr. Sara Hassan (Smile Clinic) prepared a private page for your treatment.');
     expect(mocks.track).toHaveBeenCalledWith('patient_page_create', 'ortho');
     // now it is an update dialog
     expect(update()).not.toBeNull();

@@ -1,3 +1,4 @@
+import { publicOrigin } from '@/app/publicAddress';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { beforeAfterPhotos, buildContext, type Branding } from '@/features/export/context';
@@ -43,7 +44,7 @@ export interface ShareBuild {
  * `photos` must already be complete (call `ensureFullPhotos` first, like the export does).
  */
 export async function buildShareHtml(c: CaseRecord, sp: Specialty, photos: PhotoRecord[], opts: ShareBuildOptions): Promise<ShareBuild> {
-  const origin = opts.origin ?? window.location.origin;
+  const origin = opts.origin ?? publicOrigin();
   const lang = c.output?.lang === 'ar' ? 'ar' : 'en';
   const highlights = opts.scope === 'highlights';
   const ctx = await buildContext(c, sp, photos, {

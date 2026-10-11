@@ -8,6 +8,7 @@
  */
 
 import type { TeamEmailInviteDto, TeamMySuggestion, TeamSuggestionDto } from '@casecapture/shared';
+import { publicOrigin } from '@/app/publicAddress';
 import { getSpecialty } from '@/app/stores';
 import type { CaseRecord, PointPhotos } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
@@ -486,7 +487,7 @@ export class SampleTeamStore implements TeamStore {
   async setOptions(_caseId: string, _opts: Partial<ShareOptions>): Promise<void> {}
 
   async invite(_caseId: string, _opts: InviteOptions): Promise<Invite> {
-    return { inviteId: SAMPLE_INVITE_ID, url: inviteUrl(typeof location === 'undefined' ? '' : location.origin, SAMPLE_INVITE_ID), ready: false };
+    return { inviteId: SAMPLE_INVITE_ID, url: inviteUrl(publicOrigin(), SAMPLE_INVITE_ID), ready: false };
   }
 
   async inviteDentist(_caseId: string, opts: DentistInvite): Promise<TeamMember> {

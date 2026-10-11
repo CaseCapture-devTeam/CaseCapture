@@ -1,4 +1,5 @@
 import { PATIENT_PAGE_MAX_BYTES, loadPatientLabels, loadPatientWording } from '@casecapture/shared';
+import { publicOrigin } from '@/app/publicAddress';
 import type { CasePatientPage, CaseRecord, PhotoRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { getSpecialty } from '@/app/stores';
@@ -134,7 +135,7 @@ export function contentFor(c: CaseRecord, sp: Specialty, wording: PageWording | 
 export async function buildPatientPage(c: CaseRecord, sp: Specialty, opts: PatientPageBuildOptions): Promise<PatientPageBuild> {
   const brand = opts.brand ?? pageBrand();
   const wording = opts.wording !== undefined ? opts.wording : await loadPageWording(c);
-  const origin = opts.origin ?? window.location.origin;
+  const origin = opts.origin ?? publicOrigin();
   const choices: PageChoices = { photoIds: opts.photoIds, showName: opts.showName, say: opts.say, ...(opts.teeth === false ? { teeth: false as const } : {}), ...(opts.showSpecialists ? { showSpecialists: true } : {}), ...(opts.showTeam ? { showTeam: true } : {}), ...(opts.roster ? { roster: opts.roster } : {}) };
   // The pages of the same case must give the same fingerprint wherever they are built, so it comes from the content that was ASKED for.
   const asked = contentFor(c, sp, wording, choices, meta(opts.photos), brand, opts.today);

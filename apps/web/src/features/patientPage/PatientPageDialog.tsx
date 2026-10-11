@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { Check, Clock, Eye, EyeOff, Info, LoaderCircle, Lock, Pencil, RotateCcw, ShieldAlert, TriangleAlert, X } from 'lucide-react';
 import { cleanWhatsAppNumber, type ListPatientPagesResponse } from '@casecapture/shared';
+import { publicOrigin } from '@/app/publicAddress';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { useEditor, useSettings } from '@/app/stores';
@@ -29,7 +30,7 @@ import { PatientPageError, listPatientPages } from './api';
 import { planPageCost } from './cost';
 import { PageCostLine, pageCostText } from './PageCostLine';
 import { PatientPageTooLargeError, contentFor } from './build';
-import { NO_SAY, SAY_MAX, cleanSay, mapContents, pagePhotoIds, withoutOrphanToothSay, withoutTeeth, type BilingualContent, type PageLang, type PageLine, type PageSay } from './content';
+import { NO_SAY, SAY_MAX, cleanSay, firstNameOf, mapContents, pagePhotoIds, withoutOrphanToothSay, withoutTeeth, type BilingualContent, type PageLang, type PageLine, type PageSay } from './content';
 import { usePageBrand, usePatientPageStale, useWording } from './hooks';
 import { isLive, saysOf } from './model';
 import { defaultPhotoIds, hasFacePhoto, homePhotoIds, pairOf, selectablePhotos } from './photos';
@@ -365,7 +366,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
         if (!thumbs.current.has(id)) thumbs.current.set(id, await blobToDataUrl(rec.thumb));
         images[id] = thumbs.current.get(id)!;
       }
-      return renderPatientPage(content, images, { origin: window.location.origin });
+      return renderPatientPage(content, images, { origin: publicOrigin() });
     })().then(
       (html) => live && setPreview({ status: 'ready', html }),
       () => live && setPreview({ status: 'error' }),
@@ -874,7 +875,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
       )}
 
       {statusBoxes}
-      {page && <PatientLinkCard page={page} dto={item} specialty={c.specialty} phone={c.patient.phone} />}
+      {page && <PatientLinkCard page={page} dto={item} specialty={c.specialty} phone={c.patient.phone} caption={{ content: content?.[noteLang] ?? null, fresh: !stale, firstName: page.showName ? firstNameOf(c.patient.name) : null }} />}
 
       {form}
 

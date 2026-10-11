@@ -1,5 +1,6 @@
 import type { LicenceClaims } from '@casecapture/shared';
 import { planCodeOf } from '@/features/content/access';
+import { publicOrigin } from '@/app/publicAddress';
 import { deckLabels } from './labels';
 
 /**
@@ -11,7 +12,7 @@ export interface MadeWith {
   line: string;
   /** "Create your free account", in the case's language. */
   cta: string;
-  /** The sign-up address, e.g. https://casecapture.pages.dev/register?src=file */
+  /** The sign-up address, e.g. https://casecapture.pro/register?src=file */
   url: string;
 }
 
@@ -29,10 +30,10 @@ export function madeWithHost(url: string): string {
 }
 
 /**
- * The line for a file in the given language. The sign-up link points at the web app the file was made in (its own origin), so a test
- * site links to the test site and the real app links to the real one.
+ * The line for a file in the given language. The sign-up link always points at the main address (casecapture.pro), whichever address the dentist made the file on, so a file
+ * made on a test address does not send the receiver to a test site.
  */
-export function madeWith(lang: 'en' | 'ar', origin: string = window.location.origin, src: MadeWithSource = 'file'): MadeWith {
+export function madeWith(lang: 'en' | 'ar', origin: string = publicOrigin(), src: MadeWithSource = 'file'): MadeWith {
   const L = deckLabels(lang);
   return { line: L.madeWith, cta: L.madeWithCta, url: madeWithUrl(origin, src) };
 }

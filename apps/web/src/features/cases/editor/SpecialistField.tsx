@@ -2,6 +2,7 @@ import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Bell, Check, Loader2, MessageCircle, Users, X } from 'lucide-react';
 import type { DentistMatch } from '@casecapture/shared';
+import { publicOrigin } from '@/app/publicAddress';
 import type { StageSpecialist } from '@/domain/types';
 import { Badge, cx, inputCls } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
@@ -163,7 +164,7 @@ export function SpecialistField({ owner, specialist, stageTitle, onType, onPick,
     t('journey.specialist.inviteMessage', {
       me: plainName(me),
       stage: stageTitle.trim() || t('journey.specialist.stageFallback'),
-      origin: typeof window === 'undefined' ? '' : window.location.origin,
+      origin: publicOrigin(),
       lng: lang,
       interpolation: { escapeValue: false },
     }),

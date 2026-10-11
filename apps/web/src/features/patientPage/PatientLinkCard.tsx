@@ -1,13 +1,16 @@
 import { useTranslation } from 'react-i18next';
 import { Copy, ExternalLink, MessageCircle, Share2 } from 'lucide-react';
 import type { PatientPageDto } from '@casecapture/shared';
+import { publicOrigin } from '@/app/publicAddress';
 import type { CasePatientPage } from '@/domain/types';
 import { Button, cx } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
 import { copyText } from '@/features/export/deliver';
 import { canWebShare, whatsappChatUrl } from '@/features/referral/logic';
 import { trackFeature } from '@/features/sync/caseEvents';
+import type { PageContent } from './content';
 import { patientPageUrl, pageEndsAt } from './model';
+import { captionPageOf, patientCaption } from './tell';
 
 const dateTime = (lang: string, ms: number): string => new Date(ms).toLocaleString(lang, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 const dateOnly = (lang: string, ms: number): string => new Date(ms).toLocaleDateString(lang, { day: 'numeric', month: 'long', year: 'numeric' });
@@ -31,15 +34,36 @@ const anchorBtn = cx(
   'transition-[background-color,border-color,color] duration-150 ease-out hover:border-line-strong hover:bg-surface-2',
 );
 
+/** What the WhatsApp message may say about the page: its words in the app language, whether the sent page shows them, and the first name when the page shows it. Without it the message is the short form. */
+export interface PatientLinkCaption {
+  content: PageContent | null;
+  /** The sent page shows exactly this content (nothing changed since the last update). */
+  fresh: boolean;
+  firstName: string | null;
+}
+
 /**
  * The patient's link: the address (read only, always left to right), Copy, Send on WhatsApp, Share (where the device can) and Open, and the status
  * line. The WhatsApp message is written in the dentist's own language (the app's): the page itself has both languages and the patient switches. With the patient's number (`phone`, kept on the device)
  * the button opens that chat directly; without one, WhatsApp asks which chat.
  */
-export function PatientLinkCard({ page, dto, specialty, phone }: { page: CasePatientPage; dto: PatientPageDto | null; specialty?: string; phone?: string }) {
-  const { t } = useTranslation();
+export function PatientLinkCard({ page, dto, specialty, phone, caption }: { page: CasePatientPage; dto: PatientPageDto | null; specialty?: string; phone?: string; caption?: PatientLinkCaption }) {
+  const { t, i18n } = useTranslation();
   const status = usePageStatus();
-  const url = patientPageUrl(window.location.origin, page.id, page.key);
+  const url = patientPageUrl(publicOrigin(), page.id, page.key);
+  const lang = i18n.language === 'ar' ? 'ar' : 'en';
+  const words = caption?.content ?? null;
+  const message = patientCaption(
+    {
+      lang,
+      url,
+      firstName: caption?.firstName ?? null,
+      doctor: words?.clinic.doctor,
+      clinic: words?.clinic.name,
+      page: words ? captionPageOf(words, { fresh: caption?.fresh ?? false }) : undefined,
+    },
+    (key, options) => i18n.t(key, options),
+  );
   const sent = () => void trackFeature('patient_page_send', specialty);
 
   const copy = async () => {
@@ -80,7 +104,7 @@ export function PatientLinkCard({ page, dto, specialty, phone }: { page: CasePat
         </Button>
         <a
           className={anchorBtn}
-          href={whatsappChatUrl(t('patientPage.link.whatsappText', { url }), phone)}
+          href={whatsappChatUrl(message, phone)}
           target="_blank"
           rel="noopener noreferrer"
           data-testid="pp-whatsapp"
