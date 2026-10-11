@@ -221,8 +221,17 @@ describe('restoring with deletions', () => {
     expect((await db.tombstones.get('case:x'))?.at).toBe(200);
   });
 
-  it('a case that was edited or restored after the note stays, and the old note is not kept', async () => {
+  it('a note in the file deletes the case here however recently it was saved (deleted for good is final)', async () => {
     await db.cases.put(newCase({ id: 'x', updatedAt: 300 }));
+    await db.photos.put(photo('x', 0));
+    await importBackup(await makeFile({ tombstones: [note('case', 'x', 'x', 200)] }));
+    expect(await db.cases.count()).toBe(0);
+    expect(await db.photos.count()).toBe(0);
+    expect((await db.tombstones.get('case:x'))?.at).toBe(200);
+  });
+
+  it('a case that was brought back from a file after the note stays, and the note is not kept', async () => {
+    await db.cases.put(newCase({ id: 'x', updatedAt: 300, revivedAt: 250 }));
     await db.photos.put(photo('x', 0));
     await importBackup(await makeFile({ tombstones: [note('case', 'x', 'x', 200)] }));
     expect(await db.cases.count()).toBe(1);
@@ -230,14 +239,32 @@ describe('restoring with deletions', () => {
     expect(await db.tombstones.count()).toBe(0);
   });
 
-  it('a case in the file that was deleted on this device after its last change is not brought back (nor its photos and versions)', async () => {
-    await db.tombstones.bulkPut([note('case', 'x', 'x', 500), note('photo', 'x-p0', 'x', 500)]);
+  it('a case the file itself says was deleted (its own note is newer) is not brought back, nor its photos and versions', async () => {
     const c = newCase({ id: 'x', updatedAt: 100 });
-    const file = await makeFile({ cases: [c], photos: [photo('x', 0), photo('x', 1)], snapshots: [{ id: 'sx', caseId: 'x', at: 1, label: 'v', data: c }] });
+    const file = await makeFile({ cases: [c], tombstones: [note('case', 'x', 'x', 500)], photos: [photo('x', 0), photo('x', 1)], snapshots: [{ id: 'sx', caseId: 'x', at: 1, label: 'v', data: c }] });
     expect(await importBackup(file)).toEqual({ cases: 0 });
     expect(await db.cases.count()).toBe(0);
     expect(await db.photos.count()).toBe(0);
     expect(await db.snapshots.count()).toBe(0);
+  });
+
+  it('a case in the file that this device deleted for good comes back on purpose: stamped revivedAt after the note, the note and the picture notes go away, the pictures come back', async () => {
+    await db.tombstones.bulkPut([note('case', 'x', 'x', 500), note('photo', 'x-p0', 'x', 500)]);
+    const c = newCase({ id: 'x', updatedAt: 100 });
+    const file = await makeFile({ cases: [c], photos: [photo('x', 0), photo('x', 1)], snapshots: [{ id: 'sx', caseId: 'x', at: 1, label: 'v', data: c }] });
+    expect(await importBackup(file)).toEqual({ cases: 1 });
+    const back = (await db.cases.get('x'))!;
+    expect(back.revivedAt).toBeGreaterThan(500);
+    // only the dentist's act sets it: the content is the file's, untouched
+    expect(back.updatedAt).toBe(100);
+    expect((await db.photos.toArray()).map((p) => p.id).sort()).toEqual(['x-p0', 'x-p1']);
+    expect(await db.snapshots.count()).toBe(1);
+    expect(await db.tombstones.count()).toBe(0);
+  });
+
+  it('a case that is not behind any note is imported as it is (no revivedAt)', async () => {
+    await importBackup(await makeFile({ cases: [newCase({ id: 'x', updatedAt: 100 })] }));
+    expect((await db.cases.get('x'))!.revivedAt).toBeUndefined();
   });
 
   it('a case in the file that was restored or edited after the device deleted it comes back and the old note goes away', async () => {

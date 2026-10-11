@@ -249,8 +249,18 @@ describe('deleted cases', () => {
     expect(await restore()).toMatchObject({ removed: 0 });
   });
 
-  it('a case edited after the remote deletion wins: it stays and is marked to go back to Drive', async () => {
+  it('a case saved after the remote deletion (even much later) is removed too: deleted for good is final', async () => {
     await haveSynced(makeCase('c1', 9500), [makePhoto('c1', 0)], 9500);
+    drive.seedDeleted('c1', 9000);
+    const out = await restore();
+    expect(out).toMatchObject({ removed: 1, restored: 0 });
+    expect(await db.cases.get('c1')).toBeUndefined();
+    expect(await db.photos.count()).toBe(0);
+    expect(await db.tombstones.get('case:c1')).toMatchObject({ at: 9000 });
+  });
+
+  it('only a case brought back from a file after the remote deletion stays: it is marked to go back to Drive', async () => {
+    await haveSynced(makeCase('c1', 9500, { revivedAt: 9100 }), [makePhoto('c1', 0)], 9500);
     drive.seedDeleted('c1', 9000);
     const out = await restore();
     expect(out).toMatchObject({ removed: 0 });
@@ -259,20 +269,35 @@ describe('deleted cases', () => {
     expect(await db.tombstones.get('case:c1')).toBeUndefined();
   });
 
-  it('a deletion note for a case that is not here is remembered; a case deleted HERE after Drive\'s copy stays deleted; one edited elsewhere after our deletion comes back', async () => {
+  it('a deletion note for a case that is not here is remembered; a live copy in Drive of a case deleted HERE does not come in (whatever its time); one brought back from a file after our deletion does', async () => {
     drive.seedDeleted('gone', 9000);
     await db.tombstones.put({ id: 'case:mine', kind: 'case', refId: 'mine', caseId: 'mine', at: 9000 });
+    await db.tombstones.put({ id: 'case:later', kind: 'case', refId: 'later', caseId: 'later', at: 4000 });
     await db.tombstones.put({ id: 'case:back', kind: 'case', refId: 'back', caseId: 'back', at: 4000 });
     drive.seedCase(makeCase('mine', 5000));
-    drive.seedCase(makeCase('back', 6000));
+    drive.seedCase(makeCase('later', 6000)); // saved after our deletion by a device on an older version: still deleted
+    drive.seedCase(makeCase('back', 6000, { revivedAt: 4500 }));
     await haveSynced(makeCase('other', 1000)); // the device is not empty
     const out = await restore({ confirmed: false });
     expect(out).toMatchObject({ restored: 1, added: 1 });
     expect(await db.tombstones.get('case:gone')).toMatchObject({ at: 9000 });
     expect(await db.cases.get('mine')).toBeUndefined();
-    expect(await db.cases.get('back')).toBeDefined();
+    expect(await db.cases.get('later')).toBeUndefined();
+    expect(await db.cases.get('back')).toMatchObject({ revivedAt: 4500 });
     expect(await db.tombstones.get('case:back')).toBeUndefined();
     expect(await db.tombstones.get('case:mine')).toBeDefined();
+    expect(await db.tombstones.get('case:later')).toBeDefined();
+  });
+
+  it('a live copy of a case this device deleted is not brought in, and its note is made newer so that Drive is told again (once; the copy in Drive is read once per pass)', async () => {
+    await db.tombstones.put({ id: 'case:mine', kind: 'case', refId: 'mine', caseId: 'mine', at: 9000 });
+    drive.seedCase(makeCase('mine', 12_000));
+    await haveSynced(makeCase('other', 1000));
+    await restore();
+    expect(await db.cases.get('mine')).toBeUndefined();
+    const note = (await db.tombstones.get('case:mine'))!;
+    expect(note.at).toBeGreaterThan(12_000);
+    expect(drive.count('getCase:mine')).toBe(1);
   });
 });
 
@@ -300,7 +325,10 @@ describe('a case open in the editor', () => {
     const out = await restore();
     expect(out).toMatchObject({ restored: 0, held: ['c1'] });
     expect((await db.cases.get('c1'))!.updatedAt).toBe(5000);
-    expect(drive.count('getCase')).toBe(0);
+    // The file was read once to see whether the newer copy puts the case in the trash (it does not); the same state is not read again.
+    expect(drive.count('getCase')).toBe(1);
+    expect(await restore()).toMatchObject({ restored: 0, held: ['c1'] });
+    expect(drive.count('getCase')).toBe(1);
 
     open.clear();
     expect(await restore()).toMatchObject({ restored: 1, held: [] });
@@ -771,13 +799,23 @@ describe('inside the engine: restore first, then upload, one pass', () => {
     expect(await db.tombstones.get('case:c1')).toMatchObject({ at: 9000 });
   });
 
-  it('a case edited after a remote deletion goes back to Drive in the same pass', async () => {
-    await haveSynced(makeCase('c1', 9500), [makePhoto('c1', 0)]);
+  it('a case brought back from a file after a remote deletion goes back to Drive in the same pass', async () => {
+    await haveSynced(makeCase('c1', 9500, { revivedAt: 9100 }), [makePhoto('c1', 0)]);
     drive.seedDeleted('c1', 9000);
     make();
     await engine.runPass();
     expect(drive.cases.get('c1')).toMatchObject({ deleted: false, updatedAt: 9500 });
     expect(drive.count('putPhoto:c1/c1-p0/full')).toBe(1);
+  });
+
+  it('a case merely saved after a remote deletion is removed, and Drive keeps the deletion (nothing is uploaded)', async () => {
+    await haveSynced(makeCase('c1', 9500), [makePhoto('c1', 0)]);
+    drive.seedDeleted('c1', 9000);
+    make();
+    await engine.runPass();
+    expect(await db.cases.get('c1')).toBeUndefined();
+    expect(drive.cases.get('c1')).toMatchObject({ deleted: true, updatedAt: 9000 });
+    expect(drive.count('putCase')).toBe(0);
   });
 
   it('pending photos are never uploaded as full images; the case file still lists them', async () => {

@@ -313,8 +313,8 @@ async function readBackup(file: Blob): Promise<{ cases: number }> {
       }
 
       // 2. Cases. A case the file itself says was deleted (its own note is newer than the case) stays deleted, with its photos and versions.
-      //    Any other case that is NOT on the device is brought in by the dentist on purpose: it is stamped `revivedAt` (later than any deletion note
-      //    for it), so no deletion note, here or on another device, takes it away again; the note on this device is removed.
+      //    Any other case in the file is brought in by the dentist on purpose: when a deletion note exists for it (here, or in the file), the case is
+      //    stamped `revivedAt` (later than that note), so no deletion note, here or on another device, takes it away again; the note on this device is removed.
       const fileCaseNotes = new Map(tombstones.filter((t) => t.kind === 'case').map((t) => [t.refId, t]));
       const revived = new Set<string>();
       const now = Date.now();
@@ -327,14 +327,13 @@ async function readBackup(file: Blob): Promise<{ cases: number }> {
         }
         deadCases.delete(c.id); // it survives, so do its photos and versions
         const existing = await db.cases.get(c.id);
-        const incoming: CaseRecord = existing ? c : { ...c, revivedAt: Math.max(now, (note?.at ?? 0) + 1, c.revivedAt ?? 0) };
+        const reviving = !existing && !!note;
+        const incoming: CaseRecord = reviving ? { ...c, revivedAt: Math.max(now, note.at + 1, c.revivedAt ?? 0) } : c;
         const merged = mergeCase(existing, incoming);
         if (!merged) continue;
         await db.cases.put(merged);
-        if (!existing) {
-          added++;
-          revived.add(c.id);
-        }
+        if (!existing) added++;
+        if (reviving) revived.add(c.id);
         if (note) {
           // Brought back from the file: the old note no longer applies.
           await db.tombstones.delete(note.id);
