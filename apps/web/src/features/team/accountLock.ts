@@ -198,6 +198,15 @@ export async function accountPrivateKey(): Promise<CryptoKey | null> {
   }
 }
 
+/** The account's public half (SPKI, base64url) as kept on this device, or null when this device does not hold the account lock. What a key is locked for (`boxFor`). Never throws. */
+export async function accountPublicKey(): Promise<string | null> {
+  try {
+    return (await readRow(db))?.publicKey ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** The case key text an account box holds, or null when this device does not hold the account's private half or the box does not open. Never throws. */
 export async function openAccountBox(box: string): Promise<string | null> {
   const key = await accountPrivateKey();

@@ -10,7 +10,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 const isTime = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 
 /** A key written in a link: exactly 43 base64url characters of a 32-byte key (same test as `importKey`, without needing Web Crypto). */
-function isKey(v: unknown): v is string {
+export function isKey(v: unknown): v is string {
   if (typeof v !== 'string' || v.length !== SHARE_KEY_CHARS) return false;
   try {
     const raw = fromBase64Url(v);
@@ -71,6 +71,8 @@ export function parsePatientPage(raw: unknown): CasePatientPage | undefined {
     createdAt,
     updatedAt: isTime(raw.updatedAt) ? raw.updatedAt : createdAt,
     hash: typeof raw.hash === 'string' ? raw.hash.slice(0, 64) : '',
+    // Only present while the page is switched off (a time); anything else means "on".
+    ...(isTime(raw.stoppedAt) && raw.stoppedAt > 0 ? { stoppedAt: raw.stoppedAt } : {}),
   };
 }
 
@@ -89,5 +91,21 @@ export function parsePatientPageCharge(raw: unknown): CasePatientPageCharge | un
 /** The page works until this moment (ms) unless the dentist updates it before. */
 export const pageEndsAt = (page: Pick<CasePatientPage, 'updatedAt'>): number => patientPageEndsAt(page.updatedAt);
 
-/** The page still works as far as this device can tell (it is not past its 90 days). The server has the last word. */
-export const isLive = (page: Pick<CasePatientPage, 'updatedAt'> | undefined, now = Date.now()): boolean => !!page && pageEndsAt(page) > now;
+/** The page still works as far as this device can tell (it is not switched off and not past its 90 days). The server has the last word. */
+export const isLive = (page: Pick<CasePatientPage, 'updatedAt' | 'stoppedAt'> | undefined, now = Date.now()): boolean => !!page && page.stoppedAt === undefined && pageEndsAt(page) > now;
+
+/**
+ * What a dentist pastes to say "this is the link my patient has": a full patient link (`https://…/p/<id>#<key>`) or just `<id>#<key>`. Pure: no network, no Web Crypto.
+ * Anything else (no `#`, an id or key of the wrong shape, a share link) is null.
+ */
+export function parsePatientLink(text: string): { id: string; key: string } | null {
+  if (typeof text !== 'string') return null;
+  const raw = text.trim();
+  const at = raw.indexOf('#');
+  if (at < 0) return null;
+  const key = raw.slice(at + 1).trim();
+  const before = raw.slice(0, at).split(/[?]/)[0]!.replace(/\/+$/, '');
+  const id = before.includes('/') ? (/\/p\/([^/]+)$/.exec(before)?.[1] ?? '') : before;
+  if (!PATIENT_PAGE_ID_RE.test(id) || !isKey(key)) return null;
+  return { id, key };
+}

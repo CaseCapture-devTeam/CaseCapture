@@ -40,7 +40,7 @@ import { PatientPageError } from './api';
 vi.setConfig({ testTimeout: 30000 });
 
 const ID = 'AAAAAAAAAAAAAAAA';
-const dto = (over: Partial<PatientPageDto> = {}): PatientPageDto => ({ id: ID, createdAt: Date.now() - 1000, updatedAt: Date.now() - 1000, endsAt: Date.now() + 80 * 86_400_000, size: 5000, openCount: 0, lastOpenedAt: null, ...over });
+const dto = (over: Partial<PatientPageDto> = {}): PatientPageDto => ({ id: ID, createdAt: Date.now() - 1000, updatedAt: Date.now() - 1000, endsAt: Date.now() + 80 * 86_400_000, size: 5000, openCount: 0, lastOpenedAt: null, alive: true, ...over });
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;

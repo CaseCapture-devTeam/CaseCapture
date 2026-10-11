@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parsePatientPage, patientPageUrl, saysOf } from './model';
+import { isLive, parsePatientPage, patientPageUrl, saysOf } from './model';
 
 const KEY = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8';
 const good = () => ({ id: 'AAAAAAAAAAAAAAAA', key: KEY, lang: 'en', photoIds: ['p1', 'p2'], showName: true, say: { 'f:x': 'My words' }, createdAt: 5, updatedAt: 9, hash: 'abc' });
@@ -104,5 +104,20 @@ describe('patientPageUrl', () => {
   it('is the app address, /p/<id>, and the key after the #', () => {
     expect(patientPageUrl('https://app.test', 'AAAAAAAAAAAAAAAA', KEY)).toBe(`https://app.test/p/AAAAAAAAAAAAAAAA#${KEY}`);
     expect(patientPageUrl('https://app.test///', 'AAAAAAAAAAAAAAAA', KEY)).toBe(`https://app.test/p/AAAAAAAAAAAAAAAA#${KEY}`);
+  });
+});
+
+describe('a page that is switched off (stoppedAt)', () => {
+  it('is read back as it was written, and only a real time counts', () => {
+    expect(parsePatientPage({ ...good(), stoppedAt: 1234 })).toEqual({ ...good(), stoppedAt: 1234 });
+    for (const bad of [0, -5, 'x', null, Number.NaN, {}]) expect(parsePatientPage({ ...good(), stoppedAt: bad })).toEqual(good());
+  });
+
+  it('is not live while switched off, however young; a page that is on is live for 90 days from its last update', () => {
+    const now = 20_000_000_000;
+    const on = { updatedAt: now - 1000 };
+    expect(isLive(on, now)).toBe(true);
+    expect(isLive({ ...on, stoppedAt: now - 500 }, now)).toBe(false);
+    expect(isLive({ updatedAt: now - 91 * 86_400_000 }, now)).toBe(false);
   });
 });

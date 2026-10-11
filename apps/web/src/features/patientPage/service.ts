@@ -7,21 +7,26 @@ import { ensureFullPhotos } from '@/features/drive/fullPhotos';
 import { ShareKeyError, encryptHtml, generateKey, hasWebCrypto, importKey } from '@/features/share/crypto';
 import { trackFeature } from '@/features/sync/caseEvents';
 import { ensurePageCharged, type ChargeAttempt } from '@/features/sync/onlineCharge';
-import { PatientPageError, createPatientPage, stopPatientPage, updatePatientPage } from './api';
+import { ensureSyncId } from '@/features/sync/syncId';
+import { PatientPageError, createPatientPage, pageForCase, stopPatientPage, updatePatientPage } from './api';
 import { buildPatientPage, contentFor, loadPageWording, savedChoices, type PageChoices } from './build';
 import { cleanSay, hashOfContent, withoutRetiredSay, type PageSay } from './content';
+import { isKey, isLive } from './model';
 import { pageBrand } from './settings';
 import { assertAllReadable } from '@/features/photos/health/guard';
 import type { CreditMember } from '@/features/team/credit';
 
-export { isLive, pageEndsAt, patientPageUrl } from './model';
+export { isLive, pageEndsAt, parsePatientLink, patientPageUrl } from './model';
 
 /** What came of making or updating a page. */
 export interface PageResult {
   page: CasePatientPage;
   /** The server's view of it right after the upload (when it works until, its size). */
   dto: PatientPageDto;
-  /** The old page was gone (stopped or expired), so a NEW page with a new link was made: the dentist must send the new link. */
+  /**
+   * A NEW link was made: the dentist asked for one ("Change the link"), or the old page was not this dentist's at all (so it could not be brought back). The dentist must send the new link.
+   * A page that was only switched off, or went past its 90 days, comes back under the SAME link and this stays false.
+   */
   linkChanged: boolean;
   /** Pictures left out to keep the page small enough (0 normally). */
   droppedPhotos: number;
@@ -48,6 +53,10 @@ export interface CreateOrUpdateOptions extends PageChoices {
   photos: readonly PhotoRecord[];
   /** Told when the work moves on, so the dialog can say what is happening. */
   onStep?: (step: 'building' | 'encrypting' | 'uploading') => void;
+  /** "Use a link I already sent": this page (its id and key, from `parsePatientLink`) becomes the case's page; the case's other pages are stopped. */
+  adopt?: { id: string; key: string };
+  /** "Change the link": a brand-new page and key replace the case's page, which stops working for good. */
+  newLink?: boolean;
 }
 
 /** The words of ONE language as they will be stored: only non-empty edits, tidy, and none for a line that has left the page for good (the old plan rows). */
@@ -133,18 +142,46 @@ async function loadRoster(c: CaseRecord): Promise<CreditMember[] | null> {
   }
 }
 
+/** The page key locked for the dentist's ACCOUNT (an RSA-OAEP box only a device holding the account lock can open), or null when this device has no account lock / no RSA. Never throws; the key itself is never sent. */
+async function boxOf(keyB64: string): Promise<string | null> {
+  try {
+    const pub = await (await import('@/features/team/accountLock')).accountPublicKey();
+    if (!pub) return null;
+    return await (await import('@/features/team/device')).boxFor(pub, keyB64);
+  } catch {
+    return null;
+  }
+}
+
+/** The page key a locked box holds, or null when this device cannot open it (no account lock here, a box for another lock). Never throws. */
+async function openBoxText(box: string): Promise<string | null> {
+  try {
+    return await (await import('@/features/team/accountLock')).openAccountBox(box);
+  } catch {
+    return null;
+  }
+}
+
+/** A page of this dentist: its id, its key as text and the imported key. */
+interface PageTarget {
+  id: string;
+  key: string;
+  crypto: CryptoKey;
+}
+
 /**
- * Build, encrypt (on this device) and upload the page, then keep the result on the case.
- * - No page yet: a new key and a new page.
- * - A page exists: the same key (a fresh iv every time makes that safe) and the same id, so the patient's link stays the same.
- * - The server says the old page is gone (stopped from another device, or past its 90 days): a NEW page with a new key is made and `linkChanged` is true.
+ * Build, encrypt (on this device) and upload the page, then keep the result on the case. ONE PATIENT = ONE LINK:
+ * - The server remembers which page a case has (and a locked copy of its key, which only a device holding the account lock can open). A page made on another device is FOUND and updated,
+ *   never doubled; when its key cannot be opened here nothing is changed and `PatientPageError('elsewhere')` is thrown.
+ * - A page that was switched off, or went past its 90 days, comes back under the SAME id and key (the update does it).
+ * - `opts.adopt` makes a pasted link the case's page; `opts.newLink` replaces the link on purpose (`linkChanged` is true then, and also when the old page was not this dentist's at all).
  * Only a NEW page can cost something, and only the first one of a case (see `payForPage`): updating, and a new page for a case that already paid, are free.
  * Throws `PatientPageChargeError` when the first page of a case could not be paid for (nothing was uploaded, nothing was changed).
  */
 export async function createOrUpdate(c: CaseRecord, opts: CreateOrUpdateOptions): Promise<PageResult> {
   if (!hasWebCrypto()) throw new Error('web_crypto_missing');
   const sp = getSpecialty(c.specialty);
-  const existing = c.patientPage;
+  const local = c.patientPage;
   // Building, encrypting and uploading, and keeping the key: a reload in the middle would lose the key of a page that exists.
   const endBusy = beginBusy('patientPage');
   try {
@@ -155,6 +192,7 @@ export async function createOrUpdate(c: CaseRecord, opts: CreateOrUpdateOptions)
     // The people of the shared case come from the roster this device keeps (a local read; none = the page simply has no team section).
     const roster = opts.showTeam && opts.roster === undefined ? await loadRoster(c) : opts.roster;
     const built = await buildPatientPage(c, sp, { ...opts, say, roster });
+    const ref = await ensureSyncId(c);
 
     const upload = async (key: CryptoKey) => {
       opts.onStep?.('encrypting');
@@ -162,52 +200,102 @@ export async function createOrUpdate(c: CaseRecord, opts: CreateOrUpdateOptions)
       opts.onStep?.('uploading');
       return bytes;
     };
-    let id: string;
-    let keyB64: string;
-    let dto: PatientPageDto;
-    let linkChanged = false;
-    let reused: CryptoKey | null = null;
-    if (existing) {
+    const target = async (id: string, key: string): Promise<PageTarget> => ({ id, key, crypto: await importKey(key) });
+    /** The page the SERVER names for this case: its key comes out of the locked box. Not openable here = 'elsewhere' (nothing has been changed yet). */
+    const serverTarget = async (id: string, keyBox: string | null): Promise<PageTarget> => {
+      const key = keyBox ? await openBoxText(keyBox) : null;
+      if (!key) throw new PatientPageError('elsewhere');
       try {
-        reused = await importKey(existing.key);
+        return await target(id, key);
       } catch (e) {
-        if (!(e instanceof ShareKeyError)) throw e;
+        if (e instanceof ShareKeyError) throw new PatientPageError('elsewhere');
+        throw e;
       }
-    }
-    const fresh = async () => {
-      // Paid for BEFORE anything is encrypted or uploaded (the page is already built, so nothing local can fail after the charge).
-      const proof = await payForPage(c);
-      const { key, keyB64: k } = await generateKey();
-      const bytes = await upload(key);
-      let dto2: PatientPageDto;
-      try {
-        dto2 = await createPatientPage(bytes, proof);
-      } catch (e) {
-        // The server has no charge for this case although this device thought there was one (an account restored, a charge that never reached it): ask again, once.
-        if (!(e instanceof PatientPageError && e.reason === 'unpaid')) throw e;
-        dto2 = await createPatientPage(bytes, await payForPage(c, { force: true }));
-      }
-      return { id: dto2.id, keyB64: k, dto: dto2 };
     };
-    if (existing && reused) {
+
+    let linkChanged = false;
+    let fromServer = false;
+    let adopt = false;
+    // Another page this device had for the case: stopped quietly once the upload worked.
+    let stopId: string | null = null;
+    let chosen: PageTarget | null = null;
+    if (opts.adopt) {
+      chosen = await target(opts.adopt.id, opts.adopt.key);
+      adopt = true;
+      if (local && local.id !== chosen.id) stopId = local.id;
+    } else if (!opts.newLink) {
+      let known: Awaited<ReturnType<typeof pageForCase>> = null;
       try {
-        dto = await updatePatientPage(existing.id, await upload(reused));
-        id = existing.id;
-        keyB64 = existing.key;
-      } catch (e) {
-        if (!(e instanceof PatientPageError && e.reason === 'gone')) throw e;
-        ({ id, keyB64, dto } = await fresh());
-        linkChanged = true;
+        known = await pageForCase(ref);
+      } catch {
+        /* offline or a server hiccup: go on with the page this device has */
       }
-    } else {
-      ({ id, keyB64, dto } = await fresh());
-      linkChanged = !!existing;
+      if (known && known.page.id !== local?.id) {
+        chosen = await serverTarget(known.page.id, known.keyBox);
+        fromServer = true;
+        if (local) stopId = local.id;
+      } else if (local) {
+        try {
+          chosen = await target(local.id, local.key);
+        } catch (e) {
+          if (!(e instanceof ShareKeyError)) throw e;
+        }
+      }
     }
 
+    type Made = { id: string; keyB64: string; dto: PatientPageDto; updated: boolean };
+    /** The page is updated under its own id and key (waking it when it was off), and the server learns the case and the locked key. */
+    const update = async (t: PageTarget): Promise<Made> => {
+      const dto = await updatePatientPage(t.id, await upload(t.crypto), { caseRef: ref, keyBox: await boxOf(t.key), adopt });
+      return { id: t.id, keyB64: t.key, dto, updated: true };
+    };
+    /** A brand-new page. `exists` (two devices at the same moment) means the case has a page after all: that one is updated instead. */
+    const fresh = async (replace: boolean): Promise<Made> => {
+      // Paid for BEFORE anything is encrypted or uploaded (the page is already built, so nothing local can fail after the charge).
+      const proof = await payForPage(c);
+      const { key, keyB64 } = await generateKey();
+      const keyBox = await boxOf(keyB64);
+      const bytes = await upload(key);
+      const make = (p: string) => createPatientPage(bytes, p, { keyBox, replace });
+      try {
+        let dto: PatientPageDto;
+        try {
+          dto = await make(proof);
+        } catch (e) {
+          // The server has no charge for this case although this device thought there was one (an account restored, a charge that never reached it): ask again, once.
+          if (!(e instanceof PatientPageError && e.reason === 'unpaid')) throw e;
+          dto = await make(await payForPage(c, { force: true }));
+        }
+        return { id: dto.id, keyB64, dto, updated: false };
+      } catch (e) {
+        if (!(e instanceof PatientPageError && e.reason === 'exists' && e.id)) throw e;
+        fromServer = true;
+        if (local && local.id !== e.id) stopId = local.id;
+        return update(await serverTarget(e.id, e.keyBox ?? null));
+      }
+    };
+
+    let made: Made;
+    if (chosen) {
+      try {
+        made = await update(chosen);
+      } catch (e) {
+        // Not this dentist's page at all (so it cannot be brought back): a new page with a new link. A pasted link is never replaced behind the dentist's back.
+        if (adopt || !(e instanceof PatientPageError && e.reason === 'gone')) throw e;
+        made = await fresh(false);
+        linkChanged = !made.updated;
+      }
+    } else {
+      made = await fresh(opts.newLink === true);
+      linkChanged = !made.updated && (opts.newLink === true || !!local);
+    }
+    if (stopId && stopId !== made.id) await stopQuietly({ id: stopId });
+
     const now = Date.now();
+    const sameLink = !!local && local.id === made.id && !linkChanged;
     const page: CasePatientPage = {
-      id,
-      key: keyB64,
+      id: made.id,
+      key: made.keyB64,
       // `lang` and `say` are only there for an OLDER app version that reads this case from Drive and knows one language per page: this app reads `sayBy`.
       lang: 'en',
       photoIds: [...opts.photoIds],
@@ -217,27 +305,83 @@ export async function createOrUpdate(c: CaseRecord, opts: CreateOrUpdateOptions)
       ...(opts.teeth === false ? { teeth: false as const } : {}),
       ...(opts.showSpecialists ? { specialists: true as const } : {}),
       ...(opts.showTeam ? { team: true as const } : {}),
-      createdAt: existing && !linkChanged ? existing.createdAt : now,
+      createdAt: sameLink ? local.createdAt : fromServer || adopt ? made.dto.createdAt : now,
       updatedAt: now,
       hash: built.hash,
     };
     await commitPatientPage(c.id, page);
-    void trackFeature(existing && !linkChanged ? 'patient_page_update' : 'patient_page_create', c.specialty);
-    return { page, dto, linkChanged, droppedPhotos: built.droppedPhotos, hasFacePhotos: built.hasFacePhotos };
+    void trackFeature(made.updated && !linkChanged ? 'patient_page_update' : 'patient_page_create', c.specialty);
+    return { page, dto: made.dto, linkChanged, droppedPhotos: built.droppedPhotos, hasFacePhotos: built.hasFacePhotos };
   } finally {
     endBusy();
   }
 }
 
-/** Stop the page for good and take it off the case. Throws when the server cannot be reached (the page then stays, nothing is lost). */
+/**
+ * Switch the page off. The server stops it (it stops opening for the patient), and the page STAYS on the case with `stoppedAt`: the link and key are kept, so switching it on again
+ * (`createOrUpdate`) brings the same link back. Throws when the server cannot be reached (the page then stays on, nothing is lost).
+ */
 export async function stop(c: CaseRecord): Promise<void> {
   const page = c.patientPage;
   if (!page) return;
   await stopPatientPage(page.id);
   // A page made before pages cost a case never registered its charge: remember that, so a new page for the same case can swap a grandfathered token for it.
   if (!c.patientPageCharge) await commitPatientPageCharge(c.id, { legacy: true });
-  await commitPatientPage(c.id, undefined);
+  await commitPatientPage(c.id, { ...page, stoppedAt: Date.now() });
   void trackFeature('patient_page_stop', c.specialty);
+}
+
+/** What `adoptKnownPage` found: the case's page from another device is on this device now, there is nothing to bring, or a page exists but its key cannot be opened here. */
+export type AdoptResult = 'adopted' | 'none' | 'locked';
+
+/**
+ * On opening the dialog (online): does the server know a page for this case that this device does not have (made on another device, or an older copy of the case)? Then its key is
+ * opened from the locked box and the page is put on the case at once, so the dialog shows the SAME link. Its choices are this device's own, or safe empty ones (`hash: ''` makes the dialog
+ * say "changes not sent yet", and the dialog suggests the photos again). `'locked'`: a page exists but this device cannot open its key. For a page this device already has it only brings
+ * the on / off state in step with the server. Never throws.
+ */
+export async function adoptKnownPage(c: CaseRecord): Promise<AdoptResult> {
+  try {
+    const found = await pageForCase(await ensureSyncId(c));
+    if (!found) return 'none';
+    const local = c.patientPage;
+    const server = found.page;
+    if (local && local.id === server.id) {
+      // The same page: switched off (or on) from another device since this one last knew.
+      if (!server.alive && local.stoppedAt === undefined && isLive(local)) {
+        await commitPatientPage(c.id, { ...local, stoppedAt: Date.now() });
+        return 'adopted';
+      }
+      if (server.alive && local.stoppedAt !== undefined) {
+        const { stoppedAt: _off, ...on } = local;
+        await commitPatientPage(c.id, { ...on, updatedAt: Math.max(local.updatedAt, server.updatedAt) });
+        return 'adopted';
+      }
+      return 'none';
+    }
+    const key = found.keyBox ? await openBoxText(found.keyBox) : null;
+    if (!key || !isKey(key)) return 'locked';
+    const page: CasePatientPage = {
+      id: server.id,
+      key,
+      lang: 'en',
+      photoIds: local?.photoIds ?? [],
+      showName: local?.showName ?? false,
+      say: local?.say ?? {},
+      sayBy: local?.sayBy ?? { en: {}, ar: {} },
+      ...(local?.teeth === false ? { teeth: false as const } : {}),
+      ...(local?.specialists === true ? { specialists: true as const } : {}),
+      ...(local?.team === true ? { team: true as const } : {}),
+      createdAt: server.createdAt,
+      updatedAt: server.updatedAt,
+      hash: '',
+      ...(server.alive ? {} : { stoppedAt: server.updatedAt }),
+    };
+    await commitPatientPage(c.id, page);
+    return 'adopted';
+  } catch {
+    return 'none';
+  }
 }
 
 /**
