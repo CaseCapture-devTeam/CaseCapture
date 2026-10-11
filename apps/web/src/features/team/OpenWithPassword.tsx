@@ -12,7 +12,7 @@ import { useTeamNudge } from './cache';
  * yet; once it does, only the waiting sentence stays (and, right after the password was accepted, the sentence saying the case opens by itself in a moment).
  * The password lives in this field only (kept while it is wrong, so a typing slip can be mended); it is cleared once accepted and never stored.
  */
-export function OpenWithPassword({ leadName }: { leadName: string }) {
+export function OpenWithPassword({ leadName, onOpened, acceptedText }: { leadName: string; onOpened?: () => void; acceptedText?: string }) {
   const { t } = useTranslation();
   const [state, setState] = useState<AccountState | 'loading'>('loading');
   const [done, setDone] = useState(false);
@@ -47,6 +47,7 @@ export function OpenWithPassword({ leadName }: { leadName: string }) {
       if (result === 'opened') {
         setPassword('');
         setDone(true);
+        onOpened?.();
       } else {
         setError(wording[result]);
         requestAnimationFrame(() => field.current?.focus());
@@ -61,7 +62,7 @@ export function OpenWithPassword({ leadName }: { leadName: string }) {
     return (
       <p role="status" className="flex items-start gap-2 text-[13px] leading-snug text-ink-2" data-open-now-accepted>
         <Info className="mt-px size-4 shrink-0 text-ink-3" aria-hidden />
-        {t('team.list.openNowAccepted', { name: leadName })}
+        {acceptedText ?? t('team.list.openNowAccepted', { name: leadName })}
       </p>
     );
   if (state !== 'password' && state !== 'none') return null;

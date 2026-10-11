@@ -118,9 +118,11 @@ export function PatientPageUpdateBar() {
   const [busy, setBusy] = useState(false);
   const page = c?.patientPage;
   const live = !!page && isLive(page);
+  // A page the dentist switched off stays off: the bar does not talk about it (the dialog has "Switch the page on").
+  const off = page?.stoppedAt !== undefined;
   const stale = !!page && !!content && hashOfContent(content) !== page.hash;
   // A live page whose words are not loaded yet says nothing (as before); a case without a (live) page is only asked about a finished tooth or stage.
-  const shown = live ? !!content && (stale || reason.kind !== 'step') : reason.kind !== 'step';
+  const shown = off ? false : live ? !!content && (stale || reason.kind !== 'step') : reason.kind !== 'step';
   if (!on || !c || !armed || !shown || !first) return null;
 
   const system = toothStory(c).system;

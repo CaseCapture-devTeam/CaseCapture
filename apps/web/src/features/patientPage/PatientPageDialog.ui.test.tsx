@@ -21,12 +21,13 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   list: vi.fn(),
   stop: vi.fn(),
+  known: vi.fn(),
   toast: vi.fn(),
   confirm: vi.fn(async () => true),
   copy: vi.fn(async () => true),
   track: vi.fn(async () => undefined),
 }));
-vi.mock('./api', async (orig) => ({ ...(await orig<typeof import('./api')>()), createPatientPage: mocks.create, updatePatientPage: mocks.update, listPatientPages: mocks.list, stopPatientPage: mocks.stop }));
+vi.mock('./api', async (orig) => ({ ...(await orig<typeof import('./api')>()), createPatientPage: mocks.create, updatePatientPage: mocks.update, listPatientPages: mocks.list, stopPatientPage: mocks.stop, pageForCase: mocks.known }));
 vi.mock('@/features/drive/fullPhotos', async (orig) => ({ ...(await orig<typeof import('@/features/drive/fullPhotos')>()), ensureFullPhotos: async () => undefined }));
 vi.mock('@/features/sync/caseEvents', async (orig) => ({ ...(await orig<typeof import('@/features/sync/caseEvents')>()), trackFeature: mocks.track }));
 vi.mock('@/ui/overlays', async (orig) => ({ ...(await orig<typeof import('@/ui/overlays')>()), toast: mocks.toast, confirmDialog: mocks.confirm }));
@@ -108,6 +109,7 @@ beforeEach(async () => {
   });
   mocks.list.mockImplementation(async () => ({ items: [], max: 3 }));
   mocks.stop.mockImplementation(async () => true);
+  mocks.known.mockImplementation(async () => null); // the case has no page on the server unless a test says so
   mocks.confirm.mockImplementation(async () => true);
   mocks.copy.mockImplementation(async () => true);
   // The first page of a case is paid for first: the server's answer here is "one of your free first pages".
@@ -511,7 +513,7 @@ describe('Patient page: a page that exists', () => {
     await settle(60);
     await click(update());
     await settle(200);
-    expect(mocks.update).toHaveBeenCalledWith(ID, expect.any(Uint8Array));
+    expect(mocks.update).toHaveBeenCalledWith(ID, expect.any(Uint8Array), expect.objectContaining({ caseRef: expect.any(String) }));
     expect(mocks.create).not.toHaveBeenCalled();
     expect(useEditor.getState().c!.patientPage!.key).toBe(before.key);
     expect(mocks.toast).toHaveBeenCalledWith("The patient's page is updated", { tone: 'ok' });
@@ -530,7 +532,7 @@ describe('Patient page: a page that exists', () => {
     const page = useEditor.getState().c!.patientPage!;
     expect(page.id).toBe('BBBBBBBBBBBBBBBB');
     expect(page.key).not.toBe(old.key);
-    expect(body()).toContain('The old link no longer worked, so a new page was made. Send the new link to your patient.');
+    expect(body()).toContain('This is a new link. The old one no longer works. Send the new link to your patient.');
   });
 
   it('Stop asks first, then stops the page and takes it off the case', async () => {
@@ -542,10 +544,11 @@ describe('Patient page: a page that exists', () => {
     expect(useEditor.getState().c!.patientPage).toBeDefined();
     await click(q('[data-testid="pp-stop"]'));
     await settle(150);
-    expect(mocks.confirm).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Stop this page?', danger: true }));
+    expect(mocks.confirm).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Switch the page off?', body: 'Your patient cannot open it while it is off. The link stays the same when you switch it on again.', danger: true }));
     expect(mocks.stop).toHaveBeenCalledWith(ID);
-    expect(useEditor.getState().c!.patientPage).toBeUndefined();
-    expect(create()).not.toBeNull();
+    expect(mocks.toast).toHaveBeenCalledWith('Page switched off', { tone: 'ok' });
+    // The page, its link and its key stay on the case, marked off.
+    expect(useEditor.getState().c!.patientPage).toMatchObject({ id: ID, stoppedAt: expect.any(Number) });
   });
 
   it('a page that cannot be stopped stays, and says so', async () => {
@@ -554,7 +557,7 @@ describe('Patient page: a page that exists', () => {
     await click(q('[data-testid="pp-stop"]'));
     await settle(150);
     expect(useEditor.getState().c!.patientPage).toBeDefined();
-    expect(mocks.toast).toHaveBeenCalledWith('The page could not be stopped. Check your connection and try again.', { tone: 'error' });
+    expect(mocks.toast).toHaveBeenCalledWith('The page could not be switched off. Check your connection and try again.', { tone: 'error' });
   });
 
   it('without the server (offline) the end is worked out on the device', async () => {
