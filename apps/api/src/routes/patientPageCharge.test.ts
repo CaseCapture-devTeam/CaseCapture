@@ -382,7 +382,7 @@ describe('POST /v1/patient-pages is tied to the charge', () => {
     await ctx.close();
   });
 
-  it('is allowed once the case is charged, again and again for the same case (stop and make a new page), and the page row knows nothing about the case', async () => {
+  it('is allowed once the case is charged; making it again for the same case (after a stop) answers 409 with the SAME page, which an update brings back; the row holds the case reference and nothing else about the case', async () => {
     const ctx = await createTestContext();
     const d = await trialDentist(ctx, 3);
     const c = randomUUID();
@@ -392,12 +392,19 @@ describe('POST /v1/patient-pages is tied to the charge', () => {
     expect(one.status).toBe(201);
     const { page } = await json(one);
     expect((await ctx.app.request(`/v1/patient-pages/${page.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${d.token}` } })).status).toBe(200);
-    expect((await createPage(ctx, d, c)).status).toBe(201);
+    const again = await createPage(ctx, d, c);
+    expect(again.status).toBe(409);
+    expect(await json(again)).toMatchObject({ error: { code: 'page_exists' }, id: page.id, keyBox: null });
+    const back = await ctx.app.request(`/v1/patient-pages/${page.id}`, { method: 'PUT', headers: { Authorization: `Bearer ${d.token}`, 'Content-Type': 'application/octet-stream' }, body: new Uint8Array(32).fill(2) });
+    expect(back.status).toBe(200);
+    expect((await json(back)).page).toMatchObject({ id: page.id, alive: true });
     expect(await pagesOf(ctx, d.id)).toHaveLength(1);
-    const stored = JSON.stringify(await ctx.db.all(sql`select * from patient_pages`));
-    expect(stored).not.toContain(c);
+    const stored = await ctx.db.all<Record<string, unknown>>(sql`select * from patient_pages`);
+    expect(stored).toHaveLength(1);
+    // The case reference is the case's anonymous sync id and is the only place it appears.
+    expect(Object.entries(stored[0]!).filter(([, v]) => typeof v === 'string' && v.includes(c)).map(([k]) => k)).toEqual(['case_ref']);
     const columns = (await ctx.db.all<{ name: string }>(sql`select name from pragma_table_info('patient_pages')`)).map((x) => x.name);
-    expect(columns).toEqual(['id', 'user_id', 'storage_key', 'size', 'created_at', 'updated_at', 'revoked_at', 'open_count', 'last_opened_at']);
+    expect(columns).toEqual(['id', 'user_id', 'storage_key', 'size', 'created_at', 'updated_at', 'revoked_at', 'open_count', 'last_opened_at', 'case_ref', 'key_box']);
     await ctx.close();
   });
 

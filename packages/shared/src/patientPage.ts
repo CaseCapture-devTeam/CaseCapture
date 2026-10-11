@@ -34,6 +34,23 @@ export const PATIENT_PAGE_FREE_MAX = 20;
 export const PATIENT_PAGE_WALLET_CYCLE = 0;
 /** The header a device sends with `POST /v1/patient-pages`: the case UUID whose page charge pays for this page (a proof handle only, never stored on the page). */
 export const PATIENT_PAGE_CHARGE_HEADER = 'x-charge-for';
+/**
+ * One patient = one link. The server remembers which CASE a page belongs to (the case's anonymous sync id, the same random UUID as the charge header, lower-cased;
+ * it tells nothing about the patient) and a LOCKED copy of the page key: a "box" only a device holding the dentist's account lock can open, so the server can never
+ * read the key. With these a second device finds the page of a case instead of making another one, and switching a page off and on again keeps the same link.
+ */
+/** On create and update: the page key locked for the dentist's account (see `PATIENT_PAGE_KEY_BOX_RE`). The server stores it and can never open it. */
+export const PATIENT_PAGE_KEY_BOX_HEADER = 'x-patient-page-key-box';
+/** On update: `1` = "this is the link my patient has": every other page of this case is stopped and this page takes the case. */
+export const PATIENT_PAGE_ADOPT_HEADER = 'x-patient-page-adopt';
+/** On create: `1` = "make a NEW link for this case": the case's old page is stopped for good and unlinked from the case. */
+export const PATIENT_PAGE_REPLACE_HEADER = 'x-patient-page-replace';
+/** On update: the case (its sync id) this page belongs to. */
+export const PATIENT_PAGE_CASE_HEADER = 'x-patient-page-case';
+/** A locked key as the header carries it: 342 characters (RSA-OAEP 2048), base64url. */
+export const PATIENT_PAGE_KEY_BOX_RE = /^[A-Za-z0-9_-]{342}$/;
+/** The code of the 409 a create answers when the case already has a page (its body also carries the page's `id` and `keyBox`). */
+export const PATIENT_PAGE_EXISTS_CODE = 'page_exists';
 
 const DAY_MS = 86_400_000;
 
@@ -51,6 +68,21 @@ export interface PatientPageDto {
   size: number;
   openCount: number;
   lastOpenedAt: number | null;
+  /** The page opens for a patient right now (not switched off, not past its 90 days). A page the server remembers for a case can be asleep. */
+  alive: boolean;
+}
+
+/** Answer of `GET /v1/patient-pages/case/:ref`: the page this dentist's case has (alive or asleep) and its locked key (null when none was stored). */
+export interface PatientPageForCaseResponse {
+  page: PatientPageDto;
+  keyBox: string | null;
+}
+
+/** Body of the 409 `page_exists` a create answers: the case already has this page. */
+export interface PatientPageExistsBody {
+  error: { code: typeof PATIENT_PAGE_EXISTS_CODE; message: string };
+  id: string;
+  keyBox: string | null;
 }
 
 /** Answer of `POST /v1/patient-pages`. */

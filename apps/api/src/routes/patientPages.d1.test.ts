@@ -30,8 +30,18 @@ async function dentist(ctx: TestContext, role: 'user' | 'owner' = 'user') {
 
 const bytes = new Uint8Array(64).fill(3);
 const auth = (u: TestUser) => ({ Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/octet-stream' });
-const post = (ctx: TestContext, u: TestUser) => ctx.app.request('/v1/patient-pages', { method: 'POST', headers: { ...auth(u), 'X-Charge-For': PAID_CASE }, body: bytes });
-const put = (ctx: TestContext, u: TestUser, id: string) => ctx.app.request(`/v1/patient-pages/${id}`, { method: 'PUT', headers: auth(u), body: new Uint8Array(32).fill(4) });
+/** One case can have only ONE page, so every page these tests make is for a case of its own, charged first (unless the test names the case). */
+let caseCounter = 0;
+async function chargedCase(ctx: TestContext, u: TestUser): Promise<string> {
+  const uuid = `00000000-0000-4000-8000-${String(++caseCounter).padStart(12, '0')}`;
+  await ctx.db.run(sql`insert into quota_ledger (id, user_id, case_uuid, event_id, source, counted_at, kind) values (${'pp-' + uuid}, ${u.id}, ${uuid}, ${'ev-' + uuid}, 'free_page', 1, 'patient_page')`);
+  return uuid;
+}
+const post = async (ctx: TestContext, u: TestUser, opts: { caseRef?: string; headers?: Record<string, string> } = {}) =>
+  ctx.app.request('/v1/patient-pages', { method: 'POST', headers: { ...auth(u), 'X-Charge-For': opts.caseRef ?? (await chargedCase(ctx, u)), ...(opts.headers ?? {}) }, body: bytes });
+const put = (ctx: TestContext, u: TestUser, id: string, headers: Record<string, string> = {}) => ctx.app.request(`/v1/patient-pages/${id}`, { method: 'PUT', headers: { ...auth(u), ...headers }, body: new Uint8Array(32).fill(4) });
+const forCase = (ctx: TestContext, u: TestUser, ref: string) => ctx.app.request(`/v1/patient-pages/case/${ref}`, { headers: { Authorization: `Bearer ${u.token}` } });
+const BOX = 'B'.repeat(342);
 const list = (ctx: TestContext, u: TestUser) => ctx.app.request('/v1/patient-pages', { headers: { Authorization: `Bearer ${u.token}` } });
 const stop = (ctx: TestContext, u: TestUser, id: string) => ctx.app.request(`/v1/patient-pages/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${u.token}` } });
 const open = (ctx: TestContext, id: string, ip: string) => ctx.app.request(`/v1/public/patient-page/${id}`, { headers: { 'cf-connecting-ip': ip } });
@@ -66,7 +76,28 @@ describe('what the patient-page endpoints cost, in Cloudflare D1 calls', () => {
     expect(await calls(() => put(ctx, stranger, page.id))).toEqual({ calls: 1, status: 404 });
     expect(await calls(() => put(ctx, u, 'nope'))).toEqual({ calls: 0, status: 404 });
     ctx.advance(91 * DAY);
-    expect(await calls(() => put(ctx, u, page.id))).toEqual({ calls: 1, status: 404 });
+    // Past its 90 days the page is still theirs: the update brings it back under the same id (still one call).
+    expect(await calls(() => put(ctx, u, page.id))).toEqual({ calls: 1, status: 200 });
+  });
+
+  it('one patient, one link: the 409 of a second create, a replace, a look-up, waking a stopped page and an adopt are 1 call each', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true, d1Meter: meter });
+    const u = await dentist(ctx);
+    const c = await chargedCase(ctx, u);
+    const { page } = await json(await post(ctx, u, { caseRef: c, headers: { 'X-Patient-Page-Key-Box': BOX } }));
+    expect(await calls(() => post(ctx, u, { caseRef: c }))).toEqual({ calls: 1, status: 409 });
+    expect(await calls(() => post(ctx, u, { caseRef: c, headers: { 'X-Patient-Page-Replace': '1' } }))).toEqual({ calls: 1, status: 201 });
+    expect(await calls(() => forCase(ctx, u, c))).toEqual({ calls: 1, status: 200 });
+    expect(await calls(() => forCase(ctx, u, '00000000-0000-4000-8000-0000000000ff'))).toEqual({ calls: 1, status: 404 });
+    expect(await calls(() => forCase(ctx, u, 'nope'))).toEqual({ calls: 0, status: 404 }); // not a UUID: answered without a database call
+    const now = await json(await forCase(ctx, u, c));
+    expect(now.page.id).not.toBe(page.id);
+    expect(await calls(() => stop(ctx, u, now.page.id))).toEqual({ calls: 1, status: 200 });
+    expect(await calls(() => put(ctx, u, now.page.id, { 'X-Patient-Page-Case': c, 'X-Patient-Page-Key-Box': BOX }))).toEqual({ calls: 1, status: 200 });
+    // The old page was let go and purged by the replace: it is not theirs any more. Another page can take the case by adopt.
+    expect((await put(ctx, u, page.id)).status).toBe(404);
+    const other = (await json(await post(ctx, u))).page;
+    expect(await calls(() => put(ctx, u, other.id, { 'X-Patient-Page-Case': c, 'X-Patient-Page-Adopt': '1' }))).toEqual({ calls: 1, status: 200 });
   });
 
   it('list is 1 call (purge, live pages and the cap in one batch), with or without dead pages to purge', async () => {

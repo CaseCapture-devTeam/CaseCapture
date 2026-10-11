@@ -45,10 +45,9 @@ const indexNames = async (db: Db, table: string) => (await db.all<{ name: string
 const counter = async (db: Db) => (await db.all<{ seq: number }>(sql`select seq from sqlite_sequence where name = 'team_entries'`))[0]?.seq;
 
 describe('migration 0029 (colleagues edit the tooth charts: the sixth entry kind)', () => {
-  it('comes right after the push subscriptions migration (0028) and is the newest', () => {
+  it('comes right after the push subscriptions migration (0028)', () => {
     expect(journal().entries[28]).toMatchObject({ idx: 28, tag: '0028_push_subscriptions' });
     expect(journal().entries[29]).toMatchObject({ idx: 29, tag: TAG });
-    expect(journal().entries.length).toBe(30);
   });
 
   it('keeps every entry with every column and its seq, and the indexes, when team_entries is rebuilt', async () => {
