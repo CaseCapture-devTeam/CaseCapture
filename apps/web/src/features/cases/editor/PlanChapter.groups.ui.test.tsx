@@ -10,7 +10,7 @@ import { usePlanChartAsk } from '@/features/specialties/widgets/teeth/planChartA
 import { commitPlanChart } from '@/features/specialties/widgets/teeth/planSuggest';
 import { BUILTIN_TREE } from '@/features/specialties/widgets/teeth/builtinTree';
 import { ToastHost } from '@/ui/overlays';
-import { chartOf, current, openCase, planOf, resetPlanFold, setCycle, writeTool } from '../cycle/cycle.testkit';
+import { chartOf, current, openCase, planAnswering, resetPlanFold, setCycle, writeTool } from '../cycle/cycle.testkit';
 import { deriveJourney } from '../journey';
 import { PlanChapter } from './PlanChapter';
 import { TrackStep } from './TrackStep';
@@ -90,7 +90,7 @@ const startWith = (teeth: Record<string, string[]>) => {
   writeTool('teeth', chartOf(teeth));
 };
 const choose = (teeth: Record<string, string[]>) =>
-  act(async () => commitPlanChart(planOf(teeth) as never, { lang: 'en', system: 'FDI', specialtyId: current().specialty, tree: BUILTIN_TREE, dentition: 'permanent', auto: { lang: 'en' } }));
+  act(async () => commitPlanChart(planAnswering(teeth) as never, { lang: 'en', system: 'FDI', specialtyId: current().specialty, tree: BUILTIN_TREE, dentition: 'permanent', auto: { lang: 'en' } }));
 const rowSteps = (needle: string) => $$('[data-row-step]', rowOf(needle));
 const stepTexts = () => Object.values(current().steps).flat().map((x) => x.text).sort();
 const menuItems = () => $$('[role="menuitem"]');
