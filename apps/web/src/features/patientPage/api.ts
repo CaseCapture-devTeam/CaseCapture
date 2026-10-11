@@ -70,7 +70,7 @@ export async function createPatientPage(bytes: Uint8Array, chargeFor: string, op
   });
   if (res.ok) return ((await res.json()) as CreatePatientPageResponse).page;
   if (res.status === 409) {
-    const found = await existsBody(res);
+    const found = await existsBody(res.clone());
     if (found) throw new PatientPageError('exists', found);
   }
   return refuse(await toApiError(res));
