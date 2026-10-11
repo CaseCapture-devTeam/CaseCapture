@@ -182,6 +182,20 @@ only through your Google Drive.
 - Never a tooth number, never a promise of a result. English and Arabic: please review the Arabic wording.
 - **Test:** Patient page → Send on WhatsApp, and tick a tooth as finished → Tell the patient. Read the message in WhatsApp before sending.
 
+## Added on 12 October: each problem waits for its own treatment
+
+- **What was wrong (your example):** calculus on the full mouth and stains on 11, 21. After you chose Scaling for the calculus, the
+  stains also showed "Scaling", lost "Choose a treatment", and the page said "2 of 2 problems have a treatment". The app only asked
+  "is there any treatment on these teeth?".
+- **Now (your rule):** a treatment answers the problem you chose it for. The stains stay "Not planned yet" with "Choose a treatment".
+  Because Scaling already sits on 11 and 21, the row also offers one tap: **"Scaling also treats this"**. You decide, never the app.
+- A treatment you tap straight onto a tooth on the chart still counts for a problem of that tooth when it is one of its usual
+  treatments (root canal for deep caries, scaling for calculus).
+- **Good to know:** in a case planned before today, a problem whose treatment is not one of its usual ones (a crown for a deep caries)
+  now reads "Not planned yet" with the one-tap offer. One tap puts it right.
+- **Test:** Diagnose → Full mouth → Calculus; then 11 + 21 → Surface stain. Plan → Choose a treatment on the calculus → Scaling.
+  The stain row must still say "Not planned yet" and "1 of 2". Tap "Scaling also treats this" (or choose Whitening): "2 of 2".
+
 ## Waiting for you
 
 - Rounds 2 to 17 are on the test site waiting for your test. Say "merge" when you are happy.
