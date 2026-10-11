@@ -82,3 +82,28 @@ describe('the dentist\'s correction of a tooth (teethPlan._state)', () => {
     expect(showsPlanChart(sp, { teethPlan: chart({ _state: { '16': 'done' } }) })).toBe(true);
   });
 });
+
+describe('which treatments answer which problem (teethPlan._for)', () => {
+  it('round-trips, and an old plan without it is unchanged', () => {
+    const p = parseToothPlan(chart({ _for: { 'periodontal.calculus': ['scaling', 'crown.zirconia'], 'discoloured.stain': ['whitening'] } }));
+    expect(p._for).toEqual({ 'periodontal.calculus': ['scaling', 'crown.zirconia'], 'discoloured.stain': ['whitening'] });
+    expect(parseToothPlan(p)).toEqual(p);
+    expect('_for' in parseToothPlan(chart())).toBe(false);
+    expect(parseToothPlan(chart())).toEqual({ formatVersion: 1, teeth: { '16': { plan: ['crown'] } } });
+  });
+
+  it('is read tolerantly: strings only, no duplicates, no empty lists, short ids, at most 12 treatments and 200 problems', () => {
+    const long = 'x'.repeat(81);
+    const p = parseToothPlan(chart({ _for: { a: ['scaling', 'scaling', 7, null, '', long], b: [], c: 'scaling', [long]: ['scaling'], d: Array.from({ length: 20 }, (_, i) => `opt${i}`) } }));
+    expect(Object.keys(p._for!)).toEqual(['a', 'd']);
+    expect(p._for!.a).toEqual(['scaling']);
+    expect(p._for!.d).toHaveLength(12);
+    const many = Object.fromEntries(Array.from({ length: 250 }, (_, i) => [`f${i}`, ['scaling']]));
+    expect(Object.keys(parseToothPlan(chart({ _for: many }))._for!)).toHaveLength(200);
+    for (const bad of [undefined, null, 'x', ['a'], 7, {}]) expect('_for' in parseToothPlan(chart({ _for: bad }))).toBe(false);
+  });
+
+  it('"Clear chart" forgets it with the treatments it was about', () => {
+    expect('_for' in clearPlanChart(parseToothPlan(chart({ _for: { a: ['crown'] } })))).toBe(false);
+  });
+});

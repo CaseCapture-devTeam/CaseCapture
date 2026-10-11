@@ -9,7 +9,7 @@ import { preloadEditors } from '@/features/specialties/widgets/editors';
 import { usePlanChartAsk } from '@/features/specialties/widgets/teeth/planChartAsk';
 import { commitPlanChart } from '@/features/specialties/widgets/teeth/planSuggest';
 import { BUILTIN_TREE } from '@/features/specialties/widgets/teeth/builtinTree';
-import { chartOf, current, openCase, planOf, resetPlanFold, setCycle, writeTool } from '../cycle/cycle.testkit';
+import { chartOf, current, openCase, planAnswering, planOf, resetPlanFold, setCycle, writeTool } from '../cycle/cycle.testkit';
 import { FOLD_KEY } from '../cycle/planFold';
 import { PlanChapter } from './PlanChapter';
 import { TrackStep } from './TrackStep';
@@ -91,7 +91,7 @@ const startWith = (teeth: Record<string, string[]>, planned: Record<string, stri
 /** The dentist chooses treatments on the chart: the chart's own commit (line and steps are made in the same update). */
 const choose = (teeth: Record<string, string[]>) =>
   act(async () =>
-    commitPlanChart(planOf(teeth) as never, { lang: 'en', system: 'FDI', specialtyId: current().specialty, tree: BUILTIN_TREE, dentition: 'permanent', auto: { lang: 'en' } }),
+    commitPlanChart(planAnswering(teeth) as never, { lang: 'en', system: 'FDI', specialtyId: current().specialty, tree: BUILTIN_TREE, dentition: 'permanent', auto: { lang: 'en' } }),
   );
 const rowSteps = (needle: string) => $$('[data-row-step]', rowOf(needle));
 const toggle = (name: string) => $<HTMLButtonElement>(`[data-fold-toggle="${name}"]`)!;

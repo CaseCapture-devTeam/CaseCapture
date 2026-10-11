@@ -5,6 +5,8 @@ import type { CaseRecord } from '@/domain/types';
 import { BUILTIN_TREE } from '@/features/specialties/widgets/teeth/builtinTree';
 import { foundCount, chainNumbers } from './chain';
 import { coverageOf } from './coverage';
+import { linkAnswer } from './answers';
+import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
 import { chartOf, planOf } from './cycle.testkit';
 
 const caseOf = (specialty: string, widgets: Record<string, unknown>, patch: Partial<CaseRecord> = {}): CaseRecord => ({ ...blankCase(getSpecialty(specialty)), widgets, ...patch });
@@ -15,10 +17,12 @@ describe('does the plan answer the problems?', () => {
   const teeth = chartOf({ '16': ['caries.deep'], '26': ['caries.deep'], '36': ['missing'] });
 
   it('a problem is planned when every one of its teeth has a plan item; the treatments and their count come with it', () => {
-    const c = caseOf('prostho', { teeth, teethPlan: planOf({ '16': ['rct'], '26': ['rct', 'crown'] }) });
+    const c = caseOf('prostho', { teeth, teethPlan: planOf({ '16': ['rct'], '26': ['rct', 'crown'] }, { _for: { 'caries.deep': ['crown'] } }) }); // crown is no usual choice for a deep caries: the dentist linked it
     const row = rowOf(c, 'Caries · deep: 16, 26');
     expect(row).toMatchObject({ status: 'planned', plannedTeeth: ['16', '26'], unplannedTeeth: [], teeth: ['16', '26'], column: 'Findings' });
     expect(row.treatments).toEqual(['Root canal', 'Crown']);
+    expect(row.answering).toEqual(['rct', 'crown']);
+    expect(row.offers).toEqual([]);
     expect(row.suggested).toBeUndefined();
   });
 
@@ -56,7 +60,7 @@ describe('does the plan answer the problems?', () => {
     const c = caseOf('prostho', { teeth, teethPlan: planOf({ '16': ['rct'], '26': ['rct'] }) });
     c.steps = { '0': [{ text: 'Root canal 16', hl: false }, { text: 'Root canal 26', hl: false }, { text: 'Impression', hl: false }] };
     c.journey = { v: 1, teeth: { 'p:0|root canal 16': ['16'], 'p:0|root canal 26': ['26'], 'p:0|impression': ['16', '26'] } } as never;
-    expect(rowOf(c, 'Caries · deep: 16, 26').steps).toBe(3);
+    expect(rowOf(c, 'Caries · deep: 16, 26').steps).toBe(2); // 'Impression' names no treatment of this problem: it is not counted for it
     expect(rowOf(c, 'Missing: 36').steps).toBe(0);
   });
 
@@ -93,6 +97,64 @@ describe('does the plan answer the problems?', () => {
   it('names the treatments in the language asked for', () => {
     const c = caseOf('prostho', { teeth, teethPlan: planOf({ '16': ['rct'], '26': ['rct'] }) });
     expect(cover(c, 'ar').rows.find((r) => r.teeth.includes('16'))!.treatments).toEqual(['علاج جذور']);
+  });
+});
+
+describe('each problem waits for its own treatment', () => {
+  const MOUTH = ['18', '17', '16', '15', '14', '13', '12', '11', '21', '22', '23', '24', '25', '26', '27', '28', '48', '47', '46', '45', '44', '43', '42', '41', '31', '32', '33', '34', '35', '36', '37', '38'];
+  const chart = () => {
+    const teeth: Record<string, string[]> = Object.fromEntries(MOUTH.map((f) => [f, ['periodontal.calculus']]));
+    teeth['11'] = ['periodontal.calculus', 'discoloured.stain'];
+    teeth['21'] = ['periodontal.calculus', 'discoloured.stain'];
+    return chartOf(teeth);
+  };
+  const scalingEverywhere = () => planOf(Object.fromEntries(MOUTH.map((f) => [f, ['scaling']])), { _for: { 'periodontal.calculus': ['scaling'] } });
+  const owner = () => caseOf('perio', { teeth: chart(), teethPlan: scalingEverywhere() });
+  const stainRow = (c: CaseRecord) => cover(c).rows.find((r) => r.id === 'teeth|discoloured.stain')!;
+  const calculusRow = (c: CaseRecord) => cover(c).rows.find((r) => r.id === 'teeth|periodontal.calculus')!;
+  const withPlan = (c: CaseRecord, plan: unknown): CaseRecord => ({ ...c, widgets: { ...c.widgets, teethPlan: plan } });
+
+  it('the owner case: scaling chosen for the calculus of the whole mouth does not plan the stain on 11 and 21, it is only offered', () => {
+    const c = owner();
+    const stain = stainRow(c);
+    expect(stain).toMatchObject({ status: 'none', plannedTeeth: [], unplannedTeeth: ['11', '21'], treatments: [], answering: [], steps: 0 });
+    expect(stain.offers).toEqual([{ id: 'scaling', label: 'Scaling' }]);
+    expect(calculusRow(c)).toMatchObject({ status: 'planned', treatments: ['Scaling'], answering: ['scaling'], offers: [] });
+    const cov = cover(c);
+    expect([cov.planned, cov.toPlan]).toEqual([1, 1]);
+  });
+
+  it('one tap on "also treats this" (the link) plans the stain with Scaling, and the calculus row does not change', () => {
+    const c = owner();
+    const linked = withPlan(c, linkAnswer(parseToothPlan(c.widgets.teethPlan), 'discoloured.stain', 'scaling'));
+    expect(stainRow(linked)).toMatchObject({ status: 'planned', treatments: ['Scaling'], answering: ['scaling'], offers: [] });
+    expect(calculusRow(linked)).toEqual(calculusRow(c));
+  });
+
+  it('choosing Whitening for the stain plans it with Whitening only; Scaling stays an offer nobody counts', () => {
+    const c = owner();
+    const plan = parseToothPlan(c.widgets.teethPlan);
+    const teeth = { ...plan.teeth, '11': { plan: ['scaling', 'whitening'] }, '21': { plan: ['scaling', 'whitening'] } };
+    const chosen = withPlan(c, linkAnswer({ ...plan, teeth }, 'discoloured.stain', 'whitening'));
+    expect(stainRow(chosen)).toMatchObject({ status: 'planned', treatments: ['Whitening'], answering: ['whitening'] });
+    expect(stainRow(chosen).offers).toEqual([{ id: 'scaling', label: 'Scaling' }]);
+    expect(calculusRow(chosen)).toMatchObject({ status: 'planned', treatments: ['Scaling'], offers: [{ id: 'whitening', label: 'Whitening' }] });
+    expect(cover(chosen).toPlan).toBe(0);
+  });
+
+  it('the steps of a row are the steps of the treatments that answer it', () => {
+    const c = owner();
+    c.steps = { '0': [{ text: 'Scaling: full mouth', hl: false }] };
+    c.journey = { v: 1, teeth: { 'p:0|scaling: full mouth': MOUTH } } as never;
+    expect(calculusRow(c).steps).toBe(1);
+    expect(stainRow(c).steps).toBe(0); // the same step is about 11 and 21, but it belongs to the calculus
+  });
+
+  it('a plan from before links existed reads as it did where the treatment is a usual choice', () => {
+    const c = caseOf('perio', { teeth: chart(), teethPlan: planOf(Object.fromEntries(MOUTH.map((f) => [f, ['scaling']]))) });
+    expect(calculusRow(c)).toMatchObject({ status: 'planned', treatments: ['Scaling'] });
+    expect(stainRow(c)).toMatchObject({ status: 'none' }); // scaling is not a usual choice for a stain: it is offered
+    expect(stainRow(c).offers.map((o) => o.id)).toEqual(['scaling']);
   });
 });
 

@@ -130,7 +130,7 @@ describe('"Choose a treatment" opens the planning chart\'s pop-up on the problem
   });
 
   it('a group problem that is only partly planned selects ALL its teeth (the heading says Full mouth)', async () => {
-    startWith(allWith('wear'), { '16': ['restoration'] });
+    startWith(allWith('wear'), { '16': ['crown'] });
     await mount(<PlanChapter />);
     expect(rowOf('Wear').getAttribute('data-status')).toBe('partly');
     await click(planIt('Wear'));
@@ -381,7 +381,7 @@ describe('a request is addressed to one chart', () => {
 
 describe('the words of the rows (English and Arabic)', () => {
   it('a long list that is no group is short on the screen and whole for assistive technology', async () => {
-    startWith(allWith('wear'), { '16': ['restoration'], '26': ['restoration'], '36': ['restoration'] });
+    startWith(allWith('wear'), { '16': ['crown'], '26': ['crown'], '36': ['crown'] });
     await mount(<PlanChapter />);
     const warning = rowOf('Wear').querySelector('[data-not-planned]')!;
     expect(clean(warning.textContent)).toContain('29 teeth are not planned yet');
@@ -391,7 +391,7 @@ describe('the words of the rows (English and Arabic)', () => {
   });
 
   it('a group of unplanned teeth reads as the group, a short list as numbers', async () => {
-    startWith(allWith('wear'), allWith('restoration', LOWER));
+    startWith(allWith('wear'), allWith('crown', LOWER));
     await mount(<PlanChapter />);
     expect(clean(rowOf('Wear').querySelector('[data-not-planned]')!.textContent)).toBe('Upper arch is not planned yet');
   });
@@ -399,7 +399,7 @@ describe('the words of the rows (English and Arabic)', () => {
   it('speaks Arabic with the right plural forms', async () => {
     await i18n.changeLanguage('ar');
     applyDir('ar');
-    startWith(allWith('wear'), { '16': ['restoration'], '26': ['restoration'], '36': ['restoration'] });
+    startWith(allWith('wear'), { '16': ['crown'], '26': ['crown'], '36': ['crown'] });
     useEditor.getState().update((d) => {
       d.output = { ...d.output, lang: 'ar' };
     });
@@ -410,5 +410,57 @@ describe('the words of the rows (English and Arabic)', () => {
     expect(r.querySelector('[data-problem-teeth]')!.getAttribute('aria-label')).toBe('خطّط: الفم كامل');
     await click(r.querySelector('[data-plan-it]'));
     expect(heading()).toBe('الفم كامل');
+  });
+});
+
+describe('each problem waits for its own treatment', () => {
+  /** Calculus on the whole mouth, a surface stain on 11 and 21 (two problems on the same teeth). */
+  const twoProblems = () => {
+    const teeth: Record<string, string[]> = Object.fromEntries(MOUTH.map((f) => [f, ['periodontal.calculus']]));
+    teeth['11'] = ['periodontal.calculus', 'discoloured.stain'];
+    teeth['21'] = ['periodontal.calculus', 'discoloured.stain'];
+    startWith(teeth);
+  };
+  const plan = () => (current().widgets?.teethPlan ?? {}) as { _for?: Record<string, string[]> };
+
+  it('a treatment chosen from the calculus row is its treatment only: the stain row stays open, offers it, and the page counts 1 of 2', async () => {
+    twoProblems();
+    await mount(<PlanChapter />);
+    await click(planIt('calculus'));
+    await click($('[data-plan-item="scaling"]'));
+    expect(plan()._for).toEqual({ 'periodontal.calculus': ['scaling'] });
+    expect(rowOf('calculus').getAttribute('data-status')).toBe('planned');
+    const stain = rowOf('stain');
+    expect(stain.getAttribute('data-status')).toBe('none');
+    expect(stain.querySelector('[data-plan-it]')).not.toBeNull();
+    expect(stain.querySelector('[data-treatments]')).toBeNull();
+    expect(stain.querySelector('[data-also-treats="scaling"]')).not.toBeNull();
+    expect(clean($('[data-coverage]')!.textContent)).toContain('1 of 2');
+  });
+
+  it('"also treats this" plans the stain with Scaling too, in one undoable step', async () => {
+    twoProblems();
+    await mount(<PlanChapter />);
+    await click(planIt('calculus'));
+    await click($('[data-plan-item="scaling"]'));
+    await click(done());
+    const before = useEditor.getState().past.length;
+    await click(rowOf('stain').querySelector('[data-also-treats="scaling"]'));
+    expect(useEditor.getState().past.length).toBe(before + 1);
+    expect(plan()._for).toEqual({ 'periodontal.calculus': ['scaling'], 'discoloured.stain': ['scaling'] });
+    expect(rowOf('stain').getAttribute('data-status')).toBe('planned');
+    expect(rowOf('stain').querySelector('[data-treatments]')!.textContent).toContain('Scaling');
+    expect(rowOf('stain').querySelector('[data-also-treats]')).toBeNull();
+    expect(clean($('[data-coverage]')!.textContent)).toContain('2 of 2');
+  });
+
+  it('taking the treatment off its last tooth forgets the link', async () => {
+    twoProblems();
+    await mount(<PlanChapter />);
+    await click(planIt('calculus'));
+    await click($('[data-plan-item="scaling"]'));
+    await click($('[data-plan-item="scaling"]')); // every selected tooth has it: off
+    expect(plan()._for).toBeUndefined();
+    expect(rowOf('calculus').getAttribute('data-status')).toBe('none');
   });
 });

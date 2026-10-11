@@ -16,6 +16,7 @@ import { Copy } from 'lucide-react';
 import { ancestorsOf, pathLabel, rootOf, segmentLabel } from '@casecapture/shared';
 import { useEditor } from '@/app/stores';
 import { useGlobalFeatures } from '@/features/appconfig/store';
+import { findingIdOfRow, linkAnswer, unlinkOption } from '@/features/cases/cycle/answers';
 import { useDecide } from '@/features/cases/cycle/useDecide';
 import { trackClinicalWidget } from '@/features/sync/caseEvents';
 import { Button, Segmented } from '@/ui/primitives';
@@ -227,7 +228,14 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
     const everyHas = targets.every((f) => plan.teeth[f]?.plan.includes(item));
     // the teeth this tap gives the treatment: what the pop-up's steps and lines are about (a tooth that had it already is not one of them)
     const gained = targets.filter((f) => !plan.teeth[f]?.plan.includes(item));
-    commit(applyPlanItem(plan, targets, item, !everyHas, tree));
+    let next = applyPlanItem(plan, targets, item, !everyHas, tree);
+    if (auto) {
+      // a treatment chosen from a problem's row is that problem's treatment (the plan remembers it, in the same step); one taken off its last tooth is nobody's any more
+      const finding = findingIdOfRow(asking);
+      if (!everyHas && finding) next = linkAnswer(next, finding, item);
+      else if (everyHas && !Object.values(next.teeth).some((e) => e.plan.some((id) => rootOf(id) === rootOf(item)))) next = unlinkOption(next, item);
+    }
+    commit(next);
     decide.note(item, !everyHas, gained);
     if (!everyHas) {
       setLastApplied(item);

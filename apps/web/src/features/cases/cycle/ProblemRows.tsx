@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, Clock, Plus, TriangleAlert } from 'lucide-react';
+import { ArrowRight, Clock, Link2, Plus, TriangleAlert } from 'lucide-react';
 import { Button, cx } from '@/ui/primitives';
 import type { TreatmentStep } from '../planDecide';
 import type { Treatment } from '../planTreatments';
@@ -34,6 +34,8 @@ export interface ProblemRowsProps {
   words: ProblemWords;
   /** "Choose a treatment" of an open row. Missing: no button. */
   onPlan?: (row: CoverageRow, keyboard: boolean) => void;
+  /** "Scaling also treats this" under an open row: the dentist says a treatment planned on the row's teeth for another problem answers this one too. Missing: no such buttons. */
+  onAlso?: (row: CoverageRow, optionId: string) => void;
   /** The tooth badge of any row. Missing: the badge is plain text. */
   onOpenTeeth?: (row: CoverageRow, keyboard: boolean) => void;
   /** A choice waiting for the lead on this row's teeth. Missing, or nothing returned: the row reads as it does in the editor. */
@@ -52,17 +54,17 @@ export interface ProblemRowsProps {
 
 const badgeClass = 'inline-flex shrink-0 items-center rounded-md bg-surface-2 px-2 py-0.5 text-[13px] font-semibold tabular-nums text-ink-2';
 
-export function ProblemRows({ rows, words, onPlan, onOpenTeeth, waitingOf, say, decided }: ProblemRowsProps) {
+export function ProblemRows({ rows, words, onPlan, onAlso, onOpenTeeth, waitingOf, say, decided }: ProblemRowsProps) {
   return (
     <ul className="flex flex-col gap-2">
       {rows.map((row) => (
-        <ProblemRow key={row.id} row={row} words={words} onPlan={onPlan} onOpenTeeth={onOpenTeeth} waiting={waitingOf?.(row)} say={say} decided={decided} />
+        <ProblemRow key={row.id} row={row} words={words} onPlan={onPlan} onAlso={onAlso} onOpenTeeth={onOpenTeeth} waiting={waitingOf?.(row)} say={say} decided={decided} />
       ))}
     </ul>
   );
 }
 
-function ProblemRow({ row, words, onPlan, onOpenTeeth, waiting, say, decided }: { row: CoverageRow; words: ProblemWords; waiting?: RowWaiting } & Pick<ProblemRowsProps, 'onPlan' | 'onOpenTeeth' | 'say' | 'decided'>) {
+function ProblemRow({ row, words, onPlan, onAlso, onOpenTeeth, waiting, say, decided }: { row: CoverageRow; words: ProblemWords; waiting?: RowWaiting } & Pick<ProblemRowsProps, 'onPlan' | 'onAlso' | 'onOpenTeeth' | 'say' | 'decided'>) {
   const { t } = useTranslation();
   const open = row.status === 'none' || row.status === 'partly';
   // the badge already says which teeth: the words keep only the problem ("Caries · deep: 16, 26" reads "Caries · deep", "Bruxism: full mouth" reads "Bruxism")
@@ -150,6 +152,20 @@ function ProblemRow({ row, words, onPlan, onOpenTeeth, waiting, say, decided }: 
               {t('cycle.planIt')}
             </Button>
           )}
+          {onAlso &&
+            row.offers.map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                data-also-treats={o.id}
+                aria-label={t('cycle.alsoTreatsAria', { treatment: o.label })}
+                onClick={() => onAlso(row, o.id)}
+                className="inline-flex min-h-11 max-w-full items-center gap-2 whitespace-normal rounded-lg border border-accent bg-surface px-3 py-1.5 text-start text-[13px] font-semibold text-accent outline-none transition-colors duration-150 hover:bg-accent-soft focus-visible:ring-[3px] focus-visible:ring-accent/50 motion-reduce:transition-none"
+              >
+                <Link2 className="size-4 shrink-0" aria-hidden />
+                <span className="min-w-0 break-words">{t('cycle.alsoTreats', { treatment: o.label })}</span>
+              </button>
+            ))}
           {row.suggested && <p className="text-[12.5px] text-ink-3">{t('cycle.usualChoice', { treatment: row.suggested.label })}</p>}
         </div>
       )}

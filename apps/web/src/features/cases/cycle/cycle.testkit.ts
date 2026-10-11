@@ -53,3 +53,14 @@ export function resetPlanFold(): void {
 }
 
 export { setCycle } from '@/test/cycleSwitch';
+
+/**
+ * A plan chart where every treatment answers the problems recorded on its teeth, as if the dentist had chosen each one from its problem's row (the `_for` links). For tests that are
+ * about steps, stages and reasons and plan a treatment the usual choices of a finding would not name (a crown for a deep caries): without links it would only be OFFERED.
+ */
+export function planAnswering(teeth: Record<string, string[]>, charts: unknown = current().widgets?.teeth): ReturnType<typeof planOf> {
+  const found = ((charts ?? {}) as { teeth?: Record<string, { status?: string[] }> }).teeth ?? {};
+  const links: Record<string, string[]> = {};
+  for (const [fdi, plan] of Object.entries(teeth)) for (const finding of found[fdi]?.status ?? []) links[finding] = [...new Set([...(links[finding] ?? []), ...plan])];
+  return planOf(teeth, Object.keys(links).length ? { _for: links } : {});
+}

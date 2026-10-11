@@ -25,7 +25,7 @@ const baseCase = (): CaseRecord => {
   return c;
 };
 const ID = 'chart0000001';
-const planEdit = (): JournalEntry => makeEntry(SARA, { type: 'chart_edit', chartId: ID, side: 'plan', ops: [{ fdi: '16', id: 'crown', on: true }] } as EntryDraft, 1000, 'entry-000001');
+const planEdit = (): JournalEntry => makeEntry(SARA, { type: 'chart_edit', chartId: ID, side: 'plan', ops: [{ fdi: '16', id: 'rct', on: true }] } as EntryDraft, 1000, 'entry-000001');
 const answer = (decision: 'accepted' | 'declined'): JournalEntry => makeEntry(LEAD, { type: 'proposal_decision', proposalId: ID, decision }, 5000, 'ans01lead500');
 const view = (c: CaseRecord, entries: JournalEntry[]) => teamView(c, sp, [lead], [joined(lead), joined(sara), ...entries], 'lead');
 const numbers = (c: CaseRecord, entries: JournalEntry[]) => {

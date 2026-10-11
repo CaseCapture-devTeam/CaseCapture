@@ -85,6 +85,11 @@ export interface ToothPlanData {
    * A tooth with no plan item can hold one: it lives here, not in `teeth`.
    */
   _state?: Record<string, ToothOverride>;
+  /**
+   * Which planned treatments answer which problem: the finding's option id in the diagnosis ("periodontal.calculus") → the plan option ids (full ids) the dentist chose FOR that
+   * problem. A top-level key (like `_applied`), so older versions of the app keep it as an unknown key. A treatment nobody linked is judged by the usual choices (see cases/cycle/answers.ts).
+   */
+  _for?: Record<string, string[]>;
 }
 
 /** The dentist's correction of a tooth's finished state (see `ToothPlanData._state`). */
@@ -93,6 +98,22 @@ export type ToothOverride = 'done' | 'open';
 const isRecord = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 const DISMISSED_MAX = 100;
 export const OVERRIDE_MAX = 64;
+/** How many problems a plan remembers answers for, and how many treatments each. */
+export const FOR_FINDINGS_MAX = 200;
+export const FOR_OPTIONS_MAX = 12;
+const FOR_ID_MAX = 80;
+
+function readFor(raw: unknown): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  if (!isRecord(raw)) return out;
+  for (const [finding, v] of Object.entries(raw)) {
+    if (Object.keys(out).length >= FOR_FINDINGS_MAX) break;
+    if (!finding || finding.length > FOR_ID_MAX || !Array.isArray(v)) continue;
+    const ids = [...new Set(v.filter((x): x is string => typeof x === 'string' && !!x && x.length <= FOR_ID_MAX))].slice(0, FOR_OPTIONS_MAX);
+    if (ids.length) out[finding] = ids;
+  }
+  return out;
+}
 
 /* ---- "From your plan" (steps suggested from the plan): what the chart remembers about them. Helpers live in cases/planSteps.ts. ---- */
 
@@ -157,7 +178,7 @@ export function parseToothPlan(raw: unknown, tree: ToothOptionTree = BUILTIN_TRE
     if (!plan.length) continue;
     teeth[fdi] = { plan, ...(note && plan.includes('other') ? { note } : {}) };
   }
-  const { teeth: _t, formatVersion: _f, labels: rawLabels, _applied: rawApplied, _dismissed: rawDismissed, _lineOff: rawLineOff, _steps: rawSteps, _stepsDismissed: rawStepsDismissed, _state: rawState, ...unknown } = rec;
+  const { teeth: _t, formatVersion: _f, labels: rawLabels, _applied: rawApplied, _dismissed: rawDismissed, _lineOff: rawLineOff, _steps: rawSteps, _stepsDismissed: rawStepsDismissed, _state: rawState, _for: rawFor, ...unknown } = rec;
   const applied: Record<string, string> = {};
   if (isRecord(rawApplied)) for (const [k, v] of Object.entries(rawApplied)) if (isStepKey(k) && typeof v === 'string' && v.trim()) applied[k] = v;
   const dismissed = Array.isArray(rawDismissed) ? [...new Set(rawDismissed.filter((x): x is string => typeof x === 'string'))].slice(-DISMISSED_MAX) : [];
@@ -172,6 +193,7 @@ export function parseToothPlan(raw: unknown, tree: ToothOptionTree = BUILTIN_TRE
       if ((v === 'done' || v === 'open') && Object.keys(state).length < OVERRIDE_MAX) state[fdi] = v;
     }
   }
+  const answers = readFor(rawFor);
   return {
     ...unknown,
     formatVersion: 1,
@@ -183,6 +205,7 @@ export function parseToothPlan(raw: unknown, tree: ToothOptionTree = BUILTIN_TRE
     ...(Object.keys(steps).length ? { _steps: steps } : {}),
     ...(stepsDismissed.length ? { _stepsDismissed: stepsDismissed } : {}),
     ...(Object.keys(state).length ? { _state: state } : {}),
+    ...(Object.keys(answers).length ? { _for: answers } : {}),
   };
 }
 
@@ -211,7 +234,7 @@ export function pruneToothOverrides<T extends Pick<ToothPlanData, '_state'>>(pla
 
 /** The chart emptied the way "Clear chart" does it: no teeth, no names of their options, no corrections (progress goes with the chart). Everything else is kept. */
 export function clearPlanChart(plan: ToothPlanData): ToothPlanData {
-  const { labels: _l, _state: _s, ...rest } = plan;
+  const { labels: _l, _state: _s, _for: _f, ...rest } = plan;
   return { ...rest, teeth: {} };
 }
 

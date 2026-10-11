@@ -270,7 +270,7 @@ describe('the Plan chapter', () => {
 
   it('lists each problem with its treatment, or a warning with a button when its teeth are not planned', async () => {
     useEditor.getState().update((d) => {
-      d.widgets = { ...d.widgets, teethPlan: planOf({ '16': ['rct'], '26': ['rct', 'crown'] }) };
+      d.widgets = { ...d.widgets, teethPlan: planOf({ '16': ['rct'], '26': ['rct', 'crown'] }, { _for: { 'caries.deep': ['crown'] } }) }; // a crown is no usual choice for a deep caries: the dentist chose it for this problem
     });
     await mount(<PlanChapter />);
     expect($('[data-cycle-bar]')).not.toBeNull();

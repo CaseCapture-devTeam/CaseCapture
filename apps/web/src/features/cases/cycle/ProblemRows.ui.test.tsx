@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 const MOUTH = ['18', '17', '16', '15', '14', '13', '12', '11', '21', '22', '23', '24', '25', '26', '27', '28', '48', '47', '46', '45', '44', '43', '42', '41', '31', '32', '33', '34', '35', '36', '37', '38'];
-const row = (over: Partial<CoverageRow>): CoverageRow => ({ id: 'teeth|wear', text: 'Wear: full mouth', teeth: MOUTH, status: 'none', plannedTeeth: [], unplannedTeeth: MOUTH, treatments: [], steps: 0, ...over });
+const row = (over: Partial<CoverageRow>): CoverageRow => ({ id: 'teeth|wear', text: 'Wear: full mouth', teeth: MOUTH, status: 'none', plannedTeeth: [], unplannedTeeth: MOUTH, treatments: [], answering: [], offers: [], steps: 0, ...over });
 const words = () => problemWords({ t: i18n.t.bind(i18n), lang: 'en', system: 'FDI', dentition: 'permanent' });
 const show = (el: React.ReactElement) => {
   host = document.createElement('div');
@@ -58,7 +58,7 @@ describe('ProblemRows', () => {
   });
 
   it('a planned row has the badge button but no "Choose a treatment"', () => {
-    show(<ProblemRows rows={[row({ status: 'planned', plannedTeeth: MOUTH, unplannedTeeth: [], treatments: ['Crown'], steps: 2 })]} words={words()} onPlan={vi.fn()} onOpenTeeth={vi.fn()} />);
+    show(<ProblemRows rows={[row({ status: 'planned', plannedTeeth: MOUTH, unplannedTeeth: [], treatments: ['Crown'], answering: ['crown'], steps: 2 })]} words={words()} onPlan={vi.fn()} onOpenTeeth={vi.fn()} />);
     expect(host!.querySelector('[data-plan-it]')).toBeNull();
     expect(host!.querySelector('button[data-problem-teeth]')).not.toBeNull();
   });
@@ -90,6 +90,38 @@ describe('ProblemRows', () => {
     expect(host!.querySelector('[data-plan-waiting]')).toBeNull();
     expect(clean(host!.querySelector('[data-not-planned]')!.textContent)).toBe('Not planned yet');
     expect(host!.querySelector('[data-plan-it]')).not.toBeNull();
+  });
+});
+
+describe('"Scaling also treats this"', () => {
+  const offers = [{ id: 'scaling', label: 'Scaling' }];
+  const stain = () => row({ id: 'teeth|discoloured.stain', text: 'Surface stain: 11, 21', teeth: ['11', '21'], unplannedTeeth: ['11', '21'], offers });
+
+  it('is a button of an open row, only when the page can act on it, and hands the row and the treatment over', () => {
+    const onAlso = vi.fn();
+    const r = stain();
+    show(<ProblemRows rows={[r]} words={words()} onPlan={vi.fn()} onAlso={onAlso} />);
+    const b = host!.querySelector<HTMLButtonElement>('[data-also-treats="scaling"]')!;
+    expect(b.textContent).toBe('Scaling also treats this');
+    expect(b.getAttribute('aria-label')).toBe('Count Scaling as the treatment of this problem too');
+    expect(b.className).toContain('min-h-11');
+    act(() => b.click());
+    expect(onAlso).toHaveBeenCalledWith(r, 'scaling');
+  });
+
+  it('is not there without the callback (the team page), nor in a planned row', () => {
+    show(<ProblemRows rows={[stain()]} words={words()} onPlan={vi.fn()} />);
+    expect(host!.querySelector('[data-also-treats]')).toBeNull();
+    act(() => root?.unmount());
+    host!.remove();
+    show(<ProblemRows rows={[{ ...stain(), status: 'planned', plannedTeeth: ['11', '21'], unplannedTeeth: [], treatments: ['Whitening'], answering: ['whitening'] }]} words={words()} onPlan={vi.fn()} onAlso={vi.fn()} />);
+    expect(host!.querySelector('[data-also-treats]')).toBeNull();
+  });
+
+  it('says it in Arabic', async () => {
+    await i18n.changeLanguage('ar');
+    show(<ProblemRows rows={[stain()]} words={words()} onAlso={vi.fn()} />);
+    expect(host!.querySelector('[data-also-treats]')!.textContent).toBe('«Scaling» يعالج هذه أيضاً');
   });
 });
 

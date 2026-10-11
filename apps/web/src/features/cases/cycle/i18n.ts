@@ -63,6 +63,8 @@ const en = {
   planTeeth: 'Plan teeth {{teeth}}',
   planGroup: 'Plan: {{group}}',
   usualChoice: 'Usual choice: {{treatment}}',
+  alsoTreats: '{{treatment}} also treats this',
+  alsoTreatsAria: 'Count {{treatment}} as the treatment of this problem too',
   why: 'Why this plan',
   whyHint: 'Your reason for each part of the plan, for the patient and your colleagues.',
 
@@ -280,6 +282,8 @@ const ar = {
   planTeeth: 'خطّط الأسنان {{teeth}}',
   planGroup: 'خطّط: {{group}}',
   usualChoice: 'الاختيار المعتاد: {{treatment}}',
+  alsoTreats: '«{{treatment}}» يعالج هذه أيضاً',
+  alsoTreatsAria: 'اعتبر «{{treatment}}» علاجاً لهذه المشكلة أيضاً',
   why: 'لماذا هذه الخطة',
   whyHint: 'سبب اختيارك لكل جزء من الخطة، للمريض وللزملاء.',
 

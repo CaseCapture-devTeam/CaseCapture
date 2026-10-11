@@ -352,10 +352,11 @@ describe('"Next problem"', () => {
     expect(heading).toMatch(/Tooth 4[68]/);
     // the pop-up now talks about another problem: the block starts again
     expect(block().hasAttribute('data-decide-empty')).toBe(true);
-    // plan both: nothing is left, so the button is gone (its place on a phone stays)
-    choose('Root canal', 'rct');
+    // plan both: nothing is left, so the button is gone (its place on a phone stays). Each problem gets its own usual treatment: a treatment is only the answer of the problem it was chosen for.
+    const planThisOne = () => (($('[data-tooth-popup] h2') ?? $('[role="dialog"] h2'))!.textContent!.includes('48') ? choose('Surgical extraction', 'extraction.surgical') : choose('Implant', 'implant'));
+    planThisOne();
     click(next());
-    choose('Root canal', 'rct');
+    planThisOne();
     expect(next()).toBeNull();
     expect($('[data-next-slot]')).not.toBeNull();
   });

@@ -36,7 +36,7 @@ const withBody = (fn: (b: SharedCase['body']) => void) => (c: SharedCase): Share
 const both = (...fns: ((c: SharedCase) => SharedCase)[]) => (c: SharedCase): SharedCase => fns.reduce((x, f) => f(x), c);
 const seg = (chapter: string) => h.q(`[data-testid="team-tab-${chapter}"]`)!;
 const FINDINGS = { formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: { '18': { status: ['missing'] }, '16': { status: ['caries.deep'] }, '36': { status: ['caries'] } } };
-const PLAN = { formatVersion: 1, teeth: { '16': { plan: ['crown'] }, '18': { plan: ['extraction'] } } };
+const PLAN = { formatVersion: 1, teeth: { '16': { plan: ['crown'] }, '18': { plan: ['extraction'] } }, _for: { 'caries.deep': ['crown'], missing: ['extraction'] } }; // the lead chose each one for its problem (neither is a usual choice of it)
 
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
