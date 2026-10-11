@@ -12,6 +12,7 @@ import { NUMBERING_SYSTEMS } from '@/features/specialties/widgets/teeth/numberin
 import { askPlanChart, dropOwnEditorAsk } from '@/features/specialties/widgets/teeth/planChartAsk';
 import { planChartContext } from '@/features/specialties/widgets/teeth/planContext';
 import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
+import { findingIdOfRow, linkAnswer } from '../cycle/answers';
 import { locate } from '@/features/specialties/widgets/teeth/planSuggest';
 import { useToothTree } from '@/features/specialties/widgets/teeth/options.store';
 import { deriveJourney } from '../journey';
@@ -125,6 +126,17 @@ function ProblemsAndTreatment({ chart }: { chart: boolean }) {
   const { ctx, words } = usePlanWords();
   const { sayDerived } = useEditorWords();
   const groups = useStepGroups();
+  const tree = useToothTree(c.specialty);
+  /** "Scaling also treats this": the plan remembers it as this problem's treatment too (one undoable step). */
+  const alsoTreats = (row: CoverageRow, optionId: string) => {
+    const finding = findingIdOfRow(row.id);
+    if (!finding) return;
+    useEditor.getState().update((d) => {
+      const plan = parseToothPlan(d.widgets?.teethPlan, tree);
+      const next = linkAnswer(plan, finding, optionId);
+      if (next !== plan) d.widgets = { ...(d.widgets ?? {}), teethPlan: next };
+    });
+  };
   // a request that nobody took (the page was left before the chart was drawn) must not open a pop-up the next time a chart is drawn
   useEffect(() => () => dropOwnEditorAsk(), []);
   if (!view) return null;
@@ -165,6 +177,7 @@ function ProblemsAndTreatment({ chart }: { chart: boolean }) {
                       keepRowSteady(row.id);
                       askPlanChart(planTeeth(row, ctx.dentition), { rowId: row.id, keyboard });
                     },
+                    onAlso: alsoTreats,
                     onOpenTeeth: (row: CoverageRow, keyboard: boolean) => {
                       keepRowSteady(row.id);
                       askPlanChart(row.teeth, { rowId: row.id, keyboard });
@@ -174,7 +187,7 @@ function ProblemsAndTreatment({ chart }: { chart: boolean }) {
               {...(chart && treatments
                 ? {
                     decided: {
-                      treatmentsOf: (row: CoverageRow) => treatmentsOn(treatments.treatments, row.teeth),
+                      treatmentsOf: (row: CoverageRow) => treatmentsOn(treatments.treatments, row.teeth).filter((x) => row.answering.includes(x.item)),
                       stages: treatments.stages,
                       onStage: (step, stageId) => changeStepStage({ stageId: step.stageId, text: step.text }, stageId),
                       stepMenu: (step) => groups.menuFor({ stageId: step.stageId, text: step.text }),
