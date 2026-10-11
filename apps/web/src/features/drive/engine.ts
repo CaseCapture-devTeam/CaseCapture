@@ -74,6 +74,8 @@ export interface RestoreHooks {
   mayReplaceOpen?: (caseId: string, kind: 'newer' | 'conflict') => boolean;
   /** An open case was just replaced by the newer copy (called right after it was written, before anything else is done): the editor must load it. */
   onOpenReplaced?: (caseId: string) => void;
+  /** An open case was removed here because another device deleted it for good or moved it to the trash: the editor must let go of it (without saving) and the dentist is told. */
+  onOpenGone?: (caseId: string, why: 'deleted' | 'trashed') => void;
   /** Texts of the versions saved when two devices changed the same case. */
   labels?: () => RestoreLabels;
   placeholder?: () => Blob;
@@ -527,6 +529,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
           isOpen: hooks.isOpen ?? (() => false),
           ...(hooks.mayReplaceOpen ? { mayReplaceOpen: hooks.mayReplaceOpen } : {}),
           ...(hooks.onOpenReplaced ? { onReplacedOpen: hooks.onOpenReplaced } : {}),
+          ...(hooks.onOpenGone ? { onOpenGone: hooks.onOpenGone } : {}),
           labels: hooks.labels ?? (() => ({ fromOtherDevice: 'Copy from another device', replacedHere: 'Replaced by a newer copy from another device' })),
           placeholder: hooks.placeholder ?? neutralPlaceholder,
           onProgress: (p) => emit({ phase: 'restoring', restore: p }),

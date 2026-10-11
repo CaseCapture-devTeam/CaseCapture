@@ -59,11 +59,19 @@ export function blankCase(sp: Specialty, defaults?: Partial<Pick<CaseRecord, 'do
 export async function saveCase(c: CaseRecord) {
   c.updatedAt = Date.now();
   const row = structuredClone(c);
-  await db.transaction('rw', db.cases, async () => {
+  await db.transaction('rw', db.cases, db.tombstones, async () => {
     // The anonymous sync id and the "already counted" stamp only ever move forward: an older copy of the case
     // (undo, a restored version) must never wipe them from the database.
     const prev = await db.cases.get(c.id);
+    // A case that is gone for good (deleted here, or on another device) is never written back by a late save of a copy in memory.
+    if (!prev && (await db.tombstones.get(tombstoneId('case', c.id)))) return;
     if (prev) {
+      // Moving to the trash and bringing back are the dentist's own actions (`trashCase`, `restoreCase`): a save, even of an older copy in memory
+      // (the open editor's autosave, a service), never changes them. Likewise the memory that the case was brought back from a file.
+      row.deletedAt = prev.deletedAt ?? null;
+      if (prev.trashAct) row.trashAct = prev.trashAct;
+      else delete row.trashAct;
+      if (prev.revivedAt !== undefined) row.revivedAt = Math.max(prev.revivedAt, row.revivedAt ?? 0);
       row.syncId = prev.syncId ?? row.syncId;
       row.countedAt = prev.countedAt ?? row.countedAt ?? null;
       // Same for the charge memory: the newest cycle wins, whichever copy holds it.
@@ -166,24 +174,34 @@ export async function duplicateCase(id: string, asTemplate = false): Promise<str
 }
 
 // Moving to the trash and bringing back count as changes: they stamp `updatedAt` so that a copy of the case from another place
-// (a backup file, later Google Drive) can tell which state is the newer one.
+// (a backup file, Google Drive) can tell which state is the newer one, and they leave their own stamp (`trashAct`) so that the trash state is
+// decided by the dentist's last action alone, not by whichever copy was saved later. The times never go backwards (a clock that runs behind must
+// not make the action look older than what this device has already seen or sent).
+function trashed(c: CaseRecord, on: boolean, now: number): void {
+  const at = Math.max(now, (c.trashAct?.at ?? 0) + 1);
+  c.deletedAt = on ? at : null;
+  c.updatedAt = Math.max(at, c.updatedAt + 1, (c.driveSyncedAt ?? 0) + 1);
+  c.trashAct = { at, on };
+}
 export async function trashCase(id: string) {
   const now = Date.now();
-  await db.cases.update(id, { deletedAt: now, updatedAt: now });
+  await db.cases.where('id').equals(id).modify((c) => trashed(c, true, now));
 }
 export async function restoreCase(id: string) {
-  await db.cases.update(id, { deletedAt: null, updatedAt: Date.now() });
+  const now = Date.now();
+  await db.cases.where('id').equals(id).modify((c) => trashed(c, false, now));
 }
 /** Move several cases to the trash in ONE transaction: all of them, or (on an error) none. Returns how many moved. */
 export async function trashCases(ids: string[]): Promise<number> {
   if (ids.length === 0) return 0;
-  const at = Date.now();
-  return db.transaction('rw', db.cases, () => db.cases.where('id').anyOf(ids).modify({ deletedAt: at, updatedAt: at }));
+  const now = Date.now();
+  return db.transaction('rw', db.cases, () => db.cases.where('id').anyOf(ids).modify((c) => trashed(c, true, now)));
 }
 /** Bring several cases back from the trash in ONE transaction. Returns how many came back. */
 export async function restoreCases(ids: string[]): Promise<number> {
   if (ids.length === 0) return 0;
-  return db.transaction('rw', db.cases, () => db.cases.where('id').anyOf(ids).modify({ deletedAt: null, updatedAt: Date.now() }));
+  const now = Date.now();
+  return db.transaction('rw', db.cases, () => db.cases.where('id').anyOf(ids).modify((c) => trashed(c, false, now)));
 }
 /** How long a deletion waits for the server to switch a shared link off before it moves on (an offline phone must not hold the dentist up). */
 const REVOKE_WAIT_MS = 4000;
@@ -261,8 +279,8 @@ export async function deleteCasesForever(ids: string[], opts: { trashDriveFolder
   await db.transaction('rw', db.cases, db.photos, db.snapshots, db.tombstones, async () => {
     rows = (await db.cases.bulkGet(ids)).filter((r): r is CaseRecord => !!r);
     const now = Date.now();
-    // The note must be newer than the case's last change, even when that was a moment ago (or the clock is a little behind).
-    const at = new Map(rows.map((r) => [r.id, Math.max(now, r.updatedAt + 1)]));
+    // The note must be newer than the case's last change and than the moment it was brought back from a file, even when that was a moment ago (or the clock is a little behind).
+    const at = new Map(rows.map((r) => [r.id, Math.max(now, r.updatedAt + 1, (r.revivedAt ?? 0) + 1)]));
     // `trashDriveFolder`: the dentist also chose to move the patient's folder in Google Drive to the bin; it travels with the deletion.
     const notes: Tombstone[] = rows.map((r) => ({ id: tombstoneId('case', r.id), kind: 'case', refId: r.id, caseId: r.id, at: at.get(r.id)!, ...(opts.trashDriveFolder ? { trashDriveFolder: true } : {}) }));
     // Only the photos' keys are read here (never the pictures).

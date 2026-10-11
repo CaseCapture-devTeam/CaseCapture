@@ -123,6 +123,9 @@ export function parseCaseBackup(raw: unknown): ParsedCase {
     if (charge) c.teamCharge = charge;
     else delete c.teamCharge;
   }
+  // The trash memory and the "brought back from a file" memory are optional (older app versions never wrote them): a damaged value is dropped, never half-read.
+  if ('trashAct' in c && !(isObj(c.trashAct) && isNum(c.trashAct.at) && typeof c.trashAct.on === 'boolean')) delete c.trashAct;
+  if ('revivedAt' in c && !isNum(c.revivedAt)) delete c.revivedAt;
   const ids = new Set<string>();
   for (const p of raw.photos) {
     if (!isObj(p) || !isStr(p.id) || !p.id || ids.has(p.id) || !isNum(p.order) || !isNum(p.w) || !isNum(p.h) || !isStr(p.mime) || !isNum(p.createdAt)) return { ok: false, reason: 'corrupt' };

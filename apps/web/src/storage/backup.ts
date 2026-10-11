@@ -286,7 +286,7 @@ async function readBackup(file: Blob): Promise<{ cases: number }> {
     [db.cases, db.photos, db.snapshots, db.learned, db.pairs, db.corrections, db.kv, db.templates, db.tombstones],
     async () => {
       // 1. Deletions first. A note that something was deleted for good is kept (it keeps the item from coming back later) and
-      //    applied to what is on the device, unless the device's copy was changed after the deletion.
+      //    applied to what is on the device (a case the dentist brought back from a file after the deletion is the one exception).
       const notes = new Map((await db.tombstones.toArray()).map((t) => [t.id, t]));
       const deadCases = new Set<string>();
       for (const incoming of tombstones) {
@@ -312,21 +312,31 @@ async function readBackup(file: Blob): Promise<{ cases: number }> {
         notes.set(note.id, note);
       }
 
-      // 2. Cases. A case from the file that was deleted after its last change stays deleted (with its photos and versions).
+      // 2. Cases. A case the file itself says was deleted (its own note is newer than the case) stays deleted, with its photos and versions.
+      //    Any other case that is NOT on the device is brought in by the dentist on purpose: it is stamped `revivedAt` (later than any deletion note
+      //    for it), so no deletion note, here or on another device, takes it away again; the note on this device is removed.
+      const fileCaseNotes = new Map(tombstones.filter((t) => t.kind === 'case').map((t) => [t.refId, t]));
+      const revived = new Set<string>();
+      const now = Date.now();
       for (const c of cases) {
         const note = notes.get(tombstoneId('case', c.id));
-        if (caseVsTombstone(c, note) === 'tombstone') {
+        const fileNote = fileCaseNotes.get(c.id);
+        if (fileNote && fileNote.at > c.updatedAt && caseVsTombstone(c, fileNote) === 'tombstone') {
           deadCases.add(c.id);
           continue;
         }
         deadCases.delete(c.id); // it survives, so do its photos and versions
         const existing = await db.cases.get(c.id);
-        const merged = mergeCase(existing, c);
+        const incoming: CaseRecord = existing ? c : { ...c, revivedAt: Math.max(now, (note?.at ?? 0) + 1, c.revivedAt ?? 0) };
+        const merged = mergeCase(existing, incoming);
         if (!merged) continue;
         await db.cases.put(merged);
-        if (!existing) added++;
+        if (!existing) {
+          added++;
+          revived.add(c.id);
+        }
         if (note) {
-          // Edited or restored after it was deleted: the old note no longer applies.
+          // Brought back from the file: the old note no longer applies.
           await db.tombstones.delete(note.id);
           notes.delete(note.id);
         }
@@ -336,7 +346,8 @@ async function readBackup(file: Blob): Promise<{ cases: number }> {
       for (const p of photos) {
         if (deadCases.has(p.caseId)) continue;
         const note = notes.get(tombstoneId('photo', p.id));
-        if (photoVsTombstone(p, note) === 'tombstone') continue;
+        // (The pictures of a case brought back from the file come back with it: their deletion notes were made when it was deleted.)
+        if (!revived.has(p.caseId) && photoVsTombstone(p, note) === 'tombstone') continue;
         const merged = mergePhoto(await db.photos.get(p.id), p);
         if (!merged) continue;
         await db.photos.put(merged);

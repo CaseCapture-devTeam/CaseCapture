@@ -152,6 +152,17 @@ function onOpenReplaced(caseId: string): void {
 }
 
 /**
+ * The open case was removed here by another device (deleted for good, or moved to the trash): the editor lets go of it WITHOUT saving, so nothing of the
+ * copy in memory is written back, and the dentist is told once.
+ */
+function onOpenGone(caseId: string, why: 'deleted' | 'trashed'): void {
+  if (!useEditor.getState().letGo(caseId)) return;
+  // It has its own notice, so the "N cases arrived" notice does not count it as well.
+  if (why === 'trashed') replacedOpenSinceDone++;
+  toast(i18n.t(why === 'deleted' ? 'drive.restore.removedElsewhere' : 'drive.restore.trashedElsewhere'), { tone: 'ok' });
+}
+
+/**
  * "Update now" on the open case a newer copy is waiting for: what is typed is saved first, then the other device's copy comes in and is loaded.
  * If this device also changed the case, the existing conflict path keeps this device's copy as a saved version. Resolves with whether it came in.
  */
@@ -284,6 +295,8 @@ function startEngine(r: Running) {
       // ...unless it is safe: nothing of its own waiting here and a calm moment, or the dentist said "Update now" (see `mayReplaceOpen`).
       mayReplaceOpen,
       onOpenReplaced,
+      // ...but a removal on the other device (deleted for good, or in the trash) is never held back: the editor lets go and the dentist is told.
+      onOpenGone,
       labels: () => ({ fromOtherDevice: i18n.t('drive.restore.versionOther'), replacedHere: i18n.t('drive.restore.versionHere') }),
       onDone: onRestoreDone,
     },

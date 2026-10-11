@@ -258,6 +258,12 @@ export interface CaseTeamCharge {
   chargedAt?: number;
 }
 
+/** When the dentist last moved this case to the trash (`on: true`) or brought it back (`on: false`). Set only by those two actions, never by a save. */
+export interface CaseTrashAct {
+  at: number;
+  on: boolean;
+}
+
 export interface CaseRecord {
   id: string;
   specialty: SpecialtyId;
@@ -289,6 +295,17 @@ export interface CaseRecord {
   createdAt: number;
   updatedAt: number;
   deletedAt: number | null;
+  /**
+   * The trash as its own fact (see `CaseTrashAct`): the memory of WHEN the dentist last trashed or restored the case, so that two copies of the case
+   * meeting (two devices) agree on the later of the two actions whatever else was saved meanwhile. `deletedAt` stays what the screens read.
+   * Missing = never trashed or restored on a version that keeps it.
+   */
+  trashAct?: CaseTrashAct;
+  /**
+   * When the dentist deliberately brought this case back from a FILE (importing a backup) after it had been deleted for good. A deletion note beats
+   * every copy of a case, except one whose `revivedAt` is later than the note's time. Set by nothing else.
+   */
+  revivedAt?: number;
   /** Last successful export (for the library "exported" badge). */
   exportedAt: number | null;
   /** First time a generated file of this case was downloaded, shared or opened (for the getting-started checklist). */
