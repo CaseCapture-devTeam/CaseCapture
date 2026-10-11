@@ -55,6 +55,8 @@ interface Page {
   createdAt: number;
   updatedAt: number;
   bytes: Uint8Array | null;
+  /** How often the patient opened it (missing = never). */
+  opens?: number;
 }
 let log: Sent[] = [];
 let pages: Page[] = [];
@@ -72,7 +74,7 @@ const readBytes = (b: Blob) =>
     r.readAsArrayBuffer(b);
   });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-const dto = (p: Page) => ({ id: p.id, createdAt: p.createdAt, updatedAt: p.updatedAt, endsAt: p.updatedAt + 90 * 86_400_000, size: p.bytes?.length ?? 1, openCount: 0, lastOpenedAt: null, alive: p.alive });
+const dto = (p: Page) => ({ id: p.id, createdAt: p.createdAt, updatedAt: p.updatedAt, endsAt: p.updatedAt + 90 * 86_400_000, size: p.bytes?.length ?? 1, openCount: p.opens ?? 0, lastOpenedAt: null, alive: p.alive });
 
 /** The server: what a real one answers to the patient-page calls. */
 function serve(req: Sent): Response {
@@ -83,6 +85,7 @@ function serve(req: Sent): Response {
     const p = pages.find((x) => x.ref === caseRef);
     return p ? json({ page: dto(p), keyBox: p.box }) : json({ error: { code: 'page_none', message: 'none' } }, 404);
   }
+  if (req.method === 'GET' && /\/patient-pages$/.test(url.pathname)) return json({ items: pages.filter((x) => x.alive).map(dto), max: 50 });
   if (req.method === 'POST') {
     const ref = req.headers['x-charge-for']!;
     if (createRace) {
@@ -237,12 +240,46 @@ describe('a second device', () => {
     // This device has a page of its own that the server does not know as the case page (made before the case page was remembered).
     const stray = { ...real.page, id: IDS[3]!, key: (await generateKey()).keyB64 };
     pages.push({ id: IDS[3]!, ref: null, box: null, alive: true, createdAt: 1, updatedAt: 1, bytes: null });
+    // the case page is the one the patient opened
+    pages.find((x) => x.id === real.page.id)!.opens = 3;
     await closeAndReopen({ ...otherDevice(current()), patientPage: stray });
     log = [];
     const r = await createOrUpdate(current(), base());
     expect(r.page).toMatchObject({ id: real.page.id, key: real.page.key });
     expect(log.filter((x) => x.method === 'DELETE').map((x) => x.url)).toEqual([expect.stringContaining(`/patient-pages/${IDS[3]}`)]);
     expect(posts()).toHaveLength(0);
+  });
+
+  it('two links for one case (made before one link was kept): the one the PATIENT opened stays, takes the case, and the other is stopped', async () => {
+    await open(aCase());
+    const newer = await createOrUpdate(current(), base()); // the page a second device made: the server names it for the case, nobody opened it
+    const held = { ...newer.page, id: IDS[3]!, key: (await generateKey()).keyB64, createdAt: 1 };
+    pages.push({ id: IDS[3]!, ref: null, box: null, alive: true, createdAt: 1, updatedAt: 1, bytes: null, opens: 12 }); // the link the patient has
+    await closeAndReopen({ ...otherDevice(current()), patientPage: held });
+    log = [];
+    // opening the dialog leaves the patient's link alone
+    expect(await adoptKnownPage(current())).toBe('none');
+    expect(current().patientPage).toMatchObject({ id: IDS[3], key: held.key });
+    const r = await createOrUpdate(current(), base());
+    expect(r.page).toMatchObject({ id: IDS[3], key: held.key });
+    expect(r.linkChanged).toBe(false);
+    expect(puts().map((x) => [x.url.split('/').pop(), x.headers['x-patient-page-adopt']])).toEqual([[IDS[3], '1']]);
+    expect(posts()).toHaveLength(0);
+    expect(log.filter((x) => x.method === 'DELETE')).toHaveLength(0);
+    // the server now names the patient's link for the case, and the newer one is off
+    expect(pages.find((x) => x.id === IDS[3])).toMatchObject({ ref: REF, alive: true });
+    expect(pages.find((x) => x.id === newer.page.id)).toMatchObject({ ref: null, alive: false });
+  });
+
+  it('two links nobody opened: the older one stays', async () => {
+    await open(aCase());
+    const newer = await createOrUpdate(current(), base());
+    const older = { ...newer.page, id: IDS[3]!, key: (await generateKey()).keyB64, createdAt: 1 };
+    pages.push({ id: IDS[3]!, ref: null, box: null, alive: true, createdAt: 1, updatedAt: 1, bytes: null });
+    await closeAndReopen({ ...otherDevice(current()), patientPage: older });
+    const r = await createOrUpdate(current(), base());
+    expect(r.page.id).toBe(IDS[3]);
+    expect(pages.find((x) => x.id === newer.page.id)!.alive).toBe(false);
   });
 
   it('when the key cannot be opened here the call fails with "elsewhere" and nothing is uploaded or changed', async () => {

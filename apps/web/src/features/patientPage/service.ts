@@ -8,7 +8,7 @@ import { ShareKeyError, encryptHtml, generateKey, hasWebCrypto, importKey } from
 import { trackFeature } from '@/features/sync/caseEvents';
 import { ensurePageCharged, type ChargeAttempt } from '@/features/sync/onlineCharge';
 import { ensureSyncId } from '@/features/sync/syncId';
-import { PatientPageError, createPatientPage, pageForCase, stopPatientPage, updatePatientPage } from './api';
+import { PatientPageError, createPatientPage, listPatientPages, pageForCase, stopPatientPage, updatePatientPage } from './api';
 import { buildPatientPage, contentFor, loadPageWording, savedChoices, type PageChoices } from './build';
 import { cleanSay, hashOfContent, withoutRetiredSay, type PageSay } from './content';
 import { isKey, isLive } from './model';
@@ -178,6 +178,21 @@ interface PageTarget {
  * Only a NEW page can cost something, and only the first one of a case (see `payForPage`): updating, and a new page for a case that already paid, are free.
  * Throws `PatientPageChargeError` when the first page of a case could not be paid for (nothing was uploaded, nothing was changed).
  */
+/**
+ * Two DIFFERENT pages for one case (made before the app kept one link per case: a second device made its own): which one does the patient hold? The one that was opened more
+ * often; when both were opened equally, the older one. True = the page on this device is the patient's, so it must be the one that stays. A local page the server no longer
+ * lists as live, or a server that cannot be asked, says false (the page the server names is used, as for any other device).
+ */
+async function localIsThePatients(local: Pick<CasePatientPage, 'id'>, named: Pick<PatientPageDto, 'openCount' | 'createdAt'>): Promise<boolean> {
+  try {
+    const mine = (await listPatientPages()).items.find((x) => x.id === local.id);
+    if (!mine) return false;
+    return mine.openCount !== named.openCount ? mine.openCount > named.openCount : mine.createdAt < named.createdAt;
+  } catch {
+    return false;
+  }
+}
+
 export async function createOrUpdate(c: CaseRecord, opts: CreateOrUpdateOptions): Promise<PageResult> {
   if (!hasWebCrypto()) throw new Error('web_crypto_missing');
   const sp = getSpecialty(c.specialty);
@@ -230,7 +245,20 @@ export async function createOrUpdate(c: CaseRecord, opts: CreateOrUpdateOptions)
       } catch {
         /* offline or a server hiccup: go on with the page this device has */
       }
-      if (known && known.page.id !== local?.id) {
+      // The server names another page than the one on this device: the one the patient holds stays, and takes the case (the other is stopped).
+      let keepLocal = false;
+      if (known && local && known.page.id !== local.id && (await localIsThePatients(local, known.page))) {
+        try {
+          chosen = await target(local.id, local.key);
+          adopt = true;
+          keepLocal = true;
+        } catch (e) {
+          if (!(e instanceof ShareKeyError)) throw e;
+        }
+      }
+      if (keepLocal) {
+        /* decided above */
+      } else if (known && known.page.id !== local?.id) {
         chosen = await serverTarget(known.page.id, known.keyBox);
         fromServer = true;
         if (local) stopId = local.id;
@@ -359,6 +387,8 @@ export async function adoptKnownPage(c: CaseRecord): Promise<AdoptResult> {
       }
       return 'none';
     }
+    // This device has another page for the case, and it is the one the patient holds: it stays (the next update gives it the case and stops the other).
+    if (local && (await localIsThePatients(local, server))) return 'none';
     const key = found.keyBox ? await openBoxText(found.keyBox) : null;
     if (!key || !isKey(key)) return 'locked';
     const page: CasePatientPage = {
