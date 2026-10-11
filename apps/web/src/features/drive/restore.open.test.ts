@@ -88,10 +88,42 @@ describe('restore and a case that is open', () => {
     expect(versions.map((v) => v.label)).toEqual(['Replaced here']);
   });
 
-  it('a case deleted on the other device while open is never removed by this permission (it stays held)', async () => {
+  it('a case deleted for good on the other device while open is removed here too, with no permission asked; the editor is told once', async () => {
     drive.seedDeleted('c1', 9000);
-    const out = await run({ mayReplaceOpen: () => true });
+    const gone: [string, string][] = [];
+    const out = await run({ onOpenGone: (id, why) => void gone.push([id, why]) });
+    expect(out).toMatchObject({ removed: 1, held: [] });
+    expect(await db.cases.get('c1')).toBeUndefined();
+    expect(await db.tombstones.get('case:c1')).toMatchObject({ at: 9000 });
+    expect(gone).toEqual([['c1', 'deleted']]);
+    // the next pass has nothing left to tell
+    await run({ onOpenGone: (id, why) => void gone.push([id, why]) });
+    expect(gone).toHaveLength(1);
+  });
+
+  it('a newer copy that puts the open case in the trash comes in without permission; the editor lets go (it is not reloaded)', async () => {
+    drive.seedCase(makeCase('c1', 8000, { deletedAt: 7000, trashAct: { at: 7000, on: true } }));
+    const gone: [string, string][] = [];
+    const reloaded: string[] = [];
+    const out = await run({ onOpenGone: (id, why) => void gone.push([id, why]), onReplacedOpen: (id) => void reloaded.push(id) });
+    expect(out).toMatchObject({ restored: 1, held: [] });
+    expect(await db.cases.get('c1')).toMatchObject({ deletedAt: 7000, trashAct: { at: 7000, on: true }, updatedAt: 8000 });
+    expect(gone).toEqual([['c1', 'trashed']]);
+    expect(reloaded).toEqual([]);
+  });
+
+  it('a newer copy of the open case that is not in the trash is still held, as before', async () => {
+    const gone: string[] = [];
+    const out = await run({ onOpenGone: (id) => void gone.push(id) });
     expect(out.held).toEqual(['c1']);
-    expect(await db.cases.get('c1')).toBeDefined();
+    expect(gone).toEqual([]);
+  });
+
+  it('this device trashed the case later than the newer copy says: the copy is held (not trashed twice) and nothing is told', async () => {
+    await db.cases.put({ ...makeCase('c1', 6000), deletedAt: 5500, trashAct: { at: 5500, on: true }, driveSyncedAt: 5000 });
+    const gone: string[] = [];
+    const out = await run({ onOpenGone: (id) => void gone.push(id) });
+    expect(out.held).toEqual(['c1']);
+    expect(gone).toEqual([]);
   });
 });

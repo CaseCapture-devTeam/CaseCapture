@@ -1,5 +1,5 @@
 import type { CustomTemplate, KV, LearnedItem, PairItem, PhotoCorrection } from './db';
-import type { CaseRecord, PhotoRecord, Snapshot, Tombstone } from '@/domain/types';
+import type { CaseRecord, CaseTrashAct, PhotoRecord, Snapshot, Tombstone } from '@/domain/types';
 import { newerCharge } from '@/domain/charge';
 import { mergeTeam, mergeTeamCharge } from '@/features/team/model';
 import { effectiveWidgets, sanitizeClinicalRow } from '@/features/specialties/widgets/clinicalConfig';
@@ -31,6 +31,9 @@ export function mergeCase(existing: CaseRecord | undefined, incoming: CaseRecord
   if (team) merged.team = team;
   const teamCharge = mergeTeamCharge(existing?.teamCharge, incoming.teamCharge);
   if (teamCharge) merged.teamCharge = teamCharge;
+  // The memory that the dentist brought the case back from a file only moves forward too.
+  const revivedAt = Math.max(existing?.revivedAt ?? 0, incoming.revivedAt ?? 0);
+  if (revivedAt > 0) merged.revivedAt = revivedAt;
   if (!existing) return merged;
   return incoming.updatedAt > existing.updatedAt ? merged : null;
 }
@@ -156,12 +159,37 @@ export function newCorrections(existing: readonly PhotoCorrection[], incoming: r
 /* ------------------------------ deletions ------------------------------ */
 
 /**
- * A case against a note that it was deleted for good. A tombstone strictly newer than the case's last change wins (the case
- * stays deleted); a case edited or restored after the tombstone wins (and so does a tie: when in doubt keep the patient's data).
+ * A case against a note that it was deleted for good. The note wins over ANY copy of the case, whatever its `updatedAt` (a copy saved later by an
+ * open editor, by the app itself, or by a clock that runs ahead must never bring a deleted case back). The one exception is a case the dentist
+ * deliberately brought back from a file: its `revivedAt` is later than the note's time.
  */
-export function caseVsTombstone(caseRec: Pick<CaseRecord, 'updatedAt'>, tombstone: Pick<Tombstone, 'at'> | undefined): 'case' | 'tombstone' {
-  return tombstone && tombstone.at > caseRec.updatedAt ? 'tombstone' : 'case';
+export function caseVsTombstone(caseRec: { revivedAt?: number | null }, tombstone: Pick<Tombstone, 'at'> | undefined): 'case' | 'tombstone' {
+  if (!tombstone) return 'case';
+  return caseRec.revivedAt != null && caseRec.revivedAt > tombstone.at ? 'case' : 'tombstone';
 }
+
+/* ------------------------------ the trash, as its own fact ------------------------------ */
+
+export type TrashState = Pick<CaseRecord, 'deletedAt'> & { trashAct?: CaseTrashAct | undefined };
+
+/**
+ * Which of two copies of a case decides whether it is in the trash: the one with the LATER trash action (`trashAct.at`). A copy without the stamp
+ * counts as "never"; when neither has one, a trashed copy wins (that is what versions without the stamp wrote). On a tie the first (the device's
+ * own) copy stays. Returns the winning copy's trash fields, ready to be written onto the result.
+ */
+export function mergeTrash(mine: TrashState, theirs: TrashState): { deletedAt: number | null; trashAct?: CaseTrashAct } {
+  const a = mine.trashAct?.at;
+  const b = theirs.trashAct?.at;
+  let winner: TrashState;
+  if (a === undefined && b === undefined) winner = mine.deletedAt ? mine : theirs.deletedAt ? theirs : mine;
+  else if (a === undefined) winner = theirs;
+  else if (b === undefined) winner = mine;
+  else winner = b > a ? theirs : mine;
+  return { deletedAt: winner.deletedAt ?? null, ...(winner.trashAct ? { trashAct: winner.trashAct } : {}) };
+}
+
+/** Do two copies disagree about the trash (in or out, or the action that put them there)? */
+export const trashDiffers = (a: TrashState, b: TrashState): boolean => !!a.deletedAt !== !!b.deletedAt || (a.trashAct?.at ?? null) !== (b.trashAct?.at ?? null);
 
 /** The same for a photo (its last change is `updatedAt`, or `createdAt` for a photo from before v5). */
 export function photoVsTombstone(photo: Pick<PhotoRecord, 'updatedAt' | 'createdAt'>, tombstone: Pick<Tombstone, 'at'> | undefined): 'photo' | 'tombstone' {
@@ -181,24 +209,31 @@ export const mergeTombstone = (existing: Tombstone | undefined, incoming: Tombst
  *  - `restore_conflict`: the remote copy is newer BUT this device changed the case too since it last matched: the newer one wins,
  *    and the device's version is saved as a version (nothing is lost);
  *  - `keep_local_conflict`: both changed and the device's copy is newer: it stays (and is uploaded), the remote one is saved as a version;
- *  - `delete_local`: the remote copy is a deletion note newer than the case here: remove it here too (and remember the note);
+ *  - `delete_local`: the remote copy is a deletion note: remove the case here too (and remember the note), unless it was brought back from a file later;
  *  - `record_deletion`: the remote copy is a deletion note and the case is not here: just remember the note;
- *  - `keep_local_reupload`: the remote copy is a deletion note but the case here was edited after it (or at the same moment): it stays and
- *    must go back to Drive.
+ *  - `keep_local_reupload`: the remote copy is a deletion note but the case here was deliberately brought back from a file after it: it stays and
+ *    must go back to Drive;
+ *  - `check_revival`: this device holds a deletion note and Drive lists a live copy of the case: only the case file says whether it was brought back
+ *    from a file after the note (`revivedAt`), so it is read and decided again (see `remote.revivedAt`).
  * `driveSyncedAt` is the case's `updatedAt` when this device last matched Drive; "changed here" means `updatedAt` is newer than that.
  */
-export type RemoteCaseDecision = 'skip' | 'restore' | 'restore_conflict' | 'keep_local_conflict' | 'delete_local' | 'record_deletion' | 'keep_local_reupload';
+export type RemoteCaseDecision = 'skip' | 'restore' | 'restore_conflict' | 'keep_local_conflict' | 'delete_local' | 'record_deletion' | 'keep_local_reupload' | 'check_revival';
 
 export function decideRemoteCase(
-  local: Pick<CaseRecord, 'updatedAt' | 'driveSyncedAt'> | undefined,
+  local: Pick<CaseRecord, 'updatedAt' | 'driveSyncedAt' | 'revivedAt'> | undefined,
   tombstone: Pick<Tombstone, 'at'> | undefined,
-  remote: { updatedAt: number; deleted: boolean },
+  /** `revivedAt`: `undefined` = not known (only the listing was seen); `null` = the case file was read and holds none. */
+  remote: { updatedAt: number; deleted: boolean; revivedAt?: number | null },
 ): RemoteCaseDecision {
   if (remote.deleted) {
     if (!local) return tombstone && tombstone.at >= remote.updatedAt ? 'skip' : 'record_deletion';
     return caseVsTombstone(local, { at: remote.updatedAt }) === 'tombstone' ? 'delete_local' : 'keep_local_reupload';
   }
-  if (!local) return caseVsTombstone({ updatedAt: remote.updatedAt }, tombstone) === 'tombstone' ? 'skip' : 'restore';
+  if (!local && tombstone) {
+    if (remote.revivedAt === undefined) return 'check_revival';
+    return caseVsTombstone({ revivedAt: remote.revivedAt }, tombstone) === 'tombstone' ? 'skip' : 'restore';
+  }
+  if (!local) return 'restore';
   if (remote.updatedAt === local.updatedAt) return 'skip';
   const synced = local.driveSyncedAt ?? 0;
   const changedHere = local.updatedAt > synced;

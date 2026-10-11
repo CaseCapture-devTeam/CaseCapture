@@ -10,8 +10,10 @@ import {
   mergePhoto,
   mergeSnapshot,
   mergeTombstone,
+  mergeTrash,
   photoStamp,
   photoVsTombstone,
+  trashDiffers,
   type RemoteCaseDecision,
 } from '@/storage/merge';
 import { KV } from './bookkeeping';
@@ -55,6 +57,11 @@ export interface RestoreDeps {
   mayReplaceOpen?: (caseId: string, kind: 'newer' | 'conflict') => boolean;
   /** Called right after an open case was replaced (before anything else is done), so the editor can load the new copy at once. */
   onReplacedOpen?: (caseId: string) => void;
+  /**
+   * Called right after an OPEN case was removed here because another device deleted it for good (`'deleted'`) or moved it to the trash (`'trashed'`): the editor
+   * must let go of it without saving, and the dentist is told. Unlike a newer copy, a removal is never held back for an open case.
+   */
+  onOpenGone?: (caseId: string, why: 'deleted' | 'trashed') => void;
   labels: () => RestoreLabels;
   /** A neutral picture for a thumbnail that is missing in Drive. */
   placeholder: () => Blob;
@@ -168,17 +175,19 @@ export async function runRestore(deps: RestoreDeps, req: RestoreRequest): Promis
     return out;
   }
 
-  // What is open in the editor is left alone (it comes in when the editor is closed).
+  // What is open in the editor keeps its content (a newer copy comes in when the editor is closed), unless the app says it may be replaced now. A removal
+  // (deleted for good, or in the trash) is never held back: a deletion is applied below whatever is open, and whether a newer copy trashes the case is only
+  // known from its file, so that is checked in `restoreCase` (and a copy already seen not to is not read again until something changes).
   jobs = jobs.filter((j) => {
-    const replaces = j.decision === 'restore' || j.decision === 'restore_conflict' || j.decision === 'delete_local';
-    if (replaces && deps.isOpen(j.entry.caseId) && !mayReplace(deps, j.entry.caseId, j.decision)) {
+    const replaces = j.decision === 'restore' || j.decision === 'restore_conflict';
+    if (replaces && deps.isOpen(j.entry.caseId) && !mayReplace(deps, j.entry.caseId, j.decision) && heldSeenKey(db, j.entry.caseId) === heldKey(j.entry.updatedAt, locals.get(j.entry.caseId))) {
       out.held.push(j.entry.caseId);
       if (j.decision === 'restore_conflict') out.heldConflict.push(j.entry.caseId);
       return false;
     }
     return true;
   });
-  const rank: Record<RemoteCaseDecision, number> = { delete_local: 0, record_deletion: 0, keep_local_reupload: 1, restore: 2, restore_conflict: 2, keep_local_conflict: 3, skip: 9 };
+  const rank: Record<RemoteCaseDecision, number> = { delete_local: 0, record_deletion: 0, keep_local_reupload: 1, check_revival: 1, restore: 2, restore_conflict: 2, keep_local_conflict: 3, skip: 9 };
   jobs.sort((a, b) => rank[a.decision] - rank[b.decision] || b.entry.updatedAt - a.entry.updatedAt);
 
   const total = jobs.length;
@@ -190,7 +199,7 @@ export async function runRestore(deps: RestoreDeps, req: RestoreRequest): Promis
       switch (decision) {
         case 'delete_local':
         case 'record_deletion':
-          if ((await applyDeletion(deps, entry.caseId, entry.updatedAt)) === 'removed') out.removed++;
+          if ((await removeForGood(deps, entry.caseId, entry.updatedAt)) === 'removed') out.removed++;
           break;
         case 'keep_local_reupload':
           await markForUpload(db, entry.caseId);
@@ -223,6 +232,20 @@ export async function runRestore(deps: RestoreDeps, req: RestoreRequest): Promis
 
   await repairThumbnails(deps);
   return out;
+}
+
+/**
+ * An open case whose newer copy was looked at and does not trash it: remembered with what it was compared with (Drive's time, and this device's copy), so the
+ * next pass does not read the same file again. Anything that changes either side makes the key differ.
+ */
+const heldSeen = new WeakMap<CaseCaptureDB, Map<string, string>>();
+const heldKey = (remoteAt: number, local: Pick<CaseRecord, 'updatedAt' | 'deletedAt' | 'trashAct'> | undefined): string => `${remoteAt}|${local?.updatedAt}|${local?.deletedAt ?? ''}|${local?.trashAct?.at ?? ''}`;
+const heldSeenKey = (db: CaseCaptureDB, caseId: string): string | undefined => heldSeen.get(db)?.get(caseId);
+function rememberHeld(db: CaseCaptureDB, caseId: string, key: string | null): void {
+  let m = heldSeen.get(db);
+  if (!m) heldSeen.set(db, (m = new Map()));
+  if (key === null) m.delete(caseId);
+  else m.set(caseId, key);
 }
 
 /** An open case is replaced only for a newer copy (never a deletion) and only when the app says the moment is right (or the dentist said "Update now"). */
@@ -261,13 +284,30 @@ async function restoreLibrary(deps: RestoreDeps): Promise<boolean> {
 
 /* ------------------------------ deletions ------------------------------ */
 
+/** A deletion note from Drive, applied; if the case was open in the editor, the editor lets go of it (nothing of it is saved) and the dentist is told. */
+async function removeForGood(deps: RestoreDeps, caseId: string, at: number): Promise<'removed' | 'recorded' | 'unchanged'> {
+  const wasOpen = deps.isOpen(caseId);
+  const r = await applyDeletion(deps, caseId, at);
+  if (r === 'removed' && wasOpen) tellOpenGone(deps, caseId, 'deleted');
+  if (r === 'removed') rememberHeld(deps.db, caseId, null);
+  return r;
+}
+
+function tellOpenGone(deps: RestoreDeps, caseId: string, why: 'deleted' | 'trashed'): void {
+  try {
+    deps.onOpenGone?.(caseId, why);
+  } catch (e) {
+    console.warn('The open case could not be closed', e);
+  }
+}
+
 async function applyDeletion(deps: RestoreDeps, caseId: string, at: number): Promise<'removed' | 'recorded' | 'unchanged'> {
   const { db } = deps;
   const note: Tombstone = { id: tombstoneId('case', caseId), kind: 'case', refId: caseId, caseId, at };
   return db.transaction('rw', [db.cases, db.photos, db.snapshots, db.tombstones], async () => {
     const local = await db.cases.get(caseId);
     if (local) {
-      // Edited after it was deleted somewhere else (or at the same moment): the case stays.
+      // Deleted for good somewhere else: it goes, however recently it was saved here. Only a case the dentist brought back from a file after that stays.
       if (caseVsTombstone(local, note) === 'case') return 'unchanged';
       await db.photos.where('caseId').equals(caseId).delete();
       await db.snapshots.where('caseId').equals(caseId).delete();
@@ -320,19 +360,34 @@ async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry): Promise<C
   const { db, provider } = deps;
   const caseId = entry.caseId;
   const file = await readCaseFile(deps, caseId);
-  if ('deletedAt' in file) return (await applyDeletion(deps, caseId, file.deletedAt)) === 'removed' ? { kind: 'removed' } : { kind: 'unchanged' };
+  if ('deletedAt' in file) return (await removeForGood(deps, caseId, file.deletedAt)) === 'removed' ? { kind: 'removed' } : { kind: 'unchanged' };
 
-  // The listing can be a little older than the file: decide again with what the file really says.
+  // The listing can be a little older than the file: decide again with what the file really says (and, for a case this device holds a deletion note for,
+  // whether it was brought back from a file after that note: only the file says).
   const remoteAt = file.case.updatedAt;
   const local = await db.cases.get(caseId);
-  const decision = decideRemoteCase(local, await db.tombstones.get(tombstoneId('case', caseId)), { updatedAt: remoteAt, deleted: false });
+  const note = await db.tombstones.get(tombstoneId('case', caseId));
+  const decision = decideRemoteCase(local, note, { updatedAt: remoteAt, deleted: false, revivedAt: file.case.revivedAt ?? null });
+  if (decision === 'skip' && !local && note) {
+    // A live copy of a case deleted for good (an older app version on another device wrote it): it does not come in, and Drive is told again (see below).
+    await reassertDeletion(deps, note, remoteAt);
+    return { kind: 'unchanged' };
+  }
   if (decision === 'keep_local_conflict') return keepLocal(deps, file);
   if (decision !== 'restore' && decision !== 'restore_conflict') return { kind: 'unchanged' };
 
+  // An open case keeps its content unless the app allows the swap now. A copy that puts the case in the trash is the exception: the editor lets go of it anyway.
+  if (deps.isOpen(caseId) && !trashesIt(local, file.case) && !mayReplace(deps, caseId, decision)) {
+    rememberHeld(db, caseId, heldKey(remoteAt, local));
+    return { kind: 'held', conflict: decision === 'restore_conflict' };
+  }
+
+  // A case brought back from a file: the deletion notes of its pictures (made when it was deleted) do not apply to it.
+  const reviving = !local && !!note;
   // Network first (nothing is written yet): the thumbnails of the photos that are new here or whose image changed.
   const photosHere = new Map((await db.photos.where('caseId').equals(caseId).toArray()).map((p) => [p.id, p]));
   const photoNotes = await photoTombstones(db, file.photos.filter((m) => !photosHere.has(m.id)));
-  const wanted = file.photos.filter((m) => needsThumbnail(m, photosHere.get(m.id), photoNotes.get(m.id)));
+  const wanted = file.photos.filter((m) => needsThumbnail(m, photosHere.get(m.id), photoNotes.get(m.id), reviving));
   const thumbs = new Map<string, Blob | null>();
   if (wanted.length > 0) {
     await provider.listPhotoFiles?.(caseId, 'thumb');
@@ -351,20 +406,23 @@ async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry): Promise<C
   let outcome: CaseResult = { kind: 'unchanged' };
   let usedStandIn = false;
   let openReplaced = false;
+  let becameTrashed = false;
   await db.transaction('rw', [db.cases, db.photos, db.snapshots, db.tombstones], async () => {
     const cur = await db.cases.get(caseId);
     const caseNote = await db.tombstones.get(tombstoneId('case', caseId));
-    const decided = decideRemoteCase(cur, caseNote, { updatedAt: remoteAt, deleted: false });
+    const decided = decideRemoteCase(cur, caseNote, { updatedAt: remoteAt, deleted: false, revivedAt: file.case.revivedAt ?? null });
     // Something changed here while the pictures were coming: look again on the next pass.
     if (decided !== 'restore' && decided !== 'restore_conflict') return;
     let replacedOpen = false;
     if (deps.isOpen(caseId)) {
-      if (!mayReplace(deps, caseId, decided)) {
+      if (!trashesIt(cur, file.case) && !mayReplace(deps, caseId, decided)) {
         outcome = { kind: 'held', conflict: decided === 'restore_conflict' };
+        rememberHeld(db, caseId, heldKey(remoteAt, cur));
         return;
       }
       replacedOpen = true;
     }
+    const revive = !cur && !!caseNote;
     const curPhotos = new Map((await db.photos.where('caseId').equals(caseId).toArray()).map((p) => [p.id, p]));
     const curNotes = await photoTombstones(db, file.photos.filter((m) => !curPhotos.has(m.id)));
 
@@ -375,8 +433,8 @@ async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry): Promise<C
       const mine = curPhotos.get(m.id);
       const note = curNotes.get(m.id);
       if (!mine) {
-        // Deleted here after that version of the photo: it stays deleted (the upload pass tells Drive).
-        if (photoVsTombstone(m, note) === 'tombstone') continue;
+        // Deleted here after that version of the photo: it stays deleted (the upload pass tells Drive). (Not for a case brought back from a file.)
+        if (!revive && photoVsTombstone(m, note) === 'tombstone') continue;
         // An id that already belongs to another case here is never taken over.
         const other = await db.photos.get(m.id);
         if (other && other.caseId !== caseId) continue;
@@ -426,8 +484,18 @@ async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry): Promise<C
     if (!merged) return;
     merged.driveFolderId = cur?.driveFolderId ?? null;
     merged.driveSyncedAt = remoteAt;
-    // The merge holds something that is only on this device: it is a new version, and goes back to Drive.
-    if (keptLocalWork) merged.updatedAt = Math.max(deps.now(), remoteAt + 1);
+    // The content was decided above (the newer copy). Whether the case is in the trash is its own fact: the later trash action wins, whichever copy it is on.
+    let trashOnlyHere = false;
+    if (cur) {
+      const trash = mergeTrash(cur, incomingCase);
+      merged.deletedAt = trash.deletedAt;
+      if (trash.trashAct) merged.trashAct = trash.trashAct;
+      else delete merged.trashAct;
+      trashOnlyHere = trashDiffers(merged, incomingCase);
+      becameTrashed = !cur.deletedAt && !!merged.deletedAt;
+    }
+    // The merge holds something that is only on this device (work, or a trash action Drive does not know yet): it is a new version, and goes back to Drive.
+    if (keptLocalWork || trashOnlyHere) merged.updatedAt = Math.max(deps.now(), remoteAt + 1);
 
     if (decided === 'restore_conflict' && cur) {
       await addSnapshot(db, { id: `drive-local-${caseId}-${cur.updatedAt}`, caseId, at: deps.now(), label: deps.labels().replacedHere, data: { ...structuredClone(cur), driveFolderId: null, driveSyncedAt: null } });
@@ -440,8 +508,11 @@ async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry): Promise<C
     outcome = { kind: 'restored', added: !cur, conflict: decided === 'restore_conflict' };
     openReplaced = replacedOpen;
   });
-  // The editor loads the new copy at once (before the rest of the pass goes on), so nothing typed on the old one can be saved over it.
-  if (openReplaced) {
+  if ((outcome as CaseResult).kind === 'restored') rememberHeld(db, caseId, null); // (assigned inside the transaction)
+  // The editor loads the new copy at once (before the rest of the pass goes on), so nothing typed on the old one can be saved over it. A case that is now in the
+  // trash is not loaded: the editor lets go of it without saving.
+  if (openReplaced && becameTrashed) tellOpenGone(deps, caseId, 'trashed');
+  else if (openReplaced) {
     try {
       deps.onReplacedOpen?.(caseId);
     } catch (e) {
@@ -459,6 +530,7 @@ async function keepLocal(deps: RestoreDeps, file: CaseBackupFile): Promise<CaseR
   const caseId = file.case.id;
   const remoteAt = file.case.updatedAt;
   let kept = false;
+  let becameTrashed = false;
   await db.transaction('rw', [db.cases, db.snapshots], async () => {
     const cur = await db.cases.get(caseId);
     if (!cur || decideRemoteCase(cur, undefined, { updatedAt: remoteAt, deleted: false }) !== 'keep_local_conflict') return;
@@ -469,8 +541,22 @@ async function keepLocal(deps: RestoreDeps, file: CaseBackupFile): Promise<CaseR
     if (charge && charge !== cur.charge) patch.charge = charge;
     if (cur.countedAt == null && file.case.countedAt != null) patch.countedAt = file.case.countedAt;
     if (Object.keys(patch).length) await db.cases.update(caseId, patch);
+    // This device's content stays, but the trash is the later action's, wherever it was done (this copy is going to Drive anyway: it is newer than the last match).
+    const trash = mergeTrash(cur, file.case);
+    if (trashDiffers(trash, cur)) {
+      await db.cases
+        .where('id')
+        .equals(caseId)
+        .modify((c) => {
+          c.deletedAt = trash.deletedAt;
+          if (trash.trashAct) c.trashAct = trash.trashAct;
+          else delete c.trashAct;
+        });
+      becameTrashed = !cur.deletedAt && !!trash.deletedAt;
+    }
     kept = true;
   });
+  if (becameTrashed && deps.isOpen(caseId)) tellOpenGone(deps, caseId, 'trashed');
   return kept ? { kind: 'kept' } : { kind: 'unchanged' };
 }
 
@@ -483,8 +569,28 @@ async function addSnapshot(db: CaseCaptureDB, snap: Snapshot): Promise<void> {
   if (all.length > MAX_SNAPSHOTS) await db.snapshots.bulkDelete(all.slice(0, all.length - MAX_SNAPSHOTS).map((s) => s.id));
 }
 
-function needsThumbnail(m: BackupPhotoMeta, mine: PhotoRecord | undefined, note: Tombstone | undefined): boolean {
-  if (!mine) return photoVsTombstone(m, note) !== 'tombstone';
+/** Does this newer copy of the case put it in the trash here (it is not in the trash on this device now)? */
+function trashesIt(local: CaseRecord | undefined, remote: Pick<CaseRecord, 'deletedAt' | 'trashAct'>): boolean {
+  return !!local && !local.deletedAt && !!mergeTrash(local, remote).deletedAt;
+}
+
+/**
+ * This device holds a deletion note for the case, yet Drive lists a live copy that was not brought back from a file after it (an older app version on
+ * another device saved it again). It does not come in. The note is made newer than that copy, which makes the normal tombstone push tell Drive again
+ * (once per pass, as the live copy is seen once per pass) and makes an older version delete its copy too instead of sending it up again.
+ */
+async function reassertDeletion(deps: RestoreDeps, note: Tombstone, liveAt: number): Promise<void> {
+  const { db } = deps;
+  await db.transaction('rw', [db.tombstones, db.kv], async () => {
+    const cur = await db.tombstones.get(note.id);
+    if (!cur) return;
+    const sent = ((await db.kv.get(KV.lastTombstoneAt))?.value as number | undefined) ?? 0;
+    await db.tombstones.update(note.id, { at: Math.max(deps.now(), liveAt + 1, cur.at + 1, sent + 1) });
+  });
+}
+
+function needsThumbnail(m: BackupPhotoMeta, mine: PhotoRecord | undefined, note: Tombstone | undefined, reviving = false): boolean {
+  if (!mine) return reviving || photoVsTombstone(m, note) !== 'tombstone';
   return !localImageEdited(mine) && imageChangedRemotely(mine, m);
 }
 

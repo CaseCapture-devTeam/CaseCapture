@@ -13,8 +13,10 @@ import {
   mergeSnapshot,
   mergeTemplate,
   mergeTombstone,
+  mergeTrash,
   newCorrections,
   photoVsTombstone,
+  trashDiffers,
 } from './merge';
 
 const charge = (cycle: number, chargedAt: number): CaseCharge => ({ cycle, chargedAt, photoHashes: [] });
@@ -162,10 +164,14 @@ describe('corrections', () => {
 });
 
 describe('deletions (tombstones)', () => {
-  it('a case: a tombstone newer than its last change wins; a case changed or restored after it wins; a tie keeps the case', () => {
+  it('a case: a tombstone beats the case whatever its updatedAt (saved later, clock ahead); only a case brought back from a file AFTER the note wins; no note: the case', () => {
     expect(caseVsTombstone(caseRec({ updatedAt: 100 }), tomb('case', 'c1', 101))).toBe('tombstone');
-    expect(caseVsTombstone(caseRec({ updatedAt: 100 }), tomb('case', 'c1', 99))).toBe('case');
-    expect(caseVsTombstone(caseRec({ updatedAt: 100 }), tomb('case', 'c1', 100))).toBe('case');
+    expect(caseVsTombstone(caseRec({ updatedAt: 100 }), tomb('case', 'c1', 99))).toBe('tombstone');
+    expect(caseVsTombstone(caseRec({ updatedAt: 100 }), tomb('case', 'c1', 100))).toBe('tombstone');
+    expect(caseVsTombstone(caseRec({ updatedAt: 9_999_999_999 }), tomb('case', 'c1', 100))).toBe('tombstone');
+    expect(caseVsTombstone(caseRec({ updatedAt: 100, revivedAt: 150 }), tomb('case', 'c1', 149))).toBe('case');
+    expect(caseVsTombstone(caseRec({ updatedAt: 100, revivedAt: 150 }), tomb('case', 'c1', 150))).toBe('tombstone');
+    expect(caseVsTombstone(caseRec({ updatedAt: 100, revivedAt: 150 }), tomb('case', 'c1', 151))).toBe('tombstone');
     expect(caseVsTombstone(caseRec({ updatedAt: 100 }), undefined)).toBe('case');
   });
   it('a photo uses its stamp, or the time it was added when it has none', () => {
@@ -186,11 +192,16 @@ describe('decideRemoteCase (what to do about a case Drive lists)', () => {
   const here = (updatedAt: number, driveSyncedAt: number | null) => ({ updatedAt, driveSyncedAt });
   const there = (updatedAt: number, deleted = false) => ({ updatedAt, deleted });
 
-  it('a case that is not here is restored, unless it was deleted here after that version; a tie keeps the patient\'s data (restores)', () => {
+  it('a case that is not here is restored; with a deletion note here only the case file can say whether it was brought back from a file after the note (the listing alone cannot)', () => {
     expect(decideRemoteCase(undefined, undefined, there(100))).toBe('restore');
-    expect(decideRemoteCase(undefined, { at: 200 }, there(100))).toBe('skip');
-    expect(decideRemoteCase(undefined, { at: 100 }, there(100))).toBe('restore');
-    expect(decideRemoteCase(undefined, { at: 50 }, there(100))).toBe('restore');
+    // listing only: read the file
+    expect(decideRemoteCase(undefined, { at: 200 }, there(100))).toBe('check_revival');
+    expect(decideRemoteCase(undefined, { at: 50 }, there(100))).toBe('check_revival');
+    // the file was read: not brought back after the note (however new the copy is) = stays deleted; brought back later than the note = comes in
+    expect(decideRemoteCase(undefined, { at: 200 }, { ...there(100), revivedAt: null })).toBe('skip');
+    expect(decideRemoteCase(undefined, { at: 50 }, { ...there(999_999), revivedAt: null })).toBe('skip');
+    expect(decideRemoteCase(undefined, { at: 200 }, { ...there(100), revivedAt: 150 })).toBe('skip');
+    expect(decideRemoteCase(undefined, { at: 200 }, { ...there(100), revivedAt: 201 })).toBe('restore');
   });
 
   it('the same time on both sides: nothing to do', () => {
@@ -211,10 +222,12 @@ describe('decideRemoteCase (what to do about a case Drive lists)', () => {
     expect(decideRemoteCase(here(200, null), undefined, there(150))).toBe('keep_local_conflict');
   });
 
-  it('a deletion note in Drive: newer than the case here removes it; the case edited after it (or at the same moment) stays and goes back; not here: just remembered', () => {
+  it('a deletion note in Drive removes the case here whatever its updatedAt; only a case brought back from a file after the note stays and goes back; not here: just remembered', () => {
     expect(decideRemoteCase(here(100, 100), undefined, there(150, true))).toBe('delete_local');
-    expect(decideRemoteCase(here(150, 100), undefined, there(150, true))).toBe('keep_local_reupload');
-    expect(decideRemoteCase(here(200, 100), undefined, there(150, true))).toBe('keep_local_reupload');
+    expect(decideRemoteCase(here(150, 100), undefined, there(150, true))).toBe('delete_local');
+    expect(decideRemoteCase(here(200, 100), undefined, there(150, true))).toBe('delete_local');
+    expect(decideRemoteCase({ ...here(200, 100), revivedAt: 151 }, undefined, there(150, true))).toBe('keep_local_reupload');
+    expect(decideRemoteCase({ ...here(200, 100), revivedAt: 150 }, undefined, there(150, true))).toBe('delete_local');
     expect(decideRemoteCase(undefined, undefined, there(150, true))).toBe('record_deletion');
     expect(decideRemoteCase(undefined, { at: 150 }, there(150, true))).toBe('skip');
     expect(decideRemoteCase(undefined, { at: 100 }, there(150, true))).toBe('record_deletion');
@@ -231,5 +244,40 @@ describe('mergePhoto and pending photos (the guard behind every restore)', () =>
     const upgraded = mergePhoto(photo({ blob: 'STANDIN' as unknown as Blob, pending: true }), photo({ blob: 'REAL' as unknown as Blob, pending: false }))!;
     expect(upgraded.blob).toBe('REAL');
     expect(upgraded.pending).toBe(false);
+  });
+});
+
+describe('the trash as its own fact', () => {
+  const copy = (deletedAt: number | null, trashAct?: { at: number; on: boolean }) => ({ deletedAt, ...(trashAct ? { trashAct } : {}) });
+
+  it('the later stamp decides, whichever copy is newer in content; on a tie the own copy of the device stays', () => {
+    expect(mergeTrash(copy(null, { at: 5, on: false }), copy(9, { at: 9, on: true }))).toEqual({ deletedAt: 9, trashAct: { at: 9, on: true } });
+    expect(mergeTrash(copy(9, { at: 9, on: true }), copy(null, { at: 12, on: false }))).toEqual({ deletedAt: null, trashAct: { at: 12, on: false } });
+    expect(mergeTrash(copy(9, { at: 9, on: true }), copy(null, { at: 9, on: false }))).toEqual({ deletedAt: 9, trashAct: { at: 9, on: true } });
+  });
+
+  it('a copy without the stamp counts as never: the stamped side wins, even a restore against a trashed copy from an older version', () => {
+    expect(mergeTrash(copy(null), copy(9, { at: 9, on: true }))).toEqual({ deletedAt: 9, trashAct: { at: 9, on: true } });
+    expect(mergeTrash(copy(null, { at: 3, on: false }), copy(50))).toEqual({ deletedAt: null, trashAct: { at: 3, on: false } });
+  });
+
+  it('neither has a stamp (both written by older versions): a trashed copy wins, the own copy of the device if both are trashed', () => {
+    expect(mergeTrash(copy(null), copy(7))).toEqual({ deletedAt: 7 });
+    expect(mergeTrash(copy(7), copy(null))).toEqual({ deletedAt: 7 });
+    expect(mergeTrash(copy(7), copy(8))).toEqual({ deletedAt: 7 });
+    expect(mergeTrash(copy(null), copy(null))).toEqual({ deletedAt: null });
+  });
+
+  it('trashDiffers: in or out, or another action', () => {
+    expect(trashDiffers(copy(null), copy(null))).toBe(false);
+    expect(trashDiffers(copy(5, { at: 5, on: true }), copy(5, { at: 5, on: true }))).toBe(false);
+    expect(trashDiffers(copy(5, { at: 5, on: true }), copy(null))).toBe(true);
+    expect(trashDiffers(copy(null, { at: 6, on: false }), copy(null))).toBe(true);
+  });
+
+  it('mergeCase keeps the later "brought back from a file" time whichever copy wins', () => {
+    expect(mergeCase(caseRec({ updatedAt: 100, revivedAt: 300 }), caseRec({ updatedAt: 200, revivedAt: 250 }))?.revivedAt).toBe(300);
+    expect(mergeCase(caseRec({ updatedAt: 100 }), caseRec({ updatedAt: 200, revivedAt: 250 }))?.revivedAt).toBe(250);
+    expect(mergeCase(caseRec({ updatedAt: 100 }), caseRec({ updatedAt: 200 }))?.revivedAt).toBeUndefined();
   });
 });

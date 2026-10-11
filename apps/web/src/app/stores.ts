@@ -239,6 +239,12 @@ interface EditorState {
    * Resolves with whether it was loaded (false: another case is open now, or the case is gone).
    */
   reloadFromDb: (id: string) => Promise<boolean>;
+  /**
+   * The open case was removed (deleted for good, or moved to the trash) on another device: drop it from the editor WITHOUT saving. The pending autosave and the
+   * undo history go with it, so nothing of this copy is written back; the page shows its "not found" screen. Does nothing when another case is open.
+   * Returns whether the case was open.
+   */
+  letGo: (id: string) => boolean;
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -372,6 +378,18 @@ export const useEditor = create<EditorState>((set, get) => {
       } finally {
         reloadingId = null;
       }
+    },
+
+    letGo(id) {
+      if (get().c?.id !== id) return false;
+      if (saveTimer) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+      }
+      lastCoalesce = { key: '', at: 0 };
+      // `save: 'idle'` and no case: `flush` has nothing to write, whatever asks for it.
+      set({ c: null, photos: [], past: [], future: [], loading: false, missing: true, save: 'idle' });
+      return true;
     },
 
     async flush() {
