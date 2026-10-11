@@ -1,9 +1,9 @@
-import { publicOrigin } from '@/app/publicAddress';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { Check, Clock, Eye, EyeOff, Info, LoaderCircle, Lock, Pencil, RotateCcw, ShieldAlert, TriangleAlert, X } from 'lucide-react';
 import { cleanWhatsAppNumber, type ListPatientPagesResponse } from '@casecapture/shared';
+import { publicOrigin } from '@/app/publicAddress';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { useEditor, useSettings } from '@/app/stores';

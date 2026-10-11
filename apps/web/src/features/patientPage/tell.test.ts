@@ -225,6 +225,10 @@ describe('captionPageOf', () => {
     expect(got).toEqual({ found: false, teeth: false, steps: false, photos: false, progress: null, nextVisit: 'Tuesday 14 October 2026', ask: false });
   });
 
+  it('no progress line before the first step is done', () => {
+    expect(captionPageOf({ ...base, progress: { done: 0, total: 5, percent: 0 } } as unknown as PageContent, { fresh: true }).progress).toBeNull();
+  });
+
   it('a photo on a step or in a diagnosis counts', () => {
     const onStep = { ...base, stages: [{ id: 's', title: line, owner: null, state: 'todo', steps: [{ ...line, status: 'next', photos: [{ id: 'p' }] }] }] } as unknown as PageContent;
     expect(captionPageOf(onStep, { fresh: true }).photos).toBe(true);

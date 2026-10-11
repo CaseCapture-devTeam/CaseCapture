@@ -7,8 +7,8 @@
  * (`isDeviceOnlyKey`). Nothing here leaves the device, and no real screen ever shows it.
  */
 
-import { publicOrigin } from '@/app/publicAddress';
 import type { TeamEmailInviteDto, TeamMySuggestion, TeamSuggestionDto } from '@casecapture/shared';
+import { publicOrigin } from '@/app/publicAddress';
 import { getSpecialty } from '@/app/stores';
 import type { CaseRecord, PointPhotos } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';

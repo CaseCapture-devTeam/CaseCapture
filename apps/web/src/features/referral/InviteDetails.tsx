@@ -1,7 +1,7 @@
-import { publicOrigin } from '@/app/publicAddress';
 import { useTranslation } from 'react-i18next';
 import { Copy, Info, MessageCircle, Share2 } from 'lucide-react';
 import type { ReferralDto } from '@casecapture/shared';
+import { publicOrigin } from '@/app/publicAddress';
 import { Button } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
 import { canWebShare, copyText, inviteLink, whatsappShareUrl } from './logic';

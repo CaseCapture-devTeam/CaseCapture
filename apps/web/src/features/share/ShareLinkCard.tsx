@@ -1,7 +1,7 @@
-import { publicOrigin } from '@/app/publicAddress';
 import { useTranslation } from 'react-i18next';
 import { Copy, ExternalLink, MessageCircle, Share2, Trash2 } from 'lucide-react';
 import type { ShareDto } from '@casecapture/shared';
+import { publicOrigin } from '@/app/publicAddress';
 import { Button, cx } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
 import { copyText } from '@/features/export/deliver';

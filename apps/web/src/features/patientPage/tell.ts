@@ -50,7 +50,7 @@ const lowerFirst = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1)
 
 /**
  * What a page holds, from its content in the message language. `fresh` = the uploaded page shows this very content: only then are the
- * progress and the next visit quoted (an older page may show other numbers).
+ * progress (once a first step is done) and the next visit quoted (an older page may show other numbers).
  */
 export function captionPageOf(content: PageContent, opts: { fresh: boolean }): CaptionPage {
   const { total, done } = content.progress;
@@ -59,7 +59,8 @@ export function captionPageOf(content: PageContent, opts: { fresh: boolean }): C
     teeth: !!content.teeth && content.teeth.items.length > 0,
     steps: content.stages.some((s) => s.steps.length > 0),
     photos: content.photos.length > 0 || content.stages.some((s) => s.steps.some((x) => (x.photos?.length ?? 0) > 0)) || findingPhotosOf(content).length > 0,
-    progress: opts.fresh && total > 0 ? { done, total } : null,
+    // Before the first step is done there is nothing to be proud of yet: the plan line says enough.
+    progress: opts.fresh && total > 0 && done > 0 ? { done, total } : null,
     nextVisit: opts.fresh ? content.nextVisit : null,
     ask: !!content.whatsapp,
   };

@@ -1,4 +1,3 @@
-import { publicOrigin } from '@/app/publicAddress';
 import {
   TEAM_BLOB_MAX_BYTES,
   TEAM_ENTRY_DATA_MAX,
@@ -15,6 +14,7 @@ import {
   type TeamEmailInviteDto,
   type TeamInviteDto,
 } from '@casecapture/shared';
+import { publicOrigin } from '@/app/publicAddress';
 import { getSpecialty } from '@/app/stores';
 import type { CaseRecord } from '@/domain/types';
 import { listPhotos } from '@/features/cases/repo';

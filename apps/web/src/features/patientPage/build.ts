@@ -1,5 +1,5 @@
-import { publicOrigin } from '@/app/publicAddress';
 import { PATIENT_PAGE_MAX_BYTES, loadPatientLabels, loadPatientWording } from '@casecapture/shared';
+import { publicOrigin } from '@/app/publicAddress';
 import type { CasePatientPage, CaseRecord, PhotoRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { getSpecialty } from '@/app/stores';

@@ -1,9 +1,9 @@
-import { publicOrigin } from '@/app/publicAddress';
 import { useEffect, useId, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { MessageCircle, Send } from 'lucide-react';
 import { create } from 'zustand';
+import { publicOrigin } from '@/app/publicAddress';
 import { getSpecialty, useEditor } from '@/app/stores';
 import { Button, cx } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';

@@ -1,5 +1,5 @@
-import { publicOrigin } from '@/app/publicAddress';
 import type { LicenceClaims } from '@casecapture/shared';
+import { publicOrigin } from '@/app/publicAddress';
 import { useSettings } from '@/app/stores';
 import { beginBusy } from '@/app/busy';
 import type { CaseCharge, CaseRecord, OutputFormat, PhotoRecord } from '@/domain/types';
