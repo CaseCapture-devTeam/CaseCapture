@@ -152,6 +152,36 @@ only through your Google Drive.
   tablet and phone close it and show it in their trash. Restore it on the phone: it returns on all three. Then delete it from the trash
   on the PC: it disappears from all three and does not come back.
 
+## Added on 11 October: the page says why a case closed
+
+- A case that closes because it was removed on another device no longer says "case not found". It says "This case was removed on your
+  other device" (deleted for good) or "This case was moved to the trash on your other device" (with how to bring it back).
+- Still open (for Monday, with real-time sync): removals reach the other devices late, because they travel through Google Drive.
+
+## Added on 11 October: every link carries casecapture.pro
+
+- **What was wrong:** every link the app wrote used the address you happened to be on. A file exported while you were on
+  casecapture.pages.dev said "Made with CaseCapture · casecapture.pages.dev/register". The same for share links, patient pages, team
+  invites, the invite-a-colleague link and the Specialist invite.
+- **Now:** all of them carry **casecapture.pro**, whichever address you are on. (Google Drive sign-in is the one exception: it must use
+  the address in the browser.)
+- The web page opened inside the app ("View") blocked taps on its links; the "Create your free account" line opens a new tab now.
+- **Good to know:** files and pages made before today keep the old address inside them (it still works). A patient page gets the new
+  address the next time you tap Update. When you are signed in, a tap on "Create your free account" takes you to your own Home: that is
+  the right behaviour for someone who already has an account. Test it in a private window to see what a new dentist sees.
+- **Test:** export a web page → open it → the line at the bottom shows casecapture.pro and opens the sign-up page in a private window.
+  Make a share link and a patient page: both addresses start with casecapture.pro.
+
+## Added on 11 October: an organised WhatsApp message for the patient
+
+- "Send on WhatsApp" and "Tell the patient" now write a message in short blocks: greeting (with the first name only when the page
+  shows it), who prepared the page (or the good news that just came), **On your page:** a bullet list of what the page really holds
+  (what we found, the map of the teeth, the plan, progress "3 of 7 steps done", photos, next visit, the questions button),
+  **Open your page:** the link on its own line, then a closing line that the page is private.
+- A bullet shows only when the page has that part. Progress and the next visit are quoted only when the sent page is up to date.
+- Never a tooth number, never a promise of a result. English and Arabic: please review the Arabic wording.
+- **Test:** Patient page → Send on WhatsApp, and tick a tooth as finished → Tell the patient. Read the message in WhatsApp before sending.
+
 ## Waiting for you
 
 - Rounds 2 to 17 are on the test site waiting for your test. Say "merge" when you are happy.
