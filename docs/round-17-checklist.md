@@ -130,6 +130,28 @@ only through your Google Drive.
 - A step that an older version left as skipped is still shown as skipped; one tap puts it back to not done.
 - **Test:** Track → tap a step (done, with today's date) → tap it again (not done).
 
+## Added on 11 October: a removed case stays removed, on every device
+
+- **What was wrong:** you removed a case (to the trash, then for good) while two other devices had it open. It came back on the first
+  device, vanished on one, stayed on another, then came back on all. The app decided by "which copy was saved last", every save counted
+  as a change (also the app's own background saves, and an open copy on another device), and each device used its own clock. So an open
+  copy elsewhere looked "later" than your removal and won.
+- **Now (your rule: every device mirrors what you did, no questions):**
+  - Remove from Home → the case is in the trash on every device. Restore from the trash → it is back on every device.
+  - Delete from the trash → it is gone on every device, and nothing brings it back: not an open copy, not the app's own saves, not a clock
+    that runs ahead.
+  - A device that has the case open closes it and says "This case was removed on your other device" (or "…moved to the trash…").
+  - The only way a case deleted for good returns is if you import a backup file that contains it. That is your own deliberate act.
+- **Good to know:** other open devices follow within about 20 to 40 seconds; a closed device follows when you next open the app.
+  When a case is deleted for good, its written record is removed from your Google Drive backup too (photos and exported files in the
+  patient's folder stay, unless you chose to bin the folder).
+- **One honest risk:** if an old device that has been off for a long time still remembers a deletion for a case that came back under the
+  OLD rule and that you kept using, that device will now remove it everywhere when it comes online. I think this is unlikely for you;
+  tell me if you have such a case and I will check it before you switch that device on.
+- **Test (three devices):** open one made-up case on the PC, tablet and phone. On the PC remove it from Home: within half a minute the
+  tablet and phone close it and show it in their trash. Restore it on the phone: it returns on all three. Then delete it from the trash
+  on the PC: it disappears from all three and does not come back.
+
 ## Waiting for you
 
 - Rounds 2 to 17 are on the test site waiting for your test. Say "merge" when you are happy.
