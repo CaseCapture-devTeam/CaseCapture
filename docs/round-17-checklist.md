@@ -122,6 +122,14 @@ only through your Google Drive.
 - **Test:** open the Arabic case from your screenshot with the app in English: the steps should read in English. Switch back: Arabic.
   Then export it in English and look at the steps slide.
 
+## Added on 11 October: a tick is done or not done
+
+- **Before:** one tap on a step's tick in Track marked it done, a second tap marked it "skipped", a third put it back.
+- **Now (your rule):** one tap marks the step **done**, a second tap **takes the tick off**. There is no "skipped" in between: a step that
+  will not be done is removed from its "…" menu. The same on the team page for a colleague's tick.
+- A step that an older version left as skipped is still shown as skipped; one tap puts it back to not done.
+- **Test:** Track → tap a step (done, with today's date) → tap it again (not done).
+
 ## Waiting for you
 
 - Rounds 2 to 17 are on the test site waiting for your test. Say "merge" when you are happy.
