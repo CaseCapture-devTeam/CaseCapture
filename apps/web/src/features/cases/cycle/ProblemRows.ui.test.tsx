@@ -93,6 +93,38 @@ describe('ProblemRows', () => {
   });
 });
 
+describe('"Scaling also treats this"', () => {
+  const offers = [{ id: 'scaling', label: 'Scaling' }];
+  const stain = () => row({ id: 'teeth|discoloured.stain', text: 'Surface stain: 11, 21', teeth: ['11', '21'], unplannedTeeth: ['11', '21'], offers });
+
+  it('is a button of an open row, only when the page can act on it, and hands the row and the treatment over', () => {
+    const onAlso = vi.fn();
+    const r = stain();
+    show(<ProblemRows rows={[r]} words={words()} onPlan={vi.fn()} onAlso={onAlso} />);
+    const b = host!.querySelector<HTMLButtonElement>('[data-also-treats="scaling"]')!;
+    expect(b.textContent).toBe('Scaling also treats this');
+    expect(b.getAttribute('aria-label')).toBe('Count Scaling as the treatment of this problem too');
+    expect(b.className).toContain('min-h-11');
+    act(() => b.click());
+    expect(onAlso).toHaveBeenCalledWith(r, 'scaling');
+  });
+
+  it('is not there without the callback (the team page), nor in a planned row', () => {
+    show(<ProblemRows rows={[stain()]} words={words()} onPlan={vi.fn()} />);
+    expect(host!.querySelector('[data-also-treats]')).toBeNull();
+    act(() => root?.unmount());
+    host!.remove();
+    show(<ProblemRows rows={[{ ...stain(), status: 'planned', plannedTeeth: ['11', '21'], unplannedTeeth: [], treatments: ['Whitening'], answering: ['whitening'] }]} words={words()} onPlan={vi.fn()} onAlso={vi.fn()} />);
+    expect(host!.querySelector('[data-also-treats]')).toBeNull();
+  });
+
+  it('says it in Arabic', async () => {
+    await i18n.changeLanguage('ar');
+    show(<ProblemRows rows={[stain()]} words={words()} onAlso={vi.fn()} />);
+    expect(host!.querySelector('[data-also-treats]')!.textContent).toBe('«Scaling» يعالج هذه أيضاً');
+  });
+});
+
 describe('"not planned yet" for a few teeth', () => {
   const said = (teeth: string[], lang: 'en' | 'ar' = 'en') => {
     const w = problemWords({ t: i18n.t.bind(i18n), lang, system: 'FDI', dentition: 'permanent' });
