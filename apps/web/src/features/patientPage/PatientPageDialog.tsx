@@ -1,3 +1,4 @@
+import { publicOrigin } from '@/app/publicAddress';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
@@ -365,7 +366,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
         if (!thumbs.current.has(id)) thumbs.current.set(id, await blobToDataUrl(rec.thumb));
         images[id] = thumbs.current.get(id)!;
       }
-      return renderPatientPage(content, images, { origin: window.location.origin });
+      return renderPatientPage(content, images, { origin: publicOrigin() });
     })().then(
       (html) => live && setPreview({ status: 'ready', html }),
       () => live && setPreview({ status: 'error' }),

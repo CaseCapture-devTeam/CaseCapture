@@ -17,7 +17,7 @@ function readText(blob: Blob): Promise<string> {
 /**
  * The exported web page, shown full-screen INSIDE the app (phones, tablets, the installed app), with a clear Close button that is always
  * on screen. A page opened in a new tab can leave a phone user stranded with no way back; this cannot. The page runs in a sandbox: its own
- * scripts work (the slideshow), but it can never reach the app or the patient data around it.
+ * scripts work (the slideshow) and a link in it ("Create your free account") opens in a new tab, but it can never reach the app or the patient data around it.
  */
 export function HtmlViewer({ file, onClose }: { file: DeliverFile | null; onClose: () => void }) {
   const { t } = useTranslation();
@@ -52,7 +52,7 @@ export function HtmlViewer({ file, onClose }: { file: DeliverFile | null; onClos
           </div>
           <div className="relative min-h-0 flex-1 bg-surface-2">
             {state.status === 'ready' && (
-              <iframe title={t('exportDelivery.viewer.title')} sandbox="allow-scripts" srcDoc={state.html} className="size-full border-0 bg-white" />
+              <iframe title={t('exportDelivery.viewer.title')} sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" srcDoc={state.html} className="size-full border-0 bg-white" />
             )}
             {state.status === 'loading' && (
               <p className="flex h-full items-center justify-center gap-2 text-[14px] text-ink-2" role="status">

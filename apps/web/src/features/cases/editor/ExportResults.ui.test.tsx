@@ -226,7 +226,8 @@ describe('Open web page', () => {
     const viewer = document.querySelector<HTMLElement>('[data-html-viewer]')!;
     expect(viewer).toBeTruthy();
     const frame = viewer.querySelector('iframe')!;
-    expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
+    expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-popups allow-popups-to-escape-sandbox'); // links in the page open in a new tab
+    expect(frame.getAttribute('sandbox')).not.toContain('allow-same-origin');
     expect(frame.getAttribute('srcdoc')).toContain('Hello page');
     expect(env.open).not.toHaveBeenCalled();
     expect(statusOf('html')).toBe('Opened.');

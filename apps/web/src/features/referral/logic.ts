@@ -20,7 +20,7 @@ export const whatsappChatUrl = (text: string, phone?: string | null): string => 
   return digits ? `https://wa.me/${digits}?text=${encodeURIComponent(text)}` : whatsappShareUrl(text);
 };
 
-/** The link shown to the dentist. The app's own address is used so it also works on preview sites; the code is the same. */
+/** The link shown to the dentist. The origin is the main address (see publicAddress.ts), whichever address the dentist is on; the code is the same. */
 export function inviteLink(code: string, origin: string): string {
   return `${origin.replace(/\/+$/, '')}/register?ref=${encodeURIComponent(code)}`;
 }

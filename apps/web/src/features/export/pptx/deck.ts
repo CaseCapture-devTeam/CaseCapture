@@ -173,7 +173,7 @@ function capGeo() {
   return { lh, lw, lx, ly, tw, tx };
 }
 /**
- * The small sign-up line ("Made with CaseCapture · casecapture.pages.dev/register?src=file"): muted, 7.5 pt, one line. The words come from the
+ * The small sign-up line ("Made with CaseCapture · casecapture.pro/register?src=file"): muted, 7.5 pt, one line. The words come from the
  * case's language; the address is printed without "https://" so it can be read (and typed) from paper. It is also a link in PowerPoint
  * (the colour stays the muted one: pptxgenjs asks PowerPoint to use the text colour, not the theme's blue). The PDF printer ignores links.
  */

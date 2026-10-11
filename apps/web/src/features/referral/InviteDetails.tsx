@@ -1,3 +1,4 @@
+import { publicOrigin } from '@/app/publicAddress';
 import { useTranslation } from 'react-i18next';
 import { Copy, Info, MessageCircle, Share2 } from 'lucide-react';
 import type { ReferralDto } from '@casecapture/shared';
@@ -9,7 +10,7 @@ import { canWebShare, copyText, inviteLink, whatsappShareUrl } from './logic';
 export function useInviteCopy(data: ReferralDto) {
   const { t } = useTranslation();
   const trigger = data.trigger;
-  const link = inviteLink(data.code ?? '', window.location.origin);
+  const link = inviteLink(data.code ?? '', publicOrigin());
   const gift = data.inviteeCredits > 0;
   // Nothing in it for the inviter (the owner set 0): say "Invite a colleague", never "get 0 free cases".
   const headline = data.inviterCredits > 0 ? t('invite.headline', { count: data.inviterCredits }) : t('invite.title');

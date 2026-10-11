@@ -1,3 +1,4 @@
+import { publicOrigin } from '@/app/publicAddress';
 import {
   TEAM_BLOB_MAX_BYTES,
   TEAM_ENTRY_DATA_MAX,
@@ -111,7 +112,7 @@ export class ServerTeamStore implements TeamStore {
   constructor(private readonly opts: ServerStoreOptions) {
     this.api = opts.api ?? teamApi;
     this.now = opts.now ?? (() => Date.now());
-    this.origin = opts.origin ?? (() => (typeof location === 'undefined' ? '' : location.origin));
+    this.origin = opts.origin ?? (() => (publicOrigin()));
     this.deps = { ...defaultDeps(), api: this.api, now: this.now, ...(opts.deps ?? {}) };
     this.images = this.deps.images ?? realImageTools;
   }

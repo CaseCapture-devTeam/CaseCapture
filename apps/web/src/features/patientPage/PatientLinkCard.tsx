@@ -1,3 +1,4 @@
+import { publicOrigin } from '@/app/publicAddress';
 import { useTranslation } from 'react-i18next';
 import { Copy, ExternalLink, MessageCircle, Share2 } from 'lucide-react';
 import type { PatientPageDto } from '@casecapture/shared';
@@ -39,7 +40,7 @@ const anchorBtn = cx(
 export function PatientLinkCard({ page, dto, specialty, phone }: { page: CasePatientPage; dto: PatientPageDto | null; specialty?: string; phone?: string }) {
   const { t } = useTranslation();
   const status = usePageStatus();
-  const url = patientPageUrl(window.location.origin, page.id, page.key);
+  const url = patientPageUrl(publicOrigin(), page.id, page.key);
   const sent = () => void trackFeature('patient_page_send', specialty);
 
   const copy = async () => {
