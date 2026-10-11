@@ -1,8 +1,9 @@
 /**
  * Does the plan answer the problems? For every PROBLEM that is tied to teeth (a tooth-chart item: an option and its teeth) this says whether every one of
- * its teeth has a planned treatment on the planning chart, which treatments those are, how many steps of the journey are about those teeth, and what the app
- * would suggest planning for it. A problem that is not tied to teeth (a chip from the gum chart, a ceph table, or one the dentist typed) is listed without a status.
- * Pure: reads the case only.
+ * its teeth has a planned treatment that ANSWERS it, which treatments those are, how many steps of the journey are about them, and what the app would suggest
+ * planning for it. Each problem waits for its own treatment (see `answers.ts`): a treatment that sits on the same teeth for another problem does not count; it is listed
+ * as an `offers` entry, one tap for the dentist to say it treats this problem too. A problem that is not tied to teeth (a chip from the gum chart, a ceph table, or one the
+ * dentist typed) is listed without a status. Pure: reads the case only.
  */
 import type { ToothOptionTree } from '@casecapture/shared';
 import type { CaseRecord } from '@/domain/types';
@@ -10,12 +11,15 @@ import type { Specialty } from '@/features/specialties/catalog';
 import { pick, type Lang } from '@/features/specialties/widgets/schema';
 import { suggestPlan } from '@/features/specialties/widgets/teeth/smartSuggest';
 import { compareFdi } from '@/features/specialties/widgets/teeth/numbering';
-import { parseToothPlan, planPathOf, summarizePlan, type ToothPlanData } from '@/features/specialties/widgets/teeth/planModel';
+import { parseToothPlan, planPathOf, planStepOptionOf, type ToothPlanData } from '@/features/specialties/widgets/teeth/planModel';
 import { slotKey } from '@/features/templates/identity';
 import { eqi } from '@/lib/text';
+import { chipKey } from '@/lib/chipAlias';
 import { deriveJourney, type JourneyView } from '../journey';
+import { namedSteps } from '../planSteps';
 import { toothJourney } from '../toothJourney';
 import { TEETH_TOOL, deriveDiagnosis, diagnosisLang, isToothItem, type DiagnosisItem } from './autoDiagnosis';
+import { answersOf } from './answers';
 import { readAuto } from './sync';
 
 /** `planned`: every tooth has a planned treatment. `partly`: some do. `none`: none does. */
@@ -35,9 +39,13 @@ export interface CoverageRow {
   status?: CoverageStatus;
   plannedTeeth: string[];
   unplannedTeeth: string[];
-  /** The planned treatments on those teeth (the plan chart's path labels, once each, in the plan chart's order). */
+  /** The planned treatments that answer this problem (the plan chart's path labels, once each, in the plan chart's order). */
   treatments: string[];
-  /** How many steps of the journey name one of those teeth. */
+  /** The option ids (full ids) behind `treatments`, in the same order. */
+  answering: string[];
+  /** Other treatments planned on some of its teeth: they could answer it too if the dentist says so (one tap). Never counted as planned. */
+  offers: Array<{ id: string; label: string }>;
+  /** How many steps of the journey belong to the treatments that answer it and name one of its teeth (0 when none answers). */
   steps: number;
   /** What the app would suggest planning for it (the first suggestion of the plan chart's rules), when it has one and the problem is not covered. */
   suggested?: { id: string; label: string; newBridge: boolean };
@@ -60,8 +68,9 @@ export interface CoverageOptions {
 export function coverageOf(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, lang: Lang = diagnosisLang(c), opts: CoverageOptions = {}): Coverage {
   const items = opts.items ?? deriveDiagnosis(c, sp, tree, diagnosisLang(c));
   const plan: ToothPlanData = parseToothPlan(c.widgets?.teethPlan, tree);
-  const summary = summarizePlan(plan, tree);
-  const journey = toothJourney(c, opts.view ?? deriveJourney(c, sp), tree);
+  const view = opts.view ?? deriveJourney(c, sp);
+  const journey = toothJourney(c, view, tree);
+  const named = namedSteps(view, plan, tree);
   const stepsOf = new Map(journey.teeth.map((t) => [t.fdi, t.steps]));
   // a record whose chip the dentist deleted is a record he does not want in the diagnosis: it is not asked to be planned either
   const memory = readAuto(c.widgets?.[TEETH_TOOL]);
@@ -75,15 +84,20 @@ export function coverageOf(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, 
     const written = memory[it.id]?.problem?.text;
     if (written) toothTexts.push(written);
     if (memory[it.id]?.off) continue;
-    const planned = it.teeth.filter((f) => (plan.teeth[f]?.plan.length ?? 0) > 0);
+    const { answering, offers } = answersOf(plan, tree, { id: it.id, option: it.option, teeth: it.teeth });
+    const planned = it.teeth.filter((f) => answering.some((id) => plan.teeth[f]?.plan.includes(id)));
     const unplanned = it.teeth.filter((f) => !planned.includes(f));
     const status: CoverageStatus = unplanned.length === 0 ? 'planned' : planned.length === 0 ? 'none' : 'partly';
     const held = (plan.teeth[it.teeth[0]!]?.plan ?? []).filter((id) => it.teeth.every((f) => plan.teeth[f]?.plan.includes(id)));
     const first = status === 'planned' ? undefined : suggestPlan({ teeth: it.teeth.map(() => [it.option]), tree, held })[0];
+    // the steps of the treatments that answer it: the ones the plan made for them (its records), and any step whose words name one of them
+    const mine = new Set<string>();
+    for (const [key, rec] of Object.entries(plan._steps ?? {})) if (answering.includes(planStepOptionOf(key)) && rec.teeth.some((f) => it.teeth.includes(f))) mine.add(`${rec.stage}|${chipKey(rec.text)}`);
+    for (const x of named) if (answering.some((id) => x.named.has(id)) && x.step.teeth.some((f) => it.teeth.includes(f))) mine.add(`${x.stage.id}|${x.step.key}`);
     const seen = new Set<string>();
     const steps = it.teeth.flatMap((f) => stepsOf.get(f) ?? []).filter((s) => {
       const key = `${s.stageId}|${s.stepKey}`;
-      if (seen.has(key)) return false;
+      if (seen.has(key) || !mine.has(key)) return false;
       seen.add(key);
       return true;
     });
@@ -96,7 +110,9 @@ export function coverageOf(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, 
       status,
       plannedTeeth: planned,
       unplannedTeeth: unplanned,
-      treatments: summary.filter((s) => s.teeth.some((f) => it.teeth.includes(f))).map((s) => pick(planPathOf(tree, plan.labels, s.item), lang)),
+      treatments: answering.map((id) => pick(planPathOf(tree, plan.labels, id), lang)),
+      answering,
+      offers: offers.map((id) => ({ id, label: pick(planPathOf(tree, plan.labels, id), lang) })),
       steps: steps.length,
       ...(first ? { suggested: { id: first.id, label: pick(planPathOf(tree, plan.labels, first.id), lang), newBridge: first.newBridge } } : {}),
     });
@@ -109,7 +125,7 @@ export function coverageOf(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, 
     for (const tag of c.problem?.[slotKey(col, i)] ?? []) {
       if (!tag.text.trim() || seenText.some((x) => eqi(x, tag.text))) continue;
       seenText.push(tag.text);
-      rows.push({ id: `chip|${slotKey(col, i)}|${tag.text}`, text: tag.text, column: col.label, teeth: [], plannedTeeth: [], unplannedTeeth: [], treatments: [], steps: 0 });
+      rows.push({ id: `chip|${slotKey(col, i)}|${tag.text}`, text: tag.text, column: col.label, teeth: [], plannedTeeth: [], unplannedTeeth: [], treatments: [], answering: [], offers: [], steps: 0 });
     }
   });
 

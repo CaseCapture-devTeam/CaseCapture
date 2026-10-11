@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 const MOUTH = ['18', '17', '16', '15', '14', '13', '12', '11', '21', '22', '23', '24', '25', '26', '27', '28', '48', '47', '46', '45', '44', '43', '42', '41', '31', '32', '33', '34', '35', '36', '37', '38'];
-const row = (over: Partial<CoverageRow>): CoverageRow => ({ id: 'teeth|wear', text: 'Wear: full mouth', teeth: MOUTH, status: 'none', plannedTeeth: [], unplannedTeeth: MOUTH, treatments: [], steps: 0, ...over });
+const row = (over: Partial<CoverageRow>): CoverageRow => ({ id: 'teeth|wear', text: 'Wear: full mouth', teeth: MOUTH, status: 'none', plannedTeeth: [], unplannedTeeth: MOUTH, treatments: [], answering: [], offers: [], steps: 0, ...over });
 const words = () => problemWords({ t: i18n.t.bind(i18n), lang: 'en', system: 'FDI', dentition: 'permanent' });
 const show = (el: React.ReactElement) => {
   host = document.createElement('div');
@@ -58,7 +58,7 @@ describe('ProblemRows', () => {
   });
 
   it('a planned row has the badge button but no "Choose a treatment"', () => {
-    show(<ProblemRows rows={[row({ status: 'planned', plannedTeeth: MOUTH, unplannedTeeth: [], treatments: ['Crown'], steps: 2 })]} words={words()} onPlan={vi.fn()} onOpenTeeth={vi.fn()} />);
+    show(<ProblemRows rows={[row({ status: 'planned', plannedTeeth: MOUTH, unplannedTeeth: [], treatments: ['Crown'], answering: ['crown'], steps: 2 })]} words={words()} onPlan={vi.fn()} onOpenTeeth={vi.fn()} />);
     expect(host!.querySelector('[data-plan-it]')).toBeNull();
     expect(host!.querySelector('button[data-problem-teeth]')).not.toBeNull();
   });
