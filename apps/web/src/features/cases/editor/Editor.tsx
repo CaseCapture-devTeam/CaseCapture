@@ -46,7 +46,7 @@ export default function Editor() {
   const { id = '', step } = useParams();
   const nav = useNavigate();
   const { t, i18n } = useTranslation();
-  const { c, photos, loading, missing, open } = useEditor();
+  const { c, photos, loading, missing, gone, open } = useEditor();
   useSpecialties((s) => s.custom);
   const scroller = useRef<HTMLDivElement>(null);
   const wide = useMediaQuery('(min-width: 1024px)');
@@ -118,7 +118,9 @@ export default function Editor() {
       <EmptyState
         className="mt-20"
         icon={<CircleAlert className="size-6" />}
-        title={t('editor.notFound')}
+        // Removed on another device while it was open here: say so (a plain "not found" explains nothing).
+        title={gone === 'deleted' ? t('drive.restore.removedElsewhere') : gone === 'trashed' ? t('drive.restore.trashedElsewhere') : t('editor.notFound')}
+        body={gone === 'deleted' ? t('drive.restore.removedBody') : gone === 'trashed' ? t('drive.restore.trashedBody') : undefined}
         action={
           <Link to="/cases">
             <Button variant="primary">{t('editor.goToCases')}</Button>
