@@ -1,7 +1,7 @@
 import { Route, Routes } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { mergeJournals, parseEntry, type JournalEntry } from './journal';
-import { ME, asRole, flush, harness, plugSampleStore, resetTeamTest, setLanguage, setTeams, wrapStore } from './testKit';
+import { makeEntry, mergeJournals, parseEntry, type JournalEntry } from './journal';
+import { ME, NOW, asRole, flush, harness, plugSampleStore, resetTeamTest, setLanguage, setTeams, wrapStore } from './testKit';
 import { setTeamStore } from './useTeam';
 import SharedCaseView, { presetsFor } from './SharedCaseView';
 
@@ -92,7 +92,7 @@ describe('a contributor', () => {
     expect(stage('p:0').textContent).toContain('This stage belongs to a colleague');
   });
 
-  it('a tap cycles planned, done, skipped, planned, and each one is written to their own journal', async () => {
+  it('a tap ticks a step done, the next takes the tick off (planned), and each one is written to their own journal', async () => {
     const tap = () => h.click(step('p:2', 'master cone fit').querySelector('button'));
     expect(step('p:2', 'master cone fit').dataset.status).toBe('planned');
     expect(stage('p:2').textContent).toContain('0/3');
@@ -100,15 +100,31 @@ describe('a contributor', () => {
     expect(step('p:2', 'master cone fit').dataset.status).toBe('done');
     expect(stage('p:2').textContent).toContain('1/3');
     await tap();
-    expect(step('p:2', 'master cone fit').dataset.status).toBe('skipped');
-    await tap();
     expect(step('p:2', 'master cone fit').dataset.status).toBe('planned');
+    expect(stage('p:2').textContent).toContain('0/3');
+    await tap();
+    expect(step('p:2', 'master cone fit').dataset.status).toBe('done');
     await flush();
     const mine = stored('sample-1');
-    expect(mine.map((e) => e.type === 'step_status' && e.status)).toEqual(['done', 'skipped', 'planned']);
+    expect(mine.map((e) => e.type === 'step_status' && e.status)).toEqual(['done', 'planned', 'done']);
     expect(mine.every((e) => e.by.userId === ME.userId)).toBe(true);
     expect(mine[0]).toMatchObject({ stageId: 'p:2', stepKey: 'master cone fit' });
     expect(mine[0]!.type === 'step_status' && typeof mine[0]!.doneAt).toBe('number');
+  });
+
+  it('a step a colleague on an older version left as skipped is still shown skipped, and one tap writes planned', async () => {
+    await h.unmount();
+    ({ kv } = plugSampleStore((c) => ({
+      ...c,
+      journals: [...c.journals, [makeEntry(c.lead, { type: 'step_status', stageId: 'p:2', stepKey: 'master cone fit', status: 'skipped' }, NOW - 60_000)]],
+    })));
+    await h.mount(page, '/cases/shared/sample-1?tab=track');
+    expect(step('p:2', 'master cone fit').dataset.status).toBe('skipped');
+    expect(step('p:2', 'master cone fit').querySelector('svg')).not.toBeNull();
+    await h.click(step('p:2', 'master cone fit').querySelector('button'));
+    expect(step('p:2', 'master cone fit').dataset.status).toBe('planned');
+    await flush();
+    expect(stored('sample-1').map((e) => e.type === 'step_status' && e.status)).toEqual(['planned']);
   });
 
   it('the status ring says its state in words, not only in colour', async () => {

@@ -9,7 +9,7 @@ import { parseToothChart } from '@/features/specialties/widgets/teeth/model';
 import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
 import { buildContext, buildPreviewContext } from '@/features/export/context';
 import { buildInteractiveHtml } from '@/features/export/html';
-import { cycleMark, deriveJourney, setStepTeeth } from '@/features/cases/journey';
+import { cycleMark, deriveJourney, markKey, setStepTeeth } from '@/features/cases/journey';
 import { buildShareHtml } from '@/features/share/build';
 import { TEAM_ENTRY_DATA_MAX } from '@casecapture/shared';
 import { parseSharedBody, toSharedBody } from '../body';
@@ -389,14 +389,16 @@ describe('approving and refusing (the lead\'s real case)', () => {
     expect(other.plan[0]!.values).toEqual(['Crown: 16, 36']);
   });
 
-  it('a treatment the colleague proposes never lands in a closed step: a ticked or skipped step is history, the new one is its own', () => {
+  it('a treatment the colleague proposes never lands in a closed step: a ticked step (or one an older version left skipped) is history, the new one is its own', () => {
     const stage = 'p:1';
     const b = { chartId: ID(1), side: 'plan' as const, ops: [{ fdi: '26', id: 'crown', on: true }], stageId: stage, steps: [{ optionId: 'crown', text: 'Crown', teeth: ['26'] }] };
-    for (const taps of [1, 2]) {
+    for (const how of ['done', 'skipped'] as const) {
       const c0 = baseCase();
       c0.steps = { ...c0.steps, '1': [{ text: 'Crown', hl: false }, { text: 'Crown: 26', hl: false }] };
       let journey = setStepTeeth(undefined, stage, 'Crown', ['16']);
-      for (let i = 0; i < taps; i++) journey = cycleMark(cycleMark(journey, stage, 'Crown', 1), stage, 'Crown: 26', 1);
+      // "done" is what a tap makes; "skipped" is what an older version left behind (a tap can no longer make it)
+      if (how === 'done') journey = cycleMark(cycleMark(journey, stage, 'Crown', 1), stage, 'Crown: 26', 1);
+      else journey = { ...journey, marks: { [markKey(stage, 'Crown')]: { s: 'skipped' }, [markKey(stage, 'Crown: 26')]: { s: 'skipped' } } };
       c0.journey = journey;
       const c = approveChartBatch(c0, b, env);
       const steps = deriveJourney(c, sp).stages.find((x) => x.id === stage)!.steps;

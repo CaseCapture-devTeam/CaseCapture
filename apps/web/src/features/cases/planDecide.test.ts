@@ -230,8 +230,9 @@ describe('moveStep: a place in the new stage, and ticked or skipped steps that m
     expect(Object.keys(next.journey?.marks ?? {})).toEqual([markKey(b, 'Scale')]); // nothing is left behind under the old stage
   });
 
-  it('a skipped step moves with its mark too', () => {
-    const skipped = done(done(hand()));
+  it('a step an older version left as skipped moves with its mark too', () => {
+    const skipped = { ...hand() };
+    writeJourney(skipped, { ...(skipped.journey ?? { v: 1 }), marks: { [markKey(a, 'Scale')]: { s: 'skipped' } } }); // a tap can no longer make this
     const next = moveStep(skipped, sp, tree, from, b, { closed: true });
     expect(stages(next).find((s) => s.id === b)!.steps.at(-1)).toMatchObject({ text: 'Scale', status: 'skipped', doneAt: null });
     expect(Object.keys(next.journey?.marks ?? {})).toEqual([markKey(b, 'Scale')]);

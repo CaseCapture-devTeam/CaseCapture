@@ -3,7 +3,7 @@ import { loadWordingOf } from './build';
 import type { PageWording } from './wording';
 import { getSpecialty } from '@/app/stores';
 import { fixtureCase } from '@/features/export/preview/fixtures';
-import { cycleMark, setNextVisit, setOwner, writeJourney } from '@/features/cases/journey';
+import { cycleMark, markKey, setNextVisit, setOwner, writeJourney } from '@/features/cases/journey';
 import type { CaseRecord } from '@/domain/types';
 import { NO_SAY, cleanSay, firstNameOf, formatVisit, hashOfContent, mapContents, milestoneOf, patientPageContent, patientPageContents, previewLines, withoutRetiredSay, type BilingualOptions, type ContentOptions } from './content';
 import { hashOne } from './testKit';
@@ -44,6 +44,8 @@ function ortho(): CaseRecord {
 const sp = () => getSpecialty('ortho');
 const make = (c: CaseRecord, over: Partial<ContentOptions> = {}) => patientPageContent(c, sp(), wording, opts(over));
 const mark = (c: CaseRecord, stage: string, text: string) => writeJourney(c, cycleMark(c.journey, stage, text, 123456789));
+/** A step an older version of the app left as skipped (a tap can no longer make one, so the saved data is built by hand). */
+const markSkipped = (c: CaseRecord, stage: string, text: string) => writeJourney(c, { ...(c.journey ?? { v: 1 }), marks: { ...(c.journey?.marks ?? {}), [markKey(stage, text)]: { s: 'skipped' } } });
 
 describe('the words of a line: the dentist, then the plain twin, then the chip as typed', () => {
   it('uses the plain twin when there is one, in the page language', () => {
@@ -151,10 +153,9 @@ describe('the journey on the page', () => {
     expect(stages[1]!.steps[0]!.status).toBe('now');
   });
 
-  it('a skipped step is not shown and is not counted', () => {
+  it('a step an older version left as skipped is not shown and is not counted', () => {
     const c = ortho();
-    mark(c, 'p:0', 'Extractions');
-    mark(c, 'p:0', 'Extractions'); // done -> skipped
+    markSkipped(c, 'p:0', 'Extractions');
     const content = make(c);
     expect(content.stages[0]!.steps).toHaveLength(1);
     expect(content.progress).toEqual({ done: 0, total: 3, percent: 0 });
@@ -163,8 +164,7 @@ describe('the journey on the page', () => {
   it('a stage with nothing left to show, and a stage with no steps, are left out', () => {
     const c = ortho();
     c.steps['2'] = [];
-    mark(c, 'p:1', 'Space closure');
-    mark(c, 'p:1', 'Space closure');
+    markSkipped(c, 'p:1', 'Space closure'); // its only step is skipped, so nothing is left to show
     expect(make(c).stages.map((s) => s.id)).toEqual(['p:0']);
   });
 

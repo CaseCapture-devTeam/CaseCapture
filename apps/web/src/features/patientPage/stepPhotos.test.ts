@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { getSpecialty } from '@/app/stores';
 import { fixtureCase } from '@/features/export/preview/fixtures';
-import { addStepPhoto, cycleMark } from '@/features/cases/journey';
+import { addStepPhoto, markKey } from '@/features/cases/journey';
 import type { CaseRecord } from '@/domain/types';
 import { loadWordingOf } from './build';
 import { pagePhotoIds, patientPageContent, withPhotos, type ContentOptions, type PageContent } from './content';
@@ -85,10 +85,10 @@ describe('the content: photos under steps', () => {
     expect(stepsOf(plain).every((s) => !('photos' in s))).toBe(true);
   });
 
-  it('a ticked photo of a step the patient does not see (skipped) falls back to the first block', () => {
+  it('a ticked photo of a step the patient does not see (left skipped by an older version) falls back to the first block', () => {
     const c = ortho();
-    // skip "Bond upper": a skipped step is left out of the page
-    c.journey = cycleMark(cycleMark(c.journey, 'p:0', 'Bond upper', 1), 'p:0', 'Bond upper', 2);
+    // "Bond upper" was left skipped by an older version (a tap can no longer make one): a skipped step is left out of the page
+    c.journey = { ...(c.journey ?? { v: 1 }), marks: { ...(c.journey?.marks ?? {}), [markKey('p:0', 'Bond upper')]: { s: 'skipped' } } };
     const p = content(c);
     expect(stepsOf(p).map((s) => s.text)).not.toContain('Bond upper');
     expect(p.photos.map((x) => x.id)).toContain('s4');

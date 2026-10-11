@@ -4,7 +4,7 @@ import { blankCase } from '@/features/cases/repo';
 import { deckPhotoCats, type Specialty } from '@/features/specialties/catalog';
 import { ARRANGES, BGFX, ISTYLES, MOTIONS } from '@/features/export/styles';
 import { isStyleId } from '@/features/export/looks/exportStyles';
-import { addStage, addStepPhoto, cycleMark, setAddedSteps, setOwner } from '@/features/cases/journey';
+import { addStage, addStepPhoto, cycleMark, markKey, setAddedSteps, setOwner } from '@/features/cases/journey';
 import { addPointPhoto, pointKeyOfChip } from '@/features/cases/pointPhotos';
 
 /**
@@ -152,7 +152,7 @@ export async function drawSamplePicture(index: number, w: number, h: number): Pr
   }
 }
 
-/** A journey under way: the first phase done (dated), the second part done and one step skipped, and a stage from another specialty with its owner. */
+/** A journey under way: the first phase done (dated), the second part done and one step skipped (the way an older version saved it: a tap no longer makes one, but the exports still show it), and a stage from another specialty with its owner. */
 function sampleJourney(c: CaseRecord, sp: Specialty, lang: 'en' | 'ar'): CaseRecord['journey'] {
   const day = (d: number) => new Date(2026, 9, d, 12).getTime();
   const ar = lang === 'ar';
@@ -161,7 +161,7 @@ function sampleJourney(c: CaseRecord, sp: Specialty, lang: 'en' | 'ar'): CaseRec
   first.forEach((t, k) => (j = cycleMark(j, 'p:0', t.text, day(5 + k))));
   const second = c.steps['1'] ?? [];
   if (second[0]) j = cycleMark(j, 'p:1', second[0].text, day(12));
-  if (second[1]) j = cycleMark(cycleMark(j, 'p:1', second[1].text, day(13)), 'p:1', second[1].text);
+  if (second[1]) j = { ...(j ?? { v: 1 }), marks: { ...(j?.marks ?? {}), [markKey('p:1', second[1].text)]: { s: 'skipped' } } };
   const other = ar ? 'مرحلة التقويم' : 'Orthodontic stage';
   j = addStage(j, { id: sp.id === 'ortho' ? 'perio' : 'ortho', name: other }, { title: other, newId: () => 'sample' });
   const steps = (ar ? ['تركيب الجهاز', 'ضبط الأسلاك'] : ['Fit the braces', 'Adjust the wires']).map((text) => ({ text, hl: false }));

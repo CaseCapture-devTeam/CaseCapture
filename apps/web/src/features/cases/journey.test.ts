@@ -12,6 +12,8 @@ const sp = BUILT_IN_SPECIALTIES.ortho!;
 const tag = (text: string, hl = false) => ({ text, hl });
 const caseWith = (steps: CaseRecord['steps'], journey?: CaseJourney): CaseRecord => ({ specialty: 'ortho', steps, ...(journey ? { journey } : {}) }) as CaseRecord;
 const base = caseWith({ '0': [tag('Extractions'), tag('Bond upper')], '1': [tag('Space closure')], '2': [tag('Debond'), tag('Deliver retainers', true)] });
+/** A step an OLDER version of the app left as skipped: a tap can no longer make one, so the saved data is built by hand. */
+const oldSkipped = (j: CaseJourney | undefined, stageId: string, text: string): CaseJourney => ({ ...(j ?? { v: 1 }), marks: { ...(j?.marks ?? {}), [markKey(stageId, text)]: { s: 'skipped' } } });
 
 describe('deriveJourney: an old case (no journey) is every step planned', () => {
   const v = deriveJourney(base, sp);
@@ -43,15 +45,28 @@ describe('deriveJourney: an old case (no journey) is every step planned', () => 
 });
 
 describe('marks, cycling and dates', () => {
-  it('a tap cycles planned -> done (dated) -> skipped -> planned', () => {
+  it('a tap goes not done -> done (dated), and the next tap takes the tick off again (no skipped in between)', () => {
     let j: CaseJourney | undefined;
     j = cycleMark(j, 'p:0', 'Extractions', 1000);
     expect(j.marks).toEqual({ 'p:0|extractions': { s: 'done', at: 1000 } });
     j = cycleMark(j, 'p:0', 'Extractions', 2000);
-    expect(j.marks).toEqual({ 'p:0|extractions': { s: 'skipped' } });
-    j = cycleMark(j, 'p:0', 'Extractions', 3000);
     expect(j.marks).toBeUndefined();
     expect(isEmptyJourney(j)).toBe(true);
+    j = cycleMark(j, 'p:0', 'Extractions', 3000);
+    expect(j.marks).toEqual({ 'p:0|extractions': { s: 'done', at: 3000 } });
+  });
+  it('a step an older version left as skipped is still read as skipped (and counted) until it is tapped; one tap makes it not done', () => {
+    const old = oldSkipped(undefined, 'p:0', 'Bond upper');
+    const v = deriveJourney(caseWith(base.steps, old), sp);
+    expect(v.stages[0]!.steps.map((s) => [s.status, s.doneAt])).toEqual([['planned', null], ['skipped', null]]);
+    expect(v.stages[0]).toMatchObject({ done: 1, total: 2, skipped: 1 });
+    expect(v).toMatchObject({ stepsDone: 1, stepsSkipped: 1, stepsTotal: 5, started: true });
+    const tapped = cycleMark(old, 'p:0', 'Bond upper', 9000);
+    expect(tapped.marks).toBeUndefined();
+    expect(isEmptyJourney(tapped)).toBe(true);
+    const after = deriveJourney(caseWith(base.steps, tapped), sp);
+    expect(after.stages[0]!.steps.map((s) => s.status)).toEqual(['planned', 'planned']);
+    expect(after).toMatchObject({ stepsDone: 0, stepsSkipped: 0, started: false });
   });
   it('never changes the journey it was given', () => {
     const j: CaseJourney = { v: 1, marks: { 'p:0|extractions': { s: 'done', at: 5 } } };
@@ -63,7 +78,7 @@ describe('marks, cycling and dates', () => {
   });
   it('shows the status and the date of a step, and counts a skipped step as settled', () => {
     let j = cycleMark(undefined, 'p:0', 'Extractions', 111);
-    j = cycleMark(cycleMark(j, 'p:0', 'Bond upper', 5), 'p:0', 'Bond upper', 6); // done then skipped
+    j = oldSkipped(j, 'p:0', 'Bond upper'); // left skipped by an older version
     const v = deriveJourney(caseWith(base.steps, j), sp);
     expect(v.stages[0]!.steps.map((s) => [s.status, s.doneAt])).toEqual([['done', 111], ['skipped', null]]);
     expect(v.stages[0]).toMatchObject({ done: 2, total: 2, skipped: 1, state: 'done' });
@@ -77,7 +92,7 @@ describe('marks, cycling and dates', () => {
     expect(j.marks!['p:0|extractions']).toEqual({ s: 'done', at: 777 });
     const planned = setDoneDate(undefined, 'p:0', 'Extractions', 777);
     expect(planned.marks).toBeUndefined();
-    const skipped = setDoneDate(cycleMark(cycleMark(undefined, 'p:0', 'Debond', 1), 'p:0', 'Debond', 2), 'p:0', 'Debond', 777);
+    const skipped = setDoneDate(oldSkipped(undefined, 'p:0', 'Debond'), 'p:0', 'Debond', 777);
     expect(skipped.marks!['p:0|debond']).toEqual({ s: 'skipped' });
   });
   it('identifies a step by its chip key: case does not matter', () => {
@@ -109,7 +124,7 @@ describe('rename carries the status, a removed chip loses it', () => {
   });
   it('a rename onto a wording that already has a status keeps that status', () => {
     let j = cycleMark(undefined, 'p:0', 'A', 1);
-    j = cycleMark(cycleMark(j, 'p:0', 'B', 2), 'p:0', 'B', 3); // B skipped
+    j = oldSkipped(j, 'p:0', 'B'); // B left skipped by an older version
     expect(carryRename(j, 'p:0', 'A', 'B').marks).toEqual({ 'p:0|b': { s: 'skipped' } });
   });
   it('spots exactly one chip replaced by another as a rename, and nothing else', () => {
@@ -310,8 +325,7 @@ describe('an untouched case keeps no journey', () => {
     const d = {} as Pick<CaseRecord, 'journey'>;
     writeJourney(d, cycleMark(undefined, 'p:0', 'A', 1));
     expect(d.journey).toBeDefined();
-    let j = cycleMark(d.journey, 'p:0', 'A', 2); // skipped
-    j = cycleMark(j, 'p:0', 'A', 3); // planned again
+    const j = cycleMark(d.journey, 'p:0', 'A', 2); // ticked off again: nothing left
     writeJourney(d, j);
     expect('journey' in d).toBe(false);
   });

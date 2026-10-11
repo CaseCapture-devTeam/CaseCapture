@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { getSpecialty } from '@/app/stores';
 import { fixtureCase } from '@/features/export/preview/fixtures';
-import { addStepPhoto, cycleMark, setStepTeeth } from '@/features/cases/journey';
+import { addStepPhoto, cycleMark, markKey, setStepTeeth } from '@/features/cases/journey';
 import type { CaseRecord } from '@/domain/types';
 import { loadWordingOf } from './build';
 import { setToothOverride, parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
@@ -160,13 +160,13 @@ describe('"Your teeth" content', () => {
     expect(hashOne(make(c))).not.toBe(a);
   });
 
-  it('links each tooth step to the step of the page by its key, and leaves out a step the page does not show (a skipped one)', () => {
+  it('links each tooth step to the step of the page by its key, and leaves out a step the page does not show (one an older version left skipped)', () => {
     const c = ortho();
     let j = setStepTeeth(undefined, 'p:0', 'Extractions', ['16', '26']);
     j = setStepTeeth(j, 'p:0', 'Bond upper', ['16']);
     j = setStepTeeth(j, 'p:1', 'Space closure', ['26']);
-    // "Extractions" is done, then skipped
-    c.journey = cycleMark(cycleMark(j, 'p:0', 'Extractions', 1), 'p:0', 'Extractions', 2);
+    // "Extractions" was left skipped by an older version (a tap can no longer make one)
+    c.journey = { ...j, marks: { [markKey('p:0', 'Extractions')]: { s: 'skipped' } } };
     const content = make(c);
     const pageKeys = new Set(content.stages.flatMap((s) => s.steps.map((x) => x.key)));
     expect(pageKeys.has('s:p:0|extractions')).toBe(false);

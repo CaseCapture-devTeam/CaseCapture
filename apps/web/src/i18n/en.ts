@@ -185,7 +185,7 @@ const en = {
     progressLabel_other: '{{done}} of {{count}} steps done',
     stagesLabel_one: '{{done}} of {{count}} stage done',
     stagesLabel_other: '{{done}} of {{count}} stages done',
-    chip: { planned: 'Planned. Tap to mark done', done: 'Done. Tap to mark skipped', skipped: 'Skipped. Tap to mark planned' },
+    chip: { planned: 'Not done yet. Tap to mark done', done: 'Done. Tap to take the tick off', skipped: 'Skipped. Tap to mark not done' },
     chipSkippedWord: ' (skipped)',
     doneSteps: 'Done steps',
     doneDateLabel: 'Date done: {{step}}',

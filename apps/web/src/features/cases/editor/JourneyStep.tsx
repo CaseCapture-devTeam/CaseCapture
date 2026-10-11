@@ -54,7 +54,7 @@ export type JourneyMode = 'plan' | 'track';
 
 /**
  * "Treatment journey": the steps step grown into ordered stages. The phases of the case's specialty are the first stages; "Add stage" brings in
- * a stage from another specialty. Each step is the same chip as before with a status ring on it (tap: planned, done, skipped, planned).
+ * a stage from another specialty. Each step is the same chip as before with a status ring on it (tap: done, tap again: not done).
  * Everything shown comes from `deriveJourney`; every change goes through `journeyActions`.
  */
 export function JourneyStep({ mode }: { mode?: JourneyMode } = {}) {

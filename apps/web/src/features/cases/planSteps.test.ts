@@ -22,6 +22,9 @@ import { BUILTIN_TREE } from '@/features/specialties/widgets/teeth/builtinTree';
 import { toothJourney } from './toothJourney';
 import { suggestStepTeeth } from './suggestStepTeeth';
 
+/** A step an OLDER version of the app left as skipped: a tap can no longer make one, so the saved data is built by hand. */
+const skippedMark = (j: CaseJourney | undefined, stageId: string, text: string): CaseJourney => ({ ...(j ?? { v: 1 }), marks: { ...(j?.marks ?? {}), [markKey(stageId, text)]: { s: 'skipped' } } });
+const closeStep = (j: CaseJourney | undefined, stageId: string, text: string, how: 'done' | 'skipped'): CaseJourney => (how === 'done' ? cycleMark(j, stageId, text, 1) : skippedMark(j, stageId, text));
 const sp = BUILT_IN_SPECIALTIES.ortho!; // three phases: Initial, In progress, Finishing
 const tree = BUILTIN_TREE;
 const tag = (text: string) => ({ text, hl: false });
@@ -390,10 +393,10 @@ describe('removePlanStep', () => {
     expect(sug(next).map((x) => x.optionId)).toEqual(['extraction']); // on offer again
   });
 
-  it('leaves a step that was ticked, skipped, given a photo, reworded or given other teeth, and only forgets it', () => {
+  it('leaves a step that was ticked, left skipped by an older version, given a photo, reworded or given other teeth, and only forgets it', () => {
     const touched: Array<[string, (c: CaseRecord) => CaseRecord]> = [
       ['ticked', (c) => ({ ...c, journey: cycleMark(c.journey, 'p:0', T, 1) })],
-      ['skipped', (c) => ({ ...c, journey: cycleMark(cycleMark(c.journey, 'p:0', T, 1), 'p:0', T, 2) })],
+      ['skipped', (c) => ({ ...c, journey: skippedMark(c.journey, 'p:0', T) })],
       ['photo', (c) => ({ ...c, journey: setStepPhotos(c.journey, 'p:0', T, [{ id: 'ph1', role: 'during' }]) })],
       ['teeth', (c) => ({ ...c, journey: setStepTeeth(c.journey, 'p:0', T, ['18']) })],
       ['reworded', (c) => ({ ...c, steps: { '0': [tag('Scaling'), tag('Extraction of 18 and 28')] } })],
@@ -519,10 +522,10 @@ describe('syncPlanSteps', () => {
     expect(syncPlanSteps(gone(hand), sp, tree).steps['0']!.map((x) => x.text)).toEqual([E]);
   });
 
-  it('never touches a step that is done or skipped: its teeth stay, and the chart forgets it', () => {
-    for (const taps of [1, 2]) {
+  it('never touches a step that is done (or was left skipped by an older version): its teeth stay, and the chart forgets it', () => {
+    for (const how of ['done', 'skipped'] as const) {
       let c = withAdded();
-      for (let i = 0; i < taps; i++) c = { ...c, journey: cycleMark(c.journey, 'p:0', E, 1) };
+      c = { ...c, journey: closeStep(c.journey, 'p:0', E, how) };
       const edits = [
         (p: ToothPlanData) => applyPlanItem(p, ['18'], 'extraction', false, tree),
         (p: ToothPlanData) => applyPlanItem(p, ['18', '28'], 'extraction', false, tree),
@@ -530,7 +533,7 @@ describe('syncPlanSteps', () => {
       ];
       for (const edit of edits) {
         const next = syncPlanSteps(retooth(c, edit), sp, tree);
-        expect(next.steps['0']!.map((x) => x.text), `taps ${taps}`).toEqual([E]);
+        expect(next.steps['0']!.map((x) => x.text), `closed as ${how}`).toEqual([E]);
         expect(stageSteps(next, 'p:0')[0]!.teeth).toEqual(['18', '28']);
         expect(stageSteps(next, 'p:0')[0]!.status).not.toBe('planned');
         expect(planOf(next)._steps!['extraction@18,28']).toBeUndefined();
@@ -713,22 +716,22 @@ describe('several steps of one treatment, told apart by their teeth', () => {
   });
 });
 
-describe('a step that is ticked or skipped is closed: history, never joined by a tooth planned later', () => {
+describe('a step that is ticked (or was left skipped by an older version) is closed: history, never joined by a tooth planned later', () => {
   const retooth = (c: CaseRecord, f: (p: ToothPlanData) => ToothPlanData) => ({ ...c, widgets: { ...c.widgets, teethPlan: f(planOf(c)) } });
   const states = (c: CaseRecord) => Object.fromEntries(toothJourney(c, deriveJourney(c, sp), tree).teeth.map((t) => [t.fdi, t.state]));
   /** The owner's case: "Extraction" was ticked for 11, 21, 22 (the chart remembers it, the older way), "Scaling" is still to do, and tooth 16 gets planned. */
-  const ownersCase = (taps: 1 | 2) => {
+  const ownersCase = (how: 'done' | 'skipped') => {
     const p = plan([['extraction', ['11', '21', '22']]]);
     let journey = setStepTeeth(undefined, 'p:0', 'Extraction', ['11', '21', '22']);
-    for (let i = 0; i < taps; i++) journey = cycleMark(journey, 'p:0', 'Extraction', 1);
+    journey = closeStep(journey, 'p:0', 'Extraction', how);
     const c = caseOf(p, { steps: { '0': [tag('Scaling'), tag('Extraction')] }, journey });
     const remembered = { ...c, widgets: { teethPlan: { ...p, _steps: { extraction: { stage: 'p:0', text: 'Extraction', teeth: ['11', '21', '22'] } } } } } as CaseRecord;
     return retooth(remembered, (q) => applyPlanItem(q, ['16'], 'extraction', true, tree));
   };
 
-  for (const [name, taps] of [['done', 1], ['skipped', 2]] as const) {
+  for (const name of ['done', 'skipped'] as const) {
     it(`${name}: the step keeps its teeth, tooth 16 is only planned, and it gets its own open step`, () => {
-      const planned = ownersCase(taps);
+      const planned = ownersCase(name);
       // the plan chart's commit: the closed step is left exactly as it is, and forgotten
       const synced = syncPlanSteps(planned, sp, tree);
       expect(stageSteps(synced, 'p:0').map((x) => [x.text, x.status, x.teeth])).toEqual([['Scaling', 'planned', []], ['Extraction', name === 'done' ? 'done' : 'skipped', ['11', '21', '22']]]);
@@ -754,7 +757,7 @@ describe('a step that is ticked or skipped is closed: history, never joined by a
     });
 
     it(`${name}: applying the suggestion without the chart's commit having run first gives the same result`, () => {
-      const planned = ownersCase(taps);
+      const planned = ownersCase(name);
       const [s] = planStepSuggestions(planned, sp, tree, 'en');
       expect(s!.teeth).toEqual(['16']);
       const added = applyPlanStep(planned, sp, tree, s!);
@@ -813,7 +816,7 @@ describe('a step that is ticked or skipped is closed: history, never joined by a
   });
 
   it('one editor update, one undo: nothing here needs more than one write (the functions are pure and return one case)', () => {
-    const planned = ownersCase(1);
+    const planned = ownersCase('done');
     const [s] = planStepSuggestions(planned, sp, tree, 'en');
     const snapshot = JSON.stringify(planned);
     const added = applyPlanStep(planned, sp, tree, s!);

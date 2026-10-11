@@ -56,7 +56,7 @@ const current = (): CaseRecord => editor().c!;
 export const viewOf = (c: CaseRecord) => deriveJourney(c, getSpecialty(c.specialty));
 
 /**
- * One tap on a step's status: planned -> done -> skipped -> planned. When this tap settles the LAST planned step, the dentist is asked whether the
+ * One tap on a step's status: not done -> done -> not done (a step an older version left as skipped goes back to not done). When this tap settles the LAST planned step, the dentist is asked whether the
  * case is completed (never decided silently). The question is asked on the change from "not complete" to "complete", so it comes once per
  * completion: "Not yet" is not asked again until a step is un-done and done again.
  */

@@ -8,7 +8,8 @@ import type { SharedPhoto } from '../store';
 import { PhotoTile } from '../view/photos';
 import type { PageData } from './ctx';
 
-const NEXT: Record<StepStatus, StepStatus> = { planned: 'done', done: 'skipped', skipped: 'planned' };
+// One tap ticks a step done, the next takes the tick off (no "skipped" in between; a step left skipped by an older version goes back to not done).
+const NEXT: Record<StepStatus, StepStatus> = { planned: 'done', done: 'planned', skipped: 'planned' };
 const ROLE_ORDER = { before: 0, during: 1, after: 2 } as const;
 
 function StatusIcon({ status }: { status: StepStatus }) {
@@ -61,7 +62,7 @@ export interface StageTour {
 }
 
 /**
- * One stage of the journey: its steps (a tap cycles planned, done, skipped when the viewer may tick them), its pictures, and the three things a colleague can
+ * One stage of the journey: its steps (a tap ticks it done, the next takes the tick off, when the viewer may tick them), its pictures, and the three things a colleague can
  * do on it (comment, suggest a change, add a photo). A stage the contributor owns is lit and says so; the others say whose they are.
  */
 export function StageCard({ data, stage, index, mine, tour = {} }: { data: PageData; stage: StageView; index: number; mine: boolean; tour?: StageTour }) {
