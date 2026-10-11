@@ -49,24 +49,37 @@ export interface AnswerItem {
 }
 
 export interface Answers {
-  /** The planned options on the problem's teeth that are ITS treatment, in the plan summary's order. */
+  /** The planned options that are ITS treatment on at least one of its teeth, in the plan summary's order. */
   answering: string[];
   /** The other planned options on its teeth: treatments that could also answer it, if the dentist says so. */
   offers: string[];
+  /** Its teeth that hold a treatment answering it there (in the order given). */
+  planned: string[];
 }
 
-/** Which of the treatments planned on this problem's teeth answer it, and which are only offered. A link to a treatment that is not on these teeth any more is ignored. */
-export function answersOf(plan: ToothPlanData, tree: ToothOptionTree, item: AnswerItem): Answers {
-  const on = summarizePlan(plan, tree).filter((s) => s.teeth.some((f) => item.teeth.includes(f))).map((s) => s.item);
+/**
+ * Which of the treatments planned on this problem's teeth answer it, and which are only offered. A treatment the dentist chose FOR this problem answers it on every tooth
+ * that holds it. A treatment nobody chose for it answers it on a tooth only when it is a usual choice for the problem AND no OTHER problem that sits on that very tooth has
+ * it as its chosen treatment (`teethOf`: the teeth of every problem of the diagnosis, by id). So scaling chosen for the calculus of the whole mouth is not taken for the
+ * stain on 11 and 21, while a root canal tapped straight onto 22 stays the treatment of 22's caries whatever is later chosen for another tooth. A link that names a problem
+ * no longer in the diagnosis claims nothing.
+ */
+export function answersOf(plan: ToothPlanData, tree: ToothOptionTree, item: AnswerItem, teethOf: ReadonlyMap<string, readonly string[]> = new Map()): Answers {
+  const on = summarizePlan(plan, tree).filter((s) => s.teeth.some((f) => item.teeth.includes(f)));
   const mine = new Set((plan._for?.[item.id] ?? []).map(rootOf));
-  const linkedAnywhere = new Set(Object.values(plan._for ?? {}).flat().map(rootOf));
+  const others = Object.entries(plan._for ?? {}).filter(([id]) => id !== item.id);
+  const claimed = (root: string, fdi: string): boolean => others.some(([id, ids]) => ids.some((x) => rootOf(x) === root) && (teethOf.get(id)?.includes(fdi) ?? false));
   const usual = new Set(suggestPlan({ teeth: [[item.option]], tree, held: [], limit: 99 }).map((s) => rootOf(s.id)));
   const answering: string[] = [];
   const offers: string[] = [];
-  for (const id of on) {
-    const root = rootOf(id);
-    const answers = mine.has(root) || (!linkedAnywhere.has(root) && usual.has(root));
-    (answers ? answering : offers).push(id);
+  const planned = new Set<string>();
+  for (const s of on) {
+    const root = rootOf(s.item);
+    const here = s.teeth.filter((f) => item.teeth.includes(f));
+    const good = mine.has(root) ? here : usual.has(root) ? here.filter((f) => !claimed(root, f)) : [];
+    good.forEach((f) => planned.add(f));
+    if (good.length) answering.push(s.item);
+    if (good.length < here.length) offers.push(s.item);
   }
-  return { answering, offers };
+  return { answering, offers, planned: item.teeth.filter((f) => planned.has(f)) };
 }

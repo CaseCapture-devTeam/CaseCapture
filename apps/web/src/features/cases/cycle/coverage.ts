@@ -75,6 +75,8 @@ export function coverageOf(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, 
   // a record whose chip the dentist deleted is a record he does not want in the diagnosis: it is not asked to be planned either
   const memory = readAuto(c.widgets?.[TEETH_TOOL]);
 
+  // the teeth of every tooth problem, so a treatment chosen for one problem is not taken for another on the same tooth
+  const teethOf = new Map(items.filter(isToothItem).map((x) => [x.id, x.teeth] as const));
   const rows: CoverageRow[] = [];
   const toothTexts: string[] = [];
   for (const it of items) {
@@ -84,8 +86,7 @@ export function coverageOf(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, 
     const written = memory[it.id]?.problem?.text;
     if (written) toothTexts.push(written);
     if (memory[it.id]?.off) continue;
-    const { answering, offers } = answersOf(plan, tree, { id: it.id, option: it.option, teeth: it.teeth });
-    const planned = it.teeth.filter((f) => answering.some((id) => plan.teeth[f]?.plan.includes(id)));
+    const { answering, offers, planned } = answersOf(plan, tree, { id: it.id, option: it.option, teeth: it.teeth }, teethOf);
     const unplanned = it.teeth.filter((f) => !planned.includes(f));
     const status: CoverageStatus = unplanned.length === 0 ? 'planned' : planned.length === 0 ? 'none' : 'partly';
     const held = (plan.teeth[it.teeth[0]!]?.plan ?? []).filter((id) => it.teeth.every((f) => plan.teeth[f]?.plan.includes(id)));
