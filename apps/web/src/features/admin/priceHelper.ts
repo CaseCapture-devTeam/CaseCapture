@@ -113,8 +113,8 @@ export function seedPriceHelper(month: FinanceMonthDto, currency: FinanceCurrenc
     defaultPrice = Math.max(1, Math.round((DEFAULT_CASE_PRICE_PIASTERS * 100) / month.rate.egpPerUsd));
   }
   const costPerActive = costPerActiveDentist(month) ?? 0;
-  const server = month.expenses.find((e) => e.categoryId === 'server')?.amount ?? 0;
-  const otherExpenses = Math.max(0, month.expensesTotal - server);
+  // Everything that is not the server's per-dentist cost stays fixed; taking it as "real expenses minus cost x active dentists" makes the starting profit equal the real one to the piaster.
+  const otherExpenses = Math.max(0, month.expensesTotal - Math.round(costPerActive * month.activeDentists));
   const activePerPayer = month.payingDentists > 0 ? month.activeDentists / month.payingDentists : 1;
   const real = { income: month.incomeTotal, expenses: month.expensesTotal, profit: month.profit, paying: month.payingDentists };
   const base: PriceBase = { otherExpenses, activePerPayer, real };

@@ -83,6 +83,7 @@ const AdminTeam = lazy(() => import('./features/admin/pages/Team'));
 const AdminAudit = lazy(() => import('./features/admin/pages/Audit'));
 const AdminInsights = lazy(() => import('./features/admin/pages/Insights'));
 const AdminMessaging = lazy(() => import('./features/admin/pages/Messaging'));
+const AdminFinance = lazy(() => import('./features/admin/pages/Finance'));
 const ContentLayout = lazy(() => import('./features/admin/content/ContentLayout'));
 const ContentSpecialties = lazy(() => import('./features/admin/content/SpecialtiesPage'));
 const ContentSpecialtyEditor = lazy(() => import('./features/admin/content/SpecialtyEditor'));
@@ -247,6 +248,7 @@ function routes(): RouteObject[] {
           { path: 'audit', element: page(<AdminAudit />) },
           { path: 'insights', element: page(<AdminInsights />) },
           { path: 'messaging', element: page(<AdminMessaging />) },
+          { path: 'finance', element: page(<AdminFinance />) },
           { path: '*', element: <Navigate to="/admin" replace /> },
         ],
       },

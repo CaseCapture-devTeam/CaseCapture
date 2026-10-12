@@ -63,10 +63,11 @@ describe('price helper: starting from the real month', () => {
     expect(seed.inputs.casesPerDentist).toBe(20); // 100 EGP a dentist at 5 EGP a case
     expect(seed.inputs.pricePerCase).toBe(500);
     expect(seed.inputs.costPerActive).toBe(155);
-    expect(seed.base.otherExpenses).toBe(egp.expensesTotal - 37_000);
+    expect(seed.base.otherExpenses).toBe(egp.expensesTotal - 155 * 239);
     const r = calcPrice(seed.inputs, seed.base);
     expect(r.income).toBe(egp.incomeTotal);
-    expect(Math.abs(r.profit - egp.profit)).toBeLessThan(200); // only rounding of the per-dentist server cost
+    expect(r.expenses).toBe(egp.expensesTotal);
+    expect(r.profit).toBe(egp.profit);
   });
 
   it("dollars start at the wallet price converted at the month's rate, and need a rate", () => {
