@@ -218,6 +218,13 @@
       "when": 1791753367756,
       "tag": "0030_patient_page_case",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1791825494905,
+      "tag": "0032_usage_meter",
+      "breakpoints": true
     }
   ]
 }
