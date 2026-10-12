@@ -10,7 +10,7 @@ import { api } from '@/features/auth/api';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import { fixtureCase } from '@/features/export/preview/fixtures';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
-import { addStage, cycleMark, markKey, setAddedSteps, setOwner, setStepTeeth, writeJourney } from '@/features/cases/journey';
+import { addStage, cycleMark, setAddedSteps, setOwner, setStepTeeth, writeJourney } from '@/features/cases/journey';
 import { saveCase } from '@/features/cases/repo';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { decryptHtml, importKey } from '@/features/share/crypto';
@@ -117,7 +117,7 @@ beforeEach(async () => {
   useSession.setState({ online: true, licence: null, applyLicence: vi.fn(async () => undefined) } as never);
   useSettings.setState({ ...DEFAULT_SETTINGS, loaded: true, clinic: 'Smile Clinic', doctor: 'Hassan', clinicWhatsApp: '+201001234567' });
 
-  // An orthodontic case with problems, a plan, steps and five photos: a cover, a before (face), an after, and two others.
+  // An orthodontic case with problems, a plan, steps and five photos: a cover, a before, an after, and two others.
   const f = fixtureCase('ortho', { photoCount: 5 });
   c = f.c;
   c.patient.name = 'Mona Hassan Ali';
@@ -127,7 +127,7 @@ beforeEach(async () => {
   const cats = photoCategoriesFor(f.sp);
   const cat = (kind: string) => cats.find((x) => x.kind === kind)!.id;
   photos = f.photos;
-  photos[0]!.category = cat('face');
+  photos[0]!.category = cat('intra'); // not a face photo: a new page ticks every photo, and a face photo asks for the patient's agreement first (the face tests make it one)
   photos[1]!.category = cat('intra');
   photos[1]!.cover = true;
   photos[2]!.category = cat('final');
@@ -161,6 +161,8 @@ afterEach(async () => {
 const create = () => q('[data-testid="pp-create"]') as HTMLButtonElement;
 const update = () => q('[data-testid="pp-update"]') as HTMLButtonElement;
 const lineTexts = () => all('[data-testid="pp-line-text"]').map((e) => e.textContent);
+/** The words under a photo's tile (where else the patient sees it). */
+const labelOf = (id: string) => q(`[data-photo-id="${id}"]`)!.closest('li')!.querySelector('[data-testid="pp-photo-label"]')!.textContent ?? '';
 const pressed = () => all('[data-testid="pp-photos"] button').filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.photoId);
 
 describe('Patient page: the choices for a new page', () => {
@@ -173,7 +175,7 @@ describe('Patient page: the choices for a new page', () => {
     expect(q('[data-testid="pp-review-lang"]')!.textContent).toContain('Show the words in');
   });
 
-  it('opens in English, without the name, with only the cover and the before / after pair ticked', async () => {
+  it('opens in English, without the name, with every photo of the case ticked', async () => {
     await render();
     expect(body()).toContain("Your patient's page");
     // English is the language shown first in the list of words
@@ -183,8 +185,9 @@ describe('Patient page: the choices for a new page', () => {
       ['العربية', 'false'],
     ]);
     expect(q('#pp-show-name')!.getAttribute('aria-checked')).toBe('false');
-    expect(pressed()).toEqual([photos[1]!.id, photos[2]!.id, photos[3]!.id].sort((a, b) => (a < b ? -1 : 1)).sort((a, b) => photos.findIndex((p) => p.id === a) - photos.findIndex((p) => p.id === b)));
-    expect(q('[data-testid="pp-photo-count"]')!.textContent).toBe('3 photos on the page');
+    expect(pressed()).toEqual(photos.map((p) => p.id));
+    expect(q('[data-testid="pp-photo-count"]')!.textContent).toBe('5 photos on the page');
+    expect(body()).toContain('Shown to your patient, in this order.');
     expect(body()).toContain('Works for 90 days after the last update, or until you stop it.');
     expect(body()).toContain('Only the locked page reaches our server, so we cannot read it.');
     // the clinic's number is known, so no warning about a missing button
@@ -310,17 +313,20 @@ describe('Patient page: the choices for a new page', () => {
   });
 
   it('a face photo asks for the patient\'s agreement before the page can be made', async () => {
+    photos[0]!.category = photoCategoriesFor(getSpecialty('ortho')).find((x) => x.kind === 'face')!.id; // every photo is ticked, so the face photo is ticked from the start
     await render();
-    expect(q('[data-testid="pp-consent"]')).toBeNull();
-    await click(q(`[data-photo-id="${photos[0]!.id}"]`)); // the face photo
     expect(q('[data-testid="pp-consent"]')).not.toBeNull();
     expect(body()).toContain('Make sure your patient agreed before sharing their photos.');
     expect(create().disabled).toBe(true);
     await click(q('[data-testid="pp-consent-check"]'));
     expect(create().disabled).toBe(false);
-    // taking the face off again removes the question
+    // taking the face off removes the question
     await click(q(`[data-photo-id="${photos[0]!.id}"]`));
     expect(q('[data-testid="pp-consent"]')).toBeNull();
+    // putting it back asks again
+    await click(q(`[data-photo-id="${photos[0]!.id}"]`));
+    expect(q('[data-testid="pp-consent"]')).not.toBeNull();
+    expect(create().disabled).toBe(true);
   });
 
   it('the next visit is bound to the case', async () => {
@@ -402,7 +408,7 @@ describe('Patient page: making and sending it', () => {
     const page = useEditor.getState().c!.patientPage!;
     // the page has no language of its own now: `lang` is only kept for an older app version, and the wording is kept per language
     expect(page).toMatchObject({ id: ID, lang: 'en', showName: false, say: {}, sayBy: { en: {}, ar: {} } });
-    expect(page.photoIds).toHaveLength(3);
+    expect(page.photoIds).toHaveLength(5);
     // with the key the bytes open into the page, which opens in English and holds the Arabic copy too
     const html = await decryptHtml(bytes, await importKey(page.key));
     expect(html).toContain('<html lang="en" dir="ltr">');
@@ -581,7 +587,7 @@ describe('Patient page: in Arabic', () => {
     expect(body()).toContain('صفحة مريضك');
     expect(body()).toContain('ما سيقرؤه المريض');
     expect(body()).toContain('إنشاء صفحة المريض');
-    expect(q('[data-testid="pp-photo-count"]')!.textContent).toBe('3 صور في الصفحة');
+    expect(q('[data-testid="pp-photo-count"]')!.textContent).toBe('5 صور في الصفحة');
     // the lines of the page keep the direction of the words being reviewed (English first), not the app's
     expect(all('[data-testid="pp-line-text"]')[0]!.getAttribute('dir')).toBe('ltr');
     expect(q('[data-testid="pp-review-lang"]')!.textContent).toContain('اعرض الكلمات بـ');
@@ -610,7 +616,7 @@ describe('Patient page: in Arabic', () => {
 });
 
 describe('Patient page: photos put on steps', () => {
-  /** The case gets two more pictures and three of its photos on steps: a before (step 1), a during (step 1) and an after (step 1). */
+  /** The case gets two more pictures and three of its photos on steps: a before (photo 4), a during and an after, all on step 1. */
   async function onSteps() {
     const extra = [5, 6].map((k) => ({ ...photos[3]!, id: `${photos[3]!.id}-s${k}`, name: `step-${k}.jpg`, category: 'steps', order: k, cover: false, caseId: c.id }));
     photos.push(...extra);
@@ -620,58 +626,54 @@ describe('Patient page: photos put on steps', () => {
     return extra;
   }
 
-  it('lists them under "By step" with the step\'s name, and the first list keeps the others', async () => {
+  it('says under each photo of a step the step and what it shows there, and a photo of no step says nothing', async () => {
     const extra = await onSteps();
     await render();
-    const group = q('[data-testid="pp-photos-by-step"]')!;
-    expect(group.querySelector('h4')!.textContent).toBe('By step');
-    const heads = [...group.querySelectorAll('h5')].map((h) => h.textContent);
-    expect(heads).toEqual(['Initial › Extractions']);
-    expect([...group.querySelectorAll<HTMLElement>('[data-photo-id]')].map((b) => b.dataset.photoId)).toEqual([photos[4]!.id, extra[0]!.id, extra[1]!.id]);
-    const first = all('[data-testid="pp-photos"] [data-photo-id]').map((b) => b.dataset.photoId);
-    expect(first).not.toContain(photos[4]!.id);
-    expect(first).not.toContain(extra[0]!.id);
-    expect(first).toContain(photos[1]!.id);
+    expect(labelOf(photos[4]!.id)).toBe('Step: Extractions (before)');
+    expect(labelOf(extra[0]!.id)).toBe('Step: Extractions (during)');
+    expect(labelOf(extra[1]!.id)).toBe('Step: Extractions (after)');
+    expect(labelOf(photos[1]!.id)).toBe('');
+    // the label is also in the name of the tile, for a screen reader
+    expect(q(`[data-photo-id="${extra[1]!.id}"]`)!.getAttribute('aria-label')).toContain('Step: Extractions (after)');
   });
 
-  it('the before and the after of a step are ticked for a new page, the one taken during is not', async () => {
+  it('a new page starts with every photo ticked, the one taken during a step too', async () => {
     const extra = await onSteps();
     await render();
     const ticked = all('[data-photo-id][aria-pressed="true"]').map((b) => b.dataset.photoId);
-    expect(ticked).toContain(photos[4]!.id);
-    expect(ticked).toContain(extra[1]!.id);
-    expect(ticked).not.toContain(extra[0]!.id);
-    // the cover and the pair are ticked as before: 3 + the step's before and after
-    expect(q('[data-testid="pp-photo-count"]')!.textContent).toBe('5 photos on the page');
-    const label = (id: string) => all(`[data-photo-id="${id}"]`)[0]!.getAttribute('aria-label')!;
-    expect(label(photos[4]!.id)).toContain('before');
-    expect(label(extra[0]!.id)).toContain('during');
-    expect(label(extra[1]!.id)).toContain('after');
-    // a tap ticks the one taken during the step
-    await click(all(`[data-photo-id="${extra[0]!.id}"]`)[0]);
-    expect(all(`[data-photo-id="${extra[0]!.id}"]`)[0]!.getAttribute('aria-pressed')).toBe('true');
+    expect(ticked).toEqual(photos.map((p) => p.id));
+    expect(ticked).toContain(extra[0]!.id);
+    expect(q('[data-testid="pp-photo-count"]')!.textContent).toBe('7 photos on the page');
+    // a tap unticks the one taken during the step
+    await click(q(`[data-photo-id="${extra[0]!.id}"]`));
+    expect(q(`[data-photo-id="${extra[0]!.id}"]`)!.getAttribute('aria-pressed')).toBe('false');
     expect(q('[data-testid="pp-photo-count"]')!.textContent).toBe('6 photos on the page');
   });
 
-  it('the page prints them under their step, and the page that is sent has each picture once', async () => {
+  it('the page shows them under their step AND in the general group, and the page that is sent has each picture once', async () => {
     const extra = await onSteps();
     await render();
     await click(create());
     await settle(200);
     const page = useEditor.getState().c!.patientPage!;
-    expect(page.photoIds).toEqual(expect.arrayContaining([photos[4]!.id, extra[1]!.id]));
+    expect(page.photoIds).toEqual(photos.map((p) => p.id));
     const html = await decryptHtml(sentBodies[0]!, await importKey(page.key));
     expect(html).not.toContain('<script');
     // each picture is written once; each copy shows it through <use>, with its own words
     expect(html.match(/data:image\/jpeg/g)).toHaveLength(page.photoIds.length);
-    for (const [lang, before, after] of [['en', 'Before', 'After'], ['ar', 'قبل', 'بعد']] as const) {
+    expect(html.match(/<symbol /g)).toHaveLength(page.photoIds.length);
+    for (const [lang, before, after, during] of [['en', 'Before', 'After', 'During treatment'], ['ar', 'قبل', 'بعد', 'أثناء العلاج']] as const) {
       const copy = copyOf(html, lang);
       const step = copy.slice(copy.indexOf('<li class="step'), copy.indexOf('</ul>', copy.indexOf('<li class="step')));
       expect(step).toContain('<div class="sp">');
-      expect((step.match(/<use /g) ?? []).length).toBe(2);
+      expect((step.match(/<use /g) ?? []).length).toBe(3);
       expect(step).toContain(`<figcaption>${before}</figcaption>`);
       expect(step).toContain(`<figcaption>${after}</figcaption>`);
+      expect(step).toContain(`<figcaption>${during}</figcaption>`);
+      // the general group has all seven, and the three step photos are the same pictures
+      expect((copy.match(/<use /g) ?? []).length).toBeGreaterThanOrEqual(photos.length + 3);
     }
+    expect(extra).toHaveLength(2);
   });
 
   it('a page that already exists keeps the photos it was made with: nothing new is ticked for it', async () => {
@@ -682,20 +684,6 @@ describe('Patient page: photos put on steps', () => {
     const ticked = all('[data-photo-id][aria-pressed="true"]').map((b) => b.dataset.photoId);
     expect(ticked).toEqual([photos[1]!.id]);
     expect(ticked).not.toContain(extra[1]!.id);
-  });
-
-  it('has no "By step" part for a case without photos on steps', async () => {
-    await render();
-    expect(q('[data-testid="pp-photos-by-step"]')).toBeNull();
-  });
-
-  it('reads right to left in Arabic', async () => {
-    await onSteps();
-    await i18n.changeLanguage('ar');
-    document.documentElement.dir = 'rtl';
-    await render();
-    expect(q('[data-testid="pp-photos-by-step"] h4')!.textContent).toBe('حسب الخطوة');
-    document.documentElement.dir = 'ltr';
   });
 });
 
@@ -946,13 +934,13 @@ describe('Patient page: "Show the specialists\' names"', () => {
 });
 
 describe('Patient page: photos of the findings', () => {
-  /** Tooth 16 has a deep cavity (a point of the diagnosis) and a planned root canal; two photos are linked to the cavity (one of them is the face photo, taken for tooth 16), and the cover to it too. */
+  /** Tooth 16 has a deep cavity (a point of the diagnosis) and a planned root canal; three photos are linked to the cavity (photo 0 was taken for tooth 16), the cover among them. */
   const withFindings = async () => {
     c.widgets = { teeth: { formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: { '16': { status: ['caries.deep'] } } }, teethPlan: { formatVersion: 1, teeth: { '16': { plan: ['rct'] } } } };
     c.pointPhotos = { v: 1, points: { 'i:teeth|caries.deep': [{ id: photos[4]!.id }, { id: photos[0]!.id, t: '16' }, { id: photos[1]!.id }] } };
     await saveCase(c);
   };
-  const group = () => q('[data-testid="pp-photos-by-finding"]')!;
+  const tile = (id: string) => q(`[data-testid="pp-photos"] [data-photo-id="${id}"]`)!;
   /** Tooth 16's sheet in one copy of the page (the only sheet: it ends where its section ends). */
   const sheetOf = (html: string, lang: 'en' | 'ar') => copyOf(html, lang).split(`<div id="${lang}-t16" class="tp"`)[1]!.split('</section>')[0]!;
   const frameDoc = async () => {
@@ -961,88 +949,69 @@ describe('Patient page: photos of the findings', () => {
     return (q('[data-testid="pp-preview-frame"]') as HTMLIFrameElement).getAttribute('srcdoc')!;
   };
 
-  it('lists the photos of a finding under "By finding" with the finding\'s words, none of them ticked, and out of the first list', async () => {
+  it('every photo is ticked, the linked ones too, and each says under its tile the finding it is shown under', async () => {
     await withFindings();
     await render();
-    expect(group().querySelector('h4')!.textContent).toBe('By finding');
-    const heads = [...group().querySelectorAll('h5')].map((h) => h.textContent);
-    expect(heads).toHaveLength(1);
-    expect(heads[0]).toMatch(/^Caries.*16$/);
-    expect([...group().querySelectorAll<HTMLElement>('[data-photo-id]')].map((b) => b.dataset.photoId)).toEqual([photos[4]!.id, photos[0]!.id]);
-    expect([...group().querySelectorAll<HTMLElement>('[data-photo-id]')].every((b) => b.getAttribute('aria-pressed') === 'false')).toBe(true);
-    const first = all('[data-testid="pp-photos"] [data-photo-id]').map((b) => b.dataset.photoId);
-    expect(first).not.toContain(photos[4]!.id);
-    expect(first).not.toContain(photos[0]!.id);
-    // the cover stays in the first list, ticked, even though it is linked to the finding
-    expect(pressed()).toContain(photos[1]!.id);
-    expect(group().querySelector(`[data-photo-id="${photos[1]!.id}"]`)).toBeNull();
-    // the same three photos as without any link are ticked
-    expect(q('[data-testid="pp-photo-count"]')!.textContent).toBe('3 photos on the page');
+    expect(pressed()).toEqual(photos.map((p) => p.id));
+    expect(q('[data-testid="pp-photo-count"]')!.textContent).toBe('5 photos on the page');
+    for (const id of [photos[4]!.id, photos[0]!.id, photos[1]!.id]) expect(labelOf(id)).toMatch(/^Caries.*16$/);
+    // a photo linked to nothing says nothing
+    expect(labelOf(photos[2]!.id)).toBe('');
+    expect(labelOf(photos[3]!.id)).toBe('');
+    // there is one grid, and none of the old lists
+    expect(all('[data-testid="pp-photos"]')).toHaveLength(1);
+    expect(q('[data-testid="pp-photos-by-finding"]')).toBeNull();
+    expect(q('[data-testid="pp-photos-by-step"]')).toBeNull();
   });
 
-  it('says the tooth a photo was taken for when the finding\'s words do not', async () => {
+  it('says the tooth a photo was taken for: its own tooth, else the teeth of the finding', async () => {
     await withFindings();
     c.widgets = { teeth: { formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: { '16': { status: ['caries.deep'] }, '26': { status: ['caries.deep'] } } }, teethPlan: { formatVersion: 1, teeth: { '16': { plan: ['rct'] } } } };
     await saveCase(c);
     await render();
-    expect(group().querySelector(`[data-photo-id="${photos[0]!.id}"]`)!.getAttribute('aria-label')).toContain('tooth 16');
-    expect(group().querySelector(`[data-photo-id="${photos[4]!.id}"]`)!.getAttribute('aria-label')).not.toContain('tooth');
+    // the finding's own words name its teeth; the tooth a photo was taken for is added only when the words do not say that one tooth
+    expect(labelOf(photos[4]!.id)).toMatch(/^Caries.*16, 26$/);
+    expect(labelOf(photos[0]!.id)).toMatch(/^Caries.*16, 26 · 16$/);
   });
 
-  it('ticking one puts it in the story of its tooth on the preview and on the page that is sent; the tick is remembered with the page', async () => {
+  it('a photo is shown in the story of its tooth AND in the general group; unticking it takes it off both, and the choice is remembered with the page', async () => {
     await withFindings();
     await render();
-    await click(group().querySelector(`[data-photo-id="${photos[4]!.id}"]`));
-    expect(q('[data-testid="pp-photo-count"]')!.textContent).toBe('4 photos on the page');
     const doc = await frameDoc();
-    const sheet = sheetOf(doc, 'en');
-    expect(sheet).toContain('<h4>What we found</h4>');
-    expect(sheet.match(/<use /g)).toHaveLength(1);
+    expect(sheetOf(doc, 'en').match(/<use /g)).toHaveLength(3);
+    // five pictures, each written once
+    expect(doc.match(/<symbol /g)).toHaveLength(5);
+    await click(tile(photos[4]!.id));
+    expect(q('[data-testid="pp-photo-count"]')!.textContent).toBe('4 photos on the page');
     await click(create());
     await settle(200);
     const page = useEditor.getState().c!.patientPage!;
-    expect(page.photoIds).toContain(photos[4]!.id);
-    expect(page.photoIds).not.toContain(photos[0]!.id);
+    expect(page.photoIds).not.toContain(photos[4]!.id);
+    expect(page.photoIds).toHaveLength(4);
     const html = await decryptHtml(sentBodies[0]!, await importKey(page.key));
     expect(html).not.toContain('<script');
-    for (const lang of ['en', 'ar'] as const) {
-      expect(sheetOf(html, lang).match(/<use /g)).toHaveLength(1);
-    }
+    for (const lang of ['en', 'ar'] as const) expect(sheetOf(html, lang).match(/<use /g)).toHaveLength(2);
     expect(html.match(/data:image\/jpeg/g)).toHaveLength(page.photoIds.length);
-    // opened again: the tick is still there
+    // opened again: the choice is still there (what was unticked stays unticked)
     await act(async () => root!.unmount());
     host!.remove();
     root = host = null;
     document.body.innerHTML = '';
     await render();
-    expect(group().querySelector(`[data-photo-id="${photos[4]!.id}"]`)!.getAttribute('aria-pressed')).toBe('true');
-    expect(group().querySelector(`[data-photo-id="${photos[0]!.id}"]`)!.getAttribute('aria-pressed')).toBe('false');
+    expect(tile(photos[4]!.id).getAttribute('aria-pressed')).toBe('false');
+    expect(tile(photos[0]!.id).getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('a photo that is not ticked is not on the preview', async () => {
+  it('a face photo among them asks for the patient\'s agreement, like any other', async () => {
+    photos[0]!.category = photoCategoriesFor(getSpecialty('ortho')).find((x) => x.kind === 'face')!.id;
     await withFindings();
     await render();
-    const doc = await frameDoc();
-    expect(doc).not.toContain('class="grid fpics');
-    expect(doc.match(/<symbol /g)).toHaveLength(3);
-  });
-
-  it('a ticked face photo among them asks for the patient\'s agreement, like any other', async () => {
-    await withFindings();
-    await render();
-    expect(q('[data-testid="pp-consent"]')).toBeNull();
-    await click(group().querySelector(`[data-photo-id="${photos[0]!.id}"]`));
     expect(q('[data-testid="pp-consent"]')).not.toBeNull();
     expect(create().disabled).toBe(true);
     await click(q('[data-testid="pp-consent-check"]'));
     expect(create().disabled).toBe(false);
-    await click(group().querySelector(`[data-photo-id="${photos[0]!.id}"]`));
+    await click(tile(photos[0]!.id));
     expect(q('[data-testid="pp-consent"]')).toBeNull();
-  });
-
-  it('has no "By finding" part for a case whose findings have no photos', async () => {
-    await render();
-    expect(q('[data-testid="pp-photos-by-finding"]')).toBeNull();
   });
 
   it('reads in Arabic, right to left, with no raw key on the screen', async () => {
@@ -1050,74 +1019,100 @@ describe('Patient page: photos of the findings', () => {
     await i18n.changeLanguage('ar');
     document.documentElement.dir = 'rtl';
     await render();
-    expect(group().querySelector('h4')!.textContent).toBe('حسب الحالة');
+    expect(labelOf(photos[0]!.id)).toContain('16');
+    expect(q('#pp-photos-title')!.textContent).toBe('الصور في الصفحة');
+    expect(body()).toContain('تظهر لمريضك بهذا الترتيب.');
     expect(body()).not.toContain('patientPage.');
     expect(body()).not.toContain('{{');
     document.documentElement.dir = 'ltr';
   });
 });
 
-describe('Patient page: where each group of photos shows on the page', () => {
+describe('Patient page: the order and the words under the photos', () => {
   /** Two more pictures; one on each of the first two steps (Extractions: p:0, Space closure: p:1). */
   async function onTwoSteps() {
     const extra = [5, 6].map((k) => ({ ...photos[3]!, id: `${photos[3]!.id}-w${k}`, name: `where-${k}.jpg`, category: 'steps', order: k, cover: false, caseId: c.id }));
     photos.push(...extra);
     await db.photos.bulkAdd(extra);
-    c.journey = { v: 1, photos: { 'p:0|extractions': [{ id: extra[0]!.id, r: 'b' }], 'p:1|space closure': [{ id: extra[1]!.id, r: 'd' }] } };
+    c.journey = { v: 1, photos: { 'p:0|extractions': [{ id: extra[0]!.id, r: 'b' }], 'p:1|space closure': [{ id: extra[1]!.id, r: 'a' }] } };
     await saveCase(c);
     return extra;
   }
-  const whereOf = (id: string) => q(`[data-step-group] [data-photo-id="${id}"]`)!.closest('[data-step-group]')!.querySelector('[data-testid="pp-where"]')!.textContent!;
-  const finish = (stage: string, steps: string[]) => steps.forEach((x) => useEditor.getState().update((d) => writeJourney(d, cycleMark(d.journey, stage, x, 5))));
+  const tile = (id: string) => q(`[data-testid="pp-photos"] [data-photo-id="${id}"]`)!;
+  const openMenu = async (n: number) => {
+    await act(async () => void q(`[data-testid="pp-photos"] li:nth-child(${n}) [data-testid="pp-photo-menu"]`)!.dispatchEvent(new MouseEvent('pointerdown', { button: 0, ctrlKey: false, bubbles: true })));
+    await settle(60);
+  };
+  const menuItem = (label: string) => all('[role="menuitem"]').find((m) => m.textContent === label);
+  const orderNow = () => all('[data-testid="pp-photos"] [data-photo-id]').map((b) => b.dataset.photoId);
 
-  it('under a step of a FINISHED stage it says the stage is folded and its photos still show on the folded line; under one of an open stage it says only where', async () => {
+  it('says under a photo on a step the step and what it shows there; a photo linked to nothing says nothing', async () => {
     const extra = await onTwoSteps();
     await render();
-    finish('p:0', ['Extractions', 'Bond upper']);
-    await settle(80);
-    const folded = whereOf(extra[0]!.id);
-    expect(folded).toMatch(/^Shows under the step “.+”\./);
-    expect(folded).toContain('That stage is finished, so it is folded on the page (its photos still show on the folded line).');
-    const open = whereOf(extra[1]!.id);
-    expect(open).toMatch(/^Shows under the step “.+”\.$/);
-    expect(open).not.toContain('finished');
+    expect(labelOf(extra[0]!.id)).toBe('Step: Extractions (before)');
+    expect(labelOf(extra[1]!.id)).toBe('Step: Space closure (after)');
+    expect(labelOf(photos[1]!.id)).toBe('');
+    expect(pressed()).toEqual(photos.map((p) => p.id));
   });
 
-  it('under the first list it says "Your situation"', async () => {
-    await render();
-    expect(q('[data-testid="pp-where-first"]')!.textContent).toBe('Shows in “Your situation”, at the top of the page.');
-  });
-
-  it('under a finding it says it shows beside the finding in "What we found" and in the tooth\'s story; with the mouth map off, only in "What we found"', async () => {
-    c.widgets = { teeth: { formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: { '16': { status: ['caries.deep'] } } }, teethPlan: { formatVersion: 1, teeth: { '16': { plan: ['rct'] } } } };
-    c.pointPhotos = { v: 1, points: { 'i:teeth|caries.deep': [{ id: photos[4]!.id }, { id: photos[0]!.id, t: '16' }] } };
-    await saveCase(c);
-    await render();
-    const note = () => q('[data-testid="pp-photos-by-finding"] [data-testid="pp-where"]')!.textContent;
-    expect(note()).toBe('Shows beside the finding in “What we found”, and in the story of tooth 16.');
-    await click(q('#pp-show-teeth'));
-    expect(note()).toBe('Shows in “What we found”.');
-  });
-
-  it('a photo of a step the patient does not see (a step an older version left skipped) is said to show in "Your situation", as the page puts it', async () => {
-    const extra = await onTwoSteps();
-    await render();
-    useEditor.getState().update((d) => writeJourney(d, { ...(d.journey ?? { v: 1 }), marks: { ...(d.journey?.marks ?? {}), [markKey('p:1', 'Space closure')]: { s: 'skipped' } } }));
-    await settle(80);
-    expect(whereOf(extra[1]!.id)).toBe('Shows in “Your situation”, at the top of the page.');
-  });
-
-  it('is written in Arabic, right to left, with no raw key on the screen', async () => {
+  it('says it in Arabic, right to left, with no raw key on the screen', async () => {
     const extra = await onTwoSteps();
     await i18n.changeLanguage('ar');
     document.documentElement.dir = 'rtl';
     await render();
-    finish('p:0', ['Extractions', 'Bond upper']);
-    await settle(80);
-    expect(q('[data-testid="pp-where-first"]')!.textContent).toBe('تظهر في «حالتك»، أعلى الصفحة.');
-    expect(whereOf(extra[0]!.id)).toContain('هذه المرحلة منتهية');
-    expect(body()).not.toContain('patientPage.photos.where');
+    expect(labelOf(extra[0]!.id)).toBe('الخطوة: Extractions (قبل)');
+    expect(body()).not.toContain('patientPage.photos');
     expect(body()).not.toContain('{{');
     document.documentElement.dir = 'ltr';
+  });
+
+  it('numbers the ticked photos in the order of the page, and Move later / Move earlier change the order that is sent', async () => {
+    await render();
+    const ids = photos.map((p) => p.id);
+    expect(orderNow()).toEqual(ids);
+    // the first photo moves one place later, from its own menu
+    await openMenu(1);
+    await click(menuItem('Move later'));
+    await settle(60);
+    expect(orderNow()).toEqual([ids[1], ids[0], ...ids.slice(2)]);
+    // the last one moves earlier
+    await openMenu(5);
+    await click(menuItem('Move earlier'));
+    await settle(60);
+    expect(orderNow()).toEqual([ids[1], ids[0], ids[2], ids[4], ids[3]]);
+    await click(create());
+    await settle(200);
+    expect(useEditor.getState().c!.patientPage!.photoIds).toEqual([ids[1], ids[0], ids[2], ids[4], ids[3]]);
+  });
+
+  it('the first photo cannot move earlier and the last cannot move later', async () => {
+    await render();
+    await openMenu(1);
+    expect(menuItem('Move earlier')!.hasAttribute('data-disabled')).toBe(true);
+    expect(menuItem('Move later')!.hasAttribute('data-disabled')).toBe(false);
+  });
+
+  it('Alt+Arrow moves the focused photo, an unticked photo goes to the end of the ticked ones, and ticking again puts it last', async () => {
+    await render();
+    const ids = photos.map((p) => p.id);
+    await act(async () => void tile(ids[2]!).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', altKey: true, bubbles: true })));
+    expect(orderNow()).toEqual([ids[0], ids[2], ids[1], ids[3], ids[4]]);
+    // untick the first: it leaves the numbered ones and stays at the end of the grid, dimmed
+    await click(tile(ids[0]!));
+    expect(orderNow()).toEqual([ids[2], ids[1], ids[3], ids[4], ids[0]]);
+    expect(tile(ids[0]!).getAttribute('aria-pressed')).toBe('false');
+    expect(q('[data-testid="pp-photo-count"]')!.textContent).toBe('4 photos on the page');
+    await click(tile(ids[0]!));
+    expect(orderNow()).toEqual([ids[2], ids[1], ids[3], ids[4], ids[0]]);
+    expect(tile(ids[0]!).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('a page that was made keeps its photos and its order; nothing new is ticked for it', async () => {
+    const ids = photos.map((p) => p.id);
+    c.patientPage = { id: ID, key: 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8', lang: 'ar', photoIds: [ids[3]!, ids[1]!], showName: false, say: {}, createdAt: 1, updatedAt: 2, hash: 'h' };
+    await saveCase(c);
+    await render();
+    expect(pressed()).toEqual([ids[3], ids[1]]);
+    expect(orderNow()).toEqual([ids[3], ids[1], ids[0], ids[2], ids[4]]);
   });
 });

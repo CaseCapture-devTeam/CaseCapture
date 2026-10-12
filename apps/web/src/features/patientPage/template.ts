@@ -328,6 +328,27 @@ function figure(p: PagePhoto, w: PageWords, onStep: boolean, shared: Shared): st
 function photosHtml(photos: readonly PagePhoto[], w: PageWords, onStep: boolean, shared: Shared): string {
   const shown = photos.filter((p) => shared.has(p.id));
   if (!shown.length) return '';
+  // The general group keeps the order the dentist set: the before and the after sit side by side where the first of them stands, the others follow in their order (runs of them are one grid).
+  if (!onStep) {
+    const b = shown.find((p) => p.role === 'before');
+    const a = shown.find((p) => p.role === 'after');
+    const parts: string[] = [];
+    let run: PagePhoto[] = [];
+    const flush = () => {
+      if (run.length) parts.push(`<div class="grid${run.length === 1 ? ' one' : ''}">${run.map((p) => figure(p, w, onStep, shared)).join('')}</div>`);
+      run = [];
+    };
+    for (const p of shown) {
+      if (b && a && (p === b || p === a)) {
+        if (p === (shown.indexOf(b) < shown.indexOf(a) ? b : a)) {
+          flush();
+          parts.push(`<div class="pair">${figure(b, w, onStep, shared)}${figure(a, w, onStep, shared)}</div>`);
+        }
+      } else run.push(p);
+    }
+    flush();
+    return parts.join('');
+  }
   const before = shown.find((p) => p.role === 'before');
   const after = shown.find((p) => p.role === 'after');
   const rest = shown.filter((p) => !(before && after && (p === before || p === after)));

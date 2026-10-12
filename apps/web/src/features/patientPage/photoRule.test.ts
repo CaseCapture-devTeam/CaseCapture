@@ -76,6 +76,20 @@ describe('the general group of photos', () => {
   });
 });
 
+describe('the before and the after side by side keep the place of the first of them', () => {
+  it('a, [before + after], b: the pair is not pulled to the top', () => {
+    const c = theCase();
+    c.beforeIds = ['c'];
+    c.afterIds = ['e'];
+    const content = make(c, ['a', 'c', 'b', 'e']);
+    expect(content.photos.map((p) => `${p.id}:${p.role}`)).toEqual(['a:other', 'c:before', 'b:other', 'e:after']);
+    const en = copyOf(render(content), 'en');
+    const from = en.indexOf('id="en-h-found"');
+    const whole = en.slice(from, en.indexOf('</section>', from));
+    expect([...whole.matchAll(/<use href="#(ph\d+)"\/>/g)].slice(0, 4).map((m) => m[1])).toEqual(['ph1', 'ph2', 'ph4', 'ph3']);
+  });
+});
+
 describe('a picture is written once, however often it is shown', () => {
   it('one symbol and one data:image per photo; the linked ones are more `<use>` windows in the same copy', () => {
     const content = make(theCase(), ['a', 'c', 'd']);
