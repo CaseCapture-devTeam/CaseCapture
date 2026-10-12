@@ -38,3 +38,4 @@ export * from './toothOptions.js';
 export * from './myToothOptions.js';
 export * from './teamCase.js';
 export * from './usage.js';
+export * from './finance.js';

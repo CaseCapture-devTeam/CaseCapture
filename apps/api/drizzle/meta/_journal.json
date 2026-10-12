@@ -232,6 +232,13 @@
       "when": 1791825494905,
       "tag": "0032_usage_meter",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1791825518292,
+      "tag": "0033_finance",
+      "breakpoints": true
     }
   ]
 }
