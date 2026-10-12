@@ -4,6 +4,8 @@ import { newerCharge } from '@/domain/charge';
 import { mergeTeam, mergeTeamCharge } from '@/features/team/model';
 import { effectiveWidgets, sanitizeClinicalRow } from '@/features/specialties/widgets/clinicalConfig';
 import { MY_TOOTH_OPTIONS_KEY, hasMyToothOptions, parseMyToothOptions } from '@/features/specialties/widgets/toothOptionsConfig';
+import { WEEKS_KEY, mergeWeekLists } from '@/features/engagement/weekStreak';
+import { mergeStoredFlag } from '@/features/prefs/flagRules';
 
 /**
  * The rules for combining a copy of the data that came from somewhere else (a `.ccbackup` file today, Google Drive later)
@@ -122,11 +124,24 @@ function stable(x: unknown): string {
 export const mergeLearned = (existing: LearnedItem | undefined, incoming: LearnedItem): LearnedItem | null => (existing ? null : incoming);
 
 /**
- * App settings (key/value) are add-if-missing too, with one exception: the dentist's own tooth-chart options are a whole that is kept up
- * to date on purpose, so the copy with the newer `updatedAt` wins as a whole (a tie, or an unreadable incoming copy, keeps the device's).
+ * App settings (key/value) are add-if-missing too, with three exceptions:
+ *  - the dentist's own tooth-chart options are a whole that is kept up to date on purpose, so the copy with the newer `updatedAt` wins as a whole (a tie, or an
+ *    unreadable incoming copy, keeps the device's);
+ *  - the weekly streak (`engage.weeks`) is the UNION of both copies' weeks, so a dentist who exported on two devices keeps every week;
+ *  - the "seen / dismissed" memories that travel in a backup (the story version and parts seen, the checklist and summary, the phone card) merge like they do through
+ *    the account (the larger number, the later time, the union of a list), so a restore never un-sees anything (`mergeStoredFlag`).
  */
 export function mergeKv(existing: KV | undefined, incoming: KV): KV | null {
-  if (incoming.key !== MY_TOOTH_OPTIONS_KEY) return existing ? null : incoming;
+  if (incoming.key === WEEKS_KEY) {
+    const merged = mergeWeekLists(existing?.value, incoming.value);
+    if (merged.length === 0) return null;
+    return existing && JSON.stringify(merged) === JSON.stringify(mergeWeekLists(existing.value, [])) ? null : { key: incoming.key, value: merged };
+  }
+  if (incoming.key !== MY_TOOTH_OPTIONS_KEY) {
+    if (!existing) return incoming;
+    const flag = mergeStoredFlag(incoming.key, existing.value, incoming.value);
+    return flag ? { key: incoming.key, value: flag.value } : null;
+  }
   const theirs = parseMyToothOptions(incoming.value);
   if (!hasMyToothOptions(theirs)) return null;
   const mine = existing ? parseMyToothOptions(existing.value) : null;

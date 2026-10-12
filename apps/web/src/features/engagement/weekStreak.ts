@@ -40,6 +40,19 @@ export function previousWeekKey(key: string): string {
   return keyOfDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() - 7));
 }
 
+/** The most weeks the library file carries (about two years). */
+export const WEEKS_FILE_MAX = 120;
+
+/**
+ * The weeks of two copies (this device and a backup / Drive library / the account's file): once each, oldest first, the newest {@link WEEKS_FILE_MAX} kept, anything
+ * that is not a week key ignored. Pure (no clock), so it can be used by the merge rules; the order of the two copies does not matter.
+ */
+export function mergeWeekLists(a: unknown, b: unknown): string[] {
+  const valid = (x: unknown): string[] => (Array.isArray(x) ? (x as unknown[]).filter((w): w is string => typeof w === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(w)) : []);
+  const all = [...new Set([...valid(a), ...valid(b)])].sort();
+  return all.slice(Math.max(0, all.length - WEEKS_FILE_MAX));
+}
+
 /** Add a week to a sorted list: no duplicates, oldest first, nothing older than two years. */
 export function addWeek(weeks: readonly string[], key: string, now: number): string[] {
   const oldest = weekKey(now - WEEKS_KEEP_DAYS * 24 * 60 * 60 * 1000);

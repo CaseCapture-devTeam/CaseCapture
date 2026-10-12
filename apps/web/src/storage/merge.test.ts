@@ -281,3 +281,31 @@ describe('the trash as its own fact', () => {
     expect(mergeCase(caseRec({ updatedAt: 100 }), caseRec({ updatedAt: 200 }))?.revivedAt).toBeUndefined();
   });
 });
+
+describe('mergeKv: the weekly streak and the "seen / dismissed" memories', () => {
+  it('the weeks of both copies are united (either order), nothing changes when the device already has them all', () => {
+    const mine: KV = { key: 'engage.weeks', value: ['2026-09-26', '2026-10-03'] };
+    expect(mergeKv(undefined, { key: 'engage.weeks', value: ['2026-10-10'] })).toEqual({ key: 'engage.weeks', value: ['2026-10-10'] });
+    expect(mergeKv(mine, { key: 'engage.weeks', value: ['2026-10-10', '2026-10-03'] })).toEqual({ key: 'engage.weeks', value: ['2026-09-26', '2026-10-03', '2026-10-10'] });
+    expect(mergeKv({ key: 'engage.weeks', value: ['2026-10-10'] }, mine)).toEqual({ key: 'engage.weeks', value: ['2026-09-26', '2026-10-03', '2026-10-10'] });
+    expect(mergeKv(mine, { key: 'engage.weeks', value: ['2026-10-03'] })).toBeNull();
+    expect(mergeKv(mine, { key: 'engage.weeks', value: 'garbage' })).toBeNull();
+    // at most 120 weeks, the newest
+    const many = Array.from({ length: 130 }, (_, i) => new Date(Date.UTC(2024, 0, 6 + 7 * i)).toISOString().slice(0, 10));
+    const merged = mergeKv(undefined, { key: 'engage.weeks', value: many })!.value as string[];
+    expect(merged).toHaveLength(120);
+    expect(merged.at(-1)).toBe(many.at(-1));
+  });
+
+  it('a memory that travels in a backup merges instead of being skipped: it never goes down', () => {
+    expect(mergeKv({ key: 'howItWorks.seenStoryVersion', value: 4 }, { key: 'howItWorks.seenStoryVersion', value: 6 })).toEqual({ key: 'howItWorks.seenStoryVersion', value: 6 });
+    expect(mergeKv({ key: 'howItWorks.seenStoryVersion', value: 6 }, { key: 'howItWorks.seenStoryVersion', value: 4 })).toBeNull();
+    expect(mergeKv({ key: 'engage.checklist.dismissed', value: false }, { key: 'engage.checklist.dismissed', value: true })).toEqual({ key: 'engage.checklist.dismissed', value: true });
+    expect(mergeKv({ key: 'engage.checklist.dismissed', value: true }, { key: 'engage.checklist.dismissed', value: false })).toBeNull();
+    expect(mergeKv({ key: 'howItWorks.watchedParts', value: [1] }, { key: 'howItWorks.watchedParts', value: [2] })).toEqual({ key: 'howItWorks.watchedParts', value: [1, 2] });
+    expect(mergeKv({ key: 'engage.summary.seen', value: ['2026-09'] }, { key: 'engage.summary.seen', value: ['2026-08'] })).toEqual({ key: 'engage.summary.seen', value: ['2026-08', '2026-09'] });
+    // any other setting stays add-if-missing
+    expect(mergeKv({ key: 'push.enabled', value: true }, { key: 'push.enabled', value: false })).toBeNull();
+    expect(mergeKv({ key: 'cc.rail', value: 'open' }, { key: 'cc.rail', value: 'shut' })).toBeNull();
+  });
+});
