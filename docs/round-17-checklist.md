@@ -237,8 +237,8 @@ only through your Google Drive.
 - **Now:** a small guard runs before the app. If a file of ours fails to load, or nothing is drawn after 12 seconds, it drops the cached
   copy (never your cases or settings) and loads the page again by itself. A second failure in a row shows a plain message with
   "try again" instead of a blank screen.
-- **By hand, on any device:** open **casecapture.pro/reset.html**. It drops the cached copy and opens the app. Cases stay.
-- **Test:** nothing to do unless a page is blank; then open /reset.html.
+- **By hand, on any device:** open **casecapture.pro/reset**. It drops the cached copy and opens the app. Cases stay.
+- **Test:** nothing to do unless a page is blank; then open casecapture.pro/reset.
 
 ## Waiting for you
 
