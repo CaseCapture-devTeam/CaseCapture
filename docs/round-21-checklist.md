@@ -80,3 +80,10 @@ yet, so the e-mails are written to the server log instead of being sent (the che
 
 - **What was wrong:** every look at Google Drive was re-asking for the same missing small pictures, 15 to 60 seconds each time. Now it asks rarely (after a miss: again in 10 minutes, then 1 hour, then every 12 hours) and in parallel, a few cases at a time and never longer than about 8 seconds.
 - **How to check:** Settings, Sync details: press Sync now three times. Each look should take a few seconds, and a step called "Thumbnails" shows only when small pictures were really being fetched.
+
+
+## Patient page photos: all selected, the same photo in two places, your order
+
+- **All photos start ticked:** open a case, Patient page. A new page has every photo of the case ticked (untick the ones the patient should not see; a face photo still asks for your patient's agreement). Tap a photo to tick or untick it. A page you already made keeps exactly the photos you chose.
+- **One grid, your order:** the ticked photos come first, numbered in the order your patient will see them. Hold a photo and drag it to a new place (on a phone: hold for a moment, then drag), or use the "..." under it: Move earlier / Move later. The words under a photo say where else your patient sees it: the problem you linked it to ("Caries · deep: 16") or the step ("Step: Scaling (after)"); nothing means it is only in the group of photos. To link a photo, use the camera on the problem (Diagnose) or on the step (Track), as before.
+- **Preview the page:** all the photos sit together at the top of "What we found" (there is no separate "Your situation" any more), and a linked photo also shows under its problem (in the tooth or group story) and under its step. Check it in English and Arabic, and on a phone.

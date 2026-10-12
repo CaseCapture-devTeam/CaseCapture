@@ -171,16 +171,22 @@ export async function buildPatientPage(c: CaseRecord, sp: Specialty, opts: Patie
 
   const size = (html: string) => new TextEncoder().encode(html).length + ENCRYPTION_OVERHEAD;
   const render = (content: BilingualContent, images: Record<string, string>) => renderPatientPage(content, images, { origin });
-  // Drop order when even the smallest pictures do not fit: the extra pictures first (last ticked first), then the "after" and the "before" of the first block,
-  // and the before / after pairs of the steps last. The diagnosis photos are "extra pictures" too, listed after the others so they go FIRST among them: a close-up
-  // of a finding goes before a picture the dentist put in the first block or on a step. A diagnosis photo that is also shown elsewhere is only another `<use>` of the
-  // same picture, so it has no entry of its own: it leaves the page with that other place.
-  const stepPics = base.en.stages.flatMap((s) => s.steps.flatMap((x) => x.photos ?? []));
-  const elsewhere = new Set([...base.en.photos, ...stepPics].map((p) => p.id));
-  const findingPics = findingPhotoIds(base.en).filter((id) => !elsewhere.has(id)).map((id) => ({ id, role: 'other' as const }));
-  const ranked = [...base.en.photos.map((p) => ({ ...p, onStep: false })), ...stepPics.map((p) => ({ ...p, onStep: true })), ...findingPics.map((p) => ({ ...p, onStep: false }))];
-  const rank = (p: { role: 'before' | 'after' | 'other'; onStep: boolean }) => (p.role === 'other' ? 0 : (p.onStep ? 3 : 1) + (p.role === 'before' ? 1 : 0));
-  const dropOrder = ranked.map((p, i) => ({ p, i })).sort((a, b) => rank(a.p) - rank(b.p) || b.i - a.i);
+  // Drop order when even the smallest pictures do not fit. Every ticked photo is in the general group, and one that is also under a step or a finding is only another `<use>` of the
+  // same picture, so each picture has ONE entry here and leaves every place at once. First the photos that are linked to nothing (last ticked first), then the ones linked to a
+  // finding only, then a photo taken during a step, then the "after" and the "before" of the general group, and the before / after pairs of the steps last.
+  const stepRole = new Map<string, 'before' | 'after' | 'other'>();
+  for (const s of base.en.stages) for (const x of s.steps) for (const p of x.photos ?? []) stepRole.set(p.id, p.role);
+  const findingIds = new Set(findingPhotoIds(base.en));
+  const rank = (p: { id: string; role: 'before' | 'after' | 'other' }): number => {
+    const onStep = stepRole.get(p.id);
+    if (onStep === 'before') return 5;
+    if (onStep === 'after') return 4;
+    if (onStep === 'other') return 1;
+    if (p.role === 'before') return 3;
+    if (p.role === 'after') return 2;
+    return findingIds.has(p.id) ? 1 : 0;
+  };
+  const dropOrder = base.en.photos.map((p, i) => ({ p, i })).sort((a, b) => rank(a.p) - rank(b.p) || b.i - a.i);
 
   let ids = pagePhotoIds(base.en);
   for (let level = 0; level < LEVELS.length; level++) {

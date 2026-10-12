@@ -5,14 +5,14 @@ import { addStepPhoto, cycleMark } from '@/features/cases/journey';
 import type { CaseRecord, PointPhotos } from '@/domain/types';
 import { loadWordingOf } from './build';
 import { patientPageContent, withPhotos, type ContentOptions, type PageContent } from './content';
-import { photoPlaces, placesOf, stageIsOpen } from './photoPlaces';
+import { stageIsOpen } from './stageOpen';
 import { renderPatientPage } from './template';
 import { copyOf } from './testKit';
 import type { PageWording } from './wording';
 
 /**
  * The ticked photos reach the patient where he can see them: a finding's photos beside its line in "What we found" (a row that opens the tooth's story), the photos of a
- * folded (finished) stage as a count and a strip on its closed line, and `photoPlaces` tells the dentist's dialog where each photo shows.
+ * folded (finished) stage as a count and a strip on its closed line.
  */
 
 let wording: PageWording | null = null;
@@ -249,36 +249,5 @@ describe('B · a folded stage shows its photos on the closed line', () => {
     const bare = render(withPhotos(c, new Set(['s4'])));
     expect(summaries(bare, 'en')[0]).toContain('<span class="cnt">2 steps</span>');
     expect(summaries(bare, 'en')[0]).not.toContain('class="ths"');
-  });
-});
-
-describe('photoPlaces: where each ticked photo shows on the page (what the dentist\'s dialog tells him)', () => {
-  it('a step photo of a finished stage is on a folded step, one of the current stage on an open one', () => {
-    const places = photoPlaces(make(ortho()));
-    expect(places.get('s1')).toEqual([{ kind: 'step', stageId: 'p:0', stepKey: expect.any(String), step: expect.any(String), folded: true }]);
-    expect(places.get('s4')).toEqual([expect.objectContaining({ kind: 'step', stageId: 'p:1', folded: false })]);
-  });
-
-  it('a photo of a finding that sits in a tooth\'s story is a tooth place with the finding\'s words', () => {
-    const p = make(ortho(true));
-    const places = photoPlaces(p);
-    const line = p.teeth!.items[0]!.found[0]!.text;
-    expect(places.get('f1')).toEqual([{ kind: 'tooth', fdi: '47', label: '47', line }]);
-    expect(placesOf(places, ['f1', 'f2', 'f3'])).toHaveLength(1);
-    expect(placesOf(places, ['s1', 's2', 's3'])).toHaveLength(2);
-  });
-
-  it('a photo of a finding with no story to sit in is a general "What we found" place; a photo with no place at all is not in the map', () => {
-    const c = ortho(true);
-    c.widgets = { teeth: findingsChart({ '47': ['caries.deep'] }) };
-    const p = make(c);
-    expect(p.teeth?.items.find((t) => t.fdi === '47')).toBeUndefined();
-    expect(photoPlaces(p).get('f1')).toEqual([{ kind: 'found' }]);
-    expect(photoPlaces(p).has('nothing')).toBe(false);
-    expect(photoPlaces(make(c, { photoIds: [] })).size).toBe(0);
-  });
-
-  it('a photo with no step and no finding shows in "Your situation"', () => {
-    expect(photoPlaces(make(ortho())).get('g1')).toEqual([{ kind: 'situation' }]);
   });
 });

@@ -9,7 +9,6 @@ import type { Specialty } from '@/features/specialties/catalog';
 import { useEditor, useSettings } from '@/app/stores';
 import { Button, Input, Segmented, Switch, Textarea, cx } from '@/ui/primitives';
 import { Dialog, confirmDialog, toast } from '@/ui/overlays';
-import { thumbUrl } from '@/features/photos/thumbUrl';
 import { useLeadRoster } from '@/features/team/useLeadRoster';
 import { OpenWithPassword } from '@/features/team/OpenWithPassword';
 import { PicturesUnreadableError } from '@/features/photos/health/guard';
@@ -19,12 +18,9 @@ import { fullPhotosMessage } from '@/features/drive/photosMessage';
 import { blobToDataUrl } from '@/features/photos/service';
 import { hasWebCrypto } from '@/features/share/crypto';
 import { changeNextVisit } from '@/features/cases/editor/journeyActions';
-import { deriveJourney } from '@/features/cases/journey';
-import { diagnosisPoints } from '@/features/cases/diagnosisPoints';
 import { useNumberingPreference } from '@/features/specialties/widgets/ToothChart';
 import { storedSystem } from '@/features/specialties/widgets/teeth/model';
 import { toothText } from '@/features/specialties/widgets/teeth/numbering';
-import { treeFor } from '@/features/specialties/widgets/teeth/options.store';
 import { useQuota } from '@/features/sync/useQuota';
 import { OutOfCasesCard } from '@/features/cases/editor/ExportCharge';
 import { PatientPageError, listPatientPages } from './api';
@@ -34,10 +30,10 @@ import { PatientPageTooLargeError, contentFor } from './build';
 import { NO_SAY, SAY_MAX, cleanSay, firstNameOf, mapContents, pagePhotoIds, withoutOrphanToothSay, withoutTeeth, type BilingualContent, type PageLang, type PageLine, type PageSay } from './content';
 import { usePageBrand, usePatientPageStale, useWording } from './hooks';
 import { isLive, parsePatientLink, saysOf } from './model';
-import { defaultPhotoIds, hasFacePhoto, homePhotoIds, pairOf, selectablePhotos } from './photos';
+import { defaultPhotoIds, hasFacePhoto, selectablePhotos } from './photos';
+import { PhotoPicker } from './PhotoPicker';
+import { photoLinks } from './photoLinks';
 import { PatientLinkCard } from './PatientLinkCard';
-import { pageWords } from './pageWords';
-import { photoPlaces, placesOf } from './photoPlaces';
 import { renderPatientPage } from './template';
 import { PatientPageChargeError, adoptKnownPage, createOrUpdate, loadPagePhotos, stop } from './service';
 
@@ -231,41 +227,24 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
   }, []);
 
   const offered = useMemo(() => selectablePhotos(c, photos), [c, photos]);
-  const pair = useMemo(() => pairOf(c, sp, offered), [c, sp, offered]);
-  // The photos the dentist put on steps are listed under their step ("By step"); the others stay in the first list.
-  const byStep = useMemo(() => {
-    const view = deriveJourney(c, sp, { untitled: (n) => t('journey.untitled', { n }), photoIds: new Set(offered.map((p) => p.id)) });
-    const rec = new Map(offered.map((p) => [p.id, p]));
-    return view.stages.flatMap((st) =>
-      st.steps
-        .filter((x) => x.photos.length > 0)
-        .map((x) => ({ key: `${st.id}|${x.key}`, title: `${st.title} › ${x.text}`, photos: x.photos.flatMap((ph) => (rec.has(ph.id) ? [{ rec: rec.get(ph.id)!, role: ph.role }] : [])) })),
-    );
-  }, [c, sp, offered, t]);
-  const onSteps = useMemo(() => new Set(byStep.flatMap((g) => g.photos.map((x) => x.rec.id))), [byStep]);
-  // The photos the dentist linked to a finding of the diagnosis ("Caries · deep: 47") and that have no other place in the list: they are listed under their finding ("By finding").
-  // None is ticked at first; the page shows a ticked one in the story of its finding. The cover and the before / after pair stay in the first list.
+  // Where else the patient sees each photo (besides the general group, which holds every ticked photo): the step it is on, the problem it is linked to. The words under each tile.
   const [numbering] = useNumberingPreference();
   const system = storedSystem(c.widgets?.teeth) ?? numbering;
-  const byFinding = useMemo(() => {
-    if (!c.pointPhotos) return [];
-    const rec = new Map(offered.map((p) => [p.id, p]));
-    const home = homePhotoIds(c, sp, photos);
-    const seen = new Set<string>();
-    const out: Array<{ key: string; title: string; photos: Array<{ rec: PhotoRecord; tooth?: string }> }> = [];
-    for (const point of diagnosisPoints(c, sp, treeFor(c), undefined, { photoIds: new Set(rec.keys()) })) {
-      const list = point.photos.flatMap((x) => {
-        if (seen.has(x.id) || onSteps.has(x.id) || home.has(x.id) || !rec.has(x.id)) return [];
-        seen.add(x.id);
-        // The tooth a photo was taken for is said when the finding's own words do not already name that one tooth.
-        return [{ rec: rec.get(x.id)!, ...(x.t && !(point.teeth.length === 1 && point.teeth[0] === x.t) ? { tooth: x.t } : {}) }];
-      });
-      if (list.length) out.push({ key: point.key, title: point.text, photos: list });
+  const labels = useMemo(() => {
+    const links = photoLinks(c, sp, new Set(offered.map((p) => p.id)), (n) => t('journey.untitled', { n }));
+    const out = new Map<string, string>();
+    for (const [id, list] of links) {
+      const words = list.map((l) =>
+        l.kind === 'step'
+          ? t('patientPage.photos.step', { step: l.step, role: t(`patientPage.photos.${l.role}`) })
+          : // the problem's own words already list its teeth: the photo's tooth is added only when they do not name it
+            [l.text, l.tooth && !new RegExp(`(^|\D)${toothText(l.tooth, system)}(\D|$)`).test(l.text) ? toothText(l.tooth, system) : ''].filter(Boolean).join(' · '),
+      );
+      out.set(id, [...new Set(words)].join(' · '));
     }
     return out;
-  }, [c, sp, photos, offered, onSteps]);
-  const onFindings = useMemo(() => new Set(byFinding.flatMap((g) => g.photos.map((x) => x.rec.id))), [byFinding]);
-  const coverId = useMemo(() => (c.heroId && offered.some((p) => p.id === c.heroId) ? c.heroId : offered.find((p) => p.cover)?.id ?? null), [c.heroId, offered]);
+  }, [c, sp, offered, system, t]);
+  const faceIds = useMemo(() => new Set(offered.filter((p) => hasFacePhoto([p.id], sp, photos)).map((p) => p.id)), [offered, sp, photos]);
 
   // Every time the dialog opens: start from the page's own settings, or from the suggestions for a new page.
   useEffect(() => {
@@ -356,15 +335,8 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
   const specialistsAvailable = !!full?.en.stages.some((s) => !!s.owner);
   // …and the team switch only when the shared case has a colleague.
   const teamAvailable = !!full?.en.team?.length;
-  // Where each photo WOULD show on the page, whichever are ticked: read from the page's own content with every photo ticked (the rules of placement are the ones that build the page;
-  // they never depend on which other photos are ticked), with the mouth map switched as the dentist has it. The page's own words it quotes (its section names, a step) are in the
-  // language of this dialog, so the sentence reads in one language.
+  // The page's own words that the dialog quotes (a section name, the caption of the link card) are in the language of this dialog, so the sentence reads in one language.
   const noteLang: PageLang = i18n.language.startsWith('ar') ? 'ar' : 'en';
-  const places = useMemo(() => {
-    if (word.status !== 'ready') return null;
-    const built = contentFor(c, sp, word.wording, { photoIds: offered.map((p) => p.id), showName: false, say, ...(teethAvailable && !showTeeth ? { teeth: false as const } : {}) }, photos, brand);
-    return photoPlaces(built[noteLang]);
-  }, [word.status, word.wording, c, sp, offered, say, teethAvailable, showTeeth, photos, brand, noteLang]);
   const content: BilingualContent | null = useMemo(() => {
     if (!full) return full;
     return mapContents(full, (x) => {
@@ -420,9 +392,11 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
 
   /* ------------------------------ doing things ------------------------------ */
 
-  const togglePhoto = (id: string) => {
-    setPhotoIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
-    setConsent(false);
+  // The ticked photos in the order the patient sees them. A change of what is on the page asks the dentist's agreement for a face photo again.
+  const choosePhotos = (ids: string[]) => {
+    const same = photoIds.length === ids.length && [...photoIds].sort().join() === [...ids].sort().join();
+    setPhotoIds(ids);
+    if (!same) setConsent(false);
   };
 
   // An edit belongs to the language being reviewed: a line reworded in Arabic stays as it was in English.
@@ -710,64 +684,6 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
     </section>
   );
 
-  /** A short line saying where the photos of one group will show on the page (it follows the placement rules of the page, see `photoPlaces`). Nothing until the page's words are loaded. */
-  const whereNote = (ids: readonly string[], testId: string) => {
-    if (!places) return null;
-    const words = pageWords(noteLang);
-    const list = placesOf(places, ids);
-    const sentences: string[] = [];
-    const wheres: string[] = [];
-    for (const p of list) {
-      if (p.kind === 'situation') sentences.push(t('patientPage.photos.where.situation', { section: words.situation }));
-      else if (p.kind === 'step') sentences.push(t(p.folded ? 'patientPage.photos.where.stepFolded' : 'patientPage.photos.where.step', { step: p.step }));
-      else if (p.kind === 'found') sentences.push(t('patientPage.photos.where.found', { section: words.found }));
-      else wheres.push(p.kind === 'tooth' ? t('patientPage.photos.tooth', { n: p.label }) : `“${p.name}”`);
-    }
-    if (wheres.length) sentences.push(t('patientPage.photos.where.finding', { section: words.found, where: new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(wheres) }));
-    if (!sentences.length) return null;
-    return (
-      <p className="mt-1.5 text-[12.5px] leading-snug text-ink-3" data-testid={testId}>
-        {sentences.join(' ')}
-      </p>
-    );
-  };
-
-  /** One photo of the list: a tap ticks it. `role` is what the photo shows on its step, when it is on one. */
-  const photoTile = (p: PhotoRecord, i: number, role?: 'before' | 'during' | 'after', tooth?: string) => {
-    const on = photoIds.includes(p.id);
-    const tags = [
-      p.id === coverId && t('patientPage.photos.cover'),
-      (p.id === pair.before || role === 'before') && t('patientPage.photos.before'),
-      (p.id === pair.after || role === 'after') && t('patientPage.photos.after'),
-      role === 'during' && t('patientPage.photos.during'),
-      tooth && t('patientPage.photos.tooth', { n: toothText(tooth, system) }),
-    ].filter(Boolean) as string[];
-    const face = hasFacePhoto([p.id], sp, photos);
-    return (
-      <li key={p.id}>
-        <button
-          type="button"
-          aria-pressed={on}
-          aria-label={[t('patientPage.photos.pick', { n: i + 1 }), ...tags, face ? t('patientPage.photos.face') : ''].filter(Boolean).join(', ')}
-          onClick={() => togglePhoto(p.id)}
-          data-photo-id={p.id}
-          className={cx(
-            'relative block aspect-square min-h-11 w-full overflow-hidden rounded-xl border-2 bg-surface-2 focus-visible:ring-[3px] focus-visible:ring-accent/30',
-            on ? 'border-accent' : 'border-line',
-          )}
-        >
-          <img data-patient-photo src={thumbUrl(p)} alt="" className={cx('size-full object-cover', !on && 'opacity-60')} />
-          {on && (
-            <span className="absolute end-1 top-1 grid size-6 place-items-center rounded-full bg-accent text-on-accent shadow-sm">
-              <Check className="size-3.5" aria-hidden />
-            </span>
-          )}
-          {tags.length > 0 && <span className="absolute inset-x-0 bottom-0 truncate bg-surface/90 px-1 py-0.5 text-center text-[11px] font-semibold text-ink-2">{tags.join(' · ')}</span>}
-        </button>
-      </li>
-    );
-  };
-
   const photoPicker = (
     <section className="flex flex-col gap-2" aria-labelledby="pp-photos-title">
       <div>
@@ -776,65 +692,11 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
         </h3>
         <p className="text-[12.5px] leading-snug text-ink-3">{t('patientPage.photos.hint')}</p>
       </div>
-      {offered.length === 0 ? (
-        <p className="text-[13.5px] text-ink-3">{t('patientPage.photos.none')}</p>
-      ) : (
-        <>
-          {offered.some((p) => !onSteps.has(p.id) && !onFindings.has(p.id)) && (
-            <div>
-              <ul className="grid grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-2" data-testid="pp-photos">
-                {offered.map((p, i) => (onSteps.has(p.id) || onFindings.has(p.id) ? null : photoTile(p, i)))}
-              </ul>
-              {whereNote(
-                offered.filter((p) => !onSteps.has(p.id) && !onFindings.has(p.id)).map((p) => p.id),
-                'pp-where-first',
-              )}
-            </div>
-          )}
-          {byStep.length > 0 && (
-            <div className="mt-1 flex flex-col gap-3" data-testid="pp-photos-by-step">
-              <div>
-                <h4 className="text-[14px] font-bold text-ink">{t('patientPage.photos.byStep')}</h4>
-                <p className="text-[12.5px] leading-snug text-ink-3">{t('patientPage.photos.byStepHint')}</p>
-              </div>
-              {byStep.map((g) => (
-                <div key={g.key} data-step-group={g.key}>
-                  <h5 className="mb-1.5 truncate text-[13px] font-semibold text-ink-2" dir="auto" title={g.title}>
-                    {g.title}
-                  </h5>
-                  <ul className="grid grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-2">{g.photos.map((x) => photoTile(x.rec, offered.indexOf(x.rec), x.role))}</ul>
-                  {whereNote(
-                    g.photos.map((x) => x.rec.id),
-                    'pp-where',
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-          {byFinding.length > 0 && (
-            <div className="mt-1 flex flex-col gap-3" data-testid="pp-photos-by-finding">
-              <div>
-                <h4 className="text-[14px] font-bold text-ink">{t('patientPage.photos.byFinding')}</h4>
-                <p className="text-[12.5px] leading-snug text-ink-3">{t('patientPage.photos.byFindingHint')}</p>
-              </div>
-              {byFinding.map((g) => (
-                <div key={g.key} data-finding-group={g.key}>
-                  <h5 className="mb-1.5 truncate text-[13px] font-semibold text-ink-2" dir="auto" title={g.title}>
-                    {g.title}
-                  </h5>
-                  <ul className="grid grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-2">{g.photos.map((x) => photoTile(x.rec, offered.indexOf(x.rec), undefined, x.tooth))}</ul>
-                  {whereNote(
-                    g.photos.map((x) => x.rec.id),
-                    'pp-where',
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-          <p className="text-[12.5px] font-semibold text-ink-2" aria-live="polite" data-testid="pp-photo-count">
-            {t('patientPage.photos.selected', { count: photoIds.length })}
-          </p>
-        </>
+      <PhotoPicker photos={offered} ids={photoIds} labels={labels} faceIds={faceIds} onChange={choosePhotos} />
+      {offered.length > 0 && (
+        <p className="text-[12.5px] font-semibold text-ink-2" aria-live="polite" data-testid="pp-photo-count">
+          {t('patientPage.photos.selected', { count: photoIds.length })}
+        </p>
       )}
     </section>
   );

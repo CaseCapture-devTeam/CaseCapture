@@ -108,7 +108,7 @@ beforeEach(async () => {
   useSession.setState({ online: true, licence: null, applyLicence: vi.fn(async () => undefined) } as never);
   useSettings.setState({ ...DEFAULT_SETTINGS, loaded: true, clinic: 'Smile Clinic', doctor: 'Hassan', clinicWhatsApp: '+201001234567' });
 
-  // An orthodontic case with problems, a plan, steps and five photos: a cover, a before (face), an after, and two others.
+  // An orthodontic case with problems, a plan, steps and five photos: a cover, a before, an after, and two others.
   const f = fixtureCase('ortho', { photoCount: 5 });
   c = f.c;
   c.patient.name = 'Mona Hassan Ali';
@@ -118,7 +118,7 @@ beforeEach(async () => {
   const cats = photoCategoriesFor(f.sp);
   const cat = (kind: string) => cats.find((x) => x.kind === kind)!.id;
   photos = f.photos;
-  photos[0]!.category = cat('face');
+  photos[0]!.category = cat('intra'); // not a face photo: a new page ticks every photo, and a face photo asks for the patient's agreement first (the face tests make it one)
   photos[1]!.category = cat('intra');
   photos[1]!.cover = true;
   photos[2]!.category = cat('final');

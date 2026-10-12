@@ -61,13 +61,13 @@ function tooth47(): CaseRecord {
 }
 
 describe('diagnosis photos in the story of a tooth', () => {
-  it('a ticked photo of a point about exactly one tooth sits in that tooth\'s panel, and not in "Your situation"', () => {
+  it('a ticked photo of a point about exactly one tooth sits in that tooth\'s panel, and is also in the general group of photos', () => {
     const c = tooth47();
     c.pointPhotos = links({ 'i:teeth|caries.deep': [{ id: 'p1' }, { id: 'p2' }] });
     const content = make(c, { photoIds: ['p1'] });
     expect(content.teeth!.items.map((t) => t.fdi)).toEqual(['47']);
     expect(content.teeth!.items[0]!.foundPhotos).toEqual([{ id: 'p1', role: 'other', line: 'tooth:47:f:caries.deep' }]);
-    expect(content.photos).toEqual([]);
+    expect(ids(content.photos)).toEqual(['p1']);
     expect(content.foundPhotos).toBeUndefined();
     expect(pagePhotoIds(content)).toEqual(['p1']);
     expect(findingPhotoIds(content)).toEqual(['p1']);
@@ -89,7 +89,8 @@ describe('diagnosis photos in the story of a tooth', () => {
     const content = make(c, { photoIds: ['p1', 'p2'] });
     expect(ids(content.teeth!.items.find((t) => t.fdi === '47')!.foundPhotos)).toEqual(['p1']);
     expect(ids(content.foundPhotos)).toEqual(['p2']);
-    expect(content.photos).toEqual([]);
+    // every ticked photo is in the general group as well, in the order they were ticked
+    expect(ids(content.photos)).toEqual(['p1', 'p2']);
   });
 
   it('a photo is placed on the tooth once, however many points it is on', () => {
@@ -111,18 +112,18 @@ describe('diagnosis photos in the story of a tooth', () => {
     const t = content.teeth!.items[0]!;
     expect(ids(t.photos)).toEqual(['p1']);
     expect(ids(t.foundPhotos)).toEqual(['p2']);
-    // the step photo stays under its step; the finding photo is not in "Your situation"
-    expect(content.photos).toEqual([]);
+    // the step photo stays under its step and in the general group; so does the finding photo
+    expect(ids(content.photos)).toEqual(['p1', 'p2']);
     expect(pagePhotoIds(content).sort()).toEqual(['p1', 'p2']);
   });
 
-  it('a cover or before / after photo keeps its place in "Your situation" and is not placed in the story of its finding', () => {
+  it('a cover photo linked to a finding is in the general group AND in the story of its finding', () => {
     const c = tooth47();
     c.heroId = 'p1';
     c.pointPhotos = links({ 'i:teeth|caries.deep': [{ id: 'p1' }] });
     const content = make(c, { photoIds: ['p1'], photos: [{ ...meta('p1', 0), cover: true }, ...PHOTOS.slice(1)] });
     expect(ids(content.photos)).toEqual(['p1']);
-    expect(content.teeth!.items[0]!.foundPhotos).toBeUndefined();
+    expect(content.teeth!.items[0]!.foundPhotos).toEqual([{ id: 'p1', role: 'other', line: 'tooth:47:f:caries.deep' }]);
     expect(content.foundPhotos).toBeUndefined();
     expect(pagePhotoIds(content)).toEqual(['p1']);
   });
@@ -148,7 +149,8 @@ describe('diagnosis photos in the story of a tooth', () => {
     const content = make(c, { photoIds: ['p1'] });
     expect(content.teeth).toBeUndefined();
     expect(content.foundPhotos).toEqual([{ id: 'p1', role: 'other', caption: 'Lower left first molar' }]);
-    expect(content.photos).toEqual([]);
+    // the general group holds it with the same words
+    expect(content.photos).toEqual([{ id: 'p1', role: 'other', caption: 'Lower left first molar' }]);
   });
 
   it('with the mouth map switched off every diagnosis photo is in the general "What we found"', () => {
@@ -177,7 +179,7 @@ describe('diagnosis photos of a group of teeth', () => {
     expect(content.teeth!.groups!.map((g) => g.id)).toEqual(['upper']);
     expect(ids(content.teeth!.groups![0]!.foundPhotos)).toEqual(['p1']);
     expect(content.foundPhotos).toBeUndefined();
-    expect(content.photos).toEqual([]);
+    expect(ids(content.photos)).toEqual(['p1']);
   });
 
   it('a full-mouth point without a panel for its group goes to the general section', () => {
@@ -220,7 +222,8 @@ describe('diagnosis photos of a typed finding and of scattered teeth', () => {
     expect(ids(content.foundPhotos)).toEqual(['p2', 'p1']);
     expect(first!.caption).toBe(content.found.find((l) => l.key.includes('breather'))!.text);
     expect(second!.caption).toBe(content.found.find((l) => l.key.includes('recession'))!.text);
-    expect(content.photos).toEqual([]);
+    // the general group lists them in the order they were ticked, with the same words
+    expect(content.photos.map((p) => [p.id, p.caption])).toEqual([['p1', second!.caption], ['p2', first!.caption]]);
   });
 
   it('a typed finding that the page does not print has its photo with no words at all', () => {

@@ -6,7 +6,7 @@ import type { CaseRecord } from '@/domain/types';
 import { loadWordingOf } from './build';
 import { pagePhotoIds, patientPageContent, withPhotos, type ContentOptions, type PageContent } from './content';
 import { both, copyOf, hashOne } from './testKit';
-import { defaultPhotoIds, stepPairIds } from './photos';
+import { defaultPhotoIds, stepPairIds, suggestedPhotoIds } from './photos';
 import { pageWords } from './pageWords';
 import { renderPatientPage } from './template';
 import type { PageWording } from './wording';
@@ -62,19 +62,20 @@ function content(c: CaseRecord, over: Partial<ContentOptions> = {}): PageContent
 const stepsOf = (p: PageContent) => p.stages.flatMap((s) => s.steps);
 
 describe('the content: photos under steps', () => {
-  it('puts the ticked photos of a step under the step, with their role (during is "other"), and not in the first block', () => {
+  it('puts the ticked photos of a step under the step, with their role (during is "other"), and the general group holds them too', () => {
     const p = content(ortho());
     const [first, second] = stepsOf(p);
     expect(first!.photos).toEqual([{ id: 's1', role: 'before' }, { id: 's2', role: 'other' }, { id: 's3', role: 'after' }]);
     expect(second!.photos).toEqual([{ id: 's4', role: 'other' }]);
-    expect(p.photos.map((x) => x.id)).toEqual(['o', 'b', 'a']);
+    expect(p.photos.map((x) => x.id)).toEqual(['o', 'b', 'a', 's1', 's2', 's3', 's4']);
     expect(pagePhotoIds(p)).toEqual(['o', 'b', 'a', 's1', 's2', 's3', 's4']);
   });
 
-  it('shows only what is ticked: an unticked step photo is neither under its step nor in the first block', () => {
+  it('shows only what is ticked: an unticked step photo is neither under its step nor in the general group', () => {
     const p = content(ortho(), { photoIds: ['o', 's1', 's3'] });
     expect(stepsOf(p)[0]!.photos!.map((x) => x.id)).toEqual(['s1', 's3']);
     expect(stepsOf(p)[1]!.photos).toBeUndefined();
+    expect(p.photos.map((x) => x.id)).toEqual(['o', 's1', 's3']);
     expect(pagePhotoIds(p)).toEqual(['o', 's1', 's3']);
   });
 
@@ -125,13 +126,16 @@ function fixtureWithoutLinks(): CaseRecord {
 
 describe('the default ticks of a new page', () => {
   const sp = getSpecialty('ortho');
-  it('the cover, the pair, and the before / after photos of the steps; never one taken during a step', () => {
+  it('every photo of the case, the ones taken during a step too', () => {
+    expect(defaultPhotoIds(ortho(), sp, PHOTOS)).toEqual(PHOTOS.map((p) => p.id));
+  });
+  it('the short list (for a limit): the cover, the pair, and the before / after photos of the steps; never one taken during a step', () => {
     const c = ortho();
     expect(stepPairIds(c, PHOTOS)).toEqual(['s1', 's3']);
-    expect(defaultPhotoIds(c, sp, PHOTOS)).toEqual(['o', 'b', 'a', 's1', 's3']);
+    expect(suggestedPhotoIds(c, sp, PHOTOS)).toEqual(['o', 'b', 'a', 's1', 's3']);
   });
-  it('is what it was for a case with no photo on a step, and ignores a photo that is gone', () => {
-    expect(defaultPhotoIds(fixtureWithoutLinks(), sp, PHOTOS)).toEqual(['o', 'b', 'a']);
+  it('the short list is the cover and the pair for a case with no photo on a step, and ignores a photo that is gone', () => {
+    expect(suggestedPhotoIds(fixtureWithoutLinks(), sp, PHOTOS)).toEqual(['o', 'b', 'a']);
     expect(stepPairIds(ortho(), PHOTOS.filter((x) => x.id !== 's1'))).toEqual(['s3']);
   });
 });
@@ -161,11 +165,11 @@ describe('the template: photos under steps', () => {
   it('is plain HTML and CSS: no script, no event handler, nothing loaded from anywhere, one picture per photo (in each copy)', () => {
     const html = whole();
     expect(html).not.toMatch(/<script|\son[a-z]+=|<link|<iframe|url\(|@import/i);
-    // 3 in the first block (cover, before, after... the pair and the cover) + 4 on steps, each written once and shown once per copy
+    // 7 photos, each written once as a symbol; each is shown in the general group, and the 4 that sit on steps are shown again under their step (another `<use>`, no extra bytes)
     const n = pagePhotoIds(content(ortho())).length;
     expect((html.match(/<symbol id="ph\d+"/g) ?? []).length).toBe(n);
     expect((html.match(/<img /g) ?? []).length).toBe(0);
-    for (const lang of ['en', 'ar'] as const) expect((copyOf(html, lang).match(/<use /g) ?? []).length).toBe(n);
+    for (const lang of ['en', 'ar'] as const) expect((copyOf(html, lang).match(/<use /g) ?? []).length).toBe(n + 4);
     expect(html).toContain('prefers-color-scheme:dark');
   });
 
