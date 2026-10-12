@@ -429,7 +429,7 @@ function randomCase(r: () => number, updatedAt: number): CaseRecord {
     }
   }
   const added = r() < 0.5 ? [{ id: `x:${r() < 0.5 ? 'one' : 'two'}`, specialty: 'ortho', title: 'T', steps: chips(...pick(0.3)) }] : undefined;
-  const journey: CaseJourney = { v: 1, ...(Object.keys(marks).length ? { marks } : {}), ...(Object.keys(cleared).length ? { cleared } : {}), ...(added ? { added } : {}), ...(r() < 0.5 ? { photos: { 'p:0|s1': [{ id: `ph${Math.floor(r() * 4)}`, r: 'b' as const }] } } : {}) };
+  const journey: CaseJourney = { v: 1, ...(Object.keys(marks).length ? { marks } : {}), ...(Object.keys(cleared).length ? { cleared } : {}), ...(added ? { added } : {}), ...(r() < 0.5 && texts(steps['0']).includes('s1') ? { photos: { 'p:0|s1': [{ id: `ph${Math.floor(r() * 4)}`, r: 'b' as const }] } } : {}) };
   return make({
     updatedAt,
     steps,
@@ -468,11 +468,12 @@ describe('property: merge(a, b) and merge(b, a) agree on the actions', () => {
       const ba = mergeCaseFields(b, a);
       const x = actions(ab);
       const y = actions(ba);
-      // The dated ticks must agree; photo links agree on which steps carry one, the photo chosen for a step can differ when both have the step.
+      // The dated ticks must agree; photo links agree on which steps carry one (the photo chosen for a step is the winner's when both have the step).
       expect(x.marks, `marks, pair ${i}`).toEqual(y.marks);
       expect(x.cleared, `cleared, pair ${i}`).toEqual(y.cleared);
       expect(x.steps, `steps, pair ${i}`).toEqual(y.steps);
       expect(x.added, `added, pair ${i}`).toEqual(y.added);
+      expect(x.photoLinks, `steps that carry photos, pair ${i}`).toEqual(y.photoLinks);
       expect(x.findings, `findings, pair ${i}`).toEqual(y.findings);
       expect(x.exportedAt, `exportedAt, pair ${i}`).toEqual(y.exportedAt);
       expect(x.patientPage, `link, pair ${i}`).toEqual(y.patientPage);
