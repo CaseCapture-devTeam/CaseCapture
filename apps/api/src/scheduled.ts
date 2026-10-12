@@ -4,6 +4,7 @@ import { runWeeklyDigest, type DigestDeps } from './services/insightsDigest.js';
 import type { FileStorage } from './services/files.js';
 import { TEAM_TRASH_DRAIN_CRON, drainTeamTrash, purgeExpiredTeamCases } from './services/teamCases.js';
 import { pruneTeamNetwork } from './services/teamNetwork.js';
+import { writeUsageStorage } from './services/usageStorage.js';
 
 /**
  * What a firing needs: the digest's dependencies, and (when given) the file store so team-case files that are no longer needed can be removed. The daily pass also
@@ -83,5 +84,12 @@ async function runDaily(getDeps: () => ScheduledDeps, now: number, d1Calls?: () 
     console.log(`[expiry] written=${result.written} pushes=${result.pushRows}${d1Calls ? ` d1calls=${d1Calls()}` : ''}`);
   } catch (error) {
     console.error('[expiry] the plan-ending notices failed:', error instanceof Error ? error.name : 'unknown error');
+  }
+  // The usage meter's daily snapshot of what each dentist holds (bytes only), in its OWN try/catch: a failure here never touches the notices above, and the next daily firing writes it again.
+  try {
+    const result = await writeUsageStorage(getDeps().db, now);
+    console.log(`[usage] storage dentists=${result.dentists} written=${result.written}${d1Calls ? ` d1calls=${d1Calls()}` : ''}`);
+  } catch (error) {
+    console.error('[usage] the storage snapshot failed:', error instanceof Error ? error.name : 'unknown error');
   }
 }
