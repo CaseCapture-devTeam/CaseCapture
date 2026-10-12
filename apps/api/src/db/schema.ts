@@ -1054,10 +1054,19 @@ export const shareLinks = sqliteTable(
     revokedAt: tsOptional('revoked_at'),
     openCount: integer('open_count').notNull().default(0),
     lastOpenedAt: tsOptional('last_opened_at'),
+    /** The case this link was made for: the case's anonymous sync id (a random UUID, lower-cased). Tells nothing about the patient; null for links made before 0035. */
+    caseRef: text('case_ref'),
+    /** The link key locked for the dentist's ACCOUNT (an RSA-OAEP box, base64url). The server stores it as it comes and can never open it. */
+    keyBox: text('key_box'),
+    /** What the dentist chose: 'highlights' or 'full'. */
+    scope: text('scope'),
+    /** 1 = the patient's name is left off the page. */
+    hidePatient: integer('hide_patient'),
   },
   (table) => [
     uniqueIndex('share_links_storage_key_unique').on(table.storageKey),
     index('share_links_user_created_idx').on(table.userId, table.createdAt),
+    index('share_links_user_case_idx').on(table.userId, table.caseRef),
     check('share_links_size_check', sql`${table.size} > 0`),
   ],
 );

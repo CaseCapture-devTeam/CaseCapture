@@ -70,6 +70,23 @@ describe('what the share endpoints cost, in Cloudflare D1 calls', () => {
     expect(await calls(() => open(ctx, share.id, '198.51.100.1'))).toEqual({ calls: 2, status: 404 });
   });
 
+  it('a create that knows its case and replaces the others is still 1 call; the case look-up is 1 call', async () => {
+    const REF = '7d0f0c1e-5b7a-4b3e-9a55-0a1b2c3d4e5f';
+    const BOX = 'Qm94'.repeat(85) + 'AB';
+    const ctx = await createTestContext({ simpleCatalogue: true, d1Meter: meter });
+    const u = await makeUser(ctx);
+    const headers = { Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/octet-stream', 'x-share-case': REF, 'x-share-key-box': BOX, 'x-share-scope': 'full', 'x-share-hide-patient': '1' };
+    expect(await calls(() => ctx.app.request('/v1/share', { method: 'POST', headers, body: bytes }))).toEqual({ calls: 1, status: 201 });
+    expect(await calls(() => ctx.app.request('/v1/share', { method: 'POST', headers: { ...headers, 'x-share-replace': '1' }, body: bytes }))).toEqual({ calls: 1, status: 201 });
+    expect(await calls(() => ctx.app.request(`/v1/share/case/${REF}`, { headers: { Authorization: `Bearer ${u.token}` } }))).toEqual({ calls: 1, status: 200 });
+    expect(await calls(() => ctx.app.request('/v1/share/case/not-a-uuid', { headers: { Authorization: `Bearer ${u.token}` } }))).toEqual({ calls: 0, status: 200 });
+    // Refused for a limit: the batch (with its replace) is rolled back as a whole, then one read says which limit.
+    for (let i = 0; i < 4; i++) await ctx.app.request('/v1/share', { method: 'POST', headers: { ...headers, 'x-share-case': '1b2c3d4e-5f60-4a71-8b92-a3b4c5d6e7f8' }, body: bytes });
+    expect(await calls(() => ctx.app.request('/v1/share', { method: 'POST', headers: { ...headers, 'x-share-case': '1b2c3d4e-5f60-4a71-8b92-a3b4c5d6e7f8' }, body: bytes }))).toEqual({ calls: 2, status: 429 });
+    const kept = await json(await ctx.app.request(`/v1/share/case/${REF}`, { headers: { Authorization: `Bearer ${u.token}` } }));
+    expect(kept.shares).toHaveLength(1);
+  });
+
   it('revoke is 1 call', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true, d1Meter: meter });
     const u = await makeUser(ctx);

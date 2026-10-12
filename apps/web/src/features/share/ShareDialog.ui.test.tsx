@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   build: vi.fn(),
   createShare: vi.fn(),
   listShares: vi.fn(),
+  listSharesForCase: vi.fn(),
   revokeShare: vi.fn(),
   hasWebCrypto: vi.fn(() => true),
   generateKey: vi.fn(),
@@ -32,6 +33,7 @@ vi.mock('./api', async (orig) => ({
   ...(await orig<typeof import('./api')>()),
   createShare: mocks.createShare,
   listShares: mocks.listShares,
+  listSharesForCase: mocks.listSharesForCase,
   revokeShare: mocks.revokeShare,
 }));
 vi.mock('./store', async (orig) => {
@@ -60,7 +62,7 @@ const NEW_ID = 'NEWIDNEWIDNEWID1';
 const OLD_ID = 'OLDIDOLDIDOLDID1';
 const DAY = 86_400_000;
 
-const dto = (id: string, over: Partial<ShareDto> = {}): ShareDto => ({ id, createdAt: Date.now() - 1000, firstOpenedAt: null, diesAt: Date.now() + 7 * DAY, size: 1000, openCount: 0, lastOpenedAt: null, ...over });
+const dto = (id: string, over: Partial<ShareDto> = {}): ShareDto => ({ id, createdAt: Date.now() - 1000, firstOpenedAt: null, diesAt: Date.now() + 7 * DAY, size: 1000, openCount: 0, lastOpenedAt: null, caseRef: null, keyBox: null, scope: null, hidePatient: null, ...over });
 const local = (shareId: string, caseId: string, over: Partial<ShareLocal> = {}): ShareLocal => ({ shareId, caseId, key: KEY, hidePatient: true, scope: 'highlights', createdAt: Date.now() - 1000, diesAt: Date.now() + 7 * DAY, ...over });
 
 let root: Root | null = null;
@@ -102,6 +104,8 @@ beforeEach(async () => {
   mocks.createShare.mockImplementation(async () => dto(NEW_ID));
   mocks.listShares.mockReset();
   mocks.listShares.mockImplementation(async () => ({ shares: [], active: 0, max: 5 }));
+  mocks.listSharesForCase.mockReset();
+  mocks.listSharesForCase.mockImplementation(async () => []);
   mocks.revokeShare.mockReset();
   mocks.revokeShare.mockImplementation(async () => true);
   mocks.hasWebCrypto.mockReturnValue(true);
@@ -214,7 +218,7 @@ describe('Share a link: making the link', () => {
     expect(mocks.ensureFullPhotos).toHaveBeenCalledWith('case-1', expect.anything());
     expect(mocks.build).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), expect.anything(), expect.objectContaining({ hidePatient: true, scope: 'highlights' }));
     expect(mocks.encryptHtml).toHaveBeenCalledWith('<html>highlights</html>', expect.anything());
-    expect(mocks.createShare).toHaveBeenCalledWith(new Uint8Array([1, 2, 3]));
+    expect(mocks.createShare).toHaveBeenCalledWith(new Uint8Array([1, 2, 3]), expect.objectContaining({ replace: true, scope: 'highlights', hidePatient: true }));
     expect(mocks.remember).toHaveBeenCalledWith(expect.objectContaining({ shareId: NEW_ID, caseId: 'case-1', key: KEY, hidePatient: true, scope: 'highlights' }));
     expect(mocks.track).toHaveBeenCalledWith('share_link', 'endo');
     expect(urlValue()).toBe(`${window.location.origin}/s/${NEW_ID}#${KEY}`);

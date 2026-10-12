@@ -1,7 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm';
 import {
   PATIENT_PAGE_EXISTS_CODE,
-  PATIENT_PAGE_KEY_BOX_RE,
   PATIENT_PAGES_MAX_DEFAULT,
   PATIENT_PAGES_MAX_MAX,
   PATIENT_PAGES_MAX_MIN,
@@ -19,6 +18,7 @@ import { num } from '../db/sql.js';
 import { ApiError } from '../lib/errors.js';
 import { newStorageKey, type FileStorage } from './files.js';
 import { PATIENT_PAGES_MAX_KEY, parsePatientPagesMax } from './consoleSettings.js';
+import { normalCaseRef, normalKeyBox } from '../lib/caseBox.js';
 import { newShareId } from './share.js';
 
 /**
@@ -132,20 +132,11 @@ function checkSize(bytes: Uint8Array): void {
   if (bytes.byteLength > PATIENT_PAGE_MAX_BYTES) throw new ApiError(413, 'page_too_large', 'This page is too large.');
 }
 
-const CASE_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const unpaid = () => new ApiError(402, 'patient_page_unpaid', 'This patient page has not been paid for yet.');
 const gone = () => new ApiError(404, 'page_gone', 'This page is no longer available.');
 const limit = () => new ApiError(429, 'patient_page_limit', 'You already have the most live pages allowed at the same time.');
 
-/** A case reference as stored: a UUID, lower-cased; null when it is not one. */
-export function normalCaseRef(raw: string | null | undefined): string | null {
-  return raw && CASE_UUID_RE.test(raw) ? raw.toLowerCase() : null;
-}
-
-/** A locked key as stored: only the shape is checked (the server cannot open it); null when it does not look like a box. */
-export function normalKeyBox(raw: string | null | undefined): string | null {
-  return raw && PATIENT_PAGE_KEY_BOX_RE.test(raw) ? raw : null;
-}
+export { normalCaseRef, normalKeyBox };
 
 const textOrNull = (v: unknown): string | null => (v === null || v === undefined ? null : String(v));
 

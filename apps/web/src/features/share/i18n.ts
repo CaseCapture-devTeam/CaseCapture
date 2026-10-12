@@ -38,6 +38,8 @@ const en = {
   replaceNote: 'Making a new link replaces this one.',
   keepOld: 'Keep the old link too',
   otherDevice: 'Made on another device: the link can only be shown there.',
+  lockedHere: 'Made on another device. Type your password and this device can show it too.',
+  unlocked: 'Done. The link is shown above in a moment.',
   link: {
     label: 'Link',
     copy: 'Copy',
@@ -141,6 +143,8 @@ const ar = {
   replaceNote: 'إنشاء رابط جديد يستبدل هذا الرابط.',
   keepOld: 'إبقاء الرابط القديم أيضًا',
   otherDevice: 'أُنشئ على جهاز آخر: لا يمكن عرض الرابط إلا هناك.',
+  lockedHere: 'أُنشئ على جهاز آخر. اكتب كلمة المرور ليتمكن هذا الجهاز من عرضه أيضًا.',
+  unlocked: 'تم. سيظهر الرابط بعد لحظة.',
   link: {
     label: 'الرابط',
     copy: 'نسخ',

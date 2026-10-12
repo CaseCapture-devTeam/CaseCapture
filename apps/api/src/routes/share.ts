@@ -1,14 +1,27 @@
 import { Hono } from 'hono';
-import { SHARE_ID_RE, type CreateShareResponse, type ListSharesResponse } from '@casecapture/shared';
+import {
+  SHARE_CASE_HEADER,
+  SHARE_HIDE_PATIENT_HEADER,
+  SHARE_ID_RE,
+  SHARE_KEY_BOX_HEADER,
+  SHARE_REPLACE_HEADER,
+  SHARE_SCOPE_HEADER,
+  type CreateShareResponse,
+  type ListSharesResponse,
+  type ShareForCaseResponse,
+} from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import { sendError } from '../lib/errors.js';
 import { requireAuth, getAuth } from '../lib/authMiddleware.js';
 import { createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';
-import { createShare, listShares, revokeShare } from '../services/share.js';
+import { createShare, listShares, listSharesForCase, revokeShare } from '../services/share.js';
 
 /**
  * The dentist's own share links (see services/share.ts). The body of a POST is the ENCRYPTED page, raw (`application/octet-stream`): the
  * server never parses it and never learns anything about the case. Every answer, errors included, is `private, no-store`.
+ * Optional headers of a create: `X-Share-Case` (the case's sync id, a UUID), `X-Share-Key-Box` (the link key locked for the account; opaque to us), `X-Share-Scope`
+ * (`highlights` | `full`), `X-Share-Hide-Patient` (`1` | `0`) and `X-Share-Replace: 1` (stop the dentist's other alive links of this case in the same step). `GET /share/case/:ref`
+ * answers the alive links of one case with their locked keys, so a second device shows the same link instead of making another.
  * The public side (anyone with the link fetches the bytes) is `GET /v1/public/share/:id` in routes/public.ts.
  */
 export function createShareRoutes(deps: AppDeps): Hono {
@@ -16,6 +29,7 @@ export function createShareRoutes(deps: AppDeps): Hono {
   const { db, config, now, storage } = deps;
   const createLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 10 });
   const listLimiter = createRateLimiter({ windowMs: 60_000, max: 60 });
+  const caseLimiter = createRateLimiter({ windowMs: 60_000, max: 120 });
   const revokeLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 30 });
   const byUser = (name: string) => (c: Parameters<typeof getAuth>[0]) => `${name}:${getAuth(c).userId}`;
 
@@ -33,13 +47,26 @@ export function createShareRoutes(deps: AppDeps): Hono {
       return sendError(c, 415, 'unsupported_media_type', 'The shared page must be sent as application/octet-stream.');
     }
     const bytes = new Uint8Array(await c.req.arrayBuffer());
-    const share = await createShare({ db, storage }, getAuth(c).userId, bytes, now());
+    const hide = c.req.header(SHARE_HIDE_PATIENT_HEADER);
+    const share = await createShare({ db, storage }, getAuth(c).userId, bytes, now(), {
+      caseRef: c.req.header(SHARE_CASE_HEADER) ?? null,
+      keyBox: c.req.header(SHARE_KEY_BOX_HEADER) ?? null,
+      scope: c.req.header(SHARE_SCOPE_HEADER) ?? null,
+      hidePatient: hide === '1' ? true : hide === '0' ? false : null,
+      replace: c.req.header(SHARE_REPLACE_HEADER) === '1',
+    });
     const body: CreateShareResponse = { share };
     return c.json(body, 201);
   });
 
   app.get('/share', rateLimitMiddleware(listLimiter, now, byUser('share-list')), async (c) => {
     const body: ListSharesResponse = await listShares({ db, storage }, getAuth(c).userId, now());
+    return c.json(body);
+  });
+
+  // Registered before any `/share/:id` route could swallow it. An empty list = this case has no alive link (or the reference is not a UUID).
+  app.get('/share/case/:ref', rateLimitMiddleware(caseLimiter, now, byUser('share-case')), async (c) => {
+    const body: ShareForCaseResponse = { shares: await listSharesForCase({ db, storage }, getAuth(c).userId, c.req.param('ref'), now()) };
     return c.json(body);
   });
 

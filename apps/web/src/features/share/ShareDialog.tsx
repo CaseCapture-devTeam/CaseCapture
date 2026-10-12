@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Clock, LoaderCircle, ShieldAlert, TriangleAlert, Trash2 } from 'lucide-react';
-import { SHARE_MAX_ACTIVE, SHARE_MAX_BYTES, type ListSharesResponse, type ShareDto } from '@casecapture/shared';
+import { SHARE_MAX_ACTIVE, SHARE_MAX_BYTES, type ShareDto } from '@casecapture/shared';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { useSettings } from '@/app/stores';
@@ -23,8 +23,10 @@ import { encryptHtml, generateKey, hasWebCrypto } from './crypto';
 import { beginBusy } from '@/app/busy';
 import { PicturesUnreadableError, assertAllReadable } from '@/features/photos/health/guard';
 import { ShareCreateError, createShare, listShares, revokeShare } from './api';
-import { allLocalShares, forgetShare, loadShares, rememberShare, type ShareLocal } from './store';
+import { allLocalShares, forgetShare, rememberShare, type ShareLocal } from './store';
+import { caseAndBox, syncCaseLinks, type CaseLink } from './known';
 import { ShareLinkCard, useShareStatus } from './ShareLinkCard';
+import { ShareLockedCard } from './ShareLockedCard';
 import { ensureShareCharged, useShareCost } from './charge';
 import { ShareCostLine } from './ShareCostLine';
 
@@ -37,10 +39,6 @@ type Problem = { kind: 'too_large'; size?: number } | { kind: 'limit_active' } |
   /** The case's first link could not be paid for (nothing was charged, nothing was uploaded): no connection, a server problem, or nothing left to pay with. */
   | { kind: 'charge_offline' } | { kind: 'charge_error' } | { kind: 'blocked'; reason: BlockReason };
 type Preview = { status: 'building' } | { status: 'ready'; bytes: number; hasFacePhotos: boolean } | { status: 'error' };
-interface LiveLink {
-  local: ShareLocal;
-  dto: ShareDto | null;
-}
 interface LimitRow {
   dto: ShareDto;
   local: ShareLocal | null;
@@ -86,7 +84,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
   const [keepOld, setKeepOld] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [previews, setPreviews] = useState<Partial<Record<ShareScope, Preview>>>({});
-  const [links, setLinks] = useState<LiveLink[]>([]);
+  const [links, setLinks] = useState<CaseLink[]>([]);
   const [linksLoading, setLinksLoading] = useState(true);
   const [limitRows, setLimitRows] = useState<LimitRow[] | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
@@ -132,26 +130,17 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
     [c, sp, photos, extras],
   );
 
-  /** The case's links on this device, matched with what the server knows (dead ones are dropped quietly). */
+  /**
+   * The case's alive links as this device can show them (see ./known.ts): the ones the server names for this case, from ANY device, are brought here (their key is opened from the locked
+   * box); the ones this device holds that are no longer alive are dropped quietly.
+   */
   const refresh = useCallback(async () => {
     const mine = gen.current;
-    const local = await loadShares(c.id);
-    let list: ListSharesResponse | null = null;
-    if (useSession.getState().online) {
-      try {
-        list = await listShares();
-      } catch {
-        list = null;
-      }
-    }
-    if (mine !== gen.current || !alive.current) return list;
-    const byId = new Map((list?.shares ?? []).map((s) => [s.id, s]));
-    const live = list ? local.filter((l) => byId.has(l.shareId)) : local.filter((l) => l.diesAt > Date.now());
-    if (list) for (const l of local) if (!byId.has(l.shareId)) void forgetShare(c.id, l.shareId).catch(() => undefined);
-    setLinks(live.map((l) => ({ local: l, dto: byId.get(l.shareId) ?? null })));
+    const found = await syncCaseLinks(c, { online: useSession.getState().online });
+    if (mine !== gen.current || !alive.current) return;
+    setLinks(found);
     setLinksLoading(false);
-    return list;
-  }, [c.id]);
+  }, [c]);
 
   // One anonymous "dialog opened" count per opening (the ref also keeps development's double effect from counting twice).
   const countedOpen = useRef(false);
@@ -194,7 +183,8 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
   const showConsent = facesKnown || needConsent;
   // What the first link of a never-charged case uses (nothing for a charged case). A used-up free trial is a local stop; a used-up plan still asks the server.
   const cost = useShareCost(c);
-  const canCreate = online && !busy && (!showConsent || consent) && !(cost.kind === 'blocked' && cost.reason === 'trial_exhausted');
+  // A link of this case that is waiting on another device must be shown BEFORE a new one can be made, so nothing is offered while the case is being looked up.
+  const canCreate = online && !busy && !linksLoading && (!showConsent || consent) && !(cost.kind === 'blocked' && cost.reason === 'trial_exhausted');
 
   const handleOpenChange = (o: boolean) => {
     // Closing while the page is being made stops it; once the upload has started it cannot be taken back (see `create`).
@@ -210,8 +200,14 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
   };
 
   const loadLimitRows = async () => {
-    const list = await refresh();
-    if (!list || !alive.current) return;
+    await refresh();
+    let list: Awaited<ReturnType<typeof listShares>>;
+    try {
+      list = await listShares();
+    } catch {
+      return;
+    }
+    if (!alive.current) return;
     const locals = await allLocalShares(); // never throws
     const byId = new Map(locals.map((l) => [l.shareId, l]));
     const names = new Map<string, string>();
@@ -275,6 +271,9 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
       const { key, keyB64 } = await generateKey();
       const bytes = await encryptHtml(built.html, key);
       guard();
+      // What other devices need to find THIS link: the case's anonymous id and the key locked for the account (never the key itself).
+      const { caseRef, keyBox } = await caseAndBox(c, keyB64);
+      guard();
 
       // A case that was never charged pays for its first link NOW, before anything leaves this device: it counts as the case's export (see ./charge.ts). The answer is saved on
       // the case before going on, so an upload that fails and is tried again, or an export afterwards, never charges a second time.
@@ -283,21 +282,26 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
       if (!paid.ok) return back(paid.why === 'no_allowance' ? { kind: 'blocked', reason: paid.reason } : paid.why === 'offline' ? { kind: 'charge_offline' } : { kind: 'charge_error' });
       guard();
 
-      // A new link replaces the old one of this case (unless the dentist wants both). A link that could not be stopped keeps its key here,
+      // A new link replaces the old one of this case (unless the dentist wants both). The SERVER stops every other link it knows for this case, whichever device made it (`replace`).
+      // A link it cannot name for the case (made before links knew their case) is stopped here, one by one. A link that could not be stopped keeps its key here,
       // so it can still be shown and removed later.
+      const stopped: string[] = [];
       if (!keepOld) {
         for (const old of links) {
+          if (old.dto?.caseRef) continue;
           try {
-            await revokeShare(old.local.shareId);
-            await forgetShare(c.id, old.local.shareId);
+            await revokeShare(old.id);
+            await forgetShare(c.id, old.id);
           } catch {
             /* the new link is made anyway */
           }
         }
+        for (const old of links) if (old.dto?.caseRef) stopped.push(old.id);
       }
       guard();
       setPhase({ kind: 'busy', step: 'uploading' });
-      const dto = await createShare(bytes);
+      const dto = await createShare(bytes, { caseRef, keyBox, scope, hidePatient: !showPatient, replace: !keepOld });
+      for (const id of stopped) await forgetShare(c.id, id).catch(() => undefined);
       const share: ShareLocal = { shareId: dto.id, caseId: c.id, key: keyB64, hidePatient: !showPatient, scope, createdAt: dto.createdAt, diesAt: dto.diesAt };
       let saved = true;
       try {
@@ -312,7 +316,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
         return;
       }
       setPhase({ kind: 'done', share, dto, saved });
-      setLinks([{ local: share, dto }, ...(keepOld ? links : [])]);
+      setLinks([{ id: dto.id, local: share, dto }, ...(keepOld ? links : [])]);
     } catch (e) {
       if (e instanceof Cancelled) return;
       if (e instanceof PicturesUnreadableError) return back({ kind: 'photos', message: t('photoHealth.shareBlocked') });
@@ -348,14 +352,15 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
     }
   };
 
-  const removeOfThisCase = async (l: LiveLink) => {
-    if (!(await removeLink(l.local.shareId, c.id)) || !alive.current) return;
+  const removeOfThisCase = async (l: CaseLink) => {
+    if (!(await removeLink(l.id, c.id)) || !alive.current) return;
     setPhase({ kind: 'form' });
     await refresh();
   };
   const removeFromLimit = async (row: LimitRow) => {
     if (!(await removeLink(row.dto.id, row.local?.caseId ?? null)) || !alive.current) return;
-    const list = await refresh();
+    await refresh();
+    const list = await listShares().catch(() => null);
     if (list && list.active < list.max) {
       setProblem(null);
       setLimitRows(null);
@@ -468,7 +473,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
             {t('share.link.notSaved')}
           </p>
         )}
-        <ShareLinkCard share={phase.share} dto={phase.dto} lang={lang} specialty={c.specialty} removing={removing === phase.share.shareId} onRemove={() => void removeOfThisCase({ local: phase.share, dto: phase.dto })} />
+        <ShareLinkCard share={phase.share} dto={phase.dto} lang={lang} specialty={c.specialty} removing={removing === phase.share.shareId} onRemove={() => void removeOfThisCase({ id: phase.share.shareId, local: phase.share, dto: phase.dto })} />
         <p className="flex items-start gap-2 text-[12.5px] leading-snug text-ink-3">
           <Clock className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           {t('share.lifetime')}
@@ -489,9 +494,13 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
         ) : (
           links.length > 0 && (
             <section className="flex flex-col gap-2.5" aria-label={t('share.existingTitle')} data-testid="share-existing">
-              {links.map((l) => (
-                <ShareLinkCard key={l.local.shareId} share={l.local} dto={l.dto} lang={lang} specialty={c.specialty} title={t('share.existingTitle')} removing={removing === l.local.shareId} onRemove={() => void removeOfThisCase(l)} />
-              ))}
+              {links.map((l) =>
+                l.local ? (
+                  <ShareLinkCard key={l.id} share={l.local} dto={l.dto} lang={lang} specialty={c.specialty} title={t('share.existingTitle')} removing={removing === l.id} onRemove={() => void removeOfThisCase(l)} />
+                ) : l.dto ? (
+                  <ShareLockedCard key={l.id} dto={l.dto} removing={removing === l.id} onRemove={() => void removeOfThisCase(l)} onUnlocked={() => void refresh()} />
+                ) : null,
+              )}
               <p className="text-[12.5px] leading-snug text-ink-3">{t('share.replaceNote')}</p>
               <CheckRow checked={keepOld} onChange={setKeepOld} testId="share-keep">
                 {t('share.keepOld')}

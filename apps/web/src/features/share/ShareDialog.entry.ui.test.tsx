@@ -12,9 +12,9 @@ import type { GeneratedFile } from '@/features/export/generate';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import type { CaseRecord } from '@/domain/types';
 
-const mocks = vi.hoisted(() => ({ build: vi.fn(), listShares: vi.fn() }));
+const mocks = vi.hoisted(() => ({ build: vi.fn(), listShares: vi.fn(), listSharesForCase: vi.fn(async () => []) }));
 vi.mock('./build', () => ({ buildShareHtml: mocks.build }));
-vi.mock('./api', async (orig) => ({ ...(await orig<typeof import('./api')>()), listShares: mocks.listShares }));
+vi.mock('./api', async (orig) => ({ ...(await orig<typeof import('./api')>()), listShares: mocks.listShares, listSharesForCase: mocks.listSharesForCase }));
 
 import { ExportResults } from '@/features/cases/editor/ExportResults';
 import { CaseMenu } from '@/features/cases/editor/CaseMenu';
