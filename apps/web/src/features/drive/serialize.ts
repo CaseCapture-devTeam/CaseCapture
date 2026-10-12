@@ -1,6 +1,7 @@
 import { parseCompositeInfo, parseEditRecipe } from '@casecapture/shared';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import type { LibraryData } from '@/storage/backup';
+import { parseChipLog } from '@/features/cases/chipLog';
 import { parseJourney } from '@/features/cases/journey';
 import { parsePointPhotos } from '@/features/cases/pointPhotos';
 import { parsePatientPage, parsePatientPageCharge } from '@/features/patientPage/model';
@@ -93,6 +94,12 @@ export function parseCaseBackup(raw: unknown): ParsedCase {
     const journey = parseJourney(c.journey);
     if (journey) c.journey = journey;
     else delete c.journey;
+  }
+  // The memory of when chips appeared and were removed is optional (older app versions never wrote it) and read the same way.
+  if ('chipLog' in c) {
+    const chipLog = parseChipLog(c.chipLog);
+    if (chipLog) c.chipLog = chipLog;
+    else delete c.chipLog;
   }
   // The photos of the diagnosis points are optional too and read the same way: a damaged value is dropped, a usable part is kept.
   if ('pointPhotos' in c) {

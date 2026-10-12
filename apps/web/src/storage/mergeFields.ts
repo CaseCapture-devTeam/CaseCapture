@@ -1,6 +1,7 @@
-import type { CaseJourney, CasePatientPage, CaseRecord, Finding, PlanRow, PointPhotos, Tag } from '@/domain/types';
+import type { CaseJourney, CasePatientPage, CaseRecord, ChipLog, Finding, PlanRow, PointPhotos, Tag } from '@/domain/types';
 import { justifyKey } from '@/domain/types';
 import { newerCharge } from '@/domain/charge';
+import { chipKeysOf, makeChipLog, parseChipLog } from '@/features/cases/chipLog';
 import { capCleared, parseJourney } from '@/features/cases/journey';
 import { parsePointPhotos } from '@/features/cases/pointPhotos';
 import { mergeTeam, mergeTeamCharge } from '@/features/team/model';
@@ -14,25 +15,55 @@ import { mergePatientPageCharge, mergeTrash } from './merge';
  *
  *  - `winner` is the copy with the newer `updatedAt`; both devices pick the same one, so both compute the same result.
  *  - What the dentist TYPED (patient, chief complaint, notes, widget data, the wording of chips that both copies have, rationale) is the winner's, as before.
- *  - What a dentist DID is added up, never subtracted: ticks (the newer one wins per step; an un-tick is remembered in `journey.cleared`), steps, stages, findings,
+ *  - What a dentist DID is added up: ticks (the newer one wins per step; an un-tick is remembered in `journey.cleared`), steps, stages, findings,
  *    problems, plan values, photo links, teeth that only the other copy has, the patient link, the team sharing, the charges.
+ *  - What a dentist REMOVED is taken away on both: the editor remembers, per step / finding / problem chip / plan value, when it appeared (`chipLog.born`) and when it was
+ *    removed (`chipLog.gone`). A chip only the other copy has is NOT added when this copy removed it after the other copy's version of it was made; a chip this copy has is
+ *    removed when the other copy removed it and this copy did not add it again afterwards. The ticks, photo links and teeth of a removed step leave with it.
  *
- * THE ONE LIMIT, on purpose: without a history, a step (or finding, or plan value) that the winner REMOVED since the two last matched cannot be told apart from one the
- * other device ADDED, so it comes back. Nothing a dentist added is ever lost; something removed in the middle of a conflict may need removing once more.
+ * What remains, on purpose: a time decides (the later of "added" and "removed" for one chip), so two devices whose clocks are wrong settle on the later time, like ticks do;
+ * a chip removed before the memory existed (an older app version) or pushed out of it (it keeps the newest 300 of each) can still come back once; and a whole stage or plan row
+ * removed on one device comes back (empty of the steps / values that were removed), because stages and rows are structure, not chips.
  */
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isTag = (t: unknown): t is Tag => isObj(t) && typeof t.text === 'string' && t.text.trim() !== '';
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
-/** The winner's list, then the other copy's entries that the winner does not have (by `key`), in the other copy's order. */
-function appendMissing<T>(mine: readonly T[], theirs: readonly T[], key: (x: T) => string): T[] {
-  const seen = new Set(mine.map(key));
-  const out = [...mine];
+/** The two memories of a merge: the winner's and the loser's (an empty one when a copy has none). */
+interface Logs {
+  w: ChipLog;
+  l: ChipLog;
+}
+const NO_LOG: ChipLog = { v: 1 };
+/** The winner removed this chip after the loser's copy of it was made (`wk` / `lk`: the chip's key in the winner's / the loser's copy). */
+const winnerRemoved = (logs: Logs, wk: string, lk: string): boolean => (logs.w.gone?.[wk] ?? 0) > (logs.l.born?.[lk] ?? 0);
+/** The loser removed this chip after the winner's copy of it was made, and the winner did not add it again since. */
+const loserRemoved = (logs: Logs, wk: string, lk: string): boolean => (logs.l.gone?.[lk] ?? 0) > (logs.w.born?.[wk] ?? 0);
+
+/**
+ * The winner's list, then the other copy's entries that the winner does not have (by `key`), in the other copy's order, without the entries one copy removed after the
+ * other copy's version of them was made (see the top of the file). `wPrefix` / `lPrefix` start the chip keys in the winner's / the loser's log (they differ only for a plan
+ * row that has another id in the other copy). The keys of the winner's entries that were taken out go into `removed`.
+ */
+function mergeChips<T>(mine: readonly T[], theirs: readonly T[], key: (x: T) => string, logs: Logs, wPrefix: string, lPrefix: string = wPrefix, removed?: Set<string>): T[] {
+  const theirKeys = new Set(theirs.map(key));
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const x of mine) {
+    const k = key(x);
+    if (!theirKeys.has(k) && loserRemoved(logs, `${wPrefix}|${k}`, `${lPrefix}|${k}`)) {
+      removed?.add(`${wPrefix}|${k}`);
+      continue;
+    }
+    seen.add(k);
+    out.push(x);
+  }
   for (const x of theirs) {
     const k = key(x);
     if (seen.has(k)) continue;
     seen.add(k);
+    if (winnerRemoved(logs, `${wPrefix}|${k}`, `${lPrefix}|${k}`)) continue;
     out.push(structuredClone(x));
   }
   return out;
@@ -55,31 +86,49 @@ function liveStepKeys(steps: CaseRecord['steps'], j: CaseJourney | undefined): S
   return live;
 }
 
-function mergeJourney(winnerRaw: unknown, loserRaw: unknown, mergedSteps: CaseRecord['steps']): CaseJourney | undefined {
-  const lj = parseJourney(loserRaw);
+/** The mark key of a chip key: the steps of the case's own phases are `s:<slot>|k` in the chip memory and `p:<slot>|k` everywhere else. */
+const markKeyOfChip = (k: string): string => (k.startsWith('s:') ? `p:${k.slice(2)}` : k);
+
+function mergeJourney(winnerRaw: unknown, loserRaw: unknown, mergedSteps: CaseRecord['steps'], logs: Logs, removed: Set<string>): CaseJourney | undefined {
+  const realLoser = parseJourney(loserRaw);
+  const lj = realLoser ?? { v: 1 as const };
   const wj = isObj(winnerRaw) && winnerRaw.v === 1 ? (structuredClone(winnerRaw) as unknown as CaseJourney) : undefined;
-  if (!lj) return wj;
   if (!wj) {
-    // Only the other copy has a journey: it comes in whole, but its marks still need their steps.
+    if (!realLoser) return undefined;
+    // Only the other copy has a journey: it comes in whole, but without the steps this copy removed, and its marks still need their steps.
+    for (const a of lj.added ?? []) a.steps = mergeChips([], tagList(a.steps), tagKey, logs, a.id);
     return pruneToLive(lj, liveStepKeys(mergedSteps, lj));
   }
   const out = wj;
 
   // Stages added from another specialty: the winner's, then the ones only the other copy has; a stage both have gets the steps the other copy added to it.
-  if (lj.added?.length) {
-    const added = [...(out.added ?? [])];
-    for (const a of lj.added) {
-      const mine = added.find((x) => x.id === a.id);
-      if (!mine) {
-        added.push(structuredClone(a));
-        const settings = lj.stages?.[a.id];
-        if (settings && !out.stages?.[a.id]) out.stages = { ...(out.stages ?? {}), [a.id]: structuredClone(settings) };
-      } else {
-        mine.steps = appendMissing(tagList(mine.steps), a.steps, tagKey);
-      }
-    }
-    out.added = added;
+  // The steps one copy removed are out of the stage on both (a stage that only one copy has is judged the same way, so the result does not depend on which is the winner).
+  const added = [...(out.added ?? [])];
+  for (const mine of added) {
+    const theirs = lj.added?.find((x) => x.id === mine.id);
+    const before = removed.size;
+    const list = mergeChips(tagList(mine.steps), theirs ? tagList(theirs.steps) : [], tagKey, logs, mine.id, mine.id, removed);
+    if (theirs || removed.size !== before) mine.steps = list;
   }
+  for (const a of lj.added ?? []) {
+    if (added.some((x) => x.id === a.id)) continue;
+    added.push({ ...structuredClone(a), steps: mergeChips([], tagList(a.steps), tagKey, logs, a.id) });
+    const settings = lj.stages?.[a.id];
+    if (settings && !out.stages?.[a.id]) out.stages = { ...(out.stages ?? {}), [a.id]: structuredClone(settings) };
+  }
+  if (added.length) out.added = added;
+
+  // What points to a step the other copy removed leaves with it: its tick, the memory of its un-tick, its photo links and its teeth (the winner's own included).
+  if (removed.size) {
+    const gone = new Set([...removed].map(markKeyOfChip));
+    for (const field of ['marks', 'cleared', 'photos', 'teeth'] as const) {
+      const m = out[field] as Record<string, unknown> | undefined;
+      if (!m) continue;
+      for (const k of Object.keys(m)) if (gone.has(k)) delete m[k];
+      if (!Object.keys(m).length) delete out[field];
+    }
+  }
+  if (!realLoser) return out;
 
   const live = liveStepKeys(mergedSteps, out);
 
@@ -156,14 +205,22 @@ function mergePointPhotos(winnerRaw: unknown, loserRaw: unknown): PointPhotos | 
   return { ...wp, points };
 }
 
-function mergePlan(winner: PlanRow[], loser: PlanRow[]): PlanRow[] {
+function mergePlan(winner: PlanRow[], loser: PlanRow[], logs: Logs): PlanRow[] {
   const out = winner.map((r) => ({ ...r, values: [...(r.values ?? [])] }));
+  const winnerRows = [...out];
+  const matched = new Set<PlanRow>();
   for (const row of loser) {
     if (!isObj(row) || !Array.isArray(row.values)) continue;
     const mine = out.find((r) => r.id === row.id) ?? out.find((r) => chipKey(r.label) === chipKey(row.label));
-    if (mine) mine.values = appendMissing(mine.values, row.values, chipKey);
-    else out.push({ ...row, values: [...row.values] });
+    if (mine) {
+      matched.add(mine);
+      mine.values = mergeChips(mine.values, row.values, chipKey, logs, `v:${mine.id}`, `v:${row.id}`);
+    } else {
+      out.push({ ...row, values: mergeChips([], row.values, chipKey, logs, `v:${row.id}`) });
+    }
   }
+  // A row the other copy does not have at all: the values it removed from it (it removed the row) are out here too.
+  for (const mine of winnerRows) if (!matched.has(mine)) mine.values = mergeChips(mine.values, [], chipKey, logs, `v:${mine.id}`);
   return out;
 }
 
@@ -205,33 +262,39 @@ function mergePatientPage(winner: CasePatientPage | undefined, loser: CasePatien
 export function mergeCaseFields(winner: CaseRecord, loser: CaseRecord): CaseRecord {
   const out = structuredClone(winner);
 
-  // Steps of the case's own phases.
+  // What each copy remembers about when its chips appeared and were removed (a copy without a memory removed nothing it can prove).
+  const logs: Logs = { w: parseChipLog(winner.chipLog) ?? NO_LOG, l: parseChipLog(loser.chipLog) ?? NO_LOG };
+  const removedSteps = new Set<string>();
+
+  // Steps of the case's own phases: the other copy's new ones are added, the ones it removed are taken out.
   const steps: CaseRecord['steps'] = { ...(out.steps ?? {}) };
-  for (const [slot, raw] of Object.entries(loser.steps ?? {})) {
-    const theirs = tagList(raw);
-    if (!theirs.length) continue;
-    const mine = tagList(steps[slot]);
-    steps[slot] = appendMissing(mine, theirs, tagKey);
+  for (const slot of new Set([...Object.keys(steps), ...Object.keys(loser.steps ?? {})])) {
+    const theirs = tagList((loser.steps ?? {})[slot]);
+    const before = removedSteps.size;
+    const list = mergeChips(tagList(steps[slot]), theirs, tagKey, logs, `s:${slot}`, `s:${slot}`, removedSteps);
+    if (theirs.length || removedSteps.size !== before) steps[slot] = list;
   }
   out.steps = steps;
 
   // The journey: ticks, added stages, step photos and teeth.
-  const journey = mergeJourney(winner.journey, loser.journey, out.steps);
+  const journey = mergeJourney(winner.journey, loser.journey, out.steps, logs, removedSteps);
   if (journey) out.journey = journey;
   else delete out.journey;
   const pointPhotos = mergePointPhotos(winner.pointPhotos, loser.pointPhotos);
   if (pointPhotos) out.pointPhotos = pointPhotos;
   else delete out.pointPhotos;
 
-  // Findings, problems and the plan: what only the other copy has is added.
-  out.findings = appendMissing<Finding>(out.findings ?? [], (loser.findings ?? []).filter((f) => isObj(f) && typeof f.text === 'string' && f.text.trim() !== ''), (f) => chipKey(f.text));
+  // Findings, problems and the plan: what only the other copy has is added, what it removed is taken out.
+  out.findings = mergeChips<Finding>(out.findings ?? [], (loser.findings ?? []).filter((f) => isObj(f) && typeof f.text === 'string' && f.text.trim() !== ''), (f) => chipKey(f.text), logs, 'f');
   const problem: CaseRecord['problem'] = { ...(out.problem ?? {}) };
-  for (const [col, raw] of Object.entries(loser.problem ?? {})) {
-    const theirs = tagList(raw);
-    if (theirs.length) problem[col] = appendMissing(tagList(problem[col]), theirs, tagKey);
+  for (const col of new Set([...Object.keys(problem), ...Object.keys(loser.problem ?? {})])) {
+    const theirs = tagList((loser.problem ?? {})[col]);
+    const mine = tagList(problem[col]);
+    const list = mergeChips(mine, theirs, tagKey, logs, `p:${col}`);
+    if (theirs.length || list.length !== mine.length) problem[col] = list;
   }
   out.problem = problem;
-  const plan = mergePlan(out.plan ?? [], loser.plan ?? []);
+  const plan = mergePlan(out.plan ?? [], loser.plan ?? [], logs);
   out.plan = plan;
   // The rationale of a plan value that came from the other copy comes with it (the winner's words always stay).
   const justify = { ...(out.justify ?? {}) };
@@ -279,6 +342,18 @@ export function mergeCaseFields(winner: CaseRecord, loser: CaseRecord): CaseReco
   out.deletedAt = trash.deletedAt;
   if (trash.trashAct) out.trashAct = trash.trashAct;
   else delete out.trashAct;
+
+  // The memory of both, for the chips that are in the result (when they appeared) and the ones that are not (when they were removed): the later time per chip.
+  const keys = chipKeysOf(out);
+  const born: Record<string, number> = {};
+  const gone: Record<string, number> = {};
+  for (const log of [logs.w, logs.l]) {
+    for (const [k, at] of Object.entries(log.born ?? {})) if (keys.has(k)) born[k] = Math.max(born[k] ?? 0, at);
+    for (const [k, at] of Object.entries(log.gone ?? {})) if (!keys.has(k)) gone[k] = Math.max(gone[k] ?? 0, at);
+  }
+  const chipLog = makeChipLog(born, gone);
+  if (chipLog) out.chipLog = chipLog;
+  else delete out.chipLog;
 
   out.updatedAt = Math.max(winner.updatedAt, loser.updatedAt) + 1;
   return out;

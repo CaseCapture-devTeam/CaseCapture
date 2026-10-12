@@ -237,6 +237,14 @@ describe('"made before your last changes"', () => {
     expect(fingerprintOf({ ...c, journey: { v: 1, marks: { 'p:0|x': { s: 'done', at: 1 } }, cleared: { 'p:0|y': 5 } } }, photos)).not.toBe(before);
   });
 
+  it('is not changed by the memory of when chips appeared and were removed (it is in no file)', () => {
+    const { c, photos } = fixtureCase('endo');
+    const before = fingerprintOf(c, photos);
+    expect(fingerprintOf({ ...c, chipLog: { v: 1, born: { 'f|x': 5 }, gone: { 's:0|y': 6 } } }, photos)).toBe(before);
+    // while a chip itself still counts
+    expect(fingerprintOf({ ...c, findings: [...c.findings, { text: 'A new finding', flag: false }], chipLog: { v: 1, born: { 'f|a new finding': 5 } } }, photos)).not.toBe(before);
+  });
+
   it('is not changed by the patient page: it is not export content', () => {
     const { c, photos } = fixtureCase('endo');
     const before = fingerprintOf(c, photos);

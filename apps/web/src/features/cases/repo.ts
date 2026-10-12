@@ -130,6 +130,8 @@ export async function duplicateCase(id: string, asTemplate = false): Promise<str
   }
   // ...nor is a colleague's tooth-chart edit that waits for the lead (a copy is not shared), and the lead's answers to such edits stay with the case they were given for.
   copy.widgets = withoutChartLayer(copy.widgets);
+  // ...and the memory of when chips appeared or were removed belongs to the case it was written for: a copy starts without one.
+  delete copy.chipLog;
   // A copy must never be able to update (or stop) another patient's page: the page, with its key, stays with the case it was made for.
   delete copy.patientPage;
   // ...and it is a new case for the page charge too: its own page costs its own case.

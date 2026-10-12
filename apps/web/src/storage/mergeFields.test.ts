@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CaseJourney, CaseRecord, Tag } from '@/domain/types';
 import { blankCase } from '@/features/cases/repo';
+import { chipKeysOf, noteChipChanges } from '@/features/cases/chipLog';
 import { cycleMark, markKey } from '@/features/cases/journey';
 import { BUILT_IN_SPECIALTIES } from '@/features/specialties/catalog';
 import { mergeCaseFields, sameCaseContent } from './mergeFields';
@@ -171,7 +172,7 @@ describe('steps and stages the loser added', () => {
     expect(m.steps['3']).toBeUndefined();
   });
 
-  it('a step the winner REMOVED comes back (the one honest limit): nothing the loser added is ever lost', () => {
+  it('a step the winner REMOVED comes back when no copy has a memory of the removal (an older app version): nothing the loser added is ever lost', () => {
     const winner = make({ updatedAt: 2000, steps: { '0': chips('A') } }); // removed B
     const loser = make({ updatedAt: 1500, steps: { '0': chips('A', 'B') } });
     expect(texts(mergeCaseFields(winner, loser).steps['0'])).toEqual(['A', 'B']);
@@ -381,6 +382,213 @@ describe('export, link, sharing, charges', () => {
   });
 });
 
+describe('chips one copy removed (the chip memory)', () => {
+  const log = (born: Record<string, number>, gone: Record<string, number>) => ({ v: 1 as const, ...(Object.keys(born).length ? { born } : {}), ...(Object.keys(gone).length ? { gone } : {}) });
+  /** Both ways round: the copy saved last wins, and it does not matter which device that was. */
+  const both = (a: CaseRecord, b: CaseRecord): CaseRecord[] => [mergeCaseFields({ ...a, updatedAt: 2000 }, { ...b, updatedAt: 1500 }), mergeCaseFields({ ...b, updatedAt: 2000 }, { ...a, updatedAt: 1500 })];
+
+  it('removed on the winner and still on the loser: stays removed', () => {
+    const winner = make({ updatedAt: 2000, steps: { '0': chips('A') }, chipLog: log({}, { 's:0|b': 300 }) });
+    const loser = make({ updatedAt: 1500, steps: { '0': chips('A', 'B') } });
+    const m = mergeCaseFields(winner, loser);
+    expect(texts(m.steps['0'])).toEqual(['A']);
+    expect(m.chipLog).toEqual({ v: 1, gone: { 's:0|b': 300 } });
+  });
+
+  it('removed on the loser (an older copy) and still on the winner: removed', () => {
+    const winner = make({ updatedAt: 2000, steps: { '0': chips('A', 'B') } });
+    const loser = make({ updatedAt: 1500, steps: { '0': chips('A') }, chipLog: log({}, { 's:0|b': 300 }) });
+    const m = mergeCaseFields(winner, loser);
+    expect(texts(m.steps['0'])).toEqual(['A']);
+    expect(m.chipLog).toEqual({ v: 1, gone: { 's:0|b': 300 } });
+  });
+
+  it('removed on one device, then added again on the other LATER: present (whichever copy is the newer one)', () => {
+    const removed = make({ steps: { '0': chips('A') }, chipLog: log({}, { 's:0|b': 100 }) });
+    const readded = make({ steps: { '0': chips('A', 'B') }, chipLog: log({ 's:0|b': 200 }, {}) });
+    for (const m of both(removed, readded)) {
+      expect(texts(m.steps['0']).map((t) => t.toLowerCase()).sort()).toEqual(['a', 'b']);
+      expect(m.chipLog).toEqual({ v: 1, born: { 's:0|b': 200 } });
+    }
+  });
+
+  it('removed on one device AFTER the other added it: removed', () => {
+    const removed = make({ steps: { '0': chips('A') }, chipLog: log({}, { 's:0|b': 300 }) });
+    const added = make({ steps: { '0': chips('A', 'B') }, chipLog: log({ 's:0|b': 200 }, {}) });
+    for (const m of both(removed, added)) {
+      expect(texts(m.steps['0'])).toEqual(['A']);
+      expect(m.chipLog).toEqual({ v: 1, gone: { 's:0|b': 300 } });
+    }
+  });
+
+  it('removed and added again on the same device, while the other still holds it from before: present', () => {
+    const same = make({ steps: { '0': chips('A', 'B') }, chipLog: log({ 's:0|b': 200 }, {}) });
+    const old = make({ steps: { '0': chips('A', 'B') } });
+    for (const m of both(same, old)) expect(texts(m.steps['0']).sort()).toEqual(['A', 'B']);
+  });
+
+  it('a chip with no birth time is older than any removal; with no memory at all a removal cannot be proven and the chip comes in', () => {
+    const withLog = make({ steps: { '0': chips('A') }, chipLog: log({}, { 's:0|b': 100 }) });
+    const plain = make({ steps: { '0': chips('A', 'B') } });
+    // the memory says B was removed after the plain copy's B was made (it has no birth time): removed on both sides, as a base chip is older than any removal
+    for (const m of both(withLog, plain)) expect(texts(m.steps['0'])).toEqual(['A']);
+    const two = both(make({ steps: { '0': chips('A') } }), plain);
+    // no memory at all on the side that lacks it: the chip is an addition and comes in (the old limit)
+    for (const m of two) expect(texts(m.steps['0']).sort()).toEqual(['A', 'B']);
+  });
+
+  it('a removal takes the step\'s tick, the memory of its un-tick, its photos and its teeth with it, the winner\'s own marks too', () => {
+    const steps = { '0': chips('s1', 's2', 's3') };
+    const journey: CaseJourney = {
+      v: 1,
+      marks: { 'p:0|s1': { s: 'done', at: 10 }, 'p:0|s2': { s: 'done', at: 20 } },
+      cleared: { 'p:0|s3': 5 },
+      photos: { 'p:0|s2': [{ id: 'ph2', r: 'b' }], 'p:0|s1': [{ id: 'ph1', r: 'b' }] },
+      teeth: { 'p:0|s2': ['11'], 'p:0|s1': ['12'] },
+    };
+    const keeper = make({ steps, journey });
+    const remover = make({ steps: { '0': chips('s1') }, chipLog: log({}, { 's:0|s2': 300, 's:0|s3': 300 }) });
+    for (const m of both(keeper, remover)) {
+      expect(texts(m.steps['0'])).toEqual(['s1']);
+      expect(m.journey?.marks).toEqual({ 'p:0|s1': { s: 'done', at: 10 } });
+      expect(m.journey?.cleared).toBeUndefined();
+      expect(m.journey?.photos).toEqual({ 'p:0|s1': [{ id: 'ph1', r: 'b' }] });
+      expect(m.journey?.teeth).toEqual({ 'p:0|s1': ['12'] });
+    }
+  });
+
+  it('a photo freed by a removed step can be linked to another step (a photo belongs to one step)', () => {
+    const keeper = make({ steps: { '0': chips('s1', 's2') }, journey: { v: 1, photos: { 'p:0|s2': [{ id: 'same', r: 'b' }] } } });
+    const remover = make({ steps: { '0': chips('s1') }, chipLog: log({}, { 's:0|s2': 300 }), journey: { v: 1, photos: { 'p:0|s1': [{ id: 'same', r: 'b' }] } } });
+    // the keeper is the winner: its link for s2 goes with s2, so the remover's link to the same photo for s1 is free to come in
+    const m = mergeCaseFields({ ...keeper, updatedAt: 2000 }, { ...remover, updatedAt: 1500 });
+    expect(m.journey?.photos).toEqual({ 'p:0|s1': [{ id: 'same', r: 'b' }] });
+  });
+
+  it('the winner\'s step the loser never had a journey for: removed all the same, ticks gone', () => {
+    const winner = make({ updatedAt: 2000, steps: { '0': chips('s1', 's2') }, journey: { v: 1, marks: { 'p:0|s2': { s: 'done', at: 3 } } } });
+    const loser = make({ updatedAt: 1500, steps: { '0': chips('s1') }, chipLog: log({}, { 's:0|s2': 100 }) });
+    const m = mergeCaseFields(winner, loser);
+    expect(texts(m.steps['0'])).toEqual(['s1']);
+    expect(m.journey?.marks).toBeUndefined();
+  });
+
+  it('a step removed on the winner that the loser holds with a tick: neither the step nor its tick comes in', () => {
+    const winner = make({ updatedAt: 2000, steps: { '0': chips('s1') }, chipLog: log({}, { 's:0|s2': 300 }) });
+    const loser = make({ updatedAt: 1500, steps: { '0': chips('s1', 's2') }, journey: { v: 1, marks: { 'p:0|s2': { s: 'done', at: 9 } }, photos: { 'p:0|s2': [{ id: 'p', r: 'b' }] } } });
+    const m = mergeCaseFields(winner, loser);
+    expect(texts(m.steps['0'])).toEqual(['s1']);
+    expect(m.journey?.marks).toBeUndefined();
+    expect(m.journey?.photos).toBeUndefined();
+  });
+
+  it('steps of a stage both have: a removal on either side holds; a stage only one side has is judged the same way; a stage removed whole comes back without the removed steps', () => {
+    const stage = (steps: string[]) => ({ id: 'x:one', specialty: 'ortho', title: 'Ortho', steps: chips(...steps) });
+    const winner = make({ updatedAt: 2000, journey: { v: 1, added: [stage(['a1', 'a2'])] }, chipLog: log({}, { 'x:one|a3': 300 }) });
+    const loser = make({ updatedAt: 1500, journey: { v: 1, added: [stage(['a1', 'a3', 'a4'])] }, chipLog: log({ 'x:one|a4': 400 }, { 'x:one|a2': 350 }) });
+    const j = mergeCaseFields(winner, loser).journey!;
+    // a3: removed by the winner (300) after the loser's copy (no birth); a2: removed by the loser (350) after the winner's copy (no birth); a4: added by the loser
+    expect(j.added?.[0]?.steps.map((t) => t.text)).toEqual(['a1', 'a4']);
+
+    // the stage exists only on the loser; the winner removed one of its steps earlier
+    const only = mergeCaseFields(make({ updatedAt: 2000, chipLog: log({}, { 'x:one|a1': 300 }) }), make({ updatedAt: 1500, journey: { v: 1, added: [stage(['a1', 'a2'])] } }));
+    expect(only.journey?.added?.[0]?.steps.map((t) => t.text)).toEqual(['a2']);
+    // the stage exists only on the winner; the loser removed one of its steps
+    const other = mergeCaseFields(make({ updatedAt: 2000, journey: { v: 1, added: [stage(['a1', 'a2'])] } }), make({ updatedAt: 1500, chipLog: log({}, { 'x:one|a1': 300 }) }));
+    expect(other.journey?.added?.[0]?.steps.map((t) => t.text)).toEqual(['a2']);
+  });
+
+  it('findings: removed on one side stays removed; added later on the other side stays', () => {
+    const winner = make({ updatedAt: 2000, findings: [{ text: 'Caries 16', flag: false }], chipLog: log({}, { 'f|cracked 21': 300 }) });
+    const loser = make({ updatedAt: 1500, findings: [{ text: 'Caries 16', flag: false }, { text: 'Cracked 21', flag: false }, { text: 'Abscess 11', flag: true }], chipLog: log({ 'f|abscess 11': 400 }, {}) });
+    const m = mergeCaseFields(winner, loser);
+    expect(m.findings.map((f) => f.text)).toEqual(['Caries 16', 'Abscess 11']);
+    // and the other way round: the loser removed a finding the winner still has
+    const m2 = mergeCaseFields(make({ updatedAt: 2000, findings: [{ text: 'Caries 16', flag: false }, { text: 'Cracked 21', flag: false }] }), make({ updatedAt: 1500, findings: [{ text: 'Caries 16', flag: false }], chipLog: log({}, { 'f|cracked 21': 100 }) }));
+    expect(m2.findings.map((f) => f.text)).toEqual(['Caries 16']);
+  });
+
+  it('problem chips: removed in a column on either side', () => {
+    const winner = make({ updatedAt: 2000, problem: { '0': chips('Pain'), '1': chips('Mobility') }, chipLog: log({}, { 'p:0|swelling': 300 }) });
+    const loser = make({ updatedAt: 1500, problem: { '0': chips('Pain', 'Swelling'), '1': [] }, chipLog: log({}, { 'p:1|mobility': 200 }) });
+    const m = mergeCaseFields(winner, loser);
+    expect(texts(m.problem['0'])).toEqual(['Pain']);
+    expect(texts(m.problem['1'])).toEqual([]);
+  });
+
+  it('plan values: removed on either side, in a row both have, and in a row the winner lacks; rows themselves still come in', () => {
+    const winner = make({
+      updatedAt: 2000,
+      plan: [
+        { id: 'r1', label: 'Treatment', values: ['Root canal', 'Crown'] },
+        { id: 'r3', label: 'Follow-up', values: ['Review'] },
+      ],
+      chipLog: log({}, { 'v:r1|post': 300, 'v:r9|perio': 300 }),
+    });
+    const loser = make({
+      updatedAt: 1500,
+      plan: [
+        { id: 'r1', label: 'Treatment', values: ['Root canal', 'Post'] },
+        { id: 'r9', label: 'Referral', values: ['Perio', 'Ortho'] },
+      ],
+      chipLog: log({}, { 'v:r1|crown': 250, 'v:r3|review': 250 }),
+    });
+    const m = mergeCaseFields(winner, loser);
+    expect(m.plan.map((r) => [r.id, r.values])).toEqual([
+      ['r1', ['Root canal']],
+      ['r3', []],
+      ['r9', ['Ortho']],
+    ]);
+  });
+
+  it('a plan row that has another id in the other copy is judged by each copy\'s own ids', () => {
+    const winner = make({ updatedAt: 2000, plan: [{ id: 'mine', label: 'Treatment', values: ['A'] }], chipLog: log({}, { 'v:mine|b': 300 }) });
+    const loser = make({ updatedAt: 1500, plan: [{ id: 'theirs', label: 'treatment', values: ['A', 'B'] }] });
+    expect(mergeCaseFields(winner, loser).plan[0]?.values).toEqual(['A']);
+    const m = mergeCaseFields(make({ updatedAt: 2000, plan: [{ id: 'mine', label: 'Treatment', values: ['A', 'B'] }] }), make({ updatedAt: 1500, plan: [{ id: 'theirs', label: 'treatment', values: ['A'] }], chipLog: log({}, { 'v:theirs|b': 300 }) }));
+    expect(m.plan[0]?.values).toEqual(['A']);
+  });
+
+  it('the merged memory: the later time per chip, "gone" only for chips that are not there, "born" only for chips that are', () => {
+    const winner = make({ updatedAt: 2000, steps: { '0': chips('A', 'C') }, chipLog: log({ 's:0|c': 120, 's:0|old': 5 }, { 's:0|b': 300, 's:0|z': 50 }) });
+    const loser = make({ updatedAt: 1500, steps: { '0': chips('A', 'C', 'D') }, chipLog: log({ 's:0|c': 150, 's:0|d': 400 }, { 's:0|b': 310, 's:0|z': 70 }) });
+    const m = mergeCaseFields(winner, loser);
+    // c is in the result: born is the later 150; d is added by the loser (born 400); b stays removed (gone 310); z is not anywhere (gone 70); "old" is not a chip here any more
+    expect(m.chipLog).toEqual({ v: 1, born: { 's:0|c': 150, 's:0|d': 400 }, gone: { 's:0|b': 310, 's:0|z': 70 } });
+  });
+
+  it('the memory is cut to the newest 300 of each map', () => {
+    const gone = Object.fromEntries(Array.from({ length: 280 }, (_, i) => [`s:0|a${i}`, 1000 + i]));
+    const gone2 = Object.fromEntries(Array.from({ length: 280 }, (_, i) => [`s:0|b${i}`, 5000 + i]));
+    const m = mergeCaseFields(make({ updatedAt: 2000, chipLog: log({}, gone) }), make({ updatedAt: 1500, chipLog: log({}, gone2) }));
+    expect(Object.keys(m.chipLog?.gone ?? {})).toHaveLength(300);
+    expect(m.chipLog?.gone?.['s:0|b279']).toBe(5279);
+    expect(m.chipLog?.gone?.['s:0|a0']).toBeUndefined();
+  });
+
+  it('merging again settles: the same result whichever copy is merged in, and a second merge changes nothing', () => {
+    const winner = make({ updatedAt: 2000, steps: { '0': chips('A') }, chipLog: log({}, { 's:0|b': 300 }) });
+    const loser = make({ updatedAt: 1500, steps: { '0': chips('A', 'B', 'C') }, chipLog: log({ 's:0|c': 400 }, {}) });
+    const once = mergeCaseFields(winner, loser);
+    expect(sameCaseContent(mergeCaseFields(once, loser), once)).toBe(true);
+    expect(sameCaseContent(mergeCaseFields(once, winner), once)).toBe(true);
+    // (the other way round, the plan lines and the sync id are the other copy's: the chips and the memory are what must agree)
+    const back = mergeCaseFields(loser, once);
+    expect(back.steps).toEqual(once.steps);
+    expect(back.chipLog).toEqual(once.chipLog);
+  });
+
+  it('a removal is content: when it is the only difference the merge counts as having changed something', () => {
+    const winner = make({ updatedAt: 2000, steps: { '0': chips('A', 'B') } });
+    const loser = make({ updatedAt: 1500, steps: { '0': chips('A') }, chipLog: log({}, { 's:0|b': 300 }) });
+    const m = mergeCaseFields(winner, loser);
+    expect(texts(m.steps['0'])).toEqual(['A']);
+    expect(sameCaseContent(m, winner)).toBe(false);
+    // and the memory alone is a difference too (a removal both copies already agree on, but one does not know the time of)
+    expect(sameCaseContent(make({ chipLog: log({}, { 'f|x': 5 }) }), make())).toBe(false);
+  });
+});
+
 describe('sameCaseContent', () => {
   it('ignores the version and the device bookkeeping, and the order of keys', () => {
     const a = make({ updatedAt: 1, driveFolderId: 'x', driveSyncedAt: 1 });
@@ -500,5 +708,125 @@ describe('property: merge(a, b) and merge(b, a) agree on the actions', () => {
         }
       }
     }
+  });
+});
+
+/* ------------------------------ removals and re-adds, with times ------------------------------ */
+
+/** Two devices start from one case and each does a few real actions (remove a chip, add one) at its own times; the editor's `noteChipChanges` writes the memory. */
+function baseWithChips(): CaseRecord {
+  return make({
+    steps: { '0': chips('s1', 's2', 's3'), '1': chips('t1', 't2') },
+    findings: [{ text: 'f-a', flag: false }, { text: 'f-b', flag: false }],
+    problem: { '0': chips('pa', 'pb') },
+    plan: [{ id: 'r1', label: 'Treatment', values: ['v1', 'v2'] }],
+    journey: { v: 1, added: [{ id: 'x:one', specialty: 'ortho', title: 'T', steps: chips('a1', 'a2') }], marks: { 'p:0|s1': { s: 'done', at: 5 }, 'x:one|a1': { s: 'done', at: 6 } } },
+  });
+}
+
+/** Every list of chips in a case, by the key the memory uses. */
+function chipLists(c: CaseRecord): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const [slot, list] of Object.entries(c.steps)) out[`s:${slot}`] = chipSet(list);
+  for (const a of c.journey?.added ?? []) out[a.id] = chipSet(a.steps);
+  out.f = chipSet(c.findings.map((f) => ({ text: f.text, hl: false })));
+  for (const [col, list] of Object.entries(c.problem)) out[`p:${col}`] = chipSet(list);
+  for (const row of c.plan) out[`v:${row.id}`] = [...new Set(row.values.map((v) => v.toLowerCase()))].sort();
+  return out;
+}
+
+const POOL = ['n1', 'n2', 'n3'];
+
+/** One real action on a device: remove a random chip, or add one (a new word or one that was removed before), then write the memory at time `t`. */
+function act(c: CaseRecord, r: () => number, t: number): CaseRecord {
+  const next = structuredClone(c);
+  const lists: Array<{ get: () => string[]; set: (v: string[]) => void }> = [
+    { get: () => texts(next.steps['0']), set: (v) => void (next.steps['0'] = chips(...v)) },
+    { get: () => texts(next.steps['1']), set: (v) => void (next.steps['1'] = chips(...v)) },
+    { get: () => texts(next.journey!.added![0]!.steps), set: (v) => void (next.journey!.added![0]!.steps = chips(...v)) },
+    { get: () => next.findings.map((f) => f.text), set: (v) => void (next.findings = v.map((text) => ({ text, flag: false }))) },
+    { get: () => texts(next.problem['0']), set: (v) => void (next.problem['0'] = chips(...v)) },
+    { get: () => next.plan[0]!.values, set: (v) => void (next.plan[0]!.values = v) },
+  ];
+  const l = lists[Math.floor(r() * lists.length)]!;
+  const cur = l.get();
+  const everySeen = ['s1', 's2', 's3', 't1', 't2', 'f-a', 'f-b', 'pa', 'pb', 'v1', 'v2', 'a1', 'a2', ...POOL];
+  if (cur.length && r() < 0.5) {
+    const drop = cur[Math.floor(r() * cur.length)]!;
+    l.set(cur.filter((x) => x !== drop));
+  } else {
+    const pick = everySeen[Math.floor(r() * everySeen.length)]!;
+    if (!cur.some((x) => x.toLowerCase() === pick)) l.set([...cur, pick]);
+  }
+  // (like the editor, a tick goes when its step goes)
+  const present = chipKeysOf(next);
+  for (const k of Object.keys(next.journey?.marks ?? {})) if (!present.has(k.startsWith('p:') ? `s:${k.slice(2)}` : k)) delete next.journey!.marks![k];
+  const log = noteChipChanges(c, next, t);
+  if (log) next.chipLog = log;
+  else delete next.chipLog;
+  return next;
+}
+
+function afterActions(r: () => number, updatedAt: number, startAt: number): CaseRecord {
+  let c = baseWithChips();
+  let t = startAt;
+  const n = Math.floor(r() * 7);
+  for (let i = 0; i < n; i++) {
+    t += 1 + Math.floor(r() * 40);
+    c = act(c, r, t);
+  }
+  return { ...c, updatedAt };
+}
+
+describe('property: removals and re-adds, with times', () => {
+  it('300 random pairs: merge(a, b) and merge(b, a) hold the same chips, ticks and memory, and each chip follows the later of "added" and "removed"', () => {
+    const r = rng(20261014);
+    let ruledOut = 0;
+    let keptAlone = 0;
+    for (let i = 0; i < 300; i++) {
+      // The two devices act at overlapping times (so removals and re-adds cross each other); 1 is the base.
+      const a = afterActions(r, 2000, 10 + Math.floor(r() * 60));
+      const b = afterActions(r, 1500, 10 + Math.floor(r() * 60));
+      const ab = mergeCaseFields(a, b);
+      const ba = mergeCaseFields(b, a);
+      expect(chipLists(ab), `chips, pair ${i}`).toEqual(chipLists(ba));
+      expect(ab.journey?.marks ?? {}, `marks, pair ${i}`).toEqual(ba.journey?.marks ?? {});
+      expect(ab.journey?.cleared ?? {}, `cleared, pair ${i}`).toEqual(ba.journey?.cleared ?? {});
+      expect(ab.chipLog ?? null, `memory, pair ${i}`).toEqual(ba.chipLog ?? null);
+
+      // The model: a chip is in the result when both copies have it; when only one has it, it is out only if the other copy removed it LATER than this one added it
+      // (a chip with no birth time is older than any removal).
+      const la = chipLists(a);
+      const lb = chipLists(b);
+      const m = chipLists(ab);
+      const stamp = (c: CaseRecord, key: string, field: 'born' | 'gone') => c.chipLog?.[field]?.[key] ?? 0;
+      for (const list of Object.keys(la)) {
+        for (const word of new Set([...la[list]!, ...(lb[list] ?? [])])) {
+          const key = `${list}|${word}`;
+          const inA = la[list]!.includes(word);
+          const inB = (lb[list] ?? []).includes(word);
+          let expected: boolean;
+          if (inA && inB) expected = true;
+          else if (inA) expected = !(stamp(b, key, 'gone') > stamp(a, key, 'born'));
+          else expected = !(stamp(a, key, 'gone') > stamp(b, key, 'born'));
+          expect(m[list]!.includes(word), `${key} in pair ${i}`).toBe(expected);
+          if (inA !== inB && expected) keptAlone++;
+          if (inA !== inB && !expected) ruledOut++;
+        }
+      }
+      // A tick belongs to a step that is there.
+      const live = new Set(Object.entries(m).flatMap(([list, words]) => words.map((w) => `${list.startsWith('s:') ? `p:${list.slice(2)}` : list}|${w}`)));
+      for (const k of Object.keys(ab.journey?.marks ?? {})) expect(live.has(k), `tick ${k} of a step that is gone, pair ${i}`).toBe(true);
+      // The memory is consistent: no chip is both there and "gone", none is "born" and not there; every map is within its cap.
+      const keys = chipKeysOf(ab);
+      for (const k of Object.keys(ab.chipLog?.gone ?? {})) expect(keys.has(k)).toBe(false);
+      for (const k of Object.keys(ab.chipLog?.born ?? {})) expect(keys.has(k)).toBe(true);
+      // Merging the result with either copy again changes nothing (it settles).
+      expect(sameCaseContent(mergeCaseFields(ab, a), ab), `settle with a, pair ${i}`).toBe(true);
+      expect(sameCaseContent(mergeCaseFields(ab, b), ab), `settle with b, pair ${i}`).toBe(true);
+    }
+    // The random actions really do cross each other: chips held by one copy only are both ruled out and kept, many times.
+    expect(ruledOut).toBeGreaterThan(40);
+    expect(keptAlone).toBeGreaterThan(40);
   });
 });
