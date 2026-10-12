@@ -147,6 +147,24 @@ describe('the Sync details screen', () => {
     expect(good.textContent).toContain('Slowest request: list, 1.1 s, status 200');
   });
 
+  it('the repair of small pictures shows as its own step with its own words, in English and Arabic', async () => {
+    const withRepair = pass({
+      id: 3,
+      stages: [
+        { stage: 'restore', ms: 900, ok: true, requests: 3, slowest: null, restored: 1 },
+        { stage: 'repair', ms: 4_100, ok: true, requests: 9, slowest: { kind: 'download', ms: 900, status: 200 } },
+      ],
+    });
+    world({ passes: [withRepair] });
+    await render();
+    const card = host!.querySelector('[data-pass="3"]')!;
+    expect([...card.querySelectorAll('[data-stage]')].map((s) => s.getAttribute('data-stage'))).toEqual(['restore', 'repair']);
+    expect(card.querySelector('[data-stage="repair"]')!.textContent).toContain('Thumbnails');
+    expect(card.querySelector('[data-stage="repair"]')!.textContent).toContain('4.1 s');
+    await act(async () => void (await i18n.changeLanguage('ar')));
+    expect(host!.querySelector('[data-pass="3"] [data-stage="repair"]')!.textContent).toContain('الصور المصغّرة');
+  });
+
   it('a pass that timed out says which step failed, its short code and the request that did not answer', async () => {
     world();
     await render();

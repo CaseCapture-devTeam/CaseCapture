@@ -24,6 +24,8 @@ export const KV = {
   lastRestoreAt: 'drive.lastRestoreAt',
   /** Ids of cases restored with a stand-in for a thumbnail that was missing in Drive: fetched again on a later pass. */
   restoreRetry: 'drive.restoreRetry',
+  /** When each case in that list was last tried and how many tries failed: `{ [caseId]: { at, tries } }` (the repair backs off: at once, 10 min, 1 h, 12 h). */
+  restoreRetryAt: 'drive.restoreRetryAt',
   /** The "CaseCapture exports" folder (its id and link), once a file was saved there. */
   exportsRoot: 'drive.exportsRoot',
   /** Where the tidy-up of an older Drive folder stands on this device: { done, total, finished, at }. */

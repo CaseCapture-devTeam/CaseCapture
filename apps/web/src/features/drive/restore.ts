@@ -70,6 +70,8 @@ export interface RestoreDeps {
   onProgress: (p: { done: number; total: number }) => void;
   /** Called once Drive has been looked at (the list of cases and the library are read): from here on the cases that are new or newer come in. For the log of the pass. */
   onListed?: () => void;
+  /** Called just before the repair of thumbnails that were missing runs, and only when some case is due (the log of the pass shows it as its own step). */
+  onRepair?: () => void;
   thumbConcurrency?: number;
 }
 
@@ -604,44 +606,102 @@ async function photoTombstones(db: CaseCaptureDB, metas: readonly BackupPhotoMet
 
 /* ------------------------------ thumbnails that were missing ------------------------------ */
 
+/** How long a case whose real thumbnail is still missing in Drive is left alone, by how many looks already failed (0 = at once). */
+function repairWaitMs(tries: number): number {
+  if (tries <= 0) return 0;
+  if (tries === 1) return 10 * 60_000;
+  if (tries === 2) return 60 * 60_000;
+  return 12 * 60 * 60_000;
+}
+
+type RetryAt = Record<string, { at: number; tries: number }>;
+
 async function rememberRetry(db: CaseCaptureDB, caseId: string): Promise<void> {
   const ids = ((await db.kv.get(KV.restoreRetry))?.value as string[] | undefined) ?? [];
   if (!ids.includes(caseId)) await db.kv.put({ key: KV.restoreRetry, value: [...ids, caseId] });
+  // A case entering the list again is tried at once.
+  const at = ((await db.kv.get(KV.restoreRetryAt))?.value as RetryAt | undefined) ?? {};
+  if (at[caseId]) {
+    const { [caseId]: _gone, ...rest } = at;
+    await db.kv.put({ key: KV.restoreRetryAt, value: rest });
+  }
 }
 
-const REPAIR_CASES_PER_PASS = 10;
+const REPAIR_CASES_PER_PASS = 3;
+/** The repair stops starting new work after this long; what is left waits for the next pass. */
+const REPAIR_BUDGET_MS = 8000;
 
-/** Cases restored with a stand-in thumbnail: look for the real one again (it may have been uploaded since). */
+/** Cases restored with a stand-in thumbnail: look for the real one again (it may have been uploaded since), rarely, in parallel and within a small budget. */
 async function repairThumbnails(deps: RestoreDeps): Promise<void> {
   const { db, provider } = deps;
   const ids = ((await db.kv.get(KV.restoreRetry))?.value as string[] | undefined) ?? [];
   if (ids.length === 0) return;
-  const stillMissing: string[] = [];
-  for (const caseId of ids.slice(0, REPAIR_CASES_PER_PASS)) {
-    deps.check();
-    const stands = (await db.photos.where('caseId').equals(caseId).toArray()).filter((p) => p.thumbPlaceholder);
-    if (stands.length === 0) continue;
-    await provider.listPhotoFiles?.(caseId, 'thumb');
-    let missing = 0;
-    for (const p of stands) {
-      const thumb = await provider.getPhoto(caseId, p.id, 'thumb');
-      if (!thumb) {
-        missing++;
+  const retryAt = ((await db.kv.get(KV.restoreRetryAt))?.value as RetryAt | undefined) ?? {};
+  const t0 = deps.now();
+  const due = ids.filter((id) => {
+    const e = retryAt[id];
+    return !e || t0 - e.at >= repairWaitMs(e.tries);
+  });
+  if (due.length === 0) return;
+  deps.onRepair?.();
+  const began = deps.now();
+  const overBudget = () => deps.now() - began >= REPAIR_BUDGET_MS;
+  const finished = new Set<string>();
+  const failedNow = new Set<string>();
+  try {
+    for (const caseId of due.slice(0, REPAIR_CASES_PER_PASS)) {
+      deps.check();
+      if (overBudget()) break;
+      const stands = (await db.photos.where('caseId').equals(caseId).toArray()).filter((p) => p.thumbPlaceholder);
+      if (stands.length === 0) {
+        finished.add(caseId);
         continue;
       }
-      await db.photos
-        .where('id')
-        .equals(p.id)
-        .modify((r: PhotoRecord) => {
-          if (!r.thumbPlaceholder) return;
-          r.thumb = thumb;
-          if (r.pending) r.blob = thumb;
-          delete r.thumbPlaceholder;
+      await provider.listPhotoFiles?.(caseId, 'thumb');
+      let missing = 0;
+      let skipped = 0;
+      await mapLimit(stands, deps.thumbConcurrency ?? 3, async (p) => {
+        deps.check();
+        if (overBudget()) {
+          skipped++;
+          return;
+        }
+        // A thumbnail the provider refuses for good counts as missing; offline and the like end the pass.
+        const thumb = await provider.getPhoto(caseId, p.id, 'thumb').catch((e: unknown) => {
+          if (isPermanent(e)) return null;
+          throw e;
         });
+        if (!thumb) {
+          missing++;
+          return;
+        }
+        await db.photos
+          .where('id')
+          .equals(p.id)
+          .modify((r: PhotoRecord) => {
+            if (!r.thumbPlaceholder) return;
+            r.thumb = thumb;
+            if (r.pending) r.blob = thumb;
+            delete r.thumbPlaceholder;
+          });
+      });
+      if (missing > 0) failedNow.add(caseId);
+      else if (skipped === 0) finished.add(caseId);
     }
-    if (missing > 0) stillMissing.push(caseId);
+  } finally {
+    // What was learned is kept even when a later case ended the pass (offline, stopped).
+    const now = deps.now();
+    const nextAt: RetryAt = {};
+    for (const id of ids) {
+      if (finished.has(id)) continue;
+      const e = retryAt[id];
+      if (failedNow.has(id)) nextAt[id] = { at: now, tries: (e?.tries ?? 0) + 1 };
+      else if (e) nextAt[id] = e;
+    }
+    const rest = ids.filter((id) => !finished.has(id));
+    if (rest.length) await db.kv.put({ key: KV.restoreRetry, value: rest });
+    else await db.kv.delete(KV.restoreRetry);
+    if (Object.keys(nextAt).length) await db.kv.put({ key: KV.restoreRetryAt, value: nextAt });
+    else await db.kv.delete(KV.restoreRetryAt);
   }
-  const rest = [...stillMissing, ...ids.slice(REPAIR_CASES_PER_PASS)];
-  if (rest.length) await db.kv.put({ key: KV.restoreRetry, value: rest });
-  else await db.kv.delete(KV.restoreRetry);
 }

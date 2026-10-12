@@ -27,7 +27,7 @@ export type PassWhy =
   | 'other';
 
 /** The steps of a pass, in order. */
-export type StageName = 'token' | 'folder' | 'look' | 'restore' | 'tidy' | 'send';
+export type StageName = 'token' | 'folder' | 'look' | 'restore' | 'repair' | 'tidy' | 'send';
 
 /** How a pass ended. 'busy' = another tab held the lock; 'cancelled' = the page was frozen / the lock was taken over / the engine stopped. */
 export type PassOutcome = 'running' | 'ok' | 'timeout' | 'offline' | 'busy' | 'cancelled' | 'auth' | 'full' | 'pictures' | 'some_failed' | 'error';
@@ -100,7 +100,8 @@ export interface Recorder {
   /** A request ended (goes to the open step). */
   note(n: RequestNote): void;
   /** Counts for the open step (or the last one). */
-  add(counts: { restored?: number; casesSent?: number; photosSent?: number }): void;
+  /** Counts go to the open step, or to the last step of that name when one is given (the cases brought in belong to `restore` even when `repair` ran after it). */
+  add(counts: { restored?: number; casesSent?: number; photosSent?: number }, stageName?: StageName): void;
   /** The time spent waiting for the lock. */
   lockWait(ms: number): void;
   /** The pass is over. Does nothing when no pass is open. */
@@ -180,8 +181,8 @@ export function createRecorder(opts: { perf: () => number; wall: () => number; p
         stage.slowest = slower(stage.slowest, n);
       }
     },
-    add(c) {
-      const s = stage ?? cur?.stages.at(-1);
+    add(c, stageName) {
+      const s = stageName ? [...(cur?.stages ?? [])].reverse().find((x) => x.stage === stageName) : (stage ?? cur?.stages.at(-1));
       if (!s || !cur) return;
       for (const k of ['restored', 'casesSent', 'photosSent'] as const) {
         const v = c[k];
