@@ -5,6 +5,7 @@ import {
   LIVE_PING_TEXT,
   LIVE_PONG_TEXT,
   LIVE_SAFETY_EVERY_MS,
+  liveCaseSignalSchema,
   liveClientMessageSchema,
   liveNudgeSchema,
   type LiveMessage,
@@ -15,12 +16,14 @@ import {
  * It uses the WebSocket HIBERNATION API: the sockets stay connected while the object itself is evicted from memory, so an idle line costs nothing.
  * (`ping` is answered by the platform itself through the auto-response pair, which does not wake the object either.)
  *
- * It holds NO data of the account: it never reads the database, stores nothing, and what it sends is only `{ type: 'changed', part, at }` (see
- * packages/shared/src/live.ts). The Worker has already checked who the user is (ticket) and says so in `x-user-id`; the object is addressed by that id.
+ * It holds NO data of the account: it never reads the database, stores nothing, and what it sends is only `{ type: 'changed', part, at }` or a removal signal `{ type: 'case', code, action, at, from? }` (an anonymous case code and one word;
+ * see packages/shared/src/live.ts). The Worker has already checked who the user is (ticket) and says so in `x-user-id`; the object is addressed by that id.
  *
  * Calls over `fetch` (internal only; the Worker is the only caller):
  *   GET  /connect  (Upgrade: websocket)  open a line for a device
  *   POST /nudge    { part, at }          tell every open line of the account "this part changed"
+ *   POST /signal   { code, action, at, from }  relay a removal ("this case was trashed / restored / deleted") to every open line EXCEPT the sender's device;
+ *                                         the message is built from those fields only and nothing is stored. Answers { ok: true, delivered }.
  *   GET  /count                          how many lines are open (tests, console)
  *
  * The Cloudflare types are described here in the few members used, so this file (and its tests) needs no Workers type package and no `cloudflare:workers` import.
@@ -107,6 +110,7 @@ export class AccountLine {
     const path = new URL(request.url).pathname;
     if (path === '/connect' && request.method === 'GET') return this.connect(request);
     if (path === '/nudge' && request.method === 'POST') return this.nudge(request);
+    if (path === '/signal' && request.method === 'POST') return this.signal(request);
     if (path === '/count' && request.method === 'GET') return json({ count: this.ctx.getWebSockets().length });
     return json({ error: 'not_found' }, 404);
   }
@@ -150,6 +154,33 @@ export class AccountLine {
       }
     }
     return json({ sent });
+  }
+
+  private async signal(request: Request): Promise<Response> {
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return json({ error: 'invalid_signal' }, 400);
+    }
+    const parsed = liveCaseSignalSchema.safeParse(body);
+    if (!parsed.success) return json({ error: 'invalid_signal' }, 400);
+    const { code, action, at, from } = parsed.data;
+    // Built from the validated fields only; nothing is kept after the send.
+    const message: LiveMessage = { type: 'case', code, action, at, ...(from ? { from } : {}) };
+    const text = JSON.stringify(message);
+    let delivered = 0;
+    for (const socket of this.ctx.getWebSockets()) {
+      // The device that did it already knows: its own line is skipped (a line that never said which device it is cannot be told apart and gets it).
+      if (from && attachmentOf(socket).deviceId === from) continue;
+      try {
+        socket.send(text);
+        delivered++;
+      } catch {
+        // A socket that is already gone: the runtime reports it through webSocketClose / webSocketError.
+      }
+    }
+    return json({ ok: true, delivered });
   }
 
   /** Called by the runtime for each text/binary message a device sends (`ping` never gets here: it is auto-answered). */

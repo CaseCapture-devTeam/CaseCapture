@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Context, MiddlewareHandler } from 'hono';
-import { LIVE_TICKET_TTL_S, type LiveNudge, type LiveTicketResponse, type PulsePartName } from '@casecapture/shared';
+import { LIVE_TICKET_TTL_S, liveDeviceId, type CaseSignal, type LiveCaseSignal, type LiveNudge, type LiveTicketResponse, type PulsePartName } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import type { JsonCache } from './cache.js';
 
@@ -79,6 +79,31 @@ export function nudgeOutboxMiddleware(dispatch: (c: Context, pending: readonly P
       if (pending.size > 0) dispatch(c, [...pending.values()]);
     }
   };
+}
+
+// ---------------------------------------------------------------- the removal signal
+
+/** The sending device from the `X-Team-Device` header, or null when it is missing or not a device id. */
+export function senderDevice(header: string | undefined | null): string | null {
+  return header != null && liveDeviceId.safeParse(header).success ? header : null;
+}
+
+/**
+ * POST /v1/me/case-signal: relay "this case was trashed / restored / deleted" to the account's OTHER open lines. What leaves for the object is the case's anonymous code,
+ * one word, a time and the sender's device id, and nothing is stored anywhere (no database, no cache). Returns how many lines it was sent to; 0 when there is no line
+ * binding or the object could not be reached (the Drive pass carries the removal anyway). Never throws.
+ */
+export async function relayCaseSignal(line: LineNamespaceLike | undefined, userId: string, signal: CaseSignal, from: string | null): Promise<number> {
+  if (!line) return 0;
+  try {
+    const body: LiveCaseSignal = { code: signal.code, action: signal.action, at: signal.at, from };
+    const stub = line.get(line.idFromName(userId));
+    const res = await stub.fetch('https://line/signal', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const answer = (await res.json().catch(() => null)) as { delivered?: unknown } | null;
+    return typeof answer?.delivered === 'number' ? answer.delivered : 0;
+  } catch {
+    return 0;
+  }
 }
 
 // ---------------------------------------------------------------- tickets
