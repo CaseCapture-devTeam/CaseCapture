@@ -288,7 +288,7 @@ async function restoreLibrary(deps: RestoreDeps): Promise<boolean> {
 /* ------------------------------ deletions ------------------------------ */
 
 /** A deletion note from Drive, applied; if the case was open in the editor, the editor lets go of it (nothing of it is saved) and the dentist is told. */
-async function removeForGood(deps: RestoreDeps, caseId: string, at: number): Promise<'removed' | 'recorded' | 'unchanged'> {
+export async function removeForGood(deps: Pick<RestoreDeps, 'db' | 'isOpen' | 'onOpenGone'>, caseId: string, at: number): Promise<'removed' | 'recorded' | 'unchanged'> {
   const wasOpen = deps.isOpen(caseId);
   const r = await applyDeletion(deps, caseId, at);
   if (r === 'removed' && wasOpen) tellOpenGone(deps, caseId, 'deleted');
@@ -296,7 +296,7 @@ async function removeForGood(deps: RestoreDeps, caseId: string, at: number): Pro
   return r;
 }
 
-function tellOpenGone(deps: RestoreDeps, caseId: string, why: 'deleted' | 'trashed'): void {
+function tellOpenGone(deps: Pick<RestoreDeps, 'onOpenGone'>, caseId: string, why: 'deleted' | 'trashed'): void {
   try {
     deps.onOpenGone?.(caseId, why);
   } catch (e) {
@@ -304,7 +304,7 @@ function tellOpenGone(deps: RestoreDeps, caseId: string, why: 'deleted' | 'trash
   }
 }
 
-async function applyDeletion(deps: RestoreDeps, caseId: string, at: number): Promise<'removed' | 'recorded' | 'unchanged'> {
+async function applyDeletion(deps: Pick<RestoreDeps, 'db'>, caseId: string, at: number): Promise<'removed' | 'recorded' | 'unchanged'> {
   const { db } = deps;
   const note: Tombstone = { id: tombstoneId('case', caseId), kind: 'case', refId: caseId, caseId, at };
   return db.transaction('rw', [db.cases, db.photos, db.snapshots, db.tombstones], async () => {

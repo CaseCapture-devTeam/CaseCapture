@@ -10,6 +10,7 @@ import { withoutChartLayer } from '@/features/team/charts/layer';
 import { journeyForCopy, remapStepPhotos, writeJourney } from './journey';
 import { remapPointPhotos, writePointPhotos } from './pointPhotos';
 import { withoutTiny } from '@/features/photos/tiny';
+import { signalCase } from '@/features/live/caseSignal';
 
 export const DEFAULT_OUTPUT: OutputSettings = {
   formats: ['pptx'],
@@ -177,31 +178,44 @@ export async function duplicateCase(id: string, asTemplate = false): Promise<str
 // (a backup file, Google Drive) can tell which state is the newer one, and they leave their own stamp (`trashAct`) so that the trash state is
 // decided by the dentist's last action alone, not by whichever copy was saved later. The times never go backwards (a clock that runs behind must
 // not make the action look older than what this device has already seen or sent).
-function trashed(c: CaseRecord, on: boolean, now: number): void {
+function trashed(c: CaseRecord, on: boolean, now: number): number {
   const at = Math.max(now, (c.trashAct?.at ?? 0) + 1);
   c.deletedAt = on ? at : null;
   c.updatedAt = Math.max(at, c.updatedAt + 1, (c.driveSyncedAt ?? 0) + 1);
   c.trashAct = { at, on };
+  return at;
+}
+/** What the trash functions below tell the other devices once the local change is done (the case's anonymous id and the very stamp the action wrote). */
+type Told = { syncId: string | undefined; at: number };
+const tell = (told: Told[], on: boolean): void => told.forEach((t) => signalCase(t.syncId, on ? 'trashed' : 'restored', t.at));
+async function trashOne(id: string, on: boolean): Promise<void> {
+  const now = Date.now();
+  const told: Told[] = [];
+  await db.cases.where('id').equals(id).modify((c) => void told.push({ syncId: c.syncId, at: trashed(c, on, now) }));
+  tell(told, on);
+}
+async function trashMany(ids: string[], on: boolean): Promise<number> {
+  if (ids.length === 0) return 0;
+  const now = Date.now();
+  const told: Told[] = [];
+  const n = await db.transaction('rw', db.cases, () => db.cases.where('id').anyOf(ids).modify((c) => void told.push({ syncId: c.syncId, at: trashed(c, on, now) })));
+  // Only after the transaction is in: a rolled-back change must not be announced.
+  tell(told, on);
+  return n;
 }
 export async function trashCase(id: string) {
-  const now = Date.now();
-  await db.cases.where('id').equals(id).modify((c) => trashed(c, true, now));
+  await trashOne(id, true);
 }
 export async function restoreCase(id: string) {
-  const now = Date.now();
-  await db.cases.where('id').equals(id).modify((c) => trashed(c, false, now));
+  await trashOne(id, false);
 }
 /** Move several cases to the trash in ONE transaction: all of them, or (on an error) none. Returns how many moved. */
-export async function trashCases(ids: string[]): Promise<number> {
-  if (ids.length === 0) return 0;
-  const now = Date.now();
-  return db.transaction('rw', db.cases, () => db.cases.where('id').anyOf(ids).modify((c) => trashed(c, true, now)));
+export function trashCases(ids: string[]): Promise<number> {
+  return trashMany(ids, true);
 }
 /** Bring several cases back from the trash in ONE transaction. Returns how many came back. */
-export async function restoreCases(ids: string[]): Promise<number> {
-  if (ids.length === 0) return 0;
-  const now = Date.now();
-  return db.transaction('rw', db.cases, () => db.cases.where('id').anyOf(ids).modify((c) => trashed(c, false, now)));
+export function restoreCases(ids: string[]): Promise<number> {
+  return trashMany(ids, false);
 }
 /** How long a deletion waits for the server to switch a shared link off before it moves on (an offline phone must not hold the dentist up). */
 const REVOKE_WAIT_MS = 4000;
@@ -273,14 +287,16 @@ async function stopTeamShareOf(team: CaseRecord['team']): Promise<void> {
  * leaves a tombstone (a note that it is gone, so a restore or sync from another copy cannot bring it back). Returns how many
  * cases were deleted.
  */
-export async function deleteCasesForever(ids: string[], opts: { trashDriveFolder?: boolean } = {}): Promise<number> {
+export async function deleteCasesForever(ids: string[], opts: { trashDriveFolder?: boolean; quiet?: boolean } = {}): Promise<number> {
   if (ids.length === 0) return 0;
   let rows: CaseRecord[] = [];
+  let stamps = new Map<string, number>();
   await db.transaction('rw', db.cases, db.photos, db.snapshots, db.tombstones, async () => {
     rows = (await db.cases.bulkGet(ids)).filter((r): r is CaseRecord => !!r);
     const now = Date.now();
     // The note must be newer than the case's last change and than the moment it was brought back from a file, even when that was a moment ago (or the clock is a little behind).
     const at = new Map(rows.map((r) => [r.id, Math.max(now, r.updatedAt + 1, (r.revivedAt ?? 0) + 1)]));
+    stamps = at;
     // `trashDriveFolder`: the dentist also chose to move the patient's folder in Google Drive to the bin; it travels with the deletion.
     const notes: Tombstone[] = rows.map((r) => ({ id: tombstoneId('case', r.id), kind: 'case', refId: r.id, caseId: r.id, at: at.get(r.id)!, ...(opts.trashDriveFolder ? { trashDriveFolder: true } : {}) }));
     // Only the photos' keys are read here (never the pictures).
@@ -294,6 +310,9 @@ export async function deleteCasesForever(ids: string[], opts: { trashDriveFolder
     await db.cases.bulkDelete(ids);
     if (notes.length) await db.tombstones.bulkPut(notes);
   });
+  // The other devices are told at once (the case's anonymous id and the very time the deletion note carries), before the slower clean-up below. `quiet`: the
+  // automatic 30-day purge is nobody's action and every device purges by itself.
+  if (!opts.quiet) for (const row of rows) signalCase(row.syncId, 'deleted', stamps.get(row.id)!);
   // What this device remembered about files saved to Google Drive for these cases goes with them (the files in Drive are the dentist's own and stay).
   await db.kv.bulkDelete(ids.map(exportKey)).catch(() => undefined);
   // So do the finished files kept on this device for these cases (patient data must not outlive the case).
@@ -320,7 +339,7 @@ export async function emptyTrash(opts: { trashDriveFolder?: boolean } = {}): Pro
 export async function purgeTrash() {
   const cutoff = Date.now() - 30 * 86400_000;
   const old = (await db.cases.filter((c) => !!c.deletedAt && c.deletedAt < cutoff).primaryKeys()) as string[];
-  await deleteCasesForever(old);
+  await deleteCasesForever(old, { quiet: true });
 }
 
 /* ---------- Version history ---------- */

@@ -18,6 +18,7 @@ export type PassWhy =
   | 'foreground' // the app came back to the front
   | 'fast' // the "Faster" setting's one-minute look
   | 'beat' // another device said its Drive changed
+  | 'signal' // another device removed / restored a case and said so through the live line
   | 'open_case' // a case was opened
   | 'held' // a newer copy waited for a good moment
   | 'panel' // the sync panel was opened while the last look was old

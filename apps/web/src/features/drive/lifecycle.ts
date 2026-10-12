@@ -179,7 +179,7 @@ function onOpenReplaced(caseId: string): void {
  * The open case was removed here by another device (deleted for good, or moved to the trash): the editor lets go of it WITHOUT saving, so nothing of the
  * copy in memory is written back, and the dentist is told once.
  */
-function onOpenGone(caseId: string, why: 'deleted' | 'trashed'): void {
+export function onOpenGone(caseId: string, why: 'deleted' | 'trashed'): void {
   if (!useEditor.getState().letGo(caseId, why)) return;
   // It has its own notice, so the "N cases arrived" notice does not count it as well.
   if (why === 'trashed') replacedOpenSinceDone++;

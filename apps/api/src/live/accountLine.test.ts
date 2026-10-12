@@ -40,8 +40,9 @@ function setup() {
   };
   const line = new AccountLine(ctx, {}, platform);
   const connect = (headers: Record<string, string> = { upgrade: 'websocket', 'x-user-id': 'u1' }) => line.fetch(new Request('https://line/connect', { headers }));
+  const signal = (body: unknown) => line.fetch(new Request('https://line/signal', { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) }));
   const nudge = (body: unknown) => line.fetch(new Request('https://line/nudge', { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) }));
-  return { line, accepted, autoResponses, connect, nudge };
+  return { line, accepted, autoResponses, connect, nudge, signal };
 }
 
 describe('AccountLine (the per-account object)', () => {
@@ -91,6 +92,60 @@ describe('AccountLine (the per-account object)', () => {
     expect((await nudge({ part: 'bell' })).status).toBe(400);
     expect((await nudge('{not json')).status).toBe(400);
     expect(accepted[0]!.sent).toHaveLength(1); // only the hello
+  });
+
+  describe('the removal signal', () => {
+    const code = '3b1f2c4e-5d6a-4b7c-8d9e-0f1a2b3c4d5e';
+    const identify = (line: AccountLine, socket: FakeSocket, deviceId: string) => line.webSocketMessage(socket, JSON.stringify({ type: 'identify', deviceId }));
+
+    it('is sent to every line except the sender device, as { type: case, code, action, at, from } and nothing else', async () => {
+      const { connect, line, signal, accepted } = setup();
+      for (let i = 0; i < 3; i++) await connect();
+      identify(line, accepted[0]!, 'phone-1');
+      identify(line, accepted[1]!, 'tablet-2');
+      identify(line, accepted[2]!, 'laptop-3');
+      const res = await signal({ code, action: 'trashed', at: 77, from: 'phone-1' });
+      expect(await res.json()).toEqual({ ok: true, delivered: 2 });
+      expect(accepted[0]!.sent).toHaveLength(1); // only its hello
+      for (const i of [1, 2]) {
+        expect(accepted[i]!.sent).toHaveLength(2);
+        const message = JSON.parse(accepted[i]!.sent[1]!);
+        expect(message).toEqual({ type: 'case', code, action: 'trashed', at: 77, from: 'phone-1' });
+        expect(liveMessageSchema.safeParse(message).success).toBe(true);
+        expect(Object.keys(message).sort()).toEqual(['action', 'at', 'code', 'from', 'type']);
+      }
+    });
+
+    it('without a sender every line gets it (and `from` is left out), and a line that never said who it is gets it too', async () => {
+      const { connect, line, signal, accepted } = setup();
+      await connect();
+      await connect();
+      identify(line, accepted[0]!, 'phone-1');
+      expect(await (await signal({ code, action: 'deleted', at: 5, from: null })).json()).toEqual({ ok: true, delivered: 2 });
+      expect(JSON.parse(accepted[0]!.sent[1]!)).toEqual({ type: 'case', code, action: 'deleted', at: 5 });
+      expect(await (await signal({ code, action: 'restored', at: 6, from: 'phone-1' })).json()).toEqual({ ok: true, delivered: 1 });
+      expect(accepted[1]!.sent).toHaveLength(3);
+    });
+
+    it('a dead socket does not stop the others, and no lines means delivered 0', async () => {
+      const { connect, signal, accepted } = setup();
+      expect(await (await signal({ code, action: 'trashed', at: 1, from: null })).json()).toEqual({ ok: true, delivered: 0 });
+      await connect();
+      await connect();
+      accepted[0]!.failSend = true;
+      expect(await (await signal({ code, action: 'trashed', at: 1, from: null })).json()).toEqual({ ok: true, delivered: 1 });
+    });
+
+    it('refuses a bad code or action, an extra field (nothing can ride along), a missing sender key or a broken body', async () => {
+      const { connect, signal, accepted } = setup();
+      await connect();
+      expect((await signal({ code: 'case-1', action: 'trashed', at: 1, from: null })).status).toBe(400);
+      expect((await signal({ code, action: 'archived', at: 1, from: null })).status).toBe(400);
+      expect((await signal({ code, action: 'trashed', at: 1, from: null, name: 'Mona' })).status).toBe(400);
+      expect((await signal({ code, action: 'trashed', at: 1 })).status).toBe(400);
+      expect((await signal('{not json')).status).toBe(400);
+      expect(accepted[0]!.sent).toHaveLength(1); // only the hello
+    });
   });
 
   it('counts the open lines', async () => {

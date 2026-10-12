@@ -9,15 +9,22 @@ export interface RecordedNudge {
   at: number;
 }
 
+/** What the fake line recorded for one removal signal: the raw text that was sent to the object. */
+export interface RecordedSignal {
+  userId: string;
+  body: string;
+}
+
 export interface RecordedConnect {
   userId: string;
   headers: Record<string, string>;
 }
 
 /** A fake Durable Object namespace for tests: nothing runs, every call is recorded. */
-export function fakeLine(options: { failNudges?: boolean } = {}) {
+export function fakeLine(options: { failNudges?: boolean; delivered?: number; failSignals?: boolean } = {}) {
   const nudges: RecordedNudge[] = [];
   const connects: RecordedConnect[] = [];
+  const signals: RecordedSignal[] = [];
   const tasks: Promise<unknown>[] = [];
   const namespace: LineNamespaceLike = {
     idFromName: (name) => name,
@@ -31,6 +38,11 @@ export function fakeLine(options: { failNudges?: boolean } = {}) {
           const parsed = JSON.parse(body) as { part: PulsePartName; at: number };
           nudges.push({ userId, body, part: parsed.part, at: parsed.at });
           return new Response(JSON.stringify({ sent: 0 }));
+        }
+        if (url.endsWith('/signal')) {
+          if (options.failSignals) throw new Error('the line is down');
+          signals.push({ userId, body: String(init?.body ?? '') });
+          return new Response(JSON.stringify({ ok: true, delivered: options.delivered ?? 0 }));
         }
         if (url.endsWith('/connect')) {
           const headers: Record<string, string> = {};
@@ -46,6 +58,7 @@ export function fakeLine(options: { failNudges?: boolean } = {}) {
     namespace,
     nudges,
     connects,
+    signals,
     /** Give this to the test context as `defer`: it remembers the tasks so `settle` can wait for them. */
     defer: (task: Promise<unknown>) => void tasks.push(task),
     settle: async () => void (await Promise.all(tasks)),
@@ -54,6 +67,7 @@ export function fakeLine(options: { failNudges?: boolean } = {}) {
     clear: () => {
       nudges.length = 0;
       connects.length = 0;
+      signals.length = 0;
     },
   };
 }
