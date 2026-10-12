@@ -3,13 +3,11 @@ import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { AUTO_CHECKS, receiptReadSchema, type ReceiptRead } from '@casecapture/shared';
 import { createTestContext, type TestContext } from '../test/helpers.js';
-import { api, json, makeUser, PASSWORD, type TestUser } from '../test/adminHelpers.js';
+import { api, json, makeUser, type TestUser } from '../test/adminHelpers.js';
 import { adminAuditLog, bonusCredits, notifications, paymentRequests, quotaLedger, subscriptions, users, walletLedger } from '../db/schema.js';
 import { DAY_MS } from '../lib/billingMath.js';
 import { UNDO_REVERSED_NOTE, UNDO_USED_NOTE } from '../services/rechargeUndo.js';
 import { syncBalanceStmt } from '../services/quota.js';
-
-void PASSWORD;
 
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
 const hashOf = (text: string) => createHash('sha256').update(text).digest('hex');
@@ -69,14 +67,6 @@ const row = async (ctx: TestContext, id: string) => (await ctx.db.select().from(
 const balanceOf = async (ctx: TestContext, userId: string) => (await ctx.db.select({ b: users.walletBalance }).from(users).where(eq(users.id, userId)))[0]!.b;
 const auditOf = async (ctx: TestContext, action: string) => ctx.db.select().from(adminAuditLog).where(eq(adminAuditLog.action, action));
 const noticesOf = async (ctx: TestContext, userId: string, type: string) => (await ctx.db.select().from(notifications).where(eq(notifications.userId, userId))).filter((n) => n.type === type);
-
-/** An approved request of this dentist from before (so "first payment" is behind them). */
-async function seedApproved(w: World, user: TestUser, ref = 'OLD-1') {
-  const req = await submit(w, user, { fields: { transactionRef: ref } });
-  const id = ((await json(req)).request as any).id as string;
-  expect((await api(w.ctx, w.owner.token, `/v1/admin/payment-requests/${id}/approve`, { method: 'POST' })).status).toBe(200);
-  return id;
-}
 
 describe('GET/PUT /v1/admin/settings/payments-auto', () => {
   it('shows the shipped defaults to the owner (nothing automatic, dry run)', async () => {

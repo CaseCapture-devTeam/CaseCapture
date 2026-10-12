@@ -14,7 +14,7 @@ const AUTH = 1;
 const hashOf = (text: string) => createHash('sha256').update(text).digest('hex');
 const LIVE = { read: true, auto: { instapay: true, vodafone_cash: true }, dryRun: false, holdFirst: false, holdAbove: 50000, dailyCap: 100000, undoDays: 3, recentHours: 24 };
 
-function formOf(ctx: TestContext, read: unknown | null, extra: Record<string, string> = {}) {
+function formOf(read: unknown | null, extra: Record<string, string> = {}) {
   const form = new FormData();
   const fields: Record<string, string> = { kind: 'topup', topupAmount: '10000', method: 'instapay', senderPhone: '01012345678', clientRequestId: randomUUID(), ...extra };
   for (const [k, v] of Object.entries(fields)) form.append(k, v);
@@ -38,7 +38,7 @@ describe('what recharge without typing costs, in Cloudflare D1 calls', () => {
     await api(ctx, owner.token, '/v1/admin/settings/payments-auto', { method: 'PUT', body: { ...LIVE, dryRun: true } });
     const post = async (read: unknown | null, extra: Record<string, string> = {}) => {
       meter.calls = 0;
-      const res = await ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { Authorization: `Bearer ${dentist.token}` }, body: formOf(ctx, read, extra) });
+      const res = await ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { Authorization: `Bearer ${dentist.token}` }, body: formOf(read, extra) });
       expect(res.status).toBe(201);
       return { calls: meter.calls, request: (await json(res)).request };
     };
@@ -69,7 +69,7 @@ describe('what recharge without typing costs, in Cloudflare D1 calls', () => {
     expect(await calls(() => api(ctx, owner.token, '/v1/admin/settings/payments-auto'))).toBe(AUTH + 1);
     expect(await calls(() => api(ctx, owner.token, '/v1/admin/settings/payments-auto', { method: 'PUT', body: LIVE }))).toBe(AUTH + 2);
 
-    const res = await ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { Authorization: `Bearer ${dentist.token}` }, body: formOf(ctx, readOf(ctx, 'undo')) });
+    const res = await ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { Authorization: `Bearer ${dentist.token}` }, body: formOf(readOf(ctx, 'undo')) });
     const id = (await json(res)).request.id as string;
     // the console list with the automatic filter is ONE select (+ the owner check)
     const listCalls = await calls(() => api(ctx, owner.token, '/v1/admin/payment-requests?auto=approved'));
@@ -88,7 +88,7 @@ describe('what recharge without typing costs, in Cloudflare D1 calls', () => {
       const dentist = await makeUser(ctx, 'user', { phone: '+201012345678' });
       await api(ctx, owner.token, '/v1/admin/settings/payments-auto', { method: 'PUT', body: LIVE });
       const make = async (seed: string, extra: Partial<ReturnType<typeof readOf>> = {}) => {
-        const res = await ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { Authorization: `Bearer ${dentist.token}` }, body: formOf(ctx, { ...readOf(ctx, seed), ...extra }) });
+        const res = await ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { Authorization: `Bearer ${dentist.token}` }, body: formOf({ ...readOf(ctx, seed), ...extra }) });
         const r = (await json(res)).request;
         return { status: r.status, auto: r.auto.outcome, failed: r.auto.checks.filter((c: any) => !c.ok).map((c: any) => c.id), topupBonus: r.topupBonus };
       };
