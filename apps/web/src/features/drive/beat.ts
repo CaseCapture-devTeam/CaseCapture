@@ -98,7 +98,7 @@ export function setDriveLook(fn: ((opts?: { ifOlderThanMs?: number; why?: PassWh
 }
 
 /** Ask for a quiet look at Drive now. Does nothing when Drive is not connected on this device. Returns whether a look started. */
-export function lookAtDriveNow(opts?: { ifOlderThanMs?: number }): boolean {
+export function lookAtDriveNow(opts?: { ifOlderThanMs?: number; why?: PassWhy }): boolean {
   try {
     return look?.(opts) ?? false;
   } catch {
