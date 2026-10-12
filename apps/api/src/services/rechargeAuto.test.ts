@@ -1,0 +1,183 @@
+import { describe, expect, it } from 'vitest';
+import { AUTO_CHECKS, paymentsAutoSettingsSchema, type AutoCheckId, type PaymentsAutoSettings, type ReceiptRead } from '@casecapture/shared';
+import { DEFAULT_PAYMENTS_AUTO, decideAuto, parsePaymentsAuto, readOf, receivingFor, type AutoInput } from './rechargeAuto.js';
+
+const NOW = Date.UTC(2026, 9, 12, 12, 0, 0);
+const HOUR = 60 * 60 * 1000;
+
+const settings = (patch: Partial<PaymentsAutoSettings> = {}): PaymentsAutoSettings => ({ ...DEFAULT_PAYMENTS_AUTO, auto: { instapay: true, vodafone_cash: true }, dryRun: false, ...patch });
+
+const goodRead = (): ReceiptRead => ({
+  app: 'instapay',
+  amount: 20000,
+  ref: 'REF123456',
+  receiver: 'casecapture@instapay',
+  paidAt: NOW - 2 * HOUR,
+  confidence: 0.93,
+  imageHash: 'a'.repeat(64),
+});
+
+const instructions = { instapay: { ipa: 'casecapture@instapay', holder: 'Case Capture', link: '' }, vodafone_cash: { number: '+201000000000', holder: 'Dr Owner' } };
+
+function input(patch: Partial<AutoInput> = {}): AutoInput {
+  return {
+    settings: settings(),
+    method: 'instapay',
+    amount: 20000,
+    referenceCode: 'CC-AB12CD',
+    senderPhone: '+201012345678',
+    accountPhone: '+201012345678',
+    typedRef: null,
+    read: goodRead(),
+    receiving: receivingFor(instructions, 'instapay'),
+    facts: { refTaken: false, hashTaken: false, approvedBefore: 3, autoToday: 0 },
+    now: NOW,
+    ...patch,
+  };
+}
+
+const failed = (d: ReturnType<typeof decideAuto>) => d.checks.filter((c) => !c.ok).map((c) => c.id);
+
+describe('decideAuto', () => {
+  it('approves when every check passes and the method is switched on live', () => {
+    const d = decideAuto(input());
+    expect(d.checks.map((c) => c.id)).toEqual([...AUTO_CHECKS]);
+    expect(failed(d)).toEqual([]);
+    expect(d).toMatchObject({ mode: 'live', outcome: 'approve', at: NOW });
+  });
+
+  // One row per check: the change that makes exactly that check fail, and the note it carries.
+  const cases: [AutoCheckId, Partial<AutoInput>, string][] = [
+    ['amount', { read: { ...goodRead(), amount: 19000 } }, 'picture 190 EGP, request 200 EGP'],
+    ['amount', { read: { ...goodRead(), amount: undefined } }, 'missing'],
+    ['receiver', { read: { ...goodRead(), receiver: '01099998888' } }, 'not our number or name'],
+    ['receiver', { read: { ...goodRead(), receiver: undefined } }, 'missing'],
+    ['receiver', { read: { ...goodRead(), receiver: 'someone else' }, receiving: { numbers: [], names: [] } }, 'no receiving number is set in Settings'],
+    ['ref_unused', { facts: { refTaken: true, hashTaken: false, approvedBefore: 3, autoToday: 0 } }, 'this transaction id was used before'],
+    ['ref_unused', { read: { ...goodRead(), ref: undefined }, typedRef: null }, 'missing'],
+    ['ref_unused', { typedRef: 'OTHER-ID-99' }, 'typed id differs from the picture'],
+    ['image_unique', { facts: { refTaken: false, hashTaken: true, approvedBefore: 3, autoToday: 0 } }, 'this picture was sent before'],
+    ['image_unique', { read: { ...goodRead(), imageHash: undefined } }, 'missing'],
+    ['recent', { read: { ...goodRead(), paidAt: NOW - 25 * HOUR } }, 'older than 24 hours'],
+    ['recent', { read: { ...goodRead(), paidAt: NOW + HOUR } }, 'paid in the future'],
+    ['recent', { read: { ...goodRead(), paidAt: undefined } }, 'missing'],
+    ['sender', { senderPhone: '+201055550000' }, 'sender phone is not the account phone'],
+    ['history', { facts: { refTaken: false, hashTaken: false, approvedBefore: 0, autoToday: 0 } }, 'first payment of this dentist'],
+    ['cap', { amount: 60000, read: { ...goodRead(), amount: 60000 } }, 'above 500 EGP'],
+    ['cap', { facts: { refTaken: false, hashTaken: false, approvedBefore: 3, autoToday: 90000 } }, 'daily limit of 1,000 EGP reached'],
+  ];
+  it.each(cases)('the %s check fails alone (%#)', (id, patch, note) => {
+    const d = decideAuto(input(patch));
+    expect(failed(d)).toEqual([id]);
+    expect(d.checks.find((c) => c.id === id)!.note).toBe(note);
+    expect(d.outcome).toBe('hold');
+    expect(d.mode).toBe('live');
+  });
+
+  it('a read with nothing but the id fails every check that needs a field, each saying "missing"', () => {
+    const d = decideAuto(input({ read: { ref: 'REF123456' } }));
+    expect(failed(d)).toEqual(['amount', 'receiver', 'image_unique', 'recent']);
+    for (const id of ['amount', 'receiver', 'image_unique', 'recent'] as const) expect(d.checks.find((c) => c.id === id)!.note).toBe('missing');
+    expect(d.outcome).toBe('hold');
+  });
+
+  it('accepts the reference code, the number (any spelling) or the address as the receiver', () => {
+    const ok = (receiver: string, method: 'instapay' | 'vodafone_cash' = 'instapay') =>
+      failed(decideAuto(input({ method, read: { ...goodRead(), receiver }, receiving: receivingFor(instructions, method) }))).includes('receiver') === false;
+    expect(ok('Payment note cc-ab12cd thanks')).toBe(true);
+    expect(ok('CC - AB12 CD')).toBe(true);
+    expect(ok('CASECAPTURE@instapay')).toBe(true);
+    expect(ok('Case Capture')).toBe(true);
+    expect(ok('+20 100 000 0000', 'vodafone_cash')).toBe(true);
+    expect(ok('0100 000 0000', 'vodafone_cash')).toBe(true);
+    expect(ok('01000000001', 'vodafone_cash')).toBe(false);
+    expect(ok('Dr Other', 'vodafone_cash')).toBe(false);
+  });
+
+  it('sender and account phones are compared after normalising (01012345678 = +201012345678)', () => {
+    expect(failed(decideAuto(input({ senderPhone: '01012345678', accountPhone: '+201012345678' })))).toEqual([]);
+    expect(failed(decideAuto(input({ senderPhone: '+201012345678', accountPhone: '01012345678' })))).toEqual([]);
+  });
+
+  it('without "hold the first payment", a brand-new dentist passes the history check', () => {
+    const d = decideAuto(input({ settings: settings({ holdFirst: false }), facts: { refTaken: false, hashTaken: false, approvedBefore: 0, autoToday: 0 } }));
+    expect(failed(d)).toEqual([]);
+    expect(d.outcome).toBe('approve');
+  });
+
+  it('no limits (null) never hold on the cap', () => {
+    const big = { ...goodRead(), amount: 5_000_000 };
+    const d = decideAuto(input({ amount: 5_000_000, read: big, settings: settings({ holdAbove: null, dailyCap: null }), facts: { refTaken: false, hashTaken: false, approvedBefore: 3, autoToday: 9_000_000 } }));
+    expect(failed(d)).toEqual([]);
+  });
+
+  it('the recent window follows the owner\'s hours', () => {
+    const read = { ...goodRead(), paidAt: NOW - 30 * HOUR };
+    expect(failed(decideAuto(input({ read })))).toEqual(['recent']);
+    expect(failed(decideAuto(input({ read, settings: settings({ recentHours: 48 }) })))).toEqual([]);
+  });
+
+  describe('mode and outcome', () => {
+    it('dry run: the same checks, the label says what it WOULD do', () => {
+      expect(decideAuto(input({ settings: settings({ dryRun: true }) }))).toMatchObject({ mode: 'dry_run', outcome: 'approve' });
+      expect(decideAuto(input({ settings: settings({ dryRun: true }), amount: 1 }))).toMatchObject({ mode: 'dry_run', outcome: 'hold' });
+    });
+
+    it('a method that is switched off never approves, whatever the checks say (mode "off")', () => {
+      const d = decideAuto(input({ settings: settings({ auto: { instapay: false, vodafone_cash: true } }) }));
+      expect(failed(d)).toEqual([]);
+      expect(d).toMatchObject({ mode: 'off', outcome: 'hold' });
+      // the other method is on
+      expect(decideAuto(input({ method: 'vodafone_cash', receiving: receivingFor(instructions, 'vodafone_cash'), read: { ...goodRead(), receiver: '01000000000' } }))).toMatchObject({ mode: 'live', outcome: 'approve' });
+    });
+
+    it('both switches off (the shipped default) is "off" for everyone', () => {
+      expect(decideAuto(input({ settings: DEFAULT_PAYMENTS_AUTO }))).toMatchObject({ mode: 'off', outcome: 'hold' });
+    });
+
+    it('one failing check in live mode is a hold, and the decision keeps all eight lines', () => {
+      const d = decideAuto(input({ read: { ...goodRead(), amount: 1 } }));
+      expect(d).toMatchObject({ mode: 'live', outcome: 'hold' });
+      expect(d.checks).toHaveLength(8);
+    });
+  });
+
+  it('notes never exceed the 120 characters the contract allows', () => {
+    for (const [, patch] of cases) for (const c of decideAuto(input(patch)).checks) expect((c.note ?? '').length).toBeLessThanOrEqual(120);
+  });
+});
+
+describe('the owner switches', () => {
+  it('ship as: reading on, nothing automatic, dry-run, hold the first payment, hold above 500 EGP, 1,000 EGP a day, undo for 3 days, 24 hours', () => {
+    expect(DEFAULT_PAYMENTS_AUTO).toEqual({
+      read: true,
+      auto: { instapay: false, vodafone_cash: false },
+      dryRun: true,
+      holdFirst: true,
+      holdAbove: 50000,
+      dailyCap: 100000,
+      undoDays: 3,
+      recentHours: 24,
+    });
+  });
+
+  it('a stored value is merged over the defaults; anything malformed falls back to them', () => {
+    expect(parsePaymentsAuto(undefined)).toEqual(DEFAULT_PAYMENTS_AUTO);
+    expect(parsePaymentsAuto({ undoDays: 7, auto: { instapay: true } })).toMatchObject({ undoDays: 7, auto: { instapay: true, vodafone_cash: false }, dryRun: true });
+    expect(parsePaymentsAuto({ undoDays: 2 })).toEqual(DEFAULT_PAYMENTS_AUTO);
+    expect(parsePaymentsAuto('nope')).toEqual(DEFAULT_PAYMENTS_AUTO);
+  });
+
+  it('the schema takes a no-limit (null) and refuses odd values', () => {
+    expect(paymentsAutoSettingsSchema.safeParse({ holdAbove: null, dailyCap: null }).success).toBe(true);
+    for (const bad of [{ holdAbove: 0 }, { dailyCap: -5 }, { undoDays: 2 }, { recentHours: 0 }, { recentHours: 169 }, { holdAbove: 1.5 }]) {
+      expect(paymentsAutoSettingsSchema.safeParse(bad).success).toBe(false);
+    }
+  });
+
+  it('readOf keeps only the contract fields of a stored read', () => {
+    expect(readOf({ ...goodRead(), rawText: 'secret' })).toEqual(goodRead());
+    expect(readOf({ amount: -5 })).toBeUndefined();
+    expect(readOf(null)).toBeUndefined();
+  });
+});

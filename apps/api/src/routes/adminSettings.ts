@@ -1,10 +1,13 @@
 import { Hono } from 'hono';
+import { every } from 'hono/combine';
+import type { MiddlewareHandler } from 'hono';
 import type { ZodType } from 'zod';
 import {
   SETTINGS_GROUPS,
   engagementSettingsPutSchema,
   globalFeaturesPutSchema,
   orderSchema,
+  paymentsAutoSettingsSchema,
   packCreateSchema,
   packPatchSchema,
   planCreateSchema,
@@ -15,12 +18,13 @@ import {
 } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import { getStaff, requirePermission } from '../lib/authMiddleware.js';
-import { ApiError } from '../lib/errors.js';
+import { ApiError, sendError } from '../lib/errors.js';
 import { parseJsonBody } from '../lib/validate.js';
 import { auditCtx } from '../services/audit.js';
 import { createPack, createPlan, removePack, removePlan, listPacksAdmin, listPlansAdmin, patchPack, patchPlan, reorderPacks, reorderPlans, setPackActive, setPlanActive } from '../services/adminCatalog.js';
 import { updateSettingsGroup } from '../services/adminSettings.js';
 import { getSettingsResponse } from '../services/consoleSettings.js';
+import { getPaymentsAuto, savePaymentsAuto } from '../services/rechargeAuto.js';
 import { QR_MAX_BYTES, checkQrImage, replaceQrImage } from '../services/qr.js';
 
 const isGroup = (value: string): value is SettingsGroup => (SETTINGS_GROUPS as readonly string[]).includes(value);
@@ -31,6 +35,20 @@ export function createAdminSettingsRoutes(deps: AppDeps): Hono {
   const { db, now } = deps;
   const perm = (p: Parameters<typeof requirePermission>[2]) => requirePermission(deps.config, db, p);
   const ctxOf = (c: Parameters<typeof getStaff>[0]) => auditCtx(c, getStaff(c).userId, now());
+
+  // OWNER ONLY (like Finance): who may switch automatic approval on is not a role permission the owner can hand out. The role is read from the database on every request.
+  const ownerOnly: MiddlewareHandler = every(requirePermission(deps.config, db), async (c, next) => {
+    if (getStaff(c).role !== 'owner') return sendError(c, 403, 'forbidden', 'Only the owner can change how payments are approved.');
+    await next();
+  });
+
+  // ---- recharge without typing: the owner's switches (Settings -> Payments). Registered before "/admin/settings/:group" so it can never be mistaken for a group.
+  app.get('/admin/settings/payments-auto', ownerOnly, async (c) => c.json(await getPaymentsAuto(db)));
+  app.put('/admin/settings/payments-auto', ownerOnly, async (c) => {
+    // The whole group is sent every time (a missing key takes its default); a key we do not know is refused.
+    const input = await parseJsonBody(c, paymentsAutoSettingsSchema.strict());
+    return c.json(await savePaymentsAuto(deps, ctxOf(c), input));
+  });
 
   // ---- settings
   app.get('/admin/settings', perm('settings.view'), async (c) => c.json(await getSettingsResponse(db)));
