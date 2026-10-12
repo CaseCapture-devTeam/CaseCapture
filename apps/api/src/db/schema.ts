@@ -1451,3 +1451,61 @@ export const pushSubscriptions = sqliteTable(
     check('push_subscriptions_lang_check', sql`${table.lang} IN ('en', 'ar')`),
   ],
 );
+
+// ---------------------------------------------------------------------------
+// Owner Console "Finance" (migration 0033): what the business spends, the rate used to show dollars, and the expense groups.
+// Income is not stored here: it is read from the approved payment requests.
+// ---------------------------------------------------------------------------
+
+/** Expense groups: four ready-made ones (ids 'server', 'marketing', 'people', 'fees') plus the owner's own (UUID ids, at most 20). */
+export const financeCategories = sqliteTable('finance_categories', {
+  id: text('id').primaryKey(),
+  nameEn: text('name_en').notNull(),
+  nameAr: text('name_ar').notNull(),
+  sort: integer('sort').notNull(),
+});
+
+/**
+ * One thing the owner pays for. `amount` is in minor units of `currency` (piasters or cents). `starts_on` / `ends_on` are UTC dates (YYYY-MM-DD).
+ * 'once' counts in the month of `starts_on`; 'monthly' counts every month from `starts_on` to `ends_on` (empty = still running); 'yearly' counts once a year in the month of `starts_on`.
+ * `source = 'meter'` rows are written by the usage meter (one per month, USD) and are replaced by any expense the owner types for the same group and month.
+ */
+export const financeExpenses = sqliteTable(
+  'finance_expenses',
+  {
+    id: idColumn(),
+    title: text('title').notNull(),
+    category: text('category')
+      .notNull()
+      .references(() => financeCategories.id),
+    kind: text('kind').notNull(),
+    amount: integer('amount').notNull(),
+    currency: text('currency').notNull(),
+    startsOn: text('starts_on').notNull(),
+    endsOn: text('ends_on'),
+    note: text('note'),
+    source: text('source').notNull().default('owner'),
+    createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: nowColumn('created_at'),
+    updatedAt: nowColumn('updated_at'),
+  },
+  (table) => [
+    index('finance_expenses_starts_idx').on(table.startsOn),
+    check('finance_expenses_kind_check', sql`${table.kind} IN ('once', 'monthly', 'yearly')`),
+    check('finance_expenses_currency_check', sql`${table.currency} IN ('EGP', 'USD')`),
+    check('finance_expenses_source_check', sql`${table.source} IN ('owner', 'meter')`),
+    check('finance_expenses_amount_check', sql`${table.amount} > 0`),
+  ],
+);
+
+/** The exchange rate the owner typed for a month (YYYY-MM): piasters for 1 US dollar. A month without a row uses the latest earlier one. */
+export const financeRates = sqliteTable(
+  'finance_rates',
+  {
+    month: text('month').primaryKey(),
+    egpPerUsd: integer('egp_per_usd').notNull(),
+    setBy: text('set_by').references(() => users.id, { onDelete: 'set null' }),
+    setAt: nowColumn('set_at'),
+  },
+  (table) => [check('finance_rates_rate_check', sql`${table.egpPerUsd} > 0`)],
+);
