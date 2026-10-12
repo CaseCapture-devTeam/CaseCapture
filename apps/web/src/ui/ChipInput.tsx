@@ -281,6 +281,8 @@ export function ChipInput<A = never>({ field, presets, values, onChange, highlig
       : [];
   /** Rows with something under them (a diagnosis point): in a narrow box the words take the first line and the buttons the one below, so the words are never squeezed to a few letters. */
   const wrapActions = !!asRows && !!renderChipBelow;
+  // Rows that carry something in front of the name (the treatment steps with their teeth badge): they wrap, so the badge drops above the name and the buttons under it before the name is squeezed.
+  const stepRows = !!asRows && !!renderChipExtra;
   const toggle = onToggle ?? (highlightable ? toggleHl : undefined);
   const on = (v: ChipValue, i: number) => (isOn ? isOn(v, i) : !!v.hl);
 
@@ -439,7 +441,7 @@ export function ChipInput<A = never>({ field, presets, values, onChange, highlig
             const body = (
               <>
                 {renderChipExtra?.(v, i)}
-                <span className={cx('py-1 text-start', asRows && 'min-w-0 break-words', status === 'skipped' && 'line-through')}>{labelOf ? <bdi>{shownOf(v)}</bdi> : v.text}</span>
+                <span data-chip-name className={cx('py-1 text-start', asRows && cx('min-w-0 break-words', stepRows && 'flex-1 basis-[min(9rem,100%)]'), status === 'skipped' && 'line-through')}>{labelOf ? <bdi>{shownOf(v)}</bdi> : v.text}</span>
                 {/* A strike-through is only visual: say it in words too. */}
                 {status === 'skipped' && <span className="sr-only">{t('journey.chipSkippedWord')}</span>}
               </>
@@ -452,7 +454,7 @@ export function ChipInput<A = never>({ field, presets, values, onChange, highlig
                   onClickCapture={onClickCapture}
                   onContextMenu={reorderable ? onContextMenu : undefined}
                   className={cx(
-                    chipCls(v, flag, status, asRows, tone === 'next', wrapActions),
+                    chipCls(v, flag, status, asRows, tone === 'next', wrapActions, stepRows),
                     // With something under the line the card wraps: the line is the first row of it, and what is under it the second (it asks for the whole width)
                     asRows && renderRowBelow && 'flex-wrap',
                     reorderable && 'touch-pan-y select-none [-webkit-touch-callout:none]',
@@ -516,7 +518,7 @@ export function ChipInput<A = never>({ field, presets, values, onChange, highlig
                           aria-keyshortcuts={reorderable ? 'Alt+ArrowLeft Alt+ArrowRight' : undefined}
                           title={label}
                           onClick={() => toggle(i)}
-                          className={cx('inline-flex cursor-pointer items-center gap-1 pe-1', wrapActions ? 'min-h-10 basis-full @[28rem]:min-h-[inherit] @[28rem]:basis-0' : 'min-h-[inherit]', asRows && 'min-w-0 flex-1 text-start', status ? 'ps-1' : asRows ? 'rounded-s-xl ps-3' : 'rounded-s-full ps-3')}
+                          className={cx('inline-flex cursor-pointer items-center gap-1 pe-1', wrapActions ? 'min-h-10 basis-full @[28rem]:min-h-[inherit] @[28rem]:basis-0' : 'min-h-[inherit]', asRows && cx('min-w-0 flex-1 text-start', stepRows && 'flex-wrap gap-y-0.5', stepRows && !wrapActions && 'basis-[7.5rem]'), status ? 'ps-1' : asRows ? 'rounded-s-xl ps-3' : 'rounded-s-full ps-3')}
                         >
                           {body}
                         </button>
@@ -525,7 +527,7 @@ export function ChipInput<A = never>({ field, presets, values, onChange, highlig
                           data-chip-main
                           tabIndex={reorderable ? 0 : undefined}
                           aria-keyshortcuts={reorderable ? 'Alt+ArrowLeft Alt+ArrowRight' : undefined}
-                          className={cx('inline-flex items-center gap-1 pe-1', asRows && 'min-w-0 flex-1', wrapActions && 'basis-full py-1 @[28rem]:basis-0 @[28rem]:py-0', status ? 'ps-1' : 'ps-3')}
+                          className={cx('inline-flex items-center gap-1 pe-1', asRows && cx('min-w-0 flex-1', stepRows && 'flex-wrap gap-y-0.5', stepRows && !wrapActions && 'basis-[7.5rem]'), wrapActions && 'basis-full py-1 @[28rem]:basis-0 @[28rem]:py-0', status ? 'ps-1' : 'ps-3')}
                         >
                           {body}
                         </span>
@@ -732,11 +734,11 @@ export function ChipInput<A = never>({ field, presets, values, onChange, highlig
   );
 }
 
-function chipCls(v: ChipValue, flag: boolean, status?: ChipStatus, rows = false, next = false, wrap = false) {
+function chipCls(v: ChipValue, flag: boolean, status?: ChipStatus, rows = false, next = false, wrap = false, wrapAlways = false) {
   return cx(
     'group inline-flex items-center border text-[13.5px] font-semibold',
     'transition-[background-color,border-color,color] duration-150',
-    rows ? cx('min-h-11 w-full rounded-xl', wrap && 'flex-wrap @[28rem]:flex-nowrap') : 'min-h-9 rounded-full pointer-coarse:min-h-11',
+    rows ? cx('min-h-11 w-full rounded-xl', wrap ? 'flex-wrap @[28rem]:flex-nowrap' : wrapAlways && 'flex-wrap') : 'min-h-9 rounded-full pointer-coarse:min-h-11',
     // A settled step (done or skipped) looks quiet: muted text on a plain surface, the highlight kept as a soft tint. The check, the strike-through and the words keep it readable without colour.
     status === 'done' || status === 'skipped'
       ? cx('border-line text-ink-2', v.hl ? 'bg-hl/40' : 'bg-surface-2')

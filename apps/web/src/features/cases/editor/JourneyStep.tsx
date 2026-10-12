@@ -353,7 +353,7 @@ function StepBadge({ step, system, dentition, onClick }: { step: StepView; syste
   const group = teethWords(step.teeth, { system, dentition, lang: i18n.language === 'ar' ? 'ar' : 'en' });
   const shown = group.group ? group.text : teethText(step.teeth.slice(0, 3), system) + (step.teeth.length > 3 ? ' …' : '');
   const dir = group.group ? undefined : 'ltr';
-  const cls = 'inline-flex shrink-0 items-center rounded-md bg-surface-2 px-1.5 py-0.5 text-[12px] font-semibold tabular-nums text-ink-2';
+  const cls = 'inline-flex max-w-full min-w-0 items-center rounded-md bg-surface-2 px-1.5 py-0.5 text-[12px] font-semibold tabular-nums text-ink-2';
   return onClick ? (
     <button
       type="button"
