@@ -39,7 +39,7 @@ const movedParts = (a: PulseResponse, b: PulseResponse): PulsePartName[] => {
 };
 
 /** Run one action and compare: which parts the pulse of `u` says moved, and which were nudged to `u`'s line. */
-async function watch(ctx: TestContext, line: ReturnType<typeof fakeLine>, u: TestUser, action: () => Promise<unknown>) {
+async function watch(ctx: TestContext, line: ReturnType<typeof fakeLine>, u: TestUser, action: () => unknown) {
   const before = await pulse(ctx, u);
   line.clear();
   await action();
