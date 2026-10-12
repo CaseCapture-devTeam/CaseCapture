@@ -429,6 +429,16 @@ export const paymentRequests = sqliteTable(
     currentPlanSnapshot: jsonColumn('current_plan_snapshot').notNull(),
     /** What the dentist was shown at request time (amount, extraDays, dates...). */
     preview: jsonColumn('preview').notNull(),
+    /** What the device read from the payment screenshot (the `receiptReadSchema` fields and nothing else); null = nothing was read. */
+    readJson: jsonColumn('read_json'),
+    /** What the automatic checks decided (`autoDecisionSchema`): the mode, the outcome and one line per check; null = the checks did not run. */
+    autoJson: jsonColumn('auto_json'),
+    /** Set when the system approved the request by itself (never a person), ms since 1970. */
+    autoApprovedAt: tsOptional('auto_approved_at'),
+    /** An automatic approval can be undone until this moment. */
+    undoUntil: tsOptional('undo_until'),
+    /** sha256 of the screenshot bytes as the device computed it: the same picture twice is the same hash. */
+    imageHash: text('image_hash'),
     createdAt: nowColumn('created_at'),
     updatedAt: nowColumn('updated_at'),
   },
@@ -437,6 +447,8 @@ export const paymentRequests = sqliteTable(
     uniqueIndex('payment_requests_user_client_request_unique').on(table.userId, table.clientRequestId),
     index('payment_requests_status_created_idx').on(table.status, table.createdAt),
     index('payment_requests_user_created_idx').on(table.userId, table.createdAt),
+    index('payment_requests_image_hash_idx').on(table.imageHash),
+    index('payment_requests_transaction_ref_idx').on(table.transactionRef),
     check('payment_requests_kind_check', sql`${table.kind} IN (${sqlList(PAYMENT_KINDS)})`),
     check('payment_requests_billing_check', sql`${table.billing} IS NULL OR ${table.billing} IN ('monthly', 'yearly')`),
     check('payment_requests_method_check', sql`${table.method} IN ('instapay', 'vodafone_cash')`),

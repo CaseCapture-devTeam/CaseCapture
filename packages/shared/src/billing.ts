@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { normalizePhone } from './phone.js';
 import type { LicenceFormat } from './licence.js';
 import type { GlobalFeatures } from './settings.js';
+import { receiptReadSchema, type AutoDecision, type ReceiptRead } from './recharge.js';
 
 /**
  * Subscriptions, extra-case packs and manual payment requests (InstaPay / Vodafone Cash).
@@ -113,7 +114,28 @@ const transactionRef = z
  */
 const clientRequestId = z.uuid('client_request_id_invalid');
 
-const paymentCommon = { method, senderPhone, transactionRef, clientRequestId };
+/**
+ * What the device read off the payment screenshot, sent as ONE text field `read` holding JSON (the picture itself is the `receipt` file).
+ * Only the `receiptReadSchema` fields are kept: anything else in the JSON is dropped on the way in.
+ */
+const readField = z
+  .string('read_invalid')
+  .transform((value, ctx) => {
+    try {
+      return JSON.parse(value) as unknown;
+    } catch {
+      ctx.addIssue({ code: 'custom', message: 'read_invalid' });
+      return z.NEVER;
+    }
+  })
+  .pipe(receiptReadSchema);
+
+/** The id is typed OR read off the picture: one of the two must be there. */
+const needsTransactionRef = (value: { transactionRef?: string; read?: ReceiptRead }, ctx: z.RefinementCtx) => {
+  if (value.transactionRef === undefined && value.read?.ref === undefined) ctx.addIssue({ code: 'custom', path: ['transactionRef'], message: 'transaction_ref_invalid' });
+};
+
+const paymentCommon = { method, senderPhone, transactionRef: transactionRef.optional(), clientRequestId, read: readField.optional() };
 
 /**
  * The text fields of POST /v1/payment-requests (multipart/form-data; the `receipt` file is validated separately).
@@ -121,7 +143,11 @@ const paymentCommon = { method, senderPhone, transactionRef, clientRequestId };
  */
 export const paymentRequestFieldsSchema = z.discriminatedUnion(
   'kind',
-  [z.strictObject({ ...planTarget, ...paymentCommon }), z.strictObject({ ...packTarget, ...paymentCommon }), z.strictObject({ ...topupTarget, ...paymentCommon })],
+  [
+    z.strictObject({ ...planTarget, ...paymentCommon }).superRefine(needsTransactionRef),
+    z.strictObject({ ...packTarget, ...paymentCommon }).superRefine(needsTransactionRef),
+    z.strictObject({ ...topupTarget, ...paymentCommon }).superRefine(needsTransactionRef),
+  ],
   { error: 'kind_invalid' },
 );
 export type PaymentRequestFields = z.infer<typeof paymentRequestFieldsSchema>;
@@ -343,6 +369,14 @@ export interface PaymentRequestDto {
   /** Relative API path; fetch it with the bearer token (it is not a public URL). */
   receiptUrl: string;
   receiptMime: ReceiptMime;
+  /** What the device read off the screenshot (only the `receiptReadSchema` fields); missing = nothing was read (a typed request). */
+  read?: ReceiptRead;
+  /** What the automatic checks decided (mode, outcome, one line per check); missing = the checks did not run. */
+  auto?: AutoDecision;
+  /** ISO time the system approved this request by itself; missing/null = a person decided it (or it is still pending). */
+  autoApprovedAt?: string | null;
+  /** ISO time until which an automatic approval can be undone (console only); missing/null = nothing to undo. */
+  undoUntil?: string | null;
 }
 
 export interface AdminPaymentRequestDto extends PaymentRequestDto {
