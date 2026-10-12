@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { AlertCircle, ArrowUpRight, Camera, CalendarClock, Check, CircleCheck, FileText, Info, RefreshCw, ShieldCheck, Sparkles, TriangleAlert, Upload, WifiOff, X, Zap } from 'lucide-react';
+import { AlertCircle, ArrowUpRight, Camera, CalendarClock, Check, CircleCheck, FileText, ImagePlus, Info, LoaderCircle, RefreshCw, ShieldCheck, Sparkles, TriangleAlert, Upload, WifiOff, X, Zap } from 'lucide-react';
 import { DEFAULT_CREDITS_SETTINGS, creditsBreakdown, normalizePhone, topupCredit, type BillingCycle, type PaymentMethod, type PaymentPreview, type PlanDto, type QuotaPeriod } from '@casecapture/shared';
 import { Dialog } from '@/ui/overlays';
 import { Button, Field, Input, cx } from '@/ui/primitives';
 import { ApiError, isApiError } from '@/features/auth/api';
 import { useSession } from '@/features/auth/session';
+import { useAppConfig } from '@/features/appconfig/store';
 import { billingApi } from './api';
+import { approvedByItself, receiptReadSwitchedOn, type AutoDecision } from './autoDecision';
+import { piastersToText, readFoundSomething, readReceiptImage, sha256Hex, textToPiasters, type ReceiptRead } from './receiptRead';
 import { useCheckout } from './checkoutStore';
 import { CopyButton, PayQr } from './parts';
 import { cycleOptions, defaultCycle, formatDate, formatMoney, formatMoneyCents, formatMoneyExact, hasYearly, packLabel, parsePounds, pick, poolOf, previewNote, previewNoteText, priceOf, validateReceipt, validateReceiptFields, type CheckoutTarget, type CycleOption, type PlanPaymentTarget, type SubmissionFields } from './logic';
@@ -16,7 +19,9 @@ import { useStanding } from './useStanding';
 import { useCreditPrice } from './useCreditPrice';
 
 type Step = 1 | 2 | 3;
-type Outcome = { kind: 'sent'; referenceCode: string } | { kind: 'queued' } | null;
+/** How the request ended: `auto` is the server's automatic decision, `viaReading` says the dentist used the screenshot way (so the "received, being checked" screen applies). */
+type Outcome = { kind: 'sent'; referenceCode: string; amount: number; topup: boolean; auto: AutoDecision | null; viaReading: boolean } | { kind: 'queued' } | null;
+type ReadState = { status: 'idle' } | { status: 'reading' } | { status: 'done'; read: ReceiptRead } | { status: 'failed'; read?: ReceiptRead };
 type PreviewState = { state: 'idle' } | { state: 'loading' } | { state: 'ready'; preview: PaymentPreview } | { state: 'offline' } | { state: 'error'; code: string };
 
 /** The checkout sheet. Mounted once in the app root; opened with `useCheckout().open(...)`. */
@@ -116,6 +121,18 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
   const [submitting, setSubmitting] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(null);
 
+  // "Recharge without typing": the screenshot is read on this device and the fields fill themselves. The owner's switch can turn it off
+  // (then, as when the picture cannot be read or the dentist prefers to type, the old receipt step is shown).
+  const readOn = receiptReadSwitchedOn(useAppConfig((s) => s.config));
+  const [typed, setTyped] = useState(false);
+  const [reading, setReading] = useState<ReadState>({ status: 'idle' });
+  const [amountText, setAmountText] = useState('');
+  const [receiverText, setReceiverText] = useState('');
+  const readToken = useRef(0);
+  const screenshotMode = readOn && !typed && reading.status !== 'failed';
+  const payee = useBilling((s) => s.plans?.payment);
+  const owner = (payee?.instapay.holder || payee?.vodafone_cash.holder || '').trim();
+
   // A yearly checkout needs a yearly price: without one the plan is treated as unavailable (the server refuses it too).
   const yearlyMissing = !!plan && target.kind === 'plan' && billing === 'yearly' && !hasYearly(plan);
   const pricesPending = choose && !plans;
@@ -195,6 +212,36 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
     });
   };
 
+  /** The screenshot way: take the picture, read it on this device, fill the fields. Any trouble falls back to the typed way. */
+  const attach = (f: File | null) => {
+    pickFile(f);
+    const token = ++readToken.current;
+    setTransactionRef('');
+    setAmountText('');
+    setReceiverText('');
+    if (!f || !readOn || typed || validateReceipt(f) || !f.type.startsWith('image/')) {
+      setReading({ status: 'idle' });
+      return;
+    }
+    setReading({ status: 'reading' });
+    readReceiptImage(f)
+      .then((read) => {
+        if (token !== readToken.current) return;
+        if (!readFoundSomething(read)) {
+          setReading({ status: 'failed', read });
+          return;
+        }
+        setTransactionRef(read.ref ?? '');
+        setAmountText(read.amount !== undefined ? piastersToText(read.amount) : '');
+        setReceiverText(read.receiver ?? '');
+        setReading({ status: 'done', read });
+      })
+      .catch(() => {
+        if (token === readToken.current) setReading({ status: 'failed' });
+      });
+  };
+  const removeFile = () => attach(null);
+
   // One id per checkout attempt, created when the dentist first reaches submit and kept for every retry.
   const clientRequestId = useRef<string | null>(null);
 
@@ -209,7 +256,9 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
 
   async function submit() {
     setGeneral(null);
-    const errs = validateReceiptFields({ senderPhone, transactionRef, file });
+    const readDone = reading.status === 'done' ? reading.read : null;
+    const errs = validateReceiptFields({ senderPhone, transactionRef, file, refOptional: !!readDone?.ref });
+    if (readDone && amountText.trim() !== '' && textToPiasters(amountText) === null) errs.amount = 'amount_invalid';
     setErrors(errs);
     if (Object.keys(errs).length > 0) {
       if (errs.receipt) return;
@@ -218,12 +267,35 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
     }
     if (!effective) return;
     clientRequestId.current ??= crypto.randomUUID();
+    // What goes up with the picture: the fields as the dentist confirmed them (a field they emptied is left out), plus the picture's fingerprint.
+    let read: ReceiptRead | undefined;
+    if (readOn) {
+      const imageHash = readDone?.imageHash ?? (await sha256Hex(file!).catch(() => undefined));
+      if (readDone) {
+        const amountP = textToPiasters(amountText);
+        const refValue = transactionRef.trim() || readDone.ref;
+        const receiver = receiverText.trim();
+        read = {
+          ...(readDone.app ? { app: readDone.app } : {}),
+          ...(amountP !== null ? { amount: amountP } : {}),
+          ...(refValue && refValue.length >= 4 ? { ref: refValue.slice(0, 64) } : {}),
+          ...(receiver ? { receiver: receiver.slice(0, 80) } : {}),
+          ...(readDone.paidAt ? { paidAt: readDone.paidAt } : {}),
+          ...(readDone.confidence !== undefined ? { confidence: readDone.confidence } : {}),
+          ...(imageHash ? { imageHash } : {}),
+        };
+      } else {
+        const failedRead = reading.status === 'failed' ? reading.read : undefined;
+        read = { ...(failedRead?.confidence !== undefined ? { confidence: failedRead.confidence } : {}), ...(imageHash ? { imageHash } : {}) };
+      }
+    }
     const fields: SubmissionFields = {
       ...effective,
       method,
       senderPhone: normalizePhone(senderPhone) ?? senderPhone.trim(),
       transactionRef: transactionRef.trim(),
       clientRequestId: clientRequestId.current,
+      ...(read && Object.keys(read).length > 0 ? { read } : {}),
     };
     const online = navigator.onLine !== false && useSession.getState().online;
 
@@ -239,7 +311,7 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
         return;
       }
       const request = await billingApi.submit(fields, file!, file!.name || 'receipt');
-      setOutcome({ kind: 'sent', referenceCode: request.referenceCode });
+      setOutcome({ kind: 'sent', referenceCode: request.referenceCode, amount: request.amount, topup: request.kind === 'topup', auto: request.auto ?? null, viaReading: readOn && reading.status === 'done' });
       void useBilling.getState().refresh();
     } catch (e) {
       if (isApiError(e) && e.code === 'offline') {
@@ -251,7 +323,7 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
         return;
       }
       if (e instanceof ApiError && e.status === 422 && Object.keys(e.fields).length > 0) {
-        const known = ['senderPhone', 'transactionRef', 'receipt'];
+        const known = ['senderPhone', 'transactionRef', 'receipt', 'read'];
         const mine = Object.fromEntries(Object.entries(e.fields).filter(([k]) => known.includes(k)));
         setErrors(mine);
         if (Object.keys(mine).length < Object.keys(e.fields).length) setGeneral('item_unavailable');
@@ -292,7 +364,7 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
         {t('common.back')}
       </Button>
       <Button variant="primary" onClick={() => setStep(3)}>
-        {t('checkout.iPaid')}
+        {t(readOn ? 'checkout.iPaidShot' : 'checkout.iPaid')}
       </Button>
     </>
   ) : (
@@ -300,19 +372,19 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
       <Button variant="ghost" disabled={submitting} onClick={() => setStep(2)}>
         {t('common.back')}
       </Button>
-      <Button variant="primary" loading={submitting} onClick={() => void submit()}>
-        {t('checkout.submit')}
+      <Button variant="primary" loading={submitting} disabled={screenshotMode && (!file || reading.status === 'reading' || reading.status === 'idle')} onClick={() => void submit()}>
+        {t(screenshotMode ? 'checkout.send' : 'checkout.submit')}
       </Button>
     </>
   );
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && dismiss()} title={title} description={outcome ? undefined : t(choose && step === 1 ? 'checkout.subtitleChoose' : `checkout.subtitle${step}`)} size="md" footer={footer}>
+    <Dialog open={open} onOpenChange={(o) => !o && dismiss()} title={title} description={outcome ? undefined : t(choose && step === 1 ? 'checkout.subtitleChoose' : step === 3 && readOn ? 'checkout.subtitle3Read' : `checkout.subtitle${step}`)} size="md" footer={footer}>
       <div className="flex flex-col gap-5 pt-2">
         {!outcome && <StepIndicator step={step} />}
 
         {outcome ? (
-          <OutcomeView outcome={outcome} />
+          <OutcomeView outcome={outcome} owner={owner} />
         ) : pricesPending ? (
           <PricesState failed={asked && plansState.status === 'error'} offline={plansState.error === 'offline' || !sessionOnline || navigator.onLine === false} onRetry={loadPrices} />
         ) : noPlanToBuy ? (
@@ -372,11 +444,40 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
           </div>
         ) : step === 2 ? (
           <PayStep method={method} onMethod={setMethod} amount={amount} lang={lang} />
+        ) : screenshotMode ? (
+          <ScreenshotStep
+            file={file}
+            previewUrl={previewUrl}
+            onFile={attach}
+            onRemove={removeFile}
+            reading={reading}
+            amount={amount}
+            lang={lang}
+            amountText={amountText}
+            onAmount={setAmountText}
+            receiverText={receiverText}
+            onReceiver={setReceiverText}
+            senderPhone={senderPhone}
+            onPhone={setSenderPhone}
+            transactionRef={transactionRef}
+            onRef={setTransactionRef}
+            errors={errors}
+            general={general}
+            phoneRef={phoneRef}
+            refRef={refRef}
+            offline={!useSession.getState().online || navigator.onLine === false}
+            onType={() => {
+              readToken.current++;
+              setReading({ status: 'idle' });
+              setTyped(true);
+            }}
+          />
         ) : (
           <ReceiptStep
             file={file}
             previewUrl={previewUrl}
             onFile={pickFile}
+            readFailed={readOn && reading.status === 'failed'}
             senderPhone={senderPhone}
             onPhone={setSenderPhone}
             transactionRef={transactionRef}
@@ -891,6 +992,7 @@ function ReceiptStep({
   phoneRef,
   refRef,
   offline,
+  readFailed,
 }: {
   file: File | null;
   previewUrl: string | null;
@@ -904,6 +1006,8 @@ function ReceiptStep({
   phoneRef: React.RefObject<HTMLInputElement>;
   refRef: React.RefObject<HTMLInputElement>;
   offline: boolean;
+  /** The picture was tried on this device and could not be read: say so, and the dentist types the id. */
+  readFailed?: boolean;
 }) {
   const { t } = useTranslation();
   const chooseRef = useRef<HTMLInputElement>(null);
@@ -913,6 +1017,7 @@ function ReceiptStep({
 
   return (
     <div className="flex flex-col gap-4">
+      {readFailed && <Alert tone="warn">{t('checkout.read.failed')}</Alert>}
       {offline && (
         <Alert tone="warn">
           <span className="flex items-start gap-2">
@@ -1020,10 +1125,277 @@ function ReceiptStep({
   );
 }
 
+/* ------------------------------ step 3, the screenshot way ------------------------------ */
+
+/** One read field: its label says where the value came from, and a green tick shows it was read off the picture (and not changed since). */
+function ReadField({
+  id,
+  label,
+  readLabel,
+  ok,
+  value,
+  onChange,
+  error,
+  hint,
+  inputRef,
+  mode,
+}: {
+  id: string;
+  label: string;
+  readLabel: string;
+  ok: boolean;
+  value: string;
+  onChange: (v: string) => void;
+  error?: string;
+  hint?: string;
+  inputRef?: React.RefObject<HTMLInputElement>;
+  mode?: 'decimal' | 'text' | 'tel';
+}) {
+  const { t } = useTranslation();
+  return (
+    <Field
+      label={ok ? readLabel : label}
+      htmlFor={id}
+      hint={error ? undefined : hint}
+      aside={
+        ok ? (
+          <span data-read-ok className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-ok">
+            <Check className="size-4" aria-hidden />
+            {t('checkout.read.readTag')}
+          </span>
+        ) : undefined
+      }
+    >
+      <Input
+        id={id}
+        ref={inputRef}
+        dir="ltr"
+        autoComplete="off"
+        inputMode={mode}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-invalid={!!error}
+        aria-describedby={error ? `${id}-err` : undefined}
+        className={cx('h-11 text-start font-semibold tnum', ok && '!border-ok/50 !bg-ok-soft', error && '!border-danger')}
+      />
+      {error && (
+        <p id={`${id}-err`} role="alert" className="text-[12.5px] font-medium text-danger">
+          {error}
+        </p>
+      )}
+    </Field>
+  );
+}
+
+function ScreenshotStep({
+  file,
+  previewUrl,
+  onFile,
+  onRemove,
+  reading,
+  amount,
+  lang,
+  amountText,
+  onAmount,
+  receiverText,
+  onReceiver,
+  senderPhone,
+  onPhone,
+  transactionRef,
+  onRef,
+  errors,
+  general,
+  phoneRef,
+  refRef,
+  offline,
+  onType,
+}: {
+  file: File | null;
+  previewUrl: string | null;
+  onFile: (f: File | null) => void;
+  onRemove: () => void;
+  reading: ReadState;
+  /** What this recharge costs (piasters), to say so when the picture shows another amount. */
+  amount: number;
+  lang: string;
+  amountText: string;
+  onAmount: (v: string) => void;
+  receiverText: string;
+  onReceiver: (v: string) => void;
+  senderPhone: string;
+  onPhone: (v: string) => void;
+  transactionRef: string;
+  onRef: (v: string) => void;
+  errors: Record<string, string>;
+  general: string | null;
+  phoneRef: React.RefObject<HTMLInputElement>;
+  refRef: React.RefObject<HTMLInputElement>;
+  offline: boolean;
+  onType: () => void;
+}) {
+  const { t } = useTranslation();
+  const pickRef = useRef<HTMLInputElement>(null);
+  const err = (code?: string) => (code ? t(`checkout.errors.${code}`, { defaultValue: t('checkout.errors.unknown') }) : undefined);
+  const done = reading.status === 'done' ? reading.read : null;
+  const shown = textToPiasters(amountText);
+  const mismatch = !!done && shown !== null && amount > 0 && shown !== amount;
+
+  return (
+    <div className="flex flex-col gap-4">
+      {offline && (
+        <Alert tone="warn">
+          <span className="flex items-start gap-2">
+            <WifiOff className="mt-0.5 size-4 shrink-0" aria-hidden />
+            {t('checkout.offlineSubmit')}
+          </span>
+        </Alert>
+      )}
+      <input
+        ref={pickRef}
+        type="file"
+        accept="image/*"
+        data-shot-input
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden
+        onChange={(e) => {
+          onFile(e.target.files?.[0] ?? null);
+          e.target.value = '';
+        }}
+      />
+
+      {!file ? (
+        <>
+          <section className="rounded-2xl border border-line bg-surface p-4">
+            <h3 className="text-[16px] font-bold leading-snug text-ink">{t('checkout.read.title', { amount: formatMoney(amount, lang) })}</h3>
+            <ol className="mt-3 flex flex-col divide-y divide-line">
+              {(['instapay', 'vodafone'] as const).map((k, i) => (
+                <li key={k} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+                  <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-accent text-[13px] font-bold text-on-accent" aria-hidden>
+                    {i + 1}
+                  </span>
+                  <span className="text-[14.5px] leading-snug text-ink">{t(`checkout.read.${k}`)}</span>
+                </li>
+              ))}
+            </ol>
+          </section>
+          <Button variant="primary" size="lg" className="w-full !h-12" icon={<ImagePlus className="size-5" aria-hidden />} onClick={() => pickRef.current?.click()}>
+            {t('checkout.read.attach')}
+          </Button>
+          {errors.receipt && (
+            <p role="alert" className="text-center text-[12.5px] font-medium text-danger">
+              {err(errors.receipt)}
+            </p>
+          )}
+          <p className="text-center text-[13.5px] leading-snug text-ink-3">{t('checkout.read.noTyping')}</p>
+          <button type="button" onClick={onType} className="mx-auto inline-flex min-h-11 items-center px-2 text-[13.5px] font-semibold text-accent-text hover:underline">
+            {t('checkout.read.typeInstead')}
+          </button>
+        </>
+      ) : (
+        <>
+          <div className={cx('flex items-center gap-3 rounded-xl border bg-surface p-3', errors.receipt ? 'border-danger' : 'border-line')}>
+            <div className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-lg bg-surface-2 text-ink-3">
+              {previewUrl ? <img src={previewUrl} alt={t('checkout.receiptPreview')} className="size-full object-cover" /> : <FileText className="size-7" aria-hidden />}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[14px] font-semibold text-ink" dir="auto">
+                {file.name}
+              </div>
+              <button type="button" onClick={() => pickRef.current?.click()} className="mt-1 inline-flex min-h-11 items-center text-[13.5px] font-semibold text-accent-text hover:underline">
+                {t('checkout.read.replace')}
+              </button>
+            </div>
+            <button type="button" aria-label={t('common.remove')} title={t('common.remove')} onClick={onRemove} className="grid size-11 shrink-0 place-items-center rounded-lg text-ink-3 hover:bg-surface-2 hover:text-ink">
+              <X className="size-[18px]" aria-hidden />
+            </button>
+          </div>
+          {errors.receipt && (
+            <p role="alert" className="text-[12.5px] font-medium text-danger">
+              {err(errors.receipt)}
+            </p>
+          )}
+
+          {reading.status === 'reading' && (
+            <div role="status" aria-live="polite" data-reading className="flex items-center gap-3 rounded-xl border border-line bg-surface-2 px-4 py-3.5 text-[14px] font-medium text-ink-2">
+              <LoaderCircle className="size-5 shrink-0 text-accent-text motion-safe:animate-spin" aria-hidden />
+              {t('checkout.read.reading')}
+            </div>
+          )}
+
+          {done && (
+            <div className="flex flex-col gap-3.5">
+              {mismatch && <Alert tone="warn">{t('checkout.read.amountMismatch', { read: formatMoney(shown!, lang), expected: formatMoney(amount, lang) })}</Alert>}
+              <ReadField
+                id="ck-amount"
+                label={t('checkout.read.amount')}
+                readLabel={t('checkout.read.amountRead')}
+                ok={done.amount !== undefined && shown === done.amount}
+                value={amountText}
+                onChange={onAmount}
+                mode="decimal"
+                error={err(errors.amount)}
+                hint={done.amount === undefined ? t('checkout.read.notRead') : undefined}
+              />
+              <ReadField
+                id="ck-ref"
+                label={t('checkout.transactionRef')}
+                readLabel={t('checkout.read.refRead')}
+                ok={!!done.ref && transactionRef.trim() === done.ref}
+                value={transactionRef}
+                onChange={onRef}
+                inputRef={refRef}
+                error={err(errors.transactionRef)}
+                hint={done.ref ? undefined : t('checkout.read.refNotRead')}
+              />
+              <ReadField
+                id="ck-receiver"
+                label={t('checkout.read.receiver')}
+                readLabel={t('checkout.read.receiverRead')}
+                ok={!!done.receiver && receiverText.trim() === done.receiver}
+                value={receiverText}
+                onChange={onReceiver}
+                hint={done.receiver === undefined ? t('checkout.read.notRead') : undefined}
+              />
+              <Field label={t('checkout.read.phoneFromAccount')} htmlFor="ck-phone" hint={errors.senderPhone ? undefined : t('checkout.senderPhoneHint')}>
+                <Input
+                  id="ck-phone"
+                  ref={phoneRef}
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  dir="ltr"
+                  value={senderPhone}
+                  onChange={(e) => onPhone(e.target.value)}
+                  aria-invalid={!!errors.senderPhone}
+                  aria-describedby={errors.senderPhone ? 'ck-phone-err' : undefined}
+                  className={cx('h-11 text-start font-semibold tnum', errors.senderPhone && '!border-danger')}
+                />
+                {errors.senderPhone && (
+                  <p id="ck-phone-err" role="alert" className="text-[12.5px] font-medium text-danger">
+                    {err(errors.senderPhone)}
+                  </p>
+                )}
+              </Field>
+            </div>
+          )}
+        </>
+      )}
+
+      {general && <Alert tone="danger">{t(`checkout.general.${general}`, { defaultValue: t('checkout.general.unknown') })}</Alert>}
+
+      <p className="flex items-start gap-2 text-[12.5px] leading-snug text-ink-3">
+        <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-ok" aria-hidden />
+        {t('checkout.receiptPrivacy')}
+      </p>
+    </div>
+  );
+}
+
 /* ------------------------------ done ------------------------------ */
 
-function OutcomeView({ outcome }: { outcome: NonNullable<Outcome> }) {
-  const { t } = useTranslation();
+function OutcomeView({ outcome, owner }: { outcome: NonNullable<Outcome>; owner: string }) {
+  const { t, i18n } = useTranslation();
   if (outcome.kind === 'queued') {
     return (
       <div className="flex flex-col items-center gap-3 py-4 text-center" role="status">
@@ -1032,6 +1404,34 @@ function OutcomeView({ outcome }: { outcome: NonNullable<Outcome> }) {
         </span>
         <h3 className="text-[18px] font-bold text-ink">{t('checkout.queuedTitle')}</h3>
         <p className="max-w-sm text-[14px] leading-relaxed text-ink-3">{t('checkout.queuedBody')}</p>
+      </div>
+    );
+  }
+  // Approved at once: only when the system really approved (a dry run never shows this: the dentist cannot tell it is being watched).
+  if (approvedByItself({ auto: outcome.auto })) {
+    const amount = formatMoney(outcome.amount, i18n.language);
+    return (
+      <div role="status" data-outcome="approved" className="flex flex-col gap-1 rounded-2xl border border-ok/40 bg-ok-soft px-4 py-4">
+        <h3 className="flex items-center gap-2 text-[18px] font-bold text-ink">
+          <CircleCheck className="size-6 shrink-0 text-ok" aria-hidden />
+          {t(outcome.topup ? 'checkout.approvedTitle' : 'checkout.approvedTitlePaid', { amount })}
+        </h3>
+        <p className="text-[14px] leading-relaxed text-ink-2">
+          {t(outcome.topup ? 'checkout.approvedBody' : 'checkout.approvedBodyPaid')} {t('checkout.referenceIs', { ref: outcome.referenceCode })}
+        </p>
+      </div>
+    );
+  }
+  // The screenshot way, not approved at once (or watched in a dry run): "received, being checked".
+  if (outcome.viaReading) {
+    return (
+      <div role="status" data-outcome="received" className="flex flex-col gap-1 rounded-2xl border border-warn/40 bg-warn-soft px-4 py-4">
+        <h3 className="flex items-center gap-2 text-[18px] font-bold text-ink">
+          <CalendarClock className="size-6 shrink-0 text-warn" aria-hidden />
+          {t('checkout.receivedTitle')}
+        </h3>
+        <p className="text-[14px] leading-relaxed text-ink-2">{owner ? t('checkout.receivedBody', { owner }) : t('checkout.receivedBodyPlain')}</p>
+        <p className="mt-1 text-[13px] text-ink-3">{t('checkout.referenceIs', { ref: outcome.referenceCode })}</p>
       </div>
     );
   }

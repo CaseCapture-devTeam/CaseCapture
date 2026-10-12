@@ -693,7 +693,7 @@ const en = {
     offlineSubmit: 'You’re offline. You can still send the request: it’s saved on this device and sent automatically when you’re back online.',
     errors: {
       receipt_required: 'Add your payment receipt.', receipt_too_large: 'This file is larger than 8 MB. Choose a smaller one.', receipt_type_invalid: 'Use a JPG, PNG, WebP or PDF file.',
-      phone_invalid: 'Enter a valid phone number, e.g. 01012345678.', transaction_ref_invalid: 'Enter the transaction ID (letters, numbers, spaces, - and _ only).',
+      phone_invalid: 'Enter a valid phone number, e.g. 01012345678.', transaction_ref_invalid: 'Enter the transaction ID (letters, numbers, spaces, - and _ only).', amount_invalid: 'Enter the amount in pounds, for example 300.',
       rate_limited: 'Too many requests. Please wait a few minutes and try again.', offline: 'No internet connection.', unknown: 'Something isn’t right. Please check and try again.',
     },
     general: {
@@ -704,6 +704,21 @@ const en = {
     },
     queuedTitle: 'Saved — it will be sent when you’re online', queuedBody: 'Your request and receipt are saved on this device. They’re sent automatically as soon as you’re back online, and you’ll find the request under “Payment requests”.',
     sentTitle: 'Request sent', reference: 'Reference code', sentBody: 'We’ve received your receipt. We’ll notify you here and by email once it’s approved.',
+    iPaidShot: 'I’ve paid — attach the screenshot', send: 'Send', subtitle3Read: 'Attach the payment screenshot. We read it on your phone.',
+    approvedTitle: 'Approved · {{amount}} added', approvedTitlePaid: 'Approved · {{amount}} confirmed',
+    approvedBody: 'Your credits are ready.', approvedBodyPaid: 'Your payment is confirmed.', referenceIs: 'Reference {{ref}}.',
+    receivedTitle: 'Received · being checked', receivedBody: 'Dr {{owner}} will confirm it shortly. You will get a notification.', receivedBodyPlain: 'We will confirm it shortly. You will get a notification.',
+    read: {
+      title: 'Pay {{amount}}, then attach the screenshot',
+      instapay: 'InstaPay: open the transaction → Share → Save as picture', vodafone: 'Vodafone Cash: My transactions → the payment → Share screenshot',
+      attach: 'Attach the payment screenshot', replace: 'Choose a different screenshot', noTyping: 'No typing needed: the app reads the picture on your phone.',
+      typeInstead: 'I would rather type the transaction id', reading: 'Reading the picture on your phone…', readTag: 'Read',
+      amount: 'Amount in the picture', amountRead: 'Amount read from the picture', refRead: 'Transaction id read from the picture',
+      receiver: 'Sent to', receiverRead: 'Sent to (read from the picture)', phoneFromAccount: 'Your phone (from your account)',
+      notRead: 'We could not read this. Type it if you can.', refNotRead: 'We could not find the transaction id. Type it from your payment app.',
+      amountMismatch: 'The picture shows {{read}} but this recharge is {{expected}}. Check that you attached the right screenshot.',
+      failed: 'We could not read the picture. Type the transaction id.',
+    },
   },
   requests: {
     title: 'Payment requests', subtitle: 'Your payments and their status.',

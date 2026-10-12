@@ -28,6 +28,7 @@ import {
   type WalletResponse,
 } from '@casecapture/shared';
 import { SHARED_ROUTE, sharedCaseRoute } from '@/features/team/links';
+import type { ReceiptRead } from './receiptRead';
 
 /** Pure helpers behind the plan, checkout and notification screens (no React, no network) so they are easy to test. */
 
@@ -380,6 +381,8 @@ export interface ReceiptFields {
   senderPhone: string;
   transactionRef: string;
   file: { size: number; type: string } | null;
+  /** The phone read the transaction id off the picture: the box may then stay empty (it is only checked when something is typed). */
+  refOptional?: boolean;
 }
 
 /** Field → error code, using the server's own codes so one set of messages covers both. Empty object = fine to send. */
@@ -387,7 +390,7 @@ export function validateReceiptFields(f: ReceiptFields): Record<string, string> 
   const out: Record<string, string> = {};
   if (!normalizePhone(f.senderPhone)) out.senderPhone = 'phone_invalid';
   const ref = f.transactionRef.trim();
-  if (!ref || ref.length > 64 || !TX_REF_RE.test(ref)) out.transactionRef = 'transaction_ref_invalid';
+  if (ref ? ref.length > 64 || !TX_REF_RE.test(ref) : !f.refOptional) out.transactionRef = 'transaction_ref_invalid';
   const problem = validateReceipt(f.file);
   if (problem) out.receipt = problem;
   return out;
@@ -405,6 +408,8 @@ export type SubmissionFields = (
   transactionRef: string;
   /** UUID chosen once per checkout attempt and reused by every retry, so the server can drop duplicates. */
   clientRequestId: string;
+  /** What the phone read off the screenshot (amount, id, receiver, time, picture fingerprint). Sent as JSON; the server treats it as a claim to check. */
+  read?: ReceiptRead;
 };
 
 export function toFormData(fields: SubmissionFields, receipt: Blob, fileName: string): FormData {
@@ -422,6 +427,7 @@ export function toFormData(fields: SubmissionFields, receipt: Blob, fileName: st
   fd.set('senderPhone', fields.senderPhone);
   fd.set('transactionRef', fields.transactionRef.trim());
   fd.set('clientRequestId', fields.clientRequestId);
+  if (fields.read && Object.keys(fields.read).length > 0) fd.set('read', JSON.stringify(fields.read));
   fd.set('receipt', receipt, fileName);
   return fd;
 }

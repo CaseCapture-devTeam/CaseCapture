@@ -34,7 +34,7 @@ export const autoDecisionSchema = z.object({
 /** The owner's switches. Amounts are piasters; `null` = no limit. */
 export const paymentsAutoSettingsSchema = z.object({
   read: z.boolean().default(true),
-  auto: z.object({ instapay: z.boolean().default(false), vodafone_cash: z.boolean().default(false) }).default({}),
+  auto: z.object({ instapay: z.boolean().default(false), vodafone_cash: z.boolean().default(false) }).default({ instapay: false, vodafone_cash: false }),
   dryRun: z.boolean().default(true),
   holdFirst: z.boolean().default(true),
   holdAbove: z.number().int().positive().nullable().default(50000),

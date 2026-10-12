@@ -26,8 +26,8 @@ export function normalizeReceiptText(raw: string): string {
     .replace(/[۰-۹]/g, (d) => String(PERSIAN.indexOf(d)))
     .replace(/٫/g, '.')
     .replace(/٬/g, ',')
-    .replace(/[‎‏‪-‮⁦-⁩﻿]/g, '')
-    .replace(/ /g, ' ')
+    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/\u00a0/g, ' ')
     .replace(/[ \t]+/g, ' ')
     .replace(/\r/g, '');
 }
@@ -337,3 +337,17 @@ export async function readReceiptImage(file: Blob, reader: ReceiptTextReader = r
   if (imageHash) read.imageHash = imageHash;
   return read;
 }
+
+/* ------------------------------ the amount box ------------------------------ */
+
+/** What the dentist typed in the amount box ("300", "300.50", "٣٠٠") -> piasters; null when empty or not an amount. */
+export function textToPiasters(text: string): number | null {
+  const t = normalizeReceiptText(text).replace(/[,\s]/g, '');
+  const m = /^(\d{1,7})(?:\.(\d{1,2}))?$/.exec(t);
+  if (!m) return null;
+  const p = toPiasters(m[1]!, m[2]);
+  return p > 0 ? p : null;
+}
+
+/** 30000 -> "300", 30050 -> "300.50" (the text that goes into the amount box). */
+export const piastersToText = (p: number): string => (p % 100 === 0 ? String(p / 100) : (p / 100).toFixed(2));
