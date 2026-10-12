@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Link2Off, LoaderCircle, Lock, ShieldAlert, WifiOff } from 'lucide-react';
+import { CirclePlay, Link2Off, LoaderCircle, Lock, ShieldAlert, WifiOff } from 'lucide-react';
 import { SHARE_ID_RE, type ShareCta } from '@casecapture/shared';
 import { BrandLogo } from '@/ui/BrandLogo';
 import { Button, cx } from '@/ui/primitives';
 import { ShareDecryptError, ShareFormatError, ShareKeyError, decryptHtml, hasWebCrypto, importKey } from './crypto';
 import { fetchPublicShare, postShareVisit, sendShareBeacon } from './api';
-import { BEACON_EVERY_MS, beaconBody, getVisitorId, injectScrollProbe, scrollFromMessage } from './visit';
+import { BEACON_EVERY_MS, beaconBody, getVisitorId, injectShareFrame, lightboxFromMessage, scrollFromMessage } from './visit';
 
 /** A page that was opened stays readable for this long after, even when the link has died in the meantime (a refresh, a return from another app). */
 export const SHARE_VIEW_KEEP_MS = 24 * 60 * 60 * 1000;
@@ -148,16 +148,22 @@ function useVisitMeter(id: string, ready: boolean, frame: RefObject<HTMLIFrameEl
   return { tapped: (cta) => send.current(cta) };
 }
 
-const linkBtn = (variant: 'primary' | 'quiet') =>
+/**
+ * The buttons of the see-through bar. `primary` is the one a visitor should notice: "Create your free account", with a soft breathing halo (`cta-glow`, off for
+ * people who asked for less motion). `glass` is "How it works": an outline on the same glass. `quiet` is "Log in", for someone who already has an account.
+ */
+const linkBtn = (variant: 'primary' | 'glass' | 'quiet') =>
   cx(
-    'inline-flex h-11 shrink-0 select-none items-center justify-center whitespace-nowrap rounded-[10px] px-4 text-sm font-semibold',
-    'transition-[background-color,border-color,color] duration-150 ease-out',
-    variant === 'primary' ? 'bg-accent text-on-accent shadow-sm hover:bg-accent-hover' : 'text-ink-2 hover:bg-surface-2 hover:text-ink',
+    'inline-flex h-11 shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 text-sm font-semibold outline-none focus-visible:ring-[3px] focus-visible:ring-accent/50',
+    'transition-[background-color,border-color,color] duration-150 ease-out motion-reduce:transition-none',
+    variant === 'primary' && 'cta-glow bg-accent text-on-accent hover:bg-accent-hover',
+    variant === 'glass' && 'border border-white/25 bg-white/10 text-ink hover:bg-white/20',
+    variant === 'quiet' && 'text-ink-2 hover:bg-white/10 hover:text-ink',
   );
 
 function StateScreen({ icon, title, body, action }: { icon: ReactNode; title: string; body?: string; action?: ReactNode }) {
   return (
-    <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto px-6 py-10">
+    <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto px-6 pb-10 pt-24">
       <div className="flex max-w-sm flex-col items-center text-center">
         <span className="mb-4 grid size-14 place-items-center rounded-2xl bg-accent-soft text-accent-text">{icon}</span>
         <h1 className="text-[19px] font-bold leading-snug text-ink">{title}</h1>
@@ -182,7 +188,21 @@ export default function SharePage() {
   const [attempt, setAttempt] = useState(0);
   const frame = useRef<HTMLIFrameElement>(null);
   const meter = useVisitMeter(id, view.kind === 'ready', frame);
-  const probed = useMemo(() => (view.kind === 'ready' ? injectScrollProbe(view.html) : ''), [view]);
+  const probed = useMemo(() => (view.kind === 'ready' ? injectShareFrame(view.html) : ''), [view]);
+  // A picture opened full screen inside the case has its own toolbar at the top: the bar steps aside until it is closed.
+  const [pictureOpen, setPictureOpen] = useState(false);
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (e.source !== frame.current?.contentWindow) return;
+      const on = lightboxFromMessage(e.data);
+      if (on !== null) setPictureOpen(on);
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+  useEffect(() => {
+    if (view.kind !== 'ready') setPictureOpen(false);
+  }, [view.kind]);
 
   // The tab says what this is, never who the patient is; search engines are asked to keep the page out.
   useEffect(() => {
@@ -216,24 +236,40 @@ export default function SharePage() {
   }, [id, key, attempt]);
 
   return (
-    <div className="flex h-dvh flex-col bg-bg" data-share-view={view.kind}>
-      <header className="safe-top shrink-0 border-b border-line bg-surface">
-        <div className="mx-auto flex min-h-14 w-full max-w-6xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5">
-          <BrandLogo variant="full" className="h-7 w-auto" />
-          <div className="ms-auto flex items-center gap-1.5 sm:order-last">
-            <Link to="/login" className={linkBtn('quiet')} onClick={() => meter.tapped('login')}>
+    <div className="relative flex h-dvh flex-col bg-bg" data-share-view={view.kind}>
+      {/* A see-through bar that floats over the case: the case fills the whole screen, and the two things a visitor can do next stay in reach. */}
+      <header
+        data-share-bar
+        data-hidden={pictureOpen ? '' : undefined}
+        className={cx(
+          // always the dark tokens: the bar sits on the case (dark by design), so a dark see-through glass with light words reads on any case page
+          'dark safe-top absolute inset-x-0 top-0 z-10 border-b border-white/10 bg-surface/85 supports-[backdrop-filter]:bg-surface/35 supports-[backdrop-filter]:backdrop-blur-md',
+          'transition-[transform,opacity] duration-200 ease-out motion-reduce:transition-none',
+          pictureOpen && 'pointer-events-none -translate-y-full opacity-0',
+        )}
+      >
+        <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-2 px-3 sm:gap-3 sm:px-4">
+          <BrandLogo variant="mark" className="h-8 w-auto shrink-0 sm:hidden" />
+          <BrandLogo variant="full" className="h-7 w-auto shrink-0 max-sm:hidden" />
+          <p className="min-w-0 flex-1 truncate text-[13px] text-ink-2 max-md:hidden">{t('share.page.banner')}</p>
+          <div className="ms-auto flex items-center gap-1.5">
+            <Link to="/login" className={cx(linkBtn('quiet'), 'max-sm:hidden')} onClick={() => meter.tapped('login')}>
               {t('share.page.login')}
             </Link>
-            <Link to="/register?src=share" className={linkBtn('primary')} onClick={() => meter.tapped('signup')}>
-              {t('share.page.cta')}
+            <Link to="/how-it-works" target="_blank" rel="noopener" className={linkBtn('glass')} data-share-how>
+              <CirclePlay className="size-4 shrink-0" aria-hidden />
+              {t('share.page.how')}
+            </Link>
+            <Link to="/register?src=share" className={linkBtn('primary')} onClick={() => meter.tapped('signup')} data-share-cta>
+              <span className="sm:hidden">{t('share.page.ctaShort')}</span>
+              <span className="max-sm:hidden">{t('share.page.cta')}</span>
             </Link>
           </div>
-          <p className="basis-full pb-1 text-[12.5px] leading-snug text-ink-3 sm:min-w-0 sm:flex-1 sm:basis-0 sm:pb-0 sm:text-[13px]">{t('share.page.banner')}</p>
         </div>
       </header>
 
       {view.kind === 'loading' && (
-        <div className="grid min-h-0 flex-1 place-items-center px-6" role="status" aria-live="polite">
+        <div className="grid min-h-0 flex-1 place-items-center px-6 pt-14" role="status" aria-live="polite">
           <p className="flex items-center gap-2.5 text-[14.5px] text-ink-2">
             <LoaderCircle className="size-5 animate-spin text-accent motion-reduce:animate-none" aria-hidden />
             {t('share.page.loading')}
