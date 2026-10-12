@@ -15,11 +15,14 @@ import { forgetLiveDriveLook, onLiveDrive } from '@/features/drive/beat';
 import { isRefreshablePart, refreshPart } from '@/features/pulse/parts';
 import { askPulseNow, setPulseLiveEveryMs } from '@/features/pulse/start';
 import { currentDeviceId } from '@/features/team/device';
+import { applyCaseSignal } from './caseSignal';
 import { resetLive, useLive, type LiveState, type LiveStore } from './store';
 
 /**
  * The live line, app side. While a dentist is signed in and the app is on screen, one WebSocket to the server says WHICH PART of the account changed
  * (see packages/shared/src/live.ts), and this device refreshes just that part at once, the same refresh the pulse does when a fingerprint moves.
+ *
+ * A `case` message (a case removed, brought back or deleted for good on another device) goes to `applyCaseSignal` (caseSignal.ts).
  *
  * PRIVACY: the only things this device ever puts on the socket are `{ type: 'identify', deviceId }` (the random id of the device's team lock: no user, no
  * token, no case) and the text `ping`. The ticket that opens the line is fetched with the normal login and travels in the address; the login itself never does.
@@ -197,6 +200,11 @@ export function startLive(userId: string): () => void {
       // The pulse becomes the safety check, and looks once now (a change may have happened while the line was down).
       setPulseLiveEveryMs(msg.everyMs > 0 ? msg.everyMs : LIVE_SAFETY_EVERY_MS);
       askPulseNow();
+      return;
+    }
+    if (msg.type === 'case') {
+      // A removal on another device (see caseSignal.ts): applied at once, by the same rules as the Drive pass.
+      void applyCaseSignal(msg).catch(() => undefined);
       return;
     }
     runChanged(msg.part);
