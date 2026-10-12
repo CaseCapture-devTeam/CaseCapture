@@ -257,8 +257,25 @@ export class NotFound extends DriveError {}
  * and starts over with everything.
  */
 export class RootGone extends DriveError {}
-/** The internet (or Google) could not be reached. */
-export class Offline extends DriveError {}
+/** The internet (or Google) could not be reached. `where` says what was being asked: Google Drive, or our own server (the sign-in renewal goes through it). */
+export class Offline extends DriveError {
+  constructor(
+    message: string,
+    readonly where: 'drive' | 'server' = 'drive',
+  ) {
+    super(message);
+  }
+}
+/**
+ * A request was given up on because it was not answered in time (see `lib/timeLimit.ts`). It is an offline-like failure (everything that handles
+ * `Offline` handles this too), with its own word: `where` says whether it was Google Drive or our own server that did not answer.
+ */
+export class TimedOut extends Offline {
+  readonly reason = 'timeout' as const;
+  constructor(message: string, where: 'drive' | 'server' = 'drive') {
+    super(message, where);
+  }
+}
 /** A picture's bytes cannot be read on this device (Chrome's reader for its stored files is stuck). Nothing is wrong with the internet or Google; the pictures open again after a restart. */
 export class PicturesUnreadable extends DriveError {}
 /** Google asked us to slow down. `retryAfterMs` is its hint, when it gave one. */

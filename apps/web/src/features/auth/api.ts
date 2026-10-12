@@ -18,6 +18,7 @@ import type {
   ChargeResponse,
   SyncResponse,
 } from '@casecapture/shared';
+import { FILE_BASE_MS, SMALL_CALL_MS, SyncTimeoutError, fetchLimited, fileLimitMs } from '@/lib/timeLimit';
 
 /** Everything the web app knows about the CaseCapture server's sign-in API (all calls go to `/v1`). */
 
@@ -78,6 +79,8 @@ export class ApiError extends Error {
   readonly fields: Record<string, string>;
   /** For `invalid_event` answers: position of the refused event in the batch that was sent. */
   readonly index: number | null;
+  /** Set to `'timeout'` when the request was given up on because the server did not answer in time (the code is still `offline`, so every screen treats it as "could not reach the server"). */
+  reason: 'timeout' | null = null;
 
   constructor(status: number, code: string, message = code, fields: Record<string, string> = {}, index: number | null = null) {
     super(message);
@@ -139,6 +142,8 @@ interface SendInit {
   accept?: string;
   /** Extra request headers (for example `If-Match`). */
   headers?: Record<string, string>;
+  /** The time limit of this call (default: 30 s for a plain call, more when a file moves). */
+  limitMs?: number;
 }
 
 async function send(path: string, init: SendInit): Promise<Response> {
@@ -146,16 +151,25 @@ async function send(path: string, init: SendInit): Promise<Response> {
   if (init.body !== undefined) headers['Content-Type'] = 'application/json';
   if (init.raw) headers['Content-Type'] = init.raw.type;
   if (init.bearer) headers.Authorization = `Bearer ${init.bearer}`;
+  // No call may hang for ever: 30 s for a plain call, 120 s + 10 s per MB when a file goes up (a form's size is not known: 120 s), 120 s for a download.
+  const limitMs = init.limitMs ?? (init.raw ? fileLimitMs(init.raw.body.size) : init.form ? FILE_BASE_MS : SMALL_CALL_MS);
   try {
-    return await fetch(`/v1${path}`, {
-      method: init.method,
-      headers,
-      credentials: 'include',
-      body: init.raw?.body ?? init.form ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
-    });
-  } catch {
-    // fetch only rejects when the request could not be made at all: no internet, server down, blocked.
-    throw new ApiError(0, 'offline', 'Network unavailable');
+    return await fetchLimited(
+      (...a) => fetch(...a),
+      `/v1${path}`,
+      {
+        method: init.method,
+        headers,
+        credentials: 'include',
+        body: init.raw?.body ?? init.form ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
+      },
+      limitMs,
+    );
+  } catch (e) {
+    // fetch only rejects when the request could not be made at all: no internet, server down, blocked; or it was given up on (too slow).
+    const err = new ApiError(0, 'offline', e instanceof SyncTimeoutError ? 'Timed out' : 'Network unavailable');
+    if (e instanceof SyncTimeoutError) err.reason = 'timeout';
+    throw err;
   }
 }
 
@@ -219,7 +233,7 @@ export function refreshSession(): Promise<AuthPayload> {
 }
 
 /** A call that needs the access pass: on a 401 it refreshes once (shared) and retries once. */
-async function authedRaw(method: string, path: string, opts: { body?: unknown; form?: FormData; raw?: { body: Blob; type: string }; accept?: string; headers?: Record<string, string> } = {}): Promise<Response> {
+async function authedRaw(method: string, path: string, opts: { body?: unknown; form?: FormData; raw?: { body: Blob; type: string }; accept?: string; headers?: Record<string, string>; limitMs?: number } = {}): Promise<Response> {
   if (!accessToken) await refreshSession();
   const used = accessToken;
   let res = await send(path, { method, ...opts, bearer: used });
@@ -253,7 +267,7 @@ export async function authedFile<T>(method: string, path: string, body: Blob, ty
 export const authedResponse = authedRaw;
 /** Download a protected file (needs the Bearer header, so it cannot be an <img src>). */
 export async function authedBlob(path: string): Promise<Blob> {
-  const res = await authedRaw('GET', path, { accept: '*/*' });
+  const res = await authedRaw('GET', path, { accept: '*/*', limitMs: fileLimitMs() });
   if (!res.ok) throw await toApiError(res);
   return res.blob();
 }

@@ -23,7 +23,7 @@ export const isConnectedStatus = (s: DriveStatus): boolean => CONNECTED_STATUSES
 export const isProblemStatus = (s: DriveStatus): boolean => s === 'error_auth' || s === 'error_full' || s === 'error';
 
 /** Why a "Sync now" did not finish (shown in plain words; see `drive.sync.error.*`). */
-export type DriveSyncProblem = 'offline' | 'auth' | 'full' | 'busy' | 'server' | 'some' | 'pictures' | 'unknown';
+export type DriveSyncProblem = 'offline' | 'auth' | 'full' | 'busy' | 'server' | 'timeout' | 'ourServer' | 'tabBusy' | 'some' | 'pictures' | 'unknown';
 
 /** How the last "Sync now" ended. */
 export type DriveSyncResult = { kind: 'up_to_date'; at: number } | { kind: 'arrived'; count: number; at: number } | { kind: 'error'; reason: DriveSyncProblem; at: number };

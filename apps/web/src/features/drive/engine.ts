@@ -6,7 +6,7 @@ import { deviceKnownStuck, requestHealthCheck, watchHealth } from '@/features/ph
 import type { PhotoRecord } from '@/domain/types';
 import { KV, resetDriveBookkeeping } from './bookkeeping';
 import { folderLink } from './driveCore';
-import { AuthExpired, Cancelled, Offline, PicturesUnreadable, QuotaExceeded, RateLimited, RootGone, ServerError, type BackupProvider, type RemoteCaseEntry } from './provider';
+import { AuthExpired, Cancelled, Offline, PicturesUnreadable, QuotaExceeded, RateLimited, RootGone, ServerError, TimedOut, type BackupProvider, type RemoteCaseEntry } from './provider';
 import { RESTORE_EVERY_MS, runRestore, neutralPlaceholder, type RestoreLabels, type RestoreOutcome } from './restore';
 import { caseBackupFile, libraryBackupFile, origSizeOfSignature, photoSignature, sha256Hex } from './serialize';
 import { isPermanent, mapLimit } from './pool';
@@ -38,7 +38,10 @@ export interface EngineStatus {
   /** While backing up cases: how many of how many. */
   progress: { done: number; total: number } | null;
   lastBackupAt: number | null;
-  /** A short code (never patient data) of the last problem: 'offline', 'pictures', 'rate_limited', 'server', 'some_cases_failed'… */
+  /**
+   * A short code (never patient data) of the last problem: 'offline', 'pictures', 'rate_limited', 'server', 'some_cases_failed'…
+   * 'timeout' = Google Drive did not answer in time; 'our_server' / 'our_server_timeout' = our own server (the sign-in renewal) could not be reached / did not answer in time.
+   */
   lastError: string | null;
   nextRetryAt: number | null;
   /** While cases are being brought in from Drive: how many of how many. */
@@ -738,12 +741,15 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     }
     const delay = backoffDelay(e);
     failures++;
-    const offline = e instanceof Offline;
+    // A request that was given up on because nobody answered (`TimedOut`) is an offline-like failure with its own word and a warning state: the
+    // internet is there, something in between is not answering. It is retried with the same back-off as any other failure.
+    const timedOut = e instanceof TimedOut;
+    const offline = e instanceof Offline && !timedOut;
     emit({
       phase: offline ? 'paused_offline' : 'error',
       progress: null,
       restore: null,
-      lastError: offline ? 'offline' : e instanceof RateLimited ? 'rate_limited' : e instanceof ServerError ? 'server' : 'unknown',
+      lastError: timedOut ? (e.where === 'server' ? 'our_server_timeout' : 'timeout') : e instanceof Offline && e.where === 'server' ? 'our_server' : offline ? 'offline' : e instanceof RateLimited ? 'rate_limited' : e instanceof ServerError ? 'server' : 'unknown',
       nextRetryAt: deps.now() + delay,
     });
     schedule(delay);

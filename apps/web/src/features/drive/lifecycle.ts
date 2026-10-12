@@ -470,7 +470,7 @@ export async function backupNowDrive(): Promise<void> {
 function problemOf(phase: string, code: string | null): DriveSyncProblem | null {
   switch (phase) {
     case 'paused_offline':
-      return 'offline';
+      return code === 'our_server' ? 'ourServer' : 'offline';
     case 'paused_pictures':
       return 'pictures';
     case 'error_auth':
@@ -478,7 +478,7 @@ function problemOf(phase: string, code: string | null): DriveSyncProblem | null 
     case 'error_full':
       return 'full';
     case 'error':
-      return code === 'rate_limited' ? 'busy' : code === 'server' ? 'server' : code === 'some_cases_failed' ? 'some' : 'unknown';
+      return code === 'rate_limited' ? 'busy' : code === 'server' ? 'server' : code === 'timeout' ? 'timeout' : code === 'our_server_timeout' ? 'ourServer' : code === 'busy_elsewhere' ? 'tabBusy' : code === 'some_cases_failed' ? 'some' : 'unknown';
     default:
       return null;
   }
