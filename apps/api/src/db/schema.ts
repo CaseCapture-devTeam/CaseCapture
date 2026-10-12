@@ -1472,3 +1472,53 @@ export const pushSubscriptions = sqliteTable(
     check('push_subscriptions_lang_check', sql`${table.lang} IN ('en', 'ar')`),
   ],
 );
+
+/**
+ * THE USAGE METER (migration 0032): what each dentist's requests cost us, per day and per FEATURE GROUP (live, library, shared_cases ...; see
+ * `lib/featureOf.ts`). One row per (dentist, UTC day, feature), filled by the Worker (`services/meter.ts`) with plain counters: how many requests, how many
+ * database and file-store operations, how many bytes. PRIVACY: it never holds a path, an id of a case or a page, a query or any content - only the
+ * dentist (`user_id`; the literal '-' for a request nobody was signed in for), the day, the feature word and numbers. No foreign key on purpose: a
+ * deleted dentist's past usage stays part of the totals, and '-' belongs to nobody. `feature = 'meter'` is the meter's own flush work (its cost).
+ */
+export const usageDaily = sqliteTable(
+  'usage_daily',
+  {
+    userId: text('user_id').notNull(),
+    /** `YYYY-MM-DD`, UTC. */
+    day: text('day').notNull(),
+    feature: text('feature').notNull(),
+    requests: integer('requests').notNull().default(0),
+    d1Reads: integer('d1_reads').notNull().default(0),
+    d1Writes: integer('d1_writes').notNull().default(0),
+    rowsRead: integer('rows_read').notNull().default(0),
+    rowsWritten: integer('rows_written').notNull().default(0),
+    kvReads: integer('kv_reads').notNull().default(0),
+    kvWrites: integer('kv_writes').notNull().default(0),
+    kvDeletes: integer('kv_deletes').notNull().default(0),
+    kvBytes: integer('kv_bytes').notNull().default(0),
+    bytesIn: integer('bytes_in').notNull().default(0),
+    bytesOut: integer('bytes_out').notNull().default(0),
+    /** Kept for later: the Worker cannot measure CPU time per request today, so it stays 0. */
+    cpuMs: integer('cpu_ms').notNull().default(0),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.day, table.feature] }), index('usage_daily_day_idx').on(table.day)],
+);
+
+/**
+ * What one dentist HOLDS on our side on one day (migration 0032), written by the daily firing: bytes of encrypted team-case files, patient pages, share links, the clinic
+ * logo and the synced library. Only sizes, never a key or a name. A dentist with nothing held has no row for that day (read: zero).
+ */
+export const usageStorage = sqliteTable(
+  'usage_storage',
+  {
+    userId: text('user_id').notNull(),
+    /** `YYYY-MM-DD`, UTC. */
+    day: text('day').notNull(),
+    teamBytes: integer('team_bytes').notNull().default(0),
+    pagesBytes: integer('pages_bytes').notNull().default(0),
+    shareBytes: integer('share_bytes').notNull().default(0),
+    logoBytes: integer('logo_bytes').notNull().default(0),
+    libraryBytes: integer('library_bytes').notNull().default(0),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.day] }), index('usage_storage_day_idx').on(table.day)],
+);

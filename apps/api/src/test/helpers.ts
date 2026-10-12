@@ -9,6 +9,7 @@ import type { Client } from '@libsql/client';
 import { fakeD1 } from './fakeD1.js';
 import { CapturingMailer } from '../services/mailer.js';
 import { MemoryFileStorage } from '../services/files.js';
+import { MeteredFileStorage, UsageCollector, d1UsageHook } from '../services/meter.js';
 import { MemoryCache } from '../services/cache.js';
 import { seedLegacyTestCatalog } from './legacyCatalog.js';
 import type { LineNamespaceLike } from '../services/live.js';
@@ -20,6 +21,8 @@ export interface TestContext {
   db: DbHandle['db'];
   mailer: CapturingMailer;
   storage: MemoryFileStorage;
+  /** The usage meter's tally, when the test switched the meter on (`meter: true`). */
+  meter?: UsageCollector;
   /** The short-lived answer cache (Insights). */
   cache: MemoryCache;
   config: Config;
@@ -42,6 +45,11 @@ export interface TestContextOptions {
   fetch?: typeof fetch;
   /** Serve the app through a fake Cloudflare D1 (the same in-memory database) and count its calls. `ctx.db` stays the plain libsql handle for seeding and reading. */
   d1Meter?: D1Meter;
+  /**
+   * Switch the usage meter ON (off in every other test): the app then runs over the fake Cloudflare D1 (with row counts in its answers) and a metered file store, and `ctx.meter`
+   * is the tally. `ctx.storage` stays the plain memory store, so a test can read what a route kept. Flushes go to the same in-memory database (`ctx.db`).
+   */
+  meter?: boolean;
   /** Receives the tasks routes hand over to run after the answer (phone notifications), so a test can wait for them. */
   defer?: (task: Promise<unknown>) => void;
   /** Let a fake push service live on a private name. */
@@ -75,6 +83,7 @@ export async function createTestContext(options: TestContextOptions = {}): Promi
     MAIL_FROM: 'CaseCapture <no-reply@casecapture.test>',
     BUILD_ID: 'test-build',
     DEV_SKIP_STAFF_MFA: options.skipStaffMfa ?? true,
+    METER_ENABLED: false,
     ...options.config,
   };
 
@@ -88,13 +97,30 @@ export async function createTestContext(options: TestContextOptions = {}): Promi
   const mailer = new CapturingMailer();
   const storage = new MemoryFileStorage();
   const cache = new MemoryCache(now);
-  const app = createApp({ db: options.d1Meter ? createD1Db(fakeD1(handle.client as Client), options.d1Meter) : handle.db, mailer, config, storage, cache, now, fetch: options.fetch, defer: options.defer, allowPrivatePushEndpoints: options.allowPrivatePushEndpoints, line: options.line });
+  const metered = options.meter === true;
+  const meter = metered ? new UsageCollector({ db: handle.db, now }) : undefined;
+  const d1Meter = options.d1Meter ?? (metered ? { calls: 0 } : undefined);
+  const appDb = d1Meter ? createD1Db(fakeD1(handle.client as Client, { withMeta: metered }), d1Meter, metered ? d1UsageHook : undefined) : handle.db;
+  const app = createApp({
+    db: appDb,
+    mailer,
+    config,
+    storage: metered ? new MeteredFileStorage(storage) : storage,
+    cache,
+    now,
+    fetch: options.fetch,
+    defer: options.defer,
+    allowPrivatePushEndpoints: options.allowPrivatePushEndpoints,
+    line: options.line,
+    meter,
+  });
 
   return {
     app,
     db: handle.db,
     mailer,
     storage,
+    meter,
     cache,
     config,
     now,

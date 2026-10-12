@@ -6,7 +6,8 @@ import { createApp } from './app.js';
 import { parseConfig } from './config.js';
 import { createD1Db, type D1Meter } from './db/d1.js';
 import { ConsoleMailer, ResendMailer } from './services/mailer.js';
-import { KvFileStorage, type KvNamespaceLike } from './services/files.js';
+import { KvFileStorage, type FileStorage, type KvNamespaceLike } from './services/files.js';
+import { MeteredFileStorage, d1UsageHook } from './services/meter.js';
 import { KvJsonCache, type KvTextNamespaceLike } from './services/cache.js';
 import { handleScheduled } from './scheduled.js';
 import { connectLine, type LineNamespaceLike } from './services/live.js';
@@ -38,9 +39,11 @@ const isApiPath = (path: string) => path === '/health' || path.startsWith('/v1/'
 interface Deps {
   config: ReturnType<typeof parseConfig>;
   db: ReturnType<typeof createD1Db>;
+  /** The same database without the usage hook: the meter writes its flushes with it, so they do not count themselves. */
+  meterDb: ReturnType<typeof createD1Db>;
   mailer: ConsoleMailer | ResendMailer;
   cache: KvJsonCache;
-  storage: KvFileStorage;
+  storage: FileStorage;
 }
 
 let cachedDeps: Deps | undefined;
@@ -50,19 +53,22 @@ const meter: D1Meter = { calls: 0 };
 function getDeps(env: Env): Deps {
   if (!cachedDeps) {
     const config = parseConfig(env);
-    const db = createD1Db(env.DB as Parameters<typeof createD1Db>[0], meter);
+    // The usage meter (services/meter.ts) hears about every database statement and file-store operation of a request through these two wrappers; switched off with METER_ENABLED=false.
+    const db = createD1Db(env.DB as Parameters<typeof createD1Db>[0], meter, config.METER_ENABLED ? d1UsageHook : undefined);
+    const meterDb = createD1Db(env.DB as Parameters<typeof createD1Db>[0]);
     const mailer = config.RESEND_API_KEY ? new ResendMailer(config.RESEND_API_KEY, config.MAIL_FROM) : new ConsoleMailer();
     // The same KV namespace also holds short-lived cached answers (Insights), under keys that start with "cache:".
     const cache = new KvJsonCache(env.FILES as unknown as KvTextNamespaceLike);
-    cachedDeps = { config, db, mailer, cache, storage: new KvFileStorage(env.FILES) };
+    const kvStorage = new KvFileStorage(env.FILES);
+    cachedDeps = { config, db, meterDb, mailer, cache, storage: config.METER_ENABLED ? new MeteredFileStorage(kvStorage) : kvStorage };
   }
   return cachedDeps;
 }
 
 function getApp(env: Env): ReturnType<typeof createApp> {
   if (!cachedApp) {
-    const { config, db, mailer, cache, storage } = getDeps(env);
-    cachedApp = createApp({ db, mailer, config, storage, cache, now: () => Date.now(), line: env.ACCOUNT_LINE });
+    const { config, db, meterDb, mailer, cache, storage } = getDeps(env);
+    cachedApp = createApp({ db, meterDb, mailer, config, storage, cache, now: () => Date.now(), line: env.ACCOUNT_LINE });
   }
   return cachedApp;
 }

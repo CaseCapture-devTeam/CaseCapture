@@ -24,3 +24,9 @@ yet, so the e-mails are written to the server log instead of being sent (the che
 - **What it is:** a private, always-open line between your devices and our server, so a change on one device (a setting, a payment approved, a colleague's note, a Google Drive backup) reaches your other devices in under a second instead of 20 to 40 seconds. It carries only the name of what changed (for example "your preferences") and the time. Never a case, a name, a photo or a note.
 - **Not visible yet:** this is the server half only. Nothing changes on your screens until the app half lands; the 20-second check keeps working as before until then.
 - **Cost rule:** one open line per device (at most 12 per account), and an idle line costs nothing because the server part sleeps between messages. Once the app half is in, the 20-second asking becomes a rare safety check (every 5 minutes) while the line is open.
+
+## Usage meter (the numbers for "Usage & hosting")
+
+- **It counts from the day it is published, nothing earlier.** Nothing can be filled in for the past, so the first days look small; give it a week or two before judging the hosting.
+- **What it records, per dentist, per day, per kind of work** (live, library, shared cases, patient pages, share links, payments, notifications, support, console, public, account, other): how many requests, how many database and file-store operations, how many bytes in and out, and once a day how many bytes each dentist keeps with us.
+- **What it never records:** a web address with an id in it, the name or id of a case, a page or a patient, a photo, a note, or anything a dentist typed. Only the dentist's account id, the day, the kind-of-work word and numbers. It stays on our side and only you (the owner) can open it.
