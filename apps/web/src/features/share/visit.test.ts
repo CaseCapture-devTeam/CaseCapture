@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SHARE_VISITOR_RE, shareBeaconBodySchema } from '@casecapture/shared';
-import { SCROLL_PROBE, VISITOR_STORAGE_KEY, beaconBody, getVisitorId, injectScrollProbe, makeVisitorId, readVisitorId, scrollFromMessage } from './visit';
+import { LIGHTBOX_PROBE, SCROLL_PROBE, SHARE_BAR_STYLE, VISITOR_STORAGE_KEY, beaconBody, getVisitorId, injectScrollProbe, injectShareFrame, lightboxFromMessage, makeVisitorId, readVisitorId, scrollFromMessage } from './visit';
 
 beforeEach(() => localStorage.clear());
 afterEach(() => vi.restoreAllMocks());
@@ -109,5 +109,23 @@ describe('what the page may tell the app about scrolling', () => {
     for (const bad of [null, undefined, 'x', 5, {}, { t: 'other', pct: 1 }, { t: 'cc-scroll' }, { t: 'cc-scroll', pct: '9' }, { t: 'cc-scroll', pct: Number.NaN }, { t: 'cc-scroll', pct: Infinity }]) {
       expect(scrollFromMessage(bad)).toBeNull();
     }
+  });
+});
+
+describe('what the share page adds to the case frame', () => {
+  it('adds the scroll counter, the top row moved below the bar and the picture notice, just before the end of the page', () => {
+    const page = '<!doctype html><html><body><h1>x</h1></body></html>';
+    const out = injectShareFrame(page);
+    expect(out).toBe(`<!doctype html><html><body><h1>x</h1><script>${SCROLL_PROBE}</script><style>${SHARE_BAR_STYLE}</style><script>${LIGHTBOX_PROBE}</script></body></html>`);
+    expect(SHARE_BAR_STYLE).toContain('.topbar{top:calc(56px');
+    expect(injectShareFrame('no body at all')).toContain(`<style>${SHARE_BAR_STYLE}</style>`);
+  });
+
+  it('reads only its own picture notice out of a message', () => {
+    expect(lightboxFromMessage({ t: 'cc-lb', on: true })).toBe(true);
+    expect(lightboxFromMessage({ t: 'cc-lb', on: false })).toBe(false);
+    expect(lightboxFromMessage({ t: 'cc-lb', on: 'yes' })).toBeNull();
+    expect(lightboxFromMessage({ t: 'cc-scroll', pct: 40 })).toBeNull();
+    expect(lightboxFromMessage(null)).toBeNull();
   });
 });

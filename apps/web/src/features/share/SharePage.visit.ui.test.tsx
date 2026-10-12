@@ -193,7 +193,7 @@ describe('the progress beacons', () => {
     await render();
     await tick(4_000);
     message({ t: 'cc-scroll', pct: 60 });
-    act(() => void link('Create your free account').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })));
+    act(() => void host!.querySelector('a[data-share-cta]')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })));
     expect(bodies()).toHaveLength(1);
     expect(bodies()[0]).toEqual({ visitor: mocks.visit.mock.calls[0]![1], seconds: 4, scroll: 60, cta: 'signup' });
     expect(host!.textContent).toContain('elsewhere'); // the app did move on

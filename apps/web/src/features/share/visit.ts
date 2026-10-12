@@ -87,6 +87,35 @@ export function injectScrollProbe(html: string): string {
   return html.slice(0, cut) + tag + html.slice(cut);
 }
 
+/** The height of the share page's see-through top bar, in px: the case page's own top row starts below it. */
+export const SHARE_BAR_PX = 56;
+
+/**
+ * The share page's bar floats over the case, so the case page's own fixed top row (clinic logo, language) moves down by the bar's height, and the frame says when
+ * a picture is opened full screen (the viewer's toolbar sits at the top: the bar gets out of its way). Both are for OUR exported page; another page simply has
+ * neither `.topbar` nor `#lb` and nothing happens.
+ */
+export const SHARE_BAR_STYLE = `.topbar{top:calc(${SHARE_BAR_PX}px + env(safe-area-inset-top,0px))!important}`;
+export const LIGHTBOX_PROBE = `(function(){try{var lb=document.getElementById('lb');if(!lb||!window.MutationObserver)return;var was=null;function say(){var on=lb.classList.contains('on');if(on===was)return;was=on;parent.postMessage({t:'cc-lb',on:on},'*');}new MutationObserver(say).observe(lb,{attributes:true,attributeFilter:['class']});say();}catch(e){}})();`;
+
+/** The decrypted page as the share page shows it: the scroll counter, the top row moved below the bar, and the "a picture is open" notice. */
+export function injectShareFrame(html: string): string {
+  const probed = injectScrollProbe(html);
+  const extra = `<style>${SHARE_BAR_STYLE}</style><script>${LIGHTBOX_PROBE}</script>`;
+  const tailLen = Math.min(probed.length, 6000);
+  const at = probed.slice(probed.length - tailLen).toLowerCase().lastIndexOf('</body');
+  if (at < 0) return probed + extra;
+  const cut = probed.length - tailLen + at;
+  return probed.slice(0, cut) + extra + probed.slice(cut);
+}
+
+/** Whether a picture is open full screen in the frame, from a message of the frame; null when the message is anything else. */
+export function lightboxFromMessage(data: unknown): boolean | null {
+  if (!data || typeof data !== 'object') return null;
+  const d = data as { t?: unknown; on?: unknown };
+  return d.t === 'cc-lb' && typeof d.on === 'boolean' ? d.on : null;
+}
+
 /** The furthest point (0..100) a message from the frame reports, or null when it is anything else. */
 export function scrollFromMessage(data: unknown): number | null {
   if (!data || typeof data !== 'object') return null;

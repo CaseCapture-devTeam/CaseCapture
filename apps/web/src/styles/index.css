@@ -806,3 +806,14 @@ html[data-capturing] [data-support-bubble] {
 .home-rise {
   animation: home-rise 240ms var(--ease-out) both;
 }
+
+/* The call-to-action a visitor of a shared case should notice ("Create your free account"): a soft halo in the accent colour that breathes out and fades,
+   about once every 2.4 s. Only the shadow moves (no layout work); it rests while the pointer is on the button and for anyone who asked for less motion. */
+@keyframes cta-glow {
+  0% { box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); }
+  70% { box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 0 0 10px color-mix(in srgb, var(--accent) 0%, transparent); }
+  100% { box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent); }
+}
+.cta-glow { box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); animation: cta-glow 2.4s ease-out infinite; }
+.cta-glow:hover, .cta-glow:focus-visible { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .cta-glow { animation: none; } }
