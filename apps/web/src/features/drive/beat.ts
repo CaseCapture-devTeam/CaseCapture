@@ -119,7 +119,33 @@ export function onPulseDrive(value: string | undefined, first: boolean): void {
   if (value === seen) return;
   remember(value);
   if (value === '0') return;
+  // The live line already sent this device to Drive for this beat: the same look is not made twice.
+  if (liveLooked) {
+    liveLooked = false;
+    return;
+  }
   lookAtDriveNow();
+}
+
+/** A look the live line started, which the next moved pulse fingerprint would otherwise repeat. */
+let liveLooked = false;
+/** A beat sent by this device within this long is its own echo from the live line. */
+export const OWN_BEAT_ECHO_MS = 5_000;
+
+/**
+ * The live line says "the Drive of this account changed" (another device backed up). Look at Drive at once, like the pulse would after seeing the beat
+ * time move. This device's own beat comes back through the line too: ignored while its send is fresh. Returns whether a look started.
+ */
+export function onLiveDrive(): boolean {
+  if (Date.now() - lastSentAt < OWN_BEAT_ECHO_MS) return false;
+  const started = lookAtDriveNow();
+  if (started) liveLooked = true;
+  return started;
+}
+
+/** The live line went down: a look it made no longer stands in for the pulse's next one. */
+export function forgetLiveDriveLook(): void {
+  liveLooked = false;
 }
 
 /** Sign-out or account switch: forget everything in memory (the device-only key is in the dentist's own database, which is closed with the account). */
@@ -132,4 +158,5 @@ export function resetBeat(): void {
   lastSentAt = Number.NEGATIVE_INFINITY;
   seen = null;
   look = null;
+  liveLooked = false;
 }
