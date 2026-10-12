@@ -60,10 +60,10 @@ describe('POST /v1/me/email-change', () => {
     expect((await login('new.address@example.com')).status).toBe(401);
   });
 
-  it('401 for a wrong password (nothing is written or sent, the answer repeats nothing), the same as a wrong login', async () => {
+  it('403 invalid_credentials for a wrong password (not 401, so the app does not take it for an ended session and send it twice); nothing is written or sent and the answer repeats nothing', async () => {
     const u = await makeUser(ctx, 'user');
     const res = await request(u.token, 'new@example.com', 'Wrong-horse-MARKER-9');
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(403);
     const text = await res.text();
     expect(JSON.parse(text).error.code).toBe('invalid_credentials');
     expect(text).not.toContain('MARKER');
@@ -120,7 +120,7 @@ describe('POST /v1/me/email-change', () => {
     const u = await makeUser(ctx, 'user');
     const other = await makeUser(ctx, 'user');
     expect((await request(u.token, 'a1@example.com')).status).toBe(200);
-    expect((await request(u.token, 'a2@example.com', 'wrong-password-1')).status).toBe(401);
+    expect((await request(u.token, 'a2@example.com', 'wrong-password-1')).status).toBe(403);
     expect((await request(u.token, 'a3@example.com')).status).toBe(200);
     const limited = await request(u.token, 'a4@example.com');
     expect(limited.status).toBe(429);

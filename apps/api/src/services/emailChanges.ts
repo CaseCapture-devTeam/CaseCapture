@@ -64,7 +64,8 @@ export async function requestEmailChange(
   ]);
   const me = meRows?.[0] as { id: string; email: string; password_hash: string } | undefined;
   const valid = await verifyPassword(me?.password_hash ?? (await getDummyHash()), input.password);
-  if (!me || !valid) throw new ApiError(401, 'invalid_credentials', 'Incorrect password.');
+  // 403, not 401: a 401 makes the app think its session ended, refresh it and send the request again, which would use up two of the three tries.
+  if (!me || !valid) throw new ApiError(403, 'invalid_credentials', 'Incorrect password.');
   if (me.email.toLowerCase() === newEmail) throw new ApiError(422, 'email_unchanged', 'This is already your e-mail.');
   if ((takenRows?.length ?? 0) > 0) return;
 
