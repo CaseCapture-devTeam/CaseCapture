@@ -458,5 +458,5 @@ export function financeCsv(summary: FinanceSummaryResponse, expenses: readonly F
   ]);
   const expenseHeader = ['Expense', 'Group', 'Repeats', 'Amount', 'Currency', 'Starts on', 'Ends on', 'Note', 'Filled by'];
   const expenseRows = expenses.map((e) => [e.title, names.get(e.category) ?? e.category, e.kind, major(e.amount), e.currency, e.startsOn, e.endsOn ?? '', e.note ?? '', e.source === 'meter' ? 'usage meter' : 'owner']);
-  return `﻿${[line(header), ...rows.map(line), '', line(['Expenses']), line(expenseHeader), ...expenseRows.map(line)].join('\r\n')}\r\n`;
+  return `\uFEFF${[line(header), ...rows.map(line), '', line(['Expenses']), line(expenseHeader), ...expenseRows.map(line)].join('\r\n')}\r\n`;
 }

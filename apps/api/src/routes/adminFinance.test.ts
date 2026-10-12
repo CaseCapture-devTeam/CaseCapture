@@ -14,11 +14,6 @@ describe('Finance (owner only)', () => {
   let f: FinanceFixture;
   const auditOf = async (action: string) => ctx.db.select().from(adminAuditLog).where(eq(adminAuditLog.action, action));
   const owner = () => f.owner.token;
-  const summary = async (q = 'months=3&currency=EGP') => {
-    const res = await api(ctx, owner(), `/v1/admin/finance/summary?${q}`);
-    expect(res.status).toBe(200);
-    return json<FinanceSummaryResponse>(res);
-  };
   const create = async (body: Record<string, unknown>) => {
     const res = await api(ctx, owner(), '/v1/admin/finance/expenses', { body });
     expect(res.status, JSON.stringify(await res.clone().json())).toBe(201);
@@ -53,7 +48,7 @@ describe('Finance (owner only)', () => {
           expect(res.status, `${who.email} ${method} ${path}`).toBe(403);
         }
       }
-      expect((await api(ctx, owner(), '/v1/admin/finance/expenses').then((r) => json<FinanceExpensesResponse>(r))).expenses).toEqual([]);
+      expect((await json<FinanceExpensesResponse>(await api(ctx, owner(), '/v1/admin/finance/expenses'))).expenses).toEqual([]);
       expect(await auditOf('finance.expense.create')).toHaveLength(0);
     });
 
@@ -448,7 +443,7 @@ describe('GET /v1/admin/finance/export', () => {
   });
 
   it('has one row per month with the summary columns, then a blank line and the expense list', async () => {
-    const text = (await (await api(ctx, f.owner.token, '/v1/admin/finance/export?months=3')).text()).replace(/^﻿/, '');
+    const text = (await (await api(ctx, f.owner.token, '/v1/admin/finance/export?months=3')).text()).replace(/^\uFEFF/, '');
     const lines = text.split('\r\n');
     expect(lines.pop()).toBe('');
     expect(lines[0]).toBe(

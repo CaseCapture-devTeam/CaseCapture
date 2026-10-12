@@ -34,11 +34,10 @@ describe('what Finance costs, in Cloudflare D1 calls', () => {
     expect(await calls(() => api(ctx, owner, '/v1/admin/finance/rates/2026-10'))).toBe(AUTH + 1);
 
     // writes: create = ONE batch (group check, insert, audit) + the read-back of the row
-    let created!: { expense: { id: string } };
     meter.calls = 0;
     const res = await api(ctx, owner, '/v1/admin/finance/expenses', { body: expense });
     expect(res.status).toBe(201);
-    created = await json(res);
+    const created = await json<{ expense: { id: string } }>(res);
     expect(meter.calls).toBe(AUTH + 2);
 
     // change / end: read the old row, ONE guarded batch, read-back
