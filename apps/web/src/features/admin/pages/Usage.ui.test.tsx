@@ -215,7 +215,7 @@ describe('Usage & hosting page (English)', () => {
       r.readAsArrayBuffer(blob);
     });
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]); // the byte-order mark Excel needs to read Arabic
-    const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes).replace(/^﻿/, '');
+    const text = new TextDecoder('utf-8').decode(bytes); // the decoder drops the byte-order mark itself
     expect(text.split('\r\n')[0]).toContain('Dentist,Specialty,Governorate,Requests,Rows read,Files (GB),Cost (USD a month),Last seen (UTC day)');
     expect(text.split('\r\n')).toHaveLength(14); // header + 12 + the final line break
   });
