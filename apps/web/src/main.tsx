@@ -53,6 +53,8 @@ const Editor = lazy(() => import('./features/cases/editor/Editor'));
 const SettingsPage = lazy(() => import('./features/settings/SettingsPage'));
 // The animated "How it works" story: its own chunk, only fetched when someone opens it.
 const HowItWorksPage = lazy(() => import('./features/howItWorks/HowItWorksPage'));
+// The public home page (`/` for a visitor who is signed out): its own chunk, so the signed-in app never downloads it.
+const HomePage = lazy(() => import('./features/home/HomePage'));
 // The page a share link opens (`/s/<id>#<key>`): public, outside the signed-in app; its own chunk, fetched only when a link is opened.
 const SharePage = lazy(() => import('./features/share/SharePage'));
 // The page a patient's link opens (`/p/<id>#<key>`): public, outside the signed-in app, with nothing around it; its own chunk.
@@ -122,6 +124,8 @@ function Root() {
 
 /** Pages of the signed-in app that anyone may open without signing in (they then show on their own, outside the app). */
 const PUBLIC_IN_APP = ['/how-it-works'];
+/** The front page: a visitor who is signed out sees the public home page here (a dentist who is signed in lands in the app, as always). */
+const PUBLIC_HOME = ['/'];
 
 /** Wraps every route (signed in or public, and the recovery screen) so the update message shows on all of them. */
 function AppFrame() {
@@ -168,8 +172,10 @@ function routes(): RouteObject[] {
     // "/how-it-works" is public too, like the pages above. It is one page that lives inside the signed-in app (side menu stays for a
     // dentist who is signed in, no remount of the app); a visitor who is signed out gets the same page full-screen instead of the login.
     element: (
-      <PublicWhenSignedOut paths={PUBLIC_IN_APP} publicPage={page(<HowItWorksPage standalone />)}>
-        <AuthGate>{(userId) => <Root key={userId} />}</AuthGate>
+      <PublicWhenSignedOut paths={PUBLIC_HOME} publicPage={page(<HomePage />)}>
+        <PublicWhenSignedOut paths={PUBLIC_IN_APP} publicPage={page(<HowItWorksPage standalone />)}>
+          <AuthGate>{(userId) => <Root key={userId} />}</AuthGate>
+        </PublicWhenSignedOut>
       </PublicWhenSignedOut>
     ),
     children: [
