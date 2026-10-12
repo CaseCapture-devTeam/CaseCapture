@@ -45,6 +45,14 @@ export const pulseResponseSchema = z.object({
 });
 export type PulseResponse = z.infer<typeof pulseResponseSchema>;
 
+/**
+ * The names of the parts of the pulse: the keys whose value is a fingerprint (or a number) that tells the app WHICH part of the account changed. The live line
+ * (see live.ts) uses the same names to say "this part changed", so an app that gets a message refreshes the same thing it would refresh after a pulse.
+ */
+export const PULSE_PART_NAMES = ['build', 'prefs', 'profile', 'licence', 'bell', 'support', 'team', 'drive', 'casesElsewhere'] as const;
+export const pulsePartName = z.enum(PULSE_PART_NAMES);
+export type PulsePartName = z.infer<typeof pulsePartName>;
+
 /** The owner's setting, forced into the allowed range (a stored value out of range, or a missing one, means the default). */
 export function pulseIntervalMs(configured: number | null | undefined): number {
   if (typeof configured !== 'number' || !Number.isFinite(configured)) return PULSE_DEFAULT_MS;

@@ -11,6 +11,7 @@ import { notificationStmt } from './notifications.js';
 import { noticePushStmt, runAtomicPush } from './pushNotify.js';
 import type { AppSettings } from './settings.js';
 import { getQueuedSubscriptions, planCasesStartedBefore, subscriptionsFingerprintSql, type SubscriptionWithPlan } from './subscriptions.js';
+import { emitNudge } from './live.js';
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
@@ -152,6 +153,7 @@ export async function startQueuedNow(
   );
   // The phone notice of the renewal that just started rides in the same batch (type only: no plan, no dates), see pushNotify.ts.
   if (!(await runAtomicPush(db, items, noticePushStmt(db, { now: startMs, recipient: userId, types: ['payment_approved'] })))) return null;
+  emitNudge(userId, 'licence');
   // What is in force now, built from the rows we just wrote: the caller goes on from here without reading it back.
   const started: SubscriptionWithPlan = { sub: { ...next.sub, status: 'active', startsAt: at, endsAt: new Date(nextEnd), updatedAt: at }, plan: next.plan };
   return { ent: entitlementOf(started, settings, trialLimit, startMs), current: started, at: startMs };

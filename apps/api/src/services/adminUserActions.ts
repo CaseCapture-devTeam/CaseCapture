@@ -14,6 +14,7 @@ import { countSignedInDevices, revokeAllStmt } from './sessions.js';
 import { getCurrentSubscription, getQueuedSubscriptions, planCasesStartedBefore, readSubscriptionsFingerprint, settleAndFingerprint, subscriptionsFingerprintSql } from './subscriptions.js';
 import { TEAM_TRASH_DRAIN_CRON, drainTeamTrash, queueCaseKeysStmt } from './teamCases.js';
 import type { Actor } from './team.js';
+import { emitNudge } from './live.js';
 
 type UserRow = typeof users.$inferSelect;
 
@@ -93,6 +94,7 @@ export async function suspendUser(db: Db, ctx: AuditCtx, actor: Actor, userId: s
       revokeAllStmt(db, userId, new Date(ctx.now)),
       auditStmt(db, ctx, 'user.suspend', { type: 'user', id: userId }, { status: 'active' }, { status: 'suspended' }, { reason, devicesSignedOut: devices }),
     ]);
+    if (done) emitNudge(userId, 'profile');
     return done ? { status: 'suspended' as const } : RETRY;
   });
 }
@@ -107,6 +109,7 @@ export async function reactivateUser(db: Db, ctx: AuditCtx, actor: Actor, userId
       db.update(users).set({ status: 'active', suspendedReason: null, updatedAt: new Date(ctx.now) }).where(eq(users.id, userId)),
       auditStmt(db, ctx, 'user.reactivate', { type: 'user', id: userId }, { status: 'suspended', reason: target.suspendedReason }, { status: 'active' }),
     ]);
+    if (done) emitNudge(userId, 'profile');
     return done ? { status: 'active' as const } : RETRY;
   });
 }
@@ -187,6 +190,10 @@ export async function setTrialLimit(db: Db, ctx: AuditCtx, userId: string, limit
       db.update(users).set({ trialLimitOverride: limit, updatedAt: new Date(ctx.now) }).where(eq(users.id, userId)),
       auditStmt(db, ctx, 'user.trial_limit', { type: 'user', id: userId }, { limit: target.trialLimitOverride }, { limit }),
     ]);
+    if (done) {
+      emitNudge(userId, 'licence');
+      emitNudge(userId, 'profile'); // the account row's time moves too
+    }
     return done ? { trialLimitOverride: limit } : RETRY;
   });
 }
@@ -203,6 +210,7 @@ export async function setReferralBlocked(db: Db, ctx: AuditCtx, userId: string, 
       db.update(users).set({ referralBlocked: blocked, updatedAt: new Date(ctx.now) }).where(eq(users.id, userId)),
       auditStmt(db, ctx, 'user.referral_block', { type: 'user', id: userId }, { blocked: target.referralBlocked }, { blocked }),
     ]);
+    if (done) emitNudge(userId, 'profile');
     return done ? { blocked } : RETRY;
   });
 }
@@ -216,6 +224,7 @@ export async function setWhatsappBlocked(db: Db, ctx: AuditCtx, userId: string, 
       db.update(users).set({ noWhatsapp: blocked, updatedAt: new Date(ctx.now) }).where(eq(users.id, userId)),
       auditStmt(db, ctx, 'user.whatsapp_block', { type: 'user', id: userId }, { blocked: target.noWhatsapp }, { blocked }),
     ]);
+    if (done) emitNudge(userId, 'profile');
     return done ? { blocked } : RETRY;
   });
 }
@@ -228,6 +237,7 @@ export async function addBonusCases(db: Db, ctx: AuditCtx, userId: string, cases
       db.insert(bonusCredits).values({ userId, cases, source: `admin:${ctx.actorId}`, createdAt: new Date(ctx.now) }),
       auditStmt(db, ctx, 'user.bonus_cases', { type: 'user', id: userId }, null, { cases }, { reason }),
     ]);
+    if (done) emitNudge(userId, 'licence');
     return done ? { cases } : RETRY;
   });
 }
@@ -340,6 +350,7 @@ export async function grantPlan(
       ),
     );
     if (!(await runAtomic(db, items))) return RETRY;
+    emitNudge(userId, 'licence');
     return { subscriptionId: sub.id, startsAt: sub.startsAt.toISOString(), endsAt: sub.endsAt.toISOString(), status, poolCases };
   });
 }
@@ -384,6 +395,7 @@ export async function extendSubscription(db: Db, ctx: AuditCtx, userId: string, 
         { days, ...(reason ? { reason } : {}), poolCases: current.sub.poolCases },
       ),
     ]);
+    if (done) emitNudge(userId, 'licence');
     return done ? { subscriptionId: current.sub.id, endsAt: newEnd.toISOString(), poolCases: current.sub.poolCases } : RETRY;
   });
 }

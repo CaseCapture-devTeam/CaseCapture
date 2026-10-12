@@ -22,6 +22,7 @@ import { noticePushStmt, runAtomicPush } from './pushNotify.js';
 import { findUserByEmail, findUserByPhone } from './users.js';
 import { resetTotpStmts } from './staffMfa.js';
 import { revokeAllStmt } from './sessions.js';
+import { emitNudge } from './live.js';
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -270,6 +271,7 @@ export async function promoteToStaff(
       ],
       noticePushStmt(db, { now: ctx.now, recipient: row.id, types: ['team_promoted'] }),
     );
+    if (done) emitNudge(row.id, 'profile');
     return done ? row : RETRY;
   });
 
@@ -329,6 +331,7 @@ export async function changeStaffRole(db: Db, ctx: AuditCtx, actor: Actor, targe
       ...(newRole === 'user' ? resetTotpStmts(db, target.id) : []),
       auditStmt(db, ctx, newRole === 'user' ? 'team.remove' : 'team.change_role', { type: 'user', id: target.id }, { role: target.role }, { role: newRole }),
     ]);
+    if (done) emitNudge(target.id, 'profile');
     return done ? { id: target.id, role: newRole } : RETRY;
   });
 }

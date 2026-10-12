@@ -9,6 +9,10 @@ import { ConsoleMailer, ResendMailer } from './services/mailer.js';
 import { KvFileStorage, type KvNamespaceLike } from './services/files.js';
 import { KvJsonCache, type KvTextNamespaceLike } from './services/cache.js';
 import { handleScheduled } from './scheduled.js';
+import { connectLine, type LineNamespaceLike } from './services/live.js';
+
+// The live line's Durable Object class must be exported from the Worker's main file (wrangler.jsonc: durable_objects + migrations).
+export { AccountLine } from './live/accountLine.js';
 
 setWASMModules({ argon2WASM, blake2bWASM });
 
@@ -16,6 +20,8 @@ setWASMModules({ argon2WASM, blake2bWASM });
 export interface Env {
   DB: unknown;
   FILES: KvNamespaceLike;
+  /** The live line: one Durable Object per account (see src/live/accountLine.ts). */
+  ACCOUNT_LINE?: LineNamespaceLike;
   ASSETS?: { fetch(request: Request): Promise<Response> };
   /** Google Drive backup: the public OAuth client id (a var) and its secret (`wrangler secret put GOOGLE_CLIENT_SECRET`). Both optional. */
   GOOGLE_CLIENT_ID?: string;
@@ -56,7 +62,7 @@ function getDeps(env: Env): Deps {
 function getApp(env: Env): ReturnType<typeof createApp> {
   if (!cachedApp) {
     const { config, db, mailer, cache, storage } = getDeps(env);
-    cachedApp = createApp({ db, mailer, config, storage, cache, now: () => Date.now() });
+    cachedApp = createApp({ db, mailer, config, storage, cache, now: () => Date.now(), line: env.ACCOUNT_LINE });
   }
   return cachedApp;
 }
@@ -64,6 +70,10 @@ function getApp(env: Env): ReturnType<typeof createApp> {
 export default {
   async fetch(request: Request, env: Env, ctx: unknown): Promise<Response> {
     const url = new URL(request.url);
+    // A WebSocket upgrade for the live line goes straight to its handler: the app's header middleware would copy the 101 answer and lose its socket.
+    if (url.pathname === '/v1/me/live' && request.method === 'GET' && (request.headers.get('upgrade') ?? '').toLowerCase() === 'websocket') {
+      return connectLine({ cache: getDeps(env).cache, line: env.ACCOUNT_LINE }, request);
+    }
     if (isApiPath(url.pathname)) {
       meter.calls = 0;
       const response = await getApp(env).fetch(request, env, ctx as never);

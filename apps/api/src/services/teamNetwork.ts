@@ -15,7 +15,8 @@ import { rowsOfBatchEntry } from '../db/atomic.js';
 import { num } from '../db/sql.js';
 import { ApiError } from '../lib/errors.js';
 import { activeColleagueSql } from './dentistDirectory.js';
-import { DAY_MS, accessSql, activeMemberSql, activeUserSql, aliveSql, gone, inactive, leadAliveSql, roleSql, runBatch } from './teamCases.js';
+import { DAY_MS, accessSql, activeMemberSql, activeUserSql, aliveSql, gone, inactive, leadAliveSql, roleSql, runBatch, teamBatch } from './teamCases.js';
+import { emitNudge } from './live.js';
 import { noticePushStmt, pushRowsOf, type PushRow } from './pushNotify.js';
 import { shouldMail, teamEmailsOffSql, teamMailEmailKey, type TeamMailJob } from './teamMail.js';
 
@@ -68,7 +69,9 @@ export async function turnTeamCase(db: Db, me: string, id: string, userIds: read
   const mails = rowsOfBatchEntry(raw[1])
     .filter((r) => mailKeys.has(String(r.id)))
     .map((r): TeamMailJob => ({ to: String(r.email), kind: 'turn', fromName: String(r.from_name), teamCaseId: id }));
-  return { notified: rowsOfBatchEntry(raw[3]).length, mails, push: pushRowsOf(raw[4]) };
+  const told = rowsOfBatchEntry(raw[3]);
+  for (const row of told) emitNudge(String(row.user_id), 'bell');
+  return { notified: told.length, mails, push: pushRowsOf(raw[4]) };
 }
 
 // ---------------------------------------------------------------- 2. suggestions
@@ -95,7 +98,7 @@ export async function createTeamSuggestion(db: Db, me: string, id: string, body:
       ? sql`exists (select 1 from team_suggestions s where s.team_case_id = c.id and s.status = 'open' and s.target_email = ${targetEmail})`
       : sql`exists (select 1 from team_suggestions s where s.team_case_id = c.id and s.status = 'open' and s.target_user_id = ${targetUser})`;
   const openCount = sql`(select count(*) from team_suggestions s where s.team_case_id = c.id and s.status = 'open')`;
-  const raw = await runBatch(db, [
+  const raw = await teamBatch({ caseId: id, me }, db, [
     db.all(sql`select ${activeUserSql(me)} as user_ok, ${targetOk} as target_ok, ${inCase} as in_case, ${duplicate} as duplicate, ${openCount} as open_count
       from team_cases c where ${caller}`),
     db.all(sql`insert into team_suggestions (id, team_case_id, by_user_id, target_user_id, target_email, status, created_at, decided_at)
@@ -161,7 +164,7 @@ export async function createTeamEmailInvite(db: Db, me: string, id: string, body
   const known = sql`${allowed} and ${target} is not null and ${target} <> c.lead_id
     and not exists (select 1 from team_members tm where tm.team_case_id = c.id and tm.user_id = ${target} and tm.removed_at is null)`;
   const sid = body.suggestionId;
-  const raw = await runBatch(db, [
+  const raw = await teamBatch({ caseId: id, me }, db, [
     db.all(sql`select ${activeUserSql(me)} as user_ok, ${members} as members, ${live} as live, ${existingLive} as existing_live, ${today} as today, (select su.name from users su where su.id = ${me}) as from_name
       from team_cases c where ${mine}`),
     db.run(sql`update team_email_invites set revoked_at = ${now}

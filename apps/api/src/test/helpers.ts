@@ -11,6 +11,7 @@ import { CapturingMailer } from '../services/mailer.js';
 import { MemoryFileStorage } from '../services/files.js';
 import { MemoryCache } from '../services/cache.js';
 import { seedLegacyTestCatalog } from './legacyCatalog.js';
+import type { LineNamespaceLike } from '../services/live.js';
 
 export const ADMIN_EMAIL = 'admin@casecapture.test';
 
@@ -45,6 +46,8 @@ export interface TestContextOptions {
   defer?: (task: Promise<unknown>) => void;
   /** Let a fake push service live on a private name. */
   allowPrivatePushEndpoints?: boolean;
+  /** A fake live-line namespace (see test/fakeLine.ts); without it nudges are not sent. */
+  line?: LineNamespaceLike;
 }
 
 export async function createTestContext(options: TestContextOptions = {}): Promise<TestContext> {
@@ -85,7 +88,7 @@ export async function createTestContext(options: TestContextOptions = {}): Promi
   const mailer = new CapturingMailer();
   const storage = new MemoryFileStorage();
   const cache = new MemoryCache(now);
-  const app = createApp({ db: options.d1Meter ? createD1Db(fakeD1(handle.client as Client), options.d1Meter) : handle.db, mailer, config, storage, cache, now, fetch: options.fetch, defer: options.defer, allowPrivatePushEndpoints: options.allowPrivatePushEndpoints });
+  const app = createApp({ db: options.d1Meter ? createD1Db(fakeD1(handle.client as Client), options.d1Meter) : handle.db, mailer, config, storage, cache, now, fetch: options.fetch, defer: options.defer, allowPrivatePushEndpoints: options.allowPrivatePushEndpoints, line: options.line });
 
   return {
     app,

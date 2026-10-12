@@ -6,6 +6,7 @@ import { bonusCredits, quotaLedger, subscriptions } from '../db/schema.js';
 import { DAY_MS, planCasesCanRunOut } from '../lib/billingMath.js';
 import type { Entitlement } from './entitlement.js';
 import type { Usage } from './usage.js';
+import { emitNudge } from './live.js';
 
 export interface SourceChoice {
   source: 'trial' | 'plan' | 'bonus';
@@ -267,6 +268,7 @@ function levelGiftStmts(db: Db, userId: string, eventId: string, now: number, ct
   if (!levels?.enabled) return [];
   const out: BatchItem<'sqlite'>[] = [];
   const price = ctx.credits.pricePerCase;
+  emitNudge(userId, 'bell');
   for (const tier of levels.tiers) {
     if (tier.minCases <= 0) continue; // the starting level is not "reached"
     const reached = sql`(select count(*) from quota_ledger where user_id = ${userId} and kind = 'export') >= ${tier.minCases}
@@ -303,6 +305,8 @@ function walletFollowUpStmts(db: Db, userId: string, eventId: string, now: numbe
 
 /** The statement that sets a user's cached wallet balance from their ledger (put it after every ledger write in the same batch). */
 export function syncBalanceStmt(db: Db, userId: string): BatchItem<'sqlite'> {
+  // Every writer of the wallet ledger ends with this statement, so it is where "the licence card changed" is told to the live line.
+  emitNudge(userId, 'licence');
   return db.run(sql`update users set wallet_balance = (select coalesce(sum(amount), 0) from wallet_ledger where user_id = ${userId}) where id = ${userId}`);
 }
 

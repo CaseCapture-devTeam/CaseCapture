@@ -14,6 +14,7 @@ import { noticePushStmt, runAtomicPush } from './pushNotify.js';
 import { emitPush } from './pushOutbox.js';
 import { startQueuedNow } from './queuedStart.js';
 import { rewardGiftStmts } from './rewards.js';
+import { emitNudge } from './live.js';
 
 /** The statement that folds one event into the anonymous per-case fingerprint (null for events that do not touch it). */
 function fingerprintStmt(db: Db, userId: string, event: SyncEvent, at: Date, now: Date): BatchItem<'sqlite'> | null {
@@ -179,7 +180,11 @@ export async function ingestSyncBatch(db: Db, userId: string, req: SyncRequest, 
       items.push(db.insert(usageEvents).values({ userId, eventId: event.id, type: event.type, occurredAt: at, deviceId: req.deviceId, data: event.data }));
 
       const fingerprint = fingerprintStmt(db, userId, event, at, touched);
-      if (fingerprint) items.push(fingerprint);
+      if (fingerprint) {
+        items.push(fingerprint);
+        // The anonymous case row may be new or deleted: the other devices' "N cases on your other devices" may have moved.
+        emitNudge(userId, 'casesElsewhere');
+      }
 
       // Legacy path (old app versions): a charge is taken when an allowance exists, otherwise it is recorded as a flagged
       // overage. Never into a negative wallet. New app versions charge through POST /v1/charges and send no `case_counted`.
