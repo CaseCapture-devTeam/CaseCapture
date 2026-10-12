@@ -4,6 +4,7 @@ import { consoleAr } from './console';
 import { support } from './support';
 import { accountExtra, appConfig, authExtra, emailChange, legal, profile } from './console/misc';
 import { driveI18n } from '@/features/drive/i18n';
+import { syncDetailsI18n } from '@/features/sync/i18n';
 import { photoEditorI18n } from '@/features/photos/editor/i18n';
 import { templatesI18n } from '@/features/templates/i18n';
 import { howItWorksI18n } from '@/features/howItWorks/i18n';
@@ -595,6 +596,7 @@ const ar = {
   legal: legal.ar,
   appConfig: appConfig.ar,
   drive: driveI18n.ar,
+  syncDetails: syncDetailsI18n.ar,
   photoEditor: photoEditorI18n.ar,
   specialtyTemplates: templatesI18n.ar,
   howItWorks: howItWorksI18n.ar,
@@ -626,7 +628,24 @@ const ar = {
     waitingBody: 'هناك {{count}} عناصر بانتظار الإرسال، وستُرسل تلقائيًا.',
     errorBody: 'تعذّر الوصول إلى الخادم. سنحاول مرة أخرى تلقائيًا.',
     offlineBody: 'أنت غير متصل. كل شيء محفوظ على هذا الجهاز وسيتزامن عند عودة الاتصال.',
-    lastSynced: 'آخر مزامنة {{when}}', neverSynced: 'لم تتم المزامنة بعد', syncNow: 'زامن الآن',
+    lastSynced: 'آخر مزامنة {{when}}', neverSynced: 'لم تتم المزامنة بعد', syncNow: 'زامن الآن', details: 'التفاصيل',
+    // السطر الأول في اللوحة حين لا تكون "كل شيء متزامن": ما هو صحيح، بترتيب الأهمية.
+    headline: {
+      unsent_zero: 'لا توجد حالات لم تُرسل بعد', unsent_one: 'لم تُرسل بعد: حالة واحدة', unsent_two: 'لم تُرسل بعد: حالتان',
+      unsent_few: 'لم تُرسل بعد: {{count}} حالات', unsent_many: 'لم تُرسل بعد: {{count}} حالة', unsent_other: 'لم تُرسل بعد: {{count}} حالة',
+      driveTimeout: 'تعذّر الوصول إلى جوجل درايف (انتهت المهلة)', driveDown: 'تعذّر الوصول إلى جوجل درايف', server: 'تعذّر الوصول إلى خادمنا',
+      otherTab: 'تبويب آخر يقوم بالمزامنة', held: 'بانتظار لحظة مناسبة لتحديث الحالة المفتوحة',
+      stale: 'آخر فحص {{when}}', neverChecked: 'لم يتم الفحص بعد',
+    },
+    short: { unsent: 'غير مُرسَل: {{count}}', driveTimeout: 'درايف لا يردّ', driveDown: 'درايف غير متاح', server: 'الخادم غير متاح', otherTab: 'تبويب آخر يزامن', stale: 'لم يُفحص مؤخرًا' },
+    body: {
+      unsent: 'هذه محفوظة بأمان على هذا الجهاز. ستنتقل إلى جوجل درايف تلقائيًا، أو اضغط «زامن الآن».',
+      driveTimeout: 'لم يردّ جوجل درايف في الوقت المناسب. سنعيد المحاولة تلقائيًا. تُظهر «التفاصيل» ما حدث.',
+      driveDown: 'تعذّر الوصول إلى جوجل درايف من هذا الجهاز. سنعيد المحاولة تلقائيًا.',
+      server: 'لم يردّ خادمنا. كل شيء محفوظ بأمان على هذا الجهاز وسنعيد المحاولة تلقائيًا.',
+      otherTab: 'تبويب آخر من CaseCapture على هذا الجهاز يقوم بالمزامنة. إن استمر ذلك فأغلق التبويبات الأخرى ثم اضغط «زامن الآن».',
+      stale: 'لا شيء بانتظار الإرسال هنا، لكن هذا الجهاز لم يفحص جوجل درايف بحثًا عن نسخ أحدث مؤخرًا. اضغط «زامن الآن».',
+    },
     privacy: 'لا يُرسَل سوى أعداد استخدام مجهولة — ولا أسماء المرضى ولا الصور ولا الملاحظات بشكل مقروء. وإذا شاركت رابطًا لحالة، تُحفظ نسخة مشفّرة لا يمكننا قراءتها على خادمنا حتى ينتهي الرابط أو تحذفه.',
   },
   quota: {

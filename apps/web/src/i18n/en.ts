@@ -2,6 +2,7 @@ import { consoleEn } from './console';
 import { support } from './support';
 import { accountExtra, appConfig, authExtra, emailChange, legal, profile } from './console/misc';
 import { driveI18n } from '@/features/drive/i18n';
+import { syncDetailsI18n } from '@/features/sync/i18n';
 import { photoEditorI18n } from '@/features/photos/editor/i18n';
 import { templatesI18n } from '@/features/templates/i18n';
 import { howItWorksI18n } from '@/features/howItWorks/i18n';
@@ -554,6 +555,7 @@ const en = {
   legal: legal.en,
   appConfig: appConfig.en,
   drive: driveI18n.en,
+  syncDetails: syncDetailsI18n.en,
   photoEditor: photoEditorI18n.en,
   specialtyTemplates: templatesI18n.en,
   howItWorks: howItWorksI18n.en,
@@ -585,7 +587,24 @@ const en = {
     waitingBody: '{{count}} items are waiting to be sent. They go out automatically.',
     errorBody: 'The server could not be reached. We’ll try again automatically.',
     offlineBody: 'You are offline. Everything is saved on this device and will sync when you are back online.',
-    lastSynced: 'Last synced {{when}}', neverSynced: 'Not synced yet', syncNow: 'Sync now',
+    lastSynced: 'Last synced {{when}}', neverSynced: 'Not synced yet', syncNow: 'Sync now', details: 'Details',
+    // The first line of the panel when it is NOT "All synced": what is true, in order of importance (see features/sync/headline.ts).
+    headline: {
+      unsent_one: 'Not sent yet: {{count}} case', unsent_other: 'Not sent yet: {{count}} cases',
+      driveTimeout: 'Cannot reach Google Drive (timed out)', driveDown: 'Cannot reach Google Drive', server: 'Cannot reach our server',
+      otherTab: 'Another tab is syncing', held: 'Waiting for a good moment to update the open case',
+      stale: 'Last checked {{when}}', neverChecked: 'Not checked yet',
+    },
+    // The same, shorter, for the small pill.
+    short: { unsent: 'Not sent: {{count}}', driveTimeout: 'Drive not answering', driveDown: 'Drive unreachable', server: 'Server unreachable', otherTab: 'Other tab syncing', stale: 'Not checked lately' },
+    body: {
+      unsent: 'These are safe on this device. They go to Google Drive by themselves, or tap Sync now.',
+      driveTimeout: 'Google Drive did not answer in time. We will try again by ourselves. Details shows what happened.',
+      driveDown: 'Google Drive could not be reached from this device. We will try again by ourselves.',
+      server: 'Our server did not answer. Everything is safe on this device and we will try again by ourselves.',
+      otherTab: 'Another CaseCapture tab on this device is syncing. If this stays, close the other tabs and tap Sync now.',
+      stale: 'Nothing is waiting here, but this device has not looked at Google Drive for newer copies lately. Tap Sync now.',
+    },
     privacy: 'Only anonymous usage counts are sent — never patient names, photos or notes in readable form. If you share a link to a case, an encrypted copy that we cannot read is kept on our server until the link dies or you remove it.',
   },
   quota: {

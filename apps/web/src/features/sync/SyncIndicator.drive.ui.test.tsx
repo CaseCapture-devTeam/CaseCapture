@@ -15,7 +15,7 @@ const licence = (driveBackup: boolean) => ({ features: { formats: ['pptx'], wate
 function setup(status: DriveStatus, over: Partial<DriveState> = {}, available = true) {
   useSession.setState({ licence: licence(available), online: true });
   useAppConfig.setState({ config: { driveClientId: 'client-1', globalFeatures: { ...DEFAULT_GLOBAL_FEATURES } } as never });
-  useDrive.setState({ ...DRIVE_IDLE, ready: true, status, ...over });
+  useDrive.setState({ ...DRIVE_IDLE, ready: true, status, lastLookAt: Date.now(), ...over });
 }
 async function render() {
   host = document.createElement('div');

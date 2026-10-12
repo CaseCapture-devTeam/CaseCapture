@@ -17,6 +17,9 @@ import { createDriveEngine, type DriveEngine, type EngineStatus, type RestoreSum
 import { setExportSource } from './exports';
 import { downloadPendingInBackground, setFullPhotoSource } from './fullPhotos';
 import { GoogleDriveProvider } from './google';
+import { createPassLock, type LockState, type PassLock } from './passLock';
+import { clockMs } from './netLog';
+import { Offline, TimedOut } from './provider';
 import { browserFastCheck, isSyncMode, type DriveSyncMode } from './fastCheck';
 import { DRIVE_IDLE, useDrive, type DriveSyncProblem, type DriveSyncResult } from './store';
 
@@ -35,6 +38,9 @@ interface Running {
   database: CaseCaptureDB;
   engine: DriveEngine | null;
   abort: AbortController | null;
+  /** The lock that lets one tab at a time run a pass (see `passLock.ts`), and the stop for its state listener. */
+  lock: PassLock | null;
+  stopLockWatch: () => void;
   stopWatching: () => void;
   /** Bumped by every reconcile so an older, slower one cannot overwrite a newer answer. */
   seq: number;
@@ -42,7 +48,24 @@ interface Running {
 
 let current: Running | null = null;
 
+/** The device's small storage (for the lock's heartbeat), or null where a browser has none or refuses it (private windows). */
+function deviceStorage(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** Who holds the lock that lets one tab at a time sync, asked of the browser (for the Sync details screen). 'free' when Drive is not running here. */
+export async function probeDriveLock(): Promise<LockState> {
+  return (await current?.lock?.probe()) ?? 'free';
+}
+
 const set = useDrive.setState;
+
+/** A visible tab looks at Drive again at its 5-minute tick when the last look is older than this (so the panel's 10-minute rule is kept without a nagging "Last checked"). */
+export const KEEP_FRESH_MS = 4 * 60 * 1000;
 
 /** Opening a case looks at Drive again unless that was done less than this long ago. */
 export const OPEN_LOOK_MIN_MS = 20_000;
@@ -57,6 +80,7 @@ function fromEngine(s: EngineStatus) {
     restore: s.restore,
     tidy: s.tidy,
     lastRestoreAt: s.lastRestoreAt,
+    lastLookAt: s.lastLookAt,
     restoreOffer: s.restoreOffer,
     restoreHeld: s.restoreHeld,
     restoreHeldIds: s.restoreHeldIds,
@@ -212,7 +236,7 @@ function watchHeldOpenCase(r: Running): () => void {
     if (Date.now() - lastTry < wait) return;
     lastTry = Date.now();
     tries++;
-    r.engine.lookNow();
+    r.engine.lookNow({ why: 'held' });
   };
   const sync = () => {
     if (waitingCase()) tick ??= setInterval(onTick, HELD_TICK_MS);
@@ -252,17 +276,37 @@ function stopEngine(r: Running) {
   setDriveLook(null);
   r.engine?.stop();
   r.abort?.abort();
+  r.stopLockWatch();
+  r.stopLockWatch = () => undefined;
   r.engine = null;
   r.abort = null;
+  r.lock = null;
 }
 
 function startEngine(r: Running) {
   if (r.engine) return;
   const abort = new AbortController();
+  // The signal of the pass that holds the lock right now: asked at every request, so a pass can be cancelled on its own (page frozen, lock taken over).
+  let passSignal: AbortSignal | undefined;
+  // A sign-in renewal goes through our own server: when it takes real time (or fails) it is written into the log of the pass (the kind and the time, nothing else).
+  const getToken = async (): Promise<string> => {
+    const started = clockMs();
+    try {
+      const token = await driveAuth.getAccessToken();
+      const ms = Math.round(clockMs() - started);
+      if (ms >= 50) r.engine?.noteRequest({ kind: 'token', ms, status: null });
+      return token;
+    } catch (e) {
+      r.engine?.noteRequest({ kind: 'token', ms: Math.round(clockMs() - started), status: null, failure: e instanceof TimedOut ? 'timeout' : e instanceof Offline ? 'offline' : undefined });
+      throw e;
+    }
+  };
   const provider = new GoogleDriveProvider({
-    getToken: () => driveAuth.getAccessToken(),
+    getToken,
+    onRequest: (n) => r.engine?.noteRequest(n),
     cache: createKvIdCache(r.database),
     signal: abort.signal,
+    passSignal: () => passSignal,
     // The few names the app writes into the dentist's Drive itself, in the app's language at that moment.
     labels: () => ({
       mergingSuffix: i18n.t('drive.names.merging'),
@@ -276,6 +320,9 @@ function startEngine(r: Running) {
   const isOnline = () => navigator.onLine !== false && useSession.getState().online;
   const refreshAuth = () => driveAuth.getAccessToken({ force: true });
   r.abort = abort;
+  const lock = createPassLock({ userId: r.userId, locks, storage: deviceStorage() });
+  r.lock = lock;
+  r.stopLockWatch = lock.onState((state) => set({ lock: state }));
   // Where the full-size pictures of restored cases come from, for as long as Drive is connected.
   setFullPhotoSource({ provider, db: r.database, isOnline, refreshAuth });
   // The same connection saves exported files to Drive when the dentist chooses (see exports.ts).
@@ -287,6 +334,13 @@ function startEngine(r: Running) {
     now: () => Date.now(),
     isOnline,
     onStatus: fromEngine,
+    // The log of the last 20 passes, and the first step of a pass (the sign-in, timed on its own).
+    onReport: (passes) => {
+      if (current === r) set({ passes });
+    },
+    checkToken: getToken,
+    // The panel never says "All synced" when the last look at Drive is over 10 minutes old: a tab that is being looked at keeps it fresher than that.
+    keepFresh: { everyMs: KEEP_FRESH_MS, visible: () => typeof document === 'undefined' || document.visibilityState !== 'hidden' },
     // "Keep my devices in step: Faster" (the dentist's setting): also look at Drive about every minute while it is a good moment.
     fast: browserFastCheck({ mode: currentSyncMode, unsavedTyping: () => useEditor.getState().save === 'saving', isOnline }),
     restore: {
@@ -302,12 +356,16 @@ function startEngine(r: Running) {
     },
     // The other devices are told (by a time only) when this one has put something into Drive.
     onSent: tellDriveChanged,
-    // One pass at a time across all open tabs of this dentist. An automatic pass steps aside when another tab is busy; a pass the
-    // dentist asked for (the button, "Restore them") waits for that tab to finish instead of silently doing nothing.
-    withLock: locks
-      ? (fn, opts) =>
-          locks.request(`cc-drive-${r.userId}`, opts?.wait ? {} : { ifAvailable: true }, async (lock) => (lock ? await fn() : undefined)) as Promise<Awaited<ReturnType<typeof fn>> | undefined>
-      : undefined,
+    // One pass at a time across all open tabs of this dentist. An automatic pass steps aside when another tab is busy; a pass the dentist asked
+    // for (the button, "Restore them") waits for that tab to finish, for 20 seconds at most. The lock can never be held for ever: the holder writes a
+    // heartbeat, and a holder that went quiet is taken over; a frozen or hidden page lets go (see `passLock.ts`).
+    withLock: (fn, opts) =>
+      lock.run((signal) => {
+        passSignal = signal;
+        return fn(signal).finally(() => {
+          if (passSignal === signal) passSignal = undefined;
+        });
+      }, opts),
   });
   set({ status: 'idle' });
   const engine = r.engine;
@@ -361,14 +419,14 @@ export async function reconcileDrive(): Promise<void> {
 export function startDrive(userId: string): void {
   if (current?.userId === userId) return;
   stopDrive();
-  const r: Running = { userId, database: db, engine: null, abort: null, stopWatching: () => undefined, seq: 0 };
+  const r: Running = { userId, database: db, engine: null, abort: null, lock: null, stopLockWatch: () => undefined, stopWatching: () => undefined, seq: 0 };
   current = r;
   set({ ...DRIVE_IDLE, restoreWanted: restoreWantedNow });
 
   const unsubs = [
     useSession.subscribe((s, prev) => {
       if (s.licence !== prev.licence) void reconcileDrive();
-      if (s.online && !prev.online) void r.engine?.runPass();
+      if (s.online && !prev.online) void r.engine?.runPass('online');
     }),
     useAppConfig.subscribe((s, prev) => {
       if (s.config?.driveClientId !== prev.config?.driveClientId || s.config?.globalFeatures !== prev.config?.globalFeatures) void reconcileDrive();
@@ -376,7 +434,7 @@ export function startDrive(userId: string): void {
     // A case was opened: if Drive was not looked at in the last 20 seconds, look now (quietly), so a case that is behind updates within seconds.
     useEditor.subscribe((s, prev) => {
       const id = s.c?.id;
-      if (id && id !== prev.c?.id) r.engine?.lookNow({ ifOlderThanMs: OPEN_LOOK_MIN_MS });
+      if (id && id !== prev.c?.id) r.engine?.lookNow({ ifOlderThanMs: OPEN_LOOK_MIN_MS, why: 'open_case' });
     }),
     // The editor was closed on a case a newer copy was waiting for: bring it in (after the editor's own save has landed).
     useEditor.subscribe((s, prev) => {
@@ -470,7 +528,7 @@ export async function backupNowDrive(): Promise<void> {
 function problemOf(phase: string, code: string | null): DriveSyncProblem | null {
   switch (phase) {
     case 'paused_offline':
-      return 'offline';
+      return code === 'our_server' ? 'ourServer' : 'offline';
     case 'paused_pictures':
       return 'pictures';
     case 'error_auth':
@@ -478,7 +536,7 @@ function problemOf(phase: string, code: string | null): DriveSyncProblem | null 
     case 'error_full':
       return 'full';
     case 'error':
-      return code === 'rate_limited' ? 'busy' : code === 'server' ? 'server' : code === 'some_cases_failed' ? 'some' : 'unknown';
+      return code === 'rate_limited' ? 'busy' : code === 'server' ? 'server' : code === 'timeout' ? 'timeout' : code === 'our_server_timeout' ? 'ourServer' : code === 'busy_elsewhere' ? 'tabBusy' : code === 'some_cases_failed' ? 'some' : 'unknown';
     default:
       return null;
   }

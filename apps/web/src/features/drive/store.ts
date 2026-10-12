@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import type { RestoreSummary } from './engine';
+import type { LockState } from './passLock';
+import type { PassReport } from './passReport';
 
 /**
  * What the screens show about the Google Drive backup.
@@ -23,7 +25,7 @@ export const isConnectedStatus = (s: DriveStatus): boolean => CONNECTED_STATUSES
 export const isProblemStatus = (s: DriveStatus): boolean => s === 'error_auth' || s === 'error_full' || s === 'error';
 
 /** Why a "Sync now" did not finish (shown in plain words; see `drive.sync.error.*`). */
-export type DriveSyncProblem = 'offline' | 'auth' | 'full' | 'busy' | 'server' | 'some' | 'pictures' | 'unknown';
+export type DriveSyncProblem = 'offline' | 'auth' | 'full' | 'busy' | 'server' | 'timeout' | 'ourServer' | 'tabBusy' | 'some' | 'pictures' | 'unknown';
 
 /** How the last "Sync now" ended. */
 export type DriveSyncResult = { kind: 'up_to_date'; at: number } | { kind: 'arrived'; count: number; at: number } | { kind: 'error'; reason: DriveSyncProblem; at: number };
@@ -46,6 +48,8 @@ export interface DriveState {
   tidy: { done: number; total: number } | null;
   /** When Drive was last checked for cases from other devices (and what was new brought in). */
   lastRestoreAt: number | null;
+  /** The last time Drive was looked at for newer copies in this session (also when that look ended in a question). Null before the first look. */
+  lastLookAt: number | null;
   /** An empty device and Drive has this many cases: the dialog "We found N cases" is waiting for the dentist. */
   restoreOffer: number | null;
   /**
@@ -61,6 +65,10 @@ export interface DriveState {
   restoreHeldConflict: string[];
   /** Case files of the last restore that could not be read (skipped). */
   restoreUnreadable: number;
+  /** The log of the last 20 sync passes, newest first (kept in memory only; the "Sync details" screen shows it). */
+  passes: PassReport[];
+  /** Which tab runs the sync passes of this device: this one, another one, or nobody right now (see `passLock.ts`). */
+  lock: LockState;
   /** How the last "Sync now" ended (null until the dentist presses it, and again after a disconnect). */
   lastSync: DriveSyncResult | null;
   /** Go to Google to connect (leaves the page; the dentist comes back to where they were). `intent: 'mirror'`: the cases are brought here as soon as it is connected. */
@@ -88,12 +96,15 @@ export const DRIVE_IDLE = {
   restore: null,
   tidy: null,
   lastRestoreAt: null,
+  lastLookAt: null,
   restoreOffer: null,
   restoreWanted: false,
   restoreHeld: 0,
   restoreHeldIds: [],
   restoreHeldConflict: [],
   restoreUnreadable: 0,
+  lock: 'free',
+  passes: [],
   lastSync: null,
 } as const satisfies Partial<DriveState>;
 

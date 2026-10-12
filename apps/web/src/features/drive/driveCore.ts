@@ -5,11 +5,14 @@ import {
   NotFound,
   RootGone,
   Offline,
+  TimedOut,
   QuotaExceeded,
   RateLimited,
   ServerError,
   type CaseDisplay,
 } from './provider';
+import { SMALL_CALL_MS, SyncTimeoutError, fetchLimited, fileLimitMs } from '@/lib/timeLimit';
+import { clockMs, driveRequestKind, type RequestNote } from './netLog';
 import { nameTag, specialtyTag, suffixed, extensionOf, exportFileName, looksMachineNamed } from './names';
 
 /**
@@ -77,6 +80,12 @@ export interface GoogleDriveDeps {
   cache: IdCache;
   fetch?: typeof fetch;
   signal?: AbortSignal;
+  /** The signal of the sync pass that is running right now, asked at every request (a pass can be cancelled on its own, e.g. when the page is frozen, without ending this provider). */
+  passSignal?: () => AbortSignal | undefined;
+  /** Test hook: every request gets this time limit (ms) instead of the usual one. */
+  callLimitMs?: number;
+  /** Told about every request that ended (kind, time, status: never an address or a token), for the "Sync details" screen. */
+  onRequest?: (note: RequestNote) => void;
   /** Test hooks for exported files: how long to wait between retries, and where the resumable upload switches on. */
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   resumableThreshold?: number;
@@ -158,6 +167,44 @@ export function retryAfterMs(res: Response, now = Date.now()): number | null {
 const RATE_REASONS = new Set(['rateLimitExceeded', 'userRateLimitExceeded', 'dailyLimitExceeded', 'sharingRateLimitExceeded', 'quotaExceeded']);
 
 /** Turn a failed Google answer into one of the typed errors (never includes the response body in the message). */
+/**
+ * The ONE place a request to Google Drive is made: with a time limit (30 s for a small call, 120 s + 10 s per MB when a file goes up; a
+ * download gets the 120 s), the pass's own signal, and a note of how long it took. `failOnStatus`: an error answer throws its typed error.
+ */
+export async function timedFetch(env: CoreEnv, url: string, init: RequestInit, signal: AbortSignal | undefined, failOnStatus: boolean): Promise<Response> {
+  const kind = driveRequestKind(init.method, url);
+  const body = init.body;
+  const limit = env.deps.callLimitMs ?? (body instanceof Blob ? fileLimitMs(body.size) : kind === 'download' || kind === 'upload' ? fileLimitMs() : SMALL_CALL_MS);
+  const passSignal = env.deps.passSignal?.();
+  const stopped = () => !!signal?.aborted || !!passSignal?.aborted;
+  const started = clockMs();
+  const note = (status: number | null, failure?: RequestNote['failure']) => {
+    try {
+      env.deps.onRequest?.({ kind, ms: Math.round(clockMs() - started), status, ...(failure ? { failure } : {}) });
+    } catch {
+      /* a note that cannot be kept never breaks a request */
+    }
+  };
+  let res: Response;
+  try {
+    res = await fetchLimited(env.doFetch, url, { ...init, signal }, limit, passSignal);
+  } catch (e) {
+    if (e instanceof SyncTimeoutError) {
+      note(null, 'timeout');
+      throw new TimedOut('Google Drive did not answer in time.', 'drive');
+    }
+    if (stopped()) {
+      note(null, 'cancelled');
+      throw new Cancelled('Cancelled.');
+    }
+    note(null, 'offline');
+    throw new Offline('Google Drive could not be reached.');
+  }
+  note(res.status);
+  if (failOnStatus && !res.ok) throw await mapHttpError(res);
+  return res;
+}
+
 export async function mapHttpError(res: Response): Promise<DriveError> {
   const status = res.status;
   if (status === 401) return new AuthExpired('Google no longer accepts the sign-in.');
@@ -399,15 +446,7 @@ export class DriveCore {
       this.env.lastWrite = Date.now();
     }
     const token = await this.env.deps.getToken();
-    let res: Response;
-    try {
-      res = await this.env.doFetch(url, { ...init, headers: { ...(init.headers as Record<string, string> | undefined), Authorization: `Bearer ${token}` }, signal });
-    } catch {
-      if (signal?.aborted) throw new Cancelled('Cancelled.');
-      throw new Offline('Google Drive could not be reached.');
-    }
-    if (!res.ok) throw await mapHttpError(res);
-    return res;
+    return timedFetch(this.env, url, { ...init, headers: { ...(init.headers as Record<string, string> | undefined), Authorization: `Bearer ${token}` } }, signal, true);
   }
 
   async send(url: string, init: RequestInit = {}): Promise<Response> {

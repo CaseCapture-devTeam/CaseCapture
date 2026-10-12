@@ -3,7 +3,7 @@ import { DRIVE_SCOPE, type DriveTokenRequest, type DriveTokenResponse } from '@c
 import { ApiError } from '@/features/auth/api';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import { AUTH_KEY, GOOGLE_AUTH_URL, GOOGLE_REVOKE_URL, OAUTH_SESSION_KEY, base64url, buildAuthUrl, createDriveAuth, pkceChallenge, safeReturnTo, type AuthDeps, type DriveAuthRecord } from './auth';
-import { AuthExpired, Offline, RateLimited, ServerError } from './provider';
+import { AuthExpired, Offline, RateLimited, ServerError, TimedOut } from './provider';
 
 let userId: string;
 let n = 0;
@@ -363,5 +363,34 @@ describe('where tokens live', () => {
     closeUserDb();
     await deleteUserDb(other);
     await openUserDb(userId);
+  });
+});
+
+describe('the sign-in renewal when our own server is slow or away', () => {
+  async function connected() {
+    const ctx = setup();
+    await ctx.auth.startConnect('c');
+    await ctx.auth.completeConnect(`?code=x&state=${stored(ctx.session).state}`);
+    return ctx;
+  }
+
+  it('a time-out on our server is a TimedOut error that says it was our server (and still an Offline)', async () => {
+    const { auth, driveToken } = await connected();
+    const slow = new ApiError(0, 'offline', 'Timed out');
+    slow.reason = 'timeout';
+    driveToken.mockRejectedValueOnce(slow);
+    const e = await auth.getAccessToken({ force: true }).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(TimedOut);
+    expect(e).toBeInstanceOf(Offline);
+    expect((e as TimedOut).where).toBe('server');
+  });
+
+  it('our server being unreachable is an Offline that says it was our server', async () => {
+    const { auth, driveToken } = await connected();
+    driveToken.mockRejectedValueOnce(new ApiError(0, 'offline'));
+    const e = await auth.getAccessToken({ force: true }).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(Offline);
+    expect(e).not.toBeInstanceOf(TimedOut);
+    expect((e as Offline).where).toBe('server');
   });
 });

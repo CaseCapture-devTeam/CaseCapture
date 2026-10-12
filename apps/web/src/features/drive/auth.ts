@@ -3,7 +3,8 @@ import { api, isApiError } from '@/features/auth/api';
 import { useSession } from '@/features/auth/session';
 import { db } from '@/storage/db';
 import { fetchDriveAccountEmail } from './google';
-import { AuthExpired, Offline, RateLimited, ServerError } from './provider';
+import { fetchLimited } from '@/lib/timeLimit';
+import { AuthExpired, Offline, RateLimited, ServerError, TimedOut } from './provider';
 
 /**
  * Connecting the dentist's Google Drive: the OAuth "authorization code with PKCE" flow, by FULL-PAGE redirect (no Google script,
@@ -200,7 +201,8 @@ export function createDriveAuth(deps: AuthDeps) {
             await deps.kv.set(AUTH_KEY, { ...rec, revoked: true } satisfies DriveAuthRecord);
             throw new AuthExpired('Google no longer accepts the sign-in.');
           }
-          if (e.code === 'offline' || e.status === 0) throw new Offline('The server could not be reached.');
+          if (e.reason === 'timeout') throw new TimedOut('Our server did not answer in time.', 'server');
+          if (e.code === 'offline' || e.status === 0) throw new Offline('The server could not be reached.', 'server');
           if (e.code === 'rate_limited') throw new RateLimited('Too many renewals.');
           throw new ServerError('Could not renew the Google sign-in.', e.status);
         }
@@ -244,7 +246,7 @@ export const driveAuth: DriveAuth = createDriveAuth({
     delete: async (key) => db.kv.delete(key),
   },
   session: typeof sessionStorage === 'undefined' ? { getItem: () => null, setItem: () => undefined, removeItem: () => undefined } : sessionStorage,
-  fetch: (...a) => fetch(...a),
+  fetch: (input, init) => fetchLimited((...a) => fetch(...a), input, init),
   now: () => Date.now(),
   origin: () => location.origin,
   here: () => location.pathname + location.search + location.hash,

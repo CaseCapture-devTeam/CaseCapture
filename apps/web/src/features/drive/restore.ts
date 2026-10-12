@@ -68,6 +68,8 @@ export interface RestoreDeps {
   newId?: () => string;
   /** Called with the number of cases to bring in as it becomes known, then after each one. */
   onProgress: (p: { done: number; total: number }) => void;
+  /** Called once Drive has been looked at (the list of cases and the library are read): from here on the cases that are new or newer come in. For the log of the pass. */
+  onListed?: () => void;
   thumbConcurrency?: number;
 }
 
@@ -158,6 +160,7 @@ export async function runRestore(deps: RestoreDeps, req: RestoreRequest): Promis
 
   out.libraryChanged = await restoreLibrary(deps);
   deps.check();
+  deps.onListed?.();
 
   const locals = new Map((await db.cases.toArray()).map((c) => [c.id, c]));
   const notes = new Map((await db.tombstones.where('kind').equals('case').toArray()).map((t) => [t.refId, t]));

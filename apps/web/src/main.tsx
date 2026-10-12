@@ -52,6 +52,7 @@ const Library = lazy(() => import('./features/cases/Library'));
 const TemplatesTabPage = lazy(() => import('./features/cases/TemplatesTabPage'));
 const Editor = lazy(() => import('./features/cases/editor/Editor'));
 const SettingsPage = lazy(() => import('./features/settings/SettingsPage'));
+const SyncDetailsPage = lazy(() => import('./features/sync/SyncDetailsPage'));
 // The animated "How it works" story: its own chunk, only fetched when someone opens it.
 const HowItWorksPage = lazy(() => import('./features/howItWorks/HowItWorksPage'));
 // The public home page (`/` for a visitor who is signed out): its own chunk, so the signed-in app never downloads it.
@@ -201,6 +202,8 @@ function routes(): RouteObject[] {
           { path: '/cases/:id/:step?', element: page(<Editor />) },
           // The old address (LEGACY_TEMPLATES_ROUTE) keeps working, query string included. It is more specific than `/settings/:tab?`, so it wins.
           { path: '/settings/templates', element: <LegacyTemplatesRedirect /> },
+          // "Sync details" (opened from the sync panel) is more specific than `/settings/:tab?`, so it wins; `sync` is not a section of Settings.
+          { path: '/settings/sync', element: page(<SyncDetailsPage />) },
           { path: '/settings/:tab?', element: page(<SettingsPage />) },
           { path: '/export-check', element: page(<ExportCheckPage />) },
           { path: '/subscription', element: page(<SubscriptionPage />) },

@@ -39,6 +39,7 @@ import {
   mergeSignals,
   multipart,
   retryAfterMs,
+  timedFetch,
   waitFor,
   type CoreEnv,
   type DriveItem,
@@ -48,6 +49,7 @@ import {
   type Props,
 } from './driveCore';
 import { canRead } from '@/features/photos/health/probe';
+import { fetchLimited } from '@/lib/timeLimit';
 import { nameTag, specialtyTag } from './names';
 import { normaliseCase, tidyDrive } from './layout';
 
@@ -98,7 +100,7 @@ export const photoExtension = (mime: string): string => EXT[mime.toLowerCase()] 
 /** The Google account email, when Drive will tell (it does with `drive.file`). Null on any problem: it is only a label. */
 export async function fetchDriveAccountEmail(accessToken: string, fetchImpl: typeof fetch = fetch): Promise<string | null> {
   try {
-    const res = await fetchImpl(`${DRIVE_API}/about?fields=${encodeURIComponent('user(emailAddress)')}`, { headers: { Authorization: `Bearer ${accessToken}` } });
+    const res = await fetchLimited(fetchImpl, `${DRIVE_API}/about?fields=${encodeURIComponent('user(emailAddress)')}`, { headers: { Authorization: `Bearer ${accessToken}` } });
     if (!res.ok) return null;
     const body = (await res.json()) as { user?: { emailAddress?: unknown } };
     return typeof body.user?.emailAddress === 'string' ? body.user.emailAddress : null;
@@ -678,9 +680,10 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
     // A request to the session address. It carries its own permission: no sign-in token (which could expire during a long upload).
     const put = async (session: string, headers: Record<string, string>, body?: Blob): Promise<Response | null> => {
       try {
-        return await this.env.doFetch(session, { method: 'PUT', headers, body, signal });
-      } catch {
-        if (signal?.aborted) throw new Cancelled('Cancelled.');
+        return await timedFetch(this.env, session, { method: 'PUT', headers, body }, signal, false);
+      } catch (e) {
+        // (Cancelled: the pass or the provider was stopped. Anything else, a time-out included, is a hiccup: Google is asked where the upload stands.)
+        if (e instanceof Cancelled) throw e;
         return null;
       }
     };

@@ -1,0 +1,249 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_GLOBAL_FEATURES, type LicenceClaims } from '@casecapture/shared';
+import i18n from '@/i18n';
+import { getSpecialty } from '@/app/stores';
+import { blankCase } from '@/features/cases/repo';
+import { useSession } from '@/features/auth/session';
+import { useAppConfig } from '@/features/appconfig/store';
+import { DRIVE_IDLE, useDrive } from '@/features/drive/store';
+import type { PassReport } from '@/features/drive/passReport';
+import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
+import { useSyncStatus } from './engine';
+import SyncDetailsPage from './SyncDetailsPage';
+
+const toast = vi.hoisted(() => vi.fn());
+vi.mock('@/ui/overlays', async (orig) => ({ ...(await orig<typeof import('@/ui/overlays')>()), toast }));
+
+/** The Sync details screen: a read-only page made to be screenshotted, and its "Copy details" text (case ids, never patient names). */
+let root: Root | null = null;
+let host: HTMLElement | null = null;
+let userId: string;
+let n = 0;
+
+const licence = () => ({ features: { formats: ['pptx'], watermark: false, branding: true, driveBackup: true, templates: true } }) as unknown as LicenceClaims;
+const NOW = Date.now();
+const pass = (over: Partial<PassReport> & { id: number }): PassReport => ({
+  startedAt: NOW - 60_000,
+  why: 'timer',
+  manual: false,
+  quiet: false,
+  outcome: 'ok',
+  errorKind: null,
+  lockWaitMs: 0,
+  totalMs: 3_200,
+  stages: [
+    { stage: 'token', ms: 120, ok: true, requests: 0, slowest: null },
+    { stage: 'folder', ms: 340, ok: true, requests: 1, slowest: { kind: 'details', ms: 330, status: 200 } },
+    { stage: 'look', ms: 1_200, ok: true, requests: 2, slowest: { kind: 'list', ms: 1_100, status: 200 } },
+    { stage: 'restore', ms: 900, ok: true, requests: 3, slowest: { kind: 'download', ms: 600, status: 200 }, restored: 3 },
+    { stage: 'send', ms: 640, ok: true, requests: 4, slowest: { kind: 'upload', ms: 400, status: 200 }, casesSent: 2, photosSent: 5 },
+  ],
+  requests: 10,
+  slowest: { kind: 'list', ms: 1_100, status: 200 },
+  restored: 3,
+  casesSent: 2,
+  photosSent: 5,
+  ...over,
+});
+const timedOut = pass({
+  id: 2,
+  why: 'sync_now',
+  manual: true,
+  outcome: 'timeout',
+  errorKind: 'timeout_drive',
+  totalMs: 30_400,
+  stages: [
+    { stage: 'folder', ms: 300, ok: true, requests: 1, slowest: { kind: 'details', ms: 300, status: 200 } },
+    { stage: 'look', ms: 30_100, ok: false, error: 'timeout_drive', requests: 1, slowest: { kind: 'list', ms: 30_000, status: null, failure: 'timeout' } },
+  ],
+  requests: 2,
+  slowest: { kind: 'list', ms: 30_000, status: null, failure: 'timeout' },
+  restored: 0,
+  casesSent: 0,
+  photosSent: 0,
+});
+
+async function seed() {
+  await db.cases.put({ ...blankCase(getSpecialty('endo')), id: 'case-aaa111', patient: { ...blankCase(getSpecialty('endo')).patient, name: 'Ahmed Mohamed Ali' }, updatedAt: 5000, createdAt: 1, charge: null });
+  await db.cases.put({ ...blankCase(getSpecialty('endo')), id: 'case-bbb222', patient: { ...blankCase(getSpecialty('endo')).patient, name: 'Mona Saad' }, updatedAt: 6000, driveSyncedAt: 6000, createdAt: 1, charge: null });
+}
+function world(over: Partial<ReturnType<typeof useDrive.getState>> = {}) {
+  useSession.setState({ licence: licence(), online: true });
+  useAppConfig.setState({ config: { driveClientId: 'client-1', globalFeatures: { ...DEFAULT_GLOBAL_FEATURES } } as never });
+  useSyncStatus.setState({ pending: 0, syncing: false, lastSyncAt: null, lastError: null, nextRetryAt: null });
+  useDrive.setState({ ...DRIVE_IDLE, ready: true, status: 'idle', email: 'dr@example.com', lastBackupAt: NOW - 120_000, lastLookAt: NOW - 60_000, passes: [timedOut, pass({ id: 1 })], ...over });
+}
+async function render() {
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  await act(async () =>
+    root!.render(
+      <MemoryRouter>
+        <SyncDetailsPage />
+      </MemoryRouter>,
+    ),
+  );
+  // the page reads this device's database
+  await act(async () => new Promise((r) => setTimeout(r, 60)));
+}
+const text = () => host!.textContent ?? '';
+
+beforeAll(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+});
+beforeEach(async () => {
+  toast.mockClear();
+  userId = `sync-details-${++n}`;
+  await openUserDb(userId);
+  await i18n.changeLanguage('en');
+});
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  host?.remove();
+  root = host = null;
+  document.body.innerHTML = '';
+  useDrive.setState({ ...DRIVE_IDLE });
+  vi.restoreAllMocks();
+  closeUserDb();
+  await deleteUserDb(userId);
+});
+
+describe('the Sync details screen', () => {
+  it('shows where this device stands, what is waiting (names are fine here) and the last passes with their steps', async () => {
+    await seed();
+    world();
+    await render();
+    // this device
+    expect(text()).toContain('Sync details');
+    expect(text()).toContain(window.location.origin);
+    expect(text()).toContain('Online');
+    expect(text()).toContain('Connected (dr@example.com)');
+    expect(text()).toContain('Idle');
+    expect(text()).toContain('Free');
+    // waiting: one case not sent (the other is stamped), named
+    expect(text()).toContain('Cases not sent yet');
+    expect(host!.textContent).toContain('Ahmed Mohamed Ali');
+    expect(host!.textContent).not.toContain('Mona Saad');
+    // the passes, newest first
+    const cards = [...host!.querySelectorAll('[data-pass]')];
+    expect(cards.map((c) => c.getAttribute('data-pass'))).toEqual(['2', '1']);
+    const good = cards[1]!;
+    expect(good.getAttribute('data-outcome')).toBe('ok');
+    expect(good.textContent).toContain('Regular check');
+    expect(good.textContent).toContain('Done');
+    expect(good.textContent).toContain('Total 3.2 s');
+    expect([...good.querySelectorAll('[data-stage]')].map((s) => s.getAttribute('data-stage'))).toEqual(['token', 'folder', 'look', 'restore', 'send']);
+    expect(good.textContent).toContain('Sign-in check');
+    expect(good.textContent).toContain('120 ms');
+    expect(good.textContent).toContain('Looking at Google Drive');
+    expect(good.textContent).toContain('1.2 s');
+    expect(good.textContent).toContain('3 cases brought in');
+    expect(good.textContent).toContain('2 cases sent');
+    expect(good.textContent).toContain('5 photos sent');
+    expect(good.textContent).toContain('Slowest request: list, 1.1 s, status 200');
+  });
+
+  it('a pass that timed out says which step failed, its short code and the request that did not answer', async () => {
+    world();
+    await render();
+    const card = host!.querySelector('[data-pass="2"]')!;
+    expect(card.getAttribute('data-outcome')).toBe('timeout');
+    expect(card.textContent).toContain('Sync now');
+    expect(card.textContent).toContain('Timed out');
+    expect(card.textContent).toContain('Code: timeout_drive');
+    const look = card.querySelector('[data-stage="look"]')!;
+    expect(look.getAttribute('data-ok')).toBe('false');
+    expect(look.textContent).toContain('Failed');
+    expect(look.textContent).toContain('30 s');
+    expect(card.textContent).toContain('Slowest request: list, 30 s, timed out');
+  });
+
+  it('says what the last problem was in plain words, and a lock held by another tab', async () => {
+    world({ status: 'error', lastError: 'timeout' });
+    await render();
+    expect(text()).toContain('Problem, trying again');
+    expect(text()).toContain('Google Drive did not answer in time');
+    await act(async () => useDrive.setState({ lock: 'other_tab' }));
+    // (the lock is read from the browser: with no Web Locks here it stays what the store says until a read)
+    expect(text()).toMatch(/Sync lock/);
+  });
+
+  it('nothing waiting and no passes yet: plain empty states', async () => {
+    world({ passes: [] });
+    await render();
+    expect(text()).toContain('Nothing is waiting.');
+    expect(text()).toContain('No pass has run on this device since the app opened.');
+  });
+
+  it('Google Drive not connected: only what is true for this device, no backup rows', async () => {
+    world({ status: 'disconnected', email: null, passes: [] });
+    await render();
+    expect(text()).toContain('Not connected');
+    expect(text()).not.toContain('Last backup');
+    expect(text()).not.toContain('Sync lock');
+  });
+
+  it('reading the device failed: a message and "Try again" that reads again', async () => {
+    world();
+    const toArray = vi.spyOn(db.cases, 'toArray').mockRejectedValueOnce(new Error('closing'));
+    await render();
+    expect(host!.querySelector('[role="alert"]')!.textContent).toContain('Could not read what is waiting on this device.');
+    const retry = [...host!.querySelectorAll('button')].find((b) => b.textContent === 'Try again')!;
+    expect(retry.className).toContain('!h-11');
+    await act(async () => retry.click());
+    await act(async () => new Promise((r) => setTimeout(r, 60)));
+    expect(host!.querySelector('[role="alert"]')).toBeNull();
+    expect(text()).toContain('Nothing is waiting.');
+    expect(toArray).toHaveBeenCalled();
+  });
+
+  it('Copy details copies the same as text: case ids and no patient names', async () => {
+    await seed();
+    world({ restoreHeldIds: ['case-bbb222'], restoreHeld: 1 });
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    await render();
+    // (the names are on screen)
+    expect(text()).toContain('Mona Saad');
+    const button = [...host!.querySelectorAll('button')].find((b) => b.textContent === 'Copy details')!;
+    await act(async () => button.click());
+    expect(writeText).toHaveBeenCalledTimes(1);
+    const copied = (writeText.mock.calls[0] as unknown as [string])[0];
+    expect(copied).toContain('CaseCapture sync details');
+    expect(copied).toContain('Cases not sent yet: 1 (case-aaa111)');
+    expect(copied).toContain('Cases waiting for a good moment to update: 1 (case-bbb222)');
+    expect(copied).toContain('timeout_drive');
+    expect(copied).toContain('#2');
+    expect(copied).not.toContain('Ahmed');
+    expect(copied).not.toContain('Mona');
+    expect(copied).not.toContain('Saad');
+    expect(toast).toHaveBeenCalledWith('Details copied. They hold no patient names.', { tone: 'ok' });
+  });
+
+  it('a clipboard that refuses says so (and the screenshot still works)', async () => {
+    world();
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn(async () => Promise.reject(new Error('denied'))) } });
+    await render();
+    const button = [...host!.querySelectorAll('button')].find((b) => b.textContent === 'Copy details')!;
+    await act(async () => button.click());
+    expect(toast).toHaveBeenCalledWith('Could not copy. Take a screenshot of this page instead.', { tone: 'error' });
+  });
+
+  it('Arabic: the same screen in natural Arabic, with the plural forms of the counts', async () => {
+    await i18n.changeLanguage('ar');
+    await seed();
+    world();
+    await render();
+    expect(text()).toContain('تفاصيل المزامنة');
+    expect(text()).toContain('هذا الجهاز');
+    expect(text()).toContain('فحص جوجل درايف');
+    expect(text()).toContain('أُرسلت حالتان'); // 2 cases sent
+    expect(text()).toContain('جُلبت 3 حالات'); // 3 cases brought in
+    expect(host!.querySelector('[data-pass="2"]')!.textContent).toContain('انتهت المهلة');
+    expect(text()).toContain('انسخ التفاصيل');
+  });
+});
