@@ -22,6 +22,17 @@ import { pulsePartName } from './pulse.js';
  *     up to LIVE_RECONNECT_MAX_MS, plus a little random spread. Close code 4001 = this socket was replaced because the account has too many open lines
  *     (or the same device opened a newer one): do not fight over it, reconnect only after the max back-off. Code 4003 = the server did not understand a message.
  *  7. A hidden or long-idle app may close the line to save battery and reconnect when it is visible again; the pulse safety check covers the gap.
+ *
+ * THE REMOVAL SIGNAL. A case removed on one device (moved to the trash, brought back, or deleted for good) must disappear from the dentist's other devices AT ONCE;
+ * Google Drive alone takes 20 s to minutes. So the device that did it also sends POST /v1/me/case-signal { code, action, at } (see caseSignalSchema), and the
+ * server relays `{ type: 'case', code, action, at, from? }` to every OTHER open line of the account.
+ *  - `code` is the case's ANONYMOUS id (the random UUID the app keeps for it, never the local id, never a name, a photo or a note), `action` is one word,
+ *    `at` is the time the action was stamped on the sender (the same stamp its trash fields / deletion note carry, so both sides agree).
+ *  - The server stores NOTHING: no database row, no cache entry. It forwards what it got to the open sockets of the account and forgets it.
+ *  - `from` is the sender's device id (the X-Team-Device header) when known; the sender's own line is skipped. A receiver that is the sender ignores it as well.
+ *  - A receiver finds its case by `code`, applies the action exactly as the Drive pass would (older than what it knows -> ignored; same twice -> no change),
+ *    and looks at Drive once so that Drive confirms it. A code it does not know is ignored (the Drive pass brings the state). A device that was offline
+ *    simply never hears it: Drive and the pulse remain the safety net.
  */
 
 /** The text a device sends to keep the line alive, and what the server answers (auto-response: it never wakes the object). */
@@ -48,22 +59,43 @@ export const liveTicketResponseSchema = z.object({
 });
 export type LiveTicketResponse = z.infer<typeof liveTicketResponseSchema>;
 
+/** What was done to the case: moved to the trash, brought back from it, or deleted for good. */
+export const caseSignalAction = z.enum(['trashed', 'restored', 'deleted']);
+export type CaseSignalAction = z.infer<typeof caseSignalAction>;
+
+/** A device id as the live line knows it (the same shape as `identify`). */
+export const liveDeviceId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+
+/** Body of POST /v1/me/case-signal: a case code and the action (and when), nothing else. */
+export const caseSignalSchema = z.object({ code: z.string().uuid(), action: caseSignalAction, at: z.number().int().min(0) }).strict();
+export type CaseSignal = z.infer<typeof caseSignalSchema>;
+
+/** Answer of POST /v1/me/case-signal: how many open lines it was sent to. */
+export const caseSignalResponseSchema = z.object({ ok: z.literal(true), delivered: z.number().int().min(0) });
+export type CaseSignalResponse = z.infer<typeof caseSignalResponseSchema>;
+
 /** A message from the server to a device. Not strict: a newer server may add fields, an older app ignores them. */
 export const liveMessageSchema = z.discriminatedUnion('type', [
   /** Sent once when the line opens. `everyMs`: how often the pulse safety check should run while the line is open. */
   z.object({ type: z.literal('hello'), at: z.number().int().min(0), everyMs: z.number().int().min(1000) }),
   /** One part of the account changed (its name and the server's clock; nothing else). */
   z.object({ type: z.literal('changed'), part: pulsePartName, at: z.number().int().min(0) }),
+  /** A case was removed / brought back / deleted for good on another device (see THE REMOVAL SIGNAL above). `code` is the case's anonymous id. */
+  z.object({ type: z.literal('case'), code: z.string().uuid(), action: caseSignalAction, at: z.number().int().min(0), from: liveDeviceId.optional() }),
 ]);
 export type LiveMessage = z.infer<typeof liveMessageSchema>;
 
 /** The only message a device may send (besides the `ping` text). Anything else closes the line with LIVE_CLOSE_INVALID_MESSAGE. */
 export const liveClientMessageSchema = z.object({
   type: z.literal('identify'),
-  deviceId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+  deviceId: liveDeviceId,
 });
 export type LiveClientMessage = z.infer<typeof liveClientMessageSchema>;
 
 /** What the Worker tells the account's object to broadcast (internal: Worker -> object). Part and time only. */
 export const liveNudgeSchema = z.object({ part: pulsePartName, at: z.number().int().min(0) }).strict();
 export type LiveNudge = z.infer<typeof liveNudgeSchema>;
+
+/** What the Worker tells the account's object to relay for a removal (internal: Worker -> object). `from`: the sending device, or null when unknown. */
+export const liveCaseSignalSchema = caseSignalSchema.extend({ from: liveDeviceId.nullable() }).strict();
+export type LiveCaseSignal = z.infer<typeof liveCaseSignalSchema>;

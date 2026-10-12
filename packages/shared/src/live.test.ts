@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LIVE_PING_EVERY_MS, LIVE_TICKET_TTL_S, liveClientMessageSchema, liveMessageSchema, liveNudgeSchema, liveTicketResponseSchema } from './live.js';
+import { LIVE_PING_EVERY_MS, LIVE_TICKET_TTL_S, caseSignalSchema, liveCaseSignalSchema, liveClientMessageSchema, liveMessageSchema, liveNudgeSchema, liveTicketResponseSchema } from './live.js';
 import { PULSE_PART_NAMES } from './pulse.js';
 
 describe('live line contract', () => {
@@ -28,5 +28,20 @@ describe('live line contract', () => {
     expect(liveTicketResponseSchema.safeParse({ ticket: 'short', expiresAt: 10 }).success).toBe(false);
     expect(liveClientMessageSchema.safeParse({ type: 'identify', deviceId: 'abc-123_X' }).success).toBe(true);
     expect(liveClientMessageSchema.safeParse({ type: 'identify', deviceId: 'has space' }).success).toBe(false);
+  });
+
+  it('a removal signal is a case code, one of three words and a time (and the sender, going out)', () => {
+    const code = '3b1f2c4e-5d6a-4b7c-8d9e-0f1a2b3c4d5e';
+    for (const action of ['trashed', 'restored', 'deleted']) {
+      expect(caseSignalSchema.safeParse({ code, action, at: 5 }).success).toBe(true);
+      expect(liveMessageSchema.safeParse({ type: 'case', code, action, at: 5 }).success).toBe(true);
+      expect(liveMessageSchema.safeParse({ type: 'case', code, action, at: 5, from: 'dev1234abcd' }).success).toBe(true);
+    }
+    expect(caseSignalSchema.safeParse({ code: 'case-1', action: 'trashed', at: 5 }).success).toBe(false);
+    expect(caseSignalSchema.safeParse({ code, action: 'archived', at: 5 }).success).toBe(false);
+    expect(caseSignalSchema.safeParse({ code, action: 'trashed', at: -1 }).success).toBe(false);
+    expect(caseSignalSchema.safeParse({ code, action: 'trashed', at: 5, name: 'Mona' }).success).toBe(false);
+    expect(liveCaseSignalSchema.safeParse({ code, action: 'trashed', at: 5, from: null }).success).toBe(true);
+    expect(liveCaseSignalSchema.safeParse({ code, action: 'trashed', at: 5 }).success).toBe(false);
   });
 });
