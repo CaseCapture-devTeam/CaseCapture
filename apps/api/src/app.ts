@@ -54,6 +54,7 @@ export interface AppDeps {
    * then nudges are not sent and the line cannot be opened. Tests give a fake one (services/live.ts).
    */
   line?: LineNamespaceLike;
+  /**
    * The database the usage meter writes its flushes with: the same database but WITHOUT the usage hook (the Worker passes one), so the flush does not meter itself.
    * Defaults to `db`. Only used when `config.METER_ENABLED` is on.
    */
