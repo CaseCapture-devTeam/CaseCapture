@@ -19,6 +19,8 @@
         <p dir="rtl" lang="ar">يحتاج CaseCapture إلى تفعيل JavaScript. يرجى تفعيله في المتصفح، أو فتح هذا الرابط في Chrome أو Safari.</p>
       </div>
     </noscript>
+    <!-- the blank-page guard: drops a stale cached copy and loads again when the app does not start (public/boot-guard.js) -->
+    <script src="/boot-guard.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
