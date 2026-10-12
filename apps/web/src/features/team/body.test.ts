@@ -110,6 +110,17 @@ describe('toSharedBody is an allow-list', () => {
     for (const m of ['TEAMKEYMARKER', 'PATIENTPAGEKEYMARKER', 'UNKNOWNFIELDMARKER', 'secret-file-name']) expect(json).not.toContain(m);
   });
 
+  it('does not carry the memory of an un-tick (it is for the own devices of one dentist), and a journey that holds only that is not sent', () => {
+    const { c, photos } = fullCase();
+    const sp = fixtureCase('ortho').sp;
+    c.journey = { ...c.journey!, cleared: { 'p:0|zzz': 9 } };
+    const body = toSharedBody(c, sp, photos, { showPatient: false, foldedSeq: 0, caseUpdatedAt: 1, salt: KEY });
+    expect(JSON.stringify(body)).not.toContain('cleared');
+    expect(body.content.journey?.marks).toBeDefined();
+    c.journey = { v: 1, cleared: { 'p:0|zzz': 9 } };
+    expect(toSharedBody(c, sp, photos, { showPatient: false, foldedSeq: 0, caseUpdatedAt: 1, salt: KEY }).content.journey).toBeUndefined();
+  });
+
   it('drops a picture link and a hero that point at a photo that is not in the manifest', () => {
     const { c, photos } = fullCase();
     const sp = fixtureCase('ortho').sp;

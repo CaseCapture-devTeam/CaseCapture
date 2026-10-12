@@ -121,6 +121,12 @@ export interface CaseJourney {
   stages?: Record<string, StageSettings>;
   /** Step status, keyed `<stageId>|<chipKey(text)>`. A step with no entry is "planned". */
   marks?: Record<string, { s: 'done' | 'skipped'; /** ms, for done */ at?: number }>;
+  /**
+   * When a tick was taken off again (`<stageId>|<chipKey(text)>` -> ms): the memory that lets two devices of one dentist agree that a step was UN-ticked
+   * (without it a tick the other device still holds would come back). Written only by the un-tick, dropped by a new tick, and used only when two copies of
+   * the case are merged (`mergeCaseFields`). An older app version ignores it.
+   */
+  cleared?: Record<string, number>;
   /** Stages added from another specialty: their steps live here (the case's own phases stay in `steps`). */
   added?: Array<{
     id: string;

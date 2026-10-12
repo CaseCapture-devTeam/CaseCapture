@@ -1,6 +1,6 @@
 import { TEAM_CASE_ID_RE, TEAM_PHOTOS_MAX } from '@casecapture/shared';
 import type { CaseJourney, CaseRecord, CaseStatus, Finding, NotesConfig, Patient, PhotoKind, PlanRow, PointPhotos, Tag } from '@/domain/types';
-import { parseJourney } from '@/features/cases/journey';
+import { isEmptyJourney, parseJourney } from '@/features/cases/journey';
 import { DEFAULT_OUTPUT } from '@/features/cases/repo';
 import { sha256Hex } from '@/features/patientPage/sha256';
 import type { Column, PhotoCategory, PlanRowSpec, ShotSpec, Specialty } from '@/features/specialties/catalog';
@@ -209,6 +209,11 @@ export function toSharedBody(c: CaseRecord, sp: Specialty, photos: readonly Body
       }
       if (Object.keys(next).length) journey.photos = next;
       else delete journey.photos;
+    }
+    // The memory of an un-tick is for this dentist's own devices: a shared copy does not carry it.
+    if (journey.cleared) {
+      delete journey.cleared;
+      if (isEmptyJourney(journey)) journey = undefined;
     }
   }
 

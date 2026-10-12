@@ -9,6 +9,7 @@ import {
   mergeKv,
   mergeLearned,
   mergePair,
+  mergePatientPageCharge,
   mergePhoto,
   mergeSnapshot,
   mergeTemplate,
@@ -26,6 +27,14 @@ const photo = (over: Partial<PhotoRecord> = {}): PhotoRecord =>
 const tomb = (kind: 'case' | 'photo', refId: string, at: number): Tombstone => ({ id: `${kind}:${refId}`, kind, refId, caseId: 'c1', at });
 
 describe('mergeCase', () => {
+  it('the memory that the patient page was paid for is never lost, whichever copy wins', () => {
+    const device = caseRec({ updatedAt: 100, patientPageCharge: { chargedAt: 50 } });
+    expect(mergeCase(device, caseRec({ updatedAt: 200 }))?.patientPageCharge).toEqual({ chargedAt: 50 });
+    expect(mergeCase(caseRec({ updatedAt: 100 }), caseRec({ updatedAt: 200, patientPageCharge: { chargedAt: 60 } }))?.patientPageCharge).toEqual({ chargedAt: 60 });
+    expect(mergeCase(device, caseRec({ updatedAt: 200, patientPageCharge: { chargedAt: 70 } }))?.patientPageCharge).toEqual({ chargedAt: 70 });
+    expect(mergeCase(device, caseRec({ updatedAt: 200 }))).not.toHaveProperty('team');
+    expect(mergePatientPageCharge({ chargedAt: 9 }, { chargedAt: 9 })).toEqual({ chargedAt: 9 });
+  });
   it('adds a case that is not on the device', () => {
     const inc = caseRec();
     expect(mergeCase(undefined, inc)).toEqual(inc);

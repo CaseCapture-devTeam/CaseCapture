@@ -230,6 +230,13 @@ describe('"made before your last changes"', () => {
     expect(fingerprintOf({ ...c, journey: { v: 1, marks: {}, added: [] } }, photos)).toBe(before);
   });
 
+  it('is not changed by the memory of an un-tick (it is in no file), while the tick itself is', () => {
+    const { c, photos } = fixtureCase('endo');
+    const before = fingerprintOf(c, photos);
+    expect(fingerprintOf({ ...c, journey: { v: 1, cleared: { 'p:0|x': 5 } } }, photos)).toBe(before);
+    expect(fingerprintOf({ ...c, journey: { v: 1, marks: { 'p:0|x': { s: 'done', at: 1 } }, cleared: { 'p:0|y': 5 } } }, photos)).not.toBe(before);
+  });
+
   it('is not changed by the patient page: it is not export content', () => {
     const { c, photos } = fixtureCase('endo');
     const before = fingerprintOf(c, photos);

@@ -170,6 +170,16 @@ function parseSpecialist(raw: unknown): StageSpecialist | undefined {
   return { userId, name, ...(specialty && specialty.length <= SPECIALIST_SPECIALTY_MAX ? { specialty } : {}), ...(notifiedAt ? { notifiedAt } : {}) };
 }
 
+/** At most this many "un-ticked" memories are kept (the newest ones): they only matter until the devices have met, so the oldest can go. */
+export const CLEARED_MAX = 200;
+
+/** The newest `CLEARED_MAX` entries of an "un-ticked" map. */
+export function capCleared(cleared: Record<string, number>): Record<string, number> {
+  const entries = Object.entries(cleared);
+  if (entries.length <= CLEARED_MAX) return cleared;
+  return Object.fromEntries(entries.sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, CLEARED_MAX));
+}
+
 /**
  * A journey read from anywhere (the editor, a backup file, Google Drive): what is usable is kept, anything damaged is dropped, and what
  * comes out is always a fresh, well-formed object. Not an object or a different version = no journey (undefined).
@@ -204,6 +214,12 @@ export function parseJourney(raw: unknown): CaseJourney | undefined {
       marks[k] = v.s === 'done' && typeof v.at === 'number' && Number.isFinite(v.at) ? { s: 'done', at: v.at } : { s: v.s };
     }
     if (Object.keys(marks).length) out.marks = marks;
+  }
+  if (isObj(raw.cleared)) {
+    const cleared: NonNullable<CaseJourney['cleared']> = {};
+    for (const [k, v] of Object.entries(raw.cleared)) if (typeof v === 'number' && Number.isFinite(v) && v > 0) cleared[k] = v;
+    const kept = capCleared(cleared);
+    if (Object.keys(kept).length) out.cleared = kept;
   }
   if (isObj(raw.photos)) {
     const photos: NonNullable<CaseJourney['photos']> = {};
@@ -250,7 +266,7 @@ export function parseJourney(raw: unknown): CaseJourney | undefined {
 /** Nothing in it that a dentist typed or tapped (so the case keeps NO `journey`, and older exports do not go stale). */
 export function isEmptyJourney(j: CaseJourney | undefined | null): boolean {
   if (!j) return true;
-  return !(j.order?.length || (j.stages && Object.keys(j.stages).length) || (j.marks && Object.keys(j.marks).length) || (j.photos && Object.keys(j.photos).length) || (j.teeth && Object.keys(j.teeth).length) || j.added?.length || j.hidden?.length || j.nextVisit);
+  return !(j.order?.length || (j.stages && Object.keys(j.stages).length) || (j.marks && Object.keys(j.marks).length) || (j.cleared && Object.keys(j.cleared).length) || (j.photos && Object.keys(j.photos).length) || (j.teeth && Object.keys(j.teeth).length) || j.added?.length || j.hidden?.length || j.nextVisit);
 }
 
 /** Set the journey on a case draft, or remove the field when it holds nothing. */
@@ -419,10 +435,20 @@ export function cycleMark(j: CaseJourney | undefined, stageId: string, text: str
   const key = markKey(stageId, text);
   const marks = { ...(d.marks ?? {}) };
   const cur = marks[key]?.s;
-  if (cur === undefined) marks[key] = { s: 'done', at: now };
-  else delete marks[key];
+  const cleared = { ...(d.cleared ?? {}) };
+  if (cur === undefined) {
+    marks[key] = { s: 'done', at: now };
+    // A new tick is newer than any earlier un-tick of the same step: the memory of that un-tick is not needed any more.
+    delete cleared[key];
+  } else {
+    delete marks[key];
+    // Taking the tick off is remembered, so that a device that still holds the tick does not bring it back when the two copies meet.
+    cleared[key] = Math.max(now, 1);
+  }
   if (Object.keys(marks).length) d.marks = marks;
   else delete d.marks;
+  if (Object.keys(cleared).length) d.cleared = capCleared(cleared);
+  else delete d.cleared;
   return d;
 }
 
@@ -527,6 +553,15 @@ export function pruneMarks(c: Pick<CaseRecord, 'steps' | 'journey' | 'specialty'
     }
     if (Object.keys(marks).length) j.marks = marks;
     else delete j.marks;
+  }
+  if (j.cleared) {
+    const cleared: NonNullable<CaseJourney['cleared']> = {};
+    for (const [k, v] of Object.entries(j.cleared)) {
+      const cut = k.indexOf('|');
+      if (cut > 0 && live.get(k.slice(0, cut))?.has(k.slice(cut + 1))) cleared[k] = v;
+    }
+    if (Object.keys(cleared).length) j.cleared = cleared;
+    else delete j.cleared;
   }
   if (j.photos) {
     const photos: NonNullable<CaseJourney['photos']> = {};
