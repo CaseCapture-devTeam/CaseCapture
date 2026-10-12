@@ -7,6 +7,8 @@ export default tseslint.config(
   { ignores: ['**/dist/**', '**/dist-e2e/**', '**/playwright-report/**', '**/test-results/**', '**/.wrangler/**', 'legacy/**', '.claude/**', 'design-system/**', '**/buildCaseHtml.ts', '**/legacyData.ts'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
+  // The page's own start-up guard: a plain script that runs in the browser before the app.
+  { files: ['apps/web/public/boot-guard.js'], languageOptions: { globals: globals.browser }, rules: { 'no-unused-vars': ['error', { caughtErrors: 'none' }], '@typescript-eslint/no-unused-vars': 'off' } },
   {
     files: ['**/*.{ts,tsx}'],
     languageOptions: { globals: { ...globals.browser, ...globals.node } },

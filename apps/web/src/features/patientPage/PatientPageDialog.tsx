@@ -37,6 +37,9 @@ import { PatientLinkCard } from './PatientLinkCard';
 import { renderPatientPage } from './template';
 import { PatientPageChargeError, adoptKnownPage, createOrUpdate, loadPagePhotos, stop } from './service';
 
+/** Does a problem's text already name this tooth ("Stains: 11, 21" names 11, not 1)? */
+export const namesTooth = (text: string, tooth: string): boolean => text.split(/[\s,;:·()]+/).includes(tooth);
+
 /** A checkbox row with a 44px tall tap area. */
 function CheckRow({ checked, onChange, children, testId }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode; testId?: string }) {
   return (
@@ -238,7 +241,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
         l.kind === 'step'
           ? t('patientPage.photos.step', { step: l.step, role: t(`patientPage.photos.${l.role}`) })
           : // the problem's own words already list its teeth: the photo's tooth is added only when they do not name it
-            [l.text, l.tooth && !new RegExp(`(^|\D)${toothText(l.tooth, system)}(\D|$)`).test(l.text) ? toothText(l.tooth, system) : ''].filter(Boolean).join(' · '),
+            [l.text, l.tooth && !namesTooth(l.text, toothText(l.tooth, system)) ? toothText(l.tooth, system) : ''].filter(Boolean).join(' · '),
       );
       out.set(id, [...new Set(words)].join(' · '));
     }
