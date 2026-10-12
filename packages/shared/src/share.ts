@@ -16,6 +16,27 @@ export const SHARE_MAX_BYTES = 10 * 1024 * 1024;
 export const SHARE_MAX_ACTIVE = 5;
 /** How many links one dentist may create in any 24 hours. */
 export const SHARE_DAILY_CREATE_LIMIT = 10;
+/**
+ * One case = one link on every device. The server remembers which CASE a link was made for (the case's anonymous sync id, a random UUID that tells nothing about
+ * the patient), a LOCKED copy of the link key (a "box" only a device holding the dentist's account lock can open, so the server can never read the key) and the
+ * dentist's two choices. A second device asks "which links does this case have?" and shows the same link instead of making another.
+ */
+/** On create: the case (its sync id, a UUID) this link is for. */
+export const SHARE_CASE_HEADER = 'x-share-case';
+/** On create: the link key locked for the dentist's account (see `SHARE_KEY_BOX_RE`). The server stores it and can never open it. */
+export const SHARE_KEY_BOX_HEADER = 'x-share-key-box';
+/** On create: what the page holds, 'highlights' or 'full'. */
+export const SHARE_SCOPE_HEADER = 'x-share-scope';
+/** On create: `1` = the patient's name is left off the page, `0` = it is on. */
+export const SHARE_HIDE_PATIENT_HEADER = 'x-share-hide-patient';
+/** On create: `1` = "make a NEW link for this case": the dentist's other alive links of this case are stopped in the same step (on every device). */
+export const SHARE_REPLACE_HEADER = 'x-share-replace';
+/** A locked key as the header carries it: 342 characters (RSA-OAEP 2048), base64url. The same shape as a patient page's box. */
+export const SHARE_KEY_BOX_RE = /^[A-Za-z0-9_-]{342}$/;
+/** What a share link can hold. */
+export const SHARE_SCOPES = ['highlights', 'full'] as const;
+export type ShareScopeName = (typeof SHARE_SCOPES)[number];
+
 /** A share id: 16 URL-safe characters (12 random bytes, base64url). */
 export const SHARE_ID_RE = /^[A-Za-z0-9_-]{16}$/;
 /**
@@ -41,7 +62,7 @@ export function shareDiesAt(share: { createdAt: number; firstOpenedAt: number | 
   return share.firstOpenedAt !== null ? share.firstOpenedAt + SHARE_OPEN_WINDOW_HOURS * HOUR_MS : share.createdAt + SHARE_UNOPENED_DAYS * DAY_MS;
 }
 
-/** What the owner sees of one link. Nothing here describes the case. */
+/** What the owner sees of one link. Nothing here describes the case: `caseRef` is its anonymous id and `keyBox` an opaque locked key only the owner's devices can open. */
 export interface ShareDto {
   id: string;
   createdAt: number;
@@ -50,10 +71,23 @@ export interface ShareDto {
   size: number;
   openCount: number;
   lastOpenedAt: number | null;
+  /** The case (its anonymous sync id) this link was made for; null for a link made before links knew their case. */
+  caseRef: string | null;
+  /** The link key locked for the dentist's account; null for a link made without one. */
+  keyBox: string | null;
+  /** What the page holds; null when not told. */
+  scope: ShareScopeName | null;
+  /** Whether the patient's name is left off; null when not told. */
+  hidePatient: boolean | null;
 }
 
 export interface CreateShareResponse {
   share: ShareDto;
+}
+
+/** `GET /v1/share/case/:ref`: the dentist's alive links of one case, newest first (empty when there are none). */
+export interface ShareForCaseResponse {
+  shares: ShareDto[];
 }
 
 export interface ListSharesResponse {

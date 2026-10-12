@@ -6,14 +6,17 @@ import {
   SHARE_MAX_BYTES,
   SHARE_OPEN_WINDOW_HOURS,
   SHARE_TTL_SECONDS,
+  SHARE_SCOPES,
   SHARE_UNOPENED_DAYS,
   shareDiesAt,
   type ShareDto,
+  type ShareScopeName,
 } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
 import { guard, rowsOfBatchEntry, runAtomicProbe, type BatchItem } from '../db/atomic.js';
 import { shareLinks } from '../db/schema.js';
 import { num } from '../db/sql.js';
+import { normalCaseRef, normalKeyBox } from '../lib/caseBox.js';
 import { ApiError } from '../lib/errors.js';
 import { newStorageKey, type FileStorage } from './files.js';
 
@@ -21,6 +24,11 @@ import { newStorageKey, type FileStorage } from './files.js';
  * SHARE LINKS (server half). The device builds the case's web page, encrypts it (AES-GCM, key only in the link's #fragment) and uploads
  * ONLY the ciphertext. Nothing in this file ever looks inside the bytes, and the table has no column that could hold anything about the
  * case: the owner, a random share id, a random storage key, the size, times and an open count.
+ *
+ * ONE CASE = ONE LINK on every device. A link also remembers WHICH case it was made for (`case_ref`: the case's anonymous sync id, a random UUID that tells nothing about the patient),
+ * a LOCKED copy of its key (`key_box`: the key locked for the dentist's ACCOUNT; only a device that holds the account lock can open it, we never can) and the two choices
+ * the dentist made (`scope`, `hide_patient`). So a second device asks "which links does this case have?" and shows the same link instead of making another, and "make a new
+ * link" (`replace`) stops the case's other links in the same step, whichever device made them.
  *
  * Alive = not revoked AND (nobody opened it yet and it is younger than 7 days, OR it was first opened less than 24 hours ago).
  * A second person's open does not restart the clock and there is no extend. Dead rows and their bytes are purged lazily (on the owner's
@@ -79,9 +87,28 @@ export interface ShareRow {
   size: unknown;
   open_count: unknown;
   last_opened_at: unknown;
+  case_ref?: unknown;
+  key_box?: unknown;
+  scope?: unknown;
+  hide_patient?: unknown;
 }
 
 const orNull = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
+const textOrNull = (v: unknown): string | null => (v === null || v === undefined ? null : String(v));
+const scopeOrNull = (v: unknown): ShareScopeName | null => ((SHARE_SCOPES as readonly unknown[]).includes(v) ? (v as ShareScopeName) : null);
+const flagOrNull = (v: unknown): boolean | null => (v === null || v === undefined ? null : Number(v) !== 0);
+
+/** The choices a create may carry (all optional; anything that does not look right is ignored, like for patient pages). */
+export interface CreateShareOptions {
+  /** The case (its sync id, a UUID) the link is for. */
+  caseRef?: string | null;
+  /** The link key locked for the dentist's account (opaque; only its shape is checked). */
+  keyBox?: string | null;
+  scope?: string | null;
+  hidePatient?: boolean | null;
+  /** "Make a new link": the dentist's other alive links of this case are stopped in the same batch (only when the case is known). */
+  replace?: boolean;
+}
 
 /** What the owner sees of one link (nothing here describes the case). */
 export function toShareDto(row: ShareRow): ShareDto {
@@ -95,10 +122,14 @@ export function toShareDto(row: ShareRow): ShareDto {
     size: num(row.size),
     openCount: num(row.open_count),
     lastOpenedAt: orNull(row.last_opened_at),
+    caseRef: textOrNull(row.case_ref),
+    keyBox: textOrNull(row.key_box),
+    scope: scopeOrNull(row.scope),
+    hidePatient: flagOrNull(row.hide_patient),
   };
 }
 
-const SHARE_COLUMNS = sql.raw('id, created_at, first_opened_at, size, open_count, last_opened_at');
+const SHARE_COLUMNS = sql.raw('id, created_at, first_opened_at, size, open_count, last_opened_at, case_ref, key_box, scope, hide_patient');
 
 /** Delete the bytes of links that were purged. Best effort: the store's own expiry is the backstop, and a failure here must never fail a request. */
 async function deleteBlobs(storage: FileStorage, keys: readonly string[]): Promise<void> {
@@ -115,10 +146,12 @@ async function deleteBlobs(storage: FileStorage, keys: readonly string[]): Promi
 
 const keysOf = (rows: Record<string, unknown>[]): string[] => rows.map((r) => String(r.storage_key));
 
-async function blockedBy(db: Db, userId: string, now: number): Promise<'share_limit_active' | 'share_limit_daily' | null> {
+/** Which limit refused a create. With `replacing`, the links of that case do not count as alive: the refused batch would have stopped them first. */
+async function blockedBy(db: Db, userId: string, now: number, replacing: string | null): Promise<'share_limit_active' | 'share_limit_daily' | null> {
+  const notReplaced = replacing ? sql`and (case_ref is null or case_ref <> ${replacing})` : sql``;
   const [row] = await db.all<{ alive: unknown; daily: unknown }>(sql`
     select
-      (select count(*) from share_links where user_id = ${userId} and ${aliveSql(now)}) as alive,
+      (select count(*) from share_links where user_id = ${userId} and ${aliveSql(now)} ${notReplaced}) as alive,
       (select count(*) from share_links where user_id = ${userId} and created_at > ${now - DAY_MS}) as daily`);
   if (num(row?.alive) >= SHARE_MAX_ACTIVE) return 'share_limit_active';
   if (num(row?.daily) >= SHARE_DAILY_CREATE_LIMIT) return 'share_limit_daily';
@@ -129,11 +162,18 @@ async function blockedBy(db: Db, userId: string, now: number): Promise<'share_li
  * Store the encrypted page and its row. ONE guarded batch (one D1 call): the guards re-check "fewer than 5 alive links" and "fewer than
  * 10 created in the last 24 hours", then this dentist's old dead rows are listed and deleted, then the new row is inserted. A tripped
  * guard writes nothing and the bytes are removed again.
+ * With `replace` (and a known case) the batch starts by stopping this dentist's other alive links of that case, so the "most links at once" guard no longer counts them; their bytes go afterwards.
  */
-export async function createShare(deps: ShareDeps, userId: string, bytes: Uint8Array, now: number): Promise<ShareDto> {
+export async function createShare(deps: ShareDeps, userId: string, bytes: Uint8Array, now: number, opts: CreateShareOptions = {}): Promise<ShareDto> {
   const { db, storage } = deps;
   if (bytes.byteLength === 0) throw new ApiError(422, 'share_empty', 'There is nothing to share.');
   if (bytes.byteLength > SHARE_MAX_BYTES) throw new ApiError(413, 'share_too_large', 'This shared page is too large.');
+
+  const caseRef = normalCaseRef(opts.caseRef);
+  const keyBox = normalKeyBox(opts.keyBox);
+  const scope = scopeOrNull(opts.scope);
+  const hidePatient = opts.hidePatient === true ? 1 : opts.hidePatient === false ? 0 : null;
+  const replace = !!caseRef && opts.replace === true;
 
   const id = newShareId();
   const storageKey = newStorageKey();
@@ -141,21 +181,31 @@ export async function createShare(deps: ShareDeps, userId: string, bytes: Uint8A
   let keepBytes = false;
   try {
     for (let attempt = 0; attempt < 5; attempt++) {
+      // The links of this case that this create stops all get `revoked_at = now`, so the probe below can name their bytes (a stopped link younger than a day is kept as a row, for the daily limit).
+      const stopOthers = replace ? [db.run(sql`update share_links set revoked_at = ${now} where user_id = ${userId} and case_ref = ${caseRef} and ${aliveSql(now)}`)] : [];
+      const probeAt = stopOthers.length + 2;
       const items: BatchItem<'sqlite'>[] = [
+        ...stopOthers,
         guard(db, sql`(select count(*) from share_links where user_id = ${userId} and ${aliveSql(now)}) < ${SHARE_MAX_ACTIVE}`),
         guard(db, sql`(select count(*) from share_links where user_id = ${userId} and created_at > ${now - DAY_MS}) < ${SHARE_DAILY_CREATE_LIMIT}`),
-        db.all(sql`select storage_key from share_links where ${purgeableSql(userId, now)}`),
+        db.all(
+          replace
+            ? sql`select storage_key from share_links where (${purgeableSql(userId, now)}) or (user_id = ${userId} and case_ref = ${caseRef} and revoked_at = ${now})`
+            : sql`select storage_key from share_links where ${purgeableSql(userId, now)}`,
+        ),
         db.run(sql`delete from share_links where ${purgeableSql(userId, now)}`),
-        db.run(sql`insert into share_links (id, user_id, storage_key, size, created_at) values (${id}, ${userId}, ${storageKey}, ${bytes.byteLength}, ${now})`),
+        db.run(
+          sql`insert into share_links (id, user_id, storage_key, size, created_at, case_ref, key_box, scope, hide_patient) values (${id}, ${userId}, ${storageKey}, ${bytes.byteLength}, ${now}, ${caseRef}, ${keyBox}, ${scope}, ${hidePatient})`,
+        ),
       ];
-      const result = await runAtomicProbe(db, items, 2);
+      const result = await runAtomicProbe(db, items, probeAt);
       if (result.ok) {
         keepBytes = true;
         await deleteBlobs(storage, keysOf(result.probe));
-        return toShareDto({ id, created_at: now, first_opened_at: null, size: bytes.byteLength, open_count: 0, last_opened_at: null });
+        return toShareDto({ id, created_at: now, first_opened_at: null, size: bytes.byteLength, open_count: 0, last_opened_at: null, case_ref: caseRef, key_box: keyBox, scope, hide_patient: hidePatient });
       }
       // A guard tripped: nothing was written. Say which limit it was; if neither holds any more (someone revoked a link at that moment), try again.
-      const blocked = await blockedBy(db, userId, now);
+      const blocked = await blockedBy(db, userId, now, replace ? caseRef : null);
       if (blocked === 'share_limit_active') throw new ApiError(429, blocked, 'You already have the most share links allowed at the same time.');
       if (blocked === 'share_limit_daily') throw new ApiError(429, blocked, 'You have created the most share links allowed in one day.');
     }
@@ -177,6 +227,19 @@ export async function listShares(deps: ShareDeps, userId: string, now: number): 
   await deleteBlobs(storage, keysOf(rowsOfBatchEntry(raw[0])));
   const shares = rowsOfBatchEntry(raw[2]).map((row) => toShareDto(row as unknown as ShareRow));
   return { shares, active: shares.length, max: SHARE_MAX_ACTIVE };
+}
+
+/**
+ * The dentist's ALIVE links of one case, newest first, each with its locked key. ONE plain statement. `ref` is the case's sync id; one that is not a UUID, one that no link
+ * of this dentist has, and one that belongs to another dentist all answer an empty list.
+ */
+export async function listSharesForCase(deps: ShareDeps, userId: string, ref: string, now: number): Promise<ShareDto[]> {
+  const caseRef = normalCaseRef(ref);
+  if (!caseRef) return [];
+  const rows = await deps.db.all<Record<string, unknown>>(
+    sql`select ${SHARE_COLUMNS} from share_links where user_id = ${userId} and case_ref = ${caseRef} and ${aliveSql(now)} order by created_at desc, id limit ${LIST_LIMIT}`,
+  );
+  return rows.map((row) => toShareDto(row as unknown as ShareRow));
 }
 
 /** Stop a link now (its owner only). False when there is no such link of theirs that was not revoked already. */

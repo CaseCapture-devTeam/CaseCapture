@@ -40,7 +40,7 @@ describe('POST /v1/share', () => {
     expect(res.headers.get('cache-control')).toBe('private, no-store');
     const { share } = await json(res);
     expect(share.id).toMatch(SHARE_ID_RE);
-    expect(share).toEqual({ id: share.id, createdAt: ctx.now(), firstOpenedAt: null, diesAt: ctx.now() + 7 * DAY, size: 300, openCount: 0, lastOpenedAt: null });
+    expect(share).toEqual({ id: share.id, createdAt: ctx.now(), firstOpenedAt: null, diesAt: ctx.now() + 7 * DAY, size: 300, openCount: 0, lastOpenedAt: null, caseRef: null, keyBox: null, scope: null, hidePatient: null });
 
     const stored = await row(ctx, share.id);
     expect(stored).toMatchObject({ user_id: u.id, size: 300, created_at: ctx.now(), first_opened_at: null, revoked_at: null, open_count: 0, last_opened_at: null });
@@ -416,11 +416,12 @@ describe('what the server can learn from a share link', () => {
 
     const stored = JSON.stringify(await rows(ctx));
     for (const text of [...texts, stored]) {
-      expect(text).not.toMatch(/patient|specialty|<html|name|ortho|ahmed/i);
+      // `hidePatient` / `hide_patient` are the names of a yes/no choice, not text about a patient.
+      expect(text.replace(/"hidePatient"|"hide_patient"/g, '"hide"')).not.toMatch(/patient|specialty|<html|name|ortho|ahmed/i);
     }
     // Only these columns exist, so there is nowhere to hold anything else.
     const columns = (await ctx.db.all<{ name: string }>(sql`select name from pragma_table_info('share_links')`)).map((c) => c.name);
-    expect(columns.sort()).toEqual(['created_at', 'first_opened_at', 'id', 'last_opened_at', 'open_count', 'revoked_at', 'size', 'storage_key', 'user_id']);
+    expect(columns.sort()).toEqual(['case_ref', 'created_at', 'first_opened_at', 'hide_patient', 'id', 'key_box', 'last_opened_at', 'open_count', 'revoked_at', 'scope', 'size', 'storage_key', 'user_id']);
   });
 
   it('the stored row is only ids, a size, times and a count', async () => {
@@ -429,11 +430,223 @@ describe('what the server can learn from a share link', () => {
     const { id } = await create(ctx, u, new TextEncoder().encode(MARKER));
     await open(ctx, id);
     const stored = (await row(ctx, id))!;
-    expect(Object.keys(stored).sort()).toEqual(['created_at', 'first_opened_at', 'id', 'last_opened_at', 'open_count', 'revoked_at', 'size', 'storage_key', 'user_id']);
+    expect(Object.keys(stored).sort()).toEqual(['case_ref', 'created_at', 'first_opened_at', 'hide_patient', 'id', 'key_box', 'last_opened_at', 'open_count', 'revoked_at', 'scope', 'size', 'storage_key', 'user_id']);
     expect(String(stored.id)).toMatch(SHARE_ID_RE);
     expect(String(stored.storage_key)).toMatch(/^[a-f0-9]{48}$/);
     expect(stored.size).toBe(MARKER.length);
     expect(stored.user_id).toBe(u.id);
     expect(Object.values(stored).filter((v) => typeof v === 'string').sort()).toEqual([u.id, String(stored.id), String(stored.storage_key)].sort());
+  });
+});
+
+// ---------------------------------------------------------------- one case = one link on every device
+
+const REF = '7d0f0c1e-5b7a-4b3e-9a55-0a1b2c3d4e5f';
+const OTHER_REF = '1b2c3d4e-5f60-4a71-8b92-a3b4c5d6e7f8';
+/** A locked key as a device sends it: 342 base64url characters the server cannot open. */
+const BOX = 'Qm94'.repeat(85) + 'AB';
+const BOX2 = 'Zm9v'.repeat(85) + 'CD';
+
+function postFor(ctx: TestContext, token: string, headers: Record<string, string>, body: Uint8Array = bytesOf(64)) {
+  return ctx.app.request('/v1/share', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/octet-stream', ...headers }, body: body as RequestInit['body'] });
+}
+const forCase = (ctx: TestContext, token: string | null, ref: string) => ctx.app.request(`/v1/share/case/${ref}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+async function made(ctx: TestContext, user: TestUser, headers: Record<string, string>): Promise<{ id: string }> {
+  const res = await postFor(ctx, user.token, headers);
+  if (res.status !== 201) throw new Error(`create failed: ${res.status} ${await res.text()}`);
+  return (await json(res)).share;
+}
+const mine = { 'x-share-case': REF, 'x-share-key-box': BOX, 'x-share-scope': 'full', 'x-share-hide-patient': '1' };
+
+describe('POST /v1/share remembers the case', () => {
+  it('stores the case (lower-cased), the locked key as it came, the scope and the choice, and answers them', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const u = await makeUser(ctx);
+    const res = await postFor(ctx, u.token, { ...mine, 'x-share-case': REF.toUpperCase() });
+    expect(res.status).toBe(201);
+    const { share } = await json(res);
+    expect(share).toMatchObject({ caseRef: REF, keyBox: BOX, scope: 'full', hidePatient: true });
+    expect(await row(ctx, share.id)).toMatchObject({ case_ref: REF, key_box: BOX, scope: 'full', hide_patient: 1 });
+    const shown = await made(ctx, u, { 'x-share-case': REF, 'x-share-hide-patient': '0', 'x-share-scope': 'highlights' });
+    expect(await row(ctx, shown.id)).toMatchObject({ case_ref: REF, key_box: null, scope: 'highlights', hide_patient: 0 });
+  });
+
+  it('ignores what does not look right instead of storing it', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const u = await makeUser(ctx);
+    const { id } = await made(ctx, u, { 'x-share-case': 'not-a-uuid', 'x-share-key-box': 'short', 'x-share-scope': 'everything', 'x-share-hide-patient': 'maybe', 'x-share-replace': '1' });
+    expect(await row(ctx, id)).toMatchObject({ case_ref: null, key_box: null, scope: null, hide_patient: null });
+  });
+
+  it('works as before without any of the headers', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const u = await makeUser(ctx);
+    const { id } = await create(ctx, u);
+    expect(await row(ctx, id)).toMatchObject({ case_ref: null, key_box: null, scope: null, hide_patient: null });
+  });
+
+  it('lists the case, the locked key, the scope and the choice with every link', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const u = await makeUser(ctx);
+    const a = await made(ctx, u, mine);
+    ctx.advance(MIN);
+    const b = await create(ctx, u);
+    const { shares } = await json(await list(ctx, u.token));
+    expect(shares.map((x: { id: string }) => x.id)).toEqual([b.id, a.id]);
+    expect(shares[0]).toMatchObject({ caseRef: null, keyBox: null, scope: null, hidePatient: null });
+    expect(shares[1]).toMatchObject({ caseRef: REF, keyBox: BOX, scope: 'full', hidePatient: true });
+  });
+});
+
+describe('GET /v1/share/case/:ref', () => {
+  it('answers the alive links of the case, newest first, with their locked keys', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const u = await makeUser(ctx);
+    const a = await made(ctx, u, mine);
+    ctx.advance(MIN);
+    const b = await made(ctx, u, { ...mine, 'x-share-key-box': BOX2, 'x-share-scope': 'highlights' });
+    await made(ctx, u, { ...mine, 'x-share-case': OTHER_REF });
+    await create(ctx, u);
+    const res = await forCase(ctx, u.token, REF.toUpperCase());
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('private, no-store');
+    const body = await json(res);
+    expect(body.shares.map((x: { id: string }) => x.id)).toEqual([b.id, a.id]);
+    expect(body.shares[0]).toMatchObject({ caseRef: REF, keyBox: BOX2, scope: 'highlights', openCount: 0, firstOpenedAt: null });
+    expect(body.shares[1]).toMatchObject({ caseRef: REF, keyBox: BOX, scope: 'full', hidePatient: true });
+  });
+
+  it('answers 200 with an empty list when the case has no link, the reference is not a UUID, or it is another dentist case', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const u = await makeUser(ctx);
+    const other = await makeUser(ctx);
+    expect(await json(await forCase(ctx, u.token, REF))).toEqual({ shares: [] });
+    await made(ctx, u, mine);
+    expect(await json(await forCase(ctx, u.token, OTHER_REF))).toEqual({ shares: [] });
+    const nope = await forCase(ctx, u.token, 'not-a-uuid');
+    expect(nope.status).toBe(200);
+    expect(await json(nope)).toEqual({ shares: [] });
+    // The other dentist asks for the same reference and learns nothing (and their own links of it are theirs only).
+    expect(await json(await forCase(ctx, other.token, REF))).toEqual({ shares: [] });
+    const theirs = await made(ctx, other, { ...mine, 'x-share-key-box': BOX2 });
+    expect((await json(await forCase(ctx, other.token, REF))).shares.map((x: { id: string }) => x.id)).toEqual([theirs.id]);
+    expect((await json(await forCase(ctx, u.token, REF))).shares).toHaveLength(1);
+  });
+
+  it('does not list a revoked or an expired link', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const u = await makeUser(ctx);
+    const a = await made(ctx, u, mine);
+    const b = await made(ctx, u, mine);
+    expect((await revoke(ctx, u.token, a.id)).status).toBe(200);
+    expect((await json(await forCase(ctx, u.token, REF))).shares.map((x: { id: string }) => x.id)).toEqual([b.id]);
+    ctx.advance(8 * DAY);
+    expect((await json(await forCase(ctx, u.token, REF))).shares).toEqual([]);
+  });
+
+  it('needs a login', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    expect((await forCase(ctx, null, REF)).status).toBe(401);
+  });
+});
+
+describe('POST /v1/share with X-Share-Replace', () => {
+  it('stops the other alive links of that case (whichever device made them) and nothing else', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const u = await makeUser(ctx);
+    const other = await makeUser(ctx);
+    const a1 = await made(ctx, u, mine);
+    const a2 = await made(ctx, u, { ...mine, 'x-share-key-box': BOX2 });
+    const elsewhere = await made(ctx, u, { ...mine, 'x-share-case': OTHER_REF });
+    const noCase = await create(ctx, u);
+    const strangers = await made(ctx, other, mine);
+    expect(ctx.storage.files.size).toBe(5);
+
+    ctx.advance(MIN);
+    const fresh = await made(ctx, u, { ...mine, 'x-share-replace': '1', 'x-share-key-box': BOX });
+    expect((await row(ctx, a1.id))!.revoked_at).toBe(ctx.now());
+    expect((await row(ctx, a2.id))!.revoked_at).toBe(ctx.now());
+    for (const id of [elsewhere.id, noCase.id, strangers.id, fresh.id]) expect((await row(ctx, id))!.revoked_at).toBeNull();
+    // Their bytes are gone; the other links keep theirs.
+    expect(ctx.storage.files.size).toBe(5 - 2 + 1);
+    expect((await open(ctx, a1.id)).status).toBe(404);
+    expect((await open(ctx, a2.id)).status).toBe(404);
+    expect((await open(ctx, fresh.id)).status).toBe(200);
+    expect((await json(await forCase(ctx, u.token, REF))).shares.map((x: { id: string }) => x.id)).toEqual([fresh.id]);
+    expect((await json(await forCase(ctx, other.token, REF))).shares.map((x: { id: string }) => x.id)).toEqual([strangers.id]);
+  });
+
+  it('does not stop anything without the header, so "keep the old link too" keeps both', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const u = await makeUser(ctx);
+    const a = await made(ctx, u, mine);
+    const b = await made(ctx, u, mine);
+    expect((await json(await forCase(ctx, u.token, REF))).shares.map((x: { id: string }) => x.id).sort()).toEqual([a.id, b.id].sort());
+    expect(ctx.storage.files.size).toBe(2);
+  });
+
+  it('does nothing extra when the case is not known (the header needs a case)', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const u = await makeUser(ctx);
+    const a = await create(ctx, u);
+    const b = await made(ctx, u, { 'x-share-replace': '1' });
+    expect((await row(ctx, a.id))!.revoked_at).toBeNull();
+    expect((await row(ctx, b.id))!.revoked_at).toBeNull();
+  });
+
+  it('works when the stopped links are what made room: 5 alive links, 2 of this case, a new one is allowed (without the header it is refused)', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const u = await makeUser(ctx);
+    await made(ctx, u, mine);
+    await made(ctx, u, mine);
+    for (let i = 0; i < 3; i++) await made(ctx, u, { ...mine, 'x-share-case': OTHER_REF });
+    expect((await postFor(ctx, u.token, mine)).status).toBe(429);
+    const res = await postFor(ctx, u.token, { ...mine, 'x-share-replace': '1' });
+    expect(res.status).toBe(201);
+    expect((await json(await list(ctx, u.token))).active).toBe(4);
+  });
+
+  it('is all or nothing: a refused create (daily limit) leaves the case links alive and their bytes in place', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const u = await makeUser(ctx);
+    for (let round = 0; round < 2; round++) {
+      const ids: string[] = [];
+      for (let i = 0; i < 5; i++) ids.push((await made(ctx, u, i === 0 && round === 1 ? mine : { ...mine, 'x-share-case': OTHER_REF })).id);
+      if (round === 0) for (const id of ids) await revoke(ctx, u.token, id);
+    }
+    ctx.advance(11 * MIN);
+    const bytesBefore = ctx.storage.files.size;
+    const refused = await postFor(ctx, u.token, { ...mine, 'x-share-replace': '1' });
+    expect(refused.status).toBe(429);
+    expect((await json(refused)).error.code).toBe('share_limit_daily');
+    expect((await json(await forCase(ctx, u.token, REF))).shares).toHaveLength(1);
+    expect(ctx.storage.files.size).toBe(bytesBefore);
+  });
+
+  it('a second device, offline the first time, replaces the first device link: the first device link is dead for everyone', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const u = await makeUser(ctx);
+    const phone = await made(ctx, u, { ...mine, 'x-share-key-box': BOX });
+    ctx.advance(HOUR);
+    const tablet = await made(ctx, u, { ...mine, 'x-share-key-box': BOX2, 'x-share-replace': '1' });
+    expect((await open(ctx, phone.id)).status).toBe(404);
+    const { shares } = await json(await forCase(ctx, u.token, REF));
+    expect(shares).toHaveLength(1);
+    expect(shares[0]).toMatchObject({ id: tablet.id, keyBox: BOX2 });
+  });
+});
+
+describe('what the server can learn from the case and the locked key', () => {
+  it('stores the box exactly as sent and nothing else about the case: the row holds ids, opaque text and choices only', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const u = await makeUser(ctx);
+    const secretKey = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8';
+    const { id } = await made(ctx, u, mine);
+    const stored = (await row(ctx, id))!;
+    expect(stored.key_box).toBe(BOX);
+    expect(JSON.stringify(stored)).not.toContain(secretKey);
+    expect(Object.values(stored).filter((v) => typeof v === 'string').sort()).toEqual([u.id, id, String(stored.storage_key), REF, BOX, 'full'].sort());
+    const texts = [await (await list(ctx, u.token)).text(), await (await forCase(ctx, u.token, REF)).text()];
+    for (const text of texts) expect(text.replace(/"hidePatient"/g, '"hide"')).not.toMatch(/patient|specialty|<html|ortho|ahmed|name/i);
   });
 });
