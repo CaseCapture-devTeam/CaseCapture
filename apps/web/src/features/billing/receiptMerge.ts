@@ -89,10 +89,13 @@ const median = (xs: number[]): number => {
   return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
 };
 
-/** The tallest clean number, only when it is far taller than the picture's usual text and clearly taller than the next number. */
+/**
+ * The tallest clean number, only when it is far taller than the picture's usual text and clearly taller than the next number. A single digit is never it:
+ * no payment is under 10, and a lone digit is what the reader makes of an icon or of the animated tick (measured: a stray "4" taller than the real amount).
+ */
 function findBigNumber(words: Word[], size: PictureSize): string | undefined {
   if (words.length === 0 || size.height <= 0) return undefined;
-  const numbers = words.filter((w) => CLEAN_NUMBER.test(w.text.trim())).sort((a, b) => hOf(b) - hOf(a));
+  const numbers = words.filter((w) => CLEAN_NUMBER.test(w.text.trim()) && /\d[\d,]*\d/.test(w.text.split('.')[0]!)).sort((a, b) => hOf(b) - hOf(a));
   const top = numbers[0];
   if (!top) return undefined;
   const h = hOf(top);

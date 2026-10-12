@@ -435,8 +435,13 @@ export interface ReceiptReading extends PictureSize {
 export type ReceiptPass = 'english' | 'mixed';
 export type ReceiptReader = (image: Blob, pass: ReceiptPass, signal?: AbortSignal) => Promise<ReceiptReading | null>;
 
-/** Grayscale + stretched contrast, no black-and-white (measured: black-and-white costs digits). */
-const RECEIPT_PREP = { contrast: true, binarize: false } as const;
+/**
+ * Measured in a real browser on real screenshots: the ENGLISH reading (the one the numbers come from) reads the big amount right only on the picture as it is
+ * (with stretched contrast "750" came out as 790 and "10" as 1), so it gets no preparation. The MIXED reading only supplies labels and rows, and reads the grey
+ * labels better with stretched contrast (no black-and-white). A screenshot is never tilted, and the automatic straightening misfires on these screens (it found
+ * 2-6 degrees on a perfectly straight picture and then misread it): both readings are made without it.
+ */
+const MIXED_PREP = { contrast: true, binarize: false } as const;
 const READ_TIMEOUT_MS = 30_000;
 
 /** The real reader: the same on-device engine the photos use. */
@@ -454,7 +459,7 @@ export const readTextOnDevice: ReceiptReader = async (image, pass, signal) => {
   }
   const raster = await createBrowserRaster(image);
   try {
-    const r = await recognizeRaster(raster, { langs, layout: pass === 'english' ? 'sparse' : 'block', prep: RECEIPT_PREP, engine, signal, timeoutMs: READ_TIMEOUT_MS });
+    const r = await recognizeRaster(raster, { langs, layout: pass === 'english' ? 'sparse' : 'block', ...(pass === 'mixed' ? { prep: MIXED_PREP } : {}), deskew: 0, engine, signal, timeoutMs: READ_TIMEOUT_MS });
     const confs = r.words.map((w) => w.conf).filter((c) => Number.isFinite(c));
     const confidence = confs.length ? confs.reduce((a, b) => a + b, 0) / confs.length : 0;
     return { lines: r.lines, width: raster.width, height: raster.height, confidence };

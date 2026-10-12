@@ -85,6 +85,12 @@ describe('mergeReadings: the biggest number', () => {
     const eng = [...small(6), line(w('4', 700, 600, 730, 638))];
     expect(mergeReadings(eng, null, SIZE).bigNumber).toBeUndefined();
   });
+  it('is never a single digit, however tall, and a taller stray digit does not hide the real amount (measured on a photographed screen)', () => {
+    expect(mergeReadings([...small(6), line(w('4', 700, 300, 780, 434))], null, SIZE).bigNumber).toBeUndefined();
+    const eng = [...small(6), line(w('4', 700, 300, 780, 434)), line(w('4,300', 200, 600, 460, 691))];
+    expect(mergeReadings(eng, null, SIZE).bigNumber).toBe('4,300');
+    expect(mergeReadings([...small(6), line(w('10', 300, 600, 420, 706))], null, SIZE).bigNumber).toBe('10');
+  });
   it('is not there when two numbers are about as tall (nothing is clearly the amount)', () => {
     const eng = [...small(6), line(w('650', 200, 600, 400, 680)), line(w('120', 200, 700, 400, 770))];
     expect(mergeReadings(eng, null, SIZE).bigNumber).toBeUndefined();
