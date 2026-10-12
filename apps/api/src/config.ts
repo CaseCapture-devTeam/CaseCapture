@@ -40,6 +40,11 @@ const envSchema = z
     // The id of this deployment ("<git sha>-<time>"), set by scripts/deploy.mjs through `wrangler deploy --var BUILD_ID:...`. The pulse hands it to every
     // open app, so an app built from another deployment knows a newer version is out. 'dev' on a developer machine.
     BUILD_ID: z.string().trim().min(1).max(80).default('dev'),
+    // The usage meter (what each dentist costs us, see services/meter.ts): on unless set to "false" or "0". The tests build their own settings and switch it off.
+    METER_ENABLED: z
+      .string()
+      .optional()
+      .transform((value) => !(value === 'false' || value === '0')),
     // Development/test only: lets staff log in without two-step login. Always ignored (false) in production.
     DEV_SKIP_STAFF_MFA: z
       .string()

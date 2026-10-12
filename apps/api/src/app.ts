@@ -28,6 +28,7 @@ import { createSupportRoutes } from './routes/support.js';
 import { createAnnouncementRoutes } from './routes/announcements.js';
 import { createPushDispatcher } from './services/pushNotify.js';
 import { pushOutboxMiddleware } from './services/pushOutbox.js';
+import { UsageCollector, meterMiddleware } from './services/meter.js';
 
 export interface AppDeps {
   db: Db;
@@ -46,6 +47,13 @@ export interface AppDeps {
    * own `ctx.waitUntil`; on Node (no execution context) the task just runs on in the background. Tests set it to wait for the task. The task never rejects.
    */
   defer?: (task: Promise<unknown>) => void;
+  /**
+   * The database the usage meter writes its flushes with: the same database but WITHOUT the usage hook (the Worker passes one), so the flush does not meter itself.
+   * Defaults to `db`. Only used when `config.METER_ENABLED` is on.
+   */
+  meterDb?: Db;
+  /** Tests only: the meter's tally, so a test can flush it by hand. Without it the app makes its own when the meter is switched on. */
+  meter?: UsageCollector;
   /** Tests only: let a fake push service live on a private name (a real push endpoint must be a public https address). */
   allowPrivatePushEndpoints?: boolean;
 }
@@ -64,6 +72,12 @@ export function createApp(given: AppDeps): Hono {
   // One cache for the whole app (the live-campaign list written by the console and read by sync must be the same object).
   const deps: AppDeps = { ...given, cache: given.cache ?? new MemoryCache(given.now) };
   const app = new Hono();
+
+  // The usage meter comes FIRST so it sees the whole request (and its answer) and every database and file-store operation after it. Off in the tests unless a test switches it on.
+  if (deps.config.METER_ENABLED || deps.meter) {
+    const collector = deps.meter ?? new UsageCollector({ db: deps.meterDb ?? deps.db, now: deps.now });
+    app.use('*', meterMiddleware(collector, { now: deps.now, defer: deps.defer }));
+  }
 
   // Public images (the payment QR) are shown by the web app from another origin, so they may be embedded cross-origin.
   const secure = secureHeaders();
