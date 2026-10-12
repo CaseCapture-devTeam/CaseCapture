@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest';
+import type { AutoDecision } from '@/features/billing/autoDecision';
+import { agoText, autoLabelOf, canUndoAuto, failedChecks, remainingText } from './rechargeLogic';
+
+const d = (mode: AutoDecision['mode'], outcome: AutoDecision['outcome'], failed: AutoDecision['checks'][number]['id'][] = []): AutoDecision => ({
+  mode,
+  outcome,
+  at: 1,
+  checks: (['amount', 'receiver', 'ref_unused', 'image_unique', 'recent', 'sender', 'history', 'cap'] as const).map((id) => ({ id, ok: !failed.includes(id) })),
+});
+
+describe('autoLabelOf', () => {
+  it('maps every decision to one label', () => {
+    expect(autoLabelOf({ auto: d('live', 'approve') })).toMatchObject({ kind: 'auto', tone: 'ok', failed: [] });
+    expect(autoLabelOf({ auto: d('live', 'hold', ['amount', 'history']) })).toMatchObject({ kind: 'for_you', tone: 'warn', failed: ['amount', 'history'] });
+    expect(autoLabelOf({ auto: d('live', 'hold', ['cap']) })).toMatchObject({ kind: 'for_you' });
+    expect(autoLabelOf({ auto: d('live', 'hold', ['ref_unused']) })).toMatchObject({ kind: 'suspicious', tone: 'danger' });
+    expect(autoLabelOf({ auto: d('live', 'hold', ['sender', 'image_unique']) })).toMatchObject({ kind: 'suspicious' });
+    expect(autoLabelOf({ auto: d('dry_run', 'approve') })).toMatchObject({ kind: 'would_approve', tone: 'neutral' });
+    expect(autoLabelOf({ auto: d('dry_run', 'hold', ['ref_unused']) })).toMatchObject({ kind: 'would_hold', tone: 'neutral' });
+  });
+  it('has no label when the system made no decision', () => {
+    expect(autoLabelOf({})).toBeNull();
+    expect(autoLabelOf({ auto: null })).toBeNull();
+    expect(autoLabelOf({ auto: d('off', 'hold') })).toBeNull();
+    expect(failedChecks(undefined)).toEqual([]);
+  });
+});
+
+describe('undo window', () => {
+  const NOW = 1_800_000_000_000;
+  it('is open for an approved request until undoUntil (an ISO text or milliseconds)', () => {
+    expect(canUndoAuto({ status: 'approved', undoUntil: new Date(NOW + 1000).toISOString() }, NOW)).toBe(true);
+    expect(canUndoAuto({ status: 'approved', undoUntil: NOW + 1000 }, NOW)).toBe(true);
+    expect(canUndoAuto({ status: 'approved', undoUntil: NOW - 1 }, NOW)).toBe(false);
+    expect(canUndoAuto({ status: 'approved', undoUntil: null }, NOW)).toBe(false);
+    expect(canUndoAuto({ status: 'pending', undoUntil: NOW + 1000 }, NOW)).toBe(false);
+  });
+  it('says the biggest whole unit left, in both languages', () => {
+    expect(remainingText(2.5 * 86_400_000, 'en')).toBe('2 days');
+    expect(remainingText(5.9 * 3_600_000, 'en')).toBe('5 hours');
+    expect(remainingText(30_000, 'en')).toBe('1 minute');
+    expect(remainingText(3 * 86_400_000, 'ar')).toMatch(/[٠-٩]|3/);
+    expect(remainingText(3 * 86_400_000, 'ar')).toMatch(/[؀-ۿ]/);
+  });
+  it('says how long ago', () => {
+    expect(agoText(1_000_000 - 120_000, 'en', 1_000_000)).toBe('2 minutes ago');
+  });
+});

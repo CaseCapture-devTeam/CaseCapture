@@ -10,6 +10,7 @@ vi.mock('@/storage/metaDb', () => ({ metaStore: { kvGet: async () => null, kvSet
 
 import { ApiError } from '@/features/auth/api';
 import { useSession } from '@/features/auth/session';
+import { useAppConfig } from '@/features/appconfig/store';
 import { billingApi } from './api';
 import { CheckoutHost } from './CheckoutDialog';
 import { openRenewCheckout, openPlansOrRenew, useCheckout } from './checkoutStore';
@@ -388,6 +389,10 @@ describe('the "How long?" step', () => {
 });
 
 describe('submitting from the pop-up', () => {
+  // This is the typed way (the owner's "read the screenshot" switch is off); the screenshot way has its own file.
+  beforeEach(() => useAppConfig.setState({ config: { paymentsRead: false } as never }));
+  afterEach(() => useAppConfig.setState({ config: null }));
+
   const type = (el: HTMLInputElement, value: string) =>
     act(async () => {
       const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
