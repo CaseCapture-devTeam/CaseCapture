@@ -237,7 +237,8 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
       const words = list.map((l) =>
         l.kind === 'step'
           ? t('patientPage.photos.step', { step: l.step, role: t(`patientPage.photos.${l.role}`) })
-          : [l.text, l.tooth ? toothText(l.tooth, system) : ''].filter(Boolean).join(' · '),
+          : // the problem's own words already list its teeth: the photo's tooth is added only when they do not name it
+            [l.text, l.tooth && !new RegExp(`(^|\D)${toothText(l.tooth, system)}(\D|$)`).test(l.text) ? toothText(l.tooth, system) : ''].filter(Boolean).join(' · '),
       );
       out.set(id, [...new Set(words)].join(' · '));
     }
