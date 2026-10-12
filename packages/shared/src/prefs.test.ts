@@ -42,11 +42,45 @@ const CASES: Record<PrefKey, { good: unknown[]; bad: unknown[] }> = {
     good: [{}, { colleague: '2026-10-08T10:00:00.000Z' }, { lead: '2026-10-08T10:00:00Z' }, { colleague: '2026-10-08T10:00:00.000Z', lead: '2026-10-09T10:00:00.000Z' }],
     bad: [null, undefined, true, 5, 'x', [], { colleague: 'yesterday' }, { colleague: 5 }, { colleague: '2026-10-08' }, { colleague: '2026-10-08T10:00:00+02:00' }, { viewer: '2026-10-08T10:00:00.000Z' }, { colleague: 'x'.repeat(41) }, { lead: null }],
   },
+  seenStoryVersion: { good: [0, 6, 1000], bad: [-1, 1.5, 1001, '6', null, undefined, true] },
+  seenTeamScenes: { good: [0, 6], bad: [-1, 2.5, 1001, '6', null, undefined] },
+  watchedParts: { good: [[], [1], [1, 2, 3], Array.from({ length: 40 }, () => 1)], bad: [Array.from({ length: 41 }, () => 1), [10], [-1], [1.5], ['1'], 1, null, undefined] },
+  checklistDismissed: { good: [true, false], bad: ['true', 1, null, undefined] },
+  summarySeen: { good: [[], ['2026-09'], Array.from({ length: 24 }, (_, i) => `2026-${String((i % 12) + 1).padStart(2, '0')}`)], bad: [Array.from({ length: 25 }, () => '2026-09'), ['2026-9'], ['September'], ['2026-09-01'], [5], 'x', null, undefined] },
+  pushCardDismissedAt: { good: [0, 1_700_000_000_000], bad: [-1, 1.5, 10_000_000_000_000, '0', true, null, undefined] },
+  driveOffer: {
+    good: [
+      { dismissals: 0, lastDismissedAt: null, welcomeAt: null, mirrorAt: null },
+      { dismissals: 3, lastDismissedAt: 1_700_000_000_000, welcomeAt: 1_700_000_000_000, mirrorAt: 1 },
+    ],
+    bad: [{}, { dismissals: 1 }, { dismissals: -1, lastDismissedAt: null, welcomeAt: null, mirrorAt: null }, { dismissals: 1, lastDismissedAt: 'x', welcomeAt: null, mirrorAt: null }, { dismissals: 1, lastDismissedAt: null, welcomeAt: null, mirrorAt: null, note: 'hi' }, null, 3, undefined],
+  },
+  driveProtectDismissedAt: { good: [0, 1_700_000_000_000], bad: [-1, 0.5, '1', null, undefined] },
+  giftsSeen: {
+    good: [{ ids: [], at: 0 }, { ids: ['n-1', 'abc_2', '3f2a1c9e-1111-2222-3333-444455556666'], at: 1_700_000_000_000 }, { ids: Array.from({ length: 60 }, (_, i) => `g${i}`), at: 5 }],
+    bad: [{ ids: [], at: -1 }, { ids: ['has space'], at: 1 }, { ids: ['x'.repeat(65)], at: 1 }, { ids: Array.from({ length: 61 }, (_, i) => `g${i}`), at: 1 }, { ids: [] }, { at: 1 }, { ids: [], at: 1, extra: true }, null, undefined],
+  },
+  medalSeen: { good: [0, 25, 1_000_000], bad: [-1, 1.5, 1_000_001, '5', null, undefined] },
+  levelSeen: { good: ['bronze', 'silver', 'diamond', 'tier-2'], bad: ['', 'Silver', 'Dr Sara', '1st', 'x'.repeat(33), 5, null, undefined] },
+  almostSeen: { good: ['', 'Gold', 'ذهبي', 'x'.repeat(80)], bad: ['x'.repeat(81), 5, null, undefined] },
+  inviteNudgeDay: { good: ['2026-10-02'], bad: ['', '2026-10-2', '02/10/2026', '2026-10-02T10:00', 5, null, undefined] },
+  exportInviteHiddenUntil: { good: [0, 1_800_000_000_000], bad: [-5, 1.1, '1', null, undefined] },
+  guestCardDismissed: { good: [true, false], bad: ['true', 0, null, undefined] },
+  billingNotified: { good: [[], ['a1'], Array.from({ length: 60 }, (_, i) => `n${i}`)], bad: [Array.from({ length: 61 }, (_, i) => `n${i}`), ['a b'], [''], [5], 'x', null, undefined] },
+  teamSeen: {
+    good: [{}, { 'c1f0a8e0-1111-4222-8333-944455556666': 1_700_000_000_000 }, Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`case${i}`, i]))],
+    bad: [Object.fromEntries(Array.from({ length: 61 }, (_, i) => [`case${i}`, i])), { 'has space': 1 }, { a: -1 }, { a: 'x' }, { a: 1.5 }, [], null, undefined],
+  },
 };
 
 describe('the preference allow-list', () => {
-  it('lists exactly the seventeen keys', () => {
-    expect([...PREF_KEYS].sort()).toEqual(['clinic', 'clinicWhatsApp', 'defaultFormats', 'defaultSpecialty', 'doctor', 'driveExportFormats', 'driveSaveExports', 'driveSyncMode', 'lang', 'notifySound', 'onboarded', 'profilePromptAt', 'recentSpecialties', 'showMadeWith', 'teamEmails', 'teamTour', 'theme', 'toothNumbering']);
+  it('lists exactly the keys below (the first group are the settings, the second the synced "seen / dismissed" memories)', () => {
+    expect([...PREF_KEYS].sort()).toEqual(
+      [
+        'clinic', 'clinicWhatsApp', 'defaultFormats', 'defaultSpecialty', 'doctor', 'driveExportFormats', 'driveSaveExports', 'driveSyncMode', 'lang', 'notifySound', 'onboarded', 'profilePromptAt', 'recentSpecialties', 'showMadeWith', 'teamEmails', 'teamTour', 'theme', 'toothNumbering',
+        'seenStoryVersion', 'seenTeamScenes', 'watchedParts', 'checklistDismissed', 'summarySeen', 'pushCardDismissedAt', 'driveOffer', 'driveProtectDismissedAt', 'giftsSeen', 'medalSeen', 'levelSeen', 'almostSeen', 'inviteNudgeDay', 'exportInviteHiddenUntil', 'guestCardDismissed', 'billingNotified', 'teamSeen',
+      ].sort(),
+    );
     expect(Object.keys(CASES).sort()).toEqual([...PREF_KEYS].sort());
     for (const key of PREF_KEYS) expect(isPrefKey(key)).toBe(true);
     for (const key of ['logoDataUrl', 'password', '__proto__', 'constructor', 'toString', '']) expect(isPrefKey(key), key).toBe(false);

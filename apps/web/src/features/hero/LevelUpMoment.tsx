@@ -14,7 +14,7 @@ import { HeroAction } from './HeroAction';
 import type { LevelModel } from './heroModel';
 import type { UnseenGifts } from './rewardSignals';
 
-/** Device-only (the `hero.` prefix never travels): the level the dentist was last shown, so a higher one is a moment. */
+/** Follows the account (a synced preference, see `features/prefs/flags.ts`): the level the dentist was last shown, so a higher one is a moment. */
 export const LEVEL_SEEN_KEY = 'hero.levelSeen';
 
 /** How high a level is: its place in the owner's tiers (they run from the fewest cases up), else the natural order of the level ids. */

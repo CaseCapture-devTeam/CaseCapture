@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { prefValueSchema, type PrefKey, type Prefs, type PrefsAnswer, type PrefsLogo } from '@casecapture/shared';
+import { PREFS_CHANGES_MAX, prefValueSchema, type PrefKey, type Prefs, type PrefsAnswer, type PrefsChange, type PrefsLogo } from '@casecapture/shared';
 import i18n, { langChosenAt, setLang, type Lang } from '@/i18n';
 import { kvGet, kvSet } from '@/storage/db';
 import { themeChosenAt, useSettings, useTheme, type AppSettings } from '@/app/stores';
@@ -8,6 +8,8 @@ import { isApiError } from '@/features/auth/api';
 import { prefsApi } from './api';
 import { setPrefChangeHandler } from './changes';
 import { KV_PREF_KEYS, readKvPref, writeKvPref } from './kvPref';
+import { FLAG_PREF_KEYS, flagRule, type FlagPrefKey } from './flagRules';
+import { readAllFlags, readFlag, watchFlagWrites, writeFlag } from './flags';
 import { blobSha256, blobToDataUrl, logoForUpload } from './logo';
 import {
   adoptChangesSomething,
@@ -68,6 +70,8 @@ interface Running {
   timer: ReturnType<typeof setTimeout> | null;
   lastPullAt: number;
   chain: Promise<unknown>;
+  /** What the account is known to hold for each "seen / dismissed" memory (from the last answer): a write that changes nothing against it is not a change. */
+  known: Partial<Prefs>;
   cleanup: () => void;
 }
 
@@ -151,6 +155,7 @@ async function readLocal(): Promise<{ local: LocalPrefs; localAt: Partial<Record
     const value = await readKvPref(key);
     if (value !== undefined) (local as Record<string, unknown>)[key] = value;
   }
+  Object.assign(local, await readAllFlags());
   return { local, localAt };
 }
 
@@ -185,21 +190,43 @@ async function applyAdopt(r: Running, local: LocalPrefs, adopt: Partial<Prefs>):
       const value = adopt[k];
       if (value !== undefined && prefValueSchema(k).safeParse(value).success) await writeKvPref(k, value as never);
     }
+    // The "seen / dismissed" memories are merged into what the device holds (they only ever add).
+    for (const k of FLAG_PREF_KEYS) {
+      const value = adopt[k];
+      if (value !== undefined && prefValueSchema(k).safeParse(value).success) await writeFlag(k, value as never);
+    }
   });
 }
 
-/** Send every changed key. The server's answer says which values count; a key another device changed later is taken over. */
+/** Remember what the account holds for the memories in an answer. */
+function noteKnown(r: Running, prefs: PrefsAnswer['prefs']) {
+  for (const key of FLAG_PREF_KEYS) {
+    const entry = prefs[key] as { value: unknown } | undefined;
+    if (entry) (r.known as Record<string, unknown>)[key] = entry.value;
+  }
+}
+
+/**
+ * Send every changed key, at most {@link PREFS_CHANGES_MAX} per request (a device with many memories to seed needs more than one). The server's answer
+ * says which values count; a key another device changed later is taken over (a "seen / dismissed" memory is merged instead, see `settle`).
+ */
 async function pushPrefs(r: Running): Promise<void> {
   if (!hasDirty(r.meta)) return;
   const { local } = await readLocal();
   const changes = changesToPush(r.meta, local, now());
   if (changes.length === 0) return;
   const times = dirtyTimes(r.meta, changes);
-  const answer = await prefsApi.put(changes);
-  if (running !== r) return;
-  const settled = settle(r.meta, changes, times, answer.prefs);
-  setMeta(r, settled.meta);
-  await applyAdopt(r, local, settled.adopt);
+  const adoptAll: Partial<Prefs> = {};
+  for (let i = 0; i < changes.length; i += PREFS_CHANGES_MAX) {
+    const chunk: PrefsChange[] = changes.slice(i, i + PREFS_CHANGES_MAX);
+    const answer = await prefsApi.put(chunk);
+    if (running !== r) return;
+    noteKnown(r, answer.prefs);
+    const settled = settle(r.meta, chunk, times, answer.prefs);
+    setMeta(r, settled.meta);
+    Object.assign(adoptAll, settled.adopt);
+  }
+  await applyAdopt(r, local, adoptAll);
 }
 
 /** The clinic logo, by fingerprint (see `planLogo`). */
@@ -271,6 +298,7 @@ async function pull(r: Running): Promise<void> {
   const answer = await prefsApi.get();
   if (running !== r) return;
   r.lastPullAt = now();
+  noteKnown(r, answer.prefs);
   for (const fn of [...answerListeners]) {
     try {
       fn(answer);
@@ -327,6 +355,19 @@ function noteChange(r: Running, key: PrefKey) {
   schedulePush(r);
 }
 
+/** A "seen / dismissed" row was written by a screen: it is a change to send, unless it adds nothing to what the account is known to hold. */
+async function noteFlagWrite(r: Running, key: FlagPrefKey): Promise<void> {
+  if (running !== r) return;
+  const value = await readFlag(key);
+  if (running !== r || value === undefined) return;
+  const rule = flagRule(key);
+  const known = r.known[key];
+  if (known !== undefined && (rule ? rule.same(value as never, known as never) : Object.is(value, known))) return;
+  // The account already holds all of this (the write only repeated what a pull brought in): nothing to send.
+  if (known !== undefined && rule && rule.same(rule.merge(value as never, known as never), known as never)) return;
+  noteChange(r, key);
+}
+
 /** The dentist changed a preference that is not kept in the settings store (tooth numbering). Safe to call at any time. */
 export function notePrefChange(key: PrefKey): void {
   if (!running || isApplying()) return;
@@ -379,7 +420,7 @@ export async function startPrefs(userId: string): Promise<void> {
     const stored = await kvGet<MirrorMeta | null>(META_KEY, null).catch(() => null);
     if (g !== gen) return;
     const meta: MirrorMeta = stored && typeof stored === 'object' && stored.keys ? { ...emptyMeta(), ...stored } : emptyMeta();
-    const r: Running = { gen: g, userId, meta, originalPatch: useSettings.getState().patch, timer: null, lastPullAt: 0, chain: Promise.resolve(), cleanup: () => undefined };
+    const r: Running = { gen: g, userId, meta, originalPatch: useSettings.getState().patch, timer: null, lastPullAt: 0, chain: Promise.resolve(), known: {}, cleanup: () => undefined };
     running = r;
     const unwrap = wrapPatch(r);
 
@@ -402,8 +443,14 @@ export async function startPrefs(userId: string): Promise<void> {
       noteChange(r, 'lang');
     };
     i18n.on('languageChanged', onLang);
+    // A card closed, a story watched ...: any screen writing one of the "seen / dismissed" rows is a change by the dentist (the engine's own writes are not).
+    const stopWatching = watchFlagWrites((key) => {
+      if (isApplying() || running !== r) return;
+      setTimeout(() => void noteFlagWrite(r, key), 0);
+    });
     r.cleanup = () => {
       unwrap();
+      stopWatching();
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('pageshow', onPageShow);
       window.removeEventListener('focus', onFocus);

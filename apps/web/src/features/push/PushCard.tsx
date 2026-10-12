@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Bell, CircleCheck, Smartphone } from 'lucide-react';
 import { kvGet, kvSet } from '@/storage/db';
+import { usePrefsSettled } from '@/features/prefs/sync';
 import { InstallStepsDialog } from '@/features/install/InstallStepsDialog';
 import { Button, Card, cx } from '@/ui/primitives';
 import { usePush } from './store';
@@ -21,6 +22,8 @@ export function dismissalHolds(at: unknown, now: number): boolean {
 /** `null` until the saved answer is read (nothing is shown then); a database that cannot be read counts as "not dismissed" only after the read failed once, never as a flash. */
 export function usePushCardDismissed(): { dismissed: boolean | null; dismiss: () => void } {
   const [dismissed, setDismissed] = useState<boolean | null>(null);
+  // "Not now" on another device reaches this one with the account's first look (and later ones): read it again when that look has finished.
+  const prefsSettled = usePrefsSettled((s) => s.settled);
   useEffect(() => {
     let live = true;
     void kvGet<number | boolean>(PUSH_CARD_DISMISSED_KEY, 0)
@@ -29,7 +32,7 @@ export function usePushCardDismissed(): { dismissed: boolean | null; dismiss: ()
     return () => {
       live = false;
     };
-  }, []);
+  }, [prefsSettled]);
   return {
     dismissed,
     dismiss: () => {
