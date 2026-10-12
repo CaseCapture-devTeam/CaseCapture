@@ -4,6 +4,7 @@ import {
   ClipboardList,
   CreditCard,
   FileText,
+  Landmark,
   LayoutDashboard,
   Megaphone,
   MessageCircle,
@@ -32,6 +33,8 @@ export interface NavItem {
   group: NavGroupId;
   /** The permission that unlocks this item (the server checks it again on every call). */
   permission: Permission;
+  /** Only the account whose role is `owner` sees it (the server refuses everybody else); `permission` is then just the baseline. */
+  ownerOnly?: boolean;
   /** Reserved slot for a later release: shown greyed out with a "Coming soon" tag. */
   soon?: boolean;
   end?: boolean;
@@ -43,6 +46,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { id: 'requests', to: '/admin/requests', labelKey: 'requests', icon: ClipboardList, group: 'business', permission: 'requests.view' },
   { id: 'subscriptions', to: '/admin/subscriptions', labelKey: 'subscriptions', icon: CreditCard, group: 'business', permission: 'subscriptions.view' },
   { id: 'plans', to: '/admin/plans', labelKey: 'plans', icon: Package, group: 'business', permission: 'plans.edit' },
+  { id: 'finance', to: '/admin/finance', labelKey: 'finance', icon: Landmark, group: 'business', permission: 'overview.view', ownerOnly: true },
   { id: 'support', to: '/admin/support', labelKey: 'support', icon: MessageCircle, group: 'business', permission: 'support.reply' },
   { id: 'content', to: '/admin/content', labelKey: 'content', icon: FileText, group: 'product', permission: 'content.edit' },
   { id: 'settings', to: '/admin/settings', labelKey: 'settings', icon: Settings, group: 'product', permission: 'settings.view' },
@@ -56,9 +60,9 @@ export const NAV_GROUPS: readonly NavGroupId[] = ['business', 'product', 'growth
 
 export const can = (permissions: readonly string[] | undefined, permission: Permission): boolean => !!permissions && hasPermission(permissions, permission);
 
-/** The menu for someone with these permissions: items they cannot use are left out; empty groups disappear. */
-export function visibleNav(permissions: readonly string[] | undefined): { group: NavGroupId; items: NavItem[] }[] {
-  return NAV_GROUPS.map((group) => ({ group, items: NAV_ITEMS.filter((i) => i.group === group && can(permissions, i.permission)) })).filter((g) => g.items.length > 0);
+/** The menu for someone with these permissions (and this role): items they cannot use are left out; empty groups disappear. Owner-only items need the role `owner`. */
+export function visibleNav(permissions: readonly string[] | undefined, role?: string): { group: NavGroupId; items: NavItem[] }[] {
+  return NAV_GROUPS.map((group) => ({ group, items: NAV_ITEMS.filter((i) => i.group === group && can(permissions, i.permission) && (!i.ownerOnly || role === 'owner')) })).filter((g) => g.items.length > 0);
 }
 
 /** Where `/admin` should send someone: the first real (not "coming soon") page they may open, or null if none. */
