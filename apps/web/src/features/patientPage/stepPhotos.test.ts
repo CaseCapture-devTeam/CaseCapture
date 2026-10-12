@@ -6,7 +6,7 @@ import type { CaseRecord } from '@/domain/types';
 import { loadWordingOf } from './build';
 import { pagePhotoIds, patientPageContent, withPhotos, type ContentOptions, type PageContent } from './content';
 import { both, copyOf, hashOne } from './testKit';
-import { defaultPhotoIds, stepPairIds } from './photos';
+import { defaultPhotoIds, stepPairIds, suggestedPhotoIds } from './photos';
 import { pageWords } from './pageWords';
 import { renderPatientPage } from './template';
 import type { PageWording } from './wording';
@@ -125,13 +125,16 @@ function fixtureWithoutLinks(): CaseRecord {
 
 describe('the default ticks of a new page', () => {
   const sp = getSpecialty('ortho');
-  it('the cover, the pair, and the before / after photos of the steps; never one taken during a step', () => {
+  it('every photo of the case, the ones taken during a step too', () => {
+    expect(defaultPhotoIds(ortho(), sp, PHOTOS)).toEqual(PHOTOS.map((p) => p.id));
+  });
+  it('the short list (for a limit): the cover, the pair, and the before / after photos of the steps; never one taken during a step', () => {
     const c = ortho();
     expect(stepPairIds(c, PHOTOS)).toEqual(['s1', 's3']);
-    expect(defaultPhotoIds(c, sp, PHOTOS)).toEqual(['o', 'b', 'a', 's1', 's3']);
+    expect(suggestedPhotoIds(c, sp, PHOTOS)).toEqual(['o', 'b', 'a', 's1', 's3']);
   });
-  it('is what it was for a case with no photo on a step, and ignores a photo that is gone', () => {
-    expect(defaultPhotoIds(fixtureWithoutLinks(), sp, PHOTOS)).toEqual(['o', 'b', 'a']);
+  it('the short list is the cover and the pair for a case with no photo on a step, and ignores a photo that is gone', () => {
+    expect(suggestedPhotoIds(fixtureWithoutLinks(), sp, PHOTOS)).toEqual(['o', 'b', 'a']);
     expect(stepPairIds(ortho(), PHOTOS.filter((x) => x.id !== 's1'))).toEqual(['s3']);
   });
 });

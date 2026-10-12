@@ -3,7 +3,7 @@ import type { CaseRecord, CaseTeam, PhotoRecord } from '@/domain/types';
 import { photoSignature } from '@/features/drive/serialize';
 import { PicturesUnreadableError } from '@/features/photos/health/guard';
 import { canRead, unreadableOf } from '@/features/photos/health/probe';
-import { defaultPhotoIds, selectablePhotos } from '@/features/patientPage/photos';
+import { selectablePhotos, suggestedPhotoIds } from '@/features/patientPage/photos';
 import type { Specialty } from '@/features/specialties/catalog';
 import type { TeamApi } from '../api';
 import { blobBytes, sealBytes, sealJson } from '../crypto';
@@ -84,7 +84,7 @@ const signatureOf = (p: PhotoRecord): string => photoSignature({ blob: p.blob, t
  */
 export function planPhotos(c: CaseRecord, sp: Specialty, photos: readonly PhotoRecord[], lastManifest: readonly BodyPhoto[], blobs: readonly TeamBlobDto[], salt: string, pointWords?: PointWords): PublishPlan {
   const offered = selectablePhotos(c, photos);
-  const first = defaultPhotoIds(c, sp, offered);
+  const first = suggestedPhotoIds(c, sp, offered);
   const all = [...new Set([...first, ...offered.map((p) => p.id)])];
   let ids = all.slice(0, TEAM_PHOTOS_MAX);
   if (all.length > TEAM_PHOTOS_MAX) {

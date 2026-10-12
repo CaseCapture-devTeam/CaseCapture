@@ -45,8 +45,13 @@ export function stepPairIds(c: Pick<CaseRecord, 'journey'>, photos: readonly Pho
   return Object.values(parseJourney(c.journey)?.photos ?? {}).flatMap((list) => list.filter((x) => x.r !== 'd' && have.has(x.id)).map((x) => x.id));
 }
 
-/** What is ticked at first: the cover photo, the before / after pair, and the before / after photos of the steps. Nothing else (a photo taken during a step is left for the dentist to tick). */
-export function defaultPhotoIds(c: Pick<CaseRecord, 'heroId' | 'beforeIds' | 'afterIds'> & Partial<Pick<CaseRecord, 'journey'>>, sp: Specialty, photos: readonly PhotoMeta[]): string[] {
+/** What a NEW page starts with: every photo of the case that the page may show (the ones `selectablePhotos` lists), in the case's photo order. The dentist unticks what the patient should not see. */
+export function defaultPhotoIds(c: Pick<CaseRecord, 'heroId' | 'beforeIds' | 'afterIds'>, _sp: Specialty, photos: readonly PhotoMeta[]): string[] {
+  return selectablePhotos(c, photos).map((p) => p.id);
+}
+
+/** The short list of the photos that matter most: the cover photo, the before / after pair, and the before / after photos of the steps. Used where a LIMIT applies (the team's shared copy), never for the patient page. */
+export function suggestedPhotoIds(c: Pick<CaseRecord, 'heroId' | 'beforeIds' | 'afterIds'> & Partial<Pick<CaseRecord, 'journey'>>, sp: Specialty, photos: readonly PhotoMeta[]): string[] {
   const offered = selectablePhotos(c, photos);
   const pair = pairOf(c, sp, offered);
   const ids = [coverOf(c, offered)?.id, pair.before, pair.after, ...stepPairIds(c, offered)].filter((x): x is string => !!x);
