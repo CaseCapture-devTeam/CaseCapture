@@ -154,10 +154,10 @@ describe('the editor with the connected flow on: seven steps', () => {
     expect(host!.textContent).toContain('of 7 sections filled'); // the earlier ten steps count seven
   });
 
-  it('has the same seven steps for a specialty without clinical tools (Diagnose still holds the key findings and the problem list)', async () => {
+  it('has the same seven steps for a specialty without clinical tools (Diagnose still holds the list of problems)', async () => {
     await show('diagnose', { wide: true, clinical: false });
     expect(railLabels()).toEqual(['Photos', 'Patient', 'Diagnose', 'Plan', 'Track', 'Notes page', 'Review & export']);
-    expect(host!.textContent).toContain('Your diagnosis');
+    expect(host!.textContent).toContain('Problems');
     expect(host!.querySelector('[data-diagnosis]')).not.toBeNull();
   });
 });

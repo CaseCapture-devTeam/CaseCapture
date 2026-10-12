@@ -1,0 +1,302 @@
+import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Check, ChevronDown, Flag, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
+import { getSpecialty, useEditor } from '@/app/stores';
+import { caseValues, useLearning, useSuggestions } from '@/features/learning/engine';
+import { slotKey } from '@/features/templates/identity';
+import { eqi, splitChipText } from '@/lib/text';
+import { Menu, toast, type MenuItem } from '@/ui/overlays';
+import { cx, inputCls } from '@/ui/primitives';
+import type { DiagnosisPoint } from '../diagnosisPoints';
+import { addProblemOnDraft, hasProblem, listedPoints, renameProblemOnDraft, setUrgentOnDraft, slotOfText } from '../cycle/problemList';
+import { contextOf, removeProblemOnDraft } from '../cycle/sync';
+import { writtenFromRecords } from '../cycle/written';
+import type { BadgeWords } from '../cycle/problemWords';
+import { ColumnsStep } from './ColumnsStep';
+import { KeyStar } from './KeyStar';
+import { carryRenameOnDraft } from './pointPhotoActions';
+import { PointCameraButton, PointThumbs } from './PointPhotoStrip';
+import type { PointPhotoUi } from './pointRef';
+import { useEditorWords } from './useEditorWords';
+import { usePlanWords } from './usePlanWords';
+
+/** How many of the specialty's usual findings are offered under the box. */
+const SUGGESTIONS_SHOWN = 6;
+
+const badgeClass = 'inline-flex shrink-0 items-center rounded-md bg-surface-2 px-2 py-0.5 text-[13px] font-semibold tabular-nums text-ink-2';
+
+/**
+ * The Diagnose chapter's ONE list: every problem of the case once, in the order recorded. A row is the teeth badge ("Full mouth", "11, 21"), the plain name, the camera (with the
+ * number of its photos), the star (a key finding: what the files print on the cover) and a "…" menu. Under the list: one box to add a problem, the specialty's usual findings as
+ * suggestions, and, folded away, the grouping by area that the files use. Nothing here changes what is stored: a problem is a chip in a column of `case.problem`, a starred one is
+ * also in `case.findings` (see cycle/problemList.ts).
+ */
+export function ProblemList({ points, photos, waiting }: { points: readonly DiagnosisPoint[]; photos: PointPhotoUi; waiting: boolean }) {
+  const c = useEditor((s) => s.c)!;
+  const sp = getSpecialty(c.specialty);
+  const { words } = usePlanWords();
+  const { sayDerived } = useEditorWords();
+  const listed = useMemo(() => listedPoints(points, waiting), [points, waiting]);
+  const writtenWords = useMemo(() => writtenFromRecords(c), [c]);
+
+  return (
+    <div className="flex flex-col gap-3">
+      {listed.length > 0 && (
+        <ul data-problem-list className="flex flex-col gap-2">
+          {listed.map((p) => (
+            <Row key={p.key} point={p} badge={p.teeth.length ? words.badge(p.teeth) : null} say={sayDerived} typed={p.key.startsWith('c:') && !writtenWords.has(p.text.trim().toLowerCase())} slot={slotOfText(c, sp, p.text)} onAdd={photos.onAdd} />
+          ))}
+        </ul>
+      )}
+      <AddProblem listed={listed} />
+      <Grouping />
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ one row */
+
+function Row({ point: p, badge, say, typed, slot, onAdd }: { point: DiagnosisPoint; badge: BadgeWords | null; say: (text: string) => string; typed: boolean; slot: string; onAdd: PointPhotoUi['onAdd'] }) {
+  const { t, i18n } = useTranslation();
+  const key = useEditor((s) => !!s.c?.findings.some((f) => eqi(f.text, p.text)));
+  const urgent = useEditor((s) => !!s.c?.findings.some((f) => f.flag && eqi(f.text, p.text)));
+  const [editing, setEditing] = useState<string | null>(null);
+  const [clash, setClash] = useState(false);
+  const shown = say(p.text);
+  // the badge already says which teeth: the name keeps only the problem ("Caries · deep: 16, 26" reads "Caries · deep")
+  const name = p.teeth.length ? shown.replace(/:\s[^:]*$/, '') : shown;
+
+  const save = () => {
+    const next = (editing ?? '').trim();
+    if (!next || next === shown || next === p.text) return stop();
+    let ok = false;
+    useEditor.getState().update((d) => {
+      ok = renameProblemOnDraft(d, p.text, next);
+      if (ok) carryRenameOnDraft(d, p.text, next);
+    });
+    if (ok) stop();
+    else setClash(true);
+  };
+  const stop = () => {
+    setEditing(null);
+    setClash(false);
+  };
+  const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      save();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      stop();
+    }
+  };
+  const remove = () => {
+    useEditor.getState().update((d) => removeProblemOnDraft(d, p.text, contextOf(d)));
+    toast(t('cycle.list.removed', { text: name }), { action: { label: t('common.undo'), run: () => useEditor.getState().undo() } });
+  };
+  const items: MenuItem[] = [
+    ...(typed ? [{ label: t('cycle.list.rename'), icon: <Pencil aria-hidden />, onSelect: () => setEditing(shown) }] : []),
+    ...(key
+      ? [
+          {
+            label: urgent ? t('cycle.list.notUrgent') : t('cycle.list.urgent'),
+            icon: <Flag aria-hidden />,
+            onSelect: () => useEditor.getState().update((d) => setUrgentOnDraft(d, p.text, !urgent)),
+          },
+        ]
+      : []),
+    { label: t('cycle.list.remove'), icon: <Trash2 aria-hidden />, onSelect: remove, danger: true, separatorBefore: typed || key },
+  ];
+
+  return (
+    <li data-problem-point={p.key} data-key={key ? 'true' : 'false'} className={cx('rounded-xl border', key ? 'border-accent/40 bg-accent-soft/30' : 'border-line bg-surface')}>
+      <div className="flex items-center gap-1 ps-3">
+        {badge && (
+          <span data-problem-teeth dir={badge.group ? undefined : 'ltr'} title={badge.full} className={cx(badgeClass, 'me-1')}>
+            {badge.full === badge.text ? (
+              badge.text
+            ) : (
+              <>
+                <span aria-hidden>{badge.text}</span>
+                <span className="sr-only">{badge.full}</span>
+              </>
+            )}
+          </span>
+        )}
+        {editing !== null ? (
+          <div className="min-w-0 flex-1 py-1">
+            <input
+              autoFocus
+              value={editing}
+              aria-label={t('cycle.list.renameLabel', { text: shown })}
+              aria-invalid={clash || undefined}
+              onChange={(e) => {
+                setEditing(e.target.value);
+                setClash(false);
+              }}
+              onKeyDown={onKey}
+              onBlur={save}
+              className={cx(inputCls, 'h-11')}
+            />
+            {clash && <p role="alert" className="mt-1 text-[12.5px] text-danger">{t('cycle.list.exists')}</p>}
+          </div>
+        ) : (
+          <span data-problem-name className="min-w-0 flex-1 break-words py-2 text-[14px] font-semibold text-ink">
+            <bdi>{name}</bdi>
+            {urgent && <span className="sr-only"> {t('cycle.list.urgentOn')}</span>}
+          </span>
+        )}
+        <PointCameraButton point={p} onOpen={onAdd} className="ms-auto" />
+        <KeyStar slot={slot} text={p.text} large />
+        <Menu
+          align={i18n.language === 'ar' ? 'start' : 'end'}
+          trigger={
+            <button
+              type="button"
+              data-problem-menu
+              aria-label={t('cycle.list.more', { text: shown })}
+              title={t('cycle.list.more', { text: shown })}
+              className="me-0.5 grid size-11 shrink-0 place-items-center rounded-full text-ink-3 outline-none transition-colors duration-150 hover:bg-black/10 hover:text-ink focus-visible:ring-[3px] focus-visible:ring-accent/40"
+            >
+              <MoreHorizontal className="size-[18px]" aria-hidden />
+            </button>
+          }
+          items={items}
+        />
+      </div>
+      <PointThumbs point={p} className="px-3 pb-2" />
+    </li>
+  );
+}
+
+/* ------------------------------------------------------------------ the box and the suggestions */
+
+/** ONE box ("Add a problem" + Enter): the problem goes to the column the specialty's hints choose. Under it the specialty's usual findings, each adding a starred problem. */
+function AddProblem({ listed }: { listed: readonly DiagnosisPoint[] }) {
+  const { t } = useTranslation();
+  const c = useEditor((s) => s.c)!;
+  const sp = getSpecialty(c.specialty);
+  const recordUse = useLearning((s) => s.use);
+  const [text, setText] = useState('');
+  const field = `${c.specialty}|findings`;
+  // what was in the list when this box appeared stays out of the suggestions; one tapped while it is on screen keeps its place (ticked), so nothing moves under the finger
+  const initial = useRef<string[] | null>(null);
+  if (initial.current === null) initial.current = listed.map((p) => p.text);
+  const exclude = useMemo(() => (initial.current ?? []).filter((x) => listed.some((p) => eqi(p.text, x))), [listed]);
+  const ranked = useSuggestions(field, sp.findings, { exclude, context: caseValues(c) });
+  const offered = ranked.slice(0, SUGGESTIONS_SHOWN);
+
+  /** Learn the words under the column they went to, as the column's own box used to. */
+  const learn = (words: string) => {
+    const now = useEditor.getState().c;
+    if (!now) return;
+    const slot = slotOfText(now, sp, words);
+    const i = sp.problem.findIndex((col, j) => col.label.trim() && slotKey(col, j) === slot);
+    if (i >= 0) recordUse(`${sp.id}|problem.${slot}`, words, sp.problem[i]!.presets);
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const list = splitChipText(text);
+    if (!list.length) return;
+    useEditor.getState().update((d) => {
+      for (const words of list) addProblemOnDraft(d, sp, words, false);
+    });
+    for (const words of list) learn(words);
+    setText('');
+  };
+  const pick = (value: string) => {
+    useEditor.getState().update((d) => void addProblemOnDraft(d, sp, value, true));
+    recordUse(field, value, sp.findings);
+    learn(value);
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      <form onSubmit={submit} className="flex items-center gap-2">
+        <input
+          data-problem-add
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          aria-label={t('cycle.list.add')}
+          placeholder={t('cycle.list.add')}
+          enterKeyHint="done"
+          autoComplete="off"
+          className={cx(inputCls, 'h-11 min-w-0 flex-1')}
+        />
+        <button
+          type="submit"
+          aria-label={t('cycle.list.addGo')}
+          title={t('cycle.list.addGo')}
+          disabled={!text.trim()}
+          className="grid size-11 shrink-0 place-items-center rounded-xl border border-line bg-surface text-ink-2 outline-none transition-colors duration-150 hover:bg-surface-2 focus-visible:ring-[3px] focus-visible:ring-accent/50 disabled:opacity-50"
+        >
+          <Plus className="size-[18px]" aria-hidden />
+        </button>
+      </form>
+      {offered.length > 0 && (
+        <div data-suggestions className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t('cycle.list.suggestions')}>
+          <span className="text-[12.5px] font-semibold text-ink-3">{t('cycle.list.suggestions')}</span>
+          {offered.map((s) => {
+            const picked = hasProblem(c, s.value);
+            return (
+              <button
+                key={s.value}
+                type="button"
+                data-suggestion={s.value}
+                disabled={picked}
+                aria-label={picked ? s.value : t('cycle.list.suggest', { text: s.value })}
+                onClick={() => pick(s.value)}
+                className={cx(
+                  'inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium outline-none transition-colors duration-150 focus-visible:ring-[3px] focus-visible:ring-accent/50',
+                  picked ? 'border-line bg-surface-2 text-ink-3' : 'border-line bg-surface text-ink-2 hover:bg-surface-2',
+                )}
+              >
+                {picked ? <Check className="size-3.5" aria-hidden /> : <Plus className="size-3.5" aria-hidden />}
+                {s.value}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ the grouping, folded */
+
+/** "Grouping for the files · Teeth & restorations 2 · Periodontium 1": ONE folded line that opens the specialty's columns, for whoever wants to move a problem between areas. */
+function Grouping() {
+  const { t } = useTranslation();
+  const c = useEditor((s) => s.c)!;
+  const sp = getSpecialty(c.specialty);
+  const [open, setOpen] = useState(false);
+  const counts = sp.problem
+    .map((col, i) => ({ label: col.label.trim(), n: (c.problem?.[slotKey(col, i)] ?? []).filter((x) => x.text.trim()).length }))
+    .filter((x) => x.label && x.n > 0);
+  const summary = counts.length ? counts.map((x) => `${x.label} ${x.n}`).join(' · ') : t('cycle.list.groupingNone');
+  return (
+    <section data-grouping data-open={open ? 'true' : 'false'} className="border-t border-line pt-1">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls="grouping-body"
+        data-grouping-toggle
+        onClick={() => setOpen((v) => !v)}
+        className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg text-start outline-none focus-visible:ring-[3px] focus-visible:ring-accent/50"
+      >
+        <span className="min-w-0">
+          <span className="block text-[13.5px] font-semibold text-ink-2">{t('cycle.list.groupingTitle')}</span>
+          <span data-grouping-summary className="block break-words text-[12.5px] text-ink-3">
+            {summary}
+          </span>
+        </span>
+        <ChevronDown aria-hidden className={cx('size-5 shrink-0 text-ink-3 transition-transform duration-150 motion-reduce:transition-none', open && 'rotate-180')} />
+      </button>
+      {open && (
+        <div id="grouping-body" className="mt-3">
+          <ColumnsStep kind="problem" embedded />
+        </div>
+      )}
+    </section>
+  );
+}

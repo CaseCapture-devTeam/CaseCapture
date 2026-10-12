@@ -333,6 +333,14 @@ export function setKeyOnDraft(d: CaseRecord, slot: string, text: string, on: boo
       if (!found && e.problem && e.problem.slot === slot && e.problem.text === text) found = { tool, id, e };
     }
   }
+  // a finding a tool wrote WITHOUT a problem chip has no slot: it is found by the words of its key finding
+  if (!found) {
+    for (const [tool, memory] of memories) {
+      for (const [id, e] of Object.entries(memory)) {
+        if (!found && !e.problem && e.finding && e.finding.text === text) found = { tool, id, e };
+      }
+    }
+  }
   if (!found) {
     if (on) {
       if (!isKeyText(d, text)) d.findings = [...d.findings, { text, flag: false }];
@@ -365,4 +373,37 @@ export function setKeyFinding(slot: string, text: string, on: boolean): void {
     taught = setKeyOnDraft(d, slot, text, on, contextOf(d)).taught;
   });
   if (taught) useKeyTaught.getState().teach(taught[0], taught[1]);
+}
+
+/**
+ * Take a problem out of the diagnosis, on the draft: its chip in every column and its key finding go, and the records that wrote it are told the dentist does not want it
+ * (the same `off` word the sync leaves when a chip is deleted by hand), so nothing writes it again while the record stays. A case that was never written (an older case
+ * waiting for "Write it from my records") keeps its memory untouched: only the words go.
+ */
+export function removeProblemOnDraft(d: CaseRecord, text: string, ctx: SyncContext): void {
+  if (!needsFirstWrite(d, ctx)) {
+    const memories = loadMemories(d);
+    const says = (x: string) => eqi(x, text);
+    const forget = (e: AutoEntry) => {
+      delete e.problem;
+      delete e.finding;
+      e.off = true;
+      e.key = 'off';
+    };
+    for (const it of deriveDiagnosis(d, ctx.sp, ctx.tree, ctx.lang, { taught: ctx.taught })) {
+      if (!says(it.text) && !(it.legacy ?? []).some(says)) continue;
+      if (!memories.has(it.tool)) memories.set(it.tool, {});
+      forget((memories.get(it.tool)![it.id] ??= {}));
+    }
+    // a record whose chip or key finding carries these words (written under older words, say)
+    for (const memory of memories.values()) {
+      for (const e of Object.values(memory)) if ((e.problem && says(e.problem.text)) || (e.finding && says(e.finding.text))) forget(e);
+    }
+    saveMemories(d, memories);
+  }
+  for (const slot of Object.keys(d.problem ?? {})) {
+    const list = d.problem[slot] ?? [];
+    if (list.some((t) => eqi(t.text, text))) d.problem[slot] = list.filter((t) => !eqi(t.text, text));
+  }
+  d.findings = d.findings.filter((f) => !eqi(f.text, text));
 }

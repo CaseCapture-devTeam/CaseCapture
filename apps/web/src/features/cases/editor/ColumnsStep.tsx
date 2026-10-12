@@ -53,8 +53,8 @@ export function ColumnsStep({ kind, embedded = false, keyStar = false, pointPhot
     <div className="flex flex-col gap-6">
       {!embedded && <SectionTitle title={title} subtitle={subtitle} />}
       {/* the page's width is not what matters inside "Your diagnosis" (a half-width card from the `xl` width): its own width decides how many columns fit; a row with photos needs room, so those columns come later */}
-      <div className={embedded && keyStar ? '@container' : undefined}>
-      <div className={cx('grid gap-4', kind === 'problem' && (embedded && keyStar ? (pointPhotos ? '@[44rem]:grid-cols-2' : '@[26rem]:grid-cols-2 @[40rem]:grid-cols-3') : 'md:grid-cols-2'))}>
+      <div className={embedded ? '@container' : undefined}>
+      <div className={cx('grid gap-4', kind === 'problem' && (embedded ? (pointPhotos ? '@[44rem]:grid-cols-2' : '@[26rem]:grid-cols-2 @[40rem]:grid-cols-3') : 'md:grid-cols-2'))}>
         {columns.map((col, i) => {
           if (!col.label.trim()) return null;
           const slot = slotKey(col, i);

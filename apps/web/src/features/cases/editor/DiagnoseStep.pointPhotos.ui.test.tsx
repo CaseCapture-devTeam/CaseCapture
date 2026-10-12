@@ -110,18 +110,18 @@ const sendFiles = async (files: File[]) => {
 };
 
 describe('the camera of a diagnosis point', () => {
-  it('every point of the key findings and of the problem list has one, with the number of its photos', async () => {
+  it('every problem of the list has one, with the number of its photos', async () => {
     await show([photo('a1'), photo('a2')], 'diagnose', (d) => {
       d.pointPhotos = addPointPhoto(addPointPhoto(undefined, CARIES, 'a1', '47'), CARIES, 'a2');
     });
-    // the same point is in both lists and shows the same photos
-    expect(cameras(CARIES)).toHaveLength(2);
-    expect(cameras(MISSING)).toHaveLength(2);
-    expect(cameras(CARIES).map((b) => b.getAttribute('data-count'))).toEqual(['2', '2']);
-    expect(cameras(MISSING).map((b) => b.getAttribute('data-count'))).toEqual(['0', '0']);
+    // ONE list: a problem has one camera
+    expect(cameras(CARIES)).toHaveLength(1);
+    expect(cameras(MISSING)).toHaveLength(1);
+    expect(cameras(CARIES).map((b) => b.getAttribute('data-count'))).toEqual(['2']);
+    expect(cameras(MISSING).map((b) => b.getAttribute('data-count'))).toEqual(['0']);
     expect(cameras(CARIES)[0]!.getAttribute('aria-label')).toBe('Add a photo to Caries · deep: 47. It has 2 photos.');
     expect(cameras(MISSING)[0]!.getAttribute('aria-label')).toBe('Add a photo to Missing: 36');
-    expect(host!.querySelectorAll(`[data-point-thumbs="${CARIES}"]`)).toHaveLength(2);
+    expect(host!.querySelectorAll(`[data-point-thumbs="${CARIES}"]`)).toHaveLength(1);
     expect(host!.querySelectorAll(`[data-point-thumbs="${MISSING}"]`)).toHaveLength(0); // no photo, no extra line
     // 44 px targets
     expect(cameras(CARIES)[0]!.className).toContain('size-11');
@@ -145,24 +145,22 @@ describe('the camera of a diagnosis point', () => {
     expect(host!.querySelector('[data-point-thumbs]')).toBeNull();
   });
 
-  it('keeps the star, the pencil and typing working', async () => {
+  it('keeps the star and typing working', async () => {
     await show([], 'diagnose');
     const star = host!.querySelector<HTMLElement>('[data-key-star]')!;
     const was = star.getAttribute('aria-pressed');
     await tap(star);
     expect(host!.querySelector<HTMLElement>('[data-key-star]')!.getAttribute('aria-pressed')).not.toBe(was);
-    // typing a finding of his own adds a row with its own camera
-    const input = host!.querySelectorAll<HTMLInputElement>('input[role="combobox"]')[0]!;
+    // typing a problem of his own adds a row with its own camera
+    const input = host!.querySelector<HTMLInputElement>('[data-problem-add]')!;
     await act(async () => {
       const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
       set.call(input, 'Bruxism');
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    await act(async () => {
-      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    });
-    expect(current().findings.map((f) => f.text)).toContain('Bruxism');
-    expect(cameras('c:bruxism').length).toBeGreaterThan(0);
+    await tap(host!.querySelector('button[type="submit"]'));
+    expect(Object.values(current().problem).flat().map((x) => x.text)).toContain('Bruxism');
+    expect(cameras('c:bruxism').length).toBe(1);
   });
 
   it('a typed problem that is renamed keeps its photos', async () => {
@@ -170,9 +168,11 @@ describe('the camera of a diagnosis point', () => {
       d.problem['1'] = [{ text: 'Bruxism', hl: false }];
       d.pointPhotos = addPointPhoto(d.pointPhotos, 'c:bruxism', 'a1');
     });
-    const edit = [...host!.querySelectorAll<HTMLElement>('button')].find((b) => b.getAttribute('aria-label') === 'Edit Bruxism')!;
-    await tap(edit);
-    const input = host!.querySelector<HTMLInputElement>('input[aria-label="Edit"]')!;
+    const row = host!.querySelector('[data-problem-point="c:bruxism"]')!;
+    await act(async () => void row.querySelector('[data-problem-menu]')!.dispatchEvent(new MouseEvent('pointerdown', { button: 0, bubbles: true })));
+    await tap([...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === 'Rename'));
+    await settle(20);
+    const input = host!.querySelector<HTMLInputElement>('input[aria-label="Name of Bruxism"]')!;
     await act(async () => {
       const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
       set.call(input, 'Night bruxism');
@@ -191,7 +191,7 @@ describe('the camera of a diagnosis point', () => {
     await show([photo('a1')], 'diagnose', (d) => {
       d.pointPhotos = addPointPhoto(undefined, CARIES, 'a1');
     });
-    expect(cameras(CARIES)).toHaveLength(2);
+    expect(cameras(CARIES)).toHaveLength(1);
     expect(cameras(CARIES)[0]!.getAttribute('aria-label')).toContain('إضافة صورة إلى');
     await tap(cameras(CARIES)[0]);
     await settle(30);

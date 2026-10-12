@@ -5,12 +5,8 @@ import { ChevronDown, ChevronRight, ClipboardList } from 'lucide-react';
 import { getSpecialty, useEditor } from '@/app/stores';
 import { Button, Card, EmptyState, cx } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
-import type { Lang } from '@/features/specialties/widgets/schema';
-import { useAccountPref } from '@/features/prefs/accountPref';
 import { PatientPageUpdateBar } from '@/features/patientPage/ui';
-import { NUMBERING_SYSTEMS } from '@/features/specialties/widgets/teeth/numbering';
 import { askPlanChart, dropOwnEditorAsk } from '@/features/specialties/widgets/teeth/planChartAsk';
-import { planChartContext } from '@/features/specialties/widgets/teeth/planContext';
 import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
 import { findingIdOfRow, linkAnswer } from '../cycle/answers';
 import { locate } from '@/features/specialties/widgets/teeth/planSuggest';
@@ -23,7 +19,7 @@ import { firstOpenProblem } from '../cycle/nextProblem';
 import { foldOfHash, isFoldOpen, requestPlanSection, usePlanFold, type FoldName } from '../cycle/planFold';
 import { ProblemRows } from '../cycle/ProblemRows';
 import { useEditorWords } from './useEditorWords';
-import { problemWords } from '../cycle/problemWords';
+import { usePlanWords } from './usePlanWords';
 import { useCycleView } from '../cycle/useCycleView';
 import { useTreatments } from '../cycle/useTreatments';
 import { ChapterHeader } from './CycleBar';
@@ -72,18 +68,6 @@ export function PlanChapter() {
       {chart ? <FoldedSections /> : <PlainSections />}
     </div>
   );
-}
-
-/** The numbering and dentition the planning chart draws, and the words of a problem row that follow them. */
-function usePlanWords() {
-  const { t, i18n } = useTranslation();
-  const c = useEditor((s) => s.c)!;
-  const [pref] = useAccountPref('toothNumbering');
-  // the numbering and the dentition the planning chart draws: the words of a row ("Full mouth", "18, 17, 16 …") and the teeth a button selects follow them
-  const ctx = planChartContext(c.widgets, parseToothPlan(c.widgets?.teethPlan), pref && NUMBERING_SYSTEMS.includes(pref) ? pref : 'FDI', c.specialty === 'pedo' ? 'mixed' : 'permanent');
-  const lang: Lang = i18n.language.startsWith('ar') ? 'ar' : 'en';
-  const words = useMemo(() => problemWords({ t, lang, system: ctx.system, dentition: ctx.dentition }), [t, lang, ctx.system, ctx.dentition]);
-  return { ctx, words };
 }
 
 /** "N problems still need a treatment · Plan the next one": one button that opens the pop-up on the first problem that is not planned, and takes the dentist through them one by one. */
