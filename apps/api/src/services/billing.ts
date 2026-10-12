@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { STAFF_ROLES, topupCredit, yearlyPoolCases } from '@casecapture/shared';
 import type {
   AdminPaymentRequestDto,
+  AutoDecision,
   BillingCycle,
   CurrentPlanSnapshot,
   PaymentPreview,
@@ -28,7 +29,7 @@ import { getAppSettings } from './settings.js';
 import { adminNewRequestEmail, userApprovedEmail, userRejectedEmail, type RequestEmailInfo } from './billingEmails.js';
 import { getCurrentSubscription, getQueuedSubscriptions, planCasesStartedBefore, settleAndFingerprint, subscriptionsFingerprintSql, type PlanRow } from './subscriptions.js';
 import { notificationStmt } from './notifications.js';
-import { noticePushStmt, runAtomicPush } from './pushNotify.js';
+import { emitProbe, noticePushStmt, runAtomicPush } from './pushNotify.js';
 import { newStorageKey } from './files.js';
 import { auditStmt, type AuditCtx } from './audit.js';
 import { getAllRolePermissions } from './permissions.js';
@@ -37,11 +38,12 @@ import { syncBalanceStmt } from './quota.js';
 import { emitNudge } from './live.js';
 import { referralRewardOnPaymentStmts } from './referrals.js';
 import { getWalletBalance } from './wallet.js';
+import { autoGuards, DAY_MS, decideAuto, autoOf, jsonOf, loadAutoFacts, parsePaymentsAuto, readOf, receivingFor, type AutoFactsQuery } from './rechargeAuto.js';
 
 export type BillingDeps = Pick<AppDeps, 'db' | 'mailer' | 'config' | 'now' | 'storage'>;
 
 type PackRow = typeof packs.$inferSelect;
-type RequestRow = typeof paymentRequests.$inferSelect;
+export type RequestRow = typeof paymentRequests.$inferSelect;
 type FileRow = typeof files.$inferSelect;
 type UserRow = typeof users.$inferSelect;
 
@@ -231,7 +233,7 @@ export async function previewRequest(db: Db, userId: string, input: PaymentPrevi
 
 // ---------------------------------------------------------------- DTOs
 
-interface RequestJoin {
+export interface RequestJoin {
   r: RequestRow;
   plan: PlanRow | null;
   pack: PackRow | null;
@@ -273,6 +275,10 @@ export function toPaymentRequestDto({ r, plan, pack, file }: RequestJoin): Payme
     preview: r.preview as PaymentPreview,
     receiptUrl: `/v1/payment-requests/${r.id}/receipt`,
     receiptMime: file.mime as ReceiptMime,
+    // Only the contract fields ever leave the server (`readOf` / `autoOf` re-validate what was stored).
+    ...(readOf(r.readJson) ? { read: readOf(r.readJson) } : {}),
+    ...(autoOf(r.autoJson) ? { auto: autoOf(r.autoJson) } : {}),
+    ...(r.autoApprovedAt ? { autoApprovedAt: r.autoApprovedAt.toISOString() } : {}),
   };
 }
 
@@ -281,10 +287,12 @@ export function toAdminPaymentRequestDto(row: RequestJoin): AdminPaymentRequestD
     ...toPaymentRequestDto(row),
     user: { id: row.user.id, name: row.user.name, phone: row.user.phone, email: row.user.email },
     currentPlan: row.r.currentPlanSnapshot as CurrentPlanSnapshot,
+    // The window in which the owner can undo an automatic approval (console only).
+    ...(row.r.undoUntil ? { undoUntil: row.r.undoUntil.toISOString() } : {}),
   };
 }
 
-async function loadRequestJoin(conn: Db, id: string): Promise<RequestJoin | undefined> {
+export async function loadRequestJoin(conn: Db, id: string): Promise<RequestJoin | undefined> {
   const rows = await selectRequests(conn).where(eq(paymentRequests.id, id)).limit(1);
   return rows[0] as RequestJoin | undefined;
 }
@@ -341,6 +349,8 @@ export interface AdminListOptions {
   /** Only plan payments, only pack payments or only wallet top-ups. */
   kind?: PaymentKind;
   planCode?: string;
+  /** `approved` = approved by the system, `held` = the system looked and held it for a person (live mode), `dry` = only labelled (dry-run). */
+  auto?: 'approved' | 'held' | 'dry';
   cursor?: string;
   limit?: number;
 }
@@ -369,6 +379,9 @@ export async function listAdminRequests(db: Db, opts: AdminListOptions, now?: nu
   if (opts.method) conditions.push(eq(paymentRequests.method, opts.method));
   if (opts.kind) conditions.push(eq(paymentRequests.kind, opts.kind));
   if (opts.planCode) conditions.push(eq(plans.code, opts.planCode));
+  if (opts.auto === 'approved') conditions.push(sql`${paymentRequests.autoApprovedAt} is not null`);
+  if (opts.auto === 'held') conditions.push(sql`${paymentRequests.autoApprovedAt} is null and json_extract(${paymentRequests.autoJson}, '$.mode') = 'live' and json_extract(${paymentRequests.autoJson}, '$.outcome') = 'hold'`);
+  if (opts.auto === 'dry') conditions.push(sql`json_extract(${paymentRequests.autoJson}, '$.mode') = 'dry_run'`);
   if (opts.q && opts.q.trim()) {
     const like = likePattern(opts.q);
     conditions.push(
@@ -422,10 +435,16 @@ function targetName(prepared: PreparedRequest): { en: string; ar: string } {
 }
 
 /** Plan name, pack name or "Credit recharge". */
-function requestName(join: RequestJoin): { en: string; ar: string } {
+export function requestName(join: RequestJoin): { en: string; ar: string } {
   if (join.plan) return { en: join.plan.nameEn, ar: join.plan.nameAr };
   if (join.pack) return { en: join.pack.nameEn, ar: join.pack.nameAr };
   return TOPUP_NAME;
+}
+
+/** A request approved by the system inside its own insert batch: the statements that approved it and the batch's results (the last one is the phone-notice probe). */
+interface AutoApproved {
+  built: BuiltApproval;
+  raw: unknown[];
 }
 
 /** Raised when another submission with the same clientRequestId won the race. */
@@ -455,10 +474,18 @@ export interface CreatedPaymentRequest {
  * request that already exists with `created: false` - no second row, receipt file or admin notification.
  * The receipt row, the request and the notifications are ONE atomic batch; the unique indexes on the reference code and
  * on (user, clientRequestId) are the guards (a clash rolls the batch back: a new code is tried, or the twin's result is returned).
+ *
+ * RECHARGE WITHOUT TYPING: a request that comes with what the phone read off the screenshot (`fields.read`) is also CHECKED (`decideAuto`, services/rechargeAuto.ts).
+ * The facts the checks need are read in one extra database call (only for a request that has a read; a typed request costs exactly what it always did). The decision
+ * is stored with the request (`auto_json`). In the owner's LIVE mode, when every check passes and the method is switched on, the approval statements of
+ * `approveRequest` run in the SAME batch as the insert (credits, audit row `payment.auto_approved`, the dentist's notice), behind guards that re-check every fact the
+ * decision rested on; a guard that trips (a duplicate arrived, the owner changed a switch) makes the step start again and decide again. In dry-run, or when a
+ * check fails, the request is saved as pending and the decision is only a label.
  */
 export async function createPaymentRequest(deps: BillingDeps, user: UserRow, fields: PaymentRequestFields, receipt: ReceiptUpload): Promise<CreatedPaymentRequest> {
   const { db, storage, now, config, mailer } = deps;
-  const at = now();
+  const time = retryClock(now);
+  const at = time.next();
 
   const existingId = await findByClientRequestId(db, user.id, fields.clientRequestId);
   if (existingId) return { request: toPaymentRequestDto((await loadRequestJoin(db, existingId))!), created: false };
@@ -474,6 +501,23 @@ export async function createPaymentRequest(deps: BillingDeps, user: UserRow, fie
     at,
   );
 
+  // The transaction id: the one the dentist typed, else the one read off the picture.
+  const typedRef = fields.transactionRef ?? null;
+  const transactionRef = (typedRef ?? fields.read?.ref ?? '').trim();
+  if (transactionRef === '') throw fieldError('transactionRef', 'transaction_ref_invalid');
+  // The picture's fingerprint is the one WE worked out from the bytes we received (a phone cannot lie about it); the phone's own is kept inside the read and looked up as well.
+  const imageHash = receipt.sha256;
+  const factsQuery: AutoFactsQuery = {
+    userId: user.id,
+    refs: [typedRef, fields.read?.ref].filter((v): v is string => typeof v === 'string' && v.trim() !== '').map((v) => v.trim()),
+    hashes: [fields.read?.imageHash, receipt.sha256].filter((v): v is string => typeof v === 'string'),
+    now: at,
+  };
+  let facts = fields.read ? await loadAutoFacts(db, factsQuery) : null;
+  // The owner can switch reading off: what the phone read is then neither stored nor judged (the typed or read id is still the transaction id).
+  const settings = facts ? parsePaymentsAuto(jsonOf(facts.settingsText)) : null;
+  const read = fields.read && settings?.read ? fields.read : null;
+
   // Tell every active staff member whose role may decide payments (the owner-edited role permissions decide who that is).
   const rolePerms = await getAllRolePermissions(db);
   const deciderRoles = STAFF_ROLES.filter((role) => rolePerms[role].includes('requests.decide'));
@@ -486,52 +530,102 @@ export async function createPaymentRequest(deps: BillingDeps, user: UserRow, fie
   const fileId = crypto.randomUUID();
   const requestId = crypto.randomUUID();
   let referenceCode = '';
+  let approvedAutomatically: AutoApproved | null = null;
   try {
     let saved = false;
-    for (let attempt = 0; attempt < 8 && !saved; attempt++) {
+    let autoTries = 0;
+    for (let attempt = 0; attempt < 12 && !saved; attempt++) {
       referenceCode = generateReferenceCode();
+      let decision: AutoDecision | null = null;
+      if (read && facts && settings) {
+        decision = decideAuto({
+          settings,
+          method: fields.method,
+          amount: prepared.preview.amount,
+          referenceCode,
+          senderPhone: fields.senderPhone,
+          accountPhone: user.phone,
+          typedRef,
+          read,
+          receiving: receivingFor(jsonOf(facts.instructionsText), fields.method),
+          facts,
+          now: at,
+        });
+      }
+      // Three tries to approve at once; after that the request is simply saved for a person (the stored decision is what the checks said, the approval did not happen).
+      const live = decision !== null && decision.mode === 'live' && decision.outcome === 'approve' && autoTries < 3;
+      const requestValues = {
+        id: requestId,
+        userId: user.id,
+        kind: fields.kind,
+        planId: prepared.plan?.id ?? null,
+        billing: prepared.billing,
+        packId: prepared.pack?.id ?? null,
+        amount: prepared.preview.amount,
+        topupAmount: fields.kind === 'topup' ? prepared.preview.amount : null,
+        method: fields.method,
+        referenceCode,
+        clientRequestId: fields.clientRequestId,
+        senderPhone: fields.senderPhone,
+        transactionRef,
+        receiptFileId: fileId,
+        currentPlanSnapshot: prepared.snapshot,
+        preview: prepared.preview,
+        readJson: read,
+        autoJson: decision,
+        imageHash,
+        createdAt: new Date(at),
+        updatedAt: new Date(at),
+      };
       const items: BatchItem<'sqlite'>[] = [
         // A plan or pack removed since we read it can no longer be bought (removal and this insert can never interleave).
         ...(prepared.plan ? [guardMissing(db, sql`select 1 from ${plans} where ${plans.id} = ${prepared.plan.id} and ${plans.removedAt} is not null`)] : []),
         ...(prepared.pack ? [guardMissing(db, sql`select 1 from ${packs} where ${packs.id} = ${prepared.pack.id} and ${packs.removedAt} is not null`)] : []),
+        ...(live && facts ? autoGuards(db, facts, factsQuery) : []),
         db.insert(files).values({ id: fileId, ownerUserId: user.id, purpose: 'receipt', mime: receipt.mime, size: receipt.size, sha256: receipt.sha256, storageKey, createdAt: new Date(at) }),
-        db.insert(paymentRequests).values({
-          id: requestId,
-          userId: user.id,
-          kind: fields.kind,
-          planId: prepared.plan?.id ?? null,
-          billing: prepared.billing,
-          packId: prepared.pack?.id ?? null,
-          amount: prepared.preview.amount,
-          topupAmount: fields.kind === 'topup' ? prepared.preview.amount : null,
-          method: fields.method,
-          referenceCode,
-          clientRequestId: fields.clientRequestId,
-          senderPhone: fields.senderPhone,
-          transactionRef: fields.transactionRef,
-          receiptFileId: fileId,
-          currentPlanSnapshot: prepared.snapshot,
-          preview: prepared.preview,
-          createdAt: new Date(at),
-          updatedAt: new Date(at),
-        }),
-        ...admins.map((admin) =>
-          notificationStmt(
-            db,
-            admin.id,
-            'payment_request_submitted',
-            { requestId, referenceCode, kind: fields.kind, name: name.en, billing: prepared.billing, amount: prepared.preview.amount, userId: user.id, userName: user.name },
-            at,
-          ),
-        ),
+        db.insert(paymentRequests).values(requestValues),
       ];
+      let built: BuiltApproval | null = null;
+      if (live && decision) {
+        const approvedAt = time.next();
+        const undoUntil = approvedAt + settings!.undoDays * DAY_MS;
+        const row = { ...requestValues, topupBonus: null, status: 'pending', adminNote: null, decidedBy: null, decidedAt: null, autoApprovedAt: null, undoUntil: null } as RequestRow;
+        built = await buildApproval(db, { actorId: null, ip: null, userAgent: null, now: approvedAt }, row, approvedAt, {
+          auditAction: 'payment.auto_approved',
+          meta: { auto: true, mode: decision.mode, undoUntil: new Date(undoUntil).toISOString() },
+          extraSet: { autoApprovedAt: new Date(approvedAt), undoUntil: new Date(undoUntil) },
+        });
+        // The system approves nobody quietly: the dentist's notice and phone buzz ride in the same batch, like a person's approval.
+        items.push(...built.items, noticePushStmt(db, { now: built.at, types: ['payment_approved', 'referral_reward'], recipientIn: sql`select ${user.id} union select referred_by from users where id = ${user.id}` }));
+      } else {
+        items.push(
+          ...admins.map((admin) =>
+            notificationStmt(
+              db,
+              admin.id,
+              'payment_request_submitted',
+              { requestId, referenceCode, kind: fields.kind, name: name.en, billing: prepared.billing, amount: prepared.preview.amount, userId: user.id, userName: user.name },
+              at,
+            ),
+          ),
+        );
+      }
       try {
-        await db.batch(items as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
+        const raw = (await db.batch(items as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
         saved = true;
+        if (built) approvedAutomatically = { built, raw };
       } catch (err) {
         if (isUniqueViolation(err, 'payment_requests.reference_code')) continue; // a clash with another code: try a new one
         if (isUniqueViolation(err, 'payment_requests.client_request_id')) throw new DuplicateClientRequest(); // a twin request won the race
-        if (isGuardFailure(err)) throw fieldError(fields.kind === 'pack' ? 'packCode' : 'planCode', fields.kind === 'pack' ? 'pack_not_found' : 'plan_not_found');
+        if (isGuardFailure(err)) {
+          if (built) {
+            // Something moved since we looked (a duplicate id arrived, the owner changed a switch, the dentist's plan changed): read again and decide again.
+            autoTries++;
+            facts = await loadAutoFacts(db, factsQuery);
+            continue;
+          }
+          throw fieldError(fields.kind === 'pack' ? 'packCode' : 'planCode', fields.kind === 'pack' ? 'pack_not_found' : 'plan_not_found');
+        }
         throw err;
       }
     }
@@ -544,6 +638,18 @@ export async function createPaymentRequest(deps: BillingDeps, user: UserRow, fie
       if (winner) return { request: toPaymentRequestDto((await loadRequestJoin(db, winner))!), created: false };
     }
     throw err;
+  }
+
+  const auto = approvedAutomatically as AutoApproved | null;
+  if (auto) {
+    // Approved by the system in the same batch: the phone notice rode in it; the live nudge and the mail follow now that the data is safe.
+    emitProbe(auto.raw[auto.raw.length - 1]);
+    emitNudge(user.id, 'licence');
+    const join = (await loadRequestJoin(db, requestId))!;
+    const { mailExtra } = auto.built;
+    const balance = mailExtra.topup ? await getWalletBalance(db, user.id) : 0;
+    await sendUserEmail(deps, join.user.email, userApprovedEmail({ ...emailInfo(join), ...mailExtra, topup: mailExtra.topup ? { ...mailExtra.topup, balance } : null }));
+    return { request: toPaymentRequestDto(join), created: true };
   }
 
   if (config.ADMIN_EMAIL) {
@@ -611,7 +717,7 @@ async function loadPendingRequest(db: Db, requestId: string): Promise<RequestRow
 const stillPending = (db: Db, requestId: string) =>
   guardExists(db, sql`select 1 from ${paymentRequests} where ${paymentRequests.id} = ${requestId} and ${paymentRequests.status} = 'pending'`);
 
-function emailInfo(join: RequestJoin): RequestEmailInfo {
+export function emailInfo(join: RequestJoin): RequestEmailInfo {
   const name = requestName(join);
   return {
     referenceCode: join.r.referenceCode,
@@ -623,8 +729,249 @@ function emailInfo(join: RequestJoin): RequestEmailInfo {
   };
 }
 
-async function sendUserEmail(deps: BillingDeps, to: string, body: { subject: string; text: string; html: string }): Promise<void> {
+export async function sendUserEmail(deps: BillingDeps, to: string, body: { subject: string; text: string; html: string }): Promise<void> {
   await deps.mailer.send({ to, ...body }).catch((err) => console.error('Could not email the dentist about a payment decision', err));
+}
+
+/** What the approval's mail needs beyond the request itself (a plan's dates, a pack's cases, a top-up's credit). */
+type MailExtra = {
+  startsAt: string | null;
+  endsAt: string | null;
+  extraDays: number;
+  scheduled: boolean;
+  renewedEarly?: boolean;
+  monthlyCases?: number | null;
+  poolCases?: number | null;
+  replacedPool?: boolean;
+  startsWhenUsedUp?: boolean;
+  cases: number | null;
+  topup: { amount: number; bonus: number } | null;
+};
+
+export interface ApprovalOptions {
+  /** The audit action: `payment_request.approve` for a person, `payment.auto_approved` for the system. */
+  auditAction: string;
+  meta: Record<string, unknown>;
+  /** Extra columns written together with `status = 'approved'` (an automatic approval sets its undo window here). */
+  extraSet?: Partial<typeof paymentRequests.$inferInsert>;
+}
+
+export interface BuiltApproval {
+  /** Starts with the guard "the request is still pending", ends with the notification to the dentist. The request row must exist (or be inserted just before these in the same batch). */
+  items: BatchItem<'sqlite'>[];
+  /** The moment the approval is stamped with (can be later than asked: a plan payment starts after the newest subscription). */
+  at: number;
+  mailExtra: MailExtra;
+  appliedOutcome: PaymentPreview | null;
+}
+
+/**
+ * The statements of an approval for ONE request (the money rules, status, audit row, notification), read from the dentist's data at `atStart`.
+ * Used by the console approve (`approveRequest`: the request already exists) and by an automatic approval (`createPaymentRequest`: the same statements run
+ * right after the insert, in the same batch). Reads outside the batch; the guards at its start make the caller start again when anything moved.
+ */
+async function buildApproval(db: Db, ctx: AuditCtx, req: RequestRow, atStart: number, opts: ApprovalOptions): Promise<BuiltApproval> {
+  let at = atStart;
+  const items: BatchItem<'sqlite'>[] = [stillPending(db, req.id)];
+  const applied: Record<string, unknown> = {};
+  let notice: Record<string, unknown>;
+  let mailExtra: MailExtra;
+  // What really happened (plan payments): can differ from the preview the dentist saw if their cases were used up in between.
+  let appliedOutcome: PaymentPreview | null = null;
+  let topupBonus: number | null = null;
+
+  if (req.kind === 'topup') {
+    // The bonus is the one the tiers give NOW (not when the dentist asked); the guards make the batch start again if the
+    // owner saves new credit settings between our read and the write.
+    items.push(...(await groupGuards(db, 'credits')));
+    const credits = await getCreditsSettings(db);
+    const amount = req.topupAmount ?? req.amount;
+    const credit = topupCredit(amount, credits.tiers);
+    topupBonus = credit.bonus;
+    items.push(db.insert(walletLedger).values({ userId: req.userId, kind: 'topup', amount, paymentRequestId: req.id, createdAt: new Date(at) }));
+    if (credit.bonus > 0) {
+      items.push(db.insert(walletLedger).values({ userId: req.userId, kind: 'bonus', amount: credit.bonus, paymentRequestId: req.id, createdAt: new Date(at) }));
+    }
+    items.push(syncBalanceStmt(db, req.userId));
+    Object.assign(applied, { topupAmount: amount, bonus: credit.bonus, credited: credit.total });
+    notice = { requestId: req.id, referenceCode: req.referenceCode, kind: 'topup', name: TOPUP_NAME, amount: req.amount, bonus: credit.bonus, credited: credit.total };
+    mailExtra = { startsAt: null, endsAt: null, extraDays: 0, scheduled: false, cases: null, topup: { amount, bonus: credit.bonus } };
+  } else if (req.kind === 'pack') {
+    const [pack] = await db.select().from(packs).where(eq(packs.id, req.packId!)).limit(1);
+    if (!pack) throw new ApiError(409, 'pack_missing', 'The pack no longer exists.');
+    items.push(db.insert(bonusCredits).values({ userId: req.userId, cases: pack.cases, source: `pack:${req.id}`, createdAt: new Date(at) }));
+    Object.assign(applied, { cases: pack.cases });
+    notice = { requestId: req.id, referenceCode: req.referenceCode, kind: 'pack', name: { en: pack.nameEn, ar: pack.nameAr }, cases: pack.cases, amount: req.amount };
+    mailExtra = { startsAt: null, endsAt: null, extraDays: 0, scheduled: false, cases: pack.cases, topup: null };
+  } else {
+    const [plan] = await db.select().from(plans).where(eq(plans.id, req.planId!)).limit(1);
+    if (!plan) throw new ApiError(409, 'plan_missing', 'The plan no longer exists.');
+    const billing = req.billing as BillingCycle;
+    // The fingerprint of the dentist's subscriptions is read FIRST, then the subscriptions: a change that lands between our reads (another request
+    // started the waiting renewal, the owner moved or cancelled one) is caught by the guard below instead of being read as if it had always been so.
+    const snapshot = await settleAndFingerprint(db, req.userId, at);
+    const seen = snapshot.seen;
+    at = snapshot.at;
+    const found = await planOutcomeFor(db, req.userId, plan, billing, at, { settled: true });
+    const { current, queued, outcome, allowance, canRunOut } = found;
+    items.push(guard(db, sql`${subscriptionsFingerprintSql(req.userId)} = ${seen}`));
+    // A YEARLY payment on a limited plan becomes a pool: the one promised when the dentist asked (the saved preview), or - for a request made before
+    // pools existed - worked out from the plan now. Either way it is written once and never edited. The decision to give a pool at all depends on the
+    // plan row we read (limited or unlimited), so the batch starts again if the owner edits the plan between our read and the write.
+    const poolCases = poolFor(plan, billing, storedPoolOf(req.preview));
+    if (billing === 'yearly') {
+      items.push(guardExists(db, sql`select 1 from ${plans} where ${plans.id} = ${plan.id} and ${plans.updatedAt} = ${plan.updatedAt.getTime()}`));
+    }
+    if (current && allowance) {
+      // The early-renewal decision ("are the plan's cases used up?") rests on two more facts that are not in the subscriptions:
+      // the limit of the current allowance and the cases charged inside the current window. If the owner edits the limit, or a case is
+      // charged so that the answer would change, between our read and this write, the batch is rolled back and we decide again.
+      if (allowance.pooled) {
+        // A pool is its own subscription's number (never edited); only the plan turning unlimited would change the window.
+        items.push(
+          guardExists(
+            db,
+            sql`select 1 from ${subscriptions} s join ${plans} p on p.id = s.plan_id where s.id = ${current.sub.id} and s.pool_cases is ${allowance.limit} and p.cases_per_month is not null`,
+          ),
+        );
+      } else {
+        items.push(guard(db, sql`(select ${plans.casesPerMonth} from ${plans} where ${plans.id} = ${current.plan.id}) is ${allowance.limit}`));
+      }
+      if (outcome.isUpgrade && allowance.pooled) {
+        // Leaving a yearly pool: the old year is worth the smaller of the time left and the cases left (`extraDaysFor`), so the credit rests on the EXACT number of
+        // cases used in the pool. A case charged between our read and this write must make the batch start again, or the credit would be for a case that is gone.
+        items.push(
+          guard(
+            db,
+            sql`(select count(*) from ${quotaLedger} where ${quotaLedger.userId} = ${req.userId} and ${quotaLedger.source} = 'plan' and ${quotaLedger.countedAt} >= ${allowance.periodStart} and ${quotaLedger.countedAt} < ${allowance.periodEnd}) = ${allowance.used}`,
+          ),
+        );
+      } else if (allowance.limit !== null && (current.sub.billing === 'monthly' || allowance.pooled) && !outcome.isUpgrade) {
+        // The raw fact "all of the allowance is used" must not flip between our read and the write. (It is NOT the same as the early-renewal
+        // decision `currentUsedUp`: a subscription with a long tail of extra days has all its cases used but is still queued.)
+        items.push(
+          guard(
+            db,
+            sql`((select count(*) from ${quotaLedger} where ${quotaLedger.userId} = ${req.userId} and ${quotaLedger.source} = 'plan' and ${quotaLedger.countedAt} >= ${allowance.periodStart} and ${quotaLedger.countedAt} < ${allowance.periodEnd}) >= ${allowance.limit}) = ${allowance.used >= allowance.limit ? 1 : 0}`,
+          ),
+        );
+      }
+    }
+
+    // A subscription that starts now (nothing was running, an upgrade, an early renewal) starts after every plan case counted so far.
+    if (outcome.startsAt === at) items.push(planCasesStartedBefore(db, req.userId, at));
+    if ((outcome.isUpgrade || outcome.renewedEarly) && current) {
+      // An upgrade ends the old plan now ('upgraded'); so does an early renewal ('renewed_early'): its cases are all used, so the new
+      // period starts now. Nothing from the old period is carried over (an upgrade is the only case that converts leftover days).
+      items.push(
+        db
+          .update(subscriptions)
+          .set({ status: 'cancelled', endsAt: new Date(at), endedReason: outcome.isUpgrade ? 'upgraded' : 'renewed_early', updatedAt: new Date(at) })
+          .where(eq(subscriptions.id, current.sub.id)),
+      );
+      // Renewals that were waiting behind the old plan keep their length but now wait behind the new one.
+      let cursor = outcome.endsAt;
+      for (const q of queued) {
+        const length = q.sub.endsAt.getTime() - q.sub.startsAt.getTime();
+        items.push(
+          db
+            .update(subscriptions)
+            .set({ startsAt: new Date(cursor), endsAt: new Date(cursor + length), updatedAt: new Date(at) })
+            .where(eq(subscriptions.id, q.sub.id)),
+        );
+        cursor += length;
+      }
+    }
+
+    const subscriptionId = crypto.randomUUID();
+    items.push(
+      db.insert(subscriptions).values({
+        id: subscriptionId,
+        userId: req.userId,
+        planId: plan.id,
+        billing,
+        status: outcome.scheduled ? 'scheduled' : 'active',
+        source: 'payment',
+        startsAt: new Date(outcome.startsAt),
+        endsAt: new Date(outcome.endsAt),
+        pricePaid: req.amount,
+        extraDays: outcome.extraDays,
+        poolCases,
+        sourceRequestId: req.id,
+        createdAt: new Date(at),
+        updatedAt: new Date(at),
+      }),
+    );
+
+    Object.assign(applied, {
+      subscriptionId,
+      isUpgrade: outcome.isUpgrade,
+      extraDays: outcome.extraDays,
+      startsAt: iso(outcome.startsAt),
+      endsAt: iso(outcome.endsAt),
+      scheduled: outcome.scheduled,
+      renewedEarly: outcome.renewedEarly,
+      poolCases,
+      replacedSubscriptionId: (outcome.isUpgrade || outcome.renewedEarly) && current ? current.sub.id : null,
+    });
+    notice = {
+      requestId: req.id,
+      referenceCode: req.referenceCode,
+      kind: 'plan',
+      name: { en: plan.nameEn, ar: plan.nameAr },
+      planCode: plan.code,
+      billing,
+      amount: req.amount,
+      startsAt: iso(outcome.startsAt),
+      endsAt: iso(outcome.endsAt),
+      extraDays: outcome.extraDays,
+      scheduled: outcome.scheduled,
+      renewedEarly: outcome.renewedEarly,
+      monthlyCases: plan.casesPerMonth,
+      // The whole year's cases when this is a yearly pool ("Your new year started with 180 cases"); null otherwise.
+      poolCases,
+      // A paid renewal that waits also starts as soon as the current plan's cases run out (the same definition the server starts it by).
+      startsWhenUsedUp: outcome.scheduled && canRunOut,
+    };
+    mailExtra = {
+      startsAt: iso(outcome.startsAt),
+      endsAt: iso(outcome.endsAt),
+      extraDays: outcome.extraDays,
+      scheduled: outcome.scheduled,
+      renewedEarly: outcome.renewedEarly,
+      monthlyCases: plan.casesPerMonth,
+      poolCases,
+      // The old subscription was a yearly pool: its cases were what ran out.
+      replacedPool: outcome.renewedEarly && !!allowance?.pooled,
+      // A paid renewal that is waiting also starts as soon as the current plan's cases run out (not only on the date).
+      // (the same definition the server uses to start it: a monthly plan or a pool that can run out; NOT a plan with a long tail of extra days still to come)
+      startsWhenUsedUp: outcome.scheduled && canRunOut,
+      cases: null,
+      topup: null,
+    };
+    appliedOutcome = planPreview(plan, billing, found, poolCases);
+  }
+
+  // "Invite a colleague": when the owner pays the reward on the first payment, the invitee's FIRST approved payment pays it (a no-op in every other case).
+  items.push(...(await referralRewardOnPaymentStmts(db, { id: req.id, userId: req.userId }, at)));
+  items.push(
+    db
+      .update(paymentRequests)
+      .set({ status: 'approved', decidedBy: ctx.actorId, decidedAt: new Date(at), updatedAt: new Date(at), ...(topupBonus !== null ? { topupBonus } : {}), ...(opts.extraSet ?? {}) })
+      .where(and(eq(paymentRequests.id, req.id), eq(paymentRequests.status, 'pending'))),
+    auditStmt(
+      db,
+      { ...ctx, now: at },
+      opts.auditAction,
+      { type: 'payment_request', id: req.id },
+      { status: 'pending' },
+      { status: 'approved' },
+      { userId: req.userId, kind: req.kind, amount: req.amount, referenceCode: req.referenceCode, ...applied, ...opts.meta },
+    ),
+    notificationStmt(db, req.userId, 'payment_approved', notice, at),
+  );
+
+  return { items, at, mailExtra, appliedOutcome };
 }
 
 /**
@@ -657,218 +1004,9 @@ export async function approveRequest(deps: BillingDeps, ctx: AuditCtx, requestId
 
   const decided = await optimistic<Decided>(async () => {
     // One moment per attempt, later than the attempt before it (see `retryClock`); a plan payment raises it to the start of the newest subscription already running.
-    let at = time.next();
     const req = await loadPendingRequest(db, requestId);
-    const items: BatchItem<'sqlite'>[] = [stillPending(db, req.id)];
-    const applied: Record<string, unknown> = {};
-    let notice: Record<string, unknown>;
-    let mailExtra: {
-      startsAt: string | null;
-      endsAt: string | null;
-      extraDays: number;
-      scheduled: boolean;
-      renewedEarly?: boolean;
-      monthlyCases?: number | null;
-      poolCases?: number | null;
-      replacedPool?: boolean;
-      startsWhenUsedUp?: boolean;
-      cases: number | null;
-      topup: { amount: number; bonus: number } | null;
-    };
-    // What really happened (plan payments): can differ from the preview the dentist saw if their cases were used up in between.
-    let appliedOutcome: PaymentPreview | null = null;
-    let topupBonus: number | null = null;
-
-    if (req.kind === 'topup') {
-      // The bonus is the one the tiers give NOW (not when the dentist asked); the guards make the batch start again if the
-      // owner saves new credit settings between our read and the write.
-      items.push(...(await groupGuards(db, 'credits')));
-      const credits = await getCreditsSettings(db);
-      const amount = req.topupAmount ?? req.amount;
-      const credit = topupCredit(amount, credits.tiers);
-      topupBonus = credit.bonus;
-      items.push(db.insert(walletLedger).values({ userId: req.userId, kind: 'topup', amount, paymentRequestId: req.id, createdAt: new Date(at) }));
-      if (credit.bonus > 0) {
-        items.push(db.insert(walletLedger).values({ userId: req.userId, kind: 'bonus', amount: credit.bonus, paymentRequestId: req.id, createdAt: new Date(at) }));
-      }
-      items.push(syncBalanceStmt(db, req.userId));
-      Object.assign(applied, { topupAmount: amount, bonus: credit.bonus, credited: credit.total });
-      notice = { requestId: req.id, referenceCode: req.referenceCode, kind: 'topup', name: TOPUP_NAME, amount: req.amount, bonus: credit.bonus, credited: credit.total };
-      mailExtra = { startsAt: null, endsAt: null, extraDays: 0, scheduled: false, cases: null, topup: { amount, bonus: credit.bonus } };
-    } else if (req.kind === 'pack') {
-      const [pack] = await db.select().from(packs).where(eq(packs.id, req.packId!)).limit(1);
-      if (!pack) throw new ApiError(409, 'pack_missing', 'The pack no longer exists.');
-      items.push(db.insert(bonusCredits).values({ userId: req.userId, cases: pack.cases, source: `pack:${req.id}`, createdAt: new Date(at) }));
-      Object.assign(applied, { cases: pack.cases });
-      notice = { requestId: req.id, referenceCode: req.referenceCode, kind: 'pack', name: { en: pack.nameEn, ar: pack.nameAr }, cases: pack.cases, amount: req.amount };
-      mailExtra = { startsAt: null, endsAt: null, extraDays: 0, scheduled: false, cases: pack.cases, topup: null };
-    } else {
-      const [plan] = await db.select().from(plans).where(eq(plans.id, req.planId!)).limit(1);
-      if (!plan) throw new ApiError(409, 'plan_missing', 'The plan no longer exists.');
-      const billing = req.billing as BillingCycle;
-      // The fingerprint of the dentist's subscriptions is read FIRST, then the subscriptions: a change that lands between our reads (another request
-      // started the waiting renewal, the owner moved or cancelled one) is caught by the guard below instead of being read as if it had always been so.
-      const snapshot = await settleAndFingerprint(db, req.userId, at);
-      const seen = snapshot.seen;
-      at = snapshot.at;
-      const found = await planOutcomeFor(db, req.userId, plan, billing, at, { settled: true });
-      const { current, queued, outcome, allowance, canRunOut } = found;
-      items.push(guard(db, sql`${subscriptionsFingerprintSql(req.userId)} = ${seen}`));
-      // A YEARLY payment on a limited plan becomes a pool: the one promised when the dentist asked (the saved preview), or - for a request made before
-      // pools existed - worked out from the plan now. Either way it is written once and never edited. The decision to give a pool at all depends on the
-      // plan row we read (limited or unlimited), so the batch starts again if the owner edits the plan between our read and the write.
-      const poolCases = poolFor(plan, billing, storedPoolOf(req.preview));
-      if (billing === 'yearly') {
-        items.push(guardExists(db, sql`select 1 from ${plans} where ${plans.id} = ${plan.id} and ${plans.updatedAt} = ${plan.updatedAt.getTime()}`));
-      }
-      if (current && allowance) {
-        // The early-renewal decision ("are the plan's cases used up?") rests on two more facts that are not in the subscriptions:
-        // the limit of the current allowance and the cases charged inside the current window. If the owner edits the limit, or a case is
-        // charged so that the answer would change, between our read and this write, the batch is rolled back and we decide again.
-        if (allowance.pooled) {
-          // A pool is its own subscription's number (never edited); only the plan turning unlimited would change the window.
-          items.push(
-            guardExists(
-              db,
-              sql`select 1 from ${subscriptions} s join ${plans} p on p.id = s.plan_id where s.id = ${current.sub.id} and s.pool_cases is ${allowance.limit} and p.cases_per_month is not null`,
-            ),
-          );
-        } else {
-          items.push(guard(db, sql`(select ${plans.casesPerMonth} from ${plans} where ${plans.id} = ${current.plan.id}) is ${allowance.limit}`));
-        }
-        if (outcome.isUpgrade && allowance.pooled) {
-          // Leaving a yearly pool: the old year is worth the smaller of the time left and the cases left (`extraDaysFor`), so the credit rests on the EXACT number of
-          // cases used in the pool. A case charged between our read and this write must make the batch start again, or the credit would be for a case that is gone.
-          items.push(
-            guard(
-              db,
-              sql`(select count(*) from ${quotaLedger} where ${quotaLedger.userId} = ${req.userId} and ${quotaLedger.source} = 'plan' and ${quotaLedger.countedAt} >= ${allowance.periodStart} and ${quotaLedger.countedAt} < ${allowance.periodEnd}) = ${allowance.used}`,
-            ),
-          );
-        } else if (allowance.limit !== null && (current.sub.billing === 'monthly' || allowance.pooled) && !outcome.isUpgrade) {
-          // The raw fact "all of the allowance is used" must not flip between our read and the write. (It is NOT the same as the early-renewal
-          // decision `currentUsedUp`: a subscription with a long tail of extra days has all its cases used but is still queued.)
-          items.push(
-            guard(
-              db,
-              sql`((select count(*) from ${quotaLedger} where ${quotaLedger.userId} = ${req.userId} and ${quotaLedger.source} = 'plan' and ${quotaLedger.countedAt} >= ${allowance.periodStart} and ${quotaLedger.countedAt} < ${allowance.periodEnd}) >= ${allowance.limit}) = ${allowance.used >= allowance.limit ? 1 : 0}`,
-            ),
-          );
-        }
-      }
-
-      // A subscription that starts now (nothing was running, an upgrade, an early renewal) starts after every plan case counted so far.
-      if (outcome.startsAt === at) items.push(planCasesStartedBefore(db, req.userId, at));
-      if ((outcome.isUpgrade || outcome.renewedEarly) && current) {
-        // An upgrade ends the old plan now ('upgraded'); so does an early renewal ('renewed_early'): its cases are all used, so the new
-        // period starts now. Nothing from the old period is carried over (an upgrade is the only case that converts leftover days).
-        items.push(
-          db
-            .update(subscriptions)
-            .set({ status: 'cancelled', endsAt: new Date(at), endedReason: outcome.isUpgrade ? 'upgraded' : 'renewed_early', updatedAt: new Date(at) })
-            .where(eq(subscriptions.id, current.sub.id)),
-        );
-        // Renewals that were waiting behind the old plan keep their length but now wait behind the new one.
-        let cursor = outcome.endsAt;
-        for (const q of queued) {
-          const length = q.sub.endsAt.getTime() - q.sub.startsAt.getTime();
-          items.push(
-            db
-              .update(subscriptions)
-              .set({ startsAt: new Date(cursor), endsAt: new Date(cursor + length), updatedAt: new Date(at) })
-              .where(eq(subscriptions.id, q.sub.id)),
-          );
-          cursor += length;
-        }
-      }
-
-      const subscriptionId = crypto.randomUUID();
-      items.push(
-        db.insert(subscriptions).values({
-          id: subscriptionId,
-          userId: req.userId,
-          planId: plan.id,
-          billing,
-          status: outcome.scheduled ? 'scheduled' : 'active',
-          source: 'payment',
-          startsAt: new Date(outcome.startsAt),
-          endsAt: new Date(outcome.endsAt),
-          pricePaid: req.amount,
-          extraDays: outcome.extraDays,
-          poolCases,
-          sourceRequestId: req.id,
-          createdAt: new Date(at),
-          updatedAt: new Date(at),
-        }),
-      );
-
-      Object.assign(applied, {
-        subscriptionId,
-        isUpgrade: outcome.isUpgrade,
-        extraDays: outcome.extraDays,
-        startsAt: iso(outcome.startsAt),
-        endsAt: iso(outcome.endsAt),
-        scheduled: outcome.scheduled,
-        renewedEarly: outcome.renewedEarly,
-        poolCases,
-        replacedSubscriptionId: (outcome.isUpgrade || outcome.renewedEarly) && current ? current.sub.id : null,
-      });
-      notice = {
-        requestId: req.id,
-        referenceCode: req.referenceCode,
-        kind: 'plan',
-        name: { en: plan.nameEn, ar: plan.nameAr },
-        planCode: plan.code,
-        billing,
-        amount: req.amount,
-        startsAt: iso(outcome.startsAt),
-        endsAt: iso(outcome.endsAt),
-        extraDays: outcome.extraDays,
-        scheduled: outcome.scheduled,
-        renewedEarly: outcome.renewedEarly,
-        monthlyCases: plan.casesPerMonth,
-        // The whole year's cases when this is a yearly pool ("Your new year started with 180 cases"); null otherwise.
-        poolCases,
-        // A paid renewal that waits also starts as soon as the current plan's cases run out (the same definition the server starts it by).
-        startsWhenUsedUp: outcome.scheduled && canRunOut,
-      };
-      mailExtra = {
-        startsAt: iso(outcome.startsAt),
-        endsAt: iso(outcome.endsAt),
-        extraDays: outcome.extraDays,
-        scheduled: outcome.scheduled,
-        renewedEarly: outcome.renewedEarly,
-        monthlyCases: plan.casesPerMonth,
-        poolCases,
-        // The old subscription was a yearly pool: its cases were what ran out.
-        replacedPool: outcome.renewedEarly && !!allowance?.pooled,
-        // A paid renewal that is waiting also starts as soon as the current plan's cases run out (not only on the date).
-        // (the same definition the server uses to start it: a monthly plan or a pool that can run out; NOT a plan with a long tail of extra days still to come)
-        startsWhenUsedUp: outcome.scheduled && canRunOut,
-        cases: null,
-        topup: null,
-      };
-      appliedOutcome = planPreview(plan, billing, found, poolCases);
-    }
-
-    // "Invite a colleague": when the owner pays the reward on the first payment, the invitee's FIRST approved payment pays it (a no-op in every other case).
-    items.push(...(await referralRewardOnPaymentStmts(db, { id: req.id, userId: req.userId }, at)));
-    items.push(
-      db
-        .update(paymentRequests)
-        .set({ status: 'approved', decidedBy: ctx.actorId, decidedAt: new Date(at), updatedAt: new Date(at), ...(topupBonus !== null ? { topupBonus } : {}) })
-        .where(and(eq(paymentRequests.id, req.id), eq(paymentRequests.status, 'pending'))),
-      auditStmt(
-        db,
-        { ...ctx, now: at },
-        'payment_request.approve',
-        { type: 'payment_request', id: req.id },
-        { status: 'pending' },
-        { status: 'approved' },
-        { userId: req.userId, kind: req.kind, amount: req.amount, referenceCode: req.referenceCode, ...applied, ...meta },
-      ),
-      notificationStmt(db, req.userId, 'payment_approved', notice, at),
-    );
+    const built = await buildApproval(db, ctx, req, time.next(), { auditAction: 'payment_request.approve', meta });
+    const { items, at, mailExtra, appliedOutcome } = built;
 
     // The phone notices of this approval ride in the same batch (`approved` for the dentist, the invite reward for the invitee and the inviter): see pushNotify.ts.
     const buzz = noticePushStmt(db, { now: at, types: ['payment_approved', 'referral_reward'], recipientIn: sql`select ${req.userId} union select referred_by from users where id = ${req.userId}` });

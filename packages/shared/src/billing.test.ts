@@ -69,6 +69,35 @@ describe('paymentRequestFieldsSchema', () => {
     expect(paymentRequestFieldsSchema.safeParse({ ...PLAN, clientRequestId: PLAN.clientRequestId.toUpperCase() }).success).toBe(true);
   });
 
+  describe('the read of a payment screenshot (recharge without typing)', () => {
+    const { transactionRef: _typed, ...NO_REF } = PLAN;
+    const READ = { app: 'instapay', amount: 30000, ref: 'REF123456', receiver: 'casecapture@instapay', paidAt: 1_790_000_000_000, confidence: 0.9, imageHash: 'a'.repeat(64) };
+
+    it('lets the id be left out when the picture gave one, and keeps it typed when both are there', () => {
+      const r = paymentRequestFieldsSchema.safeParse({ ...NO_REF, read: JSON.stringify(READ) });
+      expect(r.success).toBe(true);
+      if (r.success) {
+        expect(r.data.transactionRef).toBeUndefined();
+        expect(r.data.read).toEqual(READ);
+      }
+      const both = paymentRequestFieldsSchema.safeParse({ ...PLAN, read: JSON.stringify(READ) });
+      expect(both.success && both.data.transactionRef).toBe('TX-123 abc');
+    });
+
+    it('still needs the id when there is no read, or the read has none', () => {
+      expect(codes(paymentRequestFieldsSchema.safeParse(NO_REF))).toContain('transaction_ref_invalid');
+      expect(codes(paymentRequestFieldsSchema.safeParse({ ...NO_REF, read: JSON.stringify({ amount: 100 }) }))).toContain('transaction_ref_invalid');
+    });
+
+    it('refuses a read that is not JSON or breaks the contract, and drops keys it does not know', () => {
+      expect(paymentRequestFieldsSchema.safeParse({ ...NO_REF, read: '{nope' }).success).toBe(false);
+      expect(paymentRequestFieldsSchema.safeParse({ ...NO_REF, read: JSON.stringify({ ...READ, amount: -1 }) }).success).toBe(false);
+      expect(paymentRequestFieldsSchema.safeParse({ ...NO_REF, read: JSON.stringify({ ...READ, imageHash: 'xyz' }) }).success).toBe(false);
+      const r = paymentRequestFieldsSchema.safeParse({ ...NO_REF, read: JSON.stringify({ ...READ, rawText: 'secret' }) });
+      expect(r.success && r.data.read).toEqual(READ);
+    });
+  });
+
   it('requires a plan code for plan requests and a pack code for pack requests', () => {
     expect(paymentRequestFieldsSchema.safeParse({ ...PLAN, planCode: undefined }).success).toBe(false);
     expect(paymentRequestFieldsSchema.safeParse({ kind: 'pack', method: 'instapay', senderPhone: '01012345678', transactionRef: 'a', clientRequestId: PLAN.clientRequestId }).success).toBe(false);
