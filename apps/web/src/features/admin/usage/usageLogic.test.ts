@@ -49,7 +49,7 @@ describe('the CSV file', () => {
     });
     const lines = csv.slice(1).trim().split('\r\n');
     expect(lines).toHaveLength(3);
-    expect(lines[1]).toBe('Dr Ahmed Samir,ORTHODONTICS,cairo,2000000,20000000,0.31,2.8247,2026-10-12');
+    expect(lines[1]).toBe('Dr Ahmed Samir,ORTHO,cairo,2000000,20000000,0.31,2.8247,2026-10-12');
   });
 
   it('names an account that no longer exists', () => {

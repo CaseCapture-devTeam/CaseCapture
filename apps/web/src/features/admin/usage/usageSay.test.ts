@@ -81,7 +81,7 @@ describe('what the numbers say', () => {
     };
     it('without a history: under half is fine (keep, no button), from half it is a fix with a Settings button', () => {
       expect(find(conclude(input()), 'files-share')).toMatchObject({ tone: 'keep', action: { kind: 'none' }, params: { percent: 20 } });
-      const half = find(conclude(input({ summary: withBytes(4_960_000_000) })), 'files-share')!; // 4.96 + 0.2 (the others) = 5.16 GB
+      const half = find(conclude(input({ summary: withBytes(4_960_000_000) })), 'files-watch')!; // 4.96 + 0.2 (the others) = 5.16 GB
       expect(half).toMatchObject({ tone: 'fix' });
       expect(half.action).toMatchObject({ kind: 'link', to: '/admin/settings' });
     });

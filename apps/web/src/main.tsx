@@ -81,6 +81,7 @@ const AdminSupport = lazy(() => import('./features/admin/pages/Support'));
 const AdminSettings = lazy(() => import('./features/admin/pages/Settings'));
 const AdminTeam = lazy(() => import('./features/admin/pages/Team'));
 const AdminAudit = lazy(() => import('./features/admin/pages/Audit'));
+const AdminUsage = lazy(() => import('./features/admin/pages/Usage'));
 const AdminInsights = lazy(() => import('./features/admin/pages/Insights'));
 const AdminMessaging = lazy(() => import('./features/admin/pages/Messaging'));
 const ContentLayout = lazy(() => import('./features/admin/content/ContentLayout'));
@@ -245,6 +246,7 @@ function routes(): RouteObject[] {
           { path: 'settings/:group?', element: page(<AdminSettings />) },
           { path: 'team', element: page(<AdminTeam />) },
           { path: 'audit', element: page(<AdminAudit />) },
+          { path: 'usage', element: page(<AdminUsage />) },
           { path: 'insights', element: page(<AdminInsights />) },
           { path: 'messaging', element: page(<AdminMessaging />) },
           { path: '*', element: <Navigate to="/admin" replace /> },

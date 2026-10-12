@@ -18,6 +18,9 @@ export function formatEur(value: number, lang: string): string {
 
 export const formatMoney = (value: number, currency: 'USD' | 'EUR', lang: string): string => (currency === 'EUR' ? formatEur(value, lang) : formatUsd(value, lang));
 
+/** A price as the list holds it: "$0.30", "$5.00", "$0.001" (two decimals at least, four at most). */
+export const formatUsdPrice = (value: number, lang: string): string => new Intl.NumberFormat(locale(lang), { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(value);
+
 /** A price per unit as typed in the price list: no trailing zeros, up to 4 decimals ("0.001", "5", "0.3"). */
 export const formatPrice = (value: number, lang: string): string => new Intl.NumberFormat(locale(lang), { maximumFractionDigits: 4 }).format(value);
 

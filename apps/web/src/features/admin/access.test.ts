@@ -38,6 +38,13 @@ describe('console menu by permission', () => {
     expect(list).not.toContain('team');
   });
 
+  it('Usage & hosting is for the owner only: nobody else sees it in the menu, whatever else they may do', () => {
+    expect(ids(DEFAULT_ROLE_PERMISSIONS.owner)).toContain('usage');
+    for (const role of ['manager', 'payments', 'support', 'content', 'marketing', 'viewer'] as const) expect(ids(DEFAULT_ROLE_PERMISSIONS[role]), role).not.toContain('usage');
+    expect(ids(PERMISSIONS.filter((p) => p !== 'team.manage'))).not.toContain('usage');
+    expect(NAV_ITEMS.find((i) => i.id === 'usage')).toMatchObject({ to: '/admin/usage', permission: 'team.manage', group: 'admin' });
+  });
+
   it('empty groups disappear and someone with no permissions sees nothing', () => {
     expect(visibleNav([])).toEqual([]);
     expect(visibleNav(['content.edit']).map((g) => g.group)).toEqual(['product']);

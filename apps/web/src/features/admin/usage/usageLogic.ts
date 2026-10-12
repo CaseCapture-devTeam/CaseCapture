@@ -1,4 +1,4 @@
-import { usageStorageTotal, type HostingPrices, type UsageDentistRow } from '@casecapture/shared';
+import { usageStorageTotal, type HostingPrices, type UsageDentistDetail, type UsageDentistRow } from '@casecapture/shared';
 import { dentistMonthlyCost } from './usageCost';
 import { USAGE_THRESHOLDS } from './usageThresholds';
 
@@ -152,3 +152,65 @@ export function draftToPrices(draft: Record<string, string>, today: string): Dra
   if (Object.keys(invalid).length > 0) return { prices: null, invalid };
   return { prices: { checkedAt: today, cloudflare: out.cloudflare, server: out.server, managed: out.managed } as unknown as HostingPrices, invalid };
 }
+
+/* ---------------------------------------------------------------- one dentist's details */
+
+export type DetailPoint = { date: string } & Record<string, number | string>;
+
+export interface DetailSeries {
+  /** The kinds of work that get their own line, biggest first. */
+  features: string[];
+  /** Everything smaller, grouped as one line (false when nothing is left over). */
+  hasOther: boolean;
+  /** One point for every day from the first day with a request to the end of the period (a quiet day is a zero, not a gap). */
+  points: DetailPoint[];
+  total: number;
+}
+
+const DAY_MS = 86_400_000;
+const addDay = (day: string): string => new Date(Date.parse(`${day}T00:00:00Z`) + DAY_MS).toISOString().slice(0, 10);
+
+/** The per-day requests of one dentist: the `top` biggest kinds of work as lines and the rest as "other". */
+export function detailSeries(detail: UsageDentistDetail, top = 3): DetailSeries {
+  const perFeature = new Map<string, number>();
+  for (const r of detail.rows) perFeature.set(r.feature, (perFeature.get(r.feature) ?? 0) + r.counters.requests);
+  const ranked = [...perFeature.entries()].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const features = ranked.slice(0, top).map(([f]) => f);
+  const hasOther = ranked.length > top;
+  const total = ranked.reduce((sum, [, n]) => sum + n, 0);
+  if (detail.rows.length === 0) return { features, hasOther, points: [], total };
+
+  const byDay = new Map<string, Map<string, number>>();
+  for (const r of detail.rows) {
+    const day = byDay.get(r.day) ?? new Map<string, number>();
+    day.set(r.feature, (day.get(r.feature) ?? 0) + r.counters.requests);
+    byDay.set(r.day, day);
+  }
+  const first = [...byDay.keys()].sort()[0]!;
+  const points: DetailPoint[] = [];
+  for (let day = first, guard = 0; day <= detail.period.to && guard < 400; day = addDay(day), guard++) {
+    const counts = byDay.get(day);
+    const point: DetailPoint = { date: day };
+    let other = 0;
+    for (const [f, n] of counts ?? []) if (!features.includes(f)) other += n;
+    for (const f of features) point[f] = counts?.get(f) ?? 0;
+    if (hasOther) point.other = other;
+    points.push(point);
+  }
+  return { features, hasOther, points, total };
+}
+
+/** What one dentist held on each day the daily count looked, in whole MB (the chart's axis is whole numbers). */
+export function storagePoints(detail: UsageDentistDetail): DetailPoint[] {
+  return [...detail.storageHistory]
+    .sort((a, b) => a.day.localeCompare(b.day))
+    .map((s) => ({ date: s.day, mb: Math.round(usageStorageTotal(s.storage) / 1_000_000) }));
+}
+
+/* ---------------------------------------------------------------- the range switch */
+
+export const USAGE_RANGES = [7, 30, 90] as const;
+export type UsageRange = (typeof USAGE_RANGES)[number];
+
+/** The range from the address bar (`?range=90`), or 30 when it is missing or not one of the three. */
+export const parseUsageRange = (value: string | null | undefined): UsageRange => ((USAGE_RANGES as readonly number[]).includes(Number(value)) ? (Number(value) as UsageRange) : 30);

@@ -56,18 +56,18 @@ export function makeSummary(over: Partial<UsageSummary> = {}): UsageSummary {
 }
 
 const NAMES: [string, string, string][] = [
-  ['Dr Ahmed Samir', 'orthodontics', 'cairo'],
-  ['Dr Mona Fathy', 'endodontics', 'giza'],
-  ['Dr Karim Zaher', 'prosthodontics', 'alexandria'],
+  ['Dr Ahmed Samir', 'ortho', 'cairo'],
+  ['Dr Mona Fathy', 'endo', 'giza'],
+  ['Dr Karim Zaher', 'prostho', 'alexandria'],
   ['Dr Nada Hassan', 'general', 'cairo'],
-  ['Dr Omar Adel', 'periodontics', 'dakahlia'],
+  ['Dr Omar Adel', 'perio', 'dakahlia'],
   ['Dr Salma Nabil', 'general', 'giza'],
-  ['Dr Youssef Tarek', 'pediatric', 'cairo'],
-  ['Dr Dina Mostafa', 'orthodontics', 'sharqia'],
+  ['Dr Youssef Tarek', 'pedo', 'cairo'],
+  ['Dr Dina Mostafa', 'ortho', 'sharqia'],
   ['Dr Hany Lotfy', 'general', 'cairo'],
-  ['Dr Laila Said', 'endodontics', 'alexandria'],
+  ['Dr Laila Said', 'endo', 'alexandria'],
   ['Dr Tamer Gaber', 'general', 'giza'],
-  ['Dr Rania Kamel', 'prosthodontics', 'cairo'],
+  ['Dr Rania Kamel', 'prostho', 'cairo'],
 ];
 const REQUESTS = [2_000_000, 1_500_000, 1_200_000, 60_000, 60_000, 60_000, 60_000, 60_000, 60_000, 60_000, 60_000, 60_000];
 

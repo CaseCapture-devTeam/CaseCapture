@@ -28,6 +28,7 @@ export const USAGE_SAY_IDS = [
   'files-full',
   'files-ends',
   'files-share',
+  'files-watch',
   'kv-writes-library',
   'kv-writes',
   'pricing-safe',
@@ -107,7 +108,8 @@ export function conclude(input: SayInput): UsageConclusion[] {
       out.push({ id: 'files-ends', tone: months <= 12 ? 'fix' : 'grow', params: { gb, freeGb: free, months, count: months }, action: SETTINGS_LINK });
     } else {
       const share = gb / free;
-      out.push({ id: 'files-share', tone: share >= T.filesWatchShare ? 'fix' : 'keep', params: { gb, freeGb: free, percent: sharePercent(share) }, action: share >= T.filesWatchShare ? SETTINGS_LINK : NONE });
+      const watch = share >= T.filesWatchShare;
+      out.push({ id: watch ? 'files-watch' : 'files-share', tone: watch ? 'fix' : 'keep', params: { gb, freeGb: free, percent: sharePercent(share) }, action: watch ? SETTINGS_LINK : NONE });
     }
   }
 

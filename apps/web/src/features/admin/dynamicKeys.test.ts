@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { AUTOPILOT_KEYS, DEFAULT_GLOBAL_FEATURES, WHATSAPP_ONLY_BUILTINS, WHATSAPP_VARIABLES, CAMPAIGN_KINDS, CAMPAIGN_STATUSES, CTA_KINDS, CLINIC_TYPES, DEVICE_TYPES, PLAN_STATES, SEGMENT_OPS, EXPORT_FORMATS, FEATURES, FUNNEL_STEP_IDS, GOVERNORATES, OPPORTUNITY_IDS, PERMISSIONS, REFERRAL_STATUSES, REFERRAL_TRIGGERS, ROLES, SUBSCRIPTION_STATUSES } from '@casecapture/shared';
+import { USAGE_FEATURES, AUTOPILOT_KEYS, DEFAULT_GLOBAL_FEATURES, WHATSAPP_ONLY_BUILTINS, WHATSAPP_VARIABLES, CAMPAIGN_KINDS, CAMPAIGN_STATUSES, CTA_KINDS, CLINIC_TYPES, DEVICE_TYPES, PLAN_STATES, SEGMENT_OPS, EXPORT_FORMATS, FEATURES, FUNNEL_STEP_IDS, GOVERNORATES, OPPORTUNITY_IDS, PERMISSIONS, REFERRAL_STATUSES, REFERRAL_TRIGGERS, ROLES, SUBSCRIPTION_STATUSES } from '@casecapture/shared';
 import en from '@/i18n/en';
 import ar from '@/i18n/ar';
 import { KNOWN_ERRORS, FIELD_ERROR_CODES } from './errors';
@@ -11,6 +11,8 @@ import { CANNED_REPLIES, INBOX_FILTERS } from './supportLogic';
 import { CONCLUSION_IDS } from './insights/conclusions';
 import { JOURNEY_VIEWS } from './insights/storage';
 import { LANE_STEP_IDS } from './insightsLogic';
+import { PRICE_FIELDS } from './usage/usageLogic';
+import { STORAGE_KINDS, HOSTING_IDS, COST_PART_IDS } from './usage/usageCost';
 
 /** Screens build some translation keys at run time (a role name, an audit action…). Every such key must exist in both languages. */
 
@@ -50,6 +52,14 @@ describe('run-time translation keys', () => {
     expectKeys(REFERRAL_TRIGGERS.flatMap((x) => [`console.settings.trigger_${x}`, `console.settings.trigger_${x}_help`, `console.settings.referralNote_${x}`]));
     expectKeys(REFERRAL_STATUSES.map((s) => `console.invites.status_${s}`));
     expectKeys(REFERRAL_TRIGGERS.flatMap((x) => [`invite.whenThey_${x}`, `invite.whenColleague_${x}`, `invite.after_${x}`, `invite.stats_${x}`, `invite.rewardInviter_${x}`]));
+  });
+  it('Usage & hosting: feature groups, storage kinds, hosting kinds, formula parts and price boxes', () => {
+    expectKeys(USAGE_FEATURES.map((f) => `console.usage.features.${f}`));
+    expectKeys(STORAGE_KINDS.map((k) => `console.usage.storageKinds.${k}`));
+    expectKeys(HOSTING_IDS.flatMap((id) => [`console.usage.hosting.${id}.name`, `console.usage.hosting.${id}.tagline`, `console.usage.hosting.${id}.includes`, `console.usage.hosting.${id}.move`, `console.usage.hosting.${id}.care`, `console.usage.hosting.${id}.risk`]));
+    expectKeys(COST_PART_IDS.map((p) => `console.usage.formula.part.${p}`));
+    expectKeys(PRICE_FIELDS.flatMap((f) => [`console.usage.prices.field.${f.group}.${f.key}`, `console.usage.prices.unit.${f.unit}`, `console.usage.prices.group.${f.group}`]));
+    expectKeys(['fix', 'keep', 'grow'].map((k) => `console.usage.say.tone.${k}`));
   });
   it('error sentences', () => {
     expectKeys([...KNOWN_ERRORS, 'unknown'].map((c) => `console.errors.${c}`));

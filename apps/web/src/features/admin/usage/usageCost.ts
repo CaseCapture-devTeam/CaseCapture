@@ -42,6 +42,9 @@ export function costParts(c: UsageCounters, p: CloudflarePrices): CostParts {
 export const sumParts = (parts: CostParts): number => COST_PART_IDS.reduce((sum, id) => sum + parts[id], 0);
 export const variableCost = (c: UsageCounters, p: CloudflarePrices): number => sumParts(costParts(c, p));
 
+/** The kinds of files a dentist holds, as the meter names them. */
+export const STORAGE_KINDS = ['teamBytes', 'pagesBytes', 'shareBytes', 'logoBytes', 'libraryBytes'] as const;
+
 export const storageGb = (bytes: number): number => bytes / BYTES_PER_GB;
 /** USD a month for holding `bytes` in the file store. */
 export const storageCost = (bytes: number, p: CloudflarePrices): number => storageGb(bytes) * p.r2PerGb;
@@ -77,6 +80,8 @@ export interface UsageCosts {
   factor: number;
   /** The five kinds of work, USD a month. */
   parts: CostParts;
+  /** The billed units behind `parts`, scaled to a 30-day month (what the formula shows next to each price). */
+  units: CostParts;
   variableMonthly: number;
   previousVariableMonthly: number;
   storageBytes: number;
@@ -102,6 +107,7 @@ export function computeCosts(summary: UsageSummary, prices: HostingPrices): Usag
   const previousFactor = monthFactor(previousObserved);
 
   const parts = Object.fromEntries(COST_PART_IDS.map((id) => [id, costParts(summary.totals, cf)[id] * factor])) as CostParts;
+  const units = Object.fromEntries(COST_PART_IDS.map((id) => [id, partUnits(summary.totals)[id] * factor])) as CostParts;
   const variableMonthly = sumParts(parts);
   const previousVariableMonthly = variableCost(summary.previousTotals, cf) * previousFactor;
 
@@ -127,6 +133,7 @@ export function computeCosts(summary: UsageSummary, prices: HostingPrices): Usag
     previousObservedDays: previousObserved,
     factor,
     parts,
+    units,
     variableMonthly,
     previousVariableMonthly,
     storageBytes,
