@@ -710,7 +710,8 @@ const en = {
     receivedTitle: 'Received · being checked', receivedBody: 'Dr {{owner}} will confirm it shortly. You will get a notification.', receivedBodyPlain: 'We will confirm it shortly. You will get a notification.',
     read: {
       title: 'Pay {{amount}}, then attach the screenshot',
-      instapay: 'InstaPay: open the transaction → Share → Save as picture', vodafone: 'Vodafone Cash: My transactions → the payment → Share screenshot',
+      instapay: 'InstaPay: on the success screen open “More details”, then take a screenshot', vodafone: 'Vodafone Cash: take a screenshot of the success screen, with the transaction number showing',
+      screenshotOnly: 'A real screenshot, not a photo of the screen taken with another phone',
       attach: 'Attach the payment screenshot', replace: 'Choose a different screenshot', noTyping: 'No typing needed: the app reads the picture on your phone.',
       typeInstead: 'I would rather type the transaction id', reading: 'Reading the picture on your phone…', readTag: 'Read',
       amount: 'Amount in the picture', amountRead: 'Amount read from the picture', refRead: 'Transaction id read from the picture',
@@ -718,6 +719,7 @@ const en = {
       notRead: 'We could not read this. Type it if you can.', refNotRead: 'We could not find the transaction id. Type it from your payment app.',
       amountMismatch: 'The picture shows {{read}} but this recharge is {{expected}}. Check that you attached the right screenshot.',
       failed: 'We could not read the picture. Type the transaction id.',
+      arabicDigits: 'The numbers on this screenshot are written in Arabic numerals, which the app cannot read yet. Type the amount and the transaction number.',
     },
   },
   requests: {
