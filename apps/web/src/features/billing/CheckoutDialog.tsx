@@ -10,7 +10,7 @@ import { useSession } from '@/features/auth/session';
 import { useAppConfig } from '@/features/appconfig/store';
 import { billingApi } from './api';
 import { approvedByItself, receiptReadSwitchedOn, type AutoDecision } from './autoDecision';
-import { piastersToText, readFoundSomething, readReceiptImage, sha256Hex, textToPiasters, type ReceiptRead } from './receiptRead';
+import { piastersToText, readFoundSomething, scanReceiptImage, sha256Hex, textToPiasters, type ReceiptRead, type ReceiptScanNote } from './receiptRead';
 import { useCheckout } from './checkoutStore';
 import { CopyButton, PayQr } from './parts';
 import { cycleOptions, defaultCycle, formatDate, formatMoney, formatMoneyCents, formatMoneyExact, hasYearly, packLabel, parsePounds, pick, poolOf, previewNote, previewNoteText, priceOf, validateReceipt, validateReceiptFields, type CheckoutTarget, type CycleOption, type PlanPaymentTarget, type SubmissionFields } from './logic';
@@ -21,7 +21,7 @@ import { useCreditPrice } from './useCreditPrice';
 type Step = 1 | 2 | 3;
 /** How the request ended: `auto` is the server's automatic decision, `viaReading` says the dentist used the screenshot way (so the "received, being checked" screen applies). */
 type Outcome = { kind: 'sent'; referenceCode: string; amount: number; topup: boolean; auto: AutoDecision | null; viaReading: boolean } | { kind: 'queued' } | null;
-type ReadState = { status: 'idle' } | { status: 'reading' } | { status: 'done'; read: ReceiptRead } | { status: 'failed'; read?: ReceiptRead };
+type ReadState = { status: 'idle' } | { status: 'reading' } | { status: 'done'; read: ReceiptRead } | { status: 'failed'; read?: ReceiptRead; note?: ReceiptScanNote };
 type PreviewState = { state: 'idle' } | { state: 'loading' } | { state: 'ready'; preview: PaymentPreview } | { state: 'offline' } | { state: 'error'; code: string };
 
 /** The checkout sheet. Mounted once in the app root; opened with `useCheckout().open(...)`. */
@@ -224,11 +224,11 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
       return;
     }
     setReading({ status: 'reading' });
-    readReceiptImage(f)
-      .then((read) => {
+    scanReceiptImage(f)
+      .then(({ read, note }) => {
         if (token !== readToken.current) return;
         if (!readFoundSomething(read)) {
-          setReading({ status: 'failed', read });
+          setReading({ status: 'failed', read, note });
           return;
         }
         setTransactionRef(read.ref ?? '');
@@ -478,6 +478,7 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
             previewUrl={previewUrl}
             onFile={pickFile}
             readFailed={readOn && reading.status === 'failed'}
+            readNote={reading.status === 'failed' ? reading.note : undefined}
             senderPhone={senderPhone}
             onPhone={setSenderPhone}
             transactionRef={transactionRef}
@@ -993,6 +994,7 @@ function ReceiptStep({
   refRef,
   offline,
   readFailed,
+  readNote,
 }: {
   file: File | null;
   previewUrl: string | null;
@@ -1008,6 +1010,8 @@ function ReceiptStep({
   offline: boolean;
   /** The picture was tried on this device and could not be read: say so, and the dentist types the id. */
   readFailed?: boolean;
+  /** Why it failed, when the reader knows (the numbers are in Arabic numerals): a more helpful line than the general one. */
+  readNote?: ReceiptScanNote;
 }) {
   const { t } = useTranslation();
   const chooseRef = useRef<HTMLInputElement>(null);
@@ -1017,7 +1021,7 @@ function ReceiptStep({
 
   return (
     <div className="flex flex-col gap-4">
-      {readFailed && <Alert tone="warn">{t('checkout.read.failed')}</Alert>}
+      {readFailed && <Alert tone="warn">{readNote === 'arabic_digits' ? t('checkout.read.arabicDigits') : t('checkout.read.failed')}</Alert>}
       {offline && (
         <Alert tone="warn">
           <span className="flex items-start gap-2">
@@ -1269,7 +1273,7 @@ function ScreenshotStep({
           <section className="rounded-2xl border border-line bg-surface p-4">
             <h3 className="text-[16px] font-bold leading-snug text-ink">{t('checkout.read.title', { amount: formatMoney(amount, lang) })}</h3>
             <ol className="mt-3 flex flex-col divide-y divide-line">
-              {(['instapay', 'vodafone'] as const).map((k, i) => (
+              {(['instapay', 'vodafone', 'screenshotOnly'] as const).map((k, i) => (
                 <li key={k} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
                   <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-accent text-[13px] font-bold text-on-accent" aria-hidden>
                     {i + 1}

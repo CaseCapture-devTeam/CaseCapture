@@ -6,7 +6,7 @@ import type { PaymentPreview, PlansResponse, WalletResponse } from '@casecapture
 import i18n from '@/i18n';
 
 vi.mock('@/storage/metaDb', () => ({ metaStore: { kvGet: async () => null, kvSet: async () => undefined } }));
-vi.mock('./receiptRead', async (orig) => ({ ...(await orig<typeof import('./receiptRead')>()), readReceiptImage: vi.fn() }));
+vi.mock('./receiptRead', async (orig) => ({ ...(await orig<typeof import('./receiptRead')>()), scanReceiptImage: vi.fn() }));
 
 import { useSession } from '@/features/auth/session';
 import { useAppConfig } from '@/features/appconfig/store';
@@ -15,7 +15,7 @@ import { CheckoutHost } from './CheckoutDialog';
 import { openTopupCheckout, useCheckout } from './checkoutStore';
 import { useBilling } from './store';
 import { toFormData } from './logic';
-import { readReceiptImage, type ReceiptRead } from './receiptRead';
+import { scanReceiptImage, type ReceiptRead, type ReceiptScan } from './receiptRead';
 import type { AutoDecision, RechargeRequest } from './autoDecision';
 
 /**
@@ -37,7 +37,14 @@ const requestOf = (auto: AutoDecision | null): RechargeRequest => ({ id: 'r1', k
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
-const reader = vi.mocked(readReceiptImage);
+const scan = vi.mocked(scanReceiptImage);
+/** The reader as these tests think of it: it hands back the read (the screen hint is the exception, see `scan` below). */
+const reader = {
+  mockReset: () => scan.mockReset(),
+  mockResolvedValue: (read: ReceiptRead) => scan.mockResolvedValue({ read }),
+  mockRejectedValue: (e: Error) => scan.mockRejectedValue(e),
+  mockImplementation: (fn: () => Promise<ReceiptRead>) => scan.mockImplementation(async () => ({ read: await fn() })),
+};
 
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -103,11 +110,12 @@ async function toScreenshotStep() {
 const ticks = () => dialog().querySelectorAll('[data-read-ok]').length;
 
 describe('the screenshot step: before a picture', () => {
-  it('shows the two per-app instructions, one big Attach button, "no typing needed", and no typed fields', async () => {
+  it('shows the per-app instructions, one big Attach button, "no typing needed", and no typed fields', async () => {
     await toScreenshotStep();
     expect(text()).toContain('Pay EGP 300, then attach the screenshot');
-    expect(text()).toContain('InstaPay: open the transaction → Share → Save as picture');
-    expect(text()).toContain('Vodafone Cash: My transactions → the payment → Share screenshot');
+    expect(text()).toContain('InstaPay: on the success screen open “More details”, then take a screenshot');
+    expect(text()).toContain('Vodafone Cash: take a screenshot of the success screen, with the transaction number showing');
+    expect(text()).toContain('A real screenshot, not a photo of the screen taken with another phone');
     expect(button('Attach the payment screenshot')).toBeDefined();
     expect(text()).toContain('No typing needed: the app reads the picture on your phone.');
     expect(dialog().querySelector('input[data-shot-input]')!.getAttribute('accept')).toBe('image/*');
@@ -172,7 +180,7 @@ describe('the screenshot step: reading and the fields', () => {
     await toScreenshotStep();
     await attach();
     await attach();
-    expect(reader).toHaveBeenCalledTimes(2);
+    expect(scan).toHaveBeenCalledTimes(2);
     await click(dialog().querySelector<HTMLButtonElement>('button[aria-label="Remove"]')!);
     expect(button('Attach the payment screenshot')).toBeDefined();
     expect(input('ck-ref')).toBeNull();
@@ -314,12 +322,36 @@ describe('when the picture cannot be read, or the switch is off', () => {
     expect(text()).toContain('We could not read the picture. Type the transaction id.');
   });
 
+  it('numbers in Arabic numerals: says so instead of the general failure, and the typed fields are there', async () => {
+    const answer: ReceiptScan = { read: { app: 'vodafone_cash', confidence: 0.4 }, note: 'arabic_digits' };
+    scan.mockResolvedValue(answer);
+    const submit = vi.spyOn(billingApi, 'submit').mockResolvedValue(requestOf(null));
+    await toScreenshotStep();
+    await attach();
+    expect(text()).toContain('The numbers on this screenshot are written in Arabic numerals, which the app cannot read yet. Type the amount and the transaction number.');
+    expect(text()).not.toContain('We could not read the picture. Type the transaction id.');
+    expect(input('ck-ref')!.value).toBe('');
+    await type(input('ck-ref')!, 'TX123456');
+    await click(button('Send request'));
+    await flush();
+    expect(submit.mock.calls[0]![0].transactionRef).toBe('TX123456');
+    expect(Object.keys(submit.mock.calls[0]![0].read ?? {}).sort()).toEqual(['confidence', 'imageHash']);
+  });
+
+  it('numbers in Arabic numerals, in Arabic', async () => {
+    scan.mockResolvedValue({ read: { confidence: 0.4 }, note: 'arabic_digits' });
+    await toScreenshotStep();
+    await attach();
+    await act(async () => void (await i18n.changeLanguage('ar')));
+    expect(text()).toContain('الأرقام في هذه اللقطة مكتوبة بالأرقام العربية (١٢٣) والتطبيق لا يقرؤها بعد. اكتب المبلغ ورقم العملية.');
+  });
+
   it('"I would rather type" leads to the typed way', async () => {
     await toScreenshotStep();
     await click(button('I would rather type the transaction id'));
     expect(input('ck-ref')).not.toBeNull();
     expect(button('Send request')).toBeDefined();
-    expect(reader).not.toHaveBeenCalled();
+    expect(scan).not.toHaveBeenCalled();
   });
 
   it('the owner switch off: the old typed receipt step, nothing is read, and nothing extra goes up', async () => {
@@ -337,7 +369,7 @@ describe('when the picture cannot be read, or the switch is off', () => {
     await act(async () => void file.dispatchEvent(new Event('change', { bubbles: true })));
     await click(button('Send request'));
     await flush();
-    expect(reader).not.toHaveBeenCalled();
+    expect(scan).not.toHaveBeenCalled();
     expect(submit.mock.calls[0]![0].read).toBeUndefined();
     expect(text()).toContain('Request sent');
   });

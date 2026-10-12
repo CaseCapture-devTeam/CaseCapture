@@ -80,3 +80,9 @@ yet, so the e-mails are written to the server log instead of being sent (the che
 
 - **What was wrong:** every look at Google Drive was re-asking for the same missing small pictures, 15 to 60 seconds each time. Now it asks rarely (after a miss: again in 10 minutes, then 1 hour, then every 12 hours) and in parallel, a few cases at a time and never longer than about 8 seconds.
 - **How to check:** Settings, Sync details: press Sync now three times. Each look should take a few seconds, and a step called "Thumbnails" shows only when small pictures were really being fetched.
+## Payment screenshot reader, tuned to real screens
+
+- **What it reads now:** attach a real InstaPay or Vodafone Cash success screenshot when you recharge. The app now reads the amount, the transaction number, who it was sent to and the time much more reliably on the screens dentists really send, in English and in Arabic (including Vodafone Cash screens that show only the logo, and the fee and the total with the fee). Numbers are always taken from the clearest reading, never guessed: a field it is not sure of stays empty for you to type.
+- **InstaPay, one extra tap:** on the InstaPay success screen open "More details" first, then take the screenshot. The short version of the screen hides the receiver and the transaction number.
+- **Arabic numerals (١٢٣):** one Vodafone Cash screen prints its numbers in Arabic numerals in a special font that the app cannot read yet. The app says so in a yellow line and you type the amount and the transaction number yourself. Please check this once with such a screenshot.
+- **A real screenshot, not a photo:** a photo of the screen taken with another phone reads badly (glare, tilt). The checklist on the attach screen now says this, and also shows the new wording for both apps (Arabic too).
