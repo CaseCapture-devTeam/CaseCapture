@@ -8,6 +8,7 @@ import { ShareKeyError, encryptHtml, generateKey, hasWebCrypto, importKey } from
 import { trackFeature } from '@/features/sync/caseEvents';
 import { ensurePageCharged, type ChargeAttempt } from '@/features/sync/onlineCharge';
 import { ensureSyncId } from '@/features/sync/syncId';
+import { boxOf, openBoxText } from '@/features/team/accountBox';
 import { PatientPageError, createPatientPage, listPatientPages, pageForCase, stopPatientPage, updatePatientPage } from './api';
 import { buildPatientPage, contentFor, loadPageWording, savedChoices, type PageChoices } from './build';
 import { cleanSay, hashOfContent, withoutRetiredSay, type PageSay } from './content';
@@ -137,26 +138,6 @@ async function loadRoster(c: CaseRecord): Promise<CreditMember[] | null> {
   if (!c.team) return null;
   try {
     return await (await import('@/features/team/creditRoster')).leadRoster(c);
-  } catch {
-    return null;
-  }
-}
-
-/** The page key locked for the dentist's ACCOUNT (an RSA-OAEP box only a device holding the account lock can open), or null when this device has no account lock / no RSA. Never throws; the key itself is never sent. */
-async function boxOf(keyB64: string): Promise<string | null> {
-  try {
-    const pub = await (await import('@/features/team/accountLock')).accountPublicKey();
-    if (!pub) return null;
-    return await (await import('@/features/team/device')).boxFor(pub, keyB64);
-  } catch {
-    return null;
-  }
-}
-
-/** The page key a locked box holds, or null when this device cannot open it (no account lock here, a box for another lock). Never throws. */
-async function openBoxText(box: string): Promise<string | null> {
-  try {
-    return await (await import('@/features/team/accountLock')).openAccountBox(box);
   } catch {
     return null;
   }

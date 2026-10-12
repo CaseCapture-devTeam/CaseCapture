@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   build: vi.fn(),
   createShare: vi.fn(),
   listShares: vi.fn(),
+  listSharesForCase: vi.fn(),
   revokeShare: vi.fn(),
   generateKey: vi.fn(),
   encryptHtml: vi.fn(),
@@ -29,7 +30,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('./build', () => ({ buildShareHtml: mocks.build }));
 vi.mock('./crypto', () => ({ hasWebCrypto: () => true, generateKey: mocks.generateKey, encryptHtml: mocks.encryptHtml }));
-vi.mock('./api', async (orig) => ({ ...(await orig<typeof import('./api')>()), createShare: mocks.createShare, listShares: mocks.listShares, revokeShare: mocks.revokeShare }));
+vi.mock('./api', async (orig) => ({ ...(await orig<typeof import('./api')>()), createShare: mocks.createShare, listShares: mocks.listShares, listSharesForCase: mocks.listSharesForCase, revokeShare: mocks.revokeShare }));
 vi.mock('@/features/drive/fullPhotos', async (orig) => ({ ...(await orig<typeof import('@/features/drive/fullPhotos')>()), ensureFullPhotos: mocks.ensureFullPhotos }));
 vi.mock('@/features/sync/caseEvents', async (orig) => ({ ...(await orig<typeof import('@/features/sync/caseEvents')>()), trackFeature: mocks.track }));
 
@@ -42,7 +43,7 @@ const CIPHERTEXT = new Uint8Array([9, 8, 7]);
 const NOW = Date.now();
 const DAY = 86_400_000;
 
-const dto = (id: string): ShareDto => ({ id, createdAt: NOW, firstOpenedAt: null, diesAt: NOW + 7 * DAY, size: 1000, openCount: 0, lastOpenedAt: null });
+const dto = (id: string): ShareDto => ({ id, createdAt: NOW, firstOpenedAt: null, diesAt: NOW + 7 * DAY, size: 1000, openCount: 0, lastOpenedAt: null, caseRef: null, keyBox: null, scope: null, hidePatient: null });
 const answer = (over: Partial<ChargeResponse> = {}): ChargeResponse => ({ source: 'trial', charged: 0, alreadyCharged: false, cycle: 1, reason: 'first', chargedAt: NOW, licence: 'fresh-licence', ...over });
 function claims(quota: Partial<LicenceClaims['quota']> = {}, over: Partial<LicenceClaims> = {}): LicenceClaims {
   return {
@@ -108,6 +109,7 @@ beforeEach(async () => {
   mocks.build.mockImplementation(async () => ({ html: '<html>secret case page</html>', bytes: 600_000, hasFacePhotos: false }));
   mocks.createShare.mockImplementation(async () => dto('NEWIDNEWIDNEWID1'));
   mocks.listShares.mockImplementation(async () => ({ shares: [], active: 0, max: 5 }));
+  mocks.listSharesForCase.mockImplementation(async () => []);
   mocks.revokeShare.mockImplementation(async () => true);
   mocks.generateKey.mockImplementation(async () => ({ key: {} as CryptoKey, keyB64: KEY }));
   mocks.encryptHtml.mockImplementation(async () => CIPHERTEXT);
@@ -216,7 +218,7 @@ describe('the first link of a case that was never charged', () => {
     await click(createBtn());
     await settle(150);
     expect(mocks.encryptHtml).toHaveBeenCalledTimes(1);
-    expect(mocks.createShare).toHaveBeenCalledWith(CIPHERTEXT);
+    expect(mocks.createShare).toHaveBeenCalledWith(CIPHERTEXT, expect.objectContaining({ replace: true, scope: 'highlights', hidePatient: true }));
     expect(JSON.stringify(charge.mock.calls)).not.toContain('secret case page');
   });
 

@@ -1,4 +1,18 @@
-import { SHARE_ID_RE, type CreateShareResponse, type ListSharesResponse, type ShareBeaconBody, type ShareDto } from '@casecapture/shared';
+import {
+  SHARE_CASE_HEADER,
+  SHARE_HIDE_PATIENT_HEADER,
+  SHARE_ID_RE,
+  SHARE_KEY_BOX_HEADER,
+  SHARE_KEY_BOX_RE,
+  SHARE_REPLACE_HEADER,
+  SHARE_SCOPE_HEADER,
+  type CreateShareResponse,
+  type ListSharesResponse,
+  type ShareBeaconBody,
+  type ShareDto,
+  type ShareForCaseResponse,
+  type ShareScopeName,
+} from '@casecapture/shared';
 import { authedCall, authedFile, isApiError, toApiError } from '@/features/auth/api';
 
 /**
@@ -24,10 +38,31 @@ const CREATE_CODES: Record<string, ShareCreateFailure> = {
   share_limit_daily: 'limit_daily',
 };
 
+/**
+ * What a create tells the server besides the encrypted page. ONE CASE = ONE LINK on every device: the case's anonymous id, the link key LOCKED for the dentist's account
+ * (`keyBox`; never the key itself) and the two choices. `replace` = "make a new link": the server stops the case's other alive links in the same step.
+ */
+export interface ShareCreateMeta {
+  caseRef: string;
+  keyBox: string | null;
+  scope: ShareScopeName;
+  hidePatient: boolean;
+  replace: boolean;
+}
+
 /** Upload the encrypted page. The answer is the link's server side: its id and when it dies. */
-export async function createShare(bytes: Uint8Array): Promise<ShareDto> {
+export async function createShare(bytes: Uint8Array, meta?: ShareCreateMeta): Promise<ShareDto> {
+  const headers: Record<string, string> | undefined = meta
+    ? {
+        [SHARE_CASE_HEADER]: meta.caseRef,
+        ...(meta.keyBox ? { [SHARE_KEY_BOX_HEADER]: meta.keyBox } : {}),
+        [SHARE_SCOPE_HEADER]: meta.scope,
+        [SHARE_HIDE_PATIENT_HEADER]: meta.hidePatient ? '1' : '0',
+        ...(meta.replace ? { [SHARE_REPLACE_HEADER]: '1' } : {}),
+      }
+    : undefined;
   try {
-    const res = await authedFile<CreateShareResponse>('POST', '/share', new Blob([bytes as BlobPart], { type: 'application/octet-stream' }), 'application/octet-stream');
+    const res = await authedFile<CreateShareResponse>('POST', '/share', new Blob([bytes as BlobPart], { type: 'application/octet-stream' }), 'application/octet-stream', headers);
     return res.share;
   } catch (e) {
     const reason = isApiError(e) ? CREATE_CODES[e.code] : undefined;
@@ -38,6 +73,23 @@ export async function createShare(bytes: Uint8Array): Promise<ShareDto> {
 
 /** The dentist's links that are alive, with how many there are and the most allowed. */
 export const listShares = (): Promise<ListSharesResponse> => authedCall<ListSharesResponse>('GET', '/share');
+
+/**
+ * The dentist's ALIVE links of one case (newest first) with their locked keys, from any device. An answer that does not look like links, and a server that does not know the route, count as
+ * "none". Other failures (offline...) throw.
+ */
+export async function listSharesForCase(ref: string): Promise<ShareDto[]> {
+  try {
+    const res = await authedCall<ShareForCaseResponse | undefined>('GET', `/share/case/${ref}`);
+    const shares = Array.isArray(res?.shares) ? res.shares : [];
+    return shares
+      .filter((s) => !!s && typeof s.id === 'string' && SHARE_ID_RE.test(s.id))
+      .map((s) => ({ ...s, keyBox: typeof s.keyBox === 'string' && SHARE_KEY_BOX_RE.test(s.keyBox) ? s.keyBox : null }));
+  } catch (e) {
+    if (isApiError(e) && e.status === 404) return [];
+    throw e;
+  }
+}
 
 /** Stop a link for good. Resolves true when it was stopped, false when the server no longer knew it (already dead or revoked). Other failures (offline...) throw. */
 export async function revokeShare(id: string): Promise<boolean> {

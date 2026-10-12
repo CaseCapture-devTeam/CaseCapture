@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setAccessToken } from '@/features/auth/api';
-import { ShareCreateError, createShare, fetchPublicShare, listShares, postShareVisit, revokeShare, sendShareBeacon } from './api';
+import { ShareCreateError, createShare, fetchPublicShare, listShares, listSharesForCase, postShareVisit, revokeShare, sendShareBeacon } from './api';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const err = (status: number, code: string) => json(status, { error: { code, message: code } });
@@ -42,6 +42,23 @@ describe('createShare', () => {
     expect((init.headers as Record<string, string>)['Content-Type']).toBe('application/octet-stream');
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer pass');
     expect(new Uint8Array(await (init.body as Blob).arrayBuffer())).toEqual(bytes);
+  });
+
+  it('sends the case, the locked key, the scope and the choice as headers (and "replace" only when asked)', async () => {
+    stub(() => json(201, { share: dto }));
+    const meta = { caseRef: '7d0f0c1e-5b7a-4b3e-9a55-0a1b2c3d4e5f', keyBox: 'B'.repeat(342), scope: 'full' as const, hidePatient: false, replace: false };
+    await createShare(new Uint8Array(4), meta);
+    const first = seen[0]!.init.headers as Record<string, string>;
+    expect(first['x-share-case']).toBe(meta.caseRef);
+    expect(first['x-share-key-box']).toBe(meta.keyBox);
+    expect(first['x-share-scope']).toBe('full');
+    expect(first['x-share-hide-patient']).toBe('0');
+    expect(first['x-share-replace']).toBeUndefined();
+    await createShare(new Uint8Array(4), { ...meta, keyBox: null, hidePatient: true, replace: true });
+    const second = seen[1]!.init.headers as Record<string, string>;
+    expect(second['x-share-key-box']).toBeUndefined();
+    expect(second['x-share-hide-patient']).toBe('1');
+    expect(second['x-share-replace']).toBe('1');
   });
 
   it.each([
@@ -183,5 +200,36 @@ describe('what the public share page tells the server', () => {
     vi.stubGlobal('fetch', fetchSpy);
     sendShareBeacon('bad', { visitor, seconds: 1, scroll: 0 });
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('listSharesForCase', () => {
+  const REF = '7d0f0c1e-5b7a-4b3e-9a55-0a1b2c3d4e5f';
+  const full = { ...dto, caseRef: REF, keyBox: 'B'.repeat(342), scope: 'full', hidePatient: true };
+
+  it('asks for the case and returns its links with their locked keys', async () => {
+    stub(() => json(200, { shares: [full] }));
+    expect(await listSharesForCase(REF)).toEqual([full]);
+    expect(seen[0]!.url).toBe(`/v1/share/case/${REF}`);
+    expect(seen[0]!.init.method).toBe('GET');
+  });
+
+  it('drops a link with a malformed id and a box that does not look like a box', async () => {
+    stub(() => json(200, { shares: [{ ...full, id: 'x' }, { ...full, keyBox: 'short' }] }));
+    const got = await listSharesForCase(REF);
+    expect(got).toHaveLength(1);
+    expect(got[0]!.keyBox).toBeNull();
+  });
+
+  it('an answer that is not a list, and a server that does not know the route, mean "none"', async () => {
+    stub(() => json(200, {}));
+    expect(await listSharesForCase(REF)).toEqual([]);
+    stub(() => err(404, 'not_found'));
+    expect(await listSharesForCase(REF)).toEqual([]);
+  });
+
+  it('other failures throw (the dialog then falls back to the links this device holds)', async () => {
+    stub(() => err(500, 'server_error'));
+    await expect(listSharesForCase(REF)).rejects.toMatchObject({ status: 500 });
   });
 });
