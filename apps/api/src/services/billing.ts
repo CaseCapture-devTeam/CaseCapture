@@ -34,6 +34,7 @@ import { auditStmt, type AuditCtx } from './audit.js';
 import { getAllRolePermissions } from './permissions.js';
 import { getCreditsSettings, groupGuards } from './consoleSettings.js';
 import { syncBalanceStmt } from './quota.js';
+import { emitNudge } from './live.js';
 import { referralRewardOnPaymentStmts } from './referrals.js';
 import { getWalletBalance } from './wallet.js';
 
@@ -872,6 +873,7 @@ export async function approveRequest(deps: BillingDeps, ctx: AuditCtx, requestId
     // The phone notices of this approval ride in the same batch (`approved` for the dentist, the invite reward for the invitee and the inviter): see pushNotify.ts.
     const buzz = noticePushStmt(db, { now: at, types: ['payment_approved', 'referral_reward'], recipientIn: sql`select ${req.userId} union select referred_by from users where id = ${req.userId}` });
     if (!(await runAtomicPush(db, items, buzz))) return RETRY;
+    emitNudge(req.userId, 'licence');
     const join = (await loadRequestJoin(db, req.id))!;
     const balance = mailExtra.topup ? await getWalletBalance(db, req.userId) : 0;
     return { join, outcome: appliedOutcome, email: { to: join.user.email, body: userApprovedEmail({ ...emailInfo(join), ...mailExtra, topup: mailExtra.topup ? { ...mailExtra.topup, balance } : null }) } };

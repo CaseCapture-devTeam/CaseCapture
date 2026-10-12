@@ -10,6 +10,7 @@ import { decodeOffsetCursor, encodeOffsetCursor } from '../lib/cursor.js';
 import { ApiError } from '../lib/errors.js';
 import { auditStmt, type AuditCtx } from './audit.js';
 import { approveRequest, type BillingDeps } from './billing.js';
+import { emitNudge } from './live.js';
 
 export interface SubscriptionListFilter {
   status?: 'active' | 'scheduled' | 'expired' | 'cancelled';
@@ -126,6 +127,7 @@ export async function cancelSubscription(db: Db, ctx: AuditCtx, subscriptionId: 
       ),
     ]);
     if (!done) return RETRY;
+    emitNudge(sub.userId, 'licence');
     return { id: sub.id, status: 'cancelled' as const, endsAt: endsAt.toISOString() };
   });
 }

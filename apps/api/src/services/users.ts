@@ -6,6 +6,7 @@ import { isGuardFailure, isUniqueViolation, type BatchItem } from '../db/atomic.
 import { users } from '../db/schema.js';
 import { noticePushStmt, emitProbe } from './pushNotify.js';
 import { newUniqueCode, referralRewardOnRegisterStmts } from './referrals.js';
+import { emitNudge } from './live.js';
 
 export type UserRow = typeof users.$inferSelect;
 
@@ -140,6 +141,7 @@ export async function setPasswordHash(db: Db, userId: string, passwordHash: stri
 
 export async function markEmailVerified(db: Db, userId: string, now: Date): Promise<void> {
   await db.update(users).set({ emailVerifiedAt: now, updatedAt: now }).where(eq(users.id, userId));
+  emitNudge(userId, 'profile');
 }
 
 export async function touchLastLogin(db: Db, userId: string, now: Date): Promise<void> {
@@ -161,5 +163,6 @@ export async function updateProfile(db: Db, userId: string, input: ProfileInput,
     set.marketingOptIn = input.marketingOptIn;
   }
   const [row] = await db.update(users).set(set).where(eq(users.id, userId)).returning();
+  if (row) emitNudge(userId, 'profile');
   return row;
 }

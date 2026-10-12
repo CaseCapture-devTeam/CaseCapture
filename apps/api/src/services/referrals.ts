@@ -18,6 +18,7 @@ import { utcMonthStart } from '../lib/billingMath.js';
 import { decodeOffsetCursor, encodeOffsetCursor } from '../lib/cursor.js';
 import { getCreditsSettings, getEngagementSettings, groupGuards } from './consoleSettings.js';
 import { syncBalanceStmt } from './quota.js';
+import { emitNudge } from './live.js';
 
 /**
  * INVITE A COLLEAGUE
@@ -187,10 +188,12 @@ async function rewardStmts(db: Db, ev: RewardEvent): Promise<BatchItem<'sqlite'>
       select ${crypto.randomUUID()}, ${who}, 'bonus', ${amount}, ${`referral:${side}:${invitee}`}, ${at}
       where ${when}
       on conflict do nothing`);
-  const notice = (who: string, role: 'inviter' | 'invitee', credits: number, amount: number, when: SQL) =>
-    db.run(sql`insert into notifications (id, user_id, type, data, created_at)
+  const notice = (who: string, role: 'inviter' | 'invitee', credits: number, amount: number, when: SQL) => {
+    emitNudge(who, 'bell');
+    return db.run(sql`insert into notifications (id, user_id, type, data, created_at)
       select ${crypto.randomUUID()}, ${who}, 'referral_reward', json_object('role', ${role}, 'credits', ${credits}, 'amount', ${amount}, 'trigger', ${ev.trigger}), ${at}
       where ${when}`);
+  };
   if (inviteeAmount > 0) items.push(bonusRow(invitee, inviteeAmount, 'invitee', written));
   if (inviterAmount > 0) items.push(bonusRow(inviterId, inviterAmount, 'inviter', inviterPaid));
   if (inviteeAmount > 0) items.push(notice(invitee, 'invitee', referrals.inviteeCredits, inviteeAmount, written));

@@ -4,6 +4,7 @@ import type { Db } from '../db/client.js';
 import { guard, isGuardFailure, rowsOfBatchEntry, sqlValues, type BatchItem } from '../db/atomic.js';
 import { ApiError } from '../lib/errors.js';
 import { newStorageKey, type FileStorage } from './files.js';
+import { emitNudge } from './live.js';
 
 /**
  * Preferences that follow the dentist from device to device (see packages/shared/src/prefs.ts for the allow-list).
@@ -104,6 +105,7 @@ export async function writePrefs(db: Db, userId: string, changes: PrefsChange[],
   items.push(db.all(sql`select key, value, updated_at from user_prefs where user_id = ${userId} and key in (${sqlValues(keys)})`) as unknown as BatchItem<'sqlite'>);
   const raw = (await db.batch(items as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
   const rows = rowsOfBatchEntry(raw[raw.length - 1]) as unknown as PrefRow[];
+  emitNudge(userId, 'prefs');
   return answerFrom(rows, now);
 }
 
@@ -178,6 +180,7 @@ async function putFileRow(
     return { sha256: winner.sha256, size: winner.size, at: after!.updated_at };
   }
   if (oldKey && oldKey !== storageKey) await storage.delete(oldKey).catch(() => undefined);
+  emitNudge(userId, 'prefs');
   return { sha256, size: bytes.length, at: after!.updated_at };
 }
 
@@ -206,6 +209,7 @@ export async function deleteLogo(db: Db, storage: FileStorage, userId: string): 
   ])) as unknown as unknown[];
   const old = parseFileMeta((rowsOfBatchEntry(raw[0])[0] as { value: string } | undefined)?.value);
   if (old) await storage.delete(old.storageKey).catch(() => undefined);
+  emitNudge(userId, 'prefs');
 }
 
 // ---------------------------------------------------------------- synced library (templates + learned vocabulary)
@@ -242,6 +246,7 @@ export async function recordDriveBeat(db: Db, userId: string, now: number): Prom
   const raw = (await db.batch([read(), upsert(db, userId, DRIVE_BEAT_KEY, '0', now), read()])) as unknown as unknown[];
   const before = rowsOfBatchEntry(raw[0])[0] as { updated_at: number } | undefined;
   const after = rowsOfBatchEntry(raw[2])[0] as { updated_at: number } | undefined;
+  emitNudge(userId, 'drive');
   return { at: after?.updated_at ?? now, prev: before?.updated_at ?? 0 };
 }
 
@@ -251,4 +256,5 @@ export async function recordDriveBeat(db: Db, userId: string, now: number): Prom
 export async function setDriveHint(db: Db, userId: string, email: string | null, now: number): Promise<void> {
   if (email === null) await db.run(sql`update users set drive_connected_at = null, drive_account_hint = null, updated_at = ${now} where id = ${userId}`);
   else await db.run(sql`update users set drive_connected_at = ${now}, drive_account_hint = ${email}, updated_at = ${now} where id = ${userId}`);
+  emitNudge(userId, 'profile');
 }

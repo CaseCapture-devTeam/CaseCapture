@@ -55,6 +55,7 @@ import { activeColleagueSql } from './dentistDirectory.js';
 import { newStorageKey, type FileStorage } from './files.js';
 import { commentPushStmt, noticePushStmt, pushRowsOf, type PushRow } from './pushNotify.js';
 import { newShareId } from './share.js';
+import { emitNudge } from './live.js';
 
 /**
  * TEAM CASES (server half). A lead shares one case with colleagues, end-to-end encrypted: the device encrypts (AES-GCM, the key only in the invite link's
@@ -130,6 +131,39 @@ export const textOrNull = (v: unknown): string | null => (v === null || v === un
 /** Run a batch of statements as one database call; the raw entries come back so the caller reads only the `db.all` ones. */
 export async function runBatch(db: Db, items: BatchItem<'sqlite'>[]): Promise<unknown[]> {
   return (await db.batch(items as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
+}
+
+/** Who a team batch tells through the live line (see `teamBatch`). */
+export interface TeamNudge {
+  /** The case (an id, or a SQL expression that gives it). */
+  caseId: string | SQL;
+  /** The caller: its devices are told about the case, but it gets no bell nudge (it wrote no notice for itself). */
+  me: string;
+  /** People who are told although they may not be in the case after the batch (the one just removed) or are only known by id (the one just added). */
+  extra?: readonly string[];
+  /** Read the people BEFORE the batch changes the case (a removal, or stopping the sharing, deletes what the select would read afterwards). */
+  before?: boolean;
+}
+
+/**
+ * `runBatch` for a batch that changes a team case: ONE statement is added to the same batch (so the number of database calls does not change) that reads who
+ * can see the case (the lead and the active members), and once the batch has run each of them is nudged on the live line: `team` (the case moved) and, for
+ * everybody but the caller, `bell` (a notice was written for them). The extra statement is taken out of the result again, so the caller reads the entries
+ * exactly as before. Ids never leave the server: a nudge names only the part (see services/live.ts).
+ */
+export async function teamBatch(nudge: TeamNudge, db: Db, items: BatchItem<'sqlite'>[]): Promise<unknown[]> {
+  const audience = db.all(
+    sql`select lead_id as user_id from team_cases where id = ${nudge.caseId}
+      union select user_id from team_members where team_case_id = ${nudge.caseId} and removed_at is null`,
+  ) as unknown as BatchItem<'sqlite'>;
+  const raw = (await db.batch((nudge.before ? [audience, ...items] : [...items, audience]) as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
+  const read = nudge.before ? raw.shift() : raw.pop();
+  const people = new Set<string>([nudge.me, ...(nudge.extra ?? []), ...rowsOfBatchEntry(read).map((r) => String(r.user_id))]);
+  for (const person of people) {
+    emitNudge(person, 'team');
+    if (person !== nudge.me) emitNudge(person, 'bell');
+  }
+  return raw;
 }
 
 // ---------------------------------------------------------------- the case as the caller sees it
@@ -333,6 +367,7 @@ export async function createTeamCase(deps: TeamCaseDeps, me: string, body: Creat
   const inserted = rowsOfBatchEntry(raw[3]).length > 0;
   if (!found || !num(found.user_ok)) throw inactive();
   if (inserted) {
+    emitNudge(me, 'team');
     return {
       id,
       leadId: me,
@@ -517,7 +552,7 @@ export async function publishTeamBody(deps: TeamCaseDeps, me: string, id: string
   await storage.put(newKey, bytes, 'application/octet-stream');
   let keep = false;
   try {
-    const raw = await runBatch(db, [
+    const raw = await teamBatch({ caseId: id, me }, db, [
       db.all(sql`select c.body_key as body_key, c.body_rev as body_rev, c.lead_id as lead_id, ${activeUserSql(me)} as user_ok from team_cases c where c.id = ${id} and ${accessSql('c', me, now)}`),
       db.all(sql`update team_cases set body_key = ${newKey}, body_size = ${bytes.byteLength}, body_rev = body_rev + 1, active_at = ${now}, changed_at = ${now}
         where id = ${id} and lead_id = ${me} and ${aliveSql('team_cases', now)} and body_rev = ${ifMatchRev} and ${activeUserSql(me)} returning body_rev`),
@@ -541,7 +576,7 @@ export async function publishTeamBody(deps: TeamCaseDeps, me: string, id: string
 // ---------------------------------------------------------------- 6. patch
 
 export async function patchTeamCase(db: Db, me: string, id: string, patch: { allowExport?: boolean; teaser?: string }, now: number): Promise<TeamCaseDto> {
-  const raw = await runBatch(db, [
+  const raw = await teamBatch({ caseId: id, me }, db, [
     db.run(sql`update team_cases set allow_export = case when ${patch.allowExport === undefined ? 0 : 1} = 1 then ${patch.allowExport ? 1 : 0} else allow_export end,
       teaser = case when ${patch.teaser === undefined ? 0 : 1} = 1 then ${patch.teaser ?? null} else teaser end, changed_at = ${now}
       where id = ${id} and lead_id = ${me} and ${aliveSql('team_cases', now)} and ${activeUserSql(me)}`),
@@ -561,7 +596,7 @@ export async function patchTeamCase(db: Db, me: string, id: string, patch: { all
 export async function stopTeamCase(deps: TeamCaseDeps, me: string, id: string, now: number): Promise<{ push: PushRow[] }> {
   const { db } = deps;
   const mine = sql`c.id = ${id} and c.lead_id = ${me} and ${activeUserSql(me)}`;
-  const raw = await runBatch(db, [
+  const raw = await teamBatch({ caseId: id, me, before: true }, db, [
     db.run(sql`insert into notifications (id, user_id, type, data, created_at, actor_id)
       select lower(hex(randomblob(16))), tm.user_id, 'shared_removed', json_object('teamCaseId', c.id, 'fromName', a.name), ${now}, ${me}
       from team_cases c join users a on a.id = ${me} join team_members tm on tm.team_case_id = c.id and tm.removed_at is null
@@ -672,7 +707,7 @@ export async function appendTeamEntry(db: Db, me: string, id: string, entry: App
   /** 1 when the mention statement is part of the batch (it shifts the position of the entry insert). */
   const m = mentions.length === 0 ? 0 : 1;
 
-  const raw = await runBatch(db, [
+  const raw = await teamBatch({ caseId: id, me }, db, [
     db.all(sql`select ${roleSql('c', me)} as my_role, ${activeUserSql(me)} as user_ok,
         (select te.seq from team_entries te where te.team_case_id = c.id and te.id = ${entryId}) as dup_seq,
         (select te.author_id from team_entries te where te.team_case_id = c.id and te.id = ${entryId}) as dup_author
@@ -796,7 +831,7 @@ export async function acceptTeamInvite(db: Db, me: string, inviteId: string, now
     and ${aliveSql('c', now)} and c.body_rev >= 1 and c.lead_id <> ${me} and ${activeUserSql(me)}
     and (select count(*) from team_members tm where tm.team_case_id = c.id and tm.removed_at is null) < ${TEAM_MEMBERS_MAX}
     and not exists (select 1 from team_members tm where tm.team_case_id = c.id and tm.user_id = ${me} and (tm.removed_at is null or tm.removed_at >= i.created_at))`;
-  const raw = await runBatch(db, [
+  const raw = await teamBatch({ caseId: sql`(select team_case_id from team_invites where id = ${inviteId})`, me }, db, [
     db.all(sql`select i.team_case_id as case_id, i.role as invite_role, i.uses as uses, i.max_uses as max_uses, i.expires_at as expires_at, i.revoked_at as revoked_at,
         i.for_user_id as for_user_id, i.created_at as invite_created_at, c.lead_id as lead_id, c.active_at as active_at, c.body_rev as body_rev,
         (select count(*) from team_members tm where tm.team_case_id = c.id and tm.removed_at is null) as members,
@@ -851,7 +886,7 @@ function toMemberDto(r: Row): TeamMemberDto {
 /** Change a member's role and/or stage grant (the lead only). */
 export async function patchTeamMember(db: Db, me: string, id: string, target: string, patch: { role?: TeamMemberRole; stageGrant?: string | null }, now: number): Promise<TeamMemberDto> {
   const hasGrant = patch.stageGrant !== undefined;
-  const raw = await runBatch(db, [
+  const raw = await teamBatch({ caseId: id, me, extra: [target] }, db, [
     db.run(sql`update team_members set role = coalesce(${patch.role ?? null}, role), stage_grant = case when ${hasGrant ? 1 : 0} = 1 then ${patch.stageGrant ?? null} else stage_grant end
       where team_case_id = ${id} and user_id = ${target} and removed_at is null and ${leadAliveSql(id, me, now)} and ${activeUserSql(me)}`),
     db.run(sql`update team_cases set changed_at = ${now}
@@ -873,7 +908,7 @@ export async function patchTeamMember(db: Db, me: string, id: string, target: st
  */
 export async function removeTeamMember(db: Db, me: string, id: string, target: string, now: number): Promise<{ push: PushRow[] }> {
   const authorised = sql`(${target} = ${me} or ${leadAliveSql(id, me, now)})`;
-  const raw = await runBatch(db, [
+  const raw = await teamBatch({ caseId: id, me, extra: [target], before: true }, db, [
     db.all(sql`select ${authorised} as ok`),
     db.run(sql`insert into notifications (id, user_id, type, data, created_at, actor_id)
       select lower(hex(randomblob(16))), ${target}, 'shared_removed', json_object('teamCaseId', c.id, 'fromName', a.name), ${now}, ${me}
@@ -930,6 +965,7 @@ export async function putTeamDevice(db: Db, me: string, body: PutTeamDeviceBody,
     db.run(sql`delete from team_devices where user_id = ${me} and ${ok} and device_id in (${devicesBeyondCap(me, deviceId)})`),
   ]);
   if (!num(rowsOfBatchEntry(raw[0])[0]?.user_ok)) throw inactive();
+  emitNudge(me, 'team');
   return { deviceId };
 }
 
@@ -939,6 +975,7 @@ export async function deleteTeamDevice(db: Db, me: string, deviceId: string): Pr
     db.run(sql`delete from team_key_boxes where user_id = ${me} and device_id = ${deviceId}`),
     db.run(sql`delete from team_devices where user_id = ${me} and device_id = ${deviceId}`),
   ]);
+  emitNudge(me, 'team');
 }
 
 /**
@@ -985,6 +1022,7 @@ export async function putTeamAccount(db: Db, me: string, body: PutTeamAccountBod
       on conflict (user_id, device_id) do update set public_key = excluded.public_key, seen_at = excluded.seen_at`),
   ]);
   if (!num(rowsOfBatchEntry(raw[0])[0]?.user_ok)) throw inactive();
+  emitNudge(me, 'team');
   return { publicKey, wrappedKey, salt, iterations };
 }
 
@@ -1028,7 +1066,7 @@ export async function addTeamMember(db: Db, me: string, id: string, body: AddTea
   const members = sql`(select count(*) from team_members tm where tm.team_case_id = c.id and tm.removed_at is null)`;
   const isMember = sql`exists (select 1 from team_members tm where tm.team_case_id = c.id and tm.user_id = ${target} and tm.removed_at is null)`;
   const allowed = sql`c.id = ${id} and c.lead_id = ${me} and ${aliveSql('c', now)} and ${activeUserSql(me)} and ${targetOk} and ${members} < ${TEAM_MEMBERS_MAX} and not ${isMember}`;
-  const raw = await runBatch(db, [
+  const raw = await teamBatch({ caseId: id, me, extra: [target] }, db, [
     db.all(sql`select ${activeUserSql(me)} as user_ok, ${targetOk} as target_ok, ${members} as members, ${isMember} as is_member
       from team_cases c where c.id = ${id} and c.lead_id = ${me} and ${aliveSql('c', now)}`),
     db.run(sql`delete from notifications where user_id = ${target} and type = 'shared_invited' and read_at is null and json_extract(data, '$.teamCaseId') = ${id}
@@ -1083,6 +1121,8 @@ export async function putTeamBoxes(db: Db, me: string, id: string, boxes: readon
   if (!found) throw gone();
   if (String(found.my_role) !== 'lead' && !allOwn) throw new ApiError(403, TEAM_ERROR.boxForbidden, 'You can only store keys for your own devices.');
   if (!num(found.user_ok)) throw inactive();
+  // A box is the key locked for one device of a colleague: the colleague's own devices see it appear (the case's changed_at moved for everybody).
+  for (const person of new Set([me, ...boxes.map((b) => b.userId)])) emitNudge(person, 'team');
   return { stored: rowsOfBatchEntry(raw[1]).length };
 }
 

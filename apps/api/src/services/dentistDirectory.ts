@@ -7,6 +7,7 @@ import { likeCi, likePattern, num } from '../db/sql.js';
 import { noticePushStmt } from './pushNotify.js';
 import { emitPush } from './pushOutbox.js';
 import { ApiError } from '../lib/errors.js';
+import { emitNudge } from './live.js';
 
 /**
  * The colleague search behind the "Specialist" field of a treatment stage, and "Notify" for a colleague picked there.
@@ -93,5 +94,6 @@ export async function sendStageNotice(db: Db, senderId: string, targetId: string
   if (!num(found.target_ok)) throw new ApiError(404, 'dentist_not_found', 'This colleague was not found.');
   if (num(found.already_today)) return { sent: false };
   if (num(found.sent_in_day) >= STAGE_NOTICE_DAILY_MAX) throw new ApiError(429, 'stage_notice_limit', 'You have sent the most notices allowed today. Please try again tomorrow.');
+  emitNudge(targetId, 'bell');
   return { sent: true };
 }

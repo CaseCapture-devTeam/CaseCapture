@@ -54,6 +54,7 @@ import { getAppSettings } from './settings.js';
 import { getCurrentSubscription } from './subscriptions.js';
 import { getUsage } from './usage.js';
 import { getWalletBalance } from './wallet.js';
+import { emitNudge } from './live.js';
 
 /**
  * Support chat service. Every write is ONE batch (no interactive transactions on D1) and every insert that could be
@@ -214,6 +215,7 @@ export async function pollSupport(
     const lastId = messages.length > 0 ? messages[messages.length - 1]!.id : (opts.after ?? 0);
     await db.run(sql`update support_threads set unread_user = (select count(*) from support_messages m where m.thread_id = support_threads.id and m.sender = 'staff' and m.id > ${lastId}) where id = ${thread.id}`);
     thread = (await threadOfUser(db, user.id)) ?? thread;
+    emitNudge(user.id, 'support');
   }
   return { thread: { status: thread.status as SupportStatus }, messages, unread: num(thread.unread_user), hours, whatsapp, enabled: chat.enabled };
 }
@@ -610,7 +612,7 @@ export async function getThreadForStaff(db: Db, threadId: string, opts: { after?
 
 /** A staff reply. Idempotent per clientId. Answers the dentist: their unread count goes up, "needs you" is cleared, staff unread is cleared. */
 export async function staffReply(db: Db, staffId: string, threadId: string, input: { body: string; clientId: string }, now: number): Promise<SupportMessageDto[]> {
-  await loadThreadForStaff(db, threadId, now); // 404 when it does not exist
+  const thread = await loadThreadForStaff(db, threadId, now); // 404 when it does not exist
   const cid = input.clientId;
   // The phone notice (`support_reply`) rides in the same batch; it reads the reply only to find the dentist and carries NO text of it (see pushNotify.ts).
   await runAtomicPush(
@@ -624,6 +626,7 @@ export async function staffReply(db: Db, staffId: string, threadId: string, inpu
     ],
     supportReplyPushStmt(db, { now, threadId, clientId: cid }),
   );
+  emitNudge(thread.uid, 'support');
   return loadByClientIds(db, threadId, [cid]);
 }
 
