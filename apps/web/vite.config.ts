@@ -65,8 +65,8 @@ export default defineConfig({
         // the tapped one and offers the same Refresh in the others, so old and new files are never mixed for long.
         clientsClaim: true,
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-        // /reset.html is the by-hand reset page (public/reset.html): it must always come from the network, never from an old cached copy of the app.
-        navigateFallbackDenylist: [/^\/api\//, /^\/v1\//, /^\/health/, /^\/ocr\//, /^\/reset\.html/],
+        // /reset (public/reset.html; the site serves it without .html) is the by-hand reset page: it must always come from the network, never from an old cached copy of the app.
+        navigateFallbackDenylist: [/^\/api\//, /^\/v1\//, /^\/health/, /^\/ocr\//, /^\/reset(\.html)?$/],
       },
       manifest: {
         name: 'CaseCapture',
