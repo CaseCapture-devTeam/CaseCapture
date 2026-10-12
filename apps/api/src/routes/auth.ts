@@ -6,12 +6,14 @@ import {
   forgotSchema,
   resetSchema,
   verifyEmailSchema,
+  confirmEmailSchema,
   acceptInviteSchema,
   mfaEnableSchema,
   mfaLoginSchema,
   isEmail,
   isStaff,
   normalizePhone,
+  type ConfirmEmailResponse,
   type MfaEnableResponse,
   type MfaRequiredResponse,
   type MfaSetupResponse,
@@ -39,6 +41,7 @@ import { findInviterId } from '../services/referrals.js';
 import { createSessionFamily, rotateSession, revokeSessionByToken, revokeAllForUser, refreshTtlMs, REFRESH_COOKIE_NAME } from '../services/sessions.js';
 import { createPasswordReset, consumePasswordReset } from '../services/passwordResets.js';
 import { createEmailVerification, consumeEmailVerification } from '../services/emailVerifications.js';
+import { confirmEmailChange } from '../services/emailChanges.js';
 import { linkEmail } from '../services/mailer.js';
 import { claimEmailInvites } from '../services/teamCases.js';
 import { logAuthEvent, requestMeta } from '../services/authEvents.js';
@@ -57,6 +60,7 @@ export function createAuthRoutes(deps: AppDeps): Hono {
   const forgotLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 5 });
   const mfaLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
   const inviteLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 10 });
+  const confirmEmailLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 20 });
 
   /** "Remember me" off (and not staff): no maxAge, so the browser forgets the cookie when it closes. */
   function setRefreshCookie(c: Context, token: string, staff: boolean, persistent = true) {
@@ -333,6 +337,22 @@ export function createAuthRoutes(deps: AppDeps): Hono {
       console.error('[team] could not claim the invitations by e-mail:', err instanceof Error ? err.name : 'unknown error');
     }
     return c.json({ ok: true }, 200);
+  });
+
+  // The link of "Change my e-mail" (public: it is opened from the mailbox, maybe on another device). One guarded batch moves the account to the new address.
+  // The answer carries the new address so the page can say it, and the signed-in device refreshes its session.
+  app.post('/confirm-email', rateLimitMiddleware(confirmEmailLimiter, now, (c) => clientIp(c)), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    const input = await parseJsonBody(c, confirmEmailSchema);
+    const changed = await confirmEmailChange(db, input.token, now());
+    // Invitations to a shared case that were sent to the new address become memberships now. Never fails the change.
+    try {
+      await claimEmailInvites(db, changed.userId, now());
+    } catch (err) {
+      console.error('[team] could not claim the invitations by e-mail:', err instanceof Error ? err.name : 'unknown error');
+    }
+    const body: ConfirmEmailResponse = { ok: true, email: changed.email };
+    return c.json(body, 200);
   });
 
   app.post('/resend-verification', requireAuth(config), async (c) => {

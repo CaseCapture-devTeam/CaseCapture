@@ -30,6 +30,7 @@ export const KNOWN_ERRORS = [
   'rate_limited',
   'phone_taken',
   'email_taken',
+  'email_unchanged',
   'invalid_token',
   'multipart_required',
   'invalid_form',

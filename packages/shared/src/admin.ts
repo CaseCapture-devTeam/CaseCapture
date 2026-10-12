@@ -86,6 +86,14 @@ const days = z.number('days_invalid').int('days_invalid').min(1, 'days_invalid')
 
 export const noteSchema = z.strictObject({ text: z.string('text_invalid').trim().min(1, 'text_invalid').max(2000, 'text_invalid') });
 export const suspendSchema = z.strictObject({ reason });
+/** Staff corrects a dentist's e-mail (a typo at sign-up). */
+export const correctEmailSchema = z.strictObject({
+  email: z
+    .string('email_invalid')
+    .trim()
+    .toLowerCase()
+    .pipe(z.string().refine((value) => isEmail(value), { message: 'email_invalid' })),
+});
 export const trialLimitSchema = z.strictObject({
   limit: z.number('limit_invalid').int('limit_invalid').min(1, 'limit_invalid').max(1000, 'limit_invalid').nullable(),
 });

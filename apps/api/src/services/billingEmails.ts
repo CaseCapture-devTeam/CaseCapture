@@ -15,7 +15,7 @@ function formatDate(iso: string | null): string {
 
 type Body = Pick<MailMessage, 'subject' | 'text' | 'html'>;
 
-function shell(rows: { en: string[]; ar: string[] }): { text: string; html: string } {
+export function shell(rows: { en: string[]; ar: string[] }): { text: string; html: string } {
   const text = `${rows.en.join('\n')}\n\n${rows.ar.join('\n')}`;
   const paragraphs = (lines: string[], dir: 'ltr' | 'rtl') =>
     lines.map((l) => `<p style="direction:${dir};text-align:${dir === 'rtl' ? 'right' : 'left'};margin:0 0 8px;">${escapeHtml(l)}</p>`).join('');

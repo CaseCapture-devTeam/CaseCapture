@@ -9,10 +9,11 @@ import { billingApi } from '@/features/billing/api';
 import { adminApi } from '../../api';
 import { fieldErrorText } from '../../errors';
 import { pickText } from '../../labels';
+import { looksLikeEmail } from '../../teamLogic';
 import { ConfirmWithReason } from '../../ui/ConfirmWithReason';
 import { useLoader } from '../../ui/hooks';
 
-export type UserAction = 'suspend' | 'reactivate' | 'logoutAll' | 'resetLink' | 'trialLimit' | 'bonus' | 'grantPlan' | 'extend' | 'delete';
+export type UserAction = 'suspend' | 'reactivate' | 'logoutAll' | 'resetLink' | 'correctEmail' | 'trialLimit' | 'bonus' | 'grantPlan' | 'extend' | 'delete';
 
 /** Whole-number field with its own error line (used for days, cases and limits in the dialogs). */
 function NumberField({ label, value, onChange, error, hint, min = 1, max, id }: { label: string; value: string; onChange: (v: string) => void; error?: string; hint?: string; min?: number; max?: number; id: string }) {
@@ -58,6 +59,8 @@ export function UserActionDialogs({
   /* trial limit */
   const [limitText, setLimitText] = useState('');
   const [useDefaultLimit, setUseDefaultLimit] = useState(false);
+  /* correct e-mail */
+  const [emailText, setEmailText] = useState('');
   /* bonus */
   const [bonusText, setBonusText] = useState('10');
   /* extend */
@@ -74,6 +77,7 @@ export function UserActionDialogs({
       setLimitText(String(detail.quota.trial.limit));
       setUseDefaultLimit(false);
     }
+    if (action === 'correctEmail') setEmailText('');
     if (action === 'bonus') setBonusText('10');
     if (action === 'extend') setExtendText('30');
     if (action === 'grantPlan') {
@@ -147,6 +151,44 @@ export function UserActionDialogs({
           done('resetLink');
         }}
       />
+
+      <ConfirmWithReason
+        open={open('correctEmail')}
+        onOpenChange={close}
+        title={t('console.userActions.correctEmailTitle', { name: profile.name })}
+        description={t('console.userActions.correctEmailBody')}
+        confirmLabel={t('console.userActions.correctEmailSave')}
+        reason="none"
+        canSubmit={looksLikeEmail(emailText.trim())}
+        onConfirm={async () => {
+          const res = await adminApi.users.correctEmail(id, emailText.trim());
+          onPatched((d) => ({ ...d, profile: { ...d.profile, email: res.email, emailVerified: false } }));
+          done('correctEmail');
+        }}
+      >
+        {({ errors }) => (
+          <Field label={t('console.userActions.correctEmailLabel')} htmlFor="correct-email" hint={errors.email ? undefined : t('console.userActions.correctEmailNow', { email: profile.email })}>
+            <Input
+              id="correct-email"
+              type="email"
+              inputMode="email"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={emailText}
+              onChange={(e) => setEmailText(e.target.value)}
+              aria-invalid={!!errors.email || undefined}
+              className={errors.email ? '!border-danger' : undefined}
+              dir="ltr"
+            />
+            {errors.email && (
+              <p role="alert" className="text-[12.5px] font-medium text-danger">
+                {fieldErrorText(t, errors.email)}
+              </p>
+            )}
+          </Field>
+        )}
+      </ConfirmWithReason>
 
       <ConfirmWithReason
         open={open('trialLimit')}

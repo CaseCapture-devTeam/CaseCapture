@@ -172,6 +172,27 @@ export const emailVerifications = sqliteTable(
   ],
 );
 
+/**
+ * A dentist asked to move the account to a new e-mail address. The link in the mail sent to the NEW address carries a random token (only its hash is kept here).
+ * The account's e-mail changes only when that link is opened (see services/emailChanges.ts); until then nothing about the account changes.
+ */
+export const emailChanges = sqliteTable(
+  'email_changes',
+  {
+    id: idColumn(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** The requested address, already trimmed and lower-cased. */
+    newEmail: text('new_email').notNull(),
+    tokenHash: text('token_hash').notNull(),
+    createdAt: nowColumn('created_at'),
+    expiresAt: tsRequired('expires_at'),
+    usedAt: tsOptional('used_at'),
+  },
+  (table) => [uniqueIndex('email_changes_token_hash_unique').on(table.tokenHash), index('email_changes_user_id_idx').on(table.userId)],
+);
+
 export const appSettings = sqliteTable('app_settings', {
   key: text('key').primaryKey(),
   value: jsonColumn('value').notNull(),

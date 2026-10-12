@@ -9,6 +9,7 @@ import {
   STAFF_ROLES,
   acceptInviteSchema,
   bonusSchema,
+  correctEmailSchema,
   grantPlanSchema,
   hasPermission,
   isPermission,
@@ -184,5 +185,13 @@ describe('settings schemas', () => {
   it('legal input has no version field (the server owns it)', () => {
     expect(legalInputSchema.safeParse({ termsEn: '', termsAr: '', privacyEn: '', privacyAr: '' }).success).toBe(true);
     expect(legalInputSchema.safeParse({ termsEn: '', termsAr: '', privacyEn: '', privacyAr: '', version: 3 }).success).toBe(false);
+  });
+});
+
+describe('correctEmailSchema', () => {
+  it('takes one address (trimmed, lower-cased) and refuses anything else', () => {
+    const parsed = correctEmailSchema.safeParse({ email: '  Dr.Ali@Gmail.com ' });
+    expect(parsed.success && parsed.data).toEqual({ email: 'dr.ali@gmail.com' });
+    for (const bad of [{ email: 'nope' }, { email: '' }, { email: 5 }, {}, { email: 'a@b.co', extra: 1 }]) expect(correctEmailSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
   });
 });

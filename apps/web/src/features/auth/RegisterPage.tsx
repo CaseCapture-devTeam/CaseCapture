@@ -8,6 +8,8 @@ import { AuthHeading, AuthLayout } from './AuthLayout';
 import { FormAlert, PasswordField, TextField, focusFirstInvalid } from './fields';
 import { errorText, fieldErrorsFor, messageFor, zodFieldErrors } from './errors';
 import { useSession } from './session';
+import { EmailSuggestion } from './EmailSuggestion';
+import { suggestEmailDomain } from './emailHint';
 import { useAppConfig } from '@/features/appconfig/store';
 import { whatsappLink } from '@/features/admin/format';
 import { captureReferralCode, clearStoredReferralCode } from '@/features/referral/refCode';
@@ -56,6 +58,8 @@ export default function RegisterPage() {
   const referrals = config?.engagement?.referrals;
   const showInvite = !!ref && referrals?.enabled !== false && (referrals?.inviteeCredits ?? 0) > 0;
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));
+  // A gentle "Did you mean gmail.com?" for a slip in the domain. It only offers; the form is never held back by it.
+  const emailSuggestion = suggestEmailDomain(form.email);
   const err = (key: string) => (errors[key] ? errorText(t, errors[key]) : undefined);
 
   const submit = async (e: FormEvent) => {
@@ -162,6 +166,7 @@ export default function RegisterPage() {
           value={form.email}
           onChange={set('email')}
           error={err('email')}
+          hint={emailSuggestion ? <EmailSuggestion suggestion={emailSuggestion} onApply={(email) => setForm((f) => ({ ...f, email }))} /> : undefined}
           type="email"
           name="email"
           autoComplete="email"
