@@ -1,5 +1,5 @@
 import type { CustomTemplate, KV, LearnedItem, PairItem, PhotoCorrection } from './db';
-import type { CaseRecord, CaseTrashAct, PhotoRecord, Snapshot, Tombstone } from '@/domain/types';
+import type { CasePatientPageCharge, CaseRecord, CaseTrashAct, PhotoRecord, Snapshot, Tombstone } from '@/domain/types';
 import { newerCharge } from '@/domain/charge';
 import { mergeTeam, mergeTeamCharge } from '@/features/team/model';
 import { effectiveWidgets, sanitizeClinicalRow } from '@/features/specialties/widgets/clinicalConfig';
@@ -13,6 +13,17 @@ import { MY_TOOTH_OPTIONS_KEY, hasMyToothOptions, parseMyToothOptions } from '@/
 
 /** Time a photo last changed; photos from before the v5 upgrade only know when they were added. */
 export const photoStamp = (p: Pick<PhotoRecord, 'updatedAt' | 'createdAt'>): number => p.updatedAt ?? p.createdAt;
+
+/**
+ * The memory that a case's patient page was charged: it is never lost, from whichever copy has it. Both have it: the later confirmation (the first copy wins a tie).
+ * A copy that only says "made before pages cost a case" (`legacy`) gives way to one that has the confirmation.
+ */
+export function mergePatientPageCharge(a: CasePatientPageCharge | undefined, b: CasePatientPageCharge | undefined): CasePatientPageCharge | undefined {
+  if (!a) return b;
+  if (!b) return a;
+  if (a.chargedAt && b.chargedAt) return b.chargedAt > a.chargedAt ? b : a;
+  return b.chargedAt ? b : a;
+}
 
 /**
  * A case. The copy with the newer `updatedAt` wins; on a tie the one on the device stays. Whichever copy wins, the anonymous
@@ -31,6 +42,9 @@ export function mergeCase(existing: CaseRecord | undefined, incoming: CaseRecord
   if (team) merged.team = team;
   const teamCharge = mergeTeamCharge(existing?.teamCharge, incoming.teamCharge);
   if (teamCharge) merged.teamCharge = teamCharge;
+  // The memory that the patient page was paid for is never lost either.
+  const pageCharge = mergePatientPageCharge(existing?.patientPageCharge, incoming.patientPageCharge);
+  if (pageCharge) merged.patientPageCharge = pageCharge;
   // The memory that the dentist brought the case back from a file only moves forward too.
   const revivedAt = Math.max(existing?.revivedAt ?? 0, incoming.revivedAt ?? 0);
   if (revivedAt > 0) merged.revivedAt = revivedAt;

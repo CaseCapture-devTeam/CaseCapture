@@ -108,8 +108,10 @@ function hash(text: string): string {
  * role makes the files old, but a case that is not shared, or whose team slide is unticked, has exactly the fingerprint it always had).
  */
 export function fingerprintOf(c: CaseRecord, photos: readonly PhotoRecord[] = [], team?: readonly CreditRow[]): string {
-  const { teeth: _teeth, ...inFiles } = c.journey ?? { v: 1 as const };
+  // (Neither the teeth of a step nor the memory of an un-tick are in any file.)
+  const { teeth: _teeth, cleared: _cleared, ...inFiles } = c.journey ?? { v: 1 as const };
   void _teeth;
+  void _cleared;
   const journeyInFiles = c.journey && !isEmptyJourney(inFiles as CaseJourney) ? inFiles : undefined;
   const pointsInFiles = c.pointPhotos && !isEmptyPointPhotos(c.pointPhotos) ? c.pointPhotos : undefined;
   // The patient's phone number is for the chat only: no file shows it, so changing it does not make the files 'old'.

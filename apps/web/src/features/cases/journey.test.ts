@@ -51,9 +51,12 @@ describe('marks, cycling and dates', () => {
     expect(j.marks).toEqual({ 'p:0|extractions': { s: 'done', at: 1000 } });
     j = cycleMark(j, 'p:0', 'Extractions', 2000);
     expect(j.marks).toBeUndefined();
-    expect(isEmptyJourney(j)).toBe(true);
+    // The un-tick is remembered (so a second device that still holds the tick does not bring it back when the two copies meet).
+    expect(j.cleared).toEqual({ 'p:0|extractions': 2000 });
     j = cycleMark(j, 'p:0', 'Extractions', 3000);
     expect(j.marks).toEqual({ 'p:0|extractions': { s: 'done', at: 3000 } });
+    // ...and a new tick makes that memory unnecessary.
+    expect(j.cleared).toBeUndefined();
   });
   it('a step an older version left as skipped is still read as skipped (and counted) until it is tapped; one tap makes it not done', () => {
     const old = oldSkipped(undefined, 'p:0', 'Bond upper');
@@ -63,7 +66,7 @@ describe('marks, cycling and dates', () => {
     expect(v).toMatchObject({ stepsDone: 1, stepsSkipped: 1, stepsTotal: 5, started: true });
     const tapped = cycleMark(old, 'p:0', 'Bond upper', 9000);
     expect(tapped.marks).toBeUndefined();
-    expect(isEmptyJourney(tapped)).toBe(true);
+    expect(tapped.cleared).toEqual({ 'p:0|bond upper': 9000 });
     const after = deriveJourney(caseWith(base.steps, tapped), sp);
     expect(after.stages[0]!.steps.map((s) => s.status)).toEqual(['planned', 'planned']);
     expect(after).toMatchObject({ stepsDone: 0, stepsSkipped: 0, started: false });
@@ -323,11 +326,28 @@ describe('an untouched case keeps no journey', () => {
   });
   it('writeJourney sets the field, and removes it again when the journey becomes empty', () => {
     const d = {} as Pick<CaseRecord, 'journey'>;
-    writeJourney(d, cycleMark(undefined, 'p:0', 'A', 1));
+    writeJourney(d, setNextVisit(undefined, '2026-01-01'));
     expect(d.journey).toBeDefined();
-    const j = cycleMark(d.journey, 'p:0', 'A', 2); // ticked off again: nothing left
-    writeJourney(d, j);
+    writeJourney(d, setNextVisit(d.journey, null)); // cleared again: nothing left
     expect('journey' in d).toBe(false);
+  });
+  it('a tick taken off again leaves only the memory of the un-tick, which is kept (it is not "nothing")', () => {
+    const d = {} as Pick<CaseRecord, 'journey'>;
+    writeJourney(d, cycleMark(undefined, 'p:0', 'A', 1));
+    writeJourney(d, cycleMark(d.journey, 'p:0', 'A', 2));
+    expect(d.journey).toEqual({ v: 1, cleared: { 'p:0|a': 2 } });
+    expect(isEmptyJourney(d.journey)).toBe(false);
+  });
+  it('the memory of an un-tick is read tolerantly (only positive times), cut to the newest 200, and dropped with its step by pruneMarks', () => {
+    expect(parseJourney({ v: 1, cleared: { 'p:0|a': 5, 'p:0|b': 'x', 'p:0|c': -1, 'p:0|d': 0 } })).toEqual({ v: 1, cleared: { 'p:0|a': 5 } });
+    expect(parseJourney({ v: 1, cleared: 'nope' })).toEqual({ v: 1 });
+    const many = Object.fromEntries(Array.from({ length: 250 }, (_, i) => [`p:0|k${i}`, i + 1]));
+    const kept = parseJourney({ v: 1, cleared: many })!.cleared!;
+    expect(Object.keys(kept)).toHaveLength(200);
+    expect(kept['p:0|k249']).toBe(250);
+    expect(kept['p:0|k0']).toBeUndefined();
+    const pruned = pruneMarks(caseWith(base.steps, { v: 1, cleared: { 'p:0|extractions': 4, 'p:0|gone': 5 } }), sp);
+    expect(pruned?.cleared).toEqual({ 'p:0|extractions': 4 });
   });
 });
 

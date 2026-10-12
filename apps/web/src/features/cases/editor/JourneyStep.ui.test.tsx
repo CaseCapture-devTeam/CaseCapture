@@ -150,8 +150,9 @@ describe('marking a step', () => {
     expect(first().getAttribute('aria-label')).toBe('Not done yet. Tap to mark done · Extractions');
     expect(first().getAttribute('aria-pressed')).toBe('false');
     expect(stageEl('p:0').textContent).not.toContain('(skipped)');
-    // back to nothing: the case keeps no journey at all
-    expect(store().journey).toBeUndefined();
+    // back to nothing but the memory of the un-tick (so another device does not bring the tick back); no step has a status
+    expect(store().journey?.marks).toBeUndefined();
+    expect(Object.keys(store().journey?.cleared ?? {})).toEqual(['p:0|extractions']);
   });
 
   it('a step an older version left as skipped is still shown struck through and spoken as skipped; one tap makes it not done', async () => {
@@ -165,7 +166,7 @@ describe('marking a step', () => {
     await tap(first());
     expect(first().getAttribute('aria-label')).toBe('Not done yet. Tap to mark done · Extractions');
     expect(stageEl('p:0').textContent).not.toContain('(skipped)');
-    expect(store().journey).toBeUndefined();
+    expect(store().journey?.marks).toBeUndefined();
   });
 
   it('shows the progress and the bar, and a settled stage as done', async () => {

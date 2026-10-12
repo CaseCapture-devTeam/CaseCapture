@@ -1,5 +1,4 @@
 import { tombstoneId, type CaseRecord, type PhotoRecord, type Snapshot, type Tombstone } from '@/domain/types';
-import { newerCharge } from '@/domain/charge';
 import { MAX_SNAPSHOTS } from '@/features/cases/repo';
 import { mergeLibraryData } from '@/storage/backup';
 import type { CaseCaptureDB } from '@/storage/db';
@@ -16,6 +15,7 @@ import {
   trashDiffers,
   type RemoteCaseDecision,
 } from '@/storage/merge';
+import { mergeCaseFields, sameCaseContent } from '@/storage/mergeFields';
 import { KV } from './bookkeeping';
 import { isPermanent, mapLimit } from './pool';
 import { unreadableOf } from '@/features/photos/health/probe';
@@ -184,10 +184,10 @@ export async function runRestore(deps: RestoreDeps, req: RestoreRequest): Promis
   // (deleted for good, or in the trash) is never held back: a deletion is applied below whatever is open, and whether a newer copy trashes the case is only
   // known from its file, so that is checked in `restoreCase` (and a copy already seen not to is not read again until something changes).
   jobs = jobs.filter((j) => {
-    const replaces = j.decision === 'restore' || j.decision === 'restore_conflict';
+    const replaces = j.decision === 'restore' || j.decision === 'restore_conflict' || j.decision === 'keep_local_conflict';
     if (replaces && deps.isOpen(j.entry.caseId) && !mayReplace(deps, j.entry.caseId, j.decision) && heldSeenKey(db, j.entry.caseId) === heldKey(j.entry.updatedAt, locals.get(j.entry.caseId))) {
       out.held.push(j.entry.caseId);
-      if (j.decision === 'restore_conflict') out.heldConflict.push(j.entry.caseId);
+      if (j.decision !== 'restore') out.heldConflict.push(j.entry.caseId);
       return false;
     }
     return true;
@@ -255,7 +255,8 @@ function rememberHeld(db: CaseCaptureDB, caseId: string, key: string | null): vo
 
 /** An open case is replaced only for a newer copy (never a deletion) and only when the app says the moment is right (or the dentist said "Update now"). */
 function mayReplace(deps: RestoreDeps, caseId: string, decision: RemoteCaseDecision): boolean {
-  if (decision !== 'restore' && decision !== 'restore_conflict') return false;
+  // (A conflict where this device's copy is the newer one changes the open case too: the other device's actions are merged into it.)
+  if (decision !== 'restore' && decision !== 'restore_conflict' && decision !== 'keep_local_conflict') return false;
   return deps.mayReplaceOpen?.(caseId, decision === 'restore' ? 'newer' : 'conflict') === true;
 }
 
@@ -485,8 +486,17 @@ async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry): Promise<C
     }
 
     const incomingCase = { ...file.case } as CaseRecord;
-    const merged = mergeCase(cur, incomingCase, deps.newId);
+    let merged = mergeCase(cur, incomingCase, deps.newId);
     if (!merged) return;
+    // Both devices changed the case: the newer copy's typed words win, but nothing the other device DID is dropped (ticks, steps, links, sharing, charges).
+    let gainedHere = false;
+    if (decided === 'restore_conflict' && cur) {
+      const both = mergeCaseFields(merged, cur);
+      if (!sameCaseContent(both, merged)) {
+        merged = both;
+        gainedHere = true;
+      }
+    }
     merged.driveFolderId = cur?.driveFolderId ?? null;
     merged.driveSyncedAt = remoteAt;
     // The content was decided above (the newer copy). Whether the case is in the trash is its own fact: the later trash action wins, whichever copy it is on.
@@ -500,7 +510,8 @@ async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry): Promise<C
       becameTrashed = !cur.deletedAt && !!merged.deletedAt;
     }
     // The merge holds something that is only on this device (work, or a trash action Drive does not know yet): it is a new version, and goes back to Drive.
-    if (keptLocalWork || trashOnlyHere) merged.updatedAt = Math.max(deps.now(), remoteAt + 1);
+    // (Likewise when the merge took something from this device's copy: it is newer than both, so every device takes it and Drive gets it.)
+    if (keptLocalWork || trashOnlyHere || gainedHere) merged.updatedAt = Math.max(deps.now(), remoteAt + 1);
 
     if (decided === 'restore_conflict' && cur) {
       await addSnapshot(db, { id: `drive-local-${caseId}-${cur.updatedAt}`, caseId, at: deps.now(), label: deps.labels().replacedHere, data: { ...structuredClone(cur), driveFolderId: null, driveSyncedAt: null } });
@@ -529,24 +540,89 @@ async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry): Promise<C
   return outcome;
 }
 
-/** This device's copy is newer, but Drive's was changed too since they last matched: keep ours, save theirs as a version, and never lose a paid-export memory. */
+/**
+ * This device's copy is newer, but Drive's was changed too since they last matched. This device's typed words stay and Drive's copy is saved as a version, and
+ * nothing the other device DID is lost: its ticks, steps, links, sharing and charges are merged in (`mergeCaseFields`), and the pictures that only Drive's copy lists
+ * come in BEFORE this device's copy goes back to Drive, so the case file it sends lists them too (otherwise the device that added them would take their absence
+ * for a deletion). A copy that gained something is simply sent again by the normal upload, because it is still newer than the last match.
+ */
 async function keepLocal(deps: RestoreDeps, file: CaseBackupFile): Promise<CaseResult> {
-  const { db } = deps;
+  const { db, provider } = deps;
   const caseId = file.case.id;
   const remoteAt = file.case.updatedAt;
+  const first = await db.cases.get(caseId);
+  if (!first || decideRemoteCase(first, undefined, { updatedAt: remoteAt, deleted: false }) !== 'keep_local_conflict') return { kind: 'unchanged' };
+  // The merge changes the case: an open case keeps its content unless the app allows the swap now (the dentist's "Update now"), like a newer copy does.
+  // (A removal is never held back: when the other copy puts the case in the trash, the editor lets go of it anyway.)
+  if (deps.isOpen(caseId) && !trashesIt(first, file.case) && !mayReplace(deps, caseId, 'keep_local_conflict')) {
+    rememberHeld(db, caseId, heldKey(remoteAt, first));
+    return { kind: 'held', conflict: true };
+  }
+
+  // Network first (nothing is written yet): the thumbnails of the pictures that only Drive's copy lists (and that were not deleted here).
+  const photosHere = new Map((await db.photos.where('caseId').equals(caseId).toArray()).map((p) => [p.id, p]));
+  const photoNotes = await photoTombstones(db, file.photos.filter((m) => !photosHere.has(m.id)));
+  const wanted = file.photos.filter((m) => !photosHere.has(m.id) && photoVsTombstone(m, photoNotes.get(m.id)) !== 'tombstone');
+  const thumbs = new Map<string, Blob | null>();
+  if (wanted.length > 0) {
+    await provider.listPhotoFiles?.(caseId, 'thumb');
+    await mapLimit(wanted, deps.thumbConcurrency ?? 3, async (m) => {
+      deps.check();
+      try {
+        thumbs.set(m.id, await provider.getPhoto(caseId, m.id, 'thumb'));
+      } catch (e) {
+        if (!isPermanent(e)) throw e;
+        thumbs.set(m.id, null);
+      }
+    });
+  }
+
   let kept = false;
+  let heldOpen = false;
   let becameTrashed = false;
-  await db.transaction('rw', [db.cases, db.snapshots], async () => {
+  let openReplaced = false;
+  let usedStandIn = false;
+  await db.transaction('rw', [db.cases, db.photos, db.snapshots, db.tombstones], async () => {
     const cur = await db.cases.get(caseId);
     if (!cur || decideRemoteCase(cur, undefined, { updatedAt: remoteAt, deleted: false }) !== 'keep_local_conflict') return;
+    const open = deps.isOpen(caseId);
+    if (open && !trashesIt(cur, file.case) && !mayReplace(deps, caseId, 'keep_local_conflict')) {
+      // The dentist opened it while the pictures were coming.
+      rememberHeld(db, caseId, heldKey(remoteAt, cur));
+      heldOpen = true;
+      return;
+    }
     await addSnapshot(db, { id: `drive-remote-${caseId}-${remoteAt}`, caseId, at: deps.now(), label: deps.labels().fromOtherDevice, data: structuredClone(file.case as CaseRecord) });
-    // The other device may have made a paid export meanwhile: that memory (and the counting stamp) is never lost.
-    const charge = newerCharge(cur.charge, file.case.charge);
-    const patch: Partial<CaseRecord> = {};
-    if (charge && charge !== cur.charge) patch.charge = charge;
-    if (cur.countedAt == null && file.case.countedAt != null) patch.countedAt = file.case.countedAt;
-    if (Object.keys(patch).length) await db.cases.update(caseId, patch);
-    // This device's content stays, but the trash is the later action's, wherever it was done (this copy is going to Drive anyway: it is newer than the last match).
+
+    // The pictures only Drive's copy has: the details now, the pictures themselves as pending (like a restore). A picture deleted here stays deleted.
+    const curPhotos = new Map((await db.photos.where('caseId').equals(caseId).toArray()).map((p) => [p.id, p]));
+    const curNotes = await photoTombstones(db, file.photos.filter((m) => !curPhotos.has(m.id)));
+    const put: PhotoRecord[] = [];
+    const clearNotes: string[] = [];
+    for (const m of file.photos) {
+      if (curPhotos.has(m.id)) continue;
+      const note = curNotes.get(m.id);
+      if (photoVsTombstone(m, note) === 'tombstone') continue;
+      const other = await db.photos.get(m.id);
+      if (other && other.caseId !== caseId) continue;
+      // (A picture that appeared in the listing after the pictures were fetched is brought in on a later pass.)
+      if (!thumbs.has(m.id)) continue;
+      if (note) clearNotes.push(note.id);
+      const stand = thumbs.get(m.id) ?? null;
+      if (!stand) usedStandIn = true;
+      put.push(restoredPhoto(caseId, m, stand, deps.placeholder));
+    }
+
+    // This device's content stays; what the other copy has that this one lacks is added (the paid-export memory and the counting stamp are never lost either).
+    const both = mergeCaseFields(cur, file.case as CaseRecord);
+    both.updatedAt = cur.updatedAt;
+    if (!sameCaseContent(both, cur)) {
+      await db.cases.put(both);
+      openReplaced = open;
+    }
+    if (put.length) await db.photos.bulkPut(put);
+    if (clearNotes.length) await db.tombstones.bulkDelete(clearNotes);
+    // The trash is the later action's, wherever it was done (this copy is going to Drive anyway: it is newer than the last match).
     const trash = mergeTrash(cur, file.case);
     if (trashDiffers(trash, cur)) {
       await db.cases
@@ -561,7 +637,17 @@ async function keepLocal(deps: RestoreDeps, file: CaseBackupFile): Promise<CaseR
     }
     kept = true;
   });
+  if (kept) rememberHeld(db, caseId, null);
   if (becameTrashed && deps.isOpen(caseId)) tellOpenGone(deps, caseId, 'trashed');
+  else if (openReplaced) {
+    try {
+      deps.onReplacedOpen?.(caseId);
+    } catch (e) {
+      console.warn('The open case could not be refreshed', e);
+    }
+  }
+  if (usedStandIn) await rememberRetry(db, caseId);
+  if (heldOpen) return { kind: 'held', conflict: true };
   return kept ? { kind: 'kept' } : { kind: 'unchanged' };
 }
 
