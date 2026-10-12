@@ -17,6 +17,7 @@ import { createDriveEngine, type DriveEngine, type EngineStatus, type RestoreSum
 import { setExportSource } from './exports';
 import { downloadPendingInBackground, setFullPhotoSource } from './fullPhotos';
 import { GoogleDriveProvider } from './google';
+import { createPassLock, type LockState, type PassLock } from './passLock';
 import { browserFastCheck, isSyncMode, type DriveSyncMode } from './fastCheck';
 import { DRIVE_IDLE, useDrive, type DriveSyncProblem, type DriveSyncResult } from './store';
 
@@ -35,12 +36,29 @@ interface Running {
   database: CaseCaptureDB;
   engine: DriveEngine | null;
   abort: AbortController | null;
+  /** The lock that lets one tab at a time run a pass (see `passLock.ts`), and the stop for its state listener. */
+  lock: PassLock | null;
+  stopLockWatch: () => void;
   stopWatching: () => void;
   /** Bumped by every reconcile so an older, slower one cannot overwrite a newer answer. */
   seq: number;
 }
 
 let current: Running | null = null;
+
+/** The device's small storage (for the lock's heartbeat), or null where a browser has none or refuses it (private windows). */
+function deviceStorage(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** Who holds the lock that lets one tab at a time sync, asked of the browser (for the Sync details screen). 'free' when Drive is not running here. */
+export async function probeDriveLock(): Promise<LockState> {
+  return (await current?.lock?.probe()) ?? 'free';
+}
 
 const set = useDrive.setState;
 
@@ -252,17 +270,23 @@ function stopEngine(r: Running) {
   setDriveLook(null);
   r.engine?.stop();
   r.abort?.abort();
+  r.stopLockWatch();
+  r.stopLockWatch = () => undefined;
   r.engine = null;
   r.abort = null;
+  r.lock = null;
 }
 
 function startEngine(r: Running) {
   if (r.engine) return;
   const abort = new AbortController();
+  // The signal of the pass that holds the lock right now: asked at every request, so a pass can be cancelled on its own (page frozen, lock taken over).
+  let passSignal: AbortSignal | undefined;
   const provider = new GoogleDriveProvider({
     getToken: () => driveAuth.getAccessToken(),
     cache: createKvIdCache(r.database),
     signal: abort.signal,
+    passSignal: () => passSignal,
     // The few names the app writes into the dentist's Drive itself, in the app's language at that moment.
     labels: () => ({
       mergingSuffix: i18n.t('drive.names.merging'),
@@ -276,6 +300,9 @@ function startEngine(r: Running) {
   const isOnline = () => navigator.onLine !== false && useSession.getState().online;
   const refreshAuth = () => driveAuth.getAccessToken({ force: true });
   r.abort = abort;
+  const lock = createPassLock({ userId: r.userId, locks, storage: deviceStorage() });
+  r.lock = lock;
+  r.stopLockWatch = lock.onState((state) => set({ lock: state }));
   // Where the full-size pictures of restored cases come from, for as long as Drive is connected.
   setFullPhotoSource({ provider, db: r.database, isOnline, refreshAuth });
   // The same connection saves exported files to Drive when the dentist chooses (see exports.ts).
@@ -302,12 +329,16 @@ function startEngine(r: Running) {
     },
     // The other devices are told (by a time only) when this one has put something into Drive.
     onSent: tellDriveChanged,
-    // One pass at a time across all open tabs of this dentist. An automatic pass steps aside when another tab is busy; a pass the
-    // dentist asked for (the button, "Restore them") waits for that tab to finish instead of silently doing nothing.
-    withLock: locks
-      ? (fn, opts) =>
-          locks.request(`cc-drive-${r.userId}`, opts?.wait ? {} : { ifAvailable: true }, async (lock) => (lock ? await fn() : undefined)) as Promise<Awaited<ReturnType<typeof fn>> | undefined>
-      : undefined,
+    // One pass at a time across all open tabs of this dentist. An automatic pass steps aside when another tab is busy; a pass the dentist asked
+    // for (the button, "Restore them") waits for that tab to finish, for 20 seconds at most. The lock can never be held for ever: the holder writes a
+    // heartbeat, and a holder that went quiet is taken over; a frozen or hidden page lets go (see `passLock.ts`).
+    withLock: (fn, opts) =>
+      lock.run((signal) => {
+        passSignal = signal;
+        return fn(signal).finally(() => {
+          if (passSignal === signal) passSignal = undefined;
+        });
+      }, opts),
   });
   set({ status: 'idle' });
   const engine = r.engine;
@@ -361,7 +392,7 @@ export async function reconcileDrive(): Promise<void> {
 export function startDrive(userId: string): void {
   if (current?.userId === userId) return;
   stopDrive();
-  const r: Running = { userId, database: db, engine: null, abort: null, stopWatching: () => undefined, seq: 0 };
+  const r: Running = { userId, database: db, engine: null, abort: null, lock: null, stopLockWatch: () => undefined, stopWatching: () => undefined, seq: 0 };
   current = r;
   set({ ...DRIVE_IDLE, restoreWanted: restoreWantedNow });
 

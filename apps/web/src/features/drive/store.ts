@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { RestoreSummary } from './engine';
+import type { LockState } from './passLock';
 
 /**
  * What the screens show about the Google Drive backup.
@@ -61,6 +62,8 @@ export interface DriveState {
   restoreHeldConflict: string[];
   /** Case files of the last restore that could not be read (skipped). */
   restoreUnreadable: number;
+  /** Which tab runs the sync passes of this device: this one, another one, or nobody right now (see `passLock.ts`). */
+  lock: LockState;
   /** How the last "Sync now" ended (null until the dentist presses it, and again after a disconnect). */
   lastSync: DriveSyncResult | null;
   /** Go to Google to connect (leaves the page; the dentist comes back to where they were). `intent: 'mirror'`: the cases are brought here as soon as it is connected. */
@@ -94,6 +97,7 @@ export const DRIVE_IDLE = {
   restoreHeldIds: [],
   restoreHeldConflict: [],
   restoreUnreadable: 0,
+  lock: 'free',
   lastSync: null,
 } as const satisfies Partial<DriveState>;
 

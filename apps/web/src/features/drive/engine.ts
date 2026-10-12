@@ -103,10 +103,12 @@ export interface EngineDeps {
   /** Photos uploaded at the same time inside one case. */
   photoConcurrency?: number;
   /**
-   * Runs `fn` while holding a lock shared by every tab of this dentist. An automatic pass does not wait: it resolves undefined when
-   * another tab holds the lock. A pass the dentist asked for (`wait: true`) waits its turn instead, so the request is never dropped.
+   * Runs `fn` while holding a lock shared by every tab of this dentist (see `passLock.ts`). An automatic pass does not wait: it resolves undefined when
+   * another tab holds the lock. A pass the dentist asked for (`wait: true`) waits its turn (a short while, not for ever) instead, so the request is not dropped.
+   * `fn` gets a signal that is cancelled when the pass must stop (the page was frozen or hidden for good, or another tab took the lock over); the pass then
+   * ends quietly and the lock call resolves undefined too.
    */
-  withLock?: <T>(fn: () => Promise<T>, opts?: { wait?: boolean }) => Promise<T | undefined>;
+  withLock?: <T>(fn: (signal?: AbortSignal) => Promise<T>, opts?: { wait?: boolean }) => Promise<T | undefined>;
   /** Listen to the browser (online, tab hidden). Off in tests that drive passes by hand. */
   listen?: boolean;
   /** Bring cases back from the provider (restore) before each upload when due. Without it the engine only backs up. */
@@ -174,6 +176,8 @@ export const FAST_EVERY_MS = 60 * 1000;
 /** Coming back to the front looks at Drive again only when the last look is at least this old. */
 export const FOREGROUND_LOOK_MIN_MS = 2 * 60 * 1000;
 const START_DELAY_MS = 1_500;
+/** A pass that was told to stop (see `withLock`) gets this long to notice before the engine moves on. */
+const ABANDONED_PASS_GRACE_MS = 3_000;
 const BACKOFF_BASE_MS = 5_000;
 const BACKOFF_MAX_MS = 15 * 60 * 1000;
 /** After a pass that tidied some cases but not all, the next pass follows soon. After a hiccup the tidy-up waits 30 s, 1 min, 2 min… (at most 30 min). */
@@ -254,8 +258,11 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     st = { ...st, ...patch };
     deps.onStatus(st);
   };
+  // The signal of the pass that holds the lock right now: cancelled when the page is frozen or the lock is taken over (see `withLock`).
+  let passSignal: AbortSignal | undefined;
   const check = () => {
     if (stopped) throw new Cancelled('Stopped.');
+    if (passSignal?.aborted) throw new Cancelled('This pass was cancelled.');
   };
 
   /** Cases whose newer copy from Drive could not be written in the last restore step because this device cannot open its pictures. */
@@ -789,7 +796,10 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     if (!quiet) emit({ phase: 'backing_up', lastError: null, nextRetryAt: null });
     try {
       let outcome: { failed: number; blocked: number } | undefined;
-      const locked = await (deps.withLock ?? ((fn) => fn()))(async () => {
+      let thisPass: AbortSignal | undefined;
+      const body = async (signal?: AbortSignal): Promise<boolean> => {
+        thisPass = signal;
+        passSignal = signal;
         // Waiting for the lock can take a while (another tab's pass): the engine may have been stopped meanwhile.
         check();
         for (let attempt = 0; ; attempt++) {
@@ -798,9 +808,12 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
           try {
             // First what is new in Drive, then what is new here.
             await ensureRootOnce();
+            check();
             // What is new in Drive (the library with the dentist's own specialties first) comes in BEFORE the tidy-up names anything.
             if (manual || restoreDue()) await restoreStep(manual);
+            check();
             await tidyStep();
+            check();
             outcome = await work(quiet);
             return true;
           } catch (e) {
@@ -814,12 +827,28 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
             throw e;
           }
         }
-        // A pass the dentist asked for waits for the lock instead of being dropped when another tab is busy.
-      }, { wait: manual });
+      };
+      let started: Promise<boolean> | undefined;
+      let locked: boolean | undefined;
+      try {
+        // A pass the dentist asked for waits for the lock (a short while) instead of being dropped when another tab is busy.
+        locked = await (deps.withLock ?? ((fn) => fn()))((signal) => (started = body(signal)), { wait: manual });
+        // A pass that was told to stop (page frozen / hidden, lock taken over) has left the lock already; it gets a moment to notice and end, so that it
+        // is not still working when the next pass starts.
+        if (!locked && thisPass?.aborted && started) await Promise.race([started.then(() => undefined, () => undefined), new Promise((resolve) => setTimeout(resolve, ABANDONED_PASS_GRACE_MS))]);
+      } finally {
+        if (passSignal === thisPass) passSignal = undefined;
+      }
       check();
       if (!locked) {
-        // Another tab is backing up right now.
-        emit({ phase: 'idle', progress: null, restore: null });
+        if (thisPass?.aborted) {
+          // The page was frozen / hidden for good, or another tab took the lock over: this pass stopped on purpose and left the lock. Nothing is wrong.
+          emit({ phase: 'idle', progress: null, restore: null });
+          return;
+        }
+        // Another tab is backing up right now (and did not let go in time, for a pass the dentist asked for): said plainly, so the panel never claims "All synced".
+        // A pass the dentist asked for is a problem to tell ("close the other tabs"); an automatic one just stepped aside.
+        emit({ phase: manual ? 'error' : 'idle', progress: null, restore: null, lastError: 'busy_elsewhere', nextRetryAt: null });
         return;
       }
       if (outcome && outcome.failed > 0) {
