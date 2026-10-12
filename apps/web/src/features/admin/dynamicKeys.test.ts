@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { AUTOPILOT_KEYS, DEFAULT_GLOBAL_FEATURES, WHATSAPP_ONLY_BUILTINS, WHATSAPP_VARIABLES, CAMPAIGN_KINDS, CAMPAIGN_STATUSES, CTA_KINDS, CLINIC_TYPES, DEVICE_TYPES, PLAN_STATES, SEGMENT_OPS, EXPORT_FORMATS, FEATURES, FUNNEL_STEP_IDS, GOVERNORATES, OPPORTUNITY_IDS, PERMISSIONS, REFERRAL_STATUSES, REFERRAL_TRIGGERS, ROLES, SUBSCRIPTION_STATUSES } from '@casecapture/shared';
+import { EXPENSE_KINDS, PAYMENT_KINDS, AUTOPILOT_KEYS, DEFAULT_GLOBAL_FEATURES, WHATSAPP_ONLY_BUILTINS, WHATSAPP_VARIABLES, CAMPAIGN_KINDS, CAMPAIGN_STATUSES, CTA_KINDS, CLINIC_TYPES, DEVICE_TYPES, PLAN_STATES, SEGMENT_OPS, EXPORT_FORMATS, FEATURES, FUNNEL_STEP_IDS, GOVERNORATES, OPPORTUNITY_IDS, PERMISSIONS, REFERRAL_STATUSES, REFERRAL_TRIGGERS, ROLES, SUBSCRIPTION_STATUSES } from '@casecapture/shared';
 import en from '@/i18n/en';
 import ar from '@/i18n/ar';
 import { KNOWN_ERRORS, FIELD_ERROR_CODES } from './errors';
@@ -11,6 +11,7 @@ import { CANNED_REPLIES, INBOX_FILTERS } from './supportLogic';
 import { CONCLUSION_IDS } from './insights/conclusions';
 import { JOURNEY_VIEWS } from './insights/storage';
 import { LANE_STEP_IDS } from './insightsLogic';
+import { FINANCE_FIELD_CODES } from './finance/ExpenseDialog';
 
 /** Screens build some translation keys at run time (a role name, an audit action…). Every such key must exist in both languages. */
 
@@ -109,5 +110,11 @@ describe('run-time translation keys', () => {
     expectKeys(['suspend', 'reactivate', 'logoutAll', 'resetLink', 'trialLimit', 'bonus', 'grant', 'extend', 'delete'].map((k) => `console.userActions.done.${k}`));
     expectKeys(['user', 'plan', 'pack', 'settings', 'invite', 'roles', 'subscription', 'payment_request', 'export'].map((t) => `console.audit.type.${t}`));
     expectKeys(['settings.countExportHelp', 'settings.countCreateHelp', 'plans.created', 'plans.saved', 'plans.archived', 'plans.restored', 'packs.created', 'packs.saved'].map((k) => `console.${k}`));
+  });
+  it('Finance: expense kinds, income kinds, break-even words and every field problem the form can show', () => {
+    expectKeys(EXPENSE_KINDS.flatMap((k) => [`console.finance.expenses.kind.${k}`, `console.finance.dialog.kindHint.${k}`]));
+    expectKeys(PAYMENT_KINDS.map((k) => `console.finance.incomeList.kind.${k}`));
+    expectKeys(['below', 'close', 'above', 'unknown'].map((k) => `console.finance.figures.breakEven.status.${k}`));
+    expectKeys(FINANCE_FIELD_CODES.map((c) => `console.finance.err.${c}`));
   });
 });

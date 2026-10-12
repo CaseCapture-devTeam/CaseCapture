@@ -28,6 +28,15 @@ import type {
   SegmentPreviewResponse,
   SegmentsResponse,
   AdminMeResponse,
+  CategoryInput,
+  ExpenseInput,
+  FinanceCategoriesResponse,
+  FinanceCategoryDto,
+  FinanceCurrency,
+  FinanceExpenseDto,
+  FinanceExpensesResponse,
+  FinanceRateResponse,
+  FinanceSummaryResponse,
   AdminSupportSummary,
   AdminSupportThreadList,
   AdminSupportThreadResponse,
@@ -177,6 +186,20 @@ export const adminApi = {
     status: () => get<InsightsDigestStatus>('/admin/insights/digest'),
     setEnabled: (enabled: boolean) => authedCall<InsightsDigestStatus>('PUT', '/admin/insights/digest', { enabled }),
     send: () => post<InsightsDigestSendResponse>('/admin/insights/digest/send'),
+  },
+  /** Finance (owner only): the summary the page is made of, the expenses and rates the owner types, and the CSV Excel opens. Money is in minor units. */
+  finance: {
+    summary: (months: number, currency: FinanceCurrency) => get<FinanceSummaryResponse>(`/admin/finance/summary${toQuery({ months, currency })}`),
+    expenses: () => get<FinanceExpensesResponse>('/admin/finance/expenses'),
+    createExpense: async (body: ExpenseInput): Promise<FinanceExpenseDto> => (await post<{ expense: FinanceExpenseDto }>('/admin/finance/expenses', body)).expense,
+    updateExpense: async (id: string, body: ExpenseInput): Promise<FinanceExpenseDto> => (await authedCall<{ expense: FinanceExpenseDto }>('PUT', `/admin/finance/expenses/${id}`, body)).expense,
+    /** A one-time expense is removed; one that repeats and already counted is only ended today (the answer says which). */
+    deleteExpense: (id: string) => authedCall<{ removed: boolean; expense: FinanceExpenseDto | null }>('DELETE', `/admin/finance/expenses/${id}`),
+    setRate: (month: string, egpPerUsd: number) => authedCall<FinanceRateResponse>('PUT', `/admin/finance/rates/${month}`, { egpPerUsd }),
+    categories: () => get<FinanceCategoriesResponse>('/admin/finance/categories'),
+    createCategory: async (body: CategoryInput): Promise<FinanceCategoryDto> => (await post<{ category: FinanceCategoryDto }>('/admin/finance/categories', body)).category,
+    /** The CSV (UTF-8 with a BOM) that Excel opens directly. */
+    exportCsv: (months: number, currency: FinanceCurrency) => authedBlob(`/admin/finance/export${toQuery({ months, currency })}`),
   },
   insights: (range: InsightRange, refresh = false) => get<AdminInsightsResponse>(`/admin/insights${toQuery({ range, refresh: refresh ? 1 : undefined })}`),
 

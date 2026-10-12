@@ -27,9 +27,10 @@ const RAIL_KEY = 'cc.console.rail';
 function NavList({ compact, onNavigate }: { compact: boolean; onNavigate?: () => void }) {
   const { t } = useTranslation();
   const permissions = useAdmin((s) => s.me?.permissions);
+  const role = useAdmin((s) => s.me?.role);
   const pending = useAdmin((s) => s.pending);
   const supportUnread = useSupportBadge((s) => s.unread);
-  const groups = visibleNav(permissions);
+  const groups = visibleNav(permissions, role);
 
   return (
     <nav aria-label={t('console.nav.label')} className="flex flex-col gap-4">

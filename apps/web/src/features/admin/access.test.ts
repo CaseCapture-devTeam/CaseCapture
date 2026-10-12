@@ -3,12 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_ROLE_PERMISSIONS, PERMISSIONS } from '@casecapture/shared';
 import { NAV_ITEMS, can, firstAllowedPath, visibleNav } from './access';
 
-const ids = (perms: readonly string[]) => visibleNav(perms).flatMap((g) => g.items.map((i) => i.id));
+const ids = (perms: readonly string[], role?: string) => visibleNav(perms, role).flatMap((g) => g.items.map((i) => i.id));
 
 describe('console menu by permission', () => {
   it('the owner sees every item, and none is a "coming soon" slot any more (Messaging is live)', () => {
-    expect(ids(PERMISSIONS)).toEqual(NAV_ITEMS.map((i) => i.id));
-    const soon = visibleNav(PERMISSIONS)
+    expect(ids(PERMISSIONS, 'owner')).toEqual(NAV_ITEMS.map((i) => i.id));
+    const soon = visibleNav(PERMISSIONS, 'owner')
       .flatMap((g) => g.items)
       .filter((i) => i.soon)
       .map((i) => i.id);
@@ -61,6 +61,16 @@ describe('console menu by permission', () => {
     expect(item.permission).toBe('insights.view');
     expect(ids(DEFAULT_ROLE_PERMISSIONS.marketing)).toEqual(['overview', 'users', 'insights', 'messaging']);
     expect(firstAllowedPath(['insights.view'])).toBe('/admin/insights');
+  });
+
+  it('Finance is for the owner only: a manager with every other permission, and anyone with no role given, never sees it', () => {
+    const item = NAV_ITEMS.find((i) => i.id === 'finance')!;
+    expect(item.ownerOnly).toBe(true);
+    expect(item.to).toBe('/admin/finance');
+    expect(ids(PERMISSIONS, 'owner')).toContain('finance');
+    expect(ids(DEFAULT_ROLE_PERMISSIONS.manager, 'manager')).not.toContain('finance');
+    expect(ids(PERMISSIONS)).not.toContain('finance');
+    expect(ids(PERMISSIONS, 'viewer')).not.toContain('finance');
   });
 
   it('can() answers per permission', () => {
