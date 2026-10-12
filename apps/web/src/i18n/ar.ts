@@ -7,6 +7,7 @@ import { driveI18n } from '@/features/drive/i18n';
 import { photoEditorI18n } from '@/features/photos/editor/i18n';
 import { templatesI18n } from '@/features/templates/i18n';
 import { howItWorksI18n } from '@/features/howItWorks/i18n';
+import { homeI18n } from '@/features/home/i18n';
 import { readerI18n } from '@/features/reader/i18n';
 import { cephReaderI18n } from '@/features/photos/ceph/i18n';
 import { patientReadI18n } from '@/features/cases/editor/patientRead.i18n';
@@ -597,6 +598,7 @@ const ar = {
   photoEditor: photoEditorI18n.ar,
   specialtyTemplates: templatesI18n.ar,
   howItWorks: howItWorksI18n.ar,
+  home: homeI18n.ar,
   reader: readerI18n.ar,
   cephReader: cephReaderI18n.ar,
   patientRead: patientReadI18n.ar,

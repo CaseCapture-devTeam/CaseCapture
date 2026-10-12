@@ -791,3 +791,18 @@ html[data-capturing] [data-support-bubble] {
     margin-inline: auto;
   }
 }
+
+/* The home page: the headline and the picture rise into place once (transform + opacity only; not used when the visitor asked for less motion). */
+@keyframes home-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.home-rise {
+  animation: home-rise 240ms var(--ease-out) both;
+}
