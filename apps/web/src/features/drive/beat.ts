@@ -1,6 +1,7 @@
 import { driveBeatResponseSchema } from '@casecapture/shared';
 import { authedCall } from '@/features/auth/api';
 import { db } from '@/storage/db';
+import type { PassWhy } from './passReport';
 
 /**
  * The signal between a dentist's devices ("drive beat"). The Google Drive is where the cases travel, never our server; but a device that has just put
@@ -74,7 +75,7 @@ async function send(): Promise<void> {
 /* ------------------------------ receiving ------------------------------ */
 
 let seen: string | null = null;
-let look: ((opts?: { ifOlderThanMs?: number }) => boolean) | null = null;
+let look: ((opts?: { ifOlderThanMs?: number; why?: PassWhy }) => boolean) | null = null;
 
 function remember(value: string): void {
   seen = value;
@@ -92,7 +93,7 @@ export const beatSeen = (): string | null => seen;
  * The Drive engine of this device offers its quiet look here while it runs (null when Drive is not connected or the dentist is signed out), so the
  * pulse and the editor can ask for one without knowing about the engine.
  */
-export function setDriveLook(fn: ((opts?: { ifOlderThanMs?: number }) => boolean) | null): void {
+export function setDriveLook(fn: ((opts?: { ifOlderThanMs?: number; why?: PassWhy }) => boolean) | null): void {
   look = fn;
 }
 

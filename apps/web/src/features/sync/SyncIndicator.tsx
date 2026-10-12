@@ -319,7 +319,7 @@ export function SyncIndicator({
       <RMenu.Root
         onOpenChange={(open) => {
           // Opening the panel while the last look is old is a good moment to look (quietly, once); the answer replaces the headline.
-          if (open && headline.kind === 'stale' && driveConnected) lookAtDriveNow({ ifOlderThanMs: 30_000 });
+          if (open && headline.kind === 'stale' && driveConnected) lookAtDriveNow({ ifOlderThanMs: 30_000, why: 'panel' });
         }}
       >
         <RMenu.Trigger asChild>

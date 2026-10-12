@@ -180,7 +180,7 @@ describe('the headline of the sync panel', () => {
     await render();
     await open();
     expect(look).toHaveBeenCalledTimes(1);
-    expect(look).toHaveBeenCalledWith({ ifOlderThanMs: 30_000 });
+    expect(look).toHaveBeenCalledWith({ ifOlderThanMs: 30_000, why: 'panel' });
     look.mockClear();
     await reset();
     setup('idle');

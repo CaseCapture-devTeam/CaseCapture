@@ -5,6 +5,9 @@ import { unreadableOf } from '@/features/photos/health/probe';
 import { deviceKnownStuck, requestHealthCheck, watchHealth } from '@/features/photos/health/signal';
 import type { PhotoRecord } from '@/domain/types';
 import { KV, resetDriveBookkeeping } from './bookkeeping';
+import { clockMs, type RequestNote } from './netLog';
+import { createRecorder, outcomeOf, type PassReport, type PassWhy } from './passReport';
+import { readUnsent } from './waiting';
 import { folderLink } from './driveCore';
 import { AuthExpired, Cancelled, Offline, PicturesUnreadable, QuotaExceeded, RateLimited, RootGone, ServerError, TimedOut, type BackupProvider, type RemoteCaseEntry } from './provider';
 import { RESTORE_EVERY_MS, runRestore, neutralPlaceholder, type RestoreLabels, type RestoreOutcome } from './restore';
@@ -111,6 +114,12 @@ export interface EngineDeps {
    * ends quietly and the lock call resolves undefined too.
    */
   withLock?: <T>(fn: (signal?: AbortSignal) => Promise<T>, opts?: { wait?: boolean }) => Promise<T | undefined>;
+  /** Told after every step of every pass with the log of the last 20 passes, newest first (the "Sync details" screen; kept in memory only). */
+  onReport?: (reports: PassReport[]) => void;
+  /** Makes sure the sign-in is valid (renewing it through our server when it is about to expire): the first step of a pass, timed and reported on its own. */
+  checkToken?: () => Promise<unknown>;
+  /** A clock for timing the steps (milliseconds, monotonic). Default: `performance.now()`. */
+  perf?: () => number;
   /** Listen to the browser (online, tab hidden). Off in tests that drive passes by hand. */
   listen?: boolean;
   /** Bring cases back from the provider (restore) before each upload when due. Without it the engine only backs up. */
@@ -148,12 +157,12 @@ export interface DriveEngine {
   /** "Back up now": clears a paused or error state and runs one pass. Resolves when it ends. */
   runNow(): Promise<void>;
   /** Run a pass (once) after `ms`. */
-  schedule(ms: number): void;
+  schedule(ms: number, why?: PassWhy): void;
   status(): EngineStatus;
   /** Re-count what is waiting (cheap), e.g. while offline. */
   refreshPending(): Promise<void>;
   /** Run a pass now if nothing is running; resolves when the running or new pass ends. */
-  runPass(): Promise<void>;
+  runPass(why?: PassWhy): Promise<void>;
   /** "Restore from Google Drive": restores everything new (an empty device too, without asking), then backs up. */
   restoreNow(): Promise<void>;
   /** Look at Drive in the next pass even if it was looked at recently (e.g. the editor was closed). Asks first on an empty device. */
@@ -173,7 +182,11 @@ export interface DriveEngine {
    * (that is a problem of SENDING; it must not delay RECEIVING). Never when stopped, not started, the sign-in is dead or Drive is full, offline, or backing
    * off after a problem. While a pass is running the look is not lost: it follows right after. Returns whether a look was started or promised.
    */
-  lookNow(opts?: { ifOlderThanMs?: number }): boolean;
+  lookNow(opts?: { ifOlderThanMs?: number; why?: PassWhy }): boolean;
+  /** A request ended (kind, time, status: never an address): goes into the log of the pass that is running. */
+  noteRequest(n: RequestNote): void;
+  /** The log of the last 20 passes, newest first. */
+  reports(): PassReport[];
 }
 
 export const AFTER_ACTIVITY_MS = 5_000;
@@ -266,6 +279,9 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     st = { ...st, ...patch };
     deps.onStatus(st);
   };
+  // The log of the last 20 passes (see `passReport.ts`), and why the next pass starts.
+  const rec = createRecorder({ perf: deps.perf ?? clockMs, wall: () => Date.now(), publish: (r) => deps.onReport?.(r) });
+  let nextWhy: PassWhy | null = null;
   // The signal of the pass that holds the lock right now: cancelled when the page is frozen or the lock is taken over (see `withLock`).
   let passSignal: AbortSignal | undefined;
   const check = () => {
@@ -281,15 +297,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   /* ------------------------------ what is waiting ------------------------------ */
 
   async function waiting() {
-    const cases = await db.cases.toArray();
-    // A case waiting for the editor to close (a newer copy from another device is in Drive) is not sent: that would overwrite it.
-    const ids = new Set(cases.filter((c) => c.updatedAt > (c.driveSyncedAt ?? 0) && !held.has(c.id)).map((c) => c.id));
-    const known = new Set(cases.map((c) => c.id));
-    // A photo can be waiting while its case is not (e.g. restored from a file): that case is worked on too.
-    await db.photos.each((p) => {
-      if (p.pending || !known.has(p.caseId) || held.has(p.caseId)) return;
-      if (photoStamp(p) > (p.driveSyncedAt ?? 0) || !p.driveFileId) ids.add(p.caseId);
-    });
+    // (The rule for what is waiting lives in `waiting.ts`, so the "Sync details" screen counts exactly what the backup does.)
+    const ids = new Set((await readUnsent(db, held)).caseIds);
     const lastTomb = ((await db.kv.get(KV.lastTombstoneAt))?.value as number | undefined) ?? 0;
     const tombstones = await db.tombstones.where('at').above(lastTomb).sortBy('at');
     const library = await libraryState();
@@ -433,6 +442,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
           await provider.deletePhoto(caseId, p.id, ['orig']);
         }
         sentNow.add(p.id);
+        rec.add({ photosSent: 1 });
         await db.photos
           .where('id')
           .equals(p.id)
@@ -537,6 +547,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     let manual = startedAsManual || takeRestoreRequest();
     // The dentist pressed the button: show "checking" at once. An automatic check stays quiet unless it finds something to bring in.
     if (manual) emit({ phase: 'restoring', restore: null });
+    // The first part of the step is looking at Drive (what is there); once that is known, the cases that are new or newer come in.
+    rec.stage('look');
     const look = (confirmed: boolean) =>
       runRestore(
         {
@@ -551,6 +563,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
           labels: hooks.labels ?? (() => ({ fromOtherDevice: 'Copy from another device', replacedHere: 'Replaced by a newer copy from another device' })),
           placeholder: hooks.placeholder ?? neutralPlaceholder,
           onProgress: (p) => emit({ phase: 'restoring', restore: p }),
+          onListed: () => rec.stage('restore'),
         },
         { confirmed, declined },
       );
@@ -565,8 +578,11 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       }
     } catch (e) {
       if (wasRequested) restoreRequested = true;
+      rec.endStage(e);
       throw e;
     }
+    rec.add({ restored: outcome.restored });
+    rec.endStage();
     lastRestoreCheck = deps.now();
     restoreBlocked = outcome.blocked;
     remoteIndex = outcome.remote;
@@ -610,6 +626,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     if (now < tidyPausedUntil) return;
     const every = deps.restore?.everyMs ?? RESTORE_EVERY_MS;
     if (!layoutPending && lastTidyAt !== null && now - lastTidyAt < every) return;
+    rec.stage('tidy');
     try {
       const result = await provider.tidy({
         limit: TIDY_CASES_PER_PASS,
@@ -629,6 +646,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
           emit({ phase: 'backing_up', tidy: p });
         },
       });
+      rec.endStage();
       lastTidyAt = now;
       tidyFailures = 0;
       layoutPending = !result.finished;
@@ -641,6 +659,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
         else tidyPausedUntil = now + TIDY_STALL_MS;
       }
     } catch (e) {
+      rec.endStage(e);
       emit({ tidy: null });
       if (stopped || e instanceof Cancelled || e instanceof AuthExpired) throw e;
       const wait = Math.min(TIDY_BACKOFF_MAX_MS, TIDY_BACKOFF_BASE_MS * 2 ** Math.min(tidyFailures, 8));
@@ -702,6 +721,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     // (A look made while a case waits for readable pictures stays in that calm state: if the case is still blocked it ends there again.)
     if (quiet && !lookInBlockedState) emit({ phase: 'backing_up', restore: null });
     emit({ pending: total + w.tombstones.length + (w.library.changed ? 1 : 0), progress: total > 0 ? { done, total } : null });
+    rec.stage('send');
 
     if (await pushTombstones(w.tombstones)) schedule(AFTER_ACTIVITY_MS);
     for (const caseId of w.caseIds) {
@@ -710,6 +730,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
         const result = await backUpCase(caseId);
         if (result === 'unsent') failed++;
         else if (result === 'pictures') blocked++;
+        else rec.add({ casesSent: 1 });
       } catch (e) {
         // A picture that cannot be read (the upload itself found out): this case waits, the others go on.
         if (e instanceof PicturesUnreadable) {
@@ -768,7 +789,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       lastError: timedOut ? (e.where === 'server' ? 'our_server_timeout' : 'timeout') : e instanceof Offline && e.where === 'server' ? 'our_server' : offline ? 'offline' : e instanceof RateLimited ? 'rate_limited' : e instanceof ServerError ? 'server' : 'unknown',
       nextRetryAt: deps.now() + delay,
     });
-    schedule(delay);
+    schedule(delay, 'retry');
   }
 
   /** One pass; afterwards, if it really sent something, the app is told once (even when the pass ended in a problem later: what went up is up). */
@@ -777,6 +798,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     try {
       await passInner();
     } finally {
+      // (A pass that ended in a way nobody wrote down, e.g. the engine was stopped in the middle, is closed here rather than left "running" in the log.)
+      if (rec.open()) rec.finish('cancelled', 'cancelled');
       if (sentThisPass) {
         sentThisPass = false;
         if (!stopped) {
@@ -792,8 +815,12 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
 
   async function passInner(): Promise<void> {
     if (stopped || !started || sticky) return;
+    // The log of this pass starts here: why it started (a pass the dentist asked for is always "Sync now"), and whether it is a quiet look.
+    rec.begin({ why: restoreForced ? 'sync_now' : (nextWhy ?? 'other'), manual: restoreForced, quiet: quietNext && !restoreForced });
+    nextWhy = null;
     if (!deps.isOnline()) {
       emit({ phase: 'paused_offline', progress: null, restore: null, lastError: 'offline' });
+      rec.finish('offline', 'offline_device');
       return;
     }
     const manual = restoreForced;
@@ -806,17 +833,21 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     try {
       let outcome: { failed: number; blocked: number } | undefined;
       let thisPass: AbortSignal | undefined;
+      const askedForLock = deps.perf ? deps.perf() : clockMs();
       const body = async (signal?: AbortSignal): Promise<boolean> => {
         thisPass = signal;
         passSignal = signal;
+        rec.lockWait((deps.perf ? deps.perf() : clockMs()) - askedForLock);
         // Waiting for the lock can take a while (another tab's pass): the engine may have been stopped meanwhile.
         check();
         for (let attempt = 0; ; attempt++) {
           // The CaseCapture folder is looked at at the start of EVERY pass (one request): a folder binned while the app is open must never be replaced quietly.
           rootChecked = false;
           try {
-            // First what is new in Drive, then what is new here.
-            await ensureRootOnce();
+            // First what is new in Drive, then what is new here. (The sign-in is made sure of first, then the CaseCapture folder is looked at.)
+            if (deps.checkToken) await rec.timed('token', () => deps.checkToken!());
+            check();
+            await rec.timed('folder', () => ensureRootOnce());
             check();
             // What is new in Drive (the library with the dentist's own specialties first) comes in BEFORE the tidy-up names anything.
             if (manual || restoreDue()) await restoreStep(manual);
@@ -853,14 +884,17 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
         if (thisPass?.aborted) {
           // The page was frozen / hidden for good, or another tab took the lock over: this pass stopped on purpose and left the lock. Nothing is wrong.
           emit({ phase: 'idle', progress: null, restore: null });
+          rec.finish('cancelled', 'lock_released');
           return;
         }
         // Another tab is backing up right now (and did not let go in time, for a pass the dentist asked for): said plainly, so the panel never claims "All synced".
         // A pass the dentist asked for is a problem to tell ("close the other tabs"); an automatic one just stepped aside.
         emit({ phase: manual ? 'error' : 'idle', progress: null, restore: null, lastError: 'busy_elsewhere', nextRetryAt: null });
+        rec.finish('busy', 'busy_elsewhere');
         return;
       }
       if (outcome && outcome.failed > 0) {
+        rec.finish('some_failed', 'some_cases_failed');
         fail(new ServerError('Some cases were refused.', 400));
         emit({ lastError: 'some_cases_failed' });
         await refreshPending();
@@ -870,7 +904,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
         // Not a problem with the internet or Google, so no backoff and no failure count: a plain waiting state with its own words. It tries again at the
         // normal rhythm, and at once when the device opens its pictures again (see `watchHealth` in `start`).
         emit({ phase: 'paused_pictures', progress: null, restore: null, lastError: 'pictures', nextRetryAt: deps.now() + PICTURES_RETRY_MS });
-        schedule(PICTURES_RETRY_MS);
+        rec.finish('pictures', 'pictures_unreadable');
+        schedule(PICTURES_RETRY_MS, 'retry');
         await refreshPending();
         return;
       }
@@ -879,18 +914,22 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       const at = deps.now();
       await db.kv.put({ key: KV.lastBackupAt, value: at });
       emit({ phase: 'idle', progress: null, restore: null, lastBackupAt: at, lastError: null, nextRetryAt: null });
+      rec.finish('ok');
       await refreshPending();
     } catch (e) {
+      const o = outcomeOf(e);
+      rec.finish(o.outcome, o.errorKind);
       fail(e);
       await refreshPending();
     }
   }
 
-  function runPass(): Promise<void> {
+  function runPass(why?: PassWhy): Promise<void> {
     if (running) {
       rerun = true;
       return running;
     }
+    if (why) nextWhy = why;
     running = pass().finally(() => {
       running = null;
       // Something changed while we were busy: look again soon.
@@ -902,12 +941,12 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     return running;
   }
 
-  function schedule(ms: number) {
+  function schedule(ms: number, why: PassWhy = 'change') {
     if (stopped) return;
     if (timer !== null) clearTimer(timer);
     timer = setTimer(() => {
       timer = null;
-      void runPass();
+      void runPass(why);
     }, ms);
   }
 
@@ -921,7 +960,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     if (!f.enabled() || !deps.isOnline() || !f.allowed()) return;
     quietNext = true;
     restoreRequested = true;
-    void runPass().finally(() => {
+    void runPass('fast').finally(() => {
       quietNext = false;
     });
   }
@@ -932,12 +971,12 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     if (lastRestoreCheck !== null && deps.now() - lastRestoreCheck < FOREGROUND_LOOK_MIN_MS) return false;
     quietNext = true;
     restoreRequested = true;
-    void runPass().finally(() => {
+    void runPass('foreground').finally(() => {
       quietNext = false;
     });
     return true;
   }
-  function lookNow(opts: { ifOlderThanMs?: number } = {}): boolean {
+  function lookNow(opts: { ifOlderThanMs?: number; why?: PassWhy } = {}): boolean {
     if (stopped || !started || sticky || failures > 0) return false;
     if (!deps.isOnline()) return false;
     if (opts.ifOlderThanMs !== undefined && lastRestoreCheck !== null && deps.now() - lastRestoreCheck < opts.ifOlderThanMs) return false;
@@ -948,7 +987,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       void runPass();
       return true;
     }
-    void runPass().finally(() => {
+    void runPass(opts.why ?? 'beat').finally(() => {
       quietNext = false;
     });
     return true;
@@ -1026,19 +1065,19 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
           // The same quiet look as a "Faster" tick: shows nothing unless it finds something to bring in or send.
           quietNext = true;
           restoreRequested = true;
-          void runPass().finally(() => {
+          void runPass('timer').finally(() => {
             quietNext = false;
           });
           return;
         }
-        void runPass();
+        void runPass('timer');
       }, EVERY_MS);
       if (deps.listen !== false && typeof window !== 'undefined') {
         const onOnline = () => {
-          if (!sticky) void runPass();
+          if (!sticky) void runPass('online');
         };
         const onVisibility = () => {
-          if (document.visibilityState === 'hidden' && !sticky) void runPass();
+          if (document.visibilityState === 'hidden' && !sticky) void runPass('hidden');
           else if (document.visibilityState === 'visible') lookOnForeground();
         };
         // A page brought back from the back-forward cache (a phone browser, a tab restored) fires no visibilitychange.
@@ -1071,7 +1110,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
         }),
       );
       void refreshPending();
-      schedule(START_DELAY_MS);
+      schedule(START_DELAY_MS, 'start');
       armFast();
     },
 
@@ -1096,7 +1135,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     runNow() {
       sticky = null;
       failures = 0;
-      return runPass();
+      return runPass('sync_now');
     },
 
     async restoreNow() {
@@ -1110,7 +1149,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
 
     checkRestore() {
       restoreRequested = true;
-      return runPass();
+      return runPass('restore');
     },
 
     declineOffer() {
@@ -1121,6 +1160,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     heldCases: () => [...held],
     lookOnForeground,
     lookNow,
+    noteRequest: (n) => rec.note(n),
+    reports: () => rec.list(),
     schedule,
     runPass,
     status: () => st,

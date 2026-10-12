@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import type { PassReport } from '@/features/drive/passReport';
+import { formatMs, syncDetailsText, type SyncDetailsInput } from './syncDetails';
+
+const NOW = Date.UTC(2026, 9, 12, 21, 40, 3);
+const pass: PassReport = {
+  id: 7,
+  startedAt: NOW - 90_000,
+  why: 'beat',
+  manual: false,
+  quiet: true,
+  outcome: 'timeout',
+  errorKind: 'timeout_drive',
+  lockWaitMs: 2_500,
+  totalMs: 30_400,
+  stages: [
+    { stage: 'folder', ms: 300, ok: true, requests: 1, slowest: null },
+    { stage: 'look', ms: 30_100, ok: false, error: 'timeout_drive', requests: 1, slowest: null },
+    { stage: 'send', ms: 50, ok: true, requests: 2, slowest: null, casesSent: 1, photosSent: 4 },
+  ],
+  requests: 4,
+  slowest: { kind: 'list', ms: 30_000, status: null, failure: 'timeout' },
+  restored: 0,
+  casesSent: 1,
+  photosSent: 4,
+};
+const input: SyncDetailsInput = {
+  now: NOW,
+  origin: 'https://casecapture.pro',
+  build: 'dca4ec8f',
+  online: true,
+  visible: false,
+  drive: { available: true, status: 'error', email: 'dr@example.com', lastError: 'timeout', lastBackupAt: NOW - 600_000, lastLookAt: null, lastRestoreAt: NOW - 25 * 60_000, lock: 'other_tab' },
+  unsentCaseIds: ['abc123def456', 'zzz999yyy888'],
+  unsentPhotos: 5,
+  heldCaseIds: ['hhh111iii222'],
+  usagePending: 3,
+  usageLastError: 'Network unavailable',
+  passes: [pass],
+};
+
+describe('formatMs', () => {
+  it('says milliseconds, seconds and minutes the way people read them', () => {
+    expect(formatMs(640)).toBe('640 ms');
+    expect(formatMs(1234)).toBe('1.2 s');
+    expect(formatMs(30_400)).toBe('30 s');
+    expect(formatMs(95_000)).toBe('1 min 35 s');
+    expect(formatMs(120_000)).toBe('2 min');
+  });
+});
+
+describe('the copied text', () => {
+  const text = syncDetailsText(input);
+  it('holds the device, what is waiting (by case id) and every pass with its steps', () => {
+    expect(text).toContain('Address: https://casecapture.pro');
+    expect(text).toContain('App version: dca4ec8f');
+    expect(text).toContain('Internet: online; tab: hidden');
+    expect(text).toContain('Google Drive: connected (dr@example.com); state error; last problem timeout');
+    expect(text).toContain('Sync lock: held by another tab');
+    expect(text).toContain('Last look at Google Drive: 25 min ago');
+    expect(text).toContain('Cases not sent yet: 2 (abc123def456, zzz999yyy888)');
+    expect(text).toContain('Photos not sent yet: 5');
+    expect(text).toContain('Cases waiting for a good moment to update: 1 (hhh111iii222)');
+    expect(text).toContain('Usage counts waiting for our server: 3 (last problem: Network unavailable)');
+    expect(text).toContain('#7 2026-10-12 21:38:33 UTC - beat (quiet) -> timeout (timeout_drive) in 30 s, waited 2.5 s for the lock');
+    expect(text).toContain('folder 300 ms | look 30 s, FAILED (timeout_drive) | send 50 ms, 1 case sent, 4 photos sent');
+    expect(text).toContain('slowest request: list, 30 s, timeout; 4 requests');
+  });
+  it('says so when there is nothing, and never has an address of Drive or a token in it', () => {
+    const empty = syncDetailsText({ ...input, passes: [], unsentCaseIds: [], heldCaseIds: [], drive: { ...input.drive, available: false }, build: null });
+    expect(empty).toContain('none since the app opened');
+    expect(empty).toContain('App version: development');
+    expect(empty).toContain('Google Drive: not available');
+    expect(text).not.toContain('googleapis');
+    expect(text).not.toMatch(/token/i);
+  });
+});
