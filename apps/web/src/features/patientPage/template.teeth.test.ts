@@ -87,9 +87,9 @@ const stage = (id: string, title: string, state: PageStage['state'], steps: stri
 const idsOf = (html: string) => [...html.matchAll(/ id="([^"]*)"/g)].map((m) => m[1]!);
 
 describe('the page, in order', () => {
-  it('with teeth: progress card, your mouth, situation, found, step by step, next visit, question, private, made with', () => {
+  it('with teeth: progress card, your mouth, what we found (with the group of photos), step by step, next visit, question, private, made with', () => {
     const html = english(content({ nextVisit: 'Tuesday 14 October 2026' }));
-    const order = ['id="en-h-progress"', 'id="en-h-teeth"', 'id="en-h-situation"', 'id="en-h-found"', 'id="en-h-steps"', 'id="en-h-visit"', 'I have a question', 'This page is private', 'Made with CaseCapture'];
+    const order = ['id="en-h-progress"', 'id="en-h-teeth"', 'id="en-h-found"', 'id="en-h-steps"', 'id="en-h-visit"', 'I have a question', 'This page is private', 'Made with CaseCapture'];
     const at = order.map((s) => html.indexOf(s));
     expect(at.every((i) => i >= 0)).toBe(true);
     expect([...at].sort((x, y) => x - y)).toEqual(at);
@@ -97,10 +97,10 @@ describe('the page, in order', () => {
     expect(html).toContain('<h2 id="en-h-steps">Step by step</h2>');
   });
 
-  it('without teeth: progress card, situation, found, step by step; no map, no radios, no sheets, no <base>', () => {
+  it('without teeth: progress card, what we found, step by step; no map, no radios, no sheets, no <base>', () => {
     const html = render(content({}, null));
     const copy = copyOf(html, 'en');
-    const at = ['id="en-h-progress"', 'id="en-h-situation"', 'id="en-h-found"', 'id="en-h-steps"'].map((s) => copy.indexOf(s));
+    const at = ['id="en-h-progress"', 'id="en-h-found"', 'id="en-h-steps"'].map((s) => copy.indexOf(s));
     expect(at.every((i) => i >= 0)).toBe(true);
     expect([...at].sort((x, y) => x - y)).toEqual(at);
     for (const gone of ['class="tsec"', 'name="mv-', 'class="mouth"', 'class="tp"', 'class="tb"', 'tchip', '<base', '.tp:target', 'mv-start', 'html:has(']) expect(html, gone).not.toContain(gone);

@@ -17,8 +17,8 @@ import type { PageFindingPhoto, PageGroup, PageLang, PageLine, PageTooth } from 
  *     a photo whose tooth or group has no panel (a tooth is listed only by the rules of `teethOf`: a diagnosis photo never makes a tooth appear), or when the mouth map is off.
  * A photo shows at most once in a panel, and not again in the panel of a tooth whose own step photos already hold it. Its caption is only ever words the page already prints:
  * the finding line it belongs to (and only when the place has several lines, else the line above says it), or, for the tooth of a photo that has no line to name, the tooth's name.
- * The cover and the before / after photos are never placed here: they keep their own place in "Your situation" (the dialog does not list them under "By finding" either),
- * and any other photo that has a finding is NOT repeated in "Your situation".
+ * The same photo is ALSO in the general group of photos at the top of "What we found" (every ticked photo is): a picture is written once in the page, each place is another `<use>`.
+ * The cover and the before / after photos are placed like any other when they are linked to a finding.
  */
 
 /** One ticked photo of one point, with the tooth it was taken for (the link's own, else the point's only tooth). */
@@ -33,24 +33,17 @@ export const chipOf = (text: string): string => wordingKey(currentChipText(text)
 
 /**
  * Every (point, ticked photo) of the case, points in the order of the diagnosis, photos in the order they were added. Nothing at all when no photo is ticked or none is linked.
- * `home`: the photos that have a place of their own (the cover, the before and the after): they are left out.
  */
-export function findingRefs(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, ticked: ReadonlySet<string>, home: ReadonlySet<string> = new Set()): FindingRef[] {
+export function findingRefs(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, ticked: ReadonlySet<string>): FindingRef[] {
   if (!ticked.size || !hasPointPhotos(c)) return [];
   const out: FindingRef[] = [];
   for (const point of diagnosisPoints(c, sp, tree, undefined, { photoIds: ticked })) {
     for (const ph of point.photos) {
-      if (home.has(ph.id)) continue;
       const tooth = ph.t ?? soleTooth(point);
       out.push({ id: ph.id, point, ...(tooth ? { tooth } : {}) });
     }
   }
   return out;
-}
-
-/** The photos that belong to a finding only: linked to a point (and so placed), not under a step of the page. They are not shown in "Your situation". */
-export function findingOnlyIds(refs: readonly FindingRef[], onSteps: ReadonlySet<string>): Set<string> {
-  return new Set(refs.map((r) => r.id).filter((id) => !onSteps.has(id)));
 }
 
 /** The option a tooth-chart point is about (`i:teeth|caries.deep` is "caries.deep"), or null for any other point. */

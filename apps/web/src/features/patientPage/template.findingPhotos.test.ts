@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PageContent, PageFindingPhoto, PageGroup, PageLine, PageTooth } from './content';
+import type { PageContent, PageFindingPhoto, PageGroup, PageLine, PagePhoto, PageTooth } from './content';
 import { renderPatientPage } from './template';
 import { copyOf } from './testKit';
 
@@ -8,6 +8,7 @@ const img = (n: number) => `data:image/png;base64,iVBORw0KGgo${'A'.repeat(20)}${
 const IMAGES = { d1: img(1), d2: img(2), d3: img(3), s1: img(4) };
 const count = (html: string, needle: string) => html.split(needle).length - 1;
 const fp = (id: string, caption?: string): PageFindingPhoto => ({ id, role: 'other', ...(caption ? { caption } : {}) });
+const gp = (id: string, caption?: string): PagePhoto => ({ id, role: 'other', ...(caption ? { caption } : {}) });
 
 const tooth = (over: Partial<PageTooth> = {}): PageTooth => ({ fdi: '47', label: '47', name: 'Lower right second molar', state: 'planned', found: [line('tooth:47:f:caries.deep', 'A deep cavity close to the nerve')], plan: [line('tooth:47:p:rct', 'Root canal')], steps: [], photos: [], ...over });
 const group = (over: Partial<PageGroup> = {}): PageGroup => ({ id: 'upper', name: line('group:upper', 'Your upper teeth'), state: 'planned', found: [line('group:upper:f:wear', 'Wear')], plan: [line('group:upper:p:splint', 'Night guard')], steps: [], photos: [], ...over });
@@ -65,7 +66,7 @@ describe("diagnosis photos in a tooth's panel", () => {
   });
 
   it('are written once as a symbol even when the picture shows in several places and in both languages', () => {
-    const c = content({ foundPhotos: [fp('d1')] }, [tooth({ foundPhotos: [fp('d1'), fp('d2')] })], [group({ foundPhotos: [fp('d1')] })]);
+    const c = content({ photos: [gp('d1')] }, [tooth({ foundPhotos: [fp('d1'), fp('d2')] })], [group({ foundPhotos: [fp('d1')] })]);
     const html = render(c);
     expect(count(html, '<symbol ')).toBe(2);
     // d1: general section + tooth + group = 3 windows per language; d2: 1 per language; the two panels' photos are also small thumbnails in "What we found" (3 more)
@@ -110,20 +111,22 @@ describe("diagnosis photos in a tooth's panel", () => {
   });
 });
 
-describe('diagnosis photos in the general "What we found"', () => {
-  it('sit under the lines of the section, each with its caption when it has one', () => {
-    const html = render(content({ found: [line('f:a', 'A cavity'), line('f:b', 'Crowded teeth')], foundPhotos: [fp('d1', 'A cavity'), fp('d2')] }, []));
+describe('the group of photos at the top of "What we found"', () => {
+  it('sits under the heading and above the lines, each picture with its caption when it has one; a diagnosis photo is not shown twice there', () => {
+    const html = render(content({ found: [line('f:a', 'A cavity'), line('f:b', 'Crowded teeth')], photos: [gp('d1', 'A cavity'), gp('d2')], foundPhotos: [fp('d1', 'A cavity')] }, []));
     const en = copyOf(html, 'en');
     const from = en.indexOf('id="en-h-found"');
     const section = en.slice(from, en.indexOf('</section>', from));
     expect(count(section, '<use ')).toBe(2);
-    expect(section.indexOf('<use')).toBeGreaterThan(section.indexOf('Crowded teeth'));
+    expect(section.indexOf('<use')).toBeGreaterThan(section.indexOf('What we found'));
+    expect(section.lastIndexOf('<use')).toBeLessThan(section.indexOf('Crowded teeth'));
+    expect(en).not.toContain('id="en-h-situation"');
     expect(section).toContain('<figcaption>A cavity</figcaption>');
     expect(count(section, '<figcaption>')).toBe(1);
   });
 
   it('make the section appear even when the page prints no finding line', () => {
-    const html = render(content({ found: [], foundPhotos: [fp('d1')], teeth: undefined }, []));
+    const html = render(content({ found: [], photos: [gp('d1')], teeth: undefined }, []));
     const en = copyOf(html, 'en');
     expect(en).toContain('id="en-h-found">What we found</h2>');
     expect(count(en, '<use ')).toBe(1);
@@ -137,11 +140,11 @@ describe('diagnosis photos in the general "What we found"', () => {
   });
 
   it('a single picture is one wide window, several are two by two; the caption is escaped', () => {
-    const one = render(content({ found: [], foundPhotos: [fp('d1', '<b>x</b>')], teeth: undefined }, []));
-    expect(one).toContain('class="grid fpics one"');
+    const one = render(content({ found: [], photos: [gp('d1', '<b>x</b>')], teeth: undefined }, []));
+    expect(one).toContain('<div class="gp"><div class="grid one">');
     expect(one).toContain('&lt;b&gt;x&lt;/b&gt;');
     expect(one).not.toContain('<b>x</b>');
-    const two = render(content({ found: [], foundPhotos: [fp('d1'), fp('d2')], teeth: undefined }, []));
-    expect(two).toContain('class="grid fpics"');
+    const two = render(content({ found: [], photos: [gp('d1'), gp('d2')], teeth: undefined }, []));
+    expect(two).toContain('<div class="gp"><div class="grid">');
   });
 });

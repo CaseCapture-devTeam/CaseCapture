@@ -58,15 +58,6 @@ export function suggestedPhotoIds(c: Pick<CaseRecord, 'heroId' | 'beforeIds' | '
   return [...new Set(ids)];
 }
 
-/**
- * The photos that have a place on the page of their own besides a finding: the cover photo and the before / after pair (they open "Your situation"). A photo linked to a
- * diagnosis point that is NOT one of these is a diagnosis photo: the page shows it in the story of its finding and nowhere else (see findingPhotos.ts).
- */
-export function homePhotoIds(c: Pick<CaseRecord, 'heroId' | 'beforeIds' | 'afterIds'>, sp: Specialty, photos: readonly PhotoMeta[]): Set<string> {
-  const pair = pairOf(c, sp, photos);
-  return new Set([coverOf(c, photos)?.id, pair.before, pair.after].filter((x): x is string => !!x));
-}
-
 /** A face photo can identify the patient without a name, so the dentist is asked before one goes on the page. */
 export function hasFacePhoto(ids: readonly string[], sp: Specialty, photos: readonly PhotoMeta[]): boolean {
   const face = new Set(photoCategoriesFor(sp).filter((x) => x.kind === 'face').map((x) => x.id));

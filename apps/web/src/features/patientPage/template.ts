@@ -5,7 +5,7 @@ import { groupOfId, groupTeeth, type GroupId } from '@/features/specialties/widg
 import { teethSummary, type BilingualContent, type PageContent, type PageFindingPhoto, type PageGroup, type PageLang, type PagePhoto, type PageStage, type PageStep, type PageTeeth, type PageTooth, type PageToothState } from './content';
 import { imageSize } from './imageSize';
 import { pageWords, type PageWords } from './pageWords';
-import { stageIsOpen } from './photoPlaces';
+import { stageIsOpen } from './stageOpen';
 
 /**
  * The patient page as ONE standalone HTML document: inline styles, no script of any kind, nothing loaded from anywhere (the pictures are inside
@@ -22,8 +22,8 @@ import { stageIsOpen } from './photoPlaces';
  * `[lang=ar]`. What is the same in both is written ONCE: the style, the hidden SVG that holds every picture, the switch. What differs is written per copy,
  * and every id of a copy carries its language (`en-h-steps`, `ar-t16`, `mv-en-start`), so no id and no radio group is shared by the two copies.
  *
- * The order of a copy: the clinic, the greeting, the progress card (a ring and one warm sentence), "Your mouth", "Your situation" (photos), "What we
- * found", "Step by step" (the timeline), the team, the next visit, the WhatsApp button. A page without teeth skips "Your mouth".
+ * The order of a copy: the clinic, the greeting, the progress card (a ring and one warm sentence), "Your mouth", "What we found"
+ * (the group of photos first, then the lines), "Step by step" (the timeline), the team, the next visit, the WhatsApp button. A page without teeth skips "Your mouth".
  *
  * "Your mouth": the mouth map of `mouthMap.ts` (one inline SVG whose tooth links go to `#<lang>-t<fdi>`), three buttons that change what the picture shows
  * (radio buttons hidden by a clip, never `display:none`, and `~` sibling rules keyed on CLASSES, so the two copies share the same few rules), a row of tooth
@@ -35,8 +35,10 @@ import { stageIsOpen } from './photoPlaces';
  * Because the page lives in a `srcdoc` frame, whose base address is the app's own, a link that is only "#something" would load the app inside the frame:
  * the page therefore says `<base href="about:srcdoc">` (only when it has the teeth section).
  *
- * DIAGNOSIS PHOTOS (the ones the dentist linked to a finding and ticked) sit under "What we found": in a tooth's or a group's sheet, or in the general section at the top
- * (`findingPicsHtml`; where each one goes is decided in `findingPhotos.ts`). They are figures like the others: a `<use>` of the one symbol, with a caption only when the content gave one.
+ * THE GROUP OF PHOTOS opens "What we found": every photo the dentist ticked, in the order he set, as one grid (the before and the after side by side when they are both there). A photo that also
+ * belongs to a step or to a finding is ALSO shown there, as another `<use>` of the same symbol: under its step, in the sheet of its tooth or group, and as a row of thumbnails beside its finding.
+ * DIAGNOSIS PHOTOS (the ones the dentist linked to a finding and ticked) sit in a tooth's or a group's sheet (`findingPicsHtml`; where each one goes is decided in `findingPhotos.ts`);
+ * a photo whose finding has no sheet is shown by the group above, with the finding's words as its caption when the content gave them.
  * A photo that sits in a tooth's or a group's story is ALSO shown in the general "What we found" as a small row (`foundRowsHtml`): the finding's words, up to two thumbnails and "+n",
  * and the tooth (or group) chip; the whole row is one link to that story's sheet, where the photo is big. So a ticked photo is never hidden behind a tap the patient has no reason to make.
  *
@@ -106,6 +108,7 @@ figcaption{margin-block-start:6px;font-size:16px;color:var(--ink2);text-align:ce
 .pair,.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .grid.one{grid-template-columns:1fr}
 .pair+.grid,.grid+.pair{margin-block-start:12px}
+.gp+.lines{margin-block-start:16px}
 .prow{display:flex;flex-wrap:wrap;align-items:center;gap:14px 20px}
 .ring{position:relative;flex:none;width:124px;height:124px}
 .ring svg{display:block;width:100%;height:100%}
@@ -317,7 +320,8 @@ function figure(p: PagePhoto, w: PageWords, onStep: boolean, shared: Shared): st
   const sym = shared.get(p.id);
   if (!sym) return '';
   const pic = `<svg class="ph" viewBox="0 0 ${sym.w} ${sym.h}" style="aspect-ratio:${sym.w}/${sym.h}" aria-hidden="true"><use href="#${sym.id}"/></svg>`;
-  return `<figure>${pic}${cap ? `<figcaption>${esc(cap)}</figcaption>` : ''}</figure>`;
+  const words = cap || p.caption || '';
+  return `<figure>${pic}${words ? `<figcaption>${esc(words)}</figcaption>` : ''}</figure>`;
 }
 
 /** Pictures in the page's own way: the before and the after side by side, then the others in a grid. `onStep`: they hang under a step of the journey. */
@@ -666,13 +670,12 @@ function copyHtml(content: PageContent, k: Copy, shared: Shared, logoBox: { w: n
       ? `<header class="clinic">${logo}<div>${clinic.name ? `<strong><bdi>${esc(clinic.name)}</bdi></strong>` : ''}${clinic.doctor ? `<span><bdi>${esc(clinic.doctor)}</bdi></span>` : ''}</div></header>`
       : '';
 
+  // The group of photos: every ticked photo (a diagnosis photo with no sheet of its own is one of them, with its finding's words), then the lines, then the rows that open a tooth's story.
   const photos = photosHtml(content.photos, w, false, shared);
-  const situation = photos ? `<section aria-labelledby="${k.p}h-situation"><h2 id="${k.p}h-situation">${esc(w.situation)}</h2>${photos}</section>` : '';
-  const foundPics = findingPicsHtml(content.foundPhotos ?? [], shared);
   const foundRows = foundRowsHtml(content.teeth, shared, k);
   const found =
-    content.found.length || foundPics || foundRows
-      ? `<section aria-labelledby="${k.p}h-found"><h2 id="${k.p}h-found">${esc(w.found)}</h2>${content.found.length ? `<ul class="lines">${content.found.map((l) => `<li>${esc(l.text)}</li>`).join('')}</ul>` : ''}${foundRows}${foundPics}</section>`
+    content.found.length || photos || foundRows
+      ? `<section aria-labelledby="${k.p}h-found"><h2 id="${k.p}h-found">${esc(w.found)}</h2>${photos ? `<div class="gp">${photos}</div>` : ''}${content.found.length ? `<ul class="lines">${content.found.map((l) => `<li>${esc(l.text)}</li>`).join('')}</ul>` : ''}${foundRows}</section>`
       : '';
   const teeth = content.teeth?.items.length || content.teeth?.groups?.length ? teethHtml(content, content.teeth, shared, k) : '';
 
@@ -690,7 +693,6 @@ function copyHtml(content: PageContent, k: Copy, shared: Shared, logoBox: { w: n
     `<div>${content.firstName ? `<p class="kicker"><bdi>${esc(w.hello(content.firstName))}</bdi></p>` : ''}<h1>${esc(w.title)}</h1><p class="intro">${esc(w.intro)}</p></div>` +
     progressHtml(content, k) +
     teeth +
-    situation +
     found +
     timelineHtml(content, shared, k) +
     teamHtml(content, k) +

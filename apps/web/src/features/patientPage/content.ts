@@ -13,9 +13,9 @@ import { presetAr } from '@/features/export/labels';
 import { currentChipText } from '@/lib/chipAlias';
 import { hasColleague, teamCredit, type CreditMember, type CreditRow } from '@/features/team/credit';
 import { formatDoctor } from '@/lib/text';
-import { chipOf, findingOnlyIds, findingRefs, generalFindingPhotos, placeInPanels, type FindingRef } from './findingPhotos';
+import { chipOf, findingRefs, generalFindingPhotos, placeInPanels, type FindingRef } from './findingPhotos';
 import { pageWords } from './pageWords';
-import { homePhotoIds, pairOf, type PhotoMeta } from './photos';
+import { pairOf, type PhotoMeta } from './photos';
 import { sha256Hex } from './sha256';
 import { chipTwin, labelTwin, type PageWording } from './wording';
 
@@ -57,11 +57,12 @@ export interface PageLine {
 export interface PagePhoto {
   id: string;
   role: 'before' | 'after' | 'other';
+  /** Words the page already prints for the picture (a finding's line, a tooth's name), shown under it. Absent when it needs none. */
+  caption?: string;
 }
 
 /** A diagnosis photo the dentist ticked, in the story of its finding. `caption` is words the page already prints (the finding's line, or the tooth's name), only when they say something the place does not. */
 export interface PageFindingPhoto extends PagePhoto {
-  caption?: string;
   /** Only for a photo placed in a tooth's or a group's panel: the key of the finding line of that panel it belongs to (absent when it belongs to no printed line). "What we found" shows the photo beside that line. */
   line?: string;
 }
@@ -144,7 +145,7 @@ export interface PageContent {
   clinic: { name: string; doctor: string; logo: string | null };
   /** The patient's first name, only when the dentist switched it on. */
   firstName: string | null;
-  /** The photos of the page's first block ("Your situation"): the ticked ones that no step of the page holds. */
+  /** The general group of photos, at the top of "What we found": EVERY ticked photo, in the order the dentist set (one that sits on a step or under a finding is listed there too). */
   photos: PagePhoto[];
   found: PageLine[];
   /** The diagnosis photos the dentist ticked that have no tooth or group panel to sit in, shown under the lines of "What we found". Absent when there are none. */
@@ -507,7 +508,6 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWo
   // The journey: what is done, what is now (the first planned step of the current stage) and what is next. A skipped step is simply not shown,
   // and no date of any past step is carried (the content has no field for one).
   const stages: PageStage[] = [];
-  const onSteps = new Set<string>();
   for (const s of view.stages) {
     if (s.state === 'empty') continue;
     const when = stepWhen(s);
@@ -517,7 +517,6 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWo
       if (!status) continue;
       // A step is looked up in the wording of the specialty of ITS stage (an endodontic stage added to a periodontal case).
       const shown: PagePhoto[] = st.photos.filter((x) => chosen.has(x.id)).map((x) => ({ id: x.id, role: x.role === 'during' ? ('other' as const) : x.role }));
-      shown.forEach((x) => onSteps.add(x.id));
       steps.push({ ...lineOf(`s:${s.id}|${st.key}`, st.text, s.specialty, lang, wording, say, words), status, ...(shown.length ? { photos: shown } : {}) });
     }
     if (!steps.length) continue;
@@ -525,8 +524,8 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWo
   }
 
   // The diagnosis photos the dentist ticked (linked to a point of the diagnosis), each placed in the story of its finding.
-  const refs = findingRefs(c, sp, treeFor(c), chosen, homePhotoIds(c, sp, opts.photos));
-  const findingOnly = findingOnlyIds(refs, onSteps);
+  // A photo linked to a finding is shown under it AND in the general group (nothing is taken out of the general group): the cover and the pair are placed like any other.
+  const refs = findingRefs(c, sp, treeFor(c), chosen);
   const placed = opts.teeth === false ? { teeth: undefined, left: refs } : teethOf(c, view, stages, lang, say, chosen, refs);
   const teeth = placed.teeth;
   const foundPhotos = generalFindingPhotos(placed.left, found, lang);
@@ -540,9 +539,12 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWo
   const visit = view.nextVisit && view.nextVisit >= today ? formatVisit(view.nextVisit, lang) : null;
 
   const pair = pairOf(c, sp, opts.photos);
+  // The general group holds EVERY ticked photo, in the order the dentist set. A photo that also sits on a step or under a finding is listed there as well (the same picture again, no extra bytes).
+  // A photo with no tooth or group panel of its own has its finding's words as its caption here (that is where its finding shows it).
+  const captions = new Map(foundPhotos.flatMap((x) => (x.caption ? [[x.id, x.caption] as const] : [])));
   const photos: PagePhoto[] = [...new Set(opts.photoIds)]
-    .filter((id) => known.has(id) && !onSteps.has(id) && !findingOnly.has(id))
-    .map((id) => ({ id, role: id === pair.before ? ('before' as const) : id === pair.after ? ('after' as const) : ('other' as const) }));
+    .filter((id) => known.has(id))
+    .map((id) => ({ id, role: id === pair.before ? ('before' as const) : id === pair.after ? ('after' as const) : ('other' as const), ...(captions.has(id) ? { caption: captions.get(id)! } : {}) }));
 
   const doctor = formatDoctor(c.doctor || opts.doctor || '', lang);
   return {

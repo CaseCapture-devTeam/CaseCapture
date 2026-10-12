@@ -163,7 +163,7 @@ describe('the sections, in order', () => {
     const html = page(c);
     for (const [copy, p] of [[en(html), 'en-'] as const, [ar(html), 'ar-'] as const]) {
       const w = p === 'en-' ? pageWords('en') : pageWords('ar');
-      const order = ['class="clinic"', w.title, `id="${p}h-progress"`, `id="${p}h-situation"`, `id="${p}h-found"`, `id="${p}h-steps"`, `id="${p}h-visit"`, w.ask, w.private, w.madeWith];
+      const order = ['class="clinic"', w.title, `id="${p}h-progress"`, `id="${p}h-found"`, `id="${p}h-steps"`, `id="${p}h-visit"`, w.ask, w.private, w.madeWith];
       const at = order.map((s) => copy.indexOf(s));
       expect(at.every((i) => i >= 0), p).toBe(true);
       expect([...at].sort((x, y) => x - y), p).toEqual(at);
@@ -177,7 +177,7 @@ describe('the sections, in order', () => {
     c.steps = {};
     c.doctor = '';
     const html = page(c, { whatsapp: null, madeWith: false, logo: null, photoIds: [], clinic: '', doctor: '' });
-    for (const s of ['h-situation', 'h-found', 'h-progress', 'h-steps', 'h-teeth', 'h-visit', 'I have a question', 'عندي سؤال', 'Made with CaseCapture', 'class="clinic"', '<symbol', 'class="defs"']) expect(html).not.toContain(s);
+    for (const s of ['h-found', 'h-progress', 'h-steps', 'h-teeth', 'h-visit', 'I have a question', 'عندي سؤال', 'Made with CaseCapture', 'class="clinic"', '<symbol', 'class="defs"']) expect(html).not.toContain(s);
     expect(en(html)).toContain('This page is private: only people with this link can open it.');
     expect(ar(html)).toContain(pageWords('ar').private);
     // the switch is still there

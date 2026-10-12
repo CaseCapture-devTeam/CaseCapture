@@ -72,20 +72,20 @@ const opts = (f: Fixture, over: Partial<PatientPageBuildOptions> = {}): PatientP
 });
 
 describe('buildPatientPage', () => {
-  it('stays far under 2 MB for a 15-photo case with the default selection', async () => {
+  it('a 15-photo case with the default selection (every photo) fits under 2 MB, each picture written once', async () => {
     const f = caseWith(15);
     const ids = defaultPhotoIds(f.c, f.sp, f.photos);
-    expect(ids.length).toBeLessThanOrEqual(3);
+    expect(ids).toHaveLength(15);
     const built = await buildPatientPage(f.c, f.sp, opts(f));
     expect(built.bytes + ENCRYPTION_OVERHEAD).toBeLessThan(PATIENT_PAGE_MAX_BYTES);
-    expect(built.droppedPhotos).toBe(0);
     expect(built.html).toContain('<html lang="en" dir="ltr">');
     expect(built.html).toContain('<div class="L L-ar" lang="ar" dir="rtl">');
-    // only the chosen photos were worked on, at 1024 px and 72 %
-    expect(pixels.calls.length).toBe(pagePhotoIds(built.content.en).length);
-    expect(pixels.calls.every((x) => x.max === 1024 && x.quality === 0.72)).toBe(true);
+    // These test pictures are noise, the worst case to compress: 15 of them need the smaller levels (real photos are a fraction of this). Nothing has to be dropped.
+    expect(built.droppedPhotos).toBe(0);
+    expect(pixels.calls.length).toBeGreaterThanOrEqual(15);
     // every picture is written once, whatever the number of copies and places that show it
-    expect(built.html.match(/data:image\/jpeg/g)?.length).toBe(pagePhotoIds(built.content.en).length);
+    expect(built.html.match(/data:image\/jpeg/g)?.length).toBe(15);
+    expect(built.html.match(/<symbol /g)?.length).toBe(15);
     expect(built.html.match(/<img /g)).toBeNull();
   });
 
@@ -152,8 +152,9 @@ describe('buildPatientPage', () => {
     const tight = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids }));
     expect(tight.droppedPhotos).toBe(3);
     expect(pagePhotoIds(tight.content.en).sort()).toEqual([f.photos[4]!.id, f.photos[5]!.id].sort());
-    expect(tight.content.en.photos).toEqual([]);
-    expect(tight.content.ar.photos).toEqual([]);
+    // the two step pictures are still in the general group too
+    expect(tight.content.en.photos.map((p) => p.id).sort()).toEqual([f.photos[4]!.id, f.photos[5]!.id].sort());
+    expect(tight.content.ar.photos).toEqual(tight.content.en.photos);
     expect(tight.content.en.stages[0]!.steps[0]!.photos).toHaveLength(2);
     expect(tight.content.ar.stages[0]!.steps[0]!.photos).toHaveLength(2);
     expect(tight.bytes + ENCRYPTION_OVERHEAD).toBeLessThanOrEqual(PATIENT_PAGE_MAX_BYTES);
@@ -188,7 +189,7 @@ describe('buildPatientPage', () => {
     expect(built.html.split('data:image/jpeg;base64,').length - 1).toBe(pictures);
     const uses = new Map<string, number>();
     for (const m of built.html.matchAll(/<use href="#(ph\d+)"\/>/g)) uses.set(m[1]!, (uses.get(m[1]!) ?? 0) + 1);
-    expect([...uses.values()].filter((n) => n === 6)).toHaveLength(2);
+    expect([...uses.values()].filter((n) => n === 8)).toHaveLength(2);
     expect(built.bytes + ENCRYPTION_OVERHEAD).toBeLessThan(PATIENT_PAGE_MAX_BYTES);
     // the fingerprint changes with the teeth, and a page with the chart switched off has no section and the older fingerprint
     const off = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids, teeth: false }));
@@ -303,12 +304,12 @@ describe('diagnosis photos on the built page', () => {
   }
   const FIRST_BLOCK = (f: Fixture) => [f.photos[1]!.id, f.photos[2]!.id, f.photos[3]!.id];
 
-  it('writes a ticked diagnosis photo once, in the panel of its tooth in both languages, and not in "Your situation"', async () => {
+  it('writes a ticked diagnosis photo once, in the panel of its tooth in both languages and in the general group', async () => {
     const f = withFinding(10, [6, 7]);
     const ids = [...FIRST_BLOCK(f), f.photos[6]!.id, f.photos[7]!.id];
     const built = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids }));
     expect(built.droppedPhotos).toBe(0);
-    expect(built.content.en.photos.map((p) => p.id).sort()).toEqual(FIRST_BLOCK(f).sort());
+    expect(built.content.en.photos.map((p) => p.id)).toEqual(ids);
     expect(pagePhotoIds(built.content.en)).toHaveLength(5);
     expect((built.html.match(/<symbol /g) ?? []).length).toBe(5);
     expect(built.html.split('data:image/jpeg;base64,').length - 1).toBe(5);
