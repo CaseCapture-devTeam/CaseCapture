@@ -16,7 +16,7 @@ const licence = () => ({ features: { formats: ['pptx'], watermark: false, brandi
 function setup(status: DriveStatus, over: Partial<DriveState> = {}) {
   useSession.setState({ licence: licence(), online: true });
   useAppConfig.setState({ config: { driveClientId: 'client-1', globalFeatures: { ...DEFAULT_GLOBAL_FEATURES } } as never });
-  useDrive.setState({ ...DRIVE_IDLE, ready: true, status, ...over });
+  useDrive.setState({ ...DRIVE_IDLE, ready: true, status, lastLookAt: Date.now(), ...over });
 }
 async function render(props: { quiet?: boolean } = {}) {
   host = document.createElement('div');
@@ -47,13 +47,13 @@ afterEach(async () => {
 });
 
 describe('SyncIndicator while a newer copy waits for the open case', () => {
-  it('says "Update waiting" instead of "All synced", with the held line in the details', async () => {
+  it('says "Update waiting" in the pill instead of "All synced", with the whole line and the held line in the details', async () => {
     setup('idle', { lastBackupAt: Date.now(), restoreHeld: 1, restoreHeldIds: ['c1'] });
     await render();
     expect(host!.textContent).toContain('Update waiting');
     expect(host!.textContent).not.toContain('All synced');
     const details = await openDetails();
-    expect(details).toContain('Update waiting');
+    expect(details).toContain('Waiting for a good moment to update the open case');
     expect(details).toContain('1 case has a newer copy in Google Drive. It comes in by itself when it is safe, or when you close it.');
   });
 

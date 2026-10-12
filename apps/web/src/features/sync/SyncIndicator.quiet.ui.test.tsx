@@ -30,7 +30,7 @@ function world(w: World = {}) {
   useAppConfig.setState({ config: { driveClientId: 'client-1', globalFeatures: { ...DEFAULT_GLOBAL_FEATURES } } as never });
   useSyncStatus.setState({ pending: w.pending ?? 0, syncing: w.syncing ?? false, lastSyncAt: null, lastError: null, nextRetryAt: null });
   useEmailGate.setState({ blocked: w.gate ?? false });
-  useDrive.setState({ ...DRIVE_IDLE, ready: true, status: w.drive ?? 'off' });
+  useDrive.setState({ ...DRIVE_IDLE, ready: true, status: w.drive ?? 'off', lastLookAt: Date.now() });
 }
 async function render(props: Props = { quiet: true }) {
   host = document.createElement('div');
@@ -192,8 +192,8 @@ describe('SyncIndicator, quiet form', () => {
     expect(menu!.textContent).toContain('Your Google Drive backup needs attention');
   });
 
-  it('Drive states that are not problems stay quiet: backing up, idle and a pause for being offline', async () => {
-    for (const drive of ['idle', 'backing_up', 'paused_offline', 'disconnected'] as const) {
+  it('Drive states that are not problems stay quiet: backing up, idle and not connected', async () => {
+    for (const drive of ['idle', 'backing_up', 'disconnected'] as const) {
       act(() => root?.unmount());
       host?.remove();
       document.body.innerHTML = '';
@@ -202,6 +202,20 @@ describe('SyncIndicator, quiet form', () => {
       expect(state(), drive).toBe('synced');
       expect(host!.querySelector('[data-drive-warning]'), drive).toBeNull();
     }
+  });
+
+  it('Drive paused while the browser says it is online means Google Drive cannot be reached: said, not "all synced"', async () => {
+    world({ drive: 'paused_offline' });
+    await render();
+    expect(state()).toBe('backup');
+    expect(status()!.textContent).toBe('Drive unreachable');
+    // With the whole device offline, the plain "Offline" says it.
+    act(() => root?.unmount());
+    host?.remove();
+    document.body.innerHTML = '';
+    world({ drive: 'paused_offline', online: false });
+    await render();
+    expect(state()).toBe('offline');
   });
 
   it('a Drive problem on a device where Drive is not available is not shown', async () => {
@@ -343,11 +357,11 @@ describe('SyncIndicator, the forms it already had', () => {
     expect(words()).toBe('3 waiting');
   });
 
-  it('the default form knows nothing of the pause or the backup issue: it keeps its old precedence (syncing, offline, waiting, synced)', async () => {
+  it('the default form knows nothing of the pause (syncing, offline, then what is true), but it too never says "All synced" over a Drive problem', async () => {
     world({ gate: true, verified: false, drive: 'error_auth' });
     await render({});
-    expect(words()).toBe('All synced');
-    expect(host!.querySelector('[data-drive-warning]')).not.toBeNull(); // the dot was always there
+    expect(words()).toBe('Backup issue');
+    expect(host!.querySelector('[data-drive-warning]')).not.toBeNull();
     act(() => root?.unmount());
     host?.remove();
     world({ syncing: true, online: false });

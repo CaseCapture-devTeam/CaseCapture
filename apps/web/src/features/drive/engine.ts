@@ -49,6 +49,8 @@ export interface EngineStatus {
   /** While an older Drive folder is being tidied into the readable layout: how many cases of how many. */
   tidy: { done: number; total: number } | null;
   lastRestoreAt: number | null;
+  /** When Drive was last looked at for newer copies in THIS session (a time; null until the first look). Unlike `lastRestoreAt` it is also set when the look ended in a question or a "Not now". */
+  lastLookAt: number | null;
   /** An empty device and Drive has this many cases: waiting for the dentist's yes. */
   restoreOffer: number | null;
   /** Cases waiting for the editor to be closed before a newer copy from Drive can come in. */
@@ -119,6 +121,11 @@ export interface EngineDeps {
    * backoff after a problem. When it is off or not allowed, the normal cadence carries on unchanged.
    */
   fast?: FastCheck;
+  /**
+   * While the tab is visible, the 5-minute tick also looks at Drive (quietly) when the last look is older than `everyMs`. This keeps the sync panel honest
+   * without nagging: it never says "All synced" when the last look at Drive is over 10 minutes old, so a visible tab must not let it get that old.
+   */
+  keepFresh?: { everyMs: number; visible: () => boolean };
   /**
    * Called once after a pass in which something was really SENT to the provider (a case file, a deletion note, the library file): never after a pass
    * that only looked, and never for what came in from the provider. The app uses it to tell the account that this Drive changed (see `beat.ts`).
@@ -248,6 +255,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     restore: null,
     tidy: null,
     lastRestoreAt: null,
+    lastLookAt: null,
     restoreOffer: null,
     restoreHeld: 0,
     restoreHeldIds: [],
@@ -565,6 +573,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     held = new Set(outcome.held);
     heldConflict = new Set(outcome.heldConflict);
     const patch: Partial<EngineStatus> = {
+      lastLookAt: lastRestoreCheck,
       restore: null,
       restoreOffer: outcome.offered,
       restoreHeld: held.size,
@@ -1011,7 +1020,18 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       // A change to the dentist's own specialty templates is a change to the library file (its hash includes them): back it up soon.
       hookTable(db.templates, ['creating', 'updating', 'deleting']);
       interval = setInterval(() => {
-        if (!sticky && deps.isOnline()) void runPass();
+        if (sticky || !deps.isOnline()) return;
+        const k = deps.keepFresh;
+        if (k && !running && failures === 0 && (lastRestoreCheck === null || deps.now() - lastRestoreCheck >= k.everyMs) && k.visible()) {
+          // The same quiet look as a "Faster" tick: shows nothing unless it finds something to bring in or send.
+          quietNext = true;
+          restoreRequested = true;
+          void runPass().finally(() => {
+            quietNext = false;
+          });
+          return;
+        }
+        void runPass();
       }, EVERY_MS);
       if (deps.listen !== false && typeof window !== 'undefined') {
         const onOnline = () => {

@@ -47,6 +47,8 @@ export interface DriveState {
   tidy: { done: number; total: number } | null;
   /** When Drive was last checked for cases from other devices (and what was new brought in). */
   lastRestoreAt: number | null;
+  /** The last time Drive was looked at for newer copies in this session (also when that look ended in a question). Null before the first look. */
+  lastLookAt: number | null;
   /** An empty device and Drive has this many cases: the dialog "We found N cases" is waiting for the dentist. */
   restoreOffer: number | null;
   /**
@@ -91,6 +93,7 @@ export const DRIVE_IDLE = {
   restore: null,
   tidy: null,
   lastRestoreAt: null,
+  lastLookAt: null,
   restoreOffer: null,
   restoreWanted: false,
   restoreHeld: 0,

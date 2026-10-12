@@ -62,6 +62,9 @@ export async function probeDriveLock(): Promise<LockState> {
 
 const set = useDrive.setState;
 
+/** A visible tab looks at Drive again at its 5-minute tick when the last look is older than this (so the panel's 10-minute rule is kept without a nagging "Last checked"). */
+export const KEEP_FRESH_MS = 4 * 60 * 1000;
+
 /** Opening a case looks at Drive again unless that was done less than this long ago. */
 export const OPEN_LOOK_MIN_MS = 20_000;
 
@@ -75,6 +78,7 @@ function fromEngine(s: EngineStatus) {
     restore: s.restore,
     tidy: s.tidy,
     lastRestoreAt: s.lastRestoreAt,
+    lastLookAt: s.lastLookAt,
     restoreOffer: s.restoreOffer,
     restoreHeld: s.restoreHeld,
     restoreHeldIds: s.restoreHeldIds,
@@ -314,6 +318,8 @@ function startEngine(r: Running) {
     now: () => Date.now(),
     isOnline,
     onStatus: fromEngine,
+    // The panel never says "All synced" when the last look at Drive is over 10 minutes old: a tab that is being looked at keeps it fresher than that.
+    keepFresh: { everyMs: KEEP_FRESH_MS, visible: () => typeof document === 'undefined' || document.visibilityState !== 'hidden' },
     // "Keep my devices in step: Faster" (the dentist's setting): also look at Drive about every minute while it is a good moment.
     fast: browserFastCheck({ mode: currentSyncMode, unsavedTyping: () => useEditor.getState().save === 'saving', isOnline }),
     restore: {
