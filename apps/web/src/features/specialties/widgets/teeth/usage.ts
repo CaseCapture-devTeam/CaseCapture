@@ -9,6 +9,7 @@
 import { useEffect, useState } from 'react';
 import { TOOTH_OPTION_ID_RE, type ToothOptionSide } from '@casecapture/shared';
 import { db, kvGet, kvSet } from '@/storage/db';
+import { noteLibraryChange } from '@/features/library/changes';
 import { parseToothChart } from './model';
 import { parseToothPlan } from './planModel';
 
@@ -17,7 +18,7 @@ export type UsageCounts = Record<string, number>;
 /** How many of the newest cases the first count reads. */
 export const SEED_CASES = 200;
 /** Options one counter keeps (the most used stay). */
-const KEEP = 120;
+export const USAGE_KEEP = 120;
 
 export const usageKey = (side: ToothOptionSide): string => `teeth.usage.${side}`;
 
@@ -29,15 +30,15 @@ export function readCounts(raw: unknown): UsageCounts {
   return out;
 }
 
-/** One more use of `id`. A new counts object; at most `KEEP` options are kept (the least used go). */
+/** One more use of `id`. A new counts object; at most `USAGE_KEEP` options are kept (the least used go). */
 export function bump(counts: UsageCounts, id: string): UsageCounts {
   if (!TOOTH_OPTION_ID_RE.test(id)) return counts;
   const next = { ...counts, [id]: (counts[id] ?? 0) + 1 };
   const ids = Object.keys(next);
-  if (ids.length <= KEEP) return next;
+  if (ids.length <= USAGE_KEEP) return next;
   // the one just used stays; the least used of the others go
   const others = ids.filter((x) => x !== id).sort((a, b) => next[a]! - next[b]! || (a < b ? -1 : 1));
-  for (const drop of others.slice(0, ids.length - KEEP)) delete next[drop];
+  for (const drop of others.slice(0, ids.length - USAGE_KEEP)) delete next[drop];
   return next;
 }
 
@@ -179,8 +180,22 @@ export function recordUse(side: ToothOptionSide, id: string): void {
       cache[side] = next;
       notify();
       await kvSet(usageKey(side), next);
+      noteLibraryChange('learning');
     })
     .catch(() => undefined);
+}
+
+/**
+ * The counts of one side were changed from outside (the account's library brought in what another device counted): they are already stored; show them. Counts only ever
+ * go up, so a count raised meanwhile on this device is kept. Does nothing when the open database is not the one the counts belong to.
+ */
+export function adoptUsage(side: ToothOptionSide, counts: UsageCounts): void {
+  fresh();
+  const have = cache[side] ?? {};
+  const merged: UsageCounts = { ...counts };
+  for (const [id, n] of Object.entries(have)) merged[id] = Math.max(merged[id] ?? 0, n);
+  cache[side] = merged;
+  notify();
 }
 
 /** The counts of one side, for a component: they arrive after the pop-up has opened, and follow every use. */

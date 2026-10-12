@@ -224,3 +224,69 @@ describe('privacy: what the library refuses', () => {
     expect(JSON.stringify(!r.success && r.error.issues.map((i) => i.message))).not.toMatch(/secret/);
   });
 });
+
+describe('the habits section (privacy: only ids, fixed words, counts and dates can ride in it)', () => {
+  const habits = (over: Record<string, unknown> = {}) => ({
+    keyTaught: { 'findings:caries.deep': { v: 'on', at: 1_790_000_000_000 }, 'perio:calculus': { v: 'off', at: 0 } },
+    wayTaught: { crown: { v: 'each', at: 1_790_000_000_000 } },
+    toothUsage: { findings: { caries: 4, 'caries.deep': 2 }, plan: { crown: 9 } },
+    weeks: ['2026-10-03', '2026-10-10'],
+    ...over,
+  });
+  const withHabits = (h: unknown) => file({ habits: h });
+
+  it('accepts a normal section, an empty one, and a file without it (an old file stays valid)', () => {
+    expect(ok(withHabits(habits()))).toBe(true);
+    expect(ok(withHabits({}))).toBe(true);
+    expect(ok(file())).toBe(true);
+  });
+
+  it('refuses a field that is not part of the section', () => {
+    expect(ok(withHabits(habits({ notes: 'patient said hello' })))).toBe(false);
+    expect(ok(withHabits(habits({ toothUsage: { findings: {}, plan: {}, names: {} } })))).toBe(false);
+    expect(ok(withHabits(habits({ keyTaught: { 'findings:caries.deep': { v: 'on', at: 1, note: 'Ahmed' } } })))).toBe(false);
+  });
+
+  it('refuses free text as a key: spaces, names, sentences, other scripts, long ids', () => {
+    for (const bad of ['findings:Ahmed Ali', 'Ahmed Ali has pain', 'findings:ألم', 'findings:' + 'x'.repeat(121), 'nocolon', ':x', 'a b:c', 'findings:caries deep']) {
+      expect(ok(withHabits(habits({ keyTaught: { [bad]: { v: 'on', at: 1 } } }))), bad).toBe(false);
+    }
+    for (const bad of ['two words', 'ألم', '1crown', 'x'.repeat(33), '']) {
+      expect(ok(withHabits(habits({ wayTaught: { [bad]: { v: 'all', at: 1 } } }))), bad).toBe(false);
+    }
+    // a `__proto__` key is dropped by the parser itself, never kept
+    const parsed = librarySchema.parse(withHabits(habits({ wayTaught: JSON.parse('{"__proto__":{"v":"all","at":1},"crown":{"v":"all","at":1}}') })));
+    expect(Object.keys(parsed.habits?.wayTaught ?? {})).toEqual(['crown']);
+    for (const bad of ['Ahmed Ali', 'caries deep', 'caries.deep.x.y', 'ألم', '1caries', '']) {
+      expect(ok(withHabits(habits({ toothUsage: { findings: { [bad]: 3 } } }))), bad).toBe(false);
+    }
+  });
+
+  it('refuses free text as a value: only the fixed words, whole counts, and dates', () => {
+    expect(ok(withHabits(habits({ keyTaught: { 'findings:caries': { v: 'Ahmed', at: 1 } } })))).toBe(false);
+    expect(ok(withHabits(habits({ keyTaught: { 'findings:caries': { v: 'on', at: '2026' } } })))).toBe(false);
+    expect(ok(withHabits(habits({ wayTaught: { crown: { v: 'maybe', at: 1 } } })))).toBe(false);
+    expect(ok(withHabits(habits({ toothUsage: { findings: { caries: 'many' } } })))).toBe(false);
+    expect(ok(withHabits(habits({ toothUsage: { findings: { caries: 1.5 } } })))).toBe(false);
+    expect(ok(withHabits(habits({ toothUsage: { findings: { caries: 0 } } })))).toBe(false);
+    expect(ok(withHabits(habits({ weeks: ['last week'] })))).toBe(false);
+    expect(ok(withHabits(habits({ weeks: ['2026-10-03T10:00:00'] })))).toBe(false);
+    expect(ok(withHabits(habits({ weeks: [5] })))).toBe(false);
+  });
+
+  it('caps every map and the weeks', () => {
+    const many = (n: number, f: (i: number) => [string, unknown]) => Object.fromEntries(Array.from({ length: n }, (_, i) => f(i)));
+    expect(ok(withHabits(habits({ keyTaught: many(400, (i) => [`findings:o${i}`, { v: 'on', at: 1 }]) })))).toBe(true);
+    expect(ok(withHabits(habits({ keyTaught: many(401, (i) => [`findings:o${i}`, { v: 'on', at: 1 }]) })))).toBe(false);
+    expect(ok(withHabits(habits({ wayTaught: many(81, (i) => [`w${i}`, { v: 'all', at: 1 }]) })))).toBe(false);
+    expect(ok(withHabits(habits({ toothUsage: { findings: many(401, (i) => [`o${i}`, 1]) } })))).toBe(false);
+    expect(ok(withHabits(habits({ weeks: Array.from({ length: 120 }, () => '2026-10-03') })))).toBe(true);
+    expect(ok(withHabits(habits({ weeks: Array.from({ length: 121 }, () => '2026-10-03') })))).toBe(false);
+  });
+
+  it('never echoes a value in an error code', () => {
+    const r = librarySchema.safeParse(withHabits(habits({ keyTaught: { 'secret patient name': { v: 'on', at: 1 } } })));
+    expect(r.success).toBe(false);
+    expect(JSON.stringify(!r.success && r.error.issues.map((i) => i.message))).not.toMatch(/secret/);
+  });
+});

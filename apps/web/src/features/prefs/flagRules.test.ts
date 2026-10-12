@@ -109,7 +109,7 @@ describe('merging two devices\' memories: a flag only moves forward', () => {
       expect(rule.same(rule.merge(ab as never, ab as never) as never, ab as never), key).toBe(true);
       expect(rule.same(rule.merge(ab as never, a as never) as never, ab as never), key).toBe(true);
       // the result is always valid for its own schema
-      expect(prefValueSchema(key as never).safeParse(ab).success, key).toBe(true);
+      expect((prefValueSchema(key as 'teamSeen') as { safeParse: (v: unknown) => { success: boolean } }).safeParse(ab).success, key).toBe(true);
     }
   });
 });

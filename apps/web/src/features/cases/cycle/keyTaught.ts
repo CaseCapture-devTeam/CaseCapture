@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { kvGet, kvSet } from '@/storage/db';
+import { stampTaught } from './taughtAt';
 
 /**
  * What the dentist taught the app about key findings: the options he starred (or un-starred) by hand, so the next case starts the way he works.
@@ -12,10 +13,12 @@ import { kvGet, kvSet } from '@/storage/db';
 export type KeyTaught = Readonly<Record<string, 'on' | 'off'>>;
 
 export const KEY_TAUGHT_KV = 'diagnosis.keyTaught';
+/** When each entry was taught (`{ key: ms }`, see `taughtAt.ts`): lets two devices tell which choice is newer. */
+export const KEY_TAUGHT_AT_KV = 'diagnosis.keyTaughtAt';
 /** The most entries kept (the oldest go first): a dentist who stars hundreds of different options is not teaching, he is browsing. */
 export const KEY_TAUGHT_MAX = 400;
 
-const clean = (raw: unknown): Record<string, 'on' | 'off'> => {
+export const cleanKeyTaught = (raw: unknown): Record<string, 'on' | 'off'> => {
   const out: Record<string, 'on' | 'off'> = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
   for (const [k, v] of Object.entries(raw)) if (k.length > 0 && k.length <= 200 && k !== '__proto__' && (v === 'on' || v === 'off')) out[k] = v;
@@ -38,7 +41,7 @@ export const useKeyTaught = create<KeyTaughtState>((set, get) => ({
     if (get().loaded) return;
     set({ loaded: true });
     try {
-      const stored = clean(await kvGet<unknown>(KEY_TAUGHT_KV, {}));
+      const stored = cleanKeyTaught(await kvGet<unknown>(KEY_TAUGHT_KV, {}));
       // anything taught while the read was running wins
       set((s) => ({ taught: { ...stored, ...s.taught } }));
     } catch {
@@ -53,6 +56,7 @@ export const useKeyTaught = create<KeyTaughtState>((set, get) => ({
     for (const old of keys.slice(0, Math.max(0, keys.length - KEY_TAUGHT_MAX))) delete merged[old];
     set({ taught: merged });
     void kvSet(KEY_TAUGHT_KV, merged).catch(() => undefined);
+    stampTaught(KEY_TAUGHT_AT_KV, key, Date.now(), Object.keys(merged));
   },
 }));
 

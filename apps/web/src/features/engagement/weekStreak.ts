@@ -1,12 +1,13 @@
 import { db, kvGet, kvSet } from '@/storage/db';
+import { noteLibraryChange } from '@/features/library/changes';
 
 /**
  * The weekly streak: how many weeks in a row the dentist exported at least one case.
  *
  * Only the LAST export time of a case is stored on the case, so the weeks are kept in a tiny list of their own: `engage.weeks`
- * (week keys, oldest first). It is plain data and travels with the dentist in a backup and in Google Drive. A week starts on
+ * (week keys, oldest first). It is plain data and travels with the dentist in a backup, in Google Drive, and in the account's library file (the union of every device's weeks). A week starts on
  * SATURDAY (the Egyptian work week) in the device's own time; its key is the date of that Saturday, "2026-10-03".
- * Nothing here is sent to our server.
+ * Only the week dates go to our server (inside the library file's `habits`), never a case.
  */
 
 export const WEEKS_KEY = 'engage.weeks';
@@ -75,6 +76,7 @@ export async function recordExportWeek(now: number = Date.now()): Promise<void> 
     const key = weekKey(now);
     if (weeks.includes(key)) return;
     await kvSet(WEEKS_KEY, addWeek(weeks, key, now));
+    noteLibraryChange('learning');
   } catch {
     /* the streak must never get in the way of an export */
   }
