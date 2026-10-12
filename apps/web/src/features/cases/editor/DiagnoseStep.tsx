@@ -21,14 +21,13 @@ import { useDiagnosisPoints } from './useDiagnosisPoints';
  * Every point of "Your diagnosis" is a row with a camera button (the number of its photos on it) and, under it, the small pictures of those photos.
  */
 export function DiagnoseStep({ clinical }: { clinical: ReactNode }) {
-  const { t } = useTranslation();
   // the dentist's taught preferences are read once, so the first record already follows them
   useEffect(() => void loadKeyTaught(), []);
   const records = !!clinical;
 
   return (
     <div className="flex flex-col gap-5">
-      <ChapterHeader chapter="diagnose" subtitle={t('cycle.diagnoseSub')} />
+      <ChapterHeader chapter="diagnose" />
       <div data-diagnose-layout={records ? 'two' : 'one'} className={cx('flex flex-col gap-5', records && 'xl:grid xl:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] xl:items-start xl:gap-6')}>
         {records && <div data-records-column className="min-w-0">{clinical}</div>}
         <div data-diagnosis-column className={cx('min-w-0', records && 'xl:sticky xl:top-20 xl:max-h-[calc(100dvh-7rem)] xl:overflow-y-auto xl:overscroll-contain xl:rounded-2xl')}>
@@ -99,7 +98,7 @@ function DiagnosisCard() {
         <h3 id="diagnosis-title" className="text-[16px] font-bold text-ink">
           {t('cycle.diagnosisTitle')}
         </h3>
-        <p className="mt-0.5 max-w-[68ch] text-[13px] text-ink-3">{waiting ? t('cycle.writeFromRecordsHint') : t('cycle.diagnosisHint')}</p>
+        <p className="mt-0.5 text-[13px] text-ink-3">{waiting ? t('cycle.writeFromRecordsHint') : t('cycle.diagnosisHint')}</p>
       </div>
       {waiting && (
         <div data-first-write className="flex flex-col items-start gap-2 rounded-xl border border-accent/30 bg-accent-soft/40 p-3">
@@ -125,7 +124,6 @@ function DiagnosisCard() {
           {t('cycle.problemList')}
         </h4>
         <ColumnsStep kind="problem" embedded keyStar pointPhotos={photos} />
-        <p className="text-[12.5px] text-ink-3">{t('cycle.starHelp')}</p>
       </section>
       <PointPhotoSheet target={target} onClose={() => setTarget(null)} />
     </Card>

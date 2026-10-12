@@ -185,11 +185,11 @@ describe('the short Plan page: three sections of one line each', () => {
     expect(toggle('steps').getAttribute('aria-expanded')).toBe('false');
     expect(summary('steps')).toContain('No steps yet');
     expect(summary('summary')).toContain('Nothing written yet');
-    expect(summary('why')).toBe('Nothing to give a reason for yet');
+    expect(summary('why')).toBe('No plan lines yet');
     await choose({ '16': ['crown'] });
     expect(summary('steps')).toContain('1 step in 1 stage');
     expect(summary('summary')).toBe('Written for you from the chart: Crown: 16');
-    expect(summary('why')).toBe('No reason written · they are optional');
+    expect(summary('why')).toBe('No reason written');
     await act(async () => void setReasons('crown', 'crown@16', ['Open margin']));
     expect(summary('why')).toBe('1 reason written');
     await click(toggle('steps'));

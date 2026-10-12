@@ -109,6 +109,8 @@ interface Props<A = never> {
   reorderable?: boolean;
   /** The line under a list that can be put in order, in the caller's own words ("Hold a step and drag it…"); without it the usual one about chips. */
   reorderHint?: string;
+  /** The reorder hint is kept for a screen reader only (the page's own help says it), so no sentence is printed under the list. */
+  quietHint?: boolean;
   /**
    * Places OUTSIDE this list a picked item can be dropped (a step dragged into another stage), handed to the reorder gesture as it is (see `AwayOptions`). While the item is over one the
    * gap it leaves closes, but its element stays mounted (a touch drag keeps sending its events to the element it started on). With it a list can be dragged from even with one item.
@@ -138,7 +140,7 @@ interface Props<A = never> {
   labelOf?: (v: ChipValue) => string;
 }
 
-export function ChipInput<A = never>({ field, presets, values, onChange, highlightable, onToggle, isOn, toggleLabel, suggest, context, placeholder, label, visible = 10, renderChipExtra, chipAction, renderRowBelow, renderChipBelow, chipTone, rows: asRows, noRemove, rowMenu, reorderable, reorderHint, away, incoming, register, editable, statusOf, onStatus, labelOf }: Props<A>) {
+export function ChipInput<A = never>({ field, presets, values, onChange, highlightable, onToggle, isOn, toggleLabel, suggest, context, placeholder, label, visible = 10, renderChipExtra, chipAction, renderRowBelow, renderChipBelow, chipTone, rows: asRows, noRemove, rowMenu, reorderable, reorderHint, quietHint, away, incoming, register, editable, statusOf, onStatus, labelOf }: Props<A>) {
   const { t, i18n } = useTranslation();
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
@@ -586,7 +588,7 @@ export function ChipInput<A = never>({ field, presets, values, onChange, highlig
           {t('chips.duplicate')}
         </p>
       )}
-      {reorderable && values.length >= (away ? 1 : 2) && !editing && <p className="text-[12px] text-ink-3">{reorderHint ?? t('chips.reorderHint')}</p>}
+      {reorderable && values.length >= (away ? 1 : 2) && !editing && <p className={quietHint ? 'sr-only' : 'text-[12px] text-ink-3'}>{reorderHint ?? t('chips.reorderHint')}</p>}
       <div className="sr-only" aria-live="polite">
         {announce}
       </div>

@@ -89,7 +89,7 @@ describe('PlanStepsStrip: showing', () => {
     await show(newCase(PLAN));
     expect(strip()).not.toBeNull();
     expect(strip()!.textContent).toContain('From your plan');
-    expect(strip()!.textContent).toContain('One tap adds the step with its teeth.');
+    expect(strip()!.textContent).toContain('One tap adds the step.');
   });
 
   it('is not there without a plan chart, with an empty one, or with only "Other"', async () => {
@@ -310,7 +310,7 @@ describe('PlanStepsStrip: Arabic', () => {
     await show(newCase([['extraction', ['18', '28']], ['restoration', ['36']], ['crown.zirconia', ['16']]], { output: { ...blankCase(sp).output, lang: 'ar' } }));
     const text = strip()!.textContent ?? '';
     expect(text).toContain('من خطتك');
-    expect(text).toContain('ضغطة واحدة تضيف الخطوة مع أسنانها.');
+    expect(text).toContain('ضغطة واحدة تضيف الخطوة.');
     expect(text).toContain('تاج · زركون');
     expect(text).toContain('أضف الكل (1)'); // only the sure one counts
     expect(text).toContain('اختر المرحلة');

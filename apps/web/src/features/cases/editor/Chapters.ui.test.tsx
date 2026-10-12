@@ -83,7 +83,7 @@ describe('the Diagnose chapter', () => {
     await mount(<DiagnoseStep clinical={null} />);
     expect($('[data-cycle-bar]')).not.toBeNull();
     expect($('[data-diagnosis]')?.textContent).toContain('Your diagnosis');
-    expect(text()).toContain('Written from your records. Tap to correct.');
+    expect(text()).toContain('Tap to correct.');
     expect($('#key-findings-title')?.textContent).toBe('Key findings');
     expect($('#problem-list-title')?.textContent).toBe('Problem list');
     // the problem list
@@ -162,7 +162,7 @@ describe('an older case in the Diagnose chapter: nothing is written by opening',
     const before = structuredClone(current());
     await mount(<DiagnoseStep clinical={null} />);
     expect($('[data-write-from-records]')?.textContent).toContain('Write it from my records');
-    expect(text()).toContain('Your records are saved, but your diagnosis has not been written from them yet.');
+    expect(text()).toContain('Diagnosis not written yet.');
     expect(current()).toEqual(before);
     expect(useEditor.getState().past).toHaveLength(0);
     expect(stars()).toHaveLength(0);

@@ -61,7 +61,6 @@ export function RecordsPanel() {
         <h3 id="records-title" className="text-[16px] font-bold text-ink">
           {t('cycle.recordsTitle')}
         </h3>
-        <p className="mt-0.5 text-[13px] text-ink-3">{t('cycle.recordsHint')}</p>
       </div>
       {chartFirst.length === 0 ? (
         <EmptyState icon={<Stethoscope className="size-6" />} title={t('clinical.subtitle')} />

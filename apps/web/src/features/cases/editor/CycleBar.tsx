@@ -5,19 +5,28 @@ import { ChevronRight, TriangleAlert } from 'lucide-react';
 import { useEditor } from '@/app/stores';
 import { SectionTitle, cx } from '@/ui/primitives';
 import { useCycleView } from '../cycle/useCycleView';
+import { ChapterHelp } from './ChapterHelp';
 
 export type Chapter = 'diagnose' | 'plan' | 'track';
 const CHAPTERS: readonly Chapter[] = ['diagnose', 'plan', 'track'];
 
 /**
- * The top of a chapter of the connected flow: its title and one line, then the chain of the three chapters under them.
- * Every chapter starts the same way, so the chain is always in the same place.
+ * The top of a chapter of the connected flow: its title with one "?" at the end of the row (the page's guidance is behind it, no sentence under the title), then the chain of the three
+ * chapters. Every chapter starts the same way, so the chain is always in the same place.
  */
-export function ChapterHeader({ chapter, subtitle, children }: { chapter: Chapter; subtitle: ReactNode; children?: ReactNode }) {
+export function ChapterHeader({ chapter, children }: { chapter: Chapter; children?: ReactNode }) {
   const { t } = useTranslation();
   return (
     <div data-chapter-header className="flex flex-col gap-1">
-      <SectionTitle title={t(`cycle.${chapter}`)} subtitle={subtitle} aside={children} />
+      <SectionTitle
+        title={t(`cycle.${chapter}`)}
+        aside={
+          <div className="flex items-center gap-2">
+            {children}
+            <ChapterHelp chapter={chapter} />
+          </div>
+        }
+      />
       <CycleBar current={chapter} />
     </div>
   );
