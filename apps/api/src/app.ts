@@ -14,6 +14,7 @@ import { createAuthRoutes } from './routes/auth.js';
 import { createBillingRoutes } from './routes/billing.js';
 import { createAdminRoutes } from './routes/admin.js';
 import { createMeRoutes } from './routes/me.js';
+import { createLiveRoutes } from './routes/live.js';
 import { createPushRoutes } from './routes/push.js';
 import { createSyncRoutes } from './routes/sync.js';
 import { createChargesRoutes } from './routes/charges.js';
@@ -28,6 +29,7 @@ import { createSupportRoutes } from './routes/support.js';
 import { createAnnouncementRoutes } from './routes/announcements.js';
 import { createPushDispatcher } from './services/pushNotify.js';
 import { pushOutboxMiddleware } from './services/pushOutbox.js';
+import { createNudgeDispatcher, nudgeOutboxMiddleware, type LineNamespaceLike } from './services/live.js';
 
 export interface AppDeps {
   db: Db;
@@ -46,6 +48,11 @@ export interface AppDeps {
    * own `ctx.waitUntil`; on Node (no execution context) the task just runs on in the background. Tests set it to wait for the task. The task never rejects.
    */
   defer?: (task: Promise<unknown>) => void;
+  /**
+   * The live line: the Durable Object namespace that holds each account's open WebSockets (Cloudflare binding ACCOUNT_LINE). Missing on Node and in most tests:
+   * then nudges are not sent and the line cannot be opened. Tests give a fake one (services/live.ts).
+   */
+  line?: LineNamespaceLike;
   /** Tests only: let a fake push service live on a private name (a real push endpoint must be a public https address). */
   allowPrivatePushEndpoints?: boolean;
 }
@@ -139,6 +146,9 @@ export function createApp(given: AppDeps): Hono {
   // sent after the answer. Registered BEFORE the routes so every request has an outbox (see services/pushOutbox.ts).
   app.use('*', pushOutboxMiddleware(createPushDispatcher(deps)));
 
+  // Live line: a writer says "this part of this account changed" and the Durable Object of the account tells the other open devices once the answer is sent. No database call.
+  app.use('*', nudgeOutboxMiddleware(createNudgeDispatcher(deps)));
+
   app.onError((err, c) => {
     if (err instanceof ApiError) {
       return sendError(c, err.status, err.code, err.message, err.fields, err.extra);
@@ -170,6 +180,8 @@ export function createApp(given: AppDeps): Hono {
   app.route('/v1', createDentistRoutes(deps));
   // Same reason, scoped to /push/key and /me/push only (phone notifications for team cases).
   app.route('/v1', createPushRoutes(deps));
+  // Same reason: the live line's ticket (own login check) and its WebSocket address (no login header possible).
+  app.route('/v1', createLiveRoutes(deps));
   app.route('/v1', createMeRoutes(deps));
   app.route('/v1', createSyncRoutes(deps));
   app.route('/v1', createAnnouncementRoutes(deps));
