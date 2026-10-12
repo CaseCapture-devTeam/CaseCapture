@@ -7,6 +7,7 @@ import { startSync, stopSync } from '@/features/sync/engine';
 import { startBilling, stopBilling } from '@/features/billing/lifecycle';
 import { startDrive, stopDrive } from '@/features/drive/lifecycle';
 import { startPrefs, stopPrefs } from '@/features/prefs/sync';
+import { startLive, stopLive } from '@/features/live/line';
 import { startPulse, stopPulse } from '@/features/pulse/start';
 import { startPush, stopPush } from '@/features/push/start';
 import { startPhotoHealth, stopPhotoHealth } from '@/features/photos/health/start';
@@ -50,6 +51,8 @@ export function loadUserState() {
     stopCrossTab = followOtherTabs(userId);
     // The live account: ask the server every ~20 seconds (while visible) whether anything changed, and keep the library file in step.
     startPulse(userId);
+    // The live line: the server says which part changed the moment it does; the pulse above becomes the safety check while it is open.
+    if (import.meta.env.MODE !== 'test') startLive(userId);
     // Phone notifications (team cases, support, payments, rewards): on by default, so a phone whose browser already allowed them registers itself here; the server and
     // the phone agree about the subscription. It never asks a question: the ask is the first-run step, the Home card and the Settings switch (always from a tap).
     startPush();
@@ -85,6 +88,7 @@ export function resetUserState() {
   // Whatever pop-up or menu was open belongs to the screen that is going away (never "open" at the next sign-in).
   resetOverlayStores();
   stopSync();
+  stopLive();
   stopPulse();
   stopPush();
   stopPhotoHealth();

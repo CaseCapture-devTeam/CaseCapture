@@ -2,14 +2,10 @@ import { PULSE_IDLE_AFTER_MS, PULSE_IDLE_MS, pulseIntervalMs, type PulseResponse
 import { noteServerBuild } from '@/app/appUpdate';
 import { useAppConfig } from '@/features/appconfig/store';
 import { isApiError } from '@/features/auth/api';
-import { useSession } from '@/features/auth/session';
-import { useBilling } from '@/features/billing/store';
 import { onPulseDrive } from '@/features/drive/beat';
-import { pullLibraryNow } from '@/features/library/sync';
-import { pullNow as pullPrefsNow } from '@/features/prefs/sync';
-import { onTeamPulse } from '@/features/team/lifecycle';
 import { applySupportSummary } from '@/features/support/store';
 import { pulseApi } from './api';
+import { refreshPart } from './parts';
 import { resetPulse, usePulse } from './store';
 
 /**
@@ -20,6 +16,9 @@ import { resetPulse, usePulse } from './store';
  * Quiet by design: nothing while the tab is hidden or the device offline; after 10 minutes without a touch, key or scroll only every 2 minutes
  * until the dentist is back; never two asks within 5 seconds and never two at once; a "too many requests" or a network failure doubles the wait
  * (up to 2 minutes) and the next good answer returns to the normal pace; a 401 stops it (the session layer signs the dentist out).
+ *
+ * While the live line (features/live) is open the pulse is only a safety check: the line says the moment a part changed, and the pulse runs at the pace the
+ * line asked for (`setPulseLiveEveryMs`, 5 minutes by default). The line also asks for one look at once (`askPulseNow`). When the line is down it is the 20 seconds again.
  */
 
 /** Never two asks closer than this, whatever the triggers (tab shown + focus + back online arrive together). */
@@ -31,6 +30,22 @@ export const PULSE_BACKOFF_MAX_MS = 120_000;
 const ACTIVITY_EVENTS = ['pointerdown', 'pointermove', 'keydown', 'touchstart', 'wheel', 'scroll'] as const;
 
 let stopCurrent: (() => void) | null = null;
+/** The pace the open live line asked for (null: no live line, the normal pace). */
+let liveEveryMs: number | null = null;
+/** Hooks into the running pulse for the two exported controls below (null when it is not running). */
+let controls: { replan: () => void; askNow: () => void } | null = null;
+
+/** The live line is open (`ms`: how often the safety check should run) or down (null). Takes effect at once: the wait that is running is re-planned. */
+export function setPulseLiveEveryMs(ms: number | null): void {
+  if (liveEveryMs === ms) return;
+  liveEveryMs = ms;
+  controls?.replan();
+}
+
+/** Ask the server now (the live line says a part of the pulse's own answer moved, or it just opened): skips the 5-second gap, still never two at once. */
+export function askPulseNow(): void {
+  controls?.askNow();
+}
 
 const now = () => Date.now();
 const isVisible = () => typeof document === 'undefined' || document.visibilityState === 'visible';
@@ -61,8 +76,10 @@ export function startPulse(userId: string): () => void {
   let failWait = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let prev: PulseResponse | null = null;
+  /** Asked (`askPulseNow`) while a look was on its way. */
+  let again = false;
 
-  const normalMs = () => pulseIntervalMs(useAppConfig.getState().config?.pulseEveryMs);
+  const normalMs = () => liveEveryMs ?? pulseIntervalMs(useAppConfig.getState().config?.pulseEveryMs);
   const isIdle = () => now() - lastActivity >= PULSE_IDLE_AFTER_MS;
   const baseMs = () => (isIdle() ? Math.max(PULSE_IDLE_MS, normalMs()) : normalMs());
   const delayMs = () => (failWait > 0 ? Math.max(baseMs(), failWait) : baseMs());
@@ -92,16 +109,11 @@ export function startPulse(userId: string): () => void {
     // The beat from the dentist's other device ("my Drive changed"): the first answer of a session only records it, later a new time asks for a quiet look.
     quiet('the Drive beat', () => onPulseDrive(p.drive, !before));
     if (!before) return;
-    if (before.prefs !== p.prefs) {
-      // Preferences, the clinic logo or the library file changed on another device (or this one: a harmless extra look, never a loop).
-      quiet('the preferences', pullPrefsNow);
-      quiet('the library', pullLibraryNow);
-    }
+    if (before.prefs !== p.prefs) void refreshPart('prefs');
     // Once, even if both moved.
-    if (before.profile !== p.profile || before.licence !== p.licence) quiet('the account', () => useSession.getState().refresh());
-    if (before.bell !== p.bell) quiet('the notifications', () => useBilling.getState().loadNotifications());
-    // A shared team case changed (a colleague wrote, the lead published, somebody joined or left): open screens reload and the lead's engine takes a pass.
-    if (before.team !== p.team) quiet('the shared cases', onTeamPulse);
+    if (before.profile !== p.profile || before.licence !== p.licence) void refreshPart('profile');
+    if (before.bell !== p.bell) void refreshPart('bell');
+    if (before.team !== p.team) void refreshPart('team');
   };
 
   async function run(): Promise<void> {
@@ -114,6 +126,7 @@ export function startPulse(userId: string): () => void {
     }
     inflight = true;
     lastStart = now();
+    again = false;
     try {
       const answer = await pulseApi.get();
       if (stopped) return;
@@ -129,9 +142,32 @@ export function startPulse(userId: string): () => void {
       failWait = Math.min(PULSE_BACKOFF_MAX_MS, (failWait || baseMs()) * 2);
     } finally {
       inflight = false;
-      if (!stopped && !halted) schedule();
+      if (!stopped && !halted) {
+        // Asked again while this one was on its way (its answer may be older than the change): once more, now.
+        if (again) forceNext();
+        else schedule();
+      }
     }
   }
+
+  /** A live-line ask: the 5-second gap does not apply. */
+  function forceNext(): void {
+    lastStart = Number.NEGATIVE_INFINITY;
+    void run();
+  }
+  const askNow = () => {
+    if (!canRun()) return;
+    if (inflight) {
+      again = true;
+      return;
+    }
+    forceNext();
+  };
+  /** The pace changed (the live line opened or went down): the wait that is running is re-planned from the last look. */
+  const replan = () => {
+    if (inflight || !canRun() || timer === null) return;
+    schedule(Math.max(0, lastStart + delayMs() - now()));
+  };
 
   /** Ask now (a trigger such as the tab coming back); the 5-second gap and the one-at-a-time rule still apply. */
   const ask = () => {
@@ -174,9 +210,13 @@ export function startPulse(userId: string): () => void {
     window.removeEventListener('online', onOnline);
     for (const ev of ACTIVITY_EVENTS) window.removeEventListener(ev, onActivity, { capture: true });
     resetPulse();
-    if (stopCurrent === stop) stopCurrent = null;
+    if (stopCurrent === stop) {
+      stopCurrent = null;
+      controls = null;
+    }
   };
   stopCurrent = stop;
+  controls = { replan, askNow };
 
   ask();
   return stop;

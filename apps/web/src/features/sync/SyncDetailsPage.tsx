@@ -14,6 +14,7 @@ import type { PassReport, StageReport } from '@/features/drive/passReport';
 import { readUnsent } from '@/features/drive/waiting';
 import { useDriveAvailable } from '@/features/drive/available';
 import { useDrive } from '@/features/drive/store';
+import { useLive } from '@/features/live/store';
 import { useSyncStatus } from './engine';
 import { buildId, syncDetailsText } from './syncDetails';
 
@@ -61,6 +62,7 @@ export default function SyncDetailsPage() {
   const driveOn = useDriveAvailable();
   const drive = useDrive();
   const usage = useSyncStatus();
+  const live = useLive();
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const heldKey = drive.restoreHeldIds.join(',');
 
@@ -121,6 +123,7 @@ export default function SyncDetailsPage() {
           heldCaseIds: drive.restoreHeldIds,
           usagePending: usage.pending,
           usageLastError: usage.lastError,
+          live: { state: live.state, since: live.since, lastMessageAt: live.lastMessageAt, tries: live.tries, lastClose: live.lastClose ?? null },
           passes: drive.passes,
         }),
       );
@@ -164,6 +167,16 @@ export default function SyncDetailsPage() {
             {connected && <Row label={t('syncDetails.lock')} value={lock === 'this_tab' ? t('syncDetails.lockThis') : lock === 'other_tab' ? t('syncDetails.lockOther') : t('syncDetails.lockFree')} warn={lock === 'other_tab'} />}
             {connected && <Row label={t('syncDetails.lastBackup')} value={ago(drive.lastBackupAt)} />}
             {connected && <Row label={t('syncDetails.lastLook')} value={ago(lastLook)} />}
+          </Rows>
+        </Section>
+
+        <Section title={t('live.title')} hint={t('live.hint')}>
+          <Rows>
+            <Row label={t('live.state')} value={t(`live.states.${live.state}`)} warn={live.state === 'retry'} />
+            <Row label={t('live.since')} value={live.since === null ? t('live.never') : ago(live.since)} />
+            <Row label={t('live.lastMessage')} value={ago(live.lastMessageAt)} />
+            <Row label={t('live.tries')} value={num(live.tries)} warn={live.tries > 1} />
+            <Row label={t('live.lastClose')} value={live.lastClose ? <span dir="ltr">{`${live.lastClose.code} · ${rel(live.lastClose.at)}`}</span> : t('live.none')} />
           </Rows>
         </Section>
 

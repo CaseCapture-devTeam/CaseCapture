@@ -88,7 +88,7 @@ export default defineConfig({
   // sign-in cookie needs (it is scoped to the path /v1/auth, so the browser must call /v1/... on this origin).
   server: {
     proxy: {
-      '/v1': { target: 'http://localhost:8787', changeOrigin: true },
+      '/v1': { target: 'http://localhost:8787', changeOrigin: true, ws: true },
       '/health': { target: 'http://localhost:8787', changeOrigin: true },
     },
   },

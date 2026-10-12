@@ -35,6 +35,8 @@ export interface SyncDetailsInput {
   heldCaseIds: string[];
   usagePending: number;
   usageLastError: string | null;
+  /** The live line (features/live), when the caller has it. */
+  live?: { state: string; since: number | null; lastMessageAt: number | null; tries: number; lastClose: { code: number; at: number } | null };
   passes: PassReport[];
 }
 
@@ -88,6 +90,14 @@ export function syncDetailsText(i: SyncDetailsInput): string {
   lines.push(`  Photos not sent yet: ${i.unsentPhotos}`);
   lines.push(`  Cases waiting for a good moment to update: ${i.heldCaseIds.length}${i.heldCaseIds.length ? ` (${i.heldCaseIds.join(', ')})` : ''}`);
   lines.push(`  Usage counts waiting for our server: ${i.usagePending}${i.usageLastError ? ` (last problem: ${i.usageLastError})` : ''}`);
+  if (i.live) {
+    const l = i.live;
+    lines.push('');
+    lines.push('Live line');
+    lines.push(`  State: ${l.state}; since ${ago(i.now, l.since)}`);
+    lines.push(`  Last message: ${ago(i.now, l.lastMessageAt)}; tries since it last connected: ${l.tries}`);
+    lines.push(`  Last close code: ${l.lastClose ? `${l.lastClose.code} (${ago(i.now, l.lastClose.at)})` : 'none'}`);
+  }
   lines.push('');
   lines.push(`Last ${i.passes.length} pass${i.passes.length === 1 ? '' : 'es'} (newest first)`);
   if (i.passes.length === 0) lines.push('  none since the app opened');

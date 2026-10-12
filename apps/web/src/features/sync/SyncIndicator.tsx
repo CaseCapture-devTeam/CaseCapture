@@ -10,6 +10,7 @@ import { useDriveAvailable } from '@/features/drive/available';
 import { SyncResultLine, useDriveSyncNow } from '@/features/drive/SyncNow';
 import { lookAtDriveNow } from '@/features/drive/beat';
 import { isConnectedStatus, isProblemStatus, useDrive, type DriveState } from '@/features/drive/store';
+import { useLive } from '@/features/live/store';
 import { useEmailGate } from './emailGate';
 import { syncNow, useSyncStatus } from './engine';
 import { headlineOf, type Headline } from './headline';
@@ -156,6 +157,7 @@ export function SyncIndicator({
   const unverified = useSession((s) => !s.user?.emailVerified);
   const gateBlocked = useEmailGate((s) => s.blocked);
   const { pending, syncing, lastSyncAt, lastError } = useSyncStatus();
+  const liveState = useLive((s) => s.state);
   const [busy, setBusy] = useState(false);
   const driveOn = useDriveAvailable();
   const drive = useDrive();
@@ -368,6 +370,10 @@ export function SyncIndicator({
             )}
             {driveConnected && driveSync.result && <SyncResultLine result={driveSync.result} className="mt-1 !min-h-0 font-medium" />}
             <p className="mt-3 text-[12.5px] font-medium text-ink-3">{lastSyncAt ? t('sync.lastSynced', { when: rel(lastSyncAt) }) : t('sync.neverSynced')}</p>
+            <p data-live-line={liveState} className="mt-0.5 flex items-center gap-1.5 text-[12.5px] font-medium text-ink-3">
+              <span aria-hidden className={cx('size-1.5 shrink-0 rounded-full', liveState === 'open' ? 'bg-ok' : 'bg-ink-3/50')} />
+              {t(`live.panel.${liveState === 'open' ? 'open' : liveState === 'off' ? 'off' : 'retry'}`)}
+            </p>
             <RMenu.Item asChild onSelect={(e) => e.preventDefault()}>
               <Button
                 variant="secondary"
