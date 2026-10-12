@@ -11,12 +11,14 @@ const mocks = vi.hoisted(() => ({
   onLiveDrive: vi.fn(),
   forgetLiveDriveLook: vi.fn(),
   deviceId: vi.fn(),
+  applyCase: vi.fn(),
 }));
 vi.mock('@/features/auth/api', async (orig) => ({ ...(await orig<typeof import('@/features/auth/api')>()), authedCall: mocks.call }));
 vi.mock('@/features/pulse/parts', async (orig) => ({ ...(await orig<typeof import('@/features/pulse/parts')>()), refreshPart: mocks.refreshPart }));
 vi.mock('@/features/pulse/start', () => ({ askPulseNow: mocks.askPulseNow, setPulseLiveEveryMs: mocks.setPulseEvery }));
 vi.mock('@/features/drive/beat', () => ({ onLiveDrive: mocks.onLiveDrive, forgetLiveDriveLook: mocks.forgetLiveDriveLook }));
 vi.mock('@/features/team/device', () => ({ currentDeviceId: mocks.deviceId }));
+vi.mock('./caseSignal', () => ({ applyCaseSignal: mocks.applyCase }));
 
 import { LIVE_HELLO_TIMEOUT_MS, backoffMs, liveUrl, startLive, stopLive } from './line';
 import { useLive } from './store';
@@ -56,6 +58,7 @@ beforeEach(() => {
   Object.values(mocks).forEach((m) => m.mockReset());
   mocks.call.mockImplementation(async () => ({ ticket: `ticket-number-${++n}-abcdefghijkl`, expiresAt: Date.now() + 60_000 }));
   mocks.refreshPart.mockResolvedValue(undefined);
+  mocks.applyCase.mockResolvedValue('applied');
   mocks.deviceId.mockReturnValue('dev1234abcd');
 });
 afterEach(() => {
@@ -188,6 +191,25 @@ describe('what a change does', () => {
     finish();
     await advance(0);
     expect(mocks.refreshPart.mock.calls.map((c) => c[0])).toEqual(['profile', 'bell', 'profile']); // the same account refresh, once more
+  });
+
+  it('a case message (a removal on another device) goes to the removal code and to no part refresh; a failure there is swallowed', async () => {
+    await startOpen();
+    const signal = { type: 'case', code: '3b1f2c4e-5d6a-4b7c-8d9e-0f1a2b3c4d5e', action: 'trashed', at: 7000, from: 'phone-1' };
+    sock().serve(signal);
+    expect(mocks.applyCase).toHaveBeenCalledTimes(1);
+    expect(mocks.applyCase).toHaveBeenCalledWith(signal);
+    mocks.applyCase.mockRejectedValue(new Error('boom'));
+    sock().serve({ ...signal, action: 'restored', at: 8000 });
+    await advance(0);
+    expect(mocks.applyCase).toHaveBeenCalledTimes(2);
+    expect(mocks.refreshPart).not.toHaveBeenCalled();
+    expect(mocks.askPulseNow).toHaveBeenCalledTimes(1); // only the hello
+    expect(live().state).toBe('open');
+    // A malformed one (no code, a made-up action) is not passed on.
+    sock().serve({ type: 'case', action: 'trashed', at: 1 });
+    sock().serve({ type: 'case', code: signal.code, action: 'archived', at: 1 });
+    expect(mocks.applyCase).toHaveBeenCalledTimes(2);
   });
 
   it('ignores pong, broken text, unknown messages, unknown parts and messages of a socket that was left', async () => {

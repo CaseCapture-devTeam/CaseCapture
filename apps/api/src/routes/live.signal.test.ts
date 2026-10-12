@@ -66,7 +66,7 @@ describe('POST /v1/me/case-signal (the removal signal)', () => {
     const line = fakeLine();
     const ctx = await createTestContext({ line: line.namespace });
     const u = await makeUser(ctx);
-    for (const headers of [{}, { 'X-Team-Device': 'has space' }, { 'X-Team-Device': 'x'.repeat(65) }]) {
+    for (const headers of [{} as Record<string, string>, { 'X-Team-Device': 'has space' }, { 'X-Team-Device': 'x'.repeat(65) }]) {
       expect((await signal(ctx, u.token, { code: CODE, action: 'restored', at: 9 }, headers)).status).toBe(200);
     }
     expect(line.signals.map((s) => JSON.parse(s.body))).toEqual(Array(3).fill({ code: CODE, action: 'restored', at: 9, from: null }));
