@@ -83,7 +83,7 @@ function ReadMouth({ widgets, specialtyId, team, side }: MouthRecordsProps) {
         const waiting = rowWaiting(hostF, x.status, x.teeth);
         // a whole mouth, an arch or a quarter is said by its name, not tooth by tooth (the same as the editor's chart)
         const group = x.status === 'other' ? null : groupTextOf(x.teeth, findings.dentition, lang);
-        return { id: x.status, ...splitName(tree.findings, findings.labels, x.status, lang), teeth: x.teeth, chips: teethChips(findings, x), ...(group ? { group } : {}), ...(waiting ? { waiting } : {}) };
+        return { id: x.status, ...splitName(tree.findings, findings.labels, x.status, lang, true), teeth: x.teeth, chips: teethChips(findings, x), ...(group ? { group } : {}), ...(waiting ? { waiting } : {}) };
       }),
     [found, tree, findings, lang, hostF],
   );

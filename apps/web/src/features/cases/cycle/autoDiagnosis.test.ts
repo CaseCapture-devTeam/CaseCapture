@@ -88,3 +88,18 @@ describe('the diagnosis the tooth chart implies', () => {
     expect(derive(caseOf('tmd', {}))).toEqual([]);
   });
 });
+
+describe('the plain names in the diagnosis', () => {
+  it('writes an option the way a dentist says it, and remembers the older path wording of the same record', () => {
+    const items = derive(caseOf('perio', { teeth: chartOf({ '16': ['periodontal.calculus'], '26': ['periodontal.calculus'], '11': ['discoloured.stain'] }) }));
+    expect(items.map((i) => i.text)).toEqual(['Calculus: 16, 26', 'Stains: 11']);
+    expect(items.map((i) => i.legacy)).toEqual([['Pocket · calculus: 16, 26'], ['Discoloured · surface stain: 11']]);
+    expect(derive(caseOf('perio', { teeth: chartOf({ '16': ['periodontal.calculus'] }) }), 'ar')[0].text).toBe('جير: 16');
+  });
+
+  it('has no older wording for an option whose plain name is its path', () => {
+    const [item] = derive(caseOf('prostho', { teeth: chartOf({ '16': ['caries.deep'] }) }));
+    expect(item.text).toBe('Caries · deep: 16');
+    expect(item.legacy).toBeUndefined();
+  });
+});

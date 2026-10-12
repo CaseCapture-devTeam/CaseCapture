@@ -38,6 +38,8 @@ export interface DiagnosisItem {
   kind: 'tooth' | 'tool';
   /** The chip text (the problem chip and the key finding say the same thing). */
   text: string;
+  /** Tooth items: the words the app wrote for this record before the plain names ("Pocket · calculus: 16" for "Calculus: 16"). A chip that says it that way is the same chip, never a second one. */
+  legacy?: string[];
   /** Tooth items: the option id (full, "caries.deep"), its root, and the teeth (FDI, chart order). */
   option?: string;
   root?: string;
@@ -72,10 +74,12 @@ function toothItems(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, lang: L
   const out: DiagnosisItem[] = [];
   for (const s of summarize(chart, tree)) {
     if (s.root === 'other') continue;
-    const label = pick(s.short, lang);
     // teeth that are a group are named by it ("Bruxism: full mouth"), never listed; else more than 6 teeth are a count, else the numbers
     const group = groupTextOf(s.teeth, chart.dentition, lang, true);
-    const text = group ? `${label}: ${group}` : s.teeth.length > COUNT_FORM_OVER ? countText(label, s.status, s.teeth.length, lang) : `${label}: ${teethText(chart, s)}`;
+    const say = (label: string) => (group ? `${label}: ${group}` : s.teeth.length > COUNT_FORM_OVER ? countText(label, s.status, s.teeth.length, lang) : `${label}: ${teethText(chart, s)}`);
+    // the option is said the way a dentist says it ("Calculus", "Stains"); the path it used to be written as ("Pocket · calculus") is kept as its older wording
+    const text = say(pick(s.plain, lang));
+    const older = say(pick(s.short, lang));
     const teachKey = `findings:${s.status}`;
     const place = problemPlacement(c, sp, s.status, text);
     out.push({
@@ -83,6 +87,7 @@ function toothItems(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, lang: L
       tool: TEETH_TOOL,
       kind: 'tooth',
       text,
+      ...(older !== text ? { legacy: [older] } : {}),
       option: s.status,
       root: s.root,
       teeth: [...s.teeth],

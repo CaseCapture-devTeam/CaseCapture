@@ -89,9 +89,9 @@ describe('the Diagnose chapter', () => {
     // the problem list
     expect(text()).toContain('Missing: 36');
     expect(text()).toContain('Caries · initial: 16');
-    expect(text()).toContain('Pulp · pulp necrosis: 21');
+    expect(text()).toContain('Pulp necrosis: 21');
     // the key findings (a dead pulp matters, an initial lesion does not)
-    expect(findingTexts(current())).toEqual(['Missing: 36', 'Pulp · pulp necrosis: 21']);
+    expect(findingTexts(current())).toEqual(['Missing: 36', 'Pulp necrosis: 21']);
     expect($('[data-write-from-records]')).toBeNull();
   });
 
@@ -105,7 +105,7 @@ describe('the Diagnose chapter', () => {
   it('every problem chip has a star; it is lit for a key finding and a tap flips it in one undo step', async () => {
     await mount(<DiagnoseStep clinical={null} />);
     expect(stars()).toHaveLength(3);
-    expect(starOf('Pulp · pulp necrosis: 21').getAttribute('aria-pressed')).toBe('true');
+    expect(starOf('Pulp necrosis: 21').getAttribute('aria-pressed')).toBe('true');
     expect(starOf('Caries · initial: 16').getAttribute('aria-pressed')).toBe('false');
     useEditor.setState({ past: [], future: [] });
     await click(starOf('Caries · initial: 16'));

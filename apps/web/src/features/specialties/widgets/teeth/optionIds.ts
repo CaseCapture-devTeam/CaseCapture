@@ -13,6 +13,7 @@ import {
   optionLabel,
   parseToothLabels,
   pathLabels,
+  plainOptionLabels,
   rootOf,
   walkOrder,
   type ToothMark,
@@ -146,10 +147,11 @@ export function ownMark(nodes: readonly ToothOption[], labels: ToothOptionLabels
 }
 
 /** The names of an id for summaries: `label` is the full name for a root and the path for a child; `short` and `path` are the path. */
-export function namesOf(nodes: readonly ToothOption[], labels: ToothOptionLabels | undefined, id: string): { label: L10n; short: L10n; path: L10n } {
+export function namesOf(nodes: readonly ToothOption[], labels: ToothOptionLabels | undefined, id: string): { label: L10n; short: L10n; path: L10n; plain: L10n } {
   const path = pathLabels(nodes, labels, id);
   const root = !id.includes('.');
-  return { label: root ? optionLabel(nodes, labels, id) : path, short: path, path };
+  // `plain` is how a dentist says it on its own ("Calculus", "Stains"): the problem chips, rows and summaries print it where they used to print the path
+  return { label: root ? optionLabel(nodes, labels, id) : path, short: path, path, plain: plainOptionLabels(nodes, labels, id) };
 }
 
 /** The ids in use across teeth, ranked, each with the teeth (in the order given) that hold it. */

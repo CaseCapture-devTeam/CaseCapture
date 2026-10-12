@@ -141,6 +141,11 @@ export interface ToothOption {
   label: OptionL10n;
   /** Short name for tables, the legend and the path ("surgical"). Falls back to the label. */
   short?: OptionL10n;
+  /**
+   * What a dentist would call it when it stands alone, in a problem chip or a row ("Calculus", "Stains"), where the path ("Pocket · calculus", "Discoloured · surface stain")
+   * reads oddly. Display only: ids, labels, paths and what a saved chart holds never change. See `plainOptionLabel`.
+   */
+  plain?: OptionL10n;
   mark?: ToothMark;
   children?: ToothOption[];
   /** Hidden from the picker unless a tooth holds it. */
@@ -227,6 +232,7 @@ function schemas() {
         id: z.string(E.id).regex(TOOTH_OPTION_ID_RE, E.id),
         label: l10n(TOOTH_OPTION_LIMITS.label),
         short: l10n(TOOTH_OPTION_LIMITS.short).optional(),
+        plain: l10n(TOOTH_OPTION_LIMITS.label).optional(),
         mark: markSchema.optional(),
         children: z.array(optionSchema, E.invalid).max(TOOTH_OPTION_LIMITS.children, E.many).optional(),
         retired: z.boolean(E.invalid).optional(),
@@ -322,12 +328,14 @@ function parseSide(raw: unknown, side: ToothOptionSide): ToothOption[] {
       seen.add(r.id);
       total += 1;
       const short = cleanL10n(r.short, TOOTH_OPTION_LIMITS.short);
+      const plain = cleanL10n(r.plain, TOOTH_OPTION_LIMITS.label);
       const mark = cleanMark(r.mark, side);
       const children = depth < TOOTH_OPTION_MAX_DEPTH ? read(r.children, r.id, depth + 1, TOOTH_OPTION_LIMITS.children) : [];
       out.push({
         id: r.id,
         label,
         ...(short ? { short } : {}),
+        ...(plain ? { plain } : {}),
         ...(mark ? { mark } : {}),
         ...(children.length ? { children } : {}),
         ...(r.retired === true ? { retired: true } : {}),
@@ -462,6 +470,36 @@ export const segmentLabel = (nodes: readonly ToothOption[], labels: ToothOptionL
 /** `pathLabels` in one language. */
 export const pathLabel = (nodes: readonly ToothOption[], labels: ToothOptionLabels | undefined, id: string, lang: OptionLang, sep = ' · '): string => nameIn(pathLabels(nodes, labels, id, sep), lang);
 
+const WORD_RE = /[\p{L}\p{N}]+/gu;
+/** The words of a name worth comparing (3 letters or more, lower case, a plural "s" dropped). */
+const wordsOf = (s: string): string[] => (s.toLocaleLowerCase('en').match(WORD_RE) ?? []).filter((w) => w.length >= 3).map((w) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w));
+const withoutNote = (s: string): string => s.replace(/\s*\([^)]*\)\s*$/, '').trim() || s;
+
+/**
+ * How a dentist says an option when it stands alone ("Calculus", "Stains", "Pocket · grade 1"), in both languages: the option's own `plain` name; else, for a sub-option that already
+ * carries a word of its main option ("Root caries" under Caries, "Fibre post" under Post & core), its own label without a note (the path would say the word twice); else the path.
+ * Display only: never stored, so a saved chart reads the same whatever the names become. Never empty.
+ */
+export function plainOptionLabels(nodes: readonly ToothOption[], labels: ToothOptionLabels | undefined, id: string): OptionL10n {
+  const index = byId(nodes);
+  const node = index.get(id);
+  const path = pathLabels(nodes, labels, id);
+  if (!node) return path;
+  if (node.plain) return { en: node.plain.en || path.en, ar: node.plain.ar || path.ar };
+  const root = index.get(rootOf(id));
+  if (!root || depthOf(id) !== 2 || node.children?.length) return path;
+  const pick = (lang: OptionLang): string => {
+    const own = withoutNote(node.label[lang] || '');
+    if (!own) return path[lang];
+    const rootWords = new Set([...wordsOf(root.label[lang] || ''), ...wordsOf(root.short?.[lang] || '')]);
+    return wordsOf(own).some((w) => rootWords.has(w)) ? own : path[lang];
+  };
+  return { en: pick('en'), ar: pick('ar') };
+}
+
+/** `plainOptionLabels` in one language. */
+export const plainOptionLabel = (nodes: readonly ToothOption[], labels: ToothOptionLabels | undefined, id: string, lang: OptionLang): string => nameIn(plainOptionLabels(nodes, labels, id), lang);
+
 // ---------------------------------------------------------------- merging
 
 /** A change to one option: only the fields given replace the base's; `children` are merged by id. A new option needs its `label`. */
@@ -469,6 +507,7 @@ export interface ToothOptionPatch {
   id: string;
   label?: OptionL10n;
   short?: OptionL10n;
+  plain?: OptionL10n;
   mark?: ToothMark;
   retired?: boolean;
   children?: ToothOptionPatch[];
@@ -490,6 +529,7 @@ function mergeList(base: readonly ToothOption[] | undefined, patches: readonly T
         ...cur,
         ...(p.label ? { label: p.label } : {}),
         ...(p.short ? { short: p.short } : {}),
+        ...(p.plain ? { plain: p.plain } : {}),
         ...(p.mark ? { mark: p.mark } : {}),
         ...(p.retired !== undefined ? { retired: p.retired } : {}),
         ...(children?.length ? { children } : {}),
@@ -506,6 +546,7 @@ function mergeList(base: readonly ToothOption[] | undefined, patches: readonly T
       id: p.id,
       label: p.label,
       ...(p.short ? { short: p.short } : {}),
+      ...(p.plain ? { plain: p.plain } : {}),
       ...(p.mark ? { mark: p.mark } : {}),
       ...(children?.length ? { children } : {}),
       ...(p.retired ? { retired: true } : {}),

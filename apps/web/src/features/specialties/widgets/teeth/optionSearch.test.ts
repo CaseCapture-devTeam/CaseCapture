@@ -98,3 +98,41 @@ describe('searching the options', () => {
     expect(find(index('plan', tree, ['sealant.resin']), 'sealant')).toContain('sealant.resin');
   });
 });
+
+describe('ranking a search (plain names first)', () => {
+  const plainIndex = buildSearchIndex(BUILTIN_TREE.findings, undefined, (n) => !n.retired, { plain: true, side: 'findings' });
+  const top = (q: string, n = 8) => searchOptions(plainIndex, q, n, 'findings').map((e) => e.id);
+
+  it('"stain" lists the stains before the stainless steel crown', () => {
+    const ids = top('stain');
+    expect(ids[0]).toBe('discoloured.stain');
+    expect(ids).toContain('crown.ssc');
+    expect(ids.indexOf('discoloured.tetracycline')).toBeLessThan(ids.indexOf('crown.ssc'));
+    const row = searchOptions(plainIndex, 'stain', 1)[0]!;
+    expect(row.plain).toEqual({ en: 'Stains', ar: 'تصبغات' });
+    expect(row.path.en).toBe('Discoloured · surface stain');
+  });
+
+  it('"calc" finds the calculus before the calcified canal', () => {
+    const ids = top('calc');
+    expect(ids[0]).toBe('periodontal.calculus');
+    expect(ids).toContain('pulp.calcified');
+  });
+
+  it('"root": a name that starts with root comes before the kinds of Root canal', () => {
+    const ids = top('root', 40);
+    const kinds = ['rct.adequate', 'rct.missedCanal'].map((k) => ids.indexOf(k)).filter((i) => i >= 0);
+    expect(kinds.length).toBeGreaterThan(0);
+    for (const id of ['caries.root', 'fractured.root']) {
+      expect(ids.indexOf(id)).toBeGreaterThanOrEqual(0);
+      expect(ids.indexOf(id)).toBeLessThan(Math.min(...kinds));
+    }
+  });
+
+  it('still finds the everyday words first, and prefers the chart own kind when two are as close', () => {
+    expect(top('cap')[0]).toBe('crown');
+    const both = [...buildSearchIndex(BUILTIN_TREE.plan, undefined, (n) => !n.retired, { side: 'plan' }), ...buildSearchIndex(BUILTIN_TREE.findings, undefined, (n) => !n.retired, { side: 'findings' })];
+    expect(searchOptions(both, 'implant', 2, 'findings')[0]!.side).toBe('findings');
+    expect(searchOptions(both, 'implant', 2, 'plan')[0]!.side).toBe('plan');
+  });
+});

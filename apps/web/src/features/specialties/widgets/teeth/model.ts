@@ -91,6 +91,8 @@ export interface StatusSummary {
   short: L10n;
   /** Same as `short`. */
   path: L10n;
+  /** How a dentist says it on its own ("Calculus", "Stains"; the path where nothing reads better): what the diagnosis, the problem chips and the Records summary print. */
+  plain: L10n;
   /** FDI numbers in chart order. */
   teeth: string[];
 }

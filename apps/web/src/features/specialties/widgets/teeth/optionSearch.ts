@@ -3,7 +3,7 @@
  * the app speaks, ignores case, and reads Arabic lightly (the forms of alef, ta marbuta, the diacritics). A small table of everyday words
  * ("filling", "cap", "root canal", "bridge") leads to the option a dentist means. Pure; no React.
  */
-import { flattenTree, type OptionL10n, type ToothOption, type ToothOptionLabels } from '@casecapture/shared';
+import { flattenTree, plainOptionLabels, type OptionL10n, type ToothOption, type ToothOptionLabels, type ToothOptionSide } from '@casecapture/shared';
 
 /** Lower case, no Arabic diacritics or tatweel, one form of alef / ta marbuta / alef maksura, punctuation as spaces, single spaces. */
 export function normalizeQuery(s: string): string {
@@ -51,6 +51,14 @@ export interface SearchEntry {
   order: number;
   /** The whole path in both languages ("Crown · zirconia" / "تاج · زركون"). */
   path: OptionL10n;
+  /** How a dentist says it on its own ("Stains" for "Discoloured · surface stain"); the path where the option has no plainer name or the index was built without plain names. */
+  plain: OptionL10n;
+  /** The side (findings or plan) the option is on, when the index was built with one: a search can prefer the chart's own kind. */
+  side?: ToothOptionSide;
+  /** Its own names, normalised (plain, short and full name, both languages): what a query is ranked against first. */
+  own: string[];
+  /** The names of its main option, normalised: a match there ranks after a match on its own name. */
+  rootNames: string[];
   /** What a query is matched against (normalised): labels, short names, paths, everyday words. */
   texts: string[];
 }
@@ -59,10 +67,17 @@ export interface SearchEntry {
  * The entries of every option that may be offered. `shown` says whether a node is offered (a retired option is not, unless the tooth holds it);
  * a node that is not offered takes its kinds with it.
  */
-export function buildSearchIndex(nodes: readonly ToothOption[], _labels: ToothOptionLabels | undefined, shown: (n: ToothOption) => boolean): SearchEntry[] {
+export function buildSearchIndex(nodes: readonly ToothOption[], labels: ToothOptionLabels | undefined, shown: (n: ToothOption) => boolean, opts: { plain?: boolean; side?: ToothOptionSide } = {}): SearchEntry[] {
   const hidden = new Set<string>();
   const paths = new Map<string, OptionL10n>();
   const out: SearchEntry[] = [];
+  const byId = new Map<string, ToothOption>();
+  flattenTree(nodes).forEach((f) => byId.set(f.id, f.node));
+  const names = (n: ToothOption | undefined, plain?: OptionL10n): string[] => {
+    const set = new Set<string>();
+    for (const l of [plain, n?.plain, n?.short, n?.label]) if (l) for (const t of [l.en, l.ar]) if (t) set.add(normalizeQuery(t));
+    return [...set].filter(Boolean);
+  };
   flattenTree(nodes).forEach((f, order) => {
     if (hidden.has(f.parentId ?? '') || !shown(f.node)) {
       hidden.add(f.id);
@@ -73,10 +88,22 @@ export function buildSearchIndex(nodes: readonly ToothOption[], _labels: ToothOp
     const up = f.parentId ? paths.get(f.parentId) : undefined;
     const path: OptionL10n = up ? { en: `${up.en} · ${own.en || own.ar}`, ar: `${up.ar} · ${own.ar || own.en}` } : { en: own.en || own.ar, ar: own.ar || own.en };
     paths.set(f.id, path);
+    const plain = opts.plain ? plainOptionLabels(nodes, labels, f.id) : path;
     const texts = new Set<string>();
-    for (const l of [f.node.label, f.node.short, path]) if (l) for (const t of [l.en, l.ar]) if (t) texts.add(normalizeQuery(t));
+    for (const l of [f.node.label, f.node.short, f.node.plain, path, plain]) if (l) for (const t of [l.en, l.ar]) if (t) texts.add(normalizeQuery(t));
     for (const w of SYNONYMS[f.rootId] ?? []) texts.add(normalizeQuery(w));
-    out.push({ id: f.id, depth: f.depth, order, path, texts: [...texts].filter(Boolean) });
+    out.push({
+      id: f.id,
+      depth: f.depth,
+      order,
+      path,
+      plain,
+      ...(opts.side ? { side: opts.side } : {}),
+      // its own names: not the path (that carries the main option's word, which is ranked after, as `rootNames`)
+      own: names(f.node, opts.plain ? { en: plain.en !== path.en ? plain.en : '', ar: plain.ar !== path.ar ? plain.ar : '' } : undefined),
+      rootNames: f.depth > 1 ? names(byId.get(f.rootId)) : [],
+      texts: [...texts].filter(Boolean),
+    });
   });
   return out;
 }
@@ -91,6 +118,32 @@ function fit(text: string, q: string): number {
   return text.includes(q) ? 3 : Infinity;
 }
 
+/**
+ * Where a one-word query lands, best first. 0: the word IS a word of the option's own name ("stain" in "Stains", "Tetracycline stain"), or the whole of one of its texts (an everyday word such as "cap").
+ * 1: a word of its own name starts with it ("stain" in "Stainless steel"). 2: a word of its main option's name does (every kind of "Root canal" for "root"). 3: anything else that matched.
+ * The second number is how much longer the matched word is than the query (so "calc" finds Calculus before Calcified canal).
+ */
+function tierOf(entry: SearchEntry, q: string): [tier: number, extra: number] {
+  const stem = (w: string) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w);
+  let tier = 3;
+  let extra = Infinity;
+  const note = (t: number, w: string) => {
+    if (t < tier || (t === tier && w.length - q.length < extra)) {
+      tier = t;
+      extra = Math.max(0, w.length - q.length);
+    }
+  };
+  if (entry.texts.some((t) => t === q)) note(0, q);
+  for (const name of entry.own) {
+    for (const w of words(name)) {
+      if (w === q || stem(w) === stem(q)) note(0, w);
+      else if (w.startsWith(q)) note(1, w);
+    }
+  }
+  if (tier > 2) for (const name of entry.rootNames) for (const w of words(name)) if (w.startsWith(q)) note(2, w);
+  return [tier, Number.isFinite(extra) ? extra : 0];
+}
+
 function scoreOf(entry: SearchEntry, whole: string, tokens: readonly string[]): number {
   // the whole phrase against one text ("root canal" is the name of an option), else every word somewhere in the entry's texts
   const phrase = Math.min(...entry.texts.map((t) => fit(t, whole)));
@@ -98,15 +151,20 @@ function scoreOf(entry: SearchEntry, whole: string, tokens: readonly string[]): 
   return Math.min(phrase, perWord / tokens.length + (tokens.length > 1 ? 0.5 : 0));
 }
 
-/** The best matches, best first: closer matches, then roots before kinds, then the order of the tree. Nothing for an empty query. */
-export function searchOptions(index: readonly SearchEntry[], query: string, limit = 8): SearchEntry[] {
+/**
+ * The best matches, best first. A one-word query is ranked by where it lands (see `tierOf`: a word of the option's own name, then a word that starts with it, then its main option's name,
+ * then the rest); a longer one by how closely its words fit. Then, for the same closeness, the options of the chart's own kind (`prefer`), roots before kinds, and the order of the tree.
+ * Nothing for an empty query.
+ */
+export function searchOptions(index: readonly SearchEntry[], query: string, limit = 8, prefer?: ToothOptionSide): SearchEntry[] {
   const whole = normalizeQuery(query);
   if (!whole) return [];
   const tokens = words(whole);
+  const single = tokens.length === 1;
   return index
-    .map((e) => ({ e, s: scoreOf(e, whole, tokens) }))
+    .map((e) => ({ e, s: scoreOf(e, whole, tokens), t: single ? tierOf(e, whole) : ([0, 0] as [number, number]) }))
     .filter((x) => Number.isFinite(x.s))
-    .sort((a, b) => a.s - b.s || a.e.depth - b.e.depth || a.e.order - b.e.order)
+    .sort((a, b) => a.t[0] - b.t[0] || a.t[1] - b.t[1] || a.s - b.s || Number(b.e.side === prefer) - Number(a.e.side === prefer) || a.e.depth - b.e.depth || a.e.order - b.e.order)
     .slice(0, limit)
     .map((x) => x.e);
 }

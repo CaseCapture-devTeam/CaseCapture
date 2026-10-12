@@ -134,7 +134,7 @@ const en = {
   decide: {
     now: 'is now in your plan and your steps',
     nowPlan: 'is now in your plan',
-    ownLine: 'Its reason is in Why this plan.',
+    ownLine: 'Reason: see Why this plan.',
     placeholder: 'Choose a treatment above.',
     stepGoes: 'Its step goes to',
     noStage: 'Its step needs a stage.',

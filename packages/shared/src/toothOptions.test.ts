@@ -18,6 +18,8 @@ import {
   parseToothOptionTree,
   pathLabel,
   pathLabels,
+  plainOptionLabel,
+  plainOptionLabels,
   rootOf,
   toothOptionLabelsSchema,
   toothOptionTreeSchema,
@@ -299,5 +301,52 @@ describe('withBuiltinsFilled (a tree published before the app gained built-in op
     const b = builtin();
     expect(withBuiltinsFilled(b, b)).toEqual(b);
     expect(() => withBuiltinsFilled({ v: 1, findings: 'x', plan: [null, 5, { id: 'extraction', children: 'y' }], firstBySpecialty: {} } as unknown as ToothOptionTree, b)).not.toThrow();
+  });
+});
+
+describe('plainOptionLabel (how a dentist says an option on its own)', () => {
+  const perio = tree({
+    findings: [
+      node('caries', [node('caries.root', undefined, { label: l('Root caries', 'تسوس جذري'), short: l('root caries', 'تسوس جذري') }), node('caries.deep', undefined, { label: l('Deep (near the pulp)'), short: l('deep') })], { label: l('Caries', 'تسوس'), short: l('Caries', 'تسوس') }),
+      node(
+        'periodontal',
+        [
+          node('periodontal.calculus', undefined, { label: l('Calculus', 'جير'), short: l('calculus', 'جير'), plain: l('Calculus', 'جير') }),
+          node('periodontal.furcation', [node('periodontal.furcation.grade1', undefined, { label: l('Grade 1'), short: l('grade 1'), plain: l('Furcation · grade 1') })], { label: l('Furcation involvement'), short: l('furcation involvement') }),
+        ],
+        { label: l('Pocket / bone loss'), short: l('Pocket') },
+      ),
+      ...BUILTIN_ROOT_IDS.findings.filter((id) => id !== 'caries').map((id) => node(id)),
+    ],
+  });
+
+  it('is the option’s own plain name where it has one, in both languages', () => {
+    expect(plainOptionLabel(perio.findings, undefined, 'periodontal.calculus', 'en')).toBe('Calculus');
+    expect(plainOptionLabel(perio.findings, undefined, 'periodontal.calculus', 'ar')).toBe('جير');
+    expect(pathLabel(perio.findings, undefined, 'periodontal.calculus', 'en')).toBe('Pocket · calculus'); // the path is untouched
+    expect(plainOptionLabel(perio.findings, undefined, 'periodontal.furcation.grade1', 'en')).toBe('Furcation · grade 1');
+  });
+
+  it('is the leaf’s own name when it already carries a word of its main option, else the path', () => {
+    expect(plainOptionLabel(perio.findings, undefined, 'caries.root', 'en')).toBe('Root caries'); // "Caries · root caries" says the word twice
+    expect(plainOptionLabel(perio.findings, undefined, 'caries.root', 'ar')).toBe('تسوس جذري');
+    expect(plainOptionLabel(perio.findings, undefined, 'caries.deep', 'en')).toBe('Caries · deep'); // nothing better than the path
+    expect(plainOptionLabel(perio.findings, undefined, 'periodontal.furcation', 'en')).toBe('Pocket · furcation involvement');
+  });
+
+  it('is a root’s short name, and never empty for an id the tree does not know', () => {
+    expect(plainOptionLabel(perio.findings, undefined, 'caries', 'en')).toBe('Caries');
+    expect(plainOptionLabel(perio.findings, undefined, 'caries.gone', 'en')).toBe('Caries · gone');
+    expect(plainOptionLabels(perio.findings, { 'u_x': { en: 'Own', ar: 'خاص' } }, 'u_x')).toEqual({ en: 'Own', ar: 'خاص' });
+  });
+
+  it('is kept by the tolerant reader, the schema and a merge, and an overlay without it leaves it alone', () => {
+    const read = parseToothOptionTree(JSON.parse(JSON.stringify(perio)));
+    expect(plainOptionLabel(read.findings, undefined, 'periodontal.calculus', 'en')).toBe('Calculus');
+    expect(toothOptionTreeSchema.safeParse(perio).success).toBe(true);
+    const merged = mergeTrees(perio, { findings: [{ id: 'periodontal', children: [{ id: 'periodontal.calculus', label: l('Calculus', 'جير') }] }] });
+    expect(plainOptionLabel(merged.findings, undefined, 'periodontal.calculus', 'en')).toBe('Calculus');
+    const renamed = mergeTrees(perio, { findings: [{ id: 'periodontal', children: [{ id: 'periodontal.calculus', plain: l('Tartar', 'جير') }] }] });
+    expect(plainOptionLabel(renamed.findings, undefined, 'periodontal.calculus', 'en')).toBe('Tartar');
   });
 });

@@ -112,6 +112,8 @@ export function contextOf(c: Pick<CaseRecord, 'specialty' | 'output' | 'widgets'
 const tagsOf = (d: CaseRecord, slot: string): Tag[] => (d.problem ??= {})[slot] ?? [];
 const indexOfTag = (d: CaseRecord, slot: string, text: string): number => tagsOf(d, slot).findIndex((t) => t.text === text);
 const hasTag = (d: CaseRecord, slot: string, text: string): boolean => tagsOf(d, slot).some((t) => eqi(t.text, text));
+/** Does the column already say it, in the words of today or in the older words the app used for the same record ("Pocket · calculus: 16" before "Calculus: 16")? */
+const hasItemTag = (d: CaseRecord, slot: string, it: Pick<DiagnosisItem, 'text' | 'legacy'>): boolean => [it.text, ...(it.legacy ?? [])].some((x) => hasTag(d, slot, x));
 
 function loadMemories(d: CaseRecord): Map<string, AutoMemory> {
   const out = new Map<string, AutoMemory>();
@@ -221,7 +223,7 @@ function problemSide(d: CaseRecord, it: DiagnosisItem, e: AutoEntry, touch: () =
     if (want.slot === e.problem.slot && it.text === e.problem.text) return;
     const old = tagsOf(d, e.problem.slot)[at]!;
     d.problem[e.problem.slot] = tagsOf(d, e.problem.slot).filter((_, i) => i !== at);
-    const existing = tagsOf(d, want.slot).find((t) => eqi(t.text, it.text));
+    const existing = tagsOf(d, want.slot).find((t) => eqi(t.text, it.text) || (it.legacy ?? []).some((x) => eqi(t.text, x)));
     if (existing) {
       e.problem = { slot: want.slot, text: existing.text }; // already said that way: the old chip simply goes
     } else if (want.slot === e.problem.slot) {
@@ -236,7 +238,7 @@ function problemSide(d: CaseRecord, it: DiagnosisItem, e: AutoEntry, touch: () =
     return;
   }
   if (!want || e.off) return;
-  if (hasTag(d, want.slot, it.text)) return; // typed by the dentist already: never doubled
+  if (hasItemTag(d, want.slot, it)) return; // typed by the dentist already (in today's words or the older ones): never doubled
   d.problem[want.slot] = [...tagsOf(d, want.slot), { text: it.text, hl: false }];
   e.problem = { slot: want.slot, text: it.text };
   touch();
@@ -260,7 +262,7 @@ function keySide(d: CaseRecord, it: DiagnosisItem, e: AutoEntry, wanted: boolean
     }
     if (it.text === e.finding.text) return;
     const old = d.findings[at]!;
-    const twin = d.findings.findIndex((f, i) => i !== at && eqi(f.text, it.text));
+    const twin = d.findings.findIndex((f, i) => i !== at && [it.text, ...(it.legacy ?? [])].some((x) => eqi(f.text, x)));
     // already said that way (by the dentist): the old one simply goes and the memory points at the one that stays
     const stays = twin >= 0 ? d.findings[twin]!.text : it.text;
     d.findings = twin >= 0 ? d.findings.filter((_, i) => i !== at) : d.findings.map((f, i) => (i === at ? { text: it.text, flag: old.flag } : f));
@@ -269,7 +271,7 @@ function keySide(d: CaseRecord, it: DiagnosisItem, e: AutoEntry, wanted: boolean
     return;
   }
   if (!wanted || e.key === 'off') return;
-  if (d.findings.some((f) => eqi(f.text, it.text))) return; // typed already
+  if (d.findings.some((f) => [it.text, ...(it.legacy ?? [])].some((x) => eqi(f.text, x)))) return; // typed already (in today's words or the older ones)
   d.findings = [...d.findings, { text: it.text, flag: it.rank.flag }];
   e.finding = { text: it.text };
   touch();

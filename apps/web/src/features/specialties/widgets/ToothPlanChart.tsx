@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Copy } from 'lucide-react';
-import { ancestorsOf, pathLabel, rootOf, segmentLabel } from '@casecapture/shared';
+import { ancestorsOf, plainOptionLabel, rootOf, segmentLabel } from '@casecapture/shared';
 import { useEditor } from '@/app/stores';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import { findingIdOfRow, linkAnswer, unlinkOption } from '@/features/cases/cycle/answers';
@@ -259,7 +259,7 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
     };
     return suggestPlan({ teeth: targets.map((f) => findings?.teeth[f]?.status ?? []), tree, held: heldByAll }).map((s) => ({
       id: s.id,
-      reason: pathLabel(tree.findings, findings?.labels, s.because, lang),
+      reason: plainOptionLabel(tree.findings, findings?.labels, s.because, lang),
       ...(s.newBridge ? { label: t('toothOptions.bridge.newBridge') } : bridgeLabel(s.id)),
     }));
   }, [targets, findings, tree, plan.labels, heldByAll, lang, t]);
