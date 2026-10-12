@@ -38,12 +38,12 @@ const columns = (db: Db, table: string) => db.all<{ name: string; type: string; 
 const indexNames = async (db: Db, table: string) => (await db.all<{ name: string }>(sql.raw(`select name from pragma_index_list('${table}')`))).map((i) => i.name);
 
 describe('migration 0032 (the usage meter: usage_daily and usage_storage)', () => {
-  it('is number 32 in the journal, right after 0030 (0031 belongs to another branch)', () => {
+  it('is number 32 in the journal, right after 0031', () => {
     const entries = journal().entries;
     const mine = entries.find((e) => e.tag === TAG);
     expect(mine?.idx).toBe(32);
-    expect(entries.find((e) => e.idx === 30)?.tag).toBe('0030_patient_page_case');
-    expect(entries.filter((e) => e.idx > 30 && e.idx < 32)).toEqual([]);
+    expect(entries.find((e) => e.idx === 31)?.tag).toBe('0031_email_changes');
+    expect(entries.filter((e) => e.idx > 31 && e.idx < 32)).toEqual([]);
   });
 
   it('only adds two tables and two day indexes: nothing that existed changes', async () => {
