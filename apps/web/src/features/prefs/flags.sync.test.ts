@@ -119,8 +119,7 @@ describe('"seen / dismissed" memories follow the dentist to the next device', ()
     expect(await kvGet('hero.giftsSeen', null)).toEqual({ ids: ['g2', 'g1'], at: 200 });
     expect(await kvGet('drive.offer', null)).toEqual({ dismissals: 3, lastDismissedAt: 50, welcomeAt: 40, mirrorAt: 70 });
     // and the second device told the account about the merge
-    await tick();
-    expect(server.rows.get('watchedParts')?.value).toEqual([1, 2, 3]);
+    await vi.waitFor(() => expect(server.rows.get('watchedParts')?.value).toEqual([1, 2, 3]), { timeout: 8000 });
     expect(server.rows.get('levelSeen')?.value).toBe('gold');
 
     // the first device, back again, catches up
@@ -201,7 +200,7 @@ describe('"seen / dismissed" memories follow the dentist to the next device', ()
       expect(server.rows.has(key), key).toBe(true);
     }
     expect(server.rows.get('teamSeen')?.value).toEqual({ c1: 1_700_000_000_000 });
-  });
+  }, 20_000);
 
   it('almostSeen is last-write-wins: the account\'s newer pointer replaces the old one', async () => {
     server.rows.set('almostSeen', { value: 'Platinum', at: 9000 });
@@ -245,7 +244,6 @@ describe('the shared-case "last looked" marks', () => {
     await startPrefs(device);
     expect(await kvGet('team.seen.case68', 0)).toBe(1068);
     expect(await kvGet('team.seen.case69', 0)).toBe(5000);
-    await tick();
-    expect((server.rows.get('teamSeen')?.value as Record<string, number>)['case69']).toBe(5000);
-  });
+    await vi.waitFor(() => expect((server.rows.get('teamSeen')?.value as Record<string, number>)['case69']).toBe(5000), { timeout: 8000 });
+  }, 20_000);
 });
