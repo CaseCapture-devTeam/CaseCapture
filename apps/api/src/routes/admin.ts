@@ -24,13 +24,16 @@ import { audit, auditCtx, listAudit } from '../services/audit.js';
 import { getOverview } from '../services/adminOverview.js';
 import { bulkApprove, cancelSubscription, listSubscriptions } from '../services/adminBilling.js';
 import { approveRequest, listAdminRequests, rejectRequest } from '../services/billing.js';
+import { undoAutoApproval } from '../services/rechargeUndo.js';
 import { isTotpEnabled } from '../services/staffMfa.js';
 import { findUserById } from '../services/users.js';
 
 const CSV_MAX_ROWS = 5000;
 
 const requestsQuerySchema = z.object({
-  status: z.enum([...PAYMENT_STATUSES, 'all']).default('pending'),
+  // Asking for the automatic ones (`auto`) without a status means every status: an automatically approved request is not pending any more.
+  status: z.enum([...PAYMENT_STATUSES, 'all']).optional(),
+  auto: z.enum(['approved', 'held', 'dry']).optional(),
   q: z.string().trim().max(100).optional(),
   method: z.enum(PAYMENT_METHODS).optional(),
   kind: z.enum(PAYMENT_KINDS).optional(),
@@ -109,7 +112,10 @@ export function createAdminRoutes(deps: AppDeps): Hono {
   app.get('/admin/overview', perm('overview.view'), async (c) => c.json(await getOverview(db, now())));
 
   // ---- payment requests
-  app.get('/admin/payment-requests', perm('requests.view'), async (c) => c.json(await listAdminRequests(db, parseQuery(c, requestsQuerySchema), now())));
+  app.get('/admin/payment-requests', perm('requests.view'), async (c) => {
+    const query = parseQuery(c, requestsQuerySchema);
+    return c.json(await listAdminRequests(db, { ...query, status: query.status ?? (query.auto ? 'all' : 'pending') }, now()));
+  });
 
   // Approve up to 50 requests at once; each one runs in its own transaction and reports its own result.
   app.post('/admin/payment-requests/bulk-approve', perm('requests.decide'), async (c) => {
@@ -122,6 +128,15 @@ export function createAdminRoutes(deps: AppDeps): Hono {
     if (!UUID_RE.test(id)) throw new ApiError(404, 'not_found', 'Payment request not found.');
     return c.json({ request: await approveRequest(deps, ctxOf(c), id) });
   });
+
+  // Take back an automatic approval while its undo window is open (credits come back when still unused). Both paths reach the same handler.
+  const undoAuto = async (c: Parameters<typeof ctxOf>[0]) => {
+    const id = c.req.param('id');
+    if (!id || !UUID_RE.test(id)) throw new ApiError(404, 'not_found', 'Payment request not found.');
+    return c.json({ request: await undoAutoApproval(deps, ctxOf(c), id) });
+  };
+  app.post('/admin/requests/:id/undo-auto', perm('requests.decide'), undoAuto);
+  app.post('/admin/payment-requests/:id/undo-auto', perm('requests.decide'), undoAuto);
 
   app.post('/admin/payment-requests/:id/reject', perm('requests.decide'), async (c) => {
     const id = c.req.param('id');
