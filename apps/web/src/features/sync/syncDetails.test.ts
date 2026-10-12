@@ -66,6 +66,10 @@ describe('the copied text', () => {
     expect(text).toContain('folder 300 ms | look 30 s, FAILED (timeout_drive) | send 50 ms, 1 case sent, 4 photos sent');
     expect(text).toContain('slowest request: list, 30 s, timeout; 4 requests');
   });
+  it('tells the repair step of a pass by its own name', () => {
+    const withRepair: PassReport = { ...pass, stages: [{ stage: 'restore', ms: 900, ok: true, requests: 3, slowest: null, restored: 1 }, { stage: 'repair', ms: 4_100, ok: true, requests: 9, slowest: null }] };
+    expect(syncDetailsText({ ...input, passes: [withRepair] })).toContain('restore 900 ms, 1 case brought in | repair 4.1 s');
+  });
   it('says so when there is nothing, and never has an address of Drive or a token in it', () => {
     const empty = syncDetailsText({ ...input, passes: [], unsentCaseIds: [], heldCaseIds: [], drive: { ...input.drive, available: false }, build: null });
     expect(empty).toContain('none since the app opened');

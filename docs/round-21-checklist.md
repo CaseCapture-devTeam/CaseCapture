@@ -76,3 +76,7 @@ yet, so the e-mails are written to the server log instead of being sent (the che
 - **Phone first, then tablet:** open a case on the phone, Share a link, make the link (leave it as it is). Then open the SAME case on the tablet (signed in to the same account) and press Share a link: the tablet shows the SAME link (same address) with Copy, WhatsApp, Share and Open, and does not offer to make another one first.
 - **A new link replaces the old one everywhere:** on the tablet make a new link; then look at the phone: its old link is gone and only the new one shows (the old address stops working). Tick "Keep the old link too" and both stay.
 - **If the tablet says "Made on another device":** it can see that the case has a link but cannot show it yet. Type your password in the box under it and the same link appears. A link made before this update has no such box: only the device that made it can show it (you can still remove it from any device).
+## The tablet's slow sync
+
+- **What was wrong:** every look at Google Drive was re-asking for the same missing small pictures, 15 to 60 seconds each time. Now it asks rarely (after a miss: again in 10 minutes, then 1 hour, then every 12 hours) and in parallel, a few cases at a time and never longer than about 8 seconds.
+- **How to check:** Settings, Sync details: press Sync now three times. Each look should take a few seconds, and a step called "Thumbnails" shows only when small pictures were really being fetched.

@@ -564,6 +564,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
           placeholder: hooks.placeholder ?? neutralPlaceholder,
           onProgress: (p) => emit({ phase: 'restoring', restore: p }),
           onListed: () => rec.stage('restore'),
+          onRepair: () => rec.stage('repair'),
         },
         { confirmed, declined },
       );
@@ -581,7 +582,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       rec.endStage(e);
       throw e;
     }
-    rec.add({ restored: outcome.restored });
+    rec.add({ restored: outcome.restored }, 'restore');
     rec.endStage();
     lastRestoreCheck = deps.now();
     restoreBlocked = outcome.blocked;

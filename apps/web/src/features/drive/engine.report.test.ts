@@ -3,6 +3,7 @@ import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import { createDriveEngine, type DriveEngine, type EngineDeps } from './engine';
 import { FakeDrive, makeCase, makePhoto } from './fakeDrive';
 import { MAX_REPORTS, outcomeOf, type PassReport } from './passReport';
+import { KV } from './bookkeeping';
 import { AuthExpired, Cancelled, Offline, RateLimited, ServerError, TimedOut } from './provider';
 
 /** The log of the last 20 sync passes: why each started, how it ended, how long each step took, and what failed. Memory only; never a name or an address. */
@@ -194,6 +195,27 @@ describe('the log of a pass', () => {
     retry.fn();
     await new Promise((r) => setTimeout(r, 60));
     expect(latest().why).toBe('retry');
+  });
+
+  it('the repair of missing thumbnails is its own step, only when a case was due; the cases brought in stay on the restore step', async () => {
+    make();
+    drive.seedCase(makeCase('c2', 7000), [makePhoto('c2', 0)]);
+    await db.cases.put(makeCase('c1', 5000));
+    await db.photos.bulkPut([makePhoto('c1', 0, { thumbPlaceholder: true, pending: true })]);
+    await db.kv.put({ key: KV.restoreRetry, value: ['c1'] });
+    await engine.runPass('timer');
+    const r = latest();
+    expect(stages(r)).toEqual(['folder', 'look', 'restore', 'repair', 'send']);
+    expect(r.stages.find((s) => s.stage === 'restore')).toMatchObject({ restored: 1 });
+    expect(r.stages.find((s) => s.stage === 'repair')!.restored).toBeUndefined();
+    expect(drive.calls.some((c) => c.startsWith('getPhoto:c1/'))).toBe(true);
+
+    // The thumbnail is still missing: the next look leaves it alone (back-off), so there is no such step.
+    await engine.runPass('timer');
+    const before = drive.calls.filter((c) => c.startsWith('getPhoto:c1/')).length;
+    await engine.runPass('sync_now');
+    expect(stages(latest())).not.toContain('repair');
+    expect(drive.calls.filter((c) => c.startsWith('getPhoto:c1/')).length).toBe(before);
   });
 
   it('keeps the last 20, newest first', async () => {

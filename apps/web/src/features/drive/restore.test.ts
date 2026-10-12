@@ -481,6 +481,8 @@ describe('failures', () => {
     // The thumbnail is still missing: stays flagged. Once it is there, the next pass repairs it.
     await restore();
     expect((await db.kv.get(KV.restoreRetry))!.value).toEqual(['c1']);
+    // The missing thumbnail is not asked for again at once (the back-off), only after the wait.
+    clock += 10 * 60_000;
     drive.thumbs.set('c1/c1-p1', pic(11));
     await restore();
     const fixed = (await photosOf('c1'))[1]!;
