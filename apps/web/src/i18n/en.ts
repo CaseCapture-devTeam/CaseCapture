@@ -1,6 +1,6 @@
 import { consoleEn } from './console';
 import { support } from './support';
-import { accountExtra, appConfig, authExtra, legal, profile } from './console/misc';
+import { accountExtra, appConfig, authExtra, emailChange, legal, profile } from './console/misc';
 import { driveI18n } from '@/features/drive/i18n';
 import { photoEditorI18n } from '@/features/photos/editor/i18n';
 import { templatesI18n } from '@/features/templates/i18n';
@@ -549,6 +549,7 @@ const en = {
     ...accountExtra.en,
   },
   console: consoleEn,
+  emailChange: emailChange.en,
   profile: profile.en,
   legal: legal.en,
   appConfig: appConfig.en,

@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { BadgeCheck, ChevronRight, Crown, LogOut, MailWarning } from 'lucide-react';
 import { Badge, Button, Card, SectionTitle } from '@/ui/primitives';
 import { ProfileCard } from '@/features/profile/ProfileCard';
 import { HelpCard } from '@/features/appconfig/HelpCard';
+import { ChangeEmailDialog } from './ChangeEmailDialog';
 import { useSession } from './session';
 import { useResendVerification } from './useResendVerification';
 import { useLogout } from './useLogout';
@@ -16,6 +18,7 @@ export function AccountTab() {
   const claims = useSession((s) => s.licence);
   const { resend, busy } = useResendVerification();
   const logout = useLogout();
+  const [changingEmail, setChangingEmail] = useState(false);
   if (!user) return null;
 
   return (
@@ -45,6 +48,9 @@ export function AccountTab() {
                   </Button>
                 </>
               )}
+              <Button size="sm" variant="secondary" aria-label={t('emailChange.changeLabel')} onClick={() => setChangingEmail(true)}>
+                {t('emailChange.change')}
+              </Button>
             </div>
           </Row>
           <Row label={t('account.phone')}>
@@ -63,6 +69,8 @@ export function AccountTab() {
           subtitle={claims && !claims.quota?.isTrial ? claims.plan.name : t('subscription.trial')}
         />
       </Card>
+
+      <ChangeEmailDialog open={changingEmail} onOpenChange={setChangingEmail} />
 
       <ProfileCard />
 

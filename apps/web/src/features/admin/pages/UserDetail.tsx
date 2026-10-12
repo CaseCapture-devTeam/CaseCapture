@@ -58,7 +58,7 @@ export default function UserDetail() {
 
   const items: MenuItem[] = [
     ...(canEdit ? (profile.status === 'active' ? [{ label: t('console.userActions.suspend'), icon: <Ban />, onSelect: () => setAction('suspend'), danger: true }] : [{ label: t('console.userActions.reactivate'), icon: <BadgeCheck />, onSelect: () => setAction('reactivate') }]) : []),
-    ...(canEdit ? [{ label: t('console.userActions.logoutAll'), onSelect: () => setAction('logoutAll') }, { label: t('console.userActions.resetLink'), onSelect: () => setAction('resetLink') }, { label: t('console.userActions.trialLimit'), onSelect: () => setAction('trialLimit'), separatorBefore: true }, { label: t('console.userActions.bonus'), onSelect: () => setAction('bonus') }] : []),
+    ...(canEdit ? [{ label: t('console.userActions.logoutAll'), onSelect: () => setAction('logoutAll') }, { label: t('console.userActions.resetLink'), onSelect: () => setAction('resetLink') }, { label: t('console.userActions.correctEmail'), onSelect: () => setAction('correctEmail') }, { label: t('console.userActions.trialLimit'), onSelect: () => setAction('trialLimit'), separatorBefore: true }, { label: t('console.userActions.bonus'), onSelect: () => setAction('bonus') }] : []),
     ...(canGrant ? [{ label: t('console.userActions.grant'), onSelect: () => setAction('grantPlan'), separatorBefore: !canEdit }, { label: t('console.userActions.extend'), onSelect: () => setAction('extend'), disabled: !data.subscriptions.current }] : []),
     ...(canDelete ? [{ label: t('console.userActions.delete'), icon: <Trash2 />, onSelect: () => setAction('delete'), danger: true, separatorBefore: true }] : []),
   ];

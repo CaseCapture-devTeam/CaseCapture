@@ -8,6 +8,7 @@ import type {
   Governorate,
   LegalDocResponse,
   LicenceClaims,
+  ConfirmEmailResponse,
   MfaEnableResponse,
   MfaRequiredResponse,
   MfaSetupResponse,
@@ -292,6 +293,10 @@ export const api = {
   forgot: (email: string) => call<{ ok: true }>('POST', '/auth/forgot', { email }),
   reset: (token: string, password: string) => call<{ ok: true }>('POST', '/auth/reset', { token, password }),
   verifyEmail: (token: string) => call<{ ok: true }>('POST', '/auth/verify-email', { token }),
+  /** "Change my email": a confirmation link goes to the NEW address; nothing changes until it is opened. A wrong password is a 403 `invalid_credentials`. */
+  requestEmailChange: (newEmail: string, password: string) => authed<{ ok: true }>('POST', '/me/email-change', { newEmail, password }),
+  /** The link of the mail above: the account moves to the new address. */
+  confirmEmail: (token: string) => call<ConfirmEmailResponse>('POST', '/auth/confirm-email', { token }),
   /** The link at the bottom of a marketing email: stops tips and offers by email. No sign-in; the token in the link is the proof. Safe to repeat. */
   unsubscribe: (token: string) => call<{ ok: true }>('POST', `/public/unsubscribe?token=${encodeURIComponent(token)}`),
   resendVerification: () => authed<{ ok: true }>('POST', '/auth/resend-verification'),

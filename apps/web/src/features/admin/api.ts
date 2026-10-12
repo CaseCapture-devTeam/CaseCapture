@@ -194,6 +194,8 @@ export const adminApi = {
     reactivate: (id: string) => post<{ status: 'active' }>(`/admin/users/${id}/reactivate`),
     logoutAll: (id: string) => post<{ devicesSignedOut: number }>(`/admin/users/${id}/logout-all`),
     resetLink: (id: string) => post<{ ok: true }>(`/admin/users/${id}/reset-link`),
+    /** Fix a typo in the dentist's e-mail (audited, no mail is sent; the new address is not verified). */
+    correctEmail: (id: string, email: string) => post<{ email: string; emailVerified: false }>(`/admin/users/${id}/email`, { email }),
     trialLimit: (id: string, limit: number | null) => post<{ trialLimitOverride: number | null }>(`/admin/users/${id}/trial-limit`, { limit }),
     /** Stop (blocked = true) or allow again one dentist from inviting colleagues. */
     setReferralBlocked: (id: string, blocked: boolean) => post<{ blocked: boolean }>(`/admin/users/${id}/referral-block`, { blocked }),
