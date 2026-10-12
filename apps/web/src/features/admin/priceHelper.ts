@@ -37,7 +37,7 @@ export interface PriceResult {
   perDentistIncome: number;
   /** What one paying dentist leaves after their own server cost: the number that pays the fixed expenses. */
   perDentistLeft: number;
-  /** How many paying dentists cover the fixed expenses; null when a dentist costs more than they bring. */
+  /** How many paying dentists cover the month's expenses (the same rule as the page's break-even figure: expenses over one dentist's income); null when a dentist brings nothing. */
   breakEvenDentists: number | null;
   /** What each case costs on the server and what it leaves (per case). */
   costPerCase: number;
@@ -63,7 +63,7 @@ export function calcPrice(inputs: PriceInputs, base: PriceBase): PriceResult {
     activeDentists,
     perDentistIncome,
     perDentistLeft,
-    breakEvenDentists: perDentistLeft > 0 ? Math.ceil(base.otherExpenses / perDentistLeft) : null,
+    breakEvenDentists: perDentistIncome > 0 ? Math.ceil(expenses / perDentistIncome) : null,
     costPerCase,
     leftPerCase: inputs.pricePerCase - costPerCase,
   };

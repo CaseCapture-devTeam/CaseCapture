@@ -659,6 +659,7 @@ describe('Finance: the price helper', () => {
     expect(slider(/Cases a paying dentist/).value).toBe('20');
     expect(slider(/Price of one case/).value).toBe('500');
     expect(byId<HTMLInputElement>('helper-cost').value).toBe('1.55');
+    expect(text(helper().querySelector('[data-result="profit"]')?.parentElement)).toContain('62 dentists'); // the same break-even as the figure above
     expect(text(helper().querySelector('[data-result="sentence"]'))).toContain('In plain words: This is the same profit as now.');
   });
 

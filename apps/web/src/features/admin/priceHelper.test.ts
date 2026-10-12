@@ -24,9 +24,9 @@ describe('price helper: the calculation', () => {
     expect(r.leftPerCase).toBe(492);
   });
 
-  it('break-even is how many dentists pay the fixed expenses, and never when a dentist costs more than they bring', () => {
-    expect(calcPrice(inputs, base).breakEvenDentists).toBe(11); // 100000 / 9850 -> 11
-    expect(calcPrice({ ...inputs, pricePerCase: 5 }, base).breakEvenDentists).toBeNull(); // 5 x 20 = 100 < 150 server cost
+  it('break-even follows the page rule (expenses over one dentist income, rounded up), and is never when a dentist brings nothing', () => {
+    expect(calcPrice(inputs, base).breakEvenDentists).toBe(12); // 115000 / 10000 -> 12
+    expect(calcPrice({ ...inputs, pricePerCase: 0 }, base).breakEvenDentists).toBeNull();
   });
 
   it('no dentists, no cases or no income never divides by zero', () => {
@@ -66,6 +66,7 @@ describe('price helper: starting from the real month', () => {
     expect(seed.base.otherExpenses).toBe(egp.expensesTotal - 155 * 239);
     const r = calcPrice(seed.inputs, seed.base);
     expect(r.income).toBe(egp.incomeTotal);
+    expect(r.breakEvenDentists).toBe(egp.breakEvenDentists); // the same 62 the page shows
     expect(r.expenses).toBe(egp.expensesTotal);
     expect(r.profit).toBe(egp.profit);
   });
