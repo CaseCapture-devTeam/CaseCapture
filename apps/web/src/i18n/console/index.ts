@@ -10,6 +10,7 @@ import { audit, invite, mfa, perm, team } from './team';
 import { insights } from './insights';
 import { messaging } from './messaging';
 import { finance } from './finance';
+import { usage } from './usage';
 
 /** Everything under `console.*` (the Owner Console), one English and one Arabic tree with identical keys. */
 export const consoleEn = {
@@ -35,6 +36,7 @@ export const consoleEn = {
   insights: insights.en,
   messaging: messaging.en,
   finance: finance.en,
+  usage: usage.en,
 };
 
 export const consoleAr = {
@@ -60,4 +62,5 @@ export const consoleAr = {
   insights: insights.ar,
   messaging: messaging.ar,
   finance: finance.ar,
+  usage: usage.ar,
 };

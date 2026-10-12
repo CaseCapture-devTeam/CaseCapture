@@ -73,6 +73,10 @@ import type {
   StaffMemberDto,
   StaffRole,
   TeamResponse,
+  HostingPrices,
+  UsageDentistDetail,
+  UsageDentists,
+  UsageSummary,
   TimelineItemDto,
   WalletAdjustInput,
   WalletAdjustResponse,
@@ -200,6 +204,13 @@ export const adminApi = {
     createCategory: async (body: CategoryInput): Promise<FinanceCategoryDto> => (await post<{ category: FinanceCategoryDto }>('/admin/finance/categories', body)).category,
     /** The CSV (UTF-8 with a BOM) that Excel opens directly. */
     exportCsv: (months: number, currency: FinanceCurrency) => authedBlob(`/admin/finance/export${toQuery({ months, currency })}`),
+  /** "Usage & hosting" (owner only): the meter's numbers and the editable price list. */
+  usage: {
+    summary: (days: number) => get<UsageSummary>(`/admin/usage/summary${toQuery({ days })}`),
+    dentists: (days: number, limit = 200) => get<UsageDentists>(`/admin/usage/dentists${toQuery({ days, sort: 'requests', limit })}`),
+    dentist: (id: string, days: number) => get<UsageDentistDetail>(`/admin/usage/dentist/${id}${toQuery({ days })}`),
+    prices: () => get<HostingPrices>('/admin/usage/prices'),
+    savePrices: (prices: HostingPrices) => authedCall<HostingPrices>('PUT', '/admin/usage/prices', prices),
   },
   insights: (range: InsightRange, refresh = false) => get<AdminInsightsResponse>(`/admin/insights${toQuery({ range, refresh: refresh ? 1 : undefined })}`),
 
