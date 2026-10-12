@@ -230,6 +230,16 @@ only through your Google Drive.
 - **Test on your phone:** export the web page, open it, tap a photo → swipe to the next, swipe up to close, pinch; then open a share
   link of the same case and repeat.
 
+## Added on 12 October: a blank page fixes itself
+
+- **What was wrong:** after today's updates, casecapture.pro opened as a blank page on one of your devices while casecapture.pages.dev
+  worked. The browser's offline copy of the app was serving an old page whose files were gone.
+- **Now:** a small guard runs before the app. If a file of ours fails to load, or nothing is drawn after 12 seconds, it drops the cached
+  copy (never your cases or settings) and loads the page again by itself. A second failure in a row shows a plain message with
+  "try again" instead of a blank screen.
+- **By hand, on any device:** open **casecapture.pro/reset.html**. It drops the cached copy and opens the app. Cases stay.
+- **Test:** nothing to do unless a page is blank; then open /reset.html.
+
 ## Waiting for you
 
 - Rounds 2 to 17 are on the test site waiting for your test. Say "merge" when you are happy.
