@@ -8,6 +8,7 @@ import { useDrive } from '@/features/drive/store';
 import { onPrefsAnswer } from '@/features/prefs/sync';
 import { libraryApi } from './api';
 import { setLibraryChangeHandler, type LibraryChangeKind } from './changes';
+import { applyHabits, readHabits } from './habits';
 import { buildLibraryPayload, hashLibrary, hashLibraryNews, isEmptyLibrary, type LibraryRows } from './payload';
 
 /**
@@ -102,7 +103,7 @@ async function writeState(r: Running, state: LibraryState): Promise<void> {
 async function readRows(): Promise<LibraryRows> {
   const [templates, learned, pairs, corrections, tooth] = await Promise.all([db.templates.toArray(), db.learned.toArray(), db.pairs.toArray(), db.corrections.toArray(), kvGet<unknown>(MY_TOOTH_OPTIONS_KEY, null)]);
   const toothOptions = parseMyToothOptions(tooth);
-  return { templates, learned, pairs, corrections, toothOptions: hasMyToothOptions(toothOptions) ? toothOptions : null };
+  return { templates, learned, pairs, corrections, toothOptions: hasMyToothOptions(toothOptions) ? toothOptions : null, habits: await readHabits() };
 }
 
 type PullResult = { kind: 'blocked' } | { kind: 'unchanged' } | { kind: 'none' } | { kind: 'merged'; changed: boolean; serverHash: string | null };
@@ -134,6 +135,8 @@ async function pullMerge(r: Running): Promise<PullResult> {
     };
     const written = await db.transaction('rw', [db.learned, db.pairs, db.corrections, db.kv, db.templates], () => mergeLibraryData(data, db));
     changed = written > 0;
+    // How the dentist works: the newer choice wins, the counts take the higher, the weeks are united (see `habits.ts`).
+    if (await applyHabits(filtered.habits)) changed = true;
   }
   if (running !== r) return { kind: 'blocked' };
   // What the server holds is now known: its news is what we compare our own against.

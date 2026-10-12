@@ -9,10 +9,12 @@ import {
   librarySchema,
   myToothOptionsFits,
   type Library,
+  type LibraryHabits,
   type MyToothOptions,
 } from '@casecapture/shared';
 import type { CustomTemplate, LearnedItem, PairItem, PhotoCorrection } from '@/storage/db';
 import { correctionKey } from '@/storage/merge';
+import { habitsForSend, type Habits } from './habits';
 
 /**
  * What the dentist's device may tell our server about their library. Pure functions (no storage, no network), so the privacy rule is tested alone.
@@ -27,6 +29,8 @@ import { correctionKey } from '@/storage/merge';
  *    the device through us (it still travels through their own Google Drive);
  *  - tooth options: the dentist's own tooth-chart options (names of findings and treatments, marks, a first-shown order): clinical vocabulary the
  *    dentist chose for the picker, one small section (32 KB at most). A value that does not fit the shared format is left out, never repaired;
+ *  - habits: ids, fixed words, counts and dates only (which findings were starred, one step or one per tooth, how often each tooth-chart option is used, the
+ *    weeks of the weekly streak); every key must fit the shared pattern or it is left out, so no word of a note can ride in it;
  *  - pairs: only when BOTH sides are in an allowed field AND both values belong to a learned row that is being sent, so a pair can never smuggle
  *    a typed word in; the 3,000 most used.
  * A row that would break a limit of the shared file format (too long, malformed) is left out on its own instead of failing the whole file.
@@ -45,6 +49,8 @@ export interface LibraryRows {
   corrections: readonly PhotoCorrection[];
   /** The dentist's own tooth-chart options, or nothing when they never saved any. */
   toothOptions?: MyToothOptions | null;
+  /** How the dentist works (key-finding choices, one-step-or-each choices, option counts, weeks): the device's own, or a file's section. Only ids, words and numbers are kept (see `habits.ts`). */
+  habits?: Habits | LibraryHabits | null;
 }
 
 /** The fields of a template the shared format knows. Anything else on a row (a section a newer app version added) stays on the device. */
@@ -93,7 +99,7 @@ const learnedIdOfSide = (side: string): string => {
 
 const byId = <T extends { id: string }>(a: T, b: T): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
-type Draft = { v: typeof LIBRARY_VERSION; templates: unknown[]; learned: unknown[]; pairs: unknown[]; corrections: unknown[]; toothOptions?: unknown };
+type Draft = { v: typeof LIBRARY_VERSION; templates: unknown[]; learned: unknown[]; pairs: unknown[]; corrections: unknown[]; toothOptions?: unknown; habits?: unknown };
 const LISTS = ['templates', 'learned', 'pairs', 'corrections'] as const;
 
 /** Remove, one round at a time, the rows the shared format refuses. Gives up (null) when something other than a single row is wrong. */
@@ -119,6 +125,11 @@ function validated(draft: Draft): Library | null {
       if (draft.toothOptions !== undefined && parsed.error.issues.some((i) => i.path[0] === 'toothOptions')) {
         dropped += 1;
         delete draft.toothOptions;
+        continue;
+      }
+      if (draft.habits !== undefined && parsed.error.issues.some((i) => i.path[0] === 'habits')) {
+        dropped += 1;
+        delete draft.habits;
         continue;
       }
       break;
@@ -181,7 +192,8 @@ export function buildLibraryPayload(rows: LibraryRows, now: number = Date.now())
 
     // The dentist's own tooth-chart options go as saved (a copy emptied by a reset still goes: it is how the other devices learn of the reset).
     const tooth = rows.toothOptions && rows.toothOptions.updatedAt > 0 && myToothOptionsFits(rows.toothOptions) ? JSON.parse(JSON.stringify(rows.toothOptions)) : undefined;
-    const draft: Draft = { v: LIBRARY_VERSION, templates: templateList, learned: learnedList, pairs: pairList, corrections, ...(tooth ? { toothOptions: tooth } : {}) };
+    const habits = rows.habits ? habitsForSend(rows.habits) : undefined;
+    const draft: Draft = { v: LIBRARY_VERSION, templates: templateList, learned: learnedList, pairs: pairList, corrections, ...(tooth ? { toothOptions: tooth } : {}), ...(habits ? { habits } : {}) };
     let lib = validated(draft);
     // Too big as a whole: the pairs (a ranking hint) go first, halved until it fits.
     while (lib && jsonBytes(lib) > LIBRARY_MAX_BYTES && lib.pairs.length > 0) {
@@ -200,7 +212,7 @@ export function buildLibraryPayload(rows: LibraryRows, now: number = Date.now())
 }
 
 /** Nothing in it at all. */
-export const isEmptyLibrary = (lib: Library): boolean => lib.templates.length === 0 && lib.learned.length === 0 && lib.pairs.length === 0 && lib.corrections.length === 0 && !lib.toothOptions;
+export const isEmptyLibrary = (lib: Library): boolean => lib.templates.length === 0 && lib.learned.length === 0 && lib.pairs.length === 0 && lib.corrections.length === 0 && !lib.toothOptions && !lib.habits;
 
 /** JSON with the keys in order, so the same content always gives the same text. */
 export function stableJson(x: unknown): string {
@@ -225,6 +237,7 @@ function cheapHash(text: string): string {
  * The "news" of a file: only what another device would take in as NEW (see `mergeLibraryData`), in a fixed form. The usage numbers are left out
  * on purpose (a count, a last-used time, every pair): they change with each chip used and no other device reacts to them.
  *  - templates and the tooth options: in full (a newer copy wins on the other devices);
+ *  - the habits' key-finding and step-way choices and the weeks: in full (the newer choice wins, the weeks are united); the option counts are left out;
  *  - a learned value: its id only (a value that exists on the other device is left as it is, so only a missing one is news);
  *  - a correction: its identity only (`correctionKey`: a correction is added when it is new);
  *  - pairs: not at all.
@@ -235,6 +248,8 @@ export function newsText(lib: Library): string {
     v: lib.v,
     templates: [...lib.templates].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
     toothOptions: lib.toothOptions ?? null,
+    // The choices the dentist made (a star, one step or each) and the weeks are news; the option counts are usage numbers and travel lazily.
+    habits: lib.habits ? { keyTaught: lib.habits.keyTaught ?? {}, wayTaught: lib.habits.wayTaught ?? {}, weeks: lib.habits.weeks ?? [] } : null,
     learned: lib.learned.map((l) => l.id).sort(),
     corrections: lib.corrections.map((c) => correctionKey(c)).sort(),
   };

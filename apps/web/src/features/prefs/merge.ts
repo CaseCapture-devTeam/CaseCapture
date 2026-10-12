@@ -13,6 +13,7 @@ import {
   type PrefsLogo,
   type Prefs,
 } from '@casecapture/shared';
+import { flagRule, isFlagPrefKey, stableText } from './flagRules';
 
 /**
  * The rules that keep a dentist's preferences the same on every device. Pure functions only (no storage, no network), so every rule is tested alone.
@@ -73,7 +74,8 @@ export const PREF_DEFAULTS: LocalPrefs = {
 
 /** Equal values (plain JSON: text, booleans, null, lists). */
 export function samePref(a: unknown, b: unknown): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
+  // Object keys in order: two maps with the same content are the same value whatever order their keys were written in.
+  return stableText(a) === stableText(b);
 }
 
 /** The value as the server stores it: trimmed and cut to length. Returns undefined when it cannot be a valid value of that key. */
@@ -124,6 +126,22 @@ export function planPull(local: LocalPrefs, meta: MirrorMeta, server: ServerPref
   const keys: MirrorMeta['keys'] = { ...meta.keys };
   for (const key of HANDLED_PREF_KEYS) {
     const m = meta.keys[key];
+    const rule = flagRule(key);
+    if (rule) {
+      // A "seen / dismissed" memory: never replaced, always MERGED (see flagRules.ts). The device takes the merge, and sends it back when it is more than the account holds.
+      const l = local[key];
+      const s = server[key] as { value: unknown; at: number } | undefined;
+      if (s) {
+        const merged = l === undefined ? s.value : rule.merge(l as never, s.value as never);
+        if (!rule.same(merged as never, l as never)) adopt[key] = merged;
+        keys[key] = rule.same(merged as never, s.value as never) ? { at: s.at } : { at: s.at, dirtySince: m?.dirtySince ?? now };
+      } else if (l !== undefined) {
+        keys[key] = { at: m?.at ?? 0, dirtySince: m?.dirtySince ?? now };
+      } else if (m?.dirtySince !== undefined) {
+        keys[key] = { at: m.at };
+      }
+      continue;
+    }
     if (m?.dirtySince !== undefined) continue;
     const l = local[key];
     const s = server[key] as { value: unknown; at: number } | undefined;
@@ -184,6 +202,14 @@ export function settle(meta: MirrorMeta, sent: PrefsChange[], sentTimes: Partial
       keys[change.key] = { at: Math.max(now.at, e.at), dirtySince: now.dirtySince };
       continue;
     }
+    const rule = flagRule(change.key);
+    if (rule) {
+      // Another device's memory arrived with ours: keep both. What the account holds is only the clean state when it already contains ours.
+      const merged = rule.merge(change.value as never, e.value as never);
+      if (!rule.same(merged as never, change.value as never)) adopt[change.key] = merged;
+      keys[change.key] = rule.same(merged as never, e.value as never) ? { at: e.at } : { at: e.at, dirtySince: sentTimes[change.key] ?? 0 };
+      continue;
+    }
     keys[change.key] = { at: e.at };
     if (!samePref(e.value, change.value)) adopt[change.key] = e.value;
   }
@@ -195,7 +221,8 @@ export function settle(meta: MirrorMeta, sent: PrefsChange[], sentTimes: Partial
  * settings copied to `mirror.before` first, so nothing is lost silently. A fresh device with defaults has nothing to keep.
  */
 export function adoptChangesSomething(local: LocalPrefs, adopt: Partial<Prefs>): boolean {
-  return (Object.keys(adopt) as PrefKey[]).some((k) => local[k] !== undefined && !samePref(local[k], PREF_DEFAULTS[k]) && !samePref(local[k], adopt[k]));
+  // The "seen / dismissed" memories never replace anything (they only add), so they need no copy of the old settings.
+  return (Object.keys(adopt) as PrefKey[]).some((k) => !isFlagPrefKey(k) && local[k] !== undefined && !samePref(local[k], PREF_DEFAULTS[k]) && !samePref(local[k], adopt[k]));
 }
 
 export type LogoPlan = 'none' | 'download' | 'upload' | 'delete-remote' | 'clear-local' | 'forget';

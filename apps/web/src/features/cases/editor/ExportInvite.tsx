@@ -8,7 +8,7 @@ import { InviteDialogHost } from '@/features/referral/InviteDialogHost';
 import { openInviteDialog } from '@/features/referral/inviteDialogStore';
 import { useInviteOffer } from '@/features/referral/useInviteOffer';
 
-/** Device-only (the `hero.` prefix is never synced or put in a backup, see `isDeviceOnlyKey`): the time (ms) until which the invite line stays hidden. */
+/** Never put in a backup (the `hero.` prefix, see `isDeviceOnlyKey`), but it follows the account as a synced preference (`features/prefs/flags.ts`): the time (ms) until which the invite line stays hidden. */
 export const EXPORT_INVITE_HIDDEN_KEY = 'hero.exportInviteHiddenUntil';
 /** Closing the line hides it on this device for a week. */
 export const EXPORT_INVITE_HIDE_MS = 7 * 24 * 60 * 60 * 1000;

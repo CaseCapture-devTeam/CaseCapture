@@ -43,6 +43,73 @@ const formats = z
   .max(PREF_FORMATS.length, 'pref_invalid')
   .refine((list) => new Set(list).size === list.length, 'pref_invalid');
 
+/** A moment in ms since 1970 (a "seen" or "dismissed" time), or a day count: whole, never negative, far below the safe-integer limit. */
+const flagMs = z.number('pref_invalid').int('pref_invalid').min(0, 'pref_invalid').max(9_999_999_999_999, 'pref_invalid');
+const flagCount = (max: number) => z.number('pref_invalid').int('pref_invalid').min(0, 'pref_invalid').max(max, 'pref_invalid');
+/** An id the app made up (a notification, a gift): short, no spaces. Never text the dentist typed. */
+const flagId = z.string('pref_invalid').regex(/^[A-Za-z0-9_.:~-]{1,64}$/, 'pref_invalid');
+
+/** The most entries of the unbounded "seen" lists (a gift, a notification, a month, a story part) one account keeps. */
+export const PREF_FLAG_LIST_MAX = 60;
+export const PREF_SUMMARY_SEEN_MAX = 24;
+export const PREF_WATCHED_PARTS_MAX = 40;
+/** The shared-case "last looked" map: the newest this many cases only. */
+export const PREF_TEAM_SEEN_MAX = 60;
+
+/**
+ * The small "I have seen / dismissed this" memories that used to live on one device only (a card the dentist closed, the story version they saw,
+ * a level-up already shown ...). Each is a preference of its own, never one combined object, because preferences are last-write-wins PER KEY: two
+ * devices changing different memories must not overwrite each other. The values are times, counts, day texts, fixed level words and ids the app
+ * made itself (never a word the dentist typed, never patient data).
+ * A device does NOT simply take the newest row: for the monotone ones (all except `almostSeen`) it MERGES the account's value with its own
+ * (the larger number, the later time, the union of a list) and a flag never un-sets, see `apps/web/src/features/prefs/flagRules.ts`.
+ *
+ * `teamSeen` is the one exception to "one key per memory": it is the shared-case "last looked at" moment, and the case ids are unbounded (one per
+ * shared case), so a key each would grow the account's rows without limit. It is ONE map { teamCaseId: moment }, at most {@link PREF_TEAM_SEEN_MAX}
+ * entries (the newest), merged per case by the later moment.
+ */
+export const FLAG_PREF_SCHEMAS = {
+  /** The newest "How it works" story version whose common scenes were offered. */
+  seenStoryVersion: flagCount(1000),
+  /** The newest story version whose team-only scenes were offered. */
+  seenTeamScenes: flagCount(1000),
+  /** The story parts (1, 2, 3) the dentist played to the end. */
+  watchedParts: z.array(flagCount(9), 'pref_invalid').max(PREF_WATCHED_PARTS_MAX, 'pref_invalid'),
+  /** The Home "getting started" list was closed for good. */
+  checklistDismissed: z.boolean('pref_invalid'),
+  /** The months ("2026-09") whose monthly summary was already shown. */
+  summarySeen: z.array(z.string('pref_invalid').regex(/^\d{4}-\d{2}$/, 'pref_invalid'), 'pref_invalid').max(PREF_SUMMARY_SEEN_MAX, 'pref_invalid'),
+  /** When (ms) the phone-notifications card was last closed with "Not now". */
+  pushCardDismissedAt: flagMs,
+  /** The Google Drive offers: how often "Not now" was said, when last, when the welcome offer and the welcome-back card were shown. */
+  driveOffer: z.strictObject(
+    { dismissals: flagCount(1000), lastDismissedAt: flagMs.nullable(), welcomeAt: flagMs.nullable(), mirrorAt: flagMs.nullable() },
+    'pref_invalid',
+  ),
+  /** When (ms) the older "protect your cases" card was closed (counted as one "Not now" by the offers). */
+  driveProtectDismissedAt: flagMs,
+  /** The gifts already shown: their ids (newest last) and the newest time. */
+  giftsSeen: z.strictObject({ ids: z.array(flagId, 'pref_invalid').max(PREF_FLAG_LIST_MAX, 'pref_invalid'), at: flagMs }, 'pref_invalid'),
+  /** The highest medal (a case count) already shown. */
+  medalSeen: flagCount(1_000_000),
+  /** The loyalty level last shown (a level word such as `silver`). */
+  levelSeen: z.string('pref_invalid').regex(/^[a-z][a-z0-9_-]{0,31}$/, 'pref_invalid'),
+  /** The next level that was last pointed out as "almost there" (its name as the owner set it); the newest answer wins. */
+  almostSeen: z.string('pref_invalid').max(80, 'pref_invalid'),
+  /** The day ("2026-10-02") the invite nudge was last shown. */
+  inviteNudgeDay: z.string('pref_invalid').regex(/^\d{4}-\d{2}-\d{2}$/, 'pref_invalid'),
+  /** The time (ms) until which the invite line under the export files stays hidden. */
+  exportInviteHiddenUntil: flagMs,
+  /** The sign-up card for a colleague who joined as a guest was closed. */
+  guestCardDismissed: z.boolean('pref_invalid'),
+  /** Ids of the notifications that already produced a message on a device (so a second device does not announce them again). */
+  billingNotified: z.array(flagId, 'pref_invalid').max(PREF_FLAG_LIST_MAX, 'pref_invalid'),
+  /** The shared cases: when (ms) the dentist last looked at each, so the "new" marks agree on every device. */
+  teamSeen: z
+    .record(z.string('pref_invalid').regex(/^[A-Za-z0-9_-]{1,64}$/, 'pref_invalid'), flagMs, 'pref_invalid')
+    .refine((m) => Object.keys(m).length <= PREF_TEAM_SEEN_MAX, 'pref_invalid'),
+} as const;
+
 /** Every preference the server accepts, with the exact shape of its value. */
 export const PREF_SCHEMAS = {
   doctor: freeText(PREF_DOCTOR_MAX),
@@ -80,6 +147,7 @@ export const PREF_SCHEMAS = {
    */
   notifySound: z.boolean('pref_invalid'),
   teamTour: z.strictObject({ colleague: isoTime.optional(), lead: isoTime.optional() }, 'pref_invalid'),
+  ...FLAG_PREF_SCHEMAS,
 } as const;
 
 /**

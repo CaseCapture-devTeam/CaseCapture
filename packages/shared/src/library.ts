@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { SPECIALTY_ID_RE } from './profile.js';
 import { MY_TOOTH_OPTION_LIMITS, myToothOptionsSchema } from './myToothOptions.js';
+import { TOOTH_OPTION_ID_RE } from './toothOptions.js';
 
 /**
  * The dentist's LIBRARY, synced through our server so a second device has the same "My templates" and the same suggestions:
@@ -190,6 +191,46 @@ const templateSchema = obj({
   deletedAt: num(0, TIME_MAX).optional(),
 });
 
+// ---------------------------------------------------------------- habits
+
+/** Most entries of each habit map (the newest / most used stay). */
+export const LIBRARY_HABIT_KEY_TAUGHT_MAX = 400;
+export const LIBRARY_HABIT_WAY_TAUGHT_MAX = 80;
+export const LIBRARY_HABIT_USAGE_MAX = 400;
+export const LIBRARY_HABIT_WEEKS_MAX = 120;
+/** A key-finding choice is named `<group>:<option or suggestion id>`: ids the app made, no spaces, no letters outside A-Z. */
+export const HABIT_KEY_TAUGHT_RE = /^[A-Za-z0-9][A-Za-z0-9_.~-]{0,63}:[A-Za-z0-9_.~-]{1,120}$/;
+/** The kind of treatment a one-step-or-each choice is about: one word. */
+export const HABIT_WAY_TAUGHT_RE = /^[A-Za-z][A-Za-z0-9_]{0,31}$/;
+/** A week of the weekly streak: the date of its first day. */
+export const HABIT_WEEK_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+const capped = <T extends Record<string, unknown>>(max: number) => (m: T) => Object.keys(m).length <= max;
+const habitKeyTaught = z
+  .record(z.string(E.invalid).regex(HABIT_KEY_TAUGHT_RE, E.invalid), obj({ v: z.enum(['on', 'off'], E.invalid), at: num(0, TIME_MAX) }), E.invalid)
+  .refine(capped(LIBRARY_HABIT_KEY_TAUGHT_MAX), E.many);
+const habitWayTaught = z
+  .record(z.string(E.invalid).regex(HABIT_WAY_TAUGHT_RE, E.invalid), obj({ v: z.enum(['all', 'each'], E.invalid), at: num(0, TIME_MAX) }), E.invalid)
+  .refine(capped(LIBRARY_HABIT_WAY_TAUGHT_MAX), E.many);
+const habitUsage = z
+  .record(z.string(E.invalid).regex(TOOTH_OPTION_ID_RE, E.invalid), num(1, 1_000_000_000), E.invalid)
+  .refine(capped(LIBRARY_HABIT_USAGE_MAX), E.many);
+
+/**
+ * How the dentist works, learned by the app, so a second device starts with the same defaults: which findings they starred or un-starred (`keyTaught`),
+ * whether they prefer one step for all teeth or one per tooth (`wayTaught`), how often they apply each tooth-chart option (`toothUsage`, only the
+ * counts), and the weeks of their weekly streak (`weeks`). PRIVACY: every key is an id the app or the shared option tree made (the patterns above and
+ * `TOOTH_OPTION_ID_RE`: letters, digits and a few signs, never a space), every value is a fixed word, a count or a time, and the object refuses
+ * every other field - so no word of a note, no name and no number from a patient can ride in it.
+ */
+export const habitsSchema = obj({
+  keyTaught: habitKeyTaught.optional(),
+  wayTaught: habitWayTaught.optional(),
+  toothUsage: obj({ findings: habitUsage.optional(), plan: habitUsage.optional() }).optional(),
+  weeks: list(z.string(E.invalid).regex(HABIT_WEEK_RE, E.invalid), LIBRARY_HABIT_WEEKS_MAX).optional(),
+});
+export type LibraryHabits = z.infer<typeof habitsSchema>;
+
 // ---------------------------------------------------------------- the file
 
 /** Body of PUT /v1/me/library and the answer of GET /v1/me/library. Unknown keys anywhere are refused. */
@@ -203,6 +244,8 @@ export const librarySchema = obj({
   toothOptions: myToothOptionsSchema
     .refine((m) => new TextEncoder().encode(JSON.stringify(m)).length <= MY_TOOTH_OPTION_LIMITS.bytes, E.long)
     .optional(),
+  /** How the dentist works (key-finding choices, one-step-or-each choices, option counts, weekly streak): ids, words and numbers only. Optional: a file without it stays valid, and an older app ignores it. */
+  habits: habitsSchema.optional(),
 });
 export type Library = z.infer<typeof librarySchema>;
 export type LibraryTemplate = Library['templates'][number];

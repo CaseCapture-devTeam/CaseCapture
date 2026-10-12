@@ -1,12 +1,13 @@
 import { db, kvGet, kvSet } from '@/storage/db';
+import { noteLibraryChange } from '@/features/library/changes';
 
 /**
  * The weekly streak: how many weeks in a row the dentist exported at least one case.
  *
  * Only the LAST export time of a case is stored on the case, so the weeks are kept in a tiny list of their own: `engage.weeks`
- * (week keys, oldest first). It is plain data and travels with the dentist in a backup and in Google Drive. A week starts on
+ * (week keys, oldest first). It is plain data and travels with the dentist in a backup, in Google Drive, and in the account's library file (the union of every device's weeks). A week starts on
  * SATURDAY (the Egyptian work week) in the device's own time; its key is the date of that Saturday, "2026-10-03".
- * Nothing here is sent to our server.
+ * Only the week dates go to our server (inside the library file's `habits`), never a case.
  */
 
 export const WEEKS_KEY = 'engage.weeks';
@@ -37,6 +38,19 @@ export function weekKey(ms: number): string {
 export function previousWeekKey(key: string): string {
   const d = dateOfKey(key);
   return keyOfDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() - 7));
+}
+
+/** The most weeks the library file carries (about two years). */
+export const WEEKS_FILE_MAX = 120;
+
+/**
+ * The weeks of two copies (this device and a backup / Drive library / the account's file): once each, oldest first, the newest {@link WEEKS_FILE_MAX} kept, anything
+ * that is not a week key ignored. Pure (no clock), so it can be used by the merge rules; the order of the two copies does not matter.
+ */
+export function mergeWeekLists(a: unknown, b: unknown): string[] {
+  const valid = (x: unknown): string[] => (Array.isArray(x) ? (x as unknown[]).filter((w): w is string => typeof w === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(w)) : []);
+  const all = [...new Set([...valid(a), ...valid(b)])].sort();
+  return all.slice(Math.max(0, all.length - WEEKS_FILE_MAX));
 }
 
 /** Add a week to a sorted list: no duplicates, oldest first, nothing older than two years. */
@@ -75,6 +89,7 @@ export async function recordExportWeek(now: number = Date.now()): Promise<void> 
     const key = weekKey(now);
     if (weeks.includes(key)) return;
     await kvSet(WEEKS_KEY, addWeek(weeks, key, now));
+    noteLibraryChange('learning');
   } catch {
     /* the streak must never get in the way of an export */
   }

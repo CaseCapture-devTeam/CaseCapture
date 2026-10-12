@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { CirclePlay, Plus, Sparkles, X } from 'lucide-react';
 import { db, kvGet, kvSet } from '@/storage/db';
+import { usePrefsSettled } from '@/features/prefs/sync';
 import { useNewCase } from '@/features/cases/newCase';
 import { Button, Card, IconButton } from '@/ui/primitives';
 
@@ -15,6 +16,8 @@ export const GUEST_CARD_DISMISSED_KEY = 'team.guestCard.dismissed';
  */
 export function useGuestCardWanted(enabled: boolean): { wanted: boolean; dismiss: () => void } {
   const [state, setState] = useState<'unknown' | 'yes' | 'no'>('unknown');
+  // Closed on another device: read it again when the account's first look has finished.
+  const prefsSettled = usePrefsSettled((s) => s.settled);
   useEffect(() => {
     if (!enabled) return setState('no');
     let live = true;
@@ -29,7 +32,7 @@ export function useGuestCardWanted(enabled: boolean): { wanted: boolean; dismiss
     return () => {
       live = false;
     };
-  }, [enabled]);
+  }, [enabled, prefsSettled]);
   return {
     wanted: enabled && state === 'yes',
     dismiss: () => {

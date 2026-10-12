@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { db } from '@/storage/db';
 
 /**
- * When the viewer last looked at a shared case, kept on this device only (the per-user `kv`, key `team.seen.<teamCaseId>`; every `team.` key stays out of
+ * When the viewer last looked at a shared case, kept in the per-user `kv` (key `team.seen.<teamCaseId>`; follows the account as ONE synced preference `teamSeen`, see `prefs/flags.ts`; every `team.` key stays out of
  * backups). The Activity tab marks what other people did after that moment as "new". If the device storage cannot be read or written (a private window, a
  * database that is not open), the moment is kept in memory for this session instead, so the page still behaves.
  */

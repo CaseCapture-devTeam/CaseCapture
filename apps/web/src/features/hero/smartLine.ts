@@ -77,7 +77,7 @@ export interface SmartLineInput {
 }
 
 /**
- * Device-only (the `hero.` prefix never travels in a backup): the day the invite nudge was first shown, "2026-10-02".
+ * Not in a backup (the `hero.` prefix) but synced with the account (`features/prefs/flags.ts`): the day the invite nudge was first shown, "2026-10-02".
  * The exact rule (see `inviteNudgeDue`): stamped with day D when it is first shown; it keeps showing the whole of day D; it stays
  * quiet on D+1 to D+7; it may show again on D+8 (and is stamped again). A stamp from the future, or one that cannot be read, never
  * silences it.
