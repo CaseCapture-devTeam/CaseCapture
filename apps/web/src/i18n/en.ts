@@ -135,7 +135,6 @@ const en = {
   journey: {
     stepName: 'Treatment journey',
     title: 'Treatment journey',
-    subtitle: 'Plan the stages of the treatment, say who does each one, and tick the steps off as you go.',
     timeline: 'Journey timeline',
     stageSr: 'Stage {{n}}: {{title}}, {{state}}',
     stateDone: 'done',
@@ -291,7 +290,7 @@ const en = {
     // Steps suggested from the planned-treatment chart (the strip above the stages).
     planSteps: {
       title: 'From your plan',
-      hint: 'One tap adds the step with its teeth.',
+      hint: 'One tap adds the step.',
       toStage: '→ {{stage}}',
       add: 'Add {{step}}, teeth {{teeth}}, to {{stage}}',
       remove: 'Remove {{step}}, teeth {{teeth}}, from the steps',

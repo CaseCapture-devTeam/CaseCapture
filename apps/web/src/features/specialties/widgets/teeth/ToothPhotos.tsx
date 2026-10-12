@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Camera } from 'lucide-react';
-import { pathLabel, rootOf, type ToothOption, type ToothOptionLabels } from '@casecapture/shared';
+import { plainOptionLabel, rootOf, type ToothOption, type ToothOptionLabels } from '@casecapture/shared';
 import { useEditor } from '@/app/stores';
 import { usablePhotoIds } from '@/features/cases/editor/StepPhotos';
 import { PointPhotoSheet, type PointTarget } from '@/features/cases/editor/PointPhotoSheet';
@@ -47,7 +47,7 @@ export function ToothPhotos({ teeth, held, nodes, labels, lang }: { teeth: reado
           <ul className="scroll-thin -mx-1 flex min-w-0 flex-1 gap-1.5 overflow-x-auto px-1 py-0.5">
             {findings.map((id) => {
               const key = pointKeyOfItem({ tool: TEETH_TOOL, id });
-              const label = pathLabel(nodes, labels, id, lang);
+              const label = plainOptionLabel(nodes, labels, id, lang);
               const n = countOf(key);
               return (
                 <li key={id} className="shrink-0">

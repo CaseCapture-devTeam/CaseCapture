@@ -24,11 +24,10 @@ function MouthLoading() {
  * with one tap to tick it, then the stages with their steps ticked off); below that it is one column, the journey first. With the owner's journey switch off it is the plain list of phases.
  */
 export function TrackStep() {
-  const { t } = useTranslation();
   const journeyOn = useGlobalFeatures().journey;
   return (
     <div className="flex flex-col gap-5">
-      <ChapterHeader chapter="track" subtitle={t('cycle.trackSub')} />
+      <ChapterHeader chapter="track" />
       <MissingStepsNote />
       {journeyOn ? (
         <div data-track-layout className="flex flex-col gap-5 xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] xl:items-start xl:gap-6">

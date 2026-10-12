@@ -181,9 +181,10 @@ describe('Diagnose, two halves', () => {
 
   it('asks nothing of a new case but says where the diagnosis comes from', async () => {
     await mount(<DiagnoseStep clinical={null} />);
-    expect($('[data-diagnosis-empty]')?.textContent).toContain('Record on the tooth chart or a tool: your diagnosis writes itself here.');
+    expect($('[data-diagnosis-empty]')?.textContent).toContain('Nothing recorded yet.');
     expect($('[data-first-write]')).toBeNull();
-    expect(clean($('[data-diagnosis]')!.textContent)).toContain('A star makes a problem a key finding. CaseCapture stars the important ones for you.');
+    // the star's explanation lives behind the "?" of the chapter, not under the list
+    expect(clean($('[data-diagnosis]')!.textContent)).not.toContain('A star makes');
   });
 
   it('an older case gets an inviting primary button instead of an empty card', async () => {
@@ -431,7 +432,28 @@ describe('the Plan chapter, designed', () => {
     await mount(<PlanChapter />);
     expect($('[data-chapter-header] [data-cycle-bar]')).not.toBeNull();
     expect($('[data-chapter-header] h2')!.textContent).toBe('Plan');
-    expect($('[data-chapter-header]')!.textContent).toContain('Every problem gets a treatment, and every treatment its steps.');
+    // no sentence under the title: the guidance is behind the "?"
+    expect($('[data-chapter-header] p')).toBeNull();
+    expect($('[data-chapter-header] [data-chapter-help="plan"]')).not.toBeNull();
+  });
+});
+
+describe('the "?" of each chapter', () => {
+  beforeEach(() => openCase('prostho'));
+  it.each([
+    ['diagnose', () => <DiagnoseStep clinical={null} />, 4],
+    ['plan', () => <PlanChapter />, 5],
+    ['track', () => <TrackStep />, 4],
+  ] as const)('%s: one 44 px "?" button opens a few short lines, and no sentence is printed under the title', async (chapter, node, lines) => {
+    await mount(node());
+    const help = $<HTMLButtonElement>(`[data-chapter-header] [data-chapter-help="${chapter}"]`)!;
+    expect(help.getAttribute('aria-label')).toBe('How this page works');
+    expect(help.className).toContain('size-11');
+    expect($('[data-chapter-header] h2 + p')).toBeNull();
+    await click(help);
+    const items = [...document.querySelectorAll('[data-chapter-help-lines] li')];
+    expect(items).toHaveLength(lines);
+    for (const li of items) expect((li.textContent ?? '').trim().split(/\s+/).length).toBeLessThanOrEqual(12);
   });
 });
 

@@ -42,7 +42,6 @@ import { PlanStep } from './PlanStep';
  * `#why`). A case whose specialty has no planning chart keeps the page as it always was, with the sections open.
  */
 export function PlanChapter() {
-  const { t } = useTranslation();
   const c = useEditor((s) => s.c)!;
   const sp = getSpecialty(c.specialty);
   const chart = showsPlanChart(sp, c.widgets);
@@ -58,7 +57,7 @@ export function PlanChapter() {
 
   return (
     <div className="flex flex-col gap-5">
-      <ChapterHeader chapter="plan" subtitle={t('cycle.planSub')} />
+      <ChapterHeader chapter="plan" />
       {chart && <NextProblemStrip />}
       <div data-plan-top className={cx('grid gap-5', chart && 'xl:grid-cols-2 xl:items-start')}>
         {chart && (
@@ -99,7 +98,7 @@ function NextProblemStrip() {
   return (
     <div data-plan-next role="status" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-accent/30 bg-accent-soft/40 px-4 py-3">
       <p className="min-w-0 text-[14px] text-ink-2">
-        <span className="font-bold text-ink">{t('cycle.decide.stripCount', { count })}</span> · {t('cycle.decide.stripHint')}
+        <span className="font-bold text-ink">{t('cycle.decide.stripCount', { count })}</span>
       </p>
       <Button
         variant="primary"
@@ -151,7 +150,6 @@ function ProblemsAndTreatment({ chart }: { chart: boolean }) {
         <h3 id={titleId} className="text-[16px] font-bold text-ink">
           {t('cycle.problemsTitle')}
         </h3>
-        <p className="mt-0.5 text-[13px] text-ink-3">{t('cycle.problemsHint')}</p>
       </div>
       {groups.dialog}
       {rows.length === 0 ? (
@@ -213,7 +211,6 @@ function ProblemsAndTreatment({ chart }: { chart: boolean }) {
                   </li>
                 ))}
               </ul>
-              <p className="text-[12px] text-ink-3">{t('cycle.otherProblemsHint')}</p>
             </div>
           )}
           {total > 0 && (
@@ -253,7 +250,6 @@ function PlainSections() {
           <h3 id="treatment-steps-title" className="text-[16px] font-bold text-ink">
             {t('cycle.stepsTitle')}
           </h3>
-          <p className="mt-0.5 text-[13px] text-ink-3">{t('cycle.stepsHint')}</p>
         </div>
         <JourneyStep mode="plan" />
       </Card>
@@ -278,10 +274,7 @@ function WhyThisPlan() {
         onClick={() => setOpen((v) => !v)}
         className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg text-start outline-none focus-visible:ring-[3px] focus-visible:ring-accent/50"
       >
-        <span className="min-w-0">
-          <span className="block text-[16px] font-bold text-ink">{t('cycle.why')}</span>
-          <span className="block text-[13px] text-ink-3">{t('cycle.whyHint')}</span>
-        </span>
+        <span className="min-w-0 text-[16px] font-bold text-ink">{t('cycle.why')}</span>
         <ChevronDown aria-hidden className={cx('size-5 shrink-0 text-ink-3 transition-transform duration-150', open && 'rotate-180')} />
       </button>
       <div id={id} hidden={!open} className="mt-4">
@@ -303,8 +296,8 @@ function FoldedSections() {
 
   const stages = stepsView.stages.filter((s) => s.steps.length > 0).length;
   const stepsLine = stepsView.stepsTotal
-    ? `${t('cycle.fold.stepsIn', { steps: t('cycle.fold.nSteps', { count: stepsView.stepsTotal }), stages: t('cycle.fold.nStages', { count: stages }) })} · ${t('cycle.fold.stepsHint')}`
-    : `${t('cycle.fold.stepsNone')} · ${t('cycle.fold.stepsHint')}`;
+    ? t('cycle.fold.stepsIn', { steps: t('cycle.fold.nSteps', { count: stepsView.stepsTotal }), stages: t('cycle.fold.nStages', { count: stages }) })
+    : t('cycle.fold.stepsNone');
 
   // the plan lines the chart wrote for him that are still in the plan
   const plan = parseToothPlan(c.widgets?.teethPlan, tree);
@@ -314,7 +307,7 @@ function FoldedSections() {
     ? t('cycle.fold.summaryWritten', { lines: written.slice(0, 3).map(say).join(' · ') + (written.length > 3 ? ` ${t('cycle.net.more', { count: written.length - 3 })}` : '') })
     : lineCount
       ? t('cycle.fold.summaryLines', { count: lineCount })
-      : `${t('cycle.fold.summaryNone')} · ${t('cycle.fold.summaryHint')}`;
+      : t('cycle.fold.summaryNone');
 
   const { written: reasons, lines } = reasonCount(c);
   const whyLine = !lines ? t('cycle.fold.whyNoLines') : !reasons ? t('cycle.fold.whyNone') : reasons === lines ? t('cycle.fold.whyAll', { count: reasons }) : t('cycle.fold.whyWritten', { count: reasons });

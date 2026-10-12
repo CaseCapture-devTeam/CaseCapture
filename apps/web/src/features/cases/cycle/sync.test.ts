@@ -39,9 +39,9 @@ describe('writing the diagnosis from the tooth chart', () => {
   it('writes a record that is not important only in the problem list, and a severe one as a red key finding', () => {
     writeTool('teeth', teethChart({ '16': ['caries.initial'], '21': ['fractured.verticalRoot'] }));
     const c = current();
-    expect(findingTexts(c)).toEqual(['Fractured · vertical root fracture: 21']);
+    expect(findingTexts(c)).toEqual(['Vertical root fracture: 21']);
     expect(c.findings[0].flag).toBe(true);
-    expect(problemTexts(c)).toEqual({ '0': ['Fractured · vertical root fracture: 21'], '2': ['Caries · initial: 16'] });
+    expect(problemTexts(c)).toEqual({ '0': ['Vertical root fracture: 21'], '2': ['Caries · initial: 16'] });
   });
 
   it('groups the teeth of one option into one chip, and rewrites THAT chip (and its key finding) when the teeth change', () => {
@@ -361,5 +361,60 @@ describe('the sync is a pure function of the draft', () => {
     expect(syncDiagnosis(copy, contextOf(copy))).toBe(0);
     expect(copy.problem).toEqual({});
     expect(copy.widgets).toEqual({});
+  });
+});
+
+describe('an older case written with the path wording', () => {
+  beforeEach(() => void openCase('perio'));
+  const OLD = 'Pocket · calculus: 16';
+
+  /** A case as it was saved before the plain names: the chip, the key finding and the memory all carry the path wording. */
+  function olderCase() {
+    writeTool('teeth', chartOf({ '16': ['periodontal.calculus'] })); // only to learn which column this specialty puts it in
+    const slot = Object.keys(problemTexts(current()))[0]!;
+    useEditor.setState((s) => ({
+      c: {
+        ...s.c!,
+        widgets: { teeth: { ...chartOf({ '16': ['periodontal.calculus'] }), _auto: { 'periodontal.calculus': { problem: { slot, text: OLD }, finding: { text: OLD } } } } },
+        problem: { [slot]: [{ text: OLD, hl: true }] },
+        findings: [{ text: OLD, flag: false }],
+      },
+      past: [],
+      future: [],
+    }));
+  }
+
+  it('rewrites its own chip in place (keeping the highlight) when the record changes, with no second chip', () => {
+    olderCase();
+    writeTool('teeth', { ...(current().widgets.teeth as object), ...chartOf({ '16': ['periodontal.calculus'], '26': ['periodontal.calculus'] }) });
+    const c = current();
+    const slot = Object.keys(problemTexts(c))[0]!;
+    expect(problemTexts(c)).toEqual({ [slot]: ['Calculus: 16, 26'] });
+    expect(c.problem[slot]![0]!.hl).toBe(true);
+    expect(findingTexts(c)).toEqual(['Calculus: 16, 26']);
+    expect(memory()['periodontal.calculus']).toEqual({ problem: { slot, text: 'Calculus: 16, 26' }, finding: { text: 'Calculus: 16, 26' } });
+  });
+
+  it('does not write a second chip when the dentist had typed the older wording himself', () => {
+    writeTool('teeth', chartOf({ '16': ['periodontal.calculus'] }));
+    const slot = Object.keys(problemTexts(current()))[0]!;
+    // the dentist's own words, no memory of the app writing them
+    useEditor.setState((s) => ({ c: { ...s.c!, widgets: { teeth: chartOf({ '16': ['periodontal.calculus'] }) }, problem: { [slot]: [{ text: OLD, hl: false }] }, findings: [{ text: OLD, flag: false }] }, past: [], future: [] }));
+    writeTool('teeth', chartOf({ '16': ['periodontal.calculus'], '26': ['caries'] }));
+    const c = current();
+    expect(problemTexts(c)[slot]).toEqual([OLD]);
+    expect(findingTexts(c)).toContain(OLD);
+    expect(findingTexts(c)).not.toContain('Calculus: 16');
+  });
+
+  it('is not counted as a second problem in the plan (the older chip and the record are one)', async () => {
+    const { coverageOf } = await import('./coverage');
+    const { BUILTIN_TREE } = await import('@/features/specialties/widgets/teeth/builtinTree');
+    const { getSpecialty } = await import('@/app/stores');
+    writeTool('teeth', chartOf({ '16': ['periodontal.calculus'] }));
+    const slot = Object.keys(problemTexts(current()))[0]!;
+    useEditor.setState((s) => ({ c: { ...s.c!, widgets: { teeth: chartOf({ '16': ['periodontal.calculus'] }) }, problem: { [slot]: [{ text: OLD, hl: false }] }, findings: [] }, past: [], future: [] }));
+    const cov = coverageOf(current(), getSpecialty('perio'), BUILTIN_TREE);
+    expect(cov.rows.map((r) => r.text)).toEqual(['Calculus: 16']);
   });
 });

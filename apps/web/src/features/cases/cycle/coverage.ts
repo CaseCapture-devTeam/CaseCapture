@@ -81,7 +81,7 @@ export function coverageOf(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, 
   const toothTexts: string[] = [];
   for (const it of items) {
     if (!isToothItem(it)) continue;
-    toothTexts.push(it.text);
+    toothTexts.push(it.text, ...(it.legacy ?? []));
     // the chip this record wrote earlier may still carry older words ("Bruxism: 32 teeth" before "Bruxism: full mouth"): it is the same problem, not another one
     const written = memory[it.id]?.problem?.text;
     if (written) toothTexts.push(written);

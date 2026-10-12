@@ -8,6 +8,7 @@ The two tooth charts of a case (the one that records what is in the mouth today,
 - A level of indentation is one level of sub-option. Pick the main option, then a kind, then (sometimes) a more exact kind. Several sub-options of one main option can be ticked on the same tooth (caries on the mesial AND the distal surface), but a tooth never holds an option together with its own main option or its own sub-option: choosing "Just Extraction" clears the kinds below it, and choosing a kind clears the bare main option.
 - "like its main option" (or "like the option above") means the sub-option is drawn exactly like it, so pictures of older cases do not change. A dentist can give an option of their own a different mark later.
 - "in a path" is the short name used inside a line such as "Extraction · surgical · with cyst" (the summary table, the chart legend and the plan chips); it is shown only where it is more than the full name written in small letters.
+- "on its own" is how a finding is named where it stands alone (the problem list, the key findings, the Records summary), when the path would read oddly ("Calculus" instead of "Pocket · calculus"). An option without it reads as its path.
 - Caries-risk (DMFT) count: "M" means a tooth lost to decay. "Missing" and "Missing · extracted" count as M; "Congenitally missing" and "Not erupted yet" are not counted at all (not as M, D or F).
 - The 13 findings and the 21 planned items at the top level are the ones that have always been in the app: their codes, names and marks are unchanged.
 
@@ -26,11 +27,11 @@ To rebuild this file after the tree changes: `node --import tsx scripts/toothOpt
 ## Findings (what is in the mouth today)
 
 - `missing` · Missing · <span dir="rtl">مفقود</span> · mark: missing, grey
-  - `missing.congenital` · Congenitally missing · <span dir="rtl">مفقود خلقياً</span> · mark: like its main option
+  - `missing.congenital` · Congenitally missing · <span dir="rtl">مفقود خلقياً</span> · mark: like its main option · on its own: Congenitally missing / <span dir="rtl">مفقود خلقياً</span>
   - `missing.extracted` · Extracted · <span dir="rtl">مخلوع</span> · mark: like its main option
-  - `missing.unerupted` · Not erupted yet · <span dir="rtl">لم يبزغ بعد</span> · mark: like its main option
-  - `missing.denture` · Replaced by a removable denture · <span dir="rtl">معوّض بطقم متحرك</span> · mark: like its main option · in a path: denture / <span dir="rtl">معوّض بطقم متحرك</span>
-  - `missing.spaceClosed` · Space closed · <span dir="rtl">المسافة مغلقة</span> · mark: like its main option
+  - `missing.unerupted` · Not erupted yet · <span dir="rtl">لم يبزغ بعد</span> · mark: like its main option · on its own: Not erupted yet / <span dir="rtl">لم يبزغ بعد</span>
+  - `missing.denture` · Replaced by a removable denture · <span dir="rtl">معوّض بطقم متحرك</span> · mark: like its main option · in a path: denture / <span dir="rtl">معوّض بطقم متحرك</span> · on its own: Missing, has a denture / <span dir="rtl">مفقود ومعوّض بطقم</span>
+  - `missing.spaceClosed` · Space closed · <span dir="rtl">المسافة مغلقة</span> · mark: like its main option · on its own: Missing, space closed / <span dir="rtl">مفقود والمسافة مغلقة</span>
 - `caries` · Caries · <span dir="rtl">تسوس</span> · mark: caries, red
   - `caries.initial` · Initial (enamel) · <span dir="rtl">مبدئي (في المينا)</span> · mark: like its main option · in a path: initial / <span dir="rtl">مبدئي</span>
   - `caries.dentine` · Into dentine · <span dir="rtl">وصل إلى العاج</span> · mark: like its main option
@@ -38,26 +39,26 @@ To rebuild this file after the tree changes: `node --import tsx scripts/toothOpt
   - `caries.root` · Root caries · <span dir="rtl">تسوس جذري</span> · mark: like its main option
   - `caries.secondary` · Secondary (around a filling) · <span dir="rtl">تسوس ثانوي (حول حشوة)</span> · mark: like its main option · in a path: secondary / <span dir="rtl">تسوس ثانوي</span>
   - `caries.surface` · By surface · <span dir="rtl">حسب السطح</span> · mark: like its main option
-    - `caries.surface.occlusal` · Occlusal (O) · <span dir="rtl">إطباقي (O)</span> · mark: like the option above · in a path: occlusal / <span dir="rtl">إطباقي</span>
-    - `caries.surface.mesial` · Mesial (M) · <span dir="rtl">أنسي (M)</span> · mark: like the option above · in a path: mesial / <span dir="rtl">أنسي</span>
-    - `caries.surface.distal` · Distal (D) · <span dir="rtl">وحشي (D)</span> · mark: like the option above · in a path: distal / <span dir="rtl">وحشي</span>
-    - `caries.surface.buccal` · Buccal (B) · <span dir="rtl">دهليزي (B)</span> · mark: like the option above · in a path: buccal / <span dir="rtl">دهليزي</span>
-    - `caries.surface.lingual` · Lingual / palatal (L) · <span dir="rtl">لساني / حنكي (L)</span> · mark: like the option above · in a path: lingual / palatal / <span dir="rtl">لساني / حنكي</span>
-    - `caries.surface.cervical` · Cervical (V) · <span dir="rtl">عنقي (V)</span> · mark: like the option above · in a path: cervical / <span dir="rtl">عنقي</span>
-    - `caries.surface.incisal` · Incisal (I) · <span dir="rtl">قاطعي (I)</span> · mark: like the option above · in a path: incisal / <span dir="rtl">قاطعي</span>
+    - `caries.surface.occlusal` · Occlusal (O) · <span dir="rtl">إطباقي (O)</span> · mark: like the option above · in a path: occlusal / <span dir="rtl">إطباقي</span> · on its own: Caries · occlusal / <span dir="rtl">تسوس · إطباقي</span>
+    - `caries.surface.mesial` · Mesial (M) · <span dir="rtl">أنسي (M)</span> · mark: like the option above · in a path: mesial / <span dir="rtl">أنسي</span> · on its own: Caries · mesial / <span dir="rtl">تسوس · أنسي</span>
+    - `caries.surface.distal` · Distal (D) · <span dir="rtl">وحشي (D)</span> · mark: like the option above · in a path: distal / <span dir="rtl">وحشي</span> · on its own: Caries · distal / <span dir="rtl">تسوس · وحشي</span>
+    - `caries.surface.buccal` · Buccal (B) · <span dir="rtl">دهليزي (B)</span> · mark: like the option above · in a path: buccal / <span dir="rtl">دهليزي</span> · on its own: Caries · buccal / <span dir="rtl">تسوس · دهليزي</span>
+    - `caries.surface.lingual` · Lingual / palatal (L) · <span dir="rtl">لساني / حنكي (L)</span> · mark: like the option above · in a path: lingual / palatal / <span dir="rtl">لساني / حنكي</span> · on its own: Caries · lingual / palatal / <span dir="rtl">تسوس · لساني / حنكي</span>
+    - `caries.surface.cervical` · Cervical (V) · <span dir="rtl">عنقي (V)</span> · mark: like the option above · in a path: cervical / <span dir="rtl">عنقي</span> · on its own: Caries · cervical / <span dir="rtl">تسوس · عنقي</span>
+    - `caries.surface.incisal` · Incisal (I) · <span dir="rtl">قاطعي (I)</span> · mark: like the option above · in a path: incisal / <span dir="rtl">قاطعي</span> · on its own: Caries · incisal / <span dir="rtl">تسوس · قاطعي</span>
   - `caries.arrested` · Arrested · <span dir="rtl">متوقف</span> · mark: like its main option
   - `caries.rampant` · Rampant · <span dir="rtl">منتشر</span> · mark: like its main option
 - `restoration` · Restoration / filling · <span dir="rtl">حشوة / ترميم</span> · mark: restoration, cyan · in a path: Restoration / <span dir="rtl">حشوة</span>
-  - `restoration.amalgam` · Amalgam · <span dir="rtl">ملغم</span> · mark: like its main option
-  - `restoration.composite` · Composite · <span dir="rtl">كومبوزيت (بلون السن)</span> · mark: like its main option · in a path: composite / <span dir="rtl">كومبوزيت</span>
-  - `restoration.gic` · GIC (glass ionomer) · <span dir="rtl">زجاجي أيونومر</span> · mark: like its main option · in a path: GIC / <span dir="rtl">زجاجي أيونومر</span>
-  - `restoration.temporary` · Temporary · <span dir="rtl">مؤقتة</span> · mark: like its main option
-  - `restoration.defective` · Defective / leaking · <span dir="rtl">معيبة / متسربة</span> · mark: like its main option
+  - `restoration.amalgam` · Amalgam · <span dir="rtl">ملغم</span> · mark: like its main option · on its own: Amalgam filling / <span dir="rtl">حشوة ملغم</span>
+  - `restoration.composite` · Composite · <span dir="rtl">كومبوزيت (بلون السن)</span> · mark: like its main option · in a path: composite / <span dir="rtl">كومبوزيت</span> · on its own: Composite filling / <span dir="rtl">حشوة كومبوزيت</span>
+  - `restoration.gic` · GIC (glass ionomer) · <span dir="rtl">زجاجي أيونومر</span> · mark: like its main option · in a path: GIC / <span dir="rtl">زجاجي أيونومر</span> · on its own: GIC filling / <span dir="rtl">حشوة زجاجي أيونومر</span>
+  - `restoration.temporary` · Temporary · <span dir="rtl">مؤقتة</span> · mark: like its main option · on its own: Temporary filling / <span dir="rtl">حشوة مؤقتة</span>
+  - `restoration.defective` · Defective / leaking · <span dir="rtl">معيبة / متسربة</span> · mark: like its main option · on its own: Defective filling / <span dir="rtl">حشوة معيبة</span>
   - `restoration.inlayOnlay` · Inlay / onlay · <span dir="rtl">إنلاي / أونلاي</span> · mark: like its main option
-  - `restoration.lost` · Lost / fractured · <span dir="rtl">مفقودة / مكسورة</span> · mark: like its main option
-  - `restoration.overhang` · Overhanging margin · <span dir="rtl">حافة زائدة</span> · mark: like its main option
-  - `restoration.sealant` · Fissure sealant · <span dir="rtl">سادّ شقوق</span> · mark: like its main option
-  - `restoration.ceramic` · Ceramic · <span dir="rtl">خزفية</span> · mark: like its main option
+  - `restoration.lost` · Lost / fractured · <span dir="rtl">مفقودة / مكسورة</span> · mark: like its main option · on its own: Lost / fractured filling / <span dir="rtl">حشوة مفقودة / مكسورة</span>
+  - `restoration.overhang` · Overhanging margin · <span dir="rtl">حافة زائدة</span> · mark: like its main option · on its own: Overhanging filling / <span dir="rtl">حشوة بحافة زائدة</span>
+  - `restoration.sealant` · Fissure sealant · <span dir="rtl">سادّ شقوق</span> · mark: like its main option · on its own: Fissure sealant / <span dir="rtl">سادّ شقوق</span>
+  - `restoration.ceramic` · Ceramic · <span dir="rtl">خزفية</span> · mark: like its main option · on its own: Ceramic restoration / <span dir="rtl">ترميم خزفي</span>
 - `rct` · Root canal treated · <span dir="rtl">معالج لبياً (علاج جذور)</span> · mark: rct, violet · in a path: Root canal / <span dir="rtl">علاج جذور</span>
   - `rct.adequate` · Adequate filling · <span dir="rtl">حشو جذور مناسب</span> · mark: like its main option
   - `rct.inadequate` · Inadequate filling · <span dir="rtl">حشو جذور غير مناسب</span> · mark: like its main option
@@ -66,7 +67,7 @@ To rebuild this file after the tree changes: `node --import tsx scripts/toothOpt
   - `rct.missedCanal` · Missed canal · <span dir="rtl">قناة غير معالجة</span> · mark: like its main option
   - `rct.separated` · Separated instrument · <span dir="rtl">أداة مكسورة</span> · mark: like its main option
   - `rct.perforation` · Perforation · <span dir="rtl">انثقاب</span> · mark: like its main option
-  - `rct.pulpotomy` · Pulpotomy (primary tooth) · <span dir="rtl">بتر لب (سن لبني)</span> · mark: like its main option · in a path: pulpotomy / <span dir="rtl">بتر لب</span>
+  - `rct.pulpotomy` · Pulpotomy (primary tooth) · <span dir="rtl">بتر لب (سن لبني)</span> · mark: like its main option · in a path: pulpotomy / <span dir="rtl">بتر لب</span> · on its own: Pulpotomy / <span dir="rtl">بتر لب</span>
 - `crown` · Crown · <span dir="rtl">تاج</span> · mark: crown, amber
   - `crown.pfm` · PFM (porcelain on metal) · <span dir="rtl">خزف على معدن</span> · mark: like its main option · in a path: PFM / <span dir="rtl">خزف على معدن</span>
   - `crown.zirconia` · Zirconia · <span dir="rtl">زركون</span> · mark: like its main option
@@ -75,7 +76,7 @@ To rebuild this file after the tree changes: `node --import tsx scripts/toothOpt
   - `crown.defective` · Defective / open margin · <span dir="rtl">معيب / حافة مفتوحة</span> · mark: like its main option
   - `crown.veneer` · Veneer · <span dir="rtl">قشرة (فينير)</span> · mark: like its main option · in a path: veneer / <span dir="rtl">قشرة</span>
   - `crown.emax` · IPS e.max (glass ceramic) · <span dir="rtl">إي ماكس (خزف زجاجي)</span> · mark: like its main option · in a path: IPS e.max / <span dir="rtl">إي ماكس</span>
-  - `crown.ssc` · Stainless steel · <span dir="rtl">فولاذي</span> · mark: like its main option
+  - `crown.ssc` · Stainless steel · <span dir="rtl">فولاذي</span> · mark: like its main option · on its own: Stainless steel crown / <span dir="rtl">تاج فولاذي</span>
   - `crown.implantSupported` · On an implant · <span dir="rtl">على زرعة</span> · mark: like its main option
 - `abutment` · Bridge abutment · <span dir="rtl">دعامة جسر</span> · mark: abutment, amber
   - `abutment.conventional` · Conventional · <span dir="rtl">تقليدي</span> · mark: like its main option
@@ -90,58 +91,58 @@ To rebuild this file after the tree changes: `node --import tsx scripts/toothOpt
 - `implant` · Implant · <span dir="rtl">زرعة</span> · mark: implant, slate
   - `implant.restored` · With a crown · <span dir="rtl">مع تاج</span> · mark: like its main option
   - `implant.notRestored` · Not restored yet · <span dir="rtl">بدون تاج بعد</span> · mark: like its main option
-  - `implant.periImplantitis` · Peri-implantitis · <span dir="rtl">التهاب حول الزرعة</span> · mark: like its main option
+  - `implant.periImplantitis` · Peri-implantitis · <span dir="rtl">التهاب حول الزرعة</span> · mark: like its main option · on its own: Peri-implantitis / <span dir="rtl">التهاب حول الزرعة</span>
   - `implant.failing` · Failing / loose · <span dir="rtl">فاشلة / متحركة</span> · mark: like its main option
-  - `implant.mucositis` · Peri-implant mucositis · <span dir="rtl">التهاب الغشاء حول الزرعة</span> · mark: like its main option
+  - `implant.mucositis` · Peri-implant mucositis · <span dir="rtl">التهاب الغشاء حول الزرعة</span> · mark: like its main option · on its own: Peri-implant mucositis / <span dir="rtl">التهاب الغشاء حول الزرعة</span>
 - `impacted` · Impacted · <span dir="rtl">مطمور</span> · mark: impacted, green
   - `impacted.partial` · Partially erupted · <span dir="rtl">بازغ جزئياً</span> · mark: like its main option
-  - `impacted.full` · Fully impacted · <span dir="rtl">مطمور بالكامل</span> · mark: like its main option
+  - `impacted.full` · Fully impacted · <span dir="rtl">مطمور بالكامل</span> · mark: like its main option · on its own: Fully impacted / <span dir="rtl">مطمور بالكامل</span>
   - `impacted.horizontal` · Horizontal · <span dir="rtl">أفقي</span> · mark: like its main option
   - `impacted.mesioAngular` · Mesio-angular · <span dir="rtl">مائل أنسياً</span> · mark: like its main option
   - `impacted.vertical` · Vertical · <span dir="rtl">عمودي</span> · mark: like its main option
   - `impacted.distoAngular` · Disto-angular · <span dir="rtl">مائل وحشياً</span> · mark: like its main option
-  - `impacted.pericoronitis` · With pericoronitis · <span dir="rtl">مع التهاب حول التاج</span> · mark: like its main option
+  - `impacted.pericoronitis` · With pericoronitis · <span dir="rtl">مع التهاب حول التاج</span> · mark: like its main option · on its own: Pericoronitis / <span dir="rtl">التهاب حول التاج</span>
 - `extraction` · Extraction planned · <span dir="rtl">خلع مخطط</span> · mark: extraction, coral · in a path: Extraction / <span dir="rtl">خلع</span>
   - `extraction.simple` · Simple · <span dir="rtl">بسيط</span> · mark: like its main option
   - `extraction.surgical` · Surgical · <span dir="rtl">جراحي</span> · mark: like its main option
     - `extraction.surgical.cyst` · With cyst · <span dir="rtl">مع كيسة</span> · mark: like the option above
     - `extraction.surgical.bone` · With bone removal · <span dir="rtl">مع إزالة عظم</span> · mark: like the option above
-  - `extraction.retainedRoot` · Retained root · <span dir="rtl">جذر متبقٍّ</span> · mark: like its main option
+  - `extraction.retainedRoot` · Retained root · <span dir="rtl">جذر متبقٍّ</span> · mark: like its main option · on its own: Retained root / <span dir="rtl">جذر متبقٍّ</span>
 - `mobile` · Mobile · <span dir="rtl">متحرك</span> · mark: mobile, sky
   - `mobile.grade1` · Grade 1 (slight) · <span dir="rtl">الدرجة الأولى (خفيفة)</span> · mark: like its main option · in a path: grade 1 / <span dir="rtl">الدرجة الأولى</span>
   - `mobile.grade2` · Grade 2 (moderate) · <span dir="rtl">الدرجة الثانية (متوسطة)</span> · mark: like its main option · in a path: grade 2 / <span dir="rtl">الدرجة الثانية</span>
   - `mobile.grade3` · Grade 3 (severe) · <span dir="rtl">الدرجة الثالثة (شديدة)</span> · mark: like its main option · in a path: grade 3 / <span dir="rtl">الدرجة الثالثة</span>
 - `fractured` · Fractured · <span dir="rtl">مكسور</span> · mark: fractured, ink
   - `fractured.enamel` · Enamel only · <span dir="rtl">في المينا فقط</span> · mark: like its main option
-  - `fractured.crown` · Crown fracture · <span dir="rtl">كسر في التاج</span> · mark: like its main option
-    - `fractured.crown.noPulp` · Without pulp exposure · <span dir="rtl">دون انكشاف اللب</span> · mark: like the option above
-    - `fractured.crown.pulp` · With pulp exposure · <span dir="rtl">مع انكشاف اللب</span> · mark: like the option above
-  - `fractured.root` · Root fracture · <span dir="rtl">كسر في الجذر</span> · mark: like its main option
-  - `fractured.cracked` · Cracked tooth · <span dir="rtl">سن مشروخ</span> · mark: like its main option
-  - `fractured.cusp` · Cusp fracture · <span dir="rtl">كسر حدبة</span> · mark: like its main option
-  - `fractured.verticalRoot` · Vertical root fracture · <span dir="rtl">كسر جذر عمودي</span> · mark: like its main option
+  - `fractured.crown` · Crown fracture · <span dir="rtl">كسر في التاج</span> · mark: like its main option · on its own: Crown fracture / <span dir="rtl">كسر في التاج</span>
+    - `fractured.crown.noPulp` · Without pulp exposure · <span dir="rtl">دون انكشاف اللب</span> · mark: like the option above · on its own: Crown fracture, pulp not exposed / <span dir="rtl">كسر في التاج دون انكشاف اللب</span>
+    - `fractured.crown.pulp` · With pulp exposure · <span dir="rtl">مع انكشاف اللب</span> · mark: like the option above · on its own: Crown fracture, pulp exposed / <span dir="rtl">كسر في التاج مع انكشاف اللب</span>
+  - `fractured.root` · Root fracture · <span dir="rtl">كسر في الجذر</span> · mark: like its main option · on its own: Root fracture / <span dir="rtl">كسر في الجذر</span>
+  - `fractured.cracked` · Cracked tooth · <span dir="rtl">سن مشروخ</span> · mark: like its main option · on its own: Cracked tooth / <span dir="rtl">سن مشروخ</span>
+  - `fractured.cusp` · Cusp fracture · <span dir="rtl">كسر حدبة</span> · mark: like its main option · on its own: Cusp fracture / <span dir="rtl">كسر حدبة</span>
+  - `fractured.verticalRoot` · Vertical root fracture · <span dir="rtl">كسر جذر عمودي</span> · mark: like its main option · on its own: Vertical root fracture / <span dir="rtl">كسر جذر عمودي</span>
 - `pulp` · Pulp / periapical disease · <span dir="rtl">مرض اللب أو ما حول الذروة</span> · mark: triangle, red · in a path: Pulp / <span dir="rtl">لب</span>
-  - `pulp.reversible` · Reversible pulpitis · <span dir="rtl">التهاب لب عكوس</span> · mark: like its main option
-  - `pulp.irreversible` · Irreversible pulpitis · <span dir="rtl">التهاب لب غير عكوس</span> · mark: like its main option
-  - `pulp.necrosis` · Pulp necrosis · <span dir="rtl">تموّت اللب</span> · mark: like its main option
-  - `pulp.apicalPeriodontitis` · Apical periodontitis · <span dir="rtl">التهاب حول الذروة</span> · mark: like its main option
-  - `pulp.acuteAbscess` · Acute abscess · <span dir="rtl">خراج حاد</span> · mark: like its main option
-  - `pulp.sinusTract` · Chronic abscess / sinus tract · <span dir="rtl">خراج مزمن / ناسور</span> · mark: like its main option · in a path: sinus tract / <span dir="rtl">خراج مزمن / ناسور</span>
-  - `pulp.internalResorption` · Internal resorption · <span dir="rtl">امتصاص داخلي</span> · mark: like its main option
-  - `pulp.externalResorption` · External resorption · <span dir="rtl">امتصاص خارجي</span> · mark: like its main option
-  - `pulp.openApex` · Open apex · <span dir="rtl">ذروة مفتوحة</span> · mark: like its main option
-  - `pulp.calcified` · Calcified canal · <span dir="rtl">قناة متكلسة</span> · mark: like its main option
+  - `pulp.reversible` · Reversible pulpitis · <span dir="rtl">التهاب لب عكوس</span> · mark: like its main option · on its own: Reversible pulpitis / <span dir="rtl">التهاب لب عكوس</span>
+  - `pulp.irreversible` · Irreversible pulpitis · <span dir="rtl">التهاب لب غير عكوس</span> · mark: like its main option · on its own: Irreversible pulpitis / <span dir="rtl">التهاب لب غير عكوس</span>
+  - `pulp.necrosis` · Pulp necrosis · <span dir="rtl">تموّت اللب</span> · mark: like its main option · on its own: Pulp necrosis / <span dir="rtl">تموّت اللب</span>
+  - `pulp.apicalPeriodontitis` · Apical periodontitis · <span dir="rtl">التهاب حول الذروة</span> · mark: like its main option · on its own: Apical periodontitis / <span dir="rtl">التهاب حول الذروة</span>
+  - `pulp.acuteAbscess` · Acute abscess · <span dir="rtl">خراج حاد</span> · mark: like its main option · on its own: Acute abscess / <span dir="rtl">خراج حاد</span>
+  - `pulp.sinusTract` · Chronic abscess / sinus tract · <span dir="rtl">خراج مزمن / ناسور</span> · mark: like its main option · in a path: sinus tract / <span dir="rtl">خراج مزمن / ناسور</span> · on its own: Chronic abscess / <span dir="rtl">خراج مزمن</span>
+  - `pulp.internalResorption` · Internal resorption · <span dir="rtl">امتصاص داخلي</span> · mark: like its main option · on its own: Internal resorption / <span dir="rtl">امتصاص داخلي</span>
+  - `pulp.externalResorption` · External resorption · <span dir="rtl">امتصاص خارجي</span> · mark: like its main option · on its own: External resorption / <span dir="rtl">امتصاص خارجي</span>
+  - `pulp.openApex` · Open apex · <span dir="rtl">ذروة مفتوحة</span> · mark: like its main option · on its own: Open apex / <span dir="rtl">ذروة مفتوحة</span>
+  - `pulp.calcified` · Calcified canal · <span dir="rtl">قناة متكلسة</span> · mark: like its main option · on its own: Calcified canal / <span dir="rtl">قناة متكلسة</span>
 - `periodontal` · Pocket / bone loss · <span dir="rtl">جيب لثوي أو فقد عظمي</span> · mark: hatch, sky · in a path: Pocket / <span dir="rtl">جيب لثوي</span>
-  - `periodontal.pocket45` · Pocket 4–5 mm · <span dir="rtl">جيب 4–5 مم</span> · mark: like its main option
-  - `periodontal.pocket6` · Pocket 6 mm or more · <span dir="rtl">جيب 6 مم أو أكثر</span> · mark: like its main option
-  - `periodontal.horizontal` · Horizontal bone loss · <span dir="rtl">فقد عظمي أفقي</span> · mark: like its main option
-  - `periodontal.vertical` · Vertical bone defect · <span dir="rtl">عيب عظمي عمودي</span> · mark: like its main option
-  - `periodontal.furcation` · Furcation involvement · <span dir="rtl">إصابة مفترق الجذور</span> · mark: like its main option
-    - `periodontal.furcation.grade1` · Grade 1 · <span dir="rtl">الدرجة الأولى</span> · mark: like the option above
-    - `periodontal.furcation.grade2` · Grade 2 · <span dir="rtl">الدرجة الثانية</span> · mark: like the option above
-    - `periodontal.furcation.grade3` · Grade 3 · <span dir="rtl">الدرجة الثالثة</span> · mark: like the option above
-  - `periodontal.abscess` · Periodontal abscess · <span dir="rtl">خراج لثوي</span> · mark: like its main option
-  - `periodontal.calculus` · Calculus · <span dir="rtl">جير</span> · mark: like its main option
+  - `periodontal.pocket45` · Pocket 4–5 mm · <span dir="rtl">جيب 4–5 مم</span> · mark: like its main option · on its own: Pocket 4–5 mm / <span dir="rtl">جيب 4–5 مم</span>
+  - `periodontal.pocket6` · Pocket 6 mm or more · <span dir="rtl">جيب 6 مم أو أكثر</span> · mark: like its main option · on its own: Pocket 6 mm or more / <span dir="rtl">جيب 6 مم أو أكثر</span>
+  - `periodontal.horizontal` · Horizontal bone loss · <span dir="rtl">فقد عظمي أفقي</span> · mark: like its main option · on its own: Horizontal bone loss / <span dir="rtl">فقد عظمي أفقي</span>
+  - `periodontal.vertical` · Vertical bone defect · <span dir="rtl">عيب عظمي عمودي</span> · mark: like its main option · on its own: Vertical bone defect / <span dir="rtl">عيب عظمي عمودي</span>
+  - `periodontal.furcation` · Furcation involvement · <span dir="rtl">إصابة مفترق الجذور</span> · mark: like its main option · on its own: Furcation involvement / <span dir="rtl">إصابة مفترق الجذور</span>
+    - `periodontal.furcation.grade1` · Grade 1 · <span dir="rtl">الدرجة الأولى</span> · mark: like the option above · on its own: Furcation · grade 1 / <span dir="rtl">مفترق الجذور · الدرجة الأولى</span>
+    - `periodontal.furcation.grade2` · Grade 2 · <span dir="rtl">الدرجة الثانية</span> · mark: like the option above · on its own: Furcation · grade 2 / <span dir="rtl">مفترق الجذور · الدرجة الثانية</span>
+    - `periodontal.furcation.grade3` · Grade 3 · <span dir="rtl">الدرجة الثالثة</span> · mark: like the option above · on its own: Furcation · grade 3 / <span dir="rtl">مفترق الجذور · الدرجة الثالثة</span>
+  - `periodontal.abscess` · Periodontal abscess · <span dir="rtl">خراج لثوي</span> · mark: like its main option · on its own: Gum abscess / <span dir="rtl">خراج لثوي</span>
+  - `periodontal.calculus` · Calculus · <span dir="rtl">جير</span> · mark: like its main option · on its own: Calculus / <span dir="rtl">جير</span>
 - `recession` · Gum recession · <span dir="rtl">انحسار اللثة</span> · mark: bar, coral · in a path: Recession / <span dir="rtl">انحسار</span>
   - `recession.class1` · Class 1 (mild) · <span dir="rtl">الصنف الأول (خفيف)</span> · mark: like its main option · in a path: class 1 / <span dir="rtl">الصنف الأول</span>
   - `recession.class2` · Class 2 (moderate) · <span dir="rtl">الصنف الثاني (متوسط)</span> · mark: like its main option · in a path: class 2 / <span dir="rtl">الصنف الثاني</span>
@@ -152,30 +153,30 @@ To rebuild this file after the tree changes: `node --import tsx scripts/toothOpt
   - `wear.erosion` · Erosion (acid) · <span dir="rtl">تآكل حمضي</span> · mark: like its main option · in a path: erosion / <span dir="rtl">تآكل حمضي</span>
   - `wear.abfraction` · Abfraction (neck lesion) · <span dir="rtl">آفة عنقية</span> · mark: like its main option · in a path: abfraction / <span dir="rtl">آفة عنقية</span>
 - `discoloured` · Discoloured · <span dir="rtl">متغيّر اللون</span> · mark: star, slate · in a path: Discoloured / <span dir="rtl">تلوّن</span>
-  - `discoloured.stain` · Surface stain · <span dir="rtl">تصبغ سطحي</span> · mark: like its main option
-  - `discoloured.fluorosis` · Fluorosis · <span dir="rtl">تفلور</span> · mark: like its main option
-  - `discoloured.tetracycline` · Tetracycline · <span dir="rtl">تتراسيكلين</span> · mark: like its main option
-  - `discoloured.nonVital` · Dark non-vital tooth · <span dir="rtl">سن داكن غير حي</span> · mark: like its main option
-  - `discoloured.whiteSpot` · White spot · <span dir="rtl">بقعة بيضاء</span> · mark: like its main option
+  - `discoloured.stain` · Surface stain · <span dir="rtl">تصبغ سطحي</span> · mark: like its main option · on its own: Stains / <span dir="rtl">تصبغات</span>
+  - `discoloured.fluorosis` · Fluorosis · <span dir="rtl">تفلور</span> · mark: like its main option · on its own: Fluorosis / <span dir="rtl">تفلور</span>
+  - `discoloured.tetracycline` · Tetracycline · <span dir="rtl">تتراسيكلين</span> · mark: like its main option · on its own: Tetracycline stain / <span dir="rtl">تصبغ التتراسيكلين</span>
+  - `discoloured.nonVital` · Dark non-vital tooth · <span dir="rtl">سن داكن غير حي</span> · mark: like its main option · on its own: Dark tooth / <span dir="rtl">سن داكن</span>
+  - `discoloured.whiteSpot` · White spot · <span dir="rtl">بقعة بيضاء</span> · mark: like its main option · on its own: White spot / <span dir="rtl">بقعة بيضاء</span>
 - `enamelDefect` · Enamel defect · <span dir="rtl">عيب في المينا</span> · mark: letters “ED”, violet · in a path: Enamel defect / <span dir="rtl">عيب مينا</span>
-  - `enamelDefect.hypoplasia` · Hypoplasia · <span dir="rtl">نقص تنسّج</span> · mark: like its main option
-  - `enamelDefect.mih` · MIH (molar-incisor hypomineralisation) · <span dir="rtl">نقص تمعدن الأرحاء والقواطع (MIH)</span> · mark: like its main option · in a path: MIH / <span dir="rtl">نقص التمعدن</span>
-  - `enamelDefect.amelogenesis` · Amelogenesis imperfecta · <span dir="rtl">تكوّن المينا الناقص</span> · mark: like its main option
+  - `enamelDefect.hypoplasia` · Hypoplasia · <span dir="rtl">نقص تنسّج</span> · mark: like its main option · on its own: Enamel hypoplasia / <span dir="rtl">نقص تنسّج المينا</span>
+  - `enamelDefect.mih` · MIH (molar-incisor hypomineralisation) · <span dir="rtl">نقص تمعدن الأرحاء والقواطع (MIH)</span> · mark: like its main option · in a path: MIH / <span dir="rtl">نقص التمعدن</span> · on its own: MIH / <span dir="rtl">نقص التمعدن (MIH)</span>
+  - `enamelDefect.amelogenesis` · Amelogenesis imperfecta · <span dir="rtl">تكوّن المينا الناقص</span> · mark: like its main option · on its own: Amelogenesis imperfecta / <span dir="rtl">تكوّن المينا الناقص</span>
 - `malposition` · Malposition · <span dir="rtl">سوء وضع السن</span> · mark: letters “MP”, green · in a path: Malposition / <span dir="rtl">سوء وضع</span>
-  - `malposition.rotated` · Rotated · <span dir="rtl">ملتف</span> · mark: like its main option
-  - `malposition.tipped` · Tipped · <span dir="rtl">مائل</span> · mark: like its main option
-  - `malposition.drifted` · Drifted · <span dir="rtl">منزاح</span> · mark: like its main option
-  - `malposition.overErupted` · Over-erupted · <span dir="rtl">بازغ زائد</span> · mark: like its main option
-  - `malposition.infraOccluded` · Infra-occluded / ankylosed · <span dir="rtl">منخفض الإطباق / ملتصق</span> · mark: like its main option · in a path: infra-occluded / <span dir="rtl">منخفض الإطباق / ملتصق</span>
-  - `malposition.ectopic` · Ectopic · <span dir="rtl">خارج مكانه</span> · mark: like its main option
-  - `malposition.crossbite` · In crossbite · <span dir="rtl">في عضة معكوسة</span> · mark: like its main option
-  - `malposition.crowded` · Crowded · <span dir="rtl">مزدحم</span> · mark: like its main option
-  - `malposition.diastema` · Diastema / spacing · <span dir="rtl">فراغ بين الأسنان</span> · mark: like its main option
+  - `malposition.rotated` · Rotated · <span dir="rtl">ملتف</span> · mark: like its main option · on its own: Rotated tooth / <span dir="rtl">سن ملتف</span>
+  - `malposition.tipped` · Tipped · <span dir="rtl">مائل</span> · mark: like its main option · on its own: Tipped tooth / <span dir="rtl">سن مائل</span>
+  - `malposition.drifted` · Drifted · <span dir="rtl">منزاح</span> · mark: like its main option · on its own: Drifted tooth / <span dir="rtl">سن منزاح</span>
+  - `malposition.overErupted` · Over-erupted · <span dir="rtl">بازغ زائد</span> · mark: like its main option · on its own: Over-erupted tooth / <span dir="rtl">سن بازغ زائد</span>
+  - `malposition.infraOccluded` · Infra-occluded / ankylosed · <span dir="rtl">منخفض الإطباق / ملتصق</span> · mark: like its main option · in a path: infra-occluded / <span dir="rtl">منخفض الإطباق / ملتصق</span> · on its own: Infra-occluded tooth / <span dir="rtl">سن منخفض الإطباق</span>
+  - `malposition.ectopic` · Ectopic · <span dir="rtl">خارج مكانه</span> · mark: like its main option · on its own: Ectopic tooth / <span dir="rtl">سن خارج مكانه</span>
+  - `malposition.crossbite` · In crossbite · <span dir="rtl">في عضة معكوسة</span> · mark: like its main option · on its own: Crossbite / <span dir="rtl">عضة معكوسة</span>
+  - `malposition.crowded` · Crowded · <span dir="rtl">مزدحم</span> · mark: like its main option · on its own: Crowding / <span dir="rtl">ازدحام</span>
+  - `malposition.diastema` · Diastema / spacing · <span dir="rtl">فراغ بين الأسنان</span> · mark: like its main option · on its own: Diastema / <span dir="rtl">فراغ بين الأسنان</span>
 - `developmental` · Developmental anomaly · <span dir="rtl">شذوذ نمائي</span> · mark: letters “DV”, steel · in a path: Developmental / <span dir="rtl">نمائي</span>
-  - `developmental.retainedPrimary` · Retained primary tooth · <span dir="rtl">سن لبني متبقٍّ</span> · mark: like its main option
-  - `developmental.supernumerary` · Supernumerary · <span dir="rtl">سن زائد</span> · mark: like its main option
-  - `developmental.pegShaped` · Peg-shaped / small · <span dir="rtl">وتدي / صغير</span> · mark: like its main option
-  - `developmental.fused` · Fused / geminated · <span dir="rtl">ملتحم / توأمي</span> · mark: like its main option
+  - `developmental.retainedPrimary` · Retained primary tooth · <span dir="rtl">سن لبني متبقٍّ</span> · mark: like its main option · on its own: Retained primary tooth / <span dir="rtl">سن لبني متبقٍّ</span>
+  - `developmental.supernumerary` · Supernumerary · <span dir="rtl">سن زائد</span> · mark: like its main option · on its own: Extra tooth / <span dir="rtl">سن زائد</span>
+  - `developmental.pegShaped` · Peg-shaped / small · <span dir="rtl">وتدي / صغير</span> · mark: like its main option · on its own: Peg-shaped tooth / <span dir="rtl">سن وتدي</span>
+  - `developmental.fused` · Fused / geminated · <span dir="rtl">ملتحم / توأمي</span> · mark: like its main option · on its own: Fused teeth / <span dir="rtl">أسنان ملتحمة</span>
 - `trauma` · Trauma · <span dir="rtl">رضّ (إصابة)</span> · mark: letters “TR”, ink · in a path: Trauma / <span dir="rtl">رضّ</span>
   - `trauma.concussion` · Concussion · <span dir="rtl">ارتجاج</span> · mark: like its main option
   - `trauma.subluxation` · Subluxation · <span dir="rtl">تقلقل</span> · mark: like its main option

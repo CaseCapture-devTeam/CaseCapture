@@ -30,7 +30,7 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, ChevronLeft, ChevronRight, LayoutGrid, Pencil, Plus, Search, Sparkles, Star, UserRound } from 'lucide-react';
-import { ancestorsOf, pathLabel, rootOf, segmentLabel, type ToothOption, type ToothOptionLabels, type ToothOptionSide } from '@casecapture/shared';
+import { ancestorsOf, pathLabel, plainOptionLabel, rootOf, segmentLabel, type ToothOption, type ToothOptionLabels, type ToothOptionSide } from '@casecapture/shared';
 import { Button, Input, cx } from '@/ui/primitives';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import type { Lang } from '../schema';
@@ -160,6 +160,8 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
   };
 
   const name = (id: string) => segmentLabel(nodes, labels, id, lang);
+  /** An option's name where it stands alone (a chip): how a dentist says a finding ("Calculus", "Stains"); a planned item keeps its path, as its plan line is written. */
+  const say = (id: string) => (side === 'findings' ? plainOptionLabel(nodes, labels, id, lang) : pathLabel(nodes, labels, id, lang));
   const labelOf = (id: string) => index.get(id)?.label[lang] || index.get(id)?.label.en || name(id);
   const holds = (id: string) => held.includes(id);
   const branchHeld = (id: string) => held.some((h) => h === id || h.startsWith(`${id}.`));
@@ -258,8 +260,8 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
   }, [index]);
 
   // ---------------------------------------------------------------- search
-  const searchIndex = useMemo(() => buildSearchIndex(nodes, labels, (n) => !n.retired || held.some((h) => h === n.id || h.startsWith(`${n.id}.`))), [nodes, labels, held]);
-  const results = useMemo(() => searchOptions(searchIndex, query, RESULT_MAX), [searchIndex, query]);
+  const searchIndex = useMemo(() => buildSearchIndex(nodes, labels, (n) => !n.retired || held.some((h) => h === n.id || h.startsWith(`${n.id}.`)), { plain: side === 'findings', side }), [nodes, labels, held, side]);
+  const results = useMemo(() => searchOptions(searchIndex, query, RESULT_MAX, side), [searchIndex, query, side]);
   useEffect(() => setActive(0), [query]);
 
   const chipProps = (id: string) => ({ 'data-option': id, ...(dataAttr ? { [dataAttr]: id } : {}) });
@@ -395,7 +397,7 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
       <button key={id} type="button" aria-pressed={on} disabled={disabled} {...chipProps(id)} onClick={() => tapQuick(id)} className={optionButton(on, disabled)}>
         {swatch(id)}
         <span className="min-w-0 flex-1 leading-tight">
-          {o.text ?? pathLabel(nodes, labels, id, lang)}
+          {o.text ?? say(id)}
           {o.sub && <span className="line-clamp-2 block text-[11.5px] font-medium text-ink-3">{o.sub}</span>}
         </span>
         {on && <Check className="size-4 shrink-0" aria-hidden />}
@@ -510,7 +512,8 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
               >
                 {swatch(r.id)}
                 <span className="min-w-0 flex-1 leading-tight">
-                  {r.path[lang] || r.path.en}
+                  {r.plain[lang] || r.plain.en}
+                  {(r.path[lang] || r.path.en) !== (r.plain[lang] || r.plain.en) && <span className="block text-[11.5px] font-medium text-ink-3">{r.path[lang] || r.path.en}</span>}
                   {groupName(groupOfRoot(side, rootOf(r.id))).trim() !== labelOf(rootOf(r.id)).trim() && (
                     <span className="block text-[11.5px] font-medium text-ink-3">{groupName(groupOfRoot(side, rootOf(r.id)))}</span>
                   )}
@@ -799,7 +802,7 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
       {heading(<Check className="size-4 text-accent-text" aria-hidden />, t(teethCount > 1 ? 'toothOptions.onThese' : 'toothOptions.onThis'))}
       <div className={cx('grid gap-1.5', columns)}>
         {heldNow.map((id) => {
-          const text = pathLabel(nodes, labels, id, lang);
+          const text = say(id);
           const orphan = !index.has(id);
           return withNote(
             id,

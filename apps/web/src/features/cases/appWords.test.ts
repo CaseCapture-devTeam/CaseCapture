@@ -170,6 +170,18 @@ describe('the dictionary: what the app wrote from the findings chart', () => {
     expect(arabic(en).findings.map((f) => f.text)).toEqual(ar.findings.map((f) => f.text));
   });
 
+  it('reads the plain names ("Calculus: 16") and the older path wording ("Pocket · calculus: 16") in the other language, each as the app wrote it', () => {
+    const ar = caseWith('ar', { '16': ['periodontal.calculus'] });
+    const en = caseWith('en', { '16': ['periodontal.calculus'] });
+    expect(en.findings.map((f) => f.text)).toEqual(['Calculus: 16']);
+    expect(arabic(en).findings.map((f) => f.text)).toEqual(ar.findings.map((f) => f.text));
+    expect(english(ar).findings.map((f) => f.text)).toEqual(['Calculus: 16']);
+    // a case saved before the plain names: its chips say the path, and still read in Arabic (nothing is lost or doubled)
+    const older = { ...en, findings: [{ text: 'Pocket · calculus: 16', flag: false }], problem: { '0': [tag('Pocket · calculus: 16')] } };
+    expect(arabic(older).findings.map((f) => f.text)).toEqual(['جيب لثوي · جير: 16']);
+    expect(arabic(older).problem['0']!.map((t) => t.text)).toEqual(['جيب لثوي · جير: 16']);
+  });
+
   it('keeps a finding the dentist typed, and a finding the dentist reworded', () => {
     const ar = caseWith('ar', { '16': ['caries.deep'] });
     ar.findings = [...ar.findings, { text: 'Pain on biting', flag: true }, { text: 'تسوس عميق في الستة العلوي', flag: false }];

@@ -426,11 +426,11 @@ describe('each problem waits for its own treatment', () => {
   it('a treatment chosen from the calculus row is its treatment only: the stain row stays open, offers it, and the page counts 1 of 2', async () => {
     twoProblems();
     await mount(<PlanChapter />);
-    await click(planIt('calculus'));
+    await click(planIt('Calculus'));
     await click($('[data-plan-item="scaling"]'));
     expect(plan()._for).toEqual({ 'periodontal.calculus': ['scaling'] });
-    expect(rowOf('calculus').getAttribute('data-status')).toBe('planned');
-    const stain = rowOf('stain');
+    expect(rowOf('Calculus').getAttribute('data-status')).toBe('planned');
+    const stain = rowOf('Stains');
     expect(stain.getAttribute('data-status')).toBe('none');
     expect(stain.querySelector('[data-plan-it]')).not.toBeNull();
     expect(stain.querySelector('[data-treatments]')).toBeNull();
@@ -441,26 +441,26 @@ describe('each problem waits for its own treatment', () => {
   it('"also treats this" plans the stain with Scaling too, in one undoable step', async () => {
     twoProblems();
     await mount(<PlanChapter />);
-    await click(planIt('calculus'));
+    await click(planIt('Calculus'));
     await click($('[data-plan-item="scaling"]'));
     await click(done());
     const before = useEditor.getState().past.length;
-    await click(rowOf('stain').querySelector('[data-also-treats="scaling"]'));
+    await click(rowOf('Stains').querySelector('[data-also-treats="scaling"]'));
     expect(useEditor.getState().past.length).toBe(before + 1);
     expect(plan()._for).toEqual({ 'periodontal.calculus': ['scaling'], 'discoloured.stain': ['scaling'] });
-    expect(rowOf('stain').getAttribute('data-status')).toBe('planned');
-    expect(rowOf('stain').querySelector('[data-treatments]')!.textContent).toContain('Scaling');
-    expect(rowOf('stain').querySelector('[data-also-treats]')).toBeNull();
+    expect(rowOf('Stains').getAttribute('data-status')).toBe('planned');
+    expect(rowOf('Stains').querySelector('[data-treatments]')!.textContent).toContain('Scaling');
+    expect(rowOf('Stains').querySelector('[data-also-treats]')).toBeNull();
     expect(clean($('[data-coverage]')!.textContent)).toContain('2 of 2');
   });
 
   it('taking the treatment off its last tooth forgets the link', async () => {
     twoProblems();
     await mount(<PlanChapter />);
-    await click(planIt('calculus'));
+    await click(planIt('Calculus'));
     await click($('[data-plan-item="scaling"]'));
     await click($('[data-plan-item="scaling"]')); // every selected tooth has it: off
     expect(plan()._for).toBeUndefined();
-    expect(rowOf('calculus').getAttribute('data-status')).toBe('none');
+    expect(rowOf('Calculus').getAttribute('data-status')).toBe('none');
   });
 });

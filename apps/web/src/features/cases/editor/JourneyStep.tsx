@@ -116,7 +116,7 @@ function JourneyScreen({ mode, zones }: { mode?: JourneyMode; zones: StepZones }
 
   return (
     <div className={cx('flex flex-col', mode ? 'gap-4' : 'gap-6')} data-journey-mode={mode}>
-      {!mode && <SectionTitle title={t('journey.title')} subtitle={t('journey.subtitle')} />}
+      {!mode && <SectionTitle title={t('journey.title')} />}
 
       {!mode && (
         <Card className="flex flex-col gap-4 p-4 sm:p-5">
@@ -353,7 +353,7 @@ function StepBadge({ step, system, dentition, onClick }: { step: StepView; syste
   const group = teethWords(step.teeth, { system, dentition, lang: i18n.language === 'ar' ? 'ar' : 'en' });
   const shown = group.group ? group.text : teethText(step.teeth.slice(0, 3), system) + (step.teeth.length > 3 ? ' …' : '');
   const dir = group.group ? undefined : 'ltr';
-  const cls = 'inline-flex shrink-0 items-center rounded-md bg-surface-2 px-1.5 py-0.5 text-[12px] font-semibold tabular-nums text-ink-2';
+  const cls = 'inline-flex max-w-full min-w-0 items-center rounded-md bg-surface-2 px-1.5 py-0.5 text-[12px] font-semibold tabular-nums text-ink-2';
   return onClick ? (
     <button
       type="button"
@@ -631,7 +631,7 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
         register={zones ? registerList : undefined}
         editable={!track}
         // the connected flow's add field is always there (its placeholder says how it works); the usual suggestions sit under it, six at a time
-        {...(mode ? { placeholder: t('cycle.addStepPh'), visible: 6, reorderHint: t('cycle.reorderHint') } : {})}
+        {...(mode ? { placeholder: t('cycle.addStepPh'), visible: 6, reorderHint: t('cycle.reorderHint'), quietHint: true } : {})}
         suggest={suggest}
         context={ctx}
         statusOf={plan ? undefined : statusOf}

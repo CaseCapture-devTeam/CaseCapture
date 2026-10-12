@@ -135,7 +135,7 @@ export function ToothChart({ value, onChange, specialty, host }: WidgetEditorPro
           return group ? { group } : {};
         };
         const waiting = rowWaiting(host, x.status, x.teeth);
-        return { id: x.status, ...splitName(tree.findings, data.labels, x.status, lang), teeth: x.teeth, chips: teethChips(data, x), ...(x.status === 'other' ? {} : groupOf(x.teeth)), ...(waiting ? { waiting } : {}) };
+        return { id: x.status, ...splitName(tree.findings, data.labels, x.status, lang, true), teeth: x.teeth, chips: teethChips(data, x), ...(x.status === 'other' ? {} : groupOf(x.teeth)), ...(waiting ? { waiting } : {}) };
       }),
     [summary, tree, data, lang, host?.waiting, host?.words], // eslint-disable-line react-hooks/exhaustive-deps
   );

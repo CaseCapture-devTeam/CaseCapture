@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUILTIN_ROOT_IDS, MARK_COLORS, TOOTH_OPTION_ID_RE, TOOTH_OPTION_LIMITS, flattenTree, toothOptionTreeSchema, walkOrder, type ToothMark } from '@casecapture/shared';
+import { BUILTIN_ROOT_IDS, MARK_COLORS, TOOTH_OPTION_ID_RE, TOOTH_OPTION_LIMITS, flattenTree, pathLabel, plainOptionLabel, toothOptionTreeSchema, walkOrder, type ToothMark } from '@casecapture/shared';
 import { BUILTIN_TREE } from './builtinTree';
 import { FIRST_PLAN_BY_SPECIALTY, PLAN_ITEMS, PLAN_ITEM_IDS, TOOTH_STATUSES, TOOTH_STATUS_IDS } from './builtinRoots';
 import { findingsFor } from './model';
@@ -219,5 +219,45 @@ describe('the built-in tree', () => {
     // every built-in specialty with a plan table is a real specialty id
     const known = new Set<string>(DEFAULT_SPECIALTY_ORDER);
     for (const sp of Object.keys(BUILTIN_TREE.firstBySpecialty)) expect(known.has(sp), sp).toBe(true);
+  });
+});
+
+describe('the plain names of the findings', () => {
+  const nodes = BUILTIN_TREE.findings;
+  const en = (id: string) => plainOptionLabel(nodes, undefined, id, 'en');
+  const ar = (id: string) => plainOptionLabel(nodes, undefined, id, 'ar');
+
+  it('says calculus and the discolourations the way a dentist does, in both languages', () => {
+    expect(en('periodontal.calculus')).toBe('Calculus');
+    expect(ar('periodontal.calculus')).toBe('جير');
+    expect(pathLabel(nodes, undefined, 'periodontal.calculus', 'en')).toBe('Pocket · calculus'); // the path itself did not change
+    expect(['stain', 'fluorosis', 'tetracycline', 'nonVital', 'whiteSpot'].map((k) => en(`discoloured.${k}`))).toEqual(['Stains', 'Fluorosis', 'Tetracycline stain', 'Dark tooth', 'White spot']);
+    expect(ar('discoloured.stain')).toBe('تصبغات');
+  });
+
+  it('gives every plain name to an option that exists, in both languages, within the length of a name', () => {
+    const ids = new Set(flattenTree(nodes).map((f) => f.id));
+    const withPlain = flattenTree(nodes).filter((f) => f.node.plain);
+    expect(withPlain.length).toBeGreaterThan(50);
+    for (const f of withPlain) {
+      expect(ids.has(f.id)).toBe(true);
+      expect(f.node.plain!.en.trim().length).toBeGreaterThan(0);
+      expect(f.node.plain!.ar.trim().length).toBeGreaterThan(0);
+      expect(f.node.plain!.en.length).toBeLessThanOrEqual(TOOTH_OPTION_LIMITS.label);
+      expect(f.node.plain!.ar.length).toBeLessThanOrEqual(TOOTH_OPTION_LIMITS.label);
+    }
+  });
+
+  it('never leads with a root word that the leaf repeats ("Root caries", not "Caries · root caries"), and keeps the path where it reads well', () => {
+    expect(en('caries.root')).toBe('Root caries');
+    expect(en('caries.deep')).toBe('Caries · deep');
+    expect(en('periodontal.pocket45')).toBe('Pocket 4–5 mm');
+    expect(en('rct.missedCanal')).toBe('Missed canal');
+    expect(en('mobile.grade2')).toBe('Mobile · grade 2');
+  });
+
+  it('is still a valid tree for the schema and leaves the plan side as it was', () => {
+    expect(toothOptionTreeSchema.safeParse(BUILTIN_TREE).success).toBe(true);
+    expect(flattenTree(BUILTIN_TREE.plan).some((f) => f.node.plain)).toBe(false);
   });
 });

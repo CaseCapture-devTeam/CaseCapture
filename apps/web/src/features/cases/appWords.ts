@@ -1,4 +1,4 @@
-import { pathLabels, walkOrder, type ToothOption, type ToothOptionLabels, type ToothOptionTree } from '@casecapture/shared';
+import { pathLabels, plainOptionLabels, walkOrder, type ToothOption, type ToothOptionLabels, type ToothOptionTree } from '@casecapture/shared';
 import { justifyKey } from '@/domain/types';
 import type { CaseJourney, Finding, PlanRow, PointPhotos, Tag } from '@/domain/types';
 import type { Lang } from '@/features/specialties/widgets/schema';
@@ -85,17 +85,37 @@ function treeNames(nodes: readonly ToothOption[]): OptionName[] {
   return list;
 }
 
-/** Every option the tree or the chart's snapshot knows, by the name path the app writes ("Crown · zirconia"), in both languages. */
-function nameIndex(nodes: readonly ToothOption[], labels: ToothOptionLabels | undefined, extraIds: Iterable<string>): NameIndex {
-  const names = treeNames(nodes);
+const plainNamesCache = new WeakMap<readonly ToothOption[], OptionName[]>();
+/** The plain names ("Calculus", "Stains") of the options that have one, worked out once per tree: the findings are written with them (the older path wording stays readable too). */
+function plainTreeNames(nodes: readonly ToothOption[]): OptionName[] {
+  let list = plainNamesCache.get(nodes);
+  if (!list) {
+    list = [];
+    for (const id of walkOrder(nodes)) {
+      const p = pathLabels(nodes, undefined, id);
+      const q = plainOptionLabels(nodes, undefined, id);
+      if (q.en !== p.en || q.ar !== p.ar) list.push({ id, en: q.en, ar: q.ar });
+    }
+    plainNamesCache.set(nodes, list);
+  }
+  return list;
+}
+
+/**
+ * Every option the tree or the chart's snapshot knows, by the name path the app writes ("Crown · zirconia"), in both languages. With `plain` (the findings) the plain names the app writes
+ * today ("Calculus: 16") are known too, next to the path wording older cases carry ("Pocket · calculus: 16").
+ */
+function nameIndex(nodes: readonly ToothOption[], labels: ToothOptionLabels | undefined, extraIds: Iterable<string>, plain = false): NameIndex {
+  // today's plain names come first: a text the two wordings share ("Wear · erosion" in English) reads as today's, so it is translated to today's other-language words
+  const names = [...(plain ? plainTreeNames(nodes) : []), ...treeNames(nodes)];
   const inTree = new Set(names.map((n) => n.id));
   const outside = new Set([...Object.keys(labels ?? {}), ...extraIds].filter((id) => !inTree.has(id)));
   const all = [...names, ...[...outside].map((id): OptionName => ({ id, ...pathLabels(nodes, labels, id) }))];
   const index: NameIndex = new Map();
   const add = (key: string, name: OptionName) => {
     const list = index.get(key);
-    if (list) list.push(name);
-    else index.set(key, [name]);
+    if (!list) index.set(key, [name]);
+    else if (!list.some((x) => x.id === name.id)) list.push(name); // the same option under the same words: the first (today's) wording is the one that counts
   };
   for (const name of all) {
     add(name.en, name);
@@ -229,7 +249,7 @@ export function buildAppWords(c: AppWordsSource, tree: ToothOptionTree): AppWord
   const plan = parseToothPlan(c.widgets?.teethPlan, tree);
   const planNames = nameIndex(tree.plan, plan.labels, [...Object.values(plan.teeth).flatMap((t) => t.plan), ...Object.keys(plan._steps ?? {}).map((k) => k.split('@')[0]!), ...Object.keys(plan._applied ?? {}).map((k) => k.split('@')[0]!)]);
   const chart = parseToothChart(c.widgets?.teeth, tree);
-  const findingNames = nameIndex(tree.findings, chart.labels, Object.values(chart.teeth).flatMap((t) => t.status));
+  const findingNames = nameIndex(tree.findings, chart.labels, Object.values(chart.teeth).flatMap((t) => t.status), true);
   const map = new Map<string, AppWord>();
   const read = (text: string, kind: Kind, names: NameIndex) => {
     if (map.has(text)) return;

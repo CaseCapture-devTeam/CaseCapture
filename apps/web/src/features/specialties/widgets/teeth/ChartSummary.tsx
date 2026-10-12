@@ -6,7 +6,7 @@
  */
 import { useTranslation } from 'react-i18next';
 import { Clock, X } from 'lucide-react';
-import { ancestorsOf, segmentLabel, type ToothOption, type ToothOptionLabels } from '@casecapture/shared';
+import { ancestorsOf, pathLabel, plainOptionLabel, segmentLabel, type ToothOption, type ToothOptionLabels } from '@casecapture/shared';
 import { Button, cx } from '@/ui/primitives';
 import type { MarkContext } from './marks';
 import { OcclusalSwatch } from './MouthChart';
@@ -29,8 +29,15 @@ export interface SummaryRow {
   waiting?: { pill: string; who: string };
 }
 
-/** The name of an option split into its root and the rest of its path, from the tree's structure (never by cutting a printed string). */
-export function splitName(nodes: readonly ToothOption[], labels: ToothOptionLabels | undefined, id: string, lang: 'en' | 'ar'): { root: string; sub?: string } {
+/**
+ * The name of an option split into its root and the rest of its path, from the tree's structure (never by cutting a printed string). With `plain` (the findings), an option that has a
+ * plainer name than its path ("Calculus" for "Pocket · calculus") is one bold line with that name; the others split as always.
+ */
+export function splitName(nodes: readonly ToothOption[], labels: ToothOptionLabels | undefined, id: string, lang: 'en' | 'ar', plain = false): { root: string; sub?: string } {
+  if (plain && id.includes('.')) {
+    const own = plainOptionLabel(nodes, labels, id, lang);
+    if (own !== pathLabel(nodes, labels, id, lang)) return { root: own };
+  }
   const [first, ...rest] = ancestorsOf(id).map((a) => segmentLabel(nodes, labels, a, lang));
   return rest.length ? { root: first, sub: rest.join(' · ') } : { root: first };
 }

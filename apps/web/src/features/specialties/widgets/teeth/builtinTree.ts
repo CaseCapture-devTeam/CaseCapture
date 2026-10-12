@@ -23,17 +23,22 @@ const lowerFirst = (s: string) => (s.length > 1 && s[1] === s[1].toUpperCase() &
 /** A short name written by hand where the one made from the label would be longer than a path can carry (24 letters). */
 type Shorts = Readonly<Record<string, { en?: string; ar?: string }>>;
 
-function build(parentId: string, branches: readonly Branch[], shorts: Shorts = {}): ToothOption[] {
+/** What a dentist calls an option when it stands alone in a problem chip or a row (see `plain` of `ToothOption`), by option id: `[English, Arabic]`. */
+type Plains = Readonly<Record<string, readonly [en: string, ar: string]>>;
+
+function build(parentId: string, branches: readonly Branch[], shorts: Shorts = {}, plains: Plains = {}): ToothOption[] {
   return branches.map(([key, raw, ar, kids]) => {
     const keep = raw.startsWith('=');
     const en = keep ? raw.slice(1) : raw;
     const id = `${parentId}.${key}`;
-    const children = kids ? build(id, kids, shorts) : undefined;
+    const children = kids ? build(id, kids, shorts, plains) : undefined;
     const own = shorts[id];
+    const plain = plains[id];
     return {
       id,
       label: { en: cap(en), ar },
       short: { en: own?.en ?? (keep ? noNote(en) : lowerFirst(noNote(en))), ar: own?.ar ?? noNote(ar) },
+      ...(plain ? { plain: { en: plain[0], ar: plain[1] } } : {}),
       ...(children?.length ? { children } : {}),
     };
   });
@@ -534,6 +539,88 @@ const FINDING_SHORTS: Shorts = {
   'enamelDefect.mih': { ar: 'نقص التمعدن' },
   'malposition.infraOccluded': { en: 'infra-occluded' },
 };
+/**
+ * Findings whose path reads oddly beside the main option's word ("Pocket · calculus", "Discoloured · surface stain"): what a dentist says first. An option that is not listed reads as its
+ * path, or, when it already carries a word of its main option ("Root caries", "Missed canal", "Horizontal bone loss"), as its own name (see `plainLabels` in the shared package).
+ */
+const FINDING_PLAINS: Plains = {
+  'missing.congenital': ['Congenitally missing', 'مفقود خلقياً'],
+  'missing.unerupted': ['Not erupted yet', 'لم يبزغ بعد'],
+  'missing.denture': ['Missing, has a denture', 'مفقود ومعوّض بطقم'],
+  'missing.spaceClosed': ['Missing, space closed', 'مفقود والمسافة مغلقة'],
+  'caries.surface.occlusal': ['Caries · occlusal', 'تسوس · إطباقي'],
+  'caries.surface.mesial': ['Caries · mesial', 'تسوس · أنسي'],
+  'caries.surface.distal': ['Caries · distal', 'تسوس · وحشي'],
+  'caries.surface.buccal': ['Caries · buccal', 'تسوس · دهليزي'],
+  'caries.surface.lingual': ['Caries · lingual / palatal', 'تسوس · لساني / حنكي'],
+  'caries.surface.cervical': ['Caries · cervical', 'تسوس · عنقي'],
+  'caries.surface.incisal': ['Caries · incisal', 'تسوس · قاطعي'],
+  'restoration.amalgam': ['Amalgam filling', 'حشوة ملغم'],
+  'restoration.composite': ['Composite filling', 'حشوة كومبوزيت'],
+  'restoration.gic': ['GIC filling', 'حشوة زجاجي أيونومر'],
+  'restoration.temporary': ['Temporary filling', 'حشوة مؤقتة'],
+  'restoration.defective': ['Defective filling', 'حشوة معيبة'],
+  'restoration.lost': ['Lost / fractured filling', 'حشوة مفقودة / مكسورة'],
+  'restoration.overhang': ['Overhanging filling', 'حشوة بحافة زائدة'],
+  'restoration.sealant': ['Fissure sealant', 'سادّ شقوق'],
+  'restoration.ceramic': ['Ceramic restoration', 'ترميم خزفي'],
+  'rct.pulpotomy': ['Pulpotomy', 'بتر لب'],
+  'crown.ssc': ['Stainless steel crown', 'تاج فولاذي'],
+  'implant.periImplantitis': ['Peri-implantitis', 'التهاب حول الزرعة'],
+  'implant.mucositis': ['Peri-implant mucositis', 'التهاب الغشاء حول الزرعة'],
+  'impacted.full': ['Fully impacted', 'مطمور بالكامل'],
+  'impacted.pericoronitis': ['Pericoronitis', 'التهاب حول التاج'],
+  'extraction.retainedRoot': ['Retained root', 'جذر متبقٍّ'],
+  'fractured.crown': ['Crown fracture', 'كسر في التاج'],
+  'fractured.crown.noPulp': ['Crown fracture, pulp not exposed', 'كسر في التاج دون انكشاف اللب'],
+  'fractured.crown.pulp': ['Crown fracture, pulp exposed', 'كسر في التاج مع انكشاف اللب'],
+  'fractured.root': ['Root fracture', 'كسر في الجذر'],
+  'fractured.cracked': ['Cracked tooth', 'سن مشروخ'],
+  'fractured.cusp': ['Cusp fracture', 'كسر حدبة'],
+  'fractured.verticalRoot': ['Vertical root fracture', 'كسر جذر عمودي'],
+  'pulp.reversible': ['Reversible pulpitis', 'التهاب لب عكوس'],
+  'pulp.irreversible': ['Irreversible pulpitis', 'التهاب لب غير عكوس'],
+  'pulp.necrosis': ['Pulp necrosis', 'تموّت اللب'],
+  'pulp.apicalPeriodontitis': ['Apical periodontitis', 'التهاب حول الذروة'],
+  'pulp.acuteAbscess': ['Acute abscess', 'خراج حاد'],
+  'pulp.sinusTract': ['Chronic abscess', 'خراج مزمن'],
+  'pulp.internalResorption': ['Internal resorption', 'امتصاص داخلي'],
+  'pulp.externalResorption': ['External resorption', 'امتصاص خارجي'],
+  'pulp.openApex': ['Open apex', 'ذروة مفتوحة'],
+  'pulp.calcified': ['Calcified canal', 'قناة متكلسة'],
+  'periodontal.pocket45': ['Pocket 4–5 mm', 'جيب 4–5 مم'],
+  'periodontal.pocket6': ['Pocket 6 mm or more', 'جيب 6 مم أو أكثر'],
+  'periodontal.horizontal': ['Horizontal bone loss', 'فقد عظمي أفقي'],
+  'periodontal.vertical': ['Vertical bone defect', 'عيب عظمي عمودي'],
+  'periodontal.furcation': ['Furcation involvement', 'إصابة مفترق الجذور'],
+  'periodontal.furcation.grade1': ['Furcation · grade 1', 'مفترق الجذور · الدرجة الأولى'],
+  'periodontal.furcation.grade2': ['Furcation · grade 2', 'مفترق الجذور · الدرجة الثانية'],
+  'periodontal.furcation.grade3': ['Furcation · grade 3', 'مفترق الجذور · الدرجة الثالثة'],
+  'periodontal.abscess': ['Gum abscess', 'خراج لثوي'],
+  'periodontal.calculus': ['Calculus', 'جير'],
+  'discoloured.stain': ['Stains', 'تصبغات'],
+  'discoloured.fluorosis': ['Fluorosis', 'تفلور'],
+  'discoloured.tetracycline': ['Tetracycline stain', 'تصبغ التتراسيكلين'],
+  'discoloured.nonVital': ['Dark tooth', 'سن داكن'],
+  'discoloured.whiteSpot': ['White spot', 'بقعة بيضاء'],
+  'enamelDefect.hypoplasia': ['Enamel hypoplasia', 'نقص تنسّج المينا'],
+  'enamelDefect.mih': ['MIH', 'نقص التمعدن (MIH)'],
+  'enamelDefect.amelogenesis': ['Amelogenesis imperfecta', 'تكوّن المينا الناقص'],
+  'malposition.rotated': ['Rotated tooth', 'سن ملتف'],
+  'malposition.tipped': ['Tipped tooth', 'سن مائل'],
+  'malposition.drifted': ['Drifted tooth', 'سن منزاح'],
+  'malposition.overErupted': ['Over-erupted tooth', 'سن بازغ زائد'],
+  'malposition.infraOccluded': ['Infra-occluded tooth', 'سن منخفض الإطباق'],
+  'malposition.ectopic': ['Ectopic tooth', 'سن خارج مكانه'],
+  'malposition.crossbite': ['Crossbite', 'عضة معكوسة'],
+  'malposition.crowded': ['Crowding', 'ازدحام'],
+  'malposition.diastema': ['Diastema', 'فراغ بين الأسنان'],
+  'developmental.retainedPrimary': ['Retained primary tooth', 'سن لبني متبقٍّ'],
+  'developmental.supernumerary': ['Extra tooth', 'سن زائد'],
+  'developmental.pegShaped': ['Peg-shaped tooth', 'سن وتدي'],
+  'developmental.fused': ['Fused teeth', 'أسنان ملتحمة'],
+};
+
 const PLAN_SHORTS: Shorts = {
   'restoration.bonding': { en: 'direct bonding' },
   'implant.periTreatment': { en: 'treat peri-implantitis' },
@@ -551,7 +638,7 @@ const branchesOf =(base: Readonly<Record<string, readonly Branch[]>>, extra: Rea
 
 const findings: ToothOption[] = TOOTH_STATUSES.map((d) => {
   const kids = branchesOf(FINDING_BRANCHES, FINDING_EXTRA, d.id);
-  const children = kids ? build(d.id, kids, FINDING_SHORTS) : undefined;
+  const children = kids ? build(d.id, kids, FINDING_SHORTS, FINDING_PLAINS) : undefined;
   return {
     id: d.id,
     label: { ...d.label },

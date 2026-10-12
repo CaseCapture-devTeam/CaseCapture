@@ -45,7 +45,8 @@ function lines(nodes, depth = 0) {
   for (const n of nodes) {
     const pad = '  '.repeat(depth);
     const short = n.short && (n.short.en.toLowerCase() !== n.label.en.toLowerCase() || n.short.ar !== n.label.ar) ? ` · in a path: ${text(n.short.en)} / ${ar(n.short.ar)}` : '';
-    out.push(`${pad}- \`${n.id}\` · ${text(n.label.en)} · ${ar(n.label.ar)} · mark: ${markText(n, depth)}${short}`);
+    const plain = n.plain ? ` · on its own: ${text(n.plain.en)} / ${ar(n.plain.ar)}` : '';
+    out.push(`${pad}- \`${n.id}\` · ${text(n.label.en)} · ${ar(n.label.ar)} · mark: ${markText(n, depth)}${short}${plain}`);
     out.push(...lines(n.children ?? [], depth + 1));
   }
   return out;
@@ -71,6 +72,7 @@ The two tooth charts of a case (the one that records what is in the mouth today,
 - A level of indentation is one level of sub-option. Pick the main option, then a kind, then (sometimes) a more exact kind. Several sub-options of one main option can be ticked on the same tooth (caries on the mesial AND the distal surface), but a tooth never holds an option together with its own main option or its own sub-option: choosing "Just Extraction" clears the kinds below it, and choosing a kind clears the bare main option.
 - "like its main option" (or "like the option above") means the sub-option is drawn exactly like it, so pictures of older cases do not change. A dentist can give an option of their own a different mark later.
 - "in a path" is the short name used inside a line such as "Extraction · surgical · with cyst" (the summary table, the chart legend and the plan chips); it is shown only where it is more than the full name written in small letters.
+- "on its own" is how a finding is named where it stands alone (the problem list, the key findings, the Records summary), when the path would read oddly ("Calculus" instead of "Pocket · calculus"). An option without it reads as its path.
 - Caries-risk (DMFT) count: "M" means a tooth lost to decay. "Missing" and "Missing · extracted" count as M; "Congenitally missing" and "Not erupted yet" are not counted at all (not as M, D or F).
 - The 13 findings and the 21 planned items at the top level are the ones that have always been in the app: their codes, names and marks are unchanged.
 

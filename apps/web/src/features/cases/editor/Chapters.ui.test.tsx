@@ -83,15 +83,15 @@ describe('the Diagnose chapter', () => {
     await mount(<DiagnoseStep clinical={null} />);
     expect($('[data-cycle-bar]')).not.toBeNull();
     expect($('[data-diagnosis]')?.textContent).toContain('Your diagnosis');
-    expect(text()).toContain('Written from your records. Tap to correct.');
+    expect(text()).toContain('Tap to correct.');
     expect($('#key-findings-title')?.textContent).toBe('Key findings');
     expect($('#problem-list-title')?.textContent).toBe('Problem list');
     // the problem list
     expect(text()).toContain('Missing: 36');
     expect(text()).toContain('Caries · initial: 16');
-    expect(text()).toContain('Pulp · pulp necrosis: 21');
+    expect(text()).toContain('Pulp necrosis: 21');
     // the key findings (a dead pulp matters, an initial lesion does not)
-    expect(findingTexts(current())).toEqual(['Missing: 36', 'Pulp · pulp necrosis: 21']);
+    expect(findingTexts(current())).toEqual(['Missing: 36', 'Pulp necrosis: 21']);
     expect($('[data-write-from-records]')).toBeNull();
   });
 
@@ -105,7 +105,7 @@ describe('the Diagnose chapter', () => {
   it('every problem chip has a star; it is lit for a key finding and a tap flips it in one undo step', async () => {
     await mount(<DiagnoseStep clinical={null} />);
     expect(stars()).toHaveLength(3);
-    expect(starOf('Pulp · pulp necrosis: 21').getAttribute('aria-pressed')).toBe('true');
+    expect(starOf('Pulp necrosis: 21').getAttribute('aria-pressed')).toBe('true');
     expect(starOf('Caries · initial: 16').getAttribute('aria-pressed')).toBe('false');
     useEditor.setState({ past: [], future: [] });
     await click(starOf('Caries · initial: 16'));
@@ -162,7 +162,7 @@ describe('an older case in the Diagnose chapter: nothing is written by opening',
     const before = structuredClone(current());
     await mount(<DiagnoseStep clinical={null} />);
     expect($('[data-write-from-records]')?.textContent).toContain('Write it from my records');
-    expect(text()).toContain('Your records are saved, but your diagnosis has not been written from them yet.');
+    expect(text()).toContain('Diagnosis not written yet.');
     expect(current()).toEqual(before);
     expect(useEditor.getState().past).toHaveLength(0);
     expect(stars()).toHaveLength(0);
