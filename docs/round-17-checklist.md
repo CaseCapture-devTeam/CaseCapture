@@ -217,6 +217,19 @@ only through your Google Drive.
 - **Test:** make a page on the phone → open Patient page for the same case on the tablet: the same link, no second page. Switch the
   page off: the link stops opening. Switch it on: the same link opens again.
 
+## Added on 12 October: photos in the web page and the share link open under the finger
+
+- **What was wrong:** opening a picture in the exported web page (and the same page behind a share link) started with the pen, so a
+  finger drew instead of moving; there was no way to the next photo; on a phone the toolbar took three rows.
+- **Now, in both (they are the same page):** a picture opens with the **finger** tool: swipe left or right for the next or previous
+  photo, swipe up to close, pinch to zoom, one finger moves a zoomed picture, double-tap zooms in and out. The pen, highlighter and
+  laser are one tap away; the colours, Undo and Clear show only while drawing, so the toolbar is one row on a phone.
+- On a computer the arrow keys turn to the next photo, a mouse drag works like a swipe, and the wheel zooms.
+- **Checked by me** on a phone-sized touch browser (Pixel size), as a file and inside the share frame, English and Arabic: the picture
+  stays fully on screen, under neither the toolbar nor the hint; every gesture above did what it should.
+- **Test on your phone:** export the web page, open it, tap a photo → swipe to the next, swipe up to close, pinch; then open a share
+  link of the same case and repeat.
+
 ## Waiting for you
 
 - Rounds 2 to 17 are on the test site waiting for your test. Say "merge" when you are happy.

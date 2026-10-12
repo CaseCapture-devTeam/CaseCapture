@@ -208,7 +208,7 @@ const en: DeckLabels = {
       undo: 'Undo',
       clear: 'Clear all',
       close: 'Close',
-      hint: 'Draw with one finger · pinch with two to zoom and move · scroll to zoom on a computer',
+      hint: 'Swipe for the next photo · swipe up to close · pinch to zoom · pen to draw',
     },
   },
 };
@@ -312,7 +312,7 @@ const ar: DeckLabels = {
       undo: 'تراجع',
       clear: 'مسح الكل',
       close: 'إغلاق',
-      hint: 'ارسم بإصبع واحد · اقرص بإصبعين للتكبير والتحريك · مرّر العجلة للتكبير على الكمبيوتر',
+      hint: 'اسحب للصورة التالية · اسحب لأعلى للإغلاق · اقرص للتكبير · القلم للرسم',
     },
   },
 };

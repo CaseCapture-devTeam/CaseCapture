@@ -533,6 +533,7 @@ img[data-ref]:not([src]){visibility:hidden}
 .lb-tools .lt svg{display:block;pointer-events:none}
 .lb-tools .lc{width:24px;height:24px;border-radius:50%;border:2px solid rgba(255,255,255,.35);cursor:pointer;padding:0}
 .lb-tools .lc.on{border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.25)}
+.lb:not([data-tool=pen]):not([data-tool=hi]) .lb-tools .lc,.lb:not([data-tool=pen]):not([data-tool=hi]) .lb-tools .ink{display:none}
 .lt-sep{width:1px;height:26px;background:rgba(255,255,255,.16);margin:0 2px}
 .lb-hint2{position:fixed;bottom:16px;inset-inline:0;color:rgba(255,255,255,.5);font-size:12px;letter-spacing:.08em;z-index:110;text-align:center;padding:0 10px;pointer-events:none}
 @supports (bottom:env(safe-area-inset-bottom)){.lb-hint2{bottom:calc(16px + env(safe-area-inset-bottom))}.lb-tools{top:calc(14px + env(safe-area-inset-top))}}
@@ -734,24 +735,24 @@ ${data.doctor?`<div class="presenter"><span>${esc(data.presentedBy||'Presented b
 <div class="scroller" id="scroller">
 ${sections.join('\n')}
 </div>
-<div class="lb" id="lb" role="dialog" aria-modal="true" data-tool="pen">
+<div class="lb" id="lb" role="dialog" aria-modal="true" data-tool="move">
   <div class="lb-tools" id="lbTools" dir="ltr">
-    <button class="lt on" data-tool="pen" title="${esc(LB.pen)}" aria-label="${esc(LB.pen)}" aria-pressed="true">&#9998;</button>
-    <button class="lt" data-tool="move" title="${esc(LB.move)}" aria-label="${esc(LB.move)}" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/></svg></button>
+    <button class="lt on" data-tool="move" title="${esc(LB.move)}" aria-label="${esc(LB.move)}" aria-pressed="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/></svg></button>
+    <button class="lt" data-tool="pen" title="${esc(LB.pen)}" aria-label="${esc(LB.pen)}" aria-pressed="false">&#9998;</button>
     <button class="lt" data-tool="hi" title="${esc(LB.highlighter)}" aria-label="${esc(LB.highlighter)}" aria-pressed="false">&#9639;</button>
     <button class="lt" data-tool="laser" title="${esc(LB.laser)}" aria-label="${esc(LB.laser)}" aria-pressed="false">&#9673;</button>
     <span class="lt-sep"></span>
     <button class="lt" id="lbZoomOut" title="${esc(LB.zoomOut)}" aria-label="${esc(LB.zoomOut)}" disabled>&#8722;</button>
     <button class="lt" id="lbZoomIn" title="${esc(LB.zoomIn)}" aria-label="${esc(LB.zoomIn)}">+</button>
     <button class="lt" id="lbFit" title="${esc(LB.fit)}" aria-label="${esc(LB.fit)}" disabled><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg></button>
-    <span class="lt-sep"></span>
+    <span class="lt-sep ink"></span>
     <button class="lc on" data-col="#ff3b3b" style="background:#ff3b3b"></button>
     <button class="lc" data-col="#ffd400" style="background:#ffd400"></button>
     <button class="lc" data-col="#22d3ee" style="background:#22d3ee"></button>
     <button class="lc" data-col="#ffffff" style="background:#fff"></button>
-    <span class="lt-sep"></span>
-    <button class="lt" id="lbUndo" title="${esc(LB.undo)}">&#8630;</button>
-    <button class="lt" id="lbClear" title="${esc(LB.clear)}">&#128465;</button>
+    <span class="lt-sep ink"></span>
+    <button class="lt ink" id="lbUndo" title="${esc(LB.undo)}">&#8630;</button>
+    <button class="lt ink" id="lbClear" title="${esc(LB.clear)}">&#128465;</button>
     <button class="lt" id="lbClose" title="${esc(LB.close)}">&#10005;</button>
   </div>
   <div class="lb-stage" id="lbStage" dir="ltr"><div class="lb-zoom" id="lbZoom"><img id="lbimg" alt="" draggable="false"><canvas id="lbInk"></canvas><canvas id="lbLaser"></canvas></div></div>
@@ -861,7 +862,10 @@ ${sections.join('\n')}
     var inkCtx=ink.getContext('2d'),laserCtx=laser.getContext('2d');
     var tools=doc.getElementById('lbTools');
     var bZoomIn=doc.getElementById('lbZoomIn'),bZoomOut=doc.getElementById('lbZoomOut'),bFit=doc.getElementById('lbFit');
-    var tool='pen',color='#ff3b3b',drawing=false,drawType='',lx=0,ly=0,undoStack=[],laserPts=[],rafOn=false;
+    var tool='move',color='#ff3b3b',drawing=false,drawType='',lx=0,ly=0,undoStack=[],laserPts=[],rafOn=false;
+    /* the pictures of the page, in the order they appear (each once): a swipe moves to the next or the previous one. Read when a picture
+       is opened, not before: the big pictures are only put into their <img> when they come into view, so earlier the list would be short. */
+    var lbOpeners=[],lbSrcs=[],lbAt=-1;
     /* zs: the zoom state. zPts/zIds: the fingers (or the mouse) that are down. zPrev: where the first two were at the last move. */
     var zs={s:1,x:0,y:0},zPts={},zIds=[],zPrev=null,zPan=null,zDownAt=null,zLastTap=null,zNoDraw=false,zNoClick=false,zAnim=0;
     function geom(){var r=stage.getBoundingClientRect(),L=lb.getBoundingClientRect();return {w:r.width,h:r.height,vw:L.width,vh:L.height,ox:r.left-L.left,oy:r.top-L.top,rl:r.left,rt:r.top};}
@@ -899,11 +903,14 @@ ${sections.join('\n')}
       requestAnimationFrame(laserLoop);}
     function selTool(t){tool=t;lb.setAttribute('data-tool',t);[].slice.call(tools.querySelectorAll('[data-tool]')).forEach(function(x){var on=x.getAttribute('data-tool')===t;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on?'true':'false');});}
     function zForget(){zPts={};zIds=[];zPrev=null;zPan=null;zDownAt=null;zLastTap=null;zNoDraw=false;drawing=false;lb.classList.remove('grabbing');}
-    function openLB(src){ lbimg.src=src; lb.classList.add('on'); laserPts=[]; zForget(); selTool('pen'); zFit(false);
+    function openLB(src){ lbimg.src=src; lbSrcs=[];lbOpeners.forEach(function(c){var t=srcOf(c);if(t&&lbSrcs.indexOf(t)<0)lbSrcs.push(t);}); lbAt=lbSrcs.indexOf(src); lb.classList.add('on'); laserPts=[]; zForget(); wrap.style.opacity=''; selTool('move'); zFit(false);
       var setup=function(){sizeCanvas();clearInk();zApply(false);};
       if(lbimg.complete&&lbimg.naturalWidth){setTimeout(setup,20);} else {lbimg.onload=function(){setTimeout(setup,10);};}
       if(!rafOn){rafOn=true;requestAnimationFrame(laserLoop);} }
-    function closeLB(){ lb.classList.remove('on'); lbimg.removeAttribute('src'); clearInk(); laserCtx.clearRect(0,0,laser.width,laser.height); laserPts=[]; zForget(); zFit(false); }
+    function closeLB(){ lb.classList.remove('on'); lbimg.removeAttribute('src'); clearInk(); laserCtx.clearRect(0,0,laser.width,laser.height); laserPts=[]; zForget(); wrap.style.opacity=''; zFit(false); }
+    /* the next (+1) or previous (-1) picture of the page, round and round; marks belong to the picture they were drawn on and are not carried over */
+    function goLB(d){ if(lbSrcs.length<2||lbAt<0)return; openLB(lbSrcs[(lbAt+d+lbSrcs.length)%lbSrcs.length]); }
+    window.__lbGo=goLB; window.__lbList=function(){return {at:lbAt,srcs:lbSrcs.map(function(x){return x.slice(0,24);}),openers:lbOpeners.length};};
     window.__lbClose=closeLB; window.__lbOpen=function(){return lb.classList.contains('on');};
     /* keys while the lightbox is open: + / - / 0 (and the arrows to move when zoomed in); Ctrl+key stays the browser's own page zoom */
     window.__lbKey=function(e){
@@ -912,6 +919,8 @@ ${sections.join('\n')}
       if(k==='+'||k==='='||k==='Add')zStep(1.5);
       else if(k==='-'||k==='_'||k==='Subtract')zStep(1/1.5);
       else if(k==='0')zFit(true);
+      else if(zs.s<=1.001&&k==='ArrowLeft')goLB(-1);
+      else if(zs.s<=1.001&&k==='ArrowRight')goLB(1);
       else if(zs.s>1.001&&k==='ArrowLeft'){zs={s:zs.s,x:zs.x+60,y:zs.y};zApply(false);}
       else if(zs.s>1.001&&k==='ArrowRight'){zs={s:zs.s,x:zs.x-60,y:zs.y};zApply(false);}
       else if(zs.s>1.001&&k==='ArrowUp'){zs={s:zs.s,x:zs.x,y:zs.y+60};zApply(false);}
@@ -920,7 +929,7 @@ ${sections.join('\n')}
       e.preventDefault();
     };
     function srcOf(el){ var i2=el.tagName==='IMG'?el:el.querySelector('img'); return i2&&(i2.currentSrc||i2.getAttribute('src')); }
-    [].slice.call(doc.querySelectorAll('.card,.hs,.hero-img img')).forEach(function(c){c.style.cursor='zoom-in';c.addEventListener('click',function(){var s=srcOf(c);if(s)openLB(s);});});
+    [].slice.call(doc.querySelectorAll('.card,.hs,.hero-img img')).forEach(function(c){c.style.cursor='zoom-in';lbOpeners.push(c);c.addEventListener('click',function(){var s=srcOf(c);if(s)openLB(s);});});
     [].slice.call(tools.querySelectorAll('[data-tool]')).forEach(function(bn){bn.onclick=function(){selTool(bn.getAttribute('data-tool'));};});
     [].slice.call(tools.querySelectorAll('[data-col]')).forEach(function(bn){bn.onclick=function(){color=bn.getAttribute('data-col');[].slice.call(tools.querySelectorAll('[data-col]')).forEach(function(x){x.classList.toggle('on',x===bn);});};});
     bZoomIn.onclick=function(){zStep(1.5);};
@@ -977,7 +986,13 @@ ${sections.join('\n')}
         return;
       }
       if(zDownAt&&!zDownAt.moved&&Math.abs(x-zDownAt.x)+Math.abs(y-zDownAt.y)>10){zDownAt.moved=true;zNoClick=true;}
-      if(zPan){zs={s:zs.s,x:zs.x+(x-zPan.x),y:zs.y+(y-zPan.y)};zPan={x:x,y:y};zApply(false);return;}
+      if(zPan){
+        if(zs.s<=1.001&&zDownAt&&tool==='move'){ /* at fit size the picture follows the finger: sideways towards the next picture, upwards towards closing */
+          var fx=x-zDownAt.x,fy=y-zDownAt.y;clearTimeout(zAnim);wrap.classList.remove('anim');
+          wrap.style.transform='translate('+fx+'px,'+fy+'px) scale(1)';wrap.style.opacity=fy<0?String(Math.max(.35,1+fy/400)):'';
+          zPan={x:x,y:y};if(e&&e.cancelable)e.preventDefault();return;
+        }
+        zs={s:zs.s,x:zs.x+(x-zPan.x),y:zs.y+(y-zPan.y)};zPan={x:x,y:y};zApply(false);return;}
       if(drawing){var p=pos(x,y);seg(lx,ly,p.x,p.y,e);lx=p.x;ly=p.y;if(e&&e.cancelable)e.preventDefault();return;}
       if(tool==='laser'&&!zNoDraw){var l2=pos(x,y);laserPts.push({x:l2.x,y:l2.y,t:performance.now()});}
     }
@@ -993,8 +1008,16 @@ ${sections.join('\n')}
         if(zIds.length===1&&tool==='move'){var r=zPts[zIds[0]];zPan={x:r.x,y:r.y};if(zs.s>1.001)lb.classList.add('grabbing');}
         return;
       }
+      var wasPan=!!zPan;
       drawing=false;zPan=null;zNoDraw=false;lb.classList.remove('grabbing');
       var d=zDownAt;zDownAt=null;
+      /* a swipe at fit size (Move tool): sideways = the next or previous picture, upwards = close; anything shorter springs back */
+      if(wasPan&&d&&d.moved&&zs.s<=1.001&&tool==='move'){
+        var dx=q.x-d.x,dy=q.y-d.y;wrap.style.opacity='';
+        if(dy<-80&&-dy>Math.abs(dx)*1.5){closeLB();return;}
+        if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5){goLB(dx<0?1:-1);return;}
+        zApply(true);return;
+      }
       /* double-tap / double-click (Move tool): fit <-> 2.5x at that point */
       if(tool==='move'&&d&&!d.moved&&Date.now()-d.t<350){
         var now=Date.now();
