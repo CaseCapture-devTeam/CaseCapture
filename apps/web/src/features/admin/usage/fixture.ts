@@ -63,7 +63,7 @@ const NAMES: [string, string, string][] = [
   ['Dr Omar Adel', 'perio', 'dakahlia'],
   ['Dr Salma Nabil', 'general', 'giza'],
   ['Dr Youssef Tarek', 'pedo', 'cairo'],
-  ['Dr Dina Mostafa', 'ortho', 'sharqia'],
+  ['Dr Dina Mostafa', 'ortho', 'dakahlia'],
   ['Dr Hany Lotfy', 'general', 'cairo'],
   ['Dr Laila Said', 'endo', 'alexandria'],
   ['Dr Tamer Gaber', 'general', 'giza'],

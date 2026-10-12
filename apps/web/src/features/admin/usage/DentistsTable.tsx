@@ -88,6 +88,7 @@ export function DentistsTable({
       header: t('console.usage.dentists.columns.dentist'),
       sortable: true,
       card: 'title',
+      className: 'min-w-[9.5rem]',
       cell: (v) => (
         <button type="button" aria-label={t('console.usage.dentists.open', { name: nameOf(v) })} onClick={() => onOpen(v)} className="-my-1.5 min-h-11 max-w-full text-start text-[14px] font-semibold text-ink hover:underline">
           <span className={v.name ? undefined : 'italic text-ink-3'}>{nameOf(v)}</span>
