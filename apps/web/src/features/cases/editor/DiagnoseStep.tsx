@@ -8,17 +8,15 @@ import { loadKeyTaught } from '../cycle/keyTaught';
 import { needsFirstWrite, writeFromRecords } from '../cycle/sync';
 import { useCycleView } from '../cycle/useCycleView';
 import { ChapterHeader } from './CycleBar';
-import { ColumnsStep } from './ColumnsStep';
-import { FindingsStep } from './FindingsStep';
 import { PointPhotoSheet, type PointTarget } from './PointPhotoSheet';
+import { ProblemList } from './ProblemList';
 import { useDiagnosisPoints } from './useDiagnosisPoints';
 
 /**
  * The first chapter of the connected flow: what the dentist found. Two halves from the `xl` width: "Records" on the left (the specialty's clinical tools, passed in as `records`, already
- * wrapped for lazy loading by the editor, or null when the specialty has none) and "Your diagnosis" on the right, which stays in view while the records scroll. Below that width it is
- * one column, the records first, with a small jump chip at the bottom edge that leads to the diagnosis. "Your diagnosis" holds the key findings and the problem list, which the records
- * write for the dentist (see features/cases/cycle); every problem has a star that makes it a key finding. A specialty without clinical tools gets the diagnosis at full width.
- * Every point of "Your diagnosis" is a row with a camera button (the number of its photos on it) and, under it, the small pictures of those photos.
+ * wrapped for lazy loading by the editor, or null when the specialty has none) and "Problems" on the right, which stays in view while the records scroll. Below that width it is
+ * one column, the records first, with a small jump chip at the bottom edge that leads to the diagnosis. "Problems" is ONE list (ProblemList.tsx): every problem once, in the order recorded, with a star that makes it a key finding; the records write it for the dentist (see
+ * features/cases/cycle). A specialty without clinical tools gets the list at full width. Every row has a camera button (the number of its photos on it) and, under it, the small pictures of those photos.
  */
 export function DiagnoseStep({ clinical }: { clinical: ReactNode }) {
   // the dentist's taught preferences are read once, so the first record already follows them
@@ -87,18 +85,17 @@ function DiagnosisCard() {
   // an older case that holds records but no written diagnosis yet: one tap writes it (nothing is written just by opening)
   const waiting = needsFirstWrite(c);
   const empty = !waiting && (view?.chain.found ?? 0) === 0;
-  // Every point of the diagnosis has a camera button and the small pictures of its photos; ONE sheet ("Add a photo to…") serves them all.
+  // Every problem has a camera button and the small pictures of its photos; ONE sheet ("Add a photo to…") serves them all.
   const points = useDiagnosisPoints();
   const [target, setTarget] = useState<PointTarget | null>(null);
-  const photos = { points, onAdd: setTarget };
 
   return (
-    <Card as="section" aria-labelledby="diagnosis-title" data-diagnosis className="flex flex-col gap-5 p-4 sm:p-5">
+    <Card as="section" aria-labelledby="diagnosis-title" data-diagnosis className="flex flex-col gap-4 p-4 sm:p-5">
       <div className="min-w-0">
         <h3 id="diagnosis-title" className="text-[16px] font-bold text-ink">
           {t('cycle.diagnosisTitle')}
         </h3>
-        <p className="mt-0.5 text-[13px] text-ink-3">{waiting ? t('cycle.writeFromRecordsHint') : t('cycle.diagnosisHint')}</p>
+        {waiting && <p className="mt-0.5 text-[13px] text-ink-3">{t('cycle.writeFromRecordsHint')}</p>}
       </div>
       {waiting && (
         <div data-first-write className="flex flex-col items-start gap-2 rounded-xl border border-accent/30 bg-accent-soft/40 p-3">
@@ -113,18 +110,7 @@ function DiagnosisCard() {
           {t('cycle.diagnosisEmpty')}
         </p>
       )}
-      <section aria-labelledby="key-findings-title" className="flex flex-col gap-2">
-        <h4 id="key-findings-title" className="text-[14.5px] font-bold text-ink">
-          {t('cycle.keyFindings')}
-        </h4>
-        <FindingsStep embedded pointPhotos={photos} />
-      </section>
-      <section aria-labelledby="problem-list-title" className="flex flex-col gap-2">
-        <h4 id="problem-list-title" className="text-[14.5px] font-bold text-ink">
-          {t('cycle.problemList')}
-        </h4>
-        <ColumnsStep kind="problem" embedded keyStar pointPhotos={photos} />
-      </section>
+      <ProblemList points={points} photos={{ points, onAdd: setTarget }} waiting={waiting} />
       <PointPhotoSheet target={target} onClose={() => setTarget(null)} />
     </Card>
   );

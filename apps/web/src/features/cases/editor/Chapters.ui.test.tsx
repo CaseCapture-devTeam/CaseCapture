@@ -79,17 +79,18 @@ describe('the Diagnose chapter', () => {
     writeTool('teeth', chartOf({ '36': ['missing'], '16': ['caries.initial'], '21': ['pulp.necrosis'] }));
   });
 
-  it('holds "Your diagnosis" with the key findings and the problem list the records wrote, under the bar', async () => {
+  it('holds ONE list of problems, the ones the records wrote, under the bar', async () => {
     await mount(<DiagnoseStep clinical={null} />);
     expect($('[data-cycle-bar]')).not.toBeNull();
-    expect($('[data-diagnosis]')?.textContent).toContain('Your diagnosis');
-    expect(text()).toContain('Tap to correct.');
-    expect($('#key-findings-title')?.textContent).toBe('Key findings');
-    expect($('#problem-list-title')?.textContent).toBe('Problem list');
-    // the problem list
-    expect(text()).toContain('Missing: 36');
-    expect(text()).toContain('Caries · initial: 16');
-    expect(text()).toContain('Pulp necrosis: 21');
+    expect($('#diagnosis-title')?.textContent).toBe('Problems');
+    // no second list: no "Key findings" block, no column headings
+    expect($('#key-findings-title')).toBeNull();
+    expect($('#problem-list-title')).toBeNull();
+    expect(text()).not.toContain('Tap a finding to flag it');
+    // every problem once: the teeth in a badge, the plain name beside it
+    expect($$('[data-problem-point]')).toHaveLength(3);
+    expect($$('[data-problem-point] [data-problem-teeth]').map((b) => clean(b.textContent))).toEqual(['36', '16', '21']);
+    expect($$('[data-problem-name] bdi').map((n) => clean(n.textContent))).toEqual(['Missing', 'Caries · initial', 'Pulp necrosis']);
     // the key findings (a dead pulp matters, an initial lesion does not)
     expect(findingTexts(current())).toEqual(['Missing: 36', 'Pulp necrosis: 21']);
     expect($('[data-write-from-records]')).toBeNull();
@@ -126,13 +127,14 @@ describe('the Diagnose chapter', () => {
     expect(star.type).toBe('button');
     act(() => star.focus());
     expect(document.activeElement).toBe(star);
-    expect(star.className).toContain('pointer-coarse:size-11'); // a 44px target on touch screens
+    expect(star.className).toContain('size-11'); // a 44px target
   });
 
   it('follows the records live: a new record writes its chip into the lists on screen', async () => {
     await mount(<DiagnoseStep clinical={null} />);
     await act(async () => writeTool('teeth', chartOf({ '36': ['missing'], '16': ['caries.initial'], '21': ['pulp.necrosis'], '46': ['implant.failing'] })));
-    expect(text()).toContain('Implant · failing / loose: 46');
+    expect(text()).toContain('Implant · failing / loose');
+    expect($$('[data-problem-teeth]').map((b) => clean(b.textContent))).toContain('46');
     expect(stars()).toHaveLength(4);
   });
 
@@ -140,8 +142,8 @@ describe('the Diagnose chapter', () => {
     await i18n.changeLanguage('ar');
     applyDir('ar');
     await mount(<DiagnoseStep clinical={null} />);
-    expect($('[data-diagnosis]')?.textContent).toContain('تشخيصك');
-    expect($('#key-findings-title')?.textContent).toBe('أهم النتائج');
+    expect($('#diagnosis-title')?.textContent).toBe('المشكلات');
+    expect($('#key-findings-title')).toBeNull();
     // The finding was written while the app was in English; in Arabic it is SHOWN in Arabic (the saved words stay as they are).
     const c = useEditor.getState().c!;
     const inArabic = buildAppWords(c, treeFor(c)).say('Caries · initial: 16', 'ar');
@@ -171,7 +173,7 @@ describe('an older case in the Diagnose chapter: nothing is written by opening',
   it('writes the diagnosis in one undo step, then the button is gone', async () => {
     await mount(<DiagnoseStep clinical={null} />);
     await click($('[data-write-from-records]'));
-    expect(text()).toContain('Caries · deep: 16');
+    expect(text()).toContain('Caries · deep');
     expect(stars()).toHaveLength(2);
     expect($('[data-write-from-records]')).toBeNull();
     expect(useEditor.getState().past).toHaveLength(1);

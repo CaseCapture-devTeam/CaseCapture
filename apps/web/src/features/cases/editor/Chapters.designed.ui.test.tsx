@@ -171,7 +171,7 @@ describe('Diagnose, two halves', () => {
     writeTool('teeth', chartOf({ '36': ['missing'], '21': ['pulp.necrosis'] }));
     await mount(<DiagnoseStep clinical={<section>Records</section>} />);
     const chip = $<HTMLButtonElement>('[data-jump-chip]')!;
-    expect(chip.textContent).toContain('Your diagnosis · 2');
+    expect(chip.textContent).toContain('Problems · 2');
     expect(chip.closest('[data-jump-chip-row]')!.className).toContain('sticky');
     expect(chip.closest('[data-jump-chip-row]')!.className).toContain('xl:hidden');
     expect(chip.className).toContain('min-h-11');
@@ -206,25 +206,21 @@ describe('Diagnose, two halves', () => {
     expect(current().findings.map((f) => f.text)).toContain('Caries · initial: 16');
     expect(order()).toEqual(before);
     expect(star.closest('li')).toBe(box); // the same chip element: it did not move or re-mount
-    expect(star.className).toContain('pointer-coarse:size-11');
+    expect(star.className).toContain('size-11');
   });
 
-  it('marks the chips the records wrote with a small link, and leaves a typed chip plain', async () => {
+  it('the grouping by area is ONE folded line, and its columns choose how many fit from the card, not from the page', async () => {
     writeTool('teeth', chartOf({ '36': ['missing'] }));
-    useEditor.getState().update((d) => {
-      d.problem['1'] = [{ text: 'Bruxism', hl: false }];
-    });
     await mount(<DiagnoseStep clinical={null} />);
-    const chip = (needle: string) => $$('[data-problem-list] li, #problem-list-title ~ div li').find((li) => li.textContent?.includes(needle))!;
-    expect(chip('Missing: 36').querySelector('svg[aria-label="Written from your records"]')).not.toBeNull();
-    expect(chip('Bruxism').querySelector('svg[aria-label="Written from your records"]')).toBeNull();
-  });
-
-  it('the problem columns choose how many fit from the card, not from the page (two only when wide: each row carries a camera and its pictures)', async () => {
-    await mount(<DiagnoseStep clinical={null} />);
-    const grid = $('#problem-list-title ~ div > div > div')!;
+    const fold = $('[data-grouping]')!;
+    expect(fold.getAttribute('data-open')).toBe('false');
+    expect(clean(fold.textContent)).toContain('Grouping for the files');
+    expect(clean($('[data-grouping-summary]')!.textContent)).toBe('Missing / failing teeth 1');
+    expect($('#grouping-body')).toBeNull(); // built only while it is open
+    await click($('[data-grouping-toggle]'));
+    const grid = $('#grouping-body > div > div > div')!;
     expect(grid.parentElement!.className).toContain('@container');
-    expect(grid.className).toContain('@[44rem]:grid-cols-2');
+    expect(grid.className).toContain('@[26rem]:grid-cols-2');
   });
 });
 
