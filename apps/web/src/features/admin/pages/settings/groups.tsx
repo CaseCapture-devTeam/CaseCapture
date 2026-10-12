@@ -14,6 +14,7 @@ import { Section } from '../../ui/Section';
 import { Callout } from '../../ui/States';
 import { SaveBar, useGroupForm } from './useGroupForm';
 import { engagementProblems, nextLevel } from './engagementLogic';
+import { PaymentsAutoSection } from './PaymentsAuto';
 
 interface GroupProps {
   settings: SettingsResponse;
@@ -150,6 +151,7 @@ export function PaymentsGroup({ settings, onSaved, canEdit }: GroupProps) {
   return (
     <div className="flex flex-col gap-5">
       <ViewOnly show={!canEdit} />
+      <PaymentsAutoSection canEdit={canEdit} />
       <Section title={t('console.settings.instapay')} description={t('console.settings.instapayHint')}>
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_240px]">
           <div className="flex flex-col gap-4">

@@ -81,9 +81,17 @@ import type {
   WalletAdjustInput,
   WalletAdjustResponse,
 } from '@casecapture/shared';
+import { paymentsAutoSettingsSchema } from '@casecapture/shared';
 import { authedBlob, authedCall, authedForm } from '@/features/auth/api';
+import type { PaymentsAutoSettings } from '@/features/billing/autoDecision';
 
 /** Everything the Owner Console asks the server. Errors are the shared ApiError (code, status, per-field codes). */
+
+/** The answer of the "Recharge without typing" switches: the settings themselves or { settings }; a missing field gets the shared default. */
+export function readPaymentsAuto(raw: unknown): PaymentsAutoSettings {
+  const inner = raw && typeof raw === 'object' && 'settings' in raw ? (raw as { settings: unknown }).settings : raw;
+  return paymentsAutoSettingsSchema.parse(inner ?? {});
+}
 
 export type Query = Record<string, string | number | boolean | null | undefined>;
 
@@ -136,6 +144,8 @@ export interface RequestsFilter extends Query {
   /** 'plan' | 'pack' | 'topup' */
   kind?: string;
   planCode?: string;
+  /** 'approved' (approved automatically) | 'held' | 'dry' (dry run); empty = all. */
+  auto?: string;
   cursor?: string | null;
   limit?: number;
 }
@@ -257,6 +267,8 @@ export const adminApi = {
     approve: async (id: string): Promise<AdminPaymentRequestDto> => (await post<{ request: AdminPaymentRequestDto }>(`/admin/payment-requests/${id}/approve`)).request,
     reject: async (id: string, note: string): Promise<AdminPaymentRequestDto> => (await post<{ request: AdminPaymentRequestDto }>(`/admin/payment-requests/${id}/reject`, { note })).request,
     bulkApprove: async (ids: string[]): Promise<BulkApproveResult[]> => (await post<{ results: BulkApproveResult[] }>('/admin/payment-requests/bulk-approve', { ids })).results,
+    /** Take back an automatic approval (only while its undo window is open). */
+    undoAuto: (id: string) => post<unknown>(`/admin/requests/${id}/undo-auto`),
   },
 
   // ---- subscriptions
@@ -307,6 +319,11 @@ export const adminApi = {
   settings: {
     get: () => get<SettingsResponse>('/admin/settings'),
     put: (group: SettingsGroup, body: unknown) => authedCall<SettingsResponse>('PUT', `/admin/settings/${group}`, body),
+    /** "Recharge without typing" switches (Settings -> Payments). The answer may be the settings themselves or { settings }: both are read, and missing fields get the shared defaults. */
+    paymentsAuto: {
+      get: async () => readPaymentsAuto(await get<unknown>('/admin/settings/payments-auto')),
+      put: async (body: PaymentsAutoSettings) => readPaymentsAuto(await authedCall<unknown>('PUT', '/admin/settings/payments-auto', body)),
+    },
     uploadQr: (file: Blob, name: string) => {
       const form = new FormData();
       form.append('file', file, name);
