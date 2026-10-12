@@ -36,6 +36,7 @@ import { eqi } from '@/lib/text';
 import { TEETH_TOOL, deriveDiagnosis, diagnosisLang, type DiagnosisItem } from './autoDiagnosis';
 import { pickAutoKeys, type KeyCandidate } from './keyRules';
 import { getKeyTaught, loadKeyTaught, useKeyTaught, type KeyTaught } from './keyTaught';
+import { keepAsProblemOnDraft } from './problemList';
 
 /* ---------------------------------------------------------------- the memory */
 
@@ -370,7 +371,10 @@ export function setKeyFinding(slot: string, text: string, on: boolean): void {
   void loadKeyTaught();
   let taught: [string, 'on' | 'off'] | undefined;
   useEditor.getState().update((d) => {
-    taught = setKeyOnDraft(d, slot, text, on, contextOf(d)).taught;
+    const ctx = contextOf(d);
+    // a key finding no chip says stays a problem when it stops being a key finding
+    if (!on && !slot) keepAsProblemOnDraft(d, ctx.sp, text);
+    taught = setKeyOnDraft(d, slot, text, on, ctx).taught;
   });
   if (taught) useKeyTaught.getState().teach(taught[0], taught[1]);
 }

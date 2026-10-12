@@ -87,3 +87,10 @@ export function listedPoints(points: readonly DiagnosisPoint[], waiting = false)
   const typed = said.filter((p) => p.key.startsWith('c:'));
   return [...(waiting ? [] : written), ...typed.filter((p) => p.column !== undefined), ...typed.filter((p) => p.column === undefined)];
 }
+
+/** A key finding no chip says (typed in the old Key findings box, or proposed by a tool) is about to stop being a key finding: it stays a problem, as a chip in the column the hints choose. */
+export function keepAsProblemOnDraft(d: CaseRecord, sp: Specialty, text: string): void {
+  if (slotOfText(d, sp, text)) return;
+  const slot = columnFor(d, sp, text);
+  if (slot !== null) d.problem = { ...(d.problem ?? {}), [slot]: [...(d.problem?.[slot] ?? []), { text, hl: false }] };
+}
