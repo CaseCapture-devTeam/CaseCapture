@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { registerSchema, loginSchema, resetSchema, passwordCheckSchema } from './auth.js';
+import { registerSchema, loginSchema, resetSchema, passwordCheckSchema, emailChangeSchema, confirmEmailSchema } from './auth.js';
 
 function issueCodes(result: { success: false; error: { issues: { message: string }[] } }) {
   return result.error.issues.map((issue) => issue.message);
@@ -90,5 +90,27 @@ describe('passwordCheckSchema', () => {
     expect(passwordCheckSchema.safeParse({}).success).toBe(false);
     expect(passwordCheckSchema.safeParse({ password: 1 }).success).toBe(false);
     expect(passwordCheckSchema.safeParse({ password: 'x', extra: 1 }).success).toBe(false);
+  });
+});
+
+describe('emailChangeSchema', () => {
+  it('takes a new address (trimmed, lower-cased) and the current password, and nothing else', () => {
+    const parsed = emailChangeSchema.safeParse({ newEmail: '  Dr.Mona@Example.COM ', password: 'x' });
+    expect(parsed.success && parsed.data).toEqual({ newEmail: 'dr.mona@example.com', password: 'x' });
+    expect(emailChangeSchema.safeParse({ newEmail: 'a@b.co', password: 'x'.repeat(200) }).success).toBe(true);
+    for (const bad of [{ newEmail: 'nope', password: 'x' }, { newEmail: 'a@b.co' }, { newEmail: 'a@b.co', password: '' }, { newEmail: 'a@b.co', password: 'x'.repeat(201) }, { newEmail: 'a@b.co', password: 'x', extra: 1 }, { password: 'x' }]) {
+      expect(emailChangeSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+    }
+  });
+  it('names the field codes the screens translate', () => {
+    const result = emailChangeSchema.safeParse({ newEmail: 'nope', password: '' });
+    expect(!result.success && result.error.issues.map((i) => i.message).sort()).toEqual(['email_invalid', 'password_required']);
+  });
+});
+
+describe('confirmEmailSchema', () => {
+  it('takes exactly one token of 1 to 200 characters', () => {
+    expect(confirmEmailSchema.safeParse({ token: 'abc' }).success).toBe(true);
+    for (const bad of [{ token: '' }, { token: 'x'.repeat(201) }, {}, { token: 1 }, { token: 'a', extra: 1 }]) expect(confirmEmailSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
   });
 });

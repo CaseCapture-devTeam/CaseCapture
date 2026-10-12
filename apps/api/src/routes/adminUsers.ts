@@ -5,6 +5,7 @@ import {
   SPECIALTY_ID_RE,
   STAFF_ROLES,
   bonusSchema,
+  correctEmailSchema,
   deleteUserSchema,
   extendSchema,
   grantPlanSchema,
@@ -30,6 +31,7 @@ import { listAdminReferrals } from '../services/referrals.js';
 import {
   addBonusCases,
   addNote,
+  correctUserEmail,
   deleteNote,
   deleteUserAccount,
   extendSubscription,
@@ -153,6 +155,13 @@ export function createAdminUserRoutes(deps: AppDeps): Hono {
   app.post('/admin/users/:id/reset-link', perm('users.edit'), async (c) => {
     await sendResetLink(deps, ctxOf(c), actorOf(c), uuidParam(c, 'id', 'User'));
     return c.json({ ok: true });
+  });
+
+  // Correct a typo in a dentist's e-mail. Same permission as the other changes on a dentist's page; audited; no mail is sent.
+  app.post('/admin/users/:id/email', perm('users.edit'), async (c) => {
+    const id = uuidParam(c, 'id', 'User');
+    const { email } = await parseJsonBody(c, correctEmailSchema);
+    return c.json(await correctUserEmail(db, ctxOf(c), actorOf(c), id, email));
   });
 
   app.post('/admin/users/:id/trial-limit', perm('users.edit'), async (c) => {

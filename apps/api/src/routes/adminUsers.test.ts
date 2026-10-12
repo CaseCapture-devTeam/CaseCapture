@@ -680,6 +680,7 @@ describe('audit log', () => {
       ['user.reactivate', () => post(`/v1/admin/users/${d.id}/reactivate`)],
       ['user.logout_all', () => post(`/v1/admin/users/${d.id}/logout-all`)],
       ['user.reset_link_sent', () => post(`/v1/admin/users/${d.id}/reset-link`)],
+      ['user.email_corrected', () => post(`/v1/admin/users/${d.id}/email`, { email: 'audited.fixed@example.com' })],
       ['user.trial_limit', () => post(`/v1/admin/users/${d.id}/trial-limit`, { limit: 5 })],
       ['user.bonus_cases', () => post(`/v1/admin/users/${d.id}/bonus`, { cases: 2, reason: 'r' })],
       ['user.grant_plan', () => post(`/v1/admin/users/${d.id}/grant-plan`, { planCode: 'pro', billing: 'monthly', days: 10, reason: 'r' })],

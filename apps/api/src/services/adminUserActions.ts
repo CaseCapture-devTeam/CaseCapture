@@ -2,11 +2,12 @@ import { and, eq, isNull, ne, sql } from 'drizzle-orm';
 import { isStaff, yearlyPoolCases, type AdminNoteDto, type BillingCycle } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import type { Db } from '../db/client.js';
-import { guard, guardExists, optimistic, RETRY, runAtomic, type BatchItem } from '../db/atomic.js';
+import { guard, guardExists, isUniqueViolation, optimistic, RETRY, runAtomic, type BatchItem } from '../db/atomic.js';
 import { adminNotes, bonusCredits, files, plans, subscriptions, users } from '../db/schema.js';
 import { DAY_MS } from '../lib/billingMath.js';
 import { ApiError } from '../lib/errors.js';
 import { auditStmt, audit, emailHash, type AuditCtx } from './audit.js';
+import { closeOpenLinksStmts, emailIsFree } from './emailChanges.js';
 import { createPasswordReset } from './passwordResets.js';
 import { linkEmail } from './mailer.js';
 import { countSignedInDevices, revokeAllStmt } from './sessions.js';
@@ -140,6 +141,40 @@ export async function sendResetLink(deps: Pick<AppDeps, 'db' | 'mailer' | 'confi
   });
   await mailer.send({ to: target.email, ...mail });
   await audit(db, ctx, 'user.reset_link_sent', { type: 'user', id: userId });
+}
+
+/**
+ * Correct a dentist's e-mail (a typo at sign-up): staff types the right address, no mail is sent. The new address is NOT verified (nobody has proved they own it), so the
+ * dentist can ask for a verification mail from the app. Every link that was sent to the old address stops working in the same batch (a typo address belongs to a stranger).
+ * Same rule as the other actions that change who can sign in: a staff account needs an owner, and nobody does it to their own account.
+ */
+export async function correctUserEmail(db: Db, ctx: AuditCtx, actor: Actor, userId: string, email: string): Promise<{ email: string; emailVerified: false }> {
+  return optimistic(async () => {
+    const target = await loadTarget(db, userId);
+    assertMayTouchAccess(actor, target);
+    if (target.email.toLowerCase() === email) throw new ApiError(409, 'email_unchanged', 'This is already the e-mail of the account.');
+    const [taken] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(sql`lower(${users.email}) = ${email}`, ne(users.id, userId)))
+      .limit(1);
+    if (taken) throw new ApiError(409, 'email_taken', 'An account with this email already exists.');
+    let done: boolean;
+    try {
+      done = await runAtomic(db, [
+        userIs(db, target, target.status),
+        emailIsFree(db, email, userId),
+        db.update(users).set({ email, emailVerifiedAt: null, updatedAt: new Date(ctx.now) }).where(eq(users.id, userId)),
+        ...closeOpenLinksStmts(db, userId, ctx.now),
+        auditStmt(db, ctx, 'user.email_corrected', { type: 'user', id: userId }, { email: target.email, verified: target.emailVerifiedAt !== null }, { email, verified: false }),
+      ]);
+    } catch (err) {
+      // Another account took the address between our check and the write (the unique index caught it): look again.
+      if (!isUniqueViolation(err)) throw err;
+      done = false;
+    }
+    return done ? { email, emailVerified: false as const } : RETRY;
+  });
 }
 
 // ---------------------------------------------------------------- quota

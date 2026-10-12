@@ -19,7 +19,8 @@ const phoneSchema = z.string().transform((value, ctx) => {
   return normalized;
 });
 
-const emailSchema = z
+/** An e-mail address, trimmed and lower-cased; refuses anything that is not shaped like one. */
+export const emailSchema = z
   .string()
   .trim()
   .toLowerCase()
@@ -77,3 +78,25 @@ export const verifyEmailSchema = z.object({
   token: z.string().min(1, 'token_required'),
 });
 export type VerifyEmailInput = z.infer<typeof verifyEmailSchema>;
+
+/**
+ * "Change my e-mail" (Settings): the new address and the dentist's current password. The password is only checked, never stored or echoed.
+ * The mail with the confirmation link goes to the NEW address; the account changes only when that link is opened.
+ */
+export const emailChangeSchema = z.strictObject({
+  newEmail: emailSchema,
+  password: z.string().min(1, 'password_required').max(200, 'password_too_long'),
+});
+export type EmailChangeInput = z.infer<typeof emailChangeSchema>;
+
+/** The link in the confirmation mail: its token. */
+export const confirmEmailSchema = z.strictObject({
+  token: z.string().min(1, 'token_required').max(200, 'token_invalid'),
+});
+export type ConfirmEmailInput = z.infer<typeof confirmEmailSchema>;
+
+/** The answer of the confirmation: the account now uses this address (the device refreshes its session). */
+export interface ConfirmEmailResponse {
+  ok: true;
+  email: string;
+}

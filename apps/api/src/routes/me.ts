@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { LIBRARY_MAX_BYTES, driveHintBodySchema, librarySchema, passwordCheckSchema, profileSchema, putPrefsBodySchema } from '@casecapture/shared';
+import { LIBRARY_MAX_BYTES, driveHintBodySchema, emailChangeSchema, librarySchema, passwordCheckSchema, profileSchema, putPrefsBodySchema } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import { requireAuth, getAuth } from '../lib/authMiddleware.js';
 import { issueLicence } from '../lib/licence.js';
@@ -9,6 +9,7 @@ import { parseJsonBody } from '../lib/validate.js';
 import { createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';
 import { readImageSize } from '../services/files.js';
 import { checkLogo, deleteLogo, putLibrary, putLogo, readLibrary, readLogo, readPrefs, recordDriveBeat, setDriveHint, writePrefs } from '../services/prefs.js';
+import { requestEmailChange } from '../services/emailChanges.js';
 import { getPulse } from '../services/pulse.js';
 import { findUserById, toUserDto, updateProfile } from '../services/users.js';
 
@@ -26,6 +27,7 @@ export function createMeRoutes(deps: AppDeps): Hono {
   const libraryWriteLimiter = createRateLimiter({ windowMs: 60_000, max: 6 });
   const libraryReadLimiter = createRateLimiter({ windowMs: 60_000, max: 30 });
   const passwordCheckLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 5 });
+  const emailChangeLimiter = createRateLimiter({ windowMs: 60 * 60_000, max: 3 });
   const byUser = (name: string) => (c: Parameters<typeof getAuth>[0]) => `${name}:${getAuth(c).userId}`;
 
   app.get('/me', async (c) => {
@@ -57,6 +59,16 @@ export function createMeRoutes(deps: AppDeps): Hono {
     const valid = await verifyPassword(user?.passwordHash ?? (await getDummyHash()), password);
     if (!user || !valid) throw new ApiError(401, 'invalid_credentials', 'Incorrect password.');
     return c.body(null, 204);
+  });
+
+  // "Change my e-mail": the new address and the current password. A confirmation link goes to the NEW address and a plain notice to the old one; the account changes only when the link
+  // is opened (POST /v1/auth/confirm-email). An address that another account already uses gets the very same answer as a success (nobody can find out who has an account).
+  // 3 requests per hour per account, right or wrong. The password and the address are never logged or echoed.
+  app.post('/me/email-change', rateLimitMiddleware(emailChangeLimiter, now, byUser('email-change')), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    const input = await parseJsonBody(c, emailChangeSchema);
+    await requestEmailChange(deps, getAuth(c).userId, input, now());
+    return c.json({ ok: true });
   });
 
   // The optional "about your practice" answers (asked once after signup). Send only the fields to change; null clears one.
