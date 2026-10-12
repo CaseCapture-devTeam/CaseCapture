@@ -1,0 +1,5 @@
+# Round 21: Finance tab (server side), what you type and what fills itself
+
+- **You type:** your expenses (a name, the group, how often it repeats, the amount in pounds or dollars, the start date) and, once a month, the dollar rate (for example 50.00 pounds for one dollar). A new month without a rate simply uses the last one you typed; old months never change when you set a new rate.
+- **Fills itself:** income (every payment you approved, counted in the month you approved it, wallet top-ups too), paying / new / active dentists, profit, "what you keep from every 100", and how many paying dentists cover the month. The "Server and tools" line fills itself from the usage meter until you type the real invoice for that month; your invoice then replaces the guess.
+- **Good to know:** only the owner can open Finance (every change is written in the audit log). A yearly expense (for example the domain) counts once, in the month it starts, not spread over twelve months. The "Download" button gives a file that Excel opens directly (Arabic included); it is not a real .xlsx file.
