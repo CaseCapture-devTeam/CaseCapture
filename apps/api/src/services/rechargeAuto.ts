@@ -222,7 +222,8 @@ export function runChecks(input: AutoInput): Record<AutoCheckId, Check> {
   else if (read.ref !== undefined && input.typedRef !== null && !same(read.ref, input.typedRef)) ref_unused = { ok: false, note: 'typed id differs from the picture' };
   else ref_unused = facts.refTaken ? { ok: false, note: 'this transaction id was used before' } : { ok: true };
 
-  const image_unique: Check = read.imageHash === undefined ? MISSING : facts.hashTaken ? { ok: false, note: 'this picture was sent before' } : { ok: true };
+  // A picture the server has seen before fails whatever the phone said about it; a picture the phone gave no fingerprint for cannot be vouched for.
+  const image_unique: Check = facts.hashTaken ? { ok: false, note: 'this picture was sent before' } : read.imageHash === undefined ? MISSING : { ok: true };
 
   let recent: Check;
   if (read.paidAt === undefined) recent = MISSING;
