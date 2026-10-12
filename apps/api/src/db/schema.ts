@@ -1521,6 +1521,8 @@ export const usageStorage = sqliteTable(
     libraryBytes: integer('library_bytes').notNull().default(0),
   },
   (table) => [primaryKey({ columns: [table.userId, table.day] }), index('usage_storage_day_idx').on(table.day)],
+);
+
 // ---------------------------------------------------------------------------
 // Owner Console "Finance" (migration 0033): what the business spends, the rate used to show dollars, and the expense groups.
 // Income is not stored here: it is read from the approved payment requests.
