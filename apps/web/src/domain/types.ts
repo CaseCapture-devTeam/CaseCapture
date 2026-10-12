@@ -291,6 +291,8 @@ export interface CaseRecord {
   journey?: CaseJourney;
   /** The photos of the diagnosis points (key findings and problem list). Missing = no photo on any point. */
   pointPhotos?: PointPhotos;
+  /** When chips appeared and were removed on this device's editor (see `ChipLog`). Device-to-device only: never in a shared copy, an export or anything sent to our server. */
+  chipLog?: ChipLog;
   plan: PlanRow[];
   /** Rationale per plan value, keyed by justifyKey(label, value). */
   justify: Record<string, string>;
@@ -344,6 +346,18 @@ export interface CaseRecord {
   teamCharge?: CaseTeamCharge;
   /** Reference lines for the final slide of the journal export style (one per line, edited on the export page). Missing = the placeholder lines. */
   references?: string[];
+}
+
+/**
+ * The memory of WHEN a chip (a step, a finding, a problem chip, a plan value) appeared in a case and when it was removed, written only by the editor's own actions
+ * (see `noteChipChanges`) and used only when two copies of one case meet (`mergeCaseFields`): without it a chip one device REMOVED cannot be told apart from one the other
+ * device ADDED. Keys end with `chipKey(text)`: `s:<slot>|k` (a step of the case's own phases), `x:<stageId>|k` (a step of an added stage), `f|k` (a finding),
+ * `p:<column>|k` (a problem chip), `v:<rowId>|k` (a plan value). Times in ms. At most the newest 300 entries of each map are kept. An older app version ignores it.
+ */
+export interface ChipLog {
+  v: 1;
+  born?: Record<string, number>;
+  gone?: Record<string, number>;
 }
 
 export interface PhotoRecord {

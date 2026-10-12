@@ -11,6 +11,7 @@ import { ensureSyncId } from '@/features/sync/syncId';
 import type { DriveSyncMode } from '@/features/drive/fastCheck';
 import { DRIVE_EXPORT_FORMATS, normalizeDriveFormats } from '@/features/drive/exportFormats';
 import { keepChartDecisions } from '@/features/team/charts/layer';
+import { noteChipChanges } from '@/features/cases/chipLog';
 import { postAccount } from './crossTab';
 import { emitPrefChange } from '@/features/prefs/changes';
 
@@ -276,6 +277,18 @@ function withCurrentPage(from: CaseRecord | null | undefined, to: CaseRecord): C
   return keepChartDecisions(from, next);
 }
 
+/**
+ * The memory of when chips appeared and were removed (`chipLog`), brought up to date for ONE action of the dentist: `to` is the case after the action, `from` the case
+ * before it. Every way the open case changes (a change, a replacement, an undo, a redo) goes through here, so the log is only ever written from the editor's own
+ * before/after, never from a comparison with what is in the database (see `noteChipChanges`).
+ */
+function withChipLog(from: CaseRecord, to: CaseRecord, now: number): CaseRecord {
+  const log = noteChipChanges(from, to, now);
+  if (log) to.chipLog = log;
+  else delete to.chipLog;
+  return to;
+}
+
 export const useEditor = create<EditorState>((set, get) => {
   const scheduleSave = () => {
     set({ save: 'saving' });
@@ -319,6 +332,7 @@ export const useEditor = create<EditorState>((set, get) => {
       const next = structuredClone(cur);
       fn(next);
       const now = Date.now();
+      withChipLog(cur, next, now);
       const merge = !!coalesce && lastCoalesce.key === coalesce && now - lastCoalesce.at < 900;
       lastCoalesce = { key: coalesce ?? '', at: now };
       set({
@@ -332,21 +346,23 @@ export const useEditor = create<EditorState>((set, get) => {
     replace(c, label) {
       const cur = get().c;
       if (cur && label) void snapshot(cur, label);
-      set({ c: withCurrentPage(cur, structuredClone(c)), past: cur ? [...get().past, cur] : [], future: [] });
+      const next = withCurrentPage(cur, structuredClone(c));
+      if (cur) withChipLog(cur, next, Date.now());
+      set({ c: next, past: cur ? [...get().past, cur] : [], future: [] });
       scheduleSave();
     },
 
     undo() {
       const { past, c } = get();
       if (!past.length || !c) return;
-      set({ c: withCurrentPage(c, past[past.length - 1]!), past: past.slice(0, -1), future: [c, ...get().future] });
+      set({ c: withChipLog(c, withCurrentPage(c, past[past.length - 1]!), Date.now()), past: past.slice(0, -1), future: [c, ...get().future] });
       lastCoalesce = { key: '', at: 0 };
       scheduleSave();
     },
     redo() {
       const { future, c } = get();
       if (!future.length || !c) return;
-      set({ c: withCurrentPage(c, future[0]!), future: future.slice(1), past: [...get().past, c] });
+      set({ c: withChipLog(c, withCurrentPage(c, future[0]!), Date.now()), future: future.slice(1), past: [...get().past, c] });
       scheduleSave();
     },
 

@@ -121,6 +121,19 @@ describe('toSharedBody is an allow-list', () => {
     expect(toSharedBody(c, sp, photos, { showPatient: false, foldedSeq: 0, caseUpdatedAt: 1, salt: KEY }).content.journey).toBeUndefined();
   });
 
+  it('does not carry the memory of when chips appeared and were removed (it is for the own devices of one dentist)', () => {
+    const { c, photos } = fullCase();
+    const sp = fixtureCase('ortho').sp;
+    c.chipLog = { v: 1, born: { 'f|born-marker-chip': 5 }, gone: { 's:0|gone-marker-chip': 6 } };
+    const body = toSharedBody(c, sp, photos, { showPatient: true, foldedSeq: 0, caseUpdatedAt: 1, salt: KEY });
+    const json = JSON.stringify(body);
+    for (const m of ['chipLog', 'born-marker-chip', 'gone-marker-chip']) expect(json).not.toContain(m);
+    // ...and it does not change what the shared copy says (so a removal made here alone never publishes a new shared copy)
+    const { chipLog: _drop, ...plain } = c;
+    void _drop;
+    expect(bodyHash(body)).toBe(bodyHash(toSharedBody(plain as CaseRecord, sp, photos, { showPatient: true, foldedSeq: 0, caseUpdatedAt: 1, salt: KEY })));
+  });
+
   it('drops a picture link and a hero that point at a photo that is not in the manifest', () => {
     const { c, photos } = fullCase();
     const sp = fixtureCase('ortho').sp;

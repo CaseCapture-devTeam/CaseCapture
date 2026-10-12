@@ -3,7 +3,8 @@ import { getSpecialty } from '@/app/stores';
 import type { CaseRecord, PhotoRecord, Tag } from '@/domain/types';
 import { saveCase } from '@/features/cases/repo';
 import { tombstoneId } from '@/domain/types';
-import { addStage, cycleMark, deriveJourney, setAddedSteps, writeJourney } from '@/features/cases/journey';
+import { noteChipChanges } from '@/features/cases/chipLog';
+import { addStage, cycleMark, deriveJourney, pruneMarks, setAddedSteps, writeJourney } from '@/features/cases/journey';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import { createDriveEngine } from './engine';
 import { FakeDrive, makeCase, makePhoto, pic } from './fakeDrive';
@@ -432,6 +433,192 @@ describe('rules that keep actions of the other device safe', () => {
     for (const d of DEVICES) expect((await caseOn(d)).doctor).toBe('Dr B');
     const before = drive.count('putCase:c1');
     await settle(2);
+    expect(drive.count('putCase:c1')).toBe(before);
+  });
+});
+
+/* ------------------------------ a step the dentist REMOVED is removed everywhere ------------------------------ */
+
+/** The dentist's action in the editor: the same as `edit`, and the chip memory is written from the case before and after (as the editor store does for every action). */
+async function editLogged(d: Dev, change: (c: CaseRecord) => void): Promise<void> {
+  await on(d);
+  const before = structuredClone((await caseOn(d))!);
+  const c = structuredClone(before);
+  change(c);
+  const log = noteChipChanges(before, c, Date.now());
+  if (log) c.chipLog = log;
+  else delete c.chipLog;
+  await saveCase(c);
+}
+/** Remove a step the way the editor does: the chip goes, and so does its tick. */
+const removeStep = (c: CaseRecord, slot: string, text: string) => {
+  c.steps[slot] = (c.steps[slot] ?? []).filter((t) => t.text !== text);
+  writeJourney(c, pruneMarks(c, sp));
+};
+const stepTexts = (c: CaseRecord): string[] => Object.values(c.steps).flatMap((list) => list.map((t) => t.text)).sort();
+
+describe('a step removed on one device while the others work on the same case', () => {
+  it.each(FIRST_TO_ACT)('A removes a step, B ticks another (%s): the step is gone everywhere, the tick is kept, nothing comes back', async (_n, _first, last) => {
+    await edit('A', (c) => tickStep(c, '0', 's03'));
+    await settle(3);
+    const remove = async () => editLogged('A', (c) => removeStep(c, '0', 's02'));
+    const tickOther = async () => editLogged('B', (c) => tickStep(c, '1', 's07'));
+    for (const who of last === 'A' ? ['B', 'A'] : ['A', 'B']) {
+      later();
+      await (who === 'A' ? remove() : tickOther());
+    }
+    later();
+    await pass('A');
+    later();
+    await pass('B');
+    await settle(3);
+    for (const d of DEVICES) {
+      const c = await caseOn(d);
+      expect(stepTexts(c), `steps on ${d}`).not.toContain('s02');
+      expect(view(c).stepsTotal, `steps on ${d}`).toBe(12);
+      expect(Object.keys(c.journey?.marks ?? {}).sort(), `ticks on ${d}`).toEqual(['p:0|s03', 'p:1|s07']);
+    }
+    const file = JSON.parse(drive.cases.get('c1')!.json) as { case: CaseRecord };
+    expect(stepTexts(file.case)).not.toContain('s02');
+    const before = drive.count('putCase:c1');
+    await settle(3);
+    expect(drive.count('putCase:c1'), 'quiet after settling').toBe(before);
+  });
+
+  it.each(FIRST_TO_ACT)('A removes a step that was ticked, B ticks another (%s): the removed step has no tick left anywhere', async (_n, _first, last) => {
+    await edit('A', (c) => tickStep(c, '0', 's01'));
+    await settle(3);
+    for (const d of DEVICES) expect(view(await caseOn(d)).stepsDone).toBe(1);
+    for (const who of last === 'A' ? ['B', 'A'] : ['A', 'B']) {
+      later();
+      await (who === 'A' ? editLogged('A', (c) => removeStep(c, '0', 's01')) : editLogged('B', (c) => tickStep(c, '2', 's11')));
+    }
+    later();
+    await pass('A');
+    later();
+    await pass('B');
+    await settle(3);
+    for (const d of DEVICES) {
+      const c = await caseOn(d);
+      expect(stepTexts(c), `steps on ${d}`).not.toContain('s01');
+      expect(Object.keys(c.journey?.marks ?? {}), `ticks on ${d}`).toEqual(['p:2|s11']);
+    }
+  });
+
+  it.each(FIRST_TO_ACT)('A removes a step, B (stale) only gets an automatic change (%s): the step stays removed everywhere', async (_n, _first, last) => {
+    const removal = async () => editLogged('A', (c) => removeStep(c, '1', 's08'));
+    const automatic = async () => edit('B', (c) => void (c.heroId = null)); // a save by a service: no chip changes, no memory written
+    for (const who of last === 'A' ? ['B', 'A'] : ['A', 'B']) {
+      later();
+      await (who === 'A' ? removal() : automatic());
+    }
+    later();
+    await pass('A');
+    later();
+    await pass('B');
+    await settle(3);
+    for (const d of DEVICES) {
+      const c = await caseOn(d);
+      expect(stepTexts(c), `steps on ${d}`).not.toContain('s08');
+      expect(view(c).stepsTotal, `steps on ${d}`).toBe(12);
+    }
+    const before = drive.count('putCase:c1');
+    await settle(3);
+    expect(drive.count('putCase:c1')).toBe(before);
+  });
+
+  it('a removal as the ONLY change in a conflict still reaches the other devices (the copy that wins is the stale one)', async () => {
+    later();
+    await editLogged('A', (c) => removeStep(c, '2', 's12'));
+    later();
+    await pass('A'); // Drive now holds the version without the step
+    later();
+    await edit('B', (c) => void (c.heroId = null)); // newer than A's save, same chips
+    later();
+    await pass('B');
+    // B merged the removal into its own newer copy and sent it
+    expect(stepTexts(await caseOn('B'))).not.toContain('s12');
+    const file = JSON.parse(drive.cases.get('c1')!.json) as { case: CaseRecord };
+    expect(stepTexts(file.case)).not.toContain('s12');
+    await settle(3);
+    for (const d of DEVICES) expect(stepTexts(await caseOn(d)), `steps on ${d}`).not.toContain('s12');
+    const before = drive.count('putCase:c1');
+    await settle(3);
+    expect(drive.count('putCase:c1')).toBe(before);
+  });
+
+  it('three devices at once: one removes, one removes and adds, one ticks: every device shows the same steps and ticks, and three more rounds upload nothing', async () => {
+    later();
+    await editLogged('A', (c) => removeStep(c, '0', 's05'));
+    later();
+    await editLogged('B', (c) => {
+      removeStep(c, '1', 's09');
+      c.steps['1'] = [...(c.steps['1'] ?? []), ...chips(['from-B'])];
+    });
+    later();
+    await editLogged('C', (c) => tickStep(c, '2', 's11'));
+    await settle(2);
+    const shown = async (d: Dev) => {
+      const c = await caseOn(d);
+      return { steps: stepTexts(c), ticks: Object.keys(c.journey?.marks ?? {}).sort() };
+    };
+    const first = await shown('A');
+    expect(first.steps).not.toContain('s05');
+    expect(first.steps).not.toContain('s09');
+    expect(first.steps).toContain('from-B');
+    expect(first.steps).toHaveLength(12);
+    expect(first.ticks).toEqual(['p:2|s11']);
+    for (const d of DEVICES) expect(await shown(d), `on ${d}`).toEqual(first);
+    const before = drive.count('putCase:c1');
+    await settle(3);
+    expect(drive.count('putCase:c1')).toBe(before);
+    const ats = new Set<number>();
+    for (const d of DEVICES) ats.add((await caseOn(d)).updatedAt);
+    expect(ats.size).toBe(1);
+  });
+
+  it('removed on A, then put back on B later: the step is there everywhere', async () => {
+    later();
+    await editLogged('A', (c) => removeStep(c, '0', 's04'));
+    later();
+    await pass('A');
+    later();
+    await pass('B');
+    for (const d of ['A', 'B'] as const) expect(stepTexts(await caseOn(d))).not.toContain('s04');
+    later();
+    await editLogged('B', (c) => void (c.steps['0'] = [...(c.steps['0'] ?? []), ...chips(['s04'])]));
+    later();
+    await editLogged('A', (c) => void (c.doctor = 'Dr A')); // A has not met B's change
+    await settle(3);
+    for (const d of DEVICES) expect(stepTexts(await caseOn(d)), `steps on ${d}`).toContain('s04');
+  });
+
+  it('a finding, a problem chip and a plan value removed on A while B edits text: they stay removed on all devices', async () => {
+    await edit('A', (c) => {
+      c.findings = [{ text: 'Caries 16', flag: false }, { text: 'Cracked 21', flag: false }];
+      c.problem = { '0': chips(['Pain', 'Swelling']) };
+      c.plan = [{ id: 'r1', label: 'Treatment', values: ['Root canal', 'Crown'] }];
+    });
+    await settle(3);
+    for (const d of DEVICES) expect((await caseOn(d)).findings).toHaveLength(2);
+    later();
+    await editLogged('A', (c) => {
+      c.findings = c.findings.filter((f) => f.text !== 'Cracked 21');
+      c.problem['0'] = chips(['Pain']);
+      c.plan[0]!.values = ['Root canal'];
+    });
+    later();
+    await edit('B', (c) => void (c.doctor = 'Dr B'));
+    await settle(3);
+    for (const d of DEVICES) {
+      const c = await caseOn(d);
+      expect(c.findings.map((f) => f.text), `findings on ${d}`).toEqual(['Caries 16']);
+      expect(c.problem['0']?.map((t) => t.text), `problems on ${d}`).toEqual(['Pain']);
+      expect(c.plan[0]?.values, `plan on ${d}`).toEqual(['Root canal']);
+      expect(c.doctor).toBe('Dr B');
+    }
+    const before = drive.count('putCase:c1');
+    await settle(3);
     expect(drive.count('putCase:c1')).toBe(before);
   });
 });
