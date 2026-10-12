@@ -1,0 +1,190 @@
+import { z } from 'zod';
+
+/**
+ * THE USAGE METER (Owner Console tab "Usage & hosting"): what each dentist's requests cost us, so the owner can choose the hosting.
+ * PRIVACY: the meter counts per dentist and per FEATURE GROUP only - never a path with an id, never content. Nothing here can carry patient data.
+ */
+
+// ---------------------------------------------------------------- feature groups
+
+/** The groups every request is sorted into (see `featureOf` in the API). Words, not routes: a group never tells which case or page was touched. */
+export const USAGE_FEATURES = ['live', 'account', 'library', 'shared_cases', 'patient_pages', 'share_links', 'payments', 'notifications', 'support', 'console', 'public', 'other'] as const;
+export type UsageFeature = (typeof USAGE_FEATURES)[number];
+
+/** The meter's own work (its flushes to the database). Stored like a feature but never part of the totals: it is reported as `meterCost`. */
+export const USAGE_METER_FEATURE = 'meter';
+
+/** The literal "dentist" of a request nobody was signed in for (login, the public pages). Not a person. */
+export const USAGE_ANONYMOUS = '-';
+
+// ---------------------------------------------------------------- counters
+
+const count = z.number().int().min(0);
+
+/**
+ * The numbers kept for one dentist, one day, one feature (and summed for any period).
+ * `rowsRead`: what the database tells us it read; where it does not (a plain list read) it is the number of rows returned, a minimum.
+ * `cpuMs`: kept for later, always 0 today (a Worker cannot measure its own CPU time per request).
+ */
+export const usageCountersSchema = z.object({
+  requests: count,
+  d1Reads: count,
+  d1Writes: count,
+  rowsRead: count,
+  rowsWritten: count,
+  kvReads: count,
+  kvWrites: count,
+  kvDeletes: count,
+  kvBytes: count,
+  bytesIn: count,
+  bytesOut: count,
+  cpuMs: count,
+});
+export type UsageCounters = z.infer<typeof usageCountersSchema>;
+
+export const USAGE_COUNTER_FIELDS = Object.keys(usageCountersSchema.shape) as (keyof UsageCounters)[];
+
+export const emptyUsageCounters = (): UsageCounters => ({ requests: 0, d1Reads: 0, d1Writes: 0, rowsRead: 0, rowsWritten: 0, kvReads: 0, kvWrites: 0, kvDeletes: 0, kvBytes: 0, bytesIn: 0, bytesOut: 0, cpuMs: 0 });
+
+/** What a dentist holds on our side (encrypted team-case files, patient pages, share links, the logo and the synced library), in bytes. */
+export const usageStorageSchema = z.object({
+  teamBytes: count,
+  pagesBytes: count,
+  shareBytes: count,
+  logoBytes: count,
+  libraryBytes: count,
+});
+export type UsageStorage = z.infer<typeof usageStorageSchema>;
+export const emptyUsageStorage = (): UsageStorage => ({ teamBytes: 0, pagesBytes: 0, shareBytes: 0, logoBytes: 0, libraryBytes: 0 });
+export const usageStorageTotal = (s: UsageStorage): number => s.teamBytes + s.pagesBytes + s.shareBytes + s.logoBytes + s.libraryBytes;
+
+// ---------------------------------------------------------------- GET /v1/admin/usage/summary
+
+/** `?days=30` (1..365): the period is the last N UTC days including today; the previous period is the N days before it. */
+export const usageSummaryQuerySchema = z.object({ days: z.coerce.number().int().min(1).max(365).default(30) });
+
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const period = z.object({ from: day, to: day });
+
+export const usageSummarySchema = z.object({
+  days: z.number().int(),
+  period,
+  previousPeriod: period,
+  /** Everything counted in the period (the meter's own work excluded; see `meterCost`). */
+  totals: usageCountersSchema,
+  previousTotals: usageCountersSchema,
+  features: z.array(z.object({ feature: z.enum(USAGE_FEATURES), current: usageCountersSchema, previous: usageCountersSchema })),
+  perDay: z.array(z.object({ day, counters: usageCountersSchema })),
+  /** Distinct signed-in dentists with at least one request in the period / in the previous one. */
+  activeDentists: count,
+  previousActiveDentists: count,
+  /** The newest daily snapshot of what dentists hold (null = the daily firing has not run yet). */
+  storage: z.object({ day: day.nullable(), totals: usageStorageSchema, dentistsHolding: count }),
+  /** What the meter itself costs: its flushes (`flushes` = batches sent, `rowsWritten` = rows they wrote) and the rows it keeps. */
+  meterCost: z.object({ flushes: count, d1Writes: count, rowsWritten: count, rowsStored: count, firstDay: day.nullable() }),
+});
+export type UsageSummary = z.infer<typeof usageSummarySchema>;
+
+// ---------------------------------------------------------------- GET /v1/admin/usage/dentists
+
+export const USAGE_DENTIST_SORTS = ['requests', 'rowsWritten', 'kvWrites', 'bytes', 'storage', 'lastDay'] as const;
+
+export const usageDentistsQuerySchema = z.object({
+  days: z.coerce.number().int().min(1).max(365).default(30),
+  sort: z.enum(USAGE_DENTIST_SORTS).default('requests'),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+
+export const usageDentistRowSchema = z.object({
+  id: z.string(),
+  /** Null when the account no longer exists (its past usage stays in the totals). */
+  name: z.string().nullable(),
+  specialty: z.string().nullable(),
+  governorate: z.string().nullable(),
+  counters: usageCountersSchema,
+  /** The last UTC day with a request in the whole history of the meter (not only this period). */
+  lastDay: day.nullable(),
+  storage: usageStorageSchema,
+});
+export type UsageDentistRow = z.infer<typeof usageDentistRowSchema>;
+
+export const usageDentistsSchema = z.object({
+  days: z.number().int(),
+  period,
+  sort: z.enum(USAGE_DENTIST_SORTS),
+  /** Dentists with any usage in the period (the list below is cut at `limit`). */
+  total: count,
+  storageDay: day.nullable(),
+  dentists: z.array(usageDentistRowSchema),
+});
+export type UsageDentists = z.infer<typeof usageDentistsSchema>;
+
+// ---------------------------------------------------------------- GET /v1/admin/usage/dentist/:id
+
+export const usageDentistDetailQuerySchema = z.object({ days: z.coerce.number().int().min(1).max(365).default(30) });
+
+export const usageDentistDetailSchema = z.object({
+  id: z.string(),
+  name: z.string().nullable(),
+  specialty: z.string().nullable(),
+  governorate: z.string().nullable(),
+  days: z.number().int(),
+  period,
+  /** One row per day and feature that had any request. */
+  rows: z.array(z.object({ day, feature: z.string(), counters: usageCountersSchema })),
+  /** What the dentist held on each day the daily firing looked (only days with something held). */
+  storageHistory: z.array(z.object({ day, storage: usageStorageSchema })),
+});
+export type UsageDentistDetail = z.infer<typeof usageDentistDetailSchema>;
+
+// ---------------------------------------------------------------- hosting prices (GET / PUT /v1/admin/usage/prices)
+
+const price = z.number().min(0).max(1_000_000);
+
+/**
+ * The price list the tab uses to turn the numbers above into money. Cloudflare's rows are its published Workers Paid prices as the meter was built (they are
+ * ESTIMATES until the owner checks them: `checkedAt` stays null until he saves the list himself). `server` is a rented server (monthly price, traffic included);
+ * `managed` a managed database service. Units: "PerM" = per million, "PerGb" = per gigabyte stored per month; USD and EUR as named.
+ */
+export const hostingPricesSchema = z.object({
+  /** The day (YYYY-MM-DD) the owner last checked these prices; null = never (the built-in defaults). */
+  checkedAt: day.nullable(),
+  cloudflare: z.object({
+    requestsPerM: price,
+    kvReadsPerM: price,
+    kvWritesPerM: price,
+    r2PerGb: price,
+    d1RowsReadPerM: price,
+    d1RowsWrittenPerM: price,
+    baseUsd: price,
+  }),
+  server: z.object({ monthlyEur: price, includedTb: price }),
+  managed: z.object({ monthlyUsd: price }),
+});
+export type HostingPrices = z.infer<typeof hostingPricesSchema>;
+
+export const hostingPricesPutSchema = z.strictObject({
+  checkedAt: day.nullable(),
+  cloudflare: z.strictObject(hostingPricesSchema.shape.cloudflare.shape),
+  server: z.strictObject(hostingPricesSchema.shape.server.shape),
+  managed: z.strictObject(hostingPricesSchema.shape.managed.shape),
+});
+
+/**
+ * Cloudflare Workers Paid as published when the meter was built: 5 USD a month base; 0.30 USD per million requests; KV 0.50 per million reads and 5.00 per million writes;
+ * D1 0.001 per million rows read and 1.00 per million rows written; R2 0.015 per GB-month. The server and managed rows are placeholders for the owner to edit.
+ */
+export const DEFAULT_HOSTING_PRICES: HostingPrices = {
+  checkedAt: null,
+  cloudflare: { requestsPerM: 0.3, kvReadsPerM: 0.5, kvWritesPerM: 5, r2PerGb: 0.015, d1RowsReadPerM: 0.001, d1RowsWrittenPerM: 1, baseUsd: 5 },
+  server: { monthlyEur: 10, includedTb: 32 },
+  managed: { monthlyUsd: 25 },
+};
+
+/** A stored price list merged over the defaults group by group; anything malformed falls back to the defaults. */
+export function mergeHostingPrices(raw: unknown): HostingPrices {
+  const o = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const group = (key: 'cloudflare' | 'server' | 'managed') => ({ ...DEFAULT_HOSTING_PRICES[key], ...(typeof o[key] === 'object' && o[key] !== null ? (o[key] as object) : {}) });
+  const parsed = hostingPricesSchema.safeParse({ checkedAt: o.checkedAt ?? null, cloudflare: group('cloudflare'), server: group('server'), managed: group('managed') });
+  return parsed.success ? parsed.data : DEFAULT_HOSTING_PRICES;
+}
