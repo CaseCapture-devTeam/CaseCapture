@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { normalizePhone, isEmail } from './phone.js';
-import { SHARE_VISITOR_RE } from './share.js';
+import { SHARE_ID_RE, SHARE_VISITOR_RE } from './share.js';
 
 const ONLY_DIGITS_RE = /^\d+$/;
 
@@ -43,6 +43,8 @@ export const registerSchema = z.object({
   src: z.enum(['share', 'file', 'invite_step', 'team']).optional(),
   /** The anonymous visit id the browser carried from a shared-case page (see SHARE_VISITOR_RE). Lets the owner see how many visitors became sign-ups; it names nobody. */
   visitor: z.string().regex(SHARE_VISITOR_RE).optional(),
+  /** The public id of the shared link whose sign-up button was tapped (never its key; see SHARE_ID_RE). With `visitor` it tells us which dentist's share brought this account, so that dentist is thanked with a count. It names nobody to anyone but the server. */
+  shareFrom: z.string().regex(SHARE_ID_RE).optional(),
 });
 export type RegisterInput = z.infer<typeof registerSchema>;
 

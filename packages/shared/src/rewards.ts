@@ -96,6 +96,8 @@ export interface LicenceRewards {
   giftsEarned: number;
   /** The latest gifts, newest first. `cases` = the gift in cases; `levelId` only for a level gift. */
   recent: { id: string; kind: RewardKind; cases: number; at: number; levelId?: string }[];
+  /** Colleagues who joined from this dentist's shared cases (verified accounts): a count only, never a name. Missing on older cards. */
+  shares?: { joined: number };
 }
 
 const nonNegInt = z.number().int().min(0);
@@ -106,6 +108,7 @@ export const licenceRewardsSchema = z.strictObject({
   streak: z.strictObject({ weeks: nonNegInt, lastWeek: z.number().int().nullable(), lastGiftWeek: z.number().int().nullable() }),
   giftsEarned: nonNegInt,
   recent: z.array(z.strictObject({ id: z.string().min(1).max(64), kind: z.enum(REWARD_KINDS), cases: nonNegInt, at: nonNegInt, levelId: z.string().min(1).max(30).optional() })).max(50),
+  shares: z.strictObject({ joined: nonNegInt }).optional(),
 });
 
 // Compile-time proof that the schema and the interface describe the same thing (either one drifting breaks the build).

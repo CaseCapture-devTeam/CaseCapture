@@ -65,6 +65,7 @@ export const PUSH_ACCOUNT_TYPES = [
   'referral_reward',
   'stage_specialist',
   'team_promoted',
+  'share_signup',
 ] as const;
 export type PushAccountType = (typeof PUSH_ACCOUNT_TYPES)[number];
 
@@ -123,6 +124,8 @@ export function pushLink(p: { type: PushNoticeType; teamCaseId?: string | undefi
       return '/subscription';
     case 'stage_specialist':
       return '/cases';
+    case 'share_signup':
+      return '/';
     case 'team_promoted':
       return '/admin';
     default:
