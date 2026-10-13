@@ -103,9 +103,24 @@ export interface NormTable {
 
 export type Norm = NormValue | NormTable;
 
+/**
+ * How a field sits in the form. LAYOUT ONLY: nothing here is stored, read by the norms or the exports, or part of a case; it never
+ * changes a key, a norm or a word. Everything is optional: a field with no hint is laid out by its kind.
+ */
+export interface FieldLayout {
+  /** Neighbours with the same id (right / left, upper / lower) sit side by side as one unit that never splits across rows. */
+  pair?: string;
+  /** Belongs to the field with this key and sits beside it in the same unit: a value and its side ("midline shift" + "shifted to"). */
+  with?: string;
+  /** Takes the whole row even when its kind would not (a number that needs room for a long reading). */
+  full?: boolean;
+}
+
 interface FieldBase {
   key: string;
   label: L10n;
+  /** Layout hints (see {@link FieldLayout}). */
+  layout?: FieldLayout;
   /** Extra rules this field applies in code, written for the owner's review (docs/clinical-norms.md only). */
   docRules?: readonly string[];
   /** Short name for tight places (a table cell, a pill), e.g. "SNA". */

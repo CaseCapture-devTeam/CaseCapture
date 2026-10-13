@@ -334,6 +334,7 @@ const en = {
     sets: {
       title: 'Analyses to use', hint: 'Tap to switch an analysis on or off. A measurement that belongs to several analyses is entered once. Values of analyses you switch off are kept; they just stay out of the form and the export.',
       aria: 'Analyses to use for this record',
+      summary: 'Analyses: {{on}} of {{total}} on', change: 'Change', done: 'Done',
     },
     proposal: {
       suggested: 'Suggested: {{value}}, because {{reason}}', accept: 'Accept {{value}}', acceptedBadge: 'Accepted', yourChoice: 'Your choice',

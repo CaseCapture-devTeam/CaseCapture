@@ -35,6 +35,7 @@ const MOLAR_R: SelectField = {
   kind: 'select',
   key: 'molarR',
   abbr: 'Molar R',
+  layout: { pair: 'molar' },
   label: both('Molar relationship — right', 'علاقة الرحى — اليمين'),
   source: ANGLE_SOURCE,
   docRules: ['Class I is the expected answer; every other choice is flagged.'],
@@ -45,6 +46,7 @@ const CANINE_R: SelectField = {
   kind: 'select',
   key: 'canineR',
   abbr: 'Canine R',
+  layout: { pair: 'canine' },
   label: both('Canine relationship — right', 'علاقة الناب — اليمين'),
   source: ANGLE_SOURCE,
   docRules: ['Class I is the expected answer; every other choice is flagged.'],
@@ -133,6 +135,7 @@ const CROWDING_U: NumberField = {
   kind: 'number',
   key: 'crowdingU',
   abbr: 'Upper',
+  layout: { pair: 'crowding' },
   label: both('Upper arch: crowding (+) / spacing (−)', 'القوس العلوي: ازدحام (+) / فراغات (−)'),
   unit: 'mm',
   min: -20,
@@ -171,14 +174,14 @@ const MIDLINE_U: NumberField = {
   source: 'The app’s own acceptability limit of 2 mm (a widely used rule of thumb). Not the ABO Discrepancy Index: that scores a dental midline discrepancy BETWEEN the arches from 3 mm or more (2 points), which is a different measure',
   bands: midlineBands,
 };
-const MIDLINE_U_SIDE: SelectField = { kind: 'select', key: 'midlineUSide', abbr: 'U side', label: both('Upper midline: shifted to', 'الخط الوسطي العلوي منحرف إلى'), options: sideOptions };
+const MIDLINE_U_SIDE: SelectField = { kind: 'select', key: 'midlineUSide', abbr: 'U side', layout: { with: 'midlineU' }, label: both('Upper midline: shifted to', 'الخط الوسطي العلوي منحرف إلى'), options: sideOptions };
 const MIDLINE_L: NumberField = {
   ...MIDLINE_U,
   key: 'midlineL',
   abbr: 'L midline',
   label: both('Lower midline shift from the upper', 'انحراف الخط الوسطي السفلي عن العلوي'),
 };
-const MIDLINE_L_SIDE: SelectField = { kind: 'select', key: 'midlineLSide', abbr: 'L side', label: both('Lower midline: shifted to', 'الخط الوسطي السفلي منحرف إلى'), options: sideOptions };
+const MIDLINE_L_SIDE: SelectField = { kind: 'select', key: 'midlineLSide', abbr: 'L side', layout: { with: 'midlineL' }, label: both('Lower midline: shifted to', 'الخط الوسطي السفلي منحرف إلى'), options: sideOptions };
 
 /** Crossbite: anterior = incisors and canines (positions 1–3); posterior = premolars and molars. Right = quadrants 1/4, left = 2/3. */
 export function crossbiteReading(teeth: string[]): ReturnType<NonNullable<ToothPickerField['interpret']>> {
@@ -259,6 +262,7 @@ const BOLTON_ANT: NumberField = {
   kind: 'number',
   key: 'boltonAnterior',
   abbr: 'Bolton 3-3',
+  layout: { pair: 'bolton' },
   label: both('Bolton anterior ratio (lower 6 ÷ upper 6)', 'نسبة Bolton الأمامية (سفلي 6 ÷ علوي 6)'),
   unit: '%',
   min: 60,

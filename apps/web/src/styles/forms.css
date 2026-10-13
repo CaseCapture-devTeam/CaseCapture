@@ -1,0 +1,168 @@
+/*
+ * Clinical forms: the layout follows the FORM'S OWN WIDTH (container queries), never the screen's, because the same form sits in a
+ * full-width page, in half a page (Diagnose, from the xl screen) and inside a repeat group. Colours and sizes come from the tokens in
+ * index.css; this file only decides how the pieces sit.
+ *
+ * Breakpoints (mirrored in `ui/formField.tsx`, and a test keeps the two in step): 2 columns from 420 px of form width, 3 from 760 px;
+ * a measurement row goes wide (one line) from 560 px.
+ *
+ * Every field draws the same four slots (label, control, status, reading), each on its own grid row. Side by side, the cells share
+ * those rows through subgrid, so boxes, chips and sentences line up whatever the labels or sentences are; where subgrid is missing the
+ * cell is an ordinary column and the label reserves two lines.
+ */
+
+/* the form root and every repeat group are containers: the grid inside asks THEM how wide it may be */
+.cc-form {
+  container-type: inline-size;
+  --cc-gap: 1.25rem;
+}
+
+/* ------------------------------------------------------------------ the container-driven grid */
+.cc-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: 1.25rem;
+  row-gap: 0;
+  /* every item brings its own space below; the last one's is taken back so sections sit evenly */
+  margin-block-end: calc(var(--cc-gap) * -1);
+}
+@container (min-width: 420px) {
+  .cc-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (min-width: 760px) {
+  .cc-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* one field = 4 rows (label, control, status, reading) shared with its neighbours */
+.cc-cell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  align-content: start;
+  margin-block-end: var(--cc-gap);
+  min-width: 0;
+}
+.cc-full {
+  grid-column: 1 / -1;
+}
+/* things that are not a cell (a repeat group, a pair panel) leave the same space below */
+.cc-block {
+  margin-block-end: var(--cc-gap);
+  min-width: 0;
+}
+@supports not (grid-template-rows: subgrid) {
+  .cc-cell {
+    display: flex;
+    flex-direction: column;
+    grid-row: auto;
+  }
+  .cc-label {
+    min-height: 2.6em;
+  }
+}
+
+/* ------------------------------------------------------------------ a pair: two fields that read as one unit */
+.cc-unit {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin-block-end: 1.25rem;
+  /* the space below each field inside the panel; the panel's own space below is the line above */
+  --cc-gap: 0.75rem;
+}
+@container (min-width: 420px) {
+  .cc-unit {
+    display: grid;
+    grid-template-columns: repeat(var(--cc-n, 2), minmax(0, 1fr));
+    column-gap: 1.25rem;
+    grid-row: span 4;
+    grid-template-rows: subgrid;
+  }
+  .cc-unit > .cc-cell {
+    grid-row: 1 / span 4;
+  }
+}
+@supports not (grid-template-rows: subgrid) {
+  @container (min-width: 420px) {
+    .cc-unit {
+      grid-row: auto;
+      grid-template-rows: none;
+    }
+    .cc-unit > .cc-cell {
+      grid-row: auto;
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ choices: an even grid, or a segmented control */
+/* equal widths within a group; never fewer than 2 to a row (even in half a form), more as the row gets wider */
+.cc-opts {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--opt-min, 8.25rem), calc(50% - 0.25rem)), 1fr));
+}
+.cc-seg {
+  display: grid;
+  grid-template-columns: repeat(var(--seg-n, 2), minmax(0, 1fr));
+  gap: 0.25rem;
+}
+
+/* ------------------------------------------------------------------ Look B: one measurement per row, like a lab sheet */
+.cc-list {
+  --cc-gap: 0rem;
+}
+.cc-row {
+  display: grid;
+  align-items: center;
+  column-gap: 0.75rem;
+  row-gap: 0.125rem;
+  grid-template-columns: 8.5rem minmax(0, 1fr) auto;
+  grid-template-areas:
+    'name  name  status'
+    'value norm  norm'
+    'value read  read';
+}
+.cc-row > .cc-r-name {
+  grid-area: name;
+}
+.cc-row > .cc-r-norm {
+  grid-area: norm;
+}
+.cc-row > .cc-r-value {
+  grid-area: value;
+  align-self: start;
+  margin-block-start: 0.375rem;
+}
+.cc-row > .cc-r-status {
+  grid-area: status;
+  justify-self: end;
+}
+.cc-row > .cc-r-read {
+  grid-area: read;
+  align-self: start;
+}
+@container (min-width: 560px) {
+  .cc-row {
+    column-gap: 1rem;
+    grid-template-columns: minmax(0, 1.15fr) 8.5rem 7.5rem minmax(0, 1.35fr);
+    grid-template-areas:
+      'name  value status read'
+      'norm  value status read';
+  }
+  .cc-row > .cc-r-value {
+    align-self: center;
+    margin-block-start: 0;
+  }
+  .cc-row > .cc-r-status {
+    justify-self: start;
+  }
+  .cc-row > .cc-r-read {
+    align-self: center;
+  }
+}
