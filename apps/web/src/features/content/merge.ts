@@ -1,5 +1,6 @@
-import { mergeTrees, toothOptionTreeSchema, withBuiltinsFilled, withNewDefaultTools, type ContentDoc, type SpecialtyContent, type ToothOptionTree } from '@casecapture/shared';
-import { currentChipList } from '@/lib/chipAlias';
+import { mergeTrees, toothOptionTreeSchema, withBuiltinsFilled, withNewDefaultTools, type ContentColumn, type ContentDoc, type SpecialtyContent, type ToothOptionTree } from '@casecapture/shared';
+import { chipKey, currentChipList } from '@/lib/chipAlias';
+import { eqi } from '@/lib/text';
 import { LEGACY_FIRST_BY_SPECIALTY } from '@/features/specialties/widgets/teeth/builtinLegacy';
 import { BUILT_IN_ORDER, BUILT_IN_SPECIALTIES, type Specialty } from '@/features/specialties/catalog';
 import { effectiveWidgets } from '@/features/specialties/widgets/clinicalConfig';
@@ -54,6 +55,18 @@ export function standardToothTree(doc: ContentDoc | null | undefined, builtin: T
 
 const converted = new WeakMap<SpecialtyContent, Specialty>();
 
+/**
+ * The presets of a problem column that name a normal state (a finding, not a problem). A document without the key on a BUILT-IN column gets the built-in list; an
+ * explicit empty list is the owner's choice and stays empty. A word that is no longer one of the column's presets is ignored.
+ */
+function neutralOf(item: Pick<SpecialtyContent, 'id' | 'builtIn'>, col: ContentColumn): { neutral?: string[] } {
+  let words: readonly string[] | undefined = col.neutral;
+  if (words === undefined && item.builtIn && col.label.trim()) words = BUILT_IN_SPECIALTIES[item.id]?.problem.find((b) => eqi(b.label, col.label))?.neutral;
+  const offered = new Set(col.presets.map(chipKey));
+  const kept = currentChipList((words ?? []).filter((w) => offered.has(chipKey(w))));
+  return kept.length ? { neutral: kept } : {};
+}
+
 /** One specialty of the published content, in the shape the rest of the app already uses. */
 export function specialtyFromContent(item: SpecialtyContent): Specialty {
   const hit = converted.get(item);
@@ -67,7 +80,7 @@ export function specialtyFromContent(item: SpecialtyContent): Specialty {
     desc: item.desc.en,
     descAr: item.desc.ar,
     titles: { ...item.titles },
-    problem: item.problem.map((c) => ({ label: c.label, presets: currentChipList(c.presets) })),
+    problem: item.problem.map((c) => ({ label: c.label, presets: currentChipList(c.presets), ...neutralOf(item, c) })),
     steps: item.steps.map((c) => ({ label: c.label, presets: currentChipList(c.presets) })),
     plan: item.plan.map((r) => ({ label: r.label, presets: currentChipList(r.presets), why: [...r.why] })),
     findings: currentChipList(item.findings),
@@ -100,7 +113,7 @@ export function withCurrentChips(sp: Specialty): Specialty {
   };
   const result: Specialty = {
     ...sp,
-    problem: sp.problem.map((c) => ({ ...c, presets: chips(c.presets) })),
+    problem: sp.problem.map((c) => ({ ...c, presets: chips(c.presets), ...(c.neutral ? { neutral: chips(c.neutral) } : {}) })),
     steps: sp.steps.map((c) => ({ ...c, presets: chips(c.presets) })),
     plan: sp.plan.map((r) => ({ ...r, presets: chips(r.presets) })),
     findings: chips(sp.findings),

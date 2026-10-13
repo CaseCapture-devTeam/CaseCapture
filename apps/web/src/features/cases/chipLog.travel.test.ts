@@ -64,3 +64,25 @@ describe('duplicating a case drops the chip memory', () => {
     expect((await db.cases.get(c.id))!.chipLog).toEqual(log);
   });
 });
+
+describe('the finding-or-problem choices do not travel to a copy of the case', () => {
+  const userId = 'point-kinds-travel';
+  beforeEach(async () => {
+    await openUserDb(userId);
+  });
+  afterEach(async () => {
+    closeUserDb();
+    await deleteUserDb(userId);
+  });
+
+  it('a plain duplicate keeps them (same patient), "use as template" starts without them; the original keeps its own', async () => {
+    const c = blankCase(getSpecialty('ortho'));
+    c.pointKinds = { v: 1, k: { 'c:straight profile': 'p' } };
+    await db.cases.add(c);
+    const copy = (await db.cases.get((await duplicateCase(c.id, false))!))!;
+    const tpl = (await db.cases.get((await duplicateCase(c.id, true))!))!;
+    expect(copy.pointKinds).toEqual({ v: 1, k: { 'c:straight profile': 'p' } });
+    expect('pointKinds' in tpl).toBe(false);
+    expect((await db.cases.get(c.id))!.pointKinds).toEqual({ v: 1, k: { 'c:straight profile': 'p' } });
+  });
+});

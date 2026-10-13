@@ -247,3 +247,52 @@ describe('a renamed suggestion chip in published content and in templates', () =
     expect(withCurrentChips(plain)).toBe(plain);
   });
 });
+
+describe('the neutral list of a problem column (a finding, not a problem)', () => {
+  const soft = (sp: Specialty) => sp.problem.find((c) => c.label === 'Soft tissue')!;
+
+  it('the built-in ortho Soft tissue column lists "Straight profile" and "Competent lips"', () => {
+    expect(soft(BUILT_IN_SPECIALTIES.ortho!).neutral).toEqual(['Straight profile', 'Competent lips']);
+    expect(soft(resolveSpecialty('ortho', doc(), [])).neutral).toEqual(['Straight profile', 'Competent lips']);
+  });
+
+  it('a published document with no neutral key on a built-in column gets the built-in list when read', () => {
+    const d = doc((x) => {
+      for (const c of x.specialties.items.ortho!.problem) delete c.neutral;
+    });
+    expect(soft(resolveSpecialty('ortho', d, [])).neutral).toEqual(['Straight profile', 'Competent lips']);
+  });
+
+  it('an explicit empty list is the owner\'s choice and stays empty', () => {
+    const d = doc((x) => {
+      x.specialties.items.ortho!.problem.find((c) => c.label === 'Soft tissue')!.neutral = [];
+    });
+    expect(soft(resolveSpecialty('ortho', d, [])).neutral).toBeUndefined();
+  });
+
+  it('the owner\'s own list is used as it is, and a word that is no longer a preset is ignored', () => {
+    const d = doc((x) => {
+      const col = x.specialties.items.ortho!.problem.find((c) => c.label === 'Soft tissue')!;
+      col.neutral = ['Concave profile', 'Straight profile'];
+      col.presets = col.presets.filter((p) => p !== 'Straight profile');
+    });
+    expect(soft(resolveSpecialty('ortho', d, [])).neutral).toEqual(['Concave profile']);
+  });
+
+  it('a column the owner renamed or reordered still finds its built-in list by its name; a new column has none', () => {
+    const d = doc((x) => {
+      const cols = x.specialties.items.ortho!.problem;
+      for (const c of cols) delete c.neutral;
+      cols.push({ label: 'My column', presets: ['Straight profile'] });
+      cols.reverse();
+    });
+    const sp = resolveSpecialty('ortho', d, []);
+    expect(soft(sp).neutral).toEqual(['Straight profile', 'Competent lips']);
+    expect(sp.problem.find((c) => c.label === 'My column')!.neutral).toBeUndefined();
+  });
+
+  it('a dentist\'s own template keeps its list and shows it in the current wording', () => {
+    const mine: Specialty = { ...template('ortho~mine'), problem: [{ label: 'Soft tissue', presets: ['Straight profile'], neutral: ['Straight profile'] }] };
+    expect(soft(resolveSpecialty('ortho~mine', null, [mine])).neutral).toEqual(['Straight profile']);
+  });
+});

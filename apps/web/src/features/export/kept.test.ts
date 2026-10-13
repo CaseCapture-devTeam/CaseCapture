@@ -364,3 +364,22 @@ describe('"made before your last changes": findings with pictures', () => {
     expect(fingerprintOf(f.c, f.photos.map((p) => (p.id === 'fp0' ? { ...p, category: 'extraoral' } : p)))).not.toBe(was);
   });
 });
+
+describe('"made before your last changes": a point flipped between finding and problem', () => {
+  it('a case where nothing was flipped keeps exactly the fingerprint it had (an empty or absent list is the same)', () => {
+    const { c, photos } = fixtureCase('ortho');
+    const before = fingerprintOf(c, photos);
+    expect(fingerprintOf({ ...c, pointKinds: { v: 1, k: {} } }, photos)).toBe(before);
+    expect(fingerprintOf({ ...c, pointKinds: undefined }, photos)).toBe(before);
+    expect(fingerprintOf({ ...c, pointKinds: { v: 2, k: { 'c:a': 'f' } } as never }, photos)).toBe(before);
+  });
+
+  it('one flip changes it, a flip back to the other value changes it again, and the same flip is the same', () => {
+    const { c, photos } = fixtureCase('ortho');
+    const before = fingerprintOf(c, photos);
+    const f = fingerprintOf({ ...c, pointKinds: { v: 1, k: { 'c:straight profile': 'f' } } }, photos);
+    expect(f).not.toBe(before);
+    expect(fingerprintOf({ ...c, pointKinds: { v: 1, k: { 'c:straight profile': 'f' } } }, photos)).toBe(f);
+    expect(fingerprintOf({ ...c, pointKinds: { v: 1, k: { 'c:straight profile': 'p' } } }, photos)).not.toBe(f);
+  });
+});

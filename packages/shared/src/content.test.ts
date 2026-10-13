@@ -598,3 +598,51 @@ describe('the seen-tools record in the schema', () => {
     expect(sameContent(clone(), stamped)).toBe(true);
   });
 });
+
+describe('neutral chips of a problem column (a finding, not a problem)', () => {
+  const paths = (d: ContentDoc) => validateContent(d).map((i) => `${i.path}:${i.code}`);
+
+  it('the built-in document marks "Straight profile" and "Competent lips" as findings in the ortho Soft tissue column, and stays valid', () => {
+    const doc = clone();
+    const soft = doc.specialties.items.ortho!.problem.find((c) => c.label === 'Soft tissue')!;
+    expect(soft.neutral).toEqual(['Straight profile', 'Competent lips']);
+    expect(validateContent(doc)).toEqual([]);
+  });
+
+  it('every neutral word of every built-in column is one of that column\'s presets', () => {
+    for (const sp of Object.values(clone().specialties.items)) {
+      for (const c of sp.problem) for (const w of c.neutral ?? []) expect(c.presets, `${sp.id} / ${c.label}`).toContain(w);
+    }
+  });
+
+  it('a document without the key (saved before it existed) is valid, and so is an explicit empty list', () => {
+    const doc = clone();
+    for (const c of doc.specialties.items.ortho!.problem) delete c.neutral;
+    expect(validateContent(doc)).toEqual([]);
+    doc.specialties.items.ortho!.problem[3]!.neutral = [];
+    expect(validateContent(doc)).toEqual([]);
+    expect(parseContent(JSON.parse(JSON.stringify(doc))).ok).toBe(true);
+  });
+
+  it('a neutral word that is not a preset of its column, or is listed twice, is refused with the exact path', () => {
+    const doc = clone();
+    const col = doc.specialties.items.ortho!.problem[3]!;
+    col.neutral = ['Straight profile', 'Not a chip of this column', ' straight PROFILE '];
+    expect(paths(doc).sort()).toEqual([
+      'specialties.items.ortho.problem.3.neutral.1:unknown_ref',
+      'specialties.items.ortho.problem.3.neutral.2:duplicate',
+    ]);
+  });
+
+  it('only problem columns have it: a step column with a neutral key is not allowed', () => {
+    const doc = clone();
+    (doc.specialties.items.ortho!.steps[0] as Record<string, unknown>).neutral = ['Extractions'];
+    expect(paths(doc)).toEqual(['specialties.items.ortho.steps.0.neutral:unknown_key']);
+  });
+
+  it('too long a word is refused like any chip', () => {
+    const doc = clone();
+    doc.specialties.items.ortho!.problem[3]!.neutral = ['y'.repeat(CONTENT_LIMITS.chip + 1)];
+    expect(paths(doc)).toContain('specialties.items.ortho.problem.3.neutral.0:too_long');
+  });
+});

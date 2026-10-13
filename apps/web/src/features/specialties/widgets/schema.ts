@@ -52,6 +52,8 @@ export interface Sug {
   flag?: boolean;
   /** Offer it only for these specialty ids (default: every specialty that has the widget). */
   specialties?: readonly string[];
+  /** Set by the reader, never written in a tool: the suggestion comes from a NORMAL reading (a `tone: 'normal'` option, a band `at: 'normal'`), so it names a finding, not a problem. */
+  neutral?: boolean;
 }
 
 /** One interpretation of a number. The first band that fits wins. */
@@ -909,9 +911,12 @@ function readNumber(f: NumberField | ComputedField, v: number, derived: boolean,
     normBasis: fn.basis,
     normLabel: fn.basis === 'matched' ? fn.label : undefined,
     missing: inp.missing.length && f.bands?.some((b) => b.given) ? inp.missing : undefined,
-    suggest: band?.suggest ?? [],
+    suggest: asNeutral(band?.suggest, (band?.tone ?? (band?.at === 'normal' ? 'normal' : undefined)) === 'normal'),
   };
 }
+
+/** The suggestions of a reading, marked as naming a finding when the reading was normal (see `Sug.neutral`). */
+const asNeutral = (list: readonly Sug[] | undefined, normal: boolean): readonly Sug[] => (!list ? [] : normal ? list.map((s) => ({ ...s, neutral: true })) : list);
 
 function readSelect(f: SelectField | ProposalField, raw: unknown): FieldResult {
   const chosen = (Array.isArray(raw) ? raw : [raw]).map((v) => f.options.find((o) => o.value === v)).filter((o): o is SelectOption => !!o);
@@ -925,7 +930,7 @@ function readSelect(f: SelectField | ProposalField, raw: unknown): FieldResult {
     display: { en: chosen.map((o) => o.label.en).join(', '), ar: chosen.map((o) => o.label.ar).join('، ') },
     status,
     severity: status === 'flag' ? 'marked' : undefined,
-    suggest: chosen.flatMap((o) => o.suggest ?? []),
+    suggest: chosen.flatMap((o) => asNeutral(o.suggest, o.tone === 'normal')),
   };
 }
 
@@ -1341,6 +1346,8 @@ export interface Suggested {
   flag: boolean;
   /** Keys of the fields that led to it. */
   from: string[];
+  /** Every reading that offers it is a NORMAL one (a finding, not a problem). When a normal and an abnormal reading offer the same id, it is not neutral: the problem wins. */
+  neutral?: boolean;
 }
 
 const hintList = (h: string | readonly string[] | undefined): string[] => (h === undefined ? [] : typeof h === 'string' ? [h] : [...h]);
@@ -1359,9 +1366,10 @@ export function suggestions(def: WidgetSchema, raw: unknown, specialty?: string,
       const have = out.get(id);
       if (have) {
         if (!have.from.includes(from)) have.from.push(from);
+        if (!s.neutral) delete have.neutral;
         continue;
       }
-      out.set(id, { id, target: s.target, hint: hintList(s.hint), text: s.text, flag: !!s.flag, from: [from] });
+      out.set(id, { id, target: s.target, hint: hintList(s.hint), text: s.text, flag: !!s.flag, from: [from], ...(s.neutral ? { neutral: true } : {}) });
     }
   };
   const walk = (fields: readonly Field[], scope: Scope) => {

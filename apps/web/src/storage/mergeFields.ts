@@ -4,6 +4,7 @@ import { newerCharge } from '@/domain/charge';
 import { chipKeysOf, makeChipLog, parseChipLog } from '@/features/cases/chipLog';
 import { capCleared, parseJourney } from '@/features/cases/journey';
 import { parsePointPhotos } from '@/features/cases/pointPhotos';
+import { mergePointKinds } from '@/features/cases/pointKinds';
 import { mergeTeam, mergeTeamCharge } from '@/features/team/model';
 import { chipKey } from '@/lib/chipAlias';
 import { mergePatientPageCharge, mergeTrash } from './merge';
@@ -283,6 +284,10 @@ export function mergeCaseFields(winner: CaseRecord, loser: CaseRecord): CaseReco
   const pointPhotos = mergePointPhotos(winner.pointPhotos, loser.pointPhotos);
   if (pointPhotos) out.pointPhotos = pointPhotos;
   else delete out.pointPhotos;
+  // The finding-or-problem choices: the other copy's first, the winner's on top (a flip always writes a value, so a choice both copies made is the winner's).
+  const pointKinds = mergePointKinds(winner.pointKinds, loser.pointKinds);
+  if (pointKinds) out.pointKinds = pointKinds;
+  else delete out.pointKinds;
 
   // Findings, problems and the plan: what only the other copy has is added, what it removed is taken out.
   out.findings = mergeChips<Finding>(out.findings ?? [], (loser.findings ?? []).filter((f) => isObj(f) && typeof f.text === 'string' && f.text.trim() !== ''), (f) => chipKey(f.text), logs, 'f');

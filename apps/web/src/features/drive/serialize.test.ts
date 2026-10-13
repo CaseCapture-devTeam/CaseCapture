@@ -153,3 +153,29 @@ describe('parseLibraryBackup', () => {
     expect(parseLibraryBackup({ formatVersion: 2, kind: 'library' })).toBeNull();
   });
 });
+
+describe('parseCaseBackup and the finding-or-problem choices', () => {
+  const good = () => roundTrip(caseBackupFile(makeCase('c1'), [makePhoto('c1', 0)], 1)) as { case: Record<string, unknown> };
+
+  it('a case file writes them out and reads them back the same; a case without any writes none', () => {
+    const k = { v: 1 as const, k: { 'c:straight profile': 'p' as const, 'i:teeth|missing': 'f' as const } };
+    const back = parseCaseBackup(roundTrip(caseBackupFile({ ...makeCase('c1'), pointKinds: k }, [], 1)));
+    expect(back.ok && back.file.case.pointKinds).toEqual(k);
+    const none = parseCaseBackup(good());
+    expect(none.ok && 'pointKinds' in none.file.case).toBe(false);
+  });
+
+  it('a damaged value is dropped, a usable part is kept, the case still opens', () => {
+    for (const bad of ['x', 5, [], null, { v: 2, k: {} }, { v: 1, k: {} }, { v: 1, k: { nokey: 'f', 'c:a': 'maybe' } }]) {
+      const f = good();
+      f.case.pointKinds = bad;
+      const parsed = parseCaseBackup(f);
+      expect(parsed.ok).toBe(true);
+      expect(parsed.ok && 'pointKinds' in parsed.file.case).toBe(false);
+    }
+    const f = good();
+    f.case.pointKinds = { v: 1, k: { nokey: 'f', 'c:a': 'f', 'c:b': 'x' } };
+    const parsed = parseCaseBackup(f);
+    expect(parsed.ok && parsed.file.case.pointKinds).toEqual({ v: 1, k: { 'c:a': 'f' } });
+  });
+});

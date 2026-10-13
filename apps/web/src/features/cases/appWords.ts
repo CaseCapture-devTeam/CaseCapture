@@ -1,6 +1,6 @@
 import { pathLabels, plainOptionLabels, walkOrder, type ToothOption, type ToothOptionLabels, type ToothOptionTree } from '@casecapture/shared';
 import { justifyKey } from '@/domain/types';
-import type { CaseJourney, Finding, PlanRow, PointPhotos, Tag } from '@/domain/types';
+import type { CaseJourney, Finding, PlanRow, PointKinds, PointPhotos, Tag } from '@/domain/types';
 import type { Lang } from '@/features/specialties/widgets/schema';
 import { parseToothChart } from '@/features/specialties/widgets/teeth/model';
 import { NUMBERING_SYSTEMS, parseToothText, toothText } from '@/features/specialties/widgets/teeth/numbering';
@@ -283,6 +283,7 @@ export interface LocalizableCase extends AppWordsSource {
   steps: Record<string, Tag[]>;
   journey?: CaseJourney;
   pointPhotos?: PointPhotos;
+  pointKinds?: PointKinds;
   plan: PlanRow[];
   justify: Record<string, string>;
   widgets: Record<string, unknown>;
@@ -422,6 +423,20 @@ export function localizeCase<T extends LocalizableCase>(c: T, tree: ToothOptionT
       moved = true;
     }
     if (moved) out.pointPhotos = { ...c.pointPhotos, points };
+  }
+  // ...and so is the dentist's choice of finding or problem
+  if (c.pointKinds && chipRenames.size) {
+    const k = { ...c.pointKinds.k };
+    let moved = false;
+    for (const [from, to] of chipRenames) {
+      const a = `c:${chipKey(from)}`;
+      const b = `c:${chipKey(to)}`;
+      if (a === b || !k[a] || k[b]) continue;
+      k[b] = k[a]!;
+      delete k[a];
+      moved = true;
+    }
+    if (moved) out.pointKinds = { ...c.pointKinds, k };
   }
   return changed ? out : c;
 }

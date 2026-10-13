@@ -8,7 +8,7 @@ import { contextOf, hasAutoMemory, removeProblemOnDraft, syncDiagnosis } from '.
 import { chartOf, openCase } from './cycle.testkit';
 
 const sp = () => getSpecialty('prostho');
-const point = (key: string, text: string, over: Partial<DiagnosisPoint> = {}): DiagnosisPoint => ({ key, text, teeth: [], isKey: false, photos: [], ...over });
+const point = (key: string, text: string, over: Partial<DiagnosisPoint> = {}): DiagnosisPoint => ({ key, text, teeth: [], isKey: false, kind: 'problem', kindBy: 'app', photos: [], ...over });
 
 /** A prostho draft whose diagnosis was written from a chart of three teeth. */
 function written(): CaseRecord {

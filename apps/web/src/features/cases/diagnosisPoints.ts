@@ -5,6 +5,8 @@ import type { Lang } from '@/features/specialties/widgets/schema';
 import { slotKey } from '@/features/templates/identity';
 import { chipKey } from '@/lib/chipAlias';
 import { deriveDiagnosis, diagnosisLang, type DiagnosisItem } from './cycle/autoDiagnosis';
+import { defaultKind, type KindBy, type PointKind } from './cycle/pointKind';
+import { parsePointKinds } from './pointKinds';
 import { parsePointPhotos, pointKeyOfChip, pointKeyOfItem } from './pointPhotos';
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -26,6 +28,9 @@ export interface DiagnosisPoint {
   isKey: boolean;
   /** The problem-list column it sits in (its label), when it has a problem chip. */
   column?: string;
+  /** A FINDING (a normal or neutral state, waits for no treatment) or a PROBLEM. The dentist's flip (`kindBy: 'you'`) wins over the app's guess (`'app'`, see cycle/pointKind.ts). */
+  kind: PointKind;
+  kindBy: KindBy;
   /** Its photos that still exist and may be shown (when `photoIds` was given), in the order they were added. */
   photos: PointPhotoRef[];
 }
@@ -54,6 +59,7 @@ function takenOut(widgets: CaseRecord['widgets'] | undefined, tool: string, id: 
  */
 export function diagnosisPoints(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, lang: Lang = diagnosisLang(c), opts: DiagnosisPointsOptions = {}): DiagnosisPoint[] {
   const pp = parsePointPhotos(c.pointPhotos);
+  const flips = parsePointKinds(c.pointKinds)?.k ?? {};
   const photosOf = (key: string): PointPhotoRef[] => (pp?.points[key] ?? []).filter((x) => !opts.photoIds || opts.photoIds.has(x.id)).map((x) => ({ ...x }));
 
   const chips: Array<{ text: string; column: string }> = [];
@@ -68,18 +74,21 @@ export function diagnosisPoints(c: CaseRecord, sp: Specialty, tree: ToothOptionT
   const out: DiagnosisPoint[] = [];
   const seen = new Set<string>();
   const words = new Set<string>();
-  const push = (key: string, text: string, teeth: readonly string[]) => {
+  const push = (key: string, text: string, teeth: readonly string[], item?: DiagnosisItem) => {
     if (seen.has(key)) return;
     seen.add(key);
     words.add(chipKey(text));
     const column = columnOf(text);
-    out.push({ key, text, teeth: [...teeth], isKey: isKeyText(text), ...(column ? { column } : {}), photos: photosOf(key) });
+    const base = { key, text, ...(column ? { column } : {}) };
+    const chosen = flips[key];
+    const kind: PointKind = chosen ? (chosen === 'f' ? 'finding' : 'problem') : defaultKind(base, { sp, ...(item ? { item } : {}) });
+    out.push({ key, text, teeth: [...teeth], isKey: isKeyText(text), ...(column ? { column } : {}), kind, kindBy: chosen ? 'you' : 'app', photos: photosOf(key) });
   };
 
   for (const item of opts.items ?? deriveDiagnosis(c, sp, tree, lang)) {
     const said = !!columnOf(item.text) || isKeyText(item.text);
     if (!said && takenOut(c.widgets, item.tool, item.id)) continue;
-    push(pointKeyOfItem(item), item.text, item.teeth ?? []);
+    push(pointKeyOfItem(item), item.text, item.teeth ?? [], item);
   }
   for (const f of findings) if (!words.has(chipKey(f.text))) push(pointKeyOfChip(f.text), f.text, []);
   for (const chip of chips) if (!words.has(chipKey(chip.text))) push(pointKeyOfChip(chip.text), chip.text, []);

@@ -48,6 +48,8 @@ export interface DiagnosisItem {
   problem?: { slot: string; column: string };
   /** Tool items: the tool proposed it ONLY for the key findings (no problem chip). */
   keyOnly: boolean;
+  /** Tool items: every reading behind it was a normal one, so it names a finding, not a problem (see `defaultKind`). */
+  neutral?: boolean;
   /** How important it is by the rules, and whether it is red. A tool's problem-list item has rank 0: it is only ever key when the dentist stars it. */
   rank: KeyRank;
   /** The key under which a star teaches `keyTaught`. */
@@ -125,12 +127,12 @@ function toolItems(c: CaseRecord, sp: Specialty, taught: KeyTaught, start: numbe
       if ((s.target !== 'problem' && s.target !== 'findings') || dismissed.has(s.id)) continue;
       const teachKey = `${toolId}:${s.id}`;
       if (s.target === 'findings') {
-        out.push({ id: s.id, tool: toolId, kind: 'tool', text: s.text, keyOnly: true, rank: toolKeyRank(s.flag, taught[teachKey]), teachKey, order: start + out.length });
+        out.push({ id: s.id, tool: toolId, kind: 'tool', text: s.text, keyOnly: true, ...(s.neutral ? { neutral: true } : {}), rank: toolKeyRank(s.flag, taught[teachKey]), teachKey, order: start + out.length });
         continue;
       }
       const place = placementOf(c, sp, s);
       if (!place) continue;
-      out.push({ id: s.id, tool: toolId, kind: 'tool', text: s.text, problem: { slot: place.slot, column: place.where }, keyOnly: false, rank: { rank: 0, flag: false, why: 'none', blocked: false }, teachKey, order: start + out.length });
+      out.push({ id: s.id, tool: toolId, kind: 'tool', text: s.text, problem: { slot: place.slot, column: place.where }, keyOnly: false, ...(s.neutral ? { neutral: true } : {}), rank: { rank: 0, flag: false, why: 'none', blocked: false }, teachKey, order: start + out.length });
     }
   }
   return out;

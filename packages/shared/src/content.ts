@@ -199,11 +199,19 @@ const PHOTO_CAT_ID_RE = /^[a-z][a-z0-9_-]{0,30}$/;
 const WIDGET_ID_RE = /^[A-Za-z][A-Za-z0-9_-]{0,40}$/;
 const PLAN_CODE_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 
-const columnSchema = (allowUnnamed: boolean) =>
-  z.strictObject({
-    label: allowUnnamed ? maybeText() : text(),
-    presets: list(text(C)),
-  });
+/**
+ * A problem-list column. `neutral` is optional (a document saved before it existed lacks it, and then a built-in column gets the built-in list when read):
+ * the presets that describe a normal state ("Straight profile") rather than something to treat, which the app lists as a finding, not a problem.
+ */
+const problemColumnSchema = z.strictObject({
+  label: maybeText(),
+  presets: list(text(C)),
+  neutral: list(text(C)).optional(),
+});
+const stepColumnSchema = z.strictObject({
+  label: text(),
+  presets: list(text(C)),
+});
 const planRowSchema = z.strictObject({ label: text(), presets: list(text(C)), why: list(text(C)) });
 
 export const specialtyContentSchema = z.strictObject({
@@ -215,9 +223,9 @@ export const specialtyContentSchema = z.strictObject({
   icon: z.enum(CONTENT_ICONS, 'invalid_value'),
   titles: z.strictObject({ problem: text(), steps: text(), plan: text() }),
   caseTypes: list(text(), CONTENT_LIMITS.caseTypes.max, CONTENT_LIMITS.caseTypes.min),
-  problem: z.array(columnSchema(true), 'invalid_type').max(CONTENT_LIMITS.problemColumns.max, 'too_many'),
+  problem: z.array(problemColumnSchema, 'invalid_type').max(CONTENT_LIMITS.problemColumns.max, 'too_many'),
   steps: z
-    .array(columnSchema(false), 'invalid_type')
+    .array(stepColumnSchema, 'invalid_type')
     .min(CONTENT_LIMITS.stepColumns.min, 'too_few')
     .max(CONTENT_LIMITS.stepColumns.max, 'too_many'),
   plan: z.array(planRowSchema, 'invalid_type').max(CONTENT_LIMITS.planRows.max, 'too_many'),
@@ -362,6 +370,14 @@ function checkSpecialty(sp: SpecialtyContent, path: (string | number)[], ctx: Ct
     sp.plan.map((r) => r.label),
   );
   sp.problem.forEach((c, i) => noDuplicates(ctx, [...path, 'problem', i, 'presets'], c.presets));
+  sp.problem.forEach((c, i) => {
+    // a "finding, not a problem" mark belongs to a chip the column really offers, once
+    noDuplicates(ctx, [...path, 'problem', i, 'neutral'], c.neutral ?? []);
+    const offered = new Set(c.presets.map(lc));
+    (c.neutral ?? []).forEach((n, j) => {
+      if (!offered.has(lc(n))) add(ctx, [...path, 'problem', i, 'neutral', j], 'unknown_ref');
+    });
+  });
   sp.steps.forEach((c, i) => noDuplicates(ctx, [...path, 'steps', i, 'presets'], c.presets));
   sp.plan.forEach((r, i) => {
     noDuplicates(ctx, [...path, 'plan', i, 'presets'], r.presets);

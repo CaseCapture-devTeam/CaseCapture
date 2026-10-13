@@ -216,7 +216,7 @@ const NEW_SPECIALTIES: Record<string, Omit<Specialty, 'id' | 'nameAr' | 'descAr'
     titles: { problem: 'Problem list', steps: 'Aligner stages', plan: 'Aligner plan' },
     problem: [
       { label: 'Dental', presets: ['Crowding', 'Spacing', 'Rotations', 'Deep bite', 'Open bite', 'Crossbite', 'Midline shift', 'Flared incisors'] },
-      { label: 'Skeletal', presets: ['Class I', 'Mild Class II', 'Mild Class III', 'Normal vertical'] },
+      { label: 'Skeletal', presets: ['Class I', 'Mild Class II', 'Mild Class III', 'Normal vertical'], neutral: ['Class I', 'Normal vertical'] },
       { label: 'Esthetic', presets: ['Uneven smile line', 'Black triangles', 'Gummy smile', 'Narrow arch'] },
       { label: '', presets: [] },
     ],
