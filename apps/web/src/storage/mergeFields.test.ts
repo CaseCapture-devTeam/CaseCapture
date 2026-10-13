@@ -1067,7 +1067,10 @@ describe('property: whole stages and plan rows removed and put back, with times'
       for (const id of ['x:one', 'x:two']) {
         const should = expectedIn([stageIds(a), stageIds(b)], (x) => `g:${x}`, id);
         expect(stageIds(ab).includes(id), `stage ${id} in pair ${i}`).toBe(should);
-        if (stageIds(a).includes(id) !== stageIds(b).includes(id)) (should ? keptAlone++ : ruledOut++);
+        if (stageIds(a).includes(id) !== stageIds(b).includes(id)) {
+          if (should) keptAlone++;
+          else ruledOut++;
+        }
         // a stage that is not there leaves nothing of itself behind
         if (!should) {
           expect(JSON.stringify(ab.journey ?? {}), `leftovers of ${id} in pair ${i}`).not.toContain(id);
@@ -1076,7 +1079,10 @@ describe('property: whole stages and plan rows removed and put back, with times'
       for (const id of ['r1', 'r2']) {
         const should = expectedIn([rowIds(a), rowIds(b)], (x) => `r:${x}`, id);
         expect(rowIds(ab).includes(id), `row ${id} in pair ${i}`).toBe(should);
-        if (rowIds(a).includes(id) !== rowIds(b).includes(id)) (should ? keptAlone++ : ruledOut++);
+        if (rowIds(a).includes(id) !== rowIds(b).includes(id)) {
+          if (should) keptAlone++;
+          else ruledOut++;
+        }
       }
       // The memory is consistent and the result settles.
       const keys = chipKeysOf(ab);
