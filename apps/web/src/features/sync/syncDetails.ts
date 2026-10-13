@@ -41,6 +41,8 @@ export interface SyncDetailsInput {
   usageLastError: string | null;
   /** The live line (features/live), when the caller has it. */
   live?: { state: string; since: number | null; lastMessageAt: number | null; tries: number; lastClose: { code: number; at: number } | null };
+  /** The instant mirror (features/live/mirror.ts): whether it is on or why not, and the last change that came through it. */
+  mirror?: { state: 'on' | 'noKey' | 'lineClosed' | 'oldServer' | 'noDrive'; lastArrival: { afterMs: number; at: number } | null };
   passes: PassReport[];
 }
 
@@ -73,6 +75,14 @@ function stageText(s: StageReport): string {
   return parts.join(', ');
 }
 
+const MIRROR_TEXT = {
+  on: 'on',
+  noKey: 'off: this device has no account key',
+  lineClosed: 'off: live line closed',
+  oldServer: 'off: our server does not carry it yet',
+  noDrive: 'off: Google Drive is not connected on this device',
+} as const;
+
 /** The whole screen as text. */
 export function syncDetailsText(i: SyncDetailsInput): string {
   const d = i.drive;
@@ -89,6 +99,7 @@ export function syncDetailsText(i: SyncDetailsInput): string {
   lines.push(`  Last backup: ${ago(i.now, d.lastBackupAt)}`);
   lines.push(`  Last look at Google Drive: ${ago(i.now, Math.max(d.lastLookAt ?? 0, d.lastRestoreAt ?? 0) || null)}`);
   lines.push(`  Last change from another device: ${d.lastArrival ? `on screen about ${formatMs(Math.max(0, d.lastArrival.afterMs))} after it was saved (through Google Drive); ${ago(i.now, d.lastArrival.at)}` : 'none yet'}`);
+  if (i.mirror) lines.push(`  Last change by the instant mirror: ${i.mirror.lastArrival ? `on screen about ${formatMs(Math.max(0, i.mirror.lastArrival.afterMs))} after it was saved (instant mirror); ${ago(i.now, i.mirror.lastArrival.at)}` : 'none yet'}`);
   lines.push(`  Requests in the last send: ${d.lastSend ? `${d.lastSend.requests}; ${ago(i.now, d.lastSend.at)}` : 'none yet'}`);
   lines.push('');
   lines.push('Waiting');
@@ -104,6 +115,7 @@ export function syncDetailsText(i: SyncDetailsInput): string {
     lines.push(`  Last message: ${ago(i.now, l.lastMessageAt)}; tries since it last connected: ${l.tries}`);
     lines.push(`  Last close code: ${l.lastClose ? `${l.lastClose.code} (${ago(i.now, l.lastClose.at)})` : 'none'}`);
   }
+  if (i.mirror) lines.push(`  Instant mirror: ${MIRROR_TEXT[i.mirror.state]}`);
   lines.push('');
   lines.push(`Last ${i.passes.length} pass${i.passes.length === 1 ? '' : 'es'} (newest first)`);
   if (i.passes.length === 0) lines.push('  none since the app opened');

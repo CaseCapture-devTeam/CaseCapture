@@ -219,3 +219,47 @@ The "Copy details" button puts the same two lines in the text you can send me. T
 **Things I could not check without your real Google Drive:** the real speed of Google Drive (I measured the number of requests, not
 the seconds), and the real phone with a real tab in the background. Please tell me the seconds you see on Sync details after a few
 tries on your own devices.
+
+
+## Instant mirror between your devices
+
+On the **test site** (casecapture.pro) once published. Nothing is on `main`. **No database change.** The server and the website go out in the same deploy (the server now
+relays the new locked message; an older server simply does not, and then nothing changes: your devices keep using Google Drive only, as before).
+
+**What it is, in one sentence:** when you tick a step or type something in a case on one device, your **other open device** shows it **within about a second or two**,
+instead of waiting for Google Drive. The small change travels through our live line **locked with your account key**: our server only hands the locked text to your other
+open devices, cannot read it and does not keep it. Google Drive is still where everything is stored, exactly as before.
+
+### Your test (about 10 minutes, two devices, e.g. phone and tablet, both signed in to the same account with Google Drive connected)
+
+Before you start: open **Settings > Data > Sync details** on each device. Under "Live line" you should see **Instant mirror: On**. (If you see "Off: this device has no
+account key", type your password once on that device when it asks, or sign out and in again, then look again. "Off: live line closed" means the device is hidden or
+offline for the moment.)
+
+1. **Same list open on both.** On both devices open the case **list** (not a case). On device A open a case, tick a step, and go back to the list on A. Watch device B: the
+   case's progress should change on B within a second or two, without you touching B and without waiting for Drive.
+2. **The case open on both.** Open the **same case** on both devices. On A tick a step (or type a word in a note). On B the step should become ticked within a second or two. If
+   you are typing on B at that moment, B waits for a calm moment (or shows the "Update now" bar if you changed the same case on B too) and does not jump under your finger.
+3. **Both change at once.** Tick one step on A and add a different step on B at nearly the same time. After a few seconds both devices show **both** changes. Nothing is lost.
+4. **Where to read the measured time.** On the receiving device open **Settings > Data > Sync details**: the line **"Last change by the instant mirror"** says "on screen about
+   N s after it was saved (instant mirror)". The line above it, "Last change from another device", is the same measurement for Google Drive. Tap **Copy details** and both
+   lines are in the text too (with the line "Instant mirror: on / off: ...").
+5. **Switch the internet off on B for a minute**, tick on A, switch it back on: B catches up through Google Drive by itself (a little later than usual). Nothing is lost,
+   nothing is doubled.
+
+### What does NOT go through the mirror (these arrive through Google Drive a few seconds later, as before)
+
+- **Pictures.** A new photo, a removed photo, an edited photo: the other device shows the change after the Drive round trip. (If you add a photo and tick a step in one go, the
+  tick also waits for Drive: a change that touches pictures is never mixed with the instant copy.)
+- **New cases** (a case the other device has never had) and **removing a case** (trash, delete for good, bring back): new cases come through Drive; removals have their own
+  instant signal that was built before.
+- A device that is **not signed in to the same account**, has **no account key**, or has **no Google Drive connected**: it simply does not use the mirror.
+- A case that is very large (it would need more than four messages): Drive carries it.
+
+### Things to know
+
+- The mirror changes nothing about who uploads to Google Drive: the device where you made the change uploads it as always; the other device does not upload what it merely received.
+  If the first device is switched off before it could upload, the other device uploads the change itself after five minutes.
+- When your open case changes under you because of the mirror, no pop-up notice appears each time (the screen changing is the notice); a change that had to wait for a calm
+  moment is announced as usual.
+- To add to the Privacy page (Settings > Legal): the paragraph is in `docs/privacy-instant-mirror-paragraph.md` (English and Arabic).
