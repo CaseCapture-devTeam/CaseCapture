@@ -70,7 +70,7 @@ export interface RestoreDeps {
   /** Called with the number of cases to bring in as it becomes known, then after each one. */
   onProgress: (p: { done: number; total: number }) => void;
   /** Called once Drive has been looked at (the list of cases and the library are read): from here on the cases that are new or newer come in. For the log of the pass. */
-  onListed?: () => void;
+  onListed?: (remote: ReadonlyMap<string, RemoteCaseEntry>) => void | Promise<void>;
   /** Called just before the repair of thumbnails that were missing runs, and only when some case is due (the log of the pass shows it as its own step). */
   onRepair?: () => void;
   thumbConcurrency?: number;
@@ -167,7 +167,7 @@ export async function runRestore(deps: RestoreDeps, req: RestoreRequest): Promis
 
   out.libraryChanged = await restoreLibrary(deps);
   deps.check();
-  deps.onListed?.();
+  await deps.onListed?.(out.remote);
   // A version that came in through the instant mirror and that Drive now lists is confirmed (see mirrorBook.ts).
   await confirmMirrors(db, [...out.remote.values()].filter((e) => !e.deleted).map((e): [string, number] => [e.caseId, e.updatedAt]));
 

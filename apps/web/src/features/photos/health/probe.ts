@@ -1,5 +1,6 @@
 import type { PhotoRecord } from '@/domain/types';
 import { db } from '@/storage/db';
+import { beginSpan } from '@/features/drive/diag/storageTiming';
 
 /**
  * Can this device still READ its stored pictures? Chrome keeps the Blobs of IndexedDB as separate files and, now and then, its reader
@@ -23,12 +24,15 @@ export type Reader = (blob: Blob) => Promise<boolean>;
  */
 export async function canRead(blob: Blob | null | undefined, timeoutMs = READ_TIMEOUT_MS): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  // (Reading a picture file is storage work of its own kind in the Sync details timing.)
+  let endSpan: (() => void) | null = null;
   try {
     if (!blob) return false;
     // Only a real Blob can have a stuck reader. Anything else stored in its place (a stand-in in a test, a value damaged some other way) is not
     // this fault and is left to the code that uses it, exactly as before picture health existed.
     if (typeof blob.slice !== 'function' || typeof blob.size !== 'number') return true;
     if (!(blob.size > 0)) return false;
+    endSpan = beginSpan('pictures');
     const read = blob.slice(0, 1).arrayBuffer().then(
       (buf) => buf.byteLength > 0,
       () => false,
@@ -41,6 +45,7 @@ export async function canRead(blob: Blob | null | undefined, timeoutMs = READ_TI
     return false;
   } finally {
     if (timer !== undefined) clearTimeout(timer);
+    endSpan?.();
   }
 }
 

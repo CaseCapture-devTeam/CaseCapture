@@ -20,6 +20,7 @@ import type {
   SyncResponse,
 } from '@casecapture/shared';
 import { FILE_BASE_MS, SMALL_CALL_MS, SyncTimeoutError, fetchLimited, fileLimitMs } from '@/lib/timeLimit';
+import { clockMs, type RequestNote } from '@/features/drive/netLog';
 
 /** Everything the web app knows about the CaseCapture server's sign-in API (all calls go to `/v1`). */
 
@@ -147,6 +148,23 @@ interface SendInit {
   limitMs?: number;
 }
 
+/**
+ * Told how long each request to OUR server took and how it ended (the kind, never the address): the sync's "Sync details" log hears it while a pass runs.
+ * 'token' = the Google access pass, 'refresh' = the session renewal, 'lock' = time spent waiting for another window's renewal, 'server' = anything else.
+ */
+let observe: ((n: RequestNote) => void) | null = null;
+export function setServerRequestObserver(fn: ((n: RequestNote) => void) | null): void {
+  observe = fn;
+}
+const tell = (n: RequestNote): void => {
+  try {
+    observe?.(n);
+  } catch {
+    /* a note that cannot be kept never breaks a request */
+  }
+};
+const kindOfPath = (path: string): RequestNote['kind'] => (path.startsWith('/drive/token') ? 'token' : path.startsWith('/auth/refresh') ? 'refresh' : 'server');
+
 async function send(path: string, init: SendInit): Promise<Response> {
   const headers: Record<string, string> = { Accept: init.accept ?? 'application/json', ...init.headers };
   if (init.body !== undefined) headers['Content-Type'] = 'application/json';
@@ -154,8 +172,10 @@ async function send(path: string, init: SendInit): Promise<Response> {
   if (init.bearer) headers.Authorization = `Bearer ${init.bearer}`;
   // No call may hang for ever: 30 s for a plain call, 120 s + 10 s per MB when a file goes up (a form's size is not known: 120 s), 120 s for a download.
   const limitMs = init.limitMs ?? (init.raw ? fileLimitMs(init.raw.body.size) : init.form ? FILE_BASE_MS : SMALL_CALL_MS);
+  const started = clockMs();
+  const kind = kindOfPath(path);
   try {
-    return await fetchLimited(
+    const res = await fetchLimited(
       (...a) => fetch(...a),
       `/v1${path}`,
       {
@@ -166,7 +186,10 @@ async function send(path: string, init: SendInit): Promise<Response> {
       },
       limitMs,
     );
+    tell({ kind, ms: Math.round(clockMs() - started), status: res.status });
+    return res;
   } catch (e) {
+    tell({ kind, ms: Math.round(clockMs() - started), status: null, failure: e instanceof SyncTimeoutError ? 'timeout' : 'offline' });
     // fetch only rejects when the request could not be made at all: no internet, server down, blocked; or it was given up on (too slow).
     const err = new ApiError(0, 'offline', e instanceof SyncTimeoutError ? 'Timed out' : 'Network unavailable');
     if (e instanceof SyncTimeoutError) err.reason = 'timeout';
@@ -209,7 +232,13 @@ let inflight: Promise<AuthPayload> | null = null;
 export function withRefreshLock<T>(run: () => Promise<T>): Promise<T> {
   const locks = typeof navigator === 'undefined' ? undefined : (navigator as Navigator & { locks?: LockManager }).locks;
   if (!locks || typeof locks.request !== 'function') return run();
-  return locks.request('cc-refresh', run) as Promise<T>;
+  const asked = clockMs();
+  return locks.request('cc-refresh', () => {
+    // (Another window may be renewing at the moment: the time spent waiting for it is told to the Sync details log.)
+    const waited = Math.round(clockMs() - asked);
+    if (waited >= 50) tell({ kind: 'lock', ms: waited, status: null });
+    return run();
+  }) as Promise<T>;
 }
 
 /**

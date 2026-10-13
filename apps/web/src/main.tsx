@@ -9,6 +9,7 @@ import { Loading } from './ui/Loading';
 import { startKeyboardSafe } from './app/keyboardSafe';
 import { RadixDirection } from './app/RadixDirection';
 import { startAppUpdate } from './app/appUpdate';
+import { startDiagnostics } from './features/drive/diag/start';
 import { UpdateBanner } from './app/UpdateBanner';
 import { PhotoHealthBanner } from './features/photos/health/PhotoHealthBanner';
 import { AppShell } from './app/AppShell';
@@ -259,6 +260,9 @@ function routes(): RouteObject[] {
   },
   ];
 }
+
+// What the "Sync details" log needs to know from the very first moment (requests' timing, hidden time, the service worker): free watchers, no timers.
+startDiagnostics();
 
 // Keep the installed app current: a new version downloads quietly and a small "New version ready · Refresh" message offers it
 // (never reloads by itself). Checked on start, when the app comes back to the front, and every 30 minutes.

@@ -4,6 +4,7 @@ import { toast } from '@/ui/overlays';
 import { trackPhotoHealth } from '@/features/sync/caseEvents';
 import { probeDevice, type DeviceProbe } from './probe';
 import { bindHealth, emitHealth } from './signal';
+import { beginSpan } from '@/features/drive/diag/storageTiming';
 
 /**
  * Does this device read its stored pictures right now? One answer for the whole app: 'unknown' until the first check, 'ok', or
@@ -27,6 +28,8 @@ interface PhotoHealthState {
   refreshing: boolean;
   /** When the last check finished. */
   lastCheckAt: number;
+  /** How many times this device was found stuck and then read its pictures again, since the app opened (for the Sync details screen). */
+  healed: number;
   /** Check now. Only one runs at a time: a second call joins the one under way. Resolves when done; never rejects. */
   check: (reason: string) => Promise<void>;
 }
@@ -63,7 +66,7 @@ export const usePhotoHealth = create<PhotoHealthState>((set, get) => {
   /** The device reads its pictures: if it was stuck, say so quietly and count it. */
   const recovered = (announce: boolean) => {
     const was = get().state === 'stuck';
-    set({ state: 'ok', since: null, refreshing: false });
+    set({ state: 'ok', since: null, refreshing: false, ...(was ? { healed: get().healed + 1 } : {}) });
     repair?.recovered();
     if (was && announce) {
       toast(i18n.t('photoHealth.back'), { tone: 'ok' });
@@ -93,6 +96,8 @@ export const usePhotoHealth = create<PhotoHealthState>((set, get) => {
   const run = async (): Promise<void> => {
     const g = generation;
     set({ checking: true });
+    // (The whole check is storage work of its own kind in the Sync details timing.)
+    const endSpan = beginSpan('health');
     try {
       let result = await safeProbe();
       if (g !== generation) return;
@@ -106,6 +111,7 @@ export const usePhotoHealth = create<PhotoHealthState>((set, get) => {
     } catch (e) {
       console.warn('Picture check failed', e);
     } finally {
+      endSpan();
       if (g === generation) set({ checking: false, lastCheckAt: Date.now() });
     }
   };
@@ -116,6 +122,7 @@ export const usePhotoHealth = create<PhotoHealthState>((set, get) => {
     checking: false,
     refreshing: false,
     lastCheckAt: 0,
+    healed: 0,
     check: () => {
       if (!flight) {
         const f: Promise<void> = run().finally(() => {
@@ -133,7 +140,7 @@ export function resetPhotoHealth(): void {
   generation++;
   flight = null;
   warnedMixed = false;
-  usePhotoHealth.setState({ state: 'unknown', since: null, checking: false, refreshing: false, lastCheckAt: 0 });
+  usePhotoHealth.setState({ state: 'unknown', since: null, checking: false, refreshing: false, lastCheckAt: 0, healed: 0 });
 }
 
 bindHealth({

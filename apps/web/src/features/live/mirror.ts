@@ -54,10 +54,35 @@ export const MIRROR_DRIVE_LOOK_COOLDOWN_MS = 30_000;
 
 /* ------------------------------ what the screens show ------------------------------ */
 
-export type MirrorKeyState = 'unknown' | 'yes' | 'no';
+/**
+ * 'yes' = this device holds the private half of the account's CURRENT lock (the one the server shows); 'no' = it holds no account key at all; 'old' = it holds a key, but the
+ * account's lock has been changed since (a changed password makes a new lock), so it cannot open what the other devices lock; 'unknown' = not checked yet, or the server could not be asked.
+ */
+export type MirrorKeyState = 'unknown' | 'yes' | 'no' | 'old';
+
+/** Why a mirrored change was NOT written (or not sent). */
+export type MirrorSkip = 'cannotOpen' | 'noKey' | 'alreadyHad' | 'notHere' | 'noDrive' | 'tooBig' | 'rateCap' | 'keptForEditor' | 'needsDrive' | 'unusable';
+export const MIRROR_SKIPS: readonly MirrorSkip[] = ['cannotOpen', 'noKey', 'alreadyHad', 'notHere', 'noDrive', 'tooBig', 'rateCap', 'keptForEditor', 'needsDrive', 'unusable'];
+
+/** Counters since the app opened. Counts, reasons and times only: never a case, a code or a name. */
+export interface MirrorStats {
+  sent: { count: number; lastAt: number | null };
+  received: number;
+  written: { count: number; lastAt: number | null; lastDelayMs: number | null };
+  skipped: Record<MirrorSkip, number>;
+}
+export const initialStats = (): MirrorStats => ({
+  sent: { count: 0, lastAt: null },
+  received: 0,
+  written: { count: 0, lastAt: null, lastDelayMs: null },
+  skipped: { cannotOpen: 0, noKey: 0, alreadyHad: 0, notHere: 0, noDrive: 0, tooBig: 0, rateCap: 0, keptForEditor: 0, needsDrive: 0, unusable: 0 },
+});
+
 export interface MirrorStore {
-  /** Does this device hold the account's key (read when the line opens, and whenever a lock was needed)? */
+  /** Does this device hold the account's CURRENT key (read when the line opens, and after a change could not be opened)? */
   key: MirrorKeyState;
+  /** What happened to mirrored changes since the app opened. */
+  stats: MirrorStats;
   /** The last mirrored change that came in and was written here: how long after it was saved on the other device (about; the two clocks may differ), and when. */
   lastArrival: { afterMs: number; at: number } | null;
   /** The live line is open. */
@@ -67,18 +92,21 @@ export interface MirrorStore {
   /** Google Drive is connected on this device (the store the mirror leans on). */
   driveReady: boolean;
 }
-export const initialMirror = (): MirrorStore => ({ key: 'unknown', lastArrival: null, lineOpen: false, serverMirror: false, driveReady: false });
+export const initialMirror = (): MirrorStore => ({ key: 'unknown', stats: initialStats(), lastArrival: null, lineOpen: false, serverMirror: false, driveReady: false });
 export type MirrorStoreHook = UseBoundStore<StoreApi<MirrorStore>>;
 export const createMirrorStore = (): MirrorStoreHook => create<MirrorStore>(() => initialMirror());
 export const useMirror: MirrorStoreHook = createMirrorStore();
 
 /** The state line of "Sync details": on, or why it is off. */
-export type MirrorState = 'on' | 'noKey' | 'lineClosed' | 'oldServer' | 'noDrive';
+export type MirrorState = 'on' | 'noKey' | 'keyOld' | 'keyUnknown' | 'lineClosed' | 'oldServer' | 'noDrive';
 export function mirrorStateOf(lineState: string, m: Pick<MirrorStore, 'key' | 'serverMirror' | 'driveReady'>): MirrorState {
   if (lineState !== 'open') return 'lineClosed';
   if (!m.serverMirror) return 'oldServer';
   if (m.key === 'no') return 'noKey';
+  if (m.key === 'old') return 'keyOld';
   if (!m.driveReady) return 'noDrive';
+  // (Not "on" until the server has said this device's key is the account's current one: a key that cannot be compared is not a working mirror.)
+  if (m.key === 'unknown') return 'keyUnknown';
   return 'on';
 }
 
@@ -158,8 +186,10 @@ export interface MirrorDeps {
   lock(keyText: string): Promise<string | null>;
   /** The key text a box holds, or null (no account key here, a box for another lock, damaged). */
   unlock(box: string): Promise<string | null>;
-  /** Does this device hold the account's key? */
+  /** Does this device hold an account key? */
   hasKey(): Promise<boolean>;
+  /** Is this device's account key the account's CURRENT lock (asked of the server)? 'unreachable' = could not be asked. */
+  keyMatch?(): Promise<'same' | 'different' | 'unreachable'>;
   /** Put a text frame on the open line; false when there is no open line. */
   sendFrame(frame: string): boolean;
   /** Hand a received copy to the Drive engine (null when Drive is not connected here). */
@@ -192,8 +222,8 @@ export interface Mirror {
   receive(msg: LiveMirror): Promise<void>;
   /** The line opened (`serverMirror`: the hello said the server relays it) or closed. */
   setLine(open: boolean, serverMirror: boolean): void;
-  /** Re-read whether this device holds the account key. */
-  refreshKey(): Promise<void>;
+  /** Re-read whether this device holds the account's current key (`force`: ask the server again even if it was asked since the line opened). */
+  refreshKey(force?: boolean): Promise<void>;
   /** Everything in flight is dropped (sign-out, tests). */
   reset(): void;
   /** Resolves when no send is being built and no received copy is being handled (tests wait on this). */
@@ -223,6 +253,16 @@ export function createMirror(deps: MirrorDeps): Mirror {
   let demoteArmedForSession = false;
 
   const publish = (patch: Partial<MirrorStore>): void => store.setState(patch);
+  /** One counter goes up (counts only; see MirrorStats). */
+  const skip = (why: MirrorSkip): void => {
+    const stats = store.getState().stats;
+    publish({ stats: { ...stats, skipped: { ...stats.skipped, [why]: stats.skipped[why] + 1 } } });
+  };
+  const count = (patch: (s: MirrorStats) => MirrorStats): void => publish({ stats: patch(store.getState().stats) });
+  /** The server was asked about this device's key since the line opened (it is asked at most once per opening, and again after a change could not be opened). */
+  let keyAsked = false;
+  let keyAskedAt = Number.NEGATIVE_INFINITY;
+  let keyInFlight: Promise<void> | null = null;
 
   function takeToken(): boolean {
     const now = deps.now();
@@ -259,21 +299,28 @@ export function createMirror(deps: MirrorDeps): Mirror {
       const json = JSON.stringify({ ...caseBackupFile(row, photos, deps.now()), mirrorBase: row.driveSyncedAt ?? 0 });
       const box = await lockText(json);
       if (!box) {
+        skip('noKey');
         publish({ key: 'no' });
         return;
       }
-      publish({ key: 'yes' });
       const total = Math.ceil(box.length / chunkChars);
-      if (total > LIVE_MIRROR_MAX_CHUNKS) return; // too big: Drive carries it
+      if (total > LIVE_MIRROR_MAX_CHUNKS) {
+        skip('tooBig'); // too big: Drive carries it
+        return;
+      }
       if (mine !== epoch || !lineOpen) return;
       const id = total > 1 ? randomText(9) : undefined;
       for (let i = 0; i < total; i++) {
         const message = { type: 'mirror', box: box.slice(i * chunkChars, (i + 1) * chunkChars), code: row.syncId, at: row.updatedAt, from, ...(id ? { n: [i, total], id } : {}) };
         if (!liveMirrorSchema.safeParse(message).success) return;
-        if (!takeToken()) return; // over our own cap: dropped (Drive carries it)
+        if (!takeToken()) {
+          skip('rateCap'); // over our own cap: dropped (Drive carries it)
+          return;
+        }
         if (!deps.sendFrame(JSON.stringify(message))) return;
       }
       // This version is out there now (see LINEAGE above).
+      count((st) => ({ ...st, sent: { count: st.sent.count + 1, lastAt: deps.now() } }));
       await noteMirrorSent(database, caseId, row.updatedAt);
     } catch {
       /* the mirror is a convenience: Drive carries the change anyway */
@@ -390,10 +437,10 @@ export function createMirror(deps: MirrorDeps): Mirror {
     askLater.set(code, entry);
   }
 
-  async function open(box: string): Promise<{ file: CaseBackupFile; base: number } | null> {
-    if (box.length <= TEAM_BOX_CHARS + 40) return null;
+  async function open(box: string): Promise<{ file: CaseBackupFile; base: number } | { failed: 'cannotOpen' | 'noKey' | 'unusable' }> {
+    if (box.length <= TEAM_BOX_CHARS + 40) return { failed: 'unusable' };
     const keyText = await deps.unlock(box.slice(0, TEAM_BOX_CHARS));
-    if (!keyText) return null;
+    if (!keyText) return { failed: (await deps.hasKey()) ? 'cannotOpen' : 'noKey' };
     const bytes = await decryptBytes(fromBase64Url(box.slice(TEAM_BOX_CHARS)), await importKey(keyText));
     const raw = JSON.parse(await unpack(bytes)) as Record<string, unknown>;
     // The one number that is not in a Drive case file (read, then taken off, so what is handed on is a plain case file). Missing or damaged: 0 = "the sender had seen
@@ -401,20 +448,43 @@ export function createMirror(deps: MirrorDeps): Mirror {
     const base = typeof raw.mirrorBase === 'number' && Number.isFinite(raw.mirrorBase) && raw.mirrorBase >= 0 ? raw.mirrorBase : 0;
     delete raw.mirrorBase;
     const parsed = parseCaseBackup(raw);
-    return parsed.ok ? { file: parsed.file, base } : null;
+    return parsed.ok ? { file: parsed.file, base } : { failed: 'unusable' };
   }
 
   async function handle(msg: LiveMirror, box: string): Promise<void> {
     const apply = deps.apply;
-    if (!apply) return; // Drive is not connected here: the copy would have nothing to stand on
+    if (!apply) {
+      skip('noDrive'); // Drive is not connected here: the copy would have nothing to stand on
+      return;
+    }
     // Cheap first: a case this device does not have, or already has in this version or a newer one, needs no opening at all.
     const local = await deps.getDb().cases.filter((c) => c.syncId === msg.code).first();
-    if (!local || local.updatedAt >= msg.at) return;
-    const opened = await open(box);
-    if (!opened) return;
+    if (!local) {
+      skip('notHere');
+      return;
+    }
+    if (local.updatedAt >= msg.at) {
+      skip('alreadyHad');
+      return;
+    }
+    let opened: Awaited<ReturnType<typeof open>>;
+    try {
+      opened = await open(box);
+    } catch {
+      opened = { failed: 'unusable' };
+    }
+    if ('failed' in opened) {
+      skip(opened.failed);
+      // A change that cannot be opened is the moment to ask whether this device's key is still the account's (once; the answer is on the screen).
+      if (opened.failed === 'cannotOpen') void refreshKey(true);
+      return;
+    }
     const { file, base } = opened;
     // What was opened must be the case and the version the plain envelope named.
-    if (file.case.syncId !== msg.code || file.case.updatedAt !== msg.at) return;
+    if (file.case.syncId !== msg.code || file.case.updatedAt !== msg.at) {
+      skip('unusable');
+      return;
+    }
     // Concurrent: this device holds a version the sender had not seen (newer than the Drive version it matched) and did not itself send.
     const mine = applied.get(local.id);
     const concurrent = local.updatedAt > base && !(mine && mine.from === msg.from && mine.at === local.updatedAt);
@@ -422,16 +492,23 @@ export function createMirror(deps: MirrorDeps): Mirror {
     if (result === 'applied') {
       if ((await deps.getDb().cases.get(local.id))?.updatedAt === msg.at) applied.set(local.id, { from: msg.from, at: msg.at });
       const at = deps.now();
-      publish({ lastArrival: { afterMs: Math.max(0, at - msg.at), at } });
+      const afterMs = Math.max(0, at - msg.at);
+      count((st) => ({ ...st, written: { count: st.written.count + 1, lastAt: at, lastDelayMs: afterMs } }));
+      publish({ lastArrival: { afterMs, at } });
       // Drive is trusted to show this version soon (the sending device uploads it); if it never does, it is handed back to this device's own upload.
       scheduleDemote(MIRROR_CONFIRM_GRACE_MS + 5_000);
-    } else if (result === 'needs_drive') askDriveSoon(msg.code, msg.at);
+    } else if (result === 'needs_drive') {
+      skip('needsDrive');
+      askDriveSoon(msg.code, msg.at);
+    } else if (result === 'held') skip('keptForEditor');
+    else skip('noDrive');
   }
 
   function receive(msg: LiveMirror): Promise<void> {
     try {
       const box = collect(msg);
       if (box === null) return Promise.resolve();
+      count((st) => ({ ...st, received: st.received + 1 }));
       // One at a time, in the order they arrived: two copies of the same case never run over each other.
       const next = chain.then(() => handle(msg, box)).catch(() => undefined);
       chain = next;
@@ -441,9 +518,28 @@ export function createMirror(deps: MirrorDeps): Mirror {
     }
   }
 
-  async function refreshKey(): Promise<void> {
+  async function refreshKey(force = false): Promise<void> {
     try {
-      publish({ key: (await deps.hasKey()) ? 'yes' : 'no' });
+      if (!(await deps.hasKey())) {
+        publish({ key: 'no' });
+        return;
+      }
+      // Holding SOME account key is not enough: a change opens only with the private half of the lock its sender used, which is the account's CURRENT lock. That is asked of the
+      // server (what the account's public key is now) at most once per opening of the line, and again after a change could not be opened (not more often than every 30 s).
+      if (keyInFlight) return keyInFlight;
+      if (keyAsked && !force) return;
+      if (force && deps.now() - keyAskedAt < 30_000) return;
+      keyAsked = true;
+      keyAskedAt = deps.now();
+      keyInFlight = (async () => {
+        const answer = await (deps.keyMatch?.() ?? Promise.resolve('same' as const)).catch((): 'unreachable' => 'unreachable');
+        publish({ key: answer === 'same' ? 'yes' : answer === 'different' ? 'old' : 'unknown' });
+        // (Could not ask: the next opening of the line, or the next change that cannot be opened, asks again.)
+        if (answer === 'unreachable') keyAsked = false;
+      })().finally(() => {
+        keyInFlight = null;
+      });
+      return keyInFlight;
     } catch {
       /* stays as it was */
     }
@@ -456,6 +552,7 @@ export function createMirror(deps: MirrorDeps): Mirror {
       lineOpen = open;
       serverMirror = open && server;
       publish({ lineOpen: open, serverMirror });
+      if (open) keyAsked = false;
       if (!open) {
         epoch++;
         for (const timer of planned.values()) deps.clearTimer(timer);
@@ -495,7 +592,10 @@ export function createMirror(deps: MirrorDeps): Mirror {
       demoteArmedForSession = false;
       chain = Promise.resolve();
       // (Whether Drive is connected is the engine's to say; it is not cleared here.)
-      store.setState({ key: 'unknown', lastArrival: null, lineOpen: false, serverMirror: false });
+      keyAsked = false;
+      keyAskedAt = Number.NEGATIVE_INFINITY;
+      keyInFlight = null;
+      store.setState({ key: 'unknown', stats: initialStats(), lastArrival: null, lineOpen: false, serverMirror: false });
     },
   };
 }
@@ -516,6 +616,11 @@ function appMirror(): Mirror {
     lock: async (keyText) => (await import('@/features/team/accountBox')).boxOf(keyText),
     unlock: async (box) => (await import('@/features/team/accountBox')).openBoxText(box),
     hasKey: async () => !!(await (await import('@/features/team/accountLock')).accountPublicKey()),
+    keyMatch: async () => {
+      const state = await (await import('@/features/team/accountLock')).accountState();
+      // 'open' = this device holds the private half of the lock the server shows. 'password' / 'none' = it holds a key, but not that lock (a changed password makes a new one).
+      return state === 'open' ? 'same' : state === 'unknown' ? 'unreachable' : 'different';
+    },
     sendFrame: (frame) => sender?.(frame) ?? false,
     get apply() {
       return applier ? (file: CaseBackupFile, concurrent: boolean) => applier!(file, concurrent) : null;
@@ -567,7 +672,16 @@ export function resetMirror(): void {
   try {
     sender = null;
     app?.reset();
-    useMirror.setState({ key: 'unknown', lastArrival: null, lineOpen: false, serverMirror: false });
+    useMirror.setState({ key: 'unknown', stats: initialStats(), lastArrival: null, lineOpen: false, serverMirror: false });
+  } catch {
+    /* nothing to undo */
+  }
+}
+
+/** The dentist typed the password to open the account lock (see the Sync details screen): the key is looked at again at once. */
+export function recheckMirrorKey(): void {
+  try {
+    void appMirror().refreshKey(true);
   } catch {
     /* nothing to undo */
   }

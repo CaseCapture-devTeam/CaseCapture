@@ -290,6 +290,85 @@ describe('the Sync details screen', () => {
     useMirror.setState(initialMirror(), true);
   });
 
+  it('where the time went: a long step shows its internet / storage / waiting split, the pass notes show the pause and the storage speed, in English and Arabic', async () => {
+    await seed();
+    const slow = pass({
+      id: 3,
+      why: 'start',
+      outcome: 'ok',
+      totalMs: 61_000,
+      stages: [{ stage: 'token', ms: 60_000, ok: true, requests: 1, slowest: { kind: 'token', ms: 58_000, status: 200 }, split: { internet: 58_000, beforeSent: 55_000, connecting: 40_000, worker: null, storage: 1_100, storageKinds: { health: 900, writing: 200 }, slowestStorage: null, waiting: 1_000, paused: 0, refreshLock: 0 } }],
+      appAgeMs: 74_000,
+      timerLateMs: 68_500,
+      startNotes: { signedInAt: 3_100, engineAt: 3_600, hiddenBeforeMs: 0 },
+      pauses: { count: 2, totalMs: 70_000, longestMs: 58_000 },
+      hiddenMs: 0,
+      storageProbeMs: 1_240,
+      storageProbeBusy: ['health'],
+    });
+    world({ passes: [slow] });
+    await render();
+    const card = () => host!.querySelector('[data-pass="3"]')!.textContent ?? '';
+    expect(card()).toContain('Internet 58 s');
+    expect(card()).toContain('Before the request left: 55 s');
+    expect(card()).toContain('making a connection 40 s');
+    expect(card()).toContain('Storage was busy with: health check 900 ms, writing 200 ms');
+    expect(card()).toContain('Paused by the device: 2 times, 1 min 10 s in all, longest 58 s');
+    expect(card()).toContain('Tab stayed on screen');
+    expect(card()).toContain('Storage was slow to answer at the start: 1.2 s');
+    expect(text()).toContain('First pass of this session');
+    expect(text()).toContain('began 1 min 14 s after the app opened');
+    await act(async () => void (await i18n.changeLanguage('ar')));
+    expect(card()).toContain('الإنترنت');
+    expect(card()).toContain('أوقفه الجهاز مؤقتًا');
+    expect(card()).toContain('فحص الصور');
+  });
+
+  it('the device block: browser, installed or tab, storage, counts, picture check, service worker (safe words only)', async () => {
+    await seed();
+    world();
+    await render();
+    expect(text()).toContain('Browser and system');
+    expect(text()).toContain('Opened as');
+    expect(text()).toContain('Device storage');
+    expect(text()).toContain('On this device');
+    expect(text()).toContain('2 cases, 0 photos');
+    expect(text()).toContain('Picture check');
+    expect(text()).toContain('App helper (service worker)');
+    expect(text()).not.toContain(navigator.userAgent);
+    await act(async () => void (await i18n.changeLanguage('ar')));
+    expect(text()).toContain('المتصفح والنظام');
+    expect(text()).toContain('فحص الصور');
+  });
+
+  it('the instant mirror: counters with the reason of every change not written; an out-of-date key says so and offers the password box', async () => {
+    await seed();
+    world();
+    useLive.setState({ ...initialLive(), state: 'open', since: NOW - 10_000 });
+    const stats = initialMirror().stats;
+    useMirror.setState({
+      ...initialMirror(),
+      key: 'old',
+      serverMirror: true,
+      driveReady: true,
+      lineOpen: true,
+      stats: { ...stats, received: 4, sent: { count: 1, lastAt: NOW - 3_000 }, skipped: { ...stats.skipped, cannotOpen: 2, alreadyHad: 1 } },
+    });
+    await render();
+    expect(text()).toContain('Off: this device’s account key is out of date. Type your password once to fix it.');
+    expect(text()).toContain('sent 1 · received 4 · written here 0');
+    expect(text()).toContain('could not open it (this device’s account key differs): 2');
+    expect(text()).toContain('already had this version or a newer one: 1');
+    expect(host!.querySelector('[data-mirror-key-prompt]')).not.toBeNull();
+    await act(async () => useMirror.setState({ key: 'unknown' }));
+    expect(text()).toContain('Not confirmed');
+    expect(host!.querySelector('[data-mirror-key-prompt]')).toBeNull();
+    await act(async () => void (await i18n.changeLanguage('ar')));
+    expect(text()).toContain('غير مؤكدة');
+    useLive.setState(initialLive(), true);
+    useMirror.setState(initialMirror(), true);
+  });
+
   it('before any change came from another device it says so', async () => {
     await seed();
     world();

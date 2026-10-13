@@ -3,6 +3,7 @@ import { useEditor, useSettings } from '@/app/stores';
 import { reloadLibraryStores } from '@/app/libraryReload';
 import { useAppConfig } from '@/features/appconfig/store';
 import { useSession } from '@/features/auth/session';
+import { setServerRequestObserver } from '@/features/auth/api';
 import { trackFeature } from '@/features/sync/caseEvents';
 import { db, type CaseCaptureDB } from '@/storage/db';
 import { confirmDialog, toast } from '@/ui/overlays';
@@ -19,9 +20,8 @@ import { dropHeldFile } from './restore';
 import { setExportSource } from './exports';
 import { downloadPendingInBackground, nextBackgroundRetryMs, setFullPhotoSource } from './fullPhotos';
 import { GoogleDriveProvider } from './google';
+import { markStart } from './diag/startup';
 import { createPassLock, type LockState, type PassLock } from './passLock';
-import { clockMs } from './netLog';
-import { Offline, TimedOut } from './provider';
 import { browserFastCheck, isSyncMode, type DriveSyncMode } from './fastCheck';
 import { DRIVE_IDLE, useDrive, type DriveSyncProblem, type DriveSyncResult } from './store';
 
@@ -294,6 +294,7 @@ function currentSyncMode(): DriveSyncMode {
 }
 
 function stopEngine(r: Running) {
+  setServerRequestObserver(null);
   setFullPhotoSource(null);
   setExportSource(null);
   setDriveLook(null);
@@ -312,19 +313,9 @@ function startEngine(r: Running) {
   const abort = new AbortController();
   // The signal of the pass that holds the lock right now: asked at every request, so a pass can be cancelled on its own (page frozen, lock taken over).
   let passSignal: AbortSignal | undefined;
-  // A sign-in renewal goes through our own server: when it takes real time (or fails) it is written into the log of the pass (the kind and the time, nothing else).
-  const getToken = async (): Promise<string> => {
-    const started = clockMs();
-    try {
-      const token = await driveAuth.getAccessToken();
-      const ms = Math.round(clockMs() - started);
-      if (ms >= 50) r.engine?.noteRequest({ kind: 'token', ms, status: null });
-      return token;
-    } catch (e) {
-      r.engine?.noteRequest({ kind: 'token', ms: Math.round(clockMs() - started), status: null, failure: e instanceof TimedOut ? 'timeout' : e instanceof Offline ? 'offline' : undefined });
-      throw e;
-    }
-  };
+  // The sign-in renewal goes through our own server: its requests (the session renewal, the Google access pass) are told to the log of the pass by `setServerRequestObserver` below,
+  // each with its own kind and time, so the log says which of them was slow instead of one lump for the whole step.
+  const getToken = (): Promise<string> => driveAuth.getAccessToken();
   const provider = new GoogleDriveProvider({
     getToken,
     onRequest: (n) => r.engine?.noteRequest(n),
@@ -351,6 +342,7 @@ function startEngine(r: Running) {
   setFullPhotoSource({ provider, db: r.database, isOnline, refreshAuth });
   // The same connection saves exported files to Drive when the dentist chooses (see exports.ts).
   setExportSource({ provider, db: r.database, isOnline, refreshAuth });
+  setServerRequestObserver((n) => r.engine?.noteRequest(n));
   r.engine = createDriveEngine({
     db: r.database,
     provider,
@@ -449,6 +441,7 @@ export async function reconcileDrive(): Promise<void> {
 
 export function startDrive(userId: string): void {
   if (current?.userId === userId) return;
+  markStart('signedIn');
   stopDrive();
   const r: Running = { userId, database: db, engine: null, abort: null, lock: null, stopLockWatch: () => undefined, stopWatching: () => undefined, seq: 0 };
   current = r;

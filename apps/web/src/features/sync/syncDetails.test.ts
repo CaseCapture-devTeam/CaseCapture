@@ -102,3 +102,125 @@ describe('the copied text', () => {
     expect(text).not.toMatch(/token/i);
   });
 });
+
+describe('where the time went (the tablet that took four minutes for a first pass)', () => {
+  const tablet: PassReport = {
+    id: 1,
+    startedAt: NOW - 257_000,
+    why: 'start',
+    manual: false,
+    quiet: false,
+    outcome: 'running',
+    errorKind: null,
+    lockWaitMs: 0,
+    totalMs: 257_000,
+    stages: [
+      { stage: 'token', ms: 60_000, ok: true, requests: 1, slowest: { kind: 'token', ms: 58_000, status: 200 }, split: { internet: 58_000, beforeSent: 55_000, connecting: 40_000, worker: 3_000, storage: 1_100, storageKinds: { health: 900, writing: 200 }, slowestStorage: { kind: 'health', ms: 900 }, waiting: 1_000, paused: 0, refreshLock: 0 } },
+      { stage: 'folder', ms: 60_000, ok: true, requests: 1, slowest: null, split: { internet: 3_200, beforeSent: null, connecting: null, worker: null, storage: 1_100, storageKinds: { cases: 1_100 }, slowestStorage: null, waiting: 56_000, paused: 55_000, refreshLock: 0 } },
+      { stage: 'restore', ms: 900, ok: true, requests: 3, slowest: null, restored: 2 },
+    ],
+    requests: 5,
+    slowest: { kind: 'token', ms: 58_000, status: 200 },
+    restored: 2,
+    casesSent: 0,
+    photosSent: 0,
+    appAgeMs: 74_000,
+    timerLateMs: 68_500,
+    startNotes: { signedInAt: 3_100, engineAt: 3_600, hiddenBeforeMs: 0 },
+    pauses: { count: 4, totalMs: 192_000, longestMs: 58_000 },
+    hiddenMs: 0,
+    storageProbeMs: 1_240,
+    storageProbeBusy: ['health'],
+    swInstallMs: 41_000,
+    swInstallState: 'installed',
+  };
+  const device = {
+    browser: 'Chrome 141 on Android 12',
+    installed: true,
+    storage: { usedBytes: 12 * 1024 * 1024, quotaBytes: 4.2 * 1024 * 1024 * 1024, persistent: false },
+    cases: 12,
+    photos: 143,
+    pictures: { state: 'ok', lastCheckAt: NOW - 180_000, healed: 1 },
+    sw: { supported: true, controlled: true, installing: false, waiting: true },
+  };
+  const text = syncDetailsText({ ...input, passes: [tablet], device });
+
+  it('tells each long step with its internet, storage and waiting time, what the storage was busy with, and what the page being paused explains', () => {
+    expect(text).toContain("token 1 min (internet 58 s (of it 55 s before the request left, 40 s making a connection, 3.0 s waking the app's helper), this device's storage 1.1 s (busy with: health check 900 ms, writing 200 ms), waiting 1.0 s)");
+    expect(text).toContain("folder 1 min (internet 3.2 s, this device's storage 1.1 s (busy with: reading cases 1.1 s), waiting 56 s, paused by the device 55 s)");
+    // short steps stay plain
+    expect(text).toContain('restore 900 ms, 2 cases brought in');
+  });
+
+  it('prints the slowest request of every step that took 2 s or more, and the pass notes', () => {
+    expect(text).toContain('slowest request in this step: token, 58 s, status 200; 1 request');
+    expect(text).toContain('storage was SLOW to answer at the start: 1.2 s (busy with: health check)');
+    expect(text).toContain('paused by the device: 4 times, 3 min 12 s in all, longest 58 s; tab stayed on screen');
+    expect(text).toContain('app helper (service worker) was installing for 41 s during this pass (ended installed)');
+    expect(text).toContain('its timer fired 1 min 9 s late');
+  });
+
+  it('says what kind of device this is, in safe words, and why the first pass was late', () => {
+    expect(text).toContain('Browser: Chrome 141 on Android 12');
+    expect(text).toContain('Opened as: installed app');
+    expect(text).toContain('Device storage: 12 MB used of 4.2 GB allowed; kept safe from clearing: no');
+    expect(text).toContain('On this device: 12 cases, 143 photos');
+    expect(text).toContain('Picture check: ok; last check 3 min ago');
+    expect(text).toContain('found stuck and cleared once since the app opened');
+    expect(text).toContain('Service worker: controlling this page: yes; new version: waiting; install ran during the last pass: yes, 41 s (ended installed)');
+    expect(text).toContain('Storage speed: answered in 1.2 s at the start of pass #1 (SLOW); busy with: health check');
+    expect(text).toContain('First pass: began 1 min 14 s after the app opened (signed in at 3.1 s; sync started at 3.6 s; its start timer fired 1 min 9 s late; tab hidden for 0 ms before it)');
+  });
+
+  it('a step before the new numbers existed, or under 2 s, is told as before', () => {
+    const old = syncDetailsText({ ...input, passes: [{ ...pass, stages: [{ stage: 'look', ms: 30_100, ok: true, requests: 1, slowest: null }] }] });
+    expect(old).toContain('look 30 s');
+    expect(old).not.toContain('internet');
+    expect(old).not.toContain('paused by the device');
+  });
+
+  it('PRIVACY: nothing in the new text is an address, a query, a token, a key, a file name or a name', () => {
+    const joined = text
+      .split('\n')
+      .filter((l) => !l.includes('Address:'))
+      .join('\n');
+    expect(joined).not.toMatch(/https?:|googleapis|\/v1\/|bearer|secret|\.json|\.jpg|\.png/i);
+    expect(joined).not.toMatch(/AGS3|HMSCore|HUAWEI/);
+  });
+});
+
+describe('the instant mirror in the copy', () => {
+  const base = { ...input, live: { state: 'open', since: NOW - 60_000, lastMessageAt: NOW - 1_000, tries: 0, lastClose: null } };
+  const stats = {
+    sent: { count: 3, lastAt: NOW - 12_000 },
+    received: 5,
+    written: { count: 2, lastAt: NOW - 3_000, lastDelayMs: 700 },
+    skipped: { cannotOpen: 1, noKey: 0, alreadyHad: 2, notHere: 0, noDrive: 0, tooBig: 0, rateCap: 0, keptForEditor: 0, needsDrive: 0, unusable: 0 },
+  };
+
+  it('counts what was sent, received and written here, and each reason a change was not written', () => {
+    const t = syncDetailsText({ ...base, mirror: { state: 'on', lastArrival: null, stats } });
+    expect(t).toContain('Instant mirror since the app opened: sent 3 (last 12 s ago');
+    expect(t).toContain('received 5; written here 2 (last 3.0 s ago');
+    expect(t).toContain('about 700 ms after it was saved)');
+    expect(t).toContain("Instant mirror, not written or not sent: could not open it (this device's account key differs) 1; already had this version or a newer one 2");
+  });
+
+  it('says none when nothing was skipped', () => {
+    const t = syncDetailsText({ ...base, mirror: { state: 'on', lastArrival: null, stats: { ...stats, skipped: { ...stats.skipped, cannotOpen: 0, alreadyHad: 0 } } } });
+    expect(t).toContain('Instant mirror, not written or not sent: none');
+  });
+
+  it('every reason has its words', () => {
+    const all = { ...stats.skipped, cannotOpen: 1, noKey: 1, alreadyHad: 1, notHere: 1, noDrive: 1, tooBig: 1, rateCap: 1, keptForEditor: 1, needsDrive: 1, unusable: 1 };
+    const t = syncDetailsText({ ...base, mirror: { state: 'on', lastArrival: null, stats: { ...stats, skipped: all } } });
+    for (const w of ['this device has no account key 1', 'that case is not on this device 1', 'Google Drive not connected here 1', 'too big, left to Google Drive 1', 'over the rate cap 1']) expect(t).toContain(w);
+  });
+
+  it('an out-of-date key is said as it is on the screen, and an unconfirmed one is not on', () => {
+    expect(syncDetailsText({ ...base, mirror: { state: 'keyOld', lastArrival: null } })).toContain("Instant mirror: off: this device's account key is out of date. Type your password once to fix it.");
+    const unknown = syncDetailsText({ ...base, mirror: { state: 'keyUnknown', lastArrival: null } });
+    expect(unknown).toContain('Instant mirror: not confirmed');
+    expect(unknown).not.toContain('Instant mirror: on');
+  });
+});
