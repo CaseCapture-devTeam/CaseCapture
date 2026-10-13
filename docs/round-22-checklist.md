@@ -105,3 +105,36 @@ Checks:
    nothing for a photo linked to nothing.
 8. Switch the page to Arabic and look again (right to left). Switch the mouth map off: the photos are still under their problems.
 9. Tick many photos: the page still sends. If it is too big, unlinked photos are left out first, then linked ones; a photo left out disappears from every place at once.
+
+## Diagnosis: finding or problem
+
+On the **test site**. Nothing is on `main`. No database change. **Your note became this:** not every point of the diagnosis is a problem (a straight profile is a point, not a problem). The app now
+guesses which points are findings and which are problems, and one tap on a dot flips any of them. Only problems wait for a treatment. Pictures to look at first:
+`docs/round-22-preview/diagnosis-kinds-phone.png`, `diagnosis-kinds-phone-ar.png`, `plan-findings-folded-phone.png`, `patient-also-noted-phone.png` (made-up case, "Straight profile" is the finding).
+
+**Please review the list of chips the app treats as findings:** `docs/round-22-neutral-findings.md` (one table: specialty, column, chip, Arabic). I kept it short on purpose: when unsure, a chip stays a problem.
+Tell me which lines to remove or add; you can also change it yourself (Console, a problem column, "A finding, not a problem") and a dentist can in his own template.
+
+### Your test (about 10 minutes, on your phone, English then Arabic)
+
+1. **Diagnose is now "Diagnosis".** Every row has a dot at its start. A filled dot is a problem, a hollow ring is a finding. A finding reads quieter (lighter words).
+2. **One tap flips it.** Tap the dot of "Straight profile": it becomes a problem (filled). Tap again: a finding. The row never moves under your finger. The same action is in the "..." menu of the row
+   ("Mark as a problem" / "Mark as a finding"). The undo button takes your tap back (one tap is one undo step).
+3. **On a 360 px phone the row stays one line of buttons:** dot, words, camera, star, "...". Long words wrap, the buttons do not.
+4. **The star is now called "Key point"** (Arabic: "نقطة أساسية") on the Diagnose and Plan screens and in the "link a photo" window. The cover and the files still say "Key findings".
+5. **Plan.** Only problems are counted and wait for a treatment: "N problems still need a treatment", "0 of N problems have a treatment". A tooth item you marked as a finding (for example a missing tooth you
+   do not want treated) has no "Not planned yet" and leaves the numbers. A new folded line **"Findings · N"** (closed) lists the findings quietly; open it and tap **"Make it a problem"** to bring one back.
+6. **Patient page.** "What we found" lists the problems; under it, a small heading **"Also noted"** lists the findings in a quieter list (never worded as a problem). A finding keeps its photos. Flip a point:
+   the line moves between the two lists and **your own reworded sentence stays**. "What the patient will read" in the page dialog shows the same two groups.
+7. **PowerPoint, PDF and web page.** The problem list prints the problems. After it, a quiet **"Findings"** line (cover and problem slide) or block (web page) holds the findings. A case with no finding prints exactly as before.
+8. **Team case.** Open a shared case on a colleague's phone: the Diagnose tab and the Plan tab show the same split as yours (the colleague's page gets only the words of your findings, not your taps).
+9. **Another device.** Flip a point on the phone; on the tablet it flips too (two devices merge by point; if both flipped the same point, the later device wins).
+10. **Console and My templates.** Under each problem column's chips: "A finding, not a problem", one 44 px toggle per chip. Mark or unmark a chip, publish; a new case follows it.
+
+### Things to know
+
+- Your tap is remembered for that case and that point only; a better guess later never overrides it. Copying a case keeps your taps; "Use as template" starts clean.
+- The guess: a clinical tool whose reading came out **normal** (for example a normal ANB writing "Class I skeletal") is a finding; a chip in its column's "finding" list is a finding; tooth-chart items are problems.
+- The exported files made before your last flip are marked "made before your last changes" (a flip changes what the files print).
+- Not done on purpose: key findings that are not in a problem column (typed in the cover only, or proposed by a tool for the cover) have no row on the Plan page, so a "Findings" line there does not list them. They still count in the chapter bar's "N found".
+- **Before this goes live, the server must be deployed with this branch first** (the checker for the owner's content and for the templates library now accepts the new optional "finding" lists; an older server would refuse a document that has them).

@@ -112,7 +112,7 @@ figcaption{margin-block-start:6px;font-size:16px;color:var(--ink2);text-align:ce
 .gp+.lines{margin-block-start:16px}
 .sub{margin:22px 0 4px;font-size:17px;font-weight:700;color:var(--ink2)}
 .lines.quiet{color:var(--ink2)}
-.lines.quiet li::before{background:transparent;border:2px solid var(--ink2);box-sizing:border-box}
+.lines.quiet li::before{background:transparent;border:2px solid var(--ink2);box-sizing:border-box;width:11px;height:11px;inset-inline-start:0;inset-block-start:.65em}
 .prow{display:flex;flex-wrap:wrap;align-items:center;gap:14px 20px}
 .ring{position:relative;flex:none;width:124px;height:124px}
 .ring svg{display:block;width:100%;height:100%}
