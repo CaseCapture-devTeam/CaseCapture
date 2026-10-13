@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getSpecialty } from '@/app/stores';
 import { beginBusy, resetBusy } from '@/app/busy';
 import { blankCase } from '@/features/cases/repo';
-import { AFTER_ACTIVITY_MS, createDriveEngine, type DriveEngine, type EngineStatus } from '@/features/drive/engine';
+import { createDriveEngine, type DriveEngine, type EngineStatus, SEND_QUIET_MS } from '@/features/drive/engine';
 import { photoSignature } from '@/features/drive/serialize';
 import { useDrive } from '@/features/drive/store';
 import { fingerprintOf } from '@/features/export/kept';
@@ -280,7 +280,7 @@ describe('it is not a change of any photo', () => {
     expect(statuses.at(-1)?.pending).toBe(1);
     // ...while a real change right after still does (the hook is on and looking)
     await db.photos.update(pid('c1', 0), { category: 'intraoral' });
-    expect(timers.some((t) => t.ms === AFTER_ACTIVITY_MS)).toBe(true);
+    expect(timers.some((t) => t.ms > 0 && t.ms <= SEND_QUIET_MS)).toBe(true);
     engine.stop();
   });
 });

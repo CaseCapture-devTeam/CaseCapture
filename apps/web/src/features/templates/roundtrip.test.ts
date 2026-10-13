@@ -3,7 +3,7 @@ import { useSpecialties } from '@/app/stores';
 import { useContent } from '@/features/content/store';
 import { closeUserDb, db, deleteUserDb, openUserDb, type CustomTemplate } from '@/storage/db';
 import { exportBackup, importBackup, mergeLibraryData, readLibraryData } from '@/storage/backup';
-import { AFTER_ACTIVITY_MS, createDriveEngine, type DriveEngine } from '@/features/drive/engine';
+import { createDriveEngine, type DriveEngine, SEND_QUIET_MS } from '@/features/drive/engine';
 import { FakeDrive } from '@/features/drive/fakeDrive';
 import { libraryBackupFile, parseLibraryBackup } from '@/features/drive/serialize';
 import { createTemplateSession } from './session';
@@ -121,7 +121,7 @@ describe('a template change marks the library as changed for the Drive engine', 
 
     timers = [];
     const row = await makeTemplate(); // creating
-    expect(timers.some((t) => t.ms === AFTER_ACTIVITY_MS)).toBe(true);
+    expect(timers.some((t) => t.ms > 0 && t.ms <= SEND_QUIET_MS)).toBe(true);
     await engine.runPass();
     expect(uploads()).toBe(base + 1);
     const lib = JSON.parse(drive.library!) as { templates: CustomTemplate[] };
@@ -133,13 +133,13 @@ describe('a template change marks the library as changed for the Drive engine', 
 
     timers = [];
     await db.templates.update('ortho', { findings: ['Changed'] }); // updating
-    expect(timers.some((t) => t.ms === AFTER_ACTIVITY_MS)).toBe(true);
+    expect(timers.some((t) => t.ms > 0 && t.ms <= SEND_QUIET_MS)).toBe(true);
     await engine.runPass();
     expect(uploads()).toBe(base + 2);
 
     timers = [];
     await db.templates.delete('ortho'); // reset to standard = deleting
-    expect(timers.some((t) => t.ms === AFTER_ACTIVITY_MS)).toBe(true);
+    expect(timers.some((t) => t.ms > 0 && t.ms <= SEND_QUIET_MS)).toBe(true);
     await engine.runPass();
     expect(uploads()).toBe(base + 3);
     expect((JSON.parse(drive.library!) as { templates: unknown[] }).templates).toHaveLength(0);
