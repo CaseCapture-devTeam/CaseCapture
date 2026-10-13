@@ -5,7 +5,7 @@ import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { evaluateExport } from '@/features/sync/exportPlan';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import { KV } from './bookkeeping';
-import { AFTER_ACTIVITY_MS, createDriveEngine, type DriveEngine, type EngineStatus, type RestoreSummary } from './engine';
+import { AFTER_ACTIVITY_MS, SEND_AFTER_PASS_MS, createDriveEngine, type DriveEngine, type EngineStatus, type RestoreSummary } from './engine';
 import { FakeDrive, makeCase, makePhoto, pic } from './fakeDrive';
 import { bindHealth } from '@/features/photos/health/signal';
 import { Offline } from './provider';
@@ -725,7 +725,7 @@ describe('inside the engine: restore first, then upload, one pass', () => {
     await Promise.all([running, asked]);
     expect(drive.count('listCases')).toBe(1);
     // The pass that was queued behind it (the follow-up the engine schedules) looks at Drive again straight away.
-    const followUp = timers.find((t) => t.ms === AFTER_ACTIVITY_MS);
+    const followUp = timers.find((t) => t.ms === SEND_AFTER_PASS_MS || t.ms === AFTER_ACTIVITY_MS);
     expect(followUp).toBeDefined();
     followUp!.fn();
     await engine.runPass();

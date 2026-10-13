@@ -293,7 +293,7 @@ describe('lookNow', () => {
     expect(listings()).toBe(before + 1); // only the running pass looked so far
     drive.before = null;
     // The rerun is a short timer; when it fires, the promised look happens.
-    const rerun = timers.find((t) => t.ms === AFTER_ACTIVITY_MS);
+    const rerun = timers.find((t) => t.ms === SEND_AFTER_PASS_MS);
     expect(rerun, 'a pass is scheduled right after').toBeDefined();
     timers = timers.filter((t) => t !== rerun);
     rerun!.fn();

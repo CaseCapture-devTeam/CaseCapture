@@ -107,6 +107,13 @@ export interface BackupProvider {
    * or a search that came back empty (a search is late right after a folder was made, and it is never proof).
    */
   appDataGone?(): Promise<boolean>;
+  /**
+   * Optional: forget every remembered "this folder / these pictures are still there" answer (a provider may trust them for a few minutes to save requests). Called at the
+   * start of a pass the dentist asked for, of a tidy-up pass, of the first pass of a session, and after a problem.
+   */
+  resetChecks?(): void;
+  /** Optional: has something other than the backup (an export) made a NEW backup folder that the backup has not been told about yet? Then the next pass must ask for the folder, whatever it trusts. */
+  rootMadeQuietly?(): Promise<boolean>;
   /** Optional: the backup has dealt with `ensureRoot` reporting a new folder (everything was reset): the provider stops reporting it. */
   ackNewRoot?(): Promise<void>;
   /** The parsed case file, or null when the provider has none. */

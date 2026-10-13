@@ -287,6 +287,12 @@ export interface CoreEnv {
   alive: Map<string, number>;
   /** Cases whose folders were found gone or binned while writing: what this device believes is stored for them cannot be trusted (read by `prepareCase` / `putCase`). */
   recreated: Set<string>;
+  /**
+   * When (ms) the pictures of each case were last checked against what Drive lists (the pictures' names, and the ones believed stored being really there), and
+   * for which names and sizes. A text-only edit does not repeat that check within `ALIVE_MS`: it costs two listings. Forgotten at once when the case's folders
+   * are found gone, and by `resetChecks`.
+   */
+  photosVerified: Map<string, { key: string; at: number }>;
   /** Cases the Drive refused to tidy for good (this session): not tried again every pass. */
   tidySkip: Set<string>;
   /** `ensureRoot` has confirmed the root: from now on a root that is not found is an alarm (`RootGone`), never something to make quietly. */
@@ -311,6 +317,7 @@ export function makeEnv(deps: GoogleDriveDeps): CoreEnv {
     recent: new Map(),
     alive: new Map(),
     recreated: new Set(),
+    photosVerified: new Map(),
     tidySkip: new Set(),
     rootLive: false,
     rootMadeQuietly: false,
@@ -676,6 +683,7 @@ export class DriveCore {
     const caseId = parent.props.caseId;
     if (caseId) {
       this.env.recreated.add(caseId);
+      this.env.photosVerified.delete(caseId);
       // The patient's folder itself: what is inside it went with it.
       if (parent.props.cc === 'casedir') await this.forgetCaseFolders(caseId);
     }
@@ -683,6 +691,8 @@ export class DriveCore {
 
   /** Forgets the remembered Photos / App backup / thumbs / originals folders of a case (and that they were checked). */
   async forgetCaseFolders(caseId: string): Promise<void> {
+    this.env.recent.delete(caseId);
+    this.env.photosVerified.delete(caseId);
     for (const k of ['photosdir', 'backupdir', 'thumbsdir', 'originalsdir']) {
       const key = `${k}:${caseId}`;
       const id = await this.cache.get(key);

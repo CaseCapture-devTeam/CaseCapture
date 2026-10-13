@@ -8,7 +8,7 @@ import { KV, resetDriveBookkeeping } from './bookkeeping';
 import { clockMs, type RequestNote } from './netLog';
 import { createRecorder, outcomeOf, type PassReport, type PassWhy } from './passReport';
 import { readUnsent } from './waiting';
-import { folderLink } from './driveCore';
+import { ALIVE_MS, folderLink } from './driveCore';
 import { AuthExpired, Cancelled, Offline, PicturesUnreadable, QuotaExceeded, RateLimited, RootGone, ServerError, TimedOut, type BackupProvider, type RemoteCaseEntry } from './provider';
 import { RESTORE_EVERY_MS, runRestore, neutralPlaceholder, type RestoreLabels, type RestoreOutcome } from './restore';
 import { caseBackupFile, libraryBackupFile, origSizeOfSignature, photoSignature, sha256Hex } from './serialize';
@@ -257,6 +257,10 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   let failures = 0;
   let rootChecked = false;
   let rootSeen = false;
+  // When the CaseCapture folder was last confirmed to be there (null: not yet this session, or a problem was met since). It is trusted for `ALIVE_MS`; a pass the
+  // dentist asked for, a tidy-up pass, the first pass of a session and every pass after a problem ask Drive again (and make the provider forget its own answers).
+  let rootAliveAt: number | null = null;
+  let askAgain = true;
   // The tidy-up of an older Drive folder: whether it still has cases to do, when Drive was last looked at, and when to try again after a hiccup.
   let layoutPending = false;
   let lastTidyAt: number | null = null;
@@ -644,6 +648,12 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
    * for what an older app version on another device may have written since. A hiccup (offline, Google busy) is waited out quietly: the
    * backup carries on, and the tidy-up simply resumes later where it stopped. Only a dead sign-in or a stop surfaces.
    */
+  /** Will this pass tidy (see `tidyStep`)? */
+  function tidyDue(now: number): boolean {
+    if (!provider.tidy || stopped || now < tidyPausedUntil) return false;
+    return layoutPending || lastTidyAt === null || now - lastTidyAt >= (deps.restore?.everyMs ?? RESTORE_EVERY_MS);
+  }
+
   async function tidyStep(): Promise<void> {
     if (!provider.tidy || stopped) return;
     const now = deps.now();
@@ -840,7 +850,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   async function passInner(): Promise<void> {
     if (stopped || !started || sticky) return;
     // The log of this pass starts here: why it started (a pass the dentist asked for is always "Sync now"), and whether it is a quiet look.
-    rec.begin({ why: restoreForced ? 'sync_now' : (nextWhy ?? 'other'), manual: restoreForced, quiet: quietNext && !restoreForced });
+    const why: PassWhy = restoreForced ? 'sync_now' : (nextWhy ?? 'other');
+    rec.begin({ why, manual: restoreForced, quiet: quietNext && !restoreForced });
     nextWhy = null;
     if (!deps.isOnline()) {
       emit({ phase: 'paused_offline', progress: null, restore: null, lastError: 'offline' });
@@ -865,13 +876,21 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
         // Waiting for the lock can take a while (another tab's pass): the engine may have been stopped meanwhile.
         check();
         for (let attempt = 0; ; attempt++) {
-          // The CaseCapture folder is looked at at the start of EVERY pass (one request): a folder binned while the app is open must never be replaced quietly.
-          rootChecked = false;
+          // The CaseCapture folder is looked at when this pass is the first of the session, one the dentist asked for, one that tidies, one after a problem, or when the last
+          // look is over 3 minutes old (one request); in between, the answer "it is there" is trusted. Writing into a folder that was binned meanwhile is still noticed by the
+          // provider (a 404, or a file reported as in the bin), and an engine that was told so asks again at once (`RootGone`).
+          const now = deps.now();
+          if (attempt > 0 || askAgain || manual || why === 'sync_now' || rootAliveAt === null || now - rootAliveAt >= ALIVE_MS || tidyDue(now) || (await provider.rootMadeQuietly?.())) {
+            rootChecked = false;
+            provider.resetChecks?.();
+            askAgain = false;
+          }
           try {
             // First what is new in Drive, then what is new here. (The sign-in is made sure of first, then the CaseCapture folder is looked at.)
             if (deps.checkToken) await rec.timed('token', () => deps.checkToken!());
             check();
             await rec.timed('folder', () => ensureRootOnce());
+            rootAliveAt = deps.now();
             check();
             // What is new in Drive (the library with the dentist's own specialties first) comes in BEFORE the tidy-up names anything.
             if (manual || restoreDue()) await restoreStep(manual);
@@ -889,6 +908,9 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
             // The root went missing while working: ask again; the answer is "created" and everything starts over.
             if (e instanceof RootGone && attempt < 2) continue;
             throw e;
+          } finally {
+            // (Whatever ended this attempt badly makes the next pass ask Drive again about every folder.)
+            if (!outcome) askAgain = true;
           }
         }
       };
@@ -963,15 +985,17 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       const edited = changedWhileRunning;
       changedWhileRunning = false;
       if (edited && !sticky) {
-        if (failures > 0) schedule(AFTER_ACTIVITY_MS);
-        else armEdit(SEND_AFTER_PASS_MS);
+        // (After a problem the retry the pass armed is the rhythm: it is only brought forward when nothing is armed.)
+        if (failures > 0) {
+          if (timer === null) schedule(AFTER_ACTIVITY_MS);
+        } else armEdit(SEND_AFTER_PASS_MS);
         rerun = false;
         return;
       }
-      // A look or a pass was asked for while we were busy: it follows soon.
+      // A look or a pass was asked for while we were busy (a notice from another device, a case opened): it follows right when this one ends.
       if (rerun) {
         rerun = false;
-        schedule(AFTER_ACTIVITY_MS);
+        schedule(failures > 0 ? AFTER_ACTIVITY_MS : SEND_AFTER_PASS_MS);
       }
     });
     return running;

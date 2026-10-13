@@ -220,9 +220,12 @@ describe('a pass', () => {
 
     const before = provider.calls.length;
     await engine.runPass();
-    // Nothing is sent; the only request is the one look at the CaseCapture folder that starts every pass.
-    expect(provider.calls.slice(before)).toEqual(['root']);
+    // Nothing is sent, and nothing is asked: the CaseCapture folder was confirmed a moment ago (it is trusted for 3 minutes).
+    expect(provider.calls.slice(before)).toEqual([]);
     expect(last().pending).toBe(0);
+    // A pass the dentist asked for looks at the CaseCapture folder again.
+    await engine.runNow();
+    expect(provider.calls.slice(before)).toEqual(['root']);
   });
 
   it('writes the case file with the full case and its photos\' details (no bookkeeping, no pictures), formatVersion 1', async () => {
