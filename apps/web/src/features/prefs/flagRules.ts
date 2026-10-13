@@ -1,4 +1,4 @@
-import { LEVEL_IDS, PREF_FLAG_LIST_MAX, PREF_SUMMARY_SEEN_MAX, PREF_TEAM_SEEN_MAX, PREF_WATCHED_PARTS_MAX, prefValueSchema, type PrefKey, type Prefs } from '@casecapture/shared';
+import { LEVEL_IDS, PREF_FLAG_LIST_MAX, PREF_GUIDES_SEEN_MAX, PREF_SUMMARY_SEEN_MAX, PREF_TEAM_SEEN_MAX, PREF_WATCHED_PARTS_MAX, prefValueSchema, type PrefKey, type Prefs } from '@casecapture/shared';
 
 /**
  * The rules for the small "seen / dismissed" memories that follow the dentist to every device (see `FLAG_PREF_SCHEMAS` in packages/shared).
@@ -109,6 +109,7 @@ export const FLAG_RULES: { [K in PrefKey]?: FlagRule<K> } = {
   seenStoryVersion: { merge: maxNumber, same: sameValue },
   seenTeamScenes: { merge: maxNumber, same: sameValue },
   watchedParts: { merge: (a, b) => unionSorted(a, b, PREF_WATCHED_PARTS_MAX), same: sameSet },
+  guidesSeen: { merge: (a, b) => unionSorted(a, b, PREF_GUIDES_SEEN_MAX), same: sameSet },
   checklistDismissed: { merge: anyTrue, same: sameValue },
   summarySeen: { merge: (a, b) => unionSorted(a, b, PREF_SUMMARY_SEEN_MAX), same: sameSet },
   pushCardDismissedAt: { merge: maxNumber, same: sameValue },
@@ -134,6 +135,7 @@ export const FLAG_PREF_KEYS = [
   'seenStoryVersion',
   'seenTeamScenes',
   'watchedParts',
+  'guidesSeen',
   'checklistDismissed',
   'summarySeen',
   'pushCardDismissedAt',
@@ -157,6 +159,7 @@ export const FLAG_KV_KEY: Readonly<Record<Exclude<FlagPrefKey, 'teamSeen'>, stri
   seenStoryVersion: 'howItWorks.seenStoryVersion',
   seenTeamScenes: 'howItWorks.seenTeamScenes',
   watchedParts: 'howItWorks.watchedParts',
+  guidesSeen: 'guide.seen',
   checklistDismissed: 'engage.checklist.dismissed',
   summarySeen: 'engage.summary.seen',
   pushCardDismissedAt: 'push.card.dismissed',
@@ -204,6 +207,11 @@ export function flagFromStored<K extends FlagPrefKey>(key: K, raw: unknown): Pre
       v = Array.isArray(raw) ? unionSorted((raw as unknown[]).filter((p): p is number => Number.isInteger(p) && (p as number) >= 1 && (p as number) <= 9), [], PREF_WATCHED_PARTS_MAX) : undefined;
       if (Array.isArray(v) && v.length === 0) v = undefined;
       break;
+    case 'guidesSeen': {
+      const ids = Array.isArray(raw) ? (raw as unknown[]).filter((m): m is string => typeof m === 'string' && /^[a-z][a-z0-9-]{0,31}$/.test(m)) : [];
+      v = ids.length > 0 ? unionSorted(ids, [], PREF_GUIDES_SEEN_MAX) : undefined;
+      break;
+    }
     case 'checklistDismissed':
     case 'guestCardDismissed':
       v = raw === true ? true : undefined;

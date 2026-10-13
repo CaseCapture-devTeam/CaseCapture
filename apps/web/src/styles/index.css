@@ -817,3 +817,13 @@ html[data-capturing] [data-support-bubble] {
 .cta-glow { box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); animation: cta-glow 2.4s ease-out infinite; }
 .cta-glow:hover, .cta-glow:focus-visible { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { .cta-glow { animation: none; } }
+
+/* The "Guide" button's first-visit ring: a soft halo in the accent colour that breathes out and fades, three times, then rests. Only the shadow changes, outside
+   the button's box (nothing around it moves); for anyone who asked for less motion there is no ring at all (the accent tint stays). */
+@keyframes guide-ring {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); }
+  70% { box-shadow: 0 0 0 9px color-mix(in srgb, var(--accent) 0%, transparent); }
+  100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent); }
+}
+.guide-ring { animation: guide-ring 1.5s ease-out 3; }
+@media (prefers-reduced-motion: reduce) { .guide-ring { animation: none; } }

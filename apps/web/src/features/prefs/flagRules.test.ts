@@ -87,6 +87,7 @@ describe('merging two devices\' memories: a flag only moves forward', () => {
       seenStoryVersion: [3, 6],
       seenTeamScenes: [5, 2],
       watchedParts: [[1, 3], [2]],
+      guidesSeen: [['diagnose'], ['photos', 'diagnose']],
       checklistDismissed: [true, true],
       summarySeen: [['2026-08'], ['2026-09', '2026-08']],
       pushCardDismissedAt: [10, 20],
@@ -140,6 +141,8 @@ describe('reading what a screen stored', () => {
     expect(flagFromStored('pushCardDismissedAt', 1_700_000_000_000)).toBe(1_700_000_000_000);
     expect(flagFromStored('watchedParts', [2, 1, 2, 'x', 99])).toEqual([1, 2]);
     expect(flagFromStored('watchedParts', [])).toBeUndefined();
+    expect(flagFromStored('guidesSeen', ['plan', 'Bad Id', 'diagnose', 'plan', 5])).toEqual(['diagnose', 'plan']);
+    expect(flagFromStored('guidesSeen', [])).toBeUndefined();
     expect(flagFromStored('summarySeen', ['2026-09', 'nope'])).toEqual(['2026-09']);
     expect(flagFromStored('driveOffer', { dismissals: 0, lastDismissedAt: null, welcomeAt: null, mirrorAt: null })).toBeUndefined();
     expect(flagFromStored('driveOffer', { dismissals: 2, lastDismissedAt: 5, junk: 1 })).toEqual({ dismissals: 2, lastDismissedAt: 5, welcomeAt: null, mirrorAt: null });
@@ -161,7 +164,8 @@ describe('reading what a screen stored', () => {
     expect(flagOfKvKey('push.enabled')).toBeUndefined();
     expect(flagOfKvKey('hero.rewardsOpen')).toBeUndefined();
     expect(flagOfKvKey('cc.rail')).toBeUndefined();
-    expect(FLAG_PREF_KEYS).toHaveLength(17);
+    expect(FLAG_PREF_KEYS).toHaveLength(18);
+    expect(flagOfKvKey('guide.seen')).toBe('guidesSeen');
   });
 
   it('a stored copy from a backup merges into the device\'s (and a smaller one changes nothing)', () => {

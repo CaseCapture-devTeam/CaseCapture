@@ -434,20 +434,21 @@ describe('the Plan chapter, designed', () => {
   });
 });
 
-describe('the "?" of each chapter', () => {
+describe('the Guide button of each chapter', () => {
   beforeEach(() => openCase('prostho'));
   it.each([
-    ['diagnose', () => <DiagnoseStep clinical={null} />, 4],
-    ['plan', () => <PlanChapter />, 5],
-    ['track', () => <TrackStep />, 4],
-  ] as const)('%s: one 44 px "?" button opens a few short lines, and no sentence is printed under the title', async (chapter, node, lines) => {
+    ['diagnose', () => <DiagnoseStep clinical={null} />, 4, 'Guide: Diagnose'],
+    ['plan', () => <PlanChapter />, 5, 'Guide: Plan'],
+    ['track', () => <TrackStep />, 4, 'Guide: Track'],
+  ] as const)('%s: one 44 px Guide button opens a few short points, and no sentence is printed under the title', async (chapter, node, lines, name) => {
     await mount(node());
     const help = $<HTMLButtonElement>(`[data-chapter-header] [data-chapter-help="${chapter}"]`)!;
-    expect(help.getAttribute('aria-label')).toBe('How this page works');
-    expect(help.className).toContain('size-11');
+    expect(help.getAttribute('aria-label')).toBe(name);
+    expect(help.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(help.className).toContain('h-11');
     expect($('[data-chapter-header] h2 + p')).toBeNull();
     await click(help);
-    const items = [...document.querySelectorAll('[data-chapter-help-lines] li')];
+    const items = [...document.querySelectorAll('[data-guide-points] li')];
     expect(items).toHaveLength(lines);
     for (const li of items) expect((li.textContent ?? '').trim().split(/\s+/).length).toBeLessThanOrEqual(12);
   });

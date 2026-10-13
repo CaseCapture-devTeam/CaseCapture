@@ -53,6 +53,8 @@ const flagId = z.string('pref_invalid').regex(/^[A-Za-z0-9_.:~-]{1,64}$/, 'pref_
 export const PREF_FLAG_LIST_MAX = 60;
 export const PREF_SUMMARY_SEEN_MAX = 24;
 export const PREF_WATCHED_PARTS_MAX = 40;
+/** The most screen guides ("Guide" buttons) one account remembers as already pointed out. */
+export const PREF_GUIDES_SEEN_MAX = 60;
 /** The shared-case "last looked" map: the newest this many cases only. */
 export const PREF_TEAM_SEEN_MAX = 60;
 
@@ -75,6 +77,8 @@ export const FLAG_PREF_SCHEMAS = {
   seenTeamScenes: flagCount(1000),
   /** The story parts (1, 2, 3) the dentist played to the end. */
   watchedParts: z.array(flagCount(9), 'pref_invalid').max(PREF_WATCHED_PARTS_MAX, 'pref_invalid'),
+  /** The screen guides (the "Guide" button of a chapter or step) whose button already drew attention once: ids the app made up, such as `diagnose`. */
+  guidesSeen: z.array(z.string('pref_invalid').regex(/^[a-z][a-z0-9-]{0,31}$/, 'pref_invalid'), 'pref_invalid').max(PREF_GUIDES_SEEN_MAX, 'pref_invalid'),
   /** The Home "getting started" list was closed for good. */
   checklistDismissed: z.boolean('pref_invalid'),
   /** The months ("2026-09") whose monthly summary was already shown. */

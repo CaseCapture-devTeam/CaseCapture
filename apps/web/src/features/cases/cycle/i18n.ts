@@ -10,29 +10,6 @@ const en = {
   toPlan: '{{count}} to plan',
   stepsOf: '{{done}} of {{total}} steps',
 
-  // The "?" of each chapter: the guidance that used to sit under the title, in a few short lines.
-  help: {
-    open: 'How this page works',
-    diagnose: {
-      l1: 'Record on the tooth chart or a tool.',
-      l2: 'Your diagnosis writes itself from your records.',
-      l3: 'Tap a line to correct it.',
-      l4: 'A star makes a key finding. Important ones are starred for you.',
-    },
-    plan: {
-      l1: 'Every problem needs a treatment.',
-      l2: 'Choose a treatment to write its plan line and step.',
-      l3: 'Problems with no tooth have no tooth plan.',
-      l4: 'Treatment steps run in the order you will do them.',
-      l5: 'A reason for each part of the plan is optional.',
-    },
-    track: {
-      l1: 'Tick a step when it is done.',
-      l2: "The mouth, the patient's page and your team follow.",
-      l3: 'Hold a step and drag it to reorder it.',
-      l4: 'Drop it in another stage to move it there.',
-    },
-  },
   recordsTitle: 'Records',
   recordsEmpty: 'Not filled yet',
   recordsFilled: '{{filled}} of {{total}} filled',
@@ -244,28 +221,6 @@ const ar = {
   toPlan: 'بانتظار الخطة: {{count}}',
   stepsOf: '{{done}} من {{total}} خطوات',
 
-  help: {
-    open: 'كيف تعمل هذه الصفحة',
-    diagnose: {
-      l1: 'سجّل على مخطط الأسنان أو في أي أداة.',
-      l2: 'يُكتب تشخيصك من سجلاتك تلقائيًا.',
-      l3: 'اضغط على سطر لتصحيحه.',
-      l4: 'النجمة تجعل النتيجة من أهم النتائج، ويضعها CaseCapture على المهمّ منها.',
-    },
-    plan: {
-      l1: 'لكل مشكلة علاج.',
-      l2: 'اختر علاجًا ليُكتب سطره في الخطة وخطوته.',
-      l3: 'المشكلات غير المرتبطة بسنّ لا خطة أسنان لها.',
-      l4: 'خطوات العلاج بالترتيب الذي ستنفّذه.',
-      l5: 'سبب كل جزء من الخطة اختياري.',
-    },
-    track: {
-      l1: 'علّم الخطوة عند إنجازها.',
-      l2: 'يتبعك الفم وصفحة المريض وفريقك.',
-      l3: 'اضغط مطولًا على الخطوة واسحبها لتغيير ترتيبها.',
-      l4: 'اتركها في مرحلة أخرى لنقلها إليها.',
-    },
-  },
   recordsTitle: 'السجلات',
   recordsEmpty: 'لم تُملأ بعد',
   recordsFilled: 'مُلئ {{filled}} من {{total}}',
