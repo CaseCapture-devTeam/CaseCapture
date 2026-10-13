@@ -567,11 +567,10 @@ function ReadOnlyValue({ f, r, lang }: { f: ComputedField; r: FieldResult; lang:
   const { t } = useTranslation();
   const id = useId();
   const label = pick(f.label, lang);
-  const canStatus = !!f.norm || !!f.bands?.length;
   // the worked-out value is plain text in the value column (it is never typed, so it has no box): a quiet "Calculated" mark says what it is;
   // until it can be worked out it holds a dash and the reading line says why
   const box = (
-    <div dir="ltr" role="group" aria-labelledby={id} data-calculated className="flex min-h-11 items-center justify-end px-1">
+    <div dir="ltr" role="group" aria-labelledby={id} data-calculated className="flex min-h-9 items-center justify-end px-1">
       {r.filled ? (
         <output dir="ltr" className="text-[15px] font-bold tabular-nums text-ink">
           {r.display.en}
@@ -617,8 +616,10 @@ function ReadOnlyValue({ f, r, lang }: { f: ComputedField; r: FieldResult; lang:
       tone={toneOf(r)}
       state={!r.filled ? 'empty' : r.status === 'none' ? 'normal' : r.status}
       abnormal={isAbnormal(r)}
-      ghost={longestReading(f, lang)}
-      reserveStatus={canStatus}
+      // a calculated row is not typed in, so nothing is typed under the finger: no space is kept for a chip, a norm or a sentence that is not there
+      reserveStatus={r.filled && r.status !== 'none'}
+      reserveNorm={!!(r.normText && r.filled)}
+      reserveReading={!r.filled || !!r.interpretation || !!r.missing?.length}
     />
   );
 }
@@ -1038,10 +1039,9 @@ function FieldsGrid({ fields, scope, lang }: { fields: readonly Field[]; scope: 
   });
   // in the review only the rows that are outside the norm stay (a pair stays whole when one of its sides is outside); nothing is deleted
   const units = planUnits(shown).filter((u) => !review || u.fields.some((f) => f.kind === 'repeat' || isAbnormal(scope.results[f.key])));
-  // six or more plain number rows: on a form wide enough for the whole one-line row in each column (see forms.css) they flow into two columns
-  const plain = units.filter((u) => u.kind === 'single' && isPlainNumber(u.fields[0]!)).length;
+  // one column of rows on every form: two columns of rows were tried and brought the crowding back (names wrapped to three lines in a 560 px column)
   return (
-    <RowList cols={plain >= 6 ? 2 : 1}>
+    <RowList>
       {units.map((u) => (
         <UnitView key={u.fields.map((f) => f.key).join('+')} u={u} scope={scope} lang={lang} />
       ))}

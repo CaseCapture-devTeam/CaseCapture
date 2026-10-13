@@ -144,6 +144,7 @@ export function MeasureRow({
   ghost,
   reserveStatus = true,
   reserveNorm = true,
+  reserveReading = true,
   ...rest
 }: {
   name: ReactNode;
@@ -159,6 +160,8 @@ export function MeasureRow({
   /** keep a line free for a chip that may appear (a field with no norm and no bands never has one) */
   reserveStatus?: boolean;
   reserveNorm?: boolean;
+  /** keep a line free for a sentence (false for a calculated row: it is never typed, so nothing moves under a finger) */
+  reserveReading?: boolean;
 } & Record<string, unknown>) {
   return (
     <div data-field data-row data-state={state} data-tone={tone} data-abnormal={abnormal ? 'true' : undefined} data-side={side ? 'true' : undefined} className="cc-row flex flex-col" {...rest}>
@@ -171,7 +174,7 @@ export function MeasureRow({
       <div data-slot="status" className={cx('cc-r-status', reserveStatus && 'min-h-6')}>
         {status}
       </div>
-      <div data-slot="reading" data-ghost={ghost || undefined} className={cx('cc-r-read min-w-0', ghost ? 'cc-ghost' : 'min-h-5')}>
+      <div data-slot="reading" data-ghost={ghost || undefined} className={cx('cc-r-read min-w-0', ghost ? 'cc-ghost' : reserveReading && 'min-h-5')}>
         <div className="cc-ghost-main">{reading}</div>
       </div>
     </div>
@@ -582,10 +585,6 @@ export function Unit({ children }: { children: ReactNode }) {
 }
 
 /** The rows of a section (or of a repeat group): a hairline between them, nothing else. */
-export function RowList({ children, cols = 1 }: { children: ReactNode; cols?: 1 | 2 }) {
-  return (
-    <div data-cols={cols === 2 ? '2' : undefined} className="cc-list flex flex-col">
-      {children}
-    </div>
-  );
+export function RowList({ children }: { children: ReactNode }) {
+  return <div className="cc-list flex flex-col">{children}</div>;
 }

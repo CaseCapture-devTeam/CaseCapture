@@ -149,12 +149,9 @@ describe('P6. wide forms', () => {
     const part = $('[data-part]')!;
     expect($('.cc-valuebox', part)!.className).toContain('max-w-[8rem]');
   });
-  it('six or more plain number rows may flow into two columns (a rule that only applies from 1160 px of form width); fewer stay one', () => {
+  it('the rows stay in ONE column however many there are (two columns were tried and rejected)', () => {
     mount(<Harness def={CEPH_SCHEMA} initial={{ formatVersion: 1, _sets: ['steiner', 'tweed', 'extras', 'mcnamara', 'ricketts', 'downs', 'jarabak'] }} />);
-    expect($('.cc-list', section('skeletal', 'ceph'))!.getAttribute('data-cols')).toBe('2');
-    unmount();
-    mount(<Harness initial={FILLED} />);
-    expect($('.cc-list', section('incisors'))!.getAttribute('data-cols')).toBeNull(); // 4 plain numbers and a choice
+    expect($('.cc-list', section('skeletal', 'ceph'))!.hasAttribute('data-cols')).toBe(false);
   });
 });
 

@@ -189,15 +189,13 @@ describe('P2 / P3 / P4 / P6 in the stylesheet', () => {
   });
   it('a derived row is two lines, and ONE line in the columns of the number rows from 560 px', () => {
     const c = css();
-    expect(c).toMatch(/\.cc-drow\s*\{[^}]*'name  chip'\s*'basis change'/s);
+    expect(c).toMatch(/\.cc-drow\s*\{[^}]*'name {2}chip'\s*'basis change'/s);
     const wide = /@container \(min-width: 560px\)\s*\{\s*\.cc-drow\s*\{([^}]*)\}/.exec(c)![1]!;
     expect(wide).toContain('grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.35fr) 8.5rem 6.5rem');
     expect(wide).toContain("'name  basis chip change'");
   });
-  it('two columns of rows only on a form wide enough for the whole one-line row in each column', () => {
-    const c = css();
-    expect(c).toMatch(/@container \(min-width: 1160px\)[^@]*\.cc-list\[data-cols='2'\]/s);
-    expect(c).toMatch(/\.cc-list\[data-cols='2'\] > :not\(\[data-row\]\)\s*\{[^}]*grid-column:\s*1 \/ -1/s);
+  it('has no second column of rows: it was tried and brought back the crowding', () => {
+    expect(css()).not.toContain('data-cols');
   });
 });
 

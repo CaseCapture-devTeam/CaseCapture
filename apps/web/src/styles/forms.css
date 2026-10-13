@@ -265,43 +265,6 @@
   }
 }
 
-/* ------------------------------------------------------------------ a wide form: a long run of plain number rows flows into two columns of rows */
-/* Only where a column keeps the whole one-line anatomy (name, box, reading, chip) without clamping: a form 1160 px wide or more. Pairs, matrices and choices take the whole width. */
-@container (min-width: 1160px) {
-  .cc-list[data-cols='2'] {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 2.5rem;
-  }
-  .cc-list[data-cols='2'] > :not([data-row]) {
-    grid-column: 1 / -1;
-  }
-  .cc-list[data-cols='2'] > [data-row] {
-    border-top: 1px solid var(--border);
-    grid-template-columns: minmax(0, 1.15fr) 8.5rem minmax(0, 1.35fr) 6.5rem;
-    grid-template-areas:
-      'name  value read status'
-      'norm  value read status';
-    column-gap: 1rem;
-  }
-  .cc-list[data-cols='2'] > [data-row] > .cc-r-value {
-    align-self: center;
-    margin-block-start: 0;
-  }
-  .cc-list[data-cols='2'] > [data-row] > .cc-r-read,
-  .cc-list[data-cols='2'] > [data-row] > .cc-r-status {
-    align-self: center;
-    justify-self: auto;
-  }
-  .cc-list[data-cols='2'] > [data-row] > .cc-r-status {
-    justify-self: end;
-  }
-  .cc-list[data-cols='2'] > :first-child,
-  .cc-list[data-cols='2'] > :nth-child(2) {
-    border-top: 0;
-  }
-}
-
 /* ------------------------------------------------------------------ a checklist row: the answer at the start, its points at the end edge */
 .cc-score-row {
   display: flex;
