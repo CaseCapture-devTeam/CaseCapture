@@ -120,6 +120,7 @@ export const FLAG_RULES: { [K in PrefKey]?: FlagRule<K> } = {
   levelSeen: { merge: higherLevel, same: sameValue },
   inviteNudgeDay: { merge: laterText, same: sameValue },
   exportInviteHiddenUntil: { merge: maxNumber, same: sameValue },
+  fifthExportCardAt: { merge: maxNumber, same: sameValue },
   guestCardDismissed: { merge: anyTrue, same: sameValue },
   billingNotified: { merge: (a, b) => unionIds(a, b, PREF_FLAG_LIST_MAX), same: sameSet },
   teamSeen: { merge: mergeTeamSeen, same: sameJson },
@@ -147,6 +148,7 @@ export const FLAG_PREF_KEYS = [
   'almostSeen',
   'inviteNudgeDay',
   'exportInviteHiddenUntil',
+  'fifthExportCardAt',
   'guestCardDismissed',
   'billingNotified',
   'teamSeen',
@@ -171,6 +173,7 @@ export const FLAG_KV_KEY: Readonly<Record<Exclude<FlagPrefKey, 'teamSeen'>, stri
   almostSeen: 'hero.almostSeen',
   inviteNudgeDay: 'hero.inviteNudge',
   exportInviteHiddenUntil: 'hero.exportInviteHiddenUntil',
+  fifthExportCardAt: 'hero.fifthExportCardAt',
   guestCardDismissed: 'team.guestCard.dismissed',
   billingNotified: 'billing.notified',
 };
@@ -201,6 +204,7 @@ export function flagFromStored<K extends FlagPrefKey>(key: K, raw: unknown): Pre
     case 'pushCardDismissedAt':
     case 'driveProtectDismissedAt':
     case 'exportInviteHiddenUntil':
+    case 'fifthExportCardAt':
       v = isNum(raw) && raw > 0 ? Math.floor(raw) : undefined;
       break;
     case 'watchedParts':

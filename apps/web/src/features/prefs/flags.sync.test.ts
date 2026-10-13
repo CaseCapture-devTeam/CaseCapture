@@ -94,6 +94,18 @@ describe('"seen / dismissed" memories follow the dentist to the next device', ()
     expect(await kvGet('engage.checklist.dismissed', false)).toBe(true);
   });
 
+  it('the one-time card after the fifth case: shown on one device, it never shows on the next', async () => {
+    await newDevice();
+    await kvSet('hero.fifthExportCardAt', 1_790_000_000_000);
+    await startPrefs(device);
+    expect(server.rows.get('fifthExportCardAt')?.value).toBe(1_790_000_000_000);
+
+    await newDevice();
+    expect(await kvGet('hero.fifthExportCardAt', 0)).toBe(0);
+    await startPrefs(device);
+    expect(await kvGet('hero.fifthExportCardAt', 0)).toBe(1_790_000_000_000);
+  });
+
   it('two devices that each know something end with the union (lists), the larger (numbers) and the higher level', async () => {
     await newDevice();
     await kvSet('howItWorks.watchedParts', [1]);

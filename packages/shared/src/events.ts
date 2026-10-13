@@ -69,6 +69,8 @@ export const FEATURES = ['ocr', 'html_export', 'template', 'duplicate', 'backup'
   'photos_stuck', 'photos_healed',
   // Added with photos on diagnosis points (a photo taken for a finding, one picked from the case, and the album's "By case story" view; each once per case)
   'point_photo_add', 'point_photo_pick', 'album_story_view',
+  // Added with the social picture (a before / after picture made for a post or a story) and the card after a dentist's fifth case (shown once; a button tapped)
+  'social_picture', 'fifth_export_card_shown', 'fifth_export_card_tap',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 
