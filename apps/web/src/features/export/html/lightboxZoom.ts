@@ -60,6 +60,27 @@ export function createLightboxMath() {
     return t > hi ? hi : t < lo ? lo : t;
   }
 
+  /**
+   * How far a view that was NOT clamped (the finger keeps pulling) is beyond each limit, in px, never negative: "left" = the picture was dragged right past
+   * its left limit, "right" = dragged left past its right limit, "top" = dragged down past its top limit, "bottom" = dragged up past its bottom limit.
+   * A picture smaller than the view on an axis has one limit, its centred place, so any pull away from it counts. Pure: it never changes the view.
+   */
+  function overshoot(st: ZoomState, g: ZoomGeom): { left: number; right: number; top: number; bottom: number } {
+    var s2 = clampScale(st.s);
+    var bx = g.w * s2;
+    var by = g.h * s2;
+    var xhi = bx <= g.vw ? (g.vw - bx) / 2 - g.ox : -g.ox;
+    var xlo = bx <= g.vw ? xhi : g.vw - g.ox - bx;
+    var yhi = by <= g.vh ? (g.vh - by) / 2 - g.oy : -g.oy;
+    var ylo = by <= g.vh ? yhi : g.vh - g.oy - by;
+    return {
+      left: st.x > xhi ? st.x - xhi : 0,
+      right: st.x < xlo ? xlo - st.x : 0,
+      top: st.y > yhi ? st.y - yhi : 0,
+      bottom: st.y < ylo ? ylo - st.y : 0,
+    };
+  }
+
   /** The zoom state with its scale limited and its position clamped, so the picture can never leave the view. */
   function clampView(st: ZoomState, g: ZoomGeom): ZoomState {
     var s2 = clampScale(st.s);
@@ -114,6 +135,7 @@ export function createLightboxMath() {
     zoomAt: zoomAt,
     clampAxis: clampAxis,
     clampView: clampView,
+    overshoot: overshoot,
     toPicture: toPicture,
     toStage: toStage,
     pinch: pinch,

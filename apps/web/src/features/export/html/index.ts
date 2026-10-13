@@ -12,6 +12,7 @@ import { stepPhotoGroups } from '../journeyPhotoPlan';
 import { findingGroups } from '../findingPhotoPlan';
 import { ISTYLES, WEB_FONTS } from '../styles';
 import { buildCaseHTML } from './buildCaseHtml';
+import { viewerOrder } from './viewerOrder';
 import { planDisplayRows } from '../planRows';
 import { WIDGET_DEFS } from '@/features/specialties/widgets/defs';
 import { effectiveTool } from '@/features/specialties/widgets/effective';
@@ -147,13 +148,43 @@ export async function caseHtmlData(ctx: DeckContext, opts: HtmlOptions = {}) {
   const clinicLogo = ctx.brand?.logoDataUrl ?? '';
   // The photos put on steps: in the journey timeline under their stage; when the journey section is not shown (not started, or the shared highlights page) in
   // a section of their own. The highlights page keeps only the before / after pairs. Hidden like any slide.
-  const stepPhotos = hidden.has('journeyPhotos') ? [] : stepPhotoGroups(ctx, highlights).map(webStepPhotos);
+  const stepPhotosRaw = hidden.has('journeyPhotos') ? [] : stepPhotoGroups(ctx, highlights).map(webStepPhotos);
+  // The order of the full-screen viewer, worked out once for every picture the page shows (see viewerOrder.ts): category by category. Each picture then
+  // carries its number and its category's name, wherever the page shows it.
+  const findingPhotosRaw = brief || hidden.has('findingPhotos') ? [] : findingGroups(ctx).map((g) => ({ text: g.text, teeth: g.teeth, isKey: g.isKey, photos: g.cells.map((x) => ({ src: x.photo.dataUrl, caption: x.caption })) }));
+  const stepGalleryRaw = brief || hidden.has('photos:steps') ? [] : ctx.stepBucket.map((p) => ({ src: p.dataUrl, label: ctx.L.stepPhotosTitle }));
+  const duringRaw = dCat && !brief && !hidden.has('record:during') ? catPhotos(ctx, dCat.id).map((p) => ({ src: p.dataUrl, label: dCat.label })) : [];
+  const finalRaw = fCat && !highlights && !hidden.has('record:final') ? catPhotos(ctx, fCat.id).map((p) => ({ src: p.dataUrl, label: fCat.label })) : [];
+  const stripUrls = ctx.photos.filter((p) => p.cover).map((p) => p.dataUrl);
+  const stepUrls = stepPhotosRaw.flatMap((g) => g.steps.flatMap((s) => [...s.pairs.flatMap((pr) => [pr.before.src, pr.after.src]), ...s.rest.map((r) => r.src)]));
+  const place = viewerOrder(ctx, [
+    (brief ? [] : gallery).map((g) => g.src),
+    duringRaw.map((g) => g.src),
+    findingPhotosRaw.flatMap((f) => f.photos.map((p) => p.src)),
+    stepUrls,
+    stepGalleryRaw.map((g) => g.src),
+    finalRaw.map((g) => g.src),
+    hero ? [hero.dataUrl] : [],
+    stripUrls,
+  ]);
+  const at = (src: string): { lb?: number; lbc?: string } => {
+    const v = place.get(src);
+    return v ? { lb: v.n, lbc: v.label } : {};
+  };
+  const stepPhotos = stepPhotosRaw.map((g) => ({
+    ...g,
+    steps: g.steps.map((s) => ({
+      ...s,
+      pairs: s.pairs.map((pr) => ({ before: { ...pr.before, ...at(pr.before.src) }, after: { ...pr.after, ...at(pr.after.src) } })),
+      rest: s.rest.map((r) => ({ ...r, ...at(r.src) })),
+    })),
+  }));
   const photosOf = (id: string) => stepPhotos.find((g) => g.stageId === id)?.steps ?? [];
   const journeyRows = journey.map((r) => ({ ...r, photos: photosOf(r.id) }));
   const inJourney = new Set(journeyRows.filter((r) => r.chips.length).map((r) => r.id));
   // The findings that have photos: one card each, key findings first. Not in the patient-friendly page and not in the shared highlights (nothing clinical there); hidden like any slide.
-  const findingPhotos = brief || hidden.has('findingPhotos') ? [] : findingGroups(ctx).map((g) => ({ text: g.text, teeth: g.teeth, isKey: g.isKey, photos: g.cells.map((x) => ({ src: x.photo.dataUrl, caption: x.caption })) }));
-  const stepGallery = brief || hidden.has('photos:steps') ? [] : ctx.stepBucket.map((p) => ({ src: p.dataUrl, label: ctx.L.stepPhotosTitle }));
+  const findingPhotos = findingPhotosRaw.map((f) => ({ ...f, photos: f.photos.map((p) => ({ ...p, ...at(p.src) })) }));
+  const stepGallery = stepGalleryRaw.map((g) => ({ ...g, ...at(g.src) }));
   return {
     lang,
     rtl: lang === 'ar',
@@ -175,13 +206,13 @@ export async function caseHtmlData(ctx: DeckContext, opts: HtmlOptions = {}) {
     cc: c.patient.cc,
     doctor: ctx.doctor,
     findings: brief ? [] : c.findings.filter((f) => f.text).map((f) => ({ text: f.text, hl: f.flag })),
-    hero: { img: hero?.dataUrl ?? null, strip: ctx.photos.filter((p) => p.cover).map((p) => p.dataUrl) },
+    hero: { img: hero?.dataUrl ?? null, ...(hero ? { imgLb: at(hero.dataUrl) } : {}), strip: stripUrls.map((src) => ({ src, ...at(src) })) },
     before: beforeArr.map((p) => ({ src: p!.dataUrl })),
     after: afterArr.map((p) => ({ src: p!.dataUrl })),
-    gallery: brief ? [] : gallery,
+    gallery: brief ? [] : gallery.map((g) => ({ ...g, ...at(g.src) })),
     galleryTitle: W.caseDocumentation,
-    during: { label: dCat?.label ?? W.duringTreatment, photos: dCat && !brief && !hidden.has('record:during') ? catPhotos(ctx, dCat.id).map((p) => ({ src: p.dataUrl, label: dCat.label })) : [] },
-    final: { label: fCat?.label ?? W.finalResult, photos: fCat && !highlights && !hidden.has('record:final') ? catPhotos(ctx, fCat.id).map((p) => ({ src: p.dataUrl, label: fCat.label })) : [] },
+    during: { label: dCat?.label ?? W.duringTreatment, photos: duringRaw.map((g) => ({ ...g, ...at(g.src) })) },
+    final: { label: fCat?.label ?? W.finalResult, photos: finalRaw.map((g) => ({ ...g, ...at(g.src) })) },
     problemTitle: c.slides.titles.problem || presetAr(ctx.sp.titles.problem, lang),
     problem: brief || hidden.has('problem') ? [] : ctx.problemCols.filter((x) => x.items.length),
     planTitle: c.slides.titles.plan || presetAr(ctx.sp.titles.plan, lang),

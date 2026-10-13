@@ -106,7 +106,7 @@ export interface WebLabels {
   journey: string;
   sections: string;
   alt: { before: string; after: string };
-  lightbox: { move: string; zoomIn: string; zoomOut: string; fit: string; pen: string; highlighter: string; laser: string; undo: string; clear: string; close: string; hint: string };
+  lightbox: { move: string; zoomIn: string; zoomOut: string; fit: string; pen: string; highlighter: string; laser: string; undo: string; clear: string; close: string; hint: string; photos: string; photoOf: string };
 }
 
 const en: DeckLabels = {
@@ -209,6 +209,8 @@ const en: DeckLabels = {
       clear: 'Clear all',
       close: 'Close',
       hint: 'Swipe for the next photo · swipe up to close · pinch to zoom · pen to draw',
+      photos: 'All photos',
+      photoOf: 'Photo {{n}} of {{total}}',
     },
   },
 };
@@ -313,6 +315,8 @@ const ar: DeckLabels = {
       clear: 'مسح الكل',
       close: 'إغلاق',
       hint: 'اسحب للصورة التالية · اسحب لأعلى للإغلاق · اقرص للتكبير · القلم للرسم',
+      photos: 'كل الصور',
+      photoOf: 'صورة {{n}} من {{total}}',
     },
   },
 };

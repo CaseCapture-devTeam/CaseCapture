@@ -52,6 +52,9 @@ export function buildCaseHTML(data: any): string {
   const uses=[]; // { src, prio }
   const ph=(src,prio,attrs)=>{uses.push({src,prio,attrs:attrs||''});return '@@PH'+(uses.length-1)+'@@';};
   const phClass=(...ids)=>'@@PC'+ids.join(',')+'@@';
+  // The viewer's order (see export/html/viewerOrder.ts): every element that opens a picture carries its number and its category's name, the same on every element
+  // that shows the same picture. A page without them (an older file) is walked in the order it is printed.
+  const lbAttr=(o)=>(o&&typeof o.lb==='number')?' data-lb="'+o.lb+'" data-lbc="'+esc(o.lbc||'')+'"':'';
 
   const findings=(data.findings||[]).filter(f=>f.text);
   const gallery=(data.gallery||[]).filter(g=>g.src);
@@ -61,17 +64,18 @@ export function buildCaseHTML(data: any): string {
   const sections=[];
   const during=((data.during&&data.during.photos)||[]).filter(g=>g.src);
   const finalP=((data.final&&data.final.photos)||[]).filter(g=>g.src);
-  const gallerySection=(title,pre,items)=>`
+  // headed: a small heading opens each category (the case documentation holds several; the other galleries are one category and their section title says it)
+  const gallerySection=(title,pre,items,headed)=>`
     <section class="sec gal" data-name="${esc(title)}">
       <h2 class="stitle reveal">${ttl(pre,title)}</h2>
       <div class="grid reveal" data-d="1">
-        ${items.map((g,i)=>{const id=uses.length;return `<figure class="card${phClass(id)}" style="--i:${i}">${ph(g.src,0,'alt="'+esc(g.label||'')+'"')}<figcaption>${figCap(g.label)}</figcaption></figure>`;}).join('')}
+        ${items.map((g,i)=>{const id=uses.length;const head=headed&&g.label&&(i===0||items[i-1].label!==g.label)?`<h4 class="galcat" dir="auto">${esc(g.label)}</h4>`:'';return `${head}<figure class="card${phClass(id)}"${lbAttr(g)} style="--i:${i}">${ph(g.src,0,'alt="'+esc(g.label||'')+'"')}<figcaption>${figCap(g.label)}</figcaption></figure>`;}).join('')}
       </div>
     </section>`;
 
   // 1) HERO — patient + optional hero photo (beside the name) + cover-strip highlights
   const heroImg=data.hero&&data.hero.img;
-  const strip=((data.hero&&data.hero.strip)||[]).filter(Boolean);
+  const strip=((data.hero&&data.hero.strip)||[]).map(s=>typeof s==='string'?{src:s}:s).filter(s=>s&&s.src);
   const ageW=data.ageWord||'Age', dobW=data.dobWord||'DOB';
   sections.push(`
   <section class="sec hero ${heroImg?'has-img':''}" data-name="${esc(WL.overview)}">
@@ -88,14 +92,14 @@ export function buildCaseHTML(data: any): string {
         ${data.cc?`<p class="cc reveal" data-d="4" dir="auto">&ldquo;${esc(data.cc)}&rdquo;</p>`:''}
         ${findings.length?`<div class="pills reveal" data-d="5">${findings.map(f=>`<span class="pill ${f.hl?'hot':''}">${f.hl?'&#9873; ':''}${esc(f.text)}</span>`).join('')}</div>`:''}
       </div>
-      ${heroImg?`<div class="hero-img reveal${phClass(uses.length)}" data-d="2">${ph(heroImg,1,'alt="'+esc(data.name||'')+'"')}</div>`:''}
+      ${heroImg?`<div class="hero-img reveal${phClass(uses.length)}" data-d="2">${ph(heroImg,1,'alt="'+esc(data.name||'')+'"'+lbAttr(data.hero&&data.hero.imgLb))}</div>`:''}
     </div>
-    ${strip.length?`<div class="hero-strip reveal" data-d="6">${strip.map(s=>`<div class="hs${phClass(uses.length)}">${ph(s,3,'alt=""')}</div>`).join('')}</div>`:''}
+    ${strip.length?`<div class="hero-strip reveal" data-d="6">${strip.map(s=>`<div class="hs${phClass(uses.length)}"${lbAttr(s)}>${ph(s.src,3,'alt=""')}</div>`).join('')}</div>`:''}
     <div class="scrollcue reveal" data-d="6">${esc(WL.scroll)}<span></span></div>
   </section>`);
 
   // 2) RECORDS gallery (initial documentation — categorised per specialty upstream)
-  if(gallery.length) sections.push(gallerySection(data.galleryTitle||WL.caseDocumentation,WL.preCase,gallery));
+  if(gallery.length) sections.push(gallerySection(data.galleryTitle||WL.caseDocumentation,WL.preCase,gallery,true));
 
   // 3) CLINICAL records: straight after the photo gallery and before the problem list (the editor's order: clinical records, findings, problem list; the key findings are the hero pills, not a section).
   // Widget tables (flagged readings highlighted) and, for the tooth chart, its picture as inline SVG.
@@ -132,12 +136,12 @@ export function buildCaseHTML(data: any): string {
   // cards (same lightbox, same single copy of their data: a picture under two findings is written once).
   const fpics=(data.findingPhotos||[]).filter(f=>f&&f.text&&(f.photos||[]).some(p=>p&&p.src));
   if(fpics.length){
-    const fpFig=(p,i)=>{const id=uses.length;return `<figure class="card${phClass(id)}" style="--i:${i}">${ph(p.src,0,'alt="'+esc(p.caption||p.alt||'')+'"')}${p.caption?`<figcaption>${esc(p.caption)}</figcaption>`:''}</figure>`;};
+    const fpFig=(p,i)=>{const id=uses.length;return `<figure class="card${phClass(id)}"${lbAttr(p)} style="--i:${i}">${ph(p.src,0,'alt="'+esc(p.caption||p.alt||'')+'"')}${p.caption?`<figcaption>${esc(p.caption)}</figcaption>`:''}</figure>`;};
     sections.push(`
     <section class="sec fpics" data-name="${esc(data.findingPhotosTitle||'Findings in pictures')}">
       <h2 class="stitle reveal">${ttl('',data.findingPhotosTitle||'Findings in pictures')}</h2>
       <div class="fp-list reveal" data-d="1">
-        ${fpics.map((f,i)=>`<article class="colcard fp-item${f.isKey?' fp-key':''}" style="--i:${i}"><div class="fp-words"><h3 dir="auto">${esc(f.text)}</h3>${f.teeth?`<p class="fp-teeth" dir="auto">${esc(f.teeth)}</p>`:''}</div><div class="fp-grid">${f.photos.filter(p=>p&&p.src).map((p,k)=>fpFig({src:p.src,caption:p.caption||'',alt:f.text},k)).join('')}</div></article>`).join('')}
+        ${fpics.map((f,i)=>`<article class="colcard fp-item${f.isKey?' fp-key':''}" style="--i:${i}"><div class="fp-words"><h3 dir="auto">${esc(f.text)}</h3>${f.teeth?`<p class="fp-teeth" dir="auto">${esc(f.teeth)}</p>`:''}</div><div class="fp-grid">${f.photos.filter(p=>p&&p.src).map((p,k)=>fpFig({src:p.src,caption:p.caption||'',alt:f.text,lb:p.lb,lbc:p.lbc},k)).join('')}</div></article>`).join('')}
       </div>
     </section>`);
   }
@@ -181,7 +185,7 @@ export function buildCaseHTML(data: any): string {
   const jrMark=(k)=>'<svg class="jr-mark jr-'+k+'" viewBox="0 0 64 64" aria-hidden="true" focusable="false">'+(k==='done'?'<circle class="jr-disc" cx="32" cy="32" r="31"/><path class="jr-tick" d="M19 33l9 9 17-19"/>':k==='now'?'<circle class="jr-ring" cx="32" cy="32" r="29"/><circle class="jr-dot" cx="32" cy="32" r="11"/>':k==='skipped'?'<circle class="jr-disc jr-quiet" cx="32" cy="32" r="31"/><path class="jr-dash" d="M20 32h24"/>':'<circle class="jr-ring jr-quiet" cx="32" cy="32" r="29"/>')+'</svg>';
   // The pictures put on steps: a step's before / after pairs side by side, then its other pictures in a grid. Each is a card like the gallery's (same
   // lightbox, same single copy of its data), captioned in words ("Before · Bonding – 12 Oct"). A step's title heads its block.
-  const spFig=(p,i)=>{const id=uses.length;return `<figure class="card${phClass(id)}" style="--i:${i}">${ph(p.src,0,'alt="'+esc(p.caption||'')+'"')}<figcaption>${esc(p.caption||'')}</figcaption></figure>`;};
+  const spFig=(p,i)=>{const id=uses.length;return `<figure class="card${phClass(id)}"${lbAttr(p)} style="--i:${i}">${ph(p.src,0,'alt="'+esc(p.caption||'')+'"')}<figcaption>${esc(p.caption||'')}</figcaption></figure>`;};
   const spBlock=(steps)=>(steps||[]).map(st=>{
     const pairs=(st.pairs||[]).filter(pr=>pr&&pr.before&&pr.after&&pr.before.src&&pr.after.src);
     const rest=(st.rest||[]).filter(x=>x&&x.src);
@@ -422,6 +426,9 @@ body.light .glow{opacity:.2}
 .tag-a{inset-inline-end:18px;background:var(--a);color:var(--ona)}
 .hint{margin-top:22px;color:var(--mut);font-size:13px;letter-spacing:.2em;text-transform:uppercase;z-index:2}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px;width:min(94vw,1200px);z-index:2}
+/* the small heading of a photo category inside a gallery (the same quiet sub-heading as the step photos' titles) */
+.grid .galcat{grid-column:1/-1;font-size:13px;font-weight:700;color:var(--mut);margin:8px 0 -4px}
+.grid .galcat:first-child{margin-top:0}
 .card{position:relative;border-radius:16px;overflow:hidden;height:0;padding-top:75%;border:1px solid var(--line);cursor:zoom-in;background:var(--card)}
 @supports (aspect-ratio:4/3){.card{height:auto;padding-top:0;aspect-ratio:4/3}}
 .card img{position:absolute;top:0;inset-inline-start:0;width:100%;height:100%;object-fit:contain;background:var(--card);transition:transform .6s cubic-bezier(.2,.7,.2,1)}
@@ -513,13 +520,13 @@ img[data-ref]:not([src]){visibility:hidden}
 .no-js .topbar{position:static;padding-bottom:8px}
 .no-js .brand .gen,.no-js .brand .gen-logo{display:none}
 .no-js .card,.no-js .hs,.no-js .hero-img img{cursor:default}
-.lb{position:fixed;inset:0;background:rgba(3,6,10,.94);display:none;align-items:center;justify-content:center;z-index:100;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.lb{position:fixed;inset:0;background:rgba(3,6,10,.94);display:none;align-items:center;justify-content:center;z-index:100;overflow:hidden;overscroll-behavior:contain;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 .lb.on{display:flex}
 .lb-stage{position:relative;margin:auto;touch-action:none;line-height:0}
 /* the zoom layer: ONE transform (set by the script) moves and scales the picture and both canvases together */
 .lb-zoom{position:relative;transform-origin:0 0}
 .lb-zoom.anim{transition:transform .15s ease-out}
-.lb-stage img{display:block;max-width:94vw;max-height:82vh;border-radius:10px;box-shadow:0 30px 100px rgba(0,0,0,.7);-webkit-user-drag:none;user-select:none}
+.lb-stage img{display:block;max-width:94vw;max-height:82vh;max-height:var(--lb-maxh,82vh);border-radius:10px;box-shadow:0 30px 100px rgba(0,0,0,.7);-webkit-user-drag:none;user-select:none}
 .lb[data-tool=move]{cursor:zoom-in}
 .lb[data-tool=move][data-z="1"]{cursor:-webkit-grab;cursor:grab}
 .lb.grabbing,.lb.grabbing[data-tool=move]{cursor:-webkit-grabbing;cursor:grabbing}
@@ -535,6 +542,18 @@ img[data-ref]:not([src]){visibility:hidden}
 .lb-tools .lc.on{border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.25)}
 .lb:not([data-tool=pen]):not([data-tool=hi]) .lb-tools .lc,.lb:not([data-tool=pen]):not([data-tool=hi]) .lb-tools .ink{display:none}
 .lt-sep{width:1px;height:26px;background:rgba(255,255,255,.16);margin:0 2px}
+/* the thumbnail strip: under the tools (the script puts it there), one 56 px square per photo in the viewer's order, a small category chip before each category.
+   Quiet like the tools; hidden while the picture is zoomed in or a stroke is drawn, and on very short screens. It scrolls sideways on its own. */
+.lb-strip{position:fixed;top:0;inset-inline:0;margin-inline:auto;width:-webkit-max-content;width:max-content;max-width:96vw;display:flex;align-items:center;gap:6px;padding:6px 8px;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;overscroll-behavior:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch;background:rgba(16,22,30,.92);border:1px solid rgba(255,255,255,.14);border-radius:14px;z-index:109;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);transition:opacity .15s}
+.lb-strip::-webkit-scrollbar{display:none}
+.lb-strip:empty{display:none}
+.lb-chip{flex:none;max-width:130px;margin-inline-start:4px;padding:3px 9px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:rgba(255,255,255,.78);font-size:11px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.4}
+.lb-thumb{flex:none;position:relative;width:56px;height:56px;padding:0;border:2px solid transparent;border-radius:9px;overflow:hidden;background:#0a0e14;cursor:pointer}
+.lb-thumb img{display:block;width:100%;height:100%;object-fit:cover;pointer-events:none;-webkit-user-drag:none}
+.lb-thumb[aria-current=true]{border-color:var(--a)}
+.lb-thumb:focus-visible{outline:2px solid #fff;outline-offset:1px}
+.js .lb[data-z="1"] .lb-strip,.js .lb[data-draw="1"] .lb-strip{visibility:hidden;opacity:0;pointer-events:none}
+@media(max-height:419px){.lb-strip{display:none}}
 .lb-hint2{position:fixed;bottom:16px;inset-inline:0;color:rgba(255,255,255,.5);font-size:12px;letter-spacing:.08em;z-index:110;text-align:center;padding:0 10px;pointer-events:none}
 @supports (bottom:env(safe-area-inset-bottom)){.lb-hint2{bottom:calc(16px + env(safe-area-inset-bottom))}.lb-tools{top:calc(14px + env(safe-area-inset-top))}}
 @media(max-width:640px){.planrow{grid-template-columns:1fr}.tstep{grid-template-columns:48px 1fr}.tnum{width:48px;height:48px;font-size:18px}${journey.length?'.jr-mark{width:48px;height:48px}':''}${team.length?'.tav{width:48px;height:48px;font-size:16px}':''}.nav{inset-inline-end:12px}}
@@ -695,6 +714,7 @@ html,.scroller{scroll-behavior:auto!important}
 .scrollcue span{animation:none}
 .tstep,.card img,.hs{transition:none!important}
 .lb-zoom{transition:none!important}
+.lb-strip{transition:none!important}
 }
 /* print: everything in flow on white, no chrome */
 @page{margin:12mm}
@@ -755,6 +775,7 @@ ${sections.join('\n')}
     <button class="lt ink" id="lbClear" title="${esc(LB.clear)}">&#128465;</button>
     <button class="lt" id="lbClose" title="${esc(LB.close)}">&#10005;</button>
   </div>
+  <div class="lb-strip" id="lbStrip" role="group" aria-label="${esc(LB.photos)}" dir="${RTL?'rtl':'ltr'}"></div>
   <div class="lb-stage" id="lbStage" dir="ltr"><div class="lb-zoom" id="lbZoom"><img id="lbimg" alt="" draggable="false"><canvas id="lbInk"></canvas><canvas id="lbLaser"></canvas></div></div>
   <div class="lb-hint2">${esc(LB.hint)}</div>
 </div>
@@ -860,22 +881,27 @@ ${sections.join('\n')}
     var lb=doc.getElementById('lb'),lbimg=doc.getElementById('lbimg'),stage=doc.getElementById('lbStage'),wrap=doc.getElementById('lbZoom');
     var ink=doc.getElementById('lbInk'),laser=doc.getElementById('lbLaser');
     var inkCtx=ink.getContext('2d'),laserCtx=laser.getContext('2d');
-    var tools=doc.getElementById('lbTools');
+    var tools=doc.getElementById('lbTools'),strip=doc.getElementById('lbStrip'),hint2=doc.querySelector('.lb-hint2');
+    var LBW=${JSON.stringify({photoOf:LB.photoOf}).replace(/</g,'\\u003c')};
     var bZoomIn=doc.getElementById('lbZoomIn'),bZoomOut=doc.getElementById('lbZoomOut'),bFit=doc.getElementById('lbFit');
     var tool='move',color='#ff3b3b',drawing=false,drawType='',lx=0,ly=0,undoStack=[],laserPts=[],rafOn=false;
     /* the pictures of the page, in the order they appear (each once): a swipe moves to the next or the previous one. Read when a picture
        is opened, not before: the big pictures are only put into their <img> when they come into view, so earlier the list would be short. */
-    var lbOpeners=[],lbSrcs=[],lbAt=-1;
+    var lbOpeners=[],lbSrcs=[],lbLabels=[],lbAt=-1,thumbs=[];
     /* zs: the zoom state. zPts/zIds: the fingers (or the mouse) that are down. zPrev: where the first two were at the last move. */
     var zs={s:1,x:0,y:0},zPts={},zIds=[],zPrev=null,zPan=null,zDownAt=null,zLastTap=null,zNoDraw=false,zNoClick=false,zAnim=0;
-    function geom(){var r=stage.getBoundingClientRect(),L=lb.getBoundingClientRect();return {w:r.width,h:r.height,vw:L.width,vh:L.height,ox:r.left-L.left,oy:r.top-L.top,rl:r.left,rt:r.top};}
+    /* zRaw: where a one-finger pull on a zoomed picture would have put it with no limits at all; zBand: the rubber band shown beyond a limit (a third of the overshoot).
+       zs itself is never out of range. lbPadT / lbPadB: the room kept free above (tools and strip) and below (the hint) the picture. */
+    var zRaw=null,zBand={x:0,y:0},lbPadT=0,lbPadB=0,STRIP_H=70;
+    /* the view the picture may move in is the lightbox minus that room, so the picture is never hidden behind the tools or the strip */
+    function geom(){var r=stage.getBoundingClientRect(),L=lb.getBoundingClientRect();return {w:r.width,h:r.height,vw:L.width,vh:L.height-lbPadT-lbPadB,ox:r.left-L.left,oy:r.top-L.top-lbPadT,rl:r.left,rt:r.top};}
     /* put the zoom state on screen (after limiting it); anim = a short ease for buttons and double-tap, never for a live gesture */
     function zApply(anim){
       var g=geom();
       if(g.w>=1&&g.h>=1)zs=LZ.clampView(zs,g);
       clearTimeout(zAnim);
       if(anim&&!reduced){wrap.classList.add('anim');zAnim=setTimeout(function(){wrap.classList.remove('anim');},200);}else wrap.classList.remove('anim');
-      wrap.style.transform='translate('+zs.x+'px,'+zs.y+'px) scale('+zs.s+')';
+      wrap.style.transform='translate('+(zs.x+zBand.x)+'px,'+(zs.y+zBand.y)+'px) scale('+zs.s+')';
       lb.setAttribute('data-z',zs.s>1.001?'1':'0');
       bZoomIn.disabled=zs.s>=LZ.MAX_SCALE-0.001;bZoomOut.disabled=bFit.disabled=zs.s<=1.001;
     }
@@ -894,7 +920,8 @@ ${sections.join('\n')}
       else{var pr=(e&&e.pointerType==='pen'&&e.pressure)?e.pressure:0.5;inkCtx.strokeStyle=color;inkCtx.lineWidth=Math.max(.4,(2.4+pr*5)*k);}
       inkCtx.beginPath();inkCtx.moveTo(x0,y0);inkCtx.lineTo(x1,y1);inkCtx.stroke();}
     /* a second finger arrived: the stroke in progress was not meant, take it back */
-    function cancelStroke(){if(drawing){drawing=false;if(undoStack.length){try{inkCtx.putImageData(undoStack.pop(),0,0);}catch(e){}}}}
+    function setDrawing(v){drawing=!!v;if(v)lb.setAttribute('data-draw','1');else lb.removeAttribute('data-draw');}
+    function cancelStroke(){if(drawing){setDrawing(false);if(undoStack.length){try{inkCtx.putImageData(undoStack.pop(),0,0);}catch(e){}}}}
     function laserLoop(){ if(!lb.classList.contains('on')){rafOn=false;return;}
       var now=performance.now(),k=1/zs.s;laserCtx.clearRect(0,0,laser.width,laser.height);
       laserPts=laserPts.filter(function(p){return now-p.t<650;});
@@ -902,15 +929,75 @@ ${sections.join('\n')}
       if(laserPts.length){var L=laserPts[laserPts.length-1],g=laserCtx.createRadialGradient(L.x,L.y,0,L.x,L.y,18*k);g.addColorStop(0,'rgba(255,70,70,.95)');g.addColorStop(1,'rgba(255,0,0,0)');laserCtx.fillStyle=g;laserCtx.beginPath();laserCtx.arc(L.x,L.y,18*k,0,6.29);laserCtx.fill();}
       requestAnimationFrame(laserLoop);}
     function selTool(t){tool=t;lb.setAttribute('data-tool',t);[].slice.call(tools.querySelectorAll('[data-tool]')).forEach(function(x){var on=x.getAttribute('data-tool')===t;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on?'true':'false');});}
-    function zForget(){zPts={};zIds=[];zPrev=null;zPan=null;zDownAt=null;zLastTap=null;zNoDraw=false;drawing=false;lb.classList.remove('grabbing');}
-    function openLB(src){ lbimg.src=src; lbSrcs=[];lbOpeners.forEach(function(c){var t=srcOf(c);if(t&&lbSrcs.indexOf(t)<0)lbSrcs.push(t);}); lbAt=lbSrcs.indexOf(src); lb.classList.add('on'); laserPts=[]; zForget(); wrap.style.opacity=''; selTool('move'); zFit(false);
+    function zForget(){zPts={};zIds=[];zPrev=null;zPan=null;zDownAt=null;zLastTap=null;zNoDraw=false;setDrawing(false);zRaw=null;zBand={x:0,y:0};lb.classList.remove('grabbing');}
+    /* the pictures in the viewer's order: sorted by data-lb (category by category, see viewerOrder.ts); an opener without one (an older page) keeps its place in the page, after the others */
+    function readList(){
+      var items=[];
+      lbOpeners.forEach(function(c){var t=srcOf(c);if(!t)return;var nn=c.getAttribute('data-lb'),n=(nn!==null&&nn!==''&&!isNaN(+nn))?+nn:null,lab=c.getAttribute('data-lbc')||'';
+        for(var k=0;k<items.length;k++){ if(items[k].src===t){ if(items[k].n===null&&n!==null){items[k].n=n;items[k].label=lab;} return; } }
+        items.push({src:t,i:items.length,n:n,label:lab}); });
+      items.sort(function(a,b){ if((a.n===null)!==(b.n===null))return a.n===null?1:-1; if(a.n!==b.n)return a.n-b.n; return a.i-b.i; });
+      lbSrcs=items.map(function(x){return x.src;}); lbLabels=items.map(function(x){return x.label;});
+    }
+    /* the thumbnail strip: one real button per picture (the same data as the big one, so no extra bytes), a small chip before the first of each category */
+    function buildStrip(){
+      strip.innerHTML='';thumbs=[];
+      if(lbSrcs.length<2)return;
+      var prev=null;
+      lbSrcs.forEach(function(s,i){
+        var lab=lbLabels[i]||'';
+        if(lab&&lab!==prev){var ch=doc.createElement('span');ch.className='lb-chip';ch.setAttribute('aria-hidden','true');ch.textContent=lab;strip.appendChild(ch);}
+        prev=lab;
+        var b=doc.createElement('button');b.type='button';b.className='lb-thumb';
+        b.setAttribute('aria-label',(lab?lab+', ':'')+LBW.photoOf.replace('{{n}}',String(i+1)).replace('{{total}}',String(lbSrcs.length)));
+        var im=doc.createElement('img');im.alt='';im.setAttribute('loading','lazy');im.setAttribute('decoding','async');im.draggable=false;im.src=s;
+        b.appendChild(im);
+        b.addEventListener('click',function(){ if(i!==lbAt)openLB(lbSrcs[i]); });
+        strip.appendChild(b);thumbs.push(b);
+      });
+    }
+    /* the current picture's thumbnail is outlined (aria-current) and kept in view */
+    function markStrip(){
+      for(var i=0;i<thumbs.length;i++){ if(i===lbAt)thumbs[i].setAttribute('aria-current','true'); else thumbs[i].removeAttribute('aria-current'); }
+      var cur=thumbs[lbAt];
+      if(cur&&cur.scrollIntoView){ try{ cur.scrollIntoView({inline:'center',block:'nearest',behavior:reduced?'auto':'smooth'}); }catch(e){ try{cur.scrollIntoView();}catch(e2){} } }
+    }
+    /* the strip sits directly under the tools, wherever they end (they wrap to two rows on a narrow screen) */
+    function placeStrip(){ var tb=tools.getBoundingClientRect().bottom; strip.style.top=(tb>0?Math.round(tb+6):6)+'px'; }
+    /* room for the tools and the strip above the picture, and for the hint below it: worked out here (the tools wrap, notches differ) and handed to the picture's
+       largest height and to geom(). The tools are measured at their tallest (the pen shows its colours too) so choosing a tool never moves the picture. A screen
+       shorter than 420 px has no strip. Not laid out yet (a zero-size tools box) = no room kept. */
+    function layout(){
+      var top=0,bot=0,mh='';
+      try{
+        var L=lb.getBoundingClientRect(),tb=tools.getBoundingClientRect().bottom;
+        if(tb>0&&L.height>0){
+          var cur=lb.getAttribute('data-tool');lb.setAttribute('data-tool','pen');
+          var tmax=tools.getBoundingClientRect().bottom;lb.setAttribute('data-tool',cur);
+          top=Math.ceil(Math.max(tb,tmax))+8;
+          if(lbSrcs.length>1&&(window.innerHeight||L.height)>=420)top+=STRIP_H+6;
+          var hb=hint2.getBoundingClientRect();
+          if(hb.height>0)bot=Math.max(0,Math.ceil(L.bottom-hb.top)+4);
+          mh=Math.max(120,Math.floor(L.height-top-bot-8))+'px';
+        }
+      }catch(e){}
+      lbPadT=top;lbPadB=bot;
+      lb.style.paddingTop=top?top+'px':'';lb.style.paddingBottom=bot?bot+'px':'';
+      if(mh)lb.style.setProperty('--lb-maxh',mh);else lb.style.removeProperty('--lb-maxh');
+      placeStrip();
+    }
+    /* while the viewer is open the page itself must not zoom: the viewport asks for a scale of 1 (put back exactly on close) */
+    var vmeta=doc.querySelector('meta[name="viewport"]'),vmetaWas=null;
+    function vpLock(){ if(!vmeta||vmetaWas!==null)return; vmetaWas=vmeta.getAttribute('content')||''; vmeta.setAttribute('content',vmetaWas+(vmetaWas?',':'')+'maximum-scale=1'); }
+    function vpFree(){ if(!vmeta||vmetaWas===null)return; vmeta.setAttribute('content',vmetaWas); vmetaWas=null; }
+    function openLB(src){ if(!lb.classList.contains('on')||lbSrcs.indexOf(src)<0){readList();buildStrip();} lbimg.src=src; lbAt=lbSrcs.indexOf(src); lb.classList.add('on'); vpLock(); laserPts=[]; zForget(); wrap.style.opacity=''; selTool('move'); layout(); markStrip(); zFit(false);
       var setup=function(){sizeCanvas();clearInk();zApply(false);};
       if(lbimg.complete&&lbimg.naturalWidth){setTimeout(setup,20);} else {lbimg.onload=function(){setTimeout(setup,10);};}
       if(!rafOn){rafOn=true;requestAnimationFrame(laserLoop);} }
-    function closeLB(){ lb.classList.remove('on'); lbimg.removeAttribute('src'); clearInk(); laserCtx.clearRect(0,0,laser.width,laser.height); laserPts=[]; zForget(); wrap.style.opacity=''; zFit(false); }
+    function closeLB(){ lb.classList.remove('on'); vpFree(); lbimg.removeAttribute('src'); clearInk(); laserCtx.clearRect(0,0,laser.width,laser.height); laserPts=[]; zForget(); wrap.style.opacity=''; zFit(false); }
     /* the next (+1) or previous (-1) picture of the page, round and round; marks belong to the picture they were drawn on and are not carried over */
     function goLB(d){ if(lbSrcs.length<2||lbAt<0)return; openLB(lbSrcs[(lbAt+d+lbSrcs.length)%lbSrcs.length]); }
-    window.__lbGo=goLB; window.__lbList=function(){return {at:lbAt,srcs:lbSrcs.map(function(x){return x.slice(0,24);}),openers:lbOpeners.length};};
+    window.__lbGo=goLB; window.__lbList=function(){return {at:lbAt,srcs:lbSrcs.map(function(x){return x.slice(0,24);}),labels:lbLabels.slice(),openers:lbOpeners.length};};
     window.__lbClose=closeLB; window.__lbOpen=function(){return lb.classList.contains('on');};
     /* keys while the lightbox is open: + / - / 0 (and the arrows to move when zoomed in); Ctrl+key stays the browser's own page zoom */
     window.__lbKey=function(e){
@@ -940,11 +1027,15 @@ ${sections.join('\n')}
     doc.getElementById('lbClose').onclick=function(){closeLB();};
     /* a finger tap on a toolbar button acts on lifting the finger: right after a one-finger drag of the picture, Chrome on phones
        sends no click for the next tap, so the button would need a second tap. The native click that may still follow is ignored. */
-    var tbDown=null,tbAt=0;
-    tools.addEventListener('pointerdown',function(e){tbDown=(e.pointerType==='touch'||e.pointerType==='pen')&&e.target.closest?{id:e.pointerId,b:e.target.closest('button'),x:e.clientX,y:e.clientY}:null;},true);
-    tools.addEventListener('pointerup',function(e){var d=tbDown;tbDown=null;if(!d||!d.b||d.id!==e.pointerId||d.b.disabled)return;
-      var b2=e.target.closest&&e.target.closest('button');if(b2!==d.b||Math.abs(e.clientX-d.x)+Math.abs(e.clientY-d.y)>12)return;tbAt=Date.now();d.b.click();},true);
-    tools.addEventListener('click',function(e){if(e.isTrusted&&Date.now()-tbAt<700){e.stopPropagation();e.preventDefault();}},true);
+    var tbAt=0;
+    function tapGuard(box){
+      var tbDown=null;
+      box.addEventListener('pointerdown',function(e){tbDown=(e.pointerType==='touch'||e.pointerType==='pen')&&e.target.closest?{id:e.pointerId,b:e.target.closest('button'),x:e.clientX,y:e.clientY}:null;},true);
+      box.addEventListener('pointerup',function(e){var d=tbDown;tbDown=null;if(!d||!d.b||d.id!==e.pointerId||d.b.disabled)return;
+        var b2=e.target.closest&&e.target.closest('button');if(b2!==d.b||Math.abs(e.clientX-d.x)+Math.abs(e.clientY-d.y)>12)return;tbAt=Date.now();d.b.click();},true);
+      box.addEventListener('click',function(e){if(e.isTrusted&&Date.now()-tbAt<700){e.stopPropagation();e.preventDefault();}},true);
+    }
+    tapGuard(tools);tapGuard(strip);
     /* a tap on the dark edge closes; not after a drag or a pinch, and not while zoomed in (there is hardly any edge left to aim at) */
     lb.addEventListener('click',function(e){if(e.target!==lb)return;if(zNoClick||zs.s>1.001){zNoClick=false;return;}closeLB();});
     lb.addEventListener('dragstart',function(e){e.preventDefault();});
@@ -957,18 +1048,19 @@ ${sections.join('\n')}
       zPts[id]={x:x,y:y};zIds.push(id);
       if(zIds.length===2){ /* two fingers: pinch (and drag) in every tool */
         cancelStroke();zPan=null;zDownAt=null;zLastTap=null;zNoClick=true;lb.classList.remove('grabbing');
+        if(zRaw){zRaw=null;zBand={x:0,y:0};wrap.style.opacity='';} /* a pinch in the same gesture cancels a pull */
         zPrev=[{x:zPts[zIds[0]].x,y:zPts[zIds[0]].y},{x:zPts[zIds[1]].x,y:zPts[zIds[1]].y}];
         if(e&&e.cancelable)e.preventDefault();
         return;
       }
       if(zIds.length>2)return;
-      zNoDraw=false;zNoClick=false;zDownAt={x:x,y:y,t:Date.now(),moved:false};
+      zNoDraw=false;zNoClick=false;zRaw=null;zBand={x:0,y:0};zDownAt={x:x,y:y,t:Date.now(),moved:false};
       if(type==='mouse'&&btn===1){zPan={x:x,y:y};lb.classList.add('grabbing');if(e&&e.cancelable)e.preventDefault();return;} /* middle button drags in any tool */
       if(tool==='move'){zPan={x:x,y:y};if(zs.s>1.001)lb.classList.add('grabbing');return;}
       var p=pos(x,y);
       if(tool==='laser'){laserPts.push({x:p.x,y:p.y,t:performance.now()});return;}
       if(!p.inside)return;
-      drawing=true;drawType=type;pushUndo();lx=p.x;ly=p.y;seg(p.x,p.y,p.x+0.01,p.y+0.01,e);if(e&&e.cancelable)e.preventDefault();
+      setDrawing(true);drawType=type;pushUndo();lx=p.x;ly=p.y;seg(p.x,p.y,p.x+0.01,p.y+0.01,e);if(e&&e.cancelable)e.preventDefault();
     }
     function zMove(id,x,y,e){
       var q=zPts[id];
@@ -992,7 +1084,17 @@ ${sections.join('\n')}
           wrap.style.transform='translate('+fx+'px,'+fy+'px) scale(1)';wrap.style.opacity=fy<0?String(Math.max(.35,1+fy/400)):'';
           zPan={x:x,y:y};if(e&&e.cancelable)e.preventDefault();return;
         }
-        zs={s:zs.s,x:zs.x+(x-zPan.x),y:zs.y+(y-zPan.y)};zPan={x:x,y:y};zApply(false);return;}
+        var pdx=x-zPan.x,pdy=y-zPan.y;zPan={x:x,y:y};
+        if(tool==='move'&&zDownAt&&zIds.length===1){ /* zoomed in, one finger: the picture moves freely; pulled on past a limit it follows a third of the pull (a rubber band) */
+          var g3=geom();
+          zRaw=zRaw||{s:zs.s,x:zs.x,y:zs.y};zRaw={s:zRaw.s,x:zRaw.x+pdx,y:zRaw.y+pdy};
+          zs=LZ.clampView(zRaw,g3);
+          var ov=LZ.overshoot(zRaw,g3);
+          zBand={x:0.3*(ov.left-ov.right),y:0.3*(ov.top-ov.bottom)};
+          wrap.style.opacity=ov.bottom>0?String(Math.max(.35,1-ov.bottom/400)):'';
+          zApply(false);return;
+        }
+        zs={s:zs.s,x:zs.x+pdx,y:zs.y+pdy};zApply(false);return;}
       if(drawing){var p=pos(x,y);seg(lx,ly,p.x,p.y,e);lx=p.x;ly=p.y;if(e&&e.cancelable)e.preventDefault();return;}
       if(tool==='laser'&&!zNoDraw){var l2=pos(x,y);laserPts.push({x:l2.x,y:l2.y,t:performance.now()});}
     }
@@ -1009,8 +1111,20 @@ ${sections.join('\n')}
         return;
       }
       var wasPan=!!zPan;
-      drawing=false;zPan=null;zNoDraw=false;lb.classList.remove('grabbing');
+      setDrawing(false);zPan=null;zNoDraw=false;lb.classList.remove('grabbing');
       var d=zDownAt;zDownAt=null;
+      /* zoomed in, Move tool, one finger and never a pinch (the pinch took zDownAt away): a pull past a limit. Up past the bottom closes, sideways turns the page, less springs back. */
+      if(zRaw){
+        var raw=zRaw,band=zBand;zRaw=null;zBand={x:0,y:0};
+        if(wasPan&&d&&d.moved&&tool==='move'&&zs.s>1.001){
+          var ov2=LZ.overshoot(raw,geom()),sideO=Math.max(ov2.left,ov2.right);wrap.style.opacity='';
+          if(ov2.bottom>=80&&ov2.bottom>sideO*1.5){closeLB();return;}
+          if(sideO>=70&&sideO>Math.max(ov2.bottom,ov2.top)*1.5&&lbSrcs.length>1){goLB(ov2.right>ov2.left?1:-1);return;}
+          if(band.x||band.y)zApply(true);
+          return;
+        }
+        wrap.style.opacity='';
+      }
       /* a swipe at fit size (Move tool): sideways = the next or previous picture, upwards = close; anything shorter springs back */
       if(wasPan&&d&&d.moved&&zs.s<=1.001&&tool==='move'){
         var dx=q.x-d.x,dy=q.y-d.y;wrap.style.opacity='';
@@ -1029,10 +1143,10 @@ ${sections.join('\n')}
         } else zLastTap={t:now,x:q.x,y:q.y};
       }
     }
-    function zSkip(t){return !!(t&&tools.contains(t));}
+    function zSkip(t){return !!(t&&(tools.contains(t)||strip.contains(t)));}
     if(window.PointerEvent){
       lb.addEventListener('pointerdown',function(e){if(zSkip(e.target))return;zDown(e.pointerId,e.clientX,e.clientY,e.pointerType||'mouse',e.button,e);},{passive:false});
-      lb.addEventListener('pointermove',function(e){zMove(e.pointerId,e.clientX,e.clientY,e);},{passive:false});
+      lb.addEventListener('pointermove',function(e){if(!zIds.length&&zSkip(e.target))return;zMove(e.pointerId,e.clientX,e.clientY,e);},{passive:false});
       window.addEventListener('pointerup',function(e){zUp(e.pointerId);});
       window.addEventListener('pointercancel',function(e){zUp(e.pointerId);});
     } else {
@@ -1045,6 +1159,9 @@ ${sections.join('\n')}
       lb.addEventListener('touchend',tEnd);
       lb.addEventListener('touchcancel',tEnd);
     }
+    /* while the viewer is open, two fingers (and Safari's pinch gestures) anywhere on the page belong to the viewer, never to the page: the same in both branches above */
+    doc.addEventListener('touchmove',function(e){if(lb.classList.contains('on')&&e.touches&&e.touches.length>1&&e.cancelable)e.preventDefault();},{passive:false});
+    ['gesturestart','gesturechange','gestureend'].forEach(function(n){doc.addEventListener(n,function(e){if(lb.classList.contains('on'))e.preventDefault();},{passive:false});});
     /* mouse wheel and trackpad pinch (a wheel with Ctrl): zoom around the pointer, and keep the page behind from scrolling or zooming */
     lb.addEventListener('wheel',function(e){
       if(!lb.classList.contains('on'))return;
@@ -1054,8 +1171,9 @@ ${sections.join('\n')}
       zApply(false);
     },{passive:false});
     /* a resized window (a phone turned, the address bar sliding away): the pictures keep their marks and the picture stays in view */
-    window.addEventListener('resize',function(){
+    function relayout(){
       if(!lb.classList.contains('on'))return;
+      layout();
       try{
         var r=stage.getBoundingClientRect(),nw=Math.max(1,Math.round(r.width)),nh=Math.max(1,Math.round(r.height));
         if(nw!==ink.width||nh!==ink.height){
@@ -1064,7 +1182,9 @@ ${sections.join('\n')}
         }
       }catch(e){}
       zApply(false);
-    });
+    }
+    window.addEventListener('resize',relayout);
+    if(window.ResizeObserver){ try{ new ResizeObserver(function(){ if(lb.classList.contains('on'))placeStrip(); }).observe(tools); }catch(e){} }
     /* before / after: left-to-right geometry in every language; vertical swipes still scroll the page, horizontal ones move the handle */
     [].forEach.call(doc.querySelectorAll('.ba-slider'),function(bs){
       var bw=bs.querySelector('.ba-before-wrap'),bimg=bs.querySelector('.ba-before'),h=bs.querySelector('.ba-handle');

@@ -49,6 +49,32 @@ describe('the photo viewer maths', () => {
     expect(m.clampView({ s: 99, x: 0, y: 0 }, g).s).toBe(6);
   });
 
+  it('says how far an un-clamped view is beyond each limit, and nothing for a view inside them', () => {
+    // 3x: 2400 x 1500, so x may run from -1500 to -100 and y from -850 to -150 (see the clamp test above)
+    const none = { left: 0, right: 0, top: 0, bottom: 0 };
+    expect(m.overshoot({ s: 3, x: -400, y: -300 }, g)).toEqual(none);
+    expect(m.overshoot({ s: 3, x: -100, y: -150 }, g)).toEqual(none); // exactly on the limits
+    expect(m.overshoot({ s: 3, x: -1500, y: -850 }, g)).toEqual(none);
+    // pulled up (y smaller) past the bottom limit, and left past the right limit
+    expect(m.overshoot({ s: 3, x: -1560, y: -930 }, g)).toEqual({ left: 0, right: 60, top: 0, bottom: 80 });
+    // pulled down past the top limit and right past the left limit
+    expect(m.overshoot({ s: 3, x: -30, y: -90 }, g)).toEqual({ left: 70, right: 0, top: 60, bottom: 0 });
+    // it agrees with the clamp: the view minus its overshoot is the clamped view
+    const raw = { s: 3, x: -1620, y: -20 };
+    const o = m.overshoot(raw, g);
+    const c = m.clampView(raw, g);
+    expect(raw.x + o.right - o.left).toBe(c.x);
+    expect(raw.y + o.bottom - o.top).toBe(c.y);
+    // a picture smaller than the screen has one limit, its centred place: any pull away from it counts
+    expect(m.overshoot({ s: 1, x: 0, y: 0 }, g)).toEqual(none);
+    expect(m.overshoot({ s: 1, x: -40, y: 25 }, g)).toEqual({ left: 0, right: 40, top: 25, bottom: 0 });
+    // the input is left alone, and a scale outside the limits is brought back first (like the clamp does)
+    const keep = { s: 3, x: -1600, y: -20 };
+    m.overshoot(keep, g);
+    expect(keep).toEqual({ s: 3, x: -1600, y: -20 });
+    expect(m.overshoot({ s: 99, x: -100, y: -150 }, g).right).toBe(0);
+  });
+
   it('maps a finger position back to the picture at 2.5x after a pan, and forward again', () => {
     const zoomed = m.clampView(m.zoomAt(fit, 2.5, 400, 250), g); // double-tap in the middle
     expect(zoomed.s).toBe(2.5);
@@ -104,6 +130,7 @@ describe('the photo viewer maths', () => {
     const fromText = new Function('return ' + lightboxMathSource())() as ReturnType<typeof createLightboxMath>;
     expect(fromText.zoomAt(fit, 2.5, 400, 250)).toEqual(m.zoomAt(fit, 2.5, 400, 250));
     expect(fromText.clampView({ s: 3, x: 5000, y: 5000 }, g)).toEqual(m.clampView({ s: 3, x: 5000, y: 5000 }, g));
+    expect(fromText.overshoot({ s: 3, x: -1560, y: -930 }, g)).toEqual(m.overshoot({ s: 3, x: -1560, y: -930 }, g));
     // plain old JavaScript only, like the rest of the page script
     const text = createLightboxMath.toString();
     expect(text).not.toMatch(/=>|\blet\b|\bconst\b|`|<\/script/i);
