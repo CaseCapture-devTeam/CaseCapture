@@ -205,7 +205,7 @@ export interface Derive {
   from: { tool: string; label: L10n };
   inputs: InputRefs;
   /** The value (one of the options) and why, from the inputs. `undefined` = nothing to say (a missing or ungraded source). */
-  rule: (x: Inputs, ctx?: ReadContext) => { value: string; reason?: L10n } | undefined;
+  rule: (x: Inputs, ctx?: ReadContext) => { value: string; reason?: L10n; /** The measure and its value alone ("FMA 33°"): the short line of the compact row. `reason` is the long sentence. */ basis?: L10n } | undefined;
 }
 
 /** Yes/no items that add up (STOP-BANG, caries risk…) and a band for the total. */
@@ -315,6 +315,8 @@ export interface Section {
   id: string;
   title: L10n;
   fields: readonly Field[];
+  /** Layout only: the section is a run of points ("pts" rows of an index): its header carries their running total. (A section of yes / no scores always does.) */
+  scoreSum?: boolean;
 }
 
 /**
@@ -795,7 +797,7 @@ export interface FieldResult {
   /** True when a computed value stands in for a missing one. */
   derived?: boolean;
   /** A choice whose value comes from another tool because the dentist has not chosen (see {@link Derive}): where it came from and why. */
-  derivedFrom?: { tool: string; label: L10n; reason?: L10n };
+  derivedFrom?: { tool: string; label: L10n; reason?: L10n; basis?: L10n };
   /** A choice the dentist made that differs from what its source tool says now. */
   sourceNow?: { value: string; label: L10n; reason?: L10n };
   /** "82 ± 2°" or "1–3.5 mm". */
@@ -968,7 +970,7 @@ function withDerived(f: SelectField, d: Derive, own: FieldResult, inp: ReturnTyp
   const option = got && f.options.find((o) => o.value === got.value);
   if (!got || !option) return own;
   if (own.filled) return own.value === got.value ? own : { ...own, sourceNow: { value: got.value, label: option.label, reason: got.reason } };
-  return { ...readSelect(f, got.value), suggest: [], derivedFrom: { tool: d.from.tool, label: d.from.label, reason: got.reason } };
+  return { ...readSelect(f, got.value), suggest: [], derivedFrom: { tool: d.from.tool, label: d.from.label, reason: got.reason, ...(got.basis ? { basis: got.basis } : {}) } };
 }
 
 /** The suggestions of a reading, marked as naming a finding when the reading was normal (see `Sug.neutral`). */

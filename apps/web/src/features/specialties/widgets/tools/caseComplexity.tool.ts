@@ -285,8 +285,8 @@ const TOTAL: ComputedField = {
 };
 
 export const COMPLEXITY_SECTIONS = [
-  { id: 'auto', title: both('Worked out from the other records', 'محسوب من السجلات الأخرى'), fields: [OVERJET_PTS, OVERBITE_PTS, CROWDING_PTS, OCCLUSION_PTS, ANB_PTS, SNMP_PTS, IMPA_PTS] },
-  { id: 'entered', title: both('Counted by the dentist', 'يحسبها الطبيب'), fields: [IMPINGING, OPEN_BITE_PTS, CROSSBITE_PTS, OTHER_PTS] },
+  { id: 'auto', scoreSum: true, title: both('Worked out from the other records', 'محسوب من السجلات الأخرى'), fields: [OVERJET_PTS, OVERBITE_PTS, CROWDING_PTS, OCCLUSION_PTS, ANB_PTS, SNMP_PTS, IMPA_PTS] },
+  { id: 'entered', scoreSum: true, title: both('Counted by the dentist', 'يحسبها الطبيب'), fields: [IMPINGING, OPEN_BITE_PTS, CROSSBITE_PTS, OTHER_PTS] },
   { id: 'cephTyped', title: both('Cephalometric values typed here (when there is no cephalometric analysis)', 'قيم سيفالومترية تُكتب هنا (عند عدم وجود التحليل السيفالومتري)'), fields: [ANB_TYPED, SNMP_TYPED, IMPA_TYPED] },
   { id: 'total', title: both('Total', 'المجموع'), fields: [COUNTED, TOTAL] },
 ] as const;

@@ -1,8 +1,9 @@
+import { FieldBlock, FormFields } from '@/ui/formField';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, MessageCircle, Save, TriangleAlert } from 'lucide-react';
 import { WHATSAPP_VARIABLES, isWhatsappOnlyBuiltin, renderWhatsappTemplate, type WhatsappItemDto, type WhatsappListResponse } from '@casecapture/shared';
-import { Badge, Button, EmptyState, Field, Segmented, Textarea, cx } from '@/ui/primitives';
+import { Badge, Button, EmptyState, Segmented, Textarea, cx } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
 import { adminApi } from '../api';
 import { fieldErrorText, fieldErrorsOf, saveErrorText } from '../errors';
@@ -255,16 +256,16 @@ function TemplateEditor({ segmentId, saved, initial, sample, onSaved }: { segmen
   return (
     <Section title={t('console.messaging.whatsapp.templateTitle')} description={t('console.messaging.whatsapp.templateDesc')} actions={saved ? <Badge tone="ok">{t('console.messaging.whatsapp.templateSavedBadge')}</Badge> : <Badge>{t('console.messaging.whatsapp.templateDefaultBadge')}</Badge>}>
       <div className="flex flex-col gap-4" data-template-editor>
-        <div className="grid gap-4 md:grid-cols-2">
-          <Field label={t('console.messaging.whatsapp.templateEn')} htmlFor="wa-template-en">
+        <FormFields max={2}>
+          <FieldBlock label={t('console.messaging.whatsapp.templateEn')} htmlFor="wa-template-en">
             <Textarea id="wa-template-en" ref={enRef} lang="en" dir="ltr" value={draft.templateEn} maxLength={900} onFocus={() => setActive('en')} onChange={(e) => setDraft({ ...draft, templateEn: e.target.value })} aria-invalid={problems.unknown.en.length > 0 || problems.empty.includes('en') || undefined} />
             {unknownLine(problems.unknown.en)}
-          </Field>
-          <Field label={t('console.messaging.whatsapp.templateAr')} htmlFor="wa-template-ar">
+          </FieldBlock>
+          <FieldBlock label={t('console.messaging.whatsapp.templateAr')} htmlFor="wa-template-ar">
             <Textarea id="wa-template-ar" ref={arRef} lang="ar" dir="rtl" value={draft.templateAr} maxLength={900} onFocus={() => setActive('ar')} onChange={(e) => setDraft({ ...draft, templateAr: e.target.value })} aria-invalid={problems.unknown.ar.length > 0 || problems.empty.includes('ar') || undefined} />
             {unknownLine(problems.unknown.ar)}
-          </Field>
-        </div>
+          </FieldBlock>
+        </FormFields>
         {(problems.empty.length > 0 || problems.tooLong.length > 0) && (
           <p role="alert" className="text-[12.5px] font-medium text-danger">
             {fieldErrorText(t, 'template_invalid')}

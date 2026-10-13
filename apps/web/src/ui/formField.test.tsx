@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { $, $$, click, key, mount, setupDom, unmount } from '@/features/specialties/widgets/ui.testkit';
-import { CHECKLIST_TWO_COLUMNS_AT, MEASURE_ROW_WIDE_AT, MeasureRow, OptionGroup, OptionMatrix, ReviewSwitch, optionLayout, optionMinWidth, splitLabel, unitPadding } from './formField';
+import { CHECKLIST_TWO_COLUMNS_AT, DerivedRow, FieldBlock, FormFields, JumpChip, MEASURE_ROW_WIDE_AT, MeasureRow, OptionGroup, OptionMatrix, ReviewSwitch, optionLayout, optionMinWidth, splitLabel, unitPadding } from './formField';
 
 // vitest runs from apps/web
 const css = () => readFileSync(resolve(process.cwd(), 'src/styles/forms.css'), 'utf8');
@@ -169,5 +169,158 @@ describe('the pieces', () => {
     mount(<OptionMatrix title="t" titleId="t" rows={rows} columns={columns([])} />);
     const [r2, l2] = $$('[role="radiogroup"]').map((g) => $('[role="radio"]', g)!.style.gridColumn);
     expect([r2, l2]).toEqual(['2', '3']);
+  });
+});
+
+describe('P2 / P3 / P4 / P6 in the stylesheet', () => {
+  it('the tinted edge lives in the gutter (logical, so it flips in Arabic) and the rows have no inline padding of their own', () => {
+    const c = css();
+    expect(c).toMatch(/\.cc-list > \[data-tone\]::before\s*\{[^}]*inset-inline-start:\s*-0\.625rem/s);
+    const rule = /\.cc-list > \* \{([^}]*)\}/.exec(c)![1]!;
+    expect(rule).not.toMatch(/padding-inline|border-inline/);
+    expect(c).toMatch(/\.cc-list > \[data-tone='danger'\]::before\s*\{[^}]*var\(--danger\)/s);
+    expect(c).toMatch(/\.cc-list > \[data-tone='warn'\]::before\s*\{[^}]*var\(--warn\)/s);
+  });
+  it('the plus-minus button is invisible until its box is typed in, and fades in without moving anything', () => {
+    const c = css();
+    expect(c).toMatch(/\.cc-sign\s*\{[^}]*opacity:\s*0[^}]*pointer-events:\s*none/s);
+    expect(c).toMatch(/\.cc-valuebox:focus-within \.cc-sign\s*\{[^}]*opacity:\s*1/s);
+    expect(c).toMatch(/prefers-reduced-motion[^{]*\{\s*\.cc-sign\s*\{[^}]*transition:\s*none/s);
+  });
+  it('a derived row is two lines, and ONE line in the columns of the number rows from 560 px', () => {
+    const c = css();
+    expect(c).toMatch(/\.cc-drow\s*\{[^}]*'name  chip'\s*'basis change'/s);
+    const wide = /@container \(min-width: 560px\)\s*\{\s*\.cc-drow\s*\{([^}]*)\}/.exec(c)![1]!;
+    expect(wide).toContain('grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.35fr) 8.5rem 6.5rem');
+    expect(wide).toContain("'name  basis chip change'");
+  });
+  it('two columns of rows only on a form wide enough for the whole one-line row in each column', () => {
+    const c = css();
+    expect(c).toMatch(/@container \(min-width: 1160px\)[^@]*\.cc-list\[data-cols='2'\]/s);
+    expect(c).toMatch(/\.cc-list\[data-cols='2'\] > :not\(\[data-row\]\)\s*\{[^}]*grid-column:\s*1 \/ -1/s);
+  });
+});
+
+describe('P4 two-word answers', () => {
+  it('count the tick, so "High angle" is given room for two columns in a 311 px column and never wraps', () => {
+    const min = optionMinWidth(['Low angle', 'Average', 'High angle']);
+    expect(min).toBeGreaterThanOrEqual(112);
+    // columns that fit in 311 px: floor((311 + 8) / (min + 8)) is 2, and two columns are 151 px each
+    expect(Math.floor((311 + 8) / (min + 8))).toBe(2);
+  });
+});
+
+describe('the pieces, round 2b', () => {
+  beforeAll(() => setupDom());
+  afterEach(() => {
+    unmount();
+    document.documentElement.dir = 'ltr';
+  });
+
+  it('P5: the jump chip has an arrow instead of an underline and is a button', () => {
+    let hit: HTMLElement | null | undefined;
+    mount(
+      <section>
+        <JumpChip label="Go" onJump={(el) => (hit = el)}>
+          3 outside the norm
+        </JumpChip>
+      </section>,
+    );
+    const b = $('[data-jump]')!;
+    expect(b.tagName).toBe('BUTTON');
+    expect(b.className).not.toContain('underline');
+    expect($('svg', b)).not.toBeNull();
+    click(b);
+    expect(hit?.tagName).toBe('SECTION');
+  });
+
+  const three = (on?: string) => (
+    <OptionGroup labelledBy="l" onToggle={() => {}} layout="grid" items={['A', 'B', 'C'].map((v) => ({ value: v, label: v, on: v === on }))} />
+  );
+  it('P7: a single choice is a radio group with ONE tab stop (the chosen one, else the first)', () => {
+    mount(three());
+    expect($$('[role="radio"]').map((r) => r.tabIndex)).toEqual([0, -1, -1]);
+    unmount();
+    mount(three('B'));
+    expect($$('[role="radio"]').map((r) => r.tabIndex)).toEqual([-1, 0, -1]);
+  });
+  it('P7: the arrows move AND choose, and wrap; right-to-left swaps left and right', () => {
+    const log: string[] = [];
+    mount(<OptionGroup labelledBy="l" onToggle={(v) => log.push(v)} layout="grid" items={['A', 'B', 'C'].map((v) => ({ value: v, label: v, on: v === 'A' }))} />);
+    const [a, b, c] = $$<HTMLButtonElement>('[role="radio"]');
+    a!.focus();
+    key(a!, 'ArrowRight');
+    expect(log).toEqual(['B']);
+    expect(document.activeElement).toBe(b);
+    key(a!, 'ArrowLeft'); // from the first one, back wraps to the last
+    expect(log.at(-1)).toBe('C');
+    expect(document.activeElement).toBe(c);
+    key(b!, 'ArrowDown');
+    expect(log.at(-1)).toBe('C');
+    key(b!, 'ArrowUp');
+    expect(log.at(-1)).toBe('A');
+    document.documentElement.dir = 'rtl';
+    key(a!, 'ArrowLeft'); // in a right-to-left page, left is forward
+    expect(log.at(-1)).toBe('B');
+  });
+  it('P7: a multiple choice keeps every button in the Tab order and ignores the arrows (it is not a radio group)', () => {
+    const log: string[] = [];
+    mount(<OptionGroup labelledBy="l" multi onToggle={(v) => log.push(v)} layout="grid" items={['A', 'B'].map((v) => ({ value: v, label: v, on: false }))} />);
+    const [a] = $$<HTMLButtonElement>('button');
+    expect($$('button').map((x) => x.tabIndex)).toEqual([0, 0]);
+    key(a!, 'ArrowRight');
+    expect(log).toEqual([]);
+  });
+  it('P7: Space / Enter (a click) on the chosen answer clears it', () => {
+    const log: string[] = [];
+    mount(<OptionGroup labelledBy="l" onToggle={(v) => log.push(v)} layout="grid" items={['A', 'B'].map((v) => ({ value: v, label: v, on: v === 'A' }))} />);
+    click($$('button')[0]!);
+    expect(log).toEqual(['A']); // the caller toggles: the chosen one again is a clear
+  });
+
+  it('P4: the derived row says the source once, keeps the long sentence for screen readers, and shows it when opened', () => {
+    let open = false;
+    const reason = <span data-derived-reason>FMA 33°: High angle / vertical grower</span>;
+    const view = (o: boolean) => (
+      <DerivedRow name="Vertical pattern" nameId="n" valueLabel="High angle" badge={<span data-derived-badge>From ceph</span>} basis="FMA 33°" reason={reason} changeLabel={o ? 'Done' : 'Change'} open={o} onToggle={() => (open = !open)}>
+        <span data-opened>answers</span>
+      </DerivedRow>
+    );
+    mount(view(false));
+    const row = $('[data-derived-row]')!;
+    expect($('[data-derived-basis]', row)!.textContent).toBe('FMA 33°');
+    expect($('[data-derived-badge]', row)!.textContent).toBe('From ceph');
+    // the sentence is there for a screen reader, not beside the chip
+    expect($('[data-derived-reason]', row)!.closest('.sr-only')).not.toBeNull();
+    expect($('[data-opened]')).toBeNull();
+    unmount();
+    mount(view(true));
+    expect($('[data-derived-reason]')!.closest('.sr-only')).toBeNull();
+    expect($('[data-opened]')).not.toBeNull();
+  });
+  it('P4: without a short basis the reason is the quiet line (nothing is lost)', () => {
+    mount(<DerivedRow name="N" nameId="n" valueLabel="Class II" badge={<span>From ceph</span>} reason={<span data-derived-reason>ANB 8°</span>} changeLabel="Change" open={false} onToggle={() => {}} />);
+    expect($('[data-derived-reason]')!.closest('.sr-only')).toBeNull();
+  });
+
+  it('R5: a field block is label, control and ONE note line (the error replaces the hint), with the ids a test or a screen reader needs', () => {
+    mount(
+      <FormFields>
+        <FieldBlock label="Phone" htmlFor="ph" hint="Stays on this device" hintId="ph-hint">
+          <input id="ph" />
+        </FieldBlock>
+        <FieldBlock label="Name" htmlFor="nm" hint="A hint" message="Required" messageId="nm-msg">
+          <input id="nm" />
+        </FieldBlock>
+      </FormFields>,
+    );
+    const [a, b] = $$('[data-field-block]');
+    expect($('label', a!)!.textContent).toBe('Phone');
+    expect($('#ph-hint')!.textContent).toBe('Stays on this device');
+    expect($('[role="alert"]', b!)!.textContent).toBe('Required');
+    expect($('#nm-msg')).not.toBeNull();
+    expect(b!.textContent).not.toContain('A hint'); // the note line holds one thing
+    expect($$('[data-slot="note"]', a!)).toHaveLength(1);
+    expect($('.cc-form [data-fields]')).not.toBeNull();
   });
 });

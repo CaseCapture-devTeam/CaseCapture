@@ -1,3 +1,4 @@
+import { FormFields } from '@/ui/formField';
 import { useRef, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TriangleAlert } from 'lucide-react';
@@ -99,12 +100,12 @@ export function BasicsTab({ sp, base, issues, update, lastEnabled = false }: Tab
       </Section>
 
       <Section title={t('console.content.basics.names')} description={t('console.content.basics.namesHint')}>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <FormFields max={2}>
           <TextField id={id('name-en')} label={t('console.content.basics.nameEn')} value={sp.name.en} onChange={(v) => set({ name: { ...sp.name, en: v } })} path={`${base}.name.en`} issues={issues} maxLen={T} dir="ltr" />
           <TextField id={id('name-ar')} label={t('console.content.basics.nameAr')} value={sp.name.ar} onChange={(v) => set({ name: { ...sp.name, ar: v } })} path={`${base}.name.ar`} issues={issues} maxLen={T} dir="rtl" />
           <TextField id={id('desc-en')} label={t('console.content.basics.descEn')} value={sp.desc.en} onChange={(v) => set({ desc: { ...sp.desc, en: v } })} path={`${base}.desc.en`} issues={issues} maxLen={T} dir="ltr" />
           <TextField id={id('desc-ar')} label={t('console.content.basics.descAr')} value={sp.desc.ar} onChange={(v) => set({ desc: { ...sp.desc, ar: v } })} path={`${base}.desc.ar`} issues={issues} maxLen={T} dir="rtl" />
-        </div>
+        </FormFields>
       </Section>
 
       <Section title={t('console.content.basics.iconTitle')}>

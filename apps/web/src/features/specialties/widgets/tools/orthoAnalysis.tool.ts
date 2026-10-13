@@ -333,12 +333,18 @@ function whyBand(b: BandReading): L10n {
   return both(`${name}${b.display.en}: ${(b.label ?? within).en}`, `${name}${b.display.ar}: ${(b.label ?? within).ar}`);
 }
 
+/** "ANB 6°": only the measurement and its value, for the short line of the compact row (the long sentence is `whyBand`). */
+function basisBand(b: BandReading): L10n {
+  const name = b.abbr ? `${b.abbr} ` : '';
+  return both(`${name}${b.display.en}`.trim(), `${name}${b.display.ar}`.trim());
+}
+
 /** The first of these measurements (in order) that has a graded value gives the answer: below its norm, inside it, above it. */
 function bySide(names: readonly string[], answer: { low: string; normal: string; high: string }) {
-  return (x: Inputs): { value: string; reason: L10n } | undefined => {
+  return (x: Inputs): { value: string; reason: L10n; basis: L10n } | undefined => {
     for (const n of names) {
       const b = readBand(x, n);
-      if (b) return { value: answer[b.at], reason: whyBand(b) };
+      if (b) return { value: answer[b.at], reason: whyBand(b), basis: basisBand(b) };
     }
     return undefined;
   };
@@ -366,7 +372,7 @@ const SKELETAL_CLASS: SelectField = fromCeph(
   { confirmed: { tool: 'ceph', key: 'skeletalClass', type: 'choice', optional: true }, anb: bandOf('anb') },
   (x) => {
     const sure = x.confirmed;
-    if (sure === 'I' || sure === 'II' || sure === 'III') return { value: sure, reason: both('Class confirmed in the cephalometric analysis', 'الصنف المؤكَّد في التحليل السيفالومتري') };
+    if (sure === 'I' || sure === 'II' || sure === 'III') return { value: sure, reason: both('Class confirmed in the cephalometric analysis', 'الصنف المؤكَّد في التحليل السيفالومتري'), basis: both('Class confirmed', 'الصنف المؤكَّد') };
     return bySide(['anb'], { low: 'III', normal: 'I', high: 'II' })(x);
   },
 );

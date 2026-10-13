@@ -484,8 +484,8 @@ describe('9. proposals and "Needs" lines on the same anatomy, no sideways overfl
     for (const row of $$('[data-row]')) {
       for (const cell of ['.cc-r-name', '.cc-r-value', '.cc-r-read']) expect($(cell, row)!.className).toMatch(/min-w-0|text-\[13px\]/);
     }
-    // a matrix is a 1fr column of answers plus two columns of at least 76 px (a chip wider than that, in Arabic, widens its column): it fits 326 px (a 360 px phone) with room for the answers
-    expect($('[data-matrix-grid]')!.style.gridTemplateColumns).toBe('minmax(0, 1fr) repeat(2, minmax(4.75rem, max-content))');
+    // a matrix is a 1fr column of answers plus two fixed 76 px columns (a chip wraps inside its column, it never widens it): it fits 326 px (a 360 px phone) with room for the answers
+    expect($('[data-matrix-grid]')!.style.gridTemplateColumns).toBe('minmax(0, 1fr) repeat(2, 4.75rem)');
   });
   it('a "Needs:" line breaks long words instead of pushing the row wider', () => {
     mount(<Harness def={CEPH_SCHEMA} initial={{ formatVersion: 1 }} />);

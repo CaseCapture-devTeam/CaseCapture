@@ -1,3 +1,4 @@
+import { FieldBlock } from '@/ui/formField';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Input, cx } from '@/ui/primitives';
@@ -66,10 +67,7 @@ export function ClinicalNumInput({
 
   const wrong = bad || !!error;
   return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <label htmlFor={id} className="text-[12.5px] font-semibold text-ink-2">
-        {label}
-      </label>
+    <FieldBlock label={label} htmlFor={id} hint={hint} hintId={`${id}-hint`} message={wrong ? (error ?? t('specialtyTemplates.clinical.issue.badNumber')) : undefined}>
       <div dir="ltr" className="relative">
         <Input
           id={id}
@@ -90,16 +88,6 @@ export function ClinicalNumInput({
         />
         {unit && <span className="pointer-events-none absolute inset-y-0 end-3 grid place-items-center text-[12.5px] text-ink-3">{unit}</span>}
       </div>
-      {hint && (
-        <p id={`${id}-hint`} className="text-[12px] text-ink-3 tnum">
-          {hint}
-        </p>
-      )}
-      {wrong && (
-        <p role="alert" className="text-[12.5px] font-medium text-danger">
-          {error ?? t('specialtyTemplates.clinical.issue.badNumber')}
-        </p>
-      )}
-    </div>
+    </FieldBlock>
   );
 }

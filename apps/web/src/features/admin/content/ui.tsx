@@ -2,7 +2,8 @@ import { useEffect, type CSSProperties, type ReactNode, type SelectHTMLAttribute
 import { Link, useLocation, type LinkProps } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { CONTENT_ISSUE_CODES, type ContentIcon } from '@casecapture/shared';
-import { Field, Input, cx, inputCls } from '@/ui/primitives';
+import { Input, cx, inputCls } from '@/ui/primitives';
+import { FieldBlock } from '@/ui/formField';
 import { specialtyHue } from '@/ui/SpecialtyIcon';
 import { CONTENT_ICON_COMPONENTS } from '@/features/content/icons';
 import { issueKey } from './paths';
@@ -64,14 +65,17 @@ export function TextField({
   placeholder?: string;
   ariaLabel?: string;
 }) {
+  const { t } = useTranslation();
   const code = path ? issues?.[path] : undefined;
   const near = maxLen !== undefined && value.length > maxLen * 0.8;
   return (
-    <Field
+    <FieldBlock
       label={label}
       htmlFor={id}
       hint={hint}
-      aside={maxLen !== undefined ? <span className={cx('text-[12px] tnum', value.length > maxLen ? 'font-bold text-danger' : near ? 'text-warn' : 'text-ink-3')}>{value.length}/{maxLen}</span> : undefined}
+      message={code ? issueText(t, code) : undefined}
+      messageId={`${id}-issue`}
+      status={maxLen !== undefined ? <span className={cx('text-[12px] tnum', value.length > maxLen ? 'font-bold text-danger' : near ? 'text-warn' : 'text-ink-3')}>{value.length}/{maxLen}</span> : undefined}
     >
       <Input
         id={id}
@@ -88,8 +92,7 @@ export function TextField({
         autoComplete="off"
         spellCheck={false}
       />
-      <IssueLine code={code} id={`${id}-issue`} />
-    </Field>
+    </FieldBlock>
   );
 }
 

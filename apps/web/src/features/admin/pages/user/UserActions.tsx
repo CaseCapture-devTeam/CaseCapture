@@ -1,3 +1,4 @@
+import { FieldBlock, FormFields } from '@/ui/formField';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -248,8 +249,8 @@ export function UserActionDialogs({
       >
         {({ errors }) => (
           <>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label={t('console.userActions.plan')} htmlFor="grant-plan">
+            <FormFields max={2}>
+              <FieldBlock label={t('console.userActions.plan')} htmlFor="grant-plan">
                 <select id="grant-plan" value={planCode} onChange={(e) => setPlanCode(e.target.value)} className={`${inputCls} h-11`}>
                   {planOptions.map((p) => (
                     <option key={p.code} value={p.code}>
@@ -258,8 +259,8 @@ export function UserActionDialogs({
                   ))}
                 </select>
                 {errors.planCode && <p role="alert" className="text-[12.5px] font-medium text-danger">{fieldErrorText(t, errors.planCode)}</p>}
-              </Field>
-              <Field label={t('console.userActions.billing')} htmlFor="grant-billing">
+              </FieldBlock>
+              <FieldBlock label={t('console.userActions.billing')} htmlFor="grant-billing">
                 <select
                   id="grant-billing"
                   value={billing}
@@ -276,8 +277,8 @@ export function UserActionDialogs({
                     </option>
                   ))}
                 </select>
-              </Field>
-            </div>
+              </FieldBlock>
+            </FormFields>
             <NumberField id="grant-days" label={t('console.userActions.days')} value={daysText} onChange={setDaysText} max={3650} error={errors.days ? fieldErrorText(t, errors.days) : undefined} hint={t('console.userActions.daysHint')} />
             {hasCurrentPlan && (
               <div className="rounded-xl bg-surface-2 p-3">

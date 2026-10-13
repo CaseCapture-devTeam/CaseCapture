@@ -14,11 +14,20 @@
 
 /* ------------------------------------------------------------------ the rows of a section: a hairline between them, a tinted start edge for the odd one out */
 .cc-list > * {
-  border-inline-start: 3px solid transparent;
-  padding-inline-start: 0.75rem;
+  position: relative;
   padding-block: 0.875rem;
   min-width: 0;
   scroll-margin-block: 6rem;
+}
+/* the tinted edge sits in the gutter, outside the text column (it flips with the page direction) */
+.cc-list > [data-tone]::before {
+  content: '';
+  position: absolute;
+  inset-block: 0.5rem;
+  inset-inline-start: -0.625rem;
+  width: 3px;
+  border-radius: 2px;
+  background: transparent;
 }
 .cc-list > * + * {
   border-top: 1px solid var(--border);
@@ -29,11 +38,15 @@
 .cc-list > :last-child {
   padding-block-end: 0.25rem;
 }
-.cc-list > [data-tone='warn'],
+.cc-list > [data-tone='warn']::before {
+  background: var(--warn);
+}
+.cc-list > [data-tone='danger']::before {
+  background: var(--danger);
+}
 .cc-unit [data-tone='warn'] {
   border-inline-start-color: var(--warn);
 }
-.cc-list > [data-tone='danger'],
 .cc-unit [data-tone='danger'] {
   border-inline-start-color: var(--danger);
 }
@@ -191,5 +204,158 @@
 @container (min-width: 560px) {
   .cc-checks {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ------------------------------------------------------------------ the plus-minus button shows only while its box is being typed in (its room stays) */
+.cc-sign {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease-out;
+}
+.cc-valuebox:focus-within .cc-sign {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cc-sign {
+    transition: none;
+  }
+}
+
+/* ------------------------------------------------------------------ a value that fills itself in: two quiet lines, ONE line from 560 px */
+.cc-drow {
+  display: grid;
+  align-items: center;
+  column-gap: 0.75rem;
+  row-gap: 0.125rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'name  chip'
+    'basis change'
+    'open  open';
+}
+.cc-drow > .cc-d-name {
+  grid-area: name;
+}
+.cc-drow > .cc-d-chip {
+  grid-area: chip;
+  justify-self: end;
+}
+.cc-drow > .cc-d-basis {
+  grid-area: basis;
+}
+.cc-drow > .cc-d-change {
+  grid-area: change;
+}
+.cc-drow > .cc-d-open {
+  grid-area: open;
+}
+@container (min-width: 560px) {
+  .cc-drow {
+    column-gap: 1rem;
+    /* the first and the second columns are as wide as the name and the reading of a number row; the chip and Change take the value and the chip columns */
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.35fr) 8.5rem 6.5rem;
+    grid-template-areas:
+      'name  basis chip change'
+      'open  open  open open';
+  }
+  .cc-drow > .cc-d-chip {
+    justify-self: start;
+  }
+}
+
+/* ------------------------------------------------------------------ a wide form: a long run of plain number rows flows into two columns of rows */
+/* Only where a column keeps the whole one-line anatomy (name, box, reading, chip) without clamping: a form 1160 px wide or more. Pairs, matrices and choices take the whole width. */
+@container (min-width: 1160px) {
+  .cc-list[data-cols='2'] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 2.5rem;
+  }
+  .cc-list[data-cols='2'] > :not([data-row]) {
+    grid-column: 1 / -1;
+  }
+  .cc-list[data-cols='2'] > [data-row] {
+    border-top: 1px solid var(--border);
+    grid-template-columns: minmax(0, 1.15fr) 8.5rem minmax(0, 1.35fr) 6.5rem;
+    grid-template-areas:
+      'name  value read status'
+      'norm  value read status';
+    column-gap: 1rem;
+  }
+  .cc-list[data-cols='2'] > [data-row] > .cc-r-value {
+    align-self: center;
+    margin-block-start: 0;
+  }
+  .cc-list[data-cols='2'] > [data-row] > .cc-r-read,
+  .cc-list[data-cols='2'] > [data-row] > .cc-r-status {
+    align-self: center;
+    justify-self: auto;
+  }
+  .cc-list[data-cols='2'] > [data-row] > .cc-r-status {
+    justify-self: end;
+  }
+  .cc-list[data-cols='2'] > :first-child,
+  .cc-list[data-cols='2'] > :nth-child(2) {
+    border-top: 0;
+  }
+}
+
+/* ------------------------------------------------------------------ a checklist row: the answer at the start, its points at the end edge */
+.cc-score-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+}
+
+/* ------------------------------------------------------------------ an ordinary form (profile, settings, template editors) */
+.cc-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: 1rem;
+  row-gap: 0;
+}
+.cc-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  row-gap: 0.375rem;
+  padding-block-end: 1rem;
+  min-width: 0;
+}
+.cc-field > .cc-f-note {
+  min-height: 0;
+}
+.cc-fields[data-min='2'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.cc-field.cc-wide {
+  grid-column: 1 / -1;
+}
+@supports not (grid-template-rows: subgrid) {
+  .cc-field {
+    display: flex;
+    flex-direction: column;
+    grid-row: auto;
+  }
+}
+@container (min-width: 480px) {
+  .cc-fields:not([data-max='1']) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (min-width: 760px) {
+  .cc-fields[data-max='3'],
+  .cc-fields[data-max='4'] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (min-width: 1000px) {
+  .cc-fields[data-max='4'] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }

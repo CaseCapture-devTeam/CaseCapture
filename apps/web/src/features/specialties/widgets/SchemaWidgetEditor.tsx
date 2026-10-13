@@ -29,7 +29,6 @@ import {
   ReviewSwitch,
   RowList,
   SectionHead,
-  StatusLine,
   Unit,
   ValueBox,
   unitPadding,
@@ -78,6 +77,7 @@ import { MouthChart } from './teeth/MouthChart';
 import { compareFdi, dentitionNeeded, toothName, toothText } from './teeth/numbering';
 import { useNumberingPreference } from './ToothChart';
 import { planUnits, type LayoutUnit } from './layoutPlan';
+import { withLayoutHints } from './layoutHints';
 
 /** "Outside the norm" review: only the rows that are outside their norm are drawn (not saved anywhere; nothing is deleted). */
 const ReviewContext = createContext(false);
@@ -113,7 +113,7 @@ function nextNumberBox(from: HTMLInputElement): void {
 }
 
 /** Status pill: icon + word, so it never relies on colour alone. */
-function StatusPill({ r, lang, label }: { r: FieldResult; lang: Lang; label?: string }) {
+function StatusPill({ r, lang, label, compact }: { r: FieldResult; lang: Lang; label?: string; /** inside a narrow column (the matrix): the words may wrap */ compact?: boolean }) {
   if (r.status === 'none') return null;
   const marked = r.severity === 'marked';
   const tone = r.status === 'normal' ? 'bg-ok-soft text-ok' : marked ? 'bg-danger-soft text-danger' : 'bg-warn-soft text-warn';
@@ -122,7 +122,7 @@ function StatusPill({ r, lang, label }: { r: FieldResult; lang: Lang; label?: st
   const Icon = shown === 'normal' ? Check : shown === 'high' ? ArrowUp : shown === 'low' ? ArrowDown : Flag;
   const word = pick(STATUS_WORDS[shown], lang);
   return (
-    <span data-status={r.status} className={cx('inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[12px] font-bold', tone)}>
+    <span data-status={r.status} className={cx('inline-flex items-center gap-1 px-2 py-0.5 text-[12px] font-bold', compact ? 'max-w-full whitespace-normal rounded-xl px-1.5 text-center leading-tight' : 'whitespace-nowrap rounded-full', tone)}>
       <Icon className="size-3.5" aria-hidden />
       <span>{label ?? word}</span>
     </span>
@@ -206,9 +206,10 @@ function NumberInput({ f, r, value, own, lang, ctx, onSet, part, side }: NumberP
   const box = (
     <ValueBox
       unit={unit}
+      className={part ? 'max-w-[8rem]' : 'max-w-[9rem]'}
       lead={
         sign ? (
-          <button type="button" data-sign tabIndex={-1} aria-label={t('widgets.signToggle')} onMouseDown={(e) => e.preventDefault()} onClick={toggleSign} className="absolute start-0 top-0 grid h-11 w-10 place-items-center rounded-s-[10px] text-[16px] font-bold text-ink-3 outline-none active:bg-surface-2">
+          <button type="button" data-sign tabIndex={-1} aria-label={t('widgets.signToggle')} onMouseDown={(e) => e.preventDefault()} onClick={toggleSign} className="cc-sign absolute start-0 top-0 grid h-11 w-10 place-items-center rounded-s-[10px] text-[16px] font-bold text-ink-3 outline-none active:bg-surface-2">
             ±
           </button>
         ) : undefined
@@ -367,6 +368,7 @@ function SelectChips({ f, r, current, lang, onSet }: { f: SelectField; r: FieldR
         nameId={id}
         valueLabel={valueLabel}
         badge={badge}
+        basis={r.derivedFrom?.basis ? pick(r.derivedFrom.basis, lang) : undefined}
         reason={r.derivedFrom?.reason ? <span data-derived-reason>{pick(r.derivedFrom.reason, lang)}</span> : null}
         changeLabel={open ? t('widgets.derive.done') : t('widgets.derive.change')}
         open={open}
@@ -381,9 +383,8 @@ function SelectChips({ f, r, current, lang, onSet }: { f: SelectField; r: FieldR
   const toned = f.options.some((o) => o.tone);
   return (
     <Cell data-select={f.key} data-tone={toneOf(r)} data-abnormal={isAbnormal(r) ? 'true' : undefined}>
-      <FieldLabel text={pick(f.label, lang)} id={id} />
+      <FieldLabel text={pick(f.label, lang)} id={id} reserve={toned} badge={r.filled && r.status !== 'none' ? <StatusPill r={r} lang={lang} /> : undefined} />
       <OptionGroup labelledBy={id} multi={f.multi} onToggle={toggle} items={optionItems(f, current, lang)} />
-      <StatusLine reserve={toned}>{r.filled && r.status !== 'none' ? <StatusPill r={r} lang={lang} /> : null}</StatusLine>
       {r.sourceNow && !soft && (
         <div data-source-now className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
           <span title={r.sourceNow.reason ? pick(r.sourceNow.reason, lang) : undefined} className="min-w-0 text-[12.5px] text-ink-3">
@@ -419,22 +420,34 @@ function SideChoice({ f, current, lang, onSet }: { f: SelectField; current: stri
 
 function ScoreItems({ f, r, current, lang, onSet }: { f: ScoreField; r: FieldResult; current: Record<string, boolean>; lang: Lang; onSet: (v: Record<string, boolean>) => void }) {
   return (
-    <div data-field data-score>
-      <fieldset className="flex flex-col gap-1">
-        <legend className="mb-1 text-[13px] font-semibold text-ink-2">{pick(f.label, lang)}</legend>
-        <div className="cc-checks">
-          {f.items.map((it) => (
-            <Checkbox key={it.key} checked={!!current[it.key]} onChange={(on) => onSet({ ...current, [it.key]: on })}>
-              {pick(it.label, lang)}
-            </Checkbox>
-          ))}
-        </div>
+    <div data-field data-score data-tone={toneOf(r)}>
+      <fieldset className="relative flex flex-col">
+        {/* the legend is the name; the status chip sits at the end of the same line, like every other field's */}
+        <legend className={cx('min-h-6 p-0 text-[13px] font-semibold leading-snug text-ink-2', r.filled && 'pe-28')}>{pick(f.label, lang)}</legend>
         {r.filled && (
-          <div className="mt-1 flex flex-wrap items-center gap-2">
+          <span className="absolute end-0 top-0">
             <StatusPill r={r} lang={lang} />
-            {r.interpretation && <span className="text-[13px] font-semibold text-ink">{pick(r.interpretation, lang)}</span>}
-          </div>
+          </span>
         )}
+        <div className="cc-checks mt-1">
+          {f.items.map((it) => {
+            // the points each answer adds sit at the end edge, in one column (an answer with no weight counts one)
+            const pts = it.weight ?? 1;
+            return (
+              <div key={it.key} data-score-row className="cc-score-row">
+                <Checkbox checked={!!current[it.key]} onChange={(on) => onSet({ ...current, [it.key]: on })}>
+                  {pick(it.label, lang)}
+                </Checkbox>
+                {pts <= 20 && (
+                  <span data-points dir="ltr" className={cx('tnum shrink-0 text-[12.5px] font-bold', current[it.key] ? 'text-ink' : 'text-ink-3')}>
+                    +{pts}
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        {r.filled && r.interpretation && <p className="mt-1 text-[13px] font-semibold leading-5 text-ink">{pick(r.interpretation, lang)}</p>}
       </fieldset>
     </div>
   );
@@ -466,7 +479,7 @@ function TeethField({ f, r, current, lang, onSet }: { f: ToothPickerField; r: Fi
 
   return (
     <Cell>
-      <FieldLabel text={pick(f.label, lang)} id={id} />
+      <FieldLabel text={pick(f.label, lang)} id={id} reserve={r.filled} badge={r.filled ? <StatusPill r={r} lang={lang} /> : undefined} />
       <div className="flex flex-wrap items-center gap-1.5">
         {current.map((fdi) => (
           <span key={fdi} className="inline-flex min-h-9 items-center rounded-full border border-line bg-surface-2 px-3 text-[13px] font-bold tabular-nums text-ink" title={toothName(fdi, lang)}>
@@ -477,12 +490,7 @@ function TeethField({ f, r, current, lang, onSet }: { f: ToothPickerField; r: Fi
           {current.length ? t('widgets.pickTeeth.edit') : t('widgets.pickTeeth.choose')}
         </Button>
       </div>
-      {r.filled && (
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <StatusPill r={r} lang={lang} />
-          {r.interpretation && <p className="text-[13px] font-semibold leading-5 text-ink">{pick(r.interpretation, lang)}</p>}
-        </div>
-      )}
+      {r.filled && r.interpretation && <p className="text-[13px] font-semibold leading-5 text-ink">{pick(r.interpretation, lang)}</p>}
       <Dialog
         open={open}
         onOpenChange={setOpen}
@@ -560,9 +568,10 @@ function ReadOnlyValue({ f, r, lang }: { f: ComputedField; r: FieldResult; lang:
   const id = useId();
   const label = pick(f.label, lang);
   const canStatus = !!f.norm || !!f.bands?.length;
-  // the worked-out value sits in a dashed box (it is never typed); until it can be worked out the box holds a dash and the reading line says why
+  // the worked-out value is plain text in the value column (it is never typed, so it has no box): a quiet "Calculated" mark says what it is;
+  // until it can be worked out it holds a dash and the reading line says why
   const box = (
-    <div dir="ltr" role="group" aria-labelledby={id} className="flex min-h-11 items-center justify-end rounded-[10px] border border-dashed border-line bg-surface-2 px-3.5 py-1.5">
+    <div dir="ltr" role="group" aria-labelledby={id} data-calculated className="flex min-h-11 items-center justify-end px-1">
       {r.filled ? (
         <output dir="ltr" className="text-[15px] font-bold tabular-nums text-ink">
           {r.display.en}
@@ -587,8 +596,13 @@ function ReadOnlyValue({ f, r, lang }: { f: ComputedField; r: FieldResult; lang:
     <MeasureRow
       data-readonly={f.key}
       name={
-        <span id={id}>
-          <LabelText text={label} />
+        <span className="flex items-start justify-between gap-2">
+          <span id={id} className="min-w-0">
+            <LabelText text={label} />
+          </span>
+          <span data-calculated-mark className="shrink-0 rounded-md bg-surface-2 px-1.5 py-0.5 text-[11px] font-bold text-ink-3">
+            {t('widgets.calculated')}
+          </span>
         </span>
       }
       norm={
@@ -696,17 +710,20 @@ function RepeatEditor({ f, list, groups, parent, lang, ctx, onList }: { f: Repea
           clear: (key) => onList(list.map((x) => (x.id === g.id ? withoutFlagged(x, key) : x))),
         };
         return (
-          <article key={g.id} data-group={g.id} aria-label={heading} className="cc-form flex flex-col gap-3 rounded-xl border border-line bg-surface-2/50 p-3 sm:p-4">
-            <header className="flex items-center justify-between gap-2">
-              <h6 className="text-[14px] font-bold text-ink">{heading}</h6>
-              <div className="flex items-center gap-0.5">
-                <Button variant="ghost" size="sm" className="!px-2" aria-label={t('widgets.repeat.moveUp', { item: heading })} disabled={i === 0} onClick={() => onList(moveGroup(list, g.id, -1))}>
+          <article key={g.id} data-group={g.id} aria-label={heading} className="cc-form flex flex-col gap-2 rounded-xl border border-line bg-surface p-3 sm:p-4">
+            <header className="flex items-center gap-2">
+              <span aria-hidden data-item-number className="tnum grid size-7 shrink-0 place-items-center rounded-full bg-surface-2 text-[12.5px] font-bold text-ink-2">
+                {i + 1}
+              </span>
+              <h6 className="min-w-0 flex-1 break-words text-[14px] font-bold leading-snug text-ink">{heading}</h6>
+              <div className="flex shrink-0 items-center">
+                <Button variant="ghost" size="sm" className="!px-0 w-9 pointer-coarse:w-11" aria-label={t('widgets.repeat.moveUp', { item: heading })} disabled={i === 0} onClick={() => onList(moveGroup(list, g.id, -1))}>
                   <ArrowUp className="size-4" aria-hidden />
                 </Button>
-                <Button variant="ghost" size="sm" className="!px-2" aria-label={t('widgets.repeat.moveDown', { item: heading })} disabled={i === list.length - 1} onClick={() => onList(moveGroup(list, g.id, 1))}>
+                <Button variant="ghost" size="sm" className="!px-0 w-9 pointer-coarse:w-11" aria-label={t('widgets.repeat.moveDown', { item: heading })} disabled={i === list.length - 1} onClick={() => onList(moveGroup(list, g.id, 1))}>
                   <ArrowDown className="size-4" aria-hidden />
                 </Button>
-                <Button variant="ghost" size="sm" className="!px-2" aria-label={t('widgets.repeat.remove', { item: heading })} onClick={() => remove(g, heading)}>
+                <Button variant="ghost" size="sm" className="!px-0 w-9 pointer-coarse:w-11" aria-label={t('widgets.repeat.remove', { item: heading })} onClick={() => remove(g, heading)}>
                   <Trash2 className="size-4" aria-hidden />
                 </Button>
               </div>
@@ -753,9 +770,12 @@ function ProposalControl({ f, r, stored, fromOlder, lang, onSet }: { f: Proposal
   const stale = !!stored && stored.decision === 'accepted' && !!r.proposal?.differs;
   return (
     <div data-field data-tone={toneOf(r)} className="flex flex-col gap-1.5" data-proposal={f.key}>
-      <span id={id} className="text-[13px] font-semibold text-ink-2">
-        {pick(f.label, lang)}
-      </span>
+      <div className="flex min-h-6 items-start justify-between gap-2 text-[13px] font-semibold leading-snug text-ink-2">
+        <span id={id} className="min-w-0 break-words">
+          {pick(f.label, lang)}
+        </span>
+        {stored && r.status !== 'none' && <StatusPill r={r} lang={lang} />}
+      </div>
       {stale && suggestion && (
         <StaleProposalNotice
           accepted={label(stored.value)}
@@ -766,10 +786,10 @@ function ProposalControl({ f, r, stored, fromOlder, lang, onSet }: { f: Proposal
         />
       )}
       {suggestion && (
-        <div data-proposal-suggestion className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-accent/30 bg-accent-soft/40 px-3 py-2">
-          <p className="min-w-0 flex-1 text-[13px] text-ink">{t('widgets.proposal.suggested', { value: pick(suggestion.label, lang), reason: pick(suggestion.reason, lang) })}</p>
+        <div data-proposal-suggestion className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-surface-2/60 px-3 py-2">
+          <p className="min-w-0 flex-1 text-[12.5px] leading-snug text-ink-2">{t('widgets.proposal.suggested', { value: pick(suggestion.label, lang), reason: pick(suggestion.reason, lang) })}</p>
           {stored?.value !== suggestion.value && (
-            <Button variant="secondary" size="sm" className="!h-auto min-h-11 !shrink !whitespace-normal py-1.5 text-start" icon={<Check className="size-4 shrink-0" />} onClick={() => choose(suggestion.value, 'accepted')}>
+            <Button variant="secondary" size="sm" className="!h-auto min-h-11 !shrink !whitespace-normal !border-dashed !border-accent !bg-accent-soft/50 py-1.5 text-start !text-accent-text" icon={<Check className="size-4 shrink-0" />} onClick={() => choose(suggestion.value, 'accepted')}>
               {t('widgets.proposal.accept', { value: pick(suggestion.label, lang) })}
             </Button>
           )}
@@ -784,7 +804,6 @@ function ProposalControl({ f, r, stored, fromOlder, lang, onSet }: { f: Proposal
       <OptionGroup labelledBy={id} onToggle={(v) => choose(v, 'picked')} items={f.options.map((o) => ({ value: o.value, label: pick(o.label, lang), on: stored?.value === o.value, flag: o.tone === 'flag', normal: o.tone === 'normal' }))} />
       {stored && (
         <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-ink-3" data-decision={stored.decision}>
-          {r.status !== 'none' && <StatusPill r={r} lang={lang} />}
           {stored.decision === 'accepted' && !r.proposal?.differs && <span>{t('widgets.proposal.acceptedBadge')}</span>}
           {stored.decision === 'overridden' && stored.suggested && <span>{t('widgets.proposal.overridden', { value: label(stored.value), suggested: label(stored.suggested) })}</span>}
         </div>
@@ -958,7 +977,7 @@ function PairMatrix({ fields, scope, lang }: { fields: SelectField[]; scope: Sco
         groupLabel: pick(f.label, lang),
         groupId: `${base}-${i}`,
         current: currentOf(f, scope)[0],
-        status: rs[i]!.filled && rs[i]!.status !== 'none' ? <StatusPill r={rs[i]!} lang={lang} /> : null,
+        status: rs[i]!.filled && rs[i]!.status !== 'none' ? <StatusPill r={rs[i]!} lang={lang} compact /> : null,
         abnormal: isAbnormal(rs[i]),
         onSet: (v) => scope.set(f.key, v),
       }))}
@@ -1019,13 +1038,23 @@ function FieldsGrid({ fields, scope, lang }: { fields: readonly Field[]; scope: 
   });
   // in the review only the rows that are outside the norm stay (a pair stays whole when one of its sides is outside); nothing is deleted
   const units = planUnits(shown).filter((u) => !review || u.fields.some((f) => f.kind === 'repeat' || isAbnormal(scope.results[f.key])));
+  // six or more plain number rows: on a form wide enough for the whole one-line row in each column (see forms.css) they flow into two columns
+  const plain = units.filter((u) => u.kind === 'single' && isPlainNumber(u.fields[0]!)).length;
   return (
-    <RowList>
+    <RowList cols={plain >= 6 ? 2 : 1}>
       {units.map((u) => (
         <UnitView key={u.fields.map((f) => f.key).join('+')} u={u} scope={scope} lang={lang} />
       ))}
     </RowList>
   );
+}
+
+/** The running total of a section that is a run of points (yes / no scores, or the rows marked `scoreSum`), or `undefined` when it is not one. */
+function sectionScore(sec: WidgetSchema['sections'][number], results: Record<string, FieldResult>): number | undefined {
+  const scores = sec.fields.filter((f) => f.kind === 'score' || (sec.scoreSum && f.kind === 'computed'));
+  if (!scores.length) return undefined;
+  const nums = scores.map((f) => results[f.key]).filter((r): r is FieldResult => !!r && !r.hidden && r.filled && typeof r.value === 'number');
+  return nums.length ? nums.reduce((n, r) => n + (r.value as number), 0) : undefined;
 }
 
 /** Goes to the next row of a section that is outside its norm: scrolls it to the middle, outlines it for a moment, and puts the keyboard focus on it. */
@@ -1060,7 +1089,7 @@ export function SchemaWidgetEditor({ def: standard, value, onChange, specialty }
   // The tool as this specialty's template shapes it (default sets, edited norms, hidden and own fields); the standard schema without one.
   const custom = useSpecialties((s) => s.custom);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const effective = useMemo(() => effectiveSchema(getSpecialty(specialty), standard), [standard, specialty, custom]);
+  const effective = useMemo(() => withLayoutHints(effectiveSchema(getSpecialty(specialty), standard)), [standard, specialty, custom]);
   // The patient (sex, age) and the other tools of the case, so norms and typed inputs can be worked out.
   const patient = useEditor((s) => s.c?.patient);
   const widgets = useEditor((s) => s.c?.widgets);
@@ -1101,6 +1130,7 @@ export function SchemaWidgetEditor({ def: standard, value, onChange, specialty }
       <SuggestionStrip suggested={suggested} dismissed={data._dismissed} onDismissed={(d) => onChange({ ...data, _dismissed: d })} specialty={specialty} />
       {def.sections.map((sec, si) => {
         const sum = reading.sections[si];
+        const score = sectionScore(sec, reading.fields);
         // a section whose fields are all in analyses that are switched off is not shown
         if (!sum.total) return null;
         // in the review a section with nothing outside its norm is not drawn
@@ -1112,11 +1142,17 @@ export function SchemaWidgetEditor({ def: standard, value, onChange, specialty }
                 {t('widgets.filledCount', { filled: sum.filled, total: sum.total })}
                 {sum.derived > 0 && <span data-derived-count> · {t('widgets.derivedCount', { count: sum.derived })}</span>}
               </CountChip>
-              {sum.abnormal > 0 && (
-                <JumpChip label={t('widgets.review.jump', { count: sum.abnormal })} onJump={(el) => jumpToNext(el, jumps.current, sec.id)}>
-                  {t('widgets.outsideNorm', { count: sum.abnormal })}
-                </JumpChip>
+              {score !== undefined && (
+                <CountChip data-score-total>{t('widgets.scoreTotal', { count: score })}</CountChip>
               )}
+              {sum.abnormal > 0 &&
+                (review ? (
+                  <CountChip tone="warn">{t('widgets.outsideNorm', { count: sum.abnormal })}</CountChip>
+                ) : (
+                  <JumpChip label={t('widgets.review.jump', { count: sum.abnormal })} onJump={(el) => jumpToNext(el, jumps.current, sec.id)}>
+                    {t('widgets.outsideNorm', { count: sum.abnormal })}
+                  </JumpChip>
+                ))}
             </SectionHead>
             <FieldsGrid fields={sec.fields} scope={scope} lang={lang} />
           </section>
