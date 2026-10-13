@@ -190,6 +190,33 @@ describe('what the share page adds to the case frame', () => {
     expect(card.querySelector('[onclick]')).toBeNull();
   });
 
+  it('"How it works" on the card carries the moving picture: hidden from readers, the finished still for reduced motion, mirrored in Arabic', () => {
+    for (const lang of ['en', 'ar'] as const) {
+      const html = endCardHtml(lang, '');
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const how = doc.querySelector('a.cc-how')!;
+      const glyph = how.querySelector('svg.hm-g')!;
+      expect(glyph).not.toBeNull();
+      expect(glyph.getAttribute('aria-hidden')).toBe('true');
+      expect(glyph.getAttribute('focusable')).toBe('false');
+      expect(glyph.getAttribute('stroke')).toBe('currentColor');
+      expect([glyph.getAttribute('width'), glyph.getAttribute('height')]).toEqual(['20', '20']);
+      expect(glyph.querySelectorAll('.hm-f, .hm-l1, .hm-l2, .hm-l3, .hm-t')).toHaveLength(5);
+      expect(how.textContent).toBe(END_WORDS[lang].how);
+      // the main link has no picture
+      expect(doc.querySelector('a.cc-cta svg')).toBeNull();
+      // the style: keyframes, the movement only for no-preference, and the reduced-motion rule
+      expect(html).toContain('@keyframes hm-f{');
+      expect(html).toContain('@keyframes hm-t{');
+      expect(html).toContain('@media (prefers-reduced-motion:no-preference){');
+      expect(html).toContain('@media (prefers-reduced-motion:reduce){.hm-g,.hm-d{animation:none!important}}');
+    }
+    expect(END_CARD_STYLE).toContain('[dir=rtl] .hm-fl{transform:scaleX(-1)');
+    expect(END_CARD_STYLE).toContain('.hm-d{stroke-dasharray:1;stroke-dashoffset:0}');
+    // the injected style stays small
+    expect(END_CARD_STYLE.length).toBeLessThan(3200);
+  });
+
   it('signs the card with the doctor when the page names one, and says so without when it does not', () => {
     expect(endCardHtml('en', 'Dr. Sara Hassan')).toContain('Dr. Sara Hassan made this case with CaseCapture in minutes.');
     expect(endCardHtml('en', '')).toContain('This case was made with CaseCapture in minutes.');
@@ -209,7 +236,11 @@ describe('what the share page adds to the case frame', () => {
     expect(END_CARD_STYLE).toContain('min-height:44px');
     expect(END_CARD_STYLE).toContain(':focus-visible{outline');
     expect(END_CARD_STYLE).toContain('@media print{.cc-end{display:none!important}}');
-    expect(END_CARD_STYLE).not.toMatch(/gradient|transition|animation/);
+    expect(END_CARD_STYLE).not.toMatch(/gradient|transition/);
+    // the only movement is the small picture in "How it works", and only for people who did not ask for less (the base style is the finished picture)
+    const rest = END_CARD_STYLE.replace(/@media \(prefers-reduced-motion:no-preference\)\{.*?\}\}/, '');
+    expect(rest).not.toContain('animation:hm-');
+    expect(rest).not.toMatch(/animation-name|animation-duration/);
     // logical properties only: nothing pinned to the left or the right
     expect(END_CARD_STYLE).not.toMatch(/(?<![a-z-])(left|right)\s*:|margin-(left|right)|padding-(left|right)|text-align:\s*(left|right)/);
   });

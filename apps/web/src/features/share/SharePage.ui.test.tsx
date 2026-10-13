@@ -152,6 +152,47 @@ describe('the page a share link opens', () => {
     expect(host!.querySelector('svg[aria-label="CaseCapture"]')).not.toBeNull();
   });
 
+  it('"How it works" has the small moving picture, as a picture only: same words, same link, same 44 px button', async () => {
+    await render();
+    const how = host!.querySelector('a[data-share-how]')!;
+    const glyph = how.querySelector('svg.hm-g')!;
+    expect(glyph).not.toBeNull();
+    // hidden from screen readers and from the tab order: the button's name is still just its words
+    expect(glyph.getAttribute('aria-hidden')).toBe('true');
+    expect(glyph.getAttribute('focusable')).toBe('false');
+    expect(how.textContent).toBe('How it works');
+    expect(how.getAttribute('aria-label')).toBeNull();
+    expect(how.getAttribute('href')).toBe('/how-it-works');
+    expect(how.getAttribute('target')).toBe('_blank');
+    // a fixed 20 px box, Lucide weight, the ink of the button
+    expect([glyph.getAttribute('width'), glyph.getAttribute('height'), glyph.getAttribute('stroke-width'), glyph.getAttribute('stroke')]).toEqual(['20', '20', '2', 'currentColor']);
+    // the button keeps its height and its look, and does not glow: the sign-up button is the only one that does
+    expect(how.className).toMatch(/(^|\s)h-11(\s|$)/);
+    expect(how.className).not.toContain('cta-glow');
+    expect(host!.querySelector('a[data-share-cta]')!.className).toContain('cta-glow');
+    expect(host!.querySelectorAll('.cta-glow')).toHaveLength(1);
+    // frame, three lines and the tick are all in the picture
+    expect(glyph.querySelectorAll('.hm-f, .hm-l1, .hm-l2, .hm-l3, .hm-t')).toHaveLength(5);
+  });
+
+  it('the stylesheet moves the picture only with its own keyframes (offset and opacity), only when motion is allowed, and the still is the finished picture', () => {
+    const css = readFileSync(join(__dirname, '../../styles/index.css'), 'utf8');
+    for (const k of ['hm-o', 'hm-f', 'hm-1', 'hm-2', 'hm-3', 'hm-t']) expect(css).toContain(`@keyframes ${k} {`);
+    const frames = css.slice(css.indexOf('@keyframes hm-o'), css.indexOf('.hm-g { flex'));
+    expect(frames).not.toMatch(/transform|width|height|top|left|margin|box-shadow|filter/);
+    // the base style (no animation at all) is the finished picture: everything drawn
+    expect(css).toMatch(/\.hm-d \{ stroke-dasharray: 1; stroke-dashoffset: 0; \}/);
+    // the movement is added only for people who did not ask for less, and "reduce" switches off whatever is left (also against the global 1 ms rule)
+    expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.hm-g \{ animation: hm-o 3\.6s linear infinite; \}/);
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.hm-g, \.hm-d \{ animation: none !important; \}\s*\}/);
+    // Arabic: the frame and lines mirror, the tick only moves
+    expect(css).toContain("[dir='rtl'] .hm-fl { transform: scaleX(-1); transform-origin: 12px 12px; }");
+    expect(css).toContain("[dir='rtl'] .hm-tk { transform: translateX(-11.5px); }");
+    // nothing else pauses or reshapes it on hover or focus
+    expect(css).not.toMatch(/\.hm-[a-z0-9]+[^{]*:(hover|focus)/);
+    expect(css).not.toContain('animation-play-state');
+  });
+
   it('the tab never carries the patient, and goes back to what it was', async () => {
     await render();
     expect(document.title).toBe('Shared case — CaseCapture');
