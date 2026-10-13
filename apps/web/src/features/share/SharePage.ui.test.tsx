@@ -81,7 +81,7 @@ describe('the page a share link opens', () => {
     const sandbox = (f.getAttribute('sandbox') ?? '').split(' ');
     expect(sandbox).toEqual(expect.arrayContaining(['allow-scripts', 'allow-popups', 'allow-popups-to-escape-sandbox']));
     expect(sandbox).not.toContain('allow-same-origin');
-    expect(f.getAttribute('srcdoc')).toBe(injectShareFrame(PAGE)); // the page itself plus the tiny scroll counter and the bar's two helpers, nothing else
+    expect(f.getAttribute('srcdoc')).toBe(injectShareFrame(PAGE, ID)); // the page itself plus the tiny scroll counter and the bar's two helpers, nothing else
     expect(f.getAttribute('title')).toBe('Shared case');
     expect(text()).toContain('A case shared with you via CaseCapture');
     // The key from the address is what opens it, and only the encrypted bytes were downloaded.
@@ -137,7 +137,7 @@ describe('the page a share link opens', () => {
   it('invites to sign up with ?src=share (no invite code) and to log in', async () => {
     await render();
     const cta = host!.querySelector('a[data-share-cta]')!;
-    expect(cta.getAttribute('href')).toBe('/register?src=share');
+    expect(cta.getAttribute('href')).toBe(`/register?src=share&sh=${ID}`); // the link's public id (never its key) travels with the tap, so the dentist who shared it can be thanked
     // the long words on a wide screen, the short ones on a phone: both are in the button, one of them shown
     expect([...cta.querySelectorAll('span')].map((x) => x.textContent)).toEqual(['Try it free', 'Make a case like this, free']);
     expect(cta.className).toContain('cta-glow');
@@ -421,7 +421,7 @@ describe('the bar greets the visitor with the doctor of the shared page', () => 
     await render();
     const srcdoc = frame()!.getAttribute('srcdoc')!;
     expect(srcdoc).toContain('Dr. Sara Hassan made this case with CaseCapture in minutes.');
-    expect(srcdoc).toContain('href="/register?src=share&amp;via=end"');
+    expect(srcdoc).toContain(`href="/register?src=share&amp;sh=${ID}&amp;via=end"`);
   });
 });
 
@@ -481,7 +481,7 @@ describe('a page that was opened stays readable on this device', () => {
     mocks.fetch.mockResolvedValue('gone');
     await render(`/s/${ID}`); // even a return without the key in the address
     expect(view()).toBe('ready');
-    expect(frame()!.getAttribute('srcdoc')).toBe(injectShareFrame(PAGE));
+    expect(frame()!.getAttribute('srcdoc')).toBe(injectShareFrame(PAGE, ID));
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
 

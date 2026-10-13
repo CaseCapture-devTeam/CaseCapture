@@ -268,7 +268,7 @@ describe('the slide-up bar while reading', () => {
     expect(bar.getAttribute('aria-label')).toBe('Try CaseCapture');
     expect(bar.textContent).toContain('Photos and notes in, a case like this out.');
     expect([...nudgeCta()!.querySelectorAll('span')].map((x) => x.textContent)).toEqual(['Try it free', 'Make a case like this, free']);
-    expect(nudgeCta()!.getAttribute('href')).toBe('/register?src=share&via=nudge');
+    expect(nudgeCta()!.getAttribute('href')).toBe(`/register?src=share&sh=${ID}&via=nudge`);
     expect(nudgeCta()!.className).toContain('cta-glow');
     expect(nudgeClose()!.getAttribute('aria-label')).toBe('Close');
     expect(nudgeClose()!.className).toContain('size-11'); // 44 px target

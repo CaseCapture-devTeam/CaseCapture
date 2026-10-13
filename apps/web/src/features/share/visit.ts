@@ -1,4 +1,4 @@
-import { SHARE_VISITOR_RE, SHARE_VISIT_MAX_SECONDS, type ShareBeaconBody, type ShareCta } from '@casecapture/shared';
+import { SHARE_ID_RE, SHARE_VISITOR_RE, SHARE_VISIT_MAX_SECONDS, type ShareBeaconBody, type ShareCta } from '@casecapture/shared';
 import { formatDoctor } from '@/lib/text';
 import { CUE_GENTLE_STYLE, HOW_GLYPH_STYLE, HOW_GLYPH_SVG, HOW_RING_HTML, HOW_RING_STYLE } from './howGlyph';
 
@@ -154,6 +154,8 @@ export const END_WORDS = {
 } as const;
 /** Where the card's two links go. `via=end` tells the sign-up page which place of the invitation was used. */
 export const END_CTA_HREF = '/register?src=share&via=end';
+/** The same address with the shared link's public id (never its key), so the dentist who shared this case can be thanked when the visitor signs up. */
+export const endCtaHref = (shareId?: string): string => (shareId && SHARE_ID_RE.test(shareId) ? `/register?src=share&sh=${shareId}&via=end` : END_CTA_HREF);
 export const END_HOW_HREF = '/how-it-works';
 
 /**
@@ -186,14 +188,14 @@ export const END_CARD_SCRIPT =
   "if(cin&&last&&window.MutationObserver)new MutationObserver(say).observe(last,{attributes:true,attributeFilter:['class']})}catch(e){}})();";
 
 /** The card as markup (style, card, script) for a page in this language and, when the page names one, this doctor (already with its title, e.g. "Dr. Sara"). */
-export function endCardHtml(lang: 'en' | 'ar', doctor: string): string {
+export function endCardHtml(lang: 'en' | 'ar', doctor: string, shareId?: string): string {
   const w = END_WORDS[lang];
   const line = doctor ? w.lineDoctor.replace('{{doctor}}', () => escAttr(doctor)) : w.line;
   return (
     `<style>${END_CARD_STYLE}</style>` +
     `<aside class="cc-end" id="cc-end" lang="${lang}"${lang === 'ar' ? ' dir="rtl"' : ''} aria-label="${escAttr(w.label)}">` +
     `<p class="cc-l1">${line}</p><p class="cc-l2">${escAttr(w.sub)}</p>` +
-    `<div class="cc-b"><a class="cc-cta" href="${END_CTA_HREF.replace('&', '&amp;')}" target="_blank" rel="noopener">${escAttr(w.cta)}</a>` +
+    `<div class="cc-b"><a class="cc-cta" href="${endCtaHref(shareId).replace(/&/g, '&amp;')}" target="_blank" rel="noopener">${escAttr(w.cta)}</a>` +
     `<a class="cc-how" href="${END_HOW_HREF}" target="_blank" rel="noopener">${HOW_RING_HTML}${HOW_GLYPH_SVG}${escAttr(w.how)}</a></div></aside>` +
     `<script>${END_CARD_SCRIPT}</script>`
   );
@@ -204,7 +206,7 @@ export function endCardHtml(lang: 'en' | 'ar', doctor: string): string {
  * page, the closing card. The ONE place where the shared page is changed. A text with no `</body>` (not a page of ours) gets the style and the two probes at its
  * very end and no card.
  */
-export function injectShareFrame(html: string): string {
+export function injectShareFrame(html: string, shareId?: string): string {
   const probed = injectScrollProbe(html);
   const extra = `<style>${SHARE_BAR_STYLE}</style><script>${LIGHTBOX_PROBE}</script>`;
   const tailLen = Math.min(probed.length, 6000);
@@ -212,7 +214,7 @@ export function injectShareFrame(html: string): string {
   if (at < 0) return probed + extra;
   const cut = probed.length - tailLen + at;
   const lang = pageLang(html);
-  const card = endCardHtml(lang, formatDoctor(doctorFromHtml(html), lang));
+  const card = endCardHtml(lang, formatDoctor(doctorFromHtml(html), lang), shareId);
   return probed.slice(0, cut) + card + extra + probed.slice(cut);
 }
 
