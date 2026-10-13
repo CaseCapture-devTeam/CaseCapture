@@ -274,7 +274,7 @@ const en = {
     modeStandard: 'Standard',
     modeFaster: 'Faster',
     modeHint: 'Changes appear on your other device when it next checks. Faster uses a little more data and battery.',
-    standardHint: 'Standard checks when the app opens, then about every half hour, and at once when your other device saves a change.',
+    standardHint: 'Standard checks when the app opens, then about every 5 minutes while it stays open, and at once when your other device saves a change.',
     fasterHint: 'Faster also checks about every minute while the app is open. It pauses on mobile data or Data Saver.',
   },
   oauth: {
@@ -627,7 +627,7 @@ const ar = {
     modeStandard: 'عادي',
     modeFaster: 'أسرع',
     modeHint: 'تظهر التغييرات على جهازك الآخر عندما يفحص جوجل درايف في المرة القادمة. الوضع الأسرع يستهلك بيانات وبطارية أكثر قليلًا.',
-    standardHint: 'الوضع العادي يفحص عند فتح التطبيق، ثم كل نصف ساعة تقريبًا، وفورًا عندما يحفظ جهازك الآخر تغييرًا.',
+    standardHint: 'الوضع العادي يفحص عند فتح التطبيق، ثم كل 5 دقائق تقريبًا ما دام التطبيق مفتوحًا، وفورًا عندما يحفظ جهازك الآخر تغييرًا.',
     fasterHint: 'الوضع الأسرع يفحص أيضًا كل دقيقة تقريبًا ما دام التطبيق مفتوحًا. ويتوقف عند استخدام بيانات الهاتف أو توفير البيانات.',
   },
   oauth: {
