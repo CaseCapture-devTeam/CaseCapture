@@ -66,6 +66,8 @@ async function deviceId(): Promise<string | null> {
 
 /** This device's id once it is known (null before it was read). */
 export const ownDeviceId = (): string | null => ownId;
+/** The same, read from the device's storage (made the first time) when it is not known yet: the instant mirror names its messages with it. */
+export const ensureDeviceId = (): Promise<string | null> => deviceId();
 
 /* ------------------------------ sending ------------------------------ */
 

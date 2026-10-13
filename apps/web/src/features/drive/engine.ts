@@ -10,8 +10,8 @@ import { createRecorder, outcomeOf, type PassReport, type PassWhy } from './pass
 import { readUnsent } from './waiting';
 import { ALIVE_MS, folderLink } from './driveCore';
 import { AuthExpired, Cancelled, Offline, PicturesUnreadable, QuotaExceeded, RateLimited, RootGone, ServerError, TimedOut, type BackupProvider, type RemoteCaseEntry } from './provider';
-import { RESTORE_EVERY_MS, dropHeldFile, heldFileOf, neutralPlaceholder, runRestore, runTargetedRestore, type RestoreDeps, type RestoreLabels, type RestoreOutcome, type TargetItem } from './restore';
-import { caseBackupFile, libraryBackupFile, origSizeOfSignature, photoSignature, sha256Hex } from './serialize';
+import { RESTORE_EVERY_MS, dropHeldFile, heldFileOf, neutralPlaceholder, runMirrorRestore, runRestore, runTargetedRestore, type MirrorResult, type RestoreDeps, type RestoreLabels, type RestoreOutcome, type TargetItem } from './restore';
+import { caseBackupFile, libraryBackupFile, origSizeOfSignature, photoSignature, sha256Hex, type CaseBackupFile } from './serialize';
 import { isPermanent, mapLimit } from './pool';
 import { caseDisplayOf } from './caseNames';
 import { TIDY_CASES_PER_PASS } from './layout';
@@ -88,8 +88,11 @@ export interface RestoreHooks {
    * `'conflict'` = both devices changed it. Asked again at the very moment of writing, so a moment that turned wrong in between holds it back.
    */
   mayReplaceOpen?: (caseId: string, kind: 'newer' | 'conflict') => boolean;
-  /** An open case was just replaced by the newer copy (called right after it was written, before anything else is done): the editor must load it. */
-  onOpenReplaced?: (caseId: string) => void;
+  /**
+   * An open case was just replaced by the newer copy (called right after it was written, before anything else is done): the editor must load it.
+   * `quiet`: it came through the instant mirror, which can bring a copy every second: the editor loads it without the "Updated from your other device" notice.
+   */
+  onOpenReplaced?: (caseId: string, opts?: { quiet?: boolean }) => void;
   /** An open case was removed here because another device deleted it for good or moved it to the trash: the editor must let go of it (without saving) and the dentist is told. */
   onOpenGone?: (caseId: string, why: 'deleted' | 'trashed') => void;
   /** Texts of the versions saved when two devices changed the same case. */
@@ -212,6 +215,12 @@ export interface DriveEngine {
    * Returns false when nothing is kept for that case (then the caller asks for a look as before), true when a pass was started or promised.
    */
   applyHeld(caseId: string): boolean;
+  /**
+   * A case file that came through the instant mirror (the live line; no pictures): judged and merged like a case file read from Drive at that time, by the same restore code
+   * (`runMirrorRestore`), with the same open-case rules (an open case that is not at a calm moment keeps it as the held copy, and the "Update now" bar shows). `needs_drive`:
+   * it lists other pictures than this device has, nothing was written, Drive must bring the case. Resolves `ignored` when the engine is not running.
+   */
+  applyMirror(file: CaseBackupFile, concurrent?: boolean): Promise<{ result: MirrorResult; savedAt: number | null }>;
   /** A request ended (kind, time, status: never an address): goes into the log of the pass that is running. */
   noteRequest(n: RequestNote): void;
   /** The log of the last 20 passes, newest first. */
@@ -720,6 +729,25 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
         console.warn('Restore notice failed', e);
       }
     }
+  }
+
+  /** See `DriveEngine.applyMirror`. */
+  async function applyMirror(file: CaseBackupFile, concurrent = false): Promise<{ result: MirrorResult; savedAt: number | null }> {
+    const hooks = deps.restore;
+    if (!hooks || stopped || !started) return { result: 'ignored', savedAt: null };
+    const base = restoreDeps();
+    const quietDeps: RestoreDeps = { ...base, ...(hooks.onOpenReplaced ? { onReplacedOpen: (id: string) => hooks.onOpenReplaced?.(id, { quiet: true }) } : {}) };
+    const { result, out } = await runMirrorRestore(quietDeps, file, concurrent);
+    const caseId = file.case.id;
+    if (result === 'applied' || result === 'held') {
+      // The case is decided now; if it waits for the editor, the bar inside the open case says so (like for a copy found in Drive).
+      held.delete(caseId);
+      heldConflict.delete(caseId);
+      for (const id of out.held) held.add(id);
+      for (const id of out.heldConflict) heldConflict.add(id);
+      emit({ restoreHeld: held.size, restoreHeldIds: [...held], restoreHeldConflict: [...heldConflict] });
+    }
+    return { result, savedAt: out.newestArrival };
   }
 
   async function restoreStep(startedAsManual: boolean): Promise<void> {
@@ -1437,6 +1465,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     lookOnForeground,
     lookNow,
     applyHeld,
+    applyMirror,
     noteRequest: (n) => rec.note(n),
     reports: () => rec.list(),
     schedule,

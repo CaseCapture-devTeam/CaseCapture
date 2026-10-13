@@ -13,6 +13,7 @@ import { DRIVE_EXPORT_FORMATS, normalizeDriveFormats } from '@/features/drive/ex
 import { keepChartDecisions } from '@/features/team/charts/layer';
 import { noteChipChanges } from '@/features/cases/chipLog';
 import { postAccount } from './crossTab';
+import { editorSaved } from '@/features/live/afterSave';
 import { emitPrefChange } from '@/features/prefs/changes';
 
 /* ---------------- App settings (profile, branding, defaults) ---------------- */
@@ -423,6 +424,8 @@ export const useEditor = create<EditorState>((set, get) => {
       try {
         await saveCase(c);
         set({ save: 'saved', savedAt: Date.now() });
+        // The dentist's own edit is on this device: the instant mirror may now carry it to the other devices (a copy that only arrived here never gets this far).
+        editorSaved(c.id);
       } catch (e) {
         console.error(e);
         set({ save: 'error' });

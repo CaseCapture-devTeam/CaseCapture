@@ -10,6 +10,7 @@ import { driveAuth, type ConnectIntent } from './auth';
 import { clearDriveHint, reportDriveHint, reportDriveHintOnce } from './account';
 import { recordMirror } from './offer';
 import { resetBeat, setDriveLook, tellDriveChanged } from './beat';
+import { setMirrorApplier } from '@/features/live/mirror';
 import { isRightMoment, readMoment, watchActivity } from './moment';
 import { KV, createKvIdCache, prepareAccount } from './bookkeeping';
 import { driveAvailableNow } from './available';
@@ -167,13 +168,14 @@ function mayReplaceOpen(caseId: string, kind: 'newer' | 'conflict'): boolean {
 }
 
 /** The newer copy was just written for the open case: load it into the editor and say so. */
-function onOpenReplaced(caseId: string): void {
-  replacedOpenSinceDone++;
+function onOpenReplaced(caseId: string, opts?: { quiet?: boolean }): void {
+  // (A copy that came through the instant mirror is loaded without a notice each time: the screen changing is the notice.)
+  if (!opts?.quiet) replacedOpenSinceDone++;
   void useEditor
     .getState()
     .reloadFromDb(caseId)
     .then((loaded) => {
-      if (loaded) toast(i18n.t('drive.restore.updatedFromOther'), { tone: 'ok' });
+      if (loaded && !opts?.quiet) toast(i18n.t('drive.restore.updatedFromOther'), { tone: 'ok' });
     })
     .catch((e: unknown) => console.warn('The open case could not be reloaded', e));
 }
@@ -295,6 +297,7 @@ function stopEngine(r: Running) {
   setFullPhotoSource(null);
   setExportSource(null);
   setDriveLook(null);
+  setMirrorApplier(null);
   r.engine?.stop();
   r.abort?.abort();
   r.stopLockWatch();
@@ -397,6 +400,8 @@ function startEngine(r: Running) {
   const engine = r.engine;
   // The pulse (another device sent something) asks for a quiet look through this.
   setDriveLook((opts) => engine.lookNow(opts));
+  // The instant mirror (the live line) hands a case copy to the same restore code through this; the sending side needs it as well (it mirrors only while Drive is the store).
+  setMirrorApplier((file, concurrent) => engine.applyMirror(file, concurrent));
   r.engine.start();
   if (pendingConfirmedRestore) {
     pendingConfirmedRestore = false;
