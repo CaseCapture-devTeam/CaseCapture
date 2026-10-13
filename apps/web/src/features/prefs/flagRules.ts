@@ -117,6 +117,7 @@ export const FLAG_RULES: { [K in PrefKey]?: FlagRule<K> } = {
   driveProtectDismissedAt: { merge: maxNumber, same: sameValue },
   giftsSeen: { merge: mergeGifts, same: sameGifts },
   medalSeen: { merge: maxNumber, same: sameValue },
+  shareMedalSeen: { merge: maxNumber, same: sameValue },
   levelSeen: { merge: higherLevel, same: sameValue },
   inviteNudgeDay: { merge: laterText, same: sameValue },
   exportInviteHiddenUntil: { merge: maxNumber, same: sameValue },
@@ -143,6 +144,7 @@ export const FLAG_PREF_KEYS = [
   'driveProtectDismissedAt',
   'giftsSeen',
   'medalSeen',
+  'shareMedalSeen',
   'levelSeen',
   'almostSeen',
   'inviteNudgeDay',
@@ -167,6 +169,7 @@ export const FLAG_KV_KEY: Readonly<Record<Exclude<FlagPrefKey, 'teamSeen'>, stri
   driveProtectDismissedAt: 'drive.protectDismissedAt',
   giftsSeen: 'hero.giftsSeen',
   medalSeen: 'hero.medalSeen',
+  shareMedalSeen: 'hero.shareMedalSeen',
   levelSeen: 'hero.levelSeen',
   almostSeen: 'hero.almostSeen',
   inviteNudgeDay: 'hero.inviteNudge',
@@ -198,6 +201,7 @@ export function flagFromStored<K extends FlagPrefKey>(key: K, raw: unknown): Pre
     case 'seenStoryVersion':
     case 'seenTeamScenes':
     case 'medalSeen':
+    case 'shareMedalSeen':
     case 'pushCardDismissedAt':
     case 'driveProtectDismissedAt':
     case 'exportInviteHiddenUntil':

@@ -20,6 +20,7 @@ import { SHOW_SMART_LINE } from './smartLine';
 import { useCasesHero } from './useCasesHero';
 import { useRewards } from './useRewards';
 import { useLevelUp } from './LevelUpMoment';
+import { ShareMedalMoment } from './ShareMedal';
 import { useLatchedMedal } from './useSmartLine';
 import { isLowBalance, type HeroModel, type Notice as ModelNotice } from './heroModel';
 import type { HeroWork } from './heroWork';
@@ -299,6 +300,7 @@ export function CasesHero({
                   shineMedal={shineMedal}
                   levelUp={levelUp}
                   onGotIt={gotIt}
+                  moment={<ShareMedalMoment shares={model.shares} className="mb-3" />}
                   className={left}
                   style={place(linerRow)}
                 />
@@ -393,6 +395,8 @@ export function CasesHero({
           <>
             {smartLineRow}
             {noticeList}
+            {/* The sharer medal moment sits above the folded card, so it is seen even when the card is closed. */}
+            <ShareMedalMoment shares={model.shares} />
             {rewards && <RewardsBox compact model={model} gifts={gifts} glow={celebrations} shineMedal={shineMedal} levelUp={levelUp} onGotIt={gotIt} />}
           </>
         )}

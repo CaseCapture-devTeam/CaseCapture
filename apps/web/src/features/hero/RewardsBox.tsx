@@ -1,4 +1,4 @@
-import { useId, type CSSProperties } from 'react';
+import { useId, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, Flame, Gift, Trophy } from 'lucide-react';
 import { cx } from '@/ui/primitives';
@@ -26,6 +26,8 @@ interface RewardsProps {
   onGotIt: () => void;
   /** The level-up moment, while there is one. */
   levelUp?: LevelUp | null;
+  /** The sharer medal moment (wide form only: the phone form shows it above the folded card). */
+  moment?: ReactNode;
   /** Where the wide form sits in the box's grid (the box places it on a row so the action column can line up with it). */
   className?: string;
   style?: CSSProperties;
@@ -43,7 +45,7 @@ export function RewardsBox({ compact = false, ...props }: RewardsProps & { compa
 }
 
 /** The wide form: the loyalty card fills the left column (and, when the column is taller than its content, keeps the content centred). */
-function FullRewards({ model, gifts, glow, shineMedal, onGotIt, levelUp = null, className, style }: RewardsProps) {
+function FullRewards({ model, gifts, glow, shineMedal, onGotIt, levelUp = null, moment, className, style }: RewardsProps) {
   const { t } = useTranslation();
   const glowing = (gifts.total > 0 || !!levelUp) && glow;
   return (
@@ -55,6 +57,7 @@ function FullRewards({ model, gifts, glow, shineMedal, onGotIt, levelUp = null, 
       {...(style ? { style } : {})}
     >
       {glowing && <span className="hero-glow-shine" aria-hidden />}
+      {moment}
       <Highlight gifts={gifts} levelUp={levelUp} onGotIt={onGotIt} />
       <div className="my-auto">
         <NextRewardCard model={model} shineMedal={shineMedal} glow={glow} />

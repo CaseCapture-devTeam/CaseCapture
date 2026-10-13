@@ -305,8 +305,8 @@ body {
   How a cue uses it: its rules write their duration as `var(--cue-d)` (the normal duration, declared on the element that owns the animation, inherited by its
   children and its ::before / ::after), and the element, or the element that owns the animated children, carries the class. The class sets only the duration
   (an !important class rule beats the `*` rule above by specificity), so the cue itself must already be gentle in form: opacity, a thin stroke being drawn or a slow
-  ring (a rotation inside a clipped box). It is for tiny, non-essential cues the owner asked for, today exactly three: the shared page's "How it works" picture
-  and its golden ring, and the sign-up button's glow (.cta-glow). It is NOT for anything that moves layout, slides, zooms or shakes, nor for anything larger than
+  ring (a rotation inside a clipped box). It is for tiny, non-essential cues the owner asked for, today exactly four: the shared page's "How it works" picture
+  and its golden ring, the sign-up button's glow (.cta-glow) and the soft glint behind the medal when a sharer medal is earned (.share-medal-glint). It is NOT for anything that moves layout, slides, zooms or shakes, nor for anything larger than
   a button: those stay calm (still) under "less motion", like every other animation in the app.
 */
 @media (prefers-reduced-motion: reduce) {
@@ -532,6 +532,30 @@ body {
     transform: scale(1);
     opacity: 1;
   }
+}
+/* The sharer medal moment: a soft light that swells and fades behind the small medal (opacity only, nothing moves). It wears `cue-gentle`, so under "less motion" it keeps breathing, 1.6 times slower. */
+@keyframes share-medal-glint {
+  0%,
+  100% {
+    opacity: 0.1;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+.share-medal-glint {
+  --cue-d: 2.6s;
+  isolation: isolate;
+}
+.share-medal-glint::before {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  z-index: -1;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgb(255 255 255 / 0.85) 0%, rgb(255 255 255 / 0) 70%);
+  animation: share-medal-glint var(--cue-d) ease-in-out infinite;
+  pointer-events: none;
 }
 .hero-medal-new {
   position: relative;

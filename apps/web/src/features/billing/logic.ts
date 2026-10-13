@@ -453,6 +453,8 @@ export type NoticeView =
   | { kind: 'referral_reward'; role: 'inviter' | 'invitee'; credits: number; amount: number; trigger: ReferralTrigger }
   | { kind: 'team_promoted'; role: StaffRole | null }
   | { kind: 'stage_specialist'; fromName: string; stageTitle: string }
+  /** A colleague joined from a case this dentist shared. Carries nothing: no name, no case. */
+  | { kind: 'share_signup' }
   /**
    * A team case notice (joined / activity / removed / invited / turn / mention / suggested): one view, worded and linked by `type`. Only an id, a name and an entry kind (one of six words)
    * ever travel: never a patient or a case title. `teamCaseId` is '' when it is missing or malformed; `entry` is the kind of a `shared_activity` notice (null
@@ -496,6 +498,8 @@ export function describeNotification(n: Pick<NotificationDto, 'type' | 'data'>, 
     case 'stage_specialist':
       // A colleague named you specialist for a stage: only their name and the stage's title travel (never a patient or a case). Capped again here, whatever arrives.
       return { kind: 'stage_specialist', fromName: (str(d.fromName) ?? '').slice(0, 120), stageTitle: (str(d.stageTitle) ?? '').slice(0, 80) };
+    case 'share_signup':
+      return { kind: 'share_signup' };
     case 'shared_joined':
     case 'shared_activity':
     case 'shared_removed':
@@ -539,6 +543,7 @@ export function noticeTarget(view: NoticeView): string {
   if (view.kind === 'submitted') return '/admin/requests';
   if (view.kind === 'team_promoted') return '/admin';
   if (view.kind === 'stage_specialist') return '/cases';
+  if (view.kind === 'share_signup') return '/';
   if (view.kind === 'shared') return sharedNoticeLink(view);
   return '/subscription';
 }

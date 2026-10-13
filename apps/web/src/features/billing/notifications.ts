@@ -122,6 +122,8 @@ export function notificationText(
       const stage = v.stageTitle || t('journey.specialist.stageFallback');
       return { title: v.fromName ? t('notice.stageSpecialist', { name: plainName(v.fromName), stage }) : t('notice.stageSpecialistAnon', { stage }), body: '' };
     }
+    case 'share_signup':
+      return { title: t('notice.shareSignup'), body: '' };
     case 'shared':
       return { title: sharedNoticeText(v, lang), body: '' };
     case 'expiring':
