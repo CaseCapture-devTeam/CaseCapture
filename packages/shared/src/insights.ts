@@ -89,8 +89,11 @@ export const shareFunnelSchema = z.object({
   medianSeconds: count,
   /** Furthest scroll reached per visit: under 25 %, 25-49 %, 50-74 %, 75 % or more. The four add up to `visits`. */
   scrollBuckets: z.object({ under25: count, under50: count, under75: count, over75: count }),
-  /** Visits that tapped "Create your free account" / "Log in" on the shared page. */
+  /** Visits that tapped the sign-up button (in ANY of its three places) / "Log in" on the shared page. */
   ctaSignup: count,
+  /** ...of the sign-up taps, the ones on the card at the end of the case, and on the bar that slides up while reading (the rest are the top button). */
+  ctaSignupEnd: count,
+  ctaSignupNudge: count,
   ctaLogin: count,
   /** Visits whose browser went on to create an account. */
   signedUp: count,

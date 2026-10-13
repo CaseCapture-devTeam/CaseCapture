@@ -46,6 +46,8 @@ export function ShareLane({ data, lang, rangeText }: RangeSec) {
   else if (timeText) bullets.push(t('console.insights.lane.plain.timeOnly', { time: timeText }));
   else if (readText) bullets.push(t('console.insights.lane.plain.readOnly', { percent: readText }));
   if (oneIn !== null) bullets.push(t('console.insights.lane.plain.oneIn', { n: n(oneIn) }));
+  // where the sign-up taps came from (the tile above is the sum of all three places; the rest are the top button)
+  if (f.ctaSignupEnd >= 1 || f.ctaSignupNudge >= 1) bullets.push(t('console.insights.lane.plain.signupPlaces', { end: n(f.ctaSignupEnd), nudge: n(f.ctaSignupNudge) }));
   if (f.ctaLogin >= 1) bullets.push(t('console.insights.lane.plain.login', { n: n(f.ctaLogin) }));
 
   const b = f.scrollBuckets;

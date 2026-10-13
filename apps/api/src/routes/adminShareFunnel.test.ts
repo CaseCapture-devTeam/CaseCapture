@@ -14,6 +14,8 @@ const EMPTY_FUNNEL = {
   medianSeconds: 0,
   scrollBuckets: { under25: 0, under50: 0, under75: 0, over75: 0 },
   ctaSignup: 0,
+  ctaSignupEnd: 0,
+  ctaSignupNudge: 0,
   ctaLogin: 0,
   signedUp: 0,
   firstCase: 0,
@@ -70,6 +72,8 @@ describe('Insights: the share-link funnel of outsiders', () => {
       medianSeconds: 40,
       scrollBuckets: { under25: 1, under50: 0, under75: 1, over75: 1 },
       ctaSignup: 1,
+      ctaSignupEnd: 0,
+      ctaSignupNudge: 0,
       ctaLogin: 1,
       signedUp: 1,
       firstCase: 1,
@@ -81,7 +85,7 @@ describe('Insights: the share-link funnel of outsiders', () => {
     ctx.close();
   });
 
-  it('"Tapped Create your free account" counts all three places: the top bar, the card at the end of the case and the slide-up bar (stored as signup until a migration widens the column)', async () => {
+  it('the sign-up tile counts all three places: the top bar, the card at the end of the case and the slide-up bar and says how many came from the last two', async () => {
     const { ctx, insights } = await world();
     const dentist = await makeUser(ctx);
     const l1 = await makeShare(ctx, dentist);
@@ -91,7 +95,21 @@ describe('Insights: the share-link funnel of outsiders', () => {
     await visit(ctx, l1, newVisitor(), { seconds: 20, scroll: 10, cta: 'login' });
     await visit(ctx, l1, newVisitor(), { seconds: 5, scroll: 5 });
     const { shareFunnel } = await insights(30);
-    expect(shareFunnel).toMatchObject({ visits: 5, ctaSignup: 3, ctaLogin: 1 });
+    expect(shareFunnel).toMatchObject({ visits: 5, ctaSignup: 3, ctaSignupEnd: 1, ctaSignupNudge: 1, ctaLogin: 1 });
+    expect(adminInsightsResponseSchema.safeParse({ ...(await insights(30)), fromCache: false }).success).toBe(true);
+    ctx.close();
+  });
+
+  it('splits the sign-up taps by place in each period on its own: rows from before the migration (plain signup) stay in the total and in the top-button share', async () => {
+    const { ctx, insights } = await world();
+    const now = ctx.now();
+    // current 30 days: 2 plain signup (the top bar, or old rows), 3 end card, 1 slide-up bar, 1 login
+    for (const cta of ['signup', 'signup', 'signup_end', 'signup_end', 'signup_end', 'signup_nudge', 'login'] as const) await insertVisit(ctx, { openedAt: now - 2 * DAY, cta });
+    // previous 30 days: 1 slide-up bar only
+    await insertVisit(ctx, { openedAt: now - 40 * DAY, cta: 'signup_nudge' });
+    const thirty = (await insights(30)).shareFunnel;
+    expect(thirty).toMatchObject({ visits: 7, ctaSignup: 6, ctaSignupEnd: 3, ctaSignupNudge: 1, ctaLogin: 1 });
+    expect(thirty.prev).toMatchObject({ visits: 1, ctaSignup: 1, ctaSignupEnd: 0, ctaSignupNudge: 1, ctaLogin: 0 });
     ctx.close();
   });
 

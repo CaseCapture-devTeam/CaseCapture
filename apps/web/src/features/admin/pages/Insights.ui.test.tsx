@@ -503,7 +503,7 @@ describe('Insights page: shared case links', () => {
     expect(lane('uniqueVisitors')).toContain('People who looked');
     expect(lane('uniqueVisitors')).toContain('54');
     expect(lane('uniqueVisitors')).not.toContain('of the step before'); // 54 visitors on 17 links is not 318 %
-    expect(lane('ctaSignup')).toContain('Tapped “Create your free account”');
+    expect(lane('ctaSignup')).toContain('Tapped the sign-up button');
     expect(lane('ctaSignup')).toContain('16.7% of the step before');
     expect(lane('signedUp')).toContain('66.7% of the step before');
     expect(lane('signedUp')).toContain('+500%');
@@ -521,9 +521,27 @@ describe('Insights page: shared case links', () => {
     expect(text).toContain('Visitors are counted anonymously');
   });
 
+  it('says where the sign-up taps came from (end of the case, reading bar, the rest from the top button) while the tile keeps the total', async () => {
+    insights.mockResolvedValue(makeInsights());
+    await show();
+    const text = section('Before the journey: shared case links').textContent!;
+    expect(text).toContain('Sign-up taps: 4 at the end of the case, 2 from the reading bar, the rest from the top button.');
+    expect(host!.querySelector('[data-lane="ctaSignup"]')!.textContent).toContain('9'); // all three places together
+  });
+
+  it('shows that sentence when only one of the two places has taps, and hides it when both are zero', async () => {
+    const base = makeInsights();
+    await remount(makeInsights({ shareFunnel: { ...base.shareFunnel, ctaSignupEnd: 0, ctaSignupNudge: 3 } }));
+    expect(section('Before the journey: shared case links').textContent!).toContain('0 at the end of the case, 3 from the reading bar');
+    await remount(makeInsights({ shareFunnel: { ...base.shareFunnel, ctaSignupEnd: 0, ctaSignupNudge: 0 } }));
+    const text = section('Before the journey: shared case links').textContent!;
+    expect(text).not.toContain('at the end of the case');
+    expect(text).toContain('In plain words'); // the other sentences stay
+  });
+
   it('leaves out the sentences it cannot work out', async () => {
     const base = makeInsights();
-    insights.mockResolvedValue(makeInsights({ shareFunnel: { ...base.shareFunnel, linksOpened: 0, medianSeconds: 0, signedUp: 0, ctaLogin: 0, scrollBuckets: { under25: 0, under50: 0, under75: 0, over75: 0 }, visits: 0 } }));
+    insights.mockResolvedValue(makeInsights({ shareFunnel: { ...base.shareFunnel, linksOpened: 0, medianSeconds: 0, signedUp: 0, ctaLogin: 0, ctaSignupEnd: 0, ctaSignupNudge: 0, scrollBuckets: { under25: 0, under50: 0, under75: 0, over75: 0 }, visits: 0 } }));
     await show();
     const text = section('Before the journey: shared case links').textContent!;
     expect(text).not.toContain('looked at by about');
@@ -964,6 +982,7 @@ describe('Insights page: Arabic', () => {
     expect(lane).toContain('أشخاص شاهدوها');
     expect(lane).toContain('بكلمات بسيطة');
     expect(lane).toContain('٣٫٢');
+    expect(lane).toContain('الضغطات على زر إنشاء الحساب: ٤ في نهاية الحالة، و٢ من شريط القراءة، والباقي من الزر العلوي.');
     expect(fold('back').querySelector('button')!.textContent).toContain('ما زالوا يستخدمونه بعد 4 أسابيع');
     const body = await openFold('back');
     expect(body.textContent).toContain('أسبوع واحد');

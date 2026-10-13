@@ -16,7 +16,7 @@ export const INSIGHTS_CACHE_SECONDS = 600;
 /** "Send me this now": at most this many per staff member in a window (each one sends a real e-mail and reads the numbers). */
 export const DIGEST_SEND_LIMIT = { windowMs: 10 * 60 * 1000, max: 5 } as const;
 /** Bump when the shape of the answer changes, so an old cached copy is never served to a newer page. */
-const CACHE_VERSION = 'v2';
+const CACHE_VERSION = 'v3';
 
 /**
  * Owner Console "Insights": one heavy read (a dozen aggregates over accounts, payments and anonymous usage events),

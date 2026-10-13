@@ -377,8 +377,8 @@ describe('GET /v1/admin/insights', () => {
 
   describe('cache', () => {
     it('serves the same answer for 10 minutes, then computes again; ranges are cached separately', async () => {
-      await ctx.cache.delete('insights:v2:30');
-      await ctx.cache.delete('insights:v2:90');
+      await ctx.cache.delete('insights:v3:30');
+      await ctx.cache.delete('insights:v3:90');
       const first = await read('/v1/admin/insights?range=30');
       expect(first.fromCache).toBe(false);
 
@@ -401,7 +401,7 @@ describe('GET /v1/admin/insights', () => {
 
     it('?refresh=1 skips the cache and replaces what is stored', async () => {
       ctx.setNow(NOW);
-      await ctx.cache.delete('insights:v2:30');
+      await ctx.cache.delete('insights:v3:30');
       const before = await read('/v1/admin/insights?range=30');
       expect(before.totals.dentists).toBe(20);
 
@@ -421,10 +421,10 @@ describe('GET /v1/admin/insights', () => {
     });
 
     it('a damaged cached copy is simply recomputed', async () => {
-      await ctx.cache.put('insights:v2:30', '{not json', 600);
+      await ctx.cache.put('insights:v3:30', '{not json', 600);
       const res = await read('/v1/admin/insights?range=30');
       expect(res.fromCache).toBe(false);
-      await ctx.cache.put('insights:v2:30', JSON.stringify({ range: 30 }), 600);
+      await ctx.cache.put('insights:v3:30', JSON.stringify({ range: 30 }), 600);
       expect((await read('/v1/admin/insights?range=30')).fromCache).toBe(false);
     });
   });
