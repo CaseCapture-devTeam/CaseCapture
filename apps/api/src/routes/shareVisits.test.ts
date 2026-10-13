@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_ENGAGEMENT_SETTINGS, storedCta } from '@casecapture/shared';
+import { DEFAULT_ENGAGEMENT_SETTINGS, SHARE_CTAS } from '@casecapture/shared';
 import { ADMIN_EMAIL, createTestContext, type TestContext } from '../test/helpers.js';
 import { BOTH_SIDES_PAID, api, json, makeUser } from '../test/adminHelpers.js';
 import { makeShare, newVisitor, postBeacon, postVisit, visitRows } from '../test/shareVisitHelpers.js';
@@ -136,7 +136,7 @@ describe('POST /v1/public/share/:id/beacon', () => {
     ctx.close();
   });
 
-  it('remembers the button tapped: absent keeps it, a new one replaces it (coalesce)', async () => {
+  it('remembers the LAST button tapped: absent keeps it, a later tap (another place, or Log in) replaces it (coalesce(new, cta))', async () => {
     const { ctx, shareId, visitor } = await visited();
     await postBeacon(ctx, shareId, { visitor, seconds: 1, scroll: 1 });
     expect((await only(ctx)).cta).toBeNull();
@@ -146,20 +146,32 @@ describe('POST /v1/public/share/:id/beacon', () => {
     expect((await only(ctx)).cta).toBe('signup');
     await postBeacon(ctx, shareId, { visitor, seconds: 4, scroll: 4, cta: 'login' });
     expect((await only(ctx)).cta).toBe('login');
+    await postBeacon(ctx, shareId, { visitor, seconds: 5, scroll: 5, cta: 'signup_end' });
+    expect(await only(ctx)).toMatchObject({ cta: 'signup_end', seconds: 5, scroll_pct: 5 });
+    await postBeacon(ctx, shareId, { visitor, seconds: 6, scroll: 6, cta: 'signup_nudge' });
+    expect((await only(ctx)).cta).toBe('signup_nudge');
+    await postBeacon(ctx, shareId, { visitor, seconds: 7, scroll: 7 });
+    expect((await only(ctx)).cta).toBe('signup_nudge'); // a beacon without a button changes nothing
     ctx.close();
   });
 
-  it('the end card and the slide-up bar are accepted and stored as signup (the column allows only signup | login until a migration widens it)', async () => {
+  it('every place is stored as it is: signup (top bar), signup_end (end card), signup_nudge (slide-up bar) and login', async () => {
+    expect([...SHARE_CTAS]).toEqual(['signup', 'login', 'signup_end', 'signup_nudge']);
+    for (const cta of SHARE_CTAS) {
+      const { ctx, shareId, visitor } = await visited();
+      expect((await postBeacon(ctx, shareId, { visitor, seconds: 1, scroll: 1, cta })).status, cta).toBe(204);
+      expect((await only(ctx)).cta, cta).toBe(cta);
+      ctx.close();
+    }
+  });
+
+  it('an unknown button name is refused with 422 and the stored button is left alone', async () => {
     const { ctx, shareId, visitor } = await visited();
-    expect((await postBeacon(ctx, shareId, { visitor, seconds: 1, scroll: 1, cta: 'signup_end' })).status).toBe(204);
-    expect((await only(ctx)).cta).toBe('signup');
-    await postBeacon(ctx, shareId, { visitor, seconds: 2, scroll: 2, cta: 'login' });
-    expect((await only(ctx)).cta).toBe('login');
-    expect((await postBeacon(ctx, shareId, { visitor, seconds: 3, scroll: 3, cta: 'signup_nudge' })).status).toBe(204);
-    expect((await only(ctx)).cta).toBe('signup');
-    expect(storedCta('signup_end')).toBe('signup');
-    expect(storedCta('signup_nudge')).toBe('signup');
-    expect(storedCta('login')).toBe('login');
+    await postBeacon(ctx, shareId, { visitor, seconds: 1, scroll: 1, cta: 'signup_nudge' });
+    for (const cta of ['signup_top', 'Signup_End', '', 'x'.repeat(40)]) {
+      expect((await postBeacon(ctx, shareId, { visitor, seconds: 9, scroll: 9, cta })).status, cta).toBe(422);
+    }
+    expect(await only(ctx)).toMatchObject({ cta: 'signup_nudge', seconds: 1, scroll_pct: 1 });
     ctx.close();
   });
 

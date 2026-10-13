@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  SHARE_BEACON_CTAS,
+  SHARE_CTAS,
+  SHARE_SIGNUP_CTAS,
   SHARE_VISITOR_RE,
   SHARE_VISIT_MAX_SECONDS,
   SHARE_VISIT_RETENTION_DAYS,
@@ -77,5 +80,13 @@ describe('the anonymous visit schemas', () => {
       expect(shareBeaconBodySchema.safeParse({ visitor, seconds: 5, scroll: 5, ...bad }).success, JSON.stringify(bad)).toBe(false);
     }
     expect(shareBeaconBodySchema.safeParse({ seconds: 5, scroll: 5 }).success).toBe(false);
+  });
+});
+
+describe('the buttons a visitor can tap (stored as they are, the same list as the beacon)', () => {
+  it('names the four places, the beacon accepts exactly the stored ones, and the sign-up places are the three that are not login', () => {
+    expect([...SHARE_CTAS]).toEqual(['signup', 'login', 'signup_end', 'signup_nudge']);
+    expect([...SHARE_BEACON_CTAS]).toEqual([...SHARE_CTAS]);
+    expect([...SHARE_SIGNUP_CTAS]).toEqual(SHARE_CTAS.filter((c) => c !== 'login'));
   });
 });

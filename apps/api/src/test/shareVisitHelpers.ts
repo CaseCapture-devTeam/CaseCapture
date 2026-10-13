@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
+import type { ShareCta } from '@casecapture/shared';
 import { files, paymentRequests, plans } from '../db/schema.js';
 import type { TestContext } from './helpers.js';
 import type { TestUser } from './adminHelpers.js';
@@ -50,7 +51,7 @@ export const visitRows = (ctx: TestContext) => ctx.db.all<Record<string, unknown
 /** Put a visit row straight into the table (for ranges and ages the endpoints cannot produce). */
 export async function insertVisit(
   ctx: TestContext,
-  v: { shareId?: string; visitor?: string; ownerUserId?: string | null; openedAt: number; seconds?: number; scroll?: number; cta?: 'signup' | 'login' | null; signupUserId?: string | null },
+  v: { shareId?: string; visitor?: string; ownerUserId?: string | null; openedAt: number; seconds?: number; scroll?: number; cta?: ShareCta | null; signupUserId?: string | null },
 ): Promise<string> {
   const visitor = v.visitor ?? newVisitor();
   await ctx.db.run(sql`insert into share_visits (id, share_id, visitor, owner_user_id, opened_at, last_seen_at, seconds, scroll_pct, cta, signup_user_id)

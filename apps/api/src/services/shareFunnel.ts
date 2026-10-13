@@ -6,7 +6,8 @@ import { hasCreatedCaseSql, hasExportedSql } from './insightOpportunities.js';
 /**
  * The share-link funnel, as SQL. Visits come from `share_visits` (one row per link and browser, see services/shareVisits.ts). A visit is counted
  * in the period its page was OPENED (`opened_at`); it counts as "signed up / first case / paid" when the account created from that browser did it,
- * at any later time. "Dentists" are role 'user' for the link counts. Nothing here reads or returns anything about a person.
+ * at any later time. `cta_signup` is ALL sign-up taps (the top bar `signup`, the end card `signup_end` and the slide-up bar `signup_nudge`), so the tile and its history
+ * do not change; the other two columns say how many of those came from the end card and the slide-up bar (the rest are the top button). "Dentists" are role 'user' for the link counts. Nothing here reads or returns anything about a person.
  */
 
 /**
@@ -24,7 +25,9 @@ export function shareFunnelSql(lo: number, hi: number): SQL {
       coalesce(sum(case when v.scroll_pct >= 25 and v.scroll_pct < 50 then 1 else 0 end), 0) as under50,
       coalesce(sum(case when v.scroll_pct >= 50 and v.scroll_pct < 75 then 1 else 0 end), 0) as under75,
       coalesce(sum(case when v.scroll_pct >= 75 then 1 else 0 end), 0) as over75,
-      coalesce(sum(case when v.cta = 'signup' then 1 else 0 end), 0) as cta_signup,
+      coalesce(sum(case when v.cta in ('signup', 'signup_end', 'signup_nudge') then 1 else 0 end), 0) as cta_signup,
+      coalesce(sum(case when v.cta = 'signup_end' then 1 else 0 end), 0) as cta_signup_end,
+      coalesce(sum(case when v.cta = 'signup_nudge' then 1 else 0 end), 0) as cta_signup_nudge,
       coalesce(sum(case when v.cta = 'login' then 1 else 0 end), 0) as cta_login,
       coalesce(sum(case when v.signup_user_id is not null then 1 else 0 end), 0) as signed_up,
       coalesce(sum(case when v.signup_user_id is not null and (${hasCreatedCaseSql('su')} or ${hasExportedSql('su')}) then 1 else 0 end), 0) as first_case,
@@ -51,6 +54,8 @@ export function toShareFunnel(row: Record<string, unknown> | undefined): ShareFu
     medianSeconds: Math.round(num(r.median_seconds)),
     scrollBuckets: { under25: num(r.under25), under50: num(r.under50), under75: num(r.under75), over75: num(r.over75) },
     ctaSignup: num(r.cta_signup),
+    ctaSignupEnd: num(r.cta_signup_end),
+    ctaSignupNudge: num(r.cta_signup_nudge),
     ctaLogin: num(r.cta_login),
     signedUp: num(r.signed_up),
     firstCase: num(r.first_case),
