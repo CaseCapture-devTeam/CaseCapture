@@ -5,7 +5,7 @@ import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import { KV } from './bookkeeping';
 import { bindHealth, emitHealth } from '@/features/photos/health/signal';
-import { AFTER_ACTIVITY_MS, PICTURES_RETRY_MS, createDriveEngine, type DriveEngine, type EngineDeps, type EngineStatus } from './engine';
+import { AFTER_ACTIVITY_MS, PICTURES_RETRY_MS, SEND_AFTER_PASS_MS, SEND_QUIET_MS, createDriveEngine, type DriveEngine, type EngineDeps, type EngineStatus } from './engine';
 import { AuthExpired, Cancelled, Offline, PicturesUnreadable, QuotaExceeded, RateLimited, ServerError, type BackupProvider, type CaseDisplay, type PhotoDisplay, type PhotoPart, type TidyDeps, type TidyResult } from './provider';
 import { caseBackupFile, type CaseBackupFile } from './serialize';
 
@@ -374,7 +374,8 @@ describe('an edit during the upload', () => {
     expect(last().pending).toBe(1);
     // The first copy is in Drive, the newer one is still waiting.
     expect(provider.cases.get('c1')!.updatedAt).toBe(5000);
-    expect(timers.some((t) => t.ms === AFTER_ACTIVITY_MS)).toBe(true);
+    // The edit was made while the pass ran: the next pass follows right when it ends.
+    expect(timers.some((t) => t.ms === SEND_AFTER_PASS_MS)).toBe(true);
 
     await engine.runPass();
     expect((await db.cases.get('c1'))!.driveSyncedAt).toBe(7000);
@@ -633,7 +634,7 @@ describe('stopping', () => {
     // A pass asked for after stopping does nothing.
     await engine.runPass();
     expect(provider.calls.some((c) => c.startsWith('putCase'))).toBe(false);
-    expect(timers.filter((t) => t.ms === AFTER_ACTIVITY_MS)).toHaveLength(0);
+    expect(timers.filter((t) => t.ms === SEND_QUIET_MS)).toHaveLength(0);
   });
 
   it('a cancelled provider call is not an error', async () => {
@@ -645,27 +646,27 @@ describe('stopping', () => {
 });
 
 describe('triggers', () => {
-  it('a change to a case, a photo or a deletion note schedules a pass in about 5 seconds; the engine\'s own stamps do not', async () => {
+  it('a change to a case, a photo or a deletion note schedules a pass in about 1.5 seconds; the engine\'s own stamps do not', async () => {
     await db.cases.put(mkCase('c1'));
-    expect(timers.some((t) => t.ms === AFTER_ACTIVITY_MS)).toBe(true);
+    expect(timers.some((t) => t.ms === SEND_QUIET_MS)).toBe(true);
     timers = [];
     await db.cases.update('c1', { patient: { name: 'x', age: '', dob: '', gender: '', cc: '', fileNo: '' } as never });
-    expect(timers.some((t) => t.ms === AFTER_ACTIVITY_MS)).toBe(true);
+    expect(timers.some((t) => t.ms === SEND_QUIET_MS)).toBe(true);
 
     timers = [];
     await db.cases.update('c1', { driveSyncedAt: 5, driveFolderId: 'x' });
     await db.photos.put(photo('c1', 0));
-    expect(timers.filter((t) => t.ms === AFTER_ACTIVITY_MS)).toHaveLength(1); // only the new photo
+    expect(timers.filter((t) => t.ms === SEND_QUIET_MS)).toHaveLength(1); // only the new photo
 
     timers = [];
     await db.photos.update('c1-p0', { driveFileId: 'f', driveSig: 's', driveSyncedAt: 1 });
-    expect(timers.filter((t) => t.ms === AFTER_ACTIVITY_MS)).toHaveLength(0);
+    expect(timers.filter((t) => t.ms === SEND_QUIET_MS)).toHaveLength(0);
     await db.photos.update('c1-p0', { category: 'x' });
-    expect(timers.filter((t) => t.ms === AFTER_ACTIVITY_MS)).toHaveLength(1);
+    expect(timers.filter((t) => t.ms === SEND_QUIET_MS)).toHaveLength(1);
 
     timers = [];
     await db.tombstones.put({ id: 'case:z', kind: 'case', refId: 'z', caseId: 'z', at: 1 });
-    expect(timers.some((t) => t.ms === AFTER_ACTIVITY_MS)).toBe(true);
+    expect(timers.some((t) => t.ms === SEND_QUIET_MS)).toBe(true);
   });
 
   it('starts with a pass shortly after start and counts what is waiting at once', async () => {
@@ -685,7 +686,7 @@ describe('triggers', () => {
       }
     };
     await engine.runPass();
-    expect(timers.some((t) => t.ms === AFTER_ACTIVITY_MS)).toBe(true);
+    expect(timers.some((t) => t.ms === AFTER_ACTIVITY_MS || t.ms === SEND_AFTER_PASS_MS)).toBe(true);
   });
 });
 
@@ -1136,7 +1137,12 @@ describe('a device that cannot open its pictures', () => {
     expect((await db.cases.get('c2'))!.driveSyncedAt).toBe(6000);
     expect(last().pending).toBeGreaterThan(0);
     // The normal rhythm is kept (a retry is scheduled), and it is not a failure: no backoff counted.
-    expect(timers.some((t) => t.ms === PICTURES_RETRY_MS)).toBe(true);
+    // (A change made while that pass ran asks for one more pass right after it: it is run by hand here, and ends in the same calm state.)
+    for (const t of timers.filter((x) => x.ms === SEND_AFTER_PASS_MS)) {
+      timers = timers.filter((x) => x !== t);
+      t.fn();
+    }
+    await vi.waitFor(() => expect(timers.some((t) => t.ms === PICTURES_RETRY_MS)).toBe(true));
 
     guard.unreadable.clear();
     await engine.runPass();

@@ -356,6 +356,8 @@ function startEngine(r: Running) {
     },
     // The other devices are told (by a time only) when this one has put something into Drive.
     onSent: tellDriveChanged,
+    // A pass for an edit does not start while the editor is in the middle of saving (it looks again a moment later).
+    editorBusy: () => useEditor.getState().save === 'saving',
     // One pass at a time across all open tabs of this dentist. An automatic pass steps aside when another tab is busy; a pass the dentist asked
     // for (the button, "Restore them") waits for that tab to finish, for 20 seconds at most. The lock can never be held for ever: the holder writes a
     // heartbeat, and a holder that went quiet is taken over; a frozen or hidden page lets go (see `passLock.ts`).

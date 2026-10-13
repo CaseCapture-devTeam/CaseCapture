@@ -141,6 +141,16 @@ export interface EngineDeps {
    * Must not throw or wait: a failure here is ignored.
    */
   onSent?: () => void;
+  /**
+   * With it, a case file that was sent is announced for that case alone, right after its file is in Drive (before its full-size pictures), as its anonymous
+   * code (`CaseRecord.syncId`) and the time of the version sent. `onSent` then fires only for what has no finer notice (deletion notes, a case without a code).
+   * Without it, every send is announced by `onSent` after the pass, as before. Must not throw or wait.
+   */
+  onSentCase?: (n: { code: string; at: number }) => void;
+  /** The library file (the dentist's own templates and learned words) was sent. Only used together with `onSentCase`. Must not throw or wait. */
+  onSentLibrary?: () => void;
+  /** Is the editor in the middle of saving? A pass for an edit then waits a moment (never past `SEND_MAX_WAIT_MS` after the first unsent change). */
+  editorBusy?: () => boolean;
 }
 
 export interface FastCheck {
@@ -189,7 +199,16 @@ export interface DriveEngine {
   reports(): PassReport[];
 }
 
+/** The old fixed wait after an edit. Still the pause for the follow-ups that are not an edit (a re-send, a tidy-up step, a retry after a problem). */
 export const AFTER_ACTIVITY_MS = 5_000;
+/** A pass for an edit starts this long after the LAST local change (every further save moves it, so typing in bursts is one pass)... */
+export const SEND_QUIET_MS = 1_500;
+/** ...but never later than this after the FIRST change that is not sent yet, so a dentist who keeps on editing still gets it sent. */
+export const SEND_MAX_WAIT_MS = 4_000;
+/** A change made while a pass is running starts the next pass right when that one ends. */
+export const SEND_AFTER_PASS_MS = 0;
+/** While the editor is in the middle of saving, a pass for an edit looks again this often (until the longest wait above is over). */
+export const EDITOR_BUSY_RECHECK_MS = 300;
 export const EVERY_MS = 5 * 60 * 1000;
 /** The "Faster" setting looks at Drive this often (when allowed). */
 export const FAST_EVERY_MS = 60 * 1000;
@@ -230,6 +249,10 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   let stopped = false;
   let running: Promise<void> | null = null;
   let rerun = false;
+  // When the first change that no pass has taken yet was made (null: none), and whether a change was made while a pass was running (that pass may have
+  // missed it, so the next one follows as soon as it ends).
+  let firstUnsentAt: number | null = null;
+  let changedWhileRunning = false;
   let sticky: 'error_auth' | 'error_full' | null = null;
   let failures = 0;
   let rootChecked = false;
@@ -931,15 +954,46 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       return running;
     }
     if (why) nextWhy = why;
+    // Every change made from here on is for the NEXT pass.
+    firstUnsentAt = null;
     running = pass().finally(() => {
       running = null;
-      // Something changed while we were busy: look again soon.
-      if (rerun && !stopped) {
+      if (stopped) return;
+      // An edit was made while we were busy: the next pass follows right away (after a problem, the old pause: the back-off must not be hurried).
+      const edited = changedWhileRunning;
+      changedWhileRunning = false;
+      if (edited && !sticky) {
+        if (failures > 0) schedule(AFTER_ACTIVITY_MS);
+        else armEdit(SEND_AFTER_PASS_MS);
+        rerun = false;
+        return;
+      }
+      // A look or a pass was asked for while we were busy: it follows soon.
+      if (rerun) {
         rerun = false;
         schedule(AFTER_ACTIVITY_MS);
       }
     });
     return running;
+  }
+
+  /**
+   * A pass for an edit: it starts `ms` from now, unless the editor is in the middle of saving, in which case it looks again a moment later. It never waits past
+   * `SEND_MAX_WAIT_MS` after the first change nobody has sent yet.
+   */
+  function armEdit(ms: number) {
+    if (stopped) return;
+    if (timer !== null) clearTimer(timer);
+    timer = setTimer(() => {
+      timer = null;
+      const now = deps.now();
+      const deadline = (firstUnsentAt ?? now) + SEND_MAX_WAIT_MS;
+      if (deps.editorBusy?.() && now < deadline) {
+        armEdit(Math.min(EDITOR_BUSY_RECHECK_MS, deadline - now));
+        return;
+      }
+      void runPass('change');
+    }, ms);
   }
 
   function schedule(ms: number, why: PassWhy = 'change') {
@@ -1010,7 +1064,21 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   function onChange() {
     if (stopped) return;
     void refreshPendingSoon();
-    if (!sticky) schedule(AFTER_ACTIVITY_MS);
+    if (sticky) return;
+    // After a problem the back-off rhythm is left as it was (the old pause); otherwise a quiet moment of `SEND_QUIET_MS` sends it, at the latest
+    // `SEND_MAX_WAIT_MS` after the first unsent change.
+    if (failures > 0) {
+      schedule(AFTER_ACTIVITY_MS);
+      return;
+    }
+    const now = deps.now();
+    firstUnsentAt ??= now;
+    // A pass is running: it may have read the data before this change. The next one starts right after it (see `runPass`).
+    if (running) {
+      changedWhileRunning = true;
+      return;
+    }
+    armEdit(Math.max(0, Math.min(SEND_QUIET_MS, firstUnsentAt + SEND_MAX_WAIT_MS - now)));
   }
   // Counting what is waiting is cheap, but not worth doing for every keystroke's save.
   let countTimer: unknown = null;
