@@ -26,6 +26,7 @@ import {
   type LegalSettings,
   type MaintenanceSettings,
   type PaymentsSettings,
+  type PaymentsSettingsPut,
   type RegistrationSettings,
   type RulesSettings,
   type RulesSettingsPut,
@@ -165,7 +166,7 @@ async function readPayments(conn: Conn): Promise<PaymentsSettings> {
   const instapay = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>).instapay : undefined;
   const qr = typeof instapay === 'object' && instapay !== null ? (instapay as Record<string, unknown>).qrFileId : undefined;
   return {
-    instapay: { ipa: base.instapay.ipa, link: base.instapay.link, holder: base.instapay.holder, qrFileId: typeof qr === 'string' ? qr : null },
+    instapay: { ipa: base.instapay.ipa, link: base.instapay.link, holder: base.instapay.holder, number: base.instapay.number, qrFileId: typeof qr === 'string' ? qr : null },
     vodafone_cash: base.vodafone_cash,
     note_en: base.note_en,
     note_ar: base.note_ar,
@@ -275,7 +276,10 @@ export async function prepareSettingsWrite(db: Db, group: SettingsGroup, input: 
 
   switch (group) {
     case 'payments': {
-      const v = input as PaymentsSettings;
+      // A body without `instapay.number` (an older console tab that does not know it) keeps the stored number.
+      const put = input as PaymentsSettingsPut;
+      const number = put.instapay.number ?? (await getPaymentInstructions(db)).instapay.number;
+      const v: PaymentsSettings = { ...put, instapay: { ...put.instapay, number } };
       if (v.instapay.qrFileId) {
         const [f] = await db
           .select({ id: files.id })

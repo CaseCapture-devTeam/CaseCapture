@@ -63,7 +63,7 @@ export async function getAppSettings(db: Db): Promise<AppSettings> {
 }
 
 const EMPTY_PAYMENT_INSTRUCTIONS: PaymentInstructions = {
-  instapay: { ipa: '', link: '', holder: '', qrUrl: null },
+  instapay: { ipa: '', link: '', holder: '', number: '', qrUrl: null },
   vodafone_cash: { number: '', holder: '' },
   note_en: '',
   note_ar: '',
@@ -79,7 +79,7 @@ export async function getPaymentInstructions(db: Db): Promise<PaymentInstruction
   const ip = obj(v.instapay);
   const vc = obj(v.vodafone_cash);
   return {
-    instapay: { ipa: str(ip.ipa), link: str(ip.link), holder: str(ip.holder), qrUrl: qrUrlFor(typeof ip.qrFileId === 'string' ? ip.qrFileId : null) },
+    instapay: { ipa: str(ip.ipa), link: str(ip.link), holder: str(ip.holder), number: str(ip.number), qrUrl: qrUrlFor(typeof ip.qrFileId === 'string' ? ip.qrFileId : null) },
     vodafone_cash: { number: str(vc.number), holder: str(vc.holder) },
     note_en: str(v.note_en),
     note_ar: str(v.note_ar),

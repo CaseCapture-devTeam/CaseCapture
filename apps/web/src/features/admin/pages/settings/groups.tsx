@@ -126,7 +126,7 @@ export function PaymentsGroup({ settings, onSaved, canEdit }: GroupProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const setInsta = (k: 'ipa' | 'link' | 'holder', v: string) => setDraft((d) => ({ ...d, instapay: { ...d.instapay, [k]: v } }));
+  const setInsta = (k: 'ipa' | 'link' | 'holder' | 'number', v: string) => setDraft((d) => ({ ...d, instapay: { ...d.instapay, [k]: v } }));
   const setVodafone = (k: 'number' | 'holder', v: string) => setDraft((d) => ({ ...d, vodafone_cash: { ...d.vodafone_cash, [k]: v } }));
   const showQr = draft.instapay.qrFileId !== null && !!draft.instapay.qrUrl;
 
@@ -156,6 +156,7 @@ export function PaymentsGroup({ settings, onSaved, canEdit }: GroupProps) {
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_240px]">
           <div className="flex flex-col gap-4">
             <TextRow id="ipa" label={t('console.settings.ipa')} value={draft.instapay.ipa} onChange={(v) => setInsta('ipa', v)} error={errors['instapay.ipa']} ltr disabled={!canEdit} maxLength={100} hint={t('console.settings.ipaHint')} />
+            <TextRow id="inum" label={t('console.settings.instapayNumber')} value={draft.instapay.number} onChange={(v) => setInsta('number', v)} error={errors['instapay.number']} ltr disabled={!canEdit} placeholder="01012345678" hint={t('console.settings.instapayNumberHint')} />
             <TextRow id="ilink" label={t('console.settings.instapayLink')} value={draft.instapay.link} onChange={(v) => setInsta('link', v)} error={errors['instapay.link']} ltr disabled={!canEdit} placeholder="https://" hint={t('console.settings.instapayLinkHint')} />
             <TextRow id="iholder" label={t('console.settings.holder')} value={draft.instapay.holder} onChange={(v) => setInsta('holder', v)} error={errors['instapay.holder']} disabled={!canEdit} maxLength={100} />
           </div>

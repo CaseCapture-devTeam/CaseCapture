@@ -1,13 +1,14 @@
-import type { PaymentRequestDto, autoDecisionSchema, paymentsAutoSettingsSchema } from '@casecapture/shared';
+import type { DentistAutoDecision, PaymentRequestDto, autoDecisionSchema, paymentsAutoSettingsSchema } from '@casecapture/shared';
 import type { z } from 'zod';
 import type { ReceiptRead } from './receiptRead';
 
 /**
- * What the server adds to a payment request when "recharge without typing" is on: the automatic decision (with its checks), when it
- * approved by itself, until when the owner can undo it, and what the phone read off the screenshot. All optional: an older server (or a
- * request made before the feature) simply has none of them.
+ * What the server adds to a payment request when "recharge without typing" is on: the automatic decision (with its checks, in the console
+ * only: the dentist's own answer carries just the mode, the outcome and the time), when it approved by itself, until when the owner can undo
+ * it, and what the phone read off the screenshot. All optional: an older server (or a request made before the feature) simply has none of them.
  */
 export type AutoDecision = z.infer<typeof autoDecisionSchema>;
+export type { DentistAutoDecision };
 export type PaymentsAutoSettings = z.infer<typeof paymentsAutoSettingsSchema>;
 
 export interface RechargeFields {
@@ -18,7 +19,8 @@ export interface RechargeFields {
   read?: ReceiptRead | null;
 }
 
-export type RechargeRequest = PaymentRequestDto & RechargeFields;
+/** The dentist's own request: its `auto` is the short one (no checks). */
+export type RechargeRequest = PaymentRequestDto & Omit<RechargeFields, 'auto'>;
 
 export const toMs = (v: string | number | null | undefined): number | null => {
   if (v === null || v === undefined || v === '') return null;
@@ -27,7 +29,7 @@ export const toMs = (v: string | number | null | undefined): number | null => {
 };
 
 /** True when the system approved this request by itself, for real (a dry run only labels). */
-export const approvedByItself = (r: Pick<RechargeFields, 'auto'>): boolean => r.auto?.mode === 'live' && r.auto.outcome === 'approve';
+export const approvedByItself = (r: { auto?: Pick<DentistAutoDecision, 'mode' | 'outcome'> | null }): boolean => r.auto?.mode === 'live' && r.auto.outcome === 'approve';
 
 /** Milliseconds left in the undo window (0 when there is none, or it is over). */
 export const undoLeftMs = (r: Pick<RechargeFields, 'undoUntil'>, now = Date.now()): number => Math.max(0, (toMs(r.undoUntil) ?? 0) - now);

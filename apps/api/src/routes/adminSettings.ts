@@ -12,6 +12,7 @@ import {
   packPatchSchema,
   planCreateSchema,
   planPatchSchema,
+  paymentsSettingsPutSchema,
   rulesSettingsPutSchema,
   settingsGroupSchemas,
   type SettingsGroup,
@@ -81,8 +82,8 @@ export function createAdminSettingsRoutes(deps: AppDeps): Hono {
     const group = c.req.param('group');
     if (!isGroup(group)) throw new ApiError(404, 'not_found', 'Settings group not found.');
     // Some groups also accept a body without the keys added later (an older console tab does not know them): the stored values are kept (see prepareSettingsWrite).
-    // engagement: `streak` / `weeklyGoal`; rules: `pulseEveryMs` / `patientPagesMax`; features: `journey` / `patientPage` / `teams` / `cycle`.
-    const putSchema = group === 'engagement' ? engagementSettingsPutSchema : group === 'rules' ? rulesSettingsPutSchema : group === 'features' ? globalFeaturesPutSchema : settingsGroupSchemas[group];
+    // engagement: `streak` / `weeklyGoal`; rules: `pulseEveryMs` / `patientPagesMax`; features: `journey` / `patientPage` / `teams` / `cycle`; payments: `instapay.number`.
+    const putSchema = group === 'engagement' ? engagementSettingsPutSchema : group === 'rules' ? rulesSettingsPutSchema : group === 'features' ? globalFeaturesPutSchema : group === 'payments' ? paymentsSettingsPutSchema : settingsGroupSchemas[group];
     const input = await parseJsonBody(c, putSchema as ZodType<unknown>);
     await updateSettingsGroup(deps, ctxOf(c), group, input);
     return c.json(await getSettingsResponse(db));

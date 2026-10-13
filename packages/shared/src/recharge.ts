@@ -31,6 +31,12 @@ export const autoDecisionSchema = z.object({
   at: z.number(),
 });
 
+/**
+ * What the DENTIST is told about the automatic decision on their own request: the mode, the outcome and when. Never the checks or their notes
+ * ("this picture was sent before" would teach a cheater what to change); those stay in {@link autoDecisionSchema}, which only the console gets.
+ */
+export const dentistAutoSchema = autoDecisionSchema.pick({ mode: true, outcome: true, at: true });
+
 /** The owner's switches. Amounts are piasters; `null` = no limit. */
 export const paymentsAutoSettingsSchema = z.object({
   read: z.boolean().default(true),
@@ -47,4 +53,5 @@ export type ReceiptApp = (typeof RECEIPT_APPS)[number];
 export type ReceiptRead = z.infer<typeof receiptReadSchema>;
 export type AutoCheckId = (typeof AUTO_CHECKS)[number];
 export type AutoDecision = z.infer<typeof autoDecisionSchema>;
+export type DentistAutoDecision = z.infer<typeof dentistAutoSchema>;
 export type PaymentsAutoSettings = z.infer<typeof paymentsAutoSettingsSchema>;

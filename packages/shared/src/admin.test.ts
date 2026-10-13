@@ -17,6 +17,7 @@ import {
   isStaffRole,
   legalInputSchema,
   mfaLoginSchema,
+  paymentsSettingsPutSchema,
   paymentsSettingsSchema,
   planCreateSchema,
   planPatchSchema,
@@ -175,8 +176,28 @@ describe('settings schemas', () => {
     expect(supportSettingsSchema.safeParse({ whatsapp: '', email: 'nope', helpEn: '', helpAr: '' }).success).toBe(false);
   });
 
+  it('payments: the InstaPay phone number is an Egyptian mobile number or empty (normalised); the older-console body may leave it out', () => {
+    const base = { instapay: { ipa: 'a@b', link: '', holder: '', number: '', qrFileId: null }, vodafone_cash: { number: '', holder: '' }, note_en: '', note_ar: '' };
+    const withNumber = (number: unknown) => ({ ...base, instapay: { ...base.instapay, number } });
+    // valid and empty
+    expect(paymentsSettingsSchema.safeParse(base).success).toBe(true);
+    const ok = paymentsSettingsSchema.safeParse(withNumber('0101 234 5678'));
+    expect(ok.success && ok.data.instapay.number).toBe('+201012345678');
+    // invalid
+    for (const bad of ['123', 'abc', '0212345678', 5]) expect(paymentsSettingsSchema.safeParse(withNumber(bad)).success, String(bad)).toBe(false);
+    // the saved shape always has the key; the console's PUT body may leave it out (an older tab), and then "missing" means "keep what is stored"
+    const { number: _gone, ...noNumber } = base.instapay;
+    void _gone;
+    expect(paymentsSettingsSchema.safeParse({ ...base, instapay: noNumber }).success).toBe(false);
+    const put = paymentsSettingsPutSchema.safeParse({ ...base, instapay: noNumber });
+    expect(put.success && 'number' in put.data.instapay).toBe(false);
+    expect(paymentsSettingsPutSchema.safeParse(withNumber('01012345678')).success).toBe(true);
+    expect(paymentsSettingsPutSchema.safeParse(withNumber('nope')).success).toBe(false);
+    expect(paymentsSettingsPutSchema.safeParse({ ...base, instapay: { ...noNumber, extra: 1 } }).success).toBe(false);
+  });
+
   it('payments: https links only', () => {
-    const base = { instapay: { ipa: 'a@b', link: '', holder: '', qrFileId: null }, vodafone_cash: { number: '', holder: '' }, note_en: '', note_ar: '' };
+    const base = { instapay: { ipa: 'a@b', link: '', holder: '', number: '', qrFileId: null }, vodafone_cash: { number: '', holder: '' }, note_en: '', note_ar: '' };
     expect(paymentsSettingsSchema.safeParse(base).success).toBe(true);
     expect(paymentsSettingsSchema.safeParse({ ...base, instapay: { ...base.instapay, link: 'https://ipn.eg/x' } }).success).toBe(true);
     expect(paymentsSettingsSchema.safeParse({ ...base, instapay: { ...base.instapay, link: 'http://ipn.eg/x' } }).success).toBe(false);

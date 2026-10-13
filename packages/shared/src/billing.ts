@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { normalizePhone } from './phone.js';
 import type { LicenceFormat } from './licence.js';
 import type { GlobalFeatures } from './settings.js';
-import { receiptReadSchema, type AutoDecision, type ReceiptRead } from './recharge.js';
+import { receiptReadSchema, type AutoDecision, type DentistAutoDecision, type ReceiptRead } from './recharge.js';
 
 /**
  * Subscriptions, extra-case packs and manual payment requests (InstaPay / Vodafone Cash).
@@ -230,7 +230,7 @@ export interface PackDto {
 
 export interface PaymentInstructions {
   /** `qrUrl`: public path of the QR image (fetch it without a login), or null when there is none. */
-  instapay: { ipa: string; link: string; holder: string; qrUrl: string | null };
+  instapay: { ipa: string; link: string; holder: string; /** The phone number to send to (empty = not set). */ number: string; qrUrl: string | null };
   vodafone_cash: { number: string; holder: string };
   note_en: string;
   note_ar: string;
@@ -371,8 +371,8 @@ export interface PaymentRequestDto {
   receiptMime: ReceiptMime;
   /** What the device read off the screenshot (only the `receiptReadSchema` fields); missing = nothing was read (a typed request). */
   read?: ReceiptRead;
-  /** What the automatic checks decided (mode, outcome, one line per check); missing = the checks did not run. */
-  auto?: AutoDecision;
+  /** What the automatic checks decided, in the dentist's words only (mode, outcome, when): never the checks or their notes. Missing = the checks did not run. */
+  auto?: DentistAutoDecision;
   /** ISO time the system approved this request by itself; missing/null = a person decided it (or it is still pending). */
   autoApprovedAt?: string | null;
   /** ISO time until which an automatic approval can be undone (console only); missing/null = nothing to undo. */
@@ -380,6 +380,8 @@ export interface PaymentRequestDto {
 }
 
 export interface AdminPaymentRequestDto extends PaymentRequestDto {
+  /** The console also gets every check with its note. */
+  auto?: AutoDecision;
   user: { id: string; name: string; phone: string; email: string };
   currentPlan: CurrentPlanSnapshot;
 }

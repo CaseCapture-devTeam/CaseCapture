@@ -90,7 +90,9 @@ describe('what recharge without typing costs, in Cloudflare D1 calls', () => {
       const make = async (seed: string, extra: Partial<ReturnType<typeof readOf>> = {}) => {
         const res = await ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { Authorization: `Bearer ${dentist.token}` }, body: formOf({ ...readOf(ctx, seed), ...extra }) });
         const r = (await json(res)).request;
-        return { status: r.status, auto: r.auto.outcome, failed: r.auto.checks.filter((c: any) => !c.ok).map((c: any) => c.id), topupBonus: r.topupBonus };
+        // The dentist's answer has no checks; the console's list does.
+        const listed = (await json(await api(ctx, owner.token, '/v1/admin/payment-requests?status=all&limit=100'))).items.find((x: any) => x.id === r.id);
+        return { status: r.status, auto: r.auto.outcome, failed: listed.auto.checks.filter((c: any) => !c.ok).map((c: any) => c.id), topupBonus: r.topupBonus };
       };
       const approved = await make('a');
       const held = await make('b', { amount: 5 });

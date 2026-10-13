@@ -682,7 +682,7 @@ const en = {
     runsUntil: 'It will run until {{date}}.',
     packNever: 'Extra cases never expire and are used after your monthly cases run out.',
     continueToPay: 'Continue to payment', iPaid: 'I’ve paid — add receipt', submit: 'Send request',
-    method: 'Payment method', instapay: 'InstaPay', vodafone: 'Vodafone Cash', sendExactly: 'Send exactly', ipa: 'InstaPay address', accountName: 'Account name',
+    method: 'Payment method', instapay: 'InstaPay', vodafone: 'Vodafone Cash', sendExactly: 'Send exactly', ipa: 'InstaPay address', instapayNumber: 'InstaPay phone number', accountName: 'Account name',
     walletNumber: 'Wallet number', openInstapay: 'Open InstaPay', qrAlt: 'QR code for the InstaPay payment address',
     methodUnavailable: 'This payment method isn’t set up yet. Please use the other one.', payUnavailable: 'Payment details aren’t available right now. Check your connection and try again.',
     keepReceipt: 'After paying, keep the receipt screenshot — you’ll upload it in the next step.', copyFailed: 'Couldn’t copy. Select the text and copy it manually.',

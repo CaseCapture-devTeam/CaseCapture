@@ -5,11 +5,11 @@ import { formatEgp } from './format';
 
 /**
  * How the console talks about the automatic decision on a payment request: one label per row (Auto / For you / Suspicious, or
- * Would approve / Would hold in a dry run), the failed checks in plain words, and the time left to undo. Pure: no React.
+ * Would approve / Would hold in a dry run, Manual when this method's automatic approval is off), the failed checks in plain words, and the time left to undo. Pure: no React.
  */
 
 export type AutoCheckId = (typeof AUTO_CHECKS)[number];
-export type AutoLabelKind = 'auto' | 'for_you' | 'suspicious' | 'would_approve' | 'would_hold';
+export type AutoLabelKind = 'auto' | 'for_you' | 'suspicious' | 'would_approve' | 'would_hold' | 'manual';
 export interface AutoLabel {
   kind: AutoLabelKind;
   tone: 'ok' | 'warn' | 'danger' | 'neutral';
@@ -22,11 +22,12 @@ const SUSPICIOUS: readonly AutoCheckId[] = ['ref_unused', 'image_unique'];
 
 export const failedChecks = (auto: AutoDecision | null | undefined): AutoCheckId[] => (auto?.checks ?? []).filter((c) => !c.ok).map((c) => c.id);
 
-/** The label of a row, or null when the system made no decision (switched off, or an older request). */
+/** The label of a row, or null when the system made no decision at all (an older request, or a typed one). A method whose automatic approval is off is still labelled "manual", with its checks. */
 export function autoLabelOf(r: Pick<RechargeFields, 'auto'>): AutoLabel | null {
   const a = r.auto;
-  if (!a || a.mode === 'off') return null;
+  if (!a) return null;
   const failed = failedChecks(a);
+  if (a.mode === 'off') return { kind: 'manual', tone: 'neutral', failed };
   if (a.mode === 'dry_run') return a.outcome === 'approve' ? { kind: 'would_approve', tone: 'neutral', failed } : { kind: 'would_hold', tone: 'neutral', failed };
   if (a.outcome === 'approve') return { kind: 'auto', tone: 'ok', failed };
   return failed.some((id) => SUSPICIOUS.includes(id)) ? { kind: 'suspicious', tone: 'danger', failed } : { kind: 'for_you', tone: 'warn', failed };
@@ -51,6 +52,8 @@ export function autoSubLine(t: TFunction, r: Pick<RechargeFields, 'auto' | 'read
       const at = toMs(r.autoApprovedAt) ?? r.auto?.at ?? null;
       return t('console.payAuto.subApproved', { when: at === null ? '—' : agoText(at, lang, now) });
     }
+    case 'manual':
+      return reasons ? t('console.payAuto.subManualHeld', { reasons }) : t('console.payAuto.subManual');
     case 'would_approve':
       return t('console.payAuto.subDryApprove');
     case 'would_hold':

@@ -185,6 +185,26 @@ describe('the label on each row', () => {
     expect(h.querySelector('span')!.className).toContain('bg-surface-2');
   });
 
+  it('a method whose automatic approval is off reads "Manual" (grey) with the reason, and still has its checks', async () => {
+    list.mockResolvedValue({ items: [row('10', 'Dr Off Method', 30_000, { auto: decision('off', 'hold', ['amount']) }), row('11', 'Dr Off Green', 30_000, { auto: decision('off', 'hold') })], nextCursor: null });
+    await show();
+    const c = cell('10')!;
+    expect(c.getAttribute('data-auto-label')).toBe('manual');
+    expect(flat(c)).toContain('Manual');
+    expect(flat(c)).toContain('Manual · automatic approval is off for this method · ');
+    expect(c.querySelector('span')!.className).toContain('bg-surface-2');
+    expect(flat(cell('11')!)).toContain('Manual · automatic approval is off for this method');
+    await click([...c.querySelectorAll('button')].find((b) => b.textContent === 'Checks'));
+    expect(document.querySelectorAll('[role="dialog"] [data-check]')).toHaveLength(8);
+  });
+
+  it('"Manual" is in Arabic too', async () => {
+    await i18n.changeLanguage('ar');
+    list.mockResolvedValue({ items: [row('10', 'Dr Off Method', 30_000, { auto: decision('off', 'hold') })], nextCursor: null });
+    await show();
+    expect(flat(cell('10')!)).toContain('يدوي · الاعتماد التلقائي متوقف لهذه الوسيلة');
+  });
+
   it('a request with no automatic decision has no label', async () => {
     await show();
     expect(cell('7')).toBeUndefined();
