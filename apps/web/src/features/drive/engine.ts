@@ -6,7 +6,12 @@ import { deviceKnownStuck, requestHealthCheck, watchHealth } from '@/features/ph
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { KV, resetDriveBookkeeping } from './bookkeeping';
 import { clockMs, type RequestNote } from './netLog';
-import { createRecorder, outcomeOf, type PassReport, type PassWhy } from './passReport';
+import { createRecorder, outcomeOf, type PassReport, type PassWhy, type RecorderOptions } from './passReport';
+import { createPauseWatch } from './diag/pauseWatch';
+import { timingsBetween } from './diag/resourceTimings';
+import { STORAGE_KINDS, spansBetween, type StorageKind } from './diag/storageTiming';
+import { hiddenSoFar, markStart, startMark } from './diag/startup';
+import { installDuring } from './diag/swWatch';
 import { readUnsent } from './waiting';
 import { ALIVE_MS, folderLink } from './driveCore';
 import { AuthExpired, Cancelled, Offline, PicturesUnreadable, QuotaExceeded, RateLimited, RootGone, ServerError, TimedOut, type BackupProvider, type RemoteCaseEntry } from './provider';
@@ -131,6 +136,11 @@ export interface EngineDeps {
   checkToken?: () => Promise<unknown>;
   /** A clock for timing the steps (milliseconds, monotonic). Default: `performance.now()`. */
   perf?: () => number;
+  /**
+   * What the report is told besides requests: the browser's timing of requests, the device database's busy spans, service worker installs and the heartbeat that
+   * notices a paused page. With the real clock they are the real ones (features/drive/diag); a test with its own `perf` gets none unless it gives them here.
+   */
+  diag?: Pick<RecorderOptions, 'timings' | 'storage' | 'sw' | 'watch'>;
   /** Listen to the browser (online, tab hidden). Off in tests that drive passes by hand. */
   listen?: boolean;
   /** Bring cases back from the provider (restore) before each upload when due. Without it the engine only backs up. */
@@ -246,6 +256,8 @@ const START_DELAY_MS = 1_500;
 /** An automatic pass that found another tab holding the lock tries again after this long, at most `BUSY_RETRIES` times in a row; then the normal rhythm carries on. */
 export const BUSY_RETRY_MS = 2_000;
 export const BUSY_RETRIES = 3;
+/** The early send (the first pass of a session) sends the text of at most this many waiting cases before the slow steps. */
+export const EARLY_SEND_MAX = 6;
 /** A notice naming more cases than this makes a full look (and so does a pile of them from several notices). */
 export const MAX_TARGETED_CASES = 5;
 /** A pass that was told to stop (see `withLock`) gets this long to notice before the engine moves on. */
@@ -348,7 +360,38 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     deps.onStatus(st);
   };
   // The log of the last 20 passes (see `passReport.ts`), and why the next pass starts.
-  const rec = createRecorder({ perf: deps.perf ?? clockMs, wall: () => Date.now(), publish: (r) => deps.onReport?.(r) });
+  const perfNow = deps.perf ?? clockMs;
+  const realClock = !deps.perf;
+  const rec = createRecorder({
+    perf: perfNow,
+    wall: () => Date.now(),
+    publish: (r) => deps.onReport?.(r),
+    // (With the real clock the real timings; a test that brings its own clock gets none unless it brings them too.)
+    ...(realClock ? { timings: timingsBetween, storage: spansBetween, sw: installDuring } : {}),
+    ...(realClock && typeof window !== 'undefined' ? { watch: createPauseWatch({ perf: perfNow, wall: () => Date.now() }) } : {}),
+    ...deps.diag,
+  });
+  // How late the timer that starts the next pass fired (ms), and whether the first pass of this session has begun.
+  let nextLate = 0;
+  let firstPassBegun = false;
+  /** The next full look may send the waiting text first (the first pass of a session; see `earlySend`). */
+  let earlySendDue = false;
+  const lateOf = (armedPerf: number, armedWall: number, ms: number): number => Math.max(0, Math.max(perfNow() - armedPerf, Date.now() - armedWall) - ms);
+  /** One tiny read of the device database at the start of a pass: how long it took, and what the storage was busy with meanwhile. Not waited for: a stuck database must not hold the pass. */
+  async function probeStorage(passId: number): Promise<void> {
+    const t0 = perfNow();
+    try {
+      await db.kv.get('cc.storage.probe');
+    } catch {
+      /* the answer is the time it took */
+    }
+    const t1 = perfNow();
+    const spans = (deps.diag?.storage ?? (realClock ? spansBetween : undefined))?.(t0, t1) ?? [];
+    const kinds = new Set(spans.map((x) => x.kind));
+    // (The probe is a read of the small settings table itself: that kind says nothing about what else was busy.)
+    const busy = STORAGE_KINDS.filter((k): k is StorageKind => k !== 'settings' && kinds.has(k));
+    rec.probe(passId, t1 - t0, busy);
+  }
   let nextWhy: PassWhy | null = null;
   // The signal of the pass that holds the lock right now: cancelled when the page is frozen or the lock is taken over (see `withLock`).
   let passSignal: AbortSignal | undefined;
@@ -480,7 +523,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
    * 'unsent': pictures are still missing in Drive and may not be sent again for now: the case is NOT marked as backed up.
    * 'pictures': a picture to send cannot be read on this device right now: nothing of this case was sent or stamped; it is tried again later.
    */
-  async function backUpCase(caseId: string): Promise<'ok' | 'unsent' | 'pictures'> {
+  async function backUpCase(caseId: string, opts: { textOnly?: boolean } = {}): Promise<'ok' | 'unsent' | 'pictures'> {
     const row = await db.cases.get(caseId);
     if (!row) return 'ok';
     const readAt = row.updatedAt;
@@ -532,6 +575,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     // The case file is in Drive: another device has something new to read (even if the pictures must still be finished). It is told for THIS case, now.
     sentThisPass = true;
     announceCase(row, readAt);
+    // The early send (see `earlySend`) stops here: the text and the thumbnails are in Drive and the other devices are told; the full pictures and the stamp follow in the normal send.
+    if (opts.textOnly) return 'ok';
     // A newer copy of the case in Drive (another device) that this device has not brought in yet decides what the pictures are: no re-send then.
     const remoteNewer = (remoteIndex?.get(caseId)?.updatedAt ?? 0) > readAt;
     const needsResend = !!res.recreated || (!!res.missing && res.missing.length > 0);
@@ -635,6 +680,56 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     return asked;
   }
 
+  /**
+   * THE EARLY SEND. The first pass after the app opened looks at Drive in full BEFORE it sends anything (so a case changed on two devices is merged, never overwritten). On a slow
+   * device that look (the listing, the library, the cases that come in, the picture repair, the folder tidy-up) can take minutes, and a pass that is cut short (the page frozen
+   * or closed, the sign-in renewed late) starts again from the beginning at the next app start, so the device's own edits could wait for ever. So, right after Drive has been
+   * LISTED (one cheap step) and before the slow ones, the TEXT of the cases waiting here goes up, but only the cases Drive has nothing newer for: no copy in Drive, or none changed
+   * since this device last matched it (exactly the cases the full look would leave alone). A case Drive changed meanwhile (a possible clash), a deleted one, one open in the
+   * editor with a newer copy waiting, or one with unreadable pictures is NOT sent here: the normal order handles it. Only the case file and the small thumbnails go (no full
+   * pictures, no stamp): the case stays waiting, and the normal send finishes it. At most `EARLY_SEND_MAX` cases; only on the first pass of a session.
+   */
+  async function earlyCandidates(remote: ReadonlyMap<string, RemoteCaseEntry>): Promise<string[]> {
+    if (stopped) return [];
+    try {
+      const unsent = (await readUnsent(db, held)).caseIds;
+      if (unsent.length === 0) return [];
+      remoteIndex = new Map(remote);
+      const ids: string[] = [];
+      for (const caseId of unsent) {
+        if (ids.length >= EARLY_SEND_MAX) break;
+        const row = await db.cases.get(caseId);
+        if (!row) continue;
+        const entry = remote.get(caseId);
+        if (entry && (entry.deleted || entry.updatedAt > (row.driveSyncedAt ?? 0))) continue;
+        // A case this device once matched in Drive but that the listing no longer shows (removed there, or its folder is gone) is for the full look to judge, never for the early send.
+        if (!entry && row.driveSyncedAt) continue;
+        ids.push(caseId);
+      }
+      return ids;
+    } catch {
+      return [];
+    }
+  }
+  async function earlySend(ids: string[]): Promise<void> {
+    try {
+      let sent = 0;
+      for (const caseId of ids) {
+        check();
+        try {
+          if ((await backUpCase(caseId, { textOnly: true })) === 'ok') sent++;
+        } catch (e) {
+          // One case Drive refuses for good, or whose pictures cannot be read, is left to the normal send; anything else (offline, sign-in, Google trouble) ends the pass as always.
+          if (!(e instanceof PicturesUnreadable) && !isPermanent(e)) throw e;
+        }
+      }
+      if (sent > 0) rec.add({ casesSent: sent });
+    } catch (e) {
+      if (e instanceof Cancelled || e instanceof AuthExpired || e instanceof Offline || e instanceof TimedOut || e instanceof QuotaExceeded || e instanceof RateLimited || e instanceof ServerError || e instanceof RootGone) throw e;
+      // Anything unexpected only costs the early send: the normal order carries on.
+    }
+  }
+
   /** What the restore work needs from the engine and the app (the same for a full look and a targeted one). */
   function restoreDeps(): RestoreDeps {
     const hooks = deps.restore!;
@@ -650,7 +745,17 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       labels: hooks.labels ?? (() => ({ fromOtherDevice: 'Copy from another device', replacedHere: 'Replaced by a newer copy from another device' })),
       placeholder: hooks.placeholder ?? neutralPlaceholder,
       onProgress: (p) => emit({ phase: 'restoring', restore: p }),
-      onListed: () => rec.stage('restore'),
+      onListed: async (remote) => {
+        if (earlySendDue) {
+          earlySendDue = false;
+          const ids = await earlyCandidates(remote);
+          if (ids.length > 0) {
+            rec.stage('early');
+            await earlySend(ids);
+          }
+        }
+        rec.stage('restore');
+      },
       onRepair: () => rec.stage('repair'),
     };
   }
@@ -1006,6 +1111,11 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     } finally {
       // (A pass that ended in a way nobody wrote down, e.g. the engine was stopped in the middle, is closed here rather than left "running" in the log.)
       if (rec.open()) rec.finish('cancelled', 'cancelled');
+      // The browser reports how long a request waited a moment AFTER it ended: the numbers of this pass are worked out once more then.
+      if (realClock && !stopped) {
+        const late = setTimeout(() => rec.refresh(), 700);
+        (late as unknown as { unref?: () => void }).unref?.();
+      }
       if (sentThisPass) {
         const generic = sentGeneric;
         sentThisPass = sentGeneric = false;
@@ -1027,7 +1137,12 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     if (stopped || !started || sticky) return;
     // The log of this pass starts here: why it started (a pass the dentist asked for is always "Sync now"), and whether it is a quiet look.
     const why: PassWhy = restoreForced ? 'sync_now' : (nextWhy ?? 'other');
-    rec.begin({ why, manual: restoreForced, quiet: quietNext && !restoreForced });
+    const startNotes = firstPassBegun ? undefined : { signedInAt: startMark('signedIn'), engineAt: startMark('engineStarted'), hiddenBeforeMs: hiddenSoFar() };
+    firstPassBegun = true;
+    earlySendDue = !!deps.restore && why === 'start';
+    const passId = rec.begin({ why, manual: restoreForced, quiet: quietNext && !restoreForced, timerLateMs: nextLate, ...(startNotes ? { startNotes } : {}) });
+    nextLate = 0;
+    void probeStorage(passId);
     nextWhy = null;
     if (!deps.isOnline()) {
       emit({ phase: 'paused_offline', progress: null, restore: null, lastError: 'offline' });
@@ -1198,6 +1313,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   function armEdit(ms: number) {
     if (stopped) return;
     if (timer !== null) clearTimer(timer);
+    const armedPerf = perfNow();
+    const armedWall = Date.now();
     timer = setTimer(() => {
       timer = null;
       const now = deps.now();
@@ -1206,6 +1323,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
         armEdit(Math.min(EDITOR_BUSY_RECHECK_MS, deadline - now));
         return;
       }
+      nextLate = lateOf(armedPerf, armedWall, ms);
       void runPass('change');
     }, ms);
   }
@@ -1213,8 +1331,11 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   function schedule(ms: number, why: PassWhy = 'change') {
     if (stopped) return;
     if (timer !== null) clearTimer(timer);
+    const armedPerf = perfNow();
+    const armedWall = Date.now();
     timer = setTimer(() => {
       timer = null;
+      nextLate = lateOf(armedPerf, armedWall, ms);
       void runPass(why);
     }, ms);
   }
@@ -1346,6 +1467,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       if (started) return;
       started = true;
       stopped = false;
+      markStart('engineStarted');
       void db.kv.get(KV.lastBackupAt).then((r) => {
         if (!stopped && typeof r?.value === 'number') emit({ lastBackupAt: r.value });
       });

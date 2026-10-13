@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FILE_BASE_MS, SMALL_CALL_MS, SyncTimeoutError, fetchLimited, fileLimitMs } from './timeLimit';
+import { FILE_BASE_MS, SMALL_CALL_MS, SyncTimeoutError, creditPause, fetchLimited, fileLimitMs, resetPauseCredit } from './timeLimit';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -90,5 +90,35 @@ describe('fetchLimited', () => {
     const caught = fetchLimited(hanging(), '/x', {}, 30_000, pass.signal).catch((e: unknown) => e);
     pass.abort();
     expect(((await caught) as Error).name).toBe('AbortError');
+  });
+});
+
+describe('time the device paused the page does not count against a request', () => {
+  it('a request that waited through a pause gets that time back; the limit still ends it afterwards', async () => {
+    resetPauseCredit();
+    const p = fetchLimited(hanging(), '/x', {}, 30_000);
+    const caught = p.catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(20_000);
+    // (the heartbeat noticed the device had not run the page for 15 s)
+    creditPause(15_000);
+    await vi.advanceTimersByTimeAsync(10_001); // 30 s after the start: would have expired without the credit
+    let settled = false;
+    void caught.then(() => void (settled = true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(await caught).toBeInstanceOf(SyncTimeoutError);
+    resetPauseCredit();
+  });
+
+  it('a pause from before the request started is not credited to it', async () => {
+    resetPauseCredit();
+    creditPause(20_000);
+    await vi.advanceTimersByTimeAsync(5);
+    const p = fetchLimited(hanging(), '/x', {}, 30_000);
+    const caught = p.catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(30_001);
+    expect(await caught).toBeInstanceOf(SyncTimeoutError);
+    resetPauseCredit();
   });
 });

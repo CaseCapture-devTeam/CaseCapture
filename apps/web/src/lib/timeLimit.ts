@@ -16,6 +16,22 @@ export const FILE_PER_MB_MS = 10_000;
 /** The limit for a request that moves a file of `bytes` (the base alone when the size is not known). */
 export const fileLimitMs = (bytes = 0): number => FILE_BASE_MS + Math.ceil(Math.max(0, bytes) / (1024 * 1024)) * FILE_PER_MB_MS;
 
+/**
+ * Time the device did NOT run this page (a phone or tablet that paused it; see `features/drive/diag/pauseWatch.ts`, which tells us while a sync pass runs). A request's clock does not
+ * run in that time: its answer may already be waiting, and cancelling the request the moment the page wakes up would throw a good answer away. Kept small and in memory.
+ */
+const pauses: { at: number; ms: number }[] = [];
+export function creditPause(ms: number, at = Date.now()): void {
+  if (!(ms > 0)) return;
+  pauses.push({ at, ms });
+  if (pauses.length > 50) pauses.splice(0, pauses.length - 50);
+}
+export function resetPauseCredit(): void {
+  pauses.length = 0;
+}
+/** Paused time noticed since `since` (ms since 1970). */
+const pausedSince = (since: number): number => pauses.reduce((sum, p) => (p.at >= since ? sum + p.ms : sum), 0);
+
 /** A request was not answered within its limit. */
 export class SyncTimeoutError extends Error {
   readonly reason = 'timeout' as const;
@@ -44,14 +60,25 @@ export async function fetchLimited(doFetch: typeof fetch, input: RequestInfo | U
     expire = reject;
   });
   expired.catch(() => undefined);
-  const timer = setTimeout(() => {
-    timedOut = true;
-    ac.abort();
-    done();
-    expire(new SyncTimeoutError(limitMs));
-  }, limitMs);
-  // (In Node the timer must not keep a process alive; browsers return a number and have no `unref`.)
-  (timer as unknown as { unref?: () => void }).unref?.();
+  const startedAt = Date.now();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const arm = (ms: number) => {
+    timer = setTimeout(() => {
+      // Time the device paused the page does not count against the request: if that leaves time on the clock, wait for the rest.
+      const left = limitMs - (Date.now() - startedAt - Math.min(pausedSince(startedAt), Date.now() - startedAt));
+      if (left > 50 && pausedSince(startedAt) > 0) {
+        arm(left);
+        return;
+      }
+      timedOut = true;
+      ac.abort();
+      done();
+      expire(new SyncTimeoutError(limitMs));
+    }, ms);
+    // (In Node the timer must not keep a process alive; browsers return a number and have no `unref`.)
+    (timer as unknown as { unref?: () => void }).unref?.();
+  };
+  arm(limitMs);
   try {
     const res = await Promise.race([doFetch(input, { ...init, signal: ac.signal }), expired]);
     // Nothing more to wait for when there is no body to read.

@@ -1,4 +1,9 @@
 import type { RequestNote } from './netLog';
+import type { NetTiming } from './diag/resourceTimings';
+import { unionMs } from './diag/resourceTimings';
+import type { Span, StorageKind } from './diag/storageTiming';
+import { STORAGE_KINDS } from './diag/storageTiming';
+import type { PauseWatch, WatchSink } from './diag/pauseWatch';
 import { AuthExpired, Cancelled, Offline, QuotaExceeded, RateLimited, ServerError, TimedOut } from './provider';
 
 /**
@@ -27,7 +32,7 @@ export type PassWhy =
   | 'other';
 
 /** The steps of a pass, in order. */
-export type StageName = 'token' | 'folder' | 'look' | 'restore' | 'repair' | 'tidy' | 'send';
+export type StageName = 'token' | 'folder' | 'look' | 'early' | 'restore' | 'repair' | 'tidy' | 'send';
 
 /** How a pass ended. 'busy' = another tab held the lock; 'cancelled' = the page was frozen / the lock was taken over / the engine stopped. */
 export type PassOutcome = 'running' | 'ok' | 'timeout' | 'offline' | 'busy' | 'cancelled' | 'auth' | 'full' | 'pictures' | 'some_failed' | 'error';
@@ -44,6 +49,45 @@ export interface StageReport {
   restored?: number;
   casesSent?: number;
   photosSent?: number;
+  /** Where the time of the step went (only steps of 2 s or more are told in the copy). All milliseconds. */
+  split?: StageSplit;
+}
+
+/** Where the time of one step went: `internet` = inside requests (overlapping requests counted once); `storage` = inside this device's database; `waiting` = the rest. */
+export interface StageSplit {
+  internet: number;
+  /** Of the internet time: before the request was sent (queue, service worker, new connection); null when the browser did not say. */
+  beforeSent: number | null;
+  /** Of that: a new connection (DNS, connect, TLS); null when not given. */
+  connecting: number | null;
+  /** Of that: the service worker waking up in front of the request. */
+  worker: number | null;
+  storage: number;
+  /** Storage time by kind of work. */
+  storageKinds: Partial<Record<StorageKind, number>>;
+  /** The slowest single storage request of the step. */
+  slowestStorage: { kind: StorageKind; ms: number } | null;
+  waiting: number;
+  /** Of the step's time, the page was paused by the device for this long. */
+  paused: number;
+  /** Waiting for another window to finish its sign-in renewal. */
+  refreshLock: number;
+}
+
+/** The page was paused (its timers did not run) during a pass: how often and for how long. */
+export interface PauseSummary {
+  count: number;
+  totalMs: number;
+  longestMs: number;
+}
+
+/** Why the first pass of a session started when it did (the app's age is in `PassReport.appAgeMs`). */
+export interface StartNotes {
+  /** Milliseconds since the page loaded when the dentist was signed in / the sync engine started; null if not marked. */
+  signedInAt: number | null;
+  engineAt: number | null;
+  /** The tab was hidden for this long before the pass started. */
+  hiddenBeforeMs: number;
 }
 
 export interface PassReport {
@@ -69,6 +113,22 @@ export interface PassReport {
   restored: number;
   casesSent: number;
   photosSent: number;
+  /** Milliseconds since the page loaded when this pass began. */
+  appAgeMs?: number;
+  /** How late the timer that started this pass fired (0 when it was on time or not started by a timer). */
+  timerLateMs?: number;
+  startNotes?: StartNotes;
+  /** Paused by the device (see diag/pauseWatch.ts). */
+  pauses?: PauseSummary;
+  /** The tab was hidden for this long during the pass, and the browser froze the page this many times. */
+  hiddenMs?: number;
+  froze?: number;
+  /** One tiny read of this device's database at the start of the pass: how long it took (null: it had not answered when the report was made), and what the storage was busy with meanwhile. */
+  storageProbeMs?: number | null;
+  storageProbeBusy?: StorageKind[];
+  /** A service worker install ran during the pass for this long (ms) and ended in this state. */
+  swInstallMs?: number;
+  swInstallState?: string | null;
 }
 
 export const MAX_REPORTS = 20;
@@ -88,40 +148,87 @@ export function outcomeOf(e: unknown): { outcome: PassOutcome; errorKind: string
 /** The slower of two request notes (null counts as nothing). */
 const slower = (a: RequestNote | null, b: RequestNote): RequestNote => (a && a.ms >= b.ms ? a : b);
 
+export interface BeginInfo {
+  why: PassWhy;
+  manual: boolean;
+  quiet: boolean;
+  /** How late the timer that started this pass fired (ms). */
+  timerLateMs?: number;
+  /** Only for the first pass of a session: how the app's start went. */
+  startNotes?: StartNotes;
+}
+
 export interface Recorder {
-  /** A pass starts. */
-  begin(info: { why: PassWhy; manual: boolean; quiet: boolean }): void;
+  /** A pass starts. Returns its id. */
+  begin(info: BeginInfo): number;
   /** A step starts (the one before it, if still open, ends here). */
   stage(name: StageName): void;
   /** The step that is open ends (ok, or with the error that stopped it). */
   endStage(error?: unknown): void;
   /** Runs `fn` as the step `name`. */
   timed<T>(name: StageName, fn: () => Promise<T>): Promise<T>;
-  /** A request ended (goes to the open step). */
+  /** A request ended (goes to the open step). A note of kind 'lock' is a wait for another window, not a request. */
   note(n: RequestNote): void;
-  /** Counts for the open step (or the last one). */
   /** Counts go to the open step, or to the last step of that name when one is given (the cases brought in belong to `restore` even when `repair` ran after it). */
   add(counts: { restored?: number; casesSent?: number; photosSent?: number }, stageName?: StageName): void;
   /** The time spent waiting for the lock. */
   lockWait(ms: number): void;
+  /** How long one tiny read of the device's database took at the start of pass `id`, and what the storage was busy with meanwhile. */
+  probe(id: number, ms: number, busy: StorageKind[]): void;
   /** The pass is over. Does nothing when no pass is open. */
   finish(outcome: PassOutcome, errorKind?: string | null): void;
+  /** Works the numbers of the latest passes out again (requests report their timing a moment after they end) and publishes. */
+  refresh(): void;
   /** Newest first. */
   list(): PassReport[];
   /** Is a pass open? */
   open(): boolean;
 }
 
-export function createRecorder(opts: { perf: () => number; wall: () => number; publish?: (reports: PassReport[]) => void; max?: number }): Recorder {
-  const max = opts.max ?? MAX_REPORTS;
-  const ring: PassReport[] = [];
-  let seq = 0;
-  let cur: PassReport | null = null;
-  let t0 = 0;
-  let stage: StageReport | null = null;
-  let stageT0 = 0;
+export interface RecorderOptions {
+  perf: () => number;
+  wall: () => number;
+  publish?: (reports: PassReport[]) => void;
+  max?: number;
+  /** What the browser says about our requests between two moments (diag/resourceTimings.ts). */
+  timings?: (from: number, to: number) => NetTiming[];
+  /** Work this device's database did between two moments (diag/storageTiming.ts). */
+  storage?: (from: number, to: number) => Span[];
+  /** A service worker install that ran between two moments (diag/swWatch.ts). */
+  sw?: (from: number, to: number) => { ms: number; state: string | null };
+  /** The heartbeat that notices a paused page; started with a pass and stopped with it (diag/pauseWatch.ts). */
+  watch?: PauseWatch;
+}
 
-  const snapshot = (): PassReport[] => ring.map((r) => ({ ...r, stages: r.stages.map((s) => ({ ...s })) }));
+interface RawStage {
+  rep: StageReport;
+  t0: number;
+  t1: number | null;
+  req: [number, number][];
+  paused: number;
+  lock: number;
+}
+interface RawPass {
+  rep: PassReport;
+  t0: number;
+  stages: RawStage[];
+  hiddenSince: number | null;
+  hiddenMs: number;
+  done: boolean;
+}
+
+export function createRecorder(opts: RecorderOptions): Recorder {
+  const max = opts.max ?? MAX_REPORTS;
+  const ring: RawPass[] = [];
+  let seq = 0;
+  let cur: RawPass | null = null;
+  let stage: RawStage | null = null;
+
+  const snapshot = (): PassReport[] =>
+    ring.map((r) => {
+      const hiddenMs = r.hiddenMs + (r.hiddenSince !== null ? Math.max(0, opts.wall() - r.hiddenSince) : 0);
+      return { ...r.rep, ...(hiddenMs > 0 || r.rep.hiddenMs !== undefined ? { hiddenMs: Math.round(hiddenMs) } : {}), stages: r.rep.stages.map((s) => ({ ...s })) };
+    });
   const publish = () => {
     try {
       opts.publish?.(snapshot());
@@ -129,34 +236,139 @@ export function createRecorder(opts: { perf: () => number; wall: () => number; p
       /* a screen that cannot show the log never breaks a pass */
     }
   };
+
+  /** Where the time of a step went. */
+  function split(rs: RawStage): StageSplit {
+    const end = rs.t1 ?? opts.perf();
+    const ms = Math.max(0, end - rs.t0);
+    const internet = unionMs(rs.req, rs.t0, end);
+    const timings = opts.timings?.(rs.t0, end) ?? [];
+    const withBefore = timings.filter((t) => t.beforeMs !== null);
+    const beforeSent = withBefore.length ? unionMs(withBefore.map((t) => [t.start, t.start + t.beforeMs!] as const), rs.t0, end) : null;
+    const withConnect = withBefore.filter((t) => t.connectMs !== null);
+    const connecting = withConnect.length ? unionMs(withConnect.map((t) => [t.start + t.beforeMs! - t.connectMs!, t.start + t.beforeMs!] as const), rs.t0, end) : null;
+    const withWorker = timings.filter((t) => t.workerMs !== null);
+    const worker = withWorker.length ? unionMs(withWorker.map((t) => [t.start, t.start + t.workerMs!] as const), rs.t0, end) : null;
+    const now = opts.perf();
+    const spans = (opts.storage?.(rs.t0, end) ?? []).map((s) => ({ kind: s.kind, a: s.start, b: s.end ?? now }));
+    const storageKinds: Partial<Record<StorageKind, number>> = {};
+    for (const k of STORAGE_KINDS) {
+      const mine = spans.filter((s) => s.kind === k).map((s) => [s.a, s.b] as const);
+      const v = Math.round(unionMs(mine, rs.t0, end));
+      if (v > 0) storageKinds[k] = v;
+    }
+    const storage = unionMs(spans.map((s) => [s.a, s.b] as const), rs.t0, end);
+    let slowestStorage: StageSplit['slowestStorage'] = null;
+    for (const s of spans) if (!slowestStorage || s.b - s.a > slowestStorage.ms) slowestStorage = { kind: s.kind, ms: Math.round(s.b - s.a) };
+    const busy = unionMs([...rs.req, ...spans.map((s) => [s.a, s.b] as const)], rs.t0, end);
+    return {
+      internet: Math.round(internet),
+      beforeSent: beforeSent === null ? null : Math.round(beforeSent),
+      connecting: connecting === null ? null : Math.round(connecting),
+      worker: worker === null ? null : Math.round(worker),
+      storage: Math.round(storage),
+      storageKinds,
+      slowestStorage,
+      waiting: Math.max(0, Math.round(ms - busy)),
+      paused: Math.round(rs.paused),
+      refreshLock: Math.round(rs.lock),
+    };
+  }
+
   const closeStage = (error?: unknown) => {
     if (!stage || !cur) return;
-    stage.ms = Math.max(0, Math.round(opts.perf() - stageT0));
+    stage.t1 = opts.perf();
+    stage.rep.ms = Math.max(0, Math.round(stage.t1 - stage.t0));
     if (error !== undefined) {
-      stage.ok = false;
-      stage.error = outcomeOf(error).errorKind;
+      stage.rep.ok = false;
+      stage.rep.error = outcomeOf(error).errorKind;
     }
+    stage.rep.split = split(stage);
     stage = null;
-    cur.totalMs = Math.max(0, Math.round(opts.perf() - t0));
+    cur.rep.totalMs = Math.max(0, Math.round(opts.perf() - cur.t0));
     publish();
   };
 
+  const sinkFor = (raw: RawPass): WatchSink => ({
+    paused(ms) {
+      const p = (raw.rep.pauses ??= { count: 0, totalMs: 0, longestMs: 0 });
+      p.count++;
+      p.totalMs += ms;
+      p.longestMs = Math.max(p.longestMs, ms);
+      const open = raw.stages.find((s) => s.t1 === null);
+      if (open) open.paused += ms;
+      else {
+        // The pause fell between two steps: it belongs to the step that ended last.
+        const last = raw.stages.at(-1);
+        if (last) last.paused += ms;
+      }
+    },
+    hidden(is) {
+      if (is && raw.hiddenSince === null) raw.hiddenSince = opts.wall();
+      else if (!is && raw.hiddenSince !== null) {
+        raw.hiddenMs += Math.max(0, opts.wall() - raw.hiddenSince);
+        raw.hiddenSince = null;
+      }
+    },
+    froze() {
+      raw.rep.froze = (raw.rep.froze ?? 0) + 1;
+    },
+  });
+
+  function derivePass(raw: RawPass): void {
+    for (const rs of raw.stages) if (rs.t1 !== null) rs.rep.split = split(rs);
+    const end = raw.done ? raw.t0 + raw.rep.totalMs : opts.perf();
+    const sw = opts.sw?.(raw.t0, end);
+    if (sw && sw.ms > 0) {
+      raw.rep.swInstallMs = Math.round(sw.ms);
+      raw.rep.swInstallState = sw.state;
+    }
+  }
+
   const api: Recorder = {
-    begin({ why, manual, quiet }) {
-      // (A pass that was never finished — it cannot happen, passes do not overlap — is closed as cancelled rather than left "running".)
+    begin({ why, manual, quiet, timerLateMs, startNotes }) {
+      // (A pass that was never finished cannot happen, passes do not overlap; it is closed as cancelled rather than left "running".)
       if (cur) api.finish('cancelled', 'cancelled');
-      cur = { id: ++seq, startedAt: opts.wall(), why, manual, quiet, outcome: 'running', errorKind: null, lockWaitMs: 0, totalMs: 0, stages: [], requests: 0, slowest: null, restored: 0, casesSent: 0, photosSent: 0 };
-      t0 = opts.perf();
+      const t0 = opts.perf();
+      const rep: PassReport = {
+        id: ++seq,
+        startedAt: opts.wall(),
+        why,
+        manual,
+        quiet,
+        outcome: 'running',
+        errorKind: null,
+        lockWaitMs: 0,
+        totalMs: 0,
+        stages: [],
+        requests: 0,
+        slowest: null,
+        restored: 0,
+        casesSent: 0,
+        photosSent: 0,
+        appAgeMs: Math.round(t0),
+        ...(timerLateMs && timerLateMs > 0 ? { timerLateMs: Math.round(timerLateMs) } : {}),
+        ...(startNotes ? { startNotes } : {}),
+      };
+      cur = { rep, t0, stages: [], hiddenSince: null, hiddenMs: 0, done: false };
+      stage = null;
       ring.unshift(cur);
       ring.length = Math.min(ring.length, max);
+      try {
+        opts.watch?.start(sinkFor(cur));
+      } catch {
+        /* no heartbeat on this device: the report simply has no pause line */
+      }
       publish();
+      return rep.id;
     },
     stage(name) {
       if (!cur) return;
       closeStage();
-      stage = { stage: name, ms: 0, ok: true, requests: 0, slowest: null };
-      stageT0 = opts.perf();
+      const rep: StageReport = { stage: name, ms: 0, ok: true, requests: 0, slowest: null };
+      stage = { rep, t0: opts.perf(), t1: null, req: [], paused: 0, lock: 0 };
       cur.stages.push(stage);
+      cur.rep.stages.push(rep);
     },
     endStage(error) {
       closeStage(error);
@@ -174,39 +386,71 @@ export function createRecorder(opts: { perf: () => number; wall: () => number; p
     },
     note(n) {
       if (!cur) return;
-      cur.requests++;
-      cur.slowest = slower(cur.slowest, n);
+      if (n.kind === 'lock') {
+        // Waiting for another window's sign-in renewal: a wait, not a request.
+        if (stage) stage.lock += n.ms;
+        return;
+      }
+      cur.rep.requests++;
+      cur.rep.slowest = slower(cur.rep.slowest, n);
       if (stage) {
-        stage.requests++;
-        stage.slowest = slower(stage.slowest, n);
+        const end = opts.perf();
+        stage.rep.requests++;
+        stage.rep.slowest = slower(stage.rep.slowest, n);
+        stage.req.push([end - n.ms, end]);
       }
     },
     add(c, stageName) {
-      const s = stageName ? [...(cur?.stages ?? [])].reverse().find((x) => x.stage === stageName) : (stage ?? cur?.stages.at(-1));
+      const s = stageName ? [...(cur?.rep.stages ?? [])].reverse().find((x) => x.stage === stageName) : (stage?.rep ?? cur?.rep.stages.at(-1));
       if (!s || !cur) return;
       for (const k of ['restored', 'casesSent', 'photosSent'] as const) {
         const v = c[k];
         if (v) {
           s[k] = (s[k] ?? 0) + v;
-          cur[k] += v;
+          cur.rep[k] += v;
         }
       }
     },
     lockWait(ms) {
-      if (cur) cur.lockWaitMs = Math.max(0, Math.round(ms));
+      if (cur) cur.rep.lockWaitMs = Math.max(0, Math.round(ms));
+    },
+    probe(id, ms, busy) {
+      const raw = ring.find((r) => r.rep.id === id);
+      if (!raw) return;
+      raw.rep.storageProbeMs = Math.round(ms);
+      raw.rep.storageProbeBusy = busy;
+      publish();
     },
     finish(outcome, errorKind = null) {
       if (!cur) return;
       // A step that was still open when the pass ended badly is the one that failed.
       if (stage && outcome !== 'ok') {
-        stage.ok = false;
-        stage.error = errorKind ?? outcome;
+        stage.rep.ok = false;
+        stage.rep.error = errorKind ?? outcome;
       }
       closeStage();
-      cur.outcome = outcome;
-      cur.errorKind = errorKind;
-      cur.totalMs = Math.max(0, Math.round(opts.perf() - t0));
+      const raw = cur;
+      try {
+        opts.watch?.stop();
+      } catch {
+        /* nothing to undo */
+      }
+      if (raw.hiddenSince !== null) {
+        raw.hiddenMs += Math.max(0, opts.wall() - raw.hiddenSince);
+        raw.hiddenSince = null;
+      }
+      raw.rep.outcome = outcome;
+      raw.rep.errorKind = errorKind;
+      raw.rep.totalMs = Math.max(0, Math.round(opts.perf() - raw.t0));
+      raw.rep.hiddenMs = Math.round(raw.hiddenMs);
+      raw.done = true;
+      derivePass(raw);
       cur = null;
+      stage = null;
+      publish();
+    },
+    refresh() {
+      for (const raw of ring.slice(0, 3)) if (raw.done) derivePass(raw);
       publish();
     },
     list: snapshot,

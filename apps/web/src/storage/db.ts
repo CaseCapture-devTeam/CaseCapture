@@ -4,6 +4,7 @@ import type { CaseRecord, PhotoRecord, Snapshot, Tombstone } from '@/domain/type
 import type { Specialty } from '@/features/specialties/catalog';
 import type { NextSlots, Sections } from '@/features/templates/types';
 import type { SubmissionFields } from '@/features/billing/logic';
+import { installStorageTiming } from '@/features/drive/diag/storageTiming';
 
 /** One learned value for a field ("ortho|plan.appliance", "ortho|findings", …). */
 export interface LearnedItem {
@@ -179,6 +180,8 @@ export class CaseCaptureDB extends Dexie {
 
   constructor(name = 'casecapture', opts?: { autoOpen?: boolean }) {
     super(name, opts);
+    // Every request to this database is timed at one doorway, for the "Sync details" screen (kinds and times only; see features/drive/diag/storageTiming.ts).
+    installStorageTiming(this);
     this.version(1).stores({
       cases: 'id, specialty, status, updatedAt, createdAt, deletedAt, *tags',
       photos: 'id, caseId, [caseId+order]',

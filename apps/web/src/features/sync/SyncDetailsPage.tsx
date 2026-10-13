@@ -15,9 +15,13 @@ import { readUnsent } from '@/features/drive/waiting';
 import { useDriveAvailable } from '@/features/drive/available';
 import { useDrive } from '@/features/drive/store';
 import { useLive } from '@/features/live/store';
-import { mirrorStateOf, useMirror } from '@/features/live/mirror';
+import { MIRROR_SKIPS, mirrorStateOf, recheckMirrorKey, useMirror } from '@/features/live/mirror';
+import { OpenWithPassword } from '@/features/team/OpenWithPassword';
+import { sizeText } from '@/features/drive/diag/deviceInfo';
+import { STORAGE_KINDS } from '@/features/drive/diag/storageTiming';
 import { useSyncStatus } from './engine';
-import { buildId, syncDetailsText } from './syncDetails';
+import { SLOW_STORAGE_MS, SPLIT_MIN_MS, buildId, syncDetailsText, type DeviceFacts } from './syncDetails';
+import { readDeviceFacts } from './deviceFacts';
 
 /**
  * Settings > Sync details (`/settings/sync`), opened from "Details" in the sync panel. Read-only and in plain words, made to be screenshotted: where this
@@ -67,6 +71,7 @@ export default function SyncDetailsPage() {
   const mirror = useMirror();
   const mirrorState = mirrorStateOf(live.state, mirror);
   const [load, setLoad] = useState<Load>({ state: 'loading' });
+  const [device, setDevice] = useState<DeviceFacts | null>(null);
   const heldKey = drive.restoreHeldIds.join(',');
 
   const read = useCallback(async () => {
@@ -79,6 +84,18 @@ export default function SyncDetailsPage() {
       setLoad((was) => (was.state === 'ready' ? was : { state: 'error' }));
     }
   }, [heldKey]);
+
+  // What kind of device this is: read now and every half minute (it asks the browser how full the storage is).
+  useEffect(() => {
+    let live = true;
+    const load = () => void readDeviceFacts().then((d) => live && setDevice(d)).catch(() => undefined);
+    load();
+    const id = window.setInterval(load, 30_000);
+    return () => {
+      live = false;
+      window.clearInterval(id);
+    };
+  }, []);
 
   // Read now, again when a pass ended (the log changed) and every few seconds while the page is open.
   const lastPass = drive.passes[0]?.id ?? 0;
@@ -113,6 +130,7 @@ export default function SyncDetailsPage() {
 
   const copy = async () => {
     try {
+      const facts = await readDeviceFacts().catch(() => device);
       await navigator.clipboard.writeText(
         syncDetailsText({
           now: Date.now(),
@@ -127,7 +145,8 @@ export default function SyncDetailsPage() {
           usagePending: usage.pending,
           usageLastError: usage.lastError,
           live: { state: live.state, since: live.since, lastMessageAt: live.lastMessageAt, tries: live.tries, lastClose: live.lastClose ?? null },
-          mirror: { state: mirrorState, lastArrival: mirror.lastArrival },
+          mirror: { state: mirrorState, lastArrival: mirror.lastArrival, stats: mirror.stats },
+          ...(facts ? { device: facts } : {}),
           passes: drive.passes,
         }),
       );
@@ -176,6 +195,7 @@ export default function SyncDetailsPage() {
             )}
             <Row label={t('syncDetails.lastMirrorArrival')} value={mirror.lastArrival ? t('syncDetails.mirrorArrivalValue', { time: ms(mirror.lastArrival.afterMs) }) : t('syncDetails.arrivalNone')} />
             {connected && <Row label={t('syncDetails.lastSendRequests')} value={drive.lastSend ? num(drive.lastSend.requests) : t('syncDetails.never')} />}
+            {device && <DeviceRows d={device} passes={drive.passes} ms={ms} ago={ago} num={num} />}
           </Rows>
         </Section>
 
@@ -186,8 +206,22 @@ export default function SyncDetailsPage() {
             <Row label={t('live.lastMessage')} value={ago(live.lastMessageAt)} />
             <Row label={t('live.tries')} value={num(live.tries)} warn={live.tries > 1} />
             <Row label={t('live.lastClose')} value={live.lastClose ? <span dir="ltr">{`${live.lastClose.code} · ${rel(live.lastClose.at)}`}</span> : t('live.none')} />
-            <Row label={t('live.mirror.label')} value={t(`live.mirror.${mirrorState}`)} warn={mirrorState === 'noKey'} />
+            <Row label={t('live.mirror.label')} value={t(`live.mirror.${mirrorState}`)} warn={mirrorState === 'noKey' || mirrorState === 'keyOld' || mirrorState === 'keyUnknown'} />
+            <Row
+              label={t('live.mirror.stats')}
+              value={t('live.mirror.statsValue', { sent: num(mirror.stats.sent.count), received: num(mirror.stats.received), written: num(mirror.stats.written.count) })}
+            />
+            {mirror.stats.sent.lastAt !== null && <Row label={t('live.mirror.lastSent')} value={ago(mirror.stats.sent.lastAt)} />}
+            {mirror.stats.written.lastAt !== null && (
+              <Row label={t('live.mirror.lastWritten')} value={`${ago(mirror.stats.written.lastAt)} · ${t('live.mirror.writtenAfter', { time: ms(mirror.stats.written.lastDelayMs ?? 0) })}`} />
+            )}
+            <Row label={t('live.mirror.notWritten')} value={<MirrorSkips skipped={mirror.stats.skipped} num={num} />} />
           </Rows>
+          {(mirrorState === 'keyOld' || mirrorState === 'noKey') && (
+            <div className="mt-3" data-mirror-key-prompt>
+              <OpenWithPassword leadName="" acceptedText={t('live.mirror.keyFixed')} onOpened={recheckMirrorKey} />
+            </div>
+          )}
         </Section>
 
         <Section title={t('syncDetails.waitingTitle')}>
@@ -322,6 +356,7 @@ function PassCard({ pass: p, ms, when }: { pass: PassReport; ms: (v: number) => 
           ))}
         </ul>
       )}
+      <PassNotes p={p} ms={ms} />
       {p.slowest && <p className="mt-2 text-[12.5px] text-ink-3">{request(p.slowest)}</p>}
     </li>
   );
@@ -351,7 +386,137 @@ function StageRow({ s, ms, request }: { s: StageReport; ms: (v: number) => strin
           )}
         </p>
       )}
-      {s.slowest && s.requests > 1 && <p className="ms-5 text-[12.5px] text-ink-3">{request(s.slowest)}</p>}
+      {s.split && s.ms >= SPLIT_MIN_MS && <StageSplitLines s={s} ms={ms} />}
+      {s.slowest && (s.requests > 1 || s.ms >= SPLIT_MIN_MS) && <p className="ms-5 text-[12.5px] text-ink-3">{request(s.slowest)}</p>}
     </li>
+  );
+}
+
+function DeviceRows({ d, passes, ms, ago, num }: { d: DeviceFacts; passes: PassReport[]; ms: (v: number) => string; ago: (at: number | null) => string; num: (n: number) => string }) {
+  const { t } = useTranslation();
+  const yn = (v: boolean | null) => (v === null ? t('syncDetails.unknown') : v ? t('syncDetails.yes') : t('syncDetails.no'));
+  const probed = passes.find((p) => typeof p.storageProbeMs === 'number');
+  const first = [...passes].reverse().find((p) => p.startNotes);
+  const last = passes[0];
+  const sw = d.sw;
+  const swValue = !sw.supported
+    ? t('syncDetails.swNone')
+    : t('syncDetails.swValue', {
+        controlled: yn(sw.controlled),
+        version: t(`syncDetails.swVersion.${sw.installing ? 'installing' : sw.waiting ? 'waiting' : 'none'}`),
+        during: last?.swInstallMs ? t('syncDetails.swDuring', { time: ms(last.swInstallMs) }) : t('syncDetails.swNotDuring'),
+      });
+  const pictureState = t(`syncDetails.pictureState.${d.pictures.state === 'ok' || d.pictures.state === 'stuck' ? d.pictures.state : 'unknown'}`);
+  return (
+    <>
+      <Row label={t('syncDetails.browser')} value={<span dir="ltr">{d.browser}</span>} />
+      <Row label={t('syncDetails.openedAs')} value={d.installed === null ? t('syncDetails.unknown') : d.installed ? t('syncDetails.openedInstalled') : t('syncDetails.openedTab')} />
+      <Row
+        label={t('syncDetails.storageUse')}
+        value={t('syncDetails.storageValue', {
+          used: d.storage.usedBytes === null ? t('syncDetails.unknown') : sizeText(d.storage.usedBytes),
+          quota: d.storage.quotaBytes === null ? t('syncDetails.unknown') : sizeText(d.storage.quotaBytes),
+          persistent: yn(d.storage.persistent),
+        })}
+      />
+      <Row label={t('syncDetails.onDevice')} value={t('syncDetails.onDeviceValue', { cases: d.cases === null ? '?' : num(d.cases), photos: d.photos === null ? '?' : num(d.photos) })} />
+      <Row
+        label={t('syncDetails.pictureCheck')}
+        warn={d.pictures.state === 'stuck'}
+        value={t('syncDetails.pictureValue', {
+          state: pictureState,
+          when: d.pictures.lastCheckAt ? t('syncDetails.pictureLast', { when: ago(d.pictures.lastCheckAt) }) : t('syncDetails.pictureNever'),
+          healed: num(d.pictures.healed),
+        })}
+      />
+      <Row label={t('syncDetails.serviceWorker')} value={swValue} />
+      {probed && (
+        <Row
+          label={t('syncDetails.storageSpeed')}
+          warn={(probed.storageProbeMs ?? 0) >= SLOW_STORAGE_MS}
+          value={t((probed.storageProbeMs ?? 0) >= SLOW_STORAGE_MS ? 'syncDetails.storageSpeedSlow' : 'syncDetails.storageSpeedValue', { time: ms(probed.storageProbeMs ?? 0) })}
+        />
+      )}
+      {first?.startNotes && first.appAgeMs !== undefined && (
+        <Row
+          label={t('syncDetails.firstPass')}
+          value={t('syncDetails.firstPassValue', {
+            age: ms(first.appAgeMs),
+            signedIn: first.startNotes.signedInAt === null ? '?' : ms(first.startNotes.signedInAt),
+            engine: first.startNotes.engineAt === null ? '?' : ms(first.startNotes.engineAt),
+            late: first.timerLateMs ? t('syncDetails.late', { time: ms(first.timerLateMs) }) : t('syncDetails.onTime'),
+            hidden: ms(first.startNotes.hiddenBeforeMs),
+          })}
+        />
+      )}
+    </>
+  );
+}
+
+function MirrorSkips({ skipped, num }: { skipped: Record<(typeof MIRROR_SKIPS)[number], number>; num: (n: number) => string }) {
+  const { t } = useTranslation();
+  const some = MIRROR_SKIPS.filter((k) => skipped[k] > 0);
+  if (some.length === 0) return <>{t('live.mirror.notWrittenNone')}</>;
+  return (
+    <ul className="flex flex-col items-end gap-0.5">
+      {some.map((k) => (
+        <li key={k} data-skip={k}>
+          {t(`live.mirror.skips.${k}`)}: {num(skipped[k])}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function StageSplitLines({ s, ms }: { s: StageReport; ms: (v: number) => string }) {
+  const { t } = useTranslation();
+  const x = s.split!;
+  const kinds = STORAGE_KINDS.filter((k) => (x.storageKinds[k] ?? 0) > 0).map((k) => `${t(`syncDetails.split.kinds.${k}`)} ${ms(x.storageKinds[k]!)}`);
+  return (
+    <div className="ms-5 text-[12.5px] text-ink-3" data-split>
+      <p>{t('syncDetails.split.main', { internet: ms(x.internet), storage: ms(x.storage), waiting: ms(x.waiting) })}</p>
+      {x.beforeSent !== null && x.beforeSent >= 100 && (
+        <p>
+          {t('syncDetails.split.before', { time: ms(x.beforeSent) })}
+          {x.connecting !== null && x.connecting >= 100 && ` · ${t('syncDetails.split.connecting', { time: ms(x.connecting) })}`}
+          {x.worker !== null && x.worker >= 100 && ` · ${t('syncDetails.split.worker', { time: ms(x.worker) })}`}
+        </p>
+      )}
+      {kinds.length > 0 && <p>{t('syncDetails.split.busy', { list: kinds.join(', ') })}</p>}
+      {x.slowestStorage && x.slowestStorage.ms >= 1_000 && <p>{t('syncDetails.split.slowStorage', { kind: t(`syncDetails.split.kinds.${x.slowestStorage.kind}`), time: ms(x.slowestStorage.ms) })}</p>}
+      {x.refreshLock >= 100 && <p>{t('syncDetails.split.refreshLock', { time: ms(x.refreshLock) })}</p>}
+      {x.paused >= 1_000 && <p className="text-warn">{t('syncDetails.split.paused', { time: ms(x.paused) })}</p>}
+    </div>
+  );
+}
+
+function PassNotes({ p, ms }: { p: PassReport; ms: (v: number) => string }) {
+  const { t } = useTranslation();
+  const lines: { key: string; text: string; warn?: boolean }[] = [];
+  if (typeof p.storageProbeMs === 'number') {
+    const slow = p.storageProbeMs >= SLOW_STORAGE_MS;
+    const busy = p.storageProbeBusy?.length ? ` (${t('syncDetails.note.storageBusy', { list: p.storageProbeBusy.map((k) => t(`syncDetails.split.kinds.${k}`)).join(', ') })})` : '';
+    lines.push({ key: 'storage', text: t(slow ? 'syncDetails.note.storageSlow' : 'syncDetails.note.storageOk', { time: ms(p.storageProbeMs) }) + (slow ? busy : ''), warn: slow });
+  }
+  if (p.pauses || p.hiddenMs !== undefined) {
+    lines.push(
+      p.pauses
+        ? { key: 'paused', text: t('syncDetails.note.paused', { count: p.pauses.count, total: ms(p.pauses.totalMs), longest: ms(p.pauses.longestMs) }), warn: true }
+        : { key: 'paused', text: t('syncDetails.note.notPaused') },
+    );
+    lines.push(p.hiddenMs ? { key: 'hidden', text: t('syncDetails.note.hidden', { time: ms(p.hiddenMs) }), warn: true } : { key: 'hidden', text: t('syncDetails.note.onScreen') });
+    if (p.froze) lines.push({ key: 'froze', text: t('syncDetails.note.froze', { count: p.froze }), warn: true });
+  }
+  if (p.swInstallMs) lines.push({ key: 'sw', text: t('syncDetails.note.sw', { time: ms(p.swInstallMs) }), warn: true });
+  if (p.timerLateMs && p.timerLateMs >= 1_000) lines.push({ key: 'late', text: t('syncDetails.note.timerLate', { time: ms(p.timerLateMs) }), warn: true });
+  if (lines.length === 0) return null;
+  return (
+    <ul className="mt-2 flex flex-col gap-0.5 text-[12.5px]" data-pass-notes>
+      {lines.map((l) => (
+        <li key={l.key} className={l.warn ? 'text-warn' : 'text-ink-3'}>
+          {l.text}
+        </li>
+      ))}
+    </ul>
   );
 }

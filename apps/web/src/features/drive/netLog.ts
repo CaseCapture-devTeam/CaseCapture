@@ -3,7 +3,8 @@
  * Never the address, never a query, never a token or a name: only the kind, the time and the status.
  */
 
-export type RequestKind = 'list' | 'details' | 'download' | 'upload' | 'write' | 'token' | 'server' | 'other';
+/** 'token' = our server's Google access pass, 'refresh' = our server's session renewal, 'lock' = waiting for another window to finish ITS session renewal (not a request: the time is the wait), 'server' = anything else to our server. */
+export type RequestKind = 'list' | 'details' | 'download' | 'upload' | 'write' | 'token' | 'refresh' | 'lock' | 'server' | 'other';
 
 /** How a request ended when it did not come back with an answer. */
 export type RequestFailure = 'timeout' | 'offline' | 'cancelled';
