@@ -114,6 +114,12 @@ export interface FieldLayout {
   with?: string;
   /** Takes the whole row even when its kind would not (a number that needs room for a long reading). */
   full?: boolean;
+  /** The short head of this field inside its pair ("Right", "Upper", "Systolic"): over its column of the matrix or over its box. Needed for a pair to be drawn as one grid / one row. */
+  caption?: L10n;
+  /** The name of the whole pair when its labels do not share one ("Crowding (+) / spacing (−)"); set on the first field of the pair. */
+  title?: L10n;
+  /** The pair is the patient's right / left: its order never flips in a right-to-left page (as on the tooth chart). */
+  side?: boolean;
 }
 
 interface FieldBase {

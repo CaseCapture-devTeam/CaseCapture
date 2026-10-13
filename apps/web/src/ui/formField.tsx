@@ -1,32 +1,27 @@
 /**
- * The anatomy of a form field, shared by every clinical form.
+ * The anatomy of a form field, shared by every clinical form (the "measurement rows" look).
  *
- * A field is four fixed slots, always in the same order and each on its own grid row, so a row of side-by-side fields lines up:
- *   1. label    the name (at most two lines; a long qualifier such as "(% of lower incisor crown)" is a quieter second part)
- *   2. control  the value box with its unit inside, or the option group
- *   3. status   ONE line: the status chip and the norm (the norm shortens before it ever wraps)
- *   4. reading  ONE line reserved for the interpretation, so neighbours stay level when it appears
- * The layout follows the form's own width (container queries, see `styles/forms.css`), not the screen's.
+ * - A number is one calm row, like a lab sheet: name (the norm quietly under it), value box with its unit inside, the reading (one
+ *   sentence, its space reserved before anything is typed), and the status chip in ONE column at the end edge, so the eye can run down it.
+ *   On a narrow form the row is two lines: name and chip, then the box with the norm and the reading beside it.
+ * - A row that is outside its norm has a tinted start edge; colour is never the only signal (the chip words stay).
+ * - Choices sit on an even grid, a segmented control, or (right / left pairs with the same answers) one matrix of radio columns.
+ * - Everything follows the form's own width (container queries, see `styles/forms.css`), not the screen's.
  *
  * Pure presentation: no clinical rules, no storage.
  */
-import type { CSSProperties, ReactNode } from 'react';
-import { Check } from 'lucide-react';
+import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
+import { Check, Flag } from 'lucide-react';
 import { cx } from '@/ui/primitives';
 
 /* ------------------------------------------------------------------ breakpoints (mirrored in styles/forms.css) */
 
-/** Form width, in pixels, from which the grid has 2 columns / 3 columns, and from which a measurement row is on one line. */
-export const FORM_TWO_COLUMNS_AT = 420;
-export const FORM_THREE_COLUMNS_AT = 760;
+/** Form width, in pixels, from which a measurement row is on one line. The CSS holds the same number, and a test keeps them in step. */
 export const MEASURE_ROW_WIDE_AT = 560;
-
-/** How many columns a form of this width has. The CSS does the real work; this is the same rule in code, for tests and for callers that need the number. */
-export function formColumns(width: number): 1 | 2 | 3 {
-  if (width >= FORM_THREE_COLUMNS_AT) return 3;
-  if (width >= FORM_TWO_COLUMNS_AT) return 2;
-  return 1;
-}
+/** From this form width a checklist (score field) is in two columns. */
+export const CHECKLIST_TWO_COLUMNS_AT = 560;
+/** An option label longer than this keeps a pair of choices out of the matrix (it would wrap into many lines). */
+export const MATRIX_MAX_LABEL = 28;
 
 /* ------------------------------------------------------------------ labels */
 
@@ -44,45 +39,23 @@ export function splitLabel(text: string): { name: string; qualifier?: string } {
   return { name: m[1], qualifier: m[2] };
 }
 
-/** The text of a label: the name (two lines at most), and the qualifier quieter on a line of its own. */
+/** The text of a label: the name, and the qualifier quieter on a line of its own. Words are never cut: a long name wraps to a second line. */
 export function LabelText({ text }: { text: string }) {
   const { name, qualifier } = splitLabel(text);
-  if (!qualifier) {
-    return (
-      <span title={text} className="line-clamp-2 min-w-0 break-words [text-wrap:balance]">
-        {text}
-      </span>
-    );
-  }
+  if (!qualifier) return <span className="min-w-0 break-words [text-wrap:balance]">{text}</span>;
   return (
-    <span title={text} className="min-w-0">
-      <span className="line-clamp-1 break-words">{name}</span>{' '}
-      <span data-qualifier className="line-clamp-1 break-words text-[12px] font-normal text-ink-3">
+    <span className="min-w-0">
+      <span className="break-words [text-wrap:balance]">{name}</span>{' '}
+      <span data-qualifier className="block break-words text-[12px] font-normal leading-snug text-ink-3">
         {qualifier}
       </span>
     </span>
   );
 }
 
-/* ------------------------------------------------------------------ the four slots */
-
-const rowStart = { 1: 'row-start-1', 2: 'row-start-2', 3: 'row-start-3', 4: 'row-start-4' } as const;
-
-/**
- * One field. The root keeps `flex flex-col` for the browsers without subgrid (and for the tests that find a field's box by them);
- * `styles/forms.css` turns it into a four-row subgrid wherever that is available.
- */
-export function Cell({ children, full, className, ...rest }: { children: ReactNode; full?: boolean; className?: string } & Record<string, unknown>) {
-  return (
-    <div data-field className={cx('cc-cell flex flex-col', full && 'cc-full', className)} {...rest}>
-      {children}
-    </div>
-  );
-}
-
-/** Slot 1. Pass `htmlFor` for a text box (a real label), `id` for a group that is labelled by it. `badge` sits at the end of the line. */
-export function CellLabel({ text, htmlFor, id, badge }: { text: string; htmlFor?: string; id?: string; badge?: ReactNode }) {
-  const cls = cx(rowStart[1], 'cc-label mb-1.5 flex items-start justify-between gap-2 text-[13px] font-semibold leading-snug text-ink-2');
+/** The label of a field. Pass `htmlFor` for a text box (a real label), `id` for a group that is labelled by it. `badge` sits at the end. */
+export function FieldLabel({ text, htmlFor, id, badge }: { text: string; htmlFor?: string; id?: string; badge?: ReactNode }) {
+  const cls = 'flex items-start justify-between gap-2 text-[13px] font-semibold leading-snug text-ink-2';
   return htmlFor ? (
     <label htmlFor={htmlFor} className={cls}>
       <LabelText text={text} />
@@ -98,24 +71,19 @@ export function CellLabel({ text, htmlFor, id, badge }: { text: string; htmlFor?
   );
 }
 
-/** Slot 2 for a single control (a value box, a date). */
-export function CellControl({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cx(rowStart[2], 'min-w-0', className)}>{children}</div>;
-}
-
-/** Slot 3: one line, never wrapping. Reserved (a line high) so a chip appearing moves nothing. */
-export function CellStatus({ children, id, reserve = true, wrap }: { children?: ReactNode; id?: string; reserve?: boolean; /** let a message take two lines (an entry error needs all its words) */ wrap?: boolean }) {
+/** One field that is not a number row (a choice, a text, a date, a tooth picker): a plain column. The root keeps `flex flex-col`. */
+export function Cell({ children, className, ...rest }: { children: ReactNode; className?: string } & Record<string, unknown>) {
   return (
-    <div id={id} data-slot="status" className={cx(rowStart[3], 'mt-1.5 flex min-w-0 items-center gap-x-2', reserve && 'min-h-6', wrap ? 'flex-wrap gap-y-1' : 'overflow-hidden whitespace-nowrap')}>
+    <div data-field className={cx('cc-cell flex flex-col gap-1.5', className)} {...rest}>
       {children}
     </div>
   );
 }
 
-/** Slot 4: one line reserved for the interpretation. */
-export function CellReading({ children, reserve = true }: { children?: ReactNode; reserve?: boolean }) {
+/** A line kept free for a chip that may appear, so nothing moves when it does. */
+export function StatusLine({ children, reserve = true }: { children?: ReactNode; reserve?: boolean }) {
   return (
-    <div data-slot="reading" className={cx(rowStart[4], 'mt-0.5 min-w-0', reserve && 'min-h-5')}>
+    <div data-slot="status" className={cx('flex min-w-0 items-center gap-x-2', reserve && 'min-h-6')}>
       {children}
     </div>
   );
@@ -132,10 +100,11 @@ export function NormText({ children }: { children: ReactNode }) {
 
 /* ------------------------------------------------------------------ value box */
 
-/** A number box: digits end-aligned, the unit a quiet suffix inside the box, 44 px high. Put the `<Input>` inside. */
-export function ValueBox({ children, unit, className }: { children: ReactNode; unit?: string; className?: string }) {
+/** A number box: digits end-aligned, the unit a quiet suffix inside the box, 44 px high. Put the `<Input>` inside; `lead` sits at the start (the ± button). */
+export function ValueBox({ children, unit, lead, className }: { children: ReactNode; unit?: string; lead?: ReactNode; className?: string }) {
   return (
     <div dir="ltr" className={cx('relative', className)}>
+      {lead}
       {children}
       {unit && (
         <span data-unit className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-[13px] font-semibold text-ink-3">
@@ -147,9 +116,102 @@ export function ValueBox({ children, unit, className }: { children: ReactNode; u
 }
 
 /** Room for the unit at the end of the box, so digits never run under it. */
-export function unitPadding(unit?: string): CSSProperties | undefined {
-  if (!unit) return undefined;
-  return { paddingInlineEnd: `${Math.max(2.1, unit.length * 0.62 + 1.6).toFixed(2)}rem` };
+export function unitPadding(unit?: string, lead?: boolean): CSSProperties | undefined {
+  if (!unit && !lead) return undefined;
+  return { paddingInlineEnd: unit ? `${Math.max(2.1, unit.length * 0.62 + 1.6).toFixed(2)}rem` : undefined, paddingInlineStart: lead ? '2.5rem' : undefined };
+}
+
+/* ------------------------------------------------------------------ measurement row */
+
+export type RowTone = 'warn' | 'danger' | undefined;
+
+/**
+ * One measurement as a row of a lab sheet. `tone` tints the start edge (amber low / high, red flag); `state` is what the row holds
+ * (`empty` rows are visibly still to do). `ghost` is the longest reading this field can show: it reserves the space for it before anything is
+ * typed, so a longer sentence never pushes the next row while the dentist types. `side` is a small choice that belongs to the value
+ * ("shifted to Right / Left").
+ */
+export function MeasureRow({
+  name,
+  norm,
+  value,
+  status,
+  reading,
+  side,
+  tone,
+  state,
+  abnormal,
+  ghost,
+  reserveStatus = true,
+  reserveNorm = true,
+  ...rest
+}: {
+  name: ReactNode;
+  norm: ReactNode;
+  value: ReactNode;
+  status: ReactNode;
+  reading: ReactNode;
+  side?: ReactNode;
+  tone?: RowTone;
+  state: 'empty' | 'normal' | 'low' | 'high' | 'flag';
+  abnormal?: boolean;
+  ghost?: string;
+  /** keep a line free for a chip that may appear (a field with no norm and no bands never has one) */
+  reserveStatus?: boolean;
+  reserveNorm?: boolean;
+} & Record<string, unknown>) {
+  return (
+    <div data-field data-row data-state={state} data-tone={tone} data-abnormal={abnormal ? 'true' : undefined} data-side={side ? 'true' : undefined} className="cc-row flex flex-col" {...rest}>
+      <div className="cc-r-name text-[13px] font-semibold leading-snug text-ink-2">{name}</div>
+      <div data-slot="norm" className={cx('cc-r-norm flex min-w-0 items-center gap-x-2 overflow-hidden whitespace-nowrap', reserveNorm && 'min-h-[1.125rem]')}>
+        {norm}
+      </div>
+      <div className="cc-r-value min-w-0">{value}</div>
+      {side && <div className="cc-r-side min-w-0">{side}</div>}
+      <div data-slot="status" className={cx('cc-r-status', reserveStatus && 'min-h-6')}>
+        {status}
+      </div>
+      <div data-slot="reading" data-ghost={ghost || undefined} className={cx('cc-r-read min-w-0', ghost ? 'cc-ghost' : 'min-h-5')}>
+        <div className="cc-ghost-main">{reading}</div>
+      </div>
+    </div>
+  );
+}
+
+/** Two or more numbers that are one thing (upper / lower crowding, systolic / diastolic): one name, one box each with a small caption, each with its own chip and reading. */
+export function PairRow({ title, titleId, count = 2, tone, children, ...rest }: { title: ReactNode; titleId?: string; count?: number; tone?: RowTone; children: ReactNode } & Record<string, unknown>) {
+  return (
+    <div data-field data-pair-row data-tone={tone} className="cc-pairrow flex flex-col gap-2" role="group" aria-labelledby={titleId} {...rest}>
+      <div id={titleId} className="text-[13px] font-semibold leading-snug text-ink-2">
+        {title}
+      </div>
+      <div className="grid items-start gap-x-3" style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** One number of a pair: caption, box, chip, norm, reading. */
+export function PairPart({ caption, label, htmlFor, box, status, norm, reading, ghost, abnormal, state, reserveStatus = true, reserveNorm = true }: { reserveNorm?: boolean; state?: string; caption: string; label: string; htmlFor: string; box: ReactNode; status: ReactNode; norm: ReactNode; reading: ReactNode; ghost?: string; abnormal?: boolean; reserveStatus?: boolean }) {
+  return (
+    <div data-part data-state={state} data-abnormal={abnormal ? 'true' : undefined} className="cc-part flex min-w-0 flex-col gap-1">
+      <label htmlFor={htmlFor} className="text-[12px] font-semibold uppercase leading-snug tracking-wide text-ink-3 rtl:normal-case rtl:tracking-normal">
+        <span className="sr-only">{label}</span>
+        <span aria-hidden>{caption}</span>
+      </label>
+      {box}
+      <div data-slot="status" className={cx('flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5', reserveStatus && 'min-h-6')}>
+        {status}
+      </div>
+      <div data-slot="norm" className={cx('flex min-w-0 items-center overflow-hidden whitespace-nowrap', reserveNorm && 'min-h-[1.125rem]')}>
+        {norm}
+      </div>
+      <div data-slot="reading" data-ghost={ghost || undefined} className={cx('min-w-0', ghost ? 'cc-ghost' : 'min-h-5')}>
+        <div className="cc-ghost-main">{reading}</div>
+      </div>
+    </div>
+  );
 }
 
 /* ------------------------------------------------------------------ option group */
@@ -162,12 +224,14 @@ export interface OptionItem {
   soft?: boolean;
   /** An answer worth a red cell. */
   flag?: boolean;
+  /** The expected answer: it reads quieter when chosen (nothing to look at), an abnormal choice reads stronger. */
+  normal?: boolean;
 }
 
-/** The longest label decides how wide an option must be at least, within a range (at most 132 px) that keeps two options on a phone's row, even inside a pair panel. */
+/** The longest label decides how wide an option must be at least, within a range (at most 132 px) that keeps two options on a phone's row, even inside half a form. */
 export function optionMinWidth(labels: readonly string[]): number {
   const longest = labels.reduce((n, l) => Math.max(n, [...l].length), 0);
-  return Math.min(132, Math.max(96, Math.round(longest * 7.4 + 28)));
+  return Math.min(132, Math.max(88, Math.round(longest * 7.2 + 22)));
 }
 
 /** A group of 2 or 3 short single-choice options reads best as one segmented control; everything else is an even grid. */
@@ -179,21 +243,15 @@ export function optionLayout(labels: readonly string[], multi: boolean): 'segmen
 }
 
 /**
- * The choices of a field. One element (the group itself) so a field's chip can sit next to it. Equal widths within a group; the
- * chosen one is shown with a tick and a stronger edge as well as a colour, never by colour alone.
+ * The choices of a field. One element (the group itself) so a field's chip can sit next to it. Equal widths within a group; the chosen
+ * one is shown with a tick and a stronger edge as well as a colour, never by colour alone. The expected answer reads quieter when chosen.
  */
 export function OptionGroup({ items, multi, labelledBy, onToggle, layout = 'auto', className }: { items: readonly OptionItem[]; multi?: boolean; labelledBy: string; onToggle: (value: string) => void; layout?: 'auto' | 'grid' | 'segmented'; className?: string }) {
   const labels = items.map((i) => i.label);
   const mode = layout === 'auto' ? optionLayout(labels, !!multi) : layout;
   const style = (mode === 'segmented' ? { '--seg-n': items.length } : { '--opt-min': `${optionMinWidth(labels)}px` }) as unknown as CSSProperties;
   return (
-    <div
-      role={multi ? 'group' : 'radiogroup'}
-      aria-labelledby={labelledBy}
-      data-layout={mode}
-      style={style}
-      className={cx(rowStart[2], mode === 'segmented' ? 'cc-seg max-w-xs rounded-xl bg-surface-2 p-1' : 'cc-opts', className)}
-    >
+    <div role={multi ? 'group' : 'radiogroup'} aria-labelledby={labelledBy} data-layout={mode} style={style} className={cx(mode === 'segmented' ? 'cc-seg max-w-xs rounded-xl bg-surface-2 p-1' : 'cc-opts', className)}>
       {items.map((o) => (
         <button
           key={o.value}
@@ -202,18 +260,21 @@ export function OptionGroup({ items, multi, labelledBy, onToggle, layout = 'auto
           aria-checked={multi ? undefined : o.on || !!o.soft}
           aria-pressed={multi ? o.on : undefined}
           data-derived={o.soft ? 'true' : undefined}
+          data-normal={o.normal ? 'true' : undefined}
           onClick={() => onToggle(o.value)}
           className={cx(
             'inline-flex min-h-9 min-w-0 items-center justify-center gap-1.5 border px-2.5 py-1.5 text-center text-[13px] leading-snug outline-none transition-colors motion-reduce:transition-none pointer-coarse:min-h-11',
             'focus-visible:ring-[3px] focus-visible:ring-accent/50',
-            mode === 'segmented' ? 'rounded-[9px]' : 'rounded-[10px]',
+            mode === 'segmented' ? 'whitespace-nowrap rounded-[9px] px-1.5' : 'rounded-[10px]',
             o.soft
               ? // soft = filled in by itself, not yet his own choice: a dashed edge and a lighter fill; any tap makes it solid
                 'border-dashed border-accent bg-accent-soft/50 font-semibold text-accent-text'
               : o.on
                 ? o.flag
                   ? 'border-danger bg-danger-soft font-bold text-danger'
-                  : 'border-accent bg-accent-soft font-bold text-accent-text'
+                  : o.normal
+                    ? 'border-line-strong bg-surface-2 font-semibold text-ink'
+                    : 'border-accent bg-accent-soft font-bold text-accent-text'
                 : mode === 'segmented'
                   ? 'border-transparent font-semibold text-ink-2 hover:bg-surface'
                   : 'border-line bg-surface font-semibold text-ink hover:bg-surface-2',
@@ -227,13 +288,161 @@ export function OptionGroup({ items, multi, labelledBy, onToggle, layout = 'auto
   );
 }
 
-/* ------------------------------------------------------------------ section header */
+/* ------------------------------------------------------------------ the right / left matrix */
+
+export interface MatrixColumn {
+  key: string;
+  /** The short head of the column ("Right", "Upper"). */
+  caption: string;
+  /** The full name of the field, which names the column's radio group for a screen reader. */
+  groupLabel: string;
+  groupId: string;
+  current: string | undefined;
+  /** What this side says (its status chip), under its column. */
+  status: ReactNode;
+  abnormal?: boolean;
+  onSet: (value: string | undefined) => void;
+}
+
+/**
+ * Two (or more) single-choice fields with the SAME answers as one grid: the answers down the side, one column of round targets per side
+ * (each target is 44 px). Every column is its own radio group; the up and down arrows move within it. `mirror` keeps the patient's right
+ * on the viewer's left in a right-to-left page too (the tooth chart does the same: clinical sides are never mirrored).
+ */
+export function OptionMatrix({ title, titleId, rows, columns, mirror, tone }: { tone?: RowTone; title: string; titleId: string; rows: readonly { value: string; label: string; flag?: boolean; normal?: boolean }[]; columns: readonly MatrixColumn[]; mirror?: boolean }) {
+  const n = columns.length;
+  const colOf = (i: number) => (mirror ? n + 1 - i : i + 2);
+  const move = (e: KeyboardEvent<HTMLButtonElement>) => {
+    const group = e.currentTarget.closest('[role="radiogroup"]');
+    if (!group) return;
+    const radios = [...group.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
+    const at = radios.indexOf(e.currentTarget);
+    let to = -1;
+    if (e.key === 'ArrowDown') to = (at + 1) % radios.length;
+    else if (e.key === 'ArrowUp') to = (at - 1 + radios.length) % radios.length;
+    else if (e.key === 'Home') to = 0;
+    else if (e.key === 'End') to = radios.length - 1;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      // sideways moves the focus to the same answer of the next column (nothing is chosen by it)
+      const mine = [...(e.currentTarget.closest('[data-matrix-grid]')?.querySelectorAll<HTMLElement>('[role="radiogroup"]') ?? [])];
+      const g = mine.indexOf(group as HTMLElement);
+      const dir = (e.key === 'ArrowRight' ? 1 : -1) * (mirror ? -1 : 1) * (document.documentElement.dir === 'rtl' ? -1 : 1);
+      const next = mine[g + dir];
+      const target = next?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[at];
+      if (target) {
+        e.preventDefault();
+        target.focus();
+      }
+      return;
+    }
+    if (to < 0) return;
+    e.preventDefault();
+    const target = radios[to]!;
+    target.focus();
+    target.click();
+  };
+  return (
+    <div data-field data-matrix data-tone={tone} role="group" aria-labelledby={titleId} className="cc-cell flex flex-col gap-1.5">
+      <div id={titleId} className="text-[13px] font-semibold leading-snug text-ink-2">
+        {title}
+      </div>
+      <div data-matrix-grid className="grid max-w-[32rem] items-stretch" style={{ gridTemplateColumns: `minmax(0, 1fr) repeat(${n}, minmax(4.75rem, max-content))` }}>
+        {columns.map((c, i) => (
+          <span key={`h-${c.key}`} aria-hidden style={{ gridRow: 1, gridColumn: colOf(i) }} className="pb-1 text-center text-[12px] font-bold uppercase tracking-wide text-ink-3 rtl:normal-case rtl:tracking-normal">
+            {c.caption}
+          </span>
+        ))}
+        {rows.map((r, ri) => (
+          <span key={`r-${r.value}`} aria-hidden style={{ gridRow: ri + 2, gridColumn: 1 }} className="flex min-h-11 items-center border-t border-line py-1 pe-2 text-[13px] font-semibold leading-snug text-ink">
+            {r.label}
+          </span>
+        ))}
+        {columns.map((c, ci) => (
+          <div key={c.key} role="radiogroup" aria-labelledby={c.groupId} className="contents">
+            <span id={c.groupId} className="sr-only">
+              {c.groupLabel}
+            </span>
+            {rows.map((r, ri) => {
+              const on = c.current === r.value;
+              // one stop per column for the Tab key: the chosen answer, else the first
+              const stop = c.current ? on : ri === 0;
+              return (
+                <button
+                  key={r.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  data-normal={r.normal ? 'true' : undefined}
+                  tabIndex={stop ? 0 : -1}
+                  onKeyDown={move}
+                  onClick={() => c.onSet(on ? undefined : r.value)}
+                  style={{ gridRow: ri + 2, gridColumn: colOf(ci) }}
+                  className="group flex min-h-11 items-center justify-center border-t border-line outline-none"
+                >
+                  <span className="sr-only">{r.label}</span>
+                  <span
+                    aria-hidden
+                    className={cx(
+                      'grid size-[26px] place-items-center rounded-full border-2 transition-colors group-focus-visible:ring-[3px] group-focus-visible:ring-accent/50 motion-reduce:transition-none',
+                      on ? (r.flag ? 'border-danger bg-danger text-on-danger' : r.normal ? 'border-ink-3 bg-ink-3 text-surface' : 'border-accent bg-accent text-on-accent') : 'border-line-strong bg-surface group-hover:bg-surface-2',
+                    )}
+                  >
+                    {on && (r.flag ? <Flag className="size-3.5" strokeWidth={3} /> : <Check className="size-3.5" strokeWidth={3.5} />)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ))}
+        {columns.map((c, i) => (
+          <div key={`s-${c.key}`} data-abnormal={c.abnormal ? 'true' : undefined} style={{ gridRow: rows.length + 2, gridColumn: colOf(i) }} className="flex min-h-8 items-start justify-center whitespace-nowrap border-t border-line px-0.5 pt-1.5">
+            {c.status}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ a value that fills itself in, read and not asked */
+
+/**
+ * One compact row for a choice that fills itself in from another tool and that the dentist has not pinned: the name, the value as a soft
+ * chip, where it came from and why in quiet text, and a "Change" button that opens the choices right under it (`children`).
+ */
+export function DerivedRow({ name, nameId, valueLabel, badge, reason, changeLabel, open, onToggle, children }: { name: string; nameId: string; valueLabel: string; badge: ReactNode; reason: ReactNode; changeLabel: string; open: boolean; onToggle: () => void; children?: ReactNode }) {
+  return (
+    <div data-field data-derived-row className="cc-cell flex flex-col gap-1">
+      <div className="flex items-start justify-between gap-3">
+        <span id={nameId} className="min-w-0 text-[13px] font-semibold leading-snug text-ink-2">
+          <LabelText text={name} />
+        </span>
+        <span data-derived="true" className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-dashed border-accent bg-accent-soft/50 px-2.5 py-1 text-[13px] font-semibold leading-snug text-accent-text">
+          <Check className="size-3.5 shrink-0 opacity-70" strokeWidth={3} aria-hidden />
+          {valueLabel}
+        </span>
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <p className="min-w-0 text-[12.5px] leading-snug text-ink-3">
+          {badge}
+          {reason}
+        </p>
+        <button type="button" aria-expanded={open} onClick={onToggle} className="-me-2 inline-flex min-h-9 shrink-0 items-center rounded-lg px-2 text-[13px] font-semibold text-accent-text outline-none hover:bg-surface-2 focus-visible:ring-[3px] focus-visible:ring-accent/50 pointer-coarse:min-h-11">
+          {changeLabel}
+        </button>
+      </div>
+      {open && <div className="pt-1">{children}</div>}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ section header and chips */
 
 /** Title on the start side, small quiet chips on the end side. Keep the title and the chips in this one element (tests and readers use it). */
 export function SectionHead({ id, title, children }: { id: string; title: string; children?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-line pb-2.5">
-      <h4 id={id} className="min-w-0 text-[15px] font-bold text-ink">
+      <h4 id={id} className="min-w-0 text-[12.5px] font-bold uppercase tracking-wider text-ink-2 rtl:text-[14px] rtl:normal-case rtl:tracking-normal">
         {title}
       </h4>
       {children && <p className="flex flex-wrap items-center gap-1.5">{children}</p>}
@@ -250,49 +459,43 @@ export function CountChip({ tone = 'quiet', children, ...rest }: { tone?: 'quiet
   );
 }
 
-/* ------------------------------------------------------------------ units and grids */
-
-/** The grid of a form (or of a repeat group), driven by the width of the form. */
-export function FormGrid({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cx('cc-grid', className)}>{children}</div>;
+/** The amber chip as a button: each tap goes to the next row that is outside its norm. */
+export function JumpChip({ children, onJump, label }: { children: ReactNode; onJump: (section: HTMLElement | null) => void; label: string }) {
+  return (
+    <button type="button" data-jump onClick={(e) => onJump(e.currentTarget.closest('section'))} aria-label={label} className="tnum relative inline-flex min-h-6 items-center rounded-full bg-warn-soft px-2.5 py-0.5 text-[12px] font-bold leading-5 text-warn underline decoration-warn/40 decoration-2 underline-offset-2 outline-none after:absolute after:-inset-x-1 after:-inset-y-2.5 after:content-[''] hover:brightness-95 focus-visible:ring-[3px] focus-visible:ring-accent/50">
+      {children}
+    </button>
+  );
 }
 
-/**
- * Fields that read as one thing (right / left, a value and its side): one soft panel. Look A puts them side by side when the form is wide
- * enough (they share rows); Look B (`stacked`) keeps them as rows of one panel.
- */
-export function Unit({ children, count, stacked }: { children: ReactNode; count: number; stacked?: boolean }) {
+/** The two-way "All | Outside the norm" switch for a long tool. */
+export function ReviewSwitch({ review, onChange, allLabel, outsideLabel, count, aria }: { review: boolean; onChange: (v: boolean) => void; allLabel: string; outsideLabel: string; count: number; aria: string }) {
+  const seg = (on: boolean) => cx('min-h-9 rounded-[9px] px-3 text-[13px] font-semibold outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-accent/50 motion-reduce:transition-none pointer-coarse:min-h-11', on ? 'bg-surface text-ink shadow-sm' : 'text-ink-2 hover:text-ink');
   return (
-    <div
-      data-unit-panel
-      style={{ '--cc-n': count } as CSSProperties}
-      className={cx('rounded-2xl border border-line bg-surface-2/50 px-3.5', stacked ? 'cc-block my-3 flex flex-col divide-y divide-line !py-0' : 'cc-unit pt-3.5')}
-    >
+    <div data-review-switch role="group" aria-label={aria} className="flex flex-wrap items-center gap-2">
+      <div className="inline-flex rounded-xl bg-surface-2 p-1">
+        <button type="button" aria-pressed={!review} onClick={() => onChange(false)} className={seg(!review)}>
+          {allLabel}
+        </button>
+        <button type="button" aria-pressed={review} onClick={() => onChange(true)} className={seg(review)}>
+          {outsideLabel}
+          <span className="tnum ms-1.5 text-warn">{count}</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Fields that read as one thing but cannot be a matrix or a pair row: one soft panel of rows. */
+export function Unit({ children }: { children: ReactNode }) {
+  return (
+    <div data-unit-panel className="cc-unit flex flex-col rounded-2xl border border-line bg-surface-2/50 px-3.5">
       {children}
     </div>
   );
 }
 
-/* ------------------------------------------------------------------ Look B: a measurement row */
-
-/**
- * One measurement as a row of a lab sheet: name (with the norm quietly under it), the value box, the status chip, the reading.
- * On a narrow form the row is two lines: name and chip, then the box with the norm and the reading beside it.
- */
-export function MeasureRow({ name, norm, value, status, reading, reserveStatus = true, reserveReading = true, ...rest }: { name: ReactNode; norm: ReactNode; value: ReactNode; status: ReactNode; reading: ReactNode; /** keep a line free for a chip / a sentence that may appear (a field with no norm and no bands never has one) */ reserveStatus?: boolean; reserveReading?: boolean } & Record<string, unknown>) {
-  return (
-    <div data-field data-row className="cc-row flex flex-col" {...rest}>
-      <div className="cc-r-name text-[13px] font-semibold leading-snug text-ink-2">{name}</div>
-      <div data-slot="norm" className="cc-r-norm flex min-h-[1.125rem] min-w-0 items-center gap-x-2 overflow-hidden whitespace-nowrap">
-        {norm}
-      </div>
-      <div className="cc-r-value min-w-0">{value}</div>
-      <div data-slot="status" className={cx('cc-r-status', reserveStatus && 'min-h-6')}>
-        {status}
-      </div>
-      <div data-slot="reading" className={cx('cc-r-read min-w-0', reserveReading && 'min-h-5')}>
-        {reading}
-      </div>
-    </div>
-  );
+/** The rows of a section (or of a repeat group): a hairline between them, nothing else. */
+export function RowList({ children }: { children: ReactNode }) {
+  return <div className="cc-list flex flex-col">{children}</div>;
 }
