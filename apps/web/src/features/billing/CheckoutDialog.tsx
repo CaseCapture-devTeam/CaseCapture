@@ -9,7 +9,7 @@ import { ApiError, isApiError } from '@/features/auth/api';
 import { useSession } from '@/features/auth/session';
 import { useAppConfig } from '@/features/appconfig/store';
 import { billingApi } from './api';
-import { approvedByItself, receiptReadSwitchedOn, type AutoDecision } from './autoDecision';
+import { approvedByItself, receiptReadSwitchedOn, type DentistAutoDecision } from './autoDecision';
 import { piastersToText, readFoundSomething, scanReceiptImage, sha256Hex, textToPiasters, type ReceiptRead, type ReceiptScanNote } from './receiptRead';
 import { useCheckout } from './checkoutStore';
 import { CopyButton, PayQr } from './parts';
@@ -20,7 +20,7 @@ import { useCreditPrice } from './useCreditPrice';
 
 type Step = 1 | 2 | 3;
 /** How the request ended: `auto` is the server's automatic decision, `viaReading` says the dentist used the screenshot way (so the "received, being checked" screen applies). */
-type Outcome = { kind: 'sent'; referenceCode: string; amount: number; topup: boolean; auto: AutoDecision | null; viaReading: boolean } | { kind: 'queued' } | null;
+type Outcome = { kind: 'sent'; referenceCode: string; amount: number; topup: boolean; auto: DentistAutoDecision | null; viaReading: boolean } | { kind: 'queued' } | null;
 type ReadState = { status: 'idle' } | { status: 'reading' } | { status: 'done'; read: ReceiptRead } | { status: 'failed'; read?: ReceiptRead; note?: ReceiptScanNote };
 type PreviewState = { state: 'idle' } | { state: 'loading' } | { state: 'ready'; preview: PaymentPreview } | { state: 'offline' } | { state: 'error'; code: string };
 
@@ -923,11 +923,12 @@ function PayStep({ method, onMethod, amount, lang }: { method: PaymentMethod; on
 
       <div id="pay-panel" role="tabpanel" aria-labelledby={`pay-tab-${method}`} className="flex flex-col gap-3">
         {method === 'instapay' ? (
-          insta.ipa || insta.link ? (
+          insta.ipa || insta.link || insta.number ? (
             <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start">
               {qrValue && <PayQr value={qrValue} />}
               <div className="flex w-full min-w-0 flex-1 flex-col gap-2.5">
                 {insta.ipa && <RecipientRow label={t('checkout.ipa')} value={insta.ipa} />}
+                {insta.number && <RecipientRow label={t('checkout.instapayNumber')} value={insta.number} />}
                 {insta.holder && <RecipientRow label={t('checkout.accountName')} value={insta.holder} plain />}
                 {httpUrl(insta.link) && (
                   <a

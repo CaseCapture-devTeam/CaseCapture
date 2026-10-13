@@ -16,7 +16,7 @@ import { openTopupCheckout, useCheckout } from './checkoutStore';
 import { useBilling } from './store';
 import { toFormData } from './logic';
 import { scanReceiptImage, type ReceiptRead, type ReceiptScan } from './receiptRead';
-import type { AutoDecision, RechargeRequest } from './autoDecision';
+import type { DentistAutoDecision, RechargeRequest } from './autoDecision';
 
 /**
  * "Recharge without typing": the screenshot step (attach -> reading -> fields with a tick -> send) and the result screens. The reader and the
@@ -32,8 +32,8 @@ const WALLET = { enabled: true, minTopup: 10_000, topupAmounts: [30_000], tiers:
 const PREVIEW = { kind: 'topup', amount: 30_000, isUpgrade: false, extraDays: 0, startsAt: '', endsAt: '', scheduled: false, renewsNow: false, poolCases: null, topup: { amount: 30_000, bonus: 0, total: 30_000 } } as unknown as PaymentPreview;
 
 const READ: ReceiptRead = { app: 'instapay', amount: 30_000, ref: '2410120915XK7Q2', receiver: '01001420424', paidAt: 1_790_000_000_000, confidence: 0.9, imageHash: 'a'.repeat(64) };
-const decision = (mode: AutoDecision['mode'], outcome: AutoDecision['outcome']): AutoDecision => ({ mode, outcome, checks: [{ id: 'amount', ok: true }], at: 1 });
-const requestOf = (auto: AutoDecision | null): RechargeRequest => ({ id: 'r1', kind: 'topup', amount: 30_000, referenceCode: 'CC-1234', status: 'pending', auto }) as unknown as RechargeRequest;
+const decision = (mode: DentistAutoDecision['mode'], outcome: DentistAutoDecision['outcome']): DentistAutoDecision => ({ mode, outcome, at: 1 });
+const requestOf = (auto: DentistAutoDecision | null): RechargeRequest => ({ id: 'r1', kind: 'topup', amount: 30_000, referenceCode: 'CC-1234', status: 'pending', auto }) as unknown as RechargeRequest;
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -244,7 +244,7 @@ describe('sending', () => {
 });
 
 describe('the result screens', () => {
-  async function sendWith(auto: AutoDecision | null) {
+  async function sendWith(auto: DentistAutoDecision | null) {
     reader.mockResolvedValue(READ);
     vi.spyOn(billingApi, 'submit').mockResolvedValue(requestOf(auto));
     await toScreenshotStep();
@@ -379,5 +379,47 @@ describe('what is sent as a form', () => {
   it('leaves `read` out when there is none', () => {
     const fd = toFormData({ kind: 'pack', packCode: 'p', method: 'instapay', senderPhone: '0101', transactionRef: 'X', clientRequestId: 'c' }, new Blob(['x']), 'r.png');
     expect(fd.has('read')).toBe(false);
+  });
+});
+
+describe('the payment instructions: the InstaPay phone number', () => {
+  const withInstapay = (instapay: object) => useBilling.setState({ plans: { ...PLANS, payment: { ...PAYMENT, instapay: { ...(PAYMENT as { instapay: object }).instapay, ...instapay } } } as PlansResponse });
+  const toPayStep = async () => {
+    openTopupCheckout(30_000);
+    await mountHost();
+    await act(async () => void (await new Promise((r) => setTimeout(r, 450))));
+    await click(button('Continue to payment'));
+  };
+
+  it('shows the number with a Copy button next to the address, only when the owner set it', async () => {
+    withInstapay({ number: '+201099887766' });
+    await toPayStep();
+    expect(text()).toContain('InstaPay phone number');
+    expect(text()).toContain('+201099887766');
+    expect(dialog().querySelector('button[aria-label="Copy: InstaPay phone number"]')).not.toBeNull();
+    // the address is still there, with its own Copy
+    expect(dialog().querySelector('button[aria-label="Copy: InstaPay address"]')).not.toBeNull();
+  });
+
+  it('shows nothing extra when no number is set', async () => {
+    withInstapay({ number: '' });
+    await toPayStep();
+    expect(text()).not.toContain('InstaPay phone number');
+    expect(dialog().querySelector('button[aria-label="Copy: InstaPay phone number"]')).toBeNull();
+  });
+
+  it('a phone number alone is enough to pay with InstaPay (no "not available" warning), and the label is in Arabic too', async () => {
+    withInstapay({ ipa: '', link: '', number: '+201099887766' });
+    await toPayStep();
+    await act(async () => void (await i18n.changeLanguage('ar')));
+    expect(text()).toContain('رقم هاتف إنستاباي');
+    expect(text()).toContain('+201099887766');
+    expect(text()).not.toContain(i18n.t('checkout.methodUnavailable'));
+  });
+
+  it('without address, link or number the method is still "not set up yet"', async () => {
+    withInstapay({ ipa: '', link: '', number: '' });
+    await toPayStep();
+    expect(text()).toContain('This payment method isn’t set up yet.');
   });
 });

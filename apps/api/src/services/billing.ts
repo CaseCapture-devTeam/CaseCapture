@@ -3,6 +3,7 @@ import { STAFF_ROLES, topupCredit, yearlyPoolCases } from '@casecapture/shared';
 import type {
   AdminPaymentRequestDto,
   AutoDecision,
+  DentistAutoDecision,
   BillingCycle,
   CurrentPlanSnapshot,
   PaymentPreview,
@@ -251,7 +252,10 @@ function selectRequests(conn: Db) {
     .innerJoin(users, eq(paymentRequests.userId, users.id));
 }
 
-export function toPaymentRequestDto({ r, plan, pack, file }: RequestJoin): PaymentRequestDto {
+const dentistAutoOf = (a: AutoDecision): DentistAutoDecision => ({ mode: a.mode, outcome: a.outcome, at: a.at });
+
+/** Everything of a request's answer except the automatic decision, which differs between the dentist's answer and the console's. */
+function requestDtoBase({ r, plan, pack, file }: RequestJoin): Omit<PaymentRequestDto, 'auto'> {
   return {
     id: r.id,
     kind: r.kind as PaymentRequestDto['kind'],
@@ -277,14 +281,22 @@ export function toPaymentRequestDto({ r, plan, pack, file }: RequestJoin): Payme
     receiptMime: file.mime as ReceiptMime,
     // Only the contract fields ever leave the server (`readOf` / `autoOf` re-validate what was stored).
     ...(readOf(r.readJson) ? { read: readOf(r.readJson) } : {}),
-    ...(autoOf(r.autoJson) ? { auto: autoOf(r.autoJson) } : {}),
     ...(r.autoApprovedAt ? { autoApprovedAt: r.autoApprovedAt.toISOString() } : {}),
   };
 }
 
+/** The dentist's own answer: the automatic decision WITHOUT its checks (a note like "this picture was sent before" would teach a cheater what to change). */
+export function toPaymentRequestDto(row: RequestJoin): PaymentRequestDto {
+  const auto = autoOf(row.r.autoJson);
+  return { ...requestDtoBase(row), ...(auto ? { auto: dentistAutoOf(auto) } : {}) };
+}
+
 export function toAdminPaymentRequestDto(row: RequestJoin): AdminPaymentRequestDto {
+  const auto = autoOf(row.r.autoJson);
   return {
-    ...toPaymentRequestDto(row),
+    ...requestDtoBase(row),
+    // The console sees every check with its note.
+    ...(auto ? { auto } : {}),
     user: { id: row.user.id, name: row.user.name, phone: row.user.phone, email: row.user.email },
     currentPlan: row.r.currentPlanSnapshot as CurrentPlanSnapshot,
     // The window in which the owner can undo an automatic approval (console only).

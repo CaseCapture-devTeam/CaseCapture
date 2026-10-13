@@ -25,7 +25,7 @@ describe('GET /v1/admin/settings', () => {
     const s = await json(res);
     expect(Object.keys(s).sort()).toEqual(['credits', 'engagement', 'features', 'legal', 'maintenance', 'payments', 'registration', 'rules', 'support', 'trial']);
     expect(s.payments).toEqual({
-      instapay: { ipa: 'casecapture@instapay', link: '', holder: 'CaseCapture', qrFileId: null, qrUrl: null },
+      instapay: { ipa: 'casecapture@instapay', link: '', holder: 'CaseCapture', number: '', qrFileId: null, qrUrl: null },
       vodafone_cash: { number: '+201000000000', holder: 'CaseCapture' },
       note_en: expect.any(String),
       note_ar: expect.any(String),
@@ -127,6 +127,7 @@ describe('PUT /v1/admin/settings/:group', () => {
       ['payments', { ...ok.payments, vodafone_cash: { number: '123', holder: '' } }, 'vodafone_cash.number'],
       ['payments', { ...ok.payments, instapay: { ...ok.payments.instapay, ipa: 'x'.repeat(101) } }, 'instapay.ipa'],
       ['payments', { ...ok.payments, instapay: { ...ok.payments.instapay, qrFileId: 'nope' } }, 'instapay.qrFileId'],
+      ['payments', { ...ok.payments, instapay: { ...ok.payments.instapay, number: '123' } }, 'instapay.number'],
     ];
     for (const [group, body, path] of bad) {
       const res = await put(ctx, owner.token, group, body);
@@ -344,11 +345,42 @@ describe('settings reach the app', () => {
     await put(ctx, owner.token, 'payments', { instapay: { ipa: 'new@instapay', link: '', holder: 'New Holder', qrFileId: null }, vodafone_cash: { number: '01155554444', holder: 'VC Holder' }, note_en: 'Note EN', note_ar: 'Note AR' });
     const plans = await json(await ctx.app.request('/v1/plans'));
     expect(plans.payment).toEqual({
-      instapay: { ipa: 'new@instapay', link: '', holder: 'New Holder', qrUrl: null },
+      instapay: { ipa: 'new@instapay', link: '', holder: 'New Holder', number: '', qrUrl: null },
       vodafone_cash: { number: '+201155554444', holder: 'VC Holder' },
       note_en: 'Note EN',
       note_ar: 'Note AR',
     });
+    await ctx.close();
+  });
+
+  it('the InstaPay phone number: saved normalised, shown to the console and to dentists, empty clears it, and an older console tab (no number) keeps the stored one', async () => {
+    const ctx = await createTestContext();
+    const owner = await makeUser(ctx, 'owner');
+    const base = { instapay: { ipa: 'new@instapay', link: '', holder: 'New Holder', qrFileId: null }, vodafone_cash: { number: '01155554444', holder: 'VC Holder' }, note_en: '', note_ar: '' };
+    const withNumber = (number?: string) => ({ ...base, instapay: { ...base.instapay, ...(number === undefined ? {} : { number }) } });
+
+    expect((await put(ctx, owner.token, 'payments', withNumber('0101 234 5678'))).status).toBe(200);
+    const s = await json(await api(ctx, owner.token, '/v1/admin/settings'));
+    expect(s.payments.instapay.number).toBe('+201012345678'); // normalised, like the Vodafone Cash number
+    expect((await json(await ctx.app.request('/v1/plans'))).payment.instapay.number).toBe('+201012345678');
+
+    // an older console tab does not send `number`: the stored number stays
+    const older = await put(ctx, owner.token, 'payments', { ...withNumber(), note_en: 'changed' });
+    expect(older.status).toBe(200);
+    const after = await json(await api(ctx, owner.token, '/v1/admin/settings'));
+    expect(after.payments.instapay.number).toBe('+201012345678');
+    expect(after.payments.note_en).toBe('changed');
+
+    // a QR upload (which rewrites the payments row) keeps it too
+    expect((await uploadQr(ctx, owner.token, PNG_BYTES)).status).toBe(201);
+    expect((await json(await api(ctx, owner.token, '/v1/admin/settings'))).payments.instapay.number).toBe('+201012345678');
+
+    // an empty number clears it; a number that is not an Egyptian mobile is refused
+    expect((await put(ctx, owner.token, 'payments', withNumber(''))).status).toBe(200);
+    expect((await json(await api(ctx, owner.token, '/v1/admin/settings'))).payments.instapay.number).toBe('');
+    const bad = await put(ctx, owner.token, 'payments', withNumber('12345'));
+    expect(bad.status).toBe(422);
+    expect((await json(bad)).error.fields).toContainEqual({ path: 'instapay.number', code: 'phone_invalid' });
     await ctx.close();
   });
 

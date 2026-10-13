@@ -123,22 +123,64 @@ describe('decideAuto', () => {
       expect(decideAuto(input({ settings: settings({ dryRun: true }), amount: 1 }))).toMatchObject({ mode: 'dry_run', outcome: 'hold' });
     });
 
-    it('a method that is switched off never approves, whatever the checks say (mode "off")', () => {
+    it('a method that is switched off never approves, whatever the checks say (mode "off"), and its checks are still listed', () => {
       const d = decideAuto(input({ settings: settings({ auto: { instapay: false, vodafone_cash: true } }) }));
       expect(failed(d)).toEqual([]);
+      expect(d.checks).toHaveLength(AUTO_CHECKS.length);
       expect(d).toMatchObject({ mode: 'off', outcome: 'hold' });
       // the other method is on
       expect(decideAuto(input({ method: 'vodafone_cash', receiving: receivingFor(instructions, 'vodafone_cash'), read: { ...goodRead(), receiver: '01000000000' } }))).toMatchObject({ mode: 'live', outcome: 'approve' });
     });
 
-    it('both switches off (the shipped default) is "off" for everyone', () => {
-      expect(decideAuto(input({ settings: DEFAULT_PAYMENTS_AUTO }))).toMatchObject({ mode: 'off', outcome: 'hold' });
+    it('the shipped default (both methods off, dry run on) labels every request as a dry run, so the owner sees what would happen', () => {
+      expect(decideAuto(input({ settings: DEFAULT_PAYMENTS_AUTO }))).toMatchObject({ mode: 'dry_run', outcome: 'approve' });
+      expect(decideAuto(input({ settings: DEFAULT_PAYMENTS_AUTO, amount: 1 }))).toMatchObject({ mode: 'dry_run', outcome: 'hold' });
+    });
+
+    // The whole matrix: dry run x this method's own switch x every check passing / one failing. Only live + approve may ever approve anything.
+    const matrix: { dryRun: boolean; methodOn: boolean; pass: boolean; mode: 'dry_run' | 'live' | 'off'; outcome: 'approve' | 'hold' }[] = [
+      { dryRun: true, methodOn: true, pass: true, mode: 'dry_run', outcome: 'approve' },
+      { dryRun: true, methodOn: true, pass: false, mode: 'dry_run', outcome: 'hold' },
+      { dryRun: true, methodOn: false, pass: true, mode: 'dry_run', outcome: 'approve' },
+      { dryRun: true, methodOn: false, pass: false, mode: 'dry_run', outcome: 'hold' },
+      { dryRun: false, methodOn: true, pass: true, mode: 'live', outcome: 'approve' },
+      { dryRun: false, methodOn: true, pass: false, mode: 'live', outcome: 'hold' },
+      { dryRun: false, methodOn: false, pass: true, mode: 'off', outcome: 'hold' },
+      { dryRun: false, methodOn: false, pass: false, mode: 'off', outcome: 'hold' },
+    ];
+    it.each(matrix)('dry run $dryRun, method on $methodOn, all checks pass $pass -> $mode / $outcome', ({ dryRun, methodOn, pass, mode, outcome }) => {
+      const d = decideAuto(input({ settings: settings({ dryRun, auto: { instapay: methodOn, vodafone_cash: methodOn } }), ...(pass ? {} : { amount: 1 }) }));
+      expect(d).toMatchObject({ mode, outcome });
+      expect(d.checks).toHaveLength(AUTO_CHECKS.length);
+      expect(failed(d).length === 0).toBe(pass);
+      // nothing is approved by itself unless the mode is live
+      expect(d.mode === 'live' && d.outcome === 'approve').toBe(dryRun === false && methodOn && pass);
     });
 
     it('one failing check in live mode is a hold, and the decision keeps all eight lines', () => {
       const d = decideAuto(input({ read: { ...goodRead(), amount: 1 } }));
       expect(d).toMatchObject({ mode: 'live', outcome: 'hold' });
       expect(d.checks).toHaveLength(8);
+    });
+  });
+
+  describe('InstaPay paid to a phone number', () => {
+    // A real InstaPay success screen says "To Instapay <masked name> 010xxxxxxxx" when the money goes to a phone number.
+    const withPhone = { ...instructions, instapay: { ...instructions.instapay, number: '+201099887766' } };
+    const toPhone = (receiver: string, stored: unknown = withPhone) => failed(decideAuto(input({ read: { ...goodRead(), receiver }, receiving: receivingFor(stored, 'instapay') })));
+
+    it('passes the receiver check when the receiver is the InstaPay phone number, in any spelling', () => {
+      expect(receivingFor(withPhone, 'instapay').numbers).toEqual(['+201099887766']);
+      expect(toPhone('01099887766')).toEqual([]);
+      expect(toPhone('To Instapay Mo*** Ta** 010 9988 7766')).toEqual([]);
+      expect(toPhone('+20 109 988 7766')).toEqual([]);
+    });
+    it('fails for another phone number, and for a stored instructions block with no InstaPay number', () => {
+      expect(toPhone('01011112222')).toEqual(['receiver']);
+      expect(toPhone('01099887766', instructions)).toEqual(['receiver']);
+    });
+    it('the address still works when a number is set too', () => {
+      expect(toPhone('casecapture@instapay')).toEqual([]);
     });
   });
 

@@ -60,22 +60,38 @@ const emailOrEmpty = (code: string) =>
     .max(200, code)
     .refine((value) => value === '' || isEmail(value), code);
 
-export const paymentsSettingsSchema = z.strictObject({
-  instapay: z.strictObject({
-    ipa: text('ipa_invalid', 100),
-    link: httpsUrlOrEmpty('link_invalid'),
-    holder: text('holder_invalid', 100),
-    /** An id returned by POST /v1/admin/settings/payments/qr (or null = no QR image). */
-    qrFileId: z.uuid('qr_invalid').nullable(),
-  }),
+const instapayShape = {
+  ipa: text('ipa_invalid', 100),
+  link: httpsUrlOrEmpty('link_invalid'),
+  holder: text('holder_invalid', 100),
+  /** The phone number dentists may send to instead of the address (an Egyptian mobile number, or empty). The automatic payment check uses it to recognise the receiver on the screenshot. */
+  number: phoneOrEmpty('phone_invalid'),
+  /** An id returned by POST /v1/admin/settings/payments/qr (or null = no QR image). */
+  qrFileId: z.uuid('qr_invalid').nullable(),
+};
+const paymentsShape = {
   vodafone_cash: z.strictObject({
     number: phoneOrEmpty('phone_invalid'),
     holder: text('holder_invalid', 100),
   }),
   note_en: text('note_invalid', 1000),
   note_ar: text('note_invalid', 1000),
+};
+export const paymentsSettingsSchema = z.strictObject({
+  instapay: z.strictObject(instapayShape),
+  ...paymentsShape,
 });
 export type PaymentsSettings = z.infer<typeof paymentsSettingsSchema>;
+
+/**
+ * The body the console may send for PUT /v1/admin/settings/payments: the same as {@link paymentsSettingsSchema}, except that `instapay.number`
+ * may be MISSING (an older console tab does not know it). Missing means "keep what is stored"; the server fills it in before saving.
+ */
+export const paymentsSettingsPutSchema = z.strictObject({
+  instapay: z.strictObject({ ...instapayShape, number: instapayShape.number.optional() }),
+  ...paymentsShape,
+});
+export type PaymentsSettingsPut = z.infer<typeof paymentsSettingsPutSchema>;
 
 export const trialSettingsSchema = z.strictObject({
   cases: z.number('cases_invalid').int('cases_invalid').min(0, 'cases_invalid').max(1000, 'cases_invalid'),

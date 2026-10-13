@@ -242,15 +242,17 @@ export function runChecks(input: AutoInput): Record<AutoCheckId, Check> {
 }
 
 /**
- * Pure. `outcome` is `approve` only when every check passes AND the owner switched this method on; `mode` says what the system is allowed to do with
- * it: `off` (this method is not switched on: nothing automatic), `dry_run` (label only, nobody is approved) or `live`.
+ * Pure. `mode` says what the system is allowed to do with the decision: `dry_run` (the owner's dry-run switch is on: the request is labelled with what WOULD
+ * happen, whether or not this method is switched on, and nobody is approved), `live` (dry run off and this method on: an `approve` really approves) or `off`
+ * (dry run off and this method not on: nothing automatic, the request goes to a person, the checks are still shown). `outcome` is `approve` only when every
+ * check passes and the mode is `dry_run` or `live`; in `dry_run` it is what would happen if the method were on. Only `live` + `approve` ever approves anything.
  */
 export function decideAuto(input: AutoInput): AutoDecision {
   const results = runChecks(input);
   const checks = AUTO_CHECKS.map((id) => ({ id, ok: results[id].ok, ...(results[id].note ? { note: results[id].note!.slice(0, 120) } : {}) }));
   const methodOn = input.settings.auto[input.method];
-  const mode: AutoDecision['mode'] = !methodOn ? 'off' : input.settings.dryRun ? 'dry_run' : 'live';
-  return { mode, outcome: methodOn && checks.every((c) => c.ok) ? 'approve' : 'hold', checks, at: input.now };
+  const mode: AutoDecision['mode'] = input.settings.dryRun ? 'dry_run' : methodOn ? 'live' : 'off';
+  return { mode, outcome: mode !== 'off' && checks.every((c) => c.ok) ? 'approve' : 'hold', checks, at: input.now };
 }
 
 // ---------------------------------------------------------------- stored values -> DTO fields

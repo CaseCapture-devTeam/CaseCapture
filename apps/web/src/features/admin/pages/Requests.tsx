@@ -31,7 +31,7 @@ const AUTO_FILTERS = [
   { value: 'held', key: 'filterHeld' },
   { value: 'dry', key: 'filterDry' },
 ] as const;
-const LABEL_KEY: Record<AutoLabelKind, string> = { auto: 'labelAuto', for_you: 'labelForYou', suspicious: 'labelSuspicious', would_approve: 'labelWouldApprove', would_hold: 'labelWouldHold' };
+const LABEL_KEY: Record<AutoLabelKind, string> = { auto: 'labelAuto', for_you: 'labelForYou', suspicious: 'labelSuspicious', would_approve: 'labelWouldApprove', would_hold: 'labelWouldHold', manual: 'labelManual' };
 const BULK_MAX = 50;
 
 function currentText(r: AdminPaymentRequestDto, t: TFunction, lang: string): string {

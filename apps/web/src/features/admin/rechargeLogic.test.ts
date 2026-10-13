@@ -19,11 +19,14 @@ describe('autoLabelOf', () => {
     expect(autoLabelOf({ auto: d('dry_run', 'approve') })).toMatchObject({ kind: 'would_approve', tone: 'neutral' });
     expect(autoLabelOf({ auto: d('dry_run', 'hold', ['ref_unused']) })).toMatchObject({ kind: 'would_hold', tone: 'neutral' });
   });
-  it('has no label when the system made no decision', () => {
+  it('has no label only when the system made no decision at all', () => {
     expect(autoLabelOf({})).toBeNull();
     expect(autoLabelOf({ auto: null })).toBeNull();
-    expect(autoLabelOf({ auto: d('off', 'hold') })).toBeNull();
     expect(failedChecks(undefined)).toEqual([]);
+  });
+  it('a method whose automatic approval is off is labelled "manual" (neutral), and its failed checks are still listed', () => {
+    expect(autoLabelOf({ auto: d('off', 'hold') })).toMatchObject({ kind: 'manual', tone: 'neutral', failed: [] });
+    expect(autoLabelOf({ auto: d('off', 'hold', ['amount', 'ref_unused']) })).toMatchObject({ kind: 'manual', tone: 'neutral', failed: ['amount', 'ref_unused'] });
   });
 });
 
