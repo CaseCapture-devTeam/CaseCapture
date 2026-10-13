@@ -19,7 +19,7 @@ let drive: HttpDrive;
 let clock: number;
 let engine: DriveEngine | null = null;
 
-const provider = () => new GoogleDriveProvider({ getToken: async () => 'tok', cache: new MemoryIdCache(), fetch: drive.fetch as typeof fetch, sleep: async () => undefined, now: () => clock });
+const provider = () => new GoogleDriveProvider({ getToken: async () => 'tok', cache: new MemoryIdCache(), fetch: drive.fetch as typeof fetch, sleep: async () => undefined, now: () => clock, onRequest: (n) => engine?.noteRequest(n) });
 const start = () => {
   engine?.stop();
   engine = createDriveEngine({ db, provider: provider(), refreshAuth: async () => undefined, now: () => clock, isOnline: () => true, onStatus: () => undefined, setTimer: () => 0, clearTimer: () => undefined, listen: false, random: () => 1 });
@@ -66,6 +66,8 @@ describe('a small text edit of a case that is already in Drive', () => {
     await edit('c1', 'a');
     const calls = await pass(e, 20_000);
     expect(calls.map(describeCall)).toEqual(['PATCH /upload/drive/v3/files/<id>']);
+    // The Sync details screen says so: one request in the last send.
+    expect(e.status().lastSend).toEqual({ requests: 1, at: clock });
     // ...and it really is the case file with the new text.
     const file = drive.live('case')[0]!;
     expect(file.content.toString()).toContain('"cc":"a"');

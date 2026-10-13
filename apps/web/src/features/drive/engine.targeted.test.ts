@@ -162,6 +162,30 @@ describe('a notice that names a case this device knows', () => {
   });
 });
 
+describe('how long a change took to arrive (for the Sync details screen)', () => {
+  it('is the time since the other device saved it, measured when it was written here; about, and never below zero when the other clock is ahead', async () => {
+    await setUp();
+    // Saved 4.3 s ago on the other device.
+    drive.seedCase(theirs('c1', 'code-1', clock - 4_300, 'Ali'), [makePhoto('c1', 0)]);
+    expect(engine.status().lastArrival).toBeNull();
+    engine.lookNow({ targets: { cases: [{ code: 'code-1', at: clock - 4_300 }], library: false } });
+    await vi.waitFor(() => expect(engine.status().lastArrival).toEqual({ afterMs: 4_300, at: clock }));
+    await settle();
+    // The other device's clock is ahead: "saved" in the future is shown as 0, never as a minus.
+    drive.seedCase(theirs('c1', 'code-1', clock + 90_000, 'Ali again'), [makePhoto('c1', 0)]);
+    engine.lookNow({ targets: { cases: [{ code: 'code-1', at: clock + 90_000 }], library: false } });
+    await vi.waitFor(async () => expect(await nameOf('c1')).toBe('Ali again'));
+    expect(engine.status().lastArrival).toEqual({ afterMs: 0, at: clock });
+  });
+
+  it('a full look measures it the same way', async () => {
+    await setUp();
+    drive.seedCase(theirs('c1', 'code-1', clock - 12_000, 'Ali'), [makePhoto('c1', 0)]);
+    await engine.checkRestore();
+    expect(engine.status().lastArrival).toEqual({ afterMs: 12_000, at: clock });
+  });
+});
+
 describe('a notice the quick way cannot answer for sure is the full look', () => {
   it('a code this device does not know (a NEW case): one full look, which brings it', async () => {
     await setUp(); // (a device that has no case at all asks before bringing cases in)

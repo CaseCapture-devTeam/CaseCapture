@@ -27,6 +27,10 @@ export interface SyncDetailsInput {
     lastLookAt: number | null;
     lastRestoreAt: number | null;
     lock: LockState;
+    /** The last case that came in from another device: how long after it was saved there (about; never below zero). */
+    lastArrival?: { afterMs: number; at: number } | null;
+    /** The last send: how many requests its sending step made. */
+    lastSend?: { requests: number; at: number } | null;
   };
   /** Cases waiting to be sent, by id. */
   unsentCaseIds: string[];
@@ -84,6 +88,8 @@ export function syncDetailsText(i: SyncDetailsInput): string {
   lines.push(`  Sync lock: ${d.lock === 'this_tab' ? 'held by this tab' : d.lock === 'other_tab' ? 'held by another tab' : 'free'}`);
   lines.push(`  Last backup: ${ago(i.now, d.lastBackupAt)}`);
   lines.push(`  Last look at Google Drive: ${ago(i.now, Math.max(d.lastLookAt ?? 0, d.lastRestoreAt ?? 0) || null)}`);
+  lines.push(`  Last change from another device: ${d.lastArrival ? `on screen about ${formatMs(Math.max(0, d.lastArrival.afterMs))} after it was saved (through Google Drive); ${ago(i.now, d.lastArrival.at)}` : 'none yet'}`);
+  lines.push(`  Requests in the last send: ${d.lastSend ? `${d.lastSend.requests}; ${ago(i.now, d.lastSend.at)}` : 'none yet'}`);
   lines.push('');
   lines.push('Waiting');
   lines.push(`  Cases not sent yet: ${i.unsentCaseIds.length}${i.unsentCaseIds.length ? ` (${i.unsentCaseIds.join(', ')})` : ''}`);
