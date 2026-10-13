@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { SHARE_VISIT_RETENTION_DAYS, type ShareBeaconBody } from '@casecapture/shared';
+import { SHARE_VISIT_RETENTION_DAYS, storedCta, type ShareBeaconBody } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
 import { guard, runAtomic, type BatchItem } from '../db/atomic.js';
 import { DAY_MS } from '../lib/billingMath.js';
@@ -30,7 +30,7 @@ export async function recordVisit(db: Db, shareId: string, visitor: string, now:
 
 /** Raise this visit's time on the page / scroll and remember the button tapped. A visit that does not exist is ignored. */
 export async function recordBeacon(db: Db, shareId: string, body: ShareBeaconBody, now: number): Promise<void> {
-  await db.run(sql`update share_visits set seconds = max(seconds, ${body.seconds}), scroll_pct = max(scroll_pct, ${body.scroll}), cta = coalesce(${body.cta ?? null}, cta), last_seen_at = ${now}
+  await db.run(sql`update share_visits set seconds = max(seconds, ${body.seconds}), scroll_pct = max(scroll_pct, ${body.scroll}), cta = coalesce(${body.cta ? storedCta(body.cta) : null}, cta), last_seen_at = ${now}
     where share_id = ${shareId} and visitor = ${body.visitor}`);
 }
 

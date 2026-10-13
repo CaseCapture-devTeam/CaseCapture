@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({ fetch: vi.fn(), visit: vi.fn(), beacon: vi.fn(
 vi.mock('./api', async (orig) => ({ ...(await orig<typeof import('./api')>()), fetchPublicShare: mocks.fetch, postShareVisit: mocks.visit, sendShareBeacon: mocks.beacon }));
 vi.mock('./crypto', async (orig) => ({ ...(await orig<typeof import('./crypto')>()), hasWebCrypto: () => true, importKey: mocks.importKey, decryptHtml: mocks.decrypt }));
 
-import SharePage from './SharePage';
+import SharePage, { NUDGE_AFTER_MS, shareNudgeKey } from './SharePage';
 import { ShareDecryptError } from './crypto';
 
 vi.setConfig({ testTimeout: 20000 });
@@ -58,7 +58,7 @@ beforeEach(async () => {
   sessionStorage.clear();
   localStorage.clear();
   hidden = false;
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'Date'] });
   for (const m of Object.values(mocks)) m.mockReset();
   mocks.fetch.mockImplementation(async () => new Uint8Array([1, 2, 3]));
   mocks.importKey.mockImplementation(async () => ({}) as CryptoKey);
@@ -226,5 +226,226 @@ describe('privacy: what leaves the browser', () => {
     expect(everything).not.toContain('html');
     // the visit call carries the link id and the visit id, nothing more
     expect(mocks.visit.mock.calls[0]).toHaveLength(2);
+  });
+});
+
+const DOCTOR_PAGE = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="cc-doctor" content="Dr. Sara Hassan"></head><body><h1>Ali Hassan</h1></body></html>';
+const nudge = () => host!.querySelector('[data-share-nudge]');
+const nudgeCta = () => host!.querySelector('a[data-share-nudge-cta]') as HTMLElement | null;
+const nudgeClose = () => host!.querySelector('[data-share-nudge-close]') as HTMLElement | null;
+const click = (el: Element | null) => act(() => void el!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })));
+/** Read half of the case and wait the 20 seconds. */
+async function readHalf(pct = 60) {
+  message({ t: 'cc-scroll', pct });
+  await tick(NUDGE_AFTER_MS);
+}
+
+describe('the slide-up bar while reading', () => {
+  it('comes after 20 seconds AND half of the case read, not before', async () => {
+    await render();
+    message({ t: 'cc-scroll', pct: 100 });
+    await tick(NUDGE_AFTER_MS - 1_000);
+    expect(nudge()).toBeNull(); // read it all, but not 20 s yet
+    await tick(1_000);
+    expect(nudge()).not.toBeNull();
+  });
+
+  it('does not come while less than half was read, and comes as soon as it is half', async () => {
+    await render();
+    message({ t: 'cc-scroll', pct: 49 });
+    await tick(NUDGE_AFTER_MS + 5_000);
+    expect(nudge()).toBeNull();
+    message({ t: 'cc-scroll', pct: 50 });
+    expect(nudge()).not.toBeNull();
+  });
+
+  it('is a labelled region with one line, the sign-up button and a close button, and does not take the focus', async () => {
+    await render();
+    const before = document.activeElement;
+    await readHalf();
+    const bar = nudge()!;
+    expect(bar.getAttribute('role')).toBe('region');
+    expect(bar.getAttribute('aria-label')).toBe('Try CaseCapture');
+    expect(bar.textContent).toContain('Photos and notes in, a case like this out.');
+    expect([...nudgeCta()!.querySelectorAll('span')].map((x) => x.textContent)).toEqual(['Try it free', 'Make a case like this, free']);
+    expect(nudgeCta()!.getAttribute('href')).toBe('/register?src=share&via=nudge');
+    expect(nudgeCta()!.className).toContain('cta-glow');
+    expect(nudgeClose()!.getAttribute('aria-label')).toBe('Close');
+    expect(nudgeClose()!.className).toContain('size-11'); // 44 px target
+    expect(document.activeElement).toBe(before);
+    expect(bar.contains(document.activeElement)).toBe(false);
+    // it clears the page's own fixed "Made with CaseCapture" line and the phone's home bar
+    expect(bar.parentElement!.className).toContain('bottom-[calc(2.75rem+env(safe-area-inset-bottom,0px))]');
+    expect(bar.className).toContain('share-nudge');
+  });
+
+  it('closes with its button, and does not come back in this visit', async () => {
+    await render();
+    await readHalf();
+    await click(nudgeClose());
+    expect(nudge()).toBeNull();
+    message({ t: 'cc-scroll', pct: 100 });
+    await tick(60_000);
+    expect(nudge()).toBeNull();
+  });
+
+  it('closes with Escape', async () => {
+    await render();
+    await readHalf();
+    act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })));
+    expect(nudge()).not.toBeNull();
+    act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+    expect(nudge()).toBeNull();
+  });
+
+  it('comes once per link and browser: marked as shown, so a reload or another visit does not show it again', async () => {
+    await render();
+    expect(localStorage.getItem(shareNudgeKey(ID))).toBeNull();
+    await readHalf();
+    expect(shareNudgeKey(ID)).toBe(`share.nudge.${ID}`);
+    expect(localStorage.getItem(shareNudgeKey(ID))).not.toBeNull();
+    await act(async () => root!.unmount());
+    host!.remove();
+    await render();
+    await readHalf();
+    expect(nudge()).toBeNull();
+    // another link is its own
+    localStorage.removeItem(shareNudgeKey(ID));
+    await act(async () => root!.unmount());
+    host!.remove();
+    await render(false, `/s/${ID.replace('A', 'B')}#${KEY}`);
+    await readHalf();
+    expect(nudge()).not.toBeNull();
+    expect(localStorage.getItem(shareNudgeKey(ID.replace('A', 'B')))).not.toBeNull();
+  });
+
+  it('works when storage is blocked (once per page view)', async () => {
+    const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    await render();
+    await readHalf();
+    expect(nudge()).not.toBeNull();
+    await click(nudgeClose());
+    await tick(60_000);
+    expect(nudge()).toBeNull();
+    get.mockRestore();
+    set.mockRestore();
+  });
+
+  it('steps aside while a picture is open and comes back when it is closed', async () => {
+    await render();
+    await readHalf();
+    message({ t: 'cc-lb', on: true });
+    expect(nudge()).toBeNull();
+    message({ t: 'cc-lb', on: false });
+    expect(nudge()).not.toBeNull();
+  });
+
+  it('does not appear over an open picture in the first place', async () => {
+    await render();
+    message({ t: 'cc-lb', on: true });
+    await readHalf();
+    expect(nudge()).toBeNull();
+    expect(localStorage.getItem(shareNudgeKey(ID))).toBeNull(); // it has not been shown, so it is not used up
+    message({ t: 'cc-lb', on: false });
+    expect(nudge()).not.toBeNull();
+  });
+
+  it('never together with the closing card: it waits, hides while the card is in view, and returns after', async () => {
+    await render();
+    message({ t: 'cc-end', on: true });
+    await readHalf();
+    expect(nudge()).toBeNull();
+    message({ t: 'cc-end', on: false });
+    expect(nudge()).not.toBeNull();
+    message({ t: 'cc-end', on: true });
+    expect(nudge()).toBeNull();
+    message({ t: 'cc-end', on: false });
+    expect(nudge()).not.toBeNull();
+  });
+
+  it('listens to its own frame only', async () => {
+    await render();
+    message({ t: 'cc-scroll', pct: 100 }, window);
+    await tick(NUDGE_AFTER_MS);
+    expect(nudge()).toBeNull();
+  });
+
+  it('tapping the button counts as signup_nudge and moves on to the sign-up', async () => {
+    await render();
+    await tick(3_000);
+    await readHalf();
+    await click(nudgeCta());
+    const last = bodies().at(-1)!;
+    expect(last).toMatchObject({ cta: 'signup_nudge', scroll: 60 });
+    expect(shareBeaconBodySchema.safeParse(last).success).toBe(true);
+    expect(host!.textContent).toContain('elsewhere');
+  });
+
+  it('is not there on a link that could not be opened', async () => {
+    mocks.fetch.mockResolvedValue('gone');
+    await render();
+    await tick(60_000);
+    expect(nudge()).toBeNull();
+    expect(host!.querySelector('iframe')).toBeNull();
+  });
+
+  it('the bar and the buttons of the page use the same words in Arabic', async () => {
+    await i18n.changeLanguage('ar');
+    await render();
+    await readHalf();
+    expect(nudge()!.getAttribute('aria-label')).toBe('جرّب CaseCapture');
+    expect(nudge()!.textContent).toContain('صور وملاحظات تدخل، وحالة مثل هذه تخرج.');
+    expect(nudgeClose()!.getAttribute('aria-label')).toBe('إغلاق');
+  });
+});
+
+describe('the closing card of the case counts its tap', () => {
+  it('a tap on the card\'s main link, told by the frame, goes out at once as signup_end', async () => {
+    await render();
+    await tick(2_000);
+    message({ t: 'cc-scroll', pct: 100 });
+    message({ t: 'cc-cta', place: 'end' });
+    expect(bodies()).toHaveLength(1);
+    expect(bodies()[0]).toEqual({ visitor: mocks.visit.mock.calls[0]![1], seconds: 2, scroll: 100, cta: 'signup_end' });
+    expect(shareBeaconBodySchema.safeParse(bodies()[0]).success).toBe(true);
+  });
+
+  it('only from its own frame, and only the exact message', async () => {
+    await render();
+    message({ t: 'cc-cta', place: 'end' }, window);
+    message({ t: 'cc-cta', place: 'nudge' });
+    message({ t: 'cc-cta' });
+    message('cc-cta');
+    expect(bodies()).toHaveLength(0);
+  });
+});
+
+describe('privacy: the doctor of the page never leaves the browser', () => {
+  it('is on the bar and the card, and in no beacon, no visit call and no stored value', async () => {
+    mocks.decrypt.mockImplementation(async () => DOCTOR_PAGE);
+    await render();
+    expect(host!.querySelector('[data-share-banner]')!.textContent).toBe('Dr. Sara Hassan shared this case with you');
+    expect(host!.querySelector('iframe')!.getAttribute('srcdoc')).toContain('Dr. Sara Hassan made this case');
+    message({ t: 'cc-scroll', pct: 80 });
+    message({ t: 'cc-end', on: true });
+    await tick(NUDGE_AFTER_MS);
+    message({ t: 'cc-end', on: false });
+    expect(nudge()).not.toBeNull();
+    message({ t: 'cc-cta', place: 'end' });
+    await tick(15_000);
+    await click(nudgeCta());
+    expect(bodies().map((x) => x.cta).filter(Boolean)).toEqual(['signup_end', 'signup_nudge']);
+    const allowed = new Set(['visitor', 'seconds', 'scroll', 'cta']);
+    for (const b of bodies()) {
+      expect(Object.keys(b).every((k) => allowed.has(k))).toBe(true);
+      expect(shareBeaconBodySchema.safeParse(b).success).toBe(true);
+    }
+    const everything = JSON.stringify([mocks.beacon.mock.calls, mocks.visit.mock.calls, { ...localStorage }]);
+    for (const secret of ['Sara', 'Hassan', 'Dr.', 'cc-doctor', 'Ali']) expect(everything, secret).not.toContain(secret);
   });
 });

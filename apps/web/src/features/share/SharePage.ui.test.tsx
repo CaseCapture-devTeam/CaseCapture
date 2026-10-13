@@ -139,7 +139,7 @@ describe('the page a share link opens', () => {
     const cta = host!.querySelector('a[data-share-cta]')!;
     expect(cta.getAttribute('href')).toBe('/register?src=share');
     // the long words on a wide screen, the short ones on a phone: both are in the button, one of them shown
-    expect([...cta.querySelectorAll('span')].map((x) => x.textContent)).toEqual(['Start free', 'Create your free account']);
+    expect([...cta.querySelectorAll('span')].map((x) => x.textContent)).toEqual(['Try it free', 'Make a case like this, free']);
     expect(cta.className).toContain('cta-glow');
     // "How it works" opens beside the case, so the visitor does not lose it
     const how = host!.querySelector('a[data-share-how]')!;
@@ -242,8 +242,99 @@ describe('the page a share link opens', () => {
     await i18n.changeLanguage('ar');
     await render();
     expect(text()).toContain('حالة تمت مشاركتها معك عبر CaseCapture');
-    expect(text()).toContain('أنشئ حسابك المجاني');
+    expect(text()).toContain('اصنع حالة مثل هذه مجانًا');
+    expect(text()).toContain('جرّب مجانًا');
     expect(document.title).toBe('حالة مشاركة — CaseCapture');
+  });
+});
+
+const withDoctor = (name: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="cc-doctor" content="${name}"></head><body><h1>Case</h1></body></html>`;
+const banner = () => host!.querySelector('[data-share-banner]')!.textContent;
+
+describe('the bar greets the visitor with the doctor of the shared page', () => {
+  it('"Dr. Sara Hassan shared this case with you" when the decrypted page names its doctor (Dr is not doubled)', async () => {
+    mocks.decrypt.mockImplementation(async () => withDoctor('Dr. Sara Hassan'));
+    await render();
+    expect(banner()).toBe('Dr. Sara Hassan shared this case with you');
+  });
+
+  it('a name without a title gets one', async () => {
+    mocks.decrypt.mockImplementation(async () => withDoctor('Sara Hassan'));
+    await render();
+    expect(banner()).toBe('Dr. Sara Hassan shared this case with you');
+  });
+
+  it('is the old line when the page names nobody', async () => {
+    await render();
+    expect(banner()).toBe('A case shared with you via CaseCapture');
+  });
+
+  it('in Arabic: شارك معك د. … هذه الحالة', async () => {
+    await i18n.changeLanguage('ar');
+    mocks.decrypt.mockImplementation(async () => withDoctor('Sara Hassan'));
+    await render();
+    expect(banner()).toBe('شارك معك د. Sara Hassan هذه الحالة');
+  });
+
+  it('a name with markup is only text', async () => {
+    mocks.decrypt.mockImplementation(async () => withDoctor('&lt;b&gt;Dr&lt;/b&gt; Sara &amp; Co'));
+    await render();
+    expect(banner()).toBe('Dr. <b>Dr</b> Sara & Co shared this case with you');
+    expect(host!.querySelector('[data-share-banner] b')).toBeNull();
+  });
+
+  it('the banner stays desktop-only (a phone has no room for it under the bar)', async () => {
+    await render();
+    expect(host!.querySelector('[data-share-banner]')!.className).toContain('max-md:hidden');
+  });
+
+  it('the frame carries the closing card, signed with the same doctor', async () => {
+    mocks.decrypt.mockImplementation(async () => withDoctor('Dr. Sara Hassan'));
+    await render();
+    const srcdoc = frame()!.getAttribute('srcdoc')!;
+    expect(srcdoc).toContain('Dr. Sara Hassan made this case with CaseCapture in minutes.');
+    expect(srcdoc).toContain('href="/register?src=share&amp;via=end"');
+  });
+});
+
+describe('the glow of the sign-up button', () => {
+  const css = readFileSync(join(__dirname, '..', '..', 'styles', 'index.css'), 'utf8').replace(/\r\n/g, '\n');
+  const block = (start: string) => {
+    const at = css.indexOf(start);
+    expect(at, start).toBeGreaterThan(-1);
+    return css.slice(at, css.indexOf('\n}', at) + 2);
+  };
+
+  it('is a blurred halo that is always there, breathes with opacity, never pauses on hover and has its own focus ring', () => {
+    const base = block('.cta-glow {');
+    expect(base).toMatch(/box-shadow:[^;]*0 0 16px 2px[^;]*;/s); // a real blur, not a zero-blur ring
+    const layer = block('.cta-glow::before {');
+    expect(layer).toMatch(/0 0 28px 6px/);
+    expect(layer).toMatch(/animation: cta-glow 2\.6s ease-in-out infinite alternate/);
+    const keyframes = block('@keyframes cta-glow');
+    expect(keyframes).toContain('opacity: 0.55');
+    expect(keyframes).toContain('opacity: 1');
+    expect(css).not.toMatch(/\.cta-glow:hover/);
+    expect(css).not.toMatch(/animation-play-state/);
+    expect(block('.cta-glow:focus-visible {')).toMatch(/outline: 2px solid/);
+    expect(css).not.toMatch(/cta-glow[^{]*\{[^}]*transition: all/);
+    expect(css).not.toMatch(/\.cta-glow[^{]*\{[^}]*gradient/);
+  });
+
+  it('stays, still, under reduced motion', () => {
+    const at = css.indexOf('@media (prefers-reduced-motion: reduce) {\n  .cta-glow::before');
+    expect(at).toBeGreaterThan(-1);
+    const rule = css.slice(at, css.indexOf('\n}\n', at) + 3);
+    expect(rule).toMatch(/animation: none/);
+    expect(rule).toMatch(/opacity: 0\.8/);
+    expect(rule).not.toMatch(/display: none|box-shadow: none/);
+  });
+
+  it('the button wears it on the always-dark bar, so the accent is the light cyan there', async () => {
+    await render();
+    const bar = host!.querySelector('header[data-share-bar]')!;
+    expect(bar.className.split(' ')).toContain('dark');
+    expect(bar.querySelector('a[data-share-cta]')!.className).toContain('cta-glow');
   });
 });
 

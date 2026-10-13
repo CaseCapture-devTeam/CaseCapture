@@ -807,17 +807,67 @@ html[data-capturing] [data-support-bubble] {
   animation: home-rise 240ms var(--ease-out) both;
 }
 
-/* The call-to-action a visitor of a shared case should notice ("Create your free account"): a soft halo in the accent colour that breathes out and fades,
-   about once every 2.4 s. Only the shadow moves (no layout work); it rests while the pointer is on the button and for anyone who asked for less motion. */
+/*
+  The call-to-action a visitor of a shared case should notice ("Make a case like this, free"): a halo in the accent colour that is ALWAYS there (a 16 px
+  blurred glow and a hairline ring on the button itself) and breathes gently into a wider one (the ::before layer fades between 55 % and 100 %, about every
+  2.6 s, ease-in-out, back and forth). Only opacity moves, so there is no layout or paint work per frame. It does not stop on hover. Under
+  prefers-reduced-motion the halo stays, still (the breathing layer rests at a steady strength). It uses the page's own accent token, so inside the
+  share bar (always the dark tokens) it is the light cyan and in the slide-up bar it follows the theme. The focus ring is its own outline: the unlayered
+  box-shadow here would otherwise cover the Tailwind ring.
+*/
 @keyframes cta-glow {
-  0% { box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); }
-  70% { box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 0 0 10px color-mix(in srgb, var(--accent) 0%, transparent); }
-  100% { box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent); }
+  from { opacity: 0.55; }
+  to { opacity: 1; }
 }
-.cta-glow { box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); animation: cta-glow 2.4s ease-out infinite; }
-.cta-glow:hover, .cta-glow:focus-visible { animation-play-state: paused; }
-@media (prefers-reduced-motion: reduce) { .cta-glow { animation: none; } }
+.cta-glow {
+  position: relative;
+  isolation: isolate;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent),
+    0 0 16px 2px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.cta-glow::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent),
+    0 0 28px 6px color-mix(in srgb, var(--accent) 70%, transparent);
+  animation: cta-glow 2.6s ease-in-out infinite alternate;
+}
+.cta-glow:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cta-glow::before {
+    animation: none;
+    opacity: 0.8;
+  }
+}
 
+/* The slide-up invitation on a shared case: it rises 16 px into place once (transform + opacity); with less motion it simply appears. */
+@keyframes share-nudge-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.share-nudge {
+  animation: share-nudge-in 220ms var(--ease-out) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .share-nudge {
+    animation: none;
+  }
+}
 /* The "Guide" button's first-visit ring: a soft halo in the accent colour that breathes out and fades, three times, then rests. Only the shadow changes, outside
    the button's box (nothing around it moves); for anyone who asked for less motion there is no ring at all (the accent tint stays). */
 @keyframes guide-ring {

@@ -1,18 +1,38 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { CirclePlay, Link2Off, LoaderCircle, Lock, ShieldAlert, WifiOff } from 'lucide-react';
+import { CirclePlay, Link2Off, LoaderCircle, Lock, ShieldAlert, WifiOff, X } from 'lucide-react';
 import { SHARE_ID_RE, type ShareCta } from '@casecapture/shared';
 import { BrandLogo } from '@/ui/BrandLogo';
 import { Button, cx } from '@/ui/primitives';
+import { formatDoctor } from '@/lib/text';
 import { ShareDecryptError, ShareFormatError, ShareKeyError, decryptHtml, hasWebCrypto, importKey } from './crypto';
 import { fetchPublicShare, postShareVisit, sendShareBeacon } from './api';
 import { useNoPageZoom } from './useNoPageZoom';
-import { BEACON_EVERY_MS, beaconBody, getVisitorId, injectShareFrame, lightboxFromMessage, scrollFromMessage } from './visit';
+import { BEACON_EVERY_MS, beaconBody, ctaPlaceFromMessage, doctorFromHtml, endCardFromMessage, getVisitorId, injectShareFrame, lightboxFromMessage, scrollFromMessage } from './visit';
 
 /** A page that was opened stays readable for this long after, even when the link has died in the meantime (a refresh, a return from another app). */
 export const SHARE_VIEW_KEEP_MS = 24 * 60 * 60 * 1000;
 export const shareViewKey = (id: string): string => `share.view.${id}`;
+
+/** The slide-up invitation comes once per link and browser (this key marks it as shown), after this long on the page and when this much of the case was read. */
+export const shareNudgeKey = (id: string): string => `share.nudge.${id}`;
+export const NUDGE_AFTER_MS = 20_000;
+export const NUDGE_AT_PCT = 50;
+function nudgeSeen(id: string): boolean {
+  try {
+    return localStorage.getItem(shareNudgeKey(id)) !== null;
+  } catch {
+    return false;
+  }
+}
+function markNudgeSeen(id: string): void {
+  try {
+    localStorage.setItem(shareNudgeKey(id), '1');
+  } catch {
+    /* storage blocked: the bar may come again on another visit, never twice in the same page view */
+  }
+}
 
 type View = { kind: 'loading' } | { kind: 'noKey' } | { kind: 'noCrypto' } | { kind: 'offline' } | { kind: 'gone' } | { kind: 'badKey' } | { kind: 'ready'; html: string };
 
@@ -150,8 +170,8 @@ function useVisitMeter(id: string, ready: boolean, frame: RefObject<HTMLIFrameEl
 }
 
 /**
- * The buttons of the see-through bar. `primary` is the one a visitor should notice: "Create your free account", with a soft breathing halo (`cta-glow`, off for
- * people who asked for less motion). `glass` is "How it works": an outline on the same glass. `quiet` is "Log in", for someone who already has an account.
+ * The buttons of the see-through bar. `primary` is the one a visitor should notice: "Make a case like this, free", with a halo that is always there and breathes gently
+ * (`cta-glow`; it stays, still, for people who asked for less motion). `glass` is "How it works": an outline on the same glass. `quiet` is "Log in", for someone who already has an account.
  */
 const linkBtn = (variant: 'primary' | 'glass' | 'quiet') =>
   cx(
@@ -183,29 +203,76 @@ function StateScreen({ icon, title, body, action }: { icon: ReactNode; title: st
 export default function SharePage() {
   const { id = '' } = useParams();
   const { hash } = useLocation();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const key = hash.replace(/^#/, '');
   const [view, setView] = useState<View>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const frame = useRef<HTMLIFrameElement>(null);
   const meter = useVisitMeter(id, view.kind === 'ready', frame);
   const probed = useMemo(() => (view.kind === 'ready' ? injectShareFrame(view.html) : ''), [view]);
+  // The doctor's name is read from the decrypted page, here in the browser, and goes nowhere else (the beacons never carry it).
+  const lang = i18n.language === 'ar' ? 'ar' : 'en';
+  const doctor = useMemo(() => (view.kind === 'ready' ? formatDoctor(doctorFromHtml(view.html), lang) : ''), [view, lang]);
   // A picture opened full screen inside the case has its own toolbar at the top: the bar steps aside until it is closed.
   const [pictureOpen, setPictureOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useNoPageZoom(pictureOpen, root, frame); // an open picture owns the pinch: this page must not zoom behind it
+  // What the frame tells us about the reading: how far (for the slide-up bar), and whether the closing card is on screen.
+  const [readPct, setReadPct] = useState(0);
+  const [endInView, setEndInView] = useState(false);
+  const tappedRef = useRef(meter.tapped);
+  tappedRef.current = meter.tapped;
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       if (e.source !== frame.current?.contentWindow) return;
       const on = lightboxFromMessage(e.data);
       if (on !== null) setPictureOpen(on);
+      const pct = scrollFromMessage(e.data);
+      if (pct !== null) setReadPct((p) => Math.max(p, pct));
+      const end = endCardFromMessage(e.data);
+      if (end !== null) setEndInView(end);
+      // the closing card's main link was tapped inside the frame, which cannot reach the meter itself
+      if (ctaPlaceFromMessage(e.data) === 'end') tappedRef.current('signup_end');
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
   }, []);
   useEffect(() => {
-    if (view.kind !== 'ready') setPictureOpen(false);
+    if (view.kind !== 'ready') {
+      setPictureOpen(false);
+      setEndInView(false);
+      setReadPct(0);
+    }
   }, [view.kind]);
+
+  // The slide-up invitation: once per link and browser, after 20 s on the page and half of the case read; never over an open picture or the closing card.
+  const [waited, setWaited] = useState(false);
+  const [nudge, setNudge] = useState<'idle' | 'shown' | 'closed'>('idle');
+  useEffect(() => {
+    setWaited(false);
+    setNudge('idle');
+    if (view.kind !== 'ready') return;
+    const timer = window.setTimeout(() => setWaited(true), NUDGE_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, [view.kind, id]);
+  useEffect(() => {
+    if (nudge !== 'idle' || !waited || readPct < NUDGE_AT_PCT || pictureOpen || endInView) return;
+    if (nudgeSeen(id)) {
+      setNudge('closed');
+      return;
+    }
+    markNudgeSeen(id);
+    setNudge('shown');
+  }, [nudge, waited, readPct, pictureOpen, endInView, id]);
+  const nudgeOn = nudge === 'shown' && !pictureOpen && !endInView;
+  useEffect(() => {
+    if (!nudgeOn) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setNudge('closed');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [nudgeOn]);
 
   // The tab says what this is, never who the patient is; search engines are asked to keep the page out.
   useEffect(() => {
@@ -254,7 +321,10 @@ export default function SharePage() {
         <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-2 px-3 sm:gap-3 sm:px-4">
           <BrandLogo variant="mark" className="h-8 w-auto shrink-0 sm:hidden" />
           <BrandLogo variant="full" className="h-7 w-auto shrink-0 max-sm:hidden" />
-          <p className="min-w-0 flex-1 truncate text-[13px] text-ink-2 max-md:hidden">{t('share.page.banner')}</p>
+          {/* On a phone the bar has no room for a line, and one under it would cover the case's own top row: there the doctor's name is on the closing card. */}
+          <p className="min-w-0 flex-1 truncate text-[13px] text-ink-2 max-md:hidden" data-share-banner>
+            {doctor ? t('share.page.bannerDoctor', { doctor }) : t('share.page.banner')}
+          </p>
           <div className="ms-auto flex items-center gap-1.5">
             <Link to="/login" className={cx(linkBtn('quiet'), 'max-sm:hidden')} onClick={() => meter.tapped('login')}>
               {t('share.page.login')}
@@ -291,6 +361,32 @@ export default function SharePage() {
       )}
       {view.kind === 'gone' && <StateScreen icon={<Link2Off className="size-7" aria-hidden />} title={t('share.page.goneTitle')} body={t('share.page.goneBody')} />}
       {view.kind === 'badKey' && <StateScreen icon={<Lock className="size-7" aria-hidden />} title={t('share.page.badKeyTitle')} body={t('share.page.badKeyBody')} />}
+      {nudgeOn && (
+        // Above the case page's own fixed "Made with CaseCapture" line (about 44 px from the bottom); the wrapper lets taps through beside the bar.
+        <div className="pointer-events-none absolute inset-x-0 bottom-[calc(2.75rem+env(safe-area-inset-bottom,0px))] z-10 flex justify-center px-3">
+          <div
+            role="region"
+            aria-label={t('share.page.nudgeLabel')}
+            data-share-nudge
+            className="share-nudge pointer-events-auto flex w-full max-w-xl items-center gap-2 rounded-2xl border border-line bg-surface py-2 ps-4 pe-2 text-ink shadow-lg"
+          >
+            <p className="min-w-0 flex-1 text-[13.5px] leading-snug text-ink-2">{t('share.page.nudgeLine')}</p>
+            <Link to="/register?src=share&via=nudge" className={linkBtn('primary')} onClick={() => meter.tapped('signup_nudge')} data-share-nudge-cta>
+              <span className="sm:hidden">{t('share.page.ctaShort')}</span>
+              <span className="max-sm:hidden">{t('share.page.cta')}</span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => setNudge('closed')}
+              aria-label={t('share.page.nudgeClose')}
+              data-share-nudge-close
+              className="grid size-11 shrink-0 place-items-center rounded-full text-ink-3 outline-none transition-[background-color,color] duration-150 hover:bg-surface-2 hover:text-ink focus-visible:ring-[3px] focus-visible:ring-accent/50 motion-reduce:transition-none"
+            >
+              <X className="size-5" aria-hidden />
+            </button>
+          </div>
+        </div>
+      )}
       {/* allow-popups: the "Made with CaseCapture" link inside the page opens a new tab; the page still cannot reach this app or its origin. */}
       {view.kind === 'ready' && <iframe ref={frame} title={t('share.page.frame')} sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" srcDoc={probed} className="min-h-0 w-full flex-1 border-0 bg-white" />}
     </div>

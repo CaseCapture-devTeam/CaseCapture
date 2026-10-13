@@ -9,25 +9,33 @@ import { copyText } from '@/features/export/deliver';
 import { canWebShare, whatsappChatUrl } from '@/features/referral/logic';
 import { trackFeature } from '@/features/sync/caseEvents';
 import type { PageContent } from './content';
+import { OpenedChip } from '@/ui/OpenedChip';
 import { patientPageUrl, pageEndsAt } from './model';
 import { captionPageOf, patientCaption } from './tell';
 
 const dateTime = (lang: string, ms: number): string => new Date(ms).toLocaleString(lang, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 const dateOnly = (lang: string, ms: number): string => new Date(ms).toLocaleDateString(lang, { day: 'numeric', month: 'long', year: 'numeric' });
 
+/** The two halves of a page's status: the open count as the chip's words (null while the page is switched off or the server could not be asked), and the quieter rest. */
+export interface PageStatusParts {
+  chip: string | null;
+  opened: boolean;
+  rest: string;
+}
+
 /**
- * "Updated 3 Oct, 10:30 · works until 1 Jan 2027 · opened 3 times". The server's list gives the open count and the exact end; without it (offline) the end
- * is worked out from the last update on this device and the open count is left out.
+ * "Opened 3 times" as the chip, then "Updated 3 Oct, 10:30 · works until 1 Jan 2027". The server's list gives the open count and the exact end; without it (offline) the end
+ * is worked out from the last update on this device and there is no chip.
  */
-export function usePageStatus() {
+export function usePageStatusParts() {
   const { t, i18n } = useTranslation();
-  return (page: Pick<CasePatientPage, 'updatedAt' | 'stoppedAt'>, dto: PatientPageDto | null): string => {
+  return (page: Pick<CasePatientPage, 'updatedAt' | 'stoppedAt'>, dto: PatientPageDto | null): PageStatusParts => {
     const lang = i18n.language;
     // A page that is switched off works no more: it says when it was switched off instead of when it works until.
-    if (page.stoppedAt !== undefined) return t('patientPage.status.off', { when: dateTime(lang, page.stoppedAt) });
-    const parts = [t('patientPage.status.updated', { when: dateTime(lang, dto?.updatedAt ?? page.updatedAt) }), t('patientPage.status.until', { date: dateOnly(lang, dto?.endsAt ?? pageEndsAt(page)) })];
-    if (dto) parts.push(dto.openCount > 0 ? t('patientPage.status.opened', { count: dto.openCount }) : t('patientPage.status.notOpened'));
-    return parts.join(' · ');
+    if (page.stoppedAt !== undefined) return { chip: null, opened: false, rest: t('patientPage.status.off', { when: dateTime(lang, page.stoppedAt) }) };
+    const rest = [t('patientPage.status.updated', { when: dateTime(lang, dto?.updatedAt ?? page.updatedAt) }), t('patientPage.status.until', { date: dateOnly(lang, dto?.endsAt ?? pageEndsAt(page)) })].join(' · ');
+    if (!dto) return { chip: null, opened: false, rest };
+    return dto.openCount > 0 ? { chip: t('patientPage.status.openedChip', { count: dto.openCount }), opened: true, rest } : { chip: t('patientPage.status.notOpenedChip'), opened: false, rest };
   };
 }
 
@@ -51,7 +59,7 @@ export interface PatientLinkCaption {
  */
 export function PatientLinkCard({ page, dto, specialty, phone, caption }: { page: CasePatientPage; dto: PatientPageDto | null; specialty?: string; phone?: string; caption?: PatientLinkCaption }) {
   const { t, i18n } = useTranslation();
-  const status = usePageStatus();
+  const status = usePageStatusParts()(page, dto);
   const url = patientPageUrl(publicOrigin(), page.id, page.key);
   const lang = i18n.language === 'ar' ? 'ar' : 'en';
   const words = caption?.content ?? null;
@@ -97,9 +105,12 @@ export function PatientLinkCard({ page, dto, specialty, phone, caption }: { page
         data-testid="pp-url"
         className="h-11 w-full rounded-[10px] border border-line bg-surface-2 px-3 text-start text-[13px] text-ink-2 outline-none focus:border-accent focus:ring-[3px] focus:ring-accent/20"
       />
-      <p className="text-[12.5px] leading-snug text-ink-3" data-testid="pp-status">
-        {status(page, dto)}
-      </p>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="pp-status-line">
+        {status.chip && <OpenedChip label={status.chip} opened={status.opened} testId="pp-opened" />}
+        <p className="min-w-0 text-[12.5px] leading-snug text-ink-3" data-testid="pp-status">
+          {status.rest}
+        </p>
+      </div>
       <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
         <Button variant="primary" icon={<Copy className="size-4" aria-hidden />} onClick={() => void copy()}>
           {t('patientPage.link.copy')}

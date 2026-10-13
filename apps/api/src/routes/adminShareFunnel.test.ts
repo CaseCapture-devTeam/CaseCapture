@@ -33,7 +33,7 @@ async function world() {
 }
 
 /** A real visit through the public endpoints, with the beacon the page would send. */
-async function visit(ctx: TestContext, shareId: string, visitor: string, beacon?: { seconds: number; scroll: number; cta?: 'signup' | 'login' }) {
+async function visit(ctx: TestContext, shareId: string, visitor: string, beacon?: { seconds: number; scroll: number; cta?: 'signup' | 'login' | 'signup_end' | 'signup_nudge' }) {
   expect((await postVisit(ctx, shareId, { visitor })).status).toBe(200);
   if (beacon) expect((await postBeacon(ctx, shareId, { visitor, ...beacon })).status).toBe(204);
 }
@@ -78,6 +78,20 @@ describe('Insights: the share-link funnel of outsiders', () => {
     });
     // every longer range sees the same visits; the previous range of the 90-day view is still empty
     expect((await insights(90)).shareFunnel).toMatchObject({ visits: 3, signedUp: 1, prev: EMPTY_FUNNEL });
+    ctx.close();
+  });
+
+  it('"Tapped Create your free account" counts all three places: the top bar, the card at the end of the case and the slide-up bar (stored as signup until a migration widens the column)', async () => {
+    const { ctx, insights } = await world();
+    const dentist = await makeUser(ctx);
+    const l1 = await makeShare(ctx, dentist);
+    await visit(ctx, l1, newVisitor(), { seconds: 30, scroll: 80, cta: 'signup' });
+    await visit(ctx, l1, newVisitor(), { seconds: 50, scroll: 100, cta: 'signup_end' });
+    await visit(ctx, l1, newVisitor(), { seconds: 40, scroll: 60, cta: 'signup_nudge' });
+    await visit(ctx, l1, newVisitor(), { seconds: 20, scroll: 10, cta: 'login' });
+    await visit(ctx, l1, newVisitor(), { seconds: 5, scroll: 5 });
+    const { shareFunnel } = await insights(30);
+    expect(shareFunnel).toMatchObject({ visits: 5, ctaSignup: 3, ctaLogin: 1 });
     ctx.close();
   });
 

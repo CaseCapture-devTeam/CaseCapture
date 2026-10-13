@@ -1,4 +1,5 @@
 import { SHARE_VISITOR_RE, SHARE_VISIT_MAX_SECONDS, type ShareBeaconBody, type ShareCta } from '@casecapture/shared';
+import { formatDoctor } from '@/lib/text';
 
 /**
  * What the PUBLIC share page tells the server about a visit, and how it measures it. The owner learns how many outsiders opened a link, for how
@@ -98,7 +99,107 @@ export const SHARE_BAR_PX = 56;
 export const SHARE_BAR_STYLE = `.topbar{top:calc(${SHARE_BAR_PX}px + env(safe-area-inset-top,0px))!important}`;
 export const LIGHTBOX_PROBE = `(function(){try{var lb=document.getElementById('lb');if(!lb||!window.MutationObserver)return;var was=null;function say(){var on=lb.classList.contains('on');if(on===was)return;was=on;parent.postMessage({t:'cc-lb',on:on},'*');}new MutationObserver(say).observe(lb,{attributes:true,attributeFilter:['class']});say();}catch(e){}})();`;
 
-/** The decrypted page as the share page shows it: the scroll counter, the top row moved below the bar, and the "a picture is open" notice. */
+/* ------------------------------ the doctor's name, read only here in the browser ------------------------------ */
+
+/**
+ * The page the dentist shares names its doctor in a `<meta name="cc-doctor" content="…">` that the share build writes (only when the doctor's name is on the page
+ * anyway). It is read HERE, from the decrypted text, to greet the visitor ("Dr … shared this case with you") and to sign the end card. It is never put in a
+ * request: the beacons hold only the fields of `beaconBody`.
+ */
+export const DOCTOR_META = 'cc-doctor';
+const DOCTOR_MAX = 80;
+
+const escAttr = (x: string): string => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+const unescAttr = (x: string): string => x.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+
+/** The meta tag for a doctor's name, or '' when there is none. */
+export function doctorMeta(name: string): string {
+  const n = name.replace(/\s+/g, ' ').trim().slice(0, DOCTOR_MAX);
+  return n ? `<meta name="${DOCTOR_META}" content="${escAttr(n)}">` : '';
+}
+
+/** The doctor's name the decrypted page carries (as the page prints it, e.g. "Dr. Sara Hassan"), or '' when it carries none. */
+export function doctorFromHtml(html: string): string {
+  const m = /<meta\s+name="cc-doctor"\s+content="([^"]*)"/i.exec(html.slice(0, 3000));
+  return m ? unescAttr(m[1]!).trim().slice(0, DOCTOR_MAX) : '';
+}
+
+/** The page's own language (its `<html lang>`): Arabic or English (the default). */
+export function pageLang(html: string): 'en' | 'ar' {
+  const m = /<html\b[^>]*?\blang\s*=\s*["']?([a-zA-Z-]+)/i.exec(html.slice(0, 1500));
+  return m && m[1]!.toLowerCase().startsWith('ar') ? 'ar' : 'en';
+}
+
+/* ------------------------------ the card at the end of the case ------------------------------ */
+
+/** The words of the card. It lives inside the shared page, so it carries its own two small dictionaries (the page's language, not the app's). */
+export const END_WORDS = {
+  en: {
+    label: 'Try CaseCapture',
+    line: 'This case was made with CaseCapture in minutes.',
+    lineDoctor: '{{doctor}} made this case with CaseCapture in minutes.',
+    sub: 'Photos and notes in, a case like this out: slides, PDF and this page.',
+    cta: 'Make a case like this, free',
+    how: 'How it works',
+  },
+  ar: {
+    label: 'جرّب CaseCapture',
+    line: 'أُعدّت هذه الحالة بواسطة CaseCapture في دقائق.',
+    lineDoctor: 'أعدّ {{doctor}} هذه الحالة بواسطة CaseCapture في دقائق.',
+    sub: 'صور وملاحظات تدخل، وحالة مثل هذه تخرج: عرض تقديمي وPDF وهذه الصفحة.',
+    cta: 'اصنع حالة مثل هذه مجانًا',
+    how: 'كيف يعمل',
+  },
+} as const;
+/** Where the card's two links go. `via=end` tells the sign-up page which place of the invitation was used. */
+export const END_CTA_HREF = '/register?src=share&via=end';
+export const END_HOW_HREF = '/how-it-works';
+
+/**
+ * The card's look. It uses the case page's OWN colour variables (`--a`, `--ona`, `--ink`, `--mut`, `--card`, `--line`), so it takes on whichever of the page's
+ * looks the dentist chose, light or dark; the fallbacks are for a page that has none. Logical properties only (right-to-left follows the page), 44 px targets, a visible
+ * focus ring, no animation, and it is dropped when the page is printed. The bottom margin keeps it clear of the page's fixed "Made with CaseCapture" line.
+ */
+export const END_CARD_STYLE =
+  '.cc-end{box-sizing:border-box;position:relative;z-index:2;width:min(100%,540px);margin:40px auto 56px;padding:22px 20px;border:1px solid var(--line,rgba(127,127,127,.35));border-radius:16px;background:var(--card,transparent);color:var(--ink,inherit);text-align:center;font:inherit}' +
+  '.cc-end p{margin:0}.cc-end .cc-l1{font-size:17px;font-weight:700;line-height:1.4}.cc-end .cc-l2{margin-top:6px;font-size:14px;line-height:1.5;color:var(--mut,inherit)}' +
+  '.cc-end .cc-b{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:16px}' +
+  '.cc-end a{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 20px;border-radius:999px;font-size:14.5px;font-weight:700;line-height:1.2;text-decoration:none;text-align:center}' +
+  '.cc-end a.cc-cta{background:var(--a,#0780a6);color:var(--ona,#fff)}.cc-end a.cc-how{border:1px solid var(--line,rgba(127,127,127,.5));color:var(--ink,inherit)}' +
+  '.cc-end a:focus-visible{outline:3px solid var(--ink,currentColor);outline-offset:2px}@media print{.cc-end{display:none!important}}';
+
+/**
+ * Run by the page: the card is moved into the LAST section of the case (the closing page), so it follows the case in every layout the page has (a vertical list, a
+ * horizontal deck, one section at a time: there the closing section scrolls by itself when it is taller than the screen). It tells the app when it is on screen
+ * (so the slide-up bar stays away) and when its main link is tapped (the frame cannot reach the app's meter itself, so the app counts it).
+ */
+export const END_CARD_SCRIPT =
+  "(function(){try{var c=document.getElementById('cc-end');if(!c)return;var ss=document.querySelectorAll('.sec'),last=ss.length?ss[ss.length-1]:null;if(last&&c.parentNode!==last)last.appendChild(c);" +
+  "var a=c.querySelector('.cc-cta');if(a)a.addEventListener('click',function(){parent.postMessage({t:'cc-cta',place:'end'},'*')});" +
+  "var cin=!!document.querySelector('.m-cinematic'),near=false,was=false;" +
+  "function say(){var on=near&&(!cin||!last||last.classList.contains('active'));if(on===was)return;was=on;parent.postMessage({t:'cc-end',on:on},'*')}" +
+  "if(window.IntersectionObserver){new IntersectionObserver(function(es){near=es[es.length-1].intersectionRatio>=0.2;say()},{threshold:[0,0.2,0.5,1]}).observe(c)}" +
+  "if(cin&&last&&window.MutationObserver)new MutationObserver(say).observe(last,{attributes:true,attributeFilter:['class']})}catch(e){}})();";
+
+/** The card as markup (style, card, script) for a page in this language and, when the page names one, this doctor (already with its title, e.g. "Dr. Sara"). */
+export function endCardHtml(lang: 'en' | 'ar', doctor: string): string {
+  const w = END_WORDS[lang];
+  const line = doctor ? w.lineDoctor.replace('{{doctor}}', () => escAttr(doctor)) : w.line;
+  return (
+    `<style>${END_CARD_STYLE}</style>` +
+    `<aside class="cc-end" id="cc-end" lang="${lang}"${lang === 'ar' ? ' dir="rtl"' : ''} aria-label="${escAttr(w.label)}">` +
+    `<p class="cc-l1">${line}</p><p class="cc-l2">${escAttr(w.sub)}</p>` +
+    `<div class="cc-b"><a class="cc-cta" href="${END_CTA_HREF.replace('&', '&amp;')}" target="_blank" rel="noopener">${escAttr(w.cta)}</a>` +
+    `<a class="cc-how" href="${END_HOW_HREF}" target="_blank" rel="noopener">${escAttr(w.how)}</a></div></aside>` +
+    `<script>${END_CARD_SCRIPT}</script>`
+  );
+}
+
+/**
+ * The decrypted page as the share page shows it: the scroll counter, the top row moved below the bar, the "a picture is open" notice and, before the end of the
+ * page, the closing card. The ONE place where the shared page is changed. A text with no `</body>` (not a page of ours) gets the style and the two probes at its
+ * very end and no card.
+ */
 export function injectShareFrame(html: string): string {
   const probed = injectScrollProbe(html);
   const extra = `<style>${SHARE_BAR_STYLE}</style><script>${LIGHTBOX_PROBE}</script>`;
@@ -106,7 +207,23 @@ export function injectShareFrame(html: string): string {
   const at = probed.slice(probed.length - tailLen).toLowerCase().lastIndexOf('</body');
   if (at < 0) return probed + extra;
   const cut = probed.length - tailLen + at;
-  return probed.slice(0, cut) + extra + probed.slice(cut);
+  const lang = pageLang(html);
+  const card = endCardHtml(lang, formatDoctor(doctorFromHtml(html), lang));
+  return probed.slice(0, cut) + card + extra + probed.slice(cut);
+}
+
+/** A tap on the card's main link: `{ t: 'cc-cta', place: 'end' }`. Returns the place, or null for anything else. */
+export function ctaPlaceFromMessage(data: unknown): 'end' | null {
+  if (!data || typeof data !== 'object') return null;
+  const d = data as { t?: unknown; place?: unknown };
+  return d.t === 'cc-cta' && d.place === 'end' ? 'end' : null;
+}
+
+/** Whether the closing card is on screen in the frame, from a message of the frame; null when the message is anything else. */
+export function endCardFromMessage(data: unknown): boolean | null {
+  if (!data || typeof data !== 'object') return null;
+  const d = data as { t?: unknown; on?: unknown };
+  return d.t === 'cc-end' && typeof d.on === 'boolean' ? d.on : null;
 }
 
 /**

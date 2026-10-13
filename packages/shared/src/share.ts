@@ -104,9 +104,22 @@ export interface ListSharesResponse {
 export const shareVisitBodySchema = z.strictObject({ visitor: z.string().regex(SHARE_VISITOR_RE) });
 export type ShareVisitBody = z.infer<typeof shareVisitBodySchema>;
 
-/** What the page's "Create your free account" / "Log in" buttons are called in the funnel. */
+/** What is STORED for the button a visitor tapped (the `share_visits.cta` column has a CHECK on exactly these two). */
 export const SHARE_CTAS = ['signup', 'login'] as const;
-export type ShareCta = (typeof SHARE_CTAS)[number];
+export type ShareStoredCta = (typeof SHARE_CTAS)[number];
+
+/**
+ * What the public page may REPORT: the two stored names plus the two new places of the sign-up invitation, the card at the end of the case
+ * (`signup_end`) and the slide-up bar while reading (`signup_nudge`). Until a migration widens the column's CHECK, the server stores both as `signup`
+ * (see `storedCta`), so "Tapped Create your free account" counts all three places.
+ */
+export const SHARE_BEACON_CTAS = [...SHARE_CTAS, 'signup_end', 'signup_nudge'] as const;
+export type ShareCta = (typeof SHARE_BEACON_CTAS)[number];
+
+/** The value written to the `cta` column for a reported button. */
+export function storedCta(cta: ShareCta): ShareStoredCta {
+  return cta === 'login' ? 'login' : 'signup';
+}
 
 /**
  * `POST /v1/public/share/:id/beacon` body (sent with `navigator.sendBeacon`, so usually `text/plain` holding this JSON). `seconds` is the time on
@@ -116,7 +129,7 @@ export const shareBeaconBodySchema = z.strictObject({
   visitor: z.string().regex(SHARE_VISITOR_RE),
   seconds: z.number().int().min(0).max(SHARE_VISIT_MAX_SECONDS),
   scroll: z.number().int().min(0).max(100),
-  cta: z.enum(SHARE_CTAS).optional(),
+  cta: z.enum(SHARE_BEACON_CTAS).optional(),
 });
 export type ShareBeaconBody = z.infer<typeof shareBeaconBodySchema>;
 

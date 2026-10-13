@@ -26,6 +26,7 @@ import { ShareCreateError, createShare, listShares, revokeShare } from './api';
 import { allLocalShares, forgetShare, rememberShare, type ShareLocal } from './store';
 import { caseAndBox, syncCaseLinks, type CaseLink } from './known';
 import { ShareLinkCard, useShareStatus } from './ShareLinkCard';
+import { useWhileOpen } from '@/lib/useWhileOpen';
 import { ShareLockedCard } from './ShareLockedCard';
 import { ensureShareCharged, useShareCost } from './charge';
 import { ShareCostLine } from './ShareCostLine';
@@ -140,7 +141,16 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
     if (mine !== gen.current || !alive.current) return;
     setLinks(found);
     setLinksLoading(false);
+    // The link just made shows the server's newest numbers too (how often it was opened), not only the ones from the moment it was made.
+    setPhase((p) => {
+      if (p.kind !== 'done') return p;
+      const fresh = found.find((l) => l.id === p.share.shareId)?.dto;
+      return fresh ? { ...p, dto: fresh } : p;
+    });
   }, [c]);
+
+  // The open count is a live number: asked again every 30 s while the dialog stays open and on screen, and when the window gets the focus back.
+  useWhileOpen(open && online && phase.kind !== 'busy', () => void refresh());
 
   // One anonymous "dialog opened" count per opening (the ref also keeps development's double effect from counting twice).
   const countedOpen = useRef(false);

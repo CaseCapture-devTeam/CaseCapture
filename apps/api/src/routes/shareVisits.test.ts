@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_ENGAGEMENT_SETTINGS } from '@casecapture/shared';
+import { DEFAULT_ENGAGEMENT_SETTINGS, storedCta } from '@casecapture/shared';
 import { ADMIN_EMAIL, createTestContext, type TestContext } from '../test/helpers.js';
 import { BOTH_SIDES_PAID, api, json, makeUser } from '../test/adminHelpers.js';
 import { makeShare, newVisitor, postBeacon, postVisit, visitRows } from '../test/shareVisitHelpers.js';
@@ -149,6 +149,20 @@ describe('POST /v1/public/share/:id/beacon', () => {
     ctx.close();
   });
 
+  it('the end card and the slide-up bar are accepted and stored as signup (the column allows only signup | login until a migration widens it)', async () => {
+    const { ctx, shareId, visitor } = await visited();
+    expect((await postBeacon(ctx, shareId, { visitor, seconds: 1, scroll: 1, cta: 'signup_end' })).status).toBe(204);
+    expect((await only(ctx)).cta).toBe('signup');
+    await postBeacon(ctx, shareId, { visitor, seconds: 2, scroll: 2, cta: 'login' });
+    expect((await only(ctx)).cta).toBe('login');
+    expect((await postBeacon(ctx, shareId, { visitor, seconds: 3, scroll: 3, cta: 'signup_nudge' })).status).toBe(204);
+    expect((await only(ctx)).cta).toBe('signup');
+    expect(storedCta('signup_end')).toBe('signup');
+    expect(storedCta('signup_nudge')).toBe('signup');
+    expect(storedCta('login')).toBe('login');
+    ctx.close();
+  });
+
   it('stamps the last time it heard from the page', async () => {
     const { ctx, shareId, visitor } = await visited();
     const opened = ctx.now();
@@ -195,6 +209,7 @@ describe('POST /v1/public/share/:id/beacon', () => {
       { visitor, seconds: 1, scroll: 2.5 },
       { visitor, seconds: '5', scroll: 1 },
       { visitor, seconds: 1, scroll: 1, cta: 'buy' },
+      { visitor, seconds: 1, scroll: 1, cta: 'signup_other' },
       { visitor, seconds: 1, scroll: 1, cta: null },
       { visitor, seconds: 1, scroll: 1, email: secret },
       { visitor: secret, seconds: 1, scroll: 1 },

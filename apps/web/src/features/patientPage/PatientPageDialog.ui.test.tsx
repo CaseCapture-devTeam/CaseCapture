@@ -493,13 +493,48 @@ describe('Patient page: a page that exists', () => {
     await render();
   }
 
+  it('keeps the open count fresh: asks again every 30 seconds and when the window gets the focus, keeps what it shows when an ask fails, and stops when closed', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      await withPage({ openCount: 0 });
+      expect(q('[data-testid="pp-opened"]')!.textContent).toBe('Not opened yet');
+      expect(q('[data-testid="pp-opened"]')!.getAttribute('data-opened')).toBe('false');
+      const calls = () => mocks.list.mock.calls.length;
+      const first = calls();
+      mocks.list.mockImplementation(async () => ({ items: [dto({ openCount: 1, updatedAt: Date.now() })], max: 3 }));
+      await act(async () => void vi.advanceTimersByTime(30_000));
+      await settle();
+      expect(calls()).toBe(first + 1);
+      expect(q('[data-testid="pp-opened"]')!.textContent).toBe('Opened once');
+      mocks.list.mockImplementation(async () => ({ items: [dto({ openCount: 5, updatedAt: Date.now() })], max: 3 }));
+      act(() => void window.dispatchEvent(new Event('focus')));
+      await settle();
+      expect(q('[data-testid="pp-opened"]')!.textContent).toBe('Opened 5 times');
+      mocks.list.mockImplementation(async () => {
+        throw new TypeError('network down');
+      });
+      await act(async () => void vi.advanceTimersByTime(30_000));
+      await settle();
+      expect(q('[data-testid="pp-opened"]')!.textContent).toBe('Opened 5 times');
+      await act(async () => root!.unmount());
+      host!.remove();
+      root = host = null;
+      const closed = calls();
+      await act(async () => void vi.advanceTimersByTime(120_000));
+      expect(calls()).toBe(closed);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('shows the link, when it works until and how often it was opened, from the server', async () => {
     await withPage({ openCount: 3 });
     expect(q('[data-testid="pp-link-card"]')).not.toBeNull();
     const status = q('[data-testid="pp-status"]')!.textContent!;
     expect(status).toMatch(/^Updated /);
     expect(status).toContain('works until');
-    expect(status).toContain('opened 3 times');
+    expect(q('[data-testid="pp-opened"]')!.textContent).toBe('Opened 3 times');
+    expect(q('[data-testid="pp-opened"]')!.querySelector('svg')).not.toBeNull();
     // the settings of the page are restored; the words being reviewed start from English again (a view, not a setting)
     expect(all('[role="radio"]').find((r) => r.getAttribute('aria-checked') === 'true')!.textContent).toBe('English');
     expect(update()).not.toBeNull();

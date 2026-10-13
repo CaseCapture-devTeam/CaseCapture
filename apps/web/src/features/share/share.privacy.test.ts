@@ -65,6 +65,7 @@ describe('what leaves the device when a link is made', () => {
         const f = fixtureCase('ortho', { photoCount: 4 });
         f.c.patient.name = NAME;
         f.c.patient.cc = 'Wants a straighter smile';
+        f.c.doctor = 'Sara Nabil';
         f.photos.forEach((p) => (p.blob = new Blob(['not-a-real-jpeg'], { type: 'image/jpeg' })));
 
         const built = await buildShareHtml(f.c, f.sp, f.photos, { hidePatient, scope, origin: ORIGIN });
@@ -72,6 +73,7 @@ describe('what leaves the device when a link is made', () => {
         expect(built.html).toContain('<html');
         expect(built.html).toContain('data:image');
         expect(built.html.includes(NAME)).toBe(!hidePatient);
+        expect(built.html).toContain('content="Dr. Sara Nabil"'); // the doctor's tag is on the readable page only
 
         const { key, keyB64 } = await generateKey(c);
         const bytes = await encryptHtml(built.html, key, c);
@@ -85,6 +87,8 @@ describe('what leaves the device when a link is made', () => {
         expect(body.length).toBe(bytes.length);
         expect(has(body, NAME)).toBe(false);
         expect(has(body, 'Mona')).toBe(false);
+        expect(has(body, 'Sara Nabil')).toBe(false);
+        expect(has(body, 'cc-doctor')).toBe(false);
         expect(has(body, '<html')).toBe(false);
         expect(has(body, 'data:image')).toBe(false);
         expect(has(body, f.c.patient.cc)).toBe(false);
@@ -98,6 +102,7 @@ describe('what leaves the device when a link is made', () => {
           expect(where, s.url).not.toContain(f.c.id);
           expect(where, s.url).not.toContain(keyB64);
           expect(where, s.url).not.toContain('Mona');
+          expect(where, s.url).not.toContain('Sara');
           expect(where, s.url).not.toContain(f.sp.name);
           expect(where, s.url).not.toContain(f.c.specialty);
         }

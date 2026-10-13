@@ -226,7 +226,8 @@ describe('Share a link: making the link', () => {
     expect(q('[data-testid="share-url"]')!.getAttribute('dir')).toBe('ltr');
     expect((q('[data-testid="share-url"]') as HTMLInputElement).readOnly).toBe(true);
     expect(body()).toContain('Your link is ready');
-    expect(body()).toContain('Not opened yet · stops');
+    expect(q('[data-testid="share-opened"]')!.textContent).toBe('Not opened yet');
+    expect(q('[data-testid="share-status"]')!.textContent).toMatch(/^stops /);
     // On this device, and only here.
     expect((await loadShares('case-1')).map((s) => s.shareId)).toEqual([NEW_ID]);
   });
@@ -367,8 +368,12 @@ describe('Share a link: the case already has a link', () => {
     await render();
     const card = q('[data-testid="share-existing"] [data-testid="share-link-card"]')!;
     expect(card.querySelector<HTMLInputElement>('input')!.value).toBe(`${window.location.origin}/s/${OLD_ID}#${KEY}`);
-    const line = card.querySelector('[data-testid="share-status"]')!.textContent!;
-    expect(line).toMatch(/^Opened 3 times · first opened .+ · stops .+$/);
+    // the count is the chip (an eye and the words), then the quieter rest of the line
+    const chip = card.querySelector('[data-testid="share-opened"]')!;
+    expect(chip.textContent).toBe('Opened 3 times');
+    expect(chip.getAttribute('data-opened')).toBe('true');
+    expect(chip.querySelector('svg')).not.toBeNull();
+    expect(card.querySelector('[data-testid="share-status"]')!.textContent).toMatch(/^first opened .+ · stops .+$/);
     expect(body()).toContain('Making a new link replaces this one.');
     expect(body()).toContain('Keep the old link too');
   });
@@ -377,7 +382,9 @@ describe('Share a link: the case already has a link', () => {
     await rememberShare(local(OLD_ID, 'case-1'));
     mocks.listShares.mockImplementation(async () => ({ shares: [dto(OLD_ID)], active: 1, max: 5 }));
     await render();
-    expect(q('[data-testid="share-existing"] [data-testid="share-status"]')!.textContent).toMatch(/^Not opened yet · stops /);
+    expect(q('[data-testid="share-existing"] [data-testid="share-opened"]')!.textContent).toBe('Not opened yet');
+    expect(q('[data-testid="share-existing"] [data-testid="share-opened"]')!.getAttribute('data-opened')).toBe('false');
+    expect(q('[data-testid="share-existing"] [data-testid="share-status"]')!.textContent).toMatch(/^stops /);
   });
 
   it('a link the server no longer knows (it expired) is not shown and its key is dropped', async () => {
@@ -549,7 +556,7 @@ describe('Share a link in Arabic', () => {
       await rememberShare(local(OLD_ID, 'case-1'));
       mocks.listShares.mockImplementation(async () => ({ shares: [dto(OLD_ID, { firstOpenedAt: Date.now() - 1000, openCount: count })], active: 1, max: 5 }));
       await render();
-      expect(q('[data-testid="share-existing"] [data-testid="share-status"]')!.textContent, String(count)).toContain(text);
+      expect(q('[data-testid="share-existing"] [data-testid="share-opened"]')!.textContent, String(count)).toBe(text);
       await act(async () => root!.unmount());
       host!.remove();
       document.body.innerHTML = '';
@@ -604,3 +611,87 @@ describe('Share a link: anonymous counts (feature, specialty only)', () => {
   });
 });
 
+
+describe('Share a link: the open count stays fresh while the dialog is open', () => {
+  const calls = () => mocks.listSharesForCase.mock.calls.length;
+  const tick = async (ms: number) => {
+    await act(async () => void vi.advanceTimersByTime(ms));
+    await settle();
+  };
+  const chip = () => q('[data-testid="share-existing"] [data-testid="share-opened"]')?.textContent;
+  async function seed(openCount: number) {
+    await rememberShare(local(OLD_ID, 'case-1'));
+    mocks.listSharesForCase.mockImplementation(async () => [dto(OLD_ID, { firstOpenedAt: openCount ? Date.now() - 1000 : null, openCount })]);
+  }
+  let hidden = false;
+  beforeEach(() => {
+    hidden = false;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    Reflect.deleteProperty(document, 'hidden');
+  });
+
+  it('asks again every 30 seconds and shows the new number', async () => {
+    await seed(3);
+    await render();
+    expect(chip()).toBe('Opened 3 times');
+    const first = calls();
+    await seed(4);
+    await tick(29_000);
+    expect(calls()).toBe(first);
+    await tick(1_000);
+    expect(calls()).toBe(first + 1);
+    expect(chip()).toBe('Opened 4 times');
+    await tick(30_000);
+    expect(calls()).toBe(first + 2);
+  });
+
+  it('asks again when the window gets the focus back, and not while the tab is hidden', async () => {
+    await seed(0);
+    await render();
+    expect(chip()).toBe('Not opened yet');
+    const first = calls();
+    await seed(1);
+    hidden = true;
+    await tick(60_000);
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await settle();
+    expect(calls()).toBe(first); // nothing is asked of a tab nobody sees
+    hidden = false;
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await settle();
+    expect(calls()).toBe(first + 1);
+    expect(chip()).toBe('Opened once');
+  });
+
+  it('the link just made shows the newest number too', async () => {
+    await render();
+    await click(create());
+    await settle();
+    expect(q('[data-testid="share-opened"]')!.textContent).toBe('Not opened yet');
+    mocks.listSharesForCase.mockImplementation(async () => [dto(NEW_ID, { firstOpenedAt: Date.now(), openCount: 2 })]);
+    await tick(30_000);
+    expect(q('[data-testid="share-done"] [data-testid="share-opened"]')!.textContent).toBe('Opened 2 times');
+  });
+
+  it('stops asking when the dialog closes, and when the connection is lost', async () => {
+    await seed(1);
+    await render();
+    const first = calls();
+    useSession.setState({ online: false });
+    await settle();
+    await tick(90_000);
+    expect(calls()).toBe(first);
+    useSession.setState({ online: true });
+    await settle();
+    await act(async () => root!.render(<ShareDialog open={false} onOpenChange={onOpenChange} c={c} sp={getSpecialty(c.specialty)} photos={[]} />));
+    const closed = calls();
+    await tick(90_000);
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await settle();
+    expect(calls()).toBe(closed);
+  });
+});

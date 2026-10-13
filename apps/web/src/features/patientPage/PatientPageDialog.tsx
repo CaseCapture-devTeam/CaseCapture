@@ -24,6 +24,7 @@ import { toothText } from '@/features/specialties/widgets/teeth/numbering';
 import { useQuota } from '@/features/sync/useQuota';
 import { OutOfCasesCard } from '@/features/cases/editor/ExportCharge';
 import { PatientPageError, listPatientPages } from './api';
+import { useWhileOpen } from '@/lib/useWhileOpen';
 import { planPageCost } from './cost';
 import { PageCostLine, pageCostText } from './PageCostLine';
 import { PatientPageTooLargeError, contentFor } from './build';
@@ -318,6 +319,13 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
       live = false;
     };
   }, [open, pageId, pageAt, online]);
+  // The open count is a live number: asked again every 30 s while the dialog stays open and on screen, and when the window gets the focus back. A failed ask keeps what is shown.
+  useWhileOpen(open && !!pageId && online, () => {
+    listPatientPages().then(
+      (r) => setServer(r),
+      () => undefined,
+    );
+  });
 
   const item = page && server ? server.items.find((x) => x.id === page.id) ?? null : null;
   // Switched off by the dentist: the link stays (and is shown), the primary button switches it on. Gone = past its 90 days, or the server no longer lists it: the same Update brings it back.

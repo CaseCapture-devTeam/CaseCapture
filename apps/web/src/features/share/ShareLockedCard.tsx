@@ -3,7 +3,7 @@ import { Lock, Trash2 } from 'lucide-react';
 import type { ShareDto } from '@casecapture/shared';
 import { Button } from '@/ui/primitives';
 import { OpenWithPassword } from '@/features/team/OpenWithPassword';
-import { useShareStatus } from './ShareLinkCard';
+import { ShareStatusLine } from './ShareLinkCard';
 
 /**
  * A live link of this case that this device cannot show: it was made on another device and its key could not be opened here. The row says so and offers only "Remove".
@@ -12,7 +12,6 @@ import { useShareStatus } from './ShareLinkCard';
  */
 export function ShareLockedCard({ dto, onRemove, removing, onUnlocked }: { dto: ShareDto; onRemove: () => void; removing?: boolean; onUnlocked: () => void }) {
   const { t } = useTranslation();
-  const status = useShareStatus();
   return (
     <div className="flex flex-col gap-2.5 rounded-xl border border-line p-3" data-testid="share-locked-card" data-share-id={dto.id}>
       <div className="text-[13px] font-semibold text-ink-2">{t('share.existingTitle')}</div>
@@ -20,7 +19,7 @@ export function ShareLockedCard({ dto, onRemove, removing, onUnlocked }: { dto: 
         <Lock className="mt-0.5 size-4 shrink-0 text-ink-3" aria-hidden />
         <span>{dto.keyBox ? t('share.lockedHere') : t('share.otherDevice')}</span>
       </p>
-      <p className="text-[12.5px] leading-snug text-ink-3">{status(null, dto)}</p>
+      <ShareStatusLine local={null} dto={dto} />
       {dto.keyBox && <OpenWithPassword leadName="" acceptedText={t('share.unlocked')} onOpened={onUnlocked} />}
       <div>
         <Button variant="ghost" className="text-danger hover:text-danger" icon={<Trash2 className="size-4" aria-hidden />} loading={removing} onClick={onRemove}>
