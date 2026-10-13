@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Growth ideas in pictures</title>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --surface: #ffffff;
+    --surface-2: #f0f2f5;
+    --border: #e1e5eb;
+    --text: #16191f;
+    --text-2: #4a5361;
+    --text-3: #5c6879;
+    --accent: #0780a6;
+    --accent-text: #066a8c;
+    --accent-soft: #e3f5fb;
+    --reward-soft: #fef3c7;
+    --reward-text: #92400e;
+    --ok-soft: #e7f8f1;
+    --ok: #047857;
+    --warn-soft: #fdf3e1;
+    --warn: #8a5a12;
+    --shadow: 0 1px 2px rgb(16 24 40 / 0.05), 0 6px 16px -4px rgb(16 24 40 / 0.08);
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0c1016;
+      --surface: #131922;
+      --surface-2: #19202b;
+      --border: #242d3a;
+      --text: #e8ecf1;
+      --text-2: #a9b3c1;
+      --text-3: #8995a8;
+      --accent: #35c3ea;
+      --accent-text: #6fd6f2;
+      --accent-soft: #0b2f3d;
+      --reward-soft: #2b1f0a;
+      --reward-text: #fbbf24;
+      --ok-soft: #0f2f25;
+      --ok: #34d399;
+      --warn-soft: #33250f;
+      --warn: #e6a94a;
+      --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.55 Inter, "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 24px 16px 64px; }
+  header.top { padding: 8px 0 20px; }
+  h1 { margin: 0; font-size: 30px; line-height: 1.2; letter-spacing: -0.02em; }
+  .ask { margin: 12px 0 0; font-size: 20px; font-weight: 700; color: var(--accent-text); }
+  .lead { margin: 10px 0 0; max-width: 46rem; color: var(--text-2); }
+  nav.toc { margin: 22px 0 6px; display: flex; flex-wrap: wrap; gap: 8px; }
+  nav.toc a {
+    display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--surface); color: var(--text); text-decoration: none; font-size: 14.5px; font-weight: 600;
+  }
+  nav.toc a:hover, nav.toc a:focus-visible { border-color: var(--accent); outline: none; }
+  .group { margin: 36px 0 0; display: flex; align-items: center; gap: 12px; }
+  .group h2 { margin: 0; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3); }
+  .group::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+  article {
+    margin: 14px 0 0; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); padding: 20px 16px 22px;
+  }
+  article h3 { margin: 0; font-size: 22px; line-height: 1.25; letter-spacing: -0.01em; display: flex; gap: 12px; align-items: center; }
+  .num {
+    flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px;
+    background: var(--accent-soft); color: var(--accent-text); font-weight: 800; font-size: 18px;
+  }
+  .tag { margin-inline-start: auto; font-size: 12.5px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--ok-soft); color: var(--ok); white-space: nowrap; }
+  .tag.later { background: var(--surface-2); color: var(--text-3); }
+  .tag.second { background: var(--reward-soft); color: var(--reward-text); }
+  .shots { margin: 18px 0 0; display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+  figure { margin: 0; flex: 0 1 auto; }
+  figure img { display: block; max-width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2); }
+  figure.phone { width: 260px; }
+  figure.wide { width: 100%; max-width: 640px; }
+  figure.square { width: 300px; }
+  figure.story { width: 170px; }
+  figure.tall .frame { max-height: 620px; overflow: auto; border-radius: 12px; border: 1px solid var(--border); }
+  figure.tall .frame img { border: 0; border-radius: 0; }
+  figcaption { margin-top: 6px; font-size: 13px; color: var(--text-3); }
+  dl { margin: 20px 0 0; display: grid; gap: 10px; }
+  .row { display: grid; grid-template-columns: 1fr; gap: 2px; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); }
+  dt { font-size: 12.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); }
+  dd { margin: 0; color: var(--text); }
+  .size { display: inline-block; font-weight: 800; padding: 1px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); }
+  .size.large { background: var(--warn-soft); color: var(--warn); }
+  .size.medium { background: var(--reward-soft); color: var(--reward-text); }
+  footer { margin-top: 40px; color: var(--text-3); font-size: 14px; }
+  @media (min-width: 760px) {
+    .wrap { padding: 40px 24px 80px; }
+    article { padding: 24px 24px 26px; }
+    h1 { font-size: 38px; }
+    dl { grid-template-columns: 1.4fr 0.6fr 1.4fr; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Growth ideas in pictures</h1>
+    <p class="ask">Tell me the numbers you want.</p>
+    <p class="lead">Nine ideas to bring in more dentists. Each picture is the real app (or the real shared page, or the real public site) with the new part added on top, so you see it where it would live. The patient is made up and the teeth are drawings. Nothing here is built yet.</p>
+    <nav class="toc" aria-label="Ideas">
+      <a href="#i1">1 Sample case</a>
+      <a href="#i2">2 QR code</a>
+      <a href="#i3">3 Forward button</a>
+      <a href="#i4">4 Medal</a>
+      <a href="#i5">5 Social picture</a>
+      <a href="#i6">6 Fifth export</a>
+      <a href="#i7">7 Ask the doctor</a>
+      <a href="#i8">8 Portfolio</a>
+      <a href="#i9">9 Case of the week</a>
+    </nav>
+  </header>
+
+  <div class="group"><h2>Recommended first three</h2></div>
+
+  <article id="i1">
+    <h3><span class="num">1</span>Sample case after sign-up <span class="tag">First three</span></h3>
+    <div class="shots">
+      <figure class="phone"><img src="growth-ideas-preview/1-demo-case-home-en-phone.png" alt="Home of a brand-new dentist with a card that offers a finished sample case" loading="lazy"><figcaption>Home, right after signing up</figcaption></figure>
+      <figure class="phone"><img src="growth-ideas-preview/1-demo-case-editor-en-phone.png" alt="The sample case open in the editor with a slim banner and the Export button highlighted" loading="lazy"><figcaption>The sample case open, Export highlighted</figcaption></figure>
+      <figure class="phone"><img src="growth-ideas-preview/1-demo-case-result-en-phone.png" alt="The files the sample case makes" loading="lazy"><figcaption>What the sample makes</figcaption></figure>
+      <figure class="phone"><img src="growth-ideas-preview/1-demo-case-home-ar-phone.png" alt="The same Home card in Arabic" loading="lazy"><figcaption>Home in Arabic</figcaption></figure>
+      <figure class="phone"><img src="growth-ideas-preview/1-demo-case-editor-ar-phone.png" alt="The sample banner in Arabic" loading="lazy"><figcaption>Banner in Arabic</figcaption></figure>
+    </div>
+    <dl>
+      <div class="row"><dt>What it does for you</dt><dd>Aims at the usual biggest drop: people who sign up but never make a case. They see a finished result in two minutes, so the first real case feels easy.</dd></div>
+      <div class="row"><dt>Work</dt><dd><span class="size medium">Medium</span></dd></div>
+      <div class="row"><dt>Note</dt><dd>The sample must not count as one of the 2 free cases, and it must be easy to delete. It needs one good made-up case that we prepare once.</dd></div>
+    </dl>
+  </article>
+
+  <article id="i2">
+    <h3><span class="num">2</span>QR code on the closing slide <span class="tag">First three</span></h3>
+    <div class="shots">
+      <figure class="wide"><img src="growth-ideas-preview/2-qr-closing-slide-signup-en-pc.png" alt="Last slide of the presentation with a QR code that says Scan to make a case like this, free" loading="lazy"><figcaption>Last slide: "Scan to make a case like this, free"</figcaption></figure>
+      <figure class="wide"><img src="growth-ideas-preview/2-qr-closing-slide-sharelink-en-pc.png" alt="Last slide with a QR code that opens this case" loading="lazy"><figcaption>Variant: the code opens this very case</figcaption></figure>
+      <figure class="phone"><img src="growth-ideas-preview/2-qr-web-page-en-phone.png" alt="Closing section of the web page with the QR code" loading="lazy"><figcaption>Web page, closing section</figcaption></figure>
+      <figure class="phone"><img src="growth-ideas-preview/2-qr-web-page-ar-phone.png" alt="The same closing section in Arabic" loading="lazy"><figcaption>Same, in Arabic</figcaption></figure>
+      <figure class="wide"><img src="growth-ideas-preview/2-qr-web-page-en-pc.png" alt="Closing section on a computer" loading="lazy"><figcaption>Same, on a computer</figcaption></figure>
+    </div>
+    <dl>
+      <div class="row"><dt>What it does for you</dt><dd>Reaches study-club audiences, which a link never reaches: people sitting in a lecture hall can scan the code from the screen with their phone camera. The sign-up link printed today cannot be clicked on a projector or on paper.</dd></div>
+      <div class="row"><dt>Work</dt><dd><span class="size">Small</span></dd></div>
+      <div class="row"><dt>Note</dt><dd>The codes in these pictures are real and scan correctly. Two choices: the code goes to sign-up (grows us), or it opens the live share link of this case (the audience sees the case, but the link dies in a day). The dentist should be able to switch it off.</dd></div>
+    </dl>
+  </article>
+
+  <article id="i3">
+    <h3><span class="num">3</span>Forward button and a ready WhatsApp line <span class="tag">First three</span></h3>
+    <div class="shots">
+      <figure class="phone"><img src="growth-ideas-preview/3-forward-button-en-phone.png" alt="Shared case page with a quiet share icon in the top bar" loading="lazy"><figcaption>One quiet button beside "How it works"</figcaption></figure>
+      <figure class="phone"><img src="growth-ideas-preview/3-forward-sheet-en-phone.png" alt="Our small sheet with the ready sentence, WhatsApp and Copy link" loading="lazy"><figcaption>Our own small sheet, sentence visible</figcaption></figure>
+      <figure class="phone"><img src="growth-ideas-preview/3-forward-sheet-ar-phone.png" alt="The sheet in Arabic" loading="lazy"><figcaption>Sheet in Arabic</figcaption></figure>
+      <figure class="wide"><img src="growth-ideas-preview/3-forward-sheet-en-pc.png" alt="The sheet on a computer" loading="lazy"><figcaption>On a computer</figcaption></figure>
+    </div>
+    <dl>
+      <div class="row"><dt>What it does for you</dt><dd>Turns every visitor of a shared case into a possible sender. A colleague who likes the case can pass it on in two taps, and the sentence names the dentist and CaseCapture.</dd></div>
+      <div class="row"><dt>Work</dt><dd><span class="size">Small</span></dd></div>
+      <div class="row"><dt>Note</dt><dd>The phone's own share sheet is not ours, so we show a small sheet first. The link in the sentence is the same link the visitor already has, so nothing new is stored on our server.</dd></div>
+    </dl>
+  </article>
+
+  <div class="group"><h2>Second</h2></div>
+
+  <article id="i4">
+    <h3><span class="num">4</span>Share counter and a medal on the rewards card <span class="tag second">Second</span></h3>
+    <div class="shots">
+      <figure class="phone"><img src="growth-ideas-preview/4-share-counter-medal-en-phone.png" alt="Rewards card with a line about colleagues who joined and a Connector medal" loading="lazy"><figcaption>Counter line and the "Connector" medal</figcaption></figure>
+      <figure class="phone"><img src="growth-ideas-preview/4-medal-moment-en-phone.png" alt="The moment the medal is earned, in the same style as the level-up" loading="lazy"><figcaption>The medal moment (same look as a level-up)</figcaption></figure>
+      <figure class="phone"><img src="growth-ideas-preview/4-share-counter-medal-ar-phone.png" alt="Counter and medal in Arabic" loading="lazy"><figcaption>Counter in Arabic</figcaption></figure>
+      <figure class="phone"><img src="growth-ideas-preview/4-medal-moment-ar-phone.png" alt="Medal moment in Arabic" loading="lazy"><figcaption>Medal moment in Arabic</figcaption></figure>
+    </div>
+    <dl>
+      <div class="row"><dt>What it does for you</dt><dd>Makes sharing visible and a little proud: the dentist sees what their shares brought in, and gets a badge for it. It builds on the Invite +2 reward that already exists.</dd></div>
+      <div class="row"><dt>Work</dt><dd><span class="size medium">Medium</span></dd></div>
+      <div class="row"><dt>Note</dt><dd>We must be able to tell which sign-ups came from which dentist's shares. Today a sign-up knows it came from a share link, but not from whose.</dd></div>
+    </dl>
+  </article>
+
+  <article id="i5">
+    <h3><span class="num">5</span>Before and after picture for Instagram and Facebook <span class="tag second">Second</span></h3>
+    <div class="shots">
+      <figure class="phone"><img src="growth-ideas-preview/5-social-picture-tile-en-phone.png" alt="New tile on the files-ready screen: Picture for social media" loading="lazy"><figcaption>New tile where the files are ready</figcaption></figure>
+      <figure class="phone"><img src="growth-ideas-preview/5-social-picture-tile-ar-phone.png" alt="The tile in Arabic" loading="lazy"><figcaption>Tile in Arabic</figcaption></figure>
+      <figure class="square"><img src="growth-ideas-preview/5-social-picture-square-en.png" alt="The square 1080 by 1080 picture: before and after side by side with clinic name and short link" loading="lazy"><figcaption>The picture itself, square 1080 x 1080</figcaption></figure>
+      <figure class="square"><img src="growth-ideas-preview/5-social-picture-square-ar.png" alt="The square picture in Arabic" loading="lazy"><figcaption>Square, Arabic</figcaption></figure>
+      <figure class="story"><img src="growth-ideas-preview/5-social-picture-story-en.png" alt="The vertical story picture 1080 by 1920" loading="lazy"><figcaption>Story, 1080 x 1920</figcaption></figure>
+    </div>
+    <dl>
+      <div class="row"><dt>What it does for you</dt><dd>Every dentist who posts a case spreads the name for free: the small "Made with CaseCapture" mark and a short link travel with the picture to their followers.</dd></div>
+      <div class="row"><dt>Work</dt><dd><span class="size medium">Medium</span></dd></div>
+      <div class="row"><dt>Note</dt><dd>The app already makes vertical story pictures when the "Social stories" look is chosen. What is new is the square post and a clear button. Patient faces need the same consent reminder the story pictures already show. The short link needs a decision: a link that works for months means keeping something on our server.</dd></div>
+    </dl>
+  </article>
+
+  <div class="group"><h2>Best near launch</h2></div>
+
+  <article id="i6">
+    <h3><span class="num">6</span>"Tell a colleague?" after the fifth export <span class="tag later">Near launch</span></h3>
+    <div class="shots">
+      <figure class="phone"><img src="growth-ideas-preview/6-fifth-export-card-en-phone.png" alt="A calm card after the fifth export with Share on WhatsApp and Not now" loading="lazy"><figcaption>Right after the files are ready</figcaption></figure>
+      <figure class="phone"><img src="growth-ideas-preview/6-fifth-export-card-ar-phone.png" alt="The same card in Arabic" loading="lazy"><figcaption>In Arabic</figcaption></figure>
+    </div>
+    <dl>
+      <div class="row"><dt>What it does for you</dt><dd>Asks at the happiest moment, once, and only for someone who has already made five cases. No stars, no review request, no nagging.</dd></div>
+      <div class="row"><dt>Work</dt><dd><span class="size">Small</span></dd></div>
+      <div class="row"><dt>Note</dt><dd>Best near launch, when there are enough dentists reaching their fifth case. In the picture it takes the place of the current "Invite a colleague" card for that one time.</dd></div>
+    </dl>
+  </article>
+
+  <div class="group"><h2>Needs a decision first</h2></div>
+
+  <article id="i7">
+    <h3><span class="num">7</span>"Ask the doctor" box on a shared case <span class="tag later">Decision</span></h3>
+    <div class="shots">
+      <figure class="phone"><img src="growth-ideas-preview/7-ask-the-doctor-form-en-phone.png" alt="Form at the end of a shared case: name, phone or e-mail, question, Send" loading="lazy"><figcaption>What the visitor sees</figcaption></figure>
+      <figure class="phone"><img src="growth-ideas-preview/7-ask-the-doctor-form-ar-phone.png" alt="The form in Arabic" loading="lazy"><figcaption>In Arabic</figcaption></figure>
+      <figure class="wide"><img src="growth-ideas-preview/7-ask-the-doctor-form-en-pc.png" alt="The form on a computer" loading="lazy"><figcaption>On a computer</figcaption></figure>
+      <figure class="phone"><img src="growth-ideas-preview/7-ask-the-doctor-bell-en-phone.png" alt="The dentist's bell with a new question" loading="lazy"><figcaption>What the dentist sees: the bell</figcaption></figure>
+      <figure class="phone"><img src="growth-ideas-preview/7-ask-the-doctor-list-en-phone.png" alt="List of questions from visitors with Reply on WhatsApp" loading="lazy"><figcaption>What the dentist sees: the list</figcaption></figure>
+      <figure class="phone"><img src="growth-ideas-preview/7-ask-the-doctor-bell-ar-phone.png" alt="The bell in Arabic" loading="lazy"><figcaption>Bell in Arabic</figcaption></figure>
+      <figure class="phone"><img src="growth-ideas-preview/7-ask-the-doctor-list-ar-phone.png" alt="The list in Arabic" loading="lazy"><figcaption>List in Arabic</figcaption></figure>
+    </div>
+    <dl>
+      <div class="row"><dt>What it does for you</dt><dd>Gives the dentist a reason to share more cases (patients and colleagues can answer back), so the dentist comes back to the app more often.</dd></div>
+      <div class="row"><dt>Work</dt><dd><span class="size large">Large</span></dd></div>
+      <div class="row"><dt>Note</dt><dd>Our server would store messages and contact details from strangers, which it does not do today. That needs a privacy decision (a new paragraph for the Privacy page) and a guard against spam. The yellow bar on the pictures says this on purpose.</dd></div>
+    </dl>
+  </article>
+
+  <article id="i8">
+    <h3><span class="num">8</span>Public portfolio page for each dentist <span class="tag later">Decision</span></h3>
+    <div class="shots">
+      <figure class="phone tall"><div class="frame"><img src="growth-ideas-preview/8-public-portfolio-en-phone.png" alt="Public page of a dentist with six case cards" loading="lazy"></div><figcaption>Phone (scroll inside the picture)</figcaption></figure>
+      <figure class="phone tall"><div class="frame"><img src="growth-ideas-preview/8-public-portfolio-ar-phone.png" alt="The portfolio in Arabic" loading="lazy"></div><figcaption>Phone, Arabic</figcaption></figure>
+      <figure class="wide tall"><div class="frame"><img src="growth-ideas-preview/8-public-portfolio-en-pc.png" alt="The portfolio on a computer" loading="lazy"></div><figcaption>Computer (scroll inside the picture)</figcaption></figure>
+    </div>
+    <dl>
+      <div class="row"><dt>What it does for you</dt><dd>Gives each dentist a page they are proud to put in their Instagram profile, and every visit shows "Make your own portfolio, free". It can grow slowly and for a long time.</dd></div>
+      <div class="row"><dt>Work</dt><dd><span class="size large">Large</span></dd></div>
+      <div class="row"><dt>Note</dt><dd>It needs cases that live for months, while share links die in a day, so the cases on this page would be kept on our server. That needs a firm consent rule (the dentist confirms the patient agreed) and faces hidden by default.</dd></div>
+    </dl>
+  </article>
+
+  <div class="group"><h2>Waits for launch</h2></div>
+
+  <article id="i9">
+    <h3><span class="num">9</span>"Case of the week" on our public site <span class="tag later">After launch</span></h3>
+    <div class="shots">
+      <figure class="phone"><img src="growth-ideas-preview/9-case-of-the-week-en-phone.png" alt="Public home page with a new section: Case of the week" loading="lazy"><figcaption>Phone</figcaption></figure>
+      <figure class="phone"><img src="growth-ideas-preview/9-case-of-the-week-ar-phone.png" alt="The section in Arabic" loading="lazy"><figcaption>Phone, Arabic</figcaption></figure>
+      <figure class="wide"><img src="growth-ideas-preview/9-case-of-the-week-en-pc.png" alt="The section on a computer" loading="lazy"><figcaption>Computer</figcaption></figure>
+    </div>
+    <dl>
+      <div class="row"><dt>What it does for you</dt><dd>Shows real work on our own front page and gives a dentist a small prize: being picked. Visitors see proof that the result looks good.</dd></div>
+      <div class="row"><dt>Work</dt><dd><span class="size medium">Medium</span></dd></div>
+      <div class="row"><dt>Note</dt><dd>Waits for launch, because the site is not advertised publicly yet, so almost nobody would see it. It also needs the same consent rule as the portfolio, and someone to choose a case every week.</dd></div>
+    </dl>
+  </article>
+
+  <footer>
+    <p>About the pictures: they are the app running on a test computer, with the new part added on top of the real screen. Two things are drawings, not photos: the teeth, and the square and vertical social pictures (made to match the look of the story pictures the app already makes).</p>
+  </footer>
+</div>
+</body>
+</html>
