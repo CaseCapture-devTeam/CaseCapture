@@ -119,7 +119,7 @@ export function createAuthRoutes(deps: AppDeps): Hono {
     const role = isOwnerEmail ? 'owner' : 'user';
     // An invite code of another active dentist is remembered; anything else is ignored (it must never block a sign-up).
     const referredBy = role === 'user' ? await findInviterId(db, input.ref) : null;
-    const user = await createUser(db, { name: input.name, email: input.email, phone: input.phone, passwordHash, role, referredBy, signupSource: input.src ?? null, visitor: input.visitor ?? null }, now());
+    const user = await createUser(db, { name: input.name, email: input.email, phone: input.phone, passwordHash, role, referredBy, signupSource: input.src ?? null, visitor: input.visitor ?? null, shareFrom: input.shareFrom ?? null }, now());
 
     const verifyToken = await createEmailVerification(db, user.id, now());
     const verifyMail = linkEmail({

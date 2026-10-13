@@ -9,6 +9,7 @@ import { getDummyHash, verifyPassword } from '../lib/password.js';
 import { generateOpaqueToken, hashToken } from '../lib/tokens.js';
 import { shell } from './billingEmails.js';
 import { linkEmail } from './mailer.js';
+import { shareJoinedNoticeStmt } from './shareSignups.js';
 
 /** How long the link in the confirmation mail works. */
 export const EMAIL_CHANGE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -120,6 +121,8 @@ export async function confirmEmailChange(db: Db, token: string, now: number): Pr
       done = await runAtomic(db, [
         guardExists(db, sql`select 1 from ${emailChanges} where ${emailChanges.id} = ${row.id} and ${emailChanges.usedAt} is null and ${emailChanges.expiresAt} >= ${now}`),
         emailIsFree(db, row.new_email, row.user_id),
+        // An account that came in through a shared case and was not confirmed yet is confirmed by this link: the sharer's notice must read it BEFORE the update below.
+        shareJoinedNoticeStmt(db, row.user_id, now),
         db.update(users).set({ email: row.new_email, emailVerifiedAt: new Date(now), updatedAt: new Date(now) }).where(eq(users.id, row.user_id)),
         ...closeOpenLinksStmts(db, row.user_id, now),
       ]);
