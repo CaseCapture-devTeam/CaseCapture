@@ -368,8 +368,8 @@ export function StepFold(props: StepFoldProps) {
           </Heading>
         </div>
         {/* Hidden, not unmounted, once opened (when `keepMounted` says so): a form keeps what was typed in it. */}
-        <div id={panel} hidden={!open} {...(data?.body as Record<string, unknown>)} className={cx('relative', A ? 'px-3 pb-3 pt-1' : cx('ps-12 pt-1', last ? 'pb-1' : 'pb-4'))}>
-          {!A && !last && open && <span aria-hidden data-rail className={cx('absolute inset-y-0 start-[17px] w-0.5', done ? 'bg-ok' : 'bg-line-strong')} />}
+        <div id={panel} hidden={!open} {...(data?.body as Record<string, unknown>)} className={cx('relative', A ? 'px-3 pb-3 pt-1' : cx('pt-1 sm:ps-12', last ? 'pb-1' : 'pb-4'))}>
+          {!A && !last && open && <span aria-hidden data-rail className={cx('absolute inset-y-0 start-[17px] w-0.5 max-sm:hidden', done ? 'bg-ok' : 'bg-line-strong')} />}
           {mounted && body}
         </div>
       </div>
