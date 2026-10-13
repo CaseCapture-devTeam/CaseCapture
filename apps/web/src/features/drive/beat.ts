@@ -6,14 +6,14 @@ import type { PassWhy } from './passReport';
 
 /**
  * The signal between a dentist's devices ("drive beat"). The Google Drive is where the cases travel, never our server; but a device that has just put
- * something into Drive can say so, and the others then look at Drive at once instead of waiting for their half-hour look.
+ * something into Drive can say so, and the others then look at Drive at once instead of waiting for their regular look (about every 5 minutes while the app is open on the screen, every 30 minutes otherwise).
  *
  * What our server learns: "this account's Drive changed at <its own clock>". It also passes on, to the account's other open devices and to nobody else, WHICH cases
  * changed: the case's anonymous code (a random id, never a name or a note) with the time of the version, whether the library file changed, and a random id this device
  * made for itself. The server stores none of that. With it a device fetches just those cases; without it (an older app, or a change that cannot be named) the others look
  * at everything, as they always did.
  * Sending is a courtesy: it is coalesced (one request per ~2 seconds; the cases of a burst become one notice after it), a failure or being offline just drops it
- * (the half-hour look remains), and it never throws or delays the Drive pass.
+ * (the regular look remains), and it never throws or delays the Drive pass.
  * Receiving: the live line carries the notice at once; the pulse carries the beat's time as the safety net; a notice from another device asks the Drive engine for a look.
  */
 
@@ -113,7 +113,7 @@ function bodyOf(from: string | null): DriveBeatBody {
 async function send(): Promise<void> {
   if (!wanted || inflight) return;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    // Offline: dropped. The other device's half-hour look will find it.
+    // Offline: dropped. The other device's regular look will find it.
     wanted = false;
     general = waitingLibrary = false;
     waitingCases.clear();

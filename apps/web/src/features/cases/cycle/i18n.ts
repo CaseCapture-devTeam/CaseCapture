@@ -30,7 +30,7 @@ const en = {
   star: 'Key point: {{text}}',
   starTitle: 'Key point',
   list: {
-    add: 'Add a problem',
+    add: 'Add a point',
     addGo: 'Add',
     suggestions: 'Suggestions',
     suggest: 'Add: {{text}}',
@@ -258,7 +258,7 @@ const ar = {
   star: 'نقطة أساسية: {{text}}',
   starTitle: 'نقطة أساسية',
   list: {
-    add: 'أضف مشكلة',
+    add: 'أضف نقطة',
     addGo: 'إضافة',
     suggestions: 'اقتراحات',
     suggest: 'إضافة: {{text}}',
