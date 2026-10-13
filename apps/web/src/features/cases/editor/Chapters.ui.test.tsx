@@ -82,7 +82,7 @@ describe('the Diagnose chapter', () => {
   it('holds ONE list of problems, the ones the records wrote, under the bar', async () => {
     await mount(<DiagnoseStep clinical={null} />);
     expect($('[data-cycle-bar]')).not.toBeNull();
-    expect($('#diagnosis-title')?.textContent).toBe('Problems');
+    expect($('#diagnosis-title')?.textContent).toBe('Diagnosis');
     // no second list: no "Key findings" block, no column headings
     expect($('#key-findings-title')).toBeNull();
     expect($('#problem-list-title')).toBeNull();
@@ -142,14 +142,14 @@ describe('the Diagnose chapter', () => {
     await i18n.changeLanguage('ar');
     applyDir('ar');
     await mount(<DiagnoseStep clinical={null} />);
-    expect($('#diagnosis-title')?.textContent).toBe('المشكلات');
+    expect($('#diagnosis-title')?.textContent).toBe('التشخيص');
     expect($('#key-findings-title')).toBeNull();
     // The finding was written while the app was in English; in Arabic it is SHOWN in Arabic (the saved words stay as they are).
     const c = useEditor.getState().c!;
     const inArabic = buildAppWords(c, treeFor(c)).say('Caries · initial: 16', 'ar');
     expect(inArabic).not.toBe('Caries · initial: 16');
     expect(inArabic).toMatch(/: 16$/);
-    expect(starOf(inArabic).getAttribute('aria-label')).toContain('من أهم النتائج');
+    expect(starOf(inArabic).getAttribute('aria-label')).toContain('نقطة أساسية');
     expect(text()).not.toContain('Caries · initial: 16');
   });
 });

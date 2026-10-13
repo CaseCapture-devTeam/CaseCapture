@@ -145,7 +145,7 @@ describe('the star', () => {
     await mount();
     expect(starOf('Pulp necrosis').getAttribute('aria-pressed')).toBe('true');
     expect(starOf('Caries · initial').getAttribute('aria-pressed')).toBe('false');
-    expect(starOf('Caries · initial').getAttribute('aria-label')).toBe('Key finding: Caries · initial: 16');
+    expect(starOf('Caries · initial').getAttribute('aria-label')).toBe('Key point: Caries · initial: 16');
     useEditor.setState({ past: [], future: [] });
     await click(starOf('Caries · initial'));
     expect(findingTexts(current())).toContain('Caries · initial: 16');
@@ -315,9 +315,9 @@ describe('in Arabic', () => {
 
   it('reads right to left with the same list, the star, the box, the suggestions and the fold', async () => {
     await mount();
-    expect($('#diagnosis-title')?.textContent).toBe('المشكلات');
+    expect($('#diagnosis-title')?.textContent).toBe('التشخيص');
     expect($$('[data-problem-point]')).toHaveLength(5);
-    expect($$('[data-key-star]')[0]!.getAttribute('aria-label')).toContain('من أهم النتائج');
+    expect($$('[data-key-star]')[0]!.getAttribute('aria-label')).toContain('نقطة أساسية');
     expect($<HTMLInputElement>('[data-problem-add]')!.placeholder).toBe('أضف مشكلة');
     expect($('[data-suggestions]')?.textContent).toContain('اقتراحات');
     expect(clean($('[data-grouping]')!.textContent)).toContain('التجميع للملفات');

@@ -157,7 +157,7 @@ describe('the editor with the connected flow on: seven steps', () => {
   it('has the same seven steps for a specialty without clinical tools (Diagnose still holds the list of problems)', async () => {
     await show('diagnose', { wide: true, clinical: false });
     expect(railLabels()).toEqual(['Photos', 'Patient', 'Diagnose', 'Plan', 'Track', 'Notes page', 'Review & export']);
-    expect(host!.textContent).toContain('Problems');
+    expect(host!.textContent).toContain('Diagnosis');
     expect(host!.querySelector('[data-diagnosis]')).not.toBeNull();
   });
 });
