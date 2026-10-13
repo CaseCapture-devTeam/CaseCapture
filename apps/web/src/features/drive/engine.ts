@@ -1037,8 +1037,10 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
             // First what is new in Drive, then what is new here. (The sign-in is made sure of first, then the CaseCapture folder is looked at.)
             if (deps.checkToken) await rec.timed('token', () => deps.checkToken!());
             check();
+            const asking = !rootChecked;
             await rec.timed('folder', () => ensureRootOnce());
-            rootAliveAt = deps.now();
+            // (The time of the last REAL answer: a pass that trusted the earlier one does not renew it.)
+            if (asking) rootAliveAt = deps.now();
             check();
             // What is new in Drive (the library with the dentist's own specialties first) comes in BEFORE the tidy-up names anything.
             if (manual || restoreDue()) {

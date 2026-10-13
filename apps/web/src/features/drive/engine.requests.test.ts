@@ -102,6 +102,23 @@ describe('a small text edit of a case that is already in Drive', () => {
     expect(await pass(e, 5_000)).toHaveLength(1);
   });
 
+  it('passes a minute and a half apart: the 3 minutes run from the last real answer, they do not slide on with every pass', async () => {
+    await seed(2);
+    const e = start();
+    await pass(e, 0);
+    const sizes: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      await edit('c1', `t${i}`);
+      sizes.push((await pass(e, 90_000)).length);
+    }
+    // 1 request each, except the pass that comes after 3 minutes have gone by since the last real check (every second one here): that one asks again.
+    expect(sizes.filter((s) => s === 1).length).toBeGreaterThanOrEqual(3);
+    expect(sizes.filter((s) => s > 1).length).toBeGreaterThanOrEqual(2);
+    // The CaseCapture folder itself was asked about again and again during these 9 minutes (the first pass, then about every 3 minutes), not only once.
+    const rootChecks = drive.log.filter((c) => c.method === 'GET' && /fields=id%2Ctrashed%2CappProperties/.test(c.url)).length;
+    expect(rootChecks).toBeGreaterThanOrEqual(3);
+  });
+
   it('"Sync now" (a pass the dentist asked for) asks Drive again, and so does the first pass after the app was opened again', async () => {
     await seed(2);
     const e = start();
