@@ -69,9 +69,16 @@ describe('the checkout does not pull in the on-device screenshot reader', () => 
     expect([...packages].filter((p) => /tesseract/i.test(p))).toEqual([]);
   });
 
-  it('the check would notice: the old reader module itself does reach the engine', () => {
-    const old = graphOf(path.join(SRC, 'features/billing/receiptRead.ts'));
-    const oldRel = [...old.files].map((f) => path.relative(SRC, f).replace(/\\/g, '/'));
-    expect(oldRel.some((f) => f.startsWith('features/reader/') && f !== 'features/reader/i18n.ts') || [...old.packages].some((p) => /tesseract/i.test(p)) || oldRel.includes('features/billing/receiptMerge.ts')).toBe(true);
+  it('the old on-device receipt reader is gone for good (nobody can wire it back by accident)', () => {
+    expect(existsSync(path.join(SRC, 'features/billing/receiptRead.ts'))).toBe(false);
+    expect(existsSync(path.join(SRC, 'features/billing/receiptMerge.ts'))).toBe(false);
+  });
+
+  it('the check would notice: a module that uses the text engine does reach tesseract', () => {
+    // The generic text reader (patient details, cephalometric values) still exists and does load the engine: the walk must see that.
+    const reader = graphOf(path.join(SRC, 'features/reader/read.ts'));
+    const readerRel = [...reader.files].map((f) => path.relative(SRC, f).replace(/\\/g, '/'));
+    expect(readerRel).toContain('features/reader/engine.ts');
+    expect([...reader.packages].some((p) => /tesseract/i.test(p))).toBe(true);
   });
 });

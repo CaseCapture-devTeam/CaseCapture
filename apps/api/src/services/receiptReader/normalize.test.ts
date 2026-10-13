@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeAiRead, parseAmountText } from './normalize.js';
 
-// Every name and number below is invented. The layouts are the five kinds of screen the dentists really send (see apps/web/.../receiptSamples.fixture.ts).
+// Every name and number below is invented. The layouts are the five kinds of screen the dentists really send (described in docs/payment-screens-real-layouts.md).
 const NOW = Date.UTC(2026, 9, 13, 12, 0); // 13 Oct 2026 12:00 UTC = 15:00 in Cairo (summer time)
 const ctx = { now: NOW };
 

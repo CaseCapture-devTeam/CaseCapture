@@ -1,4 +1,4 @@
-import type { AdminPaymentRequestDto, AiReadInfo, DentistAutoDecision, DentistNotice, PaymentRequestDto, ReceiptRead, autoDecisionSchema, paymentsAutoSettingsSchema } from '@casecapture/shared';
+import type { AiReadInfo, DentistAutoDecision, PaymentRequestDto, ReceiptRead, autoDecisionSchema, paymentsAutoSettingsSchema } from '@casecapture/shared';
 import type { z } from 'zod';
 
 /**
@@ -7,7 +7,7 @@ import type { z } from 'zod';
  * off the picture (`read`) and how the reader did (`ai`). All optional: an older server (or a request made before the feature) simply has none of them.
  */
 export type AutoDecision = z.infer<typeof autoDecisionSchema>;
-export type { AiReadInfo, DentistAutoDecision, DentistNotice, ReceiptRead };
+export type { DentistAutoDecision };
 export type PaymentsAutoSettings = z.infer<typeof paymentsAutoSettingsSchema>;
 
 export interface RechargeFields {
@@ -21,7 +21,6 @@ export interface RechargeFields {
 
 /** The dentist's own request: its `auto` is the short one (no checks). */
 export type RechargeRequest = PaymentRequestDto;
-export type ConsoleRequest = AdminPaymentRequestDto;
 
 export const toMs = (v: string | number | null | undefined): number | null => {
   if (v === null || v === undefined || v === '') return null;

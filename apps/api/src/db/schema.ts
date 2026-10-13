@@ -429,7 +429,7 @@ export const paymentRequests = sqliteTable(
     currentPlanSnapshot: jsonColumn('current_plan_snapshot').notNull(),
     /** What the dentist was shown at request time (amount, extraDays, dates...). */
     preview: jsonColumn('preview').notNull(),
-    /** What the device read from the payment screenshot (the `receiptReadSchema` fields and nothing else); null = nothing was read. */
+    /** What the server's AI reader read from the payment screenshot (the `receiptReadSchema` fields and nothing else); null = nothing was read. */
     readJson: jsonColumn('read_json'),
     /** What the automatic checks decided (`autoDecisionSchema`): the mode, the outcome and one line per check; null = the checks did not run. */
     autoJson: jsonColumn('auto_json'),
