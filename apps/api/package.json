@@ -21,6 +21,7 @@
     "worker:dev": "wrangler dev --env preview --local"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.133.0",
     "@casecapture/shared": "*",
     "@hono/node-server": "^2.1.3",
     "@libsql/client": "^0.18.0",
