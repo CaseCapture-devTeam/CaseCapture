@@ -442,6 +442,8 @@ describe('public endpoints', () => {
       pulseEveryMs: 20_000,
       // No Google client id is configured in the test setup: Drive backup is not set up on this server.
       driveClientId: null,
+      // no AI reader is set up in the test setup, so the screenshot cannot be read on the server: the app shows the typed flow
+      paymentsRead: false,
     });
     await put(ctx, owner.token, 'maintenance', { active: true, messageEn: 'Upgrading', messageAr: 'ترقية' });
     await put(ctx, owner.token, 'support', { whatsapp: '01000000009', email: 'help@casecapture.app', helpEn: 'FAQ', helpAr: 'أسئلة' });

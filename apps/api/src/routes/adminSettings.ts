@@ -20,12 +20,15 @@ import {
 import type { AppDeps } from '../app.js';
 import { getStaff, requirePermission } from '../lib/authMiddleware.js';
 import { ApiError, sendError } from '../lib/errors.js';
+import { UUID_RE } from '../lib/cursor.js';
 import { parseJsonBody } from '../lib/validate.js';
 import { auditCtx } from '../services/audit.js';
 import { createPack, createPlan, removePack, removePlan, listPacksAdmin, listPlansAdmin, patchPack, patchPlan, reorderPacks, reorderPlans, setPackActive, setPlanActive } from '../services/adminCatalog.js';
 import { updateSettingsGroup } from '../services/adminSettings.js';
 import { getSettingsResponse } from '../services/consoleSettings.js';
 import { getPaymentsAuto, savePaymentsAuto } from '../services/rechargeAuto.js';
+import { rereadRequest } from '../services/rechargeReread.js';
+import { readerHealth } from '../services/receiptReads.js';
 import { QR_MAX_BYTES, checkQrImage, replaceQrImage } from '../services/qr.js';
 
 const isGroup = (value: string): value is SettingsGroup => (SETTINGS_GROUPS as readonly string[]).includes(value);
@@ -46,9 +49,30 @@ export function createAdminSettingsRoutes(deps: AppDeps): Hono {
   // ---- recharge without typing: the owner's switches (Settings -> Payments). Registered before "/admin/settings/:group" so it can never be mistaken for a group.
   app.get('/admin/settings/payments-auto', ownerOnly, async (c) => c.json(await getPaymentsAuto(db)));
   app.put('/admin/settings/payments-auto', ownerOnly, async (c) => {
-    // The whole group is sent every time (a missing key takes its default); a key we do not know is refused.
-    const input = await parseJsonBody(c, paymentsAutoSettingsSchema.strict());
-    return c.json(await savePaymentsAuto(deps, ctxOf(c), input));
+    // A key we do not know is refused. A key that is missing KEEPS its stored value (an older console tab that does not know a newer switch must not reset it).
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      throw new ApiError(422, 'invalid_json', 'The request body must be valid JSON.');
+    }
+    const provided = typeof body === 'object' && body !== null && !Array.isArray(body) ? Object.keys(body) : [];
+    const parsed = paymentsAutoSettingsSchema.strict().safeParse(body);
+    if (!parsed.success) throw new ApiError(422, 'validation_failed', 'Some fields are invalid.', parsed.error.issues.map((issue) => ({ path: issue.path.join('.'), code: issue.message })));
+    return c.json(await savePaymentsAuto(deps, ctxOf(c), parsed.data, provided));
+  });
+
+  // ---- the AI reader of payment screenshots (owner only: it costs money)
+  // How it has been doing: reads, success rate, typical seconds, failures by reason, spend today against the daily cap.
+  app.get('/admin/payments/reader-health', ownerOnly, async (c) => {
+    const days = Math.min(90, Math.max(1, Math.trunc(Number(c.req.query('days') ?? '7')) || 7));
+    return c.json(await readerHealth(deps, days));
+  });
+  // Read the stored picture of a PENDING request again. Never approves: the owner sees the new answer and decides.
+  app.post('/admin/payment-requests/:id/reread', ownerOnly, async (c) => {
+    const id = c.req.param('id');
+    if (!UUID_RE.test(id)) throw new ApiError(404, 'not_found', 'Payment request not found.');
+    return c.json(await rereadRequest(deps, ctxOf(c), id));
   });
 
   // ---- settings

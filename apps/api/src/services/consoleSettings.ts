@@ -40,6 +40,7 @@ import { guard, type BatchItem } from '../db/atomic.js';
 import { appSettings, files } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { getAppSettings, getPaymentInstructions, getSetting, qrUrlFor } from './settings.js';
+import { parsePaymentsAuto } from './rechargeAuto.js';
 
 /**
  * Owner-console settings (branch 6a): one reader/writer per group, plus the public config.
@@ -354,8 +355,8 @@ export async function prepareSettingsWrite(db: Db, group: SettingsGroup, input: 
 }
 
 /** Public config for the app (no login): switches the owner controls plus support and legal info. */
-export async function getPublicConfig(conn: Conn, extra: { driveClientId?: string | null } = {}): Promise<AppConfigResponse> {
-  const [registration, maintenance, support, legal, globalFeatures, engagement, pulseEveryMs] = await Promise.all([
+export async function getPublicConfig(conn: Conn, extra: { driveClientId?: string | null; readerAvailable?: (choice: 'workers_ai' | 'anthropic' | 'off') => boolean } = {}): Promise<AppConfigResponse> {
+  const [registration, maintenance, support, legal, globalFeatures, engagement, pulseEveryMs, paymentsAuto] = await Promise.all([
     getRegistrationSettings(conn),
     getMaintenanceSettings(conn),
     getSupportSettings(conn),
@@ -363,7 +364,10 @@ export async function getPublicConfig(conn: Conn, extra: { driveClientId?: strin
     getGlobalFeatures(conn),
     getEngagementSettings(conn),
     getPulseEveryMs(conn),
+    getSetting(conn as Db, 'payments_auto'),
   ]);
+  // The payment screenshot is read by an AI service on the server: the owner's switch is on AND a reader is available. Otherwise the app asks for the typed transaction id.
+  const auto = parsePaymentsAuto(paymentsAuto);
   return {
     registrationOpen: registration.open,
     emailVerificationRequired: registration.emailVerificationRequired,
@@ -374,6 +378,7 @@ export async function getPublicConfig(conn: Conn, extra: { driveClientId?: strin
     engagement,
     pulseEveryMs,
     driveClientId: extra.driveClientId ?? null,
+    paymentsRead: auto.read && (extra.readerAvailable?.(auto.reader) ?? false),
   };
 }
 

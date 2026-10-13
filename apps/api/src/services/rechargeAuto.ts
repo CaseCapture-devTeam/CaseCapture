@@ -1,12 +1,15 @@
 import { sql } from 'drizzle-orm';
 import {
   AUTO_CHECKS,
+  aiReadSchema,
   autoDecisionSchema,
   normalizePhone,
   paymentsAutoSettingsSchema,
   receiptReadSchema,
   type AutoCheckId,
+  type AiReadInfo,
   type AutoDecision,
+  type DentistNotice,
   type PaymentMethod,
   type PaymentsAutoSettings,
   type ReceiptRead,
@@ -21,8 +24,8 @@ import { setSettingStmt } from './consoleSettings.js';
 /**
  * RECHARGE WITHOUT TYPING, the server's side of the decision.
  *
- * A payment request that comes with what the phone read off the screenshot (`read`) is checked by eight small rules (`decideAuto`). When every
- * rule passes AND the owner switched the method on AND the owner took it out of dry-run, the request is approved at once (see `createPaymentRequest`);
+ * What the AI reader on OUR server read off the screenshot (`read`; a device's own reading is never judged) is checked by eleven small rules (`decideAuto`). When
+ * every rule passes AND the owner switched the method on AND the owner took it out of dry-run, the request is approved at once (see `createPaymentRequest`);
  * otherwise it waits for a person, with the reasons next to it. In dry-run the decision is only written down ("would approve" / "would hold").
  */
 
@@ -54,13 +57,18 @@ export async function getPaymentsAuto(db: Db): Promise<PaymentsAutoSettings> {
   return parsePaymentsAuto(jsonOf(rows?.[0]?.value));
 }
 
-/** Save the owner's switches and write before -> after to the audit log, in ONE batch. The row must be exactly as it was read, or the step starts again. */
-export async function savePaymentsAuto(deps: Pick<AppDeps, 'db'>, ctx: AuditCtx, input: PaymentsAutoSettings): Promise<PaymentsAutoSettings> {
+/**
+ * Save the owner's switches and write before -> after to the audit log, in ONE batch. The row must be exactly as it was read, or the step starts again.
+ * `provided` = the keys the console actually sent: every other key keeps the STORED value (an older console tab that does not know a newer switch must not reset it).
+ * Without `provided` the whole group is taken as sent.
+ */
+export async function savePaymentsAuto(deps: Pick<AppDeps, 'db'>, ctx: AuditCtx, sent: PaymentsAutoSettings, provided?: readonly string[]): Promise<PaymentsAutoSettings> {
   const { db } = deps;
   return optimistic(async () => {
     const [rows] = await selectBatch(db, [sql`select value from app_settings where key = ${PAYMENTS_AUTO_KEY}`]);
     const text = typeof rows?.[0]?.value === 'string' ? rows[0].value : null;
     const before = parsePaymentsAuto(jsonOf(text));
+    const input: PaymentsAutoSettings = provided ? { ...sent, ...Object.fromEntries(Object.entries(before).filter(([key]) => !provided.includes(key))) } : sent;
     const done = await runAtomic(db, [
       guard(db, sql`(select value from app_settings where key = ${PAYMENTS_AUTO_KEY}) is ${text}`),
       setSettingStmt(db, PAYMENTS_AUTO_KEY, input, ctx.now),
@@ -121,10 +129,13 @@ export interface AutoFactsQuery {
   /** The picture fingerprints to look for (the device's and the server's). */
   hashes: string[];
   now: number;
+  /** A request that is being read AGAIN is not a duplicate of itself: it is left out of the two duplicate lookups. */
+  excludeId?: string;
 }
 
-const refTakenSql = (refs: string[]) => sql`select count(*) as n from payment_requests where transaction_ref in (${sqlValues(refs)}) and status in ('pending', 'approved')`;
-const hashTakenSql = (hashes: string[]) => sql`select count(*) as n from payment_requests where image_hash in (${sqlValues(hashes)})`;
+const refTakenSql = (refs: string[], excludeId?: string) =>
+  sql`select count(*) as n from payment_requests where transaction_ref in (${sqlValues(refs)}) and status in ('pending', 'approved') and id is not ${excludeId ?? null}`;
+const hashTakenSql = (hashes: string[], excludeId?: string) => sql`select count(*) as n from payment_requests where image_hash in (${sqlValues(hashes)}) and id is not ${excludeId ?? null}`;
 const approvedBeforeSql = (userId: string) => sql`select count(*) as n from payment_requests where user_id = ${userId} and status = 'approved'`;
 const autoTodaySql = (userId: string, now: number) =>
   sql`select coalesce(sum(amount), 0) as n from payment_requests where user_id = ${userId} and status = 'approved' and auto_approved_at >= ${now - (now % DAY_MS)}`;
@@ -136,8 +147,8 @@ export async function loadAutoFacts(db: Db, q: AutoFactsQuery): Promise<AutoFact
   const [settings, instructions, ref, hash, approved, today] = await selectBatch(db, [
     sql`select value from app_settings where key = ${PAYMENTS_AUTO_KEY}`,
     sql`select value from app_settings where key = ${INSTRUCTIONS_KEY}`,
-    refs.length > 0 ? refTakenSql(refs) : sql`select 0 as n`,
-    hashes.length > 0 ? hashTakenSql(hashes) : sql`select 0 as n`,
+    refs.length > 0 ? refTakenSql(refs, q.excludeId) : sql`select 0 as n`,
+    hashes.length > 0 ? hashTakenSql(hashes, q.excludeId) : sql`select 0 as n`,
     approvedBeforeSql(q.userId),
     autoTodaySql(q.userId, q.now),
   ]);
@@ -163,8 +174,8 @@ export function autoGuards(db: Db, facts: AutoFacts, q: AutoFactsQuery): BatchIt
     guard(db, sql`(select value from app_settings where key = ${PAYMENTS_AUTO_KEY}) is ${facts.settingsText}`),
     guard(db, sql`(select value from app_settings where key = ${INSTRUCTIONS_KEY}) is ${facts.instructionsText}`),
     // Nobody sent this transaction id or this picture since we looked (an approval must never rest on a duplicate that arrived a moment ago).
-    ...(refs.length > 0 ? [guard(db, sql`(${refTakenSql(refs)}) = 0`)] : []),
-    ...(hashes.length > 0 ? [guard(db, sql`(${hashTakenSql(hashes)}) = 0`)] : []),
+    ...(refs.length > 0 ? [guard(db, sql`(${refTakenSql(refs, q.excludeId)}) = 0`)] : []),
+    ...(hashes.length > 0 ? [guard(db, sql`(${hashTakenSql(hashes, q.excludeId)}) = 0`)] : []),
     guard(db, sql`(${approvedBeforeSql(q.userId)}) = ${facts.approvedBefore}`),
     guard(db, sql`(${autoTodaySql(q.userId, q.now)}) = ${facts.autoToday}`),
   ];
@@ -192,6 +203,7 @@ export interface AutoInput {
 
 type Check = { ok: boolean; note?: string };
 const MISSING: Check = { ok: false, note: 'missing' };
+const APP_NAME = { instapay: 'InstaPay', vodafone_cash: 'Vodafone Cash' } as const;
 /** A little clock difference between the phone and the server is not a reason to hold. */
 const CLOCK_SKEW_MS = 10 * 60 * 1000;
 
@@ -208,10 +220,24 @@ function receiverMatches(receiver: string, referenceCode: string, receiving: Rec
   return { ok: false, note: 'not our number or name' };
 }
 
-/** The eight checks, always in the order of `AUTO_CHECKS`. A field the picture did not give makes its check fail with the note `missing`. */
+/** The eleven checks, always in the order of `AUTO_CHECKS`. A field the picture did not give makes its check fail with the note `missing`. */
 export function runChecks(input: AutoInput): Record<AutoCheckId, Check> {
   const { settings, read, facts, now } = input;
   const accountPhone = normalizePhone(input.accountPhone) ?? input.accountPhone;
+
+  // The app in the picture must be the app the dentist said they paid with. An app the reader could not tell is missing, not a mismatch.
+  const method: Check =
+    read.app === undefined || read.app === 'unknown'
+      ? MISSING
+      : read.app === input.method
+        ? { ok: true }
+        : { ok: false, note: `picture is ${APP_NAME[read.app]}, method chosen ${APP_NAME[input.method]}` };
+
+  // The payment must have gone through.
+  const status: Check = read.status === undefined ? MISSING : read.status === 'success' ? { ok: true } : { ok: false, note: `picture says ${read.status.replace(/_/g, ' ')}` };
+
+  // A picture the reader thinks was edited can only be held, never approved by itself.
+  const unedited: Check = read.edited === true ? { ok: false, note: 'the reader thinks the picture was edited' } : { ok: true };
 
   const amount: Check = read.amount === undefined ? MISSING : read.amount === input.amount ? { ok: true } : { ok: false, note: `picture ${egp(read.amount)}, request ${egp(input.amount)}` };
 
@@ -238,7 +264,7 @@ export function runChecks(input: AutoInput): Record<AutoCheckId, Check> {
   if (settings.holdAbove !== null && input.amount > settings.holdAbove) cap = { ok: false, note: `above ${egp(settings.holdAbove)}` };
   else if (settings.dailyCap !== null && facts.autoToday + input.amount > settings.dailyCap) cap = { ok: false, note: `daily limit of ${egp(settings.dailyCap)} reached` };
 
-  return { amount, receiver, ref_unused, image_unique, recent, sender, history, cap };
+  return { method, status, amount, receiver, ref_unused, image_unique, recent, sender, history, cap, unedited };
 }
 
 /**
@@ -266,4 +292,24 @@ export function readOf(stored: unknown): ReceiptRead | undefined {
 export function autoOf(stored: unknown): AutoDecision | undefined {
   const parsed = autoDecisionSchema.safeParse(stored);
   return parsed.success ? parsed.data : undefined;
+}
+
+/** The stored account of the AI read (console only). */
+export function aiOf(stored: unknown): AiReadInfo | undefined {
+  const parsed = aiReadSchema.safeParse(stored);
+  return parsed.success ? parsed.data : undefined;
+}
+
+/**
+ * The ONE plain line a dentist may see about a request that was not approved, chosen from what the SERVER read. Every other reason to hold (a picture or an id
+ * sent before, a doubtful picture, the first payment, the limits) is `being_checked`: it must not teach anyone what a forgery should change. Pure.
+ */
+export function noticeOf(q: { read: ReceiptRead | undefined; method: PaymentMethod; expectedAmount: number }): DentistNotice {
+  const { read } = q;
+  if (!read) return 'being_checked';
+  if ((read.app === 'instapay' || read.app === 'vodafone_cash') && read.app !== q.method) return 'method_mismatch';
+  if (read.status === 'not_a_receipt') return 'not_a_receipt';
+  if (read.status === 'pending' || read.status === 'failed') return 'not_successful';
+  if (read.amount !== undefined && read.amount !== q.expectedAmount) return 'amount_differs';
+  return 'being_checked';
 }

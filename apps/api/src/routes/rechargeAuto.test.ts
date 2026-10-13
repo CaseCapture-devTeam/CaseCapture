@@ -1,75 +1,15 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
-import { AUTO_CHECKS, receiptReadSchema, type ReceiptRead } from '@casecapture/shared';
-import { createTestContext, type TestContext } from '../test/helpers.js';
-import { api, json, makeUser, type TestUser } from '../test/adminHelpers.js';
-import { adminAuditLog, bonusCredits, notifications, paymentRequests, quotaLedger, subscriptions, users, walletLedger } from '../db/schema.js';
-import { DAY_MS } from '../lib/billingMath.js';
+import { AUTO_CHECKS, receiptReadSchema } from '@casecapture/shared';
+import { api, json, makeUser } from '../test/adminHelpers.js';
+import { DAY_MS, LIVE, PNG, goodRead, rawOf, row, submit, submitRead, world, type World } from '../test/receiptHelpers.js';
+import { adminAuditLog, bonusCredits, notifications, paymentRequests, quotaLedger, receiptReads, subscriptions, users, walletLedger } from '../db/schema.js';
 import { UNDO_REVERSED_NOTE, UNDO_USED_NOTE } from '../services/rechargeUndo.js';
+import { fakeOk } from '../services/receiptReader/fake.js';
 import { syncBalanceStmt } from '../services/quota.js';
+import type { TestContext } from '../test/helpers.js';
 
-const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
-const hashOf = (text: string) => createHash('sha256').update(text).digest('hex');
-const PHONE = '+201012345678';
-
-/** Everything on, live, nothing held for being new: the settings most tests start from. */
-const LIVE = { read: true, auto: { instapay: true, vodafone_cash: true }, dryRun: false, holdFirst: false, holdAbove: 50000, dailyCap: 100000, undoDays: 3, recentHours: 24 };
-
-interface World {
-  ctx: TestContext;
-  owner: TestUser;
-  dentist: TestUser;
-}
-
-async function world(settings: Record<string, unknown> | null = LIVE): Promise<World> {
-  const ctx = await createTestContext();
-  const owner = await makeUser(ctx, 'owner');
-  const dentist = await makeUser(ctx, 'user', { phone: PHONE });
-  if (settings) expect((await api(ctx, owner.token, '/v1/admin/settings/payments-auto', { method: 'PUT', body: settings })).status).toBe(200);
-  return { ctx, owner, dentist };
-}
-
-const goodRead = (ctx: TestContext, extra: Partial<ReceiptRead> = {}, seed = 'pic-1'): ReceiptRead => ({
-  app: 'instapay',
-  amount: 10000,
-  ref: `REF${hashOf(seed).slice(0, 8).toUpperCase()}`,
-  receiver: 'casecapture@instapay',
-  paidAt: ctx.now() - 60 * 1000,
-  confidence: 0.92,
-  imageHash: hashOf(seed),
-  ...extra,
-});
-
-interface Fields {
-  [key: string]: unknown;
-}
-
-/** POST /v1/payment-requests as the app does it: text fields, `read` as JSON, the picture as `receipt`. */
-async function submit(w: World, user: TestUser, opts: { read?: unknown; fields?: Fields; bytes?: Uint8Array } = {}) {
-  const form = new FormData();
-  const fields: Fields = { kind: 'topup', topupAmount: '10000', method: 'instapay', senderPhone: '01012345678', clientRequestId: randomUUID(), ...opts.fields };
-  for (const [k, v] of Object.entries(fields)) if (v !== undefined) form.append(k, String(v));
-  if (opts.read !== undefined) form.append('read', typeof opts.read === 'string' ? opts.read : JSON.stringify(opts.read));
-  // Every screenshot is its own picture: the same bytes twice IS the same picture (the server fingerprints them).
-  const bytes = opts.bytes ?? Uint8Array.from([...PNG, ...randomUUID().split('').map((c) => c.charCodeAt(0))]);
-  form.append('receipt', new File([bytes as Uint8Array<ArrayBuffer>], 'receipt.png'));
-  return w.ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { Authorization: `Bearer ${user.token}` }, body: form });
-}
-
-/**
- * The request as the dentist is answered, EXCEPT that `auto.checks` is filled in from what the server stored: the dentist's own answer never carries the checks
- * (see 'what the dentist is told' below), but most of these tests are about what the checks said. Use `submit` for the dentist's raw answer.
- */
-async function submitRead(w: World, user: TestUser, read: unknown, fields: Fields = {}, bytes?: Uint8Array) {
-  const res = await submit(w, user, { read, fields, bytes });
-  if (res.status !== 201) throw new Error(`submit failed ${res.status} ${await res.text()}`);
-  const request = (await json(res)).request as any;
-  if (!request.auto) return request;
-  return { ...request, auto: { ...request.auto, checks: ((await row(w.ctx, request.id)).autoJson as { checks: unknown[] }).checks } };
-}
-
-const row = async (ctx: TestContext, id: string) => (await ctx.db.select().from(paymentRequests).where(eq(paymentRequests.id, id)))[0]!;
 const balanceOf = async (ctx: TestContext, userId: string) => (await ctx.db.select({ b: users.walletBalance }).from(users).where(eq(users.id, userId)))[0]!.b;
 const auditOf = async (ctx: TestContext, action: string) => ctx.db.select().from(adminAuditLog).where(eq(adminAuditLog.action, action));
 const noticesOf = async (ctx: TestContext, userId: string, type: string) => (await ctx.db.select().from(notifications).where(eq(notifications.userId, userId))).filter((n) => n.type === type);
@@ -79,13 +19,13 @@ describe('GET/PUT /v1/admin/settings/payments-auto', () => {
     const w = await world(null);
     const res = await api(w.ctx, w.owner.token, '/v1/admin/settings/payments-auto');
     expect(res.status).toBe(200);
-    expect(await json(res)).toEqual({ read: true, auto: { instapay: false, vodafone_cash: false }, dryRun: true, holdFirst: true, holdAbove: 50000, dailyCap: 100000, undoDays: 3, recentHours: 24 });
+    expect(await json(res)).toEqual({ read: true, auto: { instapay: false, vodafone_cash: false }, dryRun: true, holdFirst: true, holdAbove: 50000, dailyCap: 100000, undoDays: 3, recentHours: 24, reader: 'workers_ai', readsPerHour: 10, aiDailyCapCents: 100 });
     await w.ctx.close();
   });
 
   it('saves what the owner sends, answers with it, and writes before -> after to the audit log', async () => {
     const w = await world(null);
-    const body = { ...LIVE, undoDays: 7, holdAbove: null, auto: { instapay: true, vodafone_cash: false } };
+    const body = { ...LIVE, undoDays: 7, holdAbove: null, auto: { instapay: true, vodafone_cash: false }, reader: 'anthropic', readsPerHour: 4, aiDailyCapCents: 250 };
     const res = await api(w.ctx, w.owner.token, '/v1/admin/settings/payments-auto', { method: 'PUT', body });
     expect(res.status).toBe(200);
     expect(await json(res)).toEqual(body);
@@ -99,7 +39,7 @@ describe('GET/PUT /v1/admin/settings/payments-auto', () => {
 
   it('refuses odd values and unknown keys with a 422, and saves nothing', async () => {
     const w = await world(null);
-    for (const bad of [{ ...LIVE, undoDays: 2 }, { ...LIVE, holdAbove: 0 }, { ...LIVE, dailyCap: -1 }, { ...LIVE, recentHours: 500 }, { ...LIVE, secret: true }, { ...LIVE, auto: { instapay: 'yes' } }]) {
+    for (const bad of [{ ...LIVE, undoDays: 2 }, { ...LIVE, holdAbove: 0 }, { ...LIVE, dailyCap: -1 }, { ...LIVE, recentHours: 500 }, { ...LIVE, secret: true }, { ...LIVE, auto: { instapay: 'yes' } }, { ...LIVE, reader: 'gpt' }, { ...LIVE, readsPerHour: 0 }, { ...LIVE, aiDailyCapCents: -5 }]) {
       expect((await api(w.ctx, w.owner.token, '/v1/admin/settings/payments-auto', { method: 'PUT', body: bad })).status).toBe(422);
     }
     expect((await json(await api(w.ctx, w.owner.token, '/v1/admin/settings/payments-auto'))).dryRun).toBe(true);
@@ -121,9 +61,9 @@ describe('GET/PUT /v1/admin/settings/payments-auto', () => {
   });
 });
 
-describe('POST /v1/payment-requests without a read (typing still works)', () => {
-  it('saves a typed request exactly as before: no read, no decision, the id as typed', async () => {
-    const w = await world();
+describe('POST /v1/payment-requests with the reading switch off (typing is the classic flow)', () => {
+  it('saves a typed request exactly as before: no read, no decision, the id as typed, and the AI is never asked', async () => {
+    const w = await world({ ...LIVE, read: false });
     const req = await json(await submit(w, w.dentist, { fields: { transactionRef: 'TX-1001' } }));
     expect(req.request).toMatchObject({ status: 'pending', transactionRef: 'TX-1001' });
     expect('read' in req.request).toBe(false);
@@ -132,29 +72,28 @@ describe('POST /v1/payment-requests without a read (typing still works)', () => 
     expect(stored.readJson).toBeNull();
     expect(stored.autoJson).toBeNull();
     expect(stored.autoApprovedAt).toBeNull();
+    expect(stored.aiJson).toBeNull();
+    expect(w.reader.calls).toHaveLength(0);
     // the server fingerprints the picture it received, so a later read of the same picture is caught
     expect(stored.imageHash).toMatch(/^[0-9a-f]{64}$/);
     expect(await balanceOf(w.ctx, w.dentist.id)).toBe(0);
     await w.ctx.close();
   });
 
-  it('needs the id typed or read: neither is a 422, and so is a read that is not JSON or breaks the contract', async () => {
-    const w = await world();
+  it('with reading off the id MUST be typed: none is a 422 and saves nothing', async () => {
+    const w = await world({ ...LIVE, read: false });
     const none = await submit(w, w.dentist, {});
     expect(none.status).toBe(422);
     expect((await json(none)).error.fields).toContainEqual({ path: 'transactionRef', code: 'transaction_ref_invalid' });
-    for (const read of ['{not json', JSON.stringify({ ref: 'AB' }), JSON.stringify({ ref: 'ABCD1234', amount: -5 }), JSON.stringify({ ref: 'ABCD1234', imageHash: 'xyz' }), JSON.stringify({ ref: 'ABCD1234', confidence: 2 })]) {
-      expect((await submit(w, w.dentist, { read })).status).toBe(422);
-    }
     expect((await w.ctx.db.select().from(paymentRequests)).length).toBe(0);
+    expect(w.reader.calls).toHaveLength(0);
     await w.ctx.close();
   });
 
-  it('still needs the picture when a read is sent', async () => {
+  it('still needs the picture', async () => {
     const w = await world();
     const form = new FormData();
     for (const [k, v] of Object.entries({ kind: 'topup', topupAmount: '10000', method: 'instapay', senderPhone: '01012345678', clientRequestId: randomUUID() })) form.append(k, v);
-    form.append('read', JSON.stringify(goodRead(w.ctx)));
     const res = await w.ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { Authorization: `Bearer ${w.dentist.token}` }, body: form });
     expect(res.status).toBe(422);
     expect((await json(res)).error.fields).toContainEqual({ path: 'receipt', code: 'receipt_required' });
@@ -162,7 +101,7 @@ describe('POST /v1/payment-requests without a read (typing still works)', () => 
   });
 });
 
-describe('POST /v1/payment-requests with a read', () => {
+describe('POST /v1/payment-requests: the AI reads the screenshot on the server', () => {
   it('takes the transaction id from the picture when none is typed, and a typed one wins', async () => {
     const w = await world({ ...LIVE, auto: { instapay: false, vodafone_cash: false } });
     const read = goodRead(w.ctx);
@@ -173,18 +112,27 @@ describe('POST /v1/payment-requests with a read', () => {
     await w.ctx.close();
   });
 
-  it('stores only the contract fields of the read (privacy: nothing else ever reaches the database or an answer)', async () => {
+  it('stores only the contract fields of the read (privacy: nothing else ever reaches an answer or the log of reads)', async () => {
     const w = await world();
-    const read = { ...goodRead(w.ctx), rawText: 'Dr Ahmed 01099998888 paid 100', patientName: 'Sara', extra: { a: 1 } };
-    const req = await submitRead(w, w.dentist, read);
+    w.reader.push({ ok: true, provider: 'fake', model: 'fake-model', ms: 12, raw: { ...rawOf(goodRead(w.ctx)), patient_name: 'Sara', rawText: 'Dr Ahmed 01099998888 paid 100' }, usage: { inputTokens: 100, outputTokens: 20 } });
+    const res = await submit(w, w.dentist, {});
+    const req = (await json(res)).request;
     const stored = await row(w.ctx, req.id);
-    expect(Object.keys(stored.readJson as object).sort()).toEqual(['amount', 'app', 'confidence', 'imageHash', 'paidAt', 'receiver', 'ref'].sort());
+    expect(Object.keys(stored.readJson as object).sort()).toEqual(['amount', 'app', 'by', 'confidence', 'imageHash', 'paidAt', 'receiver', 'ref', 'status'].sort());
     expect(receiptReadSchema.strict().safeParse(stored.readJson).success).toBe(true);
-    expect(JSON.stringify(stored)).not.toContain('Sara');
+    // the read is for the console only; the dentist's answer carries neither the read nor the names in it
+    expect(req.read).toBeUndefined();
     expect(JSON.stringify(req)).not.toContain('Sara');
+    expect(JSON.stringify(stored.readJson)).not.toContain('Sara');
     expect(JSON.stringify(await auditOf(w.ctx, 'payment.auto_approved'))).not.toContain('Ahmed');
     const listed = JSON.stringify(await json(await api(w.ctx, w.dentist.token, '/v1/payment-requests')));
     expect(listed).not.toContain('rawText');
+    expect(listed).not.toContain('Sara');
+    // the account of reads holds numbers and a reason only
+    const logged = await w.ctx.db.select().from(receiptReads);
+    expect(logged).toHaveLength(1);
+    expect(JSON.stringify(logged)).not.toMatch(/Sara|Ahmed|casecapture@instapay|REF/);
+    expect(logged[0]).toMatchObject({ source: 'submit', provider: 'fake', ok: true, reason: null, inputTokens: 100, outputTokens: 20, requestId: req.id });
     await w.ctx.close();
   });
 
@@ -194,7 +142,7 @@ describe('POST /v1/payment-requests with a read', () => {
     expect(req.status).toBe('pending');
     expect(req.auto).toMatchObject({ mode: 'dry_run', outcome: 'approve' });
     expect(req.auto.checks.map((c: any) => c.id)).toEqual([...AUTO_CHECKS]);
-    expect(req.read).toMatchObject({ amount: 10000, app: 'instapay' });
+    expect(req.read).toMatchObject({ amount: 10000, app: 'instapay', status: 'success', by: 'server' });
     expect(req.autoApprovedAt).toBeUndefined();
     expect(await balanceOf(w.ctx, w.dentist.id)).toBe(0);
     expect((await row(w.ctx, req.id)).autoJson).toMatchObject({ mode: 'dry_run', outcome: 'approve' });
@@ -331,10 +279,10 @@ describe('POST /v1/payment-requests with a read', () => {
 
   it('a read with fields missing holds the request and says "missing" on exactly those checks', async () => {
     const w = await world();
-    const req = await submitRead(w, w.dentist, { ref: 'ONLYTHEID1' });
+    const req = await submitRead(w, w.dentist, { ref: 'ONLYTHEID1', status: 'success', app: 'instapay' });
     expect(req.status).toBe('pending');
     const missing = req.auto.checks.filter((c: any) => c.note === 'missing').map((c: any) => c.id);
-    expect(missing).toEqual(['amount', 'receiver', 'image_unique', 'recent']);
+    expect(missing).toEqual(['amount', 'receiver', 'recent']);
     expect(req.auto.checks.every((c: any) => (missing.includes(c.id) ? c.ok === false : true))).toBe(true);
     await w.ctx.close();
   });
@@ -359,24 +307,19 @@ describe('POST /v1/payment-requests with a read', () => {
     await w.ctx.close();
   });
 
-  it('the same picture sent twice (by anybody) holds the second request', async () => {
+  it('the same picture sent twice (by anybody) holds the second request, whatever the picture is read to say', async () => {
     const w = await world();
     const other = await makeUser(w.ctx, 'user', { phone: '+201055550000' });
-    const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
     const pic1 = Uint8Array.from([...PNG, 1, 1, 1]);
     const pic2 = Uint8Array.from([...PNG, 2, 2, 2]);
-    const a = await submitRead(w, w.dentist, goodRead(w.ctx, { imageHash: sha(pic1) }, 'first'), {}, pic1);
+    const a = await submitRead(w, w.dentist, goodRead(w.ctx, {}, 'first'), {}, pic1);
     expect(a.status).toBe('approved');
-    // the phone says it is the picture we saw before (its fingerprint), though the bytes it sent are new
-    const claimed = await submitRead(w, other, goodRead(w.ctx, { imageHash: sha(pic1) }, 'claimed'), { senderPhone: '01055550000' }, pic2);
-    expect(claimed.status).toBe('pending');
-    expect(claimed.auto.checks.filter((c: any) => !c.ok).map((c: any) => c.id)).toEqual(['image_unique']);
-    // the very same bytes with another fingerprint claimed: the fingerprint WE work out from the bytes gives it away
-    const lied = await submitRead(w, other, goodRead(w.ctx, { imageHash: sha(Uint8Array.from([9])) }, 'lied'), { senderPhone: '01055550000' }, pic1);
-    expect(lied.status).toBe('pending');
-    expect(lied.auto.checks.filter((c: any) => !c.ok).map((c: any) => c.id)).toEqual(['image_unique']);
+    // the very same bytes again (even read as a different transaction): the fingerprint WE work out from the bytes gives it away
+    const again = await submitRead(w, other, goodRead(w.ctx, {}, 'lied'), { senderPhone: '01055550000' }, pic1);
+    expect(again.status).toBe('pending');
+    expect(again.auto.checks.filter((c: any) => !c.ok).map((c: any) => c.id)).toEqual(['image_unique']);
     // a picture nobody sent before goes through
-    const fresh = await submitRead(w, other, goodRead(w.ctx, { imageHash: sha(Uint8Array.from([5])) }, 'fresh'), { senderPhone: '01055550000' }, Uint8Array.from([...PNG, 5]));
+    const fresh = await submitRead(w, other, goodRead(w.ctx, {}, 'fresh'), { senderPhone: '01055550000' }, pic2);
     expect(fresh.status).toBe('approved');
     await w.ctx.close();
   });
@@ -385,7 +328,8 @@ describe('POST /v1/payment-requests with a read', () => {
     const w = await world();
     const other = await makeUser(w.ctx, 'user', { phone: '+201055550000' });
     const read = goodRead(w.ctx, {}, 'race');
-    const [a, b] = await Promise.all([submit(w, w.dentist, { read }), submit(w, other, { read, fields: { senderPhone: '01055550000' } })]);
+    w.reader.push(fakeOk(rawOf(read))).push(fakeOk(rawOf(read)));
+    const [a, b] = await Promise.all([submit(w, w.dentist), submit(w, other, { fields: { senderPhone: '01055550000' } })]);
     expect([a.status, b.status]).toEqual([201, 201]);
     const statuses = [(await json(a)).request.status, (await json(b)).request.status].sort();
     expect(statuses).toEqual(['approved', 'pending']);
@@ -396,23 +340,26 @@ describe('POST /v1/payment-requests with a read', () => {
   it('a repeated submission (same clientRequestId) returns the first answer and approves nothing twice', async () => {
     const w = await world();
     const clientRequestId = randomUUID();
-    const read = goodRead(w.ctx);
-    const first = await submit(w, w.dentist, { read, fields: { clientRequestId } });
-    const second = await submit(w, w.dentist, { read, fields: { clientRequestId } });
+    w.reader.push(fakeOk(rawOf(goodRead(w.ctx)))).push(fakeOk(rawOf(goodRead(w.ctx))));
+    const first = await submit(w, w.dentist, { fields: { clientRequestId } });
+    const second = await submit(w, w.dentist, { fields: { clientRequestId } });
     expect([first.status, second.status]).toEqual([201, 200]);
+    // the retry is answered from the saved row: the AI was asked ONCE
+    expect(w.reader.calls).toHaveLength(1);
     expect(await balanceOf(w.ctx, w.dentist.id)).toBe(11000);
     expect(await auditOf(w.ctx, 'payment.auto_approved')).toHaveLength(1);
     await w.ctx.close();
   });
 
-  it('switching reading off: what the phone read is neither stored nor judged, and the request waits as a typed one', async () => {
+  it('switching reading off: the AI is not asked, nothing is stored or judged, and the request waits as a typed one', async () => {
     const w = await world({ ...LIVE, read: false });
-    const req = await submitRead(w, w.dentist, goodRead(w.ctx));
-    expect(req.status).toBe('pending');
-    expect(req.read).toBeUndefined();
-    expect(req.auto).toBeUndefined();
-    expect(req.transactionRef).toBe(goodRead(w.ctx).ref);
-    expect((await row(w.ctx, req.id)).readJson).toBeNull();
+    const req = await json(await submit(w, w.dentist, { fields: { transactionRef: 'TYPED-ID-1' } }));
+    expect(req.request.status).toBe('pending');
+    expect(req.request.auto).toBeUndefined();
+    expect(req.request.transactionRef).toBe('TYPED-ID-1');
+    const stored = await row(w.ctx, req.request.id);
+    expect([stored.readJson, stored.autoJson, stored.aiJson]).toEqual([null, null, null]);
+    expect(w.reader.calls).toHaveLength(0);
     await w.ctx.close();
   });
 
@@ -441,6 +388,7 @@ describe('GET /v1/admin/payment-requests?auto=', () => {
     const w = await world();
     const approved = await submitRead(w, w.dentist, goodRead(w.ctx, {}, 'x1'));
     const held = await submitRead(w, w.dentist, goodRead(w.ctx, { amount: 1 }, 'x2'));
+    await api(w.ctx, w.owner.token, '/v1/admin/settings/payments-auto', { method: 'PUT', body: { ...LIVE, read: false } });
     const manual = (await json(await submit(w, w.dentist, { fields: { transactionRef: 'MANUAL-1' } }))).request;
     await api(w.ctx, w.owner.token, '/v1/admin/settings/payments-auto', { method: 'PUT', body: { ...LIVE, dryRun: true } });
     const dry = await submitRead(w, w.dentist, goodRead(w.ctx, {}, 'x3'));
@@ -450,6 +398,7 @@ describe('GET /v1/admin/payment-requests?auto=', () => {
     expect(a.map((r) => r.id)).toEqual([approved.id]);
     expect(a[0].status).toBe('approved');
     expect(a[0].auto.outcome).toBe('approve');
+    expect(a[0].ai).toMatchObject({ v: 1, provider: 'fake', ok: true });
     expect(a[0].autoApprovedAt).toBe(approved.autoApprovedAt);
     expect(new Date(a[0].undoUntil).getTime() - new Date(a[0].autoApprovedAt).getTime()).toBe(3 * DAY_MS);
     expect((await list('auto=held')).map((r) => r.id)).toEqual([held.id]);
@@ -510,6 +459,7 @@ describe('POST /v1/admin/requests/:id/undo-auto', () => {
     const w = await world();
     const req = await submitRead(w, w.dentist, goodRead(w.ctx));
     const held = await submitRead(w, w.dentist, goodRead(w.ctx, { amount: 1 }, 'h'));
+    await api(w.ctx, w.owner.token, '/v1/admin/settings/payments-auto', { method: 'PUT', body: { ...LIVE, read: false } });
     const manual = await submit(w, w.dentist, { fields: { transactionRef: 'M-1' } });
     const manualId = (await json(manual)).request.id as string;
     await api(w.ctx, w.owner.token, `/v1/admin/payment-requests/${manualId}/approve`, { method: 'POST' });
@@ -574,66 +524,6 @@ describe('POST /v1/admin/requests/:id/undo-auto', () => {
     expect((await json(await undo(w, w.owner.token, again.id))).request.adminNote).toBe(UNDO_USED_NOTE);
     const live = (await w.ctx.db.select().from(subscriptions).where(eq(subscriptions.sourceRequestId, again.id)))[0]!;
     expect(live.status).toBe('active');
-    await w.ctx.close();
-  });
-});
-
-describe('what the dentist is told about the automatic decision', () => {
-  /** Words that only the checks carry: if any of them reaches a dentist, the dentist learns what to change. */
-  const NOTE_WORDS = ['picture 90 EGP', 'this picture was sent before', 'this transaction id was used before', 'first payment of this dentist', 'not our number or name', 'above ', 'daily limit', 'missing'];
-  const leaks = (body: unknown) => {
-    const text = JSON.stringify(body);
-    return [...(text.includes('"checks"') ? ['"checks"'] : []), ...NOTE_WORDS.filter((w) => text.includes(w))];
-  };
-
-  it('no dentist endpoint carries the checks or their notes: the answer has only the mode, the outcome and the time', async () => {
-    const w = await world({ ...LIVE, holdFirst: true });
-    const clientRequestId = randomUUID();
-    // first payment -> held ("first payment of this dentist"), and the amount is off -> a note with numbers in it
-    const res = await submit(w, w.dentist, { read: goodRead(w.ctx, { amount: 9000 }), fields: { clientRequestId } });
-    expect(res.status).toBe(201);
-    const created = await json(res);
-    expect(created.request.auto).toEqual({ mode: 'live', outcome: 'hold', at: expect.any(Number) });
-    expect(leaks(created)).toEqual([]);
-    // the same picture sent again -> "this picture was sent before" in the stored checks
-    const again = await submit(w, w.dentist, { read: goodRead(w.ctx, { amount: 9000 }), fields: { clientRequestId: randomUUID() } });
-    const dup = await json(again);
-    expect(dup.request.auto).toEqual({ mode: 'live', outcome: 'hold', at: expect.any(Number) });
-    expect(leaks(dup)).toEqual([]);
-    // the stored decision does have the notes (so the console can show them)
-    expect(JSON.stringify((await row(w.ctx, created.request.id)).autoJson)).toContain('picture 90 EGP');
-
-    // a retry of the same submission (200), the dentist's list, and the cancel answer
-    const retry = await submit(w, w.dentist, { read: goodRead(w.ctx, { amount: 9000 }), fields: { clientRequestId } });
-    expect(retry.status).toBe(200);
-    expect(leaks(await json(retry))).toEqual([]);
-    const list = await json(await api(w.ctx, w.dentist.token, '/v1/payment-requests'));
-    expect(list.requests).toHaveLength(2);
-    expect(list.requests.every((r: any) => Object.keys(r.auto).sort().join() === 'at,mode,outcome')).toBe(true);
-    expect(leaks(list)).toEqual([]);
-    const cancelled = await api(w.ctx, w.dentist.token, `/v1/payment-requests/${created.request.id}/cancel`, { method: 'POST' });
-    expect(cancelled.status).toBe(200);
-    const cancelledBody = await json(cancelled);
-    expect(cancelledBody.request.auto).toEqual({ mode: 'live', outcome: 'hold', at: expect.any(Number) });
-    expect(leaks(cancelledBody)).toEqual([]);
-    // nothing else the dentist reads embeds the requests
-    for (const path of ['/v1/me', '/v1/notifications', '/v1/wallet']) {
-      const other = await api(w.ctx, w.dentist.token, path);
-      if (other.status === 200) expect(leaks(await json(other))).toEqual([]);
-    }
-    await w.ctx.close();
-  });
-
-  it('the console still gets every check with its note', async () => {
-    const w = await world({ ...LIVE, holdFirst: true });
-    const sent = await submitRead(w, w.dentist, goodRead(w.ctx, { amount: 9000 }));
-    const listed = (await json(await api(w.ctx, w.owner.token, '/v1/admin/payment-requests?status=all'))).items.find((r: any) => r.id === sent.id);
-    expect(listed.auto.checks).toHaveLength(AUTO_CHECKS.length);
-    expect(listed.auto.checks.find((c: any) => c.id === 'amount').note).toBe('picture 90 EGP, request 100 EGP');
-    expect(listed.auto.checks.find((c: any) => c.id === 'history').note).toBe('first payment of this dentist');
-    // and the answer to the owner's own decision (approve) carries them too
-    const approved = await json(await api(w.ctx, w.owner.token, `/v1/admin/payment-requests/${sent.id}/approve`, { method: 'POST' }));
-    expect(approved.request?.auto?.checks ?? approved.auto?.checks).toHaveLength(AUTO_CHECKS.length);
     await w.ctx.close();
   });
 });

@@ -10,6 +10,7 @@ import { KvFileStorage, type FileStorage, type KvNamespaceLike } from './service
 import { MeteredFileStorage, d1UsageHook } from './services/meter.js';
 import { KvJsonCache, type KvTextNamespaceLike } from './services/cache.js';
 import { handleScheduled } from './scheduled.js';
+import { createReaderSource } from './services/receiptReader/source.js';
 import { connectLine, type LineNamespaceLike } from './services/live.js';
 
 // The live line's Durable Object class must be exported from the Worker's main file (wrangler.jsonc: durable_objects + migrations).
@@ -24,7 +25,7 @@ export interface Env {
   /** The live line: one Durable Object per account (see src/live/accountLine.ts). */
   ACCOUNT_LINE?: LineNamespaceLike;
   ASSETS?: { fetch(request: Request): Promise<Response> };
-  /** Workers AI (wrangler.jsonc `ai`): the model runner behind the payment-screenshot reader. Not used until the reader is wired in. */
+  /** Workers AI (wrangler.jsonc `ai`): the model runner behind the payment-screenshot reader. */
   AI?: { run(model: string, input: unknown): Promise<unknown> };
   /** Google Drive backup: the public OAuth client id (a var) and its secret (`wrangler secret put GOOGLE_CLIENT_SECRET`). Both optional. */
   GOOGLE_CLIENT_ID?: string;
@@ -70,7 +71,9 @@ function getDeps(env: Env): Deps {
 function getApp(env: Env): ReturnType<typeof createApp> {
   if (!cachedApp) {
     const { config, db, meterDb, mailer, cache, storage } = getDeps(env);
-    cachedApp = createApp({ db, meterDb, mailer, config, storage, cache, now: () => Date.now(), line: env.ACCOUNT_LINE });
+    // The AI that reads payment screenshots: Cloudflare's (the `ai` binding) or Anthropic's (only with its key), by the owner's choice in Settings -> Payments.
+    const receiptReaders = createReaderSource({ ai: env.AI, anthropicKey: config.ANTHROPIC_API_KEY });
+    cachedApp = createApp({ db, meterDb, mailer, config, storage, cache, now: () => Date.now(), line: env.ACCOUNT_LINE, receiptReaders });
   }
   return cachedApp;
 }

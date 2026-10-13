@@ -10,13 +10,14 @@ import type {
   PaymentPreviewInput,
   PaymentRequestDto,
   PaymentKind,
+  PaymentMethod,
   PaymentRequestFields,
   PaymentStatus,
   ReceiptMime,
 } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import type { Db } from '../db/client.js';
-import { guard, guardExists, guardMissing, isGuardFailure, isUniqueViolation, optimistic, RETRY, type BatchItem } from '../db/atomic.js';
+import { guard, guardExists, guardMissing, isGuardFailure, isUniqueViolation, optimistic, RETRY, selectBatch, type BatchItem } from '../db/atomic.js';
 import { likeCi, likePattern } from '../db/sql.js';
 import { bonusCredits, files, packs, paymentRequests, plans, quotaLedger, subscriptions, users, walletLedger } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
@@ -39,9 +40,25 @@ import { syncBalanceStmt } from './quota.js';
 import { emitNudge } from './live.js';
 import { referralRewardOnPaymentStmts } from './referrals.js';
 import { getWalletBalance } from './wallet.js';
-import { autoGuards, DAY_MS, decideAuto, autoOf, jsonOf, loadAutoFacts, parsePaymentsAuto, readOf, receivingFor, type AutoFactsQuery } from './rechargeAuto.js';
+import {
+  aiOf,
+  autoGuards,
+  DAY_MS,
+  decideAuto,
+  autoOf,
+  jsonOf,
+  loadAutoFacts,
+  noticeOf,
+  parsePaymentsAuto,
+  PAYMENTS_AUTO_KEY,
+  readOf,
+  receivingFor,
+  type AutoFacts,
+  type AutoFactsQuery,
+} from './rechargeAuto.js';
+import { gateOf, logRowStmt, readsLastHourSql, readScreenshot, resolveReader, spentTodaySql, type ReadAttempt } from './receiptReads.js';
 
-export type BillingDeps = Pick<AppDeps, 'db' | 'mailer' | 'config' | 'now' | 'storage'>;
+export type BillingDeps = Pick<AppDeps, 'db' | 'mailer' | 'config' | 'now' | 'storage' | 'receiptReader' | 'receiptReaders'>;
 
 type PackRow = typeof packs.$inferSelect;
 export type RequestRow = typeof paymentRequests.$inferSelect;
@@ -252,7 +269,19 @@ function selectRequests(conn: Db) {
     .innerJoin(users, eq(paymentRequests.userId, users.id));
 }
 
-const dentistAutoOf = (a: AutoDecision): DentistAutoDecision => ({ mode: a.mode, outcome: a.outcome, at: a.at });
+/**
+ * What the dentist may be told about the automatic decision: whether the system REALLY approved the request (never in dry run or off), when, and - for a request
+ * still waiting - at most one plain notice chosen from what the server read. Never the checks, the mode or the outcome (see `dentistAutoSchema`).
+ */
+export function dentistAutoOf(r: RequestRow): DentistAutoDecision | undefined {
+  const a = autoOf(r.autoJson);
+  if (!a) return undefined;
+  const approved = r.status === 'approved' && r.autoApprovedAt != null;
+  // Only a read made by OUR reader says anything; an old device read is not repeated to the dentist.
+  const read = readOf(r.readJson);
+  const notice = approved || r.status !== 'pending' ? undefined : read?.by === 'server' ? noticeOf({ read, method: r.method as PaymentMethod, expectedAmount: r.amount }) : 'being_checked';
+  return { approved, at: a.at, ...(notice ? { notice } : {}) };
+}
 
 /** Everything of a request's answer except the automatic decision, which differs between the dentist's answer and the console's. */
 function requestDtoBase({ r, plan, pack, file }: RequestJoin): Omit<PaymentRequestDto, 'auto'> {
@@ -279,24 +308,27 @@ function requestDtoBase({ r, plan, pack, file }: RequestJoin): Omit<PaymentReque
     preview: r.preview as PaymentPreview,
     receiptUrl: `/v1/payment-requests/${r.id}/receipt`,
     receiptMime: file.mime as ReceiptMime,
-    // Only the contract fields ever leave the server (`readOf` / `autoOf` re-validate what was stored).
-    ...(readOf(r.readJson) ? { read: readOf(r.readJson) } : {}),
     ...(r.autoApprovedAt ? { autoApprovedAt: r.autoApprovedAt.toISOString() } : {}),
   };
 }
 
-/** The dentist's own answer: the automatic decision WITHOUT its checks (a note like "this picture was sent before" would teach a cheater what to change). */
+/** The dentist's own answer: no checks, no notes, no mode, no outcome and nothing the reader read (a note like "this picture was sent before" would teach a cheater what to change). */
 export function toPaymentRequestDto(row: RequestJoin): PaymentRequestDto {
-  const auto = autoOf(row.r.autoJson);
-  return { ...requestDtoBase(row), ...(auto ? { auto: dentistAutoOf(auto) } : {}) };
+  const auto = dentistAutoOf(row.r);
+  return { ...requestDtoBase(row), ...(auto ? { auto } : {}) };
 }
 
 export function toAdminPaymentRequestDto(row: RequestJoin): AdminPaymentRequestDto {
   const auto = autoOf(row.r.autoJson);
+  // Only the contract fields ever leave the server (`readOf` / `aiOf` re-validate what was stored).
+  const read = readOf(row.r.readJson);
+  const ai = aiOf(row.r.aiJson);
   return {
     ...requestDtoBase(row),
-    // The console sees every check with its note.
+    // The console sees every check with its note, what the server read, and how the AI reader did.
     ...(auto ? { auto } : {}),
+    ...(read ? { read } : {}),
+    ...(ai ? { ai } : {}),
     user: { id: row.user.id, name: row.user.name, phone: row.user.phone, email: row.user.email },
     currentPlan: row.r.currentPlanSnapshot as CurrentPlanSnapshot,
     // The window in which the owner can undo an automatic approval (console only).
@@ -314,7 +346,7 @@ export async function loadRequestJoin(conn: Db, id: string): Promise<RequestJoin
  * `now`. The stored `preview` stays as it was when they asked; it can be out of date (they may have used their last case since).
  * Without `now` nothing is added (callers that do not show dates, e.g. support, skip the extra reads).
  */
-async function withOutcomeNow<T extends PaymentRequestDto>(db: Db, rows: RequestJoin[], dtos: T[], now: number | undefined): Promise<T[]> {
+async function withOutcomeNow<T extends { outcome?: PaymentPreview | null }>(db: Db, rows: RequestJoin[], dtos: T[], now: number | undefined): Promise<T[]> {
   if (now === undefined) return dtos;
   const out: T[] = [];
   for (const [i, dto] of dtos.entries()) {
@@ -487,9 +519,13 @@ export interface CreatedPaymentRequest {
  * The receipt row, the request and the notifications are ONE atomic batch; the unique indexes on the reference code and
  * on (user, clientRequestId) are the guards (a clash rolls the batch back: a new code is tried, or the twin's result is returned).
  *
- * RECHARGE WITHOUT TYPING: a request that comes with what the phone read off the screenshot (`fields.read`) is also CHECKED (`decideAuto`, services/rechargeAuto.ts).
- * The facts the checks need are read in one extra database call (only for a request that has a read; a typed request costs exactly what it always did). The decision
- * is stored with the request (`auto_json`). In the owner's LIVE mode, when every check passes and the method is switched on, the approval statements of
+ * RECHARGE WITHOUT TYPING: while the owner's reading switch is on, the screenshot is read by an AI service ON OUR SERVER (services/receiptReads.ts) - the exact bytes
+ * that were uploaded, before the one guarded batch - and what it read is CHECKED (`decideAuto`, services/rechargeAuto.ts). Nothing a device says about the picture is
+ * judged (an old app's `read` field is thrown away); only the typed transaction id is taken from the dentist. The first database call also fetches the owner's
+ * switches and the two limits (this dentist's reads in the last hour, today's AI spend), so reading adds no call of its own. The reader can NEVER fail a payment: any
+ * problem with it (no reader, a limit, a timeout, a bad answer, a PDF) saves the request for a person, decision = hold. The facts the checks need are read in one
+ * extra database call (only after a successful read; a typed request costs exactly what it always did). The decision is stored with the request (`auto_json`), the
+ * reader's account of itself in `ai_json`, and one numbers-only row in `receipt_reads` rides in the insert's batch. In the owner's LIVE mode, when every check passes and the method is switched on, the approval statements of
  * `approveRequest` run in the SAME batch as the insert (credits, audit row `payment.auto_approved`, the dentist's notice), behind guards that re-check every fact the
  * decision rested on; a guard that trips (a duplicate arrived, the owner changed a switch) makes the step start again and decide again. In dry-run, or when a
  * check fails, the request is saved as pending and the decision is only a label.
@@ -499,8 +535,21 @@ export async function createPaymentRequest(deps: BillingDeps, user: UserRow, fie
   const time = retryClock(now);
   const at = time.next();
 
-  const existingId = await findByClientRequestId(db, user.id, fields.clientRequestId);
-  if (existingId) return { request: toPaymentRequestDto((await loadRequestJoin(db, existingId))!), created: false };
+  // ONE database call: the retry check, the owner's switches, today's AI spend and this dentist's reads in the last hour.
+  const [existingRows, settingsRows, spentRows, hourRows] = await selectBatch(db, [
+    sql`select id from payment_requests where user_id = ${user.id} and client_request_id = ${fields.clientRequestId} limit 1`,
+    sql`select value from app_settings where key = ${PAYMENTS_AUTO_KEY}`,
+    spentTodaySql(at),
+    readsLastHourSql(user.id, at),
+  ]);
+  // A repeat of a request that was already saved is answered from the row: the AI is never asked twice.
+  const existingId = existingRows?.[0]?.id;
+  if (typeof existingId === 'string') return { request: toPaymentRequestDto((await loadRequestJoin(db, existingId))!), created: false };
+
+  // Reading switched off = the classic typed flow: the dentist must type the transaction id.
+  const startSettings = parsePaymentsAuto(jsonOf(settingsRows?.[0]?.value));
+  const typedRef = fields.transactionRef ?? null;
+  if (!startSettings.read && typedRef === null) throw fieldError('transactionRef', 'transaction_ref_invalid');
 
   const prepared = await previewRequest(
     db,
@@ -513,22 +562,23 @@ export async function createPaymentRequest(deps: BillingDeps, user: UserRow, fie
     at,
   );
 
-  // The transaction id: the one the dentist typed, else the one read off the picture.
-  const typedRef = fields.transactionRef ?? null;
-  const transactionRef = (typedRef ?? fields.read?.ref ?? '').trim();
-  if (transactionRef === '') throw fieldError('transactionRef', 'transaction_ref_invalid');
-  // The picture's fingerprint is the one WE worked out from the bytes we received (a phone cannot lie about it); the phone's own is kept inside the read and looked up as well.
+  // The picture's fingerprint is the one WE worked out from the exact bytes we received (a phone cannot lie about it).
   const imageHash = receipt.sha256;
+  // The AI reads the EXACT uploaded bytes (never a resized copy), unless a limit, the file or the missing reader says no. It never throws and never fails the payment.
+  let shot: ReadAttempt | null = null;
+  if (startSettings.read) {
+    const reader = await resolveReader(deps, startSettings.reader);
+    shot = await readScreenshot({ reader, settings: startSettings, gate: gateOf(spentRows, hourRows), bytes: receipt.bytes, mime: receipt.mime, sha256: receipt.sha256, now });
+  }
   const factsQuery: AutoFactsQuery = {
     userId: user.id,
-    refs: [typedRef, fields.read?.ref].filter((v): v is string => typeof v === 'string' && v.trim() !== '').map((v) => v.trim()),
-    hashes: [fields.read?.imageHash, receipt.sha256].filter((v): v is string => typeof v === 'string'),
+    refs: [typedRef, shot?.read.ref].filter((v): v is string => typeof v === 'string' && v.trim() !== '').map((v) => v.trim()),
+    hashes: [receipt.sha256],
     now: at,
   };
-  let facts = fields.read ? await loadAutoFacts(db, factsQuery) : null;
-  // The owner can switch reading off: what the phone read is then neither stored nor judged (the typed or read id is still the transaction id).
-  const settings = facts ? parsePaymentsAuto(jsonOf(facts.settingsText)) : null;
-  const read = fields.read && settings?.read ? fields.read : null;
+  // The checks' facts are only needed when the reader gave an answer; a failed read is simply held, with nothing to compare.
+  let facts: AutoFacts | null = shot?.ok ? await loadAutoFacts(db, factsQuery) : null;
+  const NO_FACTS: Pick<AutoFacts, 'refTaken' | 'hashTaken' | 'approvedBefore' | 'autoToday'> = { refTaken: false, hashTaken: false, approvedBefore: 0, autoToday: 0 };
 
   // Tell every active staff member whose role may decide payments (the owner-edited role permissions decide who that is).
   const rolePerms = await getAllRolePermissions(db);
@@ -548,8 +598,12 @@ export async function createPaymentRequest(deps: BillingDeps, user: UserRow, fie
     let autoTries = 0;
     for (let attempt = 0; attempt < 12 && !saved; attempt++) {
       referenceCode = generateReferenceCode();
+      // The owner's switches as they are NOW (after the read, and again after a guard made us look again).
+      const settings = facts ? parsePaymentsAuto(jsonOf(facts.settingsText)) : startSettings;
+      // The transaction id: the one the dentist typed, else the one the reader found, else a placeholder (the column is never empty; the placeholder is never looked up as an id).
+      const transactionRef = typedRef?.trim() || shot?.read.ref || `UNREAD-${referenceCode}`;
       let decision: AutoDecision | null = null;
-      if (read && facts && settings) {
+      if (shot) {
         decision = decideAuto({
           settings,
           method: fields.method,
@@ -558,9 +612,9 @@ export async function createPaymentRequest(deps: BillingDeps, user: UserRow, fie
           senderPhone: fields.senderPhone,
           accountPhone: user.phone,
           typedRef,
-          read,
-          receiving: receivingFor(jsonOf(facts.instructionsText), fields.method),
-          facts,
+          read: shot.read,
+          receiving: receivingFor(jsonOf(facts?.instructionsText), fields.method),
+          facts: facts ?? NO_FACTS,
           now: at,
         });
       }
@@ -583,8 +637,9 @@ export async function createPaymentRequest(deps: BillingDeps, user: UserRow, fie
         receiptFileId: fileId,
         currentPlanSnapshot: prepared.snapshot,
         preview: prepared.preview,
-        readJson: read,
+        readJson: shot?.ok ? shot.read : null,
         autoJson: decision,
+        aiJson: shot?.ai ?? null,
         imageHash,
         createdAt: new Date(at),
         updatedAt: new Date(at),
@@ -596,11 +651,13 @@ export async function createPaymentRequest(deps: BillingDeps, user: UserRow, fie
         ...(live && facts ? autoGuards(db, facts, factsQuery) : []),
         db.insert(files).values({ id: fileId, ownerUserId: user.id, purpose: 'receipt', mime: receipt.mime, size: receipt.size, sha256: receipt.sha256, storageKey, createdAt: new Date(at) }),
         db.insert(paymentRequests).values(requestValues),
+        // One numbers-only line for this read (the hourly limit, the AI budget and the health block count these).
+        ...(shot ? [logRowStmt(db, shot, { userId: user.id, requestId, source: 'submit' })] : []),
       ];
       let built: BuiltApproval | null = null;
       if (live && decision) {
         const approvedAt = time.next();
-        const undoUntil = approvedAt + settings!.undoDays * DAY_MS;
+        const undoUntil = approvedAt + settings.undoDays * DAY_MS;
         const row = { ...requestValues, topupBonus: null, status: 'pending', adminNote: null, decidedBy: null, decidedAt: null, autoApprovedAt: null, undoUntil: null } as RequestRow;
         built = await buildApproval(db, { actorId: null, ip: null, userAgent: null, now: approvedAt }, row, approvedAt, {
           auditAction: 'payment.auto_approved',
@@ -718,7 +775,7 @@ interface Decided {
   email: { to: string; body: ReturnType<typeof userApprovedEmail> };
 }
 
-async function loadPendingRequest(db: Db, requestId: string): Promise<RequestRow> {
+export async function loadPendingRequest(db: Db, requestId: string): Promise<RequestRow> {
   const [row] = await db.select().from(paymentRequests).where(eq(paymentRequests.id, requestId)).limit(1);
   if (!row) throw new ApiError(404, 'not_found', 'Payment request not found.');
   if (row.status !== 'pending') throw new ApiError(409, 'request_not_pending', 'This request has already been decided.');
@@ -726,7 +783,7 @@ async function loadPendingRequest(db: Db, requestId: string): Promise<RequestRow
 }
 
 /** Batch guard: the request is still pending (nobody decided it since we read it). */
-const stillPending = (db: Db, requestId: string) =>
+export const stillPending = (db: Db, requestId: string) =>
   guardExists(db, sql`select 1 from ${paymentRequests} where ${paymentRequests.id} = ${requestId} and ${paymentRequests.status} = 'pending'`);
 
 export function emailInfo(join: RequestJoin): RequestEmailInfo {

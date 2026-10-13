@@ -20,8 +20,8 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'n
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cairoToUtc } from '@casecapture/shared';
+import { createAnthropicReader } from '../src/services/receiptReader/anthropic.js';
 import {
-  createAnthropicReader,
   createWorkersAiReader,
   DEFAULT_WORKERS_AI_MODEL,
   estimateCostUsd,

@@ -9,12 +9,14 @@ const settings = (patch: Partial<PaymentsAutoSettings> = {}): PaymentsAutoSettin
 
 const goodRead = (): ReceiptRead => ({
   app: 'instapay',
+  status: 'success',
   amount: 20000,
   ref: 'REF123456',
   receiver: 'casecapture@instapay',
   paidAt: NOW - 2 * HOUR,
   confidence: 0.93,
   imageHash: 'a'.repeat(64),
+  by: 'server',
 });
 
 const instructions = { instapay: { ipa: 'casecapture@instapay', holder: 'Case Capture', link: '' }, vodafone_cash: { number: '+201000000000', holder: 'Dr Owner' } };
@@ -61,6 +63,15 @@ describe('decideAuto', () => {
     ['recent', { read: { ...goodRead(), paidAt: NOW - 25 * HOUR } }, 'older than 24 hours'],
     ['recent', { read: { ...goodRead(), paidAt: NOW + HOUR } }, 'paid in the future'],
     ['recent', { read: { ...goodRead(), paidAt: undefined } }, 'missing'],
+    ['method', { read: { ...goodRead(), app: 'vodafone_cash' } }, 'picture is Vodafone Cash, method chosen InstaPay'],
+    ['method', { method: 'vodafone_cash', receiving: receivingFor(instructions, 'vodafone_cash'), read: { ...goodRead(), app: 'instapay', receiver: '01000000000' } }, 'picture is InstaPay, method chosen Vodafone Cash'],
+    ['method', { read: { ...goodRead(), app: 'unknown' } }, 'missing'],
+    ['method', { read: { ...goodRead(), app: undefined } }, 'missing'],
+    ['status', { read: { ...goodRead(), status: 'pending' } }, 'picture says pending'],
+    ['status', { read: { ...goodRead(), status: 'failed' } }, 'picture says failed'],
+    ['status', { read: { ...goodRead(), status: 'not_a_receipt' } }, 'picture says not a receipt'],
+    ['status', { read: { ...goodRead(), status: undefined } }, 'missing'],
+    ['unedited', { read: { ...goodRead(), edited: true } }, 'the reader thinks the picture was edited'],
     ['sender', { senderPhone: '+201055550000' }, 'sender phone is not the account phone'],
     ['history', { facts: { refTaken: false, hashTaken: false, approvedBefore: 0, autoToday: 0 } }, 'first payment of this dentist'],
     ['cap', { amount: 60000, read: { ...goodRead(), amount: 60000 } }, 'above 500 EGP'],
@@ -76,8 +87,8 @@ describe('decideAuto', () => {
 
   it('a read with nothing but the id fails every check that needs a field, each saying "missing"', () => {
     const d = decideAuto(input({ read: { ref: 'REF123456' } }));
-    expect(failed(d)).toEqual(['amount', 'receiver', 'image_unique', 'recent']);
-    for (const id of ['amount', 'receiver', 'image_unique', 'recent'] as const) expect(d.checks.find((c) => c.id === id)!.note).toBe('missing');
+    expect(failed(d)).toEqual(['method', 'status', 'amount', 'receiver', 'image_unique', 'recent']);
+    for (const id of ['method', 'status', 'amount', 'receiver', 'image_unique', 'recent'] as const) expect(d.checks.find((c) => c.id === id)!.note).toBe('missing');
     expect(d.outcome).toBe('hold');
   });
 
@@ -129,7 +140,7 @@ describe('decideAuto', () => {
       expect(d.checks).toHaveLength(AUTO_CHECKS.length);
       expect(d).toMatchObject({ mode: 'off', outcome: 'hold' });
       // the other method is on
-      expect(decideAuto(input({ method: 'vodafone_cash', receiving: receivingFor(instructions, 'vodafone_cash'), read: { ...goodRead(), receiver: '01000000000' } }))).toMatchObject({ mode: 'live', outcome: 'approve' });
+      expect(decideAuto(input({ method: 'vodafone_cash', receiving: receivingFor(instructions, 'vodafone_cash'), read: { ...goodRead(), app: 'vodafone_cash', receiver: '01000000000' } }))).toMatchObject({ mode: 'live', outcome: 'approve' });
     });
 
     it('the shipped default (both methods off, dry run on) labels every request as a dry run, so the owner sees what would happen', () => {
@@ -157,10 +168,10 @@ describe('decideAuto', () => {
       expect(d.mode === 'live' && d.outcome === 'approve').toBe(dryRun === false && methodOn && pass);
     });
 
-    it('one failing check in live mode is a hold, and the decision keeps all eight lines', () => {
+    it('one failing check in live mode is a hold, and the decision keeps all eleven lines', () => {
       const d = decideAuto(input({ read: { ...goodRead(), amount: 1 } }));
       expect(d).toMatchObject({ mode: 'live', outcome: 'hold' });
-      expect(d.checks).toHaveLength(8);
+      expect(d.checks).toHaveLength(11);
     });
   });
 
@@ -190,7 +201,7 @@ describe('decideAuto', () => {
 });
 
 describe('the owner switches', () => {
-  it('ship as: reading on, nothing automatic, dry-run, hold the first payment, hold above 500 EGP, 1,000 EGP a day, undo for 3 days, 24 hours', () => {
+  it('ship as: reading on, nothing automatic, dry-run, hold the first payment, hold above 500 EGP, 1,000 EGP a day, undo for 3 days, 24 hours, Cloudflare AI, 10 reads per dentist per hour, 1 US dollar a day', () => {
     expect(DEFAULT_PAYMENTS_AUTO).toEqual({
       read: true,
       auto: { instapay: false, vodafone_cash: false },
@@ -200,6 +211,9 @@ describe('the owner switches', () => {
       dailyCap: 100000,
       undoDays: 3,
       recentHours: 24,
+      reader: 'workers_ai',
+      readsPerHour: 10,
+      aiDailyCapCents: 100,
     });
   });
 
