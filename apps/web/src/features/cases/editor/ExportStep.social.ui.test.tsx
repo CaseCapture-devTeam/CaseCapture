@@ -157,6 +157,7 @@ describe('the card after the fifth case, on the real screen', () => {
     await waitFor(() => !!$('fifth-export-card'));
     expect($('export-invite')).toBeNull();
     expect($('fifth-export-card')!.querySelector('h3')!.textContent).toBe('You have made 5 cases with CaseCapture');
+    await settle(1800);
     expect(mocks.track).toHaveBeenCalledWith('fifth_export_card_shown');
   });
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Heart, Image as ImageIcon } from 'lucide-react';
@@ -30,6 +30,9 @@ export function useExportedTotal(caseId: string): number | undefined {
   return Math.max(charged, ids.size + (ids.has(caseId) ? 0 : 1));
 }
 
+/** The card must be on screen this long before it counts as seen (a screen that is rebuilt a moment after it appears must not use it up unseen). */
+export const FIFTH_EXPORT_SEEN_MS = 1500;
+
 /**
  * What sits under the finished files to invite a colleague: the calm invite line, or ONCE (the first results screen with five or more exported cases
  * in all, on any device) a warmer card instead. After that one showing the invite line is back. Nothing draws while the memories are being read, so
@@ -44,21 +47,40 @@ export function ExportNudge({ caseId, onShareWork }: { caseId: string; onShareWo
 
   const eligible = shownAt === 0 && total !== undefined && total >= FIFTH_EXPORT_AT && (!!offer || !!onShareWork);
   useEffect(() => {
-    if (!eligible || latched) return;
-    // Shown: it is remembered for the account at once, so it never comes back (here or on another device), while this screen keeps showing it.
-    setLatched(true);
+    if (eligible && !latched) setLatched(true);
+  }, [eligible, latched]);
+
+  // Seen: after a moment on screen, or at once when the dentist taps something. It is then remembered for the account (here and on every device) and counted once.
+  const seen = useRef(false);
+  const markSeen = useCallback(() => {
+    if (seen.current) return;
+    seen.current = true;
     void kvSet(FIFTH_EXPORT_CARD_KEY, Date.now()).catch(() => undefined);
     void trackFeature('fifth_export_card_shown');
-  }, [eligible, latched]);
+  }, []);
+  useEffect(() => {
+    if (!latched || closed) return;
+    const id = window.setTimeout(markSeen, FIFTH_EXPORT_SEEN_MS);
+    return () => window.clearTimeout(id);
+  }, [latched, closed, markSeen]);
 
   if (shownAt === undefined || total === undefined) return null;
   if (!latched) return <ExportInviteLine />;
   if (closed) return null;
-  return <FifthExportCard count={total} offer={offer} onShareWork={onShareWork} onClose={() => setClosed(true)} />;
+  return <FifthExportCard
+      count={total}
+      offer={offer}
+      onShareWork={onShareWork}
+      onAct={markSeen}
+      onClose={() => {
+        markSeen();
+        setClosed(true);
+      }}
+    />;
 }
 
 /** "You have made 5 cases": tell a colleague (the existing invite pop-up, with the existing reward words) or share your work (the social picture card). */
-export function FifthExportCard({ count, offer, onShareWork, onClose }: { count: number; offer: ReturnType<typeof useInviteOffer>; onShareWork?: () => void; onClose: () => void }) {
+export function FifthExportCard({ count, offer, onShareWork, onAct, onClose }: { count: number; offer: ReturnType<typeof useInviteOffer>; onShareWork?: () => void; onAct?: () => void; onClose: () => void }) {
   const { t } = useTranslation();
   const line = offer
     ? offer.credits > 0
@@ -89,6 +111,7 @@ export function FifthExportCard({ count, offer, onShareWork, onClose }: { count:
             aria-haspopup="dialog"
             data-testid="fifth-export-tell"
             onClick={() => {
+              onAct?.();
               void trackFeature('fifth_export_card_tap');
               openInviteDialog();
             }}
@@ -102,6 +125,7 @@ export function FifthExportCard({ count, offer, onShareWork, onClose }: { count:
             icon={<ImageIcon className="size-4" aria-hidden />}
             data-testid="fifth-export-share"
             onClick={() => {
+              onAct?.();
               void trackFeature('fifth_export_card_tap');
               onShareWork();
             }}

@@ -119,9 +119,15 @@ describe('the fifth case', () => {
     await render();
     expect(card()).not.toBeNull(); // 5
   });
-  it('is remembered for the ACCOUNT the moment it is shown, and counted once', async () => {
+  it('is remembered for the ACCOUNT once it has been on screen a moment, and counted once (a screen rebuilt at once does not use it up unseen)', async () => {
     await seed(4);
     await render();
+    expect(await flag()).toBe(0);
+    expect(track).not.toHaveBeenCalledWith('fifth_export_card_shown');
+    await unmount(); // rebuilt before it was seen: still there for the next time
+    await render();
+    expect(card()).not.toBeNull();
+    await settle(1800);
     expect(await flag()).toBeGreaterThan(0);
     expect(track.mock.calls.filter((c: unknown[]) => c[0] === 'fifth_export_card_shown')).toHaveLength(1);
     await settle(150);
@@ -132,6 +138,7 @@ describe('the fifth case', () => {
     await seed(4);
     await render();
     expect(card()).not.toBeNull();
+    await settle(1800);
     await unmount();
     await db.cases.put(makeCase('o10', 5000, { exportedAt: 1 }));
     await render();
