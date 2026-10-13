@@ -1,6 +1,8 @@
 import type { CaseRecord, OutputFormat, PhotoRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { safeFileName } from '@/lib/text';
+import { isSample } from '@/features/sample/flag';
+import i18n from '@/i18n';
 import { FullPhotosError } from '@/features/drive/fullPhotos';
 import { buildContext, type Branding } from './context';
 import type { MadeWith } from './madeWith';
@@ -51,8 +53,17 @@ function buildRecording(ctx: Awaited<ReturnType<typeof buildContext>>) {
 }
 
 export function baseFileName(c: CaseRecord) {
+  // A sample's files say so in their names, whatever language the patient's made-up name is written in.
+  if (isSample(c)) {
+    const name = safeFileName(c.patient.name);
+    const ascii = /^[A-Za-z0-9_-]+$/.test(name) ? name : 'Patient';
+    return ascii.startsWith('Sample') ? `${ascii}_CaseCapture` : `Sample_${ascii}_CaseCapture`;
+  }
   return `${safeFileName(c.patient.name || 'case')}_CaseCapture`;
 }
+
+/** The mark printed on every page of a sample's files: the made-up SAMPLE case can never pass for a real one. */
+export const sampleMark = (lang: 'en' | 'ar'): string => i18n.t('sample.mark', { lng: lang });
 
 /** Generate the requested files. Engines are imported lazily so they never weigh on first load. */
 export async function generateFiles(c: CaseRecord, sp: Specialty, photos: PhotoRecord[], opts: GenerateOptions) {
@@ -61,7 +72,7 @@ export async function generateFiles(c: CaseRecord, sp: Specialty, photos: PhotoR
   if (incomplete > 0) throw new FullPhotosError('failed', incomplete);
   opts.onStep?.('prepare');
   const team = opts.team !== undefined ? opts.team : c.team ? await (await import('@/features/team/creditRoster')).leadRoster(c).catch(() => null) : null;
-  const ctx = await buildContext(c, sp, photos, { brand: opts.brand, watermark: opts.watermark, madeWith: opts.madeWith, journey: opts.journey, team });
+  const ctx = await buildContext(c, sp, photos, { brand: opts.brand, watermark: isSample(c) ? sampleMark(c.output.lang) : opts.watermark, madeWith: opts.madeWith, journey: opts.journey, team });
   const base = baseFileName(c);
   const files: GeneratedFile[] = [];
   const errors: { format: OutputFormat | 'stories'; message: string }[] = [];

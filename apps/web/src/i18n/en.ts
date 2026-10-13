@@ -26,6 +26,7 @@ import { teamI18n } from '@/features/team/i18n';
 import { teamTourI18n } from '@/features/team/tour/i18n';
 import { pushI18n } from '@/features/push/i18n';
 import { photoHealthI18n } from '@/features/photos/health/i18n';
+import { sampleI18n } from '@/features/sample/i18n';
 
 const en = {
   app: { name: 'CaseCapture', tagline: 'Dental case presentations' },
@@ -583,6 +584,7 @@ const en = {
   teamTour: teamTourI18n.en,
   push: pushI18n.en,
   photoHealth: photoHealthI18n.en,
+  sample: sampleI18n.en,
   sync: {
     title: 'Sync status',
     synced: 'All synced', waiting: '{{count}} waiting', newerWaiting: 'Update waiting', syncing: 'Syncing…', offline: 'Offline', paused: 'Paused', backupIssue: 'Backup issue',

@@ -191,13 +191,14 @@ describe('"seen / dismissed" memories follow the dentist to the next device', ()
     await kvSet('hero.inviteNudge', '2026-10-02');
     await kvSet('hero.exportInviteHiddenUntil', 1_800_000_000_000);
     await kvSet('team.guestCard.dismissed', true);
+    await kvSet('sample.card.dismissed', true);
     await kvSet('billing.notified', ['n1']);
     await kvSet('team.seen.c1', 1_700_000_000_000);
     useSettings.setState({ ...DEFAULT_SETTINGS, loaded: true, doctor: 'Dr A', clinic: 'Smile', clinicWhatsApp: '+2010', defaultFormats: ['pdf'], onboarded: true });
     await startPrefs(device);
     expect(server.puts.length).toBeGreaterThanOrEqual(2);
     expect(server.puts.every((p) => p.length <= PREFS_CHANGES_MAX)).toBe(true);
-    for (const key of ['seenStoryVersion', 'seenTeamScenes', 'watchedParts', 'guidesSeen', 'checklistDismissed', 'summarySeen', 'pushCardDismissedAt', 'driveOffer', 'driveProtectDismissedAt', 'giftsSeen', 'medalSeen', 'levelSeen', 'almostSeen', 'inviteNudgeDay', 'exportInviteHiddenUntil', 'guestCardDismissed', 'billingNotified', 'teamSeen', 'doctor', 'clinic']) {
+    for (const key of ['seenStoryVersion', 'seenTeamScenes', 'watchedParts', 'guidesSeen', 'checklistDismissed', 'summarySeen', 'pushCardDismissedAt', 'driveOffer', 'driveProtectDismissedAt', 'giftsSeen', 'medalSeen', 'levelSeen', 'almostSeen', 'inviteNudgeDay', 'exportInviteHiddenUntil', 'guestCardDismissed', 'sampleCardDismissed', 'billingNotified', 'teamSeen', 'doctor', 'clinic']) {
       expect(server.rows.has(key), key).toBe(true);
     }
     expect(server.rows.get('teamSeen')?.value).toEqual({ c1: 1_700_000_000_000 });

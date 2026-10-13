@@ -27,7 +27,7 @@ describe('merging two devices\' memories: a flag only moves forward', () => {
   });
 
   it('booleans: dismissed on either device is dismissed (never un-dismissed)', () => {
-    for (const key of ['checklistDismissed', 'guestCardDismissed'] as const) {
+    for (const key of ['checklistDismissed', 'guestCardDismissed', 'sampleCardDismissed'] as const) {
       const rule = FLAG_RULES[key]!;
       expect(rule.merge(true as never, false as never)).toBe(true);
       expect(rule.merge(false as never, true as never)).toBe(true);
@@ -99,6 +99,7 @@ describe('merging two devices\' memories: a flag only moves forward', () => {
       inviteNudgeDay: ['2026-10-01', '2026-10-05'],
       exportInviteHiddenUntil: [1000, 2000],
       guestCardDismissed: [false, true],
+      sampleCardDismissed: [false, true],
       billingNotified: [['n1', 'n2'], ['n2', 'n3']],
       teamSeen: [{ c1: 5, c2: 9 }, { c2: 4, c3: 1 }],
     };
@@ -161,6 +162,7 @@ describe('reading what a screen stored', () => {
     expect(flagOfKvKey('hero.levelSeen')).toBe('levelSeen');
     expect(flagOfKvKey('team.seen.abc')).toBe('teamSeen');
     expect(flagOfKvKey('team.guestCard.dismissed')).toBe('guestCardDismissed');
+    expect(flagOfKvKey('sample.card.dismissed')).toBe('sampleCardDismissed');
     expect(flagOfKvKey('push.enabled')).toBeUndefined();
     expect(flagOfKvKey('hero.rewardsOpen')).toBeUndefined();
     expect(flagOfKvKey('cc.rail')).toBeUndefined();

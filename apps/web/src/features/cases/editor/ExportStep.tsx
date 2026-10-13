@@ -26,7 +26,10 @@ import { buildPreviewContext } from '@/features/export/context';
 import { hasTeamSlide } from '@/features/export/teamPlan';
 import { leadRoster } from '@/features/team/creditRoster';
 import { useLeadRoster } from '@/features/team/useLeadRoster';
-import { generateFiles, type GeneratedFile } from '@/features/export/generate';
+import { generateFiles, sampleMark, type GeneratedFile } from '@/features/export/generate';
+import { isSample } from '@/features/sample/flag';
+import { SampleNote } from '@/features/sample/SampleNote';
+import { useSampleExportShown } from '@/features/sample/SampleBanner';
 import { beginBusy } from '@/app/busy';
 import { detectPlatform } from '@/features/export/deliver';
 import { madeWith, madeWithEnabled } from '@/features/export/madeWith';
@@ -112,6 +115,8 @@ export function ExportStep() {
   const photos = useEditor((s) => s.photos);
   useSpecialties((s) => s.custom);
   const sp = getSpecialty(c.specialty);
+  // The made-up sample case: its files are free, local and marked SAMPLE (features/sample).
+  const sample = isSample(c);
 
   const [dragId, setDragId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -163,7 +168,7 @@ export function ExportStep() {
   // What the plan on the licence card allows. A card without these details (an old one) allows everything.
   const licence = useSession((s) => s.licence);
   // "Share a link" is offered for any case that is not in the trash, while the owner keeps the web-page export on (the first link of a never-charged case counts as its export).
-  const shareOffered = !c.deletedAt && globalFeatures.htmlExport;
+  const shareOffered = !sample && !c.deletedAt && globalFeatures.htmlExport;
   const [shareOpen, setShareOpen] = useState(false);
   // `?share=1` (from the library's menu) opens the dialog once on arrival; the address is then cleaned so a refresh does not open it again.
   useEffect(() => {
@@ -207,7 +212,7 @@ export function ExportStep() {
     const fixed = resolveOutput(c.output, access.doc, access.planCode);
     return fixed.changed.length ? { ...c, output: fixed.output } : c;
   }, [c, access.doc, access.planCode]);
-  const previewWatermark = licenceFeatures?.watermark ? watermarkFor(access.doc, previewCase.output.lang) : null;
+  const previewWatermark = sample ? sampleMark(previewCase.output.lang) : licenceFeatures?.watermark ? watermarkFor(access.doc, previewCase.output.lang) : null;
   const slidesCardRef = useRef<HTMLUListElement>(null);
   const slidesVisible = useInView(slidesCardRef, { rootMargin: '300px' });
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -326,6 +331,35 @@ export function ExportStep() {
       d.output.formats = has ? d.output.formats.filter((x) => x !== f) : [...d.output.formats, f];
     });
 
+  /** A sample's files: built like any export, but free, never counted or announced as a real export, and never sent to Google Drive. */
+  const exportSample = async (exportPhotos: typeof photos) => {
+    const planFeatures = useSession.getState().licence?.features;
+    const settings = useSettings.getState();
+    const fixed = resolveOutput(c.output, access.doc, access.planCode);
+    const caseToExport = fixed.changed.length ? { ...c, output: fixed.output } : c;
+    const built = useEditor.getState().c ?? c;
+    const fingerprint = fingerprintOf(built, useEditor.getState().photos);
+    const { files, errors, stories: madeStories } = await generateFiles(caseToExport, sp, exportPhotos, {
+      formats: selectedFormats,
+      team: null,
+      journey: globalFeatures.journey,
+      brand: planFeatures?.branding === false ? undefined : { clinic: settings.clinic, logoDataUrl: settings.logoDataUrl },
+      madeWith: madeWithEnabled(useSession.getState().licence, settings.showMadeWith) ? madeWith(caseToExport.output.lang) : null,
+      stories: caseToExport.output.style === 'social',
+      onStep: (step) => setStepLabel(step === 'prepare' ? t('exportPage.preparing') : step === 'stories' ? t('exportStyle.storiesMaking') : t('exportPage.making', { fmt: FORMAT_LABEL[step] })),
+    });
+    for (const e of errors) toast(t('exportPage.failed', { fmt: FORMAT_LABEL[e.format], msg: e.message }), { tone: 'error' });
+    if (!files.length && errors.length) setMakeError({ charged: false });
+    if (!files.length) return;
+    setResults(files);
+    setStories(madeStories ?? []);
+    setResultsFingerprint(fingerprint);
+    const kept = await keepExports(c.id, files, { fingerprint, stories: madeStories ?? [] });
+    setKeptInMemoryOnly(!kept.persisted);
+    // Its own event, with the specialty only: no case id, no counters, no export mark on the case.
+    void trackFeature('sample_case_export', c.specialty);
+  };
+
   const handleGenerate = async () => {
     if (!c.patient.name.trim()) {
       toast(t('exportPage.needName'), { tone: 'error' });
@@ -375,6 +409,11 @@ export function ExportStep() {
       if (unreadable.length) {
         requestHealthCheck('export');
         setMakeError({ charged: false, unreadable: true });
+        return;
+      }
+      // The sample case costs nothing, counts for nothing and needs no network: its own short path (no credit check, no counters, no Drive).
+      if (sample) {
+        await exportSample(exportPhotos);
         return;
       }
       // What this export costs, decided from the licence card, the case's last paid export and its photos right now.
@@ -561,15 +600,24 @@ export function ExportStep() {
   const currentFingerprint = useMemo(() => (results ? fingerprintOf(c, photos, hasTeamSlide(ctx) ? ctx.team : undefined) : ''), [results, c, photos, ctx]);
   const resultsStale = !!results && isStale({ fingerprint: resultsFingerprint }, currentFingerprint);
 
+  const setFilesShown = useSampleExportShown((x) => x.set);
+  useEffect(() => {
+    if (!sample) return;
+    setFilesShown(!!results);
+    return () => setFilesShown(false);
+  }, [sample, results, setFilesShown]);
+
   const openDriveFolder = (link: string) => window.open(link, '_blank', 'noopener');
 
   return (
     <div className="flex flex-col gap-6">
       <SectionTitle title={t('exportPage.title')} subtitle={t('exportPage.subtitle')} aside={
-          <div className="flex flex-wrap items-center gap-2">
-            <QuotaChip />
-            <WalletChip />
-          </div>
+          sample ? undefined : (
+            <div className="flex flex-wrap items-center gap-2">
+              <QuotaChip />
+              <WalletChip />
+            </div>
+          )
         }
       />
 
@@ -935,7 +983,7 @@ export function ExportStep() {
           )}
           </details>
 
-          <ExportChargeLine plan={exportPlan} checking={checkingCredit} />
+          {sample ? <SampleNote kind="export" /> : <ExportChargeLine plan={exportPlan} checking={checkingCredit} />}
           {chargeIssue && <ChargeIssueCard issue={chargeIssue} busy={busy} onRetry={() => void handleGenerate()} />}
           <ReuseDialog plan={reuse?.plan ?? null} onChoose={(v) => reuse?.resolve(v)} />
           <SlidePreviewDialog
@@ -959,11 +1007,9 @@ export function ExportStep() {
             {busy ? (stepLabel ?? t('exportPage.generating')) : t('exportPage.generate')}
           </Button>
           {/* The invite offer sits right under Generate: the moment a dentist is about to use a case. */}
-          <div className="flex justify-center empty:hidden">
-            <InviteChip />
-          </div>
+          <div className="flex justify-center empty:hidden">{!sample && <InviteChip />}</div>
           {/* This case already has a folder in Google Drive from an earlier save. */}
-          {driveAvailable && (driveFolderLink || driveConnected) && !results && (
+          {!sample && driveAvailable && (driveFolderLink || driveConnected) && !results && (
             <div className="flex flex-wrap items-center justify-center gap-1 self-center">
               {driveFolderLink && (
                 <Button variant="ghost" icon={<FolderOpen className="size-4" aria-hidden />} onClick={() => openDriveFolder(driveFolderLink)}>
@@ -977,7 +1023,7 @@ export function ExportStep() {
               )}
             </div>
           )}
-          {driveAvailable && driveConnected && <DriveFilesDialog caseId={c.id} open={driveFilesOpen} onOpenChange={setDriveFilesOpen} />}
+          {!sample && driveAvailable && driveConnected && <DriveFilesDialog caseId={c.id} open={driveFilesOpen} onOpenChange={setDriveFilesOpen} />}
 
           {makeError && (
             <Card className="border-warn/30 bg-warn-soft p-4" role="alert" data-testid="make-error">
@@ -998,15 +1044,16 @@ export function ExportStep() {
             <ExportResults
               c={c}
               files={results}
-              drive={driveExport}
+              drive={sample ? undefined : driveExport}
               onDelivered={markShared}
               restored={restoredFiles}
               stale={resultsStale}
               memoryOnly={keptInMemoryOnly}
-              inviteOffer
+              inviteOffer={!sample}
               onShareLink={shareOffered ? () => setShareOpen(true) : undefined}
             />
           )}
+          {sample && results && <SampleNote kind="share" />}
           {stories.length > 0 && <StoryResults stories={stories} onShared={markShared} />}
         </div>
       </div>

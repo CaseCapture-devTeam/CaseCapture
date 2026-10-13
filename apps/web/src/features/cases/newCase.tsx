@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { create } from 'zustand';
 import { ArrowRight, Copy, FilePlus2, SlidersHorizontal } from 'lucide-react';
 import { db } from '@/storage/db';
-import { Dialog } from '@/ui/overlays';
+import { Dialog, toast } from '@/ui/overlays';
 import { cx } from '@/ui/primitives';
 import { allSpecialties, getSpecialty, noteSpecialtyUsed, useSettings, useSpecialties } from '@/app/stores';
 import type { CaseRecord } from '@/domain/types';
@@ -19,6 +19,9 @@ import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import { standardSpecialty } from '@/features/content/merge';
 import { useTemplatesAccess } from '@/features/templates/access';
 import { isOwnTemplateId, templatesRoute } from '@/features/templates/links';
+import { isSample } from '@/features/sample/flag';
+import { hasSample } from '@/features/sample/recipes';
+import { SampleLink } from '@/features/sample/SampleLink';
 
 export const useNewCase = create<{ open: boolean; show: () => void; hide: () => void }>((set) => ({
   open: false,
@@ -38,7 +41,7 @@ export async function createCase(specialtyId: string): Promise<string | null> {
   const last = await db.cases
     .where('specialty')
     .equals(specialtyId)
-    .filter((c) => !c.deletedAt)
+    .filter((c) => !c.deletedAt && !isSample(c))
     .reverse()
     .sortBy('updatedAt');
   const prev = last[0];
@@ -66,7 +69,7 @@ async function findSimilar(specialtyId: string): Promise<CaseRecord | null> {
   const list = await db.cases
     .where('specialty')
     .equals(specialtyId)
-    .filter((c) => !c.deletedAt && c.plan.some((r) => r.values.length > 0))
+    .filter((c) => !c.deletedAt && !isSample(c) && c.plan.some((r) => r.values.length > 0))
     .toArray();
   list.sort((a, b) => b.updatedAt - a.updatedAt);
   return list[0] ?? null;
@@ -81,6 +84,8 @@ export function NewCaseDialog() {
   useSpecialties((s) => s.custom);
   const [similar, setSimilar] = useState<{ sp: string; c: CaseRecord } | null>(null);
   const [busy, setBusy] = useState(false);
+  // "See a sample case first": the same list of specialties, but each opens that specialty's made-up case instead of a new one.
+  const [sampleMode, setSampleMode] = useState(false);
   const ar = i18n.language === 'ar';
   const canCustomise = useTemplatesAccess().allowed;
   const doc = useContent((s) => s.doc);
@@ -95,6 +100,7 @@ export function NewCaseDialog() {
   const go = (id: string) => {
     hide();
     setSimilar(null);
+    setSampleMode(false);
     nav(`/cases/${id}/photos`);
   };
   /** Go to a new case; with no id (blocked by the licence) just close the picker so the upgrade dialog is clear. */
@@ -106,6 +112,19 @@ export function NewCaseDialog() {
     }
   };
   const pick = async (spId: string) => {
+    if (sampleMode) {
+      setBusy(true);
+      try {
+        const { openSample } = await import('@/features/sample/install');
+        go(await openSample(spId, ar ? 'ar' : 'en'));
+      } catch (e) {
+        console.error(e);
+        toast(t('sample.card.failed'), { tone: 'error' });
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     const sim = await findSimilar(spId);
     if (sim) return setSimilar({ sp: spId, c: sim });
     setBusy(true);
@@ -120,13 +139,16 @@ export function NewCaseDialog() {
         if (!o) {
           hide();
           setSimilar(null);
+          setSampleMode(false);
         }
       }}
-      title={similar ? t('specialtyPicker.similar') : t('specialtyPicker.title')}
+      title={similar ? t('specialtyPicker.similar') : sampleMode ? t('sample.newCase.pickTitle') : t('specialtyPicker.title')}
       description={
         similar
           ? t('specialtyPicker.similarHint', { name: similar.c.patient.name || getSpecialty(similar.sp).name })
-          : t('specialtyPicker.subtitle')
+          : sampleMode
+            ? t('sample.newCase.pickBody')
+            : t('specialtyPicker.subtitle')
       }
       size={similar ? 'sm' : 'lg'}
     >
@@ -169,7 +191,7 @@ export function NewCaseDialog() {
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-2.5 pt-1 sm:grid-cols-3 lg:grid-cols-4">
-          {ordered.map((sp) => {
+          {ordered.filter((sp) => !sampleMode || hasSample(sp.id)).map((sp) => {
             const label = ar ? sp.nameAr : sp.name;
             return (
               <div key={sp.id} className="relative">
@@ -186,7 +208,7 @@ export function NewCaseDialog() {
                   <span className="text-[14.5px] font-bold leading-tight text-ink">{label}</span>
                   <span className="text-[12px] leading-snug text-ink-3">{ar ? sp.descAr : sp.desc}</span>
                 </button>
-                {canCustomise && (standardSpecialty(sp.id, doc) || isOwnTemplateId(sp.id)) && (
+                {!sampleMode && canCustomise && (standardSpecialty(sp.id, doc) || isOwnTemplateId(sp.id)) && (
                   <button
                     type="button"
                     onClick={() => {
@@ -205,6 +227,7 @@ export function NewCaseDialog() {
           })}
         </div>
       )}
+      {!similar && (sampleMode ? <SampleLink back onClick={() => setSampleMode(false)} /> : <SampleLink onClick={() => setSampleMode(true)} />)}
     </Dialog>
   );
 }

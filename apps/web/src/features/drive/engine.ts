@@ -8,6 +8,7 @@ import { KV, resetDriveBookkeeping } from './bookkeeping';
 import { clockMs, type RequestNote } from './netLog';
 import { createRecorder, outcomeOf, type PassReport, type PassWhy } from './passReport';
 import { readUnsent } from './waiting';
+import { isSample } from '@/features/sample/flag';
 import { ALIVE_MS, folderLink } from './driveCore';
 import { AuthExpired, Cancelled, Offline, PicturesUnreadable, QuotaExceeded, RateLimited, RootGone, ServerError, TimedOut, type BackupProvider, type RemoteCaseEntry } from './provider';
 import { RESTORE_EVERY_MS, dropHeldFile, heldFileOf, neutralPlaceholder, runMirrorRestore, runRestore, runTargetedRestore, type MirrorResult, type RestoreDeps, type RestoreLabels, type RestoreOutcome, type TargetItem } from './restore';
@@ -482,7 +483,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
    */
   async function backUpCase(caseId: string): Promise<'ok' | 'unsent' | 'pictures'> {
     const row = await db.cases.get(caseId);
-    if (!row) return 'ok';
+    // A sample (a made-up case) never goes to Google Drive, whoever asks.
+    if (!row || isSample(row)) return 'ok';
     const readAt = row.updatedAt;
     let photos = await db.photos.where('caseId').equals(caseId).toArray();
     const stamps = new Map(photos.map((p) => [p.id, photoStamp(p)]));

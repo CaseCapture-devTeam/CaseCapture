@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Copy, Files, FileStack, FolderOpen, History as HistoryIcon, Link2, MoreHorizontal, Repeat, Send, Settings2, SlidersHorizontal, Trash2, UserPlus, Users, X } from 'lucide-react';
+import { Copy, Files, FileStack, FolderOpen, History as HistoryIcon, Link2, MoreHorizontal, Repeat, RotateCcw, Send, Settings2, SlidersHorizontal, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { useEditor, allSpecialties, getSpecialty } from '@/app/stores';
 import { setPhotoCategory } from '@/features/photos/service';
 import type { CaseStatus, Snapshot } from '@/domain/types';
@@ -15,7 +15,9 @@ import { pointKindsForNewSpecialty, writePointKinds } from '../pointKinds';
 import { pointPhotosForNewSpecialty, writePointPhotos } from '../pointPhotos';
 import { listSnapshots, restoreCase, trashCase } from '../repo';
 import { Button, IconButton, Input, Segmented, cx } from '@/ui/primitives';
-import { Dialog, Menu, toast, type MenuItem } from '@/ui/overlays';
+import { Dialog, Menu, confirmDialog, toast, type MenuItem } from '@/ui/overlays';
+import { isSample } from '@/features/sample/flag';
+import { SampleBlockedDialog } from '@/features/sample/SampleBlocked';
 import { useSafeRunner } from '../useSafeRunner';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import { useGlobalFeatures } from '@/features/appconfig/store';
@@ -51,6 +53,8 @@ export function CaseMenu() {
   // "Share a link": for any case that is not in the trash, while the owner keeps the web-page export on. A case that was never charged pays for its first link (it counts as its export).
   const shareOffered = !c.deletedAt && features.htmlExport;
   const photos = useEditor((s) => s.photos);
+  // The made-up sample case: it stays on this device, so sharing says why it cannot (a plain line), and it can be put back as it was.
+  const sample = isSample(c);
   const [shareOpen, setShareOpen] = useState(false);
   const teamsOn = features.teams;
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -63,7 +67,7 @@ export function CaseMenu() {
   const [specialtyOpen, setSpecialtyOpen] = useState(false);
   const run = useSafeRunner();
   // A case that was backed up or saved to Google Drive before has its own folder there (CaseCapture > specialty > patient): one tap opens it.
-  const driveOn = useDriveAvailable();
+  const driveOn = useDriveAvailable() && !sample;
   const driveFolder = useExportRecords((s) => s.records[c.id]?.folderLink ?? (c.driveFolderId ? folderUrl(c.driveFolderId) : null));
   const driveConnected = useDrive((s) => isConnectedStatus(s.status));
   const [driveFilesOpen, setDriveFilesOpen] = useState(false);
@@ -100,7 +104,22 @@ export function CaseMenu() {
     nav('/cases');
   };
 
+  const resetSampleCase = async () => {
+    const ok = await confirmDialog({ title: t('sample.menu.resetTitle'), body: t('sample.menu.resetBody'), confirmLabel: t('sample.menu.resetYes') });
+    if (!ok) return;
+    try {
+      await flush();
+      const { resetSample } = await import('@/features/sample/install');
+      await resetSample(c.id);
+      toast(t('sample.menu.resetDone'), { tone: 'ok' });
+    } catch (e) {
+      console.error(e);
+      toast(t('sample.menu.resetFailed'), { tone: 'error' });
+    }
+  };
+
   const items: MenuItem[] = [
+    ...(sample ? [{ label: t('sample.menu.reset'), icon: <RotateCcw />, onSelect: () => void run('resetSample', resetSampleCase) }] : []),
     { label: t('common.duplicate'), icon: <Copy />, onSelect: () => void run('duplicate', duplicate) },
     ...(templatesOn ? [{ label: t('library.useAsTemplate'), icon: <FileStack />, onSelect: () => void run('template', makeTemplate) }] : []),
     ...(pageOn ? [{ label: pageStale ? t('patientPage.menuStale') : t('patientPage.menu'), icon: <Send />, separatorBefore: true, onSelect: () => usePatientPageUi.getState().setOpen(true) }] : []),
@@ -128,7 +147,8 @@ export function CaseMenu() {
         items={items}
       />
       {driveOn && driveConnected && <DriveFilesDialog caseId={c.id} open={driveFilesOpen} onOpenChange={setDriveFilesOpen} />}
-      {shareOffered && <ShareDialog open={shareOpen} onOpenChange={setShareOpen} c={c} sp={getSpecialty(c.specialty)} photos={photos} />}
+      {shareOffered && !sample && <ShareDialog open={shareOpen} onOpenChange={setShareOpen} c={c} sp={getSpecialty(c.specialty)} photos={photos} />}
+      {shareOffered && sample && <SampleBlockedDialog open={shareOpen} onOpenChange={setShareOpen} kind="share" specialty={c.specialty} />}
       {teamsOn && inviteOpen && (
         <Suspense fallback={null}>
           <InviteDialog open={inviteOpen} onOpenChange={setInviteOpen} c={c} />

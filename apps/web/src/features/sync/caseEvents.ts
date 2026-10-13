@@ -4,6 +4,7 @@ import { BUILT_IN_SPECIALTIES } from '@/features/specialties/catalog';
 import { db, kvGet, kvSet } from '@/storage/db';
 import { track } from './events';
 import { ensureSyncId } from './syncId';
+import { isSample, isSampleId } from '@/features/sample/flag';
 
 /**
  * Small helpers that turn "something happened to a case" into a queued usage event. They only ever pass ids, numbers
@@ -27,18 +28,27 @@ async function safe(work: () => Promise<unknown>): Promise<void> {
   }
 }
 
+/**
+ * Like `safe`, for an event about one case: the made-up sample case is nobody's real case, so nothing about it is queued (no fingerprint of it ever leaves this device;
+ * its own two events, `sample_case_open` and `sample_case_export`, carry no case id and go through `trackFeature`).
+ */
+async function safeCase(c: Pick<CaseRecord, 'id'> & { sample?: unknown }, work: () => Promise<unknown>): Promise<void> {
+  if (isSample(c) || (await isSampleId(c.id))) return;
+  await safe(work);
+}
+
 export const trackCaseCreated = (c: CaseRecord): Promise<void> =>
-  safe(async () => {
+  safeCase(c, async () => {
     await track('case_created', { caseId: await ensureSyncId(c), specialty: c.specialty, caseTypeIndex: await caseTypeIndex(c.specialty, c.casetype) });
   });
 
 export const trackCaseDeleted = (c: Pick<CaseRecord, 'id' | 'syncId'>): Promise<void> =>
-  safe(async () => {
+  safeCase(c, async () => {
     await track('case_deleted', { caseId: await ensureSyncId(c) });
   });
 
 export const trackStatusChanged = (c: Pick<CaseRecord, 'id' | 'syncId'>, status: CaseStatus): Promise<void> =>
-  safe(async () => {
+  safeCase(c, async () => {
     await track('case_status_changed', { caseId: await ensureSyncId(c), status });
   });
 
@@ -55,7 +65,7 @@ export interface ExportInfo {
 }
 
 export const trackCaseExported = (c: CaseRecord, info: ExportInfo): Promise<void> =>
-  safe(async () => {
+  safeCase(c, async () => {
     await track('case_exported', {
       caseId: await ensureSyncId(c),
       specialty: c.specialty,
@@ -81,7 +91,7 @@ const widgetsSeenNow = new Set<string>();
  * leaves the device, and the event itself carries only the feature name and the specialty.
  */
 export const trackClinicalWidget = (c: Pick<CaseRecord, 'id' | 'specialty'>, widgetId: string): Promise<void> =>
-  safe(async () => {
+  safeCase(c, async () => {
     const key = `${c.id}|${widgetId}`;
     if (widgetsSeenNow.has(key)) return;
     widgetsSeenNow.add(key);
@@ -112,7 +122,7 @@ const journeySeenNow = new Set<string>();
  * feature name and the specialty id, never a step, an owner name or a note.
  */
 const trackJourneyOnce = (c: Pick<CaseRecord, 'id' | 'specialty'>, kind: 'mark' | 'owner' | 'photo' | 'teeth' | 'rename' | 'point_add' | 'point_pick' | 'album_story'): Promise<void> =>
-  safe(async () => {
+  safeCase(c, async () => {
     const key = `${c.id}|${kind}`;
     if (journeySeenNow.has(key)) return;
     journeySeenNow.add(key);

@@ -285,6 +285,18 @@ export interface CaseTrashAct {
   on: boolean;
 }
 
+/**
+ * Only on the made-up SAMPLE case a newcomer opens to see what CaseCapture makes (features/sample). Its presence IS the mark: a sample stays on this device
+ * (no backup, no live mirror, no usage fingerprint, no share link), exports free of charge with a "SAMPLE" mark on every page, and counts for nothing
+ * (levels, streaks, goals). It travels with a copy of the case (a duplicate of a sample is a sample) and an older app version simply ignores it.
+ * `v` is the version of the recipe format the sample was built from, `at` when it was built (ms), `story` which specialty's recipe it follows.
+ */
+export interface CaseSample {
+  v: 1;
+  at: number;
+  story: string;
+}
+
 export interface CaseRecord {
   id: string;
   specialty: SpecialtyId;
@@ -356,6 +368,8 @@ export interface CaseRecord {
   team?: CaseTeam;
   /** Whether this case's team sharing has been charged (see `CaseTeamCharge`). Missing = never shared. */
   teamCharge?: CaseTeamCharge;
+  /** Set only on the made-up sample case (see `CaseSample`). Never set by any other action; tolerant: anything but an object is "not a sample". */
+  sample?: CaseSample;
   /** Reference lines for the final slide of the journal export style (one per line, edited on the export page). Missing = the placeholder lines. */
   references?: string[];
 }

@@ -4,7 +4,8 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import Dexie from 'dexie';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Check, Copy, FileStack, Image as ImageIcon, Link2, MoreHorizontal, Send, RotateCcw, Trash2, UserPlus, Users } from 'lucide-react';
+import { Check, Copy, FileStack, Image as ImageIcon, Link2, MoreHorizontal, Send, RotateCcw, Sparkles, Trash2, UserPlus, Users } from 'lucide-react';
+import { isSample } from '@/features/sample/flag';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { db } from '@/storage/db';
 import { useRelativeTime } from '@/lib/hooks';
@@ -155,6 +156,12 @@ export function CaseCard({ c, actions, selected, onSelect }: { c: CaseRecord; ac
             </div>
           )}
           <div className="absolute start-2.5 top-2.5 flex gap-1.5">
+            {isSample(c) && (
+              <Badge tone="accent" className="bg-surface/90 backdrop-blur">
+                <Sparkles className="size-3" aria-hidden />
+                {t('sample.chip')}
+              </Badge>
+            )}
             <Badge tone={STATUS_TONE[c.status]} className="bg-surface/90 backdrop-blur">
               {t(`status.${c.status}`)}
             </Badge>
@@ -256,6 +263,12 @@ export function CaseRow({ c, actions, selected, onSelect }: { c: CaseRecord; act
           </div>
         </div>
         <JourneyProgress view={journey} wide={false} className="hidden shrink-0 sm:flex" />
+        {isSample(c) && (
+          <Badge tone="accent" className="shrink-0">
+            <Sparkles className="size-3" aria-hidden />
+            {t('sample.chip')}
+          </Badge>
+        )}
         <Badge tone={STATUS_TONE[c.status]} className="hidden sm:inline-flex">
           {t(`status.${c.status}`)}
         </Badge>

@@ -6,7 +6,7 @@ import { DEFAULT_GLOBAL_FEATURES, type LicenceClaims, type ReferralDto } from '@
 import i18n from '@/i18n';
 import { blankCase } from '@/features/cases/repo';
 import { DEFAULT_SETTINGS, getSpecialty, useSettings } from '@/app/stores';
-import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
+import { closeUserDb, db, deleteUserDb, openUserDb, kvSet } from '@/storage/db';
 import { useSession } from '@/features/auth/session';
 import { useAppConfig } from '@/features/appconfig/store';
 import { useReferral } from '@/features/referral/store';
@@ -70,6 +70,7 @@ beforeEach(async () => {
   await i18n.changeLanguage('en');
   userId = `dash-welcome-${++n}`;
   await openUserDb(userId);
+  await kvSet('sample.card.dismissed', true); // these tests are about the first-case card: the sample card has its own tests (Dashboard.sample.ui.test.tsx)
   useReferral.setState({ load: vi.fn(async () => undefined), data: REFERRAL, state: 'ready' });
   connect.mockClear();
   resetWelcomeBackForTests();

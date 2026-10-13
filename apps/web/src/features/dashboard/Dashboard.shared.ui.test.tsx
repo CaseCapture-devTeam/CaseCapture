@@ -9,7 +9,7 @@ import { usePulse } from '@/features/pulse/store';
 import { useSession } from '@/features/auth/session';
 import { useReferral } from '@/features/referral/store';
 import { useAppConfig } from '@/features/appconfig/store';
-import { closeUserDb, db, openUserDb } from '@/storage/db';
+import { closeUserDb, db, openUserDb, kvSet } from '@/storage/db';
 import { getSpecialty } from '@/app/stores';
 import { blankCase } from '@/features/cases/repo';
 import type { CaseRecord } from '@/domain/types';
@@ -35,6 +35,7 @@ beforeEach(async () => {
   usePrefsSettled.setState({ settled: true });
   usePulse.setState({ casesElsewhere: 0 });
   await openUserDb('dashboard-shared-test');
+  await kvSet('sample.card.dismissed', true); // these tests are about the first-case card: the sample card has its own tests (Dashboard.sample.ui.test.tsx)
   await db.cases.clear();
   useSession.setState({ online: true });
   useReferral.setState({ load: vi.fn(async () => undefined), data: READY, state: 'ready' });

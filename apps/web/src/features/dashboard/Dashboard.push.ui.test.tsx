@@ -63,6 +63,7 @@ beforeEach(async () => {
   await i18n.changeLanguage('en');
   userId = `dash-push-${++n}`;
   await openUserDb(userId);
+  await kvSet('sample.card.dismissed', true); // these tests are about the first-case card: the sample card has its own tests (Dashboard.sample.ui.test.tsx)
   useReferral.setState({ load: vi.fn(async () => undefined), data: REFERRAL, state: 'ready' });
   resetWelcomeBackForTests();
   usePush.setState({ state: 'off', checked: true });

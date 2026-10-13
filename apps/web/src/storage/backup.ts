@@ -1,4 +1,5 @@
 import { beginBusy } from '@/app/busy';
+import { isSample } from '@/features/sample/flag';
 import { db, type CaseCaptureDB, type CustomTemplate, type KV, type LearnedItem, type PairItem, type PhotoCorrection } from './db';
 import { tombstoneId, type CaseRecord, type PhotoRecord, type Snapshot, type Tombstone } from '@/domain/types';
 import {
@@ -45,7 +46,7 @@ type PhotoMeta = Omit<PhotoRecord, 'blob' | 'thumb' | 'orig' | 'tiny' | 'tinyTyp
  * The account-preferences mirror keeps its own notes under "mirror." (when each value was last agreed with the server, and the copy of the old settings a device keeps once): they only
  * make sense on the device that made them.
  */
-export const isDeviceOnlyKey = (key: string): boolean => key.startsWith('drive.') || key.startsWith('hero.') || key.startsWith('mirror.') || key.startsWith('share.') || key.startsWith('team.');
+export const isDeviceOnlyKey = (key: string): boolean => key.startsWith('drive.') || key.startsWith('hero.') || key.startsWith('mirror.') || key.startsWith('share.') || key.startsWith('team.') || key.startsWith('sample.cue.');
 
 /** What the Drive library file and the .ccbackup file share: everything that is not a case, a photo or a deletion note. */
 export interface LibraryData {
@@ -115,13 +116,19 @@ async function buildBackup(opts: { onProgress?: (done: number, total: number) =>
   const { default: JSZip } = await import('jszip');
   const zip = new JSZip();
 
-  const [cases, snapshots, photos, tombstones, { learned, pairs, corrections, kv, templates }] = await Promise.all([
+  const [allCases, allSnapshots, allPhotos, tombstones, { learned, pairs, corrections, kv, templates }] = await Promise.all([
     db.cases.toArray(),
     db.snapshots.toArray(),
     db.photos.toArray(),
     db.tombstones.toArray(),
     readLibraryData(),
   ]);
+
+  // The made-up sample case is nobody's patient: it is left out of a backup file (features/sample).
+  const sampleIds = new Set(allCases.filter(isSample).map((c) => c.id));
+  const cases = allCases.filter((c) => !sampleIds.has(c.id));
+  const snapshots = allSnapshots.filter((x) => !sampleIds.has(x.caseId));
+  const photos = allPhotos.filter((p) => !sampleIds.has(p.caseId));
 
   const stillPending = photos.filter((p) => p.pending).length;
   if (stillPending > 0) throw new FullPhotosError('failed', stillPending);

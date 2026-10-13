@@ -12,6 +12,7 @@ import type { DriveSyncMode } from '@/features/drive/fastCheck';
 import { DRIVE_EXPORT_FORMATS, normalizeDriveFormats } from '@/features/drive/exportFormats';
 import { keepChartDecisions } from '@/features/team/charts/layer';
 import { noteChipChanges } from '@/features/cases/chipLog';
+import { isSample } from '@/features/sample/flag';
 import { postAccount } from './crossTab';
 import { editorSaved } from '@/features/live/afterSave';
 import { emitPrefChange } from '@/features/prefs/changes';
@@ -425,7 +426,8 @@ export const useEditor = create<EditorState>((set, get) => {
         await saveCase(c);
         set({ save: 'saved', savedAt: Date.now() });
         // The dentist's own edit is on this device: the instant mirror may now carry it to the other devices (a copy that only arrived here never gets this far).
-        editorSaved(c.id);
+        // (The made-up sample case is never mirrored to another device.)
+        if (!isSample(c)) editorSaved(c.id);
       } catch (e) {
         console.error(e);
         set({ save: 'error' });

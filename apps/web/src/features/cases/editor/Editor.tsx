@@ -41,6 +41,9 @@ import { NewerCopyBar } from '@/features/drive/NewerCopyBar';
 import { PatientPageHost } from '@/features/patientPage/ui';
 import { TeamChip } from '@/features/team/TeamChip';
 import { dotted } from '@/lib/text';
+import { SampleBanner } from '@/features/sample/SampleBanner';
+import { useSampleExportCue } from '@/features/sample/cue';
+import { isSample } from '@/features/sample/flag';
 
 export default function Editor() {
   const { id = '', step } = useParams();
@@ -66,6 +69,9 @@ export default function Editor() {
   }, [id, open]);
   useEffect(() => () => useEditor.getState().close(), []);
 
+  // The made-up sample case: a band under the top bar, and a gentle cue on Export the first time it is opened.
+  const sample = isSample(c);
+  const exportCue = useSampleExportCue(id, sample);
   const sp = c ? getSpecialty(c.specialty) : null;
   const widgetData = c?.widgets;
   // the Clinical step of a template that dropped every tool stays for as long as this case is open once it was there (clearing its last value must not move the dentist away)
@@ -203,7 +209,16 @@ export default function Editor() {
             </>
           )}
           {current !== 'export' && (
-            <Button variant="primary" icon={<FileDown className="size-4" />} onClick={() => go('export')} aria-label={t('editor.export')}>
+            <Button
+              variant="primary"
+              icon={<FileDown className="size-4" />}
+              className={exportCue.cue ? 'cta-glow cue-gentle' : undefined}
+              onClick={() => {
+                exportCue.seen();
+                go('export');
+              }}
+              aria-label={t('editor.export')}
+            >
               <span className="max-[359px]:hidden">{t('editor.export')}</span>
             </Button>
           )}
@@ -226,6 +241,7 @@ export default function Editor() {
             <TeamSyncBar c={c} />
           </Suspense>
         )}
+        {sample && <SampleBanner step={current} specialty={c.specialty} />}
       </header>
 
       <div className="flex min-h-0 flex-1">

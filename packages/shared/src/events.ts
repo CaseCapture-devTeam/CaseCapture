@@ -69,6 +69,8 @@ export const FEATURES = ['ocr', 'html_export', 'template', 'duplicate', 'backup'
   'photos_stuck', 'photos_healed',
   // Added with photos on diagnosis points (a photo taken for a finding, one picked from the case, and the album's "By case story" view; each once per case)
   'point_photo_add', 'point_photo_pick', 'album_story_view',
+  // Added with the sample case (a newcomer opened the made-up case of a specialty / made its files). Neither carries a case, a patient or any text.
+  'sample_case_open', 'sample_case_export',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 

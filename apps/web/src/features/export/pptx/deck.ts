@@ -14,6 +14,7 @@ import { CHIP_DASH, CHIP_SEP, JOURNEY_COLS, JOURNEY_FS, JOURNEY_TOP, STEPS_TABLE
 import { TEAM_COLS, TEAM_FS, TEAM_MARGIN, TEAM_TOP, planTeam } from '../teamPlan';
 import { JP_BOX, JP_COLS, planJourneyPhotos, planStepGallery } from '../journeyPhotoPlan';
 import { FP_BOX, FP_CELL_W, FP_TEXT_W, planFindingPhotos } from '../findingPhotoPlan';
+import { isSample } from '@/features/sample/flag';
 import { madeWithHost } from '../madeWith';
 import { pageTitle, renderWidgetSlide, widgetPages } from '@/features/specialties/widgets/slides';
 
@@ -207,6 +208,22 @@ function defineMaster(ctx: DeckContext, t: Target, def: { title: string; backgro
     t.slideLayouts[t.slideLayouts.length - 1]._rels.push({ type: 'hyperlink', data: 'dummy', rId: MW_RID, Target: xmlAttr(ctx.madeWith!.url) });
   }
 }
+/**
+ * The watermark line (the free trial's). The made-up SAMPLE case's is a clear amber label instead (features/sample), the same on every page: it is what makes a sample's file
+ * impossible to pass off as a real case's. Same objects for a master and for a recorded slide.
+ */
+function watermarkObjs(ctx: DeckContext, box: { x: number; y: number; w: number; h: number }): any[] {
+  if (!ctx.watermark) return [];
+  if (isSample(ctx.c)) {
+    const w = Math.min(box.w, 3.1);
+    const x = box.x + (box.w - w) / 2;
+    return [
+      { rect: { x, y: box.y + 0.02, w, h: box.h - 0.04, fill: { color: 'FBBF24' } } },
+      { text: { text: ctx.watermark, options: { x, y: box.y + 0.02, w, h: box.h - 0.04, align: 'center', valign: 'middle', fontSize: 9, bold: true, color: '1F2937', ...faceOpt(ctx), ...rtl(ctx) } } },
+    ];
+  }
+  return [{ text: { text: ctx.watermark, options: { ...box, align: 'center', valign: 'middle', fontSize: 8, color: ctx.C.muted, ...faceOpt(ctx), ...rtl(ctx) } } }];
+}
 function capObjs(ctx: DeckContext) {
   const g = capGeo();
   const objs: any[] = [];
@@ -220,7 +237,7 @@ function capObjs(ctx: DeckContext) {
   }
   if (ctx.madeWith) objs.push(madeWithText(ctx, { x: mwRight - 3.9, y: g.ly, w: 3.9, h: g.lh }, ctx.C.muted, 'right'));
   if (ctx.brand.clinic) objs.push({ text: { text: ctx.brand.clinic, options: { x: 0.4, y: g.ly, w: ctx.madeWith ? 3 : 5, h: g.lh, align: 'left', valign: 'middle', fontSize: 8.5, bold: true, color: ctx.C.muted, ...faceOpt(ctx), ...rtl(ctx) } } });
-  if (ctx.watermark) objs.push({ text: { text: ctx.watermark, options: { x: ctx.madeWith ? 3.5 : 4.2, y: g.ly, w: ctx.madeWith ? 3.5 : 5, h: g.lh, align: 'center', valign: 'middle', fontSize: 8, color: ctx.C.muted, ...faceOpt(ctx), ...rtl(ctx) } } });
+  if (ctx.watermark) objs.push(...watermarkObjs(ctx, { x: ctx.madeWith ? 3.5 : 4.2, y: g.ly, w: ctx.madeWith ? 3.5 : 5, h: g.lh }));
   return objs;
 }
 function ensureBaseMaster(ctx: DeckContext, t: Target) {
@@ -398,7 +415,8 @@ function coverSlide(ctx: DeckContext, t: Target) {
   } else {
     s.addText('—', { x: tsX, y: botY + 0.34, w: tsW, h: 0.5, color: C.muted, fontSize: 12 });
   }
-  if (ctx.watermark) s.addText(ctx.watermark, { x: 4.2, y: H - 0.35, w: 5, h: 0.25, align: 'center', fontSize: 8, color: C.muted });
+  if (isSample(ctx.c)) drawObjs(s, watermarkObjs(ctx, { x: 4.2, y: H - 0.35, w: 5, h: 0.25 }));
+  else if (ctx.watermark) s.addText(ctx.watermark, { x: 4.2, y: H - 0.35, w: 5, h: 0.25, align: 'center', fontSize: 8, color: C.muted });
 }
 
 /** The fill of the i-th treatment phase: the look's three phase colours, cycling, so a fourth stage (or a tenth) still gets a colour. */
