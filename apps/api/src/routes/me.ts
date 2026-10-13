@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { LIBRARY_MAX_BYTES, driveHintBodySchema, emailChangeSchema, librarySchema, passwordCheckSchema, profileSchema, putPrefsBodySchema } from '@casecapture/shared';
+import { LIBRARY_MAX_BYTES, driveBeatBodySchema, driveHintBodySchema, emailChangeSchema, librarySchema, passwordCheckSchema, profileSchema, putPrefsBodySchema } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import { requireAuth, getAuth } from '../lib/authMiddleware.js';
 import { issueLicence } from '../lib/licence.js';
@@ -11,7 +11,23 @@ import { readImageSize } from '../services/files.js';
 import { checkLogo, deleteLogo, putLibrary, putLogo, readLibrary, readLogo, readPrefs, recordDriveBeat, setDriveHint, writePrefs } from '../services/prefs.js';
 import { requestEmailChange } from '../services/emailChanges.js';
 import { getPulse } from '../services/pulse.js';
+import type { NudgeDetail } from '../services/live.js';
 import { findUserById, toUserDto, updateProfile } from '../services/users.js';
+
+/** The Drive notice's body when there is a valid one (see driveBeatBodySchema); undefined for none, an old app's empty request, too much, or anything else. Never throws. */
+async function readBeatDetail(c: Parameters<typeof getAuth>[0]): Promise<NudgeDetail | undefined> {
+  try {
+    const text = await c.req.text();
+    if (text.length === 0 || text.length > 4_096) return undefined;
+    const parsed = driveBeatBodySchema.safeParse(JSON.parse(text));
+    if (!parsed.success) return undefined;
+    const { cases, library, from } = parsed.data;
+    const detail: NudgeDetail = { ...(cases && cases.length > 0 ? { cases } : {}), ...(library !== undefined ? { library } : {}), ...(from ? { from } : {}) };
+    return Object.keys(detail).length > 0 ? detail : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export function createMeRoutes(deps: AppDeps): Hono {
   const app = new Hono();
@@ -23,7 +39,8 @@ export function createMeRoutes(deps: AppDeps): Hono {
   const logoLimiter = createRateLimiter({ windowMs: 60_000, max: 6 });
   const driveLimiter = createRateLimiter({ windowMs: 60_000, max: 10 });
   const pulseLimiter = createRateLimiter({ windowMs: 60_000, max: 10 });
-  const driveBeatLimiter = createRateLimiter({ windowMs: 60_000, max: 12 });
+  // (30 a minute: one notice per case now, a few seconds apart, from each of the dentist's devices.)
+  const driveBeatLimiter = createRateLimiter({ windowMs: 60_000, max: 30 });
   const libraryWriteLimiter = createRateLimiter({ windowMs: 60_000, max: 6 });
   const libraryReadLimiter = createRateLimiter({ windowMs: 60_000, max: 30 });
   const passwordCheckLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 5 });
@@ -43,11 +60,14 @@ export function createMeRoutes(deps: AppDeps): Hono {
     return c.json(await getPulse(db, getAuth(c).userId, now(), deps.config.BUILD_ID));
   });
 
-  // "My Google Drive changed": an empty request (the body is never read). The server keeps the time and nothing else (no case, no count); the dentist's other
-  // devices see it in the pulse and look at their Drive soon. Answers the server's clock (and the time that was stored before) so the sender can tell its own beat from another device's. One database call.
+  // "My Google Drive changed". The server keeps the time and nothing else (no case, no count); the dentist's other devices see it in the pulse and look at their Drive soon.
+  // Answers the server's clock (and the time that was stored before) so the sender can tell its own beat from another device's. One database call.
+  // The body is optional (an older app sends none) and read tolerantly: if it is exactly { cases?, library?, from? } (case codes with times, a flag, a device id; see
+  // driveBeatBodySchema) it travels with the live nudge so the other devices can fetch just those cases; anything else in it, or a body that is not JSON, is ignored.
+  // None of it is stored, logged or answered back.
   app.post('/me/drive-beat', rateLimitMiddleware(driveBeatLimiter, now, byUser('drive-beat')), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await recordDriveBeat(db, getAuth(c).userId, now()));
+    return c.json(await recordDriveBeat(db, getAuth(c).userId, now(), await readBeatDetail(c)));
   });
 
   // "Is this my current password?" before the app makes the account lock of team cases (it is locked with that password). The same check as the login, 5 tries

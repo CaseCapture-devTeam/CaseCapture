@@ -4,7 +4,7 @@ import type { Db } from '../db/client.js';
 import { guard, isGuardFailure, rowsOfBatchEntry, sqlValues, type BatchItem } from '../db/atomic.js';
 import { ApiError } from '../lib/errors.js';
 import { newStorageKey, type FileStorage } from './files.js';
-import { emitNudge } from './live.js';
+import { emitNudge, type NudgeDetail } from './live.js';
 
 /**
  * Preferences that follow the dentist from device to device (see packages/shared/src/prefs.ts for the allow-list).
@@ -237,16 +237,17 @@ export async function readLibrary(db: Db, storage: FileStorage, userId: string):
 
 /**
  * A device sent something to the dentist's own Google Drive: remember WHEN, on the server's clock, and nothing else (no case, no count, no name). The
- * other devices see the time move in the pulse and look at Drive soon. One database call (the read before, the write and the read-back are one batch).
+ * other devices see the time move in the pulse and look at Drive soon. `detail` (the case codes, the library flag and the sending device's id, all optional) is NOT stored: it only travels with the live nudge. One database call (the read before, the write and the read-back are one batch).
  * `at` is the stored time, which is also what the pulse will say; `prev` is the time that was there before (0: none). The sender needs `prev`: when another
  * device's beat came just before its own, the pulse will only ever show it its own time, so this is its one chance to learn that the other device sent something.
  */
-export async function recordDriveBeat(db: Db, userId: string, now: number): Promise<{ at: number; prev: number }> {
+export async function recordDriveBeat(db: Db, userId: string, now: number, detail?: NudgeDetail): Promise<{ at: number; prev: number }> {
   const read = () => db.all(sql`select updated_at from user_prefs where user_id = ${userId} and key = ${DRIVE_BEAT_KEY}`) as unknown as BatchItem<'sqlite'>;
   const raw = (await db.batch([read(), upsert(db, userId, DRIVE_BEAT_KEY, '0', now), read()])) as unknown as unknown[];
   const before = rowsOfBatchEntry(raw[0])[0] as { updated_at: number } | undefined;
   const after = rowsOfBatchEntry(raw[2])[0] as { updated_at: number } | undefined;
-  emitNudge(userId, 'drive');
+  // What the notice names travels to the account's open lines and is stored nowhere (the row above holds the time and a placeholder, as ever).
+  emitNudge(userId, 'drive', detail);
   return { at: after?.updated_at ?? now, prev: before?.updated_at ?? 0 };
 }
 

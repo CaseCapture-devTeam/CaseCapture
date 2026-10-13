@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Context, MiddlewareHandler } from 'hono';
-import { LIVE_TICKET_TTL_S, liveDeviceId, type CaseSignal, type LiveCaseSignal, type LiveNudge, type LiveTicketResponse, type PulsePartName } from '@casecapture/shared';
+import { LIVE_TICKET_TTL_S, liveDeviceId, type CaseSignal, type DriveBeatBody, type LiveCaseSignal, type LiveNudge, type LiveTicketResponse, type PulsePartName } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import type { JsonCache } from './cache.js';
 
@@ -24,23 +24,27 @@ export interface LineNamespaceLike {
   get(id: unknown): { fetch(input: string | Request, init?: RequestInit): Promise<Response> };
 }
 
+/** What a `drive` nudge may name besides the part (case codes, times, whether the library changed, and the sending device's id: nothing else). */
+export type NudgeDetail = Pick<DriveBeatBody, 'cases' | 'library' | 'from'>;
+
 interface Pending {
   userId: string;
   part: PulsePartName;
+  detail?: NudgeDetail;
 }
 
 const outbox = new AsyncLocalStorage<Map<string, Pending>>();
 
 /** Called by a writer once its change is in the batch it is about to run: "this part of this account changed". A no-op outside a request. */
-export function emitNudge(userId: string, part: PulsePartName): void {
-  outbox.getStore()?.set(`${userId}|${part}`, { userId, part });
+export function emitNudge(userId: string, part: PulsePartName, detail?: NudgeDetail): void {
+  outbox.getStore()?.set(`${userId}|${part}`, { userId, part, ...(detail ? { detail } : {}) });
 }
 
 /** Tell one account's line that a part changed. Never throws, never waits longer than the call itself. */
-export async function nudge(line: LineNamespaceLike | undefined, userId: string, part: PulsePartName, at: number): Promise<void> {
+export async function nudge(line: LineNamespaceLike | undefined, userId: string, part: PulsePartName, at: number, detail?: NudgeDetail): Promise<void> {
   if (!line) return;
   try {
-    const body: LiveNudge = { part, at };
+    const body: LiveNudge = { part, at, ...(detail?.cases ? { cases: detail.cases } : {}), ...(detail?.library !== undefined ? { library: detail.library } : {}), ...(detail?.from ? { from: detail.from } : {}) };
     const stub = line.get(line.idFromName(userId));
     const res = await stub.fetch('https://line/nudge', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     // The answer is small JSON; read it so the connection is released.
@@ -56,7 +60,7 @@ export function createNudgeDispatcher(deps: AppDeps): (c: Context, pending: read
     const line = deps.line;
     if (!line || pending.length === 0) return;
     const at = deps.now();
-    const task = Promise.allSettled(pending.map((p) => nudge(line, p.userId, p.part, at)));
+    const task = Promise.allSettled(pending.map((p) => nudge(line, p.userId, p.part, at, p.detail)));
     if (deps.defer) {
       deps.defer(task);
       return;
