@@ -81,7 +81,7 @@ import type {
   WalletAdjustInput,
   WalletAdjustResponse,
 } from '@casecapture/shared';
-import { paymentsAutoSettingsSchema } from '@casecapture/shared';
+import { paymentsAutoSettingsSchema, type ReaderHealthResponse } from '@casecapture/shared';
 import { authedBlob, authedCall, authedForm } from '@/features/auth/api';
 import type { PaymentsAutoSettings } from '@/features/billing/autoDecision';
 
@@ -269,6 +269,8 @@ export const adminApi = {
     bulkApprove: async (ids: string[]): Promise<BulkApproveResult[]> => (await post<{ results: BulkApproveResult[] }>('/admin/payment-requests/bulk-approve', { ids })).results,
     /** Take back an automatic approval (only while its undo window is open). */
     undoAuto: (id: string) => post<unknown>(`/admin/requests/${id}/undo-auto`),
+    /** Ask the AI to read the saved picture of a WAITING request again (owner only). `ok: false` = it gave no answer and nothing changed. */
+    reread: (id: string) => post<{ request: AdminPaymentRequestDto; ok: boolean; reason?: string }>(`/admin/payment-requests/${id}/reread`),
   },
 
   // ---- subscriptions
@@ -321,6 +323,8 @@ export const adminApi = {
     put: (group: SettingsGroup, body: unknown) => authedCall<SettingsResponse>('PUT', `/admin/settings/${group}`, body),
     /** "Recharge without typing" switches (Settings -> Payments). The answer may be the settings themselves or { settings }: both are read, and missing fields get the shared defaults. */
     paymentsAuto: {
+      /** How the AI reader has been doing (owner only). */
+      health: (days = 7) => get<ReaderHealthResponse>(`/admin/payments/reader-health?days=${days}`),
       get: async () => readPaymentsAuto(await get<unknown>('/admin/settings/payments-auto')),
       put: async (body: PaymentsAutoSettings) => readPaymentsAuto(await authedCall<unknown>('PUT', '/admin/settings/payments-auto', body)),
     },

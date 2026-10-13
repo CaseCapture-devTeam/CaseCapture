@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AUTO_CHECKS } from '@casecapture/shared';
 import type { AutoDecision } from '@/features/billing/autoDecision';
 import { agoText, autoLabelOf, canUndoAuto, failedChecks, remainingText } from './rechargeLogic';
 
@@ -6,7 +7,7 @@ const d = (mode: AutoDecision['mode'], outcome: AutoDecision['outcome'], failed:
   mode,
   outcome,
   at: 1,
-  checks: (['amount', 'receiver', 'ref_unused', 'image_unique', 'recent', 'sender', 'history', 'cap'] as const).map((id) => ({ id, ok: !failed.includes(id) })),
+  checks: AUTO_CHECKS.map((id) => ({ id, ok: !failed.includes(id) })),
 });
 
 describe('autoLabelOf', () => {
@@ -18,6 +19,15 @@ describe('autoLabelOf', () => {
     expect(autoLabelOf({ auto: d('live', 'hold', ['sender', 'image_unique']) })).toMatchObject({ kind: 'suspicious' });
     expect(autoLabelOf({ auto: d('dry_run', 'approve') })).toMatchObject({ kind: 'would_approve', tone: 'neutral' });
     expect(autoLabelOf({ auto: d('dry_run', 'hold', ['ref_unused']) })).toMatchObject({ kind: 'would_hold', tone: 'neutral' });
+  });
+  it('a picture that looks edited is a hold for the owner to look at, never an auto approval; the other new checks hold too', () => {
+    expect(autoLabelOf({ auto: d('live', 'hold', ['unedited']) })).toMatchObject({ kind: 'suspicious', failed: ['unedited'] });
+    expect(autoLabelOf({ auto: d('live', 'hold', ['method']) })).toMatchObject({ kind: 'for_you', failed: ['method'] });
+    expect(autoLabelOf({ auto: d('live', 'hold', ['status']) })).toMatchObject({ kind: 'for_you', failed: ['status'] });
+  });
+  it('an old stored decision with only the first eight checks still gets its label', () => {
+    const old: AutoDecision = { mode: 'dry_run', outcome: 'hold', at: 1, checks: (['amount', 'receiver', 'ref_unused', 'image_unique', 'recent', 'sender', 'history', 'cap'] as const).map((id) => ({ id, ok: id !== 'amount' })) };
+    expect(autoLabelOf({ auto: old })).toMatchObject({ kind: 'would_hold', failed: ['amount'] });
   });
   it('has no label only when the system made no decision at all', () => {
     expect(autoLabelOf({})).toBeNull();

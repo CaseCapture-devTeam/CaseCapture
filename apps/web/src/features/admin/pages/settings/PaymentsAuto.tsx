@@ -9,6 +9,7 @@ import { Section } from '../../ui/Section';
 import { Callout, ErrorState, LoadingBlock } from '../../ui/States';
 import { useLoader } from '../../ui/hooks';
 import { useGroupForm } from './useGroupForm';
+import { ReaderHealth } from './ReaderHealth';
 import { DEFAULT_DAILY_CAP, DEFAULT_HOLD_ABOVE, UNDO_CHOICES, paymentsAutoProblems, toForm, toSettings, type PaymentsAutoForm } from './paymentsAutoLogic';
 
 /** One line of the card: what the switch does, in plain words, and the switch. */
@@ -25,6 +26,27 @@ function SwitchRow({ id, label, hint, checked, onChange, disabled, children }: {
         <Switch id={id} checked={checked} onChange={onChange} disabled={disabled} />
       </div>
       {children}
+    </div>
+  );
+}
+
+/** A small number box with a label, a one-line hint and an optional unit at its end. */
+function NumberField({ id, label, hint, unit, mode = 'numeric', value, onChange, error, disabled }: { id: string; label: string; hint: string; unit?: string; mode?: 'numeric' | 'decimal'; value: string; onChange: (v: string) => void; error?: string; disabled?: boolean }) {
+  return (
+    <div>
+      <label htmlFor={id} className="block text-[13.5px] font-semibold text-ink">
+        {label}
+      </label>
+      <p className="mt-0.5 text-[13px] leading-snug text-ink-3">{hint}</p>
+      <div className="relative mt-2 max-w-40">
+        <Input id={id} type="text" inputMode={mode} dir="ltr" autoComplete="off" disabled={disabled} value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={!!error} className={cx('h-11 tnum rtl:text-right', unit ? 'pe-16' : '', error && '!border-danger')} />
+        {unit && <span className="pointer-events-none absolute inset-y-0 end-3 flex items-center text-[13px] font-semibold text-ink-3">{unit}</span>}
+      </div>
+      {error && (
+        <p role="alert" className="mt-1 text-[12.5px] font-medium text-danger">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -60,7 +82,8 @@ function PaymentsAutoCard({ saved, canEdit, onSaved }: { saved: PaymentsAutoForm
   const problem = (k: string) => {
     if (errors[k]) return fieldErrorText(t, errors[k]);
     const local = problems[k];
-    return local ? t(local === 'limit_invalid' ? 'console.payAuto.limitInvalid' : 'console.payAuto.hoursInvalid') : undefined;
+    if (!local) return undefined;
+    return t(local === 'limit_invalid' ? 'console.payAuto.limitInvalid' : local === 'reads_invalid' ? 'console.payAuto.readsInvalid' : local === 'budget_invalid' ? 'console.payAuto.budgetInvalid' : 'console.payAuto.hoursInvalid');
   };
   const anyAuto = draft.autoInstapay || draft.autoVodafone;
   const blocked = Object.keys(problems).length > 0;
@@ -69,7 +92,30 @@ function PaymentsAutoCard({ saved, canEdit, onSaved }: { saved: PaymentsAutoForm
     <div className="flex flex-col gap-5">
       <Section title={t('console.payAuto.title')} description={t('console.payAuto.subtitle')}>
         <div className="flex flex-col">
-          <SwitchRow id="pa-read" label={t('console.payAuto.read')} hint={t('console.payAuto.readHint')} checked={draft.read} onChange={(v) => set({ read: v })} disabled={!canEdit} />
+          <SwitchRow id="pa-read" label={t('console.payAuto.read')} hint={t('console.payAuto.readHint')} checked={draft.read} onChange={(v) => set({ read: v })} disabled={!canEdit}>
+            {draft.read && (
+              <div className="mt-3 flex flex-col gap-3.5 ps-0.5">
+                <div>
+                  <div id="pa-reader-label" className="text-[13.5px] font-semibold text-ink">
+                    {t('console.payAuto.reader')}
+                  </div>
+                  <p className="mt-0.5 text-[13px] leading-snug text-ink-3">{t('console.payAuto.readerHint')}</p>
+                  <Segmented
+                    className="mt-2"
+                    value={draft.reader}
+                    onChange={(v) => canEdit && set({ reader: v })}
+                    options={[
+                      { value: 'workers_ai' as const, label: t('console.payAuto.readerWorkers') },
+                      { value: 'anthropic' as const, label: t('console.payAuto.readerAnthropic') },
+                      { value: 'off' as const, label: t('console.payAuto.readerOff') },
+                    ]}
+                  />
+                </div>
+                <NumberField id="pa-reads" label={t('console.payAuto.readsPerHour')} hint={t('console.payAuto.readsPerHourHint')} value={draft.readsPerHour} onChange={(v) => set({ readsPerHour: v })} error={problem('readsPerHour')} disabled={!canEdit} />
+                <NumberField id="pa-ai-daily" label={t('console.payAuto.aiDaily')} hint={t('console.payAuto.aiDailyHint')} unit={t('console.payAuto.usd')} mode="decimal" value={draft.aiDaily} onChange={(v) => set({ aiDaily: v })} error={problem('aiDaily')} disabled={!canEdit} />
+              </div>
+            )}
+          </SwitchRow>
           <SwitchRow id="pa-insta" label={t('console.payAuto.autoInstapay')} hint={t('console.payAuto.autoHint')} checked={draft.autoInstapay} onChange={(v) => set({ autoInstapay: v })} disabled={!canEdit} />
           <SwitchRow id="pa-voda" label={t('console.payAuto.autoVodafone')} checked={draft.autoVodafone} onChange={(v) => set({ autoVodafone: v })} disabled={!canEdit} />
           <SwitchRow id="pa-dry" label={t('console.payAuto.dryRun')} hint={t('console.payAuto.dryRunHint')} checked={draft.dryRun} onChange={(v) => set({ dryRun: v })} disabled={!canEdit} />
@@ -136,6 +182,8 @@ function PaymentsAutoCard({ saved, canEdit, onSaved }: { saved: PaymentsAutoForm
         </div>
 
         {anyAuto && (draft.dryRun ? <Callout className="mt-4">{t('console.payAuto.dryNote')}</Callout> : <Callout tone="warn" className="mt-4">{t('console.payAuto.liveNote', { count: draft.undoDays })}</Callout>)}
+
+        {draft.read && <ReaderHealth refreshKey={saved.reader + saved.readsPerHour + saved.aiDaily} />}
 
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <div className="rounded-xl bg-surface-2 p-3.5">

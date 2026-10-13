@@ -74,6 +74,7 @@ export default function Requests() {
   const lang = i18n.language;
   const permissions = useAdmin((s) => s.me?.permissions);
   const canDecide = can(permissions, 'requests.decide');
+  const isOwner = useAdmin((s) => s.me?.role) === 'owner';
   const [f, patch, clear] = useUrlState(DEFAULTS);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [rejecting, setRejecting] = useState<AdminPaymentRequestDto | null>(null);
@@ -156,6 +157,25 @@ export default function Requests() {
       void useAdmin.getState().refreshPending();
     } catch (e) {
       toast(isApiError(e) && (e.status === 409 || e.status === 404) ? t('console.payAuto.undoFailed') : errorText(t, e), { tone: 'error' });
+    } finally {
+      markBusy(r.id, false);
+    }
+  };
+
+  /** Ask the AI to read the saved picture again (owner only). The new answer replaces the row; nothing is approved. */
+  const reread = async (r: AutoRequest) => {
+    markBusy(r.id, true);
+    try {
+      const res = await adminApi.requests.reread(r.id);
+      if (res.ok) {
+        list.setItems((cur) => cur.map((x) => (x.id === r.id ? res.request : x)));
+        toast(t('console.payAuto.rereadDone'), { tone: 'ok' });
+      } else {
+        toast(t('console.payAuto.rereadNoAnswer', { reason: t(`console.payAuto.reason.${res.reason ?? 'unknown'}`, { defaultValue: t('console.payAuto.reason.unknown') }) }), { tone: 'default' });
+      }
+    } catch (e) {
+      toast(isApiError(e) && (e.status === 409 || e.status === 404) ? t('admin.alreadyDecided') : errorText(t, e), { tone: 'error' });
+      if (isApiError(e) && (e.status === 409 || e.status === 404)) void list.reload();
     } finally {
       markBusy(r.id, false);
     }
@@ -362,7 +382,7 @@ export default function Requests() {
         footer={<LoadMore hasMore={list.hasMore} loading={list.loadingMore} error={list.items.length > 0 ? list.error : null} onMore={() => void list.loadMore()} shown={list.items.length} />}
       />
 
-      <AutoChecksDialog request={(list.items.find((r) => r.id === checksOf) as AutoRequest | undefined) ?? null} onClose={() => setChecksOf(null)} onUndo={(r) => void undoAuto(r)} canDecide={canDecide} busy={checksOf ? busyIds.has(checksOf) : false} />
+      <AutoChecksDialog request={(list.items.find((r) => r.id === checksOf) as AutoRequest | undefined) ?? null} onClose={() => setChecksOf(null)} onUndo={(r) => void undoAuto(r)} canDecide={canDecide} busy={checksOf ? busyIds.has(checksOf) : false} canReread={isOwner} onReread={(r) => void reread(r)} />
 
       <ConfirmWithReason
         open={!!rejecting}

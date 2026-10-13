@@ -339,6 +339,18 @@ describe('Usage & hosting page: other states', () => {
     expect(host!.textContent).toContain('Counting since 5 Oct 2026');
     expect(host!.textContent).toContain('Only 8 days counted so far');
   });
+
+  it('has one quiet line about the AI that reads payment screenshots: the reads of this month and cost (English and Arabic)', async () => {
+    summary.mockResolvedValue(makeSummary({ aiReader: { reads: 120, costMicroUsd: 410_000 } }));
+    await show();
+    expect(host!.querySelector('[data-ai-reader]')!.textContent).toBe('Screenshots read by the AI this month: 120 · about $0.41');
+    act(() => root?.unmount());
+    host?.remove();
+    await i18n.changeLanguage('ar');
+    summary.mockResolvedValue(makeSummary({ aiReader: { reads: 0, costMicroUsd: 0 } }));
+    await show();
+    expect(host!.querySelector('[data-ai-reader]')!.textContent).toContain('لقطات قرأها الذكاء الاصطناعي هذا الشهر');
+  });
 });
 
 describe('the price list', () => {

@@ -84,3 +84,10 @@ export function initials(name: string): string {
   const last = parts.length > 1 ? ([...parts[parts.length - 1]][0] ?? '') : '';
   return (first + last).toUpperCase();
 }
+
+/** Millionths of a US dollar -> "$0.04" (four decimals below one cent, so a tiny spend does not read as zero). */
+export function usdText(micro: number, lang: string): string {
+  const dollars = micro / 1_000_000;
+  const digits = micro > 0 && micro < 10_000 ? 4 : 2;
+  return new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(dollars);
+}
