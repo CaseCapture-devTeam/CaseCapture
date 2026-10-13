@@ -118,7 +118,7 @@ describe('run-time translation keys', () => {
     expectKeys(['overview', 'activity', 'subscriptions', 'payments', 'cases', 'devices', 'notes'].map((t) => `console.userDetail.tab.${t}`));
     expectKeys(['payment', 'admin'].map((s) => `console.subs.source.${s}`));
     expectKeys(['suspend', 'reactivate', 'logoutAll', 'resetLink', 'trialLimit', 'bonus', 'grant', 'extend', 'delete'].map((k) => `console.userActions.done.${k}`));
-    expectKeys(['user', 'plan', 'pack', 'settings', 'invite', 'roles', 'subscription', 'payment_request', 'export'].map((t) => `console.audit.type.${t}`));
+    expectKeys(['user', 'plan', 'pack', 'settings', 'invite', 'roles', 'subscription', 'payment_request', 'export', 'content', 'autopilot', 'finance_expense', 'finance_category', 'finance_rate'].map((t) => `console.audit.type.${t}`));
     expectKeys(['settings.countExportHelp', 'settings.countCreateHelp', 'plans.created', 'plans.saved', 'plans.archived', 'plans.restored', 'packs.created', 'packs.saved'].map((k) => `console.${k}`));
   });
   it('Finance: expense kinds, income kinds, break-even words and every field problem the form can show', () => {
