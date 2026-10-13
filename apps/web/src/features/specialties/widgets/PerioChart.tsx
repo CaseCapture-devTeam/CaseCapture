@@ -10,7 +10,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight, Delete, Droplet } from 'lucide-react';
-import { useEditor } from '@/app/stores';
+import { getSpecialty, useEditor, useSpecialties } from '@/app/stores';
 import { Checkbox, Segmented, cx } from '@/ui/primitives';
 import type { WidgetEditorProps } from './editors';
 import { pick, type Lang } from './schema';
@@ -50,7 +50,7 @@ import {
 } from './perio/model';
 import { assessPerio, perioSuggestions } from './perio/staging';
 import { AssessmentPanel } from './perio/AssessmentPanel';
-import { readContextFor } from './registry';
+import { perioReadContext } from './perio/readContext';
 import type { ReadContext } from './schema';
 import { summaryRows } from './perio/table';
 
@@ -148,7 +148,10 @@ export function PerioChart({ value, onChange, specialty }: WidgetEditorProps<unk
   // The patient (age) and the other tools of the case (Medical risk: smoking, HbA1c), for the grade proposal.
   const patient = useEditor((s) => s.c?.patient);
   const widgets = useEditor((s) => s.c?.widgets);
-  const ctx = useMemo<ReadContext | undefined>(() => (patient ? readContextFor({ patient, widgets }) : undefined), [patient, widgets]);
+  // (read through this specialty's template, so what it takes from the Medical risk record follows the norms of that tool's own form)
+  const custom = useSpecialties((s) => s.custom);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const ctx = useMemo<ReadContext | undefined>(() => perioReadContext(patient, widgets, getSpecialty(specialty)), [patient, widgets, specialty, custom]);
 
   const data = useMemo(() => parsePerioChart(value), [value]);
   const absent = useMemo(() => absentTeeth(toothRaw), [toothRaw]);

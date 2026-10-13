@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Flag, ShieldOff } from 'lucide-react';
 import { justifyKey, type CaseRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
-import { caseToolIds, ensureCaseTools, readContextFor, toolOf } from '@/features/specialties/widgets/registry';
+import { caseToolIds, ensureCaseTools, toolOf } from '@/features/specialties/widgets/registry';
 import type { WidgetCell, WidgetTable } from '@/features/specialties/widgets/tool';
 import { slotKey } from '@/features/templates/identity';
 import { useCaseWords } from '@/features/cases/useCaseWords';
@@ -15,6 +15,7 @@ import { FindingPhotos } from '../page/FindingPhotos';
 import type { FindingPhotoLookup } from '../page/findingLookup';
 import type { StageActions } from '../page/ctx';
 import { splitPlanValue } from './planValue';
+import { viewReadContext } from './readContext';
 import type { ChartsCtx } from './teamCharts';
 import { hasFindingsChart, hasPlanChart } from './toothData';
 
@@ -128,6 +129,7 @@ interface ToolView {
 function useToolViews(body: CaseRecord, sp: Specialty, lang: 'en' | 'ar'): ToolView[] | null {
   const [ready, setReady] = useState(false);
   const key = caseToolIds(body, sp.widgets).join('|');
+  const clinical = sp.clinical;
   useEffect(() => {
     let live = true;
     setReady(false);
@@ -150,7 +152,7 @@ function useToolViews(body: CaseRecord, sp: Specialty, lang: 'en' | 'ar'): ToolV
       try {
         const def = tool.def;
         // A tool writes its table in the language of the case's export settings: here that is the language the viewer reads the page in.
-        const ctx = { c: { ...body, output: { ...body.output, lang } }, rc: readContextFor(body) } as Parameters<NonNullable<typeof def.toTable>>[1];
+        const ctx = { c: { ...body, output: { ...body.output, lang } }, rc: viewReadContext(body, clinical ? { clinical } : {}) } as Parameters<NonNullable<typeof def.toTable>>[1];
         const imgs = def.images ? Object.values(def.images(data, lang, body)) : def.image ? [def.image(data, lang, body)] : [];
         const images = imgs.filter((x): x is NonNullable<typeof x> => !!x).map((x) => `data:image/svg+xml;utf8,${encodeURIComponent(x.svg)}`);
         const tables = def.pages ? def.pages(data, ctx).map((p) => ({ suffix: p.suffix ?? '', table: p.table })) : def.toTable ? [{ suffix: '', table: def.toTable(data, ctx) }] : [];
@@ -160,7 +162,7 @@ function useToolViews(body: CaseRecord, sp: Specialty, lang: 'en' | 'ar'): ToolV
       }
     }
     return out;
-  }, [ready, body, sp.widgets, lang]);
+  }, [ready, body, sp.widgets, clinical, lang]);
 }
 
 /** The pictures linked to the findings (read-only) and what a tap on one does. Without it a finding shows its words only. */
