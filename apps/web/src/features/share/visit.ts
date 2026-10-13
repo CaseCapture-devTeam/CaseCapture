@@ -109,6 +109,19 @@ export function injectShareFrame(html: string): string {
   return probed.slice(0, cut) + extra + probed.slice(cut);
 }
 
+/**
+ * The case page with ONLY the "a picture is open" notice added, just before its closing body tag: what the editor's in-app preview of the page needs (it has
+ * no scroll counter and no share bar, but its parent must still know when a photo fills the screen, to keep the app around it from zooming).
+ */
+export function injectLightboxProbe(html: string): string {
+  const tag = `<script>${LIGHTBOX_PROBE}</script>`;
+  const tailLen = Math.min(html.length, 6000);
+  const at = html.slice(html.length - tailLen).toLowerCase().lastIndexOf('</body');
+  if (at < 0) return html + tag;
+  const cut = html.length - tailLen + at;
+  return html.slice(0, cut) + tag + html.slice(cut);
+}
+
 /** Whether a picture is open full screen in the frame, from a message of the frame; null when the message is anything else. */
 export function lightboxFromMessage(data: unknown): boolean | null {
   if (!data || typeof data !== 'object') return null;

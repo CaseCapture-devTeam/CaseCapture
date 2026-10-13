@@ -108,6 +108,32 @@ describe('the page a share link opens', () => {
     expect(bar.hasAttribute('data-hidden')).toBe(false);
   });
 
+  it('while a picture is open the page behind it cannot be pinched: the wrapper and the frame own the touches, the viewport asks for a scale of 1, and it is all put back', async () => {
+    const meta = document.createElement('meta');
+    meta.name = 'viewport';
+    meta.content = 'width=device-width, initial-scale=1.0';
+    document.head.appendChild(meta);
+    try {
+      await render();
+      const wrapper = host!.querySelector<HTMLElement>('[data-share-view]')!;
+      const f = frame() as HTMLIFrameElement;
+      const say = (on: boolean) => act(() => void window.dispatchEvent(new MessageEvent('message', { data: { t: 'cc-lb', on }, source: f.contentWindow as MessageEventSource })));
+      await say(true);
+      expect(meta.content).toBe('width=device-width, initial-scale=1.0,maximum-scale=1');
+      expect([wrapper.style.touchAction, f.style.touchAction]).toEqual(['none', 'none']);
+      expect([wrapper.style.overscrollBehavior, f.style.overscrollBehavior]).toEqual(['contain', 'contain']);
+      const two = new Event('touchmove', { bubbles: true, cancelable: true });
+      Object.defineProperty(two, 'touches', { value: [{}, {}] });
+      document.body.dispatchEvent(two);
+      expect(two.defaultPrevented).toBe(true);
+      await say(false);
+      expect(meta.content).toBe('width=device-width, initial-scale=1.0');
+      expect([wrapper.style.touchAction, f.style.touchAction]).toEqual(['', '']);
+    } finally {
+      meta.remove();
+    }
+  });
+
   it('invites to sign up with ?src=share (no invite code) and to log in', async () => {
     await render();
     const cta = host!.querySelector('a[data-share-cta]')!;

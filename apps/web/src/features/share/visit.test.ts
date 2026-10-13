@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SHARE_VISITOR_RE, shareBeaconBodySchema } from '@casecapture/shared';
-import { LIGHTBOX_PROBE, SCROLL_PROBE, SHARE_BAR_STYLE, VISITOR_STORAGE_KEY, beaconBody, getVisitorId, injectScrollProbe, injectShareFrame, lightboxFromMessage, makeVisitorId, readVisitorId, scrollFromMessage } from './visit';
+import { LIGHTBOX_PROBE, SCROLL_PROBE, SHARE_BAR_STYLE, VISITOR_STORAGE_KEY, beaconBody, getVisitorId, injectLightboxProbe, injectScrollProbe, injectShareFrame, lightboxFromMessage, makeVisitorId, readVisitorId, scrollFromMessage } from './visit';
 
 beforeEach(() => localStorage.clear());
 afterEach(() => vi.restoreAllMocks());
@@ -119,6 +119,12 @@ describe('what the share page adds to the case frame', () => {
     expect(out).toBe(`<!doctype html><html><body><h1>x</h1><script>${SCROLL_PROBE}</script><style>${SHARE_BAR_STYLE}</style><script>${LIGHTBOX_PROBE}</script></body></html>`);
     expect(SHARE_BAR_STYLE).toContain('.topbar{top:calc(56px');
     expect(injectShareFrame('no body at all')).toContain(`<style>${SHARE_BAR_STYLE}</style>`);
+  });
+
+  it('adds only the picture notice to the preview of a page inside the app (no scroll counter, no share bar)', () => {
+    const page = '<!doctype html><html><body><h1>x</h1></body></html>';
+    expect(injectLightboxProbe(page)).toBe(`<!doctype html><html><body><h1>x</h1><script>${LIGHTBOX_PROBE}</script></body></html>`);
+    expect(injectLightboxProbe('no body at all')).toBe(`no body at all<script>${LIGHTBOX_PROBE}</script>`);
   });
 
   it('reads only its own picture notice out of a message', () => {
