@@ -491,8 +491,7 @@ function StageSplitLines({ s, ms }: { s: StageReport; ms: (v: number) => string 
 }
 
 function PassNotes({ p, ms }: { p: PassReport; ms: (v: number) => string }) {
-  const { t, i18n } = useTranslation();
-  const num = (n: number) => new Intl.NumberFormat(i18n.language).format(n);
+  const { t } = useTranslation();
   const lines: { key: string; text: string; warn?: boolean }[] = [];
   if (typeof p.storageProbeMs === 'number') {
     const slow = p.storageProbeMs >= SLOW_STORAGE_MS;
