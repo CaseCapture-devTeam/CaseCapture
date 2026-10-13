@@ -93,6 +93,13 @@ describe('the early send on the first pass', () => {
     expect(idx('putCase:clash') === -1 || idx('getCase:clash') < idx('putCase:clash')).toBe(true);
   });
 
+  it('does NOT send first a case this device once matched in Drive but that Drive no longer lists (removed there): the full look judges it', async () => {
+    make();
+    await db.cases.put(makeCase('vanished', 5000, { driveSyncedAt: 3000 }));
+    await engine.runPass('start');
+    expect(latest().stages.map((s) => s.stage)).not.toContain('early');
+  });
+
   it('sends a case Drive holds only the copy this device already matched', async () => {
     make();
     await db.cases.put(makeCase('edited', 5000, { driveSyncedAt: 3000 }));

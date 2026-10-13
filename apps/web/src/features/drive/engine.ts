@@ -702,6 +702,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
         if (!row) continue;
         const entry = remote.get(caseId);
         if (entry && (entry.deleted || entry.updatedAt > (row.driveSyncedAt ?? 0))) continue;
+        // A case this device once matched in Drive but that the listing no longer shows (removed there, or its folder is gone) is for the full look to judge, never for the early send.
+        if (!entry && row.driveSyncedAt) continue;
         ids.push(caseId);
       }
       return ids;
