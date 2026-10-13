@@ -24,6 +24,8 @@ export interface Env {
   /** The live line: one Durable Object per account (see src/live/accountLine.ts). */
   ACCOUNT_LINE?: LineNamespaceLike;
   ASSETS?: { fetch(request: Request): Promise<Response> };
+  /** Workers AI (wrangler.jsonc `ai`): the model runner behind the payment-screenshot reader. Not used until the reader is wired in. */
+  AI?: { run(model: string, input: unknown): Promise<unknown> };
   /** Google Drive backup: the public OAuth client id (a var) and its secret (`wrangler secret put GOOGLE_CLIENT_SECRET`). Both optional. */
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;

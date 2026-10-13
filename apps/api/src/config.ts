@@ -34,6 +34,8 @@ const envSchema = z
     GOOGLE_CLIENT_ID: z.string().optional(),
     GOOGLE_CLIENT_SECRET: z.string().optional(),
     RESEND_API_KEY: z.string().optional(),
+    // The AI vision reader of payment screenshots (Anthropic). A secret: read here only, never logged. Without it that reader is off (`no_key`).
+    ANTHROPIC_API_KEY: z.string().optional(),
     // Where receipt uploads are stored while we use the local-folder FileStorage (deployment branch swaps in R2).
     UPLOAD_DIR: z.string().default('./.data/uploads'),
     MAIL_FROM: z.string().default('CaseCapture <no-reply@casecapture.app>'),

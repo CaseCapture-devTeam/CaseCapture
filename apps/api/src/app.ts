@@ -31,6 +31,7 @@ import { createPushDispatcher } from './services/pushNotify.js';
 import { pushOutboxMiddleware } from './services/pushOutbox.js';
 import { createNudgeDispatcher, nudgeOutboxMiddleware, type LineNamespaceLike } from './services/live.js';
 import { UsageCollector, meterMiddleware } from './services/meter.js';
+import type { ReceiptReader } from './services/receiptReader/types.js';
 
 export interface AppDeps {
   db: Db;
@@ -61,6 +62,8 @@ export interface AppDeps {
   meterDb?: Db;
   /** Tests only: the meter's tally, so a test can flush it by hand. Without it the app makes its own when the meter is switched on. */
   meter?: UsageCollector;
+  /** The AI reader of payment screenshots (services/receiptReader). Unused until it is wired into the payment request; undefined = no reader. */
+  receiptReader?: ReceiptReader;
   /** Tests only: let a fake push service live on a private name (a real push endpoint must be a public https address). */
   allowPrivatePushEndpoints?: boolean;
 }

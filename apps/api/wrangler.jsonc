@@ -2,7 +2,7 @@
   // CaseCapture on Cloudflare: ONE Worker that serves the built web app (static assets, SPA fallback) and the API
   // (/v1/* and /health). Same origin, so the refresh cookie (Path=/v1/auth) just works.
   // Top level = production ("casecapture"). `--env preview` = the test copy ("casecapture-preview").
-  // Secrets (never in this file): ACCESS_TOKEN_SECRET, LICENCE_PRIVATE_JWK, LICENCE_PUBLIC_JWK, ADMIN_EMAIL, RESEND_API_KEY.
+  // Secrets (never in this file): ACCESS_TOKEN_SECRET, LICENCE_PRIVATE_JWK, LICENCE_PUBLIC_JWK, ADMIN_EMAIL, RESEND_API_KEY, ANTHROPIC_API_KEY (the AI reader of payment screenshots; optional).
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "casecapture",
   "main": "src/worker.ts",
@@ -25,6 +25,8 @@
     }
   ],
   "kv_namespaces": [{ "binding": "FILES", "id": "49bebc638c744eb6893accbc0e5e4801" }],
+  // Workers AI: one of the readers of payment screenshots (src/services/receiptReader). Not inherited by an environment, so the preview copy lists it again.
+  "ai": { "binding": "AI" },
   // The live line: one Durable Object per account holds the open WebSockets of that dentist's devices (src/live/accountLine.ts, hibernating: an idle line costs
   // nothing). "bindings" and "migrations" are not inherited by an environment, so the preview copy lists them again below. Never remove a migration once deployed.
   "durable_objects": { "bindings": [{ "name": "ACCOUNT_LINE", "class_name": "AccountLine" }] },
@@ -56,6 +58,7 @@
         }
       ],
       "kv_namespaces": [{ "binding": "FILES", "id": "dddd2852cb9f4c6da5d8fb42725bc1fa" }],
+      "ai": { "binding": "AI" },
       "durable_objects": { "bindings": [{ "name": "ACCOUNT_LINE", "class_name": "AccountLine" }] },
       "migrations": [{ "tag": "v1-account-line", "new_sqlite_classes": ["AccountLine"] }],
       // Same three firings as production, so the test copy sends too.
