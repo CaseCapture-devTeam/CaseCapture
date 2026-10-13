@@ -208,7 +208,8 @@ function SelectChips({ f, r, current, lang, onSet }: { f: SelectField; r: FieldR
     else onSet(current[0] === v ? [] : [v]);
   };
   return (
-    <div className="flex flex-col gap-1.5">
+    // a choice that fills itself has a line of reasons under it: it takes the whole row, like a proposal, so its chips do not pile up in a narrow column
+    <div className={cx('flex flex-col gap-1.5', f.derive && 'sm:col-span-2 xl:col-span-3')}>
       <div className="flex items-baseline justify-between gap-2">
         <span id={id} className="text-[13px] font-semibold text-ink-2">
           {pick(f.label, lang)}

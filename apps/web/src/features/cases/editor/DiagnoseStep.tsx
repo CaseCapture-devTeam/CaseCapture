@@ -9,6 +9,7 @@ import { needsFirstWrite, writeFromRecords } from '../cycle/sync';
 import { useCycleView } from '../cycle/useCycleView';
 import { ChapterHeader } from './CycleBar';
 import { PointPhotoSheet, type PointTarget } from './PointPhotoSheet';
+import { goToDiagnosis } from './goToDiagnosis';
 import { ProblemList } from './ProblemList';
 import { useDiagnosisPoints } from './useDiagnosisPoints';
 
@@ -51,16 +52,12 @@ function JumpChip() {
     io.observe(card);
     return () => io.disconnect();
   }, []);
-  const go = () => {
-    const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    document.querySelector<HTMLElement>('[data-diagnosis]')?.scrollIntoView?.({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
-  };
   return (
     <div data-jump-chip-row className="pointer-events-none sticky bottom-3 z-[var(--z-sticky)] flex justify-center xl:hidden">
       <button
         ref={chip}
         type="button"
-        onClick={go}
+        onClick={() => goToDiagnosis()}
         tabIndex={visible ? 0 : -1}
         aria-hidden={visible ? undefined : true}
         aria-label={t('cycle.jumpToDiagnosisLabel', { count })}
@@ -92,7 +89,8 @@ function DiagnosisCard() {
   return (
     <Card as="section" aria-labelledby="diagnosis-title" data-diagnosis className="flex flex-col gap-4 p-4 sm:p-5">
       <div className="min-w-0">
-        <h3 id="diagnosis-title" className="text-[16px] font-bold text-ink">
+        {/* focusable by the program only: "Next: Diagnosis" after the last record puts the focus here */}
+        <h3 id="diagnosis-title" tabIndex={-1} className="rounded text-[16px] font-bold text-ink outline-none focus-visible:ring-[3px] focus-visible:ring-accent/50">
           {t('cycle.diagnosisTitle')}
         </h3>
         {waiting && <p className="mt-0.5 text-[13px] text-ink-3">{t('cycle.writeFromRecordsHint')}</p>}
