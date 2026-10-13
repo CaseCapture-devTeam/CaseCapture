@@ -18,7 +18,7 @@ import { publicOrigin } from '@/app/publicAddress';
 import { getSpecialty } from '@/app/stores';
 import type { CaseRecord } from '@/domain/types';
 import { listPhotos } from '@/features/cases/repo';
-import { parseJourney, writeJourney } from '@/features/cases/journey';
+import { parseJourney, putMark, writeJourney } from '@/features/cases/journey';
 import { PicturesUnreadableError } from '@/features/photos/health/guard';
 import { canRead } from '@/features/photos/health/probe';
 import { requestHealthCheck } from '@/features/photos/health/signal';
@@ -901,15 +901,9 @@ function emailInviteErrorOf(e: unknown): Error {
 /** The lead's own tick, applied to the real case (what `teamView` would fold: done / skipped set the mark, planned clears it). */
 async function applyLeadStep(caseId: string, e: Extract<JournalEntry, { type: 'step_status' }>): Promise<void> {
   await mutateCaseQuietly(caseId, (d) => {
-    const j = parseJourney(d.journey) ?? { v: 1 as const };
-    const marks = { ...(j.marks ?? {}) };
     const k = `${e.stageId}|${e.stepKey}`;
-    if (e.status === 'planned') delete marks[k];
-    else marks[k] = e.status === 'done' ? { s: 'done', at: e.doneAt ?? e.at } : { s: 'skipped' };
-    const next = { ...j };
-    if (Object.keys(marks).length) next.marks = marks;
-    else delete next.marks;
-    writeJourney(d, next);
+    // The same writer as the dentist's own tap: an un-tick is remembered, so the lead's other device does not bring the tick back.
+    writeJourney(d, putMark(parseJourney(d.journey) ?? { v: 1 as const }, k, e.status === 'planned' ? null : e.status === 'done' ? { s: 'done', at: e.doneAt ?? e.at } : { s: 'skipped' }, e.at));
   });
 }
 

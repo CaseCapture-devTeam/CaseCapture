@@ -377,6 +377,25 @@ describe('the lead', () => {
     expect(Object.keys(seen.body.journey?.marks ?? {})).toEqual([expect.stringMatching(/^p:2\|/)]);
   });
 
+  it("the lead's own un-tick through the team is remembered like a tap in the editor (so the lead's other device does not bring the tick back), and a new tick forgets it", async () => {
+    const { caseId, teamId } = await join(col, 'viewer');
+    await w.as(lead, async () => {
+      const chip = (await getCase(caseId))!.steps['2']![0]!.text;
+      const key = `p:2|${chipKey(chip)}`;
+      const step = (status: 'done' | 'planned', at: number) => makeEntry(auth(lead), { type: 'step_status', stageId: 'p:2', stepKey: chipKey(chip), status }, at);
+      await lead.store.append(teamId, step('done', w.server.clock + 5));
+      expect((await getCase(caseId))!.journey?.cleared?.[key]).toBeUndefined();
+      await lead.store.append(teamId, step('planned', w.server.clock + 6));
+      const off = (await getCase(caseId))!;
+      expect(off.journey?.marks?.[key]).toBeUndefined();
+      expect(off.journey?.cleared?.[key]).toBe(w.server.clock + 6);
+      await lead.store.append(teamId, step('done', w.server.clock + 7));
+      const on = (await getCase(caseId))!;
+      expect(on.journey?.marks?.[key]?.s).toBe('done');
+      expect(on.journey?.cleared?.[key]).toBeUndefined();
+    });
+  });
+
   it('lists the colleagues who are on the case now (not the lead, not those removed) and the invites that can still be used', async () => {
     const { caseId } = await join(col, 'contributor');
     const other = w.person('Dr. Other');

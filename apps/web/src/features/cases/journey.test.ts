@@ -4,7 +4,7 @@ import type { CaseJourney, CaseRecord } from '@/domain/types';
 import { BUILT_IN_SPECIALTIES } from '@/features/specialties/catalog';
 import { CHIP_ALIASES } from '@/lib/chipAlias';
 import {
-  TITLE_MAX, addStage, carryRename, cycleMark, deriveJourney, fromDateInput, isEmptyJourney, journeyForCopy, journeyForNewSpecialty, lastAddedId, markKey, markSpecialistNotified, moveStage, parseJourney,
+  TITLE_MAX, addStage, carryRename, cycleMark, deriveJourney, fromDateInput, isEmptyJourney, journeyForCopy, journeyForNewSpecialty, lastAddedId, markKey, markSpecialistNotified, moveStage, parseJourney, putMark,
   addStepPhoto, hiddenStages, moveStepMarks, pruneMarks, removeStage, renamedChip, restoreSlots, restoreStage, setAddedSteps, setStepTeeth, setDoneDate, setNextVisit, setNote, setOwner, setSpecialist, setStageTitle, stageSettings, toDateInput, writeJourney,
 } from './journey';
 
@@ -57,6 +57,14 @@ describe('marks, cycling and dates', () => {
     expect(j.marks).toEqual({ 'p:0|extractions': { s: 'done', at: 3000 } });
     // ...and a new tick makes that memory unnecessary.
     expect(j.cleared).toBeUndefined();
+  });
+  it('putMark is the one writer of a status: a mark forgets the un-tick, taking it off remembers it at the given time (even for a step with no mark here)', () => {
+    let j: CaseJourney | undefined = putMark(undefined, 'p:0|a', null, 500);
+    expect(j).toEqual({ v: 1, cleared: { 'p:0|a': 500 } });
+    j = putMark(j, 'p:0|a', { s: 'done', at: 900 }, 900);
+    expect(j).toEqual({ v: 1, marks: { 'p:0|a': { s: 'done', at: 900 } } });
+    j = putMark(j, 'p:0|a', null, 0); // (a time of 0 is stored as 1: zero would mean "no memory")
+    expect(j.cleared).toEqual({ 'p:0|a': 1 });
   });
   it('a step an older version left as skipped is still read as skipped (and counted) until it is tapped; one tap makes it not done', () => {
     const old = oldSkipped(undefined, 'p:0', 'Bond upper');

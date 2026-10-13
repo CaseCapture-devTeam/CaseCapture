@@ -9,6 +9,10 @@ import { noteChipChanges } from '@/features/cases/chipLog';
 import { addStage, cycleMark, deriveJourney, pruneMarks, setAddedSteps, writeJourney } from '@/features/cases/journey';
 import { CaseCaptureDB, closeUserDb, db, deleteUserDb, openUserDb, userDbName } from '@/storage/db';
 import { createMirror, createMirrorStore, type Mirror } from '@/features/live/mirror';
+import { applyEntries } from '@/features/team/lead/apply';
+import type { JournalEntry } from '@/features/team/journal';
+import type { StampedRow } from '@/features/team/pull';
+import { chipKey } from '@/lib/chipAlias';
 import { NO_KEY, makeAccountKey, makeLine, type KeyDeps } from '@/features/live/mirrorRig';
 import { createDriveEngine, type DriveEngine } from './engine';
 import { demoteUnconfirmed } from './mirrorBook';
@@ -371,6 +375,51 @@ describe('both devices tick (and un-tick) steps', () => {
       // typed words follow the newer save, as they always did
       // (With the instant mirror B had A's typing before it un-ticked, so its newer save carries it.)
       expect(c.doctor, `typing on ${d}`).toBe(MIRROR || last === 'A' ? 'Dr Typed on A' : '');
+    }
+    const before = drive.count('putCase:c1');
+    await settle(2);
+    expect(drive.count('putCase:c1')).toBe(before);
+  });
+
+  it.each(FIRST_TO_ACT)("a colleague's un-tick absorbed on A while B still holds the tick (%s): the step is un-ticked on every device and stays so", async (_n, _first, last) => {
+    await edit('A', (c) => tickStep(c, '0', 's01'));
+    await settle(3);
+    for (const d of DEVICES) expect(view(await caseOn(d)).stepsDone).toBe(1);
+
+    // The colleague (who owns stage p:0) un-ticked the step; device A absorbs the entry into the real case (a service save, not the dentist's own tap).
+    const lead = { userId: 'lead', name: 'Dr. Lead' };
+    const col = { userId: 'col', name: 'Dr. Col' };
+    const absorb = async () => {
+      await on('A');
+      const at = Date.now();
+      await edit(
+        'A',
+        (c) => {
+          const events: JournalEntry[] = [{ id: 'mj-col', at: 1, by: lead, type: 'member_joined', member: { ...col, role: 'contributor', joinedAt: 2, stageIds: ['p:0'] } }];
+          const rows: StampedRow[] = [{ seq: 1, authorId: col.userId, kind: 'step', entry: { id: 'e00000000001', at, by: col, type: 'step_status', stageId: 'p:0', stepKey: chipKey('s01'), status: 'planned' } }];
+          const r = applyEntries(c, sp, rows, 0, { have: new Set(), tombstones: new Set(), lead: { ...lead, role: 'lead', joinedAt: 0 }, now: at }, events);
+          expect(r.changed).toBe(true);
+          Object.assign(c, r.c);
+        },
+        'c1',
+        { automatic: true },
+      );
+    };
+    // B has not looked: it still holds the tick and saves something else (either save may be the newest).
+    const typing = async () => edit('B', (c) => void (c.doctor = 'Dr B'));
+    for (const who of last === 'A' ? ['B', 'A'] : ['A', 'B']) {
+      later();
+      await (who === 'A' ? absorb() : typing());
+    }
+    later();
+    await pass('B');
+    later();
+    await pass('A');
+    await settle(3);
+    for (const d of DEVICES) {
+      const c = await caseOn(d);
+      expect(view(c).stepsDone, `ticked on ${d}`).toBe(0);
+      expect(c.journey?.marks?.['p:0|s01'], `mark on ${d}`).toBeUndefined();
     }
     const before = drive.count('putCase:c1');
     await settle(2);
