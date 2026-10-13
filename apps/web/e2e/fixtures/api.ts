@@ -73,5 +73,6 @@ export function appConfig(): AppConfigResponse {
     engagement: DEFAULT_ENGAGEMENT_SETTINGS,
     pulseEveryMs: PULSE_DEFAULT_MS,
     driveClientId: null,
+    paymentsRead: false,
   };
 }
