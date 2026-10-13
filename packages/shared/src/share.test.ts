@@ -75,7 +75,7 @@ describe('the anonymous visit schemas', () => {
     expect(shareBeaconBodySchema.safeParse({ visitor, seconds: 0, scroll: 0 }).success).toBe(true);
     expect(shareBeaconBodySchema.safeParse({ visitor, seconds: 86_400, scroll: 100, cta: 'signup' }).success).toBe(true);
     expect(shareBeaconBodySchema.safeParse({ visitor, seconds: 5, scroll: 40, cta: 'login' }).success).toBe(true);
-    for (const cta of ['signup_end', 'signup_nudge']) expect(shareBeaconBodySchema.safeParse({ visitor, seconds: 5, scroll: 40, cta }).success, cta).toBe(true);
+    for (const cta of ['signup_end', 'signup_nudge', 'forward']) expect(shareBeaconBodySchema.safeParse({ visitor, seconds: 5, scroll: 40, cta }).success, cta).toBe(true);
     for (const bad of [{ seconds: -1 }, { seconds: 86_401 }, { seconds: 1.5 }, { scroll: -1 }, { scroll: 101 }, { scroll: 10.5 }, { cta: 'buy' }, { cta: 'signup_x' }, { cta: 'SIGNUP_END' }, { cta: null }, { email: 'a@b.c' }]) {
       expect(shareBeaconBodySchema.safeParse({ visitor, seconds: 5, scroll: 5, ...bad }).success, JSON.stringify(bad)).toBe(false);
     }
@@ -84,9 +84,9 @@ describe('the anonymous visit schemas', () => {
 });
 
 describe('the buttons a visitor can tap (stored as they are, the same list as the beacon)', () => {
-  it('names the four places, the beacon accepts exactly the stored ones, and the sign-up places are the three that are not login', () => {
-    expect([...SHARE_CTAS]).toEqual(['signup', 'login', 'signup_end', 'signup_nudge']);
+  it('names the five buttons, the beacon accepts exactly the stored ones, and the sign-up places are the three that are neither login nor forward', () => {
+    expect([...SHARE_CTAS]).toEqual(['signup', 'login', 'signup_end', 'signup_nudge', 'forward']);
     expect([...SHARE_BEACON_CTAS]).toEqual([...SHARE_CTAS]);
-    expect([...SHARE_SIGNUP_CTAS]).toEqual(SHARE_CTAS.filter((c) => c !== 'login'));
+    expect([...SHARE_SIGNUP_CTAS]).toEqual(['signup', 'signup_end', 'signup_nudge']); // "Forward" is never a sign-up tap
   });
 });
