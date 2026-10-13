@@ -65,10 +65,14 @@ describe('one of each folder', () => {
     ]);
     await provider.prepareCase('c2', disp({ folderName: 'Mona', photoNames: {} }));
     expect(drive.live('photosdir')).toHaveLength(1);
-    // Asked again, it costs the one request that checks the case folder.
+    // Asked again a moment later (the folder was checked just now, for this name and specialty), it costs nothing.
     drive.log.length = 0;
     await provider.prepareCase('c1', disp({ photoNames: { p1: '01 A' } }));
-    expect(drive.log).toHaveLength(1);
+    expect(drive.log).toHaveLength(0);
+    // After the answers were forgotten (a "Sync now", a tidy-up, a problem, 3 minutes), it checks the case folder, Photos and thumbs again: three requests.
+    provider.resetChecks();
+    await provider.prepareCase('c1', disp({ photoNames: { p1: '01 A' } }));
+    expect(drive.log).toHaveLength(3);
   });
 
   it('a first-ever backup racing the export path and a restore-style read on the same provider still makes one case folder', async () => {
@@ -216,6 +220,7 @@ describe('an older app version writing into the new layout', () => {
     // The old app: name back to "<photo id>.jpg", properties without our name tag (Drive merges properties).
     await oldApp(full.fileId, { name: 'p1.jpg', appProperties: { cc: 'photo', caseId: 'c1', photoId: 'p1' } });
     expect(drive.items.get(full.fileId)!.name).toBe('p1.jpg');
+    provider.resetChecks(); // (the next backup is minutes later: the pictures are listed again)
     await provider.putCase('c1', '{"v":2}', { updatedAt: 2 }, undefined, disp({ photoNames: { p1: '01 Frontal smile' } }));
     expect(drive.items.get(full.fileId)!.name).toBe('01 Frontal smile.jpg');
     for (const cc of ['casedir', 'photosdir', 'backupdir', 'case']) expect(count(cc), cc).toBe(1);

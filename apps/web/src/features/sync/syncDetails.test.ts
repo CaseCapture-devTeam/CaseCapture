@@ -66,6 +66,17 @@ describe('the copied text', () => {
     expect(text).toContain('folder 300 ms | look 30 s, FAILED (timeout_drive) | send 50 ms, 1 case sent, 4 photos sent');
     expect(text).toContain('slowest request: list, 30 s, timeout; 4 requests');
   });
+  it('says how long a change from another device took to be on screen (about, never negative) and how many requests the last send made', () => {
+    const quick = syncDetailsText({ ...input, drive: { ...input.drive, lastArrival: { afterMs: 4_300, at: NOW - 30_000 }, lastSend: { requests: 1, at: NOW - 5_000 } } });
+    expect(quick).toContain('Last change from another device: on screen about 4.3 s after it was saved (through Google Drive); 30 s ago');
+    expect(quick).toContain('Requests in the last send: 1; 5.0 s ago');
+    // (the other device's clock may be ahead: the engine never reports below zero, and the text never prints a minus sign)
+    expect(syncDetailsText({ ...input, drive: { ...input.drive, lastArrival: { afterMs: -2_000, at: NOW } } })).toContain('after it was saved (through Google Drive)');
+    expect(syncDetailsText({ ...input, drive: { ...input.drive, lastArrival: { afterMs: -2_000, at: NOW } } })).not.toMatch(/-\d+(\.\d+)? s after/);
+    const none = syncDetailsText(input);
+    expect(none).toContain('Last change from another device: none yet');
+    expect(none).toContain('Requests in the last send: none yet');
+  });
   it('tells the repair step of a pass by its own name', () => {
     const withRepair: PassReport = { ...pass, stages: [{ stage: 'restore', ms: 900, ok: true, requests: 3, slowest: null, restored: 1 }, { stage: 'repair', ms: 4_100, ok: true, requests: 9, slowest: null }] };
     expect(syncDetailsText({ ...input, passes: [withRepair] })).toContain('restore 900 ms, 1 case brought in | repair 4.1 s');

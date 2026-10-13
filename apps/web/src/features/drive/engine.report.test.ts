@@ -188,7 +188,9 @@ describe('the log of a pass', () => {
     await engine.runPass(); // joins the running one
     await new Promise((r) => setTimeout(r, 60));
     expect(engine.reports().at(-1)!.why).toBe('start');
-    drive.failures.push({ when: (c) => c === 'root', error: () => new Offline('x'), times: 1 });
+    // (The CaseCapture folder is trusted for 3 minutes, so the problem comes from sending a case.)
+    await db.cases.put(makeCase('c9', 5000));
+    drive.failures.push({ when: (c) => c.startsWith('putCase:c9'), error: () => new Offline('x'), times: 1 });
     await engine.runPass();
     const retry = timers.at(-1)!;
     expect(retry.ms).toBeGreaterThan(1_500);

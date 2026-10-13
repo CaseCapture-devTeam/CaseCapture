@@ -3,14 +3,14 @@ import { readLibraryData } from '@/storage/backup';
 import { photoStamp } from '@/storage/merge';
 import { unreadableOf } from '@/features/photos/health/probe';
 import { deviceKnownStuck, requestHealthCheck, watchHealth } from '@/features/photos/health/signal';
-import type { PhotoRecord } from '@/domain/types';
+import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { KV, resetDriveBookkeeping } from './bookkeeping';
 import { clockMs, type RequestNote } from './netLog';
 import { createRecorder, outcomeOf, type PassReport, type PassWhy } from './passReport';
 import { readUnsent } from './waiting';
-import { folderLink } from './driveCore';
+import { ALIVE_MS, folderLink } from './driveCore';
 import { AuthExpired, Cancelled, Offline, PicturesUnreadable, QuotaExceeded, RateLimited, RootGone, ServerError, TimedOut, type BackupProvider, type RemoteCaseEntry } from './provider';
-import { RESTORE_EVERY_MS, runRestore, neutralPlaceholder, type RestoreLabels, type RestoreOutcome } from './restore';
+import { RESTORE_EVERY_MS, dropHeldFile, heldFileOf, neutralPlaceholder, runRestore, runTargetedRestore, type RestoreDeps, type RestoreLabels, type RestoreOutcome, type TargetItem } from './restore';
 import { caseBackupFile, libraryBackupFile, origSizeOfSignature, photoSignature, sha256Hex } from './serialize';
 import { isPermanent, mapLimit } from './pool';
 import { caseDisplayOf } from './caseNames';
@@ -27,9 +27,11 @@ import { parseCaseBackup } from './serialize';
  * A pass starts with a RESTORE step when one is due (see `restore.ts`; only when `deps.restore` is given): a cheap listing of what is in
  * Drive, compared with the device; whatever is new or newer comes in first, then the upload step runs, in the same pass under the same
  * lock, so the two never fight. A case that was just restored is not waiting (its stamps match Drive), so it is never sent back.
- * Per case the order is: pictures (thumbnail, then full image) first, the case file LAST, then the stamp. The stamp is
- * written only if the case did not change meanwhile, so an edit during an upload simply stays waiting. A crash anywhere
- * leaves the case waiting, and the next pass repeats only what is missing (uploads are idempotent: no duplicates).
+ * Per case the order is: the thumbnails of the new or changed pictures (small), the case file, the notice for the other devices
+ * (for this case), then the full images, and last the stamp. A device that reads the case file in between shows the thumbnails
+ * and keeps those photos `pending`; their full images come on a later look. The stamp is written only if the case did not change
+ * meanwhile, so an edit during an upload simply stays waiting. A crash anywhere leaves the case waiting, and the next pass repeats
+ * only what is missing (uploads are idempotent: no duplicates).
  */
 
 export type EnginePhase = 'idle' | 'restoring' | 'backing_up' | 'paused_offline' | 'paused_pictures' | 'error_auth' | 'error_full' | 'error';
@@ -64,10 +66,16 @@ export interface EngineStatus {
   restoreHeldConflict: string[];
   /** Case files of the last restore that could not be read (skipped). */
   restoreUnreadable: number;
+  /** The last time a case from another device came in: how long after it was saved on that device it was written here (ms, never negative: the two clocks may differ), and when. */
+  lastArrival: { afterMs: number; at: number } | null;
+  /** The last send that put something into Drive: how many requests its sending step made, and when. */
+  lastSend: { requests: number; at: number } | null;
 }
 
 /** What a restore step did (see `RestoreOutcome`), for the toast and the screens. */
-export interface RestoreSummary extends Omit<RestoreOutcome, 'remote'> {
+export interface RestoreSummary extends Omit<RestoreOutcome, 'remote' | 'newestArrival'> {
+  /** The time (set by the device that saved it) of the newest case version written here by this step; null or missing when none. */
+  newestArrival?: number | null;
   /** The dentist asked for it (the button, or "Restore them"), as opposed to the automatic check. */
   manual: boolean;
 }
@@ -141,6 +149,22 @@ export interface EngineDeps {
    * Must not throw or wait: a failure here is ignored.
    */
   onSent?: () => void;
+  /**
+   * With it, a case file that was sent is announced for that case alone, right after its file is in Drive (before its full-size pictures), as its anonymous
+   * code (`CaseRecord.syncId`) and the time of the version sent. `onSent` then fires only for what has no finer notice (deletion notes, a case without a code).
+   * Without it, every send is announced by `onSent` after the pass, as before. Must not throw or wait.
+   */
+  onSentCase?: (n: { code: string; at: number }) => void;
+  /** The library file (the dentist's own templates and learned words) was sent. Only used together with `onSentCase`. Must not throw or wait. */
+  onSentLibrary?: () => void;
+  /** Is the editor in the middle of saving? A pass for an edit then waits a moment (never past `SEND_MAX_WAIT_MS` after the first unsent change). */
+  editorBusy?: () => boolean;
+}
+
+/** What another device's notice named: the cases it just put into Drive (anonymous codes and the time of the version) and whether the library file changed too. */
+export interface LookTargets {
+  cases: { code: string; at: number }[];
+  library: boolean;
 }
 
 export interface FastCheck {
@@ -182,20 +206,39 @@ export interface DriveEngine {
    * (that is a problem of SENDING; it must not delay RECEIVING). Never when stopped, not started, the sign-in is dead or Drive is full, offline, or backing
    * off after a problem. While a pass is running the look is not lost: it follows right after. Returns whether a look was started or promised.
    */
-  lookNow(opts?: { ifOlderThanMs?: number; why?: PassWhy }): boolean;
+  lookNow(opts?: { ifOlderThanMs?: number; why?: PassWhy; /** The notice named these cases: fetch just them (see `targetedStep`). Without it, or when it cannot be answered quickly, Drive is looked at in full. */ targets?: LookTargets }): boolean;
+  /**
+   * The newer copy of an OPEN case was downloaded earlier and kept (the moment was not calm); the moment is right now: write it from memory instead of looking again.
+   * Returns false when nothing is kept for that case (then the caller asks for a look as before), true when a pass was started or promised.
+   */
+  applyHeld(caseId: string): boolean;
   /** A request ended (kind, time, status: never an address): goes into the log of the pass that is running. */
   noteRequest(n: RequestNote): void;
   /** The log of the last 20 passes, newest first. */
   reports(): PassReport[];
 }
 
+/** The old fixed wait after an edit. Still the pause for the follow-ups that are not an edit (a re-send, a tidy-up step, a retry after a problem). */
 export const AFTER_ACTIVITY_MS = 5_000;
+/** A pass for an edit starts this long after the LAST local change (every further save moves it, so typing in bursts is one pass)... */
+export const SEND_QUIET_MS = 1_500;
+/** ...but never later than this after the FIRST change that is not sent yet, so a dentist who keeps on editing still gets it sent. */
+export const SEND_MAX_WAIT_MS = 4_000;
+/** A change made while a pass is running starts the next pass right when that one ends. */
+export const SEND_AFTER_PASS_MS = 0;
+/** While the editor is in the middle of saving, a pass for an edit looks again this often (until the longest wait above is over). */
+export const EDITOR_BUSY_RECHECK_MS = 300;
 export const EVERY_MS = 5 * 60 * 1000;
 /** The "Faster" setting looks at Drive this often (when allowed). */
 export const FAST_EVERY_MS = 60 * 1000;
 /** Coming back to the front looks at Drive again only when the last look is at least this old. */
 export const FOREGROUND_LOOK_MIN_MS = 2 * 60 * 1000;
 const START_DELAY_MS = 1_500;
+/** An automatic pass that found another tab holding the lock tries again after this long, at most `BUSY_RETRIES` times in a row; then the normal rhythm carries on. */
+export const BUSY_RETRY_MS = 2_000;
+export const BUSY_RETRIES = 3;
+/** A notice naming more cases than this makes a full look (and so does a pile of them from several notices). */
+export const MAX_TARGETED_CASES = 5;
 /** A pass that was told to stop (see `withLock`) gets this long to notice before the engine moves on. */
 const ABANDONED_PASS_GRACE_MS = 3_000;
 const BACKOFF_BASE_MS = 5_000;
@@ -230,10 +273,19 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   let stopped = false;
   let running: Promise<void> | null = null;
   let rerun = false;
+  // When the first change that no pass has taken yet was made (null: none), and whether a change was made while a pass was running (that pass may have
+  // missed it, so the next one follows as soon as it ends).
+  let busyRetries = 0;
+  let firstUnsentAt: number | null = null;
+  let changedWhileRunning = false;
   let sticky: 'error_auth' | 'error_full' | null = null;
   let failures = 0;
   let rootChecked = false;
   let rootSeen = false;
+  // When the CaseCapture folder was last confirmed to be there (null: not yet this session, or a problem was met since). It is trusted for `ALIVE_MS`; a pass the
+  // dentist asked for, a tidy-up pass, the first pass of a session and every pass after a problem ask Drive again (and make the provider forget its own answers).
+  let rootAliveAt: number | null = null;
+  let askAgain = true;
   // The tidy-up of an older Drive folder: whether it still has cases to do, when Drive was last looked at, and when to try again after a hiccup.
   let layoutPending = false;
   let lastTidyAt: number | null = null;
@@ -243,13 +295,18 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   let lastRestoreCheck: number | null = null;
   let restoreRequested = false;
   let restoreForced = false;
+  // The targeted look: cases another device named (code -> the version it announced), whether the library was named, and open cases whose kept copy is to be written.
+  const targetCases = new Map<string, number>();
+  let targetLibrary = false;
+  const heldToApply = new Set<string>();
   let declined = false;
   let held = new Set<string>();
   let heldConflict = new Set<string>();
   // The quiet look that is running started while a case waits for readable pictures: it must not show "Backing up…" for that same case.
   let lookInBlockedState = false;
-  // Something was really sent to the provider in the pass that is running (see `onSent`).
+  // Something was really sent to the provider in the pass that is running (see `onSent`), and whether any of it has no finer notice than "something changed".
   let sentThisPass = false;
+  let sentGeneric = false;
   let remoteIndex: Map<string, RemoteCaseEntry> | null = null;
   let timer: unknown = null;
   let interval: unknown = null;
@@ -274,6 +331,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     restoreHeldIds: [],
     restoreHeldConflict: [],
     restoreUnreadable: 0,
+    lastArrival: null,
+    lastSend: null,
   };
   const emit = (patch: Partial<EngineStatus>) => {
     st = { ...st, ...patch };
@@ -342,19 +401,43 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
         const there = remoteIndex?.get(t.refId);
         if (!(there?.deleted && there.updatedAt >= t.at && !t.trashDriveFolder)) {
           await provider.markDeleted(t.caseId, t.at, t.trashDriveFolder ? { trashFolder: true } : undefined);
-          sentThisPass = true;
+          sentThisPass = sentGeneric = true;
           // The choice has been carried out: it is not kept (it is never exported, shared or applied a second time).
           if (t.trashDriveFolder) await db.tombstones.update(t.id, { trashDriveFolder: undefined });
         }
       } else {
         await provider.deletePhoto(t.caseId, t.refId);
-        sentThisPass = true;
+        sentThisPass = sentGeneric = true;
       }
       // Confirmed: the marker moves on at once (a pass that fails later does not start from the beginning). Notes with the same time are one group.
       if (all[i + 1]?.at !== t.at) await db.kv.put({ key: KV.lastTombstoneAt, value: t.at });
     }
     // Not all of them fit in this pass: the caller asks for another one soon.
     return all.length > ordered.length;
+  }
+
+  /** A case file is in Drive: the other devices are told about THIS case (its anonymous code and the time of the version), or, when that cannot be said, that something changed. */
+  function announceCase(row: Pick<CaseRecord, 'syncId'>, at: number): void {
+    if (deps.onSentCase && row.syncId) {
+      try {
+        deps.onSentCase({ code: row.syncId, at });
+      } catch {
+        /* telling the account is a courtesy: it never breaks a pass */
+      }
+      return;
+    }
+    sentGeneric = true;
+  }
+  function announceLibrary(): void {
+    if (deps.onSentCase && deps.onSentLibrary) {
+      try {
+        deps.onSentLibrary();
+      } catch {
+        /* a courtesy */
+      }
+      return;
+    }
+    sentGeneric = true;
   }
 
   /** Re-sends of a case's pictures (a folder was found gone, or pictures were missing) in the last hour: at most a few, as a safety net. */
@@ -418,63 +501,36 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       if (await picturesBlocked(photos)) return 'pictures';
     }
 
-    // 1. Pictures next. Never the full image of a photo that is only a placeholder (`pending`).
-    const sentNow = new Set<string>();
-    await mapLimit(
-      photos.filter((p) => !p.pending),
-      concurrency,
-      async (p) => {
-        check();
-        const sig = photoSignature(p);
-        if (p.driveFileId && p.driveSig === sig) return;
-        // A stand-in thumbnail (the real one was missing in Drive when restored) is never sent: it would replace the real one.
-        const stamp = photoStamp(p);
-        if (!p.thumbPlaceholder) await provider.putPhoto(caseId, p.id, 'thumb', p.thumb, p.thumb.type || 'image/jpeg', undefined, { stamp });
-        check();
-        const res = await provider.putPhoto(caseId, p.id, 'full', p.blob, p.mime, { fileId: p.driveFileId }, { stamp, ...(display.photoNames?.[p.id] ? { name: display.photoNames[p.id]! } : {}) });
-        // An edited photo also keeps its untouched original in Drive, uploaded once (an edit that leaves the original alone does not send it again).
-        const sentOrig = origSizeOfSignature(p.driveSig);
-        if (p.orig && sentOrig !== p.orig.size) {
-          check();
-          await provider.putPhoto(caseId, p.id, 'orig', p.orig, p.orig.type || p.mime, undefined, { stamp });
-        } else if (!p.orig && sentOrig !== undefined) {
-          // The edit was undone: the original is just the picture again, and Drive keeps no second copy of it.
-          await provider.deletePhoto(caseId, p.id, ['orig']);
-        }
-        sentNow.add(p.id);
-        rec.add({ photosSent: 1 });
-        await db.photos
-          .where('id')
-          .equals(p.id)
-          .modify((r: PhotoRecord) => {
-            r.driveFileId = res.fileId;
-            // Only claim the pictures are in Drive if they are still the ones that were sent.
-            if (photoSignature(r) === sig) r.driveSig = sig;
-          });
-      },
-    );
+    // 1. The SMALL pictures first (thumbnails), then the case file, then the notice for the other devices, and only then the full images: the text and the previews
+    //    reach the other devices in seconds, the big files follow. Never the full image of a photo that is only a placeholder (`pending`).
+    //    A device that reads the case file between these steps shows the thumbnail and keeps the photo `pending` (its full image is fetched on a later look): the case
+    //    file only LISTS the photo, and a photo that is listed is never taken for a deleted one (see `restore.ts`).
+    const toSend = photos.filter((p) => !p.pending && !(p.driveFileId && p.driveSig === photoSignature(p)));
+    const toSendIds = new Set(toSend.map((p) => p.id));
+    await mapLimit(toSend, concurrency, async (p) => {
+      check();
+      // A stand-in thumbnail (the real one was missing in Drive when restored) is never sent: it would replace the real one.
+      if (!p.thumbPlaceholder) await provider.putPhoto(caseId, p.id, 'thumb', p.thumb, p.thumb.type || 'image/jpeg', undefined, { stamp: photoStamp(p) });
+    });
 
-    // 2. The case file LAST: once it is there, a restore finds a complete case.
+    // 2. The case file: the other devices find the case's text now.
     check();
     const json = JSON.stringify(caseBackupFile(row, photos, deps.now()));
-    // The pictures this device believes an EARLIER pass stored (never one sent just now: a search can lag behind a fresh upload).
-    const believed = (await db.photos.where('caseId').equals(caseId).toArray()).filter((p) => !p.pending && !!p.driveFileId && !sentNow.has(p.id)).map((p) => ({ id: p.id, fileId: p.driveFileId ?? null }));
+    // The pictures this device believes an EARLIER pass stored (never one that is about to be sent: a search can lag behind a fresh upload).
+    const believed = (await db.photos.where('caseId').equals(caseId).toArray()).filter((p) => !p.pending && !!p.driveFileId && !toSendIds.has(p.id)).map((p) => ({ id: p.id, fileId: p.driveFileId ?? null }));
     const res = await provider.putCase(caseId, json, { updatedAt: readAt }, { folderId: row.driveFolderId, expectPhotos: believed }, display);
     const { folderId } = res;
-    // The case file is in Drive: another device has something new to read (even if the pictures must still be finished).
+    // The case file is in Drive: another device has something new to read (even if the pictures must still be finished). It is told for THIS case, now.
     sentThisPass = true;
+    announceCase(row, readAt);
     // A newer copy of the case in Drive (another device) that this device has not brought in yet decides what the pictures are: no re-send then.
     const remoteNewer = (remoteIndex?.get(caseId)?.updatedAt ?? 0) > readAt;
     const needsResend = !!res.recreated || (!!res.missing && res.missing.length > 0);
-    if (needsResend && !remoteNewer && !allowResend(caseId)) {
-      // Too many re-sends of this case in the last hour (a loop is the safer thing to stop): it stays WAITING, is not marked as backed up, and
-      // is reported as a case that could not be backed up, so the dentist is never told "backed up" while a picture is missing in Drive.
-      schedule(RESEND_BACKOFF_MS);
-      return 'unsent';
-    }
-    if (needsResend && !remoteNewer) {
+    const resendNow = needsResend && !remoteNewer;
+    if (resendNow && allowResend(caseId)) {
       // A folder was found gone or in the bin while writing (everything sent into it is not stored), or some pictures are missing from
-      // Drive: those pictures go up again and the case is NOT marked as backed up, so the next pass finishes the job.
+      // Drive: those pictures go up again and the case is NOT marked as backed up, so the next pass finishes the job. (The full images of this pass are
+      // not sent into folders that were just found gone: they follow with the others.)
       const ids = res.recreated ? photos.map((p) => p.id) : res.missing!;
       await db.photos
         .where('id')
@@ -488,6 +544,38 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       // Soon the first time; after that only gently (a loop of re-sends must never become an upload storm).
       schedule(resends.get(caseId)!.length > 1 ? RESEND_BACKOFF_MS : AFTER_ACTIVITY_MS);
       return 'ok';
+    }
+
+    // 3. The full images (and the untouched original of an edited photo).
+    await mapLimit(toSend, concurrency, async (p) => {
+      check();
+      const sig = photoSignature(p);
+      const stamp = photoStamp(p);
+      const full = await provider.putPhoto(caseId, p.id, 'full', p.blob, p.mime, { fileId: p.driveFileId }, { stamp, ...(display.photoNames?.[p.id] ? { name: display.photoNames[p.id]! } : {}) });
+      // An edited photo also keeps its untouched original in Drive, uploaded once (an edit that leaves the original alone does not send it again).
+      const sentOrig = origSizeOfSignature(p.driveSig);
+      if (p.orig && sentOrig !== p.orig.size) {
+        check();
+        await provider.putPhoto(caseId, p.id, 'orig', p.orig, p.orig.type || p.mime, undefined, { stamp });
+      } else if (!p.orig && sentOrig !== undefined) {
+        // The edit was undone: the original is just the picture again, and Drive keeps no second copy of it.
+        await provider.deletePhoto(caseId, p.id, ['orig']);
+      }
+      rec.add({ photosSent: 1 });
+      await db.photos
+        .where('id')
+        .equals(p.id)
+        .modify((r: PhotoRecord) => {
+          r.driveFileId = full.fileId;
+          // Only claim the pictures are in Drive if they are still the ones that were sent.
+          if (photoSignature(r) === sig) r.driveSig = sig;
+        });
+    });
+    if (resendNow) {
+      // Too many re-sends of this case in the last hour (a loop is the safer thing to stop): it stays WAITING, is not marked as backed up, and
+      // is reported as a case that could not be backed up, so the dentist is never told "backed up" while a picture is missing in Drive.
+      schedule(RESEND_BACKOFF_MS);
+      return 'unsent';
     }
 
     // 3. Stamp it, but only what did not change while we worked.
@@ -538,6 +626,102 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     return asked;
   }
 
+  /** What the restore work needs from the engine and the app (the same for a full look and a targeted one). */
+  function restoreDeps(): RestoreDeps {
+    const hooks = deps.restore!;
+    return {
+      db,
+      provider,
+      now: deps.now,
+      check,
+      isOpen: hooks.isOpen ?? (() => false),
+      ...(hooks.mayReplaceOpen ? { mayReplaceOpen: hooks.mayReplaceOpen } : {}),
+      ...(hooks.onOpenReplaced ? { onReplacedOpen: hooks.onOpenReplaced } : {}),
+      ...(hooks.onOpenGone ? { onOpenGone: hooks.onOpenGone } : {}),
+      labels: hooks.labels ?? (() => ({ fromOtherDevice: 'Copy from another device', replacedHere: 'Replaced by a newer copy from another device' })),
+      placeholder: hooks.placeholder ?? neutralPlaceholder,
+      onProgress: (p) => emit({ phase: 'restoring', restore: p }),
+      onListed: () => rec.stage('restore'),
+      onRepair: () => rec.stage('repair'),
+    };
+  }
+
+  /** A case from another device was written here: how long after it was saved there (about: the two clocks may differ; never below zero). */
+  function noteArrival(savedAt: number | null): void {
+    if (savedAt === null) return;
+    const at = deps.now();
+    emit({ lastArrival: { afterMs: Math.max(0, at - savedAt), at } });
+  }
+
+  const hasTargets = () => targetCases.size > 0 || heldToApply.size > 0 || targetLibrary;
+  const clearTargets = () => {
+    targetCases.clear();
+    heldToApply.clear();
+    targetLibrary = false;
+  };
+
+  /**
+   * The quick way in: another device named the cases it just put into Drive (or an open case holds a kept copy that can go in now). Only those cases are fetched, each by
+   * the Drive id remembered from the last listing: no listing, no library file (unless it was named), and then the very same decision and merge as for a case found by a
+   * full look (`runTargetedRestore`). Whatever cannot be answered for sure this way makes it the full look: a case this device does not have (a new one), more than
+   * `MAX_TARGETED_CASES`, a remembered file that is gone or older than announced. The full look every few minutes stays the safety net, and is not moved by this.
+   */
+  async function targetedStep(): Promise<void> {
+    const hooks = deps.restore!;
+    const codes = new Map(targetCases);
+    const library = targetLibrary;
+    const kept = [...heldToApply];
+    clearTargets();
+    const fullLook = async () => {
+      restoreRequested = true;
+      await restoreStep(false);
+    };
+    if (codes.size + kept.length > MAX_TARGETED_CASES) return fullLook();
+    const items: TargetItem[] = [];
+    for (const [code, at] of codes) {
+      const row = await db.cases.filter((c) => c.syncId === code).first();
+      if (!row) return fullLook(); // a case this device does not have (yet): the full look brings it
+      items.push({ caseId: row.id, at });
+    }
+    for (const caseId of kept) {
+      if (items.some((i) => i.caseId === caseId)) continue; // announced again: fetched fresh
+      const file = heldFileOf(db, caseId, deps.now());
+      if (!file) return fullLook();
+      items.push({ caseId, at: file.case.updatedAt, file });
+    }
+    rec.stage('restore');
+    let result: Awaited<ReturnType<typeof runTargetedRestore>>;
+    try {
+      result = await runTargetedRestore(restoreDeps(), items, { library });
+    } catch (e) {
+      // (What was announced is not lost: the next full look finds it.)
+      rec.endStage(e);
+      throw e;
+    }
+    rec.add({ restored: result.out.restored }, 'restore');
+    rec.endStage();
+    if (!result.ok) return fullLook();
+    const out = result.out;
+    // The cases that were asked for are decided; the ones now waiting for the editor are the ones this look says are.
+    for (const i of items) {
+      held.delete(i.caseId);
+      heldConflict.delete(i.caseId);
+    }
+    for (const id of out.held) held.add(id);
+    for (const id of out.heldConflict) heldConflict.add(id);
+    if (out.blocked > 0) restoreBlocked = Math.max(restoreBlocked, out.blocked);
+    emit({ restoreHeld: held.size, restoreHeldIds: [...held], restoreHeldConflict: [...heldConflict], ...(out.unreadable > 0 ? { restoreUnreadable: out.unreadable } : {}) });
+    noteArrival(out.newestArrival);
+    if (out.restored + out.removed + out.conflicts > 0 || out.libraryChanged) {
+      const { remote: _remote, ...summary } = out;
+      try {
+        hooks.onDone?.({ ...summary, manual: false });
+      } catch (e) {
+        console.warn('Restore notice failed', e);
+      }
+    }
+  }
+
   async function restoreStep(startedAsManual: boolean): Promise<void> {
     const hooks = deps.restore!;
     // A "look at Drive again" asked from now on (the editor was closed) must survive this step, so the flag is cleared first.
@@ -549,25 +733,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     if (manual) emit({ phase: 'restoring', restore: null });
     // The first part of the step is looking at Drive (what is there); once that is known, the cases that are new or newer come in.
     rec.stage('look');
-    const look = (confirmed: boolean) =>
-      runRestore(
-        {
-          db,
-          provider,
-          now: deps.now,
-          check,
-          isOpen: hooks.isOpen ?? (() => false),
-          ...(hooks.mayReplaceOpen ? { mayReplaceOpen: hooks.mayReplaceOpen } : {}),
-          ...(hooks.onOpenReplaced ? { onReplacedOpen: hooks.onOpenReplaced } : {}),
-          ...(hooks.onOpenGone ? { onOpenGone: hooks.onOpenGone } : {}),
-          labels: hooks.labels ?? (() => ({ fromOtherDevice: 'Copy from another device', replacedHere: 'Replaced by a newer copy from another device' })),
-          placeholder: hooks.placeholder ?? neutralPlaceholder,
-          onProgress: (p) => emit({ phase: 'restoring', restore: p }),
-          onListed: () => rec.stage('restore'),
-          onRepair: () => rec.stage('repair'),
-        },
-        { confirmed, declined },
-      );
+    const look = (confirmed: boolean) => runRestore(restoreDeps(), { confirmed, declined });
     let outcome: RestoreOutcome;
     try {
       outcome = await look(manual);
@@ -584,9 +750,12 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     }
     rec.add({ restored: outcome.restored }, 'restore');
     rec.endStage();
+    noteArrival(outcome.newestArrival);
     lastRestoreCheck = deps.now();
     restoreBlocked = outcome.blocked;
     remoteIndex = outcome.remote;
+    // A kept copy for a case that is not held any more (it was written, or removed) is forgotten.
+    for (const id of held) if (!outcome.held.includes(id)) dropHeldFile(db, id);
     held = new Set(outcome.held);
     heldConflict = new Set(outcome.heldConflict);
     const patch: Partial<EngineStatus> = {
@@ -621,6 +790,12 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
    * for what an older app version on another device may have written since. A hiccup (offline, Google busy) is waited out quietly: the
    * backup carries on, and the tidy-up simply resumes later where it stopped. Only a dead sign-in or a stop surfaces.
    */
+  /** Will this pass tidy (see `tidyStep`)? */
+  function tidyDue(now: number): boolean {
+    if (!provider.tidy || stopped || now < tidyPausedUntil) return false;
+    return layoutPending || lastTidyAt === null || now - lastTidyAt >= (deps.restore?.everyMs ?? RESTORE_EVERY_MS);
+  }
+
   async function tidyStep(): Promise<void> {
     if (!provider.tidy || stopped) return;
     const now = deps.now();
@@ -753,6 +928,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       await provider.putLibrary(JSON.stringify(libraryBackupFile(lib.data, deps.now())));
       await db.kv.put({ key: KV.libraryHash, value: lib.hash });
       sentThisPass = true;
+      announceLibrary();
     }
     return { failed, blocked: blocked + restoreBlocked };
   }
@@ -796,14 +972,19 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   /** One pass; afterwards, if it really sent something, the app is told once (even when the pass ended in a problem later: what went up is up). */
   async function pass(): Promise<void> {
     sentThisPass = false;
+    sentGeneric = false;
     try {
       await passInner();
     } finally {
       // (A pass that ended in a way nobody wrote down, e.g. the engine was stopped in the middle, is closed here rather than left "running" in the log.)
       if (rec.open()) rec.finish('cancelled', 'cancelled');
       if (sentThisPass) {
-        sentThisPass = false;
-        if (!stopped) {
+        const generic = sentGeneric;
+        sentThisPass = sentGeneric = false;
+        // How many requests the sending step of this pass made (for the Sync details screen).
+        const sending = rec.list()[0]?.stages.find((s) => s.stage === 'send');
+        if (sending && !stopped) emit({ lastSend: { requests: sending.requests, at: deps.now() } });
+        if (!stopped && generic) {
           try {
             deps.onSent?.();
           } catch {
@@ -817,7 +998,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   async function passInner(): Promise<void> {
     if (stopped || !started || sticky) return;
     // The log of this pass starts here: why it started (a pass the dentist asked for is always "Sync now"), and whether it is a quiet look.
-    rec.begin({ why: restoreForced ? 'sync_now' : (nextWhy ?? 'other'), manual: restoreForced, quiet: quietNext && !restoreForced });
+    const why: PassWhy = restoreForced ? 'sync_now' : (nextWhy ?? 'other');
+    rec.begin({ why, manual: restoreForced, quiet: quietNext && !restoreForced });
     nextWhy = null;
     if (!deps.isOnline()) {
       emit({ phase: 'paused_offline', progress: null, restore: null, lastError: 'offline' });
@@ -842,16 +1024,31 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
         // Waiting for the lock can take a while (another tab's pass): the engine may have been stopped meanwhile.
         check();
         for (let attempt = 0; ; attempt++) {
-          // The CaseCapture folder is looked at at the start of EVERY pass (one request): a folder binned while the app is open must never be replaced quietly.
-          rootChecked = false;
+          // The CaseCapture folder is looked at when this pass is the first of the session, one the dentist asked for, one that tidies, one after a problem, or when the last
+          // look is over 3 minutes old (one request); in between, the answer "it is there" is trusted. Writing into a folder that was binned meanwhile is still noticed by the
+          // provider (a 404, or a file reported as in the bin), and an engine that was told so asks again at once (`RootGone`).
+          const now = deps.now();
+          if (attempt > 0 || askAgain || manual || why === 'sync_now' || rootAliveAt === null || now - rootAliveAt >= ALIVE_MS || tidyDue(now) || (await provider.rootMadeQuietly?.())) {
+            rootChecked = false;
+            provider.resetChecks?.();
+            askAgain = false;
+          }
           try {
             // First what is new in Drive, then what is new here. (The sign-in is made sure of first, then the CaseCapture folder is looked at.)
             if (deps.checkToken) await rec.timed('token', () => deps.checkToken!());
             check();
+            const asking = !rootChecked;
             await rec.timed('folder', () => ensureRootOnce());
+            // (The time of the last REAL answer: a pass that trusted the earlier one does not renew it.)
+            if (asking) rootAliveAt = deps.now();
             check();
             // What is new in Drive (the library with the dentist's own specialties first) comes in BEFORE the tidy-up names anything.
-            if (manual || restoreDue()) await restoreStep(manual);
+            if (manual || restoreDue()) {
+              clearTargets(); // (a full look covers what was named)
+              await restoreStep(manual);
+            } else if (hasTargets()) {
+              await targetedStep();
+            }
             check();
             await tidyStep();
             check();
@@ -866,6 +1063,9 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
             // The root went missing while working: ask again; the answer is "created" and everything starts over.
             if (e instanceof RootGone && attempt < 2) continue;
             throw e;
+          } finally {
+            // (Whatever ended this attempt badly makes the next pass ask Drive again about every folder.)
+            if (!outcome) askAgain = true;
           }
         }
       };
@@ -892,8 +1092,15 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
         // A pass the dentist asked for is a problem to tell ("close the other tabs"); an automatic one just stepped aside.
         emit({ phase: manual ? 'error' : 'idle', progress: null, restore: null, lastError: 'busy_elsewhere', nextRetryAt: null });
         rec.finish('busy', 'busy_elsewhere');
+        // The other tab's pass is usually short: an automatic pass tries again in a moment (a few times at most), with the same quiet look it was going to make.
+        if (!manual && busyRetries < BUSY_RETRIES) {
+          busyRetries++;
+          quietNext = quiet;
+          schedule(BUSY_RETRY_MS, 'retry');
+        }
         return;
       }
+      busyRetries = 0;
       if (outcome && outcome.failed > 0) {
         rec.finish('some_failed', 'some_cases_failed');
         fail(new ServerError('Some cases were refused.', 400));
@@ -931,15 +1138,48 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       return running;
     }
     if (why) nextWhy = why;
+    // Every change made from here on is for the NEXT pass.
+    firstUnsentAt = null;
     running = pass().finally(() => {
       running = null;
-      // Something changed while we were busy: look again soon.
-      if (rerun && !stopped) {
+      if (stopped) return;
+      // An edit was made while we were busy: the next pass follows right away (after a problem, the old pause: the back-off must not be hurried).
+      const edited = changedWhileRunning;
+      changedWhileRunning = false;
+      if (edited && !sticky) {
+        // (After a problem the retry the pass armed is the rhythm: it is only brought forward when nothing is armed.)
+        if (failures > 0) {
+          if (timer === null) schedule(AFTER_ACTIVITY_MS);
+        } else armEdit(SEND_AFTER_PASS_MS);
         rerun = false;
-        schedule(AFTER_ACTIVITY_MS);
+        return;
+      }
+      // A look or a pass was asked for while we were busy (a notice from another device, a case opened): it follows right when this one ends.
+      if (rerun) {
+        rerun = false;
+        schedule(failures > 0 ? AFTER_ACTIVITY_MS : SEND_AFTER_PASS_MS);
       }
     });
     return running;
+  }
+
+  /**
+   * A pass for an edit: it starts `ms` from now, unless the editor is in the middle of saving, in which case it looks again a moment later. It never waits past
+   * `SEND_MAX_WAIT_MS` after the first change nobody has sent yet.
+   */
+  function armEdit(ms: number) {
+    if (stopped) return;
+    if (timer !== null) clearTimer(timer);
+    timer = setTimer(() => {
+      timer = null;
+      const now = deps.now();
+      const deadline = (firstUnsentAt ?? now) + SEND_MAX_WAIT_MS;
+      if (deps.editorBusy?.() && now < deadline) {
+        armEdit(Math.min(EDITOR_BUSY_RECHECK_MS, deadline - now));
+        return;
+      }
+      void runPass('change');
+    }, ms);
   }
 
   function schedule(ms: number, why: PassWhy = 'change') {
@@ -977,21 +1217,42 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     });
     return true;
   }
-  function lookNow(opts: { ifOlderThanMs?: number; why?: PassWhy } = {}): boolean {
+  function lookNow(opts: { ifOlderThanMs?: number; why?: PassWhy; targets?: LookTargets } = {}): boolean {
     if (stopped || !started || sticky || failures > 0) return false;
     if (!deps.isOnline()) return false;
     if (opts.ifOlderThanMs !== undefined && lastRestoreCheck !== null && deps.now() - lastRestoreCheck < opts.ifOlderThanMs) return false;
+    const t = opts.targets;
+    if (t && t.cases.length > 0 && deps.restore && provider.getCaseKnown) {
+      // The notice named cases: only those are fetched (unless that turns out not to be enough, or too many pile up: then it is the full look).
+      for (const c of t.cases) targetCases.set(c.code, Math.max(targetCases.get(c.code) ?? 0, c.at));
+      targetLibrary ||= t.library;
+      if (targetCases.size > MAX_TARGETED_CASES) {
+        clearTargets();
+        restoreRequested = true;
+      }
+    } else {
+      restoreRequested = true;
+    }
+    return startQuietPass(opts.why ?? 'beat');
+  }
+  /** Starts the quiet pass that takes what was asked for (or promises it right after the pass that is running). */
+  function startQuietPass(why: PassWhy): boolean {
     quietNext = true;
-    restoreRequested = true;
     if (running) {
       // Not lost: `runPass` marks a rerun, which starts a pass soon after this one; that pass takes the quiet look.
       void runPass();
       return true;
     }
-    void runPass(opts.why ?? 'beat').finally(() => {
+    void runPass(why).finally(() => {
       quietNext = false;
     });
     return true;
+  }
+  function applyHeld(caseId: string): boolean {
+    if (stopped || !started || sticky || failures > 0 || !deps.isOnline() || !deps.restore) return false;
+    if (!heldFileOf(db, caseId, deps.now())) return false;
+    heldToApply.add(caseId);
+    return startQuietPass('held');
   }
   function armFast() {
     if (!deps.fast || stopped) return;
@@ -1010,7 +1271,21 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   function onChange() {
     if (stopped) return;
     void refreshPendingSoon();
-    if (!sticky) schedule(AFTER_ACTIVITY_MS);
+    if (sticky) return;
+    // After a problem the back-off rhythm is left as it was (the old pause); otherwise a quiet moment of `SEND_QUIET_MS` sends it, at the latest
+    // `SEND_MAX_WAIT_MS` after the first unsent change.
+    if (failures > 0) {
+      schedule(AFTER_ACTIVITY_MS);
+      return;
+    }
+    const now = deps.now();
+    firstUnsentAt ??= now;
+    // A pass is running: it may have read the data before this change. The next one starts right after it (see `runPass`).
+    if (running) {
+      changedWhileRunning = true;
+      return;
+    }
+    armEdit(Math.max(0, Math.min(SEND_QUIET_MS, firstUnsentAt + SEND_MAX_WAIT_MS - now)));
   }
   // Counting what is waiting is cheap, but not worth doing for every keystroke's save.
   let countTimer: unknown = null;
@@ -1161,6 +1436,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     heldCases: () => [...held],
     lookOnForeground,
     lookNow,
+    applyHeld,
     noteRequest: (n) => rec.note(n),
     reports: () => rec.list(),
     schedule,

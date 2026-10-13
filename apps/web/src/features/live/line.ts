@@ -11,7 +11,7 @@ import {
   type PulsePartName,
 } from '@casecapture/shared';
 import { authedCall, isApiError } from '@/features/auth/api';
-import { forgetLiveDriveLook, onLiveDrive } from '@/features/drive/beat';
+import { forgetLiveDriveLook, onLiveDrive, type LiveDriveNotice } from '@/features/drive/beat';
 import { isRefreshablePart, refreshPart } from '@/features/pulse/parts';
 import { askPulseNow, setPulseLiveEveryMs } from '@/features/pulse/start';
 import { currentDeviceId } from '@/features/team/device';
@@ -60,9 +60,9 @@ export const backoffMs = (tries: number): number => Math.min(LIVE_RECONNECT_MAX_
  * What a `changed` message does: the same refresh the pulse runs when that part's fingerprint moved. `build`, `support` and `casesElsewhere` live in the
  * pulse's own answer, so the pulse is asked at once; `drive` looks at Drive.
  */
-export function applyChanged(part: PulsePartName): Promise<void> {
+export function applyChanged(part: PulsePartName, detail?: LiveDriveNotice): Promise<void> {
   if (part === 'drive') {
-    onLiveDrive();
+    onLiveDrive(detail);
     return Promise.resolve();
   }
   if (isRefreshablePart(part)) return refreshPart(part);
@@ -205,6 +205,11 @@ export function startLive(userId: string): () => void {
     if (msg.type === 'case') {
       // A removal on another device (see caseSignal.ts): applied at once, by the same rules as the Drive pass.
       void applyCaseSignal(msg).catch(() => undefined);
+      return;
+    }
+    // The Drive notice may name the cases (and the device) it is about: each notice is handled as it comes (the engine merges what is asked for), never folded into another.
+    if (msg.part === 'drive') {
+      void applyChanged('drive', { ...(msg.cases ? { cases: msg.cases } : {}), ...(msg.library !== undefined ? { library: msg.library } : {}), ...(msg.from ? { from: msg.from } : {}) });
       return;
     }
     runChanged(msg.part);

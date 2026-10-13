@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import { bindHealth } from '@/features/photos/health/signal';
-import { AFTER_ACTIVITY_MS, FAST_EVERY_MS, PICTURES_RETRY_MS, createDriveEngine, type DriveEngine, type EngineStatus } from './engine';
+import { AFTER_ACTIVITY_MS, FAST_EVERY_MS, PICTURES_RETRY_MS, SEND_AFTER_PASS_MS, createDriveEngine, type DriveEngine, type EngineStatus } from './engine';
 import { FakeDrive, makeCase, makePhoto } from './fakeDrive';
 import { AuthExpired, QuotaExceeded, RateLimited } from './provider';
 
@@ -61,6 +61,18 @@ function make(opts: { fast?: boolean } = {}) {
 const listings = () => drive.count('listCases');
 const last = () => statuses.at(-1)!;
 const settle = () => new Promise((r) => setTimeout(r, 40));
+/** A change made while a pass runs asks for one more pass right after it (nothing waits for it here: the fake timers are fired by hand). Fires those, and lets them end. */
+async function followUps() {
+  for (let i = 0; i < 4; i++) {
+    const soon = timers.filter((t) => t.ms === SEND_AFTER_PASS_MS);
+    if (soon.length === 0) return;
+    for (const t of soon) {
+      timers = timers.filter((x) => x !== t);
+      t.fn();
+    }
+    await settle();
+  }
+}
 /** A pass that settles the first-time work (the library file goes up once). */
 async function baseline() {
   await engine.runPass();
@@ -281,7 +293,7 @@ describe('lookNow', () => {
     expect(listings()).toBe(before + 1); // only the running pass looked so far
     drive.before = null;
     // The rerun is a short timer; when it fires, the promised look happens.
-    const rerun = timers.find((t) => t.ms === AFTER_ACTIVITY_MS);
+    const rerun = timers.find((t) => t.ms === SEND_AFTER_PASS_MS);
     expect(rerun, 'a pass is scheduled right after').toBeDefined();
     timers = timers.filter((t) => t !== rerun);
     rerun!.fn();
@@ -324,6 +336,7 @@ describe('a case that cannot be sent (unreadable picture) does not hold back rec
       t.fn();
     }
     await settle();
+    await followUps();
     expect(last().phase).toBe('paused_pictures');
     expect(drive.count('putCase:c1')).toBe(0);
     expect(timers.map((t) => t.ms).filter((ms) => ms !== 1000)).toEqual([PICTURES_RETRY_MS]);
@@ -338,8 +351,9 @@ describe('a case that cannot be sent (unreadable picture) does not hold back rec
       timers = [];
       expect(engine.lookNow()).toBe(true);
       await settle();
+      await followUps();
+      await vi.waitFor(() => expect(timers.map((t) => t.ms)).toEqual([PICTURES_RETRY_MS]));
       expect(last().phase).toBe('paused_pictures');
-      expect(timers.map((t) => t.ms)).toEqual([PICTURES_RETRY_MS]);
     }
     expect(drive.count('putCase:c1')).toBe(0);
   });

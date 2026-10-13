@@ -151,6 +151,8 @@ for (const mode of ['accept', 'notfound'] as const) {
         const thumb = drive.live('thumb')[0]!;
         drive.items.delete(thumb.id);
         const expect1 = { expectPhotos: [{ id: 'p1', fileId: full.fileId }] };
+        // (The next backup is minutes later: the pictures are checked against Drive again.)
+        p.resetChecks();
         // A device that remembers the thumbnail's file reads it and finds it gone.
         expect((await p.putCase('c1', '{}', { updatedAt: 2 }, expect1, d)).missing).toEqual(['p1']);
         // One that remembers nothing cannot tell "gone" from "not in the search yet": it does not send anything again for a doubt.

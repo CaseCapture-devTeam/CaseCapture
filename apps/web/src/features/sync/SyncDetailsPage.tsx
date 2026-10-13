@@ -117,7 +117,7 @@ export default function SyncDetailsPage() {
           build: buildId(),
           online,
           visible,
-          drive: { available: driveOn, status: drive.status, email: drive.email, lastError: drive.lastError, lastBackupAt: drive.lastBackupAt, lastLookAt: drive.lastLookAt, lastRestoreAt: drive.lastRestoreAt, lock },
+          drive: { available: driveOn, status: drive.status, email: drive.email, lastError: drive.lastError, lastBackupAt: drive.lastBackupAt, lastLookAt: drive.lastLookAt, lastRestoreAt: drive.lastRestoreAt, lock, lastArrival: drive.lastArrival, lastSend: drive.lastSend },
           unsentCaseIds: snap?.unsent.map((c) => c.id) ?? [],
           unsentPhotos: snap?.unsentPhotos ?? 0,
           heldCaseIds: drive.restoreHeldIds,
@@ -167,6 +167,10 @@ export default function SyncDetailsPage() {
             {connected && <Row label={t('syncDetails.lock')} value={lock === 'this_tab' ? t('syncDetails.lockThis') : lock === 'other_tab' ? t('syncDetails.lockOther') : t('syncDetails.lockFree')} warn={lock === 'other_tab'} />}
             {connected && <Row label={t('syncDetails.lastBackup')} value={ago(drive.lastBackupAt)} />}
             {connected && <Row label={t('syncDetails.lastLook')} value={ago(lastLook)} />}
+            {connected && (
+              <Row label={t('syncDetails.lastArrival')} value={drive.lastArrival ? t('syncDetails.arrivalValue', { time: ms(drive.lastArrival.afterMs) }) : t('syncDetails.arrivalNone')} />
+            )}
+            {connected && <Row label={t('syncDetails.lastSendRequests')} value={drive.lastSend ? num(drive.lastSend.requests) : t('syncDetails.never')} />}
           </Rows>
         </Section>
 

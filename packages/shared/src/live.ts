@@ -33,6 +33,12 @@ import { pulsePartName } from './pulse.js';
  *  - A receiver finds its case by `code`, applies the action exactly as the Drive pass would (older than what it knows -> ignored; same twice -> no change),
  *    and looks at Drive once so that Drive confirms it. A code it does not know is ignored (the Drive pass brings the state). A device that was offline
  *    simply never hears it: Drive and the pulse remain the safety net.
+ *
+ * THE DRIVE NOTICE NAMES THE CASE. `POST /v1/me/drive-beat` ("my Google Drive changed") may carry a small body (see driveBeatBodySchema): the anonymous codes of the cases
+ * whose file was just put into Drive with the time of that version, whether the library file changed too, and a random id of the sending device. The live message
+ * `{ type: 'changed', part: 'drive' }` then carries the same optional fields. A device that finds all the named codes among its own cases fetches just those cases from
+ * Drive instead of looking at everything; no `cases` means "something changed, look at everything". An older app sends no body and ignores the extra fields. The server keeps
+ * nothing of it but the time (as before): the codes only travel to the account's open lines.
  */
 
 /** The text a device sends to keep the line alive, and what the server answers (auto-response: it never wakes the object). */
@@ -74,12 +80,43 @@ export type CaseSignal = z.infer<typeof caseSignalSchema>;
 export const caseSignalResponseSchema = z.object({ ok: z.literal(true), delivered: z.number().int().min(0) });
 export type CaseSignalResponse = z.infer<typeof caseSignalResponseSchema>;
 
+/** At most this many cases are named in one notice (more are not named: the receiving device then looks at everything). */
+export const DRIVE_BEAT_MAX_CASES = 20;
+/** One case in a Drive notice, going out of a device: the case's anonymous code and the time (`updatedAt`) of the version that was put into Drive. */
+export const driveBeatCaseSchema = z.object({ code: z.string().uuid(), at: z.number().int().min(0) }).strict();
+export type DriveBeatCase = z.infer<typeof driveBeatCaseSchema>;
+/**
+ * Body of POST /v1/me/drive-beat. Every field is optional (an older app sends no body at all). Strict on purpose: anything else in it (a name, a note) makes the server
+ * ignore the whole body and treat the request as the plain "my Drive changed" it always was.
+ */
+export const driveBeatBodySchema = z
+  .object({
+    /** The cases whose file was just put into Drive (their anonymous codes). Absent: something else changed too, or it is not known which: look at everything. */
+    cases: z.array(driveBeatCaseSchema).max(DRIVE_BEAT_MAX_CASES).optional(),
+    /** The library file (templates, learned words) was put into Drive too. */
+    library: z.boolean().optional(),
+    /** A random id this device made for itself (kept on the device), so it can tell its own notice from another device's. */
+    from: liveDeviceId.optional(),
+  })
+  .strict();
+export type DriveBeatBody = z.infer<typeof driveBeatBodySchema>;
+/** The same on its way to a device: not strict inside (a newer server may add fields; an older app ignores them). */
+const liveBeatCaseSchema = z.object({ code: z.string().uuid(), at: z.number().int().min(0) });
+
 /** A message from the server to a device. Not strict: a newer server may add fields, an older app ignores them. */
 export const liveMessageSchema = z.discriminatedUnion('type', [
   /** Sent once when the line opens. `everyMs`: how often the pulse safety check should run while the line is open. */
   z.object({ type: z.literal('hello'), at: z.number().int().min(0), everyMs: z.number().int().min(1000) }),
   /** One part of the account changed (its name and the server's clock; nothing else). */
-  z.object({ type: z.literal('changed'), part: pulsePartName, at: z.number().int().min(0) }),
+  z.object({
+    type: z.literal('changed'),
+    part: pulsePartName,
+    at: z.number().int().min(0),
+    /** Only on `drive`: which cases were just put into Drive, whether the library was too, and which device did it (see THE DRIVE NOTICE NAMES THE CASE). */
+    cases: z.array(liveBeatCaseSchema).max(DRIVE_BEAT_MAX_CASES).optional(),
+    library: z.boolean().optional(),
+    from: liveDeviceId.optional(),
+  }),
   /** A case was removed / brought back / deleted for good on another device (see THE REMOVAL SIGNAL above). `code` is the case's anonymous id. */
   z.object({ type: z.literal('case'), code: z.string().uuid(), action: caseSignalAction, at: z.number().int().min(0), from: liveDeviceId.optional() }),
 ]);
@@ -93,7 +130,16 @@ export const liveClientMessageSchema = z.object({
 export type LiveClientMessage = z.infer<typeof liveClientMessageSchema>;
 
 /** What the Worker tells the account's object to broadcast (internal: Worker -> object). Part and time only. */
-export const liveNudgeSchema = z.object({ part: pulsePartName, at: z.number().int().min(0) }).strict();
+export const liveNudgeSchema = z
+  .object({
+    part: pulsePartName,
+    at: z.number().int().min(0),
+    // (Only for `drive`: what the notice names. Codes, times and the sending device's id; nothing else can ride along.)
+    cases: z.array(driveBeatCaseSchema).max(DRIVE_BEAT_MAX_CASES).optional(),
+    library: z.boolean().optional(),
+    from: liveDeviceId.optional(),
+  })
+  .strict();
 export type LiveNudge = z.infer<typeof liveNudgeSchema>;
 
 /** What the Worker tells the account's object to relay for a removal (internal: Worker -> object). `from`: the sending device, or null when unknown. */

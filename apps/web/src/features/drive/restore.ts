@@ -107,6 +107,8 @@ export interface RestoreOutcome {
   libraryChanged: boolean;
   /** What Drive listed (the upload step uses it so it does not repeat a deletion note that is already there). */
   remote: Map<string, RemoteCaseEntry>;
+  /** The time (`updatedAt`, set by the device that saved it) of the newest version of a case that was written to this device now; null when none was. For "how long did it take". */
+  newestArrival: number | null;
 }
 
 /** A case file we cannot use: skipped and counted, never a reason to stop. */
@@ -151,9 +153,11 @@ function restoredPhoto(caseId: string, m: BackupPhotoMeta, thumb: Blob | null, p
 
 /* ------------------------------ the pass ------------------------------ */
 
+const emptyOutcome = (): RestoreOutcome => ({ restored: 0, added: 0, removed: 0, conflicts: 0, unreadable: 0, blocked: 0, held: [], heldConflict: [], offered: null, declined: false, libraryChanged: false, remote: new Map(), newestArrival: null });
+
 export async function runRestore(deps: RestoreDeps, req: RestoreRequest): Promise<RestoreOutcome> {
   const { db, provider } = deps;
-  const out: RestoreOutcome = { restored: 0, added: 0, removed: 0, conflicts: 0, unreadable: 0, blocked: 0, held: [], heldConflict: [], offered: null, declined: false, libraryChanged: false, remote: new Map() };
+  const out = emptyOutcome();
 
   for await (const entry of provider.listCases()) {
     deps.check();
@@ -198,45 +202,162 @@ export async function runRestore(deps: RestoreDeps, req: RestoreRequest): Promis
   const total = jobs.length;
   let done = 0;
   if (total > 0) deps.onProgress({ done, total });
-  for (const { entry, decision } of jobs) {
+  for (const job of jobs) {
     deps.check();
-    try {
-      switch (decision) {
-        case 'delete_local':
-        case 'record_deletion':
-          if ((await removeForGood(deps, entry.caseId, entry.updatedAt)) === 'removed') out.removed++;
-          break;
-        case 'keep_local_reupload':
-          await markForUpload(db, entry.caseId);
-          break;
-        default: {
-          const r = await restoreCase(deps, entry);
-          if (r.kind === 'restored') {
-            out.restored++;
-            if (r.added) out.added++;
-            if (r.conflict) out.conflicts++;
-          } else if (r.kind === 'kept') out.conflicts++;
-          else if (r.kind === 'removed') out.removed++;
-          else if (r.kind === 'held') {
-            out.held.push(entry.caseId);
-            if (r.conflict) out.heldConflict.push(entry.caseId);
-          }
-        }
-      }
-    } catch (e) {
-      // A case file we cannot use, or one the provider refuses for good, must not stop the others; anything else (offline, sign-in,
-      // quota, Google trouble) ends the pass and the next one carries on: what was written stays.
-      if (e instanceof Unreadable || isPermanent(e)) out.unreadable++;
-      // The device refused to write the case (its stored pictures cannot be opened, so putting them back fails): the whole case was left as it was
-      // (one transaction), nothing was lost, and it comes in on a later pass. The others carry on.
-      else if (!(e instanceof DriveError) && (await picturesTrouble(db, entry.caseId))) out.blocked++;
-      else throw e;
-    }
+    await processJob(deps, job, out);
     deps.onProgress({ done: ++done, total });
   }
 
   await repairThumbnails(deps);
   return out;
+}
+
+/** One case that is new or newer in Drive: what is to be done about it (`decideRemoteCase`), and its entry as the listing (or the case file itself) described it. */
+interface RestoreJob {
+  entry: RemoteCaseEntry;
+  decision: RemoteCaseDecision;
+}
+
+/**
+ * THE per-case work of a restore, for every way a case comes in: the full look (`runRestore`) and the targeted look (`runTargetedRestore`) both go through here, so a
+ * case file found by either is judged and merged by exactly the same code. `file`: the case file when it has been read already (not read again then).
+ */
+async function processJob(deps: RestoreDeps, job: RestoreJob, out: RestoreOutcome, file?: CaseFileRead): Promise<void> {
+  const { db } = deps;
+  const { entry, decision } = job;
+  try {
+    switch (decision) {
+      case 'delete_local':
+      case 'record_deletion':
+        if ((await removeForGood(deps, entry.caseId, entry.updatedAt)) === 'removed') out.removed++;
+        break;
+      case 'keep_local_reupload':
+        await markForUpload(db, entry.caseId);
+        break;
+      default: {
+        const r = await restoreCase(deps, entry, file);
+        if (r.kind === 'restored') {
+          out.restored++;
+          if (r.added) out.added++;
+          if (r.conflict) out.conflicts++;
+          out.newestArrival = Math.max(out.newestArrival ?? 0, r.savedAt);
+        } else if (r.kind === 'kept') out.conflicts++;
+        else if (r.kind === 'removed') out.removed++;
+        else if (r.kind === 'held') {
+          out.held.push(entry.caseId);
+          if (r.conflict) out.heldConflict.push(entry.caseId);
+        }
+      }
+    }
+  } catch (e) {
+    // A case file we cannot use, or one the provider refuses for good, must not stop the others; anything else (offline, sign-in,
+    // quota, Google trouble) ends the pass and the next one carries on: what was written stays.
+    if (e instanceof Unreadable || isPermanent(e)) out.unreadable++;
+    // The device refused to write the case (its stored pictures cannot be opened, so putting them back fails): the whole case was left as it was
+    // (one transaction), nothing was lost, and it comes in on a later pass. The others carry on.
+    else if (!(e instanceof DriveError) && (await picturesTrouble(db, entry.caseId))) out.blocked++;
+    else throw e;
+  }
+}
+
+/* ------------------------------ a targeted look ------------------------------ */
+
+/** A case another device said it just put into Drive. `file`: the case file when this device already holds it (see `keepHeldFile`): then nothing is fetched. */
+export interface TargetItem {
+  caseId: string;
+  /** The time (`updatedAt`) of the version the other device announced. */
+  at: number;
+  file?: CaseFileRead;
+}
+
+/**
+ * A look at just these cases (up to a handful the other device named, or an open case whose newer copy has been waiting for a calm moment), instead of listing every case.
+ * Each case file is read by the id this device remembers from the last listing, and then goes through EXACTLY the same decision and merge as a case file found by a full look
+ * (`processJob`). `ok: false` (nothing was written) when the quick way cannot answer for sure, and the caller then does the full look: a case this device does not have, a
+ * remembered file that is gone or unreadable, a file older than what was announced (a stale twin, a slow index). The library file is read only when `library` says it changed.
+ */
+export async function runTargetedRestore(deps: RestoreDeps, items: readonly TargetItem[], opts: { library: boolean }): Promise<{ ok: boolean; out: RestoreOutcome }> {
+  const { db, provider } = deps;
+  const out = emptyOutcome();
+  if (items.length === 0 && !opts.library) return { ok: true, out };
+
+  // 1. Read every case file first: nothing is written unless all of them can be read.
+  const read: { item: TargetItem; file: CaseFileRead }[] = [];
+  for (const item of items) {
+    deps.check();
+    let file = item.file;
+    if (!file) {
+      const raw = await provider.getCaseKnown?.(item.caseId);
+      if (raw === undefined || raw === null) return { ok: false, out };
+      try {
+        file = interpretCaseFile(raw, item.caseId);
+      } catch (e) {
+        if (e instanceof Unreadable) return { ok: false, out };
+        throw e;
+      }
+    }
+    read.push({ item, file });
+  }
+
+  // 2. Is each one what was announced (or is this device already as far)? A case this device does not have is a new case: the full look brings it.
+  const locals = new Map((await db.cases.bulkGet(read.map((r) => r.item.caseId))).filter((c): c is CaseRecord => !!c).map((c) => [c.id, c]));
+  const jobs: { job: RestoreJob; file: CaseFileRead }[] = [];
+  const notes = new Map((await db.tombstones.where('kind').equals('case').toArray()).map((t) => [t.refId, t]));
+  for (const { item, file } of read) {
+    const local = locals.get(item.caseId);
+    if (!local) return { ok: false, out };
+    const gone = 'deletedAt' in file ? file : null;
+    const live = 'deletedAt' in file ? null : file;
+    const fileAt = gone ? gone.deletedAt : live!.case.updatedAt;
+    if (fileAt < item.at && local.updatedAt < item.at) return { ok: false, out };
+    const entry: RemoteCaseEntry = { caseId: item.caseId, updatedAt: fileAt, deleted: !!gone, fileId: '' };
+    const decision = decideRemoteCase(local, notes.get(item.caseId), { updatedAt: fileAt, deleted: !!gone, revivedAt: live ? (live.case.revivedAt ?? null) : undefined });
+    if (decision === 'skip') {
+      dropHeldFile(db, item.caseId);
+      continue;
+    }
+    jobs.push({ job: { entry, decision }, file });
+  }
+
+  // 3. The same work, case by case.
+  for (const { job, file } of jobs) {
+    deps.check();
+    await processJob(deps, job, out, file);
+  }
+  if (opts.library) out.libraryChanged = await restoreLibrary(deps);
+  return { ok: true, out };
+}
+
+/* ------------------------------ a newer copy waiting for an open case ------------------------------ */
+
+/** How long a downloaded case file is kept in memory for an open case that could not take it yet. */
+export const HELD_FILE_KEEP_MS = 10 * 60 * 1000;
+const heldFiles = new WeakMap<CaseCaptureDB, Map<string, { file: CaseBackupFile; remoteAt: number; keptAt: number }>>();
+
+/** The newer copy of an OPEN case was downloaded but the moment was not calm: kept in memory (this case, this version only) so it is not downloaded a second time. */
+function keepHeldFile(db: CaseCaptureDB, caseId: string, file: CaseBackupFile, now: number): void {
+  let m = heldFiles.get(db);
+  if (!m) heldFiles.set(db, (m = new Map()));
+  const have = m.get(caseId);
+  // Only a newer version replaces a kept one.
+  if (have && have.remoteAt > file.case.updatedAt) return;
+  m.set(caseId, { file, remoteAt: file.case.updatedAt, keptAt: now });
+}
+
+/** Forget the kept file of a case (it was applied, a newer one came, the case was closed or went). */
+export function dropHeldFile(db: CaseCaptureDB, caseId: string): void {
+  heldFiles.get(db)?.delete(caseId);
+}
+
+/** The kept file of an open case, unless it is older than `HELD_FILE_KEEP_MS` (then it is dropped and null is returned). */
+export function heldFileOf(db: CaseCaptureDB, caseId: string, now: number): CaseBackupFile | null {
+  const have = heldFiles.get(db)?.get(caseId);
+  if (!have) return null;
+  if (now - have.keptAt >= HELD_FILE_KEEP_MS || now < have.keptAt) {
+    dropHeldFile(db, caseId);
+    return null;
+  }
+  return have.file;
 }
 
 /**
@@ -273,7 +394,7 @@ async function picturesTrouble(db: CaseCaptureDB, caseId: string): Promise<boole
 
 /* ------------------------------ the library ------------------------------ */
 
-async function restoreLibrary(deps: RestoreDeps): Promise<boolean> {
+export async function restoreLibrary(deps: RestoreDeps): Promise<boolean> {
   let raw: unknown;
   try {
     raw = await deps.provider.getLibrary();
@@ -295,7 +416,10 @@ export async function removeForGood(deps: Pick<RestoreDeps, 'db' | 'isOpen' | 'o
   const wasOpen = deps.isOpen(caseId);
   const r = await applyDeletion(deps, caseId, at);
   if (r === 'removed' && wasOpen) tellOpenGone(deps, caseId, 'deleted');
-  if (r === 'removed') rememberHeld(deps.db, caseId, null);
+  if (r === 'removed') {
+    rememberHeld(deps.db, caseId, null);
+    dropHeldFile(deps.db, caseId);
+  }
   return r;
 }
 
@@ -342,9 +466,12 @@ async function markForUpload(db: CaseCaptureDB, caseId: string): Promise<void> {
 
 /* ------------------------------ one case ------------------------------ */
 
-type CaseResult = { kind: 'restored'; added: boolean; conflict: boolean } | { kind: 'kept' } | { kind: 'removed' } | { kind: 'held'; conflict: boolean } | { kind: 'unchanged' };
+type CaseResult = { kind: 'restored'; added: boolean; conflict: boolean; savedAt: number } | { kind: 'kept' } | { kind: 'removed' } | { kind: 'held'; conflict: boolean } | { kind: 'unchanged' };
 
-async function readCaseFile(deps: RestoreDeps, caseId: string): Promise<CaseBackupFile | { deletedAt: number }> {
+/** A case file as read from the provider: the case with its photos, or the note of a case deleted for good. */
+export type CaseFileRead = CaseBackupFile | { deletedAt: number };
+
+async function readCaseFile(deps: RestoreDeps, caseId: string): Promise<CaseFileRead> {
   let raw: unknown;
   try {
     raw = await deps.provider.getCase(caseId);
@@ -352,6 +479,11 @@ async function readCaseFile(deps: RestoreDeps, caseId: string): Promise<CaseBack
     if (e instanceof SyntaxError) throw new Unreadable('corrupt');
     throw e;
   }
+  return interpretCaseFile(raw, caseId);
+}
+
+/** What a case file's content says (the same for a file found by a full look and one fetched by the id this device remembers). Throws `Unreadable`. */
+function interpretCaseFile(raw: unknown, caseId: string): CaseFileRead {
   if (raw === null) throw new Unreadable('missing');
   const parsed = parseCaseBackup(raw);
   if (parsed.ok) {
@@ -362,10 +494,10 @@ async function readCaseFile(deps: RestoreDeps, caseId: string): Promise<CaseBack
   throw new Unreadable(parsed.reason);
 }
 
-async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry): Promise<CaseResult> {
+async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry, preread?: CaseFileRead): Promise<CaseResult> {
   const { db, provider } = deps;
   const caseId = entry.caseId;
-  const file = await readCaseFile(deps, caseId);
+  const file = preread ?? (await readCaseFile(deps, caseId));
   if ('deletedAt' in file) return (await removeForGood(deps, caseId, file.deletedAt)) === 'removed' ? { kind: 'removed' } : { kind: 'unchanged' };
 
   // The listing can be a little older than the file: decide again with what the file really says (and, for a case this device holds a deletion note for,
@@ -385,6 +517,7 @@ async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry): Promise<C
   // An open case keeps its content unless the app allows the swap now. A copy that puts the case in the trash is the exception: the editor lets go of it anyway.
   if (deps.isOpen(caseId) && !trashesIt(local, file.case) && !mayReplace(deps, caseId, decision)) {
     rememberHeld(db, caseId, heldKey(remoteAt, local));
+    keepHeldFile(db, caseId, file, deps.now());
     return { kind: 'held', conflict: decision === 'restore_conflict' };
   }
 
@@ -424,6 +557,7 @@ async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry): Promise<C
       if (!trashesIt(cur, file.case) && !mayReplace(deps, caseId, decided)) {
         outcome = { kind: 'held', conflict: decided === 'restore_conflict' };
         rememberHeld(db, caseId, heldKey(remoteAt, cur));
+        keepHeldFile(db, caseId, file, deps.now());
         return;
       }
       replacedOpen = true;
@@ -521,10 +655,14 @@ async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry): Promise<C
     if (remove.length) await db.photos.bulkDelete(remove);
     if (caseNote) await db.tombstones.delete(caseNote.id); // edited after it was deleted: the note no longer applies
     if (clearNotes.length) await db.tombstones.bulkDelete(clearNotes);
-    outcome = { kind: 'restored', added: !cur, conflict: decided === 'restore_conflict' };
+    outcome = { kind: 'restored', added: !cur, conflict: decided === 'restore_conflict', savedAt: remoteAt };
     openReplaced = replacedOpen;
   });
-  if ((outcome as CaseResult).kind === 'restored') rememberHeld(db, caseId, null); // (assigned inside the transaction)
+  if ((outcome as CaseResult).kind === 'restored') {
+    // (assigned inside the transaction)
+    rememberHeld(db, caseId, null);
+    dropHeldFile(db, caseId);
+  }
   // The editor loads the new copy at once (before the rest of the pass goes on), so nothing typed on the old one can be saved over it. A case that is now in the
   // trash is not loaded: the editor lets go of it without saving.
   if (openReplaced && becameTrashed) tellOpenGone(deps, caseId, 'trashed');
@@ -556,6 +694,7 @@ async function keepLocal(deps: RestoreDeps, file: CaseBackupFile): Promise<CaseR
   // (A removal is never held back: when the other copy puts the case in the trash, the editor lets go of it anyway.)
   if (deps.isOpen(caseId) && !trashesIt(first, file.case) && !mayReplace(deps, caseId, 'keep_local_conflict')) {
     rememberHeld(db, caseId, heldKey(remoteAt, first));
+    keepHeldFile(db, caseId, file, deps.now());
     return { kind: 'held', conflict: true };
   }
 
@@ -589,6 +728,7 @@ async function keepLocal(deps: RestoreDeps, file: CaseBackupFile): Promise<CaseR
     if (open && !trashesIt(cur, file.case) && !mayReplace(deps, caseId, 'keep_local_conflict')) {
       // The dentist opened it while the pictures were coming.
       rememberHeld(db, caseId, heldKey(remoteAt, cur));
+      keepHeldFile(db, caseId, file, deps.now());
       heldOpen = true;
       return;
     }
@@ -637,7 +777,10 @@ async function keepLocal(deps: RestoreDeps, file: CaseBackupFile): Promise<CaseR
     }
     kept = true;
   });
-  if (kept) rememberHeld(db, caseId, null);
+  if (kept) {
+    rememberHeld(db, caseId, null);
+    dropHeldFile(db, caseId);
+  }
   if (becameTrashed && deps.isOpen(caseId)) tellOpenGone(deps, caseId, 'trashed');
   else if (openReplaced) {
     try {

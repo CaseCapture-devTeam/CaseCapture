@@ -8,6 +8,7 @@ import { runRestore } from './restore';
 import { KV, prepareAccount } from './bookkeeping';
 import { tombstoneId } from '@/domain/types';
 import { seedOldDrive } from './driveHttpFake';
+import { ALIVE_MS } from './driveCore';
 
 vi.mock('@/features/sync/caseEvents', () => ({ trackFeature: vi.fn(async () => undefined), trackCaseCreated: vi.fn(), trackCaseDeleted: vi.fn(), trackStatusChanged: vi.fn() }));
 
@@ -99,7 +100,7 @@ describe('R1: something the dentist deleted in Drive is never replaced quietly',
     expectEverythingLive();
     const first = drive.live('root')[0]!;
     bin(first);
-    await pass(e, 60_000); // a short while later: no look is due, only the folder check of the pass
+    await pass(e, ALIVE_MS + 1_000); // a few minutes later: no look is due, only the folder check of the pass (a folder is trusted for 3 minutes)
     expect(first.trashed).toBe(true);
     expectEverythingLive();
     expect(drive.live('root')[0]!.id).not.toBe(first.id);
@@ -209,8 +210,8 @@ describe('R1: what the requests cost', () => {
     const normal = await pass(e);
     const none = await pass(e, 60_000);
     const look = await pass(e);
-    // The no-change pass is ONE request: the check of the CaseCapture folder. A look adds the listings of the layout scan.
-    expect(none).toBe(1);
+    // The no-change pass a minute later costs nothing: the CaseCapture folder was checked a minute ago (it is trusted for 3 minutes). A look adds the listings of the layout scan.
+    expect(none).toBe(0);
     expect(look).toBeLessThanOrEqual(25);
     process.stderr.write(`requests: first pass ${normal}, no-change pass ${none}, tidy look ${look}
 `);
@@ -248,7 +249,7 @@ describe('R2: a search that is late never makes the app send a picture again', (
       // The dentist deletes it for good every time (it never stays).
       for (const f of drive.byProp('photo').filter((x) => x.appProperties.photoId === 'c1-p1')) drive.items.delete(f.id);
       await db.cases.update('c1', { updatedAt: 8000 + i } as never);
-      await pass(e, 20_000);
+      await pass(e, 45_000); // (a picture that is gone is found at the next check of the pictures: they are checked every 3 minutes)
       sends += drive.byProp('photo').filter((f) => f.appProperties.photoId === 'c1-p1').length;
     }
     // 8 passes within a few minutes: the cap lets only a few re-sends through (the first send was before the loop).

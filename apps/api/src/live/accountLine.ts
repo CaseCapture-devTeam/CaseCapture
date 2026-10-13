@@ -142,7 +142,8 @@ export class AccountLine {
     const parsed = liveNudgeSchema.safeParse(body);
     if (!parsed.success) return json({ error: 'invalid_nudge' }, 400);
     // The message is built from the two validated fields only: nothing else can ride along.
-    const message: LiveMessage = { type: 'changed', part: parsed.data.part, at: parsed.data.at };
+    const { part, at, cases, library, from } = parsed.data;
+    const message: LiveMessage = { type: 'changed', part, at, ...(cases ? { cases } : {}), ...(library !== undefined ? { library } : {}), ...(from ? { from } : {}) };
     const text = JSON.stringify(message);
     let sent = 0;
     for (const socket of this.ctx.getWebSockets()) {

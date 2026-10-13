@@ -251,6 +251,28 @@ describe('the Sync details screen', () => {
     expect(toast).toHaveBeenCalledWith('Could not copy. Take a screenshot of this page instead.', { tone: 'error' });
   });
 
+  it('the measured seconds of the last change from another device, and the requests of the last send, in English and Arabic', async () => {
+    await seed();
+    world({ lastArrival: { afterMs: 4_300, at: NOW - 30_000 }, lastSend: { requests: 1, at: NOW - 5_000 } });
+    await render();
+    expect(text()).toContain('Last change from another device');
+    expect(text()).toContain('on screen about 4.3 s after it was saved (through Google Drive)');
+    expect(text()).toContain('Requests in the last send');
+    await act(async () => void (await i18n.changeLanguage('ar')));
+    expect(text()).toContain('آخر تغيير من جهاز آخر');
+    expect(text()).toContain('ظهر على الشاشة بعد نحو');
+    expect(text()).toContain('عبر جوجل درايف');
+    expect(text()).toContain('عدد الطلبات في آخر إرسال');
+  });
+
+  it('before any change came from another device it says so', async () => {
+    await seed();
+    world();
+    await render();
+    expect(text()).toContain('Last change from another device');
+    expect(text()).toContain('None yet');
+  });
+
   it('Arabic: the same screen in natural Arabic, with the plural forms of the counts', async () => {
     await i18n.changeLanguage('ar');
     await seed();

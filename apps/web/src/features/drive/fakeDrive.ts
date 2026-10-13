@@ -153,6 +153,14 @@ export class FakeDrive implements BackupProvider, ExportProvider {
     const c = this.cases.get(caseId);
     return c ? (JSON.parse(c.json) as unknown) : null;
   }
+  /** Cases whose file id this fake device "does not remember" (a targeted look then answers null: the full look is needed). */
+  unknownCaseFiles = new Set<string>();
+  async getCaseKnown(caseId: string) {
+    await this.enter(`getCaseKnown:${caseId}`);
+    if (this.unknownCaseFiles.has(caseId)) return null;
+    const c = this.cases.get(caseId);
+    return c ? (JSON.parse(c.json) as unknown) : null;
+  }
   async putPhoto(caseId: string, photoId: string, part: PhotoPart, blob: Blob, _mime?: string, _hint?: { fileId?: string | null }, display?: PhotoDisplay) {
     await this.enter(`putPhoto:${caseId}/${photoId}/${part}`);
     this.store(part).set(`${caseId}/${photoId}`, blob);

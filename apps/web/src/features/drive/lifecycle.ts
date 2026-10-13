@@ -14,8 +14,9 @@ import { isRightMoment, readMoment, watchActivity } from './moment';
 import { KV, createKvIdCache, prepareAccount } from './bookkeeping';
 import { driveAvailableNow } from './available';
 import { createDriveEngine, type DriveEngine, type EngineStatus, type RestoreSummary } from './engine';
+import { dropHeldFile } from './restore';
 import { setExportSource } from './exports';
-import { downloadPendingInBackground, setFullPhotoSource } from './fullPhotos';
+import { downloadPendingInBackground, nextBackgroundRetryMs, setFullPhotoSource } from './fullPhotos';
 import { GoogleDriveProvider } from './google';
 import { createPassLock, type LockState, type PassLock } from './passLock';
 import { clockMs } from './netLog';
@@ -86,6 +87,8 @@ function fromEngine(s: EngineStatus) {
     restoreHeldIds: s.restoreHeldIds,
     restoreHeldConflict: s.restoreHeldConflict,
     restoreUnreadable: s.restoreUnreadable,
+    lastArrival: s.lastArrival,
+    lastSend: s.lastSend,
   });
 }
 
@@ -236,6 +239,9 @@ function watchHeldOpenCase(r: Running): () => void {
     if (Date.now() - lastTry < wait) return;
     lastTry = Date.now();
     tries++;
+    // The copy that was downloaded while the moment was wrong is written from memory; only when none is kept is Drive looked at again.
+    const id = useEditor.getState().c?.id;
+    if (id && r.engine.applyHeld(id)) return;
     r.engine.lookNow({ why: 'held' });
   };
   const sync = () => {
@@ -250,6 +256,21 @@ function watchHeldOpenCase(r: Running): () => void {
   };
 }
 
+/** The slow download of full-size pictures, and its next try when the other device had not sent a big file yet (it sends the thumbnails and the case file first). */
+let backgroundRetry: ReturnType<typeof setTimeout> | null = null;
+function startBackgroundDownload(): void {
+  void downloadPendingInBackground({ skip: (id) => useEditor.getState().c?.id === id }).then(() => {
+    if (backgroundRetry !== null) clearTimeout(backgroundRetry);
+    backgroundRetry = null;
+    const wait = nextBackgroundRetryMs();
+    if (wait === null || !current) return;
+    backgroundRetry = setTimeout(() => {
+      backgroundRetry = null;
+      if (current) startBackgroundDownload();
+    }, wait + 250);
+  });
+}
+
 function onRestoreDone(s: RestoreSummary) {
   if (s.manual) manualSummary = s;
   if (s.libraryChanged) reloadLibraryStores();
@@ -260,7 +281,7 @@ function onRestoreDone(s: RestoreSummary) {
   // Full-size pictures are fetched slowly in the background, for a few recent cases (bounded; the editor fetches what it opens).
   if (s.offered === null && (s.restored > 0 || !backgroundStarted)) {
     backgroundStarted = true;
-    void downloadPendingInBackground({ skip: (id) => useEditor.getState().c?.id === id });
+    startBackgroundDownload();
   }
 }
 
@@ -354,8 +375,13 @@ function startEngine(r: Running) {
       labels: () => ({ fromOtherDevice: i18n.t('drive.restore.versionOther'), replacedHere: i18n.t('drive.restore.versionHere') }),
       onDone: onRestoreDone,
     },
-    // The other devices are told (by a time only) when this one has put something into Drive.
-    onSent: tellDriveChanged,
+    // The other devices are told when this one has put something into Drive: for each case right after its file is there (its anonymous code and the time of the
+    // version), for the library file, and in general for what cannot be named (a deletion note). A time and codes only; never a name or a note.
+    onSent: () => tellDriveChanged(),
+    onSentCase: (n) => tellDriveChanged({ case: n }),
+    onSentLibrary: () => tellDriveChanged({ library: true }),
+    // A pass for an edit does not start while the editor is in the middle of saving (it looks again a moment later).
+    editorBusy: () => useEditor.getState().save === 'saving',
     // One pass at a time across all open tabs of this dentist. An automatic pass steps aside when another tab is busy; a pass the dentist asked
     // for (the button, "Restore them") waits for that tab to finish, for 20 seconds at most. The lock can never be held for ever: the holder writes a
     // heartbeat, and a holder that went quiet is taken over; a frozen or hidden page lets go (see `passLock.ts`).
@@ -441,7 +467,11 @@ export function startDrive(userId: string): void {
       const was = prev.c?.id;
       if (!was || s.c?.id === was || !r.engine?.heldCases().includes(was)) return;
       setTimeout(() => {
-        if (current === r && useEditor.getState().c?.id !== was) void r.engine?.checkRestore();
+        if (current === r && useEditor.getState().c?.id !== was) {
+          // (The case is closed: the copy kept in memory for it is let go; the look brings the newest one.)
+          dropHeldFile(r.database, was);
+          void r.engine?.checkRestore();
+        }
       }, 1_500);
     }),
   ];
@@ -456,6 +486,8 @@ export function stopDrive(): void {
   if (!r) return;
   current = null;
   backgroundStarted = false;
+  if (backgroundRetry !== null) clearTimeout(backgroundRetry);
+  backgroundRetry = null;
   pendingConfirmedRestore = false;
   restoreWantedNow = false;
   forced.clear();

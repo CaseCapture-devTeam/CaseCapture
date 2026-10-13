@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CaseDisplay, TidyDeps } from './provider';
 import { GoogleDriveProvider, MemoryIdCache } from './google';
-import { DRIVE_API, FOLDER_MIME } from './driveCore';
+import { ALIVE_MS, DRIVE_API, FOLDER_MIME } from './driveCore';
 import { HttpDrive } from './driveHttpFake';
 import { photoFileNames } from './names';
 
@@ -73,7 +73,9 @@ async function run(seed: number, steps: number, lag = 0) {
   const drive = new HttpDrive();
   drive.searchLag = lag;
   if (lag) drive.timeResolution = 3;
-  const device = () => new GoogleDriveProvider({ getToken: async () => 'tok', cache: new MemoryIdCache(), fetch: drive.fetch as typeof fetch, sleep: async () => undefined });
+  // The dentist's actions are minutes apart: the provider trusts "this folder / these pictures are still there" for 3 minutes, so every backup here is later than that.
+  let clock = 1_000_000;
+  const device = () => new GoogleDriveProvider({ getToken: async () => 'tok', cache: new MemoryIdCache(), fetch: drive.fetch as typeof fetch, sleep: async () => undefined, now: () => clock });
   let devices = [device(), device()];
   const cases: MCase[] = [];
   const log: string[] = [];
@@ -88,6 +90,7 @@ async function run(seed: number, steps: number, lag = 0) {
 
   /* ---- what the engine does for one case ---- */
   const backup = async (c: MCase, dev: GoogleDriveProvider) => {
+    clock += ALIVE_MS + 1_000;
     // Deletions of pictures are pushed first.
     for (const id of c.pendingDeletes) await dev.deletePhoto(c.id, id);
     c.pendingDeletes.clear();

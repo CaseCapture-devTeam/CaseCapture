@@ -46,6 +46,16 @@ describe('what the live endpoints cost, in Cloudflare D1 calls', () => {
     expect(await calls(() => api(ctx, u.token, '/v1/me/drive-beat', { method: 'POST' }))).toEqual({ calls: 1, status: 200 });
     ctx.advance(1000);
     expect(await calls(() => api(ctx, u.token, '/v1/me/drive-beat', { method: 'POST' }))).toEqual({ calls: 1, status: 200 });
+    // a notice that names cases, a library flag and the sending device is still ONE call (the names only travel to the open lines; nothing else is written or read)
+    ctx.advance(1000);
+    const named = await calls(() =>
+      ctx.app.request('/v1/me/drive-beat', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cases: [{ code: randomUUID(), at: 5 }, { code: randomUUID(), at: 6 }], library: true, from: 'abcdef123456' }),
+      }),
+    );
+    expect(named).toEqual({ calls: 1, status: 200 });
     // and the pulse that carries its time is still one call
     ctx.advance(61_000);
     expect(await calls(() => api(ctx, u.token, '/v1/me/pulse'))).toEqual({ calls: 1, status: 200 });

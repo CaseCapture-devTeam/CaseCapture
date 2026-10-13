@@ -84,6 +84,19 @@ describe('AccountLine (the per-account object)', () => {
     }
   });
 
+  it('a drive nudge may name cases, the library and the sending device: they go into the message, and only those', async () => {
+    const { connect, nudge, accepted } = setup();
+    await connect();
+    const code = '3b1f2c4e-5d6a-4b7c-8d9e-0f1a2b3c4d5e';
+    expect((await nudge({ part: 'drive', at: 7, cases: [{ code, at: 5 }], library: true, from: 'abcdef123456' })).status).toBe(200);
+    expect(JSON.parse(accepted[0]!.sent[1]!)).toEqual({ type: 'changed', part: 'drive', at: 7, cases: [{ code, at: 5 }], library: true, from: 'abcdef123456' });
+    // Anything else in a case, a code that is not an anonymous code, or more than 20 cases: refused.
+    expect((await nudge({ part: 'drive', at: 7, cases: [{ code, at: 5, name: 'Ahmed' }] })).status).toBe(400);
+    expect((await nudge({ part: 'drive', at: 7, cases: [{ code: 'abc123', at: 5 }] })).status).toBe(400);
+    expect((await nudge({ part: 'drive', at: 7, cases: Array.from({ length: 21 }, () => ({ code, at: 1 })) })).status).toBe(400);
+    expect(accepted[0]!.sent).toHaveLength(2);
+  });
+
   it('refuses a nudge with an unknown part, an extra field (nothing can ride along) or a broken body', async () => {
     const { connect, nudge, accepted } = setup();
     await connect();

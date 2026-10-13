@@ -65,6 +65,10 @@ export interface DriveState {
   restoreHeldConflict: string[];
   /** Case files of the last restore that could not be read (skipped). */
   restoreUnreadable: number;
+  /** The last time a case from another device came in here: how long after it was saved there (ms, about; never below zero), and when. For "Sync details". */
+  lastArrival: { afterMs: number; at: number } | null;
+  /** The last send that put something into Drive: how many requests its sending step made, and when. */
+  lastSend: { requests: number; at: number } | null;
   /** The log of the last 20 sync passes, newest first (kept in memory only; the "Sync details" screen shows it). */
   passes: PassReport[];
   /** Which tab runs the sync passes of this device: this one, another one, or nobody right now (see `passLock.ts`). */
@@ -103,6 +107,8 @@ export const DRIVE_IDLE = {
   restoreHeldIds: [],
   restoreHeldConflict: [],
   restoreUnreadable: 0,
+  lastArrival: null,
+  lastSend: null,
   lock: 'free',
   passes: [],
   lastSync: null,

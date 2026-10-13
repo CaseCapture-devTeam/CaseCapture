@@ -20,6 +20,7 @@ import {
   type TidyResult,
 } from './provider';
 import {
+  ALIVE_MS,
   APPDATA,
   ROOT_MADE_KEY,
   DELETED,
@@ -87,8 +88,8 @@ export const RESUMABLE_THRESHOLD = 5 * 1024 * 1024;
 /** One piece of a resumable upload. Google needs a multiple of 256 KiB (except the last piece). */
 export const UPLOAD_CHUNK = 16 * 256 * 1024;
 const MAX_ATTEMPTS = 5;
-/** A case's folder was made right this recently (and for this name): one backup does not check it again. */
-const RECENT_MS = 30_000;
+/** A case's folder was checked (or made) this recently, for this name and specialty: a backup does not look at it again. The same 3 minutes the picture folders are trusted for. */
+const RECENT_MS = ALIVE_MS;
 /** The tidy-up writes at most about three times a second. */
 export const TIDY_WRITE_GAP_MS = 350;
 /** A retired twin folder waits this long (at least one look interval) before it may go to the bin. */
@@ -217,6 +218,17 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
     return res;
   }
 
+  /** Forget every "this is still there" answer (the folders, the pictures): the next backup asks Drive again. A dentist's "Sync now", a tidy-up and the first pass of a session do this. */
+  resetChecks(): void {
+    this.env.alive.clear();
+    this.env.recent.clear();
+    this.env.photosVerified.clear();
+  }
+
+  async rootMadeQuietly(): Promise<boolean> {
+    return this.env.rootMadeQuietly || !!(await this.cache.get(ROOT_MADE_KEY));
+  }
+
   async ackNewRoot(): Promise<void> {
     this.env.rootMadeQuietly = false;
     await this.cache.delete(ROOT_MADE_KEY);
@@ -328,7 +340,8 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
   }
 
   async prepareCase(caseId: string, display: CaseDisplay, hint?: { folderId?: string | null; hadPictures?: boolean }): Promise<{ folderId: string; recreated: boolean }> {
-    const r = await this.prepare(caseId, display, hint?.folderId, true);
+    // (A folder checked in the last 3 minutes for this very name and specialty is not asked about again: see `prepare`.)
+    const r = await this.prepare(caseId, display, hint?.folderId, false);
     // The patient's folder was gone (deleted by hand, or in the bin) and is made again: what this device believes is in Drive is not there.
     let recreated = (r.fresh && (r.hadMemory || !!hint?.folderId || !!hint?.hadPictures)) || this.env.recreated.delete(caseId);
     // A case with pictures: the folders they go into exist before the first one is sent. One that was there before and is gone took its pictures with it.
@@ -353,9 +366,18 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
       parent: this.core.backupSpec(caseId),
     });
     const stale = new Set<string>();
-    const present = display?.photoNames ? await this.core.syncPhotoNames(caseId, display.photoNames, display.photoFacts, stale) : null;
+    // The pictures' names and "are they really there" are checked against Drive's listing. When the pictures are the same ones (same names, same sizes) as when that was
+    // last done, less than 3 minutes ago, a text edit does not repeat it: it is one request, the case file itself.
+    const photoKey = display?.photoNames ? JSON.stringify([display.photoNames, display.photoFacts ?? null]) : null;
+    const seen = this.env.photosVerified.get(caseId);
+    const checkedLately = photoKey !== null && seen?.key === photoKey && this.env.now() - seen.at < ALIVE_MS;
+    const present = display?.photoNames && !checkedLately ? await this.core.syncPhotoNames(caseId, display.photoNames, display.photoFacts, stale) : null;
     // Pictures the device believes were stored earlier but whose files are gone (deleted by hand, or binned): they must be sent again.
     const missing = present && hint?.expectPhotos?.length ? await this.confirmMissing(caseId, hint.expectPhotos, present, stale) : [];
+    if (photoKey !== null && !checkedLately) {
+      if (missing.length === 0 && stale.size === 0) this.env.photosVerified.set(caseId, { key: photoKey, at: this.env.now() });
+      else this.env.photosVerified.delete(caseId);
+    }
     // The folder may have been recreated while the file was written (a stale remembered folder).
     return { folderId: (await this.cache.get(`casedir:${caseId}`)) ?? folderId, fileId, recreated: this.env.recreated.delete(caseId), missing };
   }
@@ -403,6 +425,21 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
   async getCase(caseId: string): Promise<unknown | null> {
     const res = await this.download(`casefile:${caseId}`, { cc: 'case', caseId });
     return res ? ((await res.json()) as unknown) : null;
+  }
+
+  async getCaseKnown(caseId: string): Promise<unknown | null> {
+    const key = `casefile:${caseId}`;
+    const id = await this.cache.get(key);
+    if (!id) return null;
+    try {
+      const res = await this.core.send(`${DRIVE_API}/files/${encodeURIComponent(id)}?alt=media`);
+      return (await res.json()) as unknown;
+    } catch (e) {
+      if (!(e instanceof NotFound)) throw e;
+      // The remembered file is gone: forget the id; the full look lists and finds the real one.
+      await this.cache.delete(key);
+      return null;
+    }
   }
 
   async putPhoto(caseId: string, photoId: string, part: PhotoPart, blob: Blob, mime: string, hint?: { fileId?: string | null }, display?: PhotoDisplay): Promise<PutPhotoResult> {

@@ -187,7 +187,7 @@ describe('Settings > Data: "Keep my devices in step"', () => {
     expect(radio('Standard').getAttribute('aria-checked')).toBe('true');
     expect(radio('Faster').getAttribute('aria-checked')).toBe('false');
     expect(text()).toContain('Changes appear on your other device when it next checks. Faster uses a little more data and battery.');
-    expect(host!.querySelector('[data-drive-mode-hint="standard"]')!.textContent).toBe('Standard checks when the app opens, then about every half hour, and at once when your other device saves a change.');
+    expect(host!.querySelector('[data-drive-mode-hint="standard"]')!.textContent).toBe('Standard checks when the app opens, then about every 5 minutes while it stays open, and at once when your other device saves a change.');
   });
 
   it('Faster is saved with the other settings of the dentist (so it follows them), and Standard puts it back', async () => {

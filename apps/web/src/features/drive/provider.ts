@@ -107,10 +107,22 @@ export interface BackupProvider {
    * or a search that came back empty (a search is late right after a folder was made, and it is never proof).
    */
   appDataGone?(): Promise<boolean>;
+  /**
+   * Optional: forget every remembered "this folder / these pictures are still there" answer (a provider may trust them for a few minutes to save requests). Called at the
+   * start of a pass the dentist asked for, of a tidy-up pass, of the first pass of a session, and after a problem.
+   */
+  resetChecks?(): void;
+  /** Optional: has something other than the backup (an export) made a NEW backup folder that the backup has not been told about yet? Then the next pass must ask for the folder, whatever it trusts. */
+  rootMadeQuietly?(): Promise<boolean>;
   /** Optional: the backup has dealt with `ensureRoot` reporting a new folder (everything was reset): the provider stops reporting it. */
   ackNewRoot?(): Promise<void>;
   /** The parsed case file, or null when the provider has none. */
   getCase(caseId: string): Promise<unknown | null>;
+  /**
+   * Optional, for the targeted look: the case file read by the id the provider remembers from the last listing, in ONE request and without any search. Null when no id is
+   * remembered or the remembered file is gone (the caller then does the full look, which lists everything). Never a guess: it reads what the remembered id holds.
+   */
+  getCaseKnown?(caseId: string): Promise<unknown | null>;
   /**
    * Writes (or replaces) one photo image. Safe to repeat. `hint.fileId` is the id this device remembers (verified like `hint.folderId`).
    * `display` names the full-size file readably; thumbnails and originals keep machine names.

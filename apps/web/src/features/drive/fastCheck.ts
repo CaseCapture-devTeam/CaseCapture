@@ -2,8 +2,9 @@ import type { FastCheck } from './engine';
 
 /**
  * "Keep my devices in step": how often this device looks at Google Drive for cases from the dentist's other device.
- *  - `standard`: when the app opens, then about every 30 minutes while it stays open (a pass runs every 5 minutes; the look at
- *    Drive inside it at most every 30), and whenever the tab is hidden or the internet comes back.
+ *  - `standard`: when the app opens, then about every 5 minutes while the app is open on the screen (a pass runs every 5 minutes and looks at Drive when the
+ *    last look is over 4 minutes old; a hidden tab looks only every 30 minutes), at once when another device says it saved a change, and whenever the tab is
+ *    hidden or the internet comes back.
  *  - `faster`: all of that, and also about every minute while the app is open and visible.
  * A look is the cheap listing only; uploads happen only when something is waiting.
  */
