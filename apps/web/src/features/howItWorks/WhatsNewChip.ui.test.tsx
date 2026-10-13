@@ -201,7 +201,7 @@ describe('the chip and the Team cases switch (scenes 22 and 26)', () => {
     expect(where()).toBe('/how-it-works?since=4');
   });
 
-  it('with the switch ON a dentist who saw version 5 (the team scene) still gets the chip for what version 6 added', async () => {
+  it('with the switch ON a dentist who saw version 5 (the team scene) still gets the chip for what versions 6 and 7 added', async () => {
     setTeams(true, true);
     await kvSet(SEEN_STORY_VERSION_KEY, 5);
     await mount(2);
@@ -209,13 +209,36 @@ describe('the chip and the Team cases switch (scenes 22 and 26)', () => {
     await act(async () => openBtn().click());
     await settle();
     expect(where()).toBe('/how-it-works?since=5');
-    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(6);
-    expect(await kvGet<number>(SEEN_TEAM_SCENES_KEY, 0)).toBe(6);
+    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(7);
+    expect(await kvGet<number>(SEEN_TEAM_SCENES_KEY, 0)).toBe(7);
+  });
+
+  it('a dentist who had seen version 6 completely (Team cases on or off) gets the chip for the two scenes of version 7 and nothing more', async () => {
+    // With Team cases off the second note is behind (the team scenes were never on offer); with it on, both notes were raised to 6.
+    for (const { teams, team, address } of [
+      { teams: false, team: 4, address: '/how-it-works?since=6&team=4' },
+      { teams: true, team: 6, address: '/how-it-works?since=6&team=6' },
+    ]) {
+      setTeams(teams, teams);
+      await kvSet(SEEN_STORY_VERSION_KEY, 6);
+      await kvSet(SEEN_TEAM_SCENES_KEY, team);
+      await mount(2);
+      expect(chip(), `teams ${teams}`).not.toBeNull();
+      await act(async () => openBtn().click());
+      await settle();
+      expect(where()).toBe(address);
+      expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(7);
+      // Offered once: it does not come back.
+      await remount(2);
+      expect(chip(), `teams ${teams} again`).toBeNull();
+      act(() => root!.unmount());
+      host!.remove();
+    }
   });
 
   it('the switch counts only when the licence card AND the public config both say on', async () => {
     // Everything seen except the team scenes: only a switch that is really on can make the chip show.
-    await kvSet(SEEN_STORY_VERSION_KEY, 6);
+    await kvSet(SEEN_STORY_VERSION_KEY, 7);
     await kvSet(SEEN_TEAM_SCENES_KEY, 4);
     for (const [licence, config] of [[true, false], [false, true], [false, false]] as const) {
       setTeams(licence, config);
@@ -229,12 +252,12 @@ describe('the chip and the Team cases switch (scenes 22 and 26)', () => {
     expect(chip()).not.toBeNull();
   });
 
-  it('finishing the story with the switch OFF notes version 6 and leaves the team scenes unseen: turning the switch on later offers them once (22 and 26)', async () => {
+  it('finishing the story with the switch OFF notes version 7 and leaves the team scenes unseen: turning the switch on later offers them once (22 and 26)', async () => {
     await kvSet(SEEN_STORY_VERSION_KEY, 4);
     useSettings.setState({ onboarded: false });
     markStoryWatched();
     await settle();
-    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(6);
+    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(7);
     expect(await kvGet<number>(SEEN_TEAM_SCENES_KEY, 0)).toBe(4);
     useSettings.setState({ onboarded: true });
     // Switch still off: nothing new.
@@ -248,32 +271,32 @@ describe('the chip and the Team cases switch (scenes 22 and 26)', () => {
     expect(chip()).not.toBeNull();
     await act(async () => openBtn().click());
     await settle();
-    expect(where()).toBe('/how-it-works?since=6&team=4');
-    expect(await kvGet<number>(SEEN_TEAM_SCENES_KEY, 0)).toBe(6);
+    expect(where()).toBe('/how-it-works?since=7&team=4');
+    expect(await kvGet<number>(SEEN_TEAM_SCENES_KEY, 0)).toBe(7);
     // Offered once: it does not come back.
     await remount(2);
     expect(chip()).toBeNull();
   });
 
-  it('finishing the story with the switch ON notes version 6 for both', async () => {
+  it('finishing the story with the switch ON notes version 7 for both', async () => {
     setTeams(true, true);
     useSettings.setState({ onboarded: false });
     markStoryWatched();
     await settle();
-    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(6);
-    expect(await kvGet<number>(SEEN_TEAM_SCENES_KEY, 0)).toBe(6);
+    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(7);
+    expect(await kvGet<number>(SEEN_TEAM_SCENES_KEY, 0)).toBe(7);
   });
 
   it('a dentist who has seen everything with the switch ON and later has it turned OFF gets no chip and keeps the notes', async () => {
     setTeams(true, true);
-    await kvSet(SEEN_STORY_VERSION_KEY, 6);
-    await kvSet(SEEN_TEAM_SCENES_KEY, 6);
+    await kvSet(SEEN_STORY_VERSION_KEY, 7);
+    await kvSet(SEEN_TEAM_SCENES_KEY, 7);
     setTeams(false, true);
     await mount(2);
     expect(chip()).toBeNull();
     await markWhatsNewSeen();
-    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(6);
-    expect(await kvGet<number>(SEEN_TEAM_SCENES_KEY, 0)).toBe(6);
+    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(7);
+    expect(await kvGet<number>(SEEN_TEAM_SCENES_KEY, 0)).toBe(7);
   });
 
   it('reads in Arabic with the switch ON, right to left', async () => {
@@ -344,11 +367,11 @@ describe('remembering what was seen', () => {
     markStoryWatched();
     await settle();
     expect(useSettings.getState().onboarded).toBe(true);
-    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(6);
-
-    await kvSet(SEEN_STORY_VERSION_KEY, 7);
-    await markWhatsNewSeen();
     expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(7);
+
+    await kvSet(SEEN_STORY_VERSION_KEY, 8);
+    await markWhatsNewSeen();
+    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(8);
 
     await kvSet(SEEN_STORY_VERSION_KEY, 0);
     await kvSet(SEEN_TEAM_SCENES_KEY, 0);
@@ -363,7 +386,7 @@ describe('remembering what was seen', () => {
     await mount(2);
     expect(chip()).not.toBeNull();
     await markWhatsNewSeen();
-    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(6);
+    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(7);
     expect(await kvGet<number>(SEEN_TEAM_SCENES_KEY, 0)).toBe(1);
   });
 });

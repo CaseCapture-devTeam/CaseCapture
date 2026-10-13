@@ -33,8 +33,11 @@ const en = {
   label24: 'Progress',
   label25: 'Photos',
   label26: 'Notifications',
+  // The small labels above scenes 27 and 28.
+  label27: 'Credits',
+  label28: 'Devices',
 
-  // The scenes: 1 to 8 follow the case editor's steps, 9 is the end of a case, 10 to 26 are the app around the editor. One short headline and one supporting line each.
+  // The scenes: 1 to 8 follow the case editor's steps, 9 is the end of a case, 10 to 28 are the app around the editor. One short headline and one supporting line each.
   s1Title: 'Drop your photos in, they sort themselves',
   s1Body: 'Three photos a row on your phone. Drag any photo to any category.',
   s2Title: 'Details fill themselves from the X-ray',
@@ -87,6 +90,10 @@ const en = {
   s25Body: 'In the web page and in shared links the pen is ready as soon as a photo opens, and two fingers zoom on a phone or tablet. If a device cannot open your pictures, CaseCapture notices, protects your work and brings them back.',
   s26Title: 'Never miss your turn on a shared case',
   s26Body: 'Your phone tells you when a colleague comments, mentions you or finishes the stage before yours, even when CaseCapture is closed. Invite a colleague by name or by e-mail.',
+  s27Title: 'Pay, attach the screenshot, done',
+  s27Body: 'Pay with InstaPay or Vodafone Cash, attach the screenshot and tap Send. It is checked in a few seconds and you type nothing. Only the payment screenshot is read, never patient photos.',
+  s28Title: 'Tick it here, see it there at once',
+  s28Body: 'A tick or a word you type shows on your other open device at once. It travels locked, so we cannot read it. Pictures follow through Google Drive a few seconds later.',
 
   // The call to action after the last scene.
   finaleTitle: 'Ready when you are',
@@ -122,7 +129,7 @@ const en = {
   part2Title: 'Treat, follow and share',
   part2Message: 'The treatment journey, your patient’s page and your team',
   part3Title: 'Your account, your way',
-  part3Message: 'Every device, your templates, updates and rewards',
+  part3Message: 'Every device, your templates, updates, rewards and credits',
   partScenes: '{{n}} scenes',
   aboutSeconds: 'about {{n}} s',
   watched: 'Watched',
@@ -280,6 +287,14 @@ const en = {
   notifyComment: 'Comments',
   notifyMention: 'Mentions',
   notifyTurn: 'Your turn',
+  // Scene 27: recharge by screenshot (the method names, "Attach the payment screenshot", Send and "Checking your payment…" are the checkout's own words)
+  rechargeWord: 'Recharge credits',
+  transferDone: 'Transfer successful',
+  payAmount: '300 EGP',
+  approvedCredits: 'Approved · credits added',
+  // Scene 28: devices stay in step
+  picturesFollow: 'Pictures follow in a few seconds',
+  lockedWord: 'Locked',
 };
 
 const ar: typeof en = {
@@ -308,6 +323,8 @@ const ar: typeof en = {
   label24: 'التقدّم',
   label25: 'الصور',
   label26: 'الإشعارات',
+  label27: 'الرصيد',
+  label28: 'الأجهزة',
 
   s1Title: 'أسقط صورك وسترتّب نفسها',
   s1Body: 'ثلاث صور في كل صف على هاتفك. واسحب أي صورة إلى أي فئة.',
@@ -361,6 +378,10 @@ const ar: typeof en = {
   s25Body: 'في صفحة الويب والروابط المُشارَكة يكون القلم جاهزًا بمجرد فتح الصورة، ويكبّرها إصبعان على الهاتف أو التابلت. وإذا تعذّر على جهاز فتح صورك، يلاحظ CaseCapture ذلك ويحمي عملك ويعيدها.',
   s26Title: 'لا يفوتك دورك في الحالة المشتركة',
   s26Body: 'ينبّهك هاتفك حين يعلّق زميل أو يذكرك أو ينهي المرحلة التي تسبق مرحلتك، حتى لو كان CaseCapture مغلقًا. وادعُ زميلًا باسمه أو ببريده الإلكتروني.',
+  s27Title: 'ادفع وأرفق لقطة الشاشة وانتهى الأمر',
+  s27Body: 'ادفع عبر إنستاباي أو فودافون كاش، وأرفق لقطة الشاشة واضغط «إرسال». يُتحقَّق من دفعتك خلال ثوانٍ ولا تكتب شيئًا. وتُقرأ لقطة الدفع وحدها، ولا تُقرأ صور المرضى أبدًا.',
+  s28Title: 'علّم هنا، وشاهده هناك فورًا',
+  s28Body: 'تظهر علامة الصح أو الكلمة التي تكتبها على جهازك الآخر المفتوح فورًا. وتنتقل مقفلة فلا يمكننا قراءتها. وتلحق بها الصور عبر جوجل درايف بعد ثوانٍ.',
 
   finaleTitle: 'جاهز متى شئت',
   finaleBodyIn: 'ابدأ حالة جديدة. أول حالة تستغرق نحو دقيقتين.',
@@ -391,7 +412,7 @@ const ar: typeof en = {
   part2Title: 'عالِج وتابِع وشارِك',
   part2Message: 'رحلة العلاج وصفحة مريضك وفريقك',
   part3Title: 'حسابك على طريقتك',
-  part3Message: 'كل أجهزتك وقوالبك والتحديثات والمكافآت',
+  part3Message: 'كل أجهزتك وقوالبك والتحديثات والمكافآت والرصيد',
   partScenes: '{{n}} مشاهد',
   aboutSeconds: 'حوالي {{n}} ث',
   watched: 'تمت المشاهدة',
@@ -531,6 +552,12 @@ const ar: typeof en = {
   notifyComment: 'تعليقات',
   notifyMention: 'إشارات إليك',
   notifyTurn: 'دورك',
+  rechargeWord: 'اشحن رصيدك',
+  transferDone: 'تم التحويل بنجاح',
+  payAmount: '300 ج.م',
+  approvedCredits: 'تمت الموافقة · أُضيف الرصيد',
+  picturesFollow: 'الصور تلحق بها خلال ثوانٍ',
+  lockedWord: 'مقفل',
 };
 
 export const howItWorksI18n = { en, ar };
