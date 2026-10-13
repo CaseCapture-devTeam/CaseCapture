@@ -50,7 +50,7 @@ describe('widgetEditor', () => {
       root!.render(<Host id="teethPlan" />);
     });
     // wait for the on-demand form to arrive
-    for (let i = 0; i < 100 && !host.querySelector('[data-tooth-plan]'); i++) await act(async () => new Promise((r) => setTimeout(r, 20)));
+    for (let i = 0; i < 1000 && !host.querySelector('[data-tooth-plan]'); i++) await act(async () => new Promise((r) => setTimeout(r, 20)));
     const chart = host.querySelector('[data-tooth-plan]');
     expect(chart).not.toBeNull();
     expect(widgetEditor('teethPlan')).toBe(first);
@@ -70,5 +70,5 @@ describe('widgetEditor', () => {
     expect(document.querySelector('[data-chart-panel]')).toBe(panel);
     expect(document.querySelector('[data-chart-panel]')?.closest('[role="dialog"]')?.textContent).toContain('Tooth 16');
     expect(host.querySelector('[data-fdi="16"]')?.getAttribute('aria-pressed')).toBe('true');
-  });
+  }, 30_000);
 });

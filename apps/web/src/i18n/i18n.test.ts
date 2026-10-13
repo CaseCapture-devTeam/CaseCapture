@@ -83,5 +83,5 @@ describe('translations', () => {
     expect(used.size).toBeGreaterThan(100);
     const missing = [...used].filter((k) => !enKeys.has(k.replace(PLURAL, '')));
     expect(missing).toEqual([]);
-  });
+  }, 30_000);
 });

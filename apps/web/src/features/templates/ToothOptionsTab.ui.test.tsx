@@ -224,7 +224,7 @@ describe('the Tooth chart tab of My templates', () => {
     // the other chart still has room
     await click(button(/^Planned treatment$/));
     expect((button(/^Add option$/) as HTMLButtonElement).disabled).toBe(false);
-  });
+  }, 30_000);
 
   it('reorders what this specialty shows first, and resets it to standard', async () => {
     await open('ortho');

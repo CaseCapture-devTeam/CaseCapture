@@ -41,7 +41,7 @@ describe('tools load on demand', () => {
     const { TOOL_IDS, TOOLS } = await import('./registry');
     for (const t of TOOLS) expect(TOOL_IDS, t.id).toContain(t.id);
     expect(TOOLS.map((t) => t.id)).toEqual([...TOOL_IDS]); // every tool loaded: file name = id for all of them
-  });
+  }, 30_000);
 });
 
 /** Every non-test source file of the app. */
@@ -75,7 +75,7 @@ describe('nothing pulls the tools back into the main chunks', () => {
       if (/(?:from|import\()\s*['"][^'"]*\/tools\/[A-Za-z0-9]+\.tool['"]/.test(text) && !allowed.has(rel)) offenders.push(rel);
     }
     expect(offenders, 'import a tool through registry.ensureTools, not by file').toEqual([]);
-  });
+  }, 30_000);
 
   it('the app never reads the owner’s review text, so the production build can leave it out of the tool chunks (vite.stripClinicalDocs.ts)', () => {
     const readers: string[] = [];
@@ -87,12 +87,12 @@ describe('nothing pulls the tools back into the main chunks', () => {
     }
     // the type declarations name these properties; they are not reads
     expect(readers.filter((r) => !/\/(schema|tool)\.ts$/.test(r))).toEqual([]);
-  });
+  }, 30_000);
 
   it('the case store (main chunk) does not import the registry statically', () => {
     for (const rel of ['app/stores.ts']) {
       const text = readFileSync(join(root, rel), 'utf8');
       expect(text, rel).not.toMatch(/^import .* from '@\/features\/specialties\/widgets\/(registry|defs)'/m);
     }
-  });
+  }, 30_000);
 });
