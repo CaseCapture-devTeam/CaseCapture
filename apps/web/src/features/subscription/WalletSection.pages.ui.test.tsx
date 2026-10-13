@@ -104,7 +104,7 @@ describe('the history card (the shared fold)', () => {
     expect(header.getAttribute('aria-controls')).toBe('wallet-panel');
     expect(document.getElementById('wallet-panel')!.hasAttribute('hidden')).toBe(false);
     expect(header.textContent).toContain('Hide');
-    expect(header.className).toContain('min-h-11');
+    expect(header.className).toContain('min-h-14');
     await act(async () => void header.click());
     expect(header.getAttribute('aria-expanded')).toBe('false');
     expect(header.textContent).toContain('Show');
