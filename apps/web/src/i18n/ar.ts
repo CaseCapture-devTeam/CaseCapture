@@ -28,6 +28,7 @@ import { teamI18n } from '@/features/team/i18n';
 import { teamTourI18n } from '@/features/team/tour/i18n';
 import { pushI18n } from '@/features/push/i18n';
 import { photoHealthI18n } from '@/features/photos/health/i18n';
+import { socialPictureI18n } from '@/features/export/social/i18n';
 
 const ar = {
   app: { name: 'كيس كابتشر', tagline: 'عروض حالات الأسنان' },
@@ -612,6 +613,7 @@ const ar = {
   photoTile: photoTileI18n.ar,
   pointPhotos: pointPhotosI18n.ar,
   exportDelivery: exportDeliveryI18n.ar,
+  ...socialPictureI18n.ar,
   toothPlan: toothPlanI18n.ar,
   cycle: cycleI18n.ar,
   guide: guideI18n.ar,
