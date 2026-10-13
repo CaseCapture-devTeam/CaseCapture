@@ -340,6 +340,29 @@ describe('the Records accordion', () => {
     expect($('[data-record="teeth"] [data-record-chart]')).not.toBeNull();
   });
 
+  it('every header has the same chevron at the end of its line, whatever its state, the tooth chart too; the chart can be closed like the others', async () => {
+    writeTool('ceph', CEPH);
+    await mount(<RecordsPanel />);
+    await until(() => !!$('[data-record-chart]'));
+    for (const id of ['teeth', 'ceph', 'orthoAnalysis', 'caseComplexity']) {
+      const header = $<HTMLButtonElement>(`[data-record="${id}"] button[aria-expanded]`)!;
+      const chevron = header.querySelector('svg[data-fold-chevron]')!;
+      expect(header.lastElementChild).toBe(chevron);
+      expect(chevron.getAttribute('class')).toContain('size-5');
+    }
+    const chart = $<HTMLButtonElement>('[data-record="teeth"] button[aria-expanded]')!;
+    expect(chart.getAttribute('aria-expanded')).toBe('true');
+    await click(chart);
+    expect(chart.getAttribute('aria-expanded')).toBe('false');
+    expect($('[data-record="teeth"] [data-record-chart]')).not.toBeNull(); // closed, not taken out of the page
+  });
+
+  it('"Next" says the short name of a tool, not its explanation in brackets', async () => {
+    writeTool('ceph', CEPH);
+    await mount(<RecordsPanel />);
+    expect(nextLabel('orthoAnalysis')).toBe('Next: Case complexity');
+  });
+
   it('does not scroll smoothly when the dentist asked for less motion', async () => {
     window.matchMedia = ((q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, onchange: null, dispatchEvent: () => false })) as never;
     await mount(<RecordsPanel />);

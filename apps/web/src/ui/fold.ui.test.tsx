@@ -2,7 +2,7 @@ import { act, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n, { applyDir } from '@/i18n';
-import { FOLD_LOOK_KEY, SectionFold, StepFold, StepList, type StepFoldProps, type StepListProps } from './fold';
+import { FOLD_LOOK_KEY, FoldToggle, InfoToggle, SectionFold, StepFold, StepList, type StepFoldProps, type StepListProps } from './fold';
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -465,5 +465,126 @@ describe('SectionFold', () => {
     click(sbtn());
     remount(sec({ rememberKey: 'cc.test.section', defaultOpen: true }));
     expect(sbtn().getAttribute('aria-expanded')).toBe('false');
+  });
+});
+
+describe('every fold header: a real button, 44 px, aria-expanded + aria-controls, and nothing above it moves', () => {
+  /** Three siblings: an anchor above, the fold, a block below. Whatever the family, opening the fold leaves the anchor and the header exactly as they were. */
+  function checkFamily(name: string, node: (open?: boolean) => ReactNode, header: () => HTMLButtonElement) {
+    it(`${name}`, () => {
+      mount(
+        <div>
+          <p data-above>above</p>
+          {node()}
+        </div>,
+      );
+      const h = header();
+      expect(h.tagName).toBe('BUTTON');
+      expect(h.getAttribute('type')).toBe('button');
+      expect(h.getAttribute('aria-expanded')).toBe('false');
+      const controlled = document.getElementById(h.getAttribute('aria-controls')!);
+      expect(controlled).not.toBeNull();
+      expect(h.className).toMatch(/min-h-(11|12|14)|size-11/);
+      const above = $('[data-above]')!.outerHTML;
+      click(h);
+      expect(header()).toBe(h); // the same element: not rebuilt, so it has not moved
+      expect(h.getAttribute('aria-expanded')).toBe('true');
+      expect($('[data-above]')!.outerHTML).toBe(above);
+    });
+  }
+  checkFamily('SectionFold (card)', () => <SectionFold title="T">body</SectionFold>, () => $<HTMLButtonElement>('section button[aria-expanded]')!);
+  checkFamily('SectionFold (subtle)', () => <SectionFold variant="subtle" title="T">body</SectionFold>, () => $<HTMLButtonElement>('section button[aria-expanded]')!);
+  checkFamily('SectionFold (plain, no heading)', () => <SectionFold variant="plain" level="none" title="T">body</SectionFold>, () => $<HTMLButtonElement>('section button[aria-expanded]')!);
+  checkFamily(
+    'StepFold',
+    () => (
+      <StepList>
+        <StepFold id="x" title="X" state="todo">
+          body
+        </StepFold>
+        <StepFold id="y" title="Y" state="todo">
+          body
+        </StepFold>
+      </StepList>
+    ),
+    () => btn('y'),
+  );
+  it('FoldToggle and InfoToggle: a real button with aria-expanded and aria-controls, at least 44 px', () => {
+    function Both() {
+      const [a, setA] = useState(false);
+      const [b, setB] = useState(false);
+      return (
+        <div>
+          <FoldToggle open={a} controls="ft-body" word="Show" onClick={() => setA((v) => !v)} />
+          <p id="ft-body" hidden={!a}>
+            x
+          </p>
+          <InfoToggle open={b} controls="it-body" label="What this means" icon={<svg />} onClick={() => setB((v) => !v)} />
+          <p id="it-body" hidden={!b}>
+            y
+          </p>
+        </div>
+      );
+    }
+    mount(<Both />);
+    const [ft, it] = $$<HTMLButtonElement>('button');
+    for (const b of [ft!, it!]) {
+      expect(b.getAttribute('aria-expanded')).toBe('false');
+      expect(document.getElementById(b.getAttribute('aria-controls')!)).not.toBeNull();
+      expect(b.className).toMatch(/min-h-11|size-11/);
+    }
+    expect(it!.getAttribute('aria-label')).toBe('What this means');
+    click(ft!);
+    expect(ft!.getAttribute('aria-expanded')).toBe('true');
+    expect(ft!.querySelector('svg[data-fold-chevron]')!.getAttribute('class')).toContain('rotate-180');
+  });
+});
+
+describe('SectionFold: the extras of the converted screens', () => {
+  it('shows an icon, a count, a word that says what a tap does, and puts the id on the section and its body where the page asks', () => {
+    mount(
+      <SectionFold id="wallet" bodyId="wallet-panel" icon={<svg data-ico />} title="History" count={4} toggleWord={{ open: 'Hide', closed: 'Show' }}>
+        rows
+      </SectionFold>,
+    );
+    expect($('section')!.id).toBe('wallet');
+    expect($('[data-ico]')).not.toBeNull();
+    const b = $<HTMLButtonElement>('button')!;
+    expect(b.getAttribute('aria-controls')).toBe('wallet-panel');
+    expect(b.textContent).toBe('History4Show');
+    click(b);
+    expect(b.textContent).toBe('History4Hide');
+    expect(document.getElementById('wallet-panel')!.textContent).toBe('rows');
+  });
+
+  it('can be locked open (a section that only folds on a narrow screen): a heading and nothing to tap', () => {
+    mount(
+      <SectionFold locked title="Shots">
+        list
+      </SectionFold>,
+    );
+    expect($('section h3')!.textContent).toBe('Shots');
+    expect($('button')).toBeNull();
+    expect($('section [hidden]')).toBeNull();
+  });
+
+  it('can be disabled, and the header then cannot be tapped', () => {
+    mount(
+      <SectionFold disabled title="Preview">
+        x
+      </SectionFold>,
+    );
+    expect($<HTMLButtonElement>('button')!.disabled).toBe(true);
+  });
+
+  it('keeps the colours a dark surface asks for, on the title and the chevron', () => {
+    mount(
+      <SectionFold variant="plain" level="none" titleClassName="text-rail-text" chevronClassName="text-rail-text" title="Account">
+        x
+      </SectionFold>,
+    );
+    expect([...$$('button span')].find((x) => x.textContent === 'Account' && x.children.length === 0)!.className).toContain('text-rail-text');
+    expect($('svg[data-fold-chevron]')!.getAttribute('class')).toContain('text-rail-text');
+    expect($('svg[data-fold-chevron]')!.getAttribute('class')).not.toContain('text-ink-3');
   });
 });

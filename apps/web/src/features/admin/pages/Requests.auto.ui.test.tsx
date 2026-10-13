@@ -308,8 +308,9 @@ describe('what the AI read, in the detail view', () => {
     expect(t).toContain('What the AI read from the picture');
     for (const part of ['InstaPay', 'Payment status', 'Completed', 'EGP 300', 'REF-AI-1', 'casecapture@instapay', 'Yousef S***', '01012345678', 'Western (123)', 'Looks edited', 'Yes: fonts differ', '90%']) expect(t).toContain(part);
     expect(flat(dlg.querySelector('[data-reader-line]'))).toBe('Read by Cloudflare AI · @cf/moonshotai/kimi-k2.6 in 6.1 s');
-    const raw = dlg.querySelector<HTMLDetailsElement>('details[data-ai-raw]')!;
-    expect(raw.open).toBe(false);
+    // (was a native <details>; the shared SectionFold now: a real button, closed, the answer kept in the page)
+    const raw = dlg.querySelector<HTMLElement>('[data-ai-raw]')!;
+    expect(raw.querySelector('button[aria-expanded]')!.getAttribute('aria-expanded')).toBe('false');
     expect(flat(raw)).toContain('The AI’s own answer');
     expect(raw.textContent).toContain('{"status":"success","amount":300}');
   });
@@ -323,7 +324,7 @@ describe('what the AI read, in the detail view', () => {
     const dlg = await open(row('21', 'Dr Failed', 30_000, { auto: decision('live', 'hold', ['amount']), ai: { v: 1, provider: 'workers_ai', ms: 12000, at: NOW, ok: false, reason: 'timeout', issues: [], extra: {} } }));
     expect(flat(dlg.querySelector('[data-reader-line]'))).toBe('The AI could not read it: the AI took too long.');
     expect(flat(dlg)).toContain('Nothing was read from the picture.');
-    expect(dlg.querySelector('details[data-ai-raw]')).toBeNull();
+    expect(dlg.querySelector('[data-ai-raw]')).toBeNull();
     await act(async () => void (await i18n.changeLanguage('ar')));
     expect(flat(dlg.querySelector('[data-reader-line]'))).toContain('استغرقت الخدمة وقتًا طويلًا');
   });

@@ -1,8 +1,9 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowDown, ArrowUp, ChevronDown, ImageUp, Info, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ImageUp, Info, Plus, Trash2, X } from 'lucide-react';
 import { DEFAULT_GLOBAL_FEATURES, TOPUP_AMOUNTS_MAX, type CreditsTier, type EngagementSettings, type GlobalFeatures, type LegalInput, type LicenceFormat, type SettingsResponse } from '@casecapture/shared';
 import { Button, Card, Checkbox, Field, IconButton, Input, Segmented, Switch, Textarea, cx } from '@/ui/primitives';
+import { SectionFold } from '@/ui/fold';
 import { toast } from '@/ui/overlays';
 import { Markdown } from '@/features/legal/markdown';
 import { adminApi } from '../../api';
@@ -545,20 +546,12 @@ export function MaintenanceGroup({ settings, onSaved, canEdit }: GroupProps) {
 
 /* ------------------------------ Credits (pay as you go) ------------------------------ */
 
-/** A collapsed "Advanced" block: the title row is a button (aria-expanded); the content is not rendered until opened. */
+/** A collapsed "Advanced" block (the shared fold): the title row is a button with aria-expanded; the content is not rendered until opened. */
 function Disclosure({ title, hint, defaultOpen = false, children }: { title: string; hint?: string; defaultOpen?: boolean; children: ReactNode }) {
-  const [open, setOpen] = useState(defaultOpen);
   return (
-    <div className="rounded-[var(--radius)] border border-line bg-surface">
-      <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="flex min-h-12 w-full items-center justify-between gap-3 px-4 py-2.5 text-start">
-        <span className="min-w-0">
-          <span className="block text-[15px] font-bold text-ink">{title}</span>
-          {hint && <span className="block text-[12.5px] text-ink-3">{hint}</span>}
-        </span>
-        <ChevronDown className={cx('size-4 shrink-0 text-ink-3 transition-transform duration-150 motion-reduce:transition-none', open && 'rotate-180')} aria-hidden />
-      </button>
-      {open && <div className="flex flex-col gap-5 border-t border-line p-4">{children}</div>}
-    </div>
+    <SectionFold variant="plain" level={3} defaultOpen={defaultOpen} title={title} {...(hint ? { summary: hint } : {})} className="rounded-[var(--radius)] border border-line bg-surface" buttonClassName="min-h-12 px-4 py-2.5" bodyClassName="flex flex-col gap-5 border-t border-line p-4">
+      {children}
+    </SectionFold>
   );
 }
 

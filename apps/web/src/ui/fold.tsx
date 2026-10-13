@@ -53,8 +53,9 @@ function Heading({ level, className, attrs, headRef, children }: { level: Headin
 }
 
 /** The chevron at the end of every fold header: same size, same place, turns half a round when open (and stays put under reduced motion). */
-export function FoldChevron({ open, className }: { open: boolean; className?: string }) {
-  return <ChevronDown aria-hidden data-fold-chevron className={cx('size-5 shrink-0 text-ink-3 transition-transform duration-150 motion-reduce:transition-none', open && 'rotate-180', className)} />;
+export function FoldChevron({ open, className, small }: { open: boolean; className?: string; small?: boolean }) {
+  // `className` gives the colour of a surface that is not the page (the dark rail, the hero); `small` is for the slim row of the hero only
+  return <ChevronDown aria-hidden data-fold-chevron className={cx(small ? 'size-4' : 'size-5', 'shrink-0 transition-transform duration-150 motion-reduce:transition-none', className ?? 'text-ink-3', open && 'rotate-180')} />;
 }
 
 const ringCls = 'outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-accent/50';
@@ -131,6 +132,7 @@ export interface SectionFoldProps {
   toggleWord?: { open: string; closed: string };
   /** Extra classes for the header button and the body, and the classes of the title (they replace its usual ones), for a surface that has its own look (the dark side rail). */
   buttonClassName?: string;
+  chevronClassName?: string;
   titleClassName?: string;
   bodyClassName?: string;
   className?: string;
@@ -168,6 +170,7 @@ export function SectionFold({
   disabled,
   toggleWord,
   buttonClassName,
+  chevronClassName,
   titleClassName,
   bodyClassName,
   className,
@@ -209,7 +212,7 @@ export function SectionFold({
         )}
       </span>
       {toggleWord && !locked && <span className="shrink-0 text-[13px] font-semibold text-accent-text">{open ? toggleWord.open : toggleWord.closed}</span>}
-      {!locked && <FoldChevron open={open} />}
+      {!locked && <FoldChevron open={open} className={chevronClassName} />}
     </>
   );
   const rowCls = cx('flex min-h-11 w-full items-center gap-3 text-start', variant === 'plain' ? '' : 'rounded-lg');
@@ -291,6 +294,10 @@ export interface StepFoldProps {
   optional?: boolean;
   /** The sentence a screen reader gets for the mark (default "Step 2 of 4, done."). */
   srStatus?: string;
+  /** The accessible name of the header button, when the visible words are not enough ("Settings of Case complexity"). */
+  label?: string;
+  /** Something inside needs attention ("2 problems"): a red edge on the step and the words in a red pill. */
+  problem?: string;
   /** Open when the list first appears (besides the first unfinished step). */
   defaultOpen?: boolean;
   /** A short name for the previous step's "Next: <name>" button (default: the title). */
@@ -358,7 +365,7 @@ function NextButton({ label, onClick, attrs }: { label: string; onClick: () => v
 /** One numbered step. It only draws inside a {@link StepList}, which numbers it and decides what is open. */
 export function StepFold(props: StepFoldProps) {
   const { t } = useTranslation();
-  const { id, title, summary, state, stateAttr, stateWord, optional, srStatus, actions, keepMounted = 'lazy', level = 3, nextLabel, hideNext, className, data, children, inject } = props;
+  const { id, title, summary, state, stateAttr, stateWord, optional, srStatus, label, problem, actions, keepMounted = 'lazy', level = 3, nextLabel, hideNext, className, data, children, inject } = props;
   const panel = useId();
   if (!inject) return null;
   const { n, total, first, last, current, prevDone, look, surface, plain, next, registerHead, lastNext } = inject;
@@ -387,8 +394,13 @@ export function StepFold(props: StepFoldProps) {
       <span className="sr-only">{srStatus ?? t('fold.stepOf', { n, total, state: t(`fold.state.${state}`) })}</span>
       <span className="min-w-0 flex-1">
         <span className={cx('block break-words text-[15px] font-bold leading-snug', done ? 'text-ink-2' : 'text-ink')}>{title}</span>
-        {(stateWord || summary) && (
+        {(stateWord || summary || problem) && (
           <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+            {problem && (
+              <span data-step-problem className="shrink-0 rounded-full bg-danger-soft px-2 py-0.5 text-[12px] font-bold leading-tight text-danger">
+                {problem}
+              </span>
+            )}
             {stateWord && (
               <span
                 data-step-word
@@ -416,10 +428,10 @@ export function StepFold(props: StepFoldProps) {
   const rootCls = A
     ? cx(
         'rounded-xl border',
-        current ? 'border-line border-s-[3px] border-s-accent' : 'border-line',
+        problem ? 'border-danger' : current ? 'border-line border-s-[3px] border-s-accent' : 'border-line',
         surface === 'page' ? (done ? 'bg-surface-2/50' : 'bg-surface') : done ? 'bg-transparent' : 'bg-surface-2/50',
       )
-    : 'relative';
+    : cx('relative', problem && 'rounded-xl border border-danger px-2');
 
   return (
     <li
@@ -439,6 +451,7 @@ export function StepFold(props: StepFoldProps) {
                 type="button"
                 aria-expanded={open}
                 aria-controls={panel}
+                aria-label={label}
                 onClick={inject.onToggle}
                 {...(data?.button as Record<string, unknown>)}
                 className={cx(headCls, ringCls, 'transition-colors motion-reduce:transition-none', A ? 'hover:bg-surface-2' : 'rounded-lg hover:bg-surface-2/60')}

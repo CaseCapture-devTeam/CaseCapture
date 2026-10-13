@@ -170,6 +170,30 @@ describe('the list of tools', () => {
   });
 });
 
+describe('the tool rows (the shared numbered fold)', () => {
+  it('shows the number on every screen, keeps the move and remove buttons beside the header (not inside it), and opens without moving anything above', async () => {
+    await open();
+    const header = tool('orthoAnalysis').querySelector<HTMLButtonElement>('button[aria-expanded]')!;
+    expect(header.getAttribute('aria-expanded')).toBe('false');
+    expect(header.getAttribute('aria-label')).toMatch(/^Settings of /);
+    expect(header.className).toContain('min-h-14');
+    expect(document.getElementById(header.getAttribute('aria-controls')!)).not.toBeNull();
+    // the number is a plain circle, visible at every width (it was hidden below the sm width)
+    const mark = tool('orthoAnalysis').querySelector('[data-step-mark]')!;
+    expect(mark.textContent).toBe('3');
+    expect(mark.className).not.toContain('hidden');
+    // the three icon buttons sit beside the header, never inside it
+    const remove = button(/Remove Orthodontic analysis from the Clinical step/)!;
+    expect(tool('orthoAnalysis').contains(remove)).toBe(true);
+    expect(header.contains(remove)).toBe(false);
+    expect(tool('orthoAnalysis').querySelector('h3')!.contains(remove)).toBe(false);
+    const above = tool('ceph').outerHTML;
+    await click(header);
+    expect(header.getAttribute('aria-expanded')).toBe('true');
+    expect(tool('ceph').outerHTML).toBe(above);
+  });
+});
+
 describe('normal values', () => {
   it('shows the standard value beside the edited one; editing, then Reset to standard (per field and per tool)', async () => {
     await open();

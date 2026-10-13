@@ -491,3 +491,22 @@ describe('reordering on the compact grid', () => {
     expect(q('[aria-live="polite"]').some((e) => e.textContent === 'تم النقل إلى الموضع 2 من 5')).toBe(true);
   });
 });
+
+describe('the shot checklist (the shared fold)', () => {
+  it('is a real button with aria-expanded and aria-controls, closed on a phone, with how many shots are taken; opening it moves nothing above it', async () => {
+    await show([photo(0)]);
+    const section = q('[data-shot-list]')[0]!;
+    const header = q('button[aria-expanded]', section)[0] as HTMLButtonElement;
+    expect(header.getAttribute('aria-expanded')).toBe('false');
+    expect(header.className).toContain('min-h-11');
+    const body = document.getElementById(header.getAttribute('aria-controls')!)!;
+    expect(body.hasAttribute('hidden')).toBe(true);
+    const taken = Number(/(\d+) of \d+/.exec(header.textContent ?? '')![1]); // how many shots are done, said in the header
+    const above = section.previousElementSibling?.outerHTML ?? '';
+    await click(header);
+    expect(header.getAttribute('aria-expanded')).toBe('true');
+    expect(body.hasAttribute('hidden')).toBe(false);
+    expect(q('[data-shot-done="true"]', body).length).toBe(taken);
+    expect(section.previousElementSibling?.outerHTML ?? '').toBe(above);
+  });
+});

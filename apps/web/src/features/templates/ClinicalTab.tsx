@@ -1,8 +1,9 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowDown, ArrowUp, ChevronDown, Plus, RotateCcw, Stethoscope, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Plus, RotateCcw, Stethoscope, X } from 'lucide-react';
 import { KNOWN_WIDGET_IDS, isPlanStepWidget } from '@casecapture/shared';
-import { Badge, Button, Card, EmptyState, IconButton, cx } from '@/ui/primitives';
+import { Badge, Button, Card, EmptyState, IconButton } from '@/ui/primitives';
+import { StepFold, StepList } from '@/ui/fold';
 import { confirmDialog, toast } from '@/ui/overlays';
 import { Callout } from '@/features/admin/ui/States';
 import { widgetHelp, widgetName } from '@/features/admin/content/photoOps';
@@ -21,7 +22,8 @@ export function ClinicalTab() {
   const draft = useTemplateSession((s) => s.draft);
   const std = useTemplateSession((s) => s.std);
   const issues = useTemplateSession((s) => s.clinicalIssues);
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  // Bumped by "Reset all": the list is drawn afresh, every tool closed.
+  const [listKey, setListKey] = useState(0);
   const lang = i18n.language === 'ar' ? 'ar' : 'en';
   const stdWidgets = useMemo(() => std?.widgets ?? [], [std]);
 
@@ -45,14 +47,6 @@ export function ClinicalTab() {
   const name = lang === 'ar' ? std.nameAr : std.name;
   const hasSettings = !!draft.clinical;
 
-  const toggleOpen = (id: string) =>
-    setOpen((cur) => {
-      const next = new Set(cur);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-
   const resetAll = async () => {
     const ok = await confirmDialog({ title: t('specialtyTemplates.clinical.resetAllTitle', { name }), body: t('specialtyTemplates.clinical.resetAllBody'), confirmLabel: t('specialtyTemplates.clinical.resetAllConfirm'), danger: true });
     if (!ok) return;
@@ -61,7 +55,7 @@ export function ClinicalTab() {
       const { clinical: _drop, ...rest } = d;
       return rest;
     });
-    setOpen(new Set());
+    setListKey((k) => k + 1);
   };
 
   return (
@@ -107,66 +101,54 @@ export function ClinicalTab() {
             <EmptyState icon={<Stethoscope className="size-6" aria-hidden />} title={t('specialtyTemplates.clinical.emptyTools')} className="!py-8" />
           </Card>
         ) : (
-          <ol className="flex flex-col gap-3">
+          <StepList plain key={listKey} label={t('specialtyTemplates.clinical.toolsTitle')} data={{ 'data-tools-list': '' }}>
             {on.map((tool, i) => {
               const toolName = widgetName(tool.id, lang);
-              const expanded = open.has(tool.id);
-              const panelId = `clinical-panel-${tool.id}`;
               const errors = issues.filter((x) => x.path.startsWith(`clinical.${tool.id}.`)).length;
               const hiddenN = tool.hide?.length ?? 0;
               const ownN = tool.own?.length ?? 0;
+              const title = (
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span>{toolName}</span>
+                  {!stdWidgets.includes(tool.id) && <Badge tone="accent">{t('specialtyTemplates.clinical.addedByYou')}</Badge>}
+                  {isPlanStepWidget(tool.id) && <Badge>{t('toothPlan.clinicalBadge')}</Badge>}
+                  {tool.edits && Object.keys(tool.edits).length > 0 && <Badge tone="warn">{t('specialtyTemplates.clinical.badgeNorms')}</Badge>}
+                  {ownN > 0 && <Badge>{t('specialtyTemplates.clinical.badgeOwn', { count: ownN })}</Badge>}
+                  {hiddenN > 0 && <Badge>{t('specialtyTemplates.clinical.badgeHidden', { count: hiddenN })}</Badge>}
+                  {tool.export === false && <Badge>{t('specialtyTemplates.clinical.badgeNoExport')}</Badge>}
+                </span>
+              );
               return (
-                <li key={tool.id} data-tool={tool.id}>
-                  <Card className={cx('overflow-hidden', errors > 0 && '!border-danger')}>
-                    <div className="flex flex-wrap items-center gap-2 p-2.5 sm:p-3">
-                      <span aria-hidden className="hidden size-8 shrink-0 place-items-center rounded-full bg-accent-soft text-[13px] font-bold text-accent-text tnum sm:grid">
-                        {i + 1}
-                      </span>
-                      <button
-                        type="button"
-                        aria-expanded={expanded}
-                        aria-controls={panelId}
-                        aria-label={t('specialtyTemplates.clinical.settingsOf', { name: toolName })}
-                        onClick={() => toggleOpen(tool.id)}
-                        className="flex min-h-11 min-w-0 flex-1 basis-48 items-center gap-2 rounded-lg px-1.5 text-start outline-none focus-visible:ring-[3px] focus-visible:ring-accent/50"
-                      >
-                        <span className="min-w-0 flex-1">
-                          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <span className="text-[14.5px] font-bold text-ink">{toolName}</span>
-                            {!stdWidgets.includes(tool.id) && <Badge tone="accent">{t('specialtyTemplates.clinical.addedByYou')}</Badge>}
-                            {isPlanStepWidget(tool.id) && <Badge>{t('toothPlan.clinicalBadge')}</Badge>}
-                            {tool.edits && Object.keys(tool.edits).length > 0 && <Badge tone="warn">{t('specialtyTemplates.clinical.badgeNorms')}</Badge>}
-                            {ownN > 0 && <Badge>{t('specialtyTemplates.clinical.badgeOwn', { count: ownN })}</Badge>}
-                            {hiddenN > 0 && <Badge>{t('specialtyTemplates.clinical.badgeHidden', { count: hiddenN })}</Badge>}
-                            {tool.export === false && <Badge>{t('specialtyTemplates.clinical.badgeNoExport')}</Badge>}
-                          </span>
-                          <span className="mt-0.5 block text-[12.5px] font-normal text-ink-3">{widgetHelp(tool.id, lang)}</span>
-                        </span>
-                        <ChevronDown className={cx('size-4 shrink-0 text-ink-3 transition-transform duration-150', expanded && 'rotate-180')} aria-hidden />
-                      </button>
-                      <div className="flex items-center gap-1">
-                        <IconButton label={t('specialtyTemplates.clinical.moveUp', { name: toolName })} disabled={i === 0} onClick={() => change((c) => moveTool(c, tool.id, -1))}>
-                          <ArrowUp className="size-4" />
-                        </IconButton>
-                        <IconButton label={t('specialtyTemplates.clinical.moveDown', { name: toolName })} disabled={i === on.length - 1} onClick={() => change((c) => moveTool(c, tool.id, 1))}>
-                          <ArrowDown className="size-4" />
-                        </IconButton>
-                        <IconButton label={t('specialtyTemplates.clinical.removeNamed', { name: toolName })} onClick={() => change((c) => setToolOn(c, tool.id, false))} className="hover:!text-danger">
-                          <X className="size-4" />
-                        </IconButton>
-                      </div>
-                    </div>
-                    {expanded && (
-                      <div id={panelId} data-tool-panel={tool.id}>
-                        <ToolPanel id={tool.id} cfg={cfg} change={change} issues={issues} lang={lang} />
-                      </div>
-                    )}
-                    {errors > 0 && !expanded && <p className="px-4 pb-3 text-[12.5px] font-medium text-danger">{t('specialtyTemplates.problemsCount', { count: errors })}</p>}
-                  </Card>
-                </li>
+                <StepFold
+                  key={tool.id}
+                  id={tool.id}
+                  title={title}
+                  titleText={toolName}
+                  summary={widgetHelp(tool.id, lang)}
+                  state="todo"
+                  label={t('specialtyTemplates.clinical.settingsOf', { name: toolName })}
+                  {...(errors > 0 ? { problem: t('specialtyTemplates.problemsCount', { count: errors }) } : {})}
+                  keepMounted={false}
+                  data={{ li: { 'data-tool': tool.id }, body: { 'data-tool-panel': tool.id } }}
+                  actions={
+                    <>
+                      <IconButton label={t('specialtyTemplates.clinical.moveUp', { name: toolName })} disabled={i === 0} onClick={() => change((c) => moveTool(c, tool.id, -1))}>
+                        <ArrowUp className="size-4" />
+                      </IconButton>
+                      <IconButton label={t('specialtyTemplates.clinical.moveDown', { name: toolName })} disabled={i === on.length - 1} onClick={() => change((c) => moveTool(c, tool.id, 1))}>
+                        <ArrowDown className="size-4" />
+                      </IconButton>
+                      <IconButton label={t('specialtyTemplates.clinical.removeNamed', { name: toolName })} onClick={() => change((c) => setToolOn(c, tool.id, false))} className="hover:!text-danger">
+                        <X className="size-4" />
+                      </IconButton>
+                    </>
+                  }
+                >
+                  <ToolPanel id={tool.id} cfg={cfg} change={change} issues={issues} lang={lang} />
+                </StepFold>
               );
             })}
-          </ol>
+          </StepList>
         )}
         <p className="text-[12.5px] text-ink-3">{t('specialtyTemplates.clinical.removeKept')}</p>
       </section>

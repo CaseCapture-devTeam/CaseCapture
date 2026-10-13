@@ -11,7 +11,7 @@ import { MoneyBody } from './details/MoneyBody';
 import { PlacesBody } from './details/PlacesBody';
 import { UseBody } from './details/UseBody';
 import { WhenBody } from './details/WhenBody';
-import { Fold } from './Fold';
+import { SectionFold } from '@/ui/fold';
 import { FOLD_IDS, FOLDS_KEY, usePersistedList, type FoldId } from './storage';
 
 /** One line per fold, written from the data, so the owner can often read the answer without opening it. */
@@ -74,9 +74,9 @@ export function Details({ data, lang, rangeText, permissions }: RangeSec & { per
         {t('console.insights.fold.heading')}
       </h2>
       {folds.map(({ id, body }) => (
-        <Fold key={id} id={id} title={t(`console.insights.fold.${id}.title`)} summary={summary[id]} open={open.includes(id)} onToggle={() => toggle(id)}>
+        <SectionFold key={id} level={3} title={t(`console.insights.fold.${id}.title`)} summary={summary[id]} open={open.includes(id)} onOpenChange={() => toggle(id)} bodyClassName="mt-3 border-t border-line pt-4" data={{ root: { 'data-fold': id } }}>
           {body()}
-        </Fold>
+        </SectionFold>
       ))}
     </section>
   );

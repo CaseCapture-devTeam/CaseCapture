@@ -7,6 +7,7 @@ import { formatDateTime } from '@/features/billing/logic';
 import { undoLeftMs, type RechargeFields } from '@/features/billing/autoDecision';
 import type { TFunction } from 'i18next';
 import { formatEgp } from '../format';
+import { SectionFold } from '@/ui/fold';
 import { canUndoAuto, remainingText } from '../rechargeLogic';
 
 export type AutoRequest = AdminPaymentRequestDto & RechargeFields;
@@ -144,12 +145,11 @@ export function AutoChecksDialog({
           </section>
 
           {r.ai?.raw && (
-            <details data-ai-raw>
-              <summary className="min-h-11 cursor-pointer py-2.5 text-[13px] font-semibold text-accent-text">{t('console.payAuto.rawTitle')}</summary>
+            <SectionFold variant="plain" level={4} keepMounted="always" title={t('console.payAuto.rawTitle')} titleClassName="text-[13px] font-semibold text-accent-text" data={{ root: { 'data-ai-raw': '' } }}>
               <pre dir="ltr" className="max-h-56 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-surface-2 p-3 text-start text-[12px] text-ink-2">
                 {r.ai.raw}
               </pre>
-            </details>
+            </SectionFold>
           )}
 
           {canReread && onReread && (
