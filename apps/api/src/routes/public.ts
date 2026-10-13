@@ -8,6 +8,7 @@ import { verifyUnsubscribeToken } from '../lib/unsubscribe.js';
 import { unsubscribeUser } from '../services/marketingEmail.js';
 import { getLegalSettings, getPublicConfig } from '../services/consoleSettings.js';
 import { getPublicQr } from '../services/qr.js';
+import { readerAvailable } from '../services/receiptReads.js';
 import { openPatientPage } from '../services/patientPages.js';
 import { previewTeamInvite } from '../services/teamCases.js';
 import { OpenThrottle, openShare } from '../services/share.js';
@@ -24,7 +25,7 @@ export function createPublicRoutes(deps: AppDeps): Hono {
 
   app.get('/app-config', async (c) => {
     c.header('Cache-Control', 'public, max-age=30');
-    return c.json(await getPublicConfig(db, { driveClientId: deps.config.GOOGLE_CLIENT_ID?.trim() || null }));
+    return c.json(await getPublicConfig(db, { driveClientId: deps.config.GOOGLE_CLIENT_ID?.trim() || null, readerAvailable: (choice) => readerAvailable(deps, choice) }));
   });
 
   app.get('/legal/:doc', async (c) => {

@@ -53,6 +53,15 @@ The web app needs the licence PUBLIC key at build time: `VITE_LICENCE_PUBLIC_JWK
 `apps/web/.env.production.local` (production). Both files are git-ignored.
 Local copy of the preview secrets for `npm run worker:dev`: `apps/api/.dev.vars.preview` (git-ignored).
 
+**The AI that reads payment screenshots (Recharge).** The Worker has an `ai` binding in `wrangler.jsonc` (Workers AI; top level and the
+`preview` block). It needs no key and no secret: the default model is `@cf/moonshotai/kimi-k2.6`, which needs the Workers **Paid** plan
+(about 5-7 seconds and a fraction of a cent per screenshot). Deploying with the binding is enough; the owner picks the reader in the
+Owner Console, Settings, Payments ("Which AI reads the screenshots"). **Optional Anthropic reader:** only if the owner chooses it there
+AND has set the key. The owner types the key himself, nobody else ever sees it: `wrangler secret put ANTHROPIC_API_KEY [--env preview]`
+(paste the key when asked; never put it in a file, a chat or the repository). Without the key that choice simply does nothing and every
+request waits for the owner. The Anthropic code is only loaded when that reader is chosen. Migration `0036_recharge_ai_read` must be
+applied first (`db:migrate:*`); it only adds a column and a table.
+
 ### Creating the production Worker for the first time
 1. Generate fresh keys: `npx tsx src/scripts/keysGenerate.ts` writes a NEW private/public pair to `.env` and the web `.env.local`;
    copy the public key to `apps/web/.env.production.local` as `VITE_LICENCE_PUBLIC_JWK`. Do not reuse the preview keys.

@@ -69,6 +69,23 @@ describe('Usage & hosting (owner console)', () => {
       expect(parsed.meterCost).toEqual({ flushes: 0, d1Writes: 0, rowsWritten: 0, rowsStored: 0, firstDay: null });
     });
 
+    it('adds one line for the AI that reads payment screenshots: this month\'s reads and their estimated cost, from numbers only', async () => {
+      const dentist = await makeUser(ctx);
+      const monthStart = Date.UTC(new Date(ctx.now()).getUTCFullYear(), new Date(ctx.now()).getUTCMonth(), 1);
+      const row = (id: string, createdAt: number, cost: number | null) =>
+        ctx.db.run(sql`insert into receipt_reads (id, user_id, source, provider, ok, ms, cost_micro_usd, created_at) values (${id}, ${dentist.id}, 'submit', 'workers_ai', 1, 5000, ${cost}, ${createdAt})`);
+      expect(usageSummarySchema.parse(await json(await api(ctx, owner.token, '/v1/admin/usage/summary'))).aiReader).toEqual({ reads: 0, costMicroUsd: 0 });
+      await row('a', monthStart + 1000, 3425);
+      await row('b', monthStart + 2000, 3425);
+      await row('c', monthStart + 3000, null);
+      await row('old', monthStart - 1000, 9999); // last month: not counted
+      const before = d1.calls;
+      const body = usageSummarySchema.parse(await json(await api(ctx, owner.token, '/v1/admin/usage/summary')));
+      expect(body.aiReader).toEqual({ reads: 3, costMicroUsd: 6850 });
+      // still ONE batch for the whole summary (the AI line is one more select inside it, not a new call)
+      expect(d1.calls - before).toBe(2);
+    });
+
     it('adds up the period and the one before it, per feature and per day, and counts active dentists', async () => {
       const a = await makeUser(ctx);
       const b = await makeUser(ctx);

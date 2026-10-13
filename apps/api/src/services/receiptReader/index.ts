@@ -7,7 +7,7 @@ import { safeDetail, sniffImage } from './util.js';
 export * from './types.js';
 export { normalizeAiRead, normalizeParty, parseAmountText, type NormalizedExtra, type NormalizedRead } from './normalize.js';
 export { ANSWER_SCHEMA, PROMPT_VERSION, SYSTEM_PROMPT, formatNowCairo } from './prompt.js';
-export { createAnthropicReader, ANTHROPIC_MODEL } from './anthropic.js';
+// The Anthropic adapter is NOT re-exported here on purpose: its SDK must only be loaded when that reader is chosen (`import('./anthropic.js')`), never on the payment path.
 export { createWorkersAiReader, buildWorkersAiInput, estimateCostUsd, WORKERS_AI_MODELS, DEFAULT_WORKERS_AI_MODEL, type WorkersAiRun } from './workersAi.js';
 export { FakeReceiptReader, fakeFail, fakeOk } from './fake.js';
 

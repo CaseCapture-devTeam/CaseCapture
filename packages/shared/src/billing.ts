@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { normalizePhone } from './phone.js';
 import type { LicenceFormat } from './licence.js';
 import type { GlobalFeatures } from './settings.js';
-import { receiptReadSchema, type AutoDecision, type DentistAutoDecision, type ReceiptRead } from './recharge.js';
+import type { AiReadInfo, AutoDecision, DentistAutoDecision, ReceiptRead } from './recharge.js';
 
 /**
  * Subscriptions, extra-case packs and manual payment requests (InstaPay / Vodafone Cash).
@@ -115,27 +115,20 @@ const transactionRef = z
 const clientRequestId = z.uuid('client_request_id_invalid');
 
 /**
- * What the device read off the payment screenshot, sent as ONE text field `read` holding JSON (the picture itself is the `receipt` file).
- * Only the `receiptReadSchema` fields are kept: anything else in the JSON is dropped on the way in.
+ * An older app sent what ITS device read off the screenshot in a text field `read`. The server reads the picture itself now and never judges what a device
+ * says about it, so the field is still accepted (an old app keeps working) and thrown away unread.
  */
-const readField = z
-  .string('read_invalid')
-  .transform((value, ctx) => {
-    try {
-      return JSON.parse(value) as unknown;
-    } catch {
-      ctx.addIssue({ code: 'custom', message: 'read_invalid' });
-      return z.NEVER;
-    }
-  })
-  .pipe(receiptReadSchema);
+const ignoredRead = z
+  .string()
+  .max(20000)
+  .optional()
+  .transform((): undefined => undefined);
 
-/** The id is typed OR read off the picture: one of the two must be there. */
-const needsTransactionRef = (value: { transactionRef?: string; read?: ReceiptRead }, ctx: z.RefinementCtx) => {
-  if (value.transactionRef === undefined && value.read?.ref === undefined) ctx.addIssue({ code: 'custom', path: ['transactionRef'], message: 'transaction_ref_invalid' });
-};
-
-const paymentCommon = { method, senderPhone, transactionRef: transactionRef.optional(), clientRequestId, read: readField.optional() };
+/**
+ * The transaction id is optional here: the server reads it off the picture. Whether it is REQUIRED depends on the owner's switch (reading off = the
+ * classic typed flow), which only the server knows; it answers `transaction_ref_invalid` then.
+ */
+const paymentCommon = { method, senderPhone, transactionRef: transactionRef.optional(), clientRequestId, read: ignoredRead };
 
 /**
  * The text fields of POST /v1/payment-requests (multipart/form-data; the `receipt` file is validated separately).
@@ -144,9 +137,9 @@ const paymentCommon = { method, senderPhone, transactionRef: transactionRef.opti
 export const paymentRequestFieldsSchema = z.discriminatedUnion(
   'kind',
   [
-    z.strictObject({ ...planTarget, ...paymentCommon }).superRefine(needsTransactionRef),
-    z.strictObject({ ...packTarget, ...paymentCommon }).superRefine(needsTransactionRef),
-    z.strictObject({ ...topupTarget, ...paymentCommon }).superRefine(needsTransactionRef),
+    z.strictObject({ ...planTarget, ...paymentCommon }),
+    z.strictObject({ ...packTarget, ...paymentCommon }),
+    z.strictObject({ ...topupTarget, ...paymentCommon }),
   ],
   { error: 'kind_invalid' },
 );
@@ -369,9 +362,7 @@ export interface PaymentRequestDto {
   /** Relative API path; fetch it with the bearer token (it is not a public URL). */
   receiptUrl: string;
   receiptMime: ReceiptMime;
-  /** What the device read off the screenshot (only the `receiptReadSchema` fields); missing = nothing was read (a typed request). */
-  read?: ReceiptRead;
-  /** What the automatic checks decided, in the dentist's words only (mode, outcome, when): never the checks or their notes. Missing = the checks did not run. */
+  /** The dentist's words about the automatic decision only (approved or not, when, one plain notice): never the checks, their notes, the mode or what was read. Missing = the checks did not run. */
   auto?: DentistAutoDecision;
   /** ISO time the system approved this request by itself; missing/null = a person decided it (or it is still pending). */
   autoApprovedAt?: string | null;
@@ -379,9 +370,13 @@ export interface PaymentRequestDto {
   undoUntil?: string | null;
 }
 
-export interface AdminPaymentRequestDto extends PaymentRequestDto {
-  /** The console also gets every check with its note. */
+export interface AdminPaymentRequestDto extends Omit<PaymentRequestDto, 'auto'> {
+  /** The console also gets every check with its note, the mode and the outcome. */
   auto?: AutoDecision;
+  /** What the server judged: the AI reader's read of the picture (only the `receiptReadSchema` fields); missing = nothing was read. */
+  read?: ReceiptRead;
+  /** How the AI reader did: provider, model, seconds, why it failed, the extra things it saw, its raw answer (console only). */
+  ai?: AiReadInfo;
   user: { id: string; name: string; phone: string; email: string };
   currentPlan: CurrentPlanSnapshot;
 }

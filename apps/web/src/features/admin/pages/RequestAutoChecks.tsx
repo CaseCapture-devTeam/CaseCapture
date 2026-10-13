@@ -1,10 +1,11 @@
 import { useTranslation } from 'react-i18next';
-import { Check, Undo2, X } from 'lucide-react';
+import { Check, RotateCw, Undo2, X } from 'lucide-react';
 import type { AdminPaymentRequestDto } from '@casecapture/shared';
 import { Button, cx } from '@/ui/primitives';
 import { Dialog } from '@/ui/overlays';
 import { formatDateTime } from '@/features/billing/logic';
 import { undoLeftMs, type RechargeFields } from '@/features/billing/autoDecision';
+import type { TFunction } from 'i18next';
 import { formatEgp } from '../format';
 import { canUndoAuto, remainingText } from '../rechargeLogic';
 
@@ -24,22 +25,65 @@ export function UndoAutoButton({ request, onUndo, busy, now = Date.now(), classN
   );
 }
 
-/** What the system looked at for one payment: a tick or a cross per check, what the phone read off the picture, and the undo button. */
-export function AutoChecksDialog({ request, onClose, onUndo, canDecide, busy }: { request: AutoRequest | null; onClose: () => void; onUndo: (r: AutoRequest) => void; canDecide: boolean; busy?: boolean }) {
+/** The rows of "what the AI read": what the server judged, plus the extra things the reader saw. Pure. */
+export function readRows(t: TFunction, request: Pick<AutoRequest, 'read' | 'ai'>, lang: string): { label: string; value: string }[] {
+  const rows: { label: string; value: string }[] = [];
+  const read = request.read ?? null;
+  const extra = request.ai?.extra ?? {};
+  if (read?.app) rows.push({ label: t('console.payAuto.readApp'), value: t(read.app === 'instapay' ? 'console.payAuto.appInstapay' : read.app === 'vodafone_cash' ? 'console.payAuto.appVodafone' : 'console.payAuto.appUnknown') });
+  const status = read?.status ?? extra.status;
+  if (status) rows.push({ label: t('console.payAuto.readStatus'), value: t(`console.payAuto.statusValue.${status}`) });
+  if (read?.amount !== undefined) rows.push({ label: t('console.payAuto.readAmount'), value: formatEgp(read.amount, lang) });
+  if (extra.fee !== undefined) rows.push({ label: t('console.payAuto.readFee'), value: formatEgp(extra.fee, lang) });
+  if (extra.total !== undefined) rows.push({ label: t('console.payAuto.readTotal'), value: formatEgp(extra.total, lang) });
+  if (read?.ref) rows.push({ label: t('console.payAuto.readRef'), value: read.ref });
+  if (read?.receiver) rows.push({ label: t('console.payAuto.readReceiver'), value: read.receiver });
+  if (extra.receiverName) rows.push({ label: t('console.payAuto.readReceiverName'), value: extra.receiverName });
+  if (extra.sender) rows.push({ label: t('console.payAuto.readSender'), value: extra.sender });
+  if (read?.paidAt) rows.push({ label: t('console.payAuto.readPaidAt'), value: formatDateTime(new Date(read.paidAt).toISOString(), lang) });
+  if (extra.digits) rows.push({ label: t('console.payAuto.readDigits'), value: t(`console.payAuto.digitsValue.${extra.digits}`) });
+  if (extra.edited) rows.push({ label: t('console.payAuto.readEdited'), value: !extra.edited.value ? t('console.payAuto.readEditedNo') : extra.edited.reason ? t('console.payAuto.readEditedYes', { reason: extra.edited.reason }) : t('console.payAuto.readEditedYesPlain') });
+  if (read?.confidence !== undefined) rows.push({ label: t('console.payAuto.readConfidence'), value: `${Math.round(read.confidence * 100)}%` });
+  return rows;
+}
+
+/** Who read the picture and how long it took, or why the AI could not read it. */
+export function readerLine(t: TFunction, ai: AutoRequest['ai']): string | null {
+  if (!ai) return null;
+  if (!ai.ok) return t('console.payAuto.readerFailed', { reason: t(`console.payAuto.reason.${ai.reason ?? 'unknown'}`, { defaultValue: t('console.payAuto.reason.unknown') }) });
+  // Brand names are the same in both languages.
+  const provider = ai.provider === 'workers_ai' ? 'Cloudflare AI' : ai.provider === 'anthropic' ? 'Anthropic' : ai.provider;
+  return t('console.payAuto.readerLine', { who: ai.model ? `${provider} · ${ai.model}` : provider, seconds: (Math.round(ai.ms / 100) / 10).toString() });
+}
+
+/**
+ * What the system looked at for one payment: a tick or a cross per check, what the AI reader read off the picture (and how it did), the owner's "Read again"
+ * button and the undo button.
+ */
+export function AutoChecksDialog({
+  request,
+  onClose,
+  onUndo,
+  canDecide,
+  busy,
+  canReread = false,
+  onReread,
+}: {
+  request: AutoRequest | null;
+  onClose: () => void;
+  onUndo: (r: AutoRequest) => void;
+  canDecide: boolean;
+  busy?: boolean;
+  /** The owner may ask the AI to read the saved picture again. */
+  canReread?: boolean;
+  onReread?: (r: AutoRequest) => void;
+}) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const r = request;
   const checks = r?.auto?.checks ?? [];
-  const read = r?.read ?? null;
-  const rows: { label: string; value: string }[] = [];
-  if (read) {
-    if (read.app) rows.push({ label: t('console.payAuto.readApp'), value: t(read.app === 'instapay' ? 'console.payAuto.appInstapay' : read.app === 'vodafone_cash' ? 'console.payAuto.appVodafone' : 'console.payAuto.appUnknown') });
-    if (read.amount !== undefined) rows.push({ label: t('console.payAuto.readAmount'), value: formatEgp(read.amount, lang) });
-    if (read.ref) rows.push({ label: t('console.payAuto.readRef'), value: read.ref });
-    if (read.receiver) rows.push({ label: t('console.payAuto.readReceiver'), value: read.receiver });
-    if (read.paidAt) rows.push({ label: t('console.payAuto.readPaidAt'), value: formatDateTime(new Date(read.paidAt).toISOString(), lang) });
-    if (read.confidence !== undefined) rows.push({ label: t('console.payAuto.readConfidence'), value: `${Math.round(read.confidence * 100)}%` });
-  }
+  const rows = r ? readRows(t, r, lang) : [];
+  const line = r ? readerLine(t, r.ai) : null;
   return (
     <Dialog
       open={!!r}
@@ -78,6 +122,11 @@ export function AutoChecksDialog({ request, onClose, onUndo, canDecide, busy }: 
 
           <section aria-label={t('console.payAuto.readTitle')}>
             <h3 className="text-[13px] font-bold uppercase tracking-wide text-ink-3">{t('console.payAuto.readTitle')}</h3>
+            {line && (
+              <p data-reader-line className={cx('mt-1 text-[13px]', r.ai?.ok === false ? 'font-semibold text-danger' : 'text-ink-3')}>
+                {line}
+              </p>
+            )}
             {rows.length === 0 ? (
               <p className="mt-1 text-[13.5px] text-ink-3">{t('console.payAuto.readNone')}</p>
             ) : (
@@ -93,6 +142,24 @@ export function AutoChecksDialog({ request, onClose, onUndo, canDecide, busy }: 
               </dl>
             )}
           </section>
+
+          {r.ai?.raw && (
+            <details data-ai-raw>
+              <summary className="min-h-11 cursor-pointer py-2.5 text-[13px] font-semibold text-accent-text">{t('console.payAuto.rawTitle')}</summary>
+              <pre dir="ltr" className="max-h-56 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-surface-2 p-3 text-start text-[12px] text-ink-2">
+                {r.ai.raw}
+              </pre>
+            </details>
+          )}
+
+          {canReread && onReread && (
+            <div className="flex flex-col items-start gap-1">
+              <Button variant="secondary" className="!h-11" disabled={busy || r.status !== 'pending'} icon={<RotateCw className="size-4" aria-hidden />} onClick={() => onReread(r)}>
+                {t('console.payAuto.reread')}
+              </Button>
+              <span className="text-[12px] text-ink-3">{t('console.payAuto.rereadHint')}</span>
+            </div>
+          )}
 
           {canDecide && <UndoAutoButton request={r} onUndo={onUndo} busy={busy} />}
         </div>

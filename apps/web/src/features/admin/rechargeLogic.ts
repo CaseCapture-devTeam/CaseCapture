@@ -17,8 +17,8 @@ export interface AutoLabel {
   failed: AutoCheckId[];
 }
 
-/** A failed one of these says the payment may be a copy or a forgery, not just a mismatch the owner can sort out. */
-const SUSPICIOUS: readonly AutoCheckId[] = ['ref_unused', 'image_unique'];
+/** A failed one of these says the payment may be a copy, an edited picture or a forgery, not just a mismatch the owner can sort out. */
+const SUSPICIOUS: readonly AutoCheckId[] = ['ref_unused', 'image_unique', 'unedited'];
 
 export const failedChecks = (auto: AutoDecision | null | undefined): AutoCheckId[] => (auto?.checks ?? []).filter((c) => !c.ok).map((c) => c.id);
 

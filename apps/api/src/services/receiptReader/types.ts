@@ -56,3 +56,9 @@ export interface ReceiptReader {
   id: ReaderId;
   read(image: ReceiptImage, hints: ReaderHints, signal?: AbortSignal): Promise<ReaderResult>;
 }
+
+/** What the Worker can offer, by the owner's choice. `has` is cheap and synchronous (is the binding or the key there?); `get` builds the reader (Anthropic's is loaded lazily). */
+export interface ReceiptReaderSource {
+  has(choice: 'workers_ai' | 'anthropic'): boolean;
+  get(choice: 'workers_ai' | 'anthropic'): Promise<ReceiptReader | null>;
+}

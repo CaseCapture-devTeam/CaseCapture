@@ -13,6 +13,7 @@ import { MeteredFileStorage, UsageCollector, d1UsageHook } from '../services/met
 import { MemoryCache } from '../services/cache.js';
 import { seedLegacyTestCatalog } from './legacyCatalog.js';
 import type { LineNamespaceLike } from '../services/live.js';
+import type { ReceiptReader } from '../services/receiptReader/types.js';
 
 export const ADMIN_EMAIL = 'admin@casecapture.test';
 
@@ -56,6 +57,8 @@ export interface TestContextOptions {
   allowPrivatePushEndpoints?: boolean;
   /** A fake live-line namespace (see test/fakeLine.ts); without it nudges are not sent. */
   line?: LineNamespaceLike;
+  /** A scripted reader for the payment screenshots (services/receiptReader/fake.ts). Without it no reader exists and every screenshot is held for a person. Tests never call a real AI. */
+  receiptReader?: ReceiptReader;
 }
 
 export async function createTestContext(options: TestContextOptions = {}): Promise<TestContext> {
@@ -113,6 +116,7 @@ export async function createTestContext(options: TestContextOptions = {}): Promi
     allowPrivatePushEndpoints: options.allowPrivatePushEndpoints,
     line: options.line,
     meter,
+    receiptReader: options.receiptReader,
   });
 
   return {

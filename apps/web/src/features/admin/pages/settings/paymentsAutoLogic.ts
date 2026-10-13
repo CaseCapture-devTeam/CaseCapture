@@ -18,6 +18,12 @@ export interface PaymentsAutoForm {
   undoDays: 1 | 3 | 7;
   /** Kept as typed text so an empty or half-typed box does not jump; checked by {@link paymentsAutoProblems}. */
   recentHours: string;
+  /** Which AI reads the screenshots. */
+  reader: PaymentsAutoSettings['reader'];
+  /** Typed text, like `recentHours`. */
+  readsPerHour: string;
+  /** The daily AI budget in US dollars, typed text ("1", "0.5"). */
+  aiDaily: string;
 }
 
 export const UNDO_CHOICES = [1, 3, 7] as const;
@@ -38,8 +44,24 @@ export function toForm(s: PaymentsAutoSettings): PaymentsAutoForm {
     dailyCap: s.dailyCap,
     undoDays: s.undoDays,
     recentHours: String(s.recentHours),
+    reader: s.reader,
+    readsPerHour: String(s.readsPerHour),
+    aiDaily: centsToDollars(s.aiDailyCapCents),
   };
 }
+
+/** 100 cents -> "1", 50 cents -> "0.5", 125 -> "1.25". */
+export const centsToDollars = (cents: number): string => String(cents / 100);
+
+/** "1" / "0.5" / "1.25" / "1,5" -> cents; null when it is not an amount of dollars from 0 to 1,000. */
+export function dollarsToCents(text: string): number | null {
+  const t = text.trim().replace(',', '.');
+  if (!/^\d{1,4}(\.\d{1,2})?$/.test(t)) return null;
+  const cents = Math.round(Number(t) * 100);
+  return cents >= 0 && cents <= 100_000 ? cents : null;
+}
+
+const readsOf = (text: string): number | null => (/^\d{1,3}$/.test(text.trim()) ? Number(text.trim()) : null);
 
 const hoursOf = (text: string): number | null => (/^\d{1,3}$/.test(text.trim()) ? Number(text.trim()) : null);
 
@@ -50,6 +72,9 @@ export function paymentsAutoProblems(f: PaymentsAutoForm): Record<string, string
   if (f.capOn && (f.dailyCap === null || f.dailyCap <= 0)) out.dailyCap = 'limit_invalid';
   const h = hoursOf(f.recentHours);
   if (h === null || h < 1 || h > 168) out.recentHours = 'hours_invalid';
+  const reads = readsOf(f.readsPerHour);
+  if (reads === null || reads < 1 || reads > 100) out.readsPerHour = 'reads_invalid';
+  if (dollarsToCents(f.aiDaily) === null) out.aiDaily = 'budget_invalid';
   return out;
 }
 
@@ -64,5 +89,8 @@ export function toSettings(f: PaymentsAutoForm): PaymentsAutoSettings {
     dailyCap: f.capOn ? f.dailyCap : null,
     undoDays: f.undoDays,
     recentHours: hoursOf(f.recentHours) ?? 24,
+    reader: f.reader,
+    readsPerHour: readsOf(f.readsPerHour) ?? 10,
+    aiDailyCapCents: dollarsToCents(f.aiDaily) ?? 100,
   };
 }

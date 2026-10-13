@@ -82,6 +82,8 @@ export const usageSummarySchema = z.object({
   storage: z.object({ day: day.nullable(), totals: usageStorageSchema, dentistsHolding: count }),
   /** What the meter itself costs: its flushes (`flushes` = batches sent, `rowsWritten` = rows they wrote) and the rows it keeps. */
   meterCost: z.object({ flushes: count, d1Writes: count, rowsWritten: count, rowsStored: count, firstDay: day.nullable() }),
+  /** The AI that reads payment screenshots, THIS UTC month (not the period): how many reads and what they cost in millionths of a US dollar (an estimate from the token counts). */
+  aiReader: z.object({ reads: count, costMicroUsd: count }),
 });
 export type UsageSummary = z.infer<typeof usageSummarySchema>;
 

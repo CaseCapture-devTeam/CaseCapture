@@ -96,7 +96,8 @@ const notMeter = sql`feature != ${USAGE_METER_FEATURE}`;
 
 export async function getUsageSummary(db: Db, now: number, days: number): Promise<UsageSummary> {
   const p = usagePeriods(now, days);
-  const [byFeature, perDay, active, storage, own] = await batch(db, [
+  const monthStart = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), 1);
+  const [byFeature, perDay, active, storage, own, ai] = await batch(db, [
     db.all(sql`select feature, case when day >= ${p.from} then 1 else 0 end as cur, ${sums()} from usage_daily
       where day >= ${p.previousFrom} and day <= ${p.to} and ${notMeter} group by feature, cur`),
     db.all(sql`select day, ${sums()} from usage_daily where day >= ${p.from} and day <= ${p.to} and ${notMeter} group by day order by day`),
@@ -111,6 +112,8 @@ export async function getUsageSummary(db: Db, now: number, days: number): Promis
       (select coalesce(sum(rows_written), 0) from usage_daily where feature = ${USAGE_METER_FEATURE} and day >= ${p.from} and day <= ${p.to}) as rows_written,
       ((select count(*) from usage_daily) + (select count(*) from usage_storage)) as rows_stored,
       (select min(day) from usage_daily) as first_day`),
+    // the AI reader of payment screenshots: this month's reads and their estimated cost (numbers only)
+    db.all(sql`select count(*) as reads, coalesce(sum(cost_micro_usd), 0) as micro from receipt_reads where created_at >= ${monthStart}`),
   ]);
 
   const totals = emptyUsageCounters();
@@ -149,6 +152,7 @@ export async function getUsageSummary(db: Db, now: number, days: number): Promis
       rowsStored: num(ownRow?.rows_stored),
       firstDay: ownRow?.first_day ? String(ownRow.first_day) : null,
     },
+    aiReader: { reads: num(ai?.[0]?.reads), costMicroUsd: num(ai?.[0]?.micro) },
   };
 }
 

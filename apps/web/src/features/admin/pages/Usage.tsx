@@ -6,7 +6,7 @@ import { Button, Card, EmptyState, PageHeader, Segmented, cx } from '@/ui/primit
 import { useReducedMotion } from 'motion/react';
 import { adminApi } from '../api';
 import { useAdmin } from '../access';
-import { formatDay, formatNumber } from '../format';
+import { formatDay, formatNumber, usdText } from '../format';
 import { Callout, ErrorState, LoadingBlock } from '../ui/States';
 import { useLoader } from '../ui/hooks';
 import { useUrlState } from '../ui/useUrlState';
@@ -109,6 +109,11 @@ export default function UsagePage() {
           {s.meterCost.firstDay && <span className="rounded-full bg-surface-2 px-2.5 py-1 font-semibold text-ink-2">{t('console.usage.since', { date: formatDay(`${s.meterCost.firstDay}T12:00:00Z`, lang) })}</span>}
           {costs.observedDays < s.days && <span>{t('console.usage.partial', { count: costs.observedDays, n: n(costs.observedDays) })}</span>}
         </div>
+        {s.aiReader && (
+          <p data-ai-reader className="text-[13px] text-ink-3">
+            {t('console.usage.aiReader', { reads: n(s.aiReader.reads), cost: usdText(s.aiReader.costMicroUsd, lang) })}
+          </p>
+        )}
         <UsageTiles summary={s} costs={costs} prices={p} lang={lang} />
         <SaySection
           conclusions={conclusions}

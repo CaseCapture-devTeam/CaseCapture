@@ -23,7 +23,10 @@ background**. Master plan: see `docs/PLAN.md`.
 7. **Privacy principle.** Patient data (names, photos, clinical notes) never goes to our server in readable form — only to the
    dentist's device and their own backup provider (Google Drive). The server stores accounts, subscriptions,
    payments and anonymous usage stats only. The one exception is "Share a link": it keeps an **encrypted** copy of the shared
-   case page that we cannot read (the key is only in the link) until the link dies or the dentist removes it.
+   case page that we cannot read (the key is only in the link) until the link dies or the dentist removes it. A second, stated exception
+   concerns **payment screenshots only** (a dentist's InstaPay / Vodafone Cash confirmation, never patient data): an AI service
+   (Cloudflare Workers AI, or Anthropic if the owner chooses it) reads it on our server to confirm the payment, and the picture is kept
+   readable for the owner's review. The paragraph for the Privacy page is in `docs/privacy-receipt-ai-paragraph.md`.
 
 8. **What's new.** There is no "What's new" list inside the app any more (anyone could copy it). A big feature a dentist should
    learn about gets a scene in the "How it works" story (`apps/web/src/features/howItWorks`, bump the story version; team-only

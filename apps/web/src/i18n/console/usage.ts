@@ -13,6 +13,7 @@ const en = {
   range_one: '{{n}} day',
   range_other: '{{n}} days',
   since: 'Counting since {{date}}',
+  aiReader: 'Screenshots read by the AI this month: {{reads}} · about {{cost}}',
   partial_one: 'Only {{n}} day counted so far; the numbers are scaled up to a 30-day month.',
   partial_other: 'Only {{n}} days counted so far; the numbers are scaled up to a 30-day month.',
   empty: { title: 'Nothing counted yet', body: 'The meter counts from the day it was published, nothing earlier. Come back after a day or two of real use.' },
@@ -213,6 +214,7 @@ const ar = {
   rangeLabel: 'الفترة الزمنية',
   ...ar6('range', { zero: '{{n}} يوم', one: 'يوم واحد', two: 'يومان', few: '{{n}} أيام', many: '{{n}} يومًا', other: '{{n}} يوم' }),
   since: 'العدّ بدأ في {{date}}',
+  aiReader: 'لقطات قرأها الذكاء الاصطناعي هذا الشهر: {{reads}} · نحو {{cost}}',
   ...ar6('partial', {
     zero: 'لم يُعدّ أي يوم بعد؛ الأرقام مكبّرة إلى شهر من ٣٠ يومًا.',
     one: 'عُدّ يوم واحد فقط حتى الآن؛ الأرقام مكبّرة إلى شهر من ٣٠ يومًا.',

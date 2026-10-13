@@ -1,14 +1,13 @@
-import type { DentistAutoDecision, PaymentRequestDto, autoDecisionSchema, paymentsAutoSettingsSchema } from '@casecapture/shared';
+import type { AdminPaymentRequestDto, AiReadInfo, DentistAutoDecision, DentistNotice, PaymentRequestDto, ReceiptRead, autoDecisionSchema, paymentsAutoSettingsSchema } from '@casecapture/shared';
 import type { z } from 'zod';
-import type { ReceiptRead } from './receiptRead';
 
 /**
- * What the server adds to a payment request when "recharge without typing" is on: the automatic decision (with its checks, in the console
- * only: the dentist's own answer carries just the mode, the outcome and the time), when it approved by itself, until when the owner can undo
- * it, and what the phone read off the screenshot. All optional: an older server (or a request made before the feature) simply has none of them.
+ * What the server adds to a payment request when "recharge without typing" is on. The dentist's own answer carries only {@link DentistAutoDecision}: whether the
+ * system really approved it, when, and at most one plain notice. The console also gets the full decision (every check with its note), what the AI reader read
+ * off the picture (`read`) and how the reader did (`ai`). All optional: an older server (or a request made before the feature) simply has none of them.
  */
 export type AutoDecision = z.infer<typeof autoDecisionSchema>;
-export type { DentistAutoDecision };
+export type { AiReadInfo, DentistAutoDecision, DentistNotice, ReceiptRead };
 export type PaymentsAutoSettings = z.infer<typeof paymentsAutoSettingsSchema>;
 
 export interface RechargeFields {
@@ -17,10 +16,12 @@ export interface RechargeFields {
   autoApprovedAt?: string | number | null;
   undoUntil?: string | number | null;
   read?: ReceiptRead | null;
+  ai?: AiReadInfo | null;
 }
 
 /** The dentist's own request: its `auto` is the short one (no checks). */
-export type RechargeRequest = PaymentRequestDto & Omit<RechargeFields, 'auto'>;
+export type RechargeRequest = PaymentRequestDto;
+export type ConsoleRequest = AdminPaymentRequestDto;
 
 export const toMs = (v: string | number | null | undefined): number | null => {
   if (v === null || v === undefined || v === '') return null;
@@ -28,14 +29,14 @@ export const toMs = (v: string | number | null | undefined): number | null => {
   return Number.isFinite(ms) ? ms : null;
 };
 
-/** True when the system approved this request by itself, for real (a dry run only labels). */
-export const approvedByItself = (r: { auto?: Pick<DentistAutoDecision, 'mode' | 'outcome'> | null }): boolean => r.auto?.mode === 'live' && r.auto.outcome === 'approve';
+/** True when the system approved this request by itself, for real (the server says so only for a live approval: never in a dry run). */
+export const approvedByItself = (r: { auto?: Pick<DentistAutoDecision, 'approved'> | null }): boolean => r.auto?.approved === true;
 
 /** Milliseconds left in the undo window (0 when there is none, or it is over). */
 export const undoLeftMs = (r: Pick<RechargeFields, 'undoUntil'>, now = Date.now()): number => Math.max(0, (toMs(r.undoUntil) ?? 0) - now);
 
 /**
- * The owner's "Read the screenshot on the phone" switch, as the app learns it from the public app-config (`paymentsRead`). A server that
- * does not tell (older, or not yet) counts as ON: the reading is harmless, and a failed or unwanted read falls back to typing.
+ * "The screenshot is read by an AI service on the server", as the app learns it from the public app-config (`paymentsRead`): the owner's reading switch is on AND a
+ * reader is available. A server that does not say (older, or an answer remembered from before) counts as OFF: the typed flow always works.
  */
-export const receiptReadSwitchedOn = (config: unknown): boolean => (config as { paymentsRead?: boolean } | null | undefined)?.paymentsRead !== false;
+export const receiptReadSwitchedOn = (config: unknown): boolean => (config as { paymentsRead?: boolean } | null | undefined)?.paymentsRead === true;

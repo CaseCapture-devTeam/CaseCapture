@@ -28,7 +28,6 @@ import {
   type WalletResponse,
 } from '@casecapture/shared';
 import { SHARED_ROUTE, sharedCaseRoute } from '@/features/team/links';
-import type { ReceiptRead } from './receiptRead';
 
 /** Pure helpers behind the plan, checkout and notification screens (no React, no network) so they are easy to test. */
 
@@ -408,8 +407,6 @@ export type SubmissionFields = (
   transactionRef: string;
   /** UUID chosen once per checkout attempt and reused by every retry, so the server can drop duplicates. */
   clientRequestId: string;
-  /** What the phone read off the screenshot (amount, id, receiver, time, picture fingerprint). Sent as JSON; the server treats it as a claim to check. */
-  read?: ReceiptRead;
 };
 
 export function toFormData(fields: SubmissionFields, receipt: Blob, fileName: string): FormData {
@@ -425,9 +422,9 @@ export function toFormData(fields: SubmissionFields, receipt: Blob, fileName: st
   }
   fd.set('method', fields.method);
   fd.set('senderPhone', fields.senderPhone);
-  fd.set('transactionRef', fields.transactionRef.trim());
+  // The id is optional when the server reads the screenshot: an empty one is simply not sent.
+  if (fields.transactionRef.trim() !== '') fd.set('transactionRef', fields.transactionRef.trim());
   fd.set('clientRequestId', fields.clientRequestId);
-  if (fields.read && Object.keys(fields.read).length > 0) fd.set('read', JSON.stringify(fields.read));
   fd.set('receipt', receipt, fileName);
   return fd;
 }
