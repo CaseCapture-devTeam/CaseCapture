@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { CoverageRow } from '@/features/cases/cycle/coverage';
 import { keepRowSteady, planTeeth } from '@/features/cases/cycle/askPlan';
+import { FindingsFold } from '@/features/cases/cycle/FindingsFold';
 import { ProblemRows, type RowWaiting } from '@/features/cases/cycle/ProblemRows';
 import { problemWords } from '@/features/cases/cycle/problemWords';
 import { showsPlanChart } from '@/features/cases/editor/PlanChartCard';
@@ -83,8 +84,9 @@ export function PlanProblems({ data, team }: { data: PageData; team?: ChartsCtx 
       : {};
   const { rows, planned, toPlan } = data.cycle.coverage;
   if (rows.length === 0) return null;
-  const linked = rows.filter((r) => r.status);
-  const other = rows.filter((r) => !r.status);
+  const linked = rows.filter((r) => r.kind === 'problem' && r.status);
+  const other = rows.filter((r) => r.kind === 'problem' && !r.status);
+  const findings = rows.filter((r) => r.kind === 'finding');
   const total = planned + toPlan;
 
   return (
@@ -109,6 +111,7 @@ export function PlanProblems({ data, team }: { data: PageData; team?: ChartsCtx 
           <p className="text-[12px] text-ink-3">{t('cycle.otherProblemsHint')}</p>
         </div>
       )}
+      <FindingsFold rows={findings} say={data.sayDerived} />
       {total > 0 && (
         <div data-coverage className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line pt-3">
           <span className="text-[13.5px] font-semibold text-ink-2 tnum">{t('cycle.coverage', { done: planned, total })}</span>

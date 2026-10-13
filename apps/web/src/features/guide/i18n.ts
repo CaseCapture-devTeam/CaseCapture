@@ -22,7 +22,8 @@ const en = {
     p1: 'Record on the tooth chart or in a tool.',
     p2: 'Read the diagnosis it writes for you.',
     p3: 'Tap a line to correct it.',
-    p4: 'Star a finding to make it key. Important ones come starred.',
+    p4: 'Tap the dot to make a point a finding or a problem.',
+    p5: 'Star a point to make it key. Important ones come starred.',
   },
   plan: {
     p1: 'Choose a treatment for each problem.',
@@ -56,7 +57,8 @@ const ar: typeof en = {
     p1: 'سجّل على مخطط الأسنان أو في أي أداة.',
     p2: 'اقرأ التشخيص الذي يكتبه لك.',
     p3: 'اضغط على سطر لتصحيحه.',
-    p4: 'ضع نجمة على نتيجة لتصير من أهم النتائج. المهمّة تأتيك بنجمة.',
+    p4: 'اضغط على النقطة لتجعلها ملاحظة أو مشكلة.',
+    p5: 'ضع نجمة على نقطة لتصير نقطة أساسية. المهمّة تأتيك بنجمة.',
   },
   plan: {
     p1: 'اختر علاجًا لكل مشكلة.',

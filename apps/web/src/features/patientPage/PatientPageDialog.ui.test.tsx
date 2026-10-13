@@ -223,6 +223,40 @@ describe('Patient page: the choices for a new page', () => {
     expect(lineTexts().some((t) => /breathe through your mouth/.test(t ?? ''))).toBe(true);
   });
 
+  it('shows the findings in their own group, "Also noted", after the problems; a flip moves a line between the groups and its reworded words stay', async () => {
+    c.problem = { '0': [{ text: 'Mouth breather', hl: false }], '3': [{ text: 'Straight profile', hl: false }] };
+    await saveCase(c);
+    await render();
+    const group = () => q('[data-also-noted]');
+    expect(group()).not.toBeNull();
+    expect(group()!.textContent).toContain('face is straight');
+    expect(q('[data-review-lang]')!.textContent).toContain('Also noted');
+    expect(body()).toContain('Also noted');
+    // the problem is not in that group, the finding is not worded as a problem
+    expect(group()!.textContent).not.toContain('breathe');
+    // the group comes after the problems
+    const text = q('[data-review-lang]')!.textContent ?? '';
+    expect(text.indexOf('breathe')).toBeLessThan(text.indexOf('Also noted'));
+    // flipped to a problem by the dentist: the group is gone and the line sits with the problems
+    await act(async () => {
+      useEditor.getState().update((d) => {
+        d.pointKinds = { v: 1, k: { 'c:straight profile': 'p' } };
+      });
+    });
+    await settle(80);
+    expect(group()).toBeNull();
+    expect(q('[data-review-lang]')!.textContent).toContain('face is straight');
+    // the group's title is in the app's language like the others; the lines are reviewed in the language chosen
+    await act(async () => {
+      useEditor.getState().update((d) => {
+        d.pointKinds = { v: 1, k: { 'c:straight profile': 'f' } };
+      });
+    });
+    await settle(80);
+    await click(btn('العربية'));
+    expect(group()!.textContent).toContain('يبدو الوجه من الجانب مستقيمًا ومتوازنًا');
+  });
+
   it('lets the dentist reword any line, shows it as edited, and resets it', async () => {
     await render();
     await click(btn('العربية'));

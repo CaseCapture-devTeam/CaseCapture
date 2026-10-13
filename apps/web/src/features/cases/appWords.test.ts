@@ -260,6 +260,13 @@ describe('localizeCase: a copy in one language, nothing stored is changed', () =
     expect(x.pointPhotos!.points['c:مفقود: 16']).toBeDefined();
   });
 
+  it('the choice of finding or problem for a typed chip follows when the words are translated', () => {
+    const x: CaseRecord = { ...blankCase(sp), findings: [{ text: 'مفقود: 16', flag: false }], pointKinds: { v: 1, k: { 'c:مفقود: 16': 'f' } } };
+    const out = localizeCase(x, tree, 'en');
+    expect(out.pointKinds!.k).toEqual({ 'c:missing: 16': 'f' });
+    expect(x.pointKinds!.k['c:مفقود: 16']).toBe('f');
+  });
+
   it('opening a case in the other language never writes to it: the editor case and its updatedAt stay as they are', () => {
     const ar = choose('ar', [['crown', ['14', '15']]]);
     const stamp = ar.updatedAt;

@@ -173,7 +173,8 @@ describe('everyone else on the team page reads', () => {
     const world = await member({ charts: false });
     await open(world);
     expect(rows().length).toBeGreaterThan(1);
-    expect($$('button', $('[data-testid="plan-problems"]')!)).toHaveLength(0);
+    // (the folded "Findings" line is a disclosure to read, not a button that plans or changes anything)
+    expect($$('button:not([data-findings-toggle])', $('[data-testid="plan-problems"]')!)).toHaveLength(0);
     expect($('[data-plan-it]')).toBeNull();
   });
 
@@ -181,7 +182,8 @@ describe('everyone else on the team page reads', () => {
     const world = await member({ role: 'viewer', stageIds: [], charts: false });
     await open(world);
     expect(rows().length).toBeGreaterThan(1);
-    expect($$('button', $('[data-testid="plan-problems"]')!)).toHaveLength(0);
+    // (the folded "Findings" line is a disclosure to read, not a button that plans or changes anything)
+    expect($$('button:not([data-findings-toggle])', $('[data-testid="plan-problems"]')!)).toHaveLength(0);
   });
 });
 

@@ -122,13 +122,15 @@ export function buildCaseHTML(data: any): string {
 
   // 4) PROBLEM list, 5) TREATMENT plan, 6) TREATMENT steps
   const prob=(data.problem||[]).filter(c=>c.name&&c.items&&c.items.length);
-  if(prob.length){
+  const noted=(data.noted||[]).filter(Boolean);
+  if(prob.length||noted.length){
     sections.push(`
     <section class="sec cols" data-name="${esc(data.problemTitle||WL.problemTitle)}">
       <h2 class="stitle reveal">${ttl(WL.preClinical,data.problemTitle||WL.problemTitle)}</h2>
       <div class="colgrid reveal" data-d="1">
         ${prob.map((c,i)=>`<div class="colcard" style="--i:${i}"><h3>${esc(c.name)}</h3><ul>${c.items.map(it=>`<li class="${it.hl?'hot':''}">${esc(it.text)}</li>`).join('')}</ul></div>`).join('')}
       </div>
+      ${noted.length?`<div class="noted reveal" data-d="2"><h3>${esc(data.notedTitle||'Findings')}</h3><ul>${noted.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>`:''}
     </section>`);
   }
 
@@ -440,6 +442,7 @@ body.light .glow{opacity:.2}
 .colcard ul{list-style:none}
 .colcard li{padding:8px 0;padding-inline-start:20px;position:relative;color:var(--ink);font-size:15.5px}
 .colcard li:before{content:'';position:absolute;inset-inline-start:0;top:15px;width:7px;height:7px;border-radius:50%;background:var(--a)}
+.noted{width:min(94vw,1200px);margin-top:18px;z-index:2;color:var(--mut)}.noted h3{font-size:13px;letter-spacing:.14em;text-transform:uppercase;margin-bottom:8px}.noted ul{list-style:none;display:flex;flex-wrap:wrap;gap:8px}.noted li{border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px}
 .colcard li.hot{color:#e0483f}.colcard li.hot:before{background:#f46e6e}
 .planlist{width:min(92vw,940px);z-index:2;display:flex;flex-direction:column;gap:12px}
 .planrow{display:grid;grid-template-columns:230px 1fr;gap:18px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 24px;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}

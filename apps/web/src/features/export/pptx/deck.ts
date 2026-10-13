@@ -361,20 +361,24 @@ function coverSlide(ctx: DeckContext, t: Target) {
   s.addText(presetAr(ctx.sp.titles.problem || L.problemList, c.output.lang).toUpperCase(), { x: plX, y: botY, w: plW, h: 0.3, fontSize: 12, bold: true, color: C.accentD, charSpacing: 1 });
   s.addShape('rect', { x: plX + 0.02, y: botY + 0.28, w: 0.55, h: 0.03, fill: { color: C.accent } });
   const cols = ctx.problemCols.filter((col) => col.items.length);
+  // the findings that are not problems: one quiet line under the problem list (it takes its height from the table)
+  const notedH = ctx.noted?.length ? 0.3 : 0;
+  const plH = botH - notedH;
   if (cols.length) {
     const head = cols.map((col) => ({ text: col.name, options: thOpt(ctx, { fontSize: 10.5, align: 'center' }) }));
     const maxR = Math.max(...cols.map((col) => col.items.length));
-    const plfs = Math.max(6.5, Math.min(9.5, (((botH - 0.34) / (maxR + 1)) * 72) / 1.5));
+    const plfs = Math.max(6.5, Math.min(9.5, (((plH - 0.34) / (maxR + 1)) * 72) / 1.5));
     const body: any[] = [];
     for (let r = 0; r < maxR; r++)
       body.push(cols.map((col) => {
         const it = col.items[r];
         return { text: it ? '• ' + it.text : '', options: { fontSize: plfs, color: it && it.hl ? HLTX : tk(ctx).body, valign: 'middle', fill: { color: it && it.hl ? HLY : zfill(ctx, r) } } };
       }));
-    s.addTable([head, ...body], { x: plX, y: botY + 0.34, w: plW, colW: Array(cols.length).fill(plW / cols.length), border: tblBorder(ctx), rowH: (botH - 0.34) / (maxR + 1), valign: 'middle', align: 'left', margin: 3 });
+    s.addTable([head, ...body], { x: plX, y: botY + 0.34, w: plW, colW: Array(cols.length).fill(plW / cols.length), border: tblBorder(ctx), rowH: (plH - 0.34) / (maxR + 1), valign: 'middle', align: 'left', margin: 3 });
   } else {
     s.addText('—', { x: plX, y: botY + 0.34, w: plW, h: 0.5, color: C.muted, fontSize: 12 });
   }
+  if (notedH) notedLine(ctx, s, plX, botY + botH - notedH + 0.02, plW, notedH - 0.04, 8.5);
   const tsX = 7.15, tsW = 5.78;
   s.addText(presetAr(ctx.sp.titles.steps || L.treatmentSteps, c.output.lang).toUpperCase(), { x: tsX, y: botY, w: tsW, h: 0.3, fontSize: 12, bold: true, color: C.accentD, charSpacing: 1 });
   s.addShape('rect', { x: tsX + 0.02, y: botY + 0.28, w: 0.55, h: 0.03, fill: { color: C.accent } });
@@ -522,8 +526,10 @@ function problemSlide(ctx: DeckContext, t: Target, title: string) {
   const s = baseSlide(ctx, t);
   header(ctx, s, title, ctx.c.casetype);
   const heads = ctx.problemCols.filter((col) => col.items.length);
+  const noted = ctx.noted ?? [];
   if (!heads.length) {
-    s.addText(ctx.L.noEntries, { x: 0.5, y: 3, w: 12, h: 1, align: 'center', color: ctx.C.muted, fontSize: 16 });
+    s.addText(ctx.L.noEntries, { x: 0.5, y: noted.length ? 1.6 : 3, w: 12, h: noted.length ? 0.6 : 1, align: 'center', color: ctx.C.muted, fontSize: 16 });
+    if (noted.length) notedLine(ctx, s, 0.4, 2.5, 11.95, 1.4, 14, true);
     footerBar(ctx, s);
     return;
   }
@@ -535,9 +541,26 @@ function problemSlide(ctx: DeckContext, t: Target, title: string) {
       const it = col.items[r];
       return { text: it ? '•  ' + it.text : '', options: { fontSize: 13.5, color: it && it.hl ? HLTX : tk(ctx).body, valign: 'middle', fill: { color: it && it.hl ? HLY : zfill(ctx, r) } } };
     }));
-  const y = 1.2, h = H - y - 0.72;
+  const y = 1.2, full = H - y - 0.72;
+  // the findings that are not problems sit quietly under the table, which gives up that much height
+  const h = noted.length ? full - 0.8 : full;
   s.addTable([headRow, ...body], { x: 0.4, y, w: 11.95, colW: Array(heads.length).fill(11.95 / heads.length), border: tblBorder(ctx), rowH: h / (maxR + 1), valign: 'middle', align: 'left', margin: 6 });
+  if (noted.length) notedLine(ctx, s, 0.4, y + h + 0.1, 11.95, full - h - 0.1, 12.5, true);
   footerBar(ctx, s);
+}
+
+/** The findings that are not problems, as a quiet "Findings: a · b · c" (the heading bold and muted, the words muted): one line on the cover, a few on the problem slide. Too long is cut with "…". */
+function notedLine(ctx: DeckContext, s: any, x: number, y: number, w: number, h: number, fontSize: number, wrap = false) {
+  const words = (ctx.noted ?? []).map((t) => t.text).join('  ·  ');
+  const max = wrap ? 400 : 110;
+  const body = words.length > max ? `${words.slice(0, max - 1).trimEnd()}…` : words;
+  s.addText(
+    [
+      { text: `${ctx.L.findingsNoted}:  `, options: { bold: true, color: ctx.C.muted } },
+      { text: body, options: { color: ctx.C.muted } },
+    ],
+    { x, y, w, h, fontSize, valign: wrap ? 'top' : 'middle', ...rtl(ctx) },
+  );
 }
 
 function planSlide(ctx: DeckContext, t: Target, title: string) {

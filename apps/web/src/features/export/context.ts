@@ -15,6 +15,7 @@ import type { MadeWith } from './madeWith';
 import { teamCredit, type CreditMember, type CreditRow } from '@/features/team/credit';
 import { localizeCase } from '@/features/cases/appWords';
 import { diagnosisPoints } from '@/features/cases/diagnosisPoints';
+import { chipKey } from '@/lib/chipAlias';
 import { hasPointPhotos } from '@/features/cases/pointPhotos';
 import { treeFor } from '@/features/specialties/widgets/teeth/options.store';
 import { planChartContext } from '@/features/specialties/widgets/teeth/planContext';
@@ -111,7 +112,13 @@ export interface DeckContext {
   watermark: string | null;
   /** The small "Made with CaseCapture" sign-up line every file carries unless a paid plan switched it off. null in the on-screen previews. */
   madeWith: MadeWith | null;
+  /** The problem-list columns with the PROBLEMS only (a chip that is a finding, not a problem, is in `noted`). */
   problemCols: { name: string; items: Tag[] }[];
+  /**
+   * The chips of the problem list that are findings (a straight profile, a normal reading), in column order, each once: the files print them as a quiet "Findings" block after the problem
+   * list. Missing = none (a case whose chips are all problems has exactly the context it always had).
+   */
+  noted?: Tag[];
   /**
    * The treatment phases in print order. A case whose journey has not started (or when the owner switched the journey off) gets exactly the
    * specialty's named phases, as it always did; a started journey brings its own order, the stages added from other specialties and the
@@ -218,15 +225,42 @@ export async function buildContext(
     widgetImages,
     watermark: opts.watermark ?? null,
     madeWith: opts.madeWith ?? null,
-    problemCols: sp.problem
-      .map((col, i) => ({ name: col.label, items: c.problem[slotKey(col, i)] ?? [] }))
-      .filter((x) => x.name),
+    ...problemFields(c, sp),
     phases,
     stepBucket: stepBucketOf(phases, deckPhotos),
     ...findingsField(c, sp, deckPhotos),
     journey,
     team: creditFor(opts.team, phases, c.output.lang),
   };
+}
+
+/**
+ * The problem list for the files: the columns with the problems only, and the chips that are findings apart (`noted`). A chip is a finding by the dentist's flip, else by the app's
+ * guess (see cycle/pointKind.ts). Nothing at all is separated for a case with no finding, so its files are what they always were.
+ */
+export function problemFields(c: CaseRecord, sp: Specialty): { problemCols: DeckContext['problemCols']; noted?: Tag[] } {
+  const named = sp.problem.map((col, i) => ({ name: col.label, items: c.problem?.[slotKey(col, i)] ?? [] })).filter((x) => x.name);
+  const lang = c.output.lang === 'ar' ? 'ar' : 'en';
+  // the kind of each chip's words; the same words said by a problem point and a finding point are a problem
+  const kinds = new Map<string, 'finding' | 'problem'>();
+  for (const p of diagnosisPoints(c, sp, treeFor(c), lang)) if (p.kind === 'problem' || !kinds.has(chipKey(p.text))) kinds.set(chipKey(p.text), p.kind);
+  const finding = new Set([...kinds].filter(([, kind]) => kind === 'finding').map(([k]) => k));
+  if (!finding.size) return { problemCols: named };
+  const noted: Tag[] = [];
+  const seen = new Set<string>();
+  const problemCols = named.map((col) => ({
+    name: col.name,
+    items: col.items.filter((t) => {
+      const k = chipKey(t.text);
+      if (!finding.has(k)) return true;
+      if (!seen.has(k)) {
+        seen.add(k);
+        noted.push(t);
+      }
+      return false;
+    }),
+  }));
+  return { problemCols, ...(noted.length ? { noted } : {}) };
 }
 
 /** The credit rows of a shared case: the roster's people with the titles of the stages the deck prints. No roster = no rows. */
@@ -412,9 +446,7 @@ export function buildPreviewContext(saved: CaseRecord, sp: Specialty, photos: Ph
     assets: { cap: '', capCard: '' },
     watermark: null,
     madeWith: null,
-    problemCols: sp.problem
-      .map((col, i) => ({ name: col.label, items: c.problem[slotKey(col, i)] ?? [] }))
-      .filter((x) => x.name),
+    ...problemFields(c, sp),
     phases,
     stepBucket: stepBucketOf(phases, deckPhotos),
     ...findingsField(c, sp, deckPhotos),

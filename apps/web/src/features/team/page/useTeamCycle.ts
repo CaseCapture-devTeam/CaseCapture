@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import type { ToothOptionTree } from '@casecapture/shared';
 import type { CaseRecord } from '@/domain/types';
 import { chainNumbers } from '@/features/cases/cycle/chain';
+import { wordsKindResolver } from '@/features/cases/cycle/pointKind';
 import { coverageOf } from '@/features/cases/cycle/coverage';
 import { deriveDiagnosis, diagnosisLang } from '@/features/cases/cycle/autoDiagnosis';
 import type { CycleView } from '@/features/cases/cycle/useCycleView';
@@ -27,14 +28,16 @@ export function chainBodyOf(body: CaseRecord, view: Pick<TeamView, 'chartBatches
 }
 
 /** What the connected flow's bar and lists say about the team's case. Never throws: a case that cannot be read gives an empty reading, not a broken page. */
-export function cycleOf(body: CaseRecord, sp: Specialty, tree: ToothOptionTree, journey: TeamView['journey'], lang: 'en' | 'ar'): CycleView {
+export function cycleOf(body: CaseRecord, sp: Specialty, tree: ToothOptionTree, journey: TeamView['journey'], lang: 'en' | 'ar', findingWords?: readonly string[]): CycleView {
   try {
+    // the lead's split, by words (the copy has no flips of its own); a copy without it shows every point as a problem
+    const kindOf = wordsKindResolver(findingWords);
     const items = deriveDiagnosis(body, sp, tree, diagnosisLang(body));
-    const coverage = coverageOf(body, sp, tree, lang, { items, view: journey });
-    return { items, coverage, chain: chainNumbers(body, sp, tree, { lang, items, view: journey, coverage }) };
+    const coverage = coverageOf(body, sp, tree, lang, { items, view: journey, kindOf });
+    return { items, coverage, chain: chainNumbers(body, sp, tree, { lang, items, view: journey, coverage, kindOf }) };
   } catch {
     const coverage = { rows: [], planned: 0, toPlan: 0 };
-    return { items: [], coverage, chain: { found: 0, planned: 0, toPlan: 0, stepsDone: journey.stepsDone, stepsTotal: journey.stepsTotal } };
+    return { items: [], coverage, chain: { found: 0, problems: 0, planned: 0, toPlan: 0, stepsDone: journey.stepsDone, stepsTotal: journey.stepsTotal } };
   }
 }
 
@@ -42,10 +45,10 @@ export function cycleOf(body: CaseRecord, sp: Specialty, tree: ToothOptionTree, 
  * The chapters' numbers for the page: from the shared copy, the tooth-chart edits already approved, and the team's LIVE journey (the colleagues' ticks included).
  * Worked out once per change of any of them (not on every render); the Overview's chain card and the three chapter headers all read this one object.
  */
-export function useTeamCycle(body: CaseRecord, sp: Specialty, view: Pick<TeamView, 'chartBatches' | 'journey'>, lang: 'en' | 'ar'): { chainBody: CaseRecord; cycle: CycleView } {
+export function useTeamCycle(body: CaseRecord, sp: Specialty, view: Pick<TeamView, 'chartBatches' | 'journey'>, lang: 'en' | 'ar', findingWords?: readonly string[]): { chainBody: CaseRecord; cycle: CycleView } {
   const tree = useToothTree(body.specialty);
   const { chartBatches, journey } = view;
   const chainBody = useMemo(() => chainBodyOf(body, { chartBatches }, tree), [body, chartBatches, tree]);
-  const cycle = useMemo(() => cycleOf(chainBody, sp, tree, journey, lang), [chainBody, sp, tree, journey, lang]);
+  const cycle = useMemo(() => cycleOf(chainBody, sp, tree, journey, lang, findingWords), [chainBody, sp, tree, journey, lang, findingWords]);
   return { chainBody, cycle };
 }

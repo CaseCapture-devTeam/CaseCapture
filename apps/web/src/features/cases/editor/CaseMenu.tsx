@@ -11,6 +11,7 @@ import { useRelativeTime } from '@/lib/hooks';
 import { duplicateGated } from '@/features/sync/gate';
 import { setCaseStatus } from '../status';
 import { journeyForNewSpecialty, writeJourney } from '../journey';
+import { pointKindsForNewSpecialty, writePointKinds } from '../pointKinds';
 import { pointPhotosForNewSpecialty, writePointPhotos } from '../pointPhotos';
 import { listSnapshots, restoreCase, trashCase } from '../repo';
 import { Button, IconButton, Input, Segmented, cx } from '@/ui/primitives';
@@ -272,6 +273,7 @@ function SpecialtyDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
       writeJourney(next, journeyForNewSpecialty(cur.journey));
       // The records are cleared too, so the photos of what they wrote have nothing to point at; the photos of findings the dentist typed stay with those words.
       writePointPhotos(next, pointPhotosForNewSpecialty(cur.pointPhotos));
+      writePointKinds(next, pointKindsForNewSpecialty(cur.pointKinds));
       next.findings = [];
       next.justify = {};
       next.widgets = {};

@@ -15,8 +15,8 @@ import { useDiagnosisPoints } from './useDiagnosisPoints';
 
 /**
  * The first chapter of the connected flow: what the dentist found. Two halves from the `xl` width: "Records" on the left (the specialty's clinical tools, passed in as `records`, already
- * wrapped for lazy loading by the editor, or null when the specialty has none) and "Problems" on the right, which stays in view while the records scroll. Below that width it is
- * one column, the records first, with a small jump chip at the bottom edge that leads to the diagnosis. "Problems" is ONE list (ProblemList.tsx): every problem once, in the order recorded, with a star that makes it a key finding; the records write it for the dentist (see
+ * wrapped for lazy loading by the editor, or null when the specialty has none) and the "Diagnosis" on the right, which stays in view while the records scroll. Below that width it is
+ * one column, the records first, with a small jump chip at the bottom edge that leads to the diagnosis. The diagnosis is ONE list (ProblemList.tsx): every point once, in the order recorded, with a dot that says problem or finding and a star that makes it a key point; the records write it for the dentist (see
  * features/cases/cycle). A specialty without clinical tools gets the list at full width. Every row has a camera button (the number of its photos on it) and, under it, the small pictures of those photos.
  */
 export function DiagnoseStep({ clinical }: { clinical: ReactNode }) {

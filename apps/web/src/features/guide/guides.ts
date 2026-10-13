@@ -25,7 +25,7 @@ const points = (id: string, n: number): string[] => Array.from({ length: n }, (_
 
 export const GUIDES = {
   photos: { titleKey: 'steps.photos', points: points('photos', 4), scene: { part: 1, scene: 1 }, more: { part: 1 } },
-  diagnose: { titleKey: 'cycle.diagnose', points: points('diagnose', 4), ordered: true, scene: { part: 1, scene: 3 }, more: { part: 1 } },
+  diagnose: { titleKey: 'cycle.diagnose', points: points('diagnose', 5), ordered: true, scene: { part: 1, scene: 3 }, more: { part: 1 } },
   plan: { titleKey: 'cycle.plan', points: points('plan', 5), ordered: true, scene: { part: 1, scene: 4 }, more: { part: 1 } },
   track: { titleKey: 'cycle.track', points: points('track', 4), scene: { part: 1, scene: 5 }, more: { part: 1 } },
 } as const satisfies Record<string, GuideDef>;

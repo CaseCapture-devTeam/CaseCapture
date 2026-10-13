@@ -361,7 +361,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
   // The words the list shows: the language being reviewed (both languages have the same lines).
   const reviewed = content ? content[reviewLang] : null;
   const teethLines = reviewed?.teeth ? reviewed.teeth.items.reduce((n, t) => n + t.found.length + t.plan.length, 0) + (reviewed.teeth.groups ?? []).reduce((n, g) => n + 1 + g.found.length + g.plan.length, 0) : 0;
-  const lineCount = reviewed ? reviewed.found.length + teethLines + reviewed.stages.reduce((n, s) => n + s.steps.length, 0) : 0;
+  const lineCount = reviewed ? reviewed.found.length + (reviewed.alsoNoted?.length ?? 0) + teethLines + reviewed.stages.reduce((n, s) => n + s.steps.length, 0) : 0;
 
   // What the first page of this case will cost (nothing is said once it is paid for). The server has the last word; this is the forecast the dentist sees before tapping.
   const { claims, pending } = useQuota();
@@ -576,7 +576,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
     </>
   );
 
-  const groupTitle = (id: 'found' | 'teeth' | 'journey') => <h4 className="mt-3 text-[13px] font-bold uppercase tracking-wide text-ink-3 first:mt-0">{t(`patientPage.read.${id}`)}</h4>;
+  const groupTitle = (id: 'found' | 'alsoNoted' | 'teeth' | 'journey') => <h4 className="mt-3 text-[13px] font-bold uppercase tracking-wide text-ink-3 first:mt-0">{t(`patientPage.read.${id}`)}</h4>;
   const rowProps = (line: PageLine) => ({
     line,
     lang: reviewLang,
@@ -631,6 +631,16 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
                 {groupTitle('found')}
                 <ul>
                   {reviewed.found.map((l) => (
+                    <LineRow key={l.key} {...rowProps(l)} flagTyped />
+                  ))}
+                </ul>
+              </>
+            )}
+            {(reviewed.alsoNoted?.length ?? 0) > 0 && (
+              <>
+                {groupTitle('alsoNoted')}
+                <ul data-also-noted>
+                  {reviewed.alsoNoted!.map((l) => (
                     <LineRow key={l.key} {...rowProps(l)} flagTyped />
                   ))}
                 </ul>

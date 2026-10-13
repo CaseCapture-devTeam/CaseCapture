@@ -46,7 +46,7 @@ export function DiagnosePanel({ data }: { data: PageData }) {
           {diagnosis && (
             <div data-diagnosis-column className={cx('flex min-w-0 flex-col gap-5', both && 'xl:sticky xl:top-20 xl:max-h-[calc(100dvh-7rem)] xl:overflow-y-auto xl:overscroll-contain xl:rounded-2xl')}>
               <FindingsRead body={body} photos={photos} />
-              <ProblemListRead body={body} sp={c.specialty} photos={photos} />
+              <ProblemListRead body={body} sp={c.specialty} photos={photos} findingWords={c.findingWords} />
             </div>
           )}
         </div>

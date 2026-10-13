@@ -8,6 +8,8 @@ import type { Specialty } from '@/features/specialties/catalog';
 import { slotKey } from '@/features/templates/identity';
 import { eqi } from '@/lib/text';
 import type { DiagnosisPoint } from '../diagnosisPoints';
+import { setPointKind, writePointKinds } from '../pointKinds';
+import type { PointKind } from './pointKind';
 import { problemPlacement } from './problemColumn';
 
 /** The column slot of the chip that says these words, or '' (a key finding no chip says). */
@@ -69,6 +71,14 @@ export function renameProblemOnDraft(d: CaseRecord, from: string, to: string): b
   }
   d.findings = d.findings.map((f) => (eqi(f.text, from) ? { ...f, text: words } : f));
   return true;
+}
+
+/**
+ * The dentist's flip of a point between finding and problem, on the draft (one tap = one undo step). It always writes an explicit value, so the choice survives a better
+ * guess later and merges between two devices by key. The point stays where it is in the list: `listedPoints` does not look at the kind.
+ */
+export function setKindOnDraft(d: CaseRecord, key: string, kind: PointKind): void {
+  writePointKinds(d, setPointKind(d.pointKinds, key, kind === 'finding' ? 'f' : 'p'));
 }
 
 /** The red ("urgent") mark of a key problem, as the files print it. */

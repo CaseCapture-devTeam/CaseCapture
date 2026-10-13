@@ -1,5 +1,6 @@
 import { TEAM_CASE_ID_RE, TEAM_PHOTOS_MAX } from '@casecapture/shared';
-import type { CaseJourney, CaseRecord, CaseStatus, Finding, NotesConfig, Patient, PhotoKind, PlanRow, PointPhotos, Tag } from '@/domain/types';
+import type { CaseJourney, CaseRecord, CaseStatus, Finding, NotesConfig, Patient, PhotoKind, PlanRow, PointKinds, PointPhotos, Tag } from '@/domain/types';
+import { pointKeyOfChip } from '@/features/cases/pointPhotos';
 import { isEmptyJourney, parseJourney } from '@/features/cases/journey';
 import { DEFAULT_OUTPUT } from '@/features/cases/repo';
 import { sha256Hex } from '@/features/patientPage/sha256';
@@ -57,6 +58,12 @@ export interface BodyContent {
    * Older apps never write it and ignore it. See pointLinks.ts.
    */
   pointPhotos?: PointPhotos;
+  /**
+   * The words of the diagnosis points that are FINDINGS, not problems (a straight profile, a normal reading), as the lead's Diagnose list shows them: his flips and the app's guess,
+   * already decided on his device. Words only, like the other clinical words in the body; a colleague draws the same split from them. Only when there is one; older apps never write it
+   * and ignore it, and a copy without it shows every point as a problem (as those apps do).
+   */
+  findingWords?: string[];
   plan: PlanRow[];
   justify: Record<string, string>;
   notes: NotesConfig;
@@ -138,6 +145,27 @@ export interface BodyOptions {
   salt: string;
   /** The words of each diagnosis point of the lead's case (`lead/pointWords.ts`). Without it no photo link is shared. */
   pointWords?: PointWords;
+  /** The words of the lead's findings (`lead/pointWords.ts findingWordsOf`). Without it the copy says none are. */
+  findingWords?: readonly string[];
+}
+
+/** The most findings a copy names, and the most characters of one (cut like the other words of the body). */
+const FINDING_WORDS_MAX = 120;
+
+/** The finding words of a list: trimmed, once each (by `chipKey`), cut to size. */
+function cleanFindingWords(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const w of raw) {
+    if (out.length >= FINDING_WORDS_MAX) break;
+    if (typeof w !== 'string') continue;
+    const text = w.trim().slice(0, TEXT_MAX);
+    if (!text || seen.has(chipKey(text))) continue;
+    seen.add(chipKey(text));
+    out.push(text);
+  }
+  return out;
 }
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
@@ -249,6 +277,8 @@ export function toSharedBody(c: CaseRecord, sp: Specialty, photos: readonly Body
   for (const list of Object.values(content.problem)) for (const tag of list) if (tag.text.trim()) bodyWords.add(chipKey(tag.text));
   const pointPhotos = sharedPointPhotos(c.pointPhotos, opts.pointWords, idOf, bodyWords);
   if (pointPhotos) content.pointPhotos = pointPhotos;
+  const findingWords = cleanFindingWords(opts.findingWords);
+  if (findingWords.length) content.findingWords = findingWords;
   return {
     v: SHARED_BODY_VERSION,
     showPatient: opts.showPatient,
@@ -481,6 +511,7 @@ export function parseSharedBody(raw: unknown): SharedBody | null {
     }
     const heroRaw = typeof c.heroId === 'string' && ids.has(c.heroId) ? c.heroId : null;
     const pointPhotos = readPointPhotos(c.pointPhotos, ids);
+    const findingWords = cleanFindingWords(c.findingWords);
     const content: BodyContent = {
       specialty: specialtyId,
       status: STATUSES.includes(c.status as CaseStatus) ? (c.status as CaseStatus) : 'active',
@@ -492,6 +523,7 @@ export function parseSharedBody(raw: unknown): SharedBody | null {
       steps: readTagMap(c.steps),
       ...(journey ? { journey } : {}),
       ...(pointPhotos ? { pointPhotos } : {}),
+      ...(findingWords.length ? { findingWords } : {}),
       plan: readPlan(c.plan),
       justify,
       notes: { include: bool(notes.include), rows: Math.min(40, Math.max(1, Math.round(num(notes.rows, 12)))), date: bool(notes.date), wire: bool(notes.wire), next: bool(notes.next) },
@@ -517,6 +549,23 @@ export function parseSharedBody(raw: unknown): SharedBody | null {
 /* ------------------------------ as a case ------------------------------ */
 
 /**
+ * The lead's finding-or-problem result as the choices of a case (by words), so everything that reads a case (the member's own export) draws the same split: a chip or key finding
+ * the lead's copy names as a finding is one, every other is a problem. Undefined when the copy has no chip or finding at all.
+ */
+function sharedKinds(c: BodyContent): PointKinds | undefined {
+  const finding = new Set((c.findingWords ?? []).map(chipKey));
+  const k: PointKinds['k'] = {};
+  const words = [...c.findings.map((f) => f.text), ...Object.values(c.problem).flatMap((list) => list.map((t) => t.text))].filter((w) => w.trim());
+  for (const w of words) {
+    const key = pointKeyOfChip(w);
+    if (!(key in k)) k[key] = finding.has(chipKey(w)) ? 'f' : 'p';
+  }
+  // (a finding named only by its words, such as a tooth item the lead marked as a finding, is a choice too)
+  for (const w of c.findingWords ?? []) k[pointKeyOfChip(w)] = 'f';
+  return Object.keys(k).length ? { v: 1, k } : undefined;
+}
+
+/**
  * The shared copy as the `CaseRecord` the screens and the export read. It is NOT a case of this device: its id is `team:<teamCaseId>` and it is never saved.
  * The lead's output / slide settings are not in it (the member's own settings apply); the times are the body's own.
  */
@@ -534,6 +583,7 @@ export function caseFromBody(body: SharedBody, teamCaseId: string): CaseRecord {
     problem: structuredClone(c.problem),
     steps: structuredClone(c.steps),
     ...(c.journey ? { journey: structuredClone(c.journey) } : {}),
+    ...(sharedKinds(c) ? { pointKinds: sharedKinds(c)! } : {}),
     plan: c.plan.map((r) => ({ ...r, values: [...r.values] })),
     justify: { ...c.justify },
     notes: { ...c.notes },

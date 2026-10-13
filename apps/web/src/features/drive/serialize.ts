@@ -3,6 +3,7 @@ import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import type { LibraryData } from '@/storage/backup';
 import { parseChipLog } from '@/features/cases/chipLog';
 import { parseJourney } from '@/features/cases/journey';
+import { parsePointKinds } from '@/features/cases/pointKinds';
 import { parsePointPhotos } from '@/features/cases/pointPhotos';
 import { parsePatientPage, parsePatientPageCharge } from '@/features/patientPage/model';
 import { parseCaseTeam, parseCaseTeamCharge } from '@/features/team/model';
@@ -106,6 +107,12 @@ export function parseCaseBackup(raw: unknown): ParsedCase {
     const pointPhotos = parsePointPhotos(c.pointPhotos);
     if (pointPhotos && Object.keys(pointPhotos.points).length) c.pointPhotos = pointPhotos;
     else delete c.pointPhotos;
+  }
+  // The dentist's finding-or-problem choices are optional too and read the same way.
+  if ('pointKinds' in c) {
+    const pointKinds = parsePointKinds(c.pointKinds);
+    if (pointKinds && Object.keys(pointKinds.k).length) c.pointKinds = pointKinds;
+    else delete c.pointKinds;
   }
   // The patient's page (id and key) is optional too: a damaged one is dropped (never half-read, so it cannot become a link to another page).
   if ('patientPage' in c) {

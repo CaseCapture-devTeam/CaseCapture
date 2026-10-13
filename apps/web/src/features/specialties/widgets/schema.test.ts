@@ -439,3 +439,67 @@ describe('repeat: lists of groups', () => {
     expect(s[0].from).toEqual(['width']);
   });
 });
+
+describe('suggestions from a NORMAL reading are marked neutral (a finding, not a problem)', () => {
+  const NORMAL_SKELETAL = { target: 'problem' as const, hint: 'Skeletal', text: 'Class I skeletal' };
+  const ABNORMAL_SKELETAL = { target: 'problem' as const, hint: 'Skeletal', text: 'Class II skeletal' };
+  const SCHEMA: WidgetSchema = {
+    id: 'neutralToy',
+    version: 1,
+    title: both('Toy', 'ت'),
+    slideTitle: both('Toy', 'ت'),
+    sections: [
+      {
+        id: 's',
+        title: both('S', 'س'),
+        fields: [
+          {
+            kind: 'number',
+            key: 'anb',
+            label: both('ANB', 'ANB'),
+            min: -10,
+            max: 20,
+            norm: { low: 0, high: 4 },
+            bands: [
+              { at: 'high', label: both('High', 'ع'), suggest: [ABNORMAL_SKELETAL] },
+              { at: 'normal', label: both('Normal', 'ط'), suggest: [NORMAL_SKELETAL] },
+            ],
+          },
+          {
+            kind: 'select',
+            key: 'molar',
+            label: both('Molar', 'ض'),
+            options: [
+              { value: 'I', label: both('Class I', 'I'), tone: 'normal', suggest: [NORMAL_SKELETAL] },
+              { value: 'II', label: both('Class II', 'II'), tone: 'flag', suggest: [ABNORMAL_SKELETAL] },
+              { value: 'x', label: both('Other', 'آخر'), suggest: [{ target: 'findings' as const, text: 'Other finding' }] },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+
+  it('a normal band and a normal option mark their suggestion neutral', () => {
+    expect(suggestions(SCHEMA, { anb: 2 })).toMatchObject([{ id: 'problem|skeletal|class i skeletal', neutral: true }]);
+    expect(suggestions(SCHEMA, { molar: 'I' })).toMatchObject([{ id: 'problem|skeletal|class i skeletal', neutral: true }]);
+  });
+
+  it('an abnormal reading, and an option with no tone, are not neutral', () => {
+    expect(suggestions(SCHEMA, { anb: 6 })[0]!.neutral).toBeUndefined();
+    expect(suggestions(SCHEMA, { molar: 'II' })[0]!.neutral).toBeUndefined();
+    expect(suggestions(SCHEMA, { molar: 'x' })[0]!.neutral).toBeUndefined();
+  });
+
+  it('when a normal and an abnormal reading offer the same suggestion, the problem wins (and the id does not change)', () => {
+    const both2 = suggestions({ ...SCHEMA, sections: [{ ...SCHEMA.sections![0]!, fields: [...SCHEMA.sections![0]!.fields.slice(0, 1), { kind: 'select' as const, key: 'sag', label: both('Sag', 'س'), options: [{ value: 'a', label: both('A', 'أ'), suggest: [NORMAL_SKELETAL] }] }] }] }, { anb: 2, sag: 'a' });
+    expect(both2).toHaveLength(1);
+    expect(both2[0]).toMatchObject({ id: 'problem|skeletal|class i skeletal', from: ['anb', 'sag'] });
+    expect(both2[0]!.neutral).toBeUndefined();
+  });
+
+  it('a band with tone flag is not neutral even when it fits "at normal"', () => {
+    const odd: WidgetSchema = { ...SCHEMA, sections: [{ id: 's', title: both('S', 'س'), fields: [{ kind: 'number', key: 'v', label: both('V', 'ف'), min: -10, max: 20, norm: { low: 0, high: 4 }, bands: [{ at: 'normal', tone: 'flag', label: both('Odd', 'غ'), suggest: [NORMAL_SKELETAL] }] }] }] };
+    expect(suggestions(odd, { v: 2 })[0]!.neutral).toBeUndefined();
+  });
+});

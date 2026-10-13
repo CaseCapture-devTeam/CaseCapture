@@ -163,7 +163,7 @@ describe('the numbers of the chain', () => {
   const nums = (c: CaseRecord) => chainNumbers(c, sp, BUILTIN_TREE);
 
   it('is all zero for an empty case', () => {
-    expect(nums(caseOf('prostho', {}))).toEqual({ found: 0, planned: 0, toPlan: 0, stepsDone: 0, stepsTotal: 0 });
+    expect(nums(caseOf('prostho', {}))).toEqual({ found: 0, problems: 0, planned: 0, toPlan: 0, stepsDone: 0, stepsTotal: 0 });
   });
 
   it('found = the distinct problem chips plus the key findings that are not in the problem list', () => {
@@ -185,5 +185,65 @@ describe('the numbers of the chain', () => {
     c.steps = { '0': [{ text: 'Root canal', hl: false }, { text: 'Crown', hl: false }] };
     c.journey = { v: 1, marks: { 'p:0|root canal': { s: 'done' } } } as never;
     expect(nums(c)).toMatchObject({ planned: 1, toPlan: 1, stepsDone: 1, stepsTotal: 2 });
+  });
+});
+
+describe('only problems wait for a treatment (the dentist\'s flip, the app\'s guess)', () => {
+  const teeth = chartOf({ '16': ['caries.deep'], '26': ['caries.deep'], '36': ['missing'] });
+
+  it('every row says which point it is and whether it is a problem; with no flip all tooth rows are problems', () => {
+    const c = caseOf('prostho', { teeth });
+    expect(cover(c).rows.map((r) => [r.key, r.kind])).toEqual([
+      ['i:teeth|missing', 'problem'],
+      ['i:teeth|caries.deep', 'problem'],
+    ]);
+  });
+
+  it('a tooth item flipped to a finding has no status, no plan question and is in no count; the others are untouched', () => {
+    const c = caseOf('prostho', { teeth, teethPlan: planOf({ '36': ['implant'] }) }, { pointKinds: { v: 1, k: { 'i:teeth|caries.deep': 'f' } } });
+    const got = cover(c);
+    const row = got.rows.find((r) => r.key === 'i:teeth|caries.deep')!;
+    expect(row).toMatchObject({ kind: 'finding', teeth: ['16', '26'], treatments: [], steps: 0 });
+    expect(row.status).toBeUndefined();
+    expect(row.suggested).toBeUndefined();
+    expect([got.planned, got.toPlan]).toEqual([1, 0]);
+    expect(got.rows.find((r) => r.key === 'i:teeth|missing')).toMatchObject({ kind: 'problem', status: 'planned' });
+  });
+
+  it('flipping it back to a problem makes it wait for a treatment again', () => {
+    const c = caseOf('prostho', { teeth }, { pointKinds: { v: 1, k: { 'i:teeth|caries.deep': 'p' } } });
+    expect(cover(c).toPlan).toBe(2);
+  });
+
+  it('a typed chip in the column\'s neutral list is a finding row; one the dentist flipped is a problem row (and the other way round)', () => {
+    const c = caseOf('ortho', {});
+    c.problem = { '3': [{ text: 'Straight profile', hl: false }, { text: 'Convex profile', hl: false }] };
+    expect(cover(c).rows.map((r) => [r.text, r.kind])).toEqual([['Straight profile', 'finding'], ['Convex profile', 'problem']]);
+    c.pointKinds = { v: 1, k: { 'c:straight profile': 'p', 'c:convex profile': 'f' } };
+    expect(cover(c).rows.map((r) => [r.text, r.kind])).toEqual([['Straight profile', 'problem'], ['Convex profile', 'finding']]);
+  });
+
+  it('a chip a clinical tool wrote is the point of that tool\'s item: a normal reading is a finding row with the tool\'s key', () => {
+    const c = caseOf('ortho', { ceph: { formatVersion: 1, sna: 82, snb: 80 } });
+    c.problem = { '1': [{ text: 'Class I skeletal', hl: false }] };
+    expect(cover(c).rows.map((r) => [r.key, r.kind])).toEqual([['i:ceph|problem|skeletal|class i skeletal', 'finding']]);
+  });
+});
+
+describe('chain numbers: found stays every point, problems are the ones that wait', () => {
+  it('problems = points that are problems; found - problems = findings', () => {
+    const c = caseOf('ortho', {});
+    c.problem = { '2': [{ text: 'Spacing', hl: false }], '3': [{ text: 'Straight profile', hl: false }, { text: 'Convex profile', hl: false }] };
+    c.findings = [{ text: 'Cracked cusp', flag: true }];
+    const n = (x: CaseRecord) => chainNumbers(x, getSpecialty(x.specialty), BUILTIN_TREE);
+    expect(n(c)).toMatchObject({ found: 4, problems: 3 });
+    expect(n({ ...c, pointKinds: { v: 1, k: { 'c:spacing': 'f', 'c:cracked cusp': 'f' } } })).toMatchObject({ found: 4, problems: 1 });
+  });
+
+  it('found is the same count the Diagnose list shows (listed points)', () => {
+    const c = caseOf('prostho', { teeth: chartOf({ '16': ['caries.deep'], '36': ['missing'] }) });
+    c.problem = { '0': [{ text: 'Missing: 36', hl: false }] };
+    c.findings = [{ text: 'Cracked cusp', flag: true }];
+    expect(chainNumbers(c, getSpecialty('prostho'), BUILTIN_TREE).found).toBe(foundCount(c, getSpecialty('prostho')));
   });
 });

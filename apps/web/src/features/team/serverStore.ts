@@ -38,7 +38,7 @@ import { importTeamKey, ledCaseOf, saveTeamKey, teamKeyText } from './keys';
 import { importedPhotoId } from './lead/apply';
 import { currentCase, mutateCaseQuietly } from './lead/commit';
 import { defaultDeps, syncCase } from './lead/engine';
-import { pointWordsOf } from './lead/pointWords';
+import { findingWordsOf, pointWordsOf } from './lead/pointWords';
 import { planPhotos, realImageTools, type ImageTools } from './lead/publish';
 import { setOptions as leadSetOptions, share as leadShare, stop as leadStop, type ShareDeps } from './lead/share';
 import { enqueue, flushOutbox, pendingFor } from './outbox';
@@ -335,6 +335,7 @@ export class ServerTeamStore implements TeamStore {
       specialty: spec,
       photos,
       ...(body.content.pointPhotos ? { pointPhotos: body.content.pointPhotos } : {}),
+      ...(body.content.findingWords ? { findingWords: body.content.findingWords } : {}),
       members: [roster.lead],
       journals,
       allowExport: pulled.dto.allowExport,
@@ -376,6 +377,7 @@ export class ServerTeamStore implements TeamStore {
     const pseudo = [...new Set(named)].map((id) => ({ id, size: 1, addedBy: null, createdAt: 0 }));
     // The lead's own screen shows the photo links too; a failure to work them out only leaves them off THIS screen (a publish never goes out without them, see pointWords.ts).
     const pointWords = await pointWordsOf(led, sp).catch(() => undefined);
+    const findingWords = await findingWordsOf(led, sp).catch(() => undefined);
     const plan = planPhotos(led, sp, photos, last, pseudo, keyText, pointWords);
     const inputs: BodyPhotoInput[] = [];
     for (const p of plan.order) {
@@ -383,7 +385,7 @@ export class ServerTeamStore implements TeamStore {
       if (!kept) continue;
       inputs.push(kept.thumb ? kept : { ...kept, thumb: await this.thumbOf(`${p.id}:${p.thumb.size}`, p.thumb) });
     }
-    return toSharedBody(led, sp, inputs, { showPatient: team.showPatient, foldedSeq: team.appliedSeq, caseUpdatedAt: led.updatedAt, salt: team.key, ...(pointWords ? { pointWords } : {}) });
+    return toSharedBody(led, sp, inputs, { showPatient: team.showPatient, foldedSeq: team.appliedSeq, caseUpdatedAt: led.updatedAt, salt: team.key, ...(pointWords ? { pointWords } : {}), ...(findingWords ? { findingWords } : {}) });
   }
 
   private async thumbOf(memo: string, blob: Blob): Promise<string> {

@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, ChevronDown, Flag, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, Circle, CircleDot, Flag, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
 import { getSpecialty, useEditor } from '@/app/stores';
 import { caseValues, useLearning, useSuggestions } from '@/features/learning/engine';
 import { slotKey } from '@/features/templates/identity';
@@ -8,7 +8,7 @@ import { eqi, splitChipText } from '@/lib/text';
 import { Menu, toast, type MenuItem } from '@/ui/overlays';
 import { cx, inputCls } from '@/ui/primitives';
 import type { DiagnosisPoint } from '../diagnosisPoints';
-import { addProblemOnDraft, hasProblem, listedPoints, renameProblemOnDraft, setUrgentOnDraft, slotOfText } from '../cycle/problemList';
+import { addProblemOnDraft, hasProblem, listedPoints, renameProblemOnDraft, setKindOnDraft, setUrgentOnDraft, slotOfText } from '../cycle/problemList';
 import { contextOf, removeProblemOnDraft } from '../cycle/sync';
 import { writtenFromRecords } from '../cycle/written';
 import type { BadgeWords } from '../cycle/problemWords';
@@ -26,8 +26,9 @@ const SUGGESTIONS_SHOWN = 6;
 const badgeClass = 'inline-flex shrink-0 items-center rounded-md bg-surface-2 px-2 py-0.5 text-[13px] font-semibold tabular-nums text-ink-2';
 
 /**
- * The Diagnose chapter's ONE list: every problem of the case once, in the order recorded. A row is the teeth badge ("Full mouth", "11, 21"), the plain name, the camera (with the
- * number of its photos), the star (a key finding: what the files print on the cover) and a "…" menu. Under the list: one box to add a problem, the specialty's usual findings as
+ * The Diagnose chapter's ONE list of the diagnosis: every point of the case once, in the order recorded. A row is the dot (filled = a problem that waits for a treatment, hollow =
+ * a finding, a normal or neutral state: one tap flips it, the row stays where it is), the teeth badge ("Full mouth", "11, 21"), the plain name, the camera (with the
+ * number of its photos), the star (a key point: what the files print on the cover) and a "…" menu. Under the list: one box to add a problem, the specialty's usual findings as
  * suggestions, and, folded away, the grouping by area that the files use. Nothing here changes what is stored: a problem is a chip in a column of `case.problem`, a starred one is
  * also in `case.findings` (see cycle/problemList.ts).
  */
@@ -90,11 +91,16 @@ function Row({ point: p, badge, say, typed, slot, onAdd }: { point: DiagnosisPoi
       stop();
     }
   };
+  const nameId = useId();
+  const isProblem = p.kind === 'problem';
+  /** One tap, one undo step; the app's guess never decides again for this point. */
+  const flip = () => useEditor.getState().update((d) => setKindOnDraft(d, p.key, isProblem ? 'finding' : 'problem'));
   const remove = () => {
     useEditor.getState().update((d) => removeProblemOnDraft(d, p.text, contextOf(d)));
     toast(t('cycle.list.removed', { text: name }), { action: { label: t('common.undo'), run: () => useEditor.getState().undo() } });
   };
   const items: MenuItem[] = [
+    { label: isProblem ? t('cycle.list.markFinding') : t('cycle.list.markProblem'), icon: isProblem ? <Circle aria-hidden /> : <CircleDot aria-hidden />, onSelect: flip },
     ...(typed ? [{ label: t('cycle.list.rename'), icon: <Pencil aria-hidden />, onSelect: () => setEditing(shown) }] : []),
     ...(key
       ? [
@@ -105,24 +111,25 @@ function Row({ point: p, badge, say, typed, slot, onAdd }: { point: DiagnosisPoi
           },
         ]
       : []),
-    { label: t('cycle.list.remove'), icon: <Trash2 aria-hidden />, onSelect: remove, danger: true, separatorBefore: typed || key },
+    { label: t('cycle.list.remove'), icon: <Trash2 aria-hidden />, onSelect: remove, danger: true, separatorBefore: true },
   ];
 
   return (
-    <li data-problem-point={p.key} data-key={key ? 'true' : 'false'} className={cx('rounded-xl border', key ? 'border-accent/40 bg-accent-soft/30' : 'border-line bg-surface')}>
-      <div className="flex items-center gap-1 ps-3">
-        {badge && (
-          <span data-problem-teeth dir={badge.group ? undefined : 'ltr'} title={badge.full} className={cx(badgeClass, 'me-1')}>
-            {badge.full === badge.text ? (
-              badge.text
-            ) : (
-              <>
-                <span aria-hidden>{badge.text}</span>
-                <span className="sr-only">{badge.full}</span>
-              </>
-            )}
-          </span>
-        )}
+    <li data-problem-point={p.key} data-kind={p.kind} data-key={key ? 'true' : 'false'} className={cx('rounded-xl border', key ? 'border-accent/40 bg-accent-soft/30' : 'border-line bg-surface')}>
+      <div className="flex items-center">
+        <button
+          type="button"
+          data-kind-toggle
+          aria-pressed={isProblem}
+          aria-label={isProblem ? t('cycle.list.kindProblem') : t('cycle.list.kindFinding')}
+          aria-describedby={nameId}
+          title={isProblem ? t('cycle.list.kindProblem') : t('cycle.list.kindFinding')}
+          onClick={flip}
+          className="grid size-11 shrink-0 place-items-center rounded-full outline-none hover:bg-black/10 focus-visible:ring-[3px] focus-visible:ring-accent/50"
+        >
+          {/* a filled dot is a problem, a hollow ring is a finding: the shape says it, not only the colour */}
+          <span aria-hidden className={cx('block size-[18px] rounded-full border-2 transition-colors duration-150 motion-reduce:transition-none', isProblem ? 'border-accent bg-accent' : 'border-ink-3 bg-transparent')} />
+        </button>
         {editing !== null ? (
           <div className="min-w-0 flex-1 py-1">
             <input
@@ -141,9 +148,23 @@ function Row({ point: p, badge, say, typed, slot, onAdd }: { point: DiagnosisPoi
             {clash && <p role="alert" className="mt-1 text-[12.5px] text-danger">{t('cycle.list.exists')}</p>}
           </div>
         ) : (
-          <span data-problem-name className="min-w-0 flex-1 break-words py-2 text-[14px] font-semibold text-ink">
-            <bdi>{name}</bdi>
-            {urgent && <span className="sr-only"> {t('cycle.list.urgentOn')}</span>}
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 py-2">
+            {badge && (
+              <span data-problem-teeth dir={badge.group ? undefined : 'ltr'} title={badge.full} className={badgeClass}>
+                {badge.full === badge.text ? (
+                  badge.text
+                ) : (
+                  <>
+                    <span aria-hidden>{badge.text}</span>
+                    <span className="sr-only">{badge.full}</span>
+                  </>
+                )}
+              </span>
+            )}
+            <span id={nameId} data-problem-name className={cx('min-w-0 break-words text-[14px]', isProblem ? 'font-semibold text-ink' : 'font-normal text-ink-2')}>
+              <bdi>{name}</bdi>
+              {urgent && <span className="sr-only"> {t('cycle.list.urgentOn')}</span>}
+            </span>
           </span>
         )}
         <PointCameraButton point={p} onOpen={onAdd} className="ms-auto" />

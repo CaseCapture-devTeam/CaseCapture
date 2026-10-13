@@ -141,6 +141,8 @@ export async function duplicateCase(id: string, asTemplate = false): Promise<str
   delete copy.teamCharge;
   // A template has no photos, so the links of the diagnosis points have nothing to point at; a plain duplicate re-links its own copies below.
   if (asTemplate) delete copy.pointPhotos;
+  // ...and a template starts with no choices of finding or problem: they belong to the patient it was made from.
+  if (asTemplate) delete copy.pointKinds;
   if (asTemplate) {
     copy.patient = { name: '', age: '', dob: '', gender: '', cc: '', fileNo: '' };
     copy.heroId = null;

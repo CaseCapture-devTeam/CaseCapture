@@ -17,7 +17,9 @@ import type { CoverageRow } from '../cycle/coverage';
 import { keepRowSteady, planTeeth } from '../cycle/askPlan';
 import { firstOpenProblem } from '../cycle/nextProblem';
 import { foldOfHash, isFoldOpen, requestPlanSection, usePlanFold, type FoldName } from '../cycle/planFold';
+import { FindingsFold } from '../cycle/FindingsFold';
 import { ProblemRows } from '../cycle/ProblemRows';
+import { setKindOnDraft } from '../cycle/problemList';
 import { useEditorWords } from './useEditorWords';
 import { usePlanWords } from './usePlanWords';
 import { useCycleView } from '../cycle/useCycleView';
@@ -124,9 +126,15 @@ function ProblemsAndTreatment({ chart }: { chart: boolean }) {
   useEffect(() => () => dropOwnEditorAsk(), []);
   if (!view) return null;
   const { rows, planned, toPlan } = view.coverage;
-  const linked = rows.filter((r) => r.status);
-  const other = rows.filter((r) => !r.status);
+  // only PROBLEMS wait for a treatment; the findings are folded away below, quietly
+  const linked = rows.filter((r) => r.kind === 'problem' && r.status);
+  const other = rows.filter((r) => r.kind === 'problem' && !r.status);
+  const findings = rows.filter((r) => r.kind === 'finding');
   const total = planned + toPlan;
+  const makeProblem = (row: CoverageRow) => {
+    useEditor.getState().update((d) => setKindOnDraft(d, row.key, 'problem'));
+    toast(t('cycle.findings.nowProblem', { text: sayDerived(row.text) }), { action: { label: t('common.undo'), run: () => useEditor.getState().undo() } });
+  };
 
   return (
     <Card as="section" aria-labelledby={titleId} data-problems-treatment className="flex min-w-0 flex-col gap-3 p-4 sm:p-5">
@@ -197,6 +205,7 @@ function ProblemsAndTreatment({ chart }: { chart: boolean }) {
               </ul>
             </div>
           )}
+          <FindingsFold rows={findings} say={sayDerived} onMakeProblem={makeProblem} />
           {total > 0 && (
             <div data-coverage className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line pt-3">
               <span className="text-[13.5px] font-semibold text-ink-2 tnum">{t('cycle.coverage', { done: planned, total })}</span>

@@ -215,6 +215,8 @@ export async function caseHtmlData(ctx: DeckContext, opts: HtmlOptions = {}) {
     final: { label: fCat?.label ?? W.finalResult, photos: finalRaw.map((g) => ({ ...g, ...at(g.src) })) },
     problemTitle: c.slides.titles.problem || presetAr(ctx.sp.titles.problem, lang),
     problem: brief || hidden.has('problem') ? [] : ctx.problemCols.filter((x) => x.items.length),
+    // the findings that are not problems: a quiet block after the problem list (only when there are some)
+    ...(!brief && !hidden.has('problem') && ctx.noted?.length ? { noted: ctx.noted.map((x) => x.text), notedTitle: ctx.L.findingsNoted } : {}),
     planTitle: c.slides.titles.plan || presetAr(ctx.sp.titles.plan, lang),
     // the plan summary is one of the highlights, even under the patient-friendly look
     plan: (patient && !highlights) || hidden.has('plan') ? [] : plan,

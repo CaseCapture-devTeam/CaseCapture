@@ -51,6 +51,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
           'Mandibular retrognathia',
           'Mandibular prognathism',
         ],
+        neutral: ['Class I skeletal'],
       },
       {
         label: 'Dental',
@@ -80,6 +81,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
           'Lip trap',
           'Deep mentolabial fold',
         ],
+        neutral: ['Straight profile', 'Competent lips'],
       },
     ],
     steps: [
@@ -236,6 +238,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       {
         label: 'Skeletal',
         presets: ['Class I', 'Mild Class II', 'Mild Class III', 'Normal vertical'],
+        neutral: ['Class I', 'Normal vertical'],
       },
       {
         label: 'Esthetic',
@@ -324,6 +327,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
           'Chronic apical abscess',
           'Condensing osteitis',
         ],
+        neutral: ['Normal apical tissues'],
       },
       {
         label: 'Clinical / Radiographic',
@@ -588,6 +592,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
           'Adequate inter-arch space',
           'Reduced inter-arch space',
         ],
+        neutral: ['Adequate inter-arch space'],
       },
       {
         label: 'Findings',
@@ -952,10 +957,12 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
           'Adequate keratinized tissue',
           'Thin biotype',
         ],
+        neutral: ['Adequate bone volume', 'Adequate keratinized tissue'],
       },
       {
         label: 'Findings',
         presets: ['Adjacent tooth angulation', 'Reduced inter-arch space', 'Parafunction', 'Good oral hygiene', 'Active periodontitis'],
+        neutral: ['Good oral hygiene'],
       },
       { label: '', presets: [] },
     ],
@@ -1068,6 +1075,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       {
         label: 'Medical considerations',
         presets: ['Fit & well', 'Anticoagulant therapy', 'Diabetes', 'Bisphosphonates', 'Immunocompromised', 'Cardiac history'],
+        neutral: ['Fit & well'],
       },
       { label: '', presets: [] },
     ],
@@ -1154,6 +1162,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       {
         label: 'Behaviour',
         presets: ['Cooperative', 'Anxious', 'Pre-cooperative', 'Uncooperative', 'Special needs'],
+        neutral: ['Cooperative'],
       },
       {
         label: 'Dental findings',
@@ -1171,6 +1180,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       {
         label: 'Caries risk',
         presets: ['Low risk', 'Moderate risk', 'High risk', 'Frequent sugar intake', 'Poor plaque control', 'Nighttime bottle'],
+        neutral: ['Low risk'],
       },
       { label: '', presets: [] },
     ],
@@ -1284,6 +1294,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
           'Gingival recession',
           'Adequate keratinized tissue',
         ],
+        neutral: ['Adequate keratinized tissue'],
       },
       { label: '', presets: [] },
     ],
@@ -1390,6 +1401,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       {
         label: 'Caries risk',
         presets: ['Low risk', 'Moderate risk', 'High risk', 'Xerostomia', 'Frequent snacking', 'Poor hygiene'],
+        neutral: ['Low risk'],
       },
       { label: '', presets: [] },
     ],
@@ -1737,6 +1749,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       {
         label: 'Notes',
         presets: ['Medically fit', 'Anxious patient', 'High caries risk', 'Good oral hygiene'],
+        neutral: ['Medically fit', 'Good oral hygiene'],
       },
       { label: '', presets: [] },
     ],

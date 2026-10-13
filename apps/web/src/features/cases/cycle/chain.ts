@@ -9,12 +9,16 @@ import type { Lang } from '@/features/specialties/widgets/schema';
 import { slotKey } from '@/features/templates/identity';
 import { eqi } from '@/lib/text';
 import { deriveJourney, type JourneyView } from '../journey';
+import { diagnosisPoints } from '../diagnosisPoints';
 import { deriveDiagnosis, diagnosisLang, type DiagnosisItem } from './autoDiagnosis';
 import { coverageOf, type Coverage } from './coverage';
+import type { KindOf } from './pointKind';
 
 export interface ChainNumbers {
-  /** Distinct problems in the problem list, plus the key findings that are not in it. */
+  /** Distinct points in the diagnosis: the problem chips, plus the key findings that are not in them (findings and problems alike). */
   found: number;
+  /** How many of them are PROBLEMS (the rest are findings): what waits for a treatment. */
+  problems: number;
   /** Problems tied to teeth that are fully planned, and the ones that still need a plan. */
   planned: number;
   toPlan: number;
@@ -28,6 +32,8 @@ export interface ChainOptions {
   items?: readonly DiagnosisItem[];
   view?: JourneyView;
   coverage?: Coverage;
+  /** How a point's kind is decided; default: the case's own flips, else the app's guess. */
+  kindOf?: KindOf;
 }
 
 /** How many distinct things were found: the problem chips the specialty shows (the same words once), and the key findings no problem chip already says. */
@@ -44,6 +50,8 @@ export function foundCount(c: Pick<CaseRecord, 'problem' | 'findings'>, sp: Pick
 export function chainNumbers(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, opts: ChainOptions = {}): ChainNumbers {
   const view = opts.view ?? deriveJourney(c, sp);
   const items = opts.items ?? deriveDiagnosis(c, sp, tree, diagnosisLang(c));
-  const coverage = opts.coverage ?? coverageOf(c, sp, tree, opts.lang ?? diagnosisLang(c), { items, view });
-  return { found: foundCount(c, sp), planned: coverage.planned, toPlan: coverage.toPlan, stepsDone: view.stepsDone, stepsTotal: view.stepsTotal };
+  const coverage = opts.coverage ?? coverageOf(c, sp, tree, opts.lang ?? diagnosisLang(c), { items, view, ...(opts.kindOf ? { kindOf: opts.kindOf } : {}) });
+  // the points the case says (a chip or a key finding), once each, as the Diagnose list shows them
+  const said = diagnosisPoints(c, sp, tree, opts.lang ?? diagnosisLang(c), { items, ...(opts.kindOf ? { kindOf: opts.kindOf } : {}) }).filter((p) => p.column !== undefined || p.isKey);
+  return { found: foundCount(c, sp), problems: said.filter((p) => p.kind === 'problem').length, planned: coverage.planned, toPlan: coverage.toPlan, stepsDone: view.stepsDone, stepsTotal: view.stepsTotal };
 }

@@ -175,6 +175,16 @@ export interface PointPhotos {
 }
 
 /**
+ * The dentist's own decision that a diagnosis point is a FINDING ('f': a normal or neutral state that waits for no treatment) or a PROBLEM ('p'), keyed by the same
+ * point keys as `PointPhotos`. Only a flip the dentist made is stored (a flip writes its value and never deletes it); the app's own guess is never stored. An older
+ * app version ignores the field and keeps it. Everything reads it through `parsePointKinds` (features/cases/pointKinds.ts).
+ */
+export interface PointKinds {
+  v: 1;
+  k: Record<string, 'f' | 'p'>;
+}
+
+/**
  * The patient's living page for a case ("Your treatment journey"). It lives INSIDE the case on purpose: the case exists only on the dentist's
  * devices and in their own backup, so any of their devices can update the same link, and nothing new reaches our server. The `key` opens the
  * encrypted page and is the only copy of it: whoever holds the case holds the link. A copy of the case (duplicate, template) never carries it.
@@ -291,6 +301,8 @@ export interface CaseRecord {
   journey?: CaseJourney;
   /** The photos of the diagnosis points (key findings and problem list). Missing = no photo on any point. */
   pointPhotos?: PointPhotos;
+  /** The points the dentist flipped between finding and problem. Missing = every point is as the app guesses. */
+  pointKinds?: PointKinds;
   /** When chips appeared and were removed on this device's editor (see `ChipLog`). Device-to-device only: never in a shared copy, an export or anything sent to our server. */
   chipLog?: ChipLog;
   plan: PlanRow[];

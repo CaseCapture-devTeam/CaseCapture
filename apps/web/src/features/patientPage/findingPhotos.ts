@@ -1,6 +1,7 @@
 import { wordingKey, type ToothOptionTree } from '@casecapture/shared';
 import type { CaseRecord } from '@/domain/types';
 import { diagnosisPoints, soleTooth, type DiagnosisPoint } from '@/features/cases/diagnosisPoints';
+import type { PointKind } from '@/features/cases/cycle/pointKind';
 import { hasPointPhotos } from '@/features/cases/pointPhotos';
 import type { Specialty } from '@/features/specialties/catalog';
 import { toothName, type Dentition } from '@/features/specialties/widgets/teeth/numbering';
@@ -106,6 +107,8 @@ export interface LinePhotos {
   key: string;
   /** The words of the point (the chip's text), to word a line that the problem list does not print. */
   text: string;
+  /** Whether the point is a problem or a finding (a finding is listed under "Also noted", never worded as a problem). A point on two lines of one key: the problem wins. */
+  kind: PointKind;
   photos: PageLinePhoto[];
 }
 
@@ -118,8 +121,9 @@ export function photosByLine(refs: readonly FindingRef[], sheets: ReadonlyMap<Fi
   const out = new Map<string, LinePhotos>();
   for (const r of refs) {
     const key = `f:${chipOf(r.point.text)}`;
-    const entry = out.get(key) ?? { key, text: r.point.text, photos: [] };
+    const entry = out.get(key) ?? { key, text: r.point.text, kind: r.point.kind, photos: [] };
     out.set(key, entry);
+    if (r.point.kind === 'problem') entry.kind = 'problem';
     if (entry.photos.some((p) => p.id === r.id)) continue;
     const named = r.tooth && !(r.point.teeth.length === 1 && r.point.teeth[0] === r.tooth) ? toothName(r.tooth, lang) : '';
     const sheet = sheets.get(r);

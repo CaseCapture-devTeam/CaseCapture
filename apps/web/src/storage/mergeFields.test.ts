@@ -250,6 +250,15 @@ describe('photos linked to steps and points, and the teeth of a step', () => {
     expect(j?.teeth).toBeUndefined();
   });
 
+  it('pointKinds: the other copy\'s flips first, the winner\'s on top; none on either side leaves none', () => {
+    const winner = make({ updatedAt: 2000, pointKinds: { v: 1, k: { 'c:straight profile': 'p', 'i:teeth|missing': 'f' } } });
+    const loser = make({ updatedAt: 1500, pointKinds: { v: 1, k: { 'c:straight profile': 'f', 'c:spacing': 'f' } } });
+    expect(mergeCaseFields(winner, loser).pointKinds).toEqual({ v: 1, k: { 'c:straight profile': 'p', 'c:spacing': 'f', 'i:teeth|missing': 'f' } });
+    expect(mergeCaseFields(make({ updatedAt: 2000 }), loser).pointKinds).toEqual(loser.pointKinds);
+    expect(mergeCaseFields(winner, make({ updatedAt: 1500 })).pointKinds).toEqual(winner.pointKinds);
+    expect('pointKinds' in mergeCaseFields(make({ updatedAt: 2000 }), make({ updatedAt: 1500 }))).toBe(false);
+  });
+
   it('pointPhotos: union by point, the winner\'s list when both have the point', () => {
     const winner = make({ updatedAt: 2000, pointPhotos: { v: 1, points: { 'c:caries': [{ id: 'w1' }] } } });
     const loser = make({ updatedAt: 1500, pointPhotos: { v: 1, points: { 'c:caries': [{ id: 'l1' }], 'i:teeth|caries.deep': [{ id: 'l2', t: '16' }] } } });
@@ -638,10 +647,14 @@ function randomCase(r: () => number, updatedAt: number): CaseRecord {
   }
   const added = r() < 0.5 ? [{ id: `x:${r() < 0.5 ? 'one' : 'two'}`, specialty: 'ortho', title: 'T', steps: chips(...pick(0.3)) }] : undefined;
   const journey: CaseJourney = { v: 1, ...(Object.keys(marks).length ? { marks } : {}), ...(Object.keys(cleared).length ? { cleared } : {}), ...(added ? { added } : {}), ...(r() < 0.5 && texts(steps['0']).includes('s1') ? { photos: { 'p:0|s1': [{ id: `ph${Math.floor(r() * 4)}`, r: 'b' as const }] } } : {}) };
+  // The dentist's flips of a point between finding and problem (drawn last, so the draws above are what they always were).
+  const kinds: Record<string, 'f' | 'p'> = {};
+  for (const key of ['c:crowding', 'c:straight profile', 'i:teeth|caries.deep', 'i:ceph|x']) if (r() < 0.5) kinds[key] = r() < 0.5 ? 'f' : 'p';
   return make({
     updatedAt,
     steps,
     journey,
+    ...(Object.keys(kinds).length ? { pointKinds: { v: 1 as const, k: kinds } } : {}),
     exportedAt: r() < 0.5 ? Math.floor(r() * 1000) + 1 : null,
     findings: pick(0.3).map((text) => ({ text: `f-${text}`, flag: false })),
     patientPage: r() < 0.5 ? PAGE(r() < 0.5 ? 'AAAAAAAAAAAAAAAA' : 'BBBBBBBBBBBBBBBB', r() < 0.5 ? 10 : 20) : undefined,
@@ -663,6 +676,7 @@ function actions(c: CaseRecord) {
     exportedAt: c.exportedAt,
     patientPage: c.patientPage?.id ?? null,
     teamCharge: c.teamCharge?.chargedAt ?? null,
+    kindKeys: Object.keys(c.pointKinds?.k ?? {}).sort(),
   };
 }
 
@@ -686,7 +700,21 @@ describe('property: merge(a, b) and merge(b, a) agree on the actions', () => {
       expect(x.exportedAt, `exportedAt, pair ${i}`).toEqual(y.exportedAt);
       expect(x.patientPage, `link, pair ${i}`).toEqual(y.patientPage);
       expect(x.teamCharge, `team charge, pair ${i}`).toEqual(y.teamCharge);
+      expect(x.kindKeys, `flipped points, pair ${i}`).toEqual(y.kindKeys);
       expect(ab.updatedAt).toBe(ba.updatedAt);
+    }
+  });
+
+  it('a flip is never lost: every point either copy flipped is in the result, with the winner\'s choice when both flipped it', () => {
+    const r = rng(99);
+    for (let i = 0; i < 300; i++) {
+      const a = randomCase(r, 2000);
+      const b = randomCase(r, 1500);
+      const m = mergeCaseFields(a, b);
+      for (const key of new Set([...Object.keys(a.pointKinds?.k ?? {}), ...Object.keys(b.pointKinds?.k ?? {})])) {
+        expect(m.pointKinds?.k[key], `${key}, pair ${i}`).toBe(a.pointKinds?.k[key] ?? b.pointKinds?.k[key]);
+      }
+      if (!a.pointKinds && !b.pointKinds) expect(m.pointKinds).toBeUndefined();
     }
   });
 

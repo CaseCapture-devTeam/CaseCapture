@@ -275,3 +275,48 @@ describe('photos: categories and the shot checklist', () => {
     expect(button(/^Add shot$/)!.disabled).toBe(true);
   });
 });
+
+describe('"a finding, not a problem" (the marks of a problem column)', () => {
+  const marks = () => [...host!.querySelectorAll<HTMLButtonElement>('[data-neutral-chip]')].filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent);
+  const markOf = (text: string) => [...host!.querySelectorAll<HTMLButtonElement>('[data-neutral-chip]')].find((b) => b.textContent === text)!;
+
+  it('shows the built-in marks of the specialty as set, one 44 px toggle per chip, and writes nothing until the dentist changes one', async () => {
+    await open('problem');
+    expect(marks()).toEqual(['Class I skeletal', 'Straight profile', 'Competent lips']);
+    expect([...host!.querySelectorAll('[data-neutral-chip]')].every((b) => b.className.includes('min-h-11'))).toBe(true);
+    expect(draft().problem[3]!.neutral).toEqual(['Straight profile', 'Competent lips']);
+  });
+
+  it('a tap marks or unmarks a chip, the draft keeps an explicit list, and a chip taken away loses its mark', async () => {
+    await open('problem');
+    await click(markOf('Straight profile'));
+    expect(draft().problem[3]!.neutral).toEqual(['Competent lips']);
+    expect(marks()).toEqual(['Class I skeletal', 'Competent lips']);
+    await click(markOf('Convex profile'));
+    expect(draft().problem[3]!.neutral).toEqual(['Competent lips', 'Convex profile']);
+    await click(markOf('Convex profile'));
+    await click(markOf('Competent lips'));
+    expect(draft().problem[3]!.neutral).toEqual([]); // the dentist's own choice: no chip of this column is a finding
+    const soft = host!.querySelector('li[data-path="specialties.items.ortho.problem.3"]')!;
+    await click(button(/Remove Competent lips/, soft));
+    expect(draft().problem[3]!.presets).not.toContain('Competent lips');
+    expect(draft().problem[3]!.neutral).toEqual([]);
+  });
+
+  it('removing a marked chip takes its mark with it, and a column that never had marks gets no list', async () => {
+    await open('problem');
+    const soft = host!.querySelector('li[data-path="specialties.items.ortho.problem.3"]')!;
+    await click(button(/Remove Straight profile/, soft));
+    expect(draft().problem[3]!.neutral).toEqual(['Competent lips']);
+    const first = host!.querySelector('li[data-path="specialties.items.ortho.problem.0"]')!;
+    await addChip('Thumb sucking', first);
+    expect('neutral' in draft().problem[0]!).toBe(false);
+  });
+
+  it('is named in Arabic in an Arabic app', async () => {
+    await i18n.changeLanguage('ar');
+    await open('problem');
+    expect(host!.textContent).toContain('ملاحظة وليست مشكلة');
+    expect(markOf('Straight profile').getAttribute('aria-label')).toBe('Straight profile: ملاحظة. اضغط لتصبح مشكلة');
+  });
+});
