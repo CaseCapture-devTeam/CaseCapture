@@ -232,7 +232,7 @@ describe('captionPageOf', () => {
   it('a photo on a step or in a diagnosis counts', () => {
     const onStep = { ...base, stages: [{ id: 's', title: line, owner: null, state: 'todo', steps: [{ ...line, status: 'next', photos: [{ id: 'p' }] }] }] } as unknown as PageContent;
     expect(captionPageOf(onStep, { fresh: true }).photos).toBe(true);
-    const onFinding = { ...base, foundPhotos: [{ id: 'f' }] } as unknown as PageContent;
+    const onFinding = { ...base, found: [{ key: 'f:a', text: 'A', source: 'plain', auto: 'A', photos: [{ id: 'f', role: 'other' }] }] } as unknown as PageContent;
     expect(captionPageOf(onFinding, { fresh: true }).photos).toBe(true);
   });
 

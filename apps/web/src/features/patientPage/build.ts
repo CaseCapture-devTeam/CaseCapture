@@ -33,6 +33,11 @@ export interface PageChoices {
   showTeam?: boolean;
   /** The people of the shared case, read from this device's roster (not a choice: it is never saved). Missing / null = no team to show. */
   roster?: readonly CreditMember[] | null;
+  /**
+   * Picture B of the owner's choice, never saved and never set by the dialog: `true` = the group of photos at the top of "What we found" holds EVERY ticked photo, so a photo linked to a problem is
+   * there AND under its problem. Left out (the shipped page, picture A) = the top group holds only the photos linked to no problem and on no step.
+   */
+  everyPhotoAtTop?: boolean;
 }
 
 /** The choices a saved page stands for (its own switches and wording); the roster is not one of them. A page made before the language switch existed brings its old `say` into the language it was written in. */
@@ -136,7 +141,7 @@ export async function buildPatientPage(c: CaseRecord, sp: Specialty, opts: Patie
   const brand = opts.brand ?? pageBrand();
   const wording = opts.wording !== undefined ? opts.wording : await loadPageWording(c);
   const origin = opts.origin ?? publicOrigin();
-  const choices: PageChoices = { photoIds: opts.photoIds, showName: opts.showName, say: opts.say, ...(opts.teeth === false ? { teeth: false as const } : {}), ...(opts.showSpecialists ? { showSpecialists: true } : {}), ...(opts.showTeam ? { showTeam: true } : {}), ...(opts.roster ? { roster: opts.roster } : {}) };
+  const choices: PageChoices = { photoIds: opts.photoIds, showName: opts.showName, say: opts.say, ...(opts.teeth === false ? { teeth: false as const } : {}), ...(opts.showSpecialists ? { showSpecialists: true } : {}), ...(opts.showTeam ? { showTeam: true } : {}), ...(opts.roster ? { roster: opts.roster } : {}), ...(opts.everyPhotoAtTop ? { everyPhotoAtTop: true } : {}) };
   // The pages of the same case must give the same fingerprint wherever they are built, so it comes from the content that was ASKED for.
   const asked = contentFor(c, sp, wording, choices, meta(opts.photos), brand, opts.today);
   const hash = hashOfContent(asked);
@@ -171,22 +176,28 @@ export async function buildPatientPage(c: CaseRecord, sp: Specialty, opts: Patie
 
   const size = (html: string) => new TextEncoder().encode(html).length + ENCRYPTION_OVERHEAD;
   const render = (content: BilingualContent, images: Record<string, string>) => renderPatientPage(content, images, { origin });
-  // Drop order when even the smallest pictures do not fit. Every ticked photo is in the general group, and one that is also under a step or a finding is only another `<use>` of the
-  // same picture, so each picture has ONE entry here and leaves every place at once. First the photos that are linked to nothing (last ticked first), then the ones linked to a
-  // finding only, then a photo taken during a step, then the "after" and the "before" of the general group, and the before / after pairs of the steps last.
+  // Drop order when even the smallest pictures do not fit. A picture that is in several places (under its problem, under a step, in a sheet, in the top group of picture B) is only another `<use>`
+  // of the same bytes, so each picture has ONE entry here and leaves every place at once. First the photos that are linked to nothing (last ticked first), then the ones linked to a
+  // finding only, then a photo taken during a step, then the "after" and the "before" of the case, and the before / after pairs of the steps last.
   const stepRole = new Map<string, 'before' | 'after' | 'other'>();
   for (const s of base.en.stages) for (const x of s.steps) for (const p of x.photos ?? []) stepRole.set(p.id, p.role);
+  const pairRole = new Map<string, 'before' | 'after' | 'other'>();
+  for (const p of [...base.en.photos, ...base.en.found.flatMap((l) => l.photos ?? [])]) if (p.role !== 'other') pairRole.set(p.id, p.role);
   const findingIds = new Set(findingPhotoIds(base.en));
-  const rank = (p: { id: string; role: 'before' | 'after' | 'other' }): number => {
-    const onStep = stepRole.get(p.id);
+  const rank = (id: string): number => {
+    const onStep = stepRole.get(id);
     if (onStep === 'before') return 5;
     if (onStep === 'after') return 4;
     if (onStep === 'other') return 1;
-    if (p.role === 'before') return 3;
-    if (p.role === 'after') return 2;
-    return findingIds.has(p.id) ? 1 : 0;
+    const role = pairRole.get(id);
+    if (role === 'before') return 3;
+    if (role === 'after') return 2;
+    return findingIds.has(id) ? 1 : 0;
   };
-  const dropOrder = base.en.photos.map((p, i) => ({ p, i })).sort((a, b) => rank(a.p) - rank(b.p) || b.i - a.i);
+  // The dentist's order of the photos: the one ticked last is dropped first among equals.
+  const ticked = new Map<string, number>();
+  opts.photoIds.forEach((id, i) => ticked.has(id) || ticked.set(id, i));
+  const dropOrder = pagePhotoIds(base.en).map((id) => ({ id, i: ticked.get(id) ?? 0 })).sort((a, b) => rank(a.id) - rank(b.id) || b.i - a.i);
 
   let ids = pagePhotoIds(base.en);
   for (let level = 0; level < LEVELS.length; level++) {
@@ -196,8 +207,8 @@ export async function buildPatientPage(c: CaseRecord, sp: Specialty, opts: Patie
   }
   const last = LEVELS.length - 1;
   let dropped = 0;
-  for (const { p } of dropOrder) {
-    ids = ids.filter((id) => id !== p.id);
+  for (const { id: dropId } of dropOrder) {
+    ids = ids.filter((id) => id !== dropId);
     dropped++;
     const keep = new Set(ids);
     const content = mapContents(base, (x) => withPhotos(x, keep));

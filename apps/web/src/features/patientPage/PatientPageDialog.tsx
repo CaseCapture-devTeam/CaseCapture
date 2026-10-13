@@ -228,20 +228,19 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
   }, []);
 
   const offered = useMemo(() => selectablePhotos(c, photos), [c, photos]);
-  // Where else the patient sees each photo (besides the general group, which holds every ticked photo): the step it is on, the problem it is linked to. The words under each tile.
+  // Where the patient sees each photo besides the general group at the top (which holds the photos linked to nothing): under the step it is on, under the problem it is linked to. The words under each tile;
+  // a photo linked to nothing has none.
   const [numbering] = useNumberingPreference();
   const system = storedSystem(c.widgets?.teeth) ?? numbering;
   const labels = useMemo(() => {
     const links = photoLinks(c, sp, new Set(offered.map((p) => p.id)), (n) => t('journey.untitled', { n }));
     const out = new Map<string, string>();
     for (const [id, list] of links) {
-      const words = list.map((l) =>
-        l.kind === 'step'
-          ? t('patientPage.photos.step', { step: l.step, role: t(`patientPage.photos.${l.role}`) })
-          : // the problem's words, then the one tooth THIS photo was taken for (when the problem covers several teeth)
-            [l.text, l.tooth ? toothText(l.tooth, system) : ''].filter(Boolean).join(' · '),
-      );
-      out.set(id, [...new Set(words)].join(' · '));
+      const steps = list.flatMap((l) => (l.kind === 'step' ? [t('patientPage.photos.step', { step: l.step, role: t(`patientPage.photos.${l.role}`) })] : []));
+      // the problem's words, then the one tooth THIS photo was taken for (when the problem covers several teeth)
+      const problems = list.flatMap((l) => (l.kind === 'finding' ? [[l.text, l.tooth ? toothText(l.tooth, system) : ''].filter(Boolean).join(' · ')] : []));
+      const words = [...new Set(steps), ...(problems.length ? [t('patientPage.photos.with', { what: [...new Set(problems)].join(' · ') })] : [])];
+      out.set(id, words.join(' · '));
     }
     return out;
   }, [c, sp, offered, system, t]);

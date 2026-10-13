@@ -5,8 +5,8 @@ import { treeFor } from '@/features/specialties/widgets/teeth/options.store';
 import type { Specialty } from '@/features/specialties/catalog';
 
 /**
- * WHERE ELSE a photo shows on the patient's page, besides the general group (which holds every ticked photo): under the problem it was linked to in Diagnose, and under the step it was
- * put on in Track. Read from those links, so what the dialog says is what the dentist did with the camera buttons. Pure; the words are made by the caller (they need the language and the
+ * WHERE a photo shows on the patient's page besides the general group at the top (which holds only the photos linked to nothing): under the problem it was linked to in Diagnose, and under
+ * the step it was put on in Track. Read from those links, so what the dialog says is what the dentist did with the camera buttons. Pure; the words are made by the caller (they need the language and the
  * tooth numbering of the app).
  */
 
