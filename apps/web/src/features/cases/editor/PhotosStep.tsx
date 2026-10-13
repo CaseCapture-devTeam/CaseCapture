@@ -1,14 +1,15 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Camera, Check, ChevronDown, Columns2, ImagePlus, Sparkles, Upload } from 'lucide-react';
+import { Camera, Check, Columns2, ImagePlus, Sparkles, Upload } from 'lucide-react';
 import { useEditor, getSpecialty } from '@/app/stores';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
 import { addPhotos, recategorize, reorderPhotos } from '@/features/photos/service';
 import { moveToCategory, reorderWithinCategory } from '@/features/photos/reorder';
 import type { PhotoRecord } from '@/domain/types';
-import { Button, Card, EmptyState, SectionTitle, Segmented, cx } from '@/ui/primitives';
+import { Button, EmptyState, SectionTitle, Segmented, cx } from '@/ui/primitives';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import { useLightbox } from '@/ui/Lightbox';
+import { SectionFold } from '@/ui/fold';
 import { objectUrl, useMediaQuery } from '@/lib/hooks';
 import { GuideButton } from '@/features/guide/GuideButton';
 import { CoverStrip } from './CoverStripCard';
@@ -87,6 +88,14 @@ function PhotosStepBody({ zones }: { zones: DropZones }) {
   const [dragOver, setDragOver] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [checklistOpen, setChecklistOpen] = useState(false);
+  const wide = useMediaQuery('(min-width: 1280px)');
+  // The n-th shot of a category is done once that category holds at least n photos.
+  const shotDone = (i: number): boolean => {
+    const shot = sp.shots[i]!;
+    const nth = sp.shots.slice(0, i).filter((x) => x.cat === shot.cat).length;
+    return photos.filter((p) => p.category === shot.cat).length > nth;
+  };
+  const shotsDone = sp.shots.filter((_, i) => shotDone(i)).length;
   const [flashId, setFlashId] = useState<string | null>(null);
   /** What a screen reader hears after a photo was dropped on another category. */
   const [moveNote, setMoveNote] = useState('');
@@ -357,42 +366,28 @@ function PhotosStepBody({ zones }: { zones: DropZones }) {
           )}
         </div>
 
-        {/* Guided shot checklist */}
+        {/* Guided shot checklist: folded on a phone, always open from the xl width. The shots are a plain list with ticks (their order is only the usual order of taking them), so it is one section, not numbered steps. */}
         <div className="order-1 xl:order-2">
-          <Card className="p-4 sm:p-5">
-            <button
-              type="button"
-              onClick={() => setChecklistOpen((o) => !o)}
-              className="flex w-full items-center justify-between gap-2 xl:pointer-events-none"
-            >
-              <span className="flex items-center gap-2 text-[14px] font-bold text-ink">
-                <Sparkles className="size-4 text-accent-text" />
-                {t('photos.shotList')}
-              </span>
-              <ChevronDown className={cx('size-4 text-ink-3 transition-transform duration-150 xl:hidden', checklistOpen && 'rotate-180')} />
-            </button>
-            <p className="mt-1 text-[12.5px] leading-snug text-ink-3">{t('photos.shotListHint')}</p>
-            <ul className={cx('mt-3 flex-col gap-1.5', checklistOpen ? 'flex' : 'hidden xl:flex')}>
-              {sp.shots.map((shot, i) => {
-                // The n-th shot of a category is done once that category holds at least n photos.
-                const nth = sp.shots.slice(0, i).filter((x) => x.cat === shot.cat).length;
-                const done = photos.filter((p) => p.category === shot.cat).length > nth;
-                return (
-                  <li key={`${shot.cat}-${i}`} className="flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-[13px]">
-                    <span
-                      className={cx(
-                        'grid size-5 shrink-0 place-items-center rounded-full',
-                        done ? 'bg-accent text-on-accent' : 'bg-surface-2 text-ink-3',
-                      )}
-                    >
-                      {done && <Check className="size-3.5" />}
-                    </span>
-                    <span className={cx(done ? 'text-ink-3 line-through' : 'text-ink')}>{shot.label}</span>
-                  </li>
-                );
-              })}
+          <SectionFold
+            level={3}
+            icon={<Sparkles className="size-4 shrink-0 text-accent-text" aria-hidden />}
+            title={t('photos.shotList')}
+            count={t('fold.count', { done: shotsDone, total: sp.shots.length })}
+            summary={t('photos.shotListHint')}
+            open={checklistOpen}
+            onOpenChange={setChecklistOpen}
+            locked={wide}
+            data={{ root: { 'data-shot-list': '' } }}
+          >
+            <ul className="flex flex-col gap-1.5">
+              {sp.shots.map((shot, i) => (
+                <li key={`${shot.cat}-${i}`} data-shot-done={shotDone(i) ? 'true' : 'false'} className="flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-[13px]">
+                  <span className={cx('grid size-5 shrink-0 place-items-center rounded-full', shotDone(i) ? 'bg-accent text-on-accent' : 'bg-surface-2 text-ink-3')}>{shotDone(i) && <Check className="size-3.5" aria-hidden />}</span>
+                  <span className={cx(shotDone(i) ? 'text-ink-3 line-through' : 'text-ink')}>{shot.label}</span>
+                </li>
+              ))}
             </ul>
-          </Card>
+          </SectionFold>
         </div>
       </div>
 

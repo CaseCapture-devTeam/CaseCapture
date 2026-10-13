@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, Gift, Plus, RefreshCw, Sparkles, Ticket, Wrench, Undo2, type LucideIcon } from 'lucide-react';
+import { Gift, Plus, RefreshCw, Sparkles, Ticket, Wrench, Undo2, type LucideIcon } from 'lucide-react';
 import { creditsOf, type LedgerKind, type WalletLedgerEntryDto, type WalletPageEntryDto } from '@casecapture/shared';
-import { Button, Card, cx } from '@/ui/primitives';
+import { Button, cx } from '@/ui/primitives';
+import { FoldToggle, SectionFold } from '@/ui/fold';
 import { useBilling } from '@/features/billing/store';
 import { WALLET_RECENT, formatDateTime, formatMoneyExact, historyRows, ledgerKindKey, type HistoryRow } from '@/features/billing/logic';
 import { useCreditPrice } from '@/features/billing/useCreditPrice';
@@ -81,22 +82,17 @@ export function HistorySection({ id = 'wallet' }: { id?: string }) {
   const shown = all ? ledger : ledger.slice(0, WALLET_RECENT);
 
   return (
-    <Card id={id} className="scroll-mt-20 overflow-hidden">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={`${id}-panel`}
-        onClick={() => setOpen((v) => !v)}
-        className="flex min-h-14 w-full items-center justify-between gap-3 px-5 py-3 text-start sm:px-6"
-      >
-        <span className="text-[16px] font-bold text-ink">{t('tracks.history')}</span>
-        <span className="flex items-center gap-2 text-[13px] font-medium text-ink-3">
-          {open ? t('tracks.historyHide') : t('tracks.historyShow')}
-          <ChevronDown className={cx('size-4 transition-transform duration-150 motion-reduce:transition-none', open && 'rotate-180')} aria-hidden />
-        </span>
-      </button>
-      {open && (
-        <div id={`${id}-panel`} className="border-t border-line px-5 pb-2 pt-2 sm:px-6">
+    <SectionFold
+      level={3}
+      open={open}
+      onOpenChange={setOpen}
+      bodyId={`${id}-panel`}
+      title={t('tracks.history')}
+      toggleWord={{ open: t('tracks.historyHide'), closed: t('tracks.historyShow') }}
+      className="scroll-mt-20"
+      id={id}
+    >
+      <div>
           {state.status === 'error' && !wallet ? (
             <div role="alert" className="py-4">
               <p className="text-[13.5px] text-ink-3">{t('wallet.historyUnavailable')}</p>
@@ -112,18 +108,17 @@ export function HistorySection({ id = 'wallet' }: { id?: string }) {
             <p className="py-5 text-[14px] text-ink-3">{t('wallet.empty')}</p>
           ) : (
             <>
-              <ul className="divide-y divide-line">
+              <ul id={`${id}-list`} className="divide-y divide-line">
                 {shown.map((r) => (r.kind === 'page' ? <PageRow key={r.id} at={r.at} source={r.source} what={r.what} lang={lang} /> : <Row key={r.id} entry={r.entry} lang={lang} price={price} />))}
               </ul>
               {ledger.length > WALLET_RECENT && (
-                <Button variant="ghost" className="my-1 w-full" aria-expanded={all} onClick={() => setAll((v) => !v)}>
-                  {all ? t('wallet.showLess') : t('wallet.seeAll')}
-                </Button>
+                <div className="flex justify-center py-1">
+                  <FoldToggle open={all} controls={`${id}-list`} word={all ? t('wallet.showLess') : t('wallet.seeAll')} onClick={() => setAll((v) => !v)} />
+                </div>
               )}
             </>
           )}
         </div>
-      )}
-    </Card>
+    </SectionFold>
   );
 }

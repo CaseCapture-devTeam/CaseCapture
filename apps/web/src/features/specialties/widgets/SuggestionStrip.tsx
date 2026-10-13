@@ -18,6 +18,7 @@ import { toast } from '@/ui/overlays';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import type { Suggested } from './schema';
 import { applySuggestion, placementOf, removeSuggestion, type Placement } from './suggest';
+import { FoldToggle } from '@/ui/fold';
 
 export interface SuggestionStripProps {
   suggested: Suggested[];
@@ -91,13 +92,11 @@ export function SuggestionStrip({ suggested: offered, dismissed: dismissedList, 
           {t('widgets.suggested.title')}
         </h4>
         {hiddenCount > 0 && (
-          <button type="button" className="min-h-6 text-[12.5px] font-semibold text-accent-text underline-offset-2 hover:underline pointer-coarse:min-h-11" onClick={() => setShowDismissed((v) => !v)}>
-            {showDismissed ? t('widgets.suggested.hideDismissed') : t('widgets.suggested.showDismissed', { count: hiddenCount })}
-          </button>
+          <FoldToggle open={showDismissed} controls={`${titleId}-list`} onClick={() => setShowDismissed((v) => !v)} word={showDismissed ? t('widgets.suggested.hideDismissed') : t('widgets.suggested.showDismissed', { count: hiddenCount })} className="border-transparent bg-transparent text-accent-text hover:bg-transparent hover:underline" />
         )}
       </div>
       <p className="mt-0.5 text-[12.5px] text-ink-3">{t('widgets.suggested.hint')}</p>
-      <ul className="mt-3 flex flex-wrap gap-2">
+      <ul id={`${titleId}-list`} className="mt-3 flex flex-wrap gap-2">
         {shown.map((x) => {
           const isDismissed = dismissed.has(x.s.id);
           return (

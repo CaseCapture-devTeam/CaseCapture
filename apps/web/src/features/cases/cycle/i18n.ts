@@ -51,7 +51,7 @@ const en = {
     groupingNone: 'Nothing grouped yet',
   },
 
-  chooseTitle: 'Choose a treatment for each problem',
+  chooseTitle: 'Choose treatments',
   planPartsLabel: 'The parts of the plan, in order',
   problemsTitle: 'Problems and their treatment',
   problemsHint: 'Each problem on a tooth, and the treatment planned for it.',
@@ -212,6 +212,9 @@ const en = {
   },
   fold: {
     stepsNone: 'No steps yet',
+    stepsSoFar_one: '{{count}} step so far',
+    stepsSoFar_other: '{{count}} steps so far',
+    writtenSoFar: 'Written so far',
     stepsIn: '{{steps}} in {{stages}}',
     nSteps_one: '{{count}} step',
     nSteps_other: '{{count}} steps',
@@ -281,7 +284,7 @@ const ar = {
     groupingNone: 'لا شيء مجمّع بعد',
   },
 
-  chooseTitle: 'اختر علاجاً لكل مشكلة',
+  chooseTitle: 'اختر العلاجات',
   planPartsLabel: 'أجزاء الخطة بالترتيب',
   problemsTitle: 'المشكلات وعلاجها',
   problemsHint: 'كل مشكلة في سنّ، والعلاج المخطَّط لها.',
@@ -489,6 +492,13 @@ const ar = {
   },
   fold: {
     stepsNone: 'لا توجد خطوات بعد',
+    stepsSoFar_zero: 'لا خطوات حتى الآن',
+    stepsSoFar_one: 'خطوة واحدة حتى الآن',
+    stepsSoFar_two: 'خطوتان حتى الآن',
+    stepsSoFar_few: '{{count}} خطوات حتى الآن',
+    stepsSoFar_many: '{{count}} خطوة حتى الآن',
+    stepsSoFar_other: '{{count}} خطوة حتى الآن',
+    writtenSoFar: 'كُتب حتى الآن',
     stepsIn: '{{steps}} في {{stages}}',
     nSteps_zero: 'لا خطوات',
     nSteps_one: 'خطوة واحدة',

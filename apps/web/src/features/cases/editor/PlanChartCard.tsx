@@ -1,13 +1,13 @@
 import { Suspense, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronUp, Grid2x2Check } from 'lucide-react';
+import { Grid2x2Check } from 'lucide-react';
 import { useEditor, useSpecialties } from '@/app/stores';
 import { ensureTools, toolsLoaded } from '@/features/specialties/widgets/registry';
 import { widgetEditor } from '@/features/specialties/widgets/editors';
 import { toolIdsForStep } from '@/features/specialties/widgets/effective';
 import { usePlanChartAsk } from '@/features/specialties/widgets/teeth/planChartAsk';
 import { hasPlanData } from '@/features/specialties/widgets/teeth/planModel';
-import { Button, Card } from '@/ui/primitives';
+import { SectionFold } from '@/ui/fold';
 
 export const PLAN_CHART_ID = 'teethPlan';
 
@@ -22,7 +22,6 @@ export function showsPlanChart(sp: Parameters<typeof toolIdsForStep>[0], widgets
 
 /** The planning chart as a card under the title of the Treatment plan step: one line with a button while empty, the chart once opened or filled. */
 export function PlanChartCard({ level = 3 }: { level?: 3 | 4 } = {}) {
-  const Title = `h${level}` as 'h3';
   const { t } = useTranslation();
   const c = useEditor((s) => s.c)!;
   useSpecialties((s) => s.custom); // a template that changes while the case is open
@@ -52,31 +51,19 @@ export function PlanChartCard({ level = 3 }: { level?: 3 | 4 } = {}) {
 
   const Editor = visible ? widgetEditor(PLAN_CHART_ID) : undefined;
 
-  if (!visible) {
-    return (
-      <Card data-plan-chart="collapsed" className="flex flex-wrap items-center gap-x-4 gap-y-2 p-3 sm:px-5">
-        <Grid2x2Check className="size-5 shrink-0 text-accent-text" aria-hidden />
-        <div className="min-w-0 flex-1 basis-56">
-          <Title className="text-[14.5px] font-bold text-ink">{t('toothPlan.title')}</Title>
-          <p className="text-[12.5px] text-ink-3">{t('toothPlan.collapsedHint')}</p>
-        </div>
-        <Button variant="secondary" size="sm" className="min-h-11" onClick={() => setOpen(true)}>
-          {t('toothPlan.openChart')}
-        </Button>
-      </Card>
-    );
-  }
-
+  // One fold: a header that opens and hides the chart (with the words of what a tap does), and the chart under it. Once the case holds a plan the chart stays: the header is then a plain title.
   return (
-    <Card data-plan-chart="open" className="p-4 sm:p-5">
-      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-        <Title className="min-w-0 text-[14.5px] font-bold text-ink">{t('toothPlan.title')}</Title>
-        {!filled && (
-          <Button variant="ghost" size="sm" icon={<ChevronUp className="size-4" />} className="min-h-11" onClick={() => setOpen(false)}>
-            {t('toothPlan.hideChart')}
-          </Button>
-        )}
-      </div>
+    <SectionFold
+      level={level}
+      open={visible}
+      locked={filled}
+      onOpenChange={setOpen}
+      icon={<Grid2x2Check className="size-5 shrink-0 text-accent-text" aria-hidden />}
+      title={t('toothPlan.title')}
+      summary={visible ? undefined : t('toothPlan.collapsedHint')}
+      toggleWord={{ closed: t('toothPlan.openChart'), open: t('toothPlan.hideChart') }}
+      data={{ root: { 'data-plan-chart': visible ? 'open' : 'collapsed' } }}
+    >
       {Editor ? (
         <Suspense fallback={<ChartLoading />}>
           <Editor
@@ -92,7 +79,7 @@ export function PlanChartCard({ level = 3 }: { level?: 3 | 4 } = {}) {
       ) : (
         <ChartLoading />
       )}
-    </Card>
+    </SectionFold>
   );
 }
 

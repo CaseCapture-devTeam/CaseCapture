@@ -60,6 +60,9 @@ export const toolResult = (sp: Specialty, c: Pick<CaseRecord, 'patient' | 'widge
  * hidden when the row closes, never taken out of the page (so what was typed, and an open picker, survive), and a tool's code and form are fetched only when its row is first opened. A tool the
  * template dropped but the case still holds data in keeps its notice.
  */
+/** The name without its explanation in brackets, for a button that must fit on one line: "Case complexity (based on the ABO Discrepancy Index)" becomes "Case complexity". */
+export const shortName = (name: string): string => name.replace(/\s*[(（][^)）]*[)）]\s*$/, '').trim() || name;
+
 export function RecordsPanel() {
   const { t, c, sp, ids, removed, form, name, lang, editing, toggleEditing } = useClinicalTools();
   const all = [...ids, ...removed];
@@ -99,7 +102,7 @@ export function RecordsPanel() {
             const title = name(id) || id;
             if (isChart(id)) {
               const state: ToolState = toolHasData(sp, id, c.widgets?.[id]) ? 'done' : 'empty';
-              // The tooth chart is the page's own picture: step 1, always open (no row to tap). In this narrow column it lays out the way it does on a phone (see `.chart-stacked`).
+              // The tooth chart is the page's own picture: step 1, open from the start like every other step it can be closed, and its form stays in the page. In this narrow column it lays out the way it does on a phone (see `.chart-stacked`).
               return (
                 <StepFold
                   key={id}
@@ -107,7 +110,9 @@ export function RecordsPanel() {
                   title={title}
                   state={stateOf(state)}
                   stateAttr={state}
-                  alwaysOpen
+                  defaultOpen
+                  keepMounted="always"
+                  short={shortName(title)}
                   level={4}
                   srStatus={t('cycle.recordsStep', { n: i + 1, total, state: t(`cycle.recordsState.${state}`) })}
                   data={{ li: { 'data-record': id }, heading: { 'data-record-head': '' } }}
@@ -129,11 +134,12 @@ export function RecordsPanel() {
                 state={stateOf(summary.state)}
                 stateAttr={summary.state}
                 level={4}
+                short={shortName(title)}
                 srStatus={t('cycle.recordsStep', { n: i + 1, total, state: t(`cycle.recordsState.${summary.state}`) })}
                 data={{ li: { 'data-record': id }, row: { 'data-record-row': id }, heading: { 'data-record-head': '' }, summary: { 'data-record-result': '' } }}
               >
-                {isRemoved && <RemovedNotice open={editing.has(id)} onToggle={() => toggleEditing(id)} />}
-                {(!isRemoved || editing.has(id)) && form(id)}
+                {isRemoved && <RemovedNotice open={editing.has(id)} onToggle={() => toggleEditing(id)} controls={`removed-form-${id}`} />}
+                {(!isRemoved || editing.has(id)) && (isRemoved ? <div id={`removed-form-${id}`}>{form(id)}</div> : form(id))}
               </StepFold>
             );
           })}

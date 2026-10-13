@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n, { applyDir } from '@/i18n';
 import { useEditor } from '@/app/stores';
@@ -51,6 +51,11 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
+/** Shows the address, so a test can see where a button led. */
+function Where() {
+  return <span data-where>{useLocation().pathname}</span>;
+}
+
 async function mount(node: React.ReactNode, entry = `/cases/${current().id}/plan`) {
   host = document.createElement('div');
   document.body.appendChild(host);
@@ -93,6 +98,7 @@ const choose = (teeth: Record<string, string[]>) =>
     commitPlanChart(planAnswering(teeth) as never, { lang: 'en', system: 'FDI', specialtyId: current().specialty, tree: BUILTIN_TREE, dentition: 'permanent', auto: { lang: 'en' } }),
   );
 const rowSteps = (needle: string) => $$('[data-row-step]', rowOf(needle));
+const stepOf = (name: string) => $(`[data-fold="${name}"]`)!;
 const toggle = (name: string) => $<HTMLButtonElement>(`[data-fold-toggle="${name}"]`)!;
 const summary = (name: string) => $(`[data-fold="${name}"] [data-fold-summary]`)!.textContent;
 const menuItems = () => $$('[role="menuitem"]');
@@ -178,7 +184,6 @@ describe('"N problems still need a treatment · Plan the next one"', () => {
 });
 
 describe('the Plan page: one numbered sequence', () => {
-  const stepOf = (name: string) => $(`[data-fold="${name}"]`)!;
   it('numbers the four parts, opens the first one that is not done, and keeps a live summary line on each', async () => {
     startWith({ '16': ['caries.deep'] });
     await mount(<PlanChapter />);
@@ -205,6 +210,45 @@ describe('the Plan page: one numbered sequence', () => {
     expect(stepOf('summary').getAttribute('data-state')).toBe('done');
     expect(stepOf('why').getAttribute('data-state')).toBe('done');
     expect(clean($('[data-fold-progress]')!.textContent)).toContain('3 of 3 done');
+  });
+
+  it('the steps and the summary only count as done once every problem has a treatment: until then they are "so far" with a dashed ring, never a tick', async () => {
+    startWith({ '16': ['caries.deep'], '36': ['missing'] });
+    await mount(<PlanChapter />);
+    await choose({ '16': ['crown'] });
+    for (const name of ['steps', 'summary']) {
+      expect(stepOf(name).getAttribute('data-state')).toBe('partly');
+      expect(stepOf(name).querySelector('[data-step-mark] svg')).toBeNull();
+    }
+    expect(stepOf('steps').querySelector('[data-step-word]')!.textContent).toBe('1 step so far');
+    expect(stepOf('summary').querySelector('[data-step-word]')!.textContent).toBe('Written so far');
+    expect(clean($('[data-fold-progress]')!.textContent)).toContain('0 of 3 done');
+    await choose({ '16': ['crown'], '36': ['implant'] });
+    expect(stepOf('steps').getAttribute('data-state')).toBe('done');
+    expect(stepOf('summary').getAttribute('data-state')).toBe('done');
+    expect(stepOf('choose').getAttribute('data-state')).toBe('done');
+    expect(clean($('[data-fold-progress]')!.textContent)).toContain('3 of 3 done');
+  });
+
+  it('the first step is called "Choose treatments" and nothing in a header shares a line with a long title', async () => {
+    startWith({ '16': ['caries.deep'] });
+    await mount(<PlanChapter />);
+    expect(clean(toggle('choose').querySelector('.block')!.textContent)).toBe('Choose treatments');
+  });
+
+  it('after the last step, "Next: Track" leads to the Track chapter', async () => {
+    startWith({ '16': ['caries.deep'] });
+    await mount(
+      <>
+        <PlanChapter />
+        <Where />
+      </>,
+    );
+    await click(toggle('why'));
+    const next = $<HTMLButtonElement>('[data-fold="why"] [data-step-next]')!;
+    expect(clean(next.textContent)).toBe('Next: Track');
+    await click(next);
+    expect($('[data-where]')!.textContent).toBe(`/cases/${current().id}/track`);
   });
 
   it('a part opens on a tap and takes its content in only then', async () => {

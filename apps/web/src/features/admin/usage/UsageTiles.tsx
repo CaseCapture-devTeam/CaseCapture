@@ -7,6 +7,7 @@ import { ChangeBadge } from '../ui/ChangeBadge';
 import { COST_PART_IDS, STORAGE_KINDS, partPrices, storageGb, type UsageCosts } from './usageCost';
 import { formatBytes, formatShare, formatUsd, formatUsdPrice } from './usageFormat';
 import { formatNumber } from '../format';
+import { InfoToggle } from '@/ui/fold';
 
 /** One of the four numbers at the top. A cost that rose is coloured as a warning (`inverse` on the badge). */
 function Tile({ id, icon, label, value, sub, badge, info }: { id: string; icon: ReactNode; label: string; value: ReactNode; sub?: ReactNode; badge?: ReactNode; info?: { label: string; body: ReactNode } }) {
@@ -20,16 +21,7 @@ function Tile({ id, icon, label, value, sub, badge, info }: { id: string; icon: 
         </span>
         {info && (
           // 44 px to tap, pulled into the corner so the tile stays compact
-          <button
-            type="button"
-            aria-label={info.label}
-            aria-expanded={open}
-            aria-controls={panelId}
-            onClick={() => setOpen((v) => !v)}
-            className="-me-2 -mt-2 grid size-11 place-items-center rounded-full text-ink-3 transition-colors duration-150 hover:bg-surface-2 hover:text-ink"
-          >
-            <Info className="size-4" aria-hidden />
-          </button>
+          <InfoToggle open={open} controls={panelId} label={info.label} onClick={() => setOpen((v) => !v)} icon={<Info className="size-4" aria-hidden />} className="-me-2 -mt-2" />
         )}
       </div>
       <div className="mt-1 text-[13px] font-semibold text-ink-3">{label}</div>

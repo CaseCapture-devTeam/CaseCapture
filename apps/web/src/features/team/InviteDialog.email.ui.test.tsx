@@ -35,7 +35,9 @@ afterEach(async () => {
   await setLanguage('en');
 });
 
-const wayEl = () => h.q('[data-testid="team-email-way"]') as HTMLDetailsElement;
+/** The way is a shared SectionFold now (it was a native <details>): open means its header button says so. */
+const isOpen = (el: Element) => el.querySelector('button[aria-expanded]')!.getAttribute('aria-expanded') === 'true';
+const wayEl = () => h.q('[data-testid="team-email-way"]') as HTMLElement;
 const input = () => h.q('[data-testid="team-email-input"]') as HTMLInputElement;
 const sendBtn = () => h.q('[data-testid="team-email-send"]') as HTMLButtonElement;
 
@@ -44,7 +46,7 @@ async function open(c: CaseRecord) {
   await flush(80);
 }
 async function openWay() {
-  if (!wayEl().open) await h.click(wayEl().querySelector('summary'));
+  if (!isOpen(wayEl())) await h.click(wayEl().querySelector('button[aria-expanded]'));
   await flush();
 }
 
@@ -53,7 +55,7 @@ describe('invite by e-mail (the third way)', () => {
     const x = await sharedWorld();
     w = x.w;
     await open(x.c);
-    expect(wayEl().querySelector('summary')!.textContent).toBe('Invite by e-mail');
+    expect(wayEl().querySelector('button[aria-expanded]')!.textContent).toBe('Invite by e-mail');
     expect(input()).toBeNull();
     await openWay();
     expect(input().type).toBe('email');
@@ -156,7 +158,7 @@ describe('invite by e-mail (the third way)', () => {
     w = x.w;
     await setLanguage('ar');
     await open(x.c);
-    expect(wayEl().querySelector('summary')!.textContent).toBe('الدعوة بالبريد الإلكتروني');
+    expect(wayEl().querySelector('button[aria-expanded]')!.textContent).toBe('الدعوة بالبريد الإلكتروني');
     await openWay();
     expect(input().getAttribute('dir')).toBe('ltr');
     await h.type(input(), 'x');

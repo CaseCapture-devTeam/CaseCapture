@@ -292,7 +292,8 @@ describe('the grouping for the files', () => {
     expect(fold.getAttribute('data-open')).toBe('false');
     expect(clean(fold.textContent)).toContain('Grouping for the files');
     expect(clean($('[data-grouping-summary]')!.textContent)).toBe('Missing / failing teeth 1 · Findings 2');
-    expect($('#grouping-body')).toBeNull();
+    expect($('#grouping-body')!.hasAttribute('hidden')).toBe(true); // empty and hidden while closed (the shared fold keeps the body so aria-controls points somewhere)
+    expect($('#grouping-body')!.childElementCount).toBe(0);
     await click($('[data-grouping-toggle]'));
     expect(fold.getAttribute('data-open')).toBe('true');
     const body = $('#grouping-body')!;

@@ -287,8 +287,9 @@ describe('the Overview', () => {
     expect(box.querySelector('h2')!.textContent).toBe('Waiting for your decision');
     expect(box.querySelectorAll('[data-proposal][data-state="open"]')).toHaveLength(2);
     expect(box.textContent).toContain('Accept');
-    const folded = box.querySelector('details')!;
-    expect(folded.open).toBe(false);
+    // (was a native <details>; the shared SectionFold now: a real button, closed, with its content kept in the page)
+    const folded = box.querySelector<HTMLElement>('[data-section-fold]')!;
+    expect(folded.querySelector('button[aria-expanded]')!.getAttribute('aria-expanded')).toBe('false');
     expect(folded.textContent).toContain('Recently decided (1)');
     expect(folded.querySelector('[data-proposal][data-state="accepted"]')).not.toBeNull();
   });
@@ -345,9 +346,9 @@ describe('the Overview', () => {
     await h.unmount();
     plugSampleStore((c) => ({ ...c, sample: false }));
     await h.mount(page, '/cases/shared/sample-1');
-    const d = h.q('[data-testid="export-disclosure"]') as HTMLDetailsElement;
-    expect(d.open).toBe(false);
-    expect(d.querySelector('summary')!.textContent).toContain('Export this case');
+    const d = h.q('[data-testid="export-disclosure"]') as HTMLElement;
+    expect(d.querySelector('button[aria-expanded]')!.getAttribute('aria-expanded')).toBe('false');
+    expect(d.querySelector('button[aria-expanded]')!.textContent).toContain('Export this case');
     expect(d.querySelector('[data-testid="export-section"], [data-testid="export-off"]')).not.toBeNull();
     await h.unmount();
     plugSampleStore((c) => ({ ...c, sample: false }));

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useLocation, useRouteError } from 'react-router-dom';
 import { LifeBuoy, RefreshCw, TriangleAlert } from 'lucide-react';
 import { Button } from './primitives';
+import { SectionFold } from './fold';
 
 const errorText = (e: unknown): string => {
   if (e instanceof Error) return e.message;
@@ -41,12 +42,11 @@ export function ErrorScreen({ error, inline = false }: { error?: unknown; inline
           </Button>
         </div>
         {detail && (
-          <details className="mt-5 text-start">
-            <summary className="inline-flex min-h-11 cursor-pointer items-center text-[13px] font-semibold text-ink-3">{t('errorScreen.details', 'Technical details')}</summary>
+          <SectionFold variant="plain" level={3} keepMounted="always" title={t('errorScreen.details', 'Technical details')} titleClassName="text-[13px] font-semibold text-ink-3" className="mt-5 text-start">
             <p dir="ltr" className="mt-1 break-words rounded-lg bg-surface-2 p-3 text-[12.5px] text-ink-2 [overflow-wrap:anywhere]">
               {detail}
             </p>
-          </details>
+          </SectionFold>
         )}
       </div>
     </div>

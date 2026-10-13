@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, EyeOff, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, EyeOff, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { TOOTH_OPTION_LIMITS, type OptionL10n, type ToothOptionTree } from '@casecapture/shared';
 import { Badge, Button, Card, EmptyState, IconButton, Switch, cx } from '@/ui/primitives';
 import { confirmDialog } from '@/ui/overlays';
+import { FoldToggle, SectionFold } from '@/ui/fold';
 import { IssueLine, TextField } from '@/features/admin/content/ui';
 import { markOf } from '@/features/specialties/widgets/teeth/marks';
 import { MarkPicker } from './MarkPicker';
@@ -132,9 +133,7 @@ function NodeCard({ node, shared, parentName }: { node: EditorNode; shared: Shar
               {t('toothOptions.editor.addSub')}
             </Button>
             {node.editable && (
-              <Button variant={open ? 'soft' : 'secondary'} size="md" aria-expanded={open} aria-controls={bodyId} icon={open ? <ChevronUp className="size-4" aria-hidden /> : <ChevronDown className="size-4" aria-hidden />} onClick={toggle} aria-label={t(open ? 'toothOptions.editor.closeFor' : 'toothOptions.editor.editFor', { name })}>
-                {open ? t('toothOptions.editor.close') : t('toothOptions.editor.edit')}
-              </Button>
+              <FoldToggle open={open} controls={bodyId} onClick={toggle} word={open ? t('toothOptions.editor.close') : t('toothOptions.editor.edit')} label={t(open ? 'toothOptions.editor.closeFor' : 'toothOptions.editor.editFor', { name })} />
             )}
             {variant === 'dentist' && !own && (
               <span className="px-1">
@@ -194,14 +193,21 @@ function NodeCard({ node, shared, parentName }: { node: EditorNode; shared: Shar
                 )}
               </div>
               {labelBoth && (
-                <details className="group rounded-xl border border-line px-3 py-2" open={!!node.short || undefined}>
-                  <summary className="flex min-h-11 cursor-pointer select-none items-center text-[13.5px] font-semibold text-ink-2">{t('toothOptions.editor.shortTitle')}</summary>
+                <SectionFold
+                  variant="plain"
+                  level={5}
+                  defaultOpen={!!node.short}
+                  title={t('toothOptions.editor.shortTitle')}
+                  titleClassName="text-[13.5px] font-semibold text-ink-2"
+                  className="rounded-xl border border-line px-3 py-1"
+                  bodyClassName="pb-2"
+                >
                   <p className="mb-3 text-[12.5px] leading-snug text-ink-3">{t('toothOptions.editor.shortHint')}</p>
                   <div className="grid gap-3 pb-2 sm:grid-cols-2">
                     <TextField id={`${bodyId}-sen`} label={t('toothOptions.editor.shortEn')} value={node.short?.en ?? ''} onChange={(v) => actions.onChange(node.id, { short: v || node.short?.ar ? { en: v, ar: node.short?.ar ?? '' } : null })} path={`${node.path}.short.en`} issues={issues} maxLen={TOOTH_OPTION_LIMITS.short} dir="ltr" />
                     <TextField id={`${bodyId}-sar`} label={t('toothOptions.editor.shortAr')} value={node.short?.ar ?? ''} onChange={(v) => actions.onChange(node.id, { short: v || node.short?.en ? { en: node.short?.en ?? '', ar: v } : null })} path={`${node.path}.short.ar`} issues={issues} maxLen={TOOTH_OPTION_LIMITS.short} dir="rtl" />
                   </div>
-                </details>
+                </SectionFold>
               )}
               <MarkPicker
                 id={`${bodyId}-mark`}

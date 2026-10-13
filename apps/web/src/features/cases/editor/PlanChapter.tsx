@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, type ReactNode } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { ChevronRight, ClipboardList } from 'lucide-react';
@@ -271,22 +271,28 @@ function usePlanFacts() {
   const summaryState: FoldState = lineCount > 0 ? 'done' : 'todo';
   const whyState: FoldState = lines > 0 && reasons >= lines ? 'done' : reasons > 0 ? 'partly' : 'todo';
   const whyWord = stateWord(t, whyState, t('fold.count', { done: reasons, total: lines }), t('fold.state.optional'));
-  return { t, stepsLine, stepsState, summaryLine, summaryState, whyLine, whyState, whyWord };
+  return { t, stepsLine, stepsState, stepsTotal: stepsView.stepsTotal, summaryLine, summaryState, lineCount, whyLine, whyState, whyWord };
 }
 
 /** A request to open one part (a link led into it). */
 type PartRequest = { id: string; n: number | string } | null;
 
 function PlanSteps({ request }: { request: PartRequest }) {
-  const { t, stepsLine, stepsState, summaryLine, summaryState, whyLine, whyState, whyWord } = usePlanFacts();
+  const { t, stepsLine, stepsState, stepsTotal, summaryLine, summaryState, lineCount, whyLine, whyState, whyWord } = usePlanFacts();
   const view = useCycleView();
+  const navigate = useNavigate();
+  const caseId = useEditor((s) => s.c)!.id;
   const planned = view?.coverage.planned ?? 0;
   const toPlan = view?.coverage.toPlan ?? 0;
   const problems = planned + toPlan;
   const chooseState: FoldState = problems > 0 && toPlan === 0 ? 'done' : planned > 0 ? 'partly' : 'todo';
+  // The steps and the summary are written by the chart as each treatment is chosen: they only count as done once every problem has its treatment (until then they are "so far").
+  const afterChoose = (state: FoldState, held: number): FoldState => (chooseState === 'done' ? state : held > 0 ? 'partly' : 'todo');
+  const stepsNow = afterChoose(stepsState, stepsTotal);
+  const summaryNow = afterChoose(summaryState, lineCount);
   const chooseLine = problems > 0 ? t('cycle.coverage', { done: planned, total: problems }) : t('cycle.problemsEmpty');
   return (
-    <StepList label={t('cycle.planPartsLabel')} progress request={request} data={{ 'data-plan-folds': '' }}>
+    <StepList label={t('cycle.planPartsLabel')} progress request={request} onLast={{ label: t('fold.next', { name: t('cycle.track') }), run: () => navigate(`/cases/${caseId}/track`) }} data={{ 'data-plan-folds': '' }}>
       <StepFold
         id="choose"
         title={t('cycle.chooseTitle')}
@@ -308,10 +314,10 @@ function PlanSteps({ request }: { request: PartRequest }) {
           </div>
         </div>
       </StepFold>
-      <StepFold id="steps" title={t('cycle.stepsTitle')} summary={stepsLine} state={stepsState} stateWord={stateWord(t, stepsState)} keepMounted={false} data={partData('steps', 'data-treatment-steps')}>
+      <StepFold id="steps" title={t('cycle.stepsTitle')} summary={stepsLine} state={stepsNow} stateWord={stateWord(t, stepsNow, t('cycle.fold.stepsSoFar', { count: stepsTotal }))} keepMounted={false} data={partData('steps', 'data-treatment-steps')}>
         <JourneyStep mode="plan" />
       </StepFold>
-      <StepFold id="summary" title={t('cycle.summaryTitle')} summary={summaryLine} state={summaryState} stateWord={stateWord(t, summaryState)} keepMounted={false} data={partData('summary', 'data-treatment-plan')}>
+      <StepFold id="summary" title={t('cycle.summaryTitle')} summary={summaryLine} state={summaryNow} stateWord={stateWord(t, summaryNow, t('cycle.fold.writtenSoFar'))} keepMounted={false} data={partData('summary', 'data-treatment-plan')}>
         <PlanStep embedded />
       </StepFold>
       <StepFold id="why" title={t('cycle.why')} summary={whyLine} state={whyState} stateWord={whyWord} optional keepMounted={false} data={partData('why', 'data-why-plan')}>

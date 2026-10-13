@@ -136,14 +136,23 @@ describe('StepList: numbering, states and what is open', () => {
     expect([bar.getAttribute('aria-valuenow'), bar.getAttribute('aria-valuemax')]).toEqual(['2', '3']);
   });
 
-  it('keeps a step that is the page\'s own picture open, with no button to close it', () => {
-    mount(list([{ id: 'a', alwaysOpen: true, level: 4 }, { id: 'b' }]));
-    expect($('[data-step-fold="a"] button[aria-expanded]')).toBeNull();
-    expect($('[data-step-fold="a"] h4')).not.toBeNull();
-    expect($('[data-step-fold="a"]')!.getAttribute('data-open')).toBe('true');
-    expect($('[data-body="a"]')).not.toBeNull();
-    // and it does not take the place of the first step that is still to do
-    expect(isOpen('b')).toBe(true);
+  it('opens a step that asks to be open at the start (besides the first unfinished one), and every step has the same chevron whatever its state', () => {
+    mount(list([{ id: 'a', state: 'done', defaultOpen: true, level: 4 }, { id: 'b', state: 'partly' }, { id: 'c', state: 'todo', optional: true }, { id: 'd', state: 'done' }]));
+    expect($('[data-step-fold="a"] h4 button[aria-expanded]')).not.toBeNull();
+    expect(['a', 'b', 'c', 'd'].map(isOpen)).toEqual([true, true, false, false]);
+    const chevrons = ['a', 'b', 'c', 'd'].map((id) => btn(id).querySelector('svg[data-fold-chevron]')!);
+    for (const c of chevrons) expect(c.getAttribute('class')).toContain('size-5');
+    // the chevron is the last thing on every header line: it never moves with the state of the step
+    for (const id of ['a', 'b', 'c', 'd']) expect(btn(id).lastElementChild).toBe(btn(id).querySelector('svg[data-fold-chevron]'));
+  });
+
+  it('puts the state word on the line under the title, so a long title never shares its line with it', () => {
+    mount(list([{ id: 'a', stateWord: 'Not started', summary: 'the line' }]));
+    const title = btn('a').querySelector('.block')!;
+    expect(title.textContent).toBe('A');
+    const word = $('[data-step-word]')!;
+    expect(title.contains(word)).toBe(false);
+    expect(word.parentElement!.textContent).toBe('Not startedthe line');
   });
 });
 
@@ -242,12 +251,18 @@ describe('StepList: the Next button', () => {
     expect(seen).toEqual([{ block: 'start', behavior: 'auto' }]);
   });
 
-  it('keeps open a step that is the page\'s own picture, and the one it leads to opens', () => {
-    mount(list([{ id: 'a', alwaysOpen: true }, { id: 'b' }, { id: 'c' }]));
-    click(btn('b'));
+  it('closes any step on Next, the first one too, and keeps its body in the page when it asks to', () => {
+    mount(list([{ id: 'a', defaultOpen: true, keepMounted: 'always' }, { id: 'b' }, { id: 'c' }]));
     click($('[data-step-fold="a"] [data-step-next]'));
-    expect($('[data-step-fold="a"]')!.getAttribute('data-open')).toBe('true');
-    expect(isOpen('b')).toBe(true);
+    expect(['a', 'b'].map(isOpen)).toEqual([false, true]);
+    expect($('[data-body="a"]')!.closest('[hidden]')).not.toBeNull();
+  });
+
+  it('says a short name on the button when the next step has one, else its whole name', () => {
+    mount(list([{ id: 'a' }, { id: 'b', title: 'Case complexity (based on the ABO Discrepancy Index)', short: 'Case complexity' }, { id: 'c', title: 'Plain name' }]));
+    expect($('[data-step-fold="a"] [data-step-next]')!.textContent).toBe('Next: Case complexity');
+    click(btn('b'));
+    expect($('[data-step-fold="b"] [data-step-next]')!.textContent).toBe('Next: Plain name');
   });
 
   it('after the last step, offers a way on of its own, closes the step and takes it', () => {
@@ -283,6 +298,32 @@ describe('StepList: the Next button', () => {
     expect($('[data-step-fold="b"] [data-step-next]')!.textContent).toBe('التالي: C');
     expect($('[data-step-fold="b"] [data-step-next] svg')!.getAttribute('class')).toContain('rtl:rotate-180');
     expect($('.sr-only')!.textContent).toBe('الخطوة 1 من 3، تمّت.');
+  });
+});
+
+describe('StepList: a list that is only an order, and steps with buttons of their own', () => {
+  it('shows plain numbers: no current step, no tick, no progress, no Next, nothing open at the start', () => {
+    mount(list([{ id: 'a', state: 'done' }, { id: 'b' }], { plain: true, progress: true, onLast: { label: 'Next: x', run: () => undefined } }));
+    expect($$('[data-step-mark]').map((m) => m.textContent)).toEqual(['1', '2']);
+    expect($('[data-step-mark] svg')).toBeNull();
+    expect($$('[data-step-fold]').map((li) => li.getAttribute('data-current'))).toEqual(['false', 'false']);
+    expect($('[data-fold-progress]')).toBeNull();
+    expect(['a', 'b'].map(isOpen)).toEqual([false, false]);
+    click(btn('a'));
+    expect($('[data-step-next]')).toBeNull();
+  });
+
+  it('keeps the own buttons of a step beside its header, never inside the header button', () => {
+    mount(
+      <StepList plain>
+        <StepFold id="a" title="A" state="todo" actions={<button data-act>Up</button>}>
+          <p>x</p>
+        </StepFold>
+      </StepList>,
+    );
+    expect($('[data-act]')).not.toBeNull();
+    expect(btn('a').contains($('[data-act]'))).toBe(false);
+    expect($('[data-step-fold="a"] h3')!.contains($('[data-act]'))).toBe(false);
   });
 });
 

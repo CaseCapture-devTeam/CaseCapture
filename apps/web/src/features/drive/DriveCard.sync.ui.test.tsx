@@ -240,7 +240,9 @@ describe('Settings > Data: "Keep my devices in step"', () => {
   it('"Back up now" and "Restore from Google Drive" are still there, under "More options"', async () => {
     setDrive('idle');
     await render();
-    const more = host!.querySelector('details[data-drive-more]')!;
+    // (was a native <details>; it is the shared SectionFold now, closed, with its buttons kept in the page)
+    const more = host!.querySelector('[data-drive-more]')!;
+    expect(more.querySelector('button[aria-expanded]')!.getAttribute('aria-expanded')).toBe('false');
     expect(more.textContent).toContain('More options');
     expect(button('Back up now')).toBeDefined();
     expect(button('Restore from Google Drive')).toBeDefined();

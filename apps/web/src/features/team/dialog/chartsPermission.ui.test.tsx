@@ -54,8 +54,8 @@ describe('the permission "May edit the tooth charts" in the invite forms', () =>
     const world = await sharedWorld({ role: 'viewer' });
     await open(world);
     // the e-mail way and the link way each hold the choice once they are opened
-    await h.click(h.q('[data-testid="team-email-way"] summary'));
-    await h.click(h.q('[data-testid="team-link-way"] summary'));
+    await h.click(h.q('[data-testid="team-email-way"] button[aria-expanded]'));
+    await h.click(h.q('[data-testid="team-link-way"] button[aria-expanded]'));
     await flush();
     const spots = permInForm();
     expect(spots).toHaveLength(2);
@@ -79,7 +79,7 @@ describe('the permission "May edit the tooth charts" in the invite forms', () =>
     const world = await sharedWorld({ role: 'viewer' });
     const spy = vi.spyOn(world.lead.store, 'invite');
     await open(world);
-    await h.click(h.q('[data-testid="team-link-way"] summary'));
+    await h.click(h.q('[data-testid="team-link-way"] button[aria-expanded]'));
     await flush();
     await h.click(h.q('[data-testid="team-create-link"]'));
     await flush(300);
@@ -104,7 +104,7 @@ describe('the permission "May edit the tooth charts" in the invite forms', () =>
     const world = await sharedWorld({ role: 'viewer' });
     const spy = vi.spyOn(world.lead.store, 'inviteByEmail');
     await open(world);
-    await h.click(h.q('[data-testid="team-email-way"] summary'));
+    await h.click(h.q('[data-testid="team-email-way"] button[aria-expanded]'));
     await flush();
     await h.type(h.q('[data-testid="team-email-input"]'), 'new.person@example.com');
     await h.click(h.q('[data-testid="team-email-send"]'));
@@ -170,7 +170,7 @@ describe('the permission in the list of people', () => {
     await open(world);
     expect(h.q('[data-testid="team-member-charts-label"]')!.textContent).toBe('مخططات الأسنان');
     expect(h.q('[data-testid="team-members"] [data-testid="team-member-charts"]')!.textContent).toContain('يمكنه تعديل مخططات الأسنان');
-    await h.click(h.q('[data-testid="team-link-way"] summary'));
+    await h.click(h.q('[data-testid="team-link-way"] button[aria-expanded]'));
     await flush();
     expect(permInForm().length).toBeGreaterThan(0);
   });

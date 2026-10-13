@@ -35,10 +35,12 @@ const open = async (c: CaseRecord, props: Partial<React.ComponentProps<typeof In
 };
 const sw = (id: string) => h.q(`#${id}`) as HTMLButtonElement;
 const settle = (ms = 250) => flush(ms);
-const linkWay = () => h.q('[data-testid="team-link-way"]') as HTMLDetailsElement;
+/** The way is a shared SectionFold now (it was a native <details>): open means its header button says so. */
+const isOpen = (el: Element) => el.querySelector('button[aria-expanded]')!.getAttribute('aria-expanded') === 'true';
+const linkWay = () => h.q('[data-testid="team-link-way"]') as HTMLElement;
 /** Open the folded "Not on CaseCapture yet? Send a link" part, the way a tap on its title does. */
 const openLinkWay = async () => {
-  if (!linkWay().open) await h.click(linkWay().querySelector('summary'));
+  if (!isOpen(linkWay())) await h.click(linkWay().querySelector('button[aria-expanded]'));
 };
 const NOUR = { id: '', name: 'Dr. Nour', specialty: 'ortho', governorate: 'cairo' };
 /** Type a name in the dentist search and wait for the answer. */
@@ -467,8 +469,8 @@ describe('inviting a dentist inside the app', () => {
     expect(h.q('[data-testid="team-find"]')!.getAttribute('role')).toBe('combobox');
     expect(form.textContent).toContain('Find a dentist by name');
     expect(form.textContent).toContain('Type at least 2 letters of their name.');
-    expect(linkWay().open).toBe(false);
-    expect(linkWay().querySelector('summary')!.textContent).toBe('Not on CaseCapture yet? Send a link');
+    expect(isOpen(linkWay())).toBe(false);
+    expect(linkWay().querySelector('button[aria-expanded]')!.textContent).toBe('Not on CaseCapture yet? Send a link');
     // The title comes before the link way.
     expect(form.innerHTML.indexOf('team-find')).toBeLessThan(form.innerHTML.indexOf('team-link-way'));
   });
@@ -599,9 +601,9 @@ describe('inviting a dentist inside the app', () => {
     setTeamStore(wrapStore(world.lead.store, { invite: spy }));
     await open((await db.cases.get(world.c.id))!);
     await settle();
-    expect(linkWay().open).toBe(false);
+    expect(isOpen(linkWay())).toBe(false);
     await openLinkWay();
-    expect(linkWay().open).toBe(true);
+    expect(isOpen(linkWay())).toBe(true);
     const boxes = h.all('[data-testid="team-link-way"] fieldset input[type="checkbox"]');
     await h.click(boxes[1]!);
     await h.click(h.q('[data-testid="team-create-link"]'));
@@ -636,7 +638,7 @@ describe('inviting a dentist inside the app', () => {
     await open((await db.cases.get(world.c.id))!);
     await settle();
     expect(h.q('[data-testid="team-invite-form"] h3')!.textContent).toBe('ادعُ طبيب أسنان على CaseCapture');
-    expect(linkWay().querySelector('summary')!.textContent).toBe('ليس على CaseCapture بعد؟ أرسل رابطًا');
+    expect(linkWay().querySelector('button[aria-expanded]')!.textContent).toBe('ليس على CaseCapture بعد؟ أرسل رابطًا');
     await find('No');
     await h.click(h.q(`[data-dentist="${nour.userId}"]`));
     expect(h.btn('دعوة')).toBeDefined();

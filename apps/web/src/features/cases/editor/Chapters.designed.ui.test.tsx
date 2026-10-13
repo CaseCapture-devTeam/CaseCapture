@@ -216,7 +216,8 @@ describe('Diagnose, two halves', () => {
     expect(fold.getAttribute('data-open')).toBe('false');
     expect(clean(fold.textContent)).toContain('Grouping for the files');
     expect(clean($('[data-grouping-summary]')!.textContent)).toBe('Missing / failing teeth 1');
-    expect($('#grouping-body')).toBeNull(); // built only while it is open
+    expect($('#grouping-body')!.hasAttribute('hidden')).toBe(true); // built only while it is open (the shared fold keeps the empty, hidden body so aria-controls always points somewhere)
+    expect($('#grouping-body')!.childElementCount).toBe(0);
     await click($('[data-grouping-toggle]'));
     const grid = $('#grouping-body > div > div > div')!;
     expect(grid.parentElement!.className).toContain('@container');

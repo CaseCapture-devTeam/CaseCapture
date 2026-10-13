@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { CircleCheck, Mail, Send } from 'lucide-react';
 import { isEmail } from '@casecapture/shared';
 import { Button, Input, cx } from '@/ui/primitives';
+import { SectionFold } from '@/ui/fold';
 import { TeamInviteError, type TeamStore } from '../store';
 import { ProblemBox } from './bits';
 import { RoleStages, type Role } from './RoleStages';
@@ -47,7 +48,13 @@ export function EmailInvite({ store, caseId, stages, initialEmail, suggestionId,
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
   // The form is drawn only while the way is open (a folded way holds no fields at all).
+  // open when an e-mail address came with the dialog (a suggestion), and again whenever one arrives
   const [shown, setShown] = useState(!!initialEmail);
+  const [seenInitial, setSeenInitial] = useState(initialEmail);
+  if (initialEmail !== seenInitial) {
+    setSeenInitial(initialEmail);
+    setShown(!!initialEmail);
+  }
 
   const clean = email.trim().toLowerCase();
   const valid = isEmail(clean);
@@ -82,17 +89,18 @@ export function EmailInvite({ store, caseId, stages, initialEmail, suggestionId,
   };
 
   return (
-    <details
-      className="mt-1 border-t border-line pt-3"
-      data-testid="team-email-way"
-      open={!!initialEmail}
-      onToggle={(e) => setShown(e.currentTarget.open)}
+    <SectionFold
+      variant="subtle"
+      level={4}
+      icon={<Mail className="size-4 shrink-0" aria-hidden />}
+      title={t('team.net.email.way')}
+      titleClassName="text-[14px] font-semibold text-ink-2"
+      className="mt-1 pt-3"
+      open={shown}
+      onOpenChange={setShown}
+      data={{ root: { 'data-testid': 'team-email-way' } }}
     >
-      <summary className="flex min-h-11 cursor-pointer select-none items-center gap-2 rounded-lg text-[14px] font-semibold text-ink-2 hover:text-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent/30">
-        <Mail className="size-4" aria-hidden />
-        {t('team.net.email.way')}
-      </summary>
-      {shown && (
+      {(
         <div className="flex flex-col gap-3 pt-2">
           <p className="text-[12.5px] leading-snug text-ink-3">{t('team.net.email.hint')}</p>
           {sentTo && (
@@ -166,6 +174,6 @@ export function EmailInvite({ store, caseId, stages, initialEmail, suggestionId,
           </div>
         </div>
       )}
-    </details>
+    </SectionFold>
   );
 }

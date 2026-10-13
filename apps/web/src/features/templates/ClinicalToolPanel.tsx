@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RotateCcw } from 'lucide-react';
 import { Badge, Button, Switch, cx } from '@/ui/primitives';
+import { FoldToggle } from '@/ui/fold';
 import { Callout } from '@/features/admin/ui/States';
 import { widgetName } from '@/features/admin/content/photoOps';
 import { toolSetting, type ClinicalConfig, type FieldEdit, type LimitEdit, type NormEdit } from '@/features/specialties/widgets/clinicalConfig';
@@ -376,9 +377,7 @@ function FieldsSection({ tool, schema, cfg, change, lang }: { tool: string; sche
     <section aria-labelledby={titleId} className="flex flex-col gap-2.5">
       <SubTitle id={titleId} title={t('specialtyTemplates.clinical.panel.fields')} hint={t('specialtyTemplates.clinical.panel.fieldsHint')} />
       <div>
-        <Button size="sm" variant="secondary" aria-expanded={open} aria-controls={listId} onClick={() => setOpen((o) => !o)} className="min-h-11 sm:min-h-9">
-          {open ? t('specialtyTemplates.clinical.panel.fieldsClose') : t('specialtyTemplates.clinical.panel.fieldsShow', { hidden: hiddenCount })}
-        </Button>
+        <FoldToggle open={open} controls={listId} onClick={() => setOpen((o) => !o)} word={open ? t('specialtyTemplates.clinical.panel.fieldsClose') : t('specialtyTemplates.clinical.panel.fieldsShow', { hidden: hiddenCount })} />
       </div>
       {open && (
         <ul id={listId} className="grid max-h-96 gap-1.5 overflow-y-auto rounded-xl border border-line p-2 sm:grid-cols-2">

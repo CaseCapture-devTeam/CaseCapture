@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { Check, Clock, Eye, EyeOff, Info, Link2, LoaderCircle, Lock, Pencil, Power, RotateCcw, ShieldAlert, TriangleAlert, X } from 'lucide-react';
+import { Check, Clock, Eye, Info, Link2, LoaderCircle, Lock, Pencil, Power, RotateCcw, ShieldAlert, TriangleAlert, X } from 'lucide-react';
 import { cleanWhatsAppNumber, type ListPatientPagesResponse } from '@casecapture/shared';
 import { publicOrigin } from '@/app/publicAddress';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { useEditor, useSettings } from '@/app/stores';
 import { Button, Input, Segmented, Switch, Textarea, cx } from '@/ui/primitives';
+import { FoldToggle, SectionFold } from '@/ui/fold';
 import { Dialog, confirmDialog, toast } from '@/ui/overlays';
 import { useLeadRoster } from '@/features/team/useLeadRoster';
 import { OpenWithPassword } from '@/features/team/OpenWithPassword';
@@ -731,13 +732,20 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
           </Button>
         )}
         {!locked && (
-          <Button variant="ghost" size="sm" icon={<Link2 className="size-4" aria-hidden />} aria-expanded={pasteOpen} disabled={busy} onClick={() => setPasteOpen((v) => !v)} data-testid="pp-use-link">
-            {t('patientPage.useLink.button')}
-          </Button>
+          <FoldToggle
+            icon={<Link2 className="size-4" aria-hidden />}
+            open={pasteOpen}
+            controls="pp-use-link-form"
+            disabled={busy}
+            onClick={() => setPasteOpen((v) => !v)}
+            word={t('patientPage.useLink.button')}
+            data-testid="pp-use-link"
+          />
         )}
       </div>
       {showPaste && (
         <form
+          id="pp-use-link-form"
           className="flex flex-col gap-1.5 rounded-xl border border-line p-3"
           onSubmit={(e) => {
             e.preventDefault();
@@ -858,19 +866,19 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
       {readList}
 
       <div className="flex flex-col gap-2">
-        <div>
-          <Button
-            variant="secondary"
-            icon={previewOpen ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
-            disabled={!content}
-            aria-expanded={previewOpen}
-            onClick={() => setPreviewOpen((v) => !v)}
-            data-testid="pp-preview-toggle"
-          >
-            {previewOpen ? t('patientPage.preview.hide') : t('patientPage.preview.show')}
-          </Button>
-        </div>
-        {previewOpen && (
+        <SectionFold
+          variant="plain"
+          level={4}
+          icon={<Eye className="size-4 shrink-0 text-ink-3" aria-hidden />}
+          title={t('patientPage.preview.show')}
+          disabled={!content}
+          open={previewOpen}
+          onOpenChange={setPreviewOpen}
+          titleClassName="text-[14px] font-semibold text-ink"
+          buttonClassName="rounded-xl border border-line bg-surface px-3 hover:bg-surface-2"
+          bodyClassName="mt-2"
+          data={{ button: { 'data-testid': 'pp-preview-toggle' } }}
+        >
           <div data-testid="pp-preview">
             {preview.status === 'building' && (
               <p className="flex items-center gap-2 text-[13px] text-ink-3" role="status">
@@ -883,7 +891,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
               <iframe title={t('patientPage.preview.frame')} sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={preview.html} className="h-[70vh] w-full rounded-xl border border-line bg-white" data-testid="pp-preview-frame" />
             )}
           </div>
-        )}
+        </SectionFold>
       </div>
     </div>
   );

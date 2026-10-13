@@ -1,6 +1,6 @@
 import { Suspense, forwardRef, lazy, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, Hourglass } from 'lucide-react';
+import { Hourglass } from 'lucide-react';
 import { batchesToAnswer } from '../charts/overlay';
 import { getSpecialty } from '@/app/stores';
 import { Avatar } from '@/features/support/parts';
@@ -18,6 +18,7 @@ import type { PageData } from './ctx';
 import { PushCard } from '@/features/push/PushCard';
 import { GuestCard, useGuestCardWanted } from './GuestCard';
 import { NextStepStrip } from './NextStep';
+import { SectionFold } from '@/ui/fold';
 import { SuggestColleague } from './SuggestColleague';
 import { ChartsWaiting } from './ChartsWaiting';
 import { SuggestionsWaiting } from './SuggestionsWaiting';
@@ -49,17 +50,22 @@ export const WaitingBox = forwardRef<HTMLElement, { data: PageData }>(function W
         ))}
       </div>
       {decided.length > 0 && (
-        <details className="group rounded-xl border border-line bg-surface">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 text-[13.5px] font-semibold text-ink-2 marker:content-none [&::-webkit-details-marker]:hidden">
-            {t('team.page.overview.decided', { count: decided.length })}
-            <ChevronDown className="size-4 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
-          </summary>
-          <div className="flex flex-col gap-3 px-3 pb-3">
+        <SectionFold
+          variant="plain"
+          level={3}
+          keepMounted="always"
+          title={t('team.page.overview.decided', { count: decided.length })}
+          titleClassName="text-[13.5px] font-semibold text-ink-2"
+          className="rounded-xl border border-line bg-surface"
+          buttonClassName="px-4"
+          bodyClassName="px-3 pb-3"
+        >
+          <div className="flex flex-col gap-3">
             {decided.map((p) => (
               <ProposalCard key={p.proposalId} p={p} where={data.whereOf(p)} say={data.say} canDecide={false} onDecide={async () => false} />
             ))}
           </div>
-        </details>
+        </SectionFold>
       )}
     </section>
   );
@@ -193,15 +199,18 @@ export const OverviewPanel = forwardRef<HTMLElement, { data: PageData }>(functio
       {c.showPatient && <PatientBlock body={c.body} show />}
 
       {!isLead && !c.sample && (
-        <details className="group" data-testid="export-disclosure">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-[var(--radius)] border border-line bg-surface px-4 text-[14.5px] font-semibold text-ink marker:content-none hover:bg-surface-2 focus-visible:ring-[3px] focus-visible:ring-accent/50 [&::-webkit-details-marker]:hidden">
-            {t('team.page.overview.exportOpen')}
-            <ChevronDown className="size-4 text-ink-3 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
-          </summary>
-          <div className="mt-2">
-            <ExportSection teamCaseId={data.teamCaseId} allowExport={c.allowExport} />
-          </div>
-        </details>
+        <SectionFold
+          variant="plain"
+          level={3}
+          keepMounted="always"
+          title={t('team.page.overview.exportOpen')}
+          titleClassName="text-[14.5px] font-semibold text-ink"
+          buttonClassName="rounded-[var(--radius)] border border-line bg-surface px-4 hover:bg-surface-2"
+          bodyClassName="mt-2"
+          data={{ root: { 'data-testid': 'export-disclosure' } }}
+        >
+          <ExportSection teamCaseId={data.teamCaseId} allowExport={c.allowExport} />
+        </SectionFold>
       )}
 
       {guest.wanted && <GuestCard onDismiss={guest.dismiss} />}
