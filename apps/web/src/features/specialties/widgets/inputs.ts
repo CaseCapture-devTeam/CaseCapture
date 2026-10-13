@@ -5,7 +5,9 @@
  * Missing inputs are never guessed: the result lists which ones are missing and the calculation is not run.
  */
 import type { L10n } from './schema';
-import type { InputType, ReadContext } from './context';
+import type { BandReading, InputType, ReadContext } from './context';
+
+export type { BandReading } from './context';
 
 export interface InputRef {
   /** Another tool of the same case. Leave out to read a field of this same tool (or, inside a repeat group, of the same group). */
@@ -42,6 +44,8 @@ export function typeMatches(type: InputType, v: unknown): boolean {
       return Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === 'string');
     case 'toothChart':
       return !!v && typeof v === 'object';
+    case 'band':
+      return !!v && typeof v === 'object' && typeof (v as BandReading).value === 'number' && Number.isFinite((v as BandReading).value) && ['low', 'normal', 'high'].includes((v as BandReading).at);
   }
 }
 
@@ -56,8 +60,9 @@ export function resolveInputs(refs: InputRefs | undefined, own: (key: string) =>
   const values: Record<string, unknown> = {};
   const missing: L10n[] = [];
   for (const [name, ref] of Object.entries(refs ?? {})) {
-    const other = ref.tool ? ctx?.external?.(ref.tool, ref.key) : own(ref.key);
-    const raw = ref.tool && ref.fallback && !typeMatches(ref.type, other) ? own(ref.fallback) : other;
+    // a `band` is the other tool's graded reading of a number (there is no such thing inside the same tool, and no typed fallback for it)
+    const other = ref.tool ? (ref.type === 'band' ? ctx?.externalBand?.(ref.tool, ref.key) : ctx?.external?.(ref.tool, ref.key)) : own(ref.key);
+    const raw = ref.tool && ref.fallback && ref.type !== 'band' && !typeMatches(ref.type, other) ? own(ref.fallback) : other;
     const ok = typeMatches(ref.type, raw);
     values[name] = ok ? raw : undefined;
     if (!ok && !ref.optional) missing.push(ref.label ?? (ref.tool ? { en: `${ref.tool}: ${ref.key}`, ar: `${ref.tool}: ${ref.key}` } : (labelOf(ref.key) ?? { en: ref.key, ar: ref.key })));

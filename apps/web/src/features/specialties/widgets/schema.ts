@@ -167,6 +167,22 @@ export interface SelectField extends FieldBase {
   kind: 'select';
   multi?: boolean;
   options: readonly SelectOption[];
+  /**
+   * A DERIVED DEFAULT: while the dentist has not chosen, the value is worked out from another tool of the case (the skeletal class from the
+   * cephalometric analysis). Stored exactly like a plain choice: not chosen = no key; his pick stores the value; "use the other tool's value"
+   * deletes the key. The reading says where the value came from (`FieldResult.derivedFrom`) and, when his pick differs from what the source
+   * says now, what the source says (`sourceNow`). The options of such a field carry no `suggest` chips (the source tool keeps them). Single choice only.
+   */
+  derive?: Derive;
+}
+
+/** How a choice is filled in from another tool. Every input from another tool is optional: without the tool the field is an ordinary empty choice. */
+export interface Derive {
+  /** The tool the value comes from, and how the form names it ("ceph"). */
+  from: { tool: string; label: L10n };
+  inputs: InputRefs;
+  /** The value (one of the options) and why, from the inputs. `undefined` = nothing to say (a missing or ungraded source). */
+  rule: (x: Inputs, ctx?: ReadContext) => { value: string; reason?: L10n } | undefined;
 }
 
 /** Yes/no items that add up (STOP-BANG, caries risk…) and a band for the total. */
@@ -755,6 +771,10 @@ export interface FieldResult {
   interpretation?: L10n;
   /** True when a computed value stands in for a missing one. */
   derived?: boolean;
+  /** A choice whose value comes from another tool because the dentist has not chosen (see {@link Derive}): where it came from and why. */
+  derivedFrom?: { tool: string; label: L10n; reason?: L10n };
+  /** A choice the dentist made that differs from what its source tool says now. */
+  sourceNow?: { value: string; label: L10n; reason?: L10n };
   /** "82 ± 2°" or "1–3.5 mm". */
   normText?: string;
   /** The same norm with its unit written in Arabic. */
@@ -838,9 +858,12 @@ export interface Reading {
   findings: Finding[];
   /** One line from the readings marked `headline` ("Skeletal Class II · High angle"), if any were entered. */
   headline?: L10n;
+  /** Fields the dentist (or a calculation) filled in: a value taken from another tool by default is not counted here. */
   filled: number;
+  /** Fields whose value is taken from another tool because the dentist has not chosen (see {@link Derive}). */
+  derived: number;
   total: number;
-  sections: { id: string; filled: number; total: number; abnormal: number }[];
+  sections: { id: string; filled: number; derived: number; total: number; abnormal: number }[];
 }
 
 export const STATUS_WORDS: Record<Exclude<FieldStatus, 'none'>, L10n> = {
@@ -911,6 +934,18 @@ function readNumber(f: NumberField | ComputedField, v: number, derived: boolean,
     missing: inp.missing.length && f.bands?.some((b) => b.given) ? inp.missing : undefined,
     suggest: band?.suggest ?? [],
   };
+}
+
+/**
+ * A choice with a derived default: the dentist's own pick reads as always (and says what the source tool would give, when that differs); with no
+ * pick the source's value is read, marked as such. It counts as a value for tables, exports and other tools, but never as data of the tool itself.
+ */
+function withDerived(f: SelectField, d: Derive, own: FieldResult, inp: ReturnType<typeof resolveInputs>, ctx: ReadContext | undefined): FieldResult {
+  const got = d.rule(inp.values, ctx);
+  const option = got && f.options.find((o) => o.value === got.value);
+  if (!got || !option) return own;
+  if (own.filled) return own.value === got.value ? own : { ...own, sourceNow: { value: got.value, label: option.label, reason: got.reason } };
+  return { ...readSelect(f, got.value), suggest: [], derivedFrom: { tool: d.from.tool, label: d.from.label, reason: got.reason } };
 }
 
 function readSelect(f: SelectField | ProposalField, raw: unknown): FieldResult {
@@ -1135,6 +1170,7 @@ function readScope(fields: readonly Field[], data: Record<string, unknown>, ctx?
       }
       case 'select':
         r = readSelect(f, v);
+        if (f.derive && !f.multi) r = withDerived(f, f.derive, r, resolveInputs(f.derive.inputs, selfValue, labelOf, ctx), ctx);
         break;
       case 'proposal':
         r = readProposal(f, proposalStored(f, v, data), ctx, inputsOf(f));
@@ -1195,7 +1231,8 @@ export function interpret(def: WidgetSchema, raw: unknown, ctx?: ReadContext): R
     const rs = s.fields.map((f) => fields[f.key]).filter((r) => !r.hidden);
     return {
       id: s.id,
-      filled: rs.filter((r) => r.filled).length,
+      filled: rs.filter((r) => r.filled && !r.derivedFrom).length,
+      derived: rs.filter((r) => !!r.derivedFrom).length,
       total: rs.length,
       abnormal: rs.filter((r) => abnormal(r.status)).length + s.fields.filter((f) => f.kind === 'repeat' && !fields[f.key].hidden).reduce((a, f) => a + abnormalInGroups({ [f.key]: groups[f.key] ?? [] }), 0),
     };
@@ -1212,7 +1249,8 @@ export function interpret(def: WidgetSchema, raw: unknown, ctx?: ReadContext): R
     notes: [...(def.review?.(data, ctx) ?? [])],
     findings,
     headline: headlineParts.length ? { en: headlineParts.map((l) => l.en).join(' · '), ar: headlineParts.map((l) => l.ar).join(' · ') } : undefined,
-    filled: shown.filter((r) => r.filled).length,
+    filled: shown.filter((r) => r.filled && !r.derivedFrom).length,
+    derived: shown.filter((r) => !!r.derivedFrom).length,
     total: shown.length,
     sections,
   };

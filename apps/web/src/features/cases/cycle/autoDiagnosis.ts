@@ -15,7 +15,8 @@ import { isPlanStepWidget, rootOf, type ToothOptionTree } from '@casecapture/sha
 import type { CaseRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { toolIdsForStep, effectiveTool } from '@/features/specialties/widgets/effective';
-import { readContextFor, toolOf } from '@/features/specialties/widgets/registry';
+import { toolOf } from '@/features/specialties/widgets/registry';
+import { readContextForSpecialty } from '@/features/specialties/widgets/effective';
 import { parseWidgetData, pick, suggestions, type Lang } from '@/features/specialties/widgets/schema';
 import { placementOf } from '@/features/specialties/widgets/suggest';
 import { parseToothChart, storedSystem, summarize, teethText } from '@/features/specialties/widgets/teeth/model';
@@ -105,14 +106,14 @@ function toothItems(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, lang: L
 function toolItems(c: CaseRecord, sp: Specialty, taught: KeyTaught, start: number): DiagnosisItem[] {
   const widgets = c.widgets ?? {};
   const out: DiagnosisItem[] = [];
-  let rc: ReturnType<typeof readContextFor> | undefined;
+  let rc: ReturnType<typeof readContextForSpecialty> | undefined;
   for (const toolId of toolIdsForStep(sp, widgets)) {
     if (toolId === TEETH_TOOL || isPlanStepWidget(toolId)) continue;
     const data = widgets[toolId];
     if (data === undefined || data === null) continue;
     const tool = effectiveTool(sp, toolId) ?? toolOf(toolId);
     if (!tool?.def.isFilled(data)) continue;
-    rc ??= readContextFor(c);
+    rc ??= readContextForSpecialty(c, sp);
     let list: ReturnType<typeof suggestions> = [];
     try {
       if (tool.schema) list = suggestions(tool.schema, parseWidgetData(tool.schema, data), sp.id, rc);

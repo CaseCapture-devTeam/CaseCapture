@@ -7,7 +7,7 @@ import { useContent } from '@/features/content/store';
 import { noteLibraryChange } from '@/features/library/changes';
 import { specialtyFromContent, standardSpecialty } from '@/features/content/merge';
 import { TEMPLATE_TOMBSTONE_MS } from '@/features/library/payload';
-import { addNewItems, addNewTools, addedCount, diffClinical, diffSections, effectiveBase, hasChanges, rebase, rebaseClinical, type ListChange } from './diff';
+import { addNewItems, addNewTools, addedCount, diffClinical, diffSections, effectiveBase, hasChanges, rebase, rebaseClinical, upgradeClinicalOrder, type ListChange } from './diff';
 import { OWN_NAME_MAX, fromDraft, initialNextSlots, normalizeDraft, toDraft, type DraftSpecialty } from './convert';
 import { effectiveWidgets, parseClinical, sanitizeClinicalRow } from '@/features/specialties/widgets/clinicalConfig';
 import { isOwnTemplateId, OWN_ID_RE } from './links';
@@ -86,6 +86,13 @@ export const OWN_TEMPLATE_MAX = 40;
 
 /** An own template that is still there (not deleted). */
 export const isLiveOwn = (row: Pick<CustomTemplate, 'id' | 'deletedAt'> | undefined): boolean => !!row && isOwnTemplateId(row.id) && !row.deletedAt;
+
+/** The specialty with its tool order brought up to a changed default order, when its clinical section still follows the old standard (see upgradeClinicalOrder). */
+function withUpgradedOrder<T extends Specialty>(sp: T): T {
+  if (!sp.clinical) return sp;
+  const clinical = upgradeClinicalOrder(sp.clinical, sp.id);
+  return clinical === sp.clinical ? sp : { ...sp, clinical, widgets: effectiveWidgets(clinical) };
+}
 
 /** The fields of a specialty and nothing else (a template row also carries bookkeeping: base version, snapshot, slots ...). */
 function plainSpecialty(sp: Specialty): Specialty {
@@ -222,7 +229,7 @@ export async function startDraft(id: string): Promise<{ draft: DraftSpecialty; s
     const ownDraft: DraftSpecialty = { ...draft, name: { en: row.name, ar: row.nameAr === row.name ? '' : row.nameAr }, desc: { en: row.desc, ar: row.descAr === row.desc ? '' : row.descAr } };
     return { draft: ownDraft, std, existing, nextSlot: next, own: true };
   }
-  const source: Specialty = existing ? sanitizeClinicalRow(existing) : standard;
+  const source: Specialty = existing ? withUpgradedOrder(sanitizeClinicalRow(existing)) : standard;
   const { draft, next } = normalizeDraft(toDraft(source), existing?.nextSlot ?? initialNextSlots(source));
   return { draft, std: standard, existing, nextSlot: next, own: false };
 }

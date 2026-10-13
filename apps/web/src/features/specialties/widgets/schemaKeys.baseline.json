@@ -372,6 +372,14 @@
           "tongue"
         ]
       },
+      "lips": {
+        "kind": "select",
+        "options": [
+          "normal",
+          "protrusive",
+          "retrusive"
+        ]
+      },
       "litL1": {
         "kind": "number",
         "min": 0,
@@ -431,6 +439,14 @@
         "kind": "computed",
         "min": 0,
         "max": 60
+      },
+      "lowerIncisors": {
+        "kind": "select",
+        "options": [
+          "normal",
+          "proclined",
+          "retroclined"
+        ]
       },
       "midlineL": {
         "kind": "number",
@@ -500,6 +516,22 @@
         "kind": "number",
         "min": -15,
         "max": 20
+      },
+      "profile": {
+        "kind": "select",
+        "options": [
+          "concave",
+          "convex",
+          "straight"
+        ]
+      },
+      "skeletalClass": {
+        "kind": "select",
+        "options": [
+          "I",
+          "II",
+          "III"
+        ]
       },
       "spee": {
         "kind": "number",
@@ -590,9 +622,33 @@
         "kind": "number",
         "min": 3,
         "max": 9.5
+      },
+      "upperIncisors": {
+        "kind": "select",
+        "options": [
+          "normal",
+          "proclined",
+          "retroclined"
+        ]
+      },
+      "verticalPattern": {
+        "kind": "select",
+        "options": [
+          "average",
+          "high",
+          "low"
+        ]
       }
     },
     "sets": {
+      "fromCeph": [
+        "lips",
+        "lowerIncisors",
+        "profile",
+        "skeletalClass",
+        "upperIncisors",
+        "verticalPattern"
+      ],
       "core": [
         "boltonAnterior",
         "boltonOverall",
@@ -649,7 +705,8 @@
       ]
     },
     "defaultSets": [
-      "core"
+      "core",
+      "fromCeph"
     ]
   },
   "implantSite": {

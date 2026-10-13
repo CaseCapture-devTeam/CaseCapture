@@ -226,29 +226,66 @@ describe('Diagnose, two halves', () => {
 
 describe('the Records accordion', () => {
   beforeEach(() => openCase('ortho'));
+  const row = (id: string) => $(`[data-record-row="${id}"]`)!;
+  const head = (id: string) => row(id).querySelector<HTMLButtonElement>('button[aria-expanded]')!;
+  const next = (id: string) => $(`[data-record="${id}"] [data-records-next]`) as HTMLButtonElement | null;
+  const nextLabel = (id: string) => clean(next(id)?.textContent);
+  const mark = (id: string) => (id === 'teeth' ? $('[data-record="teeth"] [data-step-mark]') : row(id).querySelector('[data-step-mark]'))!;
+  const said = (id: string) => clean((id === 'teeth' ? $('[data-record="teeth"] h4') : row(id).querySelector('button[aria-expanded]'))!.querySelector('.sr-only')!.textContent);
+  const CEPH = { formatVersion: 1, sna: 86, snb: 78, fma: 33, u1sn: 116, impa: 78, eLower: 2, convexityAngle: -12 };
 
-  it('opens the tooth chart at once, shows every other tool as a row with its result, and builds no form until a row is opened', async () => {
+  it('numbers the steps in the order to work through them, opens the tooth chart and the first tool with nothing filled in, and builds no form for the others', async () => {
     await mount(<RecordsPanel />);
     await until(() => !!$('[data-record-chart]'));
-    expect($('[data-record="teeth"] [data-record-chart]')).not.toBeNull();
-    expect($('[data-record-chart]')!.className).toContain('chart-stacked');
-    const rows = $$('[data-record-row]');
-    expect(rows.length).toBeGreaterThan(1);
-    for (const r of rows) {
-      expect(r.getAttribute('data-open')).toBe('false');
-      expect(r.querySelector('[data-record-result]')?.textContent).toBe('Not filled yet');
-      expect(r.querySelector('[hidden]')!.childElementCount).toBe(0); // lazy: nothing built yet
+    expect($('[data-records-steps]')!.tagName).toBe('OL');
+    expect($$('[data-records-steps] > li').map((li) => li.getAttribute('data-record'))).toEqual(['teeth', 'ceph', 'orthoAnalysis', 'caseComplexity']);
+    expect($$('[data-step-mark]').map((m) => m.textContent)).toEqual(['1', '2', '3', '4']);
+    expect($('[data-record="teeth"] [data-record-chart]')!.className).toContain('chart-stacked');
+    // the chart and the first tool with nothing filled in (the cephalogram) are open; the rest wait
+    expect(row('ceph').getAttribute('data-open')).toBe('true');
+    for (const id of ['orthoAnalysis', 'caseComplexity']) {
+      expect(row(id).getAttribute('data-open')).toBe('false');
+      expect(row(id).querySelector('[data-record-result]')?.textContent).toBe('Not filled yet');
+      expect(row(id).querySelector('[hidden]')!.childElementCount).toBe(0); // lazy: nothing built yet
+      expect(head(id).getAttribute('aria-expanded')).toBe('false');
     }
-    expect(rows[0]!.querySelector('button')!.getAttribute('aria-expanded')).toBe('false');
+    // the number is only decoration: the screen reader hears the step, how many there are, and where it stands
+    expect(mark('orthoAnalysis').getAttribute('aria-hidden')).toBe('true');
+    expect(said('orthoAnalysis')).toBe('Step 3 of 4, not filled yet.');
+    expect(said('teeth')).toBe('Step 1 of 4, not filled yet.');
+    expect(head('ceph').getAttribute('aria-controls')).toBe(row('ceph').querySelector('[hidden], div[id]')!.id);
+  });
+
+  it('shows three states: a tick when a tool holds data of its own, “N from ceph” when it only has values taken from the cephalogram, else “Not filled yet”; and opens the first tool not filled', async () => {
+    writeTool('ceph', CEPH);
+    await mount(<RecordsPanel />);
+    await until(() => !!$('[data-record-chart]'));
+    expect(mark('ceph').getAttribute('data-state')).toBe('done');
+    expect(mark('ceph').querySelector('svg')).not.toBeNull();
+    expect(mark('ceph').textContent).toBe(''); // the tick replaces the number
+    expect(said('ceph')).toBe('Step 2 of 4, done.');
+    expect(mark('orthoAnalysis').getAttribute('data-state')).toBe('derived');
+    expect(mark('orthoAnalysis').textContent).toBe('3');
+    expect(clean(row('orthoAnalysis').querySelector('[data-record-result]')!.textContent)).toBe('6 from ceph');
+    expect(said('orthoAnalysis')).toBe('Step 3 of 4, filled in from other records.');
+    expect(mark('caseComplexity').getAttribute('data-state')).toBe('empty');
+    // the first tool without data of its own is the analysis (the cephalogram is filled, so it is closed)
+    expect(row('ceph').getAttribute('data-open')).toBe('false');
+    expect(row('orthoAnalysis').getAttribute('data-open')).toBe('true');
+    // a value the dentist records in the analysis turns it to a tick (with the headline or count of the tool)
+    act(() => useEditor.getState().update((d) => void (d.widgets = { ...d.widgets, orthoAnalysis: { formatVersion: 1, overjet: 6 } as never })));
+    await settle();
+    expect(mark('orthoAnalysis').getAttribute('data-state')).toBe('done');
+    expect(clean(row('orthoAnalysis').querySelector('[data-record-result]')!.textContent)).toMatch(/^1 of \d+ filled$/);
   });
 
   it('opens a row in place, and closing it only hides the form: the same form stays in the page', async () => {
     await mount(<RecordsPanel />);
-    const row = $('[data-record-row]')!;
-    const button = row.querySelector<HTMLButtonElement>('button')!;
+    const r = row('orthoAnalysis');
+    const button = head('orthoAnalysis');
     const panel = document.getElementById(button.getAttribute('aria-controls')!)!;
     await click(button);
-    await until(() => !row.querySelector('[data-clinical-loading]') && panel.childElementCount > 0);
+    await until(() => !r.querySelector('[data-clinical-loading]') && panel.childElementCount > 0);
     expect(button.getAttribute('aria-expanded')).toBe('true');
     expect(panel.hasAttribute('hidden')).toBe(false);
     const form = panel.firstElementChild!;
@@ -258,6 +295,84 @@ describe('the Records accordion', () => {
     expect(panel.firstElementChild).toBe(form); // hidden, never unmounted
     await click(button);
     expect(panel.firstElementChild).toBe(form);
+  });
+
+  it('opening or closing a row moves nothing above it: the tapped heading, its number and the rows before it stay as they are', async () => {
+    await mount(<RecordsPanel />);
+    const button = head('orthoAnalysis');
+    const m = mark('orthoAnalysis');
+    const before = $$('[data-records-steps] > li');
+    const markBox = m.className;
+    await click(button);
+    await click(button);
+    await click(button);
+    expect(head('orthoAnalysis')).toBe(button);
+    expect(mark('orthoAnalysis')).toBe(m);
+    expect(m.className).toBe(markBox); // the same size whatever the state
+    expect($$('[data-records-steps] > li')).toEqual(before);
+    // the number and the tick fill the same circle, so a tick never changes the heading's width either
+    writeTool('ceph', CEPH);
+    await settle();
+    expect(mark('ceph').className).toContain('size-8');
+    expect(mark('orthoAnalysis').className).toContain('size-8');
+  });
+
+  it('“Next” closes this tool, opens the next one, brings its heading into view and moves the focus to it', async () => {
+    await mount(<RecordsPanel />);
+    expect(nextLabel('ceph')).toBe('Next: Orthodontic analysis');
+    expect(nextLabel('teeth')).toBe('Next: Cephalometric analysis');
+    expect(next('ceph')!.getAttribute('class')).toContain('w-full'); // a phone: the whole width
+    expect(next('ceph')!.getAttribute('class')).toContain('sm:w-auto'); // larger: at the end of the line
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
+      scrolled.push(this);
+    });
+    await click(next('ceph'));
+    await until(() => row('orthoAnalysis').getAttribute('data-open') === 'true');
+    expect(row('ceph').getAttribute('data-open')).toBe('false');
+    expect(row('orthoAnalysis').getAttribute('data-open')).toBe('true');
+    expect(document.activeElement).toBe(head('orthoAnalysis'));
+    expect(scrolled.some((el) => el.closest('[data-record="orthoAnalysis"]') && el.matches('[data-record-head]'))).toBe(true);
+    // the tooth chart stays open (it is the page's own picture); the next one opens
+    await click(next('teeth'));
+    expect(row('ceph').getAttribute('data-open')).toBe('true');
+    expect($('[data-record="teeth"] [data-record-chart]')).not.toBeNull();
+  });
+
+  it('does not scroll smoothly when the dentist asked for less motion', async () => {
+    window.matchMedia = ((q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, onchange: null, dispatchEvent: () => false })) as never;
+    await mount(<RecordsPanel />);
+    const spy = vi.fn();
+    Element.prototype.scrollIntoView = spy;
+    await click(next('ceph'));
+    await until(() => spy.mock.calls.length > 0);
+    expect(spy.mock.calls[0]![0]).toMatchObject({ behavior: 'auto' });
+  });
+
+  it('the last tool says “Next: Diagnosis” and leads on to the problems', async () => {
+    await mount(<DiagnoseStep clinical={<RecordsPanel />} />);
+    await until(() => !!$('[data-record-chart]'));
+    await click(head('caseComplexity'));
+    expect(nextLabel('caseComplexity')).toBe('Next: Diagnosis');
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
+      scrolled.push(this);
+    });
+    await click(next('caseComplexity'));
+    expect(row('caseComplexity').getAttribute('data-open')).toBe('false');
+    expect(scrolled).toContain($('[data-diagnosis]'));
+    expect(document.activeElement).toBe($('#diagnosis-title'));
+  });
+
+  it('reads right to left in Arabic, with the arrow turned around', async () => {
+    await i18n.changeLanguage('ar');
+    applyDir('ar');
+    await mount(<RecordsPanel />);
+    await until(() => !!$('[data-record-chart]'));
+    expect(nextLabel('ceph')).toBe('التالي: تحليل التقويم');
+    expect(next('ceph')!.querySelector('svg')!.getAttribute('class')).toContain('rtl:rotate-180');
+    expect(said('orthoAnalysis')).toBe('الخطوة 3 من 4، لم تُملأ بعد.');
+    await i18n.changeLanguage('en');
   });
 
   it('says what a tool holds in a line once it has data', async () => {

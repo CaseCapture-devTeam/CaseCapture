@@ -72,7 +72,7 @@ describe('the tools of the template', () => {
     useSpecialties.setState({ custom: [{ ...BUILT_IN_SPECIALTIES.ortho!, id: 'ortho', baseId: 'ortho', updatedAt: 1, baseVersion: 0 }] });
     startCase({ ceph: { formatVersion: 1, sna: 80 } });
     mount(<ClinicalStep />);
-    expect($$('h3').map((h) => h.textContent)).toEqual(['Tooth chart', 'Orthodontic analysis', 'Cephalometric analysis', 'Case complexity (based on the ABO Discrepancy Index)']);
+    expect($$('h3').map((h) => h.textContent)).toEqual(['Tooth chart', 'Cephalometric analysis', 'Orthodontic analysis', 'Case complexity (based on the ABO Discrepancy Index)']);
   });
 });
 

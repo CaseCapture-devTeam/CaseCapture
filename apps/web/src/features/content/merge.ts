@@ -1,8 +1,9 @@
-import { mergeTrees, toothOptionTreeSchema, withBuiltinsFilled, withNewDefaultTools, type ContentDoc, type SpecialtyContent, type ToothOptionTree } from '@casecapture/shared';
+import { mergeTrees, toothOptionTreeSchema, withBuiltinsFilled, withNewDefaultTools, withToolOrder, type ContentDoc, type SpecialtyContent, type ToothOptionTree } from '@casecapture/shared';
 import { currentChipList } from '@/lib/chipAlias';
 import { LEGACY_FIRST_BY_SPECIALTY } from '@/features/specialties/widgets/teeth/builtinLegacy';
 import { BUILT_IN_ORDER, BUILT_IN_SPECIALTIES, type Specialty } from '@/features/specialties/catalog';
 import { effectiveWidgets } from '@/features/specialties/widgets/clinicalConfig';
+import { upgradeClinicalOrder } from '@/features/templates/diff';
 
 /**
  * How the published content and the built-in content become the specialties the app uses.
@@ -24,7 +25,8 @@ export function effectiveDoc(doc: ContentDoc | null): ContentDoc | null {
   if (!doc) return null;
   const hit = rolledOut.get(doc);
   if (hit) return hit;
-  const next = withNewDefaultTools(doc).doc;
+  // new default tools first, then the default order of tools (a change of order reaches a document that has not been stamped with it yet)
+  const next = withToolOrder(withNewDefaultTools(doc).doc);
   rolledOut.set(doc, next);
   return next;
 }
@@ -106,6 +108,13 @@ export function withCurrentChips(sp: Specialty): Specialty {
     findings: chips(sp.findings),
     cc: chips(sp.cc),
   };
+  // A change of the default order of two tools reaches a template that still follows the standard order (see upgradeClinicalOrder).
+  const clinical = sp.clinical ? upgradeClinicalOrder(sp.clinical, sp.id) : undefined;
+  if (clinical && clinical !== sp.clinical) {
+    changed = true;
+    result.clinical = clinical;
+    result.widgets = effectiveWidgets(clinical);
+  }
   const out = changed ? result : sp;
   rewording.set(sp, out);
   return out;

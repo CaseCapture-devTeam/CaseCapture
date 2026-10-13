@@ -504,5 +504,9 @@ describe('a schema may only add keys and options', () => {
     expect(additiveViolations(shipped, schemaShape({ ...TOY, sets: [sets[0]], defaultSets: ['one'] }))).toEqual(['set "two": removed or renamed']);
     expect(additiveViolations(shipped, schemaShape({ ...TOY, sets: [{ ...sets[0], fields: ['sna'] }, sets[1]], defaultSets: ['one'] }))).toEqual(['set "one": measurement "snb" removed from the set']);
     expect(additiveViolations(shipped, schemaShape({ ...TOY, sets, defaultSets: ['one', 'two'] }))).toEqual(['default sets changed from [one] to [one, two] (old cases would show other analyses)']);
+    // a brand-new set may be on by default (it has no history in saved cases); a default set may not go off
+    const withNew = [...sets, { id: 'three', label: { en: '3', ar: '3' }, fields: ['sna'] }];
+    expect(additiveViolations(shipped, schemaShape({ ...TOY, sets: withNew, defaultSets: ['one', 'three'] }))).toEqual([]);
+    expect(additiveViolations(shipped, schemaShape({ ...TOY, sets: withNew, defaultSets: ['three'] }))).toEqual(['default sets changed from [one] to [three] (old cases would show other analyses)']);
   });
 });

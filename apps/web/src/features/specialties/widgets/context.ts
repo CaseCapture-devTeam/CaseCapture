@@ -16,15 +16,35 @@ export interface PatientInfo {
 }
 
 /** What a typed dependency may read. */
-export type InputType = 'number' | 'choice' | 'multi' | 'text' | 'teeth' | 'toothChart';
+export type InputType = 'number' | 'choice' | 'multi' | 'text' | 'teeth' | 'toothChart' | 'band';
 
 /** A value another tool hands over, or `undefined` when it is missing (not entered, not there, or of the wrong type). */
 export type ExternalReader = (tool: string, key: string) => unknown;
+
+/**
+ * A graded number of another tool, with the side of its norm it falls on (an input of type `band`). The norm and its limits belong to the
+ * SOURCE tool (as the dentist's template shapes them), so a tool that reads it can never disagree with the form of the tool it comes from.
+ */
+export interface BandReading {
+  value: number;
+  /** Below, inside or above the norm of the source field. */
+  at: 'low' | 'normal' | 'high';
+  /** The wording of the source field's own band for this value ("Skeletal Class II"), when it has one. */
+  label?: L10n;
+  /** Short name of the source field ("ANB") and its value with the unit ("6°"), for a reason line. */
+  abbr?: string;
+  display: L10n;
+}
+
+/** Reads a graded number of another tool. Missing, or not graded (no norm for this patient) = `undefined`. */
+export type ExternalBandReader = (tool: string, key: string) => BandReading | undefined;
 
 export interface ReadContext {
   patient?: PatientInfo;
   /** Reads a value of another tool of the same case. Missing = `undefined`. */
   external?: ExternalReader;
+  /** Reads a graded number of another tool (inputs of type `band`). Missing = `undefined`. */
+  externalBand?: ExternalBandReader;
 }
 
 /* ---------------------------------------------------------------- patient */

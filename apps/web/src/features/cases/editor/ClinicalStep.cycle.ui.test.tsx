@@ -10,7 +10,7 @@ import { setCycle } from '@/test/cycleSwitch';
 import { readAuto } from '../cycle/sync';
 import { ClinicalStep } from './ClinicalStep';
 
-const molarGroup = () => $$('[role="radiogroup"]').find((g) => $$('button', g).some((b) => b.textContent === 'Class II'))!;
+const molarGroup = () => $$('[role="radiogroup"]').find((g) => document.getElementById(g.getAttribute('aria-labelledby') ?? '')?.textContent === 'Molar relationship — right')!;
 const chips = () => Object.values(useEditor.getState().c!.problem).flat().map((t) => t.text);
 
 function startCase(specialty = 'ortho') {

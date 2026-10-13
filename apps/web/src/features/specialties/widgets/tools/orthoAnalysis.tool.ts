@@ -2,7 +2,8 @@
  * Orthodontic analysis (`orthoAnalysis`): the clinical / study-model record (molar and canine relationship, overjet, overbite, space,
  * midlines, crossbite, Bolton, habits) with its thresholds. Every number and sentence is here, with its source.
  */
-import { both, type AnalysisSet, type Band, type L10n, type NumberField, type SelectField, type Sug, type ToothPickerField, type WidgetSchema } from '../schema';
+import { both, type AnalysisSet, type Band, type InputRef, type Inputs, type L10n, type NumberField, type SelectField, type Sug, type ToothPickerField, type WidgetSchema } from '../schema';
+import { typeMatches, type BandReading } from '../inputs';
 import { describeSections, finding, problem } from '../normsKit';
 import { schemaTool, type ClinicalTool } from '../tool';
 import { isPrimary, positionOf, quadrantOf } from '../teeth/numbering';
@@ -305,7 +306,154 @@ const HABITS: SelectField = {
   ],
 };
 
+
+/* ============================================================ filled in by itself from the cephalogram */
+
+/**
+ * The six rows of the orthodontic analysis that the cephalometric tracing can already tell. Each is a plain choice that, until the dentist picks
+ * one, reads its value from the `ceph` tool (marked "From ceph" in the form), through the graded reading of the measurement: the norm and the
+ * direction (high / low) are the ceph tool's own, as the specialty's template shapes them, so this form can never disagree with the ceph form.
+ * Nothing is stored until the dentist chooses; his choice stays even when the ceph numbers change. Without a ceph tool (clear aligners) or without
+ * the numbers they are ordinary empty choices. They carry no chips of their own (the ceph tool keeps those).
+ */
+const CEPH_SOURCE = { tool: 'ceph', label: both('ceph', 'السيفالومتري') } as const;
+const bandOf = (key: string): InputRef => ({ tool: 'ceph', key, type: 'band', optional: true });
+const readBand = (x: Inputs, name: string): BandReading | undefined => (typeMatches('band', x[name]) ? (x[name] as BandReading) : undefined);
+
+/** "ANB 6°: Skeletal Class II": the measurement, its value, and the wording of its band (or that it is within the norm). */
+function whyBand(b: BandReading): L10n {
+  const within = both('within the norm', 'ضمن المعدل');
+  const name = b.abbr ? `${b.abbr} ` : '';
+  return both(`${name}${b.display.en}: ${(b.label ?? within).en}`, `${name}${b.display.ar}: ${(b.label ?? within).ar}`);
+}
+
+/** The first of these measurements (in order) that has a graded value gives the answer: below its norm, inside it, above it. */
+function bySide(names: readonly string[], answer: { low: string; normal: string; high: string }) {
+  return (x: Inputs): { value: string; reason: L10n } | undefined => {
+    for (const n of names) {
+      const b = readBand(x, n);
+      if (b) return { value: answer[b.at], reason: whyBand(b) };
+    }
+    return undefined;
+  };
+}
+
+const fromCeph = (extra: Omit<SelectField, 'kind' | 'derive'>, inputs: Record<string, InputRef>, rule: NonNullable<SelectField['derive']>['rule']): SelectField => ({
+  kind: 'select',
+  ...extra,
+  derive: { from: CEPH_SOURCE, inputs, rule },
+});
+
+const SKELETAL_CLASS: SelectField = fromCeph(
+  {
+    key: 'skeletalClass',
+    abbr: 'Skeletal class',
+    label: both('Skeletal class', 'الصنف الهيكلي'),
+    source: 'Cephalometric analysis: the class the dentist confirmed there, else ANB (Steiner 1953: ANB 2° ± 2, so Class I is 0° to 4°)',
+    docRules: ['Filled from the cephalometric analysis: the skeletal class the dentist confirmed there; if none, ANB (above its norm = Class II, below = Class III, inside = Class I).'],
+    options: [
+      { value: 'I', label: both('Class I', 'Class I') },
+      { value: 'II', label: both('Class II', 'Class II') },
+      { value: 'III', label: both('Class III', 'Class III') },
+    ],
+  },
+  { confirmed: { tool: 'ceph', key: 'skeletalClass', type: 'choice', optional: true }, anb: bandOf('anb') },
+  (x) => {
+    const sure = x.confirmed;
+    if (sure === 'I' || sure === 'II' || sure === 'III') return { value: sure, reason: both('Class confirmed in the cephalometric analysis', 'الصنف المؤكَّد في التحليل السيفالومتري') };
+    return bySide(['anb'], { low: 'III', normal: 'I', high: 'II' })(x);
+  },
+);
+
+const VERTICAL_PATTERN: SelectField = fromCeph(
+  {
+    key: 'verticalPattern',
+    abbr: 'Vertical',
+    label: both('Vertical pattern', 'النمط العمودي'),
+    source: 'Cephalometric analysis: FMA (Tweed 1954: 25° ± 3), else SN–MP (Steiner: 32° ± 5)',
+    docRules: ['Filled from the cephalometric analysis: FMA; if not there, SN–MP. Above its norm = high angle, below = low angle, inside = average.'],
+    options: [
+      { value: 'low', label: both('Low angle', 'زاوية منخفضة (Low angle)') },
+      { value: 'average', label: both('Average', 'متوسطة (Average)') },
+      { value: 'high', label: both('High angle', 'زاوية عالية (High angle)') },
+    ],
+  },
+  { fma: bandOf('fma'), snmp: bandOf('snmp') },
+  bySide(['fma', 'snmp'], { low: 'low', normal: 'average', high: 'high' }),
+);
+
+const incisorOptions: SelectField['options'] = [
+  { value: 'retroclined', label: both('Retroclined', 'مائلة للخلف (Retroclined)') },
+  { value: 'normal', label: both('Normal', 'طبيعية (Normal)') },
+  { value: 'proclined', label: both('Proclined', 'مائلة للأمام (Proclined)') },
+];
+const INCISOR_SIDES = { low: 'retroclined', normal: 'normal', high: 'proclined' } as const;
+
+const UPPER_INCISORS: SelectField = fromCeph(
+  {
+    key: 'upperIncisors',
+    abbr: 'U1',
+    label: both('Upper incisor inclination', 'ميلان القواطع العلوية'),
+    source: 'Cephalometric analysis: U1–SN (Steiner; Riolo et al. 1974: 103° ± 6), else U1–NA (Steiner 1953: 22° ± 2)',
+    docRules: ['Filled from the cephalometric analysis: U1–SN; if not there, U1–NA. Above its norm = proclined, below = retroclined, inside = normal.'],
+    options: incisorOptions,
+  },
+  { u1sn: bandOf('u1sn'), u1na: bandOf('u1na') },
+  bySide(['u1sn', 'u1na'], INCISOR_SIDES),
+);
+
+const LOWER_INCISORS: SelectField = fromCeph(
+  {
+    key: 'lowerIncisors',
+    abbr: 'L1',
+    label: both('Lower incisor inclination', 'ميلان القواطع السفلية'),
+    source: 'Cephalometric analysis: IMPA (Tweed 1954: 90° ± 5), else L1–NB (Steiner 1953: 25° ± 2)',
+    docRules: ['Filled from the cephalometric analysis: IMPA; if not there, L1–NB. Above its norm = proclined, below = retroclined, inside = normal.'],
+    options: incisorOptions,
+  },
+  { impa: bandOf('impa'), l1nb: bandOf('l1nb') },
+  bySide(['impa', 'l1nb'], INCISOR_SIDES),
+);
+
+const LIPS: SelectField = fromCeph(
+  {
+    key: 'lips',
+    abbr: 'Lips',
+    label: both('Lips', 'الشفتان'),
+    source: 'Cephalometric analysis: lower lip to the E-line (Ricketts 1968: −2 mm ± 2), else the upper lip (−4 mm ± 2)',
+    docRules: ['Filled from the cephalometric analysis: the lower lip to the E-line; if not there, the upper lip. In front of its norm = protrusive, behind = retrusive, inside = normal. Ricketts’ values are adult values: a child may read as protrusive more easily.'],
+    options: [
+      { value: 'retrusive', label: both('Retrusive', 'متراجعة (Retrusive)') },
+      { value: 'normal', label: both('Normal', 'طبيعية (Normal)') },
+      { value: 'protrusive', label: both('Protrusive', 'بارزة (Protrusive)') },
+    ],
+  },
+  { eLower: bandOf('eLower'), eUpper: bandOf('eUpper') },
+  bySide(['eLower', 'eUpper'], { low: 'retrusive', normal: 'normal', high: 'protrusive' }),
+);
+
+const PROFILE: SelectField = fromCeph(
+  {
+    key: 'profile',
+    abbr: 'Profile',
+    label: both('Profile (skeletal convexity)', 'البروفايل (التحدب الهيكلي)'),
+    source: 'Cephalometric analysis: the angle of convexity N–A–Pog (Downs 1948: −8.5° to 10°)',
+    docRules: ['Filled from the cephalometric analysis: the angle of convexity. Above its range = convex, below = concave, inside = straight.'],
+    options: [
+      { value: 'concave', label: both('Concave', 'مقعر (Concave)') },
+      { value: 'straight', label: both('Straight', 'مستقيم (Straight)') },
+      { value: 'convex', label: both('Convex', 'محدب (Convex)') },
+    ],
+  },
+  { convexity: bandOf('convexityAngle') },
+  bySide(['convexity'], { low: 'concave', normal: 'straight', high: 'convex' }),
+);
+
+/** The rows the tracing can tell, with the order each is read from (the first measurement that is there decides). Exported for the tests. */
+export const CEPH_DERIVED = [SKELETAL_CLASS, VERTICAL_PATTERN, UPPER_INCISORS, LOWER_INCISORS, LIPS, PROFILE] as const;
+
 export const ORTHO_SECTIONS = [
+  { id: 'fromCeph', title: both('From the cephalogram', 'من الأشعة السيفالومترية'), fields: CEPH_DERIVED },
   { id: 'sagittal', title: both('Molar and canine relationship', 'علاقة الأرحاء والأنياب'), fields: [MOLAR_R, MOLAR_L, CANINE_R, CANINE_L] },
   { id: 'incisors', title: both('Overjet, overbite and open bite', 'البروز، العضة والعضة المفتوحة'), fields: [OVERJET, OVERBITE, OVERBITE_PCT, OPEN_BITE, SPEE] },
   { id: 'space', title: both('Space and midlines', 'المسافات والخطوط الوسطية'), fields: [CROWDING_U, CROWDING_L, MIDLINE_U, MIDLINE_U_SIDE, MIDLINE_L, MIDLINE_L_SIDE] },
@@ -321,6 +469,7 @@ const CORE_KEYS = [MOLAR_R, MOLAR_L, CANINE_R, CANINE_L, OVERJET, OVERBITE, OVER
  * space analyses are sets the dentist switches on when the case needs them.
  */
 export const ORTHO_SETS: readonly AnalysisSet[] = [
+  { id: 'fromCeph', label: both('From the cephalogram', 'من الأشعة السيفالومترية'), source: 'Filled in by itself from the cephalometric analysis; the dentist’s own choice always wins', fields: CEPH_DERIVED.map((f) => f.key) },
   { id: 'core', label: both('Bite and alignment', 'الإطباق والاصطفاف'), fields: CORE_KEYS },
   { id: 'mixed', label: both('Mixed-dentition space (Tanaka–Johnston)', 'مسافة الأسنان المختلطة (Tanaka–Johnston)'), source: TANAKA_JOHNSTON, fields: TJ_FIELDS.map((f) => f.key) },
   { id: 'little', label: both('Little’s irregularity index', 'مؤشر Little لعدم الانتظام'), source: LITTLE_1975, fields: LITTLE_FIELDS.map((f) => f.key) },
@@ -333,7 +482,7 @@ export const ORTHO_SCHEMA: WidgetSchema = {
   slideTitle: both('Orthodontic analysis', 'تحليل التقويم'),
   sections: ORTHO_SECTIONS,
   sets: ORTHO_SETS,
-  defaultSets: ['core'],
+  defaultSets: ['fromCeph', 'core'],
 };
 
 export const tool: ClinicalTool = schemaTool({
@@ -346,6 +495,12 @@ export const tool: ClinicalTool = schemaTool({
     // Plain pickers without a source (the "shifted to right / left" answers) carry no clinical value to review.
     rows: describeSections('orthoAnalysis', ORTHO_SECTIONS),
     confirm: [
+      {
+        item: 'Rows filled in from the cephalogram',
+        question:
+          'Six rows are filled in by themselves from the cephalometric analysis until the dentist picks a value: skeletal class (the class confirmed there, else ANB: above its norm = Class II, below = Class III), vertical pattern (FMA, else SN–MP: above = high angle, below = low angle), upper incisors (U1–SN, else U1–NA: above = proclined, below = retroclined), lower incisors (IMPA, else L1–NB: same directions), lips (lower lip to the E-line, else the upper lip: in front of the norm = protrusive, behind = retrusive) and profile (angle of convexity: above = convex, below = concave). The limits are the cephalometric tool’s own norms. Agree with the order of the measurements and the directions?',
+      },
+      { item: 'Lips for a growing patient', question: 'Ricketts’ E-line values are adult values (the lips sit further back with age), so the lips row can read “protrusive” more easily in a child. It is only a starting point the dentist can change. Keep it for all ages?' },
       { item: 'Tanaka–Johnston prediction', question: 'The width of canine + two premolars of one side is predicted as half the sum of the four lower incisors plus 10.5 mm (lower arch) or 11.0 mm (upper arch). The balance is the space available minus that prediction; below zero is a shortage. The formula predicts an average, with an error of a millimetre or two. Agree?' },
       { item: 'Grading of the predicted shortage', question: 'For a whole arch the shortage is graded like the crowding entry: mild 1 to under 4 mm, moderate 4 to under 8, severe 8 or more. For one side only the sign is used. The app never suggests an extraction from this prediction. Agree?' },
       { item: 'Little’s irregularity index bands', question: '0 perfect, 1–3 minimal, 4–6 moderate, 7–9 severe, 10 or more very severe (Little 1975, lower arch). With decimals the app reads 3.4 as minimal and 4.0 as moderate. The same scale is used for the upper arch, which Little did not describe. Agree?' },

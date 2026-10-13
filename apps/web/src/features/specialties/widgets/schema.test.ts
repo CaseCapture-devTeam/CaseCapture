@@ -85,7 +85,7 @@ describe('status against a norm', () => {
     const r = interpret(TOY, { sna: 81 });
     expect(r.fields.snb.filled).toBe(false);
     expect(r.fields.snb.status).toBe('none');
-    expect(r.sections[0]).toEqual({ id: 'a', filled: 1, total: 5, abnormal: 0 });
+    expect(r.sections[0]).toEqual({ id: 'a', filled: 1, derived: 0, total: 5, abnormal: 0 });
     expect(interpret(TOY, undefined).filled).toBe(0);
   });
 });
@@ -361,7 +361,7 @@ describe('repeat: lists of groups', () => {
   it('counts a repeat as one filled field, and every abnormal reading of its groups in its section', () => {
     const r = interpret(TOY_REPEAT, { sites: [{ id: 'a', width: 5, diameter: 4 }, { id: 'b', width: 5.5, diameter: 4 }] });
     expect(r.fields.sites).toMatchObject({ kind: 'repeat', filled: true, value: 2 });
-    expect(r.sections[0]).toEqual({ id: 'sites', filled: 1, total: 2, abnormal: 4 }); // two narrow ridges + two margins
+    expect(r.sections[0]).toEqual({ id: 'sites', filled: 1, derived: 0, total: 2, abnormal: 4 }); // two narrow ridges + two margins
     expect(interpret(TOY_REPEAT, { sites: [{ id: 'a' }] }).fields.sites).toMatchObject({ filled: false, value: 0 });
     expect(interpret(TOY_REPEAT, undefined).groups).toEqual({ sites: [] });
   });

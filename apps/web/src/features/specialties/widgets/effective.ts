@@ -12,7 +12,9 @@
 import type { Specialty } from '@/features/specialties/catalog';
 import { toolSetting, type ClinicalConfig, type ToolSetting } from './clinicalConfig';
 import { applySettings, CUSTOM_NORMS_LABEL, CUSTOM_NORMS_NOTE, stampData, type Effective } from './customSchema';
-import { toolOf } from './registry';
+import type { CaseRecord } from '@/domain/types';
+import { readContextFor, toolOf } from './registry';
+import type { ReadContext } from './context';
 import { activeSetIds, interpret, isFilled, parseWidgetData, pick, readingTable, type Lang, type WidgetCell, type WidgetData, type WidgetSchema } from './schema';
 import { langOf, type ClinicalTool, type WidgetDef, type WidgetPage, type WidgetTable } from './tool';
 
@@ -109,6 +111,15 @@ export function effectiveTool(sp: Pick<WithClinical, 'clinical'> | undefined, id
   const s = toolSetting(cfg, id);
   if (!settingHasEffect(s)) return base;
   return entryOf(base, s)?.built ?? base;
+}
+
+/**
+ * The reading context of a case for this specialty: the patient, and the other tools of the case read through the schemas this specialty's template
+ * shapes (edited norms), so a value one tool takes from another (the skeletal class from the cephalogram) follows the same norms as the form of
+ * the tool it comes from. Without a template section it is exactly `readContextFor`.
+ */
+export function readContextForSpecialty(c: Pick<CaseRecord, 'patient'> & Partial<Pick<CaseRecord, 'widgets'>>, sp: Pick<WithClinical, 'clinical'> | undefined, now?: Date): ReadContext {
+  return readContextFor(c, now, sp?.clinical ? (id) => effectiveTool(sp, id)?.schema : undefined);
 }
 
 /** The effective schema of a tool for this specialty, or `fallback` when there is nothing to apply (or the tool is unknown). */

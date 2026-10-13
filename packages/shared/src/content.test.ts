@@ -23,6 +23,10 @@ import {
   validateContent,
   withNewBuiltInSpecialties,
   withNewDefaultTools,
+  withToolOrder,
+  CURRENT_ORDER_REV,
+  readablePublished,
+  TOOL_ORDER_REVISIONS,
   type ContentDoc,
 } from './content.js';
 import { EXPORT_CATALOG } from './exportCatalog.js';
@@ -596,5 +600,86 @@ describe('the seen-tools record in the schema', () => {
   it('is ignored when comparing content', () => {
     const stamped: ContentDoc = { ...clone(), seenWidgets: [...KNOWN_WIDGET_IDS] };
     expect(sameContent(clone(), stamped)).toBe(true);
+  });
+});
+
+describe('the default order of tools (orderRev)', () => {
+  const oldOrder = ['teeth', 'orthoAnalysis', 'ceph', 'caseComplexity', 'teethPlan'];
+  const ortho = (doc: ContentDoc) => doc.specialties.items.ortho!.widgets;
+
+  it('the built-in order has the cephalogram before the orthodontic analysis', () => {
+    expect(ortho(defaultContentDoc())).toEqual(['teeth', 'ceph', 'orthoAnalysis', 'caseComplexity', 'teethPlan']);
+    expect(CURRENT_ORDER_REV).toBe(Math.max(...TOOL_ORDER_REVISIONS.map((r) => r.rev)));
+  });
+
+  it('swaps the pair of a document that still has the old order, and stamps it', () => {
+    const doc = clone();
+    doc.specialties.items.ortho!.widgets = [...oldOrder];
+    const before = JSON.stringify(doc);
+    const out = withToolOrder(doc);
+    expect(ortho(out)).toEqual(['teeth', 'ceph', 'orthoAnalysis', 'caseComplexity', 'teethPlan']);
+    expect(out.orderRev).toBe(CURRENT_ORDER_REV);
+    expect(JSON.stringify(doc)).toBe(before); // the input is never changed
+    expect(validateContent(out)).toEqual([]);
+  });
+
+  it('does not touch any other specialty', () => {
+    const doc = clone();
+    doc.specialties.items.ortho!.widgets = [...oldOrder];
+    const out = withToolOrder(doc);
+    for (const [id, item] of Object.entries(out.specialties.items)) if (id !== 'ortho') expect(item).toBe(doc.specialties.items[id]);
+  });
+
+  it('leaves an order the owner chose alone: the two tools are not next to each other, or the order is already new', () => {
+    const apart = clone();
+    apart.specialties.items.ortho!.widgets = ['teeth', 'orthoAnalysis', 'caseComplexity', 'ceph', 'teethPlan'];
+    expect(ortho(withToolOrder(apart))).toEqual(['teeth', 'orthoAnalysis', 'caseComplexity', 'ceph', 'teethPlan']);
+    const already = clone();
+    expect(ortho(withToolOrder(already))).toEqual(['teeth', 'ceph', 'orthoAnalysis', 'caseComplexity', 'teethPlan']);
+    const missing = clone();
+    missing.specialties.items.ortho!.widgets = ['teeth', 'orthoAnalysis', 'caseComplexity'];
+    expect(ortho(withToolOrder(missing))).toEqual(['teeth', 'orthoAnalysis', 'caseComplexity']);
+  });
+
+  it('only for the built-in specialty: a copy the owner made under the same id is his own', () => {
+    const doc = clone();
+    doc.specialties.items.ortho!.widgets = [...oldOrder];
+    doc.specialties.items.ortho!.builtIn = false;
+    expect(ortho(withToolOrder(doc))).toEqual(oldOrder);
+  });
+
+  it('orderRev stops a second swap: an owner who put the old order back keeps it', () => {
+    const doc = clone();
+    doc.specialties.items.ortho!.widgets = [...oldOrder];
+    const once = withToolOrder(doc);
+    const back: ContentDoc = structuredClone(once);
+    back.specialties.items.ortho!.widgets = [...oldOrder]; // his own choice, after the swap
+    const twice = withToolOrder(back);
+    expect(twice).toBe(back); // already up to date: the very same object
+    expect(ortho(twice)).toEqual(oldOrder);
+  });
+
+  it('a stamped document is returned as it is', () => {
+    const doc = { ...clone(), orderRev: CURRENT_ORDER_REV };
+    doc.specialties.items.ortho!.widgets = [...oldOrder];
+    expect(withToolOrder(doc)).toBe(doc);
+  });
+
+  it('orderRev is a valid optional key of a document and of a draft, and a wrong one is refused', () => {
+    expect(validateContent({ ...clone(), orderRev: 1 })).toEqual([]);
+    expect(validateContent({ ...clone(), orderRev: -1 })).not.toEqual([]);
+    expect(validateContent({ ...clone(), orderRev: 1.5 })).not.toEqual([]);
+    const draft = parseContentDraft({ ...clone(), orderRev: 1 });
+    expect(draft.ok && draft.doc.orderRev).toBe(1);
+    const none = parseContentDraft(clone());
+    expect(none.ok && 'orderRev' in none.doc).toBe(false);
+  });
+
+  it('the app reads a document that carries a top-level key it does not know', () => {
+    const future = { ...clone(), brandNewKey: { a: 1 } };
+    expect(parseContent(future).ok).toBe(false); // the strict check (the server, the editor) still refuses it
+    const r = parseContent(readablePublished(future));
+    expect(r.ok).toBe(true);
+    expect(readablePublished('nope')).toBe('nope');
   });
 });
