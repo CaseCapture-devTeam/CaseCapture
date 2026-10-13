@@ -198,6 +198,8 @@ export async function caseHtmlData(ctx: DeckContext, opts: HtmlOptions = {}) {
     generatedBy: ctx.L.generatedBy,
     /** The sign-up line at the end of the page (null: none). */
     madeWith: ctx.madeWith ?? null,
+    /** The QR code of the sign-up link for the closing block (null: none; it follows the sign-up line). */
+    qr: ctx.madeWith ? (ctx.closingQr ?? null) : null,
     name: hidePatient ? '' : c.patient.name,
     casetype: c.casetype,
     age: hidePatient ? '' : ctx.ageStr,

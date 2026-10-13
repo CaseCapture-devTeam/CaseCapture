@@ -94,6 +94,10 @@
   /* The photo editor's picture area stays a neutral dark in light and dark mode, so colours and tones read the same. */
   --stage: #0b0f14;
   --on-stage: #e8ecf1;
+  /* A sheet of white paper that stays white in both looks (a QR code needs light behind it), with the two inks that read on it: 17:1 and 7.5:1. Not set again under .dark. */
+  --paper: #ffffff;
+  --on-paper: #0b1220;
+  --on-paper-2: #475569;
   color-scheme: light;
 }
 
@@ -186,6 +190,9 @@
   --color-toast-error: var(--toast-error);
   --color-toast-action: var(--toast-action);
   --color-ok-soft: var(--ok-soft);
+  --color-paper: var(--paper);
+  --color-on-paper: var(--on-paper);
+  --color-on-paper-2: var(--on-paper-2);
   --color-stage: var(--stage);
   --color-on-stage: var(--on-stage);
   --color-hl: var(--hl);

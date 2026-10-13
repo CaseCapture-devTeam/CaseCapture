@@ -49,6 +49,7 @@ const en = {
     whatsappText: 'A case shared with you via CaseCapture:\n{{url}}',
     share: 'Share',
     shareTitle: 'A case shared with you via CaseCapture',
+    showQr: 'Show QR',
     open: 'Open',
     remove: 'Remove',
     notSaved: 'This device could not keep the link. Copy it now: it cannot be shown again.',
@@ -82,6 +83,11 @@ const en = {
     retry: 'Try again',
   },
   cancelledLate: 'The link was already made. Find it under "Share a link".',
+  qr: {
+    scan: 'Scan to open the case',
+    label: 'QR code that opens the case',
+    failed: 'The code could not be drawn. Check your connection and try again.',
+  },
   forward: {
     title: 'Send this case to a colleague',
     intro: 'They can open it right away. No sign-up needed to look.',
@@ -173,6 +179,7 @@ const ar = {
     whatsappText: 'حالة تمت مشاركتها معك عبر CaseCapture:\n{{url}}',
     share: 'مشاركة',
     shareTitle: 'حالة تمت مشاركتها معك عبر CaseCapture',
+    showQr: 'عرض رمز QR',
     open: 'فتح',
     remove: 'إزالة',
     notSaved: 'تعذّر على هذا الجهاز حفظ الرابط. انسخه الآن: لن يمكن عرضه مرة أخرى.',
@@ -214,6 +221,11 @@ const ar = {
     retry: 'حاول مرة أخرى',
   },
   cancelledLate: 'كان الرابط قد أُنشئ بالفعل. ستجده تحت «مشاركة رابط».',
+  qr: {
+    scan: 'امسح لفتح الحالة',
+    label: 'رمز QR يفتح الحالة',
+    failed: 'تعذّر رسم الرمز. تحقق من اتصالك وحاول مرة أخرى.',
+  },
   forward: {
     title: 'أرسل هذه الحالة إلى زميل',
     intro: 'يستطيع فتحها فورًا. لا حاجة إلى حساب ليطّلع عليها.',

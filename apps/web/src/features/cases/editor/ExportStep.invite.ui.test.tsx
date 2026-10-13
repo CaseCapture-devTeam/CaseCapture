@@ -25,6 +25,8 @@ vi.mock('@/features/export/generate', async (orig) => ({ ...(await orig<typeof i
 vi.mock('@/features/sync/onlineCharge', () => ({ authoriseExport: mocks.authorise }));
 vi.mock('@/features/cases/repo', async (orig) => ({ ...(await orig<typeof import('@/features/cases/repo')>()), snapshot: (...a: unknown[]) => mocks.snapshot(...a) }));
 vi.mock('@/features/engagement/exportMoments', () => ({ celebrateExport: vi.fn(async () => undefined) }));
+// The closing QR code of the slide preview is not what this file is about (and loading the code library would only slow the screen it watches).
+vi.mock('@/features/export/useClosingQr', () => ({ useClosingQr: () => null }));
 vi.mock('@/ui/overlays', async (orig) => ({ ...(await orig<typeof import('@/ui/overlays')>()), toast: mocks.toast, confirmDialog: vi.fn(async () => true) }));
 vi.setConfig({ testTimeout: 20000 });
 

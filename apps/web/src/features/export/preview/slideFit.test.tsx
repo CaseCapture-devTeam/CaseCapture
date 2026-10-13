@@ -4,7 +4,10 @@ import { KNOWN_WIDGET_IDS } from '@casecapture/shared';
 import { pageTitle, MAX_TITLE_CHARS } from '@/features/specialties/widgets/slides';
 import { buildLivePreviewContext } from '../context';
 import { buildPreviewDeck } from './buildPreview';
-import { fakeThumbs, fullestCase, journeyCase } from './fixtures';
+import { fakeThumbs, fixtureCase, fullestCase, journeyCase } from './fixtures';
+import { buildClosingQr } from '../closingQr';
+import { madeWith } from '../madeWith';
+import { STYLE_IDS } from '../looks/exportStyles';
 import { wrapRuns } from '../layout/wrap';
 import { approxMeasure } from './measure';
 import { renderSlideSvg } from './renderSvg';
@@ -132,4 +135,41 @@ describe('the treatment-steps slide with many stages', () => {
     expect(steps.slides.length).toBe(steps.entry.pages);
     for (const slide of steps.slides) expect(lowestCell(slide)).toBeLessThanOrEqual(FOOTER_TOP + 1e-6);
   });
+});
+
+describe('the closing slide with the QR code fits in every look', () => {
+  const LOOKS = ['classic', ...STYLE_IDS] as const;
+  type Box = { x: number; y: number; w: number; h: number; fontSize?: number; bold?: boolean };
+  for (const lang of ['en', 'ar'] as const) {
+    for (const look of LOOKS) {
+      it(`${look}, ${lang === 'en' ? 'English' : 'Arabic'}: the code (at least 3 cm), the words and the address are inside the slide, above the footer, and the picture draws cleanly`, async () => {
+        const f = fixtureCase('ortho', { lang });
+        if (look !== 'classic') f.c.output = { ...f.c.output, style: look };
+        const closingQr = await buildClosingQr(madeWith(lang, 'https://casecapture.pro'));
+        const deck = buildPreviewDeck(buildLivePreviewContext(f.c, f.sp, f.photos, { thumbs: fakeThumbs(f.photos), closingQr }));
+        const closing = deck.sections[deck.sections.length - 1]!;
+        expect(closing.entry.id).toBe('closing');
+        const slide = closing.slides[0]!;
+        const img = slide.ops.find((o) => o[0] === 'image')![1] as Box;
+        expect(Math.min(img.w, img.h)).toBeGreaterThanOrEqual(3 / 2.54);
+        expect(img.x).toBeGreaterThanOrEqual(0);
+        expect(img.x + img.w).toBeLessThanOrEqual(13.333);
+        expect(img.y + img.h).toBeLessThanOrEqual(FOOTER_TOP);
+        for (const op of slide.ops as unknown[][]) {
+          if (op[0] !== 'text') continue;
+          const o = op[2] as Box;
+          if (o.y > 1) {
+            if (o.y + o.h > FOOTER_TOP + 1e-6) continue; // the footer line itself
+            const text = typeof op[1] === 'string' ? op[1] : '';
+            const lines = wrapRuns([{ text }], (r) => r.text, o.w * 72, (_r, t) => approxMeasure(t, o.fontSize ?? 14, !!o.bold, false)).length;
+            expect(lines, text).toBe(1); // the caption and the address each stay on one line
+            expect((lines * (o.fontSize ?? 14) * 1.2) / 72, text).toBeLessThanOrEqual(o.h + 0.03);
+          }
+        }
+        const svg = renderToStaticMarkup(renderSlideSvg(slide, { measure: approxMeasure }));
+        expect(svg).not.toMatch(/NaN|undefined|Infinity/);
+        expect(svg).toContain('<image');
+      });
+    }
+  }
 });

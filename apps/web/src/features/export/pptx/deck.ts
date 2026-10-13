@@ -911,6 +911,25 @@ function referencesSlide(ctx: DeckContext, t: Target, title: string) {
   footerBar(ctx, s);
 }
 
+/**
+ * The closing slide with the QR code of the sign-up link: one slide at the very end of the deck, only when the file carries the "Made with CaseCapture" line (the QR code follows
+ * that rule exactly: always on the free trial, the dentist's own switch on a paid plan). It is not one of the case's slides: it is not in the slide list and cannot be reordered or
+ * hidden on its own. The code is black on white with its quiet zone (also on the dark looks, where the card stays white), 4.3 in (nearly 11 cm) wide, so a phone at the back of a
+ * lecture room can read it; the three words and the address are under it. The footers of the other slides carry no code.
+ */
+export const CLOSING_QR = { card: 4.5, pad: 0.1, top: 0.55, captionY: 5.2, captionH: 0.7, lineY: 5.95, lineH: 0.4 };
+function closingSlide(ctx: DeckContext, t: Target) {
+  const q = ctx.closingQr!;
+  const s = baseSlide(ctx, t);
+  const k = CLOSING_QR;
+  const x = (W - k.card) / 2;
+  s.addShape('roundRect', { x, y: k.top, w: k.card, h: k.card, rectRadius: 0.16, fill: { color: 'FFFFFF' }, line: { color: dcol(ctx, ctx.D.line), width: 1 } });
+  s.addImage({ data: q.png, x: x + k.pad, y: k.top + k.pad, w: k.card - 2 * k.pad, h: k.card - 2 * k.pad, altText: `${q.caption}: ${madeWithHost(q.url)}`, hyperlink: { url: q.url, tooltip: q.caption } });
+  s.addText(q.caption, { x: 1.5, y: k.captionY, w: W - 3, h: k.captionH, align: 'center', valign: 'middle', fontSize: 30, bold: true, color: ctx.C.ink, ...faceOpt(ctx), ...rtl(ctx) });
+  s.addText(`${q.line} · ${madeWithHost(q.url)}`, { x: 1.5, y: k.lineY, w: W - 3, h: k.lineH, align: 'center', valign: 'middle', fontSize: 14, color: ctx.C.muted, ...faceOpt(ctx), ...rtl(ctx) });
+  footerBar(ctx, s);
+}
+
 function renderEntry(ctx: DeckContext, t: Target, e: SlideEntry) {
   switch (e.kind) {
     case 'cover': return coverSlide(ctx, t);
@@ -977,6 +996,13 @@ export function buildDeckSections(ctx: DeckContext, t: Target, opts: { includeHi
       SECTION_NO = 0;
     }
     sections.push({ entry: e, first, count: slideCount() - first });
+  }
+  // The QR closing slide: last, after every case slide (and after the hidden ones the review screen shows dimmed), never in the style samples.
+  if (ctx.closingQr && !opts.only && sections.some((sec) => !sec.entry.hidden && sec.count > 0)) {
+    const first = slideCount();
+    closingSlide(ctx, t);
+    const title = ctx.closingQr.caption;
+    sections.push({ entry: { id: 'closing', kind: 'closing', title, defaultTitle: title, hidden: false, pages: 1 }, first, count: slideCount() - first });
   }
   return sections;
 }

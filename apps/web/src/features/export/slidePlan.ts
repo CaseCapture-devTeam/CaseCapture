@@ -10,7 +10,7 @@ import { hasFindingPhotos, planFindingPhotos } from './findingPhotoPlan';
 import { widgetSlides } from '@/features/specialties/widgets/slides';
 import { isPlanStepWidget } from '@casecapture/shared';
 
-export type SlideKind = 'cover' | 'notes' | 'photos' | 'problem' | 'plan' | 'justify' | 'steps' | 'journey' | 'team' | 'journeyPhotos' | 'findingPhotos' | 'record' | 'widget' | 'before' | 'after' | 'references';
+export type SlideKind = 'cover' | 'notes' | 'photos' | 'problem' | 'plan' | 'justify' | 'steps' | 'journey' | 'team' | 'journeyPhotos' | 'findingPhotos' | 'record' | 'widget' | 'before' | 'after' | 'references' | 'closing';
 
 export interface SlideEntry {
   id: string;
