@@ -60,6 +60,9 @@
   --reward-shine: rgb(255 255 255 / 0.5);
   /* Gold fill (the progress ring and bar on the navy box): the reward amber with a soft glow, a brighter tip at the leading end and one sweep of light. */
   --reward-tip: color-mix(in srgb, var(--reward) 40%, white);
+  /* The pale heart of the golden ring on the share page's "How it works" button (the light that travels round its edge). A plain colour, set in BOTH looks: the
+     share bar is always dark, and a token built with color-mix() on :root would keep the light look's amber there. */
+  --reward-spark: #fde68a;
   /* Toast: a dark pill in light mode, a light pill in dark mode. */
   --toast-bg: #0a2e5e;
   --toast-text: #eef4fb;
@@ -120,6 +123,7 @@
   --reward: #fbbf24;
   --reward-soft: #2b1f0a;
   --reward-text: #fbbf24;
+  --reward-spark: #fff3c4;
   --on-reward: #2b1600;
   --rail: #07162c;
   --rail-active: #10294d;
@@ -292,6 +296,25 @@ body {
     animation-duration: 1ms !important;
     transition-duration: 1ms !important;
     scroll-behavior: auto !important;
+  }
+}
+/*
+  "Move gently anyway": the ONE opt-in for a small attention cue that keeps moving, slowly and softly, for people whose phone says "less motion" (many phones switch
+  that on by themselves, e.g. in battery saver, so the owner's visitors would otherwise never see the cue at all). The rule above makes every animation last 1 ms
+  (so it can never flicker); an element that wears `cue-gentle` takes its own duration back, 1.6 times longer than the normal one, so it moves at a calmer pace.
+  How a cue uses it: its rules write their duration as `var(--cue-d)` (the normal duration, declared on the element that owns the animation, inherited by its
+  children and its ::before / ::after), and the element, or the element that owns the animated children, carries the class. The class sets only the duration
+  (an !important class rule beats the `*` rule above by specificity), so the cue itself must already be gentle in form: opacity, a thin stroke being drawn or a slow
+  ring (a rotation inside a clipped box). It is for tiny, non-essential cues the owner asked for, today exactly three: the shared page's "How it works" picture
+  and its golden ring, and the sign-up button's glow (.cta-glow). It is NOT for anything that moves layout, slides, zooms or shakes, nor for anything larger than
+  a button: those stay calm (still) under "less motion", like every other animation in the app.
+*/
+@media (prefers-reduced-motion: reduce) {
+  .cue-gentle,
+  .cue-gentle *,
+  .cue-gentle::before,
+  .cue-gentle::after {
+    animation-duration: calc(var(--cue-d, 2.5s) * 1.6) !important;
   }
 }
 .safe-bottom {
@@ -810,8 +833,9 @@ html[data-capturing] [data-support-bubble] {
 /*
   The call-to-action a visitor of a shared case should notice ("Make a case like this, free"): a halo in the accent colour that is ALWAYS there (a 16 px
   blurred glow and a hairline ring on the button itself) and breathes gently into a wider one (the ::before layer fades between 55 % and 100 %, about every
-  2.6 s, ease-in-out, back and forth). Only opacity moves, so there is no layout or paint work per frame. It does not stop on hover. Under
-  prefers-reduced-motion the halo stays, still (the breathing layer rests at a steady strength). It uses the page's own accent token, so inside the
+  2.6 s, ease-in-out, back and forth). Only opacity moves, so there is no layout or paint work per frame. It does not stop on hover. The button also wears
+  `cue-gentle` (see the "Move gently anyway" note near the top): under prefers-reduced-motion the halo keeps breathing, 1.6 times slower (about 4.2 s), instead of
+  standing still. It uses the page's own accent token, so inside the
   share bar (always the dark tokens) it is the light cyan and in the slide-up bar it follows the theme. The focus ring is its own outline: the unlayered
   box-shadow here would otherwise cover the Tailwind ring.
 */
@@ -820,6 +844,7 @@ html[data-capturing] [data-support-bubble] {
   to { opacity: 1; }
 }
 .cta-glow {
+  --cue-d: 2.6s;
   position: relative;
   isolation: isolate;
   box-shadow:
@@ -836,24 +861,19 @@ html[data-capturing] [data-support-bubble] {
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent),
     0 0 28px 6px color-mix(in srgb, var(--accent) 70%, transparent);
-  animation: cta-glow 2.6s ease-in-out infinite alternate;
+  animation: cta-glow var(--cue-d) ease-in-out infinite alternate;
 }
 .cta-glow:focus-visible {
   outline: 2px solid var(--text);
   outline-offset: 3px;
 }
-@media (prefers-reduced-motion: reduce) {
-  .cta-glow::before {
-    animation: none;
-    opacity: 0.8;
-  }
-}
 
 /*
   The small picture inside the shared page's "How it works" button (features/share/HowItWorksGlyph.tsx): a photo frame draws its outline, three plan lines write
   themselves beside it, a tick lands, it rests, and it starts again (3.6 s). Only stroke-dashoffset and opacity move, in a fixed 20 px box, so nothing around it
-  shifts, and it is NOT a glow (the sign-up button is the only glowing one). The base style is the FINISHED picture; the movement is added only when the person has
-  not asked for less motion (so the global 1 ms rule of reduce can never turn it into a flicker or an empty icon). Hover and focus do not pause it. In a right-to-left
+  shifts, and it is NOT a glow (the sign-up button is the only glowing one). The base style is the FINISHED picture, and the movement is on by default. It wears
+  `cue-gentle` (see the "Move gently anyway" note near the top): for people whose phone says "less motion" it keeps drawing, 1.6 times slower (about 5.8 s), because
+  that setting is often on by itself (battery saver) and the picture would otherwise never be seen moving. Hover and focus do not pause it. In a right-to-left
   page the frame and lines are mirrored and the tick moves to the mirrored place with its shape kept. The same rules, with no spaces, are in features/share/howGlyph.ts
   for the closing card inside the shared page (a separate document); a test keeps the two keyframe sets identical.
 */
@@ -886,22 +906,69 @@ html[data-capturing] [data-support-bubble] {
   60% { opacity: 1; }
   70%, 100% { stroke-dashoffset: 0; opacity: 1; }
 }
-.hm-g { flex: none; display: block; }
-.hm-d { stroke-dasharray: 1; stroke-dashoffset: 0; }
+.hm-g { flex: none; display: block; --cue-d: 3.6s; animation: hm-o var(--cue-d) linear infinite; }
+.hm-d { stroke-dasharray: 1; stroke-dashoffset: 0; animation-duration: var(--cue-d); animation-iteration-count: infinite; animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1); }
 [dir='rtl'] .hm-fl { transform: scaleX(-1); transform-origin: 12px 12px; }
 [dir='rtl'] .hm-tk { transform: translateX(-11.5px); }
-@media (prefers-reduced-motion: no-preference) {
-  .hm-g { animation: hm-o 3.6s linear infinite; }
-  .hm-d { animation-duration: 3.6s; animation-iteration-count: infinite; animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1); }
-  .hm-f { animation-name: hm-f; }
-  .hm-l1 { animation-name: hm-1; }
-  .hm-l2 { animation-name: hm-2; }
-  .hm-l3 { animation-name: hm-3; }
-  .hm-t { animation-name: hm-t; }
+.hm-f { animation-name: hm-f; }
+.hm-l1 { animation-name: hm-1; }
+.hm-l2 { animation-name: hm-2; }
+.hm-l3 { animation-name: hm-3; }
+.hm-t { animation-name: hm-t; }
+
+/*
+  The golden ring on the "How it works" button (features/share/HowItWorksGlyph.tsx, HowItWorksRing; the same rules, with no spaces, are in features/share/howGlyph.ts for
+  the closing card): ONE thin line of light travels round the button's own edge, all the time, endlessly (3.4 s a lap, linear). It is quieter than the sign-up
+  button's glow on purpose: 1.5 px, no halo, nothing outside the button's box. Built so that only a compositor transform moves (no repaint, and it works in every
+  browser that has masks; nothing relies on @property): the ring is an empty, decorative span laid over the button's border box; a mask keeps just its 1.5 px edge
+  (two stacked layers, one clipped to the content box and subtracted from the whole box), overflow hidden keeps the big layer inside it, and its ::before is a larger
+  square holding a conic-gradient (a comet: a soft tail, a pale heart, a short fade) that is ROTATED. A plain rotation would race along the long sides of the pill and
+  crawl at its ends, so the rotation is a table of angles (hm-ring) worked out so that the head of the light covers equal lengths of the edge in equal times
+  on a button about 3.3 times as wide as it is tall, played with `linear`. A browser without masks shows a steady thin gold edge instead. In a right-to-left page the
+  whole ring is mirrored (the light goes the other way round); the picture inside is mirrored by its own rule above. The ring wears `cue-gentle`: under "less
+  motion" it keeps turning, 1.6 times slower (about 5.4 s). The sign-up button keeps its own glow; this ring never glows.
+*/
+@keyframes hm-ring {
+  0%{transform:rotate(0deg)} 4.2%{transform:rotate(35.7deg)} 8.3%{transform:rotate(60.4deg)} 12.5%{transform:rotate(73.7deg)}
+  16.7%{transform:rotate(81.2deg)} 20.8%{transform:rotate(89.4deg)} 25%{transform:rotate(100deg)} 29.2%{transform:rotate(111.1deg)}
+  33.3%{transform:rotate(121.4deg)} 37.5%{transform:rotate(128.9deg)} 41.7%{transform:rotate(137.2deg)} 45.8%{transform:rotate(152.3deg)}
+  50%{transform:rotate(180deg)} 54.2%{transform:rotate(215.7deg)} 58.3%{transform:rotate(240.4deg)} 62.5%{transform:rotate(253.7deg)}
+  66.7%{transform:rotate(261.2deg)} 70.8%{transform:rotate(269.4deg)} 75%{transform:rotate(280deg)} 79.2%{transform:rotate(291.1deg)}
+  83.3%{transform:rotate(301.4deg)} 87.5%{transform:rotate(308.9deg)} 91.7%{transform:rotate(317.2deg)} 95.8%{transform:rotate(332.3deg)}
+  100%{transform:rotate(360deg)}
 }
-@media (prefers-reduced-motion: reduce) {
-  .hm-g, .hm-d { animation: none !important; }
+.hm-ring {
+  --cue-d: 3.4s;
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  border: 1px solid color-mix(in srgb, var(--reward) 40%, transparent);
+  pointer-events: none;
 }
+@supports ((-webkit-mask-composite: xor) or (mask-composite: exclude)) {
+  .hm-ring {
+    border: 0;
+    padding: 1.5px;
+    overflow: hidden;
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask-composite: exclude;
+  }
+  .hm-ring::before {
+    content: '';
+    position: absolute;
+    inset-inline-start: -20%;
+    top: 50%;
+    width: 140%;
+    aspect-ratio: 1;
+    margin-top: -70%;
+    background: conic-gradient(transparent 0 65%, var(--reward) 91%, var(--reward-spark) 96%, transparent 100%);
+    will-change: transform;
+    animation: hm-ring var(--cue-d) linear infinite;
+  }
+}
+[dir='rtl'] .hm-ring { transform: scaleX(-1); }
 
 /* The slide-up invitation on a shared case: it rises 16 px into place once (transform + opacity); with less motion it simply appears. */
 @keyframes share-nudge-in {

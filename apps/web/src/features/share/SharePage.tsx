@@ -9,7 +9,7 @@ import { formatDoctor } from '@/lib/text';
 import { ShareDecryptError, ShareFormatError, ShareKeyError, decryptHtml, hasWebCrypto, importKey } from './crypto';
 import { fetchPublicShare, postShareVisit, sendShareBeacon } from './api';
 import { useNoPageZoom } from './useNoPageZoom';
-import { HowItWorksGlyph } from './HowItWorksGlyph';
+import { HowItWorksGlyph, HowItWorksRing } from './HowItWorksGlyph';
 import { BEACON_EVERY_MS, beaconBody, ctaPlaceFromMessage, doctorFromHtml, endCardFromMessage, getVisitorId, injectShareFrame, lightboxFromMessage, scrollFromMessage } from './visit';
 
 /** A page that was opened stays readable for this long after, even when the link has died in the meantime (a refresh, a return from another app). */
@@ -172,14 +172,14 @@ function useVisitMeter(id: string, ready: boolean, frame: RefObject<HTMLIFrameEl
 
 /**
  * The buttons of the see-through bar. `primary` is the one a visitor should notice: "Make a case like this, free", with a halo that is always there and breathes gently
- * (`cta-glow`; it stays, still, for people who asked for less motion). `glass` is "How it works": an outline on the same glass, with a small picture in it that draws a frame, plan lines and a tick (HowItWorksGlyph; no glow, so the sign-up button stays the only glowing one). `quiet` is "Log in", for someone who already has an account.
+ * (`cta-glow`; for people who asked for less motion it keeps breathing, slower: `cue-gentle`). `glass` is "How it works": an outline on the same glass, with a small picture in it that draws a frame, plan lines and a tick (HowItWorksGlyph) and a thin golden line of light that travels round its edge (HowItWorksRing; it never glows, so the sign-up button stays the only glowing one). `quiet` is "Log in", for someone who already has an account.
  */
 const linkBtn = (variant: 'primary' | 'glass' | 'quiet') =>
   cx(
     'inline-flex h-11 shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 text-sm font-semibold outline-none focus-visible:ring-[3px] focus-visible:ring-accent/50',
     'transition-[background-color,border-color,color] duration-150 ease-out motion-reduce:transition-none',
-    variant === 'primary' && 'cta-glow bg-accent text-on-accent hover:bg-accent-hover',
-    variant === 'glass' && 'border border-white/25 bg-white/10 text-ink hover:bg-white/20',
+    variant === 'primary' && 'cta-glow cue-gentle bg-accent text-on-accent hover:bg-accent-hover',
+    variant === 'glass' && 'relative border border-white/25 bg-white/10 text-ink hover:bg-white/20',
     variant === 'quiet' && 'text-ink-2 hover:bg-white/10 hover:text-ink',
   );
 
@@ -331,6 +331,7 @@ export default function SharePage() {
               {t('share.page.login')}
             </Link>
             <Link to="/how-it-works" target="_blank" rel="noopener" className={linkBtn('glass')} data-share-how>
+              <HowItWorksRing />
               <HowItWorksGlyph />
               {t('share.page.how')}
             </Link>
