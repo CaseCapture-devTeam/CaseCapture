@@ -336,13 +336,14 @@ export default function SharePage() {
         )}
       >
         <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-2 px-3 sm:gap-3 sm:px-4">
-          <BrandLogo variant="mark" className="h-8 w-auto shrink-0 sm:hidden" />
+          {/* the small mark gives way on the very narrowest phones (under 340 px) so the three buttons keep their room */}
+          <BrandLogo variant="mark" className="h-8 w-auto shrink-0 sm:hidden max-[340px]:hidden" />
           <BrandLogo variant="full" className="h-7 w-auto shrink-0 max-sm:hidden" />
           {/* On a phone the bar has no room for a line, and one under it would cover the case's own top row: there the doctor's name is on the closing card. */}
           <p className="min-w-0 flex-1 truncate text-[13px] text-ink-2 max-md:hidden" data-share-banner>
             {doctor ? t('share.page.bannerDoctor', { doctor }) : t('share.page.banner')}
           </p>
-          <div className="ms-auto flex items-center gap-1.5">
+          <div className="ms-auto flex items-center gap-1 sm:gap-1.5">
             <Link to="/login" className={cx(linkBtn('quiet'), 'max-sm:hidden')} onClick={() => meter.tapped('login')}>
               {t('share.page.login')}
             </Link>
