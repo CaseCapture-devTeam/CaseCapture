@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as RDialog from '@radix-ui/react-dialog';
 import { LoaderCircle, TriangleAlert, X } from 'lucide-react';
 import type { DeliverFile } from '@/features/export/deliver';
 import { Button } from '@/ui/primitives';
+import { injectLightboxProbe } from '@/features/share/visit';
+import { useLightboxOpen, useNoPageZoom } from '@/features/share/useNoPageZoom';
 
 function readText(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -22,6 +24,12 @@ function readText(blob: Blob): Promise<string> {
 export function HtmlViewer({ file, onClose }: { file: DeliverFile | null; onClose: () => void }) {
   const { t } = useTranslation();
   const [state, setState] = useState<{ status: 'loading' } | { status: 'ready'; html: string } | { status: 'error' }>({ status: 'loading' });
+  const frame = useRef<HTMLIFrameElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  // The page tells us when a photo fills the screen: then the pinch is the photo's, and the app around it must not zoom.
+  const photoOpen = useLightboxOpen(frame);
+  useNoPageZoom(photoOpen, frame, box);
+  const framed = useMemo(() => (state.status === 'ready' ? injectLightboxProbe(state.html) : ''), [state]);
 
   useEffect(() => {
     if (!file) return;
@@ -50,9 +58,9 @@ export function HtmlViewer({ file, onClose }: { file: DeliverFile | null; onClos
               </Button>
             </RDialog.Close>
           </div>
-          <div className="relative min-h-0 flex-1 bg-surface-2">
+          <div ref={box} className="relative min-h-0 flex-1 bg-surface-2">
             {state.status === 'ready' && (
-              <iframe title={t('exportDelivery.viewer.title')} sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" srcDoc={state.html} className="size-full border-0 bg-white" />
+              <iframe ref={frame} title={t('exportDelivery.viewer.title')} sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" srcDoc={framed} className="size-full border-0 bg-white" />
             )}
             {state.status === 'loading' && (
               <p className="flex h-full items-center justify-center gap-2 text-[14px] text-ink-2" role="status">

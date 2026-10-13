@@ -7,6 +7,7 @@ import { BrandLogo } from '@/ui/BrandLogo';
 import { Button, cx } from '@/ui/primitives';
 import { ShareDecryptError, ShareFormatError, ShareKeyError, decryptHtml, hasWebCrypto, importKey } from './crypto';
 import { fetchPublicShare, postShareVisit, sendShareBeacon } from './api';
+import { useNoPageZoom } from './useNoPageZoom';
 import { BEACON_EVERY_MS, beaconBody, getVisitorId, injectShareFrame, lightboxFromMessage, scrollFromMessage } from './visit';
 
 /** A page that was opened stays readable for this long after, even when the link has died in the meantime (a refresh, a return from another app). */
@@ -191,6 +192,8 @@ export default function SharePage() {
   const probed = useMemo(() => (view.kind === 'ready' ? injectShareFrame(view.html) : ''), [view]);
   // A picture opened full screen inside the case has its own toolbar at the top: the bar steps aside until it is closed.
   const [pictureOpen, setPictureOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useNoPageZoom(pictureOpen, root, frame); // an open picture owns the pinch: this page must not zoom behind it
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       if (e.source !== frame.current?.contentWindow) return;
@@ -236,7 +239,7 @@ export default function SharePage() {
   }, [id, key, attempt]);
 
   return (
-    <div className="relative flex h-dvh flex-col bg-bg" data-share-view={view.kind}>
+    <div ref={root} className="relative flex h-dvh flex-col bg-bg" data-share-view={view.kind}>
       {/* A see-through bar that floats over the case: the case fills the whole screen, and the two things a visitor can do next stay in reach. */}
       <header
         data-share-bar

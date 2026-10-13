@@ -1,15 +1,16 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { buildPreviewContext } from '../context';
 import { deckLabels } from '../labels';
-import { deckFixture } from '../verify/fixtures';
+import { deckFixture, type FixtureOptions } from '../verify/fixtures';
 import { buildInteractiveHtml } from './index';
 
 vi.setConfig({ testTimeout: 60000 });
 
-async function pageHtml(lang: 'en' | 'ar') {
-  const f = deckFixture({ lang });
+async function pageHtml(lang: 'en' | 'ar', more: Partial<FixtureOptions> = {}) {
+  const f = deckFixture({ lang, ...more });
   const ctx = buildPreviewContext(f.c, f.sp, f.photos);
   ctx.photos = f.ctx.photos;
+  ctx.stepBucket = f.ctx.stepBucket;
   ctx.brand = f.ctx.brand;
   ctx.assets = f.ctx.assets;
   ctx.watermark = f.ctx.watermark;
@@ -71,6 +72,7 @@ describe.each(['en', 'ar'] as const)('the photo viewer of the web page (%s)', (l
     expect(meta).not.toMatch(/user-scalable|maximum-scale|minimum-scale/i);
     const css = /<style>([\s\S]*?)<\/style>/.exec(html)![1]!;
     expect(css).toMatch(/\.lb\{[^}]*touch-action:none/);
+    expect(css).toMatch(/\.lb\{[^}]*overscroll-behavior:contain/);
     expect(css).toMatch(/\.lb-stage\{[^}]*touch-action:none/);
     expect(css).toMatch(/\.lb-zoom\{[^}]*transform-origin:0 0/);
     expect(css).toMatch(/@media \(prefers-reduced-motion:reduce\)\{[\s\S]*\.lb-zoom\{transition:none!important\}/);
@@ -115,9 +117,17 @@ describe('the photo viewer: gestures run by the page script', () => {
   const rect = (left: number, top: number, width: number, height: number) =>
     ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
 
-  async function open(o: { noPointerEvents?: boolean } = {}) {
-    const html = await pageHtml('en');
+  let lastHtml = '';
+  const META = 'width=device-width,initial-scale=1,viewport-fit=cover';
+  async function open(o: { noPointerEvents?: boolean; fixture?: Partial<FixtureOptions>; lang?: 'en' | 'ar'; strip?: (doc: Document) => void; laidOut?: { toolsBottom: number; hintTop: number; innerHeight?: number } } = {}) {
+    const html = await pageHtml(o.lang ?? 'en', o.fixture);
+    lastHtml = html;
     const doc = new DOMParser().parseFromString(html, 'text/html');
+    o.strip?.(doc);
+    const vm = document.createElement('meta');
+    vm.name = 'viewport';
+    vm.content = doc.querySelector('meta[name="viewport"]')!.getAttribute('content')!;
+    document.head.appendChild(vm);
     const code = [...doc.querySelectorAll('script')].map((s) => s.textContent ?? '');
     doc.querySelectorAll('script').forEach((s) => s.remove());
     document.documentElement.className = 'no-js';
@@ -139,6 +149,12 @@ describe('the photo viewer: gestures run by the page script', () => {
     // an 800 x 500 picture, centred in a 1000 x 800 screen
     document.getElementById('lbStage')!.getBoundingClientRect = () => rect(100, 150, 800, 500);
     lb.getBoundingClientRect = () => rect(0, 0, 1000, 800);
+    if (o.laidOut) {
+      // a real layout: the tools end at toolsBottom, the hint starts at hintTop; the picture sits in what is left (centred between them)
+      document.getElementById('lbTools')!.getBoundingClientRect = () => rect(300, 14, 400, o.laidOut!.toolsBottom - 14);
+      (document.querySelector('.lb-hint2') as HTMLElement).getBoundingClientRect = () => rect(0, o.laidOut!.hintTop, 1000, 800 - o.laidOut!.hintTop - 16);
+      if (o.laidOut.innerHeight) Object.defineProperty(window, 'innerHeight', { value: o.laidOut.innerHeight, configurable: true });
+    }
     (document.querySelector('.card, .hs, .hero-img img') as HTMLElement).click();
     expect(lb.classList.contains('on')).toBe(true);
   }
@@ -153,6 +169,8 @@ describe('the photo viewer: gestures run by the page script', () => {
     added.splice(0).forEach(([t, type, fn, opts]) => t.removeEventListener(type, fn, opts as never));
     document.documentElement.className = '';
     document.body.innerHTML = '';
+    document.head.querySelectorAll('meta[name="viewport"]').forEach((m) => m.remove());
+    Object.defineProperty(window, 'innerHeight', { value: 768, configurable: true });
   });
 
   const ptr = (type: string, id: number, x: number, y: number, kind = 'touch', extra: PointerEventInit = {}) =>
@@ -214,10 +232,13 @@ describe('the photo viewer: gestures run by the page script', () => {
     fire(ink, ptr('pointerdown', 3, 500, 400));
     fire(ink, ptr('pointermove', 3, 530, 380));
     expect(tf()).toEqual({ s: 2, x: z.x + 30, y: z.y - 20 });
-    fire(ink, ptr('pointermove', 3, 5000, 5000)); // dragged far away: stops at the edge
+    fire(ink, ptr('pointermove', 3, 5000, 5000)); // dragged far away: it follows a third of the pull past the edge ...
+    expect(tf().x).toBeGreaterThan(-100);
+    expect(tf().x).toBeLessThan(-100 + 0.3 * 5000);
+    fire(window, ptr('pointerup', 3, 5000, 5000)); // ... and springs back to the edge on release (a diagonal pull neither turns nor closes)
     expect(tf().x).toBe(-100);
     expect(tf().y).toBe(-150);
-    fire(window, ptr('pointerup', 3, 5000, 5000));
+    expect(lb.classList.contains('on')).toBe(true);
     expect(toolOn()).toEqual(['move']);
     expect(ctx2d.stroke).not.toHaveBeenCalled(); // the Move tool never draws
   });
@@ -462,16 +483,20 @@ describe('the photo viewer: gestures run by the page script', () => {
     expect(lb.classList.contains('on')).toBe(false);
   });
 
-  /** The pictures the page opens in the viewer, in order and each once (what a swipe walks through). */
-  const srcs = () => {
-    const out: string[] = [];
+  /** The pictures the page opens in the viewer, in order and each once (what a swipe walks through): by data-lb, those without one after, in page order. */
+  const items = () => {
+    const out: { src: string; n: number | null; label: string }[] = [];
     for (const el of document.querySelectorAll('.card,.hs,.hero-img img')) {
       const img = el.tagName === 'IMG' ? (el as HTMLImageElement) : el.querySelector('img');
       const s = img?.getAttribute('src');
-      if (s && !out.includes(s)) out.push(s);
+      if (s && !out.some((x) => x.src === s)) out.push({ src: s, n: el.hasAttribute('data-lb') ? Number(el.getAttribute('data-lb')) : null, label: el.getAttribute('data-lbc') ?? '' });
     }
-    return out;
+    return out
+      .map((x, i) => ({ ...x, i }))
+      .sort((a, b) => (a.n === null ? 1 : 0) - (b.n === null ? 1 : 0) || (a.n ?? 0) - (b.n ?? 0) || a.i - b.i);
   };
+  const srcs = () => items().map((x) => x.src);
+  const list = () => (w.__lbList as () => { at: number; srcs: string[]; labels: string[]; openers: number })();
   const shown = () => (document.getElementById('lbimg') as HTMLImageElement).getAttribute('src');
   const swipe = (id: number, from: [number, number], to: [number, number], kind = 'touch') => {
     fire(lb, ptr('pointerdown', id, from[0], from[1], kind));
@@ -523,19 +548,388 @@ describe('the photo viewer: gestures run by the page script', () => {
     expect(layer.style.opacity).toBe('');
   });
 
-  it('zoomed in, a one-finger move pans and never turns the page or closes; with the pen on, a swipe draws', async () => {
+  /** One finger down at `from`, moved in steps to each point of `via` (the last is where it lifts; `lift: false` keeps it down). */
+  const drag = (id: number, from: [number, number], via: Array<[number, number]>, kind = 'touch', lift = true) => {
+    fire(lb, ptr('pointerdown', id, from[0], from[1], kind));
+    for (const p of via) fire(lb, ptr('pointermove', id, p[0], p[1], kind));
+    const last = via.at(-1) ?? from;
+    if (lift) fire(window, ptr('pointerup', id, last[0], last[1], kind));
+  };
+  /** Zoomed to 2.25x around the middle of the 1000 x 800 screen of these tests: x may run from -900 to -100, y from -475 to -150; now at x -500, y -312.5. */
+  const zoomed = () => {
+    key('+');
+    key('+');
+    return tf();
+  };
+  const at = () => list().at;
+
+  it('zoomed in, a one-finger move pans inside the limits and never turns the page or closes, not even right on a limit', async () => {
     await open();
     const first = shown();
-    key('+');
-    swipe(1, [600, 400], [380, 410]);
+    const z = zoomed();
+    expect(z).toEqual({ s: 2.25, x: -500, y: -312.5 });
+    drag(1, [600, 400], [[560, 380], [400, 300]]); // 200 left and 100 up: inside the limits
+    expect(tf()).toEqual({ s: 2.25, x: -700, y: -412.5 });
+    drag(2, [600, 400], [[400, 337.5]]); // exactly onto the left and bottom limits
+    expect(tf()).toEqual({ s: 2.25, x: -900, y: -475 });
+    drag(3, [600, 400], [[600, 400]]); // a plain tap there does nothing either
     expect(shown()).toBe(first);
     expect(lb.classList.contains('on')).toBe(true);
     key('0');
     pick('pen');
-    swipe(2, [600, 400], [380, 410]);
+    swipe(4, [600, 400], [380, 410]);
     expect(shown()).toBe(first);
     expect(lb.classList.contains('on')).toBe(true);
     expect(ctx2d.stroke).toHaveBeenCalled();
+  });
+
+  it('zoomed in and already at the bottom limit, pulling up follows a third of the pull; 80 px past the limit closes, less springs back', async () => {
+    await open();
+    zoomed();
+    drag(1, [500, 600], [[500, 437.5]]); // up 162.5: onto the bottom limit (-475)
+    expect(tf().y).toBe(-475);
+    // a pull of 60 beyond: the picture shows 30 % of it (18 px past the limit), the viewer stays open, and on release it springs back
+    fire(lb, ptr('pointerdown', 2, 500, 600));
+    fire(lb, ptr('pointermove', 2, 500, 540));
+    expect(tf().y).toBeCloseTo(-475 - 18, 6);
+    expect(tf().s).toBe(2.25);
+    expect(layer.style.opacity).not.toBe('');
+    fire(window, ptr('pointerup', 2, 500, 540));
+    expect(lb.classList.contains('on')).toBe(true);
+    expect(tf()).toEqual({ s: 2.25, x: -500, y: -475 });
+    expect(layer.style.opacity).toBe('');
+    // 79: still springs back
+    drag(3, [500, 600], [[500, 560], [500, 521]]);
+    expect(lb.classList.contains('on')).toBe(true);
+    expect(tf().y).toBe(-475);
+    // 80 (and a bit more): closes, and the next picture opens fit
+    drag(4, [500, 600], [[500, 560], [500, 519]]);
+    expect(lb.classList.contains('on')).toBe(false);
+    expect(layer.style.opacity).toBe('');
+    expect(tf()).toEqual({ x: 0, y: 0, s: 1 });
+  });
+
+  it('a pull up that starts inside the limits only counts from the moment the picture is at the limit', async () => {
+    await open();
+    zoomed(); // y = -312.5: 162.5 from the bottom limit
+    drag(1, [500, 600], [[500, 500], [500, 380]]); // 220 up = 57.5 past the limit
+    expect(lb.classList.contains('on')).toBe(true);
+    expect(tf().y).toBe(-475);
+    drag(2, [500, 600], [[500, 500], [500, 380], [500, 300]]); // 300 up = 137.5 past
+    expect(lb.classList.contains('on')).toBe(false);
+  });
+
+  it('pulled sideways 70 px past a side limit turns the page, the way a swipe does at fit (left = next, right = previous); less springs back', async () => {
+    await open();
+    zoomed(); // x = -500: 400 from the left limit (-900) and 400 from the right one (-100)
+    const here = at();
+    const n = srcs().length;
+    drag(1, [800, 400], [[600, 400], [400, 400], [331, 400]]); // 469 left = 69 past the limit
+    expect(at()).toBe(here);
+    expect(tf()).toEqual({ s: 2.25, x: -900, y: -312.5 });
+    expect(lb.classList.contains('on')).toBe(true);
+    drag(2, [800, 400], [[600, 400], [400, 400], [320, 400]]); // 480 left = 80 past
+    expect(at()).toBe((here + 1) % n);
+    expect(tf()).toEqual({ x: 0, y: 0, s: 1 }); // the next picture opens fit
+    expect(toolOn()).toEqual(['move']);
+    zoomed();
+    drag(3, [300, 400], [[500, 400], [700, 400], [790, 400]]); // 490 right = 90 past the right limit
+    expect(at()).toBe(here);
+    // a mouse drag does the same
+    zoomed();
+    drag(4, [800, 400], [[600, 400], [400, 400], [300, 400]], 'mouse');
+    expect(at()).toBe((here + 1) % n);
+  });
+
+  it('a pull that goes mostly one way decides: a diagonal pull neither turns nor closes', async () => {
+    await open();
+    zoomed();
+    const here = at();
+    drag(1, [800, 600], [[500, 450], [300, 300], [0, 150]]); // 800 left and 450 up: both past a limit by about the same
+    expect(lb.classList.contains('on')).toBe(true);
+    expect(at()).toBe(here);
+    expect(tf()).toEqual({ s: 2.25, x: -900, y: -475 });
+  });
+
+  it('a pinch in the same gesture cancels the pull, and a finger left down after a pinch only pans', async () => {
+    await open();
+    zoomed();
+    fire(lb, ptr('pointerdown', 1, 500, 600));
+    fire(lb, ptr('pointermove', 1, 500, 300)); // 300 up: 137.5 past the bottom limit
+    expect(tf().y).toBeLessThan(-475);
+    fire(lb, ptr('pointerdown', 2, 700, 600)); // a second finger: it is a pinch now
+    expect(layer.style.opacity).toBe('');
+    fire(lb, ptr('pointermove', 2, 760, 600));
+    fire(window, ptr('pointerup', 1, 500, 300));
+    fire(window, ptr('pointerup', 2, 760, 600));
+    expect(lb.classList.contains('on')).toBe(true);
+    // the other order: the pinch ends with one finger down, which then pulls far past the limit: nothing closes, nothing turns
+    const here = at();
+    key('0');
+    zoomed();
+    fire(lb, ptr('pointerdown', 3, 500, 600));
+    fire(lb, ptr('pointerdown', 4, 700, 600));
+    fire(window, ptr('pointerup', 4, 700, 600));
+    fire(lb, ptr('pointermove', 3, 500, 100));
+    fire(lb, ptr('pointermove', 3, 100, 100));
+    fire(window, ptr('pointerup', 3, 100, 100));
+    expect(lb.classList.contains('on')).toBe(true);
+    expect(at()).toBe(here);
+    expect(tf().x).toBeGreaterThanOrEqual(-900);
+    expect(tf().y).toBeGreaterThanOrEqual(-475);
+  });
+
+  it('the pull belongs to the Move tool only: with the pen, the highlighter or the laser a long drag never closes or turns', async () => {
+    await open();
+    for (const t of ['pen', 'hi', 'laser']) {
+      pick(t);
+      zoomed();
+      const before = tf();
+      const here = at();
+      drag(1, [500, 600], [[500, 400], [500, 100]]);
+      drag(2, [800, 400], [[400, 400], [100, 400]]);
+      expect(lb.classList.contains('on'), t).toBe(true);
+      expect(at(), t).toBe(here);
+      expect(tf(), t).toEqual(before);
+      key('0');
+    }
+  });
+
+  it('the pull and the swipe at fit size stay as they were: up closes, sideways turns, short springs back', async () => {
+    await open();
+    const here = at();
+    swipe(1, [500, 400], [490, 250]);
+    expect(lb.classList.contains('on')).toBe(false);
+    (document.querySelector('.card, .hs, .hero-img img') as HTMLElement).click();
+    swipe(2, [600, 400], [380, 410]);
+    expect(at()).toBe((here + 1) % srcs().length);
+    swipe(3, [500, 400], [520, 405]);
+    expect(tf()).toEqual({ x: 0, y: 0, s: 1 });
+  });
+
+  it('asks the browser for a page scale of 1 while a photo is open, and puts the viewport back exactly when it closes', async () => {
+    await open();
+    const meta = () => document.querySelector('meta[name="viewport"]')!.getAttribute('content');
+    expect(meta()).toBe(META + ',maximum-scale=1');
+    key('ArrowRight'); // another picture: not added twice
+    expect(meta()).toBe(META + ',maximum-scale=1');
+    click('lbClose');
+    expect(meta()).toBe(META);
+    (document.querySelector('.card, .hs, .hero-img img') as HTMLElement).click();
+    expect(meta()).toBe(META + ',maximum-scale=1');
+    key('Escape');
+    expect(meta()).toBe(META);
+    (document.querySelector('.card, .hs, .hero-img img') as HTMLElement).click();
+    swipe(1, [500, 400], [490, 250]); // closed by a swipe up
+    expect(meta()).toBe(META);
+  });
+
+  describe.each([
+    ['pointer events', false],
+    ['the touch fallback', true],
+  ])('the page must not zoom while a photo is open (%s)', (_name, noPointerEvents) => {
+    const twoFingers = (type: string, n: number) => {
+      const e = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(e, 'touches', { value: Array.from({ length: n }, () => ({ clientX: 1, clientY: 1 })) });
+      document.body.dispatchEvent(e);
+      return e;
+    };
+    const safari = (type: string) => {
+      const e = new Event(type, { bubbles: true, cancelable: true });
+      document.body.dispatchEvent(e);
+      return e;
+    };
+    it('stops a two-finger touchmove and Safari pinch gestures anywhere on the page, only while open', async () => {
+      await open({ noPointerEvents });
+      expect(twoFingers('touchmove', 2).defaultPrevented).toBe(true);
+      expect(twoFingers('touchmove', 1).defaultPrevented).toBe(false); // one finger still scrolls what it may
+      for (const t of ['gesturestart', 'gesturechange', 'gestureend']) expect(safari(t).defaultPrevented, t).toBe(true);
+      click('lbClose');
+      expect(twoFingers('touchmove', 2).defaultPrevented).toBe(false);
+      for (const t of ['gesturestart', 'gesturechange', 'gestureend']) expect(safari(t).defaultPrevented, t).toBe(false);
+      (document.querySelector('.card, .hs, .hero-img img') as HTMLElement).click();
+      expect(twoFingers('touchmove', 3).defaultPrevented).toBe(true);
+    });
+  });
+
+  it('puts the strip of thumbnails under the tools, one real button per picture in the viewer order, a category chip before each category, the current one marked', async () => {
+    await open({ fixture: { stepPhotos: { plan: ['ba', 'd'], stages: 3, steps: 3, loose: 2 }, findingPhotos: { plan: [1, 1] } } });
+    const strip = document.getElementById('lbStrip')!;
+    const all = items();
+    const buttons = [...strip.querySelectorAll<HTMLButtonElement>('button')];
+    expect(all.length).toBeGreaterThan(8);
+    expect(buttons.length).toBe(all.length);
+    expect(list().srcs.length).toBe(all.length);
+    // the same pictures as the big one (the very same data, no extra bytes), in the viewer order, lazily and quietly
+    expect(buttons.map((b) => b.querySelector('img')!.getAttribute('src'))).toEqual(all.map((x) => x.src));
+    for (const b of buttons) {
+      const im = b.querySelector('img')!;
+      expect(im.getAttribute('loading')).toBe('lazy');
+      expect(im.getAttribute('decoding')).toBe('async');
+      expect(b.type).toBe('button');
+    }
+    // the labels: the viewer knows them (tests and the strip), one chip before the first thumbnail of each category
+    expect(list().labels).toEqual(all.map((x) => x.label));
+    const chips = [...strip.querySelectorAll('.lb-chip')].map((c) => c.textContent);
+    expect(chips).toEqual([...new Set(all.map((x) => x.label))]);
+    expect(all.map((x) => x.label)).toEqual([...all.map((x) => x.label)].sort((a, b) => all.findIndex((q) => q.label === a) - all.findIndex((q) => q.label === b)));
+    // the strip's children: a chip, then its thumbnails, in order
+    const order = [...strip.children].map((c) => (c.classList.contains('lb-chip') ? 'chip:' + c.textContent : 'thumb'));
+    expect(order.filter((x) => x === 'thumb').length).toBe(all.length);
+    expect(order[0]).toBe('chip:' + all[0]!.label);
+    // words for screen readers: category and the place; the current one is marked
+    expect(buttons[0]!.getAttribute('aria-label')).toBe(`${all[0]!.label}, Photo 1 of ${all.length}`);
+    expect(buttons.at(-1)!.getAttribute('aria-label')).toBe(`${all.at(-1)!.label}, Photo ${all.length} of ${all.length}`);
+    expect(strip.getAttribute('aria-label')).toBe('All photos');
+    expect(strip.getAttribute('dir')).toBe('ltr');
+    const current = () => buttons.map((b, i) => (b.getAttribute('aria-current') === 'true' ? i : -1)).filter((i) => i >= 0);
+    expect(current()).toEqual([list().at]);
+    key('ArrowRight');
+    expect(current()).toEqual([list().at]);
+    expect(list().at).toBe(1);
+    key('ArrowLeft');
+    key('ArrowLeft');
+    expect(current()).toEqual([all.length - 1]);
+    swipe(1, [600, 400], [380, 410]);
+    expect(current()).toEqual([0]);
+  });
+
+  it('tapping a thumbnail shows that photo and resets the tool like turning the page does; Tab reaches it and the arrows still turn the page', async () => {
+    await open();
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>('#lbStrip button')];
+    const all = srcs();
+    pick('pen');
+    buttons[3]!.click();
+    expect(shown()).toBe(all[3]);
+    expect(at()).toBe(3);
+    expect(toolOn()).toEqual(['move']);
+    expect(buttons[3]!.getAttribute('aria-current')).toBe('true');
+    expect(buttons[0]!.hasAttribute('aria-current')).toBe(false);
+    // real buttons: focusable (no tabindex=-1), and they take Tab
+    expect(buttons.every((b) => b.tabIndex === 0)).toBe(true);
+    buttons[3]!.focus();
+    expect(document.activeElement).toBe(buttons[3]);
+    key('ArrowRight');
+    expect(at()).toBe(4);
+    expect(document.activeElement).toBe(buttons[3]); // the strip keeps its focus while the page turns
+    // tapping the current one does nothing, and the viewer stays open
+    buttons[4]!.click();
+    expect(at()).toBe(4);
+    expect(lb.classList.contains('on')).toBe(true);
+  });
+
+  it('the strip is no part of the gestures (like the tools): a press and drag on it neither moves, nor draws, nor closes; it hides while zoomed in or drawing', async () => {
+    await open();
+    const thumb = document.querySelector<HTMLElement>('#lbStrip button')!;
+    pick('pen');
+    fire(thumb, ptr('pointerdown', 1, 500, 100));
+    fire(thumb, ptr('pointermove', 1, 600, 120));
+    fire(window, ptr('pointerup', 1, 600, 120));
+    expect(ctx2d.stroke).not.toHaveBeenCalled();
+    pick('move');
+    fire(thumb, ptr('pointerdown', 2, 500, 100));
+    fire(thumb, ptr('pointermove', 2, 600, 20));
+    fire(thumb, ptr('pointermove', 2, 600, -200));
+    fire(window, ptr('pointerup', 2, 600, -200));
+    expect(tf()).toEqual({ x: 0, y: 0, s: 1 });
+    expect(lb.classList.contains('on')).toBe(true);
+    // the page's own rules hide it at the two moments (the script only sets the two markers)
+    const css = /<style>([\s\S]*?)<\/style>/.exec(lastHtml)![1]!;
+    expect(css).toMatch(/\.js \.lb\[data-z="1"\] \.lb-strip,\.js \.lb\[data-draw="1"\] \.lb-strip\{visibility:hidden/);
+    expect(css).toMatch(/@media\(max-height:419px\)\{\.lb-strip\{display:none\}\}/);
+    expect(lb.getAttribute('data-z')).toBe('0');
+    key('+');
+    expect(lb.getAttribute('data-z')).toBe('1');
+    key('0');
+    expect(lb.getAttribute('data-z')).toBe('0');
+    pick('pen');
+    expect(lb.hasAttribute('data-draw')).toBe(false);
+    fire(ink, ptr('pointerdown', 3, 500, 400));
+    expect(lb.getAttribute('data-draw')).toBe('1');
+    fire(window, ptr('pointerup', 3, 500, 400));
+    expect(lb.hasAttribute('data-draw')).toBe(false);
+  });
+
+  it('keeps the room: the strip sits right under the tools, the picture and the pan limits leave room for tools, strip and hint; no strip under 420 px of height', async () => {
+    await open({ laidOut: { toolsBottom: 110, hintTop: 760 } });
+    const strip = document.getElementById('lbStrip')!;
+    expect(strip.style.top).toBe('116px'); // directly under the tools (110) with a small gap
+    expect(lb.style.paddingTop).toBe(110 + 8 + 70 + 6 + 'px');
+    expect(lb.style.paddingBottom).toBe('44px'); // from the hint's top to the screen's bottom, and a little air
+    expect(lb.style.getPropertyValue('--lb-maxh')).toBe(800 - 194 - 44 - 8 + 'px');
+    // the pan limits are the free area (562 px high): the picture, centred in it, is at home with no offset
+    document.getElementById('lbStage')!.getBoundingClientRect = () => rect(100, 194 + 31, 800, 500);
+    key('0');
+    expect(tf()).toEqual({ x: 0, y: 0, s: 1 });
+    key('+');
+    key('+'); // 2.25x: 1125 high in a 562 high area, so the bottom limit is 562 - 31 - 1125 = -594
+    drag(1, [500, 600], [[500, 200]], 'touch', false); // 400 up: 118 past the limit
+    expect(tf().y).toBeLessThan(-594); // shown beyond it (a third of the pull) ...
+    expect(tf().y).toBeGreaterThan(-594 - 118);
+    fire(window, ptr('pointerup', 1, 500, 200));
+    expect(lb.classList.contains('on')).toBe(false); // ... and that pull was big enough to close
+    // a short screen has no strip and keeps only the tools' room
+    document.body.innerHTML = '';
+    document.head.querySelectorAll('meta[name="viewport"]').forEach((m) => m.remove());
+    await open({ laidOut: { toolsBottom: 60, hintTop: 360, innerHeight: 400 } });
+    expect(lb.style.paddingTop).toBe(60 + 8 + 'px');
+  });
+
+  it('an older page without data-lb keeps the order it is printed in, and still has a strip', async () => {
+    await open({
+      strip: (doc) => doc.querySelectorAll('[data-lb],[data-lbc]').forEach((e) => (e.removeAttribute('data-lb'), e.removeAttribute('data-lbc'))),
+    });
+    const dom: string[] = [];
+    for (const el of document.querySelectorAll('.card,.hs,.hero-img img')) {
+      const img = el.tagName === 'IMG' ? (el as HTMLImageElement) : el.querySelector('img');
+      const s = img?.getAttribute('src');
+      if (s && !dom.includes(s)) dom.push(s);
+    }
+    expect(document.querySelectorAll('[data-lb]').length).toBe(0);
+    expect(list().srcs).toEqual(dom.map((x) => x.slice(0, 24)));
+    expect(list().labels.every((l) => l === '')).toBe(true);
+    expect(document.querySelectorAll('#lbStrip button').length).toBe(dom.length);
+    expect(document.querySelectorAll('#lbStrip .lb-chip').length).toBe(0);
+    key('ArrowRight');
+    expect(shown()).toBe(dom[1]);
+  });
+
+  it('the viewer goes category by category: hero and cover pictures stand inside their category, steps and findings with theirs', async () => {
+    await open({
+      fixture: {
+        stepPhotos: { plan: ['ba', 'd'], stages: 3, steps: 3, loose: 2 },
+        findingPhotos: { plan: [1, 1] },
+        mutate: (f) => {
+          f.c.heroId = 'ph3';
+          f.photos.find((p) => p.id === 'ph1')!.cover = false;
+          f.photos.find((p) => p.id === 'ph4')!.cover = true;
+        },
+      },
+    });
+    const l = list();
+    const all = items();
+    expect(l.srcs).toEqual(all.map((x) => x.src.slice(0, 24)));
+    // every label's pictures are together, and the labels follow the specialty's category order
+    const labels = l.labels;
+    const seq = labels.filter((x, i) => i === 0 || x !== labels[i - 1]);
+    expect(seq).toEqual([...new Set(labels)]);
+    expect(seq).toEqual(['Extraoral (face)', 'Intraoral', 'Panoramic (OPG)', 'Cephalometric (lateral)', 'Tracing / superimposition', 'Diagnosis photos', 'Treatment-step photos']);
+    expect(labels.filter((x) => x === 'Treatment-step photos').length).toBe(5);
+    // the hero (a cephalometric picture) opens in the cephalometric place, not first
+    const hero = document.querySelector('.hero-img img')!;
+    expect(all.findIndex((x) => x.src === hero.getAttribute('src'))).toBe(3);
+    expect(all[3]!.label).toBe('Cephalometric (lateral)');
+    // the page opens the picture that was tapped: first in the page (the hero) is number 3 of the list
+    expect(list().at).toBe(3);
+  });
+
+  it('shows an Arabic page with its own words and a right-to-left strip', async () => {
+    await open({ lang: 'ar' });
+    const strip = document.getElementById('lbStrip')!;
+    expect(strip.getAttribute('dir')).toBe('rtl');
+    expect(strip.getAttribute('aria-label')).toBe('كل الصور');
+    expect(strip.querySelector('button')!.getAttribute('aria-label')).toMatch(/صورة 1 من \d+$/);
+    expect(document.getElementById('lbStage')!.getAttribute('dir')).toBe('ltr');
   });
 
   it('in an old browser without pointer events, the touch events do the same pinch', async () => {
