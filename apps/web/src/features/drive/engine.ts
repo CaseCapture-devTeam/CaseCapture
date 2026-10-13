@@ -3,7 +3,7 @@ import { readLibraryData } from '@/storage/backup';
 import { photoStamp } from '@/storage/merge';
 import { unreadableOf } from '@/features/photos/health/probe';
 import { deviceKnownStuck, requestHealthCheck, watchHealth } from '@/features/photos/health/signal';
-import type { PhotoRecord } from '@/domain/types';
+import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { KV, resetDriveBookkeeping } from './bookkeeping';
 import { clockMs, type RequestNote } from './netLog';
 import { createRecorder, outcomeOf, type PassReport, type PassWhy } from './passReport';
@@ -27,9 +27,11 @@ import { parseCaseBackup } from './serialize';
  * A pass starts with a RESTORE step when one is due (see `restore.ts`; only when `deps.restore` is given): a cheap listing of what is in
  * Drive, compared with the device; whatever is new or newer comes in first, then the upload step runs, in the same pass under the same
  * lock, so the two never fight. A case that was just restored is not waiting (its stamps match Drive), so it is never sent back.
- * Per case the order is: pictures (thumbnail, then full image) first, the case file LAST, then the stamp. The stamp is
- * written only if the case did not change meanwhile, so an edit during an upload simply stays waiting. A crash anywhere
- * leaves the case waiting, and the next pass repeats only what is missing (uploads are idempotent: no duplicates).
+ * Per case the order is: the thumbnails of the new or changed pictures (small), the case file, the notice for the other devices
+ * (for this case), then the full images, and last the stamp. A device that reads the case file in between shows the thumbnails
+ * and keeps those photos `pending`; their full images come on a later look. The stamp is written only if the case did not change
+ * meanwhile, so an edit during an upload simply stays waiting. A crash anywhere leaves the case waiting, and the next pass repeats
+ * only what is missing (uploads are idempotent: no duplicates).
  */
 
 export type EnginePhase = 'idle' | 'restoring' | 'backing_up' | 'paused_offline' | 'paused_pictures' | 'error_auth' | 'error_full' | 'error';
@@ -275,8 +277,9 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   let heldConflict = new Set<string>();
   // The quiet look that is running started while a case waits for readable pictures: it must not show "Backing up…" for that same case.
   let lookInBlockedState = false;
-  // Something was really sent to the provider in the pass that is running (see `onSent`).
+  // Something was really sent to the provider in the pass that is running (see `onSent`), and whether any of it has no finer notice than "something changed".
   let sentThisPass = false;
+  let sentGeneric = false;
   let remoteIndex: Map<string, RemoteCaseEntry> | null = null;
   let timer: unknown = null;
   let interval: unknown = null;
@@ -369,19 +372,43 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
         const there = remoteIndex?.get(t.refId);
         if (!(there?.deleted && there.updatedAt >= t.at && !t.trashDriveFolder)) {
           await provider.markDeleted(t.caseId, t.at, t.trashDriveFolder ? { trashFolder: true } : undefined);
-          sentThisPass = true;
+          sentThisPass = sentGeneric = true;
           // The choice has been carried out: it is not kept (it is never exported, shared or applied a second time).
           if (t.trashDriveFolder) await db.tombstones.update(t.id, { trashDriveFolder: undefined });
         }
       } else {
         await provider.deletePhoto(t.caseId, t.refId);
-        sentThisPass = true;
+        sentThisPass = sentGeneric = true;
       }
       // Confirmed: the marker moves on at once (a pass that fails later does not start from the beginning). Notes with the same time are one group.
       if (all[i + 1]?.at !== t.at) await db.kv.put({ key: KV.lastTombstoneAt, value: t.at });
     }
     // Not all of them fit in this pass: the caller asks for another one soon.
     return all.length > ordered.length;
+  }
+
+  /** A case file is in Drive: the other devices are told about THIS case (its anonymous code and the time of the version), or, when that cannot be said, that something changed. */
+  function announceCase(row: Pick<CaseRecord, 'syncId'>, at: number): void {
+    if (deps.onSentCase && row.syncId) {
+      try {
+        deps.onSentCase({ code: row.syncId, at });
+      } catch {
+        /* telling the account is a courtesy: it never breaks a pass */
+      }
+      return;
+    }
+    sentGeneric = true;
+  }
+  function announceLibrary(): void {
+    if (deps.onSentCase && deps.onSentLibrary) {
+      try {
+        deps.onSentLibrary();
+      } catch {
+        /* a courtesy */
+      }
+      return;
+    }
+    sentGeneric = true;
   }
 
   /** Re-sends of a case's pictures (a folder was found gone, or pictures were missing) in the last hour: at most a few, as a safety net. */
@@ -445,63 +472,36 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       if (await picturesBlocked(photos)) return 'pictures';
     }
 
-    // 1. Pictures next. Never the full image of a photo that is only a placeholder (`pending`).
-    const sentNow = new Set<string>();
-    await mapLimit(
-      photos.filter((p) => !p.pending),
-      concurrency,
-      async (p) => {
-        check();
-        const sig = photoSignature(p);
-        if (p.driveFileId && p.driveSig === sig) return;
-        // A stand-in thumbnail (the real one was missing in Drive when restored) is never sent: it would replace the real one.
-        const stamp = photoStamp(p);
-        if (!p.thumbPlaceholder) await provider.putPhoto(caseId, p.id, 'thumb', p.thumb, p.thumb.type || 'image/jpeg', undefined, { stamp });
-        check();
-        const res = await provider.putPhoto(caseId, p.id, 'full', p.blob, p.mime, { fileId: p.driveFileId }, { stamp, ...(display.photoNames?.[p.id] ? { name: display.photoNames[p.id]! } : {}) });
-        // An edited photo also keeps its untouched original in Drive, uploaded once (an edit that leaves the original alone does not send it again).
-        const sentOrig = origSizeOfSignature(p.driveSig);
-        if (p.orig && sentOrig !== p.orig.size) {
-          check();
-          await provider.putPhoto(caseId, p.id, 'orig', p.orig, p.orig.type || p.mime, undefined, { stamp });
-        } else if (!p.orig && sentOrig !== undefined) {
-          // The edit was undone: the original is just the picture again, and Drive keeps no second copy of it.
-          await provider.deletePhoto(caseId, p.id, ['orig']);
-        }
-        sentNow.add(p.id);
-        rec.add({ photosSent: 1 });
-        await db.photos
-          .where('id')
-          .equals(p.id)
-          .modify((r: PhotoRecord) => {
-            r.driveFileId = res.fileId;
-            // Only claim the pictures are in Drive if they are still the ones that were sent.
-            if (photoSignature(r) === sig) r.driveSig = sig;
-          });
-      },
-    );
+    // 1. The SMALL pictures first (thumbnails), then the case file, then the notice for the other devices, and only then the full images: the text and the previews
+    //    reach the other devices in seconds, the big files follow. Never the full image of a photo that is only a placeholder (`pending`).
+    //    A device that reads the case file between these steps shows the thumbnail and keeps the photo `pending` (its full image is fetched on a later look): the case
+    //    file only LISTS the photo, and a photo that is listed is never taken for a deleted one (see `restore.ts`).
+    const toSend = photos.filter((p) => !p.pending && !(p.driveFileId && p.driveSig === photoSignature(p)));
+    const toSendIds = new Set(toSend.map((p) => p.id));
+    await mapLimit(toSend, concurrency, async (p) => {
+      check();
+      // A stand-in thumbnail (the real one was missing in Drive when restored) is never sent: it would replace the real one.
+      if (!p.thumbPlaceholder) await provider.putPhoto(caseId, p.id, 'thumb', p.thumb, p.thumb.type || 'image/jpeg', undefined, { stamp: photoStamp(p) });
+    });
 
-    // 2. The case file LAST: once it is there, a restore finds a complete case.
+    // 2. The case file: the other devices find the case's text now.
     check();
     const json = JSON.stringify(caseBackupFile(row, photos, deps.now()));
-    // The pictures this device believes an EARLIER pass stored (never one sent just now: a search can lag behind a fresh upload).
-    const believed = (await db.photos.where('caseId').equals(caseId).toArray()).filter((p) => !p.pending && !!p.driveFileId && !sentNow.has(p.id)).map((p) => ({ id: p.id, fileId: p.driveFileId ?? null }));
+    // The pictures this device believes an EARLIER pass stored (never one that is about to be sent: a search can lag behind a fresh upload).
+    const believed = (await db.photos.where('caseId').equals(caseId).toArray()).filter((p) => !p.pending && !!p.driveFileId && !toSendIds.has(p.id)).map((p) => ({ id: p.id, fileId: p.driveFileId ?? null }));
     const res = await provider.putCase(caseId, json, { updatedAt: readAt }, { folderId: row.driveFolderId, expectPhotos: believed }, display);
     const { folderId } = res;
-    // The case file is in Drive: another device has something new to read (even if the pictures must still be finished).
+    // The case file is in Drive: another device has something new to read (even if the pictures must still be finished). It is told for THIS case, now.
     sentThisPass = true;
+    announceCase(row, readAt);
     // A newer copy of the case in Drive (another device) that this device has not brought in yet decides what the pictures are: no re-send then.
     const remoteNewer = (remoteIndex?.get(caseId)?.updatedAt ?? 0) > readAt;
     const needsResend = !!res.recreated || (!!res.missing && res.missing.length > 0);
-    if (needsResend && !remoteNewer && !allowResend(caseId)) {
-      // Too many re-sends of this case in the last hour (a loop is the safer thing to stop): it stays WAITING, is not marked as backed up, and
-      // is reported as a case that could not be backed up, so the dentist is never told "backed up" while a picture is missing in Drive.
-      schedule(RESEND_BACKOFF_MS);
-      return 'unsent';
-    }
-    if (needsResend && !remoteNewer) {
+    const resendNow = needsResend && !remoteNewer;
+    if (resendNow && allowResend(caseId)) {
       // A folder was found gone or in the bin while writing (everything sent into it is not stored), or some pictures are missing from
-      // Drive: those pictures go up again and the case is NOT marked as backed up, so the next pass finishes the job.
+      // Drive: those pictures go up again and the case is NOT marked as backed up, so the next pass finishes the job. (The full images of this pass are
+      // not sent into folders that were just found gone: they follow with the others.)
       const ids = res.recreated ? photos.map((p) => p.id) : res.missing!;
       await db.photos
         .where('id')
@@ -515,6 +515,38 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       // Soon the first time; after that only gently (a loop of re-sends must never become an upload storm).
       schedule(resends.get(caseId)!.length > 1 ? RESEND_BACKOFF_MS : AFTER_ACTIVITY_MS);
       return 'ok';
+    }
+
+    // 3. The full images (and the untouched original of an edited photo).
+    await mapLimit(toSend, concurrency, async (p) => {
+      check();
+      const sig = photoSignature(p);
+      const stamp = photoStamp(p);
+      const full = await provider.putPhoto(caseId, p.id, 'full', p.blob, p.mime, { fileId: p.driveFileId }, { stamp, ...(display.photoNames?.[p.id] ? { name: display.photoNames[p.id]! } : {}) });
+      // An edited photo also keeps its untouched original in Drive, uploaded once (an edit that leaves the original alone does not send it again).
+      const sentOrig = origSizeOfSignature(p.driveSig);
+      if (p.orig && sentOrig !== p.orig.size) {
+        check();
+        await provider.putPhoto(caseId, p.id, 'orig', p.orig, p.orig.type || p.mime, undefined, { stamp });
+      } else if (!p.orig && sentOrig !== undefined) {
+        // The edit was undone: the original is just the picture again, and Drive keeps no second copy of it.
+        await provider.deletePhoto(caseId, p.id, ['orig']);
+      }
+      rec.add({ photosSent: 1 });
+      await db.photos
+        .where('id')
+        .equals(p.id)
+        .modify((r: PhotoRecord) => {
+          r.driveFileId = full.fileId;
+          // Only claim the pictures are in Drive if they are still the ones that were sent.
+          if (photoSignature(r) === sig) r.driveSig = sig;
+        });
+    });
+    if (resendNow) {
+      // Too many re-sends of this case in the last hour (a loop is the safer thing to stop): it stays WAITING, is not marked as backed up, and
+      // is reported as a case that could not be backed up, so the dentist is never told "backed up" while a picture is missing in Drive.
+      schedule(RESEND_BACKOFF_MS);
+      return 'unsent';
     }
 
     // 3. Stamp it, but only what did not change while we worked.
@@ -786,6 +818,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       await provider.putLibrary(JSON.stringify(libraryBackupFile(lib.data, deps.now())));
       await db.kv.put({ key: KV.libraryHash, value: lib.hash });
       sentThisPass = true;
+      announceLibrary();
     }
     return { failed, blocked: blocked + restoreBlocked };
   }
@@ -829,14 +862,16 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   /** One pass; afterwards, if it really sent something, the app is told once (even when the pass ended in a problem later: what went up is up). */
   async function pass(): Promise<void> {
     sentThisPass = false;
+    sentGeneric = false;
     try {
       await passInner();
     } finally {
       // (A pass that ended in a way nobody wrote down, e.g. the engine was stopped in the middle, is closed here rather than left "running" in the log.)
       if (rec.open()) rec.finish('cancelled', 'cancelled');
       if (sentThisPass) {
-        sentThisPass = false;
-        if (!stopped) {
+        const generic = sentGeneric;
+        sentThisPass = sentGeneric = false;
+        if (!stopped && generic) {
           try {
             deps.onSent?.();
           } catch {

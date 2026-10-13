@@ -243,6 +243,24 @@ export async function ensureAllFullPhotos(onProgress?: (done: number, total: num
 /** At most this many cases are completed in the background per session (the rest are fetched when the dentist opens them). */
 export const BACKGROUND_CASES_PER_SESSION = 5;
 const attempted = new Set<string>();
+/**
+ * Cases whose big files were NOT (all) in Drive when asked for, with when and how many times: the other device sends the thumbnails and the case file first and the
+ * big files a few seconds after, so a first try that finds nothing is normal and is repeated soon (15 s, 45 s, 2 min, 5 min), then left to the dentist opening the case.
+ */
+const notThereYet = new Map<string, { at: number; tries: number }>();
+const RETRY_AFTER_MS = [15_000, 45_000, 120_000, 300_000] as const;
+const retryWait = (tries: number): number | null => RETRY_AFTER_MS[tries - 1] ?? null;
+/** How long until a background fetch that found big files missing should try again (null: nothing to retry). Cases already retried 4 times are left alone. */
+export function nextBackgroundRetryMs(now: number = Date.now()): number | null {
+  let soonest: number | null = null;
+  for (const e of notThereYet.values()) {
+    const wait = retryWait(e.tries);
+    if (wait === null) continue;
+    const left = Math.max(0, e.at + wait - now);
+    if (soonest === null || left < soonest) soonest = left;
+  }
+  return soonest;
+}
 
 interface ConnectionLike {
   saveData?: boolean;
@@ -288,13 +306,22 @@ export async function downloadPendingInBackground(opts: BackgroundOptions = {}):
     const rows = (await src.db.cases.bulkGet([...pending.keys()])).filter((c): c is NonNullable<typeof c> => !!c);
     rows.sort((a, b) => b.updatedAt - a.updatedAt);
     for (const c of rows) {
+      const retry = notThereYet.get(c.id);
+      const retryDue = !!retry && (retryWait(retry.tries) ?? Infinity) <= Date.now() - retry.at;
       if (attempted.size >= BACKGROUND_CASES_PER_SESSION && !attempted.has(c.id)) break;
-      if (attempted.has(c.id) || opts.skip?.(c.id)) continue;
+      if ((attempted.has(c.id) && !retryDue) || opts.skip?.(c.id)) continue;
       attempted.add(c.id);
       await (opts.idle ?? idleMoment)();
       if (source !== src || !src.isOnline()) break;
-      await ensureFullPhotos(c.id);
-      finished++;
+      try {
+        await ensureFullPhotos(c.id);
+        notThereYet.delete(c.id);
+        finished++;
+      } catch (e) {
+        // The big files are not (all) there yet, or came wrong: tried again soon; the other cases go on. Anything else (offline, signed out) ends the round.
+        if (e instanceof FullPhotosError && (e.reason === 'missing' || e.reason === 'failed')) notThereYet.set(c.id, { at: Date.now(), tries: (retry?.tries ?? 0) + 1 });
+        else throw e;
+      }
     }
   } catch {
     /* offline, signed out or Drive trouble: the dentist's own actions download what they need */
@@ -305,4 +332,5 @@ export async function downloadPendingInBackground(opts: BackgroundOptions = {}):
 /** For tests: forget what the session already tried. */
 export function resetBackgroundSession(): void {
   attempted.clear();
+  notThereYet.clear();
 }

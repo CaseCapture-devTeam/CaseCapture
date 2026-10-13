@@ -15,6 +15,7 @@ import {
   backgroundDownloadAllowed,
   casesWithPendingPhotos,
   downloadPendingInBackground,
+  nextBackgroundRetryMs,
   ensureAllFullPhotos,
   ensureFullPhotos,
   pendingPhotosOf,
@@ -320,5 +321,37 @@ describe('slowly, in the background', () => {
     await seedPending('c1', 1);
     drive.fail('getPhoto', () => new Offline('down'), 99);
     await expect(downloadPendingInBackground({ connection: null, idle })).resolves.toBe(0);
+  });
+
+  it('big files the other device has not sent yet: the case is tried again after 15 s, then 45 s (and the other cases are not held up); once they are there it is fetched', async () => {
+    await seedPending('late', 1, 9000);
+    await seedPending('ready', 1, 5000);
+    drive.fulls.delete('late/late-p0'); // the other device sent the case file and thumbnails first
+    const t0 = 50_000_000;
+    const now = vi.spyOn(Date, 'now').mockReturnValue(t0);
+    try {
+      // The first round: 'late' finds nothing, 'ready' is fetched anyway.
+      expect(await downloadPendingInBackground({ connection: null, idle })).toBe(1);
+      expect(await db.photos.get('ready-p0')).toMatchObject({ pending: false });
+      expect(await db.photos.get('late-p0')).toMatchObject({ pending: true });
+      expect(nextBackgroundRetryMs(t0)).toBe(15_000);
+      // Too early: nothing is asked.
+      now.mockReturnValue(t0 + 5_000);
+      const asked = drive.calls.length;
+      expect(await downloadPendingInBackground({ connection: null, idle })).toBe(0);
+      expect(drive.calls.length).toBe(asked);
+      // After 15 s it asks again; still nothing there: the next wait is 45 s.
+      now.mockReturnValue(t0 + 16_000);
+      expect(await downloadPendingInBackground({ connection: null, idle })).toBe(0);
+      expect(nextBackgroundRetryMs(t0 + 16_000)).toBe(45_000);
+      // The big file lands; after the wait it is fetched, and nothing is left to retry.
+      drive.fulls.set('late/late-p0', makePhoto('late', 0).blob);
+      now.mockReturnValue(t0 + 16_000 + 46_000);
+      expect(await downloadPendingInBackground({ connection: null, idle })).toBe(1);
+      expect(await db.photos.get('late-p0')).toMatchObject({ pending: false });
+      expect(nextBackgroundRetryMs(t0 + 100_000)).toBeNull();
+    } finally {
+      now.mockRestore();
+    }
   });
 });

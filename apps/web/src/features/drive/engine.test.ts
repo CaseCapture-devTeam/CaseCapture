@@ -201,13 +201,16 @@ describe('a pass', () => {
     await engine.runPass();
     expect(last()).toMatchObject({ phase: 'idle', pending: 0, lastError: null });
 
-    // For every case: all its picture uploads come before its case file.
+    // For every case: the small pictures (thumbnails) first, then the case file, and only then the full-size images.
     for (const id of ['c1', 'c2']) {
       const caseAt = provider.calls.indexOf(`putCase:${id}`);
-      const picAt = provider.calls.flatMap((c, i) => (c.startsWith(`putPhoto:${id}/`) ? [i] : []));
+      const thumbAt = provider.calls.flatMap((c, i) => (c.startsWith(`putPhoto:${id}/`) && c.endsWith('/thumb') ? [i] : []));
+      const fullAt = provider.calls.flatMap((c, i) => (c.startsWith(`putPhoto:${id}/`) && c.endsWith('/full') ? [i] : []));
       expect(caseAt).toBeGreaterThan(-1);
-      expect(picAt.length).toBeGreaterThan(0);
-      expect(Math.max(...picAt)).toBeLessThan(caseAt);
+      expect(thumbAt.length).toBeGreaterThan(0);
+      expect(fullAt.length).toBe(thumbAt.length);
+      expect(Math.max(...thumbAt)).toBeLessThan(caseAt);
+      expect(Math.min(...fullAt)).toBeGreaterThan(caseAt);
     }
     // Thumbnail before full image for each photo.
     expect(provider.calls.indexOf('putPhoto:c1/c1-p0/thumb')).toBeLessThan(provider.calls.indexOf('putPhoto:c1/c1-p0/full'));
@@ -407,25 +410,49 @@ describe('an edit during the upload', () => {
 });
 
 describe('a crash in the middle of a case', () => {
-  it('resumes without duplicates and still writes the case file last', async () => {
+  it('a crash before the case file: the thumbnails are up, nothing else; the next pass resumes without duplicates', async () => {
     await seed();
     provider.fail('putCase:c1', () => new ServerError('boom', 500));
     await engine.runPass();
     expect(last()).toMatchObject({ phase: 'error', lastError: 'server' });
-    // Pictures of c1 are up, its case file is not, and it is still waiting.
-    expect(provider.photos.has('c1/c1-p0/full')).toBe(true);
+    // The thumbnails of c1 are up; its case file and its full images are not, and it is still waiting.
+    expect(provider.calls).toContain('putPhoto:c1/c1-p0/thumb');
+    expect(provider.calls.some((c) => c.startsWith('putPhoto:c1/') && c.endsWith('/full'))).toBe(false);
     expect(provider.cases.has('c1')).toBe(false);
     expect((await db.cases.get('c1'))!.driveSyncedAt ?? 0).toBeLessThan(5000);
-    expect((await db.photos.get('c1-p0'))!.driveFileId).toBe('file-c1-p0-full');
+    expect((await db.photos.get('c1-p0'))!.driveFileId ?? null).toBeNull();
 
     provider.calls.length = 0;
     await engine.runPass();
     expect(last()).toMatchObject({ phase: 'idle', pending: 0 });
-    // The pictures were not sent again; the case file was; nothing doubled.
-    expect(provider.count('putPhoto:c1/')).toBe(0);
     expect(provider.count('putCase:c1')).toBe(1);
+    expect(provider.count('putPhoto:c1/c1-p0/full')).toBe(1);
     expect(provider.photos.size).toBe(6);
     expect(provider.cases.size).toBe(2);
+    expect((await db.photos.get('c1-p0'))!.driveFileId).toBe('file-c1-p0-full');
+  });
+
+  it('a crash after the case file, in the middle of the full images: the case file is up and lists every photo; the next pass sends only the full images that are missing', async () => {
+    await seed();
+    provider.fail('putPhoto:c1/c1-p1/full', () => new ServerError('boom', 500));
+    await engine.runPass();
+    expect(last()).toMatchObject({ phase: 'error', lastError: 'server' });
+    // The case file is in Drive (the other devices can read the case's text) and lists BOTH photos; only one full image is up; the case still waits.
+    expect(provider.cases.has('c1')).toBe(true);
+    const listed = (JSON.parse(provider.cases.get('c1')!.json) as { photos: { id: string }[] }).photos.map((p) => p.id).sort();
+    expect(listed).toEqual(['c1-p0', 'c1-p1']);
+    expect(provider.photos.has('c1/c1-p0/full')).toBe(true);
+    expect(provider.photos.has('c1/c1-p1/full')).toBe(false);
+    expect((await db.cases.get('c1'))!.driveSyncedAt ?? 0).toBeLessThan(5000);
+
+    provider.calls.length = 0;
+    await engine.runPass();
+    expect(last()).toMatchObject({ phase: 'idle', pending: 0 });
+    // c1-p0 is not sent again; c1-p1 is (its thumbnail again, harmlessly, and its full image); the case file is written once more.
+    expect(provider.count('putPhoto:c1/c1-p0/')).toBe(0);
+    expect(provider.count('putPhoto:c1/c1-p1/full')).toBe(1);
+    expect(provider.photos.size).toBe(6);
+    expect((await db.cases.get('c1'))!.driveSyncedAt).toBe(5000);
   });
 
   it('a case the provider refuses for good does not hold up the others, and is reported', async () => {

@@ -15,7 +15,7 @@ import { KV, createKvIdCache, prepareAccount } from './bookkeeping';
 import { driveAvailableNow } from './available';
 import { createDriveEngine, type DriveEngine, type EngineStatus, type RestoreSummary } from './engine';
 import { setExportSource } from './exports';
-import { downloadPendingInBackground, setFullPhotoSource } from './fullPhotos';
+import { downloadPendingInBackground, nextBackgroundRetryMs, setFullPhotoSource } from './fullPhotos';
 import { GoogleDriveProvider } from './google';
 import { createPassLock, type LockState, type PassLock } from './passLock';
 import { clockMs } from './netLog';
@@ -250,6 +250,21 @@ function watchHeldOpenCase(r: Running): () => void {
   };
 }
 
+/** The slow download of full-size pictures, and its next try when the other device had not sent a big file yet (it sends the thumbnails and the case file first). */
+let backgroundRetry: ReturnType<typeof setTimeout> | null = null;
+function startBackgroundDownload(): void {
+  void downloadPendingInBackground({ skip: (id) => useEditor.getState().c?.id === id }).then(() => {
+    if (backgroundRetry !== null) clearTimeout(backgroundRetry);
+    backgroundRetry = null;
+    const wait = nextBackgroundRetryMs();
+    if (wait === null || !current) return;
+    backgroundRetry = setTimeout(() => {
+      backgroundRetry = null;
+      if (current) startBackgroundDownload();
+    }, wait + 250);
+  });
+}
+
 function onRestoreDone(s: RestoreSummary) {
   if (s.manual) manualSummary = s;
   if (s.libraryChanged) reloadLibraryStores();
@@ -260,7 +275,7 @@ function onRestoreDone(s: RestoreSummary) {
   // Full-size pictures are fetched slowly in the background, for a few recent cases (bounded; the editor fetches what it opens).
   if (s.offered === null && (s.restored > 0 || !backgroundStarted)) {
     backgroundStarted = true;
-    void downloadPendingInBackground({ skip: (id) => useEditor.getState().c?.id === id });
+    startBackgroundDownload();
   }
 }
 
@@ -458,6 +473,8 @@ export function stopDrive(): void {
   if (!r) return;
   current = null;
   backgroundStarted = false;
+  if (backgroundRetry !== null) clearTimeout(backgroundRetry);
+  backgroundRetry = null;
   pendingConfirmedRestore = false;
   restoreWantedNow = false;
   forced.clear();

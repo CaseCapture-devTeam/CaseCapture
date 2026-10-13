@@ -352,8 +352,8 @@ describe('a case that cannot be sent (unreadable picture) does not hold back rec
       expect(engine.lookNow()).toBe(true);
       await settle();
       await followUps();
+      await vi.waitFor(() => expect(timers.map((t) => t.ms)).toEqual([PICTURES_RETRY_MS]));
       expect(last().phase).toBe('paused_pictures');
-      expect(timers.map((t) => t.ms)).toEqual([PICTURES_RETRY_MS]);
     }
     expect(drive.count('putCase:c1')).toBe(0);
   });
