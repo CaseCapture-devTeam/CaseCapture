@@ -439,6 +439,8 @@ export const paymentRequests = sqliteTable(
     undoUntil: tsOptional('undo_until'),
     /** sha256 of the screenshot bytes as the device computed it: the same picture twice is the same hash. */
     imageHash: text('image_hash'),
+    /** What the AI reader said about the screenshot, on our server (`{ v: 1, provider, model, ms, at, ok, reason?, issues, usage?, extra, raw }`); null = it was not read by the AI. */
+    aiJson: jsonColumn('ai_json'),
     createdAt: nowColumn('created_at'),
     updatedAt: nowColumn('updated_at'),
   },
@@ -460,6 +462,37 @@ export const paymentRequests = sqliteTable(
       sql`(${table.kind} = 'plan' AND ${table.planId} IS NOT NULL AND ${table.billing} IS NOT NULL AND ${table.packId} IS NULL AND ${table.topupAmount} IS NULL) OR (${table.kind} = 'pack' AND ${table.packId} IS NOT NULL AND ${table.planId} IS NULL AND ${table.billing} IS NULL AND ${table.topupAmount} IS NULL) OR (${table.kind} = 'topup' AND ${table.topupAmount} IS NOT NULL AND ${table.topupAmount} > 0 AND ${table.planId} IS NULL AND ${table.packId} IS NULL AND ${table.billing} IS NULL)`,
     ),
     check('payment_requests_topup_bonus_check', sql`${table.topupBonus} IS NULL OR ${table.topupBonus} >= 0`),
+  ],
+);
+
+/**
+ * One row per attempt to read a payment screenshot with the AI reader (on submit, or when the owner reads one again). Numbers and reason codes ONLY:
+ * never a word from the picture. It is what the hourly limit, the daily AI budget, the usage line and the reader-health block count.
+ */
+export const receiptReads = sqliteTable(
+  'receipt_reads',
+  {
+    id: idColumn(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    requestId: text('request_id'),
+    source: text('source').notNull(),
+    provider: text('provider').notNull(),
+    model: text('model'),
+    ok: integer('ok', { mode: 'boolean' }).notNull(),
+    reason: text('reason'),
+    ms: integer('ms').notNull().default(0),
+    inputTokens: integer('input_tokens'),
+    outputTokens: integer('output_tokens'),
+    /** Millionths of a US dollar (1,000,000 = 1 USD); null = the price or the token counts were not known. */
+    costMicroUsd: integer('cost_micro_usd'),
+    createdAt: nowColumn('created_at'),
+  },
+  (table) => [
+    index('receipt_reads_created_idx').on(table.createdAt),
+    index('receipt_reads_user_created_idx').on(table.userId, table.createdAt),
+    check('receipt_reads_source_check', sql`${table.source} IN ('submit', 'reread')`),
   ],
 );
 

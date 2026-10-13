@@ -69,32 +69,29 @@ describe('paymentRequestFieldsSchema', () => {
     expect(paymentRequestFieldsSchema.safeParse({ ...PLAN, clientRequestId: PLAN.clientRequestId.toUpperCase() }).success).toBe(true);
   });
 
-  describe('the read of a payment screenshot (recharge without typing)', () => {
+  describe('the payment screenshot is read on the server (recharge without typing)', () => {
     const { transactionRef: _typed, ...NO_REF } = PLAN;
-    const READ = { app: 'instapay', amount: 30000, ref: 'REF123456', receiver: 'casecapture@instapay', paidAt: 1_790_000_000_000, confidence: 0.9, imageHash: 'a'.repeat(64) };
 
-    it('lets the id be left out when the picture gave one, and keeps it typed when both are there', () => {
-      const r = paymentRequestFieldsSchema.safeParse({ ...NO_REF, read: JSON.stringify(READ) });
+    it('lets the transaction id be left out (the server reads it off the picture, or - with reading switched off - asks for it)', () => {
+      const r = paymentRequestFieldsSchema.safeParse(NO_REF);
       expect(r.success).toBe(true);
-      if (r.success) {
-        expect(r.data.transactionRef).toBeUndefined();
-        expect(r.data.read).toEqual(READ);
+      if (r.success) expect(r.data.transactionRef).toBeUndefined();
+      const typed = paymentRequestFieldsSchema.safeParse(PLAN);
+      expect(typed.success && typed.data.transactionRef).toBe('TX-123 abc');
+    });
+
+    it('still checks an id that IS typed', () => {
+      expect(codes(paymentRequestFieldsSchema.safeParse({ ...NO_REF, transactionRef: '<script>' }))).toContain('transaction_ref_invalid');
+    });
+
+    it('an older app still sends what its device read as `read`: it is accepted and thrown away unread, whatever it holds', () => {
+      for (const read of [JSON.stringify({ app: 'instapay', amount: 30000, ref: 'REF123456', imageHash: 'a'.repeat(64) }), '{nope', JSON.stringify({ amount: -1, imageHash: 'xyz' }), 'x'.repeat(5000)]) {
+        const r = paymentRequestFieldsSchema.safeParse({ ...NO_REF, read });
+        expect(r.success).toBe(true);
+        if (r.success) expect(r.data.read).toBeUndefined();
       }
-      const both = paymentRequestFieldsSchema.safeParse({ ...PLAN, read: JSON.stringify(READ) });
-      expect(both.success && both.data.transactionRef).toBe('TX-123 abc');
-    });
-
-    it('still needs the id when there is no read, or the read has none', () => {
-      expect(codes(paymentRequestFieldsSchema.safeParse(NO_REF))).toContain('transaction_ref_invalid');
-      expect(codes(paymentRequestFieldsSchema.safeParse({ ...NO_REF, read: JSON.stringify({ amount: 100 }) }))).toContain('transaction_ref_invalid');
-    });
-
-    it('refuses a read that is not JSON or breaks the contract, and drops keys it does not know', () => {
-      expect(paymentRequestFieldsSchema.safeParse({ ...NO_REF, read: '{nope' }).success).toBe(false);
-      expect(paymentRequestFieldsSchema.safeParse({ ...NO_REF, read: JSON.stringify({ ...READ, amount: -1 }) }).success).toBe(false);
-      expect(paymentRequestFieldsSchema.safeParse({ ...NO_REF, read: JSON.stringify({ ...READ, imageHash: 'xyz' }) }).success).toBe(false);
-      const r = paymentRequestFieldsSchema.safeParse({ ...NO_REF, read: JSON.stringify({ ...READ, rawText: 'secret' }) });
-      expect(r.success && r.data.read).toEqual(READ);
+      // but not an unbounded amount of text
+      expect(paymentRequestFieldsSchema.safeParse({ ...NO_REF, read: 'x'.repeat(30_000) }).success).toBe(false);
     });
   });
 
