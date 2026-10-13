@@ -62,12 +62,12 @@ function content(c: CaseRecord, over: Partial<ContentOptions> = {}): PageContent
 const stepsOf = (p: PageContent) => p.stages.flatMap((s) => s.steps);
 
 describe('the content: photos under steps', () => {
-  it('puts the ticked photos of a step under the step, with their role (during is "other"), and the general group holds them too', () => {
+  it('puts the ticked photos of a step under the step, with their role (during is "other"), and the general group does not hold them again', () => {
     const p = content(ortho());
     const [first, second] = stepsOf(p);
     expect(first!.photos).toEqual([{ id: 's1', role: 'before' }, { id: 's2', role: 'other' }, { id: 's3', role: 'after' }]);
     expect(second!.photos).toEqual([{ id: 's4', role: 'other' }]);
-    expect(p.photos.map((x) => x.id)).toEqual(['o', 'b', 'a', 's1', 's2', 's3', 's4']);
+    expect(p.photos.map((x) => x.id)).toEqual(['o', 'b', 'a']);
     expect(pagePhotoIds(p)).toEqual(['o', 'b', 'a', 's1', 's2', 's3', 's4']);
   });
 
@@ -75,7 +75,7 @@ describe('the content: photos under steps', () => {
     const p = content(ortho(), { photoIds: ['o', 's1', 's3'] });
     expect(stepsOf(p)[0]!.photos!.map((x) => x.id)).toEqual(['s1', 's3']);
     expect(stepsOf(p)[1]!.photos).toBeUndefined();
-    expect(p.photos.map((x) => x.id)).toEqual(['o', 's1', 's3']);
+    expect(p.photos.map((x) => x.id)).toEqual(['o']);
     expect(pagePhotoIds(p)).toEqual(['o', 's1', 's3']);
   });
 
@@ -165,11 +165,11 @@ describe('the template: photos under steps', () => {
   it('is plain HTML and CSS: no script, no event handler, nothing loaded from anywhere, one picture per photo (in each copy)', () => {
     const html = whole();
     expect(html).not.toMatch(/<script|\son[a-z]+=|<link|<iframe|url\(|@import/i);
-    // 7 photos, each written once as a symbol; each is shown in the general group, and the 4 that sit on steps are shown again under their step (another `<use>`, no extra bytes)
+    // 7 photos, each written once as a symbol; each is shown once: the 3 of no step in the general group, the 4 that sit on steps under their step (no extra bytes)
     const n = pagePhotoIds(content(ortho())).length;
     expect((html.match(/<symbol id="ph\d+"/g) ?? []).length).toBe(n);
     expect((html.match(/<img /g) ?? []).length).toBe(0);
-    for (const lang of ['en', 'ar'] as const) expect((copyOf(html, lang).match(/<use /g) ?? []).length).toBe(n + 4);
+    for (const lang of ['en', 'ar'] as const) expect((copyOf(html, lang).match(/<use /g) ?? []).length).toBe(n);
     expect(html).toContain('prefers-color-scheme:dark');
   });
 

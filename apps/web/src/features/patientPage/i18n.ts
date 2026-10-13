@@ -24,7 +24,7 @@ const en = {
   showTeamHint: 'On: the page ends its steps with “Your treatment team”: the names of the dentists on this case and the stages each looks after. Off (the default): no names.',
   photos: {
     title: 'Photos on the page',
-    hint: 'Shown to your patient, in this order.',
+    hint: 'A photo linked to a problem or a step shows with it. The others show first, in this order.',
     none: 'This case has no photos to show.',
     selected_one: '{{count}} photo on the page',
     selected_other: '{{count}} photos on the page',
@@ -34,8 +34,9 @@ const en = {
     during: 'during',
     face: 'face photo',
     position: 'Position {{n}}',
-    // Under a photo that is also shown at a step: "Step: Scaling (after)". A photo that is also shown at a problem says the problem and its teeth ("Stains · 11, 21").
+    // Under a photo that is shown at a step: "Step: Scaling (after)". Under a photo shown with a problem: "With: Stains 11, 21". Under a photo linked to neither: nothing (it shows in the first group).
     step: 'Step: {{step}} ({{role}})',
+    with: 'With: {{what}}',
     menu: 'Move photo {{n}}',
     earlier: 'Move earlier',
     later: 'Move later',
@@ -237,7 +238,7 @@ const ar = {
   showTeamHint: 'تشغيل: تعرض الصفحة قسم «فريق علاجك»: أسماء الأطباء في هذه الحالة والمراحل التي يتولاها كل منهم. إيقاف (الوضع الأصلي): لا تظهر أسماء.',
   photos: {
     title: 'الصور في الصفحة',
-    hint: 'تظهر لمريضك بهذا الترتيب.',
+    hint: 'الصورة المرتبطة بمشكلة أو بخطوة تظهر معها، وتظهر الباقية أولاً بهذا الترتيب.',
     none: 'لا توجد صور في هذه الحالة لعرضها.',
     selected_zero: 'لا صور في الصفحة',
     selected_one: 'صورة واحدة في الصفحة',
@@ -252,6 +253,7 @@ const ar = {
     face: 'صورة وجه',
     position: 'الموضع {{n}}',
     step: 'الخطوة: {{step}} ({{role}})',
+    with: 'مع: {{what}}',
     menu: 'نقل الصورة {{n}}',
     earlier: 'نقل للأمام',
     later: 'نقل للخلف',

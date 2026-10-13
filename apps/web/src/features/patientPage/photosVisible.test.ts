@@ -11,7 +11,7 @@ import { copyOf } from './testKit';
 import type { PageWording } from './wording';
 
 /**
- * The ticked photos reach the patient where he can see them: a finding's photos beside its line in "What we found" (a row that opens the tooth's story), the photos of a
+ * The ticked photos reach the patient where he can see them: a finding's photos directly under its line in "What we found" (each a link to the tooth's story), the photos of a
  * folded (finished) stage as a count and a strip on its closed line.
  */
 
@@ -81,30 +81,32 @@ const foundSection = (html: string, lang: 'en' | 'ar') => {
   expect(from, 'a "What we found" section').toBeGreaterThan(-1);
   return copy.slice(from, copy.indexOf('</section>', from));
 };
+/** The finding blocks of "What we found" (the lists items that hold photos), joined. */
+const blocks = (section: string) => section.split('<li class="fb">').slice(1).map((b) => b.slice(0, b.indexOf('</li>'))).join('|');
 /** The summary of every stage of one copy. */
 const summaries = (html: string, lang: 'en' | 'ar') => [...copyOf(html, lang).matchAll(/<summary>([\s\S]*?)<\/summary>/g)].map((m) => m[1]!).filter((s) => s.includes('<h3>'));
 
-describe('A · a finding with ticked photos shows them beside its line in "What we found"', () => {
-  it('gives the photo the finding line it belongs to', () => {
+describe('A · a finding with ticked photos shows them directly under its line in "What we found"', () => {
+  it('gives the photos to the finding line they belong to, and the tooth\'s story keeps them too', () => {
     const p = make(ortho(true));
     const t = p.teeth!.items.find((x) => x.fdi === '47')!;
     expect(t.foundPhotos!.map((x) => x.id)).toEqual(['f1', 'f2', 'f3']);
-    expect(t.foundPhotos!.every((x) => x.line === 'tooth:47:f:caries.deep')).toBe(true);
     expect(t.found.some((l) => l.key === 'tooth:47:f:caries.deep')).toBe(true);
+    expect(p.found).toHaveLength(1);
+    expect(p.found[0]!.photos!.map((x) => [x.id, x.sheet])).toEqual([['f1', 't47'], ['f2', 't47'], ['f3', 't47']]);
   });
 
-  it('writes one row: the finding\'s words, the first two thumbnails and "+1", then the tooth chip, all one link to the tooth\'s story', () => {
+  it('writes one block: the finding\'s words, then its three photos two to a row, each a link to the tooth\'s story', () => {
     const c = make(ortho(true));
-    const line = c.teeth!.items.find((x) => x.fdi === '47')!.found[0]!.text;
     const html = render(c);
     const section = foundSection(html, 'en');
-    expect(section).toContain('<ul class="lines fshots">');
-    expect(count(section, '<li>')).toBe(1);
-    expect(section).toContain(`<span class="ft">${line}</span>`);
-    expect(count(section, '<svg class="th"')).toBe(2);
-    expect(section).toContain('<span class="thn" aria-hidden="true"><bdi dir="ltr">+1</bdi></span>');
-    expect(section).toContain('<a class="fsa" href="#en-t47" aria-label="Tooth 47, 3 photos">');
-    expect(section).toContain('<span class="tb"><bdi>Tooth 47</bdi></span>');
+    expect(count(section, '<li class="fb">')).toBe(1);
+    expect(section).toContain(`<p class="ft">${c.found[0]!.text}</p><div class="fgr many">`);
+    // the other two ticked photos (linked to nothing) are in the group above, not here
+    expect(count(blocks(section), '<figure>')).toBe(3);
+    expect(count(section, '<figure>')).toBe(5);
+    expect(count(section, '<a class="fl" href="#en-t47" aria-label="Tooth 47, 1 photo">')).toBe(3);
+    expect(count(section, '<svg class="th"')).toBe(0);
     // the link goes to a sheet that exists, in the same copy, where the three photos are big
     const sheet = copyOf(html, 'en').split('<div id="en-t47" class="tp"')[1]!.split('</section>')[0]!;
     expect(count(sheet, '<figure>')).toBe(3);
@@ -117,65 +119,60 @@ describe('A · a finding with ticked photos shows them beside its line in "What 
     const html = bilingual(ortho(true));
     const section = foundSection(html, 'ar');
     expect(section).toContain('href="#ar-t47"');
-    expect(section).toContain('aria-label="السن 47، الصور: 3"');
-    expect(section).toContain('<bdi>السن 47</bdi>');
+    expect(section).toContain('aria-label="السن 47، الصور: 1"');
     expect(copyOf(html, 'ar')).toContain('<div id="ar-t47" class="tp"');
     expect(count(html, '<symbol ')).toBe(ids.length);
   });
 
-  it('a row per finding line: two findings on a tooth are two rows, each with its own photos', () => {
+  it('two findings on a tooth are two blocks, each with its own photos', () => {
     const c = ortho(true);
     c.widgets = { teeth: findingsChart({ '47': ['caries.deep', 'missing'] }), teethPlan: planChart({ '47': ['rct'] }) };
     c.pointPhotos = links({ 'i:teeth|caries.deep': [{ id: 'f1' }], 'i:teeth|missing': [{ id: 'f2' }, { id: 'f3' }] });
-    const html = bilingual(c);
-    const section = foundSection(html, 'en');
-    expect(count(section, '<li>')).toBe(2);
-    expect(count(section, '<svg class="th"')).toBe(3);
-    expect(section).toContain('aria-label="Tooth 47, 1 photo"');
-    expect(section).toContain('aria-label="Tooth 47, 2 photos"');
-    expect(section).not.toContain('class="thn"');
+    const section = foundSection(bilingual(c), 'en');
+    expect(count(section, '<li class="fb">')).toBe(2);
+    expect(count(section, '<div class="fgr one">')).toBe(1);
+    expect(count(section, '<div class="fgr two">')).toBe(1);
+    expect(count(blocks(section), '<figure>')).toBe(3);
   });
 
-  it('a group\'s photos are a row too, with the group\'s name as the chip and a link to the group\'s story', () => {
+  it('a group\'s photos are under the group\'s finding, a link to the group\'s story', () => {
     const c = ortho(true);
     const upper = ['18', '17', '16', '15', '14', '13', '12', '11', '21', '22', '23', '24', '25', '26', '27', '28'];
     c.widgets = { teeth: findingsChart(Object.fromEntries(upper.map((f) => [f, ['wear']]))), teethPlan: planChart(Object.fromEntries(upper.map((f) => [f, ['splint']]))) };
     c.pointPhotos = links({ 'i:teeth|wear': [{ id: 'g1' }] });
     const html = bilingual(c);
     const section = foundSection(html, 'en');
-    expect(section).toContain('href="#en-g-upper"');
-    expect(section).toContain('<span class="tb tbg"><bdi>Your upper teeth</bdi></span>');
-    expect(count(section, '<svg class="th"')).toBe(1);
+    expect(section).toContain('<a class="fl" href="#en-g-upper" aria-label="Your upper teeth, 1 photo">');
+    expect(count(section, '<li class="fb">')).toBe(1);
     expect(copyOf(html, 'en')).toContain('<div id="en-g-upper" class="tp"');
   });
 
-  it('has no row and no new markup when no diagnosis photo is ticked', () => {
+  it('has no block and no new markup when no diagnosis photo is ticked', () => {
     const html = bilingual(ortho(true), { photoIds: ['s1', 's2', 's3', 's4'] });
-    expect(html).not.toContain('fshots"');
-    expect(html).not.toContain('class="fsa"');
+    expect(html).not.toContain('class="fb"');
+    expect(html).not.toContain('class="fl"');
+    expect(html).not.toContain('.fgr');
   });
 
-  it('a photo whose picture is missing leaves no row and no empty link', () => {
+  it('a photo whose picture is missing leaves no block and no empty link', () => {
     const c = ortho(true);
     const none = renderPatientPage({ en: make(c, { lang: 'en', photoIds: ['f1'] }), ar: make(c, { lang: 'ar', photoIds: ['f1'] }) }, {}, {});
-    expect(none).not.toContain('class="fsa"');
-    expect(none).not.toContain('fshots');
+    expect(none).not.toContain('class="fl"');
+    expect(none).not.toContain('class="fb"');
   });
 
-  it('a photo left out to keep the page small leaves its row (and its thumbnails) too; the others stay', () => {
+  it('a photo left out to keep the page small leaves its place under the finding too; the others stay', () => {
     const c = make(ortho(true));
     const html = render(withPhotos(c, new Set(['s1', 's2', 's3', 's4', 'f1'])));
     const section = foundSection(html, 'en');
-    expect(count(section, '<svg class="th"')).toBe(1);
-    expect(section).toContain('aria-label="Tooth 47, 1 photo"');
-    expect(render(withPhotos(c, new Set(['s1', 's2', 's3', 's4'])))).not.toContain('class="fsa"');
+    expect(count(blocks(section), '<figure>')).toBe(1);
+    expect(render(withPhotos(c, new Set(['s1', 's2', 's3', 's4'])))).not.toContain('class="fb"');
   });
 
-  it('keeps the page rules: logical properties, thumbnails and links at least 44 px, the strip hidden while the stage is open', () => {
+  it('keeps the page rules: logical properties, the block rules, the strip hidden while the stage is open', () => {
     const html = render(make(ortho(true)));
     expect(html).toContain('svg.th{display:block;flex:none;width:52px;height:52px');
-    expect(html).toContain('.thn{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:44px;height:52px');
-    expect(html).toContain('.fsa{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:44px');
+    expect(html).toContain('.fgr{display:grid');
     expect(html).toContain('details[open]>summary .ths{display:none}');
     expect(html).not.toMatch(/margin-left|margin-right|padding-left|padding-right/);
   });
@@ -236,7 +233,7 @@ describe('B · a folded stage shows its photos on the closed line', () => {
   it('adds nothing to the content: a page with only finished stages\' photos has the content it always had (no new field, so the fingerprint stays)', () => {
     const p = make(ortho());
     expect(JSON.stringify(p)).not.toContain('"line"');
-    expect(p.foundPhotos).toBeUndefined();
+    expect(JSON.stringify(p)).not.toContain('foundPhotos');
     expect(Object.keys(p).sort()).toEqual(['clinic', 'firstName', 'found', 'lang', 'madeWith', 'milestone', 'nextVisit', 'photos', 'progress', 'stages', 'v', 'whatsapp'].concat(p.teeth ? ['teeth'] : []).sort());
   });
 

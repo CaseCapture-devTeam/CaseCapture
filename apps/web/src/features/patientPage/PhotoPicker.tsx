@@ -12,7 +12,7 @@ import { useReorderGesture } from '@/ui/useReorderGesture';
 /**
  * The photos of the patient page: ONE grid of the case's photos, three to a row on a phone. A tap ticks or unticks a photo; the ticked ones come first, numbered in the order the patient will
  * see them, and a ticked tile is moved by holding it and dragging (touch: after a short hold, so a swipe still scrolls; mouse: at once), by Alt+Arrow, or from the tile's menu
- * ("Move earlier / Move later"). Under each tile, in words, is where the patient will ALSO see the photo (the problem or the step it was linked to); nothing when it is linked to none.
+ * ("Move earlier / Move later"). Under each tile, in words, is where the patient will see the photo instead of in the first group ("With: <problem>", "Step: …"); nothing when it is linked to none (it is in the first group).
  */
 
 type Handle = Pick<HTMLAttributes<HTMLElement>, 'onPointerDown' | 'onKeyDown' | 'onClickCapture' | 'onContextMenu'>;

@@ -2,7 +2,7 @@ import { esc } from '@/lib/text';
 import { ARABIC_STACK } from '@/features/export/html/buildCaseHtml';
 import { MOUTH_MAP_CSS, mouthMapSvg, mouthViewCss, type MouthMapGroup, type MouthMapTooth } from '@/features/specialties/widgets/teeth/mouthMap';
 import { groupOfId, groupTeeth, type GroupId } from '@/features/specialties/widgets/teeth/toothGroups';
-import { teethSummary, type BilingualContent, type PageContent, type PageFindingPhoto, type PageGroup, type PageLang, type PagePhoto, type PageStage, type PageStep, type PageTeeth, type PageTooth, type PageToothState } from './content';
+import { teethSummary, type BilingualContent, type PageContent, type PageFindingPhoto, type PageGroup, type PageLang, type PageLinePhoto, type PagePhoto, type PageStage, type PageStep, type PageTeeth, type PageTooth, type PageToothState } from './content';
 import { imageSize } from './imageSize';
 import { pageWords, type PageWords } from './pageWords';
 import { stageIsOpen } from './stageOpen';
@@ -35,12 +35,13 @@ import { stageIsOpen } from './stageOpen';
  * Because the page lives in a `srcdoc` frame, whose base address is the app's own, a link that is only "#something" would load the app inside the frame:
  * the page therefore says `<base href="about:srcdoc">` (only when it has the teeth section).
  *
- * THE GROUP OF PHOTOS opens "What we found": every photo the dentist ticked, in the order he set, as one grid (the before and the after side by side when they are both there). A photo that also
- * belongs to a step or to a finding is ALSO shown there, as another `<use>` of the same symbol: under its step, in the sheet of its tooth or group, and as a row of thumbnails beside its finding.
- * DIAGNOSIS PHOTOS (the ones the dentist linked to a finding and ticked) sit in a tooth's or a group's sheet (`findingPicsHtml`; where each one goes is decided in `findingPhotos.ts`);
- * a photo whose finding has no sheet is shown by the group above, with the finding's words as its caption when the content gave them.
- * A photo that sits in a tooth's or a group's story is ALSO shown in the general "What we found" as a small row (`foundRowsHtml`): the finding's words, up to two thumbnails and "+n",
- * and the tooth (or group) chip; the whole row is one link to that story's sheet, where the photo is big. So a ticked photo is never hidden behind a tap the patient has no reason to make.
+ * "WHAT WE FOUND" puts every photo BESIDE the problem it was linked to. The section opens with the general group (`photosHtml`): the ticked photos that are linked to no problem and sit on no step
+ * (smile, front view, x-rays), in the order the dentist set, the before and the after side by side. Then come the findings, ONE list in the dentist's order (the order is his story, so a finding
+ * with photos is not moved ahead of the others): a finding without a photo is a compact bullet; a finding with photos is a block, its words and, directly under them, ITS photos (`foundListHtml`):
+ * one photo is the width of the block at a calm height, two sit side by side, three or more go two to a row (the odd last one across the row). A photo whose tooth or group has a sheet is a link
+ * to that sheet (`#en-t47`), where it is shown big with the story of the tooth; a photo with no sheet is a plain picture. A photo linked to two problems is under both (another `<use>`).
+ * DIAGNOSIS PHOTOS also sit in the sheet of their tooth or group (`findingPicsHtml`; where each one goes is decided in `findingPhotos.ts`).
+ * With the build option `everyPhotoAtTop` (picture B of the owner's choice) the general group holds every ticked photo, so a linked photo is also there.
  *
  * A FINISHED STAGE is folded, but its ticked step photos are not hidden: its summary says "1 step · 2 photos" and shows a strip of thumbnails (first two and "+n"). The strip is part of the
  * summary, so a tap on it opens the stage like a tap anywhere on the line; it disappears while the stage is open (the photos are then under their steps).
@@ -176,15 +177,27 @@ ${extra}`.replaceAll('\n', '');
 const PICTURE_CSS = '.defs{position:absolute;width:0;height:0;overflow:hidden}svg.ph{display:block;width:100%;height:auto;border-radius:12px;background:var(--track)}.fpics{margin-block-start:12px}';
 
 /**
- * Thumbnails (a finding's row, a folded stage's strip): a square window on the same symbol, at least 44 px; the strip of a stage is hidden while the stage is open.
+ * Thumbnails (a folded stage's strip): a square window on the same symbol, at least 44 px; the strip of a stage is hidden while the stage is open.
  * Only a page that has a thumbnail carries these rules, so a page without any is written exactly as it always was.
  */
 const THUMB_CSS =
   'svg.th{display:block;flex:none;width:52px;height:52px;border-radius:10px;background:var(--track)}' +
   '.ths{display:flex;flex-wrap:wrap;align-items:center;gap:6px}' +
   '.thn{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:44px;height:52px;padding:0 8px;border-radius:10px;background:var(--track);color:var(--ink2);font-size:16px;font-weight:700}' +
-  '.stage>details>summary .ths{flex:1 1 100%;margin-block-start:6px}details[open]>summary .ths{display:none}' +
-  '.fshots .ft{display:block}.fsa{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:44px;margin-block-start:6px;text-decoration:none}';
+  '.stage>details>summary .ths{flex:1 1 100%;margin-block-start:6px}details[open]>summary .ths{display:none}';
+
+/**
+ * The photos under a finding (`.fb` is the finding's list item, `.fgr` its grid of photos). One photo is a calm window the width of the block, two sit side by side, more go two to a row and an odd
+ * last one goes across the row. The windows are fixed in shape and crop the picture (the symbol is drawn with `slice`); the sheet shows the whole picture. A block has no bullet of its own on the
+ * list item: its words carry the bullet, so the photos use the whole width of the section. Only a page with such a block carries these rules.
+ */
+const FOUND_CSS =
+  '.lines li.fb{padding-inline-start:0;margin-block:16px}.lines li.fb::before{display:none}' +
+  '.ft{position:relative;margin:0;padding-inline-start:22px}.ft::before{content:"";position:absolute;inset-inline-start:2px;inset-block-start:.75em;width:8px;height:8px;border-radius:50%;background:var(--accent-fill)}' +
+  '.fgr{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-block-start:8px}.fgr.one{grid-template-columns:1fr}' +
+  '.fgr svg.ph{height:auto;aspect-ratio:4/3}.fgr.one svg.ph{aspect-ratio:auto;height:min(56vw,340px)}' +
+  '.fgr.many figure:last-child:nth-child(odd){grid-column:1/-1}.fgr.many figure:last-child:nth-child(odd) svg.ph{aspect-ratio:auto;height:min(56vw,340px)}' +
+  '.fgr a.fl{display:block;border-radius:12px}.fgr figcaption{margin-block-start:4px;font-size:15px}';
 
 /**
  * The styles of the "Your mouth" section: the map's own (`mouthMap.ts`; its base rules draw TODAY, so that is what shows whenever nothing else is
@@ -298,7 +311,7 @@ function sharedPictures(contents: readonly PageContent[], images: Readonly<Recor
   for (const content of contents) {
     add(content.photos);
     for (const s of content.stages) for (const x of s.steps) add(x.photos ?? []);
-    add(content.foundPhotos ?? []);
+    add(content.found.flatMap((l) => l.photos ?? []));
     for (const t of content.teeth?.items ?? []) add([...t.photos, ...(t.foundPhotos ?? [])]);
     for (const g of content.teeth?.groups ?? []) add([...g.photos, ...(g.foundPhotos ?? [])]);
   }
@@ -388,32 +401,34 @@ function thumbsHtml(ids: readonly string[], shared: Shared): string {
 }
 
 /**
- * The ticked photos linked to findings that sit in a tooth's or a group's story, shown in the general "What we found": one row per finding line, with the finding's words,
- * up to two thumbnails, and the tooth (or group) chip. The row is ONE link to that story's sheet (tapping opens the story, where the photo is big): a 44 px target in either language.
+ * A photo under its finding: the picture in a window that crops it (the sheet shows the whole of it), and, when the photo has a sheet in this copy, a link to that sheet (the whole picture is the
+ * target, named for a screen reader as the tooth or group and "1 photo"). The words under it are its caption (the one tooth it was taken for), else "Before" / "After" for the pair of the case.
+ * The same `<use>` of the one symbol as every other place of the picture.
  */
-function foundRowsHtml(teeth: PageTeeth | undefined, shared: Shared, k: Copy): string {
-  if (!teeth) return '';
-  const { w } = k;
-  const rows: string[] = [];
-  const panel = (sheet: string, photos: readonly PageFindingPhoto[] | undefined, lines: PageTooth['found'], chip: string, group: boolean) => {
-    const byLine = new Map<string, string[]>();
-    for (const p of photos ?? []) {
-      if (!shared.has(p.id)) continue;
-      const key = p.line ?? '';
-      const list = byLine.get(key) ?? [];
-      if (!list.includes(p.id)) byLine.set(key, [...list, p.id]);
-    }
-    for (const [key, ids] of byLine) {
-      const text = key ? lines.find((l) => l.key === key)?.text : undefined;
-      rows.push(
-        `<li>${text ? `<span class="ft">${esc(text)}</span>` : ''}` +
-          `<a class="fsa" href="#${k.p}${sheet}" aria-label="${esc(`${chip}${k.lang === 'ar' ? '، ' : ', '}${w.photoCount(ids.length)}`)}"><span class="ths">${thumbsHtml(ids, shared)}</span><span class="tb${group ? ' tbg' : ''}"><bdi>${esc(chip)}</bdi></span></a></li>`,
-      );
-    }
-  };
-  for (const g of teeth.groups ?? []) panel(`g-${g.id}`, g.foundPhotos, g.found, g.name.text, true);
-  for (const t of teeth.items) panel(`t${t.fdi}`, t.foundPhotos, t.found, w.teeth.badge(t.label), false);
-  return rows.length ? `<ul class="lines fshots">${rows.join('')}</ul>` : '';
+function lineFigure(p: PageLinePhoto, shared: Shared, sheets: ReadonlyMap<string, string>, k: Copy): string {
+  const sym = shared.get(p.id);
+  if (!sym) return '';
+  const pic = `<svg class="ph" viewBox="0 0 ${sym.w} ${sym.h}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#${sym.id}"/></svg>`;
+  const name = p.sheet ? sheets.get(p.sheet) : undefined;
+  const shown = name ? `<a class="fl" href="#${k.p}${p.sheet}" aria-label="${esc(`${name}${k.lang === 'ar' ? '، ' : ', '}${k.w.photoCount(1)}`)}">${pic}</a>` : pic;
+  const words = p.caption || (p.role === 'before' ? k.w.before : p.role === 'after' ? k.w.after : '');
+  return `<figure>${shown}${words ? `<figcaption>${esc(words)}</figcaption>` : ''}</figure>`;
+}
+
+/** The finding lines of "What we found" as ONE list, in the dentist's order: a line without a photo is a bullet, a line with photos is a block (its words, then its photos). */
+function foundListHtml(content: PageContent, shared: Shared, k: Copy): string {
+  if (!content.found.length) return '';
+  // The sheets that exist in this copy, by id, with the name a link to each is given.
+  const sheets = new Map<string, string>([
+    ...(content.teeth?.groups ?? []).map((g) => [`g-${g.id}`, g.name.text] as const),
+    ...(content.teeth?.items ?? []).map((t) => [`t${t.fdi}`, k.w.teeth.badge(t.label)] as const),
+  ]);
+  const items = content.found.map((l) => {
+    const figures = (l.photos ?? []).filter((p) => shared.has(p.id)).map((p) => lineFigure(p, shared, sheets, k));
+    if (!figures.length) return `<li>${esc(l.text)}</li>`;
+    return `<li class="fb"><p class="ft">${esc(l.text)}</p><div class="fgr ${figures.length === 1 ? 'one' : figures.length === 2 ? 'two' : 'many'}">${figures.join('')}</div></li>`;
+  });
+  return `<ul class="lines">${items.join('')}</ul>`;
 }
 
 const lowerFirst = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
@@ -691,12 +706,12 @@ function copyHtml(content: PageContent, k: Copy, shared: Shared, logoBox: { w: n
       ? `<header class="clinic">${logo}<div>${clinic.name ? `<strong><bdi>${esc(clinic.name)}</bdi></strong>` : ''}${clinic.doctor ? `<span><bdi>${esc(clinic.doctor)}</bdi></span>` : ''}</div></header>`
       : '';
 
-  // The group of photos: every ticked photo (a diagnosis photo with no sheet of its own is one of them, with its finding's words), then the lines, then the rows that open a tooth's story.
+  // The general group of photos (the ones linked to no problem and on no step), then the findings, each with its own photos under it.
   const photos = photosHtml(content.photos, w, false, shared);
-  const foundRows = foundRowsHtml(content.teeth, shared, k);
+  const foundList = foundListHtml(content, shared, k);
   const found =
-    content.found.length || photos || foundRows
-      ? `<section aria-labelledby="${k.p}h-found"><h2 id="${k.p}h-found">${esc(w.found)}</h2>${photos ? `<div class="gp">${photos}</div>` : ''}${content.found.length ? `<ul class="lines">${content.found.map((l) => `<li>${esc(l.text)}</li>`).join('')}</ul>` : ''}${foundRows}</section>`
+    content.found.length || photos
+      ? `<section aria-labelledby="${k.p}h-found"><h2 id="${k.p}h-found">${esc(w.found)}</h2>${photos ? `<div class="gp">${photos}</div>` : ''}${foundList}</section>`
       : '';
   const teeth = content.teeth?.items.length || content.teeth?.groups?.length ? teethHtml(content, content.teeth, shared, k) : '';
 
@@ -743,7 +758,7 @@ export function renderPatientPage(contents: BilingualContent, images: Readonly<R
   const bar = `<div class="lgbar"><div class="lgs" role="group" aria-label="${esc(LANGUAGE_NAME)}"><label for="lg-en" lang="en">English</label><label for="lg-ar" lang="ar">العربية</label></div></div>`;
 
   const body = bar + copy(en, contents.en) + copy(ar, contents.ar);
-  const thumbs = body.includes('<svg class="th"') ? THUMB_CSS : '';
+  const thumbs = (body.includes('<svg class="th"') ? THUMB_CSS : '') + (body.includes('<li class="fb">') ? FOUND_CSS : '');
 
   return (
     `<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8">` +

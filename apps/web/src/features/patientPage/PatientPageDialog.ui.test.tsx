@@ -12,6 +12,7 @@ import { fixtureCase } from '@/features/export/preview/fixtures';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
 import { addStage, cycleMark, setAddedSteps, setOwner, setStepTeeth, writeJourney } from '@/features/cases/journey';
 import { saveCase } from '@/features/cases/repo';
+import { pointKeyOfChip } from '@/features/cases/pointPhotos';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { decryptHtml, importKey } from '@/features/share/crypto';
 import { copyOf } from './testKit';
@@ -187,7 +188,7 @@ describe('Patient page: the choices for a new page', () => {
     expect(q('#pp-show-name')!.getAttribute('aria-checked')).toBe('false');
     expect(pressed()).toEqual(photos.map((p) => p.id));
     expect(q('[data-testid="pp-photo-count"]')!.textContent).toBe('5 photos on the page');
-    expect(body()).toContain('Shown to your patient, in this order.');
+    expect(body()).toContain('A photo linked to a problem or a step shows with it. The others show first, in this order.');
     expect(body()).toContain('Works for 90 days after the last update, or until you stop it.');
     expect(body()).toContain('Only the locked page reaches our server, so we cannot read it.');
     // the clinic's number is known, so no warning about a missing button
@@ -650,7 +651,7 @@ describe('Patient page: photos put on steps', () => {
     expect(q('[data-testid="pp-photo-count"]')!.textContent).toBe('6 photos on the page');
   });
 
-  it('the page shows them under their step AND in the general group, and the page that is sent has each picture once', async () => {
+  it('the page shows them under their step and not again in the general group, and the page that is sent has each picture once', async () => {
     const extra = await onSteps();
     await render();
     await click(create());
@@ -670,8 +671,9 @@ describe('Patient page: photos put on steps', () => {
       expect(step).toContain(`<figcaption>${before}</figcaption>`);
       expect(step).toContain(`<figcaption>${after}</figcaption>`);
       expect(step).toContain(`<figcaption>${during}</figcaption>`);
-      // the general group has all seven, and the three step photos are the same pictures
-      expect((copy.match(/<use /g) ?? []).length).toBeGreaterThanOrEqual(photos.length + 3);
+      // the general group at the top of "What we found" holds the four photos of no step, not the three that are under their step
+      const found = copy.slice(copy.indexOf(`id="${lang}-h-found"`), copy.indexOf('</section>', copy.indexOf(`id="${lang}-h-found"`)));
+      expect((found.match(/<use /g) ?? []).length).toBe(photos.length - 3);
     }
     expect(extra).toHaveLength(2);
   });
@@ -954,7 +956,7 @@ describe('Patient page: photos of the findings', () => {
     await render();
     expect(pressed()).toEqual(photos.map((p) => p.id));
     expect(q('[data-testid="pp-photo-count"]')!.textContent).toBe('5 photos on the page');
-    for (const id of [photos[4]!.id, photos[0]!.id, photos[1]!.id]) expect(labelOf(id)).toMatch(/^Caries.*16$/);
+    for (const id of [photos[4]!.id, photos[0]!.id, photos[1]!.id]) expect(labelOf(id)).toMatch(/^With: Caries.*16$/);
     // a photo linked to nothing says nothing
     expect(labelOf(photos[2]!.id)).toBe('');
     expect(labelOf(photos[3]!.id)).toBe('');
@@ -970,11 +972,30 @@ describe('Patient page: photos of the findings', () => {
     await saveCase(c);
     await render();
     // the finding's own words name its teeth; the tooth a photo was taken for is added only when the words do not say that one tooth
-    expect(labelOf(photos[4]!.id)).toMatch(/^Caries.*16, 26$/);
-    expect(labelOf(photos[0]!.id)).toMatch(/^Caries.*16, 26 · 16$/);
+    expect(labelOf(photos[4]!.id)).toMatch(/^With: Caries.*16, 26$/);
+    expect(labelOf(photos[0]!.id)).toMatch(/^With: Caries.*16, 26 · 16$/);
   });
 
-  it('a photo is shown in the story of its tooth AND in the general group; unticking it takes it off both, and the choice is remembered with the page', async () => {
+  it('a typed key finding with a photo says "With: …" under the tile, and its new line is listed in "What the patient will read"; a photo of nothing says nothing', async () => {
+    c.findings = [{ text: 'Suspected fracture', flag: true }];
+    c.pointPhotos = { v: 1, points: { [pointKeyOfChip('Suspected fracture')]: [{ id: photos[2]!.id }] } };
+    await saveCase(c);
+    await render();
+    expect(labelOf(photos[2]!.id)).toBe('With: Suspected fracture');
+    expect(labelOf(photos[3]!.id)).toBe('');
+    expect(all('[data-line]').some((li) => li.textContent?.includes('Suspected fracture'))).toBe(true);
+  });
+
+  it('a photo linked to a problem AND on a step says both, the step first', async () => {
+    c.findings = [{ text: 'Suspected fracture', flag: true }];
+    c.pointPhotos = { v: 1, points: { [pointKeyOfChip('Suspected fracture')]: [{ id: photos[4]!.id }] } };
+    c.journey = { v: 1, photos: { 'p:0|extractions': [{ id: photos[4]!.id, r: 'b' }] } };
+    await saveCase(c);
+    await render();
+    expect(labelOf(photos[4]!.id)).toBe('Step: Extractions (before) · With: Suspected fracture');
+  });
+
+  it('a photo is shown in the story of its tooth AND under its finding; unticking it takes it off both, and the choice is remembered with the page', async () => {
     await withFindings();
     await render();
     const doc = await frameDoc();
@@ -1020,8 +1041,9 @@ describe('Patient page: photos of the findings', () => {
     document.documentElement.dir = 'rtl';
     await render();
     expect(labelOf(photos[0]!.id)).toContain('16');
+    expect(labelOf(photos[0]!.id).startsWith('مع:')).toBe(true);
     expect(q('#pp-photos-title')!.textContent).toBe('الصور في الصفحة');
-    expect(body()).toContain('تظهر لمريضك بهذا الترتيب.');
+    expect(body()).toContain('الصورة المرتبطة بمشكلة أو بخطوة تظهر معها، وتظهر الباقية أولاً بهذا الترتيب.');
     expect(body()).not.toContain('patientPage.');
     expect(body()).not.toContain('{{');
     document.documentElement.dir = 'ltr';

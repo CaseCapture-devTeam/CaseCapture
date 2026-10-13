@@ -10,8 +10,9 @@ import { both, copyOf } from './testKit';
 import type { PageWording } from './wording';
 
 /**
- * The owner's rule: the general group of photos holds every ticked photo, in the order the dentist set; a photo linked to a problem or to a step is shown THERE as well, as another
- * `<use>` of the one picture (the bytes are written once).
+ * The owner's rule (picture A, shipped): the general group of photos at the top of "What we found" holds the ticked photos that are linked to no problem and sit on no step, in the order the
+ * dentist set; a photo linked to a problem is under that problem, a photo of a step is under its step, so nothing is shown twice in the section. Each picture's bytes are written once.
+ * Picture B (the build option `everyPhotoAtTop`) keeps every ticked photo in the top group as well.
  */
 
 let wording: PageWording | null = null;
@@ -20,7 +21,7 @@ beforeAll(async () => {
 });
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAD0lEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==';
-const ids = ['a', 'b', 'c', 'd', 'e'];
+const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
 const PHOTOS = ids.map((id, i) => ({ id, category: 'steps', order: i, cover: false }));
 const IMAGES = Object.fromEntries(ids.map((id) => [id, PNG]));
 const links = (points: PointPhotos['points']): PointPhotos => ({ v: 1, points });
@@ -44,25 +45,32 @@ function theCase(): CaseRecord {
   c.journey = setStepTeeth(addStepPhoto(undefined, 'p:0', 'Extractions', 'd', 'after'), 'p:0', 'Extractions', ['47']);
   return c;
 }
-const make = (c: CaseRecord, photoIds: string[]): PageContent => {
-  const o: ContentOptions = { lang: 'en', photoIds, showName: false, say: {}, photos: PHOTOS, clinic: 'Smile Clinic', doctor: '', logo: null, whatsapp: null, madeWith: true, today: '2026-10-06' };
+const make = (c: CaseRecord, photoIds: string[], everyPhotoAtTop = false): PageContent => {
+  const o: ContentOptions = { lang: 'en', photoIds, showName: false, say: {}, photos: PHOTOS, clinic: 'Smile Clinic', doctor: '', logo: null, whatsapp: null, madeWith: true, today: '2026-10-06', ...(everyPhotoAtTop ? { everyPhotoAtTop } : {}) };
   return patientPageContent(c, getSpecialty('ortho'), wording, o);
 };
 const render = (content: PageContent) => renderPatientPage(both(content), IMAGES, { origin: 'https://app.test' });
 const idsOf = (list: ReadonlyArray<{ id: string }> | undefined) => (list ?? []).map((x) => x.id);
 
 describe('the general group of photos', () => {
-  it('holds every ticked photo, in the order of the ticked list', () => {
+  it('holds the ticked photos that are linked to nothing, in the order of the ticked list', () => {
     const content = make(theCase(), ['e', 'c', 'a', 'd']);
-    expect(idsOf(content.photos)).toEqual(['e', 'c', 'a', 'd']);
-    expect(idsOf(make(theCase(), ['a', 'b', 'c', 'd', 'e']).photos)).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(idsOf(content.photos)).toEqual(['e', 'a']);
+    expect(idsOf(make(theCase(), ['a', 'b', 'c', 'd', 'e']).photos)).toEqual(['a', 'b', 'e']);
   });
 
-  it('keeps a photo that is linked to a problem or to a step (it is shown there as well, not moved)', () => {
+  it('does not hold a photo that is linked to a problem or to a step: it is shown there, once', () => {
     const content = make(theCase(), ['a', 'c', 'd']);
-    expect(idsOf(content.photos)).toEqual(['a', 'c', 'd']);
+    expect(idsOf(content.photos)).toEqual(['a']);
     expect(idsOf(content.teeth!.items[0]!.foundPhotos)).toEqual(['c']);
+    expect(idsOf(content.found[0]!.photos)).toEqual(['c']);
     expect(idsOf(content.stages[0]!.steps[0]!.photos)).toEqual(['d']);
+  });
+
+  it('picture B holds every ticked photo, the linked ones again', () => {
+    const content = make(theCase(), ['a', 'c', 'd'], true);
+    expect(idsOf(content.photos)).toEqual(['a', 'c', 'd']);
+    expect(idsOf(content.found[0]!.photos)).toEqual(['c']);
   });
 
   it('is shown at the top of "What we found" in the page, in the ticked order, and there is no separate "Your situation"', () => {
@@ -71,18 +79,23 @@ describe('the general group of photos', () => {
     expect(en).not.toContain('h-situation');
     const from = en.indexOf('id="en-h-found"');
     const section = en.slice(from, en.indexOf('</section>', from));
-    expect([...section.matchAll(/<use href="#(ph\d+)"\/>/g)].slice(0, 3).map((m) => m[1])).toEqual(['ph1', 'ph2', 'ph3']);
+    // e and a (ph1, ph3 in the order the page meets the pictures: the top group first, then the finding's photo c)
+    const uses = [...section.matchAll(/<use href="#(ph\d+)"\/>/g)].map((m) => m[1]);
+    expect(uses.slice(0, 2)).toEqual(['ph1', 'ph2']);
+    expect(uses).toHaveLength(3);
     expect(section.indexOf('class="gp"')).toBeGreaterThan(-1);
+    // the finding's photo comes after the group, with its words
+    expect(section.indexOf('class="gp"')).toBeLessThan(section.indexOf('class="fb"'));
   });
 });
 
 describe('the before and the after side by side keep the place of the first of them', () => {
   it('a, [before + after], b: the pair is not pulled to the top', () => {
     const c = theCase();
-    c.beforeIds = ['c'];
-    c.afterIds = ['e'];
-    const content = make(c, ['a', 'c', 'b', 'e']);
-    expect(content.photos.map((p) => `${p.id}:${p.role}`)).toEqual(['a:other', 'c:before', 'b:other', 'e:after']);
+    c.beforeIds = ['b'];
+    c.afterIds = ['f'];
+    const content = make(c, ['a', 'b', 'e', 'f']);
+    expect(content.photos.map((p) => `${p.id}:${p.role}`)).toEqual(['a:other', 'b:before', 'e:other', 'f:after']);
     const en = copyOf(render(content), 'en');
     const from = en.indexOf('id="en-h-found"');
     const whole = en.slice(from, en.indexOf('</section>', from));
@@ -102,10 +115,19 @@ describe('a picture is written once, however often it is shown', () => {
     for (const lang of ['en', 'ar'] as const) {
       const per = new Map<string, number>();
       for (const u of uses(lang)) per.set(u, (per.get(u) ?? 0) + 1);
-      // a: the group only. c: the group + its tooth's story + the thumbnail row beside its finding. d: the group + under its step + the folded line/tooth panel (at least 2 places).
+      // a (ph1): the top group only. d (ph2): under its step + in the tooth's story (its step photos). c (ph3): under its finding + in the tooth's "What we found".
       expect(per.get('ph1')).toBe(1);
-      expect(per.get('ph2')!).toBeGreaterThanOrEqual(3);
-      expect(per.get('ph3')!).toBeGreaterThanOrEqual(2);
+      expect(per.get('ph2')!).toBeGreaterThanOrEqual(2);
+      expect(per.get('ph3')).toBe(2);
     }
+  });
+
+  it('picture B shows the linked ones in the top group too, still one symbol per photo', () => {
+    const content = make(theCase(), ['a', 'c', 'd'], true);
+    const html = render(content);
+    expect(count(html, '<symbol ')).toBe(3);
+    expect(count(html, 'data:image/png')).toBe(3);
+    const a = make(theCase(), ['a', 'c', 'd']);
+    expect(count(copyOf(html, 'en'), '<use ')).toBe(count(copyOf(render(a), 'en'), '<use ') + 2);
   });
 });

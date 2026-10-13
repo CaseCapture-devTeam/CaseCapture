@@ -152,8 +152,8 @@ describe('buildPatientPage', () => {
     const tight = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids }));
     expect(tight.droppedPhotos).toBe(3);
     expect(pagePhotoIds(tight.content.en).sort()).toEqual([f.photos[4]!.id, f.photos[5]!.id].sort());
-    // the two step pictures are still in the general group too
-    expect(tight.content.en.photos.map((p) => p.id).sort()).toEqual([f.photos[4]!.id, f.photos[5]!.id].sort());
+    // a step picture is under its step, not in the general group (nothing is shown twice in the section)
+    expect(tight.content.en.photos).toEqual([]);
     expect(tight.content.ar.photos).toEqual(tight.content.en.photos);
     expect(tight.content.en.stages[0]!.steps[0]!.photos).toHaveLength(2);
     expect(tight.content.ar.stages[0]!.steps[0]!.photos).toHaveLength(2);
@@ -183,13 +183,13 @@ describe('buildPatientPage', () => {
       expect(built.html).toContain(`id="${lang}-h-teeth"`);
       expect(built.html).toContain(`<div id="${lang}-t16" class="tp"`);
     }
-    // each picture is one symbol; each of the two step pictures is shown under the step, in the panel of 16 and in the panel of 26, in each of the two copies
+    // each picture is one symbol; each of the two step pictures is shown under the step, in the panel of 16 and in the panel of 26 (not in the general group), in each of the two copies
     const pictures = pagePhotoIds(built.content.en).length;
     expect((built.html.match(/<symbol /g) ?? []).length).toBe(pictures);
     expect(built.html.split('data:image/jpeg;base64,').length - 1).toBe(pictures);
     const uses = new Map<string, number>();
     for (const m of built.html.matchAll(/<use href="#(ph\d+)"\/>/g)) uses.set(m[1]!, (uses.get(m[1]!) ?? 0) + 1);
-    expect([...uses.values()].filter((n) => n === 8)).toHaveLength(2);
+    expect([...uses.values()].filter((n) => n === 6)).toHaveLength(2);
     expect(built.bytes + ENCRYPTION_OVERHEAD).toBeLessThan(PATIENT_PAGE_MAX_BYTES);
     // the fingerprint changes with the teeth, and a page with the chart switched off has no section and the older fingerprint
     const off = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids, teeth: false }));
@@ -304,12 +304,14 @@ describe('diagnosis photos on the built page', () => {
   }
   const FIRST_BLOCK = (f: Fixture) => [f.photos[1]!.id, f.photos[2]!.id, f.photos[3]!.id];
 
-  it('writes a ticked diagnosis photo once, in the panel of its tooth in both languages and in the general group', async () => {
+  it('writes a ticked diagnosis photo once, under its finding and in the panel of its tooth in both languages, and not in the general group', async () => {
     const f = withFinding(10, [6, 7]);
     const ids = [...FIRST_BLOCK(f), f.photos[6]!.id, f.photos[7]!.id];
     const built = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids }));
     expect(built.droppedPhotos).toBe(0);
-    expect(built.content.en.photos.map((p) => p.id)).toEqual(ids);
+    // the two linked photos are under their finding, not at the top
+    expect(built.content.en.photos.map((p) => p.id)).toEqual(FIRST_BLOCK(f));
+    expect(built.content.en.found.flatMap((l) => (l.photos ?? []).map((p) => p.id))).toEqual([f.photos[6]!.id, f.photos[7]!.id]);
     expect(pagePhotoIds(built.content.en)).toHaveLength(5);
     expect((built.html.match(/<symbol /g) ?? []).length).toBe(5);
     expect(built.html.split('data:image/jpeg;base64,').length - 1).toBe(5);
@@ -342,7 +344,7 @@ describe('diagnosis photos on the built page', () => {
     expect(built.droppedPhotos).toBe(2);
     expect(pagePhotoIds(built.content.en).sort()).toEqual([f.photos[2]!.id, f.photos[3]!.id].sort());
     expect(built.content.en.teeth!.items.every((t) => !t.foundPhotos)).toBe(true);
-    expect(built.content.ar.foundPhotos).toBeUndefined();
+    expect(built.content.ar.found.every((l) => !l.photos)).toBe(true);
     expect(built.bytes + ENCRYPTION_OVERHEAD).toBeLessThanOrEqual(PATIENT_PAGE_MAX_BYTES);
     // dropping one is enough when only one has to go: the one ticked last
     const three = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: [f.photos[2]!.id, f.photos[6]!.id, f.photos[7]!.id] }));
@@ -384,37 +386,54 @@ describe('diagnosis photos on the built page', () => {
     expect(shown + built.droppedPhotos).toBe(15);
   });
 
-  it('the same photos are small thumbnails beside their finding in "What we found", written once, and a photo left out for size leaves its row too', async () => {
+  it('the same photos are under their finding in "What we found", written once, and a photo left out for size leaves its place under the finding too', async () => {
     const f = withFinding(10, [6, 7]);
     const ids = [f.photos[2]!.id, f.photos[3]!.id, f.photos[6]!.id, f.photos[7]!.id];
     const normal = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids }));
     expect(normal.droppedPhotos).toBe(0);
     for (const lang of ['en', 'ar'] as const) {
       const copy = copyOf(normal.html, lang);
-      const row = copy.slice(copy.indexOf('<ul class="lines fshots">'), copy.indexOf('</ul>', copy.indexOf('<ul class="lines fshots">')));
-      expect(row).toContain(`href="#${lang}-t16"`);
-      expect(row.match(/<svg class="th"/g)).toHaveLength(2);
+      const block = copy.slice(copy.indexOf('<li class="fb">'), copy.indexOf('</li>', copy.indexOf('<li class="fb">')));
+      expect(block).toContain(`href="#${lang}-t16"`);
+      expect(block.match(/<figure>/g)).toHaveLength(2);
+      expect(block.match(/<use /g)).toHaveLength(2);
     }
-    // 4 pictures, each once: the thumbnails are more windows on the same symbols
+    // 4 pictures, each once: the windows under the finding are more windows on the same symbols
     expect(normal.html.match(/<symbol /g)).toHaveLength(4);
     expect(normal.html.split('data:image/jpeg;base64,').length - 1).toBe(4);
-    // only one fits: the two diagnosis photos go first, and their row with them
+    expect(normal.html).not.toContain('<svg class="th"');
+    // only one fits: the two diagnosis photos go first, and their place under the finding with them (the finding's words stay)
     pixels.fixed = 1000 * 1024;
     const tight = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids }));
     expect(tight.droppedPhotos).toBe(3);
-    expect(tight.html).not.toContain('class="fsa"');
-    expect(tight.html).not.toContain('class="lines fshots"');
+    expect(tight.html).not.toContain('class="fl"');
+    expect(tight.html).not.toContain('class="fb"');
     expect(tight.hash).toBe(normal.hash);
-    // two fit: one diagnosis photo is dropped (the one ticked last) and the row shows the other alone
+    // two fit: both diagnosis photos are dropped (the pair of the case stays)
     pixels.fixed = 700 * 1024;
     const two = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids }));
     expect(two.droppedPhotos).toBe(2);
-    expect(two.html).not.toContain('class="fsa"');
+    expect(two.html).not.toContain('class="fb"');
+    // three fit: one diagnosis photo is dropped (the one ticked last) and the finding shows the other alone
     pixels.fixed = 450 * 1024;
     const three = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids }));
     expect(three.droppedPhotos).toBe(1);
-    expect(copyOf(three.html, 'en')).toContain('aria-label="Tooth 16, 1 photo"');
-    expect(copyOf(three.html, 'en').match(/<svg class="th"/g)).toHaveLength(1);
+    const en = copyOf(three.html, 'en');
+    expect(en).toContain('aria-label="Tooth 16, 1 photo"');
+    expect(en.match(/<li class="fb">/g)).toHaveLength(1);
+    expect(en.slice(en.indexOf('<li class="fb">'), en.indexOf('</li>', en.indexOf('<li class="fb">'))).match(/<figure>/g)).toHaveLength(1);
+  });
+
+  it('picture B (the build option) keeps every ticked photo in the general group as well, and still writes each picture once', async () => {
+    const f = withFinding(10, [6, 7]);
+    const ids = [f.photos[2]!.id, f.photos[3]!.id, f.photos[6]!.id, f.photos[7]!.id];
+    const a = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids }));
+    const b = await buildPatientPage(f.c, f.sp, opts(f, { photoIds: ids, everyPhotoAtTop: true }));
+    expect(a.content.en.photos.map((p) => p.id)).toEqual([f.photos[2]!.id, f.photos[3]!.id]);
+    expect(b.content.en.photos.map((p) => p.id)).toEqual(ids);
+    expect(b.html.match(/<symbol /g)).toHaveLength(4);
+    expect(b.html.split('data:image/jpeg;base64,').length - 1).toBe(4);
+    expect(b.html.match(/<use /g)!.length).toBe(a.html.match(/<use /g)!.length + 4);
   });
 
   it('the photos of a finished (folded) stage are a count and a strip on its closed line, and trimming a picture for size updates both together', async () => {
