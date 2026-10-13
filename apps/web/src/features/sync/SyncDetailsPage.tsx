@@ -15,6 +15,7 @@ import { readUnsent } from '@/features/drive/waiting';
 import { useDriveAvailable } from '@/features/drive/available';
 import { useDrive } from '@/features/drive/store';
 import { useLive } from '@/features/live/store';
+import { mirrorStateOf, useMirror } from '@/features/live/mirror';
 import { useSyncStatus } from './engine';
 import { buildId, syncDetailsText } from './syncDetails';
 
@@ -63,6 +64,8 @@ export default function SyncDetailsPage() {
   const drive = useDrive();
   const usage = useSyncStatus();
   const live = useLive();
+  const mirror = useMirror();
+  const mirrorState = mirrorStateOf(live.state, mirror);
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const heldKey = drive.restoreHeldIds.join(',');
 
@@ -124,6 +127,7 @@ export default function SyncDetailsPage() {
           usagePending: usage.pending,
           usageLastError: usage.lastError,
           live: { state: live.state, since: live.since, lastMessageAt: live.lastMessageAt, tries: live.tries, lastClose: live.lastClose ?? null },
+          mirror: { state: mirrorState, lastArrival: mirror.lastArrival },
           passes: drive.passes,
         }),
       );
@@ -170,6 +174,7 @@ export default function SyncDetailsPage() {
             {connected && (
               <Row label={t('syncDetails.lastArrival')} value={drive.lastArrival ? t('syncDetails.arrivalValue', { time: ms(drive.lastArrival.afterMs) }) : t('syncDetails.arrivalNone')} />
             )}
+            <Row label={t('syncDetails.lastMirrorArrival')} value={mirror.lastArrival ? t('syncDetails.mirrorArrivalValue', { time: ms(mirror.lastArrival.afterMs) }) : t('syncDetails.arrivalNone')} />
             {connected && <Row label={t('syncDetails.lastSendRequests')} value={drive.lastSend ? num(drive.lastSend.requests) : t('syncDetails.never')} />}
           </Rows>
         </Section>
@@ -181,6 +186,7 @@ export default function SyncDetailsPage() {
             <Row label={t('live.lastMessage')} value={ago(live.lastMessageAt)} />
             <Row label={t('live.tries')} value={num(live.tries)} warn={live.tries > 1} />
             <Row label={t('live.lastClose')} value={live.lastClose ? <span dir="ltr">{`${live.lastClose.code} · ${rel(live.lastClose.at)}`}</span> : t('live.none')} />
+            <Row label={t('live.mirror.label')} value={t(`live.mirror.${mirrorState}`)} warn={mirrorState === 'noKey'} />
           </Rows>
         </Section>
 

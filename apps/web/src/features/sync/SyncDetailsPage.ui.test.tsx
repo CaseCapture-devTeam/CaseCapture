@@ -11,6 +11,8 @@ import { useAppConfig } from '@/features/appconfig/store';
 import { DRIVE_IDLE, useDrive } from '@/features/drive/store';
 import type { PassReport } from '@/features/drive/passReport';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
+import { initialMirror, useMirror } from '@/features/live/mirror';
+import { initialLive, useLive } from '@/features/live/store';
 import { useSyncStatus } from './engine';
 import SyncDetailsPage from './SyncDetailsPage';
 
@@ -263,6 +265,29 @@ describe('the Sync details screen', () => {
     expect(text()).toContain('ظهر على الشاشة بعد نحو');
     expect(text()).toContain('عبر جوجل درايف');
     expect(text()).toContain('عدد الطلبات في آخر إرسال');
+  });
+
+  it('the instant mirror: its state line (on, no account key, line closed) and the seconds of its last change, in English and Arabic', async () => {
+    await seed();
+    world();
+    useLive.setState({ ...initialLive(), state: 'open', since: NOW - 10_000 });
+    useMirror.setState({ ...initialMirror(), key: 'yes', serverMirror: true, driveReady: true, lineOpen: true, lastArrival: { afterMs: 900, at: NOW - 5_000 } });
+    await render();
+    expect(text()).toContain('Instant mirror');
+    expect(text()).toContain('On');
+    expect(text()).toContain('on screen about 900 ms after it was saved (instant mirror)');
+    await act(async () => useMirror.setState({ key: 'no' }));
+    expect(text()).toContain('Off: this device has no account key');
+    await act(async () => useLive.setState({ state: 'retry' }));
+    expect(text()).toContain('Off: live line closed');
+    await act(async () => void (await i18n.changeLanguage('ar')));
+    expect(text()).toContain('المرآة الفورية');
+    expect(text()).toContain('متوقفة: الخط المباشر مغلق');
+    expect(text()).toContain('(المرآة الفورية)');
+    await act(async () => useLive.setState({ state: 'open' }));
+    expect(text()).toContain('متوقفة: هذا الجهاز لا يملك مفتاح الحساب');
+    useLive.setState(initialLive(), true);
+    useMirror.setState(initialMirror(), true);
   });
 
   it('before any change came from another device it says so', async () => {

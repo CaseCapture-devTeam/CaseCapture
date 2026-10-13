@@ -77,6 +77,18 @@ describe('the copied text', () => {
     expect(none).toContain('Last change from another device: none yet');
     expect(none).toContain('Requests in the last send: none yet');
   });
+  it('says whether the instant mirror is on or why not, and how long its last change took to be on screen', () => {
+    const base = { ...input, live: { state: 'open', since: NOW - 60_000, lastMessageAt: NOW - 1_000, tries: 0, lastClose: null } };
+    const on = syncDetailsText({ ...base, mirror: { state: 'on', lastArrival: { afterMs: 700, at: NOW - 20_000 } } });
+    expect(on).toContain('Instant mirror: on');
+    expect(on).toContain('Last change by the instant mirror: on screen about 700 ms after it was saved (instant mirror); 20 s ago');
+    const off = syncDetailsText({ ...base, mirror: { state: 'noKey', lastArrival: null } });
+    expect(off).toContain('Instant mirror: off: this device has no account key');
+    expect(off).toContain('Last change by the instant mirror: none yet');
+    expect(syncDetailsText({ ...base, mirror: { state: 'lineClosed', lastArrival: null } })).toContain('Instant mirror: off: live line closed');
+    // (a caller that does not know the mirror prints nothing about it, and never a patient name or a case id)
+    expect(syncDetailsText(base)).not.toContain('Instant mirror');
+  });
   it('tells the repair step of a pass by its own name', () => {
     const withRepair: PassReport = { ...pass, stages: [{ stage: 'restore', ms: 900, ok: true, requests: 3, slowest: null, restored: 1 }, { stage: 'repair', ms: 4_100, ok: true, requests: 9, slowest: null }] };
     expect(syncDetailsText({ ...input, passes: [withRepair] })).toContain('restore 900 ms, 1 case brought in | repair 4.1 s');

@@ -16,6 +16,7 @@ import { isRefreshablePart, refreshPart } from '@/features/pulse/parts';
 import { askPulseNow, setPulseLiveEveryMs } from '@/features/pulse/start';
 import { currentDeviceId } from '@/features/team/device';
 import { applyCaseSignal } from './caseSignal';
+import { attachMirrorLine, detachMirrorLine, receiveMirror, resetMirror } from './mirror';
 import { resetLive, useLive, type LiveState, type LiveStore } from './store';
 
 /**
@@ -23,9 +24,12 @@ import { resetLive, useLive, type LiveState, type LiveStore } from './store';
  * (see packages/shared/src/live.ts), and this device refreshes just that part at once, the same refresh the pulse does when a fingerprint moves.
  *
  * A `case` message (a case removed, brought back or deleted for good on another device) goes to `applyCaseSignal` (caseSignal.ts).
+ * A `mirror` message (another device's locked case copy) goes to `receiveMirror`, and the mirror sends through this line (mirror.ts): only after a `hello` that says
+ * `mirror: true` (an older server would close the line for a message it does not know).
  *
- * PRIVACY: the only things this device ever puts on the socket are `{ type: 'identify', deviceId }` (the random id of the device's team lock: no user, no
- * token, no case) and the text `ping`. The ticket that opens the line is fetched with the normal login and travels in the address; the login itself never does.
+ * PRIVACY: the things this device puts on the socket are `{ type: 'identify', deviceId }` (the random id of the device's team lock: no user, no
+ * token, no case), the text `ping`, and the instant mirror's messages (a case copy LOCKED with the account's key, an anonymous case code, a time and a random device id;
+ * see mirror.ts and packages/shared/src/live.ts). The ticket that opens the line is fetched with the normal login and travels in the address; the login itself never does.
  *
  * While the line is open the pulse is a rare safety check (`setPulseLiveEveryMs`); whenever the line is down it is the 20 seconds again.
  * Lifecycle: connect when the tab is visible and online; a new one-use ticket for every attempt; back-off 1 s, 2 s, 4 s ... 60 s (reset by a `hello`);
@@ -142,6 +146,7 @@ export function startLive(userId: string): () => void {
     clearTimers();
     setPulseLiveEveryMs(null);
     forgetLiveDriveLook();
+    detachMirrorLine();
     if (stopped) return;
     if (code !== null) useLive.setState({ lastClose: { code, at: now() } });
     if (code === LIVE_CLOSE_REPLACED) {
@@ -161,6 +166,17 @@ export function startLive(userId: string): () => void {
       socket.send(data);
     } catch {
       /* the close event follows */
+    }
+  };
+  /** What the instant mirror sends through: false when the line is not open (or is already holding too much unsent), so the mirror drops it and Drive carries the change. */
+  const sendMirrorFrame = (data: string): boolean => {
+    const socket = ws;
+    if (!socket || useLive.getState().state !== 'open' || (socket.bufferedAmount ?? 0) > 1_000_000) return false;
+    try {
+      socket.send(data);
+      return true;
+    } catch {
+      return false;
     }
   };
 
@@ -200,6 +216,13 @@ export function startLive(userId: string): () => void {
       // The pulse becomes the safety check, and looks once now (a change may have happened while the line was down).
       setPulseLiveEveryMs(msg.everyMs > 0 ? msg.everyMs : LIVE_SAFETY_EVERY_MS);
       askPulseNow();
+      // The instant mirror may use the line now (and only if this server said it relays it).
+      attachMirrorLine(sendMirrorFrame, msg.mirror === true);
+      return;
+    }
+    if (msg.type === 'mirror') {
+      // Another device's locked case copy (see mirror.ts): opened, judged and merged by the same code as a case file from Drive. Never throws.
+      void receiveMirror(msg);
       return;
     }
     if (msg.type === 'case') {
@@ -307,6 +330,7 @@ export function startLive(userId: string): () => void {
     release(socket, NORMAL_CLOSE);
     setPulseLiveEveryMs(null);
     forgetLiveDriveLook();
+    detachMirrorLine();
     if (!stopped) {
       if (socket) useLive.setState({ lastClose: { code: NORMAL_CLOSE, at: now() } });
       setState('off');
@@ -337,6 +361,7 @@ export function startLive(userId: string): () => void {
     ws = null;
     setPulseLiveEveryMs(null);
     forgetLiveDriveLook();
+    resetMirror();
     resetLive();
     if (stopCurrent === stop) stopCurrent = null;
   };

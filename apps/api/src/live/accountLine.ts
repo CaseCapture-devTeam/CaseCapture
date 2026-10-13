@@ -2,11 +2,15 @@ import {
   LIVE_CLOSE_INVALID_MESSAGE,
   LIVE_CLOSE_REPLACED,
   LIVE_MAX_SOCKETS,
+  LIVE_MIRROR_BURST,
+  LIVE_MIRROR_MAX_FRAME_CHARS,
+  LIVE_MIRROR_PER_MINUTE,
   LIVE_PING_TEXT,
   LIVE_PONG_TEXT,
   LIVE_SAFETY_EVERY_MS,
   liveCaseSignalSchema,
-  liveClientMessageSchema,
+  liveIdentifySchema,
+  liveMirrorSchema,
   liveNudgeSchema,
   type LiveMessage,
 } from '@casecapture/shared';
@@ -25,6 +29,10 @@ import {
  *   POST /signal   { code, action, at, from }  relay a removal ("this case was trashed / restored / deleted") to every open line EXCEPT the sender's device;
  *                                         the message is built from those fields only and nothing is stored. Answers { ok: true, delivered }.
  *   GET  /count                          how many lines are open (tests, console)
+ *
+ * THE INSTANT MIRROR (a message a device sends over its own line, see packages/shared/src/live.ts): the object hands the validated message, unchanged, to every OTHER open
+ * socket of this account and does NOTHING else with it: no storage write, no log line, no alarm, no memory kept (only a counter of how many messages one socket sent
+ * lately, to cap them). What it relays is locked on the sending device with the account's key; the object cannot open it.
  *
  * The Cloudflare types are described here in the few members used, so this file (and its tests) needs no Workers type package and no `cloudflare:workers` import.
  */
@@ -76,6 +84,7 @@ interface Attachment {
   deviceId?: string;
 }
 
+/** A message that is not a mirror is tiny (`identify`); anything longer that is not a mirror is not ours. */
 const MAX_CLIENT_MESSAGE_CHARS = 512;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 
@@ -127,7 +136,8 @@ export class AccountLine {
     const { client, server } = this.platform.newPair();
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({} satisfies Attachment);
-    const hello: LiveMessage = { type: 'hello', at: this.platform.now(), everyMs: LIVE_SAFETY_EVERY_MS };
+    // `mirror: true`: this object relays the instant mirror (a device sends mirrors only to a server that says so).
+    const hello: LiveMessage = { type: 'hello', at: this.platform.now(), everyMs: LIVE_SAFETY_EVERY_MS, mirror: true };
     server.send(JSON.stringify(hello));
     return this.platform.upgradeResponse(client);
   }
@@ -184,22 +194,73 @@ export class AccountLine {
     return json({ ok: true, delivered });
   }
 
+  /**
+   * How many mirror messages each socket may still send right now (a token bucket: LIVE_MIRROR_BURST at most, refilled at LIVE_MIRROR_PER_MINUTE a minute). Kept in memory
+   * only, per socket object: when the object wakes up after a sleep the buckets are simply full again, which is harmless. `dropped` is a bare count for tests.
+   */
+  private readonly buckets = new WeakMap<LineSocket, { tokens: number; at: number }>();
+  dropped = 0;
+
+  private allow(socket: LineSocket): boolean {
+    const now = this.platform.now();
+    const have = this.buckets.get(socket) ?? { tokens: LIVE_MIRROR_BURST, at: now };
+    const refilled = Math.min(LIVE_MIRROR_BURST, have.tokens + (Math.max(0, now - have.at) * LIVE_MIRROR_PER_MINUTE) / 60_000);
+    if (refilled < 1) {
+      this.buckets.set(socket, { tokens: refilled, at: now });
+      return false;
+    }
+    this.buckets.set(socket, { tokens: refilled - 1, at: now });
+    return true;
+  }
+
   /** Called by the runtime for each text/binary message a device sends (`ping` never gets here: it is auto-answered). */
   webSocketMessage(socket: LineSocket, message: string | ArrayBuffer): void {
-    if (typeof message !== 'string' || message.length > MAX_CLIENT_MESSAGE_CHARS) return closeQuietly(socket, LIVE_CLOSE_INVALID_MESSAGE, 'invalid message');
-    let parsed: ReturnType<typeof liveClientMessageSchema.safeParse>;
+    if (typeof message !== 'string') return closeQuietly(socket, LIVE_CLOSE_INVALID_MESSAGE, 'invalid message');
+    // Bigger than any message of ours can be: dropped without a word (the line stays; nothing of it is read).
+    if (message.length > LIVE_MIRROR_MAX_FRAME_CHARS) {
+      this.dropped++;
+      return;
+    }
+    let body: unknown;
     try {
-      parsed = liveClientMessageSchema.safeParse(JSON.parse(message));
+      body = JSON.parse(message);
     } catch {
       return closeQuietly(socket, LIVE_CLOSE_INVALID_MESSAGE, 'invalid message');
     }
-    if (!parsed.success) return closeQuietly(socket, LIVE_CLOSE_INVALID_MESSAGE, 'invalid message');
+    const type = body !== null && typeof body === 'object' ? (body as { type?: unknown }).type : undefined;
+    if (typeof type !== 'string') return closeQuietly(socket, LIVE_CLOSE_INVALID_MESSAGE, 'invalid message');
+    if (type === 'mirror') return this.relayMirror(socket, body);
+    if (type !== 'identify') return; // a message type this server does not know (a newer app): ignored, the line stays
+    const parsed = message.length > MAX_CLIENT_MESSAGE_CHARS ? null : liveIdentifySchema.safeParse(body);
+    if (!parsed || !parsed.success) return closeQuietly(socket, LIVE_CLOSE_INVALID_MESSAGE, 'invalid message');
     // "I am device X": an older line of the same device (a half-dead one the network never closed) is replaced by this one.
     const { deviceId } = parsed.data;
     for (const other of this.ctx.getWebSockets()) {
       if (other !== socket && attachmentOf(other).deviceId === deviceId) closeQuietly(other, LIVE_CLOSE_REPLACED, 'replaced');
     }
     socket.serializeAttachment({ deviceId } satisfies Attachment);
+  }
+
+  /**
+   * The instant mirror: hand a valid message, as it is, to every OTHER open socket of this account. Nothing is stored, logged, counted by case or kept. A message that is not
+   * valid, or that comes faster than the cap, is dropped without a word (the line is never closed for it: Google Drive carries the change anyway).
+   */
+  private relayMirror(from: LineSocket, body: unknown): void {
+    const parsed = liveMirrorSchema.safeParse(body);
+    if (!parsed.success || !this.allow(from)) {
+      this.dropped++;
+      return;
+    }
+    // Built from the validated fields only (a strict schema: nothing else can ride along).
+    const text = JSON.stringify(parsed.data);
+    for (const socket of this.ctx.getWebSockets()) {
+      if (socket === from) continue;
+      try {
+        socket.send(text);
+      } catch {
+        // A socket that is already gone: the runtime reports it through webSocketClose / webSocketError.
+      }
+    }
   }
 
   webSocketClose(socket: LineSocket): void {

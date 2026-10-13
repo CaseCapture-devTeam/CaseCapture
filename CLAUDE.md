@@ -27,6 +27,10 @@ background**. Master plan: see `docs/PLAN.md`.
    concerns **payment screenshots only** (a dentist's InstaPay / Vodafone Cash confirmation, never patient data): an AI service
    (Cloudflare Workers AI, or Anthropic if the owner chooses it) reads it on our server to confirm the payment, and the picture is kept
    readable for the owner's review. The paragraph for the Privacy page is in `docs/privacy-receipt-ai-paragraph.md`.
+   A third, stated way is the **instant mirror** between a dentist's own devices: small changes of a case (ticks, text) pass through our live line
+   **locked on the sending device with the dentist's account key**; the live line only relays the locked text to that account's other open devices,
+   we cannot read it, and we do not keep it (no storage, no log, never in an address). Google Drive stays the store. The paragraph for the Privacy page is in
+   `docs/privacy-instant-mirror-paragraph.md`.
 
 8. **What's new.** There is no "What's new" list inside the app any more (anyone could copy it). A big feature a dentist should
    learn about gets a scene in the "How it works" story (`apps/web/src/features/howItWorks`, bump the story version; team-only

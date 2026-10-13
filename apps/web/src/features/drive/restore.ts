@@ -17,6 +17,7 @@ import {
 } from '@/storage/merge';
 import { mergeCaseFields, sameCaseContent } from '@/storage/mergeFields';
 import { KV } from './bookkeeping';
+import { confirmMirrors, mirrorSentAt, noteMirrorApplied } from './mirrorBook';
 import { isPermanent, mapLimit } from './pool';
 import { unreadableOf } from '@/features/photos/health/probe';
 import { deviceKnownStuck, requestHealthCheck } from '@/features/photos/health/signal';
@@ -167,6 +168,8 @@ export async function runRestore(deps: RestoreDeps, req: RestoreRequest): Promis
   out.libraryChanged = await restoreLibrary(deps);
   deps.check();
   deps.onListed?.();
+  // A version that came in through the instant mirror and that Drive now lists is confirmed (see mirrorBook.ts).
+  await confirmMirrors(db, [...out.remote.values()].filter((e) => !e.deleted).map((e): [string, number] => [e.caseId, e.updatedAt]));
 
   const locals = new Map((await db.cases.toArray()).map((c) => [c.id, c]));
   const notes = new Map((await db.tombstones.where('kind').equals('case').toArray()).map((t) => [t.refId, t]));
@@ -299,6 +302,8 @@ export async function runTargetedRestore(deps: RestoreDeps, items: readonly Targ
     read.push({ item, file });
   }
 
+  await confirmMirrors(db, read.flatMap(({ item, file }): [string, number][] => ('deletedAt' in file ? [] : [[item.caseId, file.case.updatedAt]])));
+
   // 2. Is each one what was announced (or is this device already as far)? A case this device does not have is a new case: the full look brings it.
   const locals = new Map((await db.cases.bulkGet(read.map((r) => r.item.caseId))).filter((c): c is CaseRecord => !!c).map((c) => [c.id, c]));
   const jobs: { job: RestoreJob; file: CaseFileRead }[] = [];
@@ -326,6 +331,68 @@ export async function runTargetedRestore(deps: RestoreDeps, items: readonly Targ
   }
   if (opts.library) out.libraryChanged = await restoreLibrary(deps);
   return { ok: true, out };
+}
+
+/* ------------------------------ a copy that came through the instant mirror ------------------------------ */
+
+/**
+ * Case files that came through the INSTANT MIRROR (features/live/mirror.ts), by object. The mark travels with the file object itself, so a mirrored copy that is kept in
+ * memory for an open case (`keepHeldFile`) and applied later through the targeted look is still treated as one. A mirrored copy is the very case file a device would have
+ * read from Drive, minus the pictures: it goes through the same decision and merge (`processJob`), with ONE difference: it never touches pictures. It is used only while it
+ * lists exactly the pictures this device has; otherwise nothing is written and Drive (which carries the pictures) is asked to bring the case.
+ */
+const mirrorFiles = new WeakMap<object, { concurrent: boolean }>();
+/** `concurrent`: this device holds a version the sending device had not seen when it made the edit (see `mirrorDecision`). */
+export const markMirrorFile = (file: CaseBackupFile, concurrent: boolean): CaseBackupFile => (mirrorFiles.set(file, { concurrent }), file);
+const isMirrorFile = (file: CaseFileRead): boolean => !('deletedAt' in file) && mirrorFiles.has(file);
+
+/**
+ * A mirrored copy is the sending device's edit. When this device holds a version the sender had NOT seen when it made the edit (the sender says which Drive version it last
+ * matched; see features/live/mirror.ts), the two are concurrent edits and the copy must never simply replace this device's: it would drop what only this device has, and the
+ * Drive copy that merges both could look the same age. So a plain 'restore' becomes 'restore_conflict': the newer copy's typed words win and nothing this device DID is
+ * dropped, exactly like a case changed on both devices that comes from Drive.
+ */
+function mirrorDecision(decision: RemoteCaseDecision, file: CaseFileRead, local: Pick<CaseRecord, 'updatedAt'> | undefined): RemoteCaseDecision {
+  if (decision !== 'restore' || !local || !isMirrorFile(file)) return decision;
+  return mirrorFiles.get(file as object)?.concurrent ? 'restore_conflict' : decision;
+}
+
+/** Does the mirrored copy list exactly the pictures this device holds, none of them with a changed image? (Their details, name / order / cover, may differ: those are text.) */
+function mirrorPhotosAgree(file: CaseBackupFile, here: readonly PhotoRecord[]): boolean {
+  if (file.photos.length !== here.length) return false;
+  const mine = new Map(here.map((p) => [p.id, p]));
+  if (mine.size !== here.length) return false;
+  return file.photos.every((m) => {
+    const p = mine.get(m.id);
+    return !!p && !needsThumbnail(m, p, undefined);
+  });
+}
+
+/** What happened to a mirrored copy: written (or merged in), kept for an open case, nothing to do (unknown case, not newer), or it lists other pictures than this device has. */
+export type MirrorResult = 'applied' | 'held' | 'ignored' | 'needs_drive';
+
+/**
+ * A case file received through the instant mirror, judged and merged exactly like a case file found in Drive at that `updatedAt` (`processJob`: `decideRemoteCase`, then
+ * `restoreCase` / `keepLocal`, with the open-case rules, `mergeCaseFields`, the trash rule). The bookkeeping is the one a Drive restore writes: the case is stamped as
+ * matching Drive at that version (`driveSyncedAt = updatedAt`), so this device does not upload what it merely received and the later look at Drive finds the same
+ * `updatedAt` and does nothing. A case this device does not have, or whose anonymous code differs, is ignored (Drive brings new cases with their pictures).
+ */
+export async function runMirrorRestore(deps: RestoreDeps, file: CaseBackupFile, concurrent = false): Promise<{ result: MirrorResult; out: RestoreOutcome }> {
+  const { db } = deps;
+  const out = emptyOutcome();
+  const caseId = file.case.id;
+  const remoteAt = file.case.updatedAt;
+  const local = await db.cases.get(caseId);
+  if (!local || !local.syncId || local.syncId !== file.case.syncId) return { result: 'ignored', out };
+  const note = await db.tombstones.get(tombstoneId('case', caseId));
+  markMirrorFile(file, concurrent);
+  const decision = mirrorDecision(decideRemoteCase(local, note, { updatedAt: remoteAt, deleted: false, revivedAt: file.case.revivedAt ?? null }), file, local);
+  // Older or the same version, a case that stays deleted, a removal: not the mirror's business (the removal signal and Drive carry those).
+  if (decision !== 'restore' && decision !== 'restore_conflict' && decision !== 'keep_local_conflict') return { result: 'ignored', out };
+  if (!mirrorPhotosAgree(file, await db.photos.where('caseId').equals(caseId).toArray())) return { result: 'needs_drive', out };
+  await processJob(deps, { entry: { caseId, updatedAt: remoteAt, deleted: false, fileId: '' }, decision }, out, file);
+  if (out.held.length > 0) return { result: 'held', out };
+  return { result: out.restored + out.conflicts + out.removed > 0 ? 'applied' : 'ignored', out };
 }
 
 /* ------------------------------ a newer copy waiting for an open case ------------------------------ */
@@ -505,10 +572,17 @@ async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry, preread?: 
   const remoteAt = file.case.updatedAt;
   const local = await db.cases.get(caseId);
   const note = await db.tombstones.get(tombstoneId('case', caseId));
-  const decision = decideRemoteCase(local, note, { updatedAt: remoteAt, deleted: false, revivedAt: file.case.revivedAt ?? null });
+  const decision = mirrorDecision(decideRemoteCase(local, note, { updatedAt: remoteAt, deleted: false, revivedAt: file.case.revivedAt ?? null }), file, local);
   if (decision === 'skip' && !local && note) {
     // A live copy of a case deleted for good (an older app version on another device wrote it): it does not come in, and Drive is told again (see below).
     await reassertDeletion(deps, note, remoteAt);
+    return { kind: 'unchanged' };
+  }
+  // A copy that came through the instant mirror carries no pictures: it is used only while it lists exactly the pictures this device has (see `runMirrorRestore`).
+  // (A copy kept for an open case can meet a changed set later: it is let go, and Drive brings the case with its pictures.)
+  if (decision !== 'skip' && isMirrorFile(file) && !mirrorPhotosAgree(file, await db.photos.where('caseId').equals(caseId).toArray())) {
+    rememberHeld(db, caseId, null);
+    dropHeldFile(db, caseId);
     return { kind: 'unchanged' };
   }
   if (decision === 'keep_local_conflict') return keepLocal(deps, file);
@@ -546,12 +620,16 @@ async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry, preread?: 
   let usedStandIn = false;
   let openReplaced = false;
   let becameTrashed = false;
+  let stampBefore: number | null = null;
   await db.transaction('rw', [db.cases, db.photos, db.snapshots, db.tombstones], async () => {
     const cur = await db.cases.get(caseId);
     const caseNote = await db.tombstones.get(tombstoneId('case', caseId));
-    const decided = decideRemoteCase(cur, caseNote, { updatedAt: remoteAt, deleted: false, revivedAt: file.case.revivedAt ?? null });
+    const decided = mirrorDecision(decideRemoteCase(cur, caseNote, { updatedAt: remoteAt, deleted: false, revivedAt: file.case.revivedAt ?? null }), file, cur);
     // Something changed here while the pictures were coming: look again on the next pass.
     if (decided !== 'restore' && decided !== 'restore_conflict') return;
+    // A mirrored copy is written only while the pictures still agree (a picture added or taken away meanwhile: nothing is written, Drive brings the case).
+    if (isMirrorFile(file) && !mirrorPhotosAgree(file, await db.photos.where('caseId').equals(caseId).toArray())) return;
+    stampBefore = cur?.driveSyncedAt ?? null;
     let replacedOpen = false;
     if (deps.isOpen(caseId)) {
       if (!trashesIt(cur, file.case) && !mayReplace(deps, caseId, decided)) {
@@ -662,6 +740,11 @@ async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry, preread?: 
     // (assigned inside the transaction)
     rememberHeld(db, caseId, null);
     dropHeldFile(db, caseId);
+    // Came in through the instant mirror and is exactly that version now: Drive is trusted to show it soon (see mirrorBook.ts); if not, this device sends it itself.
+    if (isMirrorFile(file)) {
+      const row = await db.cases.get(caseId);
+      if (row && row.updatedAt === remoteAt && row.driveSyncedAt === remoteAt) await noteMirrorApplied(db, caseId, remoteAt, stampBefore, deps.now());
+    }
   }
   // The editor loads the new copy at once (before the rest of the pass goes on), so nothing typed on the old one can be saved over it. A case that is now in the
   // trash is not loaded: the editor lets go of it without saving.
@@ -721,9 +804,13 @@ async function keepLocal(deps: RestoreDeps, file: CaseBackupFile): Promise<CaseR
   let becameTrashed = false;
   let openReplaced = false;
   let usedStandIn = false;
+  // The version of this case that went out through the instant mirror: other devices may hold exactly it (see `noteMirrorSent`).
+  const sentAt = await mirrorSentAt(db, caseId);
   await db.transaction('rw', [db.cases, db.photos, db.snapshots, db.tombstones], async () => {
     const cur = await db.cases.get(caseId);
     if (!cur || decideRemoteCase(cur, undefined, { updatedAt: remoteAt, deleted: false }) !== 'keep_local_conflict') return;
+    // A mirrored copy is merged in only while the pictures still agree (see `runMirrorRestore`).
+    if (isMirrorFile(file) && !mirrorPhotosAgree(file, await db.photos.where('caseId').equals(caseId).toArray())) return;
     const open = deps.isOpen(caseId);
     if (open && !trashesIt(cur, file.case) && !mayReplace(deps, caseId, 'keep_local_conflict')) {
       // The dentist opened it while the pictures were coming.
@@ -756,9 +843,14 @@ async function keepLocal(deps: RestoreDeps, file: CaseBackupFile): Promise<CaseR
     // This device's content stays; what the other copy has that this one lacks is added (the paid-export memory and the counting stamp are never lost either).
     const both = mergeCaseFields(cur, file.case as CaseRecord);
     both.updatedAt = cur.updatedAt;
-    if (!sameCaseContent(both, cur)) {
+    const contentChanged = !sameCaseContent(both, cur);
+    // Other devices may hold this very version from the instant mirror (without these words, or without these pictures): what this merge adds makes it a NEW version for
+    // them, which is sent again as one (a copy from Drive with the same age as the one they hold would be taken for the same).
+    const newVersion = sentAt === cur.updatedAt && (contentChanged || put.length > 0);
+    if (newVersion) both.updatedAt = Math.max(deps.now(), cur.updatedAt + 1);
+    if (contentChanged || newVersion) {
       await db.cases.put(both);
-      openReplaced = open;
+      openReplaced = open && contentChanged;
     }
     if (put.length) await db.photos.bulkPut(put);
     if (clearNotes.length) await db.tombstones.bulkDelete(clearNotes);

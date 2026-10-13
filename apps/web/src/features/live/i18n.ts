@@ -23,6 +23,15 @@ const en = {
   lastClose: 'Last close code',
   never: 'Never',
   none: 'None yet',
+  // The instant mirror: small changes travel straight between your devices through this line, locked with your account key.
+  mirror: {
+    label: 'Instant mirror',
+    on: 'On',
+    noKey: 'Off: this device has no account key',
+    lineClosed: 'Off: live line closed',
+    oldServer: 'Off: our server does not carry it yet',
+    noDrive: 'Off: Google Drive is not connected on this device',
+  },
 };
 
 const ar = {
@@ -46,6 +55,14 @@ const ar = {
   lastClose: 'آخر رمز إغلاق',
   never: 'أبدًا',
   none: 'لا يوجد بعد',
+  mirror: {
+    label: 'المرآة الفورية',
+    on: 'تعمل',
+    noKey: 'متوقفة: هذا الجهاز لا يملك مفتاح الحساب',
+    lineClosed: 'متوقفة: الخط المباشر مغلق',
+    oldServer: 'متوقفة: خادمنا لا يدعمها بعد',
+    noDrive: 'متوقفة: جوجل درايف غير متصل على هذا الجهاز',
+  },
 };
 
 export const liveI18n = { en, ar };

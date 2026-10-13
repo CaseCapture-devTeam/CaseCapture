@@ -34,6 +34,17 @@ import { pulsePartName } from './pulse.js';
  *    and looks at Drive once so that Drive confirms it. A code it does not know is ignored (the Drive pass brings the state). A device that was offline
  *    simply never hears it: Drive and the pulse remain the safety net.
  *
+ * THE INSTANT MIRROR. Small changes of a case (a tick, a typed word, a chart mark) can travel straight between the dentist's own devices through this line, LOCKED
+ * on the sending device with the account's key (see `liveMirrorSchema`). The server only RELAYS the locked text to the account's OTHER open lines: it cannot open it,
+ * and it stores nothing, logs nothing and never puts any of it in an address. Google Drive stays the store (the sending device uploads the same version as always;
+ * the receiving device treats the mirrored copy as "a newer copy from Drive, seen early"). A device that has no account key sends nothing and ignores what it gets.
+ *  - A client sends { type: 'mirror', box, code, at, from } (or the same in up to LIVE_MIRROR_MAX_CHUNKS parts, `n` = [index, total] with a shared random `id`).
+ *    `box` is base64url text: the case file without any picture bytes, compressed and locked. `code` is the case's anonymous id (like the removal signal's), `at` its
+ *    time, `from` the sending device's random id (the Drive notice's).
+ *  - The object hands the same message to every OTHER open socket of the account, byte for byte the validated fields. Nothing else is done with it.
+ *  - The server says `mirror: true` in its `hello` when it understands this. A client sends mirrors ONLY to a server that said so (an older server closes the line
+ *    for a message it does not know). An older client ignores a mirror it is sent (a message it cannot parse is skipped).
+ *
  * THE DRIVE NOTICE NAMES THE CASE. `POST /v1/me/drive-beat` ("my Google Drive changed") may carry a small body (see driveBeatBodySchema): the anonymous codes of the cases
  * whose file was just put into Drive with the time of that version, whether the library file changed too, and a random id of the sending device. The live message
  * `{ type: 'changed', part: 'drive' }` then carries the same optional fields. A device that finds all the named codes among its own cases fetches just those cases from
@@ -103,10 +114,46 @@ export type DriveBeatBody = z.infer<typeof driveBeatBodySchema>;
 /** The same on its way to a device: not strict inside (a newer server may add fields; an older app ignores them). */
 const liveBeatCaseSchema = z.object({ code: z.string().uuid(), at: z.number().int().min(0) });
 
+/** One message of the instant mirror may not be larger than this many characters in all (the server drops a bigger frame without a word). */
+export const LIVE_MIRROR_MAX_FRAME_CHARS = 256 * 1024;
+/** The locked text of one message (the case is split into at most LIVE_MIRROR_MAX_CHUNKS of these; a case that needs more is not mirrored: Drive carries it). */
+export const LIVE_MIRROR_MAX_BOX_CHARS = 240_000;
+export const LIVE_MIRROR_MAX_CHUNKS = 4;
+/** The server lets one line send this many mirror messages a minute (and a burst of LIVE_MIRROR_BURST); the rest are dropped without a word. */
+export const LIVE_MIRROR_PER_MINUTE = 120;
+export const LIVE_MIRROR_BURST = 20;
+/** Chunks of one locked text are put back together within this long, or dropped. */
+export const LIVE_MIRROR_ASSEMBLE_MS = 10_000;
+
+/** The fields every mirror message has, in either direction. */
+const mirrorFields = {
+  type: z.literal('mirror'),
+  /** The locked case file (base64url): never readable by the server. */
+  box: z.string().min(1).max(LIVE_MIRROR_MAX_BOX_CHARS).regex(/^[A-Za-z0-9_-]+$/),
+  /** The case's anonymous id (`syncId`), the very one the removal signal and the Drive notice use. */
+  code: z.string().uuid(),
+  /** The case's `updatedAt` in this version. */
+  at: z.number().int().min(0),
+  /** The sending device's random id (the Drive notice's `from`). */
+  from: liveDeviceId,
+  /** Part `n[0]` (counting from 0) of `n[1]` parts of one locked text; the parts share `id`. */
+  n: z.tuple([z.number().int().min(0).max(LIVE_MIRROR_MAX_CHUNKS - 1), z.number().int().min(2).max(LIVE_MIRROR_MAX_CHUNKS)]).optional(),
+  id: z.string().regex(/^[A-Za-z0-9_-]{8,32}$/).optional(),
+};
+const mirrorShape = (m: { n?: [number, number] | undefined; id?: string | undefined }): boolean => (m.n === undefined) === (m.id === undefined) && (m.n === undefined || m.n[0] < m.n[1]);
+
+/** A mirror message going from a device to the server: strict (nothing can ride along). */
+export const liveMirrorSchema = z.object(mirrorFields).strict().refine(mirrorShape, { message: 'chunk fields must come together' });
+export type LiveMirror = z.infer<typeof liveMirrorSchema>;
+/** The same on its way to a device: not strict (a newer server may add fields; an older app ignores them). */
+const liveMirrorFromServer = z.object(mirrorFields).refine(mirrorShape, { message: 'chunk fields must come together' });
+
 /** A message from the server to a device. Not strict: a newer server may add fields, an older app ignores them. */
 export const liveMessageSchema = z.discriminatedUnion('type', [
-  /** Sent once when the line opens. `everyMs`: how often the pulse safety check should run while the line is open. */
-  z.object({ type: z.literal('hello'), at: z.number().int().min(0), everyMs: z.number().int().min(1000) }),
+  /** Sent once when the line opens. `everyMs`: how often the pulse safety check should run while the line is open. `mirror: true`: this server relays the instant mirror. */
+  z.object({ type: z.literal('hello'), at: z.number().int().min(0), everyMs: z.number().int().min(1000), mirror: z.boolean().optional() }),
+  /** Another device's locked case copy (see THE INSTANT MIRROR). */
+  liveMirrorFromServer,
   /** One part of the account changed (its name and the server's clock; nothing else). */
   z.object({
     type: z.literal('changed'),
@@ -122,11 +169,16 @@ export const liveMessageSchema = z.discriminatedUnion('type', [
 ]);
 export type LiveMessage = z.infer<typeof liveMessageSchema>;
 
-/** The only message a device may send (besides the `ping` text). Anything else closes the line with LIVE_CLOSE_INVALID_MESSAGE. */
-export const liveClientMessageSchema = z.object({
+/** `identify`: "I am device X" (sent once after the line opens). */
+export const liveIdentifySchema = z.object({
   type: z.literal('identify'),
   deviceId: liveDeviceId,
 });
+/**
+ * What a device may send (besides the `ping` text): `identify`, and the instant mirror. A line that sends something that is not JSON, or an `identify` that is
+ * malformed, is closed with LIVE_CLOSE_INVALID_MESSAGE; a message of a type this server does not know (from a newer app) is ignored, never a reason to close.
+ */
+export const liveClientMessageSchema = z.discriminatedUnion('type', [liveIdentifySchema, liveMirrorSchema]);
 export type LiveClientMessage = z.infer<typeof liveClientMessageSchema>;
 
 /** What the Worker tells the account's object to broadcast (internal: Worker -> object). Part and time only. */

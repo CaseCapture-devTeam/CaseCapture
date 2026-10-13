@@ -59,7 +59,7 @@ describe('AccountLine (the per-account object)', () => {
     expect(accepted[0]!.attachment).toEqual({});
     expect(accepted[0]!.sent).toHaveLength(1);
     const hello = liveMessageSchema.parse(JSON.parse(accepted[0]!.sent[0]!));
-    expect(hello).toEqual({ type: 'hello', at: 1_700_000_000_000, everyMs: LIVE_SAFETY_EVERY_MS });
+    expect(hello).toEqual({ type: 'hello', at: 1_700_000_000_000, everyMs: LIVE_SAFETY_EVERY_MS, mirror: true });
   });
 
   it('refuses a request that is not an upgrade, or that does not say whose line it is', async () => {
@@ -191,6 +191,15 @@ describe('AccountLine (the per-account object)', () => {
       const socket = accepted[accepted.length - 1]!;
       line.webSocketMessage(socket, message);
       expect(socket.closed?.code, String(message).slice(0, 30)).toBe(LIVE_CLOSE_INVALID_MESSAGE);
+    }
+  });
+
+  it('ignores a message of a type it does not know (a newer app): the line stays open, both ways of older and newer keep working', async () => {
+    const { connect, line, accepted } = setup();
+    await connect();
+    for (const message of ['{"type":"future","x":1}', '{"type":"mirror"}', '{"type":"mirror","box":"AAAA"}']) {
+      line.webSocketMessage(accepted[0]!, message);
+      expect(accepted[0]!.closed, message).toBeNull();
     }
   });
 
