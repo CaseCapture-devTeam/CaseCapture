@@ -1,0 +1,428 @@
+import { act, useState, type ReactNode } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import i18n, { applyDir } from '@/i18n';
+import { FOLD_LOOK_KEY, SectionFold, StepFold, StepList, type StepFoldProps, type StepListProps } from './fold';
+
+let root: Root | null = null;
+let host: HTMLElement | null = null;
+
+beforeAll(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+});
+beforeEach(async () => {
+  localStorage.clear();
+  await i18n.changeLanguage('en');
+  applyDir('en');
+});
+afterEach(() => {
+  act(() => root?.unmount());
+  host?.remove();
+  root = host = null;
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+});
+
+/** jsdom cannot scroll: put a recorder where the browser has the method, and take it away afterwards. */
+function scrollSpy(fn: (this: Element, arg?: boolean | ScrollIntoViewOptions) => void) {
+  (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView = fn;
+}
+
+function mount(node: ReactNode) {
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  act(() => root!.render(node));
+}
+const remount = (node: ReactNode) => {
+  act(() => root?.unmount());
+  host?.remove();
+  mount(node);
+};
+const $ = <T extends Element = HTMLElement>(sel: string) => host!.querySelector<T>(sel);
+const $$ = <T extends Element = HTMLElement>(sel: string) => [...host!.querySelectorAll<T>(sel)];
+const click = (el: Element | null) => act(() => void (el as HTMLElement).click());
+const btn = (id: string) => $<HTMLButtonElement>(`[data-step-fold="${id}"] button[aria-expanded]`)!;
+const isOpen = (id: string) => btn(id).getAttribute('aria-expanded') === 'true';
+
+type Step = Partial<StepFoldProps> & { id: string };
+const step = (s: Step) => (
+  <StepFold key={s.id} title={s.id.toUpperCase()} state="todo" summary={`about ${s.id}`} {...s}>
+    <p data-body={s.id}>body of {s.id}</p>
+  </StepFold>
+);
+const list = (steps: Step[], props: Partial<StepListProps> = {}) => <StepList label="Parts" {...props}>{steps.map(step)}</StepList>;
+
+describe('StepFold: the header', () => {
+  it('is a real button inside a heading, with aria-expanded and aria-controls pointing at the body, at least 44 px tall', () => {
+    mount(list([{ id: 'a' }, { id: 'b' }]));
+    const heading = $('[data-step-fold="a"] h3')!;
+    expect(heading.querySelector('button')).toBe(btn('a'));
+    expect(btn('a').getAttribute('type')).toBe('button');
+    expect(btn('a').className).toContain('min-h-14');
+    const body = document.getElementById(btn('b').getAttribute('aria-controls')!)!;
+    expect(body.hasAttribute('hidden')).toBe(true);
+    expect(btn('b').getAttribute('aria-expanded')).toBe('false');
+    expect(document.getElementById(btn('a').getAttribute('aria-controls')!)!.hasAttribute('hidden')).toBe(false);
+  });
+
+  it('the heading level is the caller\'s', () => {
+    mount(list([{ id: 'a', level: 4 }]));
+    expect($('[data-step-fold="a"] h4 button')).not.toBeNull();
+  });
+
+  it('puts the same size of chevron at the end of every header, turned round while open, and still under reduced motion', () => {
+    mount(list([{ id: 'a' }, { id: 'b' }]));
+    const chevron = (id: string) => btn(id).querySelector('svg[data-fold-chevron]')!;
+    for (const id of ['a', 'b']) {
+      expect(chevron(id).getAttribute('class')).toContain('size-5');
+      expect(chevron(id).getAttribute('class')).toContain('motion-reduce:transition-none');
+      expect(btn(id).lastElementChild).toBe(chevron(id));
+    }
+    expect(chevron('a').getAttribute('class')).toContain('rotate-180');
+    expect(chevron('b').getAttribute('class')).not.toContain('rotate-180');
+  });
+
+  it('shows the number, the title, the live summary line and the state word, and tells a screen reader where the step stands', () => {
+    mount(list([{ id: 'a', stateWord: 'Not started' }]));
+    expect($('[data-step-mark]')!.textContent).toBe('1');
+    expect(btn('a').textContent).toContain('A');
+    expect(btn('a').textContent).toContain('about a');
+    expect($('[data-step-word]')!.textContent).toBe('Not started');
+    expect($('.sr-only')!.textContent).toBe('Step 1 of 1, Not started.');
+  });
+});
+
+describe('StepList: numbering, states and what is open', () => {
+  it('numbers the steps in order and swaps the number for a tick once a step is done; a started step keeps its number', () => {
+    mount(list([{ id: 'a', state: 'done' }, { id: 'b', state: 'partly' }, { id: 'c' }]));
+    expect($$('[data-step-mark]').map((m) => m.textContent)).toEqual(['', '2', '3']);
+    expect($('[data-step-fold="a"] [data-step-mark] svg')).not.toBeNull();
+    expect($$('[data-step-mark]').map((m) => m.getAttribute('data-state'))).toEqual(['done', 'partly', 'todo']);
+    expect($$('.sr-only').map((x) => x.textContent)).toEqual(['Step 1 of 3, Done.', 'Step 2 of 3, In progress.', 'Step 3 of 3, Not started.']);
+  });
+
+  it('lets a screen own the words of the state (data-state and the sentence)', () => {
+    mount(list([{ id: 'a', state: 'partly', stateAttr: 'derived', srStatus: 'filled in from other records' }]));
+    expect($('[data-step-mark]')!.getAttribute('data-state')).toBe('derived');
+    expect($('.sr-only')!.textContent).toBe('filled in from other records');
+  });
+
+  it('opens the first step that is not done by itself, skipping done steps', () => {
+    mount(list([{ id: 'a', state: 'done' }, { id: 'b', state: 'done' }, { id: 'c' }, { id: 'd' }]));
+    expect(['a', 'b', 'c', 'd'].map(isOpen)).toEqual([false, false, true, false]);
+  });
+
+  it('never opens an optional step by itself, and opens nothing when only optional steps are left', () => {
+    mount(list([{ id: 'a', state: 'done' }, { id: 'b', optional: true }]));
+    expect(['a', 'b'].map(isOpen)).toEqual([false, false]);
+  });
+
+  it('opens the only step of a list, even when it is done', () => {
+    mount(list([{ id: 'a', state: 'done' }]));
+    expect(isOpen('a')).toBe(true);
+  });
+
+  it('marks the first step that is not done as the current one, and no optional step', () => {
+    mount(list([{ id: 'a', state: 'done' }, { id: 'b', state: 'partly' }, { id: 'c', optional: true }]));
+    expect($$('[data-step-fold]').map((li) => li.getAttribute('data-current'))).toEqual(['false', 'true', 'false']);
+  });
+
+  it('draws a thin progress line "2 of 3 done" that does not count optional steps', () => {
+    mount(list([{ id: 'a', state: 'done' }, { id: 'b', state: 'done' }, { id: 'c' }, { id: 'd', optional: true }], { progress: true }));
+    expect($('[data-fold-progress] p')!.textContent).toBe('2 of 3 done');
+    const bar = $('[data-fold-progress] [role="progressbar"]')!;
+    expect([bar.getAttribute('aria-valuenow'), bar.getAttribute('aria-valuemax')]).toEqual(['2', '3']);
+  });
+
+  it('keeps a step that is the page\'s own picture open, with no button to close it', () => {
+    mount(list([{ id: 'a', alwaysOpen: true, level: 4 }, { id: 'b' }]));
+    expect($('[data-step-fold="a"] button[aria-expanded]')).toBeNull();
+    expect($('[data-step-fold="a"] h4')).not.toBeNull();
+    expect($('[data-step-fold="a"]')!.getAttribute('data-open')).toBe('true');
+    expect($('[data-body="a"]')).not.toBeNull();
+    // and it does not take the place of the first step that is still to do
+    expect(isOpen('b')).toBe(true);
+  });
+});
+
+describe('StepList: opening and closing', () => {
+  it('opens and closes a step on a tap, and opening one never closes another', () => {
+    mount(list([{ id: 'a' }, { id: 'b' }, { id: 'c' }]));
+    expect(['a', 'b', 'c'].map(isOpen)).toEqual([true, false, false]);
+    click(btn('c'));
+    expect(['a', 'b', 'c'].map(isOpen)).toEqual([true, false, true]);
+    click(btn('a'));
+    expect(['a', 'b', 'c'].map(isOpen)).toEqual([false, false, true]);
+  });
+
+  it('opening a step does not move its own header: nothing above it changes and its header is the same element', () => {
+    mount(list([{ id: 'a' }, { id: 'b' }, { id: 'c' }]));
+    const header = btn('c');
+    const above = [...$$('[data-step-fold="a"], [data-step-fold="b"]')].map((li) => li.outerHTML);
+    click(header);
+    expect(btn('c')).toBe(header); // not rebuilt
+    expect(isOpen('c')).toBe(true);
+    expect([...$$('[data-step-fold="a"], [data-step-fold="b"]')].map((li) => li.outerHTML)).toEqual(above);
+    // nothing above the header gets taller: the heading holds only the button
+    expect($('[data-step-fold="c"] h3')!.children).toHaveLength(1);
+  });
+
+  it('builds a body when it is first opened and only hides it afterwards (lazy), at once and hides it (always), or takes it out when it closes (false)', () => {
+    mount(
+      list([
+        { id: 'a', state: 'done', keepMounted: 'lazy' },
+        { id: 'b', state: 'done', keepMounted: 'always' },
+        { id: 'c', state: 'done', keepMounted: false },
+      ]),
+    );
+    expect([$('[data-body="a"]'), $('[data-body="b"]'), $('[data-body="c"]')].map((x) => x !== null)).toEqual([false, true, false]);
+    click(btn('a'));
+    click(btn('c'));
+    expect([$('[data-body="a"]'), $('[data-body="c"]')].map((x) => x !== null)).toEqual([true, true]);
+    click(btn('a'));
+    click(btn('c'));
+    expect(isOpen('a')).toBe(false);
+    expect($('[data-body="a"]')).not.toBeNull(); // kept, hidden
+    expect($('[data-body="a"]')!.closest('[hidden]')).not.toBeNull();
+    expect($('[data-body="c"]')).toBeNull(); // taken out
+  });
+
+  it('keeps what was typed in a kept body when the step is closed and opened again', () => {
+    function Typing() {
+      const [v, setV] = useState('');
+      return <input data-typed value={v} onChange={(e) => setV(e.target.value)} />;
+    }
+    mount(
+      <StepList>
+        <StepFold id="a" title="A" state="todo" keepMounted="lazy">
+          <Typing />
+        </StepFold>
+      </StepList>,
+    );
+    const input = $<HTMLInputElement>('[data-typed]')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'abc');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    click(btn('a'));
+    click(btn('a'));
+    expect($<HTMLInputElement>('[data-typed]')!.value).toBe('abc');
+  });
+});
+
+describe('StepList: the Next button', () => {
+  it('says "Next: <the next step>" at the foot of an open step, and is not on a closed one or on the last one', () => {
+    mount(list([{ id: 'a' }, { id: 'b' }]));
+    expect($('[data-step-fold="a"] [data-step-next]')!.textContent).toBe('Next: B');
+    expect($('[data-step-fold="b"] [data-step-next]')).toBeNull(); // closed
+    click(btn('b'));
+    expect($('[data-step-fold="b"] [data-step-next]')).toBeNull(); // last, with nowhere to go
+  });
+
+  it('closes the step, opens the next one, scrolls its header into view and moves the focus to it', () => {
+    const scrolled: Element[] = [];
+    scrollSpy(function (this: Element) {
+      scrolled.push(this);
+    });
+    mount(list([{ id: 'a' }, { id: 'b' }, { id: 'c' }]));
+    click($('[data-step-fold="a"] [data-step-next]'));
+    expect(['a', 'b', 'c'].map(isOpen)).toEqual([false, true, false]);
+    expect(scrolled).toEqual([$('[data-step-fold="b"] h3')]);
+    expect(document.activeElement).toBe(btn('b'));
+  });
+
+  it('scrolls without animation when the dentist asked for less motion', () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    const seen: unknown[] = [];
+    scrollSpy((arg?: boolean | ScrollIntoViewOptions) => void seen.push(arg));
+    mount(list([{ id: 'a' }, { id: 'b' }]));
+    click($('[data-step-fold="a"] [data-step-next]'));
+    expect(seen).toEqual([{ block: 'start', behavior: 'auto' }]);
+  });
+
+  it('keeps open a step that is the page\'s own picture, and the one it leads to opens', () => {
+    mount(list([{ id: 'a', alwaysOpen: true }, { id: 'b' }, { id: 'c' }]));
+    click(btn('b'));
+    click($('[data-step-fold="a"] [data-step-next]'));
+    expect($('[data-step-fold="a"]')!.getAttribute('data-open')).toBe('true');
+    expect(isOpen('b')).toBe(true);
+  });
+
+  it('after the last step, offers a way on of its own, closes the step and takes it', () => {
+    const run = vi.fn();
+    mount(list([{ id: 'a' }, { id: 'b' }], { onLast: { label: 'Next: Diagnosis', run } }));
+    click(btn('b'));
+    const next = $('[data-step-fold="b"] [data-step-next]')!;
+    expect(next.textContent).toBe('Next: Diagnosis');
+    click(next);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(isOpen('b')).toBe(false);
+  });
+
+  it('can carry its own words and attributes, and a step can do without one', () => {
+    mount(
+      <StepList nextLabel={(name) => `Go to ${name}`} nextData={{ 'data-mine': 'yes' }}>
+        {step({ id: 'a' })}
+        {step({ id: 'b', hideNext: true })}
+        {step({ id: 'c' })}
+      </StepList>,
+    );
+    click(btn('b'));
+    expect($('[data-step-fold="a"] [data-step-next]')!.textContent).toBe('Go to B');
+    expect($('[data-step-fold="a"] [data-step-next]')!.getAttribute('data-mine')).toBe('yes');
+    expect($('[data-step-fold="b"] [data-step-next]')).toBeNull();
+  });
+
+  it('turns its arrow round for right-to-left and speaks Arabic', async () => {
+    await i18n.changeLanguage('ar');
+    applyDir('ar');
+    mount(list([{ id: 'a', state: 'done' }, { id: 'b', stateWord: i18n.t('fold.state.todo') }, { id: 'c' }], { progress: true }));
+    expect($('[data-fold-progress] p')!.textContent).toBe('اكتمل 1 من 3');
+    expect($('[data-step-fold="b"] [data-step-next]')!.textContent).toBe('التالي: C');
+    expect($('[data-step-fold="b"] [data-step-next] svg')!.getAttribute('class')).toContain('rtl:rotate-180');
+    expect($('.sr-only')!.textContent).toBe('الخطوة 1 من 3، تمّت.');
+  });
+});
+
+describe('StepList: a link into a step, and remembering', () => {
+  it('opens the step a request names and brings it into view, without the focus', () => {
+    const scrolled: Element[] = [];
+    scrollSpy(function (this: Element) {
+      scrolled.push(this);
+    });
+    mount(list([{ id: 'a' }, { id: 'b' }, { id: 'c' }], { request: { id: 'c', n: 1 } }));
+    expect(isOpen('c')).toBe(true);
+    expect(isOpen('a')).toBe(true); // the others are as they were
+    expect(scrolled).toContain($('[data-step-fold="c"] h3'));
+    expect(document.activeElement).not.toBe(btn('c'));
+    expect(localStorage.length).toBe(0);
+  });
+
+  it('asks again with a new request number', () => {
+    const view = (n: number) => list([{ id: 'a' }, { id: 'b' }], { request: { id: 'b', n } });
+    mount(view(1));
+    click(btn('b'));
+    expect(isOpen('b')).toBe(false);
+    act(() => root!.render(view(2)));
+    expect(isOpen('b')).toBe(true);
+  });
+
+  it('remembers what the dentist leaves open under a key, and starts from the rule when there is nothing remembered', () => {
+    const view = () => list([{ id: 'a' }, { id: 'b' }, { id: 'c' }], { rememberKey: 'cc.test.steps' });
+    mount(view());
+    expect(localStorage.getItem('cc.test.steps')).toBeNull(); // nothing is written until he chooses
+    click(btn('c'));
+    expect(JSON.parse(localStorage.getItem('cc.test.steps')!)).toEqual({ a: true, c: true });
+    remount(view());
+    expect(['a', 'b', 'c'].map(isOpen)).toEqual([true, false, true]);
+    click(btn('a'));
+    click(btn('c'));
+    expect(JSON.parse(localStorage.getItem('cc.test.steps')!)).toEqual({});
+    remount(view());
+    expect(['a', 'b', 'c'].map(isOpen)).toEqual([false, false, false]);
+  });
+
+  it('ignores a remembered value that cannot be read', () => {
+    localStorage.setItem('cc.test.steps', '{not json');
+    mount(list([{ id: 'a' }, { id: 'b' }], { rememberKey: 'cc.test.steps' }));
+    expect(['a', 'b'].map(isOpen)).toEqual([true, false]);
+  });
+});
+
+describe('StepList: the two looks', () => {
+  it('look A (the default) draws each step as a card; the current one has an accent edge on the start side and a filled number', () => {
+    mount(list([{ id: 'a', state: 'done' }, { id: 'b' }, { id: 'c' }]));
+    const [a, b, c] = ['a', 'b', 'c'].map((id) => $(`[data-step-fold="${id}"]`)!);
+    expect(b!.className).toContain('border-s-accent');
+    expect(a!.className).not.toContain('border-s-accent');
+    expect(c!.className).not.toContain('border-s-accent');
+    expect(b!.querySelector('[data-step-mark]')!.className).toContain('bg-accent');
+    expect(a!.querySelector('[data-step-mark]')!.className).toContain('text-ok');
+    expect($('[data-rail]')).toBeNull();
+  });
+
+  it('look B draws a rail joining the marks, coloured as far as the steps are done, and a larger mark for the current step', () => {
+    localStorage.setItem(FOLD_LOOK_KEY, 'B');
+    mount(list([{ id: 'a', state: 'done' }, { id: 'b' }, { id: 'c' }]));
+    const rail = (id: string) => $$(`[data-step-fold="${id}"] > div > div:first-child [data-rail]`);
+    expect(rail('a')).toHaveLength(1); // no line above the first step
+    expect(rail('b')).toHaveLength(2);
+    expect(rail('c')).toHaveLength(1); // none below the last
+    expect(rail('a')[0]!.className).toContain('bg-ok'); // the joint after a done step
+    expect(rail('b')[0]!.className).toContain('bg-ok'); // the same joint, seen from the next step
+    expect(rail('b')[1]!.className).toContain('bg-line-strong'); // after a step that is not done
+    expect($('[data-step-fold="b"] [data-step-mark]')!.className).toContain('size-9');
+    expect($('[data-step-fold="c"] [data-step-mark]')!.className).toContain('size-8');
+  });
+
+  it('the rail is symmetric, so it needs no flip for right-to-left', () => {
+    localStorage.setItem(FOLD_LOOK_KEY, 'B');
+    applyDir('ar');
+    mount(list([{ id: 'a' }, { id: 'b' }]));
+    for (const r of $$('[data-step-fold] > div > div:first-child [data-rail]')) expect(r.className).toContain('left-1/2');
+  });
+});
+
+describe('SectionFold', () => {
+  const sec = (props: Partial<React.ComponentProps<typeof SectionFold>> = {}) => (
+    <SectionFold title="Findings" {...props}>
+      <p data-sbody>inside</p>
+    </SectionFold>
+  );
+  const sbtn = () => $<HTMLButtonElement>('section button[aria-expanded]')!;
+
+  it('is a button in a heading with aria-expanded and aria-controls, closed by default, with the same chevron', () => {
+    mount(sec({ summary: '3 items', count: 3 }));
+    expect($('section h3 button')).toBe(sbtn());
+    expect(sbtn().getAttribute('aria-expanded')).toBe('false');
+    expect(document.getElementById(sbtn().getAttribute('aria-controls')!)!.hasAttribute('hidden')).toBe(true);
+    expect(sbtn().className).toContain('min-h-11');
+    expect(sbtn().querySelector('svg')!.getAttribute('class')).toContain('size-5');
+    expect(sbtn().textContent).toContain('3 items');
+    expect(sbtn().textContent).toContain('Findings3');
+    click(sbtn());
+    expect(sbtn().getAttribute('aria-expanded')).toBe('true');
+    expect($('[data-sbody]')).not.toBeNull();
+    expect($('section')!.getAttribute('data-open')).toBe('true');
+  });
+
+  it('takes its body out when closed unless asked to keep it', () => {
+    mount(sec({ defaultOpen: true }));
+    expect($('[data-sbody]')).not.toBeNull();
+    click(sbtn());
+    expect($('[data-sbody]')).toBeNull();
+    remount(sec({ defaultOpen: true, keepMounted: 'always' }));
+    click(sbtn());
+    expect($('[data-sbody]')!.closest('[hidden]')).not.toBeNull();
+  });
+
+  it('has a card look and a quiet look, and a heading level of the caller\'s', () => {
+    mount(sec({ variant: 'card', level: 4 }));
+    expect($('section')!.className).toContain('rounded-[var(--radius)]');
+    expect($('section h4')).not.toBeNull();
+    remount(sec({ variant: 'subtle' }));
+    expect($('section')!.className).toContain('border-t');
+    expect($('section')!.className).not.toContain('rounded');
+  });
+
+  it('can be controlled by the caller', () => {
+    const changes: boolean[] = [];
+    mount(sec({ open: true, onOpenChange: (o) => changes.push(o) }));
+    click(sbtn());
+    expect(changes).toEqual([false]);
+    expect(sbtn().getAttribute('aria-expanded')).toBe('true'); // the caller decides
+  });
+
+  it('remembers its state under a key', () => {
+    mount(sec({ rememberKey: 'cc.test.section' }));
+    click(sbtn());
+    expect(localStorage.getItem('cc.test.section')).toBe('1');
+    remount(sec({ rememberKey: 'cc.test.section' }));
+    expect(sbtn().getAttribute('aria-expanded')).toBe('true');
+    click(sbtn());
+    remount(sec({ rememberKey: 'cc.test.section', defaultOpen: true }));
+    expect(sbtn().getAttribute('aria-expanded')).toBe('false');
+  });
+});

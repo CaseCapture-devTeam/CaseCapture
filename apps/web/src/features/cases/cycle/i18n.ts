@@ -51,6 +51,8 @@ const en = {
     groupingNone: 'Nothing grouped yet',
   },
 
+  chooseTitle: 'Choose a treatment for each problem',
+  planPartsLabel: 'The parts of the plan, in order',
   problemsTitle: 'Problems and their treatment',
   problemsHint: 'Each problem on a tooth, and the treatment planned for it.',
   problemsEmpty: 'Nothing found yet.',
@@ -279,6 +281,8 @@ const ar = {
     groupingNone: 'لا شيء مجمّع بعد',
   },
 
+  chooseTitle: 'اختر علاجاً لكل مشكلة',
+  planPartsLabel: 'أجزاء الخطة بالترتيب',
   problemsTitle: 'المشكلات وعلاجها',
   problemsHint: 'كل مشكلة في سنّ، والعلاج المخطَّط لها.',
   problemsEmpty: 'لم يُعثر على شيء بعد.',

@@ -1,9 +1,11 @@
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, ChevronRight, ClipboardList } from 'lucide-react';
+import type { TFunction } from 'i18next';
+import { ChevronRight, ClipboardList } from 'lucide-react';
 import { getSpecialty, useEditor } from '@/app/stores';
 import { Button, Card, EmptyState, cx } from '@/ui/primitives';
+import { SectionFold, StepFold, StepList, type FoldState } from '@/ui/fold';
 import { toast } from '@/ui/overlays';
 import { PatientPageUpdateBar } from '@/features/patientPage/ui';
 import { askPlanChart, dropOwnEditorAsk } from '@/features/specialties/widgets/teeth/planChartAsk';
@@ -16,7 +18,7 @@ import { reasonCount, treatmentsOn } from '../planTreatments';
 import type { CoverageRow } from '../cycle/coverage';
 import { keepRowSteady, planTeeth } from '../cycle/askPlan';
 import { firstOpenProblem } from '../cycle/nextProblem';
-import { foldOfHash, isFoldOpen, requestPlanSection, usePlanFold, type FoldName } from '../cycle/planFold';
+import { foldOfHash, type FoldName } from '../cycle/planFold';
 import { FindingsFold } from '../cycle/FindingsFold';
 import { ProblemRows } from '../cycle/ProblemRows';
 import { setKindOnDraft } from '../cycle/problemList';
@@ -33,41 +35,25 @@ import { PlanChartCard, showsPlanChart } from './PlanChartCard';
 import { PlanStep } from './PlanStep';
 
 /**
- * The second chapter of the connected flow: what is going to be done. From the `xl` width the planning chart and "Problems and their treatment" sit side by side. Choosing a
- * treatment on the chart decides everything at once (its plan line and its step are written, see the chart's pop-up), so each problem row tells the whole line: the treatment,
- * its step and the stage the step is in, and the reason. Under them three sections (the steps in order, the plan summary for the files, the reasons) fold to ONE line each with a
- * live summary; they are closed by default and remember how the dentist leaves them on this device, and one opens by itself when a link leads into it (`#steps`, `#summary`,
- * `#why`). A case whose specialty has no planning chart keeps the page as it always was, with the sections open.
+ * The second chapter of the connected flow: what is going to be done, as ONE numbered sequence the dentist follows: 1 choose a treatment for each problem (the planning chart and
+ * "Problems and their treatment", side by side from the `xl` width), 2 the treatment steps in order, 3 the plan summary for the files, 4 why this plan (optional). Choosing a treatment on the
+ * chart decides everything at once (its plan line and its step are written, see the chart's pop-up), so each problem row tells the whole line: the treatment, its step and the stage the step
+ * is in, and the reason. Each part shows its number (a tick once it is done), one live line and where it stands; the first one that is not done is open, and "Next" at the foot of a part opens
+ * the following one. A link that leads into a part (`#steps`, `#summary`, `#why`) opens it. A case whose specialty has no planning chart is the same sequence without the first part.
  */
 export function PlanChapter() {
   const c = useEditor((s) => s.c)!;
   const sp = getSpecialty(c.specialty);
   const chart = showsPlanChart(sp, c.widgets);
-  const { hash } = useLocation();
-  // a link that leads into a section opens it (and brings it into view)
-  useEffect(() => {
-    const name = foldOfHash(hash);
-    if (!name || !chart) return;
-    requestPlanSection(name);
-    const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    window.setTimeout(() => document.querySelector(`[data-fold="${name}"]`)?.scrollIntoView?.({ block: 'start', behavior: reduce ? 'auto' : 'smooth' }), 50);
-  }, [hash, chart]);
+  const { hash, key } = useLocation();
+  // a link that leads into a part opens it (and brings it into view)
+  const name = foldOfHash(hash);
+  const request = useMemo(() => (name && chart ? { id: name, n: key } : null), [name, key, chart]);
 
   return (
     <div className="flex flex-col gap-5">
       <ChapterHeader chapter="plan" />
-      {chart && <NextProblemStrip />}
-      <div data-plan-top className={cx('grid gap-5', chart && 'xl:grid-cols-2 xl:items-start')}>
-        {chart && (
-          // the chart sits in half a page: it lays out as it does on a phone (see `.chart-stacked` in styles/index.css)
-          <div className="chart-stacked flex min-w-0 flex-col gap-4">
-            <PlanChartCard />
-            <PatientPageUpdateBar />
-          </div>
-        )}
-        <ProblemsAndTreatment chart={chart} />
-      </div>
-      {chart ? <FoldedSections /> : <PlainSections />}
+      {chart ? <PlanSteps request={request} /> : <PlainSteps />}
     </div>
   );
 }
@@ -102,7 +88,8 @@ function NextProblemStrip() {
   );
 }
 
-function ProblemsAndTreatment({ chart }: { chart: boolean }) {
+/** `bare`: it sits inside a step already, so it is a plain section (no card of its own). */
+function ProblemsAndTreatment({ chart, bare }: { chart: boolean; bare?: boolean }) {
   const { t } = useTranslation();
   const c = useEditor((s) => s.c)!;
   const view = useCycleView();
@@ -125,6 +112,7 @@ function ProblemsAndTreatment({ chart }: { chart: boolean }) {
   // a request that nobody took (the page was left before the chart was drawn) must not open a pop-up the next time a chart is drawn
   useEffect(() => () => dropOwnEditorAsk(), []);
   if (!view) return null;
+  const Root = bare ? BareSection : Card;
   const { rows, planned, toPlan } = view.coverage;
   // only PROBLEMS wait for a treatment; the findings are folded away below, quietly
   const linked = rows.filter((r) => r.kind === 'problem' && r.status);
@@ -137,11 +125,17 @@ function ProblemsAndTreatment({ chart }: { chart: boolean }) {
   };
 
   return (
-    <Card as="section" aria-labelledby={titleId} data-problems-treatment className="flex min-w-0 flex-col gap-3 p-4 sm:p-5">
+    <Root as="section" aria-labelledby={titleId} data-problems-treatment className={cx('flex min-w-0 flex-col gap-3', !bare && 'p-4 sm:p-5')}>
       <div>
-        <h3 id={titleId} className="text-[16px] font-bold text-ink">
-          {t('cycle.problemsTitle')}
-        </h3>
+        {bare ? (
+          <h4 id={titleId} className="text-[14.5px] font-bold text-ink">
+            {t('cycle.problemsTitle')}
+          </h4>
+        ) : (
+          <h3 id={titleId} className="text-[16px] font-bold text-ink">
+            {t('cycle.problemsTitle')}
+          </h3>
+        )}
       </div>
       {groups.dialog}
       {rows.length === 0 ? (
@@ -194,8 +188,7 @@ function ProblemsAndTreatment({ chart }: { chart: boolean }) {
             />
           )}
           {other.length > 0 && (
-            <div data-other-problems className="flex flex-col gap-1.5">
-              <h4 className="text-[12.5px] font-semibold text-ink-3">{t('cycle.otherProblems')}</h4>
+            <SectionFold variant="subtle" level={5} defaultOpen title={t('cycle.otherProblems')} count={other.length} data={{ root: { 'data-other-problems': '' } }}>
               <ul className="flex flex-wrap gap-1.5">
                 {other.map((row) => (
                   <li key={row.id} data-problem-row={row.id} data-status="no-teeth" className="rounded-full bg-surface-2 px-3 py-1 text-[13px] font-medium text-ink-2">
@@ -203,7 +196,7 @@ function ProblemsAndTreatment({ chart }: { chart: boolean }) {
                   </li>
                 ))}
               </ul>
-            </div>
+            </SectionFold>
           )}
           <FindingsFold rows={findings} say={sayDerived} onMakeProblem={makeProblem} />
           {total > 0 && (
@@ -223,63 +216,32 @@ function ProblemsAndTreatment({ chart }: { chart: boolean }) {
           )}
         </>
       )}
-    </Card>
+    </Root>
   );
 }
 
-/** The page as it always was, for a specialty with no planning chart: the plan, the steps and the reasons, open. */
-function PlainSections() {
-  const { t } = useTranslation();
+/** A section with the content of the problems card but no card (a step already frames it). */
+function BareSection({ as: As = 'section', className, children, ...rest }: { as?: 'section'; className?: string; children: ReactNode } & Record<string, unknown>) {
   return (
-    <>
-      <section aria-labelledby="treatment-plan-title" data-treatment-plan className="flex flex-col gap-3">
-        <h3 id="treatment-plan-title" className="text-[16px] font-bold text-ink">
-          {t('cycle.treatmentPlanTitle')}
-        </h3>
-        <PlanStep embedded />
-      </section>
-      <Card as="section" aria-labelledby="treatment-steps-title" data-treatment-steps className="flex flex-col gap-4 p-4 sm:p-5">
-        <div>
-          <h3 id="treatment-steps-title" className="text-[16px] font-bold text-ink">
-            {t('cycle.stepsTitle')}
-          </h3>
-        </div>
-        <JourneyStep mode="plan" />
-      </Card>
-      <WhyThisPlan />
-    </>
+    <As className={className} {...rest}>
+      {children}
+    </As>
   );
 }
 
-/** "Why this plan" as it always was: the reasons for each part of the plan, folded away while there are none. */
-function WhyThisPlan() {
-  const { t } = useTranslation();
-  const c = useEditor((s) => s.c)!;
-  const filled = Object.values(c.justify).some((x) => x.trim());
-  const [open, setOpen] = useState(filled);
-  const id = useId();
-  return (
-    <Card as="section" data-why-plan className="p-4 sm:p-5">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={id}
-        onClick={() => setOpen((v) => !v)}
-        className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg text-start outline-none focus-visible:ring-[3px] focus-visible:ring-accent/50"
-      >
-        <span className="min-w-0 text-[16px] font-bold text-ink">{t('cycle.why')}</span>
-        <ChevronDown aria-hidden className={cx('size-5 shrink-0 text-ink-3 transition-transform duration-150', open && 'rotate-180')} />
-      </button>
-      <div id={id} hidden={!open} className="mt-4">
-        {open && <JustifyStep embedded />}
-      </div>
-    </Card>
-  );
-}
+/** The word each part's state wears: "Done", how many are left, or "Not started" / "Optional". */
+const stateWord = (t: TFunction, state: FoldState, partlyWord?: string, todoWord?: string): string =>
+  state === 'done' ? t('fold.state.done') : state === 'partly' ? (partlyWord ?? t('fold.state.partly')) : (todoWord ?? t('fold.state.todo'));
 
-/* ------------------------------ the short page: three sections of one line each ------------------------------ */
+/** The attributes the older tests and links find a part by (`data-fold`, its toggle, its summary line, and a marker of its own). */
+const partData = (name: FoldName, marker: string) => ({
+  li: { 'data-fold': name, [marker]: '' } as Record<`data-${string}`, string>,
+  button: { 'data-fold-toggle': name },
+  summary: { 'data-fold-summary': '' },
+});
 
-function FoldedSections() {
+/** What the plan says about itself, in words and numbers: shared by both versions of the page. */
+function usePlanFacts() {
   const { t } = useTranslation();
   const c = useEditor((s) => s.c)!;
   const sp = getSpecialty(c.specialty);
@@ -287,7 +249,7 @@ function FoldedSections() {
   const { say } = useEditorWords();
   const stepsView = useMemo(() => deriveJourney(c, sp, { untitled: (n) => t('journey.untitled', { n }) }), [c, sp, t]);
 
-  const stages = stepsView.stages.filter((s) => s.steps.length > 0).length;
+  const stages = stepsView.stages.filter((x) => x.steps.length > 0).length;
   const stepsLine = stepsView.stepsTotal
     ? t('cycle.fold.stepsIn', { steps: t('cycle.fold.nSteps', { count: stepsView.stepsTotal }), stages: t('cycle.fold.nStages', { count: stages }) })
     : t('cycle.fold.stepsNone');
@@ -305,56 +267,79 @@ function FoldedSections() {
   const { written: reasons, lines } = reasonCount(c);
   const whyLine = !lines ? t('cycle.fold.whyNoLines') : !reasons ? t('cycle.fold.whyNone') : reasons === lines ? t('cycle.fold.whyAll', { count: reasons }) : t('cycle.fold.whyWritten', { count: reasons });
 
+  const stepsState: FoldState = stepsView.stepsTotal > 0 ? 'done' : 'todo';
+  const summaryState: FoldState = lineCount > 0 ? 'done' : 'todo';
+  const whyState: FoldState = lines > 0 && reasons >= lines ? 'done' : reasons > 0 ? 'partly' : 'todo';
+  const whyWord = stateWord(t, whyState, t('fold.count', { done: reasons, total: lines }), t('fold.state.optional'));
+  return { t, stepsLine, stepsState, summaryLine, summaryState, whyLine, whyState, whyWord };
+}
+
+/** A request to open one part (a link led into it). */
+type PartRequest = { id: string; n: number | string } | null;
+
+function PlanSteps({ request }: { request: PartRequest }) {
+  const { t, stepsLine, stepsState, summaryLine, summaryState, whyLine, whyState, whyWord } = usePlanFacts();
+  const view = useCycleView();
+  const planned = view?.coverage.planned ?? 0;
+  const toPlan = view?.coverage.toPlan ?? 0;
+  const problems = planned + toPlan;
+  const chooseState: FoldState = problems > 0 && toPlan === 0 ? 'done' : planned > 0 ? 'partly' : 'todo';
+  const chooseLine = problems > 0 ? t('cycle.coverage', { done: planned, total: problems }) : t('cycle.problemsEmpty');
   return (
-    <div className="flex flex-col gap-3" data-plan-folds>
-      <PlanFold name="steps" title={t('cycle.stepsTitle')} summary={stepsLine} marker="data-treatment-steps">
+    <StepList label={t('cycle.planPartsLabel')} progress request={request} data={{ 'data-plan-folds': '' }}>
+      <StepFold
+        id="choose"
+        title={t('cycle.chooseTitle')}
+        summary={chooseLine}
+        state={chooseState}
+        stateWord={stateWord(t, chooseState, t('fold.left', { count: toPlan }))}
+        keepMounted="always"
+        data={partData('choose', 'data-plan-choose')}
+      >
+        <div className="flex flex-col gap-5">
+          <NextProblemStrip />
+          <div data-plan-top className="grid gap-5 xl:grid-cols-2 xl:items-start">
+            {/* the chart sits in half a page: it lays out as it does on a phone (see `.chart-stacked` in styles/index.css) */}
+            <div className="chart-stacked flex min-w-0 flex-col gap-4">
+              <PlanChartCard level={4} />
+              <PatientPageUpdateBar />
+            </div>
+            <ProblemsAndTreatment chart bare />
+          </div>
+        </div>
+      </StepFold>
+      <StepFold id="steps" title={t('cycle.stepsTitle')} summary={stepsLine} state={stepsState} stateWord={stateWord(t, stepsState)} keepMounted={false} data={partData('steps', 'data-treatment-steps')}>
         <JourneyStep mode="plan" />
-      </PlanFold>
-      <PlanFold name="summary" title={t('cycle.summaryTitle')} summary={summaryLine} marker="data-treatment-plan" bare>
+      </StepFold>
+      <StepFold id="summary" title={t('cycle.summaryTitle')} summary={summaryLine} state={summaryState} stateWord={stateWord(t, summaryState)} keepMounted={false} data={partData('summary', 'data-treatment-plan')}>
         <PlanStep embedded />
-      </PlanFold>
-      <PlanFold name="why" title={t('cycle.why')} summary={whyLine} marker="data-why-plan">
+      </StepFold>
+      <StepFold id="why" title={t('cycle.why')} summary={whyLine} state={whyState} stateWord={whyWord} optional keepMounted={false} data={partData('why', 'data-why-plan')}>
         <JustifyStep embedded />
-      </PlanFold>
-    </div>
+      </StepFold>
+    </StepList>
   );
 }
 
-/** One of the three sections, folded to a title and one live line. `bare`: its content is cards of its own, so it sits under the header instead of inside it. */
-function PlanFold({ name, title, summary, marker, bare, children }: { name: FoldName; title: string; summary: string; marker: string; bare?: boolean; children: ReactNode }) {
-  const open = usePlanFold((s) => isFoldOpen(s, name));
-  const toggle = usePlanFold((s) => s.toggle);
-  const id = useId();
+/** A specialty with no planning chart: the problems with their coverage, then the same numbered parts (the plan, the steps, the reasons), the forms kept in the page. */
+function PlainSteps() {
+  const { t, stepsLine, stepsState, summaryLine, summaryState, whyLine, whyState, whyWord } = usePlanFacts();
   return (
-    <section data-fold={name} data-open={open ? 'true' : 'false'} {...{ [marker]: '' }}>
-      <Card className="p-4 sm:p-5">
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={id}
-          data-fold-toggle={name}
-          onClick={() => toggle(name)}
-          className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg text-start outline-none focus-visible:ring-[3px] focus-visible:ring-accent/50"
-        >
-          <span className="min-w-0">
-            <span className="block text-[16px] font-bold text-ink">{title}</span>
-            <span data-fold-summary className="block break-words text-[13px] text-ink-3">
-              {summary}
-            </span>
-          </span>
-          <ChevronDown aria-hidden className={cx('size-5 shrink-0 text-ink-3 transition-transform duration-150 motion-reduce:transition-none', open && 'rotate-180')} />
-        </button>
-        {!bare && open && (
-          <div id={id} className="mt-4">
-            {children}
-          </div>
-        )}
-      </Card>
-      {bare && open && (
-        <div id={id} className="mt-3">
-          {children}
-        </div>
-      )}
-    </section>
+    <>
+      <div data-plan-top className="grid gap-5">
+        <ProblemsAndTreatment chart={false} />
+      </div>
+      <StepList label={t('cycle.planPartsLabel')} progress>
+        <StepFold id="plan" title={t('cycle.treatmentPlanTitle')} summary={summaryLine} state={summaryState} stateWord={stateWord(t, summaryState)} keepMounted="always" data={{ li: { 'data-treatment-plan': '' } }}>
+          <PlanStep embedded />
+        </StepFold>
+        <StepFold id="steps" title={t('cycle.stepsTitle')} summary={stepsLine} state={stepsState} stateWord={stateWord(t, stepsState)} keepMounted="always" data={{ li: { 'data-treatment-steps': '' } }}>
+          <JourneyStep mode="plan" />
+        </StepFold>
+        <StepFold id="why" title={t('cycle.why')} summary={whyLine} state={whyState} stateWord={whyWord} optional keepMounted={false} data={{ li: { 'data-why-plan': '' } }}>
+          <JustifyStep embedded />
+        </StepFold>
+      </StepList>
+    </>
   );
 }

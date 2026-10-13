@@ -21,7 +21,8 @@ export function showsPlanChart(sp: Parameters<typeof toolIdsForStep>[0], widgets
 }
 
 /** The planning chart as a card under the title of the Treatment plan step: one line with a button while empty, the chart once opened or filled. */
-export function PlanChartCard() {
+export function PlanChartCard({ level = 3 }: { level?: 3 | 4 } = {}) {
+  const Title = `h${level}` as 'h3';
   const { t } = useTranslation();
   const c = useEditor((s) => s.c)!;
   useSpecialties((s) => s.custom); // a template that changes while the case is open
@@ -56,7 +57,7 @@ export function PlanChartCard() {
       <Card data-plan-chart="collapsed" className="flex flex-wrap items-center gap-x-4 gap-y-2 p-3 sm:px-5">
         <Grid2x2Check className="size-5 shrink-0 text-accent-text" aria-hidden />
         <div className="min-w-0 flex-1 basis-56">
-          <h3 className="text-[14.5px] font-bold text-ink">{t('toothPlan.title')}</h3>
+          <Title className="text-[14.5px] font-bold text-ink">{t('toothPlan.title')}</Title>
           <p className="text-[12.5px] text-ink-3">{t('toothPlan.collapsedHint')}</p>
         </div>
         <Button variant="secondary" size="sm" className="min-h-11" onClick={() => setOpen(true)}>
@@ -69,7 +70,7 @@ export function PlanChartCard() {
   return (
     <Card data-plan-chart="open" className="p-4 sm:p-5">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-        <h3 className="min-w-0 text-[14.5px] font-bold text-ink">{t('toothPlan.title')}</h3>
+        <Title className="min-w-0 text-[14.5px] font-bold text-ink">{t('toothPlan.title')}</Title>
         {!filled && (
           <Button variant="ghost" size="sm" icon={<ChevronUp className="size-4" />} className="min-h-11" onClick={() => setOpen(false)}>
             {t('toothPlan.hideChart')}

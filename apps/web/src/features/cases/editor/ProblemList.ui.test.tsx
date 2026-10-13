@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import i18n, { applyDir } from '@/i18n';
 import { getSpecialty, useEditor } from '@/app/stores';
 import { closeUserDb, openUserDb } from '@/storage/db';
-import { chartOf, current, findingTexts, openCase, problemTexts, resetPlanFold, setCycle, writeTool } from '../cycle/cycle.testkit';
+import { chartOf, current, findingTexts, openCase, problemTexts, resetFolds, setCycle, writeTool } from '../cycle/cycle.testkit';
 import { problemPlacement } from '../cycle/problemColumn';
 import { slotOfText } from '../cycle/problemList';
 import { setKeyFinding } from '../cycle/sync';
@@ -21,7 +21,7 @@ beforeAll(() => {
 });
 beforeEach(async () => {
   setCycle(true);
-  resetPlanFold();
+  resetFolds();
   await i18n.changeLanguage('en');
   await openUserDb('problem-list-test');
   Element.prototype.scrollTo = vi.fn() as unknown as typeof Element.prototype.scrollTo;

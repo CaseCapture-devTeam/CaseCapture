@@ -10,7 +10,7 @@ import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
 import { toothJourney } from '../toothJourney';
 import { closeUserDb, openUserDb } from '@/storage/db';
 import { preloadEditors } from '@/features/specialties/widgets/editors';
-import { chartOf, current, openCase, planOf, resetPlanFold, setCycle, writeTool } from '../cycle/cycle.testkit';
+import { chartOf, current, openCase, planOf, resetFolds, setCycle, writeTool } from '../cycle/cycle.testkit';
 import { BUILTIN_TREE } from '@/features/specialties/widgets/teeth/builtinTree';
 import { commitPlanChart } from '@/features/specialties/widgets/teeth/planSuggest';
 import { CycleBar } from './CycleBar';
@@ -30,7 +30,7 @@ beforeAll(() => {
 });
 beforeEach(async () => {
   setCycle(true);
-  resetPlanFold();
+  resetFolds();
   await i18n.changeLanguage('en');
   await openUserDb('chapters-designed-test');
   await preloadEditors();
