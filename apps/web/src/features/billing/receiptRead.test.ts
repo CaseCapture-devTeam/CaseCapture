@@ -4,7 +4,7 @@ import type { EngineLine } from '../reader/engine';
 import type { Word } from '../reader/types';
 import { mergeReadings } from './receiptMerge';
 import { RECEIPT_SAMPLES, type ReceiptSample } from './receiptSamples.fixture';
-import { cairoToUtc, parseReceiptText, readFoundSomething, readReceiptImage, scanReceiptImage, sha256Hex, type ReceiptPass, type ReceiptReader } from './receiptRead';
+import { parseReceiptText, readFoundSomething, readReceiptImage, scanReceiptImage, sha256Hex, type ReceiptPass, type ReceiptReader } from './receiptRead';
 
 /**
  * Sample texts are what the on-device reader returns for typical payment screenshots (one line per printed line). The exact wording of the
@@ -92,13 +92,6 @@ describe('what counts as a read', () => {
     expect(readFoundSomething({ app: 'instapay' })).toBe(false);
     expect(readFoundSomething({ amount: 100 })).toBe(true);
     expect(readFoundSomething({ ref: 'ABCD1234' })).toBe(true);
-  });
-});
-
-describe('Cairo time', () => {
-  it('uses summer time in October and winter time in January', () => {
-    expect(cairoToUtc(2026, 10, 12, 14, 35)).toBe(Date.UTC(2026, 9, 12, 11, 35));
-    expect(cairoToUtc(2026, 1, 12, 14, 35)).toBe(Date.UTC(2026, 0, 12, 12, 35));
   });
 });
 

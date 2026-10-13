@@ -1,4 +1,4 @@
-import type { RECEIPT_APPS, receiptReadSchema } from '@casecapture/shared';
+import { cairoToUtc, MAX_RECEIPT_EGP, normalizeReceiptText, receiptPhoneDigits, textToPiasters, toPiasters, type RECEIPT_APPS, type receiptReadSchema } from '@casecapture/shared';
 import type { z } from 'zod';
 import type { EngineLine } from '../reader/engine';
 import { mergeReadings, type PictureSize } from './receiptMerge';
@@ -17,22 +17,6 @@ export type ReceiptRead = z.infer<typeof receiptReadSchema>;
 export type ReceiptApp = (typeof RECEIPT_APPS)[number];
 
 /* ------------------------------ text helpers ------------------------------ */
-
-const ARABIC_INDIC = '٠١٢٣٤٥٦٧٨٩';
-const PERSIAN = '۰۱۲۳۴۵۶۷۸۹';
-
-/** Plain text the rules can rely on: Western digits, one decimal point, no direction marks, tidy spaces. Lines are kept. */
-export function normalizeReceiptText(raw: string): string {
-  return raw
-    .replace(/[٠-٩]/g, (d) => String(ARABIC_INDIC.indexOf(d)))
-    .replace(/[۰-۹]/g, (d) => String(PERSIAN.indexOf(d)))
-    .replace(/٫/g, '.')
-    .replace(/٬/g, ',')
-    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
-    .replace(/\u00a0/g, ' ')
-    .replace(/[ \t]+/g, ' ')
-    .replace(/\r/g, '');
-}
 
 const lines = (text: string): string[] =>
   text
@@ -75,9 +59,8 @@ const FEE_ROW = /fee|charge|commission|رسوم|مصاريف|مصروفات|عم
 const BALANCE_ROW = /balance|الرصيد|رصيد/i;
 /** Lines that print other sums (the fee, what is left in the wallet, the total with the fee): never the payment itself. */
 const NOT_THE_PAYMENT = new RegExp(`${FEE_ROW.source}|${BALANCE_ROW.source}|${TOTAL_ROW.source}`, 'i');
-const MAX_EGP = 10_000_000;
+const MAX_EGP = MAX_RECEIPT_EGP;
 
-const toPiasters = (whole: string, frac = ''): number => Number(whole.replace(/,/g, '')) * 100 + Number(frac.padEnd(2, '0') || 0);
 const fitsAmount = (p: number, allowZero: boolean): number | undefined => ((allowZero ? p >= 0 : p > 0) && p <= MAX_EGP * 100 ? p : undefined);
 
 /** A line without what is not money: clock times, dates, phone numbers and long ids. */
@@ -226,12 +209,7 @@ const SENDER_LABEL = new RegExp(`^[\\s"'|.:\\-–—•·]*(?:from|sender|من|�
 const IPA = /[A-Za-z0-9._-]{2,}@[A-Za-z][A-Za-z0-9.-]*/;
 const PHONE_IN_TEXT = /(?<!\d)(?:\+?\s?20[\s-]?)?0?\s?1[0125](?:[\s-]?\d){8}(?!\d)/;
 
-function phoneDigits(raw: string): string | undefined {
-  let d = raw.replace(/\D/g, '');
-  if (d.startsWith('20') && d.length === 12) d = `0${d.slice(2)}`;
-  else if (d.length === 10 && d.startsWith('1')) d = `0${d}`;
-  return /^01[0125]\d{8}$/.test(d) ? d : undefined;
-}
+const phoneDigits = receiptPhoneDigits;
 
 function receiverIn(s: string): string | undefined {
   const ipa = IPA.exec(s);
@@ -333,24 +311,6 @@ function findTimes(text: string): Clock[] {
     out.push({ h, mi, at: m.index });
   }
   return out;
-}
-
-/** The instant (UTC ms) at which Cairo's wall clock showed this date and time (the apps print Egypt time). */
-export function cairoToUtc(y: number, mo: number, d: number, h: number, mi: number): number | undefined {
-  const asUtc = Date.UTC(y, mo - 1, d, h, mi);
-  if (new Date(asUtc).getUTCMonth() !== mo - 1) return undefined; // 31 Feb and friends
-  try {
-    const fmt = new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
-    const offsetAt = (t: number) => {
-      const p = Object.fromEntries(fmt.formatToParts(new Date(t)).map((x) => [x.type, x.value]));
-      return Date.UTC(+p.year!, +p.month! - 1, +p.day!, +p.hour!, +p.minute!) - t;
-    };
-    let t = asUtc - offsetAt(asUtc);
-    t = asUtc - offsetAt(t);
-    return t;
-  } catch {
-    return asUtc - 2 * 3_600_000; // no time-zone data: Egypt's winter time
-  }
 }
 
 function findPaidAt(text: string, now: number): number | undefined {
@@ -534,14 +494,8 @@ export async function readReceiptImage(file: Blob, reader: ReceiptReader = readT
 
 /* ------------------------------ the amount box ------------------------------ */
 
-/** What the dentist typed in the amount box ("300", "300.50", "٣٠٠") -> piasters; null when empty or not an amount. */
-export function textToPiasters(text: string): number | null {
-  const t = normalizeReceiptText(text).replace(/[,\s]/g, '');
-  const m = /^(\d{1,7})(?:\.(\d{1,2}))?$/.exec(t);
-  if (!m) return null;
-  const p = toPiasters(m[1]!, m[2]);
-  return p > 0 ? p : null;
-}
+// The shared implementations (also used by the server): re-exported so the screens keep importing them from here.
+export { cairoToUtc, normalizeReceiptText, textToPiasters };
 
 /** 30000 -> "300", 30050 -> "300.50" (the text that goes into the amount box). */
 export const piastersToText = (p: number): string => (p % 100 === 0 ? String(p / 100) : (p / 100).toFixed(2));
