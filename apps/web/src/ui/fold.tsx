@@ -1,4 +1,4 @@
-import { Children, cloneElement, isValidElement, useCallback, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { Children, cloneElement, isValidElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, Check, ChevronDown } from 'lucide-react';
 import { cx } from './primitives';
@@ -25,19 +25,6 @@ export type FoldState = 'todo' | 'partly' | 'done';
 export type KeepMounted = 'lazy' | 'always' | false;
 
 type HeadingLevel = 2 | 3 | 4 | 5 | 6;
-
-/* ------------------------------------------------------------------ the temporary look switch ------------------------------------------------------------------ */
-
-/** TEMPORARY (round 24, removed once the owner has chosen): `localStorage['cc.foldLook'] = 'A' | 'B'` picks how a numbered list is drawn. A: step cards. B: a rail. */
-export const FOLD_LOOK_KEY = 'cc.foldLook';
-export type FoldLook = 'A' | 'B';
-export function foldLook(): FoldLook {
-  try {
-    return localStorage.getItem(FOLD_LOOK_KEY) === 'B' ? 'B' : 'A';
-  } catch {
-    return 'A';
-  }
-}
 
 /* ------------------------------------------------------------------ small shared pieces ------------------------------------------------------------------ */
 
@@ -112,8 +99,8 @@ export interface SectionFoldProps {
   /** The id of the whole section (a link can point at it) and of its body (default: made up), when something else points at them. */
   id?: string;
   bodyId?: string;
-  /** `card`: a card of its own. `subtle`: a quiet line with a hairline above it, for something that is an aside. `plain`: no frame at all (the caller's own surface is around it). */
-  variant?: 'card' | 'subtle' | 'plain';
+  /** `card`: a card of its own. `subtle`: a quiet line with a hairline above it, for something that is an aside. `row`: no frame of its own, for a fold that sits in a {@link SectionFoldGroup} (hairlines between the sections). `plain`: no frame at all (the caller's own surface is around it). */
+  variant?: 'card' | 'row' | 'subtle' | 'plain';
   /** The heading level the title is (2 to 6); `none`: no heading around the button (a button inside a menu or a list that has its own structure). */
   level?: HeadingLevel | 'none';
   /** Controlled: the caller owns whether it is open. */
@@ -215,7 +202,12 @@ export function SectionFold({
       {!locked && <FoldChevron open={open} className={chevronClassName} />}
     </>
   );
-  const rowCls = cx('flex min-h-11 w-full items-center gap-3 text-start', variant === 'plain' ? '' : 'rounded-lg');
+  // the same header everywhere: 56 px or taller, a soft tint under the finger (a plain fold keeps the look of the surface it sits on)
+  const rowCls = cx(
+    'flex w-full items-center gap-3 text-start',
+    variant === 'plain' ? 'min-h-11' : 'min-h-14 transition-colors hover:bg-surface-2 active:bg-surface-3 motion-reduce:transition-none',
+    variant === 'plain' ? 'rounded-lg' : variant === 'row' ? 'px-4 py-2' : '-mx-2 rounded-lg px-2 py-1.5',
+  );
   const header = locked ? (
     <div className={rowCls}>{head}</div>
   ) : (
@@ -244,14 +236,25 @@ export function SectionFold({
           {header}
         </Heading>
       )}
-      <div id={bodyId} hidden={!open} {...(data?.body as Record<string, unknown>)} className={cx(card ? 'mt-3' : variant === 'subtle' ? 'pt-1' : '', bodyClassName)}>
+      <div id={bodyId} hidden={!open} {...(data?.body as Record<string, unknown>)} className={cx(card ? 'mt-3' : variant === 'subtle' ? 'pt-1' : variant === 'row' ? 'px-4 pb-4 pt-1' : '', bodyClassName)}>
         {mounted && children}
       </div>
     </section>
   );
 }
 
-/* ------------------------------------------------------------------ StepFold + StepList ------------------------------------------------------------------ */
+/** Sibling sections in a list: one card, hairlines between them (use `variant="row"` for the folds inside). A lone fold keeps its own card or its quiet line instead. */
+export function SectionFoldGroup({ children, className }: { children: ReactNode; className?: string }) {
+  return <div data-section-group className={cx('flex flex-col divide-y divide-line overflow-hidden rounded-[var(--radius)] border border-line bg-surface', className)}>{children}</div>;
+}
+
+/* ------------------------------------------------------------------ StepFold + StepList (the rail) ------------------------------------------------------------------ */
+
+/**
+ * How the rail line runs between two marks: `green` through finished steps, `accent` from the last finished step down to the one to do now, `dashed` (grey) after it, `plain` (grey, solid) in
+ * a list that is only an order. Nothing else.
+ */
+export type RailSegment = 'green' | 'accent' | 'dashed' | 'plain';
 
 /** What {@link StepList} hands to each step (do not pass it yourself). */
 interface Inject {
@@ -262,8 +265,13 @@ interface Inject {
   open: boolean;
   mounted: boolean;
   current: boolean;
-  prevDone: boolean;
-  look: FoldLook;
+  /** The line above this step's mark (from the step before) and below it (to the next one); null at the ends of the list. */
+  lineAbove: RailSegment | null;
+  lineBelow: RailSegment | null;
+  /** The list has been on the screen already: a change from now on is something the dentist did, and is rewarded. */
+  animate: boolean;
+  /** An open step's header sticks to the top while its body scrolls. */
+  sticky: boolean;
   surface: 'page' | 'card';
   /** A list that is not a sequence to finish (no current step, no ticks): the marks are plain numbers. */
   plain: boolean;
@@ -302,6 +310,8 @@ export interface StepFoldProps {
   defaultOpen?: boolean;
   /** A short name for the previous step's "Next: <name>" button (default: the title). */
   short?: string;
+  /** A small explanation under the title (what the step is, in brackets), so the title itself can stay short. */
+  note?: string;
   /** Buttons of the step's own that sit beside its header (never inside it): they wrap under the title on a narrow screen. */
   actions?: ReactNode;
   keepMounted?: KeepMounted;
@@ -318,28 +328,48 @@ export interface StepFoldProps {
   inject?: Inject;
 }
 
-const markBase = 'tnum relative z-10 grid shrink-0 place-items-center rounded-full border text-[13px] font-bold';
+/**
+ * The geometry of the rail, in one place. On a phone the marks hang in the page gutter (the 16 px beside the content), centred on a line 2 px wide that is the first 2 px of the content
+ * (the body of an open step starts 3 px in: it keeps its width to within 3 px). From `sm` the marks sit inside, the title follows them and the body is indented under it.
+ * The mark's centre is 28 px below the top of its header, level with the first line of the title.
+ */
+const MARK_Y = 'top-7'; // 28 px
+const LINE_X = 'start-4 sm:start-[17px]'; // inside a header that bleeds 16 px into the gutter on a phone: the line is the first 2 px of the content, the marks hang on it
 
-/** The circle at the start of a step: its number, a tick once done, a dashed edge while started, filled while it is the one to do next. */
-function StepMark({ n, state, current, look, stateAttr, plain }: { n: number; state: FoldState; current: boolean; look: FoldLook; stateAttr: string; plain?: boolean }) {
-  const done = state === 'done' && !plain;
-  const big = look === 'B' && current && !done;
+/** One piece of the rail line (2 px wide). The green fill is a layer of its own, so a step turning finished fills the line downwards instead of swapping colours. */
+function RailPiece({ seg, animate, className }: { seg: RailSegment; animate: boolean; className: string }) {
   return (
-    <span
-      aria-hidden
-      data-step-mark
-      data-state={stateAttr}
-      className={cx(
-        markBase,
-        big ? 'size-9' : 'size-8',
-        plain && 'border-line bg-accent-soft text-accent-text',
-        done && 'border-ok bg-ok-soft text-ok',
-        !plain && !done && current && 'border-accent bg-accent text-on-accent',
-        !plain && !done && !current && state === 'partly' && 'border-dashed border-accent bg-accent-soft text-accent-text',
-        !plain && !done && !current && state === 'todo' && 'border-line-strong bg-surface text-ink-2',
-      )}
-    >
-      {done ? <Check className="size-4" strokeWidth={3} /> : n}
+    <span aria-hidden data-rail data-seg={seg} className={cx('pointer-events-none absolute w-0.5 overflow-hidden', className, seg === 'plain' ? 'bg-line-strong' : seg === 'accent' ? 'bg-accent' : 'bg-[repeating-linear-gradient(to_bottom,var(--border-strong)_0_5px,transparent_5px_9px)]')}>
+      {seg !== 'plain' && <span data-fold-fill data-on={seg === 'green' ? 'true' : 'false'} className={cx('absolute inset-0 origin-top bg-ok', animate && 'fold-fill')} />}
+    </span>
+  );
+}
+
+const markSize = (current: boolean) => (current ? 'size-[30px] sm:size-[34px]' : 'size-[26px] sm:size-[30px]');
+
+/** The circle on the rail: its number, a tick once done, a dashed edge while started, filled while it is the one to do next. Opaque, so the line never shows through it. */
+function StepMark({ n, state, current, stateAttr, plain, pop, onPopEnd }: { n: number; state: FoldState; current: boolean; stateAttr: string; plain?: boolean; pop: boolean; onPopEnd: () => void }) {
+  const done = state === 'done' && !plain;
+  return (
+    <span className={cx('absolute start-0 z-10 grid size-[34px] -translate-y-1/2 place-items-center sm:size-9', MARK_Y)}>
+      <span
+        aria-hidden
+        data-step-mark
+        data-state={stateAttr}
+        onAnimationEnd={onPopEnd}
+        className={cx(
+          'tnum grid place-items-center rounded-full border text-[13px] font-bold',
+          markSize(current && !done && !plain),
+          pop && 'fold-pop',
+          plain && 'border-line bg-accent-soft text-accent-text',
+          done && 'border-ok bg-ok-soft text-ok',
+          !plain && !done && current && 'border-accent bg-accent text-on-accent',
+          !plain && !done && !current && state === 'partly' && 'border-dashed border-accent bg-accent-soft text-accent-text',
+          !plain && !done && !current && state === 'todo' && 'border-line-strong bg-surface text-ink-2',
+        )}
+      >
+        {done ? <Check className="size-4" strokeWidth={3} /> : n}
+      </span>
     </span>
   );
 }
@@ -365,14 +395,21 @@ function NextButton({ label, onClick, attrs }: { label: string; onClick: () => v
 /** One numbered step. It only draws inside a {@link StepList}, which numbers it and decides what is open. */
 export function StepFold(props: StepFoldProps) {
   const { t } = useTranslation();
-  const { id, title, summary, state, stateAttr, stateWord, optional, srStatus, label, problem, actions, keepMounted = 'lazy', level = 3, nextLabel, hideNext, className, data, children, inject } = props;
+  const { id, title, summary, state, stateAttr, stateWord, optional, srStatus, label, problem, note, actions, keepMounted = 'lazy', level = 3, nextLabel, hideNext, className, data, children, inject } = props;
   const panel = useId();
+  const isDone = state === 'done' && !(inject?.plain ?? false);
+  // a step that turns finished while the dentist is looking: the tick pops in (set while drawing, the way React asks for a change that follows a prop)
+  const [wasDone, setWasDone] = useState(isDone);
+  const [pop, setPop] = useState(false);
+  if (isDone !== wasDone) {
+    setWasDone(isDone);
+    setPop(isDone && !!inject?.animate);
+  }
   if (!inject) return null;
-  const { n, total, first, last, current, prevDone, look, surface, plain, next, registerHead, lastNext } = inject;
+  const { n, total, current, lineAbove, lineBelow, animate, sticky, surface, plain, next, registerHead, lastNext } = inject;
   const open = inject.open;
   const mounted = keepMounted === 'always' || (keepMounted === 'lazy' && inject.mounted) || open;
-  const done = state === 'done' && !plain;
-  const A = look === 'A';
+  const done = isDone;
   const attr = stateAttr ?? state;
   const showNext = !hideNext && open && (next || lastNext);
   const nextText = nextLabel ?? (next ? inject.nextLabel(next.title) : (lastNext?.label ?? ''));
@@ -384,54 +421,55 @@ export function StepFold(props: StepFoldProps) {
     </>
   );
 
+  // Open: the header is ONE line (mark, title, chevron) so it can stay at the top while the body scrolls. Closed: the whole row, with the result under the title.
   const inner = (
     <>
-      <span className={cx('relative flex shrink-0 items-center justify-center', A ? 'size-8' : 'size-9')}>
-        <StepMark n={n} state={state} current={current} look={look} stateAttr={attr} plain={plain} />
-        {!A && !first && <span aria-hidden data-rail className={cx('absolute bottom-1/2 left-1/2 h-[200vh] w-0.5 -translate-x-1/2', prevDone ? 'bg-ok' : 'bg-line-strong')} />}
-        {!A && !last && <span aria-hidden data-rail className={cx('absolute left-1/2 top-1/2 h-[200vh] w-0.5 -translate-x-1/2', done ? 'bg-ok' : 'bg-line-strong')} />}
-      </span>
+      <StepMark n={n} state={state} current={current} stateAttr={attr} plain={plain} pop={pop} onPopEnd={() => setPop(false)} />
       <span className="sr-only">{srStatus ?? t('fold.stepOf', { n, total, state: t(`fold.state.${state}`) })}</span>
       <span className="min-w-0 flex-1">
-        <span className={cx('block break-words text-[15px] font-bold leading-snug', done ? 'text-ink-2' : 'text-ink')}>{title}</span>
-        {(stateWord || summary || problem) && (
-          <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-            {problem && (
-              <span data-step-problem className="shrink-0 rounded-full bg-danger-soft px-2 py-0.5 text-[12px] font-bold leading-tight text-danger">
-                {problem}
-              </span>
-            )}
-            {stateWord && (
-              <span
-                data-step-word
-                className={cx(
-                  'shrink-0 rounded-full px-2 py-0.5 text-[12px] font-bold leading-tight',
-                  done ? 'bg-ok-soft text-ok' : state === 'partly' ? 'bg-accent-soft text-accent-text' : optional ? 'border border-line text-ink-3' : 'bg-surface-3 text-ink-2',
-                )}
-              >
-                {stateWord}
-              </span>
-            )}
-            {summary && (
-              <span {...(data?.summary as Record<string, unknown>)} className={cx('min-w-0 break-words text-[13px] leading-snug', done ? 'font-semibold text-ink' : state === 'partly' ? 'font-semibold text-accent-text' : 'text-ink-3')}>
-                {summary}
-              </span>
-            )}
-          </span>
-        )}
+        <span className={cx('block break-words text-[15px] leading-[22px]', current && !plain ? 'font-bold text-ink' : done ? 'font-semibold text-ink-2' : 'font-semibold text-ink')}>{title}</span>
+        <span className={open ? 'hidden' : 'block'}>
+          {note && <span className="block break-words text-[12.5px] leading-snug text-ink-3">{note}</span>}
+          {(stateWord || summary || problem) && (
+            <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+              {problem && (
+                <span data-step-problem className="shrink-0 rounded-full bg-danger-soft px-2 py-0.5 text-[12px] font-bold leading-tight text-danger">
+                  {problem}
+                </span>
+              )}
+              {stateWord && (
+                <span
+                  data-step-word
+                  className={cx(
+                    'shrink-0 rounded-full px-2 py-0.5 text-[12px] font-bold leading-tight',
+                    done ? 'bg-ok-soft text-ok' : state === 'partly' ? 'bg-accent-soft text-accent-text' : optional ? 'border border-line text-ink-3' : 'bg-surface-3 text-ink-2',
+                  )}
+                >
+                  {stateWord}
+                </span>
+              )}
+              {summary && (
+                <span {...(data?.summary as Record<string, unknown>)} className={cx('min-w-0 break-words text-[13px] leading-snug', done ? 'font-semibold text-ink' : state === 'partly' ? 'font-semibold text-accent-text' : 'text-ink-3')}>
+                  {summary}
+                </span>
+              )}
+            </span>
+          )}
+        </span>
       </span>
-      <FoldChevron open={open} />
+      <FoldChevron open={open} className="mt-px" />
     </>
   );
 
-  const headCls = cx('flex min-h-14 w-full items-center gap-3 text-start', A ? 'rounded-xl px-3 py-2.5' : 'py-2');
-  const rootCls = A
-    ? cx(
-        'rounded-xl border',
-        problem ? 'border-danger' : current ? 'border-line border-s-[3px] border-s-accent' : 'border-line',
-        surface === 'page' ? (done ? 'bg-surface-2/50' : 'bg-surface') : done ? 'bg-transparent' : 'bg-surface-2/50',
-      )
-    : cx('relative', problem && 'rounded-xl border border-danger px-2');
+  const headPad = 'ps-[44px] pe-4 sm:ps-12 sm:pe-3';
+  const rowCls = cx(
+    'relative flex w-full items-start gap-3 py-[17px] text-start transition-colors motion-reduce:transition-none max-sm:rounded-none sm:rounded-xl',
+    headPad,
+    open ? 'min-h-14' : 'min-h-16',
+    problem && 'bg-danger-soft/40',
+    !problem && current && !plain ? 'bg-accent-soft/60 hover:bg-accent-soft active:bg-accent-soft' : 'hover:bg-surface-2 active:bg-surface-3',
+    ringCls,
+  );
 
   return (
     <li
@@ -440,13 +478,22 @@ export function StepFold(props: StepFoldProps) {
       data-state={attr}
       data-current={current ? 'true' : 'false'}
       {...(data?.li as Record<string, unknown>)}
-      className={cx(rootCls, className)}
+      className={cx('relative', className)}
     >
       <div data-open={open ? 'true' : 'false'} data-state={attr} {...(data?.row as Record<string, unknown>)}>
-        {/* in the rail look the header clips the rail line at its own edges (the body draws its own piece) */}
-        <div className={cx(!A && 'relative overflow-hidden')}>
-          <div className={cx(actions && 'flex flex-wrap items-center gap-x-1')}>
-            <Heading level={level} className={cx('m-0 scroll-mt-20', actions && 'min-w-0 flex-1 basis-48')} attrs={data?.heading} headRef={registerHead}>
+        {/* the header: on a phone it bleeds into the page gutter (so the marks sit there and the whole width is one touch target); open, it sticks under the bars of the page */}
+        <div
+          data-step-head
+          className={cx(
+            'relative -mx-4 pb-1.5 sm:mx-0',
+            open && sticky && 'sticky top-[var(--fold-top,env(safe-area-inset-top,0px))] z-[var(--z-sticky)] shadow-[0_1px_0_var(--border)]',
+            open && (surface === 'card' ? 'bg-surface' : 'bg-bg'),
+          )}
+        >
+          {lineAbove && <RailPiece seg={lineAbove} animate={animate} className={cx('top-0 h-7', LINE_X)} />}
+          {lineBelow && <RailPiece seg={lineBelow} animate={animate} className={cx('bottom-0 top-7', LINE_X)} />}
+          <div className={cx(actions && 'flex flex-wrap items-center')}>
+            <Heading level={level} className={cx('m-0 scroll-mt-[calc(var(--fold-top,env(safe-area-inset-top,0px))+0.5rem)]', actions ? 'min-w-0 flex-1 basis-full sm:basis-64' : 'w-full')} attrs={data?.heading} headRef={registerHead}>
               <button
                 type="button"
                 aria-expanded={open}
@@ -454,18 +501,18 @@ export function StepFold(props: StepFoldProps) {
                 aria-label={label}
                 onClick={inject.onToggle}
                 {...(data?.button as Record<string, unknown>)}
-                className={cx(headCls, ringCls, 'transition-colors motion-reduce:transition-none', A ? 'hover:bg-surface-2' : 'rounded-lg hover:bg-surface-2/60')}
+                className={rowCls}
               >
                 {inner}
               </button>
             </Heading>
-            {actions && <div className={cx('flex shrink-0 items-center gap-1', A && 'ps-3 pb-2 sm:pb-0 sm:pe-3')}>{actions}</div>}
+            {actions && <div className={cx('flex shrink-0 items-center gap-1 pb-1', headPad)}>{actions}</div>}
           </div>
         </div>
         {/* Hidden, not unmounted, once opened (when `keepMounted` says so): a form keeps what was typed in it. */}
-        <div id={panel} hidden={!open} {...(data?.body as Record<string, unknown>)} className={cx('relative', A ? 'px-3 pb-3 pt-1' : cx('pt-1 sm:ps-12', last ? 'pb-1' : 'pb-4'))}>
-          {!A && !last && open && <span aria-hidden data-rail className={cx('absolute inset-y-0 start-[17px] w-0.5 max-sm:hidden', done ? 'bg-ok' : 'bg-line-strong')} />}
+        <div id={panel} hidden={!open} {...(data?.body as Record<string, unknown>)} className="relative pb-3 ps-[3px] pt-1 sm:ps-12">
           {mounted && body}
+          {lineBelow && open && <RailPiece seg={lineBelow} animate={animate} className="inset-y-0 start-0 sm:start-[17px]" />}
         </div>
       </div>
     </li>
@@ -476,21 +523,23 @@ export interface StepListProps {
   children: ReactNode;
   /** The accessible name of the list. */
   label?: string;
-  /** `page`: the steps sit on the page (white cards). `card`: they sit inside a card already (soft cards). */
+  /** `page`: the steps sit on the page. `card`: they sit inside a card already (the stuck header of an open step then has the card's colour). */
   surface?: 'page' | 'card';
-  /** A thin line above the list: "2 of 4 done" with a bar. */
+  /** Not a sequence to finish: plain numbers, no current step, no progress, no Next, nothing open at first (the order is all it shows). */
+  plain?: boolean;
+  /** A line above the list: one segment per step ("2 of 4 done"). */
   progress?: boolean;
   progressWord?: (done: number, total: number) => string;
   /** The words of a Next button, from the name of the next step. */
   nextLabel?: (name: string) => string;
-  /** Not a sequence to finish: plain numbers, no current step, no progress, no Next, nothing open at first (the order is all it shows). */
-  plain?: boolean;
   /** After the last step: a Next button of its own ("Next: Diagnosis"). */
   onLast?: { label: string; run: () => void } | null;
   /** Remember what is open on this device under this key. Without it, the list opens its first unfinished step each time it appears. */
   rememberKey?: string;
   /** Something led into this step (a link): it opens now and is brought into view, without being remembered. A new `n` asks again. */
   request?: { id: string; n: number | string } | null;
+  /** An open step's header stays at the top while its body scrolls (default yes). Off where something around the list scrolls on its own or sits over it. */
+  sticky?: boolean;
   className?: string;
   /** `data-*` attributes for the `<ol>` and for each Next button. */
   data?: DataAttrs;
@@ -529,10 +578,35 @@ function startingOpen(steps: readonly StepFoldProps[], plain: boolean): Set<stri
   return start;
 }
 
-/** A numbered list of {@link StepFold}s. See the file header. */
-export function StepList({ children, label, surface = 'page', plain = false, progress, progressWord, nextLabel, onLast, rememberKey, request, className, data, nextData }: StepListProps) {
+/**
+ * How far the page must scroll so a header that was `before` px from the top of the window is `after` px from it again: after a step closes, the header the finger is on stays under the finger
+ * (when the header was stuck at the top and the body under it vanished, the page would otherwise jump). Zero when nothing moved.
+ */
+export function keepHeaderDelta(before: number, after: number): number {
+  const d = after - before;
+  return Math.abs(d) < 1 ? 0 : d;
+}
+
+/** The element that scrolls the page around `el` (the editor's own scroller, or the window). */
+function scrollParentOf(el: HTMLElement): { scrollBy: (x: number, y: number) => void } {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY;
+    if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight) return { scrollBy: (x, y) => p.scrollBy(x, y) };
+  }
+  return { scrollBy: (x, y) => window.scrollBy(x, y) };
+}
+
+/** The line between step `i` and the next: green when both are finished, accent from the last finished step to the current one, dashed grey after. */
+function segmentBetween(a: StepFoldProps, b: StepFoldProps, currentId: string | null, plain: boolean): RailSegment {
+  if (plain) return 'plain';
+  if (a.state === 'done' && b.state === 'done') return 'green';
+  if (a.state === 'done' && b.id === currentId) return 'accent';
+  return 'dashed';
+}
+
+/** A numbered list of {@link StepFold}s joined by a rail. See the file header. */
+export function StepList({ children, label, surface = 'page', plain = false, progress, progressWord, nextLabel, onLast, rememberKey, request, sticky = true, className, data, nextData }: StepListProps) {
   const { t } = useTranslation();
-  const [look] = useState(foldLook);
   const steps = Children.toArray(children).filter(isStep);
   const props = steps.map((s) => s.props);
   const [open, setOpen] = useState<ReadonlySet<string>>(() => readOpenSet(rememberKey) ?? startingOpen(props, plain));
@@ -541,11 +615,21 @@ export function StepList({ children, label, surface = 'page', plain = false, pro
   const heads = useRef(new Map<string, HTMLElement>());
   const [arrive, setArrive] = useState<{ id: string; focus: boolean; n: number } | null>(null);
   const touched = useRef(false);
+  // the list has been drawn once: from now on a step that turns finished is a thing that happened, not a thing that was already so
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const id = window.requestAnimationFrame(() => setReady(true));
+    return () => window.cancelAnimationFrame(id);
+  }, []);
+  // a header the finger closed stays where the finger is
+  const keep = useRef<{ id: string; top: number } | null>(null);
 
   const mark = useCallback((id: string) => setSeen((cur) => (cur.has(id) ? cur : new Set([...cur, id]))), []);
   const toggle = (id: string) => {
     touched.current = true;
     mark(id);
+    const head = heads.current.get(id);
+    if (open.has(id) && head) keep.current = { id, top: head.getBoundingClientRect().top };
     setOpen((cur) => {
       const out = new Set(cur);
       if (out.has(id)) out.delete(id);
@@ -553,6 +637,15 @@ export function StepList({ children, label, surface = 'page', plain = false, pro
       return out;
     });
   };
+  useLayoutEffect(() => {
+    const k = keep.current;
+    if (!k) return;
+    keep.current = null;
+    const head = heads.current.get(k.id);
+    if (!head) return;
+    const d = keepHeaderDelta(k.top, head.getBoundingClientRect().top);
+    if (d) scrollParentOf(head).scrollBy(0, d);
+  });
   const go = (id: string) => {
     const i = props.findIndex((p) => p.id === id);
     const nextStep = props[i + 1];
@@ -603,10 +696,11 @@ export function StepList({ children, label, surface = 'page', plain = false, pro
   const nextWords = nextLabel ?? ((name: string) => t('fold.next', { name }));
 
   const list = (
-    <ol {...(data as Record<string, unknown>)} className={cx('flex flex-col', look === 'A' ? 'gap-2.5' : 'gap-0')}>
+    <ol {...(data as Record<string, unknown>)} className="flex flex-col">
       {steps.map((s, i) => {
         const p = s.props;
         const nextStep = props[i + 1];
+        const prevStep = props[i - 1];
         const inject: Inject = {
           n: i + 1,
           total: steps.length,
@@ -615,8 +709,10 @@ export function StepList({ children, label, surface = 'page', plain = false, pro
           open: open.has(p.id),
           mounted: seen.has(p.id),
           current: p.id === currentId,
-          prevDone: i > 0 && props[i - 1]!.state === 'done',
-          look,
+          lineAbove: prevStep ? segmentBetween(prevStep, p, currentId, plain) : null,
+          lineBelow: nextStep ? segmentBetween(p, nextStep, currentId, plain) : null,
+          animate: ready,
+          sticky,
           surface,
           plain,
           next: nextStep && !plain ? { id: nextStep.id, title: nextStep.short ?? (typeof nextStep.title === 'string' ? nextStep.title : (nextStep.titleText ?? '')) } : null,
@@ -640,15 +736,10 @@ export function StepList({ children, label, surface = 'page', plain = false, pro
       {progress && !plain && total > 0 && (
         <div data-fold-progress className="flex items-center gap-3">
           <p className="tnum shrink-0 text-[12.5px] font-semibold text-ink-2">{word(doneCount, total)}</p>
-          <div
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={total}
-            aria-valuenow={doneCount}
-            aria-label={word(doneCount, total)}
-            className="h-1.5 min-w-16 flex-1 overflow-hidden rounded-full bg-surface-3"
-          >
-            <div className="h-full origin-left rounded-full bg-ok-fill transition-transform duration-200 ease-out motion-reduce:transition-none rtl:origin-right" style={{ transform: `scaleX(${doneCount / total})` }} />
+          <div role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={doneCount} aria-label={word(doneCount, total)} className="flex min-w-16 flex-1 gap-1">
+            {counted.map((p) => (
+              <span key={p.id} aria-hidden data-segment={p.state === 'done' ? 'done' : p.id === currentId ? 'current' : 'todo'} className={cx('h-1.5 flex-1 rounded-full', p.state === 'done' ? 'bg-ok-fill' : p.id === currentId ? 'bg-accent' : 'bg-surface-3')} />
+            ))}
           </div>
         </div>
       )}

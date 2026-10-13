@@ -176,7 +176,7 @@ describe('the tool rows (the shared numbered fold)', () => {
     const header = tool('orthoAnalysis').querySelector<HTMLButtonElement>('button[aria-expanded]')!;
     expect(header.getAttribute('aria-expanded')).toBe('false');
     expect(header.getAttribute('aria-label')).toMatch(/^Settings of /);
-    expect(header.className).toContain('min-h-14');
+    expect(header.className).toContain('min-h-16'); // a closed row is 64 px or taller
     expect(document.getElementById(header.getAttribute('aria-controls')!)).not.toBeNull();
     // the number is a plain circle, visible at every width (it was hidden below the sm width)
     const mark = tool('orthoAnalysis').querySelector('[data-step-mark]')!;

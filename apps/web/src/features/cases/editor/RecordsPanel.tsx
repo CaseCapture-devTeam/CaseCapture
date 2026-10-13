@@ -129,7 +129,9 @@ export function RecordsPanel() {
               <StepFold
                 key={id}
                 id={id}
-                title={title}
+                title={shortName(title)}
+                titleText={shortName(title)}
+                {...(shortName(title) !== title ? { note: title.slice(shortName(title).length).trim(), label: title } : {})}
                 summary={summary.result}
                 state={stateOf(summary.state)}
                 stateAttr={summary.state}

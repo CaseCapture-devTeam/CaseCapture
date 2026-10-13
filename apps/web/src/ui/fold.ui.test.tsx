@@ -2,7 +2,7 @@ import { act, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n, { applyDir } from '@/i18n';
-import { FOLD_LOOK_KEY, FoldToggle, InfoToggle, SectionFold, StepFold, StepList, type StepFoldProps, type StepListProps } from './fold';
+import { FoldToggle, InfoToggle, SectionFold, SectionFoldGroup, StepFold, StepList, keepHeaderDelta, type StepFoldProps, type StepListProps } from './fold';
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -372,37 +372,157 @@ describe('StepList: a link into a step, and remembering', () => {
   });
 });
 
-describe('StepList: the two looks', () => {
-  it('look A (the default) draws each step as a card; the current one has an accent edge on the start side and a filled number', () => {
-    mount(list([{ id: 'a', state: 'done' }, { id: 'b' }, { id: 'c' }]));
-    const [a, b, c] = ['a', 'b', 'c'].map((id) => $(`[data-step-fold="${id}"]`)!);
-    expect(b!.className).toContain('border-s-accent');
-    expect(a!.className).not.toContain('border-s-accent');
-    expect(c!.className).not.toContain('border-s-accent');
-    expect(b!.querySelector('[data-step-mark]')!.className).toContain('bg-accent');
-    expect(a!.querySelector('[data-step-mark]')!.className).toContain('text-ok');
-    expect($('[data-rail]')).toBeNull();
+describe('StepList: the rail', () => {
+  const pieces = (id: string) => $$(`[data-step-fold="${id}"] [data-step-head] [data-rail]`);
+  const below = (id: string) => pieces(id).find((r) => r.className.includes('top-7'))!;
+  const above = (id: string) => pieces(id).find((r) => r.className.includes('h-7'))!;
+  const fillOn = (el: Element) => el.querySelector('[data-fold-fill]')!.getAttribute('data-on');
+
+  it('R2: runs 2 px green through finished steps, accent from the last finished one to the current one, dashed grey after it; no line above the first mark nor below the last', () => {
+    mount(list([{ id: 'a', state: 'done' }, { id: 'b', state: 'done' }, { id: 'c' }, { id: 'd' }, { id: 'e' }]));
+    expect(['a', 'b', 'c', 'd', 'e'].map((id) => pieces(id).length)).toEqual([1, 2, 2, 2, 1]);
+    expect(['a', 'b', 'c', 'd'].map((id) => below(id).getAttribute('data-seg'))).toEqual(['green', 'accent', 'dashed', 'dashed']);
+    expect(['b', 'c', 'd', 'e'].map((id) => above(id).getAttribute('data-seg'))).toEqual(['green', 'accent', 'dashed', 'dashed']);
+    expect(below('a').className).toContain('w-0.5');
+    expect(fillOn(below('a'))).toBe('true'); // the green layer is on only on a green segment
+    expect(fillOn(below('b'))).toBe('false');
+    expect(below('c').className).toContain('repeating-linear-gradient');
+    expect(below('b').className).toContain('bg-accent');
   });
 
-  it('look B draws a rail joining the marks, coloured as far as the steps are done, and a larger mark for the current step', () => {
-    localStorage.setItem(FOLD_LOOK_KEY, 'B');
-    mount(list([{ id: 'a', state: 'done' }, { id: 'b' }, { id: 'c' }]));
-    const rail = (id: string) => $$(`[data-step-fold="${id}"] > div > div:first-child [data-rail]`);
-    expect(rail('a')).toHaveLength(1); // no line above the first step
-    expect(rail('b')).toHaveLength(2);
-    expect(rail('c')).toHaveLength(1); // none below the last
-    expect(rail('a')[0]!.className).toContain('bg-ok'); // the joint after a done step
-    expect(rail('b')[0]!.className).toContain('bg-ok'); // the same joint, seen from the next step
-    expect(rail('b')[1]!.className).toContain('bg-line-strong'); // after a step that is not done
-    expect($('[data-step-fold="b"] [data-step-mark]')!.className).toContain('size-9');
-    expect($('[data-step-fold="c"] [data-step-mark]')!.className).toContain('size-8');
-  });
-
-  it('the rail is symmetric, so it needs no flip for right-to-left', () => {
-    localStorage.setItem(FOLD_LOOK_KEY, 'B');
-    applyDir('ar');
+  it('R2: the marks are opaque and sit on the line (above it), and the line is drawn at the same place on the page for an open body', () => {
     mount(list([{ id: 'a' }, { id: 'b' }]));
-    for (const r of $$('[data-step-fold] > div > div:first-child [data-rail]')) expect(r.className).toContain('left-1/2');
+    const mark = $('[data-step-fold="a"] [data-step-mark]')!;
+    expect(mark.parentElement!.className).toContain('z-10');
+    expect(mark.className).toMatch(/bg-accent|bg-surface|bg-ok-soft|bg-accent-soft/);
+    // an open step keeps the line going beside its body (the shared gutter), so it does not stop under the header
+    const bodyLine = $('[data-step-fold="a"] [hidden], [data-step-fold="a"] div[id]')!.querySelector('[data-rail]')!;
+    expect(bodyLine.className).toContain('start-0');
+  });
+
+  it('R2: on the right in Arabic, because every position is logical (start, not left)', () => {
+    mount(list([{ id: 'a' }, { id: 'b' }]));
+    for (const r of $$('[data-rail]')) expect(r.className).not.toMatch(/\bleft-|\bright-/);
+    for (const r of $$('[data-rail]')) expect(r.className).toMatch(/start-/);
+  });
+
+  it('R3: the step to do now stands out even when closed: a larger filled mark, a bold title, a tint band on its header', () => {
+    mount(list([{ id: 'a', state: 'done', summary: 'Skeletal Class II' }, { id: 'b', defaultOpen: false, summary: 'later' }, { id: 'c' }]));
+    // b is the current step and is open at the start: close it to look at the closed row
+    click(btn('b'));
+    expect($('[data-step-fold="b"]')!.getAttribute('data-current')).toBe('true');
+    expect(btn('b').className).toContain('bg-accent-soft');
+    expect(btn('c').className).not.toContain('bg-accent-soft');
+    const mark = (id: string) => $(`[data-step-fold="${id}"] [data-step-mark]`)!;
+    expect(mark('b').className).toContain('bg-accent');
+    expect(mark('b').className).toContain('size-[30px]'); // larger than the others (26 px)
+    expect(mark('c').className).toContain('size-[26px]');
+    const title = (id: string) => btn(id).querySelector('.block')!;
+    expect(title('b').className).toContain('font-bold');
+    expect(title('c').className).toContain('font-semibold');
+    // a finished step: a tick, a title one step quieter, the result line plainly readable
+    expect(mark('a').className).toContain('text-ok');
+    expect(title('a').className).toContain('text-ink-2');
+    expect(btn('a').textContent).toContain('Skeletal Class II');
+    expect([...btn('a').querySelectorAll('span')].find((x) => x.textContent === 'Skeletal Class II' && x.children.length === 0)!.className).toContain('text-ink');
+  });
+
+  it('R1: a closed row is at least 64 px tall by its class, the chevron is the last thing on it, and it has a soft tint under the finger', () => {
+    mount(list([{ id: 'a', state: 'done' }, { id: 'b' }, { id: 'c' }]));
+    expect(btn('c').className).toContain('min-h-16');
+    expect(btn('c').className).toContain('hover:bg-surface-2');
+    expect(btn('c').className).toContain('active:bg-surface-3');
+    expect(btn('c').lastElementChild!.getAttribute('data-fold-chevron')).not.toBeNull();
+  });
+
+  it('R5: an open step\'s header sticks to the top (inside its own step), a closed one does not, and it is one line while open', () => {
+    mount(list([{ id: 'a', summary: 'the result' }, { id: 'b', summary: 'later' }]));
+    const head = (id: string) => $(`[data-step-fold="${id}"] [data-step-head]`)!;
+    expect(head('a').className).toContain('sticky');
+    expect(head('a').className).toContain('var(--fold-top'); // under the bars of the page: the page says how tall they are
+    expect(head('b').className).not.toContain('sticky');
+    expect(btn('a').className).toContain('min-h-14');
+    expect(btn('b').className).toContain('min-h-16');
+    // open: the result line is out of sight (the body says it), but still in the page
+    expect(btn('a').querySelector('.hidden')!.textContent).toContain('the result');
+    click(btn('b'));
+    expect(head('b').className).toContain('sticky');
+    click(btn('a'));
+    expect(head('a').className).not.toContain('sticky');
+  });
+
+  it('R5: sticky can be switched off for a screen that cannot take it', () => {
+    mount(list([{ id: 'a' }, { id: 'b' }], { sticky: false }));
+    expect($('[data-step-fold="a"] [data-step-head]')!.className).not.toContain('sticky');
+  });
+
+  it('R5: the scroll maths: a header that moved is brought back to where the finger was; one that did not move is left alone', () => {
+    expect(keepHeaderDelta(100, 100)).toBe(0);
+    expect(keepHeaderDelta(100, 100.4)).toBe(0);
+    expect(keepHeaderDelta(65, 640)).toBe(575); // closed while stuck at the top: its row came back far below, scroll down to it
+    expect(keepHeaderDelta(300, 120)).toBe(-180);
+  });
+
+  it('R5: closing a step moves the page so its header stays under the finger', () => {
+    const by: Array<[number, number]> = [];
+    const realScrollBy = window.scrollBy;
+    (window as { scrollBy: unknown }).scrollBy = ((x: number, y: number) => by.push([x, y])) as never;
+    mount(list([{ id: 'a' }, { id: 'b' }]));
+    let top = 65; // stuck at the top of the page while its body scrolls
+    const real = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      return this.tagName === 'H3' ? ({ top, bottom: top + 20, left: 0, right: 0, width: 0, height: 20, x: 0, y: top, toJSON: () => ({}) } as DOMRect) : real.call(this);
+    };
+    try {
+      act(() => {
+        btn('a').click(); // the tap reads where the header is...
+        top = 640; // ...then the body under it is gone and the row has come back far below
+      });
+      expect(by).toEqual([[0, 575]]); // the page scrolls down to it: the header is under the finger again
+      // a header that did not move (it was not stuck) is left alone
+      by.length = 0;
+      act(() => {
+        btn('b').click();
+      });
+      act(() => {
+        btn('b').click();
+      });
+      expect(by).toEqual([]);
+    } finally {
+      Element.prototype.getBoundingClientRect = real;
+      (window as { scrollBy: unknown }).scrollBy = realScrollBy;
+    }
+  });
+
+  it('R6: the progress is one segment per required step (finished, current, to do) with the words beside it, and does not count an optional step', () => {
+    mount(list([{ id: 'a', state: 'done' }, { id: 'b' }, { id: 'c' }, { id: 'd', optional: true }], { progress: true }));
+    const segs = $$('[data-fold-progress] [data-segment]');
+    expect(segs.map((x) => x.getAttribute('data-segment'))).toEqual(['done', 'current', 'todo']);
+    expect($('[data-fold-progress] p')!.textContent).toBe('1 of 3 done');
+    // not something to tap
+    expect($('[data-fold-progress] button')).toBeNull();
+    expect(segs.every((x) => x.getAttribute('aria-hidden') === 'true')).toBe(true);
+  });
+
+  it('R7: nothing is rewarded on the first drawing; a step that turns finished afterwards pops its tick and fills the line', async () => {
+    const steps = (aDone: boolean) => list([{ id: 'a', state: aDone ? 'done' : 'todo' }, { id: 'b', state: 'done' }]);
+    mount(steps(true));
+    // already finished when the list appears: no pop, no animated fill
+    await act(async () => void (await new Promise((r) => setTimeout(r, 60))));
+    expect($('[data-step-fold="a"] [data-step-mark]')!.className).not.toContain('fold-pop');
+    act(() => root!.render(steps(false)));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 60))));
+    expect($('[data-step-fold="a"] [data-step-mark]')!.className).not.toContain('fold-pop'); // going back is not a reward
+    act(() => root!.render(steps(true)));
+    expect($('[data-step-fold="a"] [data-step-mark]')!.className).toContain('fold-pop');
+    expect($('[data-step-fold="a"] [data-rail] [data-fold-fill]')!.className).toContain('fold-fill');
+    expect($('[data-step-fold="a"] [data-rail] [data-fold-fill]')!.getAttribute('data-on')).toBe('true');
+  });
+
+  it('R7: a list drawn with a finished step in it never plays the reward (it only has the plain tick)', () => {
+    mount(list([{ id: 'a', state: 'done' }, { id: 'b' }]));
+    expect($('[data-step-fold="a"] [data-step-mark]')!.className).not.toContain('fold-pop');
+    expect($('[data-step-fold="a"] [data-rail] [data-fold-fill]')!.className).not.toContain('fold-fill');
   });
 });
 
@@ -419,7 +539,8 @@ describe('SectionFold', () => {
     expect($('section h3 button')).toBe(sbtn());
     expect(sbtn().getAttribute('aria-expanded')).toBe('false');
     expect(document.getElementById(sbtn().getAttribute('aria-controls')!)!.hasAttribute('hidden')).toBe(true);
-    expect(sbtn().className).toContain('min-h-11');
+    expect(sbtn().className).toContain('min-h-14');
+    expect(sbtn().className).toContain('active:bg-surface-3');
     expect(sbtn().querySelector('svg')!.getAttribute('class')).toContain('size-5');
     expect(sbtn().textContent).toContain('3 items');
     expect(sbtn().textContent).toContain('Findings3');
@@ -484,7 +605,7 @@ describe('every fold header: a real button, 44 px, aria-expanded + aria-controls
       expect(h.getAttribute('aria-expanded')).toBe('false');
       const controlled = document.getElementById(h.getAttribute('aria-controls')!);
       expect(controlled).not.toBeNull();
-      expect(h.className).toMatch(/min-h-(11|12|14)|size-11/);
+      expect(h.className).toMatch(/min-h-(11|12|14|16)|size-11/);
       const above = $('[data-above]')!.outerHTML;
       click(h);
       expect(header()).toBe(h); // the same element: not rebuilt, so it has not moved
@@ -586,5 +707,32 @@ describe('SectionFold: the extras of the converted screens', () => {
     expect([...$$('button span')].find((x) => x.textContent === 'Account' && x.children.length === 0)!.className).toContain('text-rail-text');
     expect($('svg[data-fold-chevron]')!.getAttribute('class')).toContain('text-rail-text');
     expect($('svg[data-fold-chevron]')!.getAttribute('class')).not.toContain('text-ink-3');
+  });
+});
+
+describe('SectionFoldGroup: sibling sections in one card, with hairlines', () => {
+  it('draws its folds as rows with hairlines between them, each header 56 px or taller with the same tint', () => {
+    mount(
+      <SectionFoldGroup>
+        <SectionFold variant="row" title="One">
+          a
+        </SectionFold>
+        <SectionFold variant="row" title="Two">
+          b
+        </SectionFold>
+      </SectionFoldGroup>,
+    );
+    const group = $('[data-section-group]')!;
+    expect(group.className).toContain('divide-y');
+    const buttons = $$<HTMLButtonElement>('section button[aria-expanded]');
+    expect(buttons).toHaveLength(2);
+    for (const b of buttons) {
+      expect(b.className).toContain('min-h-14');
+      expect(b.className).toContain('active:bg-surface-3');
+    }
+    expect($$('section')[0]!.className).not.toContain('border');
+    click(buttons[1]!);
+    expect(buttons[1]!.getAttribute('aria-expanded')).toBe('true');
+    expect(buttons[0]!.getAttribute('aria-expanded')).toBe('false');
   });
 });

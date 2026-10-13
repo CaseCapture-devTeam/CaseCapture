@@ -498,7 +498,7 @@ describe('the shot checklist (the shared fold)', () => {
     const section = q('[data-shot-list]')[0]!;
     const header = q('button[aria-expanded]', section)[0] as HTMLButtonElement;
     expect(header.getAttribute('aria-expanded')).toBe('false');
-    expect(header.className).toContain('min-h-11');
+    expect(header.className).toContain('min-h-14'); // every section header is 56 px or taller
     const body = document.getElementById(header.getAttribute('aria-controls')!)!;
     expect(body.hasAttribute('hidden')).toBe(true);
     const taken = Number(/(\d+) of \d+/.exec(header.textContent ?? '')![1]); // how many shots are done, said in the header

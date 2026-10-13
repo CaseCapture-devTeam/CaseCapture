@@ -8,7 +8,7 @@ import { justifyKey } from '@/domain/types';
 import { buildAppWords } from '@/features/cases/appWords';
 import { treeFor } from '@/features/specialties/widgets/teeth/options.store';
 import { closeUserDb, openUserDb } from '@/storage/db';
-import { chartOf, current, findingTexts, openCase, planOf, problemTexts, resetFolds, setCycle, writeTool } from '../cycle/cycle.testkit';
+import { chartOf, current, findingTexts, openCase, planOf, problemTexts, setCycle, writeTool } from '../cycle/cycle.testkit';
 import { CycleBar, type Chapter } from './CycleBar';
 import { DiagnoseStep } from './DiagnoseStep';
 import { PlanChapter } from './PlanChapter';
@@ -29,7 +29,6 @@ beforeAll(() => {
 });
 beforeEach(async () => {
   setCycle(true);
-  resetFolds();
   await i18n.changeLanguage('en');
   await openUserDb('chapters-test');
   Element.prototype.scrollTo = vi.fn() as unknown as typeof Element.prototype.scrollTo;
@@ -352,7 +351,6 @@ describe('the Plan chapter', () => {
     expect($('[data-why-plan]')?.textContent).toContain('Fill in the treatment plan first');
     act(() => root?.unmount());
     host?.remove();
-    resetFolds();
     useEditor.getState().update((d) => {
       d.plan[0].values = ['Zirconia crown'];
       d.justify[justifyKey(d.plan[0].label, 'Zirconia crown')] = 'Aesthetics';

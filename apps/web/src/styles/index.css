@@ -931,3 +931,29 @@ html[data-capturing] [data-support-bubble] {
 }
 .guide-ring { animation: guide-ring 1.5s ease-out 3; }
 @media (prefers-reduced-motion: reduce) { .guide-ring { animation: none; } }
+
+/* ---- the rail of numbered steps (ui/fold.tsx): a step turns finished ---- */
+/* The green fill of a rail line is a layer of its own: on when the segment is green, off (scaled to nothing) when not. It only animates after the list has been on the screen
+   (`.fold-fill` is added then), so opening a case never plays it. */
+[data-fold-fill][data-on='false'] { transform: scaleY(0); }
+[data-fold-fill][data-on='true'] { transform: scaleY(1); }
+.fold-fill { transition: transform 300ms ease-out; }
+/* the tick pops in: 180 ms, a small overshoot */
+@keyframes fold-pop {
+  0% { transform: scale(0.8); }
+  60% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+.fold-pop { animation: fold-pop 180ms ease-out; }
+/* Less motion: no scale and no growing line, only a slow, soft change of the colour (never a jump cut). The global rule above makes every duration 1 ms; these say otherwise on purpose. */
+@keyframes fold-soft {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fold-pop { animation: fold-soft 700ms ease-out !important; animation-duration: 700ms !important; }
+  [data-fold-fill] { transform: none !important; }
+  [data-fold-fill][data-on='false'] { opacity: 0; }
+  [data-fold-fill][data-on='true'] { opacity: 1; }
+  .fold-fill { transition: opacity 700ms ease-out !important; transition-duration: 700ms !important; }
+}

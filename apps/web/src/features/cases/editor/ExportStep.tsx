@@ -789,12 +789,12 @@ export function ExportStep() {
             variant="plain"
             keepMounted="always"
             title={t('exportStyle.fineTune')}
-            summary={t('exportStyle.fineTuneHint')}
             titleClassName="text-[14px] font-semibold text-ink"
             buttonClassName="rounded-xl border border-line bg-surface px-4 py-2 hover:border-line-strong"
             bodyClassName="mt-5 flex flex-col gap-5"
             data={{ root: { 'data-testid': 'fine-tune' } }}
           >
+            <p className="-mt-2 text-[12.5px] leading-snug text-ink-3">{t('exportStyle.fineTuneHint')}</p>
           <Card className="p-4 sm:p-5">
             <SectionTitle title={t('exportPage.deckDesign')} />
             <div className="flex flex-col gap-4">

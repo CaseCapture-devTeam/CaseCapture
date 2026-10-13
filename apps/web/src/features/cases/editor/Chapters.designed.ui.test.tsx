@@ -10,7 +10,7 @@ import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
 import { toothJourney } from '../toothJourney';
 import { closeUserDb, openUserDb } from '@/storage/db';
 import { preloadEditors } from '@/features/specialties/widgets/editors';
-import { chartOf, current, openCase, planOf, resetFolds, setCycle, writeTool } from '../cycle/cycle.testkit';
+import { chartOf, current, openCase, planOf, setCycle, writeTool } from '../cycle/cycle.testkit';
 import { BUILTIN_TREE } from '@/features/specialties/widgets/teeth/builtinTree';
 import { commitPlanChart } from '@/features/specialties/widgets/teeth/planSuggest';
 import { CycleBar } from './CycleBar';
@@ -30,7 +30,6 @@ beforeAll(() => {
 });
 beforeEach(async () => {
   setCycle(true);
-  resetFolds();
   await i18n.changeLanguage('en');
   await openUserDb('chapters-designed-test');
   await preloadEditors();
@@ -314,8 +313,8 @@ describe('the Records accordion', () => {
     // the number and the tick fill the same circle, so a tick never changes the heading's width either
     writeTool('ceph', CEPH);
     await settle();
-    expect(mark('ceph').className).toContain('size-8');
-    expect(mark('orthoAnalysis').className).toContain('size-8');
+    expect(mark('ceph').className).toContain('size-[26px]'); // a finished step: the tick fills the same circle the number did
+    expect(mark('orthoAnalysis').className).toContain('size-[30px]'); // the step to do now is the larger one
   });
 
   it('“Next” closes this tool, opens the next one, brings its heading into view and moves the focus to it', async () => {

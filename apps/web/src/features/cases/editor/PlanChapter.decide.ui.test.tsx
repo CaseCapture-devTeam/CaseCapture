@@ -9,7 +9,7 @@ import { preloadEditors } from '@/features/specialties/widgets/editors';
 import { usePlanChartAsk } from '@/features/specialties/widgets/teeth/planChartAsk';
 import { commitPlanChart } from '@/features/specialties/widgets/teeth/planSuggest';
 import { BUILTIN_TREE } from '@/features/specialties/widgets/teeth/builtinTree';
-import { chartOf, current, openCase, planAnswering, planOf, resetFolds, setCycle, writeTool } from '../cycle/cycle.testkit';
+import { chartOf, current, openCase, planAnswering, planOf, setCycle, writeTool } from '../cycle/cycle.testkit';
 import { PlanChapter } from './PlanChapter';
 import { TrackStep } from './TrackStep';
 import { setReasons } from './decideActions';
@@ -30,7 +30,6 @@ beforeAll(async () => {
 afterAll(() => deleteUserDb('plan-chapter-decide-test'));
 beforeEach(async () => {
   setCycle(true);
-  resetFolds();
   setMedia(true);
   await i18n.changeLanguage('en');
   Element.prototype.scrollTo = vi.fn() as unknown as typeof Element.prototype.scrollTo;
