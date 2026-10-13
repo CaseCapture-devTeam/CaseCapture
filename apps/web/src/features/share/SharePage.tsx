@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { CirclePlay, Link2Off, LoaderCircle, Lock, ShieldAlert, WifiOff, X } from 'lucide-react';
+import { Link2Off, LoaderCircle, Lock, ShieldAlert, WifiOff, X } from 'lucide-react';
 import { SHARE_ID_RE, type ShareCta } from '@casecapture/shared';
 import { BrandLogo } from '@/ui/BrandLogo';
 import { Button, cx } from '@/ui/primitives';
@@ -9,6 +9,7 @@ import { formatDoctor } from '@/lib/text';
 import { ShareDecryptError, ShareFormatError, ShareKeyError, decryptHtml, hasWebCrypto, importKey } from './crypto';
 import { fetchPublicShare, postShareVisit, sendShareBeacon } from './api';
 import { useNoPageZoom } from './useNoPageZoom';
+import { HowItWorksGlyph } from './HowItWorksGlyph';
 import { BEACON_EVERY_MS, beaconBody, ctaPlaceFromMessage, doctorFromHtml, endCardFromMessage, getVisitorId, injectShareFrame, lightboxFromMessage, scrollFromMessage } from './visit';
 
 /** A page that was opened stays readable for this long after, even when the link has died in the meantime (a refresh, a return from another app). */
@@ -171,7 +172,7 @@ function useVisitMeter(id: string, ready: boolean, frame: RefObject<HTMLIFrameEl
 
 /**
  * The buttons of the see-through bar. `primary` is the one a visitor should notice: "Make a case like this, free", with a halo that is always there and breathes gently
- * (`cta-glow`; it stays, still, for people who asked for less motion). `glass` is "How it works": an outline on the same glass. `quiet` is "Log in", for someone who already has an account.
+ * (`cta-glow`; it stays, still, for people who asked for less motion). `glass` is "How it works": an outline on the same glass, with a small picture in it that draws a frame, plan lines and a tick (HowItWorksGlyph; no glow, so the sign-up button stays the only glowing one). `quiet` is "Log in", for someone who already has an account.
  */
 const linkBtn = (variant: 'primary' | 'glass' | 'quiet') =>
   cx(
@@ -330,7 +331,7 @@ export default function SharePage() {
               {t('share.page.login')}
             </Link>
             <Link to="/how-it-works" target="_blank" rel="noopener" className={linkBtn('glass')} data-share-how>
-              <CirclePlay className="size-4 shrink-0" aria-hidden />
+              <HowItWorksGlyph />
               {t('share.page.how')}
             </Link>
             <Link to="/register?src=share" className={linkBtn('primary')} onClick={() => meter.tapped('signup')} data-share-cta>

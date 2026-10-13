@@ -849,6 +849,60 @@ html[data-capturing] [data-support-bubble] {
   }
 }
 
+/*
+  The small picture inside the shared page's "How it works" button (features/share/HowItWorksGlyph.tsx): a photo frame draws its outline, three plan lines write
+  themselves beside it, a tick lands, it rests, and it starts again (3.6 s). Only stroke-dashoffset and opacity move, in a fixed 20 px box, so nothing around it
+  shifts, and it is NOT a glow (the sign-up button is the only glowing one). The base style is the FINISHED picture; the movement is added only when the person has
+  not asked for less motion (so the global 1 ms rule of reduce can never turn it into a flicker or an empty icon). Hover and focus do not pause it. In a right-to-left
+  page the frame and lines are mirrored and the tick moves to the mirrored place with its shape kept. The same rules, with no spaces, are in features/share/howGlyph.ts
+  for the closing card inside the shared page (a separate document); a test keeps the two keyframe sets identical.
+*/
+@keyframes hm-o {
+  0%, 90% { opacity: 1; }
+  97%, 100% { opacity: 0; }
+}
+@keyframes hm-f {
+  0%, 4% { stroke-dashoffset: 1; opacity: 0; }
+  6% { opacity: 1; }
+  28%, 100% { stroke-dashoffset: 0; opacity: 1; }
+}
+@keyframes hm-1 {
+  0%, 30% { stroke-dashoffset: 1; opacity: 0; }
+  32% { opacity: 1; }
+  44%, 100% { stroke-dashoffset: 0; opacity: 1; }
+}
+@keyframes hm-2 {
+  0%, 36% { stroke-dashoffset: 1; opacity: 0; }
+  38% { opacity: 1; }
+  50%, 100% { stroke-dashoffset: 0; opacity: 1; }
+}
+@keyframes hm-3 {
+  0%, 42% { stroke-dashoffset: 1; opacity: 0; }
+  44% { opacity: 1; }
+  56%, 100% { stroke-dashoffset: 0; opacity: 1; }
+}
+@keyframes hm-t {
+  0%, 58% { stroke-dashoffset: 1; opacity: 0; }
+  60% { opacity: 1; }
+  70%, 100% { stroke-dashoffset: 0; opacity: 1; }
+}
+.hm-g { flex: none; display: block; }
+.hm-d { stroke-dasharray: 1; stroke-dashoffset: 0; }
+[dir='rtl'] .hm-fl { transform: scaleX(-1); transform-origin: 12px 12px; }
+[dir='rtl'] .hm-tk { transform: translateX(-11.5px); }
+@media (prefers-reduced-motion: no-preference) {
+  .hm-g { animation: hm-o 3.6s linear infinite; }
+  .hm-d { animation-duration: 3.6s; animation-iteration-count: infinite; animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1); }
+  .hm-f { animation-name: hm-f; }
+  .hm-l1 { animation-name: hm-1; }
+  .hm-l2 { animation-name: hm-2; }
+  .hm-l3 { animation-name: hm-3; }
+  .hm-t { animation-name: hm-t; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hm-g, .hm-d { animation: none !important; }
+}
+
 /* The slide-up invitation on a shared case: it rises 16 px into place once (transform + opacity); with less motion it simply appears. */
 @keyframes share-nudge-in {
   from {

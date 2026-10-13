@@ -1,5 +1,6 @@
 import { SHARE_VISITOR_RE, SHARE_VISIT_MAX_SECONDS, type ShareBeaconBody, type ShareCta } from '@casecapture/shared';
 import { formatDoctor } from '@/lib/text';
+import { HOW_GLYPH_STYLE, HOW_GLYPH_SVG } from './howGlyph';
 
 /**
  * What the PUBLIC share page tells the server about a visit, and how it measures it. The owner learns how many outsiders opened a link, for how
@@ -158,7 +159,7 @@ export const END_HOW_HREF = '/how-it-works';
 /**
  * The card's look. It uses the case page's OWN colour variables (`--a`, `--ona`, `--ink`, `--mut`, `--card`, `--line`), so it takes on whichever of the page's
  * looks the dentist chose, light or dark; the fallbacks are for a page that has none. Logical properties only (right-to-left follows the page), 44 px targets, a visible
- * focus ring, no animation, and it is dropped when the page is printed. The bottom margin keeps it clear of the page's fixed "Made with CaseCapture" line.
+ * focus ring, no animation except the small picture in "How it works" (HOW_GLYPH_STYLE: it moves only for people who did not ask for less motion), and it is dropped when the page is printed. The bottom margin keeps it clear of the page's fixed "Made with CaseCapture" line.
  */
 export const END_CARD_STYLE =
   '.cc-end{box-sizing:border-box;position:relative;z-index:2;width:min(100%,540px);margin:40px auto 56px;padding:22px 20px;border:1px solid var(--line,rgba(127,127,127,.35));border-radius:16px;background:var(--card,transparent);color:var(--ink,inherit);text-align:center;font:inherit}' +
@@ -166,7 +167,8 @@ export const END_CARD_STYLE =
   '.cc-end .cc-b{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:16px}' +
   '.cc-end a{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 20px;border-radius:999px;font-size:14.5px;font-weight:700;line-height:1.2;text-decoration:none;text-align:center}' +
   '.cc-end a.cc-cta{background:var(--a,#0780a6);color:var(--ona,#fff)}.cc-end a.cc-how{border:1px solid var(--line,rgba(127,127,127,.5));color:var(--ink,inherit)}' +
-  '.cc-end a:focus-visible{outline:3px solid var(--ink,currentColor);outline-offset:2px}@media print{.cc-end{display:none!important}}';
+  '.cc-end a.cc-how{gap:8px}.cc-end a:focus-visible{outline:3px solid var(--ink,currentColor);outline-offset:2px}@media print{.cc-end{display:none!important}}' +
+  HOW_GLYPH_STYLE;
 
 /**
  * Run by the page: the card is moved into the LAST section of the case (the closing page), so it follows the case in every layout the page has (a vertical list, a
@@ -190,7 +192,7 @@ export function endCardHtml(lang: 'en' | 'ar', doctor: string): string {
     `<aside class="cc-end" id="cc-end" lang="${lang}"${lang === 'ar' ? ' dir="rtl"' : ''} aria-label="${escAttr(w.label)}">` +
     `<p class="cc-l1">${line}</p><p class="cc-l2">${escAttr(w.sub)}</p>` +
     `<div class="cc-b"><a class="cc-cta" href="${END_CTA_HREF.replace('&', '&amp;')}" target="_blank" rel="noopener">${escAttr(w.cta)}</a>` +
-    `<a class="cc-how" href="${END_HOW_HREF}" target="_blank" rel="noopener">${escAttr(w.how)}</a></div></aside>` +
+    `<a class="cc-how" href="${END_HOW_HREF}" target="_blank" rel="noopener">${HOW_GLYPH_SVG}${escAttr(w.how)}</a></div></aside>` +
     `<script>${END_CARD_SCRIPT}</script>`
   );
 }
