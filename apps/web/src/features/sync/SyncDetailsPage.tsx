@@ -502,11 +502,11 @@ function PassNotes({ p, ms }: { p: PassReport; ms: (v: number) => string }) {
   if (p.pauses || p.hiddenMs !== undefined) {
     lines.push(
       p.pauses
-        ? { key: 'paused', text: t('syncDetails.note.paused', { count: num(p.pauses.count), total: ms(p.pauses.totalMs), longest: ms(p.pauses.longestMs) }), warn: true }
+        ? { key: 'paused', text: t('syncDetails.note.paused', { count: p.pauses.count, total: ms(p.pauses.totalMs), longest: ms(p.pauses.longestMs) }), warn: true }
         : { key: 'paused', text: t('syncDetails.note.notPaused') },
     );
     lines.push(p.hiddenMs ? { key: 'hidden', text: t('syncDetails.note.hidden', { time: ms(p.hiddenMs) }), warn: true } : { key: 'hidden', text: t('syncDetails.note.onScreen') });
-    if (p.froze) lines.push({ key: 'froze', text: t('syncDetails.note.froze', { count: num(p.froze) }), warn: true });
+    if (p.froze) lines.push({ key: 'froze', text: t('syncDetails.note.froze', { count: p.froze }), warn: true });
   }
   if (p.swInstallMs) lines.push({ key: 'sw', text: t('syncDetails.note.sw', { time: ms(p.swInstallMs) }), warn: true });
   if (p.timerLateMs && p.timerLateMs >= 1_000) lines.push({ key: 'late', text: t('syncDetails.note.timerLate', { time: ms(p.timerLateMs) }), warn: true });
