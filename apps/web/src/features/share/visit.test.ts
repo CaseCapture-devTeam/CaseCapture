@@ -1,6 +1,30 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SHARE_VISITOR_RE, shareBeaconBodySchema } from '@casecapture/shared';
-import { LIGHTBOX_PROBE, SCROLL_PROBE, SHARE_BAR_STYLE, VISITOR_STORAGE_KEY, beaconBody, getVisitorId, injectScrollProbe, injectShareFrame, lightboxFromMessage, makeVisitorId, readVisitorId, scrollFromMessage } from './visit';
+import {
+  END_CARD_SCRIPT,
+  END_CARD_STYLE,
+  END_CTA_HREF,
+  END_HOW_HREF,
+  END_WORDS,
+  LIGHTBOX_PROBE,
+  SCROLL_PROBE,
+  SHARE_BAR_STYLE,
+  VISITOR_STORAGE_KEY,
+  beaconBody,
+  ctaPlaceFromMessage,
+  doctorFromHtml,
+  doctorMeta,
+  endCardFromMessage,
+  endCardHtml,
+  getVisitorId,
+  injectScrollProbe,
+  injectShareFrame,
+  lightboxFromMessage,
+  makeVisitorId,
+  pageLang,
+  readVisitorId,
+  scrollFromMessage,
+} from './visit';
 
 beforeEach(() => localStorage.clear());
 afterEach(() => vi.restoreAllMocks());
@@ -113,12 +137,184 @@ describe('what the page may tell the app about scrolling', () => {
 });
 
 describe('what the share page adds to the case frame', () => {
-  it('adds the scroll counter, the top row moved below the bar and the picture notice, just before the end of the page', () => {
+  it('adds the scroll counter, the closing card, the top row moved below the bar and the picture notice, just before the end of the page', () => {
     const page = '<!doctype html><html><body><h1>x</h1></body></html>';
     const out = injectShareFrame(page);
-    expect(out).toBe(`<!doctype html><html><body><h1>x</h1><script>${SCROLL_PROBE}</script><style>${SHARE_BAR_STYLE}</style><script>${LIGHTBOX_PROBE}</script></body></html>`);
+    expect(out).toBe(`<!doctype html><html><body><h1>x</h1><script>${SCROLL_PROBE}</script>${endCardHtml('en', '')}<style>${SHARE_BAR_STYLE}</style><script>${LIGHTBOX_PROBE}</script></body></html>`);
     expect(SHARE_BAR_STYLE).toContain('.topbar{top:calc(56px');
-    expect(injectShareFrame('no body at all')).toContain(`<style>${SHARE_BAR_STYLE}</style>`);
+  });
+
+  it('a text with no </body> (not a page of ours) gets the bar style and the probes at its end and NO card', () => {
+    const out = injectShareFrame('no body at all');
+    expect(out).toContain(`<style>${SHARE_BAR_STYLE}</style>`);
+    expect(out).not.toContain('cc-end');
+    expect(out.startsWith('no body at all')).toBe(true);
+  });
+
+  it('adds the card once, in the language of the PAGE (its <html lang>), right to left for Arabic', () => {
+    const en = injectShareFrame('<html lang="en"><body></body></html>');
+    const ar = injectShareFrame('<!doctype html><html lang="ar" dir="rtl"><head></head><body></body></html>');
+    expect(en.match(/id="cc-end"/g)).toHaveLength(1);
+    expect(en).toContain('lang="en"');
+    expect(en).not.toContain('dir="rtl"');
+    expect(en).toContain(END_WORDS.en.cta);
+    expect(ar.match(/id="cc-end"/g)).toHaveLength(1);
+    expect(ar).toContain('<aside class="cc-end" id="cc-end" lang="ar" dir="rtl"');
+    expect(ar).toContain(END_WORDS.ar.cta);
+    expect(ar).toContain(END_WORDS.ar.how);
+    expect(ar).not.toContain(END_WORDS.en.cta);
+    expect(pageLang('<html lang="ar-EG">')).toBe('ar');
+    expect(pageLang("<html class='js' lang='en-GB'>")).toBe('en');
+    expect(pageLang('<html>')).toBe('en');
+    expect(pageLang('<p lang="ar">only a paragraph</p>')).toBe('en');
+  });
+
+  it('the card: two lines, a main link to the sign-up with where it came from, and "How it works", both opening a new tab', () => {
+    const doc = new DOMParser().parseFromString(endCardHtml('en', ''), 'text/html');
+    const card = doc.querySelector('aside.cc-end')!;
+    expect(card.getAttribute('aria-label')).toBe('Try CaseCapture');
+    expect(card.querySelector('.cc-l1')!.textContent).toBe('This case was made with CaseCapture in minutes.');
+    expect(card.querySelector('.cc-l2')!.textContent).toBe('Photos and notes in, a case like this out: slides, PDF and this page.');
+    const links = [...card.querySelectorAll('a')];
+    expect(links.map((a) => a.textContent)).toEqual(['Make a case like this, free', 'How it works']);
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/register?src=share&via=end', '/how-it-works']);
+    expect(END_CTA_HREF).toBe('/register?src=share&via=end');
+    expect(END_HOW_HREF).toBe('/how-it-works');
+    for (const a of links) {
+      expect(a.getAttribute('target')).toBe('_blank');
+      expect(a.getAttribute('rel')).toBe('noopener');
+    }
+    // no script is needed for the links themselves: they are plain anchors
+    expect(card.querySelector('script')).toBeNull();
+    expect(card.querySelector('[onclick]')).toBeNull();
+  });
+
+  it('signs the card with the doctor when the page names one, and says so without when it does not', () => {
+    expect(endCardHtml('en', 'Dr. Sara Hassan')).toContain('Dr. Sara Hassan made this case with CaseCapture in minutes.');
+    expect(endCardHtml('en', '')).toContain('This case was made with CaseCapture in minutes.');
+    expect(endCardHtml('ar', 'د. سارة')).toContain('أعدّ د. سارة هذه الحالة بواسطة CaseCapture في دقائق.');
+    expect(endCardHtml('ar', '')).toContain('أُعدّت هذه الحالة بواسطة CaseCapture في دقائق.');
+    // a name can never become markup, nor a replacement pattern
+    expect(endCardHtml('en', '<img src=x onerror=alert(1)>')).not.toContain('<img');
+    expect(endCardHtml('en', "$& $1 $'")).toContain("$&amp; $1 $&#39;");
+    const page = '<html lang="en"><head><meta charset="utf-8"><meta name="cc-doctor" content="Sara Hassan"></head><body></body></html>';
+    expect(injectShareFrame(page)).toContain('Dr. Sara Hassan made this case');
+    const titled = '<html lang="ar"><head><meta name="cc-doctor" content="د. سارة"></head><body></body></html>';
+    expect(injectShareFrame(titled)).toContain('أعدّ د. سارة هذه الحالة');
+  });
+
+  it('the card looks like the page: it uses the page\'s own colour variables, 44 px targets, a focus ring, and is dropped from the print', () => {
+    for (const v of ['--a', '--ona', '--ink', '--mut', '--card', '--line']) expect(END_CARD_STYLE).toContain(`var(${v},`);
+    expect(END_CARD_STYLE).toContain('min-height:44px');
+    expect(END_CARD_STYLE).toContain(':focus-visible{outline');
+    expect(END_CARD_STYLE).toContain('@media print{.cc-end{display:none!important}}');
+    expect(END_CARD_STYLE).not.toMatch(/gradient|transition|animation/);
+    // logical properties only: nothing pinned to the left or the right
+    expect(END_CARD_STYLE).not.toMatch(/(?<![a-z-])(left|right)\s*:|margin-(left|right)|padding-(left|right)|text-align:\s*(left|right)/);
+  });
+
+  it('the doctor travels in one small tag, only when there is a name, and comes back out unchanged', () => {
+    expect(doctorMeta('')).toBe('');
+    expect(doctorMeta('   ')).toBe('');
+    const tag = doctorMeta('Dr. Sara "Sam" <Hassan> & Co');
+    expect(tag).toBe('<meta name="cc-doctor" content="Dr. Sara &quot;Sam&quot; &lt;Hassan&gt; &amp; Co">');
+    expect(doctorFromHtml(`<html><head><meta charset="utf-8">${tag}</head></html>`)).toBe('Dr. Sara "Sam" <Hassan> & Co');
+    expect(doctorFromHtml('<html><head></head></html>')).toBe('');
+    expect(doctorFromHtml(`${'x'.repeat(5000)}${tag}`)).toBe(''); // only the head is looked at
+    expect(doctorFromHtml(doctorMeta('x'.repeat(300))).length).toBe(80);
+  });
+
+  it('reads only its own end-card messages', () => {
+    expect(endCardFromMessage({ t: 'cc-end', on: true })).toBe(true);
+    expect(endCardFromMessage({ t: 'cc-end', on: false })).toBe(false);
+    expect(endCardFromMessage({ t: 'cc-end', on: 1 })).toBeNull();
+    expect(endCardFromMessage({ t: 'cc-lb', on: true })).toBeNull();
+    expect(endCardFromMessage(null)).toBeNull();
+    expect(ctaPlaceFromMessage({ t: 'cc-cta', place: 'end' })).toBe('end');
+    for (const bad of [null, undefined, 'cc-cta', 5, {}, { t: 'cc-cta' }, { t: 'cc-cta', place: 'top' }, { t: 'cc-cta', place: 'signup_end' }, { t: 'cc-scroll', place: 'end' }]) {
+      expect(ctaPlaceFromMessage(bad)).toBeNull();
+    }
+  });
+
+  describe('the card in a real document', () => {
+    let posted: unknown[];
+    beforeEach(() => {
+      posted = [];
+      vi.spyOn(window.parent, 'postMessage').mockImplementation(((d: unknown) => void posted.push(d)) as typeof window.postMessage);
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      document.body.innerHTML = '';
+    });
+    const mount = (inner: string) => {
+      document.body.innerHTML = `${inner}${endCardHtml('en', '').replace(/<style>.*?<\/style>/, '').replace(/<script>.*<\/script>/, '')}`;
+    };
+    class FakeIO {
+      static last: FakeIO | null = null;
+      constructor(public cb: (e: { intersectionRatio: number }[]) => void) {
+        FakeIO.last = this;
+      }
+      observe() {}
+      say(ratio: number) {
+        this.cb([{ intersectionRatio: ratio }]);
+      }
+    }
+
+    it('moves into the LAST section of the case (the closing page), so it follows the case in every layout', () => {
+      mount('<div class="scroller"><section class="sec"><p>one</p></section><section class="sec closing"><p>thanks</p></section></div>');
+      new Function(END_CARD_SCRIPT)();
+      const secs = document.querySelectorAll('.sec');
+      expect(secs[1]!.querySelector('#cc-end')).not.toBeNull();
+      expect(secs[0]!.querySelector('#cc-end')).toBeNull();
+      expect(document.querySelector('.scroller > #cc-end')).toBeNull();
+    });
+
+    it('stays where it is on a page with no sections', () => {
+      mount('<p>plain</p>');
+      new Function(END_CARD_SCRIPT)();
+      expect(document.body.lastElementChild!.id).toBe('cc-end');
+    });
+
+    it('tells the app when its main link is tapped, and only that one', () => {
+      mount('<div class="scroller"><section class="sec"></section></div>');
+      new Function(END_CARD_SCRIPT)();
+      (document.querySelector('.cc-how') as HTMLElement).click();
+      expect(posted).toEqual([]);
+      (document.querySelector('.cc-cta') as HTMLElement).click();
+      expect(posted).toEqual([{ t: 'cc-cta', place: 'end' }]);
+    });
+
+    it('tells the app when it comes into view and when it leaves (once per change)', () => {
+      vi.stubGlobal('IntersectionObserver', FakeIO);
+      mount('<div class="scroller"><section class="sec"></section></div>');
+      new Function(END_CARD_SCRIPT)();
+      FakeIO.last!.say(0.1);
+      expect(posted).toEqual([]); // under a fifth of it: not in view, and nothing changed
+      FakeIO.last!.say(0.6);
+      FakeIO.last!.say(1);
+      expect(posted).toEqual([{ t: 'cc-end', on: true }]);
+      FakeIO.last!.say(0);
+      expect(posted).toEqual([{ t: 'cc-end', on: true }, { t: 'cc-end', on: false }]);
+    });
+
+    it('in the one-section-at-a-time layout it only counts as in view while its section is the shown one', async () => {
+      vi.stubGlobal('IntersectionObserver', FakeIO);
+      mount('<div class="m-cinematic"><div class="scroller"><section class="sec"></section><section class="sec closing"></section></div></div>');
+      new Function(END_CARD_SCRIPT)();
+      FakeIO.last!.say(1); // geometrically in view, but its section is faded out
+      expect(posted).toEqual([]);
+      document.querySelectorAll('.sec')[1]!.classList.add('active');
+      await Promise.resolve();
+      expect(posted).toEqual([{ t: 'cc-end', on: true }]);
+      document.querySelectorAll('.sec')[1]!.classList.remove('active');
+      await Promise.resolve();
+      expect(posted).toEqual([{ t: 'cc-end', on: true }, { t: 'cc-end', on: false }]);
+    });
+
+    it('never throws on a page that has nothing it expects', () => {
+      document.body.innerHTML = '';
+      expect(() => new Function(END_CARD_SCRIPT)()).not.toThrow();
+    });
   });
 
   it('reads only its own picture notice out of a message', () => {

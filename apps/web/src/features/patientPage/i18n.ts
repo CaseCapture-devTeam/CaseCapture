@@ -116,9 +116,9 @@ const en = {
   status: {
     updated: 'Updated {{when}}',
     until: 'works until {{date}}',
-    opened_one: 'opened once',
-    opened_other: 'opened {{count}} times',
-    notOpened: 'not opened yet',
+    openedChip_one: 'Opened once',
+    openedChip_other: 'Opened {{count}} times',
+    notOpenedChip: 'Not opened yet',
     off: 'Switched off {{when}}',
   },
   changes: {
@@ -332,13 +332,13 @@ const ar = {
   status: {
     updated: 'آخر تحديث {{when}}',
     until: 'تعمل حتى {{date}}',
-    opened_zero: 'لم تُفتح بعد',
-    opened_one: 'فُتحت مرة واحدة',
-    opened_two: 'فُتحت مرتين',
-    opened_few: 'فُتحت {{count}} مرات',
-    opened_many: 'فُتحت {{count}} مرة',
-    opened_other: 'فُتحت {{count}} مرة',
-    notOpened: 'لم تُفتح بعد',
+    openedChip_zero: 'لم تُفتح بعد',
+    openedChip_one: 'فُتحت مرة واحدة',
+    openedChip_two: 'فُتحت مرتين',
+    openedChip_few: 'فُتحت {{count}} مرات',
+    openedChip_many: 'فُتحت {{count}} مرة',
+    openedChip_other: 'فُتحت {{count}} مرة',
+    notOpenedChip: 'لم تُفتح بعد',
     off: 'أُوقفت {{when}}',
   },
   changes: {

@@ -68,11 +68,12 @@ describe('the anonymous visit schemas', () => {
     expect(shareVisitBodySchema.safeParse({ visitor: 'short' }).success).toBe(false);
   });
 
-  it('the beacon body bounds seconds (0..86400), scroll (0..100, whole numbers) and cta (signup | login | absent)', () => {
+  it('the beacon body bounds seconds (0..86400), scroll (0..100, whole numbers) and cta (signup | login | signup_end | signup_nudge | absent)', () => {
     expect(shareBeaconBodySchema.safeParse({ visitor, seconds: 0, scroll: 0 }).success).toBe(true);
     expect(shareBeaconBodySchema.safeParse({ visitor, seconds: 86_400, scroll: 100, cta: 'signup' }).success).toBe(true);
     expect(shareBeaconBodySchema.safeParse({ visitor, seconds: 5, scroll: 40, cta: 'login' }).success).toBe(true);
-    for (const bad of [{ seconds: -1 }, { seconds: 86_401 }, { seconds: 1.5 }, { scroll: -1 }, { scroll: 101 }, { scroll: 10.5 }, { cta: 'buy' }, { cta: null }, { email: 'a@b.c' }]) {
+    for (const cta of ['signup_end', 'signup_nudge']) expect(shareBeaconBodySchema.safeParse({ visitor, seconds: 5, scroll: 40, cta }).success, cta).toBe(true);
+    for (const bad of [{ seconds: -1 }, { seconds: 86_401 }, { seconds: 1.5 }, { scroll: -1 }, { scroll: 101 }, { scroll: 10.5 }, { cta: 'buy' }, { cta: 'signup_x' }, { cta: 'SIGNUP_END' }, { cta: null }, { email: 'a@b.c' }]) {
       expect(shareBeaconBodySchema.safeParse({ visitor, seconds: 5, scroll: 5, ...bad }).success, JSON.stringify(bad)).toBe(false);
     }
     expect(shareBeaconBodySchema.safeParse({ seconds: 5, scroll: 5 }).success).toBe(false);

@@ -9,6 +9,7 @@ import { deckLabels } from '@/features/export/labels';
 import { formatAge } from '@/lib/text';
 import { addStepPhoto } from '@/features/cases/journey';
 import { buildShareHtml, SHARE_PHOTO_MAX, SHARE_PHOTO_QUALITY } from './build';
+import { doctorFromHtml } from './visit';
 
 // Many real pictures are shrunk and turned into text, and the page is built twice per test: slow on a busy machine.
 vi.setConfig({ testTimeout: 120000, hookTimeout: 120000 });
@@ -91,6 +92,30 @@ describe('buildShareHtml: the page for a link', () => {
     expect(html).not.toContain('src=file');
     const ar = caseWith(3, 'ar');
     expect((await buildShareHtml(ar.c, ar.sp, ar.photos, { hidePatient: true, scope: 'highlights', origin: ORIGIN })).html).toContain(`${ORIGIN}/register?src=share`);
+  });
+
+  it('names the doctor in one small tag for the share page (only when the page prints the doctor), as the page prints it', async () => {
+    const f = caseWith(2);
+    f.c.doctor = 'Sara Hassan';
+    const { html } = await buildShareHtml(f.c, f.sp, f.photos, { hidePatient: true, scope: 'highlights', origin: ORIGIN });
+    expect(html).toContain('<meta charset="utf-8"><meta name="cc-doctor" content="Dr. Sara Hassan">');
+    expect(doctorFromHtml(html)).toBe('Dr. Sara Hassan');
+    expect(html.match(/name="cc-doctor"/g)).toHaveLength(1);
+    // the doctor of the clinic's branding is the same
+    const g = caseWith(2);
+    g.c.doctor = '';
+    const viaBrand = await buildShareHtml(g.c, g.sp, g.photos, { hidePatient: true, scope: 'highlights', origin: ORIGIN, brand: { doctor: 'Dr. Omar Nabil' } });
+    expect(doctorFromHtml(viaBrand.html)).toBe('Dr. Omar Nabil');
+    // a page that names nobody has no tag
+    const none = caseWith(2);
+    none.c.doctor = '';
+    const plain = await buildShareHtml(none.c, none.sp, none.photos, { hidePatient: true, scope: 'highlights', origin: ORIGIN });
+    expect(plain.html).not.toContain('cc-doctor');
+    expect(doctorFromHtml(plain.html)).toBe('');
+    // an Arabic page keeps its own title
+    const ar = caseWith(2, 'ar');
+    ar.c.doctor = 'سارة حسن';
+    expect(doctorFromHtml((await buildShareHtml(ar.c, ar.sp, ar.photos, { hidePatient: true, scope: 'highlights', origin: ORIGIN })).html)).toBe('د. سارة حسن');
   });
 
   it('reports the size of the page in bytes (UTF-8, not characters)', async () => {

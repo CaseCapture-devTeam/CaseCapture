@@ -5,6 +5,7 @@ import { beforeAfterPhotos, buildContext, type Branding } from '@/features/expor
 import { buildInteractiveHtml } from '@/features/export/html';
 import { stepPairPhotoIds } from '@/features/export/journeyPhotoPlan';
 import { madeWith } from '@/features/export/madeWith';
+import { doctorMeta } from './visit';
 
 /** What the shared page is made of. `highlights`: the cover strip, before / after (and the before / after pairs of the steps), the plan and a short "What we did" list. `full`: the whole web page. */
 export type ShareScope = 'highlights' | 'full';
@@ -55,7 +56,10 @@ export async function buildShareHtml(c: CaseRecord, sp: Specialty, photos: Photo
     photoMax: SHARE_PHOTO_MAX,
     photoQuality: SHARE_PHOTO_QUALITY,
   });
-  const html = await buildInteractiveHtml(ctx, { hidePatient: opts.hidePatient, compact: true, highlights });
+  let html = await buildInteractiveHtml(ctx, { hidePatient: opts.hidePatient, compact: true, highlights });
+  // The doctor's name, when the page prints it anyway, goes into one small tag so the share page can greet the visitor with it. It never leaves the browser (see visit.ts).
+  const meta = doctorMeta(ctx.doctor);
+  if (meta) html = html.replace('<meta charset="utf-8">', (m) => m + meta);
 
   // Which pictures are on the page: all of them in the full page; only the cover strip, the hero, the before / after pair and the before / after pairs of the steps in the highlights.
   const faceCategories = new Set(ctx.cats.filter((x) => x.kind === 'face').map((x) => x.id));
