@@ -478,7 +478,7 @@ body.light .glow{opacity:.2}
 .madewith{display:block;width:fit-content;margin:12px auto 0;padding:10px 6px;color:var(--mut);font-size:12px;text-decoration:none;opacity:.85;position:relative;z-index:2}
 .madewith:hover,.madewith:focus-visible{text-decoration:underline;opacity:1}
 /* the QR code of the sign-up link: always a white card with dark squares (a code needs light behind it, also on the dark looks), under the clinic, in the closing block only */
-.ccqr{display:flex;align-items:center;gap:16px;width:fit-content;max-width:min(92vw,400px);margin:22px auto 0;padding:12px;padding-inline-end:18px;border-radius:16px;background:#fff;color:#0b1220;text-decoration:none;text-align:start;position:relative;z-index:2;box-shadow:0 6px 24px rgba(0,0,0,.28)}
+.ccqr{display:flex;align-items:center;gap:16px;width:fit-content;max-width:min(calc(100vw - 104px),400px);margin:22px auto 0;padding:12px;padding-inline-end:18px;border-radius:16px;background:#fff;color:#0b1220;text-decoration:none;text-align:start;position:relative;z-index:2;box-shadow:0 6px 24px rgba(0,0,0,.28)}
 .ccqr svg{flex:none;display:block;width:clamp(116px,32vw,150px);height:auto}
 .ccqr-t{display:flex;flex-direction:column;gap:6px;min-width:0}
 .ccqr-t b{font-size:clamp(15px,4.2vw,18px);line-height:1.3;font-weight:700}
