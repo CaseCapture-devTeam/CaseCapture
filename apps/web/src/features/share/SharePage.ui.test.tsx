@@ -173,24 +173,111 @@ describe('the page a share link opens', () => {
     expect(host!.querySelectorAll('.cta-glow')).toHaveLength(1);
     // frame, three lines and the tick are all in the picture
     expect(glyph.querySelectorAll('.hm-f, .hm-l1, .hm-l2, .hm-l3, .hm-t')).toHaveLength(5);
+    // the picture keeps moving on a phone that asked for less motion, gently (the class carries the slower pace)
+    expect(glyph.getAttribute('class')).toContain('cue-gentle');
   });
 
-  it('the stylesheet moves the picture only with its own keyframes (offset and opacity), only when motion is allowed, and the still is the finished picture', () => {
-    const css = readFileSync(join(__dirname, '../../styles/index.css'), 'utf8');
+  it('"How it works" wears the golden ring: an empty, hidden span on the edge of the button, which adds no words and changes nothing about the button', async () => {
+    await render();
+    const how = host!.querySelector('a[data-share-how]')!;
+    const rings = host!.querySelectorAll('.hm-ring');
+    expect(rings).toHaveLength(1); // only this button has one (the closing card inside the frame has its own)
+    const ring = how.querySelector('.hm-ring')!;
+    expect(ring).not.toBeNull();
+    expect(ring.tagName).toBe('SPAN');
+    expect(ring.getAttribute('aria-hidden')).toBe('true');
+    expect(ring.textContent).toBe('');
+    expect(ring.children).toHaveLength(0);
+    expect(ring.getAttribute('class')).toContain('cue-gentle');
+    // the button is the positioning box of the ring; its name, link and size are what they were
+    expect(how.className).toMatch(/(^|\s)relative(\s|$)/);
+    expect(how.textContent).toBe('How it works');
+    expect(how.getAttribute('href')).toBe('/how-it-works');
+    expect(how.getAttribute('target')).toBe('_blank');
+    expect(how.getAttribute('aria-label')).toBeNull();
+    expect(how.className).toMatch(/(^|\s)h-11(\s|$)/);
+    expect(how.hasAttribute('data-share-how')).toBe(true);
+    // the ring never glows: only the sign-up button has the glow, and only it, the picture and the ring carry the gentle class
+    expect(how.className).not.toContain('cta-glow');
+    expect(host!.querySelectorAll('.cta-glow')).toHaveLength(1);
+    expect(host!.querySelector('a[data-share-cta]')!.className).toContain('cue-gentle');
+    expect([...host!.querySelectorAll('.cue-gentle')].map((e) => ['cta-glow', 'hm-g', 'hm-ring'].find((c) => e.classList.contains(c))).sort()).toEqual(['cta-glow', 'hm-g', 'hm-ring']);
+    // the focus ring (a shadow outside the button) is still on the link
+    expect(how.className).toContain('focus-visible:ring-[3px]');
+  });
+
+  it('the stylesheet moves the picture with its own keyframes (offset and opacity), by default, and the still is the finished picture', () => {
+    const css = readFileSync(join(__dirname, '../../styles/index.css'), 'utf8').replace(/\r\n/g, '\n');
     for (const k of ['hm-o', 'hm-f', 'hm-1', 'hm-2', 'hm-3', 'hm-t']) expect(css).toContain(`@keyframes ${k} {`);
     const frames = css.slice(css.indexOf('@keyframes hm-o'), css.indexOf('.hm-g { flex'));
     expect(frames).not.toMatch(/transform|width|height|top|left|margin|box-shadow|filter/);
-    // the base style (no animation at all) is the finished picture: everything drawn
-    expect(css).toMatch(/\.hm-d \{ stroke-dasharray: 1; stroke-dashoffset: 0; \}/);
-    // the movement is added only for people who did not ask for less, and "reduce" switches off whatever is left (also against the global 1 ms rule)
-    expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.hm-g \{ animation: hm-o 3\.6s linear infinite; \}/);
-    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.hm-g, \.hm-d \{ animation: none !important; \}\s*\}/);
+    // the base style without any animation is the finished picture: everything drawn
+    expect(css).toMatch(/\.hm-d \{ stroke-dasharray: 1; stroke-dashoffset: 0; animation-duration: var\(--cue-d\);/);
+    // the movement is on by default (no media block gates it), with its duration in the variable the gentle rule reads
+    expect(css).toMatch(/\.hm-g \{ flex: none; display: block; --cue-d: 3\.6s; animation: hm-o var\(--cue-d\) linear infinite; \}/);
+    expect(css).not.toMatch(/prefers-reduced-motion: no-preference\) \{\s*\.hm-/);
     // Arabic: the frame and lines mirror, the tick only moves
     expect(css).toContain("[dir='rtl'] .hm-fl { transform: scaleX(-1); transform-origin: 12px 12px; }");
     expect(css).toContain("[dir='rtl'] .hm-tk { transform: translateX(-11.5px); }");
     // nothing else pauses or reshapes it on hover or focus
     expect(css).not.toMatch(/\.hm-[a-z0-9]+[^{]*:(hover|focus)/);
     expect(css).not.toContain('animation-play-state');
+  });
+
+  it('"move gently anyway": a documented class keeps the small cues turning under reduced motion, slower, and nothing in a reduced-motion block hides or stops them', () => {
+    const css = readFileSync(join(__dirname, '../../styles/index.css'), 'utf8').replace(/\r\n/g, '\n');
+    const at = css.indexOf('@media (prefers-reduced-motion: reduce) {\n  .cue-gentle,');
+    expect(at).toBeGreaterThan(0);
+    const rule = css.slice(at, css.indexOf('\n}\n', at) + 3);
+    expect(rule).toMatch(/animation-duration: calc\(var\(--cue-d, 2\.5s\) \* 1\.6\) !important/);
+    expect(rule).not.toMatch(/1ms/);
+    // the note above it says what may use it and what may not
+    const note = css.slice(css.lastIndexOf('/*', at), at);
+    expect(note).toMatch(/Move gently anyway/);
+    expect(note).toMatch(/NOT for anything that moves layout, slides, zooms/);
+    // every reduced-motion block of the sheet: none of them names the picture, the ring or the glow
+    const blocks: string[] = [];
+    for (let i = css.indexOf('@media (prefers-reduced-motion: reduce)'); i >= 0; i = css.indexOf('@media (prefers-reduced-motion: reduce)', i + 1)) blocks.push(css.slice(i, css.indexOf('\n}\n', i) + 3));
+    expect(blocks.length).toBeGreaterThan(3);
+    for (const blk of blocks) {
+      if (blk.includes('.cue-gentle')) continue; // the gentle rule itself
+      expect(blk, blk.slice(0, 120)).not.toMatch(/\.hm-|\.cta-glow|cue-gentle/);
+    }
+    // the global 1 ms rule is still there (the class beats it by specificity)
+    expect(css).toMatch(/\*::after \{\s*animation-duration: 1ms !important;/);
+  });
+
+  it('the golden ring is a masked 1.5 px edge with one big rotating layer: a transform only, no @property, no outside glow, a plain edge without masks', () => {
+    const css = readFileSync(join(__dirname, '../../styles/index.css'), 'utf8').replace(/\r\n/g, '\n');
+    const base = css.slice(css.indexOf('.hm-ring {'), css.indexOf('@supports ((-webkit-mask-composite'));
+    expect(base).toMatch(/position: absolute;/);
+    expect(base).toMatch(/inset: -1px;/);
+    expect(base).toMatch(/border-radius: inherit;/);
+    expect(base).toMatch(/pointer-events: none;/);
+    expect(base).toMatch(/border: 1px solid color-mix\(in srgb, var\(--reward\) 40%, transparent\);/); // what a browser without masks shows
+    const sup = css.slice(css.indexOf('@supports ((-webkit-mask-composite'), css.indexOf("[dir='rtl'] .hm-ring"));
+    expect(sup).toMatch(/\(-webkit-mask-composite: xor\) or \(mask-composite: exclude\)/);
+    expect(sup).toMatch(/border: 0;\s*padding: 1\.5px;\s*overflow: hidden;/);
+    expect(sup).toMatch(/-webkit-mask: linear-gradient\(#000 0 0\) content-box, linear-gradient\(#000 0 0\);\s*-webkit-mask-composite: xor;/);
+    expect(sup).toMatch(/mask-composite: exclude;/);
+    expect(sup).toMatch(/inset-inline-start: -20%;/);
+    expect(sup).not.toMatch(/(?<![a-z-])(left|right)\s*:/);
+    expect(sup).toMatch(/will-change: transform;/);
+    expect(sup).toMatch(/animation: hm-ring var\(--cue-d\) linear infinite;/);
+    expect(sup).toMatch(/conic-gradient\(transparent 0 65%, var\(--reward\) 91%, var\(--reward-spark\) 96%, transparent 100%\)/);
+    // nothing outside the box of the button: no shadow, no filter
+    expect(base + sup).not.toMatch(/box-shadow|filter|drop-shadow|blur/);
+    // the lap only rotates
+    const kf = css.slice(css.indexOf('@keyframes hm-ring'), css.indexOf('.hm-ring {'));
+    expect(kf.match(/transform:\s*rotate\([\d.]+deg\)/g)).toHaveLength(25);
+    expect(kf.replace(/[\d.]+%\s*\{\s*transform:\s*rotate\([\d.]+deg\);?\s*\}|@keyframes hm-ring|[{}\s]/g, '')).toBe('');
+    expect(css).not.toMatch(/^\s*@property\s/m);
+    // the light goes the other way round in Arabic, hover does not stop it
+    expect(css).toContain("[dir='rtl'] .hm-ring { transform: scaleX(-1); }");
+    expect(css).not.toMatch(/\.hm-ring[^{]*:(hover|focus)/);
+    // the gold comes from the reward tokens, and its pale heart is set in BOTH looks
+    expect(css).toMatch(/:root \{[\s\S]*?--reward-spark: #fde68a;/);
+    expect(css).toMatch(/\.dark \{[\s\S]*?--reward-spark: #fff3c4;/);
   });
 
   it('the tab never carries the patient, and goes back to what it was', async () => {
@@ -351,7 +438,7 @@ describe('the glow of the sign-up button', () => {
     expect(base).toMatch(/box-shadow:[^;]*0 0 16px 2px[^;]*;/s); // a real blur, not a zero-blur ring
     const layer = block('.cta-glow::before {');
     expect(layer).toMatch(/0 0 28px 6px/);
-    expect(layer).toMatch(/animation: cta-glow 2\.6s ease-in-out infinite alternate/);
+    expect(layer).toMatch(/animation: cta-glow var\(--cue-d\) ease-in-out infinite alternate/);
     const keyframes = block('@keyframes cta-glow');
     expect(keyframes).toContain('opacity: 0.55');
     expect(keyframes).toContain('opacity: 1');
@@ -362,13 +449,11 @@ describe('the glow of the sign-up button', () => {
     expect(css).not.toMatch(/\.cta-glow[^{]*\{[^}]*gradient/);
   });
 
-  it('stays, still, under reduced motion', () => {
-    const at = css.indexOf('@media (prefers-reduced-motion: reduce) {\n  .cta-glow::before');
-    expect(at).toBeGreaterThan(-1);
-    const rule = css.slice(at, css.indexOf('\n}\n', at) + 3);
-    expect(rule).toMatch(/animation: none/);
-    expect(rule).toMatch(/opacity: 0\.8/);
-    expect(rule).not.toMatch(/display: none|box-shadow: none/);
+  it('keeps breathing, slowly, under reduced motion: no rule stops it, and its duration is the variable the gentle rule slows down', () => {
+    expect(css).not.toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.cta-glow/);
+    expect(css).toMatch(/\.cta-glow \{\s*--cue-d: 2\.6s;/);
+    expect(block('.cta-glow::before {')).not.toMatch(/animation: none/);
+    expect(block('.cta-glow::before {')).toMatch(/animation: cta-glow var\(--cue-d\) ease-in-out infinite alternate/);
   });
 
   it('the button wears it on the always-dark bar, so the accent is the light cyan there', async () => {

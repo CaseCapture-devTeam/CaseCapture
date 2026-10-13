@@ -26,6 +26,7 @@ import {
   readVisitorId,
   scrollFromMessage,
 } from './visit';
+import { HOW_RING_STYLE } from './howGlyph';
 
 beforeEach(() => localStorage.clear());
 afterEach(() => vi.restoreAllMocks());
@@ -190,7 +191,7 @@ describe('what the share page adds to the case frame', () => {
     expect(card.querySelector('[onclick]')).toBeNull();
   });
 
-  it('"How it works" on the card carries the moving picture: hidden from readers, the finished still for reduced motion, mirrored in Arabic', () => {
+  it('"How it works" on the card carries the moving picture and the golden ring: hidden from readers, moving on every phone (slower for less motion), mirrored in Arabic', () => {
     for (const lang of ['en', 'ar'] as const) {
       const html = endCardHtml(lang, '');
       const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -208,13 +209,28 @@ describe('what the share page adds to the case frame', () => {
       // the style: keyframes, the movement only for no-preference, and the reduced-motion rule
       expect(html).toContain('@keyframes hm-f{');
       expect(html).toContain('@keyframes hm-t{');
-      expect(html).toContain('@media (prefers-reduced-motion:no-preference){');
-      expect(html).toContain('@media (prefers-reduced-motion:reduce){.hm-g,.hm-d{animation:none!important}}');
+      expect(html).toContain('@keyframes hm-ring{');
+      // moving by default (the old gate for people who asked for less motion is gone) ...
+      expect(html).not.toContain('@media (prefers-reduced-motion:no-preference)');
+      expect(html).toContain('.hm-g{flex:none;display:block;--cue-d:3.6s;animation:hm-o var(--cue-d) linear infinite}');
+      // ... and under less motion the gentle class keeps it going, 1.6 times slower; nothing switches it off
+      expect(html).toContain('@media (prefers-reduced-motion:reduce){.cue-gentle,.cue-gentle *,.cue-gentle::before,.cue-gentle::after{animation-duration:calc(var(--cue-d,2.5s)*1.6)!important}}');
+      expect(html).not.toMatch(/animation:\s*none/);
+      // the ring: an empty decorative span on the edge of the button, before the picture, with no words
+      const ring = how.querySelector('span.hm-ring')!;
+      expect(ring).not.toBeNull();
+      expect(ring.getAttribute('aria-hidden')).toBe('true');
+      expect(ring.textContent).toBe('');
+      expect(ring.getAttribute('class')).toBe('hm-ring cue-gentle');
+      expect(how.firstElementChild).toBe(ring);
+      expect(doc.querySelectorAll('.hm-ring')).toHaveLength(1); // the main link has none
+      expect(doc.querySelector('a.cc-cta .hm-ring')).toBeNull();
+      expect(glyph.getAttribute('class')).toBe('hm-g cue-gentle');
     }
     expect(END_CARD_STYLE).toContain('[dir=rtl] .hm-fl{transform:scaleX(-1)');
-    expect(END_CARD_STYLE).toContain('.hm-d{stroke-dasharray:1;stroke-dashoffset:0}');
+    expect(END_CARD_STYLE).toContain('.hm-d{stroke-dasharray:1;stroke-dashoffset:0;animation-duration:var(--cue-d);');
     // the injected style stays small
-    expect(END_CARD_STYLE.length).toBeLessThan(3200);
+    expect(END_CARD_STYLE.length).toBeLessThan(5600);
   });
 
   it('signs the card with the doctor when the page names one, and says so without when it does not', () => {
@@ -236,11 +252,16 @@ describe('what the share page adds to the case frame', () => {
     expect(END_CARD_STYLE).toContain('min-height:44px');
     expect(END_CARD_STYLE).toContain(':focus-visible{outline');
     expect(END_CARD_STYLE).toContain('@media print{.cc-end{display:none!important}}');
-    expect(END_CARD_STYLE).not.toMatch(/gradient|transition/);
-    // the only movement is the small picture in "How it works", and only for people who did not ask for less (the base style is the finished picture)
-    const rest = END_CARD_STYLE.replace(/@media \(prefers-reduced-motion:no-preference\)\{.*?\}\}/, '');
-    expect(rest).not.toContain('animation:hm-');
-    expect(rest).not.toMatch(/animation-name|animation-duration/);
+    expect(END_CARD_STYLE).not.toMatch(/transition/);
+    expect(END_CARD_STYLE.replace(HOW_RING_STYLE, '')).not.toMatch(/gradient/); // the only gradients are the ring's
+    // the only movement is the small picture in "How it works" and the golden ring round that button (moving for everybody, 1.6 times slower under less motion)
+    const rest = END_CARD_STYLE.replace(/@keyframes[^{]+\{(?:[^{}]*\{[^{}]*\})+\}/g, '');
+    expect(rest.match(/animation:[^;}]*/g)!.sort()).toEqual(['animation:hm-o var(--cue-d) linear infinite', 'animation:hm-ring var(--cue-d) linear infinite']);
+    expect(rest.match(/animation-name:[^;}]*/g)).toEqual(['animation-name:hm-f', 'animation-name:hm-1', 'animation-name:hm-2', 'animation-name:hm-3', 'animation-name:hm-t']);
+    expect(rest.match(/animation-duration:[^;}]*/g)).toEqual(['animation-duration:var(--cue-d)', 'animation-duration:calc(var(--cue-d,2.5s)*1.6)!important']);
+    // the ring needs the button to be its positioning box, and it only moves a transform
+    expect(END_CARD_STYLE).toContain('.cc-end a.cc-how{gap:8px;position:relative}');
+    expect(END_CARD_STYLE).not.toMatch(/@property|box-shadow/);
     // logical properties only: nothing pinned to the left or the right
     expect(END_CARD_STYLE).not.toMatch(/(?<![a-z-])(left|right)\s*:|margin-(left|right)|padding-(left|right)|text-align:\s*(left|right)/);
   });
