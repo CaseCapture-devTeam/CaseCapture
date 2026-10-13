@@ -40,7 +40,7 @@ describe('the slide order', () => {
     const defaults = defaultSlides(ctx).map((d) => d.id);
     expect(defaults).toEqual([
       'cover', 'notes', 'photos:extraoral', 'photos:intraoral', 'photos:opg', 'photos:ceph', 'photos:tracing',
-      'widget:teeth', 'widget:orthoAnalysis', 'widget:ceph', 'widget:caseComplexity',
+      'widget:teeth', 'widget:ceph', 'widget:orthoAnalysis', 'widget:caseComplexity',
       'problem', 'plan', 'widget:teethPlan', 'justify', 'steps', 'record:during', 'record:final',
     ]);
     expect(ids(ctx)).toEqual(defaults);
@@ -60,10 +60,10 @@ describe('the slide order', () => {
     });
     const out = ids(ctx);
     expect(out.indexOf('steps')).toBeLessThan(out.indexOf('widget:teeth')); // the saved order is kept
-    expect(out.slice(out.indexOf('widget:teeth'), out.indexOf('widget:teeth') + 4)).toEqual(['widget:teeth', 'widget:orthoAnalysis', 'widget:ceph', 'widget:caseComplexity']);
+    expect(out.slice(out.indexOf('widget:teeth'), out.indexOf('widget:teeth') + 4)).toEqual(['widget:teeth', 'widget:ceph', 'widget:orthoAnalysis', 'widget:caseComplexity']);
     expect(out.indexOf('widget:teethPlan')).toBe(out.indexOf('plan') + 1);
     // the clinical slides still follow the clinical slide the saved order holds, not the plan chart
-    expect(out.indexOf('widget:caseComplexity')).toBe(out.indexOf('widget:ceph') + 1);
+    expect(out.indexOf('widget:caseComplexity')).toBe(out.indexOf('widget:orthoAnalysis') + 1);
   });
 
   it('replays a saved order that holds the plan chart as saved (the dentist may put it anywhere)', () => {

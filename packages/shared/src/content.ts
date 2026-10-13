@@ -321,6 +321,12 @@ const metaShape = {
     .array(z.string('invalid_type').regex(WIDGET_ID_RE, 'invalid_format'), 'invalid_type')
     .max(CONTENT_LIMITS.seenWidgets.max, 'too_many')
     .optional(),
+  /**
+   * How far the order of the tools in this document has been brought up to the app's default order (see `TOOL_ORDER_REVISIONS`). Optional
+   * and additive: a document without it is read as rev 0, so a change of the default order reaches it once. The console editor stamps it
+   * when it loads a document, so any order the owner chooses after that stays his own.
+   */
+  orderRev: z.number('invalid_type').int('invalid_type').min(0, 'invalid_value').max(1000, 'invalid_value').optional(),
 };
 
 // ---------------------------------------------------------------- cross-checks (duplicates, references, known ids)
@@ -454,6 +460,7 @@ export const contentDraftInputSchema = z
     publishedAt: metaShape.publishedAt.optional(),
     note: metaShape.note.optional(),
     seenWidgets: metaShape.seenWidgets,
+    orderRev: metaShape.orderRev,
   })
   .superRefine(refineBody);
 
@@ -590,6 +597,7 @@ export function parseContentDraft(input: unknown, fallbackVersion = 0): ParseCon
     exportAccess: d.exportAccess,
     exportDefaults: d.exportDefaults,
     ...(d.seenWidgets ? { seenWidgets: d.seenWidgets } : {}),
+    ...(d.orderRev !== undefined ? { orderRev: d.orderRev } : {}),
     ...(d.toothOptions ? { toothOptions: d.toothOptions } : {}),
   };
   return { ok: true, doc, issues: [] };
@@ -732,6 +740,55 @@ export function withNewDefaultTools<T extends Pick<ContentDoc, 'specialties' | '
   const items = { ...doc.specialties.items };
   for (const id of ids) items[id] = { ...items[id]!, widgets: [...items[id]!.widgets, ...added[id]!] };
   return { doc: stampSeenWidgets({ ...doc, specialties: { ...doc.specialties, items } }), added, specialtiesAdded: whole.added };
+}
+
+/**
+ * Changes of the app's DEFAULT order of tools in a built-in specialty. Each reaches a published document once: when the document's
+ * `orderRev` is below `rev` and its tools still stand in the old order ( `before` immediately followed by `tool` ), the two swap places so that
+ * `tool` comes first. A document that already has the order the owner wants (or one that was stamped since) is left alone.
+ * Append a new line for a new change; never edit a line that has shipped.
+ */
+export const TOOL_ORDER_REVISIONS: readonly { rev: number; specialty: string; tool: string; before: string }[] = [
+  // Orthodontics: the cephalogram comes first, so the orthodontic analysis can fill its skeletal rows from it.
+  { rev: 1, specialty: 'ortho', tool: 'ceph', before: 'orthoAnalysis' },
+];
+
+/** The newest revision of the table: what a document is stamped with once it is up to date. */
+export const CURRENT_ORDER_REV: number = Math.max(0, ...TOOL_ORDER_REVISIONS.map((r) => r.rev));
+
+/**
+ * Apply `TOOL_ORDER_REVISIONS` to a document and stamp it with `orderRev`. A swap happens only for the BUILT-IN specialty named in the table,
+ * only when `orderRev` is below the revision, and only when the two tools stand next to each other in the old order. When the document is
+ * already up to date the SAME object is returned. Pure; the input is never changed.
+ */
+export function withToolOrder<T extends Pick<ContentDoc, 'specialties'> & { orderRev?: number | undefined }>(doc: T): T {
+  const have = doc.orderRev ?? 0;
+  if (have >= CURRENT_ORDER_REV) return doc;
+  let items = doc.specialties.items;
+  for (const step of TOOL_ORDER_REVISIONS) {
+    if (step.rev <= have) continue;
+    const item = Object.hasOwn(items, step.specialty) ? items[step.specialty] : undefined;
+    if (!item?.builtIn || item.id !== step.specialty) continue;
+    const at = item.widgets.indexOf(step.before);
+    if (at < 0 || item.widgets[at + 1] !== step.tool) continue;
+    const widgets = [...item.widgets];
+    widgets[at] = step.tool;
+    widgets[at + 1] = step.before;
+    items = { ...items, [step.specialty]: { ...item, widgets } };
+  }
+  return { ...doc, specialties: items === doc.specialties.items ? doc.specialties : { ...doc.specialties, items }, orderRev: CURRENT_ORDER_REV };
+}
+
+/** The top-level keys of a content document. */
+const DOC_KEYS: ReadonlySet<string> = new Set([...Object.keys(bodyShape), ...Object.keys(metaShape)]);
+
+/**
+ * A document as the dentist's app reads it: any top-level key this version of the app does not know is left out first, so a newer
+ * document (one carrying a key added after this app was built) is still read instead of being turned away by the strict check.
+ */
+export function readablePublished(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+  return Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter(([k]) => DOC_KEYS.has(k)));
 }
 
 /** A valid, mostly empty specialty for the editor's "New specialty" button. */

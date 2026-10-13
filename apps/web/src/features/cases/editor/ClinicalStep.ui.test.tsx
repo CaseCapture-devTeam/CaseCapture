@@ -46,7 +46,7 @@ describe('Clinical step', () => {
   it('shows one card per widget of the specialty that has an editor', () => {
     startCase('ortho');
     mount(<ClinicalStep />);
-    expect($$('h3').map((h) => h.textContent)).toEqual(['Tooth chart', 'Orthodontic analysis', 'Cephalometric analysis', 'Case complexity (based on the ABO Discrepancy Index)']);
+    expect($$('h3').map((h) => h.textContent)).toEqual(['Tooth chart', 'Cephalometric analysis', 'Orthodontic analysis', 'Case complexity (based on the ABO Discrepancy Index)']);
     unmount();
     startCase('endo'); // the tooth chart, the root canal record and the medical screen
     mount(<ClinicalStep />);
@@ -134,7 +134,7 @@ describe('Clinical step', () => {
     await i18n.changeLanguage('ar');
     startCase('ortho');
     mount(<ClinicalStep />);
-    expect($$('h3').map((h) => h.textContent)).toEqual(['مخطط الأسنان', 'تحليل التقويم', 'التحليل السيفالومتري', 'تعقيد الحالة (مبني على مؤشر ABO للتباين)']);
+    expect($$('h3').map((h) => h.textContent)).toEqual(['مخطط الأسنان', 'التحليل السيفالومتري', 'تحليل التقويم', 'تعقيد الحالة (مبني على مؤشر ABO للتباين)']);
     await i18n.changeLanguage('en');
   });
 });
@@ -145,7 +145,7 @@ describe('Clinical step and the planning tooth chart', () => {
     c.widgets = { teethPlan: { formatVersion: 1, teeth: { '18': { plan: ['extraction'] } } } };
     useEditor.setState({ c: { ...c } });
     mount(<ClinicalStep />);
-    expect($$('h3').map((h) => h.textContent)).toEqual(['Tooth chart', 'Orthodontic analysis', 'Cephalometric analysis', 'Case complexity (based on the ABO Discrepancy Index)']);
+    expect($$('h3').map((h) => h.textContent)).toEqual(['Tooth chart', 'Cephalometric analysis', 'Orthodontic analysis', 'Case complexity (based on the ABO Discrepancy Index)']);
     expect(document.body.textContent).not.toContain('Treatment plan chart');
   });
 

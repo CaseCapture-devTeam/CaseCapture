@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { defaultContentDoc, KNOWN_WIDGET_IDS, ORIGINAL_WIDGET_IDS, seenWholeCatalogue, type ContentDoc, type ContentDraftResponse } from '@casecapture/shared';
+import { CURRENT_ORDER_REV, defaultContentDoc, KNOWN_WIDGET_IDS, ORIGINAL_WIDGET_IDS, seenWholeCatalogue, type ContentDoc, type ContentDraftResponse } from '@casecapture/shared';
 import { listedNewTools } from './NewToolsNotice';
 import { AUTOSAVE_MS, createEditorStore, deriveSaveState, isUnsaved, selectSaveState, type EditorDeps } from './editorStore';
 
@@ -119,6 +119,46 @@ describe('editor store: new tools since the last publish', () => {
     await store.getState().load(true);
     expect(store.getState().newTools).toEqual({});
     expect(store.getState().doc!.specialties.items[id]!.widgets).not.toContain(tools[0]);
+  });
+});
+
+describe('editor store: the default order of tools', () => {
+  const oldOrder = ['teeth', 'orthoAnalysis', 'ceph', 'caseComplexity', 'teethPlan'];
+
+  it('swaps the cephalogram and the analysis of a document still in the old order, stamps it, and saves it as the draft', async () => {
+    const { api, store } = setup();
+    const doc = defaultContentDoc();
+    doc.specialties.items.ortho!.widgets = [...oldOrder];
+    api.draft.mockResolvedValue(response({ ...doc, seenWidgets: [...KNOWN_WIDGET_IDS] }));
+    await store.getState().load();
+    const s = store.getState();
+    expect(s.doc!.specialties.items.ortho!.widgets).toEqual(['teeth', 'ceph', 'orthoAnalysis', 'caseComplexity', 'teethPlan']);
+    expect(s.doc!.orderRev).toBe(CURRENT_ORDER_REV);
+    expect(isUnsaved(s)).toBe(true);
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_MS + 50);
+    expect(api.saveDraft.mock.calls[0]![0].orderRev).toBe(CURRENT_ORDER_REV);
+  });
+
+  it('a document already stamped keeps the owner’s order, and nothing is saved', async () => {
+    const { api, store } = setup();
+    const doc = { ...defaultContentDoc(), orderRev: CURRENT_ORDER_REV };
+    doc.specialties.items.ortho!.widgets = [...oldOrder];
+    api.draft.mockResolvedValue(response(doc));
+    await store.getState().load();
+    expect(store.getState().doc!.specialties.items.ortho!.widgets).toEqual(oldOrder);
+    expect(isUnsaved(store.getState())).toBe(false);
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_MS * 2);
+    expect(api.saveDraft).not.toHaveBeenCalled();
+  });
+
+  it('stamps an unstamped document in the working copy without calling it an edit; the stamp goes with the next real edit', async () => {
+    const { api, store } = setup();
+    await store.getState().load();
+    expect(store.getState().doc!.orderRev).toBe(CURRENT_ORDER_REV);
+    expect(isUnsaved(store.getState())).toBe(false);
+    store.getState().editSpecialty('ortho', (sp) => ({ ...sp, widgets: ['teeth', 'orthoAnalysis', 'ceph'] })); // the owner's own order
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_MS + 50);
+    expect(api.saveDraft.mock.calls.at(-1)![0].orderRev).toBe(CURRENT_ORDER_REV);
   });
 });
 

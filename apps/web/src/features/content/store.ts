@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { parseContent, type ContentDoc, type ContentResponse } from '@casecapture/shared';
+import { parseContent, readablePublished, type ContentDoc, type ContentResponse } from '@casecapture/shared';
 import { api } from '@/features/auth/api';
 import { metaStore, type MetaStore } from '@/storage/metaDb';
 
@@ -57,7 +57,7 @@ export function createContentStore(deps: ContentDeps = defaultDeps) {
       try {
         const raw = await deps.meta.kvGet<unknown>(CACHE_KEY);
         if (raw !== undefined) {
-          const r = parseContent(raw);
+          const r = parseContent(readablePublished(raw));
           // A remembered copy that no longer passes the rules (an older app version) is not used.
           if (r.ok && (get().doc?.version ?? -1) < r.doc.version) set({ doc: r.doc });
         }
@@ -68,7 +68,7 @@ export function createContentStore(deps: ContentDeps = defaultDeps) {
     },
 
     async accept(candidate) {
-      const r = parseContent(candidate);
+      const r = parseContent(readablePublished(candidate));
       if (!r.ok) return false;
       const held = get().doc;
       // Never go backwards on a late or repeated answer. A rollback is a NEW, higher version, so this is safe.

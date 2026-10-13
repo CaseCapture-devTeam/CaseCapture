@@ -37,8 +37,8 @@ describe('widget slides', () => {
     const widgets = plan.filter((e) => e.kind === 'widget');
     expect(widgets.map((e) => [e.id, e.title])).toEqual([
       ['widget:teeth', 'Tooth chart'],
-      ['widget:orthoAnalysis', 'Orthodontic analysis'],
       ['widget:ceph', 'Cephalometric analysis'],
+      ['widget:orthoAnalysis', 'Orthodontic analysis'],
       ['widget:caseComplexity', 'Case complexity (based on the ABO Discrepancy Index)'],
     ]);
     // after the last photos slide and directly before the problem list (the editor's order: clinical records, findings, problem list; the findings are on the cover)
@@ -46,7 +46,7 @@ describe('widget slides', () => {
     const lastPhotos = Math.max(...ids.map((id, i) => (id.startsWith('photos:') ? i : -1)));
     expect(ids.indexOf('widget:teeth')).toBe(lastPhotos + 1);
     expect(ids.indexOf('widget:caseComplexity')).toBe(ids.indexOf('problem') - 1);
-    expect(ids.slice(lastPhotos + 1, ids.indexOf('problem'))).toEqual(['widget:teeth', 'widget:orthoAnalysis', 'widget:ceph', 'widget:caseComplexity']);
+    expect(ids.slice(lastPhotos + 1, ids.indexOf('problem'))).toEqual(['widget:teeth', 'widget:ceph', 'widget:orthoAnalysis', 'widget:caseComplexity']);
     expect(ids.indexOf('widget:ceph')).toBeLessThan(ids.indexOf('steps'));
   });
 

@@ -217,7 +217,7 @@ export const DEFAULT_SPECIALTY_ITEMS: Record<string, SpecialtyContent> = {
       { label: 'Panoramic (OPG)', cat: 'opg', icon: 'xray-pano' },
       { label: 'Lateral ceph', cat: 'ceph', icon: 'xray-ceph' },
     ],
-    widgets: ['teeth', 'orthoAnalysis', 'ceph', 'caseComplexity', 'teethPlan'],
+    widgets: ['teeth', 'ceph', 'orthoAnalysis', 'caseComplexity', 'teethPlan'],
   },
   aligner: {
     id: 'aligner',

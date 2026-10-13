@@ -1,7 +1,7 @@
-import { CONTENT_LIMITS } from '@casecapture/shared';
+import { CONTENT_LIMITS, TOOL_ORDER_REVISIONS } from '@casecapture/shared';
 import type { Column, PhotoCategory, PlanRowSpec, ShotSpec } from '@/features/specialties/catalog';
 import { eqi } from '@/lib/text';
-import type { ClinicalConfig } from '@/features/specialties/widgets/clinicalConfig';
+import { effectiveWidgets, type ClinicalConfig } from '@/features/specialties/widgets/clinicalConfig';
 import { slotOf } from './identity';
 import type { NextSlots, SectionKey, Sections } from './types';
 
@@ -273,3 +273,39 @@ export function addNewTools(clinical: ClinicalConfig, stdWidgets: readonly strin
 
 /** [Keep mine]: the new standard list is now the one the dentist's section is based on. */
 export const rebaseClinical = (clinical: ClinicalConfig, stdWidgets: readonly string[]): ClinicalConfig => ({ ...clinical, baseTools: [...stdWidgets] });
+
+/* ------------------------------ a changed default order of tools ------------------------------ */
+
+const swapped = <T,>(list: readonly T[], a: number, b: number): T[] => {
+  const out = [...list];
+  out[a] = list[b]!;
+  out[b] = list[a]!;
+  return out;
+};
+
+/**
+ * Bring a dentist's clinical section up to a changed DEFAULT order of two tools (see `TOOL_ORDER_REVISIONS`: the cephalogram now comes before the
+ * orthodontic analysis). The section remembers the standard order it was started from (`baseTools`). When that still has the old pair order:
+ *  - and the dentist's switched-on standard tools still stand in exactly that standard order (they never reordered), the two tools swap
+ *    places in the dentist's list too, so a template that simply followed the standard now follows the new one;
+ *  - otherwise the dentist's own order is left alone and only the remembered standard order moves on.
+ * Either way the remembered order is the new one afterwards, so this happens once. Nothing else is touched. The same section is returned
+ * when there is nothing to do. Pure; applied where a template becomes a specialty, and stored by the template's next save.
+ */
+export function upgradeClinicalOrder(clinical: ClinicalConfig, specialtyId: string): ClinicalConfig {
+  let next = clinical;
+  for (const step of TOOL_ORDER_REVISIONS) {
+    if (step.specialty !== specialtyId) continue;
+    const base = next.baseTools;
+    const at = base.indexOf(step.before);
+    if (at < 0 || base[at + 1] !== step.tool) continue; // the remembered standard already has the new order (or never had the pair)
+    const on = effectiveWidgets(next);
+    const standardOn = base.filter((id) => on.includes(id));
+    const mine = on.filter((id) => base.includes(id));
+    const untouched = standardOn.length === mine.length && standardOn.every((id, i) => id === mine[i]);
+    const a = next.tools.findIndex((t) => t.id === step.before);
+    const b = next.tools.findIndex((t) => t.id === step.tool);
+    next = { ...next, baseTools: swapped(base, at, at + 1), ...(untouched && a >= 0 && b >= 0 ? { tools: swapped(next.tools, a, b) } : {}) };
+  }
+  return next;
+}

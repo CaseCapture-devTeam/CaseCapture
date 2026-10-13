@@ -112,7 +112,7 @@ async function expand(id: string, ready: string) {
 describe('the list of tools', () => {
   it('shows the specialty tools in order, each with its description, and every other tool to add', async () => {
     await open();
-    expect(toolIds()).toEqual(['teeth', 'orthoAnalysis', 'ceph', 'caseComplexity', 'teethPlan']);
+    expect(toolIds()).toEqual(['teeth', 'ceph', 'orthoAnalysis', 'caseComplexity', 'teethPlan']);
     expect(text()).toContain('Tools in your Clinical step');
     expect(text()).toContain('In use: 5');
     expect(tool('ceph').textContent).toContain('Cephalometric tracing');
@@ -143,7 +143,7 @@ describe('the list of tools', () => {
     await vi.waitFor(async () => expect((await db.templates.get('ortho'))!.widgets).toEqual(['teeth', 'orthoAnalysis', 'caseComplexity', 'shade', 'teethPlan']));
 
     await click(button(/^Reset tools to standard$/));
-    expect(toolIds()).toEqual(['teeth', 'orthoAnalysis', 'ceph', 'caseComplexity', 'teethPlan']);
+    expect(toolIds()).toEqual(['teeth', 'ceph', 'orthoAnalysis', 'caseComplexity', 'teethPlan']);
     expect(button(/^Reset tools to standard$/)).toBeUndefined();
     await vi.waitFor(async () => expect((await db.templates.get('ortho'))!.clinical).toBeUndefined()); // back to following the standard
   });
@@ -166,7 +166,7 @@ describe('the list of tools', () => {
     await click([...document.querySelectorAll('[role="dialog"] button')].find((b) => /^Reset everything$/.test(b.textContent ?? '')));
     await settle();
     expect(draft().clinical).toBeUndefined();
-    expect(toolIds()).toEqual(['teeth', 'orthoAnalysis', 'ceph', 'caseComplexity', 'teethPlan']);
+    expect(toolIds()).toEqual(['teeth', 'ceph', 'orthoAnalysis', 'caseComplexity', 'teethPlan']);
   });
 });
 
@@ -604,14 +604,14 @@ describe('the standard tool list was updated by the owner', () => {
     await click([...dialog.querySelectorAll('button')].find((b) => /^Close$/.test(b.textContent ?? '')));
     await click(button(/Add the new items to mine/));
     await vi.waitFor(() => expect(text()).not.toContain('The standard version was updated'));
-    await vi.waitFor(() => expect(toolIds()).toEqual(['teeth', 'orthoAnalysis', 'ceph', 'teethPlan', 'tmdExam']));
+    await vi.waitFor(() => expect(toolIds()).toEqual(['teeth', 'ceph', 'orthoAnalysis', 'teethPlan', 'tmdExam']));
   });
 
   it('"Keep mine" keeps the list; the new tool stays available under the other tools', async () => {
     await withUpdate();
     await click(button(/^Keep mine$/));
     await vi.waitFor(() => expect(text()).not.toContain('The standard version was updated'));
-    expect(toolIds()).toEqual(['teeth', 'orthoAnalysis', 'ceph', 'teethPlan']);
+    expect(toolIds()).toEqual(['teeth', 'ceph', 'orthoAnalysis', 'teethPlan']);
     expect(host!.querySelector('[data-other-tool="tmdExam"]')).toBeTruthy();
   });
 });
