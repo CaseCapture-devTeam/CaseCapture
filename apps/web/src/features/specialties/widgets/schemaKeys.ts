@@ -5,7 +5,7 @@
  *      (`additiveViolations`), because every stored case refers to them.
  * Besides keys and options the shape records what else a saved case depends on: the entry range of a number (a later version may
  * widen it, never narrow it), a field that was hidden (only for a proposal that took its place), the older key a proposal reads, the
- * analysis sets and the sets that are on by default.
+ * analysis sets and the sets that are on by default (these may only grow, by a set that is new).
  * Pure: no React, no storage.
  */
 import type { Field, WidgetSchema } from './schema';
@@ -91,8 +91,15 @@ export function additiveViolations(before: SchemaShape, after: SchemaShape): str
     if (!now) out.push(`set "${id}": removed or renamed`);
     else for (const f of fields) if (!now.includes(f)) out.push(`set "${id}": measurement "${f}" removed from the set`);
   }
-  if (before.defaultSets && JSON.stringify(before.defaultSets) !== JSON.stringify(after.defaultSets ?? [])) {
-    out.push(`default sets changed from [${before.defaultSets.join(', ')}] to [${(after.defaultSets ?? []).join(', ')}] (old cases would show other analyses)`);
+  // The sets that are on by default may only GROW, and only by a set that is new (it has no history in saved cases): a default set going off, or
+  // an analysis that already existed being switched on by default, would make old cases show other analyses.
+  if (before.defaultSets) {
+    const now = after.defaultSets ?? [];
+    const lost = before.defaultSets.filter((id) => !now.includes(id));
+    const switchedOn = now.filter((id) => !before.defaultSets!.includes(id) && id in (before.sets ?? {}));
+    if (lost.length || switchedOn.length) {
+      out.push(`default sets changed from [${before.defaultSets.join(', ')}] to [${now.join(', ')}] (old cases would show other analyses)`);
+    }
   }
   return out;
 }

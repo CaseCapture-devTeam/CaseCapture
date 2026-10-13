@@ -80,7 +80,7 @@ export function describeField(widget: NormWidget, f: Field, prefix = ''): NormRo
     }
     case 'select':
     case 'proposal':
-      if (f.kind === 'select' && f.derive) notes.unshift(`Filled in by itself from the ${f.derive.from.label.en} tool until the dentist picks a value of his own (his pick is kept even when the other tool's numbers change). The limits are that tool's own norms.`);
+      if (f.kind === 'select' && f.derive) notes.unshift(`Filled in by itself from the ${f.derive.from.label.en} tool until the dentist picks a value of their own (the pick is kept even when the other tool's numbers change). The limits are that tool's own norms.`);
       return [{ ...base, unit: '', normal: '', rules: f.options.map((o) => ({ when: o.value, text: o.label.en, status: o.tone ?? '', chips: (o.suggest ?? []).map(chipText) })), notes }];
     case 'score':
       return [

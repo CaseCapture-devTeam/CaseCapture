@@ -141,7 +141,7 @@ describe('cephalometric form: analysis sets', () => {
 describe('orthodontic form: the space analyses are sets', () => {
   it('the bite and alignment entries are on; the two space analyses are off until switched on', () => {
     mount(<Harness def={ORTHO_SCHEMA} />);
-    expect($$('[data-set-chooser] button[data-set]').map((b) => b.getAttribute('data-set'))).toEqual(['core', 'mixed', 'little']);
+    expect($$('[data-set-chooser] button[data-set]').map((b) => b.getAttribute('data-set'))).toEqual(['fromCeph', 'core', 'mixed', 'little']);
     expect(chip('core').getAttribute('aria-pressed')).toBe('true');
     expect(hasField(/^Upper arch: crowding/)).toBe(true);
     expect(hasField(/^Width of tooth 42/)).toBe(false);

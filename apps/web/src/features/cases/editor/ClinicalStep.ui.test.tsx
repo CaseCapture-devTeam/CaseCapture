@@ -11,7 +11,7 @@ import { ClinicalStep } from './ClinicalStep';
 
 const events = async () => (await db.outbox.toArray()).filter((e) => e.type === 'feature_used');
 /** The molar answers of the orthodontic analysis (the tooth chart and the cephalometric class come before or after it). */
-const molarGroup = () => $$('[role="radiogroup"]').find((g) => $$('button', g).some((b) => b.textContent === 'Class II'))!;
+const molarGroup = () => $$('[role="radiogroup"]').find((g) => document.getElementById(g.getAttribute('aria-labelledby') ?? '')?.textContent === 'Molar relationship — right')!;
 const sna = () => $$<HTMLLabelElement>('label').filter((l) => /^SNA/.test(l.textContent ?? '')).map((l) => document.getElementById(l.htmlFor) as HTMLInputElement)[0];
 
 function startCase(specialty = 'ortho', oldShape = false) {

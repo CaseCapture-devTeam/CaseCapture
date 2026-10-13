@@ -178,9 +178,9 @@ describe('numeric fields', () => {
 describe('selects, scores and text', () => {
   it('picks one option from chips and flags a Class II molar', () => {
     mount(<Harness def={ORTHO_SCHEMA} />);
-    const group = $('[role="radiogroup"][aria-labelledby]')!;
-    const label = document.getElementById(group.getAttribute('aria-labelledby')!)!.textContent;
-    expect(label).toBe('Molar relationship — right');
+    // (the first group is “From the cephalogram”: its skeletal class fills itself; the molar relationship is the first of the bite)
+    const group = $$('[role="radiogroup"][aria-labelledby]').find((g) => document.getElementById(g.getAttribute('aria-labelledby')!)?.textContent === 'Molar relationship — right')!;
+    expect(group).toBeTruthy();
     click(button('Class II', group));
     expect(latest!.molarR).toBe('II');
     expect(button('Class II', group)!.getAttribute('aria-checked')).toBe('true');

@@ -126,10 +126,10 @@ describe('Little’s irregularity index', () => {
 });
 
 describe('the new analyses are sets of the orthodontic record', () => {
-  it('only the bite and alignment entries are on by default, so saved cases look the same', () => {
-    expect(activeSetIds(ORTHO_SCHEMA, {})).toEqual(['core']);
+  it('only the bite and alignment entries and the rows filled in from the cephalogram are on by default; the space analyses are off', () => {
+    expect(activeSetIds(ORTHO_SCHEMA, {})).toEqual(['fromCeph', 'core']);
     const on = activeKeys(ORTHO_SCHEMA, {})!;
-    for (const k of ['molarR', 'overjet', 'overbite', 'crowdingU', 'crossbite', 'boltonAnterior', 'habits']) expect(on.has(k), k).toBe(true);
+    for (const k of ['molarR', 'overjet', 'overbite', 'crowdingU', 'crossbite', 'boltonAnterior', 'habits', 'skeletalClass', 'lips']) expect(on.has(k), k).toBe(true);
     for (const k of ['tjSum', 'tjArchLower', 'littleL', 'litU3']) expect(on.has(k), k).toBe(false);
   });
 

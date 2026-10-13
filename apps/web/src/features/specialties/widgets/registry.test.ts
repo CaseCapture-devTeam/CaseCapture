@@ -192,7 +192,7 @@ describe('typed dependencies between tools', () => {
         for (const o of f.options) expect(o.suggest ?? [], `${t.id}.${f.key}.${o.value}`).toEqual([]);
       }
     }
-    expect(derived).toBeGreaterThanOrEqual(0);
+    expect(derived).toBeGreaterThan(0);
   });
 
   it('there is no loop: a tool never depends on itself through other tools', () => {
