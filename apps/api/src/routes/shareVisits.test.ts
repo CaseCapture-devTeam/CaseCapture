@@ -152,11 +152,13 @@ describe('POST /v1/public/share/:id/beacon', () => {
     expect((await only(ctx)).cta).toBe('signup_nudge');
     await postBeacon(ctx, shareId, { visitor, seconds: 7, scroll: 7 });
     expect((await only(ctx)).cta).toBe('signup_nudge'); // a beacon without a button changes nothing
+    await postBeacon(ctx, shareId, { visitor, seconds: 8, scroll: 8, cta: 'forward' });
+    expect((await only(ctx)).cta).toBe('forward'); // the quiet "Forward" button is a button like the others
     ctx.close();
   });
 
-  it('every place is stored as it is: signup (top bar), signup_end (end card), signup_nudge (slide-up bar) and login', async () => {
-    expect([...SHARE_CTAS]).toEqual(['signup', 'login', 'signup_end', 'signup_nudge']);
+  it('every place is stored as it is: signup (top bar), signup_end (end card), signup_nudge (slide-up bar), login and forward', async () => {
+    expect([...SHARE_CTAS]).toEqual(['signup', 'login', 'signup_end', 'signup_nudge', 'forward']);
     for (const cta of SHARE_CTAS) {
       const { ctx, shareId, visitor } = await visited();
       expect((await postBeacon(ctx, shareId, { visitor, seconds: 1, scroll: 1, cta })).status, cta).toBe(204);
@@ -168,7 +170,7 @@ describe('POST /v1/public/share/:id/beacon', () => {
   it('an unknown button name is refused with 422 and the stored button is left alone', async () => {
     const { ctx, shareId, visitor } = await visited();
     await postBeacon(ctx, shareId, { visitor, seconds: 1, scroll: 1, cta: 'signup_nudge' });
-    for (const cta of ['signup_top', 'Signup_End', '', 'x'.repeat(40)]) {
+    for (const cta of ['signup_top', 'Signup_End', 'Forward', 'forward ', 'share', '', 'x'.repeat(40)]) {
       expect((await postBeacon(ctx, shareId, { visitor, seconds: 9, scroll: 9, cta })).status, cta).toBe(422);
     }
     expect(await only(ctx)).toMatchObject({ cta: 'signup_nudge', seconds: 1, scroll_pct: 1 });

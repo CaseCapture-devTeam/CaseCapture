@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
-import { FEATURES, STAFF_ROLES, adminInsightsResponseSchema, type AdminInsightsResponse, type AdminUserFeaturesResponse, type StaffRole } from '@casecapture/shared';
+import { FEATURES, STAFF_ROLES, adminInsightsResponseSchema, type AdminInsightsResponse, type AdminUserFeaturesResponse, type ShareCta, type StaffRole } from '@casecapture/shared';
 import { createTestContext, type TestContext } from '../test/helpers.js';
 import { api, json, makeUser } from '../test/adminHelpers.js';
 import { addApprovedPayment, addCaseCreated, addFeature, insertVisit, makeShare, newVisitor, postBeacon, postVisit, visitRows } from '../test/shareVisitHelpers.js';
@@ -17,6 +17,7 @@ const EMPTY_FUNNEL = {
   ctaSignupEnd: 0,
   ctaSignupNudge: 0,
   ctaLogin: 0,
+  ctaForward: 0,
   signedUp: 0,
   firstCase: 0,
   paid: 0,
@@ -35,7 +36,7 @@ async function world() {
 }
 
 /** A real visit through the public endpoints, with the beacon the page would send. */
-async function visit(ctx: TestContext, shareId: string, visitor: string, beacon?: { seconds: number; scroll: number; cta?: 'signup' | 'login' | 'signup_end' | 'signup_nudge' }) {
+async function visit(ctx: TestContext, shareId: string, visitor: string, beacon?: { seconds: number; scroll: number; cta?: ShareCta }) {
   expect((await postVisit(ctx, shareId, { visitor })).status).toBe(200);
   if (beacon) expect((await postBeacon(ctx, shareId, { visitor, ...beacon })).status).toBe(204);
 }
@@ -75,6 +76,7 @@ describe('Insights: the share-link funnel of outsiders', () => {
       ctaSignupEnd: 0,
       ctaSignupNudge: 0,
       ctaLogin: 1,
+      ctaForward: 0,
       signedUp: 1,
       firstCase: 1,
       paid: 1,
@@ -96,6 +98,24 @@ describe('Insights: the share-link funnel of outsiders', () => {
     await visit(ctx, l1, newVisitor(), { seconds: 5, scroll: 5 });
     const { shareFunnel } = await insights(30);
     expect(shareFunnel).toMatchObject({ visits: 5, ctaSignup: 3, ctaSignupEnd: 1, ctaSignupNudge: 1, ctaLogin: 1 });
+    expect(adminInsightsResponseSchema.safeParse({ ...(await insights(30)), fromCache: false }).success).toBe(true);
+    ctx.close();
+  });
+
+  it('counts "Forward" on its own: never as a sign-up tap, and the last button a visitor tapped decides', async () => {
+    const { ctx, insights } = await world();
+    const dentist = await makeUser(ctx);
+    const l1 = await makeShare(ctx, dentist);
+    await visit(ctx, l1, newVisitor(), { seconds: 30, scroll: 80, cta: 'forward' });
+    await visit(ctx, l1, newVisitor(), { seconds: 31, scroll: 80, cta: 'forward' });
+    await visit(ctx, l1, newVisitor(), { seconds: 32, scroll: 80, cta: 'signup' });
+    await visit(ctx, l1, newVisitor(), { seconds: 33, scroll: 80 });
+    const both = newVisitor(); // passed it on, then went on to sign up: counted at the sign-up button (the last button wins, as for every button)
+    await visit(ctx, l1, both, { seconds: 10, scroll: 10, cta: 'forward' });
+    expect((await postBeacon(ctx, l1, { visitor: both, seconds: 12, scroll: 12, cta: 'signup' })).status).toBe(204);
+    const { shareFunnel } = await insights(30);
+    expect(shareFunnel).toMatchObject({ visits: 5, ctaForward: 2, ctaSignup: 2, ctaSignupEnd: 0, ctaSignupNudge: 0, ctaLogin: 0 });
+    expect(shareFunnel.prev).toMatchObject({ visits: 0, ctaForward: 0 });
     expect(adminInsightsResponseSchema.safeParse({ ...(await insights(30)), fromCache: false }).success).toBe(true);
     ctx.close();
   });

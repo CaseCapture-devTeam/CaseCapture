@@ -3,7 +3,7 @@ import { DEVICE_TYPES, EXPORT_FORMATS, OPPORTUNITY_IDS, type AdminInsightsRespon
 
 /** Realistic answers of GET /v1/admin/insights for the tests of the Insights page and the weekly e-mail (not used by the app; reached as "@casecapture/shared/insightsFixture"). */
 
-const zeroShare = { linksCreated: 0, linksOpened: 0, visits: 0, uniqueVisitors: 0, medianSeconds: 0, scrollBuckets: { under25: 0, under50: 0, under75: 0, over75: 0 }, ctaSignup: 0, ctaSignupEnd: 0, ctaSignupNudge: 0, ctaLogin: 0, signedUp: 0, firstCase: 0, paid: 0 };
+const zeroShare = { linksCreated: 0, linksOpened: 0, visits: 0, uniqueVisitors: 0, medianSeconds: 0, scrollBuckets: { under25: 0, under50: 0, under75: 0, over75: 0 }, ctaSignup: 0, ctaSignupEnd: 0, ctaSignupNudge: 0, ctaLogin: 0, ctaForward: 0, signedUp: 0, firstCase: 0, paid: 0 };
 
 /** Nothing has happened: no dentists, no money, no share links. Every group is empty. */
 export function emptyInsights(over: Partial<AdminInsightsResponse> = {}): AdminInsightsResponse {
@@ -97,8 +97,8 @@ export function makeInsights(over: Partial<AdminInsightsResponse> = {}): AdminIn
     features: FEATURES.map((feature) => ({ feature, uses: feat[feature]?.[0] ?? 0, dentists: feat[feature]?.[1] ?? 0 })),
     featureAdoption: { items: FEATURES.map((feature) => ({ feature, uses: feat[feature]?.[0] ?? 0, dentists: feat[feature]?.[1] ?? 0, prevUses: feat[feature]?.[2] ?? 0, prevDentists: feat[feature]?.[3] ?? 0 })) },
     shareFunnel: {
-      linksCreated: 22, linksOpened: 17, visits: 61, uniqueVisitors: 54, medianSeconds: 95, scrollBuckets: { under25: 12, under50: 14, under75: 15, over75: 20 }, ctaSignup: 9, ctaSignupEnd: 4, ctaSignupNudge: 2, ctaLogin: 3, signedUp: 6, firstCase: 4, paid: 1,
-      prev: { linksCreated: 9, linksOpened: 6, visits: 19, uniqueVisitors: 17, medianSeconds: 70, scrollBuckets: { under25: 6, under50: 5, under75: 4, over75: 4 }, ctaSignup: 2, ctaSignupEnd: 0, ctaSignupNudge: 0, ctaLogin: 1, signedUp: 1, firstCase: 1, paid: 0 },
+      linksCreated: 22, linksOpened: 17, visits: 61, uniqueVisitors: 54, medianSeconds: 95, scrollBuckets: { under25: 12, under50: 14, under75: 15, over75: 20 }, ctaSignup: 9, ctaSignupEnd: 4, ctaSignupNudge: 2, ctaLogin: 3, ctaForward: 0, signedUp: 6, firstCase: 4, paid: 1,
+      prev: { linksCreated: 9, linksOpened: 6, visits: 19, uniqueVisitors: 17, medianSeconds: 70, scrollBuckets: { under25: 6, under50: 5, under75: 4, over75: 4 }, ctaSignup: 2, ctaSignupEnd: 0, ctaSignupNudge: 0, ctaLogin: 1, ctaForward: 0, signedUp: 1, firstCase: 1, paid: 0 },
     },
     activity: { timezone: 'Africa/Cairo', total: grid.flat().reduce((a, b) => a + b, 0), grid, activeDentists: 96, prevActiveDentists: 80 },
     exports: { count: 173, prevCount: 120 },

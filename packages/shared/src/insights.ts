@@ -95,6 +95,8 @@ export const shareFunnelSchema = z.object({
   ctaSignupEnd: count,
   ctaSignupNudge: count,
   ctaLogin: count,
+  /** Visits whose last button was "Forward" (the visitor passed the case on to somebody). Never part of the sign-up numbers. */
+  ctaForward: count,
   /** Visits whose browser went on to create an account. */
   signedUp: count,
   /** ...of those, the account created a case. */

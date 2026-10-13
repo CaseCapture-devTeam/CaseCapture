@@ -91,8 +91,11 @@ describe('migration 0037 (the sign-up invitation has three places: share_visits.
 
   it('after it, every word of the shared list is accepted (null too), an unknown word is refused, and the other checks still hold', async () => {
     const { db, close } = await freshAtVersion(38);
-    expect([...SHARE_CTAS]).toEqual(['signup', 'login', 'signup_end', 'signup_nudge']);
-    for (const [i, cta] of SHARE_CTAS.entries()) await addVisit(db, `ok${i}`, `visitor-ok-${String(i).padStart(8, '0')}`, { cta });
+    // the words of this migration: the four of that time (0038 added a fifth, `forward`, which this version of the table still refuses)
+    const WORDS = ['signup', 'login', 'signup_end', 'signup_nudge'] as const;
+    expect(SHARE_CTAS.slice(0, 4)).toEqual([...WORDS]);
+    await expect(addVisit(db, 'fwd', 'visitor-fwd-00000000', { cta: 'forward' })).rejects.toThrow();
+    for (const [i, cta] of WORDS.entries()) await addVisit(db, `ok${i}`, `visitor-ok-${String(i).padStart(8, '0')}`, { cta });
     await addVisit(db, 'null', 'visitor-null-00000000', { cta: null });
     await expect(addVisit(db, 'bad1', 'visitor-bad1-0000000', { cta: 'signup_top' })).rejects.toThrow();
     await expect(addVisit(db, 'bad2', 'visitor-bad2-0000000', { cta: 'Signup_End' })).rejects.toThrow();

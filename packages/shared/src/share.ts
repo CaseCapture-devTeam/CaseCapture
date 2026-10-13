@@ -107,9 +107,10 @@ export type ShareVisitBody = z.infer<typeof shareVisitBodySchema>;
 /**
  * The button a visitor tapped, as stored in `share_visits.cta` (the column has a CHECK on exactly these names; migration 0037 widened it).
  * The invitation to sign up has three places: the top bar (`signup`), the card at the end of the case (`signup_end`) and the bar that slides up
- * while reading (`signup_nudge`). `login` is the "Log in" button.
+ * while reading (`signup_nudge`). `login` is the "Log in" button. `forward` is the quiet "Forward" button (the visitor passed the case on): it is NOT a sign-up tap, so the
+ * sign-up numbers never include it (migration 0038 widened the column's CHECK).
  */
-export const SHARE_CTAS = ['signup', 'login', 'signup_end', 'signup_nudge'] as const;
+export const SHARE_CTAS = ['signup', 'login', 'signup_end', 'signup_nudge', 'forward'] as const;
 export type ShareCta = (typeof SHARE_CTAS)[number];
 
 /** What the public page may report: the same names that are stored. */
