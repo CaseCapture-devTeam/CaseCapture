@@ -5,6 +5,9 @@ import {
   emptyUsageCounters,
   emptyUsageStorage,
   mergeHostingPrices,
+  projectStorageRunway,
+  USAGE_BYTES_PER_GB,
+  USAGE_FREE_FILE_STORE_GB,
   type HostingPrices,
   type UsageCounters,
   type UsageDentistDetail,
@@ -97,7 +100,7 @@ const notMeter = sql`feature != ${USAGE_METER_FEATURE}`;
 export async function getUsageSummary(db: Db, now: number, days: number): Promise<UsageSummary> {
   const p = usagePeriods(now, days);
   const monthStart = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), 1);
-  const [byFeature, perDay, active, storage, own, ai] = await batch(db, [
+  const [byFeature, perDay, active, storage, own, ai, held] = await batch(db, [
     db.all(sql`select feature, case when day >= ${p.from} then 1 else 0 end as cur, ${sums()} from usage_daily
       where day >= ${p.previousFrom} and day <= ${p.to} and ${notMeter} group by feature, cur`),
     db.all(sql`select day, ${sums()} from usage_daily where day >= ${p.from} and day <= ${p.to} and ${notMeter} group by day order by day`),
@@ -114,6 +117,9 @@ export async function getUsageSummary(db: Db, now: number, days: number): Promis
       (select min(day) from usage_daily) as first_day`),
     // the AI reader of payment screenshots: this month's reads and their estimated cost (numbers only)
     db.all(sql`select count(*) as reads, coalesce(sum(cost_micro_usd), 0) as micro from receipt_reads where created_at >= ${monthStart}`),
+    // the total held on each of the last 30 days (for "how long the included storage lasts")
+    db.all(sql`select day, coalesce(sum(team_bytes + pages_bytes + share_bytes + logo_bytes + library_bytes), 0) as total from usage_storage
+      where day >= ${dayString(now - 29 * DAY_MS)} and day <= ${p.to} group by day order by day`),
   ]);
 
   const totals = emptyUsageCounters();
@@ -153,6 +159,7 @@ export async function getUsageSummary(db: Db, now: number, days: number): Promis
       firstDay: ownRow?.first_day ? String(ownRow.first_day) : null,
     },
     aiReader: { reads: num(ai?.[0]?.reads), costMicroUsd: num(ai?.[0]?.micro) },
+    storageRunway: projectStorageRunway((held ?? []).map((r) => ({ day: String(r.day), bytes: num(r.total) })), USAGE_FREE_FILE_STORE_GB * USAGE_BYTES_PER_GB),
   };
 }
 

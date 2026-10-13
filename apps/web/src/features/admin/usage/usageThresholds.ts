@@ -1,3 +1,5 @@
+import { USAGE_FREE_FILE_STORE_GB } from '@casecapture/shared';
+
 /**
  * Every number that decides what "What the numbers say" writes, in ONE table. Change a threshold here and nowhere else.
  * Shares are 0..1; money is US dollars a month; "times" is a multiple of the typical (median) dentist.
@@ -12,7 +14,7 @@ export const USAGE_THRESHOLDS = {
   topDentistsShare: 0.4,
   minActiveForTop: 6,
   /** The free file store (GB) that comes with the plan, and the share of it from which the owner is told to watch it. */
-  freeFileStoreGb: 10,
+  freeFileStoreGb: USAGE_FREE_FILE_STORE_GB,
   filesWatchShare: 0.5,
   /** The file-store writes line: their share of the file store's cost, and the least a month (USD) the file store must cost to be worth a line. */
   kvWritesShare: 0.7,

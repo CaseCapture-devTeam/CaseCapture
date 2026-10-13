@@ -52,6 +52,7 @@ export function makeSummary(over: Partial<UsageSummary> = {}): UsageSummary {
     storage: { day: '2026-10-12', totals: { teamBytes: 1_800_000_000, pagesBytes: 100_000_000, shareBytes: 50_000_000, logoBytes: 10_000_000, libraryBytes: 40_000_000 }, dentistsHolding: 190 },
     meterCost: { flushes: 40_000, d1Writes: 40_000, rowsWritten: 160_000, rowsStored: 9_000, firstDay: '2026-09-01' },
     aiReader: { reads: 0, costMicroUsd: 0 },
+    storageRunway: { months: null, reason: 'few_days' },
     ...over,
   };
 }

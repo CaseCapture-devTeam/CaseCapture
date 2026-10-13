@@ -1,4 +1,4 @@
-import type { HostingPrices, Permission, UsageFeature, UsageSummary } from '@casecapture/shared';
+import { STORAGE_RUNWAY_LONG_MONTHS, type HostingPrices, type Permission, type UsageFeature, type UsageSummary } from '@casecapture/shared';
 import { BYTES_PER_GB, hostingFigures, recommendedHosting, type HostingFigure, type HostingId, type UsageCosts } from './usageCost';
 import { heavyDentists, topCost, type DentistView } from './usageLogic';
 import { USAGE_THRESHOLDS as T } from './usageThresholds';
@@ -103,7 +103,8 @@ export function conclude(input: SayInput): UsageConclusion[] {
     const free = T.freeFileStoreGb;
     const growth = input.growthBytesPerDay;
     if (gb >= free) out.push({ id: 'files-full', tone: 'fix', params: { gb, freeGb: free }, action: SETTINGS_LINK });
-    else if (growth !== null && growth > 0) {
+    else if (growth !== null && growth > 0 && Math.max(1, Math.round((free - gb) / ((growth * 30) / BYTES_PER_GB))) <= STORAGE_RUNWAY_LONG_MONTHS) {
+      // (more than 10 years is not worth a sentence about an end date: it falls through to the share lines)
       const months = Math.max(1, Math.round((free - gb) / ((growth * 30) / BYTES_PER_GB)));
       out.push({ id: 'files-ends', tone: months <= 12 ? 'fix' : 'grow', params: { gb, freeGb: free, months, count: months }, action: SETTINGS_LINK });
     } else {

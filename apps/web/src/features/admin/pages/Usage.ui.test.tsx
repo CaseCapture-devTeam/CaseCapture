@@ -353,6 +353,53 @@ describe('Usage & hosting page: other states', () => {
   });
 });
 
+describe('how long the included storage lasts (line under the files tile)', () => {
+  const runwayLine = () => tile('files').querySelector('[data-runway]')?.textContent;
+
+  it('says "not enough days yet" until the server has 7 days of history', async () => {
+    summary.mockResolvedValue(makeSummary({ storageRunway: { months: null, reason: 'few_days' } }));
+    await show();
+    expect(runwayLine()).toBe('Included storage: Not enough days yet');
+  });
+  it('says "not growing"', async () => {
+    summary.mockResolvedValue(makeSummary({ storageRunway: { months: null, reason: 'not_growing' } }));
+    await show();
+    expect(runwayLine()).toBe('Included storage: Not growing');
+  });
+  it('says how many months it ends in (one and many)', async () => {
+    summary.mockResolvedValue(makeSummary({ storageRunway: { months: 8, bytesPerDay: 1 } }));
+    await show();
+    expect(runwayLine()).toBe('Included storage: Ends in about 8 months');
+    act(() => root?.unmount());
+    host?.remove();
+    summary.mockResolvedValue(makeSummary({ storageRunway: { months: 1, bytesPerDay: 1 } }));
+    await show();
+    expect(runwayLine()).toBe('Included storage: Ends in about 1 month');
+  });
+  it('says "more than 10 years" over 120 months, and "already used up" at 0', async () => {
+    summary.mockResolvedValue(makeSummary({ storageRunway: { months: 121, bytesPerDay: 1 } }));
+    await show();
+    expect(runwayLine()).toBe('Included storage: More than 10 years');
+    act(() => root?.unmount());
+    host?.remove();
+    summary.mockResolvedValue(makeSummary({ storageRunway: { months: 0, bytesPerDay: 1 } }));
+    await show();
+    expect(runwayLine()).toBe('Included storage: Already used up');
+  });
+  it('is written in Arabic too', async () => {
+    await i18n.changeLanguage('ar');
+    summary.mockResolvedValue(makeSummary({ storageRunway: { months: 8, bytesPerDay: 1 } }));
+    await show();
+    expect(runwayLine()).toContain('المساحة المشمولة');
+    expect(runwayLine()).toContain('تنتهي خلال نحو');
+  });
+  it('feeds the growth to "What the numbers say": the file-store line gets its end date', async () => {
+    summary.mockResolvedValue(makeSummary({ storageRunway: { months: 5, bytesPerDay: 1_600_000_000 / 30 } }));
+    await show();
+    expect(conclusion('files-ends')).not.toBeNull();
+  });
+});
+
 describe('the price list', () => {
   const open = async () => {
     await show();

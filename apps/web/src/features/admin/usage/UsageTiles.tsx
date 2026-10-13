@@ -1,7 +1,8 @@
 import { useId, useState, type ReactNode } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { HardDrive, Info, PieChart, Server, UserRound } from 'lucide-react';
-import { type HostingPrices, type UsageStorage, type UsageSummary } from '@casecapture/shared';
+import { STORAGE_RUNWAY_LONG_MONTHS, type HostingPrices, type StorageRunway, type UsageStorage, type UsageSummary } from '@casecapture/shared';
 import { ChangeBadge } from '../ui/ChangeBadge';
 import { COST_PART_IDS, STORAGE_KINDS, partPrices, storageGb, type UsageCosts } from './usageCost';
 import { formatBytes, formatShare, formatUsd, formatUsdPrice } from './usageFormat';
@@ -99,6 +100,20 @@ export function biggestStorage(storage: UsageStorage): { kind: (typeof STORAGE_K
   return { kind, share: storage[kind] / total };
 }
 
+/** The plain line under the files tile: how long the included storage lasts at the current growth. */
+export function runwayText(t: TFunction, runway: StorageRunway, lang: string): string {
+  const key = 'console.usage.tiles.files.runway';
+  const value =
+    runway.months === null
+      ? t(`${key}.${runway.reason ?? 'few_days'}`)
+      : runway.months <= 0
+        ? t(`${key}.full`)
+        : runway.months > STORAGE_RUNWAY_LONG_MONTHS
+          ? t(`${key}.long`)
+          : t(`${key}.months`, { count: runway.months, n: formatNumber(runway.months, lang) });
+  return `${t(`${key}.label`)}: ${value}`;
+}
+
 export function UsageTiles({ summary, costs, prices, lang }: { summary: UsageSummary; costs: UsageCosts; prices: HostingPrices; lang: string }) {
   const { t } = useTranslation();
   const usd = (v: number) => formatUsd(v, lang);
@@ -146,9 +161,14 @@ export function UsageTiles({ summary, costs, prices, lang }: { summary: UsageSum
           sub={
             summary.storage.day === null
               ? t('console.usage.tiles.files.noneSub')
-              : storage && heldGb > 0
-                ? t('console.usage.tiles.files.sub', { name: t(`console.usage.storageKinds.${storage.kind}`), percent: formatShare(storage.share, lang) })
-                : undefined
+              : (
+                  <>
+                    {storage && heldGb > 0 && <span>{t('console.usage.tiles.files.sub', { name: t(`console.usage.storageKinds.${storage.kind}`), percent: formatShare(storage.share, lang) })}</span>}
+                    <span data-runway className="basis-full">
+                      {runwayText(t, summary.storageRunway, lang)}
+                    </span>
+                  </>
+                )
           }
         />
       </ul>
