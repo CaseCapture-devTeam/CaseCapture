@@ -4,7 +4,7 @@ import { PAYMENT_KINDS, type FinanceCurrency, type FinanceSummaryResponse } from
 import { cx } from '@/ui/primitives';
 import { formatNumber } from '../format';
 import { formatPlainAmount, monthLabel, statementOf } from '../financeLogic';
-import { Fold } from '../insights/Fold';
+import { SectionFold } from '@/ui/fold';
 
 /**
  * "Monthly statement": the classic month-by-month table an accountant reads (income by kind, expenses by group, totals, profit), folded under a
@@ -41,7 +41,7 @@ export function Statement({ summary, currency, lang }: { summary: FinanceSummary
 
   return (
     <div data-finance="statement">
-      <Fold id="finance-statement" title={t('console.finance.statement.title')} summary={t('console.finance.statement.summary')} open={open} onToggle={() => setOpen((v) => !v)}>
+      <SectionFold level={3} data={{ root: { 'data-fold': 'finance-statement' } }} bodyClassName="mt-3 border-t border-line pt-4" title={t('console.finance.statement.title')} summary={t('console.finance.statement.summary')} open={open} onOpenChange={setOpen}>
         {months.length === 0 ? (
           <p className="text-[13.5px] text-ink-3">{t('console.finance.statement.none')}</p>
         ) : (
@@ -92,7 +92,7 @@ export function Statement({ summary, currency, lang }: { summary: FinanceSummary
             </table>
           </div>
         )}
-      </Fold>
+      </SectionFold>
     </div>
   );
 }

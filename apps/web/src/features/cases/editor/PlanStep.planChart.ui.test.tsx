@@ -5,7 +5,7 @@ import { blankCase } from '@/features/cases/repo';
 import { deleteUserDb, openUserDb } from '@/storage/db';
 import { preloadEditors } from '@/features/specialties/widgets/editors';
 import type { ClinicalConfig } from '@/features/specialties/widgets/clinicalConfig';
-import { $, $$, button, click, flush, mount, setupDom, unmount } from '@/features/specialties/widgets/ui.testkit';
+import { $, $$, click, flush, mount, setupDom, unmount } from '@/features/specialties/widgets/ui.testkit';
 import { setCycle } from '@/test/cycleSwitch';
 import { PlanStep } from './PlanStep';
 
@@ -18,6 +18,8 @@ function startCase(specialty = 'ortho', mutate?: (c: ReturnType<typeof blankCase
   return c;
 }
 const card = () => $('[data-plan-chart]');
+/** The header of the chart's fold (a real button saying "Open the planning chart" / "Hide the chart"); none while the chart is locked open by a plan. */
+const toggle = () => $<HTMLButtonElement>('[data-plan-chart] button[aria-expanded]');
 /** The chart's code is preloaded here (the app loads it on demand): let the effects settle, then its teeth are on the page. */
 const chartReady = async () => {
   await flush(30);
@@ -48,7 +50,9 @@ describe('Treatment plan step: the planning chart card', () => {
     mount(<PlanStep />);
     expect(card()!.getAttribute('data-plan-chart')).toBe('collapsed');
     expect(card()!.textContent).toContain('Treatment plan chart');
-    expect(button('Open the planning chart')).toBeTruthy();
+    expect(toggle()!.textContent).toContain('Open the planning chart');
+    expect(toggle()!.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle()!.getAttribute('aria-controls')).toBeTruthy();
     expect($$('[data-fdi]')).toHaveLength(0); // the chart itself is not drawn yet
     // the card comes before the plan rows
     const rows = $$('input[aria-label]')[0];
@@ -58,10 +62,11 @@ describe('Treatment plan step: the planning chart card', () => {
   it('opens the chart on tap (loaded on demand), and can be hidden again while empty', async () => {
     startCase('ortho');
     mount(<PlanStep />);
-    click(button('Open the planning chart'));
+    click(toggle());
     await chartReady();
     expect(card()!.getAttribute('data-plan-chart')).toBe('open');
-    click(button('Hide the chart'));
+    expect(toggle()!.textContent).toContain('Hide the chart');
+    click(toggle());
     expect(card()!.getAttribute('data-plan-chart')).toBe('collapsed');
   });
 
@@ -72,7 +77,7 @@ describe('Treatment plan step: the planning chart card', () => {
     mount(<PlanStep />);
     await chartReady();
     expect(card()!.getAttribute('data-plan-chart')).toBe('open');
-    expect(button('Hide the chart')).toBeNull();
+    expect(toggle()).toBeNull(); // locked open: a title, no button
     expect($('[data-plan-summary]')!.textContent).toContain('Extraction');
   });
 

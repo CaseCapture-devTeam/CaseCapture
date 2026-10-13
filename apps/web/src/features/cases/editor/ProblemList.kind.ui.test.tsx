@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import i18n, { applyDir } from '@/i18n';
 import { useEditor } from '@/app/stores';
 import { closeUserDb, openUserDb } from '@/storage/db';
-import { chartOf, current, openCase, resetPlanFold, setCycle, writeTool } from '../cycle/cycle.testkit';
+import { chartOf, current, openCase, setCycle, writeTool } from '../cycle/cycle.testkit';
 import { DiagnoseStep } from './DiagnoseStep';
 
 /** The dot of every row of the Diagnose list: a filled dot is a problem, a hollow ring is a finding, one tap flips it and the row stays where it is. */
@@ -18,7 +18,6 @@ beforeAll(() => {
 });
 beforeEach(async () => {
   setCycle(true);
-  resetPlanFold();
   await i18n.changeLanguage('en');
   await openUserDb('problem-list-kind-test');
   Element.prototype.scrollTo = vi.fn() as unknown as typeof Element.prototype.scrollTo;

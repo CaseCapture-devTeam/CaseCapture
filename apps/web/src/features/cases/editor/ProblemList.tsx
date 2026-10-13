@@ -1,12 +1,13 @@
 import { useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, ChevronDown, Circle, CircleDot, Flag, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check, Circle, CircleDot, Flag, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
 import { getSpecialty, useEditor } from '@/app/stores';
 import { caseValues, useLearning, useSuggestions } from '@/features/learning/engine';
 import { slotKey } from '@/features/templates/identity';
 import { eqi, splitChipText } from '@/lib/text';
 import { Menu, toast, type MenuItem } from '@/ui/overlays';
 import { cx, inputCls } from '@/ui/primitives';
+import { SectionFold } from '@/ui/fold';
 import type { DiagnosisPoint } from '../diagnosisPoints';
 import { addProblemOnDraft, hasProblem, listedPoints, renameProblemOnDraft, setKindOnDraft, setUrgentOnDraft, slotOfText } from '../cycle/problemList';
 import { contextOf, removeProblemOnDraft } from '../cycle/sync';
@@ -296,28 +297,17 @@ function Grouping() {
     .filter((x) => x.label && x.n > 0);
   const summary = counts.length ? counts.map((x) => `${x.label} ${x.n}`).join(' · ') : t('cycle.list.groupingNone');
   return (
-    <section data-grouping data-open={open ? 'true' : 'false'} className="border-t border-line pt-1">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls="grouping-body"
-        data-grouping-toggle
-        onClick={() => setOpen((v) => !v)}
-        className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg text-start outline-none focus-visible:ring-[3px] focus-visible:ring-accent/50"
-      >
-        <span className="min-w-0">
-          <span className="block text-[13.5px] font-semibold text-ink-2">{t('cycle.list.groupingTitle')}</span>
-          <span data-grouping-summary className="block break-words text-[12.5px] text-ink-3">
-            {summary}
-          </span>
-        </span>
-        <ChevronDown aria-hidden className={cx('size-5 shrink-0 text-ink-3 transition-transform duration-150 motion-reduce:transition-none', open && 'rotate-180')} />
-      </button>
-      {open && (
-        <div id="grouping-body" className="mt-3">
-          <ColumnsStep kind="problem" embedded />
-        </div>
-      )}
-    </section>
+    <SectionFold
+      variant="subtle"
+      level={4}
+      bodyId="grouping-body"
+      open={open}
+      onOpenChange={setOpen}
+      title={t('cycle.list.groupingTitle')}
+      summary={summary}
+      data={{ root: { 'data-grouping': '' }, button: { 'data-grouping-toggle': '' }, summary: { 'data-grouping-summary': '' } }}
+    >
+      <ColumnsStep kind="problem" embedded />
+    </SectionFold>
   );
 }

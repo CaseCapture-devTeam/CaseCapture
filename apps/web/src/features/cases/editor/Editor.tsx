@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AnimatePresence, motion } from 'motion/react';
@@ -296,7 +296,7 @@ export default function Editor() {
           )}
 
           <div className="relative flex min-h-0 flex-1">
-            <div ref={scroller} className="scroll-thin relative min-w-0 flex-1 overflow-y-auto overscroll-y-contain [overflow-anchor:auto]">
+            <div ref={scroller} className="scroll-thin relative min-w-0 flex-1 overflow-y-auto overscroll-y-contain [--fold-top:0px] [overflow-anchor:auto]">
               <h1 className="sr-only">
                 {c.patient.name || t('editor.untitled')} — {stepName(current)}
               </h1>
@@ -442,10 +442,26 @@ function PhotoStrip() {
   const { t } = useTranslation();
   const photos = useEditor((s) => s.photos).filter((p) => p.category !== 'unused');
   const openLb = useLightbox((s) => s.open);
+  const strip = useRef<HTMLDivElement>(null);
+  const shown = photos.length > 0;
+  // The bar stays at the top of the page; an open step's header (ui/fold.tsx) sticks under it: tell the page how tall it is (`--fold-top`), whatever the width.
+  useLayoutEffect(() => {
+    const el = strip.current;
+    const page = el?.parentElement;
+    if (!el || !page) return;
+    const set = () => page.style.setProperty('--fold-top', `${el.offsetHeight}px`);
+    set();
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(set) : null;
+    ro?.observe(el);
+    return () => {
+      ro?.disconnect();
+      page.style.removeProperty('--fold-top');
+    };
+  }, [shown]);
   if (!photos.length) return null;
   const items = photos.map((p) => ({ src: objectUrl(p.blob)!, caption: p.name }));
   return (
-    <div className="sticky top-0 z-[var(--z-sticky)] border-b border-line bg-bg/90 backdrop-blur">
+    <div ref={strip} className="sticky top-0 z-[var(--z-sticky)] border-b border-line bg-bg/90 backdrop-blur">
       <div className="no-scrollbar mx-auto flex max-w-[1100px] items-center gap-2 overflow-x-auto px-4 py-2 sm:px-6">
         <span className="shrink-0 text-[12px] font-semibold text-ink-3">{t('editor.reference')}</span>
         {photos.map((p, i) => (

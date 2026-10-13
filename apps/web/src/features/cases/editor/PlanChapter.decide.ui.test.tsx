@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n, { applyDir } from '@/i18n';
 import { useEditor } from '@/app/stores';
@@ -9,8 +9,7 @@ import { preloadEditors } from '@/features/specialties/widgets/editors';
 import { usePlanChartAsk } from '@/features/specialties/widgets/teeth/planChartAsk';
 import { commitPlanChart } from '@/features/specialties/widgets/teeth/planSuggest';
 import { BUILTIN_TREE } from '@/features/specialties/widgets/teeth/builtinTree';
-import { chartOf, current, openCase, planAnswering, planOf, resetPlanFold, setCycle, writeTool } from '../cycle/cycle.testkit';
-import { FOLD_KEY } from '../cycle/planFold';
+import { chartOf, current, openCase, planAnswering, planOf, setCycle, writeTool } from '../cycle/cycle.testkit';
 import { PlanChapter } from './PlanChapter';
 import { TrackStep } from './TrackStep';
 import { setReasons } from './decideActions';
@@ -31,7 +30,6 @@ beforeAll(async () => {
 afterAll(() => deleteUserDb('plan-chapter-decide-test'));
 beforeEach(async () => {
   setCycle(true);
-  resetPlanFold();
   setMedia(true);
   await i18n.changeLanguage('en');
   Element.prototype.scrollTo = vi.fn() as unknown as typeof Element.prototype.scrollTo;
@@ -51,6 +49,11 @@ afterEach(async () => {
   setMedia(false);
   vi.restoreAllMocks();
 });
+
+/** Shows the address, so a test can see where a button led. */
+function Where() {
+  return <span data-where>{useLocation().pathname}</span>;
+}
 
 async function mount(node: React.ReactNode, entry = `/cases/${current().id}/plan`) {
   host = document.createElement('div');
@@ -94,6 +97,7 @@ const choose = (teeth: Record<string, string[]>) =>
     commitPlanChart(planAnswering(teeth) as never, { lang: 'en', system: 'FDI', specialtyId: current().specialty, tree: BUILTIN_TREE, dentition: 'permanent', auto: { lang: 'en' } }),
   );
 const rowSteps = (needle: string) => $$('[data-row-step]', rowOf(needle));
+const stepOf = (name: string) => $(`[data-fold="${name}"]`)!;
 const toggle = (name: string) => $<HTMLButtonElement>(`[data-fold-toggle="${name}"]`)!;
 const summary = (name: string) => $(`[data-fold="${name}"] [data-fold-summary]`)!.textContent;
 const menuItems = () => $$('[role="menuitem"]');
@@ -178,30 +182,95 @@ describe('"N problems still need a treatment · Plan the next one"', () => {
   });
 });
 
-describe('the short Plan page: three sections of one line each', () => {
-  it('starts closed with a live summary line each, opens on a tap, and remembers it on this device', async () => {
+describe('the Plan page: one numbered sequence', () => {
+  it('numbers the four parts, opens the first one that is not done, and keeps a live summary line on each', async () => {
     startWith({ '16': ['caries.deep'] });
     await mount(<PlanChapter />);
+    expect($$('[data-plan-folds] > li').map((li) => li.getAttribute('data-fold'))).toEqual(['choose', 'steps', 'summary', 'why']);
+    expect($$('[data-plan-folds] [data-step-mark]').map((m) => m.textContent)).toEqual(['1', '2', '3', '4']);
+    // nothing is planned yet: the first part is the one to do, the others wait closed
+    expect(toggle('choose').getAttribute('aria-expanded')).toBe('true');
     expect(toggle('steps').getAttribute('aria-expanded')).toBe('false');
+    expect(summary('choose')).toBe('0 of 1 problems have a treatment');
     expect(summary('steps')).toContain('No steps yet');
     expect(summary('summary')).toContain('Nothing written yet');
     expect(summary('why')).toBe('No plan lines yet');
+    expect(stepOf('why').querySelector('[data-step-word]')!.textContent).toBe('Optional');
     await choose({ '16': ['crown'] });
+    expect(summary('choose')).toBe('1 of 1 problems have a treatment');
     expect(summary('steps')).toContain('1 step in 1 stage');
     expect(summary('summary')).toBe('Written for you from the chart: Crown: 16');
     expect(summary('why')).toBe('No reason written');
     await act(async () => void setReasons('crown', 'crown@16', ['Open margin']));
     expect(summary('why')).toBe('1 reason written');
+    // the parts that hold something are ticked, and the progress line counts the three that are not optional
+    expect(stepOf('choose').getAttribute('data-state')).toBe('done');
+    expect(stepOf('steps').getAttribute('data-state')).toBe('done');
+    expect(stepOf('summary').getAttribute('data-state')).toBe('done');
+    expect(stepOf('why').getAttribute('data-state')).toBe('done');
+    expect(clean($('[data-fold-progress]')!.textContent)).toContain('3 of 3 done');
+  });
+
+  it('the steps and the summary only count as done once every problem has a treatment: until then they are "so far" with a dashed ring, never a tick', async () => {
+    startWith({ '16': ['caries.deep'], '36': ['missing'] });
+    await mount(<PlanChapter />);
+    await choose({ '16': ['crown'] });
+    for (const name of ['steps', 'summary']) {
+      expect(stepOf(name).getAttribute('data-state')).toBe('partly');
+      expect(stepOf(name).querySelector('[data-step-mark] svg')).toBeNull();
+    }
+    expect(stepOf('steps').querySelector('[data-step-word]')!.textContent).toBe('1 step so far');
+    expect(stepOf('summary').querySelector('[data-step-word]')!.textContent).toBe('Written so far');
+    expect(clean($('[data-fold-progress]')!.textContent)).toContain('0 of 3 done');
+    await choose({ '16': ['crown'], '36': ['implant'] });
+    expect(stepOf('steps').getAttribute('data-state')).toBe('done');
+    expect(stepOf('summary').getAttribute('data-state')).toBe('done');
+    expect(stepOf('choose').getAttribute('data-state')).toBe('done');
+    expect(clean($('[data-fold-progress]')!.textContent)).toContain('3 of 3 done');
+  });
+
+  it('the first step is called "Choose treatments" and nothing in a header shares a line with a long title', async () => {
+    startWith({ '16': ['caries.deep'] });
+    await mount(<PlanChapter />);
+    expect(clean(toggle('choose').querySelector('.block')!.textContent)).toBe('Choose treatments');
+  });
+
+  it('after the last step, "Next: Track" leads to the Track chapter', async () => {
+    startWith({ '16': ['caries.deep'] });
+    await mount(
+      <>
+        <PlanChapter />
+        <Where />
+      </>,
+    );
+    await click(toggle('why'));
+    const next = $<HTMLButtonElement>('[data-fold="why"] [data-step-next]')!;
+    expect(clean(next.textContent)).toBe('Next: Track');
+    await click(next);
+    expect($('[data-where]')!.textContent).toBe(`/cases/${current().id}/track`);
+  });
+
+  it('a part opens on a tap and takes its content in only then', async () => {
+    startWith({ '16': ['caries.deep'] });
+    await mount(<PlanChapter />);
+    await choose({ '16': ['crown'] });
+    expect($('[data-treatment-steps] [data-journey-mode="plan"]')).toBeNull();
     await click(toggle('steps'));
     expect(toggle('steps').getAttribute('aria-expanded')).toBe('true');
     expect($('[data-treatment-steps] [data-journey-mode="plan"]')).not.toBeNull();
     expect($('[data-plan-steps]')).toBeNull();
-    expect(JSON.parse(localStorage.getItem(FOLD_KEY)!)).toEqual({ steps: true });
-    act(() => root?.unmount());
-    host?.remove();
+    // the part above stays as it was: opening one never closes another
+    expect(toggle('choose').getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('"Next" at the foot of a part closes it, opens the following part and moves the focus to it', async () => {
+    startWith({ '16': ['caries.deep'] });
     await mount(<PlanChapter />);
+    await choose({ '16': ['crown'] });
+    await click($('[data-fold="choose"] [data-step-next]'));
+    expect(toggle('choose').getAttribute('aria-expanded')).toBe('false');
     expect(toggle('steps').getAttribute('aria-expanded')).toBe('true');
-    expect(toggle('why').getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(toggle('steps'));
   });
 
   it('the plan summary keeps its case type and plan rows when opened', async () => {
@@ -211,13 +280,12 @@ describe('the short Plan page: three sections of one line each', () => {
     expect($('[data-fold="summary"] [data-case-type]')).not.toBeNull();
   });
 
-  it('a section opens by itself when a link leads into it (#why), without being remembered', async () => {
+  it('a part opens by itself when a link leads into it (#why)', async () => {
     startWith({ '16': ['caries.deep'] });
     await mount(<PlanChapter />, `/cases/${current().id}/plan#why`);
     await settle();
     expect(toggle('why').getAttribute('aria-expanded')).toBe('true');
     expect(toggle('steps').getAttribute('aria-expanded')).toBe('false');
-    expect(localStorage.getItem(FOLD_KEY)).toBeNull();
   });
 
   it('a case whose specialty has no planning chart keeps today\'s page, with the sections open and no strip', async () => {

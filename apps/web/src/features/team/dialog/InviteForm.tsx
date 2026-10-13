@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Copy, Link2, MessageCircle, Plus, Share2, UserPlus, X } from 'lucide-react';
 import { TEAM_INVITE_DAYS, type DentistMatch } from '@casecapture/shared';
 import { Button, cx } from '@/ui/primitives';
+import { SectionFold } from '@/ui/fold';
 import { toast } from '@/ui/overlays';
 import { copyText } from '@/features/export/deliver';
 import { canWebShare, whatsappShareUrl } from '@/features/referral/logic';
@@ -234,11 +235,16 @@ export function InviteForm({ store, caseId, lead, stages, stageId, forUser, forE
         }}
       />
 
-      <details className="mt-1 border-t border-line pt-3" data-testid="team-link-way">
-        <summary className="flex min-h-11 cursor-pointer select-none items-center gap-2 rounded-lg text-[14px] font-semibold text-ink-2 hover:text-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent/30">
-          <Link2 className="size-4" aria-hidden />
-          {t('team.dialog.linkWay')}
-        </summary>
+      <SectionFold
+        variant="subtle"
+        level={4}
+        keepMounted="always"
+        icon={<Link2 className="size-4 shrink-0" aria-hidden />}
+        title={t('team.dialog.linkWay')}
+        titleClassName="text-[14px] font-semibold text-ink-2"
+        className="mt-1 pt-3"
+        data={{ root: { 'data-testid': 'team-link-way' } }}
+      >
         <div className="flex flex-col gap-3 pt-2">
           <p className="text-[12.5px] leading-snug text-ink-3">{t('team.dialog.linkWayHint')}</p>
           {made ? (
@@ -274,7 +280,7 @@ export function InviteForm({ store, caseId, lead, stages, stageId, forUser, forE
             </>
           )}
         </div>
-      </details>
+      </SectionFold>
     </section>
   );
 }

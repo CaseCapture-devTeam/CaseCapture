@@ -17,6 +17,7 @@ import { cx } from '@/ui/primitives';
 import type { StageView } from '../journey';
 import { planStepItems, type PlanStepItem } from '../planSteps';
 import { addAllPlanSteps, addPlanStep, dismissPlanStepSuggestion, restorePlanStepSuggestion, undoPlanStep, type PlanStepsContext } from './journeyActions';
+import { FoldToggle } from '@/ui/fold';
 
 /** Add all is offered from this many open suggestions on. */
 const ADD_ALL_FROM = 3;
@@ -89,14 +90,12 @@ export function PlanStepsStrip({ stages, onGo }: { stages: readonly StageView[];
             </button>
           )}
           {hiddenCount > 0 && (
-            <button type="button" className={linkCls} onClick={() => setShowDismissed((v) => !v)}>
-              {showDismissed ? t('widgets.suggested.hideDismissed') : t('widgets.suggested.showDismissed', { count: hiddenCount })}
-            </button>
+            <FoldToggle open={showDismissed} controls={`${titleId}-list`} onClick={() => setShowDismissed((v) => !v)} word={showDismissed ? t('widgets.suggested.hideDismissed') : t('widgets.suggested.showDismissed', { count: hiddenCount })} className="border-transparent bg-transparent text-accent-text hover:bg-transparent hover:underline" />
           )}
         </div>
       </div>
       <p className="mt-0.5 text-[12.5px] text-ink-3">{t('journey.planSteps.hint')}</p>
-      <ul className="mt-3 flex flex-wrap gap-2">
+      <ul id={`${titleId}-list`} className="mt-3 flex flex-wrap gap-2">
         {shown.map((x) => {
           const label = `${x.text} · ${x.teethText}`;
           const stageItems: MenuItem[] = stages.map((s) => ({ label: s.title, onSelect: () => add(x, s.id) }));

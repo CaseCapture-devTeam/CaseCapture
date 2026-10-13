@@ -94,3 +94,20 @@ describe('the history of charges shows patient pages with their own labels', () 
     expect(host!.textContent).toContain('No activity yet');
   });
 });
+
+describe('the history card (the shared fold)', () => {
+  it('is one header button with aria-expanded and aria-controls, a "Show" / "Hide" word and the ids the page asks for, and opens without moving anything above it', async () => {
+    await show(wallet({ ledger: [exportCharge, pageCharge] as never }));
+    const header = host!.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
+    expect(header.getAttribute('aria-expanded')).toBe('true'); // show() opened it
+    expect(host!.querySelector('section')!.id).toBe('wallet');
+    expect(header.getAttribute('aria-controls')).toBe('wallet-panel');
+    expect(document.getElementById('wallet-panel')!.hasAttribute('hidden')).toBe(false);
+    expect(header.textContent).toContain('Hide');
+    expect(header.className).toContain('min-h-14');
+    await act(async () => void header.click());
+    expect(header.getAttribute('aria-expanded')).toBe('false');
+    expect(header.textContent).toContain('Show');
+    expect(document.getElementById('wallet-panel')!.hasAttribute('hidden')).toBe(true);
+  });
+});

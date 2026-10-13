@@ -17,6 +17,7 @@ import { exportDeliveryI18n } from '@/features/export/delivery.i18n';
 import { toothOptionsI18n } from '@/features/specialties/widgets/teeth/options.i18n';
 import { toothPlanI18n } from '@/features/specialties/widgets/teeth/plan.i18n';
 import { cycleI18n } from '@/features/cases/cycle/i18n';
+import { foldI18n } from '@/ui/fold.i18n';
 import { guideI18n } from '@/features/guide/i18n';
 import { casesTabsI18n } from '@/features/cases/tabs.i18n';
 import { rewardsI18n } from '@/features/hero/i18n';
@@ -573,6 +574,7 @@ const en = {
   exportDelivery: exportDeliveryI18n.en,
   toothPlan: toothPlanI18n.en,
   cycle: cycleI18n.en,
+  fold: foldI18n.en,
   guide: guideI18n.en,
   toothOptions: toothOptionsI18n.en,
   casesTabs: casesTabsI18n.en,

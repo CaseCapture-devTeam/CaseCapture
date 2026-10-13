@@ -11,7 +11,7 @@ import { MoneyBody } from './details/MoneyBody';
 import { PlacesBody } from './details/PlacesBody';
 import { UseBody } from './details/UseBody';
 import { WhenBody } from './details/WhenBody';
-import { Fold } from './Fold';
+import { SectionFold, SectionFoldGroup } from '@/ui/fold';
 import { FOLD_IDS, FOLDS_KEY, usePersistedList, type FoldId } from './storage';
 
 /** One line per fold, written from the data, so the owner can often read the answer without opening it. */
@@ -73,11 +73,13 @@ export function Details({ data, lang, rangeText, permissions }: RangeSec & { per
       <h2 id="insights-more-details" className="m-0 mt-2 text-[13px] font-bold uppercase tracking-[0.06em] text-ink-3">
         {t('console.insights.fold.heading')}
       </h2>
-      {folds.map(({ id, body }) => (
-        <Fold key={id} id={id} title={t(`console.insights.fold.${id}.title`)} summary={summary[id]} open={open.includes(id)} onToggle={() => toggle(id)}>
-          {body()}
-        </Fold>
-      ))}
+      <SectionFoldGroup>
+        {folds.map(({ id, body }) => (
+          <SectionFold key={id} variant="row" level={3} title={t(`console.insights.fold.${id}.title`)} summary={summary[id]} open={open.includes(id)} onOpenChange={() => toggle(id)} bodyClassName="border-t border-line px-4 pb-4 pt-4 sm:px-5" data={{ root: { 'data-fold': id } }}>
+            {body()}
+          </SectionFold>
+        ))}
+      </SectionFoldGroup>
     </section>
   );
 }

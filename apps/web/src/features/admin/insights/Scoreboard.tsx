@@ -5,6 +5,7 @@ import { scoreTiles, type ScoreStatus, type ScoreTile as ScoreTileData, type Sco
 import { cx } from '@/ui/primitives';
 import { ChangeBadge } from '../ui/ChangeBadge';
 import type { RangeSec } from './common';
+import { InfoToggle } from '@/ui/fold';
 
 const PILL: Record<ScoreStatus, string> = { good: 'bg-ok-soft text-ok', watch: 'bg-warn-soft text-warn', act: 'bg-danger-soft text-danger' };
 
@@ -32,16 +33,7 @@ function ScoreTile({ tile, lang }: { tile: Tile; lang: string }) {
         <div className="flex items-center gap-1">
           {tile.status && <StatusPill status={tile.status} />}
           {/* 44 px to tap, pulled into the corner so the tile stays compact */}
-          <button
-            type="button"
-            aria-label={t('console.insights.score.info', { label: tile.label })}
-            aria-expanded={open}
-            aria-controls={meaningId}
-            onClick={() => setOpen((v) => !v)}
-            className="-me-2 -mt-2 grid size-11 place-items-center rounded-full text-ink-3 transition-colors duration-150 hover:bg-surface-2 hover:text-ink"
-          >
-            <Info className="size-4" aria-hidden />
-          </button>
+          <InfoToggle open={open} controls={meaningId} label={t('console.insights.score.info', { label: tile.label })} onClick={() => setOpen((v) => !v)} icon={<Info className="size-4" aria-hidden />} className="-me-2 -mt-2" />
         </div>
       </div>
       <div className="mt-1 text-[13px] font-semibold text-ink-3">{tile.label}</div>

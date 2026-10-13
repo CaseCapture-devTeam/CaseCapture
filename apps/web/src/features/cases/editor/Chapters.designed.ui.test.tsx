@@ -10,7 +10,7 @@ import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
 import { toothJourney } from '../toothJourney';
 import { closeUserDb, openUserDb } from '@/storage/db';
 import { preloadEditors } from '@/features/specialties/widgets/editors';
-import { chartOf, current, openCase, planOf, resetPlanFold, setCycle, writeTool } from '../cycle/cycle.testkit';
+import { chartOf, current, openCase, planOf, setCycle, writeTool } from '../cycle/cycle.testkit';
 import { BUILTIN_TREE } from '@/features/specialties/widgets/teeth/builtinTree';
 import { commitPlanChart } from '@/features/specialties/widgets/teeth/planSuggest';
 import { CycleBar } from './CycleBar';
@@ -30,7 +30,6 @@ beforeAll(() => {
 });
 beforeEach(async () => {
   setCycle(true);
-  resetPlanFold();
   await i18n.changeLanguage('en');
   await openUserDb('chapters-designed-test');
   await preloadEditors();
@@ -216,7 +215,8 @@ describe('Diagnose, two halves', () => {
     expect(fold.getAttribute('data-open')).toBe('false');
     expect(clean(fold.textContent)).toContain('Grouping for the files');
     expect(clean($('[data-grouping-summary]')!.textContent)).toBe('Missing / failing teeth 1');
-    expect($('#grouping-body')).toBeNull(); // built only while it is open
+    expect($('#grouping-body')!.hasAttribute('hidden')).toBe(true); // built only while it is open (the shared fold keeps the empty, hidden body so aria-controls always points somewhere)
+    expect($('#grouping-body')!.childElementCount).toBe(0);
     await click($('[data-grouping-toggle]'));
     const grid = $('#grouping-body > div > div > div')!;
     expect(grid.parentElement!.className).toContain('@container');
@@ -313,8 +313,8 @@ describe('the Records accordion', () => {
     // the number and the tick fill the same circle, so a tick never changes the heading's width either
     writeTool('ceph', CEPH);
     await settle();
-    expect(mark('ceph').className).toContain('size-8');
-    expect(mark('orthoAnalysis').className).toContain('size-8');
+    expect(mark('ceph').className).toContain('size-[26px]'); // a finished step: the tick fills the same circle the number did
+    expect(mark('orthoAnalysis').className).toContain('size-[30px]'); // the step to do now is the larger one
   });
 
   it('“Next” closes this tool, opens the next one, brings its heading into view and moves the focus to it', async () => {
@@ -337,6 +337,29 @@ describe('the Records accordion', () => {
     await click(next('teeth'));
     expect(row('ceph').getAttribute('data-open')).toBe('true');
     expect($('[data-record="teeth"] [data-record-chart]')).not.toBeNull();
+  });
+
+  it('every header has the same chevron at the end of its line, whatever its state, the tooth chart too; the chart can be closed like the others', async () => {
+    writeTool('ceph', CEPH);
+    await mount(<RecordsPanel />);
+    await until(() => !!$('[data-record-chart]'));
+    for (const id of ['teeth', 'ceph', 'orthoAnalysis', 'caseComplexity']) {
+      const header = $<HTMLButtonElement>(`[data-record="${id}"] button[aria-expanded]`)!;
+      const chevron = header.querySelector('svg[data-fold-chevron]')!;
+      expect(header.lastElementChild).toBe(chevron);
+      expect(chevron.getAttribute('class')).toContain('size-5');
+    }
+    const chart = $<HTMLButtonElement>('[data-record="teeth"] button[aria-expanded]')!;
+    expect(chart.getAttribute('aria-expanded')).toBe('true');
+    await click(chart);
+    expect(chart.getAttribute('aria-expanded')).toBe('false');
+    expect($('[data-record="teeth"] [data-record-chart]')).not.toBeNull(); // closed, not taken out of the page
+  });
+
+  it('"Next" says the short name of a tool, not its explanation in brackets', async () => {
+    writeTool('ceph', CEPH);
+    await mount(<RecordsPanel />);
+    expect(nextLabel('orthoAnalysis')).toBe('Next: Case complexity');
   });
 
   it('does not scroll smoothly when the dentist asked for less motion', async () => {

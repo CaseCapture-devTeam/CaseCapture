@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, Plus } from 'lucide-react';
-import { Button, cx } from '@/ui/primitives';
+import { Plus } from 'lucide-react';
+import { Button } from '@/ui/primitives';
+import { FoldToggle } from '@/ui/fold';
 import type { StageView } from '../journey';
 import type { TreatmentStep } from '../planDecide';
 import type { Treatment, TreatmentGroup } from '../planTreatments';
@@ -43,6 +44,7 @@ function TreatmentBlock({ x, stages, onStage, onAddStep, stepMenu }: { x: Treatm
   const withSteps = x.groups.filter((g) => g.steps.length > 0);
   const folds = withSteps.length > FOLD_AFTER;
   const [open, setOpen] = useState(false);
+  const listId = useId();
   const stepCount = withSteps.reduce((n, g) => n + g.steps.length, 0);
   const list = folds && !open ? [] : x.groups;
   return (
@@ -52,23 +54,21 @@ function TreatmentBlock({ x, stages, onStage, onAddStep, stepMenu }: { x: Treatm
           <span className="min-w-0 break-words">
             <bdi className="font-bold text-ink">{x.name}</bdi> · {t('cycle.decide.manySteps', { count: stepCount })}
           </span>
-          <Button
-            variant="secondary"
-            size="sm"
-            className="min-h-11"
-            data-row-fold-toggle
-            aria-expanded={open}
-            aria-label={open ? t('cycle.decide.hideStepsFor', { treatment: x.name }) : t('cycle.decide.showStepsFor', { count: stepCount, treatment: x.name })}
-            icon={<ChevronDown className={cx('size-4 transition-transform motion-reduce:transition-none', open && 'rotate-180')} aria-hidden />}
+          <FoldToggle
+            data-row-fold-toggle=""
+            open={open}
+            controls={listId}
+            word={open ? t('cycle.decide.hideSteps') : t('cycle.decide.showSteps')}
+            label={open ? t('cycle.decide.hideStepsFor', { treatment: x.name }) : t('cycle.decide.showStepsFor', { count: stepCount, treatment: x.name })}
             onClick={() => setOpen((v) => !v)}
-          >
-            {open ? t('cycle.decide.hideSteps') : t('cycle.decide.showSteps')}
-          </Button>
+          />
         </div>
       )}
-      {list.map((g) => (
-        <GroupLines key={g.key} g={g} stages={stages} onStage={onStage} stepMenu={stepMenu} />
-      ))}
+      <div id={listId} hidden={folds && !open} className="flex flex-col gap-1.5">
+        {list.map((g) => (
+          <GroupLines key={g.key} g={g} stages={stages} onStage={onStage} stepMenu={stepMenu} />
+        ))}
+      </div>
       {x.needsStep && (
         <div data-row-nostep className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-ink-2">
           <span className="min-w-0 break-words">

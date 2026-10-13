@@ -8,7 +8,7 @@ import { BarChart, type BarItem } from '../ui/BarChart';
 import { ChangeBadge } from '../ui/ChangeBadge';
 import { Section } from '../ui/Section';
 import { scopeRange, type RangeSec } from './common';
-import { Fold } from './Fold';
+import { SectionFold } from '@/ui/fold';
 
 /** The outsiders who open a shared case, before they are dentists: five steps, then the same story in a few plain sentences. */
 export function ShareLane({ data, lang, rangeText }: RangeSec) {
@@ -86,10 +86,10 @@ export function ShareLane({ data, lang, rangeText }: RangeSec) {
       <p className="m-0 mt-3 text-[12.5px] leading-relaxed text-ink-3">{t('console.insights.lane.privacy')}</p>
 
       <div className="mt-4">
-        <Fold id="read" nested title={t('console.insights.share.scrollTitle')} open={readOpen} onToggle={() => setReadOpen((v) => !v)}>
+        <SectionFold level={4} title={t('console.insights.share.scrollTitle')} open={readOpen} onOpenChange={setReadOpen} bodyClassName="mt-3 border-t border-line pt-4" data={{ root: { 'data-fold': 'read' } }}>
           <BarChart items={buckets} lang={lang} color="var(--chart-2)" title={t('console.insights.share.scrollTitle')} description={t('console.insights.share.scrollDesc')} />
           <p className="m-0 mt-3 text-[12.5px] text-ink-3">{t('console.insights.share.scrollNote')}</p>
-        </Fold>
+        </SectionFold>
       </div>
     </Section>
   );

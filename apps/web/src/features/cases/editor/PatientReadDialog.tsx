@@ -30,6 +30,7 @@ import { objectUrl } from '@/lib/hooks';
 import { thumbUrl } from '@/features/photos/thumbUrl';
 import { Dialog, toast } from '@/ui/overlays';
 import { Button, Input, Segmented, Textarea, cx } from '@/ui/primitives';
+import { FoldToggle } from '@/ui/fold';
 
 const RADIOGRAPH_KINDS = new Set(['opg', 'ceph', 'rad']);
 /** The order the fields are shown in. */
@@ -328,9 +329,7 @@ export default function PatientReadDialog({ open, onClose, reader = readPatient,
               <Button variant="secondary" icon={<Camera className="size-4" />} onClick={() => cameraRef.current?.click()}>
                 {t('patientRead.takePhoto')}
               </Button>
-              <Button variant="secondary" icon={<ClipboardPaste className="size-4" />} aria-pressed={pasteOpen} onClick={() => setPasteOpen((o) => !o)}>
-                {t('patientRead.pasteText')}
-              </Button>
+              <FoldToggle icon={<ClipboardPaste className="size-4" aria-hidden />} open={pasteOpen} controls="pr-paste-box" onClick={() => setPasteOpen((o) => !o)} word={t('patientRead.pasteText')} className="min-h-11 text-[14px]" />
             </div>
             <p className="-mt-3 text-[12.5px] text-ink-3">{t('patientRead.chooseFileHint')}</p>
             {/* No `accept` on the file picker: a filter would grey out .dcm files on iPhone and Android. */}
@@ -371,7 +370,7 @@ export default function PatientReadDialog({ open, onClose, reader = readPatient,
             )}
 
             {pasteOpen && (
-              <div className="flex flex-col gap-1.5">
+              <div id="pr-paste-box" className="flex flex-col gap-1.5">
                 <label htmlFor="pr-paste" className="text-[13px] font-semibold text-ink-2">
                   {t('patientRead.pasteLabel')}
                 </label>

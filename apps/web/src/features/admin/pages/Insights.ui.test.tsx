@@ -693,7 +693,7 @@ describe('Insights page: more details', () => {
     expect(host!.querySelectorAll('[data-opportunity]')).toHaveLength(6);
     await click(toggle('groups'));
     expect(host!.querySelector('[data-opportunity]')).toBeNull();
-    expect(toggle('groups').className).toContain('min-h-11');
+    expect(toggle('groups').className).toContain('min-h-14'); // every section header is 56 px or taller
   });
 
   it('remembers which cards are open in this browser', async () => {

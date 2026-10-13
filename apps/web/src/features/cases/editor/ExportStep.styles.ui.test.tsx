@@ -114,9 +114,12 @@ describe('Export step: the Style picker', () => {
 
   it('keeps the old theme, layout and web pickers under a collapsed "Fine-tune"', async () => {
     await show();
-    const details = host!.querySelector<HTMLDetailsElement>('[data-testid="fine-tune"]')!;
-    expect(details.open).toBe(false);
-    expect(details.querySelector('summary')?.textContent).toContain('Fine-tune');
+    // (was a native <details>; it is the shared SectionFold now: a real button with aria-expanded, closed, its content kept in the page)
+    const details = host!.querySelector<HTMLElement>('[data-testid="fine-tune"]')!;
+    const toggle = details.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.getAttribute('aria-controls')).toBe(details.querySelector('[hidden]')!.id);
+    expect(toggle.textContent).toContain('Fine-tune');
     expect(details.querySelector('#export-design')).toBeTruthy();
     expect(details.textContent).toContain('Colour theme');
     // the style picker is above it, not inside it
@@ -159,7 +162,7 @@ describe('Export step: the Style picker', () => {
       expect(b.getAttribute('aria-label')).toBeTruthy();
       expect(b.textContent!.length).toBeGreaterThan(10);
     }
-    expect(host!.querySelector('summary')!.className).toContain('min-h-11');
+    expect(host!.querySelector('[data-testid="fine-tune"] button[aria-expanded]')!.className).toContain('min-h-11'); // the Fine-tune header (was a <summary>)
   });
 
   it('locked styles are marked, cannot be picked, and a locked one already on the case is dropped', async () => {

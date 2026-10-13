@@ -10,7 +10,7 @@ import { usePlanChartAsk } from '@/features/specialties/widgets/teeth/planChartA
 import { commitPlanChart } from '@/features/specialties/widgets/teeth/planSuggest';
 import { BUILTIN_TREE } from '@/features/specialties/widgets/teeth/builtinTree';
 import { ToastHost } from '@/ui/overlays';
-import { chartOf, current, openCase, planAnswering, resetPlanFold, setCycle, writeTool } from '../cycle/cycle.testkit';
+import { chartOf, current, openCase, planAnswering, setCycle, writeTool } from '../cycle/cycle.testkit';
 import { deriveJourney } from '../journey';
 import { PlanChapter } from './PlanChapter';
 import { TrackStep } from './TrackStep';
@@ -32,7 +32,6 @@ beforeAll(async () => {
 afterAll(() => deleteUserDb('plan-chapter-groups-test'));
 beforeEach(async () => {
   setCycle(true);
-  resetPlanFold();
   setMedia(true);
   await i18n.changeLanguage('en');
   Element.prototype.scrollTo = vi.fn() as unknown as typeof Element.prototype.scrollTo;

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, CloudCheck, CloudDownload, CloudOff, CloudUpload, FolderOpen, Info, LoaderCircle, RefreshCw, ShieldCheck, TriangleAlert, Unplug } from 'lucide-react';
+import { CloudCheck, CloudDownload, CloudOff, CloudUpload, FolderOpen, Info, LoaderCircle, RefreshCw, ShieldCheck, TriangleAlert, Unplug } from 'lucide-react';
 import { useSettings } from '@/app/stores';
 import { Button, Card, SectionTitle, Switch, cx } from '@/ui/primitives';
+import { SectionFold } from '@/ui/fold';
 import { confirmDialogWithOption, toast } from '@/ui/overlays';
 import { useRelativeTime, useTick } from '@/lib/hooks';
 import { useSession } from '@/features/auth/session';
@@ -195,12 +196,8 @@ export function DriveCard() {
 
           <DriveSelfCheck disabled={!online || busyNow} />
 
-          <details className="group border-t border-line pt-3" data-drive-more>
-            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-[13.5px] font-semibold text-ink-2 [&::-webkit-details-marker]:hidden">
-              <ChevronRight className="size-4 transition-transform duration-150 group-open:rotate-90 rtl:rotate-180 rtl:group-open:rotate-90 motion-reduce:transition-none" aria-hidden />
-              {t('drive.moreOptions')}
-            </summary>
-            <div className="flex flex-wrap gap-2 pt-2">
+          <SectionFold variant="subtle" level={4} keepMounted="always" title={t('drive.moreOptions')} data={{ root: { 'data-drive-more': '' } }}>
+            <div className="flex flex-wrap gap-2 pt-1">
               <Button
                 variant="secondary"
                 icon={<RefreshCw className="size-4" aria-hidden />}
@@ -220,7 +217,7 @@ export function DriveCard() {
                 {t('drive.restore.button')}
               </Button>
             </div>
-          </details>
+          </SectionFold>
 
           <div>
             <Button variant="ghost" icon={<Unplug className="size-4" aria-hidden />} loading={busy === 'disconnect'} onClick={() => void onDisconnect()}>

@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import i18n, { applyDir } from '@/i18n';
 import { getSpecialty, useEditor } from '@/app/stores';
 import { closeUserDb, openUserDb } from '@/storage/db';
-import { chartOf, current, findingTexts, openCase, problemTexts, resetPlanFold, setCycle, writeTool } from '../cycle/cycle.testkit';
+import { chartOf, current, findingTexts, openCase, problemTexts, setCycle, writeTool } from '../cycle/cycle.testkit';
 import { problemPlacement } from '../cycle/problemColumn';
 import { slotOfText } from '../cycle/problemList';
 import { setKeyFinding } from '../cycle/sync';
@@ -21,7 +21,6 @@ beforeAll(() => {
 });
 beforeEach(async () => {
   setCycle(true);
-  resetPlanFold();
   await i18n.changeLanguage('en');
   await openUserDb('problem-list-test');
   Element.prototype.scrollTo = vi.fn() as unknown as typeof Element.prototype.scrollTo;
@@ -292,7 +291,8 @@ describe('the grouping for the files', () => {
     expect(fold.getAttribute('data-open')).toBe('false');
     expect(clean(fold.textContent)).toContain('Grouping for the files');
     expect(clean($('[data-grouping-summary]')!.textContent)).toBe('Missing / failing teeth 1 · Findings 2');
-    expect($('#grouping-body')).toBeNull();
+    expect($('#grouping-body')!.hasAttribute('hidden')).toBe(true); // empty and hidden while closed (the shared fold keeps the body so aria-controls points somewhere)
+    expect($('#grouping-body')!.childElementCount).toBe(0);
     await click($('[data-grouping-toggle]'));
     expect(fold.getAttribute('data-open')).toBe('true');
     const body = $('#grouping-body')!;

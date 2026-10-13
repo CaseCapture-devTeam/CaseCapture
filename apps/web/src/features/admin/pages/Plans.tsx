@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as Tabs from '@radix-ui/react-tabs';
-import { Archive, ArrowDown, ArrowUp, Check, CalendarClock, ChevronDown, HeartHandshake, Infinity as InfinityIcon, Pencil, Plus, RotateCcw, Trash2, Users, Wallet } from 'lucide-react';
+import { Archive, ArrowDown, ArrowUp, Check, CalendarClock, HeartHandshake, Infinity as InfinityIcon, Pencil, Plus, RotateCcw, Trash2, Users, Wallet } from 'lucide-react';
 import type { AdminPackDto, AdminPlanDto, LicenceFormat } from '@casecapture/shared';
 import { Badge, Button, Card, Checkbox, EmptyState, Field, Input, PageHeader, Segmented, Switch, Textarea, cx } from '@/ui/primitives';
+import { SectionFold } from '@/ui/fold';
 import { Dialog, toast } from '@/ui/overlays';
 import { adminApi } from '../api';
 import { errorText, fieldErrorText, fieldErrorsOf, saveErrorText } from '../errors';
@@ -162,20 +163,20 @@ function MonthlyTrack() {
         </Card>
       )}
 
-      <div className="rounded-[var(--radius)] border border-line bg-surface">
-        <button type="button" aria-expanded={showPacks} aria-controls="packs-advanced" onClick={() => setShowPacks((v) => !v)} className="flex min-h-12 w-full items-center justify-between gap-3 px-4 py-2.5 text-start">
-          <span className="min-w-0">
-            <span className="block text-[15px] font-bold text-ink">{t('console.plans.advanced')}</span>
-            <span className="block text-[12.5px] text-ink-3">{t('console.plans.advancedPacks')}</span>
-          </span>
-          <span className="flex items-center gap-2 text-[13px] font-medium text-ink-3">
-            {packs.data && packs.data.length > 0 && <Badge tone="neutral">{packs.data.length}</Badge>}
-            {showPacks ? t('console.plans.advancedHide') : t('console.plans.advancedShow')}
-            <ChevronDown className={cx('size-4 transition-transform duration-150 motion-reduce:transition-none', showPacks && 'rotate-180')} aria-hidden />
-          </span>
-        </button>
-        {showPacks && (
-      <div id="packs-advanced" className="border-t border-line p-4">
+      <SectionFold
+        variant="plain"
+        level={3}
+        open={showPacks}
+        onOpenChange={setShowPacks}
+        bodyId="packs-advanced"
+        title={t('console.plans.advanced')}
+        summary={t('console.plans.advancedPacks')}
+        {...(packs.data && packs.data.length > 0 ? { count: packs.data.length } : {})}
+        toggleWord={{ open: t('console.plans.advancedHide'), closed: t('console.plans.advancedShow') }}
+        className="rounded-[var(--radius)] border border-line bg-surface"
+        buttonClassName="min-h-12 px-4 py-2.5"
+        bodyClassName="border-t border-line p-4"
+      >
       <Section
         title={t('console.packs.title')}
         description={t('console.packs.subtitle')}
@@ -226,9 +227,7 @@ function MonthlyTrack() {
           </ul>
         )}
       </Section>
-      </div>
-        )}
-      </div>
+      </SectionFold>
 
       <ConfirmWithReason
         open={removing !== null}

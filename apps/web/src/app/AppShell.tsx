@@ -1,10 +1,11 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import * as RDialog from '@radix-ui/react-dialog';
 import { motion, useReducedMotion } from 'motion/react';
-import { ChevronDown, CirclePlay, Crown, FolderOpen, Home, Languages, LogOut, Menu as MenuIcon, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, Sun, SunMoon, UserCog, X } from 'lucide-react';
+import { CirclePlay, Crown, FolderOpen, Home, Languages, LogOut, Menu as MenuIcon, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, Sun, SunMoon, UserCog, X } from 'lucide-react';
 import { PageHeaderSlotProvider, cx } from '@/ui/primitives';
+import { SectionFold } from '@/ui/fold';
 import { Menu } from '@/ui/overlays';
 import { useExitPresence } from '@/ui/useExitPresence';
 import { BrandLogo } from '@/ui/BrandLogo';
@@ -215,7 +216,6 @@ function RailBody({
   const user = useSession((s) => s.user);
   const { mode, setMode } = useTheme();
   const navigate = useNavigate();
-  const accountId = useId();
   const nextMode = mode === 'light' ? 'dark' : mode === 'dark' ? 'system' : 'light';
   const ThemeIcon = mode === 'light' ? Sun : mode === 'dark' ? Moon : SunMoon;
   const flip = (fn: () => void) => () => {
@@ -223,22 +223,7 @@ function RailBody({
     onNavigate?.();
   };
   // "Account & settings" keeps the look, the language and the settings page together, at the end of the list.
-  // Closed until the dentist opens it (the choice is remembered), so the menu stays short.
-  const [accountOpen, setAccountOpen] = useState(() => {
-    try {
-      return localStorage.getItem('cc.rail.account') === '1';
-    } catch {
-      return false;
-    }
-  });
-  useEffect(() => {
-    try {
-      localStorage.setItem('cc.rail.account', accountOpen ? '1' : '0');
-    } catch {
-      /* ignore */
-    }
-  }, [accountOpen]);
-  const toggleAccount = () => setAccountOpen((o) => !o);
+  // Closed until the dentist opens it (the choice is remembered under `cc.rail.account`, by the shared fold), so the menu stays short.
   const modeLabel = t('nav.mode', { mode: t(`settings.${mode}`) });
   const langLabel = t('nav.language', { lang: i18n.language === 'ar' ? 'العربية' : 'English' });
   const switchLang = flip(() => setLang(i18n.language === 'ar' ? 'en' : 'ar'));
@@ -312,20 +297,20 @@ function RailBody({
             ]}
           />
         ) : (
-          <div data-testid="rail-account">
-            <button
-              type="button"
-              onClick={toggleAccount}
-              aria-expanded={accountOpen}
-              aria-controls={accountId}
-              className="flex h-11 w-full items-center gap-3 rounded-xl px-3 text-[13.5px] font-medium text-rail-text transition-[background-color,color] duration-150 hover:bg-rail-active/70 hover:text-white"
-            >
-              <UserCog className="size-5 shrink-0" />
-              <span className="min-w-0 flex-1 truncate text-start">{t('nav.account')}</span>
-              <ChevronDown className={cx('size-4 shrink-0 transition-transform duration-150 motion-reduce:transition-none', accountOpen && 'rotate-180')} aria-hidden />
-            </button>
-            {accountOpen && (
-              <div id={accountId} className="ms-5 mt-1 flex flex-col gap-1 border-s border-white/10 ps-2">
+          <SectionFold
+            variant="plain"
+            level="none"
+            rememberKey="cc.rail.account"
+            icon={<UserCog className="size-5 shrink-0" aria-hidden />}
+            title={t('nav.account')}
+            titleClassName="truncate text-[13.5px] font-medium"
+            buttonClassName="rounded-xl px-3 text-rail-text transition-[background-color,color] duration-150 hover:bg-rail-active/70 hover:text-white"
+            chevronClassName="text-rail-text"
+            bodyClassName="ms-5 mt-1 flex flex-col gap-1 border-s border-white/10 ps-2"
+            data={{ root: { 'data-testid': 'rail-account' } }}
+          >
+            {(
+              <>
                 <RailButton compact={false} icon={<ThemeIcon className="size-[18px]" />} label={modeLabel} onClick={() => setMode(nextMode)} />
                 <RailButton compact={false} icon={<Languages className="size-[18px]" />} label={langLabel} onClick={switchLang} />
                 <NavLink
@@ -341,9 +326,9 @@ function RailBody({
                   <Settings className="size-[18px] shrink-0" />
                   <span>{t('nav.settings')}</span>
                 </NavLink>
-              </div>
+              </>
             )}
-          </div>
+          </SectionFold>
         )}
         <div className="mt-2 flex flex-col gap-1 border-t border-white/10 pt-3">
           <InstallRailCard compact={compact} />

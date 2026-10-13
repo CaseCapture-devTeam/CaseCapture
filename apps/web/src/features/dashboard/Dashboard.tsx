@@ -5,6 +5,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowRight, CalendarDays, Camera, CirclePlay, FileDown, FolderOpen, Plus, ShieldCheck, Sparkles } from 'lucide-react';
 import { db, kvGet, kvSet } from '@/storage/db';
 import { Button, Card, EmptyState } from '@/ui/primitives';
+import { FoldToggle } from '@/ui/fold';
 import { BrandLogo } from '@/ui/BrandLogo';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import { useNewCase, createCase } from '@/features/cases/newCase';
@@ -168,9 +169,7 @@ export function Dashboard() {
       <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <p className="text-[15px] font-medium text-ink-2">{t('dashboard.subtitle')}</p>
         {canShowSummary && (
-          <Button variant="ghost" icon={<CalendarDays className="size-4" aria-hidden />} aria-expanded={summaryOpen} onClick={() => setSummaryOpen((v) => !v)}>
-            {t('summary.lastMonth')}
-          </Button>
+          <FoldToggle icon={<CalendarDays className="size-4" aria-hidden />} open={summaryOpen} controls="month-summary" onClick={() => setSummaryOpen((v) => !v)} word={t('summary.lastMonth')} className="border-transparent bg-transparent" />
         )}
       </div>
 
@@ -184,7 +183,11 @@ export function Dashboard() {
       {/* The other dentists meet the same card among the cards of this grid; the grid collapses when none of them has anything to show. */}
       {cases.length > 0 && welcome.state !== 'bringing' && (
         <div className="mt-6 grid gap-4 empty:hidden">
-          {summaryOpen && canShowSummary && summary && <MonthSummaryCard summary={summary} onClose={() => setSummaryOpen(false)} />}
+          {summaryOpen && canShowSummary && summary && (
+            <div id="month-summary">
+              <MonthSummaryCard summary={summary} onClose={() => setSummaryOpen(false)} />
+            </div>
+          )}
           {showProtect && <ProtectCard onDismiss={dismissProtect} />}
           {showChecklist && checklist && <ChecklistCard state={checklist} onStep={openStep} onDismiss={dismissChecklist} />}
           <PushCard />

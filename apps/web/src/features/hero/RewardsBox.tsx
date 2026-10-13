@@ -1,7 +1,8 @@
 import { useId, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, Flame, Gift, Trophy } from 'lucide-react';
+import { Flame, Gift, Trophy } from 'lucide-react';
 import { cx } from '@/ui/primitives';
+import { FoldChevron } from '@/ui/fold';
 import { trackFeature } from '@/features/sync/caseEvents';
 import { GiftRow } from './GiftRow';
 import { LevelUpMoment, type LevelUp } from './LevelUpMoment';
@@ -128,7 +129,7 @@ function CompactRewards({ model, gifts, glow, shineMedal, onGotIt, levelUp = nul
               {model.streak.weeks}
             </span>
           )}
-          <ChevronDown className={cx('size-4 shrink-0 transition-transform duration-150 motion-reduce:transition-none', open && 'rotate-180')} aria-hidden />
+          <FoldChevron open={open} small className="text-current" />
         </span>
         {bar}
       </button>
