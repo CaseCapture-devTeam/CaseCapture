@@ -1,5 +1,5 @@
 /**
- * Text helpers for payment screenshots (InstaPay / Vodafone Cash), shared by the phone (on-device reader) and the server (AI reader), so that
+ * Text helpers for payment screenshots (InstaPay / Vodafone Cash), shared by the app (the amount box) and the server (AI reader), so that
  * both sides fold digits, read amounts, convert Cairo time and recognise phone numbers in exactly one way.
  */
 
