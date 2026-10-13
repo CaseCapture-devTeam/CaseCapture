@@ -2,8 +2,7 @@
 import type { DeckContext } from '@/features/export/context';
 import { tokens } from '@/features/export/looks/tokens';
 import { WIDGET_DEFS, type WidgetPage, type WidgetTable } from './defs';
-import { effectiveTool, toolIdsForExport } from './effective';
-import { readContextFor } from './registry';
+import { effectiveTool, readContextForSpecialty, toolIdsForExport } from './effective';
 import { pick } from './schema';
 import { TABLE_AREA, cellHead, cellText, minRowHeight, noteBlockHeight, rowTextHeight, splitPage, tableFont, tableRoom } from './tablePaging';
 import { langOf } from './tool';
@@ -15,7 +14,7 @@ export const caseWidgets = (ctx: Pick<DeckContext, 'c'>): Record<string, unknown
 /** The definition of a tool as this specialty uses it (the template's settings applied), else the shared one. */
 const defOf = (ctx: Pick<DeckContext, 'sp'>, id: string) => effectiveTool(ctx.sp, id)?.def ?? WIDGET_DEFS[id];
 
-const exportCtx = (ctx: Pick<DeckContext, 'c'>) => ({ c: ctx.c, rc: readContextFor(ctx.c) });
+const exportCtx = (ctx: Pick<DeckContext, 'c' | 'sp'>) => ({ c: ctx.c, rc: readContextForSpecialty(ctx.c, ctx.sp) });
 
 /** The table of one widget for this case, or null when the widget is unknown or has nothing to show. */
 export function widgetTable(ctx: DeckContext, id: string): WidgetTable | null {

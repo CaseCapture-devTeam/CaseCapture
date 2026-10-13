@@ -47,9 +47,8 @@ import {
   type ToothPickerField,
   type WidgetSchema,
 } from './schema';
-import { effectiveSchema } from './effective';
+import { effectiveSchema, readContextForSpecialty } from './effective';
 import { keepShown } from './customSchema';
-import { readContextFor } from './registry';
 import { StaleProposalNotice } from './StaleProposalNotice';
 import { MouthChart } from './teeth/MouthChart';
 import { compareFdi, dentitionNeeded, toothName, toothText } from './teeth/numbering';
@@ -199,33 +198,47 @@ function Needs({ missing }: { missing: FieldResult['missing'] }) {
 /* ---------------------------------------------------------------- select */
 
 function SelectChips({ f, r, current, lang, onSet }: { f: SelectField; r: FieldResult; current: string[]; lang: Lang; onSet: (v: string[]) => void }) {
+  const { t } = useTranslation();
   const id = useId();
+  // A choice with a derived default: until the dentist taps one, the value another tool gives is drawn softly selected, with where it came from.
+  const source = f.derive ? pick(f.derive.from.label, lang) : '';
+  const soft = r.derivedFrom && typeof r.value === 'string' && !current.length ? r.value : undefined;
   const toggle = (v: string) => {
     if (f.multi) onSet(current.includes(v) ? current.filter((x) => x !== v) : [...current, v]);
     else onSet(current[0] === v ? [] : [v]);
   };
   return (
     <div className="flex flex-col gap-1.5">
-      <span id={id} className="text-[13px] font-semibold text-ink-2">
-        {pick(f.label, lang)}
-      </span>
+      <div className="flex items-baseline justify-between gap-2">
+        <span id={id} className="text-[13px] font-semibold text-ink-2">
+          {pick(f.label, lang)}
+        </span>
+        {soft && (
+          <span data-derived-badge className="rounded-md bg-surface-2 px-1.5 py-0.5 text-[11px] font-bold text-ink-3">
+            {t('widgets.derive.badge', { source })}
+          </span>
+        )}
+      </div>
       <div role={f.multi ? 'group' : 'radiogroup'} aria-labelledby={id} className="flex flex-wrap gap-1.5">
         {/* a choice the dentist retired is not offered for new answers, but a case that holds it still shows it */}
         {f.options.filter((o) => !o.retired || current.includes(o.value)).map((o) => {
           const on = current.includes(o.value);
+          const derived = soft === o.value;
           const flag = o.tone === 'flag';
           return (
             <button
               key={o.value}
               type="button"
               role={f.multi ? undefined : 'radio'}
-              aria-checked={f.multi ? undefined : on}
+              aria-checked={f.multi ? undefined : on || derived}
               aria-pressed={f.multi ? on : undefined}
+              data-derived={derived ? 'true' : undefined}
               onClick={() => toggle(o.value)}
               className={cx(
                 'min-h-9 rounded-full border px-3 text-[13px] font-semibold outline-none transition-colors pointer-coarse:min-h-11',
                 'focus-visible:ring-[3px] focus-visible:ring-accent/50',
-                on ? (flag ? 'border-danger bg-danger-soft text-danger' : 'border-accent bg-accent-soft text-accent-text') : 'border-line bg-surface text-ink hover:bg-surface-2',
+                // soft = filled in by itself, not yet his own choice: a dashed edge and a lighter fill; any tap makes it solid
+                derived ? 'border-dashed border-accent bg-accent-soft/50 text-accent-text' : on ? (flag ? 'border-danger bg-danger-soft text-danger' : 'border-accent bg-accent-soft text-accent-text') : 'border-line bg-surface text-ink hover:bg-surface-2',
               )}
             >
               {pick(o.label, lang)}
@@ -233,6 +246,21 @@ function SelectChips({ f, r, current, lang, onSet }: { f: SelectField; r: FieldR
           );
         })}
       </div>
+      {soft && r.derivedFrom?.reason && (
+        <p data-derived-reason className="text-[12.5px] text-ink-3">
+          {pick(r.derivedFrom.reason, lang)}
+        </p>
+      )}
+      {r.sourceNow && !soft && (
+        <div data-source-now className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+          <span title={r.sourceNow.reason ? pick(r.sourceNow.reason, lang) : undefined} className="text-[12.5px] text-ink-3">
+            {t('widgets.derive.now', { source, value: pick(r.sourceNow.label, lang) })}
+          </span>
+          <Button variant="ghost" size="sm" className="min-h-11" onClick={() => onSet([])}>
+            {t('widgets.derive.use', { source })}
+          </Button>
+        </div>
+      )}
       {r.filled && r.status !== 'none' && (
         <div className="flex min-h-6 items-center">
           <StatusPill r={r} lang={lang} />
@@ -745,7 +773,9 @@ export function SchemaWidgetEditor({ def: standard, value, onChange, specialty }
   // The patient (sex, age) and the other tools of the case, so norms and typed inputs can be worked out.
   const patient = useEditor((s) => s.c?.patient);
   const widgets = useEditor((s) => s.c?.widgets);
-  const ctx = useMemo<ReadContext | undefined>(() => (patient ? readContextFor({ patient, widgets }) : undefined), [patient, widgets]);
+  // (read through this specialty's template, so a value taken from another tool follows the same norms as that tool's own form)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const ctx = useMemo<ReadContext | undefined>(() => (patient ? readContextForSpecialty({ patient, widgets }, getSpecialty(specialty)) : undefined), [patient, widgets, specialty, custom]);
   const data = useMemo(() => parseWidgetData(effective, value), [effective, value]);
   // A field the template hides for new input but that holds a value is drawn; once drawn it stays for this editing session, so clearing its
   // value (backspace in the input) never makes the field disappear under the cursor.
@@ -783,6 +813,7 @@ export function SchemaWidgetEditor({ def: standard, value, onChange, specialty }
               </h4>
               <p className="text-[12.5px] text-ink-3">
                 {t('widgets.filledCount', { filled: sum.filled, total: sum.total })}
+                {sum.derived > 0 && <span data-derived-count> · {t('widgets.derivedCount', { count: sum.derived })}</span>}
                 {sum.abnormal > 0 && <span className="font-semibold text-warn"> · {t('widgets.outsideNorm', { count: sum.abnormal })}</span>}
               </p>
             </div>

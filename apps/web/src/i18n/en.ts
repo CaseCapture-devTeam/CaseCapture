@@ -328,6 +328,8 @@ const en = {
     generalNorm: 'General norm', generalNormHint: 'This case has no matching sex or age, so the general value is used.',
     normFor: 'Norm for {{who}}',
     needs: 'Needs: {{items}}',
+    derivedCount: '{{count}} filled in by itself',
+    derive: { badge: 'From {{source}}', now: '{{source}}: {{value}}', use: 'Use {{source}} value' },
     sets: {
       title: 'Analyses to use', hint: 'Tap to switch an analysis on or off. A measurement that belongs to several analyses is entered once. Values of analyses you switch off are kept; they just stay out of the form and the export.',
       aria: 'Analyses to use for this record',

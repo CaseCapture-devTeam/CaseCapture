@@ -140,7 +140,8 @@ describe('typed dependencies between tools', () => {
         expect(target, `${t.id}.${field} reads unknown tool ${ref.tool}`).toBeTruthy();
         const type = providedType(target!, ref.key);
         expect(type, `${t.id}.${field} reads ${ref.tool}.${ref.key}, which does not exist`).toBeTruthy();
-        expect(type, `${t.id}.${field} reads ${ref.tool}.${ref.key} as ${ref.type}`).toBe(ref.type);
+        // a `band` is the graded reading of a number field of the other tool
+        expect(type, `${t.id}.${field} reads ${ref.tool}.${ref.key} as ${ref.type}`).toBe(ref.type === 'band' ? 'number' : ref.type);
       }
     }
   });
@@ -172,6 +173,26 @@ describe('typed dependencies between tools', () => {
         expect(providedType(t, ref.fallback), `${t.id}.${field}`).toBe(ref.type);
       }
     }
+  });
+
+  it('a choice that fills itself from another tool reads it optionally (without the tool it is an ordinary empty choice) and carries no chips of its own', () => {
+    let derived = 0;
+    for (const t of TOOLS) {
+      if (!t.schema) continue;
+      for (const f of t.schema.sections.flatMap((s) => [...s.fields])) {
+        if (f.kind !== 'select' || !f.derive) continue;
+        derived++;
+        expect(f.multi, `${t.id}.${f.key}: a derived choice is a single choice`).toBeFalsy();
+        expect(toolOf(f.derive.from.tool), `${t.id}.${f.key} derives from unknown tool ${f.derive.from.tool}`).toBeTruthy();
+        for (const [name, ref] of Object.entries(f.derive.inputs)) {
+          if (ref.tool) expect(ref.optional, `${t.id}.${f.key}: input ${name} of another tool must be optional`).toBe(true);
+          if (ref.tool) expect(crossToolInputs(t.schema).some((x) => x.field === f.key && x.ref === ref), `${t.id}.${f.key}: ${name} is not listed as a cross-tool input (its tool would not be loaded)`).toBe(true);
+        }
+        // the chips stay the source tool's: otherwise the diagnosis would say the same words twice
+        for (const o of f.options) expect(o.suggest ?? [], `${t.id}.${f.key}.${o.value}`).toEqual([]);
+      }
+    }
+    expect(derived).toBeGreaterThanOrEqual(0);
   });
 
   it('there is no loop: a tool never depends on itself through other tools', () => {

@@ -6,9 +6,9 @@
  * This module holds data and pure functions only: no React, no UI. Forms are loaded on demand through `tool.editor`.
  */
 import type { CaseRecord } from '@/domain/types';
-import { patientInfoOf, type InputType, type ReadContext } from './context';
+import { patientInfoOf, type BandReading, type InputType, type ReadContext } from './context';
 import type { InputRef } from './inputs';
-import { interpret, type Field, type Reading, type WidgetSchema } from './schema';
+import { interpret, type Field, type FieldResult, type Reading, type WidgetSchema } from './schema';
 import type { ClinicalTool, StaleProposal, WidgetDef } from './tool';
 
 // One module per tool, found by file name and loaded ON DEMAND: a case only pays for its own specialty's tools (see `ensureTools`).
@@ -106,34 +106,58 @@ if (import.meta.env.MODE === 'test' && !(globalThis as { __LAZY_TOOLS__?: boolea
  * the same case (for typed inputs). One context serves a whole case; other tools are read once and kept. A tool that (directly or
  * through others) reads itself gets "missing", never a loop.
  */
-export function readContextFor(c: Pick<CaseRecord, 'patient'> & Partial<Pick<CaseRecord, 'widgets'>>, now?: Date): ReadContext {
+export function readContextFor(
+  c: Pick<CaseRecord, 'patient'> & Partial<Pick<CaseRecord, 'widgets'>>,
+  now?: Date,
+  /**
+   * The schema of a tool as the specialty's template shapes it (edited norms, hidden fields). Left out, the built-in schema is read. A caller that
+   * knows the specialty passes it (see `readContextForSpecialty` in effective.ts), so what one tool reads from another follows the same norms as the
+   * form of the tool it comes from.
+   */
+  schemaOf?: (toolId: string) => WidgetSchema | undefined,
+): ReadContext {
   const widgets = c.widgets ?? {};
   const readings = new Map<string, Reading>();
   const busy = new Set<string>();
+  /** The reading of another tool (once per tool), or undefined for an unknown tool, a tool without a schema, or a loop. */
+  const readingOf = (toolId: string): Reading | undefined => {
+    const tool = toolOf(toolId);
+    const schema = tool?.schema && (schemaOf?.(toolId) ?? tool.schema);
+    if (!schema || busy.has(toolId)) return undefined;
+    busy.add(toolId);
+    try {
+      let reading = readings.get(toolId);
+      if (!reading) {
+        reading = interpret(schema, widgets[toolId], ctx);
+        readings.set(toolId, reading);
+      }
+      return reading;
+    } finally {
+      busy.delete(toolId);
+    }
+  };
   const ctx: ReadContext = {
     patient: patientInfoOf(c.patient, now),
     external: (toolId, key) => {
       const tool = toolOf(toolId);
       if (!tool || busy.has(toolId)) return undefined;
-      const data = widgets[toolId];
       const given = tool.provides?.[key];
-      if (given) return given.read(data);
-      if (!tool.schema) return undefined;
-      busy.add(toolId);
-      try {
-        let reading = readings.get(toolId);
-        if (!reading) {
-          reading = interpret(tool.schema, data, ctx);
-          readings.set(toolId, reading);
-        }
-        const r = reading.fields[key];
-        return r?.filled ? r.value : undefined;
-      } finally {
-        busy.delete(toolId);
-      }
+      if (given) return given.read(widgets[toolId]);
+      const r = readingOf(toolId)?.fields[key];
+      return r?.filled ? r.value : undefined;
     },
+    externalBand: (toolId, key) => bandOf(readingOf(toolId)?.fields[key]),
   };
   return ctx;
+}
+
+/**
+ * The graded reading of a number field: its value, which side of its norm it falls on, and the wording of its band. `undefined` when it is
+ * not a number, has no value, or has no norm for this patient (an adult-only value of a child): then it is not graded and nothing is said.
+ */
+export function bandOf(r: FieldResult | undefined): BandReading | undefined {
+  if (!r?.filled || typeof r.value !== 'number' || !r.normText) return undefined;
+  return { value: r.value, at: r.direction ?? 'normal', label: r.interpretation, abbr: r.abbr, display: r.display };
 }
 
 /** A confirmed suggestion of a case that no longer matches what the app suggests, with the tool it belongs to. */
@@ -193,7 +217,7 @@ export function crossToolInputs(schema: WidgetSchema): { field: string; ref: Inp
   const out: { field: string; ref: InputRef & { tool: string } }[] = [];
   const walk = (fields: readonly Field[], prefix: string) => {
     for (const f of fields) {
-      const refs = f.kind === 'number' || f.kind === 'computed' || f.kind === 'proposal' ? Object.values(f.inputs ?? {}) : [];
+      const refs = f.kind === 'number' || f.kind === 'computed' || f.kind === 'proposal' ? Object.values(f.inputs ?? {}) : f.kind === 'select' && f.derive ? Object.values(f.derive.inputs) : [];
       for (const ref of refs) if (ref.tool) out.push({ field: prefix + f.key, ref: ref as InputRef & { tool: string } });
       if (f.kind === 'repeat') walk(f.fields, `${prefix}${f.key}.`);
     }
