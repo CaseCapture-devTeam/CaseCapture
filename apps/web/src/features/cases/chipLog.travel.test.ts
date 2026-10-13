@@ -10,7 +10,7 @@ vi.mock('@/features/sync/caseEvents', () => ({ trackCaseCreated: vi.fn(), trackC
 vi.mock('@/features/drive/fullPhotos', () => ({ ensureFullPhotos: vi.fn(async () => undefined) }));
 
 const roundTrip = (v: unknown) => JSON.parse(JSON.stringify(v)) as unknown;
-const log: ChipLog = { v: 1, born: { 'f|caries 16': 5 }, gone: { 's:0|polish': 6 } };
+const log: ChipLog = { v: 1, born: { 'f|caries 16': 5, 'r:row1': 5 }, gone: { 's:0|polish': 6, 'g:x:ab12': 6 } };
 
 describe('the chip memory travels in the case file (Drive, backup) and nowhere else', () => {
   const file = (value?: unknown) => {
@@ -38,6 +38,9 @@ describe('the chip memory travels in the case file (Drive, backup) and nowhere e
     }
     const half = parseCaseBackup(file({ v: 1, born: { 'f|a': 3, bad: 'x' }, gone: 7, extra: 1 }));
     expect(half.ok && half.file.case.chipLog).toEqual({ v: 1, born: { 'f|a': 3 } });
+    // the keys of a whole stage and a whole plan row are read like any other (a file from a newer app); damaged times of them are dropped the same way
+    const kinds = parseCaseBackup(file({ v: 1, born: { 'r:row1': 3, 'r:bad': -1 }, gone: { 'g:x:ab12': 4, 'g:x:nan': 'x' } }));
+    expect(kinds.ok && kinds.file.case.chipLog).toEqual({ v: 1, born: { 'r:row1': 3 }, gone: { 'g:x:ab12': 4 } });
   });
 });
 

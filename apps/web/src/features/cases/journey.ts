@@ -431,19 +431,27 @@ function draft(j: CaseJourney | undefined): CaseJourney {
  * will not be done is removed (the owner's rule). A step an older version left as skipped is still shown as skipped, and a tap brings it back to "not done".
  */
 export function cycleMark(j: CaseJourney | undefined, stageId: string, text: string, now: number = Date.now()): CaseJourney {
-  const d = draft(j);
   const key = markKey(stageId, text);
+  const cur = draft(j).marks?.[key]?.s;
+  return putMark(j, key, cur === undefined ? { s: 'done', at: now } : null, now);
+}
+
+/**
+ * THE ONE PLACE a step's status is set or taken off in a real case, whoever did it (the dentist's own tap, the lead's tick through the team journal, a colleague's
+ * tick the lead's device absorbs). A mark is set: any earlier un-tick of the step is forgotten (the new tick is newer). A mark is taken off (`null`): the un-tick
+ * is remembered in `journey.cleared` at time `at`, so that a device which still holds the tick does not bring it back when the two copies meet.
+ * `at` must be the same on every device for the same action (the entry's time for a team entry), so that absorbing it twice changes nothing.
+ */
+export function putMark(j: CaseJourney | undefined, key: string, mark: NonNullable<CaseJourney['marks']>[string] | null, at: number): CaseJourney {
+  const d = draft(j);
   const marks = { ...(d.marks ?? {}) };
-  const cur = marks[key]?.s;
   const cleared = { ...(d.cleared ?? {}) };
-  if (cur === undefined) {
-    marks[key] = { s: 'done', at: now };
-    // A new tick is newer than any earlier un-tick of the same step: the memory of that un-tick is not needed any more.
+  if (mark) {
+    marks[key] = mark;
     delete cleared[key];
   } else {
     delete marks[key];
-    // Taking the tick off is remembered, so that a device that still holds the tick does not bring it back when the two copies meet.
-    cleared[key] = Math.max(now, 1);
+    cleared[key] = Math.max(at, 1);
   }
   if (Object.keys(marks).length) d.marks = marks;
   else delete d.marks;

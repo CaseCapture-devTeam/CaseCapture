@@ -68,6 +68,39 @@ describe('applyEntries', () => {
     expect(applyEntries(c, sp, rows2, 0, ctx(), events).c.journey?.marks?.[`p:1|${key}`]).toEqual({ s: 'skipped' });
   });
 
+  it("a colleague's un-tick is remembered in journey.cleared (at the entry's own time), a new tick forgets it, and absorbing the same entries twice changes nothing", () => {
+    const { c, sp, chip1 } = fresh();
+    const events = [joined(COL, 'contributor', ['p:1'])];
+    const key = chipKey(chip1);
+    const mark = `p:1|${key}`;
+    const tick = row(COL, 'step', { type: 'step_status', stageId: 'p:1', stepKey: key, status: 'done', at: 100 });
+    const untick = row(COL, 'step', { type: 'step_status', stageId: 'p:1', stepKey: key, status: 'planned', at: 200 });
+    const first = applyEntries(c, sp, [tick], 0, ctx(), events);
+    expect(first.c.journey?.marks?.[mark]?.s).toBe('done');
+    expect(first.c.journey?.cleared).toBeUndefined();
+    const second = applyEntries(first.c, sp, [tick, untick], tick.seq, ctx(), events);
+    expect(second.changed).toBe(true);
+    expect(second.c.journey?.marks?.[mark]).toBeUndefined();
+    expect(second.c.journey?.cleared).toEqual({ [mark]: 200 });
+    // Absorbing it again (another pass above the same floor) changes nothing.
+    const again = applyEntries(second.c, sp, [tick, untick], tick.seq, ctx(), events);
+    expect(again.changed).toBe(false);
+    expect(again.c.journey).toEqual(second.c.journey);
+    // A tick after that forgets the memory.
+    const retick = row(COL, 'step', { type: 'step_status', stageId: 'p:1', stepKey: key, status: 'done', at: 300 });
+    const third = applyEntries(second.c, sp, [tick, untick, retick], untick.seq, ctx(), events);
+    expect(third.c.journey?.marks?.[mark]?.s).toBe('done');
+    expect(third.c.journey?.cleared).toBeUndefined();
+  });
+
+  it('an un-tick of a step this device never saw ticked is remembered too (another device may hold that tick)', () => {
+    const { c, sp, chip1 } = fresh();
+    const events = [joined(COL, 'contributor', ['p:1'])];
+    const key = chipKey(chip1);
+    const r = applyEntries(c, sp, [row(COL, 'step', { type: 'step_status', stageId: 'p:1', stepKey: key, status: 'planned', at: 250 })], 0, ctx(), events);
+    expect(r.c.journey?.cleared).toEqual({ [`p:1|${key}`]: 250 });
+  });
+
   it('a tick from a colleague who was removed before it was written does not count (the roster decides, in time order)', () => {
     const { c, sp, chip1 } = fresh();
     const events: JournalEntry[] = [joined(COL, 'contributor', ['p:1']), { id: 'mr-col', at: 500, by: LEAD, type: 'member_removed', userId: 'col' }];

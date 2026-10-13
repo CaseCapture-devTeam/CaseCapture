@@ -8,6 +8,8 @@ import {
   hostingPricesPutSchema,
   hostingPricesSchema,
   mergeHostingPrices,
+  projectStorageRunway,
+  STORAGE_RUNWAY_LONG_MONTHS,
   usageCountersSchema,
   usageDentistsQuerySchema,
   usageStorageTotal,
@@ -64,5 +66,48 @@ describe('the hosting price list', () => {
     expect(hostingPricesPutSchema.safeParse({ ...DEFAULT_HOSTING_PRICES, extra: 1 }).success).toBe(false);
     expect(hostingPricesPutSchema.safeParse({ ...DEFAULT_HOSTING_PRICES, managed: { monthlyUsd: -1 } }).success).toBe(false);
     expect(hostingPricesPutSchema.safeParse({ ...DEFAULT_HOSTING_PRICES, checkedAt: 'yesterday' }).success).toBe(false);
+  });
+});
+
+describe('projectStorageRunway (how long the included file store lasts)', () => {
+  const GB = 1_000_000_000;
+  const free = 10 * GB;
+  const dayOf = (i: number) => new Date(Date.UTC(2026, 9, 1 + i)).toISOString().slice(0, 10);
+  const line = (n: number, start: number, perDay: number) => Array.from({ length: n }, (_, i) => ({ day: dayOf(i), bytes: start + perDay * i }));
+
+  it('says "few days" with fewer than 7 days of history (and with none)', () => {
+    expect(projectStorageRunway([], free)).toEqual({ months: null, reason: 'few_days' });
+    expect(projectStorageRunway(line(6, GB, GB / 100), free)).toEqual({ months: null, reason: 'few_days' });
+    expect(projectStorageRunway(line(7, GB, GB / 100), free).months).not.toBeNull();
+  });
+
+  it('projects a straight line: 2 GB held, growing 0.1 GB a day, 8 GB to go = about 3 months', () => {
+    const r = projectStorageRunway(line(10, 2 * GB - 0.9 * GB, 0.1 * GB), free);
+    expect(r.months).toBe(3);
+    expect(r.bytesPerDay).toBeCloseTo(0.1 * GB, -3);
+    expect(r.reason).toBeUndefined();
+  });
+
+  it('says "not growing" when the line is flat or falling', () => {
+    expect(projectStorageRunway(line(12, 3 * GB, 0), free)).toEqual({ months: null, reason: 'not_growing' });
+    expect(projectStorageRunway(line(12, 3 * GB, -1000), free)).toEqual({ months: null, reason: 'not_growing' });
+  });
+
+  it('looks at the last 30 days only: old growth does not count once the files stopped growing', () => {
+    const growing = line(40, 0, GB / 10); // 40 days of growth ...
+    const flatTail = [...growing.slice(0, 10), ...Array.from({ length: 30 }, (_, i) => ({ day: dayOf(10 + i), bytes: growing[9]!.bytes }))];
+    expect(projectStorageRunway(flatTail, free)).toEqual({ months: null, reason: 'not_growing' });
+  });
+
+  it('gives a long number for slow growth (the screen turns anything over 10 years into "more than 10 years")', () => {
+    const r = projectStorageRunway(line(14, GB, 100_000), free);
+    expect(r.months).toBeGreaterThan(STORAGE_RUNWAY_LONG_MONTHS);
+    expect(r.months).toBeLessThanOrEqual(1200);
+  });
+
+  it('is 0 months when the included storage is already used up, and ignores a duplicate day', () => {
+    expect(projectStorageRunway(line(8, 11 * GB, GB / 50), free).months).toBe(0);
+    const dup = [...line(8, GB, GB / 50), { day: dayOf(3), bytes: GB + 3 * (GB / 50) }];
+    expect(projectStorageRunway(dup, free).months).toBe(projectStorageRunway(line(8, GB, GB / 50), free).months);
   });
 });

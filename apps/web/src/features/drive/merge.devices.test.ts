@@ -6,9 +6,13 @@ import type { CaseRecord, PhotoRecord, Tag } from '@/domain/types';
 import { deleteCaseForever, saveCase, trashCase } from '@/features/cases/repo';
 import { tombstoneId } from '@/domain/types';
 import { noteChipChanges } from '@/features/cases/chipLog';
-import { addStage, cycleMark, deriveJourney, pruneMarks, setAddedSteps, writeJourney } from '@/features/cases/journey';
+import { addStage, cycleMark, deriveJourney, pruneMarks, removeStage, setAddedSteps, writeJourney } from '@/features/cases/journey';
 import { CaseCaptureDB, closeUserDb, db, deleteUserDb, openUserDb, userDbName } from '@/storage/db';
 import { createMirror, createMirrorStore, type Mirror } from '@/features/live/mirror';
+import { applyEntries } from '@/features/team/lead/apply';
+import type { JournalEntry } from '@/features/team/journal';
+import type { StampedRow } from '@/features/team/pull';
+import { chipKey } from '@/lib/chipAlias';
 import { NO_KEY, makeAccountKey, makeLine, type KeyDeps } from '@/features/live/mirrorRig';
 import { createDriveEngine, type DriveEngine } from './engine';
 import { demoteUnconfirmed } from './mirrorBook';
@@ -377,6 +381,51 @@ describe('both devices tick (and un-tick) steps', () => {
     expect(drive.count('putCase:c1')).toBe(before);
   });
 
+  it.each(FIRST_TO_ACT)("a colleague's un-tick absorbed on A while B still holds the tick (%s): the step is un-ticked on every device and stays so", async (_n, _first, last) => {
+    await edit('A', (c) => tickStep(c, '0', 's01'));
+    await settle(3);
+    for (const d of DEVICES) expect(view(await caseOn(d)).stepsDone).toBe(1);
+
+    // The colleague (who owns stage p:0) un-ticked the step; device A absorbs the entry into the real case (a service save, not the dentist's own tap).
+    const lead = { userId: 'lead', name: 'Dr. Lead' };
+    const col = { userId: 'col', name: 'Dr. Col' };
+    const absorb = async () => {
+      await on('A');
+      const at = Date.now();
+      await edit(
+        'A',
+        (c) => {
+          const events: JournalEntry[] = [{ id: 'mj-col', at: 1, by: lead, type: 'member_joined', member: { ...col, role: 'contributor', joinedAt: 2, stageIds: ['p:0'] } }];
+          const rows: StampedRow[] = [{ seq: 1, authorId: col.userId, kind: 'step', entry: { id: 'e00000000001', at, by: col, type: 'step_status', stageId: 'p:0', stepKey: chipKey('s01'), status: 'planned' } }];
+          const r = applyEntries(c, sp, rows, 0, { have: new Set(), tombstones: new Set(), lead: { ...lead, role: 'lead', joinedAt: 0 }, now: at }, events);
+          expect(r.changed).toBe(true);
+          Object.assign(c, r.c);
+        },
+        'c1',
+        { automatic: true },
+      );
+    };
+    // B has not looked: it still holds the tick and saves something else (either save may be the newest).
+    const typing = async () => edit('B', (c) => void (c.doctor = 'Dr B'));
+    for (const who of last === 'A' ? ['B', 'A'] : ['A', 'B']) {
+      later();
+      await (who === 'A' ? absorb() : typing());
+    }
+    later();
+    await pass('B');
+    later();
+    await pass('A');
+    await settle(3);
+    for (const d of DEVICES) {
+      const c = await caseOn(d);
+      expect(view(c).stepsDone, `ticked on ${d}`).toBe(0);
+      expect(c.journey?.marks?.['p:0|s01'], `mark on ${d}`).toBeUndefined();
+    }
+    const before = drive.count('putCase:c1');
+    await settle(2);
+    expect(drive.count('putCase:c1')).toBe(before);
+  });
+
   it('ticked again after the un-tick: the newer tick wins', async () => {
     await edit('A', (c) => tickStep(c, '0', 's01'));
     await settle(3);
@@ -610,6 +659,144 @@ const removeStep = (c: CaseRecord, slot: string, text: string) => {
   writeJourney(c, pruneMarks(c, sp));
 };
 const stepTexts = (c: CaseRecord): string[] => Object.values(c.steps).flatMap((list) => list.map((t) => t.text)).sort();
+
+/** A whole stage the dentist added, and a whole plan row, removed on one device while the others work on the same case. */
+const STAGE_STEPS = ['aligner 1', 'aligner 2'];
+const addOrthoStage = (c: CaseRecord) => writeJourney(c, setAddedSteps(addStage(c.journey, { id: 'ortho', name: 'Ortho' }, { newId: () => 'one' }), 'x:one', chips(STAGE_STEPS)));
+const dropOrthoStage = (c: CaseRecord) => {
+  writeJourney(c, removeStage(c.journey, 'x:one'));
+  writeJourney(c, pruneMarks(c, sp));
+};
+const planIds = (c: CaseRecord): string[] => c.plan.map((r) => r.id).sort();
+
+describe('a whole stage or plan row removed on one device while the others work on the same case', () => {
+  it.each(FIRST_TO_ACT)('A removes an added stage (with a tick in it), B ticks a step elsewhere (%s): the stage and its tick are gone everywhere, the other ticks are kept', async (_n, _first, last) => {
+    await editLogged('A', addOrthoStage);
+    await settle(3);
+    await editLogged('A', (c) => {
+      tickStep(c, '0', 's03'); // (a tick of a built-in step, to be kept)
+      writeJourney(c, cycleMark(c.journey, 'x:one', 'aligner 1', Date.now()));
+    });
+    await settle(3);
+    for (const d of DEVICES) {
+      expect(view(await caseOn(d)).stepsTotal, `steps on ${d}`).toBe(15);
+      expect(Object.keys((await caseOn(d)).journey?.marks ?? {}).sort(), `ticks on ${d}`).toEqual(['p:0|s03', 'x:one|aligner 1']);
+    }
+    const remove = async () => editLogged('A', dropOrthoStage);
+    const tickOther = async () => editLogged('B', (c) => tickStep(c, '1', 's07'));
+    for (const who of last === 'A' ? ['B', 'A'] : ['A', 'B']) {
+      later();
+      await (who === 'A' ? remove() : tickOther());
+    }
+    later();
+    await pass('A');
+    later();
+    await pass('B');
+    await settle(3);
+    for (const d of DEVICES) {
+      const c = await caseOn(d);
+      expect(c.journey?.added, `added stages on ${d}`).toBeUndefined();
+      expect(view(c).stepsTotal, `steps on ${d}`).toBe(13);
+      expect(Object.keys(c.journey?.marks ?? {}).sort(), `ticks on ${d}`).toEqual(['p:0|s03', 'p:1|s07']);
+      expect(JSON.stringify(c.journey), `nothing of the stage is left on ${d}`).not.toContain('x:one');
+    }
+    const file = JSON.parse(drive.cases.get('c1')!.json) as { case: CaseRecord };
+    expect(file.case.journey?.added).toBeUndefined();
+    const before = drive.count('putCase:c1');
+    await settle(3);
+    expect(drive.count('putCase:c1'), 'quiet after settling').toBe(before);
+  });
+
+  it.each(FIRST_TO_ACT)('A removes a plan row, B (stale) only gets an automatic change (%s): the row stays removed everywhere', async (_n, _first, last) => {
+    await editLogged('A', (c) => void (c.plan = [{ id: 'row1', label: 'Treatment', values: ['Crown'] }, { id: 'row2', label: 'Follow-up', values: ['Review'] }]));
+    await settle(3);
+    for (const d of DEVICES) expect(planIds(await caseOn(d)), `plan on ${d}`).toEqual(['row1', 'row2']);
+    const removal = async () => editLogged('A', (c) => void (c.plan = c.plan.filter((r) => r.id !== 'row2')));
+    const automatic = async () => edit('B', (c) => void (c.heroId = null), 'c1', { automatic: true });
+    for (const who of last === 'A' ? ['B', 'A'] : ['A', 'B']) {
+      later();
+      await (who === 'A' ? removal() : automatic());
+    }
+    later();
+    await pass('A');
+    later();
+    await pass('B');
+    await settle(3);
+    for (const d of DEVICES) expect(planIds(await caseOn(d)), `plan on ${d}`).toEqual(['row1']);
+    const file = JSON.parse(drive.cases.get('c1')!.json) as { case: CaseRecord };
+    expect(planIds(file.case)).toEqual(['row1']);
+    const before = drive.count('putCase:c1');
+    await settle(3);
+    expect(drive.count('putCase:c1'), 'three quiet rounds upload nothing').toBe(before);
+  });
+
+  it('removed on A, then put back on B later: the stage and the row are there everywhere', async () => {
+    await editLogged('A', (c) => {
+      addOrthoStage(c);
+      c.plan = [{ id: 'row1', label: 'Treatment', values: ['Crown'] }];
+    });
+    await settle(3);
+    later();
+    await editLogged('A', (c) => {
+      dropOrthoStage(c);
+      c.plan = [];
+    });
+    later();
+    await pass('A');
+    later();
+    await pass('B');
+    for (const d of ['A', 'B'] as const) {
+      expect((await caseOn(d)).journey?.added).toBeUndefined();
+      expect(planIds(await caseOn(d))).toEqual([]);
+    }
+    later();
+    await editLogged('B', (c) => {
+      addOrthoStage(c);
+      c.plan = [{ id: 'row1', label: 'Treatment', values: ['Crown'] }];
+    });
+    later();
+    await editLogged('A', (c) => void (c.doctor = 'Dr A')); // A has not met B's change
+    await settle(3);
+    for (const d of DEVICES) {
+      const c = await caseOn(d);
+      expect(c.journey?.added?.map((x) => x.id), `stage on ${d}`).toEqual(['x:one']);
+      expect(planIds(c), `plan on ${d}`).toEqual(['row1']);
+    }
+  });
+
+  it('three devices at once: one removes a stage and a row, one ticks and adds a row, one types: all show the same, and three more rounds upload nothing', async () => {
+    await editLogged('A', (c) => {
+      addOrthoStage(c);
+      c.plan = [{ id: 'row1', label: 'Treatment', values: ['Crown'] }, { id: 'row2', label: 'Follow-up', values: ['Review'] }];
+    });
+    await settle(3);
+    later();
+    await editLogged('A', (c) => {
+      dropOrthoStage(c);
+      c.plan = c.plan.filter((r) => r.id !== 'row1');
+    });
+    later();
+    await editLogged('B', (c) => {
+      tickStep(c, '1', 's07');
+      c.plan = [...c.plan, { id: 'row3', label: 'Referral', values: ['Perio'] }];
+    });
+    later();
+    await edit('C', (c) => void (c.doctor = 'Dr C'));
+    await settle(2);
+    for (const d of DEVICES) {
+      const c = await caseOn(d);
+      expect(c.journey?.added, `stages on ${d}`).toBeUndefined();
+      expect(planIds(c), `plan on ${d}`).toEqual(['row2', 'row3']);
+      expect(Object.keys(c.journey?.marks ?? {}), `ticks on ${d}`).toEqual(['p:1|s07']);
+    }
+    const before = drive.count('putCase:c1');
+    await settle(3);
+    expect(drive.count('putCase:c1')).toBe(before);
+    const ats = new Set<number>();
+    for (const d of DEVICES) ats.add((await caseOn(d)).updatedAt);
+    expect(ats.size).toBe(1);
+  });
+});
 
 describe('a step removed on one device while the others work on the same case', () => {
   it.each(FIRST_TO_ACT)('A removes a step, B ticks another (%s): the step is gone everywhere, the tick is kept, nothing comes back', async (_n, _first, last) => {

@@ -364,7 +364,7 @@ export interface CaseRecord {
  * The memory of WHEN a chip (a step, a finding, a problem chip, a plan value) appeared in a case and when it was removed, written only by the editor's own actions
  * (see `noteChipChanges`) and used only when two copies of one case meet (`mergeCaseFields`): without it a chip one device REMOVED cannot be told apart from one the other
  * device ADDED. Keys end with `chipKey(text)`: `s:<slot>|k` (a step of the case's own phases), `x:<stageId>|k` (a step of an added stage), `f|k` (a finding),
- * `p:<column>|k` (a problem chip), `v:<rowId>|k` (a plan value). Times in ms. At most the newest 300 entries of each map are kept. An older app version ignores it.
+ * `p:<column>|k` (a problem chip), `v:<rowId>|k` (a plan value); and two more for what is not a chip: `g:<stageId>` (a whole added stage) and `r:<rowId>` (a whole plan row). Times in ms. At most the newest 300 entries of each map are kept. An older app version ignores it.
  */
 export interface ChipLog {
   v: 1;

@@ -1,5 +1,5 @@
 import type { CaseJourney, CaseRecord } from '@/domain/types';
-import { parseJourney, pruneMarks, writeJourney } from '@/features/cases/journey';
+import { parseJourney, pruneMarks, putMark, writeJourney } from '@/features/cases/journey';
 import type { Specialty } from '@/features/specialties/catalog';
 import { applyDecision, teamView, type JournalEntry, type PhotoAddedEntry, type StepStatusEntry, type TeamMember } from '../journal';
 import type { StampedRow } from '../pull';
@@ -87,18 +87,15 @@ export function applyEntries(c: CaseRecord, sp: Pick<Specialty, 'steps'>, rows: 
     if (!prev || r.entry.at > prev.at || (r.entry.at === prev.at && r.entry.id > prev.id)) marks.set(stageStepKey(r.entry), r.entry);
   }
   if (marks.size) {
-    const j: CaseJourney = parseJourney(d.journey) ?? { v: 1 };
-    const next = { ...(j.marks ?? {}) };
+    // `putMark` is the one writer of a step's status: an un-tick is remembered in `journey.cleared` (at the entry's own time, the same on every device),
+    // so a copy of the case on the lead's other device that still holds the tick does not bring it back.
+    let j: CaseJourney = parseJourney(d.journey) ?? { v: 1 };
     for (const [key, e] of marks) {
-      const before = next[key];
-      if (e.status === 'planned') delete next[key];
-      else next[key] = e.status === 'done' ? { s: 'done', at: e.doneAt ?? e.at } : { s: 'skipped' };
-      if (JSON.stringify(before) !== JSON.stringify(next[key])) changed = true;
+      const before = JSON.stringify([j.marks?.[key], j.cleared?.[key]]);
+      j = putMark(j, key, e.status === 'planned' ? null : e.status === 'done' ? { s: 'done', at: e.doneAt ?? e.at } : { s: 'skipped' }, e.at);
+      if (before !== JSON.stringify([j.marks?.[key], j.cleared?.[key]])) changed = true;
     }
-    const withMarks: CaseJourney = { ...j };
-    if (Object.keys(next).length) withMarks.marks = next;
-    else delete withMarks.marks;
-    writeJourney(d, withMarks);
+    writeJourney(d, j);
   }
 
   // 2. Accepted suggestions (the lead's decision, in the order it was made).

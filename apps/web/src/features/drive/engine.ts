@@ -100,7 +100,7 @@ export interface RestoreHooks {
   placeholder?: () => Blob;
   /** Every restore step that ran. */
   onDone?: (summary: RestoreSummary) => void;
-  /** How often the check repeats while the app stays open (default 30 minutes). */
+  /** How often the full check repeats while the app stays open (default 30 minutes; a visible tab also looks about every 5 minutes, see `keepFresh`). */
   everyMs?: number;
 }
 
@@ -261,7 +261,7 @@ const RESEND_BACKOFF_MS = 5 * 60 * 1000;
 export const PICTURES_RETRY_MS = 5 * 60 * 1000;
 const TIDY_BACKOFF_BASE_MS = 30_000;
 const TIDY_BACKOFF_MAX_MS = 30 * 60 * 1000;
-/** A look that could do nothing (every case waiting or refused) is repeated on the normal half-hour look, without the progress banner. */
+/** A look that could do nothing (every case waiting or refused) is repeated on the normal look (every 30 minutes, RESTORE_EVERY_MS), without the progress banner. */
 const TIDY_STALL_MS = RESTORE_EVERY_MS;
 
 /**
@@ -1349,7 +1349,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       void db.kv.get(KV.lastBackupAt).then((r) => {
         if (!stopped && typeof r?.value === 'number') emit({ lastBackupAt: r.value });
       });
-      // A tidy-up that finished a moment ago on this device is not looked at again at once (the half-hour rhythm carries on across a reload).
+      // A tidy-up that finished a moment ago on this device is not looked at again at once (the 30-minute tidy-up rhythm carries on across a reload).
       void db.kv.get(KV.tidy).then((r) => {
         const v = r?.value as { finished?: boolean; at?: number } | undefined;
         if (!stopped && v?.finished === true && typeof v.at === 'number' && lastTidyAt === null) lastTidyAt = Math.min(v.at, deps.now());

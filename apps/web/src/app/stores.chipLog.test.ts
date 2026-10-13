@@ -55,11 +55,26 @@ describe('the editor writes the chip memory', () => {
 
   it('removing a step of an added stage writes "gone" under the stage\'s own id', () => {
     ed().update((d) => void (d.journey = { v: 1, added: [{ id: 'x:abc', specialty: 'ortho', title: 'T', steps: chips('Aligner 1', 'Aligner 2') }] }));
-    expect(ed().c?.chipLog?.born).toEqual({ 'x:abc|aligner 1': 10_000, 'x:abc|aligner 2': 10_000 });
+    expect(ed().c?.chipLog?.born).toEqual({ 'g:x:abc': 10_000, 'x:abc|aligner 1': 10_000, 'x:abc|aligner 2': 10_000 });
     vi.spyOn(Date, 'now').mockReturnValue(12_000);
     ed().update((d) => void (d.journey!.added![0]!.steps = chips('Aligner 1')));
     expect(ed().c?.chipLog?.gone).toEqual({ 'x:abc|aligner 2': 12_000 });
-    expect(ed().c?.chipLog?.born).toEqual({ 'x:abc|aligner 1': 10_000 });
+    expect(ed().c?.chipLog?.born).toEqual({ 'g:x:abc': 10_000, 'x:abc|aligner 1': 10_000 });
+  });
+
+  it('removing a whole added stage writes "gone" for the stage and its steps; removing a whole plan row writes "gone" for the row and its values; putting them back writes "born"', () => {
+    ed().update((d) => void (d.journey = { v: 1, added: [{ id: 'x:abc', specialty: 'ortho', title: 'T', steps: chips('Aligner 1') }] }));
+    vi.spyOn(Date, 'now').mockReturnValue(12_000);
+    ed().update((d) => {
+      delete d.journey;
+      d.plan = [];
+    });
+    expect(ed().c?.chipLog?.gone).toMatchObject({ 'g:x:abc': 12_000, 'x:abc|aligner 1': 12_000, 'r:r1': 12_000, 'v:r1|root canal': 12_000 });
+    expect(ed().c?.chipLog?.born?.['g:x:abc']).toBeUndefined();
+    vi.spyOn(Date, 'now').mockReturnValue(13_000);
+    ed().update((d) => void (d.plan = [{ id: 'r1', label: 'Treatment', values: ['Root canal'] }]));
+    expect(ed().c?.chipLog?.born).toMatchObject({ 'r:r1': 13_000 });
+    expect(ed().c?.chipLog?.gone?.['r:r1']).toBeUndefined();
   });
 
   it('adding writes "born" and a chip that comes back loses its "gone"', () => {

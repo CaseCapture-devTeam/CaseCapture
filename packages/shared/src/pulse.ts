@@ -35,7 +35,7 @@ export const pulseResponseSchema = z.object({
   team: fingerprint.optional(),
   /**
    * When a device last told the server "my Google Drive changed" (the server's clock, in ms, as text; '0' when there never was one). A time and nothing else:
-   * no case, no count. Another device that sees it move looks at the dentist's Drive soon instead of waiting for its half-hour look. Missing on an older server.
+   * no case, no count. Another device that sees it move looks at the dentist's Drive soon instead of waiting for its regular look (about every 5 minutes while the app is open on the screen, every 30 minutes otherwise). Missing on an older server.
    */
   drive: fingerprint.optional(),
   /** The same three facts as GET /v1/support/summary. */

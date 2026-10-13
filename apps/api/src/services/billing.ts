@@ -819,7 +819,7 @@ type MailExtra = {
 
 export interface ApprovalOptions {
   /** The audit action: `payment_request.approve` for a person, `payment.auto_approved` for the system. */
-  auditAction: string;
+  auditAction: 'payment_request.approve' | 'payment.auto_approved';
   meta: Record<string, unknown>;
   /** Extra columns written together with `status = 'approved'` (an automatic approval sets its undo window here). */
   extraSet?: Partial<typeof paymentRequests.$inferInsert>;

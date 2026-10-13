@@ -48,7 +48,7 @@ export default function UsagePage() {
   const costs = useMemo(() => (s && p ? computeCosts(s, p) : null), [s, p]);
   const views = useMemo(() => (costs && p && dentists.data ? dentistViews(dentists.data.dentists, costs.factor, p) : null), [costs, p, dentists.data]);
   const figures = useMemo(() => (costs && p ? hostingFigures(costs, p) : null), [costs, p]);
-  const conclusions = useMemo(() => (s && p && costs ? conclude({ summary: s, costs, prices: p, dentists: views, growthBytesPerDay: null }) : []), [s, p, costs, views]);
+  const conclusions = useMemo(() => (s && p && costs ? conclude({ summary: s, costs, prices: p, dentists: views, growthBytesPerDay: s.storageRunway.bytesPerDay ?? null }) : []), [s, p, costs, views]);
   const heavy = useMemo(() => (views ? heavyDentists(views) : { heavy: [], typical: 0 }), [views]);
   const focusIds = useMemo(() => {
     if (!views || !focus) return null;

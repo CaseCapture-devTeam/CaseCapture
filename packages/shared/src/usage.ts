@@ -58,6 +58,64 @@ export type UsageStorage = z.infer<typeof usageStorageSchema>;
 export const emptyUsageStorage = (): UsageStorage => ({ teamBytes: 0, pagesBytes: 0, shareBytes: 0, logoBytes: 0, libraryBytes: 0 });
 export const usageStorageTotal = (s: UsageStorage): number => s.teamBytes + s.pagesBytes + s.shareBytes + s.logoBytes + s.libraryBytes;
 
+// ---------------------------------------------------------------- how long the included file store lasts
+
+/** The file store that comes inside the plan (GB, decimal). The hosting price list has no allowance of its own, so this is the one the tab uses everywhere. */
+export const USAGE_FREE_FILE_STORE_GB = 10;
+export const USAGE_BYTES_PER_GB = 1_000_000_000;
+
+/** Fewest days of stored-bytes history before a projection is made, and the most days it looks back. */
+export const STORAGE_RUNWAY_MIN_DAYS = 7;
+export const STORAGE_RUNWAY_WINDOW_DAYS = 30;
+/** A projection longer than this many months is shown as "more than 10 years". */
+export const STORAGE_RUNWAY_LONG_MONTHS = 120;
+const STORAGE_RUNWAY_CAP_MONTHS = 1200;
+
+/**
+ * `months`: how many months until the included storage is used up at the current growth (0 = already used up); null when there is no projection, then `reason` says why:
+ * `few_days` = less than 7 days of history, `not_growing` = the files held do not grow. `bytesPerDay` is the growth the projection used (only when growing).
+ */
+export const storageRunwaySchema = z.object({
+  months: z.number().int().min(0).max(STORAGE_RUNWAY_CAP_MONTHS).nullable(),
+  reason: z.enum(['few_days', 'not_growing']).optional(),
+  bytesPerDay: z.number().min(0).optional(),
+});
+export type StorageRunway = z.infer<typeof storageRunwaySchema>;
+
+const dayNumber = (d: string): number => Math.floor(Date.parse(`${d}T00:00:00Z`) / 86_400_000);
+
+/**
+ * The runway from the history of the TOTAL bytes held (one value per day). A straight line (least squares) through the last 30 days of history; at least 7 days are needed.
+ * Pure: the server calls it with the stored days, tests with made-up ones.
+ */
+export function projectStorageRunway(history: readonly { day: string; bytes: number }[], freeBytes: number): StorageRunway {
+  const byDay = new Map<number, number>();
+  for (const h of history) {
+    const n = dayNumber(h.day);
+    if (Number.isFinite(n) && Number.isFinite(h.bytes)) byDay.set(n, h.bytes);
+  }
+  const days = [...byDay.keys()].sort((a, b) => a - b);
+  const last = days[days.length - 1];
+  if (last === undefined) return { months: null, reason: 'few_days' };
+  const window = days.filter((d) => d > last - STORAGE_RUNWAY_WINDOW_DAYS);
+  if (window.length < STORAGE_RUNWAY_MIN_DAYS) return { months: null, reason: 'few_days' };
+  const n = window.length;
+  const meanX = window.reduce((s, d) => s + d, 0) / n;
+  const meanY = window.reduce((s, d) => s + byDay.get(d)!, 0) / n;
+  let num = 0;
+  let den = 0;
+  for (const d of window) {
+    num += (d - meanX) * (byDay.get(d)! - meanY);
+    den += (d - meanX) ** 2;
+  }
+  const slope = den > 0 ? num / den : 0;
+  if (!(slope > 0)) return { months: null, reason: 'not_growing' };
+  const held = byDay.get(last)!;
+  if (held >= freeBytes) return { months: 0, bytesPerDay: slope };
+  const months = Math.min(STORAGE_RUNWAY_CAP_MONTHS, Math.max(1, Math.round((freeBytes - held) / (slope * 30))));
+  return { months, bytesPerDay: slope };
+}
+
 // ---------------------------------------------------------------- GET /v1/admin/usage/summary
 
 /** `?days=30` (1..365): the period is the last N UTC days including today; the previous period is the N days before it. */
@@ -84,6 +142,8 @@ export const usageSummarySchema = z.object({
   meterCost: z.object({ flushes: count, d1Writes: count, rowsWritten: count, rowsStored: count, firstDay: day.nullable() }),
   /** The AI that reads payment screenshots, THIS UTC month (not the period): how many reads and what they cost in millionths of a US dollar (an estimate from the token counts). */
   aiReader: z.object({ reads: count, costMicroUsd: count }),
+  /** How long the included file store lasts at the current growth (see `projectStorageRunway`). */
+  storageRunway: storageRunwaySchema,
 });
 export type UsageSummary = z.infer<typeof usageSummarySchema>;
 

@@ -192,7 +192,7 @@ function Row({ point: p, badge, say, typed, slot, onAdd }: { point: DiagnosisPoi
 
 /* ------------------------------------------------------------------ the box and the suggestions */
 
-/** ONE box ("Add a problem" + Enter): the problem goes to the column the specialty's hints choose. Under it the specialty's usual findings, each adding a starred problem. */
+/** ONE box ("Add a point" + Enter): the problem goes to the column the specialty's hints choose. Under it the specialty's usual findings, each adding a starred problem. */
 function AddProblem({ listed }: { listed: readonly DiagnosisPoint[] }) {
   const { t } = useTranslation();
   const c = useEditor((s) => s.c)!;

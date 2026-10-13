@@ -156,6 +156,48 @@ describe('Usage & hosting (owner console)', () => {
     });
   });
 
+  describe('storage runway (how long the included storage lasts)', () => {
+    const GB = 1_000_000_000;
+    const runway = async () => usageSummarySchema.parse(await json(await api(ctx, owner.token, '/v1/admin/usage/summary'))).storageRunway;
+
+    it('says "few days" before 7 days of history exist', async () => {
+      const a = await makeUser(ctx);
+      expect(await runway()).toEqual({ months: null, reason: 'few_days' });
+      for (let i = 0; i < 6; i++) await held(a.id, i, { team: GB + i * 1000 });
+      expect(await runway()).toEqual({ months: null, reason: 'few_days' });
+    });
+
+    it('projects the total of ALL dentists day by day: 0.1 GB a day, 2 GB held, 10 GB included = about 3 months', async () => {
+      const a = await makeUser(ctx);
+      const b = await makeUser(ctx);
+      for (let i = 0; i < 10; i++) {
+        const total = 2 * GB - i * 0.1 * GB; // i days ago
+        await held(a.id, i, { team: total / 2, library: 1 });
+        await held(b.id, i, { pages: total / 2 - 1 });
+      }
+      const r = await runway();
+      expect(r.months).toBe(3);
+      expect(r.bytesPerDay).toBeGreaterThan(0.09 * GB);
+    });
+
+    it('says "not growing" for flat or falling files, and does not depend on ?days=', async () => {
+      const a = await makeUser(ctx);
+      for (let i = 0; i < 9; i++) await held(a.id, i, { team: 3 * GB + i * 1000 }); // older days hold MORE
+      expect(await runway()).toEqual({ months: null, reason: 'not_growing' });
+      const seven = usageSummarySchema.parse(await json(await api(ctx, owner.token, '/v1/admin/usage/summary?days=7')));
+      expect(seven.storageRunway).toEqual({ months: null, reason: 'not_growing' });
+    });
+
+    it('gives a very long number for slow growth and 0 when the included storage is used up', async () => {
+      const a = await makeUser(ctx);
+      for (let i = 0; i < 10; i++) await held(a.id, i, { team: GB - i * 100_000 });
+      expect((await runway()).months).toBeGreaterThan(120);
+      await ctx.db.run(sql`delete from usage_storage`);
+      for (let i = 0; i < 10; i++) await held(a.id, i, { team: 11 * GB - i * 0.1 * GB });
+      expect((await runway()).months).toBe(0);
+    });
+  });
+
   describe('GET /v1/admin/usage/dentists', () => {
     it('lists dentists with their sums, last day, profile and what they hold; the newest snapshot only; never "-"', async () => {
       const a = await makeUser(ctx, 'user', { name: 'Dr Ahmed', mainSpecialty: 'ortho', governorate: 'cairo' });

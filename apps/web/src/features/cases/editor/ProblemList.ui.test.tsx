@@ -215,7 +215,7 @@ describe('adding a problem', () => {
 
   it('commas add several, and the box says what it is for', async () => {
     await mount();
-    expect($<HTMLInputElement>('[data-problem-add]')!.placeholder).toBe('Add a problem');
+    expect($<HTMLInputElement>('[data-problem-add]')!.placeholder).toBe('Add a point');
     await type('Bruxism, Clenching');
     await submit();
     expect(names().slice(-2)).toEqual(['Bruxism', 'Clenching']);
@@ -318,7 +318,7 @@ describe('in Arabic', () => {
     expect($('#diagnosis-title')?.textContent).toBe('التشخيص');
     expect($$('[data-problem-point]')).toHaveLength(5);
     expect($$('[data-key-star]')[0]!.getAttribute('aria-label')).toContain('نقطة أساسية');
-    expect($<HTMLInputElement>('[data-problem-add]')!.placeholder).toBe('أضف مشكلة');
+    expect($<HTMLInputElement>('[data-problem-add]')!.placeholder).toBe('أضف نقطة');
     expect($('[data-suggestions]')?.textContent).toContain('اقتراحات');
     expect(clean($('[data-grouping]')!.textContent)).toContain('التجميع للملفات');
     // the words the app wrote are shown in Arabic (the saved words stay), what he typed stays as typed
