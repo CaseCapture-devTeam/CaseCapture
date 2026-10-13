@@ -13,6 +13,7 @@ import { setExportSource, useExportRecords } from '@/features/drive/exports';
 import { FakeDrive, makeCase, makePhoto, pic } from '@/features/drive/fakeDrive';
 import { DRIVE_IDLE, useDrive, type DriveStatus } from '@/features/drive/store';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
+import { quiet } from '@/test/quiet';
 import { ExportStep } from './ExportStep';
 
 const mocks = vi.hoisted(() => ({
@@ -63,7 +64,8 @@ const generate = () => [...host!.querySelectorAll('button')].find((b) => b.class
 const text = () => host!.textContent ?? '';
 const generateNow = async () => {
   await act(async () => generate().click());
-  await settle(120);
+  // the old fixed 120 ms is the least it waits; while the page or the fake Drive is still changing, it waits on (a busy machine is slower)
+  await act(async () => void (await quiet(() => `${drive.calls.length}|${text().length}`, { min: 120 })));
 };
 
 beforeAll(() => {

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
+import { quiet } from '@/test/quiet';
 import { bindHealth } from '@/features/photos/health/signal';
 import { AFTER_ACTIVITY_MS, FAST_EVERY_MS, PICTURES_RETRY_MS, SEND_AFTER_PASS_MS, createDriveEngine, type DriveEngine, type EngineStatus } from './engine';
 import { FakeDrive, makeCase, makePhoto } from './fakeDrive';
@@ -60,7 +61,8 @@ function make(opts: { fast?: boolean } = {}) {
 }
 const listings = () => drive.count('listCases');
 const last = () => statuses.at(-1)!;
-const settle = () => new Promise((r) => setTimeout(r, 40));
+// at least the old 40 ms, and on while the fake Drive or the statuses are still changing (a busy machine is slower)
+const settle = () => quiet(() => `${drive.calls.length}|${statuses.length}|${timers.length}`);
 /** A change made while a pass runs asks for one more pass right after it (nothing waits for it here: the fake timers are fired by hand). Fires those, and lets them end. */
 async function followUps() {
   for (let i = 0; i < 4; i++) {

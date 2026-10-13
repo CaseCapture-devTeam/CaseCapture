@@ -240,7 +240,11 @@ describe('sendPush', () => {
     expect(await sendPush({ endpoint: phone.endpoint, ...phone.keys }, payload, { ...base, fetch: down.fetch })).toBe('failed');
 
     const hangs = (async (_url: unknown, init?: RequestInit) =>
-      new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('aborted'))))) as unknown as typeof fetch;
+      new Promise((_resolve, reject) => {
+        // on a busy machine the 20 ms may be over before this is called: the signal is then already aborted and 'abort' never fires again
+        if (init?.signal?.aborted) reject(new Error('aborted'));
+        else init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+      })) as unknown as typeof fetch;
     expect(await sendPush({ endpoint: phone.endpoint, ...phone.keys }, payload, { ...base, fetch: hangs, timeoutMs: 20 })).toBe('failed');
 
     const ok = fakePushService();

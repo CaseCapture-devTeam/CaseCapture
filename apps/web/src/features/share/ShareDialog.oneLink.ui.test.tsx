@@ -312,7 +312,7 @@ describe('a second device', () => {
     expect(urlValues()).toEqual([]);
     release();
     await settle();
-    expect(urlValues()).toHaveLength(1);
+    await act(async () => vi.waitFor(() => expect(urlValues()).toHaveLength(1), { timeout: 10_000 }));
     expect(createBtn().disabled).toBe(false);
   });
 

@@ -148,7 +148,7 @@ describe('the owner\'s Tooth chart tab', () => {
     // back to "same as parent"
     await click(node(id).querySelector('[role="radio"][aria-label="Same mark as Crown"]'));
     expect(planNode(id)!.mark).toBeUndefined();
-  });
+  }, 30_000);
 
   it('flags a bad badge at its own option and lists it in the problems with the option\'s name', async () => {
     await mount(`${TOOTH_CHART_PATH}?side=plan`);
@@ -193,7 +193,7 @@ describe('the owner\'s Tooth chart tab', () => {
     // a confirmation first: the option has a sub-option
     await click([...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Remove'));
     expect(doc().toothOptions).toBeUndefined();
-  });
+  }, 30_000);
 
   it('reorders what a specialty shows first and can put the built-in order back', async () => {
     await mount(`${TOOTH_CHART_PATH}?side=plan`);

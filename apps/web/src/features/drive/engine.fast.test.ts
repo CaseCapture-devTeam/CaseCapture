@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
+import { quiet } from '@/test/quiet';
 import { createDriveEngine, FAST_EVERY_MS, FOREGROUND_LOOK_MIN_MS, type DriveEngine, type EngineStatus, type FastCheck } from './engine';
 import { FakeDrive, makeCase, makePhoto } from './fakeDrive';
 import { RateLimited } from './provider';
@@ -50,7 +51,7 @@ async function minute() {
   timers = timers.filter((x) => x !== t);
   t!.fn();
   // Let the pass the tick may have started finish (it is not started here: the tick decides).
-  await new Promise((r) => setTimeout(r, 40));
+  await quiet(() => `${drive.calls.length}|${statuses.length}`);
 }
 const listings = () => drive.count('listCases');
 
@@ -215,7 +216,7 @@ describe('coming back to the front', () => {
     statuses = [];
     expect(engine.lookOnForeground()).toBe(true);
     await vi.waitFor(() => expect(listings()).toBe(base + 1));
-    await new Promise((r) => setTimeout(r, 40));
+    await quiet(() => `${drive.calls.length}|${statuses.length}`);
     expect(statuses.filter((s) => s.phase === 'backing_up' || s.phase === 'restoring')).toHaveLength(0);
     // The look it made counts: coming back again at once does nothing.
     expect(engine.lookOnForeground()).toBe(false);
@@ -292,7 +293,7 @@ describe('coming back to the front', () => {
     show();
     await vi.waitFor(() => expect(listings()).toBeGreaterThan(base));
     const afterShow = listings();
-    await new Promise((r) => setTimeout(r, 40));
+    await quiet(() => `${drive.calls.length}|${statuses.length}`);
     clock += FOREGROUND_LOOK_MIN_MS + 1000;
     // A pageshow that is not a restore does nothing; a persisted one looks.
     window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false }));

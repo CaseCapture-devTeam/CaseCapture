@@ -8,6 +8,7 @@ import type { GeneratedFile } from '@/features/export/generate';
 import { useSession } from '@/features/auth/session';
 import { useAppConfig } from '@/features/appconfig/store';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
+import { quiet } from '@/test/quiet';
 import { DriveFileButton, DriveFileStatus, DriveSaveSection, useDriveExport } from './ExportToDrive';
 import { setExportSource, takeStashedExports, useExportRecords } from './exports';
 import { FakeDrive, makeCase, pic } from './fakeDrive';
@@ -65,7 +66,8 @@ async function render(files: GeneratedFile[]) {
 }
 const text = () => host!.textContent ?? '';
 const button = (label: string) => [...host!.querySelectorAll('button')].find((b) => (b.textContent ?? '').includes(label) || b.getAttribute('aria-label')?.includes(label)) as HTMLButtonElement | undefined;
-const settle = (ms = 20) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
+// at least `ms`, and on while the fake Drive or the page is still changing (a busy machine is slower)
+const settle = (ms = 20) => act(async () => void (await quiet(() => `${drive?.calls.length}|${host?.textContent?.length}`, { min: ms, calm: 20 })));
 
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

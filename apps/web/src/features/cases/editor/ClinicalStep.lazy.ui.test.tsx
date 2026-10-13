@@ -31,8 +31,8 @@ describe('the Clinical step loads its forms on demand', () => {
     expect($$('[data-clinical-loading]').length).toBeGreaterThan(0);
     expect($('[data-clinical-loading]')!.getAttribute('role')).toBe('status');
     // …and then the forms arrive
-    for (let i = 0; i < 100 && $('[data-clinical-loading]'); i++) await act(async () => new Promise((r) => setTimeout(r, 25)));
+    for (let i = 0; i < 800 && $('[data-clinical-loading]'); i++) await act(async () => new Promise((r) => setTimeout(r, 25)));
     expect($('[data-clinical-loading]')).toBeNull();
     expect($$('label').some((l) => /^SNA/.test(l.textContent ?? ''))).toBe(true);
-  });
+  }, 30_000);
 });

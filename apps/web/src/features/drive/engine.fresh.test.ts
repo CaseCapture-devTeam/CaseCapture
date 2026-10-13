@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
+import { quiet } from '@/test/quiet';
 import { EVERY_MS, createDriveEngine, type DriveEngine, type EngineStatus } from './engine';
 import { FakeDrive } from './fakeDrive';
 
@@ -12,7 +13,8 @@ let statuses: EngineStatus[];
 let clock: number;
 let visible: boolean;
 const last = () => statuses.at(-1)!;
-const settle = () => new Promise((r) => setTimeout(r, 40));
+// at least the old 40 ms, and on while the fake Drive or the statuses are still changing (a busy machine is slower)
+const settle = () => quiet(() => `${drive.calls.length}|${statuses.length}`);
 
 function make(keep: boolean) {
   engine = createDriveEngine({

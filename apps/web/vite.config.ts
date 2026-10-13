@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { fileURLToPath, URL } from 'node:url';
 import { readFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { stripClinicalDocsPlugin } from './vite.stripClinicalDocs';
 import { ocrAssetsPlugin } from './vite.ocrAssets';
 import { PDF_GLOB_IGNORES, pdfRuntimeMatch } from './vite.pdfAssets';
@@ -94,5 +95,16 @@ export default defineConfig({
   },
   build: { target: 'es2022', chunkSizeWarningLimit: 1500 },
   // *.ocr.test.ts run the real text engine (slow, Node): `npm run test:ocr`, see vitest.ocr.config.ts. Not part of `npm test`.
-  test: { environment: 'jsdom', setupFiles: ['./src/test/setup.ts'], exclude: ['**/node_modules/**', '**/dist/**', '**/dist-e2e/**', '**/*.ocr.test.ts', 'e2e/**'] },
+  test: {
+    environment: 'jsdom',
+    setupFiles: ['./src/test/setup.ts'],
+    exclude: ['**/node_modules/**', '**/dist/**', '**/dist-e2e/**', '**/*.ocr.test.ts', 'e2e/**'],
+    // This machine often runs several test suites at once. A test that is only slow (code loaded on demand, a scan of the whole source tree) must
+    // not fail on vitest's default 5 s; the limit is a safety net against a hang, so raising it does not slow a passing test.
+    testTimeout: 15_000,
+    hookTimeout: 15_000,
+    // The heavy suite can starve itself (and anything else running) when every core gets a worker: use half the cores by default.
+    // To override: VITEST_MAX_WORKERS=<number> (for example 2 on a busy machine, or the core count on an idle one).
+    maxWorkers: Number(process.env.VITEST_MAX_WORKERS) || Math.max(2, Math.floor(availableParallelism() / 2)),
+  },
 } as any);
