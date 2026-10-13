@@ -24,3 +24,48 @@ and `share-end-card-how-phone.png` (made-up case only).
 - The words and the link ("How it works" / "كيف يعمل", opening in a new tab) are unchanged. The picture is hidden from screen readers; the button is read as before.
 - The slide-up invitation at the bottom has no "How it works" link and is unchanged.
 - The closing card is added when a link is opened, so links shared earlier get the picture too. A web page file saved earlier is a separate file and is not touched.
+
+## How it works: two new scenes
+
+On the **test site** (casecapture.pro) once this branch is published. Nothing is on `main`. No database change. Pictures to look at first:
+`docs/round-23-preview/story-recharge-phone.png`, `story-recharge-ar-phone.png`, `story-mirror-phone.png`, `story-mirror-pc.png` (and two dark-theme ones).
+
+The "How it works" story now has **28 scenes** (26 for a dentist whose Team cases switch is off, as before: the two team scenes are still hidden for them). Two scenes
+were added at the end of **Part 3 "Your account, your way"** (which now has 9 scenes, about 30 seconds):
+
+- **Scene "Tick it here, see it there at once"** sits right after "Change it once. It is everywhere." It shows two devices: a step is ticked on the left one, a small
+  locked dot travels across, the same tick appears on the right one, and a line says "Pictures follow in a few seconds" (the right device still shows an empty picture
+  slot with a cloud).
+- **Scene "Pay, attach the screenshot, done"** is the last scene of Part 3, after Rewards. It shows the payment app's success screen being photographed, the screenshot
+  flying into the recharge card, Send, "Checking your payment..." and then a green "Approved · credits added".
+
+### Your test (about 5 minutes, on your phone and your computer)
+
+1. **See them in the story.** Open **How it works**, choose **Part 3**. Count nine small bars at the bottom. Scene 4 of 9 is the two devices; scene 9 of 9 is the recharge.
+   Watch each once. In each, one short headline and two short lines of words; read them and tell me if any word sounds wrong.
+2. **The recharge scene tells the real order.** You should see: payment screen, a quick white flash (the screenshot), the picture sliding into the card, Send, the
+   "Checking your payment..." line for a moment, then the green "Approved · credits added" card. Nothing to type anywhere.
+3. **The devices scene tells the real order.** Tick on the left phone, a small lock travels, the right phone gets the same tick. The word "Locked" sits under the dotted
+   arc. The line "Pictures follow in a few seconds" appears last.
+4. **Arabic.** Switch the language (the translate button at the top). Both scenes should read right to left with natural words; the drawing itself does not flip, only the words.
+5. **Dark theme.** Switch the theme (the sun / moon button): both scenes keep their colours and every word stays readable.
+6. **Reduced motion.** In your phone's accessibility settings turn on "Reduce motion" (or "Remove animations"), reload, open the same scenes: nothing travels. The recharge scene
+   shows the screenshot already attached and the green "Approved" card; the devices scene shows both ticks, the lock resting on the dotted arc, and the caption.
+
+### What a dentist sees because the story version went from 6 to 7
+
+- A dentist who is **new** (first sign-in, no cases): nothing different; they get Part 1 first, as before.
+- A dentist who **already used the app and has at least one case**, and who had watched everything up to version 6: on Home, the quiet pill **"See what's new"**
+  appears (once). It plays **only these two scenes** (the devices one, then the recharge one) and ends on "That's what's new" with "See the whole story". Tapping the
+  pill, closing it with the small X, or watching all three parts marks it as seen on that device, so it does not come back. Nothing opens by itself and nothing pops up.
+- A dentist who was further behind sees the same pill but the playlist also includes the older scenes they have not seen.
+- To see the pill yourself on a device: it appears if the story has not been marked seen at version 7 on that device. After you tap it once it is gone.
+
+### Things to know
+
+- The wording of the recharge scene says "Only the payment screenshot is read, never patient photos." That is true to our privacy rule (payment screenshots are the one
+  stated exception, patient data never goes to our server); the longer sentence about the AI service stays on the recharge screen itself.
+- The mirror scene says the change "travels locked, so we cannot read it" and that pictures follow through Google Drive: same as the paragraph for the Privacy page
+  (`docs/privacy-instant-mirror-paragraph.md`).
+- The small **Guide** buttons (Photos, Diagnose, Plan, Track) are unchanged and still show the same scenes. I did not add a Guide button to the recharge screen or to
+  Settings > Sync details: each would need its own short list of steps in English and Arabic, which is more than a one-line addition.

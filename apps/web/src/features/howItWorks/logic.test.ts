@@ -101,19 +101,19 @@ describe('when the story opens by itself', () => {
   });
 });
 
-describe('the twenty-six scenes follow the editor steps, then the app around the editor', () => {
+describe('the twenty-eight scenes follow the editor steps, then the app around the editor', () => {
   /** The story describes the default seven-step editor (the connected case flow). Scenes 6 and 7 are closer looks at the plan, so `plan` shows three times. */
   const EXPECTED = ['photos', 'patient', 'diagnose', 'plan', 'track', 'plan', 'plan', 'export'];
 
-  it('has twenty-six scenes in the full story (twenty-four without Team cases), about 83 seconds in all', () => {
-    expect(SCENE_COUNT).toBe(26);
+  it('has twenty-eight scenes in the full story (twenty-six without Team cases), about 90 seconds in all', () => {
+    expect(SCENE_COUNT).toBe(28);
     expect(SCENE_STEPS).toHaveLength(SCENE_COUNT);
-    expect(SCENE_COUNT * SCENE_MS).toBeLessThan(85_000);
+    expect(SCENE_COUNT * SCENE_MS).toBeLessThan(92_000);
   });
 
-  it('shows the editor steps in the editor order (notes has no scene; scenes 6 and 7 look closer at the plan; scenes 9 to 26 have no editor step)', () => {
+  it('shows the editor steps in the editor order (notes has no scene; scenes 6 and 7 look closer at the plan; scenes 9 to 28 have no editor step)', () => {
     expect(SCENE_STEPS.flat()).toEqual(EXPECTED);
-    expect(SCENE_STEPS.map((ids) => ids.length)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, ...Array(18).fill(0)]);
+    expect(SCENE_STEPS.map((ids) => ids.length)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, ...Array(20).fill(0)]);
     // The numbers the labels use are the editor's own numbers in that order.
     expect(EDITOR_STEP_ORDER).toEqual(['photos', 'patient', 'diagnose', 'plan', 'track', 'notes', 'export']);
   });
@@ -160,6 +160,8 @@ describe('the twenty-six scenes follow the editor steps, then the app around the
       'Progress',
       'Photos',
       'Notifications',
+      'Credits',
+      'Devices',
     ]);
     await i18n.changeLanguage('ar');
     expect(labels(i18n.t.bind(i18n)).slice(0, 8)).toEqual([
@@ -167,7 +169,7 @@ describe('the twenty-six scenes follow the editor steps, then the app around the
     ]);
     expect(labels(i18n.t.bind(i18n)).slice(8)).toEqual([
       'بعد التصدير', 'المشاركة', 'على كل جهاز', 'قوالبك', 'المكافآت', 'رحلة العلاج', 'صفحة المريض', 'حسابك', 'التحديثات', 'صور الخطوات', 'مخطط الأسنان', 'الأخصائيون', 'قوالبك الخاصة', 'الحالات المشتركة',
-      'مخطط الأسنان الذكي', 'التقدّم', 'الصور', 'الإشعارات',
+      'مخطط الأسنان الذكي', 'التقدّم', 'الصور', 'الإشعارات', 'الرصيد', 'الأجهزة',
     ]);
     await i18n.changeLanguage('en');
   });
@@ -178,23 +180,24 @@ describe('the scenes each kind of dentist has (the owner’s Team cases switch)'
   const on = { teams: true };
   const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
-  it('Team cases ON: all 26 scenes', () => {
-    expect(scenesFor(on)).toEqual(range(1, 26));
+  it('Team cases ON: all 28 scenes', () => {
+    expect(scenesFor(on)).toEqual(range(1, 28));
     expect(sceneCountFor(on)).toBe(SCENE_COUNT);
   });
-  it('Team cases OFF: 24 scenes, never 22 or 26, always 23 to 25', () => {
-    expect(scenesFor(off)).toEqual([...range(1, 21), 23, 24, 25]);
-    expect(sceneCountFor(off)).toBe(24);
+  it('Team cases OFF: 26 scenes, never 22 or 26, always 23 to 25, 27 and 28', () => {
+    expect(scenesFor(off)).toEqual([...range(1, 21), 23, 24, 25, 27, 28]);
+    expect(sceneCountFor(off)).toBe(26);
     expect(TEAM_ONLY_SCENES).toEqual([22, 26]);
-    for (const n of [23, 24, 25]) expect(scenesFor(off)).toContain(n);
+    for (const n of [23, 24, 25, 27, 28]) expect(scenesFor(off)).toContain(n);
     for (const n of TEAM_ONLY_SCENES) expect(scenesFor(off)).not.toContain(n);
   });
   it('every story version names real scenes, once each, and together they are the whole story after the first nine', () => {
     const all = Object.values(STORY_VERSION_SCENES).flat();
-    expect([...all].sort((a, b) => a - b)).toEqual(range(10, 26));
+    expect([...all].sort((a, b) => a - b)).toEqual(range(10, 28));
     expect(new Set(all).size).toBe(all.length);
     expect(Math.max(...Object.keys(STORY_VERSION_SCENES).map(Number))).toBe(STORY_VERSION);
-    expect(STORY_VERSION).toBe(6);
+    expect(STORY_VERSION).toBe(7);
+    expect(STORY_VERSION_SCENES[7]).toEqual([27, 28]);
   });
 });
 
@@ -237,14 +240,16 @@ describe('what a dentist has seen: the two notes', () => {
     expect(teamSeenFrom(4, null)).toBe(4);
     expect(teamSeenFrom(5, undefined)).toBe(5);
     expect(teamSeenFrom(6, null)).toBe(5);
+    expect(teamSeenFrom(7, null)).toBe(5);
     expect(teamSeenFrom(1, 'x')).toBe(1);
     expect(teamSeenFrom(4, 6)).toBe(6);
   });
   it('marking seen with Team cases OFF raises the first note only, ON raises both, and neither is ever turned back', () => {
-    expect(markedSeen({ version: 4, team: 4 }, off)).toEqual({ version: 6, team: 4 });
-    expect(markedSeen({ version: 4, team: 4 }, on)).toEqual({ version: 6, team: 6 });
-    expect(markedSeen({ version: 7, team: 7 }, on)).toEqual({ version: 7, team: 7 });
-    expect(markedSeen({ version: 6, team: 4 }, off)).toEqual({ version: 6, team: 4 });
+    expect(markedSeen({ version: 4, team: 4 }, off)).toEqual({ version: 7, team: 4 });
+    expect(markedSeen({ version: 4, team: 4 }, on)).toEqual({ version: 7, team: 7 });
+    expect(markedSeen({ version: 8, team: 8 }, on)).toEqual({ version: 8, team: 8 });
+    expect(markedSeen({ version: 7, team: 4 }, off)).toEqual({ version: 7, team: 4 });
+    expect(markedSeen({ version: 6, team: 6 }, off)).toEqual({ version: 7, team: 6 });
   });
 });
 
@@ -255,13 +260,13 @@ describe('the three parts of the story', () => {
   it('are cut by topic: Make a case, Treat follow and share, Your account your way', () => {
     expect(STORY_PARTS[1]).toEqual([1, 2, 3, 23, 4, 6, 7, 5, 8, 9]);
     expect(STORY_PARTS[2]).toEqual([14, 24, 18, 19, 20, 15, 10, 22, 26]);
-    expect(STORY_PARTS[3]).toEqual([11, 25, 16, 17, 12, 21, 13]);
+    expect(STORY_PARTS[3]).toEqual([11, 25, 16, 28, 17, 12, 21, 13, 27]);
     expect(PART_IDS).toEqual([1, 2, 3]);
   });
 
   it.each([
-    ['with Team cases on', on, 26],
-    ['with Team cases off', off, 24],
+    ['with Team cases on', on, 28],
+    ['with Team cases off', off, 26],
   ])('every scene is in exactly one part %s', (_name, flags, total) => {
     const mine = scenesFor(flags);
     expect(mine).toHaveLength(total);
@@ -274,7 +279,7 @@ describe('the three parts of the story', () => {
       expect(owners, `scene ${n}`).toHaveLength(1);
       expect(partOfScene(n, mine)).toBe(owners[0]);
     }
-    expect(partOfScene(27, mine)).toBeNull();
+    expect(partOfScene(29, mine)).toBeNull();
   });
 
   it('the new scenes sit by topic: 23 after diagnose in part 1, 24 after the journey and 25 after “your cases everywhere”', () => {
@@ -286,18 +291,26 @@ describe('the three parts of the story', () => {
     expect(STORY_PARTS[3].indexOf(25)).toBe(STORY_PARTS[3].indexOf(11) + 1);
   });
 
+  it('the instant mirror (28) follows “your account on every device”, and recharge by screenshot (27) closes part 3', () => {
+    expect(partOfScene(28)).toBe(3);
+    expect(STORY_PARTS[3].indexOf(28)).toBe(STORY_PARTS[3].indexOf(16) + 1);
+    expect(partOfScene(27)).toBe(3);
+    expect(STORY_PARTS[3].at(-1)).toBe(27);
+  });
+
   it('scenes 22 and 26 (Team cases) are the last two of part 2, and only while the switch is on', () => {
     expect(partScenes(2, scenesFor(on))).toEqual([14, 24, 18, 19, 20, 15, 10, 22, 26]);
     expect(partScenes(2, scenesFor(off))).toEqual([14, 24, 18, 19, 20, 15, 10]);
     expect(partScenes(1, scenesFor(off))).toHaveLength(10);
-    expect(partScenes(3, scenesFor(off))).toHaveLength(7);
+    expect(partScenes(3, scenesFor(off))).toHaveLength(9);
     expect(STORY_PARTS[2].slice(-2)).toEqual([22, 26]);
   });
 
-  it('every part stays short: 10, 9 (7) and 7 scenes, 20 to 35 seconds each', () => {
+  it('every part stays short: 10, 9 (7) and 9 scenes, 20 to 35 seconds each', () => {
     expect(partSeconds(10)).toBe(30);
     expect(partSeconds(9)).toBe(30);
     expect(partSeconds(7)).toBe(20);
+    expect(SCENE_MS * 9).toBeLessThan(35_000);
     expect(partSeconds(1)).toBe(5);
     expect(SCENE_MS * 10).toBeLessThan(35_000);
   });
@@ -309,15 +322,16 @@ describe('the three parts of the story', () => {
     expect(parseSceneNo('15')).toBe(15);
     expect(parseSceneNo('1')).toBe(1);
     expect(parseSceneNo('26')).toBe(26);
+    expect(parseSceneNo('28')).toBe(28);
     // A scene the dentist does not have is not a scene.
     expect(parseSceneNo('22', scenesFor(off))).toBeNull();
     expect(parseSceneNo('26', scenesFor(off))).toBeNull();
     expect(parseSceneNo('25', scenesFor(off))).toBe(25);
-    for (const bad of [null, undefined, '', '0', '27', 'x', '2.5']) expect(parseSceneNo(bad)).toBeNull();
-    expect(parseSince('3', 6)).toBe(3);
-    expect(parseSince('0', 6)).toBe(0);
-    expect(parseSince('6', 6)).toBe(6);
-    for (const bad of [null, '', '7', '9', '-1', 'x']) expect(parseSince(bad, 6)).toBeNull();
+    for (const bad of [null, undefined, '', '0', '29', 'x', '2.5']) expect(parseSceneNo(bad)).toBeNull();
+    expect(parseSince('3', 7)).toBe(3);
+    expect(parseSince('0', 7)).toBe(0);
+    expect(parseSince('7', 7)).toBe(7);
+    for (const bad of [null, '', '8', '9', '-1', 'x']) expect(parseSince(bad, 7)).toBeNull();
   });
 
   it('the tab opens on the first part not yet watched (part 1 for a new dentist, and again once all are watched)', () => {
@@ -343,34 +357,42 @@ describe('the "What’s new" playlist', () => {
   const on = { teams: true };
   const off = { teams: false };
 
-  it('Team cases ON: exactly the scenes added since the seen version, played part by part (seen 1 to 6)', () => {
-    // Version 2 added 10 to 13, 3 added 14 to 17, 4 added 18 to 21, 5 added 22, 6 added 23 to 26.
-    expect(whatsNewScenes(1, on)).toEqual([23, 14, 24, 18, 19, 20, 15, 10, 22, 26, 11, 25, 16, 17, 12, 21, 13]);
-    expect(whatsNewScenes(2, on)).toEqual([23, 14, 24, 18, 19, 20, 15, 22, 26, 25, 16, 17, 21]);
-    expect(whatsNewScenes(3, on)).toEqual([23, 24, 18, 19, 20, 22, 26, 25, 21]);
-    expect(whatsNewScenes(4, on)).toEqual([23, 24, 22, 26, 25]);
-    expect(whatsNewScenes(5, on)).toEqual([23, 24, 26, 25]);
-    expect(whatsNewScenes(6, on, 6)).toEqual([]);
+  it('Team cases ON: exactly the scenes added since the seen version, played part by part (seen 1 to 7)', () => {
+    // Version 2 added 10 to 13, 3 added 14 to 17, 4 added 18 to 21, 5 added 22, 6 added 23 to 26, 7 added 27 and 28.
+    expect(whatsNewScenes(1, on)).toEqual([23, 14, 24, 18, 19, 20, 15, 10, 22, 26, 11, 25, 16, 28, 17, 12, 21, 13, 27]);
+    expect(whatsNewScenes(2, on)).toEqual([23, 14, 24, 18, 19, 20, 15, 22, 26, 25, 16, 28, 17, 21, 27]);
+    expect(whatsNewScenes(3, on)).toEqual([23, 24, 18, 19, 20, 22, 26, 25, 28, 21, 27]);
+    expect(whatsNewScenes(4, on)).toEqual([23, 24, 22, 26, 25, 28, 27]);
+    expect(whatsNewScenes(5, on)).toEqual([23, 24, 26, 25, 28, 27]);
+    expect(whatsNewScenes(6, on, 6)).toEqual([28, 27]);
+    expect(whatsNewScenes(7, on, 7)).toEqual([]);
   });
 
-  it('Team cases OFF: never 22 or 26, and 23 to 25 for everyone (seen 1 to 6)', () => {
-    expect(whatsNewScenes(1, off)).toEqual([23, 14, 24, 18, 19, 20, 15, 10, 11, 25, 16, 17, 12, 21, 13]);
-    expect(whatsNewScenes(2, off)).toEqual([23, 14, 24, 18, 19, 20, 15, 25, 16, 17, 21]);
-    expect(whatsNewScenes(3, off)).toEqual([23, 24, 18, 19, 20, 25, 21]);
-    expect(whatsNewScenes(4, off)).toEqual([23, 24, 25]);
-    expect(whatsNewScenes(5, off)).toEqual([23, 24, 25]);
-    expect(whatsNewScenes(6, off, 4)).toEqual([]);
-    for (let seen = 0; seen <= 6; seen++) for (const n of TEAM_ONLY_SCENES) expect(whatsNewScenes(seen, off, 1)).not.toContain(n);
+  it('Team cases OFF: never 22 or 26, and 23 to 25 for everyone (seen 1 to 7)', () => {
+    expect(whatsNewScenes(1, off)).toEqual([23, 14, 24, 18, 19, 20, 15, 10, 11, 25, 16, 28, 17, 12, 21, 13, 27]);
+    expect(whatsNewScenes(2, off)).toEqual([23, 14, 24, 18, 19, 20, 15, 25, 16, 28, 17, 21, 27]);
+    expect(whatsNewScenes(3, off)).toEqual([23, 24, 18, 19, 20, 25, 28, 21, 27]);
+    expect(whatsNewScenes(4, off)).toEqual([23, 24, 25, 28, 27]);
+    expect(whatsNewScenes(5, off)).toEqual([23, 24, 25, 28, 27]);
+    expect(whatsNewScenes(6, off, 4)).toEqual([28, 27]);
+    expect(whatsNewScenes(7, off, 4)).toEqual([]);
+    for (let seen = 0; seen <= 7; seen++) for (const n of TEAM_ONLY_SCENES) expect(whatsNewScenes(seen, off, 1)).not.toContain(n);
   });
 
   it('a dentist who saw everything with Team cases off, and then has the switch turned ON, is offered the team scenes once (22 and 26)', () => {
-    // The notes after marking the story seen with the switch off: version 6, team scenes still at 4 (a legacy dentist) or 1 (a brand-new one).
-    expect(whatsNewScenes(6, on, 4)).toEqual([22, 26]);
-    expect(whatsNewScenes(6, on, 1)).toEqual([22, 26]);
+    // The notes after marking the story seen with the switch off: version 7, team scenes still at 4 (a legacy dentist) or 1 (a brand-new one).
+    expect(whatsNewScenes(7, on, 4)).toEqual([22, 26]);
+    expect(whatsNewScenes(7, on, 1)).toEqual([22, 26]);
     // ... and once offered with the switch on, nothing is left.
-    expect(whatsNewScenes(6, on, 6)).toEqual([]);
+    expect(whatsNewScenes(7, on, 7)).toEqual([]);
     // Team scenes seen up to 5: only 26 (added by version 6) is new.
-    expect(whatsNewScenes(6, on, 5)).toEqual([26]);
+    expect(whatsNewScenes(7, on, 5)).toEqual([26]);
+  });
+
+  it('a dentist who had seen version 6 completely gets exactly the two new scenes: the instant mirror, then recharge by screenshot, with Team cases on or off', () => {
+    expect(whatsNewScenes(6, on, 6)).toEqual([28, 27]);
+    expect(whatsNewScenes(6, off, 6)).toEqual([28, 27]);
+    expect(whatsNewScenes(6, off, 4)).toEqual([28, 27]);
   });
 
   it('with Team cases ON and no second note, what a legacy dentist saw is what it was: seen 4 gets 22, seen 5 does not', () => {
@@ -415,7 +437,9 @@ describe('what an address asks for', () => {
     expect(ask({ scene: '22' })).toEqual({ kind: 'part', part: 2, startAt: 7 });
     expect(ask({ scene: '26' })).toEqual({ kind: 'part', part: 2, startAt: 8 });
     expect(ask({ scene: '25' })).toEqual({ kind: 'part', part: 3, startAt: 1 });
-    expect(ask({ scene: '13' })).toEqual({ kind: 'part', part: 3, startAt: 6 });
+    expect(ask({ scene: '28' })).toEqual({ kind: 'part', part: 3, startAt: 3 });
+    expect(ask({ scene: '13' })).toEqual({ kind: 'part', part: 3, startAt: 7 });
+    expect(ask({ scene: '27' })).toEqual({ kind: 'part', part: 3, startAt: 8 });
   });
   it('?scene=22 and ?scene=26 without Team cases are not scenes: nothing asked; 23 to 25 are', () => {
     expect(ask({ scene: '22' }, off)).toBeNull();
@@ -428,27 +452,30 @@ describe('what an address asks for', () => {
   });
   it('?since=N is the What’s new playlist (only when there is something new for this dentist)', () => {
     expect(ask({ since: '3' })).toEqual({ kind: 'news', since: 3, team: 3 });
-    expect(trackFor({ kind: 'news', since: 3, team: 3 }, on)).toEqual([23, 24, 18, 19, 20, 22, 26, 25, 21]);
-    expect(trackFor({ kind: 'news', since: 3, team: 3 }, off)).toEqual([23, 24, 18, 19, 20, 25, 21]);
+    expect(trackFor({ kind: 'news', since: 3, team: 3 }, on)).toEqual([23, 24, 18, 19, 20, 22, 26, 25, 28, 21, 27]);
+    expect(trackFor({ kind: 'news', since: 3, team: 3 }, off)).toEqual([23, 24, 18, 19, 20, 25, 28, 21, 27]);
     expect(ask({ since: '5' }, off)).toEqual({ kind: 'news', since: 5, team: 5 });
+    // Version 6 seen: the two scenes of version 7 are new.
+    expect(ask({ since: '6' }, off)).toEqual({ kind: 'news', since: 6, team: 5 });
+    expect(trackFor({ kind: 'news', since: 6, team: 6 }, on)).toEqual([28, 27]);
     // Nothing new: the address asks for nothing.
-    expect(ask({ since: '6' }, off)).toBeNull();
-    expect(ask({ since: '6', team: '6' })).toBeNull();
+    expect(ask({ since: '7' }, off)).toBeNull();
+    expect(ask({ since: '7', team: '7' })).toBeNull();
     expect(ask({ since: '9' })).toBeNull();
   });
-  it('?since=6&team=4 is what Team cases switched on later gets: just the team scenes', () => {
-    expect(ask({ since: '6', team: '4' })).toEqual({ kind: 'news', since: 6, team: 4 });
-    expect(trackFor({ kind: 'news', since: 6, team: 4 }, on)).toEqual([22, 26]);
+  it('?since=7&team=4 is what Team cases switched on later gets: just the team scenes', () => {
+    expect(ask({ since: '7', team: '4' })).toEqual({ kind: 'news', since: 7, team: 4 });
+    expect(trackFor({ kind: 'news', since: 7, team: 4 }, on)).toEqual([22, 26]);
     // For a dentist without Team cases the same address has nothing new.
-    expect(ask({ since: '6', team: '4' }, off)).toBeNull();
+    expect(ask({ since: '7', team: '4' }, off)).toBeNull();
   });
   it('?loop=1 loops one part with ?part, otherwise every scene part by part; ?scene sets where it starts', () => {
     expect(ask({ loop: true, part: '2' })).toEqual({ kind: 'part', part: 2, startAt: 0 });
     expect(ask({ loop: true })).toEqual({ kind: 'all', startAt: 0 });
     expect(ask({ loop: true, scene: '3' })).toEqual({ kind: 'all', startAt: 2 });
-    expect(ask({ loop: true, scene: '13' })).toEqual({ kind: 'all', startAt: 25 });
-    expect(trackFor({ kind: 'all', startAt: 0 }, off)).toHaveLength(24);
-    expect(trackFor({ kind: 'all', startAt: 0 }, on)).toHaveLength(26);
+    expect(ask({ loop: true, scene: '13' })).toEqual({ kind: 'all', startAt: 26 });
+    expect(trackFor({ kind: 'all', startAt: 0 }, off)).toHaveLength(26);
+    expect(trackFor({ kind: 'all', startAt: 0 }, on)).toHaveLength(28);
     expect(trackFor({ kind: 'part', part: 1, startAt: 0 }, off)).toEqual([1, 2, 3, 23, 4, 6, 7, 5, 8, 9]);
   });
 });

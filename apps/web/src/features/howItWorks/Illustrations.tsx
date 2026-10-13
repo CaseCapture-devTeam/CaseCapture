@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { useTranslation } from 'react-i18next';
 import { animate, motion } from 'motion/react';
 import {
-  ArrowRight, AtSign, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Circle, ClipboardList, Clock, Cloud, FileText, Flag, Flame, Folder, FolderOpen, Gift, Globe, GripVertical, ImagePlus, Images, Link2, ListChecks, Lock, Mail, Medal, MessageCircle, MessageSquareQuote, Moon, MousePointer2, Pencil, Plus, Presentation, RefreshCw,
-  Search, ShieldCheck, Smile, Sparkles, Stethoscope, TriangleAlert, UserRound, X, ZoomIn,
+  ArrowRight, AtSign, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Circle, CircleCheck, ClipboardList, Clock, Cloud, FileText, Flag, Flame, Folder, FolderOpen, Gift, Globe, GripVertical, ImagePlus, Images, Link2, ListChecks, LoaderCircle, Lock, Mail, Medal, MessageCircle, MessageSquareQuote, Moon, MousePointer2, Pencil, Plus, Presentation, RefreshCw,
+  Search, ShieldCheck, Smile, Sparkles, Stethoscope, TriangleAlert, UserRound, Wallet, X, ZoomIn,
   type LucideIcon,
 } from 'lucide-react';
 import { BrandLogo } from '@/ui/BrandLogo';
@@ -11,7 +11,7 @@ import { cx } from '@/ui/primitives';
 import { mouthLayout, outlineOf } from '@/features/specialties/widgets/teeth/mouthMap';
 
 /**
- * The twenty-six drawn scenes of the story (1 to 8 follow the steps of the seven-step case editor: photos, patient, diagnose 3, plan 4 with its reasons 6 and steps 7, track 5, export 8; 9 the end of a case, 10 to 26 the app around the editor), built only from the app's own look: tokens, the logo,
+ * The twenty-eight drawn scenes of the story (1 to 8 follow the steps of the seven-step case editor: photos, patient, diagnose 3, plan 4 with its reasons 6 and steps 7, track 5, export 8; 9 the end of a case, 10 to 28 the app around the editor), built only from the app's own look: tokens, the logo,
  * Lucide icons and simplified mock UI made of divs and SVG. Everything moves with transform and opacity (plus a couple of tiny
  * clip and stroke reveals). With `calm` (reduced motion) nothing travels: each piece simply fades in, in order, at its final place,
  * and the things that only exist while moving (pointer, flash, ripple, drawing line) are left out.
@@ -3022,6 +3022,257 @@ function NotifyPhone({ calm }: { calm: boolean }) {
   );
 }
 
+/* ------------------------------------ scene 27: recharge by screenshot ------------------------------------ */
+
+/** The beats (seconds): the phone's screen is photographed, the picture flies to the card, Send is tapped, the payment is checked, it is approved. */
+const PAY_SHOT_AT = 0.8;
+const PAY_FLY_AT = 0.95;
+const PAY_FLY_DUR = 0.6;
+const PAY_LANDS = PAY_FLY_AT + PAY_FLY_DUR;
+const PAY_SEND_AT = 1.75;
+const PAY_CHECK_AT = 1.9;
+const PAY_DONE_AT = 2.5;
+/** The screenshot leaves the middle of the payment phone's screen (60,140) for the card's slot (156,124): five points on the way. */
+const PAY_FLY_X = TILE_T.map((p) => 96 * p);
+const PAY_FLY_Y = TILE_T.map((p) => -16 * p - 34 * 4 * p * (1 - p));
+
+/** A payment screenshot in small: the green tick of a successful transfer and a few lines. */
+function ShotMini({ className }: { className?: string }) {
+  return (
+    <div className={cx('flex flex-col items-center gap-[3px] rounded-md border border-line bg-surface px-[3px] pt-[5px]', className)}>
+      <span className="grid size-[10px] place-items-center rounded-full bg-ok-fill text-white">
+        <Check className="size-[7px]" strokeWidth={3.5} aria-hidden />
+      </span>
+      <Line w="70%" className="!h-[3px]" />
+      <Line w="50%" className="!h-[3px]" />
+      <Line w="60%" className="!h-[3px]" />
+    </div>
+  );
+}
+
+function RechargeShot({ calm }: { calm: boolean }) {
+  const { t } = useTranslation();
+  const method = 'inline-flex h-[28px] min-w-0 flex-1 items-center justify-center rounded-full px-2 text-[11.5px] font-semibold';
+  return (
+    <>
+      {/* the payment app on the dentist's phone: the success screen, which gets photographed */}
+      <PhoneShell calm={calm} left={10} top={22} width={100} height={236} delay={0}>
+        <div dir="auto" className="text-[10.5px] font-bold text-accent-text">
+          {t('checkout.instapay')}
+        </div>
+        <div className="mt-6 flex flex-col items-center">
+          <span className="grid size-10 place-items-center rounded-full bg-ok-fill text-white">
+            <Check className="size-6" strokeWidth={3} aria-hidden />
+          </span>
+          <span dir="auto" className="mt-2 text-center text-[10.5px] font-semibold leading-tight text-ink">
+            {t('howItWorks.transferDone')}
+          </span>
+          <span dir="auto" className="mt-1 text-[16px] font-bold text-ink tnum">
+            {t('howItWorks.payAmount')}
+          </span>
+        </div>
+        <div className="mt-5 space-y-2">
+          <Line w="100%" />
+          <Line w="70%" />
+          <Line w="85%" />
+        </div>
+        {!calm && (
+          <motion.span
+            className="pointer-events-none absolute inset-0 bg-white"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: [0, 0.85, 0] }}
+            transition={{ delay: PAY_SHOT_AT, duration: 0.35, times: [0, 0.25, 1], ease: 'easeOut' }}
+          />
+        )}
+      </PhoneShell>
+
+      {/* the recharge card in the app: pick the way you paid, attach the screenshot, Send */}
+      <motion.div
+        className="absolute flex flex-col gap-2 rounded-2xl border border-line bg-surface p-2.5 shadow-lg"
+        style={{ left: 124, top: 20, width: 226, height: 240 }}
+        {...enter(calm, { y: 12 }, 0.15, 0.45)}
+      >
+        <CardHead icon={Wallet} title={t('howItWorks.rechargeWord')} className="h-6" />
+        <div className="flex gap-1.5">
+          <span className={cx(method, 'bg-accent text-on-accent')}>
+            <span dir="auto" className="truncate">
+              {t('checkout.instapay')}
+            </span>
+          </span>
+          <span className={cx(method, 'border border-line bg-surface-2 text-ink-2')}>
+            <span dir="auto" className="truncate">
+              {t('checkout.vodafone')}
+            </span>
+          </span>
+        </div>
+        <div className="relative h-[52px] rounded-xl border border-dashed border-line-strong">
+          <Cycle
+            calm={calm}
+            at={[0, PAY_LANDS - 0.15]}
+            className="size-full"
+            items={[
+              <div key="empty" className="flex size-full items-center gap-2 px-2.5 text-ink-3">
+                <ImagePlus className="size-5 shrink-0" aria-hidden />
+                <span dir="auto" className="text-[11.5px] font-semibold leading-tight">
+                  {t('checkout.read.attach')}
+                </span>
+              </div>,
+              <div key="attached" className="flex size-full items-center gap-2 px-2">
+                <ShotMini className="h-[36px] w-[26px] shrink-0" />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <Line w="75%" />
+                  <Line w="45%" />
+                </div>
+                <TickDot className="shrink-0" />
+              </div>,
+            ]}
+          />
+        </div>
+        <motion.span
+          className="flex h-8 items-center justify-center rounded-xl bg-accent text-[13px] font-bold text-on-accent"
+          animate={calm ? undefined : { scale: [1, 0.94, 1] }}
+          transition={{ delay: PAY_SEND_AT, duration: 0.3, ease: 'easeOut' }}
+        >
+          <span dir="auto">{t('checkout.send')}</span>
+        </motion.span>
+        <Cycle
+          calm={calm}
+          at={[0, PAY_CHECK_AT, PAY_DONE_AT]}
+          items={[
+            <span key="idle" className="block h-[48px]" />,
+            <div key="checking" className="flex h-[48px] items-center gap-2 rounded-xl border border-line bg-surface-2 px-2.5">
+              <motion.span className="grid shrink-0 text-accent-text" animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 0.9, ease: 'linear' }}>
+                <LoaderCircle className="size-5" aria-hidden />
+              </motion.span>
+              <span dir="auto" className="min-w-0 flex-1 text-[11.5px] font-semibold leading-tight text-ink">
+                {t('checkout.read.checking')}
+              </span>
+            </div>,
+            <div key="approved" className="flex h-[48px] items-center gap-2 rounded-xl border border-ok/40 bg-ok-soft px-2.5">
+              <CircleCheck className="size-5 shrink-0 text-ok" aria-hidden />
+              <span dir="auto" className="min-w-0 flex-1 text-[12px] font-bold leading-tight text-ink">
+                {t('howItWorks.approvedCredits')}
+              </span>
+            </div>,
+          ]}
+        />
+      </motion.div>
+
+      {/* the screenshot itself, on its way from the phone to the card (calm mode shows it already attached) */}
+      {!calm && (
+        <motion.div
+          className="absolute shadow-lg"
+          style={{ left: 42, top: 116, width: 36, height: 48 }}
+          initial={{ opacity: 0, x: 0, y: 0, scale: 1 }}
+          animate={{ opacity: [0, 1, 1, 1, 0], x: PAY_FLY_X, y: PAY_FLY_Y, scale: [1, 0.95, 0.85, 0.77, 0.72] }}
+          transition={{ delay: PAY_FLY_AT, duration: PAY_FLY_DUR, times: TILE_T, ease: 'easeInOut' }}
+        >
+          <ShotMini className="size-full" />
+        </motion.div>
+      )}
+    </>
+  );
+}
+
+/* ------------------------------------ scene 28: your devices stay in step ------------------------------------ */
+
+/** The beats (seconds): a step is ticked on the left device, a small locked dot crosses over, the same tick appears on the right device. */
+const MIRROR_TICK_AT = 0.95;
+const MIRROR_SEND_AT = 1.2;
+const MIRROR_SEND_DUR = 0.7;
+const MIRROR_LANDS = MIRROR_SEND_AT + MIRROR_SEND_DUR;
+/** The dot leaves the left device's second row (146,99) for the right one's (216,99) along a curve that peaks 25 above: x and y from where it starts. */
+const MIRROR_X = ARC_T.map((p) => 70 * p);
+const MIRROR_Y = ARC_T.map((p) => -100 * p * (1 - p));
+
+/** One step of the case on a device: an empty circle that becomes a tick at `tickAt` seconds ('done' and 'open' are fixed). A thin ring marks the tick being made. */
+function MirrorRow({ calm, label, tickAt }: { calm: boolean; label: string; tickAt: 'done' | 'open' | number }) {
+  const open = <span key="open" className="block size-4 rounded-full border-2 border-line-strong" />;
+  const done = <TickDot key="done" />;
+  return (
+    <div className="relative flex h-[30px] items-center gap-1.5 rounded-md border border-line bg-surface-2 px-1.5">
+      {typeof tickAt === 'number' ? <Cycle calm={calm} at={[0, tickAt]} items={[open, done]} className="shrink-0" /> : tickAt === 'done' ? <TickDot className="shrink-0" /> : open}
+      <span dir="auto" className="min-w-0 flex-1 truncate text-[10.5px] font-bold text-ink">
+        {label}
+      </span>
+      {typeof tickAt === 'number' && <EditRing calm={calm} at={tickAt - 0.3} until={tickAt + 0.55} className="-inset-0.5" />}
+    </div>
+  );
+}
+
+/** A device showing the case's steps and, under them, the step's photo (on the receiving device the photo is still on its way: a dashed slot with a cloud). */
+function MirrorDevice({ calm, left, delay, tickAt, photoHere }: { calm: boolean; left: number; delay: number; tickAt: number; photoHere: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <PhoneShell calm={calm} left={left} top={34} width={132} height={196} delay={delay}>
+      <div className="space-y-1.5">
+        <MirrorRow calm={calm} label={t('howItWorks.jStepXray')} tickAt="done" />
+        <MirrorRow calm={calm} label={t('howItWorks.jStepExtraction')} tickAt={tickAt} />
+        <MirrorRow calm={calm} label={t('howItWorks.jStepGraft')} tickAt="open" />
+      </div>
+      <div className="mt-2.5">
+        {photoHere ? (
+          <Thumb kind="front" className="h-[44px] w-full" />
+        ) : (
+          <div className="grid h-[44px] place-items-center rounded-lg border border-dashed border-line-strong text-ink-3">
+            <motion.span
+              className="grid"
+              animate={calm ? undefined : { opacity: [0.4, 1, 0.4] }}
+              transition={{ repeat: Infinity, duration: 1.6, ease: 'easeInOut' }}
+            >
+              <Cloud className="size-5" aria-hidden />
+            </motion.span>
+          </div>
+        )}
+      </div>
+    </PhoneShell>
+  );
+}
+
+function DevicesInStep({ calm }: { calm: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <MirrorDevice calm={calm} left={12} delay={0} tickAt={MIRROR_TICK_AT} photoHere />
+      <MirrorDevice calm={calm} left={216} delay={0.1} tickAt={MIRROR_LANDS} photoHere={false} />
+
+      {/* the way between them: a dotted arc, with "Locked" under it */}
+      <svg viewBox="0 0 360 280" className="pointer-events-none absolute inset-0 size-full" focusable="false">
+        <motion.path d="M146 99 Q181 49 216 99" fill="none" strokeWidth="3" strokeLinecap="round" strokeDasharray="0.5 7" className="stroke-white/60" {...fadeIn(calm, 0.35, 0.4)} />
+      </svg>
+      <motion.span dir="auto" className="absolute text-center text-[10.5px] font-bold text-white/85" style={{ left: 146, top: 108, width: 70 }} {...fadeIn(calm, 0.9, 0.4)}>
+        {t('howItWorks.lockedWord')}
+      </motion.span>
+      {calm ? (
+        // Nothing travels in calm mode: the lock rests on the way, between the two ticks.
+        <motion.span className="absolute grid size-[22px] place-items-center rounded-full bg-surface text-accent-text shadow-md" style={{ left: 170, top: 63 }} {...fadeIn(calm, 0.6, 0.4)}>
+          <Lock className="size-3" aria-hidden />
+        </motion.span>
+      ) : (
+        <motion.span
+          className="absolute grid size-[22px] place-items-center rounded-full bg-surface text-accent-text shadow-md ring-4 ring-white/25"
+          style={{ left: 135, top: 88 }}
+          initial={{ opacity: 0, x: 0, y: 0 }}
+          animate={{ opacity: [0, 1, 1, 1, 1, 1, 0], x: MIRROR_X, y: MIRROR_Y }}
+          transition={{ delay: MIRROR_SEND_AT, duration: MIRROR_SEND_DUR, times: ARC_T, ease: 'easeInOut' }}
+        >
+          <Lock className="size-3" aria-hidden />
+        </motion.span>
+      )}
+
+      <div className="absolute inset-x-0 flex justify-center" style={{ top: 244 }}>
+        <motion.span
+          className="inline-flex h-[30px] items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-[12.5px] font-semibold text-ink shadow-md"
+          {...enter(calm, { y: 8 }, 2.2, 0.4)}
+        >
+          <Cloud className="size-3.5 shrink-0 text-accent-text" aria-hidden />
+          <span dir="auto">{t('howItWorks.picturesFollow')}</span>
+        </motion.span>
+      </div>
+    </>
+  );
+}
+
 /* ------------------------------------ the finale ------------------------------------ */
 
 export function FinaleArt({ calm }: { calm: boolean }) {
@@ -3064,7 +3315,7 @@ export function PartEndArt({ calm, partNo, title }: { calm: boolean; partNo: num
   );
 }
 
-/** The twenty-six scenes (22 and 26 are only played for a dentist whose Team cases switch is on, see `scenesFor` in logic.ts): 1 to 8 follow the case editor's steps (3 diagnose, 4 plan, 5 track, 6 and 7 closer looks at the plan; the play order is in STORY_PARTS; see `SCENE_STEPS` in logic.ts), then the end of a case and the app around the editor. */
+/** The twenty-eight scenes (22 and 26 are only played for a dentist whose Team cases switch is on, see `scenesFor` in logic.ts): 1 to 8 follow the case editor's steps (3 diagnose, 4 plan, 5 track, 6 and 7 closer looks at the plan; the play order is in STORY_PARTS; see `SCENE_STEPS` in logic.ts), then the end of a case and the app around the editor. */
 export const SCENES = [
   Photos, Patient, Diagnose, PlanChain, TrackTick, PlanJustify, StepsScene, Export, Present,
   ShareLink, Everywhere, MyTemplates, Rewards,
@@ -3072,4 +3323,5 @@ export const SCENES = [
   StepPhotosScene, ToothOptions, Specialist, OwnTemplates,
   Together,
   SmartChart, MouthProgress, PhotoPenZoom, NotifyPhone,
+  RechargeShot, DevicesInStep,
 ] as const;

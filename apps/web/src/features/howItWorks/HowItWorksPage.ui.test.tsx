@@ -109,7 +109,7 @@ async function headline(text: string) {
   throw new Error(`headline never became "${text}": "${host!.querySelector('h2')?.textContent}"`);
 }
 
-/** The parts as a dentist without Team cases has them (scenes 22 and 26 do not exist for them): 10, 7 and 7 scenes. */
+/** The parts as a dentist without Team cases has them (scenes 22 and 26 do not exist for them): 10, 7 and 9 scenes. */
 const OFF = scenesFor({ teams: false });
 const PARTS: Record<1 | 2 | 3, number[]> = { 1: partScenes(1, OFF), 2: partScenes(2, OFF), 3: partScenes(3, OFF) };
 /** Where a scene (today's number) is: its part, its 1-based position in it, and how many scenes the part has. */
@@ -309,9 +309,9 @@ describe('How it works: the story', () => {
     expect(btn('Next scene')).toBeUndefined();
     expect(btn('Pause')).toBeUndefined();
     expect(host!.querySelector('h1')!.className).toContain('sr-only');
-    expect(segments()).toHaveLength(24);
+    expect(segments()).toHaveLength(26);
     expect(segments().slice(9, 15)).toEqual(['9', '14', '24', '18', '19', '20']);
-    await scenes(22);
+    await scenes(24);
     expect(current()).toBe('1');
     await scenes(5);
     expect(current()).not.toBeNull();
@@ -334,8 +334,8 @@ describe('How it works: the three parts', () => {
     expect(b!.textContent).toContain('The treatment journey, your patient’s page and your team');
     expect(b!.textContent).toContain('7 scenes · about 20 s');
     expect(c!.textContent).toContain('Your account, your way');
-    expect(c!.textContent).toContain('Every device, your templates, updates and rewards');
-    expect(c!.textContent).toContain('7 scenes · about 20 s');
+    expect(c!.textContent).toContain('Every device, your templates, updates, rewards and credits');
+    expect(c!.textContent).toContain('9 scenes · about 30 s');
     expect(card(1).querySelector('[data-testid="part-number"]')!.textContent).toContain('1');
     // The cards come before the player.
     expect(card(1).compareDocumentPosition(host!.querySelector('section')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -372,7 +372,7 @@ describe('How it works: the three parts', () => {
     expect(current()).toBe('24');
     expect(counter()).toBe('2 / 7');
     click(card(3));
-    expect(segments()).toEqual(['11', '25', '16', '17', '12', '21', '13']);
+    expect(segments()).toEqual(['11', '25', '16', '28', '17', '12', '21', '13', '27']);
     expect(current()).toBe('11');
     expect(host!.querySelector('[data-view]')!.getAttribute('data-view')).toBe('part-3');
     // Choosing the part that is already playing starts it over.
@@ -440,7 +440,7 @@ describe('How it works: the three parts', () => {
     click(btn('Play'));
     expect(pressed()).toEqual(['3']);
     expect(current()).toBe('11');
-    await scenes(7);
+    await scenes(9);
     await headline('Ready when you are');
     expect(host!.querySelector('[data-testid="story-end"]')!.getAttribute('data-end')).toBe('finale');
     expect(host!.querySelector('a[href="/register"]')!.textContent).toBe('Create a free account');
@@ -515,11 +515,13 @@ describe('How it works: the three parts', () => {
     await tick(3300);
     expect(current()).toBe('13');
     await tick(3300);
+    expect(current()).toBe('27');
+    await tick(3300);
     expect(current()).toBe('1');
     expect(host!.querySelector('a[href="/register"]')).toBeNull();
   });
 
-  it('plays all twenty-four scenes part by part, each with its own headline', async () => {
+  it('plays all twenty-six scenes part by part, each with its own headline', async () => {
     mount();
     const seen: number[] = [];
     for (const part of [1, 2, 3] as const) {
@@ -569,23 +571,33 @@ describe('How it works: "What’s new" (the playlist behind the chip on Home)', 
     mount('/how-it-works?since=3');
     expect(host!.querySelector('[data-testid="story-news-tag"]')!.textContent).toBe('What’s new');
     expect(pressed()).toEqual([]);
-    expect(segments()).toEqual(['23', '24', '18', '19', '20', '25', '21']);
-    expect(counter()).toBe('1 / 7');
+    expect(segments()).toEqual(['23', '24', '18', '19', '20', '25', '28', '21', '27']);
+    expect(counter()).toBe('1 / 9');
     expect(host!.querySelector('h2')!.textContent).toBe('Tap a tooth. It suggests the treatment.');
-    expect(live()).toContain('Scene 1 of 7: Tap a tooth. It suggests the treatment.');
-    await scenes(6);
-    expect(current()).toBe('21');
+    expect(live()).toContain('Scene 1 of 9: Tap a tooth. It suggests the treatment.');
+    await scenes(8);
+    expect(current()).toBe('27');
   });
 
   it('?since=1 plays everything added since the first nine scenes, part by part', () => {
     mount('/how-it-works?since=1');
-    expect(segments()).toEqual(['23', '14', '24', '18', '19', '20', '15', '10', '11', '25', '16', '17', '12', '21', '13']);
-    expect(counter()).toBe('1 / 15');
+    expect(segments()).toEqual(['23', '14', '24', '18', '19', '20', '15', '10', '11', '25', '16', '28', '17', '12', '21', '13', '27']);
+    expect(counter()).toBe('1 / 17');
+  });
+
+  it('?since=6 (everything but the last two scenes seen) plays exactly the instant mirror and recharge by screenshot', async () => {
+    mount('/how-it-works?since=6');
+    expect(host!.querySelector('[data-testid="story-news-tag"]')!.textContent).toBe('What’s new');
+    expect(segments()).toEqual(['28', '27']);
+    expect(counter()).toBe('1 / 2');
+    expect(host!.querySelector('h2')!.textContent).toBe('Tick it here, see it there at once');
+    await scenes(1);
+    expect(current()).toBe('27');
   });
 
   it('ends on "That’s what’s new" with "See the whole story", which goes to the parts', async () => {
     mount('/how-it-works?since=3');
-    await scenes(7);
+    await scenes(9);
     expect(current()).toBeNull();
     await headline('That’s what’s new');
     expect(host!.querySelector('[data-testid="story-end"]')!.getAttribute('data-end')).toBe('news');
@@ -605,7 +617,7 @@ describe('How it works: "What’s new" (the playlist behind the chip on Home)', 
   });
 
   it('a version that is up to date has nothing to show, so the address is ignored and the story opens normally', () => {
-    mount('/how-it-works?since=6');
+    mount('/how-it-works?since=7');
     expect(host!.querySelector('[data-testid="story-news-tag"]')).toBeNull();
     expect(pressed()).toEqual(['1']);
   });
@@ -615,7 +627,7 @@ describe('How it works: "What’s new" (the playlist behind the chip on Home)', 
     document.documentElement.dir = 'rtl';
     mount('/how-it-works?since=3');
     expect(host!.querySelector('[data-testid="story-news-tag"]')!.textContent).toBe('الجديد');
-    await scenes(7);
+    await scenes(9);
     await headline('هذا هو الجديد');
     expect(btn('شاهد القصة كاملة')).toBeDefined();
   });
@@ -711,6 +723,8 @@ describe('How it works: the later scenes (the app around the editor)', () => {
     { n: 23, title: 'Tap a tooth. It suggests the treatment.', body: 'The mouth is seen from above. Tap a tooth and CaseCapture suggests what fits it from what you recorded, remembers what you use most, and lets you search or browse by specialty.', label: 'Smart tooth chart', art: 'Root canal' },
     { n: 24, title: 'See the treatment move forward, tooth by tooth', body: 'Every finished tooth gets a tick as the steps of the journey are done. Your patient’s page shows the same mouth map in plain words.', label: 'Progress', art: '5 of 8 teeth finished' },
     { n: 25, title: 'Open a photo: draw on it, zoom into it', body: 'In the web page and in shared links the pen is ready as soon as a photo opens, and two fingers zoom on a phone or tablet. If a device cannot open your pictures, CaseCapture notices, protects your work and brings them back.', label: 'Photos', art: 'Protected' },
+    { n: 27, title: 'Pay, attach the screenshot, done', body: 'Pay with InstaPay or Vodafone Cash, attach the screenshot and tap Send. It is checked in a few seconds and you type nothing. Only the payment screenshot is read, never patient photos.', label: 'Credits', art: 'Approved · credits added' },
+    { n: 28, title: 'Tick it here, see it there at once', body: 'A tick or a word you type shows on your other open device at once. It travels locked, so we cannot read it. Pictures follow through Google Drive a few seconds later.', label: 'Devices', art: 'Pictures follow in a few seconds' },
   ];
   const stage = () => host!.querySelector('[data-testid="story-stage"]')!;
 
@@ -778,7 +792,7 @@ describe('How it works: the later scenes (the app around the editor)', () => {
       act(() => root!.unmount());
       host!.remove();
       mount('/how-it-works?part=3');
-      for (const n of [25, 16, 17, 12, 21, 13]) {
+      for (const n of [25, 16, 28, 17, 12, 21, 13, 27]) {
         await tick(3300);
         expect(current()).toBe(String(n));
       }
@@ -813,6 +827,9 @@ describe('How it works: the later scenes (the app around the editor)', () => {
       { n: 23, has: ['Tooth 36', 'Suggested', 'Root canal', 'Restoration', 'Search', 'By specialty'], not: [] },
       { n: 24, has: ['Progress', '5 of 8 teeth finished', 'The same map on your patient’s page'], not: ['0 of 8', '1 of 8', '2 of 8', '3 of 8', '4 of 8'] },
       { n: 25, has: ['Pen', 'Zoom', 'Protected'], not: [] },
+      // Scene 27 is already attached and approved (no empty slot, no "checking" line); scene 28 has both ticks and the caption, and the lock rests on the way.
+      { n: 27, has: ['InstaPay', 'Vodafone Cash', 'Recharge credits', 'Transfer successful', '300 EGP', 'Send', 'Approved · credits added'], not: ['Attach the payment screenshot', 'Checking your payment…'] },
+      { n: 28, has: ['X-ray', 'Extraction', 'Graft', 'Locked', 'Pictures follow in a few seconds'], not: [] },
     ])('scene $n shows its end state under reduced motion', ({ n, has, not }) => {
       mount(`/how-it-works?scene=${n}`);
       const text = stage().textContent ?? '';
@@ -836,6 +853,16 @@ describe('How it works: the later scenes (the app around the editor)', () => {
         mount(`/how-it-works?scene=${n}`);
         expect(stage().querySelectorAll('svg.lucide-check').length, `scene ${n}`).toBe(1);
       }
+      // Scene 27: the transfer's tick, the screenshot's tick and the attached tick; scene 28: the first step and the ticked step on each of the two devices.
+      act(() => root!.unmount());
+      host!.remove();
+      mount('/how-it-works?scene=27');
+      expect(stage().querySelectorAll('svg.lucide-check').length).toBe(3);
+      expect(stage().querySelector('svg.lucide-loader-circle')).toBeNull();
+      act(() => root!.unmount());
+      host!.remove();
+      mount('/how-it-works?scene=28');
+      expect(stage().querySelectorAll('svg.lucide-check').length).toBe(4);
     });
   });
 
@@ -858,6 +885,8 @@ describe('How it works: the later scenes (the app around the editor)', () => {
       { n: 23, title: 'اضغط على سن، فيقترح لك العلاج', label: 'مخطط الأسنان الذكي', art: 'علاج عصب' },
       { n: 24, title: 'شاهد العلاج يتقدّم سنًا بعد سن', label: 'التقدّم', art: 'التقدّم' },
       { n: 25, title: 'افتح الصورة: ارسم عليها وكبّرها', label: 'الصور', art: 'محمية' },
+      { n: 27, title: 'ادفع وأرفق لقطة الشاشة وانتهى الأمر', label: 'الرصيد', art: 'تمت الموافقة · أُضيف الرصيد' },
+      { n: 28, title: 'علّم هنا، وشاهده هناك فورًا', label: 'الأجهزة', art: 'الصور تلحق بها خلال ثوانٍ' },
     ];
     for (const a of AR) {
       mount(`/how-it-works?scene=${a.n}`);
@@ -880,8 +909,8 @@ describe('How it works: the later scenes (the app around the editor)', () => {
     for (const lng of ['en', 'ar']) {
       await i18n.changeLanguage(lng);
       const missing: string[] = [];
-      for (let n = 1; n <= 26; n++) for (const k of [`howItWorks.s${n}Title`, `howItWorks.s${n}Body`]) if (!i18n.exists(k) || i18n.t(k) === k) missing.push(k);
-      for (let n = 10; n <= 26; n++) if (!i18n.exists(`howItWorks.label${n}`)) missing.push(`label${n}`);
+      for (let n = 1; n <= 28; n++) for (const k of [`howItWorks.s${n}Title`, `howItWorks.s${n}Body`]) if (!i18n.exists(k) || i18n.t(k) === k) missing.push(k);
+      for (let n = 10; n <= 28; n++) if (!i18n.exists(`howItWorks.label${n}`)) missing.push(`label${n}`);
       for (const p of [1, 2, 3]) for (const k of [`howItWorks.part${p}Title`, `howItWorks.part${p}Message`]) if (!i18n.exists(k) || i18n.t(k) === k) missing.push(k);
       expect(missing, lng).toEqual([]);
     }
@@ -1008,7 +1037,7 @@ describe('How it works: reduced motion', () => {
     act(() => root!.unmount());
     host!.remove();
     mount('/how-it-works?loop=1');
-    await scenes(24);
+    await scenes(26);
     expect(current()).toBe('1');
   });
 
@@ -1076,6 +1105,8 @@ describe('How it works: the steps behind the scenes', () => {
       'Smart tooth chart',
       'Progress',
       'Photos',
+      'Credits',
+      'Devices',
     ]);
   }, 30_000);
 });
