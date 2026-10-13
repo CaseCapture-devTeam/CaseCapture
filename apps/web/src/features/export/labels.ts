@@ -44,6 +44,8 @@ export interface DeckLabels {
   patientLabel: string;
   caseLabel: string;
   problemList: string;
+  /** The small heading of the findings that are not problems, printed after the problem list. */
+  findingsNoted: string;
   treatmentSteps: string;
   /**
    * The treatment journey (the timeline of stages). `withOwner`, `more` and `stageProgress` are templates: `{{name}}`, `{{n}}`, `{{done}}` and
@@ -154,6 +156,7 @@ const en: DeckLabels = {
   patientLabel: 'Patient',
   caseLabel: 'Case',
   problemList: 'Problem list',
+  findingsNoted: 'Findings',
   treatmentSteps: 'Treatment steps',
   journeyTitle: 'Treatment journey',
   yourJourney: 'Your journey',
@@ -260,6 +263,7 @@ const ar: DeckLabels = {
   patientLabel: 'المريض',
   caseLabel: 'حالة',
   problemList: 'قائمة المشكلات',
+  findingsNoted: 'الملاحظات',
   treatmentSteps: 'خطوات العلاج',
   journeyTitle: 'رحلة العلاج',
   yourJourney: 'رحلة علاجك',

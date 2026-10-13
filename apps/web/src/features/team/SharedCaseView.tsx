@@ -237,7 +237,7 @@ function CasePage({ id, api }: { id: string; api: ReadyApi }) {
     waitingNote,
   };
   // The numbers of the three chapters: one reading per change of the case, the approved chart edits or the team's journey (see `useTeamCycle`).
-  const { chainBody, cycle } = useTeamCycle(c.body, c.specialty, view, lang);
+  const { chainBody, cycle } = useTeamCycle(c.body, c.specialty, view, lang, c.findingWords);
   // The lead's way into the same chapter of his own case, when that case is on this device.
   const editHref = useCallback((chapter: ChapterTab) => (isLead && leadCase ? `/cases/${leadCase.id}/${chapter}` : null), [isLead, leadCase]);
   const data: PageData = { teamCaseId: id, c, view, viewerId: viewer.userId, lang, say, sayDerived, isLead, leadName, myStages, actions, decide: (p, d, note) => decide(p, d, note), writeChart, decideChart, whereOf, feed, goTab: setTab, goStage, chainBody, cycle, editHref, leadCaseId: isLead && leadCase ? leadCase.id : null };

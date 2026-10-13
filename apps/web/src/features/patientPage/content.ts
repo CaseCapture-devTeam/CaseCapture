@@ -13,6 +13,8 @@ import { presetAr } from '@/features/export/labels';
 import { currentChipText } from '@/lib/chipAlias';
 import { hasColleague, teamCredit, type CreditMember, type CreditRow } from '@/features/team/credit';
 import { formatDoctor } from '@/lib/text';
+import { diagnosisPoints } from '@/features/cases/diagnosisPoints';
+import type { PointKind } from '@/features/cases/cycle/pointKind';
 import { chipOf, findingRefs, photosByLine, placeInPanels, type FindingRef } from './findingPhotos';
 import { pageWords } from './pageWords';
 import { pairOf, type PhotoMeta } from './photos';
@@ -26,7 +28,7 @@ import { chipTwin, labelTwin, type PageWording } from './wording';
  *
  * THE WORDS OF A LINE, in this order: the dentist's own wording for that line in this language (`say[key]`), else the plain-language twin of the chip, else the chip
  * exactly as typed. LINE KEYS (how `say` is addressed; a chip's text goes through `currentChipText` + `wordingKey` first, so it is lower-case):
- *   found        `f:<chip>`                    a chip of the problem list
+ *   found        `f:<chip>`                    a chip of the problem list (a PROBLEM under "What we found", a FINDING under "Also noted": the key is the same either way, so the dentist's own wording survives a flip)
  *   stage title  `t:<stage id>`                `p:<slot>` of a phase, `x:<id>` of an added stage
  *   step         `s:<stage id>|<chip>`         one step of a stage (the same chip in two stages is two lines)
  *   tooth found  `tooth:<fdi>:f:<option id>`   what was found on a tooth ("tooth:16:f:caries.deep")
@@ -159,8 +161,13 @@ export interface PageContent {
    * order the dentist set. A photo linked to a problem is under that problem's line, a photo of a step is under its step. With the build option `everyPhotoAtTop` (picture B) it holds EVERY ticked photo.
    */
   photos: PagePhoto[];
-  /** The findings, in the dentist's order (the problem list's, then the points that only a photo brought). A line carries its own photos. */
+  /** The PROBLEMS, in the dentist's order (the problem list's, then the points that only a photo brought). A line carries its own photos. */
   found: FoundLine[];
+  /**
+   * The points that are findings, not problems (a normal or neutral state: "Your face profile is straight"): listed quietly under "What we found" with a small heading, never
+   * worded as a problem. A line keeps its photos. Absent when there are none, so a case with only problems keeps the content (and the hash) it always had.
+   */
+  alsoNoted?: FoundLine[];
   stages: PageStage[];
   /** The "Your teeth" section: only the teeth a step or the plan chart is about. Absent when there are none (or the dentist switched it off). */
   teeth?: PageTeeth;
@@ -548,7 +555,15 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWo
   const derivedWords: AppWords = { ...words, say: words.sayDerived };
   const found: PageLine[] = [...chipLines];
   for (const g of byLine.values()) if (!found.some((l) => l.key === g.key)) found.push(lineOf(g.key, g.text, c.specialty, lang, wording, say, derivedWords));
-  const foundLines: FoundLine[] = found.map((l) => (byLine.has(l.key) ? { ...l, photos: byLine.get(l.key)!.photos.map((p) => ({ ...p, role: roleOf(p.id) })) } : l));
+  const everyLine: FoundLine[] = found.map((l) => (byLine.has(l.key) ? { ...l, photos: byLine.get(l.key)!.photos.map((p) => ({ ...p, role: roleOf(p.id) })) } : l));
+  // A finding is not a problem: it goes to "Also noted". The kind is the dentist's flip, else the app's guess (see cycle/pointKind.ts); a line no point stands behind stays a problem.
+  const kindOfLine = new Map<string, PointKind>();
+  for (const p of diagnosisPoints(c, sp, treeFor(c))) {
+    const key = `f:${chipOf(p.text)}`;
+    if (p.kind === 'problem' || !kindOfLine.has(key)) kindOfLine.set(key, p.kind);
+  }
+  const foundLines = everyLine.filter((l) => kindOfLine.get(l.key) !== 'finding');
+  const notedLines = everyLine.filter((l) => kindOfLine.get(l.key) === 'finding');
   // The team, with each stage titled as the patient reads it (the page's own words, the dentist's edit included). Only on request, and only with a colleague.
   const team = opts.showTeam && opts.roster?.length ? teamCredit(opts.roster, stages.map((s) => ({ id: s.id, title: s.title.text })), lang) : [];
 
@@ -560,7 +575,7 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWo
 
   // The general group holds the ticked photos that are shown nowhere else, in the order the dentist set: a photo linked to a problem is under that problem's line and a photo of a step is under
   // its step, so nothing is shown twice in the section. (`everyPhotoAtTop`, picture B: every ticked photo, the linked ones again; the same picture again is only another `<use>`, no extra bytes.)
-  const elsewhere = new Set([...foundLines.flatMap((l) => (l.photos ?? []).map((p) => p.id)), ...stages.flatMap((s) => s.steps.flatMap((x) => (x.photos ?? []).map((p) => p.id)))]);
+  const elsewhere = new Set([...foundLines.flatMap((l) => (l.photos ?? []).map((p) => p.id)), ...notedLines.flatMap((l) => (l.photos ?? []).map((p) => p.id)), ...stages.flatMap((s) => s.steps.flatMap((x) => (x.photos ?? []).map((p) => p.id)))]);
   const photos: PagePhoto[] = [...new Set(opts.photoIds)]
     .filter((id) => known.has(id) && (opts.everyPhotoAtTop || !elsewhere.has(id)))
     .map((id) => ({ id, role: roleOf(id) }));
@@ -573,6 +588,7 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWo
     firstName: opts.showName ? firstNameOf(c.patient?.name ?? '') : null,
     photos,
     found: foundLines,
+    ...(notedLines.length ? { alsoNoted: notedLines } : {}),
     stages,
     ...(teeth ? { teeth } : {}),
     ...(hasColleague(team) ? { team } : {}),
@@ -620,7 +636,7 @@ export function hashOfContent(content: BilingualContent): string {
 
 /** Every line of the page that the dentist can reword, in reading order (the dialog's "What the patient will read"). */
 export interface PreviewGroup {
-  id: 'found' | 'teeth' | 'journey';
+  id: 'found' | 'alsoNoted' | 'teeth' | 'journey';
   lines: PageLine[];
 }
 
@@ -628,6 +644,7 @@ export function previewLines(content: PageContent): PreviewGroup[] {
   const journey: PageLine[] = content.stages.flatMap((s) => [s.title, ...s.steps]);
   const groups: PreviewGroup[] = [
     { id: 'found', lines: content.found },
+    { id: 'alsoNoted', lines: content.alsoNoted ?? [] },
     { id: 'teeth', lines: [...(content.teeth?.groups ?? []).flatMap((g) => [g.name, ...g.found, ...g.plan]), ...(content.teeth?.items ?? []).flatMap((t) => [...t.found, ...t.plan])] },
     { id: 'journey', lines: journey },
   ];
@@ -659,7 +676,7 @@ export function teethSummary(content: PageContent): TeethSummary {
 
 /** The diagnosis photos of every place of the page that holds some: under the lines of "What we found", in each tooth's sheet and in each group's sheet. */
 export function findingPhotosOf(content: PageContent): PagePhoto[] {
-  return [...content.found.flatMap((l) => l.photos ?? []), ...(content.teeth?.items ?? []).flatMap((t) => t.foundPhotos ?? []), ...(content.teeth?.groups ?? []).flatMap((g) => g.foundPhotos ?? [])];
+  return [...content.found.flatMap((l) => l.photos ?? []), ...(content.alsoNoted ?? []).flatMap((l) => l.photos ?? []), ...(content.teeth?.items ?? []).flatMap((t) => t.foundPhotos ?? []), ...(content.teeth?.groups ?? []).flatMap((g) => g.foundPhotos ?? [])];
 }
 
 /** The ids of the diagnosis photos the page shows (each once). */
@@ -693,6 +710,7 @@ export function withPhotos(content: PageContent, keep: ReadonlySet<string>): Pag
     ...content,
     photos: kept(content.photos),
     found: content.found.map(line),
+    ...(content.alsoNoted ? { alsoNoted: content.alsoNoted.map(line) } : {}),
     ...(content.teeth
       ? {
           teeth: {

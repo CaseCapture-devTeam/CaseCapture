@@ -7,6 +7,7 @@ import { caseToolIds, ensureCaseTools, readContextFor, toolOf } from '@/features
 import type { WidgetCell, WidgetTable } from '@/features/specialties/widgets/tool';
 import { slotKey } from '@/features/templates/identity';
 import { useCaseWords } from '@/features/cases/useCaseWords';
+import { chipKey } from '@/lib/chipAlias';
 import { Card, cx } from '@/ui/primitives';
 import { waitingChartBatches } from '../charts/overlay';
 import type { ChartSide } from '../charts/types';
@@ -196,11 +197,33 @@ export function FindingsRead({ body, photos }: { body: CaseRecord; photos?: Find
   );
 }
 
-/** The problem list in the columns of the lead's specialty, each chip with the pictures linked to it. Nothing when it is empty. */
-export function ProblemListRead({ body, sp, photos }: { body: CaseRecord; sp: Specialty; photos?: FindingPhotosProps }) {
+/**
+ * The problem list in the columns of the lead's specialty, each chip with the pictures linked to it. Nothing when it is empty.
+ * `findingWords`: the lead's findings (not problems); their chips come apart from the columns and sit after them under "Findings", quietly, with their pictures, so a colleague reads
+ * the same split as the lead.
+ */
+export function ProblemListRead({ body, sp, photos, findingWords }: { body: CaseRecord; sp: Specialty; photos?: FindingPhotosProps; findingWords?: readonly string[] }) {
+  const { t } = useTranslation();
   const { say } = useCaseWords(body);
-  const columns = sp.problem.map((col, i) => ({ label: col.label, tags: body.problem?.[slotKey(col, i)] ?? [] })).filter((c) => c.tags.length > 0);
-  if (columns.length === 0) return null;
+  const isFinding = (text: string) => !!findingWords?.some((w) => chipKey(w) === chipKey(text));
+  const all = sp.problem.map((col, i) => ({ label: col.label, tags: body.problem?.[slotKey(col, i)] ?? [] }));
+  const columns = all.map((c) => ({ ...c, tags: c.tags.filter((tag) => !isFinding(tag.text)) })).filter((c) => c.tags.length > 0);
+  const noted = all.flatMap((c) => c.tags.filter((tag) => isFinding(tag.text))).filter((tag, i, list) => list.findIndex((x) => chipKey(x.text) === chipKey(tag.text)) === i);
+  if (columns.length === 0 && noted.length === 0) return null;
+  const quiet = (tag: { text: string }, i: number) => {
+    const pics = photos?.lookup.of(tag.text) ?? [];
+    const chip = 'inline-block max-w-full break-words rounded-full border border-line px-2.5 py-1 text-[13px] text-ink-3';
+    return pics.length === 0 || !photos ? (
+      <li key={i} className={chip}>
+        {say(tag.text)}
+      </li>
+    ) : (
+      <li key={i} className="max-w-full">
+        <span className={chip}>{say(tag.text)}</span>
+        <FindingPhotos text={tag.text} label={say(tag.text)} photos={pics} actions={photos.actions} />
+      </li>
+    );
+  };
   return (
     <Section id="team-problems" title={sp.titles.problem}>
       <div className="grid gap-4 sm:grid-cols-2" data-testid="problem-list">
@@ -227,6 +250,12 @@ export function ProblemListRead({ body, sp, photos }: { body: CaseRecord; sp: Sp
           </div>
         ))}
       </div>
+      {noted.length > 0 && (
+        <div data-testid="problem-list-noted" className={cx(columns.length > 0 && 'mt-4')}>
+          <h3 className="mb-1.5 text-[12.5px] font-semibold text-ink-3">{t('cycle.findings.title', { count: noted.length })}</h3>
+          <ul className="flex flex-wrap items-start gap-1.5">{noted.map(quiet)}</ul>
+        </div>
+      )}
     </Section>
   );
 }

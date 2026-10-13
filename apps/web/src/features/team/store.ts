@@ -60,6 +60,8 @@ export interface SharedCase {
   photos: SharedPhoto[];
   /** The photos of the diagnosis points: `c:<words>` of a key finding or problem chip to the ids of `photos` on it (read-only: nobody but the lead links photos). Absent = none. */
   pointPhotos?: PointPhotos;
+  /** The words of the diagnosis points that are findings, not problems (the lead's split, see body.ts). Absent = every point is a problem. */
+  findingWords?: string[];
   /** The team as the store knows it (joins and removals written in the journals are applied by `teamView`). */
   members: TeamMember[];
   /** One list per member. */

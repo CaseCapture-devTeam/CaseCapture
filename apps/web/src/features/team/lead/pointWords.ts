@@ -16,3 +16,17 @@ export async function pointWordsOf(c: CaseRecord, sp: Specialty): Promise<PointW
   const [{ diagnosisPoints }, { treeFor }] = await Promise.all([import('@/features/cases/diagnosisPoints'), import('@/features/specialties/widgets/teeth/options.store')]);
   return new Map(diagnosisPoints(c, sp, treeFor(c)).map((p) => [p.key, p.text]));
 }
+
+/**
+ * The words of the diagnosis points that are FINDINGS (not problems), as the lead's Diagnose list decides them (his flips, else the app's guess), for the shared copy: a colleague sees
+ * the same split. Undefined when there is none. THROWS when the diagnosis engine cannot be loaded; the caller then keeps the words of the copy already published (see lead/engine.ts),
+ * so a failed download never turns a colleague's findings back into problems.
+ */
+export async function findingWordsOf(c: CaseRecord, sp: Specialty): Promise<string[] | undefined> {
+  const [{ diagnosisPoints }, { treeFor }] = await Promise.all([import('@/features/cases/diagnosisPoints'), import('@/features/specialties/widgets/teeth/options.store')]);
+  // a point the case does not say (a chip or a key finding) is not part of the copy, so it names nothing
+  const words = diagnosisPoints(c, sp, treeFor(c))
+    .filter((p) => p.kind === 'finding' && (p.column !== undefined || p.isKey))
+    .map((p) => p.text);
+  return words.length ? words : undefined;
+}

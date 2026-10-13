@@ -224,3 +224,33 @@ describe('the sample (demo) shared case', () => {
     expect(h.q('[data-testid="finding-photos-section"]')).toBeNull();
   });
 });
+
+describe("the lead's split of the problem list", () => {
+  const split = () => body({ findings: [], problem: { '0': [{ text: 'Pulp necrosis', hl: false }, { text: 'Normal apical tissues', hl: false }] } });
+
+  it('with no findings named, every chip is in its column as it always was', async () => {
+    await mount(<ProblemListRead body={split()} sp={sp} />);
+    expect(q('[data-testid="problem-list"]')!.textContent).toContain('Normal apical tissues');
+    expect(q('[data-testid="problem-list-noted"]')).toBeNull();
+  });
+
+  it('a chip the lead named as a finding comes out of the columns and sits quietly after them under "Findings · 1", with its photos', async () => {
+    const a = { openPhoto: vi.fn(), waitingNote: vi.fn(() => undefined) };
+    const list = [photo('a')];
+    const lookup = findingPhotoLookup(links({ [pointKeyOfChip('Normal apical tissues')]: [{ id: 'a' }] }), list);
+    await mount(<ProblemListRead body={split()} sp={sp} findingWords={['normal apical TISSUES']} photos={{ lookup, actions: a }} />);
+    expect(q('[data-testid="problem-list"]')!.textContent).not.toContain('Normal apical tissues');
+    expect(q('[data-testid="problem-list"]')!.textContent).toContain('Pulp necrosis');
+    const noted = q('[data-testid="problem-list-noted"]')!;
+    expect(noted.textContent).toContain('Findings · 1');
+    expect(noted.textContent).toContain('Normal apical tissues');
+    expect(noted.querySelectorAll('button[data-photo]')).toHaveLength(1);
+  });
+
+  it('when every chip is a finding there are no columns, only the findings, worded in Arabic in an Arabic app', async () => {
+    await i18n.changeLanguage('ar');
+    await mount(<ProblemListRead body={split()} sp={sp} findingWords={['Pulp necrosis', 'Normal apical tissues']} />);
+    expect(q('[data-testid="problem-list"]')!.children).toHaveLength(0);
+    expect(q('[data-testid="problem-list-noted"]')!.textContent).toContain('الملاحظات · 2');
+  });
+});

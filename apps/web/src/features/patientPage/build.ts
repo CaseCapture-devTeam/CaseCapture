@@ -182,7 +182,7 @@ export async function buildPatientPage(c: CaseRecord, sp: Specialty, opts: Patie
   const stepRole = new Map<string, 'before' | 'after' | 'other'>();
   for (const s of base.en.stages) for (const x of s.steps) for (const p of x.photos ?? []) stepRole.set(p.id, p.role);
   const pairRole = new Map<string, 'before' | 'after' | 'other'>();
-  for (const p of [...base.en.photos, ...base.en.found.flatMap((l) => l.photos ?? [])]) if (p.role !== 'other') pairRole.set(p.id, p.role);
+  for (const p of [...base.en.photos, ...base.en.found.flatMap((l) => l.photos ?? []), ...(base.en.alsoNoted ?? []).flatMap((l) => l.photos ?? [])]) if (p.role !== 'other') pairRole.set(p.id, p.role);
   const findingIds = new Set(findingPhotoIds(base.en));
   const rank = (id: string): number => {
     const onStep = stepRole.get(id);

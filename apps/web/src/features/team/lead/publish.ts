@@ -124,11 +124,11 @@ const PENDING = (p: PhotoRecord): string => `pending-${p.id}`;
  * The shared copy as it would be right now, with a placeholder for every picture that still has to be uploaded. The engine compares its fingerprint with
  * the one it last published: equal (and nothing to upload) = nothing changed, no request is made.
  */
-export function candidateBody(c: CaseRecord, sp: Specialty, team: CaseTeam, plan: PublishPlan, foldedSeq: number, pointWords?: PointWords): SharedBody {
+export function candidateBody(c: CaseRecord, sp: Specialty, team: CaseTeam, plan: PublishPlan, foldedSeq: number, pointWords?: PointWords, findingWords?: readonly string[]): SharedBody {
   const inputs = plan.order.map(
     (p): BodyPhotoInput => plan.reuse.get(p.id) ?? { localId: p.id, blobId: PENDING(p), w: p.w, h: p.h, category: p.category, cover: p.cover, thumb: '', sig: signatureOf(p) },
   );
-  return toSharedBody(c, sp, inputs, { showPatient: team.showPatient, foldedSeq, caseUpdatedAt: c.updatedAt, salt: team.key, ...(pointWords ? { pointWords } : {}) });
+  return toSharedBody(c, sp, inputs, { showPatient: team.showPatient, foldedSeq, caseUpdatedAt: c.updatedAt, salt: team.key, ...(pointWords ? { pointWords } : {}), ...(findingWords ? { findingWords } : {}) });
 }
 
 export interface PublishOutcome {
@@ -159,6 +159,8 @@ export interface PublishInput {
   teamCaseId: string;
   /** The words of the diagnosis points (`lead/pointWords.ts`), when the case has photo links. */
   pointWords?: PointWords;
+  /** The words of the findings that are not problems (`lead/pointWords.ts findingWordsOf`). */
+  findingWords?: readonly string[];
 }
 
 export interface PublishDeps {
@@ -263,7 +265,7 @@ async function publishNow(deps: PublishDeps, input: PublishInput): Promise<Publi
     inputs.push({ localId: p.id, blobId, w: sealed.w, h: sealed.h, category: p.category, cover: p.cover, thumb: await thumbFor(p, images), sig: signatureOf(p) });
   }
 
-  const make = (withThumbs: boolean) => toSharedBody(c, sp, withThumbs ? inputs : inputs.map((i) => ({ ...i, thumb: '' })), { showPatient: team.showPatient, foldedSeq: input.foldedSeq, caseUpdatedAt: c.updatedAt, salt: team.key, ...(input.pointWords ? { pointWords: input.pointWords } : {}) });
+  const make = (withThumbs: boolean) => toSharedBody(c, sp, withThumbs ? inputs : inputs.map((i) => ({ ...i, thumb: '' })), { showPatient: team.showPatient, foldedSeq: input.foldedSeq, caseUpdatedAt: c.updatedAt, salt: team.key, ...(input.pointWords ? { pointWords: input.pointWords } : {}), ...(input.findingWords ? { findingWords: input.findingWords } : {}) });
   let body = make(true);
   let sealedBody = await sealJson(body, key);
   if (sealedBody.length > TEAM_BODY_MAX_BYTES) {

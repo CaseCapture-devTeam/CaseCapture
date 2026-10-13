@@ -55,7 +55,7 @@ const lowerFirst = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1)
 export function captionPageOf(content: PageContent, opts: { fresh: boolean }): CaptionPage {
   const { total, done } = content.progress;
   return {
-    found: content.found.length > 0,
+    found: content.found.length > 0 || (content.alsoNoted?.length ?? 0) > 0,
     teeth: !!content.teeth && content.teeth.items.length > 0,
     steps: content.stages.some((s) => s.steps.length > 0),
     photos: content.photos.length > 0 || content.stages.some((s) => s.steps.some((x) => (x.photos?.length ?? 0) > 0)) || findingPhotosOf(content).length > 0,

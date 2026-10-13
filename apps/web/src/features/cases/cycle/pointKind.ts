@@ -14,6 +14,7 @@ import type { Specialty } from '@/features/specialties/catalog';
 import { chipKey } from '@/lib/chipAlias';
 import type { DiagnosisPoint } from '../diagnosisPoints';
 import { parsePointKinds } from '../pointKinds';
+import { pointKeyOfChip } from '../pointPhotos';
 import type { DiagnosisItem } from './autoDiagnosis';
 
 export type PointKind = 'finding' | 'problem';
@@ -65,7 +66,8 @@ export type KindOf = (p: KindPoint) => { kind: PointKind; by: KindBy };
 export function kindResolver(c: Pick<CaseRecord, 'pointKinds'>, sp: Pick<Specialty, 'problem'>): KindOf {
   const flips = parsePointKinds(c.pointKinds)?.k ?? {};
   return (p) => {
-    const chosen = flips[p.key];
+    // the choice is made for a point; one made for the same WORDS counts too (a shared copy knows the lead's result by words only, see team/body.ts)
+    const chosen = flips[p.key] ?? flips[pointKeyOfChip(p.text)];
     if (chosen) return { kind: chosen === 'f' ? 'finding' : 'problem', by: 'you' };
     return { kind: defaultKind(p, { sp, ...(p.item ? { item: p.item } : {}) }), by: 'app' };
   };

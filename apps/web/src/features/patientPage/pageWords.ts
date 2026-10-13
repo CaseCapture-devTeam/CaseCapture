@@ -17,6 +17,8 @@ export interface PageWords {
   during: string;
   after: string;
   found: string;
+  /** The small heading of the findings that are not problems, under the problems of "What we found". */
+  alsoNoted: string;
   progress: string;
   /** "3 of 8 steps done": the whole sentence (what the ring says to a screen reader). */
   stepsDone: (done: number, total: number) => string;
@@ -123,6 +125,7 @@ const en: PageWords = {
   during: 'During treatment',
   after: 'After',
   found: 'What we found',
+  alsoNoted: 'Also noted',
   progress: 'Your progress',
   stepsDone: (done, total) => `${done} of ${total} ${total === 1 ? 'step' : 'steps'} done`,
   ringCount: (done, total) => `${done} of ${total}`,
@@ -203,6 +206,7 @@ const ar: PageWords = {
   during: 'أثناء العلاج',
   after: 'بعد',
   found: 'ما وجدناه',
+  alsoNoted: 'ملاحظات أخرى',
   progress: 'تقدّمك',
   // The count is written after the label, so no noun has to agree with the number.
   stepsDone: (done, total) => `الخطوات المنجزة: ${done} من ${total}`,

@@ -78,3 +78,35 @@ describe('the chain numbers of the team page', () => {
     expect(cycleOf(broken, sp, tree, v.journey, 'en').chain.stepsTotal).toBe(v.journey.stepsTotal);
   });
 });
+
+describe('the lead\'s finding-or-problem split on the team page', () => {
+  const body = (): CaseRecord => {
+    const c = baseCase();
+    c.problem = { '0': [{ text: 'Reversible pulpitis', hl: false }, { text: 'Normal apical tissues', hl: false }] };
+    return c;
+  };
+  const cycle = (c: CaseRecord, findingWords?: readonly string[]) => cycleOf(c, sp, tree, view(c, []).journey, 'en', findingWords);
+
+  it('a copy without the words shows every point as a problem (as the lead\'s older app does)', () => {
+    const got = cycle(body());
+    expect(got.coverage.rows.every((r) => r.kind === 'problem')).toBe(true);
+    expect(got.chain).toMatchObject({ found: got.chain.found, problems: got.chain.found });
+  });
+
+  it('the words decide, exactly: a tooth item and a chip named there are findings, the rest are problems', () => {
+    const c = body();
+    const all = cycle(c);
+    const tooth = all.coverage.rows.find((r) => r.status)!;
+    const got = cycle(c, ['Normal apical tissues', tooth.text]);
+    expect(got.coverage.rows.find((r) => r.text === 'Normal apical tissues')).toMatchObject({ kind: 'finding' });
+    expect(got.coverage.rows.find((r) => r.text === 'Reversible pulpitis')).toMatchObject({ kind: 'problem' });
+    const flipped = got.coverage.rows.find((r) => r.text === tooth.text)!;
+    expect(flipped.kind).toBe('finding');
+    expect(flipped.status).toBeUndefined();
+    // the numbers drop it: it waits for no treatment
+    expect(got.coverage.toPlan).toBe(all.coverage.toPlan - 1);
+    expect(got.chain.found).toBe(all.chain.found);
+    // (the tooth item has no chip in this copy, so only the chip counts among the points the case says)
+    expect(got.chain.problems).toBe(all.chain.found - 1);
+  });
+});

@@ -2,7 +2,7 @@ import { esc } from '@/lib/text';
 import { ARABIC_STACK } from '@/features/export/html/buildCaseHtml';
 import { MOUTH_MAP_CSS, mouthMapSvg, mouthViewCss, type MouthMapGroup, type MouthMapTooth } from '@/features/specialties/widgets/teeth/mouthMap';
 import { groupOfId, groupTeeth, type GroupId } from '@/features/specialties/widgets/teeth/toothGroups';
-import { teethSummary, type BilingualContent, type PageContent, type PageFindingPhoto, type PageGroup, type PageLang, type PageLinePhoto, type PagePhoto, type PageStage, type PageStep, type PageTeeth, type PageTooth, type PageToothState } from './content';
+import { teethSummary, type BilingualContent, type FoundLine, type PageContent, type PageFindingPhoto, type PageGroup, type PageLang, type PageLinePhoto, type PagePhoto, type PageStage, type PageStep, type PageTeeth, type PageTooth, type PageToothState } from './content';
 import { imageSize } from './imageSize';
 import { pageWords, type PageWords } from './pageWords';
 import { stageIsOpen } from './stageOpen';
@@ -110,6 +110,9 @@ figcaption{margin-block-start:6px;font-size:16px;color:var(--ink2);text-align:ce
 .grid.one{grid-template-columns:1fr}
 .pair+.grid,.grid+.pair{margin-block-start:12px}
 .gp+.lines{margin-block-start:16px}
+.sub{margin:22px 0 4px;font-size:17px;font-weight:700;color:var(--ink2)}
+.lines.quiet{color:var(--ink2)}
+.lines.quiet li::before{background:transparent;border:2px solid var(--ink2);box-sizing:border-box}
 .prow{display:flex;flex-wrap:wrap;align-items:center;gap:14px 20px}
 .ring{position:relative;flex:none;width:124px;height:124px}
 .ring svg{display:block;width:100%;height:100%}
@@ -312,6 +315,7 @@ function sharedPictures(contents: readonly PageContent[], images: Readonly<Recor
     add(content.photos);
     for (const s of content.stages) for (const x of s.steps) add(x.photos ?? []);
     add(content.found.flatMap((l) => l.photos ?? []));
+    add((content.alsoNoted ?? []).flatMap((l) => l.photos ?? []));
     for (const t of content.teeth?.items ?? []) add([...t.photos, ...(t.foundPhotos ?? [])]);
     for (const g of content.teeth?.groups ?? []) add([...g.photos, ...(g.foundPhotos ?? [])]);
   }
@@ -416,19 +420,19 @@ function lineFigure(p: PageLinePhoto, shared: Shared, sheets: ReadonlyMap<string
 }
 
 /** The finding lines of "What we found" as ONE list, in the dentist's order: a line without a photo is a bullet, a line with photos is a block (its words, then its photos). */
-function foundListHtml(content: PageContent, shared: Shared, k: Copy): string {
-  if (!content.found.length) return '';
+function foundListHtml(content: PageContent, shared: Shared, k: Copy, lines: readonly FoundLine[] = content.found, quiet = false): string {
+  if (!lines.length) return '';
   // The sheets that exist in this copy, by id, with the name a link to each is given.
   const sheets = new Map<string, string>([
     ...(content.teeth?.groups ?? []).map((g) => [`g-${g.id}`, g.name.text] as const),
     ...(content.teeth?.items ?? []).map((t) => [`t${t.fdi}`, k.w.teeth.badge(t.label)] as const),
   ]);
-  const items = content.found.map((l) => {
+  const items = lines.map((l) => {
     const figures = (l.photos ?? []).filter((p) => shared.has(p.id)).map((p) => lineFigure(p, shared, sheets, k));
     if (!figures.length) return `<li>${esc(l.text)}</li>`;
     return `<li class="fb"><p class="ft">${esc(l.text)}</p><div class="fgr ${figures.length === 1 ? 'one' : figures.length === 2 ? 'two' : 'many'}">${figures.join('')}</div></li>`;
   });
-  return `<ul class="lines">${items.join('')}</ul>`;
+  return `<ul class="lines${quiet ? ' quiet' : ''}">${items.join('')}</ul>`;
 }
 
 const lowerFirst = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
@@ -709,9 +713,11 @@ function copyHtml(content: PageContent, k: Copy, shared: Shared, logoBox: { w: n
   // The general group of photos (the ones linked to no problem and on no step), then the findings, each with its own photos under it.
   const photos = photosHtml(content.photos, w, false, shared);
   const foundList = foundListHtml(content, shared, k);
+  // The findings that are not problems come after the problems, quietly, under their own small heading.
+  const noted = content.alsoNoted?.length ? `<h3 class="sub" id="${k.p}h-noted">${esc(w.alsoNoted)}</h3>${foundListHtml(content, shared, k, content.alsoNoted, true)}` : '';
   const found =
-    content.found.length || photos
-      ? `<section aria-labelledby="${k.p}h-found"><h2 id="${k.p}h-found">${esc(w.found)}</h2>${photos ? `<div class="gp">${photos}</div>` : ''}${foundList}</section>`
+    content.found.length || content.alsoNoted?.length || photos
+      ? `<section aria-labelledby="${k.p}h-found"><h2 id="${k.p}h-found">${esc(w.found)}</h2>${photos ? `<div class="gp">${photos}</div>` : ''}${foundList}${noted}</section>`
       : '';
   const teeth = content.teeth?.items.length || content.teeth?.groups?.length ? teethHtml(content, content.teeth, shared, k) : '';
 

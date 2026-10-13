@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getSpecialty } from '@/app/stores';
 import type { CaseRecord } from '@/domain/types';
 import { addStepPhoto, cycleMark, setOwner, writeJourney } from '@/features/cases/journey';
 import { fixtureCase } from '@/features/export/preview/fixtures';
@@ -420,5 +421,66 @@ describe('the photos of the diagnosis points travel as links from the words of a
       expect(Object.keys(out.points).length).toBeLessThanOrEqual(16);
       expect(Object.keys(out.points).every((k) => k.length <= 210)).toBe(true);
     });
+  });
+});
+
+describe('the words of the findings (the lead\'s finding-or-problem split) travel in the shared copy', () => {
+  const OPTS = { showPatient: false, foldedSeq: 0, caseUpdatedAt: 1, salt: KEY };
+  const split = () => {
+    const { c, photos } = fullCase();
+    const sp = getSpecialty('ortho');
+    c.pointKinds = { v: 1, k: { 'c:crowding': 'f', 'i:teeth|missing': 'f' } };
+    return { c, photos, sp };
+  };
+
+  it('are words only: no point key, no flip, and the dentist\'s choices as such never appear in the body', () => {
+    const { c, photos, sp } = split();
+    const body = toSharedBody(c, sp, photos, { ...OPTS, findingWords: ['Crowding', 'Missing: 36'] });
+    expect(body.content.findingWords).toEqual(['Crowding', 'Missing: 36']);
+    const json = JSON.stringify(body);
+    expect(json).not.toContain('pointKinds');
+    expect(json).not.toContain('i:teeth|missing');
+    expect(json).not.toContain('"f"');
+  });
+
+  it('adds no field when there is none, so a case without findings shares exactly what it always shared', () => {
+    const { c, photos, sp } = split();
+    expect('findingWords' in toSharedBody(c, sp, photos, OPTS).content).toBe(false);
+    expect('findingWords' in toSharedBody(c, sp, photos, { ...OPTS, findingWords: [] }).content).toBe(false);
+  });
+
+  it('are cleaned when written (trimmed, once each, cut) and changing them changes the fingerprint', () => {
+    const { c, photos, sp } = split();
+    const body = toSharedBody(c, sp, photos, { ...OPTS, findingWords: ['  Crowding ', 'CROWDING', '', 'x'.repeat(900)] });
+    expect(body.content.findingWords).toHaveLength(2);
+    expect(body.content.findingWords![0]).toBe('Crowding');
+    expect(body.content.findingWords![1]!.length).toBeLessThanOrEqual(400);
+    const a = bodyHash(toSharedBody(c, sp, photos, { ...OPTS, findingWords: ['Crowding'] }));
+    expect(bodyHash(toSharedBody(c, sp, photos, { ...OPTS, findingWords: ['Crowding', 'Spacing'] }))).not.toBe(a);
+    expect(bodyHash(toSharedBody(c, sp, photos, OPTS))).not.toBe(a);
+  });
+
+  it('round trip: a colleague reads them back; damaged ones are dropped, an older copy has none', () => {
+    const { c, photos, sp } = split();
+    const sent = JSON.parse(JSON.stringify(toSharedBody(c, sp, photos, { ...OPTS, findingWords: ['Crowding'] }))) as Any;
+    expect(parseSharedBody(sent)!.content.findingWords).toEqual(['Crowding']);
+    for (const bad of ['x', 5, null, { a: 1 }, [1, null, {}]]) {
+      const broken = JSON.parse(JSON.stringify(sent)) as Any;
+      broken.content.findingWords = bad;
+      expect('findingWords' in parseSharedBody(broken)!.content).toBe(false);
+    }
+    delete sent.content.findingWords;
+    expect('findingWords' in parseSharedBody(sent)!.content).toBe(false);
+  });
+
+  it('a case made from the copy carries the lead\'s split by words: findings are findings, every other chip a problem', () => {
+    const { c, photos, sp } = split();
+    const body = parseSharedBody(JSON.parse(JSON.stringify(toSharedBody(c, sp, photos, { ...OPTS, findingWords: ['Crowding'] }))))!;
+    const made = caseFromBody(body, 'TEAMCASE');
+    expect(made.pointKinds?.k[pointKeyOfChip('Crowding')]).toBe('f');
+    expect(made.pointKinds?.k[pointKeyOfChip('Deep bite')]).toBe('p');
+    // an older copy with no words: everything is a problem (as that app shows it)
+    const old = JSON.parse(JSON.stringify(toSharedBody(c, sp, photos, OPTS))) as Any;
+    expect(Object.values(caseFromBody(parseSharedBody(old)!, 'TEAMCASE').pointKinds?.k ?? {}).every((v) => v === 'p')).toBe(true);
   });
 });
