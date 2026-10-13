@@ -33,7 +33,6 @@ import { madeWith, madeWithEnabled } from '@/features/export/madeWith';
 import { fingerprintOf, isStale, keepExports, loadKept } from '@/features/export/kept';
 import { slidePlan, type SlideEntry } from '@/features/export/slidePlan';
 import { useInView, usePreviewDeck } from '@/features/export/preview/hooks';
-import { useClosingQr } from '@/features/export/useClosingQr';
 import { ARRANGES, BGFX, DESIGNS, FONT_NAMES, ISTYLES, MOTIONS, THEMES, TRANSITIONS } from '@/features/export/styles';
 import { snapshot } from '@/features/cases/repo';
 import { useLearning } from '@/features/learning/engine';
@@ -213,9 +212,6 @@ export function ExportStep() {
   const slidesVisible = useInView(slidesCardRef, { rootMargin: '300px' });
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewStart, setPreviewStart] = useState<string | null>(null);
-  // The QR code of the sign-up link is the last slide of a file that carries the "Made with CaseCapture" line (always on the free trial, a paid plan's own switch): the preview shows it the same way.
-  const showMadeWith = useSettings((s) => s.showMadeWith);
-  const previewQr = useClosingQr(madeWithEnabled(licence, showMadeWith) ? madeWith(previewCase.output.lang) : null);
   const preview = usePreviewDeck({
     c: previewCase,
     sp,
@@ -224,7 +220,6 @@ export function ExportStep() {
     watermark: previewWatermark,
     journey: globalFeatures.journey,
     team: roster,
-    closingQr: previewQr,
     enabled: slidesVisible || previewOpen,
   });
   const sectionById = useMemo(() => new Map((preview.deck?.sections ?? []).map((sec) => [sec.entry.id, sec])), [preview.deck]);

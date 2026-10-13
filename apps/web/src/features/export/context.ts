@@ -12,7 +12,6 @@ import { deckLabels, presetAr, type DeckLabels } from './labels';
 import { widgetImagesPng, widgetImagesSync, type WidgetImage } from '@/features/specialties/widgets/images';
 import { ensureCaseTools } from '@/features/specialties/widgets/registry';
 import type { MadeWith } from './madeWith';
-import { buildClosingQr, type ClosingQr } from './closingQr';
 import { teamCredit, type CreditMember, type CreditRow } from '@/features/team/credit';
 import { localizeCase } from '@/features/cases/appWords';
 import { diagnosisPoints } from '@/features/cases/diagnosisPoints';
@@ -113,8 +112,6 @@ export interface DeckContext {
   watermark: string | null;
   /** The small "Made with CaseCapture" sign-up line every file carries unless a paid plan switched it off. null in the on-screen previews. */
   madeWith: MadeWith | null;
-  /** The QR code of the sign-up link for the closing slide / closing block (null or missing: none). Follows `madeWith` exactly. */
-  closingQr?: ClosingQr | null;
   /** The problem-list columns with the PROBLEMS only (a chip that is a finding, not a problem, is in `noted`). */
   problemCols: { name: string; items: Tag[] }[];
   /**
@@ -228,7 +225,6 @@ export async function buildContext(
     widgetImages,
     watermark: opts.watermark ?? null,
     madeWith: opts.madeWith ?? null,
-    closingQr: await buildClosingQr(opts.madeWith),
     ...problemFields(c, sp),
     phases,
     stepBucket: stepBucketOf(phases, deckPhotos),
@@ -387,7 +383,7 @@ export function buildLivePreviewContext(
   c: CaseRecord,
   sp: Specialty,
   photos: PhotoRecord[],
-  opts: { thumbs: ReadonlyMap<string, string>; brand?: Partial<Branding>; watermark?: string | null; journey?: boolean; team?: readonly CreditMember[] | null; closingQr?: ClosingQr | null },
+  opts: { thumbs: ReadonlyMap<string, string>; brand?: Partial<Branding>; watermark?: string | null; journey?: boolean; team?: readonly CreditMember[] | null },
 ): DeckContext {
   const palette = c.output.style === 'brand' ? (opts.brand?.palette ?? null) : null;
   const base = buildPreviewContext(c, sp, photos, { palette, journey: opts.journey, team: opts.team });
@@ -405,7 +401,6 @@ export function buildLivePreviewContext(
     widgetImages: widgetImagesSync(c, sp),
     watermark: opts.watermark ?? null,
     madeWith: null,
-    closingQr: opts.closingQr ?? null,
   };
 }
 

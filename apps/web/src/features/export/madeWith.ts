@@ -14,11 +14,6 @@ export interface MadeWith {
   cta: string;
   /** The sign-up address, e.g. https://casecapture.pro/register?src=file */
   url: string;
-  /**
-   * "Scan to try it": when it is there, the file also carries a QR code of `url` (on the closing slide of the deck, in the closing block of the web page), with these
-   * words under it. Only files a dentist exports have it (`src=file`): a shared page is read on the very screen a code would have to be scanned from.
-   */
-  scan: string | null;
 }
 
 /** Where the line came from, so we can tell later where a sign-up started: a file the dentist exported, or a shared link. */
@@ -40,7 +35,7 @@ export function madeWithHost(url: string): string {
  */
 export function madeWith(lang: 'en' | 'ar', origin: string = publicOrigin(), src: MadeWithSource = 'file'): MadeWith {
   const L = deckLabels(lang);
-  return { line: L.madeWith, cta: L.madeWithCta, url: madeWithUrl(origin, src), scan: src === 'file' ? L.scanToTry : null };
+  return { line: L.madeWith, cta: L.madeWithCta, url: madeWithUrl(origin, src) };
 }
 
 /**

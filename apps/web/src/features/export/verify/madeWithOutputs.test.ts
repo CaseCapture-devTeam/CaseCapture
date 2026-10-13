@@ -84,7 +84,7 @@ describe.each(['en', 'ar'] as const)('web page (%s): the sign-up line', (lang) =
 
   it('escapes what it prints', async () => {
     const f = fixture({ lang }, true, null);
-    f.ctx.madeWith = { line: 'A <b>&</b>', cta: '"x"', url: 'https://x.test/register?src=file&a="1"', scan: null };
+    f.ctx.madeWith = { line: 'A <b>&</b>', cta: '"x"', url: 'https://x.test/register?src=file&a="1"' };
     const html = await buildInteractiveHtml(f.ctx);
     expect(html).not.toContain('<b>&</b>');
     expect(signUpLinks(html)[0]!.getAttribute('href')).toBe('https://x.test/register?src=file&a="1"');

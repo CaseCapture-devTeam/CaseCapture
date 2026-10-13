@@ -1,6 +1,5 @@
-import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Copy, ExternalLink, MessageCircle, QrCode, Share2, Trash2 } from 'lucide-react';
+import { Copy, ExternalLink, MessageCircle, Share2, Trash2 } from 'lucide-react';
 import type { ShareDto } from '@casecapture/shared';
 import { publicOrigin } from '@/app/publicAddress';
 import { Button, cx } from '@/ui/primitives';
@@ -9,7 +8,6 @@ import { copyText } from '@/features/export/deliver';
 import { canWebShare, whatsappShareUrl } from '@/features/referral/logic';
 import { trackFeature } from '@/features/sync/caseEvents';
 import { OpenedChip } from '@/ui/OpenedChip';
-import { QrSheet } from '@/features/qr/QrSheet';
 import { shareUrl, type ShareLocal } from './store';
 
 const dateTime = (lang: string, ms: number): string => new Date(ms).toLocaleString(lang, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -89,8 +87,6 @@ export function ShareLinkCard({
 }) {
   const { t } = useTranslation();
   const url = shareUrl(publicOrigin(), share.shareId, share.key);
-  const [qrOpen, setQrOpen] = useState(false);
-  const qrButton = useRef<HTMLButtonElement>(null);
 
   const copy = async () => {
     void trackFeature('share_link_copy', specialty);
@@ -142,9 +138,6 @@ export function ShareLinkCard({
             {t('share.link.share')}
           </Button>
         )}
-        <Button ref={qrButton} icon={<QrCode className="size-4" aria-hidden />} onClick={() => setQrOpen(true)} data-testid="share-show-qr">
-          {t('share.link.showQr')}
-        </Button>
         <Button icon={<ExternalLink className="size-4" aria-hidden />} onClick={() => window.open(url, '_blank', 'noopener')}>
           {t('share.link.open')}
         </Button>
@@ -152,7 +145,6 @@ export function ShareLinkCard({
           {t('share.link.remove')}
         </Button>
       </div>
-      <QrSheet open={qrOpen} onOpenChange={setQrOpen} text={url} scanLine={t('share.qr.scan')} truthLine={t('share.lifetime')} label={t('share.qr.label')} returnFocusTo={qrButton} />
     </div>
   );
 }

@@ -27,7 +27,6 @@ describe('the line in each language', () => {
       line: 'Made with CaseCapture',
       cta: 'Create your free account',
       url: 'https://casecapture.pages.dev/register?src=file',
-      scan: 'Scan to try it',
     });
   });
 
@@ -36,7 +35,6 @@ describe('the line in each language', () => {
       line: 'صُنع بواسطة CaseCapture',
       cta: 'أنشئ حسابك المجاني',
       url: 'https://casecapture.pages.dev/register?src=file',
-      scan: 'امسح وجرّب مجانًا',
     });
   });
 
