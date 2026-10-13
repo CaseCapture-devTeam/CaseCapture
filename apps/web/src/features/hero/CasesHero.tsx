@@ -300,7 +300,7 @@ export function CasesHero({
                   shineMedal={shineMedal}
                   levelUp={levelUp}
                   onGotIt={gotIt}
-                  moment={<ShareMedalMoment shares={model.shares} className="mb-3" />}
+                  moment={home ? <ShareMedalMoment shares={model.shares} className="mb-3" /> : undefined}
                   className={left}
                   style={place(linerRow)}
                 />
@@ -395,8 +395,8 @@ export function CasesHero({
           <>
             {smartLineRow}
             {noticeList}
-            {/* The sharer medal moment sits above the folded card, so it is seen even when the card is closed. */}
-            <ShareMedalMoment shares={model.shares} />
+            {/* The sharer medal moment sits above the folded card, so it is seen even when the card is closed (Home only, never the plans page). */}
+            {home && <ShareMedalMoment shares={model.shares} />}
             {rewards && <RewardsBox compact model={model} gifts={gifts} glow={celebrations} shineMedal={shineMedal} levelUp={levelUp} onGotIt={gotIt} />}
           </>
         )}

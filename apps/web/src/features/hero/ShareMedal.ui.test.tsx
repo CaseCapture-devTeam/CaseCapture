@@ -67,14 +67,14 @@ function Where() {
   return <p data-testid="where">{`${loc.pathname}${loc.search}`}</p>;
 }
 
-async function render() {
+async function render(variant: 'home' | 'plans' = 'home') {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
   await act(async () =>
     root!.render(
       <MemoryRouter initialEntries={['/']}>
-        <CasesHero variant="home" />
+        <CasesHero variant={variant} />
         <Where />
       </MemoryRouter>,
     ),
@@ -315,6 +315,14 @@ describe('the medal moment', () => {
     await render();
     expect(text('[data-testid="share-medal-title"]')).toBe('حصلت على وسام مشارك برونزي');
     expect($('[data-testid="share-medal-got-it"]')!.textContent).toBe('تم');
+  });
+
+  it('is for Home only: the plans page shows the row but never the moment', async () => {
+    await kvSet(SHARE_MEDAL_SEEN_KEY, 0);
+    setup(1);
+    await render('plans');
+    expect($('[data-testid="share-row"]')).not.toBeNull();
+    expect($('[data-testid="share-medal-moment"]')).toBeNull();
   });
 
   it('is not shown with celebrations off', async () => {
