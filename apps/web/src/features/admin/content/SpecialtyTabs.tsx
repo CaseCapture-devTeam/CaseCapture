@@ -4,6 +4,7 @@ import { TriangleAlert } from 'lucide-react';
 import { CONTENT_ICONS, CONTENT_LIMITS, KNOWN_WIDGET_IDS, type ContentIcon, type SpecialtyContent } from '@casecapture/shared';
 import { Badge, Checkbox, Switch, cx } from '@/ui/primitives';
 import { CONTENT_ICON_COMPONENTS } from '@/features/content/icons';
+import { builtInNeutral } from '@/features/content/merge';
 import { Section } from '../ui/Section';
 import { Callout } from '../ui/States';
 import { ChipEditor } from './ChipEditor';
@@ -135,6 +136,7 @@ export function ProblemTab({ sp, base, issues, update }: TabProps) {
         nameLabel={t('console.content.problem.columnName')}
         rowTitle={(n) => t('console.content.problem.column', { n })}
         chipFields={[{ key: 'presets', label: t('console.content.problem.chips'), hint: t('console.content.problem.chipsHint') }]}
+        neutral={{ key: 'neutral', label: t('console.content.problem.neutral'), hint: t('console.content.problem.neutralHint'), effective: (col) => col.neutral ?? builtInNeutral(sp.id, col.label) }}
         newRow={() => ({ label: '', presets: [] })}
         min={CONTENT_LIMITS.problemColumns.min}
         max={CONTENT_LIMITS.problemColumns.max}

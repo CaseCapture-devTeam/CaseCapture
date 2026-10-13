@@ -59,9 +59,15 @@ const converted = new WeakMap<SpecialtyContent, Specialty>();
  * The presets of a problem column that name a normal state (a finding, not a problem). A document without the key on a BUILT-IN column gets the built-in list; an
  * explicit empty list is the owner's choice and stays empty. A word that is no longer one of the column's presets is ignored.
  */
+/** The built-in "a finding, not a problem" chips of a column of a built-in specialty (matched by the column's name); none for any other. */
+export function builtInNeutral(specialtyId: string, columnLabel: string): string[] {
+  if (!columnLabel.trim()) return [];
+  return [...(BUILT_IN_SPECIALTIES[specialtyId]?.problem.find((b) => eqi(b.label, columnLabel))?.neutral ?? [])];
+}
+
 function neutralOf(item: Pick<SpecialtyContent, 'id' | 'builtIn'>, col: ContentColumn): { neutral?: string[] } {
   let words: readonly string[] | undefined = col.neutral;
-  if (words === undefined && item.builtIn && col.label.trim()) words = BUILT_IN_SPECIALTIES[item.id]?.problem.find((b) => eqi(b.label, col.label))?.neutral;
+  if (words === undefined && item.builtIn) words = builtInNeutral(item.id, col.label);
   const offered = new Set(col.presets.map(chipKey));
   const kept = currentChipList((words ?? []).filter((w) => offered.has(chipKey(w))));
   return kept.length ? { neutral: kept } : {};
@@ -113,7 +119,12 @@ export function withCurrentChips(sp: Specialty): Specialty {
   };
   const result: Specialty = {
     ...sp,
-    problem: sp.problem.map((c) => ({ ...c, presets: chips(c.presets), ...(c.neutral ? { neutral: chips(c.neutral) } : {}) })),
+    problem: sp.problem.map((c) => {
+      // a copy of a built-in specialty saved before "a finding, not a problem" existed follows the built-in marks, the way the published content does
+      const marks = c.neutral ?? (BUILT_IN_SPECIALTIES[sp.id] ? builtInNeutral(sp.id, c.label) : []);
+      if (c.neutral === undefined && marks.length) changed = true;
+      return { ...c, presets: chips(c.presets), ...(c.neutral !== undefined || marks.length ? { neutral: chips(marks) } : {}) };
+    }),
     steps: sp.steps.map((c) => ({ ...c, presets: chips(c.presets) })),
     plan: sp.plan.map((r) => ({ ...r, presets: chips(r.presets) })),
     findings: chips(sp.findings),

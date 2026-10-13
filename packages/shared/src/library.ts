@@ -118,7 +118,7 @@ const correctionSchema = obj({
 
 // ---------------------------------------------------------------- templates
 
-const column = obj({ label: str(), presets: list(str(), 200), slot: num(0, 100_000).optional() });
+const column = obj({ label: str(), presets: list(str(), 200), slot: num(0, 100_000).optional(), neutral: list(str(), 200).optional() });
 const planRow = obj({ label: str(), presets: list(str(), 200), why: list(str(), 200).optional(), key: str().optional() });
 const photoCategory = obj({
   id: categoryId,

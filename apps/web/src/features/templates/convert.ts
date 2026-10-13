@@ -31,7 +31,7 @@ const ICONS = new Set<string>(CONTENT_ICONS);
 
 /** Standard specialty (or the dentist's copy) → draft. Every column gets the slot it has now, every plan row its first name. */
 export function toDraft(sp: Specialty): DraftSpecialty {
-  const col = (c: Column, i: number): DraftColumn => ({ label: c.label, presets: [...c.presets], slot: c.slot ?? i });
+  const col = (c: Column, i: number): DraftColumn => ({ label: c.label, presets: [...c.presets], ...(c.neutral ? { neutral: [...c.neutral] } : {}), slot: c.slot ?? i });
   return {
     id: sp.id,
     enabled: true,
@@ -87,7 +87,7 @@ const tidy = (s: string): string => s.replace(/\s+/g, ' ').trim();
  * `identity` is for the dentist's OWN template: its name, Arabic name (the same as the name when none was given) and icon are the dentist's too.
  */
 export function fromDraft(draft: DraftSpecialty, base: Specialty, opts: { identity?: boolean } = {}): Specialty {
-  const col = (c: DraftColumn): Column => ({ label: tidy(c.label), presets: [...c.presets], ...(c.slot !== undefined ? { slot: c.slot } : {}) });
+  const col = (c: DraftColumn): Column => ({ label: tidy(c.label), presets: [...c.presets], ...(c.neutral ? { neutral: [...c.neutral] } : {}), ...(c.slot !== undefined ? { slot: c.slot } : {}) });
   const row = (r: DraftPlanRow): PlanRowSpec => {
     const label = tidy(r.label);
     const key = r.key ?? (label || undefined);
@@ -147,7 +147,7 @@ export function validateDraft(draft: DraftSpecialty): ContentIssue[] {
     icon: 'stethoscope',
     titles: { problem: 'x', steps: 'x', plan: 'x' },
     caseTypes: draft.caseTypes,
-    problem: draft.problem.map(({ label, presets }) => ({ label, presets })),
+    problem: draft.problem.map(({ label, presets, neutral }) => ({ label, presets, ...(neutral ? { neutral } : {}) })),
     steps: draft.steps.map(({ label, presets }) => ({ label, presets })),
     plan: draft.plan.map(({ label, presets, why }) => ({ label, presets, why })),
     findings: draft.findings,

@@ -296,3 +296,29 @@ describe('the neutral list of a problem column (a finding, not a problem)', () =
     expect(soft(resolveSpecialty('ortho~mine', null, [mine])).neutral).toEqual(['Straight profile']);
   });
 });
+
+describe('the marks of a dentist\'s own copy of a built-in specialty', () => {
+  const copy = (marks: string[] | undefined): Specialty => {
+    const base = BUILT_IN_SPECIALTIES.ortho!;
+    return { ...base, builtIn: false, problem: base.problem.map((c) => {
+      const { neutral: _drop, ...rest } = c;
+      void _drop;
+      return { ...rest, presets: [...c.presets], ...(marks !== undefined && c.label === 'Soft tissue' ? { neutral: marks } : {}) };
+    }) };
+  };
+  const softOf = (sp: Specialty) => sp.problem.find((c) => c.label === 'Soft tissue')!;
+
+  it('a copy saved before the marks existed follows the built-in marks, the way the published content does', () => {
+    expect(softOf(resolveSpecialty('ortho', null, [copy(undefined)])).neutral).toEqual(['Straight profile', 'Competent lips']);
+  });
+
+  it('its own list wins, and an explicit empty list stays empty', () => {
+    expect(softOf(resolveSpecialty('ortho', null, [copy(['Convex profile'])])).neutral).toEqual(['Convex profile']);
+    expect(softOf(resolveSpecialty('ortho', null, [copy([])])).neutral).toEqual([]);
+  });
+
+  it('a template of the dentist\'s own making (not a copy of a built-in id) never gets built-in marks', () => {
+    const mine = { ...copy(undefined), id: 't_mine123456' };
+    expect(softOf(resolveSpecialty('t_mine123456', null, [mine])).neutral).toBeUndefined();
+  });
+});

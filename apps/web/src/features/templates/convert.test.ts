@@ -91,3 +91,20 @@ describe('saving', () => {
     expect(sp.widgets).toBe(ortho.widgets);
   });
 });
+
+describe('the marks of a problem column ("a finding, not a problem")', () => {
+  it('travel through the draft and back, and a draft with a mark that is no chip of its column is refused by the owner\'s rules', () => {
+    const d = start();
+    expect(d.problem[3]!.neutral).toEqual(['Straight profile', 'Competent lips']);
+    expect(fromDraft(d, ortho).problem[3]!.neutral).toEqual(['Straight profile', 'Competent lips']);
+    expect(fromDraft(d, ortho).problem[0]!.neutral).toBeUndefined();
+    const own = { ...d, problem: d.problem.map((c, i) => (i === 3 ? { ...c, neutral: ['Not a chip'] } : c)) };
+    expect(codes(own)).toEqual(['problem.3.neutral.0:unknown_ref']);
+  });
+
+  it('an explicit empty list is kept (the dentist\'s own choice), not turned back into the built-in marks', () => {
+    const d = start();
+    const none = { ...d, problem: d.problem.map((c, i) => (i === 3 ? { ...c, neutral: [] } : c)) };
+    expect(fromDraft(none, ortho).problem[3]!.neutral).toEqual([]);
+  });
+});
