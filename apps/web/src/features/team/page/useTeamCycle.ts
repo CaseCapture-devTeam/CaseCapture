@@ -34,7 +34,7 @@ export function cycleOf(body: CaseRecord, sp: Specialty, tree: ToothOptionTree, 
     return { items, coverage, chain: chainNumbers(body, sp, tree, { lang, items, view: journey, coverage }) };
   } catch {
     const coverage = { rows: [], planned: 0, toPlan: 0 };
-    return { items: [], coverage, chain: { found: 0, planned: 0, toPlan: 0, stepsDone: journey.stepsDone, stepsTotal: journey.stepsTotal } };
+    return { items: [], coverage, chain: { found: 0, problems: 0, planned: 0, toPlan: 0, stepsDone: journey.stepsDone, stepsTotal: journey.stepsTotal } };
   }
 }
 

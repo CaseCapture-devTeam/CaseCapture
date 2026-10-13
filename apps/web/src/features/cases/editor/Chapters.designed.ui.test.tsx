@@ -171,7 +171,7 @@ describe('Diagnose, two halves', () => {
     writeTool('teeth', chartOf({ '36': ['missing'], '21': ['pulp.necrosis'] }));
     await mount(<DiagnoseStep clinical={<section>Records</section>} />);
     const chip = $<HTMLButtonElement>('[data-jump-chip]')!;
-    expect(chip.textContent).toContain('Problems · 2');
+    expect(chip.textContent).toContain('Diagnosis · 2');
     expect(chip.closest('[data-jump-chip-row]')!.className).toContain('sticky');
     expect(chip.closest('[data-jump-chip-row]')!.className).toContain('xl:hidden');
     expect(chip.className).toContain('min-h-11');
@@ -437,7 +437,7 @@ describe('the Plan chapter, designed', () => {
 describe('the Guide button of each chapter', () => {
   beforeEach(() => openCase('prostho'));
   it.each([
-    ['diagnose', () => <DiagnoseStep clinical={null} />, 4, 'Guide: Diagnose'],
+    ['diagnose', () => <DiagnoseStep clinical={null} />, 5, 'Guide: Diagnose'],
     ['plan', () => <PlanChapter />, 5, 'Guide: Plan'],
     ['track', () => <TrackStep />, 4, 'Guide: Track'],
   ] as const)('%s: one 44 px Guide button opens a few short points, and no sentence is printed under the title', async (chapter, node, lines, name) => {

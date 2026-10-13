@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { CoverageRow } from './coverage';
 import { firstOpenProblem, needsTreatment, nextProblem } from './nextProblem';
 
-const row = (id: string, status: CoverageRow['status'], teeth: string[]): CoverageRow => ({ id, text: id, teeth, status, plannedTeeth: [], unplannedTeeth: [], treatments: [], answering: [], offers: [], steps: 0 });
+const row = (id: string, status: CoverageRow['status'], teeth: string[]): CoverageRow => ({ id, key: `c:${id}`, kind: 'problem', text: id, teeth, status, plannedTeeth: [], unplannedTeeth: [], treatments: [], answering: [], offers: [], steps: 0 });
 // the order of the problems list: 22 is planned, 47 planned, full mouth planned, 48 and 46 are not
 const list = [row('22', 'planned', ['22']), row('47', 'planned', ['47']), row('wear', 'planned', ['11', '12']), row('48', 'none', ['48']), row('46', 'partly', ['45', '46']), row('note', undefined, [])];
 

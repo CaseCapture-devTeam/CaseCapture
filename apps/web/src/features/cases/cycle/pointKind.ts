@@ -9,9 +9,11 @@
  *  3. a tooth-chart item is a problem (it waits for a treatment; a flipped one stops waiting);
  *  4. everything else is a problem, as it always was.
  */
+import type { CaseRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { chipKey } from '@/lib/chipAlias';
 import type { DiagnosisPoint } from '../diagnosisPoints';
+import { parsePointKinds } from '../pointKinds';
 import type { DiagnosisItem } from './autoDiagnosis';
 
 export type PointKind = 'finding' | 'problem';
@@ -44,4 +46,36 @@ export function defaultKind(point: Pick<DiagnosisPoint, 'key' | 'text' | 'column
   }
   // typed or preset words: in the neutral list of the column they sit in (a key finding no column says: in any column's list)
   return neutralWords(ctx.sp, point.column).has(chipKey(point.text)) ? 'finding' : 'problem';
+}
+
+/** What a screen needs to know to decide a point's kind. */
+export interface KindPoint {
+  key: string;
+  text: string;
+  /** The problem-list column (its label) the point's chip sits in. */
+  column?: string;
+  /** The records' item behind the point, when it has one. */
+  item?: Pick<DiagnosisItem, 'kind' | 'neutral'>;
+}
+
+/** One way of deciding the kind of every point. The editor's is `kindResolver`; the team page has no flips of its own and reads the lead's result (`wordsKindResolver`). */
+export type KindOf = (p: KindPoint) => { kind: PointKind; by: KindBy };
+
+/** The case's own way: the dentist's flip when there is one, else the app's guess. */
+export function kindResolver(c: Pick<CaseRecord, 'pointKinds'>, sp: Pick<Specialty, 'problem'>): KindOf {
+  const flips = parsePointKinds(c.pointKinds)?.k ?? {};
+  return (p) => {
+    const chosen = flips[p.key];
+    if (chosen) return { kind: chosen === 'f' ? 'finding' : 'problem', by: 'you' };
+    return { kind: defaultKind(p, { sp, ...(p.item ? { item: p.item } : {}) }), by: 'app' };
+  };
+}
+
+/**
+ * The lead's result, read by words (the shared copy carries only the words of the findings, `findingWords`): a point is a finding when its words are in the list, else a problem.
+ * Without the list (a shared copy from an older app) every point is a problem, as that app shows it.
+ */
+export function wordsKindResolver(findingWords: readonly string[] | undefined): KindOf {
+  const set = new Set((findingWords ?? []).map(chipKey));
+  return (p) => ({ kind: set.has(chipKey(p.text)) ? 'finding' : 'problem', by: 'app' });
 }

@@ -5,8 +5,7 @@ import type { Lang } from '@/features/specialties/widgets/schema';
 import { slotKey } from '@/features/templates/identity';
 import { chipKey } from '@/lib/chipAlias';
 import { deriveDiagnosis, diagnosisLang, type DiagnosisItem } from './cycle/autoDiagnosis';
-import { defaultKind, type KindBy, type PointKind } from './cycle/pointKind';
-import { parsePointKinds } from './pointKinds';
+import { kindResolver, type KindBy, type KindOf, type PointKind } from './cycle/pointKind';
 import { parsePointPhotos, pointKeyOfChip, pointKeyOfItem } from './pointPhotos';
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -40,6 +39,8 @@ export interface DiagnosisPointsOptions {
   photoIds?: ReadonlySet<string>;
   /** The diagnosis items when the caller already worked them out (`useCycleView().items`); else they are derived. */
   items?: readonly DiagnosisItem[];
+  /** How a point's kind is decided; default: the case's own flips, else the app's guess (the team page reads the lead's result instead). */
+  kindOf?: KindOf;
 }
 
 /** The `_auto` memory says the dentist took this record's chips out of his diagnosis (see cycle/sync.ts). Read here without importing the sync (it needs the stores). */
@@ -59,7 +60,7 @@ function takenOut(widgets: CaseRecord['widgets'] | undefined, tool: string, id: 
  */
 export function diagnosisPoints(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, lang: Lang = diagnosisLang(c), opts: DiagnosisPointsOptions = {}): DiagnosisPoint[] {
   const pp = parsePointPhotos(c.pointPhotos);
-  const flips = parsePointKinds(c.pointKinds)?.k ?? {};
+  const kindOf = opts.kindOf ?? kindResolver(c, sp);
   const photosOf = (key: string): PointPhotoRef[] => (pp?.points[key] ?? []).filter((x) => !opts.photoIds || opts.photoIds.has(x.id)).map((x) => ({ ...x }));
 
   const chips: Array<{ text: string; column: string }> = [];
@@ -79,10 +80,8 @@ export function diagnosisPoints(c: CaseRecord, sp: Specialty, tree: ToothOptionT
     seen.add(key);
     words.add(chipKey(text));
     const column = columnOf(text);
-    const base = { key, text, ...(column ? { column } : {}) };
-    const chosen = flips[key];
-    const kind: PointKind = chosen ? (chosen === 'f' ? 'finding' : 'problem') : defaultKind(base, { sp, ...(item ? { item } : {}) });
-    out.push({ key, text, teeth: [...teeth], isKey: isKeyText(text), ...(column ? { column } : {}), kind, kindBy: chosen ? 'you' : 'app', photos: photosOf(key) });
+    const { kind, by } = kindOf({ key, text, ...(column ? { column } : {}), ...(item ? { item } : {}) });
+    out.push({ key, text, teeth: [...teeth], isKey: isKeyText(text), ...(column ? { column } : {}), kind, kindBy: by, photos: photosOf(key) });
   };
 
   for (const item of opts.items ?? deriveDiagnosis(c, sp, tree, lang)) {
