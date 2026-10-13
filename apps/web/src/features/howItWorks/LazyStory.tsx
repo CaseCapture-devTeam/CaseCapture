@@ -44,7 +44,7 @@ function useAfterIdle(): boolean {
 }
 
 /** A story that fails to load must never break the sign-in page: it simply stays the empty box. */
-class Quiet extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+export class Quiet extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };

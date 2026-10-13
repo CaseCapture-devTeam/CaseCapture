@@ -10,6 +10,7 @@ import { Button, Card, EmptyState, SectionTitle, Segmented, cx } from '@/ui/prim
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import { useLightbox } from '@/ui/Lightbox';
 import { objectUrl, useMediaQuery } from '@/lib/hooks';
+import { GuideButton } from '@/features/guide/GuideButton';
 import { CoverStrip } from './CoverStripCard';
 import { toast } from '@/ui/overlays';
 import { trackAlbumStoryView, trackFeature } from '@/features/sync/caseEvents';
@@ -226,11 +227,14 @@ function PhotosStepBody({ zones }: { zones: DropZones }) {
         title={t('steps.photos')}
         subtitle={t('photos.subtitle')}
         aside={
-          plain.length >= 2 ? (
-            <Button variant="secondary" size="sm" icon={<Columns2 className="size-4" aria-hidden />} onClick={() => startMaker()}>
-              {t('photoEditor.makeBeforeAfter')}
-            </Button>
-          ) : undefined
+          <div className="flex items-center gap-2">
+            {plain.length >= 2 && (
+              <Button variant="secondary" size="sm" icon={<Columns2 className="size-4" aria-hidden />} onClick={() => startMaker()}>
+                {t('photoEditor.makeBeforeAfter')}
+              </Button>
+            )}
+            <GuideButton id="photos" />
+          </div>
         }
       />
 

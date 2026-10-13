@@ -65,6 +65,7 @@ const CASES: Record<PrefKey, { good: unknown[]; bad: unknown[] }> = {
   almostSeen: { good: ['', 'Gold', 'ذهبي', 'x'.repeat(80)], bad: ['x'.repeat(81), 5, null, undefined] },
   inviteNudgeDay: { good: ['2026-10-02'], bad: ['', '2026-10-2', '02/10/2026', '2026-10-02T10:00', 5, null, undefined] },
   exportInviteHiddenUntil: { good: [0, 1_800_000_000_000], bad: [-5, 1.1, '1', null, undefined] },
+  guidesSeen: { good: [[], ['diagnose'], ['plan-2', 'photos'], Array.from({ length: 60 }, (_, i) => `g${i}`)], bad: [Array.from({ length: 61 }, (_, i) => `g${i}`), ['Has Caps'], ['1abc'], [''], ['x'.repeat(33)], [5], 'x', null, undefined] },
   guestCardDismissed: { good: [true, false], bad: ['true', 0, null, undefined] },
   billingNotified: { good: [[], ['a1'], Array.from({ length: 60 }, (_, i) => `n${i}`)], bad: [Array.from({ length: 61 }, (_, i) => `n${i}`), ['a b'], [''], [5], 'x', null, undefined] },
   teamSeen: {
@@ -78,7 +79,7 @@ describe('the preference allow-list', () => {
     expect([...PREF_KEYS].sort()).toEqual(
       [
         'clinic', 'clinicWhatsApp', 'defaultFormats', 'defaultSpecialty', 'doctor', 'driveExportFormats', 'driveSaveExports', 'driveSyncMode', 'lang', 'notifySound', 'onboarded', 'profilePromptAt', 'recentSpecialties', 'showMadeWith', 'teamEmails', 'teamTour', 'theme', 'toothNumbering',
-        'seenStoryVersion', 'seenTeamScenes', 'watchedParts', 'checklistDismissed', 'summarySeen', 'pushCardDismissedAt', 'driveOffer', 'driveProtectDismissedAt', 'giftsSeen', 'medalSeen', 'levelSeen', 'almostSeen', 'inviteNudgeDay', 'exportInviteHiddenUntil', 'guestCardDismissed', 'billingNotified', 'teamSeen',
+        'seenStoryVersion', 'seenTeamScenes', 'watchedParts', 'guidesSeen', 'checklistDismissed', 'summarySeen', 'pushCardDismissedAt', 'driveOffer', 'driveProtectDismissedAt', 'giftsSeen', 'medalSeen', 'levelSeen', 'almostSeen', 'inviteNudgeDay', 'exportInviteHiddenUntil', 'guestCardDismissed', 'billingNotified', 'teamSeen',
       ].sort(),
     );
     expect(Object.keys(CASES).sort()).toEqual([...PREF_KEYS].sort());

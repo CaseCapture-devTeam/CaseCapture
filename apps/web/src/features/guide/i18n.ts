@@ -1,0 +1,76 @@
+/**
+ * Texts of the screen guides (English and Arabic), merged into the app's translations as `guide.*`.
+ * A guide's points are `guide.<id>.p1` ... (see `guides.ts`): one short instruction each, verb first, no filler.
+ */
+
+const en = {
+  /** The visible word on the button. */
+  button: 'Guide',
+  /** The button's name for a screen reader (and its tooltip): "Guide: Diagnose". */
+  buttonLabel: 'Guide: {{name}}',
+  sceneLabel: 'Animation: {{name}}',
+  sceneFailed: 'The animation could not load. The steps below still apply.',
+  watchFull: 'Watch the full story',
+
+  photos: {
+    p1: 'Drop, paste or take your photos.',
+    p2: 'Check the category each photo lands in.',
+    p3: 'Fix a wrong one: change its category or drag it.',
+    p4: 'Pick two photos to make a before/after.',
+  },
+  diagnose: {
+    p1: 'Record on the tooth chart or in a tool.',
+    p2: 'Read the diagnosis it writes for you.',
+    p3: 'Tap a line to correct it.',
+    p4: 'Star a finding to make it key. Important ones come starred.',
+  },
+  plan: {
+    p1: 'Choose a treatment for each problem.',
+    p2: 'Check the plan line and step it writes.',
+    p3: 'Add a reason to any part (optional).',
+    p4: 'Put steps in the order you will do them.',
+    p5: 'Expect no tooth plan for problems without a tooth.',
+  },
+  track: {
+    p1: 'Tick a step when it is done.',
+    p2: "Watch the mouth, the patient's page and your team follow.",
+    p3: 'Hold a step, then drag to reorder it.',
+    p4: 'Drop it in another stage to move it.',
+  },
+};
+
+const ar: typeof en = {
+  button: 'الدليل',
+  buttonLabel: 'الدليل: {{name}}',
+  sceneLabel: 'عرض متحرك: {{name}}',
+  sceneFailed: 'تعذّر تحميل العرض المتحرك. الخطوات أدناه سارية.',
+  watchFull: 'شاهد القصة كاملة',
+
+  photos: {
+    p1: 'أسقط صورك أو الصقها أو التقطها.',
+    p2: 'راجع التصنيف الذي وقعت فيه كل صورة.',
+    p3: 'صحّح الخاطئة: غيّر تصنيفها أو اسحبها.',
+    p4: 'اختر صورتين لعمل صورة قبل/بعد.',
+  },
+  diagnose: {
+    p1: 'سجّل على مخطط الأسنان أو في أي أداة.',
+    p2: 'اقرأ التشخيص الذي يكتبه لك.',
+    p3: 'اضغط على سطر لتصحيحه.',
+    p4: 'ضع نجمة على نتيجة لتصير من أهم النتائج. المهمّة تأتيك بنجمة.',
+  },
+  plan: {
+    p1: 'اختر علاجًا لكل مشكلة.',
+    p2: 'راجع سطر الخطة وخطوتها اللذين يكتبهما.',
+    p3: 'أضف سببًا لأي جزء (اختياري).',
+    p4: 'رتّب الخطوات بالترتيب الذي ستنفّذه.',
+    p5: 'لا تتوقع خطة أسنان لمشكلة بلا سنّ.',
+  },
+  track: {
+    p1: 'علّم الخطوة عند إنجازها.',
+    p2: 'شاهد الفم وصفحة المريض وفريقك يتبعونك.',
+    p3: 'اضغط مطولًا على الخطوة ثم اسحبها لتغيير ترتيبها.',
+    p4: 'اتركها في مرحلة أخرى لنقلها إليها.',
+  },
+};
+
+export const guideI18n = { en, ar };
