@@ -2,8 +2,7 @@ import JSZip from 'jszip';
 import { describe, expect, it, vi } from 'vitest';
 import { buildDeck } from '../pptx/deck';
 import { postprocessPptx } from '../pptx/postprocess';
-import { footerLine } from '../html';
-import { buildInteractiveHtml } from '../html';
+import { buildInteractiveHtml, footerLine } from '../html';
 import { makeRecorder, renderPdfBytes } from '../pdf/render';
 import { baseFileName, sampleMark } from '../generate';
 import { deckFixture, type DeckFixture } from './fixtures';
@@ -39,7 +38,7 @@ describe('the mark text', () => {
     expect(sampleMark('en')).toContain('SAMPLE');
     expect(sampleMark('ar')).toContain('SAMPLE');
     expect(sampleMark('ar')).toMatch(/[؀-ۿ]/);
-    const base = deckFixture({ specialty: 'ortho' }).c;
+    const base = deckFixture({ specialty: 'ortho', lang: 'en' }).c;
     expect(baseFileName({ ...base, sample: SAMPLE, patient: { ...base.patient, name: 'Sample Patient' } })).toBe('Sample_Patient_CaseCapture');
     expect(baseFileName({ ...base, sample: SAMPLE, patient: { ...base.patient, name: 'مريض تجريبي' } })).toBe('Sample_Patient_CaseCapture');
     expect(baseFileName({ ...base, patient: { ...base.patient, name: 'Jane Doe' } })).toBe('Jane_Doe_CaseCapture');
@@ -54,7 +53,7 @@ describe.each(SPECIALTIES)('%s sample files', (specialty) => {
       buildDeck(f.ctx, rec);
       expect(rec.slides.length).toBeGreaterThan(3);
       const mark = sampleMark(lang);
-      const missing = rec.slides.map((s, i) => [i, JSON.stringify(s.ops).includes(JSON.stringify(mark).slice(1, -1))] as const).filter(([, has]) => !has).map(([i]) => i + 1);
+      const missing = rec.slides.map((s, i) => [i, JSON.stringify((s as unknown as { _ops: unknown[] })._ops).includes(JSON.stringify(mark).slice(1, -1))] as const).filter(([, has]) => !has).map(([i]) => i + 1);
       expect(missing, `pages without the mark`).toEqual([]);
       if (lang === 'en') {
         const bytes = await renderPdfBytes(rec);

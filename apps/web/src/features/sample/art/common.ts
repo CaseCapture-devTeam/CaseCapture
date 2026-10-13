@@ -168,5 +168,5 @@ export function esc(s: string): string {
 
 /** Make every id in one SVG unique inside a page that holds several drawings (the contact sheet): prefix ids and their references. */
 export function scopeIds(svg: string, prefix: string): string {
-  return svg.replace(/id="([^"]+)"/g, `id="${prefix}-$1"`).replace(/url(#([^)]+))/g, `url(#${prefix}-$1)`);
+  return svg.replace(/\sid="([^"]+)"/g, (_m, id) => ` id="${prefix}-${id}"`).replace(/url\(#([^)]+)\)/g, (_m, id) => `url(#${prefix}-${id})`);
 }

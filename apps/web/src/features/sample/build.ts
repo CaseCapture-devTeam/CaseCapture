@@ -11,7 +11,7 @@ import { blankCase } from '@/features/cases/repo';
 import { syncDiagnosis, type SyncContext } from '@/features/cases/cycle/sync';
 import { commitPlanOnDraft } from '@/features/specialties/widgets/teeth/planSuggest';
 import { applyStatus, parseToothChart, storedSystem, type ToothChartData } from '@/features/specialties/widgets/teeth/model';
-import { applyPlanItem, parseToothPlan, planStepKey, summarizePlan, type ToothPlanData } from '@/features/specialties/widgets/teeth/planModel';
+import { applyPlanItem, parseToothPlan, summarizePlan, type ToothPlanData } from '@/features/specialties/widgets/teeth/planModel';
 import { BUILTIN_TREE } from '@/features/specialties/widgets/teeth/builtinTree';
 import type { Lang } from '@/features/specialties/widgets/schema';
 import { markKey, phaseId, putMark, setNextVisit, writeJourney, deriveJourney } from '@/features/cases/journey';

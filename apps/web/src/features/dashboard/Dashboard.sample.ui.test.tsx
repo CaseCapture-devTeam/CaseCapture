@@ -13,7 +13,6 @@ import { useReferral } from '@/features/referral/store';
 import { usePulse } from '@/features/pulse/store';
 import { usePrefsSettled } from '@/features/prefs/sync';
 import { DRIVE_IDLE, useDrive, type DriveState, type DriveStatus } from '@/features/drive/store';
-import { OFFER_KEY, type OfferState } from '@/features/drive/offer';
 import { Dashboard } from './Dashboard';
 import { resetWelcomeBackForTests } from './useWelcomeBack';
 
@@ -61,9 +60,6 @@ const sampleCard = () => host!.querySelector('[data-testid="sample-card"]');
 const sampleCases = async () => (await db.cases.toArray()).filter((c) => c.sample);
 const card = (state: string) => host!.querySelector(`[data-welcome-back="${state}"]`);
 const skeleton = () => host!.querySelector('[data-welcome-back-skeleton]');
-const placeholders = () => host!.querySelectorAll('[data-case-skeleton]').length;
-const protect = () => host!.querySelector('[data-protect-card]');
-const realCards = () => host!.querySelectorAll('[data-bringing-grid] article').length;
 
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

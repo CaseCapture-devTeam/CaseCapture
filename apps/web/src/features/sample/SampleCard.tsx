@@ -55,10 +55,7 @@ export function SampleCard({ onOwn, onDismiss }: { onOwn: () => void; onDismiss:
   };
 
   return (
-    <Card className="relative mt-8 overflow-hidden p-4 sm:p-6" data-testid="sample-card">
-      <IconButton label={t('sample.card.hide')} size="sm" className="absolute end-2 top-2 z-10 bg-surface/80 backdrop-blur" onClick={onDismiss}>
-        <X className="size-4" aria-hidden />
-      </IconButton>
+    <Card className="mt-8 overflow-hidden p-4 sm:p-6" data-testid="sample-card">
       <div className="grid gap-5 md:grid-cols-[1.2fr_1fr] md:items-center md:gap-8">
         <div className="grid grid-cols-2 gap-2.5" aria-hidden>
           {(['before', 'after'] as const).map((k) => (
@@ -75,6 +72,9 @@ export function SampleCard({ onOwn, onDismiss }: { onOwn: () => void; onDismiss:
               {t('sample.card.chip')}
             </span>
             <span className="text-[13px] font-medium text-ink-3">{t('sample.card.facts')}</span>
+            <IconButton label={t('sample.card.hide')} size="sm" className="ms-auto -me-1" onClick={onDismiss}>
+              <X className="size-4" aria-hidden />
+            </IconButton>
           </div>
           <h2 className="text-[22px] font-bold leading-tight tracking-[-0.02em] text-ink sm:text-[26px]">{t('sample.card.title')}</h2>
           <p className="text-[15px] leading-relaxed text-ink-2">{t('sample.card.body')}</p>
