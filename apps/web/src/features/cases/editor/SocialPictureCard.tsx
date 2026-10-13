@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Copy, Download, Image as ImageIcon, ImagePlus, LoaderCircle, Share2, ShieldAlert, Wand2 } from 'lucide-react';
+import { Copy, Download, Image as ImageIcon, ImagePlus, LoaderCircle, Pencil, Share2, ShieldAlert, Wand2 } from 'lucide-react';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { useEditor, useSettings } from '@/app/stores';
 import { useSession } from '@/features/auth/session';
@@ -52,7 +52,8 @@ function MiniPicture({
   after: PhotoRecord | undefined;
   footer: boolean;
 }) {
-  const lay = useMemo(() => socialLayout({ shape, rtl, logo: false, footer, subtitle: true }), [shape, rtl, footer]);
+  const aspects = useMemo(() => ({ before: before && before.h > 0 ? before.w / before.h : 1, after: after && after.h > 0 ? after.w / after.h : 1 }), [before, after]);
+  const lay = useMemo(() => socialLayout({ shape, rtl, logo: false, footer, subtitle: true, aspects }), [shape, rtl, footer, aspects]);
   const at = (b: Box) => ({ left: `${(b.x / lay.page.w) * 100}%`, top: `${(b.y / lay.page.h) * 100}%`, width: `${(b.w / lay.page.w) * 100}%`, height: `${(b.h / lay.page.h) * 100}%` });
   const photo = (p: PhotoRecord | undefined, slot: Box) => {
     const placed = placePhoto(slot, p?.w ?? 0, p?.h ?? 0);
@@ -241,7 +242,8 @@ export function SocialPictureCard({
         <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-lg bg-surface-2 text-ink-3">
           {p ? <img src={thumbUrl(p)} alt="" className="size-full object-cover" /> : <ImagePlus className="size-5" aria-hidden />}
         </span>
-        <span className="min-w-0 truncate text-[13.5px] font-semibold text-ink">{name}</span>
+        <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold text-ink">{name}</span>
+        <Pencil className="size-3.5 shrink-0 text-ink-3" aria-hidden />
       </button>
     );
   };
@@ -273,9 +275,11 @@ export function SocialPictureCard({
               )}
             >
               <input type="radio" name={`${SOCIAL_CARD_ID}-shape`} value={s.id} checked={on} onChange={() => setShape(s.id)} className="peer sr-only" />
-              <span className="grid h-36 w-full place-items-center">
-                <span className={cx('block h-full', s.id === 'square' ? 'aspect-square' : 'aspect-[9/16]')}>
-                  <MiniPicture shape={s.id} rtl={lang === 'ar'} bg={`#${look.C.dark}`} accent={`#${look.C.accent2}`} clinic={settings.clinic} before={beforePhoto} after={afterPhoto} footer={footer} />
+              <span className="relative block aspect-square w-full max-w-[8.5rem]">
+                <span className="absolute inset-0 grid place-items-center">
+                  <span className={cx('block h-full', s.id === 'square' ? 'aspect-square' : 'aspect-[9/16]')}>
+                    <MiniPicture shape={s.id} rtl={lang === 'ar'} bg={`#${look.C.dark}`} accent={`#${look.C.accent2}`} clinic={settings.clinic} before={beforePhoto} after={afterPhoto} footer={footer} />
+                  </span>
                 </span>
               </span>
               <span className="text-[14.5px] font-bold leading-tight text-ink">{s.label}</span>
@@ -362,7 +366,7 @@ export function SocialPictureCard({
             <label htmlFor={`${SOCIAL_CARD_ID}-caption`} className="text-[13px] font-semibold text-ink-2">
               {t('socialPicture.captionLabel')}
             </label>
-            <Textarea id={`${SOCIAL_CARD_ID}-caption`} rows={5} value={caption} onChange={(e) => setCaption(e.target.value)} dir="auto" data-testid="social-caption" />
+            <Textarea id={`${SOCIAL_CARD_ID}-caption`} rows={Math.min(10, Math.max(4, caption.split(String.fromCharCode(10)).length + 1))} value={caption} onChange={(e) => setCaption(e.target.value)} dir="auto" data-testid="social-caption" />
             <p className="text-[12.5px] leading-snug text-ink-3">{t('socialPicture.captionHint')}</p>
             <Button className="self-start" variant="secondary" icon={<Copy className="size-4" aria-hidden />} onClick={() => void copy()} data-testid="social-copy">
               {t('socialPicture.copyCaption')}

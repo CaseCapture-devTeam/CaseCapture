@@ -33,7 +33,11 @@ export interface SocialLayoutOpts {
   footer: boolean;
   /** There is a second line under the title. */
   subtitle: boolean;
+  /** The shapes (width / height) of the before and the after photo, when known: a story puts two portrait photos side by side, where they come out bigger than stacked. */
+  aspects?: { before: number; after: number };
 }
+
+export type Arrangement = 'side' | 'stacked';
 
 export interface SocialLayout {
   shape: SocialShape;
@@ -45,6 +49,8 @@ export interface SocialLayout {
   logo: Box | null;
   clinic: Box;
   doctor: Box;
+  /** How the two photos sit: side by side (always on a square post) or stacked (a story, unless two portrait photos are bigger side by side). */
+  arrangement: Arrangement;
   /** The two places for the photos, before first (the start side, or the top). */
   before: Box;
   after: Box;
@@ -59,6 +65,24 @@ export interface SocialLayout {
 /** A box mirrored across the page's middle (for right-to-left). */
 export const mirror = (b: Box, pageW: number): Box => ({ ...b, x: pageW - b.x - b.w });
 
+/** The area a photo of this shape takes when shown whole in a slot. */
+function shownArea(aspect: number, sw: number, sh: number): number {
+  const a = aspect > 0 && Number.isFinite(aspect) ? aspect : sw / sh;
+  const w = Math.min(sw, sh * a);
+  return w * (w / a);
+}
+
+/**
+ * Stacked or side by side in a story? Stacked is the way a story is read, so it stays unless the photos clearly come out bigger side by side
+ * (two portrait photos: stacked they are each as wide as a stamp). A square post is always side by side.
+ */
+export function storyArrangement(zone: { w: number; h: number }, gap: number, aspects: { before: number; after: number } | undefined): Arrangement {
+  if (!aspects) return 'stacked';
+  const stacked = [aspects.before, aspects.after].reduce((n, a) => n + shownArea(a, zone.w, (zone.h - gap) / 2), 0);
+  const side = [aspects.before, aspects.after].reduce((n, a) => n + shownArea(a, (zone.w - gap) / 2, zone.h), 0);
+  return side > stacked * 1.25 ? 'side' : 'stacked';
+}
+
 /** The layout for a picture. Everything lies inside `safe`, and the blocks run top to bottom without touching. */
 export function socialLayout(o: SocialLayoutOpts): SocialLayout {
   const size = SOCIAL_SIZES[o.shape];
@@ -69,7 +93,7 @@ export function socialLayout(o: SocialLayoutOpts): SocialLayout {
   const top = story ? 1.5 : 0.35; // a story keeps clear of the app's own top bar
   const bottom = story ? H - 1.7 : H - 0.35; // ... and of its reply bar
   const CW = W - 2 * M;
-  const headerH = story ? 0.75 : 0.7;
+  const headerH = story ? 0.65 : 0.7;
   const gap = story ? 0.3 : 0.2;
 
   // The bottom block, from the bottom up: footer, rule, subtitle, title.
@@ -77,9 +101,9 @@ export function socialLayout(o: SocialLayoutOpts): SocialLayout {
   const footerY = bottom - footerH;
   const ruleY = o.footer ? footerY - 0.18 : null;
   const textBottom = ruleY !== null ? ruleY - 0.12 : bottom;
-  const subH = o.subtitle ? (story ? 0.5 : 0.4) : 0;
+  const subH = o.subtitle ? (story ? 0.45 : 0.4) : 0;
   const subY = textBottom - subH;
-  const titleH = story ? 0.85 : 0.65;
+  const titleH = story ? 0.8 : 0.65;
   const titleY = subY - titleH - (o.subtitle ? 0.02 : 0);
 
   // Photos fill what is left between the header and the title.
@@ -92,9 +116,10 @@ export function socialLayout(o: SocialLayoutOpts): SocialLayout {
   const doctorW = story ? 2.6 : 2.4;
   const clinicW = CW - doctorW - 0.2 - logoW - logoGap;
 
+  const arrangement: Arrangement = story ? storyArrangement({ w: CW, h: photosH }, gap, o.aspects) : 'side';
   let before: Box;
   let after: Box;
-  if (story) {
+  if (arrangement === 'stacked') {
     const h = (photosH - gap) / 2;
     before = { x: M, y: photosY, w: CW, h };
     after = { x: M, y: photosY + h + gap, w: CW, h };
@@ -123,6 +148,7 @@ export function socialLayout(o: SocialLayoutOpts): SocialLayout {
     page: { w: W, h: H },
     px: size.px,
     safe: { x: M, y: top, w: CW, h: bottom - top },
+    arrangement,
     logo: m(left.logo),
     clinic: flip(left.clinic),
     doctor: flip(left.doctor),

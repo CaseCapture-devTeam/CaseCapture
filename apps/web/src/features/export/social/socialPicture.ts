@@ -3,7 +3,6 @@ import type { DeckContext, DeckPhoto } from '../context';
 import { makeRecorder } from '../pdf/render';
 import { madeWithHost } from '../madeWith';
 import { tokens } from '../looks/tokens';
-import { tagWidth } from '../stories/storySlides';
 import type { Measure } from '../preview/measure';
 import type { PreviewOp } from '../preview/types';
 import { fitPt, fitText, placePhoto, socialLayout, type Box, type SocialShape } from './socialLayout';
@@ -50,6 +49,12 @@ export function drawnTexts(ops: readonly PreviewOp[]): string[] {
   return out;
 }
 
+/** The "Before" / "After" label: a small pill in the case's accent colour (smaller than the story pictures' own, so the photo stays the picture). */
+export function pillSize(text: string, story: boolean): { w: number; h: number; pt: number } {
+  const pt = story ? 18 : 15;
+  return { w: Math.max(1, [...text].length * (pt / 72) * 0.8 + 0.5), h: story ? 0.5 : 0.42, pt };
+}
+
 export function buildSocialSlide(ctx: DeckContext, input: SocialInput, measure: Measure): SocialSlide {
   const { C, L } = ctx;
   const T = tokens(C);
@@ -61,7 +66,8 @@ export function buildSocialSlide(ctx: DeckContext, input: SocialInput, measure: 
   const madeWith = ctx.madeWith;
   const lead = madeWith ? madeWithLead(madeWith.line) : null;
   const wordmark = !!(lead?.wordmark && ctx.assets?.capCard);
-  const lay = socialLayout({ shape: input.shape, rtl, logo: !!logo, footer: !!madeWith, subtitle: !!input.copy.subtitle });
+  const ratio = (p: DeckPhoto) => (p.w > 0 && p.h > 0 ? p.w / p.h : 1);
+  const lay = socialLayout({ shape: input.shape, rtl, logo: !!logo, footer: !!madeWith, subtitle: !!input.copy.subtitle, aspects: { before: ratio(input.before), after: ratio(input.after) } });
 
   const rec = makeRecorder();
   const s: any = rec.addSlide();
@@ -95,10 +101,11 @@ export function buildSocialSlide(ctx: DeckContext, input: SocialInput, measure: 
     const placed = placePhoto(slot, p.w, p.h);
     s.addShape('roundRect', { x: placed.frame.x, y: placed.frame.y, w: placed.frame.w, h: placed.frame.h, rectRadius: 0.18, fill: { color: C.heroBox }, line: { color: C.accent2, width: 2 } });
     s.addImage({ data: p.dataUrl, ...placed.image, ...(placed.mode === 'cover' ? { sizing: { type: 'cover', w: placed.image.w, h: placed.image.h } } : {}) });
-    const w = tagWidth(label);
-    const px = rtl ? placed.frame.x + placed.frame.w - 0.2 - w : placed.frame.x + 0.2;
-    s.addShape('roundRect', { x: px, y: placed.frame.y + 0.2, w, h: 0.6, rectRadius: 0.3, fill: { color: C.accent2 }, line: { color: C.accent2, width: 1 } });
-    s.addText(label.toUpperCase(), { x: px, y: placed.frame.y + 0.2, w, h: 0.6, align: 'center', valign: 'middle', fontSize: 20, bold: true, color: C.dark, charSpacing: rtl ? 0 : 2, ...dir });
+    const pill = pillSize(label, story);
+    const px = rtl ? placed.frame.x + placed.frame.w - 0.2 - pill.w : placed.frame.x + 0.2;
+    const py = placed.frame.y + 0.2;
+    s.addShape('roundRect', { x: px, y: py, w: pill.w, h: pill.h, rectRadius: pill.h / 2, fill: { color: C.accent2 }, line: { color: C.accent2, width: 1 } });
+    s.addText(label.toUpperCase(), { x: px, y: py, w: pill.w, h: pill.h, align: 'center', valign: 'middle', fontSize: pill.pt, bold: true, color: C.dark, charSpacing: rtl ? 0 : 2, ...dir });
   }
 
   // The headline and the treatment in plain words.

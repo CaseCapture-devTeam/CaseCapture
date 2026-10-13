@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SOCIAL_PX_PER_IN, SOCIAL_SIZES, fitPt, fitText, mirror, placePhoto, socialLayout, type Box, type SocialLayoutOpts } from './socialLayout';
+import { SOCIAL_PX_PER_IN, SOCIAL_SIZES, fitPt, fitText, mirror, placePhoto, socialLayout, storyArrangement, type Box, type SocialLayoutOpts } from './socialLayout';
 
 const opts = (o: Partial<SocialLayoutOpts> = {}): SocialLayoutOpts => ({ shape: 'square', rtl: false, logo: true, footer: true, subtitle: true, ...o });
 const right = (b: Box) => b.x + b.w;
@@ -91,6 +91,34 @@ describe('right to left mirrors everything and keeps the order of reading', () =
     for (const rtl of [false, true]) {
       const l = socialLayout(opts({ shape: 'story', rtl }));
       expect(l.before.y).toBeLessThan(l.after.y);
+    }
+  });
+});
+
+
+describe('stacked or side by side in a story', () => {
+  const zone = { w: 6.5, h: 6.9 };
+  it('stays stacked (the way a story is read) when nothing is known, or for wide photos', () => {
+    expect(storyArrangement(zone, 0.3, undefined)).toBe('stacked');
+    expect(storyArrangement(zone, 0.3, { before: 4 / 3, after: 4 / 3 })).toBe('stacked');
+    expect(storyArrangement(zone, 0.3, { before: 1, after: 1 })).toBe('stacked');
+  });
+  it('two portrait photos go side by side, where they come out much bigger', () => {
+    expect(storyArrangement(zone, 0.3, { before: 3 / 4, after: 3 / 4 })).toBe('side');
+    expect(storyArrangement(zone, 0.3, { before: 0.6, after: 0.8 })).toBe('side');
+  });
+  it('a square post is always side by side; the layout reports it', () => {
+    expect(socialLayout(opts({ shape: 'square', aspects: { before: 4 / 3, after: 4 / 3 } })).arrangement).toBe('side');
+    expect(socialLayout(opts({ shape: 'story', aspects: { before: 3 / 4, after: 3 / 4 } })).arrangement).toBe('side');
+    expect(socialLayout(opts({ shape: 'story', aspects: { before: 4 / 3, after: 4 / 3 } })).arrangement).toBe('stacked');
+  });
+  it('a story of portrait photos still keeps every piece inside the safe area, and before at the start', () => {
+    for (const rtl of [false, true]) {
+      const l = socialLayout(opts({ shape: 'story', rtl, aspects: { before: 0.75, after: 0.75 } }));
+      for (const [name, b] of boxes(l)) if (b) expect(inside(b, l.safe), name).toBe(true);
+      expect(rtl ? l.before.x > l.after.x : l.before.x < l.after.x).toBe(true);
+      const photos = placePhoto(l.before, 1200, 1600);
+      expect(photos.image.w * photos.image.h).toBeGreaterThan(8); // square inches: a real picture, not a stamp
     }
   });
 });

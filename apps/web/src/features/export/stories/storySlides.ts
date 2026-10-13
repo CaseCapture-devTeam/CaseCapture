@@ -43,9 +43,8 @@ function photo(s: any, ctx: DeckContext, p: DeckPhoto, x: number, y: number, w: 
 }
 
 /** A small pill label ("Before", "After") laid over the top corner of a photo. */
-export const tagWidth = (text: string): number => Math.min(3.2, Math.max(1.5, text.length * 0.2 + 0.7));
-export function tag(s: any, ctx: DeckContext, text: string, x: number, y: number) {
-  const w = tagWidth(text);
+function tag(s: any, ctx: DeckContext, text: string, x: number, y: number) {
+  const w = Math.min(3.2, Math.max(1.5, text.length * 0.2 + 0.7));
   s.addShape('roundRect', { x, y, w, h: 0.6, rectRadius: 0.3, fill: { color: ctx.C.accent2 }, line: { color: ctx.C.accent2, width: 1 } });
   s.addText(text.toUpperCase(), { x, y, w, h: 0.6, align: 'center', valign: 'middle', fontSize: 20, bold: true, color: ctx.C.dark, charSpacing: 2, ...rtl(ctx) });
 }
