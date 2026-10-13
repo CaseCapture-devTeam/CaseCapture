@@ -5,9 +5,11 @@ import { saveCase } from '@/features/cases/repo';
 import { tombstoneId } from '@/domain/types';
 import { noteChipChanges } from '@/features/cases/chipLog';
 import { addStage, cycleMark, deriveJourney, pruneMarks, setAddedSteps, writeJourney } from '@/features/cases/journey';
-import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
-import { createDriveEngine } from './engine';
+import { CaseCaptureDB, closeUserDb, db, deleteUserDb, openUserDb, userDbName } from '@/storage/db';
+import { createDriveEngine, type DriveEngine } from './engine';
 import { FakeDrive, makeCase, makePhoto, pic } from './fakeDrive';
+import { ensureFullPhotos, setFullPhotoSource } from './fullPhotos';
+import { ServerError } from './provider';
 
 vi.mock('@/features/sync/caseEvents', () => ({ trackFeature: vi.fn(async () => undefined), trackCaseCreated: vi.fn(), trackCaseDeleted: vi.fn(), trackStatusChanged: vi.fn() }));
 
@@ -17,6 +19,17 @@ vi.mock('@/features/sync/caseEvents', () => ({ trackFeature: vi.fn(async () => u
  * team sharing. Each device is its own database; a "pass" is a fresh engine run on that device (restore first, then upload), like the real app.
  */
 
+/**
+ * Every scenario below runs twice:
+ *  - 'whole look each time': a device's pass is a fresh engine that lists Drive and brings in everything new (the original way);
+ *  - 'quick look from notices': each device keeps ONE engine for the whole test, as the app does. Its pass looks at Drive only at its start (and every half hour);
+ *    what the other devices did reaches it the way it does for real: the sender says which cases it put into Drive and the others fetch just those (the targeted
+ *    look, with the notice delivered to every other device right after the sender's pass). Both ways must end in the same state.
+ */
+describe.each([
+  ['whole look each time', false],
+  ['quick look from notices', true],
+] as const)('three devices, %s', (_label, QUICK) => {
 type Dev = 'A' | 'B' | 'C';
 const DEVICES: Dev[] = ['A', 'B', 'C'];
 const HOUR = 3_600_000;
@@ -33,6 +46,14 @@ let skewOn = false;
 let openOn: Record<Dev, Set<string>>;
 let forced: Set<string>;
 let reloaded: string[];
+/** The quick way: one engine per device, on a database handle of its own, kept for the whole test. */
+let rigs: Partial<Record<Dev, { database: CaseCaptureDB; engine: DriveEngine }>>;
+type Notice = { cases: { code: string; at: number }[]; general: boolean; library: boolean };
+const noNotice = (): Notice => ({ cases: [], general: false, library: false });
+/** What each device has put into Drive since its notice was last delivered. */
+let notices: Record<Dev, Notice>;
+/** Notices that are NOT delivered (a lost notice): the other devices only find out at their next full look. */
+let lose: boolean;
 
 const dbName = (d: Dev) => `${tag}-${d}`;
 const later = (seconds = 60) => void (tick += seconds * 1000);
@@ -42,8 +63,20 @@ async function on(d: Dev) {
   return openUserDb(dbName(d));
 }
 
-async function pass(d: Dev, opts: { confirmed?: boolean } = {}) {
-  const database = await on(d);
+const restoreHooks = (d: Dev) => ({
+  isOpen: (id: string) => openOn[d].has(id),
+  mayReplaceOpen: (id: string) => forced.has(id),
+  onOpenReplaced: (id: string) => void reloaded.push(`${d}:${id}`),
+  labels: () => ({ fromOtherDevice: 'Copy from another device', replacedHere: 'Replaced here' }),
+  placeholder: () => pic(1, 'image/png'),
+});
+
+/** The quick way's engine of one device (made the first time the device is used). */
+async function rigOf(d: Dev) {
+  const have = rigs[d];
+  if (have) return have;
+  const database = new CaseCaptureDB(userDbName(dbName(d)));
+  await database.open();
   const engine = createDriveEngine({
     db: database,
     provider: drive,
@@ -55,13 +88,53 @@ async function pass(d: Dev, opts: { confirmed?: boolean } = {}) {
     setTimer: () => 0,
     clearTimer: () => undefined,
     listen: false,
-    restore: {
-      isOpen: (id) => openOn[d].has(id),
-      mayReplaceOpen: (id) => forced.has(id),
-      onOpenReplaced: (id) => void reloaded.push(`${d}:${id}`),
-      labels: () => ({ fromOtherDevice: 'Copy from another device', replacedHere: 'Replaced here' }),
-      placeholder: () => pic(1, 'image/png'),
-    },
+    restore: restoreHooks(d),
+    onSent: () => void (notices[d].general = true),
+    onSentCase: (n) => void notices[d].cases.push(n),
+    onSentLibrary: () => void (notices[d].library = true),
+  });
+  engine.start();
+  return (rigs[d] = { database, engine });
+}
+
+/** The quick way: the sender's notice reaches every other device (a device that has never run has nothing to tell: its first look is a full one). */
+async function deliver(from: Dev, depth = 0) {
+  const { cases, general, library } = notices[from];
+  notices[from] = noNotice();
+  if (lose || depth > 6 || (!general && cases.length === 0 && !library)) return;
+  for (const to of DEVICES) {
+    const rig = rigs[to];
+    if (to === from || !rig) continue;
+    const targets = !general && cases.length > 0 ? { cases, library } : undefined;
+    if (rig.engine.lookNow(targets ? { targets } : undefined)) await rig.engine.runPass(); // (joins the pass the notice started)
+    // A device that merged what it heard may have put its merged copy into Drive in that pass: it tells the others too.
+    await deliver(to, depth + 1);
+  }
+}
+
+async function pass(d: Dev, opts: { confirmed?: boolean } = {}) {
+  const database = await on(d);
+  if (QUICK) {
+    const rig = await rigOf(d);
+    notices[d] = noNotice();
+    if (opts.confirmed) await rig.engine.restoreNow();
+    else if (forced.size > 0) await rig.engine.checkRestore(); // ("Update now" asks for a look, as the app does)
+    else await rig.engine.runPass();
+    await deliver(d);
+    return;
+  }
+  const engine = createDriveEngine({
+    db: database,
+    provider: drive,
+    refreshAuth: async () => undefined,
+    now: () => Date.now(),
+    isOnline: () => true,
+    onStatus: () => undefined,
+    random: () => 1,
+    setTimer: () => 0,
+    clearTimer: () => undefined,
+    listen: false,
+    restore: restoreHooks(d),
   });
   engine.start();
   try {
@@ -86,9 +159,9 @@ const view = (c: CaseRecord) => deriveJourney(c, sp);
 const chips = (names: string[]): Tag[] => names.map((text) => ({ text, hl: false }));
 
 /** The dentist's edit on one device: the case as it is there, changed, saved (like the editor's autosave). */
-async function edit(d: Dev, change: (c: CaseRecord) => void): Promise<void> {
+async function edit(d: Dev, change: (c: CaseRecord) => void, id = 'c1'): Promise<void> {
   await on(d);
-  const c = structuredClone((await caseOn(d))!);
+  const c = structuredClone((await caseOn(d, id))!);
   change(c);
   await saveCase(c);
 }
@@ -103,6 +176,9 @@ beforeEach(async () => {
   openOn = { A: new Set(), B: new Set(), C: new Set() };
   forced = new Set();
   reloaded = [];
+  rigs = {};
+  notices = { A: noNotice(), B: noNotice(), C: noNotice() };
+  lose = false;
   drive = new FakeDrive();
   vi.spyOn(Date, 'now').mockImplementation(() => tick + (skewOn ? SKEW[current] : 0));
   await on('A');
@@ -118,6 +194,10 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   vi.restoreAllMocks();
+  for (const rig of Object.values(rigs)) {
+    rig.engine.stop();
+    rig.database.close();
+  }
   for (const d of DEVICES) await deleteUserDb(dbName(d));
   closeUserDb();
 });
@@ -621,4 +701,137 @@ describe('a step removed on one device while the others work on the same case', 
     await settle(3);
     expect(drive.count('putCase:c1')).toBe(before);
   });
+});
+
+describe('the quick way and what is around it', () => {
+  const puts = () => drive.count('putCase') + drive.count('putPhoto') + drive.count('putLibrary') + drive.count('markDeleted') + drive.count('deletePhoto');
+
+  it.runIf(QUICK)('A edits text while B and C are idle: they have it after one targeted look each, with no listing and no library file read', async () => {
+    later();
+    await edit('A', (c) => void (c.doctor = 'Dr A'));
+    later();
+    const lists = drive.count('listCases');
+    const libs = drive.count('getLibrary');
+    const known = drive.count('getCaseKnown');
+    await pass('A');
+    for (const d of ['B', 'C'] as const) expect((await caseOn(d)).doctor, `on ${d}`).toBe('Dr A');
+    expect(drive.count('getCaseKnown')).toBe(known + 2); // one read for each of the two other devices
+    expect(drive.count('listCases')).toBe(lists);
+    expect(drive.count('getLibrary')).toBe(libs);
+    // ...and the three devices are quiet from here on.
+    const before = puts();
+    await settle(3);
+    expect(puts()).toBe(before);
+  });
+
+  it('A adds a photo and B looks between A\'s case file and A\'s full image: B shows the thumbnail now (the photo is pending), never takes the photo for deleted, and gets the full image on a later look', async () => {
+    later();
+    await on('A');
+    await db.photos.put(makePhoto('c1', 1, { updatedAt: Date.now(), createdAt: Date.now() }));
+    await edit('A', (c) => void (c.heroId = null)); // adding a picture touches the case
+    // A's connection fails right when the big file is to go up: the thumbnail and the case file are in Drive, the full image is not.
+    drive.fail('putPhoto:c1/c1-p1/full', () => new ServerError('boom', 500), 1);
+    later();
+    await pass('A');
+    expect(drive.thumbs.has('c1/c1-p1')).toBe(true);
+    expect(drive.fulls.has('c1/c1-p1')).toBe(false);
+    expect((JSON.parse(drive.cases.get('c1')!.json) as { photos: { id: string }[] }).photos.map((p) => p.id).sort()).toEqual(['c1-p0', 'c1-p1']);
+
+    later();
+    await pass('B'); // (the quick way already heard A's notice; the other way looks now)
+    for (let i = 0; i < 3; i++) {
+      later();
+      await pass('B');
+      const rows = await photosOn('B');
+      // (B restored this case from Drive when it was set up, so its first photo is a pending preview too.)
+      expect(rows.map((p) => [p.id, !!p.pending]), `looks so far: ${i + 1}`).toEqual([
+        ['c1-p0', true],
+        ['c1-p1', true],
+      ]);
+    }
+    const waiting = (await photosOn('B')).find((p) => p.id === 'c1-p1')!;
+    expect(waiting.blob).toEqual(waiting.thumb); // the thumbnail stands in for the big picture
+
+    // A's next pass finishes the job; B fetches the full image when it is asked for it.
+    later();
+    await pass('A');
+    expect(drive.fulls.has('c1/c1-p1')).toBe(true);
+    setFullPhotoSource({ provider: drive, db: await on('B'), isOnline: () => true });
+    try {
+      await ensureFullPhotos('c1');
+    } finally {
+      setFullPhotoSource(null);
+    }
+    const done = await photosOn('B');
+    expect(done.map((p) => [p.id, !!p.pending])).toEqual([
+      ['c1-p0', false],
+      ['c1-p1', false],
+    ]);
+    await settle(3);
+    for (const d of DEVICES) expect((await photosOn(d)).map((p) => p.id).sort(), `on ${d}`).toEqual(['c1-p0', 'c1-p1']);
+  });
+
+  it.runIf(QUICK)('a notice is lost: the other devices do not hear it, and the periodic full look (half an hour on) still brings the change', async () => {
+    later();
+    await edit('A', (c) => void (c.doctor = 'Dr A'));
+    lose = true;
+    later();
+    await pass('A');
+    lose = false;
+    expect((await caseOn('B')).doctor).toBe('');
+    // Minutes later nothing has happened: no notice, no look.
+    later(5 * 60);
+    await pass('B');
+    expect((await caseOn('B')).doctor).toBe('');
+    // The half hour is over: B's next pass is the full look it always makes.
+    later(31 * 60);
+    const lists = drive.count('listCases');
+    await pass('B');
+    expect(drive.count('listCases')).toBe(lists + 1);
+    expect((await caseOn('B')).doctor).toBe('Dr A');
+    await pass('C');
+    expect((await caseOn('C')).doctor).toBe('Dr A');
+  });
+
+  it('two devices edit two different cases in the same second: both changes are on all three devices', async () => {
+    // A second case, made on A and brought to the others.
+    await on('A');
+    await db.cases.put(makeCase('c2', tick - 5_000));
+    await db.photos.put(makePhoto('c2', 0));
+    await pass('A');
+    later();
+    await pass('B');
+    later();
+    await pass('C');
+    later();
+    expect(await (await on('B')).cases.get('c2')).toBeDefined();
+
+    // The same moment on two devices.
+    await edit('A', (c) => void (c.doctor = 'Dr on case 1'), 'c1');
+    await edit('B', (c) => void (c.doctor = 'Dr on case 2'), 'c2');
+    await pass('A');
+    await pass('B');
+    await settle(3);
+    for (const d of DEVICES) {
+      expect((await caseOn(d, 'c1')).doctor, `case 1 on ${d}`).toBe('Dr on case 1');
+      expect((await caseOn(d, 'c2')).doctor, `case 2 on ${d}`).toBe('Dr on case 2');
+    }
+    const before = puts();
+    await settle(3);
+    expect(puts()).toBe(before);
+  });
+
+  it('three quiet rounds after a change upload nothing at all', async () => {
+    later();
+    await edit('B', (c) => void (c.doctor = 'Dr B'));
+    later();
+    await pass('B');
+    await settle(3);
+    for (const d of DEVICES) expect((await caseOn(d)).doctor).toBe('Dr B');
+    const before = puts();
+    await settle(3);
+    expect(puts()).toBe(before);
+  });
+});
+
 });

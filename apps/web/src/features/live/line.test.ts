@@ -165,6 +165,23 @@ describe('what a change does', () => {
     expect(mocks.refreshPart).not.toHaveBeenCalled();
   });
 
+  it('a drive message that names cases, the library and the sending device hands exactly those to the Drive look; each one is handled as it comes (never folded into another)', async () => {
+    await startOpen();
+    const code = '3b1f2c4e-5d6a-4b7c-8d9e-0f1a2b3c4d5e';
+    const other = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+    mocks.onLiveDrive.mockClear();
+    sock().serve({ ...changed('drive'), cases: [{ code, at: 5 }], library: true, from: 'abcdef123456' });
+    sock().serve({ ...changed('drive'), cases: [{ code: other, at: 6 }], from: 'zyxwvu654321' });
+    sock().serve(changed('drive')); // an older app: no names
+    expect(mocks.onLiveDrive).toHaveBeenCalledTimes(3);
+    expect(mocks.onLiveDrive).toHaveBeenNthCalledWith(1, { cases: [{ code, at: 5 }], library: true, from: 'abcdef123456' });
+    expect(mocks.onLiveDrive).toHaveBeenNthCalledWith(2, { cases: [{ code: other, at: 6 }], from: 'zyxwvu654321' });
+    expect(mocks.onLiveDrive).toHaveBeenNthCalledWith(3, {});
+    // A message whose case list is not a list of anonymous codes is not understood at all (and ignored, like any message from a newer server).
+    sock().serve({ ...changed('drive'), cases: [{ code: 'Ahmed Ali', at: 1 }] });
+    expect(mocks.onLiveDrive).toHaveBeenCalledTimes(3);
+  });
+
   it('never runs two refreshes of one part at the same time: a message that arrives meanwhile earns exactly one more afterwards', async () => {
     let finish!: () => void;
     mocks.refreshPart.mockImplementationOnce(() => new Promise<void>((r) => (finish = r)));

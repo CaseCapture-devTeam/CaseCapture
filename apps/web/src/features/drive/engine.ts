@@ -10,7 +10,7 @@ import { createRecorder, outcomeOf, type PassReport, type PassWhy } from './pass
 import { readUnsent } from './waiting';
 import { ALIVE_MS, folderLink } from './driveCore';
 import { AuthExpired, Cancelled, Offline, PicturesUnreadable, QuotaExceeded, RateLimited, RootGone, ServerError, TimedOut, type BackupProvider, type RemoteCaseEntry } from './provider';
-import { RESTORE_EVERY_MS, runRestore, neutralPlaceholder, type RestoreLabels, type RestoreOutcome } from './restore';
+import { RESTORE_EVERY_MS, dropHeldFile, heldFileOf, neutralPlaceholder, runRestore, runTargetedRestore, type RestoreDeps, type RestoreLabels, type RestoreOutcome, type TargetItem } from './restore';
 import { caseBackupFile, libraryBackupFile, origSizeOfSignature, photoSignature, sha256Hex } from './serialize';
 import { isPermanent, mapLimit } from './pool';
 import { caseDisplayOf } from './caseNames';
@@ -66,10 +66,16 @@ export interface EngineStatus {
   restoreHeldConflict: string[];
   /** Case files of the last restore that could not be read (skipped). */
   restoreUnreadable: number;
+  /** The last time a case from another device came in: how long after it was saved on that device it was written here (ms, never negative: the two clocks may differ), and when. */
+  lastArrival: { afterMs: number; at: number } | null;
+  /** The last send that put something into Drive: how many requests its sending step made, and when. */
+  lastSend: { requests: number; at: number } | null;
 }
 
 /** What a restore step did (see `RestoreOutcome`), for the toast and the screens. */
-export interface RestoreSummary extends Omit<RestoreOutcome, 'remote'> {
+export interface RestoreSummary extends Omit<RestoreOutcome, 'remote' | 'newestArrival'> {
+  /** The time (set by the device that saved it) of the newest case version written here by this step; null or missing when none. */
+  newestArrival?: number | null;
   /** The dentist asked for it (the button, or "Restore them"), as opposed to the automatic check. */
   manual: boolean;
 }
@@ -155,6 +161,12 @@ export interface EngineDeps {
   editorBusy?: () => boolean;
 }
 
+/** What another device's notice named: the cases it just put into Drive (anonymous codes and the time of the version) and whether the library file changed too. */
+export interface LookTargets {
+  cases: { code: string; at: number }[];
+  library: boolean;
+}
+
 export interface FastCheck {
   everyMs?: number;
   /** The dentist's setting. */
@@ -194,7 +206,12 @@ export interface DriveEngine {
    * (that is a problem of SENDING; it must not delay RECEIVING). Never when stopped, not started, the sign-in is dead or Drive is full, offline, or backing
    * off after a problem. While a pass is running the look is not lost: it follows right after. Returns whether a look was started or promised.
    */
-  lookNow(opts?: { ifOlderThanMs?: number; why?: PassWhy }): boolean;
+  lookNow(opts?: { ifOlderThanMs?: number; why?: PassWhy; /** The notice named these cases: fetch just them (see `targetedStep`). Without it, or when it cannot be answered quickly, Drive is looked at in full. */ targets?: LookTargets }): boolean;
+  /**
+   * The newer copy of an OPEN case was downloaded earlier and kept (the moment was not calm); the moment is right now: write it from memory instead of looking again.
+   * Returns false when nothing is kept for that case (then the caller asks for a look as before), true when a pass was started or promised.
+   */
+  applyHeld(caseId: string): boolean;
   /** A request ended (kind, time, status: never an address): goes into the log of the pass that is running. */
   noteRequest(n: RequestNote): void;
   /** The log of the last 20 passes, newest first. */
@@ -217,6 +234,11 @@ export const FAST_EVERY_MS = 60 * 1000;
 /** Coming back to the front looks at Drive again only when the last look is at least this old. */
 export const FOREGROUND_LOOK_MIN_MS = 2 * 60 * 1000;
 const START_DELAY_MS = 1_500;
+/** An automatic pass that found another tab holding the lock tries again after this long, at most `BUSY_RETRIES` times in a row; then the normal rhythm carries on. */
+export const BUSY_RETRY_MS = 2_000;
+export const BUSY_RETRIES = 3;
+/** A notice naming more cases than this makes a full look (and so does a pile of them from several notices). */
+export const MAX_TARGETED_CASES = 5;
 /** A pass that was told to stop (see `withLock`) gets this long to notice before the engine moves on. */
 const ABANDONED_PASS_GRACE_MS = 3_000;
 const BACKOFF_BASE_MS = 5_000;
@@ -253,6 +275,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   let rerun = false;
   // When the first change that no pass has taken yet was made (null: none), and whether a change was made while a pass was running (that pass may have
   // missed it, so the next one follows as soon as it ends).
+  let busyRetries = 0;
   let firstUnsentAt: number | null = null;
   let changedWhileRunning = false;
   let sticky: 'error_auth' | 'error_full' | null = null;
@@ -272,6 +295,10 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   let lastRestoreCheck: number | null = null;
   let restoreRequested = false;
   let restoreForced = false;
+  // The targeted look: cases another device named (code -> the version it announced), whether the library was named, and open cases whose kept copy is to be written.
+  const targetCases = new Map<string, number>();
+  let targetLibrary = false;
+  const heldToApply = new Set<string>();
   let declined = false;
   let held = new Set<string>();
   let heldConflict = new Set<string>();
@@ -304,6 +331,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     restoreHeldIds: [],
     restoreHeldConflict: [],
     restoreUnreadable: 0,
+    lastArrival: null,
+    lastSend: null,
   };
   const emit = (patch: Partial<EngineStatus>) => {
     st = { ...st, ...patch };
@@ -597,6 +626,102 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     return asked;
   }
 
+  /** What the restore work needs from the engine and the app (the same for a full look and a targeted one). */
+  function restoreDeps(): RestoreDeps {
+    const hooks = deps.restore!;
+    return {
+      db,
+      provider,
+      now: deps.now,
+      check,
+      isOpen: hooks.isOpen ?? (() => false),
+      ...(hooks.mayReplaceOpen ? { mayReplaceOpen: hooks.mayReplaceOpen } : {}),
+      ...(hooks.onOpenReplaced ? { onReplacedOpen: hooks.onOpenReplaced } : {}),
+      ...(hooks.onOpenGone ? { onOpenGone: hooks.onOpenGone } : {}),
+      labels: hooks.labels ?? (() => ({ fromOtherDevice: 'Copy from another device', replacedHere: 'Replaced by a newer copy from another device' })),
+      placeholder: hooks.placeholder ?? neutralPlaceholder,
+      onProgress: (p) => emit({ phase: 'restoring', restore: p }),
+      onListed: () => rec.stage('restore'),
+      onRepair: () => rec.stage('repair'),
+    };
+  }
+
+  /** A case from another device was written here: how long after it was saved there (about: the two clocks may differ; never below zero). */
+  function noteArrival(savedAt: number | null): void {
+    if (savedAt === null) return;
+    const at = deps.now();
+    emit({ lastArrival: { afterMs: Math.max(0, at - savedAt), at } });
+  }
+
+  const hasTargets = () => targetCases.size > 0 || heldToApply.size > 0 || targetLibrary;
+  const clearTargets = () => {
+    targetCases.clear();
+    heldToApply.clear();
+    targetLibrary = false;
+  };
+
+  /**
+   * The quick way in: another device named the cases it just put into Drive (or an open case holds a kept copy that can go in now). Only those cases are fetched, each by
+   * the Drive id remembered from the last listing: no listing, no library file (unless it was named), and then the very same decision and merge as for a case found by a
+   * full look (`runTargetedRestore`). Whatever cannot be answered for sure this way makes it the full look: a case this device does not have (a new one), more than
+   * `MAX_TARGETED_CASES`, a remembered file that is gone or older than announced. The full look every few minutes stays the safety net, and is not moved by this.
+   */
+  async function targetedStep(): Promise<void> {
+    const hooks = deps.restore!;
+    const codes = new Map(targetCases);
+    const library = targetLibrary;
+    const kept = [...heldToApply];
+    clearTargets();
+    const fullLook = async () => {
+      restoreRequested = true;
+      await restoreStep(false);
+    };
+    if (codes.size + kept.length > MAX_TARGETED_CASES) return fullLook();
+    const items: TargetItem[] = [];
+    for (const [code, at] of codes) {
+      const row = await db.cases.filter((c) => c.syncId === code).first();
+      if (!row) return fullLook(); // a case this device does not have (yet): the full look brings it
+      items.push({ caseId: row.id, at });
+    }
+    for (const caseId of kept) {
+      if (items.some((i) => i.caseId === caseId)) continue; // announced again: fetched fresh
+      const file = heldFileOf(db, caseId, deps.now());
+      if (!file) return fullLook();
+      items.push({ caseId, at: file.case.updatedAt, file });
+    }
+    rec.stage('restore');
+    let result: Awaited<ReturnType<typeof runTargetedRestore>>;
+    try {
+      result = await runTargetedRestore(restoreDeps(), items, { library });
+    } catch (e) {
+      // (What was announced is not lost: the next full look finds it.)
+      rec.endStage(e);
+      throw e;
+    }
+    rec.add({ restored: result.out.restored }, 'restore');
+    rec.endStage();
+    if (!result.ok) return fullLook();
+    const out = result.out;
+    // The cases that were asked for are decided; the ones now waiting for the editor are the ones this look says are.
+    for (const i of items) {
+      held.delete(i.caseId);
+      heldConflict.delete(i.caseId);
+    }
+    for (const id of out.held) held.add(id);
+    for (const id of out.heldConflict) heldConflict.add(id);
+    if (out.blocked > 0) restoreBlocked = Math.max(restoreBlocked, out.blocked);
+    emit({ restoreHeld: held.size, restoreHeldIds: [...held], restoreHeldConflict: [...heldConflict], ...(out.unreadable > 0 ? { restoreUnreadable: out.unreadable } : {}) });
+    noteArrival(out.newestArrival);
+    if (out.restored + out.removed + out.conflicts > 0 || out.libraryChanged) {
+      const { remote: _remote, ...summary } = out;
+      try {
+        hooks.onDone?.({ ...summary, manual: false });
+      } catch (e) {
+        console.warn('Restore notice failed', e);
+      }
+    }
+  }
+
   async function restoreStep(startedAsManual: boolean): Promise<void> {
     const hooks = deps.restore!;
     // A "look at Drive again" asked from now on (the editor was closed) must survive this step, so the flag is cleared first.
@@ -608,25 +733,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     if (manual) emit({ phase: 'restoring', restore: null });
     // The first part of the step is looking at Drive (what is there); once that is known, the cases that are new or newer come in.
     rec.stage('look');
-    const look = (confirmed: boolean) =>
-      runRestore(
-        {
-          db,
-          provider,
-          now: deps.now,
-          check,
-          isOpen: hooks.isOpen ?? (() => false),
-          ...(hooks.mayReplaceOpen ? { mayReplaceOpen: hooks.mayReplaceOpen } : {}),
-          ...(hooks.onOpenReplaced ? { onReplacedOpen: hooks.onOpenReplaced } : {}),
-          ...(hooks.onOpenGone ? { onOpenGone: hooks.onOpenGone } : {}),
-          labels: hooks.labels ?? (() => ({ fromOtherDevice: 'Copy from another device', replacedHere: 'Replaced by a newer copy from another device' })),
-          placeholder: hooks.placeholder ?? neutralPlaceholder,
-          onProgress: (p) => emit({ phase: 'restoring', restore: p }),
-          onListed: () => rec.stage('restore'),
-          onRepair: () => rec.stage('repair'),
-        },
-        { confirmed, declined },
-      );
+    const look = (confirmed: boolean) => runRestore(restoreDeps(), { confirmed, declined });
     let outcome: RestoreOutcome;
     try {
       outcome = await look(manual);
@@ -643,9 +750,12 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     }
     rec.add({ restored: outcome.restored }, 'restore');
     rec.endStage();
+    noteArrival(outcome.newestArrival);
     lastRestoreCheck = deps.now();
     restoreBlocked = outcome.blocked;
     remoteIndex = outcome.remote;
+    // A kept copy for a case that is not held any more (it was written, or removed) is forgotten.
+    for (const id of held) if (!outcome.held.includes(id)) dropHeldFile(db, id);
     held = new Set(outcome.held);
     heldConflict = new Set(outcome.heldConflict);
     const patch: Partial<EngineStatus> = {
@@ -871,6 +981,9 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       if (sentThisPass) {
         const generic = sentGeneric;
         sentThisPass = sentGeneric = false;
+        // How many requests the sending step of this pass made (for the Sync details screen).
+        const sending = rec.list()[0]?.stages.find((s) => s.stage === 'send');
+        if (sending && !stopped) emit({ lastSend: { requests: sending.requests, at: deps.now() } });
         if (!stopped && generic) {
           try {
             deps.onSent?.();
@@ -928,7 +1041,12 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
             rootAliveAt = deps.now();
             check();
             // What is new in Drive (the library with the dentist's own specialties first) comes in BEFORE the tidy-up names anything.
-            if (manual || restoreDue()) await restoreStep(manual);
+            if (manual || restoreDue()) {
+              clearTargets(); // (a full look covers what was named)
+              await restoreStep(manual);
+            } else if (hasTargets()) {
+              await targetedStep();
+            }
             check();
             await tidyStep();
             check();
@@ -972,8 +1090,15 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
         // A pass the dentist asked for is a problem to tell ("close the other tabs"); an automatic one just stepped aside.
         emit({ phase: manual ? 'error' : 'idle', progress: null, restore: null, lastError: 'busy_elsewhere', nextRetryAt: null });
         rec.finish('busy', 'busy_elsewhere');
+        // The other tab's pass is usually short: an automatic pass tries again in a moment (a few times at most), with the same quiet look it was going to make.
+        if (!manual && busyRetries < BUSY_RETRIES) {
+          busyRetries++;
+          quietNext = quiet;
+          schedule(BUSY_RETRY_MS, 'retry');
+        }
         return;
       }
+      busyRetries = 0;
       if (outcome && outcome.failed > 0) {
         rec.finish('some_failed', 'some_cases_failed');
         fail(new ServerError('Some cases were refused.', 400));
@@ -1090,21 +1215,42 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     });
     return true;
   }
-  function lookNow(opts: { ifOlderThanMs?: number; why?: PassWhy } = {}): boolean {
+  function lookNow(opts: { ifOlderThanMs?: number; why?: PassWhy; targets?: LookTargets } = {}): boolean {
     if (stopped || !started || sticky || failures > 0) return false;
     if (!deps.isOnline()) return false;
     if (opts.ifOlderThanMs !== undefined && lastRestoreCheck !== null && deps.now() - lastRestoreCheck < opts.ifOlderThanMs) return false;
+    const t = opts.targets;
+    if (t && t.cases.length > 0 && deps.restore && provider.getCaseKnown) {
+      // The notice named cases: only those are fetched (unless that turns out not to be enough, or too many pile up: then it is the full look).
+      for (const c of t.cases) targetCases.set(c.code, Math.max(targetCases.get(c.code) ?? 0, c.at));
+      targetLibrary ||= t.library;
+      if (targetCases.size > MAX_TARGETED_CASES) {
+        clearTargets();
+        restoreRequested = true;
+      }
+    } else {
+      restoreRequested = true;
+    }
+    return startQuietPass(opts.why ?? 'beat');
+  }
+  /** Starts the quiet pass that takes what was asked for (or promises it right after the pass that is running). */
+  function startQuietPass(why: PassWhy): boolean {
     quietNext = true;
-    restoreRequested = true;
     if (running) {
       // Not lost: `runPass` marks a rerun, which starts a pass soon after this one; that pass takes the quiet look.
       void runPass();
       return true;
     }
-    void runPass(opts.why ?? 'beat').finally(() => {
+    void runPass(why).finally(() => {
       quietNext = false;
     });
     return true;
+  }
+  function applyHeld(caseId: string): boolean {
+    if (stopped || !started || sticky || failures > 0 || !deps.isOnline() || !deps.restore) return false;
+    if (!heldFileOf(db, caseId, deps.now())) return false;
+    heldToApply.add(caseId);
+    return startQuietPass('held');
   }
   function armFast() {
     if (!deps.fast || stopped) return;
@@ -1288,6 +1434,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     heldCases: () => [...held],
     lookOnForeground,
     lookNow,
+    applyHeld,
     noteRequest: (n) => rec.note(n),
     reports: () => rec.list(),
     schedule,

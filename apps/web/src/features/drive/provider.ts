@@ -119,6 +119,11 @@ export interface BackupProvider {
   /** The parsed case file, or null when the provider has none. */
   getCase(caseId: string): Promise<unknown | null>;
   /**
+   * Optional, for the targeted look: the case file read by the id the provider remembers from the last listing, in ONE request and without any search. Null when no id is
+   * remembered or the remembered file is gone (the caller then does the full look, which lists everything). Never a guess: it reads what the remembered id holds.
+   */
+  getCaseKnown?(caseId: string): Promise<unknown | null>;
+  /**
    * Writes (or replaces) one photo image. Safe to repeat. `hint.fileId` is the id this device remembers (verified like `hint.folderId`).
    * `display` names the full-size file readably; thumbnails and originals keep machine names.
    */

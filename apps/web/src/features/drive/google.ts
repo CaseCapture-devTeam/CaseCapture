@@ -427,6 +427,21 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
     return res ? ((await res.json()) as unknown) : null;
   }
 
+  async getCaseKnown(caseId: string): Promise<unknown | null> {
+    const key = `casefile:${caseId}`;
+    const id = await this.cache.get(key);
+    if (!id) return null;
+    try {
+      const res = await this.core.send(`${DRIVE_API}/files/${encodeURIComponent(id)}?alt=media`);
+      return (await res.json()) as unknown;
+    } catch (e) {
+      if (!(e instanceof NotFound)) throw e;
+      // The remembered file is gone: forget the id; the full look lists and finds the real one.
+      await this.cache.delete(key);
+      return null;
+    }
+  }
+
   async putPhoto(caseId: string, photoId: string, part: PhotoPart, blob: Blob, mime: string, hint?: { fileId?: string | null }, display?: PhotoDisplay): Promise<PutPhotoResult> {
     const kind = PART[part].kind;
     const readable = part === 'full' && display?.name ? display.name : null;
