@@ -21,7 +21,11 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 /** The text of a chip-like value (a tag or a finding), or '' when it has none. */
 const textOf = (x: unknown): string => (isObj(x) && typeof x.text === 'string' && x.text.trim() !== '' ? x.text : '');
 
-/** Every chip of a case as a key (see `ChipLog`). Hidden stages count: hiding a stage is not removing its steps. */
+/** The key of a whole added stage (`g:<stageId>`, e.g. `g:x:ab12`) and of a whole plan row (`r:<rowId>`) in the memory (see `ChipLog`). */
+export const stageLogKey = (stageId: string): string => `g:${stageId}`;
+export const rowLogKey = (rowId: string): string => `r:${rowId}`;
+
+/** Every chip of a case as a key (see `ChipLog`), and every added stage and plan row as a key of its own. Hidden stages count: hiding a stage is not removing its steps. */
 export function chipKeysOf(c: ChipHolder): Set<string> {
   const keys = new Set<string>();
   if (isObj(c.steps)) {
@@ -34,6 +38,7 @@ export function chipKeysOf(c: ChipHolder): Set<string> {
   if (Array.isArray(added)) {
     for (const a of added) {
       if (!isObj(a) || typeof a.id !== 'string' || !Array.isArray(a.steps)) continue;
+      keys.add(stageLogKey(a.id));
       for (const t of a.steps) if (textOf(t)) keys.add(`${a.id}|${chipKey(textOf(t))}`);
     }
   }
@@ -47,6 +52,7 @@ export function chipKeysOf(c: ChipHolder): Set<string> {
   if (Array.isArray(c.plan)) {
     for (const row of c.plan) {
       if (!isObj(row) || typeof row.id !== 'string' || !Array.isArray(row.values)) continue;
+      keys.add(rowLogKey(row.id));
       for (const v of row.values) if (typeof v === 'string' && v.trim() !== '') keys.add(`v:${row.id}|${chipKey(v)}`);
     }
   }

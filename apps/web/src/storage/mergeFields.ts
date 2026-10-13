@@ -1,7 +1,7 @@
 import type { CaseJourney, CasePatientPage, CaseRecord, ChipLog, Finding, PlanRow, PointPhotos, Tag } from '@/domain/types';
 import { justifyKey } from '@/domain/types';
 import { newerCharge } from '@/domain/charge';
-import { chipKeysOf, makeChipLog, parseChipLog } from '@/features/cases/chipLog';
+import { chipKeysOf, makeChipLog, parseChipLog, rowLogKey, stageLogKey } from '@/features/cases/chipLog';
 import { capCleared, parseJourney } from '@/features/cases/journey';
 import { parsePointPhotos } from '@/features/cases/pointPhotos';
 import { mergePointKinds } from '@/features/cases/pointKinds';
@@ -21,10 +21,12 @@ import { mergePatientPageCharge, mergeTrash } from './merge';
  *  - What a dentist REMOVED is taken away on both: the editor remembers, per step / finding / problem chip / plan value, when it appeared (`chipLog.born`) and when it was
  *    removed (`chipLog.gone`). A chip only the other copy has is NOT added when this copy removed it after the other copy's version of it was made; a chip this copy has is
  *    removed when the other copy removed it and this copy did not add it again afterwards. The ticks, photo links and teeth of a removed step leave with it.
+ *    A whole ADDED STAGE (`g:<stageId>`) and a whole PLAN ROW (`r:<rowId>`) are judged the same way; a stage that goes takes its steps, ticks, un-tick memories,
+ *    step photos, step teeth and settings with it.
  *
  * What remains, on purpose: a time decides (the later of "added" and "removed" for one chip), so two devices whose clocks are wrong settle on the later time, like ticks do;
- * a chip removed before the memory existed (an older app version) or pushed out of it (it keeps the newest 300 of each) can still come back once; and a whole stage or plan row
- * removed on one device comes back (empty of the steps / values that were removed), because stages and rows are structure, not chips.
+ * a chip, stage or row removed before the memory existed (an older app version) or pushed out of it (it keeps the newest 300 of each) can still come back once; and a built-in
+ * stage HIDDEN on one device (`journey.hidden`) is a different thing: hiding is a setting of the case, which follows the winner like the order and the stage notes do.
  */
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -90,13 +92,38 @@ function liveStepKeys(steps: CaseRecord['steps'], j: CaseJourney | undefined): S
 /** The mark key of a chip key: the steps of the case's own phases are `s:<slot>|k` in the chip memory and `p:<slot>|k` everywhere else. */
 const markKeyOfChip = (k: string): string => (k.startsWith('s:') ? `p:${k.slice(2)}` : k);
 
+/** A stage that is gone leaves nothing behind in the journey's settings and order (its steps' ticks, photos and teeth are taken away by the caller's pruning). */
+function forgetStages(j: CaseJourney, ids: ReadonlySet<string>): void {
+  if (!ids.size) return;
+  for (const field of ['marks', 'cleared', 'photos', 'teeth'] as const) {
+    const m = j[field] as Record<string, unknown> | undefined;
+    if (!m) continue;
+    for (const k of Object.keys(m)) if (ids.has(k.slice(0, Math.max(0, k.indexOf('|'))))) delete m[k];
+    if (!Object.keys(m).length) delete j[field];
+  }
+  if (j.stages) {
+    for (const id of ids) delete j.stages[id];
+    if (!Object.keys(j.stages).length) delete j.stages;
+  }
+  if (j.order) {
+    j.order = j.order.filter((id) => !ids.has(id));
+    if (!j.order.length) delete j.order;
+  }
+}
+
 function mergeJourney(winnerRaw: unknown, loserRaw: unknown, mergedSteps: CaseRecord['steps'], logs: Logs, removed: Set<string>): CaseJourney | undefined {
   const realLoser = parseJourney(loserRaw);
   const lj = realLoser ?? { v: 1 as const };
   const wj = isObj(winnerRaw) && winnerRaw.v === 1 ? (structuredClone(winnerRaw) as unknown as CaseJourney) : undefined;
   if (!wj) {
     if (!realLoser) return undefined;
-    // Only the other copy has a journey: it comes in whole, but without the steps this copy removed, and its marks still need their steps.
+    // Only the other copy has a journey: it comes in whole, but without the stages and steps this copy removed, and its marks still need their steps.
+    const goneStages = new Set((lj.added ?? []).filter((a) => winnerRemoved(logs, stageLogKey(a.id), stageLogKey(a.id))).map((a) => a.id));
+    if (goneStages.size) {
+      lj.added = (lj.added ?? []).filter((a) => !goneStages.has(a.id));
+      if (!lj.added.length) delete lj.added;
+      forgetStages(lj, goneStages);
+    }
     for (const a of lj.added ?? []) a.steps = mergeChips([], tagList(a.steps), tagKey, logs, a.id);
     return pruneToLive(lj, liveStepKeys(mergedSteps, lj));
   }
@@ -104,20 +131,32 @@ function mergeJourney(winnerRaw: unknown, loserRaw: unknown, mergedSteps: CaseRe
 
   // Stages added from another specialty: the winner's, then the ones only the other copy has; a stage both have gets the steps the other copy added to it.
   // The steps one copy removed are out of the stage on both (a stage that only one copy has is judged the same way, so the result does not depend on which is the winner).
-  const added = [...(out.added ?? [])];
-  for (const mine of added) {
+  // A WHOLE stage that the other copy removed after this copy's version of it was made is out too (its steps go into `removed`, which takes their ticks, photo links and teeth away below);
+  // a stage only the other copy has comes in unless this copy removed it after the other copy's version was made.
+  const added: NonNullable<CaseJourney['added']> = [];
+  const goneStages = new Set<string>();
+  for (const mine of out.added ?? []) {
     const theirs = lj.added?.find((x) => x.id === mine.id);
+    if (!theirs && loserRemoved(logs, stageLogKey(mine.id), stageLogKey(mine.id))) {
+      goneStages.add(mine.id);
+      for (const t of tagList(mine.steps)) removed.add(`${mine.id}|${tagKey(t)}`);
+      continue;
+    }
     const before = removed.size;
     const list = mergeChips(tagList(mine.steps), theirs ? tagList(theirs.steps) : [], tagKey, logs, mine.id, mine.id, removed);
     if (theirs || removed.size !== before) mine.steps = list;
+    added.push(mine);
   }
   for (const a of lj.added ?? []) {
-    if (added.some((x) => x.id === a.id)) continue;
+    if (added.some((x) => x.id === a.id) || goneStages.has(a.id)) continue;
+    if (winnerRemoved(logs, stageLogKey(a.id), stageLogKey(a.id))) continue;
     added.push({ ...structuredClone(a), steps: mergeChips([], tagList(a.steps), tagKey, logs, a.id) });
     const settings = lj.stages?.[a.id];
     if (settings && !out.stages?.[a.id]) out.stages = { ...(out.stages ?? {}), [a.id]: structuredClone(settings) };
   }
   if (added.length) out.added = added;
+  else delete out.added;
+  forgetStages(out, goneStages);
 
   // What points to a step the other copy removed leaves with it: its tick, the memory of its un-tick, its photo links and its teeth (the winner's own included).
   if (removed.size) {
@@ -216,13 +255,20 @@ function mergePlan(winner: PlanRow[], loser: PlanRow[], logs: Logs): PlanRow[] {
     if (mine) {
       matched.add(mine);
       mine.values = mergeChips(mine.values, row.values, chipKey, logs, `v:${mine.id}`, `v:${row.id}`);
-    } else {
+    } else if (!winnerRemoved(logs, rowLogKey(row.id), rowLogKey(row.id))) {
+      // (a row this copy removed after the other copy's version of it was made does not come back)
       out.push({ ...row, values: mergeChips([], row.values, chipKey, logs, `v:${row.id}`) });
     }
   }
-  // A row the other copy does not have at all: the values it removed from it (it removed the row) are out here too.
-  for (const mine of winnerRows) if (!matched.has(mine)) mine.values = mergeChips(mine.values, [], chipKey, logs, `v:${mine.id}`);
-  return out;
+  // A row the other copy does not have at all: when it removed the row (after this copy's version was made) the whole row is out here too; without that memory
+  // (an older app version) the values it removed from it are out and the row stays.
+  const goneRows = new Set<PlanRow>();
+  for (const mine of winnerRows) {
+    if (matched.has(mine)) continue;
+    if (loserRemoved(logs, rowLogKey(mine.id), rowLogKey(mine.id))) goneRows.add(mine);
+    else mine.values = mergeChips(mine.values, [], chipKey, logs, `v:${mine.id}`);
+  }
+  return goneRows.size ? out.filter((r) => !goneRows.has(r)) : out;
 }
 
 /** The teeth of a tooth chart (findings or plan) that only the other copy has come in; a tooth both have keeps the winner's entry. */

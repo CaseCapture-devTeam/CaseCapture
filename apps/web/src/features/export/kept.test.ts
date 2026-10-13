@@ -240,7 +240,7 @@ describe('"made before your last changes"', () => {
   it('is not changed by the memory of when chips appeared and were removed (it is in no file)', () => {
     const { c, photos } = fixtureCase('endo');
     const before = fingerprintOf(c, photos);
-    expect(fingerprintOf({ ...c, chipLog: { v: 1, born: { 'f|x': 5 }, gone: { 's:0|y': 6 } } }, photos)).toBe(before);
+    expect(fingerprintOf({ ...c, chipLog: { v: 1, born: { 'f|x': 5, 'r:row1': 5 }, gone: { 's:0|y': 6, 'g:x:ab12': 6 } } }, photos)).toBe(before);
     // while a chip itself still counts
     expect(fingerprintOf({ ...c, findings: [...c.findings, { text: 'A new finding', flag: false }], chipLog: { v: 1, born: { 'f|a new finding': 5 } } }, photos)).not.toBe(before);
   });

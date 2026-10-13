@@ -125,10 +125,10 @@ describe('toSharedBody is an allow-list', () => {
   it('does not carry the memory of when chips appeared and were removed (it is for the own devices of one dentist)', () => {
     const { c, photos } = fullCase();
     const sp = fixtureCase('ortho').sp;
-    c.chipLog = { v: 1, born: { 'f|born-marker-chip': 5 }, gone: { 's:0|gone-marker-chip': 6 } };
+    c.chipLog = { v: 1, born: { 'f|born-marker-chip': 5, 'r:born-marker-row': 5 }, gone: { 's:0|gone-marker-chip': 6, 'g:x:gone-marker-stage': 6 } };
     const body = toSharedBody(c, sp, photos, { showPatient: true, foldedSeq: 0, caseUpdatedAt: 1, salt: KEY });
     const json = JSON.stringify(body);
-    for (const m of ['chipLog', 'born-marker-chip', 'gone-marker-chip']) expect(json).not.toContain(m);
+    for (const m of ['chipLog', 'born-marker-chip', 'gone-marker-chip', 'born-marker-row', 'gone-marker-stage']) expect(json).not.toContain(m);
     // ...and it does not change what the shared copy says (so a removal made here alone never publishes a new shared copy)
     const { chipLog: _drop, ...plain } = c;
     void _drop;

@@ -5,7 +5,7 @@ import { blankCase } from './repo';
 import { CHIP_LOG_MAX, chipKeysOf, noteChipChanges, parseChipLog } from './chipLog';
 
 const chips = (...names: string[]) => names.map((text) => ({ text, hl: false }));
-const make = (over: Partial<CaseRecord> = {}): CaseRecord => ({ ...blankCase(BUILT_IN_SPECIALTIES.endo!), id: 'c1', createdAt: 1, updatedAt: 1, ...over });
+const make = (over: Partial<CaseRecord> = {}): CaseRecord => ({ ...blankCase(BUILT_IN_SPECIALTIES.endo!), plan: [], id: 'c1', createdAt: 1, updatedAt: 1, ...over });
 
 describe('chipKeysOf', () => {
   it('names every kind of chip the way the memory keys them', () => {
@@ -16,12 +16,12 @@ describe('chipKeysOf', () => {
       plan: [{ id: 'r1', label: 'Treatment', values: ['Root canal'] }],
       journey: { v: 1, added: [{ id: 'x:abc', specialty: 'ortho', title: 'T', steps: chips('Aligner 1') }] },
     });
-    expect([...chipKeysOf(c)].sort()).toEqual(['f|caries 16', 'p:1|pain', 's:0|polish', 's:0|scaling', 'v:r1|root canal', 'x:abc|aligner 1']);
+    expect([...chipKeysOf(c)].sort()).toEqual(['f|caries 16', 'g:x:abc', 'p:1|pain', 'r:r1', 's:0|polish', 's:0|scaling', 'v:r1|root canal', 'x:abc|aligner 1']);
   });
 
   it('compares chips the way the rest of the app does (case and spaces do not matter) and ignores empty or damaged ones', () => {
     const c = make({ steps: { '0': [...chips('  A  '), { text: '   ', hl: false }, { nope: 1 } as never], '1': 'x' as never }, plan: [{ id: 'r', label: 'L', values: ['', 'V'] }] });
-    expect([...chipKeysOf(c)].sort()).toEqual(['s:0|a', 'v:r|v']);
+    expect([...chipKeysOf(c)].sort()).toEqual(['r:r', 's:0|a', 'v:r|v']);
   });
 
   it('a hidden stage still has its steps (hiding is not removing)', () => {
