@@ -51,7 +51,7 @@ describe('insights request and ids', () => {
 
   it('parses a full answer and refuses one without the previous funnel, the exports or the sign-up sources', () => {
     const scroll = { under25: 0, under50: 0, under75: 0, over75: 0 };
-    const funnel = { linksCreated: 0, linksOpened: 0, visits: 0, uniqueVisitors: 0, medianSeconds: 0, scrollBuckets: scroll, ctaSignup: 0, ctaSignupEnd: 0, ctaSignupNudge: 0, ctaLogin: 0, signedUp: 0, firstCase: 0, paid: 0 };
+    const funnel = { linksCreated: 0, linksOpened: 0, visits: 0, uniqueVisitors: 0, medianSeconds: 0, scrollBuckets: scroll, ctaSignup: 0, ctaSignupEnd: 0, ctaSignupNudge: 0, ctaLogin: 0, ctaForward: 0, signedUp: 0, firstCase: 0, paid: 0 };
     const sources = { share: 2, file: 1, invite: 1, direct: 2 };
     const full = {
       range: 30,
@@ -86,7 +86,7 @@ describe('insights request and ids', () => {
   });
 
   it('describes the share funnel and the feature adoption (with the previous range)', () => {
-    const funnel = { linksCreated: 2, linksOpened: 2, visits: 3, uniqueVisitors: 3, medianSeconds: 40, scrollBuckets: { under25: 1, under50: 0, under75: 1, over75: 1 }, ctaSignup: 1, ctaSignupEnd: 0, ctaSignupNudge: 0, ctaLogin: 0, signedUp: 1, firstCase: 1, paid: 1 };
+    const funnel = { linksCreated: 2, linksOpened: 2, visits: 3, uniqueVisitors: 3, medianSeconds: 40, scrollBuckets: { under25: 1, under50: 0, under75: 1, over75: 1 }, ctaSignup: 1, ctaSignupEnd: 0, ctaSignupNudge: 0, ctaLogin: 0, ctaForward: 0, signedUp: 1, firstCase: 1, paid: 1 };
     expect(shareFunnelSchema.safeParse(funnel).success).toBe(true);
     expect(shareFunnelSchema.safeParse({ ...funnel, visits: -1 }).success).toBe(false);
     expect(shareFunnelSchema.safeParse({ ...funnel, medianSeconds: undefined }).success).toBe(false);

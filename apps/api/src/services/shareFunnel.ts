@@ -7,7 +7,7 @@ import { hasCreatedCaseSql, hasExportedSql } from './insightOpportunities.js';
  * The share-link funnel, as SQL. Visits come from `share_visits` (one row per link and browser, see services/shareVisits.ts). A visit is counted
  * in the period its page was OPENED (`opened_at`); it counts as "signed up / first case / paid" when the account created from that browser did it,
  * at any later time. `cta_signup` is ALL sign-up taps (the top bar `signup`, the end card `signup_end` and the slide-up bar `signup_nudge`), so the tile and its history
- * do not change; the other two columns say how many of those came from the end card and the slide-up bar (the rest are the top button). "Dentists" are role 'user' for the link counts. Nothing here reads or returns anything about a person.
+ * do not change; the other two columns say how many of those came from the end card and the slide-up bar (the rest are the top button). `cta_forward` is its own number (visits whose last button was "Forward"): it is never part of `cta_signup`. "Dentists" are role 'user' for the link counts. Nothing here reads or returns anything about a person.
  */
 
 /**
@@ -29,6 +29,7 @@ export function shareFunnelSql(lo: number, hi: number): SQL {
       coalesce(sum(case when v.cta = 'signup_end' then 1 else 0 end), 0) as cta_signup_end,
       coalesce(sum(case when v.cta = 'signup_nudge' then 1 else 0 end), 0) as cta_signup_nudge,
       coalesce(sum(case when v.cta = 'login' then 1 else 0 end), 0) as cta_login,
+      coalesce(sum(case when v.cta = 'forward' then 1 else 0 end), 0) as cta_forward,
       coalesce(sum(case when v.signup_user_id is not null then 1 else 0 end), 0) as signed_up,
       coalesce(sum(case when v.signup_user_id is not null and (${hasCreatedCaseSql('su')} or ${hasExportedSql('su')}) then 1 else 0 end), 0) as first_case,
       coalesce(sum(case when v.signup_user_id is not null and exists (select 1 from payment_requests r where r.user_id = su.id and r.status = 'approved') then 1 else 0 end), 0) as paid,
@@ -57,6 +58,7 @@ export function toShareFunnel(row: Record<string, unknown> | undefined): ShareFu
     ctaSignupEnd: num(r.cta_signup_end),
     ctaSignupNudge: num(r.cta_signup_nudge),
     ctaLogin: num(r.cta_login),
+    ctaForward: num(r.cta_forward),
     signedUp: num(r.signed_up),
     firstCase: num(r.first_case),
     paid: num(r.paid),

@@ -49,6 +49,8 @@ export function ShareLane({ data, lang, rangeText }: RangeSec) {
   // where the sign-up taps came from (the tile above is the sum of all three places; the rest are the top button)
   if (f.ctaSignupEnd >= 1 || f.ctaSignupNudge >= 1) bullets.push(t('console.insights.lane.plain.signupPlaces', { end: n(f.ctaSignupEnd), nudge: n(f.ctaSignupNudge) }));
   if (f.ctaLogin >= 1) bullets.push(t('console.insights.lane.plain.login', { n: n(f.ctaLogin) }));
+  // "Forward" is its own number: it is never part of the sign-up tile above
+  if (f.ctaForward >= 1) bullets.push(t('console.insights.lane.plain.forward', { n: n(f.ctaForward) }));
 
   const b = f.scrollBuckets;
   const buckets: BarItem[] = (['under25', 'under50', 'under75', 'over75'] as const).map((k) => ({

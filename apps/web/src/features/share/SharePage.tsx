@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Link2Off, LoaderCircle, Lock, ShieldAlert, WifiOff, X } from 'lucide-react';
+import { Link2Off, LoaderCircle, Lock, Share2, ShieldAlert, WifiOff, X } from 'lucide-react';
 import { SHARE_ID_RE, type ShareCta } from '@casecapture/shared';
 import { BrandLogo } from '@/ui/BrandLogo';
 import { Button, cx } from '@/ui/primitives';
@@ -9,6 +9,8 @@ import { formatDoctor } from '@/lib/text';
 import { ShareDecryptError, ShareFormatError, ShareKeyError, decryptHtml, hasWebCrypto, importKey } from './crypto';
 import { fetchPublicShare, postShareVisit, sendShareBeacon } from './api';
 import { useNoPageZoom } from './useNoPageZoom';
+import { ForwardSheet } from './ForwardSheet';
+import { forwardLink, recallKey, rememberKey } from './forward';
 import { HowItWorksGlyph, HowItWorksRing } from './HowItWorksGlyph';
 import { BEACON_EVERY_MS, beaconBody, ctaPlaceFromMessage, doctorFromHtml, endCardFromMessage, getVisitorId, injectShareFrame, lightboxFromMessage, scrollFromMessage } from './visit';
 
@@ -211,6 +213,14 @@ export default function SharePage() {
   const frame = useRef<HTMLIFrameElement>(null);
   const meter = useVisitMeter(id, view.kind === 'ready', frame);
   const probed = useMemo(() => (view.kind === 'ready' ? injectShareFrame(view.html) : ''), [view]);
+  // Forward: the whole link this page was opened with (the key is the address's `#` part, kept in this tab for a view whose address lost it); never sent anywhere by this page itself.
+  const linkKey = view.kind === 'ready' ? key || recallKey(id) : '';
+  const fwdUrl = useMemo(() => (linkKey ? forwardLink(window.location.origin, id, linkKey) : null), [id, linkKey]);
+  useEffect(() => {
+    if (view.kind === 'ready' && key) rememberKey(id, key);
+  }, [view.kind, id, key]);
+  const [forwardOpen, setForwardOpen] = useState(false);
+  const forwardBtn = useRef<HTMLButtonElement>(null);
   // The doctor's name is read from the decrypted page, here in the browser, and goes nowhere else (the beacons never carry it).
   const lang = i18n.language === 'ar' ? 'ar' : 'en';
   const doctor = useMemo(() => (view.kind === 'ready' ? formatDoctor(doctorFromHtml(view.html), lang) : ''), [view, lang]);
@@ -238,6 +248,12 @@ export default function SharePage() {
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
   }, []);
+  useEffect(() => {
+    if (view.kind !== 'ready') setForwardOpen(false);
+  }, [view.kind]);
+  useEffect(() => {
+    if (pictureOpen) setForwardOpen(false); // never together with an open picture
+  }, [pictureOpen]);
   useEffect(() => {
     if (view.kind !== 'ready') {
       setPictureOpen(false);
@@ -320,16 +336,34 @@ export default function SharePage() {
         )}
       >
         <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-2 px-3 sm:gap-3 sm:px-4">
-          <BrandLogo variant="mark" className="h-8 w-auto shrink-0 sm:hidden" />
+          {/* the small mark gives way on the very narrowest phones (under 340 px) so the three buttons keep their room */}
+          <BrandLogo variant="mark" className="h-8 w-auto shrink-0 sm:hidden max-[340px]:hidden" />
           <BrandLogo variant="full" className="h-7 w-auto shrink-0 max-sm:hidden" />
           {/* On a phone the bar has no room for a line, and one under it would cover the case's own top row: there the doctor's name is on the closing card. */}
           <p className="min-w-0 flex-1 truncate text-[13px] text-ink-2 max-md:hidden" data-share-banner>
             {doctor ? t('share.page.bannerDoctor', { doctor }) : t('share.page.banner')}
           </p>
-          <div className="ms-auto flex items-center gap-1.5">
+          <div className="ms-auto flex items-center gap-1 sm:gap-1.5">
             <Link to="/login" className={cx(linkBtn('quiet'), 'max-sm:hidden')} onClick={() => meter.tapped('login')}>
               {t('share.page.login')}
             </Link>
+            {/* Quiet on purpose: an icon, no glow. Kept in the layout (just invisible) until the case is shown, so nothing in the bar moves when it opens. */}
+            <button
+              ref={forwardBtn}
+              type="button"
+              onClick={() => setForwardOpen(true)}
+              disabled={pictureOpen}
+              aria-label={t('share.page.forward')}
+              aria-haspopup="dialog"
+              title={t('share.page.forward')}
+              data-share-forward
+              className={cx(
+                'grid size-11 shrink-0 place-items-center rounded-full text-ink-2 outline-none transition-[background-color,color] duration-150 hover:bg-white/10 hover:text-ink focus-visible:ring-[3px] focus-visible:ring-accent/50 motion-reduce:transition-none',
+                !fwdUrl && 'invisible',
+              )}
+            >
+              <Share2 className="size-5" aria-hidden />
+            </button>
             <Link to="/how-it-works" target="_blank" rel="noopener" className={linkBtn('glass')} data-share-how>
               <HowItWorksRing />
               <HowItWorksGlyph />
@@ -363,6 +397,19 @@ export default function SharePage() {
       )}
       {view.kind === 'gone' && <StateScreen icon={<Link2Off className="size-7" aria-hidden />} title={t('share.page.goneTitle')} body={t('share.page.goneBody')} />}
       {view.kind === 'badKey' && <StateScreen icon={<Lock className="size-7" aria-hidden />} title={t('share.page.badKeyTitle')} body={t('share.page.badKeyBody')} />}
+      {fwdUrl && (
+        <ForwardSheet
+          open={forwardOpen}
+          onOpenChange={(o) => {
+            setForwardOpen(o);
+            if (!o) window.setTimeout(() => forwardBtn.current?.focus({ preventScroll: true }), 0); // focus goes back to the button (a tap does not focus a button on every phone)
+          }}
+          url={fwdUrl}
+          doctor={doctor}
+          lang={lang}
+          onForwarded={() => meter.tapped('forward')}
+        />
+      )}
       {nudgeOn && (
         // Above the case page's own fixed "Made with CaseCapture" line (about 44 px from the bottom); the wrapper lets taps through beside the bar.
         <div className="pointer-events-none absolute inset-x-0 bottom-[calc(2.75rem+env(safe-area-inset-bottom,0px))] z-10 flex justify-center px-3">

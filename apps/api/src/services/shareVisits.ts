@@ -32,7 +32,7 @@ export async function recordVisit(db: Db, shareId: string, visitor: string, now:
  * Raise this visit's time on the page / scroll and remember the button tapped. A visit that does not exist is ignored.
  * The LAST button tapped wins (`coalesce(new, cta)`, as it always did): a beacon without a button keeps what is stored, one with a button replaces it. So a visitor
  * who taps the end card and then the top bar is counted at the top bar; a visitor who taps "Log in" after a sign-up button is counted as login. The three sign-up
- * places and `login` are stored as they are (migration 0037 widened the column's CHECK).
+ * places, `login` and `forward` (the quiet "Forward" button) are stored as they are (migrations 0037 and 0038 widened the column's CHECK). `forward` is counted on its own in the funnel, never as a sign-up tap.
  */
 export async function recordBeacon(db: Db, shareId: string, body: ShareBeaconBody, now: number): Promise<void> {
   await db.run(sql`update share_visits set seconds = max(seconds, ${body.seconds}), scroll_pct = max(scroll_pct, ${body.scroll}), cta = coalesce(${body.cta ?? null}, cta), last_seen_at = ${now}
