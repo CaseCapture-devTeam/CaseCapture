@@ -6,6 +6,7 @@ import { packs, plans, subscriptions } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { storedYearly, yearlyOf } from '../lib/billingMath.js';
 import { auditStmt, type AuditCtx } from './audit.js';
+import type { AlsoInBatch } from './adminSettings.js';
 import { planFeaturesOf } from './catalog.js';
 
 type PlanRow = typeof plans.$inferSelect;
@@ -93,7 +94,7 @@ export async function createPlan(db: Db, ctx: AuditCtx, input: PlanCreateInput):
   });
 }
 
-export async function patchPlan(db: Db, ctx: AuditCtx, code: string, patch: PlanPatchInput): Promise<AdminPlanDto> {
+export async function patchPlan(db: Db, ctx: AuditCtx, code: string, patch: PlanPatchInput, also?: AlsoInBatch): Promise<AdminPlanDto> {
   return optimistic(async () => {
     const [row] = await db.select().from(plans).where(and(eq(plans.code, code), isNull(plans.removedAt))).limit(1);
     if (!row) throw notFound('Plan');
@@ -111,8 +112,10 @@ export async function patchPlan(db: Db, ctx: AuditCtx, code: string, patch: Plan
     const dto = toAdminPlanDto({ ...row, ...set } as PlanRow);
     const done = await runAtomic(db, [
       planUnchanged(db, row),
+      ...(also?.guards ?? []),
       db.update(plans).set(set).where(eq(plans.id, row.id)),
       auditStmt(db, ctx, 'plan.update', { type: 'plan', id: code }, toAdminPlanDto(row), dto),
+      ...(also?.items ?? []),
     ]);
     return done ? dto : RETRY;
   });

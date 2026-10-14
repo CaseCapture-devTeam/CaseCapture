@@ -1639,6 +1639,97 @@ export const financeRates = sqliteTable(
 );
 
 /**
+ * FINANCE PROPOSALS (migration 0041): a price change the owner has not decided yet, or has decided and the app will make (or has made) on a day. NOTHING here changes a
+ * price by itself: a proposal is only a record. A change starts when its day comes (the daily job, or the owner opening Finance after that day) and is then written through
+ * the same settings / plan writers the Settings pages use. `before_json` / `after_json` are validated values of the `kind` ('price_per_case' = the wallet price in piasters,
+ * 'plan' = one plan's prices and cases, 'trial_cases' = the free cases of a new dentist). `notice_*` are the words dentists read (an in-app announcement kept in `campaigns`,
+ * `notice_campaign_id`) from the approval until the start; `notice_on` is the owner's switch. Every step has its own who / when; the audit log has a line for each.
+ */
+export const financeProposals = sqliteTable(
+  'finance_proposals',
+  {
+    id: idColumn(),
+    kind: text('kind').notNull(),
+    status: text('status').notNull().default('proposed'),
+    /** 'rise' = worse for dentists (a higher price, fewer cases): needs 7 days of notice. 'cut' = better for them: may start at once. */
+    direction: text('direction').notNull(),
+    beforeJson: jsonColumn('before_json').notNull(),
+    afterJson: jsonColumn('after_json').notNull(),
+    /** The plain-words reason, { en, ar }. */
+    reasonJson: jsonColumn('reason_json'),
+    /** The estimate shown with it: { incomeMonthly, profitMonthly, note } (EGP piasters a month; null = cannot be known). */
+    effectJson: jsonColumn('effect_json'),
+    /** When the change starts (set when approved). */
+    startsAt: tsOptional('starts_at'),
+    noticeOn: integer('notice_on', { mode: 'boolean' }).notNull().default(false),
+    /** { titleEn, titleAr, bodyEn, bodyAr } */
+    noticeJson: jsonColumn('notice_json'),
+    noticeCampaignId: text('notice_campaign_id').references(() => campaigns.id, { onDelete: 'set null' }),
+    proposedBy: text('proposed_by').references(() => users.id, { onDelete: 'set null' }),
+    proposedAt: tsRequired('proposed_at'),
+    /** Approved or rejected. */
+    decidedBy: text('decided_by').references(() => users.id, { onDelete: 'set null' }),
+    decidedAt: tsOptional('decided_at'),
+    cancelledBy: text('cancelled_by').references(() => users.id, { onDelete: 'set null' }),
+    cancelledAt: tsOptional('cancelled_at'),
+    /** `applied_by` null with `applied_via` 'job' = the daily job; 'console' = the owner opened Finance after the start. */
+    appliedBy: text('applied_by').references(() => users.id, { onDelete: 'set null' }),
+    appliedAt: tsOptional('applied_at'),
+    appliedVia: text('applied_via'),
+    undoneBy: text('undone_by').references(() => users.id, { onDelete: 'set null' }),
+    undoneAt: tsOptional('undone_at'),
+    createdAt: nowColumn('created_at'),
+    updatedAt: nowColumn('updated_at'),
+  },
+  (table) => [
+    index('finance_proposals_status_starts_idx').on(table.status, table.startsAt),
+    index('finance_proposals_proposed_idx').on(table.proposedAt),
+    check('finance_proposals_kind_check', sql`${table.kind} IN ('price_per_case', 'plan', 'trial_cases')`),
+    check('finance_proposals_status_check', sql`${table.status} IN ('proposed', 'scheduled', 'applied', 'cancelled', 'undone', 'rejected')`),
+    check('finance_proposals_direction_check', sql`${table.direction} IN ('rise', 'cut')`),
+    check('finance_proposals_via_check', sql`${table.appliedVia} IS NULL OR ${table.appliedVia} IN ('job', 'console')`),
+  ],
+);
+
+/** A saved what-if of the Finance forecast, kept per owner (at most a handful). `inputs_json` = { pricePerCase, planPrice, newPayingPerMonth, extraMonthlyCosts }, each a number or null (= as today). */
+export const financeScenarios = sqliteTable(
+  'finance_scenarios',
+  {
+    id: idColumn(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    inputsJson: jsonColumn('inputs_json').notNull(),
+    createdAt: nowColumn('created_at'),
+    updatedAt: nowColumn('updated_at'),
+  },
+  (table) => [index('finance_scenarios_owner_idx').on(table.ownerId, table.createdAt), check('finance_scenarios_name_check', sql`length(${table.name}) BETWEEN 1 AND 40`)],
+);
+
+/** The owner's goals, one per kind: 'paying_dentists' (a number), 'keep_per_100' (1 to 100) or 'profit_month' (money a month in `currency`), optionally by a day. */
+export const financeGoals = sqliteTable(
+  'finance_goals',
+  {
+    id: idColumn(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    target: integer('target').notNull(),
+    byDate: text('by_date'),
+    currency: text('currency'),
+    createdAt: nowColumn('created_at'),
+    updatedAt: nowColumn('updated_at'),
+  },
+  (table) => [
+    uniqueIndex('finance_goals_owner_kind_unique').on(table.ownerId, table.kind),
+    check('finance_goals_kind_check', sql`${table.kind} IN ('paying_dentists', 'keep_per_100', 'profit_month')`),
+    check('finance_goals_currency_check', sql`${table.currency} IS NULL OR ${table.currency} IN ('EGP', 'USD')`),
+  ],
+);
+
+/**
  * PUBLIC PORTFOLIO (migration 0040): the one place where case highlights are kept READABLE on our server, because the dentist chose them and ticked the
  * patient's consent for each. A dentist has ONE page (`user_id` is the key); its address (`handle`) is unique; `whatsapp` is the clinic number and is kept only while the
  * WhatsApp button is on. Nothing here comes from the patient: the device builds every field from an allow-list. Deleting the dentist deletes the page, its cases and

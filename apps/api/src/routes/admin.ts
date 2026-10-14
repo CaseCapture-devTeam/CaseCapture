@@ -21,6 +21,7 @@ import { createAdminWhatsappRoutes } from './adminWhatsapp.js';
 import { createAdminUsageRoutes } from './adminUsage.js';
 import { createAdminFinanceRoutes } from './adminFinance.js';
 import { createAdminPortfolioRoutes } from './adminPortfolios.js';
+import { applyDueProposals } from '../services/financeProposals.js';
 import { audit, auditCtx, listAudit } from '../services/audit.js';
 import { getOverview } from '../services/adminOverview.js';
 import { bulkApprove, cancelSubscription, listSubscriptions } from '../services/adminBilling.js';
@@ -100,6 +101,10 @@ export function createAdminRoutes(deps: AppDeps): Hono {
     const staff = getStaff(c);
     const user = await findUserById(db, staff.userId);
     if (!user) throw new ApiError(404, 'not_found', 'User not found.');
+    // The owner opening the console is one of the two moments a scheduled price change starts (the daily job is the other). It never makes this answer fail.
+    if (staff.role === 'owner') {
+      await applyDueProposals(deps, now(), { actorId: staff.userId, via: 'console' }).catch((err) => console.error('[finance] could not start a scheduled change:', err instanceof Error ? err.name : 'unknown error'));
+    }
     const body: AdminMeResponse = {
       user: { id: user.id, name: user.name, email: user.email, phone: user.phone, role: user.role as StaffRole },
       role: staff.role,
