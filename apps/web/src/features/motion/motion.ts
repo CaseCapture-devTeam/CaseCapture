@@ -1,5 +1,4 @@
 import { useMemo, useSyncExternalStore } from 'react';
-import { MotionGlobalConfig } from 'motion/react';
 import { PREF_MOTION_SETTINGS, type PrefMotionMode } from '@casecapture/shared';
 import { emitPrefChange } from '@/features/prefs/changes';
 
@@ -94,10 +93,19 @@ export function motionChosenAt(): number | null {
 /** Write the mode on the page, for the style sheet. */
 export function applyMotion(): void {
   const mode = getMotionMode();
-  // Motion = Off: every animation of the animation library jumps to its end (the drawings of "How it works" stand finished, nothing slides or fades).
-  MotionGlobalConfig.skipAnimations = mode === 'off';
+  for (const fn of appliers) fn(mode);
   if (typeof document === 'undefined') return;
   document.documentElement.setAttribute('data-motion', mode);
+}
+
+/**
+ * Something that must follow the mode but lives next to a big library (the animation library, see `framer.ts`) registers here, so this file stays tiny: the home page
+ * loads it, and must not load the animation library with it. The function is called now and on every change.
+ */
+const appliers = new Set<(mode: MotionMode) => void>();
+export function onMotionApply(fn: (mode: MotionMode) => void): void {
+  appliers.add(fn);
+  fn(getMotionMode());
 }
 
 /**

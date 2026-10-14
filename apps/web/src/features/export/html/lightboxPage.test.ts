@@ -75,7 +75,11 @@ describe.each(['en', 'ar'] as const)('the photo viewer of the web page (%s)', (l
     expect(css).toMatch(/\.lb\{[^}]*overscroll-behavior:contain/);
     expect(css).toMatch(/\.lb-stage\{[^}]*touch-action:none/);
     expect(css).toMatch(/\.lb-zoom\{[^}]*transform-origin:0 0/);
-    expect(css).toMatch(/@media \(prefers-reduced-motion:reduce\)\{[\s\S]*\.lb-zoom\{transition:none!important\}/);
+    // gentle where the device asks for less motion: the zoom still glides (slower), nothing is switched off
+    expect(css).toMatch(/@media \(prefers-reduced-motion:reduce\)\{[\s\S]*\.lb-zoom\.anim\{transition-duration:\.24s!important\}/);
+    const start = css.indexOf('@media (prefers-reduced-motion:reduce){');
+    const reduce = css.slice(start, css.indexOf('@media print', start));
+    expect(reduce).not.toMatch(/transition:none|animation:none/);
   });
 });
 

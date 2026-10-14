@@ -436,9 +436,10 @@ describe('the progress ring and the palette', () => {
     expect(css).toMatch(/@media \(prefers-color-scheme:dark\)\{:root\{[^}]*--scrim:/);
   });
 
-  it('switches every animation off for people who asked for less motion, and animates only transform and opacity (plus the ring’s own dash)', () => {
+  it('keeps every animation for people whose device asks for less motion, only gentler (slower, a 12 px slide), and animates only transform and opacity (plus the ring’s own dash)', () => {
     const css = cssOf(render(content()));
-    expect(css).toContain('@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}');
+    expect(css).not.toMatch(/@media \(prefers-reduced-motion:reduce\)\{[^}]*animation:none/);
+    expect(css).toContain('@media (prefers-reduced-motion:reduce){.rv{animation-duration:1.44s}details[open]>:not(summary){animation-duration:.24s}.tp:target .sheet{animation-name:sheetin-gentle;animation-duration:.35s}.tp:target .scrim{animation-duration:.35s}@keyframes sheetin-gentle{from{opacity:0;transform:translateY(12px)}}}');
     expect(css).toContain('.tp:target .sheet{animation:sheetin .22s ease-out}');
     expect(css).toContain('@keyframes sheetin{from{opacity:0;transform:translateY(28px)}}');
     expect(css).toContain('@keyframes fadein{from{opacity:0}}');

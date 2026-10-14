@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n, { applyDir } from '@/i18n';
 import { FoldToggle, InfoToggle, SectionFold, SectionFoldGroup, StepFold, StepList, keepHeaderDelta, type StepFoldProps, type StepListProps } from './fold';
+import { chooseMotion } from '@/features/motion/testkit';
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -242,12 +243,22 @@ describe('StepList: the Next button', () => {
     expect(document.activeElement).toBe(btn('b'));
   });
 
-  it('scrolls without animation when the dentist asked for less motion', () => {
+  it('a phone that asks for less motion (gentle) still glides to the next step', () => {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
     const seen: unknown[] = [];
     scrollSpy((arg?: boolean | ScrollIntoViewOptions) => void seen.push(arg));
     mount(list([{ id: 'a' }, { id: 'b' }]));
     click($('[data-step-fold="a"] [data-step-next]'));
+    expect(seen).toEqual([{ block: 'start', behavior: 'smooth' }]);
+  });
+
+  it('scrolls without animation only when Motion is set to Off', () => {
+    chooseMotion('off');
+    const seen: unknown[] = [];
+    scrollSpy((arg?: boolean | ScrollIntoViewOptions) => void seen.push(arg));
+    mount(list([{ id: 'a' }, { id: 'b' }]));
+    click($('[data-step-fold="a"] [data-step-next]'));
+    chooseMotion('auto');
     expect(seen).toEqual([{ block: 'start', behavior: 'auto' }]);
   });
 

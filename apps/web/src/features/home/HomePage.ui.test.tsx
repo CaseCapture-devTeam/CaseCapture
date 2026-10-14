@@ -9,6 +9,8 @@ import { PublicWhenSignedOut } from '@/features/howItWorks/PublicWhenSignedOut';
 import { BUILT_IN_SPECIALTIES } from '@/features/specialties/catalog';
 import HomePage, { HOME_SPECIALTIES } from './HomePage';
 import { FILM_SECONDS } from './film/beats';
+import { chooseMotion } from '@/features/motion/testkit';
+import { setMotionAccountActive } from '@/features/motion/motion';
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -28,6 +30,7 @@ beforeEach(async () => {
   mockMotion(false);
 });
 afterEach(() => {
+  chooseMotion('auto');
   act(() => root?.unmount());
   host?.remove();
   root = host = null;
@@ -233,17 +236,32 @@ describe('the home page', () => {
     expect(document.documentElement.dir).toBe('ltr');
   });
 
-  it('has no animation class when the visitor asked for less motion, and rises into place otherwise', () => {
-    mockMotion(true);
+  it('has no animation class only when Motion is Off; a phone that asks for less motion (gentle) and everyone else get the rise', () => {
+    chooseMotion('off');
     mountPage();
     expect(qa('.home-rise')).toHaveLength(0);
     expect(qa('[class*="animate-"]')).toHaveLength(0);
+    act(() => root!.unmount());
+    host!.remove();
+    chooseMotion('auto');
+    mockMotion(true);
+    mountPage();
+    expect(qa('.home-rise').length).toBeGreaterThan(0);
     act(() => root!.unmount());
     host!.remove();
     mockMotion(false);
     mountPage();
     expect(qa('.home-rise').length).toBeGreaterThan(0);
   });
+
+  it('a signed-out visitor never gets a saved Motion choice: the public home page runs on Auto', () => {
+    chooseMotion('off');
+    setMotionAccountActive(false);
+    mountPage();
+    expect(qa('.home-rise').length).toBeGreaterThan(0);
+    setMotionAccountActive(true);
+  });
+
 
   it('puts the page title back when the visitor leaves', () => {
     const before = document.title;

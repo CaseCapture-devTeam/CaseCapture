@@ -28,6 +28,7 @@ vi.mock('./posters', () => ({ posterPictures: (lang: string) => ({ slide: `/img/
 import { FilmSection } from './FilmSection';
 import { BEATS, FILM_SECONDS } from './beats';
 import { FILM_WORDS } from './words';
+import { chooseMotion } from '@/features/motion/testkit';
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -69,6 +70,7 @@ beforeEach(async () => {
   observers.length = 0;
   await i18n.changeLanguage('en');
   mockMotion(false);
+  chooseMotion('auto');
   setHidden(false);
 });
 afterEach(() => {
@@ -341,9 +343,9 @@ describe('when the pictures cannot be loaded', () => {
   });
 });
 
-describe('less motion', () => {
+describe('Motion Off (the only setting that shows stills)', () => {
   it('shows each beat as a still picture with its caption and a Next button, and starts no clock', async () => {
-    mockMotion(true);
+    chooseMotion('off');
     mount();
     await settle();
     expect(q('[data-testid="film-toggle"]')).toBeNull(); // no play button: nothing plays
@@ -369,7 +371,7 @@ describe('less motion', () => {
   });
 
   it('a segment still jumps to its beat, and Back goes back', async () => {
-    mockMotion(true);
+    chooseMotion('off');
     mount();
     await settle();
     act(() => q('[data-testid="film-segment-files"]')!.click());
@@ -378,6 +380,81 @@ describe('less motion', () => {
     expect(back.textContent).toBe('Back');
     act(() => back.click());
     expect(beatNow()).toBe('plan');
+  });
+});
+
+describe('gentle motion (a phone that asks for less motion, with Motion on Auto)', () => {
+  it('plays by itself: the play button is there, no Next/Back, and the film moves on from beat to beat', async () => {
+    mockMotion(true);
+    mount();
+    await settle();
+    expect(film().getAttribute('data-gentle')).toBe('true');
+    expect(film().getAttribute('data-still')).toBeNull();
+    expect(q('[data-testid="film-toggle"]')).not.toBeNull();
+    expect(q('[data-testid="film-still-controls"]')).toBeNull();
+    expect(beatNow()).toBe('result');
+    await tick(BEATS[0]!.ms + 200);
+    expect(beatNow()).toBe('photos');
+    await tick(BEATS[1]!.ms);
+    expect(beatNow()).toBe('findings');
+    // it reaches the call to action by itself
+    for (let i = 0; i < 90 && beatNow() !== 'end'; i++) await tick(500);
+    expect(beatNow()).toBe('end');
+    expect(q('[data-testid="film-cta"]')).not.toBeNull();
+  });
+
+  it('the caption still comes in with its soft fade (the stylesheet slows it down), and the progress fills while it runs', async () => {
+    mockMotion(true);
+    mount();
+    await settle();
+    expect(q('[data-testid="film-caption"]')!.className).toContain('film-caption-in');
+    await tick(1000);
+    const fill = q<HTMLElement>('[data-testid="film-segment-result"] span span')!;
+    expect(fill.style.transform).toMatch(/scaleX\(0\.\d+/);
+  });
+
+  it('the photos do not fly or slide: each picture is drawn twice and CROSS-FADES from the pile to its place', async () => {
+    mockMotion(true);
+    mount();
+    await settle();
+    act(() => q('[data-testid="film-segment-photos"]')!.click());
+    await tick(300);
+    const cards = qa('[data-scene="photos"] img');
+    expect(cards).toHaveLength(12); // six pictures, in the pile and in the sorted rows
+    // nothing starts above the stage (a full-motion photo falls in from -120 px)
+    for (const img of cards) expect(img.parentElement!.style.transform).not.toMatch(/-120px/);
+    // the transitions are 1.6 times slower than the 550 ms and 650 ms of full motion
+    expect(cards[0]!.parentElement!.style.transitionDuration).toBe('1040ms');
+    await tick(BEATS[1]!.ms - 400);
+    const opacities = cards.map((img) => img.parentElement!.style.opacity);
+    expect(opacities.filter((o) => o === '1').length).toBeGreaterThanOrEqual(6);
+  });
+
+  it('the files beat keeps the three outputs where they are (no travel to the middle, no zoom) and lights one at a time', async () => {
+    mockMotion(true);
+    mount();
+    await settle();
+    act(() => q('[data-testid="film-segment-files"]')!.click());
+    await tick(500);
+    for (const a of qa('[data-actor]')) {
+      expect(a.style.transform, a.getAttribute('data-actor')!).toMatch(/translate\(0px, 0px\) scale\(1(\.03)?\)/);
+    }
+    expect(q<HTMLElement>('[data-actor="laptop"]')!.style.opacity).toBe('1');
+    expect(q<HTMLElement>('[data-actor="phone"]')!.style.opacity).toBe('0.22');
+    await tick(2100);
+    expect(q<HTMLElement>('[data-actor="pdf"]')!.style.opacity).toBe('1');
+    expect(q<HTMLElement>('[data-actor="laptop"]')!.style.opacity).toBe('0.22');
+  });
+
+  it('full motion is unchanged: the photos fly in from above the stage', async () => {
+    mockMotion(false);
+    mount();
+    await settle();
+    act(() => q('[data-testid="film-segment-photos"]')!.click());
+    const imgs = qa('[data-scene="photos"] img');
+    expect(imgs).toHaveLength(6);
+    // the last picture has not dropped in yet: it waits above the stage
+    expect(imgs[5]!.parentElement!.style.transform).toMatch(/-120px/);
   });
 });
 

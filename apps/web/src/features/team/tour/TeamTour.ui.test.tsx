@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
 import { TeamTour, type TourCloseReason, type TourRole, type TourTab } from './TeamTour';
+import { chooseMotion } from '@/features/motion/testkit';
 
 vi.setConfig({ testTimeout: 20000 });
 
@@ -33,6 +34,7 @@ afterAll(() => {
   Element.prototype.getBoundingClientRect = realRect;
 });
 beforeEach(async () => {
+  chooseMotion('auto');
   await i18n.changeLanguage('en');
   scrollIntoView.mockClear();
   animate.mockClear();
@@ -486,8 +488,19 @@ describe('reduced motion', () => {
     }
   });
 
-  it('with reduced motion nothing is animated and the page jumps instead of gliding', async () => {
+  it('on a phone that asks for less motion (gentle) the card and the dim layer still fade in, 1.6 times slower, and the page still glides', async () => {
     reduce();
+    await mount({ role: 'viewer', myStages: [] });
+    await showMe();
+    await next();
+    await wait();
+    expect(animate).toHaveBeenCalled();
+    for (const call of animate.mock.calls) expect((call[1] as { duration: number }).duration).toBe(256);
+    for (const call of scrollIntoView.mock.calls) expect(call[0]).toMatchObject({ behavior: 'smooth' });
+  });
+
+  it('with Motion set to Off nothing is animated and the page jumps instead of gliding', async () => {
+    chooseMotion('off');
     await mount({ role: 'viewer', myStages: [] });
     await showMe();
     await next();

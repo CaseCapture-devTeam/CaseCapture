@@ -417,13 +417,13 @@ describe('InviteChip motion', () => {
     expect(chip()!.querySelector('.invite-chip-shine')).not.toBeNull();
     // jsdom does not run CSS, so check the rule itself: inside the reduced-motion block the halo has no animation and the sheen is gone.
     const css = readFileSync(join(__dirname, '../../styles/index.css'), 'utf8').replace(/\r\n/g, '\n');
-    const start = css.indexOf('@media (prefers-reduced-motion: reduce) {\n  .invite-chip::before');
+    const start = css.indexOf("html[data-motion='off'] .invite-chip::before");
     expect(start).toBeGreaterThan(-1);
-    const block = css.slice(start, css.indexOf('\n}\n', css.indexOf('.invite-chip-shine', start)) + 3);
+    const block = css.slice(start, css.indexOf('}\n', css.indexOf('.invite-chip-shine', start)) + 2);
     expect(block).toMatch(/\.invite-chip::before\s*{[^}]*animation:\s*none/);
     expect(block).toMatch(/\.invite-chip-shine\s*{[^}]*display:\s*none/);
-    // Calm by design: the halo repeats a few times, not forever.
-    expect(css).toMatch(/animation:\s*invite-halo\s+2\.4s\s+ease-in-out\s+4;/);
+    // Calm by design: the halo repeats a few times, not forever (and lasts 1.6 times longer in gentle motion).
+    expect(css).toMatch(/animation:\s*invite-halo\s+calc\(2\.4s \* var\(--mk, 1\)\)\s+ease-in-out\s+4;/);
   });
 });
 

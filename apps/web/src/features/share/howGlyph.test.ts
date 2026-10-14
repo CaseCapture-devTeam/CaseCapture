@@ -41,12 +41,15 @@ describe('the "How it works" glyph', () => {
     expect(renderToStaticMarkup(createElement(HowItWorksGlyph))).toContain('class="hm-g cue-gentle"');
   });
 
-  it('"move gently anyway": under reduced motion the class keeps the animation and makes it 1.6 times slower, the same rule in the app and in the card', () => {
+  it('gentle motion: the class keeps the animation and makes it 1.6 times slower, the same declaration in the app (data-motion gentle) and in the card (the phone asks for less motion)', () => {
     const css = readFileSync(join(__dirname, '../../styles/index.css'), 'utf8').replace(/\r\n/g, '\n');
-    const at = css.indexOf('@media (prefers-reduced-motion: reduce) {\n  .cue-gentle,');
+    const at = css.indexOf("html[data-motion='gentle'] .cue-gentle,");
     expect(at).toBeGreaterThan(0);
     const block = css.slice(at, css.indexOf('\n}\n', at) + 3);
-    expect(squeeze(block)).toBe(squeeze(CUE_GENTLE_STYLE));
+    const declaration = 'animation-duration:calc(var(--cue-d,2.5s)*1.6)!important';
+    expect(squeeze(block)).toContain(declaration);
+    expect(squeeze(CUE_GENTLE_STYLE)).toContain(declaration);
+    expect(CUE_GENTLE_STYLE).toContain('@media (prefers-reduced-motion:reduce)');
     expect(block).toMatch(/animation-duration: calc\(var\(--cue-d, 2\.5s\) \* 1\.6\) !important/);
     expect(block).not.toMatch(/animation:\s*none|animation-name|transform|scale|translate|display:\s*none/);
     // it does not name a duration of 1 ms (that is the global rule it overrides)

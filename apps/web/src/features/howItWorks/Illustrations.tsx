@@ -9,6 +9,10 @@ import {
 import { BrandLogo } from '@/ui/BrandLogo';
 import { cx } from '@/ui/primitives';
 import { mouthLayout, outlineOf } from '@/features/specialties/widgets/teeth/mouthMap';
+import { bindFramerMotion } from '@/features/motion/framer';
+
+// Motion = Off makes the library's animations jump to their end (see features/motion/framer.ts).
+bindFramerMotion();
 
 /**
  * The thirty drawn scenes of the story (1 to 8 follow the steps of the seven-step case editor: photos, patient, diagnose 3, plan 4 with its reasons 6 and steps 7, track 5, export 8; 9 the end of a case, 10 to 30 the app around the editor), built only from the app's own look: tokens, the logo,

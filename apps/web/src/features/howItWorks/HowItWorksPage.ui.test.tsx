@@ -10,6 +10,7 @@ import { useNewCase } from '@/features/cases/newCase';
 import HowItWorksPage from './HowItWorksPage';
 import { enter } from './Illustrations';
 import { partScenes, scenesFor } from './logic';
+import { chooseMotion } from '@/features/motion/testkit';
 
 // Real timers for waiting on animations (the story's own clock runs on the fake ones).
 const realSetTimeout = globalThis.setTimeout;
@@ -26,6 +27,7 @@ beforeAll(() => {
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
   reduced = false;
+  chooseMotion('auto');
   phone = false;
   window.matchMedia = ((q: string) => ({
     matches: (reduced && q.includes('prefers-reduced-motion')) || (phone && q.includes('max-width')),
@@ -773,9 +775,9 @@ describe('How it works: the later scenes (the app around the editor)', () => {
     expect(current()).toBeNull();
   });
 
-  describe('with reduced motion', () => {
+  describe('with Motion set to Off', () => {
     beforeEach(() => {
-      reduced = true;
+      chooseMotion('off');
     });
 
     it('each later scene shows its final frame (fades only) and the story still advances by itself', async () => {
@@ -834,7 +836,7 @@ describe('How it works: the later scenes (the app around the editor)', () => {
       // Scene 27 is already attached and approved (no empty slot, no "checking" line); scene 28 has both ticks and the caption, and the lock rests on the way.
       { n: 27, has: ['InstaPay', 'Vodafone Cash', 'Recharge credits', 'Transfer successful', '300 EGP', 'Send', 'Approved · credits added'], not: ['Attach the payment screenshot', 'Checking your payment…'] },
       { n: 28, has: ['X-ray', 'Extraction', 'Graft', 'Locked', 'Pictures follow in a few seconds'], not: [] },
-    ])('scene $n shows its end state under reduced motion', ({ n, has, not }) => {
+    ])('scene $n shows its end state with Motion Off', ({ n, has, not }) => {
       mount(`/how-it-works?scene=${n}`);
       const text = stage().textContent ?? '';
       for (const w of has) expect(text, w).toContain(w);
@@ -1006,9 +1008,9 @@ describe('How it works: remembering that it was seen', () => {
   });
 });
 
-describe('How it works: reduced motion', () => {
+describe('How it works: Motion set to Off', () => {
   beforeEach(() => {
-    reduced = true;
+    chooseMotion('off');
   });
 
   it('still plays by itself, with the pause button there; only the movement is gone', async () => {
@@ -1164,5 +1166,38 @@ describe('How it works: Arabic and no network', () => {
     for (const label of ['Previous scene', 'Pause', 'Next scene']) expect(btn(label)!.className).toContain('!size-11');
     for (const seg of host!.querySelectorAll('[data-segment]')) expect(seg.className).toContain('h-11');
     for (const c of cards()) expect(c.className).toContain('min-h-11');
+  });
+});
+
+describe('How it works: gentle motion (a phone that asks for less motion, Motion on Auto)', () => {
+  beforeEach(() => {
+    reduced = true;
+  });
+
+  it('plays by itself, the progress fill RUNS (it is the moving bar of full motion, not a still one), and the pause button is there', async () => {
+    mount();
+    expect(btn('Pause')).toBeDefined();
+    expect(host!.querySelector('.story-fill')).not.toBeNull();
+    expect(host!.querySelector('.story-fill')!.getAttribute('data-fill')).toBe('running');
+    await tick(3300);
+    expect(current()).toBe('2');
+    await tick(3300);
+    expect(current()).toBe('3');
+    click(btn('Pause'));
+    await tick(30_000);
+    expect(current()).toBe('3');
+  });
+
+  it('the drawings fade their pieces in one after another (they are not frozen on their last frame): the first frame of a scene is not yet complete', () => {
+    mount('/how-it-works?scene=10');
+    // the pieces are on the page and start transparent, then fade in
+    const pieces = [...host!.querySelectorAll<HTMLElement>('[data-testid="story-stage"] [style*="opacity"]')];
+    expect(pieces.length).toBeGreaterThan(0);
+  });
+
+  it('Off still stands finished: no running fill', async () => {
+    chooseMotion('off');
+    mount();
+    expect(host!.querySelector('.story-fill')).toBeNull();
   });
 });

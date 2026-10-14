@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import i18n from '@/i18n';
 import { useSession } from '@/features/auth/session';
 import { AppShell } from './AppShell';
+import { setMotionSetting } from '@/features/motion/motion';
 
 import { useNavMenu } from './navMenu';
 
@@ -13,9 +14,6 @@ import { useNavMenu } from './navMenu';
  * the store still said "open", the shell mounted with it open and closed it in the same pass, and the drawer + overlay stayed
  * on screen with Radix saying "closed" (a drawer that no tap, X or Esc could close).
  */
-
-const reduced = vi.hoisted(() => ({ value: false }));
-vi.mock('motion/react', async (orig) => ({ ...(await orig<typeof import('motion/react')>()), useReducedMotion: () => reduced.value }));
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -27,7 +25,7 @@ const realMatchMedia = window.matchMedia;
 beforeEach(async () => {
   await i18n.changeLanguage('en');
   localStorage.clear();
-  reduced.value = false;
+  setMotionSetting('auto', { fromAccount: true });
   useNavMenu.setState({ open: false, side: 'start' });
   // A phone: no wide-screen rail.
   window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as unknown as typeof window.matchMedia;
@@ -161,8 +159,31 @@ describe('phone side menu never gets stuck open', () => {
     gone();
   });
 
-  it('with reduced motion it is gone at once', async () => {
-    reduced.value = true;
+  it('on a phone that asks for less motion (gentle) the menu still animates, but it fades in 12 px away instead of sliding its whole width', async () => {
+    window.matchMedia = ((q: string) => ({ matches: q.includes('prefers-reduced-motion'), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as unknown as typeof window.matchMedia;
+    mount();
+    open('end');
+    const el = drawer() as HTMLElement;
+    expect(el).not.toBeNull();
+    // the very first frame: transparent and a few pixels off, never 100 % of the width away
+    expect(el.style.opacity).toBe('0');
+    expect(el.style.transform).toMatch(/translateX\(-?12px\)/);
+    expect(el.style.transform).not.toContain('%');
+    await wait(500);
+    expect(el.style.opacity).toBe('1');
+    act(() => useNavMenu.getState().hide());
+    await wait(500);
+    gone();
+  });
+
+  it('with full motion the menu slides its whole width, as designed', () => {
+    mount();
+    open('end');
+    expect((drawer() as HTMLElement).style.transform).toContain('100%');
+  });
+
+  it('with Motion set to Off it is gone at once', async () => {
+    setMotionSetting('off', { fromAccount: true });
     mount();
     open();
     act(() => useNavMenu.getState().hide());
