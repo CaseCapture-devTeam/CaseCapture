@@ -4,7 +4,6 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
 import { useSession } from '@/features/auth/session';
-import { useAppUpdate } from '@/app/appUpdate';
 
 const h = vi.hoisted(() => ({ probe: vi.fn() }));
 // The real "virtual:pwa-register" only exists in a built app.
@@ -25,7 +24,6 @@ beforeEach(async () => {
   await i18n.changeLanguage('en');
   h.probe.mockReset();
   resetPhotoHealth();
-  useAppUpdate.setState({ ready: false, snoozedUntil: 0, autoUpdating: false });
 });
 afterEach(async () => {
   await act(async () => root?.unmount());
@@ -126,15 +124,6 @@ describe('PhotoHealthBanner', () => {
     await mount('/p/abc');
     await stick();
     expect(status()).toBeNull();
-  });
-
-  it('stands above the "new version" bar when both are showing', async () => {
-    await mount();
-    await stick();
-    const wrapper = () => document.body.querySelector<HTMLElement>('[data-photo-health-banner]')!;
-    expect(wrapper().className).not.toContain('9rem');
-    await act(async () => useAppUpdate.setState({ ready: true }));
-    expect(wrapper().className).toContain('9rem');
   });
 
   it('inside a case it stands above the Back / Next bar of phones and tablets, never on it', async () => {

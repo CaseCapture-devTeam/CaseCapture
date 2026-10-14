@@ -97,6 +97,8 @@ export default defineConfig({
   // *.ocr.test.ts run the real text engine (slow, Node): `npm run test:ocr`, see vitest.ocr.config.ts. Not part of `npm test`.
   test: {
     environment: 'jsdom',
+    // The service-worker helper only exists in a built app (vite-plugin-pwa makes it up); tests that need to watch it mock it themselves.
+    alias: { 'virtual:pwa-register': fileURLToPath(new URL('./src/test/pwaRegisterStub.ts', import.meta.url)) },
     setupFiles: ['./src/test/setup.ts'],
     exclude: ['**/node_modules/**', '**/dist/**', '**/dist-e2e/**', '**/*.ocr.test.ts', 'e2e/**'],
     // This machine often runs several test suites at once. A test that is only slow (code loaded on demand, a scan of the whole source tree) must

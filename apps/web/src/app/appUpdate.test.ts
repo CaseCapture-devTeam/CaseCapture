@@ -21,9 +21,7 @@ import {
   CHECK_GUARD_MS,
   CHECK_THROTTLE_MS,
   DOWNLOAD_TIMEOUT_MS,
-  SNOOZE_MS,
   SWITCH_TIMEOUT_MS,
-  canSnooze,
   noteServerBuild,
   pageActions,
   refreshApp,
@@ -94,7 +92,7 @@ beforeEach(() => {
   h.opts = null;
   reload = vi.fn();
   vi.spyOn(pageActions, 'reload').mockImplementation(reload as () => void);
-  useAppUpdate.setState({ ready: false, snoozedUntil: 0, behind: false, serverBuild: null, snoozedBehindFor: null, applying: false, problem: null });
+  useAppUpdate.setState({ ready: false, readySince: 0, behind: false, serverBuild: null, applying: false, problem: null, chunkTrouble: false });
 });
 afterEach(() => {
   stop?.();
@@ -110,7 +108,7 @@ describe('app update: when the message shows', () => {
     await boot();
     expect(h.opts?.immediate).toBe(true);
     expect(typeof h.opts?.onNeedReload).toBe('function');
-    expect(state()).toMatchObject({ ready: false, snoozedUntil: 0, applying: false, problem: null });
+    expect(state()).toMatchObject({ ready: false, applying: false, problem: null });
   });
 
   it('shows it when a version is really waiting', async () => {
@@ -139,7 +137,7 @@ describe('app update: when the message shows', () => {
     expect(state().ready).toBe(true);
     reg.waiting = null;
     h.opts!.onNeedRefresh!();
-    expect(state()).toMatchObject({ ready: false, snoozedUntil: 0 });
+    expect(state()).toMatchObject({ ready: false, readySince: 0 });
   });
 
   it('shows it when an update finishes downloading (updatefound -> installed)', async () => {
@@ -151,51 +149,6 @@ describe('app update: when the message shows', () => {
     reg.waiting = w;
     w.setState('installed');
     expect(state().ready).toBe(true);
-  });
-
-  it('"Later" hides it for 10 minutes: a report of a waiting version inside that time does not bring it back', async () => {
-    await boot();
-    newVersionWaiting();
-    h.opts!.onNeedRefresh!();
-    expect(state().snooze()).toBe(true);
-    expect(state().snoozedUntil).toBe(Date.now() + SNOOZE_MS);
-    h.opts!.onNeedRefresh!();
-    expect(state().snoozedUntil).not.toBe(0);
-    expect(state().ready).toBe(true);
-  });
-
-  it('after "Later" runs out, the message returns by itself (the timer)', async () => {
-    await boot();
-    newVersionWaiting();
-    h.opts!.onNeedRefresh!();
-    state().snooze();
-    await vi.advanceTimersByTimeAsync(SNOOZE_MS - 1);
-    expect(state().snoozedUntil).not.toBe(0);
-    await vi.advanceTimersByTimeAsync(2);
-    expect(state().snoozedUntil).toBe(0);
-  });
-
-  it('after "Later" runs out, a check that finds a waiting version shows it again too (a paused timer)', async () => {
-    await boot();
-    newVersionWaiting();
-    h.opts!.onNeedRefresh!();
-    state().snooze();
-    // A phone that paused its timers: put the end time in the past by hand, then let the next check notice.
-    useAppUpdate.setState({ snoozedUntil: Date.now() - 1 });
-    await vi.advanceTimersByTimeAsync(CHECK_THROTTLE_MS);
-    window.dispatchEvent(new Event('focus'));
-    await settle();
-    expect(state().snoozedUntil).toBe(0);
-  });
-
-  it('when the waiting version goes away, an old "Later" does not hold back the next one', async () => {
-    await boot();
-    reg.waiting = new FakeWorker('installed');
-    h.opts!.onNeedRefresh!();
-    state().snooze();
-    reg.waiting = null;
-    h.opts!.onNeedRefresh!();
-    expect(state()).toMatchObject({ ready: false, snoozedUntil: 0 });
   });
 
   it('a check that finds nothing new does not show the message', async () => {
@@ -469,12 +422,11 @@ describe('app update: when it checks', () => {
 });
 
 describe('app update: looking sooner and more often', () => {
-  it('the numbers: 30 seconds between checks, every 5 minutes, a short burst guard, 10 minutes of Later', () => {
+  it('the numbers: 30 seconds between checks, every 5 minutes, a short burst guard.', () => {
     expect(CHECK_THROTTLE_MS).toBe(30 * 1000);
     expect(CHECK_EVERY_MS).toBe(5 * 60 * 1000);
     expect(CHECK_GUARD_MS).toBe(5 * 1000);
     expect(BEHIND_CHECK_GAP_MS).toBe(20 * 1000);
-    expect(SNOOZE_MS).toBe(10 * 60 * 1000);
   });
 
   it('a check that FAILED does not use up the throttle: the next event (after the short guard) checks again', async () => {
@@ -627,29 +579,5 @@ describe('app update: the server says we are behind (noteServerBuild)', () => {
     vi.stubEnv('VITE_BUILD_ID', 'b1');
     expect(() => noteServerBuild('b2')).not.toThrow();
     expect(state().behind).toBe(true);
-  });
-
-  it('while behind, "Later" works once per build; the next build gets one again', async () => {
-    vi.stubEnv('VITE_BUILD_ID', 'b1');
-    await boot();
-    reg.waiting = new FakeWorker('installed');
-    h.opts!.onNeedRefresh!();
-    noteServerBuild('b2');
-    expect(canSnooze(state())).toBe(true);
-    expect(state().snooze()).toBe(true);
-    await vi.advanceTimersByTimeAsync(SNOOZE_MS + 1);
-    expect(state().snoozedUntil).toBe(0);
-    expect(canSnooze(state())).toBe(false);
-    expect(state().snooze()).toBe(false);
-    expect(state().snoozedUntil).toBe(0);
-    noteServerBuild('b3');
-    expect(canSnooze(state())).toBe(true);
-  });
-
-  it('when not behind, "Later" can be used again and again', async () => {
-    await boot();
-    expect(state().snooze()).toBe(true);
-    await vi.advanceTimersByTimeAsync(SNOOZE_MS + 1);
-    expect(state().snooze()).toBe(true);
   });
 });

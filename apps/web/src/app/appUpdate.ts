@@ -5,115 +5,99 @@ import { isBusy } from './busy';
 import { useEditor } from './stores';
 
 /**
- * "A new version is ready" for the installed app (a PWA keeps a saved copy of itself, so after each deploy the old copy keeps
- * showing until it is told to swap). The new copy downloads quietly; this store only remembers that it is waiting. The page is
- * reloaded by itself ONLY when nothing can be lost: no dialog or menu open, nothing typed or pasted in the last few seconds, no
- * finger or mouse button down, no long job running (export, photo import, reading papers, share upload, backup), no case change
- * still waiting to be saved, app in front, online, no Google Drive backup running — see "Automatic update" below. A short notice
- * comes first (one second on Home, three seconds elsewhere), so the reload is never a surprise. Otherwise the dentist taps Refresh
- * (see UpdateBanner), or "Later". Phones and tablets cannot do a hard refresh, so without this they kept showing an old version.
+ * SILENT UPDATES. A PWA keeps a saved copy of itself, so after each deploy the old copy keeps showing until it is told to swap. Here the swap
+ * is invisible: the new copy downloads quietly in the background (seconds), and once it is waiting it is switched on at a NATURAL PAUSE only,
+ * so the dentist never sees a bar, a countdown or a "please refresh", and never waits:
+ *   - the page goes to the background (another tab, the phone's home screen, the screen locks): the update goes in while nobody is looking;
+ *   - the app comes back after being away more than 2 minutes: it goes in at once on return, before the dentist has started anything;
+ *   - the dentist opens Home or the list of cases (a calm page, nothing to lose);
+ *   - after 24 hours of waiting for such a pause: at the first moment when nothing can be lost (and on the next Home visit).
+ * Always conditional on `isSafeToAutoUpdate`: never while typing, a finger or button is down, a dialog or menu is open, a case is saving (or failed
+ * to save), an export / video / photo import / backup / share upload runs, the Google Drive backup is working, the device is offline, or on a
+ * link page (/j/, /s/, /p/, /dr/: an invite key lives only in the address and a reload could lose it). Nothing is lost: the case editor saves
+ * itself, and the page, the route and the scroll position are put back after the reload (see rememberPlace / takeRememberedPlace).
  *
  * Why this file does the switching itself instead of using the helper that vite-plugin-pwa hands back: that helper only works when
  * the page was opened under the previous version's service worker and the worker is still "waiting". In every other situation
  * (page opened with a hard reload or for the first time, a version another window already switched on, a failed or offline
- * download) it does nothing at all — the dentist taps Refresh and nothing happens. Here Refresh always ends with a reload onto
- * the newest version, or with a clear message saying why it could not.
+ * download) it does nothing at all. Here the switch always ends with a reload onto the newest version, or with a reason why not.
+ * `registerType: 'prompt'` stays: the waiting worker gets { type: 'SKIP_WAITING' } only at the moment chosen here.
  */
 interface AppUpdateState {
   /** A newer version is waiting (downloaded, not yet switched on), or another window already switched it on and this page is old. */
   ready: boolean;
-  /** The dentist tapped "Later": the message stays hidden until this time (ms since 1970), then comes back by itself. 0 = not hidden. */
-  snoozedUntil: number;
+  /** When (ms since 1970) `ready` turned true; 0 while nothing waits. Decides the 24-hour fallback. */
+  readySince: number;
   /** The server says it runs a newer build than this page (see noteServerBuild). */
   behind: boolean;
   /** The newer build the server reported (null when not behind). */
   serverBuild: string | null;
-  /** The build for which "Later" was already used while behind: a build gets one "Later" only. */
-  snoozedBehindFor: string | null;
-  /** Refresh was tapped and the switch is under way (the button shows "Updating…"). */
+  /** The switch is under way. */
   applying: boolean;
-  /** The app is about to take the new version by itself: the banner shows "Updating to the latest version…". */
-  autoUpdating: boolean;
-  /** Why the last Refresh could not finish: no internet, or something unexpected. Cleared by the next try. */
+  /** Why the last switch could not finish: no internet, or something unexpected. Cleared by the next try. Only the "getting the latest version" screen shows it. */
   problem: 'offline' | 'failed' | null;
-  /** "Later": hide the message for SNOOZE_MS. While behind, once per waiting version only (false = refused). */
-  snooze: () => boolean;
+  /** A part of the app that this page asked for was gone from the server (an old page after a deploy): the page is old, whatever the checks say. */
+  chunkTrouble: boolean;
 }
 
-/** Can the dentist still tap "Later"? Not when the server says this page is behind and the one "Later" for that build is used up. */
-export function canSnooze(s: Pick<AppUpdateState, 'behind' | 'serverBuild' | 'snoozedBehindFor'>): boolean {
-  return !s.behind || s.snoozedBehindFor !== s.serverBuild;
-}
-
-let snoozeTimer: ReturnType<typeof setTimeout> | null = null;
-
-export const useAppUpdate = create<AppUpdateState>((set, get) => ({
+export const useAppUpdate = create<AppUpdateState>(() => ({
   ready: false,
-  snoozedUntil: 0,
+  readySince: 0,
   behind: false,
   serverBuild: null,
-  snoozedBehindFor: null,
   applying: false,
-  autoUpdating: false,
   problem: null,
-  snooze: () => {
-    const s = get();
-    if (!canSnooze(s)) return false;
-    set({ snoozedUntil: Date.now() + SNOOZE_MS, snoozedBehindFor: s.behind ? s.serverBuild : s.snoozedBehindFor });
-    // The timer brings the message back; every check and route change below does the same, in case a phone paused the timer.
-    if (snoozeTimer) clearTimeout(snoozeTimer);
-    snoozeTimer = setTimeout(endSnoozeIfDue, SNOOZE_MS);
-    return true;
-  },
+  chunkTrouble: false,
 }));
 
-/** Ends the "Later" when its time is over. Cheap; called by the timer, by every check and by every route change. */
-export function endSnoozeIfDue() {
-  const until = useAppUpdate.getState().snoozedUntil;
-  if (until !== 0 && Date.now() >= until) clearSnooze();
-}
-
-function clearSnooze() {
-  if (snoozeTimer) clearTimeout(snoozeTimer);
-  snoozeTimer = null;
-  if (useAppUpdate.getState().snoozedUntil !== 0) useAppUpdate.setState({ snoozedUntil: 0 });
-}
-
-/** Something reported a newer version: show the message (unless the dentist's "Later" is still running). */
+/** Something reported a newer version: remember it (and since when). The switch happens at the next natural pause. */
 function markReady() {
-  endSnoozeIfDue();
-  useAppUpdate.setState({ ready: true });
+  if (!useAppUpdate.getState().ready) useAppUpdate.setState({ ready: true, readySince: Date.now() });
 }
 
 /** Never ask the server more often than this, however often the dentist switches back to the app or moves between pages. */
 export const CHECK_THROTTLE_MS = 30 * 1000;
-/** A burst of events (focus + visible + online at once) starts one check, not several — even when the last one failed. */
+/** A burst of events (focus + visible + online at once) starts one check, not several, even when the last one failed. */
 export const CHECK_GUARD_MS = 5 * 1000;
 /** While the app stays open, ask this often. */
 export const CHECK_EVERY_MS = 5 * 60 * 1000;
-/** When the server says "you are behind", ask at once — but about the same build never more often than this. */
+/** When the server says "you are behind", ask at once, but about the same build never more often than this. */
 export const BEHIND_CHECK_GAP_MS = 20 * 1000;
-/** "Later" hides the message this long, then it comes back by itself. */
-export const SNOOZE_MS = 10 * 60 * 1000;
 /** After the "switch on" message, how long to wait for the browser to hand the page to the new version before reloading anyway. */
 export const SWITCH_TIMEOUT_MS = 4000;
-/** How long a version that is still downloading may take before Refresh gives up and says so. */
+/** How long a version that is still downloading may take before the switch gives up and says so. */
 export const DOWNLOAD_TIMEOUT_MS = 30 * 1000;
 
-/** The short "Updating to the latest version…" notice stays this long on Home before the page reloads, so the reload is no surprise. */
-export const AUTO_NOTICE_MS = 1000;
-/** On any other page the notice stays longer: the dentist may be reading, or about to tap something. */
-export const AUTO_NOTICE_ELSEWHERE_MS = 3000;
+/** Away from the app (page hidden) for longer than this: coming back is a natural pause. */
+export const AWAY_PAUSE_MS = 2 * 60 * 1000;
+/** After a natural pause begins (Home opened, app resumed), the update may still go in this long if it was not safe the first instant. */
+export const PAUSE_WINDOW_MS = 10 * 1000;
+/** A version that waited this long without a natural pause goes in at the first moment when nothing can be lost. */
+export const FALLBACK_MS = 24 * 60 * 60 * 1000;
 /** Anything typed or pasted this recently means the dentist is in the middle of something: wait. */
 export const TYPING_QUIET_MS = 5000;
 /** A pointer "down" for longer than this is taken as a missed release (a drag that ended outside the window). */
 export const POINTER_STALE_MS = 60 * 1000;
-/** While a new version waits but it is not safe yet, look again this often. */
-export const AUTO_RECHECK_MS = 2000;
+/** While a pause is open but it is not safe yet, look again this often. */
+export const AUTO_RECHECK_MS = 1000;
 /** The page never reloads by itself more than once per this long (a guard against a reload loop). */
 export const AUTO_RELOAD_GAP_MS = 60 * 1000;
 /** sessionStorage key: when the last automatic reload happened, and whether we are still waiting to see that it worked. */
 export const AUTO_RELOAD_KEY = 'cc.autoUpdate';
+/** sessionStorage key: where the dentist was when the page was reloaded for an update (page, scroll). Used once, then removed. */
+export const PLACE_KEY = 'cc.updatePlace';
+/** A remembered place older than this is ignored (it belongs to some other reload). */
+export const PLACE_MAX_AGE_MS = 2 * 60 * 1000;
+
+/** Pages that are never reloaded by an update: a link page keeps its key only in the address (a reload could lose it) and a visitor is not a user. */
+const LINK_PAGE = /^\/(?:j|s|p|dr)(?:\/|$)/;
+/** Home and the list of cases: where the dentist rests between cases. */
+const CALM_PAGE = /^\/(?:cases)?\/?$/;
+
+/** Is this address one of the link pages (/j/, /s/, /p/, /dr/)? */
+export const isLinkPage = (pathname: string): boolean => LINK_PAGE.test(pathname);
+/** Is this address Home or the list of cases? */
+export const isCalmPage = (pathname: string): boolean => CALM_PAGE.test(pathname);
 
 /** Indirection so tests can watch the reload (a real page reload is not available in a test environment). */
 export const pageActions = {
@@ -135,17 +119,16 @@ function reloadOnce() {
   pageActions.reload();
 }
 
-/** Re-reads what the browser knows and makes the message match it: shown only when a newer version is really waiting. */
+/** Re-reads what the browser knows and makes the state match it: `ready` only when a newer version is really waiting. */
 function syncFromRegistration(reg: ServiceWorkerRegistration | undefined) {
   if (!reg) return;
   if (reg.waiting) {
     markReady();
     return;
   }
-  if (stale || useAppUpdate.getState().applying) return;
-  // Nothing is waiting any more (it was replaced, or already applied): no message, and an old "Later" does not hold back the next one.
-  if (useAppUpdate.getState().ready) useAppUpdate.setState({ ready: false });
-  clearSnooze();
+  if (stale || useAppUpdate.getState().applying || useAppUpdate.getState().chunkTrouble) return;
+  // Nothing is waiting any more (it was replaced, or already applied).
+  if (useAppUpdate.getState().ready) useAppUpdate.setState({ ready: false, readySince: 0 });
 }
 
 function markStale() {
@@ -153,13 +136,13 @@ function markStale() {
   markReady();
 }
 
-/** The worker the page is under changed. Ours (Refresh) -> reload onto it. Anyone else's -> this page is old: offer the reload. */
+/** The worker the page is under changed. Ours (the switch) -> reload onto it. Anyone else's -> this page is old: it goes in at the next pause. */
 function onControllerChange() {
   if (useAppUpdate.getState().applying) {
     reloadOnce();
     return;
   }
-  // The page had no worker at all (first ever install claiming it) -> nothing new, nothing to offer.
+  // The page had no worker at all (first ever install claiming it) -> nothing new.
   if (bootWorker) markStale();
 }
 
@@ -169,7 +152,7 @@ function watchInstalling(reg: ServiceWorkerRegistration) {
   worker.addEventListener('statechange', () => {
     if (worker.state === 'installed' || worker.state === 'redundant') syncFromRegistration(reg);
     // A page that was not under any worker (opened with a hard reload) never gets a "waiting" version: the new one switches itself
-    // on at once but does not take the page over. The page is still the old files, so offer the reload.
+    // on at once but does not take the page over. The page is still the old files, so it needs the reload.
     if (worker.state === 'activated' && bootWorker && worker !== bootWorker && navigator.serviceWorker.controller !== worker) markStale();
   });
 }
@@ -239,19 +222,53 @@ async function applyUpdate(): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
-// Automatic update
+// Where the dentist was (page + scroll), put back after the reload
 // ---------------------------------------------------------------------------------------------------------------------------
-// On any page, but only when it is safe (see isSafeToAutoUpdate). Home is the calmest page, so it gets the shortest notice.
+
+interface Place {
+  /** pathname + search + hash of the page the dentist was on. */
+  path: string;
+  /** How far the page was scrolled. */
+  y: number;
+  at: number;
+}
+
+/** Writes down where the dentist is, just before the page reloads for an update. Never throws. */
+export function rememberPlace(): void {
+  try {
+    const place: Place = { path: window.location.pathname + window.location.search + window.location.hash, y: Math.max(0, Math.round(window.scrollY || 0)), at: Date.now() };
+    window.sessionStorage.setItem(PLACE_KEY, JSON.stringify(place));
+  } catch {
+    /* private mode or storage blocked: the page still comes back at the same address, only the scroll is lost */
+  }
+}
+
+/** The place written before the last update reload (once: it is removed), or null when there is none, it is old, or it is damaged. */
+export function takeRememberedPlace(now = Date.now()): { path: string; y: number } | null {
+  try {
+    const raw = window.sessionStorage.getItem(PLACE_KEY);
+    if (!raw) return null;
+    window.sessionStorage.removeItem(PLACE_KEY);
+    const v = JSON.parse(raw) as Partial<Place>;
+    if (typeof v.path !== 'string' || !v.path.startsWith('/') || typeof v.at !== 'number' || now - v.at > PLACE_MAX_AGE_MS) return null;
+    return { path: v.path, y: typeof v.y === 'number' && v.y > 0 ? v.y : 0 };
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Automatic, silent update
+// ---------------------------------------------------------------------------------------------------------------------------
 
 /** The updater has been started (nothing automatic happens before that, e.g. in tests or where there are no service workers). */
 let running = false;
-/** The page the dentist is on (set by the banner from the route); null until the banner has told us. */
+/** The page the dentist is on (set from the route); null until the app has told us. */
 let currentPath: string | null = null;
-/** An automatic update was already tried for the waiting version (cleared when nothing is waiting any more). */
+/** An automatic update was already tried for the waiting version (cleared when nothing is waiting any more, or when the try failed). */
 let autoAttempted = false;
-/** A previous automatic reload did not end the waiting: no more automatic reloads on this page, the banner stays. */
+/** A previous automatic reload did not end the waiting: no more automatic reloads on this page. */
 let autoBlocked = false;
-let noticeTimer: ReturnType<typeof setTimeout> | null = null;
 let recheckTimer: ReturnType<typeof setInterval> | null = null;
 /** Asks the server for a new version; `force` ignores the throttle and the burst guard (used when the server says we are behind). */
 let checkNow: ((minGapMs: number, force?: boolean) => void) | null = null;
@@ -261,6 +278,10 @@ let lastTypedAt = Number.NEGATIVE_INFINITY;
 let pointerDownAt: number | null = null;
 /** The last build the server reported that differs from ours, and when we last checked because of it. */
 let lastBehindCheck: { id: string; at: number } | null = null;
+/** When the page was hidden (null while it is in front). */
+let hiddenAt: number | null = null;
+/** A natural pause is open until this time (ms): Home was opened, or the app came back after a long time away. */
+let pauseUntil = 0;
 
 interface AutoRecord {
   at: number;
@@ -288,15 +309,16 @@ function writeAutoRecord(rec: AutoRecord) {
 }
 
 /**
- * Is it fine to reload right now? No dialog / popover / menu open, nothing typed or pasted in the last 5 seconds and nothing typed
- * in the field being used, no finger or mouse button down (a drag), no long job running (export, photo import, reading papers,
- * share upload, backup file), no change to the open case still waiting to be saved, the app in front, online, and no Google Drive
- * backup or restore running.
+ * Is it fine to reload right now? Not on a link page, no dialog / popover / menu open, nothing typed or pasted in the last 5 seconds and nothing typed
+ * in the field being used, no finger or mouse button down (a drag), no long job running (export, video, photo import, reading papers, share upload,
+ * backup file), no change to the open case still waiting to be saved (or failed to save), no Google Drive backup or restore running, and online.
+ * `allowHidden` is for the moment the page has gone to the background: everything above still holds, only "the app is in front" is not asked.
  */
-export function isSafeToAutoUpdate(): boolean {
+export function isSafeToAutoUpdate(opts: { allowHidden?: boolean } = {}): boolean {
   if (typeof document === 'undefined') return false;
-  if (document.visibilityState !== 'visible') return false;
+  if (!opts.allowHidden && document.visibilityState !== 'visible') return false;
   if (navigator.onLine === false) return false;
+  if (isLinkPage(window.location.pathname)) return false;
   if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]')) return false;
   const now = Date.now();
   if (now - lastTypedAt < TYPING_QUIET_MS) return false;
@@ -322,22 +344,16 @@ export function isSafeToAutoUpdate(): boolean {
 }
 
 function clearAutoTimers() {
-  if (noticeTimer) clearTimeout(noticeTimer);
-  noticeTimer = null;
   if (recheckTimer) clearInterval(recheckTimer);
   recheckTimer = null;
 }
 
-/** Is an automatic update still something we want to do (a page known, a version waiting, nothing tried yet, no "Later" running)? */
+/** Is an automatic update still something we want to do (a version waiting, nothing tried yet, no switch under way)? */
 function autoWanted(): boolean {
-  if (!running || currentPath === null || autoAttempted || autoBlocked) return false;
+  if (!running || autoAttempted || autoBlocked) return false;
   const s = useAppUpdate.getState();
-  // "Later" is the dentist's own word: nothing is switched on behind their back until it is over.
-  return s.ready && !s.applying && s.snoozedUntil === 0;
+  return s.ready && !s.applying;
 }
-
-/** How long the notice stays before the reload: short on Home, longer everywhere else. */
-const noticeMs = () => (currentPath === '/' ? AUTO_NOTICE_MS : AUTO_NOTICE_ELSEWHERE_MS);
 
 /** Has it been long enough since the last automatic reload (this tab session) to do another? */
 function reloadGapOpen(): boolean {
@@ -345,65 +361,72 @@ function reloadGapOpen(): boolean {
   return !last || Date.now() - last.at >= AUTO_RELOAD_GAP_MS;
 }
 
-/** The notice has been shown for its time: make sure it is still fine, then switch the new version on (same path as Refresh). */
+/** Has the waiting version waited so long that it no longer needs a natural pause? */
+function fallbackDue(): boolean {
+  const since = useAppUpdate.getState().readySince;
+  return since !== 0 && Date.now() - since >= FALLBACK_MS;
+}
+
+/** Is a natural pause open right now? (hidden, or just opened Home / the list, or just came back after a long time away) */
+function pauseOpen(): boolean {
+  if (document.visibilityState === 'hidden') return true;
+  return Date.now() < pauseUntil;
+}
+
+/** Switch the waiting version on now (same path as the old Refresh), remembering where the dentist is. */
 function fireAuto() {
-  noticeTimer = null;
-  if (!autoWanted() || !reloadGapOpen() || !isSafeToAutoUpdate()) {
-    // Something came up (dialog opened, typing started, left the page…): cancel quietly; the re-check picks it up again when it is safe.
-    useAppUpdate.setState({ autoUpdating: false });
-    evaluateAuto();
-    return;
-  }
   autoAttempted = true;
   writeAutoRecord({ at: Date.now(), pending: true });
+  rememberPlace();
   void refreshApp().then(() => {
-    // Could not switch (offline, failed download…): the normal banner shows the reason, and nothing else is tried by itself.
-    if (useAppUpdate.getState().problem) useAppUpdate.setState({ autoUpdating: false });
+    // Could not switch (offline, failed download…): nothing is shown; a later pause tries again (the one-minute guard still applies).
+    if (useAppUpdate.getState().problem) {
+      autoAttempted = false;
+      evaluateAuto();
+    }
   });
 }
 
-/** Decides whether to start the automatic update now, wait for a safe moment, or do nothing. Cheap; call it on any change. */
+/**
+ * Decides whether to switch the new version on now. Cheap; call it on any change. A switch needs: a version waiting, a natural pause (or the
+ * 24-hour fallback), the one-minute guard open and `isSafeToAutoUpdate`. While a pause is open but it is not safe yet, a light timer looks again.
+ */
 function evaluateAuto() {
   if (!autoWanted()) {
-    // Nothing waiting (or "Later", or no page known): stop a notice that has not turned into a reload yet, and stop the re-checks.
-    if (noticeTimer) {
-      clearTimeout(noticeTimer);
-      noticeTimer = null;
-    }
-    const s = useAppUpdate.getState();
-    if (s.autoUpdating && !s.applying) useAppUpdate.setState({ autoUpdating: false });
     if (recheckTimer) {
       clearInterval(recheckTimer);
       recheckTimer = null;
     }
     return;
   }
-  if (noticeTimer) return; // the notice is already counting down
-  // Waiting for a safe moment: a light timer re-checks (a dialog closing, a field emptied, typing stopped, a job over…).
+  const hidden = document.visibilityState === 'hidden';
+  const open = pauseOpen() || fallbackDue();
+  if (!open) {
+    if (recheckTimer) {
+      clearInterval(recheckTimer);
+      recheckTimer = null;
+    }
+    return;
+  }
   if (!recheckTimer) recheckTimer = setInterval(evaluateAuto, AUTO_RECHECK_MS);
-  // A reload by itself was made less than a minute ago: the banner is the only way until the minute is over.
-  if (!reloadGapOpen() || !isSafeToAutoUpdate()) return;
-  // The timer is set first: the state change below calls evaluateAuto again, which must see the countdown running.
-  noticeTimer = setTimeout(fireAuto, noticeMs());
-  useAppUpdate.setState({ autoUpdating: true });
+  if (!reloadGapOpen() || !isSafeToAutoUpdate({ allowHidden: hidden })) return;
+  if (recheckTimer) {
+    clearInterval(recheckTimer);
+    recheckTimer = null;
+  }
+  fireAuto();
 }
 
 /**
- * The dentist moved to another page (`path` = its address), or the banner went away (null). Every arrival asks the server for a new
- * version (at most once per CHECK_THROTTLE_MS), brings back a message whose "Later" is over, and starts the notice again (a page
- * change always gets its own full notice). Called by the banner from the route; inert until the updater started.
+ * The dentist moved to another page (`path` = its address), or the app root went away (null). Every arrival asks the server for a new version (at most
+ * once per CHECK_THROTTLE_MS). Arriving at Home or the list of cases is a natural pause; so is any arrival once the 24-hour fallback is due.
  */
 export function setCurrentPath(path: string | null) {
   if (currentPath === path) return;
   currentPath = path;
   if (path !== null) {
     checkNow?.(CHECK_THROTTLE_MS);
-    endSnoozeIfDue();
-  }
-  // A notice counted down on the old page must not carry its (possibly shorter) time over to the new one.
-  if (noticeTimer) {
-    clearTimeout(noticeTimer);
-    noticeTimer = null;
+    if (isCalmPage(path) || fallbackDue()) pauseUntil = Date.now() + PAUSE_WINDOW_MS;
   }
   evaluateAuto();
 }
@@ -415,8 +438,8 @@ function ownBuildId(): string | null {
 }
 
 /**
- * The server tells which build it runs now (the account poll passes it in). A different one means this page is behind: remember it
- * (`behind`) and look for the new version at once — ignoring the throttle, but about the same build at most every 20 seconds.
+ * The server tells which build it runs now (the account poll and the live line's hello pass it in). A different one means this page is behind:
+ * remember it (`behind`) and look for the new version at once, ignoring the throttle, but about the same build at most every 20 seconds.
  * The same build clears it. In development (no build id) and for an empty or 'dev' answer nothing happens.
  */
 export function noteServerBuild(id: string | null | undefined): void {
@@ -438,8 +461,34 @@ export function noteServerBuild(id: string | null | undefined): void {
 }
 
 /**
- * Switch on the waiting version and reload onto it (the Refresh button). Safe to call twice (a double tap): the second call joins
- * the first. Resolves when the switch has started; the page reload itself ends the page.
+ * A part of the app that this (old) page asked for is gone from the server (see chunkRecovery.ts): the page is old whatever the checks say.
+ * Looks for the new version at once, ignoring the throttle.
+ */
+export function noteChunkTrouble(): void {
+  useAppUpdate.setState({ chunkTrouble: true });
+  markReady();
+  checkNow?.(0, true);
+}
+
+/**
+ * Switch the new version on now IF nothing can be lost (the same safety rules as a natural pause, but no pause is needed): used by the
+ * "getting the latest version" screen, where the page the dentist asked for could not be loaded. False = not now (look again soon).
+ */
+export function applyNowIfSafe(): boolean {
+  if (useAppUpdate.getState().applying) return true;
+  if (!running || !reloadGapOpen() || !isSafeToAutoUpdate()) return false;
+  autoAttempted = true;
+  writeAutoRecord({ at: Date.now(), pending: true });
+  rememberPlace();
+  void refreshApp().then(() => {
+    if (useAppUpdate.getState().problem) autoAttempted = false;
+  });
+  return true;
+}
+
+/**
+ * Switch on the waiting version and reload onto it. Safe to call twice: the second call joins the first. Resolves when the switch has started;
+ * the page reload itself ends the page.
  */
 export function refreshApp(): Promise<void> {
   if (!applyRun) {
@@ -453,7 +502,7 @@ export function refreshApp(): Promise<void> {
 /**
  * Registers the app's saved copy and keeps looking for a newer one: on start, when the app comes back to the front (tab shown,
  * window focused, network back, or restored from the phone's page cache), when the dentist moves to another page, and every
- * 5 minutes while it stays open — never more than once per 30 seconds; and at once when the server says the app is behind
+ * 5 minutes while it stays open, never more than once per 30 seconds; and at once when the server says the app is behind
  * (noteServerBuild). A check that failed does not count against that limit (only a short 5-second guard stops a burst).
  * Does nothing where there are no service workers (tests, plain dev). Returns a function that stops it all.
  */
@@ -479,20 +528,33 @@ export function startAppUpdate(): () => void {
     try {
       await registration.update();
       lastCheck = Date.now();
-      // A version that was found earlier and is still waiting counts again (so a "Later" that ran out brings the message back).
-      endSnoozeIfDue();
       syncFromRegistration(registration);
+      evaluateAuto();
     } catch {
       /* offline or the server is busy: the next check tries again */
     }
   };
+  /** The app came back to the front: a long time away is a natural pause (the update goes in before anything is started). */
+  const comeBack = () => {
+    const away = hiddenAt === null ? 0 : Date.now() - hiddenAt;
+    hiddenAt = null;
+    if (away > AWAY_PAUSE_MS) pauseUntil = Date.now() + PAUSE_WINDOW_MS;
+  };
   const onVisible = () => {
-    if (document.visibilityState === 'visible') void check();
+    if (document.visibilityState === 'visible') {
+      comeBack();
+      void check();
+    } else if (hiddenAt === null) {
+      hiddenAt = Date.now();
+    }
     evaluateAuto();
   };
   // An installed app resumed from the phone's page cache fires pageshow (persisted) and sometimes no visibilitychange at all.
   const onPageShow = (e: Event) => {
-    if ((e as PageTransitionEvent).persisted) void check();
+    if ((e as PageTransitionEvent).persisted) {
+      comeBack();
+      void check();
+    }
     evaluateAuto();
   };
   const onFocus = () => void check();
@@ -522,15 +584,21 @@ export function startAppUpdate(): () => void {
   window.addEventListener('focus', onFocus);
   window.addEventListener('online', onOnline);
   container.addEventListener?.('controllerchange', onControllerChange);
-  const timer = window.setInterval(() => void check(), CHECK_EVERY_MS);
+  const timer = window.setInterval(() => {
+    void check();
+    // The 24-hour fallback has no event of its own: this tick is what notices it.
+    evaluateAuto();
+  }, CHECK_EVERY_MS);
 
-  // Automatic update: look again whenever something that decides it changes (a version became ready, "Later" ended, Drive went idle).
+  // Automatic update: look again whenever something that decides it changes (a version became ready, Drive went idle).
   running = true;
   autoAttempted = false;
   autoBlocked = false;
   lastBehindCheck = null;
   lastTypedAt = Number.NEGATIVE_INFINITY;
   pointerDownAt = null;
+  hiddenAt = document.visibilityState === 'hidden' ? Date.now() : null;
+  pauseUntil = 0;
   checkNow = (gap, force) => void check(gap, force);
   const unsubUpdate = useAppUpdate.subscribe((s, prev) => {
     if (prev.ready && !s.ready) autoAttempted = false;
@@ -548,7 +616,7 @@ export function startAppUpdate(): () => void {
     registerSW({
       immediate: true,
       // Waiting versions are found by sync/check below; the helper's own reload-on-takeover is turned off (it would reload every
-      // window at once, losing what is being typed in the others) — onControllerChange decides instead.
+      // window at once, losing what is being typed in the others): onControllerChange decides instead.
       onNeedRefresh: () => syncFromRegistration(registration),
       onNeedReload: () => undefined,
       onRegisteredSW(_url: string, reg: ServiceWorkerRegistration | undefined) {
@@ -558,7 +626,7 @@ export function startAppUpdate(): () => void {
         reg.addEventListener?.('updatefound', onUpdateFound);
         syncFromRegistration(reg);
         // After an automatic reload: if the page that came back is already on the new version nothing is waiting any more (all
-        // good); if a version is STILL waiting right after the load, the reload did not work — never reload by itself again.
+        // good); if a version is STILL waiting right after the load, the reload did not work: never reload by itself again.
         const last = readAutoRecord();
         if (last?.pending) {
           if (useAppUpdate.getState().ready) autoBlocked = true;
@@ -596,8 +664,9 @@ export function startAppUpdate(): () => void {
     lastBehindCheck = null;
     lastTypedAt = Number.NEGATIVE_INFINITY;
     pointerDownAt = null;
-    clearSnooze();
-    useAppUpdate.setState({ autoUpdating: false, behind: false, serverBuild: null, snoozedBehindFor: null });
+    hiddenAt = null;
+    pauseUntil = 0;
+    useAppUpdate.setState({ behind: false, serverBuild: null, chunkTrouble: false });
     registration = undefined;
     bootWorker = null;
     applyRun = null;
