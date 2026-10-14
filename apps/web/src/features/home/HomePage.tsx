@@ -38,6 +38,7 @@ import { setLang } from '@/i18n';
 import { useTheme } from '@/app/stores';
 import { BUILT_IN_ORDER, BUILT_IN_SPECIALTIES } from '@/features/specialties/catalog';
 import { HeroSample } from './HeroSample';
+import { AnimatedLock, HeroFilm, Rv, useLandingProto } from '@/prototypes/landing/LandingProto'; // ROUND 26 PROTOTYPE
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------
 // Small helpers
@@ -134,6 +135,7 @@ export default function HomePage() {
   const ar = i18n.language === 'ar';
   const { mode, setMode } = useTheme();
   const reduce = useReducedMotion();
+  const lp = useLandingProto();
   usePageHead(t('home.docTitle'), t('home.metaDescription'));
 
   // A list of texts (the keys of `home.*` that hold arrays).
@@ -189,11 +191,18 @@ export default function HomePage() {
       <main id="home-main">
         {/* (b) Hero */}
         <section aria-labelledby="home-title" className="py-10 sm:py-16 lg:py-20">
-          <div className={cx(WRAP, 'grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-14')}>
-            <div className={rise}>
-              <h1 id="home-title" className="text-[36px] font-bold leading-[1.08] tracking-[-0.03em] text-ink rtl:leading-[1.3] rtl:tracking-normal sm:text-[48px] lg:text-[56px]">
+          <div className={cx(WRAP, 'grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-14', lp.film && 'max-lg:gap-6')}>
+            <div className={cx(rise, lp.film && 'max-lg:contents')}>
+              <h1
+                id="home-title"
+                className={cx(
+                  'text-[36px] font-bold leading-[1.08] tracking-[-0.03em] text-ink rtl:leading-[1.3] rtl:tracking-normal sm:text-[48px] lg:text-[56px]',
+                  lp.film && 'max-lg:order-1',
+                )}
+              >
                 {t('home.hero.title')}
               </h1>
+              <div className={cx(lp.film && 'max-lg:order-3')}>
               <p className="mt-5 max-w-[34rem] text-[17px] leading-relaxed text-ink-2 sm:text-[18px]">{t('home.hero.body')}</p>
               <div className="mt-7 flex flex-col gap-3 sm:flex-row">
                 <Link to="/register?src=home" className={linkCls('primary', 'lg')}>
@@ -216,27 +225,30 @@ export default function HomePage() {
                   </li>
                 ))}
               </ul>
+              </div>
             </div>
-            <HeroSample className={rise} />
+            {lp.film ? <HeroFilm className={cx(rise, 'max-lg:order-2')} /> : <HeroSample className={rise} />}
           </div>
         </section>
 
         {/* (c) How it works */}
         <Section id="home-how" tone="raised">
-          <h2 id="home-how-title" className={H2}>
-            {t('home.how.title')}
-          </h2>
-          <p className="mt-2 text-[16px] text-ink-2">{t('home.how.intro')}</p>
+          <Rv on={lp.scroll} kind="fade">
+            <h2 id="home-how-title" className={H2}>
+              {t('home.how.title')}
+            </h2>
+            <p className="mt-2 text-[16px] text-ink-2">{t('home.how.intro')}</p>
+          </Rv>
           <ol className="mt-8 grid gap-4 md:grid-cols-3">
             {howSteps.map((s, i) => (
-              <li key={s.title} className="flex flex-col rounded-[var(--radius)] border border-line bg-bg p-5 sm:p-6">
+              <Rv as="li" on={lp.scroll} kind="step" i={i} key={s.title} className="relative flex flex-col rounded-[var(--radius)] border border-line bg-bg p-5 sm:p-6">
                 <div className="flex items-center justify-between gap-3">
                   <IconTile icon={howIcons[i] ?? Camera} />
                   <span className="text-[13px] font-semibold text-ink-3">{t('home.how.stepN', { n: i + 1 })}</span>
                 </div>
                 <h3 className="mt-4 text-[20px] font-bold leading-snug tracking-[-0.01em] text-ink rtl:tracking-normal">{s.title}</h3>
                 <p className="mt-2 text-[15px] leading-relaxed text-ink-2">{s.body}</p>
-              </li>
+              </Rv>
             ))}
           </ol>
           <Link to="/how-it-works" className="mt-6 inline-flex min-h-11 items-center gap-1.5 rounded-lg text-[15px] font-semibold text-accent-text hover:underline">
@@ -247,35 +259,39 @@ export default function HomePage() {
 
         {/* (d) What you get */}
         <Section id="home-outputs">
-          <h2 id="home-outputs-title" className={H2}>
-            {t('home.outputs.title')}
-          </h2>
-          <p className="mt-2 max-w-[40rem] text-[16px] text-ink-2">{t('home.outputs.intro')}</p>
+          <Rv on={lp.scroll} kind="fade">
+            <h2 id="home-outputs-title" className={H2}>
+              {t('home.outputs.title')}
+            </h2>
+            <p className="mt-2 max-w-[40rem] text-[16px] text-ink-2">{t('home.outputs.intro')}</p>
+          </Rv>
           <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {outputs.map((o, i) => (
-              <li key={o.title} className="rounded-[var(--radius)] border border-line bg-surface p-5 sm:p-6">
+              <Rv as="li" on={lp.scroll} kind="fan" i={i} key={o.title} className="rounded-[var(--radius)] border border-line bg-surface p-5 sm:p-6">
                 <IconTile icon={outputIcons[i] ?? FileText} />
                 <h3 className="mt-4 text-[18px] font-bold leading-snug text-ink">{o.title}</h3>
                 <p className="mt-1.5 text-[14.5px] leading-relaxed text-ink-2">{o.body}</p>
-              </li>
+              </Rv>
             ))}
           </ul>
         </Section>
 
         {/* (e) Specialties */}
         <Section id="home-specialties" tone="raised">
-          <h2 id="home-specialties-title" className={H2}>
-            {t('home.specialties.title')}
-          </h2>
-          <p className="mt-2 max-w-[44rem] text-[16px] text-ink-2">{t('home.specialties.intro', { count: HOME_SPECIALTIES.length })}</p>
+          <Rv on={lp.scroll} kind="fade">
+            <h2 id="home-specialties-title" className={H2}>
+              {t('home.specialties.title')}
+            </h2>
+            <p className="mt-2 max-w-[44rem] text-[16px] text-ink-2">{t('home.specialties.intro', { count: HOME_SPECIALTIES.length })}</p>
+          </Rv>
           <ul aria-label={t('home.specialties.listLabel')} className="mt-8 flex flex-wrap gap-2.5">
-            {HOME_SPECIALTIES.map((id) => {
+            {HOME_SPECIALTIES.map((id, ci) => {
               const sp = BUILT_IN_SPECIALTIES[id]!;
               return (
-                <li key={id} className="flex min-h-11 items-center gap-2.5 rounded-full border border-line bg-bg py-1.5 pe-4 ps-2" data-specialty={id}>
+                <Rv as="li" on={lp.scroll} kind="chip" i={ci} key={id} className="flex min-h-11 items-center gap-2.5 rounded-full border border-line bg-bg py-1.5 pe-4 ps-2" data-specialty={id}>
                   <SpecialtyIcon id={id} size="sm" className="!rounded-full" />
                   <span className="text-[14.5px] font-semibold text-ink">{ar ? sp.nameAr : sp.name}</span>
-                </li>
+                </Rv>
               );
             })}
           </ul>
@@ -285,9 +301,13 @@ export default function HomePage() {
         {/* (f) Privacy */}
         <section aria-labelledby="home-privacy-title" className="bg-rail py-14 text-white sm:py-20">
           <div className={WRAP}>
-            <span className="grid size-12 place-items-center rounded-2xl bg-white/10 text-white">
-              <ShieldCheck className="size-6" aria-hidden />
-            </span>
+            {lp.scroll ? (
+              <AnimatedLock on />
+            ) : (
+              <span className="grid size-12 place-items-center rounded-2xl bg-white/10 text-white">
+                <ShieldCheck className="size-6" aria-hidden />
+              </span>
+            )}
             <h2 id="home-privacy-title" className="mt-5 text-[26px] font-bold leading-[1.15] tracking-[-0.02em] text-white rtl:leading-[1.3] rtl:tracking-normal sm:text-[34px]">
               {t('home.privacy.title')}
             </h2>
@@ -296,7 +316,7 @@ export default function HomePage() {
               {privacy.map((p, i) => {
                 const Icon = privacyIcons[i] ?? Lock;
                 return (
-                  <li key={p.title} className="flex gap-4 rounded-[var(--radius)] border border-white/15 p-5">
+                  <Rv as="li" on={lp.scroll} kind="point" i={i} key={p.title} className="flex gap-4 rounded-[var(--radius)] border border-white/15 p-5">
                     <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white/10 text-white">
                       <Icon className="size-5" aria-hidden />
                     </span>
@@ -304,7 +324,7 @@ export default function HomePage() {
                       <h3 className="text-[17px] font-bold leading-snug text-white">{p.title}</h3>
                       <p className="mt-1.5 text-[14.5px] leading-relaxed text-rail-text">{p.body}</p>
                     </div>
-                  </li>
+                  </Rv>
                 );
               })}
             </ul>
@@ -330,13 +350,13 @@ export default function HomePage() {
             </div>
             <ul className="flex flex-col gap-3">
               {teamPoints.map((p, i) => (
-                <li key={p.title} className="flex items-start gap-4 rounded-[var(--radius)] border border-line bg-surface p-4 sm:p-5">
+                <Rv as="li" on={lp.scroll} kind="point" i={i} key={p.title} className="flex items-start gap-4 rounded-[var(--radius)] border border-line bg-surface p-4 sm:p-5">
                   <IconTile icon={teamIcons[i] ?? Users} className="!size-10" />
                   <div className="min-w-0">
                     <h3 className="text-[16.5px] font-bold leading-snug text-ink">{p.title}</h3>
                     <p className="mt-1 text-[14.5px] leading-relaxed text-ink-2">{p.body}</p>
                   </div>
-                </li>
+                </Rv>
               ))}
             </ul>
           </div>

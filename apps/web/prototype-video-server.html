@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080" />
+    <title>Round 26 prototype: case video, the server way</title>
+    <style>
+      @font-face {
+        font-family: 'Fraunces';
+        src: url('/fonts/fraunces.woff2') format('woff2');
+        font-weight: 100 900;
+        font-display: block;
+      }
+      html,
+      body {
+        margin: 0;
+        background: #000;
+        overflow: hidden;
+      }
+      #stage {
+        position: relative;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage"></div>
+    <script type="module" src="/src/prototypes/video/serverMain.ts"></script>
+  </body>
+</html>

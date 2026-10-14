@@ -21,6 +21,7 @@ import { Tiles } from '../finance/Tiles';
 import { Section } from '../ui/Section';
 import { Callout, ErrorState, LoadingBlock, NoAccess } from '../ui/States';
 import { useLoader } from '../ui/hooks';
+import { AlertsPanel, ApprovalsPanel, DecisionsPanel, EconomicsPanel, ForecastPanel, useFinanceProto } from '@/prototypes/finance/FinanceProto'; // ROUND 26 PROTOTYPE
 import { useUrlState } from '../ui/useUrlState';
 
 const CSV_NAME = 'casecapture-finance.csv';
@@ -45,6 +46,7 @@ function FinanceBody() {
   const [currency, setCurrency] = useState<FinanceCurrency>(loadCurrency);
   const [dialog, setDialog] = useState<{ editing: FinanceExpenseDto | null; preset: Partial<ExpenseForm> | null } | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const fp = useFinanceProto();
 
   const summary = useLoader(() => adminApi.finance.summary(months, currency), [months, currency]);
   const expenses = useLoader(async () => (await adminApi.finance.expenses()).expenses, []);
@@ -117,7 +119,12 @@ function FinanceBody() {
         {currency === 'USD' && missing && <NoRateCallout month={missing.month} onSaved={reloadAll} />}
         {currency === 'EGP' && skipped > 0 && <Callout tone="warn">{t('console.finance.skipped', { amount: formatMoney(skipped, 'USD', lang) })}</Callout>}
 
+        {fp && <AlertsPanel />}
+
         <Tiles summary={data} currency={currency} lang={lang} />
+
+        {fp && <DecisionsPanel />}
+        {fp && <ApprovalsPanel />}
 
         <Section title={chartTitle} description={t('console.finance.chart.subtitle', { currency })}>
           {nothing ? (
@@ -147,6 +154,8 @@ function FinanceBody() {
         />
 
         {latest && <Figures month={latest} currency={currency} lang={lang} />}
+        {fp && <EconomicsPanel />}
+        {fp && <ForecastPanel />}
         {latest && <PriceHelper key={`${latest.month}-${currency}-${latest.incomeTotal}-${latest.expensesTotal}-${latest.payingDentists}`} month={latest} currency={currency} lang={lang} />}
 
         <Statement summary={data} currency={currency} lang={lang} />
