@@ -8,8 +8,8 @@ import { retryClock, type Clock, type RetryClock } from '../lib/clock.js';
 import { getAppSettings } from './settings.js';
 import { getEntitlementDetail } from './entitlement.js';
 import { entitlementStillHolds } from './entitlementGuard.js';
-import { getCreditsSettings, getEngagementSettings, getPatientPageFree, getTeamCaseFree } from './consoleSettings.js';
-import { canStartQueuedRenewal, chargeCaseStmts, chargePageStmts, chargeTeamStmts, queuedStartDeferSql, type ChargeContext } from './quota.js';
+import { getCreditsSettings, getEngagementSettings, getPatientPageFree, getTeamCaseFree, getVideoFree } from './consoleSettings.js';
+import { canStartQueuedRenewal, chargeCaseStmts, chargePageStmts, chargeTeamStmts, chargeVideoStmts, queuedStartDeferSql, type ChargeContext } from './quota.js';
 import { startQueuedNow, startRenewalAfterLastCase } from './queuedStart.js';
 import { noticePushStmt } from './pushNotify.js';
 import { emitPush } from './pushOutbox.js';
@@ -29,6 +29,8 @@ export type OnlineChargeResult =
       freePagesLeft?: number;
       /** Team case charges only: the dentist's free first team cases still left after this one. */
       freeTeamCasesLeft?: number;
+      /** Case video charges only: the dentist's free first videos still left after this one. */
+      freeVideosLeft?: number;
       /**
        * The moment the licence card in the answer must be issued for: the request's clock, or - when this request started a renewal - the start of that
        * renewal (a hair later), so the card shows the allowance the dentist now has.
@@ -82,6 +84,9 @@ const toOk = (row: LedgerRow, alreadyCharged: boolean, asOf: number): OnlineChar
  * updates, stopping and sharing the same case again answer "already charged" and take nothing), its source is the dentist's free first team cases (owner setting) and then
  * trial, plan, extra pack, wallet, and it earns no level, goal or invite reward. See `chargeTeamStmts`.
  *
+ * A CASE VIDEO charge (`kind: 'video'`, the film made on the device from a case) is the same flow once more: always cycle 1 and reason 'first' (once per case: making the video of the same case again, on any device, answers "already charged" and takes nothing),
+ * its source is the dentist's free first videos (owner setting `video_free`, default 1) and then trial, plan, extra pack, wallet, and it earns no level, goal or invite reward. See `chargeVideoStmts`.
+ *
  * A PAID renewal waiting in the queue starts the moment the plan's own cases run out (see `startQueuedNow`), in the request that runs them out:
  *   - the charge that takes the plan's LAST case leaves the plan used up with a renewal waiting: the renewal is started right after it, before the
  *     licence card of the answer is issued, so the card already shows the fresh allowance and the app never meets a "0 left" with a renewal paid and waiting;
@@ -107,19 +112,22 @@ async function chargeOnlineOnce(db: Db, userId: string, input: ChargeRequest, ti
   const windowMs = credits.freeWindowDays * DAY_MS;
   const isPage = input.kind === 'patient_page';
   const isTeam = input.kind === 'team_case';
-  const once = isPage || isTeam; // charged once per case, no cycles, no free window
-  const kind = isPage ? 'patient_page' : isTeam ? 'team_case' : 'export';
-  // Only a patient page or a team case charge needs the owner's number of free first ones (its own row: no other charge pays a call for it).
+  const isVideo = input.kind === 'video';
+  const once = isPage || isTeam || isVideo; // charged once per case, no cycles, no free window
+  const kind = isPage ? 'patient_page' : isTeam ? 'team_case' : isVideo ? 'video' : 'export';
+  // Only a patient page, a team case or a case video charge needs the owner's number of free first ones (its own row: no other charge pays a call for it).
   const free: ChargeContext['free'] | undefined = isPage
     ? { source: 'free_page', limit: await getPatientPageFree(db) }
     : isTeam
       ? { source: 'free_team', limit: await getTeamCaseFree(db) }
-      : undefined;
+      : isVideo
+        ? { source: 'free_video', limit: await getVideoFree(db) }
+        : undefined;
   const withFree = async (r: OnlineChargeResult): Promise<OnlineChargeResult> => {
     if (!free || !r.ok) return r;
     const [used] = await db.all<{ n: number }>(sql`select count(*) as n from quota_ledger where user_id = ${userId} and source = ${sql.raw(`'${free.source}'`)}`);
     const left = Math.max(0, free.limit - Number(used?.n ?? 0));
-    return isPage ? { ...r, freePagesLeft: left } : { ...r, freeTeamCasesLeft: left };
+    return isPage ? { ...r, freePagesLeft: left } : isVideo ? { ...r, freeVideosLeft: left } : { ...r, freeTeamCasesLeft: left };
   };
 
   const [latest] = await db
@@ -161,7 +169,9 @@ async function chargeOnlineOnce(db: Db, userId: string, input: ChargeRequest, ti
         ? chargePageStmts(db, userId, { caseUuid: input.caseRef, eventId, legacy: input.legacy === true }, { ent, credits, now, requireAllowance: true, startQueuedRenewal: startQueued, free })
         : isTeam
           ? chargeTeamStmts(db, userId, { caseUuid: input.caseRef, eventId }, { ent, credits, now, requireAllowance: true, startQueuedRenewal: startQueued, free })
-          : [
+          : isVideo
+            ? chargeVideoStmts(db, userId, { caseUuid: input.caseRef, eventId }, { ent, credits, now, requireAllowance: true, startQueuedRenewal: startQueued, free })
+            : [
               ...chargeCaseStmts(db, userId, { caseUuid: input.caseRef, eventId, cycle, reason, at: now }, { ent, credits, now, requireAllowance: true, levels, startQueuedRenewal: startQueued }),
               ...(await referralRewardOnChargeStmts(db, userId, eventId, now, engagement)),
               // The weekly-goal and streak gifts this charge earned (nothing at all while the owner keeps them at 0).

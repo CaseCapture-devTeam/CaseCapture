@@ -67,6 +67,8 @@ export async function issueLicence(config: Config, db: Db, user: LicenceUser, no
     patientPages: snapshot.patientPages,
     // The free first team cases, cases shared with colleagues (older apps ignore it).
     teamCases: snapshot.teamCases,
+    // The free first case videos (older apps ignore it).
+    videos: snapshot.videos,
     contentVersion: await currentContentVersion(db),
     offlineUntil,
     serverTime: now,

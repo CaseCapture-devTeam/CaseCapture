@@ -53,6 +53,7 @@ const licenceQuery = (userId: string) =>
     || ',' || (select count(*) from quota_ledger where user_id = ${userId})
     || ',' || (select count(*) from quota_ledger where user_id = ${userId} and source = 'free_page')
     || ',' || (select count(*) from quota_ledger where user_id = ${userId} and source = 'free_team')
+    || ',' || (select count(*) from quota_ledger where user_id = ${userId} and source = 'free_video')
     || ',' || (select count(*) || ':' || coalesce(sum(amount), 0) from wallet_ledger where user_id = ${userId})
     || ',' || (select count(*) || ':' || coalesce(sum(cases), 0) from bonus_credits where user_id = ${userId})
     || ',' || (select count(*) from users where signup_share_owner = ${userId} and email_verified_at is not null and status = 'active' and role = 'user') as fp`;

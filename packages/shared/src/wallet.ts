@@ -40,7 +40,7 @@ export interface WalletLedgerEntryDto {
   amount: number;
   /** The case that was charged (its random id), for charges. */
   caseRef: string | null;
-  /** Charge cycle of that case (1 = first paid export; 0 = the case's patient page, see PATIENT_PAGE_WALLET_CYCLE; -1 = the case shared with colleagues, see TEAM_CASE_WALLET_CYCLE). */
+  /** Charge cycle of that case (1 = first paid export; 0 = the case's patient page, see PATIENT_PAGE_WALLET_CYCLE; -1 = the case shared with colleagues, see TEAM_CASE_WALLET_CYCLE; -2 = the case's video, see CASE_VIDEO_WALLET_CYCLE). */
   cycle: number | null;
   /** The top-up request this credit came from. */
   paymentRequestId: string | null;
@@ -98,13 +98,13 @@ export interface WalletResponse {
 
 /**
  * One patient page or shared team case that cost no credits: what it was, when, and what paid for it ('free_page' = a free first page, 'free_team' = a free
- * first shared case).
+ * first shared case, 'free_video' = a free first case video).
  */
 export interface WalletPageEntryDto {
   id: string;
   /** Which charge this is. Missing (an older server) = 'patient_page'. */
-  kind?: 'patient_page' | 'team_case';
-  source: 'free_page' | 'free_team' | 'trial' | 'plan' | 'bonus';
+  kind?: 'patient_page' | 'team_case' | 'video';
+  source: 'free_page' | 'free_team' | 'free_video' | 'trial' | 'plan' | 'bonus';
   /** ms since 1970, UTC. */
   at: number;
 }

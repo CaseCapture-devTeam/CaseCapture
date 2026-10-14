@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { isEmail, normalizePhone } from './phone.js';
 import { TEAM_CASE_FREE_DEFAULT, TEAM_CASE_FREE_MAX, TEAM_CASE_FREE_MIN } from './teamCase.js';
+import { CASE_VIDEO_FREE_DEFAULT, CASE_VIDEO_FREE_MAX, CASE_VIDEO_FREE_MIN } from './caseVideo.js';
 import { PATIENT_PAGES_MAX_DEFAULT, PATIENT_PAGES_MAX_MAX, PATIENT_PAGES_MAX_MIN, PATIENT_PAGE_FREE_DEFAULT, PATIENT_PAGE_FREE_MAX, PATIENT_PAGE_FREE_MIN } from './patientPage.js';
 import { PULSE_DEFAULT_MS, PULSE_MAX_MS, PULSE_MIN_MS } from './pulse.js';
 
@@ -128,6 +129,12 @@ const rulesShape = {
     .int('team_case_free_invalid')
     .min(TEAM_CASE_FREE_MIN, 'team_case_free_invalid')
     .max(TEAM_CASE_FREE_MAX, 'team_case_free_invalid'),
+  /** How many case videos (see caseVideo.ts) are free for every dentist (their first N); after that a case video costs one case, once per case. */
+  videoFree: z
+    .number('video_free_invalid')
+    .int('video_free_invalid')
+    .min(CASE_VIDEO_FREE_MIN, 'video_free_invalid')
+    .max(CASE_VIDEO_FREE_MAX, 'video_free_invalid'),
 };
 export const rulesSettingsSchema = z.strictObject(rulesShape);
 export type RulesSettings = z.infer<typeof rulesSettingsSchema>;
@@ -135,10 +142,11 @@ export const DEFAULT_PULSE_EVERY_MS = PULSE_DEFAULT_MS;
 export const DEFAULT_PATIENT_PAGES_MAX = PATIENT_PAGES_MAX_DEFAULT;
 export const DEFAULT_PATIENT_PAGE_FREE = PATIENT_PAGE_FREE_DEFAULT;
 export const DEFAULT_TEAM_CASE_FREE = TEAM_CASE_FREE_DEFAULT;
+export const DEFAULT_VIDEO_FREE = CASE_VIDEO_FREE_DEFAULT;
 
 /**
  * The body the console may send for PUT /v1/admin/settings/rules: the same as {@link rulesSettingsSchema}, except that `pulseEveryMs`,
- * `patientPagesMax`, `patientPageFree` and `teamCaseFree` may be MISSING (an older console tab does not know them). Missing means "keep what is stored".
+ * `patientPagesMax`, `patientPageFree`, `teamCaseFree` and `videoFree` may be MISSING (an older console tab does not know them). Missing means "keep what is stored".
  */
 export const rulesSettingsPutSchema = z.strictObject({
   ...rulesShape,
@@ -146,6 +154,7 @@ export const rulesSettingsPutSchema = z.strictObject({
   patientPagesMax: rulesShape.patientPagesMax.optional(),
   patientPageFree: rulesShape.patientPageFree.optional(),
   teamCaseFree: rulesShape.teamCaseFree.optional(),
+  videoFree: rulesShape.videoFree.optional(),
 });
 export type RulesSettingsPut = z.infer<typeof rulesSettingsPutSchema>;
 

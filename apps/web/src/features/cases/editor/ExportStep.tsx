@@ -71,6 +71,7 @@ import { celebrateExport } from '@/features/engagement/exportMoments';
 import { ErrorLine, SlidePreviewDialog, SlideThumb } from './SlidePreview';
 import { StylePicker } from './StylePicker';
 import { StoryResults } from './StoryResults';
+import { CaseVideoCard } from '@/features/caseVideo/CaseVideoCard';
 import { ExportResults } from './ExportResults';
 import { ShareDialog } from '@/features/share/ShareDialog';
 import { InAppGuard } from './InAppGuard';
@@ -1059,6 +1060,8 @@ export function ExportStep() {
             />
           )}
           {sample && results && <SampleNote kind="share" />}
+          {/* A short film of the case for social media, made on this device (offered with the files; a sample makes it free and marked SAMPLE). */}
+          {results && <CaseVideoCard c={c} sp={sp} photos={photos} />}
           {stories.length > 0 && <StoryResults stories={stories} onShared={markShared} />}
         </div>
       </div>

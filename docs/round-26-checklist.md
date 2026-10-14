@@ -146,3 +146,32 @@ Pictures of every part, made with made-up numbers: `docs/round-26-preview/financ
 Also check in Arabic and on a phone: every part reads right to left, nothing scrolls sideways, and the dates and numbers use Arabic digits.
 
 Things the app cannot know and says so: how many dentists would leave after a price rise (the price card shows "if 10 in 100 stopped buying" as a what-if, not a measurement), what extra free cases earn (it shows only the most they can cost), and the effect of a change of cases a month (no figure).
+
+## Case video
+
+What changed, in plain words: any case with a "before" and an "after" photo can now become a short video for Instagram, WhatsApp Status or TikTok, 25 seconds or so: your clinic, the problem, the plan, the steps with their days, the result, a before and after, and your WhatsApp number at the end, with soft music. The video is made on your own phone or computer. No photo, no text and no video is ever sent to us. It never shows the patient's name, age, file number or phone.
+Price: your first video is free. After that a video uses one case (like a patient page), once per case. Making the video of the same case again is always free. The first time for a case needs the internet (to count it). Making it again works with no internet.
+Where: on the "Your files are ready" page (the card "Case video for social media"), and in the case menu ("Make a case video"). Two shapes: Story (tall) and Square. The music has an on/off switch. The sample case makes it free and marks it SAMPLE.
+Owner setting: Console, Settings, Rules, "Free case videos per dentist" (default 1).
+
+**Test 1: make one on your phone (five minutes).**
+1. Open a case that has a "before" and an "after" photo (the sample case works too). Press the three dots, then "Make a case video".
+2. You should see the price line ("Your first video is free"), the shape, and the music switch. Press "Make the video". If a face photo is in the case it asks "My patient agreed" first.
+3. Keep the screen open. A bar counts down the seconds left (about 25). If you leave the screen it says "Paused" and carries on when you come back.
+4. When it is ready, watch it in the box. Check the words and photos are right, and that no patient name is anywhere.
+
+**Test 2: post it on WhatsApp Status.**
+1. Press "Share" (the phone's own share sheet opens). Choose WhatsApp, then "My status".
+2. Open your status and check it plays, with sound. Tell me if it does not play: that is the one thing I cannot test from here.
+3. If the phone has no "Share" button, press "Save" and add it from your gallery.
+
+**Test 3: Arabic.** Switch the app to Arabic and make a video. The words should read right to left, the order of cards should mirror (numbers on the right), and the clinic name and your number should look right.
+
+**Test 4: the price.**
+1. Make a video for a second case. It should say it uses one case from your plan (or one credit).
+2. Make the same case again. It should say it is already paid for and make it with no charge, also with no internet.
+3. Switch the internet off and try a third new case. It should say to connect for a moment, and charge nothing.
+
+**Test 5: a case without a before or after photo** says what is missing and gives no button.
+
+Nothing here is on `main`. Branch `feat/case-video`. Needs the database change 0042 on the test database first. Pictures and two real videos: `docs/round-26-preview/` (`case-video-real-en.mp4`, `case-video-real-ar.mp4`, `case-video-card-phone.png`, `case-video-progress-phone.png`, `case-video-done-phone.png`).

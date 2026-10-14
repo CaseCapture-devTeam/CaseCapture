@@ -113,6 +113,8 @@ const en = {
   patientPageFreeHint: "Each dentist's first N patient pages are free; after that a patient page costs one case, once per case. 0 means no free pages. Updating a page is always free.",
   teamCaseFree: 'Free shared cases per dentist',
   teamCaseFreeHint: "Each dentist's first N shared cases are free; after that sharing a case costs one case, once per case. 0 means no free shared cases. Adding colleagues, comments and updates are always free.",
+  videoFree: 'Free case videos per dentist',
+  videoFreeHint: "Each dentist's first N case videos are free; after that a case video costs one case, once per case. Making the video of the same case again is always free. 0 means no free videos.",
 
   featuresTitle: 'Features for everyone',
   featuresHint: 'Turning a switch off disables that feature for every dentist, whatever their plan. Use it if something breaks.',
@@ -303,6 +305,8 @@ const ar = {
   patientPageFreeHint: 'أول N صفحة مريض لكل طبيب مجانية؛ بعد ذلك تكلّف صفحة المريض حالة واحدة، مرة واحدة لكل حالة. الصفر يعني بلا صفحات مجانية. تحديث الصفحة مجاني دائمًا.',
   teamCaseFree: 'الحالات المشتركة المجانية لكل طبيب',
   teamCaseFreeHint: 'أول N حالة مشتركة لكل طبيب مجانية؛ بعد ذلك تكلّف مشاركة الحالة حالة واحدة، مرة واحدة لكل حالة. الصفر يعني بلا حالات مشتركة مجانية. إضافة الزملاء والتعليقات والتحديثات مجانية دائمًا.',
+  videoFree: 'فيديوهات الحالات المجانية لكل طبيب',
+  videoFreeHint: 'أول N فيديو حالة لكل طبيب مجاني؛ بعد ذلك يكلّف فيديو الحالة حالة واحدة، مرة واحدة لكل حالة. إعادة صنع فيديو الحالة نفسها مجانية دائمًا. الصفر يعني بلا فيديوهات مجانية.',
 
   featuresTitle: 'المزايا لدى الجميع',
   featuresHint: 'إيقاف أي مفتاح يعطّل الميزة لدى كل الأطباء مهما كانت باقتهم. استخدمه إذا تعطّل شيء ما.',

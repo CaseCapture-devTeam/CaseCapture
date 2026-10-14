@@ -73,6 +73,8 @@ export const FEATURES = ['ocr', 'html_export', 'template', 'duplicate', 'backup'
   'sample_case_open', 'sample_case_export',
   // Added with the public portfolio (the day it opens, a case added or taken off, the page published, the link copied)
   'portfolio_open_moment', 'portfolio_case_add', 'portfolio_case_remove', 'portfolio_publish', 'portfolio_link_copy',
+  // Added with the case video (a video made on the device from a case / the file shared or saved). Neither carries a case, a patient or any text.
+  'case_video_made', 'case_video_shared',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 
