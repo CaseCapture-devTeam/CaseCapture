@@ -54,6 +54,7 @@ background**. Master plan: see `docs/PLAN.md`.
 
 - Colours/spacing only from tokens in `src/styles/index.css`; logical CSS (`ms-/me-/start-/end-`) for RTL.
 - No emoji icons in UI (Lucide icons). 44px minimum touch targets. Every async surface has loading/empty/error states.
+- Motion: never read `prefers-reduced-motion` / `useReducedMotion` directly; use `features/motion` (`useMotionMode`, modes full / gentle / off). The owner's phones report "less motion", so every animation needs a gentle mode that still moves; only the in-app setting "Off" freezes it (a guard test enforces this).
 - Money as integer piasters; times in UTC; local (on-device) ids are 12-character random strings, server ids are UUIDs; every DB change through a migration.
 - Commands (from repo root): `npm run dev`, `npm run build`, `npm test`, `npm run typecheck`, `npm run lint`.
   The web tests use half the cores by default (`VITEST_MAX_WORKERS=<n> npm test` overrides it, e.g. 2 on a busy machine); test time limits are 15 s (`apps/web/vite.config.ts`).
