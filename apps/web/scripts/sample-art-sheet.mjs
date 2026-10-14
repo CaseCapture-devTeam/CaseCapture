@@ -1,3 +1,4 @@
+/* global process, console */
 // Developer tool: writes docs/round-25-preview/sample-illustrations*.html (every drawing kind for several test mouths).
 // Usage (from apps/web):  node scripts/sample-art-sheet.mjs [--only=ortho,implant] [--out=<folder>] [--cols=4]
 // Then take a picture of the page with a headless browser, for example Edge:
