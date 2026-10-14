@@ -150,8 +150,12 @@ const liveMirrorFromServer = z.object(mirrorFields).refine(mirrorShape, { messag
 
 /** A message from the server to a device. Not strict: a newer server may add fields, an older app ignores them. */
 export const liveMessageSchema = z.discriminatedUnion('type', [
-  /** Sent once when the line opens. `everyMs`: how often the pulse safety check should run while the line is open. `mirror: true`: this server relays the instant mirror. */
-  z.object({ type: z.literal('hello'), at: z.number().int().min(0), everyMs: z.number().int().min(1000), mirror: z.boolean().optional() }),
+  /**
+   * Sent once when the line opens. `everyMs`: how often the pulse safety check should run while the line is open. `mirror: true`: this server relays the instant mirror.
+   * `build`: the id of the deployment that runs this line (the same id the pulse carries). After a deploy every open line drops and comes back, so each device learns of a newer
+   * version the moment it reconnects, without waiting for the next pulse. Not account data: the same text for everybody.
+   */
+  z.object({ type: z.literal('hello'), at: z.number().int().min(0), everyMs: z.number().int().min(1000), mirror: z.boolean().optional(), build: z.string().min(1).max(80).optional() }),
   /** Another device's locked case copy (see THE INSTANT MIRROR). */
   liveMirrorFromServer,
   /** One part of the account changed (its name and the server's clock; nothing else). */

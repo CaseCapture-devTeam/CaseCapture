@@ -106,11 +106,16 @@ function closeQuietly(socket: LineSocket, code: number, reason: string): void {
 }
 
 export class AccountLine {
+  private readonly build: string | null;
+
   constructor(
     private readonly ctx: LineState,
-    _env?: unknown,
+    env?: unknown,
     private readonly platform: LinePlatform = workerdPlatform,
   ) {
+    const build = (env as { BUILD_ID?: unknown } | undefined)?.BUILD_ID;
+    // The id of the running deployment, told to every device on connect (see `hello.build` in packages/shared/src/live.ts). Not account data.
+    this.build = typeof build === 'string' && build !== '' && build !== 'dev' && build.length <= 80 ? build : null;
     // `ping` -> `pong` is answered by the runtime without waking this object.
     ctx.setWebSocketAutoResponse(platform.newAutoResponse(LIVE_PING_TEXT, LIVE_PONG_TEXT));
   }
@@ -137,7 +142,7 @@ export class AccountLine {
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({} satisfies Attachment);
     // `mirror: true`: this object relays the instant mirror (a device sends mirrors only to a server that says so).
-    const hello: LiveMessage = { type: 'hello', at: this.platform.now(), everyMs: LIVE_SAFETY_EVERY_MS, mirror: true };
+    const hello: LiveMessage = { type: 'hello', at: this.platform.now(), everyMs: LIVE_SAFETY_EVERY_MS, mirror: true, ...(this.build ? { build: this.build } : {}) };
     server.send(JSON.stringify(hello));
     return this.platform.upgradeResponse(client);
   }

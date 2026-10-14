@@ -72,6 +72,8 @@ export const DOWNLOAD_TIMEOUT_MS = 30 * 1000;
 export const AWAY_PAUSE_MS = 2 * 60 * 1000;
 /** After a natural pause begins (Home opened, app resumed), the update may still go in this long if it was not safe the first instant. */
 export const PAUSE_WINDOW_MS = 10 * 1000;
+/** The server said we are behind but no new version was found yet (the two halves of a deploy go live a minute apart): look again this many times, one gap apart. */
+export const BEHIND_RETRIES = 6;
 /** A version that waited this long without a natural pause goes in at the first moment when nothing can be lost. */
 export const FALLBACK_MS = 24 * 60 * 60 * 1000;
 /** Anything typed or pasted this recently means the dentist is in the middle of something: wait. */
@@ -515,6 +517,9 @@ export function startAppUpdate(): () => void {
   let lastCheck = 0;
   /** When the last check started (only to keep a burst of events from firing several at once). */
   let lastStart = 0;
+  /** How many follow-up looks were made for the current "behind" (reset when the version is found or we are no longer behind). */
+  let behindRetries = 0;
+  let behindTimer: ReturnType<typeof setTimeout> | null = null;
   reloading = false;
   stale = false;
   bootWorker = navigator.serviceWorker.controller ?? null;
@@ -530,6 +535,19 @@ export function startAppUpdate(): () => void {
       lastCheck = Date.now();
       syncFromRegistration(registration);
       evaluateAuto();
+      // Behind, but nothing found yet: the other half of the deploy may still be going live. A few more looks, one gap apart.
+      const now2 = useAppUpdate.getState();
+      if (!now2.behind || now2.ready) behindRetries = 0;
+      else if (behindRetries < BEHIND_RETRIES && !behindTimer) {
+        behindRetries++;
+        behindTimer = setTimeout(() => {
+          behindTimer = null;
+          // The follow-up counts as the look for this build, so the poll that reports it again right now does not look a second time.
+          const id = useAppUpdate.getState().serverBuild;
+          if (id) lastBehindCheck = { id, at: Date.now() };
+          void check(0, true);
+        }, BEHIND_CHECK_GAP_MS);
+      }
     } catch {
       /* offline or the server is busy: the next check tries again */
     }
@@ -653,6 +671,7 @@ export function startAppUpdate(): () => void {
     container.removeEventListener?.('controllerchange', onControllerChange);
     registration?.removeEventListener?.('updatefound', onUpdateFound);
     window.clearInterval(timer);
+    if (behindTimer) clearTimeout(behindTimer);
     clearAutoTimers();
     stopWatching?.();
     stopWatching = null;

@@ -8,6 +8,7 @@ import { availableParallelism } from 'node:os';
 import { stripClinicalDocsPlugin } from './vite.stripClinicalDocs';
 import { ocrAssetsPlugin } from './vite.ocrAssets';
 import { PDF_GLOB_IGNORES, pdfRuntimeMatch } from './vite.pdfAssets';
+import { HEAVY_GLOB_IGNORES, HASHED_NAME_PATTERN, HEAVY_LIST_FILE, assetFileName, chunkFileName, chunkGuardPlugin, heavyRuntimeMatch, textCodeSplitting } from './vite.chunks';
 
 const appVersion = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version;
 
@@ -21,22 +22,46 @@ export default defineConfig({
     stripClinicalDocsPlugin(),
     // the text reader's engine files, served by the app itself under /ocr/ (no third-party host)
     ocrAssetsPlugin(),
+    // splits the build into text files (fixed names), heavy engines (not precached) and the rest; see vite.chunks.ts
+    chunkGuardPlugin(),
     VitePWA({
-      // 'prompt': the new version waits until the dentist taps Refresh in the app (see src/app/appUpdate.ts); it never swaps by itself.
+      // 'prompt': the new version waits (downloaded, not switched on) until src/app/appUpdate.ts decides, at a natural pause where nothing can be lost; it then sends SKIP_WAITING itself.
       registerType: 'prompt',
       includeAssets: ['brand/*.png', 'brand/logo.svg', 'favicon.svg'],
       workbox: {
         // mjs: the PDF reader's worker (pdf.js) is a hashed .mjs file of ours and must be available offline.
-        globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2,ttf}'],
+        globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2,ttf}', HEAVY_LIST_FILE],
         // The text reader's engine (/ocr/, about 12 MB: worker, wasm core, language data) is NOT precached. The precache is
         // all-or-nothing: one failed download of 4 MB on a weak connection would stop the whole app from becoming available offline.
         // The files are cached the first time they are used (the rule below) and fetched quietly when idle (features/reader/assets.ts).
         // The Arabic PDF's font engine and fonts are left out too (vite.pdfAssets.ts): cached the first time an Arabic PDF is made.
-        globIgnores: ['ocr/**', 'push-sw.js', ...PDF_GLOB_IGNORES],
+        // The heavy engines (assets/heavy/, see vite.chunks.ts: PDF, PowerPoint, zip, export and video builders, readers, the story scenes, the home film, the owner's
+        // console) are left out as well: cached for good the first time they are used (the rule below), and refreshed quietly after an update (src/app/heavyWarm.ts).
+        globIgnores: ['ocr/**', 'push-sw.js', ...PDF_GLOB_IGNORES, ...HEAVY_GLOB_IGNORES],
         // Phone notifications for team cases: a hand-written script (public/push-sw.js) that the generated worker loads. The browser keeps it with
         // the worker and checks it for changes every time it checks the worker, so it is not precached a second time (see features/push).
         importScripts: ['push-sw.js'],
         runtimeCaching: [
+          {
+            // the function's text is copied into the worker: it must not call anything from this file (see vite.chunks.ts)
+            urlPattern: heavyRuntimeMatch,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'heavy-engines',
+              // a file name carries its content hash: a new version is a new name. The warm-up (heavyWarm.ts) removes the old copy of an engine it replaces;
+              // this limit is the safety net for the rest.
+              expiration: { maxEntries: 90, maxAgeSeconds: 60 * 60 * 24 * 120 },
+              // the server answers a file it no longer has with the app's front page (status 200, text/html): never keep that as a script
+              plugins: [
+                {
+                  cacheWillUpdate: async ({ response }: { response: Response }) => {
+                    const type = response.headers.get('content-type') || '';
+                    return response.status === 200 && type.indexOf('text/html') < 0 ? response : null;
+                  },
+                },
+              ],
+            },
+          },
           {
             // the function's text is copied into the worker: it must not call anything from this file (see vite.pdfAssets.ts)
             urlPattern: pdfRuntimeMatch,
@@ -65,6 +90,9 @@ export default defineConfig({
         // the old files and Refresh did nothing; with it every window gets a "controllerchange" and src/app/appUpdate.ts reloads
         // the tapped one and offers the same Refresh in the others, so old and new files are never mixed for long.
         clientsClaim: true,
+        // Files under assets/ have a hash in their name, so the precache needs no extra revision for them: EXCEPT the text files (assets/i18n/, fixed names, see
+        // vite.chunks.ts), which get a content revision here so that an edited sentence is noticed and downloaded.
+        dontCacheBustURLsMatching: HASHED_NAME_PATTERN,
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         // /reset (public/reset.html; the site serves it without .html) is the by-hand reset page: it must always come from the network, never from an old cached copy of the app.
         navigateFallbackDenylist: [/^\/api\//, /^\/v1\//, /^\/health/, /^\/ocr\//, /^\/reset(\.html)?$/],
@@ -93,7 +121,11 @@ export default defineConfig({
       '/health': { target: 'http://localhost:8787', changeOrigin: true },
     },
   },
-  build: { target: 'es2022', chunkSizeWarningLimit: 1500 },
+  build: {
+    target: 'es2022',
+    chunkSizeWarningLimit: 1500,
+    rolldownOptions: { output: { codeSplitting: textCodeSplitting, chunkFileNames: chunkFileName, assetFileNames: assetFileName } },
+  },
   // *.ocr.test.ts run the real text engine (slow, Node): `npm run test:ocr`, see vitest.ocr.config.ts. Not part of `npm test`.
   test: {
     environment: 'jsdom',

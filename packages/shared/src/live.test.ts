@@ -13,6 +13,13 @@ describe('live line contract', () => {
     for (const part of PULSE_PART_NAMES) expect(liveMessageSchema.safeParse({ type: 'changed', part, at: 5 }).success).toBe(true);
   });
 
+  it('hello may carry the id of the running deployment (build), and nothing odd', () => {
+    expect(liveMessageSchema.safeParse({ type: 'hello', at: 1, everyMs: 300_000, build: '71c7232a-mgq8x1k2' }).success).toBe(true);
+    expect(liveMessageSchema.safeParse({ type: 'hello', at: 1, everyMs: 300_000, build: '' }).success).toBe(false);
+    expect(liveMessageSchema.safeParse({ type: 'hello', at: 1, everyMs: 300_000, build: 'x'.repeat(81) }).success).toBe(false);
+    expect(liveMessageSchema.safeParse({ type: 'hello', at: 1, everyMs: 300_000, build: 5 }).success).toBe(false);
+  });
+
   it('refuses a part that is not a pulse part, and an unknown message type', () => {
     expect(liveMessageSchema.safeParse({ type: 'changed', part: 'cases', at: 5 }).success).toBe(false);
     expect(liveMessageSchema.safeParse({ type: 'removed', at: 5 }).success).toBe(false);

@@ -12,6 +12,7 @@ import { startAppUpdate } from './app/appUpdate';
 import { startDiagnostics } from './features/drive/diag/start';
 import { ResumeAfterUpdate } from './app/ResumeAfterUpdate';
 import { lazyRoute as lazy, startChunkRecovery } from './app/chunkRecovery';
+import { startHeavyWarm } from './app/heavyWarm';
 import { PhotoHealthBanner } from './features/photos/health/PhotoHealthBanner';
 import { AppShell } from './app/AppShell';
 import { loadUserState, resetUserState } from './app/userState';
@@ -279,6 +280,8 @@ startDiagnostics();
 startAppUpdate();
 // An old page after a deploy can find a part of the app gone from the server: it quietly gets the latest version instead of showing an error.
 startChunkRecovery();
+// The big, rarely used engines (PDF, PowerPoint, readers...) are not in the first download; one the dentist already used is refreshed quietly after an update.
+startHeavyWarm();
 
 // Read the saved sign-in (offline-safe), then keep it fresh in the background.
 startKeyboardSafe();

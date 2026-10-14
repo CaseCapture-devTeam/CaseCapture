@@ -17,6 +17,7 @@ vi.mock('virtual:pwa-register', () => ({
 
 import {
   BEHIND_CHECK_GAP_MS,
+  BEHIND_RETRIES,
   CHECK_EVERY_MS,
   CHECK_GUARD_MS,
   CHECK_THROTTLE_MS,
@@ -579,5 +580,36 @@ describe('app update: the server says we are behind (noteServerBuild)', () => {
     vi.stubEnv('VITE_BUILD_ID', 'b1');
     expect(() => noteServerBuild('b2')).not.toThrow();
     expect(state().behind).toBe(true);
+  });
+});
+
+describe('app update: behind, but the new version is not there yet (the two halves of a deploy go live a minute apart)', () => {
+  it('looks again every 20 seconds, up to 6 more times, then stops', async () => {
+    vi.stubEnv('VITE_BUILD_ID', 'b1');
+    await boot();
+    reg.update.mockClear();
+    noteServerBuild('b2');
+    await settle();
+    expect(reg.update).toHaveBeenCalledTimes(1);
+    for (let i = 1; i <= BEHIND_RETRIES; i++) {
+      await vi.advanceTimersByTimeAsync(BEHIND_CHECK_GAP_MS);
+      expect(reg.update).toHaveBeenCalledTimes(1 + i);
+    }
+    await vi.advanceTimersByTimeAsync(BEHIND_CHECK_GAP_MS * 3);
+    expect(reg.update).toHaveBeenCalledTimes(1 + BEHIND_RETRIES);
+  });
+
+  it('stops looking as soon as the new version is found', async () => {
+    vi.stubEnv('VITE_BUILD_ID', 'b1');
+    await boot();
+    reg.update.mockClear();
+    noteServerBuild('b2');
+    await settle();
+    newVersionWaiting();
+    await vi.advanceTimersByTimeAsync(BEHIND_CHECK_GAP_MS);
+    expect(state().ready).toBe(true);
+    const n = reg.update.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(BEHIND_CHECK_GAP_MS * 4);
+    expect(reg.update.mock.calls.length).toBe(n);
   });
 });
