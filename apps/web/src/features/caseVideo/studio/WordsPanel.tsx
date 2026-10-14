@@ -193,7 +193,7 @@ function SceneBlock({
   const locked = scene.kind === 'card';
   return (
     <div data-testid={`scene-${scene.id}`} data-on={scene.on}>
-      {(heading || !scene.on || !locked) && (
+      {heading !== null && (
         <div className="flex items-center gap-1">
           {!locked && <Toggle on={scene.on} label={t(scene.on ? 'caseVideo.studio.hidePart' : 'caseVideo.studio.showPart')} onChange={(v) => onToggle(scene.id, v)} testId={`toggle-${scene.id}`} />}
           <div className="min-w-0 flex-1 text-[12.5px] font-semibold text-ink-3">
@@ -202,7 +202,7 @@ function SceneBlock({
           </div>
         </div>
       )}
-      {scene.on && scene.lines.length === 0 && <p className="px-1 pb-2 text-[12.5px] leading-snug text-ink-3">{t('caseVideo.studio.nothingToSay')}</p>}
+      {scene.on && scene.lines.length === 0 && <p className="px-1 pb-1 text-[12.5px] leading-snug text-ink-3">{t(locked ? 'caseVideo.studio.closeNote' : 'caseVideo.studio.nothingToSay')}</p>}
       {scene.on && scene.lines.length > 0 && !scene.playing && <p className="px-1 pb-1 text-[12.5px] leading-snug text-ink-3">{t('caseVideo.studio.notShown')}</p>}
       {scene.on && scene.lines.length > 0 && (
         <ul className="rounded-xl border border-line bg-surface px-1">
@@ -280,21 +280,27 @@ export function WordsPanel({
           const isOpen = open.has(id);
           const allOff = scenes.every((s) => !s.on);
           const panel = `vs-ch-${id}`;
+          // a chapter of one part carries that part's switch in its own header; a chapter of several parts has a switch on each part
+          const single = scenes.length === 1 && scenes[0]!.kind !== 'card' ? scenes[0]! : null;
+          const sub = allOff ? t('caseVideo.studio.hidden') : lineCount === 0 ? t(id === 'close' ? 'caseVideo.studio.chapterCloseSub' : 'caseVideo.studio.chapterOpenSub') : t('caseVideo.studio.lines', { count: lineCount });
           return (
             <li key={id} className={cx('rounded-xl border bg-surface-2/50', allOff ? 'border-dashed border-line' : 'border-line')} data-testid={`chapter-${id}`} data-open={isOpen}>
-              <button
-                type="button"
-                aria-expanded={isOpen}
-                aria-controls={panel}
-                onClick={() => flip(id)}
-                className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2 text-start focus-visible:ring-[3px] focus-visible:ring-accent/30"
-              >
-                <span className="min-w-0 flex-1">
-                  <span className={cx('block text-[14.5px] font-bold', allOff ? 'text-ink-3' : 'text-ink')}>{t(`caseVideo.studio.${CHAPTER_KEY[id]}`)}</span>
-                  <span className="block text-[12px] text-ink-3">{allOff ? t('caseVideo.studio.hidden') : t('caseVideo.studio.lines', { count: lineCount })}</span>
-                </span>
-                <ChevronDown className={cx('size-5 shrink-0 text-ink-3 transition-transform duration-150', isOpen && 'rotate-180')} aria-hidden />
-              </button>
+              <div className="flex items-center pe-1">
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  aria-controls={panel}
+                  onClick={() => flip(id)}
+                  className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-2 text-start focus-visible:ring-[3px] focus-visible:ring-accent/30"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className={cx('block text-[14.5px] font-bold', allOff ? 'text-ink-3' : 'text-ink')}>{t(`caseVideo.studio.${CHAPTER_KEY[id]}`)}</span>
+                    <span className="block text-[12px] text-ink-3">{sub}</span>
+                  </span>
+                  <ChevronDown className={cx('size-5 shrink-0 text-ink-3 transition-transform duration-150', isOpen && 'rotate-180')} aria-hidden />
+                </button>
+                {single && <Toggle on={single.on} label={t(single.on ? 'caseVideo.studio.hidePart' : 'caseVideo.studio.showPart')} onChange={(v) => toggle(single.id, v)} testId={`toggle-${single.id}`} />}
+              </div>
               {isOpen && (
                 <div id={panel} className="vs-rise cue-gentle flex flex-col gap-2 px-2 pb-3">
                   {scenes.map((s, i) => (

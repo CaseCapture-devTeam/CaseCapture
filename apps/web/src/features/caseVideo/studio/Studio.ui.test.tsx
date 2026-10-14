@@ -473,7 +473,7 @@ describe('what the video will say', () => {
     expect(q('chapter-findings')!.textContent).toContain('Findings');
     expect(q('chapter-findings')!.textContent).toMatch(/\d+ lines/);
     await openChapter('close');
-    expect(q('chapter-close')!.textContent).toContain('clinic name and details');
+    expect(q('chapter-close')!.textContent).toContain('always part of the video');
     expect(q('chapter-close')!.querySelector('[role="switch"]')).toBeNull();
     await openChapter('findings');
     expect(q('chapter-findings')!.querySelectorAll('li').length).toBeGreaterThanOrEqual(2);
@@ -569,7 +569,8 @@ describe('what the video will say', () => {
     const planDuration = shown().duration;
     await click(q(`toggle-${planScene.id}`));
     expect(scene('plan').on).toBe(false);
-    expect(q(`scene-${planScene.id}`)!.textContent).toContain('Hidden');
+    expect(q(`toggle-${planScene.id}`)!.getAttribute('aria-checked')).toBe('false');
+    expect(q(`scene-${planScene.id}`)!.querySelector('li')).toBeNull();
     expect(q('chapter-plan')!.textContent).toContain('Hidden');
     expect(shown().duration).toBeLessThan(planDuration);
     await click(q(`toggle-${planScene.id}`));

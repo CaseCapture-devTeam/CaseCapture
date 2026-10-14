@@ -116,7 +116,9 @@ export default function StudioDialog({ open, onOpenChange, c, sp, photos }: { op
           playsInline
           preload="metadata"
           aria-label={t('caseVideo.playerLabel')}
-          className={cx('mx-auto w-full rounded-xl bg-black shadow-md', state.format === 'story' ? 'max-h-[34dvh] max-w-[220px] lg:max-h-[56dvh] lg:max-w-[340px]' : 'max-w-[420px]')}
+          // the box has the film's own shape, so there are no black bars around it
+          style={{ aspectRatio: state.format === 'story' ? '9 / 16' : state.format === 'wide' ? '16 / 9' : '1 / 1' }}
+          className={cx('mx-auto block max-w-full rounded-xl bg-black shadow-md', state.format === 'story' ? 'h-[34dvh] lg:h-[56dvh]' : state.format === 'square' ? 'h-[30dvh] lg:h-[50dvh]' : 'w-full max-w-[420px]')}
           data-testid="cv-player"
         />
       </div>

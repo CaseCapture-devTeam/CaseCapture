@@ -35,3 +35,43 @@ Pictures and sample videos: `docs/round-27-preview/` (one full video for each lo
 **What to tell me:** which look and music you like for which kind of dentist, anything that looks cut, jumpy or hard to read, and any wording you would change.
 
 Nothing here is on `main`. Branch `feat/video-engine`.
+
+## Case video studio
+
+There is now a **Video** tile on the Export page, next to PowerPoint, PDF and Web page. It is always there: you do not have to make the files first. It opens the studio (a full-screen sheet on a phone, a large window on a computer). The case menu still has "Make a case video" and opens the same studio.
+
+In the studio, the preview at the top plays the real film as you change things. Under it:
+- **Look:** the shape (Story, Square, Wide), four styles (each card has a small moving picture of how that style moves), five kinds of music (each has a 5 second taste) or no music, and the length (Short or Full story, with how many seconds your case makes).
+- **Words:** what the video will say, chapter by chapter. Tap a line to change it, or switch it off. A line that would show the patient (name, age, date of birth, file number, phone) is refused with a plain message. Any part can be hidden and shown again. The closing card is always there.
+- **Photos:** switch a photo off, drag photos into a new order (or use the three-dots menu: Move earlier, Move later), choose the cover and the before and after pair for the reveal.
+- **Made with CaseCapture:** on by default. Switch it off and the studio says "+1 credit for this video". It is charged once when you make the video, and only once for that case: making a clean version of the same case again is free. The free first video does not cover it. On the sample case it is free.
+
+Everything you choose is remembered for that case, also on your other devices, so reopening the studio shows the same thing. Nothing about the video goes to our server except the charge.
+
+Then press **Make the video**: you see how many seconds are left and can cancel. When it is ready you can watch it, Save it or Share it, or press "Make another version" to come back with all your choices kept.
+
+Pictures: `docs/round-27-preview/studio-*.png`.
+
+**Test 4: find it and make a video (five minutes, on your phone).**
+1. Open a case, go to Export. Without making any file, find the Video tile and tap it.
+2. Play the preview, move the bar, try Square and Wide, then each of the four styles. The preview should change at once.
+3. Tap the small play button next to two kinds of music to hear them. Choose one.
+4. Make the video and save or share it. Check it matches what the preview showed.
+
+**Test 5: your own words and photos (five minutes).**
+1. Open the Words tab, open "Findings", change one line to your own words, switch another off.
+2. Try to type the patient's name in a line. It should be refused and nothing should change.
+3. Open the Photos tab, turn one photo off, move one photo later, choose another before or after for the reveal.
+4. Close the studio and open it again from the Export page and from the case menu. Everything should still be as you left it.
+
+**Test 6: removing the CaseCapture line (three minutes).**
+1. In the Look tab, switch "Made with CaseCapture" off. It should say "+1 credit for this video", and the bar at the bottom should say what pays it.
+2. Make the video. The closing card should have no CaseCapture line. Check your credits and the history: one extra "Case video without the CaseCapture line".
+3. Open the studio again on the same case and make it again: it should say it is already paid for and cost nothing more.
+4. With no credits left, the switch should say so, and the video should wait until you switch the line back on.
+
+**Also check in Arabic:** the studio should read from right to left and every word should be Arabic.
+
+**What to tell me:** is it easy to find, does the preview feel smooth on your phone, are the four look cards clear, are the words under each choice right, and is "+1 credit for this video" clear.
+
+Technical notes for me: migration 0043 (kind `video_clean` in the charges table) must be applied to the test database before this works for a dentist who removes the line. Branch `feat/video-studio`, built on `feat/video-engine`.
