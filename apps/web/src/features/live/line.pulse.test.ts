@@ -86,6 +86,23 @@ afterEach(() => {
   delete (globalThis as { WebSocket?: unknown }).WebSocket;
 });
 
+describe('hello tells which build the server runs', () => {
+  it('passes the build to the updater at once (a device that is behind starts downloading the moment the line comes back after a deploy)', async () => {
+    await startBoth();
+    sock().serve({ type: 'hello', at: 1, everyMs: LIVE_SAFETY_EVERY_MS, build: 'build-2' });
+    await advance(0);
+    expect(mocks.noteServerBuild).toHaveBeenCalledWith('build-2');
+  });
+
+  it('an older server with no build in hello: the updater is told nothing is known (it ignores that), and the line still works', async () => {
+    await startBoth();
+    sock().serve({ type: 'hello', at: 1, everyMs: LIVE_SAFETY_EVERY_MS });
+    await advance(0);
+    expect(mocks.noteServerBuild).toHaveBeenCalledWith(undefined);
+    expect(useLive.getState().state).toBe('open');
+  });
+});
+
 describe('the pulse as the safety check', () => {
   it('while the line is open the pulse asks once at hello and then only every 5 minutes; when the line drops it is 20 seconds again', async () => {
     await startBoth();

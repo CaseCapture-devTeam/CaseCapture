@@ -10,6 +10,7 @@ import {
   type LiveClientMessage,
   type PulsePartName,
 } from '@casecapture/shared';
+import { noteServerBuild } from '@/app/appUpdate';
 import { authedCall, isApiError } from '@/features/auth/api';
 import { forgetLiveDriveLook, onLiveDrive, type LiveDriveNotice } from '@/features/drive/beat';
 import { isRefreshablePart, refreshPart } from '@/features/pulse/parts';
@@ -215,6 +216,8 @@ export function startLive(userId: string): () => void {
       setState('open', { tries: 0 });
       // The pulse becomes the safety check, and looks once now (a change may have happened while the line was down).
       setPulseLiveEveryMs(msg.everyMs > 0 ? msg.everyMs : LIVE_SAFETY_EVERY_MS);
+      // After a deploy every line drops and reconnects: the new line says which build it runs, so a device that is behind starts downloading at once.
+      noteServerBuild(msg.build);
       askPulseNow();
       // The instant mirror may use the line now (and only if this server said it relays it).
       attachMirrorLine(sendMirrorFrame, msg.mirror === true);

@@ -4,16 +4,16 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ImageOff, Loader2, RefreshCw } from 'lucide-react';
 import { useSession } from '@/features/auth/session';
 import { isCaseEditorPath } from '@/features/support/SupportHost';
-import { SHELL_PATH } from '@/app/UpdateBanner';
-import { useAppUpdate } from '@/app/appUpdate';
 import { Button, cx } from '@/ui/primitives';
 import { usePhotoHealth } from './store';
+
+/** The signed-in pages that have the phone tab bar and the support bubble (the app shell, outside the case editor). */
+export const SHELL_PATH = /^\/(?:cases(?:\/templates)?|settings(?:\/.*)?|subscription|how-it-works)?\/?$/;
 
 /**
  * "This device cannot open your pictures right now": shown for as long as the device cannot read its stored pictures (see store.ts), and
  * not dismissable, because every picture is broken until it is fixed. It says plainly that nothing is lost and what to do; "Check again"
  * runs a check now, and the bar goes away by itself (with a quiet "Your pictures are back.") when the pictures can be read.
- * Sits where the "new version" bar sits, and above it when both are showing.
  */
 export function PhotoHealthBanner() {
   const { t } = useTranslation();
@@ -23,8 +23,6 @@ export function PhotoHealthBanner() {
   const checking = usePhotoHealth((s) => s.checking);
   const refreshing = usePhotoHealth((s) => s.refreshing);
   const check = usePhotoHealth((s) => s.check);
-  // The "new version" bar owns the bottom edge when it shows (same condition as UpdateBanner): this one stands above it.
-  const updateShowing = useAppUpdate((s) => s.ready && (s.snoozedUntil === 0 || s.autoUpdating));
   const calm = useReducedMotion();
 
   const show = stuck && !pathname.startsWith('/p/');
@@ -34,15 +32,9 @@ export function PhotoHealthBanner() {
   // Inside a case, phones and tablets have the Back / Next bar at the bottom (about 64px): stand above it, never on it (this bar cannot be closed).
   const editor = signedIn && isCaseEditorPath(pathname);
   const bottom = editor
-    ? updateShowing
-      ? 'bottom-[calc(64px+env(safe-area-inset-bottom)+12px+9rem)] lg:bottom-[calc(1.5rem+7rem)]'
-      : 'bottom-[calc(64px+env(safe-area-inset-bottom)+12px)] lg:bottom-6'
+    ? 'bottom-[calc(64px+env(safe-area-inset-bottom)+12px)] lg:bottom-6'
     : shell
-    ? updateShowing
-      ? 'bottom-[calc(72px+env(safe-area-inset-bottom)+16px+56px+8px+9rem)] md:bottom-[calc(1.5rem+7rem)]'
-      : 'bottom-[calc(72px+env(safe-area-inset-bottom)+16px+56px+8px)] md:bottom-6'
-    : updateShowing
-      ? 'bottom-[calc(env(safe-area-inset-bottom)+16px+9rem)] md:bottom-[calc(1.5rem+7rem)]'
+      ? 'bottom-[calc(72px+env(safe-area-inset-bottom)+16px+56px+8px)] md:bottom-6'
       : 'bottom-[calc(env(safe-area-inset-bottom)+16px)] md:bottom-6';
 
   return (

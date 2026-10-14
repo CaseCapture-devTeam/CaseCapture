@@ -73,7 +73,7 @@ const en = {
   s16Title: 'Change it once. It is everywhere.',
   s16Body: 'Your name, theme, language and your own templates follow you to every device within seconds. On a new device, your cases come back from your own Google Drive with a clear progress bar.',
   s17Title: 'Updates arrive by themselves',
-  s17Body: 'The app checks for a new version as you move around and updates when nothing is being typed. Nothing you wrote is ever lost.',
+  s17Body: 'New versions download quietly in the background and switch in while you are away, or when you open your cases. You never wait, and nothing you wrote is ever lost.',
   s18Title: 'Every step, with its photos',
   s18Body: 'Attach photos to a treatment step and mark them Before, During or After. They appear under that step in PowerPoint, PDF, the web page and your patient’s page.',
   s19Title: 'More detail on every tooth',
@@ -244,6 +244,7 @@ const en = {
   sameLink: 'Same link',
   // Scene 17: updates
   upToDate: 'Up to date',
+  updatingQuiet: 'Updating quietly…',
   // Scene 18: photos on a step
   slideTitle: 'Treatment photos by step',
   // Scene 19: more detail on every tooth (the option names are the ones of the extraction branch of the plan)
@@ -374,7 +375,7 @@ const ar: typeof en = {
   s16Title: 'غيّرها مرة واحدة، وتظهر في كل مكان',
   s16Body: 'اسمك ومظهرك ولغتك وقوالبك الخاصة تتبعك إلى كل جهاز خلال ثوانٍ. وعلى الجهاز الجديد تعود حالاتك من جوجل درايف الخاص بك مع شريط تقدّم واضح.',
   s17Title: 'التحديثات تصلك من تلقاء نفسها',
-  s17Body: 'يبحث التطبيق عن إصدار جديد أثناء تنقّلك، ويتحدّث حين لا تكتب شيئًا. ولا يضيع شيء مما كتبته.',
+  s17Body: 'تُنزَّل الإصدارات الجديدة بهدوء في الخلفية، وتبدأ العمل حين تبتعد عن التطبيق أو تفتح حالاتك. لا تنتظر أبدًا، ولا يضيع شيء مما كتبته.',
   s18Title: 'كل خطوة بصورها',
   s18Body: 'اربط الصور بخطوة العلاج وعلّمها قبل أو أثناء أو بعد. وتظهر تحت تلك الخطوة في باوربوينت وPDF وصفحة الويب وصفحة مريضك.',
   s19Title: 'تفاصيل أكثر لكل سن',
@@ -531,6 +532,7 @@ const ar: typeof en = {
   onlyLink: 'فقط من لديهم الرابط',
   sameLink: 'الرابط نفسه',
   upToDate: 'محدَّث',
+  updatingQuiet: 'جارٍ التحديث بهدوء…',
   slideTitle: 'صور العلاج حسب الخطوة',
   toothNo: 'السن 38',
   optFilling: 'حشو',

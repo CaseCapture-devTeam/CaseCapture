@@ -1,6 +1,6 @@
 // Must stay the first import: a visit to `www.` leaves for the main address before anything of the app runs (see the file).
 import './app/oneAddress';
-import { StrictMode, lazy, Suspense, useEffect, type ReactNode } from 'react';
+import { StrictMode, Suspense, useEffect, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider, Navigate, Outlet, type RouteObject } from 'react-router-dom';
 import './styles/index.css';
@@ -10,7 +10,9 @@ import { startKeyboardSafe } from './app/keyboardSafe';
 import { RadixDirection } from './app/RadixDirection';
 import { startAppUpdate } from './app/appUpdate';
 import { startDiagnostics } from './features/drive/diag/start';
-import { UpdateBanner } from './app/UpdateBanner';
+import { ResumeAfterUpdate } from './app/ResumeAfterUpdate';
+import { lazyRoute as lazy, startChunkRecovery } from './app/chunkRecovery';
+import { startHeavyWarm } from './app/heavyWarm';
 import { PhotoHealthBanner } from './features/photos/health/PhotoHealthBanner';
 import { AppShell } from './app/AppShell';
 import { loadUserState, resetUserState } from './app/userState';
@@ -137,12 +139,12 @@ const PUBLIC_IN_APP = ['/how-it-works'];
 /** The front page: a visitor who is signed out sees the public home page here (a dentist who is signed in lands in the app, as always). */
 const PUBLIC_HOME = ['/'];
 
-/** Wraps every route (signed in or public, and the recovery screen) so the update message shows on all of them. */
+/** Wraps every route (signed in or public, and the recovery screen): tells the silent updater where the dentist is, and puts them back after an update reload. */
 function AppFrame() {
   return (
     <>
       <Outlet />
-      <UpdateBanner />
+      <ResumeAfterUpdate />
       <PhotoHealthBanner />
     </>
   );
@@ -273,9 +275,13 @@ function routes(): RouteObject[] {
 // What the "Sync details" log needs to know from the very first moment (requests' timing, hidden time, the service worker): free watchers, no timers.
 startDiagnostics();
 
-// Keep the installed app current: a new version downloads quietly and a small "New version ready · Refresh" message offers it
-// (never reloads by itself). Checked on start, when the app comes back to the front, and every 30 minutes.
+// Keep the installed app current, silently: a new version downloads in the background and switches in at a natural pause (the page goes to the
+// background, the app comes back after a while, Home is opened), never while anything could be lost. No bar, no countdown. See app/appUpdate.ts.
 startAppUpdate();
+// An old page after a deploy can find a part of the app gone from the server: it quietly gets the latest version instead of showing an error.
+startChunkRecovery();
+// The big, rarely used engines (PDF, PowerPoint, readers...) are not in the first download; one the dentist already used is refreshed quietly after an update.
+startHeavyWarm();
 
 // Read the saved sign-in (offline-safe), then keep it fresh in the background.
 startKeyboardSafe();

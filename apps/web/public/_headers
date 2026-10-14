@@ -26,3 +26,11 @@
   Cache-Control: no-cache
 /push-sw.js
   Cache-Control: no-cache
+
+# The text files and the first file of the app have a fixed name (no hash, see vite.chunks.ts): they must always be asked for again, and so must the list of heavy files.
+/assets/i18n/*
+  Cache-Control: no-cache
+/assets/index.js
+  Cache-Control: no-cache
+/heavy-files.json
+  Cache-Control: no-cache

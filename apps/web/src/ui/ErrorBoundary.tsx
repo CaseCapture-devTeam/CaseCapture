@@ -1,7 +1,9 @@
-import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useRouteError } from 'react-router-dom';
 import { LifeBuoy, RefreshCw, TriangleAlert } from 'lucide-react';
+import { useAppUpdate } from '@/app/appUpdate';
+import { isChunkLoadError, recoverFromChunkTrouble } from '@/app/chunkRecovery';
 import { Button } from './primitives';
 import { SectionFold } from './fold';
 
@@ -21,6 +23,43 @@ const errorText = (e: unknown): string => {
  * menu stays), otherwise the whole window is used.
  */
 export function ErrorScreen({ error, inline = false }: { error?: unknown; inline?: boolean }) {
+  // A part of the app that is gone from the server (this page is older than the newest version) is not an error the dentist caused or should see.
+  if (error !== undefined && isChunkLoadError(error)) return <UpdatingScreen error={error} inline={inline} />;
+  return <ErrorScreenBody error={error} inline={inline} />;
+}
+
+/** After this long without a way to update, the plain error screen (with Reload) takes over so nobody is left waiting. */
+export const UPDATING_GIVE_UP_MS = 20 * 1000;
+
+/**
+ * "Getting the latest version…": what the dentist sees instead of an error when this page is older than the server and a screen could not be
+ * loaded. It switches the new version on at the first safe moment and the page comes back at the same address (see app/chunkRecovery.ts).
+ */
+export function UpdatingScreen({ error, inline = false }: { error?: unknown; inline?: boolean }) {
+  const { t } = useTranslation();
+  const problem = useAppUpdate((s) => s.problem);
+  const [gaveUp, setGaveUp] = useState(false);
+  useEffect(() => {
+    const stop = recoverFromChunkTrouble();
+    const giveUp = setTimeout(() => setGaveUp(true), UPDATING_GIVE_UP_MS);
+    return () => {
+      stop();
+      clearTimeout(giveUp);
+    };
+  }, []);
+  if (gaveUp) return <ErrorScreenBody error={error} inline={inline} />;
+  return (
+    <div className={inline ? 'grid min-h-[60dvh] place-items-center px-5 py-10' : 'grid min-h-dvh place-items-center bg-bg px-5 py-10 text-ink'}>
+      <div role="status" aria-live="polite" className="flex flex-col items-center gap-3 text-center">
+        <RefreshCw className="size-6 animate-spin text-accent motion-reduce:animate-none" aria-hidden />
+        <p className="text-[15px] font-semibold text-ink">{t('errorScreen.updating', 'Getting the latest version…')}</p>
+        {problem === 'offline' && <p className="max-w-xs text-[13.5px] leading-snug text-ink-3">{t('errorScreen.updatingOffline', 'You are offline. Connect to the internet and this page will finish loading.')}</p>}
+      </div>
+    </div>
+  );
+}
+
+function ErrorScreenBody({ error, inline = false }: { error?: unknown; inline?: boolean }) {
   const { t } = useTranslation();
   const detail = error === undefined ? '' : errorText(error);
   return (

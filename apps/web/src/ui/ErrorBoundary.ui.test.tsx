@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
-import { ErrorBoundary } from './ErrorBoundary';
+import { ErrorBoundary, UPDATING_GIVE_UP_MS } from './ErrorBoundary';
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -85,5 +85,41 @@ describe('ErrorBoundary', () => {
       ),
     );
     expect(host!.textContent).toContain('all fine');
+  });
+});
+
+describe('ErrorBoundary: an old page that lost a part of the app after an update', () => {
+  const OldPage = (): React.ReactElement => {
+    throw new TypeError('Failed to fetch dynamically imported module: https://app.example/assets/Editor-old.js');
+  };
+
+  it('shows "Getting the latest version…", not an error, and starts the update', async () => {
+    vi.useFakeTimers();
+    mount(
+      <ErrorBoundary>
+        <OldPage />
+      </ErrorBoundary>,
+    );
+    expect(host!.textContent).toContain('Getting the latest version');
+    expect(host!.textContent).not.toContain('Something went wrong');
+    expect(host!.textContent).not.toContain('Failed to fetch');
+    expect(host!.querySelector('[role="alert"]')).toBeNull();
+    expect(host!.querySelector('[role="status"]')).toBeTruthy();
+    vi.useRealTimers();
+  });
+
+  it('after 20 seconds without a way to update, the plain screen with Reload takes over', async () => {
+    vi.useFakeTimers();
+    mount(
+      <ErrorBoundary>
+        <OldPage />
+      </ErrorBoundary>,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(UPDATING_GIVE_UP_MS + 100);
+    });
+    expect(host!.textContent).toContain('Something went wrong');
+    expect(Array.from(host!.querySelectorAll('button')).map((b) => b.textContent)).toContain('Reload');
+    vi.useRealTimers();
   });
 });

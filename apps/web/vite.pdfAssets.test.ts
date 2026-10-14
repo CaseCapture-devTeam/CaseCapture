@@ -37,7 +37,8 @@ describe('Arabic PDF files stay out of the precache and are cached when first us
     expect(sw).toContain('pdf-arabic');
     // the rule that picks those files must not call a name that only exists in the build config (the worker has no such function)
     expect(sw).not.toMatch(/isPdfRuntimeAsset|pdfRuntimeMatch/);
-    expect(readdirSync(new URL('assets/', dist)).some((f) => /^fontkit.*\.js$/.test(f))).toBe(true);
+    // the font engine chunk now sits in the heavy folder (vite.chunks.ts), cached by the "heavy-engines" rule the first time it is used
+    expect(readdirSync(new URL('assets/heavy/', dist)).some((f) => /^fontkit.*\.js$/.test(f))).toBe(true);
     expect(existsSync(new URL('fonts/plexar-400.ttf', dist)) && existsSync(new URL('fonts/plexar-700.ttf', dist))).toBe(true);
   });
 });

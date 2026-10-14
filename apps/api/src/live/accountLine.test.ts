@@ -23,7 +23,7 @@ class FakeSocket implements LineSocket {
   }
 }
 
-function setup() {
+function setup(env: unknown = {}) {
   const accepted: FakeSocket[] = [];
   const autoResponses: unknown[] = [];
   const ctx: LineState = {
@@ -38,7 +38,7 @@ function setup() {
     upgradeResponse: (client) => new Response('upgraded', { status: 200, headers: { 'x-client': JSON.stringify(client) } }),
     now: () => 1_700_000_000_000,
   };
-  const line = new AccountLine(ctx, {}, platform);
+  const line = new AccountLine(ctx, env, platform);
   const connect = (headers: Record<string, string> = { upgrade: 'websocket', 'x-user-id': 'u1' }) => line.fetch(new Request('https://line/connect', { headers }));
   const signal = (body: unknown) => line.fetch(new Request('https://line/signal', { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) }));
   const nudge = (body: unknown) => line.fetch(new Request('https://line/nudge', { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) }));
@@ -60,6 +60,19 @@ describe('AccountLine (the per-account object)', () => {
     expect(accepted[0]!.sent).toHaveLength(1);
     const hello = liveMessageSchema.parse(JSON.parse(accepted[0]!.sent[0]!));
     expect(hello).toEqual({ type: 'hello', at: 1_700_000_000_000, everyMs: LIVE_SAFETY_EVERY_MS, mirror: true });
+  });
+
+  it('hello tells which deployment runs the line (BUILD_ID), so a device that is behind learns it the moment it reconnects after a deploy', async () => {
+    const { connect, accepted } = setup({ BUILD_ID: '71c7232a-mgq8x1k2' });
+    await connect();
+    const hello = liveMessageSchema.parse(JSON.parse(accepted[0]!.sent[0]!));
+    expect(hello).toEqual({ type: 'hello', at: 1_700_000_000_000, everyMs: LIVE_SAFETY_EVERY_MS, mirror: true, build: '71c7232a-mgq8x1k2' });
+  });
+
+  it.each([{}, undefined, { BUILD_ID: 'dev' }, { BUILD_ID: '' }, { BUILD_ID: 5 }, { BUILD_ID: 'x'.repeat(81) }])('no usable BUILD_ID (%j): hello carries no build', async (env) => {
+    const { connect, accepted } = setup(env);
+    await connect();
+    expect(JSON.parse(accepted[0]!.sent[0]!)).not.toHaveProperty('build');
   });
 
   it('refuses a request that is not an upgrade, or that does not say whose line it is', async () => {

@@ -1943,7 +1943,7 @@ function Updates({ calm }: { calm: boolean }) {
         </motion.div>
       </motion.div>
 
-      {/* the bar that takes the new version by itself, with "Later" as a way out */}
+      {/* the quiet status: the new version goes in by itself, no button to press and no waiting */}
       <motion.div className="absolute flex items-start gap-3 rounded-2xl border border-line-strong bg-surface p-3 shadow-lg" style={{ left: 22, top: 176, width: 316 }} {...enter(calm, { y: 24 }, 0.55, 0.45)}>
         <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-accent-soft text-accent-text">
           <Cycle
@@ -1968,7 +1968,7 @@ function Updates({ calm }: { calm: boolean }) {
             at={[0, UPDATE_DONE_AT]}
             items={[
               <span key="auto" dir="auto" className="block truncate text-[13px] font-semibold leading-snug text-ink">
-                {t('appUpdate.auto')}
+                {t('howItWorks.updatingQuiet')}
               </span>,
               <span key="done" dir="auto" className="block truncate text-[13px] font-semibold leading-snug text-ink">
                 {t('howItWorks.upToDate')}
@@ -1977,17 +1977,6 @@ function Updates({ calm }: { calm: boolean }) {
           />
           <div className="mt-2 flex items-center gap-2.5">
             <FillBar calm={calm} pts={UPDATE_BAR} fill="bg-accent" className="h-[5px] flex-1" />
-            {!calm && (
-              <motion.span
-                dir="auto"
-                className="inline-flex h-6 shrink-0 items-center rounded-full border border-line px-2.5 text-[11.5px] font-semibold text-ink-3"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: [0, 1, 1, 0] }}
-                transition={{ delay: 0.9, duration: UPDATE_DONE_AT - 0.9 + 0.2, times: [0, 0.2, 0.85, 1], ease: 'easeOut' }}
-              >
-                {t('appUpdate.later')}
-              </motion.span>
-            )}
           </div>
         </div>
       </motion.div>
