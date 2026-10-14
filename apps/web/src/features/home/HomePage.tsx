@@ -1,5 +1,5 @@
 /**
- * The public home page (`/`, for a visitor who is signed out). One page, phone first: top bar, headline with a picture of the app, how it works,
+ * The public home page (`/`, for a visitor who is signed out). One page, phone first: top bar, headline with a short film of a case going from photos to a finished presentation (and the specialty chips under it), how it works,
  * the four things a case becomes, the specialties, privacy in plain words, teams, a last call to action and the footer.
  * A dentist who is signed in never sees it (see `PublicWhenSignedOut` in main.tsx); the app's own home stays as it was.
  */
@@ -37,7 +37,9 @@ import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import { setLang } from '@/i18n';
 import { useTheme } from '@/app/stores';
 import { BUILT_IN_ORDER, BUILT_IN_SPECIALTIES } from '@/features/specialties/catalog';
-import { HeroSample } from './HeroSample';
+import { FilmSection } from './film/FilmSection';
+import { Reveal } from './Reveal';
+import { useReducedMotion } from './useReducedMotion';
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------
 // Small helpers
@@ -45,24 +47,6 @@ import { HeroSample } from './HeroSample';
 
 /** The specialties shown by name. "general" is the flexible template for anything else; it has its own line under the list. */
 export const HOME_SPECIALTIES = BUILT_IN_ORDER.filter((id) => id !== 'general');
-
-/** True when the visitor asked their device for less motion. Without matchMedia (old browsers, tests) it counts as "no preference". */
-function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
-
-function useReducedMotion(): boolean {
-  const [reduce, setReduce] = useState(prefersReducedMotion);
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return;
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const on = () => setReduce(mq.matches);
-    mq.addEventListener?.('change', on);
-    on();
-    return () => mq.removeEventListener?.('change', on);
-  }, []);
-  return reduce;
-}
 
 /** The page title and description (put back when the visitor leaves): there is no head helper in the app, so the page sets them itself. */
 function usePageHead(title: string, description: string) {
@@ -84,6 +68,11 @@ function usePageHead(title: string, description: string) {
       else if (prevContent !== null) meta?.setAttribute('content', prevContent);
     };
   }, [title, description]);
+}
+
+/** The sign-up address of the page's buttons: where the visitor came from, and the specialty they picked under the film (if they did). */
+export function registerAddress(specialty: string | null): string {
+  return specialty ? `/register?src=home&sp=${encodeURIComponent(specialty)}` : '/register?src=home';
 }
 
 const WRAP = 'mx-auto w-full max-w-[1200px] px-4 sm:px-6 lg:px-10';
@@ -134,6 +123,9 @@ export default function HomePage() {
   const ar = i18n.language === 'ar';
   const { mode, setMode } = useTheme();
   const reduce = useReducedMotion();
+  // The specialty the visitor picked under the film: it travels to the sign-up page (`?sp=`) from every "Start free" on the page.
+  const [specialty, setSpecialty] = useState<string | null>(null);
+  const registerHref = registerAddress(specialty);
   usePageHead(t('home.docTitle'), t('home.metaDescription'));
 
   // A list of texts (the keys of `home.*` that hold arrays).
@@ -179,7 +171,7 @@ export default function HomePage() {
             <Link to="/login" className={linkCls('ghost', 'bar')}>
               {t('home.logIn')}
             </Link>
-            <Link to="/register?src=home" className={linkCls('primary', 'bar')}>
+            <Link to={registerHref} className={linkCls('primary', 'bar')}>
               {t('home.startFree')}
             </Link>
           </nav>
@@ -187,16 +179,20 @@ export default function HomePage() {
       </header>
 
       <main id="home-main">
-        {/* (b) Hero */}
-        <section aria-labelledby="home-title" className="py-10 sm:py-16 lg:py-20">
-          <div className={cx(WRAP, 'grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-14')}>
-            <div className={rise}>
-              <h1 id="home-title" className="text-[36px] font-bold leading-[1.08] tracking-[-0.03em] text-ink rtl:leading-[1.3] rtl:tracking-normal sm:text-[48px] lg:text-[56px]">
-                {t('home.hero.title')}
-              </h1>
-              <p className="mt-5 max-w-[34rem] text-[17px] leading-relaxed text-ink-2 sm:text-[18px]">{t('home.hero.body')}</p>
+        {/* (b) Hero. On a phone the order is the headline, the film, then the words and buttons (the film is what sells, so it is in the first screen); on a wide screen the words are on one side and the film on the other. */}
+        <section aria-labelledby="home-title" className="py-8 sm:py-16 lg:py-20">
+          <div className={cx(WRAP, 'grid items-start gap-x-14 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,28rem)] lg:grid-rows-[1fr_auto_auto_1fr] lg:justify-between lg:gap-y-5')}>
+            <h1
+              id="home-title"
+              className={cx('text-[36px] font-bold leading-[1.08] tracking-[-0.03em] text-ink rtl:leading-[1.3] rtl:tracking-normal sm:text-[48px] lg:col-start-1 lg:row-start-2 lg:self-end lg:text-[56px]', rise)}
+            >
+              {t('home.hero.title')}
+            </h1>
+            <FilmSection className={cx('lg:col-start-2 lg:row-span-4 lg:row-start-1 lg:self-center', rise)} specialty={specialty} onSpecialty={setSpecialty} registerHref={registerHref} />
+            <div className={cx('lg:col-start-1 lg:row-start-3', rise)}>
+              <p className="max-w-[34rem] text-[17px] leading-relaxed text-ink-2 sm:text-[18px]">{t('home.hero.body')}</p>
               <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-                <Link to="/register?src=home" className={linkCls('primary', 'lg')}>
+                <Link to={registerHref} className={linkCls('primary', 'lg')}>
                   {t('home.startFree')}
                   <ArrowRight className="size-4 rtl:rotate-180" aria-hidden />
                 </Link>
@@ -217,7 +213,6 @@ export default function HomePage() {
                 ))}
               </ul>
             </div>
-            <HeroSample className={rise} />
           </div>
         </section>
 
@@ -229,14 +224,14 @@ export default function HomePage() {
           <p className="mt-2 text-[16px] text-ink-2">{t('home.how.intro')}</p>
           <ol className="mt-8 grid gap-4 md:grid-cols-3">
             {howSteps.map((s, i) => (
-              <li key={s.title} className="flex flex-col rounded-[var(--radius)] border border-line bg-bg p-5 sm:p-6">
+              <Reveal as="li" i={i} key={s.title} className="flex flex-col rounded-[var(--radius)] border border-line bg-bg p-5 sm:p-6">
                 <div className="flex items-center justify-between gap-3">
                   <IconTile icon={howIcons[i] ?? Camera} />
                   <span className="text-[13px] font-semibold text-ink-3">{t('home.how.stepN', { n: i + 1 })}</span>
                 </div>
                 <h3 className="mt-4 text-[20px] font-bold leading-snug tracking-[-0.01em] text-ink rtl:tracking-normal">{s.title}</h3>
                 <p className="mt-2 text-[15px] leading-relaxed text-ink-2">{s.body}</p>
-              </li>
+              </Reveal>
             ))}
           </ol>
           <Link to="/how-it-works" className="mt-6 inline-flex min-h-11 items-center gap-1.5 rounded-lg text-[15px] font-semibold text-accent-text hover:underline">
@@ -253,11 +248,11 @@ export default function HomePage() {
           <p className="mt-2 max-w-[40rem] text-[16px] text-ink-2">{t('home.outputs.intro')}</p>
           <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {outputs.map((o, i) => (
-              <li key={o.title} className="rounded-[var(--radius)] border border-line bg-surface p-5 sm:p-6">
+              <Reveal as="li" i={i} key={o.title} className="rounded-[var(--radius)] border border-line bg-surface p-5 sm:p-6">
                 <IconTile icon={outputIcons[i] ?? FileText} />
                 <h3 className="mt-4 text-[18px] font-bold leading-snug text-ink">{o.title}</h3>
                 <p className="mt-1.5 text-[14.5px] leading-relaxed text-ink-2">{o.body}</p>
-              </li>
+              </Reveal>
             ))}
           </ul>
         </Section>
@@ -352,7 +347,7 @@ export default function HomePage() {
               </h2>
               <p className="mx-auto mt-3 max-w-[34rem] text-[16px] leading-relaxed text-ink-2">{t('home.cta.body')}</p>
               <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
-                <Link to="/register?src=home" className={linkCls('primary', 'lg')}>
+                <Link to={registerHref} className={linkCls('primary', 'lg')}>
                   {t('home.startFree')}
                   <ArrowRight className="size-4 rtl:rotate-180" aria-hidden />
                 </Link>
@@ -377,7 +372,7 @@ export default function HomePage() {
               { to: '/legal/privacy', text: t('home.footer.privacy') },
               { to: '/legal/terms', text: t('home.footer.terms') },
               { to: '/login', text: t('home.logIn') },
-              { to: '/register?src=home', text: t('home.createAccount') },
+              { to: registerHref, text: t('home.createAccount') },
             ].map((l) => (
               <Link key={l.to} to={l.to} className="inline-flex min-h-11 items-center rounded-lg px-2.5 text-[14.5px] font-medium text-ink-2 hover:text-ink hover:underline">
                 {l.text}

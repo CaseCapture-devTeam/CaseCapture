@@ -14,6 +14,8 @@ import { useAppConfig } from '@/features/appconfig/store';
 import { whatsappLink } from '@/features/admin/format';
 import { captureReferralCode, clearStoredReferralCode } from '@/features/referral/refCode';
 import { captureShareFrom, captureSignupSource, clearStoredSignupSource } from './signupSource';
+import { captureSignupSpecialty } from './signupSpecialty';
+import { BUILT_IN_SPECIALTIES } from '@/features/specialties/catalog';
 import { readVisitorId } from '@/features/share/visit';
 
 /** Live password rules — the same two rules the server enforces (8+ characters, not only digits). */
@@ -40,7 +42,7 @@ function PasswordRules({ password }: { password: string }) {
 }
 
 export default function RegisterPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const register = useSession((s) => s.register);
   const formRef = useRef<HTMLFormElement>(null);
   const [form, setForm] = useState({ name: '', phone: '', email: '', password: '' });
@@ -57,6 +59,9 @@ export default function RegisterPage() {
   const src = useMemo(() => captureSignupSource(loc.search), [loc.search]);
   // ... and which shared link the tapped button belonged to (a public id; with the visit id below it lets us thank the dentist who shared that case with a count).
   const shareFrom = useMemo(() => captureShareFrom(loc.search), [loc.search]);
+  // ... and the specialty picked under the home page film (`sp=`): it only decides which sample case Home offers first, so the page just says so.
+  const pickedSpecialty = useMemo(() => captureSignupSpecialty(loc.search), [loc.search]);
+  const pickedName = pickedSpecialty ? (i18n.language === 'ar' ? BUILT_IN_SPECIALTIES[pickedSpecialty]?.nameAr : BUILT_IN_SPECIALTIES[pickedSpecialty]?.name) : null;
   const referrals = config?.engagement?.referrals;
   const showInvite = !!ref && referrals?.enabled !== false && (referrals?.inviteeCredits ?? 0) > 0;
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));
@@ -137,6 +142,11 @@ export default function RegisterPage() {
           <Gift className="mt-0.5 size-5 shrink-0 text-reward-text" aria-hidden />
           <p>{t('invite.registerLine', { count: referrals?.inviteeCredits ?? 0, after: t(`invite.after_${referrals?.trigger ?? 'first_export'}`) })}</p>
         </div>
+      )}
+      {pickedName && (
+        <p role="note" data-testid="register-specialty" className="mb-5 rounded-xl bg-accent-soft p-3.5 text-[14px] leading-snug text-accent-text">
+          {t('auth.register.pickedSpecialty', { name: pickedName })}
+        </p>
       )}
       <form ref={formRef} onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-4">
         <FormAlert message={formError} />

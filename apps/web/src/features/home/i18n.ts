@@ -21,22 +21,6 @@ const en = {
     devices: 'Phone, tablet and PC',
   },
 
-  // The picture beside the headline: a made-up sample case drawn with the app's own tooth chart.
-  sample: {
-    alt: 'A sample case in CaseCapture: a tooth chart with findings and treatment plan, a list of three treatment steps with one done and one in progress, and a progress bar.',
-    chart: 'Sample tooth chart: caries on 16, root canal treated 26, missing 36, a filling on 46. Planned: filling on 16, crown on 26, implant on 36.',
-    cycle: ['Diagnose', 'Plan', 'Track'],
-    plan: 'Treatment plan',
-    steps: [
-      { name: 'Filling', tooth: 'Tooth 16', state: 'done' },
-      { name: 'Crown', tooth: 'Tooth 26', state: 'now' },
-      { name: 'Implant', tooth: 'Tooth 36', state: 'next' },
-    ],
-    done: 'Done',
-    now: 'In progress',
-    next: 'Planned',
-    progress: '1 of 3 steps done',
-  },
 
   how: {
     title: 'How it works',
@@ -125,21 +109,6 @@ const ar: typeof en = {
     devices: 'على الهاتف واللوحي والكمبيوتر',
   },
 
-  sample: {
-    alt: 'حالة تجريبية في كيس كابتشر: مخطط أسنان عليه الموجودات وخطة العلاج، وقائمة من ثلاث خطوات علاج إحداها منتهية وأخرى جارية، وشريط تقدّم.',
-    chart: 'مخطط أسنان تجريبي: تسوس في 16، سن 26 معالج لبيًا، السن 36 مفقود، حشوة في 46. المخطط له: حشوة في 16، تاج في 26، زرعة في 36.',
-    cycle: ['التشخيص', 'الخطة', 'المتابعة'],
-    plan: 'خطة العلاج',
-    steps: [
-      { name: 'حشوة', tooth: 'السن 16', state: 'done' },
-      { name: 'تاج', tooth: 'السن 26', state: 'now' },
-      { name: 'زرعة', tooth: 'السن 36', state: 'next' },
-    ],
-    done: 'تمّت',
-    now: 'جارية',
-    next: 'مخطط لها',
-    progress: 'خطوة واحدة من 3 منتهية',
-  },
 
   how: {
     title: 'كيف يعمل',

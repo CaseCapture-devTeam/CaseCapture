@@ -40,6 +40,11 @@ describe('which specialty the card starts with', () => {
     expect(startingSpecialty({ profile: null, defaultSpecialty: 'perio', recent: ['endo'], offered })).toEqual({ id: 'perio', fromProfile: false });
     expect(startingSpecialty({ profile: null, defaultSpecialty: null, recent: ['x', 'endo'], offered })).toEqual({ id: 'endo', fromProfile: false });
   });
+  it('the one picked on the home page before signing up comes before the default, but never before the profile', () => {
+    expect(startingSpecialty({ profile: null, defaultSpecialty: 'perio', recent: ['endo'], offered, chosen: 'ortho' })).toEqual({ id: 'ortho', fromProfile: false });
+    expect(startingSpecialty({ profile: 'endo', defaultSpecialty: null, recent: [], offered, chosen: 'ortho' })).toEqual({ id: 'endo', fromProfile: true });
+    expect(startingSpecialty({ profile: null, defaultSpecialty: 'perio', recent: [], offered, chosen: 'nonsense' })).toEqual({ id: 'perio', fromProfile: false });
+  });
   it('a specialty with no sample (a dentist’s own template) is not used', () => {
     expect(startingSpecialty({ profile: 't_mine', defaultSpecialty: null, recent: [], offered })).toEqual({ id: 'ortho', fromProfile: false });
   });

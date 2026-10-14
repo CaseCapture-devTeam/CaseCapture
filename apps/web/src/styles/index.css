@@ -855,6 +855,39 @@ html[data-capturing] [data-support-bubble] {
   animation: home-rise 240ms var(--ease-out) both;
 }
 
+/* The home page film: the caption of each beat slides in a few pixels and fades (opacity + transform only). */
+@keyframes film-caption-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.film-caption-in {
+  animation: film-caption-in 320ms var(--ease-out) both;
+}
+
+/* The home page cards that rise as they scroll into view (see features/home/Reveal.tsx): calm, once, transform + opacity only. */
+.reveal {
+  opacity: 0;
+  transform: translateY(14px);
+  transition:
+    opacity 480ms var(--ease-out),
+    transform 480ms var(--ease-out);
+}
+.reveal.reveal-in {
+  opacity: 1;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    transform: none;
+  }
+}
+
 /*
   The call-to-action a visitor of a shared case should notice ("Make a case like this, free"): a halo in the accent colour that is ALWAYS there (a 16 px
   blurred glow and a hairline ring on the button itself) and breathes gently into a wider one (the ::before layer fades between 55 % and 100 %, about every
