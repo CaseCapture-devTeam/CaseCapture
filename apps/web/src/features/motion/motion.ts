@@ -77,8 +77,14 @@ export function setMotionAccountActive(active: boolean): void {
   notify();
 }
 
+/**
+ * Development only (never in a built app): `?motion=off|gentle|full` in the address forces a mode for this page load, so a screenshot or a recording of any of them can
+ * be made without signing in (public pages always run on Auto otherwise).
+ */
+let forced: MotionMode | null = null;
+
 /** The mode right now, worked out fresh (the device's answer can change while the app is open). */
-export const getMotionMode = (): MotionMode => resolveMotion(accountActive ? setting : 'auto', osAsksForLess());
+export const getMotionMode = (): MotionMode => forced ?? resolveMotion(accountActive ? setting : 'auto', osAsksForLess());
 
 /** When (ms) the dentist last chose a setting on this device. Missing = never chose here: such a device takes the account's. */
 export function motionChosenAt(): number | null {
@@ -137,6 +143,11 @@ let started = false;
 export function initMotion(): void {
   if (typeof window === 'undefined') return;
   setting = readStored();
+  forced = null;
+  if (import.meta.env.DEV) {
+    const asked = new URLSearchParams(window.location.search).get('motion');
+    if (asked === 'full' || asked === 'gentle' || asked === 'off') forced = asked;
+  }
   applyMotion();
   if (started) return;
   started = true;

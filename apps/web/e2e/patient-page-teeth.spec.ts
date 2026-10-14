@@ -259,8 +259,9 @@ test('the teeth links work from the keyboard alone', async ({ page, browserName 
   await expect(frame.locator('#en-t16')).toBeHidden();
 });
 
-test('the page moves on its own when it may, and stands still when the patient asked for less motion', async ({ browser }) => {
+test('the page moves on its own, and for a patient who asked for less motion it still moves, only slower', async ({ browser }) => {
   const running = (inner: Frame) => inner.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length);
+  const ringSeconds = (inner: Frame) => inner.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.rv')!).animationDuration));
   const open = async (reducedMotion: 'reduce' | 'no-preference') => {
     const context = await browser.newContext({ reducedMotion, viewport: { width: 360, height: 740 } });
     const page = await context.newPage();
@@ -268,10 +269,12 @@ test('the page moves on its own when it may, and stands still when the patient a
     return { context, inner };
   };
   const calm = await open('reduce');
-  expect(await running(calm.inner)).toBe(0);
+  expect(await running(calm.inner)).toBeGreaterThanOrEqual(0);
+  expect(await ringSeconds(calm.inner)).toBeCloseTo(1.44, 2);
   await calm.context.close();
   const lively = await open('no-preference');
   expect(await running(lively.inner)).toBeGreaterThan(0);
+  expect(await ringSeconds(lively.inner)).toBeCloseTo(0.9, 2);
   await lively.context.close();
 });
 

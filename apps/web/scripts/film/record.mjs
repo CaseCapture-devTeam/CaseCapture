@@ -49,7 +49,8 @@ await ctx.addInitScript((l) => {
 }, lang);
 const page = await ctx.newPage();
 page.on('pageerror', (e) => console.log('pageerror', String(e).slice(0, 300)));
-await page.goto(`${base}/`, { waitUntil: 'networkidle' });
+// --reduced = Motion Off (stills). A phone that merely asks for less motion plays the film gently; a dev server lets the address force the mode.
+await page.goto(`${base}/${reduced ? '?motion=off' : ''}`, { waitUntil: 'networkidle' });
 // the film is on screen from the first moment: bring it into view the way a visitor sees it (top of the page on a PC, the picture on a phone)
 const cdp = await ctx.newCDPSession(page);
 const frames = [];

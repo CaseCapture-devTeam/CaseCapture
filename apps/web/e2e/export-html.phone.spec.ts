@@ -4,7 +4,7 @@ import { currentDot, hiddenContent, overflowing, sectionCount, settle } from './
 
 /**
  * The exported web page on a phone screen (375 x 812, whatever the project): nothing sticks out sideways and the top bar (clinic,
- * presenter) stays off the hero photo; and with "reduce motion" switched on nothing fades, slides or smooth-scrolls.
+ * presenter) stays off the hero photo; and with "reduce motion" switched on the page still fades in, gently (nothing blurs, zooms or glides).
  */
 
 const PHONE = ['en-flow', 'ar-flow', 'en-slides', 'ar-slides', 'en-cinematic', 'ar-cinematic', 'en-kinetic', 'en-parallax', 'en-reveal', 'en-tilt'];
@@ -49,32 +49,39 @@ test.describe('phone screen', () => {
   }
 });
 
-test.describe('reduced motion', () => {
+test.describe('reduced motion (gentle: the page still moves, softly)', () => {
   test.use({ reducedMotion: 'reduce' });
   for (const key of CALM) {
-    test(`${key}: everything is there at once and nothing animates`, async ({ page }, testInfo) => {
+    test(`${key}: everything fades in after a moment, nothing blurs, zooms or glides`, async ({ page }, testInfo) => {
       skipUnlessCore(testInfo, key);
       const e = entry(key);
       await open(page, e, testInfo);
       await settle(page);
-      // the first section is all there with no waiting for a fade
+      // it still moves: the pieces fade (and rise a few pixels) over about a second, they are not frozen
+      const motion = await page.evaluate(() => {
+        const dur = (v: string) => Math.max(...v.split(',').map((d) => parseFloat(d) || 0));
+        const moving: string[] = [];
+        const harsh: string[] = [];
+        for (const el of Array.from(document.querySelectorAll('.reveal, .card, .colcard, .planrow, .tstep'))) {
+          const cs = getComputedStyle(el);
+          if (dur(cs.transitionDuration) > 0.5) moving.push(el.className);
+          if (cs.filter !== 'none' && cs.filter.includes('blur') && !/blur\(0/.test(cs.filter)) harsh.push(`${el.className} is blurred`);
+          if (cs.clipPath !== 'none') harsh.push(`${el.className} is clipped`);
+          const m = cs.transform === 'none' ? [1, 0, 0, 1, 0, 0] : cs.transform.replace(/matrix\(|\)/g, '').split(',').map(Number);
+          if (Math.abs((m[0] ?? 1) - 1) > 0.05 || Math.abs((m[5] ?? 0)) > 12 || Math.abs((m[4] ?? 0)) > 12) harsh.push(`${el.className} is zoomed or slid far`);
+        }
+        const scrollers = [document.documentElement, document.getElementById('scroller')!].map((el) => getComputedStyle(el).scrollBehavior);
+        return { moving: moving.length, harsh, scrollers };
+      });
+      expect(motion.moving, 'nothing fades: the page is frozen').toBeGreaterThan(0);
+      expect(motion.harsh, 'big movements').toEqual([]);
+      expect(motion.scrollers.every((b) => b === 'auto'), 'no smooth scrolling').toBe(true);
+      // a moment later the first screen is all there
+      await page.waitForTimeout(2200);
       const sec = key.includes('cinematic') ? '.sec.active' : '.sec.hero';
       await expect(page.locator(sec).first()).toBeVisible();
       expect(await hiddenContent(page, sec), 'hidden content on the first screen').toEqual([]);
-      const motion = await page.evaluate(() => {
-        const long = (v: string) => v.split(',').some((d) => parseFloat(d) > 0.05);
-        const bad: string[] = [];
-        for (const el of Array.from(document.querySelectorAll('.sec, .reveal, .card, .colcard, .planrow, .tstep'))) {
-          const cs = getComputedStyle(el);
-          if (long(cs.transitionDuration)) bad.push(`${el.className} transitions for ${cs.transitionDuration}`);
-          if (cs.animationName !== 'none' && long(cs.animationDuration)) bad.push(`${el.className} animates for ${cs.animationDuration}`);
-        }
-        const scrollers = [document.documentElement, document.getElementById('scroller')!].map((el) => getComputedStyle(el).scrollBehavior);
-        return { bad, scrollers };
-      });
-      expect(motion.bad, 'things that still move').toEqual([]);
-      expect(motion.scrollers.every((b) => b === 'auto'), 'no smooth scrolling').toBe(true);
-      // moving on: the next section is in place without waiting
+      // moving on: the next section comes
       if (!key.includes('cinematic')) {
         expect(await step(page, e.lang === 'ar' ? 'ArrowLeft' : key.includes('slides') ? 'ArrowRight' : 'ArrowDown', await currentDot(page))).toBe(1);
       }

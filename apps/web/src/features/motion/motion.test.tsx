@@ -331,3 +331,24 @@ describe('nothing in the app asks the phone for "reduce motion" on its own', () 
     expect(files.some((f) => f.endsWith(`home${sep}useReducedMotion.ts`))).toBe(false);
   });
 });
+
+describe('the development-only address switch', () => {
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    initMotion();
+  });
+
+  it('?motion=off forces a mode for the page load (dev builds only), even for a signed-out visitor, and a wrong value does nothing', () => {
+    setMotionAccountActive(false);
+    window.history.replaceState(null, '', '/?motion=off');
+    initMotion();
+    expect(getMotionMode()).toBe('off');
+    expect(document.documentElement.getAttribute('data-motion')).toBe('off');
+    window.history.replaceState(null, '', '/?motion=gentle');
+    initMotion();
+    expect(getMotionMode()).toBe('gentle');
+    window.history.replaceState(null, '', '/?motion=wild');
+    initMotion();
+    expect(getMotionMode()).toBe('full');
+  });
+});
