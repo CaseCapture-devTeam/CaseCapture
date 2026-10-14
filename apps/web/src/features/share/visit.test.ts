@@ -28,6 +28,7 @@ import {
   scrollFromMessage,
 } from './visit';
 import { HOW_RING_STYLE } from './howGlyph';
+import { FIT_CSS } from '@/features/export/html/fitCss';
 
 beforeEach(() => localStorage.clear());
 afterEach(() => vi.restoreAllMocks());
@@ -125,6 +126,86 @@ describe('the scroll counter added to the shared page', () => {
     vi.advanceTimersByTime(1600);
     vi.useRealTimers();
     expect(messages).toEqual([{ t: 'cc-scroll', pct: 100 }]);
+  });
+});
+
+describe('the scroll counter measures reading, not width', () => {
+  const size = (el: Element, v: { top?: number; left?: number; ch: number; sh: number; cw: number; sw: number }) => {
+    const def = (k: string, val: number) => Object.defineProperty(el, k, { configurable: true, value: val });
+    def('scrollTop', v.top ?? 0);
+    def('scrollLeft', v.left ?? 0);
+    def('clientHeight', v.ch);
+    def('scrollHeight', v.sh);
+    def('clientWidth', v.cw);
+    def('scrollWidth', v.sw);
+  };
+  const read = (inner: string, v: Parameters<typeof size>[1]): unknown[] => {
+    document.body.innerHTML = inner;
+    size(document.querySelector('.scroller')!, v);
+    const messages: unknown[] = [];
+    vi.spyOn(window.parent, 'postMessage').mockImplementation(((d: unknown) => void messages.push(d)) as typeof window.postMessage);
+    // the probe listens on the window for as long as its page lives: take those listeners off again so they do not report into the next test
+    const add = window.addEventListener.bind(window);
+    vi.spyOn(window, 'addEventListener').mockImplementation(((type: string, fn: EventListener, opts?: boolean | AddEventListenerOptions) => {
+      listeners.push([type, fn, opts]);
+      add(type, fn, opts);
+    }) as typeof window.addEventListener);
+    vi.useFakeTimers();
+    new Function(SCROLL_PROBE)();
+    vi.advanceTimersByTime(1600);
+    vi.useRealTimers();
+    return messages;
+  };
+  const listeners: [string, EventListener, boolean | AddEventListenerOptions | undefined][] = [];
+  afterEach(() => {
+    for (const [type, fn, opts] of listeners.splice(0)) window.removeEventListener(type, fn, opts);
+    document.body.innerHTML = '';
+  });
+
+  it('a vertical list that is a little wider than the screen (a glow sticking out) is read vertically only: the top of a long page is not "90 % read"', () => {
+    expect(read('<div class="scroller"></div>', { ch: 700, sh: 7000, cw: 360, sw: 396 })).toEqual([{ t: 'cc-scroll', pct: 10 }]);
+  });
+
+  it('a vertical list as wide as the screen is the same', () => {
+    expect(read('<div class="scroller"></div>', { top: 1750, ch: 700, sh: 7000, cw: 360, sw: 360 })).toEqual([{ t: 'cc-scroll', pct: 35 }]);
+  });
+
+  it('the horizontal deck is still read by its width', () => {
+    expect(read('<div class="m-slides"><div class="scroller"></div></div>', { left: 0, ch: 700, sh: 700, cw: 360, sw: 2880 })).toEqual([{ t: 'cc-scroll', pct: 13 }]);
+  });
+
+  it('a right-to-left deck, whose scrollLeft is negative, is read the same way', () => {
+    expect(read('<div class="m-slides"><div class="scroller"></div></div>', { left: -1440, ch: 700, sh: 700, cw: 360, sw: 2880 })).toEqual([{ t: 'cc-scroll', pct: 63 }]);
+  });
+});
+
+describe('the share page keeps an older case page inside a phone screen', () => {
+  it('adds the fit rules to the style it injects, so a link shared before the fix (stored encrypted with the old style) is put right when it is viewed', () => {
+    expect(SHARE_BAR_STYLE).toContain(FIT_CSS);
+    const out = injectShareFrame('<!doctype html><html><body><h1>x</h1></body></html>');
+    expect(out).toContain(`<style>${SHARE_BAR_STYLE}</style>`);
+    for (const rule of [
+      '.js .scroller{overflow-x:hidden}',
+      '.js .m-slides .sec,.js .m-cinematic .sec{overflow-x:hidden}',
+      '@supports (overflow:clip){.sec{overflow-x:clip}}',
+      '.arr-panel .colgrid{grid-template-columns:minmax(0,1fr)}',
+      'minmax(min(100%,320px),1fr)',
+      'overflow-wrap:anywhere',
+    ]) {
+      expect(SHARE_BAR_STYLE, rule).toContain(rule);
+    }
+  });
+
+  it('stops the double-tap zoom on the case but never the pinch', () => {
+    expect(SHARE_BAR_STYLE).toContain('.js .scroller{touch-action:manipulation}');
+    expect(SHARE_BAR_STYLE).not.toMatch(/touch-action:\s*(none|pan-)/);
+    expect(SHARE_BAR_STYLE).not.toMatch(/user-scalable|maximum-scale/);
+  });
+
+  it('never changes how the horizontal deck scrolls on purpose, and only appends rules (nothing important, nothing global)', () => {
+    expect(FIT_CSS).not.toContain('.m-slides .scroller');
+    expect(FIT_CSS).not.toContain('!important');
+    expect(FIT_CSS).not.toMatch(/(^|\})(html|body|\*)[,{]/);
   });
 });
 
