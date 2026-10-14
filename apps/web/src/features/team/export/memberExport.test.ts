@@ -15,6 +15,12 @@ import { saveTeamKey } from '../keys';
 import { getCaseRow, patchCaseRow } from '../cache';
 import { teamCredit, type CreditMember } from '../credit';
 import { getCase } from '@/features/cases/repo';
+import { useSpecialties } from '@/app/stores';
+import { BUILT_IN_SPECIALTIES } from '@/features/specialties/catalog';
+import { startClinical } from '@/features/specialties/widgets/clinicalConfig';
+import { effectiveSchema, effectiveTool } from '@/features/specialties/widgets/effective';
+import { CEPH_SCHEMA } from '@/features/specialties/widgets/tools/ceph.tool';
+import { setNorm } from '@/features/templates/clinicalOps';
 import { exportSharedCase, type MemberExportDeps } from './memberExport';
 
 vi.setConfig({ testTimeout: 60000 });
@@ -50,14 +56,18 @@ beforeEach(() => {
   caseEvents.trackFeature.mockClear();
 });
 afterEach(async () => {
+  useSpecialties.setState({ custom: [] });
   await w.cleanup();
 });
 
 /** A shared case the colleague has opened once (so this device holds its decrypted copy). */
-async function sharedAndOpened(allowExport = true): Promise<{ teamId: string; caseId: string }> {
+async function sharedAndOpened(allowExport = true, leadTemplate?: object, over?: Parameters<typeof makeLeadCase>[0]): Promise<{ teamId: string; caseId: string }> {
   const { caseId, teamId, key } = await w.as(lead, async () => {
-    const { c } = await makeLeadCase();
+    // (the lead's own template, with his edited norms; the screens read it by the case's specialty)
+    if (leadTemplate) useSpecialties.setState({ custom: [leadTemplate as never] });
+    const { c } = await makeLeadCase(over);
     const { teamCaseId } = await lead.store.share(c.id, { showPatient: true, allowExport });
+    useSpecialties.setState({ custom: [] });
     return { caseId: c.id, teamId: teamCaseId, key: (await getCase(c.id))!.team!.key };
   });
   const inv = await w.as(lead, () => lead.store.invite(caseId, { role: 'viewer', stageIds: [] }));
@@ -201,6 +211,24 @@ describe('a colleague exports a shared case', () => {
     const retry = deps();
     expect(await w.as(col, () => exportSharedCase(teamId, ['pptx'], { deps: retry.merged }))).toMatchObject({ ok: true, charged: false });
     expect(retry.authorise.mock.calls[0]![0]).toMatchObject({ kind: 'free' });
+  });
+
+  it('builds the files from the lead’s own normal ranges: the specialty it gets carries them, so SNA 86 is read with his 85 ± 2, not the standard 82 ± 2', async () => {
+    const template = { ...BUILT_IN_SPECIALTIES.endo!, builtIn: false, clinical: setNorm(startClinical(BUILT_IN_SPECIALTIES.endo!.widgets), 'ceph', 'sna', { mean: 85, sd: 2 }) };
+    const { teamId } = await sharedAndOpened(true, template, (c) => void (c.widgets = { ...c.widgets, ceph: { formatVersion: 1, sna: 86 } }));
+    const d = deps();
+    expect(await w.as(col, () => exportSharedCase(teamId, ['pptx'], { deps: d.merged }))).toMatchObject({ ok: true });
+    const [, spArg] = d.generate.mock.calls[0]! as unknown as [unknown, import('@/features/specialties/catalog').Specialty];
+    expect(spArg.builtIn).toBe(false);
+    expect(spArg.clinical?.tools).toEqual([{ id: 'ceph', on: true, edits: { sna: { norm: { mean: 85, sd: 2 } } } }]);
+    // the pieces that make the slides read the tool and its table through this specialty
+    const sna = (sp: typeof spArg) => effectiveSchema(sp, CEPH_SCHEMA).sections.flatMap((x) => x.fields).find((f) => f.key === 'sna') as { norm: unknown };
+    expect(sna(spArg).norm).toEqual({ mean: 85, sd: 2 });
+    expect(effectiveTool(spArg, 'ceph')).toBeDefined();
+    // the colleague’s own templates are not touched
+    expect(useSpecialties.getState().custom).toEqual([]);
+    // and a lead who edited nothing still shares the standard norms
+    expect(sna({ ...spArg, clinical: undefined })).toMatchObject({ norm: { mean: 82, sd: 2 } });
   });
 
   it('is "gone" once the colleague was removed', async () => {

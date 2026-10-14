@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { getSpecialty, useEditor } from '@/app/stores';
+import { getSpecialty, useEditor, useSpecialties } from '@/app/stores';
 import type { CaseRecord } from '@/domain/types';
 import { useAppConfig } from '@/features/appconfig/store';
 import { combineFeatures } from '@/features/appconfig/features';
@@ -446,6 +446,22 @@ export function startTeamEngine(userId: string, deps: EngineDeps = defaultDeps()
     }, delay);
   });
 
+  // The lead edits his normal ranges in My templates (or his templates only finished loading): the shared copies carry them, so every shared case is looked at once,
+  // after a pause (he may be typing a few numbers). Nothing else about a template reaches a shared copy, so only a change of the ranges counts.
+  const normsOf = () => JSON.stringify(useSpecialties.getState().custom.map((t) => [t.id, t.clinical?.tools.map((x) => [x.id, x.edits])]));
+  let lastNorms = normsOf();
+  let normsTimer: ReturnType<typeof setTimeout> | null = null;
+  const unsubTemplates = useSpecialties.subscribe(() => {
+    const now = normsOf();
+    if (now === lastNorms) return;
+    lastNorms = now;
+    if (normsTimer) clearTimeout(normsTimer);
+    normsTimer = setTimeout(() => {
+      normsTimer = null;
+      if (teamsEnabled()) void runAll();
+    }, delay);
+  });
+
   // The owner's switch (and the licence card) may arrive after the app started: the first pass then happens when the feature turns on.
   let wasOn = teamsEnabled();
   const recheck = () => {
@@ -476,6 +492,8 @@ export function startTeamEngine(userId: string, deps: EngineDeps = defaultDeps()
 
   const stop = () => {
     if (timer) clearTimeout(timer);
+    if (normsTimer) clearTimeout(normsTimer);
+    unsubTemplates();
     unsubscribe();
     unsubSession();
     unsubConfig();
