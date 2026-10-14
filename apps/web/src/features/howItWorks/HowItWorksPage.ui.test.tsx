@@ -309,9 +309,9 @@ describe('How it works: the story', () => {
     expect(btn('Next scene')).toBeUndefined();
     expect(btn('Pause')).toBeUndefined();
     expect(host!.querySelector('h1')!.className).toContain('sr-only');
-    expect(segments()).toHaveLength(26);
+    expect(segments()).toHaveLength(27);
     expect(segments().slice(9, 15)).toEqual(['9', '14', '24', '18', '19', '20']);
-    await scenes(24);
+    await scenes(25);
     expect(current()).toBe('1');
     await scenes(5);
     expect(current()).not.toBeNull();
@@ -335,7 +335,7 @@ describe('How it works: the three parts', () => {
     expect(b!.textContent).toContain('7 scenes · about 20 s');
     expect(c!.textContent).toContain('Your account, your way');
     expect(c!.textContent).toContain('Every device, your templates, updates, rewards and credits');
-    expect(c!.textContent).toContain('9 scenes · about 30 s');
+    expect(c!.textContent).toContain('10 scenes · about 30 s');
     expect(card(1).querySelector('[data-testid="part-number"]')!.textContent).toContain('1');
     // The cards come before the player.
     expect(card(1).compareDocumentPosition(host!.querySelector('section')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -372,7 +372,7 @@ describe('How it works: the three parts', () => {
     expect(current()).toBe('24');
     expect(counter()).toBe('2 / 7');
     click(card(3));
-    expect(segments()).toEqual(['11', '25', '16', '28', '17', '12', '21', '13', '27']);
+    expect(segments()).toEqual(['11', '25', '16', '28', '17', '12', '21', '13', '27', '29']);
     expect(current()).toBe('11');
     expect(host!.querySelector('[data-view]')!.getAttribute('data-view')).toBe('part-3');
     // Choosing the part that is already playing starts it over.
@@ -440,7 +440,7 @@ describe('How it works: the three parts', () => {
     click(btn('Play'));
     expect(pressed()).toEqual(['3']);
     expect(current()).toBe('11');
-    await scenes(9);
+    await scenes(10);
     await headline('Ready when you are');
     expect(host!.querySelector('[data-testid="story-end"]')!.getAttribute('data-end')).toBe('finale');
     expect(host!.querySelector('a[href="/register"]')!.textContent).toBe('Create a free account');
@@ -517,6 +517,8 @@ describe('How it works: the three parts', () => {
     await tick(3300);
     expect(current()).toBe('27');
     await tick(3300);
+    expect(current()).toBe('29');
+    await tick(3300);
     expect(current()).toBe('1');
     expect(host!.querySelector('a[href="/register"]')).toBeNull();
   });
@@ -571,33 +573,33 @@ describe('How it works: "What’s new" (the playlist behind the chip on Home)', 
     mount('/how-it-works?since=3');
     expect(host!.querySelector('[data-testid="story-news-tag"]')!.textContent).toBe('What’s new');
     expect(pressed()).toEqual([]);
-    expect(segments()).toEqual(['23', '24', '18', '19', '20', '25', '28', '21', '27']);
-    expect(counter()).toBe('1 / 9');
+    expect(segments()).toEqual(['23', '24', '18', '19', '20', '25', '28', '21', '27', '29']);
+    expect(counter()).toBe('1 / 10');
     expect(host!.querySelector('h2')!.textContent).toBe('Tap a tooth. It suggests the treatment.');
-    expect(live()).toContain('Scene 1 of 9: Tap a tooth. It suggests the treatment.');
-    await scenes(8);
-    expect(current()).toBe('27');
+    expect(live()).toContain('Scene 1 of 10: Tap a tooth. It suggests the treatment.');
+    await scenes(9);
+    expect(current()).toBe('29');
   });
 
   it('?since=1 plays everything added since the first nine scenes, part by part', () => {
     mount('/how-it-works?since=1');
-    expect(segments()).toEqual(['23', '14', '24', '18', '19', '20', '15', '10', '11', '25', '16', '28', '17', '12', '21', '13', '27']);
-    expect(counter()).toBe('1 / 17');
+    expect(segments()).toEqual(['23', '14', '24', '18', '19', '20', '15', '10', '11', '25', '16', '28', '17', '12', '21', '13', '27', '29']);
+    expect(counter()).toBe('1 / 18');
   });
 
-  it('?since=6 (everything but the last two scenes seen) plays exactly the instant mirror and recharge by screenshot', async () => {
+  it('?since=6 (everything but the last three scenes seen) plays exactly the instant mirror, recharge by screenshot and the public portfolio', async () => {
     mount('/how-it-works?since=6');
     expect(host!.querySelector('[data-testid="story-news-tag"]')!.textContent).toBe('What’s new');
-    expect(segments()).toEqual(['28', '27']);
-    expect(counter()).toBe('1 / 2');
+    expect(segments()).toEqual(['28', '27', '29']);
+    expect(counter()).toBe('1 / 3');
     expect(host!.querySelector('h2')!.textContent).toBe('Tick it here, see it there at once');
-    await scenes(1);
-    expect(current()).toBe('27');
+    await scenes(2);
+    expect(current()).toBe('29');
   });
 
   it('ends on "That’s what’s new" with "See the whole story", which goes to the parts', async () => {
     mount('/how-it-works?since=3');
-    await scenes(9);
+    await scenes(10);
     expect(current()).toBeNull();
     await headline('That’s what’s new');
     expect(host!.querySelector('[data-testid="story-end"]')!.getAttribute('data-end')).toBe('news');
@@ -617,7 +619,7 @@ describe('How it works: "What’s new" (the playlist behind the chip on Home)', 
   });
 
   it('a version that is up to date has nothing to show, so the address is ignored and the story opens normally', () => {
-    mount('/how-it-works?since=7');
+    mount('/how-it-works?since=8');
     expect(host!.querySelector('[data-testid="story-news-tag"]')).toBeNull();
     expect(pressed()).toEqual(['1']);
   });
@@ -627,7 +629,7 @@ describe('How it works: "What’s new" (the playlist behind the chip on Home)', 
     document.documentElement.dir = 'rtl';
     mount('/how-it-works?since=3');
     expect(host!.querySelector('[data-testid="story-news-tag"]')!.textContent).toBe('الجديد');
-    await scenes(9);
+    await scenes(10);
     await headline('هذا هو الجديد');
     expect(btn('شاهد القصة كاملة')).toBeDefined();
   });
@@ -1037,7 +1039,7 @@ describe('How it works: reduced motion', () => {
     act(() => root!.unmount());
     host!.remove();
     mount('/how-it-works?loop=1');
-    await scenes(26);
+    await scenes(27);
     expect(current()).toBe('1');
   });
 
@@ -1107,6 +1109,7 @@ describe('How it works: the steps behind the scenes', () => {
       'Photos',
       'Credits',
       'Devices',
+      'Portfolio',
     ]);
   }, 30_000);
 });
