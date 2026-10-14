@@ -19,7 +19,7 @@ class FakeVideoEncoder {
   configured: VideoEncoderConfig | null = null;
   encoded: { timestamp: number; duration: number; key: boolean }[] = [];
   queue = 0;
-  constructor(readonly init: VideoEncoderInit, readonly opts: { failAt?: number; slow?: boolean }) {}
+  constructor(readonly init: VideoEncoderInit, readonly opts: { failAt?: number; slow?: boolean; stalled?: boolean }) {}
   get encodeQueueSize() {
     return this.queue;
   }
@@ -31,6 +31,7 @@ class FakeVideoEncoder {
     const key = !!o?.keyFrame;
     this.encoded.push({ timestamp: frame.timestamp, duration: frame.duration, key });
     this.queue++;
+    if (this.opts.stalled) return;
     if (this.opts.failAt !== undefined && this.encoded.length === this.opts.failAt) queueMicrotask(() => this.init.error(new DOMException('encoder broke')));
     // the work finishes a moment later (unless the encoder is "slow": then the queue only drains when asked to)
     queueMicrotask(() => {
@@ -46,6 +47,7 @@ class FakeVideoEncoder {
     }
   }
   async flush() {
+    if (this.opts.stalled) return new Promise<void>(() => undefined);
     this.queue = Math.max(0, this.queue);
     // deliver everything not yet delivered
     this.drain();
@@ -147,7 +149,7 @@ class FakeRecorder {
   }
 }
 
-function rig(opts: { h264?: boolean; aac?: boolean; codecs?: boolean; mp4?: boolean; webm?: boolean; failAt?: number; slow?: boolean; missingPhoto?: boolean } = {}): Rig {
+function rig(opts: { stalledEncoders?: number; h264?: boolean; aac?: boolean; codecs?: boolean; mp4?: boolean; webm?: boolean; failAt?: number; slow?: boolean; missingPhoto?: boolean } = {}): Rig {
   const clock = { ms: 0 };
   const video: FakeVideoEncoder[] = [];
   const audio: FakeAudioEncoder[] = [];
@@ -168,7 +170,7 @@ function rig(opts: { h264?: boolean; aac?: boolean; codecs?: boolean; mp4?: bool
     },
     audioConfig: async (c) => (opts.aac === false ? null : c),
     newVideoEncoder: (init) => {
-      const e = new FakeVideoEncoder(init, { failAt: opts.failAt, slow: opts.slow });
+      const e = new FakeVideoEncoder(init, { failAt: opts.failAt, slow: opts.slow, stalled: video.length < (opts.stalledEncoders ?? 0) });
       video.push(e);
       return e as unknown as VideoEncoder;
     },
@@ -193,6 +195,9 @@ function rig(opts: { h264?: boolean; aac?: boolean; codecs?: boolean; mp4?: bool
         clock.ms += 1000 / 30;
         cb();
       }, 0);
+    },
+    sleep: async (ms) => {
+      clock.ms += ms;
     },
     yieldNow: async () => {
       clock.ms += 4;
@@ -406,6 +411,34 @@ describe('the engine with WebCodecs: every frame at its exact time, faster than 
     const input = { ...MINIMAL_INPUT, after: ['gone'], pics: { ...MINIMAL_INPUT.pics, gone: { kind: 'face' as const, w: 100, h: 100 } } };
     await expect(makeCaseVideo({ storyboard: buildStoryboard(input, 'story'), loadPhoto: photo, logo: null, audio: null, env: r.env })).rejects.toMatchObject({ code: 'picture_failed' });
     expect(r.video).toHaveLength(0);
+  });
+
+  it('a stuck hardware encoder does not hang the film: it tries the software encoder, and the film is complete', async () => {
+    const r = rig({ stalledEncoders: 1 });
+    const sb = short();
+    const res = await makeCaseVideo({ storyboard: sb, loadPhoto: photo, logo: null, audio: null, mood: 'none', env: r.env });
+    expect(res.path).toBe('webcodecs');
+    expect(r.video).toHaveLength(2);
+    expect(r.video[0]!.state).toBe('closed');
+    expect(r.configs.some((c) => c.hardwareAcceleration === 'prefer-software')).toBe(true);
+    expect(res.framesDelivered).toBe(frameCount(sb.duration));
+    expect(r.video[1]!.encoded).toHaveLength(frameCount(sb.duration));
+  });
+
+  it('when the software encoder is stuck too, the browser recorder makes the film; and it says so when there is no recorder', async () => {
+    const r = rig({ stalledEncoders: 2 });
+    const res = await makeCaseVideo({ storyboard: short(), loadPhoto: photo, logo: null, audio: null, mood: 'none', env: r.env });
+    expect(res.path).toBe('recorder');
+    expect(res.framesDelivered).toBeNull();
+    const r2 = rig({ stalledEncoders: 2, mp4: false, webm: false });
+    await expect(makeCaseVideo({ storyboard: short(), loadPhoto: photo, logo: null, audio: null, mood: 'none', env: r2.env })).rejects.toMatchObject({ code: 'recorder_failed' });
+  });
+
+  it('the progress bar never goes back, not even when a second try starts', async () => {
+    const r = rig({ stalledEncoders: 1 });
+    const seen: number[] = [];
+    await makeCaseVideo({ storyboard: short(), loadPhoto: photo, logo: null, audio: null, mood: 'none', onProgress: (p) => seen.push(p.fraction), env: r.env });
+    expect([...seen].sort((a, b) => a - b)).toEqual(seen);
   });
 
   it('never talks to the network: it makes no request of its own', async () => {

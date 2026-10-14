@@ -28,6 +28,8 @@ export interface MakeOptions {
   mood?: MusicMood;
   /** Draw "Made with CaseCapture" on the closing card (when the plan has the line). Default: true. */
   brandLine?: boolean;
+  /** Force a way of recording (measuring only). Default: the best the browser has. */
+  path?: 'auto' | 'webcodecs' | 'recorder';
   /** The dentist's changes from the studio (see `applyEdits`); applied to the storyboard before it is made. */
   edits?: import('@/features/export/video/storyboard').StoryEdits;
   signal?: AbortSignal;
@@ -80,6 +82,7 @@ export async function makeVideoOfCase(o: MakeOptions): Promise<Made> {
     logo: brand.logo,
     audio: o.audio,
     mood: o.mood ?? (o.audio ? 'calm' : 'none'),
+    path: o.path,
     signal: o.signal,
     onProgress: o.onProgress,
   });

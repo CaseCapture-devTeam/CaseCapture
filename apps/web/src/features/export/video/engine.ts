@@ -97,6 +97,8 @@ export interface EngineEnv extends RendererDeps {
   raf: (cb: () => void) => void;
   /** Give the browser a moment to draw and to handle taps. */
   yieldNow: () => Promise<void>;
+  /** Wait this many milliseconds (a real timer). */
+  sleep: (ms: number) => Promise<void>;
   isHidden: () => boolean;
   onVisibility: (cb: () => void) => () => void;
   isTypeSupported: (mime: string) => boolean;
@@ -211,6 +213,7 @@ const browserEnv = (): EngineEnv => ({
   recordingCanvas: makeDomCanvas,
   now: () => performance.now(),
   raf: (cb) => void requestAnimationFrame(() => cb()),
+  sleep: (ms) => new Promise<void>((r) => setTimeout(r, ms)),
   yieldNow: () =>
     new Promise<void>((resolve) => {
       // a message to ourselves: the browser draws and handles taps first, and (unlike a timer) a hidden tab does not slow it to once a second
@@ -382,7 +385,19 @@ async function planCodecs(env: EngineEnv, sb: Storyboard, wantMusic: boolean): P
 
 const sleepFrames = 8;
 
+/** How long an encoder may give nothing back, with work waiting, before it is taken for stuck (a hardware encoder can hang on some machines). */
+export const STALL_MS = 10_000;
+
+/** The encoder stopped answering. The engine then tries the software encoder, then the recorder. */
+class CodecStall extends Error {
+  constructor() {
+    super('encoder stalled');
+    this.name = 'CodecStall';
+  }
+}
+
 async function encodeWithCodecs(j: Job, p: Prepared, plan: CodecPlan): Promise<VideoResult> {
+  let lastOut = j.env.now();
   const { env, sb } = j;
   const codecs = env.codecs!;
   const { Muxer, ArrayBufferTarget } = await env.loadMuxer();
@@ -400,6 +415,7 @@ async function encodeWithCodecs(j: Job, p: Prepared, plan: CodecPlan): Promise<V
   const venc = codecs.newVideoEncoder({
     output: (chunk, meta) => {
       delivered++;
+      lastOut = env.now();
       muxer.addVideoChunk(chunk, meta);
     },
     error: (e) => {
@@ -408,7 +424,10 @@ async function encodeWithCodecs(j: Job, p: Prepared, plan: CodecPlan): Promise<V
   });
   const aenc = plan.audio
     ? codecs.newAudioEncoder({
-        output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+        output: (chunk, meta) => {
+          lastOut = env.now();
+          muxer.addAudioChunk(chunk, meta);
+        },
         error: (e) => {
           failure = e;
         },
@@ -426,6 +445,16 @@ async function encodeWithCodecs(j: Job, p: Prepared, plan: CodecPlan): Promise<V
   const check = () => {
     j.stopIfCancelled();
     if (failure) throw new VideoError('recorder_failed', failure.message);
+    if (venc.encodeQueueSize > 0 && env.now() - lastOut > STALL_MS) throw new CodecStall();
+  };
+  /** Wait for an encoder to finish its queue, but not for ever. */
+  const finish = async (e: VideoEncoder | AudioEncoder) => {
+    const done = e.flush().then(() => true);
+    for (;;) {
+      if (await Promise.race([done, env.sleep(500).then(() => false)])) return;
+      check();
+      if (env.now() - lastOut > STALL_MS) throw new CodecStall();
+    }
   };
 
   const total = frameCount(sb.duration);
@@ -489,8 +518,8 @@ async function encodeWithCodecs(j: Job, p: Prepared, plan: CodecPlan): Promise<V
       }
     }
     j.say({ phase: 'finish', fraction: 0.98 });
-    await venc.flush();
-    if (aenc) await aenc.flush();
+    await finish(venc);
+    if (aenc) await finish(aenc);
     check();
     muxer.finalize();
   } catch (e) {
@@ -667,8 +696,12 @@ export async function makeCaseVideo(req: VideoRequest): Promise<VideoResult> {
   // progress is told at most four times a second (the last word, "done", is always told)
   let lastTold = -1e9;
   let lastPhase: VideoPhase | null = null;
-  const say: Job['say'] = (p) => {
+  let top = 0;
+  const say: Job['say'] = (p0) => {
     const now = env.now();
+    // a second try never makes the bar go back
+    const p = { ...p0, fraction: p0.fraction >= 1 ? 1 : Math.max(top, p0.fraction) };
+    top = p.fraction;
     if (p.fraction < 1 && !p.paused && p.phase === lastPhase && now - lastTold < 250) return;
     lastTold = now;
     lastPhase = p.phase;
@@ -691,7 +724,25 @@ export async function makeCaseVideo(req: VideoRequest): Promise<VideoResult> {
   j.needPcm = !!plan || !!req.audio;
   const prepared = await prepare(j);
   try {
-    return plan ? await encodeWithCodecs(j, prepared, plan) : await recordLive(j, prepared, picked!);
+    if (!plan) return await recordLive(j, prepared, picked!);
+    try {
+      return await encodeWithCodecs(j, prepared, plan);
+    } catch (e) {
+      if (!(e instanceof CodecStall)) throw e;
+    }
+    // the hardware encoder went quiet: once more with the software encoder
+    const soft = await env.codecs!.videoConfig({ ...plan.video, hardwareAcceleration: 'prefer-software' }).catch(() => null);
+    if (soft) {
+      try {
+        return await encodeWithCodecs(j, prepared, { ...plan, video: soft });
+      } catch (e) {
+        if (!(e instanceof CodecStall)) throw e;
+      }
+    }
+    // and if that is stuck too, the browser's recorder, when it has one
+    const rec = pickMime((m) => env.isTypeSupported(m));
+    if (!rec || way === 'webcodecs') throw new VideoError('recorder_failed', 'encoder stalled');
+    return await recordLive(j, prepared, rec);
   } finally {
     prepared.renderer.dispose();
   }

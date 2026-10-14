@@ -499,7 +499,10 @@ export function createRenderer(mainCtx: Ctx, sb: Storyboard, assets: Assets, dep
   // ---- the heading of a scene, dressed the way the look wants
   const heading = (title: string, u: number, part = '') => {
     const base = M.headSize * S.titleScale;
-    const maxW = W - 2 * M.m;
+    // a page number ("2/3") sits at the end of the heading: the title gives it room
+    const psz = tall ? 34 : 28;
+    const partW = part ? measure(bodyFont(psz, 700), part) + psz * 1.5 : 0;
+    const maxW = W - 2 * M.m - (part ? partW + 24 : 0);
     const bottom = headBottom(M);
     const area = bottom - M.headTop;
     const deco = S.title === 'underline' ? 36 : S.title === 'rule' ? 40 : S.title === 'pill' ? 14 : 8;
@@ -559,8 +562,7 @@ export function createRenderer(mainCtx: Ctx, sb: Storyboard, assets: Assets, dep
       cx.restore();
     }
     if (part) {
-      const psz = tall ? 34 : 28;
-      const pw = measure(bodyFont(psz, 700), part) + psz * 1.5;
+      const pw = partW;
       pill(part, rtl ? M.m : W - M.m - pw, M.headTop - 6, { bg: S.title === 'band' ? col.deep : col.soft, fg: S.title === 'band' ? '#ffffff' : col.accentInk, size: psz, a: E.seg(u, 0.3, 0.7), abs: true });
     }
   };

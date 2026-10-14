@@ -24,6 +24,8 @@ export const SHORT_MAX = 36;
 export const FULL_MAX = 90;
 /** How far the scenes may be squeezed before a scene is dropped instead. */
 export const MIN_SQUEEZE = 0.72;
+/** The most findings, and the most plan stages, a full film tells (the rest would only repeat). */
+export const MAX_LIST = 8;
 
 export const DEFAULT_ACCENT = VIDEO_STYLES.clean.accent;
 export const DEFAULT_DEEP = VIDEO_STYLES.clean.deep;
@@ -261,7 +263,7 @@ export function buildStoryboard(input: StoryInput, options: VideoFormat | Storyb
       case 'findings': {
         const all = input.findings.filter((f) => f.text.trim());
         // a short film tells one finding, the first that has a picture
-        const picked = short ? [all.find((f) => f.photoIds.length) ?? all[0]].filter((f): f is NonNullable<typeof f> => !!f) : all;
+        const picked = short ? [all.find((f) => f.photoIds.length) ?? all[0]].filter((f): f is NonNullable<typeof f> => !!f) : all.slice(0, MAX_LIST);
         pages(picked, rows.findings).forEach((pg, pi) => {
           const id = `findings-${pi + 1}`;
           push({
@@ -276,7 +278,7 @@ export function buildStoryboard(input: StoryInput, options: VideoFormat | Storyb
       }
       case 'plan': {
         const all = input.plan.filter((p2) => p2.title.trim());
-        const picked = short ? all.slice(0, rows.plan) : all;
+        const picked = short ? all.slice(0, rows.plan) : all.slice(0, MAX_LIST);
         pages(picked, rows.plan).forEach((pg, pi) => {
           const id = `plan-${pi + 1}`;
           push({
