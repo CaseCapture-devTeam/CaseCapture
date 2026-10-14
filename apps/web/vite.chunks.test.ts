@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { HASHED_NAME_PATTERN, HEAVY_DIR, HEAVY_GLOB_IGNORES, HEAVY_LIST_FILE, TEXT_DIR, assetFileName, chunkFileName, heavyRuntimeMatch, isHeavyModule, onlyHeavyFolders, textChunkOf } from './vite.chunks';
+import { ENTRY_FILE_NAMES, HASHED_NAME_PATTERN, HEAVY_DIR, HEAVY_GLOB_IGNORES, HEAVY_LIST_FILE, TEXT_DIR, assetFileName, chunkFileName, heavyRuntimeMatch, isHeavyModule, onlyHeavyFolders, textChunkOf } from './vite.chunks';
 
 const src = (p: string) => `D:/work/apps/web/src/${p}`;
 const nm = (p: string) => `D:/work/node_modules/${p}`;
@@ -82,6 +82,10 @@ describe('the service worker rules', () => {
     expect(HASHED_NAME_PATTERN.test('assets/Editor-D7YuWtPS.js')).toBe(true);
     // fixed-name text files get a content revision (otherwise an edited sentence is never noticed)
     expect(HASHED_NAME_PATTERN.test('assets/i18n/i18n-en.js')).toBe(false);
+    // the first file of the app has a fixed name too: it needs a revision, or a new version of it would never be noticed
+    expect(ENTRY_FILE_NAMES).toBe('assets/[name].js');
+    expect(HASHED_NAME_PATTERN.test('assets/index.js')).toBe(false);
+    expect(HASHED_NAME_PATTERN.test('assets/index-M8zWP3lL.css')).toBe(true);
     expect(HASHED_NAME_PATTERN.test('index.html')).toBe(false);
   });
 
@@ -108,7 +112,7 @@ describe.skipIf(!built)('in the built app', () => {
 
   it('the shell and the core screens are precached', () => {
     expect(urls).toContain('index.html');
-    for (const part of ['assets/index-', 'assets/Editor-', 'assets/SettingsPage-', 'assets/HomePage-', 'assets/Library-', 'assets/react-dom-', 'assets/i18n/i18n-en.js', 'assets/i18n/i18n-ar.js', 'brand/']) {
+    for (const part of ['assets/index.js', 'assets/Editor-', 'assets/SettingsPage-', 'assets/HomePage-', 'assets/Library-', 'assets/react-dom-', 'assets/i18n/i18n-en.js', 'assets/i18n/i18n-ar.js', 'brand/']) {
       expect(urls.some((u) => u.includes(part)), part).toBe(true);
     }
   });
@@ -134,6 +138,15 @@ describe.skipIf(!built)('in the built app', () => {
     for (const m of text) expect(m.revision, m.url).not.toBe('null');
     const hashed = manifest.find((m) => m.url.startsWith('assets/Editor-'))!;
     expect(hashed.revision).toBe('null');
+    // the first file of the app has a fixed name as well, so it has a revision too
+    expect(manifest.find((m) => m.url === 'assets/index.js')?.revision).not.toBe('null');
+  });
+
+  it('no screen file names the first file of the app with a hash (that is what made one deploy change 140 files)', () => {
+    const html = readFileSync(new URL('index.html', dist), 'utf8');
+    expect(html).toContain('/assets/index.js');
+    const hashedEntries = readdirSync(new URL('assets/', dist)).filter((f) => /^index-[A-Za-z0-9_-]{8}\.js$/.test(f));
+    expect(hashedEntries).toEqual([]);
   });
 
   it('the list of heavy files is written, precached, and every file in it exists', () => {
@@ -145,7 +158,7 @@ describe.skipIf(!built)('in the built app', () => {
 
   it('the first file of the app does not import a heavy or a missing file', () => {
     const html = readFileSync(new URL('index.html', dist), 'utf8');
-    const entry = /src="\/(assets\/index-[^"]+\.js)"/.exec(html)?.[1];
+    const entry = /src="\/(assets\/index\.js)"/.exec(html)?.[1];
     expect(entry).toBeTruthy();
     const body = readFileSync(new URL(entry!, dist), 'utf8');
     // the preload map of lazy parts may name heavy files (they load on demand); a STATIC import of one would stop the app from starting offline

@@ -11,6 +11,8 @@ import type { Plugin } from 'vite';
  *    imports a text file by a hash any more, so an edited sentence changes ONLY its own text file. The service worker still notices the change
  *    (the file is listed in its precache with a content revision, because the name has no hash) and `_headers` makes browsers ask again.
  *
+ * 1b. THE FIRST FILE (assets/index.js) has a fixed name for the same reason (see ENTRY_FILE_NAMES).
+ *
  * 2. HEAVY FILES (assets/heavy/<name>-<hash>.js). The big engines that few visits need: the PDF engines and their worker, the PowerPoint
  *    engine, the zip engine, the export and video builders, the text and X-ray readers, the How it works scenes, the home film, the sample
  *    case pictures and the owner's console. They are NOT in the service worker's precache (a first install is about half the size, and an
@@ -35,11 +37,21 @@ const inSource = (id: string): string => {
   return i < 0 ? '' : p.slice(i + 5);
 };
 
+/**
+ * Files that look like text files but are NOT only words: they use the running translator (`import i18n from '@/i18n'`), which sits in the first
+ * file of the app. A text chunk that imported it would make a loop (the first file imports the text, the text imports the first file) and
+ * a loop of files is read before it is ready. They stay ordinary files.
+ */
+const NOT_TEXT = [/^features\/home\/film\/i18n\.ts$/];
+
+/** Plain-words helpers that only the text files (and a few screens) use. They go with the text so the text never needs an ordinary file. */
+const TEXT_HELPERS = [/^features\/patientPage\/chargeWords\.ts$/];
+
 /** The name of the text chunk a module belongs to, or undefined when the module is not a text file. */
 export function textChunkOf(id: string): string | undefined {
   const rel = inSource(id);
-  if (!rel || /\.test\.tsx?$/.test(rel)) return undefined;
-  const isText = rel.startsWith('i18n/') ? rel !== 'i18n/index.ts' : /(^|\/)(i18n|consoleI18n|[\w.-]+\.i18n)\.ts$/.test(rel);
+  if (!rel || /\.test\.tsx?$/.test(rel) || NOT_TEXT.some((re) => re.test(rel))) return undefined;
+  const isText = rel.startsWith('i18n/') ? rel !== 'i18n/index.ts' : /(^|\/)(i18n[A-Z]?\w*|consoleI18n|[\w.-]+\.i18n)\.ts$/.test(rel) || TEXT_HELPERS.some((re) => re.test(rel));
   if (!isText) return undefined;
   const flat = rel
     .replace(/\.ts$/, '')
@@ -118,11 +130,19 @@ export function chunkFileName(chunk: ChunkInfo): string {
 }
 
 /**
+ * The first file of the app (assets/index.js) has a FIXED name too. About 140 other files import things from it; with a hash in its name each of them
+ * named it with the hash, so every deploy (the first file changes at every deploy: it names every screen with its hash) changed all 140 of them, and an update
+ * downloaded 2.8 MB even for a one-line fix. With a fixed name only the file itself is downloaded again. Like the text files it has a content revision in the
+ * precache and `_headers` asks browsers for it again every time.
+ */
+export const ENTRY_FILE_NAMES = 'assets/[name].js';
+
+/**
  * The files whose name already carries a content hash, so the service worker's precache needs no revision for them (workbox `dontCacheBustURLsMatching`).
  * vite-plugin-pwa's default is "everything under assets/", which would leave the fixed-name text files (assets/i18n/) without a revision: an edited sentence
- * would never be noticed. Text files are excluded here, so they get a content revision.
+ * would never be noticed. Text files and the first file are excluded here, so they get a content revision.
  */
-export const HASHED_NAME_PATTERN = /^assets\/(?!i18n\/)/;
+export const HASHED_NAME_PATTERN = /^assets\/(?!i18n\/|index\.js$)/;
 
 /** Assets that are not scripts: the PDF reader's worker file is heavy; the rest keep the usual name. */
 export function assetFileName(asset: { names?: string[]; name?: string }): string {
@@ -170,6 +190,19 @@ export function chunkGuardPlugin(): Plugin {
       for (const c of chunks) if (c.isEntry) walk(c.fileName);
       const wrong = [...start].filter((f) => f.startsWith(`${HEAVY_DIR}/`));
       if (wrong.length > 0) this.error(`The app cannot start without these heavy files, but they are not precached: ${wrong.join(', ')}`);
+      // A text file must never be part of a loop of files (it imports an ordinary file that, directly or through others, imports it back): a loop is read
+      // before it is ready, and the text would come up empty (the first real check of this build found exactly that).
+      for (const c of chunks.filter((x) => x.fileName.startsWith(`${TEXT_DIR}/`))) {
+        const seen = new Set<string>();
+        const stack = [...c.imports];
+        while (stack.length > 0) {
+          const f = stack.pop()!;
+          if (f === c.fileName) this.error(`The text file ${c.fileName} is part of a loop of files; move what it imports into the text files (TEXT_HELPERS in vite.chunks.ts).`);
+          if (seen.has(f)) continue;
+          seen.add(f);
+          stack.push(...(byFile.get(f)?.imports ?? []));
+        }
+      }
       const heavy = Object.keys(bundle)
         .filter((f) => f.startsWith(`${HEAVY_DIR}/`))
         .sort();

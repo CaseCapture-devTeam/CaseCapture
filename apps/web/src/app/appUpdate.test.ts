@@ -79,6 +79,15 @@ function newVersionWaiting() {
   return w;
 }
 const state = () => useAppUpdate.getState();
+/** The page's own build id lives in index.html (the cc-build meta tag). */
+function setBuildId(id: string | null) {
+  document.querySelector('meta[name="cc-build"]')?.remove();
+  if (id === null) return;
+  const meta = document.createElement('meta');
+  meta.name = 'cc-build';
+  meta.content = id;
+  document.head.appendChild(meta);
+}
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -99,7 +108,7 @@ afterEach(() => {
   stop?.();
   vi.useRealTimers();
   vi.restoreAllMocks();
-  vi.unstubAllEnvs();
+  setBuildId(null);
   Reflect.deleteProperty(navigator, 'serviceWorker');
   Reflect.deleteProperty(document, 'visibilityState');
 });
@@ -117,6 +126,14 @@ describe('app update: when the message shows', () => {
     newVersionWaiting();
     h.opts!.onNeedRefresh!();
     expect(state().ready).toBe(true);
+  });
+
+  it('the very first install (no other worker running yet) is not an update, even for the moment it is "waiting"', async () => {
+    reg.active = null;
+    await boot(false);
+    newVersionWaiting();
+    h.opts!.onNeedRefresh!();
+    expect(state().ready).toBe(false);
   });
 
   it('does NOT show it when the browser reports a new version but nothing is waiting', async () => {
@@ -507,7 +524,7 @@ describe('app update: the server says we are behind (noteServerBuild)', () => {
     await boot();
     reg.update.mockClear();
     noteServerBuild('b2');
-    vi.stubEnv('VITE_BUILD_ID', 'dev');
+    setBuildId('dev');
     noteServerBuild('b2');
     await settle();
     expect(state().behind).toBe(false);
@@ -515,7 +532,7 @@ describe('app update: the server says we are behind (noteServerBuild)', () => {
   });
 
   it('an empty, missing or "dev" answer from the server is ignored', async () => {
-    vi.stubEnv('VITE_BUILD_ID', 'b1');
+    setBuildId('b1');
     await boot();
     reg.update.mockClear();
     for (const v of [undefined, null, '', 'dev']) noteServerBuild(v);
@@ -525,7 +542,7 @@ describe('app update: the server says we are behind (noteServerBuild)', () => {
   });
 
   it('the same build clears "behind"', async () => {
-    vi.stubEnv('VITE_BUILD_ID', 'b1');
+    setBuildId('b1');
     await boot();
     noteServerBuild('b2');
     expect(state().behind).toBe(true);
@@ -534,7 +551,7 @@ describe('app update: the server says we are behind (noteServerBuild)', () => {
   });
 
   it('a different build sets "behind" and checks at once, ignoring the 30-second throttle', async () => {
-    vi.stubEnv('VITE_BUILD_ID', 'b1');
+    setBuildId('b1');
     await boot();
     expect(reg.update).toHaveBeenCalledTimes(1); // the check on start, a moment ago
     newVersionWaiting();
@@ -547,7 +564,7 @@ describe('app update: the server says we are behind (noteServerBuild)', () => {
   });
 
   it('about the same build it checks once, then again only after 20 seconds (the poll calls every 20 s)', async () => {
-    vi.stubEnv('VITE_BUILD_ID', 'b1');
+    setBuildId('b1');
     await boot();
     reg.update.mockClear();
     noteServerBuild('b2');
@@ -565,7 +582,7 @@ describe('app update: the server says we are behind (noteServerBuild)', () => {
   });
 
   it('a build newer still is a new reason to check at once', async () => {
-    vi.stubEnv('VITE_BUILD_ID', 'b1');
+    setBuildId('b1');
     await boot();
     reg.update.mockClear();
     noteServerBuild('b2');
@@ -577,7 +594,7 @@ describe('app update: the server says we are behind (noteServerBuild)', () => {
   });
 
   it('when the updater has not started it only remembers (no check, no error)', () => {
-    vi.stubEnv('VITE_BUILD_ID', 'b1');
+    setBuildId('b1');
     expect(() => noteServerBuild('b2')).not.toThrow();
     expect(state().behind).toBe(true);
   });
@@ -585,7 +602,7 @@ describe('app update: the server says we are behind (noteServerBuild)', () => {
 
 describe('app update: behind, but the new version is not there yet (the two halves of a deploy go live a minute apart)', () => {
   it('looks again every 20 seconds, up to 6 more times, then stops', async () => {
-    vi.stubEnv('VITE_BUILD_ID', 'b1');
+    setBuildId('b1');
     await boot();
     reg.update.mockClear();
     noteServerBuild('b2');
@@ -600,7 +617,7 @@ describe('app update: behind, but the new version is not there yet (the two halv
   });
 
   it('stops looking as soon as the new version is found', async () => {
-    vi.stubEnv('VITE_BUILD_ID', 'b1');
+    setBuildId('b1');
     await boot();
     reg.update.mockClear();
     noteServerBuild('b2');

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { registerSW } from 'virtual:pwa-register';
 import { useDrive } from '@/features/drive/store';
 import { isBusy } from './busy';
+import { ownBuildId } from './buildId';
 import { useEditor } from './stores';
 
 /**
@@ -124,7 +125,8 @@ function reloadOnce() {
 /** Re-reads what the browser knows and makes the state match it: `ready` only when a newer version is really waiting. */
 function syncFromRegistration(reg: ServiceWorkerRegistration | undefined) {
   if (!reg) return;
-  if (reg.waiting) {
+  // A worker is only a NEW version when another one is already running: the very first install is "installed" for a moment before it takes over, and is not an update.
+  if (reg.waiting && reg.active) {
     markReady();
     return;
   }
@@ -431,12 +433,6 @@ export function setCurrentPath(path: string | null) {
     if (isCalmPage(path) || fallbackDue()) pauseUntil = Date.now() + PAUSE_WINDOW_MS;
   }
   evaluateAuto();
-}
-
-/** The build id of the running app: set at deploy (`VITE_BUILD_ID`); missing or 'dev' while developing. */
-function ownBuildId(): string | null {
-  const id = import.meta.env.VITE_BUILD_ID as string | undefined;
-  return typeof id === 'string' && id !== '' && id !== 'dev' ? id : null;
 }
 
 /**

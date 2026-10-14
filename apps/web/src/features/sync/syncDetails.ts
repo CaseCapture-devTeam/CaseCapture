@@ -1,4 +1,5 @@
 import type { DriveStatus } from '@/features/drive/store';
+import { ownBuildId } from '@/app/buildId';
 import type { LockState } from '@/features/drive/passLock';
 import type { PassReport, StageReport } from '@/features/drive/passReport';
 import type { RequestNote } from '@/features/drive/netLog';
@@ -66,11 +67,8 @@ export interface DeviceFacts {
   sw: { supported: boolean; controlled: boolean; installing: boolean; waiting: boolean };
 }
 
-/** The build id of the running app, set at deploy (`VITE_BUILD_ID`); null in development. */
-export function buildId(): string | null {
-  const id = import.meta.env.VITE_BUILD_ID as string | undefined;
-  return typeof id === 'string' && id !== '' && id !== 'dev' ? id : null;
-}
+/** The build id of the running app, set at deploy (see app/buildId.ts); null in development. */
+export const buildId = ownBuildId;
 
 /** 640 -> "640 ms", 1234 -> "1.2 s", 95_000 -> "1 min 35 s". */
 export function formatMs(ms: number): string {

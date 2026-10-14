@@ -8,7 +8,7 @@ import { availableParallelism } from 'node:os';
 import { stripClinicalDocsPlugin } from './vite.stripClinicalDocs';
 import { ocrAssetsPlugin } from './vite.ocrAssets';
 import { PDF_GLOB_IGNORES, pdfRuntimeMatch } from './vite.pdfAssets';
-import { HEAVY_GLOB_IGNORES, HASHED_NAME_PATTERN, HEAVY_LIST_FILE, assetFileName, chunkFileName, chunkGuardPlugin, heavyRuntimeMatch, textCodeSplitting } from './vite.chunks';
+import { ENTRY_FILE_NAMES, HEAVY_GLOB_IGNORES, HASHED_NAME_PATTERN, HEAVY_LIST_FILE, assetFileName, chunkFileName, chunkGuardPlugin, heavyRuntimeMatch, textCodeSplitting } from './vite.chunks';
 
 const appVersion = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version;
 
@@ -124,7 +124,7 @@ export default defineConfig({
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 1500,
-    rolldownOptions: { output: { codeSplitting: textCodeSplitting, chunkFileNames: chunkFileName, assetFileNames: assetFileName } },
+    rolldownOptions: { output: { codeSplitting: textCodeSplitting, entryFileNames: ENTRY_FILE_NAMES, chunkFileNames: chunkFileName, assetFileNames: assetFileName } },
   },
   // *.ocr.test.ts run the real text engine (slow, Node): `npm run test:ocr`, see vitest.ocr.config.ts. Not part of `npm test`.
   test: {
