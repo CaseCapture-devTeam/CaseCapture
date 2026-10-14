@@ -16,7 +16,7 @@ import { artInputOfRecipe } from '@/features/sample/artInput';
 import { drawing } from '@/features/sample/art';
 import { rasterize } from '@/features/sample/art/render';
 import type { Lang } from '@/features/specialties/widgets/schema';
-import type { PhotoRecord } from '@/domain/types';
+import { justifyKey, type PhotoRecord } from '@/domain/types';
 import { buildLivePreviewContext } from '@/features/export/context';
 import { buildPreviewDeck } from '@/features/export/preview/buildPreview';
 import { SLIDE_H, SLIDE_W, renderSlideSvg } from '@/features/export/preview/renderSvg';
@@ -166,7 +166,10 @@ async function make() {
   const problem = sp.problem
     .map((col, i) => ({ label: presetAr(col.label, LANG), chips: ((c.problem?.[String(col.slot ?? i)] ?? []) as Array<{ text: string }>).map((t) => t.text) }))
     .filter((p) => p.chips.length);
-  const plan = c.plan.filter((r) => r.values.length).map((r) => ({ label: presetAr(r.label, LANG), values: r.values }));
+  // each plan line with the reason the dentist gave for it (the problem it answers), the same words the deck's rationale slide prints
+  const plan = c.plan
+    .filter((r) => r.values.length)
+    .map((r) => ({ label: presetAr(r.label, LANG), values: r.values, why: r.values.map((v) => c.justify[justifyKey(r.label.trim(), v.trim())]).find(Boolean) ?? '' }));
   const order2 = photos.map((p) => ({ id: p.id, name: p.name, cat: p.category, label: presetAr(cats.find((x) => x.id === p.category)?.label ?? p.category, LANG), cover: p.cover, kind: recipe.photos[Number(p.order)]!.kind, role: recipe.photos[Number(p.order)]!.role ?? null }));
   const jpegs: Record<string, string> = {};
   for (const p of photos) jpegs[p.id] = full.get(p.id)!;

@@ -277,6 +277,57 @@ describe('the controls', () => {
   });
 });
 
+describe('no beat is ever an empty card', () => {
+  it('the plan beat is full from its first moment: the problems with their chosen treatments, and the steps', async () => {
+    mount();
+    await settle();
+    act(() => q('[data-testid="film-segment-plan"]')!.click());
+    // not a tick has passed: the first things are already there
+    const rows = qa('[data-part="plan-rows"] > div');
+    expect(rows).toHaveLength(3);
+    for (const r of rows) {
+      expect(r.style.opacity, r.textContent!).toBe('1');
+      // a problem line (the reason written for the plan line) above the treatment
+      expect(r.querySelectorAll('p')).toHaveLength(2);
+      expect(r.querySelectorAll('p')[0]!.textContent!.length).toBeGreaterThan(3);
+    }
+    expect(qa('[data-part="plan-steps"] > li')).toHaveLength(3);
+    // and the steps get ticked off as the beat goes on
+    await tick(3200);
+    expect(q('[data-scene="plan"]')!.textContent).toContain('Done');
+  });
+
+  it('the findings beat shows its key findings from the first moment, and the problem lines beside the chart', async () => {
+    mount();
+    await settle();
+    act(() => q('[data-testid="film-segment-findings"]')!.click());
+    expect(qa('[data-scene="findings"] span.rounded-xl').length).toBeGreaterThanOrEqual(1);
+    await tick(2500);
+    expect(qa('[data-part="problem-lines"] p').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('the photos beat has pictures on the table from the first moment', async () => {
+    mount();
+    await settle();
+    act(() => q('[data-testid="film-segment-photos"]')!.click());
+    const shown = qa('[data-scene="photos"] img').filter((i) => (i.closest('div') as HTMLElement).style.opacity === '1');
+    expect(shown.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it.each(['en', 'ar'])('every specialty has what the plan and findings beats show, in %s', (lang) => {
+    const dir = resolve(__dirname, 'assets');
+    for (const id of ['ortho', 'implant', 'cosmetic', 'endo', 'prostho', 'perio', 'pedo', 'general', 'sleep', 'tmd', 'aligner', 'fullrehab', 'surgery', 'resto', 'oralmed']) {
+      const d = JSON.parse(readFileSync(resolve(dir, `${id}.${lang}.json`), 'utf8'));
+      expect(d.plan.length, `${id} plan lines`).toBeGreaterThanOrEqual(3);
+      expect(d.plan.slice(0, 3).every((r: { why?: string }) => !!r.why), `${id} reasons`).toBe(true);
+      expect(d.steps.length, `${id} steps`).toBeGreaterThanOrEqual(3);
+      expect(d.keyFindings.length, `${id} key findings`).toBeGreaterThanOrEqual(2);
+      expect(Object.keys(d.findings).length + d.problem.length, `${id} chart or problem list`).toBeGreaterThan(0);
+      expect(d.photos.length, `${id} photos`).toBe(6);
+    }
+  });
+});
+
 describe('when the pictures cannot be loaded', () => {
   it('goes straight to the last card, with the call to action, instead of waiting for a film that cannot play', async () => {
     files.fail = true;

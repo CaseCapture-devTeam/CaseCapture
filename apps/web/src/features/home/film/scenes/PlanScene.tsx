@@ -1,22 +1,34 @@
 import { useTranslation } from 'react-i18next';
-import { Check, CircleDot, ClipboardList, Circle, ListChecks } from 'lucide-react';
+import { ArrowDown, Check, CircleDot, ClipboardList, Circle, ListChecks } from 'lucide-react';
 import { cx } from '@/ui/primitives';
 import { mv, PANEL, type SceneProps } from './common';
 
-const ROWS_AT = 250;
-const ROW_STEP = 420;
-const STEPS_AT = 1800;
-const STEP_STEP = 240;
-const TICK_AT = 3000;
-const TICK_STEP = 480;
+const ROWS_AT = 0;
+const ROW_STEP = 220;
+const STEPS_AT = 0;
+const STEP_STEP = 120;
+const TICK_AT = 2300;
+const TICK_STEP = 450;
 
 type StepState = 'done' | 'now' | 'next';
 
-/** "A plan with steps": the plan lines of the sample case appear, then the steps they wrote, and the first ones are ticked off. */
+/** One line of the plan, with the problem it answers (the reason written for it) above it. */
+interface Row {
+  problem: string;
+  treatment: string;
+}
+
+/**
+ * "A plan with steps": the card is full from its first moment. The problems of the sample case come with the treatments chosen for them (each plan line with the
+ * reason written for it), then the steps those treatments wrote appear one after another and the first ones are ticked off.
+ */
 export function PlanScene({ set, t, still, rtl }: SceneProps) {
   const { t: tr } = useTranslation();
-  const plan = set.data.plan.slice(0, 3);
-  const steps = set.data.steps.slice(0, 3);
+  const { plan, problem, keyFindings, steps: allSteps } = set.data;
+  // where a plan line has no written reason, the problem list names what it answers
+  const problems = [...problem.flatMap((c) => c.chips.map((chip) => `${c.label}: ${chip}`)), ...keyFindings.map((k) => k.text)];
+  const rows: Row[] = plan.slice(0, 3).map((r, i) => ({ problem: r.why || problems[i] || r.label, treatment: `${r.label}: ${r.values.join(' · ')}` }));
+  const steps = allSteps.slice(0, 3);
   const doneTarget = Math.min(2, Math.max(0, steps.length - 1));
   const stateOf = (i: number): StepState => {
     if (i < doneTarget && t >= TICK_AT + i * TICK_STEP) return 'done';
@@ -30,32 +42,35 @@ export function PlanScene({ set, t, still, rtl }: SceneProps) {
   const word: Record<StepState, string> = { done: 'text-ok', now: 'text-accent-text', next: 'text-ink-3' };
 
   return (
-    <div className={cx(PANEL, 'flex flex-col gap-2')} data-scene="plan" dir={rtl ? 'rtl' : 'ltr'}>
+    <div className={cx(PANEL, 'flex flex-col gap-1.5 !p-2.5')} data-scene="plan" dir={rtl ? 'rtl' : 'ltr'}>
       <div className="flex items-center gap-1.5 text-[13px] font-bold text-ink">
         <span className="grid size-6 place-items-center rounded-lg bg-accent-soft text-accent-text">
           <ClipboardList className="size-3.5" aria-hidden />
         </span>
         {tr('home.film.scene.plan')}
       </div>
-      <div className="flex flex-col gap-1.5">
-        {plan.map((r, i) => (
-          <div key={r.label} className="flex items-baseline gap-2 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5" style={rise(t >= ROWS_AT + i * ROW_STEP)}>
-            <p className="w-[84px] shrink-0 truncate text-[11px] font-bold text-ink-3">{r.label}</p>
-            <p className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink">{r.values.join(' · ')}</p>
+      <div className="flex flex-col gap-1.5" data-part="plan-rows">
+        {rows.map((r, i) => (
+          <div key={r.treatment} className="rounded-lg border border-line bg-surface-2 px-2.5 py-1" style={rise(t >= ROWS_AT + i * ROW_STEP)}>
+            <p className="line-clamp-1 text-[10.5px] font-semibold leading-snug text-ink-3">{r.problem}</p>
+            <p className="flex items-center gap-1 text-[12.5px] font-bold leading-snug text-ink">
+              <ArrowDown className="size-3 shrink-0 text-accent-text" aria-hidden />
+              <span className="min-w-0 flex-1 truncate">{r.treatment}</span>
+            </p>
           </div>
         ))}
       </div>
-      <div className="flex items-center gap-1.5 pt-1 text-[13px] font-bold text-ink" style={rise(t >= STEPS_AT)}>
+      <div className="flex items-center gap-1.5 pt-0.5 text-[13px] font-bold text-ink" style={rise(t >= STEPS_AT)}>
         <span className="grid size-6 place-items-center rounded-lg bg-accent-soft text-accent-text">
           <ListChecks className="size-3.5" aria-hidden />
         </span>
         {tr('home.film.scene.steps')}
       </div>
-      <ul className="flex flex-col gap-1">
+      <ul className="flex flex-col gap-1" data-part="plan-steps">
         {steps.map((s, i) => {
           const st = stateOf(i);
           return (
-            <li key={s.name} className={cx('flex items-center gap-2 rounded-lg border px-2 py-1.5', st === 'now' ? 'border-accent bg-accent-soft' : 'border-line bg-surface')} style={rise(t >= STEPS_AT + 150 + i * STEP_STEP)}>
+            <li key={s.name} className={cx('flex items-center gap-2 rounded-lg border px-2 py-1', st === 'now' ? 'border-accent bg-accent-soft' : 'border-line bg-surface')} style={rise(t >= STEPS_AT + 100 + i * STEP_STEP)}>
               <span className={cx('grid size-5 shrink-0 place-items-center rounded-full', badge[st])}>
                 {st === 'done' ? <Check className="size-3" strokeWidth={3.5} aria-hidden /> : st === 'now' ? <CircleDot className="size-3" aria-hidden /> : <Circle className="size-3" aria-hidden />}
               </span>
@@ -65,7 +80,7 @@ export function PlanScene({ set, t, still, rtl }: SceneProps) {
           );
         })}
       </ul>
-      <div className="mt-auto flex items-center gap-2" style={rise(t >= STEPS_AT + 600)}>
+      <div className="mt-auto flex items-center gap-2" style={rise(t >= STEPS_AT + 400)}>
         <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface-3">
           <div className="h-full rounded-full bg-ok-fill" style={{ ...mv(still, 500), width: `${pct}%` }} />
         </div>

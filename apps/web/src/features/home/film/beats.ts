@@ -39,3 +39,9 @@ export const FILM_SPECIALTIES = ['ortho', 'aligner', 'endo', 'perio', 'prostho',
 export type FilmSpecialty = (typeof FILM_SPECIALTIES)[number];
 
 export const isFilmSpecialty = (id: unknown): id is FilmSpecialty => typeof id === 'string' && (FILM_SPECIALTIES as readonly string[]).includes(id);
+
+/**
+ * Scenes are drawn this many ms ahead of the beat's clock, so the first frame of every beat already shows the first things in place (never an empty card): what is
+ * due in the first 0.5 s is simply there, the rest arrives as before.
+ */
+export const SCENE_LEAD_MS = 500;

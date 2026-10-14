@@ -19,10 +19,10 @@ const MESSY = [
   { x: 214, y: 214, r: -10 },
 ];
 
-const DROP_AT = 150;
-const DROP_STEP = 170;
-const SORT_AT = 2000;
-const SORT_STEP = 150;
+const DROP_AT = 0;
+const DROP_STEP = 160;
+const SORT_AT = 1900;
+const SORT_STEP = 140;
 
 /** "Messy photos drop in and sort themselves": the sample case's own drawn pictures fall in, then each one goes to its category with its name. */
 export function PhotosScene({ set, t, still, rtl }: SceneProps) {

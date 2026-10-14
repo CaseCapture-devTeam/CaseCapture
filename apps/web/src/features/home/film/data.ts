@@ -20,7 +20,8 @@ export interface FilmData {
   planned: Record<string, string[]>;
   keyFindings: Array<{ text: string; flag: boolean }>;
   problem: Array<{ label: string; chips: string[] }>;
-  plan: Array<{ label: string; values: string[] }>;
+  /** Plan lines: what is planned, and the reason given for it (the problem it answers; empty when none was written). */
+  plan: Array<{ label: string; values: string[]; why?: string }>;
   steps: Array<{ name: string; state: 'planned' | 'done' | 'skipped' }>;
   photos: Array<{ file: string; label: string }>;
   webFrames: number;

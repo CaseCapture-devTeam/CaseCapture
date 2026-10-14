@@ -5,10 +5,11 @@ import { cx } from '@/ui/primitives';
 import { MouthChart } from '@/features/specialties/widgets/teeth/MouthChart';
 import { mv, PANEL, type SceneProps } from './common';
 
-const FIRST_AT = 300;
-const SPREAD = 2100;
-const CHIPS_AT = 2800;
-const CHIP_STEP = 320;
+const FIRST_AT = 0;
+const SPREAD = 1700;
+const CHIPS_AT = 0;
+const CHIP_STEP = 260;
+const PROBLEMS_AT = 1100;
 
 const NONE: readonly string[] = [];
 
@@ -73,6 +74,17 @@ export function FindingsScene({ set, t, still, rtl }: SceneProps) {
           <div className="min-w-0 flex-1 self-start pt-4">
             <p className="mb-1.5 text-[11.5px] font-bold text-ink-3">{tr('home.film.scene.keyFindings')}</p>
             {chipList}
+            <div className="mt-2.5 flex flex-col gap-1" data-part="problem-lines">
+              {rows.slice(0, 2).map((r, i) => {
+                const on = t >= PROBLEMS_AT + i * 350;
+                return (
+                  <p key={r.label} className="line-clamp-2 text-[11.5px] font-semibold leading-snug text-ink-2" style={{ ...mv(still, 400), opacity: on ? 1 : 0, transform: on ? 'none' : 'translateY(8px)' }}>
+                    <span className="text-ink-3">{r.label}: </span>
+                    {r.chips[0]}
+                  </p>
+                );
+              })}
+            </div>
           </div>
         </div>
       ) : (

@@ -10,13 +10,13 @@ import { cx } from '@/ui/primitives';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import { BUILT_IN_SPECIALTIES } from '@/features/specialties/catalog';
 import { useReducedMotion } from '../useReducedMotion';
-import { BEATS, DEFAULT_SPECIALTY, FEATURED_SPECIALTIES, FILM_SECONDS, FILM_SPECIALTIES } from './beats';
+import { BEATS, DEFAULT_SPECIALTY, FEATURED_SPECIALTIES, FILM_SECONDS, FILM_SPECIALTIES, SCENE_LEAD_MS } from './beats';
 import type { FilmPictures, FilmSet } from './data';
 import { posterPictures } from './posters';
 import { ALL_HOME, Devices } from './Devices';
 import { EndCard } from './EndCard';
 import { registerFilmWords } from './i18n';
-import { fillOf, lastIndex } from './logic';
+import { COMPLETE, fillOf, lastIndex } from './logic';
 import { Stage } from './Stage';
 import { useFilmPlayer } from './useFilmPlayer';
 
@@ -174,7 +174,7 @@ export function FilmSection({ specialty, onSpecialty, registerHref, className }:
       >
         {showScene ? (
           <Suspense fallback={<Devices pictures={pictures} state={ALL_HOME} words={words} rtl={rtl} still />}>
-            <FilmScenes key={`${beat.id}-${shown}`} beat={beat.id} set={set!} t={player.t} still={player.still || player.t >= Number.MAX_SAFE_INTEGER} rtl={rtl} />
+            <FilmScenes key={`${beat.id}-${shown}`} beat={beat.id} set={set!} t={player.t >= COMPLETE ? player.t : player.t + SCENE_LEAD_MS} still={player.still || player.t >= COMPLETE} rtl={rtl} />
           </Suspense>
         ) : (
           <Devices pictures={pictures} state={{ ...ALL_HOME, webAt }} words={words} rtl={rtl} still={still} />

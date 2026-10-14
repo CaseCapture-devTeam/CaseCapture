@@ -127,7 +127,10 @@ const data = {
   planned: d.planned,
   keyFindings: d.keyFindings.slice(0, 4).map((f) => ({ text: trim(f.text, 34), flag: f.flag })),
   problem: d.problem.slice(0, 3).map((c) => ({ label: c.label, chips: c.chips.slice(0, 3).map((x) => trim(x, 34)) })),
-  plan: d.plan.slice(0, 4).map((r) => ({ label: r.label, values: r.values.slice(0, 2).map((v) => trim(v, 52)) })),
+  plan: [...d.plan]
+      .sort((a, b) => (b.why ? 1 : 0) - (a.why ? 1 : 0))
+      .slice(0, 4)
+      .map((r) => ({ label: r.label, values: r.values.slice(0, 2).map((v) => trim(v, 52)), why: trim(r.why || '', 70) })),
   steps: steps.slice(0, 5),
   photos: six.map((p, i) => ({ file: `${sp}.p${i + 1}.webp`, label: trim(p.label, 24) })),
   webFrames: frames.length,
