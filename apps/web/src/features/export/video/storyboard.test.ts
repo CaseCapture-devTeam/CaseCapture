@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FULL_MAX, MIN_SECONDS, SHORT_MAX, SIZES, applyEdits, buildStoryboard, clip, cuesOf, outline, photoIdsOf, sceneAt, storyboardTexts, videoMissing, type StoryEdits } from './storyboard';
+import { FULL_MAX, MAX_LIST, MIN_SECONDS, SHORT_MAX, SIZES, applyEdits, buildStoryboard, clip, cuesOf, outline, photoIdsOf, sceneAt, storyboardTexts, videoMissing, type StoryEdits } from './storyboard';
 import { playable } from './timeline';
 import { AR_INPUT, EN_INPUT, MINIMAL_INPUT } from './testKit';
 import type { Scene, StoryInput, Storyboard } from './types';
@@ -157,7 +157,10 @@ describe('the length of the film', () => {
   });
 
   it('"full" runs up to 90 seconds, and a big case is squeezed and trimmed to fit, keeping the opening, the result, the wipe and the card', () => {
-    const sb = full(big());
+    const b = big();
+    // eight stages of nine steps: far more than 90 seconds can hold
+    const huge = { ...b, chapters: Array.from({ length: 8 }, (_, i) => ({ ...b.chapters[0]!, id: `p:${i}`, title: `Stage ${i + 1}`, steps: b.chapters[0]!.steps })) };
+    const sb = full(huge);
     expect(sb.duration).toBeLessThanOrEqual(FULL_MAX + 0.01);
     expect(sb.duration).toBeGreaterThan(60);
     const on = ids(sb);
@@ -166,6 +169,13 @@ describe('the length of the film', () => {
     expect(sb.scenes.some((s) => !s.on)).toBe(true);
     // the first page of each chapter stays before the later pages
     expect(on.filter((i) => i.startsWith('treatment')).length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('tells at most eight findings and eight plan stages, however many the case has', () => {
+    const sb = full(big());
+    const rows = (kind: 'findings' | 'plan') => sb.scenes.filter((s) => s.kind === kind).flatMap((s) => (s.kind === 'findings' || s.kind === 'plan' ? s.items : []));
+    expect(rows('findings')).toHaveLength(MAX_LIST);
+    expect(rows('plan')).toHaveLength(MAX_LIST);
   });
 
   it('a short case is never shorter than 15 seconds', () => {
