@@ -1,19 +1,21 @@
-# Round 25 checklist
+# Round 25: owner's test checklist
 
-(Each builder adds its own heading. This one is "Sync details".)
+Everything here is on the **test site** (casecapture.pro). Nothing is on `main`.
+Database changes already applied to the TEST database by me: 0038 (Forward tap), 0039 (share medal), 0040 (public portfolio).
+Pictures: `docs/round-25-preview/`. Start with "Sync details": it is the one I need your answer for.
 
 ## Sync details
 
 What changed, in plain words: the "Sync details" page (Settings, then Sync details) now says **where the time went** in each step of a sync, whether the device paused the page, how the device's own storage is doing, how the app's start went, and whether the instant mirror really works. Nothing on it holds a patient name, an address or a key.
 
-**Test 1 — the tablet (five minutes).** On the Huawei tablet:
+**Test 1: the tablet (five minutes).** On the Huawei tablet:
 1. Open CaseCapture from the installed app icon. Keep the screen on and the app in front for five minutes. Do not touch anything.
 2. Open Settings, then Sync details, then press "Copy details".
 3. Paste it into a message to me and send it.
 
 What I will look for in it: for every step that took 2 seconds or more it now says `internet … (of it … before the request left), this device's storage … , waiting …, paused by the device …`. That tells us in one look whether the time went to the network, to the tablet's own storage, or to the tablet not running the page at all.
 
-**Test 2 — the instant mirror, on two devices (two minutes).**
+**Test 2: the instant mirror, on two devices (two minutes).**
 1. Open the same case on the phone and on the PC at the same time.
 2. On the phone, tick a step.
 3. The PC should show the tick within a second or two.
@@ -28,9 +30,22 @@ What I will look for: the "Live line" block now counts what the mirror sent, rec
 - "Last backup" on the tablet: after the five minutes it should be recent. If your edits were waiting, they now go up first, right after Google Drive has been looked at once, before the slow parts.
 - Nothing else in the app changed.
 
-# Round 25: owner's test checklist
+## Sample case
 
-Each builder adds a section below under its own heading. Pictures to look at first: `docs/round-25-preview/`.
+On the **test site** once published; nothing is on `main`. No database change. Pictures to look at first: `docs/round-25-preview/sample-*.png`.
+
+What it is: a ready, made-up case for every specialty (all fifteen), drawn with clean illustrations instead of photographs. A newcomer opens it, taps Export, and sees the real slides, the PDF and the web page in two minutes, then taps "Make my own".
+
+- **Home, brand-new account on a phone.** Sign up with a fresh account (no cases yet). Home shows the card "See a finished case in 2 minutes" with a before and after picture, "Open the sample case" and "Start my own case". If your profile has a specialty, the card is that specialty; if not, a row of specialty names lets you pick one. Check: the pictures arrive without the card jumping, the card has a small cross that hides it for good, and in Arabic everything reads right to left.
+- **Open the sample.** Tap "Open the sample case". It opens a full case: a patient called "Sample Patient" (or "مريض تجريبي"), the chief complaint, the tooth chart and the clinical records filled in, the diagnosis, the plan with its steps, and the Track page with some steps already ticked. Under the top bar a slim blue band says "Sample case · made-up patient" and changes its line with each step. On the very first open the Export button glows gently (it never jumps).
+- **Make the files.** Tap Export, then Generate. You get PowerPoint, PDF and web page. Every slide, every PDF page and the web page itself carry a clear amber "SAMPLE" label at the bottom, and the file names start with "Sample_". It costs nothing: your case balance does not move, and nothing is counted (no level, no streak, no goal, no "exported" mark).
+- **It stays on this device.** The sample is not backed up to Google Drive, not sent to your other devices, and Share a link, Patient page and Invite a colleague each show one plain line ("This is a sample. Make your own case to share it.") with a "Make my own" button.
+- **It is a playground.** Change anything. In the case menu (the three dots) choose "Reset the sample" to put it back as it was. You can also duplicate it (the copy is a sample too) or delete it like any case.
+- **Library.** The sample's card has a "Sample" chip. It never shows as "continue where you left off" and never counts in your numbers on Home.
+- **New case.** In the New case window, under the list, the quiet link "See a sample case first" lets you open the sample of any specialty, also when you are an experienced dentist looking at a new specialty.
+- **After your first real case**, the Home card never comes back, even if you delete that case (the memory is on your account, so it is the same on every device).
+- **Please read the sample of your own specialty as a specialist** and tell us anything that is clinically off: a number that does not fit its diagnosis, a plan you would not make, a word you would not use, a tooth in the wrong place, a drawing that shows something wrong. The drawings are illustrations, not photographs: say if a picture looks odd or unrealistic.
+- **Not tried by us:** a real phone for the glow cue and the first-open feel, and the Arabic text by a native reader. We tested in the browser on a computer, with phone and tablet sizes, in English and Arabic, light and dark.
 
 ## Forward a shared case
 
@@ -45,8 +60,6 @@ On the **test site** once published; nothing is on `main`. One database change: 
 - **Counting.** In the Console, Insights, the shared-links part now says "N tapped Forward to pass the case on to a colleague" once someone really sent or copied. It is its own number: it is not added to the sign-up taps. Just opening the sheet counts nothing.
 - **Keyboard.** Tab to the icon, press Enter: focus moves into the sheet. Escape closes it and focus returns to the icon.
 - **Not tried by us on a real device:** the system share sheet and the WhatsApp hand-over on a real iPhone and a real Android phone. We checked the bar width (320, 360 and 390 px, English and Arabic), the sheet and the link in Chrome on a computer.
-
-(Each builder of this round adds its own heading below.)
 
 ## Share counter and medal
 
@@ -95,27 +108,6 @@ You need two accounts: **Dentist A** (signed in, on phone A) and a **new colleag
 - The Insights "Brought in by sharing" numbers are unchanged.
 - **Order matters:** apply migration 0039 to the test database **first**, then publish the new version. The new version reads the new field on every sign-in refresh, so it must not run on a database that does not have it yet (the old version keeps working on the new database).
 
-# Round 25: owner's test checklist
-
-Each builder adds a section below under its own heading.
-
-## Sample case
-
-On the **test site** once published; nothing is on `main`. No database change. Pictures to look at first: `docs/round-25-preview/sample-*.png`.
-
-What it is: a ready, made-up case for every specialty (all fifteen), drawn with clean illustrations instead of photographs. A newcomer opens it, taps Export, and sees the real slides, the PDF and the web page in two minutes, then taps "Make my own".
-
-- **Home, brand-new account on a phone.** Sign up with a fresh account (no cases yet). Home shows the card "See a finished case in 2 minutes" with a before and after picture, "Open the sample case" and "Start my own case". If your profile has a specialty, the card is that specialty; if not, a row of specialty names lets you pick one. Check: the pictures arrive without the card jumping, the card has a small cross that hides it for good, and in Arabic everything reads right to left.
-- **Open the sample.** Tap "Open the sample case". It opens a full case: a patient called "Sample Patient" (or "مريض تجريبي"), the chief complaint, the tooth chart and the clinical records filled in, the diagnosis, the plan with its steps, and the Track page with some steps already ticked. Under the top bar a slim blue band says "Sample case · made-up patient" and changes its line with each step. On the very first open the Export button glows gently (it never jumps).
-- **Make the files.** Tap Export, then Generate. You get PowerPoint, PDF and web page. Every slide, every PDF page and the web page itself carry a clear amber "SAMPLE" label at the bottom, and the file names start with "Sample_". It costs nothing: your case balance does not move, and nothing is counted (no level, no streak, no goal, no "exported" mark).
-- **It stays on this device.** The sample is not backed up to Google Drive, not sent to your other devices, and Share a link, Patient page and Invite a colleague each show one plain line ("This is a sample. Make your own case to share it.") with a "Make my own" button.
-- **It is a playground.** Change anything. In the case menu (the three dots) choose "Reset the sample" to put it back as it was. You can also duplicate it (the copy is a sample too) or delete it like any case.
-- **Library.** The sample's card has a "Sample" chip. It never shows as "continue where you left off" and never counts in your numbers on Home.
-- **New case.** In the New case window, under the list, the quiet link "See a sample case first" lets you open the sample of any specialty, also when you are an experienced dentist looking at a new specialty.
-- **After your first real case**, the Home card never comes back, even if you delete that case (the memory is on your account, so it is the same on every device).
-- **Please read the sample of your own specialty as a specialist** and tell us anything that is clinically off: a number that does not fit its diagnosis, a plan you would not make, a word you would not use, a tooth in the wrong place, a drawing that shows something wrong. The drawings are illustrations, not photographs: say if a picture looks odd or unrealistic.
-- **Not tried by us:** a real phone for the glow cue and the first-open feel, and the Arabic text by a native reader. We tested in the browser on a computer, with phone and tablet sizes, in English and Arabic, light and dark.
-
 ## Public portfolio
 
 What it is: a page of your own (`/dr/your-name`) with the highlights of your finished cases, to send to patients and colleagues. It opens after 10 finished cases.
@@ -135,4 +127,4 @@ Try this on your phone:
 
 The one thing only you can do: paste `docs/privacy-portfolio-paragraph.md` (English and Arabic) into the Privacy page of the console. It is the new, stated exception: the highlights the dentist chooses are kept readable on our server, with the patient's agreement for each case.
 
-Also for you: the database step. Apply migration `0040_portfolio` to the test database before the new build goes live (it adds five tables and widens the bell notice types). The number of cases that opens the portfolio is 10; it is a setting in the database today (`portfolio_unlock_cases`), not yet a box in the Console.
+The database step (migration `0040_portfolio`: five new tables and one more bell notice type) is already done on the test database. The number of cases that opens the portfolio is 10; it is a setting in the database today (`portfolio_unlock_cases`), not yet a box in the Console.

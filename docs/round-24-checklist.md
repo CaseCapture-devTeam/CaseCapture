@@ -1,6 +1,7 @@
 # Round 24: owner's test checklist
 
-Each builder adds a section below under its own heading.
+Everything here is on the **test site** (casecapture.pro). Nothing is on `main`. No database change in this round.
+Pictures: `docs/round-24-preview/`.
 
 ## Share page: the golden ring, and motion on every phone
 
@@ -10,12 +11,6 @@ On the **test site** once published; nothing is on `main`. No database change. P
 - **It moves on your phones now.** Many phones switch on "less motion" by themselves (battery saver does it), and the app used to freeze these small cues there. Three small cues now keep moving gently on such phones, only 1.6 times slower: the little picture inside "How it works" (frame, lines, tick), the golden ring, and the blue sign-up button's breathing glow. Everything bigger (the story scenes, the slide-up bar, the gold fills, the Guide ring) stays calm and still for people who asked for less motion, exactly as before. To check: switch on "Reduce motion" / "Remove animations" in your phone's accessibility settings, reopen a shared link, and confirm the three cues move slowly. Then switch it off and confirm they move at the normal pace.
 - **Very old browsers.** A browser that cannot draw the ring (very old Safari or Chrome) shows a steady thin gold edge instead of a moving one. Nothing breaks.
 - **Not tried by us:** a real iPhone and a real Samsung phone. We tested in Chrome and in Safari's engine (WebKit) on a computer, with "less motion" on and off, in English and Arabic. Please look on your own phones and tell us if the light looks uneven there.
-
-# Round 24 checklist
-
-(Owner items are added when the folds round is finished.)
-
-# Round 24 checklist
 
 ## Clinical forms
 
@@ -34,3 +29,21 @@ What changed, in plain words: every clinical form (orthodontics, cephalometric, 
 11. **Look at it in Arabic and in dark mode.** Nothing should stick out sideways at the phone width, the coloured bar flips to the other margin in Arabic, and every tag keeps its words.
 
 Not changed on purpose: the numbers, the norms, the wording of the findings and everything saved in your cases. Two columns of rows on a wide screen were tried and left out: the names wrapped to three lines, which brought the crowding back.
+
+## Folded segments (Plan, Records and every similar one)
+
+What changed, in plain words: every part of the app that opens and closes now looks and behaves the same way. Where the parts are steps in an order (Records, Plan), they sit on one line with numbers, like stations on a rail.
+
+1. **Open Plan on a case, on your phone.** You see four numbered steps on one line: Choose treatments, Treatment steps, Plan summary, Why this plan. The step you are on has a filled blue number and a soft blue band. A finished step has a green tick and shows its result under its name. The line is green through what is finished and dashed after where you are.
+2. **The bar above the steps** has one piece per step ("2 of 4 done"): green for finished, blue for the one you are on, grey for the rest.
+3. **Steps 2 and 3 are not called "done" too early.** Until every problem has a treatment they say "3 steps so far" and "Written so far", with a dashed ring, not a green tick.
+4. **Open a long step and scroll.** The step's name stays at the top of the screen while you scroll inside it, so you always know where you are. Tap that name to close the step: the page stays where your finger is.
+5. **Finish a step while looking at it.** The number turns into a tick with a small pop and the line fills green down to the next step. On a phone set to "less motion" it only fades softly.
+6. **"Next" at the foot of an open step** takes you to the following step ("Next: Case complexity"); after the last Plan step it says "Next: Track".
+7. **Records (Diagnose page)** works the same way, and the Tooth chart step can now be closed like the others.
+8. **Other places that now open and close the same way:** Export "Fine-tune", the photo shot checklist, Wallet history, Google Drive "More options", the team invite ways, My templates (the clinical tools list and "Short names"), and in the Owner Console: Insights details, Settings "Advanced", Plans "Packs", History and the request details.
+9. **Look at it in Arabic and in dark mode.** The rail moves to the right side in Arabic. Nothing should stick out sideways on a phone.
+
+Not changed on purpose: the Track stage cards (you drag them, so they stay as you know them) and the gold rewards box on Home.
+
+Not tried by us: a real iPhone (the notch area at the top) and how close the rail sits to the screen edge on your own phones.
