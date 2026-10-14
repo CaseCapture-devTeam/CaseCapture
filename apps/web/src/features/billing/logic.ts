@@ -1,4 +1,5 @@
 import {
+  CASE_VIDEO_CLEAN_WALLET_CYCLE,
   CASE_VIDEO_WALLET_CYCLE,
   PATIENT_PAGE_WALLET_CYCLE,
   RECEIPT_MAX_BYTES,
@@ -563,7 +564,7 @@ export const WALLET_RECENT = 10;
 
 /**
  * The words for a ledger row: a translation key under `wallet.kind.*`. A charge with cycle 0 is the case's patient page (see PATIENT_PAGE_WALLET_CYCLE); one with
- * cycle -1 is the case shared with colleagues (see TEAM_CASE_WALLET_CYCLE); cycle -2 is the case's video (see CASE_VIDEO_WALLET_CYCLE).
+ * cycle -1 is the case shared with colleagues (see TEAM_CASE_WALLET_CYCLE); cycle -2 is the case's video (see CASE_VIDEO_WALLET_CYCLE); cycle -3 is removing the CaseCapture line from it (see CASE_VIDEO_CLEAN_WALLET_CYCLE).
  */
 export const ledgerKindKey = (kind: string, cycle?: number | null): string =>
   kind === 'charge' && cycle === PATIENT_PAGE_WALLET_CYCLE
@@ -572,7 +573,9 @@ export const ledgerKindKey = (kind: string, cycle?: number | null): string =>
       ? 'wallet.kind.team'
       : kind === 'charge' && cycle === CASE_VIDEO_WALLET_CYCLE
         ? 'wallet.kind.video'
-        : `wallet.kind.${['topup', 'bonus', 'charge', 'adjustment', 'refund'].includes(kind) ? kind : 'other'}`;
+        : kind === 'charge' && cycle === CASE_VIDEO_CLEAN_WALLET_CYCLE
+          ? 'wallet.kind.videoClean'
+          : `wallet.kind.${['topup', 'bonus', 'charge', 'adjustment', 'refund'].includes(kind) ? kind : 'other'}`;
 
 /**
  * One line of the dentist's history: a wallet movement, or a patient page or shared team case that cost no credits (a free first one, or a case of the plan, the
@@ -580,7 +583,7 @@ export const ledgerKindKey = (kind: string, cycle?: number | null): string =>
  */
 export type HistoryRow =
   | { kind: 'ledger'; id: string; at: number; entry: WalletLedgerEntryDto }
-  | { kind: 'page'; id: string; at: number; source: WalletPageEntryDto['source']; what: 'patient_page' | 'team_case' | 'video' };
+  | { kind: 'page'; id: string; at: number; source: WalletPageEntryDto['source']; what: 'patient_page' | 'team_case' | 'video' | 'video_clean' };
 
 export function historyRows(wallet: Pick<WalletResponse, 'ledger' | 'pages'> | null | undefined): HistoryRow[] {
   if (!wallet) return [];

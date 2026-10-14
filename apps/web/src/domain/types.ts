@@ -287,6 +287,29 @@ export interface CaseVideoCharge {
   chargedAt?: number;
 }
 
+/**
+ * What the dentist chose in the case video STUDIO for this case, kept on the case so reopening the studio shows the same choices on every device (it is part of the case,
+ * backed up and merged like the rest; it never reaches our server). `at` = when it was last changed (ms), so two devices keep the later one. The words in `edits` are only
+ * ever the dentist's own lines for the video; they are checked by the identity guard whenever they are used.
+ */
+export interface CaseVideoStudio {
+  at: number;
+  format?: 'story' | 'square' | 'wide';
+  style?: 'clean' | 'bold' | 'elegant' | 'warm';
+  length?: 'short' | 'full';
+  mood?: 'calm' | 'uplifting' | 'cinematic' | 'energetic' | 'none';
+  /** Draw "Made with CaseCapture" on the closing card. Missing = yes. */
+  brandLine?: boolean;
+  edits?: {
+    off?: string[];
+    on?: string[];
+    text?: Record<string, string>;
+    photoOrder?: Record<string, string[]>;
+    cover?: string | null;
+    wipe?: { before?: string; after?: string };
+  };
+}
+
 /** When the dentist last moved this case to the trash (`on: true`) or brought it back (`on: false`). Set only by those two actions, never by a save. */
 export interface CaseTrashAct {
   at: number;
@@ -378,6 +401,10 @@ export interface CaseRecord {
   teamCharge?: CaseTeamCharge;
   /** Whether this case's video has been charged (see `CaseVideoCharge`). Missing = no video made yet. */
   videoCharge?: CaseVideoCharge;
+  /** Whether the CaseCapture line was removed from this case's video and that was paid for (same shape as `videoCharge`). Missing = the line was never removed. */
+  videoCleanCharge?: CaseVideoCharge;
+  /** The studio's choices for this case's video (see `CaseVideoStudio`). */
+  videoStudio?: CaseVideoStudio;
   /** Set only on the made-up sample case (see `CaseSample`). Never set by any other action; tolerant: anything but an object is "not a sample". */
   sample?: CaseSample;
   /** Reference lines for the final slide of the journal export style (one per line, edited on the export page). Missing = the placeholder lines. */

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChargeResponse } from '@casecapture/shared';
 import { ApiError, api } from '@/features/auth/api';
 import { useSession } from '@/features/auth/session';
-import { authoriseCharge, authoriseExport, ensurePageCharged, ensureTeamCharged, ensureVideoCharged } from './onlineCharge';
+import { authoriseCharge, authoriseExport, ensurePageCharged, ensureTeamCharged, ensureVideoCharged, ensureVideoCleanCharged } from './onlineCharge';
 import { useQuotaDialog } from './quotaDialogState';
 
 const CASE = { id: 'c1', syncId: '00000000-0000-4000-8000-000000000001' };
@@ -370,5 +370,53 @@ describe('ensureVideoCharged() (the case video: the first is free, then one case
     expect(c.videoCharge).toEqual({ chargedAt: 5 });
     vi.spyOn(api, 'charge').mockRejectedValue(new ApiError(403, 'account_suspended'));
     expect(await ensureVideoCharged(CASE)).toEqual({ ok: false, why: 'error', code: 'account_suspended' });
+  });
+});
+
+describe('ensureVideoCleanCharged() (removing the CaseCapture line: one case, once per case, no free first one)', () => {
+  const BODY = { caseRef: CASE.syncId, cycle: 1, reason: 'first', kind: 'video_clean' };
+
+  it('asks the server for the clean-video charge (its own kind, never the video or an export), applies the fresh card and reports what paid', async () => {
+    const charge = vi.spyOn(api, 'charge').mockResolvedValue(answer({ source: 'wallet', charged: 500 }));
+    const r = await ensureVideoCleanCharged(CASE);
+    expect(charge).toHaveBeenCalledWith(BODY);
+    expect(applyLicence).toHaveBeenCalledWith('fresh-licence');
+    expect(r).toEqual({ ok: true, syncId: CASE.syncId, charge: { ok: true, cycle: 1, reason: 'first', chargedAt: 1_800_000_000_000, alreadyCharged: false, source: 'wallet' } });
+  });
+
+  it('a case this device knows to be charged for it asks nothing, offline too; the video memory does not count as this one', async () => {
+    online = false;
+    const charge = vi.spyOn(api, 'charge');
+    expect(await ensureVideoCleanCharged({ ...CASE, videoCleanCharge: { chargedAt: 5 } })).toEqual({ ok: true, syncId: CASE.syncId, charge: null });
+    expect(charge).not.toHaveBeenCalled();
+    expect(await ensureVideoCleanCharged({ ...CASE, videoCleanCharge: {} })).toEqual({ ok: false, why: 'offline' });
+    expect(await ensureVideoCleanCharged({ ...CASE, videoCharge: { chargedAt: 5 } } as never)).toEqual({ ok: false, why: 'offline' });
+  });
+
+  it('offline: nothing is asked and nothing is charged; a network failure is offline; 402 names the stop and opens no global dialog', async () => {
+    online = false;
+    const charge = vi.spyOn(api, 'charge');
+    expect(await ensureVideoCleanCharged(CASE)).toEqual({ ok: false, why: 'offline' });
+    expect(charge).not.toHaveBeenCalled();
+    online = true;
+    charge.mockRejectedValueOnce(new ApiError(0, 'offline'));
+    expect(await ensureVideoCleanCharged(CASE)).toEqual({ ok: false, why: 'offline' });
+    charge.mockRejectedValueOnce(new ApiError(402, 'no_allowance', 'no', { reason: 'trial_exhausted', canTopUp: 'true' }));
+    expect(await ensureVideoCleanCharged(CASE)).toEqual({ ok: false, why: 'no_allowance', reason: 'trial_exhausted' });
+    expect(useQuotaDialog.getState().reason).toBeNull();
+    charge.mockRejectedValueOnce(new ApiError(403, 'account_suspended'));
+    expect(await ensureVideoCleanCharged(CASE)).toEqual({ ok: false, why: 'error', code: 'account_suspended' });
+  });
+
+  it('a double tap shares one call; the video and the clean video of the same case are two separate charges', async () => {
+    const releases: Array<(v: ChargeResponse) => void> = [];
+    const charge = vi.spyOn(api, 'charge').mockImplementation(() => new Promise<ChargeResponse>((resolve) => releases.push(resolve)));
+    const a = ensureVideoCleanCharged(CASE);
+    const b = ensureVideoCleanCharged(CASE);
+    const v = ensureVideoCharged(CASE);
+    await new Promise((r) => setTimeout(r, 5));
+    expect(charge).toHaveBeenCalledTimes(2);
+    releases.forEach((release) => release(answer()));
+    expect((await a).ok && (await b).ok && (await v).ok).toBe(true);
   });
 });

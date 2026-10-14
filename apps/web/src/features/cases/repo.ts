@@ -3,6 +3,7 @@ import { tombstoneId, type CaseRecord, type OutputSettings, type PhotoRecord, ty
 import type { Specialty } from '@/features/specialties/catalog';
 import { uid } from '@/lib/text';
 import { newerCharge } from '@/domain/charge';
+import { mergeVideoStudio } from '@/features/caseVideo/model';
 import { trackCaseCreated, trackCaseDeleted, trackFeature } from '@/features/sync/caseEvents';
 import { exportKey } from '@/features/drive/bookkeeping';
 import { dropKept } from '@/features/export/kept';
@@ -82,6 +83,10 @@ export async function saveCase(c: CaseRecord) {
       if (prev.teamCharge) row.teamCharge = prev.teamCharge;
       // ...and so does the memory that the case's video was paid for.
       if (prev.videoCharge) row.videoCharge = prev.videoCharge;
+      if (prev.videoCleanCharge) row.videoCleanCharge = prev.videoCleanCharge;
+      // The studio choices are the dentist's own and are saved by the studio itself: a save of an older copy in memory never takes a newer choice back.
+      const studio = mergeVideoStudio(prev.videoStudio, row.videoStudio);
+      if (studio) row.videoStudio = studio;
       // The Drive bookkeeping belongs to the database, not to the editor's copy of the case (which may be older than a backup pass).
       row.driveFolderId = prev.driveFolderId ?? row.driveFolderId ?? null;
       row.driveSyncedAt = prev.driveSyncedAt ?? row.driveSyncedAt ?? null;
@@ -144,6 +149,9 @@ export async function duplicateCase(id: string, asTemplate = false): Promise<str
   delete copy.teamCharge;
   // A copy is a new case for the video charge too.
   delete copy.videoCharge;
+  delete copy.videoCleanCharge;
+  // ...and its pictures have new ids, so the studio choices (which name them) start fresh too.
+  delete copy.videoStudio;
   // A template has no photos, so the links of the diagnosis points have nothing to point at; a plain duplicate re-links its own copies below.
   if (asTemplate) delete copy.pointPhotos;
   // ...and a template starts with no choices of finding or problem: they belong to the patient it was made from.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LicenceClaims } from '@casecapture/shared';
-import { planVideoCost } from './cost';
+import { planCleanCost, planVideoCost } from './cost';
 
 const NOW = 1_800_000_000_000;
 const DAY = 86_400_000;
@@ -60,5 +60,34 @@ describe('planVideoCost: what the video of a case will cost', () => {
 
   it('a card from before videos existed (no `videos` field) falls back to the normal sources', () => {
     expect(plan(claims({ videos: null }))).toMatchObject({ kind: 'charge', source: 'trial' });
+  });
+});
+
+describe('planCleanCost: what removing the CaseCapture line will cost', () => {
+  const clean = (c: LicenceClaims | null, over: object = {}, alsoPaysVideo = false) => planCleanCost(c, over as never, NOW, alsoPaysVideo);
+
+  it('has no free first one: a dentist whose free video is unused still pays a case, from the same sources in the same order', () => {
+    const free = { free: 1, freeLeft: 1 };
+    expect(clean(claims({ videos: free }))).toEqual({ kind: 'charge', source: 'trial', price: 0, unlimited: false, leftAfter: 2 });
+    expect(clean(claims({ videos: free, quota: onPlan(10, 1) }))).toMatchObject({ kind: 'charge', source: 'plan', leftAfter: 8 });
+    expect(clean(claims({ quota: onPlan(10, 10, { bonusRemaining: 2 }) }))).toMatchObject({ source: 'bonus', leftAfter: 1 });
+    expect(clean(claims({ quota: onPlan(10, 10), wallet: { balance: 1000, pricePerCase: 500, enabled: true } }))).toEqual({ kind: 'charge', source: 'wallet', price: 500, unlimited: false, leftAfter: null });
+    expect(clean(claims({ quota: onPlan(null, 4) }))).toMatchObject({ source: 'plan', unlimited: true, leftAfter: null });
+  });
+
+  it('comes after the video when the video takes a case too (one case less is left for it)', () => {
+    expect(clean(claims({ quota: onPlan(10, 1) }), {}, true)).toMatchObject({ source: 'plan', leftAfter: 7 });
+    expect(clean(claims({ quota: onPlan(10, 9) }), {}, true)).toEqual({ kind: 'blocked', reason: 'limit_reached' });
+    expect(clean(claims({ quota: onPlan(10, 9) }), {}, false)).toMatchObject({ kind: 'charge', source: 'plan', leftAfter: 0 });
+  });
+
+  it('is blocked when nothing covers it, says which stop, and is free for a paid case and for the sample', () => {
+    expect(clean(claims({ quota: onPlan(10, 10) }))).toEqual({ kind: 'blocked', reason: 'limit_reached' });
+    expect(clean(claims({ quota: { trialUsed: 3 } }))).toEqual({ kind: 'blocked', reason: 'trial_exhausted' });
+    expect(clean(claims({ quota: { trialUsed: 3 } }), { videoCleanCharge: { chargedAt: 5 } })).toEqual({ kind: 'paid' });
+    expect(clean(claims({ quota: { trialUsed: 3 } }), { sample: { v: 1, at: 1, story: 'cosmetic' } })).toEqual({ kind: 'sample' });
+    expect(clean(null)).toEqual({ kind: 'open' });
+    // the video's own memory is not this one
+    expect(clean(claims({ quota: { trialUsed: 3 } }), { videoCharge: { chargedAt: 5 } })).toEqual({ kind: 'blocked', reason: 'trial_exhausted' });
   });
 });

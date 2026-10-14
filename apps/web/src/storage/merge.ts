@@ -2,7 +2,7 @@ import type { CustomTemplate, KV, LearnedItem, PairItem, PhotoCorrection } from 
 import type { CasePatientPageCharge, CaseRecord, CaseTrashAct, PhotoRecord, Snapshot, Tombstone } from '@/domain/types';
 import { newerCharge } from '@/domain/charge';
 import { mergeTeam, mergeTeamCharge } from '@/features/team/model';
-import { mergeVideoCharge } from '@/features/caseVideo/model';
+import { mergeVideoCharge, mergeVideoStudio } from '@/features/caseVideo/model';
 import { effectiveWidgets, sanitizeClinicalRow } from '@/features/specialties/widgets/clinicalConfig';
 import { MY_TOOTH_OPTIONS_KEY, hasMyToothOptions, parseMyToothOptions } from '@/features/specialties/widgets/toothOptionsConfig';
 import { WEEKS_KEY, mergeWeekLists } from '@/features/engagement/weekStreak';
@@ -47,6 +47,10 @@ export function mergeCase(existing: CaseRecord | undefined, incoming: CaseRecord
   if (teamCharge) merged.teamCharge = teamCharge;
   const videoCharge = mergeVideoCharge(existing?.videoCharge, incoming.videoCharge);
   if (videoCharge) merged.videoCharge = videoCharge;
+  const videoCleanCharge = mergeVideoCharge(existing?.videoCleanCharge, incoming.videoCleanCharge);
+  if (videoCleanCharge) merged.videoCleanCharge = videoCleanCharge;
+  const videoStudio = mergeVideoStudio(existing?.videoStudio, incoming.videoStudio);
+  if (videoStudio) merged.videoStudio = videoStudio;
   // The memory that the patient page was paid for is never lost either.
   const pageCharge = mergePatientPageCharge(existing?.patientPageCharge, incoming.patientPageCharge);
   if (pageCharge) merged.patientPageCharge = pageCharge;
