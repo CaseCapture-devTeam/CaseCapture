@@ -13,7 +13,12 @@ export const CASE_VIDEO_FREE_MAX = 20;
  * hold its export, page, team and video charges.
  */
 export const CASE_VIDEO_WALLET_CYCLE = -2;
+/**
+ * "Made with CaseCapture" is drawn on the closing card of every video. Removing it costs one case, ONCE per case (the case's `video_clean` charge: no free first one, the
+ * same source order as a video after that). In the wallet ledger it is a 'charge' row with this cycle, distinct from every other charge of the same case.
+ */
+export const CASE_VIDEO_CLEAN_WALLET_CYCLE = -3;
 
-/** The two shapes a case video can be made in. */
-export const CASE_VIDEO_FORMATS = ['story', 'square'] as const;
+/** The three shapes a case video can be made in: tall 9:16 (stories, reels), square 1:1 and wide 16:9. */
+export const CASE_VIDEO_FORMATS = ['story', 'square', 'wide'] as const;
 export type CaseVideoFormat = (typeof CASE_VIDEO_FORMATS)[number];

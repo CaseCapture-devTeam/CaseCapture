@@ -283,14 +283,14 @@ export const quotaLedger = sqliteTable(
     charged: integer('charged').notNull().default(0),
     /** When the device says the charge happened (never later than the server received it); null on old rows. */
     eventAt: tsOptional('event_at'),
-    /** What was charged: 'export' (a case export), 'patient_page' (the case's patient page) 'team_case' (the case shared with colleagues) or 'video' (the case's video, made on the device). */
+    /** What was charged: 'export' (a case export), 'patient_page' (the case's patient page) 'team_case' (the case shared with colleagues) 'video' (the case's video, made on the device) or 'video_clean' (the removal of the CaseCapture line from it: cycle 1, once per case, no free first one, paid by trial, plan, pack or wallet). */
     kind: text('kind').notNull().default('export'),
   },
   (table) => [
     uniqueIndex('quota_ledger_user_case_kind_cycle_unique').on(table.userId, table.caseUuid, table.kind, table.cycle),
     index('quota_ledger_user_counted_idx').on(table.userId, table.countedAt),
     check('quota_ledger_source_check', sql`${table.source} IN ('trial', 'plan', 'bonus', 'wallet', 'free_page', 'grandfathered', 'free_team', 'free_video')`),
-    check('quota_ledger_kind_check', sql`${table.kind} IN ('export', 'patient_page', 'team_case', 'video')`),
+    check('quota_ledger_kind_check', sql`${table.kind} IN ('export', 'patient_page', 'team_case', 'video', 'video_clean')`),
     check('quota_ledger_cycle_check', sql`${table.cycle} >= 1`),
     check('quota_ledger_reason_check', sql`${table.reason} IS NULL OR ${table.reason} IN (${sqlList(CHARGE_REASONS)})`),
     check('quota_ledger_charged_check', sql`${table.charged} >= 0`),

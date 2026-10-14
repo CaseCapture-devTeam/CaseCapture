@@ -324,4 +324,43 @@ describe('what POST /v1/charges costs, in Cloudflare D1 calls', () => {
     expect(z.calls).toBeLessThan(45);
     await ctx.close();
   });
+  it('a clean video charge (no free first one) costs two calls LESS than a case video (30 trial, 31 plan or wallet, 14 refused: no free-video setting to read or count), a repeat costs less, and the licence card still comes in the same single batch', async () => {
+    const { ctx, planId } = await setup();
+    const cleanCalls = async (token: string, caseRef: string) => {
+      meter.calls = 0;
+      const res = await api(ctx, token, '/v1/charges', { body: { caseRef, cycle: 1, reason: 'first', kind: 'video_clean' } });
+      const body = res.status === 200 ? ((await res.json()) as { source: string; alreadyCharged: boolean }) : null;
+      return { calls: meter.calls, status: res.status, source: body?.source, again: body?.alreadyCharged };
+    };
+    // A trial dentist: the free first video does not apply, so the trial pays and the owner setting is not even read (the case video's 32, 33 and 15 become 30, 31 and 14).
+    const trial = await makeUser(ctx, 'user');
+    const caseRef = randomUUID();
+    const first = await cleanCalls(trial.token, caseRef);
+    expect(first).toMatchObject({ status: 200, source: 'trial' });
+    expect(first.calls).toBe(30);
+    const repeat = await cleanCalls(trial.token, caseRef);
+    expect(repeat).toMatchObject({ status: 200, again: true });
+    expect(repeat.calls).toBeLessThan(first.calls);
+
+    const planned = await makeUser(ctx, 'user');
+    await givePlan(ctx, planned.id, planId);
+    const p = await cleanCalls(planned.token, randomUUID());
+    expect(p).toMatchObject({ status: 200, source: 'plan' });
+    expect(p.calls).toBe(31);
+    const wallet = await makeUser(ctx, 'user');
+    await givePlan(ctx, wallet.id, planId);
+    await useUp(ctx, wallet.id, 15);
+    await credit(ctx, wallet.id, 5_000);
+    const w = await cleanCalls(wallet.token, randomUUID());
+    expect(w).toMatchObject({ status: 200, source: 'wallet' });
+    expect(w.calls).toBe(31);
+    const broke = await makeUser(ctx, 'user');
+    await givePlan(ctx, broke.id, planId);
+    await useUp(ctx, broke.id, 15);
+    const z = await cleanCalls(broke.token, randomUUID());
+    expect(z.status).toBe(402);
+    expect(z.calls).toBe(14);
+    expect(z.calls).toBeLessThan(45);
+    await ctx.close();
+  });
 });
