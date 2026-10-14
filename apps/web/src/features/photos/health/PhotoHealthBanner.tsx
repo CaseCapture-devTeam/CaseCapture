@@ -1,6 +1,7 @@
 import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
+import { useMotionMode } from '@/features/motion/motion';
 import { ImageOff, Loader2, RefreshCw } from 'lucide-react';
 import { useSession } from '@/features/auth/session';
 import { isCaseEditorPath } from '@/features/support/SupportHost';
@@ -23,7 +24,7 @@ export function PhotoHealthBanner() {
   const checking = usePhotoHealth((s) => s.checking);
   const refreshing = usePhotoHealth((s) => s.refreshing);
   const check = usePhotoHealth((s) => s.check);
-  const calm = useReducedMotion();
+  const calm = useMotionMode().off;
 
   const show = stuck && !pathname.startsWith('/p/');
   const shell = signedIn && !isCaseEditorPath(pathname) && SHELL_PATH.test(pathname);
@@ -44,10 +45,10 @@ export function PhotoHealthBanner() {
           key="photo-health"
           data-photo-health-banner
           className={cx('pointer-events-none fixed inset-x-0 z-[var(--z-nav)] flex justify-center px-4', bottom)}
-          initial={{ opacity: 0, y: calm ? 0 : 16 }}
+          initial={{ opacity: 0, y: m.y(16) }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: calm ? 0 : 8, transition: { duration: calm ? 0 : 0.12 } }}
-          transition={{ duration: calm ? 0 : 0.2, ease: [0.2, 0.8, 0.2, 1] }}
+          exit={{ opacity: 0, y: m.y(8), transition: { duration: m.d(0.12) } }}
+          transition={{ duration: m.d(0.2), ease: [0.2, 0.8, 0.2, 1] }}
         >
           <div
             role="status"

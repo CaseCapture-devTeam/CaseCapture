@@ -6,6 +6,7 @@ import { create } from 'zustand';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Checkbox, IconButton, cx } from './primitives';
+import { useMotionMode } from '@/features/motion/motion';
 
 /* ---------------- Dialog / bottom sheet ---------------- */
 export function Dialog({
@@ -38,6 +39,7 @@ export function Dialog({
   onEscapeKeyDown?: (e: KeyboardEvent) => void;
 }) {
   const { t } = useTranslation();
+  const m = useMotionMode();
   const w = sheet ? { sm: 'sm:max-w-[640px]', md: 'sm:max-w-xl', lg: 'sm:max-w-3xl', xl: 'sm:max-w-5xl' }[size] : { sm: 'sm:max-w-md', md: 'sm:max-w-xl', lg: 'sm:max-w-3xl', xl: 'sm:max-w-5xl' }[size];
   // Remember what had focus when the dialog opened (the button that opened it) and give focus back when it closes,
   // also for dialogs opened from a store (no Radix trigger) — otherwise keyboard focus falls to the page background.
@@ -65,7 +67,7 @@ export function Dialog({
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                transition={{ duration: 0.16 }}
+                transition={{ duration: m.d(0.16) }}
               />
             </RDialog.Overlay>
             <RDialog.Content
@@ -93,10 +95,10 @@ export function Dialog({
                   sheet ? 'mx-auto' : 'sm:inset-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl',
                   w,
                 )}
-                initial={{ opacity: 0, y: 24 }}
+                initial={{ opacity: 0, y: m.y(24) }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 16 }}
-                transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
+                exit={{ opacity: 0, y: m.y(16) }}
+                transition={{ duration: m.d(0.2), ease: [0.2, 0.8, 0.2, 1] }}
               >
                 <div className={cx('mx-auto mt-2 h-1 w-10 rounded-full bg-surface-3', !sheet && 'sm:hidden')} />
                 <div className="flex items-start gap-3 px-5 pb-2 pt-4 sm:px-6 sm:pt-5">
@@ -309,6 +311,7 @@ export const toast = (msg: ReactNode, opts: { tone?: Toast['tone']; action?: Toa
   useToasts.getState().push({ msg, tone: opts.tone ?? 'default', action: opts.action, duration: opts.duration });
 
 export function ToastHost() {
+  const m = useMotionMode();
   const list = useToasts((s) => s.list);
   const drop = useToasts((s) => s.drop);
   return (
@@ -318,10 +321,10 @@ export function ToastHost() {
           <motion.div
             key={t.id}
             layout
-            initial={{ opacity: 0, y: 12, scale: 0.98 }}
+            initial={{ opacity: 0, y: m.y(12), scale: m.s(0.98) }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 6, transition: { duration: 0.12, ease: 'easeIn' } }}
-            transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
+            exit={{ opacity: 0, y: m.y(6), transition: { duration: m.d(0.12), ease: 'easeIn' } }}
+            transition={{ duration: m.d(0.18), ease: [0.2, 0.8, 0.2, 1] }}
             role="status"
             className={cx(
               'pointer-events-auto flex max-w-md items-center gap-3 rounded-xl px-4 py-3 text-[14px] font-medium shadow-lg',

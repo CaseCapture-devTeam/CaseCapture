@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
+import { useMotionMode } from '@/features/motion/motion';
 import { CloudDownload } from 'lucide-react';
 import { useEditor } from '@/app/stores';
 import { useKeyboardOpen } from '@/app/keyboardSafe';
@@ -26,7 +27,7 @@ export function NewerCopyBar({ delayMs = BAR_DELAY_MS }: { delayMs?: number }) {
   const lookedAt = useDrive((s) => s.lastRestoreAt);
   const update = useDrive((s) => s.updateOpenCase);
   const keyboardOpen = useKeyboardOpen();
-  const calm = useReducedMotion();
+  const m = useMotionMode();
   const [busy, setBusy] = useState(false);
   // "Later": hidden for this case until a look at Drive happens after it (a look that still finds it waiting brings the bar back).
   const [later, setLater] = useState<{ id: string; at: number | null } | null>(null);
@@ -69,10 +70,10 @@ export function NewerCopyBar({ delayMs = BAR_DELAY_MS }: { delayMs?: number }) {
           key="newer-copy"
           data-newer-copy-bar
           className="pointer-events-none absolute inset-x-0 bottom-0 z-[var(--z-sticky)] flex justify-center px-3 pb-3 sm:px-4"
-          initial={{ opacity: 0, y: calm ? 0 : 12 }}
+          initial={{ opacity: 0, y: m.y(12) }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: calm ? 0 : 8, transition: { duration: calm ? 0 : 0.12 } }}
-          transition={{ duration: calm ? 0 : 0.2, ease: [0.2, 0.8, 0.2, 1] }}
+          exit={{ opacity: 0, y: m.y(8), transition: { duration: m.d(0.12) } }}
+          transition={{ duration: m.d(0.2), ease: [0.2, 0.8, 0.2, 1] }}
         >
           <div role="status" aria-live="polite" className="pointer-events-auto flex w-full max-w-lg flex-col gap-3 rounded-2xl border border-line-strong bg-surface p-3 ps-4 shadow-lg sm:flex-row sm:items-center">
             <div className="flex min-w-0 flex-1 items-start gap-3">

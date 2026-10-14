@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAppConfig } from '@/features/appconfig/store';
 import { haptic } from './haptics';
+import { setMotionSetting } from '@/features/motion/motion';
 
 const vibrate = vi.fn(() => true);
 
 function reduced(on: boolean) {
+  setMotionSetting('auto', { fromAccount: true });
   vi.stubGlobal('matchMedia', (q: string) => ({ matches: on && q.includes('prefers-reduced-motion'), addEventListener: () => undefined, removeEventListener: () => undefined }));
   window.matchMedia = globalThis.matchMedia;
 }
@@ -28,10 +30,16 @@ describe('haptic', () => {
     expect(vibrate).toHaveBeenLastCalledWith([14, 50, 24]);
   });
 
-  it('does nothing under reduced motion', () => {
-    reduced(true);
+  it('does nothing when Motion is set to Off', () => {
+    setMotionSetting('off', { fromAccount: true });
     expect(haptic()).toBe(false);
     expect(vibrate).not.toHaveBeenCalled();
+  });
+
+  it('still ticks on a phone that asks for less motion (Auto means gentle there, not still)', () => {
+    reduced(true);
+    expect(haptic()).toBe(true);
+    expect(vibrate).toHaveBeenCalled();
   });
 
   it('does nothing when the owner switched celebrations off', () => {

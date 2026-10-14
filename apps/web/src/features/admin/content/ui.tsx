@@ -7,6 +7,7 @@ import { FieldBlock } from '@/ui/formField';
 import { specialtyHue } from '@/ui/SpecialtyIcon';
 import { CONTENT_ICON_COMPONENTS } from '@/features/content/icons';
 import { issueKey } from './paths';
+import { scrollBehavior } from '@/features/motion/motion';
 
 /** Small building blocks shared by the Content screens. */
 
@@ -129,7 +130,7 @@ export function useFocusFromLink(ready: unknown): void {
       const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(target) : target.replace(/"/g, '\\"');
       const el = document.querySelector<HTMLElement>(`[data-path="${esc}"]`);
       if (!el) return;
-      el.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      el.scrollIntoView({ block: 'center', behavior: scrollBehavior() });
       const focusable = el.matches('input,select,textarea,button') ? el : el.querySelector<HTMLElement>('input,select,textarea,button');
       focusable?.focus({ preventScroll: true });
     }, 80);

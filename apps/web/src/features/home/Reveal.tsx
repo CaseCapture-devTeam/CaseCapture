@@ -3,7 +3,7 @@ import { cx } from '@/ui/primitives';
 
 /**
  * A calm entrance for a card as it scrolls into view: it rises a few pixels and fades in, once, a little after its neighbours (`i`). Transform and opacity
- * only; with less motion asked for it only fades (see `.reveal` in the stylesheet). Without IntersectionObserver (old browsers, tests) it is simply there.
+ * only. In gentle motion (a phone that asks for less motion) it rises 8 px and takes 1.6 times longer; only Motion = Off drops the rise (see `.reveal` in the stylesheet). Without IntersectionObserver (old browsers, tests) it is simply there.
  */
 export function Reveal({ as: Tag = 'div', i = 0, className, children }: { as?: ElementType; i?: number; className?: string; children: ReactNode }) {
   const ref = useRef<HTMLElement>(null);

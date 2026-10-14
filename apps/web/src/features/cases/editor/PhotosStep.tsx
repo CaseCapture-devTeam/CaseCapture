@@ -21,6 +21,7 @@ import { PhotoSection } from './PhotoSection';
 import { PhotosByStory } from './PhotosByStory';
 import { DiagnosisPointsContext, useDiagnosisPoints, usePointsFromContext } from './useDiagnosisPoints';
 import { DropZones, DropZonesContext, type DropHit } from './photoDrop';
+import { scrollBehavior } from '@/features/motion/motion';
 
 // The editors are heavy (canvas drawing, handles, gestures) and only needed on request: they load as their own chunks.
 const EditorDialog = lazy(() => import('@/features/photos/editor/EditorDialog'));
@@ -224,8 +225,7 @@ function PhotosStepBody({ zones }: { zones: DropZones }) {
   const jumpTo = (id: string) => {
     const el = document.getElementById(`photo-${id}`);
     if (!el) return;
-    const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    el.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'center' });
+    el.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
     setFlashId(id);
     window.setTimeout(() => setFlashId((cur) => (cur === id ? null : cur)), 1400);
   };

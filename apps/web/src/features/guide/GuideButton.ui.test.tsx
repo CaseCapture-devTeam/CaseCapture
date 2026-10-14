@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import i18n from '@/i18n';
 import { kvGet, kvSet } from '@/storage/db';
 import { GUIDES_SEEN_KEY } from './seen';
-import { guideButton, mountGuide, setReducedMotion, setupGuideTests, until, wait } from './guide.testkit';
+import { guideButton, mountGuide, setOsReducedMotion, setReducedMotion, setupGuideTests, until, wait } from './guide.testkit';
 
 setupGuideTests('guide-button-test');
 
@@ -92,7 +92,7 @@ describe('the Guide button', () => {
     expect(heightClasses(guideButton('diagnose')!)).toBe(ringing);
   });
 
-  it('reduced motion: no ring at all (the tint stays), but the guide still counts as pointed out', async () => {
+  it('Motion Off: no ring at all (the tint stays), but the guide still counts as pointed out', async () => {
     setReducedMotion(true);
     await mountGuide('diagnose');
     await wait(150);
@@ -103,12 +103,20 @@ describe('the Guide button', () => {
     expect(await kvGet(GUIDES_SEEN_KEY, [])).toEqual(['diagnose']);
   });
 
-  it('the stylesheet pulses the ring three times and switches it off for reduced motion', async () => {
+  it('a phone that asks for less motion (Auto = gentle) still shows the ring', async () => {
+    setOsReducedMotion(true);
+    await mountGuide('diagnose');
+    await wait(150);
+    expect(guideButton('diagnose')!.getAttribute('data-attention')).not.toBeNull();
+    expect(guideButton('diagnose')!.className).toContain('guide-ring');
+  });
+
+  it('the stylesheet pulses the ring three times (1.6 times slower when gentle) and switches it off only for Motion Off', async () => {
     const { readFileSync } = await import('node:fs');
     const { join } = await import('node:path');
     const css = readFileSync(join(__dirname, '../../styles/index.css'), 'utf8');
-    expect(css).toMatch(/\.guide-ring\s*\{\s*animation:\s*guide-ring\s+1\.5s\s+ease-out\s+3;?\s*\}/);
-    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.guide-ring\s*\{\s*animation:\s*none;?\s*\}\s*\}/);
+    expect(css).toMatch(/\.guide-ring\s*\{\s*animation:\s*guide-ring\s+calc\(1\.5s \* var\(--mk, 1\)\)\s+ease-out\s+3;?\s*\}/);
+    expect(css).toMatch(/html\[data-motion='off'\] \.guide-ring\s*\{\s*animation:\s*none;?\s*\}/);
     // only the shadow moves
     const frames = css.slice(css.indexOf('@keyframes guide-ring'), css.indexOf('.guide-ring {'));
     expect(frames).toContain('box-shadow');

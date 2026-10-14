@@ -42,7 +42,7 @@ export function RechargeIcon({ className }: { className?: string }) {
 /**
  * The Recharge button's outline look (shared by the phone cell and the wide column): transparent, white text, a 1.5px white ring at 75%.
  * When the balance is low (`low`) it gets a faint gold frame (1.5px gold at 85%), a light fill (white at 14%) and the soft gold glow
- * (`recharge-glow` in index.css: a halo that breathes a few times, then rests; static under prefers-reduced-motion).
+ * (`recharge-glow` in index.css: a halo that breathes a few times, then rests; static when Motion is Off).
  */
 export const rechargeClass = (low: boolean): string =>
   cx(

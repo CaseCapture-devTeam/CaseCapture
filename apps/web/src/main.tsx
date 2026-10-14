@@ -7,6 +7,8 @@ import './styles/index.css';
 import './i18n';
 import { Loading } from './ui/Loading';
 import { startKeyboardSafe } from './app/keyboardSafe';
+import { initMotion } from './features/motion/motion';
+import { bindFramerMotion } from './features/motion/framer';
 import { RadixDirection } from './app/RadixDirection';
 import { startAppUpdate } from './app/appUpdate';
 import { startDiagnostics } from './features/drive/diag/start';
@@ -283,6 +285,9 @@ startChunkRecovery();
 // The big, rarely used engines (PDF, PowerPoint, readers...) are not in the first download; one the dentist already used is refreshed quietly after an update.
 startHeavyWarm();
 
+// The ONE motion policy: writes <html data-motion> before the first screen is drawn (see features/motion).
+bindFramerMotion();
+initMotion();
 // Read the saved sign-in (offline-safe), then keep it fresh in the background.
 startKeyboardSafe();
 startGlobalErrors();

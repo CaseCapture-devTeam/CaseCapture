@@ -7,6 +7,7 @@ import { DEFAULT_SETTINGS, THEME_AT_KEY, themeChosenAt, useSettings, useTheme } 
 import { startCrossTab, ACCOUNT_CHANNEL, type AccountMessage } from '@/app/crossTab';
 import { FakeBroadcastChannel } from '@/test/fakeBroadcast';
 import i18n from '@/i18n';
+import { MOTION_AT_KEY, MOTION_KEY, getMotionSetting, motionChosenAt, setMotionSetting } from '@/features/motion/motion';
 
 const api = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), putLogo: vi.fn(), getLogo: vi.fn(), deleteLogo: vi.fn() }));
 vi.mock('./api', () => ({ prefsApi: api }));
@@ -313,5 +314,62 @@ describe('what other tabs of this browser agreed (the notes are read again)', ()
     await vi.advanceTimersByTimeAsync(PUSH_DEBOUNCE_MS * 3);
     expect(api.put).not.toHaveBeenCalled();
     await i18n.changeLanguage('en');
+  });
+});
+
+describe('motion is an account preference', () => {
+  beforeEach(() => setMotionSetting('auto', { fromAccount: true }));
+  afterEach(() => setMotionSetting('auto', { fromAccount: true }));
+
+  it('a choice made here is stamped and sent about 1.5 seconds later, with its age', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await startPrefs(userId);
+    setMotionSetting('gentle');
+    expect(motionChosenAt()).toBeGreaterThan(0);
+    await vi.advanceTimersByTimeAsync(PUSH_DEBOUNCE_MS + 100);
+    await vi.waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
+    expect(api.put.mock.calls[0]![0]).toEqual([expect.objectContaining({ key: 'motionMode', value: 'gentle' })]);
+  });
+
+  it('a device that never chose adopts the account value (and data-motion follows), without stamping or sending anything back', async () => {
+    api.get.mockResolvedValue(answer({ motionMode: { value: 'off', at: 500 } }));
+    await startPrefs(userId);
+    expect(getMotionSetting()).toBe('off');
+    expect(localStorage.getItem(MOTION_KEY)).toBe('off');
+    expect(localStorage.getItem(MOTION_AT_KEY)).toBeNull();
+    expect(document.documentElement.getAttribute('data-motion')).toBe('off');
+    await tick(60);
+    expect(api.put).not.toHaveBeenCalled();
+  });
+
+  it('a later change from another device is applied live and is not echoed back', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    api.get.mockResolvedValue(answer({ motionMode: { value: 'full', at: 500 } }));
+    await startPrefs(userId);
+    expect(document.documentElement.getAttribute('data-motion')).toBe('full');
+    api.get.mockResolvedValue(answer({ motionMode: { value: 'gentle', at: 900 } }));
+    await pullNow();
+    expect(getMotionSetting()).toBe('gentle');
+    expect(document.documentElement.getAttribute('data-motion')).toBe('gentle');
+    await vi.advanceTimersByTimeAsync(PUSH_DEBOUNCE_MS * 3);
+    expect(api.put).not.toHaveBeenCalled();
+  });
+
+  it('a value that is not a motion setting is ignored', async () => {
+    api.get.mockResolvedValue(answer({ motionMode: { value: 'reduced', at: 500 } }));
+    await startPrefs(userId);
+    expect(getMotionSetting()).toBe('auto');
+  });
+
+  it('a device that chose Auto keeps sending it when the account holds something else (the choice is a value, not an absence)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await startPrefs(userId);
+    setMotionSetting('off');
+    await vi.advanceTimersByTimeAsync(PUSH_DEBOUNCE_MS + 100);
+    await vi.waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
+    setMotionSetting('auto');
+    await vi.advanceTimersByTimeAsync(PUSH_DEBOUNCE_MS + 100);
+    await vi.waitFor(() => expect(api.put).toHaveBeenCalledTimes(2));
+    expect(api.put.mock.calls[1]![0]).toEqual([expect.objectContaining({ key: 'motionMode', value: 'auto' })]);
   });
 });

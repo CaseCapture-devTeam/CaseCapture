@@ -26,6 +26,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { getSpecialty, useSettings, useTheme } from '@/app/stores';
+import { useMotionSetting, type MotionSetting } from '@/features/motion/motion';
 import type { Specialty } from '@/features/specialties/catalog';
 import type { OutputFormat } from '@/domain/types';
 import { useLearning } from '@/features/learning/engine';
@@ -336,6 +337,7 @@ function ProfileTab() {
   const settings = useSettings();
   const teamsOn = useGlobalFeatures().teams;
   const { mode, setMode } = useTheme();
+  const [motionSetting, setMotionSetting] = useMotionSetting();
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
 
@@ -414,6 +416,18 @@ function ProfileTab() {
                 { value: 'light', label: t('settings.light') },
                 { value: 'dark', label: t('settings.dark') },
                 { value: 'system', label: t('settings.system') },
+              ]}
+            />
+          </Field>
+          <Field label={t('settings.motion')} hint={t('settings.motionHint')} className="sm:basis-full">
+            <Segmented
+              value={motionSetting}
+              onChange={(v: MotionSetting) => setMotionSetting(v)}
+              options={[
+                { value: 'auto', label: t('settings.motionAuto') },
+                { value: 'full', label: t('settings.motionFull') },
+                { value: 'gentle', label: t('settings.motionGentle') },
+                { value: 'off', label: t('settings.motionOff') },
               ]}
             />
           </Field>

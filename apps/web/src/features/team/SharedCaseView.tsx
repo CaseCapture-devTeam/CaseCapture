@@ -39,6 +39,7 @@ import { TeamTour } from './tour/TeamTour';
 import { useTeamTour } from './tour/useTeamTour';
 import { AddPhotoSheet } from './view/AddPhotoSheet';
 import { useSharedLightbox } from './view/photos';
+import { scrollBehavior } from '@/features/motion/motion';
 
 export { presetsFor };
 
@@ -189,9 +190,8 @@ function CasePage({ id, api }: { id: string; api: ReadyApi }) {
   // Bring the thing the viewer asked for into view as soon as its tab is on screen.
   useEffect(() => {
     if (!pending || pending.tab !== tab) return;
-    const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const el = pending.waiting ? waitingRef.current : pending.stageId ? document.querySelector<HTMLElement>(`[data-stage="${pending.stageId.replace(/["\\]/g, '')}"]`) : null;
-    el?.scrollIntoView?.({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+    el?.scrollIntoView?.({ behavior: scrollBehavior(), block: 'start' });
     el?.focus?.({ preventScroll: true });
     setPending(null);
   }, [pending, tab]);

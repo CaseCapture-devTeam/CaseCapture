@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ProgressBar } from './ProgressBar';
 import { ProgressRing } from './ProgressRing';
+import { chooseMotion } from '@/features/motion/testkit';
 
 /** The gold fill of the ring and the bar: reward gold with a glow, a tip, ONE sweep (again on each rise), still under reduced motion. */
 
@@ -17,8 +18,10 @@ const rule = (selector: string): string => {
 
 const realMatchMedia = window.matchMedia;
 const mockMedia = (reduced: boolean) => {
+  // "reduced" here means Motion set to Off (a phone that merely asks for less motion gets the gentle mode, which still moves)
+  chooseMotion(reduced ? 'off' : 'auto');
   window.matchMedia = ((q: string) => ({
-    matches: reduced && /prefers-reduced-motion/.test(q),
+    matches: false,
     media: q,
     addEventListener: () => undefined,
     removeEventListener: () => undefined,
@@ -108,7 +111,7 @@ describe('the ring', () => {
     expect($('reward-ring-sweep')).toBeNull();
   });
 
-  it('reduced motion: no sweep, drawn at its value at once, and the glow and tip stay', async () => {
+  it('Motion Off: no sweep, drawn at its value at once, and the glow and tip stay', async () => {
     mockMedia(true);
     await show(<ProgressRing value={12} max={25} label="x" />);
     expect($('reward-ring-sweep')).toBeNull();
@@ -150,7 +153,7 @@ describe('the bar', () => {
     expect($('reward-bar-fill')).toBeNull();
   });
 
-  it('reduced motion: no sweep and no breathing from the component, the fill is at its width at once and the glow stays', async () => {
+  it('Motion Off: no sweep and no breathing from the component, the fill is at its width at once and the glow stays', async () => {
     mockMedia(true);
     await show(<ProgressBar value={12} max={25} tone="amber" />);
     expect($('reward-bar-sweep')).toBeNull();
@@ -174,18 +177,26 @@ describe('the stylesheet', () => {
     expect(css).toMatch(/--reward-tip:\s*color-mix\(in srgb, var\(--reward\)/);
   });
 
-  it('under prefers-reduced-motion the sweep and the breathing are gone and nothing is animated', () => {
-    const start = css.indexOf('@media (prefers-reduced-motion: reduce) {\n  .gold-fill-breathe');
+  it('with Motion Off the sweep and the breathing are gone and nothing is animated; gentle motion keeps them, slower', () => {
+    const start = css.indexOf("html[data-motion='off'] .gold-fill-breathe");
     expect(start).toBeGreaterThan(-1);
-    const block = css.slice(start, css.indexOf('\n}\n', start) + 3);
-    expect(block).toMatch(/\.gold-fill-breathe,\s*\.gold-ring-breathe\s*{\s*animation:\s*none/);
-    expect(block).toMatch(/\.gold-sweep,\s*\.gold-ring-sweep\s*{\s*display:\s*none/);
+    const block = css.slice(start, css.indexOf("html[data-motion='off'] .hero-glow::before", start));
+    expect(block).toMatch(/\.gold-fill-breathe,\s*html\[data-motion='off'\] \.gold-ring-breathe\s*{\s*animation:\s*none/);
+    expect(block).toMatch(/\.gold-sweep,\s*html\[data-motion='off'\] \.gold-ring-sweep\s*{\s*display:\s*none/);
+    expect(css).not.toMatch(/@media \(prefers-reduced-motion/);
+  });
+
+  it('a phone that asks for less motion (Auto = gentle) still plays the sweep', async () => {
+    chooseMotion('auto');
+    window.matchMedia = ((q: string) => ({ matches: /prefers-reduced-motion/.test(q), media: q, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false })) as never;
+    await show(<ProgressRing value={12} max={25} label="x" />);
+    expect($('reward-ring-sweep')).not.toBeNull();
   });
 
   it('the sweep plays once (not forever), the breathing a few times only', () => {
-    expect(rule('.gold-sweep::after')).toMatch(/animation:\s*gold-sweep 0\.9s ease-out 0\.55s 1 both/);
-    expect(rule('.gold-ring-sweep')).toMatch(/animation:\s*gold-ring-sweep 0\.9s ease-out 0\.55s 1 both/);
-    expect(rule('.gold-fill-breathe')).toMatch(/animation:\s*gold-breathe 2\.4s ease-in-out 4;/);
+    expect(rule('.gold-sweep::after')).toMatch(/animation:\s*gold-sweep calc\(0\.9s \* var\(--mk, 1\)\) ease-out 0\.55s 1 both/);
+    expect(rule('.gold-ring-sweep')).toMatch(/animation:\s*gold-ring-sweep calc\(0\.9s \* var\(--mk, 1\)\) ease-out 0\.55s 1 both/);
+    expect(rule('.gold-fill-breathe')).toMatch(/animation:\s*gold-breathe calc\(2\.4s \* var\(--mk, 1\)\) ease-in-out 4;/);
     expect(css).not.toMatch(/gold-[a-z-]+[^;{]*infinite/);
   });
 

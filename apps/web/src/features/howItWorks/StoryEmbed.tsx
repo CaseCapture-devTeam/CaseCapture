@@ -4,24 +4,26 @@ import { useTranslation } from 'react-i18next';
 import { motion } from 'motion/react';
 import { ChevronRight, Pause, Play } from 'lucide-react';
 import { cx } from '@/ui/primitives';
-import { useMediaQuery } from '@/lib/hooks';
+import { useMotionMode } from '@/features/motion/motion';
 import { SCENES, Stage } from './Illustrations';
 import { SCENE_MS, allScenesInPartOrder, scenesFor, sceneLabel } from './logic';
 import { useStoryFlags } from './storyFlags';
 import { useStoryPlayer } from './useStoryPlayer';
 
-const REDUCED = '(prefers-reduced-motion: reduce)';
 
 /**
  * The "How it works" story as a small, always-playing loop for the sign-in and sign-up screens (loaded lazily, so the form never waits).
  *  - `panel`: inside the big brand panel (wide screens): the picture, the step label, the headline and one line.
  *  - `strip`: a compact card above the form on phones and tablets: a small picture, the headline and a "See how it works" link.
- * It plays by itself in a loop (also under reduced motion, where the drawings only fade), has tiny progress segments and a pause button,
+ * It plays by itself in a loop (also in gentle motion, where the drawings only fade, and when Motion is Off, where they stand finished), has tiny progress segments and a pause button,
  * and the picture opens the full /how-it-works page. Sizes are fixed by CSS alone (see `StoryEmbedSkeleton`) so nothing moves when it arrives.
  */
 export default function StoryEmbed({ variant }: { variant: 'panel' | 'strip' }) {
   const { t } = useTranslation();
-  const calm = useMediaQuery(REDUCED);
+  const mm = useMotionMode();
+  // calm: the drawings only fade in (gentle motion and Off); the little progress fills keep running unless Motion is Off.
+  const calm = !mm.full;
+  const fills = !mm.off;
   const flags = useStoryFlags();
   const mine = useMemo(() => scenesFor(flags), [flags]);
   const count = mine.length;
@@ -61,12 +63,12 @@ export default function StoryEmbed({ variant }: { variant: 'panel' | 'strip' }) 
           <span key={i} className="block h-1 flex-1 overflow-hidden rounded-full bg-white/25">
             <span
               key={current ? player.runKey : 'static'}
-              className={cx('block h-full w-full origin-left rounded-full bg-white rtl:origin-right', current && !calm && 'story-fill')}
-              data-fill={done ? 'done' : current ? (calm ? 'done' : 'running') : 'empty'}
+              className={cx('block h-full w-full origin-left rounded-full bg-white rtl:origin-right', current && fills && 'story-fill')}
+              data-fill={done ? 'done' : current ? (fills ? 'running' : 'done') : 'empty'}
               style={
-                current && !calm
+                current && fills
                   ? { animationDuration: `${SCENE_MS}ms`, animationPlayState: player.playing ? 'running' : 'paused' }
-                  : { transform: `scaleX(${done || (current && calm) ? 1 : 0})` }
+                  : { transform: `scaleX(${done || (current && !fills) ? 1 : 0})` }
               }
             />
           </span>

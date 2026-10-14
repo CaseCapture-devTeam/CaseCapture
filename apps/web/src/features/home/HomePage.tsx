@@ -39,7 +39,7 @@ import { useTheme } from '@/app/stores';
 import { BUILT_IN_ORDER, BUILT_IN_SPECIALTIES } from '@/features/specialties/catalog';
 import { FilmSection } from './film/FilmSection';
 import { Reveal } from './Reveal';
-import { useReducedMotion } from './useReducedMotion';
+import { useMotionMode } from '@/features/motion/motion';
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------
 // Small helpers
@@ -122,7 +122,7 @@ export default function HomePage() {
   const { t, i18n } = useTranslation();
   const ar = i18n.language === 'ar';
   const { mode, setMode } = useTheme();
-  const reduce = useReducedMotion();
+  const reduce = useMotionMode().off;
   // The specialty the visitor picked under the film: it travels to the sign-up page (`?sp=`) from every "Start free" on the page.
   const [specialty, setSpecialty] = useState<string | null>(null);
   const registerHref = registerAddress(specialty);

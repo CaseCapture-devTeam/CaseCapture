@@ -15,6 +15,7 @@ import { ArrowDown, ArrowUp, Check, Flag } from 'lucide-react';
 import { cx } from '@/ui/primitives';
 import { isCoarsePointer } from '@/lib/hooks';
 import { STATUS_WORDS, pick, rowTone, type FieldResult, type Lang } from '@/features/specialties/widgets/schema';
+import { scrollBehavior } from '@/features/motion/motion';
 
 /* ------------------------------------------------------------------ breakpoints (mirrored in styles/forms.css) */
 
@@ -629,8 +630,7 @@ export function jumpToNext(section: HTMLElement | null, memory: Record<string, n
   const at = ((memory[key] ?? -1) + 1) % targets.length;
   memory[key] = at;
   const el = targets[at]!;
-  const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  el.scrollIntoView?.({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+  el.scrollIntoView?.({ block: 'center', behavior: scrollBehavior() });
   el.setAttribute('data-flash', 'true');
   window.setTimeout(() => el.removeAttribute('data-flash'), 1600);
   // a keyboard user lands in the box; on a touch screen the box would open the keyboard, so the row itself takes the focus

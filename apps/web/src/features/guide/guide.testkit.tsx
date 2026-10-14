@@ -5,6 +5,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach } from 'vitest';
 import i18n from '@/i18n';
 import { closeUserDb, openUserDb } from '@/storage/db';
+import { setMotionSetting } from '@/features/motion/motion';
 import { GuideButton, type GuideVariant } from './GuideButton';
 import type { GuideId } from './guides';
 
@@ -14,8 +15,8 @@ let host: HTMLElement | null = null;
 export const REDUCE_QUERY = '(prefers-reduced-motion: reduce)';
 const original = window.matchMedia;
 
-/** Make the browser say whether the visitor asked for less motion. */
-export function setReducedMotion(reduce: boolean) {
+/** Make the browser say whether the phone asks for less motion (this alone only gives the GENTLE mode, which still moves). */
+export function setOsReducedMotion(reduce: boolean) {
   window.matchMedia = ((query: string) => ({
     matches: reduce && query === REDUCE_QUERY,
     media: query,
@@ -26,6 +27,11 @@ export function setReducedMotion(reduce: boolean) {
     removeListener: () => undefined,
     dispatchEvent: () => false,
   })) as typeof window.matchMedia;
+}
+
+/** Motion set to Off (true) or back to Auto (false): the only way the app stands still. */
+export function setReducedMotion(off: boolean) {
+  setMotionSetting(off ? 'off' : 'auto', { fromAccount: true });
 }
 
 export function setupGuideTests(dbName: string) {

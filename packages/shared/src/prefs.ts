@@ -25,6 +25,11 @@ export type PrefFormat = (typeof PREF_FORMATS)[number];
 export const PREF_DRIVE_SYNC_MODES = ['standard', 'faster'] as const;
 export const PREF_LANGUAGES = ['en', 'ar'] as const;
 export const PREF_THEMES = ['light', 'dark', 'system'] as const;
+/** What the app does with motion (see the web app's `features/motion`): everything moves, everything moves softer and slower, nothing moves. */
+export const PREF_MOTION_MODES = ['full', 'gentle', 'off'] as const;
+export type PrefMotionMode = (typeof PREF_MOTION_MODES)[number];
+/** What the dentist can choose: `auto` follows the phone (gentle when the phone asks for less motion, else full). */
+export const PREF_MOTION_SETTINGS = ['auto', ...PREF_MOTION_MODES] as const;
 /** Same values as the web app's tooth numbering systems (`NumberingSystem`); kept as a copy so this package never imports from the web app. */
 export const PREF_TOOTH_NUMBERING = ['FDI', 'Universal', 'Palmer'] as const;
 
@@ -140,6 +145,8 @@ export const PREF_SCHEMAS = {
   toothNumbering: z.enum(PREF_TOOTH_NUMBERING, 'pref_invalid'),
   /** Light, dark or follow the device. */
   theme: z.enum(PREF_THEMES, 'pref_invalid'),
+  /** Motion: follow the phone (`auto`, the default), full, gentle (still moving, softer and slower) or off. */
+  motionMode: z.enum(PREF_MOTION_SETTINGS, 'pref_invalid'),
   /** When (ms) the dentist answered or skipped the "about your practice" questions, so they are asked once per account and not once per device. */
   profilePromptAt: z.number('pref_invalid').int('pref_invalid').nonnegative('pref_invalid'),
   /**

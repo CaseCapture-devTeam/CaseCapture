@@ -32,6 +32,7 @@ import { useEditorWords } from './useEditorWords';
 import { StepZones, StepZonesContext, useStepZones, useStepZoneValue, type DraggedStep, type StepHit } from './stepDrop';
 import { StepTeethDialog, teethInName, teethText, teethWords, useCaseTeeth } from './StepTeeth';
 import { addOwnStage, addStageFrom, bringBackStage, changeDoneDate, changeNextVisit, changeNote, changeOwner, clearSpecialist, dropStage, inviteSpecialist, pickSpecialist, renameStage, setStageChips, shiftStage, specialistNotified, tapStep } from './journeyActions';
+import { scrollBehavior } from '@/features/motion/motion';
 
 /** The element id a stage card can be scrolled to by (a stage id has a colon in it). */
 const cardId = (stageId: string) => `journey-stage-${stageId.replace(':', '-')}`;
@@ -39,8 +40,7 @@ const cardId = (stageId: string) => `journey-stage-${stageId.replace(':', '-')}`
 function scrollToStage(stageId: string) {
   // Wait for the new card to be on screen first.
   setTimeout(() => {
-    const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    document.getElementById(cardId(stageId))?.scrollIntoView?.({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+    document.getElementById(cardId(stageId))?.scrollIntoView?.({ block: 'start', behavior: scrollBehavior() });
   }, 50);
 }
 

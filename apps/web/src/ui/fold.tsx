@@ -2,6 +2,7 @@ import { Children, cloneElement, isValidElement, useCallback, useEffect, useId, 
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, Check, ChevronDown } from 'lucide-react';
 import { cx } from './primitives';
+import { scrollBehavior } from '@/features/motion/motion';
 
 /**
  * The shared "fold": a header that opens and closes a body. Two families, for two different jobs:
@@ -11,7 +12,7 @@ import { cx } from './primitives';
  * - {@link SectionFold}: INDEPENDENT sections that merely fold away (a list of findings, a ledger, advanced options). A title, a summary, an optional count, a chevron.
  *
  * Both share one header: a real `<button aria-expanded aria-controls>` inside a heading, at least 44 px tall, with the chevron (`size-5`) at the end of the line turning round when it opens (and
- * not animating under reduced motion). Opening a section never moves its own header: nothing above it changes, and a step never closes another one by itself. Both can keep the body
+ * not animating when Motion is Off). Opening a section never moves its own header: nothing above it changes, and a step never closes another one by itself. Both can keep the body
  * mounted (hidden) when the caller needs what is in it to survive, or take it out of the page when that is cheap.
  */
 
@@ -28,7 +29,6 @@ type HeadingLevel = 2 | 3 | 4 | 5 | 6;
 
 /* ------------------------------------------------------------------ small shared pieces ------------------------------------------------------------------ */
 
-const prefersReducedMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function Heading({ level, className, attrs, headRef, children }: { level: HeadingLevel; className?: string; attrs?: DataAttrs; headRef?: (el: HTMLElement | null) => void; children: ReactNode }) {
   const Tag = `h${level}` as 'h3';
@@ -684,7 +684,7 @@ export function StepList({ children, label, surface = 'page', plain = false, pro
   useEffect(() => {
     if (!arrive) return;
     const head = heads.current.get(arrive.id);
-    head?.scrollIntoView?.({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    head?.scrollIntoView?.({ block: 'start', behavior: scrollBehavior() });
     // the heading holds the button of the step: focus it without letting the browser jump to it a second time
     if (arrive.focus) head?.querySelector('button')?.focus({ preventScroll: true });
   }, [arrive]);

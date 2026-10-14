@@ -7,6 +7,7 @@ import { resetSupport } from '@/features/support/store';
 import { useLightbox } from '@/ui/Lightbox';
 import { dismissAllConfirms } from '@/ui/overlays';
 import { useSession } from '@/features/auth/session';
+import { setMotionAccountActive } from '@/features/motion/motion';
 
 /**
  * Closes every menu, panel and pop-up that is opened from a module-level store. Those stores outlive the signed-in screen, so
@@ -28,7 +29,10 @@ export function resetOverlayStores(): void {
 
 /** Resets the pop-ups the moment the session leaves "signed in" (log out, expired, locked) or changes to another account. */
 export function startSignOutReset(): () => void {
+  // The public pages run on the default motion setting ("Auto"); a dentist's own choice belongs to the signed-in app.
+  setMotionAccountActive(useSession.getState().status !== 'signedOut');
   return useSession.subscribe((s, prev) => {
+    setMotionAccountActive(s.status !== 'signedOut');
     const leftSignedIn = prev.status === 'signedIn' && s.status !== 'signedIn';
     const otherAccount = !!prev.user && prev.user.id !== s.user?.id;
     if (leftSignedIn || otherAccount) resetOverlayStores();

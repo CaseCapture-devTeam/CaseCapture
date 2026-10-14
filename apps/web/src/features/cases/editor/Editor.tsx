@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, type React
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AnimatePresence, motion } from 'motion/react';
+import { useMotionMode } from '@/features/motion/motion';
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, CircleAlert, Cloud, FileDown, Menu as MenuIcon, MessageCircle, Redo2, Undo2 } from 'lucide-react';
 import { useEditor, getSpecialty, useSpecialties } from '@/app/stores';
 import { useNavMenu } from '@/app/navMenu';
@@ -46,6 +47,7 @@ import { useSampleExportCue } from '@/features/sample/cue';
 import { isSample } from '@/features/sample/flag';
 
 export default function Editor() {
+  const mo = useMotionMode();
   const { id = '', step } = useParams();
   const nav = useNavigate();
   const { t, i18n } = useTranslation();
@@ -321,10 +323,10 @@ export default function Editor() {
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
                   key={current}
-                  initial={{ opacity: 0, y: 8 }}
+                  initial={{ opacity: 0, y: mo.y(8) }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, transition: { duration: 0.08 } }}
-                  transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
+                  exit={{ opacity: 0, transition: { duration: mo.d(0.08) } }}
+                  transition={{ duration: mo.d(0.18), ease: [0.2, 0.8, 0.2, 1] }}
                   className={cx('mx-auto w-full px-4 pb-28 pt-6 sm:px-6 lg:pb-16 lg:pt-8', current === 'export' || current === 'photos' ? 'max-w-[1100px]' : cycleOn && (current === 'diagnose' || current === 'plan' || current === 'track') ? 'max-w-[820px] xl:max-w-[1240px]' : 'max-w-[820px]')}
                 >
                   {body[current]}

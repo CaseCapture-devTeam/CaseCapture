@@ -9,6 +9,7 @@ import { useSession } from '@/features/auth/session';
 import { useAppConfig } from '@/features/appconfig/store';
 import { useNewCase } from '@/features/cases/newCase';
 import HowItWorksPage from './HowItWorksPage';
+import { chooseMotion } from '@/features/motion/testkit';
 
 /** The team-only scenes 22 "Work on a case together" and 26 "Never miss your turn" and the owner's Team cases switch: off, the story has 26 scenes (without 22 and 26); on, it has 28 (22 and 26 are the last two scenes of part 2). */
 
@@ -30,6 +31,7 @@ beforeAll(() => {
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
   reduced = false;
+  chooseMotion('auto');
   window.matchMedia = ((q: string) => ({
     matches: reduced && q.includes('prefers-reduced-motion'),
     media: q,
@@ -192,8 +194,8 @@ describe('scenes 22 and 26 with the Team cases switch ON', () => {
     }
   });
 
-  it('under reduced motion it shows the end state (joined, ticked, accepted), draws no pointer and runs no fill', () => {
-    reduced = true;
+  it('with Motion Off it shows the end state (joined, ticked, accepted), draws no pointer and runs no fill', () => {
+    chooseMotion('off');
     mount('/how-it-works?scene=22');
     const text = stage().textContent ?? '';
     for (const w of ['Locked: only the invited', 'Joined', 'I can do this on Monday', 'Sutures', 'Suggested change', 'Accepted']) expect(text, w).toContain(w);
@@ -237,8 +239,8 @@ describe('scenes 22 and 26 with the Team cases switch ON', () => {
     expect(stage().querySelector('svg.lucide-bell')).not.toBeNull();
   });
 
-  it('scene 26 under reduced motion shows the notification and the bell at once, with nothing moving', () => {
-    reduced = true;
+  it('scene 26 with Motion Off shows the notification and the bell at once, with nothing moving', () => {
+    chooseMotion('off');
     mount('/how-it-works?scene=26');
     const text = stage().textContent ?? '';
     for (const w of ['Dr. Karim finished a stage. It’s your turn.', 'Comments', 'Mentions', 'Your turn']) expect(text, w).toContain(w);

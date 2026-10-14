@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { AnimatePresence, motion } from 'motion/react';
+import { useMotionMode } from '@/features/motion/motion';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight, Eye, EyeOff, Pencil, X } from 'lucide-react';
 
@@ -46,6 +47,7 @@ export const useLightbox = create<LB>((set, get) => ({
 
 export function LightboxHost() {
   const { t } = useTranslation();
+  const m = useMotionMode();
   const { items, index, close, go } = useLightbox();
   const open = index >= 0 && items[index];
   const [showOrig, setShowOrig] = useState(false);
@@ -72,7 +74,7 @@ export function LightboxHost() {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.16 }}
+          transition={{ duration: m.d(0.16) }}
           onClick={close}
           role="dialog"
           aria-modal="true"
@@ -143,9 +145,9 @@ export function LightboxHost() {
               alt=""
               data-patient-photo
               className="max-h-full max-w-full rounded-lg object-contain shadow-lg"
-              initial={{ opacity: 0, scale: 0.98 }}
+              initial={{ opacity: 0, scale: m.s(0.98) }}
               animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.16 }}
+              transition={{ duration: m.d(0.16) }}
               onClick={(e) => e.stopPropagation()}
               onError={() => items[index]?.onError?.()}
             />

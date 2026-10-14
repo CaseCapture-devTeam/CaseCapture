@@ -21,6 +21,7 @@ import { LEVEL_SEEN_KEY } from './LevelUpMoment';
 import { useGiftSignals, type GiftAck } from './rewardSignals';
 import { ProgressRing } from './ProgressRing';
 import { shortDate } from './BalanceRow';
+import { chooseMotion } from '@/features/motion/testkit';
 
 const DAY = 24 * 60 * 60 * 1000;
 const READY: ReferralDto = { enabled: true, code: 'ACDEF34', link: 'http://x/register?ref=ACDEF34', inviterCredits: 2, inviteeCredits: 1, monthlyCap: 10, trigger: 'first_export', rewardedThisMonth: 0, invited: 0, joined: 0 };
@@ -105,8 +106,10 @@ const dialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]')
 
 const realMatchMedia = window.matchMedia;
 const mockMedia = (opts: { phone?: boolean; reduced?: boolean }) => {
+  // "reduced" means Motion set to Off (a phone that merely asks for less motion gets the gentle mode, which still moves)
+  chooseMotion(opts.reduced ? 'off' : 'auto');
   window.matchMedia = ((q: string) => ({
-    matches: (!!opts.phone && /max-width/.test(q)) || (!!opts.reduced && /prefers-reduced-motion/.test(q)),
+    matches: !!opts.phone && /max-width/.test(q),
     media: q,
     addEventListener: () => undefined,
     removeEventListener: () => undefined,

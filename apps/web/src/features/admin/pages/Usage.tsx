@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Gauge, RefreshCw } from 'lucide-react';
 import type { HostingPrices } from '@casecapture/shared';
 import { Button, Card, EmptyState, PageHeader, Segmented, cx } from '@/ui/primitives';
-import { useReducedMotion } from 'motion/react';
+import { scrollBehavior } from '@/features/motion/motion';
 import { adminApi } from '../api';
 import { useAdmin } from '../access';
 import { formatDay, formatNumber, usdText } from '../format';
@@ -29,7 +29,6 @@ import { USAGE_THRESHOLDS } from '../usage/usageThresholds';
 export default function UsagePage() {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
-  const calm = useReducedMotion();
   const permissions = useAdmin((s) => s.me?.permissions ?? []);
   const [f, patch] = useUrlState({ range: '30' });
   const days = parseUsageRange(f.range);
@@ -62,7 +61,7 @@ export default function UsagePage() {
   };
 
   const scrollTo = (id: string) =>
-    requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView?.({ behavior: calm ? 'auto' : 'smooth', block: 'start' }));
+    requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView?.({ behavior: scrollBehavior(), block: 'start' }));
 
   const n = (v: number) => formatNumber(v, lang);
   const rangeText = (r: number) => t('console.usage.range', { count: r, n: n(r) });

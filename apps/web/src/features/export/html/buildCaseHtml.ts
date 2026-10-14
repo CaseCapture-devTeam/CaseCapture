@@ -712,16 +712,23 @@ html[dir=rtl] .stitle{line-height:1.25}
 }
 /* fit the screen: nothing sticks out sideways (the same text the share page adds to older pages, see fitCss.ts) */
 ${FIT_CSS}
-/* motion off for people who ask for it: nothing slides, fades or blurs in, and the big soft glows go quiet */
+/* GENTLE motion for people whose device asks for less motion (this page is a file and cannot read the app's Motion setting, so gentle is what it does): everything still moves, softer and
+   about 1.6 times slower; nothing blurs, zooms, flies in from the side or draws in with a wipe. Items rise 10 px and fade; slides and sections cross-fade; the glows barely drift. */
 @media (prefers-reduced-motion:reduce){
 html,.scroller{scroll-behavior:auto!important}
-.js .reveal,.js .card,.js .colcard,.js .planrow,.js .tstep,.js .m-cinematic .reveal{opacity:1!important;transform:none!important;-webkit-filter:none!important;filter:none!important;clip-path:none!important;transition:none!important}
-.js .m-cinematic .sec{transition:none!important;transform:none!important}
-.glow,.m-kinetic .glow{-webkit-filter:none!important;filter:none!important;animation:none!important;opacity:.16!important}
-.scrollcue span{animation:none}
-.tstep,.card img,.hs{transition:none!important}
-.lb-zoom{transition:none!important}
-.lb-strip{transition:none!important}
+.js .reveal,.js .card,.js .colcard,.js .planrow,.js .tstep{opacity:0!important;transform:translateY(10px)!important;-webkit-filter:none!important;filter:none!important;clip-path:none!important;transition-property:opacity,transform!important;transition-duration:1.3s!important;transition-timing-function:ease!important}
+.js .sec.in .reveal,.js .sec.in .card,.js .sec.in .colcard,.js .sec.in .planrow,.js .sec.in .tstep{opacity:1!important;transform:none!important}
+.js .m-cinematic .sec{transform:none!important;transition-duration:1.4s!important}
+.glow{-webkit-filter:none!important;filter:none!important;opacity:.16!important}
+.m-kinetic .glow{animation-name:drift-soft!important;animation-duration:21s!important}
+@keyframes drift-soft{0%{transform:translate(0,0) scale(1)}100%{transform:translate(2vw,1.5vh) scale(1.03)}}
+.scrollcue span{animation-duration:2.9s}
+.card:hover img{transform:scale(1.03)}
+.hs:hover{transform:translateY(-2px) scale(1.02)}
+.card img,.hs{transition-duration:.9s!important}
+.tstep{transition-duration:1.3s!important}
+.lb-zoom.anim{transition-duration:.24s!important}
+.lb-strip{transition-duration:.24s!important}
 }
 /* print: everything in flow on white, no chrome */
 @page{margin:12mm}
@@ -907,7 +914,7 @@ ${sections.join('\n')}
       var g=geom();
       if(g.w>=1&&g.h>=1)zs=LZ.clampView(zs,g);
       clearTimeout(zAnim);
-      if(anim&&!reduced){wrap.classList.add('anim');zAnim=setTimeout(function(){wrap.classList.remove('anim');},200);}else wrap.classList.remove('anim');
+      if(anim){wrap.classList.add('anim');zAnim=setTimeout(function(){wrap.classList.remove('anim');},reduced?260:200);}else wrap.classList.remove('anim');
       wrap.style.transform='translate('+(zs.x+zBand.x)+'px,'+(zs.y+zBand.y)+'px) scale('+zs.s+')';
       lb.setAttribute('data-z',zs.s>1.001?'1':'0');
       bZoomIn.disabled=zs.s>=LZ.MAX_SCALE-0.001;bZoomOut.disabled=bFit.disabled=zs.s<=1.001;

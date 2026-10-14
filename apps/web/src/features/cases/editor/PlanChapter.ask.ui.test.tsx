@@ -10,6 +10,7 @@ import { ToothPlanChart } from '@/features/specialties/widgets/ToothPlanChart';
 import { askPlanChart, usePlanChartAsk, type PlanChartAsk } from '@/features/specialties/widgets/teeth/planChartAsk';
 import { chartOf, current, openCase, planOf, setCycle, writeTool } from '../cycle/cycle.testkit';
 import { PlanChapter } from './PlanChapter';
+import { chooseMotion } from '@/features/motion/testkit';
 
 vi.setConfig({ testTimeout: 30000 });
 let root: Root | null = null;
@@ -261,13 +262,15 @@ describe('the page scrolls only when the chart is out of view', () => {
     expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
   });
 
-  it('does not animate for someone who asked for less motion', async () => {
+  it('does not animate only when Motion is set to Off', async () => {
     startWith(allWith('wear'));
     await mount(<PlanChapter />);
     box(2000, 2400);
     const was = window.matchMedia;
-    window.matchMedia = ((q: string) => ({ matches: q.includes('reduce') || q.includes('min-width'), media: q, onchange: null, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false })) as typeof window.matchMedia;
+    window.matchMedia = ((q: string) => ({ matches: q.includes('min-width'), media: q, onchange: null, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false })) as typeof window.matchMedia;
+    chooseMotion('off');
     await click(planIt('Wear'));
+    chooseMotion('auto');
     window.matchMedia = was;
     expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'auto' });
   });

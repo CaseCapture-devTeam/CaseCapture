@@ -2,12 +2,11 @@ import { useEffect, useRef, useState, type ButtonHTMLAttributes } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CirclePlay } from 'lucide-react';
 import { cx } from '@/ui/primitives';
-import { useMediaQuery } from '@/lib/hooks';
+import { useMotionMode } from '@/features/motion/motion';
 import { GUIDES, type GuideId } from './guides';
 import { GuideSheet } from './GuideSheet';
 import { isGuideSeen, useGuidesSeen } from './seen';
 
-const REDUCED = '(prefers-reduced-motion: reduce)';
 
 export type GuideVariant = 'pill' | 'icon';
 /** The look the owner chose: the labelled pill, or only the round icon. */
@@ -32,7 +31,8 @@ function variantFromAddress(): GuideVariant | null {
  */
 export function GuideButton({ id, variant, className, ...rest }: { id: GuideId; variant?: GuideVariant } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'onClick' | 'type'>) {
   const { t } = useTranslation();
-  const calm = useMediaQuery(REDUCED);
+  // The first-visit ring plays in full and gentle motion (gentle: 1.6 times slower, see index.css); only Motion = Off leaves it out.
+  const calm = useMotionMode().off;
   const look = variant ?? variantFromAddress() ?? DEFAULT_GUIDE_VARIANT;
   const [open, setOpen] = useState(false);
   const { seen, mark } = useGuidesSeen();

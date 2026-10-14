@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { ArrowDown, Check, CircleDot, ClipboardList, Circle, ListChecks } from 'lucide-react';
 import { cx } from '@/ui/primitives';
-import { mv, PANEL, type SceneProps } from './common';
+import { mv, PANEL, rise as riseBy, type SceneProps } from './common';
 
 const ROWS_AT = 0;
 const ROW_STEP = 220;
@@ -22,7 +22,7 @@ interface Row {
  * "A plan with steps": the card is full from its first moment. The problems of the sample case come with the treatments chosen for them (each plan line with the
  * reason written for it), then the steps those treatments wrote appear one after another and the first ones are ticked off.
  */
-export function PlanScene({ set, t, still, rtl }: SceneProps) {
+export function PlanScene({ set, t, still, gentle, rtl }: SceneProps) {
   const { t: tr } = useTranslation();
   const { plan, problem, keyFindings, steps: allSteps } = set.data;
   // where a plan line has no written reason, the problem list names what it answers
@@ -37,7 +37,7 @@ export function PlanScene({ set, t, still, rtl }: SceneProps) {
   };
   const done = steps.filter((_, i) => stateOf(i) === 'done').length;
   const pct = steps.length ? Math.round((done / steps.length) * 100) : 0;
-  const rise = (on: boolean) => ({ ...mv(still, 420), opacity: on ? 1 : 0, transform: on ? 'none' : 'translateY(10px)' });
+  const rise = (on: boolean) => ({ ...mv(still, 420, gentle), opacity: on ? 1 : 0, transform: on ? 'none' : `translateY(${riseBy(gentle, 10)}px)` });
   const badge: Record<StepState, string> = { done: 'bg-ok-fill text-white', now: 'bg-accent text-on-accent', next: 'bg-surface-3 text-ink-3' };
   const word: Record<StepState, string> = { done: 'text-ok', now: 'text-accent-text', next: 'text-ink-3' };
 
@@ -82,7 +82,7 @@ export function PlanScene({ set, t, still, rtl }: SceneProps) {
       </ul>
       <div className="mt-auto flex items-center gap-2" style={rise(t >= STEPS_AT + 400)}>
         <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface-3">
-          <div className="h-full rounded-full bg-ok-fill" style={{ ...mv(still, 500), width: `${pct}%` }} />
+          <div className="h-full rounded-full bg-ok-fill" style={{ ...mv(still, 500, gentle), width: `${pct}%` }} />
         </div>
         <span className="shrink-0 text-[11.5px] font-bold text-ink-2">{tr('home.film.scene.stepsDone', { done, total: steps.length })}</span>
       </div>

@@ -185,7 +185,7 @@ describe('P2 / P3 / P4 / P6 in the stylesheet', () => {
     const c = css();
     expect(c).toMatch(/\.cc-sign\s*\{[^}]*opacity:\s*0[^}]*pointer-events:\s*none/s);
     expect(c).toMatch(/\.cc-valuebox:focus-within \.cc-sign\s*\{[^}]*opacity:\s*1/s);
-    expect(c).toMatch(/prefers-reduced-motion[^{]*\{\s*\.cc-sign\s*\{[^}]*transition:\s*none/s);
+    expect(c).toMatch(/data-motion='off'\] \.cc-sign\s*\{[^}]*transition:\s*none/s);
   });
   it('a derived row is two lines, and ONE line in the columns of the number rows from 560 px', () => {
     const c = css();

@@ -19,6 +19,7 @@ import { PlanChapter } from './PlanChapter';
 import { RecordsPanel } from './RecordsPanel';
 import { TrackStep } from './TrackStep';
 import { changeStepTeeth } from './journeyActions';
+import { chooseMotion } from '@/features/motion/testkit';
 
 /** The designed screens of the connected flow: the chain, the two halves of Diagnose with their accordion, the Plan chapter's rows and steps, the Track chapter's strip and mouth. */
 vi.setConfig({ testTimeout: 20000 });
@@ -362,14 +363,15 @@ describe('the Records accordion', () => {
     expect(nextLabel('orthoAnalysis')).toBe('Next: Case complexity');
   });
 
-  it('does not scroll smoothly when the dentist asked for less motion', async () => {
-    window.matchMedia = ((q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, onchange: null, dispatchEvent: () => false })) as never;
+  it('does not scroll smoothly only when Motion is set to Off', async () => {
+    chooseMotion('off');
     await mount(<RecordsPanel />);
     const spy = vi.fn();
     Element.prototype.scrollIntoView = spy;
     await click(next('ceph'));
     await until(() => spy.mock.calls.length > 0);
     expect(spy.mock.calls[0]![0]).toMatchObject({ behavior: 'auto' });
+    chooseMotion('auto');
   });
 
   it('the last tool says “Next: Diagnosis” and leads on to the problems', async () => {

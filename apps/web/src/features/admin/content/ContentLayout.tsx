@@ -9,6 +9,7 @@ import { CONTENT_BASE, TOOTH_CHART_PATH } from './paths';
 import { ContentHeader } from './ContentHeader';
 import { isUnsaved, useEditor } from './editorStore';
 import { ProblemsPanel } from './ProblemsPanel';
+import { scrollBehavior } from '@/features/motion/motion';
 
 const TABS = [
   { to: CONTENT_BASE, key: 'specialties', icon: LayoutGrid, end: true },
@@ -53,7 +54,7 @@ export default function ContentLayout() {
   }, [unsaved]);
 
   const showProblems = useCallback(() => {
-    window.setTimeout(() => document.getElementById(PROBLEMS_ID)?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 30);
+    window.setTimeout(() => document.getElementById(PROBLEMS_ID)?.scrollIntoView({ block: 'center', behavior: scrollBehavior() }), 30);
   }, []);
 
   if (!allowed) return <NoAccess />;

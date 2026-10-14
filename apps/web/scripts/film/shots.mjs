@@ -33,7 +33,8 @@ async function open(opts = {}) {
   });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('pageerror', String(e).slice(0, 300)));
-  await page.goto(`${base}/`, { waitUntil: 'networkidle' });
+  // "less motion" on a phone is the GENTLE mode now (the film still plays); the stills are Motion = Off, which a dev server lets the address force
+  await page.goto(`${base}/${opts.reducedMotion === 'reduce' ? '?motion=off' : ''}`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(1500);
   return { ctx, page, film: page.locator('[data-testid="home-film"]') };
 }
@@ -81,7 +82,7 @@ async function board(file, title, panels) {
   await ctx.close();
 }
 
-// --- less motion: still pictures, a caption each, a Next button
+// --- Motion = Off: still pictures, a caption each, a Next button
 {
   const { ctx, page, film } = await open({ reducedMotion: 'reduce' });
   const shots = [];

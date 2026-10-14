@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import * as RDialog from '@radix-ui/react-dialog';
-import { motion, useReducedMotion } from 'motion/react';
+import { motion } from 'motion/react';
+import { useMotionMode } from '@/features/motion/motion';
 import { CirclePlay, Crown, FolderOpen, Home, Images, Languages, LogOut, Menu as MenuIcon, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, Sun, SunMoon, UserCog, X } from 'lucide-react';
 import { PageHeaderSlotProvider, cx } from '@/ui/primitives';
 import { SectionFold } from '@/ui/fold';
@@ -373,14 +374,15 @@ function MenuPanel({ open, navItems, onNewCase, onLogout }: { open: boolean; nav
   const { t, i18n } = useTranslation();
   const side = useNavMenu((s) => s.side);
   const setOpen = useNavMenu((s) => s.set);
-  const calm = useReducedMotion();
+  const m = useMotionMode();
   const rtl = i18n.dir() === 'rtl';
   // The start side is the left in English and the right in Arabic; the end side is the opposite one.
   const fromRight = (side === 'start') === rtl;
-  const from = fromRight ? '100%' : '-100%';
+  // Gentle motion: the menu does not travel its whole width, it fades in from 12 px away.
+  const from = m.gentle ? (fromRight ? '12px' : '-12px') : fromRight ? '100%' : '-100%';
   // In the page while open and for a moment after it closed (the slide-out), then gone: a timer decides, not the animation
   // library, so a closed menu can never stay on screen (see useExitPresence). The animation only follows `open`.
-  const shown = useExitPresence(open, calm ? 0 : MENU_EXIT_MS);
+  const shown = useExitPresence(open, m.ms(MENU_EXIT_MS));
 
   return (
     <RDialog.Root open={open} onOpenChange={setOpen}>
@@ -391,7 +393,7 @@ function MenuPanel({ open, navItems, onNewCase, onLogout }: { open: boolean; nav
               className={cx('fixed inset-0 z-[var(--z-drawer)] bg-[rgb(8_12_18/0.55)]', !open && 'pointer-events-none')}
               initial={{ opacity: 0 }}
               animate={{ opacity: open ? 1 : 0 }}
-              transition={{ duration: calm ? 0 : 0.16 }}
+              transition={{ duration: m.d(0.16) }}
             />
           </RDialog.Overlay>
           <RDialog.Content asChild forceMount aria-describedby={undefined}>
@@ -402,9 +404,9 @@ function MenuPanel({ open, navItems, onNewCase, onLogout }: { open: boolean; nav
                 side === 'end' ? 'end-0' : 'start-0',
                 !open && 'pointer-events-none',
               )}
-              initial={{ x: from }}
-              animate={{ x: open ? 0 : from }}
-              transition={open ? { duration: calm ? 0 : 0.22, ease: [0.2, 0.8, 0.2, 1] } : { duration: calm ? 0 : 0.14, ease: 'easeIn' }}
+              initial={{ x: from, opacity: m.gentle ? 0 : 1 }}
+              animate={{ x: open ? 0 : from, opacity: m.gentle && !open ? 0 : 1 }}
+              transition={open ? { duration: m.d(0.22), ease: [0.2, 0.8, 0.2, 1] } : { duration: m.d(0.14), ease: 'easeIn' }}
             >
               <RDialog.Title className="sr-only">{t('nav.menu')}</RDialog.Title>
               <RDialog.Close asChild>

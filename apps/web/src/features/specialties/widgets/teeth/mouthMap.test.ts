@@ -348,9 +348,11 @@ describe('the CSS', () => {
     expect(all).toContain('.mwrap{direction:ltr}');
   });
 
-  it('pulses the halo of today’s tooth three times and switches it off for people who asked for less motion and in the other views', () => {
+  it('pulses the halo of today’s tooth three times and slows it for gentle motion, switches it off when Motion is Off and in the other views', () => {
     expect(MOUTH_MAP_CSS).toMatch(/\.b-now \.hit\{animation:mm-halo 1\.6s ease-in-out 3\}/);
-    expect(MOUTH_MAP_CSS).toMatch(/@media \(prefers-reduced-motion:reduce\)\{[^}]*animation:none/);
+    // gentle where the device asks for less motion (1.6 times slower), off only when Motion is Off
+    expect(MOUTH_MAP_CSS).toMatch(/@media \(prefers-reduced-motion:reduce\)\{\.mouth \.b-now \.hit\{animation-duration:2\.56s\}\}/);
+    expect(MOUTH_MAP_CSS).toMatch(/html\[data-motion=off\] \.mouth \.hit\{animation:none!important\}/);
     expect(MOUTH_MAP_CSS).toMatch(/@keyframes mm-halo\{[^}]*opacity:0[^}]*\}[^}]*opacity:\.6/);
     expect(MOUTH_MAP_VIEW_CSS).toMatch(/\.view-start \.mouth \.th \.hit\{animation:none\}/);
     expect(MOUTH_MAP_VIEW_CSS).toMatch(/\.view-plan \.mouth \.th \.hit\{animation:none\}/);

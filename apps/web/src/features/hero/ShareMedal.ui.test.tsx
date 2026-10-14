@@ -18,6 +18,7 @@ import { GIFTS_SEEN_KEY, MEDAL_SEEN_KEY } from './useRewards';
 import { LEVEL_SEEN_KEY } from './LevelUpMoment';
 import { SHARE_MEDAL_SEEN_KEY } from './ShareMedal';
 import { useGiftSignals, type GiftAck } from './rewardSignals';
+import { chooseMotion } from '@/features/motion/testkit';
 
 /**
  * The sharer medal on the Home rewards card: the row (nobody yet, a few, the edge of each tier), the sheet, "Share a case", and the one-time medal moment
@@ -91,8 +92,10 @@ const where = () => text('[data-testid="where"]');
 
 const realMatchMedia = window.matchMedia;
 const mockMedia = (opts: { phone?: boolean; reduced?: boolean }) => {
+  // "reduced" means Motion set to Off (a phone that merely asks for less motion gets the gentle mode, which still moves)
+  chooseMotion(opts.reduced ? 'off' : 'auto');
   window.matchMedia = ((q: string) => ({
-    matches: (!!opts.phone && /max-width/.test(q)) || (!!opts.reduced && /prefers-reduced-motion/.test(q)),
+    matches: !!opts.phone && /max-width/.test(q),
     media: q,
     addEventListener: () => undefined,
     removeEventListener: () => undefined,

@@ -37,6 +37,7 @@ const CASES: Record<PrefKey, { good: unknown[]; bad: unknown[] }> = {
   lang: { good: ['en', 'ar'], bad: ['fr', 'EN', '', null, 1] },
   toothNumbering: { good: ['FDI', 'Universal', 'Palmer'], bad: ['fdi', 'ISO', '', null, 11] },
   theme: { good: ['light', 'dark', 'system'], bad: ['Dark', 'auto', '', null, true, 1] },
+  motionMode: { good: ['auto', 'full', 'gentle', 'off'], bad: ['Auto', 'reduced', 'none', '', null, true, 1] },
   profilePromptAt: { good: [0, 1_700_000_000_000], bad: [-1, 1.5, '0', null, true, undefined] },
   teamTour: {
     good: [{}, { colleague: '2026-10-08T10:00:00.000Z' }, { lead: '2026-10-08T10:00:00Z' }, { colleague: '2026-10-08T10:00:00.000Z', lead: '2026-10-09T10:00:00.000Z' }],
@@ -81,7 +82,7 @@ describe('the preference allow-list', () => {
   it('lists exactly the keys below (the first group are the settings, the second the synced "seen / dismissed" memories)', () => {
     expect([...PREF_KEYS].sort()).toEqual(
       [
-        'clinic', 'clinicWhatsApp', 'defaultFormats', 'defaultSpecialty', 'doctor', 'driveExportFormats', 'driveSaveExports', 'driveSyncMode', 'lang', 'notifySound', 'onboarded', 'profilePromptAt', 'recentSpecialties', 'showMadeWith', 'teamEmails', 'teamTour', 'theme', 'toothNumbering',
+        'clinic', 'clinicWhatsApp', 'defaultFormats', 'defaultSpecialty', 'doctor', 'driveExportFormats', 'driveSaveExports', 'driveSyncMode', 'lang', 'motionMode', 'notifySound', 'onboarded', 'profilePromptAt', 'recentSpecialties', 'showMadeWith', 'teamEmails', 'teamTour', 'theme', 'toothNumbering',
         'seenStoryVersion', 'seenTeamScenes', 'watchedParts', 'guidesSeen', 'checklistDismissed', 'summarySeen', 'pushCardDismissedAt', 'driveOffer', 'driveProtectDismissedAt', 'giftsSeen', 'medalSeen', 'shareMedalSeen', 'levelSeen', 'almostSeen', 'inviteNudgeDay', 'exportInviteHiddenUntil', 'guestCardDismissed', 'sampleCardDismissed', 'portfolioMomentSeen', 'billingNotified', 'teamSeen',
       ].sort(),
     );

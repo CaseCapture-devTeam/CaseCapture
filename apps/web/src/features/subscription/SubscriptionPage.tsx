@@ -12,6 +12,7 @@ import { TrackCards } from './TrackCards';
 import { PlansSection } from './PlansSection';
 import { RequestsSection } from './RequestsSection';
 import { HistorySection } from './WalletSection';
+import { scrollBehavior } from '@/features/motion/motion';
 
 const PLANS_ID = 'plans';
 const POLL_MS = 20_000;
@@ -19,8 +20,7 @@ const POLL_MS = 20_000;
 function scrollToPlans() {
   const el = document.getElementById(PLANS_ID);
   if (!el) return;
-  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+  el.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
 }
 
 /** /subscription — what the dentist has now, the two ways to pay side by side, and the history of payments and credits. */

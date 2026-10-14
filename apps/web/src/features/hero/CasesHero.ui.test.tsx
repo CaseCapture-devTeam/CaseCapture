@@ -28,6 +28,7 @@ import { INVITE_WAIT_MS } from './useSmartLine';
 import type { HeroWork } from './heroWork';
 import { ALMOST_SEEN_KEY, GIFTS_SEEN_KEY, MEDAL_SEEN_KEY, REWARDS_OPEN_KEY } from './useRewards';
 import { useGiftSignals, type GiftAck } from './rewardSignals';
+import { chooseMotion } from '@/features/motion/testkit';
 
 const DAY = 24 * 60 * 60 * 1000;
 const READY: ReferralDto = { enabled: true, code: 'ACDEF34', link: 'http://x/register?ref=ACDEF34', inviterCredits: 2, inviteeCredits: 1, monthlyCap: 10, trigger: 'first_export', rewardedThisMonth: 0, invited: 0, joined: 0 };
@@ -1165,15 +1166,18 @@ describe('CasesHero rewards box', () => {
 /* ------------------------------ reduced motion ------------------------------ */
 
 describe('reduced motion', () => {
-  it('the ring is drawn at its value at once (no first-paint grow); with motion allowed it starts empty', async () => {
+  it('the ring is drawn at its value at once only when Motion is Off; a phone that asks for less motion grows it gently, like everyone else', async () => {
     const { renderToString } = await import('react-dom/server');
     const { useGrown } = await import('./HeroAction');
     function Probe() {
       return <span>{String(useGrown())}</span>;
     }
     const real = window.matchMedia;
-    window.matchMedia = ((q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined })) as never;
+    chooseMotion('off');
     expect(renderToString(<Probe />)).toContain('true');
+    chooseMotion('auto');
+    window.matchMedia = ((q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined })) as never;
+    expect(renderToString(<Probe />)).toContain('false');
     window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener: () => undefined, removeEventListener: () => undefined })) as never;
     expect(renderToString(<Probe />)).toContain('false');
     window.matchMedia = real;
@@ -3290,9 +3294,9 @@ describe('Recharge: the wording, the gold bolt and the low-balance frame (tablet
 });
 
 describe('Recharge: reduced motion (index.css)', () => {
-  it('the glow is a halo that breathes a few times; under prefers-reduced-motion it is static (no animation, fixed opacity)', () => {
-    expect(indexCss).toMatch(/\.recharge-glow::before\s*\{[^}]*animation:\s*invite-halo 2\.4s ease-in-out 4;/);
-    expect(indexCss).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.recharge-glow::before\s*\{\s*animation:\s*none;\s*opacity:\s*0\.7;\s*\}\s*\}/);
+  it('the glow is a halo that breathes a few times; with Motion Off it is static (no animation, fixed opacity), gentle motion breathes it 1.6 times slower', () => {
+    expect(indexCss).toMatch(/\.recharge-glow::before\s*\{[^}]*animation:\s*invite-halo calc\(2\.4s \* var\(--mk, 1\)\) ease-in-out 4;/);
+    expect(indexCss).toMatch(/html\[data-motion='off'\] \.recharge-glow::before\s*\{\s*animation:\s*none;\s*opacity:\s*0\.7;\s*\}/);
   });
 
   it('the calm invite chip has no halo and no sheen, but is not hidden', () => {

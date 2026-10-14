@@ -7,6 +7,7 @@ import { BrandLogo } from '@/ui/BrandLogo';
 import { Button, IconButton, cx } from '@/ui/primitives';
 import { setLang } from '@/i18n';
 import { PHONE_QUERY, useMediaQuery } from '@/lib/hooks';
+import { useMotionMode } from '@/features/motion/motion';
 import { PhoneStatus } from '@/app/PhoneStatus';
 import { useTheme } from '@/app/stores';
 import { useSession } from '@/features/auth/session';
@@ -22,7 +23,6 @@ import { allPartsWatched, useWatchedParts } from './watched';
 import { PartCards } from './PartCards';
 import { useStoryPlayer } from './useStoryPlayer';
 
-const REDUCED = '(prefers-reduced-motion: reduce)';
 
 const linkBtn = (variant: 'primary' | 'secondary' | 'ghost') =>
   cx(
@@ -39,7 +39,7 @@ const linkBtn = (variant: 'primary' | 'secondary' | 'ghost') =>
  * progress, counter and controls, and stops on an end card that offers the next part (nothing continues by itself). It is one page for both uses: signed in it
  * sits inside the app (side menu stays) and the last part ends with "Start your first case"; signed out (`standalone`) it is a clean full-screen page that ends
  * with "Create a free account" and "Log in".
- * It always plays by itself, at every width: reduced motion only swaps the movement for gentle fades (the pause button stays), and a touch or a swipe never
+ * It always plays by itself, at every width: gentle motion (and Off) swaps the travelling for fades (the pause button stays), and a touch or a swipe never
  * stops it. The tab opens on the first part not yet watched. Links: `?part=N` opens a part, `?scene=N` (today's scene numbers) the part that scene is in,
  * `?since=N` the short "What's new" playlist of the scenes added after story version N, and `?loop=1` is the clean recording / embed mode that plays over and
  * over (one part with `?part=N`, otherwise every scene part by part) with no cards and no buttons.
@@ -50,7 +50,8 @@ export default function HowItWorksPage({ standalone = false }: { standalone?: bo
   const [params] = useSearchParams();
   const signedIn = useSession((s) => s.status === 'signedIn');
   const { mode, setMode } = useTheme();
-  const calm = useMediaQuery(REDUCED);
+  // calm: the drawings only fade in (gentle motion, and Off where nothing animates). The progress fill keeps running unless Motion is Off (see PartPlayer).
+  const calm = !useMotionMode().full;
   const phone = useMediaQuery(PHONE_QUERY);
   const loop = parseLoop(params.get('loop'));
   const flags = useStoryFlags();
@@ -203,6 +204,8 @@ function PartPlayer({
   onPartEnd: (part: PartId) => void;
   onEndedChange: (ended: boolean) => void;
 }) {
+  // The little progress fill keeps running in gentle motion too; only Motion = Off shows it finished.
+  const fills = !useMotionMode().off;
   const { t, i18n } = useTranslation();
   const nav = useNavigate();
   const signedIn = useSession((s) => s.status === 'signedIn');
@@ -422,12 +425,12 @@ function PartPlayer({
                   <span className="block h-1.5 overflow-hidden rounded-full bg-line transition-[height] duration-150 group-hover:h-2">
                     <span
                       key={current ? player.runKey : 'static'}
-                      className={cx('block h-full w-full rounded-full bg-accent', current && !calm && 'story-fill')}
-                      data-fill={done ? 'done' : current ? (calm ? 'done' : 'running') : 'empty'}
+                      className={cx('block h-full w-full rounded-full bg-accent', current && fills && 'story-fill')}
+                      data-fill={done ? 'done' : current ? (fills ? 'running' : 'done') : 'empty'}
                       style={
-                        current && !calm
+                        current && fills
                           ? { animationDuration: `${SCENE_MS}ms`, animationPlayState: player.playing ? 'running' : 'paused' }
-                          : { transform: `scaleX(${done || (current && calm) ? 1 : 0})`, transformOrigin: dir === 'rtl' ? 'right' : 'left' }
+                          : { transform: `scaleX(${done || (current && !fills) ? 1 : 0})`, transformOrigin: dir === 'rtl' ? 'right' : 'left' }
                       }
                     />
                   </span>

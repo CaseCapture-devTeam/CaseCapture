@@ -4,6 +4,7 @@ import i18n, { langChosenAt, setLang, type Lang } from '@/i18n';
 import { kvGet, kvSet } from '@/storage/db';
 import { themeChosenAt, useSettings, useTheme, type AppSettings } from '@/app/stores';
 import { postAccount } from '@/app/crossTab';
+import { getMotionSetting, motionChosenAt, setMotionSetting } from '@/features/motion/motion';
 import { isApiError } from '@/features/auth/api';
 import { prefsApi } from './api';
 import { setPrefChangeHandler } from './changes';
@@ -151,6 +152,11 @@ async function readLocal(): Promise<{ local: LocalPrefs; localAt: Partial<Record
     local.theme = useTheme.getState().mode;
     localAt.theme = themeAt;
   }
+  const motionAt = motionChosenAt();
+  if (motionAt !== null) {
+    local.motionMode = getMotionSetting();
+    localAt.motionMode = motionAt;
+  }
   for (const key of KV_PREF_KEYS) {
     const value = await readKvPref(key);
     if (value !== undefined) (local as Record<string, unknown>)[key] = value;
@@ -167,7 +173,7 @@ async function saveBeforeOnce(local: LocalPrefs) {
   const settings = Object.fromEntries(
     Object.entries(s).filter(([k, v]) => typeof v !== 'function' && k !== 'loaded'),
   ) as Partial<AppSettings>;
-  await kvSet(BEFORE_KEY, { savedAt: now(), settings, lang: local.lang ?? null, theme: local.theme ?? null, toothNumbering: local.toothNumbering ?? null, profilePromptAt: local.profilePromptAt ?? null, teamTour: local.teamTour ?? null }).catch(() => undefined);
+  await kvSet(BEFORE_KEY, { savedAt: now(), settings, lang: local.lang ?? null, theme: local.theme ?? null, motionMode: local.motionMode ?? null, toothNumbering: local.toothNumbering ?? null, profilePromptAt: local.profilePromptAt ?? null, teamTour: local.teamTour ?? null }).catch(() => undefined);
 }
 
 /** Put values from the server into the app. Never marks anything as changed by the dentist. */
@@ -186,6 +192,7 @@ async function applyAdopt(r: Running, local: LocalPrefs, adopt: Partial<Prefs>):
     if (Object.keys(patch).length > 0) r.originalPatch(patch as Partial<AppSettings>);
     if (adopt.lang && prefValueSchema('lang').safeParse(adopt.lang).success && adopt.lang !== i18n.language) setLang(adopt.lang as Lang, { fromAccount: true });
     if (adopt.theme && prefValueSchema('theme').safeParse(adopt.theme).success && adopt.theme !== useTheme.getState().mode) useTheme.getState().setMode(adopt.theme, { fromAccount: true });
+    if (adopt.motionMode && prefValueSchema('motionMode').safeParse(adopt.motionMode).success && adopt.motionMode !== getMotionSetting()) setMotionSetting(adopt.motionMode, { fromAccount: true });
     for (const k of KV_PREF_KEYS) {
       const value = adopt[k];
       if (value !== undefined && prefValueSchema(k).safeParse(value).success) await writeKvPref(k, value as never);

@@ -4,12 +4,11 @@ import { useTranslation } from 'react-i18next';
 import { ChevronRight } from 'lucide-react';
 import { Dialog } from '@/ui/overlays';
 import { cx } from '@/ui/primitives';
-import { useMediaQuery } from '@/lib/hooks';
+import { useMotionMode } from '@/features/motion/motion';
 import { useEditor } from '@/app/stores';
 import { Quiet } from '@/features/howItWorks/LazyStory';
 import { GUIDES, moreAddress, type GuideDef, type GuideId } from './guides';
 
-const REDUCED = '(prefers-reduced-motion: reduce)';
 
 /**
  * The moving tutorial is a scene of the "How it works" story, fetched only when a sheet opens (the story's drawings are big and the editor must not carry
@@ -32,7 +31,8 @@ function SceneSkeleton() {
 
 function Scene({ def, name }: { def: GuideDef; name: string }) {
   const { t } = useTranslation();
-  const calm = useMediaQuery(REDUCED);
+  // The drawn scene fades its pieces in (no travelling) in gentle motion and in Off (where nothing animates at all).
+  const calm = !useMotionMode().full;
   // A new lazy component per opening, so a failed load can be tried again.
   const Loaded = useMemo(() => lazy(loadScene), []);
   if (!def.scene?.scene) return null;

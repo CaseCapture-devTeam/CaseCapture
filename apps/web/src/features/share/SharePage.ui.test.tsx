@@ -240,27 +240,24 @@ describe('the page a share link opens', () => {
     expect(css).not.toContain('animation-play-state');
   });
 
-  it('"move gently anyway": a documented class keeps the small cues turning under reduced motion, slower, and nothing in a reduced-motion block hides or stops them', () => {
+  it('gentle motion: a documented class keeps the small cues turning in gentle mode, slower, and no rule of the sheet reads the phone’s own answer or stops them', () => {
     const css = readFileSync(join(__dirname, '../../styles/index.css'), 'utf8').replace(/\r\n/g, '\n');
-    const at = css.indexOf('@media (prefers-reduced-motion: reduce) {\n  .cue-gentle,');
+    const at = css.indexOf("html[data-motion='gentle'] .cue-gentle,");
     expect(at).toBeGreaterThan(0);
     const rule = css.slice(at, css.indexOf('\n}\n', at) + 3);
     expect(rule).toMatch(/animation-duration: calc\(var\(--cue-d, 2\.5s\) \* 1\.6\) !important/);
     expect(rule).not.toMatch(/1ms/);
-    // the note above it says what may use it and what may not
+    // the note above it says what the class is for
     const note = css.slice(css.lastIndexOf('/*', at), at);
-    expect(note).toMatch(/Move gently anyway/);
-    expect(note).toMatch(/NOT for anything that moves layout, slides, zooms/);
-    // every reduced-motion block of the sheet: none of them names the picture, the ring or the glow
-    const blocks: string[] = [];
-    for (let i = css.indexOf('@media (prefers-reduced-motion: reduce)'); i >= 0; i = css.indexOf('@media (prefers-reduced-motion: reduce)', i + 1)) blocks.push(css.slice(i, css.indexOf('\n}\n', i) + 3));
-    expect(blocks.length).toBeGreaterThan(3);
-    for (const blk of blocks) {
-      if (blk.includes('.cue-gentle')) continue; // the gentle rule itself
-      expect(blk, blk.slice(0, 120)).not.toMatch(/\.hm-|\.cta-glow|cue-gentle/);
-    }
-    // the global 1 ms rule is still there (the class beats it by specificity)
-    expect(css).toMatch(/\*::after \{\s*animation-duration: 1ms !important;/);
+    expect(note).toMatch(/cue-gentle/);
+    expect(note).toMatch(/1\.6 times/);
+    // the stylesheet no longer asks the phone: there is no media query on reduced motion at all (the policy reads data-motion)
+    expect(css).not.toMatch(/@media \(prefers-reduced-motion/);
+    // the Off rules (the only 1 ms rule) never name the picture, the ring or the glow
+    const offAt = css.indexOf("html[data-motion='off'] *,");
+    const off = css.slice(offAt, css.indexOf('}', offAt) + 1);
+    expect(off).not.toMatch(/\.hm-|\.cta-glow|cue-gentle/);
+    expect(off).toMatch(/animation-duration: 1ms !important/);
   });
 
   it('the golden ring is a masked 1.5 px edge with one big rotating layer: a transform only, no @property, no outside glow, a plain edge without masks', () => {
@@ -465,8 +462,8 @@ describe('the glow of the sign-up button', () => {
     expect(css).not.toMatch(/\.cta-glow[^{]*\{[^}]*gradient/);
   });
 
-  it('keeps breathing, slowly, under reduced motion: no rule stops it, and its duration is the variable the gentle rule slows down', () => {
-    expect(css).not.toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.cta-glow/);
+  it('keeps breathing, slowly, in gentle motion: no rule stops it, and its duration is the variable the gentle rule slows down', () => {
+    expect(css).not.toMatch(/data-motion='off'\] \.cta-glow/);
     expect(css).toMatch(/\.cta-glow \{\s*--cue-d: 2\.6s;/);
     expect(block('.cta-glow::before {')).not.toMatch(/animation: none/);
     expect(block('.cta-glow::before {')).toMatch(/animation: cta-glow var\(--cue-d\) ease-in-out infinite alternate/);
