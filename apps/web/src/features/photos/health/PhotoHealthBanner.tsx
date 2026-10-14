@@ -24,7 +24,8 @@ export function PhotoHealthBanner() {
   const checking = usePhotoHealth((s) => s.checking);
   const refreshing = usePhotoHealth((s) => s.refreshing);
   const check = usePhotoHealth((s) => s.check);
-  const calm = useMotionMode().off;
+  const m = useMotionMode();
+  const calm = m.off;
 
   const show = stuck && !pathname.startsWith('/p/');
   const shell = signedIn && !isCaseEditorPath(pathname) && SHELL_PATH.test(pathname);

@@ -308,7 +308,6 @@ describe('nothing in the app asks the phone for "reduce motion" on its own', () 
     'features/share/howGlyph.ts',
     'features/specialties/widgets/teeth/mouthMap.ts',
     // removed by the branch that takes the update banner out
-    'app/UpdateBanner.tsx',
   ]);
   const files: string[] = [];
   (function walk(dir: string) {
