@@ -71,6 +71,45 @@ export function clearInviteStash(): void {
   } catch {
     /* nothing more to do */
   }
+  forgetTabKey();
+}
+
+/** Where the tab keeps the key of the link it was opened with, so a reload of the teaser (the address no longer holds it) still has it. This tab only. */
+export const INVITE_TAB_KEY = 'cc.team.invite.tab';
+
+function tabStorage(): Storage | null {
+  try {
+    return typeof sessionStorage === 'undefined' ? null : sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+function rememberTabKey(inviteId: string, key: string): void {
+  try {
+    tabStorage()?.setItem(INVITE_TAB_KEY, JSON.stringify({ inviteId, key }));
+  } catch {
+    /* the memory copy still holds for this page */
+  }
+}
+
+function readTabKey(inviteId: string): string | null {
+  try {
+    const raw = tabStorage()?.getItem(INVITE_TAB_KEY);
+    if (!raw) return null;
+    const v = JSON.parse(raw) as { inviteId?: unknown; key?: unknown } | null;
+    return v && v.inviteId === inviteId && typeof v.key === 'string' && isTeamKeyText(v.key) ? v.key : null;
+  } catch {
+    return null;
+  }
+}
+
+function forgetTabKey(): void {
+  try {
+    tabStorage()?.removeItem(INVITE_TAB_KEY);
+  } catch {
+    /* nothing more to do */
+  }
 }
 
 /** The key in a `#k=<key>` fragment, or null. */
@@ -79,12 +118,13 @@ export function keyFromHash(hash: string): string | null {
   return m && isTeamKeyText(m[1]) ? m[1] : null;
 }
 
-/** The key of the invitation this tab was opened with: memory only, gone with the tab. */
+/** The key of the invitation this tab was opened with: in memory, and in this tab's own session storage (see `INVITE_TAB_KEY`); never sent anywhere, gone with the tab. */
 let taken: { inviteId: string; key: string } | null = null;
 
 /**
  * Read the key of an invite link ONCE and take it out of the address bar. React may draw a page more than once (and throw a drawing away), and the
- * address no longer holds the key after the first reading, so the answer is remembered here for the life of the tab; it is never written anywhere.
+ * address no longer holds the key after the first reading, so the answer is remembered here for the life of the tab. It is also kept in the tab's
+ * session storage, so a reload of the page (an update, a pull to refresh) still has it. It never leaves this device: no request, no address, no log.
  */
 export function takeInviteKey(
   inviteId: string,
@@ -93,18 +133,25 @@ export function takeInviteKey(
 ): string | null {
   if (loc.hash) {
     const key = keyFromHash(loc.hash);
-    if (key) taken = { inviteId, key };
+    if (key) {
+      taken = { inviteId, key };
+      rememberTabKey(inviteId, key);
+    }
     try {
       hist.replaceState(hist.state, '', `${loc.pathname}${loc.search}`);
     } catch {
       /* an address that cannot be rewritten stays as it is */
     }
   }
-  return taken && taken.inviteId === inviteId ? taken.key : null;
+  if (taken && taken.inviteId === inviteId) return taken.key;
+  const kept = readTabKey(inviteId);
+  if (kept) taken = { inviteId, key: kept };
+  return kept;
 }
 
 /** Tests only. */
 export function forgetTakenInviteKey(): void {
   taken = null;
+  forgetTabKey();
 }
 

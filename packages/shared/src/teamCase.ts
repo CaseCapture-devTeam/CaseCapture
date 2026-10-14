@@ -386,6 +386,11 @@ export const teamInviteDtoSchema = z.strictObject({
   createdAt: ms,
   expiresAt: ms,
   revokedAt: ms.nullable(),
+  /**
+   * Who used the link (the first member row tied to it) and when they joined, so the lead can see that a used link was used and by whom. Lead only (the
+   * invite list is the lead's). A name the roster already shows the lead; never the key, never anything about the patient. Absent or null: nobody yet.
+   */
+  usedBy: z.strictObject({ userId: userIdText, name: personName, joinedAt: ms }).nullable().optional(),
 });
 export type TeamInviteDto = z.infer<typeof teamInviteDtoSchema>;
 

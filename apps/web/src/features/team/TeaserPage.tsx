@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Link2Off, LoaderCircle, Lock, ShieldCheck, TriangleAlert, WifiOff } from 'lucide-react';
+import { Link2Off, LoaderCircle, Lock, ShieldCheck, TriangleAlert, UserRound, WifiOff } from 'lucide-react';
 import { getSpecialty } from '@/app/stores';
 import { useAppConfig } from '@/features/appconfig/store';
 import { useSession } from '@/features/auth/session';
@@ -73,6 +73,9 @@ type View =
   | { kind: 'incomplete' }
   | { kind: 'offline' }
   | { kind: 'gone'; leadName?: string }
+  /** The link was used up. Who the visitor is decides what they see: a member opens the case, another account is told, a visitor who is signed out is asked to sign in. */
+  | { kind: 'used'; leadName: string }
+  | { kind: 'usedOther'; leadName: string }
   | { kind: 'ready'; preview: InvitePreview };
 
 /**
@@ -90,6 +93,7 @@ export default function TeaserPage() {
   const teams = useAppConfig((s) => s.config?.globalFeatures?.teams === true);
   const known = useAppConfig((s) => s.loaded || !!s.config);
   const signedIn = useSession((s) => s.status === 'signedIn' && !!s.user);
+  const booting = useSession((s) => s.status === 'booting');
   const [view, setView] = useState<View>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [noStash, setNoStash] = useState(false);
@@ -133,7 +137,8 @@ export default function TeaserPage() {
       (preview) => {
         if (!live) return;
         if (!preview) return setView({ kind: 'gone' });
-        if (preview.used) return setView({ kind: 'gone', leadName: preview.leadName });
+        // A used link is not simply "gone": the colleague who used it may be opening it again. The next effect finds out who is here.
+        if (preview.used) return setView({ kind: 'used', leadName: preview.leadName });
         // The invitation is there but its lock did not open with this key: the link was cut short or changed.
         if (preview.locked) return setView({ kind: 'incomplete' });
         setView({ kind: 'ready', preview });
@@ -144,6 +149,36 @@ export default function TeaserPage() {
       live = false;
     };
   }, [store, inviteId, known, teams, attempt]);
+
+  /** Accept the stashed invitation (for a member it only unlocks the case on this device) and walk into the case. */
+  const acceptNow = useCallback(async () => {
+    const out = store.acceptStashed ? await store.acceptStashed() : await import('./invite/acceptCore').then((m) => m.acceptStashedInvite());
+    if (out.kind === 'joined') nav(sharedCaseRoute(out.teamCaseId), { replace: true });
+    return out;
+  }, [store, nav]);
+
+  // A used link and somebody signed in: ask the server whether this account is a member of the case (accepting answers "already" for a member and "gone" for
+  // everybody else, which tells a stranger nothing new). A member walks in; another account is told the link was used.
+  const usedLead = view.kind === 'used' ? view.leadName : null;
+  useEffect(() => {
+    if (usedLead === null || !signedIn) return;
+    let live = true;
+    void (async () => {
+      const key = keyRef.current;
+      if (!key || !stashInvite(inviteId, key)) return live && setView({ kind: 'usedOther', leadName: usedLead });
+      try {
+        const out = await acceptNow();
+        if (!live || out.kind === 'joined') return;
+        if (out.kind === 'failed' && (out.why === 'offline' || out.why === 'error')) setView({ kind: 'offline' });
+        else setView({ kind: 'usedOther', leadName: usedLead });
+      } catch {
+        if (live) setView({ kind: 'offline' });
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [usedLead, signedIn, inviteId, acceptNow]);
 
   /** Keep the invitation (and its key) on this device before the visitor leaves to sign up or sign in. */
   const keep = useCallback(
@@ -161,9 +196,8 @@ export default function TeaserPage() {
     setOpening(true);
     setOpenError(null);
     try {
-      const out = store.acceptStashed ? await store.acceptStashed() : await import('./invite/acceptCore').then((m) => m.acceptStashedInvite());
-      if (out.kind === 'joined') nav(sharedCaseRoute(out.teamCaseId), { replace: true });
-      else if (out.kind === 'failed') setOpenError(t(`team.accept.${out.why}`));
+      const out = await acceptNow();
+      if (out.kind === 'failed') setOpenError(t(`team.accept.${out.why}`));
     } catch {
       setOpenError(t('team.accept.error'));
     } finally {
@@ -196,6 +230,42 @@ export default function TeaserPage() {
           icon={<Link2Off className="size-7" aria-hidden />}
           title={t('team.teaser.goneTitle')}
           body={view.leadName ? t('team.teaser.goneBody', { name: drName(view.leadName, i18n.language) }) : t('team.teaser.goneBodyAnon')}
+        />
+      )}
+      {view.kind === 'used' && (booting || signedIn) && (
+        <div className="grid min-h-0 flex-1 place-items-center px-6" role="status" aria-live="polite" data-teaser-state="used-checking">
+          <p className="flex items-center gap-2.5 text-[14.5px] text-ink-2">
+            <LoaderCircle className="size-5 animate-spin text-accent motion-reduce:animate-none" aria-hidden />
+            {t('team.teaser.usedChecking')}
+          </p>
+        </div>
+      )}
+      {view.kind === 'used' && !booting && !signedIn && (
+        <StateScreen
+          kind="used-signed-out"
+          icon={<UserRound className="size-7" aria-hidden />}
+          title={t('team.teaser.usedTitle')}
+          body={t('team.teaser.usedSignedOutBody')}
+          action={
+            <div className="flex flex-col items-center gap-2.5">
+              {noStash && (
+                <p role="alert" className="text-[13.5px] leading-snug text-danger">
+                  {t('team.teaser.stashFailed')}
+                </p>
+              )}
+              <Link to="/login" onClick={keep} className={linkBtn('primary')} data-testid="teaser-used-signin">
+                {t('team.teaser.usedSignIn')}
+              </Link>
+            </div>
+          }
+        />
+      )}
+      {view.kind === 'usedOther' && (
+        <StateScreen
+          kind="used-other"
+          icon={<Link2Off className="size-7" aria-hidden />}
+          title={t('team.teaser.usedTitle')}
+          body={view.leadName ? t('team.teaser.usedOtherBody', { name: drName(view.leadName, i18n.language) }) : t('team.teaser.usedOtherBodyAnon')}
         />
       )}
       {view.kind === 'offline' && (

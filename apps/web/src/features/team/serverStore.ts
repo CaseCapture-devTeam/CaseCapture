@@ -788,9 +788,17 @@ export class ServerTeamStore implements TeamStore {
     const now = this.now();
     const out: Invite[] = [];
     for (const i of res.invites ?? []) {
-      if (i.revokedAt !== null || i.expiresAt <= now || i.uses >= i.maxUses) continue;
+      const used = i.uses >= i.maxUses;
+      // A link that was used stays in the list for a week, saying who joined with it; one that nobody used and has run out is gone.
+      if (i.revokedAt !== null) continue;
+      if (used ? !i.usedBy || now - i.usedBy.joinedAt > USED_LINK_SHOWN_MS : i.expiresAt <= now) continue;
       const grant = await readGrant(i.stageGrant, led.key);
-      out.push(this.inviteOf(i, led.keyText, i.forUserId ? { userId: i.forUserId, name: grant.forName ?? '' } : undefined));
+      const base = this.inviteOf(i, led.keyText, i.forUserId ? { userId: i.forUserId, name: grant.forName ?? '' } : undefined);
+      out.push({
+        ...base,
+        ...(i.usedBy && used ? { usedBy: { userId: i.usedBy.userId, name: i.usedBy.name, joinedAt: i.usedBy.joinedAt } } : {}),
+        terms: { role: i.role === 'viewer' ? 'viewer' : 'contributor', stageIds: grant.stageIds, ...(grant.charts === true ? { charts: true } : {}) },
+      });
     }
     return out;
   }
@@ -872,6 +880,9 @@ export class ServerTeamStore implements TeamStore {
     }
   }
 }
+
+/** A used link stays in the lead's list this long, saying who joined with it. */
+const USED_LINK_SHOWN_MS = 7 * 24 * 3_600_000;
 
 /** What went wrong adding a dentist by name, as the screen words it. */
 function inviteErrorOf(e: unknown): Error {

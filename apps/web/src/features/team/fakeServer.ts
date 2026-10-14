@@ -427,7 +427,19 @@ export class FakeTeamServer {
     };
   }
   private inviteDto(i: InviteRow): TeamInviteDto {
-    return { id: i.id, role: i.role, stageGrant: i.stageGrant, forUserId: i.forUserId, uses: i.uses, maxUses: i.maxUses, createdAt: i.createdAt, expiresAt: i.expiresAt, revokedAt: i.revokedAt };
+    const used = this.members.filter((m) => m.caseId === i.caseId && m.inviteId === i.id).sort((x, y) => x.joinedAt - y.joinedAt)[0];
+    return {
+      id: i.id,
+      role: i.role,
+      stageGrant: i.stageGrant,
+      forUserId: i.forUserId,
+      uses: i.uses,
+      maxUses: i.maxUses,
+      createdAt: i.createdAt,
+      expiresAt: i.expiresAt,
+      revokedAt: i.revokedAt,
+      ...(used ? { usedBy: { userId: used.userId, name: this.userName(used.userId), joinedAt: used.joinedAt } } : {}),
+    };
   }
   private openSuggestions(caseId: string): TeamSuggestionDto[] {
     return this.suggestions

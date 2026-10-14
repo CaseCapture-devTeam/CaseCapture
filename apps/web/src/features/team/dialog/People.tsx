@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Copy, Link2, Mail, Trash2, UserPlus } from 'lucide-react';
+import { Copy, Link2, Mail, Plus, Trash2, UserPlus } from 'lucide-react';
 import type { TeamEmailInviteDto } from '@casecapture/shared';
 import { getSpecialty } from '@/app/stores';
 import { Avatar } from '@/features/support/parts';
 import { formatDate } from '@/features/billing/logic';
+import { useRelativeTime } from '@/lib/hooks';
 import { Badge, Button, IconButton, cx } from '@/ui/primitives';
 import type { TeamMember } from '../journal';
 import { RoleChip } from '../parts';
@@ -38,9 +39,26 @@ function ListShell<T>({ data, reload, empty, children }: { data: Loadable<T[]>; 
   return <>{children(data)}</>;
 }
 
-/** The links that are made and not used yet: what they give, for whom (when bound to an account), when they stop working, Copy and Revoke. */
-export function PendingLinks({ invites, reload, onCopy, onRevoke }: { invites: Loadable<Invite[]>; reload: () => void; onCopy: (i: Invite) => void; onRevoke: (i: Invite) => void }) {
+/**
+ * The links that are made and not used yet: what they give, for whom (when bound to an account), when they stop working, Copy and Revoke. A link that WAS used
+ * stays here for a week and says who used it and when ("Used by Dr X, joined 5 minutes ago"), with "Make a new link" (the same terms, one tap).
+ */
+export function PendingLinks({
+  invites,
+  reload,
+  onCopy,
+  onRevoke,
+  onAgain,
+}: {
+  invites: Loadable<Invite[]>;
+  reload: () => void;
+  onCopy: (i: Invite) => void;
+  onRevoke: (i: Invite) => void;
+  /** "Make a new link" on a used link: a fresh link with the same terms. */
+  onAgain?: (i: Invite) => void;
+}) {
   const { t, i18n } = useTranslation();
+  const rel = useRelativeTime();
   return (
     <section aria-labelledby="team-pending-h" className="flex flex-col gap-1" data-testid="team-pending">
       <h3 id="team-pending-h" className="text-[15px] font-bold text-ink">
@@ -51,6 +69,26 @@ export function PendingLinks({ invites, reload, onCopy, onRevoke }: { invites: L
           <ul className="flex flex-col divide-y divide-line">
             {rows.map((i) => {
               const what = roleWord(t, i.role);
+              if (i.usedBy) {
+                return (
+                  <li key={i.inviteId} className="flex min-h-14 items-center gap-2 py-1.5" data-invite={i.inviteId} data-invite-used>
+                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-ok-soft text-ok">
+                      <Link2 className="size-4" aria-hidden />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[14px] font-semibold text-ink" data-testid="team-link-used-by">
+                        {t('team.dialog.usedBy', { name: i.usedBy.name, interpolation: { escapeValue: false } })}
+                      </div>
+                      <div className="text-[12.5px] text-ink-3">{t('team.dialog.usedJoined', { when: rel(i.usedBy.joinedAt), what: what.toLowerCase() })}</div>
+                    </div>
+                    {onAgain && (
+                      <Button size="sm" variant="secondary" icon={<Plus className="size-4" aria-hidden />} className="min-h-11" onClick={() => onAgain(i)} data-testid="team-link-again">
+                        {t('team.dialog.newLink')}
+                      </Button>
+                    )}
+                  </li>
+                );
+              }
               return (
                 <li key={i.inviteId} className="flex min-h-14 items-center gap-2 py-1.5" data-invite={i.inviteId}>
                   <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface-2 text-ink-3">

@@ -18,7 +18,7 @@ import { db } from '@/storage/db';
 import { Button, Checkbox } from '@/ui/primitives';
 import { Dialog, confirmDialog, toast } from '@/ui/overlays';
 import { PushCard } from '@/features/push/PushCard';
-import { InviteForm } from './dialog/InviteForm';
+import { InviteForm, InviteLinkCard } from './dialog/InviteForm';
 import { MemberList, PendingLinks, type Loadable } from './dialog/People';
 import { ProblemBox, SwitchRow, TruthList } from './dialog/bits';
 import type { TeamMember } from './journal';
@@ -155,6 +155,9 @@ function InviteDialogOf({ open, onOpenChange, c, forUser, stageId, forEmail, sug
   const [invites, setInvites] = useState<Loadable<Invite[]>>('loading');
   const [emailInvites, setEmailInvites] = useState<Loadable<TeamEmailInviteDto[]>>('loading');
   const [busyMember, setBusyMember] = useState<string | null>(null);
+  const [fresh, setFresh] = useState<Invite | null>(null);
+  const [freshFailed, setFreshFailed] = useState(false);
+  const freshRef = useRef<HTMLDivElement>(null);
   const [optionBusy, setOptionBusy] = useState(false);
 
   const loadPeople = useCallback(() => {
@@ -272,6 +275,18 @@ function InviteDialogOf({ open, onOpenChange, c, forUser, stageId, forEmail, sug
   const copyInvite = async (i: Invite) => {
     if (await copyText(i.url)) toast(t('team.dialog.copied'), { tone: 'ok' });
     else toast(t('team.dialog.copyFailed'), { tone: 'error' });
+  };
+  /** "Make a new link" on a link that was used: a fresh one-use link with the same terms, made here, shown at once. */
+  const makeAgain = async (i: Invite) => {
+    setFreshFailed(false);
+    try {
+      const next = await store.invite(c.id, i.terms ?? { role: i.role ?? 'contributor', stageIds: [] });
+      setFresh(next);
+      loadPeople();
+      requestAnimationFrame(() => freshRef.current?.querySelector<HTMLInputElement>('input')?.focus());
+    } catch {
+      setFreshFailed(true);
+    }
   };
   const revokeInvite = async (i: Invite) => {
     try {
@@ -464,7 +479,17 @@ function InviteDialogOf({ open, onOpenChange, c, forUser, stageId, forEmail, sug
             onCreated={loadPeople}
             {...(onInvited ? { onInvited } : {})}
           />
-          <PendingLinks invites={invites} reload={loadPeople} onCopy={(i) => void copyInvite(i)} onRevoke={(i) => void revokeInvite(i)} />
+          {fresh && (
+            <div ref={freshRef} className="flex flex-col gap-2">
+              <InviteLinkCard invite={fresh} lead={lead} title={t('team.dialog.newLinkTitle')} />
+            </div>
+          )}
+          {freshFailed && (
+            <ProblemBox testId="team-newlink-problem" onRetry={undefined} retryLabel={t('team.dialog.retry')}>
+              {t('team.dialog.inviteError')}
+            </ProblemBox>
+          )}
+          <PendingLinks invites={invites} reload={loadPeople} onCopy={(i) => void copyInvite(i)} onRevoke={(i) => void revokeInvite(i)} onAgain={(i) => void makeAgain(i)} />
           <MemberList
             members={members}
             reload={loadPeople}
