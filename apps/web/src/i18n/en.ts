@@ -62,7 +62,7 @@ const en = {
     statCases: 'Cases', statExported: 'Exported', statThisMonth: 'This month', statPhotos: 'Photos',
     emptyTitle: 'Your first case is two minutes away',
     emptyBody: 'Drop in the photos, tick a few chips, and CaseCapture builds the PowerPoint, PDF and an interactive web page for you.',
-    privacy: 'Your patients’ photos and data stay on this device (and in your own Google Drive if you connect it), unless you share a link to a case: then an encrypted copy that we cannot read is kept on our server until the link dies or you remove it.',
+    privacy: 'Your patients’ photos and data stay on this device (and in your own Google Drive if you connect it), unless you share a link to a case: then an encrypted copy that we cannot read is kept on our server until the link dies or you remove it. If you add finished cases to your public portfolio, only the pictures and plain-words highlights you choose are kept readable on our server, with the patient’s agreement, until you take them down.',
     seeHow: 'See how it works',
   },
   library: {
@@ -475,13 +475,13 @@ const en = {
     defaultSpecialty: 'Default specialty', defaultFormats: 'Default formats', theme: 'Theme', light: 'Light', dark: 'Dark', system: 'Auto', language: 'Language',
     learningHint: 'Values you use often move to the front of suggestions. Pin, hide or forget anything here.', learnedEmpty: 'Nothing learned yet — it fills up as you work.', forget: 'Forget', resetLearning: 'Reset all learning', resetLearningConfirm: 'Forget everything CaseCapture learned about your preferences?', learningReset: 'Learning reset', uses: '{{count}} uses',
     backup: 'Back up everything', backupHint: 'Download all cases and photos as one .ccbackup file.', restore: 'Restore a backup', restoreHint: 'Adds cases from a .ccbackup file (existing cases are kept).', wipe: 'Delete all local data', wipeConfirm: 'Delete every case, photo and preference on this device? Make a backup first.',
-    storage: 'Storage used on this device', why: 'Why', logoFailed: 'Could not read that image.', privacy: 'Patient data never leaves this device unless you export it or connect your own Google Drive, or share a link to a case: then an encrypted copy that we cannot read is kept on our server until the link dies or you remove it.', backupDone: 'Backup downloaded', restoreDone: 'Restored {{count}} cases',
+    storage: 'Storage used on this device', why: 'Why', logoFailed: 'Could not read that image.', privacy: 'Patient data never leaves this device unless you export it or connect your own Google Drive, or share a link to a case: then an encrypted copy that we cannot read is kept on our server until the link dies or you remove it. If you add finished cases to your public portfolio, only the pictures and plain-words highlights you choose are kept readable on our server, with the patient’s agreement, until you take them down.', backupDone: 'Backup downloaded', restoreDone: 'Restored {{count}} cases',
   },
   auth: {
     brandTagline: 'From case photos to a polished presentation — in minutes.',
     point1: 'PowerPoint, PDF and an interactive web page from one set of photos and notes',
     point2: 'Built for your specialty, in English and Arabic',
-    point3: 'Patient photos and notes stay on your own device, unless you share a link: then only an encrypted copy that we cannot read is kept',
+    point3: 'Patient photos and notes stay on your own device, unless you share a link: then only an encrypted copy that we cannot read is kept. Your public portfolio keeps only the finished cases you choose, with the patient’s agreement',
     backHome: 'CaseCapture home',
     showPassword: 'Show password', hidePassword: 'Hide password', orDivider: 'or',
     fixTheseFields: 'Please check the highlighted fields.',
@@ -615,7 +615,7 @@ const en = {
       otherTab: 'Another CaseCapture tab on this device is syncing. If this stays, close the other tabs and tap Sync now.',
       stale: 'Nothing is waiting here, but this device has not looked at Google Drive for newer copies lately. Tap Sync now.',
     },
-    privacy: 'Only anonymous usage counts are sent — never patient names, photos or notes in readable form. If you share a link to a case, an encrypted copy that we cannot read is kept on our server until the link dies or you remove it.',
+    privacy: 'Only anonymous usage counts are sent — never patient names, photos or notes in readable form. If you share a link to a case, an encrypted copy that we cannot read is kept on our server until the link dies or you remove it. If you add finished cases to your public portfolio, only the pictures and plain-words highlights you choose are kept readable on our server, with the patient’s agreement, until you take them down.',
   },
   quota: {
     chipTrial: '{{left}} of {{total}} free cases left', chipMonth: '{{left}} of {{total}} cases left this month', chipYear: '{{left}} of {{total}} cases left this year', chipUnlimited: 'Unlimited plan', chipHint: 'See your plan and cases left',

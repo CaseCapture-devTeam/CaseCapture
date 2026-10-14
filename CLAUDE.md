@@ -31,6 +31,12 @@ background**. Master plan: see `docs/PLAN.md`.
    **locked on the sending device with the dentist's account key**; the live line only relays the locked text to that account's other open devices,
    we cannot read it, and we do not keep it (no storage, no log, never in an address). Google Drive stays the store. The paragraph for the Privacy page is in
    `docs/privacy-instant-mirror-paragraph.md`.
+   A fourth, stated exception is the **public portfolio** (a dentist's page at `/dr/<handle>`, opened after 10 finished cases): the pictures
+   (before / after, at most 4 per case) and the plain-words highlights (a short title, the plan, what was done, month and year) of the finished cases the
+   dentist chose are kept **readable** on our server, so anyone with the address can see them. It is the dentist's own choice, each case needs the tick
+   "The patient agreed to show this case in public" (its time is stored), the patient's name, age, date of birth, file number, phone and notes never leave the
+   device, and everything is removed at once when the dentist takes a case or the page down or deletes the account. The paragraph for the Privacy page is in
+   `docs/privacy-portfolio-paragraph.md`.
 
 8. **What's new.** There is no "What's new" list inside the app any more (anyone could copy it). A big feature a dentist should
    learn about gets a scene in the "How it works" story (`apps/web/src/features/howItWorks`, bump the story version; team-only

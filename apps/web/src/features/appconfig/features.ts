@@ -7,7 +7,7 @@ import { DEFAULT_GLOBAL_FEATURES, type GlobalFeatures } from '@casecapture/share
 export function combineFeatures(a?: GlobalFeatures | null, b?: GlobalFeatures | null): GlobalFeatures {
   const out = { ...DEFAULT_GLOBAL_FEATURES };
   for (const key of Object.keys(out) as (keyof GlobalFeatures)[]) {
-    const fallback = DEFAULT_GLOBAL_FEATURES[key];
+    const fallback = DEFAULT_GLOBAL_FEATURES[key] ?? false;
     out[key] = (a?.[key] ?? fallback) && (b?.[key] ?? fallback);
   }
   return out;

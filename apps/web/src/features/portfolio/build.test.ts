@@ -40,7 +40,7 @@ describe('which cases may be shown', () => {
   it('says how many steps are left, before anything else', () => {
     const f = finished();
     const first = deriveJourney(f.c, f.sp).stages.find((s) => s.steps.length > 0)!;
-    writeJourney(f.c, putMark(f.c.journey, `${first.id}|${first.steps[0]!.key}`, { s: 'planned', at: 1 }, 1));
+    writeJourney(f.c, putMark(f.c.journey, `${first.id}|${first.steps[0]!.key}`, null, 1));
     f.c.status = 'active';
     const r = portfolioEligibility(f.c, f.sp, treeFor(f.c), f.photos);
     expect(r).toMatchObject({ ready: false, reason: { kind: 'steps_left', n: 1 } });

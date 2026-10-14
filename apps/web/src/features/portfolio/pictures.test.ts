@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PORTFOLIO_PICTURE_MAX_BYTES } from '@casecapture/shared';
 import { PictureError, hasMetadata, reencode, type Painter } from './pictures';
 
-const bytes = (...parts: number[][]): Uint8Array => new Uint8Array(parts.flat());
+const bytes = (...parts: number[][]): Uint8Array<ArrayBuffer> => Uint8Array.from(parts.flat());
 /** A JPEG header with an EXIF segment (APP1 "Exif") in it, as a phone camera writes it. */
 const WITH_EXIF = bytes([0xff, 0xd8], [0xff, 0xe1, 0x00, 0x08, 0x45, 0x78, 0x69, 0x66, 0x00, 0x00], [0xff, 0xda, 0x00, 0x02], [1, 2, 3]);
 const CLEAN = bytes([0xff, 0xd8], [0xff, 0xe0, 0x00, 0x04, 0x4a, 0x46], [0xff, 0xda, 0x00, 0x02], [1, 2, 3]);
