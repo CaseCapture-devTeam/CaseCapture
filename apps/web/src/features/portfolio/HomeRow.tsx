@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useInRouterContext, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronRight, Lock, Trophy } from 'lucide-react';
@@ -32,7 +32,12 @@ export function PortfolioPeek({ open, onOpenChange }: { open: boolean; onOpenCha
  * page. The day it opens it is ONE celebratory moment in the look of the level-up panel (once per account, a synced memory), then a plain row that leads to the portfolio screen.
  * Nothing is shown while the server has not said (or the owner switched the feature off).
  */
+/** Only inside the app's router (it links to the portfolio screen); anywhere else it draws nothing. */
 export function PortfolioRewardRow() {
+  return useInRouterContext() ? <RewardRow /> : null;
+}
+
+function RewardRow() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { mine } = usePortfolioStatus();
