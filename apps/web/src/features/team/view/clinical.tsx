@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Flag, ShieldOff } from 'lucide-react';
 import { justifyKey, type CaseRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
+import { effectiveTool, normsEditedFor } from '@/features/specialties/widgets/effective';
 import { caseToolIds, ensureCaseTools, toolOf } from '@/features/specialties/widgets/registry';
 import type { WidgetCell, WidgetTable } from '@/features/specialties/widgets/tool';
 import { slotKey } from '@/features/templates/identity';
@@ -14,6 +15,7 @@ import type { ChartSide } from '../charts/types';
 import { FindingPhotos } from '../page/FindingPhotos';
 import type { FindingPhotoLookup } from '../page/findingLookup';
 import type { StageActions } from '../page/ctx';
+import { drName } from '../names';
 import { splitPlanValue } from './planValue';
 import { viewReadContext } from './readContext';
 import type { ChartsCtx } from './teamCharts';
@@ -126,7 +128,7 @@ interface ToolView {
  * same print-safe drawing and table each tool already makes for the exported slides (`WidgetDef.image` / `toTable` / `pages`), so what a colleague reads is what
  * the lead's own export would show. A tool that cannot be read is left out, never an error.
  */
-function useToolViews(body: CaseRecord, sp: Specialty, lang: 'en' | 'ar'): ToolView[] | null {
+function useToolViews(body: CaseRecord, sp: Specialty, lang: 'en' | 'ar'): { views: ToolView[]; custom: boolean } | null {
   const [ready, setReady] = useState(false);
   const key = caseToolIds(body, sp.widgets).join('|');
   const clinical = sp.clinical;
@@ -145,8 +147,10 @@ function useToolViews(body: CaseRecord, sp: Specialty, lang: 'en' | 'ar'): ToolV
   return useMemo(() => {
     if (!ready) return null;
     const out: ToolView[] = [];
+    let custom = false;
     for (const id of caseToolIds(body, sp.widgets)) {
-      const tool = toolOf(id);
+      // The tool as the LEAD's specialty shapes it (his edited norms and band limits), so the words are his; the shared tool when he edited nothing.
+      const tool = effectiveTool(sp, id) ?? toolOf(id);
       const data = body.widgets?.[id];
       if (!tool || CHART_TOOLS.has(id) || !tool.def.isFilled(data)) continue;
       try {
@@ -157,12 +161,14 @@ function useToolViews(body: CaseRecord, sp: Specialty, lang: 'en' | 'ar'): ToolV
         const images = imgs.filter((x): x is NonNullable<typeof x> => !!x).map((x) => `data:image/svg+xml;utf8,${encodeURIComponent(x.svg)}`);
         const tables = def.pages ? def.pages(data, ctx).map((p) => ({ suffix: p.suffix ?? '', table: p.table })) : def.toTable ? [{ suffix: '', table: def.toTable(data, ctx) }] : [];
         out.push({ id, name: def.name[lang] ?? def.name.en, images, tables });
+        // (the lead's edited norms are in the specialty snapshot: a tool read with them says so)
+        if (normsEditedFor(sp, id)) custom = true;
       } catch {
         /* a tool whose data does not read is simply not shown */
       }
     }
-    return out;
-  }, [ready, body, sp.widgets, clinical, lang]);
+    return { views: out, custom };
+  }, [ready, body, sp, clinical, lang]);
 }
 
 /** The pictures linked to the findings (read-only) and what a tap on one does. Without it a finding shows its words only. */
@@ -341,12 +347,19 @@ export function JustifyRead({ body }: { body: CaseRecord }) {
 }
 
 /** The other clinical tools the lead filled in (ceph, canals, periodontal ...), as pictures and tables. The two tooth charts are not among them: they have their own section. */
-export function ToolsRead({ body, sp, lang }: { body: CaseRecord; sp: Specialty; lang: 'en' | 'ar' }) {
+export function ToolsRead({ body, sp, lang, leadName }: { body: CaseRecord; sp: Specialty; lang: 'en' | 'ar'; leadName?: string }) {
   const { t } = useTranslation();
-  const tools = useToolViews(body, sp, lang);
-  if (!tools || tools.length === 0) return null;
+  const read = useToolViews(body, sp, lang);
+  if (!read || read.views.length === 0) return null;
+  const tools = read.views;
   return (
     <Section id="team-clinical" title={t('team.view.clinicalTitle')}>
+      {/* Once for the whole case view, only for a colleague (the lead reads his own ranges) and only when the lead's ranges differ from the standard ones. */}
+      {leadName !== undefined && read.custom && (
+        <p className="-mt-1 mb-3 text-[12.5px] text-ink-3" data-testid="norms-of-lead">
+          {leadName.trim() ? t('team.view.normsOf', { lead: drName(leadName, lang) }) : t('team.view.normsOfLead')}
+        </p>
+      )}
       <div className="flex flex-col gap-5" data-testid="clinical-tools">
         {tools.map((tool) => (
           <div key={tool.id} data-tool={tool.id} className="flex flex-col gap-2">

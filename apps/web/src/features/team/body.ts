@@ -5,6 +5,7 @@ import { isEmptyJourney, parseJourney } from '@/features/cases/journey';
 import { DEFAULT_OUTPUT } from '@/features/cases/repo';
 import { sha256Hex } from '@/features/patientPage/sha256';
 import type { Column, PhotoCategory, PlanRowSpec, ShotSpec, Specialty } from '@/features/specialties/catalog';
+import { CLINICAL_VERSION, parseClinical, type FieldEdit, type LimitEdit } from '@/features/specialties/widgets/clinicalConfig';
 import { chipKey } from '@/lib/chipAlias';
 import { readPointPhotos, sharedPointPhotos, type PointWords } from './pointLinks';
 
@@ -17,6 +18,7 @@ import { readPointPhotos, sharedPointPhotos, type PointWords } from './pointLink
  *     ids, Drive bookkeeping, tags, export settings, slides, references, the local case id, the photos' file names.
  *     The patient's name, age, date of birth and file number go in ONLY when the lead switched "Show the patient's name and details" on.
  *     The photos of the diagnosis points go in as links from the WORDS of a key finding or problem chip to manifest photos only (pointLinks.ts).
+ *     The lead's own normal ranges go in as numbers and band ids only (`normRanges`), for the tools of the case, so a colleague reads the tools with the same norms.
  *  2. READING is tolerant and clamping (`parseSharedBody`): on a colleague's device the decrypted body is UNTRUSTED input (any member holds the key,
  *     and an older or newer app may have made it). Every field is checked, every text and list is cut to a sane size, every picture is forced to a
  *     plain JPEG entry, and what it cannot read it drops instead of throwing.
@@ -79,6 +81,14 @@ export type SpecialtySnapshot = Pick<
   'id' | 'name' | 'nameAr' | 'icon' | 'desc' | 'descAr' | 'titles' | 'problem' | 'steps' | 'plan' | 'findings' | 'cc' | 'caseTypes' | 'photoCats' | 'shots' | 'widgets'
 >;
 
+/**
+ * The lead's own normal ranges for the clinical tools of the case: tool id, then field key, then the edit the lead's template holds (a norm `mean ± sd` or
+ * `low to high`, and new limits of a band). NUMBERS AND BAND IDS ONLY: no label, no own field, no sets, nothing a dentist typed, nothing about the patient.
+ * Only the tools of the case (its template's tools and the tools the case holds data for) and only tools that have an edit. A colleague's screen and files
+ * read the tools through these, so they say the same words ("Normal", "High") as the lead's. Without it (an older lead app) the standard norms apply.
+ */
+export type SharedNorms = Record<string, Record<string, FieldEdit>>;
+
 export interface SharedBody {
   v: number;
   /** The patient's name and details are in `content.patient`. */
@@ -89,6 +99,8 @@ export interface SharedBody {
   caseUpdatedAt: number;
   content: BodyContent;
   specialty: SpecialtySnapshot;
+  /** The lead's own normal ranges for the case's tools (see {@link SharedNorms}). Only when the lead edited any; older apps never write it and ignore it. */
+  normRanges?: SharedNorms;
   photos: BodyPhoto[];
 }
 
@@ -107,6 +119,12 @@ const WIDGETS_MAX = 60;
 const THUMB_MAX_CHARS = 40_000;
 const PIXELS_MAX = 20_000;
 const SNAPSHOT_LIST_MAX = 60;
+const NORMS_TOOLS_MAX = 40;
+const NORMS_FIELDS_MAX = 60;
+const NORMS_BANDS_MAX = 12;
+const NORM_ABS_MAX = 1_000_000;
+const NORM_KEY_RE = /^[A-Za-z0-9_.-]{1,60}$/;
+const NORM_BAND_RE = /^[A-Za-z0-9:|.+-]{1,60}$/;
 const PHOTO_KINDS: readonly PhotoKind[] = ['face', 'intra', 'opg', 'ceph', 'rad', 'during', 'final', 'profile', 'steps', 'diagnosis', 'unused'];
 const STATUSES: readonly CaseStatus[] = ['draft', 'active', 'completed', 'archived'];
 const ICONS: ReadonlySet<string> = new Set(['face-front', 'face-profile', 'face-smile', 'face-34', 'intra-front', 'intra-right', 'intra-left', 'occ-upper', 'occ-lower', 'xray-pano', 'xray-ceph', 'xray-pa', 'xray-cbct', 'tooth']);
@@ -179,8 +197,77 @@ export function pickSnapshot(sp: SpecialtySnapshot): SpecialtySnapshot {
   return { id, name, nameAr, icon, desc, descAr, titles, problem, steps, plan, findings, cc, caseTypes, photoCats, shots, widgets };
 }
 
-/** The snapshot as a `Specialty` the screens and the export read. It is never a built-in, so it never stands in for a real template. */
-export const specialtyOf = (body: Pick<SharedBody, 'specialty'>): Specialty => ({ ...body.specialty, builtIn: false });
+/**
+ * The snapshot as a `Specialty` the screens and the export read. It is never a built-in, so it never stands in for a real template. When the lead's copy carries his
+ * normal ranges they come with it as the specialty's clinical section (the norms and nothing else), so every reading of a tool for this case follows them.
+ */
+export const specialtyOf = (body: Pick<SharedBody, 'specialty'> & Partial<Pick<SharedBody, 'normRanges'>>): Specialty => {
+  const sp: Specialty = { ...body.specialty, builtIn: false };
+  const tools = Object.entries(body.normRanges ?? {}).map(([id, edits]) => ({ id, on: true, edits }));
+  return tools.length ? { ...sp, clinical: { v: CLINICAL_VERSION, tools, baseTools: [] } } : sp;
+};
+
+/* ------------------------------ the lead's normal ranges ------------------------------ */
+
+const finiteNorm = (n: number): boolean => Number.isFinite(n) && Math.abs(n) <= NORM_ABS_MAX;
+const limitsFit = (l: LimitEdit): boolean => Object.values(l).every((v) => typeof v === 'number' && finiteNorm(v));
+
+/**
+ * Normal ranges read from anything (what the lead's template holds, or a body from the server): only the tools in `allowed`, only usable edits, sized and clamped.
+ * The shape of each edit is read through the template's own checker (`parseClinical`), then cut to sane sizes and numbers. Never throws; undefined when nothing is left.
+ * Both the writer and the reader use this, so what is published and what is read back are the same.
+ */
+export function cleanNorms(raw: unknown, allowed: ReadonlySet<string>): SharedNorms | undefined {
+  try {
+    if (!isObj(raw)) return undefined;
+    const pre: unknown[] = [];
+    for (const [id, fields] of Object.entries(raw)) {
+      if (pre.length >= NORMS_TOOLS_MAX) break;
+      if (!allowed.has(id) || !isObj(fields)) continue;
+      const edits: Record<string, unknown> = {};
+      for (const [key, edit] of Object.entries(fields)) {
+        if (Object.keys(edits).length >= NORMS_FIELDS_MAX) break;
+        if (key === '__proto__' || !NORM_KEY_RE.test(key) || !isObj(edit)) continue;
+        const bands: Record<string, unknown> = {};
+        if (isObj(edit.bands)) {
+          for (const [b, l] of Object.entries(edit.bands)) {
+            if (Object.keys(bands).length >= NORMS_BANDS_MAX) break;
+            if (NORM_BAND_RE.test(b)) bands[b] = l;
+          }
+        }
+        edits[key] = { norm: edit.norm, bands };
+      }
+      pre.push({ id, on: true, edits });
+    }
+    const cfg = parseClinical({ v: CLINICAL_VERSION, tools: pre });
+    const out: SharedNorms = {};
+    for (const t of cfg?.tools ?? []) {
+      const fields: Record<string, FieldEdit> = {};
+      for (const [key, e] of Object.entries(t.edits ?? {})) {
+        const n = e.norm;
+        const normOk = !!n && ('mean' in n ? finiteNorm(n.mean) && finiteNorm(n.sd) && n.sd > 0 : finiteNorm(n.low) && finiteNorm(n.high) && n.low < n.high);
+        const bands = Object.fromEntries(Object.entries(e.bands ?? {}).filter(([, l]) => limitsFit(l)));
+        const hasBands = Object.keys(bands).length > 0;
+        if (normOk || hasBands) fields[key] = { ...(normOk && n ? { norm: n } : {}), ...(hasBands ? { bands } : {}) };
+      }
+      if (Object.keys(fields).length) out[t.id] = fields;
+    }
+    return Object.keys(out).length ? out : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The tools a case's norms may be about: its template's tools and the tools it holds data for. */
+const caseToolSet = (widgets: readonly string[], data: Record<string, unknown> | undefined): Set<string> => new Set([...widgets, ...Object.keys(data ?? {})]);
+
+/** The lead's normal ranges for this case's tools (from his template's clinical section). Edits only, never the template's other settings. */
+export function sharedNormsOf(sp: Pick<Specialty, 'widgets' | 'clinical'>, widgets: Record<string, unknown> | undefined): SharedNorms | undefined {
+  if (!sp.clinical) return undefined;
+  const raw: Record<string, unknown> = {};
+  for (const t of sp.clinical.tools) if (t.edits) raw[t.id] = t.edits;
+  return cleanNorms(raw, caseToolSet(sp.widgets, widgets));
+}
 
 /** The specialty snapshot: only the named fields. */
 export function snapshotSpecialty(sp: Specialty): SpecialtySnapshot {
@@ -279,6 +366,7 @@ export function toSharedBody(c: CaseRecord, sp: Specialty, photos: readonly Body
   if (pointPhotos) content.pointPhotos = pointPhotos;
   const findingWords = cleanFindingWords(opts.findingWords);
   if (findingWords.length) content.findingWords = findingWords;
+  const norms = sharedNormsOf(sp, c.widgets);
   return {
     v: SHARED_BODY_VERSION,
     showPatient: opts.showPatient,
@@ -286,6 +374,7 @@ export function toSharedBody(c: CaseRecord, sp: Specialty, photos: readonly Body
     caseUpdatedAt: opts.caseUpdatedAt,
     content,
     specialty: snapshotSpecialty(sp),
+    ...(norms ? { normRanges: norms } : {}),
     photos: manifest,
   };
 }
@@ -307,6 +396,7 @@ export function bodyHash(body: SharedBody): string {
       showPatient: body.showPatient,
       content: body.content,
       specialty: pickSnapshot(body.specialty),
+      normRanges: body.normRanges,
       photos: body.photos.map((p) => ({ ...p, thumb: undefined })),
     }),
   );
@@ -532,13 +622,17 @@ export function parseSharedBody(raw: unknown): SharedBody | null {
       beforeIds: onlyOurs(c.beforeIds),
       afterIds: onlyOurs(c.afterIds),
     };
+    const specialty = pickSnapshot(readSnapshot(raw.specialty, specialtyId));
+    // The lead's normal ranges: only for the tools this copy knows (its template's tools and the tools it holds data for), checked and clamped; a broken one is dropped.
+    const norms = cleanNorms(raw.normRanges, caseToolSet(specialty.widgets, content.widgets));
     return {
       v: raw.v,
       showPatient,
       foldedSeq: Math.floor(num(raw.foldedSeq)),
       caseUpdatedAt: Math.floor(num(raw.caseUpdatedAt)),
       content,
-      specialty: pickSnapshot(readSnapshot(raw.specialty, specialtyId)),
+      specialty,
+      ...(norms ? { normRanges: norms } : {}),
       photos,
     };
   } catch {

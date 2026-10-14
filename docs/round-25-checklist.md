@@ -128,3 +128,24 @@ Try this on your phone:
 The one thing only you can do: paste `docs/privacy-portfolio-paragraph.md` (English and Arabic) into the Privacy page of the console. It is the new, stated exception: the highlights the dentist chooses are kept readable on our server, with the patient's agreement for each case.
 
 The database step (migration `0040_portfolio`: five new tables and one more bell notice type) is already done on the test database. The number of cases that opens the portfolio is 10; it is a setting in the database today (`portfolio_unlock_cases`), not yet a box in the Console.
+
+## Shared cases use your normal ranges
+
+What it is: when you share a case with a colleague (Team cases), your own normal ranges go with it. The colleague sees the same words as you ("Normal", "High", "Low", the reading sentences, and the values worked out from other values), even if their own ranges are different. Their own templates are never changed.
+
+Try this with two phones, or one phone and a second account:
+
+1. On your phone, open Settings, My templates, pick your specialty, open Clinical records and the Cephalometric tool, and change one normal range. For example, make the SNA range 85 plus or minus 2 (the standard is 82 plus or minus 2).
+2. Open a case, type SNA 86 in that tool, and look at the reading. With your range it is inside the normal range. With the standard range it would say the maxilla is protrusive.
+3. Share the case with a colleague (or with your second account) and let them open it.
+4. On their screen, open the Diagnose chapter, "Clinical records". The SNA row shows your range (85 ± 2) and the same reading as yours, with no "Protrusive" word. Under the section title, a quiet grey line says "Readings use Dr (your name)'s normal ranges". It shows once, and only when your ranges are different from the standard ones. Your own screen never shows it.
+5. Ask the colleague to export the shared case (if you allowed export). The file uses your ranges too.
+6. Back on your phone, change the SNA range again (for example 84) and wait a few seconds. The colleague's screen updates by itself with the new range. No need to share again.
+7. Put your range back to the standard one. The grey line disappears on the colleague's screen and the reading goes back to the standard wording.
+8. Switch the app to Arabic on the colleague's phone: the grey line is in Arabic too.
+
+Good to know:
+
+- Only the numbers of your ranges are sent (and the limits of the bands). Nothing you typed in your template, no patient detail, and no other setting goes with them.
+- A case shared from an older version of the app has no ranges in it, so the colleague sees the standard ones, as before.
+- Nothing to do on the database or the console for this one.

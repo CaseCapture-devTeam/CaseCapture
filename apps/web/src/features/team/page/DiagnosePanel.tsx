@@ -40,7 +40,7 @@ export function DiagnosePanel({ data }: { data: PageData }) {
           {records && (
             <div data-records-column className="chart-stacked flex min-w-0 flex-col gap-5">
               <ChartSection body={body} side="findings" team={team} />
-              <ToolsRead body={body} sp={c.specialty} lang={lang} />
+              <ToolsRead body={body} sp={c.specialty} lang={lang} {...(data.isLead ? {} : { leadName: data.leadName })} />
             </div>
           )}
           {diagnosis && (
