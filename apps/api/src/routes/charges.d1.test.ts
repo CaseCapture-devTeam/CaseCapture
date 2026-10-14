@@ -281,4 +281,47 @@ describe('what POST /v1/charges costs, in Cloudflare D1 calls', () => {
     expect(z.calls).toBeLessThan(45);
     await ctx.close();
   });
+
+  it('a case video charge costs what a team case charge does (32 to 33 calls), a repeat costs less, and the licence card still comes in the same single batch', async () => {
+    const { ctx, planId } = await setup();
+    const videoCalls = async (token: string, caseRef: string) => {
+      meter.calls = 0;
+      const res = await api(ctx, token, '/v1/charges', { body: { caseRef, cycle: 1, reason: 'first', kind: 'video' } });
+      const body = res.status === 200 ? ((await res.json()) as { source: string; alreadyCharged: boolean; freeVideosLeft: number }) : null;
+      return { calls: meter.calls, status: res.status, source: body?.source, again: body?.alreadyCharged, left: body?.freeVideosLeft };
+    };
+    // The free first video (a trial dentist): one call more than the trial export (31), for the setting.
+    const trial = await makeUser(ctx, 'user');
+    const caseRef = randomUUID();
+    const free = await videoCalls(trial.token, caseRef);
+    expect(free).toMatchObject({ status: 200, source: 'free_video', left: 0 });
+    expect(free.calls).toBe(32);
+    // Making the video of the same case again: nothing is written; it still has to answer with the licence card.
+    const repeat = await videoCalls(trial.token, caseRef);
+    expect(repeat).toMatchObject({ status: 200, again: true, left: 0 });
+    expect(repeat.calls).toBeLessThan(free.calls);
+
+    // The free video is used up: a plan case, a wallet case and a refused one cost what the team case's do.
+    await ctx.db.insert(appSettings).values({ key: 'video_free', value: 0 }).onConflictDoUpdate({ target: appSettings.key, set: { value: 0 } });
+    const planned = await makeUser(ctx, 'user');
+    await givePlan(ctx, planned.id, planId);
+    const p = await videoCalls(planned.token, randomUUID());
+    expect(p).toMatchObject({ status: 200, source: 'plan' });
+    expect(p.calls).toBe(33);
+    const wallet = await makeUser(ctx, 'user');
+    await givePlan(ctx, wallet.id, planId);
+    await useUp(ctx, wallet.id, 15);
+    await credit(ctx, wallet.id, 5_000);
+    const w = await videoCalls(wallet.token, randomUUID());
+    expect(w).toMatchObject({ status: 200, source: 'wallet' });
+    expect(w.calls).toBe(33);
+    const broke = await makeUser(ctx, 'user');
+    await givePlan(ctx, broke.id, planId);
+    await useUp(ctx, broke.id, 15);
+    const z = await videoCalls(broke.token, randomUUID());
+    expect(z.status).toBe(402);
+    expect(z.calls).toBe(15);
+    expect(z.calls).toBeLessThan(45);
+    await ctx.close();
+  });
 });

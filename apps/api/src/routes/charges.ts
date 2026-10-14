@@ -67,6 +67,7 @@ export function createChargesRoutes(deps: AppDeps): Hono {
       licence,
       ...(result.freePagesLeft !== undefined ? { freePagesLeft: result.freePagesLeft } : {}),
       ...(result.freeTeamCasesLeft !== undefined ? { freeTeamCasesLeft: result.freeTeamCasesLeft } : {}),
+      ...(result.freeVideosLeft !== undefined ? { freeVideosLeft: result.freeVideosLeft } : {}),
     };
     return c.json(body, 200);
   });

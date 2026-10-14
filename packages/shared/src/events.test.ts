@@ -85,6 +85,7 @@ describe('FEATURES (the words a device may count)', () => {
     'point_photo_add', 'point_photo_pick', 'album_story_view',
     'sample_case_open', 'sample_case_export',
     'portfolio_open_moment', 'portfolio_case_add', 'portfolio_case_remove', 'portfolio_publish', 'portfolio_link_copy',
+    'case_video_made', 'case_video_shared',
   ];
   const OLD = ['ocr', 'html_export', 'template', 'duplicate', 'backup', 'restore', 'learning_reset', 'drive_backup', 'photo_edit', 'before_after', 'clinical_widget', 'specialty_template', 'drive_export_save', 'share_link'];
 

@@ -40,8 +40,8 @@ const fails = async (p: PromiseLike<unknown>, re: RegExp) => {
 const names = async (db: Db) => (await db.all<{ name: string }>(sql.raw("select name from sqlite_master where type = 'table' and name not like 'sqlite_%' order by name"))).map((t) => t.name);
 
 describe('migration 0040 (the public portfolio: five new tables)', () => {
-  it('is the last journal entry, and its snapshot chains to the one before', () => {
-    expect(journal().entries.at(-1)).toMatchObject({ tag: TAG });
+  it('is in the journal, and its snapshot chains to the one before', () => {
+    expect(journal().entries.find((e) => e.tag === TAG)).toBeTruthy();
     const read = (n: string) => JSON.parse(readFileSync(path.join(DRIZZLE, 'meta', `${n}_snapshot.json`), 'utf8')) as { id: string; prevId: string };
     expect(read('0040').prevId).toBe(read('0039').id);
     expect(read('0040').id).not.toBe(read('0039').id);
