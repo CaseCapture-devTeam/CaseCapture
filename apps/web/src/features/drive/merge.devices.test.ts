@@ -498,6 +498,7 @@ describe('the team sharing and the memory of the charges are on every device', (
       c.team = { id: 'TEAMCASE00000001', key: 'k'.repeat(43), showPatient: false, allowExport: false, sharedAt: Date.now(), publishedAt: Date.now(), hash: 'th', appliedSeq: 3 };
       c.teamCharge = { chargedAt: Date.now() };
       c.patientPageCharge = { chargedAt: Date.now() };
+      c.videoCharge = { chargedAt: Date.now() };
     });
     later();
     await edit('B', (c) => void (c.doctor = 'Dr B'));
@@ -511,6 +512,7 @@ describe('the team sharing and the memory of the charges are on every device', (
       expect(c.team?.id, `team on ${d}`).toBe('TEAMCASE00000001');
       expect(c.teamCharge?.chargedAt, `team charge on ${d}`).toBeDefined();
       expect(c.patientPageCharge?.chargedAt, `page charge on ${d}`).toBeDefined();
+      expect(c.videoCharge?.chargedAt, `video charge on ${d}`).toBeDefined();
       expect(c.doctor).toBe('Dr B');
     }
     const ats = new Set<number>();

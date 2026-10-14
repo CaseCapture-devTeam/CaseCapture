@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { useTranslation } from 'react-i18next';
 import { animate, motion } from 'motion/react';
 import {
-  ArrowRight, AtSign, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Circle, CircleCheck, ClipboardList, Clock, Cloud, FileText, Flag, Flame, Folder, FolderOpen, Gift, Globe, GripVertical, ImagePlus, Images, Link2, ListChecks, LoaderCircle, Lock, Mail, Medal, MessageCircle, MessageSquareQuote, Moon, MousePointer2, Pencil, Plus, Presentation, RefreshCw,
+  ArrowRight, AtSign, Bell, CalendarDays, Check, Clapperboard, ChevronLeft, ChevronRight, Circle, CircleCheck, ClipboardList, Clock, Cloud, FileText, Flag, Flame, Folder, FolderOpen, Gift, Globe, GripVertical, ImagePlus, Images, Link2, ListChecks, LoaderCircle, Lock, Mail, Medal, MessageCircle, MessageSquareQuote, Moon, MousePointer2, Music2, Pencil, Plus, Presentation, RefreshCw, Share2,
   Search, ShieldCheck, Smile, Sparkles, Stethoscope, TriangleAlert, UserRound, Wallet, X, ZoomIn,
   type LucideIcon,
 } from 'lucide-react';
@@ -11,7 +11,7 @@ import { cx } from '@/ui/primitives';
 import { mouthLayout, outlineOf } from '@/features/specialties/widgets/teeth/mouthMap';
 
 /**
- * The twenty-nine drawn scenes of the story (1 to 8 follow the steps of the seven-step case editor: photos, patient, diagnose 3, plan 4 with its reasons 6 and steps 7, track 5, export 8; 9 the end of a case, 10 to 28 the app around the editor), built only from the app's own look: tokens, the logo,
+ * The thirty drawn scenes of the story (1 to 8 follow the steps of the seven-step case editor: photos, patient, diagnose 3, plan 4 with its reasons 6 and steps 7, track 5, export 8; 9 the end of a case, 10 to 30 the app around the editor), built only from the app's own look: tokens, the logo,
  * Lucide icons and simplified mock UI made of divs and SVG. Everything moves with transform and opacity (plus a couple of tiny
  * clip and stroke reveals). With `calm` (reduced motion) nothing travels: each piece simply fades in, in order, at its final place,
  * and the things that only exist while moving (pointer, flash, ripple, drawing line) are left out.
@@ -3385,7 +3385,80 @@ function PortfolioScene({ calm }: { calm: boolean }) {
   );
 }
 
-/** The twenty-nine scenes (22 and 26 are only played for a dentist whose Team cases switch is on, see `scenesFor` in logic.ts): 1 to 8 follow the case editor's steps (3 diagnose, 4 plan, 5 track, 6 and 7 closer looks at the plan; the play order is in STORY_PARTS; see `SCENE_STEPS` in logic.ts), then the end of a case and the app around the editor. */
+/* ------------------------------------ scene 30: turn a case into a video ------------------------------------ */
+
+/** The film on a phone: the clinic card, then the before and after with a bright edge that wipes across, and a thin line that fills as the film plays. */
+function VideoScene({ calm }: { calm: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <PhoneShell calm={calm} left={10} top={18} width={156} height={244} delay={0}>
+        <motion.div className="flex items-center gap-2 rounded-xl bg-brand-navy p-2" {...enter(calm, { y: 8 }, 0.35, 0.4)}>
+          <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-white text-brand-navy" aria-hidden>
+            <Smile className="size-4" />
+          </span>
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="h-[7px] w-[80%] rounded-full bg-white/80" />
+            <div className="h-[6px] w-[50%] rounded-full bg-white/40" />
+          </div>
+        </motion.div>
+        <motion.div className="relative mt-2 h-[96px] overflow-hidden rounded-xl border border-line" {...enter(calm, { y: 10 }, 0.8, 0.45)}>
+          <span className="absolute inset-0 grid place-items-center bg-[#e9d9a8]" aria-hidden>
+            <Smile className="size-9 text-[#a8893a]" />
+          </span>
+          <motion.span
+            className="absolute inset-y-0 start-0 grid w-full place-items-center overflow-hidden bg-[#eaf6f2]"
+            initial={calm ? { opacity: 0 } : { clipPath: 'inset(0 100% 0 0)' }}
+            animate={calm ? { opacity: 1 } : { clipPath: 'inset(0 0% 0 0)' }}
+            transition={{ delay: calm ? 1.4 : 1.6, duration: calm ? 0.45 : 1.3, ease: 'easeInOut' }}
+            aria-hidden
+          >
+            <Smile className="size-9 text-ok" />
+          </motion.span>
+        </motion.div>
+        <div className="mt-2 space-y-1.5">
+          <Line w="88%" />
+          <Line w="60%" />
+        </div>
+        <div className="absolute inset-x-2 bottom-2 h-[5px] overflow-hidden rounded-full bg-surface-3">
+          <motion.div
+            className="h-full w-full origin-left rounded-full bg-accent rtl:origin-right"
+            initial={calm ? { opacity: 0 } : { scaleX: 0 }}
+            animate={calm ? { opacity: 1 } : { scaleX: 1 }}
+            transition={{ delay: calm ? 0.8 : 0.4, duration: calm ? 0.45 : 2.6, ease: 'linear' }}
+          />
+        </div>
+      </PhoneShell>
+
+      <motion.div className="absolute flex flex-col gap-2.5 rounded-2xl border border-line bg-surface p-2.5 shadow-lg" style={{ left: 178, top: 30, width: 172, height: 218 }} {...enter(calm, { y: 12 }, 0.2, 0.45)}>
+        <CardHead icon={Clapperboard} title={t('howItWorks.videoHead')} className="h-6" />
+        <div className="flex items-center gap-2 rounded-xl bg-surface-2 p-2">
+          <ShieldCheck className="size-4 shrink-0 text-ok" aria-hidden />
+          <span dir="auto" className="min-w-0 flex-1 text-[11.5px] font-semibold leading-tight text-ink">
+            {t('howItWorks.videoDevice')}
+          </span>
+          <motion.span className="shrink-0" {...enter(calm, { scale: 0.4 }, 1.2, 0.35)}>
+            <TickDot />
+          </motion.span>
+        </div>
+        <div className="flex items-center gap-2 rounded-xl bg-surface-2 p-2">
+          <Music2 className="size-4 shrink-0 text-accent-text" aria-hidden />
+          <span dir="auto" className="min-w-0 flex-1 text-[11.5px] font-semibold leading-tight text-ink">
+            {t('howItWorks.videoMusic')}
+          </span>
+        </div>
+        <motion.div className="mt-auto flex items-center gap-2 rounded-xl border border-dashed border-line-strong p-2" {...enter(calm, { y: 8 }, 1.9, 0.4)}>
+          <Share2 className="size-4 shrink-0 text-accent-text" aria-hidden />
+          <span dir="auto" className="min-w-0 flex-1 text-[11.5px] font-semibold leading-tight text-ink">
+            {t('howItWorks.videoShare')}
+          </span>
+        </motion.div>
+      </motion.div>
+    </>
+  );
+}
+
+/** The thirty scenes (22 and 26 are only played for a dentist whose Team cases switch is on, see `scenesFor` in logic.ts): 1 to 8 follow the case editor's steps (3 diagnose, 4 plan, 5 track, 6 and 7 closer looks at the plan; the play order is in STORY_PARTS; see `SCENE_STEPS` in logic.ts), then the end of a case and the app around the editor. */
 export const SCENES = [
   Photos, Patient, Diagnose, PlanChain, TrackTick, PlanJustify, StepsScene, Export, Present,
   ShareLink, Everywhere, MyTemplates, Rewards,
@@ -3395,4 +3468,5 @@ export const SCENES = [
   SmartChart, MouthProgress, PhotoPenZoom, NotifyPhone,
   RechargeShot, DevicesInStep,
   PortfolioScene,
+  VideoScene,
 ] as const;

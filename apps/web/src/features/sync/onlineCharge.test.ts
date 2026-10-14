@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChargeResponse } from '@casecapture/shared';
 import { ApiError, api } from '@/features/auth/api';
 import { useSession } from '@/features/auth/session';
-import { authoriseCharge, authoriseExport, ensurePageCharged, ensureTeamCharged } from './onlineCharge';
+import { authoriseCharge, authoriseExport, ensurePageCharged, ensureTeamCharged, ensureVideoCharged } from './onlineCharge';
 import { useQuotaDialog } from './quotaDialogState';
 
 const CASE = { id: 'c1', syncId: '00000000-0000-4000-8000-000000000001' };
@@ -305,5 +305,70 @@ describe('ensureTeamCharged() (sharing a case with colleagues: one case, once pe
     const c = { ...CASE, teamCharge: undefined as { chargedAt?: number } | undefined };
     await ensureTeamCharged(c);
     expect(c.teamCharge).toBeUndefined();
+  });
+});
+
+describe('ensureVideoCharged() (the case video: the first is free, then one case, once per case)', () => {
+  const FREE = answer({ source: 'free_video', freeVideosLeft: 0 });
+  const VIDEO_BODY = { caseRef: CASE.syncId, cycle: 1, reason: 'first', kind: 'video' };
+
+  it('asks the server for the video charge (never an export cycle), applies the fresh card and reports what paid and how many free videos are left', async () => {
+    const charge = vi.spyOn(api, 'charge').mockResolvedValue(FREE);
+    const r = await ensureVideoCharged(CASE);
+    expect(charge).toHaveBeenCalledWith(VIDEO_BODY);
+    expect(applyLicence).toHaveBeenCalledWith('fresh-licence');
+    expect(r).toEqual({ ok: true, syncId: CASE.syncId, charge: { ok: true, cycle: 1, reason: 'first', chargedAt: 1_800_000_000_000, alreadyCharged: false, source: 'free_video', freeVideosLeft: 0 } });
+  });
+
+  it('a case this device knows to be charged asks nothing, offline too (making the video again is free); a memory with no time is asked again', async () => {
+    online = false;
+    const charge = vi.spyOn(api, 'charge');
+    expect(await ensureVideoCharged({ ...CASE, videoCharge: { chargedAt: 5 } })).toEqual({ ok: true, syncId: CASE.syncId, charge: null });
+    expect(charge).not.toHaveBeenCalled();
+    expect(await ensureVideoCharged({ ...CASE, videoCharge: {} })).toEqual({ ok: false, why: 'offline' });
+  });
+
+  it('offline on the first make: nothing is asked, nothing is charged', async () => {
+    online = false;
+    const charge = vi.spyOn(api, 'charge');
+    expect(await ensureVideoCharged(CASE)).toEqual({ ok: false, why: 'offline' });
+    expect(charge).not.toHaveBeenCalled();
+    expect(applyLicence).not.toHaveBeenCalled();
+  });
+
+  it('a network failure is offline (the retry is safe: the server charges once)', async () => {
+    vi.spyOn(api, 'charge').mockRejectedValue(new ApiError(0, 'offline'));
+    expect(await ensureVideoCharged(CASE)).toEqual({ ok: false, why: 'offline' });
+  });
+
+  it('402 says which stop it is but does NOT open the global out-of-cases dialog (the video card shows the recharge choice itself)', async () => {
+    vi.spyOn(api, 'charge').mockRejectedValue(new ApiError(402, 'no_allowance', 'no', { reason: 'limit_reached', canTopUp: 'true' }));
+    expect(await ensureVideoCharged(CASE)).toEqual({ ok: false, why: 'no_allowance', reason: 'limit_reached' });
+    expect(useQuotaDialog.getState().reason).toBeNull();
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it('a double tap shares one call; a video, a team case, a page and an export of the same case are four separate charges', async () => {
+    const releases: Array<(v: ChargeResponse) => void> = [];
+    const charge = vi.spyOn(api, 'charge').mockImplementation(() => new Promise<ChargeResponse>((resolve) => releases.push(resolve)));
+    const a = ensureVideoCharged(CASE);
+    const b = ensureVideoCharged(CASE);
+    const team = ensureTeamCharged(CASE);
+    const page = ensurePageCharged(CASE);
+    const exp = authoriseCharge(CASE, 1, 'first');
+    await new Promise((r) => setTimeout(r, 5));
+    expect(charge).toHaveBeenCalledTimes(4);
+    releases.forEach((release) => release(FREE));
+    expect((await a).ok && (await b).ok && (await team).ok && (await page).ok && (await exp).ok).toBe(true);
+  });
+
+  it('force asks again, and any other refusal is reported with its code; nothing is written on the case', async () => {
+    const charge = vi.spyOn(api, 'charge').mockResolvedValue(answer({ alreadyCharged: true, source: 'plan' }));
+    const c = { ...CASE, videoCharge: { chargedAt: 5 } as { chargedAt?: number } | undefined };
+    expect(await ensureVideoCharged(c, { force: true })).toMatchObject({ ok: true, charge: { alreadyCharged: true } });
+    expect(charge).toHaveBeenCalledWith(VIDEO_BODY);
+    expect(c.videoCharge).toEqual({ chargedAt: 5 });
+    vi.spyOn(api, 'charge').mockRejectedValue(new ApiError(403, 'account_suspended'));
+    expect(await ensureVideoCharged(CASE)).toEqual({ ok: false, why: 'error', code: 'account_suspended' });
   });
 });

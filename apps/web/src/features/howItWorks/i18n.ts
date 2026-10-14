@@ -37,6 +37,7 @@ const en = {
   label27: 'Credits',
   label28: 'Devices',
   label29: 'Portfolio',
+  label30: 'Case video',
 
   // The scenes: 1 to 8 follow the case editor's steps, 9 is the end of a case, 10 to 28 are the app around the editor. One short headline and one supporting line each.
   s1Title: 'Drop your photos in, they sort themselves',
@@ -95,9 +96,15 @@ const en = {
   s27Body: 'Pay with InstaPay or Vodafone Cash, attach the screenshot and tap Send. It is checked in a few seconds and you type nothing. Only the payment screenshot is read, never patient photos.',
   s28Title: 'Tick it here, see it there at once',
   s28Body: 'A tick or a word you type shows on your other open device at once. It travels locked, so we cannot read it. Pictures follow through Google Drive a few seconds later.',
+  s30Title: 'Turn a case into a video',
+  s30Body: 'Make a short film of a case for Instagram, WhatsApp Status or TikTok: your clinic, the problem, the steps, a before and after, and soft music. It is made on your own device and nothing is uploaded. Your first video is free.',
   s29Title: 'Your public portfolio',
   s29Body: 'After 10 finished cases, put your best ones on a page with your name. Only finished cases with before and after pictures, only when the patient agreed. Never a patient name. You can take any case down at once.',
   portfolioHead: 'Public portfolio',
+  videoHead: 'Case video',
+  videoDevice: 'Made on your device',
+  videoMusic: 'Soft music',
+  videoShare: 'Share to WhatsApp Status',
   portfolioAgreed: 'The patient agreed',
   portfolioFinished: 'Finished cases only',
 
@@ -332,6 +339,7 @@ const ar: typeof en = {
   label27: 'الرصيد',
   label28: 'الأجهزة',
   label29: 'المعرض',
+  label30: 'فيديو الحالة',
 
   s1Title: 'أسقط صورك وسترتّب نفسها',
   s1Body: 'ثلاث صور في كل صف على هاتفك. واسحب أي صورة إلى أي فئة.',
@@ -389,9 +397,15 @@ const ar: typeof en = {
   s27Body: 'ادفع عبر إنستاباي أو فودافون كاش، وأرفق لقطة الشاشة واضغط «إرسال». يُتحقَّق من دفعتك خلال ثوانٍ ولا تكتب شيئًا. وتُقرأ لقطة الدفع وحدها، ولا تُقرأ صور المرضى أبدًا.',
   s28Title: 'علّم هنا، وشاهده هناك فورًا',
   s28Body: 'تظهر علامة الصح أو الكلمة التي تكتبها على جهازك الآخر المفتوح فورًا. وتنتقل مقفلة فلا يمكننا قراءتها. وتلحق بها الصور عبر جوجل درايف بعد ثوانٍ.',
+  s30Title: 'حوّل الحالة إلى فيديو',
+  s30Body: 'اصنع فيلمًا قصيرًا لحالة لإنستغرام أو حالة واتساب أو تيك توك: عيادتك، والمشكلة، والخطوات، وقبل وبعد، مع موسيقى هادئة. يُصنع على جهازك ولا يُرفع شيء. أول فيديو لك مجاني.',
   s29Title: 'معرض أعمالك العام',
   s29Body: 'بعد 10 حالات منتهية، ضع أفضلها في صفحة باسمك. حالات منتهية فقط ولها صور قبل وبعد، وبموافقة المريض فقط. لا يظهر اسم مريض أبدًا. ويمكنك إزالة أي حالة فورًا.',
   portfolioHead: 'معرض الأعمال العام',
+  videoHead: 'فيديو الحالة',
+  videoDevice: 'يُصنع على جهازك',
+  videoMusic: 'موسيقى هادئة',
+  videoShare: 'شارك في حالة واتساب',
   portfolioAgreed: 'وافق المريض',
   portfolioFinished: 'حالات منتهية فقط',
 

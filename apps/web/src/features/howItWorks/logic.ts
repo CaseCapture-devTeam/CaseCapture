@@ -1,8 +1,8 @@
 /** Pure rules of the "How it works" story: which scene a link opens, what a key or a swipe does, and when it is shown by itself. */
 
 /** The scenes of the FULL story (today's numbering, 1-based as in `?scene=N`). A dentist whose "Team cases" switch is off does not have the team-only ones: see `TEAM_ONLY_SCENES` and `scenesFor`. They play in three parts: see `STORY_PARTS`. */
-export const SCENE_COUNT = 29;
-/** How long each scene stays on screen while playing (the full story of twenty-nine scenes is about 93 seconds, 86 without the two team scenes; it is told in three parts). */
+export const SCENE_COUNT = 30;
+/** How long each scene stays on screen while playing (the full story of thirty scenes is about 96 seconds, 89 without the two team scenes; it is told in three parts). */
 export const SCENE_MS = 3200;
 
 /**
@@ -18,7 +18,7 @@ export type EditorStepId = (typeof EDITOR_STEP_ORDER)[number];
  * dentist who has not seen those scenes. `STORY_VERSION_SCENES` says which scenes each version added: version 1 is scenes 1 to 9 (the first-run story),
  * 2 added 10 to 13 (share a link, every device, your templates, rewards), 3 added 14 to 17 (the treatment journey, the patient's page, your account, updates),
  * 4 added 18 to 21 (step photos, tooth options, the specialist of a stage, your own templates), 5 added 22 (work on a case together), 6 added 23 to 26
- * (the new tooth charts, progress in the mouth, photos with draw and zoom, never miss your turn), 7 added 27 and 28 (recharge by screenshot, devices stay in step), 8 added 29 (your public portfolio).
+ * (the new tooth charts, progress in the mouth, photos with draw and zoom, never miss your turn), 7 added 27 and 28 (recharge by screenshot, devices stay in step), 8 added 29 (your public portfolio), 9 added 30 (turn a case into a video).
  *
  * TEAM-ONLY SCENES. Scenes 22 and 26 are about shared cases and exist only while the owner's Team cases switch is on (`TEAM_ONLY_SCENES`). So every dentist
  * is on the SAME version numbers (the newest is 7 for everybody), and what differs is the list of scenes they are entitled to (`scenesFor`):
@@ -31,7 +31,7 @@ export type EditorStepId = (typeof EDITOR_STEP_ORDER)[number];
  * version 6: 4 for Team cases off, 5 for on) counts it as the first note capped at 5 (`teamSeenFrom`), which is exactly what those dentists saw.
  * Version 7 has no team-only scene, so a dentist at version 6 (both notes 6, or the first note 6 and the team note behind) is offered exactly 27 and 28 and nothing else.
  */
-export const STORY_VERSION = 8;
+export const STORY_VERSION = 9;
 /** The scenes each story version added (version 1, the first-run story, is scenes 1 to 9). */
 export const STORY_VERSION_SCENES: Readonly<Record<number, readonly number[]>> = {
   2: [10, 11, 12, 13],
@@ -41,6 +41,7 @@ export const STORY_VERSION_SCENES: Readonly<Record<number, readonly number[]>> =
   6: [23, 24, 25, 26],
   7: [27, 28],
   8: [29],
+  9: [30],
 };
 /** The scenes about shared cases: only for a dentist whose Team cases switch is on. */
 export const TEAM_ONLY_SCENES: readonly number[] = [22, 26];
@@ -100,7 +101,7 @@ export type PartId = 1 | 2 | 3;
 export const PART_IDS: readonly PartId[] = [1, 2, 3];
 export const STORY_PARTS: Readonly<Record<PartId, readonly number[]>> = {
   1: [1, 2, 3, 23, 4, 6, 7, 5, 8, 9],
-  2: [14, 24, 18, 19, 20, 15, 10, 22, 26],
+  2: [14, 24, 18, 19, 20, 15, 10, 30, 22, 26],
   3: [11, 25, 16, 28, 17, 12, 21, 13, 27, 29],
 };
 /** The device-only note (in the dentist's own database, next to the seen story version) of the parts they played to the end: a list like [1, 2]. */
@@ -257,9 +258,10 @@ export const SCENE_STEPS: readonly (readonly EditorStepId[])[] = [
   [],
   [],
   [],
+  [],
 ];
 
-/** The small label above a scene that has no editor step: scene 9 follows the export, scenes 10 to 29 are about the app around the editor. */
+/** The small label above a scene that has no editor step: scene 9 follows the export, scenes 10 to 30 are about the app around the editor. */
 const EXTRA_LABELS: Record<number, string> = {
   8: 'howItWorks.afterExport',
   9: 'howItWorks.label10',
@@ -282,6 +284,7 @@ const EXTRA_LABELS: Record<number, string> = {
   26: 'howItWorks.label27',
   27: 'howItWorks.label28',
   28: 'howItWorks.label29',
+  29: 'howItWorks.label30',
 };
 
 /** The small label above a scene's headline, the way the editor numbers its steps: "Step 3 · Diagnose", "Step 4 · Plan". */
