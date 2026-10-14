@@ -140,27 +140,27 @@ export function PublicPortfolioView({ data, pic, lang, chrome = null, signupHref
   return (
     <div className={cx('min-h-full bg-bg text-ink', className)} data-testid="portfolio-public">
       <header className="sticky top-0 z-10 flex min-h-14 items-center gap-2 border-b border-line bg-surface px-4">
-        <BrandLogo variant="full" className="h-6 w-auto" />
+        <BrandLogo variant="full" className="h-6 w-auto min-w-0 shrink" />
         <span className="flex-1" />
         {chrome && (
           <>
-            <button type="button" onClick={chrome.onLang} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2.5 text-[13.5px] font-semibold text-ink-2 hover:bg-surface-2" data-testid="portfolio-lang">
-              <Languages className="size-4" aria-hidden />
-              {t('portfolio.language')}
+            <button type="button" onClick={chrome.onLang} aria-label={t('portfolio.language')} title={t('portfolio.language')} className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2 text-[13.5px] font-semibold text-ink-2 hover:bg-surface-2 sm:px-2.5" data-testid="portfolio-lang">
+              <Languages className="size-5" aria-hidden />
+              <span className="hidden sm:inline">{t('portfolio.language')}</span>
             </button>
-            <a href={loginHref} className="inline-flex min-h-11 items-center rounded-lg px-2.5 text-[13.5px] font-semibold text-ink-2 hover:bg-surface-2">
+            <a href={loginHref} className="inline-flex min-h-11 items-center whitespace-nowrap rounded-lg px-2 text-[13.5px] font-semibold text-ink-2 hover:bg-surface-2 sm:px-2.5">
               {t('portfolio.pubLogin')}
             </a>
-            <a href={signupHref} className="inline-flex min-h-11 items-center rounded-lg bg-accent px-3.5 text-[13.5px] font-semibold text-on-accent hover:bg-accent-hover">
+            <a href={signupHref} className="inline-flex min-h-11 items-center whitespace-nowrap rounded-lg bg-accent px-3.5 text-[13.5px] font-semibold text-on-accent hover:bg-accent-hover">
               {t('portfolio.pubStart')}
             </a>
           </>
         )}
       </header>
 
-      <main className="mx-auto w-full max-w-2xl px-4 pb-10 pt-6">
+      <main className="mx-auto w-full max-w-4xl px-4 pb-10 pt-6 sm:px-6">
         <div className="flex items-start gap-4">
-          <span className="grid size-16 shrink-0 place-items-center rounded-full bg-brand-navy text-[22px] font-bold text-white" aria-hidden>
+          <span className="grid size-16 shrink-0 place-items-center rounded-full bg-accent text-[22px] font-bold text-on-accent" aria-hidden>
             {initialsOf(data.name)}
           </span>
           <div className="min-w-0 pt-0.5">
@@ -211,9 +211,9 @@ export function PublicPortfolioView({ data, pic, lang, chrome = null, signupHref
           </a>
         )}
 
-        <div className="mt-6 space-y-5">
+        <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2">
           {data.cases.length === 0 ? (
-            <p className="m-0 rounded-xl bg-surface-2 px-4 py-8 text-center text-[14.5px] text-ink-3">{t('portfolio.pubNoCases')}</p>
+            <p className="m-0 rounded-xl bg-surface-2 px-4 py-8 text-center text-[14.5px] text-ink-3 md:col-span-2">{t('portfolio.pubNoCases')}</p>
           ) : (
             data.cases.map((c) => <CaseCard key={c.id} c={c} pic={pic} lang={lang} onOpen={() => setOpenId(c.id)} />)
           )}

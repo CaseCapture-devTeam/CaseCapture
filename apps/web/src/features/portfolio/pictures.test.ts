@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PORTFOLIO_PICTURE_MAX_BYTES } from '@casecapture/shared';
-import { PictureError, hasMetadata, reencode, type Painter } from './pictures';
+import { PictureError, hasMetadata, reencode, stripMetadata, type Painter } from './pictures';
 
 const bytes = (...parts: number[][]): Uint8Array<ArrayBuffer> => Uint8Array.from(parts.flat());
 /** A JPEG header with an EXIF segment (APP1 "Exif") in it, as a phone camera writes it. */
@@ -35,6 +35,21 @@ function painter(sizeOf: (w: number, h: number, q: number) => number, dirty = fa
 }
 const measure = async () => ({ width: 4000, height: 3000 });
 
+describe('stripMetadata', () => {
+  const withProfile = bytes([0xff, 0xd8], [0xff, 0xe0, 0x00, 0x04, 0x4a, 0x46], [0xff, 0xe2, 0x00, 0x05, 1, 2, 3], [0xff, 0xe1, 0x00, 0x04, 9, 9], [0xff, 0xfe, 0x00, 0x04, 7, 7], [0xff, 0xdb, 0x00, 0x04, 5, 5], [0xff, 0xda, 0x00, 0x02], [0xff, 0xe1, 0xff, 0xd9]);
+  it('keeps the JFIF header, the tables and the picture, and drops profiles, EXIF and comments', () => {
+    const out = stripMetadata(withProfile);
+    expect([...out]).toEqual([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x4a, 0x46, 0xff, 0xdb, 0x00, 0x04, 5, 5, 0xff, 0xda, 0x00, 0x02, 0xff, 0xe1, 0xff, 0xd9]);
+    expect(hasMetadata(withProfile)).toBe(true);
+    expect(hasMetadata(out)).toBe(false);
+  });
+  it('leaves what is not a JPEG, and a cut-off file, as they are', () => {
+    expect(stripMetadata(new Uint8Array([1, 2, 3, 4, 5]))).toEqual(new Uint8Array([1, 2, 3, 4, 5]));
+    const cut = bytes([0xff, 0xd8], [0xff, 0xe1, 0x00, 0x40, 1, 2]);
+    expect(stripMetadata(cut)).toBe(cut);
+  });
+});
+
 describe('re-encoding a picture for the public page', () => {
   it('draws it again at 1280 px on the long side, quality 0.8, and returns only what the canvas wrote', async () => {
     const paint = painter(() => 90_000);
@@ -54,8 +69,10 @@ describe('re-encoding a picture for the public page', () => {
     expect(paint.asked.length).toBeGreaterThan(1);
   });
 
-  it('refuses a result that still carries metadata, and a picture that cannot be made small enough', async () => {
-    await expect(reencode(new Blob([CLEAN]), painter(() => 1000, true), measure)).rejects.toMatchObject({ reason: 'too_large' });
+  it('cuts away what the browser wrote around the picture (a colour profile, an EXIF block), and refuses a picture that cannot be made small enough', async () => {
+    const out = await reencode(new Blob([CLEAN]), painter(() => 1000, true), measure);
+    expect(hasMetadata(new Uint8Array(await out.arrayBuffer()))).toBe(false);
+    expect(out.size).toBeLessThan(1000);
     await expect(reencode(new Blob([CLEAN]), painter(() => PORTFOLIO_PICTURE_MAX_BYTES * 3), measure)).rejects.toBeInstanceOf(PictureError);
   });
 

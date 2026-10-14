@@ -177,7 +177,7 @@ function CaseRow({ c, index, last, busy, pic, onMove, onRemove, rowRef }: { c: P
   const drag = useRef<{ startY: number } | null>(null);
   const [dy, setDy] = useState(0);
   return (
-    <li ref={rowRef} data-testid="portfolio-case-row" className={cx('flex items-center gap-2 rounded-xl border border-line bg-surface p-2', dy !== 0 && 'relative z-10 shadow-lg')} style={dy !== 0 ? { transform: `translateY(${dy}px)` } : undefined}>
+    <li ref={rowRef} data-testid="portfolio-case-row" className={cx('flex flex-wrap items-center gap-x-2 gap-y-0 rounded-xl border border-line bg-surface p-2 sm:flex-nowrap', dy !== 0 && 'relative z-10 shadow-lg')} style={dy !== 0 ? { transform: `translateY(${dy}px)` } : undefined}>
       <span
         role="presentation"
         aria-label={t('portfolio.dragHandle')}
@@ -206,13 +206,13 @@ function CaseRow({ c, index, last, busy, pic, onMove, onRemove, rowRef }: { c: P
         <GripVertical className="size-5" aria-hidden />
       </span>
       <span className="block h-14 w-[72px] shrink-0 overflow-hidden rounded-lg bg-surface-3">{pic && <img src={pic} alt="" className="size-full object-cover" draggable={false} />}</span>
-      <span className="min-w-0 flex-1">
+      <span className="min-w-0 flex-1 basis-32">
         <span dir="auto" className="block truncate text-[14.5px] font-semibold text-ink">
           {c.title}
         </span>
         <span className="block text-[12.5px] text-ink-3">{[specialtyName(c.specialty, lang), monthLabel(c.month, lang)].filter(Boolean).join(' · ')}</span>
       </span>
-      <span className="flex shrink-0 items-center">
+      <span className="flex w-full shrink-0 items-center justify-end sm:w-auto">
         <button type="button" aria-label={t('portfolio.moveUp')} title={t('portfolio.moveUp')} disabled={index === 0 || busy} onClick={() => onMove(index - 1)} className="grid size-11 place-items-center rounded-lg text-ink-2 hover:bg-surface-2 disabled:opacity-35">
           <ArrowUp className="size-4" aria-hidden />
         </button>
@@ -302,7 +302,7 @@ function Manage({ page, offline }: { page: PortfolioPageDto; offline: boolean })
   const status = page.takenDown ? t('portfolio.statusTakenDown') : page.published ? t('portfolio.statusPublished') : t('portfolio.statusDraft');
 
   return (
-    <div className="mt-6 grid max-w-3xl gap-5" data-testid="portfolio-manage">
+    <div className="mt-6 grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-5" data-testid="portfolio-manage">
       {offline && (
         <p role="status" className="m-0 flex items-center gap-2 rounded-xl bg-warn-soft px-3 py-2.5 text-[13.5px] text-warn">
           <WifiOff className="size-4 shrink-0" aria-hidden />
@@ -370,7 +370,7 @@ function Manage({ page, offline }: { page: PortfolioPageDto; offline: boolean })
       </section>
 
       <section aria-labelledby="pf-cases">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="pf-cases" className="m-0 text-[15px] font-bold text-ink">
             {t('portfolio.casesTitle')} <span className="font-normal text-ink-3">{t('portfolio.casesCount', { count: page.cases.length, max: PORTFOLIO_MAX_CASES })}</span>
           </h2>

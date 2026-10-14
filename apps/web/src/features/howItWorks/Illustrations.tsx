@@ -3344,7 +3344,7 @@ function PortfolioScene({ calm }: { calm: boolean }) {
       {/* the public page on a visitor's phone */}
       <PhoneShell calm={calm} left={10} top={18} width={156} height={244} delay={0}>
         <div className="flex items-center gap-2">
-          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-navy text-[11px] font-bold text-white" aria-hidden>
+          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-[11px] font-bold text-on-accent" aria-hidden>
             SH
           </span>
           <div className="min-w-0 flex-1 space-y-1.5">

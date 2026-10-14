@@ -138,7 +138,8 @@ export function draftOf(c: CaseRecord, sp: Specialty, wording: PageWording | nul
     c.patient,
   );
   const month = c.updatedAt ? caseMonth(c, sp) : monthOf(now);
-  let title = suggestTitle(done, sp.name);
+  // The dentist's own name for this kind of case ("Smile makeover") when there is one; else the treatments in plain words; else the specialty.
+  let title = c.casetype.trim() ? c.casetype.trim().slice(0, PORTFOLIO_TITLE_MAX) : suggestTitle(done, sp.name);
   if (leaksPatient(title, c.patient)) title = sp.name.slice(0, PORTFOLIO_TITLE_MAX);
   return { caseRef: ids.caseRef, title, specialty: c.specialty, month, plan, done, pictureIds: [ids.before, ids.after] };
 }

@@ -7,7 +7,7 @@ import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { db } from '@/storage/db';
 import { getSpecialty } from '@/app/stores';
 import { Dialog, toast } from '@/ui/overlays';
-import { Button, Input, cx } from '@/ui/primitives';
+import { Button, Input, Textarea, cx } from '@/ui/primitives';
 import { thumbUrl } from '@/features/photos/thumbUrl';
 import { loadPageWording } from '@/features/patientPage/build';
 import { selectablePhotos } from '@/features/patientPage/photos';
@@ -122,15 +122,19 @@ function LinesEditor({ title, lines, lang, onChange }: { title: string; lines: D
           <li key={i} className="flex items-center gap-2">
             <input type="checkbox" checked={l.on && !l.blocked} disabled={l.blocked} onChange={(e) => set(i, { on: e.target.checked })} className="size-[20px] shrink-0 accent-[var(--accent)]" aria-label={l[lang]} />
             <span className="min-w-0 flex-1">
-              <Input
+              <Textarea
                 dir="auto"
+                rows={1}
                 value={l[lang]}
                 disabled={l.blocked || !l.on}
                 maxLength={220}
                 aria-label={t('portfolio.lineEdit')}
                 // Editing in one language removes the other language's words of this line, so a line never says two different things.
-                onChange={(e) => set(i, lang === 'ar' ? { ar: e.target.value, en: '' } : { en: e.target.value, ar: '' })}
-                className="h-10 text-[14px]"
+                onChange={(e) => {
+                  const text = e.target.value.split(/[\r\n]+/).join(' ');
+                  set(i, lang === 'ar' ? { ar: text, en: '' } : { en: text, ar: '' });
+                }}
+                className="!min-h-10 resize-none !py-2 text-[14px] leading-snug [field-sizing:content]"
               />
               {(l.typed || l.blocked) && <span className={cx('mt-0.5 block text-[11.5px]', l.blocked ? 'text-danger' : 'text-ink-3')}>{l.blocked ? t('portfolio.lineBlocked') : t('portfolio.lineTyped')}</span>}
             </span>
@@ -343,7 +347,7 @@ export function AddCasesDialog({ open, onOpenChange, addedRefs, count, pageBody,
               {t('portfolio.pickNeverNames')}
             </p>
             <Button variant="primary" className="w-full" disabled={chosen.length === 0} data-testid="portfolio-pick-add" onClick={() => setReviewing(chosen.map((c) => c.syncId))}>
-              {t('portfolio.pickAdd', { count: chosen.length })}
+              {chosen.length === 0 ? t('portfolio.addCases') : t('portfolio.pickAdd', { count: chosen.length })}
             </Button>
           </div>
         )

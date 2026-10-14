@@ -42,6 +42,35 @@ export function hasMetadata(bytes: Uint8Array): boolean {
   return false;
 }
 
+/**
+ * The same JPEG without any of its optional segments: every APPn segment except the plain JFIF header (APP0) and every comment. What is left is the tables and the picture.
+ * (A browser's canvas may add a colour profile; that is not wanted on a public picture.) A file that does not look like a JPEG is returned as it is.
+ */
+export function stripMetadata(bytes: Uint8Array): Uint8Array {
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return bytes;
+  const parts: Uint8Array[] = [bytes.subarray(0, 2)];
+  let i = 2;
+  while (i + 4 <= bytes.length) {
+    if (bytes[i] !== 0xff) break;
+    const marker = bytes[i + 1]!;
+    if (marker === 0xda) break; // the picture itself starts: the rest is copied as it is
+    const length = (bytes[i + 2]! << 8) | bytes[i + 3]!;
+    const end = i + 2 + length;
+    if (end > bytes.length) return bytes;
+    const optional = (marker >= 0xe1 && marker <= 0xef) || marker === 0xfe;
+    if (!optional) parts.push(bytes.subarray(i, end));
+    i = end;
+  }
+  parts.push(bytes.subarray(i));
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+}
+
 const sizeFor = (w: number, h: number, side: number) => {
   const scale = Math.min(1, side / Math.max(w, h));
   return { width: Math.max(1, Math.round(w * scale)), height: Math.max(1, Math.round(h * scale)) };
@@ -66,7 +95,10 @@ export async function reencode(source: Blob, paint: Painter, measure: Measurer):
     for (const q of QUALITIES) {
       const out = await drawn.toJpeg(q);
       if (!out) throw new PictureError('unreadable');
-      if (out.size > 0 && out.size <= PORTFOLIO_PICTURE_MAX_BYTES && !hasMetadata(new Uint8Array(await out.arrayBuffer()))) return out;
+      if (out.size === 0) continue;
+      // Whatever the browser wrote around the picture (a colour profile, a comment) is cut away too: only the picture itself is kept.
+      const clean = stripMetadata(new Uint8Array(await out.arrayBuffer()));
+      if (clean.byteLength <= PORTFOLIO_PICTURE_MAX_BYTES && !hasMetadata(clean)) return new Blob([clean as BlobPart], { type: 'image/jpeg' });
     }
   }
   throw new PictureError('too_large');
