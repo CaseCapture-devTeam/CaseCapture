@@ -7,7 +7,7 @@ import { currentDot, hiddenContent, overflowing, sectionCount, settle } from './
  * presenter) stays off the hero photo; and with "reduce motion" switched on nothing fades, slides or smooth-scrolls.
  */
 
-const PHONE = ['en-flow', 'ar-flow', 'en-slides', 'ar-slides', 'en-cinematic', 'ar-cinematic', 'en-parallax', 'en-reveal', 'en-tilt'];
+const PHONE = ['en-flow', 'ar-flow', 'en-slides', 'ar-slides', 'en-cinematic', 'ar-cinematic', 'en-kinetic', 'en-parallax', 'en-reveal', 'en-tilt'];
 const CALM = ['en-flow', 'ar-flow', 'en-kinetic', 'en-reveal', 'en-tilt', 'en-slides', 'en-cinematic'];
 preparePack([...new Set([...PHONE, ...CALM])]);
 

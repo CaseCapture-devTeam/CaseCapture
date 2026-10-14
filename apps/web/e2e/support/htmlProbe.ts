@@ -99,12 +99,25 @@ export const brokenPictures = (page: Page): Promise<string[]> =>
       .map((i) => `${i.className || 'img'} ${i.getAttribute('src')!.slice(0, 30)}`),
   );
 
-/** Elements that stick out past the sides of the screen (not counting areas that are meant to scroll sideways). */
+/**
+ * Elements that stick out past the sides of the screen (not counting areas that are meant to scroll sideways), and every box that could be dragged sideways: the page, the
+ * page's body, the inner scroller (except the slides' own deck) and each section. The soft glows are NOT left out of that second part: they are what used to make a page pan
+ * (a glow sticking out of a section that did not clip it); the glow's own box is not judged, only whether it makes a box that scrolls wider than its screen.
+ */
 export function overflowing(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const vw = document.documentElement.clientWidth;
     const out: string[] = [];
     if (document.documentElement.scrollWidth > vw + 1) out.push(`the page itself is ${document.documentElement.scrollWidth}px wide on a ${vw}px screen`);
+    if (document.body.scrollWidth > vw + 1 && !/^(hidden|clip)$/.test(getComputedStyle(document.body).overflowX)) out.push(`the body is ${document.body.scrollWidth}px wide on a ${vw}px screen`);
+    // a box can be dragged sideways when its content is wider AND it scrolls on that axis (auto / scroll); a box that clips or hides its overflow cannot (a clipped glow is fine)
+    const pannable = (el: Element) => el.scrollWidth > el.clientWidth + 1 && /^(auto|scroll)$/.test(getComputedStyle(el).overflowX);
+    const scroller = document.getElementById('scroller') ?? document.querySelector('.scroller');
+    const deck = !!document.querySelector('.m-slides');
+    if (scroller && !deck && pannable(scroller)) out.push(`the scroller is ${scroller.scrollWidth}px wide on a ${scroller.clientWidth}px box and can be dragged sideways`);
+    Array.from(document.querySelectorAll('.sec')).forEach((sec, i) => {
+      if (pannable(sec)) out.push(`section ${i} is ${sec.scrollWidth}px wide on a ${sec.clientWidth}px box and can be dragged sideways`);
+    });
     for (const el of Array.from(document.body.querySelectorAll('*'))) {
       if (el.closest('.clin-scroll, .clin-pic, .lb, .nav, .glow') || el.classList.contains('sec') || el.classList.contains('ba-before')) continue;
       const cs = getComputedStyle(el);

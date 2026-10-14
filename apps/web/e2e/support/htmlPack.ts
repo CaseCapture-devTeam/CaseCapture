@@ -27,7 +27,7 @@ export type Motion = (typeof MOTIONS)[number];
 export function packEntries(): PackEntry[] {
   const entries: PackEntry[] = [];
   for (const m of MOTIONS) entries.push({ key: `en-${m}`, lang: 'en', query: `motion=${m}&ba=1` });
-  for (const m of ['flow', 'slides', 'cinematic'] as const) entries.push({ key: `ar-${m}`, lang: 'ar', query: `motion=${m}&ba=1` });
+  for (const m of ['flow', 'slides', 'cinematic', 'kinetic'] as const) entries.push({ key: `ar-${m}`, lang: 'ar', query: `motion=${m}&ba=1` });
   // a light web style (the default is dark)
   entries.push({ key: 'en-flow-ivory', lang: 'en', query: 'motion=flow&istyle=ivory&ba=1' });
   entries.push({ key: 'ar-flow-ivory', lang: 'ar', query: 'motion=flow&istyle=ivory&ba=1' });
