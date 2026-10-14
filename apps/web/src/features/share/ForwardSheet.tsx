@@ -78,7 +78,7 @@ export function ForwardSheet({
   };
 
   return (
-    <MotionConfig reducedMotion="user">
+    <MotionConfig reducedMotion="never">
       <Dialog open={open} onOpenChange={onOpenChange} size="sm" title={t('share.forward.title')} description={t('share.forward.intro')}>
         <div data-forward-sheet className="flex flex-col gap-3 pt-1">
           <div>

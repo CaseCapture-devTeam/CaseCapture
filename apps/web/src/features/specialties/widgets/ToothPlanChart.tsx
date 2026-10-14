@@ -65,6 +65,7 @@ import {
 } from './teeth/planModel';
 import { applyPlanChip, commitPlanChart, placePlanChip, planSuggestions, removePlanChip } from './teeth/planSuggest';
 import { SuggestionStrip } from './SuggestionStrip';
+import { scrollBehavior } from '@/features/motion/motion';
 
 const toLang = (l: string): Lang => (l.startsWith('ar') ? 'ar' : 'en');
 
@@ -127,8 +128,7 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
       const vh = window.innerHeight;
       const seen = Math.min(r.bottom, vh) - Math.max(r.top, 0);
       if (seen < Math.min(r.height, vh) * 0.8) {
-        const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-        box.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+        box.scrollIntoView({ block: 'center', behavior: scrollBehavior() });
       }
     }
     askRow(asked.rowId ?? null);

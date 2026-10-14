@@ -44,6 +44,8 @@ interface DevicesProps {
   rtl: boolean;
   /** No movement between states: it simply is where it should be. */
   still?: boolean;
+  /** Gentle motion: the same changes, but slower, as crossfades (nothing flies to the middle, no zoom, the phone's page fades from one screen to the next). */
+  gentle?: boolean;
 }
 
 const LAPTOP = { x: 10, y: 26, w: 292 };
@@ -66,8 +68,8 @@ function Pill({ children, className }: { children: string; className?: string })
   return <span className={cx('absolute z-10 rounded-full bg-surface px-2.5 py-1 text-[11px] font-bold leading-none text-ink shadow-md', className)}>{children}</span>;
 }
 
-export function Devices({ pictures, state, words, rtl, still }: DevicesProps) {
-  const move = still ? '' : 'transition-[transform,opacity] duration-[650ms] ease-[cubic-bezier(.2,.8,.2,1)]';
+export function Devices({ pictures, state, words, rtl, still, gentle }: DevicesProps) {
+  const move = still ? '' : gentle ? 'transition-[transform,opacity] duration-[1040ms] ease-[cubic-bezier(.2,.8,.2,1)]' : 'transition-[transform,opacity] duration-[650ms] ease-[cubic-bezier(.2,.8,.2,1)]';
   const webStyle = { height: PHONE_SCREEN_H * Math.max(1, pictures.web.length), transform: `translateY(${-PHONE_SCREEN_H * Math.min(state.webAt, Math.max(0, pictures.web.length - 1))}px)` };
   const dir = rtl ? 'end-2' : 'start-2';
   return (
@@ -95,11 +97,28 @@ export function Devices({ pictures, state, words, rtl, still }: DevicesProps) {
       <div className={cx('absolute z-[2] will-change-transform', move)} style={actorStyle(PHONE, state.phone, rtl)} data-actor="phone">
         <div className="rounded-[18px] bg-stage p-[5px] shadow-xl ring-1 ring-white/10">
           <div className="relative overflow-hidden rounded-[13px] bg-black" style={{ width: PHONE_SCREEN_W, height: PHONE_SCREEN_H }}>
-            <div className={cx('w-full', still ? '' : 'transition-transform duration-[700ms] ease-[cubic-bezier(.4,0,.2,1)]')} style={webStyle}>
-              {pictures.web.map((src, i) => (
-                <img key={src} src={src} alt="" draggable={false} decoding="async" className="block w-full" style={{ height: PHONE_SCREEN_H }} data-frame={i} />
-              ))}
-            </div>
+            {gentle ? (
+              <div className="relative size-full">
+                {pictures.web.map((src, i) => (
+                  <img
+                    key={src}
+                    src={src}
+                    alt=""
+                    draggable={false}
+                    decoding="async"
+                    className={cx('absolute inset-x-0 top-0 block w-full', !still && 'transition-opacity duration-[1100ms] ease-in-out')}
+                    style={{ height: PHONE_SCREEN_H, opacity: i === Math.min(state.webAt, Math.max(0, pictures.web.length - 1)) ? 1 : 0 }}
+                    data-frame={i}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className={cx('w-full', still ? '' : 'transition-transform duration-[700ms] ease-[cubic-bezier(.4,0,.2,1)]')} style={webStyle}>
+                {pictures.web.map((src, i) => (
+                  <img key={src} src={src} alt="" draggable={false} decoding="async" className="block w-full" style={{ height: PHONE_SCREEN_H }} data-frame={i} />
+                ))}
+              </div>
+            )}
           </div>
         </div>
         <Pill className={cx('-top-3', dir)}>{words.web}</Pill>
@@ -124,13 +143,21 @@ const centreOf = (h: { x: number; y: number; w: number }, hh: number) => ({ x: h
 
 const HIDDEN = (a: ActorState): ActorState => ({ ...a, opacity: 0, scale: a.scale * 0.92 });
 
-export function filesState(t: number): DevicesState {
+export function filesState(t: number, gentle = false): DevicesState {
   const lap = centreOf(LAPTOP, (LAPTOP.w - 12) * (9 / 16) + 20);
   const pdf = centreOf(PDF, PDF.w * (9 / 16));
   const phone = centreOf(PHONE, PHONE_SCREEN_H + 10);
   const focus = (c: { x: number; y: number }, scale: number, rotate = 0): ActorState => ({ dx: CENTRE.x - c.x, dy: CENTRE.y - c.y, scale, rotate, opacity: 1 });
   if (t >= FILES_PHASES.all) return { ...ALL_HOME, webAt: 0 };
   const idle = ALL_HOME;
+  if (gentle) {
+    // Gentle: nothing travels to the middle and nothing zooms. The three stay in their places; the one being talked about is lit (a hair larger) and the others fade back.
+    const lit: ActorState = { ...AT_HOME, scale: 1.03 };
+    const dim: ActorState = { ...AT_HOME, opacity: 0.22 };
+    if (t >= FILES_PHASES.web) return { laptop: dim, pdf: { ...dim, rotate: -3 }, phone: lit, webAt: Math.min(2, Math.floor((t - FILES_PHASES.web) / 600)) };
+    if (t >= FILES_PHASES.pdf) return { laptop: dim, pdf: { ...lit, rotate: -3 }, phone: dim, webAt: 0 };
+    return { laptop: lit, pdf: { ...dim, rotate: -3 }, phone: dim, webAt: 0 };
+  }
   if (t >= FILES_PHASES.web) return { laptop: HIDDEN(idle.laptop), pdf: HIDDEN(idle.pdf), phone: focus(phone, 1.4), webAt: Math.min(2, Math.floor((t - FILES_PHASES.web) / 600)) };
   if (t >= FILES_PHASES.pdf) return { laptop: HIDDEN(idle.laptop), pdf: focus(pdf, 1.55), phone: HIDDEN(idle.phone), webAt: 0 };
   return { laptop: focus(lap, 1.2), pdf: HIDDEN(idle.pdf), phone: HIDDEN(idle.phone), webAt: 0 };

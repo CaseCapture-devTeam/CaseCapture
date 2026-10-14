@@ -587,7 +587,9 @@ export const MOUTH_MAP_CSS = `
 .mouth .b-now .m-dot{display:inline;fill:var(--on-accent)}
 .mouth .b-now .hit{animation:mm-halo 1.6s ease-in-out 3}
 @keyframes mm-halo{0%,100%{opacity:0}50%{opacity:.6}}
-@media (prefers-reduced-motion:reduce){.mouth .hit{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.mouth .b-now .hit{animation-duration:2.56s}}
+html[data-motion=gentle] .mouth .b-now .hit{animation-duration:2.56s}
+html[data-motion=off] .mouth .hit{animation:none!important}
 `;
 
 /**

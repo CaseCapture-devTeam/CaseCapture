@@ -173,7 +173,6 @@ summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .private{margin:0;text-align:center;color:var(--ink2);font-size:16px}
 .made{margin:0;text-align:center;font-size:15px;color:var(--ink2)}
 .made a{color:var(--accent)}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 ${extra}`.replaceAll('\n', '');
 
 /** Every picture is a symbol shown through `<use>`: these two rules are for those windows, and for the hidden SVG that holds the symbols. Only a page with a picture or a logo has them. */
@@ -268,6 +267,8 @@ html:has(#lg-en:checked):has(.L-en .tp:target),html:has(#lg-ar:checked):has(.L-a
 .tp:target .sheet{animation:sheetin .22s ease-out}
 .tp:target .scrim{animation:fadein .22s ease-out}
 @keyframes sheetin{from{opacity:0;transform:translateY(28px)}}
+/* gentle motion where the device asks for less (this page is a file and cannot read the app's Motion setting): the ring still fills and the sheets still arrive, about 1.6 times slower and without the long slide */
+@media (prefers-reduced-motion:reduce){.rv{animation-duration:1.44s}details[open]>:not(summary){animation-duration:.24s}.tp:target .sheet{animation-name:sheetin-gentle;animation-duration:.35s}.tp:target .scrim{animation-duration:.35s}@keyframes sheetin-gentle{from{opacity:0;transform:translateY(12px)}}}
 .shead{position:sticky;inset-block-start:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px 10px 18px;background:var(--card);border-block-end:1px solid var(--line)}
 .shead h3{flex:1;min-width:0}
 .story{padding:12px 18px calc(24px + env(safe-area-inset-bottom,0px))}

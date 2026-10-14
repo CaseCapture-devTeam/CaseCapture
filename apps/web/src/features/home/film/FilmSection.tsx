@@ -9,7 +9,7 @@ import { Pause, Play, RotateCcw } from 'lucide-react';
 import { cx } from '@/ui/primitives';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import { BUILT_IN_SPECIALTIES } from '@/features/specialties/catalog';
-import { useReducedMotion } from '../useReducedMotion';
+import { useMotionMode } from '@/features/motion/motion';
 import { BEATS, DEFAULT_SPECIALTY, FEATURED_SPECIALTIES, FILM_SECONDS, FILM_SPECIALTIES, SCENE_LEAD_MS } from './beats';
 import type { FilmPictures, FilmSet } from './data';
 import { posterPictures } from './posters';
@@ -57,7 +57,10 @@ export function FilmSection({ specialty, onSpecialty, registerHref, className }:
   const { t, i18n } = useTranslation();
   const lang = i18n.language === 'ar' ? 'ar' : 'en';
   const rtl = lang === 'ar';
-  const still = useReducedMotion();
+  // Motion: only "Off" shows still pictures. On a phone that asks for less motion ("Auto") the film plays all the same, gentler (see features/motion).
+  const motion = useMotionMode();
+  const still = motion.off;
+  const gentle = motion.gentle;
   const shown = specialty ?? DEFAULT_SPECIALTY;
 
   const [set, setSet] = useState<FilmSet | null>(null);
@@ -167,17 +170,17 @@ export function FilmSection({ specialty, onSpecialty, registerHref, className }:
   };
 
   return (
-    <div ref={player.rootRef} role="group" aria-label={t('home.film.region', { seconds: FILM_SECONDS })} className={className} data-testid="home-film" data-beat={beat.id} data-still={still || undefined}>
+    <div ref={player.rootRef} role="group" aria-label={t('home.film.region', { seconds: FILM_SECONDS })} className={className} data-testid="home-film" data-beat={beat.id} data-still={still || undefined} data-gentle={gentle || undefined}>
       <Stage
         note={t('home.film.sampleNote')}
         overlay={ended ? <EndCard href={registerHref} onAgain={player.replay} /> : undefined}
       >
         {showScene ? (
-          <Suspense fallback={<Devices pictures={pictures} state={ALL_HOME} words={words} rtl={rtl} still />}>
-            <FilmScenes key={`${beat.id}-${shown}`} beat={beat.id} set={set!} t={player.t >= COMPLETE ? player.t : player.t + SCENE_LEAD_MS} still={player.still || player.t >= COMPLETE} rtl={rtl} />
+          <Suspense fallback={<Devices pictures={pictures} state={ALL_HOME} words={words} rtl={rtl} still gentle={gentle} />}>
+            <FilmScenes key={`${beat.id}-${shown}`} beat={beat.id} set={set!} t={player.t >= COMPLETE ? player.t : player.t + SCENE_LEAD_MS} still={player.still || player.t >= COMPLETE} gentle={gentle} rtl={rtl} />
           </Suspense>
         ) : (
-          <Devices pictures={pictures} state={{ ...ALL_HOME, webAt }} words={words} rtl={rtl} still={still} />
+          <Devices pictures={pictures} state={{ ...ALL_HOME, webAt }} words={words} rtl={rtl} still={still} gentle={gentle} />
         )}
       </Stage>
 

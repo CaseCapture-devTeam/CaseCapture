@@ -6,6 +6,7 @@ import { Button, IconButton, cx } from '@/ui/primitives';
 import { Dialog } from '@/ui/overlays';
 import { CARD_WIDTH, PHONE_MAX, boxOf, findAnchor, placeCard, sameBox, type Box } from './anchors';
 import { WELCOME_POINTS, tourStepsFor, type TourRole, type TourTab } from './steps';
+import { getMotionMode, motionRules, scrollBehavior } from '@/features/motion/motion';
 
 export type { TourRole, TourTab } from './steps';
 export type TourCloseReason = 'done' | 'skip';
@@ -35,12 +36,11 @@ const PAD = 6;
 const DIM = 'rgb(8 12 18 / 0.6)';
 const SPOT_SHADOW = `0 0 0 3px color-mix(in srgb, var(--accent) 60%, transparent), 0 0 0 9999px ${DIM}`;
 
-const prefersReducedMotion = (): boolean => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-/** A short fade (opacity and a few pixels of movement only), skipped under reduced motion and where the browser cannot animate. */
+/** A short fade (opacity and a few pixels of movement only; gentle motion makes it 1.6 times slower), skipped only when Motion is Off and where the browser cannot animate. */
 function fadeIn(el: HTMLElement | null, lift: number) {
-  if (!el || prefersReducedMotion() || typeof el.animate !== 'function') return;
-  el.animate([{ opacity: 0, transform: `translateY(${lift}px)` }, { opacity: 1, transform: 'translateY(0)' }], { duration: 160, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
+  const m = motionRules(getMotionMode());
+  if (!el || m.off || typeof el.animate !== 'function') return;
+  el.animate([{ opacity: 0, transform: `translateY(${m.y(lift)}px)` }, { opacity: 1, transform: 'translateY(0)' }], { duration: m.ms(160), easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
 }
 
 /** The next step in that direction that was not skipped, or null when there is none. */
@@ -274,7 +274,7 @@ function CoachMarks({ role, charts, leadName, goTab, onEnd }: { role: TourRole; 
       el.style.scrollMarginTop = '16px';
       el.style.scrollMarginBottom = `${(cardRef.current?.offsetHeight ?? 220) + 20}px`;
     }
-    el.scrollIntoView?.({ block: phone ? 'nearest' : 'center', inline: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    el.scrollIntoView?.({ block: phone ? 'nearest' : 'center', inline: 'nearest', behavior: scrollBehavior() });
     el.style.scrollMarginTop = before.top;
     el.style.scrollMarginBottom = before.bottom;
     setBox(boxOf(el));

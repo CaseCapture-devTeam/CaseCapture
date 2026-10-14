@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { cx } from '@/ui/primitives';
-import { prefersReducedMotion } from '@/features/engagement/celebrate';
+import { motionIsOff } from '@/features/engagement/celebrate';
 
-/** False for the first frame, then true: a bar then slides from empty to its width (instantly when motion is reduced). */
+/** False for the first frame, then true: a bar then slides from empty to its width (instantly only when Motion is Off; gentle motion grows it more slowly). */
 export function useGrown(): boolean {
-  const [grown, setGrown] = useState(() => prefersReducedMotion());
+  const [grown, setGrown] = useState(() => motionIsOff());
   useEffect(() => {
     if (grown) return;
     const raf = typeof requestAnimationFrame === 'function';

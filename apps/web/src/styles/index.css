@@ -7,6 +7,9 @@
 @import './forms.css';
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* Tailwind's `motion-reduce:` / `motion-safe:` follow the app's motion setting, not the phone's own answer (see the motion policy note below): `motion-reduce:` is OFF only. */
+@custom-variant motion-reduce (&:where(html[data-motion='off'] *));
+@custom-variant motion-safe (&:where(html:not([data-motion='off']) *));
 
 /*
   Design tokens — one neutral ramp (cool slate), one brand accent (brand cyan on brand navy),
@@ -290,33 +293,39 @@ body {
   background-size: 16px 16px;
   background-position: 0 0, 0 8px, 8px -8px, -8px 0;
 }
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 1ms !important;
-    transition-duration: 1ms !important;
-    scroll-behavior: auto !important;
-  }
+/*
+  ONE MOTION POLICY (features/motion/motion.ts writes the mode on <html data-motion="full|gentle|off">; nothing in the app reads the phone's own
+  "reduce motion" answer any more, that answer only picks the default of "Auto": gentle). Many phones switch "reduce motion" on by themselves (battery saver),
+  and the owner's visitors were then shown a page of still pictures twice. So:
+    full    everything moves as designed (this file's normal rules).
+    gentle  everything keeps MOVING, softer and about 1.6 times slower (`--mk`, see below), no big movement (see the "gentle" block at the end of this file).
+    off     only when the person chose Off in Settings, Motion: every animation and transition lasts 1 ms (never a flicker) and the "off" rules below show
+            the still version of each thing.
+*/
+html[data-motion='off'] *,
+html[data-motion='off'] *::before,
+html[data-motion='off'] *::after {
+  animation-duration: 1ms !important;
+  transition-duration: 1ms !important;
+  scroll-behavior: auto !important;
 }
 /*
-  "Move gently anyway": the ONE opt-in for a small attention cue that keeps moving, slowly and softly, for people whose phone says "less motion" (many phones switch
-  that on by themselves, e.g. in battery saver, so the owner's visitors would otherwise never see the cue at all). The rule above makes every animation last 1 ms
-  (so it can never flicker); an element that wears `cue-gentle` takes its own duration back, 1.6 times longer than the normal one, so it moves at a calmer pace.
-  How a cue uses it: its rules write their duration as `var(--cue-d)` (the normal duration, declared on the element that owns the animation, inherited by its
-  children and its ::before / ::after), and the element, or the element that owns the animated children, carries the class. The class sets only the duration
-  (an !important class rule beats the `*` rule above by specificity), so the cue itself must already be gentle in form: opacity, a thin stroke being drawn or a slow
-  ring (a rotation inside a clipped box). It is for tiny, non-essential cues the owner asked for, today exactly four: the shared page's "How it works" picture
-  and its golden ring, the sign-up button's glow (.cta-glow) and the soft glint behind the medal when a sharer medal is earned (.share-medal-glint). It is NOT for anything that moves layout, slides, zooms or shakes, nor for anything larger than
-  a button: those stay calm (still) under "less motion", like every other animation in the app.
+  `--mk` is how many times longer things last: 1, and 1.6 in gentle mode. Every keyframe animation below writes its duration as `calc(<normal> * var(--mk, 1))`;
+  Tailwind's own transitions are slowed in the "gentle" block at the end of this file.
+  `cue-gentle` marks the small attention cues whose duration is a variable (`--cue-d`, declared on the element that owns the animation): in gentle mode they run
+  at 1.6 times that duration. (They were the first things the owner asked to keep moving on "less motion" phones; now everything gentle does.)
 */
-@media (prefers-reduced-motion: reduce) {
-  .cue-gentle,
-  .cue-gentle *,
-  .cue-gentle::before,
-  .cue-gentle::after {
-    animation-duration: calc(var(--cue-d, 2.5s) * 1.6) !important;
-  }
+html {
+  --mk: 1;
+}
+html[data-motion='gentle'] {
+  --mk: 1.6;
+}
+html[data-motion='gentle'] .cue-gentle,
+html[data-motion='gentle'] .cue-gentle *,
+html[data-motion='gentle'] .cue-gentle::before,
+html[data-motion='gentle'] .cue-gentle::after {
+  animation-duration: calc(var(--cue-d, 2.5s) * 1.6) !important;
 }
 .safe-bottom {
   padding-bottom: env(safe-area-inset-bottom);
@@ -361,7 +370,7 @@ body {
   }
 }
 .typing-dot {
-  animation: typing-dot 1.1s ease-in-out infinite;
+  animation: typing-dot calc(1.1s * var(--mk, 1)) ease-in-out infinite;
 }
 .typing-dot:nth-child(2) {
   animation-delay: 0.15s;
@@ -380,13 +389,11 @@ body {
   }
 }
 .msg-in {
-  animation: msg-in 160ms var(--ease-out) both;
+  animation: msg-in calc(160ms * var(--mk, 1)) var(--ease-out) both;
 }
-@media (prefers-reduced-motion: reduce) {
-  .typing-dot {
-    animation: none !important;
-    opacity: 0.6;
-  }
+html[data-motion='off'] .typing-dot {
+  animation: none !important;
+  opacity: 0.6;
 }
 
 /*
@@ -407,7 +414,7 @@ body {
   pointer-events: none;
   box-shadow: 0 0 14px 1px var(--reward-glow);
   opacity: 0.7;
-  animation: invite-halo 2.4s ease-in-out 4;
+  animation: invite-halo calc(2.4s * var(--mk, 1)) ease-in-out 4;
 }
 .invite-chip:hover::before {
   opacity: 1;
@@ -434,7 +441,7 @@ body {
   width: 40%;
   background: linear-gradient(100deg, transparent 0%, var(--reward-shine) 50%, transparent 100%);
   transform: translateX(-120%) skewX(-20deg);
-  animation: invite-shine 1.1s ease-out 0.5s 1 both;
+  animation: invite-shine calc(1.1s * var(--mk, 1)) ease-out 0.5s 1 both;
 }
 @keyframes invite-halo {
   0%,
@@ -453,14 +460,12 @@ body {
     transform: translateX(320%) skewX(-20deg);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .invite-chip::before {
-    animation: none;
-    opacity: 0.7;
-  }
-  .invite-chip-shine {
-    display: none;
-  }
+html[data-motion='off'] .invite-chip::before {
+  animation: none;
+  opacity: 0.7;
+}
+html[data-motion='off'] .invite-chip-shine {
+  display: none;
 }
 
 /*
@@ -493,16 +498,14 @@ body {
   pointer-events: none;
   box-shadow: 0 0 14px 1px var(--reward-glow);
   opacity: 0.7;
-  animation: invite-halo 2.4s ease-in-out 4;
+  animation: invite-halo calc(2.4s * var(--mk, 1)) ease-in-out 4;
 }
 .recharge-glow:hover::before {
   opacity: 1;
 }
-@media (prefers-reduced-motion: reduce) {
-  .recharge-glow::before {
-    animation: none;
-    opacity: 0.7;
-  }
+html[data-motion='off'] .recharge-glow::before {
+  animation: none;
+  opacity: 0.7;
 }
 
 /*
@@ -518,7 +521,7 @@ body {
 }
 .hero-pulse {
   transform-origin: center;
-  animation: hero-pulse 700ms var(--ease-out) 1;
+  animation: hero-pulse calc(700ms * var(--mk, 1)) var(--ease-out) 1;
 }
 @keyframes hero-pulse {
   0% {
@@ -571,7 +574,7 @@ body {
   width: 45%;
   background: linear-gradient(100deg, transparent 0%, rgb(255 255 255 / 0.55) 50%, transparent 100%);
   transform: translateX(-130%) skewX(-20deg);
-  animation: invite-shine 1.2s ease-out 0.8s 1 both;
+  animation: invite-shine calc(1.2s * var(--mk, 1)) ease-out 0.8s 1 both;
   pointer-events: none;
 }
 .hero-glow {
@@ -588,7 +591,7 @@ body {
   pointer-events: none;
   box-shadow: 0 0 14px 2px var(--reward-glow);
   opacity: 0.7;
-  animation: invite-halo 2.4s ease-in-out 4;
+  animation: invite-halo calc(2.4s * var(--mk, 1)) ease-in-out 4;
 }
 .hero-glow-shine {
   position: absolute;
@@ -606,10 +609,10 @@ body {
   width: 35%;
   background: linear-gradient(100deg, transparent 0%, var(--reward-shine) 50%, transparent 100%);
   transform: translateX(-130%) skewX(-20deg);
-  animation: invite-shine 1.3s ease-out 0.4s 1 both;
+  animation: invite-shine calc(1.3s * var(--mk, 1)) ease-out 0.4s 1 both;
 }
 .hero-spark {
-  animation: hero-spark 1.4s ease-in-out 3;
+  animation: hero-spark calc(1.4s * var(--mk, 1)) ease-in-out 3;
 }
 @keyframes hero-spark {
   0%,
@@ -634,7 +637,7 @@ body {
   box-shadow: 0 0 6px 1px var(--reward-glow);
 }
 .gold-fill-breathe {
-  animation: gold-breathe 2.4s ease-in-out 4;
+  animation: gold-breathe calc(2.4s * var(--mk, 1)) ease-in-out 4;
 }
 .gold-tip {
   position: absolute;
@@ -663,7 +666,7 @@ body {
   width: 45%;
   background: linear-gradient(100deg, transparent 0%, var(--reward-shine) 50%, transparent 100%);
   transform: translateX(-130%) skewX(-20deg);
-  animation: gold-sweep 0.9s ease-out 0.55s 1 both;
+  animation: gold-sweep calc(0.9s * var(--mk, 1)) ease-out 0.55s 1 both;
 }
 [dir='rtl'] .gold-sweep::after {
   transform: translateX(130%) skewX(20deg);
@@ -673,17 +676,17 @@ body {
   filter: drop-shadow(0 0 3px var(--reward-glow));
 }
 .gold-ring-breathe {
-  animation: gold-ring-breathe 2.4s ease-in-out 4;
+  animation: gold-ring-breathe calc(2.4s * var(--mk, 1)) ease-in-out 4;
 }
 .gold-ring-tip {
   fill: var(--reward-tip);
   filter: drop-shadow(0 0 3px var(--reward-glow));
-  transition: transform 600ms var(--ease-out);
+  transition: transform calc(600ms * var(--mk, 1)) var(--ease-out);
 }
 .gold-ring-sweep {
   stroke: var(--reward-shine);
   opacity: 0;
-  animation: gold-ring-sweep 0.9s ease-out 0.55s 1 both;
+  animation: gold-ring-sweep calc(0.9s * var(--mk, 1)) ease-out 0.55s 1 both;
 }
 @keyframes gold-sweep {
   from {
@@ -734,35 +737,31 @@ body {
     opacity: 0;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .gold-fill-breathe,
-  .gold-ring-breathe {
-    animation: none;
-  }
-  .gold-sweep,
-  .gold-ring-sweep {
-    display: none;
-  }
-  .gold-ring-tip {
-    transition: none;
-  }
+html[data-motion='off'] .gold-fill-breathe,
+html[data-motion='off'] .gold-ring-breathe {
+  animation: none;
 }
-@media (prefers-reduced-motion: reduce) {
-  .hero-glow::before {
-    animation: none;
-  }
-  .hero-glow-shine {
-    display: none;
-  }
-  .hero-spark {
-    animation: none;
-  }
-  .hero-pulse {
-    animation: none;
-  }
-  .hero-medal-new::after {
-    display: none;
-  }
+html[data-motion='off'] .gold-sweep,
+html[data-motion='off'] .gold-ring-sweep {
+  display: none;
+}
+html[data-motion='off'] .gold-ring-tip {
+  transition: none;
+}
+html[data-motion='off'] .hero-glow::before {
+  animation: none;
+}
+html[data-motion='off'] .hero-glow-shine {
+  display: none;
+}
+html[data-motion='off'] .hero-spark {
+  animation: none;
+}
+html[data-motion='off'] .hero-pulse {
+  animation: none;
+}
+html[data-motion='off'] .hero-medal-new::after {
+  display: none;
 }
 
 /* "Bringing your cases": a bar without a known length. A short segment slides across the track (transform only); it follows the reading direction. */
@@ -783,18 +782,16 @@ body {
   }
 }
 .bar-indeterminate {
-  animation: bar-indeterminate 1.4s var(--ease-out) infinite;
+  animation: bar-indeterminate calc(1.4s * var(--mk, 1)) var(--ease-out) infinite;
 }
 [dir='rtl'] .bar-indeterminate {
   animation-name: bar-indeterminate-rtl;
 }
-@media (prefers-reduced-motion: reduce) {
-  /* Standing still: the whole track is lightly filled instead of a moving segment. */
-  .bar-indeterminate {
-    animation: none;
-    width: 100%;
-    opacity: 0.45;
-  }
+/* Standing still: the whole track is lightly filled instead of a moving segment. */
+html[data-motion='off'] .bar-indeterminate {
+  animation: none;
+  width: 100%;
+  opacity: 0.45;
 }
 
 /* A real screen capture is taken while the support panel and bubble are hidden (set by features/support/screenshot.ts). */
@@ -852,7 +849,7 @@ html[data-capturing] [data-support-bubble] {
   }
 }
 .home-rise {
-  animation: home-rise 240ms var(--ease-out) both;
+  animation: home-rise calc(240ms * var(--mk, 1)) var(--ease-out) both;
 }
 
 /* The home page film: the caption of each beat slides in a few pixels and fades (opacity + transform only). */
@@ -867,7 +864,7 @@ html[data-capturing] [data-support-bubble] {
   }
 }
 .film-caption-in {
-  animation: film-caption-in 320ms var(--ease-out) both;
+  animation: film-caption-in calc(320ms * var(--mk, 1)) var(--ease-out) both;
 }
 
 /* The home page cards that rise as they scroll into view (see features/home/Reveal.tsx): calm, once, transform + opacity only. */
@@ -875,17 +872,15 @@ html[data-capturing] [data-support-bubble] {
   opacity: 0;
   transform: translateY(14px);
   transition:
-    opacity 480ms var(--ease-out),
-    transform 480ms var(--ease-out);
+    opacity calc(480ms * var(--mk, 1)) var(--ease-out),
+    transform calc(480ms * var(--mk, 1)) var(--ease-out);
 }
 .reveal.reveal-in {
   opacity: 1;
   transform: none;
 }
-@media (prefers-reduced-motion: reduce) {
-  .reveal {
-    transform: none;
-  }
+html[data-motion='off'] .reveal {
+  transform: none;
 }
 
 /*
@@ -1040,12 +1035,10 @@ html[data-capturing] [data-support-bubble] {
   }
 }
 .share-nudge {
-  animation: share-nudge-in 220ms var(--ease-out) both;
+  animation: share-nudge-in calc(220ms * var(--mk, 1)) var(--ease-out) both;
 }
-@media (prefers-reduced-motion: reduce) {
-  .share-nudge {
-    animation: none;
-  }
+html[data-motion='off'] .share-nudge {
+  animation: none;
 }
 /* The "Guide" button's first-visit ring: a soft halo in the accent colour that breathes out and fades, three times, then rests. Only the shadow changes, outside
    the button's box (nothing around it moves); for anyone who asked for less motion there is no ring at all (the accent tint stays). */
@@ -1054,31 +1047,63 @@ html[data-capturing] [data-support-bubble] {
   70% { box-shadow: 0 0 0 9px color-mix(in srgb, var(--accent) 0%, transparent); }
   100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent); }
 }
-.guide-ring { animation: guide-ring 1.5s ease-out 3; }
-@media (prefers-reduced-motion: reduce) { .guide-ring { animation: none; } }
+.guide-ring { animation: guide-ring calc(1.5s * var(--mk, 1)) ease-out 3; }
+html[data-motion='off'] .guide-ring { animation: none; }
 
 /* ---- the rail of numbered steps (ui/fold.tsx): a step turns finished ---- */
 /* The green fill of a rail line is a layer of its own: on when the segment is green, off (scaled to nothing) when not. It only animates after the list has been on the screen
    (`.fold-fill` is added then), so opening a case never plays it. */
 [data-fold-fill][data-on='false'] { transform: scaleY(0); }
 [data-fold-fill][data-on='true'] { transform: scaleY(1); }
-.fold-fill { transition: transform 300ms ease-out; }
+.fold-fill { transition: transform calc(300ms * var(--mk, 1)) ease-out; }
 /* the tick pops in: 180 ms, a small overshoot */
 @keyframes fold-pop {
   0% { transform: scale(0.8); }
   60% { transform: scale(1.12); }
   100% { transform: scale(1); }
 }
-.fold-pop { animation: fold-pop 180ms ease-out; }
+.fold-pop { animation: fold-pop calc(180ms * var(--mk, 1)) ease-out; }
 /* Less motion: no scale and no growing line, only a slow, soft change of the colour (never a jump cut). The global rule above makes every duration 1 ms; these say otherwise on purpose. */
 @keyframes fold-soft {
   from { opacity: 0.35; }
   to { opacity: 1; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .fold-pop { animation: fold-soft 700ms ease-out !important; animation-duration: 700ms !important; }
-  [data-fold-fill] { transform: none !important; }
-  [data-fold-fill][data-on='false'] { opacity: 0; }
-  [data-fold-fill][data-on='true'] { opacity: 1; }
-  .fold-fill { transition: opacity 700ms ease-out !important; transition-duration: 700ms !important; }
+html[data-motion='off'] .fold-pop { animation: fold-soft 700ms ease-out !important; animation-duration: 700ms !important; }
+html[data-motion='off'] [data-fold-fill] { transform: none !important; }
+html[data-motion='off'] [data-fold-fill][data-on='false'] { opacity: 0; }
+html[data-motion='off'] [data-fold-fill][data-on='true'] { opacity: 1; }
+html[data-motion='off'] .fold-fill { transition: opacity 700ms ease-out !important; transition-duration: 700ms !important; }
+
+/* ------------------------------------------------------------------ GENTLE MOTION (html[data-motion='gentle']): everything keeps moving, softer
+   Durations are already 1.6 times longer wherever a rule above writes `* var(--mk, 1)`; Tailwind's transitions are slowed here. No big movement: nothing slides
+   further than 12 px, nothing zooms by more than 4 %, nothing is parallax (the keyframes below replace the bigger ones). Fades and small rises stay. */
+html[data-motion='gentle'] {
+  --default-transition-duration: 240ms;
 }
+html[data-motion='gentle'] .duration-150 { transition-duration: 240ms; }
+html[data-motion='gentle'] .duration-200 { transition-duration: 320ms; }
+html[data-motion='gentle'] .duration-300 { transition-duration: 480ms; }
+html[data-motion='gentle'] .duration-500 { transition-duration: 800ms; }
+html[data-motion='gentle'] .reveal { transform: translateY(8px); }
+html[data-motion='gentle'] .reveal.reveal-in { transform: none; }
+@keyframes share-nudge-in-gentle {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+html[data-motion='gentle'] .share-nudge { animation-name: share-nudge-in-gentle; }
+@keyframes hero-spark-gentle {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.04); opacity: 0.8; }
+}
+html[data-motion='gentle'] .hero-spark { animation-name: hero-spark-gentle; }
+@keyframes hero-pulse-gentle {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  35% { transform: scale(1.03); opacity: 0.92; }
+}
+html[data-motion='gentle'] .hero-pulse { animation-name: hero-pulse-gentle; }
+@keyframes fold-pop-gentle {
+  0% { transform: scale(0.96); opacity: 0.6; }
+  60% { transform: scale(1.04); opacity: 1; }
+  100% { transform: scale(1); }
+}
+html[data-motion='gentle'] .fold-pop { animation-name: fold-pop-gentle; }

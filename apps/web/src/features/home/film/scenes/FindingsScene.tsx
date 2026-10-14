@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Flag, ScanSearch } from 'lucide-react';
 import { cx } from '@/ui/primitives';
 import { MouthChart } from '@/features/specialties/widgets/teeth/MouthChart';
-import { mv, PANEL, type SceneProps } from './common';
+import { mv, PANEL, popFrom, rise, type SceneProps } from './common';
 
 const FIRST_AT = 0;
 const SPREAD = 1700;
@@ -20,7 +20,7 @@ const Chart = memo(MouthChart);
  * "The tooth chart fills and the key findings appear": the sample case's own findings are put on its teeth one after another (the app's real read-only chart),
  * then its key findings drop in as chips beside it. A specialty with no tooth chart shows its problem list filling instead.
  */
-export function FindingsScene({ set, t, still, rtl }: SceneProps) {
+export function FindingsScene({ set, t, still, gentle, rtl }: SceneProps) {
   const { t: tr } = useTranslation();
   const { findings, keyFindings, problem, dentition } = set.data;
   const teeth = useMemo(() => Object.keys(findings), [findings]);
@@ -48,7 +48,7 @@ export function FindingsScene({ set, t, still, rtl }: SceneProps) {
           <span
             key={k.text}
             className={cx('inline-flex max-w-full items-center gap-1 rounded-xl px-2.5 py-1.5 text-[12.5px] font-bold leading-tight', k.flag ? 'bg-danger-soft text-danger' : 'bg-accent-soft text-accent-text')}
-            style={{ ...mv(still, 400), opacity: on ? 1 : 0, transform: on ? 'scale(1)' : 'scale(0.6)' }}
+            style={{ ...mv(still, 400, gentle), opacity: on ? 1 : 0, transform: on ? 'scale(1)' : `scale(${popFrom(gentle, 0.6)})` }}
           >
             {k.flag && <Flag className="size-3 shrink-0" aria-hidden />}
             <span className="min-w-0">{k.text}</span>
@@ -78,7 +78,7 @@ export function FindingsScene({ set, t, still, rtl }: SceneProps) {
               {rows.slice(0, 2).map((r, i) => {
                 const on = t >= PROBLEMS_AT + i * 350;
                 return (
-                  <p key={r.label} className="line-clamp-2 text-[11.5px] font-semibold leading-snug text-ink-2" style={{ ...mv(still, 400), opacity: on ? 1 : 0, transform: on ? 'none' : 'translateY(8px)' }}>
+                  <p key={r.label} className="line-clamp-2 text-[11.5px] font-semibold leading-snug text-ink-2" style={{ ...mv(still, 400, gentle), opacity: on ? 1 : 0, transform: on ? 'none' : `translateY(${rise(gentle, 8)}px)` }}>
                     <span className="text-ink-3">{r.label}: </span>
                     {r.chips[0]}
                   </p>
@@ -91,7 +91,7 @@ export function FindingsScene({ set, t, still, rtl }: SceneProps) {
         <>
           <div className="flex flex-col gap-2">
             {rows.map((r, i) => (
-              <div key={r.label} className="rounded-xl bg-surface-2 p-2" style={{ ...mv(still, 450), opacity: t >= FIRST_AT + i * 600 ? 1 : 0, transform: t >= FIRST_AT + i * 600 ? 'none' : 'translateY(10px)' }}>
+              <div key={r.label} className="rounded-xl bg-surface-2 p-2" style={{ ...mv(still, 450, gentle), opacity: t >= FIRST_AT + i * 600 ? 1 : 0, transform: t >= FIRST_AT + i * 600 ? 'none' : `translateY(${rise(gentle, 10)}px)` }}>
                 <p className="text-[11px] font-bold text-ink-3">{r.label}</p>
                 <p className="mt-0.5 line-clamp-2 text-[12.5px] font-semibold text-ink">{r.chips.join(' · ')}</p>
               </div>

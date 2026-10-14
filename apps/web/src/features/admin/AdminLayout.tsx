@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import * as RDialog from '@radix-ui/react-dialog';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
+import { useMotionMode } from '@/features/motion/motion';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, ChevronRight, Languages, LogOut, Menu as MenuIcon, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun, SunMoon, X } from 'lucide-react';
 import { BrandLogo } from '@/ui/BrandLogo';
@@ -131,9 +132,10 @@ function Breadcrumb() {
 
 export function AdminLayout() {
   const { t, i18n } = useTranslation();
-  const calm = useReducedMotion();
-  // The drawer opens from the start side: the left in English, the right in Arabic.
-  const drawerFrom = i18n.dir() === 'rtl' ? '100%' : '-100%';
+  const m = useMotionMode();
+  // The drawer opens from the start side: the left in English, the right in Arabic. Gentle motion: it fades in from 12 px away instead of travelling its width.
+  const rtlDir = i18n.dir() === 'rtl';
+  const drawerFrom = m.gentle ? (rtlDir ? '12px' : '-12px') : rtlDir ? '100%' : '-100%';
   const me = useAdmin((s) => s.me);
   const { mode, setMode } = useTheme();
   const user = useSession((s) => s.user);
@@ -228,16 +230,16 @@ export function AdminLayout() {
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
-                  transition={{ duration: calm ? 0 : 0.16 }}
+                  transition={{ duration: m.d(0.16) }}
                 />
               </RDialog.Overlay>
               <RDialog.Content asChild forceMount aria-label={t('console.nav.label')}>
                 <motion.div
                   className="fixed inset-y-0 start-0 z-[var(--z-modal)] flex w-[288px] max-w-[86vw] flex-col bg-rail px-3 py-4 shadow-lg outline-none md:hidden"
-                  initial={{ x: drawerFrom }}
-                  animate={{ x: 0 }}
-                  exit={{ x: drawerFrom, transition: { duration: calm ? 0 : 0.14, ease: 'easeIn' } }}
-                  transition={{ duration: calm ? 0 : 0.22, ease: [0.2, 0.8, 0.2, 1] }}
+                  initial={{ x: drawerFrom, opacity: m.gentle ? 0 : 1 }}
+                  animate={{ x: 0, opacity: 1 }}
+                  exit={{ x: drawerFrom, opacity: m.gentle ? 0 : 1, transition: { duration: m.d(0.14), ease: 'easeIn' } }}
+                  transition={{ duration: m.d(0.22), ease: [0.2, 0.8, 0.2, 1] }}
                 >
                   <RDialog.Title className="sr-only">{t('console.nav.label')}</RDialog.Title>
                   <RDialog.Description className="sr-only">{t('console.title')}</RDialog.Description>

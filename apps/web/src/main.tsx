@@ -7,6 +7,7 @@ import './styles/index.css';
 import './i18n';
 import { Loading } from './ui/Loading';
 import { startKeyboardSafe } from './app/keyboardSafe';
+import { initMotion } from './features/motion/motion';
 import { RadixDirection } from './app/RadixDirection';
 import { startAppUpdate } from './app/appUpdate';
 import { startDiagnostics } from './features/drive/diag/start';
@@ -277,6 +278,8 @@ startDiagnostics();
 // (never reloads by itself). Checked on start, when the app comes back to the front, and every 30 minutes.
 startAppUpdate();
 
+// The ONE motion policy: writes <html data-motion> before the first screen is drawn (see features/motion).
+initMotion();
 // Read the saved sign-in (offline-safe), then keep it fresh in the background.
 startKeyboardSafe();
 startGlobalErrors();

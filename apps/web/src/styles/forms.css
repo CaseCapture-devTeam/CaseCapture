@@ -217,10 +217,8 @@
   opacity: 1;
   pointer-events: auto;
 }
-@media (prefers-reduced-motion: reduce) {
-  .cc-sign {
-    transition: none;
-  }
+html[data-motion='off'] .cc-sign {
+  transition: none;
 }
 
 /* ------------------------------------------------------------------ a value that fills itself in: two quiet lines, ONE line from 560 px */
