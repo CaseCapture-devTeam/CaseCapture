@@ -1634,3 +1634,118 @@ export const financeRates = sqliteTable(
   },
   (table) => [check('finance_rates_rate_check', sql`${table.egpPerUsd} > 0`)],
 );
+
+/**
+ * PUBLIC PORTFOLIO (migration 0040): the one place where case highlights are kept READABLE on our server, because the dentist chose them and ticked the
+ * patient's consent for each. A dentist has ONE page (`user_id` is the key); its address (`handle`) is unique; `whatsapp` is the clinic number and is kept only while the
+ * WhatsApp button is on. Nothing here comes from the patient: the device builds every field from an allow-list. Deleting the dentist deletes the page, its cases and
+ * (through `team_trash`, the file clean-up queue) its pictures.
+ */
+export const portfolioPages = sqliteTable(
+  'portfolio_pages',
+  {
+    userId: text('user_id')
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    handle: text('handle').notNull(),
+    name: text('name').notNull(),
+    clinic: text('clinic').notNull().default(''),
+    city: text('city').notNull().default(''),
+    specialty: text('specialty'),
+    whatsappOn: integer('whatsapp_on').notNull().default(0),
+    whatsapp: text('whatsapp'),
+    published: integer('published').notNull().default(1),
+    openCount: integer('open_count').notNull().default(0),
+    lastOpenedAt: tsOptional('last_opened_at'),
+    /** Set when the owner took the page down (Console): the dentist cannot publish it again until staff allow it (they re-publish after the notice). */
+    takenDownAt: tsOptional('taken_down_at'),
+    handleChangedAt: tsOptional('handle_changed_at'),
+    createdAt: tsRequired('created_at'),
+    updatedAt: tsRequired('updated_at'),
+  },
+  (table) => [
+    uniqueIndex('portfolio_pages_handle_unique').on(table.handle),
+    check('portfolio_pages_flags_check', sql`${table.whatsappOn} IN (0, 1) AND ${table.published} IN (0, 1)`),
+    check('portfolio_pages_whatsapp_check', sql`${table.whatsappOn} = 0 OR ${table.whatsapp} IS NOT NULL`),
+  ],
+);
+
+/** An address that was left (changed away from): nobody else may take it until `until`; its old owner may take it back. */
+export const portfolioHandleHolds = sqliteTable(
+  'portfolio_handle_holds',
+  {
+    handle: text('handle').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    until: tsRequired('until'),
+  },
+  (table) => [index('portfolio_handle_holds_user_idx').on(table.userId)],
+);
+
+/** One case on a page. `case_ref` is the case's anonymous sync id (a random UUID that says nothing about the patient): it stops the same case being added twice. */
+export const portfolioCases = sqliteTable(
+  'portfolio_cases',
+  {
+    id: idColumn(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => portfolioPages.userId, { onDelete: 'cascade' }),
+    caseRef: text('case_ref').notNull(),
+    position: integer('position').notNull(),
+    title: text('title').notNull(),
+    specialty: text('specialty').notNull(),
+    /** `YYYY-MM`. */
+    month: text('month').notNull(),
+    /** The validated highlights JSON: `{ plan: [{en?, ar?}], done: [{en?, ar?}] }`. */
+    highlights: text('highlights').notNull(),
+    /** When the dentist ticked "The patient agreed to show this case in public" (our clock, at the moment the case was added). */
+    consentAt: tsRequired('consent_at'),
+    createdAt: tsRequired('created_at'),
+  },
+  (table) => [
+    uniqueIndex('portfolio_cases_user_ref_unique').on(table.userId, table.caseRef),
+    index('portfolio_cases_user_position_idx').on(table.userId, table.position),
+    check('portfolio_cases_text_check', sql`length(${table.title}) + length(${table.highlights}) <= 4600`),
+  ],
+);
+
+/** A picture of a case (at most 4 per case, one before and one after): the bytes are in the file store under `storage_key`, readable, no expiry. */
+export const portfolioPictures = sqliteTable(
+  'portfolio_pictures',
+  {
+    storageKey: text('storage_key').primaryKey(),
+    caseId: text('case_id')
+      .notNull()
+      .references(() => portfolioCases.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    role: text('role').notNull(),
+    mime: text('mime').notNull(),
+    size: integer('size').notNull(),
+  },
+  (table) => [
+    uniqueIndex('portfolio_pictures_case_position_unique').on(table.caseId, table.position),
+    uniqueIndex('portfolio_pictures_case_role_unique').on(table.caseId, table.role).where(sql`${table.role} <> 'other'`),
+    index('portfolio_pictures_user_idx').on(table.userId),
+    check('portfolio_pictures_check', sql`${table.position} BETWEEN 0 AND 3 AND ${table.role} IN ('before', 'after', 'other') AND ${table.size} BETWEEN 1 AND 358400`),
+  ],
+);
+
+/** "Report this page": a visitor's tap. No name, no free text; staff read them in the Console and dismiss them. */
+export const portfolioReports = sqliteTable(
+  'portfolio_reports',
+  {
+    id: idColumn(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    caseId: text('case_id'),
+    reason: text('reason').notNull(),
+    createdAt: tsRequired('created_at'),
+    dismissedAt: tsOptional('dismissed_at'),
+  },
+  (table) => [index('portfolio_reports_user_idx').on(table.userId, table.createdAt), check('portfolio_reports_reason_check', sql`${table.reason} IN ('not_real', 'shows_a_person', 'misleading', 'other')`)],
+);

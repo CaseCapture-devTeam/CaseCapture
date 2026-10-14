@@ -123,12 +123,12 @@ describe('GET /v1/admin/insights', () => {
     });
 
     it('range 90 looks back at the 14 who registered before: F share, G file, G2 and H invited, the other ten direct', async () => {
-      expect((await fresh(90)).signupSources.prev).toEqual({ share: 1, file: 1, invite: 2, direct: 10 });
+      expect((await fresh(90)).signupSources.prev).toEqual({ share: 1, file: 1, invite: 2, portfolio: 0, direct: 10 });
     });
 
     it('range 30 and 365 have nobody in the previous period', async () => {
-      expect((await fresh(30)).signupSources.prev).toEqual({ share: 0, file: 0, invite: 0, direct: 0 });
-      expect((await fresh(365)).signupSources.prev).toEqual({ share: 0, file: 0, invite: 0, direct: 0 });
+      expect((await fresh(30)).signupSources.prev).toEqual({ share: 0, file: 0, invite: 0, portfolio: 0, direct: 0 });
+      expect((await fresh(365)).signupSources.prev).toEqual({ share: 0, file: 0, invite: 0, portfolio: 0, direct: 0 });
     });
 
     it('range 365: all 20 dentists - share A C F, file B G, invite D G2 H, the other twelve direct (staff S is not counted)', async () => {

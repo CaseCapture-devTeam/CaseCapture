@@ -190,7 +190,7 @@ export async function getInsights(db: Db, now: number, range: InsightRange): Pro
     )}
         from (
           select case when u.created_at >= ${since} then 'cur' else 'prev' end as period,
-            case when u.signup_source = 'share' then 'share' when u.signup_source = 'file' then 'file' when u.signup_source in ('invite_step', 'team') or u.referred_by is not null then 'invite' else 'direct' end as src
+            case when u.signup_source = 'share' then 'share' when u.signup_source = 'file' then 'file' when u.signup_source = 'portfolio' then 'portfolio' when u.signup_source in ('invite_step', 'team') or u.referred_by is not null then 'invite' else 'direct' end as src
           from users u where ${dentist} and u.created_at >= ${prevSince} and u.created_at <= ${now}
         ) t`,
   ], [

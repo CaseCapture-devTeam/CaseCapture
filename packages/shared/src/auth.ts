@@ -39,8 +39,8 @@ export const registerSchema = z.object({
   password: passwordSchema,
   /** Invite code of a colleague (from a shared link). Optional; an unknown code is ignored, never an error. */
   ref: z.string().trim().max(32).optional(),
-  /** Where the dentist first met us: 'share' = opened a shared case link, 'file' = received an exported file, 'invite_step' = a colleague named them specialist for a treatment stage and sent the WhatsApp invite, 'team' = a colleague invited them to a shared team case. Anything else is refused. */
-  src: z.enum(['share', 'file', 'invite_step', 'team']).optional(),
+  /** Where the dentist first met us: 'share' = opened a shared case link, 'file' = received an exported file, 'invite_step' = a colleague named them specialist for a treatment stage and sent the WhatsApp invite, 'team' = a colleague invited them to a shared team case, 'portfolio' = they came from a dentist's public portfolio page. Anything else is refused. */
+  src: z.enum(['share', 'file', 'invite_step', 'team', 'portfolio']).optional(),
   /** The anonymous visit id the browser carried from a shared-case page (see SHARE_VISITOR_RE). Lets the owner see how many visitors became sign-ups; it names nobody. */
   visitor: z.string().regex(SHARE_VISITOR_RE).optional(),
 });

@@ -4,11 +4,11 @@
  * pages in the same tab, and is forgotten after the account is created. (or `src=invite_step`, the WhatsApp line a dentist sends to a colleague named as a stage specialist, or `src=team`, a colleague invited to a shared team case). Anything other than these words is ignored.
  */
 
-export type SignupSource = 'share' | 'file' | 'invite_step' | 'team';
+export type SignupSource = 'share' | 'file' | 'invite_step' | 'team' | 'portfolio';
 
 const KEY = 'cc.src';
 
-const asSource = (v: string | null | undefined): SignupSource | null => (v === 'share' || v === 'file' || v === 'invite_step' || v === 'team' ? v : null);
+const asSource = (v: string | null | undefined): SignupSource | null => (v === 'share' || v === 'file' || v === 'invite_step' || v === 'team' || v === 'portfolio' ? v : null);
 
 export function readStoredSignupSource(): SignupSource | null {
   try {

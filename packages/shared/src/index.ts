@@ -42,3 +42,4 @@ export * from './finance.js';
 export * from './recharge.js';
 export * from './receiptText.js';
 export * from './auditActions.js';
+export * from './portfolio.js';

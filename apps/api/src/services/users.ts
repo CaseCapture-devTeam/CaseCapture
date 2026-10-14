@@ -71,7 +71,7 @@ export interface CreateUserInput {
   /** The dentist who invited this one (already checked by the caller); null when nobody did. */
   referredBy?: string | null;
   /** Where the dentist first met us ('share' = a shared case link, 'file' = an exported file); null when unknown. */
-  signupSource?: 'share' | 'file' | 'invite_step' | 'team' | null;
+  signupSource?: 'share' | 'file' | 'invite_step' | 'team' | 'portfolio' | null;
   /** The anonymous visit id the browser carried from a shared-case page (already checked against SHARE_VISITOR_RE); null when none. */
   visitor?: string | null;
 }

@@ -145,7 +145,7 @@ export const plansShare = (totals: { plan: number; topup: number; pack: number }
 
 /** The four sign-up sources in the page's order, each with its count and its share 0..1 of the dentists who registered (null share when nobody did). */
 export function signupSourceItems(sources: AdminInsightsResponse['signupSources'], registered: number): Array<{ id: SignupSourceId; count: number; share: number | null }> {
-  return SIGNUP_SOURCE_IDS.map((id) => ({ id, count: sources[id], share: ratio(sources[id], registered) }));
+  return SIGNUP_SOURCE_IDS.map((id) => ({ id, count: sources[id] ?? 0, share: ratio(sources[id] ?? 0, registered) }));
 }
 
 /* ------------------------------ the shared-link lane ------------------------------ */

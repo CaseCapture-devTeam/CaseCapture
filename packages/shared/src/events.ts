@@ -69,6 +69,8 @@ export const FEATURES = ['ocr', 'html_export', 'template', 'duplicate', 'backup'
   'photos_stuck', 'photos_healed',
   // Added with photos on diagnosis points (a photo taken for a finding, one picked from the case, and the album's "By case story" view; each once per case)
   'point_photo_add', 'point_photo_pick', 'album_story_view',
+  // Added with the public portfolio (the day it opens, a case added or taken off, the page published, the link copied)
+  'portfolio_open_moment', 'portfolio_case_add', 'portfolio_case_remove', 'portfolio_publish', 'portfolio_link_copy',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 
