@@ -155,3 +155,8 @@ export function forgetTakenInviteKey(): void {
   forgetTabKey();
 }
 
+
+/** Tests only: what a reload does (memory is gone, the tab's session storage stays). */
+export function forgetTakenInviteKeyInMemory(): void {
+  taken = null;
+}

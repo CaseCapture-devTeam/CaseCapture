@@ -12,7 +12,7 @@ import { flush, harness, setLanguage, wrapStore } from './testKit';
 import { sharedWorld } from './uiWorld';
 import { setTeamStore } from './useTeam';
 import { TeamInviteError, type TeamStore } from './store';
-import type { World } from './teamHarness';
+import { carriedAnywhere, keySpellings, type World } from './teamHarness';
 
 const h = harness();
 let w: World | null = null;
@@ -168,5 +168,72 @@ describe('invite by e-mail (the third way)', () => {
     await h.click(sendBtn());
     await flush(300);
     expect(h.q('[data-testid="team-email-sent"]')!.textContent).toBe('أُرسلت الدعوة إلى dr@example.com. سيصله بريد إلكتروني يحمل اسمك.');
+  });
+});
+
+describe('invite by e-mail: "Also send the link on WhatsApp"', () => {
+  it('appears only after an invitation went; one tap makes a one-use link ON THIS DEVICE with the same terms, WhatsApp text ready', async () => {
+    const x = await sharedWorld();
+    w = x.w;
+    await open(x.c);
+    await openWay();
+    expect(h.q('[data-testid="team-email-also"]')).toBeNull();
+    await h.type(input(), 'new.dentist@example.com');
+    await h.click(wayEl().querySelector('fieldset input[type="checkbox"]'));
+    await h.click(sendBtn());
+    await flush(300);
+    expect(h.q('[data-testid="team-email-sent"]')).not.toBeNull();
+    const also = h.q('[data-testid="team-email-also-whatsapp"]') as HTMLButtonElement;
+    expect(also.textContent).toBe('Also send the link on WhatsApp');
+    expect(h.q('[data-testid="team-email-also"]')!.textContent).toContain('The e-mail itself never has the link to the case.');
+    const made = vi.spyOn(x.lead.store, 'invite');
+    await h.click(also);
+    await flush(300);
+    expect(made).toHaveBeenCalledWith(x.c.id, { role: 'contributor', stageIds: [expect.stringMatching(/^p:/)], charts: true });
+    const url = (wayEl().querySelector('[data-testid="team-invite-url"]') as HTMLInputElement).value;
+    expect(url).toMatch(/^https:\/\/app\.example\/j\/[A-Za-z0-9_-]{16}#k=[A-Za-z0-9_-]+$/);
+    const wa = wayEl().querySelector('[data-testid="team-whatsapp"]') as HTMLAnchorElement;
+    expect(wa.href.startsWith('https://wa.me/')).toBe(true);
+    expect(decodeURIComponent(wa.href)).toContain(url);
+    expect(wayEl().textContent).toContain('Link for new.dentist@example.com');
+  });
+
+  it('the key stays on the device: neither the e-mail request nor the link request carries it, and the e-mail address never goes in the link request', async () => {
+    const x = await sharedWorld();
+    w = x.w;
+    await open(x.c);
+    await openWay();
+    await h.type(input(), 'new.dentist@example.com');
+    await h.click(sendBtn());
+    await flush(300);
+    await h.click(h.q('[data-testid="team-email-also-whatsapp"]'));
+    await flush(300);
+    const url = (wayEl().querySelector('[data-testid="team-invite-url"]') as HTMLInputElement).value;
+    const key = url.split('#k=')[1]!;
+    expect(key.length).toBeGreaterThan(20);
+    for (const spelling of keySpellings(key)) expect(carriedAnywhere(x.lead.calls, spelling), spelling.slice(0, 8)).toBe(false);
+    const linkCall = x.lead.calls.filter((c) => c.method === 'createInvite').at(-1)!;
+    expect(linkCall.text).not.toContain('new.dentist@example.com');
+    const mailCall = x.lead.calls.find((c) => c.method === 'inviteByEmail')!;
+    expect(mailCall.text).not.toContain('#k=');
+    expect(mailCall.text).not.toContain('/j/');
+  });
+
+  it('says so when the link could not be made, and reads in Arabic', async () => {
+    const x = await sharedWorld();
+    w = x.w;
+    const fail = vi.fn<TeamStore['invite']>().mockRejectedValue(new Error('boom'));
+    setTeamStore(wrapStore(x.lead.store, { invite: fail }));
+    await setLanguage('ar');
+    await open(x.c);
+    await openWay();
+    await h.type(input(), 'dr@example.com');
+    await h.click(sendBtn());
+    await flush(300);
+    const also = h.q('[data-testid="team-email-also-whatsapp"]') as HTMLButtonElement;
+    expect(also.textContent).toBe('أرسل الرابط أيضًا عبر واتساب');
+    await h.click(also);
+    await flush(200);
+    expect(h.q('[data-testid="team-email-also-problem"]')!.textContent).toContain('تعذّر');
   });
 });

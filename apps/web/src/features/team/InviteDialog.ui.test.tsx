@@ -334,7 +334,10 @@ describe('a shared case: the hub', () => {
     expect(pending.textContent).toMatch(/Expires /);
     await h.click(h.btn('Revoke the Can only view link'));
     await settle(100);
-    expect(h.q('[data-testid="team-pending"]')!.textContent).toContain('No link is waiting.');
+    // the link the sharedWorld colleague used stays, saying who used it; the revoked one is gone
+    const after = h.q('[data-testid="team-pending"]')!.textContent ?? '';
+    expect(after).not.toContain('Revoke');
+    expect(after).toContain('Used by Dr. Colleague');
   });
 
   it('lists the colleagues with their role and stages, changes a role, and Remove tells the truth first', async () => {
