@@ -31,7 +31,7 @@ export type EditorStepId = (typeof EDITOR_STEP_ORDER)[number];
  * version 6: 4 for Team cases off, 5 for on) counts it as the first note capped at 5 (`teamSeenFrom`), which is exactly what those dentists saw.
  * Version 7 has no team-only scene, so a dentist at version 6 (both notes 6, or the first note 6 and the team note behind) is offered exactly 27 and 28 and nothing else.
  */
-export const STORY_VERSION = 9;
+export const STORY_VERSION = 10;
 /** The scenes each story version added (version 1, the first-run story, is scenes 1 to 9). */
 export const STORY_VERSION_SCENES: Readonly<Record<number, readonly number[]>> = {
   2: [10, 11, 12, 13],

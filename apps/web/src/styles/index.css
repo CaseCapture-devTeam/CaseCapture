@@ -1239,15 +1239,13 @@ html[data-motion='gentle'] .fold-pop { animation-name: fold-pop-gentle; }
   45% { transform: scale(1.04); }
   100% { transform: scale(1); }
 }
-@media (prefers-reduced-motion: reduce) {
-  .vs-rise {
-    --vs-rise: 3px;
-  }
-  .vs-pop {
-    --vs-pop: 0.85;
-  }
-  .vs-thumb {
-    --vs-d: 4px;
-    --vs-z: 0.02;
-  }
+html[data-motion='gentle'] .vs-rise {
+  --vs-rise: 3px;
+}
+html[data-motion='gentle'] .vs-pop {
+  --vs-pop: 0.85;
+}
+html[data-motion='gentle'] .vs-thumb {
+  --vs-d: 4px;
+  --vs-z: 0.02;
 }
