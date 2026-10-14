@@ -208,7 +208,7 @@ function browserCodecs(): CodecsEnv | null {
   };
 }
 
-const browserEnv = (): EngineEnv => ({
+export const browserEnv = (): EngineEnv => ({
   makeCanvas: makeDomCanvas,
   recordingCanvas: makeDomCanvas,
   now: () => performance.now(),

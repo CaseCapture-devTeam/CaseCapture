@@ -1,3 +1,5 @@
+import { studioI18n } from './studio/i18n';
+
 /** Texts of the case video (English and Arabic), merged into the app's translations as `caseVideo.*`. No em-dashes, no filler. */
 
 const en = {
@@ -71,6 +73,7 @@ const en = {
   picturesUnreadable: 'The pictures of this case cannot be read on this device right now. Nothing was charged.',
   errorBlock: 'We couldn’t confirm your case just now. Nothing was charged. Please try again in a moment.',
   retry: 'Try again',
+  studio: studioI18n.en,
 };
 
 const ar = {
@@ -144,6 +147,7 @@ const ar = {
   picturesUnreadable: 'تعذّرت قراءة صور هذه الحالة على هذا الجهاز الآن. لم يُخصم شيء.',
   errorBlock: 'تعذّر تأكيد حالتك الآن. لم يُخصم شيء. حاول مرة أخرى بعد قليل.',
   retry: 'حاول مرة أخرى',
+  studio: studioI18n.ar,
 };
 
 export const caseVideoI18n = { en, ar };

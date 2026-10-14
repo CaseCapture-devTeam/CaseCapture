@@ -71,7 +71,7 @@ import { celebrateExport } from '@/features/engagement/exportMoments';
 import { ErrorLine, SlidePreviewDialog, SlideThumb } from './SlidePreview';
 import { StylePicker } from './StylePicker';
 import { StoryResults } from './StoryResults';
-import { CaseVideoCard } from '@/features/caseVideo/CaseVideoCard';
+import { CaseVideoStudio, VideoTile } from '@/features/caseVideo/CaseVideoStudio';
 import { ExportResults } from './ExportResults';
 import { ShareDialog } from '@/features/share/ShareDialog';
 import { InAppGuard } from './InAppGuard';
@@ -172,6 +172,7 @@ export function ExportStep() {
   // "Share a link" is offered for any case that is not in the trash, while the owner keeps the web-page export on (the first link of a never-charged case counts as its export).
   const shareOffered = !sample && !c.deletedAt && globalFeatures.htmlExport;
   const [shareOpen, setShareOpen] = useState(false);
+  const [videoOpen, setVideoOpen] = useState(false);
   // `?share=1` (from the library's menu) opens the dialog once on arrival; the address is then cleaned so a refresh does not open it again.
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -776,7 +777,7 @@ export function ExportStep() {
         <div className="mt-6 flex min-w-0 flex-col gap-5 lg:sticky lg:top-6 lg:mt-0">
           <Card className="p-4 sm:p-5">
             <SectionTitle title={t('exportPage.formats')} />
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 lg:grid-cols-1">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-1">
               {(['pptx', 'pdf', 'html'] as OutputFormat[]).map((f) => {
                 const Icon = FORMAT_ICON[f];
                 const locked = !allowed.includes(f);
@@ -820,6 +821,8 @@ export function ExportStep() {
                   </button>
                 );
               })}
+              {/* The video is not one of the files: it has its own studio, and it can be made before (or without) any export. */}
+              <VideoTile onOpen={() => setVideoOpen(true)} />
             </div>
           </Card>
 
@@ -1060,12 +1063,12 @@ export function ExportStep() {
             />
           )}
           {sample && results && <SampleNote kind="share" />}
-          {/* A short film of the case for social media, made on this device (offered with the files; a sample makes it free and marked SAMPLE). */}
-          {results && <CaseVideoCard c={c} sp={sp} photos={photos} />}
           {stories.length > 0 && <StoryResults stories={stories} onShared={markShared} />}
         </div>
       </div>
       {shareOffered && <ShareDialog open={shareOpen} onOpenChange={setShareOpen} c={c} sp={sp} photos={photos} />}
+      {/* The case video studio: a film of the case for social media, made on this device (a sample makes it free and marked SAMPLE). */}
+      <CaseVideoStudio open={videoOpen} onOpenChange={setVideoOpen} c={c} sp={sp} photos={photos} />
     </div>
   );
 }

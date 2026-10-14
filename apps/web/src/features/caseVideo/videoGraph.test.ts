@@ -74,11 +74,14 @@ describe('the walk itself works', () => {
     expect(g.length).toBeGreaterThan(20);
   });
 
-  it('would notice: the card file statically imports the hook, and `make.ts` reaches the engine through import() only', () => {
-    expect(staticGraph(path.join(SRC, 'features/caseVideo/CaseVideoCard.tsx'))).toContain('features/caseVideo/useCaseVideo.ts');
+  it('would notice: the studio statically imports its hook, `make.ts` reaches the engine through import() only, and the doorway reaches the studio through import() only', () => {
+    expect(staticGraph(path.join(SRC, 'features/caseVideo/studio/StudioDialog.tsx'))).toContain('features/caseVideo/studio/useVideoStudio.ts');
+    expect(staticGraph(path.join(SRC, 'features/caseVideo/studio/StudioDialog.tsx'))).toEqual(expect.arrayContaining(['features/export/video/style.ts', 'features/export/video/preview.ts', 'features/export/video/storyboard.ts']));
+    expect(staticGraph(path.join(SRC, 'features/caseVideo/CaseVideoStudio.tsx'))).not.toContain('features/caseVideo/studio/StudioDialog.tsx');
+    expect(readFileSync(path.join(SRC, 'features/caseVideo/CaseVideoStudio.tsx'), 'utf8')).toMatch(/lazy\(\(\) => import\('\.\/studio\/StudioDialog'\)\)/);
     expect(staticGraph(path.join(SRC, 'features/caseVideo/make.ts'))).not.toContain('features/export/video/engine.ts');
     expect(readFileSync(path.join(SRC, 'features/caseVideo/make.ts'), 'utf8')).toMatch(/import\('@\/features\/export\/video\/engine'\)/);
-    expect(readFileSync(path.join(SRC, 'features/caseVideo/useCaseVideo.ts'), 'utf8')).toMatch(/import\('\.\/make'\)/);
+    expect(readFileSync(path.join(SRC, 'features/caseVideo/studio/useVideoStudio.ts'), 'utf8')).toMatch(/import\('\.\.\/make'\)/);
     // a walk from the engine does reach the drawing, the music and the recorder
     const engine = staticGraph(path.join(SRC, 'features/export/video/engine.ts'));
     expect(engine).toEqual(expect.arrayContaining(['features/export/video/draw.ts', 'features/export/video/music.ts', 'features/export/video/record.ts', 'features/export/video/timeline.ts']));
@@ -106,10 +109,11 @@ describe('the app does not carry the film until a video is made', () => {
     expect(g.filter(HEAVY)).toEqual([]);
   });
 
-  it('the export page (its own chunk) shows the card and asks about pictures, but still does not carry the engine', () => {
+  it('the export page (its own chunk) shows the Video tile, but still does not carry the engine, the preview or the studio', () => {
     const g = staticGraph(path.join(SRC, 'features/cases/editor/ExportStep.tsx'));
-    expect(g).toContain('features/caseVideo/CaseVideoCard.tsx');
-    expect(g).toContain('features/export/video/readiness.ts');
+    expect(g).toContain('features/caseVideo/CaseVideoStudio.tsx');
+    expect(g).not.toContain('features/caseVideo/studio/StudioDialog.tsx');
+    expect(g).not.toContain('features/export/video/preview.ts');
     for (const heavy of HEAVY_NAMES) expect(g, heavy).not.toContain(heavy);
   });
 

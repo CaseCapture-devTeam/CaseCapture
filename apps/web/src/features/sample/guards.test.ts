@@ -211,7 +211,7 @@ describe('every doorway that sends a case anywhere asks whether it is the sample
     'features/sync/gate.ts': 'a copy costs no case',
     'storage/backup.ts': 'the backup file',
     'features/cases/editor/ExportStep.tsx': 'the export: no charge, no counters, no Drive, marked files',
-    'features/caseVideo/useCaseVideo.ts': 'the case video: free for a sample, no charge, no event, marked SAMPLE',
+    'features/caseVideo/studio/useVideoStudio.ts': 'the case video: free for a sample, no charge, no event, marked SAMPLE',
     'features/export/generate.ts': 'every file made for a sample is marked and named Sample',
     'features/export/pptx/deck.ts': 'the SAMPLE mark on every slide',
     'features/export/html/index.ts': 'the SAMPLE mark on every page',

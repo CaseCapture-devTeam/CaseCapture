@@ -1082,3 +1082,146 @@ html[data-capturing] [data-support-bubble] {
   [data-fold-fill][data-on='true'] { opacity: 1; }
   .fold-fill { transition: opacity 700ms ease-out !important; transition-duration: 700ms !important; }
 }
+
+/*
+  The case video studio (features/caseVideo/studio). Three small movements, all of them "gentle anyway": each owner wears `cue-gentle` (see the note near the top), so under
+  prefers-reduced-motion (and "less motion" on a phone) they keep moving, 1.6 times slower and with a smaller reach, and never stand still.
+   - .vs-rise: a panel or a card settling in (opacity and a few pixels of rise).
+   - .vs-thumb: the live picture on each look's card. Two tiny scenes take turns the way that look moves between scenes (fade, slide, zoom, rise) inside a clipped box,
+     at the look's own pace. Only opacity and transform move.
+   - .vs-pop: the tick that lands when the video is ready.
+  The player in the studio is not decoration: it is drawn by the page itself and moves only when the dentist presses play, so these rules do not touch it.
+*/
+@keyframes vs-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--vs-rise, 6px));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.vs-rise {
+  --cue-d: 0.26s;
+  animation: vs-rise var(--cue-d) ease-out both;
+}
+@keyframes vs-pop {
+  0% {
+    opacity: 0;
+    transform: scale(var(--vs-pop, 0.6));
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+.vs-pop {
+  --cue-d: 0.5s;
+  animation: vs-pop var(--cue-d) ease-out both;
+}
+.vs-thumb {
+  --cue-d: 4.4s;
+  --vs-d: 12px;
+  --vs-z: 0.06;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.vs-thumb .vs-scene {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+}
+.vs-thumb .vs-a {
+  animation: vs-a-fade var(--cue-d) ease-in-out infinite;
+}
+.vs-thumb .vs-b {
+  animation: vs-b-fade var(--cue-d) ease-in-out infinite;
+}
+.vs-thumb[data-t='slide'] .vs-a {
+  animation-name: vs-a-slide;
+}
+.vs-thumb[data-t='slide'] .vs-b {
+  animation-name: vs-b-slide;
+}
+.vs-thumb[data-t='zoom'] .vs-a {
+  animation-name: vs-a-zoom;
+}
+.vs-thumb[data-t='zoom'] .vs-b {
+  animation-name: vs-b-zoom;
+}
+.vs-thumb[data-t='rise'] .vs-a {
+  animation-name: vs-a-rise;
+}
+.vs-thumb[data-t='rise'] .vs-b {
+  animation-name: vs-b-rise;
+}
+.vs-thumb .vs-photo {
+  animation: vs-photo var(--cue-d) ease-in-out infinite;
+}
+@keyframes vs-a-fade {
+  0%, 42% { opacity: 1; }
+  52%, 94% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@keyframes vs-b-fade {
+  0%, 42% { opacity: 0; }
+  52%, 94% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes vs-a-slide {
+  0%, 42% { opacity: 1; transform: none; }
+  52%, 94% { opacity: 0; transform: translateX(calc(var(--vs-d) * -1)); }
+  95% { opacity: 0; transform: translateX(var(--vs-d)); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes vs-b-slide {
+  0%, 42% { opacity: 0; transform: translateX(var(--vs-d)); }
+  52%, 94% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateX(calc(var(--vs-d) * -1)); }
+}
+@keyframes vs-a-zoom {
+  0%, 42% { opacity: 1; transform: none; }
+  52%, 94% { opacity: 0; transform: scale(calc(1 + var(--vs-z))); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes vs-b-zoom {
+  0%, 42% { opacity: 0; transform: scale(calc(1 - var(--vs-z))); }
+  52%, 94% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: scale(calc(1 - var(--vs-z))); }
+}
+@keyframes vs-a-rise {
+  0%, 42% { opacity: 1; transform: none; }
+  52%, 94% { opacity: 0; transform: translateY(calc(var(--vs-d) * -0.6)); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes vs-b-rise {
+  0%, 42% { opacity: 0; transform: translateY(var(--vs-d)); }
+  52%, 94% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(var(--vs-d)); }
+}
+@keyframes vs-photo {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vs-rise {
+    --vs-rise: 3px;
+  }
+  .vs-pop {
+    --vs-pop: 0.85;
+  }
+  .vs-thumb {
+    --vs-d: 4px;
+    --vs-z: 0.02;
+  }
+}

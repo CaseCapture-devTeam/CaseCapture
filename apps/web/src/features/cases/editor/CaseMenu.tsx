@@ -30,7 +30,7 @@ import { ensureCaseFolder, folderUrl, loadExportRecord, useExportRecords } from 
 import { DriveFilesDialog } from '@/features/drive/DriveFiles';
 import { isConnectedStatus, useDrive } from '@/features/drive/store';
 import { ShareDialog } from '@/features/share/ShareDialog';
-import { CaseVideoDialog } from '@/features/caseVideo/CaseVideoDialog';
+import { CaseVideoStudio } from '@/features/caseVideo/CaseVideoStudio';
 import { usePatientPageUi } from '@/features/patientPage/store';
 import { usePatientPageStale } from '@/features/patientPage/hooks';
 import { useTeamChipData } from '@/features/team/TeamChip';
@@ -151,7 +151,7 @@ export function CaseMenu() {
         items={items}
       />
       {driveOn && driveConnected && <DriveFilesDialog caseId={c.id} open={driveFilesOpen} onOpenChange={setDriveFilesOpen} />}
-      {videoOpen && <CaseVideoDialog open={videoOpen} onOpenChange={setVideoOpen} c={c} sp={getSpecialty(c.specialty)} photos={photos} />}
+      {videoOpen && <CaseVideoStudio open={videoOpen} onOpenChange={setVideoOpen} c={c} sp={getSpecialty(c.specialty)} photos={photos} />}
       {shareOffered && !sample && <ShareDialog open={shareOpen} onOpenChange={setShareOpen} c={c} sp={getSpecialty(c.specialty)} photos={photos} />}
       {shareOffered && sample && <SampleBlockedDialog open={shareOpen} onOpenChange={setShareOpen} kind="share" specialty={c.specialty} />}
       {teamsOn && inviteOpen && (
