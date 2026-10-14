@@ -55,10 +55,11 @@ export function ForecastChart({
     `${rows.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.high).toFixed(1)}`).join(' ')} ` + rows.map((_p, i) => `L${x(n - 1 - i).toFixed(1)},${y(rows[n - 1 - i]!.low).toFixed(1)}`).join(' ') + ' Z';
   const ticks: number[] = [];
   for (let v = bottom; v <= top + step / 2; v += step) ticks.push(v);
-  const turnIdx = typeof turns === 'number' ? turns : turns === 'already' ? 0 : -1;
+  // The marker is for a real crossing from loss to profit; a business already in profit says so in words instead.
+  const turnIdx = typeof turns === 'number' ? turns : -1;
   const turnMonth = turnIdx >= 0 ? monthLabel(rows[turnIdx]!.month, lang, 'longYear') : null;
   const badge = turnMonth ? t('console.finance.smart.forecast.turns', { month: turnMonth }) : null;
-  const summary = turnMonth ? t('console.finance.smart.forecast.chartLabelTurns', { title, month: turnMonth }) : t('console.finance.smart.forecast.chartLabelNever', { title });
+  const summary = turnMonth ? t('console.finance.smart.forecast.chartLabelTurns', { title, month: turnMonth }) : turns === 'already' ? t('console.finance.smart.forecast.chartLabelAlready', { title }) : t('console.finance.smart.forecast.chartLabelNever', { title });
 
   return (
     <figure className="m-0" data-finance="forecast-chart">

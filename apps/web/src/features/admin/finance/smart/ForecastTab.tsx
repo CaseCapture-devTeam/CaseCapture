@@ -7,8 +7,8 @@ import { Button, EmptyState, Segmented } from '@/ui/primitives';
 import { confirmDialog, toast } from '@/ui/overlays';
 import { adminApi } from '../../api';
 import { errorText } from '../../errors';
-import { formatMoney, monthLabel } from '../../financeLogic';
-import { buildForecast, effectBasis, fullMonths, stayFromRetention, type Forecast, type ForecastContext } from '../../financeSmart';
+import { formatMoneyRound, monthLabel } from '../../financeLogic';
+import { buildForecast, effectBasis, stayFromRetention, type Forecast, type ForecastContext } from '../../financeSmart';
 import { formatNumber } from '../../format';
 import { Section } from '../../ui/Section';
 import { ErrorState, LoadingBlock } from '../../ui/States';
@@ -30,9 +30,9 @@ function Totals({ f, currency, lang }: { f: Extract<Forecast, { ok: true }>; cur
   const { t } = useTranslation();
   const items: [string, string][] = [
     [t('console.finance.smart.forecast.totalPaying'), formatNumber(f.totals.paying, lang)],
-    [t('console.finance.smart.forecast.totalIncome'), formatMoney(f.totals.incomeMonthly, currency, lang)],
-    [t('console.finance.smart.forecast.totalProfit'), formatMoney(f.totals.profitMonthly, currency, lang)],
-    [t('console.finance.smart.forecast.totalOver'), formatMoney(f.totals.profitTotal, currency, lang)],
+    [t('console.finance.smart.forecast.totalIncome'), formatMoneyRound(f.totals.incomeMonthly, currency, lang)],
+    [t('console.finance.smart.forecast.totalProfit'), formatMoneyRound(f.totals.profitMonthly, currency, lang)],
+    [t('console.finance.smart.forecast.totalOver'), formatMoneyRound(f.totals.profitTotal, currency, lang)],
   ];
   return (
     <dl className="m-0 mt-3 grid grid-cols-2 gap-3 md:grid-cols-4" data-finance="forecast-totals">
@@ -91,7 +91,6 @@ export function ForecastTab({ currency, now, onGoApprovals }: { currency: Financ
 
   const tabs = [{ value: TODAY, label: t('console.finance.smart.forecast.today') }, ...list.map((s) => ({ value: s.id, label: s.name }))];
   const title = current ? current.name : t('console.finance.smart.forecast.today');
-  const full = fullMonths(summary.data, now).length;
   const saved = facts.data.prices.pricePerCase;
   const plan = mainPlan(facts.data);
   const canProposePrice = current?.inputs.pricePerCase != null && current.inputs.pricePerCase !== saved;
@@ -189,7 +188,7 @@ export function ForecastTab({ currency, now, onGoApprovals }: { currency: Financ
               leave: formatNumber(forecast.assumptions.leavePer100, lang),
               source: t(`console.finance.smart.forecast.source.${forecast.assumptions.leaveSource}`),
             })}{' '}
-            {forecast.assumptions.extraMonthly > 0 && t('console.finance.smart.forecast.extra', { amount: formatMoney(forecast.assumptions.extraMonthly, currency, lang) })}
+            {forecast.assumptions.extraMonthly > 0 && t('console.finance.smart.forecast.extra', { amount: formatMoneyRound(forecast.assumptions.extraMonthly, currency, lang) })}
           </p>
 
           <div className="mt-4">
@@ -201,16 +200,16 @@ export function ForecastTab({ currency, now, onGoApprovals }: { currency: Financ
               title={title}
             />
           </div>
-          {otherForecast && otherForecast.ok && otherForecast.turns !== null && otherForecast.turns !== forecast.turns && (
+          {otherForecast && otherForecast.ok && typeof otherForecast.turns === 'number' && otherForecast.turns !== forecast.turns && (
             <p className="mt-1 text-[13px] text-ink-2">
               {t('console.finance.smart.forecast.otherTurns', {
                 name: other === 'today' ? t('console.finance.smart.forecast.today') : (other as FinanceScenarioDto).name,
-                month: otherForecast.turns === 'already' ? monthLabel(otherForecast.rows[0]!.month, lang, 'longYear') : monthLabel(otherForecast.rows[otherForecast.turns]!.month, lang, 'longYear'),
+                month: monthLabel(otherForecast.rows[otherForecast.turns]!.month, lang, 'longYear'),
               })}
             </p>
           )}
           <Totals f={forecast} currency={currency} lang={lang} />
-          <p className="mt-2 text-[12.5px] leading-relaxed text-ink-3">{t('console.finance.smart.forecast.note', { months: formatNumber(full, lang) })}</p>
+          <p className="mt-2 text-[12.5px] leading-relaxed text-ink-3">{t('console.finance.smart.forecast.note', { months: formatNumber(forecast.ok ? forecast.assumptions.basedOnMonths : 0, lang) })}</p>
 
           {current && (
             <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4" data-finance="scenario-actions">

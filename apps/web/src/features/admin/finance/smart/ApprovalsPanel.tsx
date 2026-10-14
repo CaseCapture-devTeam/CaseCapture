@@ -18,7 +18,7 @@ import { formatNumber } from '../../format';
 import { Section } from '../../ui/Section';
 import { Callout } from '../../ui/States';
 import { NoticePanel } from './NoticePanel';
-import { changeLine, defaultNoticeFor, egp, formatDayUtc, noticeContextOf, proposalTitle, valueText } from './text';
+import { changeLine, defaultNoticeFor, egpRound, formatDayUtc, noticeContextOf, proposalTitle, valueText } from './text';
 
 const BADGE = { proposed: 'warn', scheduled: 'warn', applied: 'ok', cancelled: 'neutral', rejected: 'neutral', undone: 'neutral' } as const;
 
@@ -71,7 +71,7 @@ function ProposalEditor({ p, plans, now, onDone }: { p: FinanceProposalDto; plan
 
   const effect = p.effect;
   const noEstimate = t('console.finance.smart.approvals.cannotKnow');
-  const signed = (n: number) => `${n >= 0 ? '+' : '−'}${egp(Math.abs(n), lang)}`;
+  const signed = (n: number) => `${n >= 0 ? '+' : '−'}${egpRound(Math.abs(n), lang)}`;
   const inDays = Math.max(0, Math.ceil((startMs - now) / DAY_MS));
 
   const approve = async () => {

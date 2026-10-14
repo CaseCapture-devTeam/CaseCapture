@@ -371,7 +371,7 @@ describe('Finance decisions: proposals, scheduling, notices, undo (owner only)',
     it('refuses a notice that is switched on without words, or with words over the limits', async () => {
       const p = await create(price(1200));
       expect((await approve(p.id, { noticeOn: true, notice: null })).status).toBe(422);
-      expect((await approve(p.id, { noticeOn: true, notice: { ...NOTICE, bodyEn: 'x'.repeat(241) } })).status).toBe(422);
+      expect((await approve(p.id, { noticeOn: true, notice: { ...NOTICE, bodyEn: 'x'.repeat(601) } })).status).toBe(422);
       expect((await one(p.id)).status).toBe('proposed');
     });
   });

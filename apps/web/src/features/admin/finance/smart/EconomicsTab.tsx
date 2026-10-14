@@ -3,7 +3,7 @@ import { LineChart } from 'lucide-react';
 import type { FinanceCurrency, FinanceFactsResponse, FinanceSummaryResponse } from '@casecapture/shared';
 import { Badge, EmptyState } from '@/ui/primitives';
 import { adminApi } from '../../api';
-import { formatMoney, monthLabel } from '../../financeLogic';
+import { formatMoneyAuto, monthLabel } from '../../financeLogic';
 import { unitEconomics, type UnitEconomics } from '../../financeSmart';
 import { formatNumber } from '../../format';
 import { Section } from '../../ui/Section';
@@ -17,7 +17,7 @@ const pct = (change: number, lang: string): string => `${change >= 0 ? '+' : 'âˆ
 export function EconomicsTiles({ econ, currency, lang }: { econ: UnitEconomics; currency: FinanceCurrency; lang: string }) {
   const { t } = useTranslation();
   const k = (key: string, vars?: Record<string, unknown>) => t(`console.finance.smart.econ.${key}`, vars);
-  const money = (v: number) => formatMoney(v, currency, lang);
+  const money = (v: number) => formatMoneyAuto(v, currency, lang);
   const n1 = (v: number) => new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-US', { minimumFractionDigits: 0, maximumFractionDigits: 1 }).format(v);
   const month = monthLabel(econ.month, lang, 'long');
   const dash = 'â€”';
@@ -42,7 +42,7 @@ export function EconomicsTiles({ econ, currency, lang }: { econ: UnitEconomics; 
       <InfoTile
         id="costActive"
         label={k('costActive.label')}
-        value={econ.costPerActive ? formatMoney(econ.costPerActive.value, currency, lang) : dash}
+        value={econ.costPerActive ? money(econ.costPerActive.value) : dash}
         unit={k('costActive.unit')}
         hint={
           !econ.costPerActive

@@ -29,7 +29,7 @@ export const PROPOSAL_MAX_AHEAD_DAYS = 120;
 export const START_NOW_SLACK_MS = 60_000;
 
 export const NOTICE_TITLE_MAX = 80;
-export const NOTICE_BODY_MAX = 240;
+export const NOTICE_BODY_MAX = 600;
 
 // ---------------------------------------------------------------- values
 

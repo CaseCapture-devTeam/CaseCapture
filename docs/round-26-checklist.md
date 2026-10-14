@@ -52,3 +52,42 @@ Why it happened: a colleague can only open a case after their phone has told our
 2. They should see a short loading screen and then the case, never the plain list of their own cases.
 
 Also check in Arabic: the waiting sentence and the "Deliver now" button read right to left and make sense.
+
+## Finance tab: decisions you approve
+
+Open Owner Console, Finance. Under the title there are now five sections: Overview, Decisions, One dentist, Forecast, Goals. Only you (the owner) can see them. Nothing here changes a price by itself: a change only happens after you press "Approve and schedule" (or "Approve and start today" for a price cut).
+Pictures of every part, made with made-up numbers: `docs/round-26-preview/finance-real-*.png`.
+
+**Test 1: the price helper starts from your real prices (Overview).**
+1. Open Overview and scroll to "Price helper". It should say "Starts from your saved price: EGP X a case" with the price you saved in Settings, and it names your biggest plan with its price and what that is for each case.
+2. Change the price per case in Settings, reload Finance: the helper starts from the new price (it used to start from a made-up 5 EGP).
+
+**Test 2: the server cost fills itself in.**
+1. Overview, "Your expenses": after the daily run (07:00 UTC) there is a line "Filled from usage" under Server and tools for this month. It is an estimate and it changes a little every day.
+2. Type the real invoice for that month as a new expense in the same group: the typed one counts and the usage line is left out.
+
+**Test 3: Decisions.**
+1. Open Decisions. Three cards: price per case, monthly plan, free cases for a new dentist. Each reads your numbers and ends in ONE suggested number with "Why" and "See the sums" (press it to read the sums).
+2. The price card needs a goal first ("Set a goal" takes you to Goals). A card that has too little data says so and suggests nothing.
+3. Press "Propose" on a card. It says "Nothing has changed". The proposal appears under Approvals below and the card says "A proposal is waiting".
+
+**Test 4: Approvals, a price rise.**
+1. In Approvals open a proposal. You see before and after, what it does to income and profit each month (an estimate, with the assumption written under it), the start day, and the notice dentists will read.
+2. For a rise the earliest day is 7 days after today (rounded to the next midnight UTC). Pick an earlier day: it refuses. A price cut can start today.
+3. Read the notice words and the short checklist under them. Type "you keep the same number of cases" or "we will refund the difference": a warning line appears. The words are yours; the warning only tells you the app does not do that.
+4. Switch the notice off and on, change the words (English and Arabic tabs), then "Approve and schedule". The change is now under "Scheduled and applied" with the day it starts.
+5. On a dentist's phone open the app: they see the notice (headline, words, a Recharge or Plans button) until the day it starts. With the notice switched off they see nothing.
+6. Press "Edit notice" on the scheduled change to switch it off or reword it. Press "Cancel": nothing changes on the day and the notice disappears.
+
+**Test 5: the day comes, and Undo.**
+1. After the start day, open the console (or wait for the daily run). The change is applied by itself: Settings shows the new price and the audit log shows who and when ("the daily job" or you).
+2. Under "Scheduled and applied" press "Undo": the old values are back, through the same Settings, and it is written in the audit log.
+
+**Test 6: One dentist, Forecast, Goals.**
+1. One dentist: eight numbers for the last full month. Press the small i on any tile to read what it means and how it is made. With less than 3 months of payments the length of stay, lifetime value and ratio say "Not enough months yet" instead of a number.
+2. Forecast: the next 12 months with a range. "Save a scenario" (for example Price EGP 6), choose it as a tab, compare it with today's prices, and press "Propose EGP 6 a case": it lands in Approvals, nothing changes.
+3. Goals: add "paying dentists by a date", "keep N of every 100" and "profit a month". Each shows progress and "At today's pace you reach about X". Alerts list a server cost per active dentist that rose more than 15 in 100, a dearer cost to win a dentist, income falling two months, and a price rise starting within 2 days, each with a button to the place to look.
+
+Also check in Arabic and on a phone: every part reads right to left, nothing scrolls sideways, and the dates and numbers use Arabic digits.
+
+Things the app cannot know and says so: how many dentists would leave after a price rise (the price card shows "if 10 in 100 stopped buying" as a what-if, not a measurement), what extra free cases earn (it shows only the most they can cost), and the effect of a change of cases a month (no figure).

@@ -55,6 +55,12 @@ export function formatMoney(minor: number, currency: FinanceCurrency, lang: stri
   return new Intl.NumberFormat(numberLocale(lang), { style: 'currency', currency: 'USD', minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }).format(minor / 100);
 }
 
+/** Whole pounds / dollars (the cents are dropped): for the big figures a person reads at a glance. */
+export const formatMoneyRound = (minor: number, currency: FinanceCurrency, lang: string): string => formatMoney(Math.round(minor / 100) * 100, currency, lang);
+
+/** Whole pounds from 20 up, cents below it: a cost of a few piasters per case must keep its cents. */
+export const formatMoneyAuto = (minor: number, currency: FinanceCurrency, lang: string): string => (Math.abs(minor) >= 2000 ? formatMoneyRound(minor, currency, lang) : formatMoney(minor, currency, lang));
+
 /** The same without the currency sign (the statement table names the currency once, in its heading). */
 export function formatPlainAmount(minor: number, lang: string): string {
   const whole = minor % 100 === 0;

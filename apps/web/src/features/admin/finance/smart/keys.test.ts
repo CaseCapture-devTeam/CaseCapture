@@ -56,6 +56,7 @@ const DYNAMIC = [
   ...['overview', 'decisions', 'economics', 'forecast', 'goals'].map((s) => `tabs.${s}`),
   ...['scenario_invalid', 'name_required', 'name_too_long'].map((s) => `scenario.err.${s}`),
   'goals.heading',
+  'forecast.chartLabelAlready',
   'econ.stayFew',
   'econ.stayNobody',
 ];

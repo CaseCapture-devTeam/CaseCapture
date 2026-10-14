@@ -9,6 +9,7 @@ import {
   goalProblems,
   noticeChecks,
   proposalApproveSchema,
+  proposalNoticeSchema,
   proposalCreateSchema,
   proposalDirection,
   scenarioInputSchema,
@@ -122,7 +123,7 @@ describe('the notice dentists read', () => {
     expect(n.bodyAr).toContain('٦ جنيه');
     expect(n.bodyAr).toContain('٢٢');
     expect(n.titleEn.length).toBeLessThanOrEqual(80);
-    expect(n.bodyEn.length).toBeLessThanOrEqual(240 + 120);
+    expect(n.bodyEn.length).toBeLessThanOrEqual(600);
   });
 
   it('the plain default raises no warning in either language', () => {
@@ -162,5 +163,41 @@ describe('the notice dentists read', () => {
     const n = defaultNotice(tctx);
     expect(noticeChecks(tctx, n).filter((c) => c.warn)).toEqual([]);
     expect(noticeChecks(tctx, { ...n, bodyEn: 'On 22 October 2026 new accounts only get 5 cases.' }).find((c) => c.id === 'trial_live')!.warn).toBe(true);
+  });
+});
+
+describe('the start day in the notice', () => {
+  const start = Date.parse('2026-10-22T00:00:00Z');
+  const ctx: NoticeContext = { kind: 'price_per_case', direction: 'rise', before: { pricePerCase: 500 }, after: { pricePerCase: 600 }, startsAt: start };
+  const base = defaultNotice(ctx);
+  it('must be written in BOTH languages: a dentist reads the one of their screen', () => {
+    const onlyEnglish = noticeChecks(ctx, { ...base, titleAr: 'سعر جديد', bodyAr: 'يتغيّر السعر إلى ٦ جنيه' });
+    expect(onlyEnglish.find((c) => c.id === 'start_named')!.warn).toBe(true);
+    const onlyArabic = noticeChecks(ctx, { ...base, titleEn: 'New price', bodyEn: 'The price changes to 6 EGP.' });
+    expect(onlyArabic.find((c) => c.id === 'start_named')!.warn).toBe(true);
+    expect(noticeChecks(ctx, base).find((c) => c.id === 'start_named')!.warn).toBe(false);
+  });
+  it('the day is found whether it is written 22 October, 22 Oct or with Arabic digits', () => {
+    const short = noticeChecks(ctx, { ...base, titleEn: 'New price', bodyEn: 'From 22 Oct a case costs 6 EGP.' });
+    expect(short.find((c) => c.id === 'start_named')!.warn).toBe(false);
+    expect(short.find((c) => c.id === 'price_named')!.warn).toBe(false);
+  });
+});
+
+describe('the default words always fit what a notice may hold', () => {
+  const start = Date.parse('2026-10-22T00:00:00Z');
+  const plan = { nameEn: 'Professional unlimited yearly plan', nameAr: 'باقة المحترفين السنوية غير المحدودة' };
+  const cases: NoticeContext[] = [
+    { kind: 'price_per_case', direction: 'rise', before: { pricePerCase: 500 }, after: { pricePerCase: 650 }, startsAt: start },
+    { kind: 'price_per_case', direction: 'cut', before: { pricePerCase: 650 }, after: { pricePerCase: 500 }, startsAt: start },
+    { kind: 'trial_cases', direction: 'rise', before: { cases: 10 }, after: { cases: 1 }, startsAt: start },
+    { kind: 'plan', direction: 'rise', before: { code: 'p', priceMonthly: 150_000, priceYearly: 1_500_000, casesPerMonth: 100 }, after: { code: 'p', priceMonthly: 180_000, priceYearly: 1_800_000, casesPerMonth: 80 }, startsAt: start, plan },
+    { kind: 'plan', direction: 'cut', before: { code: 'p', priceMonthly: 15_000, priceYearly: null, casesPerMonth: 10 }, after: { code: 'p', priceMonthly: 12_550, priceYearly: 120_000, casesPerMonth: null }, startsAt: start, plan },
+  ];
+  it('the headline and the body, in English and in Arabic, are within the limits of the notice', () => {
+    for (const c of cases) {
+      const n = defaultNotice(c);
+      expect(proposalNoticeSchema.safeParse(n).success, JSON.stringify([c.kind, n.bodyEn.length, n.bodyAr.length, n.titleEn.length, n.titleAr.length])).toBe(true);
+    }
   });
 });

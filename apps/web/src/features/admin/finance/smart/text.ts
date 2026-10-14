@@ -12,7 +12,7 @@ import {
   type PricePerCaseValue,
 } from '@casecapture/shared';
 import { formatNumber } from '../../format';
-import { formatMoney } from '../../financeLogic';
+import { formatMoney, formatMoneyRound } from '../../financeLogic';
 import type { PlanDecision, PriceDecision, SumLine, TrialDecision } from '../../financeSmart';
 
 /** The words of the smart Finance parts that are built from numbers. Each takes the translate function and the language, so the same text can be written in English and Arabic (a stored reason carries both). */
@@ -27,6 +27,8 @@ export function formatDayUtc(ms: number | string, lang: string): string {
 export const egp = (minor: number, lang: string): string => formatMoney(minor, 'EGP', lang);
 /** An amount with two decimals when it has pounds and piasters ("EGP 3.90"). */
 export const egp2 = (minor: number, lang: string): string => formatMoney(Math.round(minor), 'EGP', lang);
+/** Whole pounds, for an estimate (an estimate has no piasters). */
+export const egpRound = (minor: number, lang: string): string => formatMoneyRound(minor, 'EGP', lang);
 
 export function planName(plans: readonly Pick<FinanceFactsPlan, 'code' | 'nameEn' | 'nameAr'>[], code: string, lang: string): string {
   const p = plans.find((x) => x.code === code);
@@ -88,7 +90,7 @@ export function priceTexts(t: TFunction, lang: string, d: PriceDecision): Decisi
       number: { big: egp(d.suggested!, lang), note: t(`${P}.price.note`, { current: egp(d.current, lang) }) },
       why:
         t(`${P}.price.why`, { target: n(d.targetKeep), ten: n(d.keepIfTenLeave) }) + (d.costPerCase !== null ? ` ${t(`${P}.price.whyCost`, { cost: egp2(d.costPerCase, lang) })}` : ''),
-      effect: d.effect?.incomeMonthly != null ? t(`${P}.price.effect`, { amount: egp(d.effect.incomeMonthly, lang) }) : null,
+      effect: d.effect?.incomeMonthly != null ? t(`${P}.price.effect`, { amount: egpRound(d.effect.incomeMonthly, lang) }) : null,
       sums,
     };
   }
@@ -113,7 +115,7 @@ export function planTexts(t: TFunction, lang: string, d: PlanDecision, plans: re
     reading: t(`${P}.plan.ready`, common),
     number: { big: egp(d.suggested!.priceMonthly, lang), note: t(`${P}.plan.note`, { current: egp(d.plan.priceMonthly, lang), perCase: egp2(d.perCaseAfter ?? 0, lang) }) },
     why: t(`${P}.plan.why`, { share: formatNumber(90, lang), price: egp(d.suggested!.priceMonthly, lang), wallet: egp2(d.walletPerCase, lang) }),
-    effect: d.effect?.incomeMonthly != null ? t(d.effect.incomeMonthly >= 0 ? `${P}.plan.effectUp` : `${P}.plan.effectDown`, { amount: egp(Math.abs(d.effect.incomeMonthly), lang) }) : null,
+    effect: d.effect?.incomeMonthly != null ? t(d.effect.incomeMonthly >= 0 ? `${P}.plan.effectUp` : `${P}.plan.effectDown`, { amount: egpRound(Math.abs(d.effect.incomeMonthly), lang) }) : null,
     sums,
   };
 }
@@ -126,8 +128,8 @@ export function trialTexts(t: TFunction, lang: string, d: TrialDecision): Decisi
     return {
       reading: t(`${P}.trial.ready`, common),
       number: { big: t(`${P}.value.freeCases`, { count: d.suggested!, n: n(d.suggested) }), note: t(`${P}.trial.note`, { current: n(d.current) }) },
-      why: t(`${P}.trial.why`, { cost: egp(Math.abs(d.effect?.profitMonthly ?? 0), lang) }),
-      effect: d.effect?.profitMonthly != null ? t(`${P}.trial.effect`, { amount: egp(Math.abs(d.effect.profitMonthly), lang) }) : null,
+      why: t(`${P}.trial.why`, { cost: egpRound(Math.abs(d.effect?.profitMonthly ?? 0), lang) }),
+      effect: d.effect?.profitMonthly != null ? t(`${P}.trial.effect`, { amount: egpRound(Math.abs(d.effect.profitMonthly), lang) }) : null,
       sums,
     };
   }

@@ -406,7 +406,7 @@ describe('Finance, Approvals: the owner decides', () => {
     api.saveProposalNotice.mockResolvedValue(approvedProposal({ noticeOn: false }));
     await show();
     const item = $('[data-status="scheduled"]')!;
-    await click(byText('Notice', item));
+    await click(byText('Edit notice', item));
     expect(item.querySelector('[data-finance="notice"]')).not.toBeNull();
     await click(item.querySelector<HTMLElement>('[role="switch"]'));
     await click(byText('Save the notice', item));
@@ -460,7 +460,7 @@ describe('Finance, One dentist: what a dentist brings, costs and is worth', () =
     expect(t('stay')).toContain('6.8 of every 100 leave each month');
     expect(t('ltv')).toContain('EGP 1,448');
     expect(t('cac')).toContain('EGP 126');
-    expect(t('cac')).toContain('Marketing EGP 2,900 for 23 new payers; EGP 193.33 the month before');
+    expect(t('cac')).toContain('Marketing EGP 2,900 for 23 new payers; EGP 193 the month before');
     expect(t('ratio')).toContain(' : 1');
     expect(t('ratio')).toContain('Above 3 : 1 is healthy');
     expect(t('payback')).toContain('1.3');
@@ -524,8 +524,9 @@ describe('Finance, Forecast and scenarios', () => {
     api.scenarios.mockResolvedValue({ scenarios: [] });
     await show('forecast');
     const chart = $('[data-finance="forecast-chart"]')!;
-    expect(chart.querySelector('svg title')?.textContent).toContain('Today’s prices: profit a month for the next 12 months. It turns positive in October 2026.');
-    expect(text(chart)).toContain('Profit turns positive: October 2026');
+    // this made-up business already makes a profit: no marker, and the title says so
+    expect(chart.querySelector('svg title')?.textContent).toContain('Today’s prices: profit a month for the next 12 months. It is positive from the first month.');
+    expect(text(chart)).not.toContain('Profit turns positive');
     expect(text(chart)).toContain('Profit a month, expected');
     expect(text(chart)).toContain('Range it could land in');
     expect($$('circle', chart)).toHaveLength(12);
@@ -535,6 +536,15 @@ describe('Finance, Forecast and scenarios', () => {
     expect(totals).toContain('Paying dentists in 12 months');
     expect(totals).toContain('Profit over the 12 months');
     expect(text($('#finance-forecast'))).toContain('a forecast from 5 past months, not a promise');
+  });
+
+  it('marks the month profit turns positive when it starts in the red (a big hire), in the title and on the chart', async () => {
+    api.scenarios.mockResolvedValue({ scenarios: [{ id: 's-hire', name: 'Big hire', inputs: { pricePerCase: null, planPrice: null, newPayingPerMonth: null, extraMonthlyCosts: 1_350_000 }, createdAt: 'x', updatedAt: 'x' }] });
+    await show('forecast');
+    await click($$('[role="radio"]').find((r) => r.textContent === 'Big hire'));
+    const chart = $('[data-finance="forecast-chart"]')!;
+    expect(chart.querySelector('svg title')?.textContent).toMatch(/Big hire: profit a month for the next 12 months\. It turns positive in \w+ 20\d\d\./);
+    expect(text(chart)).toMatch(/Profit turns positive: \w+ 20\d\d/);
   });
 
   it('with fewer than 3 full months it says "not enough months yet" and draws nothing', async () => {
@@ -742,7 +752,7 @@ describe('Finance smart parts: Arabic, right to left', () => {
     act(() => root?.unmount());
     host?.remove();
     await show('forecast');
-    expect(text($('[data-finance="forecast-chart"]'))).toContain('يصبح الربح موجبًا');
+    expect(text($('[data-finance="forecast-chart"]'))).toContain('هو موجب منذ الشهر الأول');
     expect(text($('#finance-forecast'))).toContain('الاثنا عشر شهرًا القادمة');
     expect(text(document.body)).not.toMatch(/console\.finance/);
     act(() => root?.unmount());
