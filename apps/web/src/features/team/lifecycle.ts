@@ -3,6 +3,8 @@
  * work, the publish) are loaded only when a signed-in dentist is there, so the main bundle carries just this file.
  */
 
+import type { TeamApi } from './api';
+
 let stopEngine: (() => void) | null = null;
 let generation = 0;
 
@@ -29,11 +31,11 @@ export function startTeam(userId: string): void {
  * Once per sign-in (the answer is remembered in memory by `registerDevice`; a refusal is retried after a minute, at the next team pulse). Never throws, never
  * blocks the start. When the lock is new, the screens that listed before it existed look again so a box the server already holds for it opens the case.
  */
-export async function registerThisDevice(): Promise<void> {
+export async function registerThisDevice(using?: Pick<TeamApi, 'putDevice'>): Promise<void> {
   try {
-    const [{ registerDevice, currentDeviceId }, { teamApi }, { nudgeTeam }] = await Promise.all([import('./device'), import('./api'), import('./cache')]);
+    const [{ registerDevice, currentDeviceId }, api, { nudgeTeam }] = await Promise.all([import('./device'), using ?? import('./api').then((m) => m.teamApi), import('./cache')]);
     const had = currentDeviceId();
-    await registerDevice(teamApi);
+    await registerDevice(api);
     if (!had && currentDeviceId()) nudgeTeam();
   } catch {
     /* tried again at the next start / team pulse */
