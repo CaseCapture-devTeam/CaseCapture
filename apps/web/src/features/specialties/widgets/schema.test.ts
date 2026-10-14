@@ -5,6 +5,7 @@ import {
   compareNorm,
   moveGroup,
   removeGroup,
+  rowTone,
   condMatches,
   formatNumber,
   interpret,
@@ -205,8 +206,10 @@ describe('table', () => {
     const t = toTable(TOY, { sna: 85, free: 4 }, 'en');
     expect(t.head).toEqual(['Measure', 'Value', 'Norm', 'Interpretation']);
     expect(t.rows).toHaveLength(2);
-    expect(t.rows[0]).toEqual(['SNA', { text: '85°', flag: true }, '82 ± 2°', { text: 'Prognathic', flag: true }]);
+    expect(t.rows[0]).toEqual(['SNA', { text: '85°', flag: true, status: 'high', direction: 'high', tone: 'warn' }, '82 ± 2°', { text: 'Prognathic', flag: true, status: 'high', direction: 'high', tone: 'warn' }]);
+    // a number with no norm to compare with says nothing about its tone
     expect(t.rows[1]).toEqual(['Free', { text: '4', flag: false }, '', { text: '', flag: false }]);
+    expect(t.readings).toBe(true);
 
     const plain = toTable(TOY, { habits: ['digit'] }, 'en');
     expect(plain.head).toEqual(['Measure', 'Value', 'Interpretation']);
@@ -219,12 +222,37 @@ describe('table', () => {
     const ar = toTable(TOY, { sna: 86, snb: 79.5 }, 'ar');
     expect(ar.head[0]).toBe('القياس');
     expect(ar.rows.find((r) => String(r[0]).startsWith('ANB'))?.[0]).toBe('ANB (محسوب)');
-    expect(ar.rows[0][3]).toEqual({ text: 'بارز', flag: true });
+    expect(ar.rows[0][3]).toMatchObject({ text: 'بارز', flag: true });
+  });
+
+  it('keeps what each reading IS on its cells: normal, low, high, a marked reading and a flag (for a screen that draws the form look)', () => {
+    const cellsOf = (data: Record<string, unknown>, label: string) => {
+      const t = toTable(TOY, data, 'en');
+      const row = t.rows.find((r) => String(typeof r[0] === 'string' ? r[0] : r[0].text).startsWith(label))!;
+      return { value: row[1] as Extract<(typeof row)[number], object>, result: row.at(-1) as Extract<(typeof row)[number], object> };
+    };
+    // inside the norm: normal, green
+    expect(cellsOf({ sna: 82 }, 'SNA').value).toMatchObject({ status: 'normal', tone: 'normal', flag: false });
+    // above / below the norm: amber, with the direction as the status
+    expect(cellsOf({ sna: 85 }, 'SNA').value).toMatchObject({ status: 'high', tone: 'warn', flag: true });
+    expect(cellsOf({ sna: 78 }, 'SNA').value).toMatchObject({ status: 'low', tone: 'warn', flag: true });
+    // the interpretation cell carries the same reading
+    expect(cellsOf({ sna: 85 }, 'SNA').result).toMatchObject({ status: 'high', tone: 'warn' });
+    // an option the schema flags is red
+    expect(cellsOf({ molar: 'II' }, 'Molar').value).toMatchObject({ status: 'flag', tone: 'danger', flag: true });
+  });
+
+  it('a marked reading (severity "marked") is red, a mild one amber', () => {
+    expect(rowTone({ status: 'high', severity: 'marked' })).toBe('danger');
+    expect(rowTone({ status: 'low', severity: 'mild' })).toBe('warn');
+    expect(rowTone({ status: 'flag' })).toBe('danger');
+    expect(rowTone({ status: 'normal' })).toBeUndefined();
+    expect(rowTone({ status: 'none' })).toBeUndefined();
   });
 
   it('shows a chosen option as its own answer (flagged when abnormal) and leaves the result column empty', () => {
     const t = toTable(TOY, { molar: 'II' }, 'en');
-    expect(t.rows[0]).toEqual(['Molar', { text: 'Class II', flag: true }, { text: '', flag: false }]);
+    expect(t.rows[0]).toEqual(['Molar', { text: 'Class II', flag: true, status: 'flag', tone: 'danger' }, { text: '', flag: false, status: 'flag', tone: 'danger' }]);
   });
 });
 
@@ -411,8 +439,8 @@ describe('repeat: lists of groups', () => {
     const labels = t.rows.map((r) => (typeof r[0] === 'string' ? r[0] : r[0].text));
     expect(labels).toEqual(['Site 1 — 36', 'Tooth', 'Bone width', 'Diameter', 'Bone left per side', 'Site 3', 'Diameter']);
     expect(t.rows[0]).toEqual([{ text: 'Site 1 — 36', head: true }, { text: '', head: true }, { text: '', head: true }]);
-    expect(t.rows[2]).toEqual(['Bone width', { text: '5 mm', flag: true }, { text: 'Narrow ridge', flag: true }]);
-    expect(t.rows[4]).toEqual(['Bone left per side', { text: '0.5 mm', flag: true }, { text: 'Under 1 mm', flag: true }]); // read-only: not "(calculated)"
+    expect(t.rows[2]).toMatchObject(['Bone width', { text: '5 mm', flag: true }, { text: 'Narrow ridge', flag: true }]);
+    expect(t.rows[4]).toMatchObject(['Bone left per side', { text: '0.5 mm', flag: true }, { text: 'Under 1 mm', flag: true }]); // read-only: not "(calculated)"
     // a quiet prompt is for the form only: it never reaches a slide or the web page
     expect(JSON.stringify(t.rows)).not.toContain('Width not recorded');
     expect(toTable(TOY_REPEAT, { sites: [{ id: 'a' }] }, 'en').rows).toEqual([]);

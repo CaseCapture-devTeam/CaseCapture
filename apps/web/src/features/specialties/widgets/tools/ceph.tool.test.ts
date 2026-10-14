@@ -287,7 +287,7 @@ describe('skeletal class: the app proposes, the dentist confirms', () => {
   it('the printed value is the dentist’s choice only', () => {
     const t = toTable(CEPH_SCHEMA, { sna: 86, snb: 79, skeletalClass: { value: 'III', decision: 'overridden', suggested: 'II' } }, 'en');
     const row = t.rows.find((r) => r[0] === 'Skeletal class (confirmed by the dentist)')!;
-    expect(row[1]).toEqual({ text: 'Skeletal Class III', flag: true });
+    expect(row[1]).toMatchObject({ text: 'Skeletal Class III', flag: true });
     expect(JSON.stringify(t.rows)).not.toContain('Class II ');
   });
 });

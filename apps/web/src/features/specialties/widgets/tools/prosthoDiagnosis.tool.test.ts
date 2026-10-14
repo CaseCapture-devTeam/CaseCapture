@@ -211,7 +211,7 @@ describe('complexity class, based on the ACP PDI (own wording)', () => {
     expect(r({}).fields.pdiClass.label.ar).toContain('ACP');
     const data = { pdiBoneHeight: 12, pdiClass: { value: 'IV', decision: 'overridden', suggested: 'III' } };
     const row = toTable(PROSTHO_SCHEMA, data, 'en').rows.find((x) => String(x[0]).startsWith('Complexity class'))!;
-    expect(row[1]).toEqual({ text: 'Class IV: severely compromised', flag: true });
+    expect(row[1]).toMatchObject({ text: 'Class IV: severely compromised', flag: true });
   });
 });
 

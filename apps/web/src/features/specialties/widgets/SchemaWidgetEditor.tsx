@@ -28,16 +28,19 @@ import {
   PairRow,
   ReviewSwitch,
   RowList,
+  StatusPill,
   SectionHead,
   Unit,
   ValueBox,
+  isAbnormal,
+  jumpToNext,
+  toneOf,
   unitPadding,
-  type RowTone,
+  worstTone,
 } from '@/ui/formField';
 import { Dialog, toast } from '@/ui/overlays';
 import type { WidgetEditorProps } from './tool';
 import {
-  STATUS_WORDS,
   addGroup,
   fieldNorm,
   formatNumber,
@@ -87,15 +90,6 @@ const toLang = (l: string): Lang => (l.startsWith('ar') ? 'ar' : 'en');
 /** Keeps a number reading left-to-right inside Arabic text (Unicode isolate: LRI … PDI). */
 const isolate = (s: string) => String.fromCharCode(0x2066) + s + String.fromCharCode(0x2069);
 
-/** Is a reading outside its norm (low, high or flagged)? A value that is normal, or has no norm, is not. */
-const isAbnormal = (r: FieldResult | undefined): boolean => !!r && !r.hidden && r.filled && (r.status === 'low' || r.status === 'high' || r.status === 'flag');
-
-/** The tint of a row's start edge: red for a flag or a marked reading, amber for the rest that are outside the norm. */
-const toneOf = (r: FieldResult | undefined): RowTone => (isAbnormal(r) ? (r!.status === 'flag' || r!.severity === 'marked' ? 'danger' : 'warn') : undefined);
-
-/** The strongest tint of several readings. */
-const worstTone = (rs: (FieldResult | undefined)[]): RowTone => (rs.some((r) => toneOf(r) === 'danger') ? 'danger' : rs.some((r) => toneOf(r) === 'warn') ? 'warn' : undefined);
-
 /** The longest sentence a number can be read as (its longest band): the space for it is reserved before anything is typed. */
 const longestReading = (f: NumberField | ComputedField, lang: Lang): string => (f.bands ?? []).map((b) => pick(b.label, lang)).reduce((a, b) => (b.length > a.length ? b : a), '');
 
@@ -110,23 +104,6 @@ function nextNumberBox(from: HTMLInputElement): void {
   const next = boxes[boxes.indexOf(from) + 1];
   if (next) next.focus();
   else from.blur();
-}
-
-/** Status pill: icon + word, so it never relies on colour alone. */
-function StatusPill({ r, lang, label, compact }: { r: FieldResult; lang: Lang; label?: string; /** inside a narrow column (the matrix): the words may wrap */ compact?: boolean }) {
-  if (r.status === 'none') return null;
-  const marked = r.severity === 'marked';
-  const tone = r.status === 'normal' ? 'bg-ok-soft text-ok' : marked ? 'bg-danger-soft text-danger' : 'bg-warn-soft text-warn';
-  // A number that is outside its norm AND flagged by a rule still says which way it is off.
-  const shown = r.status === 'flag' && r.direction ? r.direction : r.status;
-  const Icon = shown === 'normal' ? Check : shown === 'high' ? ArrowUp : shown === 'low' ? ArrowDown : Flag;
-  const word = pick(STATUS_WORDS[shown], lang);
-  return (
-    <span data-status={r.status} className={cx('inline-flex items-center gap-1 px-2 py-0.5 text-[12px] font-bold', compact ? 'max-w-full whitespace-normal rounded-xl px-1.5 text-center leading-tight' : 'whitespace-nowrap rounded-full', tone)}>
-      <Icon className="size-3.5" aria-hidden />
-      <span>{label ?? word}</span>
-    </span>
-  );
 }
 
 /* ---------------------------------------------------------------- number */
@@ -1055,24 +1032,6 @@ function sectionScore(sec: WidgetSchema['sections'][number], results: Record<str
   if (!scores.length) return undefined;
   const nums = scores.map((f) => results[f.key]).filter((r): r is FieldResult => !!r && !r.hidden && r.filled && typeof r.value === 'number');
   return nums.length ? nums.reduce((n, r) => n + (r.value as number), 0) : undefined;
-}
-
-/** Goes to the next row of a section that is outside its norm: scrolls it to the middle, outlines it for a moment, and puts the keyboard focus on it. */
-function jumpToNext(section: HTMLElement | null, memory: Record<string, number>, key: string): void {
-  const targets = [...(section?.querySelectorAll<HTMLElement>('[data-abnormal="true"]') ?? [])];
-  if (!targets.length) return;
-  const at = ((memory[key] ?? -1) + 1) % targets.length;
-  memory[key] = at;
-  const el = targets[at]!;
-  const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  el.scrollIntoView?.({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
-  el.setAttribute('data-flash', 'true');
-  window.setTimeout(() => el.removeAttribute('data-flash'), 1600);
-  // a keyboard user lands in the box; on a touch screen the box would open the keyboard, so the row itself takes the focus
-  const control = isCoarsePointer() ? null : el.querySelector<HTMLElement>('input, [role="radio"][aria-checked="true"]');
-  const target = control ?? el;
-  if (target === el) el.tabIndex = -1;
-  target.focus({ preventScroll: true });
 }
 
 /* ---------------------------------------------------------------- suggestions */

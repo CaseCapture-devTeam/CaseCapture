@@ -106,7 +106,7 @@ export function buildCaseHTML(data: any): string {
   // Widget tables (flagged readings highlighted) and, for the tooth chart, its picture as inline SVG.
   const clin=(data.clinical||[]).filter(w=>w&&w.rows&&w.rows.length);
   if(clin.length){
-    const cell=(c,i)=>{const o=(c&&typeof c==='object')?c:{text:c};const tag=i?'td':'th';return `<${tag}${i?'':' scope="row"'} class="${o.head?'grp':o.flag?'flag':''}">${esc(o.text)}</${tag}>`;};
+    const cell=(c,i)=>{const o=(c&&typeof c==='object')?c:{text:c};const tag=i?'td':'th';return `<${tag}${i?'':' scope="row"'} class="${o.head?'grp':o.flag?(o.tone==='warn'?'warn':'flag'):''}">${esc(o.text)}</${tag}>`;};
     sections.push(`
     <section class="sec clinical" data-name="${esc(data.clinicalTitle||WL.clinicalRecords)}">
       <h2 class="stitle reveal">${ttl(data.clinicalPre==null?WL.preClinical:data.clinicalPre,data.clinicalHeading||'Records',data.clinicalTitle||WL.clinicalRecords)}</h2>
@@ -469,6 +469,7 @@ body.light .glow{opacity:.2}
 .clin-tbl thead th{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--mut)}
 .clin-tbl tbody th{font-weight:700;color:var(--ink)}
 .clin-tbl td.flag{color:#e0483f;background:rgba(244,80,80,.1);font-weight:600}
+.clin-tbl td.warn{color:#c2680a;background:rgba(245,158,11,.14);font-weight:600}
 .clin-tbl .grp{background:rgba(127,127,127,.14);font-weight:700;color:var(--ink)}
 .clin-note{margin-top:12px;font-size:13.5px;line-height:1.55;color:var(--mut)}
 .closing{text-align:center}

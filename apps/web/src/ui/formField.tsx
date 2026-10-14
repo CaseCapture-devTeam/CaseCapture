@@ -11,8 +11,10 @@
  * Pure presentation: no clinical rules, no storage.
  */
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
-import { ArrowDown, Check, Flag } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Flag } from 'lucide-react';
 import { cx } from '@/ui/primitives';
+import { isCoarsePointer } from '@/lib/hooks';
+import { STATUS_WORDS, pick, rowTone, type FieldResult, type Lang } from '@/features/specialties/widgets/schema';
 
 /* ------------------------------------------------------------------ breakpoints (mirrored in styles/forms.css) */
 
@@ -588,3 +590,53 @@ export function Unit({ children }: { children: ReactNode }) {
 export function RowList({ children }: { children: ReactNode }) {
   return <div className="cc-list flex flex-col">{children}</div>;
 }
+
+/* ------------------------------------------------------------------ reading status (shared by the form and the read-only views) */
+
+/** What the status pill and the tint need of a reading: the form's `FieldResult` has all of it, and so has a reading cell of a table. */
+export type ReadingState = Pick<FieldResult, 'status' | 'severity' | 'direction'>;
+
+/** Is a reading outside its norm (low, high or flagged)? A value that is normal, or has no norm, is not. */
+export const isAbnormal = (r: FieldResult | undefined): boolean => !!r && !r.hidden && r.filled && (r.status === 'low' || r.status === 'high' || r.status === 'flag');
+
+/** The tint of a row's start edge: red for a flag or a marked reading, amber for the rest that are outside the norm. */
+export const toneOf = (r: FieldResult | undefined): RowTone => (isAbnormal(r) ? rowTone(r!) : undefined);
+
+/** The strongest tint of several readings. */
+export const worstTone = (rs: (FieldResult | undefined)[]): RowTone => (rs.some((r) => toneOf(r) === 'danger') ? 'danger' : rs.some((r) => toneOf(r) === 'warn') ? 'warn' : undefined);
+
+/** Status pill: icon + word, so it never relies on colour alone. */
+export function StatusPill({ r, lang, label, compact }: { r: ReadingState; lang: Lang; label?: string; /** inside a narrow column (the matrix): the words may wrap */ compact?: boolean }) {
+  if (r.status === 'none') return null;
+  const marked = r.severity === 'marked';
+  const tone = r.status === 'normal' ? 'bg-ok-soft text-ok' : marked ? 'bg-danger-soft text-danger' : 'bg-warn-soft text-warn';
+  // A number that is outside its norm AND flagged by a rule still says which way it is off.
+  const shown = r.status === 'flag' && r.direction ? r.direction : r.status;
+  const Icon = shown === 'normal' ? Check : shown === 'high' ? ArrowUp : shown === 'low' ? ArrowDown : Flag;
+  const word = pick(STATUS_WORDS[shown], lang);
+  return (
+    <span data-status={r.status} className={cx('inline-flex items-center gap-1 px-2 py-0.5 text-[12px] font-bold', compact ? 'max-w-full whitespace-normal rounded-xl px-1.5 text-center leading-tight' : 'whitespace-nowrap rounded-full', tone)}>
+      <Icon className="size-3.5" aria-hidden />
+      <span>{label ?? word}</span>
+    </span>
+  );
+}
+
+/** Goes to the next row of a section that is outside its norm: scrolls it to the middle, outlines it for a moment, and puts the keyboard focus on it. */
+export function jumpToNext(section: HTMLElement | null, memory: Record<string, number>, key: string): void {
+  const targets = [...(section?.querySelectorAll<HTMLElement>('[data-abnormal="true"]') ?? [])];
+  if (!targets.length) return;
+  const at = ((memory[key] ?? -1) + 1) % targets.length;
+  memory[key] = at;
+  const el = targets[at]!;
+  const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView?.({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+  el.setAttribute('data-flash', 'true');
+  window.setTimeout(() => el.removeAttribute('data-flash'), 1600);
+  // a keyboard user lands in the box; on a touch screen the box would open the keyboard, so the row itself takes the focus
+  const control = isCoarsePointer() ? null : el.querySelector<HTMLElement>('input, [role="radio"][aria-checked="true"]');
+  const target = control ?? el;
+  if (target === el) el.tabIndex = -1;
+  target.focus({ preventScroll: true });
+}
+

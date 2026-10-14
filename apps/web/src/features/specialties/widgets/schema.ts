@@ -23,8 +23,15 @@ export interface L10n {
 export const pick = (l: L10n | undefined, lang: Lang): string => (l ? l[lang] || l.en : '');
 export const both = (en: string, ar: string = en): L10n => ({ en, ar });
 
-/** A cell of a widget table: plain text, text that is flagged (drawn red on pink), or a heading cell of a group block. */
-export type WidgetCell = string | { text: string; flag?: boolean; head?: boolean };
+/** How strongly a reading stands out: `normal` (inside its norm), `warn` (outside it), `danger` (a flag or a marked reading). */
+export type CellTone = 'normal' | 'warn' | 'danger';
+
+/**
+ * A cell of a widget table: plain text, text that is flagged (drawn red on pink), or a heading cell of a group block.
+ * The reading cells of `readingTable` also carry what the reading IS (`tone`, `status`, `direction`) so a screen can draw it like the form does;
+ * `flag` stays as it was for the exports. A cell with only `flag` reads exactly as before.
+ */
+export type WidgetCell = string | { text: string; flag?: boolean; head?: boolean; tone?: CellTone; status?: Exclude<FieldStatus, 'none'>; direction?: 'low' | 'high' };
 
 /* ---------------------------------------------------------------- declaration */
 
@@ -1062,6 +1069,13 @@ export interface Scope {
 }
 
 const abnormal = (s: FieldStatus) => s === 'low' || s === 'high' || s === 'flag';
+
+/** The tint of a reading that is outside its norm: red for a flag or a marked reading, amber for the rest. `undefined` when it is not outside its norm. */
+export const rowTone = (r: Pick<FieldResult, 'status' | 'severity'>): 'warn' | 'danger' | undefined => (abnormal(r.status) ? (r.status === 'flag' || r.severity === 'marked' ? 'danger' : 'warn') : undefined);
+
+/** What a reading cell says about its reading (nothing for a reading with no norm to compare with). */
+const readingMeta = (r: FieldResult): Pick<Extract<WidgetCell, object>, 'tone' | 'status' | 'direction'> =>
+  r.status === 'none' ? {} : { status: r.status, tone: rowTone(r) ?? 'normal', ...(r.direction ? { direction: r.direction } : {}) };
 const isChoice = (r: FieldResult) => r.kind === 'select' || r.kind === 'proposal';
 
 function findingsOf(fields: readonly Field[], results: Record<string, FieldResult>): Finding[] {
@@ -1326,6 +1340,8 @@ function collectRows(fields: readonly Field[], scope: Scope): TableRow[] {
 }
 
 export interface TableOut {
+  /** A table of readings (name, value, norm, interpretation) made by {@link readingTable}: a screen may draw it as measurement rows. Absent on any other table. */
+  readings?: true;
   head: string[];
   rows: WidgetCell[][];
   colW?: number[];
@@ -1352,9 +1368,10 @@ export function readingTable(fields: readonly Field[], scope: Scope, lang: Lang,
     const label = pick(r.label, lang) + (r.derived ? (lang === 'ar' ? ' (محسوب)' : ' (calculated)') : '');
     // A chosen option already says what it is (its cell is flagged when it is abnormal), so only numbers get a High / Low word.
     const result = r.interpretation ? pick(r.interpretation, lang) : r.status === 'none' || isChoice(r) || r.kind === 'toothPicker' ? '' : pick(STATUS_WORDS[r.status === 'flag' && r.direction ? r.direction : r.status], lang);
-    return [label, { text: pick(r.display, lang), flag: flagged }, ...(withNorm ? [normCell(r, lang)] : []), { text: result, flag: flagged && !!result }];
+    const meta = readingMeta(r);
+    return [label, { text: pick(r.display, lang), flag: flagged, ...meta }, ...(withNorm ? [normCell(r, lang)] : []), { text: result, flag: flagged && !!result, ...meta }];
   });
-  return { head, rows: body, colW: withNorm ? [3.6, 2.2, 2.4, 3.75] : [4.2, 3.4, 4.35] };
+  return { readings: true, head, rows: body, colW: withNorm ? [3.6, 2.2, 2.4, 3.75] : [4.2, 3.4, 4.35] };
 }
 
 /** The widget as a table for a slide or the web page (see {@link readingTable}). */

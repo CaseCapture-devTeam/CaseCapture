@@ -122,9 +122,9 @@ describe('chips and the slide', () => {
     const ctx = (lang: 'en' | 'ar') => ({ c: { patient: {}, widgets: { implantRisk: all('low', { smoking: 'high', sacSurgery: { value: 'complex', decision: 'accepted', suggested: 'complex' } }) }, output: { lang } } }) as unknown as DeckContext;
     const en = widgetTable(ctx('en'), 'implantRisk')!;
     expect(en.rows).toHaveLength(12 + 2 + 1); // twelve factors, two counts, the chosen class
-    expect(en.rows.at(-1)![1]).toEqual({ text: 'Complex', flag: true });
+    expect(en.rows.at(-1)![1]).toMatchObject({ text: 'Complex', flag: true });
     const ar = widgetTable(ctx('ar'), 'implantRisk')!;
     expect(ar.rows[0][0]).toBe('الحالة الطبية');
-    expect(ar.rows.at(-1)![1]).toEqual({ text: 'معقد (Complex)', flag: true });
+    expect(ar.rows.at(-1)![1]).toMatchObject({ text: 'معقد (Complex)', flag: true });
   });
 });

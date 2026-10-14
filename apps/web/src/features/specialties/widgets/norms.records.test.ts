@@ -201,8 +201,8 @@ describe('implant site: parsing, old data and slides', () => {
     const t = pages[0].table;
     expect(t.head).toEqual(['Measure', 'Value', 'Norm', 'Interpretation'].filter((h) => t.head.includes(h)));
     const row = (label: RegExp) => t.rows.find((r) => label.test(typeof r[0] === 'string' ? r[0] : r[0].text))!;
-    expect(row(/^Bone width/)[1]).toEqual({ text: '5.9 mm', flag: true });
-    expect(row(/^Bone left on each side/)[1]).toEqual({ text: '0.95 mm', flag: true });
+    expect(row(/^Bone width/)[1]).toMatchObject({ text: '5.9 mm', flag: true });
+    expect(row(/^Bone left on each side/)[1]).toMatchObject({ text: '0.95 mm', flag: true });
     const checks = t.rows.filter((r) => r[0] === 'Check').map((r) => (r[r.length - 1] as { text: string }).text);
     expect(checks).toEqual(['Less than 2 mm from the nerve canal: keep a 2 mm safety zone', 'Restorative space 7 mm is less than the 8 mm usually needed for this restoration']);
     expect(pages[1].table.rows).toHaveLength(1); // the width, and nothing else (the tooth is in the slide title)
