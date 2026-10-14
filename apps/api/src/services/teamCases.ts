@@ -424,8 +424,13 @@ export async function openTeamCase(db: Db, me: string, id: string, after: number
       from team_entries te where te.team_case_id = ${id} and te.seq > ${after} and ${access} order by te.seq limit ${TEAM_ENTRIES_PAGE + 1}`),
     db.all(sql`select tb.id as id, tb.size as size, tb.added_by as added_by, tb.created_at as created_at
       from team_blobs tb where tb.team_case_id = ${id} and ${lead} order by tb.created_at, tb.id limit ${TEAM_BLOBS_MAX}`),
-    db.all(sql`select ti.id as id, ti.role as role, ti.stage_grant as stage_grant, ti.for_user_id as for_user_id, ti.uses as uses, ti.max_uses as max_uses, ti.created_at as created_at, ti.expires_at as expires_at, ti.revoked_at as revoked_at
-      from team_invites ti where ti.team_case_id = ${id} and ${lead} order by ti.created_at desc, ti.id limit 100`),
+    db.all(sql`select ti.id as id, ti.role as role, ti.stage_grant as stage_grant, ti.for_user_id as for_user_id, ti.uses as uses, ti.max_uses as max_uses, ti.created_at as created_at, ti.expires_at as expires_at, ti.revoked_at as revoked_at,
+        um.user_id as used_by_id, uu.name as used_by_name, um.joined_at as used_at
+      from team_invites ti
+      left join team_members um on um.team_case_id = ti.team_case_id and um.invite_id = ti.id
+        and um.user_id = (select m2.user_id from team_members m2 where m2.team_case_id = ti.team_case_id and m2.invite_id = ti.id order by m2.joined_at, m2.user_id limit 1)
+      left join users uu on uu.id = um.user_id
+      where ti.team_case_id = ${id} and ${lead} order by ti.created_at desc, ti.id limit 100`),
     // round 7 (lead): the OPEN colleague suggestions, who suggested whom (the dentist directory fields only); (member): what I suggested; (lead): the live e-mail invitations
     db.all(sql`select s.id as id, s.by_user_id as by_id, bu.name as by_name, s.target_user_id as target_id, tu.name as target_name, tu.main_specialty as target_specialty,
         tu.governorate as target_governorate, s.target_email as target_email, s.created_at as created_at
@@ -498,6 +503,7 @@ function toInviteDto(r: Row): TeamInviteDto {
     createdAt: num(r.created_at),
     expiresAt: num(r.expires_at),
     revokedAt: orNull(r.revoked_at),
+    ...(r.used_by_id !== null && r.used_by_id !== undefined ? { usedBy: { userId: String(r.used_by_id), name: String(r.used_by_name), joinedAt: num(r.used_at) } } : {}),
   };
 }
 

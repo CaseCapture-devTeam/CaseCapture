@@ -330,7 +330,7 @@ function clearAutoTimers() {
 
 /** Is an automatic update still something we want to do (a page known, a version waiting, nothing tried yet, no "Later" running)? */
 function autoWanted(): boolean {
-  if (!running || currentPath === null || autoAttempted || autoBlocked) return false;
+  if (!running || currentPath === null || currentPath.startsWith('/j/') || autoAttempted || autoBlocked) return false; // an invitation page is never reloaded behind the visitor's back
   const s = useAppUpdate.getState();
   // "Later" is the dentist's own word: nothing is switched on behind their back until it is over.
   return s.ready && !s.applying && s.snoozedUntil === 0;

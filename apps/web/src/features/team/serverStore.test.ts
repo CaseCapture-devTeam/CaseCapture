@@ -407,14 +407,16 @@ describe('the lead', () => {
         ['Dr. Other', 'viewer'],
       ]);
       expect(members[0]!.stageIds).toEqual(['p:1']);
-      // Both invites are used up: none is listed. A new one is.
-      expect(await lead.store.listInvites(caseId)).toEqual([]);
+      // Both invites are used up: they are listed as used (who joined with them, with the terms for a new link), not as links to send. A new one is listed too.
+      const used = await lead.store.listInvites(caseId);
+      expect(used.map((i) => i.usedBy?.name).sort()).toEqual(['Dr. Colleague', 'Dr. Other']);
+      expect(used.find((i) => i.usedBy?.name === 'Dr. Colleague')!.terms).toEqual({ role: 'contributor', stageIds: ['p:1'] });
       const fresh = await lead.store.invite(caseId, { role: 'viewer', stageIds: [], forUser: { userId: col.userId, name: 'Dr. Colleague' } });
-      const listed = await lead.store.listInvites(caseId);
+      const listed = (await lead.store.listInvites(caseId)).filter((i) => !i.usedBy);
       expect(listed).toHaveLength(1);
       expect(listed[0]).toMatchObject({ inviteId: fresh.inviteId, forUser: { userId: col.userId, name: 'Dr. Colleague' } });
       await lead.store.revokeInvite(caseId, fresh.inviteId);
-      expect(await lead.store.listInvites(caseId)).toEqual([]);
+      expect((await lead.store.listInvites(caseId)).filter((i) => !i.usedBy)).toEqual([]);
       await lead.store.revoke(caseId, col.userId);
       expect((await lead.store.listMembers(caseId)).map((m) => m.name)).toEqual(['Dr. Other']);
     });

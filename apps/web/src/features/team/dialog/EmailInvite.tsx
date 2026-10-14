@@ -1,16 +1,19 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CircleCheck, Mail, Send } from 'lucide-react';
+import { CircleCheck, Mail, MessageCircle, Send } from 'lucide-react';
 import { isEmail } from '@casecapture/shared';
 import { Button, Input, cx } from '@/ui/primitives';
 import { SectionFold } from '@/ui/fold';
-import { TeamInviteError, type TeamStore } from '../store';
+import { TeamInviteError, type Invite, type InviteOptions, type TeamStore } from '../store';
+import { InviteLinkCard } from './InviteLinkCard';
 import { ProblemBox } from './bits';
 import { RoleStages, type Role } from './RoleStages';
 
 export interface EmailInviteProps {
   store: TeamStore;
   caseId: string;
+  /** The lead's name, for the words of the WhatsApp message. */
+  lead: string;
   stages: { id: string; title: string }[];
   /** Opened from a colleague's suggestion: this address is filled in, the way opens at once, and the suggestion is approved with the invitation. */
   initialEmail?: string;
@@ -19,6 +22,8 @@ export interface EmailInviteProps {
   stageId?: string;
   /** An invitation went: the lists under the form read again. */
   onCreated: () => void;
+  /** The lead made a link of their own for the same colleague ("Also send the link on WhatsApp"): the lists read again, nothing else changes. */
+  onLinkMade?: () => void;
 }
 
 /** The screen's words for a refusal. */
@@ -36,7 +41,7 @@ const wordsOf = (e: unknown, t: (k: string) => string): { words: string; retry: 
  * own, and "Send invitation". The server's answer is always the same, so this screen says the same sentence whether or not the address has an account (it cannot
  * know). The e-mail carries the lead's name, never the case key or anything about the patient.
  */
-export function EmailInvite({ store, caseId, stages, initialEmail, suggestionId, stageId, onCreated }: EmailInviteProps) {
+export function EmailInvite({ store, caseId, lead, stages, initialEmail, suggestionId, stageId, onCreated, onLinkMade }: EmailInviteProps) {
   const { t } = useTranslation();
   const id = useId();
   const [email, setEmail] = useState(initialEmail ?? '');
@@ -46,6 +51,11 @@ export function EmailInvite({ store, caseId, stages, initialEmail, suggestionId,
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<{ words: string; retry: boolean } | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
+  /** What the last invitation gave, so a one-use link with the same terms can be made for the same colleague (the e-mail itself never holds a link). */
+  const [sentTerms, setSentTerms] = useState<InviteOptions | null>(null);
+  const [alsoLink, setAlsoLink] = useState<Invite | null>(null);
+  const [alsoBusy, setAlsoBusy] = useState(false);
+  const [alsoFailed, setAlsoFailed] = useState(false);
   const [checked, setChecked] = useState(false);
   // The form is drawn only while the way is open (a folded way holds no fields at all).
   // open when an e-mail address came with the dialog (a suggestion), and again whenever one arrives
@@ -75,6 +85,9 @@ export function EmailInvite({ store, caseId, stages, initialEmail, suggestionId,
         ...(suggestionId ? { suggestionId } : {}),
       });
       setSentTo(clean);
+      setSentTerms({ role, stageIds: role === 'contributor' ? owned : [], ...(role === 'contributor' ? { charts } : {}) });
+      setAlsoLink(null);
+      setAlsoFailed(false);
       setEmail('');
       setOwned([]);
       setCharts(true);
@@ -85,6 +98,21 @@ export function EmailInvite({ store, caseId, stages, initialEmail, suggestionId,
       setProblem(wordsOf(e, t as (k: string) => string));
     } finally {
       setSending(false);
+    }
+  };
+
+  /** The link is made here, on this device (with the case key after the #); only its id is known to the server. */
+  const alsoWhatsapp = async () => {
+    if (!sentTerms || alsoBusy) return;
+    setAlsoBusy(true);
+    setAlsoFailed(false);
+    try {
+      setAlsoLink(await store.invite(caseId, sentTerms));
+      onLinkMade?.();
+    } catch {
+      setAlsoFailed(true);
+    } finally {
+      setAlsoBusy(false);
     }
   };
 
@@ -113,6 +141,20 @@ export function EmailInvite({ store, caseId, stages, initialEmail, suggestionId,
               <span>{t('team.net.email.sent', { email: sentTo, interpolation: { escapeValue: false } })}</span>
             </div>
           )}
+          {sentTo && sentTerms && !alsoLink && (
+            <div className="flex flex-col gap-2" data-testid="team-email-also">
+              <p className="text-[12.5px] leading-snug text-ink-3">{t('team.net.email.alsoHint')}</p>
+              {alsoFailed && (
+                <ProblemBox testId="team-email-also-problem">{t('team.dialog.inviteError')}</ProblemBox>
+              )}
+              <div>
+                <Button variant="secondary" loading={alsoBusy} icon={<MessageCircle className="size-4" aria-hidden />} onClick={() => void alsoWhatsapp()} data-testid="team-email-also-whatsapp">
+                  {t('team.net.email.alsoWhatsapp')}
+                </Button>
+              </div>
+            </div>
+          )}
+          {sentTo && alsoLink && <InviteLinkCard invite={alsoLink} lead={lead} title={t('team.net.email.alsoTitle', { email: sentTo, interpolation: { escapeValue: false } })} />}
           <div className="flex flex-col gap-1.5">
             <label htmlFor={`${id}-email`} className="text-[13px] font-semibold text-ink-2">
               {t('team.net.email.label')}

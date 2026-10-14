@@ -170,6 +170,10 @@ export interface Invite {
   /** ms epoch the link stops working. */
   expiresAt?: number;
   forUser?: { userId: string; name: string };
+  /** The link was used: who joined with it and when (ms epoch). Only the lead's list carries it. */
+  usedBy?: { userId: string; name: string; joinedAt: number };
+  /** What the link gave (stages, tooth charts): a new link can be made with the same terms in one tap. */
+  terms?: Pick<InviteOptions, 'role' | 'stageIds' | 'charts'>;
 }
 
 /** What a colleague without an account may see before signing up: no patient data, only who invited them and how many photos there are. */
