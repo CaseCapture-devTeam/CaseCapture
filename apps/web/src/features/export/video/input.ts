@@ -1,11 +1,11 @@
 import { cleanWhatsAppNumber } from '@casecapture/shared';
 import type { CaseRecord } from '@/domain/types';
-import type { Specialty } from '@/features/specialties/catalog';
-import { NO_SAY } from '@/features/patientPage/content';
+import { photoCategoriesFor, type Specialty } from '@/features/specialties/catalog';
+import { NO_SAY, type FoundLine, type PageLine } from '@/features/patientPage/content';
 import { contentFor } from '@/features/patientPage/build';
 import type { PageWording } from '@/features/patientPage/wording';
 import type { PhotoMeta } from '@/features/patientPage/photos';
-import { deriveJourney } from '@/features/cases/journey';
+import { deriveJourney, type StepPhotoRef } from '@/features/cases/journey';
 import { leaksPatient } from '@/features/portfolio/build';
 import { formatDoctor } from '@/lib/text';
 import { ensureContrast, mix } from '@/features/export/looks/color';
@@ -13,13 +13,15 @@ import type { BrandPalette } from '@/features/export/looks/brandPalette';
 import type { MadeWith } from '@/features/export/madeWith';
 import { videoReadiness } from './readiness';
 import { clip } from './storyboard';
-import type { StoryInput } from './types';
+import { templateFor } from './templates';
+import type { PicKind, StoryChapter, StoryFinding, StoryInput, StoryPic } from './types';
 
 /**
- * THE ONE PLACE the film's words are taken from a case. It names every field it reads; a field that is not named here cannot reach a frame. Never read:
+ * THE ONE PLACE the film's words and pictures are taken from a case. It names every field it reads; a field that is not named here cannot reach a frame. Never read:
  * the patient (name, age, date of birth, file number, phone, complaint), the notes, the doctor's free text, the case id. The words come from the patient page's
- * plain-language tables (the same ones the share link and the public portfolio use); a line the dentist typed himself (no plain twin) is left out, and any line,
- * title or type that says the patient's name, phone, file number or date of birth is never used (`leaksPatient`).
+ * plain-language tables (the same ones the share link and the public portfolio use), and where a line has no plain twin the dentist's own typed words are used as he
+ * typed them. EVERY line, title and type goes through `leaksPatient` first: one that says the patient's name, phone, file number or date of birth is never used (a step that
+ * would have to say it is left out of the film).
  */
 
 /** The clinic as the film shows it (the dentist's settings; a plan without branding passes empty strings and no logo). */
@@ -45,6 +47,9 @@ function brandColors(p: BrandPalette | null): StoryInput['clinic']['colors'] {
   return { accent: `#${accent}`, deep: `#${mix(accent, '000000', 0.5)}` };
 }
 
+/** A photo as the film knows it: the record's id, its category and order, and (when known) its size in pixels. */
+export type VideoPhotoMeta = PhotoMeta & { w?: number; h?: number };
+
 export interface StoryInputOptions {
   lang: 'en' | 'ar';
   brand: VideoBrand;
@@ -55,9 +60,33 @@ export interface StoryInputOptions {
   sampleMark: string;
   /** The names the app uses for a specialty in both languages. */
   specialtyName: (id: string) => { en: string; ar: string } | null;
-  /** Photos the film may draw: their records (ids, categories, order); the pixels are never read here. */
-  photos: readonly PhotoMeta[];
+  /** Photos the film may draw: their records (ids, categories, order, size); the pixels are never read here. */
+  photos: readonly VideoPhotoMeta[];
 }
+
+/** How a photo category is told to the film. */
+function picKind(kind: string): PicKind | null {
+  switch (kind) {
+    case 'face':
+    case 'profile':
+      return 'face';
+    case 'intra':
+      return 'intra';
+    case 'opg':
+    case 'ceph':
+    case 'rad':
+      return 'xray';
+    case 'unused':
+      return null;
+    default:
+      return 'other';
+  }
+}
+
+/** An X-ray taken after the treatment (a post-op film, a final scan), told by the id of its category. */
+const AFTER_CATEGORY = /^(post|final|after|result)/i;
+
+const ROLE_RANK: Record<StepPhotoRef['role'], number> = { during: 0, after: 1, before: 2 };
 
 /** The allow-listed input of the film for a case. The case needs a before and an after photo (`videoReadiness`), or this throws `video_missing_*`. */
 export function storyInputOf(c: CaseRecord, sp: Specialty, o: StoryInputOptions): StoryInput {
@@ -65,46 +94,102 @@ export function storyInputOf(c: CaseRecord, sp: Specialty, o: StoryInputOptions)
   const ready = videoReadiness(c, sp, o.photos);
   if (ready.missing) throw new Error(`video_missing_${ready.missing}`);
   const safe = (text: string): string => (text && !leaksPatient(text, c.patient) ? text.replace(/\s+/g, ' ').trim() : '');
+  const tpl = templateFor(c.specialty);
 
-  // The words: the patient page's content for this case, in this language, with no photos and nobody's name.
-  const both = contentFor(c, sp, o.wording, { photoIds: [], showName: false, say: NO_SAY, teeth: false }, o.photos, BRAND_NONE);
+  // ---- the pictures the film may show, with what each one is
+  const cats = photoCategoriesFor(sp);
+  const meta = new Map(o.photos.map((p) => [p.id, p]));
+  const usable = new Set(ready.candidates);
+  const pics: Record<string, StoryPic> = {};
+  const catOf = new Map<string, string>();
+  for (const id of ready.candidates) {
+    const p = meta.get(id);
+    if (!p) continue;
+    const kind = picKind(cats.find((x) => x.id === p.category)?.kind ?? 'other') ?? 'other';
+    pics[id] = { kind, w: Math.max(0, Math.round(p.w ?? 0)), h: Math.max(0, Math.round(p.h ?? 0)) };
+    catOf.set(id, p.category);
+  }
+  const chosen = new Set([...ready.before, ...ready.after]);
+  for (const id of chosen) if (!pics[id] && meta.get(id)) pics[id] = { kind: 'other', w: Math.max(0, Math.round(meta.get(id)!.w ?? 0)), h: Math.max(0, Math.round(meta.get(id)!.h ?? 0)) };
+
+  // ---- the words: the patient page's content for this case, in this language, with the photos the film may show and nobody's name
+  const both = contentFor(c, sp, o.wording, { photoIds: [...usable], showName: false, say: NO_SAY, teeth: false }, o.photos, BRAND_NONE);
   const page = both[lang];
-  const plain = (l: { text: string; source: string }) => (l.source === 'typed' ? '' : safe(l.text));
+  const wordsOf = (l: PageLine | FoundLine): { text: string; typed: boolean } => ({ text: safe(l.text), typed: l.source === 'typed' });
 
-  const found = page.found.map(plain).filter(Boolean);
-  const problem = found.length === 0 ? '' : found.length <= 2 ? found.join('. ').replace(/\.\.+/g, '.') : found[0]!;
-  const findings = found.slice(0, 3);
+  const lines = [...page.found, ...(page.alsoNoted ?? [])];
+  const used = new Set<string>();
+  const findings: StoryFinding[] = [];
+  for (const l of lines) {
+    const w = wordsOf(l);
+    if (!w.text) continue;
+    const photoIds = (l.photos ?? []).map((p) => p.id).filter((id) => usable.has(id) && !chosen.has(id));
+    for (const id of photoIds) used.add(id);
+    findings.push({ text: w.text, typed: w.typed, photoIds: [...new Set(photoIds)].slice(0, 2) });
+  }
+  const problems = page.found.map(wordsOf).filter((w) => w.text).map((w) => w.text);
+  const problem = problems.length === 0 ? '' : problems.length <= 2 ? problems.join('. ').replace(/\.\.+/g, '.') : problems[0]!;
 
   const stages = page.stages.filter((s) => s.steps.length > 0);
   const plan = stages
-    .map((s) => ({ title: plain(s.title) || safe(s.title.text), sub: s.steps[0] ? plain(s.steps[0]) : '' }))
-    .filter((p) => p.title)
-    .slice(0, 3);
-
-  // The done steps with their day and month, and one of the step's own photos taken DURING it (else any of its photos).
-  const view = deriveJourney(c, sp);
-  const wordsOf = new Map<string, string>();
-  for (const s of page.stages) for (const st of s.steps) wordsOf.set(st.key, plain(st));
-  const usable = new Set(o.photos.filter((p) => p.category !== 'unused' || ready.candidates.includes(p.id)).map((p) => p.id));
-  const done = view.stages
-    .flatMap((s) => s.steps.filter((x) => x.status === 'done').map((x) => ({ s, x })))
-    .map(({ s, x }) => {
-      const mine = x.photos.filter((p) => usable.has(p.id));
-      const pick = mine.find((p) => p.role === 'during') ?? mine[0];
-      return { at: x.doneAt, name: wordsOf.get(`s:${s.id}|${x.key}`) ?? '', photoId: pick?.id ?? null };
+    .map((s) => {
+      const title = wordsOf(s.title);
+      const first = s.steps[0] ? wordsOf(s.steps[0]) : { text: '', typed: false };
+      return { title: title.text, sub: first.text, typed: title.typed };
     })
-    .filter((x) => x.name);
-  // At most three, spread over the treatment: the first, a middle one and the last.
-  const spread = done.length <= 3 ? done : [done[0]!, done[Math.floor((done.length - 1) / 2)]!, done[done.length - 1]!];
-  const steps = spread.map((x) => ({ date: x.at ? dayMonth(x.at, lang) : '', name: x.name, photoId: x.photoId }));
-  const dated = done.map((x) => x.at).filter((x): x is number => !!x);
+    .filter((p) => p.title);
+
+  // ---- the treatment: every stage with its done steps, their dates and their photos
+  const view = deriveJourney(c, sp, { untitled: (n) => (lang === 'ar' ? `المرحلة ${n}` : `Stage ${n}`), photoIds: new Set(o.photos.map((p) => p.id)) });
+  const stepLine = new Map<string, PageLine>();
+  for (const s of page.stages) for (const st of s.steps) stepLine.set(st.key, st);
+  const stageTitle = new Map(page.stages.map((s) => [s.id, s.title] as const));
+  const chapters: StoryChapter[] = [];
+  const dated: number[] = [];
+  for (const stage of view.stages) {
+    const steps: StoryChapter['steps'] = [];
+    for (const x of stage.steps) {
+      if (x.status !== 'done') continue;
+      if (x.doneAt) dated.push(x.doneAt);
+      const line = stepLine.get(`s:${stage.id}|${x.key}`);
+      const w = line ? wordsOf(line) : { text: '', typed: false };
+      if (!w.text) continue;
+      const photoIds = x.photos
+        .filter((p) => usable.has(p.id))
+        .sort((a, b) => ROLE_RANK[a.role] - ROLE_RANK[b.role])
+        .map((p) => p.id);
+      for (const id of photoIds) used.add(id);
+      steps.push({ name: w.text, typed: w.typed, date: x.doneAt ? dayMonth(x.doneAt, lang) : '', photoIds: [...new Set(photoIds)].slice(0, 4) });
+    }
+    if (!steps.length) continue;
+    const t = stageTitle.get(stage.id);
+    const title = t ? wordsOf(t) : { text: '', typed: false };
+    chapters.push({ id: stage.id, title: clip(title.text, 56), typed: title.typed, steps });
+  }
   const range = dated.length >= 2 && Math.min(...dated) !== Math.max(...dated) ? `${dayMonth(Math.min(...dated), lang)} ${lang === 'ar' ? 'إلى' : 'to'} ${dayMonth(Math.max(...dated), lang)}` : '';
+
+  // ---- the first pictures of the story and the X-rays, in the order the specialty leads with
+  const free = ready.candidates.filter((id) => !chosen.has(id) && !used.has(id) && pics[id]);
+  const byOrder = (a: string, b: string) => (meta.get(a)?.order ?? 0) - (meta.get(b)?.order ?? 0);
+  const xrayInPart = tpl.before.includes('xrayBefore');
+  const records: string[] = [];
+  for (const kind of tpl.lead) {
+    if (kind === 'xray' && xrayInPart) continue;
+    const ofKind = free.filter((id) => pics[id]!.kind === kind && !records.includes(id)).sort(byOrder);
+    records.push(...ofKind);
+  }
+  const xr = free.filter((id) => pics[id]!.kind === 'xray').sort(byOrder);
+  const xrays = {
+    before: xr.filter((id) => !AFTER_CATEGORY.test(catOf.get(id) ?? '')).slice(0, 4),
+    after: xr.filter((id) => AFTER_CATEGORY.test(catOf.get(id) ?? '')).slice(0, 4),
+  };
 
   const spName = o.specialtyName(c.specialty);
   const speciality = (lang === 'ar' ? spName?.ar : spName?.en) || sp.name;
   const doctor = formatDoctor(c.doctor || o.brand.doctor, lang);
   return {
     lang,
+    specialtyId: c.specialty,
     clinic: {
       // The clinic, the doctor and the specialty belong to the dentist, not to the patient: they are not run through the patient guard (a doctor who shares a family name with the patient is still the doctor).
       name: o.brand.clinic.trim(),
@@ -118,7 +203,10 @@ export function storyInputOf(c: CaseRecord, sp: Specialty, o: StoryInputOptions)
     problem: safe(problem),
     findings,
     plan,
-    steps,
+    chapters,
+    pics,
+    records: records.slice(0, 8),
+    xrays,
     before: ready.before,
     after: ready.after,
     range,
