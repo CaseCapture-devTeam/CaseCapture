@@ -27,12 +27,13 @@ async function apply(db: Db, filter: (entry: Entry) => boolean): Promise<void> {
   }
 }
 
-/** Every migration up to (not including) this one. Picked by name, so another builder's migration number in between does not matter. */
+/** Every migration before this one (a later migration, like 0040, is not part of this database). */
 async function before(): Promise<{ db: Db; close: () => void }> {
   const client = createClient({ url: ':memory:' });
   await client.execute('PRAGMA foreign_keys = ON');
   const db = drizzle(client, { schema });
-  await apply(db, (e) => e.tag !== TAG);
+  const mine = journal().entries.find((e) => e.tag === TAG)!.idx;
+  await apply(db, (e) => e.idx < mine);
   return { db, close: () => client.close() };
 }
 
@@ -46,10 +47,10 @@ const NOTICES = sql`select id, user_id, type, data, read_at, created_at, actor_i
 describe('migration 0039 (share counter and medal: users.signup_share_owner and the share_signup notice)', () => {
   it('is in the journal and its snapshot chains to the snapshot before it', () => {
     const entries = journal().entries;
-    expect(entries.at(-1)).toMatchObject({ tag: TAG });
+    expect(entries.some((e) => e.tag === TAG)).toBe(true);
     const read = (n: string) => JSON.parse(readFileSync(path.join(DRIZZLE, 'meta', `${n}_snapshot.json`), 'utf8')) as { id: string; prevId: string };
     const mine = read('0039');
-    const previous = entries.at(-2)!.tag.slice(0, 4);
+    const previous = entries[entries.findIndex((e) => e.tag === TAG) - 1]!.tag.slice(0, 4);
     expect(mine.prevId).toBe(read(previous).id);
     expect(mine.id).not.toBe(read(previous).id);
   });
@@ -96,7 +97,8 @@ describe('migration 0039 (share counter and medal: users.signup_share_owner and 
     await addUser(db, 'u1');
     await expect(addNotice(db, 'a', 'u1', 'share_signup')).rejects.toThrow();
     await apply(db, (e) => e.tag === TAG);
-    for (const [i, type] of NOTIFICATION_TYPES.entries()) await addNotice(db, `ok${i}`, 'u1', type);
+    // The portfolio notice came with migration 0040: at this version it is still refused (migration0040.test.ts pins it).
+    for (const [i, type] of NOTIFICATION_TYPES.filter((t) => t !== 'portfolio_taken_down').entries()) await addNotice(db, `ok${i}`, 'u1', type);
     expect(NOTIFICATION_TYPES).toContain('share_signup');
     await expect(addNotice(db, 'bad', 'u1', 'share_signups')).rejects.toThrow();
     await expect(addNotice(db, 'bad2', 'u1', '')).rejects.toThrow();
