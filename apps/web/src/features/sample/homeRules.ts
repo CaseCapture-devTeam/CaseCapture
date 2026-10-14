@@ -25,12 +25,13 @@ export function showSampleCard(i: SampleCardInput): boolean {
 export const shouldRemember = (i: { realCases: number | null; dismissed: boolean | undefined }): boolean => (i.realCases ?? 0) > 0 && i.dismissed === false;
 
 /**
- * The specialty the card starts with: the dentist's profile specialty (then the card is just that sample), else their default or last used one with a picker so they can
- * change it, else the first sample.
+ * The specialty the card starts with: the dentist's profile specialty (then the card is just that sample), else the one they picked on the home page before signing up,
+ * else their default or last used one, with a picker so they can change it, else the first sample.
  */
-export function startingSpecialty(i: { profile: string | null; defaultSpecialty: string | null; recent: readonly string[]; offered: readonly string[] }): { id: string; fromProfile: boolean } {
+export function startingSpecialty(i: { profile: string | null; defaultSpecialty: string | null; recent: readonly string[]; offered: readonly string[]; chosen?: string | null }): { id: string; fromProfile: boolean } {
   const ok = (id: string | null | undefined): id is string => !!id && i.offered.includes(id);
   if (ok(i.profile)) return { id: i.profile, fromProfile: true };
-  const other = [i.defaultSpecialty, ...i.recent].find(ok);
+  // the specialty the dentist picked under the film on the home page before signing up comes before a default or a recent one (a new account has none)
+  const other = [i.chosen, i.defaultSpecialty, ...i.recent].find(ok);
   return { id: other ?? i.offered[0] ?? 'ortho', fromProfile: false };
 }

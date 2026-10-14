@@ -171,3 +171,29 @@ describe('Register page: which shared link the sign-up button belonged to (?sh=)
     expect(reg.register.mock.calls[0]![0]).not.toHaveProperty('shareFrom');
   });
 });
+
+describe('Register page: the specialty picked under the home page film (?sp=)', () => {
+  afterEach(() => sessionStorage.removeItem('cc.sp'));
+
+  it('says which sample the first card will offer, remembers the choice for the tab, and sends nothing extra to the server', async () => {
+    await open('?src=home&sp=implant');
+    const note = document.querySelector('[data-testid="register-specialty"]')!;
+    expect(note.textContent).toBe('Your first sample case will be in Implantology.');
+    expect(sessionStorage.getItem('cc.sp')).toBe('implant');
+    await fillAndSubmit();
+    const body = reg.register.mock.calls[0]![0] as Record<string, unknown>;
+    expect(Object.keys(body).sort()).toEqual(['email', 'name', 'password', 'phone']);
+  });
+
+  it('says it in Arabic too', async () => {
+    await i18n.changeLanguage('ar');
+    await open('?sp=endo');
+    expect(document.querySelector('[data-testid="register-specialty"]')!.textContent).toBe('ستكون أول حالة تجريبية لك في علاج الجذور.');
+  });
+
+  it('shows nothing for a specialty that does not exist', async () => {
+    await open('?sp=nonsense');
+    expect(document.querySelector('[data-testid="register-specialty"]')).toBeNull();
+    expect(sessionStorage.getItem('cc.sp')).toBeNull();
+  });
+});

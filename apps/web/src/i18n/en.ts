@@ -496,7 +496,7 @@ const en = {
       password: 'Password', submit: 'Log in', submitting: 'Logging in…', forgot: 'Forgot password?', remember: 'Remember me on this device', noAccount: 'New to CaseCapture?', toRegister: 'Create an account',
     },
     register: {
-      title: 'Create your account', subtitle: 'Free to start. Your first cases are on us.', name: 'Full name', ruleMet: 'done', phone: 'Phone number', phoneHint: 'e.g. 01012345678',
+      title: 'Create your account', subtitle: 'Free to start. Your first cases are on us.', name: 'Full name', pickedSpecialty: 'Your first sample case will be in {{name}}.', ruleMet: 'done', phone: 'Phone number', phoneHint: 'e.g. 01012345678',
       email: 'Email', password: 'Password', passwordHint: 'Your password needs:', ruleLength: 'At least 8 characters', ruleLetters: 'Not only numbers',
       submit: 'Create account', submitting: 'Creating account…', haveAccount: 'Already have an account?', toLogin: 'Log in',
       ...authExtra.en.register,

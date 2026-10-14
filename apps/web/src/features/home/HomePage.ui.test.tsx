@@ -8,6 +8,7 @@ import { useSession } from '@/features/auth/session';
 import { PublicWhenSignedOut } from '@/features/howItWorks/PublicWhenSignedOut';
 import { BUILT_IN_SPECIALTIES } from '@/features/specialties/catalog';
 import HomePage, { HOME_SPECIALTIES } from './HomePage';
+import { FILM_SECONDS } from './film/beats';
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -149,7 +150,7 @@ describe('the home page', () => {
     expect(hrefs(start)).toEqual(['/register?src=home', '/register?src=home', '/register?src=home']);
     expect(hrefs(how)).toEqual(['/how-it-works']);
     // Every section has a heading of its own, and they are all there.
-    expect(qa('h2')).toHaveLength(6);
+    expect(qa('h2')).toHaveLength(7); // the six sections and "See it for your specialty" under the film
     expect(document.title).toBe(i18n.t('home.docTitle'));
     expect(document.head.querySelector('meta[name="description"]')?.getAttribute('content')).toBe(i18n.t('home.metaDescription'));
   });
@@ -188,17 +189,34 @@ describe('the home page', () => {
     expect(qa('[data-specialty]')[0]!.textContent).toBe(BUILT_IN_SPECIALTIES[HOME_SPECIALTIES[0]!]!.nameAr);
   });
 
-  it('gives the picture a name and keeps its insides out of the reading order and the tab order', () => {
+  it('names the film, hides its moving picture from a screen reader, and every svg is named or hidden', () => {
     mountPage();
-    const pic = q('[data-testid="home-sample"]')!;
-    expect(pic.getAttribute('role')).toBe('img');
-    expect(pic.getAttribute('aria-label')).toBe(i18n.t('home.sample.alt'));
-    expect(pic.querySelector('[aria-hidden="true"]')).not.toBeNull();
-    // Every svg on the page is either named or hidden from a screen reader.
+    const film = q('[data-testid="home-film"]')!;
+    expect(film.getAttribute('role')).toBe('group');
+    expect(film.getAttribute('aria-label')).toBe(`CaseCapture in ${FILM_SECONDS} seconds`);
+    expect(q('[data-testid="film-stage"] [aria-hidden="true"]')).not.toBeNull();
     for (const svg of qa('svg')) {
       const hidden = svg.closest('[aria-hidden="true"]') !== null || svg.getAttribute('aria-hidden') === 'true';
       expect(hidden || !!svg.getAttribute('aria-label')).toBe(true);
     }
+  });
+
+  it('puts the film high on a phone (after the headline, before the words) and beside the headline on a wide screen', () => {
+    mountPage();
+    const order = qa('#home-title, [data-testid="home-film"], #home-title ~ div > p').map((e) => e.id || e.getAttribute('data-testid') || e.tagName);
+    expect(order.slice(0, 2)).toEqual(['home-title', 'home-film']);
+    expect(q('[data-testid="home-film"]')!.className).toContain('lg:col-start-2');
+  });
+
+  it('carries the specialty picked under the film to every "Start free" and to the sign-up address', () => {
+    mountPage();
+    expect(hrefs('Start free')).toEqual(['/register?src=home', '/register?src=home', '/register?src=home']);
+    act(() => q('[data-film-specialty="endo"]')!.click());
+    expect(hrefs('Start free')).toEqual(Array(3).fill('/register?src=home&sp=endo'));
+    expect(hrefs('Create account')).toEqual(['/register?src=home&sp=endo']);
+    act(() => q('[data-testid="film-more"]')!.click());
+    act(() => q('[data-film-specialty="perio"]')!.click());
+    expect(hrefs('Start free')).toEqual(Array(3).fill('/register?src=home&sp=perio'));
   });
 
   it('switches the page to Arabic (right to left) from the language button', () => {

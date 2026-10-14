@@ -537,7 +537,7 @@ const ar = {
       password: 'كلمة المرور', submit: 'تسجيل الدخول', submitting: 'جارٍ تسجيل الدخول…', forgot: 'نسيت كلمة المرور؟', remember: 'تذكّرني على هذا الجهاز', noAccount: 'جديد على كيس كابتشر؟', toRegister: 'إنشاء حساب',
     },
     register: {
-      title: 'أنشئ حسابك', subtitle: 'البداية مجانية، وأول حالاتك علينا.', name: 'الاسم الكامل', ruleMet: 'تم', phone: 'رقم الهاتف', phoneHint: 'مثال: 01012345678',
+      title: 'أنشئ حسابك', subtitle: 'البداية مجانية، وأول حالاتك علينا.', name: 'الاسم الكامل', pickedSpecialty: 'ستكون أول حالة تجريبية لك في {{name}}.', ruleMet: 'تم', phone: 'رقم الهاتف', phoneHint: 'مثال: 01012345678',
       email: 'البريد الإلكتروني', password: 'كلمة المرور', passwordHint: 'يجب أن تحتوي كلمة المرور على:', ruleLength: '٨ أحرف على الأقل', ruleLetters: 'ليست أرقامًا فقط',
       submit: 'إنشاء الحساب', submitting: 'جارٍ إنشاء الحساب…', haveAccount: 'لديك حساب بالفعل؟', toLogin: 'تسجيل الدخول',
       ...authExtra.ar.register,

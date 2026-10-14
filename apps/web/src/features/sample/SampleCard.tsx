@@ -8,6 +8,7 @@ import { allSpecialties, useSettings } from '@/app/stores';
 import { useSession } from '@/features/auth/session';
 import { hasSample } from './recipes';
 import { startingSpecialty } from './homeRules';
+import { readStoredSignupSpecialty } from '@/features/auth/signupSpecialty';
 
 /**
  * Home, for a dentist with no case of their own yet: "See a finished case in 2 minutes". Before and after drawings of the sample, one line, "Open the sample case" and
@@ -25,7 +26,7 @@ export function SampleCard({ onOwn, onDismiss }: { onOwn: () => void; onDismiss:
   const defaultSpecialty = useSettings((s) => s.defaultSpecialty);
   const recent = useSettings((s) => s.recentSpecialties);
   const offered = useMemo(() => allSpecialties().filter((s) => hasSample(s.id)), []);
-  const own = startingSpecialty({ profile: profileSpecialty, defaultSpecialty, recent, offered: offered.map((s) => s.id) });
+  const own = startingSpecialty({ profile: profileSpecialty, defaultSpecialty, recent, offered: offered.map((s) => s.id), chosen: readStoredSignupSpecialty() });
   // a dentist whose profile names a specialty gets that sample at once; otherwise a small picker, with the first choice already made so the pictures show something
   const [picked, setPicked] = useState<string>(own.id);
   const showPicker = !own.fromProfile;
