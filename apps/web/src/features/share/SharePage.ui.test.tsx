@@ -108,6 +108,22 @@ describe('the page a share link opens', () => {
     expect(bar.hasAttribute('data-hidden')).toBe(false);
   });
 
+  it('the page clips anything sticking out sideways, and the bar keeps its room on a narrow phone: no small mark under 380 px, tighter buttons, the sign-up button always there', async () => {
+    await render();
+    const wrapper = host!.querySelector<HTMLElement>('[data-share-view]')!;
+    expect(wrapper.className).toContain('overflow-x-clip');
+    const bar = host!.querySelector('header[data-share-bar]')!;
+    expect(bar.querySelector('svg, img')).not.toBeNull();
+    const mark = Array.from(bar.querySelectorAll<HTMLElement>('[class*="sm:hidden"]')).find((el) => (el.getAttribute('class') ?? '').includes('max-[379px]:hidden'));
+    expect(mark).toBeTruthy();
+    for (const sel of ['[data-share-how]', '[data-share-cta]']) {
+      const el = bar.querySelector<HTMLElement>(sel)!;
+      expect(el.className, sel).toContain('max-sm:px-3');
+      expect(el.className, sel).toContain('whitespace-nowrap');
+      expect(el.className, sel).not.toContain('max-sm:hidden');
+    }
+  });
+
   it('while a picture is open the page behind it cannot be pinched: the wrapper and the frame own the touches, the viewport asks for a scale of 1, and it is all put back', async () => {
     const meta = document.createElement('meta');
     meta.name = 'viewport';

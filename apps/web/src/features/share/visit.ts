@@ -1,5 +1,6 @@
 import { SHARE_ID_RE, SHARE_VISITOR_RE, SHARE_VISIT_MAX_SECONDS, type ShareBeaconBody, type ShareCta } from '@casecapture/shared';
 import { formatDoctor } from '@/lib/text';
+import { FIT_CSS } from '@/features/export/html/fitCss';
 import { CUE_GENTLE_STYLE, HOW_GLYPH_STYLE, HOW_GLYPH_SVG, HOW_RING_HTML, HOW_RING_STYLE } from './howGlyph';
 
 /**
@@ -70,14 +71,15 @@ export function beaconBody(visitor: string, seconds: number, scroll: number, cta
  * scroll position nor reach into its document. Instead a tiny script is added at the end of the decrypted page just before it is shown. It only
  * READS the layout (it changes no style, no element, no text) and posts `{ t: 'cc-scroll', pct }` to its parent, at most about 5 times a second and
  * only when the furthest point reached grows. The page lays itself out in one of three ways, and the script looks at the right place for each:
- *  - a vertical list or a horizontal deck: the page's own `.scroller` (scroll position + visible height or width, over the total; the sign of
- *    `scrollLeft` is ignored so right-to-left decks work);
+ *  - a vertical list or a horizontal deck: the page's own `.scroller` (scroll position + visible height over the total; in the horizontal deck, `.m-slides`,
+ *    the width instead, and the sign of `scrollLeft` is ignored so right-to-left decks work). A vertical list is measured vertically ONLY: its width can
+ *    be wider than the screen (a soft glow sticking out) without anything being left to read there;
  *  - the one-section-at-a-time layout (`.m-cinematic`): the position of the active section among all sections;
  *  - a page that fits on one screen (nothing to scroll): 100.
  * Nothing is measured until the frame has loaded and had a moment to lay out, so a page still being drawn is never mistaken for a short one.
  * The parent listens only to messages from its own frame's window, accepts only that exact shape, and clamps the number to 0..100.
  */
-export const SCROLL_PROBE = `(function(){try{var max=-1,ready=false,w=0;function r(p,v,t){return t>v+2?(p+v)/t:null}function m(){var c=document.querySelector('.m-cinematic');if(c){var s=c.querySelectorAll('.sec');if(s.length>1){for(var i=0;i<s.length;i++)if(s[i].classList.contains('active'))return(i+1)/s.length;return 0}}var e=document.querySelector('.scroller'),x=null,y=null;if(e){y=r(e.scrollTop,e.clientHeight,e.scrollHeight);x=r(Math.abs(e.scrollLeft),e.clientWidth,e.scrollWidth)}if(x===null&&y===null){var d=document.scrollingElement||document.documentElement;y=r(d.scrollTop,d.clientHeight,d.scrollHeight)}if(x===null&&y===null)return 1;return Math.max(x||0,y||0)}function s(){if(!ready)return;var p=Math.max(0,Math.min(100,Math.round(m()*100)));if(p>max){max=p;parent.postMessage({t:'cc-scroll',pct:p},'*')}}function t(){var n=Date.now();if(n-w>200){w=n;s()}}function go(){setTimeout(function(){ready=true;s()},1500)}addEventListener('scroll',t,true);addEventListener('keyup',t,true);addEventListener('click',t,true);setInterval(s,1000);if(document.readyState==='complete')go();else addEventListener('load',go)}catch(e){}})();`;
+export const SCROLL_PROBE = `(function(){try{var max=-1,ready=false,w=0;function r(p,v,t){return t>v+2?(p+v)/t:null}function m(){var c=document.querySelector('.m-cinematic');if(c){var s=c.querySelectorAll('.sec');if(s.length>1){for(var i=0;i<s.length;i++)if(s[i].classList.contains('active'))return(i+1)/s.length;return 0}}var e=document.querySelector('.scroller'),x=null,y=null;if(e){y=r(e.scrollTop,e.clientHeight,e.scrollHeight);if(document.querySelector('.m-slides'))x=r(Math.abs(e.scrollLeft),e.clientWidth,e.scrollWidth)}if(x===null&&y===null){var d=document.scrollingElement||document.documentElement;y=r(d.scrollTop,d.clientHeight,d.scrollHeight)}if(x===null&&y===null)return 1;return Math.max(x||0,y||0)}function s(){if(!ready)return;var p=Math.max(0,Math.min(100,Math.round(m()*100)));if(p>max){max=p;parent.postMessage({t:'cc-scroll',pct:p},'*')}}function t(){var n=Date.now();if(n-w>200){w=n;s()}}function go(){setTimeout(function(){ready=true;s()},1500)}addEventListener('scroll',t,true);addEventListener('keyup',t,true);addEventListener('click',t,true);setInterval(s,1000);if(document.readyState==='complete')go();else addEventListener('load',go)}catch(e){}})();`;
 
 /** The decrypted page with the scroll probe added just before its closing body tag (at the very end when it has none). */
 export function injectScrollProbe(html: string): string {
@@ -93,11 +95,18 @@ export function injectScrollProbe(html: string): string {
 export const SHARE_BAR_PX = 56;
 
 /**
+ * A double tap on the shared case must not zoom the page (it jumps the case about and shows it off centre); a pinch still zooms. `manipulation` allows scrolling and pinch
+ * zoom and nothing else. The picture viewer keeps its own touch rules (they are narrower still, and a narrower rule wins).
+ */
+const SHARE_TOUCH_STYLE = '.js .scroller{touch-action:manipulation}';
+
+/**
  * The share page's bar floats over the case, so the case page's own fixed top row (clinic logo, language) moves down by the bar's height, and the frame says when
  * a picture is opened full screen (the viewer's toolbar sits at the top: the bar gets out of its way). Both are for OUR exported page; another page simply has
- * neither `.topbar` nor `#lb` and nothing happens.
+ * neither `.topbar` nor `#lb` and nothing happens. The text of `FIT_CSS` is added too: a link shared before the page learned to fit a phone holds the older style (stored
+ * encrypted, so it cannot be rewritten), and the same rules put it right when it is viewed.
  */
-export const SHARE_BAR_STYLE = `.topbar{top:calc(${SHARE_BAR_PX}px + env(safe-area-inset-top,0px))!important}`;
+export const SHARE_BAR_STYLE = `.topbar{top:calc(${SHARE_BAR_PX}px + env(safe-area-inset-top,0px))!important}` + SHARE_TOUCH_STYLE + FIT_CSS;
 export const LIGHTBOX_PROBE = `(function(){try{var lb=document.getElementById('lb');if(!lb||!window.MutationObserver)return;var was=null;function say(){var on=lb.classList.contains('on');if(on===was)return;was=on;parent.postMessage({t:'cc-lb',on:on},'*');}new MutationObserver(say).observe(lb,{attributes:true,attributeFilter:['class']});say();}catch(e){}})();`;
 
 /* ------------------------------ the doctor's name, read only here in the browser ------------------------------ */

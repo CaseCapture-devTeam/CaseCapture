@@ -178,7 +178,7 @@ function useVisitMeter(id: string, ready: boolean, frame: RefObject<HTMLIFrameEl
  */
 const linkBtn = (variant: 'primary' | 'glass' | 'quiet') =>
   cx(
-    'inline-flex h-11 shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 text-sm font-semibold outline-none focus-visible:ring-[3px] focus-visible:ring-accent/50',
+    'inline-flex h-11 shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 max-sm:px-3 text-sm font-semibold outline-none focus-visible:ring-[3px] focus-visible:ring-accent/50',
     'transition-[background-color,border-color,color] duration-150 ease-out motion-reduce:transition-none',
     variant === 'primary' && 'cta-glow cue-gentle bg-accent text-on-accent hover:bg-accent-hover',
     variant === 'glass' && 'relative border border-white/25 bg-white/10 text-ink hover:bg-white/20',
@@ -323,7 +323,7 @@ export default function SharePage() {
   }, [id, key, attempt]);
 
   return (
-    <div ref={root} className="relative flex h-dvh flex-col bg-bg" data-share-view={view.kind}>
+    <div ref={root} className="relative flex h-dvh flex-col overflow-x-clip bg-bg" data-share-view={view.kind}>
       {/* A see-through bar that floats over the case: the case fills the whole screen, and the two things a visitor can do next stay in reach. */}
       <header
         data-share-bar
@@ -335,15 +335,15 @@ export default function SharePage() {
           pictureOpen && 'pointer-events-none -translate-y-full opacity-0',
         )}
       >
-        <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-2 px-3 sm:gap-3 sm:px-4">
-          {/* the small mark gives way on the very narrowest phones (under 340 px) so the three buttons keep their room */}
-          <BrandLogo variant="mark" className="h-8 w-auto shrink-0 sm:hidden max-[340px]:hidden" />
+        <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-2 px-2.5 sm:gap-3 sm:px-4">
+          {/* the small mark gives way on narrow phones (under 380 px): the three buttons keep their room, and the sign-up button is never pushed out of the screen */}
+          <BrandLogo variant="mark" className="h-8 w-auto shrink-0 sm:hidden max-[379px]:hidden" />
           <BrandLogo variant="full" className="h-7 w-auto shrink-0 max-sm:hidden" />
           {/* On a phone the bar has no room for a line, and one under it would cover the case's own top row: there the doctor's name is on the closing card. */}
           <p className="min-w-0 flex-1 truncate text-[13px] text-ink-2 max-md:hidden" data-share-banner>
             {doctor ? t('share.page.bannerDoctor', { doctor }) : t('share.page.banner')}
           </p>
-          <div className="ms-auto flex items-center gap-1 sm:gap-1.5">
+          <div className="ms-auto flex min-w-0 items-center gap-1 sm:gap-1.5">
             <Link to="/login" className={cx(linkBtn('quiet'), 'max-sm:hidden')} onClick={() => meter.tapped('login')}>
               {t('share.page.login')}
             </Link>

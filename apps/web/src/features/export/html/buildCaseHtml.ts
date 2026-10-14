@@ -3,6 +3,7 @@ import { esc } from '@/lib/text';
 import { deckLabels } from '../labels';
 import { bestOn } from '../looks/color';
 import { lightboxMathSource } from './lightboxZoom';
+import { FIT_CSS } from './fitCss';
 
 /** Arabic-capable system faces, in the order a phone or a laptop is likely to have them (nothing is embedded). */
 export const ARABIC_STACK = "'IBM Plex Sans Arabic','Segoe UI','SF Arabic','Noto Sans Arabic','Geeza Pro','Tahoma','Arial'";
@@ -708,6 +709,8 @@ html[dir=rtl] .stitle{line-height:1.25}
 .clinic b{flex:1 1 auto;min-width:0;white-space:normal;text-overflow:clip;font-size:12.5px;line-height:1.2;max-height:2.4em;overflow:hidden;overflow-wrap:break-word}
 .brand .cl-logo{flex:none;height:28px;max-width:84px;padding:2px;border-radius:7px}
 }
+/* fit the screen: nothing sticks out sideways (the same text the share page adds to older pages, see fitCss.ts) */
+${FIT_CSS}
 /* motion off for people who ask for it: nothing slides, fades or blurs in, and the big soft glows go quiet */
 @media (prefers-reduced-motion:reduce){
 html,.scroller{scroll-behavior:auto!important}
