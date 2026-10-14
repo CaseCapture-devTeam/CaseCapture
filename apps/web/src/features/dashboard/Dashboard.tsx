@@ -41,9 +41,15 @@ import { SharedCard } from '@/features/team/SharedWithMe';
 import { useSharedList } from '@/features/team/useTeam';
 import { useShareFromMenu } from '@/features/team/useShareFromMenu';
 import { homeShared, mergeRecent, type RecentItem } from './recentMix';
+import { SampleCard } from '@/features/sample/SampleCard';
+import { isSample } from '@/features/sample/flag';
+import { shouldRemember, showSampleCard } from '@/features/sample/homeRules';
+import { useSession } from '@/features/auth/session';
 
 const CHECKLIST_DISMISSED_KEY = 'engage.checklist.dismissed';
 const SUMMARY_SEEN_KEY = 'engage.summary.seen';
+/** The account's memory that the sample card was closed (or a case of their own was made): see features/sample. */
+const SAMPLE_DISMISSED_KEY = 'sample.card.dismissed';
 /** How many cards the "Recent" grid shows. */
 const RECENT_LIMIT = 8;
 
@@ -69,15 +75,22 @@ export function Dashboard() {
   const accountUsesDrive = useAccountUsesDrive();
 
   const data = useLiveQuery(async () => {
-    const cases = (await db.cases.orderBy('updatedAt').reverse().toArray()).filter((c) => !c.deletedAt);
-    const photos = await db.photos.count();
+    const everything = (await db.cases.orderBy('updatedAt').reverse().toArray()).filter((c) => !c.deletedAt);
+    // The made-up sample case is nobody's work: it is on Home as a card at most, and in none of the numbers, lists or lines below.
+    const cases = everything.filter((c) => !isSample(c));
+    const sampleIds = everything.filter(isSample).map((c) => c.id);
+    const photos = (await db.photos.count()) - (sampleIds.length ? await db.photos.where('caseId').anyOf(sampleIds).count() : 0);
     const monthStart = new Date();
     monthStart.setDate(1);
     monthStart.setHours(0, 0, 0, 0);
     // Only the owning case and the date of each photo are read (index keys), never the pictures.
-    const photoOwners = (await db.photos.orderBy('caseId').uniqueKeys()) as string[];
+    const photoOwners = ((await db.photos.orderBy('caseId').uniqueKeys()) as string[]).filter((id) => !sampleIds.includes(id));
     const lm = monthBounds(lastMonth);
-    const lastMonthPhotos = (await db.photos.where('createdAt').between(lm.start, lm.end, true, false).keys()) as number[];
+    let lastMonthPhotos = (await db.photos.where('createdAt').between(lm.start, lm.end, true, false).keys()) as number[];
+    if (sampleIds.length) {
+      const mine = await db.photos.where('caseId').anyOf(sampleIds).filter((p) => p.createdAt >= lm.start && p.createdAt < lm.end).count();
+      if (mine) lastMonthPhotos = lastMonthPhotos.slice(0, Math.max(0, lastMonthPhotos.length - mine));
+    }
     return {
       cases,
       photos,
@@ -93,6 +106,7 @@ export function Dashboard() {
     async () => ({
       dismissed: await kvGet<boolean>(CHECKLIST_DISMISSED_KEY, false),
       seen: await kvGet<string[]>(SUMMARY_SEEN_KEY, []),
+      sampleDismissed: await kvGet<boolean>(SAMPLE_DISMISSED_KEY, false),
     }),
     [],
   );
@@ -109,6 +123,14 @@ export function Dashboard() {
   // What to say on a device with no cases, or while cases are coming in from Google Drive. A dentist who has cases elsewhere never gets the first-case card.
   const welcome = useWelcomeBack(data ? data.cases.length : null);
   const restore = useDrive((s) => s.restore);
+  // The made-up sample case: offered to a signed-in dentist with no case of their own and no welcome-back card; the memory is the account's, so it never returns once they have a case or close it.
+  const signedIn = useSession((s) => !!s.user);
+  const sampleDismissed = flags?.sampleDismissed;
+  const sampleOffered = showSampleCard({ signedIn, realCases: data ? cases.length : null, welcome: welcome.state, waiting: welcome.waiting, connectCollapsed: welcomeBackCollapsed(offer), dismissed: sampleDismissed });
+  const closeSample = () => void kvSet(SAMPLE_DISMISSED_KEY, true);
+  useEffect(() => {
+    if (shouldRemember({ realCases: data ? cases.length : null, dismissed: sampleDismissed })) closeSample();
+  }, [data, cases.length, sampleDismissed]);
   const last = cases[0];
   // The case to continue says what its next step is (only when its journey is on and has a step left).
   const lastNext = useJourneyView(last)?.next ?? null;
@@ -214,7 +236,7 @@ export function Dashboard() {
         <>
           {welcome.state !== 'none' && <WelcomeBackCard state={welcome.state} casesElsewhere={welcome.input.casesElsewhere} onNewCase={showNew} />}
           {/* A truly new dentist keeps the first-case card; so does one who chose "Not now" on the connect card (the quiet line sits above it). */}
-          {(welcome.state === 'none' || (welcome.state === 'connect' && welcomeBackCollapsed(offer))) && <FirstCaseCard onNewCase={showNew} />}
+          {(welcome.state === 'none' || (welcome.state === 'connect' && welcomeBackCollapsed(offer))) && (sampleOffered ? <SampleCard onOwn={showNew} onDismiss={closeSample} /> : <FirstCaseCard onNewCase={showNew} />)}
           {/* No case of their own yet, but colleagues shared some with them: those are what is recent. */}
           {recent.length > 0 && <RecentSection items={recent} actions={actions} />}
         </>

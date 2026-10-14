@@ -227,26 +227,36 @@ export const pruneDismissed = (plan: ToothPlanData, current: readonly Suggested[
  * of their option, and nothing is written by itself.
  */
 export function commitPlanChart(next: ToothPlanData, ctx: PlanSyncContext & { specialtyId: string }, coalesce?: string) {
-  useEditor.getState().update((d) => {
-    const before = parseToothPlan(d.widgets?.[STORE_KEY], ctx.tree);
-    const sp = getSpecialty(d.specialty);
-    const tree = ctx.tree ?? BUILTIN_TREE;
-    // the connected flow keeps the memory of its lines by group (planLines.ts), after the steps are final; the chips of the strip follow their option, here
-    const kept = ctx.auto ? next : syncAppliedChips(d, next, ctx);
-    const dentition = chipDentition(d, kept, ctx);
-    const pruned = pruneDismissed(kept, planSuggestions(kept, ctx.system, ctx.lang, ctx.specialtyId, ctx.tree, dentition), legacyIds(kept, ctx.system, ctx.lang, ctx.specialtyId, ctx.tree, dentition));
-    d.widgets = { ...(d.widgets ?? {}), [STORE_KEY]: pruned };
-    writePlanStepCase(d, syncPlanSteps(d, sp, ctx.tree, { system: ctx.system })); // steps added from the plan follow the teeth
-    if (!ctx.auto) return;
-    // the connected flow: every treatment that gained teeth has its step at once (one Undo takes the treatment, its line and its step back together)
-    const gained = gainedTeeth(before, parseToothPlan(d.widgets?.[STORE_KEY], tree), tree);
-    const taught = getWayTaught();
-    writePlanStepCase(
-      d,
-      ensureSteps(d, sp, tree, gained, { lang: ctx.auto.lang, system: ctx.system, specialtyOf: getSpecialty, way: (item) => offeredWay(item, taught), ...(ctx.auto.untitled ? { untitled: ctx.auto.untitled } : {}) }),
-    );
-    syncLinesOnDraft(d, sp, before, ctx);
-  }, coalesce ? `widget.${STORE_KEY}.${coalesce}` : undefined);
+  useEditor.getState().update((d) => commitPlanOnDraft(d, next, ctx), coalesce ? `widget.${STORE_KEY}.${coalesce}` : undefined);
+}
+
+/** What `commitPlanOnDraft` reads from the dentist's device: the editor passes nothing (the dentist's own specialty and what they taught); the sample builder passes the standard ones. */
+export interface CommitEnv {
+  specialtyOf?: (id: string) => Specialty;
+  taughtWay?: Readonly<Record<string, 'all' | 'each'>>;
+}
+
+/** The body of `commitPlanChart`, on a draft: the chart, its steps, its plan lines (a change to a draft that is inside an editor update, or a case being built). */
+export function commitPlanOnDraft(d: CaseRecord, next: ToothPlanData, ctx: PlanSyncContext & { specialtyId: string }, env: CommitEnv = {}): void {
+  const specialtyOf = env.specialtyOf ?? getSpecialty;
+  const before = parseToothPlan(d.widgets?.[STORE_KEY], ctx.tree);
+  const sp = specialtyOf(d.specialty);
+  const tree = ctx.tree ?? BUILTIN_TREE;
+  // the connected flow keeps the memory of its lines by group (planLines.ts), after the steps are final; the chips of the strip follow their option, here
+  const kept = ctx.auto ? next : syncAppliedChips(d, next, ctx);
+  const dentition = chipDentition(d, kept, ctx);
+  const pruned = pruneDismissed(kept, planSuggestions(kept, ctx.system, ctx.lang, ctx.specialtyId, ctx.tree, dentition), legacyIds(kept, ctx.system, ctx.lang, ctx.specialtyId, ctx.tree, dentition));
+  d.widgets = { ...(d.widgets ?? {}), [STORE_KEY]: pruned };
+  writePlanStepCase(d, syncPlanSteps(d, sp, ctx.tree, { system: ctx.system })); // steps added from the plan follow the teeth
+  if (!ctx.auto) return;
+  // the connected flow: every treatment that gained teeth has its step at once (one Undo takes the treatment, its line and its step back together)
+  const gained = gainedTeeth(before, parseToothPlan(d.widgets?.[STORE_KEY], tree), tree);
+  const taught = env.taughtWay ?? getWayTaught();
+  writePlanStepCase(
+    d,
+    ensureSteps(d, sp, tree, gained, { lang: ctx.auto.lang, system: ctx.system, specialtyOf, way: (item) => offeredWay(item, taught), ...(ctx.auto.untitled ? { untitled: ctx.auto.untitled } : {}) }),
+  );
+  syncLinesOnDraft(d, sp, before, ctx);
 }
 
 /** The strip's "add this chip": into the matching row (or a new one), remembered in `_applied`, in ONE editor update. */

@@ -48,6 +48,7 @@ beforeEach(async () => {
   usePulse.setState({ casesElsewhere: 0 });
   useSession.setState({ online: true });
   await openUserDb('dashboard-test');
+  await kvSet('sample.card.dismissed', true); // these tests are about the first-case card: the sample card has its own tests (Dashboard.sample.ui.test.tsx)
   useReferral.setState({ load: vi.fn(async () => undefined), data: READY, state: 'ready' });
 });
 afterEach(() => {

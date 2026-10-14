@@ -29,6 +29,7 @@ import { teamI18n } from '@/features/team/i18n';
 import { teamTourI18n } from '@/features/team/tour/i18n';
 import { pushI18n } from '@/features/push/i18n';
 import { photoHealthI18n } from '@/features/photos/health/i18n';
+import { sampleI18n } from '@/features/sample/i18n';
 
 const ar = {
   app: { name: 'كيس كابتشر', tagline: 'عروض حالات الأسنان' },
@@ -631,6 +632,7 @@ const ar = {
   teamTour: teamTourI18n.ar,
   push: pushI18n.ar,
   photoHealth: photoHealthI18n.ar,
+  sample: sampleI18n.ar,
   sync: {
     title: 'حالة المزامنة',
     synced: 'كل شيء متزامن', waiting: '{{count}} بانتظار الإرسال', newerWaiting: 'تحديث بانتظارك', syncing: 'جارٍ المزامنة…', offline: 'بدون إنترنت', paused: 'متوقفة', backupIssue: 'مشكلة في النسخ الاحتياطي',

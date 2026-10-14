@@ -1,3 +1,4 @@
+import { isSample } from '@/features/sample/flag';
 import { db } from '@/storage/db';
 import { eqi } from '@/lib/text';
 import type { PlanRowSpec } from '@/features/specialties/catalog';
@@ -27,7 +28,7 @@ export async function loadUsage(specialtyId: string): Promise<TemplateUsage> {
   await db.cases
     .where('specialty')
     .equals(specialtyId)
-    .filter((c) => !c.deletedAt)
+    .filter((c) => !c.deletedAt && !isSample(c))
     .each((c) => {
       usage.cases++;
       for (const [slot, tags] of Object.entries(c.problem)) if (tags.length) bump(usage.problem, slot);
@@ -51,7 +52,7 @@ export async function loadOwnUsage(specialtyId: string, toolId: string): Promise
   await db.cases
     .where('specialty')
     .equals(specialtyId)
-    .filter((c) => !c.deletedAt)
+    .filter((c) => !c.deletedAt && !isSample(c))
     .each((c) => {
       const data = (c.widgets ?? {})[toolId];
       if (!data || typeof data !== 'object') return;
@@ -69,7 +70,7 @@ export async function loadPhotoUsage(specialtyId: string): Promise<Record<string
   const ids = await db.cases
     .where('specialty')
     .equals(specialtyId)
-    .filter((c) => !c.deletedAt)
+    .filter((c) => !c.deletedAt && !isSample(c))
     .primaryKeys();
   const out: Record<string, number> = {};
   if (!ids.length) return out;

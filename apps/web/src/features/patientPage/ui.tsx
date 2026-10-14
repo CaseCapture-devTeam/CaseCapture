@@ -20,6 +20,8 @@ import { captionPageOf, patientCaption } from './tell';
 import { PatientPageDialog } from './PatientPageDialog';
 import { updateFromSaved } from './service';
 import { usePagePrompt, usePatientPageUi } from './store';
+import { isSample } from '@/features/sample/flag';
+import { SampleBlockedDialog } from '@/features/sample/SampleBlocked';
 
 /**
  * The small pieces that put the patient page into the editor: ONE dialog for the whole editor (opened by the journey step's button, the case menu, or
@@ -54,6 +56,8 @@ export function PatientPageHost() {
   }, [c?.id]);
 
   if (!on || !c) return null;
+  // A sample case never gets a patient page: one plain line says why (features/sample).
+  if (isSample(c)) return <SampleBlockedDialog open={open} onOpenChange={setOpen} kind="page" specialty={c.specialty} />;
   return <PatientPageDialog open={open} onOpenChange={setOpen} c={c} sp={getSpecialty(c.specialty)} photos={photos} />;
 }
 
@@ -123,7 +127,7 @@ export function PatientPageUpdateBar() {
   const stale = !!page && !!content && hashOfContent(content) !== page.hash;
   // A live page whose words are not loaded yet says nothing (as before); a case without a (live) page is only asked about a finished tooth or stage.
   const shown = off ? false : live ? !!content && (stale || reason.kind !== 'step') : reason.kind !== 'step';
-  if (!on || !c || !armed || !shown || !first) return null;
+  if (!on || !c || isSample(c) || !armed || !shown || !first) return null;
 
   const system = toothStory(c).system;
   const title =

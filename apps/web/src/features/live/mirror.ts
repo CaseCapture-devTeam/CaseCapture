@@ -1,4 +1,5 @@
 import { LIVE_MIRROR_ASSEMBLE_MS, LIVE_MIRROR_MAX_BOX_CHARS, LIVE_MIRROR_MAX_CHUNKS, TEAM_BOX_CHARS, liveMirrorSchema, type LiveMirror } from '@casecapture/shared';
+import { isSample } from '@/features/sample/flag';
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import { MIRROR_CONFIRM_GRACE_MS, demoteUnconfirmed, noteMirrorSent } from '@/features/drive/mirrorBook';
 import type { MirrorResult } from '@/features/drive/restore';
@@ -291,7 +292,8 @@ export function createMirror(deps: MirrorDeps): Mirror {
       if (!lineOpen || !serverMirror || !deps.apply) return;
       const database = deps.getDb();
       const row = await database.cases.get(caseId);
-      if (!row?.syncId) return;
+      // The made-up sample case stays on this device: it is never put on the live line (features/sample).
+      if (!row?.syncId || isSample(row)) return;
       const from = await deps.deviceId();
       if (!from) return;
       const photos = await database.photos.where('caseId').equals(caseId).toArray();

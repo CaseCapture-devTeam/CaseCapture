@@ -7,6 +7,7 @@ import { duplicateCase } from '@/features/cases/repo';
 import { FullPhotosError } from '@/features/drive/fullPhotos';
 import { fullPhotosMessage } from '@/features/drive/photosMessage';
 import { db } from '@/storage/db';
+import { isSampleId } from '@/features/sample/flag';
 import { pendingOfType } from './events';
 import { decideCreate, decideExport, type CountRule, type GateResult } from './quota';
 import { chargeAfterExport } from './charge';
@@ -73,6 +74,8 @@ export async function markCountedOnCreate(caseId: string): Promise<void> {
 
 /** Duplicate / use-as-template, respecting the create gate. Returns the new case id, or null when blocked or missing. */
 export async function duplicateGated(id: string, asTemplate: boolean): Promise<string | null> {
+  // A copy of the made-up sample is a sample: it uses no case of the balance and is counted nowhere (features/sample).
+  if (await isSampleId(id)) return duplicateCase(id, asTemplate);
   if (!(await allowCreate())) return null;
   let copyId: string | null;
   try {

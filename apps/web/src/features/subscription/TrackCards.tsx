@@ -1,3 +1,4 @@
+import { isSample } from '@/features/sample/flag';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -286,7 +287,7 @@ export function TrackCards({ id }: { id: string }) {
   const [pickedCycle, setPickedCycle] = useState<BillingCycle | null>(null);
 
   // Cases made in the last 30 days: counted from this device only, never sent anywhere.
-  const casesLast30 = useLiveQuery(async () => casesInLast30Days(await db.cases.toArray(), Date.now()), [], 0);
+  const casesLast30 = useLiveQuery(async () => casesInLast30Days((await db.cases.toArray()).filter((c) => !isSample(c)), Date.now()), [], 0);
 
   const list = plans?.plans ?? [];
   const plan = list[0] ?? null;

@@ -11,6 +11,7 @@ import { journeyForCopy, remapStepPhotos, writeJourney } from './journey';
 import { remapPointPhotos, writePointPhotos } from './pointPhotos';
 import { withoutTiny } from '@/features/photos/tiny';
 import { signalCase } from '@/features/live/caseSignal';
+import { isSample } from '@/features/sample/flag';
 
 export const DEFAULT_OUTPUT: OutputSettings = {
   formats: ['pptx'],
@@ -173,8 +174,11 @@ export async function duplicateCase(id: string, asTemplate = false): Promise<str
       await db.cases.put(copy);
     }
   });
-  void trackCaseCreated(copy);
-  void trackFeature(asTemplate ? 'template' : 'duplicate', copy.specialty);
+  // A copy of the made-up sample is a sample too (see features/sample): it announces nothing.
+  if (!isSample(copy)) {
+    void trackCaseCreated(copy);
+    void trackFeature(asTemplate ? 'template' : 'duplicate', copy.specialty);
+  }
   return copy.id;
 }
 
@@ -195,14 +199,23 @@ const tell = (told: Told[], on: boolean): void => told.forEach((t) => signalCase
 async function trashOne(id: string, on: boolean): Promise<void> {
   const now = Date.now();
   const told: Told[] = [];
-  await db.cases.where('id').equals(id).modify((c) => void told.push({ syncId: c.syncId, at: trashed(c, on, now) }));
+  await db.cases.where('id').equals(id).modify((c) => {
+    const at = trashed(c, on, now);
+    // the sample was never on another device: nothing to tell
+    if (!isSample(c)) told.push({ syncId: c.syncId, at });
+  });
   tell(told, on);
 }
 async function trashMany(ids: string[], on: boolean): Promise<number> {
   if (ids.length === 0) return 0;
   const now = Date.now();
   const told: Told[] = [];
-  const n = await db.transaction('rw', db.cases, () => db.cases.where('id').anyOf(ids).modify((c) => void told.push({ syncId: c.syncId, at: trashed(c, on, now) })));
+  const n = await db.transaction('rw', db.cases, () =>
+    db.cases.where('id').anyOf(ids).modify((c) => {
+      const at = trashed(c, on, now);
+      if (!isSample(c)) told.push({ syncId: c.syncId, at });
+    }),
+  );
   // Only after the transaction is in: a rolled-back change must not be announced.
   tell(told, on);
   return n;
@@ -302,9 +315,12 @@ export async function deleteCasesForever(ids: string[], opts: { trashDriveFolder
     const at = new Map(rows.map((r) => [r.id, Math.max(now, r.updatedAt + 1, (r.revivedAt ?? 0) + 1)]));
     stamps = at;
     // `trashDriveFolder`: the dentist also chose to move the patient's folder in Google Drive to the bin; it travels with the deletion.
-    const notes: Tombstone[] = rows.map((r) => ({ id: tombstoneId('case', r.id), kind: 'case', refId: r.id, caseId: r.id, at: at.get(r.id)!, ...(opts.trashDriveFolder ? { trashDriveFolder: true } : {}) }));
+    // The made-up sample was never anywhere else, so no deletion note is written for it (a note would travel to the backup).
+    const samples = new Set(rows.filter(isSample).map((r) => r.id));
+    const notes: Tombstone[] = rows.filter((r) => !samples.has(r.id)).map((r) => ({ id: tombstoneId('case', r.id), kind: 'case', refId: r.id, caseId: r.id, at: at.get(r.id)!, ...(opts.trashDriveFolder ? { trashDriveFolder: true } : {}) }));
     // Only the photos' keys are read here (never the pictures).
     for (const caseId of ids) {
+      if (samples.has(caseId)) continue;
       for (const photoId of (await db.photos.where('caseId').equals(caseId).primaryKeys()) as string[]) {
         notes.push({ id: tombstoneId('photo', photoId), kind: 'photo', refId: photoId, caseId, at: at.get(caseId) ?? now });
       }
@@ -316,7 +332,7 @@ export async function deleteCasesForever(ids: string[], opts: { trashDriveFolder
   });
   // The other devices are told at once (the case's anonymous id and the very time the deletion note carries), before the slower clean-up below. `quiet`: the
   // automatic 30-day purge is nobody's action and every device purges by itself.
-  if (!opts.quiet) for (const row of rows) signalCase(row.syncId, 'deleted', stamps.get(row.id)!);
+  if (!opts.quiet) for (const row of rows) if (!isSample(row)) signalCase(row.syncId, 'deleted', stamps.get(row.id)!);
   // What this device remembered about files saved to Google Drive for these cases goes with them (the files in Drive are the dentist's own and stay).
   await db.kv.bulkDelete(ids.map(exportKey)).catch(() => undefined);
   // So do the finished files kept on this device for these cases (patient data must not outlive the case).

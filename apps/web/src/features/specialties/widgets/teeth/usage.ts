@@ -6,6 +6,7 @@
  * The first time (no counter stored yet) the counters are seeded from the dentist's existing cases: the options on the newest 200 cases, once,
  * when the idle time comes; the pop-up never waits for it. Everything here is tolerant: a closed database or a bad value means "no counts".
  */
+import { isSample } from '@/features/sample/flag';
 import { useEffect, useState } from 'react';
 import { TOOTH_OPTION_ID_RE, type ToothOptionSide } from '@casecapture/shared';
 import { db, kvGet, kvSet } from '@/storage/db';
@@ -138,7 +139,7 @@ export function seedUsage(): Promise<void> {
         for (const s of SIDES) if (stored[s] && !cache[s]) cache[s] = stored[s];
         return;
       }
-      const rows = await db.cases.orderBy('updatedAt').reverse().filter((c) => !c.deletedAt).limit(SEED_CASES).toArray();
+      const rows = await db.cases.orderBy('updatedAt').reverse().filter((c) => !c.deletedAt && !isSample(c)).limit(SEED_CASES).toArray();
       if (generation !== mine) return; // the account changed while we were counting
       const counted = countOptions(rows);
       for (const s of SIDES) {

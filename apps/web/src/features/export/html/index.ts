@@ -1,5 +1,6 @@
 import { justifyKey } from '@/domain/types';
 import { esc } from '@/lib/text';
+import { isSample } from '@/features/sample/flag';
 import { presetAr } from '../labels';
 import { deckPhotoCats } from '@/features/specialties/catalog';
 import { blobToDataUrl } from '@/features/photos/service';
@@ -288,7 +289,10 @@ export function footerLine(ctx: DeckContext): string {
     ? `<a class="ccmw" href="${esc(ctx.madeWith.url)}" target="_blank" rel="noopener" style="display:inline-block;pointer-events:auto;color:inherit;font-size:11px;padding:4px 8px;text-decoration:underline">${esc(ctx.madeWith.line)} · ${esc(ctx.madeWith.cta)}</a>`
     : '';
   // the watermark alone is exactly the line it always was; beside the link it takes a row of its own
-  const wm = ctx.watermark ? (mw ? `<span style="display:block">${esc(ctx.watermark)}</span>` : esc(ctx.watermark)) : '';
+  // The made-up sample case's line is a clear amber label on every page and in print (features/sample), not the quiet grey line of a trial.
+  const sample = !!ctx.watermark && isSample(ctx.c);
+  const label = sample ? `<span class="ccsample" style="display:inline-block;background:#fbbf24;color:#1f2937;font-weight:700;letter-spacing:.04em;padding:4px 12px;border-radius:999px;opacity:1">${esc(ctx.watermark!)}</span>` : '';
+  const wm = sample ? `<span style="display:block;margin-bottom:2px">${label}</span>` : ctx.watermark ? (mw ? `<span style="display:block">${esc(ctx.watermark)}</span>` : esc(ctx.watermark)) : '';
   if (!wm && !mw) return '';
-  return `<div style="position:fixed;bottom:10px;inset-inline:0;text-align:center;pointer-events:none;font:12px system-ui;opacity:.6;z-index:70">${wm}${mw}</div>`;
+  return `<div style="position:fixed;bottom:10px;inset-inline:0;text-align:center;pointer-events:none;font:12px system-ui;opacity:${sample ? 1 : ".6"};z-index:70">${wm}${mw}</div>`;
 }

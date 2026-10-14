@@ -32,6 +32,8 @@ import { TeamCostLine, teamCostText } from './TeamCostLine';
 import type { Invite, ShareOptions } from './store';
 import { useViewer, useTeamStore } from './useTeam';
 import { useTeamNudge } from './cache';
+import { isSample } from '@/features/sample/flag';
+import { SampleBlockedDialog } from '@/features/sample/SampleBlocked';
 
 type Problem =
   | { kind: 'offline' | 'limit' | 'elsewhere' | 'error' | 'notFound' | 'publishLater' | 'pictures' }
@@ -67,7 +69,12 @@ export interface InviteDialogProps {
  * the shared copy is doing, the two switches, a new invite link, the links waiting, the colleagues, and "Stop sharing". Nothing readable about the case or
  * the patient reaches the server (the engine under it seals everything), and the invite link, which carries the key, is shown only here.
  */
-export function InviteDialog({ open, onOpenChange, c, forUser, stageId, forEmail, suggestionId, note, onInvited }: InviteDialogProps) {
+/** A sample case is never shared: it shows one plain line instead (features/sample). */
+export function InviteDialog(props: InviteDialogProps) {
+  return isSample(props.c) ? <SampleBlockedDialog open={props.open} onOpenChange={props.onOpenChange} kind="invite" specialty={props.c.specialty} /> : <InviteDialogOf {...props} />;
+}
+
+function InviteDialogOf({ open, onOpenChange, c, forUser, stageId, forEmail, suggestionId, note, onInvited }: InviteDialogProps) {
   const { t, i18n } = useTranslation();
   const store = useTeamStore();
   const viewer = useViewer();
