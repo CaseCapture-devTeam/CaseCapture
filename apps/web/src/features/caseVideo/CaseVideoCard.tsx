@@ -132,7 +132,8 @@ export function CaseVideoPanel({ c, sp, photos, bare = false }: { c: CaseRecord;
         <div className="flex flex-col gap-3" data-testid="cv-done">
           <p className="text-[14.5px] font-semibold text-ink">{t('caseVideo.preview')}</p>
           <video
-            src={state.url}
+            // the first picture shown is two seconds in, where the clinic name is already on screen (the film itself starts with the logo only)
+            src={`${state.url}#t=2.2`}
             controls
             playsInline
             preload="metadata"

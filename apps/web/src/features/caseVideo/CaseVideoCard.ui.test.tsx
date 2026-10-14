@@ -204,7 +204,7 @@ describe('making the video', () => {
     await act(async () => release!(null));
     await settle();
     expect(q('cv-done')).not.toBeNull();
-    expect(q('cv-player')!.getAttribute('src')).toBe('blob:video-1');
+    expect(q('cv-player')!.getAttribute('src')).toBe('blob:video-1#t=2.2');
     expect(q('cv-details')!.textContent).toBe('24 s · 5 KB · Story');
     expect(q('cv-webm')).toBeNull();
     expect(mocks.track).toHaveBeenCalledWith('case_video_made', 'cosmetic');

@@ -543,7 +543,16 @@ export function createRenderer(ctx: Ctx, sb: Storyboard, assets: Assets, deps: R
       // the picture sits at the end side, the words at the start side
       const textW = w - pad * 2 - (picW ? picW + pad : 0);
       pill(it.date, pad, pad - 6, { bg: soft, fg: accent, size: sq ? 28 : 36, box: w });
-      const nsize = sq ? 36 : 46;
+      // the name shrinks until it fits in the room above "Done" (three lines on a story, two on a square)
+      const maxLines = sq ? 2 : 3;
+      const sizes = sq ? [36, 32, 28, 25] : [46, 40, 35, 31];
+      let nsize = sizes[sizes.length - 1]!;
+      for (const sz of sizes) {
+        if (layout(it.name, sz, 800, SANS, textW, Math.round(sz * 1.2), 'start').lines <= maxLines) {
+          nsize = sz;
+          break;
+        }
+      }
       const nl = layout(it.name, nsize, 800, SANS, textW, Math.round(nsize * 1.2), 'start');
       ctx.fillStyle = C.ink;
       ctx.font = `800 ${nsize}px ${SANS}`;
@@ -551,14 +560,14 @@ export function createRenderer(ctx: Ctx, sb: Storyboard, assets: Assets, deps: R
       ctx.textBaseline = 'alphabetic';
       ctx.direction = rtl ? 'rtl' : 'ltr';
       const nx = rtl ? w - pad - textW : pad;
-      const ny = sq ? 100 : 128;
+      const ny = sq ? 90 : 128;
       for (const tk of nl.toks) ctx.fillText(tk.s, nx + tk.x, ny + tk.y);
       // "Done" with a check that pops in
       const ok = seg(u, at + 0.4, at + 0.7);
-      const cy = h - (sq ? 44 : 60);
+      const cy = h - (sq ? 32 : 60);
       ctx.save();
       ctx.globalAlpha *= ok;
-      const cr = sq ? 20 : 28;
+      const cr = sq ? 18 : 28;
       const cx = rtl ? w - pad - cr : pad + cr;
       ctx.translate(cx, cy);
       const pk = 0.8 + 0.2 * segBack(u, at + 0.4, at + 0.9);
