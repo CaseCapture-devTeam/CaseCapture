@@ -305,6 +305,10 @@ export function TrialGroup({ settings, onSaved, canEdit }: GroupProps) {
             <Input id="team-case-free" type="number" min={0} max={20} step={1} inputMode="numeric" dir="ltr" disabled={!canEdit} value={typeof draft.rules.teamCaseFree === 'number' && Number.isFinite(draft.rules.teamCaseFree) ? draft.rules.teamCaseFree : ''} onChange={(e) => setDraft((d) => ({ ...d, rules: { ...d.rules, teamCaseFree: num(e.target.value) } }))} className={cx(errors.teamCaseFree && '!border-danger')} />
             <ErrorLine code={errors.teamCaseFree} />
           </Field>
+          <Field label={t('console.settings.videoFree')} htmlFor="video-free" hint={t('console.settings.videoFreeHint')} className="max-w-56">
+            <Input id="video-free" type="number" min={0} max={20} step={1} inputMode="numeric" dir="ltr" disabled={!canEdit} value={typeof draft.rules.videoFree === 'number' && Number.isFinite(draft.rules.videoFree) ? draft.rules.videoFree : ''} onChange={(e) => setDraft((d) => ({ ...d, rules: { ...d.rules, videoFree: num(e.target.value) } }))} className={cx(errors.videoFree && '!border-danger')} />
+            <ErrorLine code={errors.videoFree} />
+          </Field>
         </div>
       </Section>
       <SaveBar form={form} disabled={!canEdit} />

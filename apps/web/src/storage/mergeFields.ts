@@ -6,6 +6,7 @@ import { capCleared, parseJourney } from '@/features/cases/journey';
 import { parsePointPhotos } from '@/features/cases/pointPhotos';
 import { mergePointKinds } from '@/features/cases/pointKinds';
 import { mergeTeam, mergeTeamCharge } from '@/features/team/model';
+import { mergeVideoCharge } from '@/features/caseVideo/model';
 import { chipKey } from '@/lib/chipAlias';
 import { mergePatientPageCharge, mergeTrash } from './merge';
 
@@ -382,6 +383,8 @@ export function mergeCaseFields(winner: CaseRecord, loser: CaseRecord): CaseReco
   if (team) out.team = team;
   const teamCharge = mergeTeamCharge(loser.teamCharge, winner.teamCharge);
   if (teamCharge) out.teamCharge = teamCharge;
+  const videoCharge = mergeVideoCharge(loser.videoCharge, winner.videoCharge);
+  if (videoCharge) out.videoCharge = videoCharge;
   const charge = newerCharge(winner.charge, loser.charge);
   if (charge) out.charge = charge;
   out.countedAt = winner.countedAt ?? loser.countedAt ?? null;

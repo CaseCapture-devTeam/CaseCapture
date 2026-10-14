@@ -279,6 +279,14 @@ export interface CaseTeamCharge {
   chargedAt?: number;
 }
 
+/**
+ * What this device knows about the case's VIDEO charge (a case video costs one case, ONCE per case; the dentist's first video is free; making the same video again
+ * is free). `chargedAt` = the server confirmed the charge (ms). No money is stored here, only that it was paid. It lets a video be made again with no connection.
+ */
+export interface CaseVideoCharge {
+  chargedAt?: number;
+}
+
 /** When the dentist last moved this case to the trash (`on: true`) or brought it back (`on: false`). Set only by those two actions, never by a save. */
 export interface CaseTrashAct {
   at: number;
@@ -368,6 +376,8 @@ export interface CaseRecord {
   team?: CaseTeam;
   /** Whether this case's team sharing has been charged (see `CaseTeamCharge`). Missing = never shared. */
   teamCharge?: CaseTeamCharge;
+  /** Whether this case's video has been charged (see `CaseVideoCharge`). Missing = no video made yet. */
+  videoCharge?: CaseVideoCharge;
   /** Set only on the made-up sample case (see `CaseSample`). Never set by any other action; tolerant: anything but an object is "not a sample". */
   sample?: CaseSample;
   /** Reference lines for the final slide of the journal export style (one per line, edited on the export page). Missing = the placeholder lines. */

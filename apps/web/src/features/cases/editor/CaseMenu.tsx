@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Copy, Files, FileStack, FolderOpen, History as HistoryIcon, Link2, MoreHorizontal, Repeat, RotateCcw, Send, Settings2, SlidersHorizontal, Trash2, UserPlus, Users, X } from 'lucide-react';
+import { Clapperboard, Copy, Files, FileStack, FolderOpen, History as HistoryIcon, Link2, MoreHorizontal, Repeat, RotateCcw, Send, Settings2, SlidersHorizontal, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { useEditor, allSpecialties, getSpecialty } from '@/app/stores';
 import { setPhotoCategory } from '@/features/photos/service';
 import type { CaseStatus, Snapshot } from '@/domain/types';
@@ -30,6 +30,7 @@ import { ensureCaseFolder, folderUrl, loadExportRecord, useExportRecords } from 
 import { DriveFilesDialog } from '@/features/drive/DriveFiles';
 import { isConnectedStatus, useDrive } from '@/features/drive/store';
 import { ShareDialog } from '@/features/share/ShareDialog';
+import { CaseVideoDialog } from '@/features/caseVideo/CaseVideoDialog';
 import { usePatientPageUi } from '@/features/patientPage/store';
 import { usePatientPageStale } from '@/features/patientPage/hooks';
 import { useTeamChipData } from '@/features/team/TeamChip';
@@ -56,6 +57,7 @@ export function CaseMenu() {
   // The made-up sample case: it stays on this device, so sharing says why it cannot (a plain line), and it can be put back as it was.
   const sample = isSample(c);
   const [shareOpen, setShareOpen] = useState(false);
+  const [videoOpen, setVideoOpen] = useState(false);
   const teamsOn = features.teams;
   const [inviteOpen, setInviteOpen] = useState(false);
   const teamChip = useTeamChipData(teamsOn ? c.team?.id : undefined);
@@ -124,6 +126,8 @@ export function CaseMenu() {
     ...(templatesOn ? [{ label: t('library.useAsTemplate'), icon: <FileStack />, onSelect: () => void run('template', makeTemplate) }] : []),
     ...(pageOn ? [{ label: pageStale ? t('patientPage.menuStale') : t('patientPage.menu'), icon: <Send />, separatorBefore: true, onSelect: () => usePatientPageUi.getState().setOpen(true) }] : []),
     ...(shareOffered ? [{ label: t('share.menu'), icon: <Link2 />, separatorBefore: true, onSelect: () => setShareOpen(true) }] : []),
+    // A short film of the case, made on this device (the same card as on the export page).
+    ...(!c.deletedAt ? [{ label: t('caseVideo.menu'), icon: <Clapperboard />, separatorBefore: !shareOffered, onSelect: () => setVideoOpen(true) }] : []),
     // A shared case: its team page first, then the sharing (who is on it, stop sharing).
     ...(teamsOn && c.team ? [{ label: <TeamPageMenuLabel unread={teamChip?.unread ?? 0} />, icon: <Users />, separatorBefore: !pageOn, onSelect: () => nav(sharedCaseRoute(c.team!.id)) }] : []),
     ...(teamsOn ? [{ label: teamLabel, icon: <UserPlus />, separatorBefore: !pageOn && !c.team, onSelect: () => setInviteOpen(true) }] : []),
@@ -147,6 +151,7 @@ export function CaseMenu() {
         items={items}
       />
       {driveOn && driveConnected && <DriveFilesDialog caseId={c.id} open={driveFilesOpen} onOpenChange={setDriveFilesOpen} />}
+      {videoOpen && <CaseVideoDialog open={videoOpen} onOpenChange={setVideoOpen} c={c} sp={getSpecialty(c.specialty)} photos={photos} />}
       {shareOffered && !sample && <ShareDialog open={shareOpen} onOpenChange={setShareOpen} c={c} sp={getSpecialty(c.specialty)} photos={photos} />}
       {shareOffered && sample && <SampleBlockedDialog open={shareOpen} onOpenChange={setShareOpen} kind="share" specialty={c.specialty} />}
       {teamsOn && inviteOpen && (

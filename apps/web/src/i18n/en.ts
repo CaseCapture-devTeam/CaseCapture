@@ -23,6 +23,7 @@ import { casesTabsI18n } from '@/features/cases/tabs.i18n';
 import { rewardsI18n } from '@/features/hero/i18n';
 import { shareI18n } from '@/features/share/i18n';
 import { portfolioI18n } from '@/features/portfolio/i18n';
+import { caseVideoI18n } from '@/features/caseVideo/i18n';
 import { patientPageI18n } from '@/features/patientPage/i18n';
 import { teamI18n } from '@/features/team/i18n';
 import { teamTourI18n } from '@/features/team/tour/i18n';
@@ -588,6 +589,7 @@ const en = {
   rewards: rewardsI18n.en,
   share: shareI18n.en,
   portfolio: portfolioI18n.en,
+  caseVideo: caseVideoI18n.en,
   patientPage: patientPageI18n.en,
   team: teamI18n.en,
   teamTour: teamTourI18n.en,
@@ -785,8 +787,8 @@ const en = {
     negativeShort: 'Below zero', negativeNote: 'Your credits are below zero. Recharge to continue exporting.',
     history: 'Recent activity', seeAll: 'See all', showLess: 'Show less', empty: 'No activity yet. Recharge credits to get started.',
     historyUnavailable: 'Your activity can’t be loaded right now.', loadFailed: 'We couldn’t load your credits.',
-    kind: { topup: 'Recharge', bonus: 'Free credits', charge: 'Case export', page: 'Patient page', team: 'Shared case', adjustment: 'Adjustment', refund: 'Refund', other: 'Movement' }, newCycle: '(new case)',
-    pageFree: 'Free patient page', teamFree: 'Free shared case', pageFreeAmount: 'Free', pageCase: '1 case', pageHint: { trial: 'Free trial case', plan: 'Case from your plan', bonus: 'Extra case', free_page: 'One of your free first pages', free_team: 'One of your free first shared cases' },
+    kind: { topup: 'Recharge', bonus: 'Free credits', charge: 'Case export', page: 'Patient page', team: 'Shared case', video: 'Case video', adjustment: 'Adjustment', refund: 'Refund', other: 'Movement' }, newCycle: '(new case)',
+    pageFree: 'Free patient page', teamFree: 'Free shared case', videoFree: 'Free case video', pageFreeAmount: 'Free', pageCase: '1 case', pageHint: { trial: 'Free trial case', plan: 'Case from your plan', bonus: 'Extra case', free_page: 'One of your free first pages', free_team: 'One of your free first shared cases', free_video: 'Your free first case video' },
     chipEquals_one: '= {{count}} case', chipEquals_other: '= {{count}} cases',
     chipHint: 'Your credits', chipNegativeHint: 'Your credits are below zero. Recharge to continue.',
     pickAmount: 'Choose an amount', tierPay: 'Pay {{amount}}', tierBonus: '+{{bonus}} free',

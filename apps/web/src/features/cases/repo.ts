@@ -80,6 +80,8 @@ export async function saveCase(c: CaseRecord) {
       row.charge = newerCharge(prev.charge, row.charge);
       // The memory that sharing the case with a team was paid for only ever moves forward too (an undo or a restored version must never make it look unpaid).
       if (prev.teamCharge) row.teamCharge = prev.teamCharge;
+      // ...and so does the memory that the case's video was paid for.
+      if (prev.videoCharge) row.videoCharge = prev.videoCharge;
       // The Drive bookkeeping belongs to the database, not to the editor's copy of the case (which may be older than a backup pass).
       row.driveFolderId = prev.driveFolderId ?? row.driveFolderId ?? null;
       row.driveSyncedAt = prev.driveSyncedAt ?? row.driveSyncedAt ?? null;
@@ -140,6 +142,8 @@ export async function duplicateCase(id: string, asTemplate = false): Promise<str
   // A copy must never be able to publish over (or stop) another case's team case, and it is a new case for the charge too.
   delete copy.team;
   delete copy.teamCharge;
+  // A copy is a new case for the video charge too.
+  delete copy.videoCharge;
   // A template has no photos, so the links of the diagnosis points have nothing to point at; a plain duplicate re-links its own copies below.
   if (asTemplate) delete copy.pointPhotos;
   // ...and a template starts with no choices of finding or problem: they belong to the patient it was made from.

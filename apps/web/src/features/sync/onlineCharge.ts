@@ -17,7 +17,7 @@ import { ensureSyncId } from './syncId';
  */
 
 export type ChargeAttempt =
-  | { ok: true; cycle: number; reason: ChargeReason; chargedAt: number; alreadyCharged: boolean; source: ChargeResponse['source']; freePagesLeft?: number; freeTeamCasesLeft?: number }
+  | { ok: true; cycle: number; reason: ChargeReason; chargedAt: number; alreadyCharged: boolean; source: ChargeResponse['source']; freePagesLeft?: number; freeTeamCasesLeft?: number; freeVideosLeft?: number }
   /** No connection (or the server could not be reached): nothing was exported, nothing was charged (or it will be repeated safely). */
   | { ok: false; why: 'offline' }
   /** Nothing covers the case. The "out of cases" dialog has been opened. */
@@ -47,19 +47,21 @@ export interface ChargeOptions {
  * What one charge asks for: an export's cycle and reason (an export, or the first share link of a case, which counts as its export: same request), the case's patient page
  * (once per case; `legacy` = the page was made before pages cost a case), or the case's team sharing (once per case).
  */
-type Wanted = { cycle: number; reason: ChargeReason; quiet?: true } | { page: true; legacy: boolean } | { team: true };
+type Wanted = { cycle: number; reason: ChargeReason; quiet?: true } | { page: true; legacy: boolean } | { team: true } | { video: true };
 
 async function run(c: Pick<CaseRecord, 'id' | 'syncId'>, wanted: Wanted): Promise<ChargeAttempt> {
   if (!isOnline()) return { ok: false, why: 'offline' };
   // Only an export opens the global "out of cases" dialog; a patient page, a shared case and a share link show the same message inside their own dialog.
-  const own = 'page' in wanted || 'team' in wanted || ('quiet' in wanted && wanted.quiet === true);
+  const own = 'page' in wanted || 'team' in wanted || 'video' in wanted || ('quiet' in wanted && wanted.quiet === true);
   try {
     const res = await api.charge(
       'page' in wanted
         ? { caseRef: await ensureSyncId(c), cycle: 1, reason: 'first', kind: 'patient_page', ...(wanted.legacy ? { legacy: true as const } : {}) }
         : 'team' in wanted
           ? { caseRef: await ensureSyncId(c), cycle: 1, reason: 'first', kind: 'team_case' }
-          : { caseRef: await ensureSyncId(c), cycle: wanted.cycle, reason: wanted.cycle === 1 ? 'first' : wanted.reason === 'first' ? 'photos_replaced' : wanted.reason },
+          : 'video' in wanted
+            ? { caseRef: await ensureSyncId(c), cycle: 1, reason: 'first', kind: 'video' }
+            : { caseRef: await ensureSyncId(c), cycle: wanted.cycle, reason: wanted.cycle === 1 ? 'first' : wanted.reason === 'first' ? 'photos_replaced' : wanted.reason },
     );
     // The fresh card carries the updated numbers (cases left, wallet balance), so the chip and the next plan are right.
     const levelBefore = useSession.getState().licence?.level?.id;
@@ -67,7 +69,7 @@ async function run(c: Pick<CaseRecord, 'id' | 'syncId'>, wanted: Wanted): Promis
     // A charge that reached a new level wrote a notice on the server: fetch it now so the celebration happens at once.
     const levelAfter = useSession.getState().licence?.level?.id;
     if (levelBefore && levelAfter && levelBefore !== levelAfter) void useBilling.getState().loadNotifications();
-    return { ok: true, cycle: res.cycle, reason: res.reason, chargedAt: res.chargedAt, alreadyCharged: res.alreadyCharged, source: res.source, ...(res.freePagesLeft !== undefined ? { freePagesLeft: res.freePagesLeft } : {}), ...(res.freeTeamCasesLeft !== undefined ? { freeTeamCasesLeft: res.freeTeamCasesLeft } : {}) };
+    return { ok: true, cycle: res.cycle, reason: res.reason, chargedAt: res.chargedAt, alreadyCharged: res.alreadyCharged, source: res.source, ...(res.freePagesLeft !== undefined ? { freePagesLeft: res.freePagesLeft } : {}), ...(res.freeTeamCasesLeft !== undefined ? { freeTeamCasesLeft: res.freeTeamCasesLeft } : {}), ...(res.freeVideosLeft !== undefined ? { freeVideosLeft: res.freeVideosLeft } : {}) };
   } catch (e) {
     if (isApiError(e)) {
       if (e.status === 402 && e.code === 'no_allowance') {
@@ -162,6 +164,31 @@ export async function ensureTeamCharged(c: Pick<CaseRecord, 'id' | 'syncId' | 't
   const running = teamInFlight.get(c.id);
   const attempt = running ?? run(c, { team: true }).finally(() => teamInFlight.delete(c.id));
   if (!running) teamInFlight.set(c.id, attempt);
+  const result = await attempt;
+  return result.ok ? { ok: true, syncId, charge: result } : result;
+}
+
+/** The answer of `ensureVideoCharged`. */
+export type VideoChargeAttempt =
+  /** The case's video is paid for. `charge` is the server's answer when it was asked now, or null when this device already knew. */
+  | { ok: true; syncId: string; charge: Extract<ChargeAttempt, { ok: true }> | null }
+  | Exclude<ChargeAttempt, { ok: true }>;
+
+const videoInFlight = new Map<string, Promise<ChargeAttempt>>();
+
+/**
+ * Make sure the case's VIDEO has been charged: a case video costs one case, ONCE per case (the dentist's first video is free); making the video of the same case
+ * again is free. A case this device already knows to be charged (`videoCharge.chargedAt`) asks nothing, so the second make works with no connection. Otherwise the
+ * server is asked, online only (offline = `why: 'offline'`, nothing is made and nothing is charged); it answers "already charged" for a case it has charged before
+ * (another device, a retry, a double tap), so nobody pays twice. A refusal for lack of cases does NOT open the global "out of cases" dialog: the video card shows it.
+ * This does not write `c.videoCharge`: the caller keeps the result on the case (see `commitVideoCharge`).
+ */
+export async function ensureVideoCharged(c: Pick<CaseRecord, 'id' | 'syncId' | 'videoCharge'>, opts: { force?: boolean } = {}): Promise<VideoChargeAttempt> {
+  const syncId = await ensureSyncId(c);
+  if (c.videoCharge?.chargedAt && !opts.force) return { ok: true, syncId, charge: null };
+  const running = videoInFlight.get(c.id);
+  const attempt = running ?? run(c, { video: true }).finally(() => videoInFlight.delete(c.id));
+  if (!running) videoInFlight.set(c.id, attempt);
   const result = await attempt;
   return result.ok ? { ok: true, syncId, charge: result } : result;
 }

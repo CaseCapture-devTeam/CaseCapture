@@ -25,6 +25,7 @@ import { casesTabsI18n } from '@/features/cases/tabs.i18n';
 import { rewardsI18n } from '@/features/hero/i18n';
 import { shareI18n } from '@/features/share/i18n';
 import { portfolioI18n } from '@/features/portfolio/i18n';
+import { caseVideoI18n } from '@/features/caseVideo/i18n';
 import { patientPageI18n } from '@/features/patientPage/i18n';
 import { teamI18n } from '@/features/team/i18n';
 import { teamTourI18n } from '@/features/team/tour/i18n';
@@ -629,6 +630,7 @@ const ar = {
   rewards: rewardsI18n.ar,
   share: shareI18n.ar,
   portfolio: portfolioI18n.ar,
+  caseVideo: caseVideoI18n.ar,
   patientPage: patientPageI18n.ar,
   team: teamI18n.ar,
   teamTour: teamTourI18n.ar,
@@ -833,8 +835,8 @@ const ar = {
     negativeShort: 'أقل من صفر', negativeNote: 'رصيدك أقل من صفر. اشحن رصيدك لتواصل التصدير.',
     history: 'آخر الحركات', seeAll: 'عرض الكل', showLess: 'عرض أقل', empty: 'لا حركات بعد. اشحن رصيدك لتبدأ.',
     historyUnavailable: 'تعذّر تحميل حركاتك الآن.', loadFailed: 'تعذّر تحميل رصيدك.',
-    kind: { topup: 'شحن رصيد', bonus: 'رصيد مجاني', charge: 'تصدير حالة', page: 'صفحة مريض', team: 'حالة مشتركة', adjustment: 'تعديل', refund: 'استرداد', other: 'حركة' }, newCycle: '(حالة جديدة)',
-    pageFree: 'صفحة مريض مجانية', teamFree: 'حالة مشتركة مجانية', pageFreeAmount: 'مجانًا', pageCase: 'حالة واحدة', pageHint: { trial: 'حالة من التجربة المجانية', plan: 'حالة من باقتك', bonus: 'حالة إضافية', free_page: 'إحدى صفحاتك الأولى المجانية', free_team: 'إحدى حالاتك المشتركة الأولى المجانية' },
+    kind: { topup: 'شحن رصيد', bonus: 'رصيد مجاني', charge: 'تصدير حالة', page: 'صفحة مريض', team: 'حالة مشتركة', video: 'فيديو حالة', adjustment: 'تعديل', refund: 'استرداد', other: 'حركة' }, newCycle: '(حالة جديدة)',
+    pageFree: 'صفحة مريض مجانية', teamFree: 'حالة مشتركة مجانية', videoFree: 'فيديو حالة مجاني', pageFreeAmount: 'مجانًا', pageCase: 'حالة واحدة', pageHint: { trial: 'حالة من التجربة المجانية', plan: 'حالة من باقتك', bonus: 'حالة إضافية', free_page: 'إحدى صفحاتك الأولى المجانية', free_team: 'إحدى حالاتك المشتركة الأولى المجانية', free_video: 'أول فيديو حالة لك مجانًا' },
     chipEquals_zero: '= {{count}} حالة', chipEquals_one: '= حالة واحدة', chipEquals_two: '= حالتان', chipEquals_few: '= {{count}} حالات', chipEquals_many: '= {{count}} حالة', chipEquals_other: '= {{count}} حالة',
     chipHint: 'رصيدك من الحالات', chipNegativeHint: 'رصيدك أقل من صفر. اشحن لتواصل.',
     pickAmount: 'اختر مبلغًا', tierPay: 'ادفع {{amount}}', tierBonus: '{{bonus}}+ مجانًا',
