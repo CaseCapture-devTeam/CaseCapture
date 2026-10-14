@@ -33,7 +33,7 @@ const sharedWith =
   };
 
 const rowOf = (): string => {
-  const rows = [...document.querySelectorAll<HTMLElement>('[data-testid="clinical-tools"] [data-tool="ceph"] tbody tr')];
+  const rows = [...document.querySelectorAll<HTMLElement>('[data-testid="clinical-tools"] [data-tool="ceph"] [data-row]')];
   return rows.find((r) => /SNA/.test(r.textContent ?? ''))?.textContent ?? '';
 };
 

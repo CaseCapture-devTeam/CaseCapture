@@ -20,6 +20,8 @@ export interface WidgetEditorProps<T = unknown> {
 }
 
 export interface WidgetTable {
+  /** Made by `readingTable`: rows are [name, value, (norm), interpretation] with reading cells that carry their tone and status (see `WidgetCell`). */
+  readings?: true;
   head: string[];
   rows: WidgetCell[][];
   colW?: number[];

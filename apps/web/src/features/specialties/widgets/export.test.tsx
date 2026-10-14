@@ -88,7 +88,7 @@ describe('widget slides', () => {
     const t = widgetTable(ctx, 'ceph')!;
     expect(rows).toHaveLength(t.rows.length + 1);
     const sna = rows.find((r) => r[0].text.startsWith('SNA'))!;
-    expect(sna[1]).toMatchObject({ text: '86°', options: { fill: { color: 'FFE7E7' }, color: 'C81E1E' } });
+    expect(sna[1]).toMatchObject({ text: '86°', options: { fill: { color: 'FFF1D6' }, color: 'B45309' } }); // a mild reading is amber, a flag or a marked one stays red on pink
     expect(sna[2].text).toBe('82 ± 2°');
     expect(sna[3].text).toBe('Protrusive maxilla');
     // the ANB row is the calculated one
@@ -273,7 +273,9 @@ describe('the web page', () => {
     expect(page).toContain('>18, 28<');
     const o = (await html('ortho')).page;
     expect(o).toContain('<h3>Cephalometric analysis</h3>');
-    expect(o).toContain('<td class="flag">86°</td>');
+    expect(o).toContain('<td class="warn">86°</td>'); // mild: amber
+    expect(o).toContain('<td class="flag">'); // a flag or a marked reading stays red
+    expect(o).toContain('.clin-tbl td.warn{');
     expect(o).toContain('<th scope="row" class="">SNA — maxilla to cranial base</th>');
     expect(o).toContain('Protrusive maxilla');
     // the section is wired into the navigation dots

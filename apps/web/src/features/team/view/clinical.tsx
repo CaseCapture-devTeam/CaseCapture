@@ -5,7 +5,7 @@ import { justifyKey, type CaseRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { effectiveTool, normsEditedFor } from '@/features/specialties/widgets/effective';
 import { caseToolIds, ensureCaseTools, toolOf } from '@/features/specialties/widgets/registry';
-import type { WidgetCell, WidgetTable } from '@/features/specialties/widgets/tool';
+import type { WidgetTable } from '@/features/specialties/widgets/tool';
 import { slotKey } from '@/features/templates/identity';
 import { useCaseWords } from '@/features/cases/useCaseWords';
 import { chipKey } from '@/lib/chipAlias';
@@ -17,6 +17,7 @@ import type { FindingPhotoLookup } from '../page/findingLookup';
 import type { StageActions } from '../page/ctx';
 import { drName } from '../names';
 import { splitPlanValue } from './planValue';
+import { ToolReadings } from './readings';
 import { viewReadContext } from './readContext';
 import type { ChartsCtx } from './teamCharts';
 import { hasFindingsChart, hasPlanChart } from './toothData';
@@ -69,49 +70,6 @@ export function PatientBlock({ body, show }: { body: CaseRecord; show: boolean }
         ))}
       </dl>
     </Section>
-  );
-}
-
-const cellText = (c: WidgetCell): string => (typeof c === 'string' ? c : c.text);
-
-function ReadTable({ table, caption }: { table: WidgetTable; caption: string }) {
-  return (
-    <div className="scroll-thin overflow-x-auto">
-      <table className="w-full min-w-[20rem] border-collapse text-start text-[13.5px]" dir="auto">
-        <caption className="sr-only">{caption}</caption>
-        {table.head.some(Boolean) && (
-          <thead>
-            <tr>
-              {table.head.map((h, i) => (
-                <th key={i} scope="col" className="border-b border-line px-2 py-1.5 text-start text-[12.5px] font-semibold text-ink-3">
-                  {h}
-                </th>
-              ))}
-            </tr>
-          </thead>
-        )}
-        <tbody>
-          {table.rows.map((r, i) => (
-            <tr key={i} className="border-b border-line/60 last:border-0">
-              {r.map((c, j) => {
-                const flag = typeof c !== 'string' && c.flag;
-                const head = typeof c !== 'string' && c.head;
-                return j === 0 || head ? (
-                  <th key={j} scope="row" className={cx('px-2 py-1.5 text-start font-semibold text-ink', flag && 'text-danger')}>
-                    {cellText(c)}
-                  </th>
-                ) : (
-                  <td key={j} className={cx('px-2 py-1.5 text-ink-2', flag && 'font-semibold text-danger')}>
-                    {cellText(c)}
-                    {flag && <Flag className="ms-1 inline size-3" aria-label="!" />}
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
   );
 }
 
@@ -362,16 +320,12 @@ export function ToolsRead({ body, sp, lang, leadName }: { body: CaseRecord; sp: 
       )}
       <div className="flex flex-col gap-5" data-testid="clinical-tools">
         {tools.map((tool) => (
-          <div key={tool.id} data-tool={tool.id} className="flex flex-col gap-2">
-            <h3 className="text-[14px] font-bold text-ink">{tool.name}</h3>
+          <ToolReadings key={tool.id} id={tool.id} name={tool.name} tables={tool.tables} lang={lang}>
             {tool.images.map((src, i) => (
               // The drawing is an image (never inserted as markup), so nothing in it can run.
               <img key={i} src={src} alt={t('team.view.chartPicture', { name: tool.name })} className="max-h-72 w-full rounded-xl border border-line bg-white object-contain p-2" dir="ltr" />
             ))}
-            {tool.tables.map((tb, i) => (
-              <ReadTable key={i} table={tb.table} caption={`${tool.name}${tb.suffix ? ` ${tb.suffix}` : ''}`} />
-            ))}
-          </div>
+          </ToolReadings>
         ))}
       </div>
     </Section>

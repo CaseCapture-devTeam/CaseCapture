@@ -261,7 +261,7 @@ describe('smile design', () => {
 
   it('buccal corridor: wide is flagged; speaks Arabic', () => {
     expect(read('smileDesign', 'buccalCorridor', 'wide').status).toBe('flag');
-    expect(toTable(S.smileDesign, { gingivalDisplay: 5 }, 'ar').rows[0][2]).toEqual({ text: 'ظهور زائد للثة (ابتسامة لثوية)', flag: true });
+    expect(toTable(S.smileDesign, { gingivalDisplay: 5 }, 'ar').rows[0][2]).toMatchObject({ text: 'ظهور زائد للثة (ابتسامة لثوية)', flag: true });
   });
 });
 
@@ -419,7 +419,7 @@ describe('sleep screening', () => {
   it('speaks Arabic and never contains the Epworth question text', () => {
     const t = toTable(S.sleepScreen, { ess: 14, ahi: 33 }, 'ar');
     expect(t.rows[0][0]).toBe('مقياس إبوورث للنعاس: المجموع');
-    expect(t.rows[0][2]).toEqual({ text: 'نعاس نهاري مفرط متوسط (13–15)', flag: true });
+    expect(t.rows[0][2]).toMatchObject({ text: 'نعاس نهاري مفرط متوسط (13–15)', flag: true });
     const all = JSON.stringify(S.sleepScreen, (_, v) => (typeof v === 'function' ? undefined : v)).toLowerCase();
     for (const q of ['sitting and reading', 'watching tv', 'sitting inactive in a public place', 'as a passenger in a car']) expect(all).not.toContain(q);
   });

@@ -59,6 +59,8 @@ export function widgetSlides(ctx: DeckContext): { id: string; title: string; pag
 }
 
 const cellFlag = (cell: unknown): boolean => typeof cell === 'object' && cell !== null && !!(cell as { flag?: boolean }).flag;
+/** A reading that is outside its norm but mild (amber); a flag or a marked reading stays red. */
+const cellWarn = (cell: unknown): boolean => cellFlag(cell) && (cell as { tone?: string }).tone === 'warn';
 
 function bodyCell(ctx: DeckContext, cell: unknown, ci: number, i: number, fontSize: number) {
   const C = ctx.C;
@@ -70,8 +72,8 @@ function bodyCell(ctx: DeckContext, cell: unknown, ci: number, i: number, fontSi
     options: {
       fontSize,
       bold: ci === 0,
-      color: flag ? 'C81E1E' : ci === 0 ? C.ink : tokens(C).body,
-      fill: { color: flag ? 'FFE7E7' : i % 2 ? tokens(C).page : C.soft },
+      color: flag ? (cellWarn(cell) ? 'B45309' : 'C81E1E') : ci === 0 ? C.ink : tokens(C).body,
+      fill: { color: flag ? (cellWarn(cell) ? 'FFF1D6' : 'FFE7E7') : i % 2 ? tokens(C).page : C.soft },
       valign: 'middle',
       align: ci === 0 ? 'left' : 'center',
     },

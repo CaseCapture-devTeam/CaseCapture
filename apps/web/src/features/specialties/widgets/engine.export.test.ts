@@ -51,8 +51,8 @@ describe('exports use the same context as the form', () => {
     });
     const rows = widgetTable(c, 'toyEngine')!.rows;
     const cell = (label: string) => rows.find((r) => r[0] === label || (typeof r[0] === 'string' && r[0].startsWith(label)));
-    expect(cell('Complexity points')![1]).toEqual({ text: '8', flag: true });
-    expect(cell('Grade')![1]).toEqual({ text: 'Grade C', flag: true });
+    expect(cell('Complexity points')![1]).toMatchObject({ text: '8', flag: true });
+    expect(cell('Grade')![1]).toMatchObject({ text: 'Grade C', flag: true });
     expect(JSON.stringify(rows)).not.toContain('because');
   });
 });

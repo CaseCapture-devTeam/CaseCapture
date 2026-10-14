@@ -320,7 +320,7 @@ describe('proposals: the app suggests, the dentist confirms', () => {
   it('exports print the dentist’s value only, never the suggestion', () => {
     const table = toTable(TOY_ENGINE, { boneLoss: 3, age: 5, grade: { value: 'C', decision: 'overridden', suggested: 'B' } }, 'en');
     const row = table.rows.find((r) => r[0] === 'Grade')!;
-    expect(row[1]).toEqual({ text: 'Grade C', flag: true });
+    expect(row[1]).toMatchObject({ text: 'Grade C', flag: true });
     expect(JSON.stringify(table)).not.toContain('bone loss / age');
     // a suggestion that was never accepted is not printed at all
     expect(toTable(TOY_ENGINE, { boneLoss: 3, age: 5 }, 'en').rows.some((r) => r[0] === 'Grade')).toBe(false);
