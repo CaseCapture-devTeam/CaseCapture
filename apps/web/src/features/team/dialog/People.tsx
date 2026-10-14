@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Copy, Link2, Mail, Trash2, UserPlus } from 'lucide-react';
 import type { TeamEmailInviteDto } from '@casecapture/shared';
@@ -91,6 +91,7 @@ export function MemberList({
   onRemove,
   emailInvites,
   onCancelEmail,
+  onDeliver,
 }: {
   members: Loadable<TeamMember[]>;
   reload: () => void;
@@ -105,9 +106,23 @@ export function MemberList({
   /** Round 7: the invitations by e-mail that still wait (shown as rows under the colleagues, each with "Cancel invitation"). */
   emailInvites?: Loadable<TeamEmailInviteDto[]>;
   onCancelEmail?: (i: TeamEmailInviteDto) => void;
+  /** "Deliver now" for a colleague who has no key yet: look for news and lock the key for what they have registered. Resolves what came of it. */
+  onDeliver?: (m: TeamMember) => Promise<'delivered' | 'waiting' | 'failed'>;
 }) {
   const { t, i18n } = useTranslation();
   const ar = i18n.language === 'ar';
+  const [delivering, setDelivering] = useState<string | null>(null);
+  const [delivered, setDelivered] = useState<Record<string, 'delivered' | 'waiting' | 'failed'>>({});
+  const deliver = async (m: TeamMember) => {
+    if (!onDeliver || delivering) return;
+    setDelivering(m.userId);
+    try {
+      const result = await onDeliver(m);
+      setDelivered((d) => ({ ...d, [m.userId]: result }));
+    } finally {
+      setDelivering(null);
+    }
+  };
   return (
     <section aria-labelledby="team-members-h" className="flex flex-col gap-1" data-testid="team-members">
       <h3 id="team-members-h" className="text-[15px] font-bold text-ink">
@@ -157,6 +172,16 @@ export function MemberList({
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 ps-12" data-testid="team-waiting-device">
                       <Badge tone="neutral">{t('team.dialog.waitingChip')}</Badge>
                       <span className="text-[12.5px] leading-snug text-ink-3">{t('team.dialog.waitingHint')}</span>
+                      {onDeliver && (
+                        <Button size="sm" variant="secondary" className="min-h-11" disabled={delivering !== null} onClick={() => void deliver(m)} data-testid="team-deliver-now">
+                          {delivering === m.userId ? t('team.dialog.delivering') : t('team.dialog.deliverNow')}
+                        </Button>
+                      )}
+                      {delivered[m.userId] && (
+                        <span role="status" aria-live="polite" className={cx('basis-full text-[12.5px] leading-snug', delivered[m.userId] === 'failed' ? 'text-danger' : 'text-ink-2')} data-testid="team-deliver-result">
+                          {delivered[m.userId] === 'delivered' ? t('team.dialog.deliverDone') : delivered[m.userId] === 'waiting' ? t('team.dialog.deliverWait') : t('team.dialog.deliverFailed')}
+                        </span>
+                      )}
                     </div>
                   )}
                   <MemberStages member={m} stages={stages} disabled={busyId === m.userId} onSave={onStages} />

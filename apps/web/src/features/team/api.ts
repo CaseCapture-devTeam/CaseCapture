@@ -45,7 +45,8 @@ import {
   type TeamMemberDto,
 } from '@casecapture/shared';
 import { ApiError, authedCall, authedFile, authedResponse, isApiError, toApiError } from '@/features/auth/api';
-import { currentDeviceId } from './device';
+import { currentDeviceId, loadDeviceLock } from './device';
+import { db } from '@/storage/db';
 
 /**
  * The team-case calls of the server (`/v1/team-cases...`, `/v1/team-invites/...`, `/v1/public/team-invite/:id`), one function per route of the design.
@@ -188,8 +189,34 @@ async function bytesOf(res: Response): Promise<Uint8Array> {
   return new Uint8Array(await res.arrayBuffer());
 }
 
+/** The longest the first list of a session waits for this device's id (a broken crypto or storage must never hold the list back). */
+export const DEVICE_WAIT_MS = 1_500;
+let waited = new WeakSet<object>();
+/** Tests only: forget which databases already waited. */
+export const resetDeviceWaitForTests = (): void => {
+  waited = new WeakSet();
+};
+
+/**
+ * The FIRST list of a session (one per open database) reads this device's lock out of storage first, so the request names the device and the answer already
+ * carries the box locked for it: a colleague whose case key is waiting never sees "Almost ready" flash before it opens. A short limit, never an error.
+ */
+async function deviceKnown(): Promise<void> {
+  if (waited.has(db) || currentDeviceId()) return;
+  waited.add(db);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([loadDeviceLock().catch(() => null), new Promise<void>((resolve) => (timer = setTimeout(resolve, DEVICE_WAIT_MS)))]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export const teamApi: TeamApi = {
-  list: () => call<ListTeamCasesResponse>('GET', '/team-cases'),
+  list: async () => {
+    await deviceKnown();
+    return call<ListTeamCasesResponse>('GET', '/team-cases');
+  },
 
   create: async (body) => (await call<CreateTeamCaseResponse>('POST', '/team-cases', body)).case,
 

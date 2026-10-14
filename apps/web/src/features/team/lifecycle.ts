@@ -12,6 +12,9 @@ let generation = 0;
  */
 export function startTeam(userId: string): void {
   const mine = ++generation;
+  // The lock goes to the server at once, whether or not the team switch is on and without waiting for the engine's chunk, so a colleague who has never opened a
+  // shared case still has a lock when a dentist adds them (see `registerThisDevice`).
+  void registerThisDevice();
   void import('./lead/engine')
     .then((m) => {
       // Stopped (sign-out) or restarted for somebody else before the chunk arrived: do not start.
@@ -19,6 +22,22 @@ export function startTeam(userId: string): void {
       stopEngine = m.startTeamEngine(userId);
     })
     .catch((e: unknown) => console.warn('Team cases: the engine did not start', e instanceof Error ? e.message : e));
+}
+
+/**
+ * Tell the server this device's lock (made now when this device has none). Small and lazy: only the lock code and the team calls are loaded, never the engine.
+ * Once per sign-in (the answer is remembered in memory by `registerDevice`; a refusal is retried after a minute, at the next team pulse). Never throws, never
+ * blocks the start. When the lock is new, the screens that listed before it existed look again so a box the server already holds for it opens the case.
+ */
+export async function registerThisDevice(): Promise<void> {
+  try {
+    const [{ registerDevice, currentDeviceId }, { teamApi }, { nudgeTeam }] = await Promise.all([import('./device'), import('./api'), import('./cache')]);
+    const had = currentDeviceId();
+    await registerDevice(teamApi);
+    if (!had && currentDeviceId()) nudgeTeam();
+  } catch {
+    /* tried again at the next start / team pulse */
+  }
 }
 
 /** Stop it (sign-out, account switch). Safe when it never started. */
@@ -30,6 +49,7 @@ export function stopTeam(): void {
 
 /** The pulse says a team case this account leads or belongs to changed: look again (open screens reload, the engine takes a pass). */
 export function onTeamPulse(): void {
+  void registerThisDevice();
   void import('./lead/engine').then((m) => m.onTeamPulse()).catch(() => undefined);
   void import('./cache').then((m) => m.nudgeTeam()).catch(() => undefined);
 }

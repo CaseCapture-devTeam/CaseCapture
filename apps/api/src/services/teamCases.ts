@@ -941,7 +941,19 @@ const devicesBeyondCap = (me: string, keep: string): SQL =>
   sql`select bd.device_id from team_devices bd where bd.user_id = ${me} and bd.device_id <> ${TEAM_ACCOUNT_DEVICE_ID} order by (bd.device_id = ${keep}) desc, bd.seen_at desc, bd.device_id limit -1 offset ${TEAM_DEVICES_MAX}`;
 
 /**
+ * The leaders of the live cases where `me` is an ACTIVE MEMBER (not the lead) and this device / the account lock is NEW or has a DIFFERENT key (so no box
+ * exists for it, or the one that did is deleted by the very next statement): they are the people whose open app can lock the key for it. Read INSIDE the
+ * register batch, BEFORE the upsert (`newLock` reads the stored row), so a plain refresh of a lock that is already known wakes nobody. Only ids come out; they are used for a `team` nudge and nothing else.
+ */
+function waitingLeadsSql(me: string, newLock: SQL, now: number): SQL {
+  return sql`select distinct c.lead_id as user_id from team_cases c join team_members tm on tm.team_case_id = c.id and tm.user_id = ${me} and tm.removed_at is null
+    where ${aliveSql('c', now)} and c.lead_id <> ${me} and ${activeUserSql(me)} and ${newLock}`;
+}
+
+/**
  * Register (or refresh) one of my devices: its id and its PUBLIC key. ONE batch, in this order:
+ *  0. (read) the leaders of the cases I am a member of that hold no box for this device, when the device is NEW or has a DIFFERENT key: each gets a `team`
+ *     nudge on the live line so an open app locks the key for this device within a second or two (ids only, nothing else leaves);
  *  1. the boxes of this device id if it comes back with a DIFFERENT key (they were locked for the old key and can never be opened);
  *  2. when the device is NEW or has a DIFFERENT key: every live case I lead or belong to gets `changed_at` = now, so the pulse of everybody in those cases
  *     moves and a device that holds the key delivers this device's box within one pulse (a plain refresh changes nothing);
@@ -954,6 +966,7 @@ export async function putTeamDevice(db: Db, me: string, body: PutTeamDeviceBody,
   const ok = activeUserSql(me);
   const raw = await runBatch(db, [
     db.all(sql`select ${ok} as user_ok`),
+    db.all(waitingLeadsSql(me, sql`not exists (select 1 from team_devices d where d.user_id = ${me} and d.device_id = ${deviceId} and d.public_key = ${publicKey})`, now)),
     db.run(sql`delete from team_key_boxes where user_id = ${me} and device_id = ${deviceId} and ${ok}
       and exists (select 1 from team_devices d where d.user_id = ${me} and d.device_id = ${deviceId} and d.public_key <> ${publicKey})`),
     db.run(sql`update team_cases set changed_at = ${now}
@@ -966,6 +979,7 @@ export async function putTeamDevice(db: Db, me: string, body: PutTeamDeviceBody,
   ]);
   if (!num(rowsOfBatchEntry(raw[0])[0]?.user_ok)) throw inactive();
   emitNudge(me, 'team');
+  for (const r of rowsOfBatchEntry(raw[1])) emitNudge(String(r.user_id), 'team');
   return { deviceId };
 }
 
@@ -1011,6 +1025,7 @@ export async function putTeamAccount(db: Db, me: string, body: PutTeamAccountBod
   const changed = sql`not exists (select 1 from team_account_keys ak where ak.user_id = ${me} and ak.public_key = ${publicKey})`;
   const raw = await runBatch(db, [
     db.all(sql`select ${ok} as user_ok`),
+    db.all(waitingLeadsSql(me, changed, now)),
     db.run(sql`delete from team_key_boxes where user_id = ${me} and device_id = ${TEAM_ACCOUNT_DEVICE_ID} and ${ok} and ${changed}`),
     db.run(sql`update team_cases set changed_at = ${now} where ${accessSql('team_cases', me, now)} and ${ok} and ${changed}`),
     db.run(sql`insert into team_account_keys (user_id, public_key, wrapped_key, salt, iterations, created_at, updated_at)
@@ -1023,6 +1038,7 @@ export async function putTeamAccount(db: Db, me: string, body: PutTeamAccountBod
   ]);
   if (!num(rowsOfBatchEntry(raw[0])[0]?.user_ok)) throw inactive();
   emitNudge(me, 'team');
+  for (const r of rowsOfBatchEntry(raw[1])) emitNudge(String(r.user_id), 'team');
   return { publicKey, wrappedKey, salt, iterations };
 }
 
