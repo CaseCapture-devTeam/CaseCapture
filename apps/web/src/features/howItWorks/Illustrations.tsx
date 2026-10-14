@@ -11,7 +11,7 @@ import { cx } from '@/ui/primitives';
 import { mouthLayout, outlineOf } from '@/features/specialties/widgets/teeth/mouthMap';
 
 /**
- * The twenty-eight drawn scenes of the story (1 to 8 follow the steps of the seven-step case editor: photos, patient, diagnose 3, plan 4 with its reasons 6 and steps 7, track 5, export 8; 9 the end of a case, 10 to 28 the app around the editor), built only from the app's own look: tokens, the logo,
+ * The twenty-nine drawn scenes of the story (1 to 8 follow the steps of the seven-step case editor: photos, patient, diagnose 3, plan 4 with its reasons 6 and steps 7, track 5, export 8; 9 the end of a case, 10 to 28 the app around the editor), built only from the app's own look: tokens, the logo,
  * Lucide icons and simplified mock UI made of divs and SVG. Everything moves with transform and opacity (plus a couple of tiny
  * clip and stroke reveals). With `calm` (reduced motion) nothing travels: each piece simply fades in, in order, at its final place,
  * and the things that only exist while moving (pointer, flash, ripple, drawing line) are left out.
@@ -3315,7 +3315,77 @@ export function PartEndArt({ calm, partNo, title }: { calm: boolean; partNo: num
   );
 }
 
-/** The twenty-eight scenes (22 and 26 are only played for a dentist whose Team cases switch is on, see `scenesFor` in logic.ts): 1 to 8 follow the case editor's steps (3 diagnose, 4 plan, 5 track, 6 and 7 closer looks at the plan; the play order is in STORY_PARTS; see `SCENE_STEPS` in logic.ts), then the end of a case and the app around the editor. */
+
+/* ------------------------------------ scene 29: your public portfolio ------------------------------------ */
+
+/** A before / after card of the public page: two halves (dull, then bright teeth) and a title line. */
+function PortfolioCard({ calm, top, delay }: { calm: boolean; top: number; delay: number }) {
+  return (
+    <motion.div className="absolute overflow-hidden rounded-lg border border-line bg-surface" style={{ left: 8, top, width: 134, height: 62 }} {...enter(calm, { y: 8 }, delay, 0.4)}>
+      <div className="flex h-[42px]">
+        <span className="grid flex-1 place-items-center bg-[#e9d9a8]" aria-hidden>
+          <Smile className="size-5 text-[#a8893a]" />
+        </span>
+        <span className="grid flex-1 place-items-center bg-[#eaf6f2]" aria-hidden>
+          <Smile className="size-5 text-ok" />
+        </span>
+      </div>
+      <div className="px-1.5 pt-1.5">
+        <Line w="62%" />
+      </div>
+    </motion.div>
+  );
+}
+
+function PortfolioScene({ calm }: { calm: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {/* the public page on a visitor's phone */}
+      <PhoneShell calm={calm} left={10} top={18} width={156} height={244} delay={0}>
+        <div className="flex items-center gap-2">
+          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-navy text-[11px] font-bold text-white" aria-hidden>
+            SH
+          </span>
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <Line w="85%" />
+            <Line w="55%" />
+          </div>
+        </div>
+        <PortfolioCard calm={calm} top={52} delay={0.5} />
+        <PortfolioCard calm={calm} top={122} delay={0.75} />
+      </PhoneShell>
+
+      {/* the dentist's side: the patient agreed, then the page opens */}
+      <motion.div className="absolute flex flex-col gap-2.5 rounded-2xl border border-line bg-surface p-2.5 shadow-lg" style={{ left: 178, top: 30, width: 172, height: 218 }} {...enter(calm, { y: 12 }, 0.2, 0.45)}>
+        <CardHead icon={Images} title={t('howItWorks.portfolioHead')} className="h-6" />
+        <div className="flex items-center gap-2 rounded-xl bg-surface-2 p-2">
+          <ShieldCheck className="size-4 shrink-0 text-ok" aria-hidden />
+          <span dir="auto" className="min-w-0 flex-1 text-[11.5px] font-semibold leading-tight text-ink">
+            {t('howItWorks.portfolioAgreed')}
+          </span>
+          <motion.span className="shrink-0" {...enter(calm, { scale: 0.4 }, 1.3, 0.35)}>
+            <TickDot />
+          </motion.span>
+        </div>
+        <div className="flex items-center gap-2 rounded-xl bg-surface-2 p-2">
+          <Images className="size-4 shrink-0 text-accent-text" aria-hidden />
+          <span dir="auto" className="min-w-0 flex-1 text-[11.5px] font-semibold leading-tight text-ink">
+            {t('howItWorks.portfolioFinished')}
+          </span>
+        </div>
+        <motion.div className="mt-auto flex items-center gap-2 rounded-xl border border-dashed border-line-strong p-2" {...enter(calm, { y: 8 }, 1.9, 0.4)}>
+          <Link2 className="size-4 shrink-0 text-accent-text" aria-hidden />
+          <span dir="ltr" className="min-w-0 flex-1 truncate text-[11px] font-semibold text-ink">
+            casecapture.pro/dr/sara
+          </span>
+        </motion.div>
+      </motion.div>
+    </>
+  );
+}
+
+/** The twenty-nine scenes (22 and 26 are only played for a dentist whose Team cases switch is on, see `scenesFor` in logic.ts): 1 to 8 follow the case editor's steps (3 diagnose, 4 plan, 5 track, 6 and 7 closer looks at the plan; the play order is in STORY_PARTS; see `SCENE_STEPS` in logic.ts), then the end of a case and the app around the editor. */
 export const SCENES = [
   Photos, Patient, Diagnose, PlanChain, TrackTick, PlanJustify, StepsScene, Export, Present,
   ShareLink, Everywhere, MyTemplates, Rewards,
@@ -3324,4 +3394,5 @@ export const SCENES = [
   Together,
   SmartChart, MouthProgress, PhotoPenZoom, NotifyPhone,
   RechargeShot, DevicesInStep,
+  PortfolioScene,
 ] as const;

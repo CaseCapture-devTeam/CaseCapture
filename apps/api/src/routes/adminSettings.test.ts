@@ -161,7 +161,7 @@ describe('PUT /v1/admin/settings/:group', () => {
     expect(older.status).toBe(200);
     expect((await json(older)).features).toEqual({ ...five, ocr: false, journey: false, patientPage: false, teams: true, cycle: false, portfolio: true, portfolioIndexable: false });
     const lic = (await json(await ctx.app.request('/v1/plans'))).globalFeatures;
-    expect(lic).toEqual({ ...five, ocr: false, journey: false, patientPage: false, teams: true, cycle: false });
+    expect(lic).toEqual({ ...five, ocr: false, journey: false, patientPage: false, teams: true, cycle: false, portfolio: true, portfolioIndexable: false });
     await ctx.close();
   });
 
