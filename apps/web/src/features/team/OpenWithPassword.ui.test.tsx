@@ -22,7 +22,7 @@ import { flush, harness, resetTeamTest, setLanguage } from './testKit';
 import { sharedWorld, signInAs } from './uiWorld';
 
 /**
- * "Open it now with your password": the small form under the "Almost ready" sentence of a colleague's waiting case (list card and case page). The account lock
+ * "Open it now with your password": the small form under the "Waiting for the app" sentence of a colleague's waiting case (list card and case page). The account lock
  * itself is tried in accountLock.test.ts and accountLock.scenario.test.ts; here the screen is tried with the answers the lock can give.
  */
 
@@ -78,7 +78,7 @@ afterEach(async () => {
 });
 
 describe('on a waiting case in Shared with me', () => {
-  it('a colleague sees a password field and an Open button under the "Almost ready" sentence, and the invite-link line stays', async () => {
+  it('a colleague sees a password field and an Open button under the "Waiting for the app" sentence, and the invite-link line stays', async () => {
     const world = await waitingColleague();
     await h.mount(list, '/cases/shared');
     await flush(300);
@@ -86,7 +86,7 @@ describe('on a waiting case in Shared with me', () => {
     const text = card.textContent ?? '';
     expect(card.hasAttribute('data-locked')).toBe(true);
     expect(text).toContain(
-      'Almost ready. It opens here by itself when Dr. Lead’s device, or another device of yours that has it, is next online.',
+      'Waiting for Dr. Lead’s app to open once. The case opens here by itself.',
     );
     expect(text).toContain('Open it now with your password');
     expect(text).toContain('Have an invite link? Open it on this device.');
@@ -96,7 +96,7 @@ describe('on a waiting case in Shared with me', () => {
     expect(card.querySelector('label')!.textContent).toBe('Open it now with your password');
     expect(h.btn('Show password')).toBeDefined();
     // The sentence comes before the form, the link line after it.
-    expect(text.indexOf('Almost ready')).toBeLessThan(text.indexOf('Open it now'));
+    expect(text.indexOf('Waiting for Dr. Lead’s app')).toBeLessThan(text.indexOf('Open it now'));
     expect(text.indexOf('Open it now')).toBeLessThan(text.indexOf('Have an invite link?'));
     expect(h.btn('Open')!.getAttribute('type')).toBe('submit');
     expect(h.btn('Open')!.hasAttribute('disabled')).toBe(true);
@@ -154,7 +154,7 @@ describe('on a waiting case in Shared with me', () => {
     expect(card.textContent).toContain(
       'Your password is accepted. This case opens by itself in a moment, as soon as Dr. Lead’s device or another device of yours is online.',
     );
-    expect(card.textContent).toContain('Almost ready.');
+    expect(card.textContent).toContain('Waiting for Dr. Lead’s app to open once.');
     expect(card.textContent).toContain('Have an invite link? Open it on this device.');
     expect(h.q('[data-open-now]')).toBeNull();
     expect(h.q('input[type="password"]')).toBeNull();
@@ -176,7 +176,7 @@ describe('on a waiting case in Shared with me', () => {
     const card = h.q(`[data-shared-case="${world.teamCaseId}"]`)!;
     expect(card.hasAttribute('data-locked')).toBe(false);
     expect(card.querySelector('a')).not.toBeNull();
-    expect(h.body()).not.toContain('Almost ready');
+    expect(h.body()).not.toContain('Waiting for Dr. Lead’s app');
     expect(h.body()).not.toContain('Open it now with your password');
   });
 
@@ -187,7 +187,7 @@ describe('on a waiting case in Shared with me', () => {
       await h.mount(list, '/cases/shared');
       await flush(300);
       const text = h.q('[data-locked]')!.textContent ?? '';
-      expect(text, state).toContain('Almost ready.');
+      expect(text, state).toContain('Waiting for Dr. Lead’s app to open once.');
       expect(text, state).toContain('Have an invite link? Open it on this device.');
       expect(text, state).not.toContain('Open it now');
       expect(h.q('input[type="password"]'), state).toBeNull();
@@ -251,7 +251,7 @@ describe('on a waiting case in Shared with me', () => {
 });
 
 describe('on the page of a waiting case', () => {
-  it('a colleague sees the same form under the "Almost ready" sentence; the right password with a box opens the case', async () => {
+  it('a colleague sees the same form under the "Waiting for the app" sentence; the right password with a box opens the case', async () => {
     const world = await waitingColleague();
     mocks.unlock.mockImplementation(async () => {
       await saveTeamKey(world.teamCaseId, world.key);
@@ -259,20 +259,20 @@ describe('on the page of a waiting case', () => {
       return 'opened';
     });
     await h.mount(page, `/cases/shared/${world.teamCaseId}`);
-    await until(() => h.body().includes('Almost ready'));
+    await until(() => h.body().includes('Waiting for Dr. Lead’s app'));
     await flush(200);
     const text = h.body();
     expect(text).toContain('A case from Dr. Lead');
     expect(text).toContain(
-      'Almost ready. It opens here by itself when Dr. Lead’s device, or another device of yours that has it, is next online.',
+      'Waiting for Dr. Lead’s app to open once. The case opens here by itself.',
     );
     expect(text).toContain('Open it now with your password');
     expect(text).toContain('Have an invite link? Open it on this device.');
     expect(field().getAttribute('autocomplete')).toBe('current-password');
     expect(h.btn('Stop sharing')).toBeUndefined();
     await submit();
-    await until(() => !h.body().includes('Almost ready'));
-    expect(h.body()).not.toContain('Almost ready');
+    await until(() => !h.body().includes('Waiting for Dr. Lead’s app'));
+    expect(h.body()).not.toContain('Waiting for Dr. Lead’s app');
     expect(h.body()).not.toContain('Open it now with your password');
     expect(h.q('[data-where="list"]')).toBeNull();
   });
@@ -281,7 +281,7 @@ describe('on the page of a waiting case', () => {
     const world = await waitingColleague();
     mocks.unlock.mockImplementation(async () => 'wrong');
     await h.mount(page, `/cases/shared/${world.teamCaseId}`);
-    await until(() => h.body().includes('Almost ready'));
+    await until(() => h.body().includes('Waiting for Dr. Lead’s app'));
     await flush(200);
     await submit('nope');
     expect(h.body()).toContain('That password is not right.');
@@ -291,7 +291,7 @@ describe('on the page of a waiting case', () => {
     expect(h.body()).toContain(
       'Your password is accepted. This case opens by itself in a moment, as soon as Dr. Lead’s device or another device of yours is online.',
     );
-    expect(h.body()).toContain('Almost ready.');
+    expect(h.body()).toContain('Waiting for Dr. Lead’s app to open once.');
     expect(h.q('input[type="password"]')).toBeNull();
   });
 
@@ -311,7 +311,7 @@ describe('on the page of a waiting case', () => {
     const world = await waitingColleague();
     mocks.state.mockImplementation(async () => 'open');
     await h.mount(page, `/cases/shared/${world.teamCaseId}`);
-    await until(() => h.body().includes('Almost ready'));
+    await until(() => h.body().includes('Waiting for Dr. Lead’s app'));
     await flush(200);
     expect(h.body()).toContain('Have an invite link? Open it on this device.');
     expect(h.body()).not.toContain('Open it now');
@@ -321,7 +321,7 @@ describe('on the page of a waiting case', () => {
     await setLanguage('ar');
     const world = await waitingColleague();
     await h.mount(page, `/cases/shared/${world.teamCaseId}`);
-    await until(() => h.body().includes('أوشكت'));
+    await until(() => h.body().includes('بانتظار أن يفتح تطبيق'));
     await flush(200);
     expect(h.body()).toContain('افتحها الآن بكلمة مرورك');
     expect(h.btn('فتح')).toBeDefined();

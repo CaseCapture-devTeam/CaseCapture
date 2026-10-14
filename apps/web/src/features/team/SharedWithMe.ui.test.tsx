@@ -163,7 +163,7 @@ describe('Shared with me: real cases', () => {
     const card = h.q(`[data-shared-case="${world.teamCaseId}"]`)!;
     expect(card.hasAttribute('data-locked')).toBe(true);
     expect(card.textContent).toContain('A case from Dr. Lead');
-    expect(card.textContent).toContain('Almost ready. It opens here by itself when Dr. Lead’s device, or another device of yours that has it, is next online.');
+    expect(card.textContent).toContain('Waiting for Dr. Lead’s app to open once. The case opens here by itself.');
     expect(card.textContent).toContain('Have an invite link? Open it on this device.');
     expect(card.textContent).not.toContain('Open your invite link on this device to unlock');
     expect(card.textContent).toContain('Locked on this device');
@@ -191,7 +191,7 @@ describe('Shared with me: real cases', () => {
     await dropAllTeam();
     await h.mount(page, '/cases/shared');
     await flush(300);
-    expect(h.q('[data-locked]')!.textContent).toContain('أوشكت على الجاهزية. ستُفتح هنا تلقائيًا عندما يتصل جهاز');
+    expect(h.q('[data-locked]')!.textContent).toContain('بانتظار أن يفتح تطبيق');
     expect(h.q('[data-locked]')!.textContent).toContain('لديك رابط دعوة؟ افتحه على هذا الجهاز.');
     expect(h.body()).not.toMatch(/\{\{|team\./);
   });
@@ -286,7 +286,7 @@ describe('Shared with me: a case the lead shared from another device', () => {
     await flush(300);
     const text = h.q(`[data-shared-case="${world.teamCaseId}"]`)!.textContent ?? '';
     expect(text).toContain('A case from Dr. Lead');
-    expect(text).toContain('Almost ready. It opens here by itself when Dr. Lead’s device, or another device of yours that has it, is next online.');
+    expect(text).toContain('Waiting for Dr. Lead’s app to open once. The case opens here by itself.');
     expect(text).toContain('Have an invite link? Open it on this device.');
     expect(text).not.toContain('shared from another device');
     expect(h.btn('Stop sharing')).toBeUndefined();

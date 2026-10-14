@@ -502,8 +502,8 @@ describe('inviting a dentist inside the app', () => {
     expect(h.q('[data-testid="team-find"]')).not.toBeNull();
     const member = h.q(`[data-member="${nour.userId}"]`)!;
     expect(member.textContent).toContain('Dr. Nour');
-    expect(member.textContent).toContain('Waiting for their device');
-    expect(member.textContent).toContain('The case opens on their device by itself the next time yours is online.');
+    expect(member.textContent).toContain('Waiting for their app');
+    expect(member.textContent).toContain('Their app needs to open once. The case then opens for them by itself.');
     // No link was made.
     expect(world.lead.calls.some((x) => x.method === 'createInvite' && x.args[1] && JSON.stringify(x.args[1]).includes(nour.userId))).toBe(false);
   });
@@ -627,7 +627,7 @@ describe('inviting a dentist inside the app', () => {
     await open((await db.cases.get(world.c.id))!);
     await settle();
     expect(h.all('[data-testid="team-waiting-device"]')).toHaveLength(1);
-    expect(h.q('[data-member="a"] [data-testid="team-waiting-device"]')!.textContent).toBe('Waiting for their deviceThe case opens on their device by itself the next time yours is online.');
+    expect(h.q('[data-member="a"] [data-testid="team-waiting-device"]')!.textContent).toBe('Waiting for their appTheir app needs to open once. The case then opens for them by itself.Deliver now');
     expect(h.q('[data-member="b"] [data-testid="team-waiting-device"]')).toBeNull();
     expect(h.q('[data-member="c"] [data-testid="team-waiting-device"]')).toBeNull();
   });
@@ -645,7 +645,7 @@ describe('inviting a dentist inside the app', () => {
     await h.click(h.q('[data-testid="team-add-dentist"]'));
     await settle(200);
     expect(mocks.toast).toHaveBeenCalledWith('تمت إضافة Dr. Nour، وسيصله إشعار.', { tone: 'ok' });
-    expect(h.q(`[data-member="${nour.userId}"]`)!.textContent).toContain('بانتظار جهازه');
+    expect(h.q(`[data-member="${nour.userId}"]`)!.textContent).toContain('بانتظار تطبيقه');
     expect(text()).not.toMatch(/\{\{|team\./);
   });
 });

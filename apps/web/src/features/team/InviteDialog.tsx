@@ -183,6 +183,21 @@ function InviteDialogOf({ open, onOpenChange, c, forUser, stageId, forEmail, sug
     loadPeople();
   }, [syncNow, c.id, loadPeople]);
 
+  /** "Deliver now": one pass of the engine (it locks the key for every device the colleague has registered), then read who has a key again. */
+  const deliverNow = useCallback(
+    async (m: TeamMember): Promise<'delivered' | 'waiting' | 'failed'> => {
+      try {
+        await syncNow(c.id);
+        const fresh = await store.listMembers(c.id);
+        setMembers(fresh);
+        return fresh.find((x) => x.userId === m.userId)?.keyReady === false ? 'waiting' : 'delivered';
+      } catch {
+        return 'failed';
+      }
+    },
+    [syncNow, c.id, store],
+  );
+
   const changeOption = async (opts: Partial<ShareOptions>) => {
     setOptionBusy(true);
     try {
@@ -461,6 +476,7 @@ function InviteDialogOf({ open, onOpenChange, c, forUser, stageId, forEmail, sug
             onRemove={(m) => void removeMember(m)}
             emailInvites={emailInvites}
             onCancelEmail={(i) => void cancelEmailInvite(i)}
+            onDeliver={deliverNow}
           />
           <section aria-labelledby="team-options-h" className="flex flex-col gap-3">
             <h3 id="team-options-h" className="text-[15px] font-bold text-ink">

@@ -216,6 +216,8 @@ export class FakeTeamServer {
   private readonly entries: EntryRow[] = [];
   private readonly devices: DeviceRow[] = [];
   private readonly boxes: BoxRow[] = [];
+  /** The leads the real server would nudge (`team`) because a member's new lock came in for a case of theirs (what the live line carries: ids only, in order). */
+  readonly woken: string[] = [];
   private readonly accounts = new Map<string, TeamAccountLock>();
   /** When (the server's clock) each notice was written: the one-notice-an-hour guard of `turn` reads it. */
   private readonly noticeAt = new WeakMap<FakeNotice, number>();
@@ -372,7 +374,11 @@ export class FakeTeamServer {
   /** A new device, a new account lock or a different key: the account's alive cases change "now", so every member's pulse fingerprint moves and a key holder looks again. */
   private bumpCasesOf(userId: string): void {
     this.clock += 1;
-    for (const c of this.cases.values()) if (this.canSee(c, userId)) c.changedAt = this.clock;
+    for (const c of this.cases.values()) {
+      if (!this.canSee(c, userId)) continue;
+      c.changedAt = this.clock;
+      if (this.roleOf(c, userId) !== 'lead') this.woken.push(c.leadId);
+    }
   }
   private boxOf(caseId: string, userId: string, deviceId: string): BoxRow | undefined {
     return this.boxes.find((b) => b.caseId === caseId && b.userId === userId && b.deviceId === deviceId);

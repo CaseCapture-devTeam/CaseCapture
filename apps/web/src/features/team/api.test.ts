@@ -5,7 +5,7 @@ import { setAccessToken } from '@/features/auth/api';
 import { closeUserDb, deleteUserDb, openUserDb } from '@/storage/db';
 import { webcrypto } from 'node:crypto';
 import { ensureDeviceLock, setLockStoreForTests } from './device';
-import { teamApi } from './api';
+import { DEVICE_WAIT_MS, resetDeviceWaitForTests, teamApi } from './api';
 
 /** The real client against a stand-in `fetch`: the paths, the bodies and the device header the server contract names. */
 
@@ -267,5 +267,49 @@ describe('the round-7 calls (the team as a network)', () => {
     answer = () => json(201, { seq: 1 });
     await teamApi.appendEntry(ID, { id: 'AAAAAAAAAAAA', kind: 'comment', data: 'x'.repeat(60), mentions: [USER], stageId: 'p:1' });
     expect(JSON.parse(seen[0]!.body!)).toMatchObject({ mentions: [USER], stageId: 'p:1' });
+  });
+});
+
+describe('the first list of a session', () => {
+  const listBody = { led: [], joined: [], hasTrash: false };
+
+  it('names this device when its lock is stored but not yet read into memory (so the answer carries the box at once)', async () => {
+    const lock = (await ensureDeviceLock())!;
+    // a new start of the app: the lock is in storage, memory knows nothing yet
+    setLockStoreForTests(null);
+    resetDeviceWaitForTests();
+    answer = () => json(200, listBody);
+    await teamApi.list();
+    expect(seen[0]!.headers[TEAM_DEVICE_HEADER]).toBe(lock.deviceId);
+    // later lists carry it as before, and do not read storage again
+    await teamApi.list();
+    expect(seen[1]!.headers[TEAM_DEVICE_HEADER]).toBe(lock.deviceId);
+  });
+
+  it('goes out without the device when this device has no lock at all (it never makes one)', async () => {
+    resetDeviceWaitForTests();
+    answer = () => json(200, listBody);
+    await teamApi.list();
+    expect(seen[0]!.headers[TEAM_DEVICE_HEADER]).toBeUndefined();
+  });
+
+  it('never waits longer than the limit when storage hangs', async () => {
+    setLockStoreForTests({ read: () => new Promise(() => undefined), keep: async (row) => row });
+    resetDeviceWaitForTests();
+    answer = () => json(200, listBody);
+    const t0 = Date.now();
+    await teamApi.list();
+    const took = Date.now() - t0;
+    expect(seen).toHaveLength(1);
+    expect(took).toBeGreaterThanOrEqual(DEVICE_WAIT_MS - 100);
+    expect(took).toBeLessThan(DEVICE_WAIT_MS + 1500);
+  });
+
+  it('a storage that throws does not stop the list', async () => {
+    setLockStoreForTests({ read: async () => Promise.reject(new Error('broken')), keep: async (row) => row });
+    resetDeviceWaitForTests();
+    answer = () => json(200, listBody);
+    await expect(teamApi.list()).resolves.toBeDefined();
+    expect(seen).toHaveLength(1);
   });
 });
