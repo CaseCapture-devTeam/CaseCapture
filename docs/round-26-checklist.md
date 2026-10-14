@@ -52,3 +52,40 @@ Why it happened: a colleague can only open a case after their phone has told our
 2. They should see a short loading screen and then the case, never the plain list of their own cases.
 
 Also check in Arabic: the waiting sentence and the "Deliver now" button read right to left and make sense.
+
+## Home page film
+
+What changed, in plain words: the picture beside the headline on the public home page (the page a visitor sees before signing in) is now a short film, about 25 seconds. It starts on the finished result (a real slide, a real PDF page and the real web page of a drawn sample case, on a laptop and a phone). Then it shows messy photos sorting themselves, the tooth chart filling with key findings, a plan with its steps, the real files coming out, the patient's progress page on a phone, and a last card that says "Made in minutes. Your first cases are free." with the Start free button inside it. Under the film there is a row of specialties. Pick yours and the film plays again with that specialty's own sample. The slides, the PDF page, the web page and the patient page in the film are not drawings of drawings: they were made by the app's own export code from the sample cases, in English and in Arabic.
+What did not change: the rest of the home page. The four file types and the three steps now rise gently as they come into view (once, calmly). The old tooth-chart picture beside the headline is gone: the poster of the film takes its place.
+
+Pictures to look at first: `docs/round-26-preview/landing-film-phone.mp4`, `landing-film-pc.mp4`, `landing-film-ar-phone.mp4`, the frame strips `landing-film-frames-*.png`, `landing-film-specialty-phone.png` and `landing-film-still-phone.png` (less motion).
+
+**Test 1: the first five seconds (your phone).**
+1. Open the home page on your phone, signed out. Do not scroll.
+2. Without touching anything you should see the finished result first (a laptop, a PDF page and a phone), with the line "Your finished case, ready in minutes." under it, then the photos dropping in and sorting themselves.
+3. Say if anything jumps or moves by itself while the pictures arrive. Nothing should: the box keeps its size from the first moment.
+
+**Test 2: the controls.**
+1. Tap any piece of the line under the film (the progress segments). The film jumps to that part and carries on from there.
+2. Tap the pause button. The film stops. Tap again and it continues from the same place.
+3. Scroll the film out of sight, wait, scroll back: it stopped while away and continues. The same when you switch to another tab and come back.
+4. Let it run to the end. The last card has Start free. Tap "Watch again" (or the round arrow button) to see it again.
+
+**Test 3: your specialty.**
+1. Under the film tap Implants. The film plays again from the photos with the implant sample: different pictures, a different slide, a different plan.
+2. Tap More... and pick another specialty (for example Periodontics). The same happens. Orthodontics, Implants, Cosmetic, Endodontics and Prosthodontics are the five shown first.
+3. Now press Start free (anywhere on the page). On the sign-up page there should be a short line "Your first sample case will be in ...". After you sign up (in the same browser tab), the sample card on Home offers that specialty first.
+4. Open the home page again, do not pick anything, press Start free: the sign-up page has no such line.
+
+**Test 4: Arabic, dark, less motion.**
+1. Switch the page to Arabic with the language button. The film, its captions, the progress line and the arrangement of the laptop and phone are mirrored, and the words read right to left.
+2. Switch your phone or the page to dark mode. Check that the captions, the chips and the buttons are easy to read.
+3. In your phone's settings turn on "Reduce motion" (Android: Remove animations; iPhone: Reduce Motion), reload the page: nothing moves by itself. Each part is a still picture with its caption and a Next button, and Back goes back.
+
+**Test 5: a slow connection.**
+1. If you can, turn on a slow connection (or data saver) and open the page. The poster should still be there at once (three small pictures, about 65 KB). The film starts when its own pieces have arrived. If something cannot be loaded, the film jumps to its last card, with Start free, instead of waiting.
+
+Wording to review (yours to change): the seven captions and the line under the specialty row. They are in English and Arabic in one file, `apps/web/src/features/home/film/i18n.ts`.
+Rough edges I know about, all in the sample files and not in the film: a few Arabic samples still show English terms (the key finding chips such as "Class II", and the patient's complaint) because the app itself writes them that way in the Arabic export; for Oral Medicine, TMD and Sleep Dentistry the PDF page in the film is a plain plan page, because those specialties have no tooth chart of the plan to show.
+
+Nothing here is on `main`. Branch `feat/landing-film`. Pictures: `docs/round-26-preview/`.

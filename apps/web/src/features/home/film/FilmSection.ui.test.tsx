@@ -27,7 +27,7 @@ vi.mock('./posters', () => ({ posterPictures: (lang: string) => ({ slide: `/img/
 
 import { FilmSection } from './FilmSection';
 import { BEATS, FILM_SECONDS } from './beats';
-import { FILM_WORDS } from './i18n';
+import { FILM_WORDS } from './words';
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
