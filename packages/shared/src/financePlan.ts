@@ -412,8 +412,8 @@ export function defaultNotice(c: NoticeContext): ProposalNotice {
   const partsEn: string[] = [];
   const partsAr: string[] = [];
   if (a.priceMonthly !== b.priceMonthly) {
-    partsEn.push(`the ${nameEn} plan costs ${egpWords(a.priceMonthly, 'en')} a month instead of ${egpWords(b.priceMonthly, 'en')}`);
-    partsAr.push(`تكلّف باقة ${nameAr} ${egpWords(a.priceMonthly, 'ar')} شهرياً بدلاً من ${egpWords(b.priceMonthly, 'ar')}`);
+    partsEn.push(`the plan “${nameEn}” costs ${egpWords(a.priceMonthly, 'en')} a month instead of ${egpWords(b.priceMonthly, 'en')}`);
+    partsAr.push(`تكلّف باقة «${nameAr}» ${egpWords(a.priceMonthly, 'ar')} شهرياً بدلاً من ${egpWords(b.priceMonthly, 'ar')}`);
   }
   if (a.priceYearly !== b.priceYearly && a.priceYearly !== null) {
     partsEn.push(`the yearly price is ${egpWords(a.priceYearly, 'en')}${b.priceYearly !== null ? ` instead of ${egpWords(b.priceYearly, 'en')}` : ''}`);
@@ -423,15 +423,15 @@ export function defaultNotice(c: NoticeContext): ProposalNotice {
   const casesEn = (n: number | null) => (n === null ? 'unlimited cases' : `${numText(n, 'en')} cases a month`);
   const casesAr = (n: number | null) => (n === null ? 'حالات غير محدودة' : `${numText(n, 'ar')} حالة شهرياً`);
   if (casesChanged) {
-    partsEn.push(`the ${nameEn} plan gives ${casesEn(a.casesPerMonth)} instead of ${casesEn(b.casesPerMonth)}`);
-    partsAr.push(`تمنح باقة ${nameAr} ${casesAr(a.casesPerMonth)} بدلاً من ${casesAr(b.casesPerMonth)}`);
+    partsEn.push(`the plan “${nameEn}” gives ${casesEn(a.casesPerMonth)} instead of ${casesEn(b.casesPerMonth)}`);
+    partsAr.push(`تمنح باقة «${nameAr}» ${casesAr(a.casesPerMonth)} بدلاً من ${casesAr(b.casesPerMonth)}`);
   }
   const priceChanged = a.priceMonthly !== b.priceMonthly || a.priceYearly !== b.priceYearly;
   const tailEn = `${priceChanged ? 'A plan you have already paid keeps running at the price you paid; the new price applies to plan payments you start after that day. ' : ''}${casesChanged ? 'The cases a month apply to everyone on the plan from that day, plans already paid included.' : ''}`.trim();
   const tailAr = `${priceChanged ? 'الباقة التي دفعتَ ثمنها تستمر بالسعر الذي دفعتَه، ويسري السعر الجديد على دفعات الباقة التي تبدؤها بعد ذلك اليوم. ' : ''}${casesChanged ? 'يسري عدد الحالات الشهري على كل مشتركي الباقة من ذلك اليوم، بما فيهم من دفع مسبقاً.' : ''}`.trim();
   return {
-    titleEn: `The ${nameEn} plan changes on ${d('en')}`,
-    titleAr: `باقة ${nameAr} تتغيّر في ${d('ar')}`,
+    titleEn: `The plan “${nameEn}” changes on ${d('en')}`,
+    titleAr: `باقة «${nameAr}» تتغيّر في ${d('ar')}`,
     bodyEn: `From ${d('en')}, ${partsEn.join(' and ')}. ${tailEn}`.trim(),
     bodyAr: `من ${d('ar')} ${partsAr.join(' و')}. ${tailAr}`.trim(),
   };
@@ -464,7 +464,8 @@ export function noticeChecks(c: NoticeContext, notice: ProposalNotice): NoticeCh
   const startDay = new Date(c.startsAt).getUTCDate();
   const monthEn = dateText(c.startsAt, 'en').split(' ')[1]!.slice(0, 3).toLowerCase();
   const monthAr = dateText(c.startsAt, 'ar').split(' ')[1] ?? '';
-  const startNamed = (mentionsNumber(en, startDay) && en.toLowerCase().includes(monthEn)) || (mentionsNumber(ar, startDay) && monthAr !== '' && ar.includes(monthAr));
+  // the day must be written in BOTH languages (a dentist reads the one of their screen)
+  const startNamed = mentionsNumber(en, startDay) && en.toLowerCase().includes(monthEn) && mentionsNumber(ar, startDay) && monthAr !== '' && ar.includes(monthAr);
   const out: NoticeCheck[] = [];
 
   if (c.kind === 'price_per_case') {

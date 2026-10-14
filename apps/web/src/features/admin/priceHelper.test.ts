@@ -98,3 +98,52 @@ describe('price helper: starting from the real month', () => {
     }
   });
 });
+
+describe('price helper: it starts from what is really saved (fault 2: it used to start from a made-up 5 EGP)', () => {
+  const plan = { nameEn: 'Monthly plan', nameAr: 'الباقة الشهرية', priceMonthly: 15_000, casesPerMonth: 40 };
+
+  it('the starting price per case is the saved one, and the cases make the real income come out at that price', () => {
+    const seed = seedPriceHelper(egp, 'EGP', { pricePerCase: 1000, plan })!;
+    expect(seed.fromSavedPrice).toBe(true);
+    expect(seed.inputs.pricePerCase).toBe(1000);
+    expect(seed.inputs.casesPerDentist).toBe(10); // 100 EGP a dentist at 10 EGP a case
+    const r = calcPrice(seed.inputs, seed.base);
+    expect(r.income).toBe(egp.incomeTotal);
+    expect(r.profit).toBe(egp.profit); // still the real month to the piaster
+  });
+
+  it('a saved price that does not divide the average dentist evenly gives fractional cases, so the income is still the real one', () => {
+    const seed = seedPriceHelper(egp, 'EGP', { pricePerCase: 700, plan: null })!;
+    expect(seed.inputs.casesPerDentist).toBeCloseTo(10_000 / 700, 9);
+    expect(calcPrice(seed.inputs, seed.base).income).toBe(egp.incomeTotal);
+    const b = sliderBounds(seed.inputs, 'EGP');
+    expect(seed.inputs.casesPerDentist).toBeGreaterThanOrEqual(b.cases.min);
+    expect(seed.inputs.casesPerDentist).toBeLessThanOrEqual(b.cases.max);
+  });
+
+  it('the real plan is shown as what it costs for each case', () => {
+    const seed = seedPriceHelper(egp, 'EGP', { pricePerCase: 1000, plan })!;
+    expect(seed.reference).toEqual({ pricePerCase: 1000, plan: { nameEn: 'Monthly plan', nameAr: 'الباقة الشهرية', priceMonthly: 15_000, casesPerMonth: 40, perCase: 375 } });
+    const unlimited = seedPriceHelper(egp, 'EGP', { pricePerCase: 1000, plan: { ...plan, casesPerMonth: null } })!;
+    expect(unlimited.reference?.plan?.perCase).toBeNull();
+    expect(seedPriceHelper(egp, 'EGP', { pricePerCase: 1000, plan: null })!.reference?.plan).toBeNull();
+  });
+
+  it('dollars convert the saved price and the plan at the month’s rate', () => {
+    const seed = seedPriceHelper(usd, 'USD', { pricePerCase: 970, plan })!;
+    expect(seed.inputs.pricePerCase).toBe(20); // 9.70 EGP at 48.50 EGP a dollar
+    expect(seed.reference?.plan?.priceMonthly).toBe(Math.round((15_000 * 100) / 4850));
+  });
+
+  it('when the saved price could not be read it says so (fromSavedPrice false) and falls back to 5 EGP', () => {
+    const seed = seedPriceHelper(egp, 'EGP', null)!;
+    expect(seed).toMatchObject({ fromSavedPrice: false, reference: null });
+    expect(seed.inputs.pricePerCase).toBe(500);
+  });
+
+  it('a month without payers starts from the saved price and example cases', () => {
+    const seed = seedPriceHelper({ ...egp, payingDentists: 0, avgIncomePerPayer: null, activeDentists: 0, incomeTotal: 0, profit: -egp.expensesTotal }, 'EGP', { pricePerCase: 1000, plan: null })!;
+    expect(seed.fromRealNumbers).toBe(false);
+    expect(seed.inputs).toMatchObject({ pricePerCase: 1000, casesPerDentist: 10, payingDentists: 10 });
+  });
+});

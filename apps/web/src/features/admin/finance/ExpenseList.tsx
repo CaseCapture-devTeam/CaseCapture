@@ -129,7 +129,7 @@ export function ExpenseList({
   }
 
   return (
-    <Section title={t('console.finance.expenses.title')} description={t('console.finance.expenses.subtitle')}>
+    <Section id="finance-expenses" title={t('console.finance.expenses.title')} description={t('console.finance.expenses.subtitle')}>
       <div data-finance="expense-list">{body}</div>
     </Section>
   );

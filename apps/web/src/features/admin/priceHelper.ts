@@ -87,47 +87,63 @@ export function priceSentence(result: PriceResult, inputs: PriceInputs, base: Pr
   return { kind: 'less', amount: -diff, moreDentists };
 }
 
+/** What is really saved in Settings right now (EGP piasters): the wallet price per case and the main plan. Nothing here is a guess. */
+export interface PriceReal {
+  pricePerCase: number;
+  /** The plan the most dentists have, with what it costs and gives; null when no plan exists. */
+  plan: { nameEn: string; nameAr: string; priceMonthly: number; casesPerMonth: number | null } | null;
+}
+
 export interface PriceSeed {
   inputs: PriceInputs;
   base: PriceBase;
   /** False when the month has no paying dentist: the sliders then start from round example numbers. */
   fromRealNumbers: boolean;
+  /** True when the starting price per case is the one saved in Settings (false: the console could not read it and used 5 EGP). */
+  fromSavedPrice: boolean;
+  /** The saved prices as they are in this currency, for the line that says where the sliders start from. */
+  reference: { pricePerCase: number; plan: { nameEn: string; nameAr: string; priceMonthly: number; casesPerMonth: number | null; perCase: number | null } | null } | null;
 }
 
-/** What a case costs a dentist in the wallet today (5 EGP): the starting price when nothing real says otherwise. */
+/** What a case costs a dentist in the wallet when the console could not read the saved price (5 EGP): only a fallback, and the page says so. */
 export const DEFAULT_CASE_PRICE_PIASTERS = 500;
 export const MAX_CASES = 60;
 const DEFAULT_CASES = 10;
 const DEFAULT_PAYING = 10;
 
 /**
- * Start the sliders from the real month. The price is the usual wallet price (5 EGP, converted at the month's rate for dollars); the cases a
- * dentist exports is what makes the average dentist's real income come out (so the starting income equals the real one).
- * Returns null for a month that cannot be shown in this currency (no rate).
+ * Start the sliders from the real month and the real saved prices. The price per case is the one saved in Settings (converted at the month's rate for dollars); the cases a
+ * dentist takes is what makes the average dentist's real income come out at that price (so the starting income equals the real one). The main plan is shown beside it as
+ * what it costs for each case. Returns null for a month that cannot be shown in this currency (no rate).
  */
-export function seedPriceHelper(month: FinanceMonthDto, currency: FinanceCurrency): PriceSeed | null {
+export function seedPriceHelper(month: FinanceMonthDto, currency: FinanceCurrency, real: PriceReal | null = null): PriceSeed | null {
   if (!month.available) return null;
-  let defaultPrice = DEFAULT_CASE_PRICE_PIASTERS;
-  if (currency === 'USD') {
-    if (!month.rate) return null;
-    defaultPrice = Math.max(1, Math.round((DEFAULT_CASE_PRICE_PIASTERS * 100) / month.rate.egpPerUsd));
-  }
+  const rate = month.rate?.egpPerUsd ?? null;
+  if (currency === 'USD' && rate === null) return null;
+  const convert = (piasters: number): number => (currency === 'USD' ? Math.max(1, Math.round((piasters * 100) / rate!)) : piasters);
+  const saved = real ? real.pricePerCase : DEFAULT_CASE_PRICE_PIASTERS;
+  const defaultPrice = convert(saved);
   const costPerActive = costPerActiveDentist(month) ?? 0;
   // Everything that is not the server's per-dentist cost stays fixed; taking it as "real expenses minus cost x active dentists" makes the starting profit equal the real one to the piaster.
   const otherExpenses = Math.max(0, month.expensesTotal - Math.round(costPerActive * month.activeDentists));
   const activePerPayer = month.payingDentists > 0 ? month.activeDentists / month.payingDentists : 1;
-  const real = { income: month.incomeTotal, expenses: month.expensesTotal, profit: month.profit, paying: month.payingDentists };
-  const base: PriceBase = { otherExpenses, activePerPayer, real };
+  const realMonth = { income: month.incomeTotal, expenses: month.expensesTotal, profit: month.profit, paying: month.payingDentists };
+  const base: PriceBase = { otherExpenses, activePerPayer, real: realMonth };
+  const plan = real?.plan ?? null;
+  const reference: PriceSeed['reference'] = real
+    ? {
+        pricePerCase: defaultPrice,
+        plan: plan ? { nameEn: plan.nameEn, nameAr: plan.nameAr, priceMonthly: convert(plan.priceMonthly), casesPerMonth: plan.casesPerMonth, perCase: plan.casesPerMonth ? Math.round(convert(plan.priceMonthly) / plan.casesPerMonth) : null } : null,
+      }
+    : null;
+  const fromSavedPrice = real !== null;
 
   if (month.payingDentists > 0 && month.avgIncomePerPayer !== null && month.avgIncomePerPayer > 0) {
-    const cases = Math.min(MAX_CASES, Math.max(1, Math.round(month.avgIncomePerPayer / defaultPrice)));
-    return {
-      inputs: { pricePerCase: Math.max(1, Math.round(month.avgIncomePerPayer / cases)), casesPerDentist: cases, payingDentists: month.payingDentists, costPerActive },
-      base,
-      fromRealNumbers: true,
-    };
+    // Not rounded: the starting income is then exactly the real one.
+    const cases = Math.max(0.1, month.avgIncomePerPayer / defaultPrice);
+    return { inputs: { pricePerCase: defaultPrice, casesPerDentist: cases, payingDentists: month.payingDentists, costPerActive }, base, fromRealNumbers: true, fromSavedPrice, reference };
   }
-  return { inputs: { pricePerCase: defaultPrice, casesPerDentist: DEFAULT_CASES, payingDentists: DEFAULT_PAYING, costPerActive }, base, fromRealNumbers: false };
+  return { inputs: { pricePerCase: defaultPrice, casesPerDentist: DEFAULT_CASES, payingDentists: DEFAULT_PAYING, costPerActive }, base, fromRealNumbers: false, fromSavedPrice, reference };
 }
 
 export interface SliderBounds {
@@ -143,7 +159,7 @@ export function sliderBounds(seed: PriceInputs, currency: FinanceCurrency): Slid
   const priceStep = currency === 'USD' ? 5 : 25;
   return {
     price: { min: 0, max: Math.max(roundUp(seed.pricePerCase * 4, priceStep), priceStep * 20), step: priceStep },
-    cases: { min: 1, max: Math.max(MAX_CASES, seed.casesPerDentist * 2), step: 1 },
+    cases: { min: Math.min(1, Math.floor(seed.casesPerDentist)), max: Math.max(MAX_CASES, Math.ceil(seed.casesPerDentist * 2)), step: 1 },
     paying: { min: 0, max: Math.max(roundUp(seed.payingDentists * 3, 10), 50), step: 1 },
   };
 }

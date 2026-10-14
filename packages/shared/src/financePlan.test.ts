@@ -144,7 +144,9 @@ describe('the notice dentists read', () => {
   it('a plan notice tells the truth about plans: paid ones keep their price, cases apply to all, nothing is charged by itself', () => {
     const pctx: NoticeContext = { kind: 'plan', direction: 'rise', before: plan(), after: plan({ priceMonthly: 18_000, casesPerMonth: 30 }), startsAt: start, plan: { nameEn: 'Pro', nameAr: 'برو' } };
     const n = defaultNotice(pctx);
-    expect(n.bodyEn).toContain('180 EGP a month instead of 150 EGP');
+    expect(n.bodyEn).toContain('the plan “Pro” costs 180 EGP a month instead of 150 EGP');
+    expect(n.titleEn).toBe('The plan “Pro” changes on 22 October 2026');
+    expect(n.titleAr).toContain('باقة «برو»');
     expect(n.bodyEn).toContain('30 cases a month instead of 40 cases a month');
     expect(n.bodyEn).toContain('already paid keeps running at the price you paid');
     expect(n.bodyEn).toContain('plans already paid included');
