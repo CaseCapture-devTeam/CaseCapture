@@ -19,7 +19,7 @@ import { emptyMeta, planPull, settle, samePref } from './merge';
 
 describe('merging two devices\' memories: a flag only moves forward', () => {
   it('numbers: the larger wins (story version, medal, times)', () => {
-    for (const key of ['seenStoryVersion', 'seenTeamScenes', 'medalSeen', 'pushCardDismissedAt', 'driveProtectDismissedAt', 'exportInviteHiddenUntil'] as const) {
+    for (const key of ['seenStoryVersion', 'seenTeamScenes', 'medalSeen', 'shareMedalSeen', 'pushCardDismissedAt', 'driveProtectDismissedAt', 'exportInviteHiddenUntil'] as const) {
       const rule = FLAG_RULES[key]!;
       expect(rule.merge(4 as never, 6 as never)).toBe(6);
       expect(rule.merge(6 as never, 4 as never)).toBe(6);
@@ -95,6 +95,7 @@ describe('merging two devices\' memories: a flag only moves forward', () => {
       driveProtectDismissedAt: [1, 2],
       giftsSeen: [{ ids: ['a'], at: 3 }, { ids: ['b', 'a'], at: 1 }],
       medalSeen: [10, 25],
+      shareMedalSeen: [1, 3],
       levelSeen: ['gold', 'silver'],
       inviteNudgeDay: ['2026-10-01', '2026-10-05'],
       exportInviteHiddenUntil: [1000, 2000],
@@ -164,7 +165,8 @@ describe('reading what a screen stored', () => {
     expect(flagOfKvKey('push.enabled')).toBeUndefined();
     expect(flagOfKvKey('hero.rewardsOpen')).toBeUndefined();
     expect(flagOfKvKey('cc.rail')).toBeUndefined();
-    expect(FLAG_PREF_KEYS).toHaveLength(18);
+    expect(FLAG_PREF_KEYS).toHaveLength(19);
+    expect(flagOfKvKey('hero.shareMedalSeen')).toBe('shareMedalSeen');
     expect(flagOfKvKey('guide.seen')).toBe('guidesSeen');
   });
 

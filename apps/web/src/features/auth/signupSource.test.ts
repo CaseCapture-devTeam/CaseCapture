@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { captureSignupSource, clearStoredSignupSource, readStoredSignupSource } from './signupSource';
+import { captureShareFrom, captureSignupSource, clearStoredSignupSource, readStoredSignupSource } from './signupSource';
 
 beforeEach(() => clearStoredSignupSource());
 
@@ -43,5 +43,25 @@ describe('sign-up source (?src=)', () => {
     captureSignupSource('?src=share');
     clearStoredSignupSource();
     expect(readStoredSignupSource()).toBeNull();
+  });
+});
+
+describe('the shared link a sign-up button belonged to (?sh=)', () => {
+  const ID = 'AbCdEfGhIjKlMnOp';
+
+  it('remembers a well-formed link id in the tab, so it survives the move between sign-up and login, and is forgotten with the source', () => {
+    expect(captureShareFrom(`?src=share&sh=${ID}&via=end`)).toBe(ID);
+    expect(sessionStorage.getItem('cc.sh')).toBe(ID);
+    expect(captureShareFrom('')).toBe(ID); // a later page of the same tab
+    clearStoredSignupSource();
+    expect(sessionStorage.getItem('cc.sh')).toBeNull();
+    expect(captureShareFrom('')).toBeNull();
+  });
+
+  it('accepts nothing but a 16-character link id, and a bad value never replaces a good one', () => {
+    for (const bad of ['?sh=', '?sh=short', `?sh=${ID}x`, '?sh=AbCdEfGhIjKlMn!p', '?sh=AbCdEfGhIjKlMn%20', '?sh[]=AbCdEfGhIjKlMnOp', '?x=1']) expect(captureShareFrom(bad), bad).toBeNull();
+    expect(sessionStorage.getItem('cc.sh')).toBeNull();
+    captureShareFrom(`?sh=${ID}`);
+    expect(captureShareFrom('?sh=hacker')).toBe(ID);
   });
 });

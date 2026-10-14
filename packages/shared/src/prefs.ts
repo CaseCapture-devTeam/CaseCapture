@@ -96,6 +96,8 @@ export const FLAG_PREF_SCHEMAS = {
   giftsSeen: z.strictObject({ ids: z.array(flagId, 'pref_invalid').max(PREF_FLAG_LIST_MAX, 'pref_invalid'), at: flagMs }, 'pref_invalid'),
   /** The highest medal (a case count) already shown. */
   medalSeen: flagCount(1_000_000),
+  /** How many sharer medals (0..4, see SHARE_MEDAL_TIERS) were already shown as a moment: a higher number is a new medal. */
+  shareMedalSeen: flagCount(10),
   /** The loyalty level last shown (a level word such as `silver`). */
   levelSeen: z.string('pref_invalid').regex(/^[a-z][a-z0-9_-]{0,31}$/, 'pref_invalid'),
   /** The next level that was last pointed out as "almost there" (its name as the owner set it); the newest answer wins. */

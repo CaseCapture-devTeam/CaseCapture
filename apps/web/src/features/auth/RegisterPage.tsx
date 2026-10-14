@@ -13,7 +13,7 @@ import { suggestEmailDomain } from './emailHint';
 import { useAppConfig } from '@/features/appconfig/store';
 import { whatsappLink } from '@/features/admin/format';
 import { captureReferralCode, clearStoredReferralCode } from '@/features/referral/refCode';
-import { captureSignupSource, clearStoredSignupSource } from './signupSource';
+import { captureShareFrom, captureSignupSource, clearStoredSignupSource } from './signupSource';
 import { readVisitorId } from '@/features/share/visit';
 
 /** Live password rules — the same two rules the server enforces (8+ characters, not only digits). */
@@ -55,6 +55,8 @@ export default function RegisterPage() {
   const ref = useMemo(() => captureReferralCode(loc.search), [loc.search]);
   // A sign-up that started from the line at the end of a shared page or an exported file (/register?src=share|file) is remembered the same way.
   const src = useMemo(() => captureSignupSource(loc.search), [loc.search]);
+  // ... and which shared link the tapped button belonged to (a public id; with the visit id below it lets us thank the dentist who shared that case with a count).
+  const shareFrom = useMemo(() => captureShareFrom(loc.search), [loc.search]);
   const referrals = config?.engagement?.referrals;
   const showInvite = !!ref && referrals?.enabled !== false && (referrals?.inviteeCredits ?? 0) > 0;
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));
@@ -80,7 +82,7 @@ export default function RegisterPage() {
     try {
       // The anonymous visit id a shared-case page left in this browser (if any) lets the owner count sign-ups that began on a shared page. Sent here and nowhere else.
       const visitor = readVisitorId();
-      await register({ ...parsed.data, ...(ref ? { ref } : {}), ...(src ? { src } : {}), ...(visitor ? { visitor } : {}) });
+      await register({ ...parsed.data, ...(ref ? { ref } : {}), ...(src ? { src } : {}), ...(visitor ? { visitor } : {}), ...(visitor && shareFrom ? { shareFrom } : {}) });
       clearStoredReferralCode();
       clearStoredSignupSource();
     } catch (e2) {

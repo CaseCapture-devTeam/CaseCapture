@@ -212,7 +212,7 @@ export default function SharePage() {
   const [attempt, setAttempt] = useState(0);
   const frame = useRef<HTMLIFrameElement>(null);
   const meter = useVisitMeter(id, view.kind === 'ready', frame);
-  const probed = useMemo(() => (view.kind === 'ready' ? injectShareFrame(view.html) : ''), [view]);
+  const probed = useMemo(() => (view.kind === 'ready' ? injectShareFrame(view.html, id) : ''), [view, id]);
   // Forward: the whole link this page was opened with (the key is the address's `#` part, kept in this tab for a view whose address lost it); never sent anywhere by this page itself.
   const linkKey = view.kind === 'ready' ? key || recallKey(id) : '';
   const fwdUrl = useMemo(() => (linkKey ? forwardLink(window.location.origin, id, linkKey) : null), [id, linkKey]);
@@ -369,7 +369,7 @@ export default function SharePage() {
               <HowItWorksGlyph />
               {t('share.page.how')}
             </Link>
-            <Link to="/register?src=share" className={linkBtn('primary')} onClick={() => meter.tapped('signup')} data-share-cta>
+            <Link to={`/register?src=share&sh=${id}`} className={linkBtn('primary')} onClick={() => meter.tapped('signup')} data-share-cta>
               <span className="sm:hidden">{t('share.page.ctaShort')}</span>
               <span className="max-sm:hidden">{t('share.page.cta')}</span>
             </Link>
@@ -420,7 +420,7 @@ export default function SharePage() {
             className="share-nudge pointer-events-auto flex w-full max-w-xl items-center gap-2 rounded-2xl border border-line bg-surface py-2 ps-4 pe-2 text-ink shadow-lg"
           >
             <p className="min-w-0 flex-1 text-[13.5px] leading-snug text-ink-2">{t('share.page.nudgeLine')}</p>
-            <Link to="/register?src=share&via=nudge" className={linkBtn('primary')} onClick={() => meter.tapped('signup_nudge')} data-share-nudge-cta>
+            <Link to={`/register?src=share&sh=${id}&via=nudge`} className={linkBtn('primary')} onClick={() => meter.tapped('signup_nudge')} data-share-nudge-cta>
               <span className="sm:hidden">{t('share.page.ctaShort')}</span>
               <span className="max-sm:hidden">{t('share.page.cta')}</span>
             </Link>

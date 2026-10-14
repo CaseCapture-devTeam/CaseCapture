@@ -1,4 +1,4 @@
-import { rewardWeek, type LevelId, type LevelInfo, type LicenceRewards } from '@casecapture/shared';
+import { rewardWeek, shareStanding, type LevelId, type LevelInfo, type LicenceRewards, type ShareStanding } from '@casecapture/shared';
 import type { Standing } from '@/features/billing/logic';
 import { levelProgress } from '@/features/engagement/levels';
 import { pick } from '@/features/billing/logic';
@@ -117,6 +117,8 @@ export interface HeroModel {
   badges: Medal[] | null;
   /** The reward to work towards next (see `pickNextReward`); null when there is nothing left to point at. */
   nextReward: NextReward | null;
+  /** Colleagues who joined from the dentist's shared cases, and the sharer medal that count has reached (recognition only, no gift). Null when celebrations are off or the licence card is an older one without the number. */
+  shares?: ShareStanding | null;
 }
 
 export interface HeroInput {
@@ -316,6 +318,7 @@ export function buildHeroModel(input: HeroInput): HeroModel | null {
     badges,
     // With celebrations off the box stays quiet: no invitation card (the invite chip is in the top row anyway).
     nextReward: pickNextReward({ level, weekly, streak, medals: badges, invite: input.celebrations ? (input.invite ?? null) : null }),
+    shares: input.celebrations && input.rewards?.shares ? shareStanding(input.rewards.shares.joined) : null,
   };
 }
 

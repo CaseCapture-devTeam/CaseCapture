@@ -11,7 +11,7 @@ import { useCreditPrice } from './useCreditPrice';
 import { describeNotification, noticeTarget } from './logic';
 import { notificationText } from './notifications';
 
-const ICON: Record<string, LucideIcon> = { plan_active: CircleCheck, pack_added: Layers, rejected: CircleX, submitted: Receipt, expiring: Clock, level_reached: Trophy, referral_reward: Gift, team_promoted: ShieldCheck, stage_specialist: UserCheck, shared_invited: UserPlus, shared_joined: Users, shared_activity: MessageCircle, shared_removed: UserMinus, shared_turn: Flag, shared_mention: AtSign, shared_suggested: UserPlus, unknown: Bell };
+const ICON: Record<string, LucideIcon> = { plan_active: CircleCheck, pack_added: Layers, rejected: CircleX, submitted: Receipt, expiring: Clock, level_reached: Trophy, referral_reward: Gift, team_promoted: ShieldCheck, stage_specialist: UserCheck, share_signup: Users, shared_invited: UserPlus, shared_joined: Users, shared_activity: MessageCircle, shared_removed: UserMinus, shared_turn: Flag, shared_mention: AtSign, shared_suggested: UserPlus, unknown: Bell };
 const TONE: Record<string, string> = {
   plan_active: 'bg-ok-soft text-ok',
   pack_added: 'bg-ok-soft text-ok',
@@ -22,6 +22,7 @@ const TONE: Record<string, string> = {
   referral_reward: 'bg-reward-soft text-reward-text',
   team_promoted: 'bg-accent-soft text-accent-text',
   stage_specialist: 'bg-accent-soft text-accent-text',
+  share_signup: 'bg-reward-soft text-reward-text',
   shared_invited: 'bg-accent-soft text-accent-text',
   shared_joined: 'bg-accent-soft text-accent-text',
   shared_activity: 'bg-accent-soft text-accent-text',

@@ -43,7 +43,7 @@ const profileQuery = (userId: string) =>
 
 /**
  * `licence`: every PER-ACCOUNT input of the licence card (`issueLicence`): the subscriptions (count, dates, statuses, last change), the wallet balance,
- * the owner's trial-limit override for this dentist, the cases and patient pages charged (`quota_ledger`, and how many of its rows are free first pages: that is what the licence's `patientPages.freeLeft` is made of), the wallet movements (`wallet_ledger`: top-ups, gifts,
+ * the owner's trial-limit override for this dentist, the colleagues who joined from the dentist's shares (a count: the sharer medal is part of the card), the cases and patient pages charged (`quota_ledger`, and how many of its rows are free first pages: that is what the licence's `patientPages.freeLeft` is made of), the wallet movements (`wallet_ledger`: top-ups, gifts,
  * charges) and the extra-case packs (`bonus_credits`). The global settings it also reads (prices, features, trial size) are left out.
  */
 const licenceQuery = (userId: string) =>
@@ -54,7 +54,8 @@ const licenceQuery = (userId: string) =>
     || ',' || (select count(*) from quota_ledger where user_id = ${userId} and source = 'free_page')
     || ',' || (select count(*) from quota_ledger where user_id = ${userId} and source = 'free_team')
     || ',' || (select count(*) || ':' || coalesce(sum(amount), 0) from wallet_ledger where user_id = ${userId})
-    || ',' || (select count(*) || ':' || coalesce(sum(cases), 0) from bonus_credits where user_id = ${userId}) as fp`;
+    || ',' || (select count(*) || ':' || coalesce(sum(cases), 0) from bonus_credits where user_id = ${userId})
+    || ',' || (select count(*) from users where signup_share_owner = ${userId} and email_verified_at is not null and status = 'active' and role = 'user') as fp`;
 
 /** `bell`: how many notifications there are, the newest one's time, and how many are still unread (reading one moves the last number). */
 const bellQuery = (userId: string) =>

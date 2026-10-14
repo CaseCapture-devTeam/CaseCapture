@@ -4,6 +4,7 @@ import {
   END_CARD_SCRIPT,
   END_CARD_STYLE,
   END_CTA_HREF,
+  endCtaHref,
   END_HOW_HREF,
   END_WORDS,
   LIGHTBOX_PROBE,
@@ -169,6 +170,17 @@ describe('what the share page adds to the case frame', () => {
     expect(pageLang("<html class='js' lang='en-GB'>")).toBe('en');
     expect(pageLang('<html>')).toBe('en');
     expect(pageLang('<p lang="ar">only a paragraph</p>')).toBe('en');
+  });
+
+  it('the card link carries the shared link’s public id (never a key) when it is well formed, so the sharer can be thanked at sign-up', () => {
+    const ID = 'AbCdEfGhIjKlMnOp';
+    expect(endCtaHref(ID)).toBe(`/register?src=share&sh=${ID}&via=end`);
+    for (const bad of [undefined, '', 'short', `${ID}x`, 'AbCdEfGhIjKlMn"p', 'AbCdEfGhIjKlMn p']) expect(endCtaHref(bad)).toBe(END_CTA_HREF);
+    const doc = new DOMParser().parseFromString(endCardHtml('en', '', ID), 'text/html');
+    expect(doc.querySelector('a.cc-cta')!.getAttribute('href')).toBe(`/register?src=share&sh=${ID}&via=end`);
+    // the whole page as the share page frames it: the id is in the card's link and nowhere else new
+    const framed = injectShareFrame('<!doctype html><html><body><h1>x</h1></body></html>', ID);
+    expect(framed.split(ID)).toHaveLength(2);
   });
 
   it('the card: two lines, a main link to the sign-up with where it came from, and "How it works", both opening a new tab', () => {

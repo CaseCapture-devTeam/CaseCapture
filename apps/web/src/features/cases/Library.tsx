@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { FolderOpen, LayoutGrid, List, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
+import { FolderOpen, Share2, LayoutGrid, List, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { db } from '@/storage/db';
 import type { CaseRecord, CaseStatus } from '@/domain/types';
 import { Button, EmptyState, IconButton, PageHeader, Segmented, cx, inputCls } from '@/ui/primitives';
@@ -35,6 +36,18 @@ export default function Library() {
   const baseActions = useCaseActions();
   const run = useSafeRunner();
   const customRows = useSpecialties((s) => s.custom);
+  // "Share a case" from the Home rewards card leads here (`?hint=share`): one calm line says what to do, and goes away with a tap on its close button.
+  const [params, setParams] = useSearchParams();
+  const shareHint = params.get('hint') === 'share';
+  const closeShareHint = () =>
+    setParams(
+      (p) => {
+        const next = new URLSearchParams(p);
+        next.delete('hint');
+        return next;
+      },
+      { replace: true },
+    );
   const [q, setQ] = useState('');
   const [sp, setSp] = useState('all');
   const [status, setStatus] = useState<'all' | CaseStatus>('all');
@@ -187,6 +200,16 @@ export default function Library() {
 
       {/* Cases · My templates. Not in the trash, which is a corner of the case list rather than a page of its own. */}
       {!trash && <CasesTabs className="mt-5" />}
+
+      {!trash && shareHint && (
+        <div role="status" data-testid="library-share-hint" className="mt-3 flex items-start gap-2.5 rounded-xl border border-accent/30 bg-accent-soft px-3 py-2">
+          <Share2 className="mt-1 size-4 shrink-0 text-accent-text" aria-hidden />
+          <p className="min-w-0 flex-1 py-1 text-[13.5px] font-medium leading-snug text-accent-text">{t('library.shareHint')}</p>
+          <IconButton size="sm" label={t('library.shareHintClose')} onClick={closeShareHint}>
+            <X className="size-4" />
+          </IconButton>
+        </div>
+      )}
 
       {/* Toolbar */}
       <div className={cx('sticky top-[env(safe-area-inset-top)] z-[var(--z-sticky)] md:top-0 -mx-4 flex flex-wrap items-center gap-2 bg-bg/90 px-4 py-2.5 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10', trash ? 'mt-6' : 'mt-3')}>

@@ -73,6 +73,8 @@ export const users = sqliteTable(
     signupSource: text('signup_source'),
     /** The anonymous visit id (made in the browser of someone who opened a share link) that this account was created from. Names nobody; links the account to its `share_visits` row. Null = none. */
     signupVisitor: text('signup_visitor'),
+    /** The dentist whose shared case link brought this account in (the sharer; set once at sign-up, never changes, never the account itself). Only the COUNT of verified, active accounts is ever shown to that dentist; the name never. Null = none. */
+    signupShareOwner: text('signup_share_owner'),
     createdAt: nowColumn('created_at'),
     updatedAt: nowColumn('updated_at'),
   },
@@ -80,6 +82,7 @@ export const users = sqliteTable(
     uniqueIndex('users_email_unique').on(table.email),
     uniqueIndex('users_referral_code_unique').on(table.referralCode),
     index('users_referred_by_idx').on(table.referredBy),
+    index('users_signup_share_owner_idx').on(table.signupShareOwner),
     uniqueIndex('users_email_lower_unique').on(sql`lower(${table.email})`),
     uniqueIndex('users_phone_unique').on(table.phone),
     check('users_role_check', sql`${table.role} IN (${sqlList(ROLES)})`),
@@ -625,7 +628,7 @@ export const notifications = sqliteTable(
     index('notifications_actor_idx').on(table.actorId, table.type, table.createdAt),
     check(
       'notifications_type_check',
-      sql`${table.type} IN ('payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'team_promoted', 'stage_specialist', 'shared_joined', 'shared_activity', 'shared_removed', 'shared_invited', 'shared_turn', 'shared_mention', 'shared_suggested')`,
+      sql`${table.type} IN ('payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'team_promoted', 'stage_specialist', 'shared_joined', 'shared_activity', 'shared_removed', 'shared_invited', 'shared_turn', 'shared_mention', 'shared_suggested', 'share_signup')`,
     ),
   ],
 );

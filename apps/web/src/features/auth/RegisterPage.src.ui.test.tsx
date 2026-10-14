@@ -131,3 +131,43 @@ describe('Register page: the anonymous visit id from a shared page', () => {
   });
 });
 
+
+describe('Register page: which shared link the sign-up button belonged to (?sh=)', () => {
+  const VISITOR = 'AbCdEfGhIjKlMnOpQrStUv';
+  const LINK = 'AbCdEfGhIjKlMnOp';
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  it('sends the link id with the visit id, once, and forgets it afterwards', async () => {
+    localStorage.setItem('share.visitor', VISITOR);
+    await open(`?src=share&sh=${LINK}&via=end`);
+    expect(sessionStorage.getItem('cc.sh')).toBe(LINK);
+    await fillAndSubmit();
+    const body = reg.register.mock.calls[0]![0] as Record<string, unknown>;
+    expect(body).toMatchObject({ src: 'share', visitor: VISITOR, shareFrom: LINK });
+    expect(Object.keys(body).sort()).toEqual(['email', 'name', 'password', 'phone', 'shareFrom', 'src', 'visitor']);
+    expect(sessionStorage.getItem('cc.sh')).toBeNull();
+  });
+
+  it('keeps it when the sign-up fails (the next try still counts), and sends it only together with a visit id', async () => {
+    reg.register.mockRejectedValue(new Error('nope'));
+    localStorage.setItem('share.visitor', VISITOR);
+    await open(`?src=share&sh=${LINK}`);
+    await fillAndSubmit();
+    expect(sessionStorage.getItem('cc.sh')).toBe(LINK);
+    act(() => root?.unmount());
+    host?.remove();
+    reg.register.mockReset().mockResolvedValue(undefined);
+    localStorage.clear(); // no visit id in this browser: the link id alone credits nobody, so it is not sent
+    await open(`?src=share&sh=${LINK}`);
+    await fillAndSubmit();
+    expect(reg.register.mock.calls[0]![0]).not.toHaveProperty('shareFrom');
+  });
+
+  it('sends nothing for a link id of the wrong shape', async () => {
+    localStorage.setItem('share.visitor', VISITOR);
+    await open('?src=share&sh=nope');
+    await fillAndSubmit();
+    expect(reg.register.mock.calls[0]![0]).not.toHaveProperty('shareFrom');
+  });
+});

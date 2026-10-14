@@ -61,6 +61,7 @@ const CASES: Record<PrefKey, { good: unknown[]; bad: unknown[] }> = {
     bad: [{ ids: [], at: -1 }, { ids: ['has space'], at: 1 }, { ids: ['x'.repeat(65)], at: 1 }, { ids: Array.from({ length: 61 }, (_, i) => `g${i}`), at: 1 }, { ids: [] }, { at: 1 }, { ids: [], at: 1, extra: true }, null, undefined],
   },
   medalSeen: { good: [0, 25, 1_000_000], bad: [-1, 1.5, 1_000_001, '5', null, undefined] },
+  shareMedalSeen: { good: [0, 1, 4, 10], bad: [-1, 1.5, 11, '2', null, undefined] },
   levelSeen: { good: ['bronze', 'silver', 'diamond', 'tier-2'], bad: ['', 'Silver', 'Dr Sara', '1st', 'x'.repeat(33), 5, null, undefined] },
   almostSeen: { good: ['', 'Gold', 'ذهبي', 'x'.repeat(80)], bad: ['x'.repeat(81), 5, null, undefined] },
   inviteNudgeDay: { good: ['2026-10-02'], bad: ['', '2026-10-2', '02/10/2026', '2026-10-02T10:00', 5, null, undefined] },
@@ -79,7 +80,7 @@ describe('the preference allow-list', () => {
     expect([...PREF_KEYS].sort()).toEqual(
       [
         'clinic', 'clinicWhatsApp', 'defaultFormats', 'defaultSpecialty', 'doctor', 'driveExportFormats', 'driveSaveExports', 'driveSyncMode', 'lang', 'notifySound', 'onboarded', 'profilePromptAt', 'recentSpecialties', 'showMadeWith', 'teamEmails', 'teamTour', 'theme', 'toothNumbering',
-        'seenStoryVersion', 'seenTeamScenes', 'watchedParts', 'guidesSeen', 'checklistDismissed', 'summarySeen', 'pushCardDismissedAt', 'driveOffer', 'driveProtectDismissedAt', 'giftsSeen', 'medalSeen', 'levelSeen', 'almostSeen', 'inviteNudgeDay', 'exportInviteHiddenUntil', 'guestCardDismissed', 'billingNotified', 'teamSeen',
+        'seenStoryVersion', 'seenTeamScenes', 'watchedParts', 'guidesSeen', 'checklistDismissed', 'summarySeen', 'pushCardDismissedAt', 'driveOffer', 'driveProtectDismissedAt', 'giftsSeen', 'medalSeen', 'shareMedalSeen', 'levelSeen', 'almostSeen', 'inviteNudgeDay', 'exportInviteHiddenUntil', 'guestCardDismissed', 'billingNotified', 'teamSeen',
       ].sort(),
     );
     expect(Object.keys(CASES).sort()).toEqual([...PREF_KEYS].sort());

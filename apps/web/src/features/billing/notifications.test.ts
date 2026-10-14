@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { NotificationDto } from '@casecapture/shared';
-import { changesEntitlement } from './logic';
+import { changesEntitlement, describeNotification, noticeTarget } from './logic';
 import { createNotificationHandler, notificationText, sharedNoticeText } from './notifications';
 
 const n = (id: string, type: NotificationDto['type'], over: Partial<NotificationDto> = {}): NotificationDto => ({
@@ -287,5 +287,29 @@ describe('the invite reward notice, real words', () => {
       }
     }
     await i18n.changeLanguage('en');
+  });
+});
+
+describe('the "a colleague joined from a case you shared" notice', () => {
+  const say = async (lang: 'en' | 'ar', data: Record<string, unknown> = {}) => {
+    const { default: i18n } = await import('@/i18n');
+    await i18n.changeLanguage(lang);
+    const out = notificationText({ type: 'share_signup' as const, data }, i18n.t.bind(i18n) as never, lang);
+    await i18n.changeLanguage('en');
+    return out;
+  };
+
+  it('says it in English and Arabic, with no name and no case, whatever the notice carries', async () => {
+    expect(await say('en')).toEqual({ title: 'A colleague joined from a case you shared', body: '' });
+    expect(await say('ar')).toEqual({ title: 'انضم زميل من حالة شاركتها', body: '' });
+    // even if something extra sneaked into the stored notice, none of it is printed
+    expect(JSON.stringify(await say('en', { fromName: 'Dr Secret', teamCaseId: 'x', email: 'a@b.c' }))).not.toContain('Secret');
+  });
+
+  it('opens Home (where the count and the medal are), does not change what the dentist can do, and is worded without an em-dash', async () => {
+    expect(noticeTarget(describeNotification({ type: 'share_signup', data: {} }, 'en'))).toBe('/');
+    expect(describeNotification({ type: 'share_signup', data: { fromName: 'Dr X' } }, 'en')).toEqual({ kind: 'share_signup' });
+    expect(changesEntitlement({ type: 'share_signup' })).toBe(false);
+    for (const lang of ['en', 'ar'] as const) expect((await say(lang)).title).not.toContain('—');
   });
 });

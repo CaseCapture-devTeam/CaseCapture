@@ -6,6 +6,7 @@ import { trackFeature } from '@/features/sync/caseEvents';
 import { GiftHistoryDialog } from './GiftHistoryDialog';
 import { HeroAction } from './HeroAction';
 import { MedalsDialog } from './MedalsDialog';
+import { ShareRow } from './ShareMedal';
 import { ProgressRing } from './ProgressRing';
 import { MedalRow, StreakLine } from './StreakBadges';
 import { WeeklyGoal } from './WeeklyGoal';
@@ -94,8 +95,10 @@ export function NextRewardCard({
         </div>
       )}
 
+      {model.shares && <ShareRow shares={model.shares} bordered={!!(texts || model.streak || model.weekly)} />}
+
       {model.badges && (
-        <div className={cx('flex items-center justify-between gap-3', (texts || model.streak || model.weekly) && 'border-t border-white/20 pt-3')}>
+        <div className={cx('flex items-center justify-between gap-3', (texts || model.streak || model.weekly || model.shares) && 'border-t border-white/20 pt-3')}>
           <MedalRow medals={model.badges} shine={glow ? shineMedal : null} />
           <HeroAction testId="medals-see-all" onClick={() => {
               void trackFeature('rewards_open');

@@ -2,11 +2,12 @@ import { eq, sql } from 'drizzle-orm';
 import type { SQLiteUpdateSetSource } from 'drizzle-orm/sqlite-core';
 import type { ClinicType, Governorate, ProfileFields, ProfileInput, Role } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
-import { isGuardFailure, isUniqueViolation, type BatchItem } from '../db/atomic.js';
+import { isGuardFailure, isUniqueViolation, queryRows, type BatchItem } from '../db/atomic.js';
 import { users } from '../db/schema.js';
 import { noticePushStmt, emitProbe } from './pushNotify.js';
 import { newUniqueCode, referralRewardOnRegisterStmts } from './referrals.js';
 import { emitNudge } from './live.js';
+import { attributeShareStmt, shareJoinedNoticeStmt } from './shareSignups.js';
 
 export type UserRow = typeof users.$inferSelect;
 
@@ -74,6 +75,8 @@ export interface CreateUserInput {
   signupSource?: 'share' | 'file' | 'invite_step' | 'team' | null;
   /** The anonymous visit id the browser carried from a shared-case page (already checked against SHARE_VISITOR_RE); null when none. */
   visitor?: string | null;
+  /** The public id of the shared link whose sign-up button was tapped (already checked against SHARE_ID_RE); with `visitor` it credits the dentist who shared it (see shareSignups.ts). */
+  shareFrom?: string | null;
 }
 
 /**
@@ -108,7 +111,11 @@ export async function createUser(db: Db, input: CreateUserInput, now: number = D
       // A browser that came from a shared page: its visit row(s) get this account in the SAME batch (only rows not linked yet, so an
       // earlier link is never overwritten). No visitor = no extra statement and the plain single insert below.
       const linkVisit: BatchItem<'sqlite'>[] = values.signupVisitor
-        ? [db.run(sql`update share_visits set signup_user_id = ${values.id} where visitor = ${values.signupVisitor} and signup_user_id is null`)]
+        ? [
+            db.run(sql`update share_visits set signup_user_id = ${values.id} where visitor = ${values.signupVisitor} and signup_user_id is null`),
+            // ... and the dentist who shared that link is credited (only when the sign-up carried the link's id as well; every condition is in the statement).
+            ...(input.shareFrom ? [attributeShareStmt(db, { userId: values.id, shareId: input.shareFrom, visitor: values.signupVisitor, now })] : []),
+          ]
         : [];
       if (reward.length === 0 && linkVisit.length === 0) {
         const [row] = await db.insert(users).values(values).returning();
@@ -139,8 +146,29 @@ export async function setPasswordHash(db: Db, userId: string, passwordHash: stri
   await db.update(users).set({ passwordHash, updatedAt: now }).where(eq(users.id, userId));
 }
 
+/**
+ * The e-mail is confirmed. A dentist who came in through somebody's shared case also makes that sharer's count go up (it counts confirmed accounts only) and, at
+ * most once an hour per sharer, a bell notice and a phone notice appear for the sharer: the notice, the confirmation and the phone probe are ONE batch. Everybody
+ * else (and a repeat confirmation) takes the plain single update.
+ */
 export async function markEmailVerified(db: Db, userId: string, now: Date): Promise<void> {
-  await db.update(users).set({ emailVerifiedAt: now, updatedAt: now }).where(eq(users.id, userId));
+  const at = now.getTime();
+  const [pre] = await queryRows<{ owner: string | null; verified: unknown }>(db, sql`select signup_share_owner as owner, email_verified_at as verified from users where id = ${userId}`);
+  const owner = pre?.owner ?? null;
+  if (owner && (pre?.verified === null || pre?.verified === undefined)) {
+    const items: BatchItem<'sqlite'>[] = [
+      shareJoinedNoticeStmt(db, userId, at),
+      db.update(users).set({ emailVerifiedAt: now, updatedAt: now }).where(eq(users.id, userId)),
+      noticePushStmt(db, { now: at, recipient: owner, types: ['share_signup'] }),
+    ];
+    const raw = (await db.batch(items as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
+    emitProbe(raw[raw.length - 1]);
+    // The sharer's open devices look at the bell and the card now (the count is part of the licence card).
+    emitNudge(owner, 'bell');
+    emitNudge(owner, 'licence');
+  } else {
+    await db.update(users).set({ emailVerifiedAt: now, updatedAt: now }).where(eq(users.id, userId));
+  }
   emitNudge(userId, 'profile');
 }
 

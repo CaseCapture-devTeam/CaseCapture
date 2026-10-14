@@ -572,3 +572,32 @@ describe('isLowBalance (the wide balance card moves Invite up)', () => {
     expect(isLowBalance(run({ plan: { limit: null, used: 0 } }).model)).toBe(false);
   });
 });
+
+describe('the sharer medal in the model (colleagues who joined from the dentist\'s shares)', () => {
+  const rewards = (joined?: number): LicenceRewards => ({
+    week: rewardWeek(NOW),
+    giftsEarned: 0,
+    recent: [],
+    weekly: { cases: 0, rewarded: false },
+    streak: { weeks: 0, lastWeek: null, lastGiftWeek: null },
+    ...(joined === undefined ? {} : { shares: { joined } }),
+  });
+
+  it('is the count and the tier reached, read from the licence card', () => {
+    expect(run({ plan: { limit: 15, used: 1 }, rewards: rewards(0) }).model.shares).toEqual({ joined: 0, reached: 0, tier: null, next: { id: 'bronze', min: 1, remaining: 1 } });
+    expect(run({ plan: { limit: 15, used: 1 }, rewards: rewards(7) }).model.shares).toMatchObject({ joined: 7, reached: 2, tier: { id: 'silver' }, next: { id: 'gold', remaining: 8 } });
+  });
+
+  it('is null on a licence card without the number (an older server), with no card, and with celebrations off (the box stays quiet)', () => {
+    expect(run({ plan: { limit: 15, used: 1 }, rewards: rewards() }).model.shares ?? null).toBeNull();
+    expect(run({ plan: { limit: 15, used: 1 } }).model.shares ?? null).toBeNull();
+    expect(run({ plan: { limit: 15, used: 1 }, rewards: rewards(9), celebrations: false }).model.shares ?? null).toBeNull();
+  });
+
+  it('adds no gift: the next reward and the gifts earned are what they were without it', () => {
+    const without = run({ plan: { limit: 15, used: 1 }, rewards: rewards() }).model;
+    const withShares = run({ plan: { limit: 15, used: 1 }, rewards: rewards(40) }).model;
+    expect(withShares.nextReward).toEqual(without.nextReward);
+    expect(withShares.giftsEarned).toBe(without.giftsEarned);
+  });
+});
