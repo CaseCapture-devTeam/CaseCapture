@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { useTranslation } from 'react-i18next';
 import * as RDialog from '@radix-ui/react-dialog';
 import { motion, useReducedMotion } from 'motion/react';
-import { CirclePlay, Crown, FolderOpen, Home, Languages, LogOut, Menu as MenuIcon, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, Sun, SunMoon, UserCog, X } from 'lucide-react';
+import { CirclePlay, Crown, FolderOpen, Home, Images, Languages, LogOut, Menu as MenuIcon, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, Sun, SunMoon, UserCog, X } from 'lucide-react';
 import { PageHeaderSlotProvider, cx } from '@/ui/primitives';
 import { SectionFold } from '@/ui/fold';
 import { Menu } from '@/ui/overlays';
@@ -25,6 +25,7 @@ import { openSupport, useSupport } from '@/features/support/store';
 import { useTheme } from './stores';
 import { useNavMenu } from './navMenu';
 import { PhoneStatus } from './PhoneStatus';
+import { usePortfolioStatus } from '@/features/portfolio/store';
 
 function Logo({ compact }: { compact?: boolean }) {
   return compact ? (
@@ -52,6 +53,9 @@ const NAV = [
   { to: '/how-it-works', icon: CirclePlay, key: 'nav.howItWorks', end: false },
 ] as const;
 
+/** The menu line of the public portfolio: only for a dentist whose portfolio is open (10 finished cases) while the owner has it on. */
+const PORTFOLIO_NAV = { to: '/portfolio', icon: Images, key: 'nav.portfolio', end: false } as const;
+
 /** How long the menu stays in the page after it closed, so it can slide out (a little more than the slide itself). */
 const MENU_EXIT_MS = 200;
 
@@ -77,7 +81,8 @@ export function AppShell() {
   const loc = useLocation();
   const showNew = useNewCase((s) => s.show);
   const logout = useLogout();
-  const navItems = NAV;
+  const portfolio = usePortfolioStatus().mine;
+  const navItems = useMemo(() => (portfolio?.enabled && portfolio.unlock.open ? [...NAV, PORTFOLIO_NAV] : NAV), [portfolio]);
   const inEditor = isCaseEditorPath(loc.pathname);
   // What every page header shows at the end of its title row on a phone (nothing inside a case: its top bar has its own sync icon).
   const pageSlot = useMemo(() => (inEditor ? null : <PhoneStatus />), [inEditor]);

@@ -62,6 +62,10 @@ const HomePage = lazy(() => import('./features/home/HomePage'));
 const SharePage = lazy(() => import('./features/share/SharePage'));
 // The page a patient's link opens (`/p/<id>#<key>`): public, outside the signed-in app, with nothing around it; its own chunk.
 const PatientViewPage = lazy(() => import('./features/patientPage/PatientViewPage'));
+// A dentist's public portfolio (`/dr/<handle>`): public, outside the signed-in app, its own light chunk.
+const PublicPortfolioPage = lazy(() => import('./features/portfolio/PublicPortfolioPage'));
+// The dentist's own portfolio screen (inside the app).
+const PortfolioScreen = lazy(() => import('./features/portfolio/PortfolioScreen'));
 // Team cases (hidden behind the owner's `teams` switch, off by default): their own chunks, fetched only when one of these screens is opened.
 const SharedWithMe = lazy(() => import('./features/team/SharedWithMe'));
 const SharedCaseView = lazy(() => import('./features/team/SharedCaseView'));
@@ -173,6 +177,8 @@ function routes(): RouteObject[] {
   { path: '/s/:id', element: page(<SharePage />) },
   // A patient's own page (a living, encrypted link): opens for anyone who has the full link, with no sign-in and no app around it.
   { path: '/p/:id', element: page(<PatientViewPage />) },
+  // A dentist's public portfolio: opens for anyone, with no sign-in and no app around it.
+  { path: '/dr/:handle', element: page(<PublicPortfolioPage />) },
   // A team invitation seen by someone with no account: a blurred preview and the sign-up buttons. Says "not available" while the team switch is off.
   { path: '/j/:inviteId', element: page(<TeaserPage />) },
   {
@@ -210,6 +216,7 @@ function routes(): RouteObject[] {
           { path: '/settings/:tab?', element: page(<SettingsPage />) },
           { path: '/export-check', element: page(<ExportCheckPage />) },
           { path: '/subscription', element: page(<SubscriptionPage />) },
+          { path: '/portfolio', element: page(<PortfolioScreen />) },
           { path: '/how-it-works', element: page(<HowItWorksPage />) },
         ],
       },

@@ -106,6 +106,8 @@ export const FLAG_PREF_SCHEMAS = {
   exportInviteHiddenUntil: flagMs,
   /** The sign-up card for a colleague who joined as a guest was closed. */
   guestCardDismissed: z.boolean('pref_invalid'),
+  /** The "Your public portfolio is open" moment was shown once (it never comes again on any device). */
+  portfolioMomentSeen: z.boolean('pref_invalid'),
   /** Ids of the notifications that already produced a message on a device (so a second device does not announce them again). */
   billingNotified: z.array(flagId, 'pref_invalid').max(PREF_FLAG_LIST_MAX, 'pref_invalid'),
   /** The shared cases: when (ms) the dentist last looked at each, so the "new" marks agree on every device. */
