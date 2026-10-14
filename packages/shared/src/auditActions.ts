@@ -93,6 +93,17 @@ export const AUDIT_ACTION_IDS = [
   'finance.category.create',
   'finance.rate.set',
   'finance.meter.upsert',
+  'finance.proposal.create',
+  'finance.proposal.approve',
+  'finance.proposal.reject',
+  'finance.proposal.cancel',
+  'finance.proposal.notice',
+  'finance.proposal.apply',
+  'finance.proposal.undo',
+  'finance.scenario.save',
+  'finance.scenario.delete',
+  'finance.goal.set',
+  'finance.goal.delete',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTION_IDS)[number];

@@ -1,4 +1,17 @@
 import type {
+  FinanceFactsResponse,
+  FinanceGoalDto,
+  FinanceProposalDto,
+  FinanceProposalsResponse,
+  FinanceScenarioDto,
+  FinanceScenariosResponse,
+  FinanceGoalsResponse,
+  GoalInput,
+  GoalKind,
+  ProposalApproveInput,
+  ProposalCreateInput,
+  ProposalNoticePutInput,
+  ScenarioInput,
   AutopilotKey,
   AutopilotPatchInput,
   AutopilotResponse,
@@ -214,6 +227,23 @@ export const adminApi = {
     createCategory: async (body: CategoryInput): Promise<FinanceCategoryDto> => (await post<{ category: FinanceCategoryDto }>('/admin/finance/categories', body)).category,
     /** The CSV (UTF-8 with a BOM) that Excel opens directly. */
     exportCsv: (months: number, currency: FinanceCurrency) => authedBlob(`/admin/finance/export${toQuery({ months, currency })}`),
+    /** What the decisions read (saved prices, plan use, wallet, free-case results, how long payers stay). */
+    facts: () => get<FinanceFactsResponse>('/admin/finance/facts'),
+    /** The proposals; opening this also starts a scheduled change whose day has come (the answer says how many it just started). */
+    proposals: () => get<FinanceProposalsResponse>('/admin/finance/proposals'),
+    propose: async (body: ProposalCreateInput): Promise<FinanceProposalDto> => (await post<{ proposal: FinanceProposalDto }>('/admin/finance/proposals', body)).proposal,
+    approveProposal: async (id: string, body: ProposalApproveInput): Promise<FinanceProposalDto> => (await post<{ proposal: FinanceProposalDto }>(`/admin/finance/proposals/${id}/approve`, body)).proposal,
+    rejectProposal: async (id: string): Promise<FinanceProposalDto> => (await post<{ proposal: FinanceProposalDto }>(`/admin/finance/proposals/${id}/reject`)).proposal,
+    cancelProposal: async (id: string): Promise<FinanceProposalDto> => (await post<{ proposal: FinanceProposalDto }>(`/admin/finance/proposals/${id}/cancel`)).proposal,
+    undoProposal: async (id: string): Promise<FinanceProposalDto> => (await post<{ proposal: FinanceProposalDto }>(`/admin/finance/proposals/${id}/undo`)).proposal,
+    saveProposalNotice: async (id: string, body: ProposalNoticePutInput): Promise<FinanceProposalDto> => (await authedCall<{ proposal: FinanceProposalDto }>('PUT', `/admin/finance/proposals/${id}/notice`, body)).proposal,
+    scenarios: () => get<FinanceScenariosResponse>('/admin/finance/scenarios'),
+    createScenario: async (body: ScenarioInput): Promise<FinanceScenarioDto> => (await post<{ scenario: FinanceScenarioDto }>('/admin/finance/scenarios', body)).scenario,
+    updateScenario: async (id: string, body: ScenarioInput): Promise<FinanceScenarioDto> => (await authedCall<{ scenario: FinanceScenarioDto }>('PUT', `/admin/finance/scenarios/${id}`, body)).scenario,
+    deleteScenario: (id: string) => authedCall<{ ok: true }>('DELETE', `/admin/finance/scenarios/${id}`),
+    goals: () => get<FinanceGoalsResponse>('/admin/finance/goals'),
+    setGoal: async (kind: GoalKind, body: GoalInput): Promise<FinanceGoalDto> => (await authedCall<{ goal: FinanceGoalDto }>('PUT', `/admin/finance/goals/${kind}`, body)).goal,
+    deleteGoal: (kind: GoalKind) => authedCall<{ ok: true }>('DELETE', `/admin/finance/goals/${kind}`),
   },
   /** "Usage & hosting" (owner only): the meter's numbers and the editable price list. */
   usage: {

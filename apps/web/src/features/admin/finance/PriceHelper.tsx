@@ -5,7 +5,7 @@ import type { FinanceCurrency, FinanceMonthDto } from '@casecapture/shared';
 import { Button, cx } from '@/ui/primitives';
 import { egpToPiasters, formatNumber, piastersToEgp } from '../format';
 import { formatMoney } from '../financeLogic';
-import { calcPrice, priceSentence, seedPriceHelper, sliderBounds, type PriceInputs } from '../priceHelper';
+import { calcPrice, priceSentence, seedPriceHelper, sliderBounds, type PriceInputs, type PriceReal } from '../priceHelper';
 import { Section } from '../ui/Section';
 import { Callout } from '../ui/States';
 import { AmountInput } from './AmountInput';
@@ -42,9 +42,9 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
  * what a month would then look like. A pure calculation in the browser: nothing is saved or sent. The page gives it a new `key` when the real
  * numbers change, so it starts over from them.
  */
-export function PriceHelper({ month, currency, lang }: { month: FinanceMonthDto; currency: FinanceCurrency; lang: string }) {
+export function PriceHelper({ month, currency, lang, real }: { month: FinanceMonthDto; currency: FinanceCurrency; lang: string; real: PriceReal | null }) {
   const { t } = useTranslation();
-  const seed = useMemo(() => seedPriceHelper(month, currency), [month, currency]);
+  const seed = useMemo(() => seedPriceHelper(month, currency, real), [month, currency, real]);
   const [inputs, setInputs] = useState<PriceInputs | null>(seed?.inputs ?? null);
   const [costText, setCostText] = useState(seed ? piastersToEgp(seed.inputs.costPerActive) : '');
 
@@ -85,8 +85,19 @@ export function PriceHelper({ month, currency, lang }: { month: FinanceMonthDto;
       <div data-finance="price-helper" className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="flex flex-col gap-3">
           {!seed.fromRealNumbers && <Callout>{t('console.finance.helper.example')}</Callout>}
+          {!seed.fromSavedPrice && <Callout tone="warn">{t('console.finance.helper.noSaved')}</Callout>}
+          {seed.reference && (
+            <p className="m-0 rounded-xl bg-surface-2 px-3.5 py-2.5 text-[13px] leading-relaxed text-ink-2" data-finance="price-reference">
+              {t('console.finance.helper.startsFrom', { price: money(seed.reference.pricePerCase) })}{' '}
+              {seed.reference.plan
+                ? seed.reference.plan.casesPerMonth && seed.reference.plan.perCase !== null
+                  ? t('console.finance.helper.planLine', { name: lang === 'ar' ? seed.reference.plan.nameAr : seed.reference.plan.nameEn, price: money(seed.reference.plan.priceMonthly), cases: n(seed.reference.plan.casesPerMonth), perCase: money(seed.reference.plan.perCase) })
+                  : t('console.finance.helper.planUnlimited', { name: lang === 'ar' ? seed.reference.plan.nameAr : seed.reference.plan.nameEn, price: money(seed.reference.plan.priceMonthly) })
+                : t('console.finance.helper.noPlan')}
+            </p>
+          )}
           <Slider label={t('console.finance.helper.price')} value={inputs.pricePerCase} {...bounds.price} text={money(inputs.pricePerCase)} onChange={(v) => set({ pricePerCase: v })} />
-          <Slider label={t('console.finance.helper.cases')} value={inputs.casesPerDentist} {...bounds.cases} text={n(inputs.casesPerDentist)} onChange={(v) => set({ casesPerDentist: v })} />
+          <Slider label={t('console.finance.helper.cases')} value={inputs.casesPerDentist} {...bounds.cases} text={new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-US', { maximumFractionDigits: 1 }).format(inputs.casesPerDentist)} onChange={(v) => set({ casesPerDentist: v })} />
           <Slider label={t('console.finance.helper.paying')} value={inputs.payingDentists} {...bounds.paying} text={n(inputs.payingDentists)} onChange={(v) => set({ payingDentists: v })} />
           <AmountInput
             id="helper-cost"

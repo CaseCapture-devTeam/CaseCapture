@@ -15,6 +15,7 @@ const deleteExpense = vi.fn();
 const setRate = vi.fn();
 const createCategory = vi.fn();
 const exportCsv = vi.fn();
+const facts = vi.fn();
 const saveBlob = vi.fn();
 vi.mock('../api', () => ({
   adminApi: {
@@ -28,6 +29,7 @@ vi.mock('../api', () => ({
       setRate: (...a: unknown[]) => setRate(...a),
       createCategory: (...a: unknown[]) => createCategory(...a),
       exportCsv: (...a: unknown[]) => exportCsv(...a),
+      facts: (...a: unknown[]) => facts(...a),
     },
   },
   saveBlob: (...a: unknown[]) => saveBlob(...a),
@@ -36,6 +38,7 @@ vi.mock('../api', () => ({
 import { useAdmin } from '../access';
 import { CURRENCY_KEY, todayIso } from '../financeLogic';
 import { EXPENSES, emptyFinanceSummary, makeFinanceSummary } from '../finance/fixture';
+import { makeFacts } from '../finance/smartFixture';
 import Finance from './Finance';
 
 let root: Root | null = null;
@@ -55,7 +58,8 @@ const answer = (make: (currency: 'EGP' | 'USD', months: number) => FinanceSummar
 
 beforeEach(async () => {
   window.localStorage.clear();
-  for (const fn of [summary, expensesList, createExpense, updateExpense, deleteExpense, setRate, createCategory, exportCsv, saveBlob]) fn.mockReset();
+  for (const fn of [summary, expensesList, createExpense, updateExpense, deleteExpense, setRate, createCategory, exportCsv, facts, saveBlob]) fn.mockReset();
+  facts.mockResolvedValue(makeFacts());
   answer((currency, months) => makeFinanceSummary({ currency, months }));
   expensesList.mockResolvedValue({ expenses: EXPENSES });
   await i18n.changeLanguage('en');
@@ -134,7 +138,7 @@ describe('Finance: loading, errors and who may open it', () => {
     await show();
     expect($('[aria-busy]')).not.toBeNull();
     expect($('h1')?.textContent).toBe('Finance');
-    expect([...document.querySelectorAll('[role="radio"]')].map((r) => norm(r.textContent))).toEqual(['EGP', 'USD', '3 months', '6 months', '12 months']);
+    expect([...document.querySelectorAll('[role="radio"]')].map((r) => norm(r.textContent))).toEqual(['EGP', 'USD', '3 months', '6 months', '12 months', 'Overview', 'Decisions', 'One dentist', 'Forecast', 'Goals']);
   });
 
   it('shows an error with Try again and recovers', async () => {
@@ -288,7 +292,7 @@ describe('Finance page in Arabic', () => {
     expect(text(tile('income'))).toContain('١٨٤ طبيبًا يدفعون');
     expect(text(tile('expenses'))).toContain('الأكبر: التسويق');
     expect(text(tile('keep'))).toContain('ما تحتفظ به من كل 100 EGP');
-    expect([...document.querySelectorAll('[role="radio"]')].map((r) => norm(r.textContent)).slice(2)).toEqual(['٣ أشهر', '٦ أشهر', '١٢ شهرًا']);
+    expect([...document.querySelectorAll('[role="radio"]')].map((r) => norm(r.textContent)).slice(2, 5)).toEqual(['٣ أشهر', '٦ أشهر', '١٢ شهرًا']);
     expect(part('chart')!.querySelector('svg title')?.textContent).toBe('آخر ٦ أشهر في لمحة');
     expect(text(part('income-list'))).toContain('شحن الرصيد');
     expect(text(part('money-list'))).toContain('الأدوات والاشتراكات');
@@ -683,6 +687,33 @@ describe('Finance: the price helper', () => {
     expect(summary).toHaveBeenCalledTimes(1); // nothing was asked of the server
     expect(createExpense).not.toHaveBeenCalled();
     expect(updateExpense).not.toHaveBeenCalled();
+  });
+
+  it('starts from the SAVED price per case and the real plan, not from a made-up 5 EGP', async () => {
+    facts.mockResolvedValue(makeFacts({ prices: { pricePerCase: 1000, trialCases: 3, walletEnabled: true } }));
+    await show();
+    expect(slider(/Price of one case/).value).toBe('1000');
+    expect(slider(/Cases a paying dentist/).value).toBe('10'); // the average dentist brings 100 EGP: ten cases at 10 EGP
+    expect(profit()).toBe('EGP 12,250'); // still the real month, to the piaster
+    expect(text(helper().querySelector('[data-finance="price-reference"]'))).toBe('Starts from your saved price: EGP 10 a case. Your biggest plan, Monthly plan: EGP 150 a month for 40 cases, EGP 3.75 a case.');
+    expect(text(helper())).not.toContain('could not read');
+  });
+
+  it('in dollars the saved price is converted at the month’s rate', async () => {
+    facts.mockResolvedValue(makeFacts({ prices: { pricePerCase: 970, trialCases: 3, walletEnabled: true } }));
+    await show();
+    await click(radio('USD'));
+    await tick();
+    expect(slider(/Price of one case/).value).toBe('20'); // 9.70 EGP at 48.50 EGP a dollar is 20 cents
+    expect(text(helper().querySelector('[data-finance="price-reference"]'))).toContain('$0.20 a case');
+  });
+
+  it('says so, and falls back to 5 EGP, when the saved prices could not be read', async () => {
+    facts.mockRejectedValue(new ApiError(0, 'offline'));
+    await show();
+    expect(text(helper())).toContain('Could not read your saved prices, so the helper starts from 5 EGP a case.');
+    expect(slider(/Price of one case/).value).toBe('500');
+    expect(helper().querySelector('[data-finance="price-reference"]')).toBeNull();
   });
 
   it('a typed server cost that is not a number is flagged', async () => {

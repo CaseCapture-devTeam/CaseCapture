@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Download, LineChart } from 'lucide-react';
 import { FINANCE_CURRENCIES, type FinanceCurrency, type FinanceExpenseDto } from '@casecapture/shared';
@@ -19,6 +19,11 @@ import { NoRateCallout, RateLine } from '../finance/RateParts';
 import { Statement } from '../finance/Statement';
 import { Tiles } from '../finance/Tiles';
 import { Section } from '../ui/Section';
+import { DecisionsTab } from '../finance/smart/DecisionsTab';
+import { EconomicsTab } from '../finance/smart/EconomicsTab';
+import { ForecastTab } from '../finance/smart/ForecastTab';
+import { GoalsTab } from '../finance/smart/GoalsTab';
+import type { PriceReal } from '../priceHelper';
 import { Callout, ErrorState, LoadingBlock, NoAccess } from '../ui/States';
 import { useLoader } from '../ui/hooks';
 import { useUrlState } from '../ui/useUrlState';
@@ -37,26 +42,86 @@ export default function FinancePage() {
   return <FinanceBody />;
 }
 
+const TABS = ['overview', 'decisions', 'economics', 'forecast', 'goals'] as const;
+type Tab = (typeof TABS)[number];
+const parseTab = (v: string): Tab => ((TABS as readonly string[]).includes(v) ? (v as Tab) : 'overview');
+
+/** What is really saved in Settings (the price per case and the plan the most dentists have), for the price helper to start from. Null when it could not be read. */
+function realFrom(facts: { prices: { pricePerCase: number }; plans: { nameEn: string; nameAr: string; priceMonthly: number; casesPerMonth: number | null; subscribers: number; active: boolean }[] } | null): PriceReal | null {
+  if (!facts) return null;
+  const main = [...facts.plans].filter((p) => p.active).sort((a, b) => b.subscribers - a.subscribers)[0] ?? null;
+  return { pricePerCase: facts.prices.pricePerCase, plan: main ? { nameEn: main.nameEn, nameAr: main.nameAr, priceMonthly: main.priceMonthly, casesPerMonth: main.casesPerMonth } : null };
+}
+
 function FinanceBody() {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
-  const [f, patch] = useUrlState({ months: '6' });
+  const [f, patch] = useUrlState({ months: '6', tab: 'overview' });
+  const tab = parseTab(f.tab);
   const months = parseFinanceRange(f.months);
   const [currency, setCurrency] = useState<FinanceCurrency>(loadCurrency);
+  // One clock for the whole page: every panel reads "now" from here, so what they say always agrees.
+  const [now] = useState(() => Date.now());
+
+  const chooseCurrency = (c: FinanceCurrency) => {
+    setCurrency(c);
+    saveCurrency(c);
+  };
+
+  const header = (
+    <PageHeader
+      title={t('console.finance.title')}
+      subtitle={t('console.finance.subtitle')}
+      actions={
+        <>
+          <div role="group" aria-label={t('console.finance.currencyLabel')}>
+            <Segmented size="md" value={currency} onChange={chooseCurrency} options={FINANCE_CURRENCIES.map((c) => ({ value: c, label: c }))} />
+          </div>
+          {tab === 'overview' && (
+            <div role="group" aria-label={t('console.finance.rangeLabel')}>
+              <Segmented
+                size="md"
+                value={String(months)}
+                onChange={(v) => patch({ months: v })}
+                options={FINANCE_RANGES.map((r) => ({ value: String(r), label: t('console.finance.range', { count: r, n: formatNumber(r, lang) }) }))}
+              />
+            </div>
+          )}
+        </>
+      }
+    />
+  );
+
+  return (
+    <div className="flex flex-col gap-6">
+      {header}
+      <div role="group" aria-label={t('console.finance.smart.tabsLabel')} className="no-scrollbar -mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0" data-finance="tabs">
+        <Segmented size="lg" value={tab} onChange={(v) => patch({ tab: v })} options={TABS.map((x) => ({ value: x, label: t(`console.finance.smart.tabs.${x}`) }))} className="flex-nowrap" />
+      </div>
+      {tab === 'overview' && <Overview currency={currency} months={months} lang={lang} />}
+      {tab === 'decisions' && <DecisionsTab now={now} onGoTab={(x) => patch({ tab: x })} />}
+      {tab === 'economics' && <EconomicsTab currency={currency} now={now} />}
+      {tab === 'forecast' && <ForecastTab currency={currency} now={now} onGoApprovals={() => patch({ tab: 'decisions' })} />}
+      {tab === 'goals' && <GoalsTab currency={currency} now={now} />}
+    </div>
+  );
+}
+
+/** The page as it always was: this month's numbers, the chart, where the money came from and went, the expenses, the figures, the price helper, the statement and the download. */
+function Overview({ currency, months, lang }: { currency: FinanceCurrency; months: number; lang: string }) {
+  const { t } = useTranslation();
   const [dialog, setDialog] = useState<{ editing: FinanceExpenseDto | null; preset: Partial<ExpenseForm> | null } | null>(null);
   const [downloading, setDownloading] = useState(false);
 
   const summary = useLoader(() => adminApi.finance.summary(months, currency), [months, currency]);
   const expenses = useLoader(async () => (await adminApi.finance.expenses()).expenses, []);
+  // What is saved in Settings right now: the price helper starts from it (not from a made-up 5 EGP). If it cannot be read the helper says so.
+  const facts = useLoader(() => adminApi.finance.facts(), []);
+  const real = useMemo(() => realFrom(facts.data), [facts.data]);
   const { data, error, loading } = summary;
   const reloadAll = () => {
     void summary.reload();
     void expenses.reload();
-  };
-
-  const chooseCurrency = (c: FinanceCurrency) => {
-    setCurrency(c);
-    saveCurrency(c);
   };
 
   const download = async () => {
@@ -70,29 +135,6 @@ function FinanceBody() {
       setDownloading(false);
     }
   };
-
-  const header = (
-    <PageHeader
-      title={t('console.finance.title')}
-      subtitle={t('console.finance.subtitle')}
-      actions={
-        <>
-          <div role="group" aria-label={t('console.finance.currencyLabel')}>
-            <Segmented size="md" value={currency} onChange={chooseCurrency} options={FINANCE_CURRENCIES.map((c) => ({ value: c, label: c }))} />
-          </div>
-          <div role="group" aria-label={t('console.finance.rangeLabel')}>
-            <Segmented
-              size="md"
-              value={String(months)}
-              onChange={(v) => patch({ months: v })}
-              options={FINANCE_RANGES.map((r) => ({ value: String(r), label: t('console.finance.range', { count: r, n: formatNumber(r, lang) }) }))}
-            />
-          </div>
-        </>
-      }
-    />
-  );
-
   let body;
   if (error && !data) body = <ErrorState error={error} onRetry={() => void summary.reload()} />;
   else if (!data) body = <LoadingBlock rows={4} />;
@@ -119,7 +161,7 @@ function FinanceBody() {
 
         <Tiles summary={data} currency={currency} lang={lang} />
 
-        <Section title={chartTitle} description={t('console.finance.chart.subtitle', { currency })}>
+        <Section id="finance-chart" title={chartTitle} description={t('console.finance.chart.subtitle', { currency })}>
           {nothing ? (
             <EmptyState icon={<LineChart className="size-6" aria-hidden />} title={t('console.finance.chart.empty')} />
           ) : (
@@ -147,7 +189,7 @@ function FinanceBody() {
         />
 
         {latest && <Figures month={latest} currency={currency} lang={lang} />}
-        {latest && <PriceHelper key={`${latest.month}-${currency}-${latest.incomeTotal}-${latest.expensesTotal}-${latest.payingDentists}`} month={latest} currency={currency} lang={lang} />}
+        {latest && <PriceHelper key={`${latest.month}-${currency}-${latest.incomeTotal}-${latest.expensesTotal}-${latest.payingDentists}-${real?.pricePerCase ?? 'x'}`} month={latest} currency={currency} lang={lang} real={real} />}
 
         <Statement summary={data} currency={currency} lang={lang} />
 
@@ -166,8 +208,7 @@ function FinanceBody() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      {header}
+    <>
       {body}
       <ExpenseDialog
         open={dialog !== null}
@@ -179,6 +220,6 @@ function FinanceBody() {
         onSaved={reloadAll}
         onCategoryAdded={() => void summary.reload()}
       />
-    </div>
+    </>
   );
 }

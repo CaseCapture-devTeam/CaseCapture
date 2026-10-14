@@ -5,6 +5,8 @@ import type { FileStorage } from './services/files.js';
 import { TEAM_TRASH_DRAIN_CRON, drainTeamTrash, purgeExpiredTeamCases } from './services/teamCases.js';
 import { pruneTeamNetwork } from './services/teamNetwork.js';
 import { writeUsageStorage } from './services/usageStorage.js';
+import { writeMeterServerCost } from './services/meterCost.js';
+import { applyDueProposals } from './services/financeProposals.js';
 
 /**
  * What a firing needs: the digest's dependencies, and (when given) the file store so team-case files that are no longer needed can be removed. The daily pass also
@@ -91,5 +93,22 @@ async function runDaily(getDeps: () => ScheduledDeps, now: number, d1Calls?: () 
     console.log(`[usage] storage dentists=${result.dentists} written=${result.written}${d1Calls ? ` d1calls=${d1Calls()}` : ''}`);
   } catch (error) {
     console.error('[usage] the storage snapshot failed:', error instanceof Error ? error.name : 'unknown error');
+  }
+  // Finance, in its OWN try/catch: this month's estimated server bill goes into the Finance tab (a real invoice the owner types still wins), then every price change the owner
+  // approved whose day has come is made (through the same writers as Settings). Each is idempotent, so the next daily firing simply tries again.
+  try {
+    const result = await writeMeterServerCost(getDeps().db, now);
+    console.log(`[finance] server cost month=${result.month} written=${result.written}${d1Calls ? ` d1calls=${d1Calls()}` : ''}`);
+  } catch (error) {
+    console.error('[finance] the server cost line failed:', error instanceof Error ? error.name : 'unknown error');
+  }
+  try {
+    const deps = getDeps();
+    // The file store is only touched when the payments QR changes, which a price change never does: a stand-in that refuses is enough when the Worker gave none.
+    const storage: FileStorage = deps.storage ?? { put: async () => { throw new Error('no file store'); }, get: async () => null, delete: async () => undefined };
+    const result = await applyDueProposals({ db: deps.db, storage }, now);
+    console.log(`[finance] scheduled changes due=${result.due} started=${result.applied}${d1Calls ? ` d1calls=${d1Calls()}` : ''}`);
+  } catch (error) {
+    console.error('[finance] the scheduled changes failed:', error instanceof Error ? error.name : 'unknown error');
   }
 }

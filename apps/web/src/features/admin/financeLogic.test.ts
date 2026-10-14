@@ -182,3 +182,15 @@ describe('the expense list', () => {
     expect(sortExpenses(EXPENSES).map((e) => e.id)).toEqual(['exp-design', 'exp-ads', 'exp-domain', 'exp-mail', 'meter-2026-10']);
   });
 });
+
+describe('money for a glance: whole pounds, cents only where they matter', () => {
+  it('rounds to whole pounds or dollars, and keeps the cents of a small cost', async () => {
+    const { formatMoneyAuto, formatMoneyRound } = await import('./financeLogic');
+    expect(formatMoneyRound(116_333, 'EGP', 'en').replace(/\u00a0/g, ' ')).toBe('EGP 1,163');
+    expect(formatMoneyRound(1_999_950, 'EGP', 'en').replace(/\u00a0/g, ' ')).toBe('EGP 20,000');
+    expect(formatMoneyAuto(9_518, 'EGP', 'en').replace(/\u00a0/g, ' ')).toBe('EGP 95');
+    expect(formatMoneyAuto(933, 'EGP', 'en').replace(/\u00a0/g, ' ')).toBe('EGP 9.33');
+    expect(formatMoneyAuto(1_999, 'EGP', 'en').replace(/\u00a0/g, ' ')).toBe('EGP 19.99');
+    expect(formatMoneyAuto(-48_000, 'USD', 'en')).toBe('-$480');
+  });
+});

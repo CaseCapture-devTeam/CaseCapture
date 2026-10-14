@@ -250,3 +250,46 @@ export function mergeHostingPrices(raw: unknown): HostingPrices {
   const parsed = hostingPricesSchema.safeParse({ checkedAt: o.checkedAt ?? null, cloudflare: group('cloudflare'), server: group('server'), managed: group('managed') });
   return parsed.success ? parsed.data : DEFAULT_HOSTING_PRICES;
 }
+
+// ---------------------------------------------------------------- the month's server cost (the daily job writes it into Finance)
+
+export interface MonthServerCostInput {
+  /** What the meter counted from the first of the month until today (never the meter's own work). */
+  counters: UsageCounters;
+  /** The first day (YYYY-MM-DD) the meter ever counted; null = it has counted nothing. */
+  meterFirstDay: string | null;
+  /** The month (YYYY-MM) and today (YYYY-MM-DD, inside that month). */
+  month: string;
+  today: string;
+  /** Bytes the dentists hold in the file store today. */
+  storageBytes: number;
+  prices: HostingPrices;
+  /** How many days the bill is spread over: the real length of the month (the Usage page uses 30). */
+  monthDays?: number;
+}
+
+/**
+ * The Cloudflare bill of one month in US dollars, ESTIMATED the way the Usage page does it: base + counted work x price + files held x price per GB. The work counted so far
+ * is scaled from the days the meter really counted to the whole month. The free amounts inside the plan are NOT taken off, so the real invoice is this or lower.
+ * Null when the meter counted nothing this month (there is nothing honest to write).
+ */
+export function monthServerCostUsd(i: MonthServerCostInput): number | null {
+  const dayNo = (d: string): number => Math.floor(Date.parse(`${d}T00:00:00Z`) / 86_400_000);
+  const monthStart = dayNo(`${i.month}-01`);
+  const first = i.meterFirstDay === null ? null : dayNo(i.meterFirstDay);
+  if (first === null) return null;
+  const observed = dayNo(i.today) - Math.max(monthStart, first) + 1;
+  if (observed <= 0) return null;
+  const c = i.counters;
+  if (c.requests <= 0 && c.rowsRead <= 0 && c.rowsWritten <= 0 && c.kvReads <= 0 && c.kvWrites <= 0) return null;
+  const p = i.prices.cloudflare;
+  const perM = 1_000_000;
+  const work =
+    (c.requests / perM) * p.requestsPerM +
+    (c.kvReads / perM) * p.kvReadsPerM +
+    ((c.kvWrites + c.kvDeletes) / perM) * p.kvWritesPerM +
+    (c.rowsRead / perM) * p.d1RowsReadPerM +
+    (c.rowsWritten / perM) * p.d1RowsWrittenPerM;
+  const factor = (i.monthDays ?? 30) / observed;
+  return p.baseUsd + work * factor + (i.storageBytes / USAGE_BYTES_PER_GB) * p.r2PerGb;
+}

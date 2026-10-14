@@ -8,6 +8,7 @@ import {
   hostingPricesPutSchema,
   hostingPricesSchema,
   mergeHostingPrices,
+  monthServerCostUsd,
   projectStorageRunway,
   STORAGE_RUNWAY_LONG_MONTHS,
   usageCountersSchema,
@@ -109,5 +110,29 @@ describe('projectStorageRunway (how long the included file store lasts)', () => 
     expect(projectStorageRunway(line(8, 11 * GB, GB / 50), free).months).toBe(0);
     const dup = [...line(8, GB, GB / 50), { day: dayOf(3), bytes: GB + 3 * (GB / 50) }];
     expect(projectStorageRunway(dup, free).months).toBe(projectStorageRunway(line(8, GB, GB / 50), free).months);
+  });
+});
+
+describe('the month server cost estimate (the daily job writes it into Finance)', () => {
+  const counters = { ...emptyUsageCounters(), requests: 1_000_000, kvReads: 200_000, kvWrites: 100_000, kvDeletes: 0, rowsRead: 40_000_000, rowsWritten: 400_000 };
+  const base = { counters, meterFirstDay: '2026-09-01', month: '2026-10', today: '2026-10-15', storageBytes: 2_000_000_000, prices: DEFAULT_HOSTING_PRICES };
+
+  it('is base + counted work scaled from the days counted to the month + files held', () => {
+    const usd = monthServerCostUsd({ ...base, monthDays: 31 })!;
+    expect(usd).toBeCloseTo(5 + (0.3 + 0.1 + 0.5 + 0.04 + 0.4) * (31 / 15) + 0.03, 9);
+  });
+  it('counts only the days the meter really counted (it may have started this month)', () => {
+    const usd = monthServerCostUsd({ ...base, meterFirstDay: '2026-10-11', monthDays: 31 })!;
+    expect(usd).toBeCloseTo(5 + 1.34 * (31 / 5) + 0.03, 9);
+  });
+  it('is null when nothing was counted or the meter has never run', () => {
+    expect(monthServerCostUsd({ ...base, counters: emptyUsageCounters() })).toBeNull();
+    expect(monthServerCostUsd({ ...base, meterFirstDay: null })).toBeNull();
+    expect(monthServerCostUsd({ ...base, meterFirstDay: '2026-11-02' })).toBeNull();
+  });
+  it('treats KV deletes like KV writes, as the Usage page does', () => {
+    const a = monthServerCostUsd({ ...base, counters: { ...counters, kvWrites: 0, kvDeletes: 100_000 }, monthDays: 31 });
+    const b = monthServerCostUsd({ ...base, monthDays: 31 });
+    expect(a).toBeCloseTo(b!, 9);
   });
 });

@@ -1,4 +1,5 @@
 import { ar6 } from './common';
+import { financeSmart } from './financeSmart';
 
 /**
  * Owner Console "Finance": every word on the page. English and Arabic side by side.
@@ -186,6 +187,11 @@ const en = {
     lessMore_other: ' To get today’s profit back you would need {{n}} more paying dentists.',
     lessNone: ' More dentists would not help: each one costs more than they bring.',
     noRate: 'Set the dollar rate first: the helper needs it to start from your real numbers.',
+    noSaved: 'Could not read your saved prices, so the helper starts from 5 EGP a case. Reload the page to try again.',
+    startsFrom: 'Starts from your saved price: {{price}} a case.',
+    planLine: 'Your biggest plan, {{name}}: {{price}} a month for {{cases}} cases, {{perCase}} a case.',
+    planUnlimited: 'Your biggest plan, {{name}}: {{price}} a month for unlimited cases.',
+    noPlan: 'You have no plan yet.',
     sliderValue: '{{label}}: {{value}}',
   },
   statement: {
@@ -210,6 +216,7 @@ const en = {
     failed: 'Could not download the file.',
   },
   footer: 'A management view, not tax accounting. Top-ups count when the money arrives.',
+  smart: financeSmart.en,
 };
 
 const ar = {
@@ -393,6 +400,11 @@ const ar = {
     }),
     lessNone: ' زيادة الأطباء لن تفيد: كل طبيب يكلّف أكثر مما يجلب.',
     noRate: 'حدّد سعر الدولار أولًا: يحتاجه المساعد ليبدأ من أرقامك الحقيقية.',
+    noSaved: 'تعذّرت قراءة أسعارك المحفوظة، لذا يبدأ المساعد من 5 جنيه للحالة. أعد تحميل الصفحة للمحاولة مجددًا.',
+    startsFrom: 'يبدأ من سعرك المحفوظ: {{price}} للحالة.',
+    planLine: 'أكبر باقاتك، {{name}}: {{price}} شهريًا لـ{{cases}} حالة، أي {{perCase}} للحالة.',
+    planUnlimited: 'أكبر باقاتك، {{name}}: {{price}} شهريًا لحالات غير محدودة.',
+    noPlan: 'ليست لديك باقة بعد.',
     sliderValue: '{{label}}: {{value}}',
   },
   statement: {
@@ -417,6 +429,7 @@ const ar = {
     failed: 'تعذّر تنزيل الملف.',
   },
   footer: 'عرض للإدارة وليس محاسبة ضريبية. تُحسب عمليات الشحن عند وصول المال.',
+  smart: financeSmart.ar,
 };
 
 export const finance = { en, ar };
