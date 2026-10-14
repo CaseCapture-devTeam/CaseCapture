@@ -115,3 +115,24 @@ What it is: a ready, made-up case for every specialty (all fifteen), drawn with 
 - **After your first real case**, the Home card never comes back, even if you delete that case (the memory is on your account, so it is the same on every device).
 - **Please read the sample of your own specialty as a specialist** and tell us anything that is clinically off: a number that does not fit its diagnosis, a plan you would not make, a word you would not use, a tooth in the wrong place, a drawing that shows something wrong. The drawings are illustrations, not photographs: say if a picture looks odd or unrealistic.
 - **Not tried by us:** a real phone for the glow cue and the first-open feel, and the Arabic text by a native reader. We tested in the browser on a computer, with phone and tablet sizes, in English and Arabic, light and dark.
+
+## Public portfolio
+
+What it is: a page of your own (`/dr/your-name`) with the highlights of your finished cases, to send to patients and colleagues. It opens after 10 finished cases.
+
+Try this on your phone:
+
+1. On Home, open the gold rewards box. If you have fewer than 10 finished cases you see a locked line: "Your public portfolio opens at 10 cases", a bar with "6 of 10" and "See what it looks like". Tap that line: a sample page opens (made-up cases, drawn pictures).
+2. With 10 finished cases you see ONE gold message: "Your public portfolio is open", with "Later" and "Choose my first case". It comes once for your account, never again on any device.
+3. "Choose my first case" opens the Portfolio screen. Make your page: check your name, clinic, city and specialty, pick the address (3 to 30 letters or digits; it tells you at once if it is taken), tap "Create my page".
+4. Tap "Add cases". Finished cases with before and after pictures can be ticked. The others are grey with the reason next to them ("Not finished yet: 2 steps left", "No after picture yet", "1 problem has no treatment").
+5. Tick one and tap "Add 1 case". Check the pictures, the short title and the lines the public will read. A line you typed yourself starts switched off. You must tick "The patient agreed to show this case in public" before "Publish" works.
+6. Back on the Portfolio screen: copy the link or send it on WhatsApp, open it in another browser. You should see your name, your clinic, the before and after picture you can slide with a finger, and the plan and what was done when you tap the case. There is no patient name anywhere.
+7. Switch "Show a WhatsApp button" on (the number comes from Settings; if there is none it tells you where to add it). Open the public page again: the button is there.
+8. Try the up and down arrows (or drag the grip) to reorder, "Take off" to remove a case (the public copy disappears at once), "Unpublish the page" (the address then says "This page is not available") and "Delete the page".
+9. Open the public page in Arabic (the page follows the phone's language, with a language button at the top) and in dark mode.
+10. In the Owner Console, open "Portfolios" (Admin group): the list shows each page with its cases, how often it was opened and its reports. "Take down" hides the page and the dentist gets a bell notice. Under Settings, Features: "Public portfolio" turns the whole thing off for everyone, and "Portfolios may appear on Google" is off.
+
+The one thing only you can do: paste `docs/privacy-portfolio-paragraph.md` (English and Arabic) into the Privacy page of the console. It is the new, stated exception: the highlights the dentist chooses are kept readable on our server, with the patient's agreement for each case.
+
+Also for you: the database step. Apply migration `0040_portfolio` to the test database before the new build goes live (it adds five tables and widens the bell notice types). The number of cases that opens the portfolio is 10; it is a setting in the database today (`portfolio_unlock_cases`), not yet a box in the Console.

@@ -45,7 +45,7 @@ export function yearlyPoolCases(casesPerMonth: number | null | undefined, bonus?
   return casesPerMonth * 12 + extra;
 }
 
-export const NOTIFICATION_TYPES = ['payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'team_promoted', 'stage_specialist', 'shared_joined', 'shared_activity', 'shared_removed', 'shared_invited', 'shared_turn', 'shared_mention', 'shared_suggested', 'share_signup'] as const;
+export const NOTIFICATION_TYPES = ['payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'team_promoted', 'stage_specialist', 'shared_joined', 'shared_activity', 'shared_removed', 'shared_invited', 'shared_turn', 'shared_mention', 'shared_suggested', 'share_signup', 'portfolio_taken_down'] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 /** Receipt uploads: at most 8 MB; JPG, PNG, WebP or PDF, decided by the file's real bytes. */

@@ -5,8 +5,8 @@ import { DEFAULT_GLOBAL_FEATURES, globalFeaturesPutSchema, globalFeaturesSchema 
 const FIVE = { ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true };
 
 describe('global feature switches', () => {
-  it('has the agreed defaults: journey, patient page and the connected case flow on, team cases off', () => {
-    expect(DEFAULT_GLOBAL_FEATURES).toEqual({ ...FIVE, journey: true, patientPage: true, teams: false, cycle: true });
+  it('has the agreed defaults: journey, patient page and the connected case flow on, team cases off, the public portfolio on and not listed by search engines', () => {
+    expect(DEFAULT_GLOBAL_FEATURES).toEqual({ ...FIVE, journey: true, patientPage: true, teams: false, cycle: true, portfolio: true, portfolioIndexable: false });
     expect(globalFeaturesSchema.safeParse(DEFAULT_GLOBAL_FEATURES).success).toBe(true);
   });
 

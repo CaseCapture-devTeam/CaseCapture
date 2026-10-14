@@ -19,6 +19,7 @@ import { createPushRoutes } from './routes/push.js';
 import { createSyncRoutes } from './routes/sync.js';
 import { createChargesRoutes } from './routes/charges.js';
 import { createDriveRoutes } from './routes/drive.js';
+import { createPortfolioRoutes } from './routes/portfolio.js';
 import { createShareRoutes } from './routes/share.js';
 import { createPatientPageRoutes } from './routes/patientPages.js';
 import { createDentistRoutes } from './routes/dentists.js';
@@ -94,7 +95,7 @@ export function createApp(given: AppDeps): Hono {
   // Public images (the payment QR) are shown by the web app from another origin, so they may be embedded cross-origin.
   const secure = secureHeaders();
   const securePublicAsset = secureHeaders({ crossOriginResourcePolicy: 'cross-origin' });
-  app.use('*', (c, next) => (c.req.path.startsWith('/v1/public/files/') ? securePublicAsset(c, next) : secure(c, next)));
+  app.use('*', (c, next) => (c.req.path.startsWith('/v1/public/files/') || (c.req.path.startsWith('/v1/public/portfolio/') && c.req.path.includes('/pic/')) ? securePublicAsset(c, next) : secure(c, next)));
   app.use(
     '*',
     cors({
@@ -132,6 +133,8 @@ export function createApp(given: AppDeps): Hono {
   const teamBlobBodyLimit = bodyLimit({ maxSize: TEAM_BLOB_MAX_BYTES + 1024 });
   // The visit and beacon of a shared page are a few bytes of JSON.
   const shareVisitBodyLimit = bodyLimit({ maxSize: 1024 });
+  // A portfolio case is its JSON plus up to 4 pictures of at most 350 KB (a little slack for the form).
+  const portfolioCaseBodyLimit = bodyLimit({ maxSize: 4 * 360 * 1024 + 64 * 1024 });
   app.use('*', (c, next) => {
     if (c.req.method === 'POST' && SHARE_VISIT_PATH_RE.test(c.req.path)) return shareVisitBodyLimit(c, next);
     if (c.req.path === '/v1/me/prefs' && c.req.method === 'PUT') return prefsBodyLimit(c, next);
@@ -140,6 +143,7 @@ export function createApp(given: AppDeps): Hono {
     if (c.req.path === '/v1/support/messages' && c.req.method === 'POST' && (c.req.header('content-type') ?? '').toLowerCase().startsWith('multipart/form-data')) {
       return supportImageBodyLimit(c, next);
     }
+    if (c.req.path === '/v1/portfolio/cases' && c.req.method === 'POST') return portfolioCaseBodyLimit(c, next);
     if (c.req.path === '/v1/share' && c.req.method === 'POST') return shareBodyLimit(c, next);
     if ((c.req.path === '/v1/patient-pages' && c.req.method === 'POST') || (c.req.method === 'PUT' && PATIENT_PAGE_PATH_RE.test(c.req.path))) return patientPageBodyLimit(c, next);
     if (c.req.method === 'PUT' && TEAM_BODY_PATH_RE.test(c.req.path)) return teamBodyBodyLimit(c, next);
@@ -191,6 +195,8 @@ export function createApp(given: AppDeps): Hono {
   app.route('/v1', createDriveRoutes(deps));
   // Same reason: its own login check and no-store header on every answer, scoped to /share only.
   app.route('/v1', createShareRoutes(deps));
+  // Same reason, scoped to /portfolio only (the dentist's public portfolio).
+  app.route('/v1', createPortfolioRoutes(deps));
   // Same reason, scoped to /patient-pages only.
   app.route('/v1', createPatientPageRoutes(deps));
   // Same reason, scoped to /team-cases and /team-invites only (a case shared end-to-end encrypted with colleagues).

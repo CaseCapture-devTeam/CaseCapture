@@ -312,10 +312,10 @@ describe('scoreboard status', () => {
 });
 
 describe('where new dentists came from', () => {
-  it('lists the four sources in order with their share of the new dentists', () => {
+  it('lists the five sources in order with their share of the new dentists', () => {
     const items = signupSourceItems({ share: 6, file: 9, invite: 12, direct: 21, prev: { share: 0, file: 0, invite: 0, direct: 0 } }, 48);
-    expect(items.map((i) => i.id)).toEqual(['share', 'file', 'invite', 'direct']);
-    expect(items.map((i) => i.count)).toEqual([6, 9, 12, 21]);
+    expect(items.map((i) => i.id)).toEqual(['share', 'file', 'invite', 'portfolio', 'direct']);
+    expect(items.map((i) => i.count)).toEqual([6, 9, 12, 0, 21]);
     expect(items[0]!.share).toBe(0.125);
   });
   it('has no shares when nobody registered', () => {

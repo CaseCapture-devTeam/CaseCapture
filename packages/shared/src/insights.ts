@@ -68,7 +68,7 @@ const share = z.number().min(0).nullable();
 
 export const FUNNEL_STEP_IDS = ['registered', 'created_case', 'exported', 'paid'] as const;
 /** Where a new dentist first met us, in the order the page lists them. Each dentist has exactly one (the first rule that fits). */
-export const SIGNUP_SOURCE_IDS = ['share', 'file', 'invite', 'direct'] as const;
+export const SIGNUP_SOURCE_IDS = ['share', 'file', 'invite', 'portfolio', 'direct'] as const;
 export type SignupSourceId = (typeof SIGNUP_SOURCE_IDS)[number];
 export const EXPORT_FORMATS = ['pptx', 'pdf', 'html'] as const;
 
@@ -110,7 +110,7 @@ export type ShareFunnel = z.infer<typeof shareFunnelSchema>;
  * Dentists who registered in one period, by where they came from: `share` = opened a shared case link, `file` = received an exported file,
  * `invite` = joined with another dentist's invite code (and neither of the two above), `direct` = none of these. The four add up to the number registered.
  */
-export const signupSourceCountsSchema = z.object({ share: count, file: count, invite: count, direct: count });
+export const signupSourceCountsSchema = z.object({ share: count, file: count, invite: count, portfolio: count.optional(), direct: count });
 export type InsightsSignupSourceCounts = z.infer<typeof signupSourceCountsSchema>;
 
 export const adminInsightsResponseSchema = z.object({

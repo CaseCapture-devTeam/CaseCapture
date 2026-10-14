@@ -314,7 +314,7 @@ export function TrialGroup({ settings, onSaved, canEdit }: GroupProps) {
 
 /* ------------------------------ Features ------------------------------ */
 
-const FEATURE_KEYS: (keyof GlobalFeatures)[] = ['ocr', 'htmlExport', 'templates', 'backup', 'driveBackup', 'journey', 'patientPage', 'teams', 'cycle'];
+const FEATURE_KEYS: (keyof GlobalFeatures)[] = ['ocr', 'htmlExport', 'templates', 'backup', 'driveBackup', 'journey', 'patientPage', 'teams', 'cycle', 'portfolio', 'portfolioIndexable'];
 
 export function FeaturesGroup({ settings, onSaved, canEdit }: GroupProps) {
   const { t } = useTranslation();
@@ -325,14 +325,15 @@ export function FeaturesGroup({ settings, onSaved, canEdit }: GroupProps) {
   }, t('console.settings.saved'));
   const { draft, setDraft } = form;
   // Only a switch that is on by default and was turned off is worth a warning (team cases start off and stay off until they are ready).
-  const off = FEATURE_KEYS.filter((k) => DEFAULT_GLOBAL_FEATURES[k] && !draft[k]);
+  const isOn = (k: keyof GlobalFeatures): boolean => draft[k] ?? DEFAULT_GLOBAL_FEATURES[k] ?? false;
+  const off = FEATURE_KEYS.filter((k) => DEFAULT_GLOBAL_FEATURES[k] && !isOn(k));
   return (
     <div className="flex flex-col gap-5">
       <ViewOnly show={!canEdit} />
       <Section title={t('console.settings.featuresTitle')} description={t('console.settings.featuresHint')}>
         <div className="divide-y divide-line">
           {FEATURE_KEYS.map((k) => (
-            <SwitchRow key={k} id={`gf-${k}`} label={t(`console.settings.feature.${k}`)} description={t(`console.settings.featureHelp.${k}`)} checked={draft[k]} onChange={(v) => setDraft((d) => ({ ...d, [k]: v }))} disabled={!canEdit} />
+            <SwitchRow key={k} id={`gf-${k}`} label={t(`console.settings.feature.${k}`)} description={t(`console.settings.featureHelp.${k}`)} checked={isOn(k)} onChange={(v) => setDraft((d) => ({ ...d, [k]: v }))} disabled={!canEdit} />
           ))}
         </div>
       </Section>

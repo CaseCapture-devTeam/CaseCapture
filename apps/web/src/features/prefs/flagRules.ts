@@ -123,6 +123,7 @@ export const FLAG_RULES: { [K in PrefKey]?: FlagRule<K> } = {
   exportInviteHiddenUntil: { merge: maxNumber, same: sameValue },
   guestCardDismissed: { merge: anyTrue, same: sameValue },
   sampleCardDismissed: { merge: anyTrue, same: sameValue },
+  portfolioMomentSeen: { merge: anyTrue, same: sameValue },
   billingNotified: { merge: (a, b) => unionIds(a, b, PREF_FLAG_LIST_MAX), same: sameSet },
   teamSeen: { merge: mergeTeamSeen, same: sameJson },
 };
@@ -152,6 +153,7 @@ export const FLAG_PREF_KEYS = [
   'exportInviteHiddenUntil',
   'guestCardDismissed',
   'sampleCardDismissed',
+  'portfolioMomentSeen',
   'billingNotified',
   'teamSeen',
 ] as const satisfies readonly PrefKey[];
@@ -178,6 +180,7 @@ export const FLAG_KV_KEY: Readonly<Record<Exclude<FlagPrefKey, 'teamSeen'>, stri
   exportInviteHiddenUntil: 'hero.exportInviteHiddenUntil',
   guestCardDismissed: 'team.guestCard.dismissed',
   sampleCardDismissed: 'sample.card.dismissed',
+  portfolioMomentSeen: 'portfolio.momentSeen',
   billingNotified: 'billing.notified',
 };
 /** The shared-case "last looked" rows: `team.seen.<teamCaseId>` (see `features/team/seen.ts`). */
@@ -222,6 +225,7 @@ export function flagFromStored<K extends FlagPrefKey>(key: K, raw: unknown): Pre
     case 'checklistDismissed':
     case 'guestCardDismissed':
     case 'sampleCardDismissed':
+    case 'portfolioMomentSeen':
       v = raw === true ? true : undefined;
       break;
     case 'summarySeen': {

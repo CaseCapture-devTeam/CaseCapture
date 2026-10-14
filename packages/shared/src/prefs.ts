@@ -110,6 +110,8 @@ export const FLAG_PREF_SCHEMAS = {
   guestCardDismissed: z.boolean('pref_invalid'),
   /** The Home card that offers the made-up sample case was closed (by the dentist, or by the first case of their own): it never comes back. */
   sampleCardDismissed: z.boolean('pref_invalid'),
+  /** The "Your public portfolio is open" moment was shown once (it never comes again on any device). */
+  portfolioMomentSeen: z.boolean('pref_invalid'),
   /** Ids of the notifications that already produced a message on a device (so a second device does not announce them again). */
   billingNotified: z.array(flagId, 'pref_invalid').max(PREF_FLAG_LIST_MAX, 'pref_invalid'),
   /** The shared cases: when (ms) the dentist last looked at each, so the "new" marks agree on every device. */

@@ -6,6 +6,7 @@ import {
   FileText,
   Landmark,
   Gauge,
+  Images,
   LayoutDashboard,
   Megaphone,
   MessageCircle,
@@ -55,6 +56,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { id: 'messaging', to: '/admin/messaging', labelKey: 'messaging', icon: Megaphone, group: 'growth', permission: 'messaging.send' },
   { id: 'team', to: '/admin/team', labelKey: 'team', icon: UserCog, group: 'admin', permission: 'team.manage' },
   { id: 'usage', to: '/admin/usage', labelKey: 'usage', icon: Gauge, group: 'admin', permission: 'team.manage' },
+  { id: 'portfolios', to: '/admin/portfolios', labelKey: 'portfolios', icon: Images, group: 'admin', permission: 'users.view' },
   { id: 'audit', to: '/admin/audit', labelKey: 'audit', icon: ScrollText, group: 'admin', permission: 'audit.view' },
 ];
 

@@ -81,7 +81,7 @@ import type {
   WalletAdjustInput,
   WalletAdjustResponse,
 } from '@casecapture/shared';
-import { paymentsAutoSettingsSchema, type ReaderHealthResponse } from '@casecapture/shared';
+import { paymentsAutoSettingsSchema, type AdminPortfoliosResponse, type ReaderHealthResponse } from '@casecapture/shared';
 import { authedBlob, authedCall, authedForm } from '@/features/auth/api';
 import type { PaymentsAutoSettings } from '@/features/billing/autoDecision';
 
@@ -278,6 +278,12 @@ export const adminApi = {
     list: (f: SubscriptionsFilter) => get<AdminSubscriptionsResponse>(`/admin/subscriptions${toQuery({ limit: 50, ...f })}`),
     csv: (f: SubscriptionsFilter) => authedBlob(`/admin/subscriptions${toQuery({ ...f, cursor: undefined, limit: undefined, format: 'csv' })}`),
     cancel: async (id: string, reason: string): Promise<AdminSubscriptionRowDto> => (await post<{ subscription: AdminSubscriptionRowDto }>(`/admin/subscriptions/${id}/cancel`, { reason })).subscription,
+  },
+
+  // ---- the public portfolios
+  portfolios: {
+    list: () => get<AdminPortfoliosResponse>('/admin/portfolios'),
+    act: (userId: string, action: 'take-down' | 'allow' | 'dismiss-reports') => post<{ ok: true }>(`/admin/portfolios/${userId}/${action}`),
   },
 
   // ---- audit

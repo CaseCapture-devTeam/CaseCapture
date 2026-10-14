@@ -90,7 +90,7 @@ async function headline(text: string) {
 }
 
 describe('scenes 22 and 26 with the Team cases switch OFF', () => {
-  it('the story has parts of 10, 7 and 9 scenes (26 in all), and a link to scene 22 or 26 starts at the first scene of part 1', () => {
+  it('the story has parts of 10, 7 and 10 scenes (27 in all), and a link to scene 22 or 26 starts at the first scene of part 1', () => {
     for (const n of [22, 26]) {
       mount(`/how-it-works?scene=${n}`);
       expect(segments()).toBe(10);
@@ -98,7 +98,7 @@ describe('scenes 22 and 26 with the Team cases switch OFF', () => {
       expect(current()).toBe('1');
       expect(live()).toContain('Scene 1 of 10:');
       expect(card(2).textContent).toContain('7 scenes · about 20 s');
-      expect(card(3).textContent).toContain('9 scenes · about 30 s');
+      expect(card(3).textContent).toContain('10 scenes · about 30 s');
       act(() => root!.unmount());
       host!.remove();
     }
@@ -107,19 +107,21 @@ describe('scenes 22 and 26 with the Team cases switch OFF', () => {
     act(() => root!.unmount());
     host!.remove();
     mount('/how-it-works?loop=1');
-    expect(segments()).toBe(26);
+    expect(segments()).toBe(27);
     expect(host!.querySelector('[data-segment="22"]')).toBeNull();
     expect(host!.querySelector('[data-segment="26"]')).toBeNull();
-    for (const n of [23, 24, 25, 27, 28]) expect(host!.querySelector(`[data-segment="${n}"]`)).not.toBeNull();
+    for (const n of [23, 24, 25, 27, 28, 29]) expect(host!.querySelector(`[data-segment="${n}"]`)).not.toBeNull();
   });
 
-  it('scene 27 is the last one (the end of part 3): the story goes on to the call to action', async () => {
+  it('scene 29 is the last one (the end of part 3): the story goes on to the call to action', async () => {
     mount('/how-it-works?scene=21');
     expect(current()).toBe('21');
     await tick(3300);
     expect(current()).toBe('13');
     await tick(3300);
     expect(current()).toBe('27');
+    await tick(3300);
+    expect(current()).toBe('29');
     await tick(3300);
     await headline('Ready when you are');
     expect(current()).toBeNull();
@@ -133,7 +135,7 @@ describe('scenes 22 and 26 with the Team cases switch OFF', () => {
       act(() => root!.unmount());
       host!.remove();
       mount('/how-it-works?loop=1');
-      expect(segments(), `licence ${licence} config ${config}`).toBe(26);
+      expect(segments(), `licence ${licence} config ${config}`).toBe(27);
       act(() => root!.unmount());
       host!.remove();
     }
@@ -172,9 +174,9 @@ describe('scenes 22 and 26 with the Team cases switch ON', () => {
     await headline('Next: Your account, your way');
   });
 
-  it('a looping link plays all 28 scenes part by part, with scenes 22 and 26 after scene 10', () => {
+  it('a looping link plays all 29 scenes part by part, with scenes 22 and 26 after scene 10', () => {
     mount('/how-it-works?loop=1&scene=10');
-    expect(segments()).toBe(28);
+    expect(segments()).toBe(29);
     expect(segmentNos().slice(16, 20)).toEqual(['10', '22', '26', '11']);
     expect(current()).toBe('10');
   });

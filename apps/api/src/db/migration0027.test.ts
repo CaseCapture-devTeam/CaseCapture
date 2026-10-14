@@ -85,8 +85,8 @@ describe('migration 0027 (the team as a network)', () => {
     await addUser(db, 'u1');
     await addUser(db, 'u2');
     expect(NOTIFICATION_TYPES).toEqual(expect.arrayContaining(NEW_TYPES));
-    // `share_signup` came later (migration 0039 widens the check again); at this version it is still refused, which migration0039.test.ts pins.
-    const known = NOTIFICATION_TYPES.filter((type) => type !== 'share_signup');
+    // `share_signup` (migration 0039) and the portfolio notice (migration 0040) came later; at this version they are still refused, which their own migration tests pin.
+    const known = NOTIFICATION_TYPES.filter((type) => type !== 'share_signup' && type !== 'portfolio_taken_down');
     for (const [i, type] of known.entries()) await addNotice(db, `n${i}`, 'u1', type, 'u2');
     await expect(addNotice(db, 'bad1', 'u1', 'shared_made_up')).rejects.toThrow();
     await expect(addNotice(db, 'bad2', 'nobody', 'shared_turn')).rejects.toThrow();

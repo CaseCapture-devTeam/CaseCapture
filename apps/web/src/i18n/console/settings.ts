@@ -116,7 +116,7 @@ const en = {
 
   featuresTitle: 'Features for everyone',
   featuresHint: 'Turning a switch off disables that feature for every dentist, whatever their plan. Use it if something breaks.',
-  feature: { ocr: 'Read patient details from X-rays (OCR)', htmlExport: 'Interactive web-page export', templates: 'Templates', backup: 'Backup and restore', driveBackup: 'Google Drive backup', journey: 'Treatment journey', patientPage: 'Patient page', teams: 'Team cases', cycle: 'Connected case flow (Diagnose, Plan, Track)' },
+  feature: { ocr: 'Read patient details from X-rays (OCR)', htmlExport: 'Interactive web-page export', templates: 'Templates', backup: 'Backup and restore', driveBackup: 'Google Drive backup', journey: 'Treatment journey', patientPage: 'Patient page', teams: 'Team cases', cycle: 'Connected case flow (Diagnose, Plan, Track)', portfolio: 'Public portfolio', portfolioIndexable: 'Portfolios may appear on Google' },
   featureHelp: {
     ocr: 'The “Auto-fill from X-ray” button in the patient step.',
     htmlExport: 'The interactive web page format in the export step.',
@@ -127,6 +127,8 @@ const en = {
     patientPage: 'The page made for the patient, with a link the dentist can send.',
     teams: 'A dentist shares a case with colleagues by a link. The shared copy is locked on their device: our server keeps it but cannot read it. Off: nobody sees the feature.',
     cycle: 'Off = the earlier ten separate steps.',
+    portfolio: 'A dentist with 10 finished cases can put the highlights of finished cases on a public page. Off: every portfolio page answers "not available".',
+    portfolioIndexable: 'Off (recommended for now): portfolio pages ask search engines not to list them. On: search engines may list them.',
   },
   featuresOffWarning: 'Switched off for everyone: {{list}}.',
 
@@ -304,7 +306,7 @@ const ar = {
 
   featuresTitle: 'المزايا لدى الجميع',
   featuresHint: 'إيقاف أي مفتاح يعطّل الميزة لدى كل الأطباء مهما كانت باقتهم. استخدمه إذا تعطّل شيء ما.',
-  feature: { ocr: 'قراءة بيانات المريض من الأشعة (OCR)', htmlExport: 'تصدير صفحة الويب التفاعلية', templates: 'القوالب', backup: 'النسخ الاحتياطي والاستعادة', driveBackup: 'نسخ جوجل درايف الاحتياطي', journey: 'رحلة العلاج', patientPage: 'صفحة المريض', teams: 'حالات الفريق', cycle: 'مسار الحالة المتصل (التشخيص، الخطة، المتابعة)' },
+  feature: { ocr: 'قراءة بيانات المريض من الأشعة (OCR)', htmlExport: 'تصدير صفحة الويب التفاعلية', templates: 'القوالب', backup: 'النسخ الاحتياطي والاستعادة', driveBackup: 'نسخ جوجل درايف الاحتياطي', journey: 'رحلة العلاج', patientPage: 'صفحة المريض', teams: 'حالات الفريق', cycle: 'مسار الحالة المتصل (التشخيص، الخطة، المتابعة)', portfolio: 'معرض الأعمال العام', portfolioIndexable: 'يمكن ظهور المعارض في جوجل' },
   featureHelp: {
     ocr: 'زر «تعبئة تلقائية من الأشعة» في خطوة بيانات المريض.',
     htmlExport: 'صيغة صفحة الويب التفاعلية في خطوة التصدير.',
@@ -315,6 +317,8 @@ const ar = {
     patientPage: 'الصفحة المخصصة للمريض برابط يستطيع الطبيب إرساله.',
     teams: 'يشارك الطبيب الحالة مع زملائه برابط. النسخة المشتركة مقفلة على جهازه: يحتفظ بها خادمنا ولا يستطيع قراءتها. عند الإيقاف لا يرى أحد هذه الخاصية.',
     cycle: 'عند الإيقاف: الخطوات العشر المنفصلة السابقة.',
+    portfolio: 'يمكن للطبيب الذي أنهى 10 حالات وضع أبرز الحالات المنتهية في صفحة عامة. عند الإيقاف: كل صفحات المعرض تعرض "غير متاحة".',
+    portfolioIndexable: 'متوقف (موصى به حاليًا): صفحات المعرض تطلب من محركات البحث عدم عرضها. مفعّل: يمكن لمحركات البحث عرضها.',
   },
   featuresOffWarning: 'موقوفة لدى الجميع: {{list}}.',
 

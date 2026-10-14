@@ -13,6 +13,7 @@ import { linkEmail } from './mailer.js';
 import { countSignedInDevices, revokeAllStmt } from './sessions.js';
 import { getCurrentSubscription, getQueuedSubscriptions, planCasesStartedBefore, readSubscriptionsFingerprint, settleAndFingerprint, subscriptionsFingerprintSql } from './subscriptions.js';
 import { TEAM_TRASH_DRAIN_CRON, drainTeamTrash, queueCaseKeysStmt } from './teamCases.js';
+import { queuePictureKeysStmt } from './portfolio.js';
 import type { Actor } from './team.js';
 import { emitNudge } from './live.js';
 
@@ -426,6 +427,8 @@ export async function deleteUserAccount(deps: Pick<AppDeps, 'db' | 'storage'>, c
       queueCaseKeysStmt(db, sql`c.lead_id = ${userId}`, ctx.now),
       db.run(sql`update team_cases set entry_count = (select count(*) from team_entries te where te.team_case_id = team_cases.id and te.author_id <> ${userId}), changed_at = ${ctx.now}
         where lead_id <> ${userId} and id in (select team_case_id from team_entries where author_id = ${userId})`),
+      // Public portfolio: the readable pictures of this dentist's page have no expiry either, so their keys are queued here too (the rows go with the account).
+      queuePictureKeysStmt(db, sql`user_id = ${userId}`, ctx.now),
       auditStmt(db, ctx, 'user.delete', { type: 'user', id: userId }, { emailHash: emailHash(target.email), role: target.role, status: target.status }, null),
       db.delete(users).where(eq(users.id, userId)),
     ]);

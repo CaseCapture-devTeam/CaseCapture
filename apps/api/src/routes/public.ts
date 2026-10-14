@@ -1,5 +1,5 @@
 import { Hono, type Context } from 'hono';
-import { PATIENT_PAGE_ID_RE, SHARE_ID_RE, TEAM_CASE_ID_RE, TEAM_ERROR, type PublicTeamInviteResponse, shareBeaconBodySchema, shareVisitBodySchema, type LegalDocResponse, type ShareVisitResponse } from '@casecapture/shared';
+import { PATIENT_PAGE_ID_RE, PORTFOLIO_HANDLE_RE, portfolioReportBodySchema, SHARE_ID_RE, TEAM_CASE_ID_RE, TEAM_ERROR, type PublicTeamInviteResponse, shareBeaconBodySchema, shareVisitBodySchema, type LegalDocResponse, type ShareVisitResponse } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import { UUID_RE } from '../lib/cursor.js';
 import { ApiError, sendError } from '../lib/errors.js';
@@ -12,6 +12,7 @@ import { readerAvailable } from '../services/receiptReads.js';
 import { openPatientPage } from '../services/patientPages.js';
 import { previewTeamInvite } from '../services/teamCases.js';
 import { OpenThrottle, openShare } from '../services/share.js';
+import { openPublicPicture, openPublicPortfolio, reportPortfolio } from '../services/portfolio.js';
 import { recordBeacon, recordVisit } from '../services/shareVisits.js';
 import { parseJsonBody } from '../lib/validate.js';
 
@@ -170,6 +171,59 @@ export function createPublicRoutes(deps: AppDeps): Hono {
     const parsed = shareBeaconBodySchema.safeParse(raw);
     if (!parsed.success) throw new ApiError(422, 'validation_failed', 'Some fields are invalid.');
     await recordBeacon(db, id, parsed.data, deps.now());
+    return c.body(null, 204);
+  });
+
+  // ---- A dentist's public portfolio (see services/portfolio.ts): READABLE highlights the dentist chose, no login. One 404 for an unknown, unpublished, taken down or removed
+  // address (and for every address while the owner has the feature off). A short public cache; search engines are told `noindex` unless the owner allowed them.
+  const portfolioLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 240 });
+  const portfolioPictureLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 1200 });
+  const portfolioReportLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 10 });
+  const portfolioOpenThrottle = new OpenThrottle();
+  const robots = (c: Context, indexable: boolean) => {
+    if (!indexable) c.header('X-Robots-Tag', 'noindex');
+  };
+  const portfolioGone = (c: Context) => {
+    c.header('X-Robots-Tag', 'noindex');
+    return sendError(c, 404, 'portfolio_gone', 'This page is not available.');
+  };
+  app.get('/public/portfolio/:handle', rateLimitMiddleware(portfolioLimiter, deps.now, (c) => clientIp(c)), async (c) => {
+    const handle = c.req.param('handle');
+    c.header('X-Content-Type-Options', 'nosniff');
+    if (!PORTFOLIO_HANDLE_RE.test(handle)) return portfolioGone(c);
+    const count = portfolioOpenThrottle.shouldCount(handle, clientIp(c), deps.now());
+    const found = await openPublicPortfolio({ db, storage: deps.storage }, handle, deps.now(), { count });
+    if (!found) return portfolioGone(c);
+    c.header('Cache-Control', 'public, max-age=30');
+    robots(c, found.indexable);
+    return c.json(found);
+  });
+
+  app.get('/public/portfolio/:handle/pic/:key', rateLimitMiddleware(portfolioPictureLimiter, deps.now, (c) => clientIp(c)), async (c) => {
+    const handle = c.req.param('handle');
+    const key = c.req.param('key');
+    if (!PORTFOLIO_HANDLE_RE.test(handle) || !/^[a-f0-9]{48}$/.test(key)) return portfolioGone(c);
+    const file = await openPublicPicture({ db, storage: deps.storage }, handle, key);
+    if (!file) return portfolioGone(c);
+    return new Response(file.bytes as Uint8Array<ArrayBuffer>, {
+      status: 200,
+      headers: {
+        'Content-Type': file.mime,
+        'Content-Length': String(file.bytes.byteLength),
+        'Cache-Control': 'public, max-age=300',
+        'Content-Disposition': 'inline',
+        'X-Content-Type-Options': 'nosniff',
+        'X-Robots-Tag': 'noindex',
+      },
+    });
+  });
+
+  app.post('/public/portfolio/:handle/report', rateLimitMiddleware(portfolioReportLimiter, deps.now, (c) => clientIp(c)), async (c) => {
+    c.header('Cache-Control', 'no-store');
+    const handle = c.req.param('handle');
+    if (!PORTFOLIO_HANDLE_RE.test(handle)) return portfolioGone(c);
+    const body = await parseJsonBody(c, portfolioReportBodySchema);
+    if (!(await reportPortfolio(db, handle, body.reason, body.caseId ?? null, deps.now()))) return portfolioGone(c);
     return c.body(null, 204);
   });
 

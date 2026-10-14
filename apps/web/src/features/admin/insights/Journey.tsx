@@ -12,7 +12,7 @@ import { JourneySteps } from './JourneySteps';
 import { JOURNEY_KEY, JOURNEY_VIEWS, toggleView, usePersistedList, type JourneyView } from './storage';
 
 /** The colours of the "where they came from" bar and its list (the list also writes every number, so colour is never the only signal). */
-const SOURCE_COLOURS = { share: 'var(--chart-1)', file: 'var(--chart-2)', invite: 'var(--chart-3)', direct: 'var(--border-strong)' } as const;
+const SOURCE_COLOURS = { share: 'var(--chart-1)', file: 'var(--chart-2)', invite: 'var(--chart-3)', portfolio: 'var(--ok-fill)', direct: 'var(--border-strong)' } as const;
 
 function SourcesStrip({ data, lang }: { data: RangeSec['data']; lang: string }) {
   const { t } = useTranslation();
@@ -29,7 +29,7 @@ function SourcesStrip({ data, lang }: { data: RangeSec['data']; lang: string }) 
             <span key={i.id} style={{ width: `${(i.count / registered) * 100}%`, background: SOURCE_COLOURS[i.id] }} />
           ))}
       </div>
-      <ul className="m-0 mt-3 grid list-none grid-cols-1 gap-x-6 gap-y-2 p-0 sm:grid-cols-2 lg:grid-cols-4">
+      <ul className="m-0 mt-3 grid list-none grid-cols-1 gap-x-6 gap-y-2 p-0 sm:grid-cols-2 lg:grid-cols-5">
         {items.map((i) => (
           <li key={i.id} data-source={i.id} className="flex items-baseline gap-2 text-[13px] text-ink-2">
             <span className="size-2.5 shrink-0 translate-y-px rounded-full" style={{ background: SOURCE_COLOURS[i.id] }} aria-hidden />

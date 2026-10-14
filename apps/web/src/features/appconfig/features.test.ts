@@ -5,7 +5,7 @@ import { combineFeatures, localized } from './features';
 
 describe('global feature switches', () => {
   it('everything is on its default when nothing says otherwise (an older licence card, or the config not loaded yet)', () => {
-    expect(combineFeatures(undefined, undefined)).toEqual({ ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true, journey: true, patientPage: true, teams: false, cycle: true });
+    expect(combineFeatures(undefined, undefined)).toEqual({ ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true, journey: true, patientPage: true, teams: false, cycle: true, portfolio: true, portfolioIndexable: false });
     expect(combineFeatures(null, null).ocr).toBe(true);
   });
   it('a feature is off if EITHER the licence card or the public config switched it off', () => {

@@ -17,7 +17,7 @@ describe('console menu by permission', () => {
 
   it('a payments person sees requests and subscriptions but not settings, team or plans', () => {
     const list = ids(DEFAULT_ROLE_PERMISSIONS.payments);
-    expect(list).toEqual(['overview', 'users', 'requests', 'subscriptions']);
+    expect(list).toEqual(['overview', 'users', 'requests', 'subscriptions', 'portfolios']);
     expect(list).not.toContain('settings');
     expect(list).not.toContain('team');
     expect(list).not.toContain('plans');
@@ -66,7 +66,7 @@ describe('console menu by permission', () => {
     const item = NAV_ITEMS.find((i) => i.id === 'insights')!;
     expect(item.soon).toBeUndefined();
     expect(item.permission).toBe('insights.view');
-    expect(ids(DEFAULT_ROLE_PERMISSIONS.marketing)).toEqual(['overview', 'users', 'insights', 'messaging']);
+    expect(ids(DEFAULT_ROLE_PERMISSIONS.marketing)).toEqual(['overview', 'users', 'insights', 'messaging', 'portfolios']);
     expect(firstAllowedPath(['insights.view'])).toBe('/admin/insights');
   });
 

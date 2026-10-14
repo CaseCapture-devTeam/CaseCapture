@@ -9,6 +9,7 @@ import { LevelUpMoment, type LevelUp } from './LevelUpMoment';
 import { NextRewardCard } from './NextRewardCard';
 import { ProgressBar } from './ProgressBar';
 import { useRewardTexts } from './rewardText';
+import { PortfolioRewardRow } from '@/features/portfolio/HomeRow';
 import { useRewardsOpen } from './useRewards';
 import type { HeroModel } from './heroModel';
 import type { UnseenGifts } from './rewardSignals';
@@ -62,6 +63,7 @@ function FullRewards({ model, gifts, glow, shineMedal, onGotIt, levelUp = null, 
       <Highlight gifts={gifts} levelUp={levelUp} onGotIt={onGotIt} />
       <div className="my-auto">
         <NextRewardCard model={model} shineMedal={shineMedal} glow={glow} />
+        <PortfolioRewardRow />
       </div>
     </section>
   );
@@ -140,6 +142,7 @@ function CompactRewards({ model, gifts, glow, shineMedal, onGotIt, levelUp = nul
         <div id={bodyId} data-testid="rewards-body" className="space-y-2.5 px-3 pb-3 pt-1">
           <Highlight gifts={gifts} levelUp={levelUp} onGotIt={onGotIt} />
           <NextRewardCard model={model} shineMedal={shineMedal} glow={glow} />
+          <PortfolioRewardRow />
         </div>
       )}
     </section>

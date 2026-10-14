@@ -34,7 +34,7 @@ describe('Insights on the Cloudflare D1 path', () => {
       funnel: { steps: [{ id: 'registered', count: 6, prevCount: 14 }, { prevCount: 14 }, { prevCount: 6 }, { prevCount: 1 }] },
       activity: { activeDentists: 11, prevActiveDentists: 2 },
       exports: { count: 23, prevCount: 1 },
-      signupSources: { share: 2, file: 1, invite: 1, direct: 2, prev: { share: 1, file: 1, invite: 2, direct: 10 } },
+      signupSources: { share: 2, file: 1, invite: 1, direct: 2, prev: { share: 1, file: 1, invite: 2, portfolio: 0, direct: 10 } },
     });
     // Cloudflare's free plan allows about 50 D1 calls per request (a whole batch is one call)
     expect(meter.calls).toBe(2);

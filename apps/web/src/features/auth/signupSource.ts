@@ -6,13 +6,13 @@
 
 import { SHARE_ID_RE } from '@casecapture/shared';
 
-export type SignupSource = 'share' | 'file' | 'invite_step' | 'team';
+export type SignupSource = 'share' | 'file' | 'invite_step' | 'team' | 'portfolio';
 
 const KEY = 'cc.src';
 /** The public id of the shared link whose sign-up button was tapped (`/register?src=share&sh=<id>`); never its key. Kept beside the source, for the same reasons. */
 const SHARE_KEY = 'cc.sh';
 
-const asSource = (v: string | null | undefined): SignupSource | null => (v === 'share' || v === 'file' || v === 'invite_step' || v === 'team' ? v : null);
+const asSource = (v: string | null | undefined): SignupSource | null => (v === 'share' || v === 'file' || v === 'invite_step' || v === 'team' || v === 'portfolio' ? v : null);
 
 export function readStoredSignupSource(): SignupSource | null {
   try {
