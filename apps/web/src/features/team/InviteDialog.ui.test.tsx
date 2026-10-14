@@ -444,7 +444,7 @@ describe('a shared case: the hub', () => {
     await open((await db.cases.get(world.c.id))!);
     await settle();
     const headings = h.all('[role="dialog"] h3').map((e) => e.textContent);
-    expect(headings).toEqual(expect.arrayContaining(['Invite a dentist on CaseCapture', 'Links waiting to be used', 'Colleagues on this case', 'What colleagues may do', 'Good to know', 'Stop sharing']));
+    expect(headings).toEqual(expect.arrayContaining(['Invite a dentist on CaseCapture', 'Invite links', 'Colleagues on this case', 'What colleagues may do', 'Good to know', 'Stop sharing']));
     for (const el of h.all('[role="dialog"] select, [role="dialog"] [role="switch"]')) {
       const name = el.getAttribute('aria-label') ?? el.closest('label')?.textContent ?? '';
       expect(name.trim().length).toBeGreaterThan(0);
