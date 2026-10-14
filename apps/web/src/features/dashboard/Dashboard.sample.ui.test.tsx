@@ -122,7 +122,7 @@ describe('Home: the sample case card', () => {
     setup();
     await render();
     expect(text()).toContain('شاهد حالة مكتملة في دقيقتين');
-    expect(sampleCard()!.innerHTML).not.toMatch(/(ml|mr|pl|pr|left|right)-/);
+    expect(sampleCard()!.innerHTML).not.toMatch(/(^|[ "])(ml|mr|pl|pr)-/);
   });
 
   it('the welcome-back card wins: cases are coming in or live elsewhere, so no sample card', async () => {

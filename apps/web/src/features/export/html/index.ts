@@ -294,5 +294,5 @@ export function footerLine(ctx: DeckContext): string {
   const label = sample ? `<span class="ccsample" style="display:inline-block;background:#fbbf24;color:#1f2937;font-weight:700;letter-spacing:.04em;padding:4px 12px;border-radius:999px;opacity:1">${esc(ctx.watermark!)}</span>` : '';
   const wm = sample ? `<span style="display:block;margin-bottom:2px">${label}</span>` : ctx.watermark ? (mw ? `<span style="display:block">${esc(ctx.watermark)}</span>` : esc(ctx.watermark)) : '';
   if (!wm && !mw) return '';
-  return `<div style="position:fixed;bottom:10px;inset-inline:0;text-align:center;pointer-events:none;font:12px system-ui;opacity:${sample ? 1 : 0.6};z-index:70">${wm}${mw}</div>`;
+  return `<div style="position:fixed;bottom:10px;inset-inline:0;text-align:center;pointer-events:none;font:12px system-ui;opacity:${sample ? 1 : ".6"};z-index:70">${wm}${mw}</div>`;
 }
