@@ -48,8 +48,8 @@ export default defineConfig({
             handler: 'CacheFirst',
             options: {
               cacheName: 'heavy-engines',
-              // a file name carries its content hash: a new version is a new name. The warm-up (heavyWarm.ts) removes the old copy of an engine it replaces;
-              // this limit is the safety net for the rest.
+              // a file name carries its content hash: a new version is a new name. The warm-up (heavyWarm.ts) adds the new copy of an engine already used; the old
+              // copy is kept for now (a window still on the old version may need it) and is trimmed by these limits.
               expiration: { maxEntries: 90, maxAgeSeconds: 60 * 60 * 24 * 120 },
               // the server answers a file it no longer has with the app's front page (status 200, text/html): never keep that as a script
               plugins: [
@@ -84,11 +84,11 @@ export default defineConfig({
             },
           },
         ],
-        // 'prompt' mode keeps skipWaiting OFF (the new version waits for the Refresh tap) — the generated worker still listens for the
-        // { type: 'SKIP_WAITING' } message that Refresh sends. clientsClaim ON: the moment a version switches on it takes over EVERY
+        // 'prompt' mode keeps skipWaiting OFF (the new version waits until src/app/appUpdate.ts picks a quiet moment) — the generated worker still listens
+        // for the { type: 'SKIP_WAITING' } message that appUpdate sends. clientsClaim ON: the moment a version switches on it takes over EVERY
         // open window, including ones opened without a worker (hard reload, first visit). Without it such a window silently keeps
-        // the old files and Refresh did nothing; with it every window gets a "controllerchange" and src/app/appUpdate.ts reloads
-        // the tapped one and offers the same Refresh in the others, so old and new files are never mixed for long.
+        // the old files; with it every window gets a "controllerchange": the window that switched it on reloads, and the others
+        // go in at their own next quiet moment, so old and new files are never mixed for long.
         clientsClaim: true,
         // Files under assets/ have a hash in their name, so the precache needs no extra revision for them: EXCEPT the text files (assets/i18n/, fixed names, see
         // vite.chunks.ts), which get a content revision here so that an edited sentence is noticed and downloaded.
