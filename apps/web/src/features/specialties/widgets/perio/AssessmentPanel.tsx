@@ -5,7 +5,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check } from 'lucide-react';
-import { Button, Checkbox, cx } from '@/ui/primitives';
+import { Button, Checkbox } from '@/ui/primitives';
+import { FieldBlock, FormFields, OptionGroup, ValueBox } from '@/ui/formField';
 import { pick, type L10n, type Lang } from '../schema';
 import { StaleProposalNotice } from '../StaleProposalNotice';
 import { EXTENT_OPTIONS, GRADE_OPTIONS, PERIO_NORMS } from '../norms.perio';
@@ -30,15 +31,13 @@ function WholeNumber({ label, hint, value, max, suffix, onSet }: { label: string
     if (!focused.current) setText(value === undefined ? '' : String(value));
   }, [value]);
   return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-[13px] font-semibold text-ink-2">
-        {label}
-      </label>
-      <div className="flex items-center gap-2">
+    <FieldBlock label={label} htmlFor={id} hint={hint}>
+      <ValueBox unit={suffix} className="max-w-[9rem]">
         <input
           id={id}
           dir="ltr"
           inputMode="numeric"
+          enterKeyHint="next"
           autoComplete="off"
           value={text}
           placeholder="–"
@@ -54,12 +53,11 @@ function WholeNumber({ label, hint, value, max, suffix, onSet }: { label: string
             const n = Number(raw);
             if (n <= max) onSet(n);
           }}
-          className="h-11 w-24 rounded-md border border-line bg-surface px-2 text-center text-[14px] font-semibold tabular-nums text-ink outline-none placeholder:text-ink-3 focus:border-accent focus:ring-[3px] focus:ring-accent/20"
+          style={suffix ? { paddingInlineEnd: '2.1rem' } : undefined}
+          className="h-11 w-full rounded-[10px] border border-line bg-surface px-3.5 text-end text-[15px] font-semibold tabular-nums text-ink outline-none placeholder:text-ink-3 focus:border-accent focus:ring-[3px] focus:ring-accent/20"
         />
-        {suffix && <span className="text-[13px] text-ink-3">{suffix}</span>}
-      </div>
-      <p className="text-[12.5px] text-ink-3">{hint}</p>
-    </div>
+      </ValueBox>
+    </FieldBlock>
   );
 }
 
@@ -90,42 +88,22 @@ function ProposalBox({ name, label, options, suggestion, missing, stored, lang, 
         />
       )}
       {suggestion && (
-        <div data-proposal-suggestion className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-accent/30 bg-accent-soft/40 px-3 py-2">
-          <p className="min-w-0 flex-1 text-[13px] text-ink">{t('widgets.proposal.suggested', { value: labelOf(suggestion.value), reason: pick(suggestion.reason, lang) })}</p>
+        <div data-proposal-suggestion className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-surface-2/60 px-3 py-2">
+          <p className="min-w-0 flex-1 text-[12.5px] leading-snug text-ink-2">{t('widgets.proposal.suggested', { value: labelOf(suggestion.value), reason: pick(suggestion.reason, lang) })}</p>
           {stored?.value !== suggestion.value && (
-            <Button variant="secondary" size="sm" className="min-h-11" icon={<Check className="size-4" />} onClick={() => choose(suggestion.value, 'accepted')}>
+            <Button variant="secondary" size="sm" className="!h-auto min-h-11 !shrink !whitespace-normal !border-dashed !border-accent !bg-accent-soft/50 py-1.5 text-start !text-accent-text" icon={<Check className="size-4 shrink-0" />} onClick={() => choose(suggestion.value, 'accepted')}>
               {t('widgets.proposal.accept', { value: labelOf(suggestion.value) })}
             </Button>
           )}
         </div>
       )}
       {!suggestion && missing.length > 0 && (
-        <p data-needs className="text-[12.5px] text-ink-3">
+        <p data-needs className="break-words text-[12.5px] text-ink-3">
           {t('widgets.proposal.needs', { items: missing.map((m) => pick(m, lang)).join(sep) })}
         </p>
       )}
       {!suggestion && missing.length === 0 && !stored && <p className="text-[12.5px] text-ink-3">{t('widgets.proposal.none')}</p>}
-      <div role="radiogroup" aria-labelledby={id} className="flex flex-wrap gap-1.5">
-        {options.map((o) => {
-          const on = stored?.value === o.value;
-          return (
-            <button
-              key={o.value}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              onClick={() => choose(o.value, 'picked')}
-              className={cx(
-                'min-h-11 rounded-full border px-3 text-[13px] font-semibold outline-none transition-colors',
-                'focus-visible:ring-[3px] focus-visible:ring-accent/50',
-                on ? (o.tone === 'flag' ? 'border-danger bg-danger-soft text-danger' : 'border-accent bg-accent-soft text-accent-text') : 'border-line bg-surface text-ink hover:bg-surface-2',
-              )}
-            >
-              {pick(o.label, lang)}
-            </button>
-          );
-        })}
-      </div>
+      <OptionGroup labelledBy={id} onToggle={(v) => choose(v, 'picked')} items={options.map((o) => ({ value: o.value, label: pick(o.label, lang), on: stored?.value === o.value, flag: o.tone === 'flag', normal: o.tone === 'normal' }))} />
       {stored && (
         <p className="text-[12.5px] text-ink-3" data-decision={stored.decision}>
           {stored.decision === 'accepted' && !stale && t('widgets.proposal.acceptedBadge')}
@@ -150,10 +128,10 @@ export function AssessmentPanel({ data, assessment, lang, commit }: { data: Peri
         </h4>
         <p className="mt-0.5 text-[12.5px] text-ink-3">{t('widgets.perio.assess.hint')}</p>
       </div>
-      <div className="flex flex-wrap gap-x-8 gap-y-3">
+      <FormFields>
         <WholeNumber label={t('widgets.perio.assess.boneLoss')} hint={t('widgets.perio.assess.boneLossHint')} value={data.boneLossPct} max={PERIO_NORMS.maxBoneLossPct} suffix="%" onSet={(n) => commit(setBoneLoss(data, n))} />
         <WholeNumber label={t('widgets.perio.assess.teethLost')} hint={t('widgets.perio.assess.teethLostHint')} value={data.teethLost} max={PERIO_NORMS.maxTeethLost} onSet={(n) => commit(setTeethLost(data, n))} />
-      </div>
+      </FormFields>
       <div className="flex flex-col gap-1" data-plaque-whole>
         <Checkbox checked={!!data.plaqueWholeMouth} onChange={(on) => commit(setPlaqueWholeMouth(data, on))}>
           <span className="text-[13px]">{t('widgets.perio.assess.plaqueWhole')}</span>

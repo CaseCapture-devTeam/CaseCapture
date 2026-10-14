@@ -331,10 +331,14 @@ const en = {
     normFor: 'Norm for {{who}}',
     needs: 'Needs: {{items}}',
     derivedCount: '{{count}} filled in by itself',
-    derive: { badge: 'From {{source}}', now: '{{source}}: {{value}}', use: 'Use {{source}} value' },
+    derive: { badge: 'From {{source}}', now: '{{source}}: {{value}}', use: 'Use {{source}} value', change: 'Change', done: 'Done' },
+    signToggle: 'Plus or minus',
+    scoreTotal: 'Score {{count}}',
+    review: { all: 'All', outside: 'Outside the norm', aria: 'What to show', none: 'Nothing is outside the norm.', jump_one: 'Go to the row that is outside the norm', jump_other: 'Go to the next of {{count}} rows outside the norm' },
     sets: {
       title: 'Analyses to use', hint: 'Tap to switch an analysis on or off. A measurement that belongs to several analyses is entered once. Values of analyses you switch off are kept; they just stay out of the form and the export.',
       aria: 'Analyses to use for this record',
+      summary: 'Analyses: {{on}} of {{total}} on', change: 'Change', done: 'Done',
     },
     proposal: {
       suggested: 'Suggested: {{value}}, because {{reason}}', accept: 'Accept {{value}}', acceptedBadge: 'Accepted', yourChoice: 'Your choice',

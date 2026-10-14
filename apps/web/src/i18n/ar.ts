@@ -364,10 +364,14 @@ const ar = {
     normFor: 'المعدل لـ {{who}}',
     needs: 'يحتاج إلى: {{items}}',
     derivedCount: 'تمت تعبئة {{count}} تلقائيًا',
-    derive: { badge: 'من {{source}}', now: '{{source}}: {{value}}', use: 'استخدم قيمة {{source}}' },
+    derive: { badge: 'من {{source}}', now: '{{source}}: {{value}}', use: 'استخدم قيمة {{source}}', change: 'تغيير', done: 'تم' },
+    signToggle: 'موجب أو سالب',
+    scoreTotal: 'المجموع {{count}}',
+    review: { all: 'الكل', outside: 'خارج المعدل', aria: 'ما يُعرض', none: 'لا شيء خارج المعدل.', jump_zero: 'لا صفوف خارج المعدل', jump_one: 'اذهب إلى الصف الذي خارج المعدل', jump_two: 'اذهب إلى التالي من صفين خارج المعدل', jump_few: 'اذهب إلى التالي من {{count}} صفوف خارج المعدل', jump_many: 'اذهب إلى التالي من {{count}} صفًا خارج المعدل', jump_other: 'اذهب إلى التالي من {{count}} صف خارج المعدل' },
     sets: {
       title: 'التحاليل المستخدمة', hint: 'اضغط لتشغيل التحليل أو إيقافه. القياس المشترك بين عدة تحاليل يُدخل مرة واحدة. قيم التحاليل التي توقفها تبقى محفوظة، لكنها لا تظهر في النموذج ولا في التصدير.',
       aria: 'التحاليل المستخدمة لهذا السجل',
+      summary: 'التحاليل: {{on}} من {{total}} قيد التشغيل', change: 'تغيير', done: 'تم',
     },
     proposal: {
       suggested: 'المقترح: {{value}}، لأن {{reason}}', accept: 'قبول {{value}}', acceptedBadge: 'تم القبول', yourChoice: 'اختيارك',

@@ -1,3 +1,4 @@
+import { FieldBlock, FormFields } from '@/ui/formField';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as Tabs from '@radix-ui/react-tabs';
@@ -358,28 +359,28 @@ function PlanEditor({ target, onClose, onSaved }: { target: AdminPlanDto | 'new'
               <FieldError code={err('code')} />
             </Field>
           )}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={t('console.plans.nameEn')} htmlFor="plan-name-en">
+          <FormFields max={2}>
+            <FieldBlock label={t('console.plans.nameEn')} htmlFor="plan-name-en">
               <Input id="plan-name-en" dir="ltr" value={form.nameEn} onChange={(e) => set('nameEn', e.target.value)} className={cx('rtl:text-right', bad('nameEn'))} aria-invalid={!!err('nameEn') || undefined} />
               <FieldError code={err('nameEn')} />
-            </Field>
-            <Field label={t('console.plans.nameAr')} htmlFor="plan-name-ar">
+            </FieldBlock>
+            <FieldBlock label={t('console.plans.nameAr')} htmlFor="plan-name-ar">
               <Input id="plan-name-ar" dir="rtl" value={form.nameAr} onChange={(e) => set('nameAr', e.target.value)} className={bad('nameAr')} aria-invalid={!!err('nameAr') || undefined} />
               <FieldError code={err('nameAr')} />
-            </Field>
-            <Field label={t('console.plans.descEn')} htmlFor="plan-desc-en">
+            </FieldBlock>
+            <FieldBlock label={t('console.plans.descEn')} htmlFor="plan-desc-en">
               <Textarea id="plan-desc-en" dir="ltr" value={form.descEn} maxLength={500} onChange={(e) => set('descEn', e.target.value)} className={cx('min-h-20 rtl:text-right', bad('descEn'))} />
               <FieldError code={err('descEn')} />
-            </Field>
-            <Field label={t('console.plans.descAr')} htmlFor="plan-desc-ar">
+            </FieldBlock>
+            <FieldBlock label={t('console.plans.descAr')} htmlFor="plan-desc-ar">
               <Textarea id="plan-desc-ar" dir="rtl" value={form.descAr} maxLength={500} onChange={(e) => set('descAr', e.target.value)} className={cx('min-h-20', bad('descAr'))} />
               <FieldError code={err('descAr')} />
-            </Field>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+            </FieldBlock>
+          </FormFields>
+          <FormFields max={2}>
             <MoneyInput label={t('console.plans.priceMonthly')} value={form.priceMonthly} onChange={(v) => set('priceMonthly', v)} error={err('priceMonthly') ? fieldErrorText(t, err('priceMonthly')) : undefined} />
             {form.offerYearly && <MoneyInput label={t('console.plans.priceYearly')} value={form.priceYearly} onChange={(v) => set('priceYearly', v)} error={err('priceYearly') ? fieldErrorText(t, err('priceYearly')) : undefined} />}
-          </div>
+          </FormFields>
           <div className="rounded-xl border border-line p-3.5">
             <Switch checked={form.offerYearly} onChange={(v) => set('offerYearly', v)} label={t('console.plans.offerYearly')} />
             <p className="mt-1.5 text-[12.5px] text-ink-3">{t('console.plans.offerYearlyHint')}</p>
@@ -574,21 +575,21 @@ function PackEditor({ target, onClose, onSaved }: { target: AdminPackDto | 'new'
             <FieldError code={errors.code} />
           </Field>
         )}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t('console.plans.nameEn')} htmlFor="pack-name-en">
+        <FormFields max={2}>
+          <FieldBlock label={t('console.plans.nameEn')} htmlFor="pack-name-en">
             <Input id="pack-name-en" dir="ltr" value={form.nameEn} onChange={(e) => set('nameEn', e.target.value)} className={cx('rtl:text-right', bad('nameEn'))} />
             <FieldError code={errors.nameEn} />
-          </Field>
-          <Field label={t('console.plans.nameAr')} htmlFor="pack-name-ar">
+          </FieldBlock>
+          <FieldBlock label={t('console.plans.nameAr')} htmlFor="pack-name-ar">
             <Input id="pack-name-ar" dir="rtl" value={form.nameAr} onChange={(e) => set('nameAr', e.target.value)} className={bad('nameAr')} />
             <FieldError code={errors.nameAr} />
-          </Field>
-          <Field label={t('console.packs.cases')} htmlFor="pack-cases">
+          </FieldBlock>
+          <FieldBlock label={t('console.packs.cases')} htmlFor="pack-cases">
             <Input id="pack-cases" type="number" min={1} inputMode="numeric" dir="ltr" value={form.cases} onChange={(e) => set('cases', e.target.value)} className={bad('cases')} />
             <FieldError code={errors.cases} />
-          </Field>
+          </FieldBlock>
           <MoneyInput label={t('console.packs.price')} value={form.price} onChange={(v) => set('price', v)} error={errors.price ? fieldErrorText(t, errors.price) : undefined} />
-        </div>
+        </FormFields>
         <p className="text-[13px] text-ink-3">
           {t('console.packs.preview', { cases: Number(form.cases) || 0, price: form.price === null ? '—' : formatEgp(form.price, i18n.language) })}
         </p>

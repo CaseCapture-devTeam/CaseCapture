@@ -1,3 +1,4 @@
+import { FieldBlock, FormFields } from '@/ui/formField';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
@@ -231,16 +232,16 @@ export function ExpenseDialog({
           </Field>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t('console.finance.dialog.startsOn')} htmlFor="fx-start">
+        <FormFields max={2}>
+          <FieldBlock label={t('console.finance.dialog.startsOn')} htmlFor="fx-start">
             <Input id="fx-start" type="date" dir="ltr" value={form.startsOn} onChange={(e) => set('startsOn', e.target.value)} aria-invalid={!!errors.startsOn || undefined} className={cx('rtl:text-right', errors.startsOn && '!border-danger')} />
             {err('fx-start-err', fieldErr('startsOn'))}
-          </Field>
-          <Field label={t('console.finance.dialog.endsOn')} htmlFor="fx-end" hint={t('console.finance.dialog.endsHint')}>
+          </FieldBlock>
+          <FieldBlock label={t('console.finance.dialog.endsOn')} htmlFor="fx-end" hint={t('console.finance.dialog.endsHint')}>
             <Input id="fx-end" type="date" dir="ltr" value={form.endsOn} onChange={(e) => set('endsOn', e.target.value)} aria-invalid={!!errors.endsOn || undefined} className={cx('rtl:text-right', errors.endsOn && '!border-danger')} />
             {err('fx-end-err', fieldErr('endsOn'))}
-          </Field>
-        </div>
+          </FieldBlock>
+        </FormFields>
 
         <Field label={t('console.finance.dialog.note')} htmlFor="fx-note">
           <Input id="fx-note" value={form.note} onChange={(e) => set('note', e.target.value)} aria-invalid={!!errors.note || undefined} className={errors.note ? '!border-danger' : undefined} />

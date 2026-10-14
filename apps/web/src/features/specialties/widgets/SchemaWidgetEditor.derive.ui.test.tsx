@@ -63,6 +63,8 @@ const startCase = (ceph?: Record<string, unknown>) => {
 };
 const chips = () => $$<HTMLButtonElement>('[role="radio"]');
 const chip = (name: string) => chips().find((b) => b.textContent === name)!;
+/** "Change" on the compact row: the answers open right under it. */
+const change = () => click(button(/^(Change|تغيير)$/));
 const IDLE = { sna: 86, snb: 78 }; // ANB 8°: above 4°, Skeletal Class II
 
 beforeAll(async () => {
@@ -88,6 +90,13 @@ describe('a choice with a derived default in the form', () => {
     startCase(IDLE);
     mount(<Harness />);
     await flush();
+    // read, not asked: one compact row with the value as a soft chip; the answers are not drawn until "Change"
+    const read = $('[data-derived="true"]')!;
+    expect(read.textContent).toBe('Class II');
+    expect(read.className).toContain('border-dashed');
+    const plain = chips().length; // the other, ordinary choice of this test form
+    change();
+    expect(chips().length).toBeGreaterThan(plain);
     const soft = chip('Class II');
     expect(soft.getAttribute('aria-checked')).toBe('true');
     expect(soft.getAttribute('data-derived')).toBe('true');
@@ -115,6 +124,7 @@ describe('a choice with a derived default in the form', () => {
     startCase(IDLE);
     mount(<Harness />);
     await flush();
+    change();
     click(chip('Class II'));
     expect(latest!.cls).toBe('II');
     const now = chip('Class II');
@@ -129,6 +139,7 @@ describe('a choice with a derived default in the form', () => {
     startCase(IDLE);
     mount(<Harness />);
     await flush();
+    change();
     click(chip('Class I'));
     expect(latest!.cls).toBe('I');
     const line = $('[data-source-now]')!;
@@ -137,7 +148,9 @@ describe('a choice with a derived default in the form', () => {
     expect(use).toBeTruthy();
     click(use);
     expect(latest).not.toHaveProperty('cls');
-    expect(chip('Class II').getAttribute('data-derived')).toBe('true');
+    // back to the compact row, reading the other tool again
+    expect($('[data-derived="true"]')!.textContent).toBe('Class II');
+    expect(chips().find((x) => x.getAttribute('data-derived') === 'true')).toBeUndefined();
     expect($('[data-source-now]')).toBeNull();
   });
 
@@ -170,6 +183,7 @@ describe('a choice with a derived default in the form', () => {
     await flush();
     expect($('[data-derived-badge]')!.textContent).toBe('من السيفالومتري');
     expect($('[data-derived-reason]')!.textContent).toContain('ANB');
+    change();
     click(chip('Class I'));
     expect($('[data-source-now]')!.textContent).toContain('السيفالومتري: Class II');
     expect(button('استخدم قيمة السيفالومتري')).toBeTruthy();

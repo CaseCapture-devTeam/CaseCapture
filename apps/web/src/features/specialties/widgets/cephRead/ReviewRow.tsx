@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { AlertTriangle, Check, Info, Loader2, ShieldCheck } from 'lucide-react';
 import type { CephFlag, CephKey, CephReading } from '@/features/photos/cephParse';
 import type { ReadDoc } from '@/features/reader/types';
+import { ValueBox, unitPadding } from '@/ui/formField';
 import { Button, Input, cx } from '@/ui/primitives';
 import { formatNumber, localUnit, pick, type Lang } from '../schema';
 import { fieldOf, chipValues, rowStatus } from './review';
@@ -155,10 +156,12 @@ export function ReviewRow({ fieldKey, reading: r, text, ticked, now, docs, strip
       <div className="flex flex-col gap-2 ps-[30px]">
         {r && <Strip reading={r} docs={docs} strips={strips} label={label} />}
 
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        {/* the same value box as the form: the digits at the end, the unit a quiet suffix inside it */}
+        <ValueBox unit={f.unit ? localUnit(f.unit, lang) : undefined} className="w-36 max-w-full">
           <Input
             id={inputId}
             inputMode="decimal"
+            enterKeyHint="next"
             dir="ltr"
             autoComplete="off"
             value={text}
@@ -166,14 +169,10 @@ export function ReviewRow({ fieldKey, reading: r, text, ticked, now, docs, strip
             aria-label={t('cephReader.valueOf', { name: label })}
             aria-invalid={invalid || undefined}
             aria-describedby={invalid ? errId : undefined}
-            className={cx('w-28 text-center font-bold tabular-nums', invalid && 'border-danger focus:border-danger focus:ring-danger/20')}
+            style={unitPadding(f.unit ? localUnit(f.unit, lang) : undefined)}
+            className={cx('text-end font-bold tabular-nums', invalid && 'border-danger focus:border-danger focus:ring-danger/20')}
           />
-          {f.unit && (
-            <span dir="ltr" className="text-[13px] font-semibold text-ink-3">
-              {localUnit(f.unit, lang)}
-            </span>
-          )}
-        </div>
+        </ValueBox>
         {invalid && (
           <p id={errId} role="alert" className="text-[12.5px] font-semibold text-danger">
             {t('widgets.outOfRange', { min: f.min, max: f.max })}

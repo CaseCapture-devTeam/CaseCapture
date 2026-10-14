@@ -6,6 +6,7 @@ import { Badge, Button, Card, EmptyState, IconButton, Switch, cx } from '@/ui/pr
 import { confirmDialog } from '@/ui/overlays';
 import { FoldToggle, SectionFold } from '@/ui/fold';
 import { IssueLine, TextField } from '@/features/admin/content/ui';
+import { FormFields } from '@/ui/formField';
 import { markOf } from '@/features/specialties/widgets/teeth/marks';
 import { MarkPicker } from './MarkPicker';
 import { MarkSwatch, ToothPreview } from './preview';
@@ -161,7 +162,7 @@ function NodeCard({ node, shared, parentName }: { node: EditorNode; shared: Shar
         {node.editable && open && (
           <div id={bodyId} className="grid gap-5 border-t border-line p-3 sm:p-4 lg:grid-cols-[minmax(0,1fr)_auto]">
             <div className="flex min-w-0 flex-col gap-4">
-              <div className={cx('grid gap-3', labelBoth && 'sm:grid-cols-2')}>
+              <FormFields max={labelBoth ? 2 : 1}>
                 {labelBoth ? (
                   <>
                     <TextField id={`${bodyId}-en`} label={t('toothOptions.editor.nameEn')} value={node.label.en} onChange={(v) => setLabel({ ...node.label, en: v })} path={`${node.path}.label.en`} issues={issues} maxLen={TOOTH_OPTION_LIMITS.label} dir="ltr" />
@@ -191,7 +192,7 @@ function NodeCard({ node, shared, parentName }: { node: EditorNode; shared: Shar
                     />
                   </>
                 )}
-              </div>
+              </FormFields>
               {labelBoth && (
                 <SectionFold
                   variant="plain"
@@ -203,10 +204,10 @@ function NodeCard({ node, shared, parentName }: { node: EditorNode; shared: Shar
                   bodyClassName="pb-2"
                 >
                   <p className="mb-3 text-[12.5px] leading-snug text-ink-3">{t('toothOptions.editor.shortHint')}</p>
-                  <div className="grid gap-3 pb-2 sm:grid-cols-2">
+                  <FormFields className="pb-2">
                     <TextField id={`${bodyId}-sen`} label={t('toothOptions.editor.shortEn')} value={node.short?.en ?? ''} onChange={(v) => actions.onChange(node.id, { short: v || node.short?.ar ? { en: v, ar: node.short?.ar ?? '' } : null })} path={`${node.path}.short.en`} issues={issues} maxLen={TOOTH_OPTION_LIMITS.short} dir="ltr" />
                     <TextField id={`${bodyId}-sar`} label={t('toothOptions.editor.shortAr')} value={node.short?.ar ?? ''} onChange={(v) => actions.onChange(node.id, { short: v || node.short?.en ? { en: node.short?.en ?? '', ar: v } : null })} path={`${node.path}.short.ar`} issues={issues} maxLen={TOOTH_OPTION_LIMITS.short} dir="rtl" />
-                  </div>
+                  </FormFields>
                 </SectionFold>
               )}
               <MarkPicker

@@ -246,6 +246,7 @@ const NASOLABIAL: NumberField = {
 const E_UPPER: NumberField = {
   kind: 'number',
   key: 'eUpper',
+  layout: { pair: 'eline', caption: both('Upper lip', 'الشفة العليا'), title: both('Lips to the E-line', 'الشفتان إلى خط E') },
   abbr: 'Ls–E',
   label: both('Upper lip to E-line', 'الشفة العليا إلى خط E'),
   unit: 'mm',
@@ -265,6 +266,7 @@ const E_UPPER: NumberField = {
 const E_LOWER: NumberField = {
   kind: 'number',
   key: 'eLower',
+  layout: { pair: 'eline', caption: both('Lower lip', 'الشفة السفلى') },
   abbr: 'Li–E',
   label: both('Lower lip to E-line', 'الشفة السفلى إلى خط E'),
   unit: 'mm',

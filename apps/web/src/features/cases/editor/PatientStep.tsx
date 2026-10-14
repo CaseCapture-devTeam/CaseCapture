@@ -12,6 +12,7 @@ import { ensureFullPhotos } from '@/features/drive/fullPhotos';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import type { CaseRecord, Patient, PhotoRecord } from '@/domain/types';
 import { Button, Card, Field, Input, SectionTitle, Segmented, Textarea, cx } from '@/ui/primitives';
+import { FieldBlock, FormFields } from '@/ui/formField';
 import { toast } from '@/ui/overlays';
 import { normalizePhone } from '@casecapture/shared';
 import { stableOrder } from '@/ui/scrollStable';
@@ -101,10 +102,11 @@ export function PatientStep() {
       {locked && <PatientLockNote onDuplicate={() => void duplicateAsNew(c.id)} />}
 
       <Card className="p-4 sm:p-5">
-        <div className="grid gap-4 sm:grid-cols-2">
+        <FormFields>
+          <FieldBlock wide label={t('patient.name')} htmlFor="p-name">
           <div className="flex items-start gap-3">
             <HeroBox c={c} photos={photos} />
-            <Field label={t('patient.name')} htmlFor="p-name" className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1">
               <Input
                 id="p-name"
                 data-patient-field
@@ -115,9 +117,10 @@ export function PatientStep() {
                 className={cx(locked && 'cursor-not-allowed bg-surface-2 text-ink-2')}
                 onChange={(e) => patch({ name: e.target.value }, 'patient.name')}
               />
-            </Field>
+            </div>
           </div>
-          <Field label={t('patient.fileNo')} htmlFor="p-file">
+          </FieldBlock>
+          <FieldBlock label={t('patient.fileNo')} htmlFor="p-file">
             <Input
               id="p-file"
               data-patient-field
@@ -127,8 +130,8 @@ export function PatientStep() {
               className={cx(locked && 'cursor-not-allowed bg-surface-2 text-ink-2')}
               onChange={(e) => patch({ fileNo: e.target.value }, 'patient.fileNo')}
             />
-          </Field>
-          <Field label={t('patient.phone')} hint={t('patient.phoneHint')} htmlFor="p-phone">
+          </FieldBlock>
+          <FieldBlock label={t('patient.phone')} hint={t('patient.phoneHint')} htmlFor="p-phone">
             <Input
               id="p-phone"
               data-patient-field
@@ -140,19 +143,19 @@ export function PatientStep() {
               onChange={(e) => setPhone(e.target.value, 'patient.phone')}
               onBlur={tidyPhone}
             />
-          </Field>
-          <Field label={t('patient.age')} htmlFor="p-age">
+          </FieldBlock>
+          <FieldBlock label={t('patient.age')} htmlFor="p-age">
             <Input
               id="p-age"
               value={c.patient.age}
               placeholder={t('patient.agePh')}
               onChange={(e) => patch({ age: e.target.value }, 'patient.age')}
             />
-          </Field>
-          <Field label={t('patient.dob')} htmlFor="p-dob">
+          </FieldBlock>
+          <FieldBlock label={t('patient.dob')} htmlFor="p-dob">
             <Input id="p-dob" value={c.patient.dob} onChange={(e) => patch({ dob: e.target.value }, 'patient.dob')} />
-          </Field>
-          <Field label={t('patient.gender')}>
+          </FieldBlock>
+          <FieldBlock label={t('patient.gender')}>
             <Segmented
               value={c.patient.gender}
               onChange={(v) => patch({ gender: v })}
@@ -162,8 +165,8 @@ export function PatientStep() {
                 { value: 'Female', label: t('patient.female') },
               ]}
             />
-          </Field>
-          <Field label={t('patient.doctor')} hint={t('patient.doctorHint')} htmlFor="p-doctor">
+          </FieldBlock>
+          <FieldBlock label={t('patient.doctor')} hint={t('patient.doctorHint')} htmlFor="p-doctor">
             <Input
               id="p-doctor"
               value={c.doctor}
@@ -173,8 +176,8 @@ export function PatientStep() {
                 }, 'doctor')
               }
             />
-          </Field>
-        </div>
+          </FieldBlock>
+        </FormFields>
       </Card>
 
       <Card className="p-4 sm:p-5">

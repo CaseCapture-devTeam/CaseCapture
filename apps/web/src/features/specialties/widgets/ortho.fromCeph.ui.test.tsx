@@ -96,7 +96,10 @@ describe('"From the cephalogram" in the orthodontic analysis form', () => {
     mount(<Harness />);
     await flush();
     const chip = (label: string) => $$<HTMLButtonElement>('[role="radio"]', group()).find((b) => b.textContent === label)!;
-    click(chip('Average')); // the vertical pattern, against the FMA
+    // the vertical pattern, against the FMA: "Change" on its compact row opens the answers, a tap pins one
+    const row = $$('[data-derived-row]', group()).find((r) => r.querySelector('span[id]')!.textContent === 'Vertical pattern')!;
+    click(button('Change', row));
+    click(chip('Average'));
     expect(latest!.verticalPattern).toBe('average');
     expect($('[data-source-now]', group())!.textContent).toContain('ceph: High angle');
     act(() => {

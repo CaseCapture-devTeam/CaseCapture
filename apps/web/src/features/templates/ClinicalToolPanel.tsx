@@ -1,3 +1,4 @@
+import { FormFields } from '@/ui/formField';
 import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RotateCcw } from 'lucide-react';
@@ -157,7 +158,7 @@ function NormRow({ tool, field, edit, issues, lang, onEdit }: { tool: string; fi
       </div>
 
       {unlocked && std && cur && 'mean' in std && 'mean' in cur && (
-        <div className="mt-2 grid grid-cols-2 gap-3 sm:max-w-md">
+        <FormFields min={2} className="mt-2 max-w-md">
           <ClinicalNumInput
             label={t('specialtyTemplates.clinical.panel.mean')}
             ariaLabel={`${name}: ${t('specialtyTemplates.clinical.panel.mean')}`}
@@ -177,10 +178,10 @@ function NormRow({ tool, field, edit, issues, lang, onEdit }: { tool: string; fi
             hint={standardLine(std.sd)}
             onCommit={(v) => commitNorm({ mean: cur.mean, sd: v })}
           />
-        </div>
+        </FormFields>
       )}
       {unlocked && std && cur && 'low' in std && 'low' in cur && (
-        <div className="mt-2 grid grid-cols-2 gap-3 sm:max-w-md">
+        <FormFields min={2} className="mt-2 max-w-md">
           <ClinicalNumInput
             label={t('specialtyTemplates.clinical.panel.low')}
             ariaLabel={`${name}: ${t('specialtyTemplates.clinical.panel.low')}`}
@@ -200,7 +201,7 @@ function NormRow({ tool, field, edit, issues, lang, onEdit }: { tool: string; fi
             hint={standardLine(std.high)}
             onCommit={(v) => commitNorm({ low: cur.low, high: v })}
           />
-        </div>
+        </FormFields>
       )}
       {field.tableNorm && <p className="mt-1.5 text-[12.5px] text-ink-3">{t('specialtyTemplates.clinical.panel.tableNorm')}</p>}
       {std && field.normLocked && (
@@ -225,7 +226,7 @@ function NormRow({ tool, field, edit, issues, lang, onEdit }: { tool: string; fi
               return (
                 <li key={b.id} data-band={b.id} className="rounded-lg bg-surface-2/60 p-2.5">
                   <p className="text-[12.5px] text-ink-2" data-band-label>{pick(labelWith(b.label, b.limits, now), lang)}</p>
-                  <div className="mt-1.5 grid grid-cols-2 gap-3 sm:max-w-md">
+                  <FormFields min={2} className="mt-1.5 max-w-md">
                     {b.editable.map((k) => (
                       <ClinicalNumInput
                         key={k}
@@ -248,7 +249,7 @@ function NormRow({ tool, field, edit, issues, lang, onEdit }: { tool: string; fi
                         onCommit={(v) => commitBand(b, { ...now, [k]: v })}
                       />
                     ))}
-                  </div>
+                  </FormFields>
                 </li>
               );
             })}

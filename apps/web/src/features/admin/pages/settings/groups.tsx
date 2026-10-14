@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, ImageUp, Info, Plus, Trash2, X } from 'lucide-react
 import { DEFAULT_GLOBAL_FEATURES, TOPUP_AMOUNTS_MAX, type CreditsTier, type EngagementSettings, type GlobalFeatures, type LegalInput, type LicenceFormat, type SettingsResponse } from '@casecapture/shared';
 import { Button, Card, Checkbox, Field, IconButton, Input, Segmented, Switch, Textarea, cx } from '@/ui/primitives';
 import { SectionFold } from '@/ui/fold';
+import { FieldBlock, FormFields } from '@/ui/formField';
 import { toast } from '@/ui/overlays';
 import { Markdown } from '@/features/legal/markdown';
 import { adminApi } from '../../api';
@@ -65,6 +66,7 @@ function TextRow({
   id: string;
   rows?: number;
 }) {
+  const { t } = useTranslation();
   const common = {
     id,
     value,
@@ -75,14 +77,13 @@ function TextRow({
     dir: ltr ? 'ltr' : rtl ? 'rtl' : undefined,
   } as const;
   return (
-    <Field label={label} htmlFor={id} hint={error ? undefined : hint} aside={maxLength ? <span className="text-[12px] text-ink-3 tnum">{value.length}/{maxLength}</span> : undefined}>
+    <FieldBlock label={label} htmlFor={id} hint={hint} message={error ? fieldErrorText(t, error) : undefined} status={maxLength ? <span className="shrink-0 text-[12px] font-normal text-ink-3 tnum">{value.length}/{maxLength}</span> : undefined} wide={multiline}>
       {multiline ? (
         <Textarea {...common} rows={rows} onChange={(e) => onChange(e.target.value)} className={cx(error && '!border-danger', ltr && 'rtl:text-right')} />
       ) : (
         <Input {...common} onChange={(e) => onChange(e.target.value)} className={cx(error && '!border-danger', ltr && 'rtl:text-right')} />
       )}
-      <ErrorLine code={error} />
-    </Field>
+    </FieldBlock>
   );
 }
 
@@ -190,17 +191,17 @@ export function PaymentsGroup({ settings, onSaved, canEdit }: GroupProps) {
       </Section>
 
       <Section title={t('console.settings.vodafone')} description={t('console.settings.vodafoneHint')}>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <FormFields max={2}>
           <TextRow id="vnum" label={t('console.settings.vodafoneNumber')} value={draft.vodafone_cash.number} onChange={(v) => setVodafone('number', v)} error={errors['vodafone_cash.number']} ltr disabled={!canEdit} placeholder="01012345678" />
           <TextRow id="vholder" label={t('console.settings.holder')} value={draft.vodafone_cash.holder} onChange={(v) => setVodafone('holder', v)} error={errors['vodafone_cash.holder']} disabled={!canEdit} maxLength={100} />
-        </div>
+        </FormFields>
       </Section>
 
       <Section title={t('console.settings.paymentNotes')} description={t('console.settings.paymentNotesHint')}>
-        <div className="grid gap-4 lg:grid-cols-2">
+        <FormFields max={2}>
           <TextRow id="note-en" label={t('console.settings.noteEn')} value={draft.note_en} onChange={(v) => setDraft((d) => ({ ...d, note_en: v }))} error={errors.note_en} ltr multiline rows={4} maxLength={1000} disabled={!canEdit} />
           <TextRow id="note-ar" label={t('console.settings.noteAr')} value={draft.note_ar} onChange={(v) => setDraft((d) => ({ ...d, note_ar: v }))} error={errors.note_ar} rtl multiline rows={4} maxLength={1000} disabled={!canEdit} />
-        </div>
+        </FormFields>
       </Section>
       <SaveBar form={form} disabled={!canEdit} />
     </div>
@@ -410,34 +411,34 @@ export function SupportGroup({ settings, onSaved, canEdit }: GroupProps) {
             </div>
             <ErrorLine code={chatError('chat.hours.days')} />
           </fieldset>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label={t('console.settings.chatFrom')} htmlFor="chat-from">
+          <FormFields max={4}>
+            <FieldBlock label={t('console.settings.chatFrom')} htmlFor="chat-from">
               <Input id="chat-from" type="time" dir="ltr" value={chat.hours.from} disabled={!canEdit} onChange={(e) => setHours({ from: e.target.value })} aria-invalid={chatError('chat.hours.from') ? true : undefined} className={cx('rtl:text-right', chatError('chat.hours.from') && '!border-danger')} />
               <ErrorLine code={chatError('chat.hours.from')} />
-            </Field>
-            <Field label={t('console.settings.chatTo')} htmlFor="chat-to">
+            </FieldBlock>
+            <FieldBlock label={t('console.settings.chatTo')} htmlFor="chat-to">
               <Input id="chat-to" type="time" dir="ltr" value={chat.hours.to} disabled={!canEdit} onChange={(e) => setHours({ to: e.target.value })} aria-invalid={chatError('chat.hours.to') ? true : undefined} className={cx('rtl:text-right', chatError('chat.hours.to') && '!border-danger')} />
               <ErrorLine code={chatError('chat.hours.to')} />
-            </Field>
-            <Field label={t('console.settings.chatReplyMinutes')} htmlFor="chat-reply" hint={chatError('chat.replyMinutes') ? undefined : t('console.settings.chatReplyHint')} className="sm:col-span-2">
+            </FieldBlock>
+            <FieldBlock label={t('console.settings.chatReplyMinutes')} htmlFor="chat-reply" hint={chatError('chat.replyMinutes') ? undefined : t('console.settings.chatReplyHint')} wide>
               <Input id="chat-reply" type="number" inputMode="numeric" min={1} max={1440} dir="ltr" value={Number.isFinite(chat.replyMinutes) ? chat.replyMinutes : ''} disabled={!canEdit} onChange={(e) => setChat({ replyMinutes: e.target.value === '' ? Number.NaN : Number(e.target.value) })} aria-invalid={chatError('chat.replyMinutes') ? true : undefined} className={cx('rtl:text-right', chatError('chat.replyMinutes') && '!border-danger')} />
               <ErrorLine code={chatError('chat.replyMinutes')} />
-            </Field>
-          </div>
+            </FieldBlock>
+          </FormFields>
           <TextRow id="chat-tz" label={t('console.settings.chatTz')} value={chat.tz} onChange={(v) => setChat({ tz: v })} error={chatError('chat.tz')} ltr disabled={!canEdit} hint={t('console.settings.chatTzHint')} placeholder="Africa/Cairo" />
         </div>
       </Section>
       <Section title={t('console.settings.supportTitle')} description={t('console.settings.supportHint')}>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <FormFields max={2}>
           <TextRow id="sup-wa" label={t('console.settings.supportWhatsapp')} value={draft.whatsapp} onChange={(v) => setDraft((d) => ({ ...d, whatsapp: v }))} error={errors.whatsapp} ltr disabled={!canEdit} placeholder="01012345678" hint={t('console.settings.supportWhatsappHint')} />
           <TextRow id="sup-email" label={t('console.settings.supportEmail')} value={draft.email} onChange={(v) => setDraft((d) => ({ ...d, email: v }))} error={errors.email} ltr disabled={!canEdit} placeholder="support@example.com" />
-        </div>
+        </FormFields>
       </Section>
       <Section title={t('console.settings.helpText')} description={t('console.settings.helpTextHint')}>
-        <div className="grid gap-4 lg:grid-cols-2">
+        <FormFields max={2}>
           <TextRow id="help-en" label={t('console.settings.helpEn')} value={draft.helpEn} onChange={(v) => setDraft((d) => ({ ...d, helpEn: v }))} error={errors.helpEn} ltr multiline rows={6} maxLength={5000} disabled={!canEdit} />
           <TextRow id="help-ar" label={t('console.settings.helpAr')} value={draft.helpAr} onChange={(v) => setDraft((d) => ({ ...d, helpAr: v }))} error={errors.helpAr} rtl multiline rows={6} maxLength={5000} disabled={!canEdit} />
-        </div>
+        </FormFields>
       </Section>
       <SaveBar form={form} disabled={!canEdit} />
     </div>
@@ -528,10 +529,10 @@ export function MaintenanceGroup({ settings, onSaved, canEdit }: GroupProps) {
       <ViewOnly show={!canEdit} />
       <Section title={t('console.settings.maintenanceTitle')} description={t('console.settings.maintenanceHint')}>
         <SwitchRow id="mt-active" label={t('console.settings.maintenanceActive')} description={t('console.settings.maintenanceActiveHelp')} checked={draft.active} onChange={(v) => setDraft((d) => ({ ...d, active: v }))} disabled={!canEdit} />
-        <div className="mt-2 grid gap-4 lg:grid-cols-2">
+        <FormFields max={2}>
           <TextRow id="mt-en" label={t('console.settings.messageEn')} value={draft.messageEn} onChange={(v) => setDraft((d) => ({ ...d, messageEn: v }))} error={errors.messageEn} ltr multiline rows={3} maxLength={500} disabled={!canEdit} />
           <TextRow id="mt-ar" label={t('console.settings.messageAr')} value={draft.messageAr} onChange={(v) => setDraft((d) => ({ ...d, messageAr: v }))} error={errors.messageAr} rtl multiline rows={3} maxLength={500} disabled={!canEdit} />
-        </div>
+        </FormFields>
       </Section>
       <Section title={t('console.settings.maintenancePreview')}>
         <div className={cx('rounded-xl border border-line bg-warn-soft px-4 py-2.5 text-[13.5px] font-medium text-ink', !draft.active && 'opacity-50')}>
@@ -685,17 +686,17 @@ export function EngagementGroup({ settings, onSaved, canEdit }: GroupProps) {
           <SwitchRow id="eng-referrals" label={t('console.settings.referralsEnabled')} description={t('console.settings.referralsEnabledHelp')} checked={draft.referrals.enabled} onChange={(v) => setReferrals({ enabled: v })} disabled={!canEdit} />
         </div>
         <TriggerRadios value={draft.referrals.trigger} onChange={(trigger) => setReferrals({ trigger })} disabled={!canEdit} dim={!draft.referrals.enabled} />
-        <div className={cx('mt-4 grid gap-3 sm:grid-cols-2', !draft.referrals.enabled && 'opacity-70')}>
-          <Field label={t('console.settings.referralInviter')} htmlFor="ref-inviter">
+        <FormFields max={2} className={cx('mt-4', !draft.referrals.enabled && 'opacity-70')}>
+          <FieldBlock label={t('console.settings.referralInviter')} htmlFor="ref-inviter">
             <Input id="ref-inviter" type="number" min={0} max={100} inputMode="numeric" dir="ltr" disabled={!canEdit} value={Number.isNaN(draft.referrals.inviterCredits) ? '' : draft.referrals.inviterCredits} onChange={(e) => setReferrals({ inviterCredits: whole(e.target.value) })} />
-          </Field>
-          <Field label={t('console.settings.referralInvitee')} htmlFor="ref-invitee">
+          </FieldBlock>
+          <FieldBlock label={t('console.settings.referralInvitee')} htmlFor="ref-invitee">
             <Input id="ref-invitee" type="number" min={0} max={100} inputMode="numeric" dir="ltr" disabled={!canEdit} value={Number.isNaN(draft.referrals.inviteeCredits) ? '' : draft.referrals.inviteeCredits} onChange={(e) => setReferrals({ inviteeCredits: whole(e.target.value) })} />
-          </Field>
-          <Field label={t('console.settings.referralMonthlyCap')} htmlFor="ref-cap" hint={t('console.settings.referralMonthlyCapHelp')} className="sm:col-span-2">
+          </FieldBlock>
+          <FieldBlock label={t('console.settings.referralMonthlyCap')} htmlFor="ref-cap" hint={t('console.settings.referralMonthlyCapHelp')} wide>
             <Input id="ref-cap" type="number" min={0} max={1000} inputMode="numeric" dir="ltr" disabled={!canEdit} value={Number.isNaN(draft.referrals.monthlyCap) ? '' : draft.referrals.monthlyCap} onChange={(e) => setReferrals({ monthlyCap: whole(e.target.value) })} />
-          </Field>
-        </div>
+          </FieldBlock>
+        </FormFields>
         <p className="mt-2 text-[13px] text-ink-3">{t('console.settings.referralNote', { context: draft.referrals.trigger })}</p>
         <ErrorLine code={referralError ? 'referral_invalid' : undefined} />
       </Section>
@@ -715,20 +716,20 @@ export function EngagementGroup({ settings, onSaved, canEdit }: GroupProps) {
                   </span>
                 )}
               </div>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <Field label={t('console.settings.levelName', { lang: 'EN' })} htmlFor={`lv-en-${tier.id}`}>
+              <FormFields max={4}>
+                <FieldBlock label={t('console.settings.levelName', { lang: 'EN' })} htmlFor={`lv-en-${tier.id}`}>
                   <Input id={`lv-en-${tier.id}`} dir="ltr" disabled={!canEdit} maxLength={30} value={tier.name.en} onChange={(e) => setTier(i, { name: { ...tier.name, en: e.target.value } })} className="rtl:text-right" />
-                </Field>
-                <Field label={t('console.settings.levelName', { lang: 'AR' })} htmlFor={`lv-ar-${tier.id}`}>
+                </FieldBlock>
+                <FieldBlock label={t('console.settings.levelName', { lang: 'AR' })} htmlFor={`lv-ar-${tier.id}`}>
                   <Input id={`lv-ar-${tier.id}`} dir="rtl" disabled={!canEdit} maxLength={30} value={tier.name.ar} onChange={(e) => setTier(i, { name: { ...tier.name, ar: e.target.value } })} />
-                </Field>
-                <Field label={t('console.settings.levelMin')} htmlFor={`lv-min-${tier.id}`}>
+                </FieldBlock>
+                <FieldBlock label={t('console.settings.levelMin')} htmlFor={`lv-min-${tier.id}`}>
                   <Input id={`lv-min-${tier.id}`} type="number" min={0} inputMode="numeric" dir="ltr" disabled={!canEdit || i === 0} value={Number.isNaN(tier.minCases) ? '' : tier.minCases} onChange={(e) => setTier(i, { minCases: whole(e.target.value) })} />
-                </Field>
-                <Field label={t('console.settings.levelGift')} htmlFor={`lv-gift-${tier.id}`}>
+                </FieldBlock>
+                <FieldBlock label={t('console.settings.levelGift')} htmlFor={`lv-gift-${tier.id}`}>
                   <Input id={`lv-gift-${tier.id}`} type="number" min={0} inputMode="numeric" dir="ltr" disabled={!canEdit} value={Number.isNaN(tier.giftCredits) ? '' : tier.giftCredits} onChange={(e) => setTier(i, { giftCredits: whole(e.target.value) })} />
-                </Field>
-              </div>
+                </FieldBlock>
+              </FormFields>
             </li>
           ))}
         </ul>
@@ -747,14 +748,14 @@ export function EngagementGroup({ settings, onSaved, canEdit }: GroupProps) {
         <div className="divide-y divide-line">
           <SwitchRow id="eng-streak" label={t('console.settings.streakEnabled')} description={t('console.settings.streakEnabledHelp')} checked={draft.streak.enabled} onChange={(v) => setStreak({ enabled: v })} disabled={!canEdit} />
         </div>
-        <div className={cx('mt-4 grid gap-3 sm:grid-cols-2', !draft.streak.enabled && 'opacity-70')}>
-          <Field label={t('console.settings.streakEvery')} htmlFor="streak-weeks" hint={t('console.settings.streakEveryHelp')}>
+        <FormFields max={2} className={cx('mt-4', !draft.streak.enabled && 'opacity-70')}>
+          <FieldBlock label={t('console.settings.streakEvery')} htmlFor="streak-weeks" hint={t('console.settings.streakEveryHelp')}>
             <Input id="streak-weeks" type="number" min={2} max={12} inputMode="numeric" dir="ltr" disabled={!canEdit} value={Number.isNaN(draft.streak.everyWeeks) ? '' : draft.streak.everyWeeks} onChange={(e) => setStreak({ everyWeeks: whole(e.target.value) })} />
-          </Field>
-          <Field label={t('console.settings.streakGift')} htmlFor="streak-gift" hint={t('console.settings.giftCasesHelp')}>
+          </FieldBlock>
+          <FieldBlock label={t('console.settings.streakGift')} htmlFor="streak-gift" hint={t('console.settings.giftCasesHelp')}>
             <Input id="streak-gift" type="number" min={0} max={100} inputMode="numeric" dir="ltr" disabled={!canEdit} value={Number.isNaN(draft.streak.giftCredits) ? '' : draft.streak.giftCredits} onChange={(e) => setStreak({ giftCredits: whole(e.target.value) })} />
-          </Field>
-        </div>
+          </FieldBlock>
+        </FormFields>
         <p className="mt-3 text-[13.5px] font-medium text-ink-2" id="streak-cost">
           {draft.streak.giftCredits > 0 && !problems.streak ? t('console.settings.streakCost', { count: draft.streak.giftCredits, weeks: draft.streak.everyWeeks }) : t('console.settings.streakCostNone')}
         </p>
@@ -766,14 +767,14 @@ export function EngagementGroup({ settings, onSaved, canEdit }: GroupProps) {
         <div className="divide-y divide-line">
           <SwitchRow id="eng-weekly" label={t('console.settings.weeklyEnabled')} description={t('console.settings.weeklyEnabledHelp')} checked={draft.weeklyGoal.enabled} onChange={(v) => setWeekly({ enabled: v })} disabled={!canEdit} />
         </div>
-        <div className={cx('mt-4 grid gap-3 sm:grid-cols-2', !draft.weeklyGoal.enabled && 'opacity-70')}>
-          <Field label={t('console.settings.weeklyCases')} htmlFor="weekly-cases" hint={t('console.settings.weeklyCasesHelp')}>
+        <FormFields max={2} className={cx('mt-4', !draft.weeklyGoal.enabled && 'opacity-70')}>
+          <FieldBlock label={t('console.settings.weeklyCases')} htmlFor="weekly-cases" hint={t('console.settings.weeklyCasesHelp')}>
             <Input id="weekly-cases" type="number" min={1} max={50} inputMode="numeric" dir="ltr" disabled={!canEdit} value={Number.isNaN(draft.weeklyGoal.cases) ? '' : draft.weeklyGoal.cases} onChange={(e) => setWeekly({ cases: whole(e.target.value) })} />
-          </Field>
-          <Field label={t('console.settings.weeklyGift')} htmlFor="weekly-gift" hint={t('console.settings.weeklyGiftHelp')}>
+          </FieldBlock>
+          <FieldBlock label={t('console.settings.weeklyGift')} htmlFor="weekly-gift" hint={t('console.settings.weeklyGiftHelp')}>
             <Input id="weekly-gift" type="number" min={0} max={100} inputMode="numeric" dir="ltr" disabled={!canEdit} value={Number.isNaN(draft.weeklyGoal.giftCredits) ? '' : draft.weeklyGoal.giftCredits} onChange={(e) => setWeekly({ giftCredits: whole(e.target.value) })} />
-          </Field>
-        </div>
+          </FieldBlock>
+        </FormFields>
         <p className="mt-3 text-[13.5px] font-medium text-ink-2" id="weekly-cost">
           {draft.weeklyGoal.giftCredits > 0 && !problems.weeklyGoal ? t('console.settings.weeklyCost', { count: draft.weeklyGoal.giftCredits, cases: draft.weeklyGoal.cases }) : t('console.settings.weeklyCostNone')}
         </p>
@@ -811,10 +812,10 @@ export function CreditsGroup({ settings, onSaved, canEdit }: GroupProps) {
           <div className="divide-y divide-line">
             <SwitchRow id="cr-enabled" label={t('console.settings.creditsEnabled')} description={t('console.settings.creditsEnabledHelp')} checked={draft.enabled} onChange={(v) => set({ enabled: v })} disabled={!canEdit} />
           </div>
-          <div className="grid gap-5 sm:grid-cols-2">
+          <FormFields max={2}>
             <MoneyInput id="cr-price" label={t('console.settings.creditsPrice')} hint={t('console.settings.creditsPriceHint')} value={draft.pricePerCase} disabled={!canEdit} error={errors.pricePerCase ? fieldErrorText(t, errors.pricePerCase) : undefined} onChange={(v) => set({ pricePerCase: v ?? 0 })} />
             <MoneyInput id="cr-min" label={t('console.settings.creditsMin')} hint={t('console.settings.creditsMinHint')} value={draft.minTopup} disabled={!canEdit} error={errors.minTopup ? fieldErrorText(t, errors.minTopup) : undefined} onChange={(v) => set({ minTopup: v ?? 0 })} />
-          </div>
+          </FormFields>
         </div>
       </Section>
 
@@ -875,16 +876,16 @@ export function CreditsGroup({ settings, onSaved, canEdit }: GroupProps) {
       </Disclosure>
 
       <Section title={t('console.settings.reuseTitle')} description={t('console.settings.reuseHint')}>
-        <div className="grid gap-5 sm:grid-cols-2">
-          <Field label={t('console.settings.windowDays')} htmlFor="cr-window" hint={t('console.settings.windowDaysHint')}>
+        <FormFields max={2}>
+          <FieldBlock label={t('console.settings.windowDays')} htmlFor="cr-window" hint={t('console.settings.windowDaysHint')}>
             <Input id="cr-window" type="number" min={1} max={365} inputMode="numeric" dir="ltr" disabled={!canEdit} value={Number.isNaN(draft.freeWindowDays) ? '' : draft.freeWindowDays} onChange={(e) => set({ freeWindowDays: num(e.target.value) })} className={cx(errors.freeWindowDays && '!border-danger')} />
             <ErrorLine code={errors.freeWindowDays} />
-          </Field>
-          <Field label={t('console.settings.photoThreshold')} htmlFor="cr-photos" hint={t('console.settings.photoThresholdHint')}>
+          </FieldBlock>
+          <FieldBlock label={t('console.settings.photoThreshold')} htmlFor="cr-photos" hint={t('console.settings.photoThresholdHint')}>
             <Input id="cr-photos" type="number" min={1} max={100} inputMode="numeric" dir="ltr" disabled={!canEdit} value={Number.isNaN(draft.photoChangeThresholdPct) ? '' : draft.photoChangeThresholdPct} onChange={(e) => set({ photoChangeThresholdPct: num(e.target.value) })} className={cx(errors.photoChangeThresholdPct && '!border-danger')} />
             <ErrorLine code={errors.photoChangeThresholdPct} />
-          </Field>
-        </div>
+          </FieldBlock>
+        </FormFields>
       </Section>
       <SaveBar form={form} disabled={!canEdit} />
     </div>

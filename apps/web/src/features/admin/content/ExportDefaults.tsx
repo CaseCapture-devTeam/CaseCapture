@@ -1,8 +1,8 @@
+import { FieldBlock, FormFields } from '@/ui/formField';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Lock } from 'lucide-react';
 import { CONTENT_LIMITS, type ExportAccessKind, type ExportDefaults as Defaults } from '@casecapture/shared';
-import { Field } from '@/ui/primitives';
 import { Section } from '../ui/Section';
 import { Callout } from '../ui/States';
 import { catalogOptions, defaultsLockedForPlan, type DefaultField } from './accessLogic';
@@ -49,7 +49,7 @@ export default function ExportDefaults() {
       )}
 
       <Section title={t('console.content.defaults.designs')} description={t('console.content.defaults.designsHint')}>
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <FormFields max={3}>
           {FIELDS.map(({ field, kind }) => {
             const id = `default-${field}`;
             const isLocked = field !== 'transition' && (locked as string[]).includes(field);
@@ -57,7 +57,7 @@ export default function ExportDefaults() {
             const value = d[field];
             const code = map[`exportDefaults.${field}`];
             return (
-              <Field key={field} label={t(`console.content.defaults.${field}`)} htmlFor={id} hint={isLocked ? undefined : t(`console.content.defaults.${field}Hint`)}>
+              <FieldBlock key={field} label={t(`console.content.defaults.${field}`)} htmlFor={id} hint={isLocked ? undefined : t(`console.content.defaults.${field}Hint`)}>
                 <ContentSelect id={id} data-path={`exportDefaults.${field}`} value={value} aria-invalid={!!code || undefined} className={code ? '!border-danger' : undefined} onChange={(e) => patch({ [field]: e.target.value } as Partial<Defaults>)}>
                   {!known.some((o) => o.id === value) && <option value={value}>{value || '—'}</option>}
                   {known.map((o) => (
@@ -73,17 +73,17 @@ export default function ExportDefaults() {
                   </p>
                 )}
                 <IssueLine code={code} />
-              </Field>
+              </FieldBlock>
             );
           })}
-          <Field label={t('console.content.defaults.lang')} htmlFor="default-lang" hint={t('console.content.defaults.langHint')}>
+          <FieldBlock label={t('console.content.defaults.lang')} htmlFor="default-lang" hint={t('console.content.defaults.langHint')}>
             <ContentSelect id="default-lang" data-path="exportDefaults.lang" value={d.lang} onChange={(e) => patch({ lang: e.target.value === 'ar' ? 'ar' : 'en' })}>
               <option value="en">English</option>
               <option value="ar">العربية</option>
             </ContentSelect>
             <IssueLine code={map['exportDefaults.lang']} />
-          </Field>
-        </div>
+          </FieldBlock>
+        </FormFields>
       </Section>
 
       <Section title={t('console.content.defaults.watermark')} description={t('console.content.defaults.watermarkHint')}>

@@ -82,6 +82,7 @@ const BP_SOURCE = 'Little & Falace 2018 (dental treatment is deferred at 180/110
 const SYSTOLIC: NumberField = {
   kind: 'number',
   key: 'sys',
+  layout: { pair: 'bp', caption: both('Systolic', 'الانقباضي'), title: both('Blood pressure (last reading)', 'ضغط الدم (آخر قراءة)') },
   abbr: 'SBP',
   label: both('Systolic blood pressure (last reading)', 'الضغط الانقباضي (آخر قراءة)'),
   unit: 'mmHg',
@@ -99,6 +100,7 @@ const SYSTOLIC: NumberField = {
 const DIASTOLIC: NumberField = {
   kind: 'number',
   key: 'dia',
+  layout: { pair: 'bp', caption: both('Diastolic', 'الانبساطي') },
   abbr: 'DBP',
   label: both('Diastolic blood pressure (last reading)', 'الضغط الانبساطي (آخر قراءة)'),
   unit: 'mmHg',

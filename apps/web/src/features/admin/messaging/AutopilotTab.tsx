@@ -1,3 +1,4 @@
+import { FieldBlock, FormFields } from '@/ui/formField';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -384,16 +385,16 @@ function RuleEditor({ rule, lang, isOwner, pricePerCase, onClose, onSaved }: { r
             {isOwner ? (
               <div className="flex flex-col gap-3">
                 <p className="text-[12.5px] text-ink-3">{t('console.messaging.autopilot.giftHint')}</p>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label={t('console.messaging.form.giftCredits')} htmlFor="rule-gift" hint={t('console.messaging.form.giftCreditsHint')}>
+                <FormFields max={2}>
+                  <FieldBlock label={t('console.messaging.form.giftCredits')} htmlFor="rule-gift" hint={t('console.messaging.form.giftCreditsHint')}>
                     <Input id="rule-gift" inputMode="numeric" value={form.giftCredits} onChange={(e) => set('giftCredits', e.target.value.replace(/\D/g, ''))} {...bad('giftCredits')} className={cx('tnum', shown.giftCredits && '!border-danger')} />
                     {err('giftCredits')}
-                  </Field>
-                  <Field label={t('console.messaging.autopilot.monthlyCap')} htmlFor="rule-cap" hint={t('console.messaging.autopilot.monthlyCapHint')}>
+                  </FieldBlock>
+                  <FieldBlock label={t('console.messaging.autopilot.monthlyCap')} htmlFor="rule-cap" hint={t('console.messaging.autopilot.monthlyCapHint')}>
                     <Input id="rule-cap" inputMode="numeric" value={form.monthlyGiftCap} onChange={(e) => set('monthlyGiftCap', e.target.value.replace(/\D/g, ''))} {...bad('monthlyGiftCap')} className={cx('tnum', shown.monthlyGiftCap && '!border-danger')} />
                     {err('monthlyGiftCap')}
-                  </Field>
-                </div>
+                  </FieldBlock>
+                </FormFields>
                 {Number(form.giftCredits) > 0 && (
                   <p className="flex items-start gap-2.5 rounded-xl bg-reward-soft px-3.5 py-3 text-[14px] font-semibold leading-snug text-reward-text" data-cost-line role="status" aria-live="polite">
                     <Gift className="mt-0.5 size-5 shrink-0" aria-hidden />
