@@ -47,3 +47,50 @@ export function planVideoCost(
     leftAfter: next.source === 'wallet' || unlimited || remaining === null ? null : Math.max(0, remaining - 1),
   };
 }
+
+/**
+ * What REMOVING the "Made with CaseCapture" line costs, shown on the studio BEFORE "Make the video" while the line is switched off: one case, once per case, with NO free
+ * first one (the free first video belongs to the video, not to this). It comes from the same sources, in the same order, as a video after the free one. Pure; the server
+ * is still the judge (see `ensureVideoCleanCharged`).
+ *
+ * `alsoPaysVideo`: the video itself is not paid for yet and will take a case first (it is not the free one), so the clean charge comes after it and sees one case less.
+ */
+export type CleanCostPlan =
+  /** The made-up sample case: free (and the film keeps its SAMPLE mark). */
+  | { kind: 'sample' }
+  /** The line was already removed and paid for on this case: making a clean video again is free, also with no connection. */
+  | { kind: 'paid' }
+  /** The licence card has no quota numbers (an old card): nothing is forecast, the server decides. */
+  | { kind: 'open' }
+  /** One more case from `source`. `price` = piasters, only for the wallet. `leftAfter` = cases left after it (null: unlimited or the wallet). */
+  | { kind: 'charge'; source: ChargeSource; price: number; unlimited: boolean; leftAfter: number | null }
+  /** Nothing covers it: the dentist can keep the line, or recharge. */
+  | { kind: 'blocked'; reason: 'trial_exhausted' | 'limit_reached' };
+
+export function planCleanCost(
+  claims: LicenceClaims | null | undefined,
+  c: Pick<CaseRecord, 'videoCleanCharge' | 'sample'>,
+  now: number,
+  /** True when the video itself is going to take a case first (a first make that is not the free one). */
+  alsoPaysVideo = false,
+  pendingLocal = 0,
+): CleanCostPlan {
+  if (isSample(c)) return { kind: 'sample' };
+  if (c.videoCleanCharge?.chargedAt) return { kind: 'paid' };
+  if (!claims?.quota) return { kind: 'open' };
+  const before = pendingLocal + (alsoPaysVideo ? 1 : 0);
+  const next = nextChargeSource(claims, before, now);
+  if (!next.source) return { kind: 'blocked', reason: next.reason ?? 'limit_reached' };
+  const unlimited = !claims.quota.isTrial && claims.quota.monthlyLimit === null;
+  const remaining = canCountCase(claims, before, now).remaining;
+  return {
+    kind: 'charge',
+    source: next.source,
+    price: next.price,
+    unlimited,
+    leftAfter: next.source === 'wallet' || unlimited || remaining === null ? null : Math.max(0, remaining - 1),
+  };
+}
+
+/** Whether the video itself will take a case (so the clean charge, if any, comes after it). */
+export const videoTakesCase = (plan: VideoCostPlan): boolean => plan.kind === 'charge';

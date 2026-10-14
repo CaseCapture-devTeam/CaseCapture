@@ -1,17 +1,17 @@
 import { useEditor } from '@/app/stores';
-import type { CaseVideoCharge } from '@/domain/types';
+import type { CaseRecord, CaseVideoCharge, CaseVideoStudio } from '@/domain/types';
 import { getCase, saveCase } from '@/features/cases/repo';
 
 /**
- * Keep "this case's video has been charged" on the case and save it NOW (it is the memory that lets the video be made again with no connection, and it is part of
- * the case on every device). Not an undoable change: the history is put back, so an undo can never make a paid video look unpaid.
+ * Keep a small memory on the case and save it NOW. Not an undoable change: the history is put back, so an undo can never take it away (or make a paid video look
+ * unpaid). When the case is open in the editor the editor's copy is changed and flushed, otherwise the stored case is read, changed and saved.
  */
-export async function commitVideoCharge(caseId: string, charge: CaseVideoCharge): Promise<void> {
+async function commitOnCase(caseId: string, change: (c: CaseRecord) => void): Promise<void> {
   const editor = useEditor.getState();
   if (editor.c?.id === caseId) {
     const { past, future } = editor;
     editor.update((d) => {
-      d.videoCharge = charge;
+      change(d);
     });
     useEditor.setState({ past, future });
     await useEditor.getState().flush();
@@ -19,6 +19,27 @@ export async function commitVideoCharge(caseId: string, charge: CaseVideoCharge)
   }
   const row = await getCase(caseId);
   if (!row) return;
-  row.videoCharge = charge;
+  change(row);
   await saveCase(row);
+}
+
+/** Keep "this case's video has been charged" on the case (the memory that lets the video be made again with no connection; part of the case on every device). */
+export function commitVideoCharge(caseId: string, charge: CaseVideoCharge): Promise<void> {
+  return commitOnCase(caseId, (c) => {
+    c.videoCharge = charge;
+  });
+}
+
+/** Keep "removing the CaseCapture line from this case's video has been charged" on the case (the same kind of memory). */
+export function commitVideoCleanCharge(caseId: string, charge: CaseVideoCharge): Promise<void> {
+  return commitOnCase(caseId, (c) => {
+    c.videoCleanCharge = charge;
+  });
+}
+
+/** Keep the studio's choices for this case (style, shape, music, length, the lines and pictures the dentist changed) so reopening the studio shows the same thing. */
+export function commitVideoStudio(caseId: string, studio: CaseVideoStudio): Promise<void> {
+  return commitOnCase(caseId, (c) => {
+    c.videoStudio = studio;
+  });
 }

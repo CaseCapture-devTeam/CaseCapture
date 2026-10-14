@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MP4_TYPES, WEBM_TYPES, pickMime, videoBitrate } from './record';
-import { chimesOf } from './engine';
-import { chordAt } from './music';
-import { buildStoryboard } from './storyboard';
-import { EN_INPUT } from './testKit';
+import { AUDIO_BITRATE, FPS, H264_CODECS, MAX_FILE_BYTES, MP4_TYPES, WEBM_TYPES, pickMime, videoBitrate } from './record';
 
 describe('how the film is recorded', () => {
   it('prefers MP4 (H.264 + AAC) wherever the browser can record it', () => {
@@ -25,27 +21,34 @@ describe('how the film is recorded', () => {
     expect(pickMime(() => false)).toBeNull();
   });
 
-  it('a 25 second story stays well under 10 MB at the chosen bit rate, and a square is lighter', () => {
-    const story = videoBitrate(1080, 1920);
-    const square = videoBitrate(1080, 1080);
-    expect((story * 25) / 8 / 1_000_000 + 0.3).toBeLessThan(10);
-    expect(square).toBeLessThan(story);
-    expect(square).toBeGreaterThanOrEqual(1_800_000);
+  it('runs at 30 frames a second and tries H.264 High, Main and Baseline', () => {
+    expect(FPS).toBe(30);
+    expect(H264_CODECS[0]).toBe('avc1.640028');
+    expect(H264_CODECS.every((c) => /^avc1\.[0-9a-f]{6}$/i.test(c))).toBe(true);
   });
 });
 
-describe('the music plan', () => {
-  it('changes chord about half-way through', () => {
-    const plan = { duration: 20 };
-    expect(chordAt(plan, 1)).not.toEqual(chordAt(plan, 19));
-    expect(chordAt(plan, 1)).toEqual(chordAt(plan, 5));
+describe('the bit rate', () => {
+  const megabytes = (bitrate: number, seconds: number) => ((bitrate + AUDIO_BITRATE) * seconds) / 8 / 1_048_576;
+
+  it('keeps a film of any length near or under the size budget, a short one at a better quality than a long one', () => {
+    for (const [w, h] of [
+      [1080, 1920],
+      [1080, 1080],
+      [1920, 1080],
+    ] as const) {
+      for (const seconds of [15, 30, 60, 90]) {
+        const b = videoBitrate(w, h, seconds);
+        expect(megabytes(b, seconds), `${w}x${h} ${seconds}s`).toBeLessThanOrEqual(MAX_FILE_BYTES / 1_048_576 + 0.5);
+        expect(b).toBeGreaterThanOrEqual(700_000);
+        expect(b).toBeLessThanOrEqual(4_500_000);
+      }
+    }
+    expect(videoBitrate(1080, 1920, 30)).toBeGreaterThan(videoBitrate(1080, 1920, 90));
   });
 
-  it('has a chime at every scene after the first and at the glint on the new smile', () => {
-    const sb = buildStoryboard(EN_INPUT, 'story');
-    const chimes = chimesOf(sb);
-    expect(chimes).toHaveLength(sb.scenes.length);
-    expect([...chimes].sort((a, b) => a - b)).toEqual(chimes);
-    expect(chimes.every((c) => c > 0 && c < sb.duration)).toBe(true);
+  it('a square film is lighter than a tall one of the same length, and the length is optional', () => {
+    expect(videoBitrate(1080, 1080, 30)).toBeLessThan(videoBitrate(1080, 1920, 30));
+    expect(videoBitrate(1080, 1920)).toBe(videoBitrate(1080, 1920, 30));
   });
 });

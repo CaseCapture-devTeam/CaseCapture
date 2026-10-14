@@ -98,7 +98,7 @@ export async function getWallet(db: Db, userId: string): Promise<WalletResponse>
     // The patient pages, shared team cases and case videos that cost no credits (a free first one, or a case of the plan, the trial or a pack): the wallet rows above list the ones it paid.
     queryRows<{ id: unknown; kind: unknown; source: unknown; counted_at: unknown }>(
       db,
-      sql`select id, kind, source, counted_at from quota_ledger where user_id = ${userId} and kind in ('patient_page', 'team_case', 'video') and source in ('free_page', 'free_team', 'free_video', 'trial', 'plan', 'bonus') order by counted_at desc, id desc limit 20`,
+      sql`select id, kind, source, counted_at from quota_ledger where user_id = ${userId} and kind in ('patient_page', 'team_case', 'video', 'video_clean') and source in ('free_page', 'free_team', 'free_video', 'trial', 'plan', 'bonus') order by counted_at desc, id desc limit 20`,
     ),
   ]);
   return {
@@ -114,7 +114,7 @@ export async function getWallet(db: Db, userId: string): Promise<WalletResponse>
     level,
     currency: 'EGP',
     ledger: rows.map(toEntry),
-    pages: pageRows.map((r) => ({ id: String(r.id), kind: (r.kind === 'team_case' ? 'team_case' : r.kind === 'video' ? 'video' : 'patient_page') as 'patient_page' | 'team_case' | 'video', source: String(r.source) as WalletPageEntryDto['source'], at: num(r.counted_at) })),
+    pages: pageRows.map((r) => ({ id: String(r.id), kind: (r.kind === 'team_case' ? 'team_case' : r.kind === 'video' ? 'video' : r.kind === 'video_clean' ? 'video_clean' : 'patient_page') as 'patient_page' | 'team_case' | 'video' | 'video_clean', source: String(r.source) as WalletPageEntryDto['source'], at: num(r.counted_at) })),
   };
 }
 

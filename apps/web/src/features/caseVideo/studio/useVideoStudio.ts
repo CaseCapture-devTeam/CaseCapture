@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { CaseVideoFormat } from '@casecapture/shared';
+import type { Feature } from '@casecapture/shared';
 import { useEditor } from '@/app/stores';
 import { beginBusy } from '@/app/busy';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
@@ -11,21 +11,29 @@ import { unreadableOf } from '@/features/photos/health/probe';
 import { requestHealthCheck } from '@/features/photos/health/signal';
 import { detectPlatform, isDelivered, runAction, type DeliverFile, type DeliverResult } from '@/features/export/deliver';
 import { videoReadiness } from '@/features/export/video/readiness';
+import type { Storyboard } from '@/features/export/video/types';
+import type { OutlineScene } from '@/features/export/video/storyboard';
 import { isSample } from '@/features/sample/flag';
-import { ensureVideoCharged } from '@/features/sync/onlineCharge';
+import { ensureVideoCharged, ensureVideoCleanCharged } from '@/features/sync/onlineCharge';
 import { trackFeature } from '@/features/sync/caseEvents';
-import { commitVideoCharge } from './commit';
-import { planVideoCost, type VideoCostPlan } from './cost';
+import { commitVideoCharge, commitVideoCleanCharge, commitVideoStudio } from '../commit';
+import { planCleanCost, planVideoCost, videoTakesCase, type CleanCostPlan, type VideoCostPlan } from '../cost';
+import { boardOf, loadFilmPieces, loadStoryKit, type FilmPieces, type StoryKit } from '../make';
+import { choicesOf, sameChoices, studioOf, type StudioChoices } from './choices';
 
 /**
- * The state of one case's video card: what it will cost, what is missing, and the steps of making it (a consent reminder for faces, the charge, the pictures, the
- * film, the finished file). The film's engine is loaded with `import()` only when "Make the video" is tapped, so this file is light.
+ * The state of the case video STUDIO for one case: the dentist's choices (kept on the case, so reopening shows the same studio on every device), the film those choices
+ * make (the storyboard, its list of lines, how long it runs), what it will cost, and the steps of making it (a consent reminder for faces, the charge for the video, the
+ * charge for removing the CaseCapture line, the pictures, the film, the finished file). The engine is loaded with `import()` only when the studio is opened.
  */
 
 export type VideoProblem =
   | { code: 'offline' }
   | { code: 'charge_error' }
   | { code: 'blocked'; reason: 'trial_exhausted' | 'limit_reached' }
+  | { code: 'clean_blocked' }
+  | { code: 'clean_offline' }
+  | { code: 'clean_error' }
   | { code: 'unsupported' }
   | { code: 'pictures_unreadable' }
   | { code: 'picture_failed'; counted: boolean }
@@ -36,9 +44,11 @@ export type VideoState =
   /** A face photo may be in the film: the consent reminder is open. */
   | { kind: 'consent' }
   | { kind: 'working'; phase: 'checking' | 'prepare' | 'record' | 'finish'; fraction: number; secondsLeft: number | null; paused: boolean }
-  | { kind: 'done'; url: string; file: DeliverFile; seconds: number; format: CaseVideoFormat; container: 'mp4' | 'webm'; music: boolean }
+  | { kind: 'done'; url: string; file: DeliverFile; seconds: number; format: StudioChoices['format']; container: 'mp4' | 'webm'; music: boolean }
   | { kind: 'problem'; problem: VideoProblem }
   | { kind: 'cancelled' };
+
+export type StoryState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; kit: StoryKit; pieces: FilmPieces };
 
 export interface DeliverLine {
   how: DeliverResult['how'];
@@ -66,18 +76,47 @@ function newAudio(): AudioContext | null {
   }
 }
 
-export function useCaseVideo(c: CaseRecord, sp: Specialty, photos: readonly PhotoRecord[]) {
+/** How long the choices are kept still before they are saved on the case. */
+export const SAVE_AFTER_MS = 600;
+
+export function useVideoStudio(c: CaseRecord, sp: Specialty, photos: readonly PhotoRecord[]) {
   const { i18n } = useTranslation();
   const lang: 'en' | 'ar' = i18n.language === 'ar' ? 'ar' : 'en';
   const claims = useSession((s) => s.licence);
   const [state, setState] = useState<VideoState>({ kind: 'idle' });
-  const [format, setFormat] = useState<CaseVideoFormat>('story');
-  const [music, setMusic] = useState(true);
+  const [choices, setChoices] = useState<StudioChoices>(() => choicesOf(c.videoStudio));
+  const [story, setStory] = useState<StoryState>({ status: 'loading' });
+  const [nonce, setNonce] = useState(0);
   const [online, setOnline] = useState(isOnline());
   const [line, setLine] = useState<DeliverLine | null>(null);
   const abort = useRef<AbortController | null>(null);
   const alive = useRef(true);
   const urlRef = useRef<string | null>(null);
+  const caseRef = useRef(c);
+  caseRef.current = c;
+
+  // ---------------------------------------------------------------- the choices stay on the case
+  const saved = useRef<StudioChoices>(choices);
+  const pending = useRef<StudioChoices | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flush = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    const p = pending.current;
+    pending.current = null;
+    if (!p) return;
+    saved.current = p;
+    void commitVideoStudio(caseRef.current.id, studioOf(p, Date.now())).catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    if (sameChoices(choices, saved.current)) {
+      pending.current = null;
+      return;
+    }
+    pending.current = choices;
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(flush, SAVE_AFTER_MS);
+  }, [choices, flush]);
 
   useEffect(() => {
     alive.current = true;
@@ -90,34 +129,81 @@ export function useCaseVideo(c: CaseRecord, sp: Specialty, photos: readonly Phot
       window.removeEventListener('offline', on);
       abort.current?.abort();
       if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+      flush();
     };
-  }, []);
+  }, [flush]);
 
   const ready = useMemo(() => videoReadiness(c, sp, photos), [c, sp, photos]);
+  const photoSig = photos.map((p) => `${p.id}:${p.category}`).join('|');
+
+  // ---------------------------------------------------------------- the case read into the film (once per case and language)
+  useEffect(() => {
+    if (ready.missing) return;
+    let dead = false;
+    setStory({ status: 'loading' });
+    Promise.all([loadStoryKit({ c: caseRef.current, sp, photos, lang }), loadFilmPieces()])
+      .then(([kit, pieces]) => {
+        if (!dead) setStory({ status: 'ready', kit, pieces });
+      })
+      .catch(() => {
+        if (!dead) setStory({ status: 'error' });
+      });
+    return () => {
+      dead = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [c.id, lang, photoSig, ready.missing, sp, nonce]);
+
+  // ---------------------------------------------------------------- the film these choices make
+  const film = useMemo(() => {
+    if (story.status !== 'ready') return null;
+    const { kit, pieces } = story;
+    try {
+      const { base, board } = boardOf(kit, pieces, choices);
+      const other = choices.length === 'short' ? 'full' : 'short';
+      const alt = boardOf(kit, pieces, { ...choices, length: other }).board;
+      const seconds = { short: choices.length === 'short' ? board.duration : alt.duration, full: choices.length === 'full' ? board.duration : alt.duration };
+      return { base, board, outline: pieces.outline(board) as OutlineScene[], baseOutline: pieces.outline(base) as OutlineScene[], seconds };
+    } catch {
+      return null;
+    }
+  }, [story, choices]);
+
+  // ---------------------------------------------------------------- what it will cost
   const sample = isSample(c);
   const cost: VideoCostPlan = useMemo(() => planVideoCost(claims, c, Date.now()), [claims, c]);
+  const clean: CleanCostPlan | null = useMemo(() => (choices.brandLine ? null : planCleanCost(claims, c, Date.now(), videoTakesCase(cost))), [choices.brandLine, claims, c, cost]);
   const needsCharge = !sample && cost.kind !== 'paid';
+  const needsClean = !sample && clean !== null && clean.kind !== 'paid';
   const working = state.kind === 'working';
-  /** Making is allowed: there are pictures, nothing is running, and a first make has a connection and an allowance. */
-  const canMake = !ready.missing && !working && !(needsCharge && !online) && cost.kind !== 'blocked';
+  /** Making is allowed: there are pictures and a film, nothing is running, and a first make (of the video, or of the clean version) has a connection and an allowance. */
+  const canMake =
+    !ready.missing && film !== null && !working && !((needsCharge || needsClean) && !online) && cost.kind !== 'blocked' && clean?.kind !== 'blocked';
+
+  /** Try again after the studio could not read the case. */
+  const reload = useCallback(() => setNonce((n) => n + 1), []);
+
+  const update = useCallback((fn: (prev: StudioChoices) => StudioChoices) => setChoices((prev) => fn(prev)), []);
 
   const set = (next: VideoState) => {
     if (alive.current) setState(next);
   };
 
+  // ---------------------------------------------------------------- making it
   const run = useCallback(async () => {
     // The sound must start from the tap: the audio context is made here, before anything is waited for.
-    const audio = music ? newAudio() : null;
+    const audio = choices.mood !== 'none' ? newAudio() : null;
     const ctrl = new AbortController();
     abort.current = ctrl;
     setLine(null);
+    flush();
     if (urlRef.current) URL.revokeObjectURL(urlRef.current);
     urlRef.current = null;
     set({ kind: 'working', phase: 'checking', fraction: 0, secondsLeft: null, paused: false });
     const end = beginBusy('video');
     let counted = false;
     try {
-      const live = useEditor.getState().c ?? c;
+      const live = useEditor.getState().c ?? caseRef.current;
       // Photos that came back from Google Drive as small previews must be complete before anything is charged or drawn.
       try {
         await ensureFullPhotos(live.id);
@@ -149,17 +235,33 @@ export function useCaseVideo(c: CaseRecord, sp: Specialty, photos: readonly Phot
         }
         if (paid.charge) await commitVideoCharge(live.id, { chargedAt: paid.charge.chargedAt });
         counted = true;
+        // Removing the CaseCapture line costs one case more, once per case (a clean version of the same case again is free).
+        if (!choices.brandLine) {
+          const gone = await ensureVideoCleanCharged(useEditor.getState().c ?? live);
+          if (!gone.ok) {
+            if (gone.why === 'offline') set({ kind: 'problem', problem: { code: 'clean_offline' } });
+            else if (gone.why === 'no_allowance') set({ kind: 'problem', problem: { code: 'clean_blocked' } });
+            else set({ kind: 'problem', problem: { code: 'clean_error' } });
+            return;
+          }
+          if (gone.charge) await commitVideoCleanCharge(live.id, { chargedAt: gone.charge.chargedAt });
+        }
       }
       if (ctrl.signal.aborted) throw new DOMException('cancelled', 'AbortError');
 
-      const { makeVideoOfCase } = await import('./make');
+      const { makeVideoOfCase } = await import('../make');
       const made = await makeVideoOfCase({
         c: useEditor.getState().c ?? live,
         sp,
         photos: all,
-        format,
+        format: choices.format,
         lang,
         audio,
+        style: choices.style,
+        length: choices.length,
+        mood: choices.mood,
+        brandLine: choices.brandLine,
+        edits: choices.edits,
         signal: ctrl.signal,
         onProgress: (p) => set({ kind: 'working', phase: p.phase === 'prepare' ? 'prepare' : p.phase, fraction: p.fraction, secondsLeft: p.secondsLeft, paused: p.paused }),
       });
@@ -168,7 +270,11 @@ export function useCaseVideo(c: CaseRecord, sp: Specialty, photos: readonly Phot
       const url = URL.createObjectURL(made.blob);
       urlRef.current = url;
       set({ kind: 'done', url, file, seconds: Math.round(made.seconds), format: made.format, container: made.container, music: made.music });
-      if (!isSample(live)) void trackFeature('case_video_made', live.specialty);
+      if (!isSample(live)) {
+        void trackFeature('case_video_made', live.specialty);
+        void trackFeature(`case_video_style_${choices.style}` as Feature);
+        if (!choices.brandLine) void trackFeature('case_video_clean');
+      }
     } catch (e) {
       const code = (e as { code?: string }).code;
       if ((e as Error)?.name === 'AbortError' || code === 'cancelled') set({ kind: 'cancelled' });
@@ -180,23 +286,24 @@ export function useCaseVideo(c: CaseRecord, sp: Specialty, photos: readonly Phot
       abort.current = null;
       if (audio && audio.state !== 'closed') void audio.close().catch(() => undefined);
     }
-  }, [c, sp, format, lang, music]);
+  }, [choices, flush, lang, sp]);
 
   /** The "Make the video" tap: a face photo in the film asks for the consent reminder first. */
   const start = useCallback(() => {
     if (!canMake) return;
-    if (ready.hasFace && !isSample(c)) {
+    if (ready.hasFace && !isSample(caseRef.current)) {
       setState({ kind: 'consent' });
       return;
     }
     void run();
-  }, [canMake, ready.hasFace, c, run]);
+  }, [canMake, ready.hasFace, run]);
 
   const confirmConsent = useCallback(() => {
     void run();
   }, [run]);
   const closeConsent = useCallback(() => setState({ kind: 'idle' }), []);
   const cancel = useCallback(() => abort.current?.abort(), []);
+  /** Back to the studio with every choice kept ("Make another version"). */
   const reset = useCallback(() => {
     setLine(null);
     setState({ kind: 'idle' });
@@ -211,12 +318,16 @@ export function useCaseVideo(c: CaseRecord, sp: Specialty, photos: readonly Phot
       const r = await runAction(action, state.file);
       if (!alive.current) return;
       setLine({ how: r.how, hint: r.hint });
-      if (isDelivered(r) && !isSample(c)) void trackFeature('case_video_shared', c.specialty);
+      if (isDelivered(r) && !isSample(caseRef.current)) void trackFeature('case_video_shared', caseRef.current.specialty);
     },
-    [state, c],
+    [state],
   );
   const platform = useMemo(() => detectPlatform(), []);
   const canShare = state.kind === 'done' && platform.canShareFile(state.file.mime, state.file.name);
 
-  return { state, ready, cost, sample, format, setFormat, music, setMusic, online, canMake, needsCharge, start, confirmConsent, closeConsent, cancel, reset, deliver, canShare, line, lang };
+  return { state, ready, cost, clean, sample, choices, update, story, film, online, canMake, needsCharge, needsClean, start, confirmConsent, closeConsent, cancel, reset, reload, deliver, canShare, line, lang, flush };
 }
+
+export type VideoStudio = ReturnType<typeof useVideoStudio>;
+export type FilmView = NonNullable<VideoStudio['film']>;
+export type { Storyboard };

@@ -47,12 +47,12 @@ export interface ChargeOptions {
  * What one charge asks for: an export's cycle and reason (an export, or the first share link of a case, which counts as its export: same request), the case's patient page
  * (once per case; `legacy` = the page was made before pages cost a case), or the case's team sharing (once per case).
  */
-type Wanted = { cycle: number; reason: ChargeReason; quiet?: true } | { page: true; legacy: boolean } | { team: true } | { video: true };
+type Wanted = { cycle: number; reason: ChargeReason; quiet?: true } | { page: true; legacy: boolean } | { team: true } | { video: true } | { videoClean: true };
 
 async function run(c: Pick<CaseRecord, 'id' | 'syncId'>, wanted: Wanted): Promise<ChargeAttempt> {
   if (!isOnline()) return { ok: false, why: 'offline' };
   // Only an export opens the global "out of cases" dialog; a patient page, a shared case and a share link show the same message inside their own dialog.
-  const own = 'page' in wanted || 'team' in wanted || 'video' in wanted || ('quiet' in wanted && wanted.quiet === true);
+  const own = 'page' in wanted || 'team' in wanted || 'video' in wanted || 'videoClean' in wanted || ('quiet' in wanted && wanted.quiet === true);
   try {
     const res = await api.charge(
       'page' in wanted
@@ -61,7 +61,9 @@ async function run(c: Pick<CaseRecord, 'id' | 'syncId'>, wanted: Wanted): Promis
           ? { caseRef: await ensureSyncId(c), cycle: 1, reason: 'first', kind: 'team_case' }
           : 'video' in wanted
             ? { caseRef: await ensureSyncId(c), cycle: 1, reason: 'first', kind: 'video' }
-            : { caseRef: await ensureSyncId(c), cycle: wanted.cycle, reason: wanted.cycle === 1 ? 'first' : wanted.reason === 'first' ? 'photos_replaced' : wanted.reason },
+            : 'videoClean' in wanted
+              ? { caseRef: await ensureSyncId(c), cycle: 1, reason: 'first', kind: 'video_clean' }
+              : { caseRef: await ensureSyncId(c), cycle: wanted.cycle, reason: wanted.cycle === 1 ? 'first' : wanted.reason === 'first' ? 'photos_replaced' : wanted.reason },
     );
     // The fresh card carries the updated numbers (cases left, wallet balance), so the chip and the next plan are right.
     const levelBefore = useSession.getState().licence?.level?.id;
@@ -189,6 +191,31 @@ export async function ensureVideoCharged(c: Pick<CaseRecord, 'id' | 'syncId' | '
   const running = videoInFlight.get(c.id);
   const attempt = running ?? run(c, { video: true }).finally(() => videoInFlight.delete(c.id));
   if (!running) videoInFlight.set(c.id, attempt);
+  const result = await attempt;
+  return result.ok ? { ok: true, syncId, charge: result } : result;
+}
+
+/** The answer of `ensureVideoCleanCharged`. */
+export type VideoCleanChargeAttempt =
+  /** Removing the CaseCapture line from the case's video is paid for. `charge` is the server's answer when it was asked now, or null when this device already knew. */
+  | { ok: true; syncId: string; charge: Extract<ChargeAttempt, { ok: true }> | null }
+  | Exclude<ChargeAttempt, { ok: true }>;
+
+const videoCleanInFlight = new Map<string, Promise<ChargeAttempt>>();
+
+/**
+ * Make sure REMOVING the "Made with CaseCapture" line from the case's video has been charged: it costs one case, ONCE per case, with no free first one (the dentist's free
+ * first video does not apply to it); making a clean video of the same case again is free. A case this device already knows to be charged (`videoCleanCharge.chargedAt`) asks
+ * nothing, so the next clean video works with no connection. Otherwise the server is asked, online only (offline = `why: 'offline'`, nothing is made and nothing is charged);
+ * it answers "already charged" for a case it has charged before (another device, a retry, a double tap), so nobody pays twice. A refusal for lack of cases does NOT open the
+ * global "out of cases" dialog: the studio shows it. This does not write `c.videoCleanCharge`: the caller keeps the result on the case (see `commitVideoCleanCharge`).
+ */
+export async function ensureVideoCleanCharged(c: Pick<CaseRecord, 'id' | 'syncId' | 'videoCleanCharge'>, opts: { force?: boolean } = {}): Promise<VideoCleanChargeAttempt> {
+  const syncId = await ensureSyncId(c);
+  if (c.videoCleanCharge?.chargedAt && !opts.force) return { ok: true, syncId, charge: null };
+  const running = videoCleanInFlight.get(c.id);
+  const attempt = running ?? run(c, { videoClean: true }).finally(() => videoCleanInFlight.delete(c.id));
+  if (!running) videoCleanInFlight.set(c.id, attempt);
   const result = await attempt;
   return result.ok ? { ok: true, syncId, charge: result } : result;
 }

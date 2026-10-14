@@ -1,5 +1,5 @@
 import { sql, type SQL } from 'drizzle-orm';
-import { DEFAULT_CREDITS_SETTINGS, CASE_VIDEO_WALLET_CYCLE, PATIENT_PAGE_WALLET_CYCLE, TEAM_CASE_WALLET_CYCLE, type ChargeReason, type CreditsSettings, type EngagementSettings } from '@casecapture/shared';
+import { DEFAULT_CREDITS_SETTINGS, CASE_VIDEO_CLEAN_WALLET_CYCLE, CASE_VIDEO_WALLET_CYCLE, PATIENT_PAGE_WALLET_CYCLE, TEAM_CASE_WALLET_CYCLE, type ChargeReason, type CreditsSettings, type EngagementSettings } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
 import { runAtomic, type BatchItem } from '../db/atomic.js';
 import { bonusCredits, quotaLedger, subscriptions } from '../db/schema.js';
@@ -249,6 +249,24 @@ export function chargeVideoStmts(db: Db, userId: string, input: { caseUuid: stri
     from (${chargeChoiceSql(userId, ctx)}) c where c.overage = 0${deferrable ? sql` and c.defer = 0` : sql``}
     on conflict (user_id, case_uuid, kind, cycle) do nothing`;
   return [db.run(insert), ...walletFollowUpStmts(db, userId, input.eventId, now, sql.raw(String(CASE_VIDEO_WALLET_CYCLE)))];
+}
+
+/**
+ * The batch statements that record the charge for REMOVING the "Made with CaseCapture" line from a case's video (made on the device; once per case, making a clean
+ * video of the same case again is free). Written exactly like the video charge but WITHOUT a free first one (the caller passes no `free`): the source is chosen
+ * INSIDE the statement (trial, plan, extra pack, wallet) and a row is written only when something really covers it. The unique (user, case, 'video_clean', cycle 1)
+ * index with ON CONFLICT DO NOTHING makes the same case count once however often it is sent. It earns no level, weekly-goal or invite reward, and its wallet row
+ * carries cycle ${CASE_VIDEO_CLEAN_WALLET_CYCLE} (so it cannot meet an export's (1 and up), a page's (0), a team case's (-1) or the video's (-2) for the same case).
+ */
+export function chargeVideoCleanStmts(db: Db, userId: string, input: { caseUuid: string; eventId: string }, ctx: ChargeContext): BatchItem<'sqlite'>[] {
+  const { ent, now } = ctx;
+  const periodStart = ent.isTrial ? sql`null` : sql`case when c.source = 'plan' then ${ent.periodStart} else null end`;
+  const deferrable = !!ctx.startQueuedRenewal && canStartQueuedRenewal(ent);
+  const insert = sql`insert into quota_ledger (id, user_id, case_uuid, event_id, source, period_start, counted_at, overage, cycle, reason, charged, event_at, kind)
+    select ${crypto.randomUUID()}, ${userId}, ${input.caseUuid}, ${input.eventId}, c.source, ${periodStart}, ${now}, c.overage, 1, 'first', c.charged, ${now}, 'video_clean'
+    from (${chargeChoiceSql(userId, { ...ctx, free: undefined })}) c where c.overage = 0${deferrable ? sql` and c.defer = 0` : sql``}
+    on conflict (user_id, case_uuid, kind, cycle) do nothing`;
+  return [db.run(insert), ...walletFollowUpStmts(db, userId, input.eventId, now, sql.raw(String(CASE_VIDEO_CLEAN_WALLET_CYCLE)))];
 }
 
 /**

@@ -7,7 +7,7 @@ import { parsePointKinds } from '@/features/cases/pointKinds';
 import { parsePointPhotos } from '@/features/cases/pointPhotos';
 import { parsePatientPage, parsePatientPageCharge } from '@/features/patientPage/model';
 import { parseCaseTeam, parseCaseTeamCharge } from '@/features/team/model';
-import { parseCaseVideoCharge } from '@/features/caseVideo/model';
+import { parseCaseVideoCharge, parseCaseVideoStudio } from '@/features/caseVideo/model';
 import { TINY_KEYS } from '@/features/photos/tiny';
 
 /**
@@ -143,6 +143,17 @@ export function parseCaseBackup(raw: unknown): ParsedCase {
     const charge = parseCaseVideoCharge(c.videoCharge);
     if (charge) c.videoCharge = charge;
     else delete c.videoCharge;
+  }
+  if ('videoCleanCharge' in c) {
+    const charge = parseCaseVideoCharge(c.videoCleanCharge);
+    if (charge) c.videoCleanCharge = charge;
+    else delete c.videoCleanCharge;
+  }
+  // The studio choices for the case's video: read tolerantly, a damaged value is dropped on its own (the studio then starts from its defaults).
+  if ('videoStudio' in c) {
+    const studio = parseCaseVideoStudio(c.videoStudio);
+    if (studio) c.videoStudio = studio;
+    else delete c.videoStudio;
   }
   // The trash memory and the "brought back from a file" memory are optional (older app versions never wrote them): a damaged value is dropped, never half-read.
   if ('trashAct' in c && !(isObj(c.trashAct) && isNum(c.trashAct.at) && typeof c.trashAct.on === 'boolean')) delete c.trashAct;

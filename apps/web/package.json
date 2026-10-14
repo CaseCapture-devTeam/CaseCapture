@@ -38,6 +38,7 @@
     "jszip": "^3.10.2",
     "lucide-react": "^1.48.0",
     "motion": "^13.4.4",
+    "mp4-muxer": "^5.2.2",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.3.289",
     "pptxgenjs": "^4.0.1",

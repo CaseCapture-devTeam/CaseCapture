@@ -1,34 +1,41 @@
-import { clamp01 } from './ease';
-import { createRenderer, FONT_AR, FONT_SANS, FONT_SERIF, type Assets, type Bitmap, type RendererDeps } from './draw';
-import { makeMusic, type Music } from './music';
-import { AUDIO_BITRATE, FPS, pickMime, videoBitrate } from './record';
-import type { Storyboard } from './types';
+import { createRenderer, type Assets, type Bitmap, type RendererDeps } from './draw';
+import { photoNeeds } from './layout';
+import { MUSIC_RATE, playLive, synthesizeAsync, type Pcm } from './music';
+import { AUDIO_BITRATE, FPS, H264_CODECS, pickMime, videoBitrate } from './record';
+import { resolveStyle } from './style';
+import { cuesOf } from './storyboard';
+import { frameCount, frameDurationUs, frameTimestampUs, frameTime } from './timeline';
+import type { MusicMood, Storyboard } from './types';
 
 /**
- * THE ENGINE: makes the film on the device. It loads the pictures (scaled down once), draws the storyboard on a canvas in real time, records the canvas and the
- * synthesised music with the browser's MediaRecorder, and hands back the file. Nothing is sent anywhere. It is loaded only when a video is made (`import()`), so the app's
- * first load does not carry it.
+ * THE ENGINE: makes the film on the device. Nothing is sent anywhere. It is loaded only when a video is made (`import()`), so the app's first load does not carry it.
  *
- * It never blocks the page (every frame is its own animation tick), reports honest progress (the film is recorded in real time, so the time left is the film's own),
- * can be cancelled, and pauses itself, with the sound and the recorder, when the screen is hidden (the browser stops drawing then): it picks up where it was when the
- * dentist comes back.
+ * Two ways to record, the first whenever the browser has it:
+ *  1. WEBCODECS (Chrome, Edge, Safari 16.4+ and others): every frame is drawn at its exact time (`i / 30` s) on a fixed clock and handed to the browser's H.264
+ *     encoder; the music is calculated as samples (`music.ts`) and handed to the AAC encoder; a small MP4 writer puts them in a file. No frame is ever skipped or doubled,
+ *     the picture is the same however slow the computer is, and the film is made faster than it plays.
+ *  2. THE RECORDER (everything else): the canvas is recorded live with MediaRecorder. The canvas stream is driven by hand (`captureStream(0)` and `requestFrame()` after
+ *     each drawn frame on the same fixed 30-per-second steps), so the recorder gets exactly the frames that were drawn rather than sampling the canvas on its own clock.
+ *     It runs in real time, pauses when the screen is hidden and carries on when the dentist comes back.
+ * Either way it never blocks the page (it gives the screen a moment between slices of work), reports honest progress (at most four times a second), and can be cancelled.
  */
 
 export type VideoPhase = 'prepare' | 'record' | 'finish';
+export type RecordPath = 'webcodecs' | 'recorder';
 
 export interface VideoProgress {
   phase: VideoPhase;
-  /** 0..1 over the whole job (preparing counts for the first tenth). */
+  /** 0..1 over the whole job (preparing counts for the first part). */
   fraction: number;
   /** Seconds still to go while recording; null while preparing. */
   secondsLeft: number | null;
-  /** The screen is hidden: the film waits for the dentist to come back. */
+  /** The screen is hidden: the film waits for the dentist to come back (the recorder path only). */
   paused: boolean;
 }
 
 export interface VideoResult {
   blob: Blob;
-  /** What the browser really recorded (`video/mp4;codecs=...`). */
+  /** What the browser really made (`video/mp4`, or `video/mp4;codecs=...` / `video/webm;codecs=...` from the recorder). */
   mime: string;
   container: 'mp4' | 'webm';
   width: number;
@@ -36,15 +43,22 @@ export interface VideoResult {
   /** Length of the film in seconds. */
   seconds: number;
   bytes: number;
+  /** Which way it was recorded. */
+  path: RecordPath;
   /** What it took, in milliseconds. */
   prepareMs: number;
   recordMs: number;
   totalMs: number;
+  /** The frames the film has, the frames that were drawn, and (WebCodecs) the frames the encoder gave back; null where the browser does not say (the recorder). */
+  framesExpected: number;
   framesDrawn: number;
+  framesDelivered: number | null;
   /** The slowest frame to draw, in milliseconds. */
   maxDrawMs: number;
   /** The music is in the file. */
   music: boolean;
+  /** The mood of the music that is in the file, or 'none'. */
+  mood: MusicMood;
 }
 
 export type VideoErrorCode = 'unsupported' | 'cancelled' | 'recorder_failed' | 'picture_failed';
@@ -62,9 +76,17 @@ export interface VideoRequest {
   loadPhoto: (id: string) => Promise<Blob | null>;
   /** The clinic's logo as a data URL, or null. */
   logo: string | null;
-  /** An audio context made inside the dentist's tap, or null for a silent film. */
+  /**
+   * An audio context made inside the dentist's tap, or null. Only the recorder path plays the music through it; with WebCodecs the music is encoded straight from its
+   * samples and the context is not used.
+   */
   audio: AudioContext | null;
+  /** The music. Left out: calm when an audio context was given, none otherwise. */
+  mood?: MusicMood;
+  /** Force a way of recording (measuring, tests). Default: WebCodecs where the browser can, else the recorder. */
+  path?: 'auto' | RecordPath;
   signal?: AbortSignal;
+  /** At most four times a second. */
   onProgress?: (p: VideoProgress) => void;
   /** The browser's pieces, replaced in tests. */
   env?: Partial<EngineEnv>;
@@ -73,44 +95,135 @@ export interface VideoRequest {
 export interface EngineEnv extends RendererDeps {
   now: () => number;
   raf: (cb: () => void) => void;
+  /** Give the browser a moment to draw and to handle taps. */
+  yieldNow: () => Promise<void>;
+  /** Wait this many milliseconds (a real timer). */
+  sleep: (ms: number) => Promise<void>;
   isHidden: () => boolean;
   onVisibility: (cb: () => void) => () => void;
   isTypeSupported: (mime: string) => boolean;
   newRecorder: (stream: MediaStream, options: MediaRecorderOptions) => MediaRecorder;
-  loadBitmap: (blob: Blob, maxSide: number) => Promise<Bitmap | null>;
+  /** A picture decoded once, at most `size` big (never enlarged), with a small blurred copy for the fill behind it. */
+  loadBitmap: (blob: Blob, size: { w: number; h: number }) => Promise<Bitmap | null>;
   loadFonts: (lang: 'en' | 'ar') => Promise<void>;
   /** The canvas the film is drawn on and recorded from. */
   recordingCanvas: (w: number, h: number) => HTMLCanvasElement;
+  /** The browser's encoders, or null where it has none. */
+  codecs: CodecsEnv | null;
+  /** The MP4 writer, loaded only now. */
+  loadMuxer: () => Promise<typeof import('mp4-muxer')>;
 }
 
-/** Longest side of a photo kept for the film (a card never shows more than about 1000 pixels). */
-const PHOTO_MAX_SIDE = 1400;
-const STEP_PHOTO_MAX_SIDE = 700;
+export interface CodecsEnv {
+  /** The configuration if the browser can encode it, else null. */
+  videoConfig: (config: VideoEncoderConfig) => Promise<VideoEncoderConfig | null>;
+  audioConfig: (config: AudioEncoderConfig) => Promise<AudioEncoderConfig | null>;
+  newVideoEncoder: (init: VideoEncoderInit) => VideoEncoder;
+  newAudioEncoder: (init: AudioEncoderInit) => AudioEncoder;
+  newVideoFrame: (source: HTMLCanvasElement, init: VideoFrameInit) => VideoFrame;
+  newAudioData: (init: AudioDataInit) => AudioData;
+}
 
-async function scaled(source: CanvasImageSource, sw: number, sh: number, maxSide: number, makeCanvas: RendererDeps['makeCanvas']): Promise<Bitmap> {
-  const k = Math.min(1, maxSide / Math.max(sw, sh));
+const SCALE_STEPS = 6;
+
+/** Draw `source` (of `sw x sh`) into a new canvas of `w x h`, in steps of at most a half, so a big photo shrinks smoothly. */
+function shrink(source: CanvasImageSource, sw: number, sh: number, w: number, h: number, make: RendererDeps['makeCanvas']): HTMLCanvasElement | OffscreenCanvas {
+  let cur = source;
+  let cw = sw;
+  let ch = sh;
+  for (let i = 0; i < SCALE_STEPS && (cw > w * 2 || ch > h * 2); i++) {
+    const nw = Math.max(w, Math.round(cw / 2));
+    const nh = Math.max(h, Math.round(ch / 2));
+    const step = make(nw, nh);
+    const g = step.getContext('2d') as CanvasRenderingContext2D;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(cur, 0, 0, nw, nh);
+    cur = step as CanvasImageSource;
+    cw = nw;
+    ch = nh;
+  }
+  const out = make(w, h);
+  const g = out.getContext('2d') as CanvasRenderingContext2D;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(cur, 0, 0, w, h);
+  return out;
+}
+
+/** The small blurred copy of a picture that fills a frame behind the whole picture: shrunk to a few pixels, then enlarged (the enlarging is the blur). */
+function softCopy(source: CanvasImageSource, w: number, h: number, make: RendererDeps['makeCanvas']): { soft: CanvasImageSource; softW: number; softH: number } {
+  const k = 24 / Math.max(w, h);
+  const tw = Math.max(2, Math.round(w * k));
+  const th = Math.max(2, Math.round(h * k));
+  const tiny = shrink(source, w, h, tw, th, make);
+  const mk = 96 / Math.max(tw, th);
+  const mw = Math.max(2, Math.round(tw * mk));
+  const mh = Math.max(2, Math.round(th * mk));
+  const mid = make(mw, mh);
+  const g = mid.getContext('2d') as CanvasRenderingContext2D;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(tiny as CanvasImageSource, 0, 0, mw, mh);
+  return { soft: mid as CanvasImageSource, softW: mw, softH: mh };
+}
+
+const makeDomCanvas = (w: number, h: number): HTMLCanvasElement => {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c;
+};
+
+async function decodeAt(source: CanvasImageSource, sw: number, sh: number, size: { w: number; h: number }): Promise<Bitmap> {
+  const k = Math.min(1, size.w / sw, size.h / sh);
   const w = Math.max(1, Math.round(sw * k));
   const h = Math.max(1, Math.round(sh * k));
-  const cv = makeCanvas(w, h);
-  (cv.getContext('2d') as CanvasRenderingContext2D).drawImage(source, 0, 0, w, h);
-  return { src: cv as CanvasImageSource, w, h };
+  const cv = shrink(source, sw, sh, w, h, makeDomCanvas);
+  return { src: cv as CanvasImageSource, w, h, ...softCopy(cv as CanvasImageSource, w, h, makeDomCanvas) };
 }
 
-const browserEnv = (): EngineEnv => ({
-  makeCanvas: (w, h) => {
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    return c;
-  },
-  recordingCanvas: (w, h) => {
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    return c;
-  },
+/** The browser's encoders, if it has them all. */
+function browserCodecs(): CodecsEnv | null {
+  if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') return null;
+  return {
+    async videoConfig(config) {
+      try {
+        const r = await VideoEncoder.isConfigSupported(config);
+        return r.supported ? (r.config ?? config) : null;
+      } catch {
+        return null;
+      }
+    },
+    async audioConfig(config) {
+      if (typeof AudioEncoder === 'undefined') return null;
+      try {
+        const r = await AudioEncoder.isConfigSupported(config);
+        return r.supported ? (r.config ?? config) : null;
+      } catch {
+        return null;
+      }
+    },
+    newVideoEncoder: (init) => new VideoEncoder(init),
+    newAudioEncoder: (init) => new AudioEncoder(init),
+    newVideoFrame: (source, init) => new VideoFrame(source, init),
+    newAudioData: (init) => new AudioData(init),
+  };
+}
+
+export const browserEnv = (): EngineEnv => ({
+  makeCanvas: makeDomCanvas,
+  recordingCanvas: makeDomCanvas,
   now: () => performance.now(),
   raf: (cb) => void requestAnimationFrame(() => cb()),
+  sleep: (ms) => new Promise<void>((r) => setTimeout(r, ms)),
+  yieldNow: () =>
+    new Promise<void>((resolve) => {
+      // a message to ourselves: the browser draws and handles taps first, and (unlike a timer) a hidden tab does not slow it to once a second
+      const ch = new MessageChannel();
+      ch.port1.onmessage = () => {
+        ch.port1.close();
+        resolve();
+      };
+      ch.port2.postMessage(0);
+    }),
   isHidden: () => document.visibilityState === 'hidden',
   onVisibility: (cb) => {
     document.addEventListener('visibilitychange', cb);
@@ -118,18 +231,12 @@ const browserEnv = (): EngineEnv => ({
   },
   isTypeSupported: (m) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m),
   newRecorder: (stream, options) => new MediaRecorder(stream, options),
-  async loadBitmap(blob, maxSide) {
-    const make = (w: number, h: number) => {
-      const c = document.createElement('canvas');
-      c.width = w;
-      c.height = h;
-      return c;
-    };
+  async loadBitmap(blob, size) {
     try {
       if (typeof createImageBitmap === 'function') {
         const bmp = await createImageBitmap(blob);
         try {
-          return await scaled(bmp, bmp.width, bmp.height, maxSide, make);
+          return await decodeAt(bmp, bmp.width, bmp.height, size);
         } finally {
           bmp.close();
         }
@@ -142,7 +249,7 @@ const browserEnv = (): EngineEnv => ({
       const img = new Image();
       img.src = url;
       await img.decode();
-      return await scaled(img, img.naturalWidth, img.naturalHeight, maxSide, make);
+      return await decodeAt(img, img.naturalWidth, img.naturalHeight, size);
     } catch {
       return null;
     } finally {
@@ -159,75 +266,308 @@ const browserEnv = (): EngineEnv => ({
     } catch {
       /* the serif falls back to Georgia */
     }
-    const wanted = lang === 'ar' ? ['500 40px "IBM Plex Sans Arabic"', '600 40px "IBM Plex Sans Arabic"', '700 40px "IBM Plex Sans Arabic"'] : ['500 40px "Inter Variable"', '700 40px "Inter Variable"', '800 40px "Inter Variable"'];
+    const wanted = lang === 'ar' ? ['500 40px "IBM Plex Sans Arabic"', '600 40px "IBM Plex Sans Arabic"', '700 40px "IBM Plex Sans Arabic"'] : ['500 40px "Inter Variable"', '600 40px "Inter Variable"', '700 40px "Inter Variable"', '800 40px "Inter Variable"'];
     await Promise.all(wanted.map((f) => document.fonts.load(f).catch(() => undefined)));
   },
+  codecs: browserCodecs(),
+  loadMuxer: () => import('mp4-muxer'),
 });
 
-/** The seconds the film wants a chime at: the start of every scene after the first, and the glint on the new smile. */
-export function chimesOf(sb: Storyboard): number[] {
-  const out = sb.scenes.slice(1).map((s) => s.start + 0.15);
-  const after = sb.scenes.find((s) => s.kind === 'after');
-  if (after) out.push(after.start + 1.1);
-  return out.sort((a, b) => a - b);
+// ----------------------------------------------------------------------------------------------------------------- the shared preparation
+
+interface Prepared {
+  canvas: HTMLCanvasElement;
+  renderer: ReturnType<typeof createRenderer>;
+  pcm: Pcm | null;
+  tPrepared: number;
 }
 
-export async function makeCaseVideo(req: VideoRequest): Promise<VideoResult> {
-  const env: EngineEnv = { ...browserEnv(), ...req.env };
-  const sb = req.storyboard;
-  const t0 = env.now();
-  const say = (p: Partial<VideoProgress> & { phase: VideoPhase; fraction: number }) => req.onProgress?.({ secondsLeft: null, paused: false, ...p });
-  const cancelled = () => req.signal?.aborted === true;
-  const stopIfCancelled = () => {
-    if (cancelled()) throw new VideoError('cancelled');
-  };
+interface Job {
+  req: VideoRequest;
+  env: EngineEnv;
+  sb: Storyboard;
+  mood: MusicMood;
+  /** The music's samples are needed (WebCodecs encodes them; the recorder plays them through an audio context). */
+  needPcm: boolean;
+  t0: number;
+  say: (p: Partial<VideoProgress> & { phase: VideoPhase; fraction: number }) => void;
+  stopIfCancelled: () => void;
+}
 
-  const picked = pickMime((m) => env.isTypeSupported(m));
-  if (!picked) throw new VideoError('unsupported');
+/** Share of the whole job the preparation counts for. */
+const PREPARE_SHARE = 0.14;
 
-  // ---- prepare: fonts, the clinic logo and every picture, one at a time (a case holds big photos; a phone must not decode them all together)
-  say({ phase: 'prepare', fraction: 0 });
+async function prepare(j: Job): Promise<Prepared> {
+  const { env, sb, req } = j;
+  j.say({ phase: 'prepare', fraction: 0 });
   await env.loadFonts(sb.lang);
-  stopIfCancelled();
+  j.stopIfCancelled();
+  const style = resolveStyle(sb.style, sb.brand, sb.lang);
+
   let logo: Bitmap | null = null;
   if (sb.hasLogo && req.logo) {
     try {
       const blob = await (await fetch(req.logo)).blob();
-      logo = await env.loadBitmap(blob, 512);
+      logo = await env.loadBitmap(blob, { w: 512, h: 512 });
     } catch {
       logo = null;
     }
   }
-  const stepIds = new Set(sb.scenes.flatMap((s) => (s.kind === 'steps' ? s.items.map((i) => i.photoId).filter((x): x is string => !!x) : [])));
+
+  // every picture is decoded ONCE, at the size it is drawn, one at a time (a case holds big photos; a phone must not decode them all together)
+  const needs = photoNeeds(sb, style.radius);
   const photos = new Map<string, Bitmap>();
   let loaded = 0;
   for (const id of sb.photoIds) {
-    stopIfCancelled();
+    j.stopIfCancelled();
     const blob = await req.loadPhoto(id);
-    const bm = blob ? await env.loadBitmap(blob, stepIds.has(id) && !sb.scenes.some((s) => (s.kind === 'problem' || s.kind === 'after') && s.photos.includes(id)) ? STEP_PHOTO_MAX_SIDE : PHOTO_MAX_SIDE) : null;
+    const need = needs.get(id) ?? { w: 1080, h: 1080 };
+    const bm = blob ? await env.loadBitmap(blob, { w: Math.max(64, need.w), h: Math.max(64, need.h) }) : null;
     if (!bm) throw new VideoError('picture_failed');
     photos.set(id, bm);
     loaded++;
-    say({ phase: 'prepare', fraction: 0.1 * (loaded / Math.max(1, sb.photoIds.length)) });
-    await new Promise<void>((r) => env.raf(r));
+    j.say({ phase: 'prepare', fraction: PREPARE_SHARE * 0.6 * (loaded / Math.max(1, sb.photoIds.length)) });
+    await env.yieldNow();
   }
   const assets: Assets = { photos, logo };
 
   const canvas = env.recordingCanvas(sb.width, sb.height);
   const ctx = canvas.getContext('2d', { alpha: false }) as CanvasRenderingContext2D | null;
   if (!ctx) throw new VideoError('unsupported');
-  const renderer = createRenderer(ctx, sb, assets, { makeCanvas: env.makeCanvas });
+  const renderer = createRenderer(ctx, sb, assets, { makeCanvas: env.makeCanvas }, style);
   renderer.frame(0);
-  stopIfCancelled();
-  const tPrepared = env.now();
+  j.stopIfCancelled();
 
-  // ---- record
-  const music: Music | null = req.audio ? makeMusic(req.audio, { duration: sb.duration, chimes: chimesOf(sb) }) : null;
-  const stream = canvas.captureStream(FPS);
-  if (music) for (const track of music.stream.getAudioTracks()) stream.addTrack(track);
+  // the music is calculated now, before anything is recorded, so the same samples serve both ways of recording
+  let pcm: Pcm | null = null;
+  if (j.mood !== 'none' && j.needPcm) {
+    pcm = await synthesizeAsync(
+      { mood: j.mood, duration: sb.duration, cues: cuesOf(sb) },
+      {
+        signal: req.signal,
+        onProgress: (f) => j.say({ phase: 'prepare', fraction: PREPARE_SHARE * (0.6 + 0.4 * f) }),
+      },
+    ).catch((e) => {
+      if ((e as Error)?.name === 'AbortError') throw new VideoError('cancelled');
+      throw e;
+    });
+  }
+  j.say({ phase: 'prepare', fraction: PREPARE_SHARE });
+  return { canvas, renderer, pcm, tPrepared: env.now() };
+}
+
+// ----------------------------------------------------------------------------------------------------------------- way 1: WebCodecs
+
+interface CodecPlan {
+  video: VideoEncoderConfig;
+  audio: AudioEncoderConfig | null;
+}
+
+/** The encoder settings the browser can do, or null (then the recorder is used). */
+async function planCodecs(env: EngineEnv, sb: Storyboard, wantMusic: boolean): Promise<CodecPlan | null> {
+  const codecs = env.codecs;
+  if (!codecs) return null;
+  const bitrate = videoBitrate(sb.width, sb.height, sb.duration);
+  let video: VideoEncoderConfig | null = null;
+  for (const codec of H264_CODECS) {
+    video = await codecs.videoConfig({ codec, width: sb.width, height: sb.height, bitrate, framerate: FPS, latencyMode: 'quality', bitrateMode: 'variable', avc: { format: 'avc' } });
+    if (video) break;
+  }
+  if (!video) return null;
+  let audio: AudioEncoderConfig | null = null;
+  if (wantMusic) {
+    audio = await codecs.audioConfig({ codec: 'mp4a.40.2', sampleRate: MUSIC_RATE, numberOfChannels: 2, bitrate: AUDIO_BITRATE });
+    // no AAC here: the recorder path may still be able to record the sound
+    if (!audio) return null;
+  }
+  return { video, audio };
+}
+
+const sleepFrames = 8;
+
+/** How long an encoder may give nothing back, with work waiting, before it is taken for stuck (a hardware encoder can hang on some machines). */
+export const STALL_MS = 10_000;
+
+/** The encoder stopped answering. The engine then tries the software encoder, then the recorder. */
+class CodecStall extends Error {
+  constructor() {
+    super('encoder stalled');
+    this.name = 'CodecStall';
+  }
+}
+
+async function encodeWithCodecs(j: Job, p: Prepared, plan: CodecPlan): Promise<VideoResult> {
+  let lastOut = j.env.now();
+  const { env, sb } = j;
+  const codecs = env.codecs!;
+  const { Muxer, ArrayBufferTarget } = await env.loadMuxer();
+  const target = new ArrayBufferTarget();
+  const muxer = new Muxer({
+    target,
+    video: { codec: 'avc', width: sb.width, height: sb.height, frameRate: FPS },
+    ...(plan.audio && p.pcm ? { audio: { codec: 'aac' as const, numberOfChannels: 2, sampleRate: p.pcm.sampleRate } } : {}),
+    fastStart: 'in-memory',
+    firstTimestampBehavior: 'offset',
+  });
+
+  let failure: Error | null = null;
+  let delivered = 0;
+  const venc = codecs.newVideoEncoder({
+    output: (chunk, meta) => {
+      delivered++;
+      lastOut = env.now();
+      muxer.addVideoChunk(chunk, meta);
+    },
+    error: (e) => {
+      failure = e;
+    },
+  });
+  const aenc = plan.audio
+    ? codecs.newAudioEncoder({
+        output: (chunk, meta) => {
+          lastOut = env.now();
+          muxer.addAudioChunk(chunk, meta);
+        },
+        error: (e) => {
+          failure = e;
+        },
+      })
+    : null;
+  const closeAll = () => {
+    for (const e of [venc, aenc]) {
+      try {
+        if (e && e.state !== 'closed') e.close();
+      } catch {
+        /* already closed */
+      }
+    }
+  };
+  const check = () => {
+    j.stopIfCancelled();
+    if (failure) throw new VideoError('recorder_failed', failure.message);
+    if (venc.encodeQueueSize > 0 && env.now() - lastOut > STALL_MS) throw new CodecStall();
+  };
+  /** Wait for an encoder to finish its queue, but not for ever. */
+  const finish = async (e: VideoEncoder | AudioEncoder) => {
+    const done = e.flush().then(() => true);
+    for (;;) {
+      if (await Promise.race([done, env.sleep(500).then(() => false)])) return;
+      check();
+      if (env.now() - lastOut > STALL_MS) throw new CodecStall();
+    }
+  };
+
+  const total = frameCount(sb.duration);
+  let drawn = 0;
+  let maxDraw = 0;
+  let lastReport = -1000;
+  const tStart = env.now();
+  try {
+    venc.configure(plan.video);
+    aenc?.configure(plan.audio!);
+    let lastYield = env.now();
+    for (let i = 0; i < total; i++) {
+      check();
+      const d0 = env.now();
+      p.renderer.frame(frameTime(i));
+      maxDraw = Math.max(maxDraw, env.now() - d0);
+      drawn++;
+      const frame = codecs.newVideoFrame(p.canvas, { timestamp: frameTimestampUs(i), duration: frameDurationUs(i) });
+      try {
+        venc.encode(frame, { keyFrame: i % (FPS * 2) === 0 });
+      } finally {
+        frame.close();
+      }
+      // the encoder works on its own; keep its queue short, and give the screen a moment now and then
+      while (venc.encodeQueueSize > 6) {
+        check();
+        await env.yieldNow();
+      }
+      const now = env.now();
+      if (now - lastReport >= 250) {
+        lastReport = now;
+        const rate = (i + 1) / Math.max(1, now - tStart);
+        j.say({ phase: 'record', fraction: PREPARE_SHARE + (0.97 - PREPARE_SHARE) * ((i + 1) / total), secondsLeft: Math.max(0, (total - i - 1) / Math.max(rate, 1e-6) / 1000) });
+      }
+      if (i % sleepFrames === sleepFrames - 1 || now - lastYield > 12) {
+        await env.yieldNow();
+        lastYield = env.now();
+      }
+    }
+    // the sound
+    if (aenc && p.pcm) {
+      const { left, right, sampleRate } = p.pcm;
+      const CHUNK = 4096;
+      for (let at = 0; at < left.length; at += CHUNK) {
+        check();
+        const n = Math.min(CHUNK, left.length - at);
+        const data = new Float32Array(n * 2);
+        data.set(left.subarray(at, at + n), 0);
+        data.set(right.subarray(at, at + n), n);
+        const ad = codecs.newAudioData({ format: 'f32-planar', sampleRate, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round((at * 1_000_000) / sampleRate), data });
+        try {
+          aenc.encode(ad);
+        } finally {
+          ad.close();
+        }
+        while (aenc.encodeQueueSize > 12) {
+          check();
+          await env.yieldNow();
+        }
+        if ((at / CHUNK) % 24 === 23) await env.yieldNow();
+      }
+    }
+    j.say({ phase: 'finish', fraction: 0.98 });
+    await finish(venc);
+    if (aenc) await finish(aenc);
+    check();
+    muxer.finalize();
+  } catch (e) {
+    closeAll();
+    throw e;
+  }
+  closeAll();
+  const blob = new Blob([target.buffer], { type: 'video/mp4' });
+  const end = env.now();
+  j.say({ phase: 'finish', fraction: 1, secondsLeft: 0 });
+  return {
+    blob,
+    mime: 'video/mp4',
+    container: 'mp4',
+    width: sb.width,
+    height: sb.height,
+    seconds: sb.duration,
+    bytes: blob.size,
+    path: 'webcodecs',
+    prepareMs: Math.round(p.tPrepared - j.t0),
+    recordMs: Math.round(end - p.tPrepared),
+    totalMs: Math.round(end - j.t0),
+    framesExpected: total,
+    framesDrawn: drawn,
+    framesDelivered: delivered,
+    maxDrawMs: Math.round(maxDraw * 10) / 10,
+    music: !!p.pcm,
+    mood: p.pcm ? j.mood : 'none',
+  };
+}
+
+// ----------------------------------------------------------------------------------------------------------------- way 2: the recorder
+
+async function recordLive(j: Job, p: Prepared, picked: { mime: string; container: 'mp4' | 'webm' }): Promise<VideoResult> {
+  const { env, sb, req } = j;
+  const total = frameCount(sb.duration);
+  const stepMs = 1000 / FPS;
+
+  const music = p.pcm && req.audio ? playLive(req.audio, p.pcm) : null;
+  // the stream is driven by hand: a frame goes to the recorder when we say so, right after it was drawn, not when the browser's own clock happens to sample the canvas
+  const stream = p.canvas.captureStream(0);
+  const vtrack = stream.getVideoTracks()[0] as (MediaStreamTrack & { requestFrame?: () => void }) | undefined;
+  const manual = !!vtrack && typeof vtrack.requestFrame === 'function';
+  const stream2 = manual ? stream : p.canvas.captureStream(FPS);
+  if (music) for (const track of music.stream.getAudioTracks()) stream2.addTrack(track);
   let recorder: MediaRecorder;
   try {
-    recorder = env.newRecorder(stream, { mimeType: picked.mime, videoBitsPerSecond: videoBitrate(sb.width, sb.height), audioBitsPerSecond: AUDIO_BITRATE });
+    recorder = env.newRecorder(stream2, { mimeType: picked.mime, videoBitsPerSecond: videoBitrate(sb.width, sb.height, sb.duration), audioBitsPerSecond: AUDIO_BITRATE });
   } catch {
     music?.stop();
     throw new VideoError('unsupported');
@@ -250,15 +590,14 @@ export async function makeCaseVideo(req: VideoRequest): Promise<VideoResult> {
   let pausedAt = 0;
   let pausedTotal = 0;
   let startAt = 0;
-  let lastDraw = -1000;
-  const frameGap = 1000 / FPS - 3;
+  let lastReport = -1000;
   const offVisibility = env.onVisibility(() => {
     if (env.isHidden() && !paused && startAt) {
       paused = true;
       pausedAt = env.now();
       if (recorder.state === 'recording') recorder.pause();
       music?.pause();
-      say({ phase: 'record', fraction: 0.1, secondsLeft: null, paused: true });
+      j.say({ phase: 'record', fraction: PREPARE_SHARE, secondsLeft: null, paused: true });
     } else if (!env.isHidden() && paused) {
       pausedTotal += env.now() - pausedAt;
       paused = false;
@@ -266,17 +605,17 @@ export async function makeCaseVideo(req: VideoRequest): Promise<VideoResult> {
       music?.resume();
     }
   });
-
   const cleanup = () => {
     offVisibility();
     music?.stop();
-    for (const track of stream.getTracks()) track.stop();
+    for (const track of stream2.getTracks()) track.stop();
   };
 
   try {
     await new Promise<void>((resolve, reject) => {
+      let i = 0;
       const tick = () => {
-        if (cancelled()) return reject(new VideoError('cancelled'));
+        if (j.req.signal?.aborted) return reject(new VideoError('cancelled'));
         if (failed) return reject(new VideoError('recorder_failed'));
         const now = env.now();
         if (!startAt) {
@@ -285,24 +624,29 @@ export async function makeCaseVideo(req: VideoRequest): Promise<VideoResult> {
           music?.start();
         }
         if (paused) return void env.raf(tick);
-        const t = (now - startAt - pausedTotal) / 1000;
-        if (now - lastDraw >= frameGap) {
+        // frame i is due at i / 30 s of film time; it is drawn at that moment or the first tick after it, never earlier, and never skipped
+        const due = startAt + pausedTotal + i * stepMs;
+        if (now >= due - 2) {
           const d0 = env.now();
-          renderer.frame(Math.min(t, sb.duration));
+          p.renderer.frame(frameTime(i));
+          if (manual) vtrack!.requestFrame!();
           maxDraw = Math.max(maxDraw, env.now() - d0);
           drawn++;
-          lastDraw = now;
+          i++;
+          if (now - lastReport >= 250) {
+            lastReport = now;
+            j.say({ phase: 'record', fraction: PREPARE_SHARE + (0.97 - PREPARE_SHARE) * (i / total), secondsLeft: Math.max(0, (total - i) / FPS) });
+          }
+          if (i >= total) return resolve();
         }
-        const left = Math.max(0, sb.duration - t);
-        say({ phase: 'record', fraction: 0.1 + 0.88 * clamp01(t / sb.duration), secondsLeft: left });
-        if (t >= sb.duration) return resolve();
         env.raf(tick);
       };
       env.raf(tick);
     });
-    say({ phase: 'finish', fraction: 0.98 });
-    // the last picture is held for a moment so the recorder takes it, then the recorder is closed and its last piece collected
-    renderer.frame(sb.duration);
+    j.say({ phase: 'finish', fraction: 0.98 });
+    // the last picture is held for one more step so the recorder takes it, then the recorder is closed and its last piece collected
+    await new Promise<void>((r) => env.raf(r));
+    if (manual) vtrack!.requestFrame!();
     await new Promise<void>((r) => env.raf(r));
     if (recorder.state !== 'inactive') recorder.stop();
     await stopped;
@@ -320,7 +664,7 @@ export async function makeCaseVideo(req: VideoRequest): Promise<VideoResult> {
   const mime = recorder.mimeType || picked.mime;
   const blob = new Blob(chunks, { type: mime.split(';')[0] });
   const end = env.now();
-  say({ phase: 'finish', fraction: 1, secondsLeft: 0 });
+  j.say({ phase: 'finish', fraction: 1, secondsLeft: 0 });
   return {
     blob,
     mime,
@@ -329,13 +673,79 @@ export async function makeCaseVideo(req: VideoRequest): Promise<VideoResult> {
     height: sb.height,
     seconds: sb.duration,
     bytes: blob.size,
-    prepareMs: Math.round(tPrepared - t0),
-    recordMs: Math.round(end - tPrepared),
-    totalMs: Math.round(end - t0),
+    path: 'recorder',
+    prepareMs: Math.round(p.tPrepared - j.t0),
+    recordMs: Math.round(end - p.tPrepared),
+    totalMs: Math.round(end - j.t0),
+    framesExpected: total,
     framesDrawn: drawn,
+    framesDelivered: null,
     maxDrawMs: Math.round(maxDraw * 10) / 10,
     music: !!music,
+    mood: music ? j.mood : 'none',
   };
 }
 
-export { FONT_AR, FONT_SANS, FONT_SERIF };
+// ----------------------------------------------------------------------------------------------------------------- the one call
+
+export async function makeCaseVideo(req: VideoRequest): Promise<VideoResult> {
+  const env: EngineEnv = { ...browserEnv(), ...req.env };
+  const sb = req.storyboard;
+  const mood: MusicMood = req.mood ?? (req.audio ? 'calm' : 'none');
+  const t0 = env.now();
+  // progress is told at most four times a second (the last word, "done", is always told)
+  let lastTold = -1e9;
+  let lastPhase: VideoPhase | null = null;
+  let top = 0;
+  const say: Job['say'] = (p0) => {
+    const now = env.now();
+    // a second try never makes the bar go back
+    const p = { ...p0, fraction: p0.fraction >= 1 ? 1 : Math.max(top, p0.fraction) };
+    top = p.fraction;
+    if (p.fraction < 1 && !p.paused && p.phase === lastPhase && now - lastTold < 250) return;
+    lastTold = now;
+    lastPhase = p.phase;
+    req.onProgress?.({ secondsLeft: null, paused: false, ...p });
+  };
+  const stopIfCancelled = () => {
+    if (req.signal?.aborted) throw new VideoError('cancelled');
+  };
+  const j: Job = { req, env, sb, mood, needPcm: true, t0, say, stopIfCancelled };
+  stopIfCancelled();
+
+  // which way: WebCodecs when the browser can do the whole job, else the recorder
+  const way = req.path ?? 'auto';
+  const plan = way === 'recorder' ? null : await planCodecs(env, sb, mood !== 'none').catch(() => null);
+  if (!plan && way === 'webcodecs') throw new VideoError('unsupported');
+  const picked = plan ? null : pickMime((m) => env.isTypeSupported(m));
+  if (!plan && !picked) throw new VideoError('unsupported');
+
+  // the recorder can only play the music through an audio context made in the dentist's tap; without one the film is silent (and the samples are not calculated)
+  j.needPcm = !!plan || !!req.audio;
+  const prepared = await prepare(j);
+  try {
+    if (!plan) return await recordLive(j, prepared, picked!);
+    try {
+      return await encodeWithCodecs(j, prepared, plan);
+    } catch (e) {
+      if (!(e instanceof CodecStall)) throw e;
+    }
+    // the hardware encoder went quiet: once more with the software encoder
+    const soft = await env.codecs!.videoConfig({ ...plan.video, hardwareAcceleration: 'prefer-software' }).catch(() => null);
+    if (soft) {
+      try {
+        return await encodeWithCodecs(j, prepared, { ...plan, video: soft });
+      } catch (e) {
+        if (!(e instanceof CodecStall)) throw e;
+      }
+    }
+    // and if that is stuck too, the browser's recorder, when it has one
+    const rec = pickMime((m) => env.isTypeSupported(m));
+    if (!rec || way === 'webcodecs') throw new VideoError('recorder_failed', 'encoder stalled');
+    return await recordLive(j, prepared, rec);
+  } finally {
+    prepared.renderer.dispose();
+  }
+}
+
+export { FPS };

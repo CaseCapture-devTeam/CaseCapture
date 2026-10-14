@@ -277,6 +277,11 @@ function withCurrentPage(from: CaseRecord | null | undefined, to: CaseRecord): C
   // The memory that the case's video was paid for is the same: an undo can never make a paid video look unpaid.
   if (from?.videoCharge) next.videoCharge = from.videoCharge;
   else delete next.videoCharge;
+  if (from?.videoCleanCharge) next.videoCleanCharge = from.videoCleanCharge;
+  else delete next.videoCleanCharge;
+  // The studio choices are saved by the studio, not by an edit: an undo never takes them back.
+  if (from?.videoStudio) next.videoStudio = from.videoStudio;
+  else delete next.videoStudio;
   // The lead's answers to a colleague's tooth-chart edit are the same: a restored copy keeps them, so a batch the lead already approved or refused never comes back
   // as "waiting" (an undo of an unrelated edit is covered too: the answers are written into every step of the history, see `mutateCaseQuietly`).
   return keepChartDecisions(from, next);

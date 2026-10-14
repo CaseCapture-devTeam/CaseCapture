@@ -7,22 +7,61 @@ import type { StoryInput } from './types';
 
 export const PATIENT_WORDS = ['Mona', 'Hassan', 'FILE-84217', '84217', '01001234567', '1994'];
 
+const PICS: StoryInput['pics'] = {
+  'p-before-1': { kind: 'face', w: 3000, h: 2000 },
+  'p-before-2': { kind: 'intra', w: 2000, h: 2000 },
+  'p-after-1': { kind: 'face', w: 3000, h: 2000 },
+  'p-after-2': { kind: 'intra', w: 1500, h: 2000 },
+  'p-profile': { kind: 'face', w: 1500, h: 2000 },
+  'p-shade': { kind: 'intra', w: 2000, h: 1500 },
+  'p-smile': { kind: 'face', w: 2000, h: 1333 },
+  'p-gum': { kind: 'intra', w: 2400, h: 1600 },
+  'p-xray': { kind: 'xray', w: 4000, h: 1800 },
+  'p-xray-after': { kind: 'xray', w: 4000, h: 1800 },
+  'p-find': { kind: 'intra', w: 1800, h: 1200 },
+  'p-mock': { kind: 'other', w: 1200, h: 1600 },
+  'p-try': { kind: 'other', w: 1600, h: 1600 },
+};
+
 export const EN_INPUT: StoryInput = {
   lang: 'en',
+  specialtyId: 'cosmetic',
   clinic: { name: 'Nile Smile Studio', doctor: 'Dr. Salma Farouk', speciality: 'Cosmetic and restorative dentistry', whatsapp: '+201005550142', hasLogo: false, colors: null },
   caseType: 'Smile makeover',
   problem: 'Stained, uneven teeth and a small gap. She wanted a brighter smile.',
-  findings: ['Yellow-brown stain on all the teeth', 'A peg-shaped tooth and a small gap', 'Worn, uneven edges from night-time clenching'],
+  findings: [
+    { text: 'Yellow-brown stain on all the teeth', typed: false, photoIds: ['p-find'] },
+    { text: 'A peg-shaped tooth and a small gap', typed: false, photoIds: [] },
+    { text: 'Worn, uneven edges from night-time clenching', typed: false, photoIds: [] },
+  ],
   plan: [
-    { title: 'Whitening', sub: 'in the clinic, then at home' },
-    { title: 'Six porcelain veneers', sub: 'after a mock-up' },
-    { title: 'A night guard', sub: 'to protect the new smile' },
+    { title: 'Whitening', sub: 'in the clinic, then at home', typed: false },
+    { title: 'Six porcelain veneers', sub: 'after a mock-up', typed: false },
+    { title: 'A night guard', sub: 'to protect the new smile', typed: false },
   ],
-  steps: [
-    { date: '29 Aug', name: 'Photos and smile design', photoId: 'p-profile' },
-    { date: '14 Sep', name: 'Whitening in the clinic', photoId: 'p-shade' },
-    { date: '8 Oct', name: 'Mock-up try-in', photoId: null },
+  chapters: [
+    {
+      id: 'p:0',
+      title: 'Getting ready',
+      typed: false,
+      steps: [
+        { name: 'Photos and smile design', typed: false, date: '29 Aug', photoIds: ['p-profile'] },
+        { name: 'Whitening in the clinic', typed: false, date: '14 Sep', photoIds: ['p-shade'] },
+      ],
+    },
+    {
+      id: 'p:1',
+      title: 'Making the veneers',
+      typed: false,
+      steps: [
+        { name: 'Mock-up try-in', typed: false, date: '8 Oct', photoIds: [] },
+        { name: 'Veneers bonded', typed: false, date: '', photoIds: ['p-try', 'p-mock'] },
+      ],
+    },
   ],
+  pics: PICS,
+  records: ['p-smile', 'p-gum'],
+  xrays: { before: ['p-xray'], after: ['p-xray-after'] },
   before: ['p-before-1', 'p-before-2'],
   after: ['p-after-1', 'p-after-2'],
   range: '29 Aug to 8 Oct',
@@ -37,9 +76,12 @@ export const AR_INPUT: StoryInput = {
   clinic: { name: 'عيادة نايل سمايل', doctor: 'د. سلمى فاروق', speciality: 'طب الأسنان التجميلي', whatsapp: '+201005550142', hasLogo: false, colors: null },
   caseType: 'تجميل الابتسامة',
   problem: 'أسنان مصبوغة وغير منتظمة وفراغ صغير.',
-  findings: ['تصبغ بني مصفر على كل الأسنان', 'سن مدبب 22 وفراغ صغير'],
-  plan: [{ title: 'تبييض الأسنان', sub: 'في العيادة ثم في المنزل' }],
-  steps: [{ date: '29 أغسطس', name: 'التصوير وتصميم الابتسامة', photoId: 'p-profile' }],
+  findings: [
+    { text: 'تصبغ بني مصفر على كل الأسنان', typed: false, photoIds: ['p-find'] },
+    { text: 'سن مدبب 22 وفراغ صغير', typed: false, photoIds: [] },
+  ],
+  plan: [{ title: 'تبييض الأسنان', sub: 'في العيادة ثم في المنزل', typed: false }],
+  chapters: [{ id: 'p:0', title: 'التحضير', typed: false, steps: [{ name: 'التصوير وتصميم الابتسامة', typed: false, date: '29 أغسطس', photoIds: ['p-profile'] }] }],
   range: '29 أغسطس إلى 8 أكتوبر',
   madeWith: 'صُنع باستخدام CaseCapture',
 };
@@ -47,33 +89,78 @@ export const AR_INPUT: StoryInput = {
 /** The least a film needs: a before and an after photo, and nothing else. */
 export const MINIMAL_INPUT: StoryInput = {
   ...EN_INPUT,
+  specialtyId: 'general',
   clinic: { name: '', doctor: '', speciality: 'Orthodontics', whatsapp: '', hasLogo: false, colors: null },
   caseType: '',
   problem: '',
   findings: [],
   plan: [],
-  steps: [],
+  chapters: [],
+  records: [],
+  xrays: { before: [], after: [] },
   before: ['p-before-1'],
   after: ['p-after-1'],
   range: '',
   madeWith: null,
 };
 
+/** A picture drawn with `drawImage`: what was drawn, which part of it (source) and where, in the film's own pixels (the destination after the transforms). */
+export interface ImageCall {
+  src: unknown;
+  /** The source rectangle, or null when the short form (no source rectangle) was used. */
+  source: { x: number; y: number; w: number; h: number } | null;
+  /** The destination in the film's pixels (translation and scale are followed, a rotation is not). */
+  dest: { x: number; y: number; w: number; h: number };
+  alpha: number;
+}
+
 export interface DrawLog {
   texts: string[];
   calls: number;
   fills: string[];
+  images: ImageCall[];
 }
 
-/** A canvas 2D context that draws nothing and remembers every `fillText`. Text is 10 pixels wide per character. */
-export function fakeContext(log: DrawLog = { texts: [], calls: 0, fills: [] }): { ctx: CanvasRenderingContext2D; log: DrawLog } {
+export const newLog = (): DrawLog => ({ texts: [], calls: 0, fills: [], images: [] });
+
+/**
+ * A canvas 2D context that draws nothing and remembers every `fillText` and every `drawImage` (with its place in the film after translations and scales). Text is 10
+ * pixels wide per character.
+ */
+export function fakeContext(log: DrawLog = newLog()): { ctx: CanvasRenderingContext2D; log: DrawLog } {
   const store: Record<string, unknown> = { font: '10px sans-serif', direction: 'ltr', globalAlpha: 1 };
   const gradient = { addColorStop: () => undefined };
+  // a stack of [scale x, scale y, move x, move y, alpha]
+  type Mat = [number, number, number, number, number];
+  let m: Mat = [1, 1, 0, 0, 1];
+  const stack: Mat[] = [];
   const handler: ProxyHandler<object> = {
     get(_t, prop: string) {
       if (prop in store) return store[prop];
       if (prop === 'measureText') return (s: string) => ({ width: s.length * 10 });
       if (prop === 'createLinearGradient' || prop === 'createRadialGradient') return () => gradient;
+      if (prop === 'save') return () => void stack.push([m[0], m[1], m[2], m[3], Number(store.globalAlpha ?? 1)]);
+      if (prop === 'restore') return () => void ((m = stack.pop() ?? m), (store.globalAlpha = m[4]));
+      if (prop === 'translate') return (x: number, y: number) => void ((m[2] += m[0] * x), (m[3] += m[1] * y));
+      if (prop === 'scale') return (x: number, y: number) => void ((m[0] *= x), (m[1] *= y));
+      if (prop === 'setTransform' || prop === 'resetTransform') return () => void (m = [1, 1, 0, 0, 1]);
+      if (prop === 'drawImage') {
+        return (src: unknown, ...a: number[]) => {
+          log.calls++;
+          const alpha = Number(store.globalAlpha ?? 1);
+          if (a.length >= 8) {
+            const [sx, sy, sw, sh, dx, dy, dw, dh] = a as [number, number, number, number, number, number, number, number];
+            log.images.push({ src, source: { x: sx, y: sy, w: sw, h: sh }, dest: { x: m[0] * dx + m[2], y: m[1] * dy + m[3], w: m[0] * dw, h: m[1] * dh }, alpha });
+          } else {
+            // drawImage(src, dx, dy) takes the size of the picture itself; drawImage(src, dx, dy, dw, dh) gives it
+            const own = src as { width?: number; height?: number };
+            const [dx = 0, dy = 0] = a;
+            const dw = a.length >= 4 ? a[2]! : (own.width ?? 0);
+            const dh = a.length >= 4 ? a[3]! : (own.height ?? 0);
+            log.images.push({ src, source: null, dest: { x: m[0] * dx + m[2], y: m[1] * dy + m[3], w: m[0] * dw, h: m[1] * dh }, alpha });
+          }
+        };
+      }
       if (prop === 'fillText') {
         return (s: string) => {
           log.texts.push(s);

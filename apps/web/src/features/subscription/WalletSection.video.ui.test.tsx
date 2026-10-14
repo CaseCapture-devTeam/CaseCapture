@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { CASE_VIDEO_WALLET_CYCLE, type WalletResponse } from '@casecapture/shared';
+import { CASE_VIDEO_CLEAN_WALLET_CYCLE, CASE_VIDEO_WALLET_CYCLE, type WalletResponse } from '@casecapture/shared';
 import i18n from '@/i18n';
 import { useBilling } from '@/features/billing/store';
 import { historyRows, ledgerKindKey } from '@/features/billing/logic';
@@ -80,5 +80,25 @@ describe('the history of charges shows case videos with their own labels', () =>
     expect(text).toContain('فيديو حالة مجاني');
     expect(text).toContain('أول فيديو حالة لك مجانًا');
     expect(text).toContain('فيديو حالة');
+  });
+});
+
+describe('the history shows removing the CaseCapture line with its own label', () => {
+  const cleanCharge = { ...videoCharge, id: 'l2', cycle: CASE_VIDEO_CLEAN_WALLET_CYCLE } as const;
+
+  it('a wallet charge of cycle -3 is "Case video without the CaseCapture line", distinct from the video (-2)', () => {
+    expect(ledgerKindKey('charge', CASE_VIDEO_CLEAN_WALLET_CYCLE)).toBe('wallet.kind.videoClean');
+    expect(ledgerKindKey('charge', CASE_VIDEO_WALLET_CYCLE)).toBe('wallet.kind.video');
+  });
+
+  it('lists it when the wallet paid and when a plan case paid, in English and in Arabic', async () => {
+    await show(wallet({ ledger: [cleanCharge] as never, pages: [{ id: 'v3', kind: 'video_clean', source: 'plan', at: T0 }] }));
+    expect(titles().filter((x) => x === 'Case video without the CaseCapture line')).toHaveLength(2);
+    expect(host!.textContent).toContain('Case from your plan');
+    act(() => root?.unmount());
+    host?.remove();
+    await i18n.changeLanguage('ar');
+    await show(wallet({ ledger: [cleanCharge] as never, pages: [{ id: 'v3', kind: 'video_clean', source: 'plan', at: T0 }] }));
+    expect(host!.textContent).toContain('فيديو حالة بدون سطر CaseCapture');
   });
 });

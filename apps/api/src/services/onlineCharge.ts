@@ -9,7 +9,7 @@ import { getAppSettings } from './settings.js';
 import { getEntitlementDetail } from './entitlement.js';
 import { entitlementStillHolds } from './entitlementGuard.js';
 import { getCreditsSettings, getEngagementSettings, getPatientPageFree, getTeamCaseFree, getVideoFree } from './consoleSettings.js';
-import { canStartQueuedRenewal, chargeCaseStmts, chargePageStmts, chargeTeamStmts, chargeVideoStmts, queuedStartDeferSql, type ChargeContext } from './quota.js';
+import { canStartQueuedRenewal, chargeCaseStmts, chargePageStmts, chargeTeamStmts, chargeVideoCleanStmts, chargeVideoStmts, queuedStartDeferSql, type ChargeContext } from './quota.js';
 import { startQueuedNow, startRenewalAfterLastCase } from './queuedStart.js';
 import { noticePushStmt } from './pushNotify.js';
 import { emitPush } from './pushOutbox.js';
@@ -87,6 +87,10 @@ const toOk = (row: LedgerRow, alreadyCharged: boolean, asOf: number): OnlineChar
  * A CASE VIDEO charge (`kind: 'video'`, the film made on the device from a case) is the same flow once more: always cycle 1 and reason 'first' (once per case: making the video of the same case again, on any device, answers "already charged" and takes nothing),
  * its source is the dentist's free first videos (owner setting `video_free`, default 1) and then trial, plan, extra pack, wallet, and it earns no level, goal or invite reward. See `chargeVideoStmts`.
  *
+ * A CLEAN VIDEO charge (`kind: 'video_clean'`, removing the "Made with CaseCapture" line from the case's video) is the same flow once more, with NO free first one: always cycle 1
+ * and reason 'first' (once per case: making a clean video of the same case again, on any device, answers "already charged" and takes nothing), paid by trial, plan, extra
+ * pack, wallet, and it earns no level, goal or invite reward. See `chargeVideoCleanStmts`.
+ *
  * A PAID renewal waiting in the queue starts the moment the plan's own cases run out (see `startQueuedNow`), in the request that runs them out:
  *   - the charge that takes the plan's LAST case leaves the plan used up with a renewal waiting: the renewal is started right after it, before the
  *     licence card of the answer is issued, so the card already shows the fresh allowance and the app never meets a "0 left" with a renewal paid and waiting;
@@ -113,8 +117,9 @@ async function chargeOnlineOnce(db: Db, userId: string, input: ChargeRequest, ti
   const isPage = input.kind === 'patient_page';
   const isTeam = input.kind === 'team_case';
   const isVideo = input.kind === 'video';
-  const once = isPage || isTeam || isVideo; // charged once per case, no cycles, no free window
-  const kind = isPage ? 'patient_page' : isTeam ? 'team_case' : isVideo ? 'video' : 'export';
+  const isVideoClean = input.kind === 'video_clean';
+  const once = isPage || isTeam || isVideo || isVideoClean; // charged once per case, no cycles, no free window
+  const kind = isPage ? 'patient_page' : isTeam ? 'team_case' : isVideo ? 'video' : isVideoClean ? 'video_clean' : 'export';
   // Only a patient page, a team case or a case video charge needs the owner's number of free first ones (its own row: no other charge pays a call for it).
   const free: ChargeContext['free'] | undefined = isPage
     ? { source: 'free_page', limit: await getPatientPageFree(db) }
@@ -171,7 +176,10 @@ async function chargeOnlineOnce(db: Db, userId: string, input: ChargeRequest, ti
           ? chargeTeamStmts(db, userId, { caseUuid: input.caseRef, eventId }, { ent, credits, now, requireAllowance: true, startQueuedRenewal: startQueued, free })
           : isVideo
             ? chargeVideoStmts(db, userId, { caseUuid: input.caseRef, eventId }, { ent, credits, now, requireAllowance: true, startQueuedRenewal: startQueued, free })
-            : [
+            : isVideoClean
+              ? // no `free`: removing the line has no free first one
+                chargeVideoCleanStmts(db, userId, { caseUuid: input.caseRef, eventId }, { ent, credits, now, requireAllowance: true, startQueuedRenewal: startQueued })
+              : [
               ...chargeCaseStmts(db, userId, { caseUuid: input.caseRef, eventId, cycle, reason, at: now }, { ent, credits, now, requireAllowance: true, levels, startQueuedRenewal: startQueued }),
               ...(await referralRewardOnChargeStmts(db, userId, eventId, now, engagement)),
               // The weekly-goal and streak gifts this charge earned (nothing at all while the owner keeps them at 0).
