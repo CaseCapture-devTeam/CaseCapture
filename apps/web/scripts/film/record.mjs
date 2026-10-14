@@ -77,11 +77,11 @@ await cdp.send('Page.stopScreencast');
 await browser.close();
 
 if (frames.length < 2) throw new Error('no frames were recorded');
-// a list for ffmpeg: every frame for as long as it stayed on screen
+// a list for ffmpeg: every frame for as long as it stayed on screen (the last one, the call to action, stays 4 s so it can be read)
 const lines = ['ffconcat version 1.0'];
 frames.forEach((f, i) => {
   const next = frames[i + 1];
-  lines.push(`file '${f.file.replaceAll('\\', '/')}'`, `duration ${next ? Math.max(0.001, next.t - f.t).toFixed(4) : '0.5'}`);
+  lines.push(`file '${f.file.replaceAll('\\', '/')}'`, `duration ${next ? Math.max(0.001, next.t - f.t).toFixed(4) : '4'}`);
 });
 lines.push(`file '${frames.at(-1).file.replaceAll('\\', '/')}'`);
 const list = resolve(work, 'list.txt');
