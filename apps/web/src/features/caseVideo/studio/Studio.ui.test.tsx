@@ -1030,8 +1030,8 @@ describe('motion that keeps moving gently', () => {
     expect(studio).not.toMatch(/animation-duration:\s*1ms/);
     expect(studio).toMatch(/--cue-d:\s*0\.26s/);
     expect(studio).toMatch(/--cue-d:\s*4\.4s/);
-    expect(studio).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.vs-rise\s*\{\s*--vs-rise:\s*3px/);
-    expect(studio).toMatch(/\.vs-thumb\s*\{\s*--vs-d:\s*4px/);
+    expect(studio).toMatch(/html\[data-motion='gentle'\] \.vs-rise\s*\{\s*--vs-rise:\s*3px/);
+    expect(studio).toMatch(/html\[data-motion='gentle'\] \.vs-thumb\s*\{\s*--vs-d:\s*4px/);
     // the shared gentle rule that gives these animations their slower duration back is still there
     expect(css).toMatch(/\.cue-gentle \*,[\s\S]*animation-duration:\s*calc\(var\(--cue-d, 2\.5s\) \* 1\.6\) !important/);
   });

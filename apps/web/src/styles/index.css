@@ -1074,41 +1074,6 @@ html[data-motion='off'] [data-fold-fill][data-on='false'] { opacity: 0; }
 html[data-motion='off'] [data-fold-fill][data-on='true'] { opacity: 1; }
 html[data-motion='off'] .fold-fill { transition: opacity 700ms ease-out !important; transition-duration: 700ms !important; }
 
-/* ------------------------------------------------------------------ GENTLE MOTION (html[data-motion='gentle']): everything keeps moving, softer
-   Durations are already 1.6 times longer wherever a rule above writes `* var(--mk, 1)`; Tailwind's transitions are slowed here. No big movement: nothing slides
-   further than 12 px, nothing zooms by more than 4 %, nothing is parallax (the keyframes below replace the bigger ones). Fades and small rises stay. */
-html[data-motion='gentle'] {
-  --default-transition-duration: 240ms;
-}
-html[data-motion='gentle'] .duration-150 { transition-duration: 240ms; }
-html[data-motion='gentle'] .duration-200 { transition-duration: 320ms; }
-html[data-motion='gentle'] .duration-300 { transition-duration: 480ms; }
-html[data-motion='gentle'] .duration-500 { transition-duration: 800ms; }
-html[data-motion='gentle'] .reveal { transform: translateY(8px); }
-html[data-motion='gentle'] .reveal.reveal-in { transform: none; }
-@keyframes share-nudge-in-gentle {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: none; }
-}
-html[data-motion='gentle'] .share-nudge { animation-name: share-nudge-in-gentle; }
-@keyframes hero-spark-gentle {
-  0%, 100% { transform: scale(1); opacity: 1; }
-  50% { transform: scale(1.04); opacity: 0.8; }
-}
-html[data-motion='gentle'] .hero-spark { animation-name: hero-spark-gentle; }
-@keyframes hero-pulse-gentle {
-  0%, 100% { transform: scale(1); opacity: 1; }
-  35% { transform: scale(1.03); opacity: 0.92; }
-}
-html[data-motion='gentle'] .hero-pulse { animation-name: hero-pulse-gentle; }
-@keyframes fold-pop-gentle {
-  0% { transform: scale(0.96); opacity: 0.6; }
-  60% { transform: scale(1.04); opacity: 1; }
-  100% { transform: scale(1); }
-}
-html[data-motion='gentle'] .fold-pop { animation-name: fold-pop-gentle; }
-
-
 /*
   The case video studio (features/caseVideo/studio). Three small movements, all of them "gentle anyway": each owner wears `cue-gentle` (see the note near the top), so under
   prefers-reduced-motion (and "less motion" on a phone) they keep moving, 1.6 times slower and with a smaller reach, and never stand still.
@@ -1249,3 +1214,39 @@ html[data-motion='gentle'] .vs-thumb {
   --vs-d: 4px;
   --vs-z: 0.02;
 }
+
+
+/* ------------------------------------------------------------------ GENTLE MOTION (html[data-motion='gentle']): everything keeps moving, softer
+   Durations are already 1.6 times longer wherever a rule above writes `* var(--mk, 1)`; Tailwind's transitions are slowed here. No big movement: nothing slides
+   further than 12 px, nothing zooms by more than 4 %, nothing is parallax (the keyframes below replace the bigger ones). Fades and small rises stay. */
+html[data-motion='gentle'] {
+  --default-transition-duration: 240ms;
+}
+html[data-motion='gentle'] .duration-150 { transition-duration: 240ms; }
+html[data-motion='gentle'] .duration-200 { transition-duration: 320ms; }
+html[data-motion='gentle'] .duration-300 { transition-duration: 480ms; }
+html[data-motion='gentle'] .duration-500 { transition-duration: 800ms; }
+html[data-motion='gentle'] .reveal { transform: translateY(8px); }
+html[data-motion='gentle'] .reveal.reveal-in { transform: none; }
+@keyframes share-nudge-in-gentle {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+html[data-motion='gentle'] .share-nudge { animation-name: share-nudge-in-gentle; }
+@keyframes hero-spark-gentle {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.04); opacity: 0.8; }
+}
+html[data-motion='gentle'] .hero-spark { animation-name: hero-spark-gentle; }
+@keyframes hero-pulse-gentle {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  35% { transform: scale(1.03); opacity: 0.92; }
+}
+html[data-motion='gentle'] .hero-pulse { animation-name: hero-pulse-gentle; }
+@keyframes fold-pop-gentle {
+  0% { transform: scale(0.96); opacity: 0.6; }
+  60% { transform: scale(1.04); opacity: 1; }
+  100% { transform: scale(1); }
+}
+html[data-motion='gentle'] .fold-pop { animation-name: fold-pop-gentle; }
+
