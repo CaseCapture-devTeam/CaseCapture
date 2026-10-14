@@ -2,6 +2,8 @@ import type { CaseVideoFormat } from '@casecapture/shared';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import type { VideoProgress, VideoResult } from '@/features/export/video/engine';
+import type { VideoStyleId } from '@/features/export/video/style';
+import type { MusicMood, VideoLength } from '@/features/export/video/types';
 
 /**
  * Making the video of a case: reads the case into the film's allow-list, decides the film, and runs the engine. This whole file (and the engine, the drawing and the
@@ -16,8 +18,18 @@ export interface MakeOptions {
   photos: readonly PhotoRecord[];
   format: CaseVideoFormat;
   lang: 'en' | 'ar';
-  /** An audio context made inside the dentist's tap, or null for a silent film. */
+  /** An audio context made inside the dentist's tap, or null. (Only the live-recorder path plays the music through it.) */
   audio: AudioContext | null;
+  /** The look of the film. Default: clean. */
+  style?: VideoStyleId;
+  /** Short (about 30 seconds of the best moments) or full (the whole case, up to 90). Default: short. */
+  length?: VideoLength;
+  /** The music. Default: calm when an audio context was given, none otherwise. */
+  mood?: MusicMood;
+  /** Draw "Made with CaseCapture" on the closing card (when the plan has the line). Default: true. */
+  brandLine?: boolean;
+  /** The dentist's changes from the studio (see `applyEdits`); applied to the storyboard before it is made. */
+  edits?: import('@/features/export/video/storyboard').StoryEdits;
   signal?: AbortSignal;
   onProgress?: (p: VideoProgress) => void;
 }
@@ -29,7 +41,7 @@ export interface Made extends VideoResult {
 }
 
 export async function makeVideoOfCase(o: MakeOptions): Promise<Made> {
-  const [{ storyInputOf }, { buildStoryboard }, { makeCaseVideo }, { loadPageWording }, { pageBrand }, { paletteForLogo }, { madeWith }, { getSpecialty }, i18nModule] = await Promise.all([
+  const [{ storyInputOf }, { buildStoryboard, applyEdits }, { makeCaseVideo }, { loadPageWording }, { pageBrand }, { paletteForLogo }, { madeWith }, { getSpecialty }, i18nModule, { leaksPatient }] = await Promise.all([
     import('@/features/export/video/input'),
     import('@/features/export/video/storyboard'),
     import('@/features/export/video/engine'),
@@ -39,6 +51,7 @@ export async function makeVideoOfCase(o: MakeOptions): Promise<Made> {
     import('@/features/export/madeWith'),
     import('@/app/stores'),
     import('@/i18n'),
+    import('@/features/portfolio/build'),
   ]);
   const brand = pageBrand();
   const wording = await loadPageWording(o.c);
@@ -55,15 +68,18 @@ export async function makeVideoOfCase(o: MakeOptions): Promise<Made> {
       const s = getSpecialty(id);
       return { en: s.name, ar: s.nameAr || s.name };
     },
-    photos: o.photos.map((p) => ({ id: p.id, category: p.category, cover: p.cover, order: p.order })),
+    photos: o.photos.map((p) => ({ id: p.id, category: p.category, cover: p.cover, order: p.order, w: p.w, h: p.h })),
   });
-  const storyboard = buildStoryboard(input, o.format);
+  let storyboard = buildStoryboard(input, { format: o.format, length: o.length ?? 'short', style: o.style ?? 'clean', brandLine: o.brandLine ?? true });
+  // the dentist's own words from the studio go through the same identity guard as every other line
+  if (o.edits) storyboard = applyEdits(storyboard, o.edits, { isSafe: (t) => !leaksPatient(t, o.c.patient) });
   const byId = new Map(o.photos.map((p) => [p.id, p.blob]));
   const result = await makeCaseVideo({
     storyboard,
     loadPhoto: async (id) => byId.get(id) ?? null,
     logo: brand.logo,
     audio: o.audio,
+    mood: o.mood ?? (o.audio ? 'calm' : 'none'),
     signal: o.signal,
     onProgress: o.onProgress,
   });

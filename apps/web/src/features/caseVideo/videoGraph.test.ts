@@ -49,8 +49,23 @@ function staticGraph(entry: string): string[] {
 /** The film's own files: the engine folder, and the module that loads it. */
 const HEAVY = (f: string): boolean => f.startsWith('features/export/video/') && !LIGHT.has(f);
 /** The light files of the video folder that the export page needs to ask "can this case make a video?" (no drawing, no recording, no word tables). */
-const LIGHT = new Set(['features/export/video/readiness.ts', 'features/export/video/storyboard.ts', 'features/export/video/types.ts', 'features/export/video/words.ts']);
-const HEAVY_NAMES = ['features/caseVideo/make.ts', 'features/export/video/engine.ts', 'features/export/video/draw.ts', 'features/export/video/music.ts', 'features/export/video/input.ts', 'features/export/video/record.ts', 'features/export/video/text.ts', 'features/export/video/ease.ts'];
+const LIGHT = new Set(['features/export/video/readiness.ts', 'features/export/video/types.ts', 'features/export/video/words.ts']);
+const HEAVY_NAMES = [
+  'features/caseVideo/make.ts',
+  'features/export/video/engine.ts',
+  'features/export/video/draw.ts',
+  'features/export/video/layout.ts',
+  'features/export/video/music.ts',
+  'features/export/video/input.ts',
+  'features/export/video/storyboard.ts',
+  'features/export/video/style.ts',
+  'features/export/video/templates.ts',
+  'features/export/video/timeline.ts',
+  'features/export/video/fit.ts',
+  'features/export/video/record.ts',
+  'features/export/video/text.ts',
+  'features/export/video/ease.ts',
+];
 
 describe('the walk itself works', () => {
   it('finds real files from the app entry', () => {
@@ -66,7 +81,10 @@ describe('the walk itself works', () => {
     expect(readFileSync(path.join(SRC, 'features/caseVideo/useCaseVideo.ts'), 'utf8')).toMatch(/import\('\.\/make'\)/);
     // a walk from the engine does reach the drawing, the music and the recorder
     const engine = staticGraph(path.join(SRC, 'features/export/video/engine.ts'));
-    expect(engine).toEqual(expect.arrayContaining(['features/export/video/draw.ts', 'features/export/video/music.ts', 'features/export/video/record.ts']));
+    expect(engine).toEqual(expect.arrayContaining(['features/export/video/draw.ts', 'features/export/video/music.ts', 'features/export/video/record.ts', 'features/export/video/timeline.ts']));
+    // the MP4 writer is a lazy edge of the engine too: nothing static reaches it
+    expect(engine.some((f) => f.includes('mp4-muxer'))).toBe(false);
+    expect(readFileSync(path.join(SRC, 'features/export/video/engine.ts'), 'utf8')).toContain("=> import('mp4-muxer')");
   });
 });
 
@@ -82,6 +100,11 @@ describe('the app does not carry the film until a video is made', () => {
       for (const heavy of HEAVY_NAMES) expect(g, heavy).not.toContain(heavy);
     });
   }
+
+  it('the readiness file the export page imports is light: it reaches only the photo helpers and the types', () => {
+    const g = staticGraph(path.join(SRC, 'features/export/video/readiness.ts'));
+    expect(g.filter(HEAVY)).toEqual([]);
+  });
 
   it('the export page (its own chunk) shows the card and asks about pictures, but still does not carry the engine', () => {
     const g = staticGraph(path.join(SRC, 'features/cases/editor/ExportStep.tsx'));

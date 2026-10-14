@@ -104,21 +104,63 @@ export const MINIMAL_INPUT: StoryInput = {
   madeWith: null,
 };
 
+/** A picture drawn with `drawImage`: what was drawn, which part of it (source) and where, in the film's own pixels (the destination after the transforms). */
+export interface ImageCall {
+  src: unknown;
+  /** The source rectangle, or null when the short form (no source rectangle) was used. */
+  source: { x: number; y: number; w: number; h: number } | null;
+  /** The destination in the film's pixels (translation and scale are followed, a rotation is not). */
+  dest: { x: number; y: number; w: number; h: number };
+  alpha: number;
+}
+
 export interface DrawLog {
   texts: string[];
   calls: number;
   fills: string[];
+  images: ImageCall[];
 }
 
-/** A canvas 2D context that draws nothing and remembers every `fillText`. Text is 10 pixels wide per character. */
-export function fakeContext(log: DrawLog = { texts: [], calls: 0, fills: [] }): { ctx: CanvasRenderingContext2D; log: DrawLog } {
+export const newLog = (): DrawLog => ({ texts: [], calls: 0, fills: [], images: [] });
+
+/**
+ * A canvas 2D context that draws nothing and remembers every `fillText` and every `drawImage` (with its place in the film after translations and scales). Text is 10
+ * pixels wide per character.
+ */
+export function fakeContext(log: DrawLog = newLog()): { ctx: CanvasRenderingContext2D; log: DrawLog } {
   const store: Record<string, unknown> = { font: '10px sans-serif', direction: 'ltr', globalAlpha: 1 };
   const gradient = { addColorStop: () => undefined };
+  // a stack of [scale x, scale y, move x, move y, alpha]
+  type Mat = [number, number, number, number, number];
+  let m: Mat = [1, 1, 0, 0, 1];
+  const stack: Mat[] = [];
   const handler: ProxyHandler<object> = {
     get(_t, prop: string) {
       if (prop in store) return store[prop];
       if (prop === 'measureText') return (s: string) => ({ width: s.length * 10 });
       if (prop === 'createLinearGradient' || prop === 'createRadialGradient') return () => gradient;
+      if (prop === 'save') return () => void stack.push([m[0], m[1], m[2], m[3], Number(store.globalAlpha ?? 1)]);
+      if (prop === 'restore') return () => void ((m = stack.pop() ?? m), (store.globalAlpha = m[4]));
+      if (prop === 'translate') return (x: number, y: number) => void ((m[2] += m[0] * x), (m[3] += m[1] * y));
+      if (prop === 'scale') return (x: number, y: number) => void ((m[0] *= x), (m[1] *= y));
+      if (prop === 'setTransform' || prop === 'resetTransform') return () => void (m = [1, 1, 0, 0, 1]);
+      if (prop === 'drawImage') {
+        return (src: unknown, ...a: number[]) => {
+          log.calls++;
+          const alpha = Number(store.globalAlpha ?? 1);
+          if (a.length >= 8) {
+            const [sx, sy, sw, sh, dx, dy, dw, dh] = a as [number, number, number, number, number, number, number, number];
+            log.images.push({ src, source: { x: sx, y: sy, w: sw, h: sh }, dest: { x: m[0] * dx + m[2], y: m[1] * dy + m[3], w: m[0] * dw, h: m[1] * dh }, alpha });
+          } else {
+            // drawImage(src, dx, dy) takes the size of the picture itself; drawImage(src, dx, dy, dw, dh) gives it
+            const own = src as { width?: number; height?: number };
+            const [dx = 0, dy = 0] = a;
+            const dw = a.length >= 4 ? a[2]! : (own.width ?? 0);
+            const dh = a.length >= 4 ? a[3]! : (own.height ?? 0);
+            log.images.push({ src, source: null, dest: { x: m[0] * dx + m[2], y: m[1] * dy + m[3], w: m[0] * dw, h: m[1] * dh }, alpha });
+          }
+        };
+      }
       if (prop === 'fillText') {
         return (s: string) => {
           log.texts.push(s);

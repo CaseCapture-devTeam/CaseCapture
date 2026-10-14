@@ -160,6 +160,7 @@ export function useCaseVideo(c: CaseRecord, sp: Specialty, photos: readonly Phot
         format,
         lang,
         audio,
+        mood: music ? 'calm' : 'none',
         signal: ctrl.signal,
         onProgress: (p) => set({ kind: 'working', phase: p.phase === 'prepare' ? 'prepare' : p.phase, fraction: p.fraction, secondsLeft: p.secondsLeft, paused: p.paused }),
       });
