@@ -253,3 +253,23 @@ export const PORTFOLIO_SIGNUP_SOURCE = 'portfolio';
 
 /** The five usage events of the portfolio (see events.ts). */
 export const PORTFOLIO_EVENTS = ['portfolio_open_moment', 'portfolio_case_add', 'portfolio_case_remove', 'portfolio_publish', 'portfolio_link_copy'] as const;
+
+// ---------------------------------------------------------------- the Owner Console
+
+/** One portfolio in the console's "Portfolios" list. */
+export interface AdminPortfolioRow {
+  userId: string;
+  name: string;
+  email: string;
+  handle: string;
+  cases: number;
+  openCount: number;
+  /** Reports nobody has dismissed yet. */
+  reports: number;
+  published: boolean;
+  takenDown: boolean;
+  updatedAt: number;
+}
+export interface AdminPortfoliosResponse {
+  items: AdminPortfolioRow[];
+}

@@ -47,7 +47,7 @@ describe('migration 0040 (the public portfolio: five new tables)', () => {
     expect(read('0040').id).not.toBe(read('0037').id);
   });
 
-  it('adds only the five tables and keeps every other table as it was', async () => {
+  it('adds only the five tables and keeps every other table as it was (notifications is rebuilt with one more notice type)', async () => {
     const before = await fresh(38);
     const after = await fresh(39);
     const had = new Set(await names(before.db));

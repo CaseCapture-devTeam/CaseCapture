@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import * as RMenu from '@radix-ui/react-dropdown-menu';
 import { useTranslation } from 'react-i18next';
-import { AtSign, Bell, BellRing, CircleCheck, CircleX, Clock, Flag, Layers, MessageCircle, Receipt, Gift, ShieldCheck, Trophy, UserCheck, UserMinus, UserPlus, Users, type LucideIcon } from 'lucide-react';
+import { AtSign, Bell, BellRing, CircleCheck, CircleX, Clock, Flag, Layers, MessageCircle, Receipt, Gift, ShieldCheck, Trophy, TriangleAlert, UserCheck, UserMinus, UserPlus, Users, type LucideIcon } from 'lucide-react';
 import type { NotificationDto } from '@casecapture/shared';
 import { cx } from '@/ui/primitives';
 import { useRelativeTime } from '@/lib/hooks';
@@ -11,7 +11,7 @@ import { useCreditPrice } from './useCreditPrice';
 import { describeNotification, noticeTarget } from './logic';
 import { notificationText } from './notifications';
 
-const ICON: Record<string, LucideIcon> = { plan_active: CircleCheck, pack_added: Layers, rejected: CircleX, submitted: Receipt, expiring: Clock, level_reached: Trophy, referral_reward: Gift, team_promoted: ShieldCheck, stage_specialist: UserCheck, shared_invited: UserPlus, shared_joined: Users, shared_activity: MessageCircle, shared_removed: UserMinus, shared_turn: Flag, shared_mention: AtSign, shared_suggested: UserPlus, unknown: Bell };
+const ICON: Record<string, LucideIcon> = { plan_active: CircleCheck, pack_added: Layers, rejected: CircleX, submitted: Receipt, expiring: Clock, level_reached: Trophy, referral_reward: Gift, team_promoted: ShieldCheck, stage_specialist: UserCheck, shared_invited: UserPlus, shared_joined: Users, shared_activity: MessageCircle, shared_removed: UserMinus, shared_turn: Flag, shared_mention: AtSign, shared_suggested: UserPlus, portfolio_taken_down: TriangleAlert, unknown: Bell };
 const TONE: Record<string, string> = {
   plan_active: 'bg-ok-soft text-ok',
   pack_added: 'bg-ok-soft text-ok',
@@ -29,6 +29,7 @@ const TONE: Record<string, string> = {
   shared_turn: 'bg-accent-soft text-accent-text',
   shared_mention: 'bg-accent-soft text-accent-text',
   shared_suggested: 'bg-accent-soft text-accent-text',
+  portfolio_taken_down: 'bg-warn-soft text-warn',
   unknown: 'bg-surface-2 text-ink-2',
 };
 

@@ -163,11 +163,15 @@ const globalFeaturesShape = {
   teams: z.boolean('flag_invalid'),
   /** The connected case flow: the editor's three chapters Diagnose, Plan, Track instead of ten separate steps. On by default; off = the earlier ten steps. */
   cycle: z.boolean('flag_invalid'),
+  /** The public portfolio (`/dr/<handle>`). On by default; a missing value means ON. Off = every portfolio page answers "not available". */
+  portfolio: z.boolean('flag_invalid').optional(),
+  /** "Portfolios may appear on Google". Off by default; a missing value means OFF (pages say `noindex`). */
+  portfolioIndexable: z.boolean('flag_invalid').optional(),
 };
 /** Global kill switches: turning one off disables the feature for every dentist, whatever their plan. */
 export const globalFeaturesSchema = z.strictObject(globalFeaturesShape);
 export type GlobalFeatures = z.infer<typeof globalFeaturesSchema>;
-export const DEFAULT_GLOBAL_FEATURES: GlobalFeatures = { ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true, journey: true, patientPage: true, teams: false, cycle: true };
+export const DEFAULT_GLOBAL_FEATURES: GlobalFeatures = { ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true, journey: true, patientPage: true, teams: false, cycle: true, portfolio: true, portfolioIndexable: false };
 
 /**
  * The body the console may send for PUT /v1/admin/settings/features: the same as {@link globalFeaturesSchema}, except that the keys added

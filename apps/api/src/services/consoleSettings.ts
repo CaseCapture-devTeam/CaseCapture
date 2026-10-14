@@ -318,8 +318,16 @@ export async function prepareSettingsWrite(db: Db, group: SettingsGroup, input: 
       // A body without the keys added later (an older console tab that does not know them) keeps the stored values: it must not switch a default-on
       // feature back on after the owner turned it off, nor wipe the owner's choice.
       const v = input as GlobalFeaturesPut;
-      const stored = v.journey === undefined || v.patientPage === undefined || v.teams === undefined || v.cycle === undefined ? await getGlobalFeatures(db) : null;
-      const next: GlobalFeatures = { ...v, journey: v.journey ?? stored!.journey, patientPage: v.patientPage ?? stored!.patientPage, teams: v.teams ?? stored!.teams, cycle: v.cycle ?? stored!.cycle };
+      const stored = v.journey === undefined || v.patientPage === undefined || v.teams === undefined || v.cycle === undefined || v.portfolio === undefined || v.portfolioIndexable === undefined ? await getGlobalFeatures(db) : null;
+      const next: GlobalFeatures = {
+        ...v,
+        journey: v.journey ?? stored!.journey,
+        patientPage: v.patientPage ?? stored!.patientPage,
+        teams: v.teams ?? stored!.teams,
+        cycle: v.cycle ?? stored!.cycle,
+        portfolio: v.portfolio ?? stored!.portfolio ?? true,
+        portfolioIndexable: v.portfolioIndexable ?? stored!.portfolioIndexable ?? false,
+      };
       set('global_features', next);
       return { value: next, statements };
     }

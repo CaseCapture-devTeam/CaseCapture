@@ -279,7 +279,7 @@ describe('what anyone can read', () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
     await ready(ctx);
     expect((await publicPage(ctx, 'dr-sara')).headers.get('x-robots-tag')).toBe('noindex');
-    await ctx.db.run(sql`insert into app_settings (key, value, updated_at) values ('portfolio_indexable', 'true', 1)`);
+    await ctx.db.run(sql`insert or replace into app_settings (key, value, updated_at) values ('global_features', '{"portfolioIndexable":true}', 1)`);
     const res = await publicPage(ctx, 'dr-sara');
     expect(res.headers.get('x-robots-tag')).toBeNull();
     expect((await json(res)).indexable).toBe(true);

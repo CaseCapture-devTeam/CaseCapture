@@ -1,6 +1,8 @@
--- Public portfolio: five NEW tables (no existing table is touched, no data step). A dentist's page (`portfolio_pages`, one per account), the cases on it (`portfolio_cases`, with the consent time),
+-- Public portfolio: five NEW tables (no data step). A dentist's page (`portfolio_pages`, one per account), the cases on it (`portfolio_cases`, with the consent time),
 -- the pictures of a case (`portfolio_pictures`: at most 4 positions, one before and one after, 350 KB each, enforced by the table itself), addresses that were left and are held for 30 days
 -- (`portfolio_handle_holds`), and visitors' reports (`portfolio_reports`). Everything cascades with the account. The picture BYTES live in the file store; their keys are queued in `team_trash` when they go.
+-- SQLite cannot change a CHECK in place, so `notifications` is rebuilt with the one new notice type `portfolio_taken_down` (the bell notice when staff take a page down), the way migrations 0023 and 0027 did:
+-- every notice is copied with every column (actor_id included) and both indexes are created again. It only WIDENS the check, so a Worker that does not know the new type keeps working on the same database.
 -- Numbered 0040 on purpose (0038 and 0039 belong to other branches); in this tree it is journal entry 38.
 CREATE TABLE `portfolio_cases` (
 	`id` text PRIMARY KEY NOT NULL,
@@ -76,4 +78,24 @@ CREATE TABLE `portfolio_reports` (
 	CONSTRAINT "portfolio_reports_reason_check" CHECK("portfolio_reports"."reason" IN ('not_real', 'shows_a_person', 'misleading', 'other'))
 );
 --> statement-breakpoint
-CREATE INDEX `portfolio_reports_user_idx` ON `portfolio_reports` (`user_id`,`created_at`);
+CREATE INDEX `portfolio_reports_user_idx` ON `portfolio_reports` (`user_id`,`created_at`);--> statement-breakpoint
+PRAGMA foreign_keys=OFF;--> statement-breakpoint
+CREATE TABLE `__new_notifications` (
+	`id` text PRIMARY KEY NOT NULL,
+	`user_id` text NOT NULL,
+	`type` text NOT NULL,
+	`data` text NOT NULL,
+	`read_at` integer,
+	`created_at` integer DEFAULT (cast((julianday('now') - 2440587.5) * 86400000 as integer)) NOT NULL,
+	`actor_id` text,
+	FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY (`actor_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE set null,
+	CONSTRAINT "notifications_type_check" CHECK("__new_notifications"."type" IN ('payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'team_promoted', 'stage_specialist', 'shared_joined', 'shared_activity', 'shared_removed', 'shared_invited', 'shared_turn', 'shared_mention', 'shared_suggested', 'portfolio_taken_down'))
+);
+--> statement-breakpoint
+INSERT INTO `__new_notifications`("id", "user_id", "type", "data", "read_at", "created_at", "actor_id") SELECT "id", "user_id", "type", "data", "read_at", "created_at", "actor_id" FROM `notifications`;--> statement-breakpoint
+DROP TABLE `notifications`;--> statement-breakpoint
+ALTER TABLE `__new_notifications` RENAME TO `notifications`;--> statement-breakpoint
+PRAGMA foreign_keys=ON;--> statement-breakpoint
+CREATE INDEX `notifications_user_read_idx` ON `notifications` (`user_id`,`read_at`);--> statement-breakpoint
+CREATE INDEX `notifications_actor_idx` ON `notifications` (`actor_id`,`type`,`created_at`);

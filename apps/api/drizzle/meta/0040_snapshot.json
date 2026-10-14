@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "afff8056-d59b-4c22-a10d-545dead1b644",
+  "id": "cef288a9-4226-4751-b658-04f63bc1388d",
   "prevId": "4688151c-6fa7-4ae7-99a2-75a3027d9204",
   "tables": {
     "admin_audit_log": {
@@ -1923,7 +1923,7 @@
       "checkConstraints": {
         "notifications_type_check": {
           "name": "notifications_type_check",
-          "value": "\"notifications\".\"type\" IN ('payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'team_promoted', 'stage_specialist', 'shared_joined', 'shared_activity', 'shared_removed', 'shared_invited', 'shared_turn', 'shared_mention', 'shared_suggested')"
+          "value": "\"notifications\".\"type\" IN ('payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'team_promoted', 'stage_specialist', 'shared_joined', 'shared_activity', 'shared_removed', 'shared_invited', 'shared_turn', 'shared_mention', 'shared_suggested', 'portfolio_taken_down')"
         }
       }
     },

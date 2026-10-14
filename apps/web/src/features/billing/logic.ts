@@ -452,6 +452,7 @@ export type NoticeView =
   | { kind: 'level_reached'; level: string; giftCredits: number }
   | { kind: 'referral_reward'; role: 'inviter' | 'invitee'; credits: number; amount: number; trigger: ReferralTrigger }
   | { kind: 'team_promoted'; role: StaffRole | null }
+  | { kind: 'portfolio_taken_down' }
   | { kind: 'stage_specialist'; fromName: string; stageTitle: string }
   /**
    * A team case notice (joined / activity / removed / invited / turn / mention / suggested): one view, worded and linked by `type`. Only an id, a name and an entry kind (one of six words)
@@ -491,6 +492,8 @@ export function describeNotification(n: Pick<NotificationDto, 'type' | 'data'>, 
     case 'referral_reward':
       // Notices saved before the owner could choose the trigger have none: they were paid on the first export.
       return { kind: 'referral_reward', role: d.role === 'inviter' ? 'inviter' : 'invitee', credits: num(d.credits) ?? 0, amount: num(d.amount) ?? 0, trigger: asTrigger(d.trigger) };
+    case 'portfolio_taken_down':
+      return { kind: 'portfolio_taken_down' };
     case 'team_promoted':
       return { kind: 'team_promoted', role: isStaffRole(String(d.role)) ? (d.role as StaffRole) : null };
     case 'stage_specialist':
@@ -538,6 +541,7 @@ export function sharedNoticeLink(v: { type: SharedNoticeType; teamCaseId: string
 export function noticeTarget(view: NoticeView): string {
   if (view.kind === 'submitted') return '/admin/requests';
   if (view.kind === 'team_promoted') return '/admin';
+  if (view.kind === 'portfolio_taken_down') return '/portfolio';
   if (view.kind === 'stage_specialist') return '/cases';
   if (view.kind === 'shared') return sharedNoticeLink(view);
   return '/subscription';

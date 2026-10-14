@@ -67,6 +67,7 @@ const CASES: Record<PrefKey, { good: unknown[]; bad: unknown[] }> = {
   exportInviteHiddenUntil: { good: [0, 1_800_000_000_000], bad: [-5, 1.1, '1', null, undefined] },
   guidesSeen: { good: [[], ['diagnose'], ['plan-2', 'photos'], Array.from({ length: 60 }, (_, i) => `g${i}`)], bad: [Array.from({ length: 61 }, (_, i) => `g${i}`), ['Has Caps'], ['1abc'], [''], ['x'.repeat(33)], [5], 'x', null, undefined] },
   guestCardDismissed: { good: [true, false], bad: ['true', 0, null, undefined] },
+  portfolioMomentSeen: { good: [true, false], bad: ['yes', 1, null, undefined, []] },
   billingNotified: { good: [[], ['a1'], Array.from({ length: 60 }, (_, i) => `n${i}`)], bad: [Array.from({ length: 61 }, (_, i) => `n${i}`), ['a b'], [''], [5], 'x', null, undefined] },
   teamSeen: {
     good: [{}, { 'c1f0a8e0-1111-4222-8333-944455556666': 1_700_000_000_000 }, Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`case${i}`, i]))],
@@ -79,7 +80,7 @@ describe('the preference allow-list', () => {
     expect([...PREF_KEYS].sort()).toEqual(
       [
         'clinic', 'clinicWhatsApp', 'defaultFormats', 'defaultSpecialty', 'doctor', 'driveExportFormats', 'driveSaveExports', 'driveSyncMode', 'lang', 'notifySound', 'onboarded', 'profilePromptAt', 'recentSpecialties', 'showMadeWith', 'teamEmails', 'teamTour', 'theme', 'toothNumbering',
-        'seenStoryVersion', 'seenTeamScenes', 'watchedParts', 'guidesSeen', 'checklistDismissed', 'summarySeen', 'pushCardDismissedAt', 'driveOffer', 'driveProtectDismissedAt', 'giftsSeen', 'medalSeen', 'levelSeen', 'almostSeen', 'inviteNudgeDay', 'exportInviteHiddenUntil', 'guestCardDismissed', 'billingNotified', 'teamSeen',
+        'seenStoryVersion', 'seenTeamScenes', 'watchedParts', 'guidesSeen', 'checklistDismissed', 'summarySeen', 'pushCardDismissedAt', 'driveOffer', 'driveProtectDismissedAt', 'giftsSeen', 'medalSeen', 'levelSeen', 'almostSeen', 'inviteNudgeDay', 'exportInviteHiddenUntil', 'guestCardDismissed', 'portfolioMomentSeen', 'billingNotified', 'teamSeen',
       ].sort(),
     );
     expect(Object.keys(CASES).sort()).toEqual([...PREF_KEYS].sort());

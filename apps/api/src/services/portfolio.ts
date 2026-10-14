@@ -45,7 +45,6 @@ export interface PortfolioDeps {
 
 const DAY_MS = 86_400_000;
 export const PORTFOLIO_UNLOCK_KEY = 'portfolio_unlock_cases';
-export const PORTFOLIO_INDEXABLE_KEY = 'portfolio_indexable';
 
 // ---------------------------------------------------------------- the rules as SQL
 
@@ -58,7 +57,7 @@ const doneSql = (userId: string): SQL => sql`(select count(*) from quota_ledger 
 /** The owner's `portfolio` feature switch (on unless the stored features say `false`). */
 const featureOnSql: SQL = sql`not exists (select 1 from app_settings where key = 'global_features' and json_valid(value) and json_extract(value, '$.portfolio') = 0)`;
 /** "Portfolios may appear on Google" (off unless the row says on). */
-const indexableSql: SQL = sql`coalesce((select value in ('1', 'true') from app_settings where key = ${PORTFOLIO_INDEXABLE_KEY}), 0)`;
+const indexableSql: SQL = sql`coalesce((select json_extract(value, '$.portfolioIndexable') from app_settings where key = 'global_features' and json_valid(value)), 0)`;
 
 const nonNeg = (n: unknown): number => Math.max(0, num(n));
 
