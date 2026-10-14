@@ -85,13 +85,15 @@ describe('migration 0027 (the team as a network)', () => {
     await addUser(db, 'u1');
     await addUser(db, 'u2');
     expect(NOTIFICATION_TYPES).toEqual(expect.arrayContaining(NEW_TYPES));
-    for (const [i, type] of NOTIFICATION_TYPES.entries()) await addNotice(db, `n${i}`, 'u1', type, 'u2');
+    // The portfolio notice (migration 0040) is not this database's: it is checked in migration0040.test.ts.
+    const types = NOTIFICATION_TYPES.filter((t) => t !== 'portfolio_taken_down');
+    for (const [i, type] of types.entries()) await addNotice(db, `n${i}`, 'u1', type, 'u2');
     await expect(addNotice(db, 'bad1', 'u1', 'shared_made_up')).rejects.toThrow();
     await expect(addNotice(db, 'bad2', 'nobody', 'shared_turn')).rejects.toThrow();
     await expect(addNotice(db, 'bad3', 'u1', 'shared_mention', 'nobody')).rejects.toThrow();
     // The sender's account going away empties the actor only; the recipient's account going away takes the notices.
     await db.run(sql`delete from users where id = 'u2'`);
-    expect(await count(db, 'notifications')).toBe(NOTIFICATION_TYPES.length);
+    expect(await count(db, 'notifications')).toBe(types.length);
     expect(await db.all(sql`select count(*) as n from notifications where actor_id is not null`)).toEqual([{ n: 0 }]);
     await db.run(sql`delete from users where id = 'u1'`);
     expect(await count(db, 'notifications')).toBe(0);

@@ -20,7 +20,7 @@ describe('what the portfolio endpoints cost, in Cloudflare D1 calls', () => {
     const ctx = await createTestContext({ simpleCatalogue: true, d1Meter: meter });
     const u = await dentistWithExports(ctx, 10);
     await save(ctx, u, 'dr-sara');
-    const added = await (await add(ctx, u, 1)).json();
+    const added = (await (await add(ctx, u, 1)).json()) as { case: { id: string; pictures: { key: string }[] } };
     expect(await calls(() => api(ctx, u.token, '/v1/portfolio'))).toEqual({ calls: 1, status: 200 });
     expect(await calls(() => api(ctx, u.token, '/v1/portfolio/handle/dr-free'))).toEqual({ calls: 1, status: 200 });
     expect(await calls(() => open(ctx, 'dr-sara', '198.51.100.1'))).toEqual({ calls: 1, status: 200 });
@@ -42,7 +42,7 @@ describe('what the portfolio endpoints cost, in Cloudflare D1 calls', () => {
     const ctx = await createTestContext({ simpleCatalogue: true, d1Meter: meter });
     const u = await dentistWithExports(ctx, 10);
     await save(ctx, u, 'dr-sara');
-    const a = (await (await add(ctx, u, 1)).json()).case.id;
+    const a = ((await (await add(ctx, u, 1)).json()) as { case: { id: string } }).case.id;
     await add(ctx, u, 2);
     expect(await calls(() => api(ctx, u.token, `/v1/portfolio/cases/${a}`, { method: 'PATCH', body: { position: 1, title: 'New title' } }))).toEqual({ calls: 3, status: 200 });
     expect(await calls(() => api(ctx, u.token, `/v1/portfolio/cases/${a}`, { method: 'DELETE' }))).toEqual({ calls: 1, status: 200 });

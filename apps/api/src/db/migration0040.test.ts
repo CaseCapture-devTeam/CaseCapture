@@ -57,6 +57,19 @@ describe('migration 0040 (the public portfolio: five new tables)', () => {
     after.close();
   });
 
+  it('widens the notice check by one type: the bell notice of a take-down is accepted after, refused before, and every older notice is kept', async () => {
+    const before = await fresh(38);
+    await before.db.run(sql`insert into users (id, name, email, phone, password_hash, role) values ('u1', 'Dr', 'u1@example.com', '+201000000001', 'x', 'user')`);
+    await before.db.run(sql`insert into notifications (id, user_id, type, data, created_at) values ('n1', 'u1', 'shared_turn', '{}', 1)`);
+    await fails(before.db.run(sql`insert into notifications (id, user_id, type, data, created_at) values ('n2', 'u1', 'portfolio_taken_down', '{}', 1)`), /CHECK/);
+    await apply(before.db, (e) => e.idx === 38);
+    await before.db.run(sql`insert into notifications (id, user_id, type, data, created_at) values ('n2', 'u1', 'portfolio_taken_down', '{}', 2)`);
+    await fails(before.db.run(sql`insert into notifications (id, user_id, type, data, created_at) values ('n3', 'u1', 'made_up', '{}', 2)`), /CHECK/);
+    expect((await before.db.all<{ id: string }>(sql`select id from notifications order by id`)).map((r) => r.id)).toEqual(['n1', 'n2']);
+    expect((await before.db.all<{ name: string }>(sql.raw("select name from pragma_index_list('notifications')"))).filter((i) => !i.name.startsWith('sqlite_')).map((i) => i.name).sort()).toEqual(['notifications_actor_idx', 'notifications_user_read_idx']);
+    before.close();
+  });
+
   it('refuses what the caps forbid: a 5th picture, a second before, a big picture, a long text, a WhatsApp switch without a number', async () => {
     const { db, close } = await fresh(39);
     await db.run(sql`insert into users (id, name, email, phone, password_hash, role) values ('u1', 'Dr', 'u1@example.com', '+201000000001', 'x', 'user')`);

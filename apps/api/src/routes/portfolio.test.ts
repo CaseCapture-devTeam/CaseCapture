@@ -9,7 +9,7 @@ const DAY = 86_400_000;
 
 const savePage = (ctx: TestContext, u: TestUser, handle: string | undefined, extra: Record<string, unknown> = {}) =>
   api(ctx, u.token, '/v1/portfolio', { method: 'PUT', body: { ...PAGE, ...(handle ? { handle } : {}), ...extra } });
-const addCase = (ctx: TestContext, u: TestUser | null, meta: Record<string, unknown>, pictures?: Uint8Array[]) =>
+const addCase = (ctx: TestContext, u: TestUser | null, meta: Record<string, unknown>, pictures?: Uint8Array<ArrayBuffer>[]) =>
   ctx.app.request('/v1/portfolio/cases', { method: 'POST', headers: asUser(u), body: caseForm(meta, pictures) });
 const publicPage = (ctx: TestContext, handle: string, ip = '203.0.113.7') => ctx.app.request(`/v1/public/portfolio/${handle}`, { headers: { 'cf-connecting-ip': ip } });
 const rows = (ctx: TestContext, table: string) => ctx.db.all<Record<string, unknown>>(sql.raw(`select * from ${table}`));

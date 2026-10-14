@@ -35,10 +35,10 @@ export function caseMeta(n = 1, overrides: Record<string, unknown> = {}): Record
   };
 }
 
-export function caseForm(meta: Record<string, unknown>, pictures: Uint8Array[] = [jpeg(600, 1), jpeg(700, 2)]): FormData {
+export function caseForm(meta: Record<string, unknown>, pictures: Uint8Array<ArrayBuffer>[] = [jpeg(600, 1), jpeg(700, 2)]): FormData {
   const form = new FormData();
   form.set('meta', JSON.stringify(meta));
-  pictures.forEach((p, i) => form.set(`p${i}`, new Blob([p as BlobPart], { type: 'image/jpeg' }), `p${i}.jpg`));
+  pictures.forEach((p, i) => form.set(`p${i}`, new Blob([p], { type: 'image/jpeg' }), `p${i}.jpg`));
   return form;
 }
 
