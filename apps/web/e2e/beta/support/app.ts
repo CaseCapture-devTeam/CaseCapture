@@ -119,3 +119,36 @@ export const test = base.extend<Fixtures>({
 });
 
 export { expect };
+
+/** The owner's console API, signed in with the throw-away owner account of the local stack (two-step login is switched off there). */
+export async function ownerApi(request: APIRequestContext, ip = fakeIp()) {
+  const headers = { 'x-forwarded-for': ip };
+  const login = await request.post('/v1/auth/login', { data: { identifier: OWNER.email, password: OWNER.password }, headers });
+  expect(login.status(), await login.text()).toBe(200);
+  const { accessToken } = (await login.json()) as { accessToken: string };
+  const auth = { ...headers, authorization: `Bearer ${accessToken}` };
+  return {
+    get: async (path: string) => {
+      const r = await request.get(`/v1${path}`, { headers: auth });
+      expect(r.status(), `${path}: ${await r.text()}`).toBeLessThan(300);
+      return r.json();
+    },
+    put: async (path: string, data: unknown) => {
+      const r = await request.put(`/v1${path}`, { headers: auth, data });
+      expect(r.status(), `${path}: ${await r.text()}`).toBeLessThan(300);
+      return r.json();
+    },
+    post: async (path: string, data: unknown = {}) => {
+      const r = await request.post(`/v1${path}`, { headers: auth, data });
+      expect(r.status(), `${path}: ${await r.text()}`).toBeLessThan(300);
+      return r.json();
+    },
+  };
+}
+
+/** Switch a global feature on or off the way the owner does in Settings (the local stack starts with team cases off, as production did). */
+export async function setFeature(request: APIRequestContext, key: string, value: boolean): Promise<void> {
+  const owner = await ownerApi(request);
+  const current = (await owner.get('/admin/settings')) as { features: Record<string, boolean> };
+  await owner.put('/admin/settings/features', { ...current.features, [key]: value });
+}
