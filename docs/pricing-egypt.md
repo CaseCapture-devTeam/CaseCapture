@@ -1,5 +1,8 @@
 # CaseCapture prices for Egypt (decided 2026-10-15)
 
+The research, the price calculator and the income estimate are now a live tab in the console: **Console, Marketing, Prices**
+(it reads the real settings and plans, so it never goes out of date). This page keeps only the decided list and the how-to.
+
 This page is for the owner. Money is in Egyptian pounds (EGP). Nothing here is a promise to a dentist until you have applied it
 to the test site and looked at the Plans page.
 

@@ -1,6 +1,9 @@
 import type { BrowserContext, Route } from '@playwright/test';
 import type { PlansResponse, SubscriptionResponse, WalletResponse } from '@casecapture/shared';
 import { test, expect, signIn } from './support/test';
+import { authPayload } from './fixtures/api';
+import { PRICES_PLANS, PRICES_SETTINGS } from '../src/features/admin/marketing/pricesFixture';
+import { marketingData } from '../src/features/admin/marketing/fixture';
 
 /**
  * Pictures of the Plans page with the Egypt price list (docs/pricing-preview/). Not part of the normal run: switch it on with
@@ -61,5 +64,53 @@ for (const s of shots) {
     // The page must never scroll sideways.
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
     await section.screenshot({ path: `${OUT}${s.file}` });
+  });
+}
+
+/** The console's Marketing > Prices tab (owner), with the made-up settings, plans and marketing numbers. */
+async function consoleMock(context: BrowserContext) {
+  // the signed-in account is the owner
+  await context.route('**/v1/auth/**', async (route, request) => {
+    const path = new URL(request.url()).pathname.replace(/^\/v1/, '');
+    if (path === '/auth/login' || path === '/auth/refresh' || path === '/auth/register') {
+      const payload = await authPayload();
+      return json(route, { ...payload, user: { ...payload.user, role: 'owner' } });
+    }
+    return route.fallback();
+  });
+  await context.route('**/v1/admin/**', async (route, request) => {
+    const url = new URL(request.url());
+    const path = url.pathname.replace(/^\/v1/, '');
+    if (path === '/admin/me') return json(route, { user: { id: 'owner-1', name: 'Owner', email: 'owner@example.test', phone: '+201000000001', role: 'owner' }, role: 'owner', permissions: ['overview.view'], mfa: { enabled: true } });
+    if (path === '/admin/settings') return json(route, PRICES_SETTINGS);
+    if (path === '/admin/plans') return json(route, { plans: PRICES_PLANS });
+    if (path.startsWith('/admin/marketing')) return json(route, marketingData());
+    return route.fallback();
+  });
+}
+
+const consoleShots = [
+  { file: 'prices-tab-pc-1280-en-light.png', viewport: { width: 1280, height: 900 }, lang: 'en', theme: 'light' },
+  { file: 'prices-tab-phone-390-ar-dark.png', viewport: { width: 390, height: 844 }, lang: 'ar', theme: 'dark' },
+] as const;
+
+for (const s of consoleShots) {
+  test(`picture ${s.file}`, async ({ page, context, api }) => {
+    test.skip(!on, 'only when PRICING_PICTURES=1');
+    void api;
+    await consoleMock(context);
+    await context.addInitScript(({ lang, theme }) => {
+      localStorage.setItem('cc.lang', lang);
+      localStorage.setItem('cc.theme', theme);
+    }, { lang: s.lang, theme: s.theme });
+    await page.setViewportSize(s.viewport);
+    await signIn(page);
+    await page.goto('/admin/marketing?tab=prices');
+    const part = page.locator('[data-marketing-part="prices"]');
+    await expect(part.locator('[data-price-card="pro"]')).toBeVisible({ timeout: 20_000 });
+    await page.addStyleTag({ content: '.fixed { display: none !important; }' });
+    await page.waitForTimeout(600);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+    await part.screenshot({ path: `${OUT}${s.file}` });
   });
 }
