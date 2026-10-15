@@ -80,7 +80,7 @@ export function sceneSeconds(s: Scene): number {
     case 'hello':
       return s.seconds;
     case 'cast':
-      return s.role === 'intro' ? clamp(3.4 + (wordCount(s.patient.text) + wordCount(s.dentist.text)) * 0.2, 5, 8) : 4.4;
+      return s.role === 'intro' ? clamp(3 + (wordCount(s.patient.text) + wordCount(s.dentist.text)) * 0.16, 4.4, 6.5) : 3.8;
     case 'intro':
       return 2.6 + (s.cover?.on ? 0.6 : 0);
     case 'problem':
@@ -116,7 +116,8 @@ function priority(s: Scene): number {
     case 'card':
       return 100;
     case 'cast':
-      return 70;
+      // the dentist switched the characters on: they are kept before any other part is let go
+      return 92;
     case 'wipe':
       return 95;
     case 'after':

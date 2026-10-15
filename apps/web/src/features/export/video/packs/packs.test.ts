@@ -99,7 +99,7 @@ describe.each(NEW)('the %s look drawn', (style) => {
         const sizes = Object.fromEntries(Object.keys(EN_INPUT.pics).map((id) => [id, [w, h] as [number, number]]));
         const pics = Object.fromEntries(Object.keys(EN_INPUT.pics).map((id) => [id, { ...EN_INPUT.pics[id]!, w, h }]));
         const { sb, r, log, photos } = rig({ ...EN_INPUT, pics }, { style, format, length: 'full', sizes });
-        const traced = new Set([...photos.values()].map((b) => b.src));
+        const traced = new Set<unknown>([...photos.values()].map((b) => b.src));
         for (const t of frameTimes(sb.duration).filter((_, i) => i % 4 === 0)) r.frame(t);
         const drawn = log.images.filter((c) => traced.has(c.src));
         expect(drawn.length, `${style}/${format}/${w}x${h}`).toBeGreaterThan(20);
@@ -208,7 +208,7 @@ describe('the journey map', () => {
 
   it('the page under the road is the standard page, a little smaller, and the before and the after picture stand on the road', () => {
     const { sb, r, log, photos } = rig(EN_INPUT, { style: 'journey' });
-    const traced = new Map([...photos].map(([id, b]) => [b.src, id] as const));
+    const traced = new Map<unknown, string>([...photos].map(([id, b]) => [b.src, id] as const));
     const wipe = playable(sb).find((s) => s.kind === 'wipe')!;
     r.frame(wipe.end - 1 / 30);
     const drawn = log.images.filter((c) => traced.has(c.src));

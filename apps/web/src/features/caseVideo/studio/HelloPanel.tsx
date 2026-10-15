@@ -268,7 +268,7 @@ function Review({ draft, onChange, onUse, onAgain, onClose }: { draft: Draft; on
         <div className="flex flex-col gap-2">
           <label className="flex flex-col gap-1 text-[12.5px] font-semibold text-ink-2">
             {t('caseVideo.studio.helloStartAt', { s: fmt(draft.start) })}
-            <input type="range" min={0} max={Math.max(0, d - MIN_HELLO_SECONDS)} step={0.1} value={draft.start} onChange={(e) => set(Number(e.target.value), Math.max(draft.end, Number(e.target.value) + MIN_HELLO_SECONDS))} className="h-11 w-full accent-[var(--color-accent)]" data-testid="hello-start" />
+            <input type="range" min={0} max={Math.max(0, d - MIN_HELLO_SECONDS)} step={0.1} value={draft.start} onChange={(e) => set(Number(e.target.value), Number(e.target.value) + (draft.end - draft.start))} className="h-11 w-full accent-[var(--color-accent)]" data-testid="hello-start" />
           </label>
           <label className="flex flex-col gap-1 text-[12.5px] font-semibold text-ink-2">
             {t('caseVideo.studio.helloEndAt', { s: fmt(draft.end) })}

@@ -1,4 +1,4 @@
-/* global process, console, Buffer, localStorage, document, fetch */
+/* global process, console, Buffer, localStorage, document, fetch, btoa */
 // DEVELOPER TOOL: makes one sample video through the real studio of the running app (the drawn sample case of a specialty; no patient, nothing uploaded).
 //
 //   node scripts/video/makeSample.mjs --specialty=cosmetic --style=words --out=../../docs/round-28-preview/video-style-words-cosmetic.mp4
@@ -53,7 +53,9 @@ if (length === 'full') await page.getByRole('radio', { name: /Full story|الق�
 if (arg('characters', false)) await page.locator('#vs-characters-switch').click();
 if (hello) {
   await page.locator('[data-testid="hello-file"]').setInputFiles(resolve(process.cwd(), hello));
-  await page.locator('[data-testid="hello-preview"]').waitFor({ timeout: 30000 });
+  await page.locator('[data-testid="hello-review"]').waitFor({ timeout: 30000 });
+  await page.locator('[data-testid="hello-use"]').click();
+  await page.locator('[data-testid="hello-attached"]').waitFor({ timeout: 10000 });
 }
 await page.waitForTimeout(1200);
 if (shot) await page.screenshot({ path: resolve(process.cwd(), shot) });
