@@ -26,3 +26,6 @@ test-results
 # Browser tests (apps/web/e2e): the test build of the app and the throw-away licence key
 apps/web/dist-e2e
 apps/web/e2e/.generated
+apps/web/dist-beta
+apps/web/playwright-report-beta
+apps/web/test-results-beta

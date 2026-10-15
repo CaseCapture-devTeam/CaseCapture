@@ -1,0 +1,119 @@
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { test as base, expect, type APIRequestContext, type Browser, type BrowserContext, type Page } from '@playwright/test';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const logFile = resolve(here, '../../.generated/beta/api.log');
+
+export const OWNER = { email: 'owner-beta@example.test', password: 'Beta-Owner-pass-1' };
+export const PASSWORD = 'Beta-Pass-2026x';
+
+let counter = 0;
+export interface TestUser {
+  name: string;
+  email: string;
+  phone: string;
+  password: string;
+}
+/** A made-up dentist that exists nowhere else (unique per call, so journeys never meet). */
+export function newUser(tag = 'dr'): TestUser {
+  counter += 1;
+  const n = `${Date.now().toString().slice(-7)}${counter}`.slice(-8).padStart(8, '0');
+  return { name: `Dr Test ${tag} ${n.slice(-4)}`, email: `${tag}-${n}@example.test`, phone: `+2010${n}`, password: PASSWORD };
+}
+
+/** The text of every e-mail the local server "sent" (it prints them instead), newest last. */
+export function mailLog(): { to: string; subject: string; body: string }[] {
+  const text = readFileSync(logFile, 'utf8');
+  return text
+    .split('--- Email ---')
+    .slice(1)
+    .map((p) => {
+      const body = p.split('-------------')[0]!;
+      return { to: /^To: (.*)$/m.exec(body)?.[1]?.trim() ?? '', subject: /^Subject: (.*)$/m.exec(body)?.[1]?.trim() ?? '', body };
+    });
+}
+
+export async function waitMail(to: string, match: RegExp, timeoutMs = 15_000): Promise<string> {
+  const end = Date.now() + timeoutMs;
+  for (;;) {
+    const m = mailLog().filter((x) => x.to === to && match.test(x.subject + x.body)).pop();
+    if (m) return m.body;
+    if (Date.now() > end) throw new Error(`no e-mail to ${to} matching ${match}`);
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
+/** The first web address (path + query) inside a mail body that starts with `path`. */
+export function linkIn(body: string, path: string): string {
+  const at = body.indexOf(path);
+  if (at < 0) throw new Error(`no ${path} link in mail`);
+  const start = body.lastIndexOf('http', at);
+  const m = [body.slice(start).split(/[\s"<>]/)[0]!];
+  const u = new URL(m[0]);
+  return u.pathname + u.search;
+}
+
+/** Create + verify an account straight through the server (fast path for journeys that are not about signing up). */
+export async function createAccount(request: APIRequestContext, user: TestUser = newUser()): Promise<TestUser> {
+  const res = await request.post('/v1/auth/register', { data: { name: user.name, phone: user.phone, email: user.email, password: user.password } });
+  expect(res.status(), await res.text()).toBeLessThan(300);
+  const mail = await waitMail(user.email, /verify-email/);
+  const token = new URL(linkIn(mail, '/verify-email'), 'http://x').searchParams.get('token')!;
+  const v = await request.post('/v1/auth/verify-email', { data: { token } });
+  expect(v.status(), await v.text()).toBeLessThan(300);
+  return user;
+}
+
+export async function login(page: Page, who: { email: string; password: string }): Promise<void> {
+  await page.goto('/login');
+  await page.locator('input[name="username"]').fill(who.email);
+  await page.locator('input[name="password"]').fill(who.password);
+  await page.locator('form button[type="submit"]').click();
+  await page.waitForFunction(() => !location.pathname.startsWith('/login'), undefined, { timeout: 30_000 });
+}
+
+/** A fresh browser context (its own storage = its own device). */
+export async function newDevice(browser: Browser, opts: Parameters<Browser['newContext']>[0] = {}, ip = fakeIp()): Promise<{ context: BrowserContext; page: Page }> {
+  const context = await browser.newContext({ serviceWorkers: 'block', extraHTTPHeaders: { 'x-forwarded-for': ip }, baseURL: process.env.BETA_BASE_URL ?? `http://127.0.0.1:${process.env.BETA_WEB_PORT ?? '5392'}`, ...opts });
+  return { context, page: await context.newPage() };
+}
+
+/** Collects console errors and page errors of a page; `expectClean()` fails the test when there were any (known noise is filtered). */
+export function watchErrors(page: Page, ignore: RegExp[] = []) {
+  const errors: string[] = [];
+  const skip = [/WebSocket connection to .*me\/live.*503/, /Failed to load resource.*(401|404|503)/, /favicon/, /service ?worker/i, ...ignore];
+  page.on('console', (m) => {
+    if (m.type() === 'error' && !skip.some((r) => r.test(m.text()))) errors.push(`console: ${m.text()}`);
+  });
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  return { errors, expectClean: () => expect(errors, errors.join('\n')).toEqual([]) };
+}
+
+/** No sideways scroll: the page is not wider than the screen. */
+export async function expectNoSidewaysScroll(page: Page, label = ''): Promise<void> {
+  const o = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
+  expect(o.sw, `${label} sideways scroll (${o.sw} > ${o.cw})`).toBeLessThanOrEqual(o.cw + 1);
+}
+
+
+let ipCounter = 0;
+/** A made-up address per test: the server limits sign-ups and logins per address, and every test here comes from the same machine. */
+export function fakeIp(): string {
+  ipCounter += 1;
+  const n = (Date.now() % 60000) * 10 + ipCounter;
+  return `10.${(n >> 16) & 255}.${(n >> 8) & 255}.${n & 255}`;
+}
+
+type Fixtures = { ip: string };
+export const test = base.extend<Fixtures>({
+  ip: async ({}, use) => {
+    await use(fakeIp());
+  },
+  extraHTTPHeaders: async ({ ip }, use) => {
+    await use({ 'x-forwarded-for': ip });
+  },
+});
+
+export { expect };
