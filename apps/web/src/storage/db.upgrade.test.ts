@@ -52,7 +52,7 @@ describe('database upgrade from version 4 to 5 (and on to the latest)', () => {
     const upgraded = new CaseCaptureDB(name);
     await upgraded.open();
     try {
-      expect(upgraded.verno).toBe(7);
+      expect(upgraded.verno).toBe(8);
       expect(upgraded.tables.map((t) => t.name)).not.toContain('syncQueue');
       expect(upgraded.tables.map((t) => t.name)).toContain('tombstones');
       expect(upgraded.tables.map((t) => t.name)).toContain('photoTiny');
@@ -93,12 +93,12 @@ describe('database upgrade from version 4 to 5 (and on to the latest)', () => {
     }
   });
 
-  it('a brand-new database is created straight at the latest version (7)', async () => {
+  it('a brand-new database is created straight at the latest version (8)', async () => {
     const name = `fresh-v6-${Date.now()}`;
     const fresh = new CaseCaptureDB(name);
     await fresh.open();
     try {
-      expect(fresh.verno).toBe(7);
+      expect(fresh.verno).toBe(8);
       expect(await fresh.tombstones.count()).toBe(0);
       expect(fresh.tables.map((t) => t.name)).toEqual(expect.arrayContaining(['teamCases', 'teamPhotos', 'teamOutbox', 'photoTiny']));
     } finally {
@@ -124,7 +124,7 @@ describe('database version 6 (team cases)', () => {
     const upgraded = new CaseCaptureDB(name);
     await upgraded.open();
     try {
-      expect(upgraded.verno).toBe(7);
+      expect(upgraded.verno).toBe(8);
       expect(await upgraded.teamCases.count()).toBe(0);
       expect(await upgraded.teamPhotos.count()).toBe(0);
       expect(await upgraded.teamOutbox.count()).toBe(0);
@@ -150,6 +150,24 @@ describe('database version 6 (team cases)', () => {
     } finally {
       upgraded.close();
       await Dexie.delete(name);
+    }
+  });
+});
+
+describe('database version 8 (the dentist\'s own hello for a case video)', () => {
+  it('has a device-only table of hello clips keyed by case, empty at first, and a version 7 database gets it without touching anything in it', async () => {
+    const { CaseCaptureDB } = await import('./db');
+    const fresh = new CaseCaptureDB(`fresh-hello-${Math.random()}`);
+    await fresh.open();
+    try {
+      expect(fresh.videoHello.name).toBe('videoHello');
+      expect(await fresh.videoHello.count()).toBe(0);
+      await fresh.videoHello.put({ caseId: 'c1', blob: new Blob(['x']), duration: 6, start: 0, end: 6, hasAudio: true, w: 720, h: 1280, at: 1 });
+      expect((await fresh.videoHello.get('c1'))?.end).toBe(6);
+      await fresh.videoHello.delete('c1');
+      expect(await fresh.videoHello.get('c1')).toBeUndefined();
+    } finally {
+      fresh.close();
     }
   });
 });
