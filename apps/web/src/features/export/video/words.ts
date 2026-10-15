@@ -13,6 +13,17 @@ export interface VideoWords {
   before: string;
   after: string;
   done: string;
+  /** The tooth chapters of the "whole story" film. */
+  tooth: string;
+  teeth: string;
+  /** "Teeth 14 to 16". */
+  to: string;
+  /** "Why: …". */
+  why: string;
+  /** The badge of a picture taken during the treatment. */
+  during: string;
+  /** A tooth that was only watched. */
+  watched: string;
   cta: string;
   whatsapp: string;
   /** The dentist's own hello: "A hello from Dr. Salma" (the name follows), and the plain one when the clinic has no name. */
@@ -37,6 +48,12 @@ export const VIDEO_WORDS: Record<'en' | 'ar', VideoWords> = {
     before: 'Before',
     after: 'After',
     done: 'Done',
+    tooth: 'Tooth',
+    teeth: 'Teeth',
+    to: 'to',
+    why: 'Why',
+    during: 'During',
+    watched: 'We are keeping an eye on it',
     cta: 'Book a visit',
     whatsapp: 'WhatsApp',
     helloFrom: 'A hello from',
@@ -57,6 +74,12 @@ export const VIDEO_WORDS: Record<'en' | 'ar', VideoWords> = {
     before: 'قبل',
     after: 'بعد',
     done: 'تم',
+    tooth: 'السن',
+    teeth: 'الأسنان',
+    to: 'إلى',
+    why: 'السبب',
+    during: 'أثناء العلاج',
+    watched: 'نتابعه',
     cta: 'احجز زيارتك',
     whatsapp: 'واتساب',
     helloFrom: 'تحية من',

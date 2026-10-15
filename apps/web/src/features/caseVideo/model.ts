@@ -25,11 +25,11 @@ export function mergeVideoCharge(existing: CaseVideoCharge | undefined, incoming
 /** The words of each choice (kept here as plain lists so this file stays light: the case merge and the backup reader import it). */
 export const STUDIO_FORMATS = ['story', 'square', 'wide'] as const;
 export const STUDIO_STYLES = ['clean', 'bold', 'elegant', 'warm', 'words', 'journey', 'phone', 'documentary'] as const;
-export const STUDIO_LENGTHS = ['short', 'full'] as const;
+export const STUDIO_LENGTHS = ['short', 'full', 'story'] as const;
 export const STUDIO_MOODS = ['calm', 'uplifting', 'cinematic', 'energetic', 'none'] as const;
 
 /** Limits that keep a damaged or hostile value small: a case never carries more than this for its video. */
-export const STUDIO_MAX_IDS = 400;
+export const STUDIO_MAX_IDS = 1200;
 export const STUDIO_MAX_TEXTS = 150;
 export const STUDIO_ID_MAX = 80;
 export const STUDIO_TEXT_MAX = 160;

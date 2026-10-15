@@ -296,7 +296,7 @@ export interface CaseVideoStudio {
   at: number;
   format?: 'story' | 'square' | 'wide';
   style?: 'clean' | 'bold' | 'elegant' | 'warm' | 'words' | 'journey' | 'phone' | 'documentary';
-  length?: 'short' | 'full';
+  length?: 'short' | 'full' | 'story';
   mood?: 'calm' | 'uplifting' | 'cinematic' | 'energetic' | 'none';
   /** Draw "Made with CaseCapture" on the closing card. Missing = yes. */
   brandLine?: boolean;
