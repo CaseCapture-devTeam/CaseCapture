@@ -50,7 +50,7 @@ test('J12 team case: invite a colleague by link, he joins, ticks his step, the l
 
   // he ticks his step
   await b.page.getByRole('button', { name: 'Mark done' }).first().click();
-  await expect(b.page.getByText(/1 of 1 steps/).first()).toBeVisible({ timeout: 30_000 });
+  await expect(b.page.getByText('Every step is done')).toBeVisible({ timeout: 30_000 });
 
   // the lead sees the tick (his own case catches up: the page reloads from the team copy)
   await page.keyboard.press('Escape');

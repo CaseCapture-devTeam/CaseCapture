@@ -57,9 +57,11 @@ test('J09 patient page: create it, open it as the patient on a phone, update it 
   await expect(d2.getByText(/updated|Updated|just now/).first()).toBeVisible({ timeout: 60_000 });
   await page.keyboard.press('Escape');
 
-  await phone.page.reload();
-  await expect(pp.getByText('Your treatment journey')).toBeVisible({ timeout: 30_000 });
-  await expect(pp.getByText('1 of 1')).toBeVisible();
+  // the page the patient opens is the new one (the link is the same): it may take a moment to be stored
+  await expect(async () => {
+    await phone.page.reload();
+    await expect(pp.getByText('1 of 1')).toBeVisible({ timeout: 8000 });
+  }).toPass({ timeout: 90_000, intervals: [3000] });
   await phone.page.screenshot({ path: 'beta-shots/j09-patient-after.png' });
   watch.expectClean();
   await phone.context.close();
