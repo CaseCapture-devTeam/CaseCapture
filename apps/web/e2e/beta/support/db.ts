@@ -22,10 +22,18 @@ export async function seedExports(email: string, n: number): Promise<void> {
   const user = await localSql('select id from users where email = ?', [email.toLowerCase()]);
   const userId = String(user.rows[0]?.id);
   if (!userId || userId === 'undefined') throw new Error(`no such account ${email}`);
-  for (let i = 0; i < n; i++) {
-    await localSql(
-      "insert into quota_ledger (id, user_id, case_uuid, event_id, source, counted_at, overage, cycle, charged, kind) values (?, ?, ?, ?, 'trial', ?, 0, 1, 0, 'export')",
-      [randomUUID(), userId, randomUUID(), randomUUID(), Date.now()],
+  // one batch (one short write): the server writes to the same file, and a long series of small writes makes it answer "database is locked"
+  const client = createClient({ url: `file:${dbFile.split(String.fromCharCode(92)).join('/')}` });
+  try {
+    await client.execute('PRAGMA busy_timeout = 10000');
+    await client.batch(
+      Array.from({ length: n }, () => ({
+        sql: "insert into quota_ledger (id, user_id, case_uuid, event_id, source, counted_at, overage, cycle, charged, kind) values (?, ?, ?, ?, 'trial', ?, 0, 1, 0, 'export')",
+        args: [randomUUID(), userId, randomUUID(), randomUUID(), Date.now()],
+      })),
+      'write',
     );
+  } finally {
+    client.close();
   }
 }

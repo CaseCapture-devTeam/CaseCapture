@@ -60,7 +60,9 @@ test('J15 owner console: Insights, Finance (a price change with notice), Setting
   await o.page.getByRole('button', { name: 'Cancel', exact: true }).first().click();
   const confirm = o.page.getByRole('dialog').getByRole('button', { name: /Cancel the change|Yes|Confirm|Cancel/ }).last();
   if (await confirm.isVisible().catch(() => false)) await confirm.click();
-  await expect(o.page.getByText('EGP 10 a case to EGP 12 a case').first()).toBeVisible();
+  await expect(o.page.getByText('Scheduled')).toHaveCount(0, { timeout: 15_000 });
+  const after = (await api.get('/admin/finance/proposals')) as { proposals?: { kind: string; status: string }[] };
+  expect((after.proposals ?? []).filter((p) => p.kind === 'price_per_case' && p.status === 'scheduled')).toEqual([]);
   watch.expectClean();
   await o.context.close();
 });

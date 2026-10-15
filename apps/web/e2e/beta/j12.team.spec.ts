@@ -42,11 +42,11 @@ test('J12 team case: invite a colleague by link, he joins, ticks his step, the l
   await expect(b.page.getByText('Tooth movement: 11').first()).toBeVisible();
   await expectNoSidewaysScroll(b.page, 'shared case');
 
-  // (the one-time practice questions and the 30-second tour come up over the case: close them)
-  for (const name of ['Not now', 'Skip']) {
-    const btn = b.page.getByRole('dialog').getByRole('button', { name, exact: true });
-    await btn.waitFor({ timeout: 8000 }).then(() => btn.click()).catch(() => undefined);
-  }
+  // (the 30-second welcome tour comes first; the one-time practice questions wait for his next Home)
+  const skip = b.page.getByRole('dialog').getByRole('button', { name: 'Skip', exact: true });
+  await skip.waitFor({ timeout: 8000 }).then(() => skip.click()).catch(() => undefined);
+  // the practice questions wait for his next Home: nothing else may cover the case now
+  await expect(b.page.getByRole('dialog')).toHaveCount(0);
 
   // he ticks his step
   await b.page.getByRole('button', { name: 'Mark done' }).first().click();

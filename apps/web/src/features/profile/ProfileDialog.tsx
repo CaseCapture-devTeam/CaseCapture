@@ -67,8 +67,11 @@ export function ProfileDialog() {
   }, [userId, prefsSettled]);
 
   // Never on top of the "How it works" story: a new dentist sees the story first, then these questions on Home.
-  const onStory = useLocation().pathname.startsWith('/how-it-works');
-  const open = status === 'signedIn' && !onStory && shouldAskProfile(user, done);
+  const path = useLocation().pathname;
+  const onStory = path.startsWith('/how-it-works');
+  // ... and not on top of the welcome of a case shared with him (a colleague who just joined sees that welcome first: two pop-ups at once on his first screen); the next Home asks.
+  const onTeamCase = path.startsWith('/cases/shared/');
+  const open = status === 'signedIn' && !onStory && !onTeamCase && shouldAskProfile(user, done);
 
   const remember = useCallback(async () => {
     setDone(true);
