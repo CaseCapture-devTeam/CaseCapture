@@ -29,3 +29,4 @@ apps/web/e2e/.generated
 apps/web/dist-beta
 apps/web/playwright-report-beta
 apps/web/test-results-beta
+apps/web/beta-shots

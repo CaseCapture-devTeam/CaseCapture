@@ -29,3 +29,35 @@ export async function startCase(page: Page, specialty: string): Promise<string> 
   await page.waitForURL(/\/cases\/[a-z0-9]{12}\/photos/);
   return page.url();
 }
+
+/** On the Diagnose step: record "Malposition" on tooth 11 through the tooth pop-up. */
+export async function recordFinding(page: Page, tooth = '11', finding = 'Malposition'): Promise<void> {
+  const t = page.locator(`g[data-fdi="${tooth}"]`).first();
+  await t.scrollIntoViewIfNeeded();
+  await t.click();
+  const d = page.getByRole('dialog');
+  await d.getByText(finding, { exact: true }).first().click();
+  await d.getByRole('button', { name: 'Done' }).click();
+  await d.waitFor({ state: 'hidden' });
+}
+
+/** On the Plan step: choose the suggested treatment for the first problem (it writes its plan line and its step by itself). */
+export async function chooseSuggestedTreatment(page: Page, treatment = 'Tooth movement'): Promise<void> {
+  await page.getByRole('button', { name: 'Choose a treatment' }).first().click();
+  const d = page.getByRole('dialog');
+  await d.getByRole('button', { name: new RegExp(treatment) }).first().click();
+  await d.getByRole('button', { name: 'Done' }).click();
+  await d.waitFor({ state: 'hidden' });
+}
+
+/** The address of one step of the open case. */
+export const stepUrl = (caseUrl: string, step: string): string => caseUrl.replace(/\/[a-z]+$/, `/${step}`);
+
+/**
+ * Open another step of the case by address. The editor saves 0.6 s after the last edit (and on "pagehide"), so wait that long first:
+ * a test that reloads the same instant would be testing the browser's page-close timing, not the app.
+ */
+export async function goStep(page: Page, caseUrl: string, step: string): Promise<void> {
+  await page.waitForTimeout(900);
+  await page.goto(stepUrl(caseUrl, step));
+}
