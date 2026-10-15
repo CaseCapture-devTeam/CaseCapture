@@ -44,6 +44,7 @@ export function LookPanel({
   choices,
   update,
   film,
+  suggested = false,
   clean,
   sample,
   online,
@@ -55,6 +56,8 @@ export function LookPanel({
   choices: StudioChoices;
   update: (fn: (prev: StudioChoices) => StudioChoices) => void;
   film: FilmView | null;
+  /** The tooth by tooth length was chosen for the dentist. */
+  suggested?: boolean;
   clean: CleanCostPlan | null;
   sample: boolean;
   online: boolean;
@@ -69,7 +72,8 @@ export function LookPanel({
   const badge = cleanBadge(clean);
   const short = film?.seconds.short ?? 0;
   const full = film?.seconds.full ?? 0;
-  const seconds = choices.length === 'short' ? short : full;
+  const seconds = film?.seconds[choices.length] ?? 0;
+  const teethCount = film?.teeth ?? 0;
 
   return (
     <div className="flex flex-col gap-6" data-testid="studio-look">
@@ -203,12 +207,19 @@ export function LookPanel({
           options={[
             { value: 'short', label: t('caseVideo.studio.lengthShort') },
             { value: 'full', label: t('caseVideo.studio.lengthFull') },
+            { value: 'story', label: t('caseVideo.studio.lengthStory') },
           ]}
         />
-        <p className="text-[12.5px] leading-snug text-ink-3">{t(choices.length === 'short' ? 'caseVideo.studio.lengthShortHint' : 'caseVideo.studio.lengthFullHint')}</p>
+        <p className="text-[12.5px] leading-snug text-ink-3">{t(choices.length === 'short' ? 'caseVideo.studio.lengthShortHint' : choices.length === 'full' ? 'caseVideo.studio.lengthFullHint' : 'caseVideo.studio.lengthStoryHint')}</p>
+        {choices.length === 'story' && film && (
+          <p className="text-[12.5px] leading-snug text-ink-3" data-testid="length-story-note">
+            {teethCount > 0 ? t('caseVideo.studio.lengthStoryTeeth', { count: teethCount }) : t('caseVideo.studio.lengthStoryNone')}
+            {suggested && teethCount > 0 ? ` ${t('caseVideo.studio.lengthStoryDefault')}` : ''}
+          </p>
+        )}
         {film && (
           <p className="text-[13.5px] font-semibold text-ink tnum" data-testid="length-result" data-seconds={Math.round(seconds)}>
-            {Math.abs(short - full) < 1 ? t('caseVideo.studio.lengthSame', { seconds: Math.round(seconds) }) : t('caseVideo.studio.lengthResult', { seconds: Math.round(seconds) })}
+            {choices.length !== 'story' && Math.abs(short - full) < 1 ? t('caseVideo.studio.lengthSame', { seconds: Math.round(seconds) }) : t('caseVideo.studio.lengthResult', { seconds: Math.round(seconds) })}
           </p>
         )}
       </Group>

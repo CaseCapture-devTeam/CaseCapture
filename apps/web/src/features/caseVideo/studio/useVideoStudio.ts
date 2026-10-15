@@ -19,6 +19,7 @@ import { trackFeature } from '@/features/sync/caseEvents';
 import { commitVideoCharge, commitVideoCleanCharge, commitVideoStudio } from '../commit';
 import { planCleanCost, planVideoCost, videoTakesCase, type CleanCostPlan, type VideoCostPlan } from '../cost';
 import { boardOf, loadFilmPieces, loadStoryKit, type FilmPieces, type StoryKit } from '../make';
+import { STUDIO_LENGTHS } from '../model';
 import type { VideoHelloRow } from '@/storage/db';
 import { helloSeconds } from '@/features/export/video/hello';
 import { dropHello, keepHello, loadHello, clipOfRow } from '../hello/store';
@@ -98,6 +99,9 @@ export function useVideoStudio(c: CaseRecord, sp: Specialty, photos: readonly Ph
   const [state, setState] = useState<VideoState>({ kind: 'idle' });
   const [choices, setChoices] = useState<StudioChoices>(() => choicesOf(c.videoStudio));
   const [story, setStory] = useState<StoryState>({ status: 'loading' });
+  /** The "tooth by tooth" length was chosen for the dentist (the case has teeth with pictures and he never chose a length): the studio says so, once. */
+  const [suggested, setSuggested] = useState(false);
+  const suggestedOnce = useRef(false);
   const [nonce, setNonce] = useState(0);
   const [online, setOnline] = useState(isOnline());
   const [line, setLine] = useState<DeliverLine | null>(null);
@@ -189,6 +193,16 @@ export function useVideoStudio(c: CaseRecord, sp: Specialty, photos: readonly Ph
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [c.id, lang, photoSig, ready.missing, sp, nonce]);
 
+  // the first time the studio reads a case that has teeth with pictures, and the dentist never chose a length, the film is told tooth by tooth
+  useEffect(() => {
+    if (suggestedOnce.current || story.status !== 'ready') return;
+    suggestedOnce.current = true;
+    if (caseRef.current.videoStudio?.length) return;
+    if (!story.kit.input.teeth.some((t) => t.photos.length > 0)) return;
+    setChoices((p) => ({ ...p, length: 'story' }));
+    setSuggested(true);
+  }, [story]);
+
   // ---------------------------------------------------------------- the film these choices make
   const film = useMemo(() => {
     if (story.status !== 'ready') return null;
@@ -196,10 +210,9 @@ export function useVideoStudio(c: CaseRecord, sp: Specialty, photos: readonly Ph
     try {
       const helloOpt = hello ? { seconds: helloSeconds(hello), aspect: hello.w > 0 && hello.h > 0 ? hello.w / hello.h : 9 / 16 } : null;
       const { base, board } = boardOf(kit, pieces, { ...choices, hello: helloOpt });
-      const other = choices.length === 'short' ? 'full' : 'short';
-      const alt = boardOf(kit, pieces, { ...choices, hello: helloOpt, length: other }).board;
-      const seconds = { short: choices.length === 'short' ? board.duration : alt.duration, full: choices.length === 'full' ? board.duration : alt.duration };
-      return { base, board, outline: pieces.outline(board) as OutlineScene[], baseOutline: pieces.outline(base) as OutlineScene[], seconds };
+      // how long each length would make this case (the chosen one is the film itself)
+      const seconds = Object.fromEntries(STUDIO_LENGTHS.map((l) => [l, l === choices.length ? board.duration : boardOf(kit, pieces, { ...choices, hello: helloOpt, length: l }).board.duration])) as Record<(typeof STUDIO_LENGTHS)[number], number>;
+      return { base, board, outline: pieces.outline(board) as OutlineScene[], baseOutline: pieces.outline(base) as OutlineScene[], seconds, teeth: kit.input.teeth.filter((t) => t.photos.length > 0).length };
     } catch {
       return null;
     }
@@ -380,7 +393,7 @@ export function useVideoStudio(c: CaseRecord, sp: Specialty, photos: readonly Ph
   const platform = useMemo(() => detectPlatform(), []);
   const canShare = state.kind === 'done' && platform.canShareFile(state.file.mime, state.file.name);
 
-  return { state, ready, cost, clean, sample, choices, update, hello, keepHello: keepHelloClip, removeHello: removeHelloClip, story, film, online, canMake, needsCharge, needsClean, start, confirmConsent, closeConsent, cancel, reset, reload, deliver, canShare, line, lang, flush };
+  return { state, ready, cost, clean, sample, choices, update, hello, keepHello: keepHelloClip, removeHello: removeHelloClip, story, film, suggested: suggested && choices.length === 'story', online, canMake, needsCharge, needsClean, start, confirmConsent, closeConsent, cancel, reset, reload, deliver, canShare, line, lang, flush };
 }
 
 export type VideoStudio = ReturnType<typeof useVideoStudio>;

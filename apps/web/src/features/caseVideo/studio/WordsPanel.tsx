@@ -12,7 +12,7 @@ import { clearEdits, editCount, setFlag, setText, type Edits } from './choices';
  * is always part of the video (it carries the clinic's details), so it has no switch.
  */
 
-const ORDER: ChapterId[] = ['open', 'problem', 'records', 'findings', 'plan', 'treatment', 'result', 'wipe', 'close'];
+const ORDER: ChapterId[] = ['open', 'problem', 'records', 'findings', 'plan', 'treatment', 'tooth', 'result', 'wipe', 'close'];
 const CHAPTER_KEY: Record<ChapterId, string> = {
   open: 'chapterOpen',
   problem: 'chapterProblem',
@@ -20,6 +20,7 @@ const CHAPTER_KEY: Record<ChapterId, string> = {
   findings: 'chapterFindings',
   plan: 'chapterPlan',
   treatment: 'chapterTreatment',
+  tooth: 'chapterTooth',
   result: 'chapterResult',
   wipe: 'chapterWipe',
   close: 'chapterClose',
@@ -172,8 +173,12 @@ function LineRow({
   );
 }
 
+/** The tooth chapter a scene belongs to ("tooth-2" for its scene and "tooth-2-p1" for its picture pages). */
+const unitOf = (id: string): string | null => /^(tooth-d+)(?:-pd+)?$/.exec(id)?.[1] ?? null;
+
 function SceneBlock({
   scene,
+  sceneIds,
   heading,
   edits,
   baseText,
@@ -182,6 +187,8 @@ function SceneBlock({
   onText,
 }: {
   scene: OutlineScene;
+  /** The scenes the switch of this part turns on or off together (a tooth chapter's scene carries the switch of its picture pages too). */
+  sceneIds: readonly string[];
   heading: string | null;
   edits: Edits;
   baseText: Map<string, string>;
@@ -195,8 +202,8 @@ function SceneBlock({
     <div data-testid={`scene-${scene.id}`} data-on={scene.on}>
       {heading !== null && (
         <div className="flex items-center gap-1">
-          {!locked && <Toggle on={scene.on} label={t(scene.on ? 'caseVideo.studio.hidePart' : 'caseVideo.studio.showPart')} onChange={(v) => onToggle(scene.id, v)} testId={`toggle-${scene.id}`} />}
-          <div className="min-w-0 flex-1 text-[12.5px] font-semibold text-ink-3">
+          {!locked && <Toggle on={scene.on} label={t(sceneIds.length > 1 ? (scene.on ? 'caseVideo.studio.hideChapter' : 'caseVideo.studio.showChapter') : scene.on ? 'caseVideo.studio.hidePart' : 'caseVideo.studio.showPart')} onChange={(v) => sceneIds.forEach((id) => onToggle(id, v))} testId={`toggle-${scene.id}`} />}
+          <div dir="auto" className="min-w-0 flex-1 text-[12.5px] font-semibold text-ink-3">
             {heading}
             {!scene.on && <span className="ms-2 rounded-full bg-surface-3 px-2 py-0.5 text-[11.5px] text-ink-2">{t('caseVideo.studio.hidden')}</span>}
           </div>
@@ -304,7 +311,17 @@ export function WordsPanel({
               {isOpen && (
                 <div id={panel} className="vs-rise cue-gentle flex flex-col gap-2 px-2 pb-3">
                   {scenes.map((s, i) => (
-                    <SceneBlock key={s.id} scene={s} heading={scenes.length > 1 ? t('caseVideo.studio.part', { n: i + 1 }) : null} edits={edits} baseText={baseText} isSafe={isSafe} onToggle={toggle} onText={text} />
+                    <SceneBlock
+                      key={s.id}
+                      scene={s}
+                      sceneIds={s.kind === 'tooth' ? scenes.filter((x) => unitOf(x.id) === unitOf(s.id)).map((x) => x.id) : [s.id]}
+                      heading={id === 'tooth' ? `${s.lines[0]?.text ?? ''}${s.kind === 'toothPhotos' ? ` · ${t('caseVideo.studio.toothPictures')}` : ''}` : scenes.length > 1 ? t('caseVideo.studio.part', { n: i + 1 }) : null}
+                      edits={edits}
+                      baseText={baseText}
+                      isSafe={isSafe}
+                      onToggle={toggle}
+                      onText={text}
+                    />
                   ))}
                 </div>
               )}
