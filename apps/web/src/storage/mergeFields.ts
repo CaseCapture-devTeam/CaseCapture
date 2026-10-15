@@ -425,6 +425,6 @@ function stable(x: unknown): string {
 
 /** Do two copies of a case hold the same content? Their `updatedAt` and the Drive bookkeeping (which are about the device) are not compared. */
 export function sameCaseContent(a: CaseRecord, b: CaseRecord): boolean {
-  const strip = ({ updatedAt: _u, driveFolderId: _f, driveSyncedAt: _s, ...rest }: CaseRecord) => rest;
+  const strip = ({ updatedAt: _u, driveFolderId: _f, driveSyncedAt: _s, dirty: _d, ...rest }: CaseRecord) => rest;
   return stable(strip(a)) === stable(strip(b));
 }

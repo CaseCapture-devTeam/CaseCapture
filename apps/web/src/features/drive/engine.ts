@@ -795,7 +795,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     if (codes.size + kept.length > MAX_TARGETED_CASES) return fullLook();
     const items: TargetItem[] = [];
     for (const [code, at] of codes) {
-      const row = await db.cases.filter((c) => c.syncId === code).first();
+      const row = await db.cases.where('syncId').equals(code).first();
       if (!row) return fullLook(); // a case this device does not have (yet): the full look brings it
       items.push({ caseId: row.id, at });
     }

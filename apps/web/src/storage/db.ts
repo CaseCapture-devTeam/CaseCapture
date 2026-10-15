@@ -5,6 +5,7 @@ import type { Specialty } from '@/features/specialties/catalog';
 import type { NextSlots, Sections } from '@/features/templates/types';
 import type { SubmissionFields } from '@/features/billing/logic';
 import { installStorageTiming } from '@/features/drive/diag/storageTiming';
+import { dirtyOf, installDirtyMarks } from './dirty';
 
 /** One learned value for a field ("ortho|plan.appliance", "ortho|findings", …). */
 export interface LearnedItem {
@@ -248,6 +249,20 @@ export class CaseCaptureDB extends Dexie {
     this.version(7).stores({ photoTiny: 'id' });
     // v8: the dentist's own hello for a case video (see VideoHelloRow). A new device-only table; nothing that exists changes, so there is no upgrade step.
     this.version(8).stores({ videoHello: 'caseId' });
+    // v9: the backup finds what is waiting WITHOUT reading everything. Every case gets a "dirty" mark (1 while it is newer than its last backup; kept by the hooks in ./dirty.ts) with an
+    // index, and "syncId" is indexed (the instant mirror and the targeted looks find a case by it). The upgrade fills the mark for the cases that exist.
+    this.version(9)
+      .stores({ cases: 'id, specialty, status, updatedAt, createdAt, deletedAt, dirty, syncId, *tags' })
+      .upgrade((tx) =>
+        tx
+          .table<CaseRecord, string>('cases')
+          .toCollection()
+          .modify((c) => {
+            c.dirty = dirtyOf(c);
+          }),
+      );
+    // The dirty mark of every case ("waiting for backup") is kept by two hooks, so every write door keeps it right (see ./dirty.ts). (After the versions: a table exists only once its schema is declared.)
+    installDirtyMarks(this.cases);
   }
 }
 

@@ -460,7 +460,7 @@ export function createMirror(deps: MirrorDeps): Mirror {
       return;
     }
     // Cheap first: a case this device does not have, or already has in this version or a newer one, needs no opening at all.
-    const local = await deps.getDb().cases.filter((c) => c.syncId === msg.code).first();
+    const local = await deps.getDb().cases.where('syncId').equals(msg.code).first();
     if (!local) {
       skip('notHere');
       return;

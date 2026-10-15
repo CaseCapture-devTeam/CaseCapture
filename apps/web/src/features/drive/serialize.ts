@@ -29,12 +29,12 @@ export interface CaseBackupFile {
   kind: 'case';
   /** When this copy was written. */
   savedAt: number;
-  case: Omit<CaseRecord, 'driveFolderId' | 'driveSyncedAt'>;
+  case: Omit<CaseRecord, 'driveFolderId' | 'driveSyncedAt' | 'dirty'>;
   photos: BackupPhotoMeta[];
 }
 
 export function caseBackupFile(c: CaseRecord, photos: readonly PhotoRecord[], savedAt: number): CaseBackupFile {
-  const { driveFolderId: _folder, driveSyncedAt: _synced, ...caseFields } = c;
+  const { driveFolderId: _folder, driveSyncedAt: _synced, dirty: _dirty, ...caseFields } = c;
   return {
     formatVersion: FORMAT_VERSION,
     kind: 'case',

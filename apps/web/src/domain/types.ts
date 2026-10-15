@@ -384,6 +384,8 @@ export interface CaseRecord {
   driveFolderId?: string | null;
   /** The case's `updatedAt` as it was when it was last fully copied to Drive; the case is waiting for backup while `updatedAt` is newer. Device-only. */
   driveSyncedAt?: number | null;
+  /** `1` while `updatedAt` is newer than `driveSyncedAt` (the case waits for backup), else `0`. Kept by database hooks (`storage/dirty.ts`); indexed; device-only, never written to Drive or a file. */
+  dirty?: 0 | 1;
   /**
    * Random UUID that stands for this case in the anonymous usage events sent to the server (the local `id` is not
    * a UUID and must never change). Filled in by the database upgrade and, for anything older, by `ensureSyncId`.

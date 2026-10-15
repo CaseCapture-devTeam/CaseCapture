@@ -115,7 +115,7 @@ export async function applyCaseSignal(msg: CaseSignalMessage, given?: ApplyDeps)
   const deps = given ?? (await liveDeps());
   const { db } = deps;
   if (msg.from && msg.from === deps.selfDevice()) return 'ignored'; // this device's own echo
-  const local = await db.cases.filter((c) => c.syncId === msg.code).first();
+  const local = await db.cases.where('syncId').equals(msg.code).first();
   if (!local) return 'ignored'; // not on this device (yet): the Drive pass brings the state
   const caseId = local.id;
 
