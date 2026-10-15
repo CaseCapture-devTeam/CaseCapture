@@ -134,4 +134,72 @@ You should see: Insights numbers that load, a setting that saves and survives a 
 
 ## Part 2. For the builder
 
-(Filled in below as the work finished.)
+### How it was tested
+- One command starts the real local app: `apps/web/e2e/beta/support/stack.mjs` runs the real API (Hono on a throw-away SQLite file, mail printed to a log file) and the built web app (`vite preview` forwarding /v1), on web 5392 and api 8822. Run the journeys with `npx playwright test -c playwright.beta.config.ts` from `apps/web`. An already running stack is reused; `BETA_REUSE_BUILD=1` skips the rebuild.
+- Specs are in `apps/web/e2e/beta/` (j01 to j17), helpers in `e2e/beta/support/`. Every test makes its own made-up dentist (unique e-mail, phone and fake client address, because the server limits sign-ups and logins per address). The e-mail verification link is read from the server's printed mail. Screenshots and traces are kept on failure (`test-results-beta/`).
+- Projects: chromium (desktop), Pixel 7 (Chromium phone), iPhone 14 (WebKit phone). Journeys 16 (Arabic) and 17 (speed sweep) are extra and use a 360 px phone.
+- Not real here: Google Drive, e-mail delivery, phone push, the payment AI (no key, so a receipt waits for the owner), the Cloudflare live line.
+
+### Journey table
+
+pass = passed at the first run; fixed = a bug was found, fixed, and the journey now passes; open = something is left (see below).
+
+| # | Journey | chromium | Pixel 7 | iPhone 14 | Result |
+|---|---|---|---|---|---|
+| 1 | Sign up, verify, profile, Home | pass | fixed | pass | fixed: the round support button covered "Skip" of the story on a phone |
+| 2 | Sample case, export, Make my own | pass | pass | pass | pass |
+| 3 | New case, photos, before / after, patient | pass | pass | not run (A) | pass |
+| 4 | Diagnose: chart, ceph, key findings | pass | pass | pass | pass |
+| 5 | Plan: treatments, steps, summary | pass | pass | pass | pass |
+| 6 | Track: tick, move, finish | pass | pass | pass | pass |
+| 7 | Export PowerPoint, PDF, web page, files opened | pass | pass | not run (A) | pass (13 slides, 13 pages, no broken picture) |
+| 8 | Share link, stranger on 360 px, Forward, sign-up | pass | pass | not run (A) | fixed: face-photo agreement, "Presented by" room, dots strip |
+| 9 | Patient page, phone, update | pass | pass | not run (A) | fixed: update bar squeezed to one word per line |
+| 10 | Case video: make, play back | pass | pass | not run (A) | fixed: file ended on a black frame; list sat in the top half |
+| 11 | Recharge with a receipt, owner approves | pass | pass | not run (A) | pass |
+| 12 | Team case with a colleague by link | pass | pass | not run (A) | fixed: two pop-ups at once on the colleague's first screen |
+| 13 | Two devices, one account | pass | pass | pass | pass on the pulse path (B) |
+| 14 | Public portfolio | pass | pass | not run (A) | pass (seeded exports, C) |
+| 15 | Owner console: Insights, Settings, Finance approval | pass | pass | pass | pass |
+| 16 | Arabic on 360 px (extra) | pass | not run | not run | pass |
+| 17 | Every main screen at 360 px, mid-phone speed (extra) | pass | n/a | n/a | open: 3.0 to 3.5 s (D) |
+
+(A) Playwright's WebKit for Windows cannot store any file (Blob) in IndexedDB. A one-line probe `indexedDB.put(new Blob(...))` fails the same way outside the app, so no photo can be added there. The photo journeys run on Chromium and Pixel 7 only. Real Safari is fine. The iPhone 14 project still runs journeys 1, 2, 4, 5, 6, 13 and 15.
+(B) The local Node server has no live line (it is a Cloudflare Durable Object): the WebSocket answers 503. Journey 13 therefore proves the fallback: an edit saved on one device (Settings, Account) reaches the other device through the 20 second pulse with no reload, and a third, freshly signed-in device already has it. The instant mirror itself has to be tested on the test site with two real phones.
+(C) The portfolio needs 10 finished cases. The test adds 10 export rows to the account directly in the throw-away local database (`e2e/beta/support/db.ts`), then makes one real finished case.
+(D) See "Speed".
+
+### Bugs found and fixed (each its own commit, each with a test)
+1. **Support button over "Skip"** (`c0b93460`). On a phone the round support button sat over the "Skip" button of the How it works story, so a new dentist could not skip it. The button is now hidden on that page (unit test).
+2. **A face picture shared without asking the patient (privacy)** (`6c1f4579`, `0a2c16e1`). The "Cover / profile photo" group was not counted as a face group, so a face photo placed there skipped the "My patient agreed" question when sharing a link, making a patient page and making a video. It now counts (unit tests for the share build and the patient page).
+3. **Shared page: "Presented by" over the cover photo, and the dots at 360 px** (`dd09630d`). The share bar moves the case page's own top row down by 56 px, but the sections kept their old top room, so "Presented by Dr ..." could sit on a cover photo. Every section now leaves that much more room (screen only). At 360 px the round navigation dots touched text and photos at the right edge: every section now keeps a 32 px strip for them. The strip is in the page's own fit rules, so links shared earlier are put right when opened too. Journey 8 checks it by geometry, and the existing 63 share-page phone tests still pass.
+4. **The video ended on a black frame** (`eeb4ef78`). Measured on a real file: 903 picture frames (30.100 s) against 30.117 s of sound, so the sound ran past the last picture. The file now holds the closing card for 0.3 s after the last second (the film length told to the dentist is unchanged). Journey 10 reads the track lengths from the file, checks the picture is never shorter than the sound, and checks that the last frame is not black.
+5. **Video lists in the top half of the frame** (`8f3ae345`). A short list now sits in the middle of the body (unit test).
+6. **The "Update the patient's page?" bar** (`ea4a5007`). Next to its three buttons its words were squeezed to one word per line on the Track page. The buttons now wrap under the text (journey 9 checks the width).
+7. **Two pop-ups on a new colleague's first screen** (`bf926daf`). A colleague who joined by an invite link saw the "Tell us about your practice" questions stacked on top of the welcome tour of the shared case. The questions now wait for his next Home (unit test).
+
+Test-stack notes found on the way (not app bugs, filtered in `support/app.ts`): Playwright's `serviceWorkers: 'block'` makes a sandboxed frame throw "serviceWorker" errors; WebKit prints "interactive-widget" and "access control checks" notes; the local server has no live line (503, and 429 on the ticket after many page loads); a seed script and the server writing to the same SQLite file at once give "database is locked" (production uses D1). `e2e/support/serve.mjs` now finds vite from a git worktree too.
+
+### Leftovers from the round 26 and 27 status files
+- Fixed: shared page "Presented by" and dots; video black end; video lists in the top half.
+- Not reproduced: "only some steps showed their photo" in the video (all step photos drew in the test case; the owner's case is needed).
+- Not changed: "a very slow phone records at about 14 frames a second". That is the live recorder path (phones without WebCodecs audio). The WebCodecs path draws every frame at its exact time. A real slow iPhone is needed to measure it.
+- Product choices, not defects, left alone: only three kinds of change can be proposed in Finance; the notice text in Messaging does not follow an edit; on a short computer screen the specialty buttons of the home film are below the fold (the "Start free" button is above it).
+
+### Speed (journey 17)
+Chromium with the CPU slowed 4 times and a 4G line, the app installed (service worker kept its files), a full reload of every main screen: 3.0 to 3.5 s until the page title shows (the app needs about 2 s to start, then the title). The first ever load on that line took about 9 s (about 3 MB of script is fetched; the owner console's text files are also pre-loaded for dentists and not used). No screen is slower than another; the cost is the start of the app. The test holds a limit of 4.5 s to catch new slowdowns. Suggested next step (not done, it changes the build): stop the dentist's first load from fetching `assets/i18n/i18n-console-*` and split the 640 KB `index.js`.
+
+### Suggestions (design choices, not changed)
+- The "Tell us about your practice" questions also appear for the owner and any staff account in the console. Staff who are not dentists could skip them.
+- "Publish the page" and "Unpublish the page" in the portfolio are almost the same words in the same place, and the first case already publishes the page. Consider "Take the page offline".
+- Finance, Decisions: the price card still says "A proposal is waiting" after the change is scheduled.
+- The editor saves 0.6 s after the last edit and again when the page is hidden. A page closed in less than that depends on the browser finishing the write. Tests wait 0.9 s. Real phones are fine in practice.
+- A colleague who came by invite should perhaps never get the first-run practice questions.
+- The payment screen still shows "SAMPLE payment details for development only". Type the real numbers in the console (Settings, Payments) before the beta.
+
+### What could not be tested locally
+- Google Drive backup and restore, e-mail delivery by Resend, phone push, the payment AI reader, the instant mirror (live line), the real iPhone and iPad share sheet and "Save to Files", saving a video into a phone's gallery or WhatsApp Status (the save dialog is the device's own), real mobile networks, and real in-app browsers (Facebook, Instagram).
+- WebKit (iPhone 14 here) cannot store photos on Windows (see A), so the photo journeys have not run on WebKit.
+
+### Numbers
+Final run of the journeys: 51 test runs on three projects, 41 passed, 10 skipped on purpose (the WebKit photo limit, A), 0 failed. Type checks of api, web, shared and the e2e folder are clean; api 2,372 tests pass; web 14,325 tests pass (46 skipped by design); eslint is clean on every touched folder; the existing share and web-page phone tests (63) still pass.
