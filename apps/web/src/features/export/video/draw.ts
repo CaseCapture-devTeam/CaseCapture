@@ -15,6 +15,8 @@ import {
 } from './layout';
 import { FONT_AR, FONT_SANS, FONT_SERIF, resolveStyle, type ResolvedStyle } from './style';
 import { ARABIC, layoutText, type TextLayout } from './text';
+import { PACKS } from './packs';
+import type { DrawKit } from './packs/kit';
 import { frameAt, type Frame } from './timeline';
 import type { Scene, Storyboard, StoryItem, StoryPhoto } from './types';
 
@@ -1039,7 +1041,50 @@ export function createRenderer(mainCtx: Ctx, sb: Storyboard, assets: Assets, dep
     }
   };
 
-  const draws: { [K in Scene['kind']]: Draw<K> } = { intro, problem, findings, gallery, plan, steps, after, wipe, card: cardScene };
+  const standard: { [K in Scene['kind']]: Draw<K> } = { intro, problem, findings, gallery, plan, steps, after, wipe, card: cardScene };
+  // a look that tells the story another way draws some (or all) of its scenes itself, with the same tools
+  const kit: DrawKit = {
+    sb,
+    W,
+    H,
+    rtl,
+    tall,
+    wide,
+    M,
+    S,
+    col,
+    E,
+    assets,
+    get cx() {
+      return cx;
+    },
+    base: standard,
+    titleFont,
+    bodyFont,
+    measure,
+    layout,
+    fit,
+    words,
+    pill,
+    card,
+    rr,
+    flip,
+    bx,
+    photoFrame,
+    photoContent,
+    aspectOfPhoto,
+    badge,
+    logo,
+    sprite: (key, w, h, paintFn) => img(sprite(key, w, h, paintFn)),
+    mixHex,
+    toothPath,
+    fillBg: () => {
+      cx.fillStyle = col.bg;
+      cx.fillRect(0, 0, W, H);
+    },
+  };
+  const pack = PACKS[S.id]?.(kit);
+  const draws = { ...standard, ...pack?.scenes } as { [K in Scene['kind']]: Draw<K> };
   const drawScene = (s: Scene, u: number, d: number) => {
     (draws[s.kind] as (s: Scene, u: number, d: number) => void)(s, u, d);
   };
@@ -1137,6 +1182,17 @@ export function createRenderer(mainCtx: Ctx, sb: Storyboard, assets: Assets, dep
           mainCtx.translate(-W / 2, -H / 2);
           mainCtx.drawImage(img(lb.cv), 0, 0);
           mainCtx.restore();
+        } else if (kind === 'dip') {
+          // out to black, then in from black
+          mainCtx.save();
+          if (k < 0.5) {
+            mainCtx.globalAlpha = 1 - 2 * k;
+            mainCtx.drawImage(img(old), 0, 0);
+          } else {
+            mainCtx.globalAlpha = 2 * k - 1;
+            mainCtx.drawImage(img(lb.cv), 0, 0);
+          }
+          mainCtx.restore();
         } else if (kind === 'rise') {
           mainCtx.drawImage(img(old), 0, 0);
           mainCtx.save();
@@ -1154,11 +1210,14 @@ export function createRenderer(mainCtx: Ctx, sb: Storyboard, assets: Assets, dep
         drawScene(s, f.u, f.d);
       }
     }
+    pack?.overlay?.(f);
     sampleMark();
     // the thin progress line at the bottom of every frame
-    const dur = Math.max(0.001, sb.duration);
-    mainCtx.fillStyle = S.dark ? col.accent : 'rgba(125,211,252,0.9)';
-    mainCtx.fillRect(rtl ? W - (f.t / dur) * W : 0, H - 10, (f.t / dur) * W, 10);
+    if (!pack?.ownProgress) {
+      const dur = Math.max(0.001, sb.duration);
+      mainCtx.fillStyle = S.dark ? col.accent : 'rgba(125,211,252,0.9)';
+      mainCtx.fillRect(rtl ? W - (f.t / dur) * W : 0, H - 10, (f.t / dur) * W, 10);
+    }
     mainCtx.restore();
   };
 

@@ -8,8 +8,9 @@ import type { EasingKind } from './ease';
  * Pure, no browser.
  */
 
-export type VideoStyleId = 'clean' | 'bold' | 'elegant' | 'warm';
-export const VIDEO_STYLE_IDS: readonly VideoStyleId[] = ['clean', 'bold', 'elegant', 'warm'];
+export type VideoStyleId = 'clean' | 'bold' | 'elegant' | 'warm' | 'words' | 'journey' | 'phone' | 'documentary';
+/** The four looks of the first round, then four that tell the story another way: big moving words, a journey map, a phone, a documentary. */
+export const VIDEO_STYLE_IDS: readonly VideoStyleId[] = ['clean', 'bold', 'elegant', 'warm', 'words', 'journey', 'phone', 'documentary'];
 export const DEFAULT_STYLE: VideoStyleId = 'clean';
 
 export const FONT_SERIF = '"CC Fraunces", Georgia, "Times New Roman", serif';
@@ -17,11 +18,11 @@ export const FONT_SANS = '"Inter Variable", Inter, "Segoe UI", system-ui, -apple
 export const FONT_AR = '"IBM Plex Sans Arabic", "Noto Naskh Arabic", "Segoe UI", Tahoma, sans-serif';
 
 /** How a scene's title is dressed. */
-export type TitleTreatment = 'underline' | 'band' | 'rule' | 'pill';
+export type TitleTreatment = 'underline' | 'band' | 'rule' | 'pill' | 'none';
 /** How a title and its words come in. */
 export type TitleReveal = 'words' | 'pop' | 'fade';
 /** How one scene gives way to the next. */
-export type TransitionKind = 'fade' | 'slide' | 'zoom' | 'rise';
+export type TransitionKind = 'fade' | 'slide' | 'zoom' | 'rise' | 'dip';
 export type BackgroundKind = 'glow' | 'flat' | 'bands';
 
 export interface VideoStyle {
@@ -150,6 +151,98 @@ export const VIDEO_STYLES: Readonly<Record<VideoStyleId, VideoStyle>> = {
     transition: { kind: 'rise', seconds: 0.5 },
     easing: 'gentle',
     pace: 1.1,
+  },
+  words: {
+    id: 'words',
+    name: { en: 'Big moving words', ar: 'كلمات كبيرة متحركة' },
+    blurb: { en: 'Bold words pop on the beat, with big captions you can read with the sound off.', ar: 'كلمات كبيرة تظهر مع الإيقاع وعناوين واضحة تُقرأ بدون صوت.' },
+    dark: true,
+    bg: '#0b0d12',
+    surface: '#171a22',
+    ink: '#ffffff',
+    ink2: '#d5d9e2',
+    accent: '#ffcf33',
+    deep: '#3a2a00',
+    fonts: { title: 'sans', titleWeight: 800, body: 'sans', bodyWeight: 800 },
+    title: 'none',
+    reveal: 'pop',
+    titleScale: 1.1,
+    titleAlign: 'start',
+    background: 'flat',
+    radius: 30,
+    shadow: 0.9,
+    transition: { kind: 'slide', seconds: 0.18 },
+    easing: 'snappy',
+    pace: 0.85,
+  },
+  journey: {
+    id: 'journey',
+    name: { en: 'Journey map', ar: 'خريطة الرحلة' },
+    blurb: { en: 'The treatment as a path with milestones. Before at the start, after at the end.', ar: 'العلاج كطريق بمحطات. قبل في البداية وبعد في النهاية.' },
+    dark: false,
+    bg: '#fbfaf5',
+    surface: '#ffffff',
+    ink: '#16201f',
+    ink2: '#45524f',
+    accent: '#0d8a78',
+    deep: '#0b4a43',
+    fonts: { title: 'sans', titleWeight: 800, body: 'sans', bodyWeight: 600 },
+    title: 'underline',
+    reveal: 'words',
+    titleScale: 0.92,
+    titleAlign: 'start',
+    background: 'flat',
+    radius: 34,
+    shadow: 0.8,
+    transition: { kind: 'slide', seconds: 0.5 },
+    easing: 'smooth',
+    pace: 1.05,
+  },
+  phone: {
+    id: 'phone',
+    name: { en: 'Case inside a phone', ar: 'الحالة داخل هاتف' },
+    blurb: { en: 'The case on a phone screen that scrolls and turns, like an app advert.', ar: 'الحالة على شاشة هاتف تتحرك وتدور مثل إعلان تطبيق.' },
+    dark: false,
+    bg: '#eaeef6',
+    surface: '#ffffff',
+    ink: '#101521',
+    ink2: '#445068',
+    accent: '#2559d6',
+    deep: '#162a63',
+    fonts: { title: 'sans', titleWeight: 800, body: 'sans', bodyWeight: 600 },
+    title: 'none',
+    reveal: 'words',
+    titleScale: 1,
+    titleAlign: 'start',
+    background: 'glow',
+    radius: 30,
+    shadow: 1,
+    transition: { kind: 'rise', seconds: 0.45 },
+    easing: 'smooth',
+    pace: 1.05,
+  },
+  documentary: {
+    id: 'documentary',
+    name: { en: 'Documentary', ar: 'وثائقي فاخر' },
+    blurb: { en: 'Slow camera, black bars, thin titles. Quiet and luxurious.', ar: 'كاميرا بطيئة وأشرطة سوداء وعناوين رفيعة. هادئ وفاخر.' },
+    dark: true,
+    bg: '#08090b',
+    surface: '#14161a',
+    ink: '#f1ede4',
+    ink2: '#c7c1b3',
+    accent: '#c2a878',
+    deep: '#3f3320',
+    fonts: { title: 'serif', titleWeight: 400, body: 'sans', bodyWeight: 500 },
+    title: 'none',
+    reveal: 'fade',
+    titleScale: 0.9,
+    titleAlign: 'start',
+    background: 'flat',
+    radius: 6,
+    shadow: 0.6,
+    transition: { kind: 'dip', seconds: 0.9 },
+    easing: 'gentle',
+    pace: 1.4,
   },
 };
 
