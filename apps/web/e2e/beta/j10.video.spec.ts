@@ -1,6 +1,7 @@
 import { test, expect, createAccount, login, watchErrors } from './support/app';
 import { buildFullCase, goStep } from './support/flows';
 import { NO_BLOBS } from './support/skips';
+import { mp4Tracks } from './support/mp4';
 
 test('J10 case video: open the studio, choose a style, make a short video, save it', async ({ page, request, browserName }) => {
   test.skip(browserName === 'webkit', NO_BLOBS);
@@ -16,7 +17,7 @@ test('J10 case video: open the studio, choose a style, make a short video, save 
   await expect(studio.getByText('Case video studio').first()).toBeVisible();
   await expect(studio.getByText(/0:\d\d \/ 0:\d\d/)).toBeVisible({ timeout: 30_000 });
   await studio.getByText('Elegant dark', { exact: true }).click();
-  await studio.getByText('No music', { exact: true }).click();
+  await studio.getByText('Calm', { exact: true }).click();
   await studio.getByRole('radio', { name: /Short|Full story/ }).first().click().catch(() => undefined);
 
   // make it: honest progress, then a file
@@ -28,10 +29,17 @@ test('J10 case video: open the studio, choose a style, make a short video, save 
   await expect(save).toBeVisible({ timeout: 240_000 });
   await page.screenshot({ path: 'beta-shots/j10-done.png' });
   // the finished film plays in the dialog: read it back from the player (saving goes through the device's own save dialog, which a test cannot press)
+  const b64 = await studio.locator('video').evaluate(async (v: HTMLVideoElement) => {
+    const buf = new Uint8Array(await (await (await fetch(v.currentSrc)).blob()).arrayBuffer());
+    let s = '';
+    for (let i = 0; i < buf.length; i += 8192) s += String.fromCharCode(...buf.subarray(i, i + 8192));
+    return btoa(s);
+  });
+  // the picture runs at least as long as the sound: nothing after the last picture (the file ended on a black frame when the sound ran 17 ms longer)
+  const tracks = mp4Tracks(Buffer.from(b64, 'base64'));
+  expect(tracks.video, 'the file has a picture track').not.toBeNull();
+  if (tracks.audio !== null) expect(tracks.video!).toBeGreaterThanOrEqual(tracks.audio);
   const film = await studio.locator('video').evaluate(async (v: HTMLVideoElement) => {
-    const res = await fetch(v.currentSrc);
-    const head = new Uint8Array((await res.clone().blob()).slice(0, 12).size ? await (await res.clone().blob()).slice(0, 12).arrayBuffer() : new ArrayBuffer(0));
-    const size = (await res.blob()).size;
     await new Promise<void>((ok) => (v.readyState >= 1 ? ok() : v.addEventListener('loadedmetadata', () => ok(), { once: true })));
     const canvas = document.createElement('canvas');
     canvas.width = 90;
@@ -52,13 +60,12 @@ test('J10 case video: open the studio, choose a style, make a short video, save 
     const marks = [dur / 2, dur - 1.5, dur - 0.5, dur - 0.1, dur - 0.034];
     const lums: number[] = [];
     for (const t of marks) lums.push(await lum(t));
-    return { dur, size, head: Array.from(head), lums };
+    return { dur, lums };
   });
-  expect(film.size).toBeGreaterThan(50_000);
+  const bytes = Buffer.from(b64, 'base64');
+  expect(bytes.length).toBeGreaterThan(50_000);
   expect(film.dur).toBeGreaterThan(10);
-  const box = String.fromCharCode(...film.head.slice(4, 8));
-  expect(box === 'ftyp' || film.head[0] === 0x1a, 'a real video file').toBe(true);
-  console.log('LUMS', film.lums.join(','), 'dur', film.dur);
+  expect(bytes.subarray(4, 8).toString('latin1') === 'ftyp' || bytes[0] === 0x1a, 'a real video file').toBe(true);
   // the film must not end on a black frame: the closing card is held to the last frame
   const last = film.lums[film.lums.length - 1]!;
   expect(last, `last frame brightness ${last} (frames before: ${film.lums.join(', ')})`).toBeGreaterThan(12);
