@@ -39,15 +39,24 @@ export type VideoProblem =
   | { code: 'clean_error' }
   | { code: 'unsupported' }
   | { code: 'pictures_unreadable' }
-  | { code: 'picture_failed'; counted: boolean }
-  | { code: 'failed'; counted: boolean };
+  | { code: 'picture_failed'; counted: boolean; detail?: string }
+  | { code: 'failed'; counted: boolean; detail?: string };
+
+/** The browser's own words for what went wrong, as one short line (a browser error string; it never holds patient data). */
+export function errorDetail(e: unknown): string {
+  const x = (e ?? {}) as { name?: unknown; message?: unknown; code?: unknown };
+  const msg = typeof x.message === 'string' ? x.message : '';
+  const name = typeof x.name === 'string' && x.name !== 'Error' && x.name !== 'VideoError' && !msg.startsWith(x.name) ? x.name : '';
+  const base = [name, msg].filter(Boolean).join(': ') || (typeof x.code === 'string' ? x.code : '') || String(e ?? 'unknown');
+  return base.replace(/\s+/g, ' ').trim().slice(0, 300);
+}
 
 export type VideoState =
   | { kind: 'idle' }
   /** A face photo may be in the film: the consent reminder is open. */
   | { kind: 'consent' }
   | { kind: 'working'; phase: 'checking' | 'prepare' | 'record' | 'finish'; fraction: number; secondsLeft: number | null; paused: boolean }
-  | { kind: 'done'; url: string; file: DeliverFile; seconds: number; format: StudioChoices['format']; container: 'mp4' | 'webm'; music: boolean }
+  | { kind: 'done'; url: string; file: DeliverFile; seconds: number; format: StudioChoices['format']; container: 'mp4' | 'webm'; music: boolean; way: 'webcodecs' | 'recorder'; bitrate: number }
   | { kind: 'problem'; problem: VideoProblem }
   | { kind: 'cancelled' };
 
@@ -97,6 +106,8 @@ export function useVideoStudio(c: CaseRecord, sp: Specialty, photos: readonly Ph
   const abort = useRef<AbortController | null>(null);
   const alive = useRef(true);
   const urlRef = useRef<string | null>(null);
+  /** After a failure the next try uses the other way (the browser's recorder), once; reset when a video is made. Kept per case. */
+  const retryWay = useRef<{ caseId: string; path: 'recorder' | undefined; detail: string }>({ caseId: '', path: undefined, detail: '' });
   const caseRef = useRef(c);
   caseRef.current = c;
 
@@ -227,6 +238,7 @@ export function useVideoStudio(c: CaseRecord, sp: Specialty, photos: readonly Ph
     set({ kind: 'working', phase: 'checking', fraction: 0, secondsLeft: null, paused: false });
     const end = beginBusy('video');
     let counted = false;
+    let usedPath: 'recorder' | undefined;
     try {
       const live = useEditor.getState().c ?? caseRef.current;
       // Photos that came back from Google Drive as small previews must be complete before anything is charged or drawn.
@@ -275,6 +287,8 @@ export function useVideoStudio(c: CaseRecord, sp: Specialty, photos: readonly Ph
       if (ctrl.signal.aborted) throw new DOMException('cancelled', 'AbortError');
 
       const { makeVideoOfCase } = await import('../make');
+      const forced = retryWay.current.caseId === live.id ? retryWay.current.path : undefined;
+      usedPath = forced;
       const made = await makeVideoOfCase({
         c: useEditor.getState().c ?? live,
         sp,
@@ -289,6 +303,7 @@ export function useVideoStudio(c: CaseRecord, sp: Specialty, photos: readonly Ph
         characters: choices.characters,
         hello: hello ? clipOfRow(hello) : null,
         edits: choices.edits,
+        path: forced,
         signal: ctrl.signal,
         onProgress: (p) => set({ kind: 'working', phase: p.phase === 'prepare' ? 'prepare' : p.phase, fraction: p.fraction, secondsLeft: p.secondsLeft, paused: p.paused }),
       });
@@ -296,7 +311,9 @@ export function useVideoStudio(c: CaseRecord, sp: Specialty, photos: readonly Ph
       const file: DeliverFile = { name, mime: made.blob.type || (made.container === 'mp4' ? 'video/mp4' : 'video/webm'), data: made.blob };
       const url = URL.createObjectURL(made.blob);
       urlRef.current = url;
-      set({ kind: 'done', url, file, seconds: Math.round(made.seconds), format: made.format, container: made.container, music: made.music });
+      retryWay.current = { caseId: '', path: undefined, detail: '' };
+      set({ kind: 'done', url, file, seconds: Math.round(made.seconds), format: made.format, container: made.container, music: made.music, way: made.path, bitrate: made.bitrate });
+      console.info(`[case video] made: ${made.path}, ${(made.bitrate / 1e6).toFixed(1)} Mbps, ${made.width}x${made.height}, ${made.container}, ${Math.round(made.bytes / 1024)} KB`);
       if (!isSample(live)) {
         void trackFeature('case_video_made', live.specialty);
         void trackFeature(`case_video_style_${choices.style}` as Feature);
@@ -304,10 +321,21 @@ export function useVideoStudio(c: CaseRecord, sp: Specialty, photos: readonly Ph
       }
     } catch (e) {
       const code = (e as { code?: string }).code;
+      let detail = errorDetail(e);
+      const caseId = (useEditor.getState().c ?? caseRef.current).id;
       if ((e as Error)?.name === 'AbortError' || code === 'cancelled') set({ kind: 'cancelled' });
-      else if (code === 'unsupported') set({ kind: 'problem', problem: { code: 'unsupported' } });
-      else if (code === 'picture_failed') set({ kind: 'problem', problem: { code: 'picture_failed', counted } });
-      else set({ kind: 'problem', problem: { code: 'failed', counted } });
+      else if (code === 'unsupported' && !usedPath) set({ kind: 'problem', problem: { code: 'unsupported' } });
+      else if (code === 'picture_failed') {
+        console.warn('[case video] picture failed:', detail);
+        set({ kind: 'problem', problem: { code: 'picture_failed', counted, detail } });
+      } else {
+        // The browser's recorder was asked for and is not there: the first failure is the real reason, and the next try is free to use any way.
+        if (code === 'unsupported') detail = retryWay.current.detail || detail;
+        console.warn('[case video] failed:', detail);
+        // the next try uses the other way: after a first failure the recorder, after a failure of the recorder anything (the engine's own choice)
+        retryWay.current = { caseId, path: usedPath ? undefined : 'recorder', detail };
+        set({ kind: 'problem', problem: { code: 'failed', counted, detail } });
+      }
     } finally {
       end();
       abort.current = null;

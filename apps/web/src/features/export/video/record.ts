@@ -23,19 +23,24 @@ export function pickMime(isSupported: (mime: string) => boolean): PickedMime | n
   return null;
 }
 
-export const AUDIO_BITRATE = 96_000;
+export const AUDIO_BITRATE = 128_000;
 export const FPS = 30;
-/** About how big a film may get: a WhatsApp video should stay under 16 MB, and a phone's gallery should not fill up. */
-export const MAX_FILE_BYTES = 12 * 1024 * 1024;
+/** About how big a film may get: WhatsApp takes a video up to 64 MB (and shrinks it again anyway), Instagram and a phone's gallery are fine with this. */
+export const MAX_FILE_BYTES = 40 * 1024 * 1024;
+/** The picture never gets less than this (text and photos turn to mush below it) nor more than this (more is only size). */
+export const MIN_VIDEO_BITRATE = 2_500_000;
+export const MAX_VIDEO_BITRATE = 12_000_000;
+/** Bits per pixel per frame: photos with a slow zoom and small text need a generous rate (1080 x 1920 at 30 a second is about 7.5 Mbps). */
+const BITS_PER_PIXEL = 0.12;
 
 /**
- * Bits per second for the picture: sharp enough for text and photos, and small enough to send. The pictures are mostly still (cards, photos with a slow zoom), so a modest
- * rate is enough; a long film gets a lower rate so that it stays under `MAX_FILE_BYTES`.
+ * Bits per second for the picture: sharp enough for text and photos, and small enough to send. The rate follows the number of pixels; a long film gets a lower rate so that it
+ * stays under `MAX_FILE_BYTES` (a 90 second story is about 3.4 Mbps), but never below `MIN_VIDEO_BITRATE`.
  */
 export function videoBitrate(width: number, height: number, seconds = 30): number {
-  const byPixels = width * height * FPS * 0.045;
+  const byPixels = width * height * FPS * BITS_PER_PIXEL;
   const byBudget = (MAX_FILE_BYTES * 8) / Math.max(1, seconds) - AUDIO_BITRATE;
-  return Math.round(Math.min(4_500_000, Math.max(700_000, Math.min(byPixels, byBudget))));
+  return Math.round(Math.min(MAX_VIDEO_BITRATE, Math.max(MIN_VIDEO_BITRATE, Math.min(byPixels, byBudget))));
 }
 
 /** H.264 profiles and levels to try, best first (High, Main, Baseline at level 4.0, then a higher level). */

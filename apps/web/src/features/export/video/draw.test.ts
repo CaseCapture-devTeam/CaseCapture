@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createRenderer, type Bitmap } from './draw';
 import { frameTimes } from './timeline';
-import { sceneFrameList, metricsOf, photoNeeds } from './layout';
+import { sceneFrameList, metricsOf, photoNeeds, decodeSize } from './layout';
 import { MAX_ZOOM, framePad, type Rect } from './fit';
 import { VIDEO_STYLES, VIDEO_STYLE_IDS, resolveStyle, type VideoStyleId } from './style';
 import { buildStoryboard, storyboardTexts } from './storyboard';
@@ -332,6 +332,23 @@ describe('where each picture is decoded to', () => {
         expect(n.w / n.h, id).toBeCloseTo(sb.aspects[id]!, 1);
       }
     }
+  });
+
+  it('decodes at the size of the highest point of the slow zoom, with headroom, and never smaller than the picture is drawn', () => {
+    for (const format of ['story', 'square', 'wide'] as const) {
+      const sb = buildStoryboard(EN_INPUT, { format, length: 'full' });
+      const needs = photoNeeds(sb, VIDEO_STYLES.clean.radius);
+      for (const [id, n] of needs) {
+        const d = decodeSize(n);
+        expect(d.w, id).toBeGreaterThanOrEqual(Math.ceil(n.w * 1.15));
+        expect(d.h, id).toBeGreaterThanOrEqual(Math.ceil(n.h * 1.15));
+        // a picture is never decoded smaller than the highest point of its zoom (its drawn size)
+        expect(d.w, id).toBeGreaterThanOrEqual(n.w);
+        expect(d.h, id).toBeGreaterThanOrEqual(n.h);
+      }
+    }
+    expect(decodeSize(undefined)).toEqual({ w: 1242, h: 1242 });
+    expect(decodeSize({ w: 10, h: 20 })).toEqual({ w: 64, h: 64 });
   });
 
   it('a picture drawn in two places is decoded for the bigger one', () => {
