@@ -181,7 +181,7 @@ describe('a tooth that is also part of a group', () => {
   });
 
   it('counts one group and one tooth', () => {
-    expect(en).toContain('<dd>2</dd>');
+    expect(en).toContain('<dd translate="no">2</dd>');
   });
 });
 
