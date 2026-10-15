@@ -1,4 +1,4 @@
-/* global process, console */
+/* global process, console, fetch, setTimeout */
 // Starts the whole app on this computer for the beta-readiness journeys: the real server (Hono + a throw-away SQLite file, mail printed to a
 // log file instead of sent) and the real web app (built, then served with `vite preview`, which forwards /v1 to that server).
 // Run by playwright.beta.config.ts. Ports: web 5392, api 8822 (BETA_WEB_PORT / BETA_API_PORT). Nothing leaves this machine.

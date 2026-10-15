@@ -110,11 +110,11 @@ export function fakeIp(): string {
 
 type Fixtures = { ip: string };
 export const test = base.extend<Fixtures>({
-  ip: async ({}, use) => {
-    await use(fakeIp());
+  ip: async (_fixtures, provide) => {
+    await provide(fakeIp());
   },
-  extraHTTPHeaders: async ({ ip }, use) => {
-    await use({ 'x-forwarded-for': ip });
+  extraHTTPHeaders: async ({ ip }, provide) => {
+    await provide({ 'x-forwarded-for': ip });
   },
 });
 
