@@ -15,6 +15,14 @@ export interface VideoWords {
   done: string;
   cta: string;
   whatsapp: string;
+  /** The dentist's own hello: "A hello from Dr. Salma" (the name follows), and the plain one when the clinic has no name. */
+  helloFrom: string;
+  helloPlain: string;
+  /** What the cartoon patient and dentist say. */
+  castAsk: string;
+  castLook: string;
+  castThanks: string;
+  castDone: string;
 }
 
 export const VIDEO_WORDS: Record<'en' | 'ar', VideoWords> = {
@@ -31,6 +39,12 @@ export const VIDEO_WORDS: Record<'en' | 'ar', VideoWords> = {
     done: 'Done',
     cta: 'Book a visit',
     whatsapp: 'WhatsApp',
+    helloFrom: 'A hello from',
+    helloPlain: 'A hello from the clinic',
+    castAsk: 'Can you help me with my smile?',
+    castLook: 'Of course. Let us take a look.',
+    castThanks: 'Thank you, doctor!',
+    castDone: 'Here is your new smile.',
   },
   ar: {
     tagline: 'قصة حالة',
@@ -45,5 +59,14 @@ export const VIDEO_WORDS: Record<'en' | 'ar', VideoWords> = {
     done: 'تم',
     cta: 'احجز زيارتك',
     whatsapp: 'واتساب',
+    helloFrom: 'تحية من',
+    helloPlain: 'تحية من العيادة',
+    castAsk: 'هل تساعدني في ابتسامتي؟',
+    castLook: 'بالتأكيد. لنلقِ نظرة.',
+    castThanks: 'شكرا يا دكتور!',
+    castDone: 'هذه ابتسامتك الجديدة.',
   },
 };
+
+/** The line above the cartoon patient at the start ("Dr. Salma's patient"), or '' when the clinic has no name. */
+export const castLead = (lang: 'en' | 'ar', name: string): string => (!name.trim() ? '' : lang === 'ar' ? `مريض ${name}` : `${name}'s patient`);

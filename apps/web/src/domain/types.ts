@@ -295,11 +295,13 @@ export interface CaseVideoCharge {
 export interface CaseVideoStudio {
   at: number;
   format?: 'story' | 'square' | 'wide';
-  style?: 'clean' | 'bold' | 'elegant' | 'warm';
+  style?: 'clean' | 'bold' | 'elegant' | 'warm' | 'words' | 'journey' | 'phone' | 'documentary';
   length?: 'short' | 'full';
   mood?: 'calm' | 'uplifting' | 'cinematic' | 'energetic' | 'none';
   /** Draw "Made with CaseCapture" on the closing card. Missing = yes. */
   brandLine?: boolean;
+  /** The animated dentist and patient open and close the film. Missing = no. */
+  characters?: boolean;
   edits?: {
     off?: string[];
     on?: string[];

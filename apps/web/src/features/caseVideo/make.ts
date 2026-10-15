@@ -4,6 +4,7 @@ import type { Specialty } from '@/features/specialties/catalog';
 import type { VideoProgress, VideoResult } from '@/features/export/video/engine';
 import type { StoryEdits } from '@/features/export/video/storyboard';
 import type { VideoStyleId } from '@/features/export/video/style';
+import { helloSeconds, type HelloClip } from '@/features/export/video/hello';
 import type { MusicMood, StoryInput, Storyboard, VideoLength } from '@/features/export/video/types';
 
 /**
@@ -30,6 +31,10 @@ export interface FilmChoices {
   style: VideoStyleId;
   length: VideoLength;
   brandLine: boolean;
+  /** The animated dentist and patient open and close the film. */
+  characters?: boolean;
+  /** The dentist's own hello (its length and the shape of the clip), or none. */
+  hello?: { seconds: number; aspect: number } | null;
   edits?: CaseVideoStudio['edits'];
 }
 
@@ -83,7 +88,7 @@ export async function loadFilmPieces(): Promise<FilmPieces> {
 }
 
 export function boardOf(kit: StoryKit, pieces: Pick<FilmPieces, 'buildStoryboard' | 'applyEdits'>, ch: FilmChoices): { base: Storyboard; board: Storyboard } {
-  const base = pieces.buildStoryboard(kit.input, { format: ch.format, length: ch.length, style: ch.style, brandLine: ch.brandLine });
+  const base = pieces.buildStoryboard(kit.input, { format: ch.format, length: ch.length, style: ch.style, brandLine: ch.brandLine, characters: ch.characters, hello: ch.hello });
   if (!ch.edits || Object.keys(ch.edits).length === 0) return { base, board: base };
   // The closing card carries the clinic's details and the CaseCapture line (which has its own switch and its own price): no edit, however old or odd, can take it out.
   const card = base.scenes.filter((s) => s.kind === 'card').map((s) => s.id);
@@ -108,6 +113,10 @@ export interface MakeOptions {
   mood?: MusicMood;
   /** Draw "Made with CaseCapture" on the closing card. Default: true. */
   brandLine?: boolean;
+  /** The animated dentist and patient open and close the film. Default: no. */
+  characters?: boolean;
+  /** The dentist's own hello for this case (from this device only). Default: none. */
+  hello?: HelloClip | null;
   /** Force a way of recording (measuring only). Default: the best the browser has. */
   path?: 'auto' | 'webcodecs' | 'recorder';
   /** The dentist's changes from the studio (see `applyEdits`); applied to the storyboard before it is made. */
@@ -124,7 +133,7 @@ export interface Made extends VideoResult {
 
 export async function makeVideoOfCase(o: MakeOptions): Promise<Made> {
   const [kit, pieces, { makeCaseVideo }] = await Promise.all([loadStoryKit({ c: o.c, sp: o.sp, photos: o.photos, lang: o.lang }), loadFilmPieces(), import('@/features/export/video/engine')]);
-  const { board } = boardOf(kit, pieces, { format: o.format, length: o.length ?? 'short', style: o.style ?? 'clean', brandLine: o.brandLine ?? true, edits: o.edits });
+  const { board } = boardOf(kit, pieces, { format: o.format, length: o.length ?? 'short', style: o.style ?? 'clean', brandLine: o.brandLine ?? true, characters: o.characters ?? false, hello: o.hello ? { seconds: helloSeconds(o.hello), aspect: o.hello.w > 0 && o.hello.h > 0 ? o.hello.w / o.hello.h : 9 / 16 } : null, edits: o.edits });
   const byId = new Map(o.photos.map((p) => [p.id, p.blob]));
   const result = await makeCaseVideo({
     storyboard: board,
@@ -132,6 +141,7 @@ export async function makeVideoOfCase(o: MakeOptions): Promise<Made> {
     logo: kit.logo,
     audio: o.audio,
     mood: o.mood ?? (o.audio ? 'calm' : 'none'),
+    hello: o.hello ?? null,
     path: o.path,
     signal: o.signal,
     onProgress: o.onProgress,

@@ -19,6 +19,9 @@ import { trackFeature } from '@/features/sync/caseEvents';
 import { commitVideoCharge, commitVideoCleanCharge, commitVideoStudio } from '../commit';
 import { planCleanCost, planVideoCost, videoTakesCase, type CleanCostPlan, type VideoCostPlan } from '../cost';
 import { boardOf, loadFilmPieces, loadStoryKit, type FilmPieces, type StoryKit } from '../make';
+import type { VideoHelloRow } from '@/storage/db';
+import { helloSeconds } from '@/features/export/video/hello';
+import { dropHello, keepHello, loadHello, clipOfRow } from '../hello/store';
 import { choicesOf, sameChoices, studioOf, type StudioChoices } from './choices';
 
 /**
@@ -89,6 +92,8 @@ export function useVideoStudio(c: CaseRecord, sp: Specialty, photos: readonly Ph
   const [nonce, setNonce] = useState(0);
   const [online, setOnline] = useState(isOnline());
   const [line, setLine] = useState<DeliverLine | null>(null);
+  // the dentist's own hello for this case: kept on this device only (see `../hello/store.ts`)
+  const [hello, setHello] = useState<VideoHelloRow | null>(null);
   const abort = useRef<AbortController | null>(null);
   const alive = useRef(true);
   const urlRef = useRef<string | null>(null);
@@ -133,6 +138,25 @@ export function useVideoStudio(c: CaseRecord, sp: Specialty, photos: readonly Ph
     };
   }, [flush]);
 
+  useEffect(() => {
+    let dead = false;
+    void loadHello(c.id).then((row) => {
+      if (!dead) setHello(row);
+    });
+    return () => {
+      dead = true;
+    };
+  }, [c.id]);
+  const keepHelloClip = useCallback(async (row: VideoHelloRow): Promise<boolean> => {
+    const ok = await keepHello(row);
+    if (ok && alive.current) setHello(row);
+    return ok;
+  }, []);
+  const removeHelloClip = useCallback(() => {
+    setHello(null);
+    void dropHello(caseRef.current.id);
+  }, []);
+
   const ready = useMemo(() => videoReadiness(c, sp, photos), [c, sp, photos]);
   const photoSig = photos.map((p) => `${p.id}:${p.category}`).join('|');
 
@@ -159,15 +183,16 @@ export function useVideoStudio(c: CaseRecord, sp: Specialty, photos: readonly Ph
     if (story.status !== 'ready') return null;
     const { kit, pieces } = story;
     try {
-      const { base, board } = boardOf(kit, pieces, choices);
+      const helloOpt = hello ? { seconds: helloSeconds(hello), aspect: hello.w > 0 && hello.h > 0 ? hello.w / hello.h : 9 / 16 } : null;
+      const { base, board } = boardOf(kit, pieces, { ...choices, hello: helloOpt });
       const other = choices.length === 'short' ? 'full' : 'short';
-      const alt = boardOf(kit, pieces, { ...choices, length: other }).board;
+      const alt = boardOf(kit, pieces, { ...choices, hello: helloOpt, length: other }).board;
       const seconds = { short: choices.length === 'short' ? board.duration : alt.duration, full: choices.length === 'full' ? board.duration : alt.duration };
       return { base, board, outline: pieces.outline(board) as OutlineScene[], baseOutline: pieces.outline(base) as OutlineScene[], seconds };
     } catch {
       return null;
     }
-  }, [story, choices]);
+  }, [story, choices, hello]);
 
   // ---------------------------------------------------------------- what it will cost
   const sample = isSample(c);
@@ -192,7 +217,7 @@ export function useVideoStudio(c: CaseRecord, sp: Specialty, photos: readonly Ph
   // ---------------------------------------------------------------- making it
   const run = useCallback(async () => {
     // The sound must start from the tap: the audio context is made here, before anything is waited for.
-    const audio = choices.mood !== 'none' ? newAudio() : null;
+    const audio = choices.mood !== 'none' || hello?.hasAudio ? newAudio() : null;
     const ctrl = new AbortController();
     abort.current = ctrl;
     setLine(null);
@@ -261,6 +286,8 @@ export function useVideoStudio(c: CaseRecord, sp: Specialty, photos: readonly Ph
         length: choices.length,
         mood: choices.mood,
         brandLine: choices.brandLine,
+        characters: choices.characters,
+        hello: hello ? clipOfRow(hello) : null,
         edits: choices.edits,
         signal: ctrl.signal,
         onProgress: (p) => set({ kind: 'working', phase: p.phase === 'prepare' ? 'prepare' : p.phase, fraction: p.fraction, secondsLeft: p.secondsLeft, paused: p.paused }),
@@ -286,7 +313,7 @@ export function useVideoStudio(c: CaseRecord, sp: Specialty, photos: readonly Ph
       abort.current = null;
       if (audio && audio.state !== 'closed') void audio.close().catch(() => undefined);
     }
-  }, [choices, flush, lang, sp]);
+  }, [choices, flush, hello, lang, sp]);
 
   /** The "Make the video" tap: a face photo in the film asks for the consent reminder first. */
   const start = useCallback(() => {
@@ -325,7 +352,7 @@ export function useVideoStudio(c: CaseRecord, sp: Specialty, photos: readonly Ph
   const platform = useMemo(() => detectPlatform(), []);
   const canShare = state.kind === 'done' && platform.canShareFile(state.file.mime, state.file.name);
 
-  return { state, ready, cost, clean, sample, choices, update, story, film, online, canMake, needsCharge, needsClean, start, confirmConsent, closeConsent, cancel, reset, reload, deliver, canShare, line, lang, flush };
+  return { state, ready, cost, clean, sample, choices, update, hello, keepHello: keepHelloClip, removeHello: removeHelloClip, story, film, online, canMake, needsCharge, needsClean, start, confirmConsent, closeConsent, cancel, reset, reload, deliver, canShare, line, lang, flush };
 }
 
 export type VideoStudio = ReturnType<typeof useVideoStudio>;

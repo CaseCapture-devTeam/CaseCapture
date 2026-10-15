@@ -1,12 +1,14 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, CircleCheck, Eraser, Play, Square, Volume2, VolumeX } from 'lucide-react';
+import type { VideoHelloRow } from '@/storage/db';
 import { VIDEO_STYLES, VIDEO_STYLE_IDS } from '@/features/export/video/style';
 import { Segmented, Switch, cx } from '@/ui/primitives';
 import { cleanBadge } from '../VideoCostLine';
 import { STUDIO_MOODS } from '../model';
 import type { CleanCostPlan } from '../cost';
 import type { StudioChoices } from './choices';
+import { HelloPanel } from './HelloPanel';
 import { StyleThumb } from './StyleThumb';
 import { useMoodSample } from './listen';
 import type { FilmView } from './useVideoStudio';
@@ -45,6 +47,10 @@ export function LookPanel({
   clean,
   sample,
   online,
+  caseId,
+  hello,
+  onKeepHello,
+  onRemoveHello,
 }: {
   choices: StudioChoices;
   update: (fn: (prev: StudioChoices) => StudioChoices) => void;
@@ -52,6 +58,10 @@ export function LookPanel({
   clean: CleanCostPlan | null;
   sample: boolean;
   online: boolean;
+  caseId: string;
+  hello: VideoHelloRow | null;
+  onKeepHello: (row: VideoHelloRow) => Promise<boolean>;
+  onRemoveHello: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language === 'ar' ? 'ar' : 'en';
@@ -171,6 +181,17 @@ export function LookPanel({
             {t('caseVideo.studio.listenFailed')}
           </p>
         )}
+      </Group>
+
+      <Group id="vs-hello" title={t('caseVideo.studio.helloTitle')} hint={t('caseVideo.studio.helloHint')}>
+        <HelloPanel caseId={caseId} hello={hello} onKeep={onKeepHello} onRemove={onRemoveHello} />
+      </Group>
+
+      <Group id="vs-characters" title={t('caseVideo.studio.charactersTitle')}>
+        <div className={cx('flex flex-col gap-2 rounded-xl border-2 p-3 transition-[border-color,background-color] duration-150', choices.characters ? 'border-accent/50 bg-accent-soft' : 'border-line bg-surface')}>
+          <Switch id="vs-characters-switch" checked={choices.characters} onChange={(v) => update((p) => ({ ...p, characters: v }))} label={t('caseVideo.studio.charactersSwitch')} />
+          <p className="ms-[52px] text-[12.5px] leading-snug text-ink-3">{t('caseVideo.studio.charactersHint')}</p>
+        </div>
       </Group>
 
       <Group id="vs-length" title={t('caseVideo.studio.length')}>

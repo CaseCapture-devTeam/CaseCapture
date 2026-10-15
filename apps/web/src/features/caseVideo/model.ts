@@ -24,7 +24,7 @@ export function mergeVideoCharge(existing: CaseVideoCharge | undefined, incoming
 
 /** The words of each choice (kept here as plain lists so this file stays light: the case merge and the backup reader import it). */
 export const STUDIO_FORMATS = ['story', 'square', 'wide'] as const;
-export const STUDIO_STYLES = ['clean', 'bold', 'elegant', 'warm'] as const;
+export const STUDIO_STYLES = ['clean', 'bold', 'elegant', 'warm', 'words', 'journey', 'phone', 'documentary'] as const;
 export const STUDIO_LENGTHS = ['short', 'full'] as const;
 export const STUDIO_MOODS = ['calm', 'uplifting', 'cinematic', 'energetic', 'none'] as const;
 
@@ -92,6 +92,7 @@ export function parseCaseVideoStudio(raw: unknown): CaseVideoStudio | undefined 
   if (length) out.length = length;
   if (mood) out.mood = mood;
   if (typeof raw.brandLine === 'boolean') out.brandLine = raw.brandLine;
+  if (typeof raw.characters === 'boolean') out.characters = raw.characters;
   const edits = parseEdits(raw.edits);
   if (edits) out.edits = edits;
   return out;

@@ -14,9 +14,11 @@ const BRANDS = [
   { accent: '#0780a6', deep: '#033f53' },
 ];
 
-describe('the four looks', () => {
-  it('are clean, bold, elegant and warm, each with a plain name in both languages', () => {
-    expect([...VIDEO_STYLE_IDS]).toEqual(['clean', 'bold', 'elegant', 'warm']);
+const FIRST_FOUR = VIDEO_STYLE_IDS.slice(0, 4);
+
+describe('the looks', () => {
+  it('are clean, bold, elegant and warm, then big moving words, journey map, phone and documentary, each with a plain name in both languages', () => {
+    expect([...VIDEO_STYLE_IDS]).toEqual(['clean', 'bold', 'elegant', 'warm', 'words', 'journey', 'phone', 'documentary']);
     for (const id of VIDEO_STYLE_IDS) {
       const s = VIDEO_STYLES[id];
       expect(s.id).toBe(id);
@@ -36,8 +38,8 @@ describe('the four looks', () => {
     expect(S.bold.pace).toBeLessThan(S.clean.pace);
     expect(S.elegant.pace).toBeGreaterThan(S.clean.pace);
     expect(S.bold.transition.seconds).toBeLessThan(S.elegant.transition.seconds);
-    expect(new Set(VIDEO_STYLE_IDS.map((id) => S[id].transition.kind)).size).toBe(4);
-    expect(new Set(VIDEO_STYLE_IDS.map((id) => S[id].title)).size).toBe(4);
+    expect(new Set(FIRST_FOUR.map((id) => S[id].transition.kind)).size).toBe(4);
+    expect(new Set(FIRST_FOUR.map((id) => S[id].title)).size).toBe(4);
     expect(S.bold.titleScale).toBeGreaterThan(S.clean.titleScale);
     expect(S.elegant.fonts.title).toBe('serif');
   });

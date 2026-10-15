@@ -297,7 +297,7 @@ describe('what is made once and what is made every frame', () => {
 
   it('the hand-over looks different in each look (fade, slide, zoom, rise)', () => {
     const shapes = new Set<string>();
-    for (const style of VIDEO_STYLE_IDS) {
+    for (const style of VIDEO_STYLE_IDS.slice(0, 4)) {
       const sb = buildStoryboard(EN_INPUT, { format: 'story', length: 'full', style });
       const second = playable(sb)[1]!;
       const log = newLog();

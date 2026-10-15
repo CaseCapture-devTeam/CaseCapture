@@ -3,7 +3,7 @@ import { FPS, hasContent, snapToFrame } from './timeline';
 import { DEFAULT_STYLE, VIDEO_STYLES, type VideoStyleId } from './style';
 import { templateFor, type ChapterWords, type EndPart, type Part } from './templates';
 import type { ChapterId, Scene, StoryInput, StoryItem, StoryPhoto, StoryText, Storyboard, VideoFormat, VideoLength } from './types';
-import { VIDEO_WORDS } from './words';
+import { VIDEO_WORDS, castLead } from './words';
 import { videoMissing } from './readiness';
 
 /**
@@ -17,6 +17,8 @@ export { videoMissing };
 
 /** The room between scenes is in the look (`style.ts`); a film is never shorter than this. */
 export const MIN_SECONDS = 15;
+/** The dentist's own hello is at most this long. */
+export const MAX_HELLO_SECONDS = 10;
 /** A "short" film aims at this many seconds and may run to the maximum. */
 export const SHORT_TARGET = 30;
 export const SHORT_MAX = 36;
@@ -47,6 +49,10 @@ export const ROWS: Record<Orient, { findings: number; plan: number; steps: numbe
 };
 
 export interface StoryboardOptions {
+  /** The dentist's own hello is the first scene: its length (at most 10 seconds) and the width over height of the clip. */
+  hello?: { seconds: number; aspect: number } | null;
+  /** The animated dentist and patient open and close the film. */
+  characters?: boolean;
   format?: VideoFormat;
   length?: VideoLength;
   style?: VideoStyleId;
@@ -71,6 +77,10 @@ const onPhotos = (photos: readonly StoryPhoto[]): StoryPhoto[] => photos.filter(
 /** How long a scene lasts at the standard pace, from what it has to say and show. */
 export function sceneSeconds(s: Scene): number {
   switch (s.kind) {
+    case 'hello':
+      return s.seconds;
+    case 'cast':
+      return s.role === 'intro' ? clamp(3 + (wordCount(s.patient.text) + wordCount(s.dentist.text)) * 0.16, 4.4, 6.5) : 3.8;
     case 'intro':
       return 2.6 + (s.cover?.on ? 0.6 : 0);
     case 'problem':
@@ -101,9 +111,13 @@ export function sceneSeconds(s: Scene): number {
 /** How much a scene matters when the film has to be squeezed: the lowest goes first (and, among equals, the latest). */
 function priority(s: Scene): number {
   switch (s.kind) {
+    case 'hello':
     case 'intro':
     case 'card':
       return 100;
+    case 'cast':
+      // the dentist switched the characters on: they are kept before any other part is let go
+      return 92;
     case 'wipe':
       return 95;
     case 'after':
@@ -128,18 +142,20 @@ function priority(s: Scene): number {
 export function schedule(scenes: readonly Scene[], o: { pace: number; max: number; drop?: boolean }): { scenes: Scene[]; duration: number } {
   const out = scenes.map((s) => ({ ...s, start: 0, end: 0 })) as Scene[];
   const playing = (s: Scene) => hasContent(s);
-  const natural = (s: Scene) => sceneSeconds(s) * o.pace;
-  const total = () => out.filter(playing).reduce((a, s) => a + natural(s), 0);
+  // the dentist's own hello keeps the length of the clip: it is not scaled by the pace, not squeezed and never dropped, and the film's maximum is for the rest
+  const fixed = (s: Scene) => s.kind === 'hello';
+  const natural = (s: Scene) => (fixed(s) ? sceneSeconds(s) : sceneSeconds(s) * o.pace);
+  const total = () => out.filter((s) => playing(s) && !fixed(s)).reduce((a, s) => a + natural(s), 0);
   const squeeze = () => {
     const t = total();
     return t > o.max ? Math.max(MIN_SQUEEZE, o.max / t) : 1;
   };
   let factor = squeeze();
   // squeezed scenes are rounded DOWN to a frame, so the sum can never come out over the maximum
-  const lengthOf = (s: Scene) => Math.max(1 / FPS, factor < 1 ? Math.floor(natural(s) * factor * FPS + 1e-9) / FPS : snapToFrame(natural(s)));
+  const lengthOf = (s: Scene) => Math.max(1 / FPS, fixed(s) ? snapToFrame(natural(s)) : factor < 1 ? Math.floor(natural(s) * factor * FPS + 1e-9) / FPS : snapToFrame(natural(s)));
   // then drop, never the opening, the card, the wipe and the result
   if (o.drop) {
-    while (out.filter(playing).reduce((a, s) => a + lengthOf(s), 0) > o.max + 1e-6) {
+    while (out.filter((s) => playing(s) && !fixed(s)).reduce((a, s) => a + lengthOf(s), 0) > o.max + 1e-6) {
       const candidates = out.map((s, i) => ({ s, i })).filter((x) => playing(x.s) && priority(x.s) < 90);
       if (!candidates.length) break;
       const worst = candidates.reduce((w, c) => (priority(c.s) < priority(w.s) || (priority(c.s) === priority(w.s) && c.i > w.i) ? c : w));
@@ -230,7 +246,24 @@ export function buildStoryboard(input: StoryInput, options: VideoFormat | Storyb
   const list: SceneIn[] = [];
   const push = (s: SceneIn) => void list.push(s);
 
+  const who = clip(input.clinic.doctor || input.clinic.name, 44);
+  if (o.hello && o.hello.seconds > 0) {
+    const seconds = snapToFrame(Math.min(MAX_HELLO_SECONDS, o.hello.seconds));
+    push({ id: 'hello', chapter: 'open', kind: 'hello', title: text('hello.title', who ? `${W.helloFrom} ${who}` : W.helloPlain), seconds, aspect: o.hello.aspect > 0 ? o.hello.aspect : 9 / 16 });
+  }
   push({ id: 'intro', chapter: 'open', kind: 'intro', clinicName, doctor, pill, cover: null });
+  if (o.characters) {
+    const lead = castLead(input.lang, who);
+    push({
+      id: 'cast-intro',
+      chapter: 'open',
+      kind: 'cast',
+      role: 'intro',
+      lead: text('cast-intro.lead', [lead, clip(input.problem, 90)].filter(Boolean).join(': ')),
+      patient: text('cast-intro.patient', W.castAsk),
+      dentist: text('cast-intro.dentist', W.castLook),
+    });
+  }
 
   const before = input.before;
   const after = input.after;
@@ -357,6 +390,9 @@ export function buildStoryboard(input: StoryInput, options: VideoFormat | Storyb
     caption: text('wipe.caption', clip(input.caseType.trim() || input.clinic.speciality, 44)),
     sub: input.range,
   });
+  if (o.characters) {
+    push({ id: 'cast-outro', chapter: 'close', kind: 'cast', role: 'outro', lead: text('cast-outro.lead', C.result), patient: text('cast-outro.patient', W.castThanks), dentist: text('cast-outro.dentist', W.castDone) });
+  }
   push({
     id: 'card',
     chapter: 'close',
@@ -394,6 +430,8 @@ export function buildStoryboard(input: StoryInput, options: VideoFormat | Storyb
     brand: input.clinic.colors,
     sample: input.sample,
     sampleMark: input.sampleMark,
+    hello: o.hello && o.hello.seconds > 0 ? { seconds: snapToFrame(Math.min(MAX_HELLO_SECONDS, o.hello.seconds)), aspect: o.hello.aspect > 0 ? o.hello.aspect : 9 / 16 } : null,
+    characters: !!o.characters,
   };
   sb.photoIds = photoIdsOf(sb);
   return sb;
@@ -404,6 +442,9 @@ export function buildStoryboard(input: StoryInput, options: VideoFormat | Storyb
 /** Every picture a scene draws that is on (the scene itself, its rows and their pictures). */
 export function scenePhotos(s: Scene): StoryPhoto[] {
   switch (s.kind) {
+    case 'hello':
+    case 'cast':
+      return [];
     case 'intro':
       return s.cover?.on ? [s.cover] : [];
     case 'problem':
@@ -432,6 +473,12 @@ export function storyboardTexts(sb: Storyboard): string[] {
   const row = (i: StoryItem) => out.push(i.text, i.sub, i.date, ...onPhotos(i.photos).map((p) => p.caption));
   for (const s of sb.scenes.filter(hasContent)) {
     switch (s.kind) {
+      case 'hello':
+        out.push(s.title.text);
+        break;
+      case 'cast':
+        out.push(s.lead.on ? s.lead.text : '', s.patient.on ? s.patient.text : '', s.dentist.on ? s.dentist.text : '');
+        break;
       case 'intro':
         out.push(s.clinicName, s.doctor, s.pill);
         break;
@@ -517,6 +564,10 @@ export function outline(sb: Storyboard): OutlineScene[] {
   return sb.scenes.map((s): OutlineScene => {
     const base = { id: s.id, chapter: s.chapter, kind: s.kind, on: s.on, playing: hasContent(s), start: s.start, end: s.end };
     switch (s.kind) {
+      case 'hello':
+        return { ...base, lines: [line(s.title, 'title')], photos: [] };
+      case 'cast':
+        return { ...base, lines: [line(s.lead, 'title'), line(s.patient, 'body'), line(s.dentist, 'body')], photos: [] };
       case 'intro':
         return { ...base, lines: [], photos: s.cover ? photoRefs([s.cover]) : [] };
       case 'problem':
@@ -599,6 +650,10 @@ export function applyEdits(sb: Storyboard, edits: StoryEdits, opts: ApplyOptions
   next.scenes = next.scenes.map((s0): Scene => {
     const s = { ...s0, on: flag(s0.id, s0.on) } as Scene;
     switch (s.kind) {
+      case 'hello':
+        return { ...s, title: fixText(s.title) };
+      case 'cast':
+        return { ...s, lead: fixText(s.lead), patient: fixText(s.patient), dentist: fixText(s.dentist) };
       case 'intro': {
         if (edits.cover === null) s.cover = null;
         else if (edits.cover) s.cover = asPhoto(edits.cover, 'intro.cover', s.cover ?? { id: 'intro.cover', photoId: '', aspect: DEFAULT_ASPECT, on: true, caption: '' });

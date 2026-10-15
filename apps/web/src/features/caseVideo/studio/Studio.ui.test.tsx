@@ -37,9 +37,13 @@ const mocks = vi.hoisted(() => ({
   show: vi.fn(),
   paint: vi.fn(),
   synth: vi.fn(),
+  loadHello: vi.fn(),
+  keepHello: vi.fn(),
+  dropHello: vi.fn(),
   canShare: { value: false },
 }));
 vi.mock('@/features/sync/onlineCharge', () => ({ ensureVideoCharged: mocks.charge, ensureVideoCleanCharged: mocks.clean }));
+vi.mock('../hello/store', () => ({ loadHello: mocks.loadHello, keepHello: mocks.keepHello, dropHello: mocks.dropHello, clipOfRow: (r: unknown) => r }));
 vi.mock('../commit', () => ({ commitVideoCharge: mocks.commit, commitVideoCleanCharge: mocks.commitClean, commitVideoStudio: mocks.commitStudio }));
 vi.mock('../make', async (orig) => ({ ...(await orig<typeof import('../make')>()), loadStoryKit: mocks.kit, makeVideoOfCase: mocks.make }));
 vi.mock('@/features/sync/caseEvents', () => ({ trackFeature: mocks.track }));
@@ -120,7 +124,10 @@ beforeEach(async () => {
   vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => online);
   vi.stubGlobal('requestAnimationFrame', () => 0);
   await i18n.changeLanguage('en');
-  for (const m of [mocks.charge, mocks.clean, mocks.commit, mocks.commitClean, mocks.commitStudio, mocks.make, mocks.kit, mocks.track, mocks.full, mocks.unreadable, mocks.run, mocks.show, mocks.paint, mocks.synth]) m.mockReset();
+  for (const m of [mocks.charge, mocks.clean, mocks.commit, mocks.commitClean, mocks.commitStudio, mocks.make, mocks.kit, mocks.track, mocks.full, mocks.unreadable, mocks.run, mocks.show, mocks.paint, mocks.synth, mocks.loadHello, mocks.keepHello, mocks.dropHello]) m.mockReset();
+  mocks.loadHello.mockResolvedValue(null);
+  mocks.keepHello.mockResolvedValue(true);
+  mocks.dropHello.mockResolvedValue(undefined);
   mocks.charge.mockResolvedValue({ ok: true, syncId: 's', charge: { ok: true, chargedAt: 123, alreadyCharged: false, source: 'free_video', cycle: 1, reason: 'first' } });
   mocks.clean.mockResolvedValue({ ok: true, syncId: 's', charge: { ok: true, chargedAt: 456, alreadyCharged: false, source: 'plan', cycle: 1, reason: 'first' } });
   mocks.commit.mockResolvedValue(undefined);
@@ -243,18 +250,75 @@ describe('every choice changes the film', () => {
     expect(shown().format).toBe('story');
   });
 
-  it('the style: four cards, each with its own live picture and name, and the film takes the chosen look', async () => {
+  it('the style: eight cards, each with its own live picture and name, and the film takes the chosen look', async () => {
     const { c, photos } = seed();
     await render(c, photos);
     const cards = all('[role="radio"][data-testid^="style-"]');
-    expect(cards.map((x) => x.getAttribute('data-testid'))).toEqual(['style-clean', 'style-bold', 'style-elegant', 'style-warm']);
-    expect(cards.map((x) => x.textContent)).toEqual(['Clean clinicalLight and calm, like a good clinic.', 'Bold socialBig words, strong colour, quick cuts. Made for Instagram and TikTok.', 'Elegant darkDark, slow and refined, with gold touches.', 'Warm for patientsSoft colours, round shapes and simple words.']);
+    expect(cards.map((x) => x.getAttribute('data-testid'))).toEqual(['style-clean', 'style-bold', 'style-elegant', 'style-warm', 'style-words', 'style-journey', 'style-phone', 'style-documentary']);
+    expect(cards.slice(4).map((x) => x.querySelector('span.font-bold')?.textContent)).toEqual(['Big moving words', 'Journey map', 'Case inside a phone', 'Documentary']);
+    expect(['words', 'journey', 'phone', 'documentary'].map((id) => q(`style-thumb-${id}`)!.getAttribute('data-t'))).toEqual(['slide', 'slide', 'rise', 'fade']);
+    for (const id of ['words', 'journey', 'phone', 'documentary'] as const) {
+      await click(q(`style-${id}`));
+      expect(shown().style).toBe(id);
+    }
+    expect(cards.slice(0, 4).map((x) => x.textContent)).toEqual(['Clean clinicalLight and calm, like a good clinic.', 'Bold socialBig words, strong colour, quick cuts. Made for Instagram and TikTok.', 'Elegant darkDark, slow and refined, with gold touches.', 'Warm for patientsSoft colours, round shapes and simple words.']);
     expect(['clean', 'bold', 'elegant', 'warm'].map((id) => q(`style-thumb-${id}`)!.getAttribute('data-t'))).toEqual(['fade', 'slide', 'zoom', 'rise']);
     for (const id of ['bold', 'elegant', 'warm', 'clean'] as const) {
       await click(q(`style-${id}`));
       expect(shown().style).toBe(id);
       expect(q(`style-${id}`)!.getAttribute('aria-checked')).toBe('true');
     }
+  });
+
+  it('animated characters: a switch (off at first) that puts the cartoon dentist and patient at the start and the end, remembered on the case, and used when the video is made', async () => {
+    const { c, photos } = seed();
+    await render(c, photos);
+    const sw = document.querySelector('#vs-characters-switch') as HTMLElement;
+    expect(sw.getAttribute('aria-checked')).toBe('false');
+    expect(shown().scenes.some((s) => s.kind === 'cast')).toBe(false);
+    await click(sw);
+    expect(sw.getAttribute('aria-checked')).toBe('true');
+    expect(shown().characters).toBe(true);
+    expect(shown().scenes.filter((s) => s.kind === 'cast').map((s) => s.id)).toEqual(['cast-intro', 'cast-outro']);
+    // their lines are in the Words tab, to read and to change
+    await openTab('words');
+    expect(q('scene-cast-intro')).toBeNull();
+    await click(q('chapter-open')!.querySelector('button'));
+    expect(q('scene-cast-intro')!.textContent).toContain('Can you help me with my smile?');
+    await act(async () => void (await new Promise((r) => setTimeout(r, 700))));
+    expect(mocks.commitStudio).toHaveBeenCalledWith('c1', expect.objectContaining({ characters: true }));
+    await openTab('look');
+    await click(make());
+    await settle();
+    expect(mocks.make.mock.calls[0]![0]).toMatchObject({ characters: true });
+  });
+
+  it('your own hello: kept on this device, it is the first part of the film, its length is added, and its sound asks for an audio context even with no music', async () => {
+    const row = { caseId: 'c1', blob: new Blob(['clip']), duration: 12, start: 1, end: 7, hasAudio: true, w: 720, h: 1280, at: 1 };
+    mocks.loadHello.mockResolvedValue(row);
+    const { c, photos } = seed();
+    await render(c, photos);
+    const board = shown();
+    expect(board.scenes[0]!.kind).toBe('hello');
+    expect(board.hello).toMatchObject({ seconds: 6 });
+    expect(q('hello-attached')!.textContent).toContain('Your hello is at the start of the video (6 s).');
+    await click(q('mood-none'));
+    await click(make());
+    await settle();
+    const made = mocks.make.mock.calls[0]![0] as { hello: unknown; audio: unknown };
+    expect(made.hello).toMatchObject({ start: 1, end: 7, hasAudio: true });
+    expect(made.audio).not.toBeNull();
+  });
+
+  it('your own hello: removing it takes it off the film and off this device, and a case without one starts with the clinic card', async () => {
+    mocks.loadHello.mockResolvedValue({ caseId: 'c1', blob: new Blob(['clip']), duration: 6, start: 0, end: 6, hasAudio: false, w: 720, h: 1280, at: 1 });
+    const { c, photos } = seed();
+    await render(c, photos);
+    expect(shown().scenes[0]!.kind).toBe('hello');
+    await click(q('hello-remove'));
+    expect(mocks.dropHello).toHaveBeenCalledWith('c1');
+    expect(shown().scenes[0]!.kind).toBe('intro');
+    expect(q('hello-record')).not.toBeNull();
   });
 
   it('the length: short and the full story, with the length each makes', async () => {

@@ -1,5 +1,6 @@
 import { createRenderer, type Assets, type Bitmap, type RendererDeps } from './draw';
 import { photoNeeds } from './layout';
+import { decodeClipSound, mixVoice, openHelloVideo, voiceOf, type Channels, type HelloClip, type HelloSource } from './hello';
 import { MUSIC_RATE, playLive, synthesizeAsync, type Pcm } from './music';
 import { AUDIO_BITRATE, FPS, H264_CODECS, pickMime, videoBitrate } from './record';
 import { resolveStyle } from './style';
@@ -55,8 +56,12 @@ export interface VideoResult {
   framesDelivered: number | null;
   /** The slowest frame to draw, in milliseconds. */
   maxDrawMs: number;
-  /** The music is in the file. */
+  /** There is sound in the file (the music, the dentist's voice, or both). */
   music: boolean;
+  /** The dentist's own voice is in the file. */
+  voice: boolean;
+  /** The dentist's own hello is in the film. */
+  hello: boolean;
   /** The mood of the music that is in the file, or 'none'. */
   mood: MusicMood;
 }
@@ -83,6 +88,8 @@ export interface VideoRequest {
   audio: AudioContext | null;
   /** The music. Left out: calm when an audio context was given, none otherwise. */
   mood?: MusicMood;
+  /** The dentist's own hello (the storyboard has its scene): its pictures are read from the clip one by one and its voice is mixed over the music. Stays on the device. */
+  hello?: HelloClip | null;
   /** Force a way of recording (measuring, tests). Default: WebCodecs where the browser can, else the recorder. */
   path?: 'auto' | RecordPath;
   signal?: AbortSignal;
@@ -112,6 +119,10 @@ export interface EngineEnv extends RendererDeps {
   codecs: CodecsEnv | null;
   /** The MP4 writer, loaded only now. */
   loadMuxer: () => Promise<typeof import('mp4-muxer')>;
+  /** The dentist's hello, opened so its pictures can be taken one by one; null where the browser cannot play it. */
+  openHello: (clip: HelloClip) => Promise<HelloSource | null>;
+  /** The sound of a clip, or null. */
+  decodeSound: (blob: Blob) => Promise<Channels | null>;
 }
 
 export interface CodecsEnv {
@@ -271,6 +282,8 @@ export const browserEnv = (): EngineEnv => ({
   },
   codecs: browserCodecs(),
   loadMuxer: () => import('mp4-muxer'),
+  openHello: (clip) => openHelloVideo(clip, { makeCanvas: makeDomCanvas }),
+  decodeSound: decodeClipSound,
 });
 
 // ----------------------------------------------------------------------------------------------------------------- the shared preparation
@@ -279,6 +292,11 @@ interface Prepared {
   canvas: HTMLCanvasElement;
   renderer: ReturnType<typeof createRenderer>;
   pcm: Pcm | null;
+  /** The hello's pictures, or null (no hello, or the browser could not play the clip: the scene then shows its drawn stand-in). */
+  hello: HelloSource | null;
+  /** Seconds of the film the hello fills (0 when there is none). */
+  helloEnd: number;
+  voice: boolean;
   tPrepared: number;
 }
 
@@ -329,7 +347,19 @@ async function prepare(j: Job): Promise<Prepared> {
     j.say({ phase: 'prepare', fraction: PREPARE_SHARE * 0.6 * (loaded / Math.max(1, sb.photoIds.length)) });
     await env.yieldNow();
   }
-  const assets: Assets = { photos, logo };
+  // the dentist's own hello: the clip is opened here and its pictures are taken later, one at the second of each frame
+  const helloScene = sb.scenes.find((s) => s.kind === 'hello' && s.on);
+  let helloSrc: HelloSource | null = null;
+  let voiceChannels: Pcm | null = null;
+  if (helloScene && req.hello) {
+    helloSrc = await env.openHello(req.hello).catch(() => null);
+    if (req.hello.hasAudio) {
+      const snd = await env.decodeSound(req.hello.blob).catch(() => null);
+      if (snd) voiceChannels = voiceOf(snd, req.hello.start, req.hello.start + (helloScene.end - helloScene.start), MUSIC_RATE);
+    }
+  }
+  j.stopIfCancelled();
+  const assets: Assets = { photos, logo, hello: helloSrc ? { get current() { return helloSrc!.current; } } : null };
 
   const canvas = env.recordingCanvas(sb.width, sb.height);
   const ctx = canvas.getContext('2d', { alpha: false }) as CanvasRenderingContext2D | null;
@@ -340,8 +370,8 @@ async function prepare(j: Job): Promise<Prepared> {
 
   // the music is calculated now, before anything is recorded, so the same samples serve both ways of recording
   let pcm: Pcm | null = null;
-  if (j.mood !== 'none' && j.needPcm) {
-    pcm = await synthesizeAsync(
+  if ((j.mood !== 'none' || voiceChannels) && j.needPcm) {
+    pcm = j.mood === 'none' ? null : await synthesizeAsync(
       { mood: j.mood, duration: sb.duration, cues: cuesOf(sb) },
       {
         signal: req.signal,
@@ -351,9 +381,11 @@ async function prepare(j: Job): Promise<Prepared> {
       if ((e as Error)?.name === 'AbortError') throw new VideoError('cancelled');
       throw e;
     });
+    // the dentist's voice over the music, the music taken down under it
+    if (voiceChannels) pcm = mixVoice(pcm, voiceChannels, sb.duration);
   }
   j.say({ phase: 'prepare', fraction: PREPARE_SHARE });
-  return { canvas, renderer, pcm, tPrepared: env.now() };
+  return { canvas, renderer, pcm, hello: helloSrc, helloEnd: helloScene && helloSrc ? helloScene.end : 0, voice: !!voiceChannels && !!pcm, tPrepared: env.now() };
 }
 
 // ----------------------------------------------------------------------------------------------------------------- way 1: WebCodecs
@@ -422,7 +454,7 @@ async function encodeWithCodecs(j: Job, p: Prepared, plan: CodecPlan): Promise<V
       failure = e;
     },
   });
-  const aenc = plan.audio
+  const aenc = plan.audio && p.pcm
     ? codecs.newAudioEncoder({
         output: (chunk, meta) => {
           lastOut = env.now();
@@ -468,6 +500,8 @@ async function encodeWithCodecs(j: Job, p: Prepared, plan: CodecPlan): Promise<V
     let lastYield = env.now();
     for (let i = 0; i < total; i++) {
       check();
+      // inside the hello, the clip is brought to this frame's second first (the frame is then drawn from it)
+      if (p.hello && frameTime(i) < p.helloEnd) await p.hello.seek(frameTime(i));
       const d0 = env.now();
       p.renderer.frame(frameTime(i));
       maxDraw = Math.max(maxDraw, env.now() - d0);
@@ -547,7 +581,9 @@ async function encodeWithCodecs(j: Job, p: Prepared, plan: CodecPlan): Promise<V
     framesDelivered: delivered,
     maxDrawMs: Math.round(maxDraw * 10) / 10,
     music: !!p.pcm,
-    mood: p.pcm ? j.mood : 'none',
+    voice: p.voice,
+    hello: !!p.hello,
+    mood: p.pcm && j.mood !== 'none' ? j.mood : 'none',
   };
 }
 
@@ -614,6 +650,8 @@ async function recordLive(j: Job, p: Prepared, picked: { mime: string; container
   try {
     await new Promise<void>((resolve, reject) => {
       let i = 0;
+      let seeking = false;
+      let seekedFor = -1;
       const tick = () => {
         if (j.req.signal?.aborted) return reject(new VideoError('cancelled'));
         if (failed) return reject(new VideoError('recorder_failed'));
@@ -627,6 +665,21 @@ async function recordLive(j: Job, p: Prepared, picked: { mime: string; container
         // frame i is due at i / 30 s of film time; it is drawn at that moment or the first tick after it, never earlier, and never skipped
         const due = startAt + pausedTotal + i * stepMs;
         if (now >= due - 2) {
+          // inside the hello the clip is brought to this frame's second first; the film waits for it (a frame is late, never skipped)
+          if (p.hello && frameTime(i) < p.helloEnd && seekedFor !== i) {
+            if (!seeking) {
+              seeking = true;
+              const at = i;
+              void p.hello
+                .seek(frameTime(at))
+                .catch(() => undefined)
+                .finally(() => {
+                  seekedFor = at;
+                  seeking = false;
+                });
+            }
+            return void env.raf(tick);
+          }
           const d0 = env.now();
           p.renderer.frame(frameTime(i));
           if (manual) vtrack!.requestFrame!();
@@ -682,7 +735,9 @@ async function recordLive(j: Job, p: Prepared, picked: { mime: string; container
     framesDelivered: null,
     maxDrawMs: Math.round(maxDraw * 10) / 10,
     music: !!music,
-    mood: music ? j.mood : 'none',
+    voice: !!music && p.voice,
+    hello: !!p.hello,
+    mood: music && j.mood !== 'none' ? j.mood : 'none',
   };
 }
 
@@ -715,7 +770,7 @@ export async function makeCaseVideo(req: VideoRequest): Promise<VideoResult> {
 
   // which way: WebCodecs when the browser can do the whole job, else the recorder
   const way = req.path ?? 'auto';
-  const plan = way === 'recorder' ? null : await planCodecs(env, sb, mood !== 'none').catch(() => null);
+  const plan = way === 'recorder' ? null : await planCodecs(env, sb, mood !== 'none' || !!req.hello?.hasAudio).catch(() => null);
   if (!plan && way === 'webcodecs') throw new VideoError('unsupported');
   const picked = plan ? null : pickMime((m) => env.isTypeSupported(m));
   if (!plan && !picked) throw new VideoError('unsupported');
@@ -744,6 +799,7 @@ export async function makeCaseVideo(req: VideoRequest): Promise<VideoResult> {
     if (!rec || way === 'webcodecs') throw new VideoError('recorder_failed', 'encoder stalled');
     return await recordLive(j, prepared, rec);
   } finally {
+    prepared.hello?.dispose();
     prepared.renderer.dispose();
   }
 }
