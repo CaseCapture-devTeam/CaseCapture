@@ -68,6 +68,24 @@ export function frameSet(region: Rect, aspects: readonly number[], m: Metrics): 
   return arrange(region, aspects, { gap: m.gap });
 }
 
+/**
+ * The tooth chapter's scene: the mouth chart in a card (the camera of the chart moves inside it) and the words beside it (wide, square) or under it (tall). The card is as tall as
+ * the room allows; the text area holds the label of the problem, what is done and why.
+ */
+export function toothRegions(m: Metrics): { chart: Rect; text: Rect } {
+  const b = m.body;
+  if (m.orient === 'wide') {
+    const cw = Math.round(b.w * 0.5);
+    return { chart: { x: b.x, y: b.y, w: cw, h: b.h }, text: { x: b.x + cw + 70, y: b.y, w: b.w - cw - 70, h: b.h } };
+  }
+  if (m.orient === 'square') {
+    const cw = Math.round(b.w * 0.48);
+    return { chart: { x: b.x, y: b.y, w: cw, h: b.h }, text: { x: b.x + cw + 44, y: b.y, w: b.w - cw - 44, h: b.h } };
+  }
+  const ch = 860;
+  return { chart: { x: b.x, y: b.y, w: b.w, h: ch }, text: { x: b.x, y: b.y + ch + 40, w: b.w, h: b.h - ch - 40 } };
+}
+
 /** The region of the wipe and of the words under (or beside) it. */
 export function wipeRegions(m: Metrics): { frame: Rect; text: Rect } {
   const b = m.body;
@@ -163,6 +181,7 @@ export function sceneFrameList(s: Scene, m: Metrics, aspectOf: (photoId: string,
       break;
     }
     case 'gallery':
+    case 'toothPhotos':
     case 'after': {
       const ph = s.photos.filter((p) => p.on);
       const reg = s.kind === 'gallery' ? galleryRegion(m, !!s.note?.on) : m.body;
@@ -190,6 +209,7 @@ export function sceneFrameList(s: Scene, m: Metrics, aspectOf: (photoId: string,
       out.push([s.before.photoId, asp(s.before), frame, r], [s.after.photoId, asp(s.after), frame, r]);
       break;
     }
+    case 'tooth':
     case 'card':
       break;
   }

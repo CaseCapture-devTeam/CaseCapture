@@ -27,6 +27,15 @@ export const AUDIO_BITRATE = 128_000;
 export const FPS = 30;
 /** About how big a film may get: WhatsApp takes a video up to 64 MB (and shrinks it again anyway), Instagram and a phone's gallery are fine with this. */
 export const MAX_FILE_BYTES = 40 * 1024 * 1024;
+/**
+ * The "whole story" film runs up to 180 seconds. Held to 40 MB it would get 1.6 Mbps (soft text and photos), and at the usual floor of 2.5 Mbps it would be 56 MB, so the budget itself
+ * grows for a film longer than the full story's 90 seconds: from 40 MB at 90 seconds, in a straight line, to 56 MB at 180 seconds (still under the 64 MB WhatsApp takes), and the floor
+ * for such a film is 2.0 Mbps. A film of 90 seconds or less is exactly as before.
+ */
+export const LONG_FILM_FROM_SECONDS = 90;
+export const LONG_FILM_TO_SECONDS = 180;
+export const MAX_LONG_FILE_BYTES = 56 * 1024 * 1024;
+export const MIN_LONG_VIDEO_BITRATE = 2_000_000;
 /** The picture never gets less than this (text and photos turn to mush below it) nor more than this (more is only size). */
 export const MIN_VIDEO_BITRATE = 2_500_000;
 export const MAX_VIDEO_BITRATE = 12_000_000;
@@ -39,8 +48,16 @@ const BITS_PER_PIXEL = 0.12;
  */
 export function videoBitrate(width: number, height: number, seconds = 30): number {
   const byPixels = width * height * FPS * BITS_PER_PIXEL;
-  const byBudget = (MAX_FILE_BYTES * 8) / Math.max(1, seconds) - AUDIO_BITRATE;
-  return Math.round(Math.min(MAX_VIDEO_BITRATE, Math.max(MIN_VIDEO_BITRATE, Math.min(byPixels, byBudget))));
+  const byBudget = (fileBudget(seconds) * 8) / Math.max(1, seconds) - AUDIO_BITRATE;
+  const floor = seconds > LONG_FILM_FROM_SECONDS ? MIN_LONG_VIDEO_BITRATE : MIN_VIDEO_BITRATE;
+  return Math.round(Math.min(MAX_VIDEO_BITRATE, Math.max(floor, Math.min(byPixels, byBudget))));
+}
+
+/** The most bytes a film of this length may take: `MAX_FILE_BYTES` up to 90 seconds, growing in a straight line to `MAX_LONG_FILE_BYTES` at 180 seconds. */
+export function fileBudget(seconds: number): number {
+  if (seconds <= LONG_FILM_FROM_SECONDS) return MAX_FILE_BYTES;
+  const k = Math.min(1, (seconds - LONG_FILM_FROM_SECONDS) / (LONG_FILM_TO_SECONDS - LONG_FILM_FROM_SECONDS));
+  return Math.round(MAX_FILE_BYTES + (MAX_LONG_FILE_BYTES - MAX_FILE_BYTES) * k);
 }
 
 /** H.264 profiles and levels to try, best first (High, Main, Baseline at level 4.0, then a higher level). */

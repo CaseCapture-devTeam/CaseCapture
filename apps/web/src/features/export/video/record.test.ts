@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AUDIO_BITRATE, FPS, H264_CODECS, MAX_FILE_BYTES, MAX_VIDEO_BITRATE, MIN_VIDEO_BITRATE, MP4_TYPES, WEBM_TYPES, pickMime, videoBitrate } from './record';
+import { AUDIO_BITRATE, FPS, H264_CODECS, MAX_FILE_BYTES, MAX_LONG_FILE_BYTES, MAX_VIDEO_BITRATE, MIN_LONG_VIDEO_BITRATE, MIN_VIDEO_BITRATE, MP4_TYPES, WEBM_TYPES, fileBudget, pickMime, videoBitrate } from './record';
 
 describe('how the film is recorded', () => {
   it('prefers MP4 (H.264 + AAC) wherever the browser can record it', () => {
@@ -54,6 +54,35 @@ describe('the bit rate', () => {
     expect([30, 60, 90].map((s) => mbps(1920, 1080, s))).toEqual([7.46, 5.46, 3.6]);
     expect(AUDIO_BITRATE).toBe(128_000);
     expect(MAX_FILE_BYTES).toBe(40 * 1024 * 1024);
+  });
+
+  it('a film of up to 3 minutes (the whole story) stays under 58 MB at a sharp rate: the budget grows with the length instead of the picture going soft', () => {
+    const mbps = (w: number, h: number, s: number) => Math.round((videoBitrate(w, h, s) / 1_000_000) * 100) / 100;
+    // 90 seconds is exactly as before; longer films get a bigger budget, in a straight line to 56 MB at 180 seconds
+    expect(fileBudget(60)).toBe(MAX_FILE_BYTES);
+    expect(fileBudget(90)).toBe(MAX_FILE_BYTES);
+    expect(fileBudget(180)).toBe(MAX_LONG_FILE_BYTES);
+    expect(fileBudget(400)).toBe(MAX_LONG_FILE_BYTES);
+    expect(fileBudget(135)).toBe(Math.round((MAX_FILE_BYTES + MAX_LONG_FILE_BYTES) / 2));
+    expect(mbps(1080, 1920, 90)).toBe(3.6);
+    expect(mbps(1080, 1920, 135)).toBe(2.85);
+    expect(mbps(1080, 1920, 180)).toBe(2.48);
+    for (const [w, h] of [
+      [1080, 1920],
+      [1080, 1080],
+      [1920, 1080],
+    ] as const) {
+      let last = Infinity;
+      for (let seconds = 90; seconds <= 180; seconds += 10) {
+        const b = videoBitrate(w, h, seconds);
+        expect(b, `${w}x${h} ${seconds}s keeps the sharper floor`).toBeGreaterThanOrEqual(MIN_LONG_VIDEO_BITRATE);
+        expect(b).toBeLessThanOrEqual(last);
+        last = b;
+        expect(((b + AUDIO_BITRATE) * seconds) / 8 / 1_048_576, `${w}x${h} ${seconds}s`).toBeLessThanOrEqual(MAX_LONG_FILE_BYTES / 1_048_576 + 0.5);
+      }
+    }
+    // a film of 3 minutes is never over 58 MB
+    expect(((videoBitrate(1080, 1920, 180) + AUDIO_BITRATE) * 180) / 8 / 1_048_576).toBeLessThan(58);
   });
 
   it('a square film is lighter than a tall one of the same length, and the length is optional', () => {

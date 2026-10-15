@@ -61,7 +61,10 @@ export function hasContent(s: Scene): boolean {
       return rows(s.items);
     case 'gallery':
     case 'after':
+    case 'toothPhotos':
       return s.photos.some((p) => p.on);
+    case 'tooth':
+      return [s.title, s.tag, s.problem, s.treatment, s.why].some((t) => t.on && !!t.text.trim());
     case 'wipe':
       return s.before.on && s.after.on;
   }

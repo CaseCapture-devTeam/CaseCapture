@@ -65,6 +65,9 @@ export const EN_INPUT: StoryInput = {
   before: ['p-before-1', 'p-before-2'],
   after: ['p-after-1', 'p-after-2'],
   range: '29 Aug to 8 Oct',
+  teeth: [],
+  chart: null,
+  photoDates: {},
   madeWith: 'Made with CaseCapture',
   sample: false,
   sampleMark: 'SAMPLE',
@@ -84,6 +87,104 @@ export const AR_INPUT: StoryInput = {
   chapters: [{ id: 'p:0', title: 'التحضير', typed: false, steps: [{ name: 'التصوير وتصميم الابتسامة', typed: false, date: '29 أغسطس', photoIds: ['p-profile'] }] }],
   range: '29 أغسطس إلى 8 أكتوبر',
   madeWith: 'صُنع باستخدام CaseCapture',
+};
+
+const TOOTH_PICS: StoryInput['pics'] = {
+  't16-found': { kind: 'intra', w: 2000, h: 1500 },
+  't16-before': { kind: 'intra', w: 1800, h: 1200 },
+  't16-during-1': { kind: 'intra', w: 1800, h: 1200 },
+  't16-during-2': { kind: 'intra', w: 1500, h: 2000 },
+  't16-after': { kind: 'intra', w: 2000, h: 1500 },
+  't246-before': { kind: 'intra', w: 2400, h: 1200 },
+  't246-after': { kind: 'intra', w: 2400, h: 1200 },
+  't36-found': { kind: 'intra', w: 1600, h: 1200 },
+};
+
+/** A case told tooth by tooth: a molar with a root canal and a crown (five pictures), a bridge on three teeth (two), and a tooth that is only watched (one). */
+export const STORY_INPUT: StoryInput = {
+  ...EN_INPUT,
+  pics: { ...PICS, ...TOOTH_PICS },
+  chapters: [
+    EN_INPUT.chapters[0]!,
+    {
+      id: 'p:1',
+      title: 'Making the veneers',
+      typed: false,
+      steps: [
+        { name: 'Root canal of the molar', typed: false, date: '3 Sep', photoIds: ['t16-during-1', 't16-during-2'], unit: 'u1' },
+        { name: 'Zirconia crown', typed: false, date: '20 Sep', photoIds: ['t16-after'], unit: 'u1' },
+        { name: 'Mock-up try-in', typed: false, date: '8 Oct', photoIds: [] },
+        { name: 'Veneers bonded', typed: false, date: '', photoIds: ['p-try', 'p-mock'] },
+      ],
+    },
+  ],
+  teeth: [
+    {
+      id: 'u1',
+      fdis: ['16'],
+      label: 'Tooth 16',
+      problems: [{ id: 'caries.deep', tag: 'Caries, deep', text: 'Decay in the tooth · deep', color: '#C2410C' }],
+      treatment: 'Root canal, Crown · zirconia',
+      reasons: ['It hurts when chewing', 'The tooth is cracked'],
+      photos: [
+        { id: 't16-found', role: 'before', caption: 'Caries, deep', date: '29 Aug' },
+        { id: 't16-before', role: 'before', caption: 'Root canal of the molar', date: '3 Sep' },
+        { id: 't16-during-1', role: 'during', caption: 'Root canal of the molar', date: '3 Sep' },
+        { id: 't16-during-2', role: 'during', caption: 'Root canal of the molar', date: '3 Sep' },
+        { id: 't16-after', role: 'after', caption: 'Zirconia crown', date: '20 Sep' },
+      ],
+      watched: false,
+    },
+    {
+      id: 'u2',
+      fdis: ['24', '25', '26'],
+      label: 'Teeth 24 to 26',
+      problems: [{ id: 'missing', tag: 'Missing tooth', text: 'A tooth is missing', color: '#6B7280' }],
+      treatment: 'Bridge · zirconia',
+      reasons: [],
+      photos: [
+        { id: 't246-before', role: 'before', caption: 'Missing tooth', date: '29 Aug' },
+        { id: 't246-after', role: 'after', caption: 'Bridge cemented', date: '8 Oct' },
+      ],
+      watched: false,
+    },
+    {
+      id: 'u3',
+      fdis: ['36'],
+      label: 'Tooth 36',
+      problems: [{ id: 'restoration', tag: 'Filling', text: 'An old filling', color: '#2563EB' }],
+      treatment: '',
+      reasons: [],
+      photos: [{ id: 't36-found', role: 'before', caption: 'Filling', date: '29 Aug' }],
+      watched: true,
+    },
+  ],
+  chart: {
+    system: 'FDI',
+    dentition: 'permanent',
+    marks: {
+      '16': [{ t: 'circle', cx: 1, cy: -1, r: 5, fill: '#C2410C', stroke: '#FFFFFF', sw: 1 }],
+      '36': [{ t: 'rect', x: -5, y: -5, w: 10, h: 10, rx: 2, fill: '#2563EB' }],
+      '24': [{ t: 'outline', scale: 1, replace: true, stroke: '#6B7280', sw: 1.7, dash: '3 2.6' }],
+    },
+  },
+  photoDates: { 't16-found': '29 Aug', 't16-after': '20 Sep' },
+};
+
+/** The same case in Arabic (right to left). */
+export const STORY_INPUT_AR: StoryInput = {
+  ...AR_INPUT,
+  pics: STORY_INPUT.pics,
+  chart: STORY_INPUT.chart,
+  photoDates: STORY_INPUT.photoDates,
+  teeth: STORY_INPUT.teeth.map((t) => ({
+    ...t,
+    label: t.fdis.length === 1 ? `السن ${t.fdis[0]}` : `الأسنان ${t.fdis[0]} إلى ${t.fdis[t.fdis.length - 1]}`,
+    problems: t.problems.map((p) => ({ ...p, tag: 'تسوس عميق', text: 'تسوس عميق في السن' })),
+    treatment: t.treatment ? 'علاج العصب، تاج' : '',
+    reasons: t.reasons.length ? ['يؤلم عند المضغ'] : [],
+    photos: t.photos.map((p) => ({ ...p, caption: 'علاج العصب', date: '3 سبتمبر' })),
+  })),
 };
 
 /** The least a film needs: a before and an after photo, and nothing else. */

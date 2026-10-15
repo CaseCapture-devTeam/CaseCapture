@@ -1,5 +1,6 @@
 import type { CaseVideoFormat } from '@casecapture/shared';
 import type { VideoStyleId } from './style';
+import type { OccPrim } from '@/features/specialties/widgets/teeth/occlusalArt';
 
 /**
  * THE ALLOW-LIST OF THE CASE VIDEO. Everything the film may say or show is named here, one field at a time, and is built from the case in `input.ts` and nowhere else
@@ -10,8 +11,8 @@ import type { VideoStyleId } from './style';
 
 /** The shapes a film can have: tall 9:16 (stories, reels), square 1:1, wide 16:9. The card offers the first two. */
 export type VideoFormat = CaseVideoFormat | 'wide';
-/** "short" is about 30 seconds of the best moments; "full" tells the whole case in up to 90. */
-export type VideoLength = 'short' | 'full';
+/** "short" is about 30 seconds of the best moments; "full" tells the whole case in up to 90; "story" tells it tooth by tooth with every picture, in up to about 3 minutes. */
+export type VideoLength = 'short' | 'full' | 'story';
 export type MusicMood = 'calm' | 'uplifting' | 'cinematic' | 'energetic' | 'none';
 
 /** What a picture is, for the film: a face photo, a photo inside the mouth, an X-ray, or a photo that belongs to a step or to a finding. */
@@ -32,6 +33,8 @@ export interface StoryStep {
   date: string;
   /** The ids of the step's own photos, the ones taken DURING it first. */
   photoIds: string[];
+  /** The id of the tooth chapter (`StoryTooth.id`) that tells this step, or absent when the step is about no tooth. The "whole story" film tells the step there. */
+  unit?: string;
 }
 
 /** A stage of the treatment with the steps that are done in it. */
@@ -47,6 +50,55 @@ export interface StoryFinding {
   typed: boolean;
   /** Photos linked to this finding (ids). */
   photoIds: string[];
+}
+
+/** Why a picture is in a tooth's story: found when the case was examined (it counts as "before"), then taken before, during or after a step. */
+export type ToothPhotoRole = 'before' | 'during' | 'after';
+
+/** What is wrong with a tooth, in plain words, with the colour the chart glows in (`#rrggbb`, the print colour of the finding's mark). */
+export interface StoryToothProblem {
+  id: string;
+  /** A short name ("Caries, deep"). */
+  tag: string;
+  /** The friendly sentence ("Decay in the tooth, deep"). */
+  text: string;
+  color: string;
+}
+
+/** A picture of one tooth's story with what it is and when. */
+export interface StoryToothPhoto {
+  id: string;
+  role: ToothPhotoRole;
+  /** The step it belongs to, or the finding it shows, in plain words. */
+  caption: string;
+  /** "29 Aug" (with the year when the story spans years), or ''. */
+  date: string;
+}
+
+/** ONE CHAPTER of the "whole story": a tooth, or the teeth the dentist treated together as a group. */
+export interface StoryTooth {
+  id: string;
+  /** FDI numbers, in chart order. */
+  fdis: string[];
+  /** "Tooth 16", "Teeth 14 to 16", "Upper arch". */
+  label: string;
+  problems: StoryToothProblem[];
+  /** What is done to it ("Crown · zirconia"), or ''. */
+  treatment: string;
+  /** Why (the dentist's own reasons, at most two, each clipped), already checked by the identity guard. */
+  reasons: string[];
+  /** All its pictures: before, then during, then after (each in date order), each once in the whole film. */
+  photos: StoryToothPhoto[];
+  /** Nothing is planned or done for it: it was only watched (a chapter exists because it has pictures). */
+  watched: boolean;
+}
+
+/** The mouth chart the tooth chapters draw: which teeth it has and the marks (the findings) on each, as drawing data. */
+export interface StoryChart {
+  system: 'FDI' | 'Universal' | 'Palmer';
+  dentition: 'permanent' | 'primary' | 'mixed';
+  /** The marks of the findings on every tooth that has any, in the tooth's own frame (`occlusalArt`), in print colours. */
+  marks: Record<string, OccPrim[]>;
 }
 
 export interface StoryInput {
@@ -86,6 +138,12 @@ export interface StoryInput {
   after: string[];
   /** "29 Aug to 8 Oct" from the first and last done step, or ''. Day and month only. */
   range: string;
+  /** The tooth chapters of the "whole story" film, in chart order (empty when the case has no tooth chart). */
+  teeth: StoryTooth[];
+  /** The mouth chart the chapters draw, or null when the case has no tooth chart. */
+  chart: StoryChart | null;
+  /** The day each picture was added to the case ("29 Aug"), by photo id; a picture whose day is not known is not here. */
+  photoDates: Record<string, string>;
   /** "Made with CaseCapture", or null when the plan switched it off. */
   madeWith: string | null;
   /** The made-up SAMPLE case: every scene carries the SAMPLE mark. */
@@ -95,9 +153,9 @@ export interface StoryInput {
 }
 
 /** The parts of the film, in the order the studio lists them. */
-export type ChapterId = 'open' | 'problem' | 'records' | 'findings' | 'plan' | 'treatment' | 'result' | 'wipe' | 'close';
+export type ChapterId = 'open' | 'problem' | 'records' | 'findings' | 'plan' | 'treatment' | 'tooth' | 'result' | 'wipe' | 'close';
 
-export type SceneKind = 'hello' | 'intro' | 'cast' | 'problem' | 'findings' | 'gallery' | 'plan' | 'steps' | 'after' | 'wipe' | 'card';
+export type SceneKind = 'hello' | 'intro' | 'cast' | 'problem' | 'findings' | 'gallery' | 'plan' | 'steps' | 'tooth' | 'toothPhotos' | 'after' | 'wipe' | 'card';
 
 /** A line of words the dentist can read, edit and switch off. `id` is unique in the whole storyboard. */
 export interface StoryText {
@@ -117,6 +175,9 @@ export interface StoryPhoto {
   on: boolean;
   /** Words under the picture ("Upper right first molar"), or ''. */
   caption: string;
+  /** A picture of a tooth's story: before, during or after (drawn as a badge), and the day it belongs to. */
+  role?: ToothPhotoRole;
+  date?: string;
 }
 
 /** A row of a list: a finding, a plan stage, or a done step. Its words can be edited, the row and each of its pictures can be switched off. */
@@ -151,6 +212,27 @@ export type Scene =
   | (SceneBase & { kind: 'gallery'; title: StoryText; photos: StoryPhoto[]; badge: string; note: StoryText | null })
   | (SceneBase & { kind: 'plan'; title: StoryText; items: StoryItem[] })
   | (SceneBase & { kind: 'steps'; title: StoryText; done: string; part: string; items: StoryItem[] })
+  | (SceneBase & {
+      kind: 'tooth';
+      /** The chapter (`StoryTooth.id`) and its teeth. */
+      unit: string;
+      fdis: string[];
+      /** "Tooth 16": the heading. */
+      title: StoryText;
+      /** The short name of the problem ("Caries, deep"), the end of the label on the chart. */
+      tag: StoryText;
+      /** The problem as a sentence. */
+      problem: StoryText;
+      /** What is done ("Crown · zirconia"). */
+      treatment: StoryText;
+      /** The reason, with its small word in front ("Why: …"); off when there is none. */
+      why: StoryText;
+      /** The colour the tooth glows in. */
+      color: string;
+      /** The tooth was only watched. */
+      watched: boolean;
+    })
+  | (SceneBase & { kind: 'toothPhotos'; unit: string; fdis: string[]; title: StoryText; part: string; photos: StoryPhoto[]; badges: { before: string; during: string; after: string } })
   | (SceneBase & { kind: 'after'; title: StoryText; photos: StoryPhoto[]; badge: string })
   | (SceneBase & { kind: 'wipe'; title: StoryText; before: StoryPhoto; after: StoryPhoto; beforeLabel: string; afterLabel: string; caption: StoryText; sub: string })
   | (SceneBase & { kind: 'card'; clinicName: string; doctor: string; speciality: string; whatsapp: string; cta: string; madeWith: string | null });
@@ -189,6 +271,8 @@ export interface Storyboard {
   hello: { seconds: number; aspect: number } | null;
   /** The animated dentist and patient open and close the film. */
   characters: boolean;
+  /** The mouth chart the tooth chapters draw (the allow-listed input's), or null. */
+  chart: StoryChart | null;
 }
 
 /** A case that cannot make a video says what is missing. */

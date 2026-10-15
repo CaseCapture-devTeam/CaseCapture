@@ -24,6 +24,11 @@ export const SHORT_TARGET = 30;
 export const SHORT_MAX = 36;
 /** A "full" film runs up to this long. */
 export const FULL_MAX = 90;
+/**
+ * The "whole story" film (tooth by tooth, every picture) runs up to this long: three minutes. Chosen so that a case with five or six treated teeth and about twenty pictures is told
+ * in full at a calm pace, and so that the file stays under the size WhatsApp takes at a sharp bit rate (see `record.ts`).
+ */
+export const STORY_MAX = 180;
 /** How far the scenes may be squeezed before a scene is dropped instead. */
 export const MIN_SQUEEZE = 0.72;
 /** The most findings, and the most plan stages, a full film tells (the rest would only repeat). */
@@ -99,6 +104,11 @@ export function sceneSeconds(s: Scene): number {
       const rows = onItems(s.items);
       return Math.max(2.8, 1.4 + rows.reduce((a, r) => a + 0.75 + wordCount(r.text) * 0.1 + (onPhotos(r.photos).length ? 0.5 : 0), 0));
     }
+    case 'tooth':
+      // the chart comes in and zooms (about two seconds), then the problem, what is done and why are read
+      return clamp(4.6 + (s.problem.on ? wordCount(s.problem.text) * 0.08 : 0) + (s.treatment.on ? wordCount(s.treatment.text) * 0.08 : 0) + (s.why.on ? wordCount(s.why.text) * 0.2 : 0), 5, 10);
+    case 'toothPhotos':
+      return Math.max(2.8, 2.2 + 0.9 * onPhotos(s.photos).length);
     case 'after':
       return 2.8 + (onPhotos(s.photos).length > 1 ? 0.4 : 0);
     case 'wipe':
@@ -130,7 +140,12 @@ function priority(s: Scene): number {
     case 'plan':
       return s.id.endsWith('-1') ? 75 : 40;
     case 'gallery':
-      return s.id === 'result-more' || s.id === 'problem-more' ? 30 : 60;
+      return /(^|-)more(-\d+)?$/.test(s.id) ? 30 : 60;
+    case 'tooth':
+      return 80;
+    case 'toothPhotos':
+      // the first page of a chapter is kept longer than its later pages
+      return s.id.endsWith('-p1') ? 72 : 55;
   }
 }
 
@@ -158,7 +173,18 @@ export function schedule(scenes: readonly Scene[], o: { pace: number; max: numbe
     while (out.filter((s) => playing(s) && !fixed(s)).reduce((a, s) => a + lengthOf(s), 0) > o.max + 1e-6) {
       const candidates = out.map((s, i) => ({ s, i })).filter((x) => playing(x.s) && priority(x.s) < 90);
       if (!candidates.length) break;
-      const worst = candidates.reduce((w, c) => (priority(c.s) < priority(w.s) || (priority(c.s) === priority(w.s) && c.i > w.i) ? c : w));
+      let worst = candidates.reduce((w, c) => (priority(c.s) < priority(w.s) || (priority(c.s) === priority(w.s) && c.i > w.i) ? c : w));
+      if (worst.s.kind === 'toothPhotos') {
+        // pages of a tooth's pictures go from the longest chapter first (its latest page), so no chapter is emptied while a longer one still has pages
+        const pagesOf = (unit: string) => out.filter((x) => x.kind === 'toothPhotos' && x.unit === unit && playing(x)).length;
+        const level = priority(worst.s);
+        const same = candidates.filter((c) => c.s.kind === 'toothPhotos' && priority(c.s) === level);
+        worst = same.reduce((w, c) => {
+          const a = pagesOf((c.s as Extract<Scene, { kind: 'toothPhotos' }>).unit);
+          const b = pagesOf((w.s as Extract<Scene, { kind: 'toothPhotos' }>).unit);
+          return a > b || (a === b && c.i > w.i) ? c : w;
+        });
+      }
       worst.s.on = false;
       factor = squeeze();
     }
@@ -193,6 +219,8 @@ interface Ctx {
   C: ChapterWords;
   orient: Orient;
   short: boolean;
+  /** The "whole story" film: tooth by tooth, every picture. */
+  story: boolean;
 }
 
 const wordsFor = (lang: 'en' | 'ar') => VIDEO_WORDS[lang];
@@ -234,10 +262,11 @@ export function buildStoryboard(input: StoryInput, options: VideoFormat | Storyb
   const tpl = templateFor(input.specialtyId);
   const { width, height } = SIZES[format];
   const orient = orientOf(width, height);
-  const c: Ctx = { input, W: wordsFor(input.lang), C: tpl.words[input.lang], orient, short: length === 'short' };
+  const c: Ctx = { input, W: wordsFor(input.lang), C: tpl.words[input.lang], orient, short: length === 'short', story: length === 'story' };
   const rows = ROWS[orient];
   const { W, C } = c;
   const short = c.short;
+  const story = c.story;
 
   const problem = clip(input.problem, 150);
   const pill = [input.caseType.trim() ? clip(input.caseType, 40) : '', W.tagline].filter(Boolean).join('  ·  ');
@@ -277,18 +306,32 @@ export function buildStoryboard(input: StoryInput, options: VideoFormat | Storyb
     note: note ? text(`${id}.note`, note) : null,
   });
 
+  /** Pictures that do not fit one page: as many galleries as they need (the first keeps `id`, the next ones are `id-2`, `id-3`…). */
+  const galleryPages = (id: string, chapter: ChapterId, title: string, ids: readonly string[], badge = ''): void => {
+    pages(ids, rows.photos).forEach((pg, i) => push(gallery(i === 0 ? id : `${id}-${i + 1}`, chapter, title, pg, badge)));
+  };
+
   const part = (p: Part): void => {
     switch (p) {
       case 'problem':
         push({ id: 'problem', chapter: 'problem', kind: 'problem', title: text('problem.title', C.problem), body: text('problem.body', problem), photos: photosOf(c, 'problem', before.slice(0, 2)), badge: W.before });
-        if (!short && before.length > 2) push(gallery('problem-more', 'problem', W.before, before.slice(2, 2 + rows.photos), W.before));
+        if (story) galleryPages('problem-more', 'problem', W.before, before.slice(2), W.before);
+        else if (!short && before.length > 2) push(gallery('problem-more', 'problem', W.before, before.slice(2, 2 + rows.photos), W.before));
         break;
       case 'records': {
+        if (story) {
+          galleryPages('records', 'records', C.records, input.records);
+          break;
+        }
         const ids = input.records.slice(0, short ? 0 : rows.photos);
         if (ids.length) push(gallery('records', 'records', C.records, ids));
         break;
       }
       case 'xrayBefore': {
+        if (story) {
+          galleryPages('xray-before', 'records', C.xrayBefore, input.xrays.before, W.before);
+          break;
+        }
         const ids = input.xrays.before.slice(0, short ? 0 : rows.photos);
         if (ids.length) push(gallery('xray-before', 'records', C.xrayBefore, ids, W.before));
         break;
@@ -346,7 +389,10 @@ export function buildStoryboard(input: StoryInput, options: VideoFormat | Storyb
       }
       return;
     }
-    nonEmpty.forEach((ch, ci) => {
+    nonEmpty.forEach((ch0, ci) => {
+      // the "whole story" tells the steps that are about a tooth in that tooth's chapter; the others are told here
+      const ch = story ? { ...ch0, steps: ch0.steps.filter((st) => !st.unit) } : ch0;
+      if (!ch.steps.length) return;
       const pgs = pages(ch.steps, rows.steps);
       pgs.forEach((pg, pi) => {
         const id = `treatment-${ci + 1}-${pi + 1}`;
@@ -360,17 +406,71 @@ export function buildStoryboard(input: StoryInput, options: VideoFormat | Storyb
           items: pg.map((s, i) => item(c, `${id}.item.${i + 1}`, { text: clip(s.name, 64), date: s.date, typed: s.typed, photoIds: s.photoIds.slice(0, 2) })),
         });
       });
+      // the pictures a row has no room for (a row shows two) are not lost in the "whole story": they follow in a gallery
+      if (story) galleryPages(`treatment-${ci + 1}-more`, 'treatment', ch.title || C.treatment, ch.steps.flatMap((st) => st.photoIds.slice(2)));
+    });
+    if (story) teethChapters();
+  };
+
+  /** The chapters of the "whole story": for every treated tooth (or group of teeth) the chart zooms to it, then all its pictures. */
+  const teethChapters = (): void => {
+    const roleLabel = { before: W.before, during: W.during, after: W.after };
+    input.teeth.forEach((t, ti) => {
+      const id = `tooth-${ti + 1}`;
+      const problem = t.problems.length ? t.problems.map((p2) => p2.text).join('. ') : '';
+      // the label on the chart names the first problem and how many more there are; the whole list is in the problem line under the chart
+      const tag = t.problems.length ? `${t.problems[0]!.tag}${t.problems.length > 1 ? ` +${t.problems.length - 1}` : ''}` : t.watched ? W.watched : t.treatment;
+      const color = t.problems[0]?.color ?? DEFAULT_ACCENT;
+      const why = t.reasons.length ? `${W.why}: ${t.reasons.join(' · ')}` : '';
+      push({
+        id,
+        chapter: 'tooth',
+        kind: 'tooth',
+        unit: t.id,
+        fdis: t.fdis,
+        title: text(`${id}.title`, clip(t.label, 48)),
+        tag: text(`${id}.tag`, clip(tag, 48)),
+        problem: text(`${id}.problem`, clip(problem, 120)),
+        treatment: text(`${id}.treatment`, t.watched ? '' : clip(t.treatment, 80)),
+        why: text(`${id}.why`, clip(why, 140)),
+        color,
+        watched: t.watched,
+      });
+      const pgs = pages(t.photos, rows.photos);
+      pgs.forEach((pg, pi) => {
+        const pid = `${id}-p${pi + 1}`;
+        push({
+          id: pid,
+          chapter: 'tooth',
+          kind: 'toothPhotos',
+          unit: t.id,
+          fdis: t.fdis,
+          title: text(`${pid}.title`, clip(t.label, 48)),
+          part: pgs.length > 1 ? `${pi + 1}/${pgs.length}` : '',
+          photos: pg.map((ph, i) => ({
+            ...photo(c, `${pid}.photo.${i + 1}`, ph.id, clip(ph.caption, 60)),
+            role: ph.role,
+            ...(ph.date ? { date: ph.date } : {}),
+          })),
+          badges: roleLabel,
+        });
+      });
     });
   };
 
   const end = (p: EndPart): void => {
     if (p === 'xrayAfter') {
+      if (story) {
+        galleryPages('xray-after', 'result', C.xrayAfter, input.xrays.after, W.after);
+        return;
+      }
       const ids = input.xrays.after.slice(0, short ? 0 : rows.photos);
       if (ids.length) push(gallery('xray-after', 'result', C.xrayAfter, ids, W.after));
       return;
     }
     push({ id: 'result', chapter: 'result', kind: 'after', title: text('result.title', C.result), photos: photosOf(c, 'result', after.slice(0, 2)), badge: W.after });
-    if (!short && after.length > 2) push(gallery('result-more', 'result', W.after, after.slice(2, 2 + rows.photos), W.after));
+    if (story) galleryPages('result-more', 'result', W.after, after.slice(2), W.after);
+    else if (!short && after.length > 2) push(gallery('result-more', 'result', W.after, after.slice(2, 2 + rows.photos), W.after));
   };
 
   for (const p of tpl.before) part(p);
@@ -406,7 +506,7 @@ export function buildStoryboard(input: StoryInput, options: VideoFormat | Storyb
   });
 
   const pace = VIDEO_STYLES[style].pace * tpl.pace;
-  const max = short ? SHORT_MAX : FULL_MAX;
+  const max = short ? SHORT_MAX : story ? STORY_MAX : FULL_MAX;
   const timed = schedule(list.map((s) => ({ ...s, on: true, start: 0, end: 0 }) as Scene), { pace, max, drop: true });
   const aspects: Record<string, number> = {};
   for (const [id, p] of Object.entries(input.pics)) aspects[id] = aspectOf(p.w, p.h);
@@ -432,6 +532,7 @@ export function buildStoryboard(input: StoryInput, options: VideoFormat | Storyb
     sampleMark: input.sampleMark,
     hello: o.hello && o.hello.seconds > 0 ? { seconds: snapToFrame(Math.min(MAX_HELLO_SECONDS, o.hello.seconds)), aspect: o.hello.aspect > 0 ? o.hello.aspect : 9 / 16 } : null,
     characters: !!o.characters,
+    chart: input.chart,
   };
   sb.photoIds = photoIdsOf(sb);
   return sb;
@@ -450,7 +551,10 @@ export function scenePhotos(s: Scene): StoryPhoto[] {
     case 'problem':
     case 'gallery':
     case 'after':
+    case 'toothPhotos':
       return onPhotos(s.photos);
+    case 'tooth':
+      return [];
     case 'findings':
     case 'plan':
     case 'steps':
@@ -496,6 +600,12 @@ export function storyboardTexts(sb: Storyboard): string[] {
         break;
       case 'gallery':
         out.push(s.title.text, s.badge, s.note?.on ? s.note.text : '', ...onPhotos(s.photos).map((p) => p.caption));
+        break;
+      case 'tooth':
+        out.push(...[s.title, s.tag, s.problem, s.treatment, s.why].map((t) => (t.on ? t.text : '')));
+        break;
+      case 'toothPhotos':
+        out.push(s.title.text, s.part, ...onPhotos(s.photos).flatMap((p) => [p.caption, p.date ?? '', p.role ? s.badges[p.role] : '']));
         break;
       case 'after':
         out.push(s.title.text, s.badge);
@@ -578,6 +688,10 @@ export function outline(sb: Storyboard): OutlineScene[] {
         return { ...base, lines: [line(s.title, 'title'), ...s.items.map(row)], photos: [] };
       case 'gallery':
         return { ...base, lines: [line(s.title, 'title'), ...(s.note ? [line(s.note, 'note')] : [])], photos: photoRefs(s.photos) };
+      case 'tooth':
+        return { ...base, lines: [line(s.title, 'title'), line(s.tag, 'caption'), line(s.problem, 'body'), line(s.treatment, 'body'), line(s.why, 'body')], photos: [] };
+      case 'toothPhotos':
+        return { ...base, lines: [line(s.title, 'title')], photos: photoRefs(s.photos) };
       case 'after':
         return { ...base, lines: [line(s.title, 'title')], photos: photoRefs(s.photos) };
       case 'wipe':
@@ -664,6 +778,10 @@ export function applyEdits(sb: Storyboard, edits: StoryEdits, opts: ApplyOptions
         return { ...s, title: fixText(s.title), body: fixText(s.body), photos: reorder(s.photos, edits.photoOrder?.[s.id] ?? []).map(photoOf) };
       case 'gallery':
         return { ...s, title: fixText(s.title), note: s.note ? fixText(s.note) : null, photos: reorder(s.photos, edits.photoOrder?.[s.id] ?? []).map(photoOf) };
+      case 'tooth':
+        return { ...s, title: fixText(s.title), tag: fixText(s.tag), problem: fixText(s.problem), treatment: fixText(s.treatment), why: fixText(s.why) };
+      case 'toothPhotos':
+        return { ...s, title: fixText(s.title), photos: reorder(s.photos, edits.photoOrder?.[s.id] ?? []).map(photoOf) };
       case 'after':
         return { ...s, title: fixText(s.title), photos: reorder(s.photos, edits.photoOrder?.[s.id] ?? []).map(photoOf) };
       case 'findings':

@@ -1,4 +1,6 @@
 import { clamp01, easeSet } from './ease';
+import { mouthLayout } from '@/features/specialties/widgets/teeth/mouthMap';
+import { CAMERA_MOVE, CAMERA_WAIT, baseScale, boxOf, cameraAt, drawMouth, toFilm } from './chart';
 import { frameFor, photoPlacement, type Rect } from './fit';
 import {
   coverBox,
@@ -10,6 +12,7 @@ import {
   rowPhotoRegion,
   rowRects,
   stepsLeft,
+  toothRegions,
   wipeRegions,
   type Metrics,
 } from './layout';
@@ -877,6 +880,163 @@ export function createRenderer(mainCtx: Ctx, sb: Storyboard, assets: Assets, dep
     });
   };
 
+  // ---- the tooth chapters of the "whole story"
+  const toothGlow = (color: string): CanvasImageSource =>
+    img(
+      sprite(`tooth-glow|${color}`, 128, 128, (g) => {
+        const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+        r.addColorStop(0, `${color}cc`);
+        r.addColorStop(0.55, `${color}44`);
+        r.addColorStop(1, `${color}00`);
+        g.fillStyle = r;
+        g.fillRect(0, 0, 128, 128);
+      }),
+    );
+
+  /** `text` cut with "…" until it fits `maxW` at this font. */
+  const trimTo = (text: string, font: string, maxW: number): string => {
+    if (measure(font, text) <= maxW) return text;
+    let t = text;
+    while (t.length > 1 && measure(font, `${t}…`) > maxW) t = t.slice(0, -1);
+    return `${t.trimEnd()}…`;
+  };
+
+  /** True when the label of these teeth goes below them: teeth of the upper arch have the hollow of the mouth below, teeth of the lower arch above. */
+  const labelBelow = (fdis: readonly string[]): boolean => fdis.some((x) => x[0] === '1' || x[0] === '2' || x[0] === '5' || x[0] === '6');
+
+  const tooth: Draw<'tooth'> = (s, u) => {
+    cx.drawImage(img(contentBg), 0, 0);
+    heading(s.title.on ? s.title.text : '', u);
+    const reg = toothRegions(M);
+    const f = flip(reg.chart);
+    const chart = sb.chart;
+    const k0 = E.segBack(u, 0.1, 0.8);
+    const end = card(f.x, f.y, f.w, f.h, { a: E.seg(u, 0.1, 0.5), s: 0.94 + 0.06 * k0 });
+    cx.save();
+    rr(0, 0, f.w, f.h, M.radius);
+    cx.clip();
+    const area: Rect = { x: 0, y: 0, w: f.w, h: f.h };
+    const there = CAMERA_WAIT + CAMERA_MOVE;
+    if (chart) {
+      const cam = cameraAt(chart, s.fdis, u, area);
+      // the glow breathes gently once the camera is there
+      const settled = E.seg(u, CAMERA_WAIT + CAMERA_MOVE * 0.6, there + 0.3);
+      const glow = settled * (0.78 + 0.22 * Math.sin(Math.max(0, u - there) * 2.4));
+      drawMouth(cx, { chart, area, camera: cam, highlight: { fdis: s.fdis, color: s.color }, glow, glowSprite: toothGlow, fontFamily: S.bodyFont });
+      // the label beside the tooth, with a line to it
+      const label = [s.title.on ? s.title.text : '', s.tag.on ? s.tag.text : ''].filter(Boolean).join('  ·  ');
+      const box = boxOf(chart, s.fdis);
+      if (label && box) {
+        const at = toFilm(cam, area, chart, box.x + box.w / 2, box.y + box.h / 2);
+        const half = (box.h * baseScale(chart, area) * cam.zoom) / 2;
+        const below = labelBelow(s.fdis);
+        const size = [tall ? 40 : 30, tall ? 34 : 26, tall ? 30 : 23, tall ? 26 : 20].find((sz) => measure(bodyFont(sz, 700), label) + sz * 1.5 <= area.w - 48) ?? (tall ? 26 : 20);
+        const pw = measure(bodyFont(size, 700), label) + size * 1.5;
+        const ph = Math.round(size * 1.9);
+        const gap = Math.max(56, size * 1.6);
+        // a label for teeth that fill the card (a whole arch) stays inside it
+        const py = Math.min(Math.max(14, below ? at.y + half + gap : at.y - half - gap - ph), area.h - ph - 14);
+        // the label leans into the hollow of the mouth, away from the neighbouring teeth the arch bends past
+        const centre = toFilm(cam, area, chart, mouthLayout(chart.dentition).w / 2, 0).x;
+        const lean = at.x < centre - 2 ? 0.12 : at.x > centre + 2 ? 0.88 : 0.5;
+        const px = Math.min(Math.max(12, at.x - pw * lean), area.w - pw - 12);
+        const k = E.segBack(u, there, there + 0.6);
+        const a = E.seg(u, there, there + 0.4);
+        const ey = below ? at.y + half + 6 : at.y - half - 6;
+        cx.save();
+        cx.globalAlpha *= a;
+        cx.strokeStyle = s.color;
+        cx.lineWidth = 3;
+        cx.lineCap = 'round';
+        cx.beginPath();
+        cx.moveTo(at.x, ey);
+        cx.lineTo(at.x, below ? Math.max(ey, py) : Math.min(ey, py + ph));
+        cx.stroke();
+        cx.fillStyle = s.color;
+        cx.beginPath();
+        cx.arc(at.x, ey, 6, 0, Math.PI * 2);
+        cx.fill();
+        cx.restore();
+        if (a > 0) pill(label, px, py, { bg: '#ffffff', fg: '#102a43', size, a, s: 0.85 + 0.15 * k, border: s.color, abs: true });
+      }
+    }
+    cx.restore();
+    end();
+
+    // the words: the problem, what is done and why, one after another
+    const t = reg.text;
+    const tsz = tall ? 48 : wide ? 40 : 34;
+    const gapY = tall ? 34 : 26;
+    const base = there + 0.5;
+    interface Line {
+      text: string;
+      font: (size: number) => string;
+      color: string;
+      at: number;
+      dot?: string;
+      lines: number;
+    }
+    const lines: Line[] = [];
+    if (s.problem.on && s.problem.text) lines.push({ text: s.problem.text, font: (z) => bodyFont(z, 700), color: col.ink, at: base, dot: s.color, lines: 3 });
+    if (s.treatment.on && s.treatment.text) lines.push({ text: s.treatment.text, font: (z) => bodyFont(z, 800), color: col.accentInk, at: base + 0.9, lines: 2 });
+    if (s.why.on && s.why.text) lines.push({ text: s.why.text, font: (z) => bodyFont(z, 500), color: col.ink2, at: base + 1.9, lines: 3 });
+    const indent = Math.round(tsz * 0.9);
+    const sizes = [tsz, tsz * 0.88, tsz * 0.78, tsz * 0.7, tsz * 0.62].map(Math.round);
+    // the biggest size at which the words fit the lines AND none of them is wider than the room (a run of Latin words in an Arabic line cannot be broken)
+    const fitIn = (l: Line) => {
+      for (const sz of sizes) {
+        const f = fit(l.text, l.font, [sz], t.w - indent, l.lines, 1.25);
+        if (f.lay.lines <= l.lines && f.lay.width <= t.w - indent + 0.5) return f;
+      }
+      return fit(l.text, l.font, [sizes[sizes.length - 1]!], t.w - indent, l.lines, 1.25);
+    };
+    const laid = lines.map((l) => ({ l, ft: fitIn(l) }));
+    const total = laid.reduce((a, x) => a + x.ft.lay.height, 0) + gapY * Math.max(0, laid.length - 1);
+    let y = tall ? t.y : t.y + Math.max(0, (t.h - total) / 2);
+    for (const { l, ft } of laid) {
+      const ka = E.seg(u, l.at, l.at + 0.5);
+      if (l.dot) {
+        const r = Math.round(tsz * 0.2);
+        cx.save();
+        cx.globalAlpha *= ka;
+        cx.fillStyle = l.dot;
+        cx.beginPath();
+        cx.arc(rtl ? W - t.x - r : t.x + r, y + ft.size * 0.62, r * (0.6 + 0.4 * E.segBack(u, l.at, l.at + 0.6)), 0, Math.PI * 2);
+        cx.fill();
+        cx.restore();
+      }
+      words(l.text, { x: t.x + indent, y, w: t.w - indent, size: ft.size, font: ft.font, color: l.color, lh: ft.lh, u, start: l.at, per: 0.05, mode: 'words' });
+      y += ft.lay.height + gapY;
+    }
+  };
+
+  const toothPhotos: Draw<'toothPhotos'> = (s, u, d) => {
+    cx.drawImage(img(contentBg), 0, 0);
+    heading(s.title.text, u, s.part);
+    const ph = s.photos.filter((p) => p.on);
+    const frames = frameSet(M.body, ph.map(aspectOfPhoto), M);
+    const csz = tall ? 30 : 26;
+    const bsz = tall ? 36 : 28;
+    frames.forEach((fr, i) => {
+      const p = ph[i]!;
+      const at = 0.3 + i * 0.25;
+      const k = E.segBack(u, at, at + 0.7);
+      const f = flip(fr);
+      // the day always stays whole; the step's name is cut to the room that is left (or left out when there is hardly any)
+      const font = bodyFont(csz, 700);
+      const prefix = p.date ? `${p.date}  ·  ` : '';
+      const room = f.w - 44 - csz * 1.5 - measure(font, prefix);
+      const name = p.caption && room > csz * 4 ? trimTo(p.caption, font, room) : '';
+      const caption = p.date ? (name ? prefix + name : p.date) : p.caption ? trimTo(p.caption, font, f.w - 44 - csz * 1.5) : '';
+      photoFrame(p, f, { a: E.seg(u, at, at + 0.4), dy: (1 - k) * 90, s: 0.9 + 0.1 * k, ken: E.move(clamp01(u / d)), caption });
+      const role = p.role ?? 'before';
+      const bg = role === 'after' ? col.ok : role === 'during' ? col.accent : col.deep;
+      const fg = role === 'during' ? col.onAccent : '#fff';
+      const bk = E.segBack(u, at + 0.5, at + 1.0);
+      badge(s.badges[role], f, bsz, { bg, fg, a: E.seg(u, at + 0.5, at + 0.9), s: 0.8 + 0.2 * bk });
+    });
+  };
+
   /** The pictures of a gallery or of the result, with a camera move for each. */
   const picturesScene = (photos: StoryPhoto[], region: Rect, u: number, d: number, o: { badge?: string; badgeBg?: string; glint?: boolean }) => {
     const ph = photos.filter((p) => p.on);
@@ -1083,7 +1243,7 @@ export function createRenderer(mainCtx: Ctx, sb: Storyboard, assets: Assets, dep
     end();
   };
   let castDraw: Draw<'cast'> = () => undefined;
-  const standard: { [K in Scene['kind']]: Draw<K> } = { hello, intro, cast: (s, u, d) => castDraw(s, u, d), problem, findings, gallery, plan, steps, after, wipe, card: cardScene };
+  const standard: { [K in Scene['kind']]: Draw<K> } = { hello, intro, cast: (s, u, d) => castDraw(s, u, d), problem, findings, gallery, plan, steps, tooth, toothPhotos, after, wipe, card: cardScene };
   // a look that tells the story another way draws some (or all) of its scenes itself, with the same tools
   const kit: DrawKit = {
     sb,

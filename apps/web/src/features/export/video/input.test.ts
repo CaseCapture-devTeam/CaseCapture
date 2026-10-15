@@ -250,7 +250,7 @@ describe('the patient never reaches a frame', () => {
       const everything = JSON.stringify(input) + storyboardTexts(sb).join(' ');
       for (const secret of PATIENT_TEXT) expect(everything, `${lang}: ${secret}`).not.toContain(secret);
       // the input has exactly the fields of the allow-list
-      expect(Object.keys(input).sort()).toEqual(['after', 'before', 'caseType', 'chapters', 'clinic', 'findings', 'lang', 'madeWith', 'pics', 'plan', 'problem', 'range', 'records', 'sample', 'sampleMark', 'specialtyId', 'xrays']);
+      expect(Object.keys(input).sort()).toEqual(['after', 'before', 'caseType', 'chapters', 'chart', 'clinic', 'findings', 'lang', 'madeWith', 'photoDates', 'pics', 'plan', 'problem', 'range', 'records', 'sample', 'sampleMark', 'specialtyId', 'teeth', 'xrays']);
     }
   });
 

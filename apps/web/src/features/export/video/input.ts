@@ -14,6 +14,7 @@ import type { MadeWith } from '@/features/export/madeWith';
 import { videoReadiness } from './readiness';
 import { clip } from './storyboard';
 import { templateFor } from './templates';
+import { toothStoriesOf } from './toothStories';
 import type { PicKind, StoryChapter, StoryFinding, StoryInput, StoryPic } from './types';
 
 /**
@@ -36,9 +37,9 @@ export interface VideoBrand {
 
 const BRAND_NONE = { clinic: '', doctor: '', logo: null, whatsapp: null, madeWith: false } as const;
 
-/** "29 Aug" in the film's language, from a moment (day and month only, never a year). Latin digits in both languages. */
-export function dayMonth(ms: number, lang: 'en' | 'ar'): string {
-  return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short' }).format(new Date(ms));
+/** "29 Aug" in the film's language, from a moment (day and month; the year only when `withYear`). Latin digits in both languages. */
+export function dayMonth(ms: number, lang: 'en' | 'ar', withYear = false): string {
+  return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-u-nu-latn' : 'en-GB', withYear ? { day: 'numeric', month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' }).format(new Date(ms));
 }
 
 function brandColors(p: BrandPalette | null): StoryInput['clinic']['colors'] {
@@ -48,7 +49,7 @@ function brandColors(p: BrandPalette | null): StoryInput['clinic']['colors'] {
 }
 
 /** A photo as the film knows it: the record's id, its category and order, and (when known) its size in pixels. */
-export type VideoPhotoMeta = PhotoMeta & { w?: number; h?: number };
+export type VideoPhotoMeta = PhotoMeta & { w?: number; h?: number; /** When the picture was added to the case (ms). */ createdAt?: number };
 
 export interface StoryInputOptions {
   lang: 'en' | 'ar';
@@ -87,6 +88,9 @@ function picKind(kind: string): PicKind | null {
 const AFTER_CATEGORY = /^(post|final|after|result)/i;
 
 const ROLE_RANK: Record<StepPhotoRef['role'], number> = { during: 0, after: 1, before: 2 };
+/** The most general pictures and X-rays the input carries; a film shows as many as its length lets it. */
+const MAX_RECORDS = 60;
+const MAX_XRAYS = 12;
 
 /** The allow-listed input of the film for a case. The case needs a before and an after photo (`videoReadiness`), or this throws `video_missing_*`. */
 export function storyInputOf(c: CaseRecord, sp: Specialty, o: StoryInputOptions): StoryInput {
@@ -144,6 +148,22 @@ export function storyInputOf(c: CaseRecord, sp: Specialty, o: StoryInputOptions)
   const stepLine = new Map<string, PageLine>();
   for (const s of page.stages) for (const st of s.steps) stepLine.set(st.key, st);
   const stageTitle = new Map(page.stages.map((s) => [s.id, s.title] as const));
+  const created = new Map(o.photos.filter((p) => typeof p.createdAt === 'number' && p.createdAt > 0).map((p) => [p.id, p.createdAt!] as const));
+  const stories = toothStoriesOf({
+    c,
+    sp,
+    lang,
+    safe,
+    usable,
+    view,
+    stepWords: (stageId, stepKey) => {
+      const line = stepLine.get(`s:${stageId}|${stepKey}`);
+      return line ? wordsOf(line).text : '';
+    },
+    created: (id) => created.get(id),
+    order: (id) => meta.get(id)?.order ?? 0,
+    dateOf: (ms, withYear) => dayMonth(ms, lang, withYear),
+  });
   const chapters: StoryChapter[] = [];
   const dated: number[] = [];
   for (const stage of view.stages) {
@@ -159,7 +179,8 @@ export function storyInputOf(c: CaseRecord, sp: Specialty, o: StoryInputOptions)
         .sort((a, b) => ROLE_RANK[a.role] - ROLE_RANK[b.role])
         .map((p) => p.id);
       for (const id of photoIds) used.add(id);
-      steps.push({ name: w.text, typed: w.typed, date: x.doneAt ? dayMonth(x.doneAt, lang) : '', photoIds: [...new Set(photoIds)].slice(0, 4) });
+      const unit = stories.unitOfStep.get(`${stage.id}|${x.key}`);
+      steps.push({ name: w.text, typed: w.typed, date: x.doneAt ? dayMonth(x.doneAt, lang) : '', photoIds: [...new Set(photoIds)], ...(unit ? { unit } : {}) });
     }
     if (!steps.length) continue;
     const t = stageTitle.get(stage.id);
@@ -169,6 +190,7 @@ export function storyInputOf(c: CaseRecord, sp: Specialty, o: StoryInputOptions)
   const range = dated.length >= 2 && Math.min(...dated) !== Math.max(...dated) ? `${dayMonth(Math.min(...dated), lang)} ${lang === 'ar' ? 'إلى' : 'to'} ${dayMonth(Math.max(...dated), lang)}` : '';
 
   // ---- the first pictures of the story and the X-rays, in the order the specialty leads with
+  for (const id of stories.taken) used.add(id);
   const free = ready.candidates.filter((id) => !chosen.has(id) && !used.has(id) && pics[id]);
   const byOrder = (a: string, b: string) => (meta.get(a)?.order ?? 0) - (meta.get(b)?.order ?? 0);
   const xrayInPart = tpl.before.includes('xrayBefore');
@@ -180,9 +202,14 @@ export function storyInputOf(c: CaseRecord, sp: Specialty, o: StoryInputOptions)
   }
   const xr = free.filter((id) => pics[id]!.kind === 'xray').sort(byOrder);
   const xrays = {
-    before: xr.filter((id) => !AFTER_CATEGORY.test(catOf.get(id) ?? '')).slice(0, 4),
-    after: xr.filter((id) => AFTER_CATEGORY.test(catOf.get(id) ?? '')).slice(0, 4),
+    before: xr.filter((id) => !AFTER_CATEGORY.test(catOf.get(id) ?? '')).slice(0, MAX_XRAYS),
+    after: xr.filter((id) => AFTER_CATEGORY.test(catOf.get(id) ?? '')).slice(0, MAX_XRAYS),
   };
+
+  // the day each picture was added (the year only when the pictures span years)
+  const createdYears = new Set([...created.values()].map((ms) => new Date(ms).getUTCFullYear()));
+  const photoDates: Record<string, string> = {};
+  for (const [id, ms] of created) if (pics[id]) photoDates[id] = dayMonth(ms, lang, createdYears.size > 1);
 
   const spName = o.specialtyName(c.specialty);
   const speciality = (lang === 'ar' ? spName?.ar : spName?.en) || sp.name;
@@ -205,11 +232,14 @@ export function storyInputOf(c: CaseRecord, sp: Specialty, o: StoryInputOptions)
     plan,
     chapters,
     pics,
-    records: records.slice(0, 8),
+    records: records.slice(0, MAX_RECORDS),
     xrays,
     before: ready.before,
     after: ready.after,
     range,
+    teeth: stories.teeth,
+    chart: stories.chart,
+    photoDates,
     madeWith: o.madeWith ? o.madeWith.line : null,
     sample: o.sample,
     sampleMark: o.sampleMark,

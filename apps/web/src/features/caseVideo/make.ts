@@ -65,7 +65,7 @@ export async function loadStoryKit(o: { c: CaseRecord; sp: Specialty; photos: re
       const s = getSpecialty(id);
       return { en: s.name, ar: s.nameAr || s.name };
     },
-    photos: o.photos.map((p) => ({ id: p.id, category: p.category, cover: p.cover, order: p.order, w: p.w, h: p.h })),
+    photos: o.photos.map((p) => ({ id: p.id, category: p.category, cover: p.cover, order: p.order, w: p.w, h: p.h, createdAt: p.createdAt })),
   });
   const patient = o.c.patient;
   return { input, logo: brand.logo, isSafe: (text) => !leaksPatient(text, patient), lang: o.lang, sample };
@@ -107,7 +107,7 @@ export interface MakeOptions {
   audio: AudioContext | null;
   /** The look of the film. Default: clean. */
   style?: VideoStyleId;
-  /** Short (about 30 seconds of the best moments) or full (the whole case, up to 90). Default: short. */
+  /** Short (about 30 seconds of the best moments), full (the whole case, up to 90) or story (tooth by tooth, every picture, up to about 3 minutes). Default: short. */
   length?: VideoLength;
   /** The music. Default: calm when an audio context was given, none otherwise. */
   mood?: MusicMood;
