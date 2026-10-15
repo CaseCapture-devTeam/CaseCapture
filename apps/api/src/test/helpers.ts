@@ -12,6 +12,7 @@ import { MemoryFileStorage } from '../services/files.js';
 import { MeteredFileStorage, UsageCollector, d1UsageHook } from '../services/meter.js';
 import { MemoryCache } from '../services/cache.js';
 import { seedLegacyTestCatalog } from './legacyCatalog.js';
+import { seedSimpleTestCatalog } from './simpleCatalog.js';
 import type { LineNamespaceLike } from '../services/live.js';
 import type { ReceiptReader } from '../services/receiptReader/types.js';
 
@@ -38,8 +39,10 @@ export interface TestContext {
 export interface TestContextOptions {
   /** Staff log in without two-step login (default true, so most tests need no authenticator). */
   skipStaffMfa?: boolean;
-  /** Keep only the real dev seed (Monthly plan, 10 EGP per case, no bonuses) instead of the richer legacy test catalogue. */
+  /** The small sample catalogue (one Monthly plan of 100 EGP / 15 cases, 10 EGP per case, no bonuses, 2 free cases) instead of the richer legacy test catalogue. See test/simpleCatalog.ts. */
   simpleCatalogue?: boolean;
+  /** The real development seed = the Egypt price list (Basic 150 EGP, Pro 300 EGP, 20 EGP per case, 3 free cases). Wins over the other two. */
+  egyptCatalogue?: boolean;
   /** Settings to override (e.g. the Google client id and secret). */
   config?: Partial<Config>;
   /** Replaces the global fetch for outgoing calls (Google). */
@@ -65,7 +68,7 @@ export async function createTestContext(options: TestContextOptions = {}): Promi
   // Each call creates its own isolated in-memory SQLite database (nothing is shared between tests).
   const handle = await createDb(':memory:');
   await runMigrations(handle);
-  if (options.simpleCatalogue !== true) await seedLegacyTestCatalog(handle);
+  if (options.egyptCatalogue !== true) await (options.simpleCatalogue === true ? seedSimpleTestCatalog(handle) : seedLegacyTestCatalog(handle));
 
   const { publicKey, privateKey } = await generateKeyPair('EdDSA', { crv: 'Ed25519', extractable: true });
   const LICENCE_PUBLIC_JWK = await exportJWK(publicKey);

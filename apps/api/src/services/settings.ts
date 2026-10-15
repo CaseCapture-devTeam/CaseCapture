@@ -15,7 +15,7 @@ export interface AppSettings {
 }
 
 const DEFAULTS: AppSettings = {
-  trialCases: 2,
+  trialCases: 3,
   countRule: 'export',
   offlineGraceDays: 14,
   trialFeatures: { formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: true, templates: true },
