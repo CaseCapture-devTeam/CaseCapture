@@ -243,12 +243,18 @@ describe('every choice changes the film', () => {
     expect(shown().format).toBe('story');
   });
 
-  it('the style: four cards, each with its own live picture and name, and the film takes the chosen look', async () => {
+  it('the style: eight cards, each with its own live picture and name, and the film takes the chosen look', async () => {
     const { c, photos } = seed();
     await render(c, photos);
     const cards = all('[role="radio"][data-testid^="style-"]');
-    expect(cards.map((x) => x.getAttribute('data-testid'))).toEqual(['style-clean', 'style-bold', 'style-elegant', 'style-warm']);
-    expect(cards.map((x) => x.textContent)).toEqual(['Clean clinicalLight and calm, like a good clinic.', 'Bold socialBig words, strong colour, quick cuts. Made for Instagram and TikTok.', 'Elegant darkDark, slow and refined, with gold touches.', 'Warm for patientsSoft colours, round shapes and simple words.']);
+    expect(cards.map((x) => x.getAttribute('data-testid'))).toEqual(['style-clean', 'style-bold', 'style-elegant', 'style-warm', 'style-words', 'style-journey', 'style-phone', 'style-documentary']);
+    expect(cards.slice(4).map((x) => x.querySelector('span.font-bold')?.textContent)).toEqual(['Big moving words', 'Journey map', 'Case inside a phone', 'Documentary']);
+    expect(['words', 'journey', 'phone', 'documentary'].map((id) => q(`style-thumb-${id}`)!.getAttribute('data-t'))).toEqual(['slide', 'slide', 'rise', 'fade']);
+    for (const id of ['words', 'journey', 'phone', 'documentary'] as const) {
+      await click(q(`style-${id}`));
+      expect(shown().style).toBe(id);
+    }
+    expect(cards.slice(0, 4).map((x) => x.textContent)).toEqual(['Clean clinicalLight and calm, like a good clinic.', 'Bold socialBig words, strong colour, quick cuts. Made for Instagram and TikTok.', 'Elegant darkDark, slow and refined, with gold touches.', 'Warm for patientsSoft colours, round shapes and simple words.']);
     expect(['clean', 'bold', 'elegant', 'warm'].map((id) => q(`style-thumb-${id}`)!.getAttribute('data-t'))).toEqual(['fade', 'slide', 'zoom', 'rise']);
     for (const id of ['bold', 'elegant', 'warm', 'clean'] as const) {
       await click(q(`style-${id}`));
