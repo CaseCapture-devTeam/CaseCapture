@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useDebouncedLiveQuery } from '@/lib/liveQuery';
 import { FolderOpen, Share2, LayoutGrid, List, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { db } from '@/storage/db';
 import type { CaseRecord, CaseStatus } from '@/domain/types';
@@ -64,7 +64,8 @@ export default function Library() {
   const actions = useMemo(() => ({ ...baseActions, inspectTrashed: trash ? setTrashTarget : undefined, shareTeam: teamShare.share }), [baseActions, trash, teamShare.share]);
   const ar = i18n.language === 'ar';
 
-  const all = useLiveQuery(() => db.cases.toArray(), []);
+  // (Read again a moment after a change, once, however many writes a backup pass makes: see lib/liveQuery.)
+  const all = useDebouncedLiveQuery(['cases'], () => db.cases.toArray());
   const list = useMemo(() => {
     if (!all) return [];
     const needle = q.trim().toLowerCase();

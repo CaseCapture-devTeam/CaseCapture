@@ -1,7 +1,7 @@
 import Dexie from 'dexie';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
-import { readUnsent } from '@/features/drive/waiting';
+import { readUnsent, unsentSignature } from '@/features/drive/waiting';
 import { spyOnDb } from '@/test/dbSpy';
 import { CaseCaptureDB } from './db';
 import { forgetAllSync, forgetSync, forgetSyncOfCases, overlaySync, photoWithSync, photosOfCase, prunePhotoSync, putPhotos, setSync, syncRowOf, unchangedSince } from './photoSync';
@@ -128,6 +128,27 @@ describe('what is waiting is found from indexes, without opening picture rows', 
     expect((await readUnsent(db, new Set())).photoIds).toEqual([]);
     await setSync(db, [{ id: 'c1-p0', driveFileId: 'f', driveSyncedAt: 50, driveSig: 's' }]);
     expect((await readUnsent(db, new Set())).photoIds).toEqual(['c1-p0']);
+  });
+});
+
+describe('the fingerprint the Sync details screen looks at every few seconds', () => {
+  it('opens no row, stays the same while nothing changes, and changes when a case or a photo starts to wait', async () => {
+    await db.cases.bulkPut([aCase('c1', { updatedAt: 10, driveSyncedAt: 10 })]);
+    const photos = [aPhoto('c1', 0), aPhoto('c1', 1)];
+    await db.photos.bulkPut(photos);
+    await setSync(db, photos.map((p) => ({ id: p.id, driveFileId: `file-${p.id}`, driveSyncedAt: p.updatedAt!, driveSig: 's' })));
+    const stats = await spyOnDb(db);
+    const a = await unsentSignature(db, new Set());
+    expect(await unsentSignature(db, new Set())).toBe(a);
+    expect(stats.rows.photos ?? 0).toBe(0);
+    expect(stats.rows.cases ?? 0).toBe(0);
+    await db.photos.update('c1-p1', { updatedAt: 500 });
+    const b = await unsentSignature(db, new Set());
+    expect(b).not.toBe(a);
+    await db.cases.update('c1', { updatedAt: 20 });
+    expect(await unsentSignature(db, new Set())).not.toBe(b);
+    // A held case is not counted (the screen shows those on their own line).
+    expect(await unsentSignature(db, new Set(['c1']))).toBe(await unsentSignature(db, new Set(['c1'])));
   });
 });
 

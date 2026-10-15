@@ -34,8 +34,12 @@ function whenIdle(fn: () => void): void {
   else fn();
 }
 
-export function startPhotoHealth(): void {
+/**
+ * `opts.after`: the first check also waits for this (the app's calm start: the first Drive pass goes first, see app/calmStart.ts). Every other trigger is unchanged.
+ */
+export function startPhotoHealth(opts: { after?: Promise<void> } = {}): void {
   if (stopCurrent || typeof window === 'undefined' || typeof document === 'undefined') return;
+  let live = true;
   startRepair();
   const timers = new Set<ReturnType<typeof setTimeout>>();
   let lastVisibleCheck = Date.now();
@@ -43,7 +47,11 @@ export function startPhotoHealth(): void {
   let lastErrorCheck = Number.NEGATIVE_INFINITY;
   let errorTimer: ReturnType<typeof setTimeout> | null = null;
 
-  const first = setTimeout(() => whenIdle(() => check('start')), FIRST_CHECK_MS);
+  const first = setTimeout(() => {
+    void (opts.after ?? Promise.resolve()).then(() => {
+      if (live) whenIdle(() => check('start'));
+    });
+  }, FIRST_CHECK_MS);
   timers.add(first);
 
   const onVisible = () => {
@@ -83,6 +91,7 @@ export function startPhotoHealth(): void {
   document.addEventListener('error', onImageError, true);
 
   stopCurrent = () => {
+    live = false;
     document.removeEventListener('visibilitychange', onVisible);
     document.removeEventListener('error', onImageError, true);
     clearInterval(tick);

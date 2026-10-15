@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, CircleCheck, Copy, LoaderCircle, TriangleAlert } from 'lucide-react';
@@ -11,7 +11,7 @@ import { probeDriveLock } from '@/features/drive/lifecycle';
 import { caseFolderBase } from '@/features/drive/names';
 import type { LockState } from '@/features/drive/passLock';
 import type { PassReport, StageReport } from '@/features/drive/passReport';
-import { readUnsent } from '@/features/drive/waiting';
+import { readUnsent, unsentSignature } from '@/features/drive/waiting';
 import { useDriveAvailable } from '@/features/drive/available';
 import { useDrive } from '@/features/drive/store';
 import { useLive } from '@/features/live/store';
@@ -74,16 +74,29 @@ export default function SyncDetailsPage() {
   const [device, setDevice] = useState<DeviceFacts | null>(null);
   const heldKey = drive.restoreHeldIds.join(',');
 
-  const read = useCallback(async () => {
-    try {
-      const held = new Set(heldKey ? heldKey.split(',') : []);
-      const unsent = await readUnsent(db, held);
-      const [unsentNames, heldNames, lock] = await Promise.all([namesOf(unsent.caseIds), namesOf([...held]), probeDriveLock()]);
-      setLoad({ state: 'ready', snap: { unsent: unsentNames, unsentPhotos: unsent.photoIds.length, held: heldNames, lock } });
-    } catch {
-      setLoad((was) => (was.state === 'ready' ? was : { state: 'error' }));
-    }
-  }, [heldKey]);
+  // The fingerprint of what was waiting at the last full read: the every-few-seconds look only asks the database for this (keys, no rows) and reads the waiting cases in full when it changed.
+  const lastSignature = useRef<string | null>(null);
+  const read = useCallback(
+    async (full = true) => {
+      try {
+        const held = new Set(heldKey ? heldKey.split(',') : []);
+        const signature = await unsentSignature(db, held);
+        if (!full && signature === lastSignature.current) {
+          // Nothing new is waiting: only the sync lock (a quick check of another tab) is looked at again.
+          const lock = await probeDriveLock();
+          setLoad((was) => (was.state === 'ready' && was.snap.lock !== lock ? { state: 'ready', snap: { ...was.snap, lock } } : was));
+          return;
+        }
+        const unsent = await readUnsent(db, held);
+        const [unsentNames, heldNames, lock] = await Promise.all([namesOf(unsent.caseIds), namesOf([...held]), probeDriveLock()]);
+        lastSignature.current = signature;
+        setLoad({ state: 'ready', snap: { unsent: unsentNames, unsentPhotos: unsent.photoIds.length, held: heldNames, lock } });
+      } catch {
+        setLoad((was) => (was.state === 'ready' ? was : { state: 'error' }));
+      }
+    },
+    [heldKey],
+  );
 
   // What kind of device this is: read now and every half minute (it asks the browser how full the storage is).
   useEffect(() => {
@@ -102,7 +115,7 @@ export default function SyncDetailsPage() {
   const lastPassEnded = drive.passes[0]?.outcome !== 'running';
   useEffect(() => {
     void read();
-    const id = window.setInterval(() => void read(), REFRESH_MS);
+    const id = window.setInterval(() => void read(false), REFRESH_MS);
     return () => window.clearInterval(id);
   }, [read, lastPass, lastPassEnded]);
 

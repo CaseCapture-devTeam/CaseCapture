@@ -51,6 +51,26 @@ describe('when the pictures are looked at', () => {
     expect(usePhotoHealth.getState().state).toBe('ok');
   });
 
+  it('the calm start: the first check also waits for the first Drive pass (its other triggers are unchanged)', async () => {
+    let release!: () => void;
+    startPhotoHealth({ after: new Promise<void>((r) => (release = r)) });
+    await advance(FIRST_CHECK_MS + 5_000);
+    expect(calls()).toBe(0);
+    release();
+    await advance(10);
+    expect(calls()).toBe(1);
+  });
+
+  it('the calm start: a check that was waiting does nothing once the health watch is stopped', async () => {
+    let release!: () => void;
+    startPhotoHealth({ after: new Promise<void>((r) => (release = r)) });
+    await advance(FIRST_CHECK_MS + 100);
+    stopPhotoHealth();
+    release();
+    await advance(10);
+    expect(calls()).toBe(0);
+  });
+
   it('starting twice does not double anything', async () => {
     startPhotoHealth();
     startPhotoHealth();

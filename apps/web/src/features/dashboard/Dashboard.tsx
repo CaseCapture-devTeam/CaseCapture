@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { useDebouncedLiveQuery } from '@/lib/liveQuery';
 import { ArrowRight, CalendarDays, Camera, CirclePlay, FileDown, FolderOpen, Plus, ShieldCheck, Sparkles } from 'lucide-react';
 import { db, kvGet, kvSet } from '@/storage/db';
 import { Button, Card, EmptyState } from '@/ui/primitives';
@@ -74,7 +75,7 @@ export function Dashboard() {
   const offer = useOfferState();
   const accountUsesDrive = useAccountUsesDrive();
 
-  const data = useLiveQuery(async () => {
+  const data = useDebouncedLiveQuery(['cases', 'photos'], async () => {
     const everything = (await db.cases.orderBy('updatedAt').reverse().toArray()).filter((c) => !c.deletedAt);
     // The made-up sample case is nobody's work: it is on Home as a card at most, and in none of the numbers, lists or lines below.
     const cases = everything.filter((c) => !isSample(c));
@@ -99,7 +100,7 @@ export function Dashboard() {
       exported: cases.filter((c) => c.exportedAt).length,
       month: cases.filter((c) => c.createdAt >= monthStart.getTime()).length,
     };
-  }, []);
+  });
 
   // Small things remembered on this device for this dentist (their own database).
   const flags = useLiveQuery(

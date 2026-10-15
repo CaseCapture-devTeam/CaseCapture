@@ -207,7 +207,8 @@ const driveRestoring = (): boolean => {
 };
 
 export interface TinyFiller {
-  start: () => void;
+  /** `after`: the first pass waits for this too (the app's calm start, see app/calmStart.ts); the hooks that note new photos are installed at once. */
+  start: (after?: Promise<void>) => void;
   stop: () => void;
   /** Run one pass now (what is queued, or every row on the first run after `start`); resolves when it ends. For tests and for "fill it now". */
   runNow: () => Promise<FillResult | null>;
@@ -233,6 +234,8 @@ export function createTinyFiller(opts: TinyFillerOptions = {}): TinyFiller {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let cancelIdleRun: (() => void) | null = null;
   let running: Promise<FillResult | null> | null = null;
+  /** Counts the starts, so a start that waited for the calm start does nothing if the filler was stopped or restarted meanwhile. */
+  let generation = 0;
   const unsubs: (() => void)[] = [];
 
   function schedule(ms: number) {
@@ -318,10 +321,11 @@ export function createTinyFiller(opts: TinyFillerOptions = {}): TinyFiller {
   };
 
   return {
-    start() {
+    start(after) {
       this.stop();
       database = getDb();
       stopped = false;
+      const run = ++generation;
       sweep = true;
       retryDelay = retryBase;
       tries.clear();
@@ -334,7 +338,11 @@ export function createTinyFiller(opts: TinyFillerOptions = {}): TinyFiller {
           /* the database cannot be hooked (closed): the startup pass still runs */
         }
       }
-      schedule(startDelay);
+      if (after) {
+        void after.then(() => {
+          if (!stopped && run === generation) schedule(startDelay);
+        });
+      } else schedule(startDelay);
     },
     stop() {
       stopped = true;
@@ -361,9 +369,9 @@ export function createTinyFiller(opts: TinyFillerOptions = {}): TinyFiller {
 let filler: TinyFiller | null = null;
 
 /** Start (or restart, for the database that is open now) the background filler: called when the signed-in dentist's data is loaded. */
-export function startTinyFill(): void {
+export function startTinyFill(after?: Promise<void>): void {
   filler ??= createTinyFiller();
-  filler.start();
+  filler.start(after);
 }
 
 /** Stop it (sign-out): no timers, no hooks, nothing queued. */

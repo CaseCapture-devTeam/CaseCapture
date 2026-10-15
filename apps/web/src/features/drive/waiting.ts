@@ -3,6 +3,18 @@ import { photoStamp } from '@/storage/merge';
 import { overlaySync, readPhotoIndex } from '@/storage/photoSync';
 import { isSample } from '@/features/sample/flag';
 
+/** Photos that MAY be waiting, judged by the indexes and the side table alone (a photo with no Drive row, no file, or a newer stamp; a photo whose stamp is unknown is looked at). */
+async function maybeWaiting(db: CaseCaptureDB) {
+  const { stampOf, caseOf, syncs, noStamp } = await readPhotoIndex(db);
+  const unstamped = new Set(noStamp);
+  const maybe: string[] = [];
+  for (const [id] of caseOf) {
+    const s = syncs.get(id);
+    if (!s || !s.driveFileId || unstamped.has(id) || (stampOf.get(id) ?? 0) > (s.driveSyncedAt ?? 0)) maybe.push(id);
+  }
+  return { caseOf, syncs, maybe };
+}
+
 /**
  * What is waiting to go to the backup, worked out from the data itself (no queue). The one rule, used by the upload step AND by the "Sync details" screen:
  *  - a case is waiting while `updatedAt > (driveSyncedAt ?? 0)`, unless a newer copy from another device waits for the editor to close (`held`: sending it would
@@ -19,14 +31,7 @@ export async function readUnsent(db: CaseCaptureDB, held: ReadonlySet<string>): 
   const dirtyCases = await db.cases.where('dirty').equals(1).toArray();
   const ids = new Set(dirtyCases.filter((c) => !isSample(c) && !held.has(c.id)).map((c) => c.id));
 
-  const { stampOf, caseOf, syncs, noStamp } = await readPhotoIndex(db);
-  const unstamped = new Set(noStamp);
-  // Photos that may be waiting, judged by the index alone (a photo with no Drive row, no file, or a newer stamp; a photo whose stamp is unknown is looked at).
-  const maybe: string[] = [];
-  for (const [id] of caseOf) {
-    const s = syncs.get(id);
-    if (!s || !s.driveFileId || unstamped.has(id) || (stampOf.get(id) ?? 0) > (s.driveSyncedAt ?? 0)) maybe.push(id);
-  }
+  const { caseOf, syncs, maybe } = await maybeWaiting(db);
   if (maybe.length === 0) return { caseIds: [...ids], photoIds: [] };
 
   // Only photos of cases that are here, real and not held count; the cases are read for that (just those cases).
@@ -45,3 +50,13 @@ export async function readUnsent(db: CaseCaptureDB, held: ReadonlySet<string>): 
   return { caseIds: [...ids], photoIds };
 }
 
+
+/**
+ * A cheap fingerprint of "what may be waiting" (the dirty cases and the photos that may wait, by id; keys and the small side table only, no row is opened). The "Sync details" screen
+ * looks at it every few seconds and reads the waiting cases and photos in full (`readUnsent`) only when it has changed.
+ */
+export async function unsentSignature(db: CaseCaptureDB, held: ReadonlySet<string>): Promise<string> {
+  const dirty = ((await db.cases.where('dirty').equals(1).primaryKeys()) as string[]).filter((id) => !held.has(id)).sort();
+  const { maybe } = await maybeWaiting(db);
+  return `${dirty.join(',')}|${[...maybe].sort().join(',')}`;
+}

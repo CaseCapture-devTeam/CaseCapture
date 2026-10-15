@@ -14,6 +14,7 @@ import { startPhotoHealth, stopPhotoHealth } from '@/features/photos/health/star
 import { startTeam, stopTeam } from '@/features/team/lifecycle';
 import { startLibrarySync, stopLibrarySync } from '@/features/library/sync';
 import { startTinyFill, stopTinyFill } from '@/features/photos/tinyFill';
+import { afterFirstDrivePass, stopCalmStart } from './calmStart';
 import { useSession } from '@/features/auth/session';
 import { resetOverlayStores } from './signOutReset';
 import { startContentRefresh, stopContentRefresh } from '@/features/content/store';
@@ -43,9 +44,13 @@ export function loadUserState() {
   void useLearning.getState().load().catch(ignore);
   void useToothOptions.getState().load().catch(ignore);
   void purgeTrash().catch(ignore);
-  // Background sync of anonymous usage (one engine per signed-in dentist).
   const userId = useSession.getState().user?.id;
   if (userId) {
+    // Automatic backup to the dentist's own Google Drive (only runs when it is available and connected). FIRST of everything that starts here: on a slow tablet
+    // the first pass is the one that matters, so picture health and the thumbnail filler wait for it (or 20 seconds): a calm start (see calmStart.ts).
+    startDrive(userId);
+    const calm = afterFirstDrivePass();
+    // Background sync of anonymous usage (one engine per signed-in dentist).
     startSync(userId);
     stopCrossTab?.();
     stopCrossTab = followOtherTabs(userId);
@@ -56,15 +61,13 @@ export function loadUserState() {
     // Phone notifications (team cases, support, payments, rewards): on by default, so a phone whose browser already allowed them registers itself here; the server and
     // the phone agree about the subscription. It never asks a question: the ask is the first-run step, the Home card and the Settings switch (always from a tap).
     startPush();
-    // Picture health: notice when this device can no longer read its stored pictures, say so, and try to bring them back (never touches the pictures).
-    startPhotoHealth();
     startLibrarySync(userId);
     // Team cases: the lead's engine keeps each shared case and its shared copy in step, and sends what colleagues wrote while offline.
     startTeam(userId);
-    // Automatic backup to the dentist's own Google Drive (only runs when it is available and connected).
-    startDrive(userId);
+    // Picture health: notice when this device can no longer read its stored pictures, say so, and try to bring them back (never touches the pictures).
+    startPhotoHealth({ after: calm });
     // When the app is idle, keep a small display copy of every thumbnail inside its photo row (so pictures still show if the browser's blob files get stuck).
-    startTinyFill();
+    startTinyFill(calm);
     // Plan features: send payment requests saved offline, and fetch approval / rejection notices.
     startBilling(userId);
     // The owner's published content: fetch now, then every 6 hours (a sync also triggers it when a newer version exists).
@@ -91,6 +94,7 @@ export function resetUserState() {
   stopLive();
   stopPulse();
   stopPush();
+  stopCalmStart();
   stopPhotoHealth();
   stopTeam();
   stopLibrarySync();
