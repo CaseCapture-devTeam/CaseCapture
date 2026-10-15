@@ -228,6 +228,13 @@ describe('what the share page adds to the case frame', () => {
     expect(SHARE_BAR_STYLE).toContain('.topbar{top:calc(56px');
   });
 
+  it('every section leaves room for the moved top row, so "Presented by" never sits over a cover photo (112 px wide screens, 132 px phones, plus the notch)', () => {
+    expect(SHARE_BAR_STYLE).toContain('@media screen{.sec{padding-top:max(8vh,calc(env(safe-area-inset-top,0px) + 112px))!important}}');
+    expect(SHARE_BAR_STYLE).toContain('@media screen and (max-width:820px){.sec{padding-top:max(8vh,calc(env(safe-area-inset-top,0px) + 132px))!important}}');
+    // and the strip for the round navigation dots comes with the fit rules
+    expect(SHARE_BAR_STYLE).toContain('padding-inline-end:max(6vw,32px');
+  });
+
   it('a text with no </body> (not a page of ours) gets the bar style and the probes at its end and NO card', () => {
     const out = injectShareFrame('no body at all');
     expect(out).toContain(`<style>${SHARE_BAR_STYLE}</style>`);

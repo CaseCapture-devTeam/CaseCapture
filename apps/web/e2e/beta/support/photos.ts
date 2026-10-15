@@ -51,4 +51,4 @@ export function makePng(width = 640, height = 480, hue = 200): Buffer {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
-export const photoFile = (name: string, hue = 200) => ({ name, mimeType: 'image/png', buffer: makePng(640, 480, hue) });
+export const photoFile = (name: string, hue = 200, portrait = false) => ({ name, mimeType: 'image/png', buffer: portrait ? makePng(480, 720, hue) : makePng(640, 480, hue) });

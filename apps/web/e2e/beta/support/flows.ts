@@ -71,12 +71,12 @@ export interface BuiltCase {
  * A complete made-up case for the export, share, video and portfolio journeys: eight sorted photos, a patient, a finding on tooth 11, its
  * treatment (so a step exists), and the step ticked. The dentist is already signed in.
  */
-export async function buildFullCase(page: Page, opts: { patient?: string; tick?: boolean; cover?: boolean } = {}): Promise<BuiltCase> {
+export async function buildFullCase(page: Page, opts: { patient?: string; tick?: boolean; cover?: boolean; hero?: boolean } = {}): Promise<BuiltCase> {
   const { photoFile } = await import('./photos');
   const patient = opts.patient ?? 'Made Up Patient';
   const url = await startCase(page, 'Orthodontics');
   const names = ['front.png', 'right.png', 'left.png', 'upper-occlusal.png', 'opg.png', 'ceph.png', 'profile.png', 'smile.png'];
-  await page.locator('input[type=file][multiple]').first().setInputFiles(names.map((n, i) => photoFile(n, i * 40)));
+  await page.locator('input[type=file][multiple]').first().setInputFiles(names.map((n, i) => photoFile(n, i * 40, !!opts.hero && i === 0)));
   await page.locator('main img').nth(7).waitFor({ timeout: 30_000 });
   if (opts.cover) {
     // the face photo becomes the cover (hero) photo of the case
@@ -88,6 +88,15 @@ export async function buildFullCase(page: Page, opts: { patient?: string; tick?:
   await page.locator('#p-name').fill(patient);
   await page.locator('#p-age').fill('14');
   await page.locator('#p-cc').fill('Crowded front teeth');
+  if (opts.hero) {
+    // the photo beside the patient's name: the first photo offered
+    await page.getByRole('button', { name: 'Add a photo beside the name' }).click();
+    const picker = page.getByRole('dialog');
+    await picker.locator('img').first().click();
+    const use = picker.getByRole('button', { name: /^(Use|Done|Add|Select|Save)/ }).last();
+    if (await use.isVisible().catch(() => false)) await use.click();
+    await picker.waitFor({ state: 'hidden' });
+  }
   await goStep(page, url, 'diagnose');
   await recordFinding(page, '11', 'Malposition');
   await goStep(page, url, 'plan');
@@ -108,7 +117,9 @@ export async function createShareLink(page: Page, what: 'Highlights' | 'Full cas
   await page.getByTestId('share-link-button').click();
   const d = page.getByRole('dialog');
   await d.getByText(what, { exact: true }).click();
-  await d.getByText('My patient agreed').click();
+  // the patient-agreed tick is asked when a face picture is on the page
+  const agree = d.getByText('My patient agreed');
+  await agree.waitFor({ timeout: 6000 }).then(() => agree.click()).catch(() => undefined);
   await d.getByRole('button', { name: 'Create link' }).click();
   const input = d.locator('input:not([type=radio]):not([type=checkbox])').first();
   await input.waitFor({ timeout: 30_000 });
