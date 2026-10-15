@@ -11,7 +11,7 @@ const get = vi.fn();
 const setTask = vi.fn();
 const putSettings = vi.fn();
 const track = vi.fn();
-vi.mock('../api', () => ({ adminApi: { me: vi.fn(), marketing: { get: (...a: unknown[]) => get(...a), setTask: (...a: unknown[]) => setTask(...a), putSettings: (...a: unknown[]) => putSettings(...a) } } }));
+vi.mock('../api', () => ({ adminApi: { me: vi.fn(), marketing: { get: (...a: unknown[]) => get(...a), setTask: (...a: unknown[]) => setTask(...a), putSettings: (...a: unknown[]) => putSettings(...a) }, settings: { get: async () => (await import('../marketing/pricesFixture')).PRICES_SETTINGS }, plans: { list: async () => (await import('../marketing/pricesFixture')).PRICES_PLANS } } }));
 vi.mock('@/features/sync/caseEvents', () => ({ trackFeature: (...a: unknown[]) => track(...a) }));
 
 import { useAdmin, visibleNav } from '../access';
@@ -309,6 +309,28 @@ describe('Marketing: the page', () => {
     expect($('[data-marketing="channel-cards"]')!.className).toContain('min-[640px]:grid-cols-2');
     expect($('[data-marketing="columns"] table')!.className).toContain('sr-only');
     window.innerWidth = 1024;
+  });
+});
+
+describe('Marketing: the Prices tab', () => {
+  it('is the fifth tab, opens the prices from the live settings, and the address remembers it', async () => {
+    await show();
+    const labels = $$('[data-marketing="tabs"] button').map((b) => norm(b.textContent));
+    expect(labels).toEqual(['Where from', 'Cost and return', 'Growth plan', 'Messages and content', 'Prices']);
+    await click(tab('Prices'));
+    await tick();
+    expect($('[data-marketing-part="prices"]')).toBeTruthy();
+    expect(text($('[data-price-card="basic"]'))).toContain('EGP 150 a month');
+    expect($('[data-marketing-part="cost"]')).toBeNull();
+  });
+
+  it('opens straight on the prices from the address, and is in Arabic', async () => {
+    await i18n.changeLanguage('ar');
+    await show('/admin/marketing?tab=prices');
+    await tick();
+    expect($('[data-marketing-part="prices"]')).toBeTruthy();
+    expect(tab('الأسعار')).toBeTruthy();
+    await i18n.changeLanguage('en');
   });
 });
 

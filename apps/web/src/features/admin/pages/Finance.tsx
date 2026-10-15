@@ -115,7 +115,7 @@ function Overview({ currency, months, lang }: { currency: FinanceCurrency; month
 
   const summary = useLoader(() => adminApi.finance.summary(months, currency), [months, currency]);
   const expenses = useLoader(async () => (await adminApi.finance.expenses()).expenses, []);
-  // What is saved in Settings right now: the price helper starts from it (not from a made-up 5 EGP). If it cannot be read the helper says so.
+  // What is saved in Settings right now: the price helper starts from it (not from a made-up price). If it cannot be read the helper says so.
   const facts = useLoader(() => adminApi.finance.facts(), []);
   const real = useMemo(() => realFrom(facts.data), [facts.data]);
   const { data, error, loading } = summary;

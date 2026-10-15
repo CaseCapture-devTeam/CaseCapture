@@ -315,11 +315,11 @@ export type CreditsSettings = z.infer<typeof creditsSettingsSchema>;
 
 export const DEFAULT_CREDITS_SETTINGS: CreditsSettings = {
   enabled: true,
-  // Two simple tracks (owner decision): 10 EGP per case, no bonus tiers, recharge from 50 EGP.
-  pricePerCase: 1_000,
-  tiers: [],
-  minTopup: 5_000,
-  topupAmounts: [5_000, 10_000, 20_000],
+  // Egypt prices (owner decision 2026-10-15): 20 EGP per case, recharge from 100 EGP, a 500 EGP recharge adds 50 EGP free.
+  pricePerCase: 2_000,
+  tiers: [{ pay: 50_000, bonus: 5_000 }],
+  minTopup: 10_000,
+  topupAmounts: [10_000, 20_000, 50_000],
   freeWindowDays: 30,
   photoChangeThresholdPct: 50,
 };

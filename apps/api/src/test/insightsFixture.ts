@@ -15,6 +15,7 @@ import {
   users,
   walletLedger,
 } from '../db/schema.js';
+import { seedSimpleTestCatalog } from './simpleCatalog.js';
 
 /**
  * A small, hand-made world for the Insights tests: 20 dentists (one suspended), one staff member whose data must never
@@ -43,13 +44,15 @@ export type FixtureIds = Record<FixtureKey, string>;
 
 let serial = 0;
 
-/** Put the fixture into `db` (a database that has been migrated with the simple catalogue) and return each person's id. */
+/** Put the fixture into `db` (a migrated database; the small sample catalogue with its Monthly plan is added when it is not there yet) and return each person's id. */
 export async function seedInsightsFixture(db: Db): Promise<FixtureIds> {
+  const [existing] = await db.select({ id: plans.id }).from(plans).where(eq(plans.code, 'monthly'));
+  if (!existing) await seedSimpleTestCatalog({ db });
   // The settings the opportunity definitions read: 2 free cases, 10 EGP (1000 piasters) per case. The Monthly plan costs 100 EGP.
   await db.insert(appSettings).values({ key: 'trial_cases', value: 2 }).onConflictDoUpdate({ target: appSettings.key, set: { value: 2 } });
   await db.insert(appSettings).values({ key: 'credits', value: { pricePerCase: 1000 } }).onConflictDoUpdate({ target: appSettings.key, set: { value: { pricePerCase: 1000 } } });
   const [monthly] = await db.select().from(plans).where(eq(plans.code, 'monthly'));
-  if (!monthly) throw new Error('The simple catalogue (Monthly plan) must be seeded first.');
+  if (!monthly) throw new Error('The sample catalogue (Monthly plan) could not be seeded.');
 
   const ids = {} as FixtureIds;
   type PersonValues = Omit<Partial<typeof users.$inferInsert>, 'createdAt' | 'lastLoginAt'> & { createdAt: number; lastLoginAt?: number | null };

@@ -67,12 +67,14 @@ describe('credits settings', () => {
     expect(ok({ extra: 1 })).toBe(false);
   });
 
-  it('the simple defaults: 10 EGP per case, no bonus tiers, recharge chips 50 / 100 / 200 EGP', () => {
-    expect(DEFAULT_CREDITS_SETTINGS).toMatchObject({ pricePerCase: 1000, tiers: [], minTopup: 5000, topupAmounts: [5000, 10_000, 20_000] });
+  it('the Egypt defaults: 20 EGP per case, 50 EGP free on a 500 EGP recharge, recharge from 100 EGP, chips 100 / 200 / 500 EGP', () => {
+    expect(DEFAULT_CREDITS_SETTINGS).toMatchObject({ pricePerCase: 2000, tiers: [{ pay: 50_000, bonus: 5000 }], minTopup: 10_000, topupAmounts: [10_000, 20_000, 50_000], freeWindowDays: 30, photoChangeThresholdPct: 50 });
+    // 500 EGP + 50 EGP free = 27 whole cases, 2 of them free.
+    expect(creditsBreakdown(50_000, topupBonus(50_000, DEFAULT_CREDITS_SETTINGS.tiers), DEFAULT_CREDITS_SETTINGS.pricePerCase)).toEqual({ credits: 27, free: 2 });
   });
 
   it('suggested amounts: 1-6, ascending, none below the minimum', () => {
-    const ok = (patch: Record<string, unknown>) => creditsSettingsSchema.safeParse({ ...DEFAULT_CREDITS_SETTINGS, ...patch }).success;
+    const ok = (patch: Record<string, unknown>) => creditsSettingsSchema.safeParse({ ...DEFAULT_CREDITS_SETTINGS, minTopup: 5000, ...patch }).success;
     expect(ok({ topupAmounts: [5000] })).toBe(true);
     expect(ok({ topupAmounts: [5000, 6000, 7000, 8000, 9000, 10_000] })).toBe(true);
     expect(ok({ topupAmounts: [] })).toBe(false);

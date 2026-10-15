@@ -44,6 +44,27 @@ export function recommendTrack({ casesLast30, pricePerCase, plan }: RecommendInp
   return { kind: 'credits', recommended: 'credits', casesLast30: n, creditsCost, planCost, saving: planCost - creditsCost };
 }
 
+export interface RecommendAmongInput {
+  casesLast30: number;
+  pricePerCase: number;
+  /** Every plan on offer (null cases = unlimited). */
+  plans: readonly (RecommendPlan & { code: string })[];
+}
+
+/**
+ * Credits against ALL plans: the plan that would cost this dentist least for their last 30 days is the one compared with credits
+ * (the first of equals). `planCode` is that plan's code, or null when there is nothing to compare. Nothing is hidden by it: it only picks a ribbon.
+ */
+export function recommendAmong({ casesLast30, pricePerCase, plans }: RecommendAmongInput): { rec: Recommendation; planCode: string | null } {
+  let best: { rec: Exclude<Recommendation, { kind: 'neutral' }>; code: string } | null = null;
+  for (const plan of plans) {
+    const rec = recommendTrack({ casesLast30, pricePerCase, plan });
+    if (rec.kind === 'neutral') continue;
+    if (best === null || rec.planCost < best.rec.planCost) best = { rec, code: plan.code };
+  }
+  return best ? { rec: best.rec, planCode: best.code } : { rec: { kind: 'neutral', recommended: null }, planCode: null };
+}
+
 /** What the price of one case is on the plan (piasters), or null for an unlimited plan. Used by the comparison table. */
 export function planPricePerCase(plan: RecommendPlan): number | null {
   return plan.cases && plan.cases > 0 ? Math.round(plan.price / plan.cases) : null;

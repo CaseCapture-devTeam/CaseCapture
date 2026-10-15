@@ -6,7 +6,7 @@ import { runMigrations } from '../db/migrate.js';
 import { applySimplifyCatalog, simplifyCatalogStatements } from '../services/simplifyCatalog.js';
 
 /**
- * One-off: simplify the catalogue to two tracks (Credits 10 EGP per case, Monthly 100 EGP / 15 cases). Safe to run twice.
+ * One-off: bring the catalogue to the Egypt prices (Credits 20 EGP per case, Basic and Pro plans). Safe to run twice.
  *   Local database (DATABASE_URL):   npm run catalog:simplify -w @casecapture/api
  *   Cloudflare D1 (preview or prod): npm run catalog:simplify -w @casecapture/api -- --remote <out.sql>
  *     writes the SQL file only; apply it with `wrangler d1 execute <db> --remote [--env preview] --file <out.sql>`, then delete it.
@@ -26,5 +26,5 @@ if (remoteAt >= 0) {
   await runMigrations(handle);
   await applySimplifyCatalog(handle.db, Date.now());
   await handle.close();
-  console.log('Catalogue simplified: Monthly 100 EGP / 15 cases, other plans and all packs removed, credits 10 EGP per case.');
+  console.log('Catalogue set to the Egypt prices: Basic 150 EGP / 10 cases, Pro 300 EGP / 25 cases, other plans archived, all packs removed, credits 20 EGP per case.');
 }

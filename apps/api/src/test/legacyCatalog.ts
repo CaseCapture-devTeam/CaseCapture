@@ -1,10 +1,10 @@
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import type { DbHandle } from '../db/client.js';
 import { appSettings, packs, plans } from '../db/schema.js';
 
 /**
- * The OLD sample catalogue (Basic, Pro, a +5 pack) and the OLD credits settings (5 EGP per case, three bonus tiers).
- * The development seed is now the simple two-track catalogue, but most tests were written around this richer setup
+ * The OLD sample catalogue (Basic 300 EGP, Pro 600 EGP, a +5 pack) and the OLD credits settings (5 EGP per case, three bonus tiers).
+ * The development seed is now the Egypt price list (Basic 150 EGP, Pro 300 EGP), but most tests were written around this richer setup
  * (upgrades, yearly prices, packs, bonus tiers), so the test context re-creates it. Tests of the simple catalogue
  * delete the `credits` setting and the extra plans first (see `useSimpleCatalogue`).
  */
@@ -25,7 +25,7 @@ export const LEGACY_CREDITS = {
 };
 
 export async function seedLegacyTestCatalog(handle: Pick<DbHandle, 'db'>): Promise<void> {
-  await handle.db.delete(plans).where(eq(plans.code, 'monthly'));
+  await handle.db.delete(plans).where(inArray(plans.code, ['basic', 'pro', 'monthly']));
   // The old tests were written for a 3-case trial; the real default is now 1 (tests with `simpleCatalogue: true` see the real default).
   await handle.db.update(appSettings).set({ value: 3 }).where(eq(appSettings.key, 'trial_cases'));
   await handle.db.insert(appSettings).values({ key: 'credits', value: LEGACY_CREDITS }).onConflictDoNothing({ target: appSettings.key });

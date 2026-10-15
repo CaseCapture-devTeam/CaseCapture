@@ -13,12 +13,13 @@ import { Content } from '../marketing/Content';
 import { Cost } from '../marketing/Cost';
 import { MarketTile, formatOne, percentText } from '../marketing/common';
 import { Plan } from '../marketing/Plan';
+import { Prices } from '../marketing/Prices';
 import { Where } from '../marketing/Where';
 import { Callout, ErrorState, LoadingBlock } from '../ui/States';
 import { useLoader } from '../ui/hooks';
 import { useUrlState } from '../ui/useUrlState';
 
-const TABS = ['where', 'cost', 'plan', 'content'] as const;
+const TABS = ['where', 'cost', 'plan', 'content', 'prices'] as const;
 type Tab = (typeof TABS)[number];
 const parseTab = (v: string): Tab => ((TABS as readonly string[]).includes(v) ? (v as Tab) : 'where');
 const parseMonths = (v: string): number => {
@@ -104,6 +105,7 @@ export default function MarketingPage() {
         {tab === 'cost' && <Cost data={data} lang={lang} />}
         {tab === 'plan' && <Plan data={data} lang={lang} now={now} onTask={onTask} onSettings={onSettings} />}
         {tab === 'content' && <Content data={data} lang={lang} />}
+        {tab === 'prices' && <Prices lang={lang} />}
         <p className="m-0 text-[13px] leading-relaxed text-ink-3" data-marketing="footer">
           {t('console.marketing.footer')}
         </p>

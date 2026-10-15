@@ -708,11 +708,11 @@ describe('Finance: the price helper', () => {
     expect(text(helper().querySelector('[data-finance="price-reference"]'))).toContain('$0.20 a case');
   });
 
-  it('says so, and falls back to 5 EGP, when the saved prices could not be read', async () => {
+  it('says so, and falls back to the default price, when the saved prices could not be read', async () => {
     facts.mockRejectedValue(new ApiError(0, 'offline'));
     await show();
-    expect(text(helper())).toContain('Could not read your saved prices, so the helper starts from 5 EGP a case.');
-    expect(slider(/Price of one case/).value).toBe('500');
+    expect(text(helper())).toContain('Could not read your saved prices, so the helper starts from EGP 20 a case.');
+    expect(slider(/Price of one case/).value).toBe('2000');
     expect(helper().querySelector('[data-finance="price-reference"]')).toBeNull();
   });
 

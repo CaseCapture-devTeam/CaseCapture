@@ -304,7 +304,7 @@ const en = {
   // Scene 27: recharge by screenshot (the method names, "Attach the payment screenshot", Send and "Checking your payment…" are the checkout's own words)
   rechargeWord: 'Recharge credits',
   transferDone: 'Transfer successful',
-  payAmount: '300 EGP',
+  payAmount: '200 EGP',
   approvedCredits: 'Approved · credits added',
   // Scene 28: devices stay in step
   picturesFollow: 'Pictures follow in a few seconds',
@@ -582,7 +582,7 @@ const ar: typeof en = {
   notifyTurn: 'دورك',
   rechargeWord: 'اشحن رصيدك',
   transferDone: 'تم التحويل بنجاح',
-  payAmount: '300 ج.م',
+  payAmount: '200 ج.م',
   approvedCredits: 'تمت الموافقة · أُضيف الرصيد',
   picturesFollow: 'الصور تلحق بها خلال ثوانٍ',
   lockedWord: 'مقفل',
