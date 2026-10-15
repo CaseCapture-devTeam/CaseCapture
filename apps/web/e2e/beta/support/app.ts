@@ -110,7 +110,9 @@ export function fakeIp(): string {
 
 type Fixtures = { ip: string };
 export const test = base.extend<Fixtures>({
-  ip: async (_fixtures, provide) => {
+  // Playwright needs the destructuring pattern here, even an empty one
+  // eslint-disable-next-line no-empty-pattern
+  ip: async ({}, provide) => {
     await provide(fakeIp());
   },
   extraHTTPHeaders: async ({ ip }, provide) => {
