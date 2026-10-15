@@ -51,9 +51,9 @@ export function spokenAt(groups: readonly string[][], u: number, start: number, 
 
 export const wordsPack = (k: DrawKit): Pack => {
   const { W, H, rtl, tall, wide, M, E, col } = k;
-  const photoZone: Rect = tall ? { x: 60, y: 150, w: W - 120, h: 800 } : wide ? { x: 70, y: 100, w: 960, h: H - 200 } : { x: 50, y: 100, w: W - 100, h: 450 };
-  const textZone: Rect = tall ? { x: 60, y: 1000, w: W - 120, h: 700 } : wide ? { x: 1090, y: 100, w: W - 1090 - 70, h: H - 200 } : { x: 50, y: 590, w: W - 100, h: 400 };
-  const capSizes = tall ? [124, 108, 94, 80, 68] : wide ? [112, 98, 86, 74, 62] : [96, 84, 74, 64, 54];
+  const photoZone: Rect = tall ? { x: 60, y: 130, w: W - 120, h: 880 } : wide ? { x: 70, y: 100, w: 960, h: H - 200 } : { x: 50, y: 100, w: W - 100, h: 450 };
+  const textZone: Rect = tall ? { x: 60, y: 1040, w: W - 120, h: 700 } : wide ? { x: 1090, y: 100, w: W - 1090 - 70, h: H - 200 } : { x: 50, y: 590, w: W - 100, h: 400 };
+  const capSizes = tall ? [148, 128, 110, 94, 80, 68] : wide ? [112, 98, 86, 74, 62] : [96, 84, 74, 64, 54];
   const kickSize = tall ? 46 : wide ? 40 : 34;
   const sdg = k.sprite('words-glow', W, H, (g) => {
     const r = g.createRadialGradient(W * 0.85, H * 0.05, 0, W * 0.85, H * 0.05, Math.max(W, H) * 0.7);
@@ -132,7 +132,7 @@ export const wordsPack = (k: DrawKit): Pack => {
   };
 
   const numeral = (n: number, rect: Rect, u: number) => {
-    const size = Math.min(rect.w, rect.h) * 0.78;
+    const size = Math.min(rect.w, rect.h) * 0.66;
     const kk = E.segBack(u, 0.05, 0.55);
     const g0 = k.cx;
     g0.save();

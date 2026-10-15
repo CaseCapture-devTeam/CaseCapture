@@ -11,15 +11,15 @@ import type { Draw, DrawKit, Pack, SceneKind } from './kit';
  * Arabic runs right to left on the screen as well. Closing and opening cards are the standard ones.
  */
 
-/** The screen is laid out 420 units wide; the phone scales it. */
-export const SCREEN_W = 420;
+/** The screen is laid out 340 units wide; the phone scales it. */
+export const SCREEN_W = 340;
 
 /** Where the phone is, and where the big words go, for each shape of film (left to right; an Arabic film is mirrored). */
 export function phoneBoxes(W: number, H: number, orient: 'tall' | 'square' | 'wide'): { phone: Rect; words: Rect } {
   if (orient === 'tall') {
-    const w = 640;
-    const h = 1310;
-    return { phone: { x: (W - w) / 2, y: H - h - 70, w, h }, words: { x: 84, y: 120, w: W - 168, h: H - h - 70 - 150 } };
+    const w = 690;
+    const h = 1400;
+    return { phone: { x: (W - w) / 2, y: H - h - 70, w, h }, words: { x: 84, y: 110, w: W - 168, h: H - h - 70 - 140 } };
   }
   if (orient === 'square') {
     const w = 430;
@@ -85,7 +85,7 @@ export const phonePack = (k: DrawKit): Pack => {
     const tw = innerW - 24 - numW;
     const tl = b.text ? k.layout(b.text, textFont(SIZES.text), SIZES.text, tw, Math.round(SIZES.text * 1.3), 'start') : null;
     const sl = b.sub ? k.layout(b.sub, textFont(SIZES.small), SIZES.small, tw, Math.round(SIZES.small * 1.3), 'start') : null;
-    const photoH = b.photos.length ? (b.photos.length === 1 ? 200 : 150) : 0;
+    const photoH = b.photos.length ? (b.photos.length === 1 ? 190 : 140) : 0;
     const dateH = b.date ? 30 : 0;
     const textH = (tl?.height ?? 0) + (sl ? sl.height + 4 : 0);
     const pad = 14;

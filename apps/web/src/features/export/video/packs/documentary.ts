@@ -20,8 +20,8 @@ export const documentaryPack = (k: DrawKit): Pack => {
   const win: Rect = { x: 0, y: bar, w: W, h: H - 2 * bar };
   const photoR: Rect = wide ? { x: 110, y: bar + 30, w: 1000, h: win.h - 60 } : tall ? { x: 70, y: bar + 40, w: W - 140, h: Math.round(win.h * 0.66) - 40 } : { x: 70, y: bar + 30, w: W - 140, h: Math.round(win.h * 0.6) - 30 };
   const textR: Rect = wide ? { x: 1180, y: bar + 30, w: W - 1180 - 110, h: win.h - 60 } : { x: 84, y: bar + Math.round(win.h * (tall ? 0.7 : 0.66)), w: W - 168, h: Math.round(win.h * (tall ? 0.27 : 0.31)) };
-  const headSize = tall ? 34 : 28;
-  const sizes = tall ? [68, 60, 52, 46] : wide ? [58, 52, 46, 40] : [50, 44, 38, 34];
+  const headSize = tall ? 38 : 30;
+  const sizes = tall ? [78, 68, 58, 50] : wide ? [64, 56, 50, 44] : [56, 48, 42, 36];
 
   const grain = k.sprite('docu-grain', 512, 512, (g) => {
     let seed = 20261014;
@@ -101,6 +101,20 @@ export const documentaryPack = (k: DrawKit): Pack => {
     return frames;
   };
 
+  const numeral = (n: number, u: number) => {
+    const g = k.cx;
+    const size = Math.round(photoR.h * 0.9);
+    g.save();
+    g.globalAlpha = 0.14 * E.seg(u, 0.1, 1.2);
+    g.fillStyle = col.accent;
+    g.font = k.titleFont(size);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.direction = rtl ? 'rtl' : 'ltr';
+    g.fillText(String(n), photoR.x + photoR.w / 2, photoR.y + photoR.h / 2);
+    g.restore();
+  };
+
   const background = () => k.cx.drawImage(light, 0, 0);
 
   const stage = (s: Scene, u: number, d: number) => {
@@ -116,6 +130,8 @@ export const documentaryPack = (k: DrawKit): Pack => {
     // the picture of a row keeps the same place for the whole scene when the next row has none
     const lu = beat.photos.length || !pool.length ? local : u;
     let frames: Rect[] = [];
+    // a row with no picture of its own and none to keep: its number, large and faint, like a title card
+    if (!photos.length && beat.n) numeral(beat.n, local);
     if (photos.length) frames = pictures(photos, lu, beat.photos.length ? length : d, index % 2 ? -1 : 1);
     if (b.badge && frames[0] && index === 0) k.badge(b.badge, k.flip(frames[0]), tall ? 34 : 26, { bg: col.deep, fg: '#ffffff', a: E.seg(u, 0.6, 1.0) });
     const sub = [beat.date, beat.sub].filter(Boolean).join('  ·  ');
