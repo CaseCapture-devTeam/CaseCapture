@@ -212,7 +212,9 @@ describe('the label of a chapter', () => {
     expect(toothLabel(['14', '15'], 'FDI', 'permanent', 'en')).toBe('Teeth 14, 15');
     expect(toothLabel(['11', '21'], 'FDI', 'permanent', 'en')).toBe('Teeth 11, 21');
     expect(toothLabel(['11', '12', '13', '14', '15', '16', '17', '18'], 'FDI', 'permanent', 'en')).toBe('Upper right');
-    expect(toothLabel(['11', '13', '15', '17', '21', '23', '25'], 'FDI', 'permanent', 'en')).toBe('Teeth (7)');
+    expect(toothLabel(['11', '13', '15', '17', '21', '23', '25'], 'FDI', 'permanent', 'en')).toBe('7 teeth');
+    expect(toothLabel(['11', '12', '13', '14', '15', '21', '22', '23', '24', '25', '31', '32'], 'FDI', 'permanent', 'ar')).toBe('12 سنًّا');
+    expect(toothLabel(['11', '13', '15', '17', '21', '23', '25'], 'FDI', 'permanent', 'ar')).toBe('7 أسنان');
     expect(toothLabel(['16'], 'FDI', 'permanent', 'ar')).toBe('السن 16');
     expect(toothLabel(['14', '15', '16'], 'FDI', 'permanent', 'ar')).toBe('الأسنان 14 إلى 16');
   });

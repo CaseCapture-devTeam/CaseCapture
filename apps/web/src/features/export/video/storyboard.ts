@@ -418,7 +418,8 @@ export function buildStoryboard(input: StoryInput, options: VideoFormat | Storyb
     input.teeth.forEach((t, ti) => {
       const id = `tooth-${ti + 1}`;
       const problem = t.problems.length ? t.problems.map((p2) => p2.text).join('. ') : '';
-      const tag = t.problems.length ? t.problems.map((p2) => p2.tag).join(' + ') : t.watched ? W.watched : t.treatment;
+      // the label on the chart names the first problem and how many more there are; the whole list is in the problem line under the chart
+      const tag = t.problems.length ? `${t.problems[0]!.tag}${t.problems.length > 1 ? ` +${t.problems.length - 1}` : ''}` : t.watched ? W.watched : t.treatment;
       const color = t.problems[0]?.color ?? DEFAULT_ACCENT;
       const why = t.reasons.length ? `${W.why}: ${t.reasons.join(' · ')}` : '';
       push({

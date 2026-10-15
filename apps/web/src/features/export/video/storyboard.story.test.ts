@@ -98,6 +98,26 @@ describe('the whole story: tooth by tooth', () => {
     expect(toothScene(sb, 'tooth-2').why.on).toBe(false);
   });
 
+  it('the label on the chart names the first problem and how many more; the problem line under it tells them all', () => {
+    const more = story({
+      ...STORY_INPUT,
+      teeth: [
+        {
+          ...STORY_INPUT.teeth[0]!,
+          problems: [
+            { id: 'caries.deep', tag: 'Caries, deep', text: 'Decay in the tooth · deep', color: '#C2410C' },
+            { id: 'wear', tag: 'Wear, attrition', text: 'The surface has worn down', color: '#B45309' },
+            { id: 'missing', tag: 'Gap', text: 'A gap', color: '#6B7280' },
+          ],
+        },
+      ],
+    });
+    const t = toothScene(more, 'tooth-1');
+    expect(t.tag.text).toBe('Caries, deep +2');
+    expect(t.problem.text).toBe('Decay in the tooth · deep. The surface has worn down. A gap');
+    expect(t.color).toBe('#C2410C');
+  });
+
   it('a tooth that was only watched says so, and has no treatment line', () => {
     const t = toothScene(sb, 'tooth-3');
     expect(t.watched).toBe(true);

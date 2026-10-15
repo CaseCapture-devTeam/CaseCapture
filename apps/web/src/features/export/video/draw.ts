@@ -1,4 +1,5 @@
 import { clamp01, easeSet } from './ease';
+import { mouthLayout } from '@/features/specialties/widgets/teeth/mouthMap';
 import { CAMERA_MOVE, CAMERA_WAIT, baseScale, boxOf, cameraAt, drawMouth, toFilm } from './chart';
 import { frameFor, photoPlacement, type Rect } from './fit';
 import {
@@ -932,9 +933,13 @@ export function createRenderer(mainCtx: Ctx, sb: Storyboard, assets: Assets, dep
         const size = [tall ? 40 : 30, tall ? 34 : 26, tall ? 30 : 23, tall ? 26 : 20].find((sz) => measure(bodyFont(sz, 700), label) + sz * 1.5 <= area.w - 48) ?? (tall ? 26 : 20);
         const pw = measure(bodyFont(size, 700), label) + size * 1.5;
         const ph = Math.round(size * 1.9);
-        const gap = Math.max(40, size * 1.2);
-        const py = below ? at.y + half + gap : at.y - half - gap - ph;
-        const px = Math.min(Math.max(12, at.x - pw / 2), area.w - pw - 12);
+        const gap = Math.max(56, size * 1.6);
+        // a label for teeth that fill the card (a whole arch) stays inside it
+        const py = Math.min(Math.max(14, below ? at.y + half + gap : at.y - half - gap - ph), area.h - ph - 14);
+        // the label leans into the hollow of the mouth, away from the neighbouring teeth the arch bends past
+        const centre = toFilm(cam, area, chart, mouthLayout(chart.dentition).w / 2, 0).x;
+        const lean = at.x < centre - 2 ? 0.12 : at.x > centre + 2 ? 0.88 : 0.5;
+        const px = Math.min(Math.max(12, at.x - pw * lean), area.w - pw - 12);
         const k = E.segBack(u, there, there + 0.6);
         const a = E.seg(u, there, there + 0.4);
         const ey = below ? at.y + half + 6 : at.y - half - 6;
@@ -945,7 +950,7 @@ export function createRenderer(mainCtx: Ctx, sb: Storyboard, assets: Assets, dep
         cx.lineCap = 'round';
         cx.beginPath();
         cx.moveTo(at.x, ey);
-        cx.lineTo(at.x, below ? py : py + ph);
+        cx.lineTo(at.x, below ? Math.max(ey, py) : Math.min(ey, py + ph));
         cx.stroke();
         cx.fillStyle = s.color;
         cx.beginPath();
@@ -976,8 +981,16 @@ export function createRenderer(mainCtx: Ctx, sb: Storyboard, assets: Assets, dep
     if (s.treatment.on && s.treatment.text) lines.push({ text: s.treatment.text, font: (z) => bodyFont(z, 800), color: col.accentInk, at: base + 0.9, lines: 2 });
     if (s.why.on && s.why.text) lines.push({ text: s.why.text, font: (z) => bodyFont(z, 500), color: col.ink2, at: base + 1.9, lines: 3 });
     const indent = Math.round(tsz * 0.9);
-    const sizes = [tsz, tsz * 0.88, tsz * 0.78, tsz * 0.7].map(Math.round);
-    const laid = lines.map((l) => ({ l, ft: fit(l.text, l.font, sizes, t.w - indent, l.lines, 1.25) }));
+    const sizes = [tsz, tsz * 0.88, tsz * 0.78, tsz * 0.7, tsz * 0.62].map(Math.round);
+    // the biggest size at which the words fit the lines AND none of them is wider than the room (a run of Latin words in an Arabic line cannot be broken)
+    const fitIn = (l: Line) => {
+      for (const sz of sizes) {
+        const f = fit(l.text, l.font, [sz], t.w - indent, l.lines, 1.25);
+        if (f.lay.lines <= l.lines && f.lay.width <= t.w - indent + 0.5) return f;
+      }
+      return fit(l.text, l.font, [sizes[sizes.length - 1]!], t.w - indent, l.lines, 1.25);
+    };
+    const laid = lines.map((l) => ({ l, ft: fitIn(l) }));
     const total = laid.reduce((a, x) => a + x.ft.lay.height, 0) + gapY * Math.max(0, laid.length - 1);
     let y = tall ? t.y : t.y + Math.max(0, (t.h - total) / 2);
     for (const { l, ft } of laid) {
