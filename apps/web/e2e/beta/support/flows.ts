@@ -71,13 +71,19 @@ export interface BuiltCase {
  * A complete made-up case for the export, share, video and portfolio journeys: eight sorted photos, a patient, a finding on tooth 11, its
  * treatment (so a step exists), and the step ticked. The dentist is already signed in.
  */
-export async function buildFullCase(page: Page, opts: { patient?: string; tick?: boolean } = {}): Promise<BuiltCase> {
+export async function buildFullCase(page: Page, opts: { patient?: string; tick?: boolean; cover?: boolean } = {}): Promise<BuiltCase> {
   const { photoFile } = await import('./photos');
   const patient = opts.patient ?? 'Made Up Patient';
   const url = await startCase(page, 'Orthodontics');
   const names = ['front.png', 'right.png', 'left.png', 'upper-occlusal.png', 'opg.png', 'ceph.png', 'profile.png', 'smile.png'];
   await page.locator('input[type=file][multiple]').first().setInputFiles(names.map((n, i) => photoFile(n, i * 40)));
   await page.locator('main img').nth(7).waitFor({ timeout: 30_000 });
+  if (opts.cover) {
+    // the face photo becomes the cover (hero) photo of the case
+    const group = page.getByRole('heading', { name: /^Extraoral/ }).locator('xpath=ancestor::*[.//select][1]');
+    await group.locator('select').first().selectOption({ label: 'Cover / profile photo' });
+    await page.waitForTimeout(600);
+  }
   await goStep(page, url, 'patient');
   await page.locator('#p-name').fill(patient);
   await page.locator('#p-age').fill('14');
@@ -92,4 +98,21 @@ export async function buildFullCase(page: Page, opts: { patient?: string; tick?:
   }
   await page.waitForTimeout(900);
   return { url, patient };
+}
+
+/** On the Export step of a built case: make the files (PowerPoint only is enough) and open the "Share a link" dialog, create the link, return it. */
+export async function createShareLink(page: Page, what: 'Highlights' | 'Full case' = 'Full case'): Promise<string> {
+  const generate = page.getByRole('button', { name: /^Generate/ });
+  await generate.click();
+  await page.getByText('Your files are ready').waitFor({ timeout: 120_000 });
+  await page.getByTestId('share-link-button').click();
+  const d = page.getByRole('dialog');
+  await d.getByText(what, { exact: true }).click();
+  await d.getByText('My patient agreed').click();
+  await d.getByRole('button', { name: 'Create link' }).click();
+  const input = d.locator('input:not([type=radio]):not([type=checkbox])').first();
+  await input.waitFor({ timeout: 30_000 });
+  const link = await input.inputValue();
+  await d.getByRole('button', { name: 'Done' }).click();
+  return link;
 }

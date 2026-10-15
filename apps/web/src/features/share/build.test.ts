@@ -232,6 +232,19 @@ describe('buildShareHtml: the page for a link', () => {
       expect(b.hasFacePhotos).toBe(false);
     });
 
+    it('a picture in the Cover / profile photo group counts as a face picture (the patient must have agreed)', async () => {
+      const f = caseWith(15);
+      const faceCats = new Set(photoCategoriesFor(f.sp).filter((x) => x.kind === 'face').map((x) => x.id));
+      const intra = photoCategoriesFor(f.sp).find((x) => x.kind === 'intra')!.id;
+      f.photos.forEach((p) => {
+        if (faceCats.has(p.category)) p.category = intra;
+      });
+      f.photos[0]!.category = 'profile';
+      f.photos[0]!.cover = true;
+      const b = await buildShareHtml(f.c, f.sp, f.photos, { hidePatient: true, scope: 'full', origin: ORIGIN });
+      expect(b.hasFacePhotos).toBe(true);
+    });
+
     it('in the highlights, a face photo that is not on the page does not count', async () => {
       const f = caseWith(15);
       const faceCats = new Set(photoCategoriesFor(f.sp).filter((x) => x.kind === 'face').map((x) => x.id));
