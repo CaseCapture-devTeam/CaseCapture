@@ -104,6 +104,9 @@ const en = {
   dialog: {
     addTitle: 'Add an expense',
     editTitle: 'Edit expense',
+    channel: 'Which channel did this money go to?',
+    channelHint: 'The Marketing tab uses it to show what each way of finding dentists costs and brings back.',
+    channelNone: 'Not tied to one channel',
     body: 'Type the amount in pounds or dollars. It counts in the month it starts, and again every month or year if you say so.',
     name: 'What is it for?',
     nameHint: 'For example Domain, Ads or E-mail service',
@@ -132,6 +135,7 @@ const en = {
   err: {
     title_required: 'Write what the expense is for.',
     title_too_long: 'Keep the name to 80 characters or fewer.',
+    channel_invalid: 'Choose one of the channels in the list.',
     category_required: 'Choose a group.',
     category_invalid: 'Choose one of the groups in the list.',
     kind_invalid: 'Choose how often it repeats.',
@@ -313,6 +317,9 @@ const ar = {
   dialog: {
     addTitle: 'إضافة مصروف',
     editTitle: 'تعديل المصروف',
+    channel: 'لأي قناة ذهب هذا المبلغ؟',
+    channelHint: 'تستخدمه صفحة التسويق لتُظهر كم تكلّف كل طريقة للوصول إلى الأطباء وماذا تعيد.',
+    channelNone: 'غير مرتبط بقناة واحدة',
     body: 'اكتب المبلغ بالجنيه أو بالدولار. يُحسب في الشهر الذي يبدأ فيه، ثم كل شهر أو كل سنة إن اخترت ذلك.',
     name: 'ما سبب هذا المصروف؟',
     nameHint: 'مثلًا: النطاق أو الإعلانات أو خدمة البريد',
@@ -341,6 +348,7 @@ const ar = {
   err: {
     title_required: 'اكتب سبب المصروف.',
     title_too_long: 'اجعل الاسم 80 حرفًا أو أقل.',
+    channel_invalid: 'اختر إحدى القنوات في القائمة.',
     category_required: 'اختر مجموعة.',
     category_invalid: 'اختر إحدى المجموعات في القائمة.',
     kind_invalid: 'اختر كل كم مرة يتكرر.',

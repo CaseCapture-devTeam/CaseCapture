@@ -43,11 +43,11 @@ const addCharge = (db: Db, id: string, userId: string, caseUuid: string, kind: s
   db.run(sql`insert into quota_ledger (id, user_id, case_uuid, event_id, source, counted_at, cycle, kind) values (${id}, ${userId}, ${caseUuid}, ${'e-' + id}, ${source}, 6000, ${cycle}, ${kind})`);
 
 describe('migration 0043 (the clean video charge)', () => {
-  it('is the last entry of the journal and comes right after the case video migration (0042)', () => {
+  it('is in the journal right after the case video migration (0042)', () => {
     const entries = journal().entries;
     expect(entries.find((e) => e.tag === '0040_portfolio')).toBeTruthy();
     expect(entries.find((e) => e.tag === '0042_case_video')).toBeTruthy();
-    expect(entries[entries.length - 1]).toMatchObject({ idx: 43, tag: TAG });
+    expect(entries.find((e) => e.idx === 43)).toMatchObject({ tag: TAG });
   });
 
   it('keeps every existing charge unchanged (every column, every kind and source), and both indexes', async () => {

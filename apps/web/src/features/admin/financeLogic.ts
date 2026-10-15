@@ -8,6 +8,7 @@ import {
   type FinanceExpenseDto,
   type FinanceMonthDto,
   type FinanceSummaryResponse,
+  type MarketingChannel,
 } from '@casecapture/shared';
 import { egpToPiasters, formatEgp, piastersToEgp } from './format';
 
@@ -158,14 +159,16 @@ export interface ExpenseForm {
   startsOn: string;
   endsOn: string;
   note: string;
+  /** Which Marketing channel the money was spent on (only for the Marketing group; empty = none). */
+  channel: MarketingChannel | '';
 }
 
 export function emptyExpenseForm(today: string, currency: FinanceCurrency, category = ''): ExpenseForm {
-  return { title: '', category, kind: 'once', amount: '', currency, startsOn: today, endsOn: '', note: '' };
+  return { title: '', category, kind: 'once', amount: '', currency, startsOn: today, endsOn: '', note: '', channel: '' };
 }
 
 export function formFromExpense(e: FinanceExpenseDto): ExpenseForm {
-  return { title: e.title, category: e.category, kind: e.kind, amount: piastersToEgp(e.amount), currency: e.currency, startsOn: e.startsOn, endsOn: e.endsOn ?? '', note: e.note ?? '' };
+  return { title: e.title, category: e.category, kind: e.kind, amount: piastersToEgp(e.amount), currency: e.currency, startsOn: e.startsOn, endsOn: e.endsOn ?? '', note: e.note ?? '', channel: e.channel ?? '' };
 }
 
 export type ExpenseBuild = { ok: true; input: ExpenseInput } | { ok: false; errors: Record<string, string> };
@@ -182,6 +185,8 @@ export function buildExpenseInput(form: ExpenseForm): ExpenseBuild {
     startsOn: form.startsOn,
     endsOn: form.endsOn.trim() === '' ? null : form.endsOn,
     note: form.note.trim() === '' ? null : form.note,
+    // a missing channel means none (the server stores null), so a form without one sends exactly what it always sent
+    ...(form.category === 'marketing' && form.channel !== '' ? { channel: form.channel } : {}),
   });
   if (parsed.success) return { ok: true, input: parsed.data };
   const errors: Record<string, string> = {};

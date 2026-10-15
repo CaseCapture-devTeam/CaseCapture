@@ -1614,12 +1614,15 @@ export const financeExpenses = sqliteTable(
     endsOn: text('ends_on'),
     note: text('note'),
     source: text('source').notNull().default('owner'),
+    /** The Marketing channel this money was spent on (migration 0044); null = none. */
+    channel: text('channel'),
     createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: nowColumn('created_at'),
     updatedAt: nowColumn('updated_at'),
   },
   (table) => [
     index('finance_expenses_starts_idx').on(table.startsOn),
+    check('finance_expenses_channel_check', sql`${table.channel} IS NULL OR ${table.channel} IN ('share', 'file', 'invite', 'team', 'portfolio', 'direct')`),
     check('finance_expenses_kind_check', sql`${table.kind} IN ('once', 'monthly', 'yearly')`),
     check('finance_expenses_currency_check', sql`${table.currency} IN ('EGP', 'USD')`),
     check('finance_expenses_source_check', sql`${table.source} IN ('owner', 'meter')`),
@@ -1843,4 +1846,31 @@ export const portfolioReports = sqliteTable(
     dismissedAt: tsOptional('dismissed_at'),
   },
   (table) => [index('portfolio_reports_user_idx').on(table.userId, table.createdAt), check('portfolio_reports_reason_check', sql`${table.reason} IN ('not_real', 'shows_a_person', 'misleading', 'other')`)],
+);
+
+/** The owner's ticks on the Marketing growth plan (migration 0044): one row per owner and task; a row exists only while the task is ticked. `task_id` is checked in code against the plan (packages/shared/src/marketing.ts). */
+export const marketingTasks = sqliteTable(
+  'marketing_tasks',
+  {
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    taskId: text('task_id').notNull(),
+    doneAt: tsRequired('done_at'),
+  },
+  (table) => [primaryKey({ columns: [table.ownerId, table.taskId] }), check('marketing_tasks_id_check', sql`length(${table.taskId}) BETWEEN 1 AND 40`)],
+);
+
+/** The owner's Marketing settings (migration 0044): the day the paid beta started (YYYY-MM-DD) and the weekly cases-exported target. One row per owner. */
+export const marketingSettings = sqliteTable(
+  'marketing_settings',
+  {
+    ownerId: text('owner_id')
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    betaStart: text('beta_start'),
+    weeklyExportTarget: integer('weekly_export_target'),
+    updatedAt: tsRequired('updated_at'),
+  },
+  (table) => [check('marketing_settings_target_check', sql`${table.weeklyExportTarget} IS NULL OR ${table.weeklyExportTarget} > 0`)],
 );

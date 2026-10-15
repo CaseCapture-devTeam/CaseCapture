@@ -113,6 +113,7 @@ const expense = (e: Partial<FinanceExpenseDto> & Pick<FinanceExpenseDto, 'id' | 
   currency: 'EGP',
   endsOn: null,
   note: null,
+  channel: null,
   source: 'owner',
   createdAt: stamp,
   updatedAt: stamp,

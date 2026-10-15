@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { PaymentKind } from './billing.js';
+import { MARKETING_CHANNELS, type MarketingChannel } from './marketing.js';
 
 /**
  * Owner Console "Finance" (owner only): income (read from the approved payment requests), expenses the owner types, the exchange rate
@@ -65,6 +66,8 @@ export const expenseInputSchema = z
     startsOn: dateSchema,
     endsOn: dateSchema.nullable().optional(),
     note: z.string().trim().max(FINANCE_NOTE_MAX, 'note_too_long').nullable().optional(),
+    /** Which Marketing channel this money was spent on (null or missing = none). */
+    channel: z.enum(MARKETING_CHANNELS, 'channel_invalid').nullable().optional(),
   })
   .refine((v) => v.endsOn == null || v.endsOn >= v.startsOn, { message: 'ends_before_start', path: ['endsOn'] });
 export type ExpenseInput = z.infer<typeof expenseInputSchema>;
@@ -112,6 +115,8 @@ export interface FinanceExpenseDto {
   startsOn: string;
   endsOn: string | null;
   note: string | null;
+  /** The Marketing channel this money was spent on (null = none). */
+  channel: MarketingChannel | null;
   /** 'meter' = filled by the usage meter; it cannot be edited and is replaced by a real invoice the owner types for the same month. */
   source: ExpenseSource;
   createdAt: string;

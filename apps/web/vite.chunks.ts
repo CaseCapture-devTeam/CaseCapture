@@ -83,7 +83,7 @@ const HEAVY_ENTRY: RegExp[] = [
   /\/src\/features\/howItWorks\/(useStoryPlayer|HowItWorksPage)\.tsx?$/,
   /\/src\/features\/home\/film\//,
   /\/src\/features\/sample\/art\//,
-  /\/src\/features\/admin\/(pages|content|finance|messaging|insights|usage)\//,
+  /\/src\/features\/admin\/(pages|content|finance|marketing|messaging|insights|usage)\//,
 ];
 
 /**

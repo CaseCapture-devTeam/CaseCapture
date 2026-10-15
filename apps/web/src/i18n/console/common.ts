@@ -63,6 +63,7 @@ const en = {
     settings: 'Settings',
     insights: 'Insights',
     finance: 'Finance',
+    marketing: 'Marketing',
     messaging: 'Messaging',
     team: 'Team',
     usage: 'Usage & hosting',
@@ -353,6 +354,8 @@ const en = {
     finance_scenario_delete: 'Deleted a forecast scenario',
     finance_goal_set: 'Set a Finance goal',
     finance_goal_delete: 'Removed a Finance goal',
+    marketing_task_set: 'Ticked or un-ticked a growth plan task',
+    marketing_settings_set: 'Changed the beta start day or the weekly target',
   },
   timeline: {
     byStaff: '{{label}} (by {{name}})',
@@ -434,6 +437,7 @@ const ar = {
     settings: 'الإعدادات',
     insights: 'التحليلات',
     finance: 'المالية',
+    marketing: 'التسويق',
     messaging: 'المراسلة',
     team: 'الفريق',
     usage: 'الاستخدام والاستضافة',
@@ -722,6 +726,8 @@ const ar = {
     finance_scenario_delete: 'حذف سيناريو توقّع',
     finance_goal_set: 'حدّد هدفًا في المالية',
     finance_goal_delete: 'أزال هدفًا من المالية',
+    marketing_task_set: 'علّم مهمة في خطة النمو أو ألغى التعليم',
+    marketing_settings_set: 'غيّر يوم بدء التجربة أو الهدف الأسبوعي',
   },
   timeline: {
     byStaff: '{{label}} (بواسطة {{name}})',

@@ -77,6 +77,8 @@ export const FEATURES = ['ocr', 'html_export', 'template', 'duplicate', 'backup'
   'case_video_made', 'case_video_shared',
   // Added with the case video studio (the studio opened / the look chosen for a made video, one word per look / the CaseCapture line removed from a made video). None carries a case, a patient or any text.
   'case_video_studio_open', 'case_video_style_clean', 'case_video_style_bold', 'case_video_style_elegant', 'case_video_style_warm', 'case_video_clean',
+  // Added with the Marketing tab of the Owner Console (the owner opened it; no case, no patient, no text)
+  'marketing_tab_open',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 
