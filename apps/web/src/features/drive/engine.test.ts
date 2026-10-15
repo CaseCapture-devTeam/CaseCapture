@@ -3,6 +3,7 @@ import { getSpecialty } from '@/app/stores';
 import { blankCase } from '@/features/cases/repo';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
+import { photoWithSync } from '@/storage/photoSync';
 import { KV } from './bookkeeping';
 import { bindHealth, emitHealth } from '@/features/photos/health/signal';
 import { AFTER_ACTIVITY_MS, PICTURES_RETRY_MS, SEND_AFTER_PASS_MS, SEND_QUIET_MS, createDriveEngine, type DriveEngine, type EngineDeps, type EngineStatus } from './engine';
@@ -217,7 +218,7 @@ describe('a pass', () => {
 
     const c1 = (await db.cases.get('c1'))!;
     expect(c1).toMatchObject({ driveSyncedAt: 5000, driveFolderId: 'dir-c1' });
-    expect(await db.photos.get('c1-p0')).toMatchObject({ driveFileId: 'file-c1-p0-full', driveSyncedAt: 1000, driveSig: '100:10:4x3:image/jpeg' });
+    expect(await photoWithSync(db, 'c1-p0')).toMatchObject({ driveFileId: 'file-c1-p0-full', driveSyncedAt: 1000, driveSig: '100:10:4x3:image/jpeg' });
     expect(provider.library).not.toBeNull();
     expect(await db.kv.get(KV.lastBackupAt)).toBeDefined();
 
@@ -276,7 +277,7 @@ describe('a pass', () => {
     expect(last().pending).toBe(1);
     await engine.runPass();
     expect(provider.count('putCase:c2')).toBe(1);
-    expect(await db.photos.get('c2-p0')).toMatchObject({ driveSyncedAt: 99_999 });
+    expect(await photoWithSync(db, 'c2-p0')).toMatchObject({ driveSyncedAt: 99_999 });
   });
 
   it('sends photos at most two at a time', async () => {
@@ -401,11 +402,11 @@ describe('an edit during the upload', () => {
       }
     };
     await engine.runPass();
-    expect((await db.photos.get('c1-p0'))!.driveSig).not.toBe('999:10:4x3:image/jpeg');
+    expect((await photoWithSync(db, 'c1-p0'))!.driveSig).not.toBe('999:10:4x3:image/jpeg');
     provider.calls.length = 0;
     await engine.runPass();
     expect(provider.count('putPhoto:c1/c1-p0/full')).toBe(1);
-    expect((await db.photos.get('c1-p0'))!.driveSig).toBe('999:10:4x3:image/jpeg');
+    expect((await photoWithSync(db, 'c1-p0'))!.driveSig).toBe('999:10:4x3:image/jpeg');
   });
 });
 
@@ -420,7 +421,7 @@ describe('a crash in the middle of a case', () => {
     expect(provider.calls.some((c) => c.startsWith('putPhoto:c1/') && c.endsWith('/full'))).toBe(false);
     expect(provider.cases.has('c1')).toBe(false);
     expect((await db.cases.get('c1'))!.driveSyncedAt ?? 0).toBeLessThan(5000);
-    expect((await db.photos.get('c1-p0'))!.driveFileId ?? null).toBeNull();
+    expect((await photoWithSync(db, 'c1-p0'))!.driveFileId ?? null).toBeNull();
 
     provider.calls.length = 0;
     await engine.runPass();
@@ -429,7 +430,7 @@ describe('a crash in the middle of a case', () => {
     expect(provider.count('putPhoto:c1/c1-p0/full')).toBe(1);
     expect(provider.photos.size).toBe(6);
     expect(provider.cases.size).toBe(2);
-    expect((await db.photos.get('c1-p0'))!.driveFileId).toBe('file-c1-p0-full');
+    expect((await photoWithSync(db, 'c1-p0'))!.driveFileId).toBe('file-c1-p0-full');
   });
 
   it('a crash after the case file, in the middle of the full images: the case file is up and lists every photo; the next pass sends only the full images that are missing', async () => {
@@ -902,7 +903,7 @@ describe('a folder deleted by hand in Drive', () => {
     expect(provider.count('putPhoto:c2/')).toBe(0); // other cases untouched
     const hint = provider.prepareHints.at(-1) as { hadPictures?: boolean } | undefined;
     expect(hint?.hadPictures).toBe(true);
-    expect(await db.photos.get('c1-p0')).toMatchObject({ driveFileId: 'file-c1-p0-full', driveSyncedAt: 1000, driveSig: '100:10:4x3:image/jpeg' });
+    expect(await photoWithSync(db, 'c1-p0')).toMatchObject({ driveFileId: 'file-c1-p0-full', driveSyncedAt: 1000, driveSig: '100:10:4x3:image/jpeg' });
     // The next ordinary change does not resend them.
     await db.cases.update('c1', { updatedAt: 9500 });
     provider.calls.length = 0;
@@ -1053,13 +1054,13 @@ describe('a folder deleted in Drive while the pass runs, or a picture deleted by
     await engine.runPass();
     const c1 = (await db.cases.get('c1'))!;
     expect(c1.driveSyncedAt ?? 0).toBeLessThan(5000); // not stamped
-    expect((await db.photos.get('c1-p0'))!.driveFileId).toBeNull();
+    expect((await photoWithSync(db, 'c1-p0'))!.driveFileId).toBeNull();
     expect(last().pending).toBeGreaterThan(0);
     provider.calls.length = 0;
     await engine.runPass();
     expect(provider.count('putPhoto:c1/')).toBe(4); // sent again
     expect((await db.cases.get('c1'))!.driveSyncedAt).toBe(5000);
-    expect((await db.photos.get('c1-p0'))!.driveFileId).toBe('file-c1-p0-full');
+    expect((await photoWithSync(db, 'c1-p0'))!.driveFileId).toBe('file-c1-p0-full');
   });
 
   it('pictures the provider says are missing from Drive are sent again, and only those', async () => {
@@ -1071,8 +1072,8 @@ describe('a folder deleted in Drive while the pass runs, or a picture deleted by
     await engine.runPass();
     expect((provider.putCaseHints.at(-1) as { expectPhotos: { id: string; fileId: string }[] }).expectPhotos.map((e) => e.id).sort()).toEqual(['c1-p0', 'c1-p1']); // what an earlier pass stored (with the file id the device remembers)
     expect((await db.cases.get('c1'))!.driveSyncedAt).toBe(5000); // not stamped for 9000
-    expect((await db.photos.get('c1-p1'))!.driveFileId).toBeNull();
-    expect((await db.photos.get('c1-p0'))!.driveFileId).toBe('file-c1-p0-full');
+    expect((await photoWithSync(db, 'c1-p1'))!.driveFileId).toBeNull();
+    expect((await photoWithSync(db, 'c1-p0'))!.driveFileId).toBe('file-c1-p0-full');
     provider.calls.length = 0;
     await engine.runPass();
     expect(provider.count('putPhoto:c1/c1-p1')).toBe(2);
@@ -1105,7 +1106,7 @@ describe('R7: a newer case in Drive decides what the pictures are', () => {
     await engine.runPass();
     expect(provider.calls).toContain('putCase:c1'); // the pass did reach the case file, which reported the picture missing
     // No re-send: the picture keeps its file id and the case counts as backed up. A re-send would have emptied the id and held the stamp back.
-    expect((await db.photos.get('c1-p1'))!.driveFileId).toBe('file-c1-p1-full');
+    expect((await photoWithSync(db, 'c1-p1'))!.driveFileId).toBe('file-c1-p1-full');
     expect((await db.cases.get('c1'))!.driveSyncedAt).toBe(6000);
     provider.calls.length = 0;
     await engine.runPass();
@@ -1130,7 +1131,7 @@ describe('S5: a re-send that is not allowed leaves the case waiting and says so'
     await engine.runPass(); // the fourth time within the hour: not allowed
     expect(provider.calls.filter((c) => c.startsWith('putPhoto:c1/'))).toEqual([]);
     expect((await db.cases.get('c1'))!.driveSyncedAt).toBe(9002); // NOT stamped for 9100
-    expect((await db.photos.get('c1-p1'))!.driveFileId).toBe('file-c1-p1-full'); // untouched
+    expect((await photoWithSync(db, 'c1-p1'))!.driveFileId).toBe('file-c1-p1-full'); // untouched
     expect(last().lastError).toBe('some_cases_failed');
     expect(last().pending).toBeGreaterThan(0);
   });
@@ -1178,7 +1179,7 @@ describe('a device that cannot open its pictures', () => {
     await engine.runPass();
     expect(last()).toMatchObject({ phase: 'idle', pending: 0, lastError: null });
     expect(await db.cases.get('c1')).toMatchObject({ driveSyncedAt: 5000, driveFolderId: 'dir-c1' });
-    expect(await db.photos.get('c1-p1')).toMatchObject({ driveFileId: 'file-c1-p1-full', driveSyncedAt: 1001, driveSig: '101:11:4x3:image/jpeg' });
+    expect(await photoWithSync(db, 'c1-p1')).toMatchObject({ driveFileId: 'file-c1-p1-full', driveSyncedAt: 1001, driveSig: '101:11:4x3:image/jpeg' });
   });
 
   it('a device known to be stuck sends no picture and no case that has pictures to send, but text-only work carries on', async () => {

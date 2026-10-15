@@ -224,3 +224,63 @@ describe('the instant mirror in the copy', () => {
     expect(unknown).not.toContain('Instant mirror: on');
   });
 });
+
+describe('the storage, by table and by test', () => {
+  const slow: PassReport = {
+    ...pass,
+    id: 2,
+    stages: [
+      {
+        stage: 'send',
+        ms: 63_000,
+        ok: true,
+        requests: 2,
+        slowest: null,
+        casesSent: 1,
+        split: {
+          internet: 9_000,
+          beforeSent: null,
+          connecting: null,
+          worker: null,
+          storage: 63_000,
+          storageKinds: { cases: 63_000 },
+          storageTables: { cases: 1_200, photos: 58_000, kv: 3_000, photoTiny: 400 },
+          slowestStorage: null,
+          waiting: 0,
+          paused: 0,
+          refreshLock: 0,
+        },
+      },
+    ],
+  };
+
+  it('a long step tells its storage time table by table, in words that name the table', () => {
+    const text = syncDetailsText({ ...input, passes: [slow] });
+    expect(text).toContain('storage by table: cases 1.2 s · photos (pictures) 58 s · kv (settings) 3.0 s · photoTiny (thumbnail copies) 400 ms');
+  });
+
+  it('holds the last storage test: each step and the verdict, and nothing when it was never run', () => {
+    expect(syncDetailsText(input)).not.toContain('Storage test');
+    const text = syncDetailsText({
+      ...input,
+      storageTest: {
+        at: NOW - 60_000,
+        pictureMs: 5_000,
+        verdict: 'picturesSlow',
+        steps: [
+          { step: 'caseKeys', items: 36, ms: 40, perItemMs: 1.1 },
+          { step: 'caseRecords', items: 10, ms: 60, perItemMs: 6 },
+          { step: 'photoRows', items: 10, ms: 900, perItemMs: 90 },
+          { step: 'pictureReads', items: 10, ms: 50_000, perItemMs: 5_000 },
+          { step: 'tinyReads', items: 0, ms: 3, perItemMs: 0 },
+          { step: 'settingWrite', items: 0, ms: 15_000, perItemMs: 0, failed: 'timeout' },
+        ],
+      },
+    });
+    expect(text).toContain('Storage test (1 min ago (2026-10-12 21:39:03 UTC))');
+    expect(text).toContain('  picture file reads (1 byte): 10 in 50 s (5.0 s each)');
+    expect(text).toContain('  thumbnail copies: none to try');
+    expect(text).toContain('  one small write: no answer in time');
+    expect(text).toContain("Verdict: the pictures' files answer slowly (about 5.0 s each); the sync avoids them");
+  });
+});

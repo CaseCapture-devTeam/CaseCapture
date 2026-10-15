@@ -2,7 +2,7 @@ import type { RequestNote } from './netLog';
 import type { NetTiming } from './diag/resourceTimings';
 import { unionMs } from './diag/resourceTimings';
 import type { Span, StorageKind } from './diag/storageTiming';
-import { STORAGE_KINDS } from './diag/storageTiming';
+import { STORAGE_KINDS, TABLE_GROUPS, tableGroupOf, type TableGroup } from './diag/storageTiming';
 import type { PauseWatch, WatchSink } from './diag/pauseWatch';
 import { AuthExpired, Cancelled, Offline, QuotaExceeded, RateLimited, ServerError, TimedOut } from './provider';
 
@@ -65,6 +65,8 @@ export interface StageSplit {
   storage: number;
   /** Storage time by kind of work. */
   storageKinds: Partial<Record<StorageKind, number>>;
+  /** Storage time by table (cases, pictures, settings, thumbnail copies, backup notes, other): which table the device's database spent the step's time in. Only tables that took time are listed. */
+  storageTables?: Partial<Record<TableGroup, number>>;
   /** The slowest single storage request of the step. */
   slowestStorage: { kind: StorageKind; ms: number } | null;
   waiting: number;
@@ -250,12 +252,18 @@ export function createRecorder(opts: RecorderOptions): Recorder {
     const withWorker = timings.filter((t) => t.workerMs !== null);
     const worker = withWorker.length ? unionMs(withWorker.map((t) => [t.start, t.start + t.workerMs!] as const), rs.t0, end) : null;
     const now = opts.perf();
-    const spans = (opts.storage?.(rs.t0, end) ?? []).map((s) => ({ kind: s.kind, a: s.start, b: s.end ?? now }));
+    const spans = (opts.storage?.(rs.t0, end) ?? []).map((s) => ({ kind: s.kind, table: s.table, a: s.start, b: s.end ?? now }));
     const storageKinds: Partial<Record<StorageKind, number>> = {};
     for (const k of STORAGE_KINDS) {
       const mine = spans.filter((s) => s.kind === k).map((s) => [s.a, s.b] as const);
       const v = Math.round(unionMs(mine, rs.t0, end));
       if (v > 0) storageKinds[k] = v;
+    }
+    const storageTables: Partial<Record<TableGroup, number>> = {};
+    for (const g of TABLE_GROUPS) {
+      const mine = spans.filter((s) => s.table !== undefined && tableGroupOf(s.table) === g).map((s) => [s.a, s.b] as const);
+      const v = Math.round(unionMs(mine, rs.t0, end));
+      if (v > 0) storageTables[g] = v;
     }
     const storage = unionMs(spans.map((s) => [s.a, s.b] as const), rs.t0, end);
     let slowestStorage: StageSplit['slowestStorage'] = null;
@@ -268,6 +276,7 @@ export function createRecorder(opts: RecorderOptions): Recorder {
       worker: worker === null ? null : Math.round(worker),
       storage: Math.round(storage),
       storageKinds,
+      storageTables,
       slowestStorage,
       waiting: Math.max(0, Math.round(ms - busy)),
       paused: Math.round(rs.paused),

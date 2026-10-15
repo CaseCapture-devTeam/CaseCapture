@@ -14,8 +14,15 @@ import type { DBCore, DBCoreTable, Dexie, Middleware } from 'dexie';
 export type StorageKind = 'cases' | 'pictures' | 'settings' | 'writing' | 'health';
 export const STORAGE_KINDS: readonly StorageKind[] = ['health', 'cases', 'pictures', 'settings', 'writing'];
 
+/** The tables a pass reads and writes that are told apart in the Sync details (every other table counts as 'other'). */
+export type TableGroup = 'cases' | 'photos' | 'kv' | 'photoTiny' | 'photoSync' | 'other';
+export const TABLE_GROUPS: readonly TableGroup[] = ['cases', 'photos', 'kv', 'photoTiny', 'photoSync', 'other'];
+export const tableGroupOf = (table: string): TableGroup => (table === 'cases' || table === 'photos' || table === 'kv' || table === 'photoTiny' || table === 'photoSync' ? table : 'other');
+
 export interface Span {
   kind: StorageKind;
+  /** The table the request was for (a request that is not about one table, like the picture health check, has none). Only the name, never a row. */
+  table?: string;
   start: number;
   /** null while the work is still running. */
   end: number | null;
@@ -36,8 +43,8 @@ export function resetStorageSpans(): void {
 }
 
 /** A piece of work starts; the returned function ends it. */
-export function beginSpan(kind: StorageKind): () => void {
-  const span: Span = { kind, start: clock(), end: null };
+export function beginSpan(kind: StorageKind, table?: string): () => void {
+  const span: Span = { kind, start: clock(), end: null, ...(table ? { table } : {}) };
   active.add(span);
   let ended = false;
   return () => {
@@ -82,9 +89,9 @@ function kindOf(table: string, write: boolean): StorageKind {
   return 'cases';
 }
 
-function timed<A extends unknown[], R>(kind: StorageKind, fn: (...a: A) => Promise<R>): (...a: A) => Promise<R> {
+function timed<A extends unknown[], R>(kind: StorageKind, fn: (...a: A) => Promise<R>, table?: string): (...a: A) => Promise<R> {
   return (...a: A) => {
-    const end = beginSpan(kind);
+    const end = beginSpan(kind, table);
     let p: Promise<R>;
     try {
       p = fn(...a);
@@ -119,12 +126,12 @@ export function installStorageTiming(db: Pick<Dexie, 'use'>): void {
             const read = kindOf(name, false);
             return {
               ...t,
-              get: timed(read, t.get.bind(t)),
-              getMany: timed(read, t.getMany.bind(t)),
-              query: timed(read, t.query.bind(t)),
-              count: timed(read, t.count.bind(t)),
-              openCursor: timed(read, t.openCursor.bind(t)),
-              mutate: timed('writing', t.mutate.bind(t)),
+              get: timed(read, t.get.bind(t), name),
+              getMany: timed(read, t.getMany.bind(t), name),
+              query: timed(read, t.query.bind(t), name),
+              count: timed(read, t.count.bind(t), name),
+              openCursor: timed(read, t.openCursor.bind(t), name),
+              mutate: timed('writing', t.mutate.bind(t), name),
             };
           },
         };

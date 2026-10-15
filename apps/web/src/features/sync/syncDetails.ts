@@ -5,7 +5,8 @@ import type { PassReport, StageReport } from '@/features/drive/passReport';
 import type { RequestNote } from '@/features/drive/netLog';
 import type { MirrorSkip, MirrorState, MirrorStats } from '@/features/live/mirror';
 import { MIRROR_SKIPS } from '@/features/live/mirror';
-import type { StorageKind } from '@/features/drive/diag/storageTiming';
+import { TABLE_GROUPS, type StorageKind, type TableGroup } from '@/features/drive/diag/storageTiming';
+import type { StorageStep, StorageTestResult, StorageVerdict } from './storageTest';
 import { sizeText } from '@/features/drive/diag/deviceInfo';
 
 /**
@@ -51,6 +52,8 @@ export interface SyncDetailsInput {
   /** What kind of device this is and how its storage and service worker stand (read by the screen; see features/drive/diag). */
   device?: DeviceFacts;
   passes: PassReport[];
+  /** The last "Test this device's storage" result kept on this device (features/sync/storageTest.ts), when there is one. */
+  storageTest?: StorageTestResult | null;
 }
 
 export interface DeviceFacts {
@@ -117,6 +120,7 @@ const SKIP_TEXT: Record<MirrorSkip, string> = {
 };
 
 const KIND_TEXT: Record<StorageKind, string> = { health: 'health check', cases: 'reading cases', pictures: 'reading pictures', settings: 'reading settings', writing: 'writing' };
+const TABLE_TEXT: Record<TableGroup, string> = { cases: 'cases', photos: 'photos (pictures)', kv: 'kv (settings)', photoTiny: 'photoTiny (thumbnail copies)', photoSync: 'photoSync (backup notes)', other: 'other' };
 const STORAGE_ORDER: StorageKind[] = ['health', 'cases', 'pictures', 'settings', 'writing'];
 
 /** A step that took this long or more tells where its time went. */
@@ -139,6 +143,8 @@ function splitText(s: StageReport): string {
   parts.push(net);
   const kinds = STORAGE_ORDER.filter((k) => (x.storageKinds[k] ?? 0) > 0).map((k) => `${KIND_TEXT[k]} ${formatMs(x.storageKinds[k]!)}`);
   parts.push(`this device's storage ${formatMs(x.storage)}${kinds.length ? ` (busy with: ${kinds.join(', ')})` : ''}`);
+  const tables = TABLE_GROUPS.filter((g) => (x.storageTables?.[g] ?? 0) > 0).map((g) => `${TABLE_TEXT[g]} ${formatMs(x.storageTables![g]!)}`);
+  if (tables.length) parts.push(`storage by table: ${tables.join(' · ')}`);
   if (x.slowestStorage && x.slowestStorage.ms >= 1_000) parts.push(`slowest storage request ${KIND_TEXT[x.slowestStorage.kind]} ${formatMs(x.slowestStorage.ms)}`);
   if (x.refreshLock >= 100) parts.push(`waiting for another window's sign-in renewal ${formatMs(x.refreshLock)}`);
   parts.push(`waiting ${formatMs(x.waiting)}`);
@@ -214,6 +220,36 @@ function mirrorStatsLines(i: SyncDetailsInput): string[] {
   return out;
 }
 
+const VERDICT_TEXT: Record<StorageVerdict, (pictureMs: number) => string> = {
+  fast: () => 'storage is fast',
+  picturesSlow: (ms) => `the pictures' files answer slowly (about ${formatMs(ms)} each); the sync avoids them`,
+  allSlow: () => 'everything answers slowly: the storage itself is slow',
+  smallSlow: () => 'the small things (cases, settings) answer slowly; the pictures are fine',
+  picturesStuck: () => 'a picture file did not answer in time',
+  empty: () => 'nothing to measure yet (no cases or pictures)',
+  failed: () => 'the test could not run',
+};
+const STEP_TEXT: Record<StorageStep, string> = {
+  caseKeys: 'all case keys',
+  caseRecords: 'case records',
+  photoRows: 'photo rows',
+  pictureReads: 'picture file reads (1 byte)',
+  tinyReads: 'thumbnail copies',
+  settingWrite: 'one small write',
+};
+
+/** The lines about the last "Test this device's storage" (none when it was never run). */
+function storageTestLines(i: SyncDetailsInput): string[] {
+  const r = i.storageTest;
+  if (!r) return [];
+  const out = ['', `Storage test (${ago(i.now, r.at)})`];
+  for (const s of r.steps) {
+    out.push(`  ${STEP_TEXT[s.step]}: ${s.failed ? (s.failed === 'timeout' ? 'no answer in time' : 'failed') : s.items === 0 ? 'none to try' : `${s.items} in ${formatMs(s.ms)} (${formatMs(s.perItemMs)} each)`}`);
+  }
+  out.push(`  Verdict: ${VERDICT_TEXT[r.verdict](r.pictureMs)}`);
+  return out;
+}
+
 /** The whole screen as text. */
 export function syncDetailsText(i: SyncDetailsInput): string {
   const d = i.drive;
@@ -233,6 +269,7 @@ export function syncDetailsText(i: SyncDetailsInput): string {
   if (i.mirror) lines.push(`  Last change by the instant mirror: ${i.mirror.lastArrival ? `on screen about ${formatMs(Math.max(0, i.mirror.lastArrival.afterMs))} after it was saved (instant mirror); ${ago(i.now, i.mirror.lastArrival.at)}` : 'none yet'}`);
   lines.push(`  Requests in the last send: ${d.lastSend ? `${d.lastSend.requests}; ${ago(i.now, d.lastSend.at)}` : 'none yet'}`);
   lines.push(...deviceLines(i));
+  lines.push(...storageTestLines(i));
   lines.push('');
   lines.push('Waiting');
   lines.push(`  Cases not sent yet: ${i.unsentCaseIds.length}${i.unsentCaseIds.length ? ` (${i.unsentCaseIds.join(', ')})` : ''}`);

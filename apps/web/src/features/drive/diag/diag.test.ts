@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import Dexie from 'dexie';
 import { CaseCaptureDB } from '@/storage/db';
 import { resetPauseCredit } from '@/lib/timeLimit';
-import { beginSpan, inSpan, kindsBetween, resetStorageSpans, setStorageClock, spansBetween } from './storageTiming';
+import { beginSpan, inSpan, kindsBetween, resetStorageSpans, setStorageClock, spansBetween, tableGroupOf } from './storageTiming';
 import { addTiming, resetTimings, timingOfEntry, timingsBetween, unionMs } from './resourceTimings';
 import { createPauseWatch, type WatchSink } from './pauseWatch';
 import { hiddenSoFar, markStart, resetStartup, setStartupClock, startMark, watchHiddenSinceStart } from './startup';
@@ -29,6 +29,14 @@ describe('this device’s storage, timed at one doorway', () => {
     expect(spansBetween(3_500, 4_000)).toEqual([]);
   });
 
+  it('a span can say which table it was for; the tables are grouped in plain words', () => {
+    const end = beginSpan('cases', 'photoTiny');
+    t = 10;
+    end();
+    expect(spansBetween(0, 10)).toEqual([{ kind: 'cases', table: 'photoTiny', start: 0, end: 10 }]);
+    expect(['cases', 'photos', 'kv', 'photoTiny', 'photoSync', 'snapshots', 'tombstones'].map(tableGroupOf)).toEqual(['cases', 'photos', 'kv', 'photoTiny', 'photoSync', 'other', 'other']);
+  });
+
   it('inSpan ends the span even when the work fails', async () => {
     await expect(
       inSpan('writing', async () => {
@@ -50,8 +58,10 @@ describe('this device’s storage, timed at one doorway', () => {
       await real.photos.count();
       const kinds = new Set(spansBetween(0, Number.MAX_SAFE_INTEGER).map((s) => s.kind));
       expect(kinds).toEqual(new Set(['writing', 'settings', 'cases', 'pictures']));
-      // (nothing but the kind and the time is kept)
-      for (const s of spansBetween(0, Number.MAX_SAFE_INTEGER)) expect(Object.keys(s).sort()).toEqual(['end', 'kind', 'start']);
+      // (nothing but the kind, the NAME of the table and the time is kept: never a row or a key)
+      for (const s of spansBetween(0, Number.MAX_SAFE_INTEGER)) expect(Object.keys(s).sort()).toEqual(['end', 'kind', 'start', 'table']);
+      // ...and it says which table each request was for.
+      expect(new Set(spansBetween(0, Number.MAX_SAFE_INTEGER).map((s) => s.table))).toEqual(new Set(['kv', 'cases', 'photos']));
     } finally {
       real.close();
       await Dexie.delete('diag-doorway');

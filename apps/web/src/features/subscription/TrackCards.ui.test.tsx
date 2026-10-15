@@ -7,6 +7,7 @@ import i18n from '@/i18n';
 // The cases made in the last 30 days come from the device's database; the test chooses the number.
 let liveValue = 0;
 vi.mock('dexie-react-hooks', () => ({ useLiveQuery: () => liveValue }));
+vi.mock('@/lib/liveQuery', () => ({ useDebouncedLiveQuery: () => liveValue }));
 
 import { useBilling } from '@/features/billing/store';
 import { useCheckout } from '@/features/billing/checkoutStore';

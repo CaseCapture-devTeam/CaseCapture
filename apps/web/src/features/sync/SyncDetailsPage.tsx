@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, CircleCheck, Copy, LoaderCircle, TriangleAlert } from 'lucide-react';
-import { Button, Card, PageHeader, cx } from '@/ui/primitives';
+import { Button, PageHeader, cx } from '@/ui/primitives';
 import { useRelativeTime } from '@/lib/hooks';
 import { toast } from '@/ui/overlays';
 import { db } from '@/storage/db';
@@ -11,17 +11,20 @@ import { probeDriveLock } from '@/features/drive/lifecycle';
 import { caseFolderBase } from '@/features/drive/names';
 import type { LockState } from '@/features/drive/passLock';
 import type { PassReport, StageReport } from '@/features/drive/passReport';
-import { readUnsent } from '@/features/drive/waiting';
+import { readUnsent, unsentSignature } from '@/features/drive/waiting';
 import { useDriveAvailable } from '@/features/drive/available';
 import { useDrive } from '@/features/drive/store';
 import { useLive } from '@/features/live/store';
 import { MIRROR_SKIPS, mirrorStateOf, recheckMirrorKey, useMirror } from '@/features/live/mirror';
 import { OpenWithPassword } from '@/features/team/OpenWithPassword';
 import { sizeText } from '@/features/drive/diag/deviceInfo';
-import { STORAGE_KINDS } from '@/features/drive/diag/storageTiming';
+import { STORAGE_KINDS, TABLE_GROUPS } from '@/features/drive/diag/storageTiming';
 import { useSyncStatus } from './engine';
 import { SLOW_STORAGE_MS, SPLIT_MIN_MS, buildId, syncDetailsText, type DeviceFacts } from './syncDetails';
 import { readDeviceFacts } from './deviceFacts';
+import { Row, Rows, Section } from './syncParts';
+import { StorageTestSection } from './StorageTestSection';
+import { lastStorageTest } from './storageTest';
 
 /**
  * Settings > Sync details (`/settings/sync`), opened from "Details" in the sync panel. Read-only and in plain words, made to be screenshotted: where this
@@ -74,16 +77,29 @@ export default function SyncDetailsPage() {
   const [device, setDevice] = useState<DeviceFacts | null>(null);
   const heldKey = drive.restoreHeldIds.join(',');
 
-  const read = useCallback(async () => {
-    try {
-      const held = new Set(heldKey ? heldKey.split(',') : []);
-      const unsent = await readUnsent(db, held);
-      const [unsentNames, heldNames, lock] = await Promise.all([namesOf(unsent.caseIds), namesOf([...held]), probeDriveLock()]);
-      setLoad({ state: 'ready', snap: { unsent: unsentNames, unsentPhotos: unsent.photoIds.length, held: heldNames, lock } });
-    } catch {
-      setLoad((was) => (was.state === 'ready' ? was : { state: 'error' }));
-    }
-  }, [heldKey]);
+  // The fingerprint of what was waiting at the last full read: the every-few-seconds look only asks the database for this (keys, no rows) and reads the waiting cases in full when it changed.
+  const lastSignature = useRef<string | null>(null);
+  const read = useCallback(
+    async (full = true) => {
+      try {
+        const held = new Set(heldKey ? heldKey.split(',') : []);
+        const signature = await unsentSignature(db, held);
+        if (!full && signature === lastSignature.current) {
+          // Nothing new is waiting: only the sync lock (a quick check of another tab) is looked at again.
+          const lock = await probeDriveLock();
+          setLoad((was) => (was.state === 'ready' && was.snap.lock !== lock ? { state: 'ready', snap: { ...was.snap, lock } } : was));
+          return;
+        }
+        const unsent = await readUnsent(db, held);
+        const [unsentNames, heldNames, lock] = await Promise.all([namesOf(unsent.caseIds), namesOf([...held]), probeDriveLock()]);
+        lastSignature.current = signature;
+        setLoad({ state: 'ready', snap: { unsent: unsentNames, unsentPhotos: unsent.photoIds.length, held: heldNames, lock } });
+      } catch {
+        setLoad((was) => (was.state === 'ready' ? was : { state: 'error' }));
+      }
+    },
+    [heldKey],
+  );
 
   // What kind of device this is: read now and every half minute (it asks the browser how full the storage is).
   useEffect(() => {
@@ -102,7 +118,7 @@ export default function SyncDetailsPage() {
   const lastPassEnded = drive.passes[0]?.outcome !== 'running';
   useEffect(() => {
     void read();
-    const id = window.setInterval(() => void read(), REFRESH_MS);
+    const id = window.setInterval(() => void read(false), REFRESH_MS);
     return () => window.clearInterval(id);
   }, [read, lastPass, lastPassEnded]);
 
@@ -130,7 +146,7 @@ export default function SyncDetailsPage() {
 
   const copy = async () => {
     try {
-      const facts = await readDeviceFacts().catch(() => device);
+      const [facts, storageTest] = await Promise.all([readDeviceFacts().catch(() => device), lastStorageTest(db)]);
       await navigator.clipboard.writeText(
         syncDetailsText({
           now: Date.now(),
@@ -148,6 +164,7 @@ export default function SyncDetailsPage() {
           mirror: { state: mirrorState, lastArrival: mirror.lastArrival, stats: mirror.stats },
           ...(facts ? { device: facts } : {}),
           passes: drive.passes,
+          ...(storageTest ? { storageTest } : {}),
         }),
       );
       toast(t('syncDetails.copied'), { tone: 'ok' });
@@ -257,6 +274,8 @@ export default function SyncDetailsPage() {
           )}
         </Section>
 
+        <StorageTestSection ms={ms} when={when} />
+
         <Section title={t('syncDetails.passesTitle')} hint={t('syncDetails.passesHint')}>
           {drive.passes.length === 0 ? (
             <p className="text-[14px] text-ink-3">{t('syncDetails.noPasses')}</p>
@@ -269,29 +288,6 @@ export default function SyncDetailsPage() {
           )}
         </Section>
       </div>
-    </div>
-  );
-}
-
-function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
-  return (
-    <Card as="section" className="p-4">
-      <h2 className="text-[17px] font-bold text-ink">{title}</h2>
-      {hint && <p className="mt-0.5 text-[13px] leading-snug text-ink-3">{hint}</p>}
-      <div className="mt-3">{children}</div>
-    </Card>
-  );
-}
-
-function Rows({ children }: { children: ReactNode }) {
-  return <dl className="divide-y divide-line">{children}</dl>;
-}
-
-function Row({ label, value, warn }: { label: string; value: ReactNode; warn?: boolean }) {
-  return (
-    <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-0.5 py-2">
-      <dt className="text-[14px] text-ink-3">{label}</dt>
-      <dd className={cx('min-w-0 break-words text-end text-[14px] font-semibold', warn ? 'text-warn' : 'text-ink')}>{value}</dd>
     </div>
   );
 }
@@ -472,6 +468,7 @@ function StageSplitLines({ s, ms }: { s: StageReport; ms: (v: number) => string 
   const { t } = useTranslation();
   const x = s.split!;
   const kinds = STORAGE_KINDS.filter((k) => (x.storageKinds[k] ?? 0) > 0).map((k) => `${t(`syncDetails.split.kinds.${k}`)} ${ms(x.storageKinds[k]!)}`);
+  const tables = TABLE_GROUPS.filter((g) => (x.storageTables?.[g] ?? 0) > 0).map((g) => `${t(`syncDetails.split.tableNames.${g}`)} ${ms(x.storageTables![g]!)}`);
   return (
     <div className="ms-5 text-[12.5px] text-ink-3" data-split>
       <p>{t('syncDetails.split.main', { internet: ms(x.internet), storage: ms(x.storage), waiting: ms(x.waiting) })}</p>
@@ -483,6 +480,7 @@ function StageSplitLines({ s, ms }: { s: StageReport; ms: (v: number) => string 
         </p>
       )}
       {kinds.length > 0 && <p>{t('syncDetails.split.busy', { list: kinds.join(', ') })}</p>}
+      {tables.length > 0 && <p data-split-tables>{t('syncDetails.split.tables', { list: tables.join(' · ') })}</p>}
       {x.slowestStorage && x.slowestStorage.ms >= 1_000 && <p>{t('syncDetails.split.slowStorage', { kind: t(`syncDetails.split.kinds.${x.slowestStorage.kind}`), time: ms(x.slowestStorage.ms) })}</p>}
       {x.refreshLock >= 100 && <p>{t('syncDetails.split.refreshLock', { time: ms(x.refreshLock) })}</p>}
       {x.paused >= 1_000 && <p className="text-warn">{t('syncDetails.split.paused', { time: ms(x.paused) })}</p>}

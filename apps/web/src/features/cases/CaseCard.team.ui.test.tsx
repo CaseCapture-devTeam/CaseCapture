@@ -277,7 +277,7 @@ describe('the library page', () => {
     const trashBtn = [...host!.querySelectorAll('button')].find((b) => /^Trash$/i.test(b.textContent ?? ''))!;
     await db.cases.put(trashed(plain('gone')));
     await act(async () => trashBtn.click());
-    await wait(80);
+    await wait(300); // (the library reads again a moment after a change: lib/liveQuery)
     await openMenu();
     expect(labels().join('|')).not.toMatch(/Team page|colleagues/);
   });

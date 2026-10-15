@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { useDebouncedLiveQuery } from '@/lib/liveQuery';
 import { db, kvGet } from '@/storage/db';
 import { useQuota } from '@/features/sync/useQuota';
 import { useBilling } from '@/features/billing/store';
@@ -38,7 +39,7 @@ export function useCasesHero(): CasesHero {
   const queued = useQueuedPlan();
 
   const weeks = useLiveQuery(() => kvGet<string[]>(WEEKS_KEY, []), [], []);
-  const exportedCount = useLiveQuery(() => db.cases.filter((c) => !!c.exportedAt && !c.deletedAt).count(), [], 0);
+  const exportedCount = useDebouncedLiveQuery(['cases'], () => db.cases.filter((c) => !!c.exportedAt && !c.deletedAt).count(), 0);
   // Rebuild the streak list from the cases on this device the first time, and again when a restore brings new exported cases.
   useEffect(() => {
     void seedExportWeeks();

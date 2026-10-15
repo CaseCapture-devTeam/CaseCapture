@@ -207,7 +207,7 @@ describe('Home while the cases are being brought in', () => {
     expect(placeholders()).toBe(8);
     await addCases(2);
     await act(async () => useDrive.setState({ restore: { done: 2, total: 40 } }));
-    await act(async () => new Promise((r) => setTimeout(r, 150)));
+    await act(async () => new Promise((r) => setTimeout(r, 450))); // (Home reads the cases again a moment after a change: lib/liveQuery)
     expect(card('bringing')).not.toBeNull();
     expect(host!.querySelector('[role="progressbar"]')!.getAttribute('aria-valuenow')).toBe('2');
     expect(realCards()).toBe(2);
@@ -220,7 +220,7 @@ describe('Home while the cases are being brought in', () => {
 
     await addCases(1);
     await act(async () => useDrive.setState({ restore: { done: 37, total: 40 } }));
-    await act(async () => new Promise((r) => setTimeout(r, 150)));
+    await act(async () => new Promise((r) => setTimeout(r, 450)));
     expect(realCards()).toBe(3);
     expect(placeholders()).toBe(3);
     expect(firstCase()).toBe(false);

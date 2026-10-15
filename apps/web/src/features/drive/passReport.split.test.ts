@@ -56,6 +56,25 @@ describe('where the time of a step went', () => {
     expect(look.split!.paused).toBe(0);
   });
 
+  it('tells the storage time by table, overlapping requests of one table counted once', () => {
+    const r = rig({
+      spans: [
+        { kind: 'cases', table: 'cases', start: 1_000, end: 2_000 },
+        { kind: 'cases', table: 'cases', start: 1_500, end: 2_500 },
+        { kind: 'pictures', table: 'photos', start: 3_000, end: 8_000 },
+        { kind: 'settings', table: 'kv', start: 8_500, end: 9_000 },
+        { kind: 'cases', table: 'snapshots', start: 9_000, end: 9_100 },
+        { kind: 'health', start: 4_000, end: 4_500 },
+      ],
+    });
+    r.rec.begin({ why: 'start', manual: false, quiet: false });
+    r.rec.stage('send');
+    r.tick(10_000);
+    r.rec.endStage();
+    r.rec.finish('ok');
+    expect(r.rec.list()[0]!.stages[0]!.split!.storageTables).toEqual({ cases: 1_500, photos: 5_000, kv: 500, other: 100 });
+  });
+
   it('tells the storage work by kind, and the slowest single storage request', () => {
     const r = rig({
       spans: [

@@ -360,6 +360,28 @@ describe('the running filler', () => {
     expect(tinyFields).not.toHaveBeenCalled();
   });
 
+  it('the calm start: the first pass waits for the gate (the first Drive pass); a stop or restart meanwhile cancels that wait', async () => {
+    await db.photos.put(photo('c1', 0));
+    let release!: () => void;
+    const f = fillerFor();
+    f.start(new Promise<void>((r) => (release = r)));
+    await wait(80);
+    expect(await db.photoTiny.count()).toBe(0);
+    release();
+    await vi.waitFor(async () => expect(await copy(pid('c1', 0))).toBeDefined(), { timeout: 3000 });
+    f.stop();
+
+    // Stopped while waiting: the gate opening later starts nothing.
+    await db.photos.put(photo('c1', 1));
+    let release2!: () => void;
+    const g = fillerFor();
+    g.start(new Promise<void>((r) => (release2 = r)));
+    g.stop();
+    release2();
+    await wait(80);
+    expect(await copy(pid('c1', 1))).toBeUndefined();
+  });
+
   it('stopping while a pass is going leaves the rest alone; starting again carries on', async () => {
     await db.photos.bulkPut(Array.from({ length: FILL_PAGE * 3 }, (_, i) => photo('c1', i)));
     const f = fillerFor({ breatheMs: 15 });

@@ -5,6 +5,7 @@ import type { Specialty } from '@/features/specialties/catalog';
 import type { NextSlots, Sections } from '@/features/templates/types';
 import type { SubmissionFields } from '@/features/billing/logic';
 import { installStorageTiming } from '@/features/drive/diag/storageTiming';
+import { dirtyOf, installDirtyMarks } from './dirty';
 
 /** One learned value for a field ("ortho|plan.appliance", "ortho|findings", …). */
 export interface LearnedItem {
@@ -57,6 +58,18 @@ export interface OutboxRow {
   data: unknown;
   attempts: number;
   lastError?: string | null;
+}
+
+/**
+ * What this device knows about one photo's copy in Google Drive (`id` = the photo's id): the file, what was sent, and the photo stamp that was copied. It lives in a table of its own so that
+ * stamping a sent photo never rewrites the photo row with its picture files (on some tablets every stored Blob is a separate file and rewriting rows is slow). When a photo has a row here
+ * it is the truth; a photo without one still carries the values it was created with in its own row (a photo restored from Drive); see `storage/photoSync.ts`. Device-only: never in a backup, in Drive or in a mirror.
+ */
+export interface PhotoSyncRow {
+  id: string;
+  driveFileId: string | null;
+  driveSyncedAt: number | null;
+  driveSig: string | null;
 }
 
 /**
@@ -195,6 +208,7 @@ export class CaseCaptureDB extends Dexie {
   teamPhotos!: EntityTable<TeamPhotoRow, 'id'>;
   teamOutbox!: EntityTable<TeamOutboxRow, 'id'>;
   photoTiny!: EntityTable<PhotoTinyRow, 'id'>;
+  photoSync!: EntityTable<PhotoSyncRow, 'id'>;
   videoHello!: EntityTable<VideoHelloRow, 'caseId'>;
 
   constructor(name = 'casecapture', opts?: { autoOpen?: boolean }) {
@@ -248,6 +262,38 @@ export class CaseCaptureDB extends Dexie {
     this.version(7).stores({ photoTiny: 'id' });
     // v8: the dentist's own hello for a case video (see VideoHelloRow). A new device-only table; nothing that exists changes, so there is no upgrade step.
     this.version(8).stores({ videoHello: 'caseId' });
+    // v9: the backup finds what is waiting WITHOUT reading everything. Every case gets a "dirty" mark (1 while it is newer than its last backup; kept by the hooks in ./dirty.ts) with an
+    // index, and "syncId" is indexed (the instant mirror and the targeted looks find a case by it). The upgrade fills the mark for the cases that exist.
+    // Photos get an index on `updatedAt` (the backup reads every photo's stamp from the index, never the rows) and what a photo remembers about Drive moves to the new `photoSync` table
+    // (see PhotoSyncRow): the upgrade copies the three values of every photo across (the photo rows themselves are not rewritten).
+    this.version(9)
+      .stores({
+        cases: 'id, specialty, status, updatedAt, createdAt, deletedAt, dirty, syncId, *tags',
+        photos: 'id, caseId, [caseId+order], createdAt, updatedAt',
+        photoSync: 'id',
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table<CaseRecord, string>('cases')
+          .toCollection()
+          .modify((c) => {
+            c.dirty = dirtyOf(c);
+          });
+        let batch: PhotoSyncRow[] = [];
+        const sync = tx.table<PhotoSyncRow, string>('photoSync');
+        await tx
+          .table<PhotoRecord, string>('photos')
+          .toCollection()
+          .each((p) => {
+            batch.push({ id: p.id, driveFileId: p.driveFileId ?? null, driveSyncedAt: p.driveSyncedAt ?? null, driveSig: p.driveSig ?? null });
+          });
+        while (batch.length) {
+          await sync.bulkPut(batch.slice(0, 500));
+          batch = batch.slice(500);
+        }
+      });
+    // The dirty mark of every case ("waiting for backup") is kept by two hooks, so every write door keeps it right (see ./dirty.ts). (After the versions: a table exists only once its schema is declared.)
+    installDirtyMarks(this.cases);
   }
 }
 

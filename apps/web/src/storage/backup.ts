@@ -1,3 +1,4 @@
+import Dexie from 'dexie';
 import { beginBusy } from '@/app/busy';
 import { isSample } from '@/features/sample/flag';
 import { db, type CaseCaptureDB, type CustomTemplate, type KV, type LearnedItem, type PairItem, type PhotoCorrection } from './db';
@@ -46,7 +47,25 @@ type PhotoMeta = Omit<PhotoRecord, 'blob' | 'thumb' | 'orig' | 'tiny' | 'tinyTyp
  * The account-preferences mirror keeps its own notes under "mirror." (when each value was last agreed with the server, and the copy of the old settings a device keeps once): they only
  * make sense on the device that made them.
  */
-export const isDeviceOnlyKey = (key: string): boolean => key.startsWith('drive.') || key.startsWith('hero.') || key.startsWith('mirror.') || key.startsWith('share.') || key.startsWith('team.') || key.startsWith('sample.cue.');
+export const DEVICE_ONLY_PREFIXES: readonly string[] = ['drive.', 'hero.', 'mirror.', 'share.', 'team.', 'sample.cue.'];
+export const isDeviceOnlyKey = (key: string): boolean => DEVICE_ONLY_PREFIXES.some((p) => key.startsWith(p));
+
+/**
+ * The key ranges that are NOT device-only (the gaps between the device-only prefixes), open at both ends, so a read of the settings table skips the device-only rows without
+ * loading them. Those include the exported files kept for a moment (`drive.exportStash.<caseId>`: tens of MB of Blobs, each one a separate file on Chrome) and every remembered Drive id.
+ */
+export function libraryKeyRanges(prefixes: readonly string[] = DEVICE_ONLY_PREFIXES): [string, string][] {
+  // (A prefix inside another one adds nothing.)
+  const sorted = [...new Set(prefixes)].sort().filter((p, _i, all) => !all.some((q) => q !== p && p.startsWith(q)));
+  const ranges: [string, string][] = [];
+  let lower = Dexie.minKey as unknown as string;
+  for (const p of sorted) {
+    ranges.push([lower, p]);
+    lower = `${p}\uffff`;
+  }
+  ranges.push([lower, Dexie.maxKey as unknown as string]);
+  return ranges;
+}
 
 /** What the Drive library file and the .ccbackup file share: everything that is not a case, a photo or a deletion note. */
 export interface LibraryData {
@@ -58,13 +77,21 @@ export interface LibraryData {
 }
 
 export async function readLibraryData(): Promise<LibraryData> {
-  const [learned, pairs, corrections, templates, kv] = await Promise.all([db.learned.toArray(), db.pairs.toArray(), db.corrections.toArray(), db.templates.toArray(), db.kv.toArray()]);
-  return { learned, pairs, corrections, templates, kv: kv.filter((row) => !isDeviceOnlyKey(row.key)) };
+  // Only the settings rows that travel are read (never the device-only ones: see `libraryKeyRanges`); the filter stays as the safety net.
+  const [learned, pairs, corrections, templates, kv] = await Promise.all([
+    db.learned.toArray(),
+    db.pairs.toArray(),
+    db.corrections.toArray(),
+    db.templates.toArray(),
+    // (One query per range: a single query over several ranges lands on the first row of every gap between them, which is a device-only row.)
+    Promise.all(libraryKeyRanges().map(([from, to]) => db.kv.where('key').between(from, to, false, false).toArray())),
+  ]);
+  return { learned, pairs, corrections, templates, kv: kv.flat().filter((row) => !isDeviceOnlyKey(row.key)) };
 }
 
 /** The Drive bookkeeping of a case or photo (which Drive folder or file it lives in, when it was copied): only true for the device and the Drive account it was made on. */
-function withoutDriveBookkeeping<T extends { driveFolderId?: unknown; driveFileId?: unknown; driveSyncedAt?: unknown; driveSig?: unknown }>(row: T): T {
-  const { driveFolderId: _a, driveFileId: _b, driveSyncedAt: _c, driveSig: _d, ...rest } = row;
+function withoutDriveBookkeeping<T extends { driveFolderId?: unknown; driveFileId?: unknown; driveSyncedAt?: unknown; driveSig?: unknown; dirty?: unknown }>(row: T): T {
+  const { driveFolderId: _a, driveFileId: _b, driveSyncedAt: _c, driveSig: _d, dirty: _e, ...rest } = row;
   return rest as T;
 }
 
