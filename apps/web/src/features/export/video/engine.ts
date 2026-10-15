@@ -476,7 +476,7 @@ async function encodeWithCodecs(j: Job, p: Prepared, plan: CodecPlan): Promise<V
   };
   const check = () => {
     j.stopIfCancelled();
-    if (failure) throw new VideoError('recorder_failed', failure.message);
+    if (failure) throw new VideoError('recorder_failed', errorText(failure));
     if (venc.encodeQueueSize > 0 && env.now() - lastOut > STALL_MS) throw new CodecStall();
   };
   /** Wait for an encoder to finish its queue, but not for ever. */
@@ -780,28 +780,55 @@ export async function makeCaseVideo(req: VideoRequest): Promise<VideoResult> {
   const prepared = await prepare(j);
   try {
     if (!plan) return await recordLive(j, prepared, picked!);
+    // Every way that fails is written down; the next way is tried. Only a cancel, or a picture that cannot be read, ends it at once.
+    const tried: string[] = [];
+    const failed = (name: string, e: unknown) => {
+      if (isFinal(e) || req.signal?.aborted) throw e;
+      tried.push(`${name}: ${errorText(e)}`);
+    };
     try {
       return await encodeWithCodecs(j, prepared, plan);
     } catch (e) {
-      if (!(e instanceof CodecStall)) throw e;
+      failed('webcodecs', e);
     }
-    // the hardware encoder went quiet: once more with the software encoder
+    // the hardware encoder went quiet or broke: once more with the software encoder
     const soft = await env.codecs!.videoConfig({ ...plan.video, hardwareAcceleration: 'prefer-software' }).catch(() => null);
     if (soft) {
       try {
         return await encodeWithCodecs(j, prepared, { ...plan, video: soft });
       } catch (e) {
-        if (!(e instanceof CodecStall)) throw e;
+        failed('software', e);
       }
     }
-    // and if that is stuck too, the browser's recorder, when it has one
+    // and if that fails too, the browser's recorder, when it has one
     const rec = pickMime((m) => env.isTypeSupported(m));
-    if (!rec || way === 'webcodecs') throw new VideoError('recorder_failed', 'encoder stalled');
-    return await recordLive(j, prepared, rec);
+    if (rec && way !== 'webcodecs') {
+      try {
+        return await recordLive(j, prepared, rec);
+      } catch (e) {
+        failed('recorder', e);
+      }
+    }
+    throw new VideoError('recorder_failed', tried.join('; ').slice(0, 600));
   } finally {
     prepared.hello?.dispose();
     prepared.renderer.dispose();
   }
+}
+
+/** A cancel and an unreadable picture are the same on every way, so they are not tried again. */
+function isFinal(e: unknown): boolean {
+  if (e instanceof VideoError) return e.code === 'cancelled' || e.code === 'picture_failed';
+  return (e as Error | null)?.name === 'AbortError';
+}
+
+/** A browser error as one short line: its name and its message (no patient data is ever in one). */
+function errorText(e: unknown): string {
+  if (e instanceof CodecStall) return 'encoder stalled';
+  const err = e as { name?: string; message?: string } | null;
+  const name = err?.name && err.name !== 'Error' && err.name !== 'VideoError' ? err.name : '';
+  const msg = typeof err?.message === 'string' && err.message ? err.message : String(e);
+  return (name && !msg.startsWith(name) ? `${name}: ${msg}` : msg).slice(0, 200);
 }
 
 export { FPS };

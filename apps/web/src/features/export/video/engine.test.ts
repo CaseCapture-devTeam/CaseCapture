@@ -400,9 +400,9 @@ describe('the engine with WebCodecs: every frame at its exact time, faster than 
     expect(r.video).toHaveLength(0);
   });
 
-  it('turns an encoder that fails into a plain error and closes everything', async () => {
+  it('turns an encoder that fails into a plain error (when only WebCodecs may be used) and closes everything', async () => {
     const r = rig({ failAt: 5 });
-    await expect(makeCaseVideo({ storyboard: short(), loadPhoto: photo, logo: null, audio: null, mood: 'none', env: r.env })).rejects.toMatchObject({ code: 'recorder_failed' });
+    await expect(makeCaseVideo({ storyboard: short(), loadPhoto: photo, logo: null, audio: null, mood: 'none', path: 'webcodecs', env: r.env })).rejects.toMatchObject({ code: 'recorder_failed' });
     expect(r.video[0]!.state).toBe('closed');
   });
 
@@ -432,6 +432,47 @@ describe('the engine with WebCodecs: every frame at its exact time, faster than 
     expect(res.framesDelivered).toBeNull();
     const r2 = rig({ stalledEncoders: 2, mp4: false, webm: false });
     await expect(makeCaseVideo({ storyboard: short(), loadPhoto: photo, logo: null, audio: null, mood: 'none', env: r2.env })).rejects.toMatchObject({ code: 'recorder_failed' });
+  });
+
+  it('an encoder that breaks (not stalls) is not the end: the software encoder, then the recorder, make the film', async () => {
+    const r = rig({ failAt: 5 });
+    const res = await makeCaseVideo({ storyboard: short(), loadPhoto: photo, logo: null, audio: null, mood: 'none', env: r.env });
+    expect(res.path).toBe('recorder');
+    expect(r.video).toHaveLength(2);
+    expect(r.video.every((v) => v.state === 'closed')).toBe(true);
+    expect(r.configs.some((c) => c.hardwareAcceleration === 'prefer-software')).toBe(true);
+  });
+
+  it('when every way fails it says so once, naming each way and its error', async () => {
+    const r = rig({ failAt: 5 });
+    r.onTick.fn = () => r.recorders[0]?.onerror?.();
+    const err = await makeCaseVideo({ storyboard: short(), loadPhoto: photo, logo: null, audio: null, mood: 'none', env: r.env }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(VideoError);
+    expect((err as VideoError).code).toBe('recorder_failed');
+    const m = (err as VideoError).message;
+    expect(m).toContain('webcodecs: encoder broke');
+    expect(m).toContain('software: encoder broke');
+    expect(m).toContain('recorder: ');
+  });
+
+  it('forced to WebCodecs, a broken encoder ends with the plain detail and no recorder is used', async () => {
+    const r = rig({ failAt: 5 });
+    const err = await makeCaseVideo({ storyboard: short(), loadPhoto: photo, logo: null, audio: null, mood: 'none', path: 'webcodecs', env: r.env }).catch((e: unknown) => e);
+    expect((err as VideoError).code).toBe('recorder_failed');
+    expect((err as VideoError).message).toContain('webcodecs: encoder broke');
+    expect(r.recorders).toHaveLength(0);
+  });
+
+  it('a cancel while a way is failing is still a cancel, and an unreadable picture is not tried on another way', async () => {
+    const r = rig({ failAt: 5 });
+    const ctrl = new AbortController();
+    r.onYield.fn = () => ctrl.abort();
+    await expect(makeCaseVideo({ storyboard: short(), loadPhoto: photo, logo: null, audio: null, mood: 'none', signal: ctrl.signal, env: r.env })).rejects.toMatchObject({ code: 'cancelled' });
+    expect(r.recorders).toHaveLength(0);
+    const r2 = rig({ failAt: 5 });
+    const input = { ...MINIMAL_INPUT, after: ['gone'], pics: { ...MINIMAL_INPUT.pics, gone: { kind: 'face' as const, w: 100, h: 100 } } };
+    await expect(makeCaseVideo({ storyboard: buildStoryboard(input, 'story'), loadPhoto: photo, logo: null, audio: null, env: r2.env })).rejects.toMatchObject({ code: 'picture_failed' });
+    expect(r2.recorders).toHaveLength(0);
   });
 
   it('the progress bar never goes back, not even when a second try starts', async () => {
