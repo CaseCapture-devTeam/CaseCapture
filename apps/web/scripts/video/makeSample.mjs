@@ -2,7 +2,7 @@
 // DEVELOPER TOOL: makes one sample video through the real studio of the running app (the drawn sample case of a specialty; no patient, nothing uploaded).
 //
 //   node scripts/video/makeSample.mjs --specialty=cosmetic --style=words --out=../../docs/round-28-preview/video-style-words-cosmetic.mp4
-//        [--lang=en|ar] [--shape=story|square|wide] [--length=short|full] [--characters] [--hello=<clip file>] [--base=http://localhost:5393] [--shot=<png of the studio before making>]
+//        [--lang=en|ar] [--shape=story|square|wide] [--length=short|full] [--characters] [--hello=<clip file>] [--base=http://localhost:5393] [--shot=<png of the studio before making> [--shotOnly]] [--viewport=1280x900]
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -27,10 +27,12 @@ const base = arg('base', 'http://localhost:5393');
 const out = resolve(process.cwd(), arg('out', `sample-${style}.mp4`));
 const hello = arg('hello', '');
 const shot = arg('shot', '');
+const shotOnly = !!arg('shotOnly', false);
+const [vw, vh] = String(arg('viewport', '1280x900')).split('x').map(Number);
 mkdirSync(dirname(out), { recursive: true });
 
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
-const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, locale: lang === 'ar' ? 'ar' : 'en-US' });
+const ctx = await browser.newContext({ viewport: { width: vw, height: vh }, isMobile: vw < 500, hasTouch: vw < 500, deviceScaleFactor: 1, locale: lang === 'ar' ? 'ar' : 'en-US' });
 await ctx.addInitScript((l) => {
   try {
     localStorage.setItem('cc.lang', l);
@@ -59,6 +61,10 @@ if (hello) {
 }
 await page.waitForTimeout(1200);
 if (shot) await page.screenshot({ path: resolve(process.cwd(), shot) });
+if (shotOnly) {
+  await browser.close();
+  process.exit(0);
+}
 await page.locator('[data-testid="cv-make"]').click();
 const done = page.locator('[data-testid="cv-done"]');
 const problem = page.locator('[data-testid="cv-problem"]');

@@ -199,7 +199,7 @@ export const documentaryPack = (k: DrawKit): Pack => {
       const step = Math.floor(f.t * 12);
       const ox = -((step * 137) % 512);
       const oy = -((step * 89) % 512);
-      g.globalAlpha = 0.07;
+      g.globalAlpha = 0.035;
       for (let x = ox; x < W; x += 512) for (let y = oy; y < H; y += 512) g.drawImage(grain, x, y);
       g.globalAlpha = 1;
       // progress: a hair line in the bottom bar
