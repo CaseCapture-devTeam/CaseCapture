@@ -153,7 +153,7 @@ export function PatientPageUpdateBar() {
         const text = patientCaption(
           {
             lang,
-            url: patientPageUrl(publicOrigin(), latest.id, latest.key),
+            url: patientPageUrl(publicOrigin(), latest.id, latest.key, lang),
             firstName: latest.showName ? firstNameOf(current.patient.name) : null,
             reason,
             stageTitle,
