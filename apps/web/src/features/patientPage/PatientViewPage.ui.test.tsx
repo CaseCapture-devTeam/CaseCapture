@@ -76,8 +76,12 @@ describe('the page a patient opens', () => {
     const f = frame()!;
     expect(f.getAttribute('sandbox')).toBe('allow-popups allow-popups-to-escape-sandbox');
     expect(f.getAttribute('srcdoc')).toBe(PAGE);
-    // no sign-up bar, no app around it
-    expect(host!.querySelectorAll('a, button, header')).toHaveLength(0);
+    // no sign-up bar, no app around it: no link, no header, and exactly one button, the globe of "Read in your language" (it has a label and no visible text)
+    expect(host!.querySelectorAll('a, header')).toHaveLength(0);
+    const buttons = host!.querySelectorAll('button');
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]!.getAttribute('data-testid')).toBe('pv-translate');
+    expect(buttons[0]!.getAttribute('aria-label')).toBe('Read in your language · اقرأ بلغتك');
     expect(text()).toBe('');
     // exactly ONE request: the page itself, fresh, with no sign-in and no cookies; the key is not in it; nothing else was called
     expect(calls).toHaveLength(1);

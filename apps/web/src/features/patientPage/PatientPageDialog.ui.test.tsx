@@ -444,7 +444,7 @@ describe('Patient page: making and sending it', () => {
     // the page has no language of its own now: `lang` is only kept for an older app version, and the wording is kept per language
     expect(page).toMatchObject({ id: ID, lang: 'en', showName: false, say: {}, sayBy: { en: {}, ar: {} } });
     expect(page.photoIds).toHaveLength(5);
-    // with the key the bytes open into the page, which opens in English and holds the Arabic copy too
+    // with the key the bytes open into the page, which is built with English checked (the viewer moves the mark to the language it was sent in) and holds the Arabic copy too
     const html = await decryptHtml(bytes, await importKey(page.key));
     expect(html).toContain('<html lang="en" dir="ltr">');
     expect(html).toContain('<div class="L L-ar" lang="ar" dir="rtl">');

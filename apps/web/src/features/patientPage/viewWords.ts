@@ -13,6 +13,44 @@ export const VIEW_WORDS = {
   /** The tab's name: never a person's name. */
   docTitle: 'رحلة علاجك · Your treatment journey',
   frame: 'رحلة علاجك · Your treatment journey',
+  /**
+   * The "Read in your language" window. It is opened by the patient, so it speaks the phone's language first and the other one under it (see `TranslateSheet`).
+   * Short on purpose; the last line of the browser version is the honest one: the browser, not us, sends the page text to its maker's translation service.
+   */
+  translate: {
+    ar: {
+      label: 'اقرأ بلغتك',
+      device: 'يستطيع هاتفك ترجمة هذه الصفحة بنفسه. تبقى الصفحة على هاتفك ولا يُرسل منها شيء إلى أي جهة. تبقى الأسماء والأرقام كما هي.',
+      download: 'في أول مرة يحمّل هاتفك اللغة (بضعة ميغابايت).',
+      go: (language: string) => `ترجم إلى ${language}`,
+      working: 'جارٍ الترجمة…',
+      downloading: (percent: number) => `جارٍ تحميل اللغة… ${percent}٪`,
+      done: 'تُرجمت بواسطة هاتفك',
+      showOriginal: 'عرض الأصل',
+      failed: 'تعذّرت الترجمة. حاول مرة أخرى.',
+      checking: 'جارٍ التحقق…',
+      browser: 'يستطيع متصفح هاتفك ترجمة هذه الصفحة:',
+      chrome: 'في Chrome: اضغط ⋮ ثم «ترجمة».',
+      safari: 'في Safari: اضغط aA ثم «ترجمة».',
+      honest: 'لإتمام الترجمة يرسل المتصفح نص الصفحة إلى خدمة الترجمة لدى الجهة المصنِّعة له. لا يصل شيء إلى CaseCapture.',
+    },
+    en: {
+      label: 'Read in your language',
+      device: 'Your phone can translate this page by itself. The page stays on your phone and nothing is sent anywhere. Names and numbers stay as written.',
+      download: 'The first time, your phone downloads the language (a few MB).',
+      go: (language: string) => `Translate to ${language}`,
+      working: 'Translating…',
+      downloading: (percent: number) => `Downloading the language… ${percent}%`,
+      done: 'Translated by your phone',
+      showOriginal: 'Show original',
+      failed: 'Could not translate. Try again.',
+      checking: 'Checking…',
+      browser: "Your phone's browser can translate this page:",
+      chrome: 'Chrome: tap ⋮, then Translate.',
+      safari: 'Safari: tap aA, then Translate.',
+      honest: "To do this, the browser sends the page text to its maker's translation service. Nothing goes to CaseCapture.",
+    },
+  },
   retry: { ar: 'حاول مرة أخرى', en: 'Try again' },
   loading: {
     ar: { title: 'جارٍ فتح صفحتك…' },

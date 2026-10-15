@@ -57,7 +57,7 @@ const ar = (html: string) => copyOf(html, 'ar');
 const count = (html: string, needle: string) => html.split(needle).length - 1;
 
 describe('the document', () => {
-  it('is standalone HTML that opens in English, with the viewport, noindex and a title in both languages', () => {
+  it('is standalone HTML that is built with English checked (the viewer opens it as it was sent, else as the phone speaks), with the viewport, noindex and a title in both languages', () => {
     const html = page();
     expect(html.startsWith('<!doctype html>')).toBe(true);
     expect(html).toContain('<html lang="en" dir="ltr">');
