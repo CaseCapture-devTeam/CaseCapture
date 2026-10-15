@@ -20,7 +20,7 @@ export interface ColumnPoint {
 }
 
 const H = 180;
-const TOP = 10;
+const TOP = 24;
 const BOTTOM = 26;
 
 /**
@@ -66,47 +66,76 @@ export function Columns({
     <figure className="m-0" data-marketing="columns">
       <figcaption className="sr-only">{`${title}. ${description}`}</figcaption>
       {none ? (
-        <p className="m-0 rounded-xl bg-surface-2 px-4 py-6 text-center text-[13.5px] text-ink-3">{empty ?? t('console.marketing.chartEmpty')}</p>
+        <p className="m-0 rounded-xl bg-surface-2 px-4 py-6 text-center text-[13.5px] text-ink-3">
+          {empty ?? t('console.marketing.chartEmpty')}
+        </p>
       ) : (
-        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby={`${uid}-t`} className="block h-auto w-full" preserveAspectRatio="xMidYMid meet">
-          <title id={`${uid}-t`}>{`${title}. ${description}`}</title>
-          {[0, 0.5, 1].map((f) => (
-            <g key={f}>
-              <line x1={left} x2={W - 4} y1={y(max * f)} y2={y(max * f)} stroke="var(--line)" strokeWidth={1} />
-              <text x={left - 6} y={y(max * f) + 4} textAnchor="end" fontSize={11} fill="var(--ink-3)">
-                {fmt(Math.round(max * f))}
-              </text>
-            </g>
-          ))}
-          {order.map((pi, col) => {
-            const p = points[pi]!;
-            const cx0 = left + slot * col + slot / 2;
-            let acc = 0;
-            return (
-              <g key={p.key} opacity={p.running ? 0.55 : 1}>
-                {p.segments
-                  .filter((s) => s.value > 0)
-                  .map((s) => {
-                    const y1 = y(acc + s.value);
-                    const y0 = y(acc);
-                    acc += s.value;
-                    return <rect key={s.id} x={cx0 - bar / 2} y={y1} width={bar} height={Math.max(1, y0 - y1)} fill={s.color} rx={2} stroke="var(--surface)" strokeWidth={1} />;
-                  })}
-                <text x={cx0} y={H - 8} textAnchor="middle" fontSize={10.5} fill="var(--ink-3)">
-                  {p.label}
+        <div className="overflow-x-auto" data-marketing="columns-scroll">
+          <svg
+            viewBox={`0 0 ${W} ${H}`}
+            role="img"
+            aria-labelledby={`${uid}-t`}
+            className="block h-auto w-full min-w-[460px]"
+            preserveAspectRatio="xMidYMid meet"
+          >
+            <title id={`${uid}-t`}>{`${title}. ${description}`}</title>
+            {[0, 0.5, 1].map((f) => (
+              <g key={f}>
+                <line x1={left} x2={W - 4} y1={y(max * f)} y2={y(max * f)} stroke="var(--border)" strokeWidth={1} />
+                <text x={left - 6} y={y(max * f) + 4} textAnchor="end" fontSize={11} fill="var(--text-3)">
+                  {fmt(Math.round(max * f))}
                 </text>
               </g>
-            );
-          })}
-          {target ? (
-            <g>
-              <line x1={left} x2={W - 4} y1={y(target)} y2={y(target)} stroke="var(--ink)" strokeWidth={1.5} strokeDasharray="6 4" />
-              <text x={rtl ? left + 2 : W - 6} y={y(target) - 4} textAnchor={rtl ? 'start' : 'end'} fontSize={11} fontWeight={700} fill="var(--ink)">
-                {targetLabel}
-              </text>
-            </g>
-          ) : null}
-        </svg>
+            ))}
+            {order.map((pi, col) => {
+              const p = points[pi]!;
+              const cx0 = left + slot * col + slot / 2;
+              let acc = 0;
+              return (
+                <g key={p.key} opacity={p.running ? 0.55 : 1}>
+                  {p.segments
+                    .filter((s) => s.value > 0)
+                    .map((s) => {
+                      const y1 = y(acc + s.value);
+                      const y0 = y(acc);
+                      acc += s.value;
+                      return (
+                        <rect
+                          key={s.id}
+                          x={cx0 - bar / 2}
+                          y={y1}
+                          width={bar}
+                          height={Math.max(1, y0 - y1)}
+                          fill={s.color}
+                          rx={2}
+                          stroke="var(--surface)"
+                          strokeWidth={1}
+                        />
+                      );
+                    })}
+                  <text x={cx0} y={H - 8} textAnchor="middle" fontSize={10.5} fill="var(--text-3)">
+                    {p.label}
+                  </text>
+                </g>
+              );
+            })}
+            {target ? (
+              <g>
+                <line x1={left} x2={W - 4} y1={y(target)} y2={y(target)} stroke="var(--text)" strokeWidth={1.5} strokeDasharray="6 4" />
+                <text
+                  x={rtl ? left + 2 : W - 6}
+                  y={y(target) - 4}
+                  textAnchor={rtl ? 'start' : 'end'}
+                  fontSize={11}
+                  fontWeight={700}
+                  fill="var(--text)"
+                >
+                  {targetLabel}
+                </text>
+              </g>
+            ) : null}
+          </svg>
+        </div>
       )}
       {runningLabel && points.some((p) => p.running) && <p className="m-0 mt-1 text-[12px] text-ink-3">{runningLabel}</p>}
       <table className="sr-only">

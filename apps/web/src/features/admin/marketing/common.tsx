@@ -14,7 +14,7 @@ export const CHANNEL_COLOR: Record<MarketingChannel, string> = {
   invite: 'var(--chart-3)',
   team: 'var(--ok-fill)',
   portfolio: 'var(--reward)',
-  direct: 'var(--ink-3)',
+  direct: 'var(--text-3)',
 };
 
 export const CHANNELS = MARKETING_CHANNELS;
