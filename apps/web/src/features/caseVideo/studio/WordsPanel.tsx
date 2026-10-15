@@ -174,7 +174,7 @@ function LineRow({
 }
 
 /** The tooth chapter a scene belongs to ("tooth-2" for its scene and "tooth-2-p1" for its picture pages). */
-const unitOf = (id: string): string | null => /^(tooth-d+)(?:-pd+)?$/.exec(id)?.[1] ?? null;
+const unitOf = (id: string): string | null => /^(tooth-\d+)(?:-p\d+)?$/.exec(id)?.[1] ?? null;
 
 function SceneBlock({
   scene,

@@ -952,7 +952,7 @@ export function createRenderer(mainCtx: Ctx, sb: Storyboard, assets: Assets, dep
         cx.arc(at.x, ey, 6, 0, Math.PI * 2);
         cx.fill();
         cx.restore();
-        pill(label, px, py, { bg: '#ffffff', fg: '#102a43', size, a, s: 0.85 + 0.15 * k, border: s.color, abs: true });
+        if (a > 0) pill(label, px, py, { bg: '#ffffff', fg: '#102a43', size, a, s: 0.85 + 0.15 * k, border: s.color, abs: true });
       }
     }
     cx.restore();
@@ -1009,8 +1009,12 @@ export function createRenderer(mainCtx: Ctx, sb: Storyboard, assets: Assets, dep
       const at = 0.3 + i * 0.25;
       const k = E.segBack(u, at, at + 0.7);
       const f = flip(fr);
-      const text = [p.date ?? '', p.caption].filter(Boolean).join('  ·  ');
-      const caption = text ? trimTo(text, bodyFont(csz, 700), f.w - 44 - csz * 1.5) : '';
+      // the day always stays whole; the step's name is cut to the room that is left (or left out when there is hardly any)
+      const font = bodyFont(csz, 700);
+      const prefix = p.date ? `${p.date}  ·  ` : '';
+      const room = f.w - 44 - csz * 1.5 - measure(font, prefix);
+      const name = p.caption && room > csz * 4 ? trimTo(p.caption, font, room) : '';
+      const caption = p.date ? (name ? prefix + name : p.date) : p.caption ? trimTo(p.caption, font, f.w - 44 - csz * 1.5) : '';
       photoFrame(p, f, { a: E.seg(u, at, at + 0.4), dy: (1 - k) * 90, s: 0.9 + 0.1 * k, ken: E.move(clamp01(u / d)), caption });
       const role = p.role ?? 'before';
       const bg = role === 'after' ? col.ok : role === 'during' ? col.accent : col.deep;

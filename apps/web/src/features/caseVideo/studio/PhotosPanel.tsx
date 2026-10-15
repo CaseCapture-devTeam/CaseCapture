@@ -283,7 +283,7 @@ export function PhotosPanel({
           .flatMap((s, si, all) => {
             // a tooth chapter is named by its tooth ("Tooth 16 · 2/3"), not by the part's number
             const heading = (extra?: string) =>
-              chapter === 'tooth' ? [s.lines[0]?.text ?? '', /-p(d+)$/.exec(s.id)?.[1] ? t('caseVideo.studio.part', { n: /-p(d+)$/.exec(s.id)![1] }) : '', extra].filter(Boolean).join(' · ') : [t(`caseVideo.studio.${CHAPTER_KEY[chapter]}`), all.length > 1 ? t('caseVideo.studio.part', { n: si + 1 }) : '', extra].filter(Boolean).join(' · ');
+              chapter === 'tooth' ? [s.lines[0]?.text ?? '', /-p(\d+)$/.exec(s.id)?.[1] ? t('caseVideo.studio.part', { n: /-p(\d+)$/.exec(s.id)![1] }) : '', extra].filter(Boolean).join(' · ') : [t(`caseVideo.studio.${CHAPTER_KEY[chapter]}`), all.length > 1 ? t('caseVideo.studio.part', { n: si + 1 }) : '', extra].filter(Boolean).join(' · ');
             const own = s.photos.length ? [{ owner: s.id, heading: heading(), items: s.photos as StripItem[] }] : [];
             const rows = s.lines.filter((l) => l.on && l.photos.length).map((l) => ({ owner: l.id, heading: heading(l.text), items: l.photos as StripItem[] }));
             return [...own, ...rows];

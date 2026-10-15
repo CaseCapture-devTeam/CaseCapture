@@ -12,7 +12,7 @@ import { makeCase, makePhoto } from '@/features/drive/fakeDrive';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
 import { leaksPatient } from '@/features/portfolio/build';
 import { storyboardTexts } from '@/features/export/video/storyboard';
-import { AR_INPUT, EN_INPUT } from '@/features/export/video/testKit';
+import { AR_INPUT, EN_INPUT, STORY_INPUT, STORY_INPUT_AR } from '@/features/export/video/testKit';
 import type { Storyboard } from '@/features/export/video/types';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import StudioDialog from './StudioDialog';
@@ -1158,5 +1158,129 @@ describe('motion that keeps moving gently', () => {
     expect(studio).toMatch(/html\[data-motion='gentle'\] \.vs-thumb\s*\{\s*--vs-d:\s*4px/);
     // the shared gentle rule that gives these animations their slower duration back is still there
     expect(css).toMatch(/\.cue-gentle \*,[\s\S]*animation-duration:\s*calc\(var\(--cue-d, 2\.5s\) \* 1\.6\) !important/);
+  });
+});
+
+describe('the whole story, tooth by tooth', () => {
+  const useStory = () =>
+    mocks.kit.mockImplementation(async (o: { c: CaseRecord; lang: 'en' | 'ar' }) => ({ input: o.lang === 'ar' ? STORY_INPUT_AR : STORY_INPUT, logo: null, isSafe: (t: string) => !leaksPatient(t, o.c.patient), lang: o.lang, sample: !!o.c.sample }));
+  const openChapter = (id: string) => click(q('chapter-' + id)!.querySelector('button'));
+  const radio = (label: string) => all('[role="radio"]').find((b) => b.textContent === label)!;
+
+  it('the length has a third choice, Tooth by tooth, that makes the longest film and says how many tooth chapters it holds', async () => {
+    useStory();
+    const { c, photos } = seed({ videoStudio: { at: 1, length: 'short' } });
+    await render(c, photos);
+    expect(all('[role="radio"]').filter((b) => ['Short', 'Full story', 'Tooth by tooth'].includes(b.textContent ?? '')).map((b) => b.textContent)).toEqual(['Short', 'Full story', 'Tooth by tooth']);
+    await click(radio('Tooth by tooth'));
+    expect(shown().length).toBe('story');
+    expect(shown().maxDuration).toBe(180);
+    expect(shown().scenes.filter((s) => s.kind === 'tooth')).toHaveLength(3);
+    expect(q('length-result')!.getAttribute('data-seconds')).toBe(String(Math.round(shown().duration)));
+    expect(q('length-result')!.textContent).toMatch(/^This case makes about \d+ seconds\.$/);
+    expect(q('length-story-note')!.textContent).toContain('3 tooth chapters are in this film.');
+    // the dentist chose it himself, so the studio does not say it chose it for him
+    expect(q('length-story-note')!.textContent).not.toContain('Chosen for you');
+    await click(make());
+    await settle();
+    expect(mocks.make.mock.calls[0]![0]).toMatchObject({ length: 'story' });
+  });
+
+  it('a case that has teeth with pictures and no remembered length opens tooth by tooth, and says it chose it', async () => {
+    useStory();
+    const { c, photos } = seed();
+    await render(c, photos);
+    expect(radio('Tooth by tooth').getAttribute('aria-checked')).toBe('true');
+    expect(shown().length).toBe('story');
+    expect(q('length-story-note')!.textContent).toContain('Chosen for you');
+    // choosing another length takes the note away
+    await click(radio('Short'));
+    expect(shown().length).toBe('short');
+    expect(q('length-story-note')).toBeNull();
+  });
+
+  it('a length the dentist chose before is kept, and a case with no tooth chapter opens short', async () => {
+    useStory();
+    const { c, photos } = seed({ videoStudio: { at: 1, length: 'full' } });
+    await render(c, photos);
+    expect(radio('Full story').getAttribute('aria-checked')).toBe('true');
+    await act(async () => root!.unmount());
+    host?.remove();
+    document.body.innerHTML = '';
+    mocks.kit.mockImplementation(async (o: { c: CaseRecord; lang: 'en' | 'ar' }) => ({ input: EN_INPUT, logo: null, isSafe: () => true, lang: o.lang, sample: false }));
+    const again = seed();
+    await render(again.c, again.photos);
+    expect(radio('Short').getAttribute('aria-checked')).toBe('true');
+    await click(radio('Tooth by tooth'));
+    expect(q('length-story-note')!.textContent).toContain('no tooth with pictures');
+  });
+
+  it('the Words tab has a chapter for the teeth: each tooth with its five lines, and one switch for the tooth and all its picture pages', async () => {
+    useStory();
+    const { c, photos } = seed({ videoStudio: { at: 1, length: 'story' } });
+    await render(c, photos);
+    await openTab('words');
+    expect(q('chapter-tooth')!.textContent).toContain('Tooth by tooth');
+    await openChapter('tooth');
+    const block = q('scene-tooth-1')!;
+    expect(block.textContent).toContain('Tooth 16');
+    expect(block.textContent).toContain('Caries, deep');
+    expect(block.textContent).toContain('Why: It hurts when chewing');
+    expect(q('scene-tooth-1-p1')!.textContent).toContain('pictures');
+    // a tooth line is edited in place
+    await click(q('edit-tooth-1.problem'));
+    await typeInto(q('line-input')!, 'A deep cavity under an old filling');
+    await click(q('line-save'));
+    expect((shown().scenes.find((s) => s.id === 'tooth-1') as Extract<Storyboard['scenes'][number], { kind: 'tooth' }>).problem.text).toBe('A deep cavity under an old filling');
+    // one switch hides the tooth and the pages of its pictures
+    expect(shown().scenes.find((s) => s.id === 'tooth-1-p1')!.on).toBe(true);
+    await click(q('toggle-tooth-1'));
+    expect(shown().scenes.find((s) => s.id === 'tooth-1')!.on).toBe(false);
+    expect(shown().scenes.find((s) => s.id === 'tooth-1-p1')!.on).toBe(false);
+    expect(shown().scenes.find((s) => s.id === 'tooth-1-p2')!.on).toBe(false);
+    expect(shown().scenes.find((s) => s.id === 'tooth-2')!.on).toBe(true);
+    expect(q('scene-tooth-1')!.getAttribute('data-on')).toBe('false');
+    await click(q('toggle-tooth-1'));
+    expect(shown().scenes.find((s) => s.id === 'tooth-1-p1')!.on).toBe(true);
+  });
+
+  it('a line about a tooth that would reveal the patient is refused', async () => {
+    useStory();
+    const { c, photos } = seed({ videoStudio: { at: 1, length: 'story' } });
+    await render(c, photos);
+    await openTab('words');
+    await openChapter('tooth');
+    await click(q('edit-tooth-1.why'));
+    await typeInto(q('line-input')!, 'Why: Mona asked');
+    await click(q('line-save'));
+    expect(q('line-refused')).not.toBeNull();
+    expect(storyboardTexts(shown()).join(' ')).not.toContain('Mona');
+  });
+
+  it('the Photos tab lists every picture of every tooth, a strip for each page, named by the tooth, and a tap takes a picture out', async () => {
+    useStory();
+    const { c, photos } = seed({ videoStudio: { at: 1, length: 'story' } });
+    await render(c, photos);
+    await openTab('photos');
+    const heads = all('[data-testid^="strip-section-tooth-"] h4').map((h) => h.textContent);
+    expect(heads).toEqual(['Tooth 16 · Part 1', 'Tooth 16 · Part 2', 'Teeth 24 to 26 · Part 1', 'Tooth 36 · Part 1']);
+    expect(all('[data-testid="strip-tooth-1-p1"] li')).toHaveLength(4);
+    expect(all('[data-testid="strip-tooth-1-p2"] li')).toHaveLength(1);
+    await click(q('strip-tooth-1-p1')!.querySelector('[data-photo-item="tooth-1-p1.photo.2"]') as HTMLElement);
+    const page = shown().scenes.find((s) => s.id === 'tooth-1-p1') as Extract<Storyboard['scenes'][number], { kind: 'toothPhotos' }>;
+    expect(page.photos[1]!.on).toBe(false);
+    expect(shown().photoIds).not.toContain('t16-before');
+  });
+
+  it('in Arabic the chapter has its Arabic name and the tooth chapters read right to left', async () => {
+    useStory();
+    await i18n.changeLanguage('ar');
+    const { c, photos } = seed({ videoStudio: { at: 1, length: 'story' } });
+    await render(c, photos);
+    await openTab('words');
+    expect(q('chapter-tooth')!.textContent).toContain('سنًّا سنًّا');
+    await openChapter('tooth');
+    expect(q('scene-tooth-1')!.textContent).toContain('السن 16');
+    expect(shown().rtl).toBe(true);
   });
 });

@@ -140,7 +140,7 @@ function priority(s: Scene): number {
     case 'plan':
       return s.id.endsWith('-1') ? 75 : 40;
     case 'gallery':
-      return /(^|-)more(-d+)?$/.test(s.id) ? 30 : 60;
+      return /(^|-)more(-\d+)?$/.test(s.id) ? 30 : 60;
     case 'tooth':
       return 80;
     case 'toothPhotos':
@@ -604,7 +604,7 @@ export function storyboardTexts(sb: Storyboard): string[] {
         out.push(...[s.title, s.tag, s.problem, s.treatment, s.why].map((t) => (t.on ? t.text : '')));
         break;
       case 'toothPhotos':
-        out.push(s.title.text, s.part, ...onPhotos(s.photos).flatMap((p) => [p.caption, p.date ?? '']));
+        out.push(s.title.text, s.part, ...onPhotos(s.photos).flatMap((p) => [p.caption, p.date ?? '', p.role ? s.badges[p.role] : '']));
         break;
       case 'after':
         out.push(s.title.text, s.badge);
