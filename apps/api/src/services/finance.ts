@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import {
   BUILTIN_CATEGORY_IDS,
   FINANCE_CUSTOM_CATEGORIES_MAX,
+  isMarketingChannel,
   PAYMENT_KINDS,
   SERVER_CATEGORY_ID,
   type CategoryInput,
@@ -80,7 +81,7 @@ export function rateFor(month: string, rates: readonly FinanceRateDto[]): Financ
 
 /** Piasters -> cents at a rate (piasters per dollar), and back. */
 const egpToUsd = (piasters: number, rate: number): number => Math.round((piasters * 100) / rate);
-const usdToEgp = (cents: number, rate: number): number => Math.round((cents * rate) / 100);
+export const usdToEgp = (cents: number, rate: number): number => Math.round((cents * rate) / 100);
 
 const round1 = (n: number): number => Math.round(n * 10) / 10;
 
@@ -99,6 +100,7 @@ function expenseDto(r: Row): FinanceExpenseDto {
     startsOn: String(r.starts_on),
     endsOn: r.ends_on === null || r.ends_on === undefined ? null : String(r.ends_on),
     note: r.note === null || r.note === undefined ? null : String(r.note),
+    channel: isMarketingChannel(r.channel) ? r.channel : null,
     source: r.source === 'meter' ? 'meter' : 'owner',
     createdAt: new Date(num(r.created_at)).toISOString(),
     updatedAt: new Date(num(r.updated_at)).toISOString(),
@@ -249,7 +251,7 @@ async function findExpense(db: Db, id: string): Promise<FinanceExpenseDto> {
   return expenseDto(row);
 }
 
-const snapshot = (e: FinanceExpenseDto) => ({ title: e.title, category: e.category, kind: e.kind, amount: e.amount, currency: e.currency, startsOn: e.startsOn, endsOn: e.endsOn, note: e.note });
+const snapshot = (e: FinanceExpenseDto) => ({ title: e.title, category: e.category, kind: e.kind, amount: e.amount, currency: e.currency, startsOn: e.startsOn, endsOn: e.endsOn, note: e.note, channel: e.channel });
 
 /** A one-time expense has no end date. */
 const endsOnOf = (input: ExpenseInput): string | null => (input.kind === 'once' ? null : (input.endsOn ?? null));
@@ -262,10 +264,10 @@ export async function createExpense(db: Db, ctx: AuditCtx, input: ExpenseInput):
   const ok = await runAtomic(db, [
     guardExists(db, sql`select 1 from finance_categories where id = ${input.category}`),
     db.run(
-      sql`insert into finance_expenses (id, title, category, kind, amount, currency, starts_on, ends_on, note, source, created_by, created_at, updated_at)
-          values (${id}, ${input.title}, ${input.category}, ${input.kind}, ${input.amount}, ${input.currency}, ${input.startsOn}, ${endsOnOf(input)}, ${input.note ?? null}, 'owner', ${ctx.actorId}, ${now}, ${now})`,
+      sql`insert into finance_expenses (id, title, category, kind, amount, currency, starts_on, ends_on, note, channel, source, created_by, created_at, updated_at)
+          values (${id}, ${input.title}, ${input.category}, ${input.kind}, ${input.amount}, ${input.currency}, ${input.startsOn}, ${endsOnOf(input)}, ${input.note ?? null}, ${input.channel ?? null}, 'owner', ${ctx.actorId}, ${now}, ${now})`,
     ),
-    auditStmt(db, ctx, 'finance.expense.create', { type: 'finance_expense', id }, null, { ...input, endsOn: endsOnOf(input), note: input.note ?? null }),
+    auditStmt(db, ctx, 'finance.expense.create', { type: 'finance_expense', id }, null, { ...input, endsOn: endsOnOf(input), note: input.note ?? null, channel: input.channel ?? null }),
   ]);
   if (!ok) throw categoryInvalid();
   return findExpense(db, id);
@@ -283,9 +285,9 @@ export async function updateExpense(db: Db, ctx: AuditCtx, id: string, input: Ex
     guardExists(db, sql`select 1 from finance_expenses where id = ${id} and source = 'owner' and updated_at = ${Date.parse(before.updatedAt)}`),
     db.run(
       sql`update finance_expenses set title = ${input.title}, category = ${input.category}, kind = ${input.kind}, amount = ${input.amount}, currency = ${input.currency},
-          starts_on = ${input.startsOn}, ends_on = ${endsOnOf(input)}, note = ${input.note ?? null}, updated_at = ${ctx.now} where id = ${id}`,
+          starts_on = ${input.startsOn}, ends_on = ${endsOnOf(input)}, note = ${input.note ?? null}, channel = ${input.channel ?? null}, updated_at = ${ctx.now} where id = ${id}`,
     ),
-    auditStmt(db, ctx, 'finance.expense.update', { type: 'finance_expense', id }, snapshot(before), { ...input, endsOn: endsOnOf(input), note: input.note ?? null }),
+    auditStmt(db, ctx, 'finance.expense.update', { type: 'finance_expense', id }, snapshot(before), { ...input, endsOn: endsOnOf(input), note: input.note ?? null, channel: input.channel ?? null }),
   ]);
   if (!ok) {
     // Someone else changed it between the read and the write (or the category is wrong): decide which.

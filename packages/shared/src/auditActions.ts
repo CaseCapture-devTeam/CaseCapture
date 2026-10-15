@@ -104,6 +104,8 @@ export const AUDIT_ACTION_IDS = [
   'finance.scenario.delete',
   'finance.goal.set',
   'finance.goal.delete',
+  'marketing.task.set',
+  'marketing.settings.set',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTION_IDS)[number];
