@@ -92,6 +92,7 @@ export function parseCaseVideoStudio(raw: unknown): CaseVideoStudio | undefined 
   if (length) out.length = length;
   if (mood) out.mood = mood;
   if (typeof raw.brandLine === 'boolean') out.brandLine = raw.brandLine;
+  if (typeof raw.characters === 'boolean') out.characters = raw.characters;
   const edits = parseEdits(raw.edits);
   if (edits) out.edits = edits;
   return out;

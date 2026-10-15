@@ -300,6 +300,8 @@ export interface CaseVideoStudio {
   mood?: 'calm' | 'uplifting' | 'cinematic' | 'energetic' | 'none';
   /** Draw "Made with CaseCapture" on the closing card. Missing = yes. */
   brandLine?: boolean;
+  /** The animated dentist and patient open and close the film. Missing = no. */
+  characters?: boolean;
   edits?: {
     off?: string[];
     on?: string[];

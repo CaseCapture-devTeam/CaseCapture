@@ -10,7 +10,15 @@ describe('the studio choices and the small steps that change them', () => {
 
   it('read what the case remembers, and keep a good value whole', () => {
     const remembered = { at: 9, format: 'wide', style: 'warm', length: 'full', mood: 'none', brandLine: false, edits: { off: ['a'], text: { t: 'Hello' } } };
-    expect(choicesOf(remembered)).toEqual({ format: 'wide', style: 'warm', length: 'full', mood: 'none', brandLine: false, edits: { off: ['a'], text: { t: 'Hello' } } });
+    expect(choicesOf(remembered)).toEqual({ format: 'wide', style: 'warm', length: 'full', mood: 'none', brandLine: false, characters: false, edits: { off: ['a'], text: { t: 'Hello' } } });
+  });
+
+  it('remembers the animated characters switch (off by default, kept only when on), and a new look by name', () => {
+    expect(DEFAULT_CHOICES.characters).toBe(false);
+    expect(choicesOf({ at: 1, characters: true, style: 'journey' })).toMatchObject({ characters: true, style: 'journey' });
+    expect(studioOf({ ...DEFAULT_CHOICES, characters: true, style: 'documentary' }, 5)).toMatchObject({ characters: true, style: 'documentary' });
+    expect(studioOf(DEFAULT_CHOICES, 5)).not.toHaveProperty('characters');
+    expect(choicesOf({ at: 1, style: 'neon', characters: 'yes' })).toMatchObject({ style: 'clean', characters: false });
     // a part that cannot be read falls back on its own
     expect(choicesOf({ at: 9, style: 'neon', mood: 'calm' })).toEqual({ ...DEFAULT_CHOICES, mood: 'calm' });
   });

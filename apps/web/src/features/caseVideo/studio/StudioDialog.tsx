@@ -221,7 +221,7 @@ export default function StudioDialog({ open, onOpenChange, c, sp, photos }: { op
               </div>
             </Card>
           )}
-          {v.story.status === 'ready' && tab === 'look' && <LookPanel choices={choices} update={v.update} film={film} clean={v.clean} sample={sample} online={v.online} />}
+          {v.story.status === 'ready' && tab === 'look' && <LookPanel choices={choices} update={v.update} film={film} clean={v.clean} sample={sample} online={v.online} caseId={c.id} hello={v.hello} onKeepHello={v.keepHello} onRemoveHello={v.removeHello} />}
           {v.story.status === 'ready' && film && tab === 'words' && (
             <WordsPanel outline={film.outline} baseOutline={film.baseOutline} edits={choices.edits} onEdits={(fn) => v.update((p) => ({ ...p, edits: fn(p.edits) }))} isSafe={v.story.kit.isSafe} />
           )}

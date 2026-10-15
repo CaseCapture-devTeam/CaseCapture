@@ -161,6 +161,24 @@ export interface PhotoTinyRow {
   of: string;
 }
 
+/**
+ * The dentist's own hello for a case's video (`caseId`): the clip as the phone made it and which part of it the film uses. Device-only on purpose: it is not part of the case,
+ * never backed up, never synced, never uploaded, never in an export; it is read only when the video is made, on this device. See features/caseVideo/hello.
+ */
+export interface VideoHelloRow {
+  caseId: string;
+  blob: Blob;
+  /** The whole clip's length in seconds, and the part of it that is used (at most ten seconds). */
+  duration: number;
+  start: number;
+  end: number;
+  hasAudio: boolean;
+  w: number;
+  h: number;
+  /** When it was kept (ms). */
+  at: number;
+}
+
 export class CaseCaptureDB extends Dexie {
   cases!: EntityTable<CaseRecord, 'id'>;
   photos!: EntityTable<PhotoRecord, 'id'>;
@@ -177,6 +195,7 @@ export class CaseCaptureDB extends Dexie {
   teamPhotos!: EntityTable<TeamPhotoRow, 'id'>;
   teamOutbox!: EntityTable<TeamOutboxRow, 'id'>;
   photoTiny!: EntityTable<PhotoTinyRow, 'id'>;
+  videoHello!: EntityTable<VideoHelloRow, 'caseId'>;
 
   constructor(name = 'casecapture', opts?: { autoOpen?: boolean }) {
     super(name, opts);
@@ -227,6 +246,8 @@ export class CaseCaptureDB extends Dexie {
     this.version(6).stores({ teamCases: 'id', teamPhotos: 'id, teamCaseId', teamOutbox: 'id, teamCaseId' });
     // v7: the display copy of each photo's thumbnail, in a table of its own (see PhotoTinyRow). Nothing that exists changes, so there is no upgrade step; it fills itself in the background.
     this.version(7).stores({ photoTiny: 'id' });
+    // v8: the dentist's own hello for a case video (see VideoHelloRow). A new device-only table; nothing that exists changes, so there is no upgrade step.
+    this.version(8).stores({ videoHello: 'caseId' });
   }
 }
 

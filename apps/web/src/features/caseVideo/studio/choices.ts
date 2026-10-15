@@ -16,10 +16,12 @@ export interface StudioChoices {
   mood: NonNullable<CaseVideoStudio['mood']>;
   /** "Made with CaseCapture" on the closing card. On unless the dentist switched it off (which costs a case, once per case). */
   brandLine: boolean;
+  /** The animated dentist and patient open and close the film. Off unless the dentist switches it on. */
+  characters: boolean;
   edits: Edits;
 }
 
-export const DEFAULT_CHOICES: StudioChoices = { format: 'story', style: 'clean', length: 'short', mood: 'calm', brandLine: true, edits: {} };
+export const DEFAULT_CHOICES: StudioChoices = { format: 'story', style: 'clean', length: 'short', mood: 'calm', brandLine: true, characters: false, edits: {} };
 
 /** The choices a case remembers, filled in with the defaults. A damaged or missing memory is the defaults. */
 export function choicesOf(raw: unknown): StudioChoices {
@@ -30,6 +32,7 @@ export function choicesOf(raw: unknown): StudioChoices {
     length: s?.length ?? DEFAULT_CHOICES.length,
     mood: s?.mood ?? DEFAULT_CHOICES.mood,
     brandLine: s?.brandLine ?? true,
+    characters: s?.characters ?? false,
     edits: s?.edits ? structuredClone(s.edits) : {},
   };
 }
@@ -37,6 +40,7 @@ export function choicesOf(raw: unknown): StudioChoices {
 /** What the case keeps: the choices and when they were made. */
 export function studioOf(c: StudioChoices, at: number): CaseVideoStudio {
   const out: CaseVideoStudio = { at, format: c.format, style: c.style, length: c.length, mood: c.mood, brandLine: c.brandLine };
+  if (c.characters) out.characters = true;
   const e = pruneEdits(c.edits);
   if (e) out.edits = e;
   return out;

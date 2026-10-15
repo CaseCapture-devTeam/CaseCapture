@@ -50,7 +50,7 @@ await page.locator('[data-testid="studio-look"]').waitFor({ timeout: 60000 });
 await page.locator(`[data-testid="shape-${shape}"]`).click();
 await page.locator(`[data-testid="style-${style}"]`).click();
 if (length === 'full') await page.getByRole('radio', { name: /Full story|القصة كاملة/ }).click();
-if (arg('characters', false)) await page.locator('[data-testid="characters-switch"]').click();
+if (arg('characters', false)) await page.locator('#vs-characters-switch').click();
 if (hello) {
   await page.locator('[data-testid="hello-file"]').setInputFiles(resolve(process.cwd(), hello));
   await page.locator('[data-testid="hello-preview"]').waitFor({ timeout: 30000 });
