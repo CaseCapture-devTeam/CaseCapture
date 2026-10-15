@@ -391,3 +391,57 @@ describe('the Sync details screen', () => {
     expect(text()).toContain('انسخ التفاصيل');
   });
 });
+
+describe('the Sync details screen: the storage test', () => {
+  const run = () => host!.querySelector<HTMLButtonElement>('[data-storage-test-run]')!;
+
+  it('has a 44 px button; before any test it says so; a test shows the steps, each with its time, and a plain verdict', async () => {
+    world();
+    await render();
+    expect(text()).toContain('Test this device’s storage');
+    expect(text()).toContain('Not tested yet on this device.');
+    expect(run().className).toContain('!h-11');
+    await act(async () => run().click());
+    await act(async () => new Promise((r) => setTimeout(r, 120)));
+    const result = host!.querySelector('[data-storage-test-result]')!;
+    expect(result).toBeTruthy();
+    // An empty test device: every step ran (six rows), nothing to try for the pictures, and the verdict says so in words.
+    expect(result.querySelectorAll('tbody tr')).toHaveLength(6);
+    expect(result.querySelector('[data-step="pictureReads"]')!.textContent).toContain('none to try');
+    expect(result.querySelector('[data-storage-verdict]')!.textContent).toContain('nothing to measure');
+    expect(run().textContent).toBe('Test again');
+  });
+
+  it('the last result stays on this device: a new visit shows it, and "Copy details" holds it', async () => {
+    world();
+    await render();
+    await act(async () => run().click());
+    await act(async () => new Promise((r) => setTimeout(r, 120)));
+    await act(async () => root?.unmount());
+    host?.remove();
+
+    await render();
+    expect(host!.querySelector('[data-storage-test-result]')).toBeTruthy();
+    expect(text()).toContain('Last test:');
+
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const copy = [...host!.querySelectorAll('button')].find((b) => b.textContent === 'Copy details')!;
+    await act(async () => copy.click());
+    const copied = (writeText.mock.calls[0] as unknown as [string])[0];
+    expect(copied).toContain('Storage test (');
+    expect(copied).toContain('picture file reads (1 byte)');
+    expect(copied).toContain('Verdict:');
+  });
+
+  it('Arabic: the button, the steps and the verdict are in Arabic', async () => {
+    await i18n.changeLanguage('ar');
+    world();
+    await render();
+    expect(text()).toContain('اختبار تخزين هذا الجهاز');
+    await act(async () => run().click());
+    await act(async () => new Promise((r) => setTimeout(r, 120)));
+    expect(host!.querySelector('[data-step="caseKeys"]')!.textContent).toContain('سرد كل الحالات');
+    expect(host!.querySelector('[data-storage-verdict]')!.textContent).toContain('لا يوجد ما يُقاس');
+  });
+});
