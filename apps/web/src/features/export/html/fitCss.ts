@@ -23,5 +23,7 @@ export const FIT_CSS =
   '.arr-wide .colgrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}' +
   '.arr-wide .grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}' +
   '.arr-stack .grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}' +
+  // on a small screen the round navigation dots (fixed, 12 px from the edge, 11 px wide) have their own strip at the end of every section: text and photos stop before them instead of running under them
+  '@media screen and (max-width:640px){.sec.sec{padding-inline-end:max(6vw,32px,calc(env(safe-area-inset-right,0px) + 32px))}html[dir=rtl] .sec.sec{padding-inline-end:max(6vw,32px,calc(env(safe-area-inset-left,0px) + 32px))}}' +
   // words with no break point (a long name, an address, a code) break instead of widening the page
   '.name,.stitle,.cc,.pill,.pl-k,.pl-v span,.tchips span,.tbody h3,.colcard h3,.colcard li,.noted li,.simple-list li,.reflist,.reflist li{overflow-wrap:anywhere}';

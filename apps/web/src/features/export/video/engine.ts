@@ -5,7 +5,7 @@ import { MUSIC_RATE, playLive, synthesizeAsync, type Pcm } from './music';
 import { AUDIO_BITRATE, FPS, H264_CODECS, pickMime, videoBitrate } from './record';
 import { resolveStyle } from './style';
 import { cuesOf } from './storyboard';
-import { frameCount, frameDurationUs, frameTimestampUs, frameTime } from './timeline';
+import { filmFrameCount, frameDurationUs, frameTimestampUs, frameTime } from './timeline';
 import type { MusicMood, Storyboard } from './types';
 
 /**
@@ -489,7 +489,7 @@ async function encodeWithCodecs(j: Job, p: Prepared, plan: CodecPlan): Promise<V
     }
   };
 
-  const total = frameCount(sb.duration);
+  const total = filmFrameCount(sb.duration);
   let drawn = 0;
   let maxDraw = 0;
   let lastReport = -1000;
@@ -591,7 +591,7 @@ async function encodeWithCodecs(j: Job, p: Prepared, plan: CodecPlan): Promise<V
 
 async function recordLive(j: Job, p: Prepared, picked: { mime: string; container: 'mp4' | 'webm' }): Promise<VideoResult> {
   const { env, sb, req } = j;
-  const total = frameCount(sb.duration);
+  const total = filmFrameCount(sb.duration);
   const stepMs = 1000 / FPS;
 
   const music = p.pcm && req.audio ? playLive(req.audio, p.pcm) : null;

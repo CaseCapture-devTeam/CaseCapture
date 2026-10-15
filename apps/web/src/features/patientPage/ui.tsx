@@ -184,10 +184,11 @@ export function PatientPageUpdateBar() {
   return (
     <div
       role="status"
-      className={cx('sticky bottom-3 z-[var(--z-sticky)] flex flex-col gap-2 rounded-2xl border border-line bg-surface p-3 shadow-lg sm:flex-row sm:items-center sm:justify-between')}
+      // wraps instead of squeezing the words: in the narrow column of the Track page the text and the three buttons side by side left the words one per line
+      className={cx('sticky bottom-3 z-[var(--z-sticky)] flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 rounded-2xl border border-line bg-surface p-3 shadow-lg')}
       data-testid="pp-bar"
     >
-      <div className="min-w-0">
+      <div className="min-w-[min(100%,15rem)] flex-1 basis-60">
         <div className="text-[14.5px] font-bold text-ink">{title}</div>
         <p className="text-[13px] leading-snug text-ink-3">
           {!live ? t('patientPage.bar.noPageBody') : reason.kind === 'step' ? t('patientPage.bar.body') : stale ? t('patientPage.bar.tellBody') : t('patientPage.bar.tellBodyCurrent')}

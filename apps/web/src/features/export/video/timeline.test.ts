@@ -109,3 +109,15 @@ describe('the timeline: a fixed clock of 30 frames for every second', () => {
     cues.forEach((c, i) => expect(c.t).toBeCloseTo(playable(sb)[i + 1]!.start, 9));
   });
 });
+
+describe('the held closing card at the end of the file', () => {
+  it('adds 0.3 seconds of the last picture (the sound ends up to 25 ms after the picture; measured on a real file: 903 frames, 30.117 s of audio), so the file never ends on a black frame, and the film is still as long as it was told', async () => {
+    const { filmFrameCount, frameCount, TAIL_HOLD_S, frameAt } = await import('./timeline');
+    expect(TAIL_HOLD_S).toBe(0.3);
+    expect(filmFrameCount(30)).toBe(frameCount(30) + 9);
+    // the frames past the end show exactly what the last second shows (the time is clamped to the film)
+    const sb = { duration: 4, scenes: [{ on: true, kind: 'card', start: 0, end: 4 } as never] };
+    expect(frameAt(sb, 4.4).t).toBe(4);
+    expect(frameAt(sb, 4.4).index).toBe(frameAt(sb, 3.9).index);
+  });
+});

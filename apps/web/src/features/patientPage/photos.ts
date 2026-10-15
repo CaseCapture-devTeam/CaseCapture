@@ -60,7 +60,8 @@ export function suggestedPhotoIds(c: Pick<CaseRecord, 'heroId' | 'beforeIds' | '
 
 /** A face photo can identify the patient without a name, so the dentist is asked before one goes on the page. */
 export function hasFacePhoto(ids: readonly string[], sp: Specialty, photos: readonly PhotoMeta[]): boolean {
-  const face = new Set(photoCategoriesFor(sp).filter((x) => x.kind === 'face').map((x) => x.id));
+  // the "Cover / profile photo" group (kind 'profile') is a face picture too
+  const face = new Set(photoCategoriesFor(sp).filter((x) => x.kind === 'face' || x.kind === 'profile').map((x) => x.id));
   const chosen = new Set(ids);
   return photos.some((p) => chosen.has(p.id) && face.has(p.category));
 }

@@ -62,7 +62,8 @@ export async function buildShareHtml(c: CaseRecord, sp: Specialty, photos: Photo
   if (meta) html = html.replace('<meta charset="utf-8">', (m) => m + meta);
 
   // Which pictures are on the page: all of them in the full page; only the cover strip, the hero, the before / after pair and the before / after pairs of the steps in the highlights.
-  const faceCategories = new Set(ctx.cats.filter((x) => x.kind === 'face').map((x) => x.id));
+  // the "Cover / profile photo" group (kind 'profile') is a picture of the patient's face too: it needs the patient's agreement like the face group does
+  const faceCategories = new Set(ctx.cats.filter((x) => x.kind === 'face' || x.kind === 'profile').map((x) => x.id));
   const onPage = highlights
     ? (() => {
         const ba = beforeAfterPhotos(ctx);

@@ -75,6 +75,13 @@ describe('the "Tell us about your practice" questions', () => {
   });
 });
 
+describe('the questions wait for a calmer moment', () => {
+  it('do not open on top of the welcome of a case shared with the dentist (they come with the next Home)', async () => {
+    await mountAt('/cases/shared/abc123');
+    expect(dialogOpen()).toBe(false);
+  });
+});
+
 describe('the questions are asked once per account, not once per device', () => {
   const settle = () => act(async () => new Promise((r) => setTimeout(r, 30)));
   // A dialog that closes fades out first.

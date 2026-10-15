@@ -5,9 +5,12 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { exportJWK, generateKeyPair } from 'jose';
 
 const here = dirname(fileURLToPath(import.meta.url));
+// vite is found the way Node finds it (a git worktree has no node_modules of its own beside the repository root)
+const viteBin = resolve(dirname(createRequire(import.meta.url).resolve('vite/package.json')), 'bin/vite.js');
 const webRoot = resolve(here, '../..');
 const keysFile = resolve(webRoot, 'e2e/.generated/keys.json');
 const outDir = 'dist-e2e';
@@ -24,7 +27,7 @@ const { publicJwk } = JSON.parse(readFileSync(keysFile, 'utf8'));
 
 const run = (args, env = {}) =>
   new Promise((ok, fail) => {
-    const p = spawn(process.execPath, [resolve(webRoot, '../../node_modules/vite/bin/vite.js'), ...args], {
+    const p = spawn(process.execPath, [viteBin, ...args], {
       cwd: webRoot,
       stdio: 'inherit',
       env: { ...process.env, ...env },

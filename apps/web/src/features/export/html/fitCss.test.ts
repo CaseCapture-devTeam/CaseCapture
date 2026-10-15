@@ -34,6 +34,7 @@ describe('the case page fits a phone', () => {
   it('long unbroken words break, and the two-column and wide layouts give way on a phone', () => {
     expect(FIT_CSS).toMatch(/\.name,[^{]*\.pill,[^{]*\.pl-v span,[^{]*\.tchips span,[^{]*\.reflist[^{]*\{overflow-wrap:anywhere\}/);
     expect(FIT_CSS).toContain('@media(max-width:820px){.arr-panel .colgrid{grid-template-columns:minmax(0,1fr)}');
+    expect(FIT_CSS).toContain('@media screen and (max-width:640px){.sec.sec{padding-inline-end:max(6vw,32px,');
     expect(FIT_CSS).toContain('.arr-wide .grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}');
     expect(FIT_CSS).toContain('.arr-wide .colgrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}');
     expect(FIT_CSS).not.toContain('!important');

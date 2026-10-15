@@ -94,13 +94,13 @@ const ROW_GAP: Record<Orient, Record<RowKind, number>> = {
   wide: { findings: 24, plan: 24, steps: 24 },
 };
 
-/** The rows of a list scene: `n` rows, as tall as the body allows (up to a limit), the block a little above the middle of the body. */
+/** The rows of a list scene: `n` rows, as tall as the body allows (up to a limit), the block in the middle of the body (a short list sat in the top half of a tall frame and left the bottom empty). */
 export function rowRects(m: Metrics, kind: RowKind, n: number, left = 0): Rect[] {
   if (n <= 0) return [];
   const gap = ROW_GAP[m.orient][kind];
   const h = Math.min(MAX_ROW[m.orient][kind], (m.body.h - gap * (n - 1)) / n);
   const total = h * n + gap * (n - 1);
-  const y0 = m.body.y + (m.body.h - total) * 0.35;
+  const y0 = m.body.y + (m.body.h - total) * 0.5;
   return Array.from({ length: n }, (_, i) => ({ x: m.body.x + left, y: y0 + i * (h + gap), w: m.body.w - left, h }));
 }
 

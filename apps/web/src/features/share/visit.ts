@@ -106,7 +106,13 @@ const SHARE_TOUCH_STYLE = '.js .scroller{touch-action:manipulation}';
  * neither `.topbar` nor `#lb` and nothing happens. The text of `FIT_CSS` is added too: a link shared before the page learned to fit a phone holds the older style (stored
  * encrypted, so it cannot be rewritten), and the same rules put it right when it is viewed.
  */
-export const SHARE_BAR_STYLE = `.topbar{top:calc(${SHARE_BAR_PX}px + env(safe-area-inset-top,0px))!important}` + SHARE_TOUCH_STYLE + FIT_CSS;
+/**
+ * The case page's sections leave room at the top for the page's own top row (clinic and "Presented by") when it sits at the top of the screen. The bar above moves that row down by
+ * SHARE_BAR_PX, so every section leaves that much more room: without it "Presented by Dr ..." sat over the top of a cover photo. Same numbers as the page's own rules (56 px wide
+ * screens, 76 px phones), plus the bar; screen only (print is untouched).
+ */
+export const SHARE_SECTION_TOP_STYLE = `@media screen{.sec{padding-top:max(8vh,calc(env(safe-area-inset-top,0px) + ${56 + SHARE_BAR_PX}px))!important}}@media screen and (max-width:820px){.sec{padding-top:max(8vh,calc(env(safe-area-inset-top,0px) + ${76 + SHARE_BAR_PX}px))!important}}`;
+export const SHARE_BAR_STYLE = `.topbar{top:calc(${SHARE_BAR_PX}px + env(safe-area-inset-top,0px))!important}` + SHARE_SECTION_TOP_STYLE + SHARE_TOUCH_STYLE + FIT_CSS;
 export const LIGHTBOX_PROBE = `(function(){try{var lb=document.getElementById('lb');if(!lb||!window.MutationObserver)return;var was=null;function say(){var on=lb.classList.contains('on');if(on===was)return;was=on;parent.postMessage({t:'cc-lb',on:on},'*');}new MutationObserver(say).observe(lb,{attributes:true,attributeFilter:['class']});say();}catch(e){}})();`;
 
 /* ------------------------------ the doctor's name, read only here in the browser ------------------------------ */
