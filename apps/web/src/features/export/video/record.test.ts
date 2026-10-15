@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AUDIO_BITRATE, FPS, H264_CODECS, MAX_FILE_BYTES, MP4_TYPES, WEBM_TYPES, pickMime, videoBitrate } from './record';
+import { AUDIO_BITRATE, FPS, H264_CODECS, MAX_FILE_BYTES, MAX_VIDEO_BITRATE, MIN_VIDEO_BITRATE, MP4_TYPES, WEBM_TYPES, pickMime, videoBitrate } from './record';
 
 describe('how the film is recorded', () => {
   it('prefers MP4 (H.264 + AAC) wherever the browser can record it', () => {
@@ -40,11 +40,20 @@ describe('the bit rate', () => {
       for (const seconds of [15, 30, 60, 90]) {
         const b = videoBitrate(w, h, seconds);
         expect(megabytes(b, seconds), `${w}x${h} ${seconds}s`).toBeLessThanOrEqual(MAX_FILE_BYTES / 1_048_576 + 0.5);
-        expect(b).toBeGreaterThanOrEqual(700_000);
-        expect(b).toBeLessThanOrEqual(4_500_000);
+        expect(b).toBeGreaterThanOrEqual(MIN_VIDEO_BITRATE);
+        expect(b).toBeLessThanOrEqual(MAX_VIDEO_BITRATE);
       }
     }
     expect(videoBitrate(1080, 1920, 30)).toBeGreaterThan(videoBitrate(1080, 1920, 90));
+  });
+
+  it('the bit rate table: three shapes at 30, 60 and 90 seconds', () => {
+    const mbps = (w: number, h: number, s: number) => Math.round((videoBitrate(w, h, s) / 1_000_000) * 100) / 100;
+    expect([30, 60, 90].map((s) => mbps(1080, 1920, s))).toEqual([7.46, 5.46, 3.6]);
+    expect([30, 60, 90].map((s) => mbps(1080, 1080, s))).toEqual([4.2, 4.2, 3.6]);
+    expect([30, 60, 90].map((s) => mbps(1920, 1080, s))).toEqual([7.46, 5.46, 3.6]);
+    expect(AUDIO_BITRATE).toBe(128_000);
+    expect(MAX_FILE_BYTES).toBe(40 * 1024 * 1024);
   });
 
   it('a square film is lighter than a tall one of the same length, and the length is optional', () => {

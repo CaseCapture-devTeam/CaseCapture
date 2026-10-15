@@ -157,6 +157,7 @@ export function createRenderer(mainCtx: Ctx, sb: Storyboard, assets: Assets, dep
       s = deps.makeCanvas(Math.max(1, Math.ceil(w)), Math.max(1, Math.ceil(h)));
       const g = s.getContext('2d') as Ctx;
       g.imageSmoothingEnabled = true;
+      g.imageSmoothingQuality = 'high';
       paint(g);
       sprites.set(key, s);
     }

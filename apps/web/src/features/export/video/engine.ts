@@ -1,5 +1,5 @@
 import { createRenderer, type Assets, type Bitmap, type RendererDeps } from './draw';
-import { photoNeeds } from './layout';
+import { decodeSize, photoNeeds } from './layout';
 import { decodeClipSound, mixVoice, openHelloVideo, voiceOf, type Channels, type HelloClip, type HelloSource } from './hello';
 import { MUSIC_RATE, playLive, synthesizeAsync, type Pcm } from './music';
 import { AUDIO_BITRATE, FPS, H264_CODECS, pickMime, videoBitrate } from './record';
@@ -46,6 +46,8 @@ export interface VideoResult {
   bytes: number;
   /** Which way it was recorded. */
   path: RecordPath;
+  /** The bits per second asked of the picture (not counting the sound). */
+  bitrate: number;
   /** What it took, in milliseconds. */
   prepareMs: number;
   recordMs: number;
@@ -339,8 +341,7 @@ async function prepare(j: Job): Promise<Prepared> {
   for (const id of sb.photoIds) {
     j.stopIfCancelled();
     const blob = await req.loadPhoto(id);
-    const need = needs.get(id) ?? { w: 1080, h: 1080 };
-    const bm = blob ? await env.loadBitmap(blob, { w: Math.max(64, need.w), h: Math.max(64, need.h) }) : null;
+    const bm = blob ? await env.loadBitmap(blob, decodeSize(needs.get(id))) : null;
     if (!bm) throw new VideoError('picture_failed');
     photos.set(id, bm);
     loaded++;
@@ -402,7 +403,7 @@ async function planCodecs(env: EngineEnv, sb: Storyboard, wantMusic: boolean): P
   const bitrate = videoBitrate(sb.width, sb.height, sb.duration);
   let video: VideoEncoderConfig | null = null;
   for (const codec of H264_CODECS) {
-    video = await codecs.videoConfig({ codec, width: sb.width, height: sb.height, bitrate, framerate: FPS, latencyMode: 'quality', bitrateMode: 'variable', avc: { format: 'avc' } });
+    video = await codecs.videoConfig({ codec, width: sb.width, height: sb.height, bitrate, framerate: FPS, latencyMode: 'quality', bitrateMode: 'variable', contentHint: 'detail', avc: { format: 'avc' } });
     if (video) break;
   }
   if (!video) return null;
@@ -573,6 +574,7 @@ async function encodeWithCodecs(j: Job, p: Prepared, plan: CodecPlan): Promise<V
     seconds: sb.duration,
     bytes: blob.size,
     path: 'webcodecs',
+    bitrate: videoBitrate(sb.width, sb.height, sb.duration),
     prepareMs: Math.round(p.tPrepared - j.t0),
     recordMs: Math.round(end - p.tPrepared),
     totalMs: Math.round(end - j.t0),
@@ -727,6 +729,7 @@ async function recordLive(j: Job, p: Prepared, picked: { mime: string; container
     seconds: sb.duration,
     bytes: blob.size,
     path: 'recorder',
+    bitrate: videoBitrate(sb.width, sb.height, sb.duration),
     prepareMs: Math.round(p.tPrepared - j.t0),
     recordMs: Math.round(end - p.tPrepared),
     totalMs: Math.round(end - j.t0),

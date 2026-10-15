@@ -133,6 +133,15 @@ export function photoNeeds(sb: Storyboard, radius: number, aspectOf: (photoId: s
   return needs;
 }
 
+/** A picture is decoded a little larger than the most it is drawn at, so that no moment of the film (a zoom of the whole frame, a hand-over) ever stretches it. */
+export const DECODE_HEADROOM = 1.15;
+
+/** The size to decode a picture to: what `photoNeeds` says, with the headroom, and never below 64 pixels (1080 square when nothing is known). */
+export function decodeSize(need: Size | undefined): Size {
+  const n = need ?? { w: 1080, h: 1080 };
+  return { w: Math.max(64, Math.ceil(n.w * DECODE_HEADROOM)), h: Math.max(64, Math.ceil(n.h * DECODE_HEADROOM)) };
+}
+
 /** Every picture frame of a scene: the case photo, its shape, the frame, and the frame's corner radius. */
 export function sceneFrameList(s: Scene, m: Metrics, aspectOf: (photoId: string, fallback: number) => number): [string, number, Rect, number][] {
   const out: [string, number, Rect, number][] = [];
