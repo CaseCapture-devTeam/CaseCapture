@@ -3,7 +3,7 @@ import { makeCaseVideo, type CodecsEnv, type EngineEnv } from './engine';
 import { DUCK_LEVEL, MAX_HELLO_SECONDS, MIN_HELLO_SECONDS, MAX_VOICE_GAIN, VOICE_PEAK, duckGain, helloSeconds, mixVoice, trimWindow, voiceOf, type HelloClip, type HelloSource } from './hello';
 import { MUSIC_RATE, type Pcm } from './music';
 import { buildStoryboard, storyboardTexts, outline, applyEdits, FULL_MAX, SHORT_MAX } from './storyboard';
-import { frameCount, playable } from './timeline';
+import { filmFrameCount, frameCount, playable } from './timeline';
 import { EN_INPUT, MINIMAL_INPUT, fakeCanvas, newLog } from './testKit';
 
 const pcmOf = (seconds: number, value: number): Pcm => {
@@ -348,7 +348,7 @@ describe('the live recorder path (no WebCodecs) also reads the hello frame by fr
     expect(seeks).toHaveLength(60);
     seeks.forEach((t, i) => expect(t).toBeCloseTo(i / 30, 6));
     // no frame was handed to the recorder while a picture of the clip was still being fetched
-    expect(res.framesDrawn).toBe(frameCount(sb.duration));
+    expect(res.framesDrawn).toBe(filmFrameCount(sb.duration));
     expect(drawnAfterSeek).toBeGreaterThan(0);
   });
 });
