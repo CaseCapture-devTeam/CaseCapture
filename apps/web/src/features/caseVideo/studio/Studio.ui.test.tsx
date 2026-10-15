@@ -986,7 +986,7 @@ describe('making the video', () => {
     expect(server!.textContent).toContain('Nothing was charged');
     mocks.charge.mockResolvedValue({ ok: true, syncId: 's', charge: { ok: true, chargedAt: 123 } });
     const failed = await run(() => mocks.make.mockRejectedValue(Object.assign(new Error('x'), { code: 'recorder_failed' })));
-    expect(failed!.textContent).toContain('already counted, so trying again is free');
+    expect(failed!.textContent).toContain('Trying again is free: this case’s video is already counted');
     const unsupported = await run(() => mocks.make.mockRejectedValue(Object.assign(new Error('x'), { code: 'unsupported' })));
     expect(unsupported!.textContent).toContain('Chrome, Edge or Safari');
     expect(unsupported!.textContent).not.toContain('Try again');
@@ -995,11 +995,70 @@ describe('making the video', () => {
     expect(unreadable!.getAttribute('data-problem')).toBe('pictures_unreadable');
     expect(mocks.charge).not.toHaveBeenCalled();
   });
+
+  describe('when the film cannot be made', () => {
+    const encoderError = () => Object.assign(new Error('EncodingError: x'), { code: 'recorder_failed', name: 'VideoError' });
+    const warn = () => vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const fail = async () => {
+      mocks.charge.mockResolvedValue({ ok: true, syncId: 's', charge: { ok: true, chargedAt: 123 } });
+      const f = seed();
+      await render(f.c, f.photos);
+      await click(make());
+      await settle();
+    };
+
+    it('says the new sentence, keeps the real reason folded away, and writes it to the console', async () => {
+      const w = warn();
+      mocks.make.mockRejectedValue(encoderError());
+      await fail();
+      const card = q('cv-problem')!;
+      expect(card.textContent).toContain('could not be made this time. Trying again is free: this case’s video is already counted.');
+      expect(card.textContent).toContain('Trying again uses a different way to make the video.');
+      expect(q('cv-problem-detail')).toBeNull();
+      expect(q('cv-problem-toggle')!.getAttribute('aria-expanded')).toBe('false');
+      await click(q('cv-problem-toggle'));
+      expect(q('cv-problem-toggle')!.getAttribute('aria-expanded')).toBe('true');
+      expect(q('cv-problem-detail')!.textContent).toBe('EncodingError: x');
+      expect(q('cv-problem-detail')!.getAttribute('dir')).toBe('ltr');
+      expect(w).toHaveBeenCalledWith('[case video] failed:', 'EncodingError: x');
+    });
+
+    it('Try again uses the browser’s recorder; a second failure asks for any way again, and a made video forgets it', async () => {
+      warn();
+      mocks.make.mockRejectedValue(encoderError());
+      await fail();
+      expect((mocks.make.mock.calls[0]![0] as { path?: string }).path).toBeUndefined();
+      mocks.make.mockRejectedValueOnce(Object.assign(new Error('webcodecs: a; recorder: b'), { code: 'recorder_failed' }));
+      await click(all('[data-testid="cv-problem"] button').find((b) => b.textContent === 'Try again')!);
+      await settle();
+      expect((mocks.make.mock.calls[1]![0] as { path?: string }).path).toBe('recorder');
+      await click(q('cv-problem-toggle'));
+      expect(q('cv-problem-detail')!.textContent).toBe('webcodecs: a; recorder: b');
+      mocks.make.mockResolvedValueOnce({ blob: new Blob(['x'.repeat(2048)], { type: 'video/mp4' }), mime: 'video/mp4', container: 'mp4', width: 1080, height: 1920, seconds: 20, bytes: 2048, music: true, format: 'story' });
+      await click(all('[data-testid="cv-problem"] button').find((b) => b.textContent === 'Try again')!);
+      await settle();
+      expect((mocks.make.mock.calls[2]![0] as { path?: string }).path).toBeUndefined();
+      expect(q('cv-done')).not.toBeNull();
+    });
+
+    it('says it in Arabic too, with the detail kept left-to-right', async () => {
+      warn();
+      await i18n.changeLanguage('ar');
+      mocks.make.mockRejectedValue(encoderError());
+      await fail();
+      expect(q('cv-problem')!.textContent).toContain('تعذّر صنع الفيديو هذه المرة');
+      expect(q('cv-problem')!.textContent).toContain('المحاولة من جديد تستخدم طريقة مختلفة');
+      await click(q('cv-problem-toggle'));
+      expect(q('cv-problem-toggle')!.textContent).toBe('ما الذي حدث');
+      expect(q('cv-problem-detail')!.getAttribute('dir')).toBe('ltr');
+      await i18n.changeLanguage('en');
+    });
+  });
 });
 
 describe('the finished video', () => {
   async function done(container: 'mp4' | 'webm' = 'mp4') {
-    mocks.make.mockResolvedValue({ blob: new Blob(['x'.repeat(2048)], { type: `video/${container}` }), mime: `video/${container}`, container, width: 1080, height: 1920, seconds: 20, bytes: 2048, music: true, format: 'story' });
+    mocks.make.mockResolvedValue({ blob: new Blob(['x'.repeat(2048)], { type: `video/${container}` }), mime: `video/${container}`, container, width: 1080, height: 1920, seconds: 20, bytes: 2048, music: true, path: 'recorder', bitrate: 7_464_960, format: 'story' });
     const { c, photos } = seed();
     await render(c, photos);
     await click(make());
@@ -1008,6 +1067,7 @@ describe('the finished video', () => {
 
   it('offers Save, and Share where the phone has a share sheet for a file, and says what happened', async () => {
     await done();
+    expect(q('cv-how-line')!.textContent).toBe('Browser recorder · 7.5 Mbps · MP4');
     expect(q('cv-share')).toBeNull();
     await click(q('cv-save'));
     expect(mocks.run).toHaveBeenCalledWith('download', expect.objectContaining({ name: expect.stringMatching(/^CaseCapture_case_video_cosmetic_\d{8}\.mp4$/) }));

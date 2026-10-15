@@ -67,12 +67,17 @@ const en = {
 
   // Problems
   unsupported: 'This browser cannot make videos. Open CaseCapture in Chrome, Edge or Safari.',
-  failedFree: 'The video could not be made. Nothing was charged. Please try again.',
-  failedCounted: 'The video could not be made. This case’s video is already counted, so trying again is free.',
+  failedFree: 'The video could not be made this time. Nothing was charged. Please try again.',
+  failedCounted: 'The video could not be made this time. Trying again is free: this case’s video is already counted.',
   pictureFailed: 'One of the pictures could not be read, so the video was not made. Nothing was charged for it.',
   picturesUnreadable: 'The pictures of this case cannot be read on this device right now. Nothing was charged.',
   errorBlock: 'We couldn’t confirm your case just now. Nothing was charged. Please try again in a moment.',
   retry: 'Try again',
+  whatWentWrong: 'What went wrong',
+  howMade: 'How it was made',
+  wayCodecs: 'Fast encoder',
+  wayRecorder: 'Browser recorder',
+  differentWay: 'Trying again uses a different way to make the video.',
   studio: studioI18n.en,
 };
 
@@ -141,12 +146,17 @@ const ar = {
   playerLabel: 'الفيديو النهائي',
 
   unsupported: 'هذا المتصفح لا يستطيع صنع الفيديو. افتح CaseCapture في Chrome أو Edge أو Safari.',
-  failedFree: 'تعذّر صنع الفيديو. لم يُخصم شيء. حاول مرة أخرى.',
-  failedCounted: 'تعذّر صنع الفيديو. فيديو هذه الحالة محتسب بالفعل، لذا المحاولة من جديد مجانية.',
+  failedFree: 'تعذّر صنع الفيديو هذه المرة. لم يُخصم شيء. حاول مرة أخرى.',
+  failedCounted: 'تعذّر صنع الفيديو هذه المرة. المحاولة من جديد مجانية: فيديو هذه الحالة محتسب بالفعل.',
   pictureFailed: 'تعذّرت قراءة إحدى الصور، لذا لم يُصنع الفيديو. لم يُخصم شيء عنه.',
   picturesUnreadable: 'تعذّرت قراءة صور هذه الحالة على هذا الجهاز الآن. لم يُخصم شيء.',
   errorBlock: 'تعذّر تأكيد حالتك الآن. لم يُخصم شيء. حاول مرة أخرى بعد قليل.',
   retry: 'حاول مرة أخرى',
+  whatWentWrong: 'ما الذي حدث',
+  howMade: 'كيف صُنع',
+  wayCodecs: 'المرمّز السريع',
+  wayRecorder: 'مسجّل المتصفح',
+  differentWay: 'المحاولة من جديد تستخدم طريقة مختلفة لصنع الفيديو.',
   studio: studioI18n.ar,
 };
 

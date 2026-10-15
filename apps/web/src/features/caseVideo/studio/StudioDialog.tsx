@@ -145,6 +145,12 @@ export default function StudioDialog({ open, onOpenChange, c, sp, photos }: { op
         <p className="text-[12.5px] text-ink-3 tnum" data-testid="cv-details">
           {t('caseVideo.details', { seconds: state.seconds, size: sizeText(state.file.data.size), shape: shapeName(state.format) })}
         </p>
+        <details className="text-[12.5px] text-ink-3" data-testid="cv-how">
+          <summary className="inline-flex min-h-11 cursor-pointer items-center">{t('caseVideo.howMade')}</summary>
+          <p className="tnum" dir="ltr" data-testid="cv-how-line">
+            {t(state.way === 'webcodecs' ? 'caseVideo.wayCodecs' : 'caseVideo.wayRecorder')} · {(state.bitrate / 1e6).toFixed(1)} Mbps · {state.container.toUpperCase()}
+          </p>
+        </details>
         {state.container === 'webm' && (
           <p className="flex items-start gap-1.5 rounded-lg bg-warn-soft px-3 py-2 text-[13px] leading-snug text-warn" role="status" data-testid="cv-webm">
             <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
