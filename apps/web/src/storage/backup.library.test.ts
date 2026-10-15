@@ -58,6 +58,17 @@ describe('the library read (what a pass and a backup file take from the settings
               for (const r of res.result as { key: string }[]) rows.push(r.key);
               return res;
             },
+            openCursor: async (req) => {
+              const c = await t.openCursor(req);
+              if (!c) return c;
+              const start = c.start.bind(c);
+              c.start = (onNext) =>
+                start(() => {
+                  rows.push(c.key as string);
+                  onNext();
+                });
+              return c;
+            },
           };
         },
       }),

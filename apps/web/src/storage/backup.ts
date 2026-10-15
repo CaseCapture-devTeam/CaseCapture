@@ -83,9 +83,10 @@ export async function readLibraryData(): Promise<LibraryData> {
     db.pairs.toArray(),
     db.corrections.toArray(),
     db.templates.toArray(),
-    db.kv.where('key').inAnyRange(libraryKeyRanges(), { includeLowers: false, includeUppers: false }).toArray(),
+    // (One query per range: a single query over several ranges lands on the first row of every gap between them, which is a device-only row.)
+    Promise.all(libraryKeyRanges().map(([from, to]) => db.kv.where('key').between(from, to, false, false).toArray())),
   ]);
-  return { learned, pairs, corrections, templates, kv: kv.filter((row) => !isDeviceOnlyKey(row.key)) };
+  return { learned, pairs, corrections, templates, kv: kv.flat().filter((row) => !isDeviceOnlyKey(row.key)) };
 }
 
 /** The Drive bookkeeping of a case or photo (which Drive folder or file it lives in, when it was copied): only true for the device and the Drive account it was made on. */
