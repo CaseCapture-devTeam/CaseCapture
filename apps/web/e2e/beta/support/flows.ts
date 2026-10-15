@@ -61,3 +61,35 @@ export async function goStep(page: Page, caseUrl: string, step: string): Promise
   await page.waitForTimeout(900);
   await page.goto(stepUrl(caseUrl, step));
 }
+
+export interface BuiltCase {
+  url: string;
+  patient: string;
+}
+
+/**
+ * A complete made-up case for the export, share, video and portfolio journeys: eight sorted photos, a patient, a finding on tooth 11, its
+ * treatment (so a step exists), and the step ticked. The dentist is already signed in.
+ */
+export async function buildFullCase(page: Page, opts: { patient?: string; tick?: boolean } = {}): Promise<BuiltCase> {
+  const { photoFile } = await import('./photos');
+  const patient = opts.patient ?? 'Made Up Patient';
+  const url = await startCase(page, 'Orthodontics');
+  const names = ['front.png', 'right.png', 'left.png', 'upper-occlusal.png', 'opg.png', 'ceph.png', 'profile.png', 'smile.png'];
+  await page.locator('input[type=file][multiple]').first().setInputFiles(names.map((n, i) => photoFile(n, i * 40)));
+  await page.locator('main img').nth(7).waitFor({ timeout: 30_000 });
+  await goStep(page, url, 'patient');
+  await page.locator('#p-name').fill(patient);
+  await page.locator('#p-age').fill('14');
+  await page.locator('#p-cc').fill('Crowded front teeth');
+  await goStep(page, url, 'diagnose');
+  await recordFinding(page, '11', 'Malposition');
+  await goStep(page, url, 'plan');
+  await chooseSuggestedTreatment(page, 'Tooth movement');
+  if (opts.tick) {
+    await goStep(page, url, 'track');
+    await page.getByRole('button', { name: /^Mark done/ }).first().click();
+  }
+  await page.waitForTimeout(900);
+  return { url, patient };
+}
