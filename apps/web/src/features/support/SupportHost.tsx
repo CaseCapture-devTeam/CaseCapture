@@ -20,7 +20,8 @@ export { isCaseEditorPath };
 export function SupportHost() {
   const location = useLocation();
   const navigate = useNavigate();
-  const hideBubble = isCaseEditorPath(location.pathname);
+  // Not inside a case (its own bar is at the bottom) and not on the "How it works" story: there the round button sat over "Skip" on a phone.
+  const hideBubble = isCaseEditorPath(location.pathname) || location.pathname.startsWith('/how-it-works');
   const { t } = useTranslation();
   const userId = useSession((s) => s.user?.id ?? null);
   const enabled = useSupport((s) => s.enabled);

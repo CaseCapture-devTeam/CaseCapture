@@ -93,3 +93,15 @@ describe('the notification of a support reply opens the chat (/?support=1)', () 
     expect(where).toBe('/?support=yes');
   });
 });
+
+describe('the round support button', () => {
+  it('is on Home but not on the "How it works" story, where it covered the Skip button on a phone', async () => {
+    await mountAt('/');
+    await act(async () => new Promise((r) => setTimeout(r, 30)));
+    expect(document.querySelector('[data-support-bubble]')).not.toBeNull();
+    act(() => root?.unmount());
+    host?.remove();
+    await mountAt('/how-it-works?part=1');
+    expect(document.querySelector('[data-support-bubble]')).toBeNull();
+  });
+});
