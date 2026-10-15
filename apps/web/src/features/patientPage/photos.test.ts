@@ -44,4 +44,9 @@ describe('which photos the patient page starts with', () => {
     expect(hasFacePhoto(['mouth'], sp, photos)).toBe(false);
     expect(hasFacePhoto([], sp, photos)).toBe(false);
   });
+
+  it('counts a photo in the Cover / profile photo group as a face photo', () => {
+    const { sp } = fixtureCase('ortho');
+    expect(hasFacePhoto(['p'], sp, [meta('p', 'profile', 0, true)])).toBe(true);
+  });
 });
