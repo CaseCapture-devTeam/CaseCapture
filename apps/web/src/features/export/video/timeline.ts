@@ -11,6 +11,15 @@ export const FPS = 30;
 /** Frames in a film of this length. */
 export const frameCount = (duration: number, fps = FPS): number => Math.max(1, Math.round(duration * fps));
 
+/**
+ * The closing card is held for this long AFTER the last second of the film, so the file never ends on a black frame: a player that stops the picture a moment before the sound
+ * (or a gallery that shows the frame after the last one) still shows the closing card. The film's length (what the dentist is told) does not include it.
+ */
+export const TAIL_HOLD_S = 0.3;
+
+/** Frames in the FILE: the film plus the held closing card. */
+export const filmFrameCount = (duration: number, fps = FPS): number => frameCount(duration, fps) + Math.round(TAIL_HOLD_S * fps);
+
 /** The time of frame `i` in seconds. */
 export const frameTime = (i: number, fps = FPS): number => i / fps;
 

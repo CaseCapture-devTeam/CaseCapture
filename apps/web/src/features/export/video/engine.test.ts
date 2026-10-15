@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { VideoError, makeCaseVideo, type CodecsEnv, type EngineEnv, type VideoProgress } from './engine';
 import { MUSIC_RATE } from './music';
 import { buildStoryboard } from './storyboard';
-import { frameCount, frameDurationUs, frameTimestampUs } from './timeline';
+import { filmFrameCount, frameDurationUs, frameTimestampUs } from './timeline';
 import { EN_INPUT, MINIMAL_INPUT, fakeCanvas, newLog } from './testKit';
 
 // ------------------------------------------------------------------------------------------------------------------------------- stand-ins for the browser
@@ -245,7 +245,7 @@ describe('the engine with WebCodecs: every frame at its exact time, faster than 
     const r = rig();
     const sb = short();
     const res = await makeCaseVideo({ storyboard: sb, loadPhoto: photo, logo: null, audio: null, mood: 'none', env: r.env });
-    const expected = frameCount(sb.duration);
+    const expected = filmFrameCount(sb.duration);
     expect(res.path).toBe('webcodecs');
     expect(res.framesExpected).toBe(expected);
     expect(res.framesDrawn).toBe(expected);
@@ -283,7 +283,7 @@ describe('the engine with WebCodecs: every frame at its exact time, faster than 
     expect(r.configs[0]).toMatchObject({ codec: 'avc1.640028', width: 1080, height: 1080, framerate: 30, latencyMode: 'quality' });
     expect(r.video[0]!.configured).toMatchObject({ width: 1080, height: 1080 });
     // faster than playing: the clock of the test stood still for far less than the film’s length per frame
-    expect(res.framesDrawn).toBe(frameCount(sb.duration));
+    expect(res.framesDrawn).toBe(filmFrameCount(sb.duration));
   });
 
   it('gives the very same frames every time (determinism)', async () => {
@@ -421,8 +421,8 @@ describe('the engine with WebCodecs: every frame at its exact time, faster than 
     expect(r.video).toHaveLength(2);
     expect(r.video[0]!.state).toBe('closed');
     expect(r.configs.some((c) => c.hardwareAcceleration === 'prefer-software')).toBe(true);
-    expect(res.framesDelivered).toBe(frameCount(sb.duration));
-    expect(r.video[1]!.encoded).toHaveLength(frameCount(sb.duration));
+    expect(res.framesDelivered).toBe(filmFrameCount(sb.duration));
+    expect(r.video[1]!.encoded).toHaveLength(filmFrameCount(sb.duration));
   });
 
   it('when the software encoder is stuck too, the browser recorder makes the film; and it says so when there is no recorder', async () => {
@@ -458,7 +458,7 @@ describe('the engine with the browser’s recorder: a fixed step, every frame ha
     const sb = short();
     const seen: VideoProgress[] = [];
     const res = await makeCaseVideo({ storyboard: sb, loadPhoto: photo, logo: null, audio: null, mood: 'none', onProgress: (p) => seen.push(p), env: r.env });
-    const expected = frameCount(sb.duration);
+    const expected = filmFrameCount(sb.duration);
     expect(res.path).toBe('recorder');
     expect(res.container).toBe('mp4');
     expect(res.mime).toBe('video/mp4;codecs=avc1.4d002a,mp4a.40.2');
@@ -542,7 +542,7 @@ describe('the engine with the browser’s recorder: a fixed step, every frame ha
     expect(r.recorders[0]!.calls).toEqual(['start', 'pause', 'resume', 'stop']);
     expect(seen.some((p) => p.paused)).toBe(true);
     // not a frame was skipped or doubled
-    expect(res.framesDrawn).toBe(frameCount(sb.duration));
+    expect(res.framesDrawn).toBe(filmFrameCount(sb.duration));
     const left = seen.filter((p) => p.phase === 'record' && p.secondsLeft !== null).map((p) => p.secondsLeft!);
     expect([...left].sort((a, b) => b - a)).toEqual(left);
   });

@@ -75,7 +75,7 @@ export async function buildFullCase(page: Page, opts: { patient?: string; tick?:
   const { photoFile } = await import('./photos');
   const patient = opts.patient ?? 'Made Up Patient';
   const url = await startCase(page, 'Orthodontics');
-  const names = ['front.png', 'right.png', 'left.png', 'upper-occlusal.png', 'opg.png', 'ceph.png', 'profile.png', 'smile.png'];
+  const names = ['front.png', 'right.png', 'left.png', 'upper-occlusal.png', 'opg.png', 'ceph.png', 'profile.png', 'after-final.png'];
   await page.locator('input[type=file][multiple]').first().setInputFiles(names.map((n, i) => photoFile(n, i * 40, !!opts.hero && i === 0)));
   await page.locator('main img').nth(7).waitFor({ timeout: 30_000 });
   if (opts.cover) {
