@@ -171,7 +171,7 @@ describe('creating a page', () => {
     expect(copyOf(html, 'en')).toContain('My own words here');
     // the Arabic copy is a copy of its own: the English wording is not on it
     expect(copyOf(html, 'ar')).not.toContain('My own words here');
-    expect(copyOf(html, 'en')).toContain('Hello Mona');
+    expect(copyOf(html, 'en')).toContain('Hello <bdi translate="no">Mona</bdi>');
   });
 
   it("never carries the patient's phone number: not in the bytes that are uploaded, not in the page they open into, not in any request", async () => {
@@ -186,7 +186,7 @@ describe('creating a page', () => {
       expect(JSON.stringify(req.headers)).not.toContain('1012345678');
     }
     const html = await decryptHtml(post.body!, await importKey(r.page.key));
-    expect(html).toContain('Hello Mona'); // the control: this IS the page, and it names the patient
+    expect(html).toContain('Hello <bdi translate="no">Mona</bdi>'); // the control: this IS the page, and it names the patient
     expect(html).not.toMatch(/1012345678|\+20101/);
     // it stays on the case itself (the device and the dentist's own Drive backup, like the name)
     expect((await getCase(c.id))!.patient.phone).toBe('+201012345678');
