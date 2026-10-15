@@ -4,6 +4,7 @@ import { useSession } from '@/features/auth/session';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { evaluateExport } from '@/features/sync/exportPlan';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
+import { photoWithSync } from '@/storage/photoSync';
 import { KV } from './bookkeeping';
 import { AFTER_ACTIVITY_MS, SEND_AFTER_PASS_MS, createDriveEngine, type DriveEngine, type EngineStatus, type RestoreSummary } from './engine';
 import { FakeDrive, makeCase, makePhoto, pic } from './fakeDrive';
@@ -265,7 +266,7 @@ describe('deleted cases', () => {
     const out = await restore();
     expect(out).toMatchObject({ removed: 0 });
     expect(await db.cases.get('c1')).toMatchObject({ driveSyncedAt: null, driveFolderId: null });
-    expect(await db.photos.get('c1-p0')).toMatchObject({ driveFileId: null, driveSyncedAt: null, driveSig: null });
+    expect(await photoWithSync(db, 'c1-p0')).toMatchObject({ driveFileId: null, driveSyncedAt: null, driveSig: null });
     expect(await db.tombstones.get('case:c1')).toBeUndefined();
   });
 

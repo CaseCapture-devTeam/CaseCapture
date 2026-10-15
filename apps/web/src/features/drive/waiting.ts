@@ -1,5 +1,6 @@
 import type { CaseCaptureDB } from '@/storage/db';
 import { photoStamp } from '@/storage/merge';
+import { overlaySync, readPhotoIndex } from '@/storage/photoSync';
 import { isSample } from '@/features/sample/flag';
 
 /**
@@ -8,19 +9,39 @@ import { isSample } from '@/features/sample/flag';
  *    overwrite that copy);
  *  - a photo is waiting while its stamp is newer than `driveSyncedAt` or it has no `driveFileId` (a photo whose full image is not on this device yet, `pending`,
  *    is never sent: only the real image is). A photo can be waiting while its case is not (e.g. restored from a file): that case is worked on too.
+ *
+ * HOW IT IS FOUND, WITHOUT READING EVERYTHING. Cases: the `dirty` index (kept by hooks, `storage/dirty.ts`). Photos: from the `updatedAt` and `caseId` indexes and the small `photoSync`
+ * table (`storage/photoSync.ts`), which are answered without opening a single picture row; only the few photos that look as if they wait are then read, to apply the exact rule above.
+ * When nothing changed, no photo row is read at all.
  */
 export async function readUnsent(db: CaseCaptureDB, held: ReadonlySet<string>): Promise<{ caseIds: string[]; photoIds: string[] }> {
   // The made-up sample case is never backed up: neither it nor its pictures wait for anything (features/sample).
-  const cases = (await db.cases.toArray()).filter((c) => !isSample(c));
-  const ids = new Set(cases.filter((c) => c.updatedAt > (c.driveSyncedAt ?? 0) && !held.has(c.id)).map((c) => c.id));
-  const known = new Set(cases.map((c) => c.id));
+  const dirtyCases = await db.cases.where('dirty').equals(1).toArray();
+  const ids = new Set(dirtyCases.filter((c) => !isSample(c) && !held.has(c.id)).map((c) => c.id));
+
+  const { stampOf, caseOf, syncs, noStamp } = await readPhotoIndex(db);
+  const unstamped = new Set(noStamp);
+  // Photos that may be waiting, judged by the index alone (a photo with no Drive row, no file, or a newer stamp; a photo whose stamp is unknown is looked at).
+  const maybe: string[] = [];
+  for (const [id] of caseOf) {
+    const s = syncs.get(id);
+    if (!s || !s.driveFileId || unstamped.has(id) || (stampOf.get(id) ?? 0) > (s.driveSyncedAt ?? 0)) maybe.push(id);
+  }
+  if (maybe.length === 0) return { caseIds: [...ids], photoIds: [] };
+
+  // Only photos of cases that are here, real and not held count; the cases are read for that (just those cases).
+  const caseIdsOfMaybe = [...new Set(maybe.map((id) => caseOf.get(id)!))];
+  const known = new Set((await db.cases.bulkGet(caseIdsOfMaybe)).filter((c): c is NonNullable<typeof c> => !!c && !isSample(c)).map((c) => c.id));
+  const toRead = maybe.filter((id) => known.has(caseOf.get(id)!) && !held.has(caseOf.get(id)!));
+  const rows = overlaySync((await db.photos.bulkGet(toRead)).filter((p): p is NonNullable<typeof p> => !!p), syncs);
   const photoIds: string[] = [];
-  await db.photos.each((p) => {
-    if (p.pending || !known.has(p.caseId) || held.has(p.caseId)) return;
+  for (const p of rows) {
+    if (p.pending) continue;
     if (photoStamp(p) > (p.driveSyncedAt ?? 0) || !p.driveFileId) {
       ids.add(p.caseId);
       photoIds.push(p.id);
     }
-  });
+  }
   return { caseIds: [...ids], photoIds };
 }
+

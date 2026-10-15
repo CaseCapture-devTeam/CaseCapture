@@ -6,6 +6,7 @@ import type { MirrorResult } from '@/features/drive/restore';
 import { caseBackupFile, parseCaseBackup, type CaseBackupFile } from '@/features/drive/serialize';
 import { decryptBytes, encryptBytes, fromBase64Url, importKey, toBase64Url } from '@/features/share/crypto';
 import { db as appDb, type CaseCaptureDB } from '@/storage/db';
+import { photosOfCase } from '@/storage/photoSync';
 import { setEditorSaveListener } from './afterSave';
 
 /**
@@ -296,7 +297,7 @@ export function createMirror(deps: MirrorDeps): Mirror {
       if (!row?.syncId || isSample(row)) return;
       const from = await deps.deviceId();
       if (!from) return;
-      const photos = await database.photos.where('caseId').equals(caseId).toArray();
+      const photos = await photosOfCase(database, caseId);
       // The very file Drive gets (no picture bytes: only the pictures' details), as one text.
       const json = JSON.stringify({ ...caseBackupFile(row, photos, deps.now()), mirrorBase: row.driveSyncedAt ?? 0 });
       const box = await lockText(json);

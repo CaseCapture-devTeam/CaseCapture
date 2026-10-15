@@ -1,4 +1,3 @@
-import type { Dexie } from 'dexie';
 import type { CaseRecord } from '@/domain/types';
 
 /**

@@ -1,5 +1,6 @@
 import type { PhotoRecord } from '@/domain/types';
 import type { CaseCaptureDB } from '@/storage/db';
+import { syncRowOf, withSync } from '@/storage/photoSync';
 import { AuthExpired, Cancelled, NotFound, Offline, type BackupProvider } from './provider';
 import { origSizeOfSignature, photoSignature } from './serialize';
 
@@ -145,8 +146,9 @@ async function download(src: FullPhotoSource, caseId: string, wanted: PhotoRecor
           if (!blob) {
             missing++;
           } else {
-            await db.transaction('rw', db.photos, async () => {
-              const row = await db.photos.get(p.id);
+            await db.transaction('rw', db.photos, db.photoSync, async () => {
+              const stored = await db.photos.get(p.id);
+              const row = stored ? (await withSync(db, [stored]))[0] : undefined;
               // Gone, or replaced by the dentist meanwhile (then it is no longer pending): nothing to do.
               if (!row || !row.pending) return;
               // The first part of the signature is the image's size in bytes: a different size is a damaged or outdated download.
@@ -169,6 +171,7 @@ async function download(src: FullPhotoSource, caseId: string, wanted: PhotoRecor
               // thumbnail is still a stand-in, the signature stays the one Drive's case file gave.)
               if (!row.thumbPlaceholder) next.driveSig = photoSignature(next);
               await db.photos.put(next);
+              await db.photoSync.put(syncRowOf(next));
             });
           }
           report(++done, total);

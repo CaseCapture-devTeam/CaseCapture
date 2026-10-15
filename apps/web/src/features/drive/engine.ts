@@ -1,6 +1,7 @@
-import type { CaseCaptureDB } from '@/storage/db';
+import type { CaseCaptureDB, PhotoSyncRow } from '@/storage/db';
 import { readLibraryData } from '@/storage/backup';
 import { photoStamp } from '@/storage/merge';
+import { forgetSync, forgetSyncOfCases, photosOfCase, prunePhotoSync, setSync, syncRowOf, unchangedSince } from '@/storage/photoSync';
 import { unreadableOf } from '@/features/photos/health/probe';
 import { deviceKnownStuck, requestHealthCheck, watchHealth } from '@/features/photos/health/signal';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
@@ -529,7 +530,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     // A sample (a made-up case) never goes to Google Drive, whoever asks.
     if (!row || isSample(row)) return 'ok';
     const readAt = row.updatedAt;
-    let photos = await db.photos.where('caseId').equals(caseId).toArray();
+    // The case's pictures are read ONCE for this send (with what this device remembers about Drive for each, `photoSync`) and reused by every step below.
+    let photos = await photosOfCase(db, caseId);
     const stamps = new Map(photos.map((p) => [p.id, photoStamp(p)]));
     // How the case is named in Drive: the patient's folder, its specialty folder and each picture's file name.
     const display = caseDisplayOf(row, photos);
@@ -542,15 +544,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     if (prepared.recreated) {
       // The folder (or the pictures' folder) had been deleted in Drive and was made again: what this device believed was sent is gone, so
       // every picture of the case goes up again (like a new backup folder does for everything).
-      await db.photos
-        .where('caseId')
-        .equals(caseId)
-        .modify((p: PhotoRecord) => {
-          p.driveFileId = null;
-          p.driveSig = null;
-          p.driveSyncedAt = null;
-        });
-      photos = await db.photos.where('caseId').equals(caseId).toArray();
+      await forgetSync(db, photos.map((p) => p.id));
+      photos = photos.map((p) => ({ ...p, driveFileId: null, driveSig: null, driveSyncedAt: null }));
       // Every picture goes up again now: they have to be readable too.
       if (await picturesBlocked(photos)) return 'pictures';
     }
@@ -571,7 +566,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     check();
     const json = JSON.stringify(caseBackupFile(row, photos, deps.now()));
     // The pictures this device believes an EARLIER pass stored (never one that is about to be sent: a search can lag behind a fresh upload).
-    const believed = (await db.photos.where('caseId').equals(caseId).toArray()).filter((p) => !p.pending && !!p.driveFileId && !toSendIds.has(p.id)).map((p) => ({ id: p.id, fileId: p.driveFileId ?? null }));
+    const believed = photos.filter((p) => !p.pending && !!p.driveFileId && !toSendIds.has(p.id)).map((p) => ({ id: p.id, fileId: p.driveFileId ?? null }));
     const res = await provider.putCase(caseId, json, { updatedAt: readAt }, { folderId: row.driveFolderId, expectPhotos: believed }, display);
     const { folderId } = res;
     // The case file is in Drive: another device has something new to read (even if the pictures must still be finished). It is told for THIS case, now.
@@ -588,14 +583,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       // Drive: those pictures go up again and the case is NOT marked as backed up, so the next pass finishes the job. (The full images of this pass are
       // not sent into folders that were just found gone: they follow with the others.)
       const ids = res.recreated ? photos.map((p) => p.id) : res.missing!;
-      await db.photos
-        .where('id')
-        .anyOf(ids)
-        .modify((p: PhotoRecord) => {
-          p.driveFileId = null;
-          p.driveSig = null;
-          p.driveSyncedAt = null;
-        });
+      await forgetSync(db, ids);
       await db.cases.where('id').equals(caseId).modify((c) => void (c.driveFolderId = folderId));
       // Soon the first time; after that only gently (a loop of re-sends must never become an upload storm).
       schedule(resends.get(caseId)!.length > 1 ? RESEND_BACKOFF_MS : AFTER_ACTIVITY_MS);
@@ -618,14 +606,12 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
         await provider.deletePhoto(caseId, p.id, ['orig']);
       }
       rec.add({ photosSent: 1 });
-      await db.photos
-        .where('id')
-        .equals(p.id)
-        .modify((r: PhotoRecord) => {
-          r.driveFileId = full.fileId;
-          // Only claim the pictures are in Drive if they are still the ones that were sent.
-          if (photoSignature(r) === sig) r.driveSig = sig;
-        });
+      // Only claim the pictures are in Drive if they are still the ones that were sent (a picture changed meanwhile changed its stamp). Only this photo's small `photoSync` row is written, never its picture row.
+      const stillTheSame = (await unchangedSince(db, new Map([[p.id, stamp]]))).has(p.id);
+      await db.transaction('rw', db.photoSync, async () => {
+        const cur = (await db.photoSync.get(p.id)) ?? syncRowOf(p);
+        await db.photoSync.put({ ...cur, driveFileId: full.fileId, ...(stillTheSame ? { driveSig: sig } : {}) });
+      });
     });
     if (resendNow) {
       // Too many re-sends of this case in the last hour (a loop is the safer thing to stop): it stays WAITING, is not marked as backed up, and
@@ -635,7 +621,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     }
 
     // 3. Stamp it, but only what did not change while we worked.
-    await db.transaction('rw', db.cases, db.photos, async () => {
+    // (The pictures' own rows are only READ here, from the `updatedAt` index; what is written is the case and the small `photoSync` rows.)
+    await db.transaction('rw', db.cases, db.photos, db.photoSync, async () => {
       await db.cases
         .where('id')
         .equals(caseId)
@@ -643,14 +630,14 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
           c.driveFolderId = folderId;
           if (c.updatedAt === readAt) c.driveSyncedAt = readAt;
         });
-      for (const [id, stamp] of stamps) {
-        await db.photos
-          .where('id')
-          .equals(id)
-          .modify((p: PhotoRecord) => {
-            if (photoStamp(p) === stamp) p.driveSyncedAt = stamp;
-          });
+      const same = await unchangedSince(db, stamps);
+      const stampRows: PhotoSyncRow[] = [];
+      for (const p of photos) {
+        if (!same.has(p.id)) continue;
+        const cur = (await db.photoSync.get(p.id)) ?? syncRowOf(p);
+        stampRows.push({ ...cur, driveSyncedAt: stamps.get(p.id)! });
       }
+      await setSync(db, stampRows);
     });
     return 'ok';
   }
@@ -1005,16 +992,12 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     unsureBefore = new Set(unsure.filter((id) => !sure.includes(id)));
     if (sure.length === 0) return;
     // Like a new backup folder, for these cases only: nothing about them counts as backed up any more.
-    await db.transaction('rw', db.cases, db.photos, async () => {
+    await db.transaction('rw', db.cases, db.photos, db.photoSync, async () => {
       await db.cases.where('id').anyOf(sure).modify((c) => {
         c.driveFolderId = null;
         c.driveSyncedAt = null;
       });
-      await db.photos.where('caseId').anyOf(sure).modify((p: PhotoRecord) => {
-        p.driveFileId = null;
-        p.driveSyncedAt = null;
-        p.driveSig = null;
-      });
+      await forgetSyncOfCases(db, sure);
     });
   }
 
@@ -1266,6 +1249,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       failures = 0;
       const at = deps.now();
       await db.kv.put({ key: KV.lastBackupAt, value: at });
+      // Housekeeping: the Drive notes of pictures that were deleted for good (tiny rows, never urgent).
+      await prunePhotoSync(db).catch(() => undefined);
       emit({ phase: 'idle', progress: null, restore: null, lastBackupAt: at, lastError: null, nextRetryAt: null });
       rec.finish('ok');
       await refreshPending();

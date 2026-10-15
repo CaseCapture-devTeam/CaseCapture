@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { identityRecipe, type EditRecipe } from '@casecapture/shared';
 import type { PhotoRecord } from '@/domain/types';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
+import { photoWithSync } from '@/storage/photoSync';
 import { createDriveEngine, type DriveEngine } from './engine';
 import { FakeDrive, makeCase, makePhoto, pic } from './fakeDrive';
 import { ensureFullPhotos, setFullPhotoSource } from './fullPhotos';
@@ -99,7 +100,7 @@ describe('backing up an edited photo', () => {
       await e.runPass();
       expect(calls('putPhoto:c1/c1-p0/')).toEqual(['putPhoto:c1/c1-p0/thumb', 'putPhoto:c1/c1-p0/full', 'putPhoto:c1/c1-p0/orig']);
       expect(drive.origs.get('c1/c1-p0')?.size).toBe(300);
-      expect((await db.photos.get('c1-p0'))!.driveSig).toBe('100:10:4x3:image/jpeg:o300');
+      expect((await photoWithSync(db, 'c1-p0'))!.driveSig).toBe('100:10:4x3:image/jpeg:o300');
       // The case file (written last) carries the recipe.
       expect(JSON.parse(drive.cases.get('c1')!.json).photos[0].edit.rotate90).toBe(1);
 
@@ -125,7 +126,7 @@ describe('backing up an edited photo', () => {
       await db.cases.update('c1', { updatedAt: 9000 });
       await e.runPass();
       expect(calls('putPhoto')).toEqual(['putPhoto:c1/c1-p0/thumb', 'putPhoto:c1/c1-p0/full']);
-      expect((await db.photos.get('c1-p0'))!.driveSig).toBe('150:15:4x3:image/jpeg:o300');
+      expect((await photoWithSync(db, 'c1-p0'))!.driveSig).toBe('150:15:4x3:image/jpeg:o300');
     } finally {
       e.stop();
     }

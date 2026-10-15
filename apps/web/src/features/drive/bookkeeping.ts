@@ -1,4 +1,5 @@
 import type { CaseCaptureDB } from '@/storage/db';
+import { forgetAllSync } from '@/storage/photoSync';
 import type { IdCache } from './google';
 
 /**
@@ -53,7 +54,7 @@ export function createKvIdCache(db: CaseCaptureDB): IdCache {
  * pass uploads everything again. Deletion notes from before now are not pushed (a new Drive has nothing to delete).
  */
 export async function resetDriveBookkeeping(db: CaseCaptureDB, now: number): Promise<void> {
-  await db.transaction('rw', db.kv, db.cases, db.photos, async () => {
+  await db.transaction('rw', db.kv, db.cases, db.photos, db.photoSync, async () => {
     await db.kv.where('key').startsWith(ID_PREFIX).delete();
     // The files saved for exports belong to the old Drive account too (the ids and links mean nothing in a new one).
     await db.kv.where('key').startsWith(EXPORT_PREFIX).delete();
@@ -66,11 +67,7 @@ export async function resetDriveBookkeeping(db: CaseCaptureDB, now: number): Pro
       c.driveFolderId = null;
       c.driveSyncedAt = null;
     });
-    await db.photos.toCollection().modify((p) => {
-      p.driveFileId = null;
-      p.driveSyncedAt = null;
-      p.driveSig = null;
-    });
+    await forgetAllSync(db);
   });
 }
 

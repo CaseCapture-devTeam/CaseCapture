@@ -3,6 +3,7 @@ import { DEFAULT_GLOBAL_FEATURES, DRIVE_SCOPE, type LicenceClaims } from '@casec
 import { useSession } from '@/features/auth/session';
 import { useAppConfig } from '@/features/appconfig/store';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
+import { photoWithSync } from '@/storage/photoSync';
 import { AUTH_KEY, driveAuth, type DriveAuthRecord } from './auth';
 import { driveAvailable } from './available';
 import { KV } from './bookkeeping';
@@ -153,7 +154,7 @@ describe('disconnect and connect', () => {
     await db.kv.put({ key: AUTH_KEY, value: record({ email: 'new@example.com' }) });
     await afterDriveConnected('new@example.com');
     expect(await db.cases.get('c1')).toMatchObject({ driveSyncedAt: null, driveFolderId: null });
-    expect(await db.photos.get('p1')).toMatchObject({ driveFileId: null, driveSyncedAt: null, driveSig: null });
+    expect(await photoWithSync(db, 'p1')).toMatchObject({ driveFileId: null, driveSyncedAt: null, driveSig: null });
     expect(await db.kv.get(KV.libraryHash)).toBeUndefined();
     expect((await db.kv.get('drive.id.root'))?.value).not.toBe('x');
     expect((await db.kv.get(KV.account))!.value).toBe('new@example.com');

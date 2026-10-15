@@ -16,6 +16,7 @@ import {
   type RemoteCaseDecision,
 } from '@/storage/merge';
 import { mergeCaseFields, sameCaseContent } from '@/storage/mergeFields';
+import { forgetSyncOfCases, photosOfCase, putPhotos } from '@/storage/photoSync';
 import { KV } from './bookkeeping';
 import { confirmMirrors, mirrorSentAt, noteMirrorApplied } from './mirrorBook';
 import { isPermanent, mapLimit } from './pool';
@@ -389,7 +390,7 @@ export async function runMirrorRestore(deps: RestoreDeps, file: CaseBackupFile, 
   const decision = mirrorDecision(decideRemoteCase(local, note, { updatedAt: remoteAt, deleted: false, revivedAt: file.case.revivedAt ?? null }), file, local);
   // Older or the same version, a case that stays deleted, a removal: not the mirror's business (the removal signal and Drive carry those).
   if (decision !== 'restore' && decision !== 'restore_conflict' && decision !== 'keep_local_conflict') return { result: 'ignored', out };
-  if (!mirrorPhotosAgree(file, await db.photos.where('caseId').equals(caseId).toArray())) return { result: 'needs_drive', out };
+  if (!mirrorPhotosAgree(file, await photosOfCase(db, caseId))) return { result: 'needs_drive', out };
   await processJob(deps, { entry: { caseId, updatedAt: remoteAt, deleted: false, fileId: '' }, decision }, out, file);
   if (out.held.length > 0) return { result: 'held', out };
   return { result: out.restored + out.conflicts + out.removed > 0 ? 'applied' : 'ignored', out };
@@ -518,16 +519,12 @@ async function applyDeletion(deps: Pick<RestoreDeps, 'db'>, caseId: string, at: 
 
 /** The case stays on this device although Drive says it was deleted: make the next backup pass send all of it again. */
 async function markForUpload(db: CaseCaptureDB, caseId: string): Promise<void> {
-  await db.transaction('rw', db.cases, db.photos, async () => {
+  await db.transaction('rw', db.cases, db.photos, db.photoSync, async () => {
     await db.cases.where('id').equals(caseId).modify((c) => {
       c.driveSyncedAt = null;
       c.driveFolderId = null;
     });
-    await db.photos.where('caseId').equals(caseId).modify((p) => {
-      p.driveFileId = null;
-      p.driveSyncedAt = null;
-      p.driveSig = null;
-    });
+    await forgetSyncOfCases(db, [caseId]);
   });
 }
 
@@ -580,7 +577,7 @@ async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry, preread?: 
   }
   // A copy that came through the instant mirror carries no pictures: it is used only while it lists exactly the pictures this device has (see `runMirrorRestore`).
   // (A copy kept for an open case can meet a changed set later: it is let go, and Drive brings the case with its pictures.)
-  if (decision !== 'skip' && isMirrorFile(file) && !mirrorPhotosAgree(file, await db.photos.where('caseId').equals(caseId).toArray())) {
+  if (decision !== 'skip' && isMirrorFile(file) && !mirrorPhotosAgree(file, await photosOfCase(db, caseId))) {
     rememberHeld(db, caseId, null);
     dropHeldFile(db, caseId);
     return { kind: 'unchanged' };
@@ -598,7 +595,7 @@ async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry, preread?: 
   // A case brought back from a file: the deletion notes of its pictures (made when it was deleted) do not apply to it.
   const reviving = !local && !!note;
   // Network first (nothing is written yet): the thumbnails of the photos that are new here or whose image changed.
-  const photosHere = new Map((await db.photos.where('caseId').equals(caseId).toArray()).map((p) => [p.id, p]));
+  const photosHere = new Map((await photosOfCase(db, caseId)).map((p) => [p.id, p]));
   const photoNotes = await photoTombstones(db, file.photos.filter((m) => !photosHere.has(m.id)));
   const wanted = file.photos.filter((m) => needsThumbnail(m, photosHere.get(m.id), photoNotes.get(m.id), reviving));
   const thumbs = new Map<string, Blob | null>();
@@ -621,14 +618,14 @@ async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry, preread?: 
   let openReplaced = false;
   let becameTrashed = false;
   let stampBefore: number | null = null;
-  await db.transaction('rw', [db.cases, db.photos, db.snapshots, db.tombstones], async () => {
+  await db.transaction('rw', [db.cases, db.photos, db.photoSync, db.snapshots, db.tombstones], async () => {
     const cur = await db.cases.get(caseId);
     const caseNote = await db.tombstones.get(tombstoneId('case', caseId));
     const decided = mirrorDecision(decideRemoteCase(cur, caseNote, { updatedAt: remoteAt, deleted: false, revivedAt: file.case.revivedAt ?? null }), file, cur);
     // Something changed here while the pictures were coming: look again on the next pass.
     if (decided !== 'restore' && decided !== 'restore_conflict') return;
     // A mirrored copy is written only while the pictures still agree (a picture added or taken away meanwhile: nothing is written, Drive brings the case).
-    if (isMirrorFile(file) && !mirrorPhotosAgree(file, await db.photos.where('caseId').equals(caseId).toArray())) return;
+    if (isMirrorFile(file) && !mirrorPhotosAgree(file, await photosOfCase(db, caseId))) return;
     stampBefore = cur?.driveSyncedAt ?? null;
     let replacedOpen = false;
     if (deps.isOpen(caseId)) {
@@ -641,7 +638,7 @@ async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry, preread?: 
       replacedOpen = true;
     }
     const revive = !cur && !!caseNote;
-    const curPhotos = new Map((await db.photos.where('caseId').equals(caseId).toArray()).map((p) => [p.id, p]));
+    const curPhotos = new Map((await photosOfCase(db, caseId)).map((p) => [p.id, p]));
     const curNotes = await photoTombstones(db, file.photos.filter((m) => !curPhotos.has(m.id)));
 
     const put: PhotoRecord[] = [];
@@ -729,8 +726,12 @@ async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry, preread?: 
       await addSnapshot(db, { id: `drive-local-${caseId}-${cur.updatedAt}`, caseId, at: deps.now(), label: deps.labels().replacedHere, data: { ...structuredClone(cur), driveFolderId: null, driveSyncedAt: null } });
     }
     await db.cases.put(merged);
-    if (put.length) await db.photos.bulkPut(put);
-    if (remove.length) await db.photos.bulkDelete(remove);
+    // (A photo row and its note about Drive are always written together: see storage/photoSync.ts.)
+    await putPhotos(db, put);
+    if (remove.length) {
+      await db.photos.bulkDelete(remove);
+      await db.photoSync.bulkDelete(remove);
+    }
     if (caseNote) await db.tombstones.delete(caseNote.id); // edited after it was deleted: the note no longer applies
     if (clearNotes.length) await db.tombstones.bulkDelete(clearNotes);
     outcome = { kind: 'restored', added: !cur, conflict: decided === 'restore_conflict', savedAt: remoteAt };
@@ -782,7 +783,7 @@ async function keepLocal(deps: RestoreDeps, file: CaseBackupFile): Promise<CaseR
   }
 
   // Network first (nothing is written yet): the thumbnails of the pictures that only Drive's copy lists (and that were not deleted here).
-  const photosHere = new Map((await db.photos.where('caseId').equals(caseId).toArray()).map((p) => [p.id, p]));
+  const photosHere = new Map((await photosOfCase(db, caseId)).map((p) => [p.id, p]));
   const photoNotes = await photoTombstones(db, file.photos.filter((m) => !photosHere.has(m.id)));
   const wanted = file.photos.filter((m) => !photosHere.has(m.id) && photoVsTombstone(m, photoNotes.get(m.id)) !== 'tombstone');
   const thumbs = new Map<string, Blob | null>();
@@ -806,11 +807,11 @@ async function keepLocal(deps: RestoreDeps, file: CaseBackupFile): Promise<CaseR
   let usedStandIn = false;
   // The version of this case that went out through the instant mirror: other devices may hold exactly it (see `noteMirrorSent`).
   const sentAt = await mirrorSentAt(db, caseId);
-  await db.transaction('rw', [db.cases, db.photos, db.snapshots, db.tombstones], async () => {
+  await db.transaction('rw', [db.cases, db.photos, db.photoSync, db.snapshots, db.tombstones], async () => {
     const cur = await db.cases.get(caseId);
     if (!cur || decideRemoteCase(cur, undefined, { updatedAt: remoteAt, deleted: false }) !== 'keep_local_conflict') return;
     // A mirrored copy is merged in only while the pictures still agree (see `runMirrorRestore`).
-    if (isMirrorFile(file) && !mirrorPhotosAgree(file, await db.photos.where('caseId').equals(caseId).toArray())) return;
+    if (isMirrorFile(file) && !mirrorPhotosAgree(file, await photosOfCase(db, caseId))) return;
     const open = deps.isOpen(caseId);
     if (open && !trashesIt(cur, file.case) && !mayReplace(deps, caseId, 'keep_local_conflict')) {
       // The dentist opened it while the pictures were coming.
@@ -822,7 +823,7 @@ async function keepLocal(deps: RestoreDeps, file: CaseBackupFile): Promise<CaseR
     await addSnapshot(db, { id: `drive-remote-${caseId}-${remoteAt}`, caseId, at: deps.now(), label: deps.labels().fromOtherDevice, data: structuredClone(file.case as CaseRecord) });
 
     // The pictures only Drive's copy has: the details now, the pictures themselves as pending (like a restore). A picture deleted here stays deleted.
-    const curPhotos = new Map((await db.photos.where('caseId').equals(caseId).toArray()).map((p) => [p.id, p]));
+    const curPhotos = new Map((await photosOfCase(db, caseId)).map((p) => [p.id, p]));
     const curNotes = await photoTombstones(db, file.photos.filter((m) => !curPhotos.has(m.id)));
     const put: PhotoRecord[] = [];
     const clearNotes: string[] = [];
@@ -852,7 +853,7 @@ async function keepLocal(deps: RestoreDeps, file: CaseBackupFile): Promise<CaseR
       await db.cases.put(both);
       openReplaced = open && contentChanged;
     }
-    if (put.length) await db.photos.bulkPut(put);
+    await putPhotos(db, put);
     if (clearNotes.length) await db.tombstones.bulkDelete(clearNotes);
     // The trash is the later action's, wherever it was done (this copy is going to Drive anyway: it is newer than the last match).
     const trash = mergeTrash(cur, file.case);

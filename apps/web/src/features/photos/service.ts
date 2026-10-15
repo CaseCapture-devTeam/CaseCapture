@@ -11,6 +11,7 @@ import { processInBackground } from './pipeline';
 import { withoutTiny } from './tiny';
 import { tinyFields } from './tinyBuild';
 import { dropTiny, putTiny } from './tinyStore';
+import { putPhotos } from '@/storage/photoSync';
 import { assertReadable } from './health/guard';
 
 export const IMAGE_TYPES = /^image\/(jpeg|png|webp|gif|bmp|avif|heic|heif)$/i;
@@ -214,10 +215,10 @@ export async function deletePhoto(id: string) {
 export async function restorePhoto(photo: PhotoRecord) {
   // The pictures handed back are the copies held in memory: if the device cannot read them now, putting them back would store a broken photo.
   await assertReadable(photo);
-  await db.transaction('rw', db.photos, db.cases, db.tombstones, async () => {
+  await db.transaction('rw', db.photos, db.photoSync, db.cases, db.tombstones, async () => {
     const now = Date.now();
     // Its Drive copy was deleted when the deletion was backed up: it must be uploaded again.
-    await db.photos.put({ ...withoutTiny(photo), updatedAt: now, driveFileId: null, driveSyncedAt: null, driveSig: null });
+    await putPhotos(db, [{ ...withoutTiny(photo), updatedAt: now, driveFileId: null, driveSyncedAt: null, driveSig: null }]);
     await db.tombstones.delete(tombstoneId('photo', photo.id));
     await touchCase(photo.caseId, now);
   });

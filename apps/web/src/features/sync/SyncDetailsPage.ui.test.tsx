@@ -209,7 +209,7 @@ describe('the Sync details screen', () => {
 
   it('reading the device failed: a message and "Try again" that reads again', async () => {
     world();
-    const toArray = vi.spyOn(db.cases, 'toArray').mockRejectedValueOnce(new Error('closing'));
+    const toArray = vi.spyOn(db.photoSync, 'toArray').mockRejectedValueOnce(new Error('closing'));
     await render();
     expect(host!.querySelector('[role="alert"]')!.textContent).toContain('Could not read what is waiting on this device.');
     const retry = [...host!.querySelectorAll('button')].find((b) => b.textContent === 'Try again')!;
