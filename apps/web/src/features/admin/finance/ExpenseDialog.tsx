@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { Plus, Save } from 'lucide-react';
-import { EXPENSE_KINDS, FINANCE_CURRENCIES, categoryInputSchema, type FinanceCategoryDto, type FinanceCurrency, type FinanceExpenseDto } from '@casecapture/shared';
+import { EXPENSE_KINDS, FINANCE_CURRENCIES, MARKETING_CHANNELS, categoryInputSchema, type FinanceCategoryDto, type FinanceCurrency, type FinanceExpenseDto } from '@casecapture/shared';
 import { Button, Field, Input, Segmented, cx, inputCls } from '@/ui/primitives';
 import { Dialog, toast } from '@/ui/overlays';
 import { useAutoFocus } from '@/lib/hooks';
@@ -16,7 +16,7 @@ import { AmountInput } from './AmountInput';
 const NEW_GROUP = '__new__';
 
 /** The problem codes the form can show under a field (each has a sentence under `console.finance.err.*`). */
-export const FINANCE_FIELD_CODES = ['title_required', 'title_too_long', 'category_required', 'category_invalid', 'kind_invalid', 'currency_invalid', 'amount_invalid', 'date_invalid', 'ends_before_start', 'note_too_long', 'name_required', 'name_too_long', 'rate_invalid', 'form'] as const;
+export const FINANCE_FIELD_CODES = ['title_required', 'title_too_long', 'category_required', 'category_invalid', 'kind_invalid', 'currency_invalid', 'amount_invalid', 'date_invalid', 'ends_before_start', 'note_too_long', 'channel_invalid', 'name_required', 'name_too_long', 'rate_invalid', 'form'] as const;
 
 /** The sentence for a field problem code (the shared schemas' codes); anything unknown gets the general "check the fields" line. */
 export const financeFieldError = (t: TFunction, code: string): string =>
@@ -209,6 +209,19 @@ export function ExpenseDialog({
               </Button>
             </div>
           </div>
+        )}
+
+        {form.category === 'marketing' && (
+          <Field label={t('console.finance.dialog.channel')} htmlFor="fx-channel" hint={t('console.finance.dialog.channelHint')}>
+            <select id="fx-channel" value={form.channel} onChange={(e) => set('channel', e.target.value as ExpenseForm['channel'])} className={cx(inputCls, 'h-11 appearance-auto py-0')}>
+              <option value="">{t('console.finance.dialog.channelNone')}</option>
+              {MARKETING_CHANNELS.map((c) => (
+                <option key={c} value={c}>
+                  {t(`console.marketing.channel.${c}`)}
+                </option>
+              ))}
+            </select>
+          </Field>
         )}
 
         <Field label={t('console.finance.dialog.kind')} hint={t(`console.finance.dialog.kindHint.${form.kind}`)}>

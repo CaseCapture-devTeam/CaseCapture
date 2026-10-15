@@ -94,7 +94,7 @@ import type {
   WalletAdjustInput,
   WalletAdjustResponse,
 } from '@casecapture/shared';
-import { paymentsAutoSettingsSchema, type AdminPortfoliosResponse, type ReaderHealthResponse } from '@casecapture/shared';
+import { paymentsAutoSettingsSchema, type AdminMarketingResponse, type AdminPortfoliosResponse, type MarketingSettingsPut, type MarketingTaskState, type ReaderHealthResponse } from '@casecapture/shared';
 import { authedBlob, authedCall, authedForm } from '@/features/auth/api';
 import type { PaymentsAutoSettings } from '@/features/billing/autoDecision';
 
@@ -254,6 +254,13 @@ export const adminApi = {
     savePrices: (prices: HostingPrices) => authedCall<HostingPrices>('PUT', '/admin/usage/prices', prices),
   },
   insights: (range: InsightRange, refresh = false) => get<AdminInsightsResponse>(`/admin/insights${toQuery({ range, refresh: refresh ? 1 : undefined })}`),
+
+  // ---- marketing (owner only)
+  marketing: {
+    get: (months: number) => get<AdminMarketingResponse>(`/admin/marketing${toQuery({ months })}`),
+    setTask: async (id: string, done: boolean): Promise<MarketingTaskState> => (await authedCall<{ task: MarketingTaskState }>('PUT', `/admin/marketing/tasks/${id}`, { done })).task,
+    putSettings: async (body: MarketingSettingsPut): Promise<MarketingSettingsPut> => (await authedCall<{ settings: MarketingSettingsPut }>('PUT', '/admin/marketing/settings', body)).settings,
+  },
 
   // ---- users
   users: {

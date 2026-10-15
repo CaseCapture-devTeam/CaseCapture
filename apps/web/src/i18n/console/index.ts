@@ -10,6 +10,7 @@ import { audit, invite, mfa, perm, team } from './team';
 import { insights } from './insights';
 import { messaging } from './messaging';
 import { finance } from './finance';
+import { marketing } from './marketing';
 import { usage } from './usage';
 import { payAuto } from './payAuto';
 import { portfoliosConsole } from '@/features/portfolio/consoleI18n';
@@ -38,6 +39,7 @@ export const consoleEn = {
   insights: insights.en,
   messaging: messaging.en,
   finance: finance.en,
+  marketing: marketing.en,
   usage: usage.en,
   payAuto: payAuto.en,
   portfolios: portfoliosConsole.en,
@@ -66,6 +68,7 @@ export const consoleAr = {
   insights: insights.ar,
   messaging: messaging.ar,
   finance: finance.ar,
+  marketing: marketing.ar,
   usage: usage.ar,
   payAuto: payAuto.ar,
   portfolios: portfoliosConsole.ar,
