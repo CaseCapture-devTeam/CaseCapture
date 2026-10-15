@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { calcPrice, priceSentence, seedPriceHelper, sliderBounds, MAX_CASES } from './priceHelper';
+import { DEFAULT_CASE_PRICE_PIASTERS, calcPrice, priceSentence, seedPriceHelper, sliderBounds, MAX_CASES } from './priceHelper';
 import { latestMonths } from './financeLogic';
 import { makeFinanceSummary } from './finance/fixture';
 
@@ -60,8 +60,8 @@ describe('price helper: starting from the real month', () => {
     const seed = seedPriceHelper(egp, 'EGP')!;
     expect(seed.fromRealNumbers).toBe(true);
     expect(seed.inputs.payingDentists).toBe(184);
-    expect(seed.inputs.casesPerDentist).toBe(20); // 100 EGP a dentist at 5 EGP a case
-    expect(seed.inputs.pricePerCase).toBe(500);
+    expect(seed.inputs.casesPerDentist).toBe(5); // 100 EGP a dentist at the default 20 EGP a case
+    expect(seed.inputs.pricePerCase).toBe(DEFAULT_CASE_PRICE_PIASTERS);
     expect(seed.inputs.costPerActive).toBe(155);
     expect(seed.base.otherExpenses).toBe(egp.expensesTotal - 155 * 239);
     const r = calcPrice(seed.inputs, seed.base);
@@ -73,8 +73,8 @@ describe('price helper: starting from the real month', () => {
 
   it("dollars start at the wallet price converted at the month's rate, and need a rate", () => {
     const seed = seedPriceHelper(usd, 'USD')!;
-    expect(seed.inputs.pricePerCase).toBeGreaterThan(9);
-    expect(seed.inputs.pricePerCase).toBeLessThan(11); // 5 EGP at 48.50 is about 10 cents
+    expect(seed.inputs.pricePerCase).toBeGreaterThan(40);
+    expect(seed.inputs.pricePerCase).toBeLessThan(42); // 20 EGP at 48.50 is about 41 cents
     expect(seedPriceHelper({ ...usd, rate: null }, 'USD')).toBeNull();
     const noRate = latestMonths(makeFinanceSummary({ currency: 'USD', rateFrom: null })).latest!;
     expect(seedPriceHelper(noRate, 'USD')).toBeNull();
@@ -83,7 +83,7 @@ describe('price helper: starting from the real month', () => {
   it('a month with no paying dentist starts from example numbers and says so', () => {
     const seed = seedPriceHelper({ ...egp, payingDentists: 0, avgIncomePerPayer: null, activeDentists: 0, incomeTotal: 0, profit: -egp.expensesTotal }, 'EGP')!;
     expect(seed.fromRealNumbers).toBe(false);
-    expect(seed.inputs).toMatchObject({ pricePerCase: 500, casesPerDentist: 10, payingDentists: 10, costPerActive: 0 });
+    expect(seed.inputs).toMatchObject({ pricePerCase: DEFAULT_CASE_PRICE_PIASTERS, casesPerDentist: 10, payingDentists: 10, costPerActive: 0 });
   });
 
   it('slider ranges always contain the starting value', () => {
@@ -135,10 +135,10 @@ describe('price helper: it starts from what is really saved (fault 2: it used to
     expect(seed.reference?.plan?.priceMonthly).toBe(Math.round((15_000 * 100) / 4850));
   });
 
-  it('when the saved price could not be read it says so (fromSavedPrice false) and falls back to 5 EGP', () => {
+  it('when the saved price could not be read it says so (fromSavedPrice false) and falls back to the default price (20 EGP)', () => {
     const seed = seedPriceHelper(egp, 'EGP', null)!;
     expect(seed).toMatchObject({ fromSavedPrice: false, reference: null });
-    expect(seed.inputs.pricePerCase).toBe(500);
+    expect(seed.inputs.pricePerCase).toBe(DEFAULT_CASE_PRICE_PIASTERS);
   });
 
   it('a month without payers starts from the saved price and example cases', () => {

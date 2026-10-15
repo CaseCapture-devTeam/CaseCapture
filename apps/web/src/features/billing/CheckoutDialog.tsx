@@ -752,7 +752,7 @@ function TopupStep({
                 >
                   <span className="text-[18px] font-bold leading-tight text-ink tnum">{formatMoneyExact(pay, lang)}</span>
                   <span className="text-[13px] font-semibold text-ink-3 tnum">{t('wallet.chipEquals', { count: cb.credits })}</span>
-                  {cb.free > 0 && <span className="rounded-full bg-reward px-2 py-0.5 text-[12px] font-bold text-on-reward tnum">{t('wallet.tierBonus', { bonus: cb.free })}</span>}
+                  {cb.free > 0 && <span className="rounded-full bg-reward px-2 py-0.5 text-[12px] font-bold text-on-reward tnum">{t('wallet.tierBonus', { count: cb.free, bonus: cb.free })}</span>}
                 </button>
               );
             })}

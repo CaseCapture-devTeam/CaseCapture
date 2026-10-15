@@ -1,4 +1,4 @@
-import type { FinanceCurrency, FinanceMonthDto } from '@casecapture/shared';
+import { DEFAULT_CREDITS_SETTINGS, type FinanceCurrency, type FinanceMonthDto } from '@casecapture/shared';
 import { costPerActiveDentist } from './financeLogic';
 
 /**
@@ -99,14 +99,14 @@ export interface PriceSeed {
   base: PriceBase;
   /** False when the month has no paying dentist: the sliders then start from round example numbers. */
   fromRealNumbers: boolean;
-  /** True when the starting price per case is the one saved in Settings (false: the console could not read it and used 5 EGP). */
+  /** True when the starting price per case is the one saved in Settings (false: the console could not read it and used the default price). */
   fromSavedPrice: boolean;
   /** The saved prices as they are in this currency, for the line that says where the sliders start from. */
   reference: { pricePerCase: number; plan: { nameEn: string; nameAr: string; priceMonthly: number; casesPerMonth: number | null; perCase: number | null } | null } | null;
 }
 
-/** What a case costs a dentist in the wallet when the console could not read the saved price (5 EGP): only a fallback, and the page says so. */
-export const DEFAULT_CASE_PRICE_PIASTERS = 500;
+/** What a case costs a dentist in the wallet when the console could not read the saved price (the shared default): only a fallback, and the page says so. */
+export const DEFAULT_CASE_PRICE_PIASTERS = DEFAULT_CREDITS_SETTINGS.pricePerCase;
 export const MAX_CASES = 60;
 const DEFAULT_CASES = 10;
 const DEFAULT_PAYING = 10;

@@ -834,7 +834,7 @@ describe('How it works: the later scenes (the app around the editor)', () => {
       { n: 24, has: ['Progress', '5 of 8 teeth finished', 'The same map on your patient’s page'], not: ['0 of 8', '1 of 8', '2 of 8', '3 of 8', '4 of 8'] },
       { n: 25, has: ['Pen', 'Zoom', 'Protected'], not: [] },
       // Scene 27 is already attached and approved (no empty slot, no "checking" line); scene 28 has both ticks and the caption, and the lock rests on the way.
-      { n: 27, has: ['InstaPay', 'Vodafone Cash', 'Recharge credits', 'Transfer successful', '300 EGP', 'Send', 'Approved · credits added'], not: ['Attach the payment screenshot', 'Checking your payment…'] },
+      { n: 27, has: ['InstaPay', 'Vodafone Cash', 'Recharge credits', 'Transfer successful', '200 EGP', 'Send', 'Approved · credits added'], not: ['Attach the payment screenshot', 'Checking your payment…'] },
       { n: 28, has: ['X-ray', 'Extraction', 'Graft', 'Locked', 'Pictures follow in a few seconds'], not: [] },
     ])('scene $n shows its end state with Motion Off', ({ n, has, not }) => {
       mount(`/how-it-works?scene=${n}`);

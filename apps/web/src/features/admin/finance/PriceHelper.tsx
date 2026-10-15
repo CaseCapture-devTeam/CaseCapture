@@ -85,7 +85,7 @@ export function PriceHelper({ month, currency, lang, real }: { month: FinanceMon
       <div data-finance="price-helper" className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="flex flex-col gap-3">
           {!seed.fromRealNumbers && <Callout>{t('console.finance.helper.example')}</Callout>}
-          {!seed.fromSavedPrice && <Callout tone="warn">{t('console.finance.helper.noSaved')}</Callout>}
+          {!seed.fromSavedPrice && <Callout tone="warn">{t('console.finance.helper.noSaved', { price: money(seed.inputs.pricePerCase) })}</Callout>}
           {seed.reference && (
             <p className="m-0 rounded-xl bg-surface-2 px-3.5 py-2.5 text-[13px] leading-relaxed text-ink-2" data-finance="price-reference">
               {t('console.finance.helper.startsFrom', { price: money(seed.reference.pricePerCase) })}{' '}

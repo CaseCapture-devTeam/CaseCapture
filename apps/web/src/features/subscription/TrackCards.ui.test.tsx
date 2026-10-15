@@ -10,7 +10,7 @@ vi.mock('dexie-react-hooks', () => ({ useLiveQuery: () => liveValue }));
 
 import { useBilling } from '@/features/billing/store';
 import { useCheckout } from '@/features/billing/checkoutStore';
-import { TrackCards } from './TrackCards';
+import { TrackCards, yearlyBenefit } from './TrackCards';
 
 const NBSP = new RegExp(String.fromCharCode(160), 'g');
 const MONTHLY: PlansResponse['plans'][number] = {
@@ -57,17 +57,210 @@ const card = (h: HTMLElement, track: string) => h.querySelector<HTMLElement>(`ar
 // Intl puts a no-break space between EGP and the number.
 const txt = (el: Element | null) => (el?.textContent ?? '').replace(NBSP, ' ');
 
-describe('TrackCards (the two ways to pay)', () => {
-  it('shows Credits and Monthly side by side on wide screens (two columns, stacked on phones), both the same height', () => {
+const BASIC: PlansResponse['plans'][number] = {
+  ...MONTHLY,
+  code: 'basic',
+  name: { en: 'Basic', ar: 'أساسي' },
+  priceMonthly: 15_000,
+  priceYearly: 150_000,
+  casesPerMonth: 10,
+  yearlyBonusCases: 0,
+};
+const PRO: PlansResponse['plans'][number] = { ...BASIC, code: 'pro', name: { en: 'Pro', ar: 'احترافي' }, priceMonthly: 30_000, priceYearly: 300_000, casesPerMonth: 25, badge: 'popular' };
+
+/** The Egypt price list: wallet 20 EGP a credit with +50 EGP on a 500 EGP recharge, Basic and Pro. */
+function egypt() {
+  useBilling.setState((s) => ({
+    plans: s.plans && { ...s.plans, plans: [BASIC, PRO] },
+    wallet: s.wallet && { ...s.wallet, pricePerCase: 2000, minTopup: 10_000, topupAmounts: [10_000, 20_000, 50_000], tiers: [{ pay: 50_000, bonus: 5000 }] },
+  }));
+}
+const bullets = (el: HTMLElement) => el.querySelectorAll(':scope > ul > li');
+const buttonOf = (el: HTMLElement) => el.querySelector<HTMLElement>(':scope > button');
+const switchOf = (h: HTMLElement) => h.querySelector('[data-testid="period-switch"]');
+const yearlyRadio = (h: HTMLElement) => [...h.querySelectorAll<HTMLElement>('[role="radio"]')].find((b) => txt(b).startsWith('Yearly'))!;
+const perCase = (el: HTMLElement | null) => txt(el!.querySelector('[data-testid="per-case"]'));
+
+describe('TrackCards (the wallet and every plan, as equals)', () => {
+  it('shows the Credits wallet and Basic and Pro as three equal cards: three across when wide, same height, the popular plan first on a phone', () => {
+    liveValue = 0;
+    egypt();
+    const h = mount();
+    const grid = h.querySelector('[data-testid="track-grid"]')!;
+    expect(grid.getAttribute('data-cards')).toBe('3');
+    expect(grid.className).toContain('@2xl:grid-cols-2');
+    expect(grid.className).toContain('@4xl:grid-cols-3');
+    expect(grid.className).toContain('items-stretch');
+    expect([...h.querySelectorAll('article[data-track]')].map((a) => a.getAttribute('data-track'))).toEqual(['credits', 'basic', 'pro']);
+    for (const t of ['credits', 'basic', 'pro']) expect(card(h, t)!.className, t).toContain('h-full');
+    expect(txt(card(h, 'credits'))).toContain('EGP 20 / case');
+    expect(txt(card(h, 'basic'))).toContain('EGP 150 / month');
+    expect(txt(card(h, 'basic'))).toContain('10 cases every month');
+    expect(txt(card(h, 'pro'))).toContain('EGP 300 / month');
+    expect(txt(card(h, 'pro'))).toContain('25 cases every month');
+    // The cost of one case, on every plan card.
+    expect(perCase(card(h, 'basic'))).toBe('EGP 15 a case');
+    expect(perCase(card(h, 'pro'))).toBe('EGP 12 a case');
+    // Only Pro is "Most popular"; on a phone it comes right after the switch.
+    expect(txt(card(h, 'pro'))).toContain('Most popular');
+    expect(txt(card(h, 'basic'))).not.toContain('Most popular');
+    expect(card(h, 'pro')!.className).toContain('order-first');
+    expect(card(h, 'basic')!.className).not.toContain('order-first');
+    expect(card(h, 'pro')!.getAttribute('data-popular')).toBe('true');
+    // Each card has its own button.
+    expect(card(h, 'credits')!.querySelector('button')?.textContent).toBe('Recharge credits');
+    expect(buttonOf(card(h, 'basic')!)?.textContent).toBe('Get Basic');
+    expect(buttonOf(card(h, 'pro')!)?.textContent).toBe('Get Pro');
+    // The rows each plan includes are on its card (the fold is closed on the screen, but they are there).
+    const features = card(h, 'basic')!.querySelector('[data-testid="plan-features"]')!;
+    expect(features.querySelectorAll('li')).toHaveLength(9);
+    expect(txt(features)).toContain('PowerPoint (PPTX)');
+    // The old "More plans" duplication is gone from this section.
+    expect(txt(h)).not.toContain('More plans');
+  });
+
+  it('one Monthly / Yearly switch changes every plan: price, cases for the year and the cost of a case; "2 months free" comes from the real prices', () => {
+    liveValue = 0;
+    egypt();
+    const h = mount();
+    expect(h.querySelectorAll('[role="radiogroup"]')).toHaveLength(1);
+    expect(switchOf(h)).toBeTruthy();
+    const yearly = yearlyRadio(h);
+    expect(txt(yearly)).toBe('Yearly2 months free');
+    expect(yearly.getAttribute('aria-checked')).toBe('false');
+    act(() => yearly.click());
+    expect(yearlyRadio(h).getAttribute('aria-checked')).toBe('true');
+    expect(txt(card(h, 'basic'))).toContain('EGP 1,500 / year');
+    expect(txt(card(h, 'basic'))).toContain('120 cases for the year');
+    expect(perCase(card(h, 'basic'))).toBe('EGP 12.5 a case');
+    expect(txt(card(h, 'pro'))).toContain('EGP 3,000 / year');
+    expect(txt(card(h, 'pro'))).toContain('300 cases for the year');
+    expect(perCase(card(h, 'pro'))).toBe('EGP 10 a case');
+    expect(txt(card(h, 'basic')!.querySelector('[data-testid="plan-box"]'))).toContain('Paid once a year. You save EGP 300 compared with paying monthly.');
+    // The buttons keep their words and send the yearly choice to the checkout.
+    expect(buttonOf(card(h, 'pro')!)?.textContent).toBe('Get Pro');
+    act(() => buttonOf(card(h, 'basic')!)!.click());
+    expect(useCheckout.getState().target).toEqual({ kind: 'plan', planCode: 'basic', billing: 'yearly' });
+    // And back.
+    act(() => [...h.querySelectorAll<HTMLElement>('[role="radio"]')].find((b) => txt(b) === 'Monthly')!.click());
+    expect(txt(card(h, 'basic'))).toContain('EGP 150 / month');
+    expect(perCase(card(h, 'pro'))).toBe('EGP 12 a case');
+  });
+
+  it('the switch says "Save N%" when yearly is not exactly some months free, and "N months free" only when it is true for every plan', () => {
+    liveValue = 0;
+    egypt();
+    useBilling.setState((s) => ({ plans: s.plans && { ...s.plans, plans: [BASIC, { ...PRO, priceYearly: 250_000 }] } }));
+    expect(txt(yearlyRadio(mount()))).toBe('YearlySave 31%');
+    expect(yearlyBenefit([BASIC, PRO])).toEqual({ kind: 'months', count: 2 });
+    expect(yearlyBenefit([BASIC, { ...PRO, priceYearly: 250_000 }])).toEqual({ kind: 'percent', pct: 31 });
+    expect(yearlyBenefit([{ ...BASIC, priceYearly: 165_000 }])).toEqual({ kind: 'months', count: 1 });
+    expect(yearlyBenefit([{ ...BASIC, priceYearly: null }])).toBeNull();
+    expect(yearlyBenefit([{ ...BASIC, priceYearly: 180_000 }])).toBeNull();
+  });
+
+  it('a plan with no yearly price stays monthly while the switch says yearly; with no yearly price anywhere there is no switch', () => {
+    liveValue = 0;
+    egypt();
+    useBilling.setState((s) => ({ plans: s.plans && { ...s.plans, plans: [{ ...BASIC, priceYearly: null }, PRO] } }));
+    const h = mount();
+    act(() => yearlyRadio(h).click());
+    expect(txt(card(h, 'basic'))).toContain('EGP 150 / month');
+    expect(txt(card(h, 'pro'))).toContain('EGP 3,000 / year');
+    act(() => root?.unmount());
+    host?.remove();
+    useBilling.setState((s) => ({ plans: s.plans && { ...s.plans, plans: [{ ...BASIC, priceYearly: null }, { ...PRO, priceYearly: null }] } }));
+    const h2 = mount();
+    expect(switchOf(h2)).toBeNull();
+    expect(h2.querySelector('[role="radiogroup"]')).toBeNull();
+    expect(txt(h2)).not.toContain('Yearly');
+  });
+
+  it('the recommendation is a ribbon and a line, never a reason to hide a plan: 12 cases in 30 days points to Basic + credits', () => {
+    liveValue = 12;
+    egypt();
+    const h = mount();
+    // Credits EGP 240; Basic EGP 150 + 2 more cases on credits = EGP 190; Pro EGP 300.
+    expect(card(h, 'basic')!.getAttribute('data-recommended')).toBe('true');
+    expect(txt(card(h, 'basic'))).toContain('Recommended for you');
+    expect(txt(card(h, 'pro'))).not.toContain('Recommended for you');
+    expect(txt(card(h, 'credits'))).not.toContain('Recommended for you');
+    expect(txt(h)).toContain('You made 12 cases in the last 30 days. Basic plus credits for the other 2 cases saves you EGP 50.');
+    expect(card(h, 'pro')).toBeTruthy();
+  });
+
+  it('4 cases in 30 days: the wallet is recommended (EGP 80 instead of EGP 150) and both plans are still there', () => {
+    liveValue = 4;
+    egypt();
+    const h = mount();
+    expect(txt(card(h, 'credits'))).toContain('Recommended for you');
+    expect(txt(h)).toContain('You made only 4 cases in the last 30 days. The wallet costs you EGP 80 instead of EGP 150.');
+    expect(card(h, 'basic')).toBeTruthy();
+    expect(card(h, 'pro')).toBeTruthy();
+    expect(txt(card(h, 'basic'))).not.toContain('Recommended for you');
+  });
+
+  it('the wallet card tells what a bigger recharge adds, from the saved bonus tiers (EGP 500 gives 2 free cases)', () => {
+    liveValue = 0;
+    egypt();
+    expect(txt(card(mount(), 'credits'))).toContain('Recharge EGP 500 and get 2 free cases');
+    act(() => root?.unmount());
+    host?.remove();
+    useBilling.setState((s) => ({ wallet: s.wallet && { ...s.wallet, tiers: [] } }));
+    expect(txt(card(mount(), 'credits'))).not.toContain('free case');
+  });
+
+  it('has one comparison table with a column for the wallet and for every plan, inside its own scrolling box', () => {
+    liveValue = 0;
+    egypt();
+    const h = mount();
+    const table = h.querySelector('table')!;
+    expect([...table.querySelectorAll('thead th')].slice(1).map((c) => txt(c))).toEqual(['Credits wallet', 'Basic', 'Pro']);
+    expect(table.querySelectorAll('tbody tr')).toHaveLength(4);
+    expect(txt(table)).toContain('EGP 20');
+    expect(txt(table)).toContain('EGP 15 a case');
+    expect(txt(table)).toContain('EGP 12 a case');
+    expect(txt(table)).toContain('10 cases');
+    expect(txt(table)).toContain('25 cases');
+    const box = h.querySelector('[data-testid="compare-scroll"]')!;
+    expect(box.className).toContain('overflow-x-auto');
+    expect(box.contains(table)).toBe(true);
+    expect(box.getAttribute('tabindex')).toBe('0');
+    act(() => yearlyRadio(h).click());
+    expect(txt(table)).toContain('EGP 12.5 a case');
+    expect(txt(table)).toContain('300 cases');
+    expect(txt(table)).toContain('Unused cases end with the year');
+  });
+
+  it('is in Arabic: names, the popular badge, the switch with "شهران مجانًا", per-case lines and the recharge bonus', async () => {
+    await i18n.changeLanguage('ar');
+    liveValue = 0;
+    egypt();
+    const h = mount();
+    expect(txt(card(h, 'basic'))).toContain('أساسي');
+    expect(txt(card(h, 'pro'))).toContain('احترافي');
+    expect(txt(card(h, 'pro'))).toContain('الأكثر طلبًا');
+    expect(txt(card(h, 'basic'))).not.toContain('الأكثر طلبًا');
+    expect(txt(card(h, 'credits'))).toContain('اشحن');
+    expect(txt(card(h, 'credits'))).toContain('حالتين مجانيتين');
+    expect(txt(h.querySelector('[data-testid="period-switch"]'))).toContain('شهران مجانًا');
+    expect(txt(card(h, 'pro')!.querySelector('[data-testid="per-case"]'))).toContain('للحالة');
+    expect(buttonOf(card(h, 'pro')!)?.textContent).toBe('احصل على احترافي');
+    expect([...h.querySelectorAll('thead th')].slice(1)).toHaveLength(3);
+  });
+});
+
+describe('TrackCards (one plan)', () => {
+  it('with a single plan there are two cards side by side, both the same height', () => {
     liveValue = 0;
     const h = mount();
     const grid = h.querySelector('[data-testid="track-grid"]')!;
-    expect(grid.className).toContain('md:grid-cols-2');
+    expect(grid.getAttribute('data-cards')).toBe('2');
+    expect(grid.className).toContain('@2xl:grid-cols-2');
+    expect(grid.className).not.toContain('@4xl:grid-cols-3');
     expect(grid.className).toContain('items-stretch');
     const credits = card(h, 'credits')!;
     const monthly = card(h, 'monthly')!;
-    expect(credits).toBeTruthy();
-    expect(monthly).toBeTruthy();
     expect(credits.className).toContain('h-full');
     expect(monthly.className).toContain('h-full');
     expect(txt(credits)).toContain('EGP 10 / case');
@@ -77,13 +270,13 @@ describe('TrackCards (the two ways to pay)', () => {
     expect(txt(credits)).toContain('Credits wallet');
     expect(txt(credits)).toContain('Never expires, no monthly reset');
     expect(txt(credits)).toContain('Recharge any amount from EGP 50');
-    expect(credits.querySelectorAll('li')).toHaveLength(4);
-    expect(monthly.querySelectorAll('li')).toHaveLength(5);
+    expect(bullets(credits)).toHaveLength(4);
+    expect(bullets(monthly)).toHaveLength(4);
     expect(txt(monthly)).toContain('A patient page uses 1 case, once per patient. Your first pages are free.');
     expect(txt(monthly)).toContain('A shared team case uses 1 case, once; your first shared cases are free.');
     expect(txt(credits)).toContain('share a case with colleagues (once per case; your first pages and shared cases are free)');
     expect(credits.querySelector('button')?.textContent).toBe('Recharge credits');
-    expect(monthly.querySelector('button')?.textContent).toBe('Get Monthly');
+    expect(buttonOf(monthly)?.textContent).toBe('Get Monthly');
   });
 
   it('with no cases yet there is a neutral tip and no ribbon', () => {
@@ -128,7 +321,7 @@ describe('TrackCards (the two ways to pay)', () => {
     liveValue = 12;
     const h = mount();
     expect(txt(card(h, 'monthly')!)).toContain('موصى بها لك');
-    expect(card(h, 'credits')!.querySelectorAll('li')).toHaveLength(4);
+    expect(bullets(card(h, 'credits')!)).toHaveLength(4);
     expect(txt(card(h, 'credits')!)).toContain('محفظة الرصيد');
     expect(txt(h.querySelector('[data-testid="wallet-balance"]'))).toContain('في محفظتك الآن');
     expect(txt(card(h, 'monthly')!)).toContain('وتستهلك الحالة المشتركة مع الفريق حالة واحدة، مرة واحدة؛ أول حالاتك المشتركة مجانية.');
@@ -169,14 +362,15 @@ describe('TrackCards (the two ways to pay)', () => {
     const h = mount();
     expect(card(h, 'credits')).toBeNull();
     expect(card(h, 'monthly')).toBeTruthy();
-    expect(h.querySelector('[data-testid="track-grid"]')!.className).not.toContain('md:grid-cols-2');
+    expect(h.querySelector('[data-testid="track-grid"]')!.className).not.toContain('@2xl:grid-cols-2');
+    expect(h.querySelector('[data-testid="track-grid"]')!.getAttribute('data-cards')).toBe('1');
   });
 
   it('the Monthly card has a coloured box: the cases every month and the saving next to credits', () => {
     liveValue = 0;
-    const box = mount().querySelector('[data-testid="monthly-box"]');
+    const box = mount().querySelector('[data-testid="plan-box"]');
     expect(txt(box)).toContain('Every month you get');
-    expect(txt(box?.querySelector('[data-testid="monthly-box-value"]') ?? null)).toBe('15 cases');
+    expect(txt(box?.querySelector('[data-testid="plan-box-value"]') ?? null)).toBe('15 cases');
     expect(txt(box)).toContain('You save EGP 50 every month compared with credits.');
     expect(txt(box)).not.toContain('Pay yearly');
   });
@@ -185,11 +379,11 @@ describe('TrackCards (the two ways to pay)', () => {
     liveValue = 0;
     useBilling.setState((s) => ({ plans: s.plans && { ...s.plans, plans: [{ ...MONTHLY, priceYearly: 100_000 }] } }));
     const h = mount();
-    expect(txt(h.querySelector('[data-testid="monthly-box"]'))).toContain('Pay yearly and save EGP 200 a year.');
+    expect(txt(h.querySelector('[data-testid="plan-box"]'))).toContain('Pay yearly and save EGP 200 a year.');
     const yearly = [...h.querySelectorAll<HTMLElement>('[role="radio"]')].find((b) => txt(b).includes('Yearly'))!;
-    expect(txt(yearly)).toBe('Yearly, save 17%');
+    expect(txt(yearly)).toBe('Yearly2 months free');
     act(() => yearly.click());
-    const box = h.querySelector('[data-testid="monthly-box"]');
+    const box = h.querySelector('[data-testid="plan-box"]');
     expect(txt(box)).toContain('You save EGP 200 compared with paying monthly.');
     expect(txt(box)).not.toContain('Pay yearly and save');
   });
@@ -197,7 +391,7 @@ describe('TrackCards (the two ways to pay)', () => {
   it('without credits the Monthly box shows no saving against credits', () => {
     liveValue = 0;
     useBilling.setState((s) => ({ wallet: s.wallet && { ...s.wallet, enabled: false } }));
-    expect(txt(mount().querySelector('[data-testid="monthly-box"]'))).toContain('One fixed price');
+    expect(txt(mount().querySelector('[data-testid="plan-box"]'))).toContain('One fixed price');
   });
 
   describe('renewing the plan you are on says when the new month starts', () => {
@@ -288,11 +482,11 @@ describe('TrackCards (the two ways to pay)', () => {
       const m = card(mount(), 'monthly')!;
       expect(txt(m)).toContain('EGP 1,000 / year');
       expect(txt(m)).toContain('200 cases for the year');
-      expect(txt(m)).toContain('About EGP 5 per case');
+      expect(txt(m.querySelector('[data-testid="per-case"]'))).toBe('EGP 5 a case');
       expect(txt(m)).toContain('Unused cases end with the year');
       expect(txt(m)).not.toContain('every month');
-      expect(txt(m.querySelector('[data-testid="monthly-box"]'))).toContain('Left this year');
-      expect(txt(m.querySelector('[data-testid="monthly-box-value"]'))).toBe('180 of 200 cases left');
+      expect(txt(m.querySelector('[data-testid="plan-box"]'))).toContain('Left this year');
+      expect(txt(m.querySelector('[data-testid="plan-box-value"]'))).toBe('180 of 200 cases left');
       expect(txt(m)).toContain('Renew Monthly');
     });
 
@@ -310,7 +504,7 @@ describe('TrackCards (the two ways to pay)', () => {
       liveValue = 0;
       onPool(3, { monthlyLimit: 15, period: undefined });
       const m = card(mount(), 'monthly')!;
-      expect(txt(m.querySelector('[data-testid="monthly-box"]'))).not.toContain('this year');
+      expect(txt(m.querySelector('[data-testid="plan-box"]'))).not.toContain('this year');
     });
 
     it('"Renew" opens the "How long?" pop-up right here and never leaves the page', () => {
