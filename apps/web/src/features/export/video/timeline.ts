@@ -40,6 +40,10 @@ export function hasContent(s: Scene): boolean {
     case 'intro':
     case 'card':
       return true;
+    case 'hello':
+      return s.seconds > 0;
+    case 'cast':
+      return s.patient.on || s.dentist.on;
     case 'problem':
       return (s.body.on && !!s.body.text.trim()) || s.photos.some((p) => p.on);
     case 'findings':

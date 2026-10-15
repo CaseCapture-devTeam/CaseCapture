@@ -97,7 +97,7 @@ export interface StoryInput {
 /** The parts of the film, in the order the studio lists them. */
 export type ChapterId = 'open' | 'problem' | 'records' | 'findings' | 'plan' | 'treatment' | 'result' | 'wipe' | 'close';
 
-export type SceneKind = 'intro' | 'problem' | 'findings' | 'gallery' | 'plan' | 'steps' | 'after' | 'wipe' | 'card';
+export type SceneKind = 'hello' | 'intro' | 'cast' | 'problem' | 'findings' | 'gallery' | 'plan' | 'steps' | 'after' | 'wipe' | 'card';
 
 /** A line of words the dentist can read, edit and switch off. `id` is unique in the whole storyboard. */
 export interface StoryText {
@@ -143,6 +143,8 @@ export interface SceneBase {
 }
 
 export type Scene =
+  | (SceneBase & { kind: 'hello'; title: StoryText; seconds: number; aspect: number })
+  | (SceneBase & { kind: 'cast'; role: 'intro' | 'outro'; lead: StoryText; patient: StoryText; dentist: StoryText })
   | (SceneBase & { kind: 'intro'; clinicName: string; doctor: string; pill: string; cover: StoryPhoto | null })
   | (SceneBase & { kind: 'problem'; title: StoryText; body: StoryText; photos: StoryPhoto[]; badge: string })
   | (SceneBase & { kind: 'findings'; title: StoryText; items: StoryItem[] })
@@ -183,6 +185,10 @@ export interface Storyboard {
   brand: { accent: string; deep: string } | null;
   sample: boolean;
   sampleMark: string;
+  /** The dentist's own hello is the first scene (its length in seconds and the shape of the clip), or null. */
+  hello: { seconds: number; aspect: number } | null;
+  /** The animated dentist and patient open and close the film. */
+  characters: boolean;
 }
 
 /** A case that cannot make a video says what is missing. */

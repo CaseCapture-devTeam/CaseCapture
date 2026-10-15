@@ -16,6 +16,7 @@ import {
 import { FONT_AR, FONT_SANS, FONT_SERIF, resolveStyle, type ResolvedStyle } from './style';
 import { ARABIC, layoutText, type TextLayout } from './text';
 import { PACKS } from './packs';
+import { castScene } from './packs/characters';
 import type { DrawKit } from './packs/kit';
 import { frameAt, type Frame } from './timeline';
 import type { Scene, Storyboard, StoryItem, StoryPhoto } from './types';
@@ -47,9 +48,15 @@ export interface Bitmap {
   softH?: number;
 }
 
+/** The dentist's own hello while the film is made: the picture of the clip at the second that was asked for (the engine seeks, then draws), or null before the first. */
+export interface HelloAsset {
+  current: Bitmap | null;
+}
+
 export interface Assets {
   photos: ReadonlyMap<string, Bitmap>;
   logo: Bitmap | null;
+  hello?: HelloAsset | null;
 }
 
 export interface Renderer {
@@ -1041,7 +1048,41 @@ export function createRenderer(mainCtx: Ctx, sb: Storyboard, assets: Assets, dep
     }
   };
 
-  const standard: { [K in Scene['kind']]: Draw<K> } = { intro, problem, findings, gallery, plan, steps, after, wipe, card: cardScene };
+  /** The dentist's own hello: the clip fitted whole in a frame under a heading (a drawn play button stands in where the clip is not decoded: the preview). */
+  const hello: Draw<'hello'> = (s, u) => {
+    cx.drawImage(img(contentBg), 0, 0);
+    heading(s.title.on ? s.title.text : '', u);
+    const f = frameFor(s.aspect, M.body.w, M.body.h);
+    const fr: Rect = flip({ x: M.body.x + (M.body.w - f.w) / 2, y: M.body.y + (M.body.h - f.h) / 2, ...f });
+    const k = E.segBack(u, 0.1, 0.8);
+    const end = card(fr.x, fr.y, fr.w, fr.h, { a: E.seg(u, 0.1, 0.5), s: 0.94 + 0.06 * k, r: M.radius });
+    cx.save();
+    rr(0, 0, fr.w, fr.h, M.radius);
+    cx.clip();
+    const cur = assets.hello?.current ?? null;
+    if (cur) {
+      photoContent(cur, cur.w / cur.h, fr.w, fr.h, M.radius, 0);
+    } else {
+      cx.fillStyle = col.soft;
+      cx.fillRect(0, 0, fr.w, fr.h);
+      cx.fillStyle = col.accent;
+      cx.beginPath();
+      cx.arc(fr.w / 2, fr.h / 2, Math.min(fr.w, fr.h) * 0.14, 0, Math.PI * 2);
+      cx.fill();
+      cx.fillStyle = col.onAccent;
+      const r = Math.min(fr.w, fr.h) * 0.06;
+      cx.beginPath();
+      cx.moveTo(fr.w / 2 - r * 0.6, fr.h / 2 - r);
+      cx.lineTo(fr.w / 2 + r * 1.1, fr.h / 2);
+      cx.lineTo(fr.w / 2 - r * 0.6, fr.h / 2 + r);
+      cx.closePath();
+      cx.fill();
+    }
+    cx.restore();
+    end();
+  };
+  let castDraw: Draw<'cast'> = () => undefined;
+  const standard: { [K in Scene['kind']]: Draw<K> } = { hello, intro, cast: (s, u, d) => castDraw(s, u, d), problem, findings, gallery, plan, steps, after, wipe, card: cardScene };
   // a look that tells the story another way draws some (or all) of its scenes itself, with the same tools
   const kit: DrawKit = {
     sb,
@@ -1083,6 +1124,7 @@ export function createRenderer(mainCtx: Ctx, sb: Storyboard, assets: Assets, dep
       cx.fillRect(0, 0, W, H);
     },
   };
+  castDraw = castScene(kit);
   const pack = PACKS[S.id]?.(kit);
   const draws = { ...standard, ...pack?.scenes } as { [K in Scene['kind']]: Draw<K> };
   const drawScene = (s: Scene, u: number, d: number) => {
