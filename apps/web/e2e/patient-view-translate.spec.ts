@@ -1,62 +1,24 @@
 import { webcrypto } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
-import { renderPatientPage } from '../src/features/patientPage/template';
-import type { PageContent, PageLine, PageTooth } from '../src/features/patientPage/content';
 import { encryptHtml, generateKey, type ShareCrypto } from '../src/features/share/crypto';
 
 /**
  * Pictures of the patient's page viewer with "Read in your language" (docs/round-30-preview/). Not part of the normal run: switch it on with
  *   PATIENT_VIEW_PICTURES=1 npx playwright test patient-view-translate --project=chromium
- * The server's answer is made up here (an encrypted page built from made-up data); nothing leaves the machine. The phone's own translator is made
+ * The page itself is written first by `npx vitest run src/features/patientPage/viewPictures.fixture` (with the same switch on) into e2e/.generated/ (the browser-test
+ * loader cannot read the page template, which uses Vite-only imports). The server's answer is made up here (an encrypted page built from made-up data); nothing leaves the machine. The phone's own translator is made
  * up too (a page script puts a small `Translator` on the window), because a desktop Chromium has no language pack.
  */
 const on = process.env.PATIENT_VIEW_PICTURES === '1';
 const OUT = new URL('../../../docs/round-30-preview/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const ID = 'AbCdEfGhIjKlMnOp';
 const c = webcrypto as unknown as ShareCrypto;
-
-const line = (key: string, text: string): PageLine => ({ key, text, source: 'plain', auto: text });
-const tooth = (lang: 'en' | 'ar'): PageTooth => ({
-  fdi: '16',
-  label: '16',
-  name: lang === 'ar' ? 'الرحى الأولى العلوية اليمنى' : 'Upper right first molar',
-  state: 'now',
-  found: [],
-  plan: [],
-  steps: [{ key: 's:p:0|crown', text: lang === 'ar' ? 'تاج' : 'Crown', status: 'now' }],
-  photos: [],
-});
-const content = (lang: 'en' | 'ar'): PageContent =>
-  ({
-    v: 1,
-    lang,
-    clinic: { name: 'Noor Dental', doctor: 'Dr Sara Hassan', logo: null },
-    firstName: 'Mona',
-    photos: [],
-    found: [line('f:x', lang === 'ar' ? 'تسوّس في أحد الأضراس' : 'A cavity in one of your molars')],
-    teeth: { system: 'FDI', dentition: 'permanent', items: [tooth(lang)] },
-    stages: [
-      {
-        id: 'p:0',
-        title: line('t:p:0', lang === 'ar' ? 'المرحلة الأولى: علاج الضرس' : 'First stage: treating the molar'),
-        owner: null,
-        state: 'current',
-        steps: [
-          { ...line('s:p:0|rct', lang === 'ar' ? 'علاج العصب' : 'Root canal treatment'), status: 'done' },
-          { ...line('s:p:0|crown', lang === 'ar' ? 'تاج' : 'Crown'), status: 'now' },
-        ],
-      },
-    ],
-    progress: { done: 1, total: 2, percent: 50 },
-    milestone: 'half',
-    nextVisit: lang === 'ar' ? 'الأحد 25 أكتوبر' : 'Sunday 25 October',
-    whatsapp: '201001234567',
-    madeWith: true,
-  }) as unknown as PageContent;
+const PAGE_FILE = new URL('./.generated/patient-view-page.html', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 
 async function serve(page: Page, translator: boolean) {
-  const html = renderPatientPage({ en: content('en'), ar: content('ar') }, {}, { origin: 'http://127.0.0.1' });
+  expect(existsSync(PAGE_FILE), 'run the fixture test first (see the note at the top)').toBe(true);
+  const html = readFileSync(PAGE_FILE, 'utf8');
   const { key, keyB64 } = await generateKey(c);
   const bytes = await encryptHtml(html, key, c);
   await page.route('**/v1/public/patient-page/*', (route) => route.fulfill({ status: 200, contentType: 'application/octet-stream', body: Buffer.from(bytes) }));

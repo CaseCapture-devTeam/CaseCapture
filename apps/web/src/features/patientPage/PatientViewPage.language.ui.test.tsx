@@ -390,7 +390,7 @@ describe('when the phone translates by itself', () => {
     await openSheet();
     expect(t.check).toHaveBeenCalledWith({ sourceLanguage: 'ar', targetLanguage: 'en-GB' });
     // an English phone reading the Arabic copy is offered English
-    expect(sheetText()).toContain('Translate to British English');
+    expect(sheetText()).toContain('Translate to English');
     await click('[data-testid="pv-translate-go"]');
     const d = new DOMParser().parseFromString(srcdoc(), 'text/html');
     expect(d.querySelector('.L-ar')!.getAttribute('dir')).toBe('ltr');

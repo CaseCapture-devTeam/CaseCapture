@@ -10,14 +10,31 @@ import { TranslationCancelled, getEngine, offerFor, phoneTags, translatePage, ty
 
 const W = VIEW_WORDS.translate;
 
-/** The name of a language, written in that language ("Español"). */
+/** The name of a language, written in that language ("español"); the country part of the phone's setting is left out to keep it short. */
 function languageName(tag: string): string {
+  const base = tag.split('-')[0]!;
   try {
-    return new Intl.DisplayNames([tag], { type: 'language' }).of(tag) ?? tag;
+    return new Intl.DisplayNames([base], { type: 'language' }).of(base) ?? base;
   } catch {
-    return tag;
+    return base;
   }
 }
+
+/** A button's words in both languages, the phone's first, on two lines so that a long language name never gets cut. */
+function TwoLines({ first, a, b }: { first: PageLang; a: string; b: string }) {
+  return (
+    <span className="flex min-w-0 flex-col items-center gap-0.5 py-0.5 text-center leading-snug">
+      <span lang={first} dir={first === 'ar' ? 'rtl' : 'ltr'}>
+        {a}
+      </span>
+      <span lang={first === 'ar' ? 'en' : 'ar'} dir={first === 'ar' ? 'ltr' : 'rtl'} className="text-[12.5px] font-normal opacity-90">
+        {b}
+      </span>
+    </span>
+  );
+}
+
+const wideButton = '!h-auto min-h-11 w-full whitespace-normal !px-4 py-2';
 
 /** One message in both languages, the phone's first: the viewer cannot know which one the patient reads best, so it shows both like the error screens do. */
 function Both({ first, children }: { first: PageLang; children: (lang: PageLang) => ReactNode }) {
@@ -101,7 +118,8 @@ export function TranslateControl({ html, source, translated, onTranslated, onRes
     }
   };
 
-  const label = `${W[first].label} · ${W[first === 'ar' ? 'en' : 'ar'].label}`;
+  const other: PageLang = first === 'ar' ? 'en' : 'ar';
+  const label = `${W[first].label} · ${W[other].label}`;
   const downloading = phase === 'working' && download !== null;
 
   return (
@@ -128,11 +146,11 @@ export function TranslateControl({ html, source, translated, onTranslated, onRes
               <p className="flex items-center gap-2 text-[15px] font-semibold text-ink" role="status">
                 <Check className="size-5 shrink-0 text-ok" aria-hidden />
                 <span>
-                  {W[first].done} · {W[first === 'ar' ? 'en' : 'ar'].done}
+                  {W[first].done} · {W[other].done}
                 </span>
               </p>
-              <Button variant="secondary" icon={<RotateCcw className="size-4" aria-hidden />} onClick={onRestore} data-testid="pv-original">
-                {W[first].showOriginal} · {W[first === 'ar' ? 'en' : 'ar'].showOriginal}
+              <Button variant="secondary" className={wideButton} icon={<RotateCcw className="size-4 shrink-0" aria-hidden />} onClick={onRestore} data-testid="pv-original">
+                <TwoLines first={first} a={W[first].showOriginal} b={W[other].showOriginal} />
               </Button>
             </>
           ) : offer === null ? (
@@ -167,8 +185,8 @@ export function TranslateControl({ html, source, translated, onTranslated, onRes
                       {W[first].failed}
                     </p>
                   )}
-                  <Button variant="primary" icon={<Languages className="size-4" aria-hidden />} onClick={() => void translate()} data-testid="pv-translate-go">
-                    {W[first].go(languageName(offer.target))} · {W[first === 'ar' ? 'en' : 'ar'].go(languageName(offer.target))}
+                  <Button variant="primary" className={wideButton} icon={<Languages className="size-4 shrink-0" aria-hidden />} onClick={() => void translate()} data-testid="pv-translate-go">
+                    <TwoLines first={first} a={W[first].go(languageName(offer.target))} b={W[other].go(languageName(offer.target))} />
                   </Button>
                 </>
               )}
