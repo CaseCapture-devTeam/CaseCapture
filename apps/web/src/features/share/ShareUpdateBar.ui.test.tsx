@@ -19,7 +19,7 @@ vi.mock('@/ui/overlays', async (orig) => ({ ...(await orig<typeof import('@/ui/o
 import { ShareUpdateBar } from './ShareUpdateBar';
 import { shareIsStale } from './update';
 import { armShareUpdate, useShareUpdatePrompt, usePatientBarShown } from './updatePrompt';
-import type { ShareLocal } from './store';
+import { rememberShare, type ShareLocal } from './store';
 
 vi.setConfig({ testTimeout: 30000 });
 
@@ -34,6 +34,12 @@ const q = (sel: string) => document.body.querySelector<HTMLElement>(sel);
 
 const local = (over: Partial<ShareLocal> = {}): ShareLocal => ({ shareId: 'AbCdEfGhIjKlMnOp', caseId: 'x', key: KEY, hidePatient: true, scope: 'highlights', createdAt: 1000, diesAt: Date.now() + 86_400_000, sharedAt: 1000, ...over });
 const link = (l: ShareLocal) => ({ id: l.shareId, local: l, dto: null });
+/** This device holds the link's key (a link it made or adopted) and the server names it for the case. */
+async function holds(l: ShareLocal) {
+  await rememberShare(l);
+  mocks.links.mockResolvedValue([link(l)]);
+  return l;
+}
 function aCase(over: Partial<CaseRecord> = {}): CaseRecord {
   const c = blankCase(sp);
   c.steps = { '0': [{ text: 'Extractions', hl: false }], '1': [], '2': [] };
@@ -101,7 +107,7 @@ describe('the "Update the shared case?" bar', () => {
   it('shows when armed and the live link is behind; Later puts it away', async () => {
     const c = aCase({ updatedAt: 5000 });
     putCase(c);
-    mocks.links.mockResolvedValue([link(local({ caseId: c.id, sharedAt: 1000 }))]);
+    await holds(local({ caseId: c.id, sharedAt: 1000 }));
     await mount();
     expect(bar()).toBeNull(); // nothing finished yet
     act(() => armShareUpdate(c.id));
@@ -116,22 +122,25 @@ describe('the "Update the shared case?" bar', () => {
   it('says nothing for a case with no live link, or one whose copy is up to date', async () => {
     const c = aCase({ updatedAt: 500 });
     putCase(c);
-    mocks.links.mockResolvedValue([link(local({ caseId: c.id, sharedAt: 1000 }))]);
+    await holds(local({ caseId: c.id, sharedAt: 1000 }));
     await mount();
     act(() => armShareUpdate(c.id));
     await settle();
     expect(bar()).toBeNull();
-    mocks.links.mockResolvedValue([]);
-    act(() => void useShareUpdatePrompt.setState({ caseId: null }));
-    act(() => armShareUpdate(c.id));
+    // a case that never had a link on this device: the server is not even asked
+    const other = aCase({ updatedAt: 9000 });
+    putCase(other);
+    mocks.links.mockClear();
+    act(() => armShareUpdate(other.id));
     await settle();
     expect(bar()).toBeNull();
+    expect(mocks.links).not.toHaveBeenCalled();
   });
 
   it('waits while the patient page bar is on screen', async () => {
     const c = aCase({ updatedAt: 5000 });
     putCase(c);
-    mocks.links.mockResolvedValue([link(local({ caseId: c.id }))]);
+    await holds(local({ caseId: c.id }));
     usePatientBarShown.setState({ shown: true });
     await mount();
     act(() => armShareUpdate(c.id));
@@ -145,8 +154,7 @@ describe('the "Update the shared case?" bar', () => {
   it('Update replaces the copy with the same link, says so, and the bar goes', async () => {
     const c = aCase({ updatedAt: 5000 });
     putCase(c);
-    const l = local({ caseId: c.id });
-    mocks.links.mockResolvedValue([link(l)]);
+    const l = await holds(local({ caseId: c.id }));
     await mount();
     act(() => armShareUpdate(c.id));
     await settle();
@@ -160,7 +168,7 @@ describe('the "Update the shared case?" bar', () => {
   it('a link that has ended is said so; a failure keeps the bar so the dentist can try again', async () => {
     const c = aCase({ updatedAt: 5000 });
     putCase(c);
-    mocks.links.mockResolvedValue([link(local({ caseId: c.id }))]);
+    await holds(local({ caseId: c.id }));
     await mount();
     act(() => armShareUpdate(c.id));
     await settle();
@@ -178,7 +186,7 @@ describe('the "Update the shared case?" bar', () => {
     await i18n.changeLanguage('ar');
     const c = aCase({ updatedAt: 5000 });
     putCase(c);
-    mocks.links.mockResolvedValue([link(local({ caseId: c.id }))]);
+    await holds(local({ caseId: c.id }));
     await mount();
     act(() => armShareUpdate(c.id));
     await settle();

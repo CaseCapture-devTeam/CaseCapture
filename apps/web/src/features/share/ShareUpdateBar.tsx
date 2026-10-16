@@ -11,6 +11,7 @@ import { fullPhotosMessage } from '@/features/drive/photosMessage';
 import { PicturesUnreadableError } from '@/features/photos/health/guard';
 import { isSample } from '@/features/sample/flag';
 import { syncCaseLinks, type CaseLink } from './known';
+import { loadShares } from './store';
 import { shareIsStale, updateSharedCopy, type UpdateOutcome } from './update';
 import { usePatientBarShown, useShareUpdatePrompt } from './updatePrompt';
 
@@ -58,10 +59,13 @@ export function ShareUpdateBar() {
     setLink(null);
     if (!armed || !c || !first) return;
     let live = true;
-    void syncCaseLinks(c, { online }).then((links) => {
-      if (!live) return;
-      setLink(links.find((l) => l.local && (!l.dto || l.dto.diesAt > Date.now())) ?? null);
-    });
+    // A case this device never made a link for costs nothing (no look at the server, no case id made): only a link whose key this device holds can be updated from here.
+    void loadShares(c.id)
+      .then((mine) => (mine.length === 0 ? [] : syncCaseLinks(c, { online })))
+      .then((links) => {
+        if (!live) return;
+        setLink(links.find((l) => l.local && (!l.dto || l.dto.diesAt > Date.now())) ?? null);
+      });
     return () => {
       live = false;
     };

@@ -156,6 +156,9 @@ export function ExportStep() {
   const [checkingCredit, setCheckingCredit] = useState(false);
   // A double tap must never start two exports (and so never two credit checks).
   const running = useRef(false);
+  /** The "Update the shared case?" bar is asked a moment after an export; leaving the step cancels it. */
+  const shareBarTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(shareBarTimer.current), []);
   const exportPlan = useExportPlan(c, photos);
   const duplicateAsNew = useDuplicateAsNew();
   const [reuse, setReuse] = useState<{ plan: Extract<typeof exportPlan, { kind: 'charge' }>; resolve: (v: ReuseChoice) => void } | null>(null);
@@ -526,8 +529,10 @@ export function ExportStep() {
           await useEditor.getState().flush();
           saved = useEditor.getState().c ?? c;
           void celebrateExport(newlyExported, t);
-          // A case with a shared link that is behind may now offer to update it (the bar shows only when there is one).
-          armShareUpdate(saved.id);
+          // A case with a shared link that is behind may now offer to update it (the bar shows only when there is one). A moment later, so the look at the device's links never competes with the export's own saving.
+          const sharedCaseId = saved.id;
+          window.clearTimeout(shareBarTimer.current);
+          shareBarTimer.current = window.setTimeout(() => armShareUpdate(sharedCaseId), 1500);
           void trackCaseExported(saved, {
             formats: files.map((f) => f.format),
             slideCount: totalPages,
