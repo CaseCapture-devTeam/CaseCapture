@@ -65,6 +65,11 @@ const click = async (el: Element | null | undefined) => {
   await act(async () => void (el as HTMLElement | undefined)?.click());
   await settle();
 };
+/** An SVG tooth has no .click(): a real click event. */
+const tapTooth = async (fdi: string) => {
+  await act(async () => void $(`[data-fdi="${fdi}"]`)!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
+  await settle();
+};
 const row = (text: string) => $$('[data-problem-row]').find((r) => clean(r.textContent).includes(text))!;
 /** Browse all by specialty, then the case's own group (Orthodontics, first), then the item with kinds, then one kind. */
 const browse = async (root: string, leaf: string) => {
@@ -74,6 +79,9 @@ const browse = async (root: string, leaf: string) => {
   await click($(`[data-option="${root}"]`));
   await click($(`[data-option="${leaf}"]`));
 };
+/** Browse all by specialty: how many items each tile says. The tooth pop-up shows exactly these (see OptionPicker.ui.test.tsx). */
+export const TILE_COUNTS = { ortho: 15, prostho: 7, resto: 5, endo: 3, perio: 3, implant: 1, surgery: 4, pedo: 3, other: 2 };
+const tileCounts = () => Object.fromEntries($$('[data-group-tile]').map((g) => [g.getAttribute('data-group-tile'), Number(/(\d+)/.exec(g.getAttribute('aria-label') ?? '')?.[1])]));
 const GONIAL = 'Small gonial angle (closed, horizontal form)';
 
 async function mount() {
@@ -247,10 +255,11 @@ describe('Other problems', () => {
     await mount();
     await click(row('Upper crowding').querySelector('[data-plan-other]'));
     await click($('[data-browse]'));
-    expect($$('[data-group-tile]').map((g) => g.getAttribute('data-group-tile'))).toEqual(['ortho']);
+    // the SAME tiles as the tooth pop-up (one catalogue), with the same counts; Orthodontics = the tooth moves + the 14 whole-mouth groups
+    expect(tileCounts()).toEqual(TILE_COUNTS);
     expect($('[data-group-tile="ortho"]')!.hasAttribute('data-case-group')).toBe(true);
     await click($('[data-group-tile="ortho"]'));
-    expect($$('[data-option]').map((b) => b.getAttribute('data-option'))).toEqual(['mAppliance', 'mExtraction', 'mSpace', 'mAnchorage', 'mExpansion', 'mGrowth', 'mVertical', 'mMechanics', 'mHabits', 'mImpacted', 'mSurgery', 'mFinishing', 'mRetention']);
+    expect($$('[data-option]').map((b) => b.getAttribute('data-option'))).toEqual(['orthoMove', 'mAppliance', 'mExtraction', 'mSpace', 'mAnchorage', 'mExpansion', 'mGrowth', 'mVertical', 'mMechanics', 'mHabits', 'mImpacted', 'mSurgery', 'mFinishing', 'mRetention', 'mAligner']);
     await click($('[data-option="mExtraction"]'));
     // no "Just Extraction pattern": only a treatment can be chosen
     expect($$('[data-option]').map((b) => b.getAttribute('data-option'))).toEqual(['mExtraction.none', 'mExtraction.fours', 'mExtraction.upper4Lower5', 'mExtraction.fives', 'mExtraction.upper4', 'mExtraction.upper5', 'mExtraction.lowerIncisor', 'mExtraction.lowerPm', 'mExtraction.secondMolars', 'mExtraction.asymmetric', 'mExtraction.firstMolars', 'mExtraction.serial', 'mExtraction.therapeutic']);
@@ -262,6 +271,63 @@ describe('Other problems', () => {
     expect(item[0]).toMatchObject({ row: 'Extractions', value: 'UR4 / UL4 / LR4 / LL4' });
     expect(current().plan.flatMap((p) => p.values).filter((v) => v === 'UR4 / UL4 / LR4 / LL4')).toHaveLength(1);
     expect(current().plan.find((p) => p.label === 'Extractions')!.values).toHaveLength(1);
+  });
+
+  it('a TOOTH treatment chosen for a problem asks "Which teeth?" right there: Done waits for a tooth and says why; then the chart, the plan line, the step and the link all get those teeth', async () => {
+    await mount();
+    await click(row('Upper crowding').querySelector('[data-plan-other]'));
+    await click($('[data-browse]'));
+    await click($('[data-group-tile="prostho"]'));
+    await click($('[data-option="crown"]'));
+    await click($('[data-option="crown.zirconia"]'));
+    // nothing is written yet; the question replaces the choices, with the quick choices and the map
+    expect($('[data-teeth-ask]')).not.toBeNull();
+    expect(Object.keys(current().problemPlans ?? {})).toHaveLength(0);
+    expect($$('[data-quick]').map((b) => b.getAttribute('data-quick'))).toEqual(expect.arrayContaining(['whole', 'upper', 'lower']));
+    const done = () => $<HTMLButtonElement>('[data-teeth-done]')!;
+    expect(done().disabled).toBe(true);
+    expect(clean($('[data-teeth-status]')!.textContent)).toBe('Pick the teeth for Crown · zirconia');
+    await tapTooth('26');
+    await tapTooth('16');
+    expect(done().disabled).toBe(false);
+    expect(clean($('[data-teeth-status]')!.textContent)).toBe('Teeth: 16, 26');
+    await click(done());
+    expect($('[data-teeth-ask]')).toBeNull();
+    // the tooth chart holds the treatment on exactly those teeth
+    const chart = (current().widgets as { teethPlan?: { teeth: Record<string, { plan: string[] }> } }).teethPlan!;
+    expect(Object.entries(chart.teeth).map(([f, e]) => [f, e.plan]).sort()).toEqual([['16', ['crown.zirconia']], ['26', ['crown.zirconia']]]);
+    // its plan line and its step were written as the tooth chart writes them, and the problem keeps the link with the chart option and the teeth
+    // (the chart may make one line and step for both teeth or one for each tooth, as the dentist taught it: the problem links to each)
+    const links = Object.values(current().problemPlans!)[0]!.items;
+    expect(links.every((l) => l.item === 'crown.zirconia')).toBe(true);
+    expect(links.flatMap((l) => l.teeth ?? []).sort()).toEqual(['16', '26']);
+    for (const l of links) {
+      expect(l.value).toMatch(/Crown/);
+      expect(l.step).toMatch(/Crown/);
+      expect(current().plan.flatMap((p) => p.values)).toContain(l.value);
+    }
+    expect($('[data-block="held"]')!.textContent).toMatch(/zirconia/i);
+    // taking it off the problem takes it off the chart too
+    await click($('[data-block="held"] [data-held-chip]'));
+    const after = (current().widgets as { teethPlan?: { teeth: Record<string, unknown> } }).teethPlan;
+    expect(Object.keys(after?.teeth ?? {})).toHaveLength(0);
+    expect(Object.values(current().problemPlans ?? {}).flatMap((p) => p.items)).toHaveLength(0);
+  });
+
+  it('a treatment that also serves the whole mouth (scaling) starts on Full mouth, and a search finds items of every specialty', async () => {
+    await mount();
+    await click(row('Gummy smile').querySelector('[data-plan-other]'));
+    typeInto($<HTMLInputElement>('[data-option-search]'), 'scaling');
+    await settle();
+    await click($('[data-result] , [role="option"]'));
+    expect($('[data-teeth-ask]')).not.toBeNull();
+    expect(clean($('[data-teeth-status]')!.textContent)).toBe('Full mouth');
+    expect($<HTMLButtonElement>('[data-teeth-done]')!.disabled).toBe(false);
+    await click($('[data-teeth-back]'));
+    expect($('[data-teeth-ask]')).toBeNull();
+    typeInto($<HTMLInputElement>('[data-option-search]'), 'hawley');
+    await settle();
+    expect(clean($('[data-search-slot]')!.parentElement!.textContent)).toContain('Hawley');
   });
 
   it('what he picked before comes first in "You use most", ahead of the starter list', async () => {

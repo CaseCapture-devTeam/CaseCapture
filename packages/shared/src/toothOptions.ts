@@ -136,6 +136,14 @@ export interface OptionL10n {
 /** A shape from the lists above, or one to three letters on a small pill; the colour is optional (it then follows the parent's, then the default). */
 export type ToothMark = { shape: MarkShape; color?: MarkColorId } | { badge: string; color?: MarkColorId };
 
+/**
+ * Where an option is meant to be used. `tooth` (the default when missing): on teeth. `mouth`: for the whole mouth, no teeth asked. `both`: either (scaling, whitening ...).
+ * An OPTIONAL field: a tree published before it existed reads exactly as before, and it is never part of the published tree (the app puts its whole-mouth options in by code),
+ * so an older app never meets it. A sub-option follows its parent when it says nothing.
+ */
+export type OptionScope = 'tooth' | 'mouth' | 'both';
+export const OPTION_SCOPES: readonly OptionScope[] = ['tooth', 'mouth', 'both'];
+
 export interface ToothOption {
   id: string;
   label: OptionL10n;
@@ -150,6 +158,8 @@ export interface ToothOption {
   children?: ToothOption[];
   /** Hidden from the picker unless a tooth holds it. */
   retired?: boolean;
+  /** Where it is used (see `OptionScope`). Missing = `tooth`. */
+  scope?: OptionScope;
 }
 
 export interface ToothOptionTree {
@@ -236,6 +246,7 @@ function schemas() {
         mark: markSchema.optional(),
         children: z.array(optionSchema, E.invalid).max(TOOTH_OPTION_LIMITS.children, E.many).optional(),
         retired: z.boolean(E.invalid).optional(),
+        scope: z.enum(OPTION_SCOPES as [OptionScope, ...OptionScope[]], E.invalid).optional(),
       },
       E.invalid,
     ),
@@ -339,6 +350,7 @@ function parseSide(raw: unknown, side: ToothOptionSide): ToothOption[] {
         ...(mark ? { mark } : {}),
         ...(children.length ? { children } : {}),
         ...(r.retired === true ? { retired: true } : {}),
+        ...(typeof r.scope === 'string' && (OPTION_SCOPES as readonly string[]).includes(r.scope) ? { scope: r.scope as OptionScope } : {}),
       });
     }
     return out;
@@ -424,6 +436,18 @@ export const ancestorsOf = (id: string): string[] => {
   const parts = id.split('.');
   return parts.map((_, i) => parts.slice(0, i + 1).join('.'));
 };
+/** Where an option is used: its own `scope`, else the nearest parent's, else `tooth`. An id the tree lacks reads as `tooth`. */
+export function optionScope(nodes: readonly ToothOption[], id: string): OptionScope {
+  let scope: OptionScope = 'tooth';
+  let list: readonly ToothOption[] = nodes;
+  for (const a of ancestorsOf(id)) {
+    const n = list.find((x) => x.id === a);
+    if (!n) break;
+    if (n.scope) scope = n.scope;
+    list = n.children ?? [];
+  }
+  return scope;
+}
 /** True when `a` is `b` or one of its ancestors or descendants (they are the same branch of one tooth). */
 export const isRelated = (a: string, b: string): boolean => a === b || a.startsWith(`${b}.`) || b.startsWith(`${a}.`);
 

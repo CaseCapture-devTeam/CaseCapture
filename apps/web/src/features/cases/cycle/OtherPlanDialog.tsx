@@ -27,6 +27,13 @@ import { ProblemPopup } from '@/features/specialties/widgets/teeth/ToothPopup';
 import { ToothStoryView } from '@/features/specialties/widgets/teeth/ToothStoryView';
 import { toothState, type ToothJourneyEntry } from '../toothJourney';
 import { chipKey } from '@/lib/chipAlias';
+import { pathLabel } from '@casecapture/shared';
+import { useToothTree } from '@/features/specialties/widgets/teeth/options.store';
+import { useCaseTeeth } from '../editor/StepTeeth';
+import { TeethAsk } from './TeethAsk';
+import { chooseToothItemNow, removeToothItemNow } from './toothForProblem';
+import { toast } from '@/ui/overlays';
+import { undoIfLast } from '../editor/decideActions';
 
 /**
  * "Choose a treatment" for the problems that are not tied to a tooth: the tooth pop-up itself (`ProblemPopup`, a bottom sheet on a phone, a dialog from the tablet width) with the very same
@@ -162,6 +169,10 @@ function Body({ rows, onClose }: { rows: readonly CoverageRow[]; onClose: () => 
   const many = rows.length > 1;
   // frozen for the time the pop-up is open: a tap must not reorder the suggestions (the choice is learned the moment it is made)
   const [formOpen, setFormOpen] = useState(false);
+  // a TOOTH treatment was tapped: the pop-up asks which teeth before anything is written
+  const [askTeeth, setAskTeeth] = useState<{ id: string; both: boolean } | null>(null);
+  const tree = useToothTree(c?.specialty);
+  const chart = useCaseTeeth(c);
   const choices = useRef<HTMLDivElement>(null);
   const onForm = useCallback((open: boolean) => {
     setFormOpen(open);
@@ -190,14 +201,19 @@ function Body({ rows, onClose }: { rows: readonly CoverageRow[]; onClose: () => 
 
   const have = (tg: OtherTarget) => itemsOfAny(c.problemPlans, [tg.key, ...(tg.also ?? [])]);
   const countOf = (p: OtherPick) => targets.filter((tg) => have(tg).some((i) => samePick(i, p))).length;
-  const chosen: OtherPick[] = [];
-  for (const tg of targets) for (const i of have(tg)) if (!chosen.some((x) => samePick(x, i))) chosen.push({ row: i.row, value: i.value });
+  const chosen: Array<OtherPick & { item?: string }> = [];
+  for (const tg of targets) for (const i of have(tg)) if (!chosen.some((x) => samePick(x, i))) chosen.push({ row: i.row, value: i.value, ...(i.item ? { item: i.item } : {}) });
 
   const toggle = (p: OtherPick) => {
-    if (countOf(p) === targets.length) void removeOtherAsk(targets, p);
+    if (countOf(p) === targets.length) void removeOtherAsk(targets, p, { ...chart, lang });
     else chooseOtherNow(targets, p);
   };
   const pressed = (p: OtherPick) => countOf(p) === targets.length;
+  /** A tooth treatment comes off the problems and the chart, with an Undo. */
+  const removeTooth = (id: string) => {
+    const undo = undoIfLast();
+    if (removeToothItemNow(targets, id, { ...chart, lang })) toast(t('cycle.other.removed', { treatment: pathLabel(tree.plan, undefined, id, lang) }), { action: { label: t('common.undo'), run: undo } });
+  };
   const partial = (p: OtherPick) => (many && countOf(p) > 0 && countOf(p) < targets.length ? t('cycle.other.partial', { n: countOf(p), total: targets.length }) : undefined);
 
   const title = many ? t('cycle.other.titleMany', { count: rows.length }) : say(rows[0]!.text);
@@ -231,10 +247,23 @@ function Body({ rows, onClose }: { rows: readonly CoverageRow[]; onClose: () => 
       title={<bdi>{title}</bdi>}
       description={many ? t('cycle.other.hintMany', { count: rows.length }) : <span data-other-source>{sourceLine(t, rows[0]!)}</span>}
       body={
+        askTeeth ? (
+          <TeethAsk
+            name={pathLabel(tree.plan, undefined, askTeeth.id, lang)}
+            both={askTeeth.both}
+            system={chart.system}
+            dentition={chart.dentition}
+            onBack={() => setAskTeeth(null)}
+            onDone={(teeth) => {
+              chooseToothItemNow(targets, askTeeth.id, teeth, { ...chart, lang, untitled: (n) => t('journey.untitled', { n }) });
+              setAskTeeth(null);
+            }}
+          />
+        ) : (
         <>
         <div ref={choices} className="scroll-thin flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain pe-1" data-other-choices>
           <ToothStoryView entry={story} lang={lang} keep="plan" oneLineSteps />
-          <ProblemPicker specialty={c.specialty} plan={sp.plan} suggested={suggested} many={many} total={rows.length} chosen={chosen} pressed={pressed} partial={partial} onToggle={toggle} onForm={onForm} {...(orthoLike ? { growth: { value: growth, onChange: setGrowth } } : {})} />
+          <ProblemPicker specialty={c.specialty} plan={sp.plan} suggested={suggested} many={many} total={rows.length} chosen={chosen} pressed={pressed} partial={partial} onToggle={toggle} onAskTeeth={(id, scope) => setAskTeeth({ id, both: scope === 'both' })} onRemoveTooth={removeTooth} onForm={onForm} {...(orthoLike ? { growth: { value: growth, onChange: setGrowth } } : {})} />
         </div>
 
         <section data-other-decide aria-live="polite" className={cx('scroll-thin flex h-[9.5rem] shrink-0 flex-col gap-3 sm:h-[12.5rem] overflow-y-auto rounded-xl border border-accent/40 bg-accent-soft/30 p-3', formOpen && 'hidden')}>
@@ -275,6 +304,7 @@ function Body({ rows, onClose }: { rows: readonly CoverageRow[]; onClose: () => 
           )}
         </section>
         </>
+        )
       }
     />
   );

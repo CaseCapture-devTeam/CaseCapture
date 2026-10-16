@@ -12,6 +12,7 @@ import {
   flattenTree,
   isRelated,
   mergeTrees,
+  optionScope,
   optionLabel,
   parentOf,
   parseToothLabels,
@@ -348,5 +349,28 @@ describe('plainOptionLabel (how a dentist says an option on its own)', () => {
     expect(plainOptionLabel(merged.findings, undefined, 'periodontal.calculus', 'en')).toBe('Calculus');
     const renamed = mergeTrees(perio, { findings: [{ id: 'periodontal', children: [{ id: 'periodontal.calculus', plain: l('Tartar', 'جير') }] }] });
     expect(plainOptionLabel(renamed.findings, undefined, 'periodontal.calculus', 'en')).toBe('Tartar');
+  });
+});
+
+describe('option scope (where an option is used)', () => {
+  const t = tree({ plan: [...tree().plan, node('mGroup', [node('mGroup.rme', undefined, { scope: 'mouth' }), node('mGroup.plain')], { scope: 'mouth' })] });
+  it('is optional: a tree without it reads as before and every option is a tooth option', () => {
+    expect(toothOptionTreeSchema.safeParse(tree()).success).toBe(true);
+    expect(optionScope(tree().plan, 'extraction.surgical.cyst')).toBe('tooth');
+    expect(optionScope(tree().plan, 'nothingThere')).toBe('tooth');
+  });
+  it('is accepted by the strict schema and kept by the tolerant parser, bad values are dropped', () => {
+    expect(toothOptionTreeSchema.safeParse(t).success).toBe(true);
+    const kept = parseToothOptionTree(JSON.parse(JSON.stringify(t)));
+    expect(kept.plan.find((n) => n.id === 'mGroup')?.scope).toBe('mouth');
+    const damaged = JSON.parse(JSON.stringify(t));
+    damaged.plan.find((n: ToothOption) => n.id === 'mGroup').scope = 'everywhere';
+    expect(parseToothOptionTree(damaged).plan.find((n) => n.id === 'mGroup')?.scope).toBeUndefined();
+  });
+  it('a sub-option follows its parent, and survives a merge with a published tree that does not know it', () => {
+    expect(optionScope(t.plan, 'mGroup.plain')).toBe('mouth');
+    const merged = mergeTrees(t, { plan: [{ id: 'mGroup', label: l('Renamed') }] });
+    expect(optionScope(merged.plan, 'mGroup.rme')).toBe('mouth');
+    expect(merged.plan.find((n) => n.id === 'mGroup')?.scope).toBe('mouth');
   });
 });

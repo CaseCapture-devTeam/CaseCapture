@@ -7,13 +7,14 @@ import { matchPlanRow, slotKey } from '@/features/templates/identity';
 import { toast, confirmDialog } from '@/ui/overlays';
 import { sameChip } from '@/lib/chipAlias';
 import { undoIfLast } from '../editor/decideActions';
+import { chartHowOf, unplanLinkOnDraft, type ChartHow } from './toothForProblem';
 import { deriveJourney } from '../journey';
 import { splitReasons } from '../justifyText';
 import { moveStep } from '../planDecide';
 import { writePlanStepCase } from '../planSteps';
 import { itemsOfAny, usedByOther, writeProblemPlans } from '../problemPlans';
 import type { CoverageRow } from './coverage';
-import { chooseOther, confirmOtherStage, defaultStage, dropLine, foldOther, locateStep, setOtherReasons, unchooseOther, type OtherPick } from './otherPlan';
+import { chooseOther, confirmOtherStage, defaultStage, dropLine, foldOther, locateStep, setOtherReasons, unchooseOther, writeTreatment, type OtherPick } from './otherPlan';
 
 /**
  * What the pop-up of "Choose a treatment" does to the case open in the editor, for ONE problem or for several ticked together. Every change is ONE editor update (so one Undo takes it
@@ -71,8 +72,26 @@ export function chooseOtherNow(targets: readonly OtherTarget[], pick: OtherPick,
   return true;
 }
 
+/**
+ * A WHOLE-MOUTH treatment chosen from a tooth's pop-up: its plan line and its step are written for the whole mouth (the tooth chart itself shows nothing for it). `targets` are the problems
+ * it answers (the tooth problem the pop-up was opened from): they remember the link, and the coverage counts them as answered. With no problem named only the line and the step are written.
+ * Returns whether anything changed.
+ */
+export function chooseMouthNow(targets: readonly OtherTarget[], pick: OtherPick): boolean {
+  if (targets.length) return chooseOtherNow(targets, pick);
+  const c = useEditor.getState().c;
+  if (!c) return false;
+  const sp = getSpecialty(c.specialty);
+  const found = defaultStage(deriveJourney(c, sp, { untitled }).stages, sp, getSpecialty, pick);
+  const how = { stageId: found?.stage?.id ?? '', guess: !!found && !found.sure };
+  const run = (x: CaseRecord): CaseRecord => writeTreatment(x, sp, pick, how).c;
+  if (run(c) === c) return false;
+  useEditor.getState().update((d) => writeAll(d, run(d)));
+  return true;
+}
+
 /** The treatment comes off these problems. Returns the plan line when no problem uses it any more (the caller may offer to take it out too). */
-export function removeOtherNow(targets: readonly OtherTarget[], pick: OtherPick): ProblemPlanItem | null {
+export function removeOtherNow(targets: readonly OtherTarget[], pick: OtherPick, how?: ChartHow): ProblemPlanItem | null {
   const c = useEditor.getState().c;
   if (!c) return null;
   const at = Date.now();
@@ -85,8 +104,13 @@ export function removeOtherNow(targets: readonly OtherTarget[], pick: OtherPick)
     }, x);
   const after = run(c);
   if (after === c) return null;
-  useEditor.getState().update((d) => writeAll(d, run(d)));
-  return last && !usedByOther(after.problemPlans, last.row, last.value, '') ? last : null;
+  const orphan = last && !usedByOther(after.problemPlans, last.row, last.value, '') ? last : null;
+  useEditor.getState().update((d) => {
+    writeAll(d, run(d));
+    // a TOOTH treatment chosen for this problem comes off the chart too (its line and step follow the chart), unless another problem still stands behind it
+    if (orphan?.item) unplanLinkOnDraft(d, orphan, how ?? chartHowOf(d, i18n.language.startsWith('ar') ? 'ar' : 'en'));
+  });
+  return orphan;
 }
 
 /** The plan line of a treatment and its untouched step come out of the case (one editor update). */
@@ -102,12 +126,13 @@ export function dropLineNow(item: ProblemPlanItem): void {
  * The pop-up took a treatment off some problems: say so with an Undo, and when no problem needs its plan line any more ask once whether the line and its step go too. Undo of the first
  * change is only offered while it is still the last one.
  */
-export async function removeOtherAsk(targets: readonly OtherTarget[], pick: OtherPick): Promise<void> {
+export async function removeOtherAsk(targets: readonly OtherTarget[], pick: OtherPick, how?: ChartHow): Promise<void> {
   const undo = undoIfLast();
-  const orphan = removeOtherNow(targets, pick);
+  const orphan = removeOtherNow(targets, pick, how);
   const t = i18n.t.bind(i18n);
   toast(t('cycle.other.removed', { treatment: pick.value }), { action: { label: t('common.undo'), run: undo } });
-  if (!orphan) return;
+  // a tooth treatment went off the chart together with its line and step: nothing left to ask
+  if (!orphan || orphan.item) return;
   const yes = await confirmDialog({ title: t('cycle.other.dropTitle'), body: t('cycle.other.dropBody', { treatment: orphan.value }), confirmLabel: t('cycle.other.dropYes'), cancelLabel: t('cycle.other.dropNo') });
   if (!yes) return;
   const again = undoIfLast();
