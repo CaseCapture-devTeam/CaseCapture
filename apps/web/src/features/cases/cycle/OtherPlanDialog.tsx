@@ -237,7 +237,7 @@ function Body({ rows, onClose }: { rows: readonly CoverageRow[]; onClose: () => 
           <ProblemPicker specialty={c.specialty} plan={sp.plan} suggested={suggested} many={many} total={rows.length} chosen={chosen} pressed={pressed} partial={partial} onToggle={toggle} onForm={onForm} {...(orthoLike ? { growth: { value: growth, onChange: setGrowth } } : {})} />
         </div>
 
-        <section data-other-decide aria-live="polite" className={cx('scroll-thin flex h-[12.5rem] shrink-0 flex-col gap-3 overflow-y-auto rounded-xl border border-accent/40 bg-accent-soft/30 p-3', formOpen && 'hidden')}>
+        <section data-other-decide aria-live="polite" className={cx('scroll-thin flex h-[9.5rem] shrink-0 flex-col gap-3 sm:h-[12.5rem] overflow-y-auto rounded-xl border border-accent/40 bg-accent-soft/30 p-3', formOpen && 'hidden')}>
           {chosen.length === 0 ? (
             <p data-other-decide-empty className="m-auto text-center text-[13px] leading-snug text-ink-3">
               {t('cycle.other.placeholder')}
