@@ -34,6 +34,7 @@ const en = {
     addGo: 'Add',
     suggestions: 'Suggestions',
     suggest: 'Add: {{text}}',
+    more: 'More for {{text}}',
     rename: 'Rename',
     renameLabel: 'Name of {{text}}',
     exists: 'Already in the list',
@@ -255,6 +256,7 @@ const en = {
     text_other: '{{count}} planned treatments have no step yet: {{names}}',
     add_one: 'Add its step',
     add_other: 'Add their steps',
+    more: '+{{count}}',
   },
   fold: {
     stepsNone: 'No steps yet',
@@ -313,6 +315,7 @@ const ar = {
     addGo: 'إضافة',
     suggestions: 'اقتراحات',
     suggest: 'إضافة: {{text}}',
+    more: 'المزيد لـ {{text}}',
     rename: 'إعادة تسمية',
     renameLabel: 'اسم {{text}}',
     exists: 'موجودة في القائمة',
@@ -589,6 +592,7 @@ const ar = {
     add_few: 'أضف خطواتها',
     add_many: 'أضف خطواتها',
     add_other: 'أضف خطواتها',
+    more: '+{{count}}',
   },
   fold: {
     stepsNone: 'لا توجد خطوات بعد',
