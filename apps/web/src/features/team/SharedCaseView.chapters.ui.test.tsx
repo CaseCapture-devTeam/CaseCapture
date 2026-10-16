@@ -238,7 +238,7 @@ describe('Plan', () => {
     expect(rows.length).toBeGreaterThan(1);
     expect(card.querySelector('[data-status="planned"] [data-treatments]')).not.toBeNull();
     expect(card.querySelector('[data-status="none"] [data-not-planned]')!.textContent).toContain('Not planned yet');
-    expect(card.querySelectorAll('button')).toHaveLength(0); // read only: no "Choose a treatment", no tooth buttons
+    expect(card.querySelectorAll('button:not([data-other-toggle]):not([data-findings-toggle])')).toHaveLength(0); // read only: no "Choose a treatment", no tooth buttons (only the folds open and close)
     expect(card.querySelector('[data-plan-it]')).toBeNull();
     expect(card.querySelector('[data-coverage]')!.textContent).toMatch(/^\d+ of \d+ problems have a treatment/);
     // beside the chart (in the same top grid), before the plan rows
