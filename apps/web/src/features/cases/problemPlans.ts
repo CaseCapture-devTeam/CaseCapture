@@ -1,6 +1,10 @@
 import type { CaseRecord, ProblemPlan, ProblemPlanItem, ProblemPlans } from '@/domain/types';
 import { chipKey as chipKeyOf, sameChip } from '@/lib/chipAlias';
-import { isPointKey, POINTS_MAX, POINT_KEY_MAX } from './pointPhotos';
+import { isPointKey as isPhotoKey, POINTS_MAX, POINT_KEY_MAX } from './pointPhotos';
+
+/** A problem is told apart by a point key of the diagnosis (`i:` a record's item, `c:` a typed chip) or by a reading of a clinical tool (`r:<tool>|<field>`). */
+export const isReadingKey = (k: unknown): k is string => typeof k === 'string' && k.startsWith('r:') && k.length > 4 && k.length <= POINT_KEY_MAX;
+const isPointKey = (k: unknown): k is string => isPhotoKey(k) || isReadingKey(k);
 
 /**
  * The treatments the dentist chose for the problems that are NOT tied to a tooth ("Increased overjet", "Gummy smile"), as pure functions: no React, no storage, no clock (the
@@ -37,7 +41,8 @@ export function parseProblemPlans(raw: unknown): ProblemPlans | undefined {
       if (item && !items.some((x) => sameChip(x.row, item.row) && sameChip(x.value, item.value))) items.push(item);
       if (items.length >= ITEMS_MAX) break;
     }
-    out[key] = { items, at: v.at };
+    const [label, group] = [words(v.label), words(v.group)];
+    out[key] = { items, at: v.at, ...(label ? { label } : {}), ...(group ? { group } : {}) };
   }
   return out;
 }
@@ -66,11 +71,13 @@ export function writeProblemPlans(d: Pick<CaseRecord, 'problemPlans'>, pp: Probl
 }
 
 /** A new value with this problem's list replaced (an old note of an emptied list is kept as a note). A case already holding the most problems keeps what it had. */
-export function setProblemItems(pp: unknown, key: string, items: readonly ProblemPlanItem[], at: number): ProblemPlans {
+export function setProblemItems(pp: unknown, key: string, items: readonly ProblemPlanItem[], at: number, about?: { label?: string; group?: string }): ProblemPlans {
   const d = parseProblemPlans(pp) ?? {};
   if (!isPointKey(key) || key.length > POINT_KEY_MAX) return d;
   if (!(key in d) && Object.keys(d).length >= POINTS_MAX) return d;
-  d[key] = { items: items.slice(0, ITEMS_MAX).map((i) => ({ ...i })), at };
+  const old = d[key];
+  const [label, group] = [about?.label ?? old?.label, about?.group ?? old?.group];
+  d[key] = { items: items.slice(0, ITEMS_MAX).map((i) => ({ ...i })), at, ...(label ? { label } : {}), ...(group ? { group } : {}) };
   return d;
 }
 

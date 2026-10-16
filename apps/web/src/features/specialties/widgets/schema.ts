@@ -1433,6 +1433,44 @@ const hintList = (h: string | readonly string[] | undefined): string[] => (h ===
 export const suggestionId = (s: Pick<Sug, 'target' | 'text'> & { hint?: string | readonly string[] }): string =>
   `${s.target}|${hintList(s.hint).join('/').toLowerCase()}|${s.text.toLowerCase()}`;
 
+/** One reading of a tool that is outside its norm (or flagged, or a chosen answer that is flagged), as a point the dentist can plan a treatment for. */
+export interface OutsideReading {
+  /** Stable within the tool: the field's key, and for a field inside a repeat `<repeat>.<group id>.<field>`. */
+  key: string;
+  label: L10n;
+  /** What the reading says ("Small gonial angle (closed, horizontal form)", "Class II, half unit"); without an interpretation "<measure>: <value>". Inside a repeat it starts with the group's heading. */
+  text: L10n;
+  /** Flagged, or marked far outside the norm (the tint is red). */
+  marked: boolean;
+  /** The chips the reading itself suggests (problem and key-finding targets): when the case has them as points, the reading is not offered a second time. */
+  suggested: string[];
+}
+
+/**
+ * Every reading of the tool outside its norm, in form order (a repeat's groups in place): numbers that are low / high / flagged and chosen answers whose option is flagged. A reading
+ * with no norm to compare with, a normal one and a hidden one are not listed. Never throws for stored data (it is parsed first).
+ */
+export function outsideNorm(def: WidgetSchema, raw: unknown, ctx?: ReadContext): OutsideReading[] {
+  const reading = interpret(def, raw, ctx);
+  const out: OutsideReading[] = [];
+  const walk = (fields: readonly Field[], scope: Scope, path: string, heading?: L10n) => {
+    for (const f of fields) {
+      if (scope.fields[f.key]?.hidden) continue;
+      if (f.kind === 'repeat') {
+        for (const g of scope.groups[f.key] ?? []) walk(f.fields, g, `${path}${f.key}.${g.id}.`, g.heading);
+        continue;
+      }
+      const r = scope.fields[f.key];
+      if (!r?.filled || r.hidden || !abnormal(r.status)) continue;
+      const own = r.interpretation ?? (isChoice(r) ? r.display : both(`${r.label.en}: ${r.display.en}`, `${r.label.ar}: ${r.display.ar}`));
+      const text = heading ? both(`${heading.en}: ${own.en}`, `${heading.ar}: ${own.ar}`) : own;
+      out.push({ key: `${path}${f.key}`, label: r.label, text, marked: rowTone(r) === 'danger', suggested: r.suggest.map((x) => x.text) });
+    }
+  };
+  walk(allFields(def), reading, '');
+  return out;
+}
+
 /** Chips this widget's readings suggest, de-duplicated, in form order. `specialty` drops chips meant for other specialties. */
 export function suggestions(def: WidgetSchema, raw: unknown, specialty?: string, ctx?: ReadContext): Suggested[] {
   const reading = interpret(def, raw, ctx);

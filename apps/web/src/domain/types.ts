@@ -199,6 +199,9 @@ export interface ProblemPlanItem {
 export interface ProblemPlan {
   items: ProblemPlanItem[];
   at: number;
+  /** Only for a reading of a clinical tool (key `r:<tool>|<field>`): its words and its tool's title when the treatment was chosen, so it can still be told after the reading is back in its norm. */
+  label?: string;
+  group?: string;
 }
 export type ProblemPlans = Record<string, ProblemPlan>;
 

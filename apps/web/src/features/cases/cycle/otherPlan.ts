@@ -53,7 +53,7 @@ export function defaultStage(stages: readonly StageView[], sp: Pick<Specialty, '
  * made like a tooth's (nothing merges into an existing step; the same treatment already open for another problem is that step), and the problem remembers the link.
  * `guess`: the stage is only the app's guess ("check stage"). The same case when the problem has it already.
  */
-export function chooseOther(c: CaseRecord, sp: Pick<Specialty, 'steps'>, key: string, pick: OtherPick, how: { stageId: string; guess: boolean; at: number }): CaseRecord {
+export function chooseOther(c: CaseRecord, sp: Pick<Specialty, 'steps'>, key: string, pick: OtherPick, how: { stageId: string; guess: boolean; at: number; about?: { label?: string; group?: string } }): CaseRecord {
   const have = itemsOf(c.problemPlans, key);
   if (have.some((i) => samePick(i, pick))) return c;
   const plan = c.plan.map((r) => ({ ...r, values: [...r.values] }));
@@ -70,7 +70,7 @@ export function chooseOther(c: CaseRecord, sp: Pick<Specialty, 'steps'>, key: st
   // the same treatment already open for another problem is that step: no new step, so no new guess either
   const reused = !!made && made.c === next && !!locateStep(deriveJourney(c, sp).stages, { step: made.text });
   const item: ProblemPlanItem = { row: row.label, value: written, ...(made ? { step: made.text } : {}), ...(made && how.guess && !reused ? { guess: true as const } : {}) };
-  return { ...next, problemPlans: setProblemItems(c.problemPlans, key, [...have, item], how.at) };
+  return { ...next, problemPlans: setProblemItems(c.problemPlans, key, [...have, item], how.at, how.about) };
 }
 
 /** The problem no longer has this treatment. `orphan`: no other problem uses its plan line, so the line (and its step) could go too. The same case when the problem had not chosen it. */

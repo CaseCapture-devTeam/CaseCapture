@@ -26,6 +26,8 @@ import { TEETH_TOOL, deriveDiagnosis, diagnosisLang, isToothItem, type Diagnosis
 import { answersOf } from './answers';
 import { diagnosisPoints } from '../diagnosisPoints';
 import { plannedOf } from './otherPlan';
+import { readingPoints } from './readings';
+import { isReadingKey, parseProblemPlans } from '../problemPlans';
 import { kindResolver, type KindOf, type PointKind } from './pointKind';
 import { readAuto } from './sync';
 
@@ -50,6 +52,8 @@ export interface CoverageRow {
   status?: CoverageStatus;
   /** A key finding: its words are among the key findings (it is starred in the Diagnose tab). */
   isKey?: boolean;
+  /** Only for a reading of a clinical tool outside its norm ("From your records", key `r:<tool>|<field>`): its tool, whether it is flagged, and `gone` once it is back in its norm (its treatments stay). */
+  reading?: { tool: string; marked: boolean; gone?: boolean };
   /** Only for a problem that is not tied to teeth, once the dentist chose treatments for it: each with its plan row and the title of the stage its step sits in now. */
   otherPlans?: Array<{ row: string; value: string; stage?: string }>;
   plannedTeeth: string[];
@@ -179,8 +183,25 @@ export function coverageOf(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, 
     });
   }
 
+  // The readings of the clinical tools outside their norm are OFFERED, not forced: below the problems, grouped by tool. One that a point already says (its chip, or the same words) is
+  // not listed twice. They wait for no treatment (they are not in "to plan") until the dentist chooses one for it; then it counts as planned.
+  const readings = readingPoints(c, sp, lang);
+  const live = new Set(readings.map((r) => r.key));
+  for (const rd of readings) {
+    if (seenText.some((x) => eqi(x, rd.text)) || rd.suggested.some((s) => seenText.some((x) => eqi(x, s)))) continue;
+    seenText.push(rd.text);
+    const plans = plannedOf(c, rd.key, stages);
+    rows.push({ id: `reading|${rd.tool}|${rd.key.slice(rd.key.indexOf('|') + 1)}`, key: rd.key, kind: 'problem', text: rd.text, column: rd.group, reading: { tool: rd.tool, marked: rd.marked }, teeth: [], plannedTeeth: [], unplannedTeeth: [], treatments: [], answering: [], offers: [], steps: 0, ...(plans.length ? { otherPlans: plans } : {}) });
+  }
+  // a reading with treatments that is back in its norm keeps them, and says so
+  for (const [key, p] of Object.entries(parseProblemPlans(c.problemPlans) ?? {})) {
+    if (!isReadingKey(key) || live.has(key) || !p.items.length) continue;
+    const tool = key.slice(2, key.indexOf('|'));
+    rows.push({ id: `reading|${tool}|${key.slice(key.indexOf('|') + 1)}`, key, kind: 'problem', text: p.label ?? key, ...(p.group ? { column: p.group } : {}), reading: { tool, marked: false, gone: true }, teeth: [], plannedTeeth: [], unplannedTeeth: [], treatments: [], answering: [], offers: [], steps: 0, otherPlans: plannedOf(c, key, stages) });
+  }
+
   const linked = rows.filter((r) => r.status);
-  const others = rows.filter((r) => !r.status && r.kind === 'problem');
-  const othersDone = others.filter((r) => r.otherPlans).length;
-  return { rows, planned: linked.filter((r) => r.status === 'planned').length + othersDone, toPlan: linked.filter((r) => r.status !== 'planned').length + others.length - othersDone };
+  const others = rows.filter((r) => !r.status && r.kind === 'problem' && !r.reading);
+  const done = rows.filter((r) => !r.status && r.kind === 'problem' && r.otherPlans).length;
+  return { rows, planned: linked.filter((r) => r.status === 'planned').length + done, toPlan: linked.filter((r) => r.status !== 'planned').length + others.filter((r) => !r.otherPlans).length };
 }
