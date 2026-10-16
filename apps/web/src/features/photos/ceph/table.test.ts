@@ -56,7 +56,7 @@ describe('positional table model', () => {
 
   it('defect 2: the header holds for the whole table (not for 30 rows) and a row with more numbers than header roles still reads', () => {
     const rows: TableSpec['rows'] = [];
-    for (let i = 0; i < 40; i++) rows.push({ label: i % 2 ? 'Overbite' : 'Overjet', cells: ['3.2', '2.5', '0.7'] });
+    for (let i = 0; i < 40; i++) rows.push({ label: i % 2 ? 'NL-NSL' : 'Z-angle', cells: ['3.2', '2.5', '0.7'] });
     rows.push({ label: 'SNA', cells: ['84.5', '82.0', '2.5', '9.9'] }); // an extra, unnamed column
     rows.push({ label: 'SNB', cells: ['79.2', '80.0', '-0.8', '9.9'] });
     rows.push({ label: 'ANB', cells: ['5.3', '2.0', '3.3', '9.9'] });
@@ -78,6 +78,31 @@ describe('positional table model', () => {
     ], top: 400 });
     const p = parsePageWords({ words: [...first, ...second], source: 'ocr', width: 1200, height: 800 });
     expect(values(p)).toEqual({ sna: 84.5, snb: 79.2, anb: 5.3, impa: 97, fma: 31, lafh: 58.2 });
+  });
+
+  it('overjet and overbite are kept, from a Dolphin-like table (group heading, value first) and a WebCeph-like one (mean then result)', () => {
+    const d = read(
+      dolphin({
+        rows: [
+          { label: 'SNA', cells: ['84.3°', '82.0', '2.0', '1.1'] },
+          { group: 'Dental' },
+          { label: 'Overjet', cells: ['4.5', '2.5', '2.5', '0.8'] },
+          { label: 'Overbite', cells: ['-1.5', '2.5', '2.5', '-1.6'] },
+        ],
+      }),
+    );
+    expect(values(d)).toEqual({ sna: 84.3, overjet: 4.5, overbite: -1.5 });
+    expect(byKey(d).overjet).toMatchObject({ unit: 'mm', labelMatch: 'exact' });
+    const wc = read({
+      header: [['Measurement', 40], ['Mean ± SD', 520], ['Result', 740]],
+      colX: [520, 740],
+      rows: [
+        { label: 'SNA', cells: ['82.0', '80.4'] },
+        { label: 'Overjet', cells: ['2.5', '6.1'] },
+        { label: 'Overbite', cells: ['2.5', '3.0'] },
+      ],
+    });
+    expect(values(wc)).toEqual({ sna: 80.4, overjet: 6.1, overbite: 3 });
   });
 
   it('WebCeph: "Mean ± SD" then "Result"; the garbled norm column does not matter', () => {

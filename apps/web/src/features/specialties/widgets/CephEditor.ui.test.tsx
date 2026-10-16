@@ -101,7 +101,7 @@ describe('Read values from a tracing', () => {
     choose(file());
     await flush(30);
     expect(fake.read).toHaveBeenCalledTimes(1);
-    expect(text()).toContain('We found 5 of 20 values');
+    expect(text()).toContain('We found 5 of 22 values');
     // the ones the report did not hold have a row of their own, ready to be typed into
     expect($$('[data-missing] > li').map((li) => li.getAttribute('data-reading'))).toContain('wits');
     expect($$('[data-missing] > li').map((li) => li.getAttribute('data-reading'))).toContain('fma');
@@ -183,7 +183,7 @@ describe('Read values from a tracing', () => {
     await openDialog();
     choose(file());
     await flush(30);
-    expect(text()).toContain('We found 3 of 20 values');
+    expect(text()).toContain('We found 3 of 22 values');
     expect($('[data-derived="anb"]')!.textContent).toContain('5°');
     click(button(/^Fill 2 values$/)!);
     await flush(30);
@@ -271,7 +271,7 @@ describe('Read values from a tracing', () => {
     await flush(30);
     choose(file());
     await flush(30);
-    expect(text()).toContain('وجدنا 5 قيم من 20');
+    expect(text()).toContain('وجدنا 5 قيم من 22');
     const value = $<HTMLInputElement>('[data-reading="sna"] input[inputmode="decimal"]')!;
     expect(value.value).toBe('84.5');
     expect(value.getAttribute('dir')).toBe('ltr');
@@ -294,8 +294,8 @@ describe('Read values from a tracing: the other analyses', () => {
     await openDialog();
     choose(file());
     await flush(30);
-    // 20 measurements in the analyses in use plus the 3 the report held from analyses that are off
-    expect(text()).toContain('We found 4 of 23 values');
+    // 22 measurements in the analyses in use plus the 3 the report held from analyses that are off
+    expect(text()).toContain('We found 4 of 25 values');
     expect(row('coA')).not.toBeNull();
     expect(row('saddle')).not.toBeNull();
     click(button(/^Fill 4 values/)!);

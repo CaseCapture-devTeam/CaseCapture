@@ -9,6 +9,8 @@ import { schemaTool, type ClinicalTool } from '../tool';
 import { isPrimary, positionOf, quadrantOf } from '../teeth/numbering';
 import { LITTLE_1975, LITTLE_FIELDS, TANAKA_JOHNSTON, TJ_FIELDS } from './orthoSpace';
 import { pagesBySet } from './setPages';
+import { OVERBITE_SHARED, OVERJET_SHARED } from './incisorBands';
+import { CEPH_NUMBER } from '../cephLinks';
 
 /** Labels the specialty's problem columns / plan rows are matched by (case-insensitive). */
 const DENTAL = 'Dental';
@@ -59,22 +61,8 @@ const OVERJET: NumberField = {
   key: 'overjet',
   abbr: 'OJ',
   label: both('Overjet', 'البروز الأفقي (Overjet)'),
-  unit: 'mm',
-  min: -15,
-  max: 20,
-  step: 0.5,
-  // Normal 1–3.5 mm: the upper limit is the IOTN grade-1 limit (3.5 mm); 2–4 mm and 2–3 mm are also quoted.
-  norm: { low: 1, high: 3.5 },
-  source: 'IOTN, Brook & Shaw 1989',
-  bands: [
-    { when: { lt: 0 }, label: both('Reverse overjet (anterior crossbite)', 'بروز معكوس (Anterior crossbite)'), tone: 'flag', suggest: [problem(DENTAL, 'Anterior crossbite'), finding('Crossbite')] },
-    { when: { gte: 0, lt: 1 }, label: both('Edge-to-edge incisors', 'قواطع حافة بحافة (Edge-to-edge)'), tone: 'low' },
-    // IOTN: more than 9 mm = grade 5a; more than 6 mm up to 9 mm = grade 4a.
-    { when: { gt: 9 }, label: both('Severely increased overjet (more than 9 mm)', 'زيادة شديدة في البروز الأفقي (أكثر من 9 مم)'), tone: 'flag', suggest: [problem(DENTAL, 'Increased overjet'), finding('Increased OJ', true)] },
-    { when: { gt: 6 }, label: both('Markedly increased overjet (more than 6 mm)', 'زيادة واضحة في البروز الأفقي (أكثر من 6 مم)'), tone: 'flag', suggest: [problem(DENTAL, 'Increased overjet'), finding('Increased OJ', true)] },
-    { when: { gt: 3.5 }, label: both('Increased overjet', 'زيادة في البروز الأفقي (Increased overjet)'), tone: 'high', suggest: [problem(DENTAL, 'Increased overjet'), finding('Increased OJ')] },
-    { when: { gte: 1, lte: 3.5 }, label: both('Normal overjet', 'بروز أفقي طبيعي'), tone: 'normal' },
-  ],
+  ...OVERJET_SHARED,
+  derive: CEPH_NUMBER('overjet'),
 };
 
 const OVERBITE: NumberField = {
@@ -82,20 +70,8 @@ const OVERBITE: NumberField = {
   key: 'overbite',
   abbr: 'OB',
   label: both('Overbite (mm)', 'العضة العميقة (Overbite) — مم'),
-  unit: 'mm',
-  min: -15,
-  max: 15,
-  step: 0.5,
-  // Textbooks quote 2–4 mm or 1–3 mm; 1–4 mm is used so borderline readings are not flagged.
-  norm: { low: 1, high: 4 },
-  source: 'Proffit, Contemporary Orthodontics (range widened, see note)',
-  bands: [
-    { when: { lt: 0 }, label: both('Anterior open bite', 'عضة مفتوحة أمامية (Anterior open bite)'), tone: 'flag', suggest: [problem(DENTAL, 'Anterior open bite'), finding('Open bite', true)] },
-    { when: { gte: 0, lt: 1 }, label: both('Reduced overbite / edge-to-edge', 'عضة منخفضة / حافة بحافة'), tone: 'low' },
-    { when: { gt: 6 }, label: both('Severely increased overbite (more than 6 mm)', 'عضة عميقة شديدة (أكثر من 6 مم)'), tone: 'flag', suggest: [problem(DENTAL, 'Increased overbite'), finding('Deep bite', true)] },
-    { when: { gt: 4 }, label: both('Increased overbite (deep bite)', 'عضة عميقة (Deep bite)'), tone: 'high', suggest: [problem(DENTAL, 'Increased overbite'), finding('Deep bite')] },
-    { when: { gte: 1, lte: 4 }, label: both('Normal overbite', 'عضة طبيعية'), tone: 'normal' },
-  ],
+  ...OVERBITE_SHARED,
+  derive: CEPH_NUMBER('overbite'),
 };
 
 const OVERBITE_PCT: NumberField = {
@@ -131,12 +107,16 @@ const crowdingBands = (arch: 'Upper' | 'Lower'): readonly Band[] => [
   { when: { lte: -1, gt: -4 }, label: both('Spacing', 'فراغات (Spacing)'), tone: 'low', suggest: [problem(DENTAL, 'Spacing'), finding('Spacing')] },
 ];
 
+/** Crowding is stored as a positive number and spacing as a negative one; the form asks for the word and the size. */
+const CROWDING_SIGN = { pos: both('Crowding', 'ازدحام'), neg: both('Spacing', 'فراغات') } as const;
+
 const CROWDING_U: NumberField = {
   kind: 'number',
   key: 'crowdingU',
   abbr: 'Upper',
-  layout: { pair: 'crowding', caption: both('Upper', 'العلوي'), title: both('Crowding (+) / spacing (−), in mm', 'ازدحام (+) / فراغات (−)، بالمم') },
-  label: both('Upper arch: crowding (+) / spacing (−)', 'القوس العلوي: ازدحام (+) / فراغات (−)'),
+  layout: { pair: 'crowding', caption: both('Upper', 'العلوي'), title: both('Crowding or spacing, in mm', 'ازدحام أو فراغات، بالمم') },
+  label: both('Upper arch: crowding or spacing', 'القوس العلوي: ازدحام أو فراغات'),
+  sign: CROWDING_SIGN,
   unit: 'mm',
   min: -20,
   max: 20,
@@ -150,7 +130,7 @@ const CROWDING_L: NumberField = {
   layout: { pair: 'crowding', caption: both('Lower', 'السفلي') },
   key: 'crowdingL',
   abbr: 'Lower',
-  label: both('Lower arch: crowding (+) / spacing (−)', 'القوس السفلي: ازدحام (+) / فراغات (−)'),
+  label: both('Lower arch: crowding or spacing', 'القوس السفلي: ازدحام أو فراغات'),
   bands: crowdingBands('Lower'),
 };
 

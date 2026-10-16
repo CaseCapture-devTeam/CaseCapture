@@ -30,7 +30,7 @@ describe('matchLabel: names the programs print', () => {
   });
 
   it('measurements the app does not track give nothing', () => {
-    for (const t of ['Overjet', 'Overbite', 'NL-NSL', 'Z-angle', 'Pogonion to NB', 'Maxilla to Cranial Base', 'Skelett - Wert in Grad', 'Patient: Test']) expect(key(t), t).toBeNull();
+    for (const t of ['NL-NSL', 'Z-angle', 'Pogonion to NB', 'Maxilla to Cranial Base', 'Skelett - Wert in Grad', 'Patient: Test']) expect(key(t), t).toBeNull();
   });
 
   it('two measurements in one cell are not one row label', () => {

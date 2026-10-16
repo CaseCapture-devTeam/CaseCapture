@@ -99,6 +99,8 @@ export const LABELS: Record<CephKey, string[]> = {
   jarabakSum: ['sum\\s*of\\s*(?:the\\s*)?(?:posterior\\s*|three\\s*)?angles?', 'total\\s*of\\s*(?:the\\s*)?angles', 'bj[oö]rk\\s*sum', 'jarabak\\s*sum'],
   sGo: ['posterior\\s*(?:face|facial)\\s*height', 'pfh(?!\\s*/)', 's\\s*-?\\s*go(?!\\s*/)'],
   nMe: ['anterior\\s*(?:face|facial)\\s*height', 'afh', 'total\\s*(?:anterior\\s*)?face\\s*height', 'tafh', 'n\\s*-?\\s*me'],
+  overjet: ['over\\s*-?\\s*jet', 'horizontal\\s*overlap', 'sagittale\\s*frontzahnstufe', 'resalte(?:\\s*horizontal)?'],
+  overbite: ['over\\s*-?\\s*bite', 'vertical\\s*overlap', 'uberbiss', 'vertikale\\s*frontzahnstufe', 'sobremordida(?:\\s*vertical)?'],
   jarabakRatio: ['s\\s*-?\\s*go\\s*/\\s*n\\s*-?\\s*me', 'pfh\\s*/\\s*afh', 'posterior\\s*/\\s*anterior(?:\\s*(?:face|facial))?(?:\\s*height)?(?:\\s*ratio)?', 'jarabak\\s*ratio', '(?:face|facial)\\s*height\\s*ratio'],
 };
 

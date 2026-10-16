@@ -22,6 +22,7 @@ import {
 import { describeSections, finding, problem } from '../normsKit';
 import { schemaTool, type ClinicalTool } from '../tool';
 import { pagesBySet } from './setPages';
+import { OVERBITE_SHARED, OVERJET_SHARED, withoutChips } from './incisorBands';
 
 /** Labels the specialty's problem columns / plan rows are matched by (case-insensitive). */
 const SKELETAL = 'Skeletal';
@@ -281,6 +282,28 @@ const E_LOWER: NumberField = {
     { at: 'high', label: both('Protrusive lower lip', 'بروز الشفة السفلى (Protrusive)'), suggest: [problem(SOFT, 'Protrusive lower lip')] },
     { at: 'low', label: both('Retrusive lower lip', 'تراجع الشفة السفلى (Retrusive)'), suggest: [problem(SOFT, 'Retrusive lower lip')] },
   ],
+};
+
+// The incisor relationship a tracing report prints (Dolphin, WebCeph, ...). The orthodontic analysis reads these two softly ("From ceph") until the
+// dentist types his own; the limits and words are shared with it (incisorBands.ts), without its problem-list chips.
+const OVERJET: NumberField = {
+  kind: 'number',
+  key: 'overjet',
+  abbr: 'OJ',
+  label: both('Overjet (mm)', 'البروز الأفقي (Overjet) — مم'),
+  ...OVERJET_SHARED,
+  bands: withoutChips(OVERJET_SHARED.bands),
+  docRules: ['The horizontal distance between the upper and lower incisal edges, as the tracing report prints it. The orthodontic analysis shows this number until a value is typed there.'],
+};
+
+const OVERBITE: NumberField = {
+  kind: 'number',
+  key: 'overbite',
+  abbr: 'OB',
+  label: both('Overbite (mm)', 'العضة العميقة (Overbite) — مم'),
+  ...OVERBITE_SHARED,
+  bands: withoutChips(OVERBITE_SHARED.bands),
+  docRules: ['The vertical overlap of the upper and lower incisors, as the tracing report prints it. The orthodontic analysis shows this number until a value is typed there.'],
 };
 
 /* ============================================================ more measurements: the other named analyses */
@@ -932,6 +955,7 @@ export const CEPH_SECTIONS = [
   { id: 'skeletal', title: both('Skeletal (antero-posterior)', 'الهيكل (أمامي–خلفي)'), fields: [SNA, SNB, ANB, SND, WITS, A_NPERP, POG_NPERP, CO_A, CO_GN, MM_DIFF, FACIAL_AXIS, FACIAL_DEPTH, CONVEXITY_MM, CONVEXITY_ANGLE, AB_PLANE] },
   { id: 'vertical', title: both('Vertical', 'العمودي'), fields: [FMA, SNMP, LAFH, LAFH_MM, LFH_ANGLE, Y_AXIS, OCC_FH, OCC_SN, SADDLE, ARTICULAR, GONIAL, JARABAK_SUM, S_GO, N_ME, JARABAK_RATIO] },
   { id: 'dental', title: both('Dental', 'الأسنان'), fields: [U1_SN, U1_NA, U1_NA_MM, L1_NB, L1_NB_MM, IMPA, FMIA, INTERINCISAL, L1_OCC, L1_APOG, U1_APOG] },
+  { id: 'incisorRel', title: both('Incisor relationship', 'علاقة القواطع'), fields: [OVERJET, OVERBITE] },
   { id: 'soft', title: both('Soft tissue', 'الأنسجة الرخوة'), fields: [NASOLABIAL, E_UPPER, E_LOWER] },
   { id: 'growth', title: both('Growth stage', 'مرحلة النمو'), fields: [CVM] },
   { id: 'classification', title: both('Classification', 'التصنيف'), fields: [SKELETAL_CLASS] },
@@ -944,7 +968,7 @@ export const CEPH_SECTIONS = [
 export const CEPH_SETS: readonly AnalysisSet[] = [
   { id: 'steiner', label: both('Steiner', 'ستاينر (Steiner)'), source: STEINER_1953, fields: ['sna', 'snb', 'anb', 'snd', 'u1sn', 'u1na', 'u1naMm', 'l1nb', 'l1nbMm', 'interincisal', 'occSn', 'snmp'] },
   { id: 'tweed', label: both('Tweed', 'تويد (Tweed)'), source: TWEED_1954, fields: ['fma', 'fmia', 'impa'] },
-  { id: 'extras', label: both('Other measurements (Wits, face height %, soft tissue)', 'قياسات أخرى (Wits، ارتفاع الوجه %، الأنسجة الرخوة)'), source: 'Jacobson 1975; Legan & Burstone 1980; Ricketts 1968', fields: ['wits', 'lafh', 'nla', 'eUpper', 'eLower'] },
+  { id: 'extras', label: both('Other measurements (Wits, face height %, soft tissue, overjet, overbite)', 'قياسات أخرى (Wits، ارتفاع الوجه %، الأنسجة الرخوة، البروز والعضة)'), source: 'Jacobson 1975; Legan & Burstone 1980; Ricketts 1968', fields: ['wits', 'lafh', 'nla', 'eUpper', 'eLower', 'overjet', 'overbite'] },
   { id: 'mcnamara', label: both('McNamara', 'ماكنمارا (McNamara)'), source: MCNAMARA_1984, fields: ['aNperp', 'pogNperp', 'coA', 'coGn', 'mmDiff', 'lafhMm'] },
   { id: 'ricketts', label: both('Ricketts', 'ريكيتس (Ricketts)'), source: RICKETTS, fields: ['facialAxis', 'facialDepth', 'fma', 'lfhAngle', 'convexityMm', 'l1apog', 'eUpper', 'eLower'] },
   { id: 'downs', label: both('Downs', 'داونز (Downs)'), source: DOWNS_1948, fields: ['facialDepth', 'convexityAngle', 'abPlane', 'fma', 'yAxis', 'occPlaneFh', 'interincisal', 'l1Occ', 'impa', 'u1apog'] },

@@ -217,7 +217,7 @@ export function crossToolInputs(schema: WidgetSchema): { field: string; ref: Inp
   const out: { field: string; ref: InputRef & { tool: string } }[] = [];
   const walk = (fields: readonly Field[], prefix: string) => {
     for (const f of fields) {
-      const refs = f.kind === 'number' || f.kind === 'computed' || f.kind === 'proposal' ? Object.values(f.inputs ?? {}) : f.kind === 'select' && f.derive ? Object.values(f.derive.inputs) : [];
+      const refs = f.kind === 'number' || f.kind === 'computed' || f.kind === 'proposal' ? [...Object.values(f.inputs ?? {}), ...(f.kind === 'number' && f.derive ? [f.derive.input] : [])] : f.kind === 'select' && f.derive ? Object.values(f.derive.inputs) : [];
       for (const ref of refs) if (ref.tool) out.push({ field: prefix + f.key, ref: ref as InputRef & { tool: string } });
       if (f.kind === 'repeat') walk(f.fields, `${prefix}${f.key}.`);
     }

@@ -15,13 +15,16 @@ export type CephKey =
   // Ricketts and Downs
   | 'facialAxis' | 'facialDepth' | 'lfhAngle' | 'convexityMm' | 'l1apog' | 'convexityAngle' | 'abPlane' | 'yAxis' | 'occPlaneFh' | 'l1Occ' | 'u1apog'
   // Jarabak
-  | 'saddle' | 'articular' | 'gonial' | 'jarabakSum' | 'sGo' | 'nMe' | 'jarabakRatio';
+  | 'saddle' | 'articular' | 'gonial' | 'jarabakSum' | 'sGo' | 'nMe' | 'jarabakRatio'
+  // Incisor relationship (copied by the orthodontic analysis)
+  | 'overjet' | 'overbite';
 export const CEPH_KEYS: readonly CephKey[] = [
   'sna', 'snb', 'anb', 'wits', 'fma', 'snmp', 'lafh', 'u1sn', 'impa', 'interincisal', 'nla', 'eUpper', 'eLower',
   'snd', 'u1na', 'u1naMm', 'l1nb', 'l1nbMm', 'occSn', 'fmia',
   'aNperp', 'pogNperp', 'coA', 'coGn', 'mmDiff', 'lafhMm',
   'facialAxis', 'facialDepth', 'lfhAngle', 'convexityMm', 'l1apog', 'convexityAngle', 'abPlane', 'yAxis', 'occPlaneFh', 'l1Occ', 'u1apog',
   'saddle', 'articular', 'gonial', 'jarabakSum', 'sGo', 'nMe', 'jarabakRatio',
+  'overjet', 'overbite',
 ];
 
 export type CephFlag =
@@ -111,6 +114,7 @@ export const UNITS: Record<CephKey, CephReading['unit']> = {
   aNperp: 'mm', pogNperp: 'mm', coA: 'mm', coGn: 'mm', mmDiff: 'mm', lafhMm: 'mm',
   facialAxis: '°', facialDepth: '°', lfhAngle: '°', convexityMm: 'mm', l1apog: 'mm', convexityAngle: '°', abPlane: '°', yAxis: '°', occPlaneFh: '°', l1Occ: '°', u1apog: 'mm',
   saddle: '°', articular: '°', gonial: '°', jarabakSum: '°', sGo: 'mm', nMe: 'mm', jarabakRatio: '%',
+  overjet: 'mm', overbite: 'mm',
 };
 
 /** Believable values for a patient (tighter than what the form accepts); a number outside is a misread or another column. */
@@ -121,6 +125,7 @@ export const SANE: Record<CephKey, [number, number]> = {
   aNperp: [-12, 15], pogNperp: [-25, 15], coA: [70, 115], coGn: [95, 150], mmDiff: [10, 50], lafhMm: [50, 95],
   facialAxis: [75, 105], facialDepth: [75, 100], lfhAngle: [35, 60], convexityMm: [-8, 12], l1apog: [-8, 12], convexityAngle: [-25, 25], abPlane: [-15, 5], yAxis: [50, 75], occPlaneFh: [-5, 25], l1Occ: [-5, 45], u1apog: [-6, 12],
   saddle: [105, 145], articular: [125, 165], gonial: [105, 145], jarabakSum: [360, 430], sGo: [45, 100], nMe: [80, 150], jarabakRatio: [45, 85],
+  overjet: [-10, 20], overbite: [-10, 15],
 };
 
 /**
