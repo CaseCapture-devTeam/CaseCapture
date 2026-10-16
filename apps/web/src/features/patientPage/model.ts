@@ -3,8 +3,11 @@ import type { CasePatientPage, CasePatientPageCharge } from '@/domain/types';
 import { SHARE_KEY_CHARS, fromBase64Url, toBase64Url } from '@/features/share/crypto';
 import { SAY_MAX, type PageSay } from './content';
 
-/** The address a patient opens: the app's own address, the page id, and the key after the `#` (a browser never sends that part to any server). */
-export const patientPageUrl = (origin: string, id: string, key: string): string => `${origin.replace(/\/+$/, '')}/p/${id}#${key}`;
+/**
+ * The address a patient opens: the app's own address, the page id, and the key after the `#` (a browser never sends that part to any server). With `lang`, the language the
+ * dentist sent it in follows the key inside the same part (`#<key>&l=en`), so the page opens in that language; the id, and so the link, never change.
+ */
+export const patientPageUrl = (origin: string, id: string, key: string, lang?: 'en' | 'ar'): string => `${origin.replace(/\/+$/, '')}/p/${id}#${key}${lang ? `&l=${lang}` : ''}`;
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isTime = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
@@ -103,7 +106,8 @@ export function parsePatientLink(text: string): { id: string; key: string } | nu
   const raw = text.trim();
   const at = raw.indexOf('#');
   if (at < 0) return null;
-  const key = raw.slice(at + 1).trim();
+  // the language a link was sent in (`&l=en`) is not part of the key
+  const key = raw.slice(at + 1).trim().split('&')[0]!.trim();
   const before = raw.slice(0, at).split(/[?]/)[0]!.replace(/\/+$/, '');
   const id = before.includes('/') ? (/\/p\/([^/]+)$/.exec(before)?.[1] ?? '') : before;
   if (!PATIENT_PAGE_ID_RE.test(id) || !isKey(key)) return null;

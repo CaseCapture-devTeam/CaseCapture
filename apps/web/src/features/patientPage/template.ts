@@ -402,7 +402,7 @@ function thumbHtml(id: string, shared: Shared): string {
 /** The first two thumbnails of the pictures that exist, and "+n" for the rest. `ids` are already known to be in `shared`. */
 function thumbsHtml(ids: readonly string[], shared: Shared): string {
   const more = ids.length - THUMBS;
-  return ids.slice(0, THUMBS).map((id) => thumbHtml(id, shared)).join('') + (more > 0 ? `<span class="thn" aria-hidden="true"><bdi dir="ltr">+${more}</bdi></span>` : '');
+  return ids.slice(0, THUMBS).map((id) => thumbHtml(id, shared)).join('') + (more > 0 ? `<span class="thn" aria-hidden="true"><bdi dir="ltr" translate="no">+${more}</bdi></span>` : '');
 }
 
 /**
@@ -471,13 +471,30 @@ function aboutByStep(teeth: PageTeeth | undefined, w: PageWords): Map<string, Ab
   return out;
 }
 
+/** Put a name or a number into the place of a sentence's place-holder, marked `translate="no"` so a translator (the phone's or the browser's) leaves it as written. The words around it stay translatable. */
+const SLOT_A = String.fromCharCode(0xe000);
+const SLOT_B = String.fromCharCode(0xe001);
+function around(sentence: (name: string) => string, name: string, attrs = 'translate="no"'): string {
+  const parts = sentence(SLOT_A).split(SLOT_A);
+  if (parts.length !== 2) return esc(sentence(name));
+  return `${esc(parts[0]!)}<bdi ${attrs}>${esc(name)}</bdi>${esc(parts[1]!)}`;
+}
+
+/** "3 of 8" in the progress ring: the two numbers are kept as written by a translator, the word between them is not. */
+function ringCountHtml(w: PageWords, done: number, total: number): string {
+  const first = (w.ringCount as (a: unknown, b: unknown) => string)(SLOT_A, SLOT_B).split(SLOT_A);
+  const second = (first[1] ?? '').split(SLOT_B);
+  if (first.length !== 2 || second.length !== 2) return esc(w.ringCount(done, total));
+  return `${esc(first[0]!)}<bdi translate="no">${done}</bdi>${esc(second[0]!)}<bdi translate="no">${total}</bdi>${esc(second[1]!)}`;
+}
+
 /** Up to this many tooth badges sit in the open under a step; more of them go inside a small `<details>`. */
 const BADGES_OPEN = 6;
 
 /** The badges of what a step is about: 44 px links to those teeth's (or that group's) sheets, a tooth's number written in the dentist's system. */
 function badgesHtml(list: readonly About[], k: Copy): string {
   if (!list.length) return '';
-  const one = (a: About) => `<a class="tb${a.group ? ' tbg' : ''}" href="#${k.p}${a.id}" aria-label="${esc(a.aria)}">${a.group ? `<bdi>${esc(a.text)}</bdi>` : `<bdi dir="ltr">${esc(a.text)}</bdi>`}</a>`;
+  const one = (a: About) => `<a class="tb${a.group ? ' tbg' : ''}" href="#${k.p}${a.id}" aria-label="${esc(a.aria)}">${a.group ? `<bdi>${esc(a.text)}</bdi>` : `<bdi dir="ltr" translate="no">${esc(a.text)}</bdi>`}</a>`;
   const all = `<div class="tbs">${list.map(one).join('')}</div>`;
   return list.length > BADGES_OPEN ? `<details class="tmore"><summary>${esc(k.w.teeth.more(list.length))}</summary>${all}</details>` : all;
 }
@@ -500,7 +517,7 @@ function stageHtml(s: PageStage, open: boolean, shared: Shared, badges: Readonly
   return (
     `<li class="stage is-${s.state}">${mark('mark')}<details${open ? ' open' : ''}><summary>` +
     `<h3>${esc(s.title.text)}</h3><span class="tag">${esc(word)}</span><span class="cnt">${esc(count)}</span>${pics.length ? `<span class="ths">${thumbsHtml(pics, shared)}</span>` : ''}</summary>` +
-    (s.owner ? `<p class="meta"><span class="owner"><bdi>${esc(w.with(s.owner))}</bdi></span></p>` : '') +
+    (s.owner ? `<p class="meta"><span class="owner"><bdi>${around(w.with, s.owner)}</bdi></span></p>` : '') +
     `<ul class="steps">${s.steps.map((x) => stepHtml(x, w, shared, badges, k)).join('')}</ul></details></li>`
   );
 }
@@ -514,7 +531,7 @@ function teamHtml(content: PageContent, k: Copy): string {
     const role = r.role === 'lead' ? w.team.lead : r.role === 'contributor' ? w.team.colleague : '';
     const sub = [r.specialty, role].filter(Boolean).join(' · ');
     return (
-      `<li><strong><bdi>${esc(r.name)}</bdi></strong>${sub ? `<span class="owner"><bdi>${esc(sub)}</bdi></span>` : ''}` +
+      `<li><strong><bdi translate="no">${esc(r.name)}</bdi></strong>${sub ? `<span class="owner"><bdi>${esc(sub)}</bdi></span>` : ''}` +
       (r.stages.length ? `<span class="owner"><bdi>${esc(w.team.stages(r.stages.join(sep)))}</bdi></span>` : '') +
       '</li>'
     );
@@ -543,7 +560,7 @@ function progressHtml(content: PageContent, k: Copy): string {
   return (
     `<section class="pcard" aria-labelledby="${k.p}h-progress"><h2 id="${k.p}h-progress">${esc(w.progress)}</h2><div class="prow">` +
     `<div class="ring"><svg viewBox="0 0 120 120" role="img" aria-label="${esc(sentence)}"><circle class="rt" cx="60" cy="60" r="${RING_R}"/>${value}</svg>` +
-    `<div class="rc" aria-hidden="true"><b>${esc(w.ringCount(progress.done, progress.total))}</b><span>${esc(w.ringCaption)}</span></div></div>` +
+    `<div class="rc" aria-hidden="true"><b>${ringCountHtml(w, progress.done, progress.total)}</b><span>${esc(w.ringCaption)}</span></div></div>` +
     `<div class="pside">${content.milestone ? `<p class="milestone">${esc(w.milestone[content.milestone])}</p>` : ''}` +
     `${content.nextVisit ? `<p class="pill">${esc(w.visitPill(content.nextVisit))}</p>` : ''}</div></div></section>`
   );
@@ -610,7 +627,7 @@ function toothSheetHtml(t: PageTooth, groups: ReadonlyMap<GroupId, PageGroup>, s
     {
       id: `t${t.fdi}`,
       headingId: `th${t.fdi}`,
-      heading: `<bdi>${esc(w.teeth.heading(t.label, nameOf(t, w)))}</bdi>`,
+      heading: `<bdi>${around((label) => w.teeth.heading(label, nameOf(t, w)), t.label, 'dir="ltr" translate="no"')}</bdi>`,
       state: t.state,
       found: t.found,
       plan: t.plan,
@@ -663,7 +680,7 @@ function teethHtml(content: PageContent, teeth: PageTeeth, shared: Shared, k: Co
     teeth.items
     .map(
       (t) =>
-        `<li><a class="tchip" href="#${k.p}t${t.fdi}" aria-label="${esc(w.teeth.aria(t.label, nameOf(t, w), w.teeth.state[t.state]))}"><span class="lgm ${cueOf(t.state)}"></span><bdi dir="ltr">${esc(t.label)}</bdi></a></li>`,
+        `<li><a class="tchip" href="#${k.p}t${t.fdi}" aria-label="${esc(w.teeth.aria(t.label, nameOf(t, w), w.teeth.state[t.state]))}"><span class="lgm ${cueOf(t.state)}"></span><bdi dir="ltr" translate="no">${esc(t.label)}</bdi></a></li>`,
     )
     .join('');
 
@@ -671,7 +688,7 @@ function teethHtml(content: PageContent, teeth: PageTeeth, shared: Shared, k: Co
   // A group is one area of the mouth, so with a group the counts speak of areas, never of a number of teeth.
   const teethDone = groups.length ? w.teeth.group.areasDone : w.teeth.sum.teethDone;
   const teethTodo = groups.length ? w.teeth.group.areasTodo : w.teeth.sum.teethTodo;
-  const row = (word: string, n: number) => `<div class="srow"><dt>${esc(word)}</dt><dd>${n}</dd></div>`;
+  const row = (word: string, n: number) => `<div class="srow"><dt>${esc(word)}</dt><dd translate="no">${n}</dd></div>`;
   const haveSteps = sum.steps.total > 0;
   const box = (cls: string, title: string, rows: string) => `<div class="sbox${cls}"><h3>${esc(title)}</h3><dl>${rows}</dl></div>`;
   const counts =
@@ -708,7 +725,7 @@ function copyHtml(content: PageContent, k: Copy, shared: Shared, logoBox: { w: n
   const logo = logoBox ? `<span class="logo"><svg viewBox="0 0 ${logoBox.w} ${logoBox.h}" aria-hidden="true" style="aspect-ratio:${logoBox.w}/${logoBox.h}"><use href="#${LOGO_ID}"/></svg></span>` : '';
   const head =
     clinic.name || clinic.doctor || logo
-      ? `<header class="clinic">${logo}<div>${clinic.name ? `<strong><bdi>${esc(clinic.name)}</bdi></strong>` : ''}${clinic.doctor ? `<span><bdi>${esc(clinic.doctor)}</bdi></span>` : ''}</div></header>`
+      ? `<header class="clinic">${logo}<div>${clinic.name ? `<strong><bdi translate="no">${esc(clinic.name)}</bdi></strong>` : ''}${clinic.doctor ? `<span><bdi translate="no">${esc(clinic.doctor)}</bdi></span>` : ''}</div></header>`
       : '';
 
   // The general group of photos (the ones linked to no problem and on no step), then the findings, each with its own photos under it.
@@ -733,7 +750,7 @@ function copyHtml(content: PageContent, k: Copy, shared: Shared, logoBox: { w: n
   return (
     `<main class="page">` +
     head +
-    `<div>${content.firstName ? `<p class="kicker"><bdi>${esc(w.hello(content.firstName))}</bdi></p>` : ''}<h1>${esc(w.title)}</h1><p class="intro">${esc(w.intro)}</p></div>` +
+    `<div>${content.firstName ? `<p class="kicker"><bdi>${around(w.hello, content.firstName)}</bdi></p>` : ''}<h1>${esc(w.title)}</h1><p class="intro">${esc(w.intro)}</p></div>` +
     progressHtml(content, k) +
     teeth +
     found +

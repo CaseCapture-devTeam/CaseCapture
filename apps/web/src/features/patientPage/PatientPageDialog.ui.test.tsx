@@ -444,7 +444,7 @@ describe('Patient page: making and sending it', () => {
     // the page has no language of its own now: `lang` is only kept for an older app version, and the wording is kept per language
     expect(page).toMatchObject({ id: ID, lang: 'en', showName: false, say: {}, sayBy: { en: {}, ar: {} } });
     expect(page.photoIds).toHaveLength(5);
-    // with the key the bytes open into the page, which opens in English and holds the Arabic copy too
+    // with the key the bytes open into the page, which is built with English checked (the viewer moves the mark to the language it was sent in) and holds the Arabic copy too
     const html = await decryptHtml(bytes, await importKey(page.key));
     expect(html).toContain('<html lang="en" dir="ltr">');
     expect(html).toContain('<div class="L L-ar" lang="ar" dir="rtl">');
@@ -452,7 +452,7 @@ describe('Patient page: making and sending it', () => {
     // the link card
     expect(body()).toContain("The patient's page is ready");
     const url = q('[data-testid="pp-url"]') as HTMLInputElement;
-    expect(url.value).toBe(`${window.location.origin}/p/${ID}#${page.key}`);
+    expect(url.value).toBe(`${window.location.origin}/p/${ID}#${page.key}&l=en`);
     expect(url.getAttribute('dir')).toBe('ltr');
     const wa = q('[data-testid="pp-whatsapp"]') as HTMLAnchorElement;
     expect(wa.href).toContain('https://wa.me/?text=');
@@ -682,6 +682,9 @@ describe('Patient page: in Arabic', () => {
     await settle(200);
     const wa = q('[data-testid="pp-whatsapp"]') as HTMLAnchorElement;
     expect(decodeURIComponent(wa.href)).toContain('السلام عليكم');
+    // the link inside the message (and the one on screen) carries the dentist's language after the key, so the page opens in Arabic
+    expect(decodeURIComponent(wa.href)).toMatch(new RegExp(`/p/${ID}#[A-Za-z0-9_-]{43}&l=ar`));
+    expect((q('[data-testid="pp-url"]') as HTMLInputElement).value).toMatch(/&l=ar$/);
   });
 });
 
@@ -952,11 +955,11 @@ describe('Patient page: "Show the specialists\' names"', () => {
     await click(q('#pp-show-specialists'));
     expect(q('#pp-show-specialists')!.getAttribute('aria-checked')).toBe('true');
     expect(noteTexts().some((t) => t.includes('Dr. Khaled'))).toBe(true);
-    expect(await frameDoc()).toContain('with Dr. Khaled');
+    expect(await frameDoc()).toContain('with <bdi translate="no">Dr. Khaled</bdi>');
     await click(q('[data-testid="pp-preview-toggle"]'));
     await click(create());
     await settle(200);
-    expect(await sent()).toContain('with Dr. Khaled');
+    expect(await sent()).toContain('with <bdi translate="no">Dr. Khaled</bdi>');
     expect(useEditor.getState().c!.patientPage!.specialists).toBe(true);
   });
 
@@ -975,7 +978,7 @@ describe('Patient page: "Show the specialists\' names"', () => {
     await saveCase(c);
     await render();
     expect(q('#pp-show-specialists')!.getAttribute('aria-checked')).toBe('true');
-    expect(await frameDoc()).toContain('with Dr. Khaled');
+    expect(await frameDoc()).toContain('with <bdi translate="no">Dr. Khaled</bdi>');
     await act(async () => root!.unmount());
     host?.remove();
     document.body.innerHTML = '';
@@ -999,7 +1002,7 @@ describe('Patient page: "Show the specialists\' names"', () => {
     expect(body()).not.toContain('patientPage.showSpecialists');
     expect(body()).not.toContain('{{');
     await click(q('#pp-show-specialists'));
-    expect(await frameDoc()).toContain('مع Dr. Khaled');
+    expect(await frameDoc()).toContain('مع <bdi translate="no">Dr. Khaled</bdi>');
     document.documentElement.dir = 'ltr';
   });
 });

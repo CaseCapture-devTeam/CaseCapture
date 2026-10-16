@@ -220,7 +220,7 @@ describe('the bar: "Tell the patient"', () => {
     await settle();
     expect(mocks.update).toHaveBeenCalledTimes(1);
     expect(whatsapp()).toMatch(/^https:\/\/wa\.me\/\?text=/);
-    const url = `${window.location.origin}/p/AAAAAAAAAAAAAAAA#${c.patientPage!.key}`;
+    const url = `${window.location.origin}/p/AAAAAAAAAAAAAAAA#${c.patientPage!.key}&l=en`;
     expect(message()).toMatch(/^Hello,\n\nGood news: the treatment of your upper right first molar is finished\.\nYour page is updated\.\n\n\*On your page:\*\n• /);
     // the link sits alone on its own line, then the closing block
     expect(message()!.split('\n')).toContain(url);

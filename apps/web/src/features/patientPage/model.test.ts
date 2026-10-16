@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isLive, parsePatientPage, patientPageUrl, saysOf } from './model';
+import { isLive, parsePatientLink, parsePatientPage, patientPageUrl, saysOf } from './model';
 
 const KEY = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8';
 const good = () => ({ id: 'AAAAAAAAAAAAAAAA', key: KEY, lang: 'en', photoIds: ['p1', 'p2'], showName: true, say: { 'f:x': 'My words' }, createdAt: 5, updatedAt: 9, hash: 'abc' });
@@ -104,6 +104,20 @@ describe('patientPageUrl', () => {
   it('is the app address, /p/<id>, and the key after the #', () => {
     expect(patientPageUrl('https://app.test', 'AAAAAAAAAAAAAAAA', KEY)).toBe(`https://app.test/p/AAAAAAAAAAAAAAAA#${KEY}`);
     expect(patientPageUrl('https://app.test///', 'AAAAAAAAAAAAAAAA', KEY)).toBe(`https://app.test/p/AAAAAAAAAAAAAAAA#${KEY}`);
+  });
+
+  it('with a language, the dentist\'s language follows the key inside the # part: the id, and so the link, never change', () => {
+    expect(patientPageUrl('https://app.test', 'AAAAAAAAAAAAAAAA', KEY, 'en')).toBe(`https://app.test/p/AAAAAAAAAAAAAAAA#${KEY}&l=en`);
+    expect(patientPageUrl('https://app.test', 'AAAAAAAAAAAAAAAA', KEY, 'ar')).toBe(`https://app.test/p/AAAAAAAAAAAAAAAA#${KEY}&l=ar`);
+    // nothing but the fragment differs, so the server (which never sees the fragment) cannot tell the two apart
+    expect(new URL(patientPageUrl('https://app.test', 'AAAAAAAAAAAAAAAA', KEY, 'ar')).search).toBe('');
+    expect(patientPageUrl('https://app.test', 'AAAAAAAAAAAAAAAA', KEY, 'ar').split('#')[0]).toBe(patientPageUrl('https://app.test', 'AAAAAAAAAAAAAAAA', KEY).split('#')[0]);
+  });
+
+  it('a link with a language still reads as the same page when it is pasted back', () => {
+    expect(parsePatientLink(`https://app.test/p/AAAAAAAAAAAAAAAA#${KEY}&l=ar`)).toEqual({ id: 'AAAAAAAAAAAAAAAA', key: KEY });
+    expect(parsePatientLink(`AAAAAAAAAAAAAAAA#${KEY}&l=en`)).toEqual({ id: 'AAAAAAAAAAAAAAAA', key: KEY });
+    expect(parsePatientLink(`https://app.test/p/AAAAAAAAAAAAAAAA#${KEY}`)).toEqual({ id: 'AAAAAAAAAAAAAAAA', key: KEY });
   });
 });
 

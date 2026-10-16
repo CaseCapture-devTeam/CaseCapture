@@ -57,7 +57,7 @@ const ar = (html: string) => copyOf(html, 'ar');
 const count = (html: string, needle: string) => html.split(needle).length - 1;
 
 describe('the document', () => {
-  it('is standalone HTML that opens in English, with the viewport, noindex and a title in both languages', () => {
+  it('is standalone HTML that is built with English checked (the viewer opens it as it was sent, else as the phone speaks), with the viewport, noindex and a title in both languages', () => {
     const html = page();
     expect(html.startsWith('<!doctype html>')).toBe(true);
     expect(html).toContain('<html lang="en" dir="ltr">');
@@ -226,9 +226,9 @@ describe('the sections, in order', () => {
   it('greets by first name only when it is on', () => {
     expect(page()).not.toContain('Mona');
     const named = page(ortho(), { showName: true });
-    expect(en(named)).toContain('<p class="kicker"><bdi>Hello Mona</bdi></p>');
+    expect(en(named)).toContain('<p class="kicker"><bdi>Hello <bdi translate="no">Mona</bdi></bdi></p>');
     expect(named).not.toContain('Hassan Ali');
-    expect(ar(named)).toContain('أهلًا Mona');
+    expect(ar(named)).toContain('أهلًا <bdi translate="no">Mona</bdi>');
   });
 
   it('puts before and after side by side with their captions, and other photos below, every picture through <use>', () => {
@@ -281,8 +281,8 @@ describe('the specialists', () => {
       expect(off).not.toContain('مع د');
     }
     const on = page(c, { showSpecialists: true });
-    expect(en(on)).toContain('<span class="owner"><bdi>with Dr. Khaled</bdi></span>');
-    expect(ar(on)).toContain('<bdi>مع Dr. Khaled</bdi>');
+    expect(en(on)).toContain('<span class="owner"><bdi>with <bdi translate="no">Dr. Khaled</bdi></bdi></span>');
+    expect(ar(on)).toContain('<bdi>مع <bdi translate="no">Dr. Khaled</bdi></bdi>');
   });
 });
 
@@ -293,10 +293,10 @@ describe('the progress', () => {
     const html = page(c);
     expect(html).not.toContain('<progress');
     expect(en(html)).toContain('<svg viewBox="0 0 120 120" role="img" aria-label="1 of 3 steps done">');
-    expect(en(html)).toContain('<div class="rc" aria-hidden="true"><b>1 of 3</b><span>Steps done</span></div>');
+    expect(en(html)).toContain('<div class="rc" aria-hidden="true"><b><bdi translate="no">1</bdi> of <bdi translate="no">3</bdi></b><span>Steps done</span></div>');
     expect(en(html)).toContain('A good start. Every visit moves you one step forward.');
     expect(ar(html)).toContain('aria-label="الخطوات المنجزة: 1 من 3"');
-    expect(ar(html)).toContain('<b>1 من 3</b><span>الخطوات المنجزة</span>');
+    expect(ar(html)).toContain('<b><bdi translate="no">1</bdi> من <bdi translate="no">3</bdi></b><span>الخطوات المنجزة</span>');
     expect(ar(html)).toContain('بداية طيبة. كل زيارة تقرّبك خطوة.');
   });
 
@@ -355,7 +355,7 @@ describe('the progress', () => {
     expect(html).toContain('<span class="tag">Next</span>');
     expect(html).toContain('<span class="cnt">2 steps</span>');
     expect(ar(page(c))).toContain('<span class="cnt">الخطوات: 2</span>');
-    expect(html).toContain('<bdi>with Dr. Sara</bdi>');
+    expect(html).toContain('<bdi>with <bdi translate="no">Dr. Sara</bdi></bdi>');
     expect(html).toContain('class="step is-done"');
     expect(html).toContain('class="step is-now"');
     expect(html).toContain('<span class="sr"> (Done)</span>');

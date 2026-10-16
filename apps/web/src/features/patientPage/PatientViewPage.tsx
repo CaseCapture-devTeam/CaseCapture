@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import { Link2Off, LoaderCircle, Lock, ShieldAlert, WifiOff } from 'lucide-react';
 import { PATIENT_PAGE_ID_RE } from '@casecapture/shared';
@@ -6,6 +6,8 @@ import { Button } from '@/ui/primitives';
 import { ShareDecryptError, ShareFormatError, ShareKeyError, decryptHtml, hasWebCrypto, importKey } from '@/features/share/crypto';
 import { fetchPublicPatientPage } from './api';
 import { VIEW_WORDS } from './viewWords';
+import { parseViewHash, phoneLanguage, pickLanguage, withLanguage } from './viewLang';
+import { TranslateControl } from './TranslateControl';
 
 type View = { kind: 'loading' } | { kind: 'noKey' } | { kind: 'noCrypto' } | { kind: 'offline' } | { kind: 'gone' } | { kind: 'badKey' } | { kind: 'ready'; html: string };
 
@@ -67,16 +69,21 @@ function StateScreen({ icon, words, action }: { icon: ReactNode; words: { ar: { 
 }
 
 /**
- * The page a patient's link opens (`/p/<id>#<key>`). Public, and nothing else: no app around it, no sign-up bar, no counting of any kind. The encrypted
+ * The page a patient's link opens (`/p/<id>#<key>`, or `#<key>&l=en|ar` when the dentist's language travels with it). Public, and nothing else: no app around it, no sign-up bar, no counting of any kind. The encrypted
  * page is downloaded fresh, opened with the key from the address after the `#` (which no request carries) and shown in a frame that can neither run
  * scripts nor reach this app: the page is plain HTML and CSS, and the sandbox has no `allow-scripts` and no `allow-same-origin`.
  */
 export default function PatientViewPage() {
   const { id = '' } = useParams();
   const { hash } = useLocation();
-  const key = hash.replace(/^#/, '');
+  // The part after the `#` is the key, then (optionally) the language the dentist sent the page in. No server ever sees either.
+  const { key, lang: sentLang } = useMemo(() => parseViewHash(hash), [hash]);
   const [view, setView] = useState<View>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  // The phone's own translation of the copy being read (the patient's choice, never automatic); null = the page as it was sent.
+  const [translated, setTranslated] = useState<string | null>(null);
+  const language = pickLanguage(sentLang, phoneLanguage());
+  const original = useMemo(() => (view.kind === 'ready' ? withLanguage(view.html, language) : ''), [view, language]);
 
   // The tab says what this is, never who the patient is; search engines are asked to keep the page out.
   useEffect(() => {
@@ -96,6 +103,7 @@ export default function PatientViewPage() {
     let live = true;
     const done = (v: View) => live && setView(v);
     setView({ kind: 'loading' });
+    setTranslated(null);
     if (!PATIENT_PAGE_ID_RE.test(id)) done({ kind: 'gone' });
     else if (!key) done({ kind: 'noKey' });
     else if (!hasWebCrypto()) done({ kind: 'noCrypto' });
@@ -137,14 +145,17 @@ export default function PatientViewPage() {
       )}
       {/* No allow-scripts and no allow-same-origin: the page is plain HTML and CSS. allow-popups only lets its two links ("I have a question" and "Made with CaseCapture") open in a new tab. */}
       {view.kind === 'ready' && (
-        <iframe
-          title={VIEW_WORDS.frame}
-          sandbox="allow-popups allow-popups-to-escape-sandbox"
-          srcDoc={view.html}
-          referrerPolicy="no-referrer"
-          className="min-h-0 w-full flex-1 border-0 bg-bg"
-          data-testid="pv-frame"
-        />
+        <div className="relative min-h-0 flex-1">
+          <iframe
+            title={VIEW_WORDS.frame}
+            sandbox="allow-popups allow-popups-to-escape-sandbox"
+            srcDoc={translated ?? original}
+            referrerPolicy="no-referrer"
+            className="size-full border-0 bg-bg"
+            data-testid="pv-frame"
+          />
+          <TranslateControl html={original} source={language} translated={translated !== null} onTranslated={setTranslated} onRestore={() => setTranslated(null)} />
+        </div>
       )}
     </div>
   );

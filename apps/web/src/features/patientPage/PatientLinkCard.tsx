@@ -60,8 +60,9 @@ export interface PatientLinkCaption {
 export function PatientLinkCard({ page, dto, specialty, phone, caption }: { page: CasePatientPage; dto: PatientPageDto | null; specialty?: string; phone?: string; caption?: PatientLinkCaption }) {
   const { t, i18n } = useTranslation();
   const status = usePageStatusParts()(page, dto);
-  const url = patientPageUrl(publicOrigin(), page.id, page.key);
   const lang = i18n.language === 'ar' ? 'ar' : 'en';
+  // The link carries the dentist's language after the key, so the page opens in the language it was sent in (nothing our server can see).
+  const url = patientPageUrl(publicOrigin(), page.id, page.key, lang);
   const words = caption?.content ?? null;
   const message = patientCaption(
     {

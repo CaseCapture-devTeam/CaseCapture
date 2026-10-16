@@ -185,7 +185,7 @@ describe('B · a folded stage shows its photos on the closed line', () => {
     expect(done).toContain('<span class="cnt">2 steps · 3 photos</span>');
     expect(done).toContain('<span class="ths">');
     expect(count(done!, '<svg class="th"')).toBe(2);
-    expect(done).toContain('<bdi dir="ltr">+1</bdi>');
+    expect(done).toContain('<bdi dir="ltr" translate="no">+1</bdi>');
     // the current stage is open and shows its photo under the step: no strip, no count of photos
     expect(current).toContain('<span class="cnt">1 step</span>');
     expect(current).not.toContain('class="ths"');

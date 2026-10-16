@@ -211,7 +211,7 @@ describe('the mouth map and its three views', () => {
 
 describe('the chips, the counts and the next step', () => {
   const chips = (html: string, p = 'en') =>
-    [...html.matchAll(new RegExp(`<a class="tchip" href="#${p}-t(\\d\\d)" aria-label="([^"]*)"><span class="lgm (\\w+)"></span><bdi dir="ltr">([^<]*)</bdi></a>`, 'g'))].map((m) => ({ fdi: m[1], aria: m[2], cue: m[3], label: m[4] }));
+    [...html.matchAll(new RegExp(`<a class="tchip" href="#${p}-t(\\d\\d)" aria-label="([^"]*)"><span class="lgm (\\w+)"></span><bdi dir="ltr" translate="no">([^<]*)</bdi></a>`, 'g'))].map((m) => ({ fdi: m[1], aria: m[2], cue: m[3], label: m[4] }));
 
   it('has one linked, labelled chip per listed tooth, the state also as a mark, and each points at a sheet that exists', () => {
     const html = english(content());
@@ -233,8 +233,8 @@ describe('the chips, the counts and the next step', () => {
 
   it('says what is done so far and what is still to do, one encouraging line, and the next step with its teeth', () => {
     const html = english(content());
-    expect(html).toContain('<h3>Done so far</h3><dl><div class="srow"><dt>Teeth finished</dt><dd>1</dd></div><div class="srow"><dt>Steps done</dt><dd>1</dd></div></dl>');
-    expect(html).toContain('<h3>Still to do</h3><dl><div class="srow"><dt>Teeth still to treat</dt><dd>2</dd></div><div class="srow"><dt>Steps left</dt><dd>1</dd></div></dl>');
+    expect(html).toContain('<h3>Done so far</h3><dl><div class="srow"><dt>Teeth finished</dt><dd translate="no">1</dd></div><div class="srow"><dt>Steps done</dt><dd translate="no">1</dd></div></dl>');
+    expect(html).toContain('<h3>Still to do</h3><dl><div class="srow"><dt>Teeth still to treat</dt><dd translate="no">2</dd></div><div class="srow"><dt>Steps left</dt><dd translate="no">1</dd></div></dl>');
     expect(html).toContain('<p class="cheer pad">Each visit you keep brings the end closer.</p>');
     const next = html.slice(html.indexOf('class="nextb pad"'), html.indexOf('<div id="en-t16"'));
     expect(next).toContain('<p class="nextl">Next: Crown</p>');
@@ -273,7 +273,7 @@ describe('a tooth’s sheet', () => {
     expect(css).toMatch(/\.shead\{position:sticky;inset-block-start:0/);
     expect(css).toContain('@media (min-width:700px){.tp{justify-content:center;align-items:center}.sheet{width:min(520px,calc(100% - 32px))');
     expect(page).not.toContain('aria-modal');
-    expect(page).toContain('<h3 id="en-th16"><bdi>Tooth 16 · upper right first molar</bdi></h3>');
+    expect(page).toContain('<h3 id="en-th16"><bdi>Tooth <bdi dir="ltr" translate="no">16</bdi> · upper right first molar</bdi></h3>');
   });
 
   it('closes by links to #close, and nothing on the page has that id (an unmatched fragment scrolls nowhere)', () => {
@@ -391,7 +391,7 @@ describe('the timeline', () => {
     const html = english(content());
     const timeline = html.slice(html.indexOf('id="en-h-steps"'));
     const step = (text: string) => timeline.slice(timeline.indexOf(`<span class="txt">${text}`), timeline.indexOf('</li>', timeline.indexOf(`<span class="txt">${text}`)));
-    expect(step('Root canal')).toContain('<div class="tbw"><div class="tbs"><a class="tb" href="#en-t16" aria-label="Tooth 16"><bdi dir="ltr">16</bdi></a></div></div>');
+    expect(step('Root canal')).toContain('<div class="tbw"><div class="tbs"><a class="tb" href="#en-t16" aria-label="Tooth 16"><bdi dir="ltr" translate="no">16</bdi></a></div></div>');
     const crown = step('Crown');
     expect([...crown.matchAll(/<a class="tb" href="#en-t(\d\d)" aria-label="([^"]*)">/g)].map((m) => [m[1], m[2]])).toEqual([['16', 'Tooth 16'], ['26', 'Tooth 26']]);
     // a step no tooth lists has no badge; a tooth with no step is on no badge
@@ -405,8 +405,8 @@ describe('the timeline', () => {
 
   it('gives a badge the number of the dentist’s system and a name that says "Tooth", in Arabic too', () => {
     const c = content({}, [tooth({ fdi: '16', label: 'UR6', steps: [{ key: ROOT, text: 'Root canal', status: 'done' }] })]);
-    expect(english(c)).toContain('<a class="tb" href="#en-t16" aria-label="Tooth UR6"><bdi dir="ltr">UR6</bdi></a>');
-    expect(arabicOf(c)).toContain('<a class="tb" href="#ar-t16" aria-label="السن UR6"><bdi dir="ltr">UR6</bdi></a>');
+    expect(english(c)).toContain('<a class="tb" href="#en-t16" aria-label="Tooth UR6"><bdi dir="ltr" translate="no">UR6</bdi></a>');
+    expect(arabicOf(c)).toContain('<a class="tb" href="#ar-t16" aria-label="السن UR6"><bdi dir="ltr" translate="no">UR6</bdi></a>');
   });
 
   it('holds more than six badges in a small nested details, six or fewer in the open', () => {
@@ -484,7 +484,7 @@ describe('the page is plain HTML and CSS', () => {
     expect(html).toContain('اضغط على أي سنّ ملوَّن لقراءة قصته.');
     expect(html).toContain('<label class="lb-start" for="mv-ar-start">في البداية</label><label class="lb-today" for="mv-ar-today">اليوم</label><label class="lb-plan" for="mv-ar-plan">الخطة</label>');
     expect(html).toContain('<span id="mv-ar-d" class="sr">اختر ما تعرضه الصورة</span>');
-    expect(html).toContain('السن 16 · الرحى الأولى — أعلى اليمين');
+    expect(html).toContain('السن <bdi dir="ltr" translate="no">16</bdi> · الرحى الأولى — أعلى اليمين');
     expect(html).toContain('aria-label="السن 16، الرحى الأولى — أعلى اليمين: تمّ"');
     expect(html).toContain('>إغلاق</a>');
     expect(html).toContain('>يمينك</text>');
