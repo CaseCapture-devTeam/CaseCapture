@@ -10,7 +10,8 @@ import { Check, EyeOff } from 'lucide-react';
 import { BADGE_RE, MARK_COLORS, type MarkShape, type ToothMark, type ToothOptionSide } from '@casecapture/shared';
 import { Button, Input, Segmented, cx } from '@/ui/primitives';
 import { RadioRow } from '@/features/toothOptions/markBits';
-import { MarkChoiceSwatch, treeOfMark } from '@/features/toothOptions/preview';
+import { treeOfMark } from '@/features/toothOptions/preview';
+import { WholeMark } from './WholeMark';
 import { OcclusalSwatch } from './MouthChart';
 import { OWN_BADGE_MAX, OWN_COLORS, OWN_NAME_MAX, OWN_SHAPES, checkDraft, markOfDraft, ownLimit, suggestFor, type OwnDraft, type OwnProblem } from './ownItems';
 
@@ -180,7 +181,7 @@ export function OwnItemForm({ side, initial, editing, onSave, onCancel, onRetire
       )}
 
       <div className="flex items-center gap-3 rounded-lg border border-line bg-surface-2 px-3 py-2" data-own-preview="">
-        {where ? <MarkChoiceSwatch side={side} mark={mark} className="size-14 shrink-0" /> : <OcclusalSwatch side={side} id="preview" marks={previewMarks} className="size-14 shrink-0" />}
+        {where ? <WholeMark mark={mark} className="size-14 text-[15px]" /> : <OcclusalSwatch side={side} id="preview" marks={previewMarks} className="size-14 shrink-0" />}
         <div className="min-w-0">
           <p className="text-[12px] font-semibold text-ink-3">{t('toothOptions.own.preview')}</p>
           <p className="truncate text-[13.5px] font-bold text-ink">{nameName}</p>

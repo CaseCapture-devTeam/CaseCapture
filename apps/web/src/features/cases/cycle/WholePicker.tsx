@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'rea
 import { useTranslation } from 'react-i18next';
 import { Check, ChevronLeft, Pencil, Plus, Search, Sparkles, UserRound } from 'lucide-react';
 import { Button, Input, cx } from '@/ui/primitives';
-import { MarkChoiceSwatch } from '@/features/toothOptions/preview';
+import { WholeMark } from '@/features/specialties/widgets/teeth/WholeMark';
 import { OwnItemForm } from '@/features/specialties/widgets/teeth/OwnItemForm';
 import { optionButton } from '@/features/specialties/widgets/teeth/OptionPicker';
 import { emptyDraft, draftOf, retireWholeItem, saveWholeItem, suggestFor, type OwnDraft, type OwnProblem } from '@/features/specialties/widgets/teeth/ownItems';
@@ -29,6 +29,8 @@ export interface WholePickerProps {
   pressed: (p: OtherPick) => boolean;
   partial: (p: OtherPick) => string | undefined;
   onToggle: (p: OtherPick) => void;
+  /** The "Add your own" form is open (the pop-up then gives it the whole height). */
+  onForm?: (open: boolean) => void;
 }
 
 /**
@@ -36,7 +38,7 @@ export interface WholePickerProps {
  * treatments as tiles with a small mark, one group per plan row, and "Add your own" (the same form, saved to the dentist's own list for every case and shown in its plan group). A tap on a
  * tile ticks it in place (a second tap takes it off); nothing moves under the finger: the suggestions are those of the moment the pop-up opened and a group only opens when asked.
  */
-export function WholePicker({ plan, suggested, many, total, chosen, pressed, partial, onToggle }: WholePickerProps) {
+export function WholePicker({ plan, suggested, many, total, chosen, pressed, partial, onToggle, onForm }: WholePickerProps) {
   const { t } = useTranslation();
   const uid = useId();
   const mine = useToothOptions((s) => s.mine);
@@ -50,6 +52,8 @@ export function WholePicker({ plan, suggested, many, total, chosen, pressed, par
   const groups = useMemo(() => wholeGroups(plan, own, chosen), [plan, own, chosen]);
   const results = useMemo(() => searchTiles(groups, query), [groups, query]);
   useEffect(() => setActive(0), [query]);
+  const formOpen = !!form;
+  useEffect(() => onForm?.(formOpen), [formOpen, onForm]);
 
   const rows = plan.filter((r) => r.label.trim()).map((r) => r.label);
 
@@ -59,7 +63,7 @@ export function WholePicker({ plan, suggested, many, total, chosen, pressed, par
     return (
       <div key={`${tl.pick.row}|${tl.pick.value}`} className="flex min-w-0 items-stretch gap-1.5">
         <button type="button" data-treat={`${tl.pick.row}|${tl.pick.value}`} aria-pressed={on} onClick={() => onToggle(tl.pick)} className={cx(optionButton(on), 'min-w-0 flex-1')}>
-          <MarkChoiceSwatch side="plan" mark={tl.mark} className="size-8 shrink-0" />
+          <WholeMark mark={tl.mark} />
           <span className="min-w-0 flex-1 leading-tight">
             <bdi>{tl.pick.value}</bdi>
             {o.sub && <span className="line-clamp-2 block text-[11.5px] font-medium text-ink-3">{o.sub}</span>}
@@ -208,7 +212,7 @@ export function WholePicker({ plan, suggested, many, total, chosen, pressed, par
                   onClick={() => onToggle(r.pick)}
                   className={cx('flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-2 py-1.5 text-start text-[13px] font-semibold text-ink', i === active ? 'border-accent bg-accent-soft' : 'border-line bg-surface hover:bg-surface-2')}
                 >
-                  <MarkChoiceSwatch side="plan" mark={r.mark} className="size-8 shrink-0" />
+                  <WholeMark mark={r.mark} />
                   <span className="min-w-0 flex-1 leading-tight">
                     <bdi>{r.pick.value}</bdi>
                     <span className="block text-[11.5px] font-medium text-ink-3">{r.pick.row}</span>

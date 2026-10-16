@@ -131,7 +131,7 @@ function OtherRow({ row, say, interactive, selecting, on, onToggle, onPlan }: { 
   const offered = !!row.reading;
   const body = (
     <>
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <span className="flex min-w-0 flex-1 basis-40 flex-col gap-0.5">
         <span className="flex min-w-0 items-start gap-1.5 text-[14px] font-semibold text-ink">
           {row.isKey && (
             <>
@@ -142,7 +142,7 @@ function OtherRow({ row, say, interactive, selecting, on, onToggle, onPlan }: { 
           <bdi className="min-w-0 break-words">{said}</bdi>
         </span>
         {source && (
-          <span data-other-source title={source} className="min-w-0 text-[12.5px] leading-snug text-ink-3 sm:truncate">
+          <span data-other-source className="min-w-0 break-words text-[12.5px] leading-snug text-ink-3">
             {source}
           </span>
         )}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Plus } from 'lucide-react';
 import { getSpecialty, useEditor } from '@/app/stores';
@@ -153,6 +153,12 @@ function Body({ rows, onClose }: { rows: readonly CoverageRow[]; onClose: () => 
   const sp = c ? getSpecialty(c.specialty) : null;
   const many = rows.length > 1;
   // frozen for the time the pop-up is open: a tap must not reorder the suggestions (the choice is learned the moment it is made)
+  const [formOpen, setFormOpen] = useState(false);
+  const choices = useRef<HTMLDivElement>(null);
+  const onForm = useCallback((open: boolean) => {
+    setFormOpen(open);
+    choices.current?.scrollTo?.({ top: 0 });
+  }, []);
   const [suggested] = useState(() => (c && sp ? suggestForMany(sp, rows.map((r) => r.text), { items: learning.items, pairs: learning.pairs }) : []));
   const stages = useMemo<StageView[]>(() => (c && sp ? deriveJourney(c, sp, { untitled: (n) => t('journey.untitled', { n }) }).stages : []), [c, sp, t]);
   if (!c || !sp) return null;
@@ -191,12 +197,12 @@ function Body({ rows, onClose }: { rows: readonly CoverageRow[]; onClose: () => 
         </Button>
       }
     >
-      <div data-other-dialog className="flex h-[min(66dvh,36rem)] flex-col gap-3 pt-1">
-        <div className="scroll-thin min-h-0 flex-1 overflow-y-auto overscroll-contain pe-1" data-other-choices>
-          <WholePicker plan={planRows} suggested={suggested} many={many} total={rows.length} chosen={chosen} pressed={pressed} partial={(p) => partial(p)} onToggle={toggle} />
+      <div data-other-dialog className="flex h-[min(76dvh,42rem)] flex-col gap-3 pt-1">
+        <div ref={choices} className="scroll-thin min-h-0 flex-1 overflow-y-auto overscroll-contain pe-1" data-other-choices>
+          <WholePicker plan={planRows} suggested={suggested} many={many} total={rows.length} chosen={chosen} pressed={pressed} partial={(p) => partial(p)} onToggle={toggle} onForm={onForm} />
         </div>
 
-        <section data-other-decide aria-live="polite" className="scroll-thin flex h-[12.5rem] shrink-0 flex-col gap-3 overflow-y-auto rounded-xl border border-accent/40 bg-accent-soft/30 p-3">
+        <section data-other-decide aria-live="polite" className={cx('scroll-thin flex h-[12.5rem] shrink-0 flex-col gap-3 overflow-y-auto rounded-xl border border-accent/40 bg-accent-soft/30 p-3', formOpen && 'hidden')}>
           {chosen.length === 0 ? (
             <p data-other-decide-empty className="m-auto text-center text-[13px] leading-snug text-ink-3">
               {t('cycle.other.placeholder')}

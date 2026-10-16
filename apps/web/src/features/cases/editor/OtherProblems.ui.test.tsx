@@ -186,8 +186,11 @@ describe('Other problems', () => {
     expect(src('Asymmetric smile')).toBe('Key finding you typed');
     expect($$('[data-other-group]').map((g) => g.getAttribute('data-other-group'))[0]).toBe('Key findings');
     expect(row('Asymmetric smile').closest('[data-other-group]')!.getAttribute('data-other-group')).toBe('Key findings');
-    // the source line sits under the title and never makes the button wrap: one line on a wide screen
-    expect(row('Posterior crossbite').querySelector('[data-other-source]')!.className).toContain('sm:truncate');
+    // the source line sits under the title, small and quiet, in a body that leaves the button its place (it wraps in its own space, never the button)
+    const line = row('Posterior crossbite').querySelector('[data-other-source]')!;
+    expect(line.className).toContain('text-[12.5px]');
+    expect(line.className).toContain('text-ink-3');
+    expect(line.parentElement!.className).toContain('basis-40');
   });
 
   it('the pop-up is the tooth picker in plan groups: search first, suggestions, then tiles by plan group; search filters the tiles', async () => {
