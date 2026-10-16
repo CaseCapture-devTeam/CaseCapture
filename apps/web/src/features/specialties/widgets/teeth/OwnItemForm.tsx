@@ -10,7 +10,7 @@ import { Check, EyeOff } from 'lucide-react';
 import { BADGE_RE, MARK_COLORS, type MarkShape, type ToothMark, type ToothOptionSide } from '@casecapture/shared';
 import { Button, Input, Segmented, cx } from '@/ui/primitives';
 import { RadioRow } from '@/features/toothOptions/markBits';
-import { treeOfMark } from '@/features/toothOptions/preview';
+import { MarkChoiceSwatch, treeOfMark } from '@/features/toothOptions/preview';
 import { OcclusalSwatch } from './MouthChart';
 import { OWN_BADGE_MAX, OWN_COLORS, OWN_NAME_MAX, OWN_SHAPES, checkDraft, markOfDraft, ownLimit, suggestFor, type OwnDraft, type OwnProblem } from './ownItems';
 
@@ -19,8 +19,10 @@ export interface OwnItemFormProps {
   initial: OwnDraft;
   /** An item that exists is being changed (Save instead of Save and use, and it can be stopped). */
   editing?: boolean;
-  /** Tries to save; answers what is wrong, or null when it worked (the picker then leaves the form). */
-  onSave: (draft: OwnDraft) => OwnProblem | null;
+  /** Tries to save; answers what is wrong, or null when it worked (the picker then leaves the form). `row`: the plan group chosen in `where`. */
+  onSave: (draft: OwnDraft, row?: string) => OwnProblem | null;
+  /** A treatment for problems that are not on a tooth also says which plan group it goes in ("Appliance", "Special procedure"...); its preview is the plain mark, not a tooth. */
+  where?: { options: readonly string[]; initial: string };
   onCancel: () => void;
   onRetire?: () => void;
 }
@@ -29,11 +31,12 @@ const colorToken = (id: string) => MARK_COLORS.find((c) => c.id === id)?.token ?
 /** What the drawing code reads to draw a mark that is not in any list yet. */
 const ctxOf = (side: ToothOptionSide, m: ToothMark) => ({ tree: treeOfMark(side, m) });
 
-export function OwnItemForm({ side, initial, editing, onSave, onCancel, onRetire }: OwnItemFormProps) {
+export function OwnItemForm({ side, initial, editing, onSave, onCancel, onRetire, where }: OwnItemFormProps) {
   const { t } = useTranslation();
   const uid = useId();
   const [d, setD] = useState<OwnDraft>(initial);
   const [problem, setProblem] = useState<OwnProblem | null>(null);
+  const [row, setRow] = useState(where?.initial ?? '');
   const nameRef = useRef<HTMLInputElement>(null);
   const badgeRef = useRef<HTMLInputElement>(null);
   const patch = (p: Partial<OwnDraft>) => {
@@ -53,7 +56,7 @@ export function OwnItemForm({ side, initial, editing, onSave, onCancel, onRetire
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const own = checkDraft(d);
-    const found = own ?? onSave(d);
+    const found = own ?? onSave(d, where ? row : undefined);
     setProblem(found);
     if (found === 'name') nameRef.current?.focus();
     else if (found === 'badge') badgeRef.current?.focus();
@@ -162,8 +165,22 @@ export function OwnItemForm({ side, initial, editing, onSave, onCancel, onRetire
         />
       </div>
 
+      {where && (
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[13px] font-semibold text-ink-2">{t('toothOptions.own.goesIn')}</span>
+          <RadioRow
+            label={t('toothOptions.own.goesIn')}
+            dataAttr="data-own-row"
+            value={row}
+            onPick={setRow}
+            className="flex flex-wrap gap-1.5"
+            options={where.options.map((o) => ({ value: o, label: o, content: <span className="px-2 text-[13px] font-semibold text-ink">{o}</span> }))}
+          />
+        </div>
+      )}
+
       <div className="flex items-center gap-3 rounded-lg border border-line bg-surface-2 px-3 py-2" data-own-preview="">
-        <OcclusalSwatch side={side} id="preview" marks={previewMarks} className="size-14 shrink-0" />
+        {where ? <MarkChoiceSwatch side={side} mark={mark} className="size-14 shrink-0" /> : <OcclusalSwatch side={side} id="preview" marks={previewMarks} className="size-14 shrink-0" />}
         <div className="min-w-0">
           <p className="text-[12px] font-semibold text-ink-3">{t('toothOptions.own.preview')}</p>
           <p className="truncate text-[13.5px] font-bold text-ink">{nameName}</p>
@@ -175,7 +192,7 @@ export function OwnItemForm({ side, initial, editing, onSave, onCancel, onRetire
           {message}
         </p>
       )}
-      <p className="text-[12.5px] leading-snug text-ink-3">{t('toothOptions.own.hint')}</p>
+      <p className="text-[12.5px] leading-snug text-ink-3">{t(where ? 'toothOptions.own.hintWhole' : 'toothOptions.own.hint')}</p>
 
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" variant="primary" data-own-save="" className="min-h-11">
