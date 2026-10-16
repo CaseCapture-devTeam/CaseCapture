@@ -127,7 +127,19 @@ function NumberInput({ f, r, value, own, lang, ctx, onSet, part, side }: NumberP
   const id = useId();
   const decimals = f.decimals ?? 1;
   const show = (n: number | undefined) => (n === undefined ? '' : String(Math.round(n * 1000) / 1000));
-  const [text, setText] = useState(show(own ? value : undefined));
+  // A field with a two-word sign (crowding / spacing): the box holds the size, the chips hold the sign; the stored number stays signed.
+  const sg = f.kind === 'number' ? f.sign : undefined;
+  const size = (n: number | undefined) => (sg && n !== undefined ? Math.abs(n) : n);
+  const copied0 = !own && !!r.derivedFrom && typeof r.value === 'number';
+  const signedNow = own ? value : copied0 ? (r.value as number) : undefined;
+  const [negLocal, setNegLocal] = useState(signedNow !== undefined && signedNow < 0);
+  const neg = !!sg && (signedNow !== undefined && signedNow !== 0 ? signedNow < 0 : negLocal);
+  useEffect(() => {
+    if (sg && signedNow !== undefined && signedNow !== 0) setNegLocal(signedNow < 0);
+  }, [sg, signedNow]);
+  const lo = sg ? 0 : f.min;
+  const hi = sg ? (neg ? -f.min : f.max) : f.max;
+  const [text, setText] = useState(show(own ? size(value) : undefined));
   const [bad, setBad] = useState(false);
   const focused = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -135,12 +147,15 @@ function NumberInput({ f, r, value, own, lang, ctx, onSet, part, side }: NumberP
   // Follow outside changes (undo, redo, another tab of the same case) while the field is not being typed in.
   useEffect(() => {
     if (!focused.current) {
-      setText(show(own ? value : undefined));
+      setText(show(own ? (sg && value !== undefined ? Math.abs(value) : value) : undefined));
       setBad(false);
     }
-  }, [value, own]);
+  }, [value, own, sg]);
 
-  const change = (raw: string) => {
+  const change = (typed: string) => {
+    // the box takes the size only: a minus (or plus) is never kept
+    const raw = sg ? typed.replace(/[-+−–]/g, '') : typed;
+    if (sg && typed !== raw && !raw.trim()) return; // only a minus was typed: nothing changes
     setText(raw);
     if (!raw.trim()) {
       setBad(false);
@@ -154,16 +169,25 @@ function NumberInput({ f, r, value, own, lang, ctx, onSet, part, side }: NumberP
       setBad(!isPartialNumber(raw));
       return;
     }
-    if (n < f.min || n > f.max) {
+    if (n < lo || n > hi) {
       setBad(true);
       return;
     }
     setBad(false);
-    onSet(n);
+    onSet(sg ? (n === 0 ? 0 : neg ? -n : n) : n);
+  };
+  // a tap on the other chip flips the sign of the stored number; with the box empty it is only remembered until a number is typed
+  const setSign = (toNeg: boolean) => {
+    setNegLocal(toNeg);
+    const now = signedNow;
+    if (now !== undefined && now !== 0) {
+      setBad(false);
+      onSet(toNeg ? -Math.abs(now) : Math.abs(now));
+    }
   };
 
-  const copied = !own && !!r.derivedFrom && typeof r.value === 'number';
-  const calc = (f.kind === 'computed' && !own && r.derived && typeof r.value === 'number') || copied ? formatNumber(r.value as number, decimals) : undefined;
+  const copied = copied0;
+  const calc = (f.kind === 'computed' && !own && r.derived && typeof r.value === 'number') || copied ? formatNumber(sg ? Math.abs(r.value as number) : (r.value as number), decimals) : undefined;
   const source = f.kind === 'number' && f.derive ? pick(f.derive.from.label, lang) : '';
   const fn = fieldNorm(f, ctx?.patient);
   const unit = f.unit ? localUnit(f.unit, lang) : undefined;
@@ -182,13 +206,13 @@ function NumberInput({ f, r, value, own, lang, ctx, onSet, part, side }: NumberP
     </span>
   ) : undefined;
   // on a touch screen the number keyboard has no minus: a small ± inside the box, for a field whose range goes below zero
-  const sign = f.min < 0 && isCoarsePointer();
+  const sign = !sg && f.min < 0 && isCoarsePointer();
   const toggleSign = () => {
     const s = text.trim();
     change(/^[-−–]/.test(s) ? s.slice(1) : `-${s}`);
     inputRef.current?.focus();
   };
-  const box = (
+  const inputBox = (
     <ValueBox
       unit={unit}
       className={part ? 'max-w-[8rem]' : 'max-w-[9rem]'}
@@ -220,7 +244,7 @@ function NumberInput({ f, r, value, own, lang, ctx, onSet, part, side }: NumberP
         }}
         onBlur={() => {
           focused.current = false;
-          setText(show(own ? value : undefined));
+          setText(show(own ? size(value) : undefined));
           setBad(false);
         }}
         onKeyDown={(e) => {
@@ -234,9 +258,29 @@ function NumberInput({ f, r, value, own, lang, ctx, onSet, part, side }: NumberP
       />
     </ValueBox>
   );
+  const box = sg ? (
+    <div data-sign-chips={f.key} className="flex flex-col gap-1.5">
+      <span id={`${id}-sg`} className="sr-only">
+        {label}
+      </span>
+      <OptionGroup
+        labelledBy={`${id}-sg`}
+        layout="segmented"
+        className="w-full min-w-[9rem] max-w-[13rem]"
+        onToggle={(v) => setSign(v === 'neg')}
+        items={[
+          { value: 'pos', label: pick(sg.pos, lang), on: !neg },
+          { value: 'neg', label: pick(sg.neg, lang), on: neg },
+        ]}
+      />
+      {inputBox}
+    </div>
+  ) : (
+    inputBox
+  );
   const alert = (
     <span role="alert" className="text-[12.5px] font-semibold text-danger">
-      {t('widgets.outOfRange', { min: f.min, max: f.max })}
+      {t('widgets.outOfRange', { min: lo, max: hi })}
     </span>
   );
   // the numbers stay left-to-right inside Arabic text (isolated with LRI … PDI)

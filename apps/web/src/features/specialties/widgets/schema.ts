@@ -176,6 +176,12 @@ export interface NumberField extends FieldBase {
    * source says (`sourceNow`).
    */
   derive?: NumberDerive;
+  /**
+   * The sign names two opposite conditions (crowding / spacing, overjet / reverse overjet): the form shows two chips above the box, and the box
+   * takes the size only (no minus key needed). What is STORED is the same signed number as ever (positive = `pos`, negative = `neg`), so bands,
+   * exports, other tools and old cases are unchanged. For a measurement copied as printed (a cephalometric angle) this is never used.
+   */
+  sign?: { pos: L10n; neg: L10n };
 }
 
 /** A number copied from a number of another tool (see {@link NumberField.derive}). The input is optional: without the tool the field is an ordinary empty number. */

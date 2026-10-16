@@ -41,6 +41,7 @@ const GINGIVAL_DISPLAY: NumberField = {
   kind: 'number',
   key: 'gingivalDisplay',
   abbr: 'Gingival display',
+  sign: { pos: both('Gingiva shows', 'تظهر اللثة'), neg: both('Lip covers', 'تغطيها الشفة') },
   label: both('Gingival display at a full smile', 'ظهور اللثة عند الابتسامة الكاملة'),
   unit: 'mm',
   min: -8,

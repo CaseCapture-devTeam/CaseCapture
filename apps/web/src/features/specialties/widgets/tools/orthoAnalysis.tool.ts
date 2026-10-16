@@ -62,6 +62,7 @@ const OVERJET: NumberField = {
   abbr: 'OJ',
   label: both('Overjet', 'البروز الأفقي (Overjet)'),
   ...OVERJET_SHARED,
+  sign: { pos: both('Overjet', 'بروز'), neg: both('Reverse', 'معكوس') },
   derive: CEPH_NUMBER('overjet'),
 };
 
@@ -71,6 +72,7 @@ const OVERBITE: NumberField = {
   abbr: 'OB',
   label: both('Overbite (mm)', 'العضة العميقة (Overbite) — مم'),
   ...OVERBITE_SHARED,
+  sign: { pos: both('Overbite', 'عضة عميقة'), neg: both('Open bite', 'عضة مفتوحة') },
   derive: CEPH_NUMBER('overbite'),
 };
 
@@ -83,6 +85,7 @@ const OVERBITE_PCT: NumberField = {
   min: -50,
   max: 100,
   step: 5,
+  sign: { pos: both('Overbite', 'عضة عميقة'), neg: both('Open bite', 'عضة مفتوحة') },
   // Normal cover of the lower incisor crown: about one third (20 %–40 %).
   norm: { low: 20, high: 40 },
   source: 'Textbook: about one third of the lower incisor crown',
@@ -107,12 +110,16 @@ const crowdingBands = (arch: 'Upper' | 'Lower'): readonly Band[] => [
   { when: { lte: -1, gt: -4 }, label: both('Spacing', 'فراغات (Spacing)'), tone: 'low', suggest: [problem(DENTAL, 'Spacing'), finding('Spacing')] },
 ];
 
+/** Crowding is stored as a positive number and spacing as a negative one; the form asks for the word and the size. */
+const CROWDING_SIGN = { pos: both('Crowding', 'ازدحام'), neg: both('Spacing', 'فراغات') } as const;
+
 const CROWDING_U: NumberField = {
   kind: 'number',
   key: 'crowdingU',
   abbr: 'Upper',
-  layout: { pair: 'crowding', caption: both('Upper', 'العلوي'), title: both('Crowding (+) / spacing (−), in mm', 'ازدحام (+) / فراغات (−)، بالمم') },
-  label: both('Upper arch: crowding (+) / spacing (−)', 'القوس العلوي: ازدحام (+) / فراغات (−)'),
+  layout: { pair: 'crowding', caption: both('Upper', 'العلوي'), title: both('Crowding or spacing, in mm', 'ازدحام أو فراغات، بالمم') },
+  label: both('Upper arch: crowding or spacing', 'القوس العلوي: ازدحام أو فراغات'),
+  sign: CROWDING_SIGN,
   unit: 'mm',
   min: -20,
   max: 20,
@@ -126,7 +133,7 @@ const CROWDING_L: NumberField = {
   layout: { pair: 'crowding', caption: both('Lower', 'السفلي') },
   key: 'crowdingL',
   abbr: 'Lower',
-  label: both('Lower arch: crowding (+) / spacing (−)', 'القوس السفلي: ازدحام (+) / فراغات (−)'),
+  label: both('Lower arch: crowding or spacing', 'القوس السفلي: ازدحام أو فراغات'),
   bands: crowdingBands('Lower'),
 };
 
