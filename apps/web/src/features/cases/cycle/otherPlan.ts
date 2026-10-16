@@ -165,3 +165,33 @@ export function plannedOf(c: Pick<CaseRecord, 'problemPlans'>, key: string, stag
     return { row: i.row, value: i.value, ...(at ? { stage: at.stage.title } : {}) };
   });
 }
+
+export interface RankedSuggestion extends OtherSuggestion {
+  /** How many of the problems asked about this treatment answers (by the dentist's habits and the starter list). */
+  answers: number;
+}
+
+const MANY_MAX = 6;
+
+/**
+ * "Suggested for these problems": the treatments suggested for any of the problems, the ones that answer the most problems first (then the dentist's own habits, then the order of
+ * the lists). For one problem it is exactly `otherSuggestions`. Each treatment once.
+ */
+export function suggestForMany(sp: Pick<Specialty, 'id' | 'plan'>, problems: readonly string[], learning: Parameters<typeof problemPicks>[0]): RankedSuggestion[] {
+  if (problems.length < 2) return otherSuggestions(sp, problems[0] ?? '', learning).map((s) => ({ ...s, answers: 1 }));
+  const seen: RankedSuggestion[] = [];
+  for (const p of problems) {
+    for (const s of otherSuggestions(sp, p, learning)) {
+      const have = seen.find((x) => samePick(x, s));
+      if (have) {
+        have.answers++;
+        have.learned ||= s.learned;
+      } else seen.push({ ...s, answers: 1 });
+    }
+  }
+  return seen
+    .map((s, order) => ({ s, order }))
+    .sort((a, b) => b.s.answers - a.s.answers || Number(b.s.learned) - Number(a.s.learned) || a.order - b.order)
+    .slice(0, MANY_MAX)
+    .map((x) => x.s);
+}
