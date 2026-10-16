@@ -23,6 +23,7 @@ import {
   readHiddenKey,
   type MyToothOptions,
   type OwnToothOption,
+  type OwnWholeOption,
   type ToothMark,
   type ToothOptionOverlay,
   type ToothOptionPatch,
@@ -31,7 +32,7 @@ import {
 import type { NodeChange } from '@/features/toothOptions/types';
 
 export { MY_TOOTH_OPTIONS_KEY, MY_TOOTH_OPTION_LIMITS, emptyMyToothOptions, hiddenKey, isMyToothOptionsEmpty, parseMyToothOptions };
-export type { MyToothOptions, OwnToothOption };
+export type { MyToothOptions, OwnToothOption, OwnWholeOption };
 
 type Side = ToothOptionSide;
 
@@ -92,6 +93,26 @@ export const issueMapOf = (issues: readonly MyOptionsIssue[]): Record<string, st
   for (const i of issues) if (!(i.path in out)) out[i.path] = i.code;
   return out;
 };
+
+// ---------------------------------------------------------------- the dentist's own treatments for problems not on a tooth ("whole mouth")
+
+/** Their own whole-mouth treatments, in the order they were made (retired ones included). */
+export const wholeOf = (m: MyToothOptions | null | undefined): readonly OwnWholeOption[] => m?.whole ?? [];
+
+/** Can another whole-mouth treatment be made? */
+export const canAddWhole = (m: MyToothOptions): boolean => wholeOf(m).length < MY_TOOTH_OPTION_LIMITS.perTree && wholeOf(m).filter((n) => !n.retired).length < MY_TOOTH_OPTION_LIMITS.active;
+
+/** Add (or, with an id it has, replace) one whole-mouth treatment. The time still moves forward, so the other devices take it. */
+export function setWhole(m: MyToothOptions, entry: OwnWholeOption, at: number): MyToothOptions {
+  const list = wholeOf(m);
+  const next = list.some((n) => n.id === entry.id) ? list.map((n) => (n.id === entry.id ? entry : n)) : [...list, entry];
+  return touch({ ...m, whole: next }, at);
+}
+
+/** Stop offering one (or bring it back). Nothing is ever deleted: a case may hold its words. */
+export function retireWhole(m: MyToothOptions, id: string, retired: boolean, at: number): MyToothOptions {
+  return touch({ ...m, whole: wholeOf(m).map((n) => (n.id === id ? (retired ? { ...n, retired: true as const } : (({ retired: _r, ...rest }) => rest)(n)) : n)) }, at);
+}
 
 // ---------------------------------------------------------------- reading
 

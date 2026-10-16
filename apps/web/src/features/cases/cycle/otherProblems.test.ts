@@ -44,7 +44,9 @@ describe('the Plan tab lists the points of the Diagnose tab once', () => {
       d.pointKinds = setPointKind(d.pointKinds, 'c:asymmetric smile', 'p');
     });
     const texts = cover().rows.filter((r) => r.kind === 'problem').map((r) => r.text);
-    for (const t of ['Asymmetric smile', 'Increased OJ', 'Spacing', 'Increased overjet', 'Mouth breather']) expect(texts.filter((x) => x === t), t).toHaveLength(1);
+    // 'Increased OJ' (the tool's key finding) and 'Increased overjet' (its column problem) are the same problem: one row
+    expect(texts).not.toContain('Increased OJ');
+    for (const t of ['Asymmetric smile', 'Spacing', 'Increased overjet', 'Mouth breather']) expect(texts.filter((x) => x === t), t).toHaveLength(1);
     expect(new Set(texts).size).toBe(texts.length);
     expect(rowOf('Asymmetric smile')).toMatchObject({ isKey: true, kind: 'problem', teeth: [] });
     // flipped to a finding it leaves the problems (and the numbers) and waits in the Findings fold

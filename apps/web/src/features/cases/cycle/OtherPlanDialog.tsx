@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Plus } from 'lucide-react';
 import { getSpecialty, useEditor } from '@/app/stores';
@@ -11,7 +11,7 @@ import { deriveJourney, type StageView } from '../journey';
 import { splitReasons } from '../justifyText';
 import { cleanReason, reasonChips } from '../planTreatments';
 import { isClosed } from '../planSteps';
-import { itemsOf } from '../problemPlans';
+import { itemsOfAny } from '../problemPlans';
 import { useEditorWords } from '../editor/useEditorWords';
 import type { TreatmentStep } from '../planDecide';
 import type { CoverageRow } from './coverage';
@@ -20,6 +20,7 @@ import { useCycleView } from './useCycleView';
 import { changeOtherReasonsNow, changeOtherStageNow, chooseOtherNow, removeOtherAsk, targetOf, type OtherTarget } from './otherPlanActions';
 import { locateStep, samePick, suggestForMany, type OtherPick } from './otherPlan';
 import { useOtherAsk } from './useOtherAsk';
+import { WholePicker } from './WholePicker';
 
 /**
  * "Choose a treatment" for the problems that are not tied to a tooth, in the look of the tooth pop-up: a bottom sheet on a phone, a dialog from the tablet width. The choices
@@ -41,24 +42,6 @@ export function OtherPlanDialog() {
 }
 
 const chip = 'inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-full border px-3.5 text-start text-[13px] font-semibold outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-accent/50 motion-reduce:transition-none';
-
-function TreatChip({ label, hint, on, partial, badge, onClick, dataKey }: { label: string; hint?: string; on: boolean; partial?: string; badge?: { text: string; aria: string }; onClick: () => void; dataKey: string }) {
-  return (
-    <button type="button" data-treat={dataKey} aria-pressed={on} onClick={onClick} className={cx(chip, on ? 'border-accent bg-accent text-on-accent' : 'border-line bg-surface text-ink hover:bg-surface-2')}>
-      {on && <Check className="size-4 shrink-0" aria-hidden />}
-      <span className="min-w-0 break-words">
-        {hint && <span className={cx('font-normal', on ? 'opacity-80' : 'text-ink-3')}>{hint} · </span>}
-        <bdi>{label}</bdi>
-      </span>
-      {partial && <span className="shrink-0 rounded-full bg-accent-soft px-1.5 text-[11.5px] font-bold text-accent-text tnum">{partial}</span>}
-      {badge && (
-        <span aria-label={badge.aria} data-answers className={cx('shrink-0 rounded-full px-1.5 text-[11.5px] font-bold tnum', on ? 'bg-on-accent/20' : 'bg-surface-3 text-ink-2')}>
-          {badge.text}
-        </span>
-      )}
-    </button>
-  );
-}
 
 /** A chip that opens a field to write your own (a treatment, or a reason). */
 function WriteOwn({ label, placeholder, add, cancel, onAdd, writing, setWriting, mark }: { label: string; placeholder: string; add: string; cancel: string; onAdd: (text: string) => void; writing: boolean; setWriting: (on: boolean) => void; mark: string }) {
@@ -166,16 +149,21 @@ function Body({ rows, onClose }: { rows: readonly CoverageRow[]; onClose: () => 
   const { say } = useEditorWords();
   const c = useEditor((s) => s.c);
   const learning = useLearning();
-  const [writingRow, setWritingRow] = useState<string | null>(null);
   const targets = useMemo(() => rows.map(targetOf), [rows]);
   const sp = c ? getSpecialty(c.specialty) : null;
   const many = rows.length > 1;
   // frozen for the time the pop-up is open: a tap must not reorder the suggestions (the choice is learned the moment it is made)
+  const [formOpen, setFormOpen] = useState(false);
+  const choices = useRef<HTMLDivElement>(null);
+  const onForm = useCallback((open: boolean) => {
+    setFormOpen(open);
+    choices.current?.scrollTo?.({ top: 0 });
+  }, []);
   const [suggested] = useState(() => (c && sp ? suggestForMany(sp, rows.map((r) => r.text), { items: learning.items, pairs: learning.pairs }) : []));
   const stages = useMemo<StageView[]>(() => (c && sp ? deriveJourney(c, sp, { untitled: (n) => t('journey.untitled', { n }) }).stages : []), [c, sp, t]);
   if (!c || !sp) return null;
 
-  const have = (tg: OtherTarget) => itemsOf(c.problemPlans, tg.key);
+  const have = (tg: OtherTarget) => itemsOfAny(c.problemPlans, [tg.key, ...(tg.also ?? [])]);
   const countOf = (p: OtherPick) => targets.filter((tg) => have(tg).some((i) => samePick(i, p))).length;
   const chosen: OtherPick[] = [];
   for (const tg of targets) for (const i of have(tg)) if (!chosen.some((x) => samePick(x, i))) chosen.push({ row: i.row, value: i.value });
@@ -202,64 +190,19 @@ function Body({ rows, onClose }: { rows: readonly CoverageRow[]; onClose: () => 
       onOpenChange={(o) => !o && onClose()}
       title={<bdi>{title}</bdi>}
       description={many ? t('cycle.other.hintMany', { count: rows.length }) : t('cycle.other.hintOne')}
-      size="md"
+      size="sm"
       footer={
         <Button variant="primary" onClick={onClose} data-other-done className="min-h-11">
           {t('cycle.other.done')}
         </Button>
       }
     >
-      <div data-other-dialog className="flex h-[min(66dvh,36rem)] flex-col gap-3 pt-1">
-        <div className="scroll-thin flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pe-1" data-other-choices>
-          {suggested.length > 0 && (
-            <section data-other-suggested>
-              <h4 className="mb-2 text-[13px] font-bold text-ink-2">{t(many ? 'cycle.other.suggestedMany' : 'cycle.other.suggested')}</h4>
-              <div className="flex flex-wrap gap-2">
-                {suggested.map((s) => (
-                  <TreatChip
-                    key={`${s.row}|${s.value}`}
-                    dataKey={`${s.row}|${s.value}`}
-                    label={s.value}
-                    hint={s.row}
-                    on={pressed(s)}
-                    partial={partial(s)}
-                    {...(many && s.answers > 0 ? { badge: { text: t('cycle.other.answers', { count: s.answers }), aria: t('cycle.other.answersAria', { count: s.answers, total: rows.length }) } } : {})}
-                    onClick={() => toggle(s)}
-                  />
-                ))}
-              </div>
-            </section>
-          )}
-          {planRows.map((r) => {
-            const presets = r.presets.filter((p) => p.trim() && !sameChip(p, 'None'));
-            const own = chosen.filter((x) => sameChip(x.row, r.label) && !presets.some((p) => sameChip(p, x.value)));
-            return (
-              <section key={r.label} data-other-row={r.label}>
-                <h4 className="mb-2 text-[13px] font-bold text-ink-2">{r.label}</h4>
-                <div className="flex flex-wrap gap-2">
-                  {presets.map((p) => (
-                    <TreatChip key={p} dataKey={`${r.label}|${p}`} label={p} on={pressed({ row: r.label, value: p })} partial={partial({ row: r.label, value: p })} onClick={() => toggle({ row: r.label, value: p })} />
-                  ))}
-                  {own.map((x) => (
-                    <TreatChip key={x.value} dataKey={`${r.label}|${x.value}`} label={x.value} on={pressed(x)} partial={partial(x)} onClick={() => toggle(x)} />
-                  ))}
-                  <WriteOwn
-                    label={t('cycle.other.writeOwn')}
-                    placeholder={t('cycle.other.ownPh')}
-                    add={t('cycle.other.ownAdd')}
-                    cancel={t('cycle.other.ownCancel')}
-                    mark="treatment"
-                    writing={writingRow === r.label}
-                    setWriting={(on) => setWritingRow(on ? r.label : null)}
-                    onAdd={(v) => chooseOtherNow(targets, { row: r.label, value: v })}
-                  />
-                </div>
-              </section>
-            );
-          })}
+      <div data-other-dialog className="flex h-[min(76dvh,42rem)] flex-col gap-3 pt-1">
+        <div ref={choices} className="scroll-thin min-h-0 flex-1 overflow-y-auto overscroll-contain pe-1" data-other-choices>
+          <WholePicker plan={planRows} suggested={suggested} many={many} total={rows.length} chosen={chosen} pressed={pressed} partial={(p) => partial(p)} onToggle={toggle} onForm={onForm} />
         </div>
 
-        <section data-other-decide aria-live="polite" className="scroll-thin flex h-[12.5rem] shrink-0 flex-col gap-3 overflow-y-auto rounded-xl border border-accent/40 bg-accent-soft/30 p-3">
+        <section data-other-decide aria-live="polite" className={cx('scroll-thin flex h-[12.5rem] shrink-0 flex-col gap-3 overflow-y-auto rounded-xl border border-accent/40 bg-accent-soft/30 p-3', formOpen && 'hidden')}>
           {chosen.length === 0 ? (
             <p data-other-decide-empty className="m-auto text-center text-[13px] leading-snug text-ink-3">
               {t('cycle.other.placeholder')}

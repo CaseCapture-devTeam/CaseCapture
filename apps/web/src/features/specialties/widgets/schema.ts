@@ -1475,6 +1475,8 @@ export interface OutsideReading {
   /** Stable within the tool: the field's key, and for a field inside a repeat `<repeat>.<group id>.<field>`. */
   key: string;
   label: L10n;
+  /** The reading itself with its unit ("4.4 mm", "Class II"): with `label` it tells where a point came from. */
+  display: L10n;
   /** What the reading says ("Small gonial angle (closed, horizontal form)", "Class II, half unit"); without an interpretation "<measure>: <value>". Inside a repeat it starts with the group's heading. */
   text: L10n;
   /** Flagged, or marked far outside the norm (the tint is red). */
@@ -1501,7 +1503,7 @@ export function outsideNorm(def: WidgetSchema, raw: unknown, ctx?: ReadContext):
       if (!r?.filled || r.hidden || !abnormal(r.status)) continue;
       const own = r.interpretation ?? (isChoice(r) ? r.display : both(`${r.label.en}: ${r.display.en}`, `${r.label.ar}: ${r.display.ar}`));
       const text = heading ? both(`${heading.en}: ${own.en}`, `${heading.ar}: ${own.ar}`) : own;
-      out.push({ key: `${path}${f.key}`, label: r.label, text, marked: rowTone(r) === 'danger', suggested: r.suggest.map((x) => x.text) });
+      out.push({ key: `${path}${f.key}`, label: r.label, display: r.display, text, marked: rowTone(r) === 'danger', suggested: r.suggest.map((x) => x.text) });
     }
   };
   walk(allFields(def), reading, '');

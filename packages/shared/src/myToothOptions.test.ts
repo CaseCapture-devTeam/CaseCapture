@@ -67,6 +67,28 @@ describe("MyToothOptions (a dentist's own tooth-chart options)", () => {
     expect(MY_TOOTH_OPTION_LIMITS.active).toBe(40);
   });
 
+  it('holds the dentist own whole-mouth treatments (for problems not on a tooth): flat roots with the plan group they go in, read tolerantly', () => {
+    const w = { id: word(1), label: l('Habit breaker'), mark: { badge: 'HB', color: 'cyan' }, row: 'Appliance' };
+    expect(myToothOptionsSchema.safeParse(mine({ whole: [w] })).success).toBe(true);
+    expect(isMyToothOptionsEmpty(mine({ whole: [w] }))).toBe(false);
+    expect(isMyToothOptionsEmpty(mine({ whole: [] }))).toBe(true);
+    // a sub-option, a built-in id, an unknown key or a long group name is refused
+    expect(myToothOptionsSchema.safeParse(mine({ whole: [{ ...w, id: `${word(1)}.${word(2)}` }] })).success).toBe(false);
+    expect(myToothOptionsSchema.safeParse(mine({ whole: [{ ...w, id: 'rme' }] })).success).toBe(false);
+    expect(myToothOptionsSchema.safeParse(mine({ whole: [{ ...w, patient: 'x' } as never] })).success).toBe(false);
+    expect(myToothOptionsSchema.safeParse(mine({ whole: [{ ...w, row: 'x'.repeat(61) }] })).success).toBe(false);
+    // 40 active at most
+    const many = Array.from({ length: 41 }, (_, i) => ({ id: word(i + 1), label: l(`T${i}`) }));
+    expect(myToothOptionsSchema.safeParse(mine({ whole: many })).success).toBe(false);
+    // read tolerantly: a bad entry goes, the rest stays, and a file without the section reads as before
+    const read = parseMyToothOptions({ ...mine(), whole: [w, { id: 'nope' }, { ...w, id: word(2), row: 5 }, { ...w, id: `${word(1)}.${word(3)}` }] });
+    expect(read.whole?.map((x) => [x.id, x.row])).toEqual([
+      [word(1), 'Appliance'],
+      [word(2), undefined],
+    ]);
+    expect(parseMyToothOptions({ ...mine() }).whole).toBeUndefined();
+  });
+
   it('reads what is stored tolerantly: nothing, garbage and old shapes never throw; a bad entry is dropped on its own', () => {
     for (const raw of [undefined, null, 7, 'x', [], {}]) expect(parseMyToothOptions(raw)).toEqual(emptyMyToothOptions());
     const got = parseMyToothOptions({

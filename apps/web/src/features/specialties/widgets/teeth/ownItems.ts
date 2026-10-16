@@ -20,7 +20,7 @@ import {
 } from '@casecapture/shared';
 import { newOptionId } from '@/features/toothOptions/ids';
 import { suggestBadge } from '@/features/toothOptions/markBits';
-import { MY_TOOTH_OPTION_LIMITS, addOwn, canAddOwn, changeOwn, retireOwn, validateMyToothOptions, type MyToothOptions } from '../toothOptionsConfig';
+import { MY_TOOTH_OPTION_LIMITS, addOwn, canAddOwn, canAddWhole, changeOwn, retireOwn, retireWhole, setWhole, validateMyToothOptions, wholeOf, type MyToothOptions } from '../toothOptionsConfig';
 import { effectiveToothTree } from './options.store';
 import { useToothOptions } from './mine.store';
 
@@ -112,3 +112,30 @@ export function retireOwnItem(side: ToothOptionSide, id: string): void {
 }
 
 export const ownLimit = (): number => MY_TOOTH_OPTION_LIMITS.active;
+
+/**
+ * The same for a treatment of the problems that are NOT on a tooth (Plan > Other problems > Choose a treatment): a new own item of the dentist's list (`whole`), named once, with a mark and
+ * the plan row it goes in (`row`: its label, as the plan names it). `editId` changes one that exists. Returns the new item's id.
+ */
+export function saveWholeItem(draft: OwnDraft, row: string, editId?: string): SaveResult {
+  const problem = checkDraft(draft);
+  if (problem) return { ok: false, problem };
+  const store = useToothOptions.getState();
+  const before = store.mine;
+  if (!editId && !canAddWhole(before)) return { ok: false, problem: 'limit' };
+  const taken = new Set([...idsOf(effectiveToothTree().plan), ...before.plan.map((o) => o.id), ...before.findings.map((o) => o.id), ...wholeOf(before).map((o) => o.id)]);
+  const id = editId ?? newOptionId(taken);
+  const name = draft.name.trim();
+  const retired = !!editId && !!wholeOf(before).find((o) => o.id === editId)?.retired;
+  const entry = { id, label: { en: name, ar: name }, mark: markOfDraft(draft), ...(row.trim() ? { row: row.trim().slice(0, OWN_NAME_MAX) } : {}), ...(retired ? { retired: true as const } : {}) };
+  if (validateMyToothOptions(before).length) return { ok: false, problem: 'blocked' };
+  const next = setWhole(before, entry, Date.now());
+  if (validateMyToothOptions(next).length) return { ok: false, problem: 'invalid' };
+  store.edit(() => next);
+  return { ok: true, id };
+}
+
+/** "Stop offering it": a whole-mouth item leaves the pop-up; a case that holds its words keeps them. */
+export function retireWholeItem(id: string): void {
+  useToothOptions.getState().edit((m, at) => retireWhole(m, id, true, at));
+}

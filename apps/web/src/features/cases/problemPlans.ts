@@ -64,6 +64,13 @@ export function liveProblemPlans(pp: unknown): ProblemPlans | undefined {
 /** The treatments chosen for one problem (empty when none). */
 export const itemsOf = (pp: unknown, key: string): ProblemPlanItem[] => parseProblemPlans(pp)?.[key]?.items ?? [];
 
+/** The treatments chosen for one problem told by several keys (the key it has now and the older ones it joined), each treatment once, the first key's first. */
+export function itemsOfAny(pp: unknown, keys: readonly string[]): ProblemPlanItem[] {
+  const out: ProblemPlanItem[] = [];
+  for (const key of keys) for (const i of itemsOf(pp, key)) if (!out.some((x) => sameChip(x.row, i.row) && sameChip(x.value, i.value))) out.push(i);
+  return out;
+}
+
 /** Set the field on a case draft, or remove it when nothing is recorded. */
 export function writeProblemPlans(d: Pick<CaseRecord, 'problemPlans'>, pp: ProblemPlans | undefined): void {
   if (isEmptyProblemPlans(pp)) delete d.problemPlans;
