@@ -164,11 +164,11 @@ describe('what is suggested for a problem', () => {
   const sp = () => getSpecialty('ortho');
   const none = { items: new Map(), pairs: new Map() };
 
-  it('the starter table gives existing plan presets for the common problems', () => {
+  it('the starter rules give catalogue items for the common problems; until growing or adult is said, both take turns', () => {
     for (const p of ['Posterior crossbite', 'Upper crowding', 'Increased overjet', 'Gummy smile', 'Impacted canine']) expect(starterFor('ortho', p).length, p).toBeGreaterThanOrEqual(2);
-    expect(starterFor('ortho', 'Posterior crossbite')).toEqual([['Special procedure', 'Rapid Maxillary Expansion'], ['Special procedure', 'Quad Helix']]);
-    for (const [row, value] of starterFor('ortho', 'Upper crowding')) expect(sp().plan.find((r) => r.label === row)!.presets, value).toContain(value);
-    expect(otherSuggestions(sp(), 'Posterior crossbite', none).map((s) => s.value)).toEqual(['Rapid Maxillary Expansion', 'Quad Helix']);
+    expect(starterFor('ortho', 'Posterior crossbite', 'growing').slice(0, 2)).toEqual([['Special procedure', 'Rapid Maxillary Expansion'], ['Special procedure', 'Quad Helix']]);
+    expect(otherSuggestions(sp(), 'Posterior crossbite', none, 'growing').map((s) => s.value).slice(0, 2)).toEqual(['Rapid Maxillary Expansion', 'Quad Helix']);
+    expect(otherSuggestions(sp(), 'Posterior crossbite', none).map((s) => s.value).slice(0, 4)).toEqual(['Rapid Maxillary Expansion', 'Miniscrew-assisted expansion (MARPE)', 'Quad Helix', 'Surgically assisted expansion (SARPE)']);
   });
 
   it('his own most used treatments come first, then the starter ones, each once', () => {
@@ -177,7 +177,7 @@ describe('what is suggested for a problem', () => {
     for (let i = 0; i < 2; i++) learn('ortho', '2', 'Posterior crossbite', 'Special procedure', 'Own expander');
     learn('ortho', '2', 'Posterior crossbite', 'Special procedure', 'Quad Helix');
     const got = otherSuggestions(sp(), 'posterior crossbite', useLearning.getState());
-    expect(got.map((s) => `${s.value}${s.learned ? '*' : ''}`)).toEqual(['Roth*', 'Own expander*', 'Quad Helix*', 'Rapid Maxillary Expansion']);
+    expect(got.map((s) => `${s.value}${s.learned ? '*' : ''}`)).toEqual(['Roth*', 'Own expander*', 'Quad Helix*', 'Rapid Maxillary Expansion', 'Miniscrew-assisted expansion (MARPE)', 'Surgically assisted expansion (SARPE)', 'Expansion plate', 'Cross elastics']);
     // another problem is not touched by them
     expect(otherSuggestions(sp(), 'Gummy smile', useLearning.getState()).every((s) => !s.learned)).toBe(true);
   });
@@ -185,7 +185,6 @@ describe('what is suggested for a problem', () => {
   it('for several problems the treatment that answers the most comes first, with its count', () => {
     const got = suggestForMany(sp(), ['Posterior crossbite', 'Maxillary deficiency', 'Gummy smile'], none);
     expect(got[0]).toMatchObject({ value: 'Rapid Maxillary Expansion', answers: 2 });
-    expect(got.map((s) => s.value)).toContain('Perio referral');
     expect(got.map((s) => s.answers)).toEqual([...got.map((s) => s.answers)].sort((a, b) => b - a));
   });
 });

@@ -6,6 +6,7 @@ import { capCleared, parseJourney } from '@/features/cases/journey';
 import { parsePointPhotos } from '@/features/cases/pointPhotos';
 import { mergePointKinds } from '@/features/cases/pointKinds';
 import { mergeProblemPlans } from '@/features/cases/problemPlans';
+import { mergeOrthoGrowth } from '@/features/cases/orthoGrowth';
 import { mergeTeam, mergeTeamCharge } from '@/features/team/model';
 import { mergeVideoCharge, mergeVideoStudio } from '@/features/caseVideo/model';
 import { chipKey } from '@/lib/chipAlias';
@@ -340,6 +341,10 @@ export function mergeCaseFields(winner: CaseRecord, loser: CaseRecord): CaseReco
   const problemPlans = mergeProblemPlans(winner.problemPlans, loser.problemPlans);
   if (problemPlans) out.problemPlans = problemPlans;
   else delete out.problemPlans;
+  // Growing or adult (orthodontics): the answer given later wins.
+  const orthoGrowth = mergeOrthoGrowth(winner.orthoGrowth, loser.orthoGrowth);
+  if (orthoGrowth) out.orthoGrowth = orthoGrowth;
+  else delete out.orthoGrowth;
 
   // Findings, problems and the plan: what only the other copy has is added, what it removed is taken out.
   out.findings = mergeChips<Finding>(out.findings ?? [], (loser.findings ?? []).filter((f) => isObj(f) && typeof f.text === 'string' && f.text.trim() !== ''), (f) => chipKey(f.text), logs, 'f');

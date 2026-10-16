@@ -251,3 +251,34 @@ export function ToothPopup({ panel, system, rows, open, adding, keyboard, sheet,
     </Popover.Root>
   );
 }
+
+/**
+ * The same pop-up for a PROBLEM that is not on a tooth (Plan > Other problems > Choose a treatment): a bottom sheet on a phone, a dialog from the tablet width, with the very same
+ * choices inside (`OptionPicker` in problem mode). It has no tooth to walk along and no teeth to add, so its header is the problem (its name, and below it the line that says where it
+ * comes from) and its footer is Done. Escape goes back one level of the picker before it closes the pop-up.
+ */
+export function ProblemPopup({ title, description, body, onClose }: { title: ReactNode; description: ReactNode; body: ReactNode; onClose: () => void }) {
+  const { t } = useTranslation();
+  const inside = useRef<HTMLDivElement>(null);
+  return (
+    <Dialog
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title={title}
+      description={description}
+      size="sm"
+      footer={
+        <Button variant="primary" onClick={onClose} data-popup-done data-other-done className="min-h-11">
+          {t('common.done')}
+        </Button>
+      }
+      onEscapeKeyDown={(e) => {
+        if (pickerIsDeep(inside.current)) e.preventDefault();
+      }}
+    >
+      <div ref={inside} data-problem-popup data-other-dialog className="flex h-[min(76dvh,42rem)] flex-col gap-3 pt-1">
+        {body}
+      </div>
+    </Dialog>
+  );
+}

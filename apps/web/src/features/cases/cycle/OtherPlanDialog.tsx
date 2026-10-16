@@ -6,7 +6,6 @@ import { justifyKey, type CaseRecord } from '@/domain/types';
 import { useLearning } from '@/features/learning/engine';
 import { sameChip } from '@/lib/chipAlias';
 import { Button, Input, cx } from '@/ui/primitives';
-import { Dialog } from '@/ui/overlays';
 import { deriveJourney, type StageView } from '../journey';
 import { splitReasons } from '../justifyText';
 import { cleanReason, reasonChips } from '../planTreatments';
@@ -20,11 +19,19 @@ import { useCycleView } from './useCycleView';
 import { changeOtherReasonsNow, changeOtherStageNow, chooseOtherNow, removeOtherAsk, targetOf, type OtherTarget } from './otherPlanActions';
 import { locateStep, samePick, suggestForMany, type OtherPick } from './otherPlan';
 import { useOtherAsk } from './useOtherAsk';
-import { WholePicker } from './WholePicker';
+import { ProblemPicker } from './ProblemPicker';
+import { readingText, sourceLine } from './sourceLine';
+import { parseOrthoGrowth } from '../orthoGrowth';
+import type { Growth } from './problemTreatments';
+import { ProblemPopup } from '@/features/specialties/widgets/teeth/ToothPopup';
+import { ToothStoryView } from '@/features/specialties/widgets/teeth/ToothStoryView';
+import { toothState, type ToothJourneyEntry } from '../toothJourney';
+import { chipKey } from '@/lib/chipAlias';
 
 /**
- * "Choose a treatment" for the problems that are not tied to a tooth, in the look of the tooth pop-up: a bottom sheet on a phone, a dialog from the tablet width. The choices
- * (Suggested for this problem first, then every treatment of the specialty's plan rows, and a way to write your own) sit in the top part; tapping one writes it at once (its line in the
+ * "Choose a treatment" for the problems that are not tied to a tooth: the tooth pop-up itself (`ProblemPopup`, a bottom sheet on a phone, a dialog from the tablet width) with the very same
+ * choices (`OptionPicker` in problem mode, see `ProblemPicker.tsx`): a box with what was found, planned and the steps, "On this problem", "You use most", search, "Browse all by specialty" and
+ * "Add your own" sit in the top part; tapping one writes it at once (its line in the
  * plan, its step, the link to the problem) and keeps the pop-up open for a second one. The bottom part, of a size of its own, holds the answer for what was chosen: the stage of its step
  * and one optional reason. Both parts keep their size whatever is chosen, so nothing moves under the finger. With several problems ticked together (select mode) the same pop-up links
  * a treatment to every one of them and writes its line, reason and step once.
@@ -145,8 +152,9 @@ function Reasons({ c, pick, targets }: { c: CaseRecord; pick: OtherPick; targets
 }
 
 function Body({ rows, onClose }: { rows: readonly CoverageRow[]; onClose: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { say } = useEditorWords();
+  const lang = i18n.language.startsWith('ar') ? 'ar' : 'en';
   const c = useEditor((s) => s.c);
   const learning = useLearning();
   const targets = useMemo(() => rows.map(targetOf), [rows]);
@@ -159,7 +167,24 @@ function Body({ rows, onClose }: { rows: readonly CoverageRow[]; onClose: () => 
     setFormOpen(open);
     choices.current?.scrollTo?.({ top: 0 });
   }, []);
-  const [suggested] = useState(() => (c && sp ? suggestForMany(sp, rows.map((r) => r.text), { items: learning.items, pairs: learning.pairs }) : []));
+  // What he picked before is read once, when the pop-up opens: a tap must not reorder the tiles. Only the Growing | Adult switch (his explicit answer) works the tiles out again.
+  const [learned] = useState(() => ({ items: learning.items, pairs: learning.pairs }));
+  const orthoLike = !!sp && ['ortho', 'aligner'].includes(sp.id.split('~')[0] ?? '');
+  const growth = parseOrthoGrowth(c?.orthoGrowth)?.v;
+  const suggested = useMemo(
+    () =>
+      sp
+        ? suggestForMany(
+            sp,
+            rows.map((r) => ({ text: r.text, keys: [r.key, ...(r.alsoKeys ?? [])], ...(r.source?.from ? { detail: readingText(r.source.from) } : {}) })),
+            learned,
+            growth,
+          )
+        : [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `rows` are those the pop-up was opened for
+    [growth],
+  );
+  const setGrowth = (v: Growth) => useEditor.getState().update((d) => void (d.orthoGrowth = { v, at: Date.now() }));
   const stages = useMemo<StageView[]>(() => (c && sp ? deriveJourney(c, sp, { untitled: (n) => t('journey.untitled', { n }) }).stages : []), [c, sp, t]);
   if (!c || !sp) return null;
 
@@ -175,8 +200,7 @@ function Body({ rows, onClose }: { rows: readonly CoverageRow[]; onClose: () => 
   const pressed = (p: OtherPick) => countOf(p) === targets.length;
   const partial = (p: OtherPick) => (many && countOf(p) > 0 && countOf(p) < targets.length ? t('cycle.other.partial', { n: countOf(p), total: targets.length }) : undefined);
 
-  const title = many ? t('cycle.other.titleMany', { count: rows.length }) : t('cycle.other.titleOne', { text: say(rows[0]!.text) });
-  const planRows = sp.plan.filter((r) => r.label.trim());
+  const title = many ? t('cycle.other.titleMany', { count: rows.length }) : say(rows[0]!.text);
   const stepOf = (p: OtherPick): TreatmentStep | null => {
     const item = targets.flatMap(have).find((i) => samePick(i, p));
     const at = item ? locateStep(stages, item) : undefined;
@@ -184,25 +208,36 @@ function Body({ rows, onClose }: { rows: readonly CoverageRow[]; onClose: () => 
     return { stageId: at.stage.id, stageTitle: at.stage.title, stageNo: stages.findIndex((s) => s.id === at.stage.id) + 1, text: at.step.text, status: at.step.status, closed: isClosed(at.step), guess: !!item.guess, teeth: [] };
   };
 
+  // The box at the top, like a tooth's: what was found (the problem), what is planned for it, and its steps.
+  const shownProblems = rows.slice(0, 3).map((r) => say(r.text));
+  const steps: ToothJourneyEntry['steps'] = [];
+  for (const p of chosen) {
+    const s = stepOf(p);
+    if (s) steps.push({ stageId: s.stageId, stageTitle: s.stageTitle, stepKey: chipKey(s.text), stepText: s.text, status: s.status as ToothJourneyEntry['steps'][number]['status'], photos: [] });
+  }
+  const state = toothState(steps, chosen.length);
+  const story: ToothJourneyEntry = {
+    fdi: targets[0]!.key,
+    findings: [...shownProblems, ...(rows.length > 3 ? [t('cycle.other.andMore', { count: rows.length - 3 })] : [])].map((text, i) => ({ id: `p${i}`, path: { en: text, ar: text }, root: `p${i}` })),
+    plan: chosen.map((p) => ({ id: `${p.row}|${p.value}`, path: { en: p.value, ar: p.value }, root: p.row })),
+    steps,
+    state,
+    auto: state,
+  };
+
   return (
-    <Dialog
-      open
-      onOpenChange={(o) => !o && onClose()}
+    <ProblemPopup
+      onClose={onClose}
       title={<bdi>{title}</bdi>}
-      description={many ? t('cycle.other.hintMany', { count: rows.length }) : t('cycle.other.hintOne')}
-      size="sm"
-      footer={
-        <Button variant="primary" onClick={onClose} data-other-done className="min-h-11">
-          {t('cycle.other.done')}
-        </Button>
-      }
-    >
-      <div data-other-dialog className="flex h-[min(76dvh,42rem)] flex-col gap-3 pt-1">
-        <div ref={choices} className="scroll-thin min-h-0 flex-1 overflow-y-auto overscroll-contain pe-1" data-other-choices>
-          <WholePicker plan={planRows} suggested={suggested} many={many} total={rows.length} chosen={chosen} pressed={pressed} partial={(p) => partial(p)} onToggle={toggle} onForm={onForm} />
+      description={many ? t('cycle.other.hintMany', { count: rows.length }) : <span data-other-source>{sourceLine(t, rows[0]!)}</span>}
+      body={
+        <>
+        <div ref={choices} className="scroll-thin flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain pe-1" data-other-choices>
+          <ToothStoryView entry={story} lang={lang} keep="plan" oneLineSteps />
+          <ProblemPicker specialty={c.specialty} plan={sp.plan} suggested={suggested} many={many} total={rows.length} chosen={chosen} pressed={pressed} partial={partial} onToggle={toggle} onForm={onForm} {...(orthoLike ? { growth: { value: growth, onChange: setGrowth } } : {})} />
         </div>
 
-        <section data-other-decide aria-live="polite" className={cx('scroll-thin flex h-[12.5rem] shrink-0 flex-col gap-3 overflow-y-auto rounded-xl border border-accent/40 bg-accent-soft/30 p-3', formOpen && 'hidden')}>
+        <section data-other-decide aria-live="polite" className={cx('scroll-thin flex h-[9.5rem] shrink-0 flex-col gap-3 sm:h-[12.5rem] overflow-y-auto rounded-xl border border-accent/40 bg-accent-soft/30 p-3', formOpen && 'hidden')}>
           {chosen.length === 0 ? (
             <p data-other-decide-empty className="m-auto text-center text-[13px] leading-snug text-ink-3">
               {t('cycle.other.placeholder')}
@@ -239,7 +274,8 @@ function Body({ rows, onClose }: { rows: readonly CoverageRow[]; onClose: () => 
             })
           )}
         </section>
-      </div>
-    </Dialog>
+        </>
+      }
+    />
   );
 }

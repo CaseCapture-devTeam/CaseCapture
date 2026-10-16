@@ -40,7 +40,7 @@ import { OwnItemForm } from './OwnItemForm';
 import { useToothOptions } from './mine.store';
 import { indexOf } from './optionIds';
 import { buildSearchIndex, searchOptions } from './optionSearch';
-import { emptyDraft, draftOf, ownRootIds, retireOwnItem, saveOwnItem, type OwnDraft, type OwnProblem } from './ownItems';
+import { emptyDraft, draftOf, ownRootIds, retireOwnItem, saveOwnItem, type OwnDraft, type OwnProblem, type SaveResult } from './ownItems';
 import { topUsed, type UsageCounts } from './usage';
 
 export const optionButton = (on: boolean, disabled?: boolean) =>
@@ -56,6 +56,34 @@ export interface PickerSuggestion {
   id: string;
   reason?: string;
   label?: string;
+}
+
+/**
+ * "Problem mode": the same picker for a treatment of a problem that is NOT on a tooth (Plan > Other problems; the items are in `mouthItems.ts`). `nodes` are then the whole-mouth
+ * items and `held` what every ticked problem holds. The pieces that are about a tooth are swapped: the words ("On this problem"), the groups Browse lists, "You use most" (the dentist's
+ * habits for these problems, then the starter list, handed in already worked out and frozen) and "Add your own" (which also asks for the plan row). The rest is the tooth picker's code.
+ */
+export interface MouthMode {
+  /** The roots each Browse group lists, in order (the dentist's own are in `ownIds`, shown in "My own"). */
+  groups: Readonly<Partial<Record<GroupId, readonly string[]>>>;
+  groupOf: (rootId: string) => GroupId;
+  ownIds: ReadonlySet<string>;
+  /** "You use most", best first, with "answers 2" when several problems are ticked. The picker shows the first four that are not held. */
+  used: ReadonlyArray<{ id: string; sub?: string; badge?: { text: string; aria: string } }>;
+  /** "2 of 3": several problems are ticked and only some hold the item. */
+  partial?: (id: string) => string | undefined;
+  words: { onThis: string; onThese: string; alreadyHeld: string };
+  form: {
+    /** The plan rows an own item can go in; `rowOf` is the one an item starts on (a new one: none). */
+    rows: readonly string[];
+    rowOf: (editId?: string) => string;
+    save: (draft: OwnDraft, row: string | undefined, editId?: string) => SaveResult;
+    retire: (id: string) => void;
+  };
+  /** The "Add your own" form opened or closed (the pop-up then gives it the whole height). */
+  onForm?: (open: boolean) => void;
+  /** Something that sits right above "You use most" on the first screen (the Growing | Adult switch). */
+  aboveUsed?: ReactNode;
 }
 
 export interface OptionPickerProps {
@@ -95,6 +123,8 @@ export interface OptionPickerProps {
   note?: PickerNote;
   /** Set to true by whoever is about to choose "Other" outside the picker (the "Same as last" chip), so the keyboard goes into the note field. */
   noteAsk?: MutableRefObject<boolean>;
+  /** The picker of the problems that are not on a tooth (see `MouthMode`). */
+  mouth?: MouthMode;
 }
 
 /** What the first screen showed when the first chip of b or c was tapped, and which options were tapped there since. */
@@ -120,7 +150,7 @@ const RESULT_MAX = 8;
 
 const isInput = (el: EventTarget | null) => el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && el.isContentEditable);
 
-export function OptionPicker({ nodes, labels, lang, side, specialty, main, suggestions = [], usage = {}, teethCount = 1, held, disabled, onToggle: chartToggle, swatch, dataAttr, columns = 'grid-cols-2', onDepthChange, scopeKey = '', note, noteAsk }: OptionPickerProps) {
+export function OptionPicker({ nodes, labels, lang, side, specialty, main, suggestions = [], usage = {}, teethCount = 1, held, disabled, onToggle: chartToggle, swatch, dataAttr, columns = 'grid-cols-2', onDepthChange, scopeKey = '', note, noteAsk, mouth }: OptionPickerProps) {
   const { t } = useTranslation();
   const uid = useId();
   const ns = side === 'plan' ? 'toothPlan' : 'widgets.teeth';
@@ -151,7 +181,7 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
   /** A new own item that waits for the tree to have it before it is put on the selected teeth (the chart reads the tree it was drawn with). */
   const applyNext = useRef<string | null>(null);
   const myList = useToothOptions((s) => s.mine);
-  const ownIds = useMemo(() => new Set(ownRootIds(myList, side)), [myList, side]);
+  const ownIds = useMemo(() => (mouth ? new Set(mouth.ownIds) : new Set(ownRootIds(myList, side))), [myList, side, mouth]);
 
   /** A tap on an option. Choosing Other asks for the note: the keyboard goes into its field. */
   const onToggle = (id: string) => {
@@ -261,7 +291,13 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
 
   // ---------------------------------------------------------------- search
   const searchIndex = useMemo(() => buildSearchIndex(nodes, labels, (n) => !n.retired || held.some((h) => h === n.id || h.startsWith(`${n.id}.`)), { plain: side === 'findings', side }), [nodes, labels, held, side]);
-  const results = useMemo(() => searchOptions(searchIndex, query, RESULT_MAX, side), [searchIndex, query, side]);
+  // problem mode: only a treatment itself can be chosen, never the group of kinds it sits under ("Appliance")
+  const results = useMemo(() => {
+    if (!mouth) return searchOptions(searchIndex, query, RESULT_MAX, side);
+    return searchOptions(searchIndex, query, 40, side)
+      .filter((r) => !index.get(r.id)?.children?.length)
+      .slice(0, RESULT_MAX);
+  }, [searchIndex, query, side, mouth, index]);
   useEffect(() => setActive(0), [query]);
 
   const chipProps = (id: string) => ({ 'data-option': id, ...(dataAttr ? { [dataAttr]: id } : {}) });
@@ -301,6 +337,12 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
       chip
     );
 
+  /** "2 of 3" (problem mode, several problems ticked): only some of them hold this item. */
+  const partialTag = (id: string) => {
+    const text = mouth?.partial?.(id);
+    return text ? <span className="shrink-0 rounded-full bg-accent-soft px-1.5 text-[11.5px] font-bold text-accent-text tnum">{text}</span> : null;
+  };
+
   const leaf = (id: string, text: string, opts: { on: boolean; first?: boolean }) =>
     withNote(
       id,
@@ -316,7 +358,8 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
         className={optionButton(opts.on, disabled)}
       >
         {swatch(id)}
-        <span className="min-w-0 leading-tight">{text}</span>
+        <span className={cx('min-w-0 leading-tight', mouth && 'flex-1')}>{text}</span>
+        {partialTag(id)}
       </button>,
     );
 
@@ -389,7 +432,7 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
   const itemChip = (i: GroupItem) => (i.kind === 'bridge' ? bridgeChip() : optionAt(i.id));
 
   /** A chip of the first screen: tapping it applies exactly this option, and tapping it again takes it off, in place. */
-  const quickChip = (id: string, o: { text?: string; sub?: string } = {}) => {
+  const quickChip = (id: string, o: { text?: string; sub?: string; badge?: { text: string; aria: string } } = {}) => {
     const on = holds(id);
     return withNote(
       id,
@@ -400,6 +443,12 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
           {o.text ?? say(id)}
           {o.sub && <span className="line-clamp-2 block text-[11.5px] font-medium text-ink-3">{o.sub}</span>}
         </span>
+        {partialTag(id)}
+        {o.badge && (
+          <span aria-label={o.badge.aria} data-answers="" className="shrink-0 rounded-full bg-surface-3 px-1.5 text-[11.5px] font-bold text-ink-2 tnum">
+            {o.badge.text}
+          </span>
+        )}
         {on && <Check className="size-4 shrink-0" aria-hidden />}
       </button>,
     );
@@ -420,11 +469,15 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
   const ownRoots = ownIds.size ? [...ownIds].map((id) => index.get(id)).filter((n): n is ToothOption => !!n && visibleRoot(n.id)) : [];
   /** "Other" reads "My own and other" once the dentist has items of their own. */
   const groupName = (g: GroupId) => t(g === 'other' && ownRoots.length ? 'toothOptions.groups.otherMine' : `toothOptions.groups.${g}`);
-  const itemsOf = (g: GroupId) => groupItems(side, g, rootIds, visibleRoot);
+  const itemsOf = (g: GroupId): GroupItem[] =>
+    mouth ? (mouth.groups[g] ?? []).filter((id) => index.has(id) && visibleRoot(id)).map((id) => ({ kind: 'root' as const, id })) : groupItems(side, g, rootIds, visibleRoot);
+  /** The number a Browse tile says: in problem mode the dentist's own items count in "Other". */
+  const countOf = (g: GroupId) => itemsOf(g).length + (mouth && g === 'other' ? ownRoots.length : 0);
+  const groupOfResult = (id: string): GroupId => (mouth ? (ownIds.has(rootOf(id)) ? 'other' : mouth.groupOf(rootOf(id))) : groupOfRoot(side, rootOf(id)));
 
   /** Saves the form: a new item goes onto the selected teeth and the picker shows its first screen; a changed one goes back to the level it was opened from. */
-  const saveOwn = (draft: OwnDraft, editId?: string): OwnProblem | null => {
-    const r = saveOwnItem(side, draft, editId);
+  const saveOwn = (draft: OwnDraft, editId?: string, row?: string): OwnProblem | null => {
+    const r = mouth ? mouth.form.save(draft, row, editId) : saveOwnItem(side, draft, editId);
     if (!r.ok) return r.problem;
     if (editId) {
       back();
@@ -438,7 +491,8 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
     return null;
   };
   const retireOwnFromForm = (id: string) => {
-    retireOwnItem(side, id);
+    if (mouth) mouth.form.retire(id);
+    else retireOwnItem(side, id);
     back();
   };
   /** The quiet button that opens the form (first screen, and the end of the Other group). */
@@ -514,14 +568,14 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
                 <span className="min-w-0 flex-1 leading-tight">
                   {r.plain[lang] || r.plain.en}
                   {(r.path[lang] || r.path.en) !== (r.plain[lang] || r.plain.en) && <span className="block text-[11.5px] font-medium text-ink-3">{r.path[lang] || r.path.en}</span>}
-                  {groupName(groupOfRoot(side, rootOf(r.id))).trim() !== labelOf(rootOf(r.id)).trim() && (
-                    <span className="block text-[11.5px] font-medium text-ink-3">{groupName(groupOfRoot(side, rootOf(r.id)))}</span>
+                  {groupName(groupOfResult(r.id)).trim() !== labelOf(rootOf(r.id)).trim() && (
+                    <span className="block text-[11.5px] font-medium text-ink-3">{groupName(groupOfResult(r.id))}</span>
                   )}
                 </span>
                 {on && (
                   <>
                     <Check className="size-4 shrink-0 text-accent-text" aria-hidden />
-                    <span className="sr-only">{t('toothOptions.alreadyHeld')}</span>
+                    <span className="sr-only">{mouth ? mouth.words.alreadyHeld : t('toothOptions.alreadyHeld')}</span>
                   </>
                 )}
               </li>
@@ -559,6 +613,10 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
 
   // ---------------------------------------------------------------- a deeper level
   const top = stack[stack.length - 1]?.f;
+  // problem mode: the pop-up gives the form the whole height
+  const formOpen = top?.t === 'own';
+  const onForm = mouth?.onForm;
+  useEffect(() => onForm?.(formOpen), [formOpen, onForm]);
 
   if (top?.t === 'node') {
     const crumbs = stack.filter((e) => e.f.t === 'node').map((e) => ({ id: (e.f as { id: string }).id, text: labelOf((e.f as { id: string }).id) }));
@@ -584,7 +642,7 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
           </nav>
         </div>
         <div className={cx('grid gap-1.5', columns)} role="group" aria-label={t('toothOptions.levelHint', { name: here })}>
-          {leaf(top.id, t('toothOptions.justThis', { name: here }), { on: holds(top.id) })}
+          {!mouth && leaf(top.id, t('toothOptions.justThis', { name: here }), { on: holds(top.id) })}
           {kids.map((k) => (visibleKids(k).length ? branch(k) : leaf(k.id, labelOf(k.id), { on: branchHeld(k.id) })))}
         </div>
       </>,
@@ -618,7 +676,8 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
           side={side}
           initial={editing ? draftOf(editing) : emptyDraft()}
           editing={!!editing}
-          onSave={(draft) => saveOwn(draft, editing?.id)}
+          onSave={(draft, row) => saveOwn(draft, editing?.id, row)}
+          {...(mouth ? { where: { options: mouth.form.rows, initial: mouth.form.rowOf(editing?.id) } } : {})}
           onCancel={() => back()}
           onRetire={editing ? () => retireOwnFromForm(editing.id) : undefined}
         />
@@ -699,7 +758,7 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
         ) : (
           <div className="grid grid-cols-3 gap-1.5" role="group" aria-label={t('toothOptions.browseTitle')}>
             {orderedGroups(marked)
-              .map((g) => ({ g, count: itemsOf(g).length }))
+              .map((g) => ({ g, count: countOf(g) }))
               .filter((x) => x.count > 0)
               .map(({ g, count }) => {
                 const mine = g === marked;
@@ -777,13 +836,19 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
   }
 
   // c. You use most
-  const usedIds = pinNow ? pinNow.used.filter(stays) : topUsed(usage, { skip: taken, offered: (id) => offered(id) && !branchHeld(id), limit: BLOCK_MAX });
+  const usedIds = pinNow
+    ? pinNow.used.filter(stays)
+    : mouth
+      ? mouth.used.map((u) => u.id).filter((id) => !branchHeld(id) && !taken.has(id)).slice(0, BLOCK_MAX)
+      : topUsed(usage, { skip: taken, offered: (id) => offered(id) && !branchHeld(id), limit: BLOCK_MAX });
   shown.current = { suggest: suggestItems, common: commonItems, used: usedIds };
   const usedBlock = usedIds.length ? (
     <section className="flex flex-col gap-1.5" data-block="used" aria-label={t('toothOptions.usedTitle')}>
       {heading(<Star className="size-4 text-accent-text" aria-hidden />, t('toothOptions.usedTitle'))}
       <div className={cx('grid gap-1.5', columns)}>
         {usedIds.map((id) => {
+          const asked = mouth?.used.find((u) => u.id === id);
+          if (mouth) return quickChip(id, { text: labelOf(id), ...(asked?.sub ? { sub: asked.sub } : {}), ...(asked?.badge ? { badge: asked.badge } : {}) });
           const kind = id.includes('.');
           if (rootOf(id) === parts.abutment || rootOf(id) === parts.pontic) {
             const role = t(rootOf(id) === parts.abutment ? 'toothOptions.bridge.abutmentShort' : 'toothOptions.bridge.ponticShort');
@@ -797,9 +862,10 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
 
   // a. On this tooth
   const heldNow = held.filter((id) => !pinned(id));
+  const heldTitle = mouth ? (teethCount > 1 ? mouth.words.onThese : mouth.words.onThis) : t(teethCount > 1 ? 'toothOptions.onThese' : 'toothOptions.onThis');
   const heldBlock = heldNow.length ? (
-    <section className="flex flex-col gap-1.5" data-block="held" aria-label={t(teethCount > 1 ? 'toothOptions.onThese' : 'toothOptions.onThis')}>
-      {heading(<Check className="size-4 text-accent-text" aria-hidden />, t(teethCount > 1 ? 'toothOptions.onThese' : 'toothOptions.onThis'))}
+    <section className="flex flex-col gap-1.5" data-block="held" aria-label={heldTitle}>
+      {heading(<Check className="size-4 text-accent-text" aria-hidden />, heldTitle)}
       <div className={cx('grid gap-1.5', columns)}>
         {heldNow.map((id) => {
           const text = say(id);
@@ -835,6 +901,7 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
         <>
           {heldBlock}
           {suggestBlock}
+          {mouth?.aboveUsed}
           {usedBlock}
         </>
       )}
