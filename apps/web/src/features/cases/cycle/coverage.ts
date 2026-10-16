@@ -26,7 +26,7 @@ import { TEETH_TOOL, deriveDiagnosis, diagnosisLang, isToothItem, type Diagnosis
 import { answersOf } from './answers';
 import { diagnosisPoints } from '../diagnosisPoints';
 import { plannedOf } from './otherPlan';
-import { readingPoints } from './readings';
+import { readingPoints, suggestionSources, type ReadingSource } from './readings';
 import { isReadingKey, parseProblemPlans } from '../problemPlans';
 import { kindResolver, type KindOf, type PointKind } from './pointKind';
 import { readAuto } from './sync';
@@ -54,6 +54,10 @@ export interface CoverageRow {
   isKey?: boolean;
   /** Only for a reading of a clinical tool outside its norm ("From your records", key `r:<tool>|<field>`): its tool, whether it is flagged, and `gone` once it is back in its norm (its treatments stay). */
   reading?: { tool: string; marked: boolean; gone?: boolean };
+  /** Only for a point or reading that is not tied to teeth: where it comes from, so its row can say so. `from`: the clinical tool (and its reading) that wrote or offers it. */
+  source?: { from?: ReadingSource };
+  /** The other keys the same problem was told by before (a reading it joined, the typed chip it was before a tool wrote it): their treatments are read and written under `key`. */
+  alsoKeys?: string[];
   /** Only for a problem that is not tied to teeth, once the dentist chose treatments for it: each with its plan row and the title of the stage its step sits in now. */
   otherPlans?: Array<{ row: string; value: string; stage?: string }>;
   plannedTeeth: string[];
@@ -159,12 +163,15 @@ export function coverageOf(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, 
     return at < 0 ? '' : slotKey(sp.problem[at]!, at);
   };
   const stages = view.stages;
+  const sources = suggestionSources(c, sp, lang);
   for (const pt of diagnosisPoints(c, sp, tree, lang, { items, kindOf })) {
     if (toothKeys.has(pt.key) || !pt.text.trim() || seenText.some((x) => eqi(x, pt.text))) continue;
     seenText.push(pt.text);
     const item = toolItems.get(chipKey(pt.text));
     const key = item ? pointKeyOfItem(item) : pt.key;
-    const plans = pt.kind === 'problem' ? plannedOf(c, key, stages) : [];
+    const also = item && pt.key !== key ? [pt.key] : [];
+    const from = item ? sources.get(`${item.tool}|${item.id}`) : undefined;
+    const plans = pt.kind === 'problem' ? plannedOf(c, [key, ...also], stages) : [];
     rows.push({
       id: `chip|${slotOfColumn(pt.column)}|${pt.text}`,
       key,
@@ -180,6 +187,8 @@ export function coverageOf(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, 
       offers: [],
       steps: 0,
       ...(plans.length ? { otherPlans: plans } : {}),
+      ...(from ? { source: { from } } : {}),
+      ...(also.length ? { alsoKeys: also } : {}),
     });
   }
 
@@ -188,10 +197,33 @@ export function coverageOf(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, 
   const readings = readingPoints(c, sp, lang);
   const live = new Set(readings.map((r) => r.key));
   for (const rd of readings) {
-    if (seenText.some((x) => eqi(x, rd.text)) || rd.suggested.some((s) => seenText.some((x) => eqi(x, s)))) continue;
+    if (seenText.some((x) => eqi(x, rd.text)) || rd.suggested.some((s) => seenText.some((x) => eqi(x, s)))) {
+      // the same problem told twice (or three times: a key finding, a column problem and the reading its band suggests both of): ONE row. The row keeps one key (the column problem's,
+      // else the first); the others' keys are read and written under it, it is a key finding if any of them was, and it names the reading it came from
+      const hosts = rows.filter((r) => !r.status && !r.reading && !r.item && r.kind === 'problem' && (eqi(r.text, rd.text) || rd.suggested.some((s) => eqi(r.text, s))));
+      const host = hosts.find((r) => r.column) ?? hosts[0];
+      if (host) {
+        const more = new Set(host.alsoKeys ?? []);
+        for (const o of hosts) {
+          if (o === host) continue;
+          more.add(o.key);
+          for (const k of o.alsoKeys ?? []) more.add(k);
+          if (o.isKey) host.isKey = true;
+          if (!host.source?.from && o.source?.from) host.source = { ...host.source, from: o.source.from };
+          rows.splice(rows.indexOf(o), 1);
+        }
+        more.add(rd.key);
+        more.delete(host.key);
+        host.alsoKeys = [...more];
+        if (!host.source?.from) host.source = { ...host.source, from: { tool: rd.group, measure: rd.measure, value: rd.value } };
+        const joined = plannedOf(c, [host.key, ...host.alsoKeys], stages);
+        if (joined.length) host.otherPlans = joined;
+      }
+      continue;
+    }
     seenText.push(rd.text);
     const plans = plannedOf(c, rd.key, stages);
-    rows.push({ id: `reading|${rd.tool}|${rd.key.slice(rd.key.indexOf('|') + 1)}`, key: rd.key, kind: 'problem', text: rd.text, column: rd.group, reading: { tool: rd.tool, marked: rd.marked }, teeth: [], plannedTeeth: [], unplannedTeeth: [], treatments: [], answering: [], offers: [], steps: 0, ...(plans.length ? { otherPlans: plans } : {}) });
+    rows.push({ id: `reading|${rd.tool}|${rd.key.slice(rd.key.indexOf('|') + 1)}`, key: rd.key, kind: 'problem', text: rd.text, column: rd.group, reading: { tool: rd.tool, marked: rd.marked }, source: { from: { tool: rd.group, measure: rd.measure, value: rd.value } }, teeth: [], plannedTeeth: [], unplannedTeeth: [], treatments: [], answering: [], offers: [], steps: 0, ...(plans.length ? { otherPlans: plans } : {}) });
   }
   // a reading with treatments that is back in its norm keeps them, and says so
   for (const [key, p] of Object.entries(parseProblemPlans(c.problemPlans) ?? {})) {

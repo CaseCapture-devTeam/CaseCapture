@@ -13,7 +13,7 @@ import { problemPicks } from '@/features/learning/engine';
 import { deriveJourney, stagePresets, type StageView, type StepView } from '../journey';
 import { addTextStep, isClosed, matchStage, withoutStep } from '../planSteps';
 import { joinReasons } from '../justifyText';
-import { itemsOf, parseProblemPlans, setProblemItems, usedByOther } from '../problemPlans';
+import { itemsOf, itemsOfAny, parseProblemPlans, setProblemItems, usedByOther } from '../problemPlans';
 import { starterFor } from './problemTreatments';
 
 /** One treatment of a plan row: the row's label and the treatment's words. */
@@ -71,6 +71,23 @@ export function chooseOther(c: CaseRecord, sp: Pick<Specialty, 'steps'>, key: st
   const reused = !!made && made.c === next && !!locateStep(deriveJourney(c, sp).stages, { step: made.text });
   const item: ProblemPlanItem = { row: row.label, value: written, ...(made ? { step: made.text } : {}), ...(made && how.guess && !reused ? { guess: true as const } : {}) };
   return { ...next, problemPlans: setProblemItems(c.problemPlans, key, [...have, item], how.at, how.about) };
+}
+
+/**
+ * A problem told by several keys (a reading it joined, the chip it was before a tool wrote it) keeps its treatments under ONE key: the older keys' treatments move to `key` (each once)
+ * and their lists are emptied (an emptied list stays as a note, so the move travels to the other devices). The same case when there is nothing to move.
+ */
+export function foldOther(c: CaseRecord, key: string, also: readonly string[] | undefined, at: number): CaseRecord {
+  const parsed = parseProblemPlans(c.problemPlans);
+  const moving = (also ?? []).filter((k) => k !== key && (parsed?.[k]?.items.length ?? 0) > 0);
+  if (!moving.length) return c;
+  let pp = c.problemPlans;
+  const items = [...itemsOf(pp, key)];
+  for (const k of moving) {
+    for (const i of itemsOf(pp, k)) if (!items.some((x) => samePick(x, i))) items.push(i);
+    pp = setProblemItems(pp, k, [], at);
+  }
+  return { ...c, problemPlans: setProblemItems(pp, key, items, at) };
 }
 
 /** The problem no longer has this treatment. `orphan`: no other problem uses its plan line, so the line (and its step) could go too. The same case when the problem had not chosen it. */
@@ -158,9 +175,8 @@ export function otherSuggestions(sp: Pick<Specialty, 'id' | 'plan'>, problem: st
 }
 
 /** The problem's treatments with the title of the stage each step sits in now (what a row tells: "Planned: RME · Initial"). */
-export function plannedOf(c: Pick<CaseRecord, 'problemPlans'>, key: string, stages: readonly StageView[]): Array<{ row: string; value: string; stage?: string }> {
-  const parsed = parseProblemPlans(c.problemPlans)?.[key];
-  return (parsed?.items ?? []).map((i) => {
+export function plannedOf(c: Pick<CaseRecord, 'problemPlans'>, key: string | readonly string[], stages: readonly StageView[]): Array<{ row: string; value: string; stage?: string }> {
+  return itemsOfAny(c.problemPlans, typeof key === 'string' ? [key] : key).map((i) => {
     const at = locateStep(stages, i);
     return { row: i.row, value: i.value, ...(at ? { stage: at.stage.title } : {}) };
   });

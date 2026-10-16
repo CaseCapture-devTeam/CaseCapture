@@ -11,9 +11,9 @@ import { deriveJourney } from '../journey';
 import { splitReasons } from '../justifyText';
 import { moveStep } from '../planDecide';
 import { writePlanStepCase } from '../planSteps';
-import { itemsOf, usedByOther, writeProblemPlans } from '../problemPlans';
+import { itemsOfAny, usedByOther, writeProblemPlans } from '../problemPlans';
 import type { CoverageRow } from './coverage';
-import { chooseOther, confirmOtherStage, defaultStage, dropLine, locateStep, setOtherReasons, unchooseOther, type OtherPick } from './otherPlan';
+import { chooseOther, confirmOtherStage, defaultStage, dropLine, foldOther, locateStep, setOtherReasons, unchooseOther, type OtherPick } from './otherPlan';
 
 /**
  * What the pop-up of "Choose a treatment" does to the case open in the editor, for ONE problem or for several ticked together. Every change is ONE editor update (so one Undo takes it
@@ -27,12 +27,14 @@ export interface OtherTarget {
   text: string;
   /** The problem column's slot (or the tool of a reading): the field the choice is counted under. */
   slot: string;
+  /** The older keys the same problem was told by (a reading it joined): their treatments move under `key` the first time the problem is changed. */
+  also?: readonly string[];
   /** Only for a reading of a clinical tool: kept with the link so it can still be told after the reading is back in its norm. */
   about?: { label: string; group?: string };
 }
 
-export function targetOf(row: Pick<CoverageRow, 'id' | 'key' | 'text' | 'column' | 'reading'>): OtherTarget {
-  return { key: row.key, text: row.text, slot: row.id.split('|')[1] ?? '', ...(row.reading ? { about: { label: row.text, ...(row.column ? { group: row.column } : {}) } } : {}) };
+export function targetOf(row: Pick<CoverageRow, 'id' | 'key' | 'text' | 'column' | 'reading' | 'alsoKeys'>): OtherTarget {
+  return { key: row.key, text: row.text, slot: row.id.split('|')[1] ?? '', ...(row.alsoKeys?.length ? { also: row.alsoKeys } : {}), ...(row.reading ? { about: { label: row.text, ...(row.column ? { group: row.column } : {}) } } : {}) };
 }
 
 /** Write a case computed from the draft back into the draft, so the whole change is one editor update. */
@@ -57,7 +59,7 @@ export function chooseOtherNow(targets: readonly OtherTarget[], pick: OtherPick,
   const found = stageId ? { stage: stages.find((s) => s.id === stageId), sure: true } : defaultStage(stages, sp, getSpecialty, pick);
   const [at, id] = [Date.now(), found?.stage?.id ?? ''];
   const guess = !!found && !found.sure;
-  const run = (x: CaseRecord): CaseRecord => targets.reduce((acc, t) => chooseOther(acc, sp, t.key, pick, { stageId: id, guess, at, ...(t.about ? { about: t.about } : {}) }), x);
+  const run = (x: CaseRecord): CaseRecord => targets.reduce((acc, t) => chooseOther(foldOther(acc, t.key, t.also, at), sp, t.key, pick, { stageId: id, guess, at, ...(t.about ? { about: t.about } : {}) }), x);
   if (run(c) === c) return false;
   useEditor.getState().update((d) => writeAll(d, run(d)));
   // the choice is counted for next time (vocabulary only: the problem's words and the treatment's words, never a patient)
@@ -77,7 +79,7 @@ export function removeOtherNow(targets: readonly OtherTarget[], pick: OtherPick)
   let last: ProblemPlanItem | undefined;
   const run = (x: CaseRecord): CaseRecord =>
     targets.reduce((acc, t) => {
-      const r = unchooseOther(acc, t.key, pick, at);
+      const r = unchooseOther(foldOther(acc, t.key, t.also, at), t.key, pick, at);
       if (r.item) last = r.item;
       return r.c;
     }, x);
@@ -121,10 +123,10 @@ export function changeOtherStageNow(targets: readonly OtherTarget[], pick: Other
   const tree = treeFor(c);
   const at = Date.now();
   const run = (x: CaseRecord): CaseRecord => {
-    const item = targets.flatMap((t) => itemsOf(x.problemPlans, t.key)).find((i) => sameChip(i.row, pick.row) && sameChip(i.value, pick.value));
+    const item = targets.flatMap((t) => itemsOfAny(x.problemPlans, [t.key, ...(t.also ?? [])])).find((i) => sameChip(i.row, pick.row) && sameChip(i.value, pick.value));
     const here = item ? locateStep(deriveJourney(x, sp).stages, item) : undefined;
     let next = here ? moveStep(x, sp, tree, { stageId: here.stage.id, text: here.step.text }, toStageId) : x;
-    for (const t of targets) next = confirmOtherStage(next, t.key, pick, at);
+    for (const t of targets) next = confirmOtherStage(foldOther(next, t.key, t.also, at), t.key, pick, at);
     return next;
   };
   if (run(c) === c) return;

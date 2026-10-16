@@ -5,6 +5,7 @@ import { SectionFold } from '@/ui/fold';
 import { Button, cx } from '@/ui/primitives';
 import type { CoverageRow } from './coverage';
 import { useOtherAsk } from './useOtherAsk';
+import { sourceLine } from './sourceLine';
 
 /**
  * "Other problems": every problem of the Diagnose tab that is not tied to a tooth, once, grouped under the problem-list column it sits in (key findings first, with their star), and
@@ -48,17 +49,18 @@ export function OtherProblems({ rows, say, interactive }: { rows: readonly Cover
   const offered = readings.filter((r) => !r.otherPlans && !r.reading?.gone).length;
   const summary = [total > 0 ? t('cycle.other.summary', { done, total }) : '', offered > 0 ? t('cycle.other.readingsLine', { count: offered }) : ''].filter(Boolean).join(' · ');
 
-  const groupsOf = (list: readonly CoverageRow[], fallback: string) => {
-    const out: Array<{ name: string; rows: CoverageRow[] }> = [];
+  // A point with a column sits under it; one without is a key finding (its own group, first, so the star has a name) or a point he typed (last). Inside a group the key findings come first.
+  const groupsOf = (list: readonly CoverageRow[], names: { key: string; other: string }) => {
+    const out: Array<{ name: string; rows: CoverageRow[]; rank: number }> = [];
     for (const r of list) {
-      const name = r.column?.trim() || fallback;
-      (out.find((g) => g.name === name) ?? out[out.push({ name, rows: [] }) - 1]!).rows.push(r);
+      const column = r.column?.trim();
+      const [name, rank] = column ? [column, 1] : r.isKey ? [names.key, 0] : [names.other, 2];
+      (out.find((g) => g.name === name) ?? out[out.push({ name, rows: [], rank }) - 1]!).rows.push(r);
     }
-    // the problems he typed without a column come last; inside a group the key findings come first
     return out
       .map((g, order) => ({ g, order }))
-      .sort((a, b) => Number(a.g.name === fallback) - Number(b.g.name === fallback) || a.order - b.order)
-      .map(({ g }) => ({ ...g, rows: [...g.rows.filter((r) => r.isKey), ...g.rows.filter((r) => !r.isKey)] }));
+      .sort((a, b) => a.g.rank - b.g.rank || a.order - b.order)
+      .map(({ g }) => ({ name: g.name, rows: [...g.rows.filter((r) => r.isKey), ...g.rows.filter((r) => !r.isKey)] }));
   };
 
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
@@ -97,11 +99,11 @@ export function OtherProblems({ rows, say, interactive }: { rows: readonly Cover
             )}
           </div>
         )}
-        {groupsOf(points, t('cycle.other.noColumn')).map(list)}
+        {groupsOf(points, { key: t('cycle.other.keyFindings'), other: t('cycle.other.noColumn') }).map(list)}
         {readings.length > 0 && (
           <div data-other-records className="flex flex-col gap-3">
             <h4 className="text-[13px] font-bold text-ink-2">{t('cycle.other.fromRecords')}</h4>
-            {groupsOf(readings, t('cycle.other.fromRecords')).map(list)}
+            {groupsOf(readings, { key: t('cycle.other.fromRecords'), other: t('cycle.other.fromRecords') }).map(list)}
           </div>
         )}
         {selecting && <div aria-hidden className="h-16" />}
@@ -124,6 +126,7 @@ function OtherRow({ row, say, interactive, selecting, on, onToggle, onPlan }: { 
   const { t } = useTranslation();
   const plans = row.otherPlans;
   const said = say(row.text);
+  const source = sourceLine(t, row);
   const list = plans?.map((p) => (p.stage ? `${p.value} · ${p.stage}` : p.value)).join('; ');
   const offered = !!row.reading;
   const body = (
@@ -138,6 +141,11 @@ function OtherRow({ row, say, interactive, selecting, on, onToggle, onPlan }: { 
           )}
           <bdi className="min-w-0 break-words">{said}</bdi>
         </span>
+        {source && (
+          <span data-other-source title={source} className="min-w-0 text-[12.5px] leading-snug text-ink-3 sm:truncate">
+            {source}
+          </span>
+        )}
         {plans ? (
           <span data-other-planned className="flex min-w-0 items-start gap-1.5 text-[13px] font-medium text-ink-2">
             <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-ok" />
