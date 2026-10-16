@@ -198,7 +198,7 @@ describe('Other problems', () => {
     await click(row('Posterior crossbite').querySelector('[data-plan-other]'));
     const kids = Array.from($('[data-other-picker]')!.children).map((e) => (e.matches('[role=search]') ? 'search' : e.hasAttribute('data-other-suggested') ? 'suggested' : e.hasAttribute('data-other-row') ? 'group' : 'other'));
     expect(kids.slice(0, 3)).toEqual(['search', 'suggested', 'group']);
-    expect($('[data-other-row="Appliance"] [data-treat="Appliance|MBT"] svg')).not.toBeNull();
+    expect($('[data-other-row="Appliance"] [data-treat="Appliance|MBT"] [data-whole-mark]')!.textContent).toBe('MB');
     typeInto($<HTMLInputElement>('[data-other-search]'), 'mini');
     await settle();
     expect($$('[data-other-results] [data-treat]').map((b) => b.getAttribute('data-treat'))).toContain('Special procedure|Miniscrew');
