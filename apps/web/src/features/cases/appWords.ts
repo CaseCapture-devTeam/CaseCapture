@@ -1,6 +1,7 @@
 import { pathLabels, plainOptionLabels, walkOrder, type ToothOption, type ToothOptionLabels, type ToothOptionTree } from '@casecapture/shared';
 import { justifyKey } from '@/domain/types';
-import type { CaseJourney, Finding, PlanRow, PointKinds, PointPhotos, Tag } from '@/domain/types';
+import { renameProblemPlans } from './problemPlans';
+import type { CaseJourney, Finding, PlanRow, PointKinds, PointPhotos, ProblemPlans, Tag } from '@/domain/types';
 import type { Lang } from '@/features/specialties/widgets/schema';
 import { parseToothChart } from '@/features/specialties/widgets/teeth/model';
 import { NUMBERING_SYSTEMS, parseToothText, toothText } from '@/features/specialties/widgets/teeth/numbering';
@@ -284,6 +285,7 @@ export interface LocalizableCase extends AppWordsSource {
   journey?: CaseJourney;
   pointPhotos?: PointPhotos;
   pointKinds?: PointKinds;
+  problemPlans?: ProblemPlans;
   plan: PlanRow[];
   justify: Record<string, string>;
   widgets: Record<string, unknown>;
@@ -437,6 +439,16 @@ export function localizeCase<T extends LocalizableCase>(c: T, tree: ToothOptionT
       moved = true;
     }
     if (moved) out.pointKinds = { ...c.pointKinds, k };
+  }
+  // ...and so are the treatments chosen for the problems that are not tied to a tooth (the problem's words, the plan line and the step they name)
+  if (c.problemPlans) {
+    const steps = new Map<string, string>();
+    for (const renames of stepRenames.values()) renames.forEach((to, from) => steps.set(from, to));
+    const next = renameProblemPlans(c.problemPlans, { chips: chipRenames, lines: lineRenames, steps });
+    if (next && next !== c.problemPlans) {
+      out.problemPlans = next;
+      changed = true;
+    }
   }
   return changed ? out : c;
 }

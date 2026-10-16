@@ -5,6 +5,7 @@ import { chipKeysOf, makeChipLog, parseChipLog, rowLogKey, stageLogKey } from '@
 import { capCleared, parseJourney } from '@/features/cases/journey';
 import { parsePointPhotos } from '@/features/cases/pointPhotos';
 import { mergePointKinds } from '@/features/cases/pointKinds';
+import { mergeProblemPlans } from '@/features/cases/problemPlans';
 import { mergeTeam, mergeTeamCharge } from '@/features/team/model';
 import { mergeVideoCharge, mergeVideoStudio } from '@/features/caseVideo/model';
 import { chipKey } from '@/lib/chipAlias';
@@ -335,6 +336,10 @@ export function mergeCaseFields(winner: CaseRecord, loser: CaseRecord): CaseReco
   const pointKinds = mergePointKinds(winner.pointKinds, loser.pointKinds);
   if (pointKinds) out.pointKinds = pointKinds;
   else delete out.pointKinds;
+  // The treatments chosen for problems that are not tied to a tooth: per problem the list written last wins (an emptied list is a note, so a removal travels too).
+  const problemPlans = mergeProblemPlans(winner.problemPlans, loser.problemPlans);
+  if (problemPlans) out.problemPlans = problemPlans;
+  else delete out.problemPlans;
 
   // Findings, problems and the plan: what only the other copy has is added, what it removed is taken out.
   out.findings = mergeChips<Finding>(out.findings ?? [], (loser.findings ?? []).filter((f) => isObj(f) && typeof f.text === 'string' && f.text.trim() !== ''), (f) => chipKey(f.text), logs, 'f');

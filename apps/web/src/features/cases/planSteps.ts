@@ -429,6 +429,25 @@ export function applyPlanStep(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree:
   return withPlan(next, remember(plan, withRecord(plan._steps, planStepKey(s.optionId, s.teeth), { stage: stageId, text, teeth: written, ...(opts.guess ? { guess: true as const } : {}) }), (plan._stepsDismissed ?? []).filter((x) => x !== s.id)));
 }
 
+/**
+ * A step of the dentist's own words (a treatment that has no tooth, such as a palatal expander for a crossbite) goes into `stageId`. Like `applyPlanStep`, nothing joins an existing step
+ * except an OPEN one with exactly the same wording anywhere in the journey (the same treatment chosen for a second problem is the same piece of work, so it is never a duplicate);
+ * a step with these words that is done or skipped is history, so the new one gets a counter ("Expander (2)"). Returns the case and the step's words, or null when the stage is not one of the case's.
+ */
+export function addTextStep(c: CaseRecord, sp: Pick<Specialty, 'steps'>, stageId: string, base: string): { c: CaseRecord; text: string } | null {
+  const view = deriveJourney(c, sp);
+  const stage = view.stages.find((x) => x.id === stageId);
+  const word = base.trim();
+  if (!stage || !word) return null;
+  const open = view.stages.flatMap((s) => s.steps).find((x) => chipKey(x.text) === chipKey(word) && !isClosed(x));
+  if (open) return { c, text: open.text };
+  const tags = tagsOf(c, stageId);
+  const taken = (text: string) => tags.some((x) => chipKey(x.text) === chipKey(text));
+  let text = word;
+  for (let n = 2; taken(text); n++) text = `${word} (${n})`;
+  return { c: withTags(c, stageId, [...tags, { text, hl: false }]), text };
+}
+
 /** The case without one step (its chip, and what the journey holds for it). */
 export function withoutStep(c: CaseRecord, sp: Pick<Specialty, 'steps'>, stageId: string, text: string): CaseRecord {
   const next = withTags(c, stageId, tagsOf(c, stageId).filter((x) => chipKey(x.text) !== chipKey(text)));
