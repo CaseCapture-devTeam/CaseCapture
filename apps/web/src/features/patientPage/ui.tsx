@@ -21,6 +21,7 @@ import { PatientPageDialog } from './PatientPageDialog';
 import { updateFromSaved } from './service';
 import { usePagePrompt, usePatientPageUi } from './store';
 import { isSample } from '@/features/sample/flag';
+import { usePatientBarShown } from '@/features/share/updatePrompt';
 import { SampleBlockedDialog } from '@/features/sample/SampleBlocked';
 
 /**
@@ -127,7 +128,14 @@ export function PatientPageUpdateBar() {
   const stale = !!page && !!content && hashOfContent(content) !== page.hash;
   // A live page whose words are not loaded yet says nothing (as before); a case without a (live) page is only asked about a finished tooth or stage.
   const shown = off ? false : live ? !!content && (stale || reason.kind !== 'step') : reason.kind !== 'step';
-  if (!on || !c || isSample(c) || !armed || !shown || !first) return null;
+  const visible = !(!on || !c || isSample(c) || !armed || !shown || !first);
+  // The "Update the shared case?" bar waits while this one is on screen (both sit at the bottom of the step).
+  useEffect(() => {
+    if (!visible) return;
+    usePatientBarShown.setState({ shown: true });
+    return () => usePatientBarShown.setState({ shown: false });
+  }, [visible]);
+  if (!visible || !c) return null;
 
   const system = toothStory(c).system;
   const title =

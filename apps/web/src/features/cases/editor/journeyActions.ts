@@ -3,6 +3,7 @@ import { getSpecialty, useEditor } from '@/app/stores';
 import type { CaseRecord, Tag } from '@/domain/types';
 import { confirmDialog } from '@/ui/overlays';
 import { usePagePrompt, type PagePromptReason } from '@/features/patientPage/store';
+import { armShareUpdate } from '@/features/share/updatePrompt';
 import { parseToothPlan, setToothOverride, toothOverride, type ToothOverride } from '@/features/specialties/widgets/teeth/planModel';
 import { treeFor } from '@/features/specialties/widgets/teeth/options.store';
 import type { DentistMatch } from '@casecapture/shared';
@@ -74,6 +75,8 @@ export function tapStep(t: TFunction, stageId: string, text: string): void {
   // tell the patient / send the page (never silent). Without a page only a finished tooth or stage is worth a word (the bar then offers to make the page).
   const reason = finishedBy(before, viewBefore, after, view, stageId);
   if (reason.kind !== 'step' || (step?.status === 'done' && after.patientPage)) usePagePrompt.getState().arm(after.id, reason);
+  // And a case with a shared link that is behind may offer to update it (the bar looks for a live link; with none it says nothing).
+  if (step?.status === 'done' || reason.kind !== 'step') armShareUpdate(after.id);
   if (!wasComplete && view.complete && after.status !== 'completed') void askToComplete(t, after.id);
   // A shared case: when this tap finished the stage, the colleagues who are next hear that it is their turn (quiet, once per stage; see team/lead/turn.ts).
   if (after.team && viewBefore.stages.find((s) => s.id === stageId)?.state !== 'done' && stage?.state === 'done') {
@@ -408,7 +411,10 @@ export function setToothFinished(fdi: string, value: ToothOverride | null): void
   });
   const after = current();
   const now = toothJourney(after, viewOf(after)).teeth.find((t) => t.fdi === fdi)?.state;
-  if (now === 'done' && was !== 'done') usePagePrompt.getState().arm(after.id, { kind: 'tooth', fdi, count: 1 });
+  if (now === 'done' && was !== 'done') {
+    usePagePrompt.getState().arm(after.id, { kind: 'tooth', fdi, count: 1 });
+    armShareUpdate(after.id);
+  }
 }
 
 /** Takes the "marked finished by hand" word off these teeth (an `open` correction is left alone), in ONE editor update (one Undo). Gives back the teeth it cleared. */

@@ -313,3 +313,26 @@ describe('the "a colleague joined from a case you shared" notice', () => {
     for (const lang of ['en', 'ar'] as const) expect((await say(lang)).title).not.toContain('—');
   });
 });
+
+describe('the "a case you follow was updated" notice', () => {
+  const say = async (lang: 'en' | 'ar', data: Record<string, unknown> = {}) => {
+    const { default: i18n } = await import('@/i18n');
+    await i18n.changeLanguage(lang);
+    const out = notificationText({ type: 'share_updated' as const, data }, i18n.t.bind(i18n) as never, lang);
+    await i18n.changeLanguage('en');
+    return out;
+  };
+
+  it('names the sharer only (never the case), in English and Arabic, with or without a name', async () => {
+    expect(await say('en', { shareId: 'AbCdEfGhIjKlMnOp', fromName: 'Dr Mona' })).toEqual({ title: 'Dr Mona updated a case you follow', body: '' });
+    expect(await say('en', { fromName: 'Mona' })).toEqual({ title: 'Dr Mona updated a case you follow', body: '' });
+    expect(await say('ar', { fromName: 'منى' })).toEqual({ title: 'د. منى حدّث حالة تتابعها', body: '' });
+    expect(await say('en')).toEqual({ title: 'A colleague updated a case you follow', body: '' });
+    expect(JSON.stringify(await say('en', { fromName: 'Dr Mona', title: 'Secret case', key: 'KEY' }))).not.toMatch(/Secret|KEY/);
+  });
+
+  it('opens the Cases page (where Followed cases lists it with Open), like the phone notice, and changes nothing about the plan', () => {
+    expect(noticeTarget(describeNotification({ type: 'share_updated', data: { fromName: 'Dr X' } }, 'en'))).toBe('/cases');
+    expect(changesEntitlement({ type: 'share_updated' })).toBe(false);
+  });
+});

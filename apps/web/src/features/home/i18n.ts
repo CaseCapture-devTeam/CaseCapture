@@ -40,7 +40,7 @@ const en = {
     items: [
       { title: 'PowerPoint', body: 'A clean deck for the big screen, a lecture or a meeting.' },
       { title: 'PDF', body: 'A report to print, hand over or attach to a referral.' },
-      { title: 'Web page', body: 'An interactive page you send as a link. It is encrypted and stops working by itself.' },
+      { title: 'Web page', body: 'An interactive page you send as a link. It is encrypted, and you can stop it any time.' },
       { title: 'Patient page', body: 'A private page for your patient: where the treatment stands and what comes next. Send the link on WhatsApp.' },
     ],
   },
@@ -128,7 +128,7 @@ const ar: typeof en = {
     items: [
       { title: 'PowerPoint', body: 'عرض أنيق للشاشة الكبيرة أو للمحاضرة أو للاجتماع.' },
       { title: 'PDF', body: 'تقرير للطباعة أو للتسليم أو لإرفاقه مع تحويل.' },
-      { title: 'صفحة ويب', body: 'صفحة تفاعلية ترسلها برابط. هي مشفّرة وتتوقف عن العمل من تلقاء نفسها.' },
+      { title: 'صفحة ويب', body: 'صفحة تفاعلية ترسلها برابط. هي مشفّرة ويمكنك إيقافها في أي وقت.' },
       { title: 'صفحة المريض', body: 'صفحة خاصة بمريضك: أين وصل العلاج وما الخطوة التالية. أرسل الرابط عبر واتساب.' },
     ],
   },

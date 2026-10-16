@@ -316,6 +316,13 @@
       "when": 1792041216151,
       "tag": "0044_marketing_tab",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "6",
+      "when": 1792177818420,
+      "tag": "0045_share_living_follow",
+      "breakpoints": true
     }
   ]
 }

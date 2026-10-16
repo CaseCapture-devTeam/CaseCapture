@@ -8,6 +8,7 @@ import { Button, Card, EmptyState, cx } from '@/ui/primitives';
 import { StepFold, StepList, type FoldState } from '@/ui/fold';
 import { toast } from '@/ui/overlays';
 import { PatientPageUpdateBar } from '@/features/patientPage/ui';
+import { ShareUpdateBar } from '@/features/share/ShareUpdateBar';
 import { askPlanChart, dropOwnEditorAsk } from '@/features/specialties/widgets/teeth/planChartAsk';
 import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
 import { findingIdOfRow, linkAnswer } from '../cycle/answers';
@@ -308,6 +309,7 @@ function PlanSteps({ request }: { request: PartRequest }) {
             <div className="chart-stacked flex min-w-0 flex-col gap-4">
               <PlanChartCard level={4} />
               <PatientPageUpdateBar />
+              <ShareUpdateBar />
             </div>
             <ProblemsAndTreatment chart bare />
           </div>

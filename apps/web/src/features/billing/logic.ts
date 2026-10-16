@@ -458,6 +458,8 @@ export type NoticeView =
   | { kind: 'stage_specialist'; fromName: string; stageTitle: string }
   /** A colleague joined from a case this dentist shared. Carries nothing: no name, no case. */
   | { kind: 'share_signup' }
+  /** A dentist this one follows updated the shared case. Carries only the sharer's name (never the case): the title stays on the follower's own device. */
+  | { kind: 'share_updated'; fromName: string }
   /**
    * A team case notice (joined / activity / removed / invited / turn / mention / suggested): one view, worded and linked by `type`. Only an id, a name and an entry kind (one of six words)
    * ever travel: never a patient or a case title. `teamCaseId` is '' when it is missing or malformed; `entry` is the kind of a `shared_activity` notice (null
@@ -505,6 +507,8 @@ export function describeNotification(n: Pick<NotificationDto, 'type' | 'data'>, 
       return { kind: 'stage_specialist', fromName: (str(d.fromName) ?? '').slice(0, 120), stageTitle: (str(d.stageTitle) ?? '').slice(0, 80) };
     case 'share_signup':
       return { kind: 'share_signup' };
+    case 'share_updated':
+      return { kind: 'share_updated', fromName: (str(d.fromName) ?? '').trim().slice(0, 120) };
     case 'shared_joined':
     case 'shared_activity':
     case 'shared_removed':
@@ -550,6 +554,8 @@ export function noticeTarget(view: NoticeView): string {
   if (view.kind === 'portfolio_taken_down') return '/portfolio';
   if (view.kind === 'stage_specialist') return '/cases';
   if (view.kind === 'share_signup') return '/';
+  // The "Followed cases" section of the Cases page: it opens the case with the key this device keeps (the same place the phone notice opens).
+  if (view.kind === 'share_updated') return '/cases';
   if (view.kind === 'shared') return sharedNoticeLink(view);
   return '/subscription';
 }

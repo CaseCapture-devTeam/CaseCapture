@@ -51,6 +51,7 @@ import { AdminHome } from './features/admin/AdminHome';
 import { LegacyTemplatesRedirect } from './features/templates/LegacyTemplatesRedirect';
 import { TeamRoute } from './features/team/TeamRoute';
 import { TeamInviteAccept } from './features/team/invite/accept';
+import { FollowBridge } from './features/share/FollowBridge';
 import { PushBridge } from './features/push/PushBridge';
 
 const Library = lazy(() => import('./features/cases/Library'));
@@ -132,6 +133,7 @@ function Root() {
       <ToastHost />
       <LightboxHost />
       <TeamInviteAccept />
+      <FollowBridge />
       <PushBridge />
     </>
   );

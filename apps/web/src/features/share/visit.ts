@@ -1,6 +1,7 @@
 import { SHARE_ID_RE, SHARE_VISITOR_RE, SHARE_VISIT_MAX_SECONDS, type ShareBeaconBody, type ShareCta } from '@casecapture/shared';
 import { formatDoctor } from '@/lib/text';
 import { FIT_CSS } from '@/features/export/html/fitCss';
+import { SHARE_HIDE_BRAND_CSS, WIDE_CSS } from '@/features/export/html/wideCss';
 import { CUE_GENTLE_STYLE, HOW_GLYPH_STYLE, HOW_GLYPH_SVG, HOW_RING_HTML, HOW_RING_STYLE } from './howGlyph';
 
 /**
@@ -112,7 +113,7 @@ const SHARE_TOUCH_STYLE = '.js .scroller{touch-action:manipulation}';
  * screens, 76 px phones), plus the bar; screen only (print is untouched).
  */
 export const SHARE_SECTION_TOP_STYLE = `@media screen{.sec{padding-top:max(8vh,calc(env(safe-area-inset-top,0px) + ${56 + SHARE_BAR_PX}px))!important}}@media screen and (max-width:820px){.sec{padding-top:max(8vh,calc(env(safe-area-inset-top,0px) + ${76 + SHARE_BAR_PX}px))!important}}`;
-export const SHARE_BAR_STYLE = `.topbar{top:calc(${SHARE_BAR_PX}px + env(safe-area-inset-top,0px))!important}` + SHARE_SECTION_TOP_STYLE + SHARE_TOUCH_STYLE + FIT_CSS;
+export const SHARE_BAR_STYLE = `.topbar{top:calc(${SHARE_BAR_PX}px + env(safe-area-inset-top,0px))!important}` + SHARE_SECTION_TOP_STYLE + SHARE_TOUCH_STYLE + FIT_CSS + WIDE_CSS + SHARE_HIDE_BRAND_CSS;
 export const LIGHTBOX_PROBE = `(function(){try{var lb=document.getElementById('lb');if(!lb||!window.MutationObserver)return;var was=null;function say(){var on=lb.classList.contains('on');if(on===was)return;was=on;parent.postMessage({t:'cc-lb',on:on},'*');}new MutationObserver(say).observe(lb,{attributes:true,attributeFilter:['class']});say();}catch(e){}})();`;
 
 /* ------------------------------ the doctor's name, read only here in the browser ------------------------------ */
@@ -132,6 +133,21 @@ const unescAttr = (x: string): string => x.replace(/&lt;/g, '<').replace(/&gt;/g
 export function doctorMeta(name: string): string {
   const n = name.replace(/\s+/g, ' ').trim().slice(0, DOCTOR_MAX);
   return n ? `<meta name="${DOCTOR_META}" content="${escAttr(n)}">` : '';
+}
+
+/**
+ * A short plain title for the case ("Orthodontics · Crowding": the specialty and the case type, never the patient), in a `<meta name="cc-title">`. A dentist who FOLLOWS the case keeps it on their own
+ * device to name the case in their "Followed cases" list; it is read from the decrypted text, here in the browser, and never sent anywhere.
+ */
+export const TITLE_META = 'cc-title';
+const TITLE_MAX = 80;
+export function titleMeta(title: string): string {
+  const n = title.replace(/\s+/g, ' ').trim().slice(0, TITLE_MAX);
+  return n ? `<meta name="${TITLE_META}" content="${escAttr(n)}">` : '';
+}
+export function titleFromHtml(html: string): string {
+  const m = /<meta\s+name="cc-title"\s+content="([^"]*)"/i.exec(html.slice(0, 3000));
+  return m ? unescAttr(m[1]!).trim().slice(0, TITLE_MAX) : '';
 }
 
 /** The doctor's name the decrypted page carries (as the page prints it, e.g. "Dr. Sara Hassan"), or '' when it carries none. */

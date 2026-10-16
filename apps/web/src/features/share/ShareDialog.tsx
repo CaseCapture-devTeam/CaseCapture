@@ -4,14 +4,11 @@ import { Clock, LoaderCircle, ShieldAlert, TriangleAlert, Trash2 } from 'lucide-
 import { SHARE_MAX_ACTIVE, SHARE_MAX_BYTES, type ShareDto } from '@casecapture/shared';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
-import { useSettings } from '@/app/stores';
 import { db } from '@/storage/db';
 import { Button, Switch, cx } from '@/ui/primitives';
 import { Dialog, confirmDialog, toast } from '@/ui/overlays';
 import { useSession } from '@/features/auth/session';
 import { useGlobalFeatures } from '@/features/appconfig/store';
-import { useContent } from '@/features/content/store';
-import { watermarkFor } from '@/features/content/access';
 import { listPhotos } from '@/features/cases/repo';
 import { ensureFullPhotos } from '@/features/drive/fullPhotos';
 import { fullPhotosMessage } from '@/features/drive/photosMessage';
@@ -30,6 +27,9 @@ import { useWhileOpen } from '@/lib/useWhileOpen';
 import { ShareLockedCard } from './ShareLockedCard';
 import { ensureShareCharged, useShareCost } from './charge';
 import { ShareCostLine } from './ShareCostLine';
+import { shareBuildExtras } from './buildExtras';
+import { shareIsStale, updateSharedCopy } from './update';
+import { useUpdateMessage } from './ShareUpdateBar';
 
 /** The encrypted page is this much larger than the page itself: "CCS1" (4) + iv (12) + tag (16). */
 const ENCRYPTION_OVERHEAD = 32;
@@ -89,6 +89,8 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
   const [linksLoading, setLinksLoading] = useState(true);
   const [limitRows, setLimitRows] = useState<LimitRow[] | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [updating, setUpdating] = useState<string | null>(null);
+  const updateMessage = useUpdateMessage();
 
   const alive = useRef(true);
   const gen = useRef(0);
@@ -106,15 +108,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
 
   /** The brand and free-trial line the way the export gives them. */
   const journey = useGlobalFeatures().journey;
-  const extras = useCallback((): Pick<ShareBuildOptions, 'brand' | 'watermark' | 'journey'> => {
-    const settings = useSettings.getState();
-    const features = useSession.getState().licence?.features;
-    return {
-      brand: features?.branding === false ? undefined : { clinic: settings.clinic, logoDataUrl: settings.logoDataUrl },
-      watermark: features?.watermark ? watermarkFor(useContent.getState().doc, lang) : null,
-      journey,
-    };
-  }, [lang, journey]);
+  const extras = useCallback((): Pick<ShareBuildOptions, 'brand' | 'watermark' | 'journey'> => shareBuildExtras(lang, journey), [lang, journey]);
 
   /** Build a scope once, only to know its size and whether a face is on it (the real page is built again when the link is made). */
   const startPreview = useCallback(
@@ -268,6 +262,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
       await assertAllReadable(fresh);
       guard();
       setPhase({ kind: 'busy', step: 'building' });
+      const builtAt = Date.now();
       const built = await buildShareHtml(c, sp, fresh, { hidePatient: !showPatient, scope, ...extras() });
       guard();
       if (built.hasFacePhotos && !consent) {
@@ -312,7 +307,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
       setPhase({ kind: 'busy', step: 'uploading' });
       const dto = await createShare(bytes, { caseRef, keyBox, scope, hidePatient: !showPatient, replace: !keepOld });
       for (const id of stopped) await forgetShare(c.id, id).catch(() => undefined);
-      const share: ShareLocal = { shareId: dto.id, caseId: c.id, key: keyB64, hidePatient: !showPatient, scope, createdAt: dto.createdAt, diesAt: dto.diesAt };
+      const share: ShareLocal = { shareId: dto.id, caseId: c.id, key: keyB64, hidePatient: !showPatient, scope, createdAt: dto.createdAt, diesAt: dto.diesAt, sharedAt: builtAt };
       let saved = true;
       try {
         await rememberShare(share);
@@ -359,6 +354,28 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
       return false;
     } finally {
       if (alive.current) setRemoving(null);
+    }
+  };
+
+  /** "Update the shared copy": the same link and key, a new page. Asks first when a face photo is now on the page. */
+  const updateCopy = async (l: CaseLink, faceOk = false): Promise<void> => {
+    if (!l.local) return;
+    setUpdating(l.id);
+    try {
+      const out = await updateSharedCopy({ c, sp, local: l.local, journey, faceOk });
+      if (!alive.current) return;
+      if (out.kind === 'consent') {
+        const ok = await confirmDialog({ title: t('share.update.consentTitle'), body: t('exportStyle.consentBody'), confirmLabel: t('exportStyle.consentContinue') });
+        if (ok && alive.current) await updateCopy(l, true);
+        return;
+      }
+      if (out.kind === 'done') toast(t('share.update.done'), { tone: 'ok' });
+      else toast(updateMessage(out), { tone: 'error' });
+      await refresh();
+    } catch {
+      if (alive.current) toast(t('share.update.failed'), { tone: 'error' });
+    } finally {
+      if (alive.current) setUpdating(null);
     }
   };
 
@@ -506,7 +523,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
             <section className="flex flex-col gap-2.5" aria-label={t('share.existingTitle')} data-testid="share-existing">
               {links.map((l) =>
                 l.local ? (
-                  <ShareLinkCard key={l.id} share={l.local} dto={l.dto} lang={lang} specialty={c.specialty} title={t('share.existingTitle')} removing={removing === l.id} onRemove={() => void removeOfThisCase(l)} />
+                  <ShareLinkCard key={l.id} share={l.local} dto={l.dto} lang={lang} specialty={c.specialty} title={t('share.existingTitle')} removing={removing === l.id} onRemove={() => void removeOfThisCase(l)} update={online ? { stale: shareIsStale(c, l.local), busy: updating === l.id, onUpdate: () => void updateCopy(l) } : undefined} />
                 ) : l.dto ? (
                   <ShareLockedCard key={l.id} dto={l.dto} removing={removing === l.id} onRemove={() => void removeOfThisCase(l)} onUnlocked={() => void refresh()} />
                 ) : null,

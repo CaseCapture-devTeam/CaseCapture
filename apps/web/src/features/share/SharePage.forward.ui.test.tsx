@@ -147,10 +147,10 @@ describe('the sheet', () => {
     expect(bodies().filter((b) => b.cta)).toHaveLength(0);
   });
 
-  it('says plainly, once, how long the link works (the rule of the share dialog: 24 hours after it was first opened)', async () => {
+  it('says plainly, once, how long the link works (the rule of the share dialog: 7 days after the last open)', async () => {
     await render();
     await openSheet();
-    expect(q('[data-forward-lifetime]').textContent).toBe('The link stops working 24 hours after it was first opened.');
+    expect(q('[data-forward-lifetime]').textContent).toBe('The link stays open while people keep opening it, and ends 7 days after the last open.');
     expect(document.querySelector('[role="dialog"]')!.textContent).not.toContain('—');
   });
 
@@ -307,7 +307,7 @@ describe('when the address has lost its key part', () => {
 });
 
 describe('Arabic', () => {
-  it('the button, the sheet, the line that is sent and the 24-hour sentence are in Arabic, and the sheet reads right to left with the link left to right', async () => {
+  it('the button, the sheet, the line that is sent and the lifetime sentence are in Arabic, and the sheet reads right to left with the link left to right', async () => {
     await i18n.changeLanguage('ar');
     await render();
     expect(btn().getAttribute('aria-label')).toBe('إعادة توجيه');
@@ -316,7 +316,7 @@ describe('Arabic', () => {
     expect(dialog.textContent).toContain('أرسل هذه الحالة إلى زميل');
     expect(q('[data-forward-whatsapp]').textContent).toBe('إرسال عبر واتساب');
     expect(q('[data-forward-copy]').textContent).toBe('نسخ الرابط');
-    expect(q('[data-forward-lifetime]').textContent).toBe('يتوقف الرابط عن العمل بعد 24 ساعة من أول فتح له.');
+    expect(q('[data-forward-lifetime]').textContent).toBe('يبقى الرابط مفتوحًا ما دام الناس يفتحونه، وينتهي بعد 7 أيام من آخر فتح.');
     expect(q('[data-forward-message]').getAttribute('dir')).toBe('rtl');
     expect(q('[data-forward-link]').getAttribute('dir')).toBe('ltr');
     expect(waText()).toBe(`حالة وصلتني عبر CaseCapture، تستحق أن تراها:\n${FULL}`);

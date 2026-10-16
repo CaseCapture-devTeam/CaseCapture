@@ -307,7 +307,7 @@ describe('the page a share link opens', () => {
     await render(`/s/short#${KEY}`);
     expect(view()).toBe('gone');
     expect(text()).toContain('This case is no longer shared.');
-    expect(text()).toContain('Links stop working 24 hours after they are first opened.');
+    expect(text()).toContain('A link ends 7 days after the last time it was opened, or when the dentist stops it.');
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
 

@@ -126,6 +126,8 @@ export function notificationText(
     }
     case 'share_signup':
       return { title: t('notice.shareSignup'), body: '' };
+    case 'share_updated':
+      return { title: v.fromName ? t('notice.shareUpdated', { name: plainName(v.fromName) }) : t('notice.shareUpdatedAnon'), body: '' };
     case 'shared':
       return { title: sharedNoticeText(v, lang), body: '' };
     case 'expiring':

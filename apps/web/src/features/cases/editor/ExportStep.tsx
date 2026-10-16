@@ -74,6 +74,8 @@ import { StoryResults } from './StoryResults';
 import { CaseVideoStudio, VideoTile } from '@/features/caseVideo/CaseVideoStudio';
 import { ExportResults } from './ExportResults';
 import { ShareDialog } from '@/features/share/ShareDialog';
+import { ShareUpdateBar } from '@/features/share/ShareUpdateBar';
+import { armShareUpdate } from '@/features/share/updatePrompt';
 import { InAppGuard } from './InAppGuard';
 import { useBrandPalette } from '@/features/export/looks/brandPalette';
 import { STYLE_ORDER } from '@/features/export/looks/exportStyles';
@@ -154,6 +156,9 @@ export function ExportStep() {
   const [checkingCredit, setCheckingCredit] = useState(false);
   // A double tap must never start two exports (and so never two credit checks).
   const running = useRef(false);
+  /** The "Update the shared case?" bar is asked a moment after an export; leaving the step cancels it. */
+  const shareBarTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(shareBarTimer.current), []);
   const exportPlan = useExportPlan(c, photos);
   const duplicateAsNew = useDuplicateAsNew();
   const [reuse, setReuse] = useState<{ plan: Extract<typeof exportPlan, { kind: 'charge' }>; resolve: (v: ReuseChoice) => void } | null>(null);
@@ -524,6 +529,10 @@ export function ExportStep() {
           await useEditor.getState().flush();
           saved = useEditor.getState().c ?? c;
           void celebrateExport(newlyExported, t);
+          // A case with a shared link that is behind may now offer to update it (the bar shows only when there is one). A moment later, so the look at the device's links never competes with the export's own saving.
+          const sharedCaseId = saved.id;
+          window.clearTimeout(shareBarTimer.current);
+          shareBarTimer.current = window.setTimeout(() => armShareUpdate(sharedCaseId), 1500);
           void trackCaseExported(saved, {
             formats: files.map((f) => f.format),
             slideCount: totalPages,
@@ -1066,6 +1075,7 @@ export function ExportStep() {
           {stories.length > 0 && <StoryResults stories={stories} onShared={markShared} />}
         </div>
       </div>
+      <ShareUpdateBar />
       {shareOffered && <ShareDialog open={shareOpen} onOpenChange={setShareOpen} c={c} sp={sp} photos={photos} />}
       {/* The case video studio: a film of the case for social media, made on this device (a sample makes it free and marked SAMPLE). */}
       <CaseVideoStudio open={videoOpen} onOpenChange={setVideoOpen} c={c} sp={sp} photos={photos} />
