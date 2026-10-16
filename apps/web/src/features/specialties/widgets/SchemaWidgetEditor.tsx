@@ -259,7 +259,7 @@ function NumberInput({ f, r, value, own, lang, ctx, onSet, part, side }: NumberP
     </ValueBox>
   );
   const box = sg ? (
-    <div data-sign-chips={f.key} className="flex flex-col gap-1.5">
+    <div data-sign-chips={f.key} className="grid gap-1.5">
       <span id={`${id}-sg`} className="sr-only">
         {label}
       </span>

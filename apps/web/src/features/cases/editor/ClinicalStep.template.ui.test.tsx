@@ -233,7 +233,7 @@ describe('what the form keeps on screen while it is being edited', () => {
 });
 
 describe('words that never contradict the number in force, in the form', () => {
-  const overjet = () => label(/^Overjet/);
+  const overjet = () => label(/^Overjet$/); // the orthodontic analysis row (the cephalogram has "Overjet (mm)" too)
 
   it('after the dentist moves a limit, the reading says the number in force', () => {
     useTemplate((c) => ({ ...c, tools: c.tools.map((t) => (t.id === 'orthoAnalysis' ? { ...t, edits: { overjet: { bands: { 'gt:6': { gt: 7 } } } } } : t)) }));

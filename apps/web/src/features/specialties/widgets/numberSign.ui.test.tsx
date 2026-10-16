@@ -9,7 +9,9 @@ import { getSpecialty, useEditor } from '@/app/stores';
 import { blankCase } from '@/features/cases/repo';
 import { deleteUserDb, kvSet, openUserDb } from '@/storage/db';
 import { SchemaWidgetEditor } from './SchemaWidgetEditor';
-import { interpret, parseWidgetData, type WidgetData } from './schema';
+import { both, interpret, parseWidgetData, type WidgetData, type WidgetSchema } from './schema';
+import { CEPH_NUMBER } from './cephLinks';
+import { OVERJET_SHARED } from './tools/incisorBands';
 import { ORTHO_SCHEMA } from './tools/orthoAnalysis.tool';
 import { $, $$, click, flush, mount, setupDom, typeInto, unmount } from './ui.testkit';
 import { setCycle } from '@/test/cycleSwitch';
@@ -112,17 +114,22 @@ describe('a number with a two-word sign', () => {
     expect(latest).not.toHaveProperty('crowdingU');
   });
 
-  it('is also on overjet and overbite; a negative number from the cephalogram shows Reverse with its size', async () => {
-    startCase({ overjet: -2, overbite: 3 });
-    mount(<Harness />);
+  it('also works on a number that is copied from the cephalogram: a negative one shows the second chip with its size', async () => {
+    const SIGNED: WidgetSchema = {
+      id: 'signTest',
+      version: 1,
+      title: both('Test', 'اختبار'),
+      slideTitle: both('Test', 'اختبار'),
+      sections: [{ id: 's', title: both('S', 'س'), fields: [{ ...OVERJET_SHARED, kind: 'number', key: 'oj', label: both('Overjet', 'بروز'), sign: { pos: both('Overjet', 'بروز'), neg: both('Reverse', 'معكوس') }, derive: CEPH_NUMBER('overjet') }] }],
+    };
+    startCase({ overjet: -2 });
+    mount(<SchemaWidgetEditor def={SIGNED} value={undefined} onChange={(v) => (latest = parseWidgetData(SIGNED, v))} specialty="ortho" />);
     await flush();
-    expect(chips('overjet').map((b) => b.textContent)).toEqual(['Overjet', 'Reverse']);
-    expect(on('overjet')).toBe('Reverse');
-    expect(box('overjet').placeholder).toBe('2');
-    expect(on('overbite')).toBe('Overbite');
-    typeInto(box('overbite'), '2');
-    tap('overbite', 'Open bite');
-    expect(latest!.overbite).toBe(-2);
+    expect(chips('oj').map((b) => b.textContent)).toEqual(['Overjet', 'Reverse']);
+    expect(on('oj')).toBe('Reverse');
+    expect(box('oj').placeholder).toBe('2');
+    tap('oj', 'Overjet'); // his decision: the stored number is now +2
+    expect(latest!.oj).toBe(2);
   });
 
   it('reads in Arabic with the Arabic words', async () => {

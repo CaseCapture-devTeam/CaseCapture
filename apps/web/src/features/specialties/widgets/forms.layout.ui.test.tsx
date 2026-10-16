@@ -225,7 +225,7 @@ describe('3. right / left and upper / lower as one grid', () => {
   it('numbers of a pair share one row: one name, a box each with a small caption, its own chip and reading', () => {
     mount(<Harness initial={FILLED} />);
     const pair = $('[data-pair-row]', section('space'))!;
-    expect($('[id]', pair)!.textContent).toBe('Crowding (+) / spacing (−), in mm');
+    expect($('[id]', pair)!.textContent).toBe('Crowding or spacing, in mm');
     const parts = $$('[data-part]', pair);
     expect(parts).toHaveLength(2);
     expect(parts.map((p) => $('label', p)!.textContent!.includes('Upper arch: crowding') || $('label', p)!.textContent!.includes('Lower arch: crowding'))).toEqual([true, true]);

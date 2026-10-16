@@ -62,7 +62,6 @@ const OVERJET: NumberField = {
   abbr: 'OJ',
   label: both('Overjet', 'البروز الأفقي (Overjet)'),
   ...OVERJET_SHARED,
-  sign: { pos: both('Overjet', 'بروز'), neg: both('Reverse', 'معكوس') },
   derive: CEPH_NUMBER('overjet'),
 };
 
@@ -72,7 +71,6 @@ const OVERBITE: NumberField = {
   abbr: 'OB',
   label: both('Overbite (mm)', 'العضة العميقة (Overbite) — مم'),
   ...OVERBITE_SHARED,
-  sign: { pos: both('Overbite', 'عضة عميقة'), neg: both('Open bite', 'عضة مفتوحة') },
   derive: CEPH_NUMBER('overbite'),
 };
 
@@ -85,7 +83,6 @@ const OVERBITE_PCT: NumberField = {
   min: -50,
   max: 100,
   step: 5,
-  sign: { pos: both('Overbite', 'عضة عميقة'), neg: both('Open bite', 'عضة مفتوحة') },
   // Normal cover of the lower incisor crown: about one third (20 %–40 %).
   norm: { low: 20, high: 40 },
   source: 'Textbook: about one third of the lower incisor crown',
