@@ -4,6 +4,7 @@ import { deckLabels } from '../labels';
 import { bestOn } from '../looks/color';
 import { lightboxMathSource } from './lightboxZoom';
 import { FIT_CSS } from './fitCss';
+import { WIDE_CSS } from './wideCss';
 
 /** Arabic-capable system faces, in the order a phone or a laptop is likely to have them (nothing is embedded). */
 export const ARABIC_STACK = "'IBM Plex Sans Arabic','Segoe UI','SF Arabic','Noto Sans Arabic','Geeza Pro','Tahoma','Arial'";
@@ -509,6 +510,7 @@ html[dir=rtl] .topbar{padding-inline:calc(22px + env(safe-area-inset-right)) cal
 .sec{padding-top:max(8vh,76px)}
 }
 @supports (padding:max(1px,env(safe-area-inset-top))){@media(max-width:820px){.topbar{padding-top:calc(12px + env(safe-area-inset-top));padding-inline:calc(14px + env(safe-area-inset-left)) calc(14px + env(safe-area-inset-right))}.sec{padding-top:max(8vh,calc(env(safe-area-inset-top) + 76px))}}}
+${WIDE_CSS}
 .pres{margin-top:16px;font-size:14px;letter-spacing:.04em;color:var(--mut)}
 .pres span{text-transform:uppercase;font-size:11px;letter-spacing:.2em;color:var(--a)}
 .pres b{color:var(--ink);font-weight:700}
