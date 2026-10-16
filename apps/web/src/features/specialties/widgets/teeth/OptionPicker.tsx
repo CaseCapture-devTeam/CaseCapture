@@ -30,14 +30,16 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, ChevronLeft, ChevronRight, LayoutGrid, Pencil, Plus, Search, Sparkles, Star, UserRound } from 'lucide-react';
-import { ancestorsOf, pathLabel, plainOptionLabel, rootOf, segmentLabel, type ToothOption, type ToothOptionLabels, type ToothOptionSide } from '@casecapture/shared';
+import { ancestorsOf, optionScope, pathLabel, plainOptionLabel, rootOf, segmentLabel, type ToothOption, type ToothOptionLabels, type ToothOptionSide } from '@casecapture/shared';
 import { Button, Input, cx } from '@/ui/primitives';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
 import type { Lang } from '../schema';
-import { BRIDGE, BRIDGE_PARTS, GROUPS, groupItems, groupOfRoot, groupOfSpecialty, orderedGroups, type GroupId, type GroupItem } from './groups';
+import { BRIDGE, BRIDGE_PARTS, GROUPS, groupItems, groupOfRoot, groupOfSpecialty, itemKey, orderedGroups, type GroupId, type GroupItem } from './groups';
 import { NoteField, focusAndReveal, type PickerNote } from './NoteField';
 import { OwnItemForm } from './OwnItemForm';
+import { wholeOf } from '../toothOptionsConfig';
 import { useToothOptions } from './mine.store';
+import { orderForSpecialty } from './mouthItems';
 import { indexOf } from './optionIds';
 import { buildSearchIndex, searchOptions } from './optionSearch';
 import { emptyDraft, draftOf, ownRootIds, retireOwnItem, saveOwnItem, type OwnDraft, type OwnProblem, type SaveResult } from './ownItems';
@@ -59,15 +61,12 @@ export interface PickerSuggestion {
 }
 
 /**
- * "Problem mode": the same picker for a treatment of a problem that is NOT on a tooth (Plan > Other problems; the items are in `mouthItems.ts`). `nodes` are then the whole-mouth
- * items and `held` what every ticked problem holds. The pieces that are about a tooth are swapped: the words ("On this problem"), the groups Browse lists, "You use most" (the dentist's
- * habits for these problems, then the starter list, handed in already worked out and frozen) and "Add your own" (which also asks for the plan row). The rest is the tooth picker's code.
+ * "Problem mode": the same picker for a treatment of a problem that is NOT on a tooth (Plan > Other problems). The tree is the SAME one as the tooth pop-up's (the one catalogue: tooth
+ * treatments and whole-mouth groups, see `mouthItems.ts`), so Browse, search and the kinds are identical; `held` is what every ticked problem holds. Only the pieces that are about a
+ * tooth are swapped: the words ("On this problem"), "You use most" (the dentist's habits for these problems, then the starter list, handed in already worked out and frozen), "Other
+ * (write a note)" (opens "Add your own") and "Add your own" (which also asks for the plan row). What choosing an item does is up to the parent (`onToggle`).
  */
 export interface MouthMode {
-  /** The roots each Browse group lists, in order (the dentist's own are in `ownIds`, shown in "My own"). */
-  groups: Readonly<Partial<Record<GroupId, readonly string[]>>>;
-  groupOf: (rootId: string) => GroupId;
-  ownIds: ReadonlySet<string>;
   /** "You use most", best first, with "answers 2" when several problems are ticked. The picker shows the first four that are not held. */
   used: ReadonlyArray<{ id: string; sub?: string; badge?: { text: string; aria: string } }>;
   /** "2 of 3": several problems are ticked and only some hold the item. */
@@ -181,10 +180,19 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
   /** A new own item that waits for the tree to have it before it is put on the selected teeth (the chart reads the tree it was drawn with). */
   const applyNext = useRef<string | null>(null);
   const myList = useToothOptions((s) => s.mine);
-  const ownIds = useMemo(() => (mouth ? new Set(mouth.ownIds) : new Set(ownRootIds(myList, side))), [myList, side, mouth]);
+  // the dentist's own roots: tooth items (`mine.plan`) and whole-mouth items (`mine.whole`, Plan tree only) are listed together in "My own"
+  const wholeIds = useMemo(() => new Set(side === 'plan' ? wholeOf(myList).map((o) => o.id) : []), [myList, side]);
+  const ownIds = useMemo(() => new Set([...ownRootIds(myList, side), ...wholeIds]), [myList, side, wholeIds]);
+  /** A pencil only where the form in use can save the item: the problem pop-up edits whole-mouth items (with their plan row), the tooth pop-up its tooth items. */
+  const editable = (id: string) => (mouth ? wholeIds.has(id) : !wholeIds.has(id));
 
   /** A tap on an option. Choosing Other asks for the note: the keyboard goes into its field. */
   const onToggle = (id: string) => {
+    // a problem has no note field: "Other (write a note)" is writing a treatment of your own
+    if (mouth && id === 'other') {
+      open({ t: 'own' }, '[data-add-own]');
+      return;
+    }
     if (id === 'other' && note && !held.includes('other')) ask.current = true;
     chartToggle(id);
   };
@@ -293,11 +301,10 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
   const searchIndex = useMemo(() => buildSearchIndex(nodes, labels, (n) => !n.retired || held.some((h) => h === n.id || h.startsWith(`${n.id}.`)), { plain: side === 'findings', side }), [nodes, labels, held, side]);
   // problem mode: only a treatment itself can be chosen, never the group of kinds it sits under ("Appliance")
   const results = useMemo(() => {
-    if (!mouth) return searchOptions(searchIndex, query, RESULT_MAX, side);
-    return searchOptions(searchIndex, query, 40, side)
-      .filter((r) => !index.get(r.id)?.children?.length)
-      .slice(0, RESULT_MAX);
-  }, [searchIndex, query, side, mouth, index]);
+    // a whole-mouth GROUP of kinds ("Appliance system") is no treatment itself: only its kinds can be chosen (a tooth root such as "Crown" can)
+    const found = searchOptions(searchIndex, query, RESULT_MAX + 40, side).filter((r) => !(index.get(r.id)?.children?.length && optionScope(nodes, r.id) === 'mouth' && !ownIds.has(r.id)));
+    return found.slice(0, RESULT_MAX);
+  }, [searchIndex, query, side, index, nodes, ownIds]);
   useEffect(() => setActive(0), [query]);
 
   const chipProps = (id: string) => ({ 'data-option': id, ...(dataAttr ? { [dataAttr]: id } : {}) });
@@ -469,11 +476,14 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
   const ownRoots = ownIds.size ? [...ownIds].map((id) => index.get(id)).filter((n): n is ToothOption => !!n && visibleRoot(n.id)) : [];
   /** "Other" reads "My own and other" once the dentist has items of their own. */
   const groupName = (g: GroupId) => t(g === 'other' && ownRoots.length ? 'toothOptions.groups.otherMine' : `toothOptions.groups.${g}`);
-  const itemsOf = (g: GroupId): GroupItem[] =>
-    mouth ? (mouth.groups[g] ?? []).filter((id) => index.has(id) && visibleRoot(id)).map((id) => ({ kind: 'root' as const, id })) : groupItems(side, g, rootIds, visibleRoot);
-  /** The number a Browse tile says: in problem mode the dentist's own items count in "Other". */
-  const countOf = (g: GroupId) => itemsOf(g).length + (mouth && g === 'other' ? ownRoots.length : 0);
-  const groupOfResult = (id: string): GroupId => (mouth ? (ownIds.has(rootOf(id)) ? 'other' : mouth.groupOf(rootOf(id))) : groupOfRoot(side, rootOf(id)));
+  const itemsOf = (g: GroupId): GroupItem[] => {
+    const list = groupItems(side, g, rootIds, visibleRoot);
+    // the clear-aligner specialty lists its own mechanics, the appliance system and space gaining first among the Orthodontics groups
+    return g === 'ortho' && side === 'plan' ? orderForSpecialty(list.map((item) => ({ id: itemKey(item), item })), specialty).map((x) => x.item) : list;
+  };
+  /** The number a Browse tile says (the same in both pop-ups). */
+  const countOf = (g: GroupId) => itemsOf(g).length;
+  const groupOfResult = (id: string): GroupId => groupOfRoot(side, rootOf(id));
 
   /** Saves the form: a new item goes onto the selected teeth and the picker shows its first screen; a changed one goes back to the level it was opened from. */
   const saveOwn = (draft: OwnDraft, editId?: string, row?: string): OwnProblem | null => {
@@ -642,7 +652,7 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
           </nav>
         </div>
         <div className={cx('grid gap-1.5', columns)} role="group" aria-label={t('toothOptions.levelHint', { name: here })}>
-          {!mouth && leaf(top.id, t('toothOptions.justThis', { name: here }), { on: holds(top.id) })}
+          {(!mouth || optionScope(nodes, top.id) !== 'mouth') && leaf(top.id, t('toothOptions.justThis', { name: here }), { on: holds(top.id) })}
           {kids.map((k) => (visibleKids(k).length ? branch(k) : leaf(k.id, labelOf(k.id), { on: branchHeld(k.id) })))}
         </div>
       </>,
@@ -711,7 +721,7 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
             {ownRoots.map((n) => (
               <div key={n.id} className="flex items-stretch gap-1.5">
                 <div className="min-w-0 flex-1">{optionAt(n.id)}</div>
-                {!n.retired && (
+                {!n.retired && editable(n.id) && (
                   <button
                     type="button"
                     data-own-edit={n.id}

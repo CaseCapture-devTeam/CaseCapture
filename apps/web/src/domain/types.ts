@@ -195,6 +195,12 @@ export interface ProblemPlanItem {
   value: string;
   step?: string;
   guess?: true;
+  /**
+   * Only for a TOOTH treatment chosen for a problem that has no teeth (the problem pop-up asked "Which teeth?"): the plan-chart option (`crown.zirconia`) and the teeth it went on, so
+   * the treatment can be taken off the chart again and the pop-up shows it as chosen. A whole-mouth treatment has neither. An older app version ignores both and keeps them.
+   */
+  item?: string;
+  teeth?: string[];
 }
 export interface ProblemPlan {
   items: ProblemPlanItem[];

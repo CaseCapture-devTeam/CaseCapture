@@ -10,6 +10,7 @@
  */
 import type { ToothOptionSide } from '@casecapture/shared';
 import type { L10nPair } from './builtinRoots';
+import { MOUTH_ROOT_IDS } from './mouthItems';
 
 export const GROUP_IDS = ['prostho', 'resto', 'endo', 'perio', 'implant', 'surgery', 'ortho', 'pedo', 'other'] as const;
 export type GroupId = (typeof GROUP_IDS)[number];
@@ -62,7 +63,8 @@ const TABLE: Readonly<Record<ToothOptionSide, Readonly<Record<GroupId, readonly 
     perio: ['scaling', 'perioSurgery', 'splint'],
     implant: ['implant'],
     surgery: ['extraction', 'exposure', 'lesionSurgery', 'replant'],
-    ortho: ['orthoMove'],
+    // the tooth moves, then the whole-mouth groups of the one catalogue (Appliance system, Extraction pattern, ... Retention), each opening into its treatments
+    ortho: ['orthoMove', ...MOUTH_ROOT_IDS],
     pedo: ['pulpotomy', 'ssc', 'spaceMaintainer'],
     other: ['observe', 'other'],
   },

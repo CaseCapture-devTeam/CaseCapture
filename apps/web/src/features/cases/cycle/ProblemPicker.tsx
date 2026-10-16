@@ -2,9 +2,11 @@ import { useMemo } from 'react';
 import { Users } from 'lucide-react';
 import { Segmented } from '@/ui/primitives';
 import { useTranslation } from 'react-i18next';
+import { optionScope, rootOf, type OptionScope } from '@casecapture/shared';
 import { OptionPicker, type MouthMode } from '@/features/specialties/widgets/teeth/OptionPicker';
+import { useToothTree } from '@/features/specialties/widgets/teeth/options.store';
 import { OcclusalSwatch } from '@/features/specialties/widgets/teeth/MouthChart';
-import { buildMouthCatalog } from '@/features/specialties/widgets/teeth/mouthItems';
+import { buildMouthPicks } from '@/features/specialties/widgets/teeth/mouthItems';
 import { retireWholeItem, saveWholeItem } from '@/features/specialties/widgets/teeth/ownItems';
 import { useToothOptions } from '@/features/specialties/widgets/teeth/mine.store';
 import { wholeOf } from '@/features/specialties/widgets/toothOptionsConfig';
@@ -20,13 +22,17 @@ export interface ProblemPickerProps {
   /** Several problems are ticked together. */
   many: boolean;
   total: number;
-  /** The treatments the problems hold now (any of them). */
-  chosen: readonly OtherPick[];
+  /** The treatments the problems hold now (any of them). `item`: a tooth treatment of the chart that was chosen for them (see `ProblemPlanItem`). */
+  chosen: ReadonlyArray<OtherPick & { item?: string }>;
   /** Every ticked problem holds it. */
   pressed: (p: OtherPick) => boolean;
   /** Only some of the ticked problems hold it ("2 of 3"). */
   partial: (p: OtherPick) => string | undefined;
   onToggle: (p: OtherPick) => void;
+  /** A TOOTH treatment (`scope` tooth or both) was tapped and no ticked problem holds it yet: the pop-up asks which teeth. */
+  onAskTeeth: (itemId: string, scope: OptionScope) => void;
+  /** A tooth treatment every ticked problem holds was tapped again: it comes off them (and off the chart). */
+  onRemoveTooth: (itemId: string) => void;
   /** The "Add your own" form is open (the pop-up then gives it the whole height). */
   onForm?: (open: boolean) => void;
   /** Orthodontics: the Growing | Adult switch above "You use most" (`value` missing = not asked yet). Missing prop = no switch. */
@@ -34,41 +40,43 @@ export interface ProblemPickerProps {
 }
 
 /**
- * The choices of "Choose a treatment" for problems that are not on a tooth: the SAME `OptionPicker` as the tooth pop-up, in problem mode. Its items are the whole-mouth treatments of the
- * specialty (`mouthItems.ts`: Orthodontics has Appliance, Extraction pattern, Anchorage...), the dentist's own ones, and what the case holds already. This file only translates between the
- * picker's ids and the plan-row words a treatment is written with, so everything round 31 and 32 write (plan line, reason, step, link) stays exactly as it was.
+ * The choices of "Choose a treatment" for problems that are not on a tooth: the SAME `OptionPicker` as the tooth pop-up, over the SAME tree (the one treatment catalogue: Crown,
+ * Scaling, Extraction ... and, inside Orthodontics, the whole-mouth groups Appliance, Extraction pattern, Anchorage ...). What a tap does depends on the treatment's scope: a
+ * whole-mouth treatment is written at once as round 31 and 32 do (plan line, step, link); a tooth treatment first asks which teeth (the parent shows the question), then is written as
+ * the tooth chart writes it. This file only translates between the picker's ids and what the case holds.
  */
-export function ProblemPicker({ specialty, plan, suggested, many, total, chosen, pressed, partial, onToggle, onForm, growth }: ProblemPickerProps) {
+export function ProblemPicker({ specialty, plan, suggested, many, total, chosen, pressed, partial, onToggle, onAskTeeth, onRemoveTooth, onForm, growth }: ProblemPickerProps) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language.startsWith('ar') ? 'ar' : 'en';
+  const tree = useToothTree(specialty);
   const mine = useToothOptions((s) => s.mine);
   const own = wholeOf(mine);
-  const extra = useMemo(() => [...chosen, ...suggested.map((s) => ({ row: s.row, value: s.value }))], [chosen, suggested]);
+  // picks that are not tooth treatments of the chart (the whole-mouth ones, the dentist's own, words written by hand) are named through the plan-row words they write
+  const extra = useMemo(() => [...chosen.filter((p) => !p.item), ...suggested.map((s) => ({ row: s.row, value: s.value }))], [chosen, suggested]);
   const extraKey = extra.map((p) => `${p.row}|${p.value}`).join('\n');
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `extraKey` stands for `extra`
-  const cat = useMemo(() => buildMouthCatalog({ specialty, plan, own, extra }), [specialty, plan, own, extraKey]);
+  const picks = useMemo(() => buildMouthPicks({ plan, own, extra }), [plan, own, extraKey]);
+  const idOfChosen = (p: OtherPick & { item?: string }) => p.item ?? picks.idOf(p);
+  const heldIds = [...new Set(chosen.filter(pressed).map(idOfChosen))];
 
   const rootLabel = (id: string) => {
-    const root = cat.nodes.find((n) => n.id === id.split('.')[0]);
-    return root?.children?.length ? root.label[lang] || root.label.en : cat.rowOf(id);
+    const root = tree.plan.find((n) => n.id === rootOf(id));
+    return root?.children?.length ? root.label[lang] || root.label.en : picks.rowOf(id);
   };
   const mouth: MouthMode = {
-    groups: cat.groups,
-    groupOf: cat.groupOf,
-    ownIds: cat.ownIds,
     used: suggested.map((s) => {
-      const id = cat.idOf({ row: s.row, value: s.value });
+      const id = picks.idOf({ row: s.row, value: s.value });
       return { id, sub: rootLabel(id), ...(many && s.answers > 0 ? { badge: { text: t('cycle.other.answers', { count: s.answers }), aria: t('cycle.other.answersAria', { count: s.answers, total }) } } : {}) };
     }),
     partial: (id) => {
-      const p = cat.pickOf(id);
+      const p = chosen.find((x) => idOfChosen(x) === id) ?? picks.pickOf(id);
       return p ? partial(p) : undefined;
     },
     words: { onThis: t('cycle.other.onThis'), onThese: t('cycle.other.onThese'), alreadyHeld: t('cycle.other.alreadyHeld') },
     form: {
-      rows: cat.rows,
-      rowOf: (editId) => (editId ? cat.rowOfOwn(editId) : cat.fallbackRow),
-      save: (draft, row, editId) => saveWholeItem(draft, row || cat.fallbackRow, editId),
+      rows: picks.rows,
+      rowOf: (editId) => (editId ? picks.rowOfOwn(editId) : picks.fallbackRow),
+      save: (draft, row, editId) => saveWholeItem(draft, row || picks.fallbackRow, editId),
       retire: retireWholeItem,
     },
     ...(onForm ? { onForm } : {}),
@@ -94,19 +102,26 @@ export function ProblemPicker({ specialty, plan, suggested, many, total, chosen,
         }
       : {}),
   };
-  const marks = { tree: cat.tree, labels: cat.labels };
+  const marks = { tree, labels: picks.labels };
   return (
     <OptionPicker
-      nodes={cat.nodes}
-      labels={cat.labels}
+      nodes={tree.plan}
+      labels={picks.labels}
       lang={lang}
       side="plan"
       specialty={specialty}
       main={[]}
       teethCount={total}
-      held={chosen.filter(pressed).map(cat.idOf)}
+      held={heldIds}
       onToggle={(id) => {
-        const p = cat.pickOf(id);
+        const scope = optionScope(tree.plan, id);
+        // a tooth treatment: tapping it again takes it off; a new tap asks which teeth. Everything else is written as the plan-row words it stands for.
+        if (scope !== 'mouth' && !picks.pickOf(id)) {
+          if (heldIds.includes(id)) onRemoveTooth(id);
+          else onAskTeeth(id, scope);
+          return;
+        }
+        const p = chosen.find((x) => idOfChosen(x) === id) ?? picks.pickOf(id);
         if (p) onToggle(p);
       }}
       swatch={(id) => <OcclusalSwatch side="plan" id={id} marks={marks} className="size-8 shrink-0" />}

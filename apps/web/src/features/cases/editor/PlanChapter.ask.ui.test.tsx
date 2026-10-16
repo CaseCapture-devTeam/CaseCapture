@@ -9,6 +9,8 @@ import { preloadEditors } from '@/features/specialties/widgets/editors';
 import { ToothPlanChart } from '@/features/specialties/widgets/ToothPlanChart';
 import { askPlanChart, usePlanChartAsk, type PlanChartAsk } from '@/features/specialties/widgets/teeth/planChartAsk';
 import { chartOf, current, openCase, planOf, setCycle, writeTool } from '../cycle/cycle.testkit';
+import { useToothOptions } from '@/features/specialties/widgets/teeth/mine.store';
+import { setWhole } from '@/features/specialties/widgets/toothOptionsConfig';
 import { PlanChapter } from './PlanChapter';
 import { chooseMotion } from '@/features/motion/testkit';
 
@@ -50,6 +52,7 @@ afterEach(async () => {
   applyDir('en');
   setMedia(false);
   vi.restoreAllMocks();
+  useToothOptions.getState().clear();
 });
 
 async function mount(node: React.ReactNode) {
@@ -119,6 +122,34 @@ describe('"Choose a treatment" opens the planning chart\'s pop-up on the problem
     expect(heading()).toBe('2 teeth: 46, 36');
     expect(sorted(selected())).toEqual(['36', '46']);
     expect($('[data-block="suggested"]')?.textContent ?? '').toMatch(/Implant/);
+  });
+
+  it('the tooth pop-up browses the SAME catalogue as the problem pop-up (same tiles, same counts; Orthodontics = tooth moves + the whole-mouth groups), and a whole-mouth treatment chosen here is written for the whole mouth and answers the problem', async () => {
+    startWith({ '36': ['missing'], '46': ['missing'] });
+    useToothOptions.getState().edit((m, at) => setWhole(m, { id: 'u_aaaa1111', label: { en: 'Habit breaker', ar: 'Habit breaker' }, row: 'Appliance' }, at));
+    await mount(<PlanChapter />);
+    expect(clean(rowOf('Missing').querySelector('[data-not-planned]')!.textContent)).toBe('Not planned yet');
+    await click(planIt('Missing'));
+    await click($('[data-browse]'));
+    const counts = Object.fromEntries($$('[data-group-tile]').map((g) => [g.getAttribute('data-group-tile'), Number(/(\d+)/.exec(g.getAttribute('aria-label') ?? '')?.[1])]));
+    expect(counts).toEqual({ ortho: 15, prostho: 7, resto: 5, endo: 3, perio: 3, implant: 1, surgery: 4, pedo: 3, other: 3 }); // Other = Observe, Other (note) and his own treatment
+    // his own whole-mouth treatments (made in a problem pop-up) are listed here too, in "My own"
+    await click($('[data-group-tile="other"]'));
+    expect(clean($('[data-block="own"]')!.textContent)).toContain('Habit breaker');
+    await click($('[data-level-first]'));
+    await click($('[data-group-tile="ortho"]'));
+    expect($$('[data-option]').map((b) => b.getAttribute('data-option'))).toEqual(['orthoMove', 'mAppliance', 'mExtraction', 'mSpace', 'mAnchorage', 'mExpansion', 'mGrowth', 'mVertical', 'mMechanics', 'mHabits', 'mImpacted', 'mSurgery', 'mFinishing', 'mRetention', 'mAligner']);
+    await click($('[data-option="mRetention"]'));
+    await click($('[data-option="mRetention.hawley"]'));
+    // written for the whole mouth: its plan line, no mark on any tooth, and the problem counts it as answered
+    expect(current().plan.find((r) => r.label === 'Retention')!.values).toEqual(['Hawley retainer']);
+    expect(Object.keys((current().widgets as { teethPlan?: { teeth: object } }).teethPlan?.teeth ?? {})).toHaveLength(0);
+    expect(Object.values(current().problemPlans ?? {}).flatMap((p) => p.items.map((i) => i.value))).toEqual(['Hawley retainer']);
+    // back on the first screen the pop-up shows it as chosen for this problem
+    for (let i = 0; i < 3; i++) await click($('[data-level-first]'));
+    expect($('[data-block="held"]')!.textContent).toContain('Hawley');
+    await click(done());
+    expect(rowOf('Missing').getAttribute('data-status')).toBe('planned');
   });
 
   it('a problem that is no group opens on exactly its unplanned teeth', async () => {

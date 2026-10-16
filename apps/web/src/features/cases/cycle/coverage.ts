@@ -118,7 +118,11 @@ export function coverageOf(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, 
       rows.push({ id: `${it.tool}|${it.id}`, key, kind: 'finding', text: it.text, ...(it.problem ? { column: it.problem.column } : {}), item: it, teeth: [...it.teeth].sort(compareFdi), plannedTeeth: [], unplannedTeeth: [], treatments: [], answering: [], offers: [], steps: 0 });
       continue;
     }
-    const { answering, offers, planned } = answersOf(plan, tree, { id: it.id, option: it.option, teeth: it.teeth }, teethOf);
+    const answered = answersOf(plan, tree, { id: it.id, option: it.option, teeth: it.teeth }, teethOf);
+    const { answering, offers } = answered;
+    // a WHOLE-MOUTH treatment chosen for this tooth problem (from the tooth's pop-up, e.g. a Hawley retainer for a rotated tooth) answers it on every one of its teeth
+    const wholeMouth = plannedOf(c, key, view.stages);
+    const planned = wholeMouth.length ? [...it.teeth] : answered.planned;
     const unplanned = it.teeth.filter((f) => !planned.includes(f));
     const status: CoverageStatus = unplanned.length === 0 ? 'planned' : planned.length === 0 ? 'none' : 'partly';
     const held = (plan.teeth[it.teeth[0]!]?.plan ?? []).filter((id) => it.teeth.every((f) => plan.teeth[f]?.plan.includes(id)));
@@ -149,6 +153,7 @@ export function coverageOf(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, 
       answering,
       offers: offers.map((id) => ({ id, label: pick(planPathOf(tree, plan.labels, id), lang) })),
       steps: steps.length,
+      ...(wholeMouth.length ? { otherPlans: wholeMouth } : {}),
       ...(first ? { suggested: { id: first.id, label: pick(planPathOf(tree, plan.labels, first.id), lang), newBridge: first.newBridge } } : {}),
     });
   }

@@ -1,3 +1,4 @@
+import { TOOTH_OPTION_ID_RE } from '@casecapture/shared';
 import type { CaseRecord, ProblemPlan, ProblemPlanItem, ProblemPlans } from '@/domain/types';
 import { chipKey as chipKeyOf, sameChip } from '@/lib/chipAlias';
 import { isPointKey as isPhotoKey, POINTS_MAX, POINT_KEY_MAX } from './pointPhotos';
@@ -25,7 +26,9 @@ function parseItem(raw: unknown): ProblemPlanItem | null {
   const value = words(raw.value);
   if (!row || !value) return null;
   const step = words(raw.step);
-  return { row, value, ...(step ? { step } : {}), ...(raw.guess === true ? { guess: true as const } : {}) };
+  const item = typeof raw.item === 'string' && TOOTH_OPTION_ID_RE.test(raw.item) ? raw.item : null;
+  const teeth = item && Array.isArray(raw.teeth) ? [...new Set(raw.teeth.filter((f): f is string => typeof f === 'string' && /^\d{2}$/.test(f)))].slice(0, 52) : [];
+  return { row, value, ...(step ? { step } : {}), ...(raw.guess === true ? { guess: true as const } : {}), ...(item && teeth.length ? { item, teeth } : {}) };
 }
 
 /** A value read from anywhere (the editor, a backup file, Google Drive, a shared copy): what is usable is kept. Not an object = undefined. */

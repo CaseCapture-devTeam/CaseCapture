@@ -13,10 +13,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Copy } from 'lucide-react';
-import { ancestorsOf, plainOptionLabel, rootOf, segmentLabel } from '@casecapture/shared';
-import { useEditor } from '@/app/stores';
+import { ancestorsOf, optionScope, plainOptionLabel, rootOf, segmentLabel } from '@casecapture/shared';
+import { getSpecialty, useEditor } from '@/app/stores';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import { findingIdOfRow, linkAnswer, unlinkOption } from '@/features/cases/cycle/answers';
+import { TEETH_TOOL } from '@/features/cases/cycle/autoDiagnosis';
+import { chooseMouthNow, removeOtherAsk, type OtherTarget } from '@/features/cases/cycle/otherPlanActions';
+import { itemsOf } from '@/features/cases/problemPlans';
 import { useDecide } from '@/features/cases/cycle/useDecide';
 import { trackClinicalWidget } from '@/features/sync/caseEvents';
 import { Button, Segmented } from '@/ui/primitives';
@@ -41,6 +44,9 @@ import type { MarkContext } from './teeth/marks';
 import { pathOf } from './teeth/model';
 import { DENTITIONS, toothText, type Dentition } from './teeth/numbering';
 import { useToothTree } from './teeth/options.store';
+import { useToothOptions } from './teeth/mine.store';
+import { buildMouthPicks, withoutMouthItems } from './teeth/mouthItems';
+import { wholeOf } from './toothOptionsConfig';
 import { planChartContext } from './teeth/planContext';
 import type { PickerSuggestion } from './teeth/OptionPicker';
 import { BRIDGE_PARTS } from './teeth/groups';
@@ -80,7 +86,9 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
   const widgets = host ? host.widgets : editorWidgets;
   const caseLang: Lang = host ? host.lang : editorLang;
 
-  const tree = useToothTree(specialty);
+  const fullTree = useToothTree(specialty);
+  // a colleague's chart (the team page) has no whole-mouth treatments: those are the lead's plan lines
+  const tree = useMemo(() => (host ? withoutMouthItems(fullTree) : fullTree), [fullTree, host]);
   const plan = useMemo(() => parseToothPlan(value, tree), [value, tree]);
   // Without a tooth chart in the case the dentist picks the dentition here (not stored: it only decides which teeth are drawn).
   const [ownDentition, setOwnDentition] = useState<Dentition>(specialty === 'pedo' ? 'mixed' : 'permanent');
@@ -225,6 +233,11 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
   /** A tap on a treatment: plan it on every selected tooth, or take it off them all when they all have it. */
   const applyToSelected = (item: string) => {
     if (!targets.length) return;
+    // a WHOLE-MOUTH treatment (a Hawley retainer, a rapid expander) is not a mark on a tooth: it is written for the whole mouth and answers the problem the pop-up was opened from
+    if (optionScope(tree.plan, item) === 'mouth') {
+      toggleWholeMouth(item);
+      return;
+    }
     const everyHas = targets.every((f) => plan.teeth[f]?.plan.includes(item));
     // the teeth this tap gives the treatment: what the pop-up's steps and lines are about (a tooth that had it already is not one of them)
     const gained = targets.filter((f) => !plan.teeth[f]?.plan.includes(item));
@@ -239,6 +252,30 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
     decide.note(item, !everyHas, gained);
     if (!everyHas) {
       setLastApplied(item);
+      recordUse('plan', item);
+    }
+  };
+  // ---- whole-mouth treatments chosen from this pop-up (the one catalogue shows them next to the tooth treatments)
+  const ownWhole = wholeOf(useToothOptions((s) => s.mine));
+  const mouthPicks = useMemo(() => buildMouthPicks({ plan: getSpecialty(specialty).plan, own: ownWhole, extra: [] }), [specialty, ownWhole]);
+  const askedFinding = findingIdOfRow(asking);
+  /** The tooth problem the pop-up was opened from (its row's button), as a target of the problem machinery. */
+  const askedTargets = useMemo<OtherTarget[]>(
+    () => (askedFinding ? [{ key: `i:${TEETH_TOOL}|${askedFinding}`, text: plainOptionLabel(tree.findings, findings?.labels, askedFinding, lang), slot: '' }] : []),
+    [askedFinding, tree, findings, lang],
+  );
+  const problemPlans = useEditor((s) => s.c?.problemPlans);
+  /** The whole-mouth treatments that problem already holds (shown as chosen in the pop-up). */
+  const mouthHeld = useMemo(
+    () => (askedTargets[0] ? itemsOf(problemPlans, askedTargets[0].key).filter((i) => !i.item).map((i) => mouthPicks.idOf(i)).filter((id) => !id.startsWith('mz')) : []),
+    [askedTargets, problemPlans, mouthPicks],
+  );
+  const toggleWholeMouth = (item: string) => {
+    const pick = mouthPicks.pickOf(item);
+    if (!pick || host) return;
+    if (mouthHeld.includes(item)) void removeOtherAsk(askedTargets, pick);
+    else {
+      chooseMouthNow(askedTargets, pick);
       recordUse('plan', item);
     }
   };
@@ -395,7 +432,7 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
             picker: pickerSpec,
             suggestions,
             last: lastOption,
-            held: heldByAll,
+            held: [...heldByAll, ...mouthHeld],
             onToggle: applyToSelected,
             note: targets.length ? { value: noteMixed ? '' : (noteTexts[0] ?? ''), max: PLAN_NOTE_MAX, mixed: noteMixed, onChange: editNote } : undefined,
             canClear: targets.some((f) => !!plan.teeth[f]),

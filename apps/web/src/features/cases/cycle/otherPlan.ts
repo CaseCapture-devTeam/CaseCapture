@@ -56,6 +56,15 @@ export function defaultStage(stages: readonly StageView[], sp: Pick<Specialty, '
 export function chooseOther(c: CaseRecord, sp: Pick<Specialty, 'steps'>, key: string, pick: OtherPick, how: { stageId: string; guess: boolean; at: number; about?: { label?: string; group?: string } }): CaseRecord {
   const have = itemsOf(c.problemPlans, key);
   if (have.some((i) => samePick(i, pick))) return c;
+  const written = writeTreatment(c, sp, pick, how);
+  return { ...written.c, problemPlans: setProblemItems(c.problemPlans, key, [...have, written.item], how.at, how.about) };
+}
+
+/**
+ * The plan line of the treatment `pick` (once: a value already in its row is not added again) and its step, made like a tooth's, with no problem remembering it. `item` is what a
+ * problem would keep as its link. This is also what a WHOLE-MOUTH treatment chosen from a tooth's pop-up writes when no problem is named.
+ */
+export function writeTreatment(c: CaseRecord, sp: Pick<Specialty, 'steps'>, pick: OtherPick, how: { stageId: string; guess: boolean }): { c: CaseRecord; item: ProblemPlanItem } {
   const plan = c.plan.map((r) => ({ ...r, values: [...r.values] }));
   let row = matchPlanRow(plan, pick.row);
   if (!row) {
@@ -70,7 +79,7 @@ export function chooseOther(c: CaseRecord, sp: Pick<Specialty, 'steps'>, key: st
   // the same treatment already open for another problem is that step: no new step, so no new guess either
   const reused = !!made && made.c === next && !!locateStep(deriveJourney(c, sp).stages, { step: made.text });
   const item: ProblemPlanItem = { row: row.label, value: written, ...(made ? { step: made.text } : {}), ...(made && how.guess && !reused ? { guess: true as const } : {}) };
-  return { ...next, problemPlans: setProblemItems(c.problemPlans, key, [...have, item], how.at, how.about) };
+  return { c: next, item };
 }
 
 /**
@@ -136,7 +145,11 @@ export function setOtherReasons(c: CaseRecord, item: Pick<ProblemPlanItem, 'row'
 export function confirmOtherStage(c: CaseRecord, key: string, pick: OtherPick, at: number): CaseRecord {
   const have = itemsOf(c.problemPlans, key);
   if (!have.some((i) => samePick(i, pick) && i.guess)) return c;
-  return { ...c, problemPlans: setProblemItems(c.problemPlans, key, have.map((i) => (samePick(i, pick) ? { row: i.row, value: i.value, ...(i.step ? { step: i.step } : {}) } : i)), at) };
+  return { ...c, problemPlans: setProblemItems(c.problemPlans, key, have.map((i) => {
+        if (!samePick(i, pick)) return i;
+        const { guess: _guess, ...kept } = i;
+        return kept;
+      }), at) };
 }
 
 /* ------------------------------ suggesting ------------------------------ */
