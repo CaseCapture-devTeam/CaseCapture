@@ -220,3 +220,14 @@ describe('the words', () => {
     await i18n.changeLanguage('en');
   });
 });
+
+describe('a tooth treatment linked to a problem that has no teeth (the problem pop-up asked "Which teeth?")', () => {
+  it('keeps the chart option and its teeth through reading, merging and an older writer; a damaged link loses only those two fields', () => {
+    const raw = { 'c:calculus': { at: 5, items: [{ row: 'Plan', value: 'Scaling: full mouth', step: 'Scaling: full mouth', item: 'scaling', teeth: ['11', '11', '21', 'zz', 7] }, { row: 'Plan', value: 'Crown', item: 'not a valid id!!', teeth: ['16'] }, { row: 'Plan', value: 'Splint', item: 'splint' }] } };
+    const items = parseProblemPlans(raw)!['c:calculus']!.items;
+    expect(items[0]).toMatchObject({ item: 'scaling', teeth: ['11', '21'] });
+    expect(items[1]).toEqual({ row: 'Plan', value: 'Crown' });
+    expect(items[2]).toEqual({ row: 'Plan', value: 'Splint' });
+    expect(mergeProblemPlans(raw, undefined)!['c:calculus']!.items[0]).toMatchObject({ item: 'scaling' });
+  });
+});

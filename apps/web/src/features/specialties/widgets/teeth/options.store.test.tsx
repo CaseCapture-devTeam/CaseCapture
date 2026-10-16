@@ -17,6 +17,7 @@ import { widgetPages } from '../slides';
 import { $, $$, browseTo, click, mount, searchBox, setupDom, typeInto, unmount } from '../ui.testkit';
 import { addOwn, changeOwn, emptyMyToothOptions, retireOwn, setFirst, setHidden, type MyToothOptions } from '../toothOptionsConfig';
 import { BUILTIN_TREE } from './builtinTree';
+import { APP_BASE_TREE } from './appTree';
 import { OptionPicker } from './OptionPicker';
 import { applyPlanItem, planItemsFor, type ToothPlanData } from './planModel';
 import { applyStatus, type ToothChartData } from './model';
@@ -56,8 +57,8 @@ afterEach(() => {
 
 describe('the effective tree', () => {
   it('is the built-in tree itself when there is nothing published and nothing of the dentist’s', () => {
-    expect(effectiveToothTree('endo')).toBe(BUILTIN_TREE);
-    expect(treeFor()).toBe(BUILTIN_TREE);
+    expect(effectiveToothTree('endo')).toBe(APP_BASE_TREE);
+    expect(treeFor()).toBe(APP_BASE_TREE);
   });
 
   it('puts the dentist’s own options on top: a new root, a new sub-option, a hidden option shown as retired, their first-shown list', () => {
@@ -100,7 +101,7 @@ describe('the effective tree', () => {
     const b = effectiveToothTree();
     expect(b).not.toBe(a);
     expect(b.plan.find((n) => n.id === 'u_splint01')!.retired).toBe(true);
-    expect(effectiveTreeOf(null, null)).toBe(BUILTIN_TREE);
+    expect(effectiveTreeOf(null, null)).toBe(APP_BASE_TREE);
   });
 
   it('redraws a component that uses it when the dentist’s options change', () => {

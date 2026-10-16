@@ -244,6 +244,7 @@ function Body({ rows, onClose }: { rows: readonly CoverageRow[]; onClose: () => 
   return (
     <ProblemPopup
       onClose={onClose}
+      compact={!!askTeeth}
       title={<bdi>{title}</bdi>}
       description={many ? t('cycle.other.hintMany', { count: rows.length }) : <span data-other-source>{sourceLine(t, rows[0]!)}</span>}
       body={
