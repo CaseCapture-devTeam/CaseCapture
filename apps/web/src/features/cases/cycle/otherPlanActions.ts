@@ -1,0 +1,154 @@
+import { getSpecialty, useEditor } from '@/app/stores';
+import { justifyKey, type CaseRecord, type ProblemPlanItem } from '@/domain/types';
+import i18n from '@/i18n';
+import { useLearning, whyField } from '@/features/learning/engine';
+import { treeFor } from '@/features/specialties/widgets/teeth/options.store';
+import { matchPlanRow, slotKey } from '@/features/templates/identity';
+import { toast, confirmDialog } from '@/ui/overlays';
+import { sameChip } from '@/lib/chipAlias';
+import { undoIfLast } from '../editor/decideActions';
+import { deriveJourney } from '../journey';
+import { splitReasons } from '../justifyText';
+import { moveStep } from '../planDecide';
+import { writePlanStepCase } from '../planSteps';
+import { itemsOf, usedByOther, writeProblemPlans } from '../problemPlans';
+import type { CoverageRow } from './coverage';
+import { chooseOther, confirmOtherStage, defaultStage, dropLine, locateStep, setOtherReasons, unchooseOther, type OtherPick } from './otherPlan';
+
+/**
+ * What the pop-up of "Choose a treatment" does to the case open in the editor, for ONE problem or for several ticked together. Every change is ONE editor update (so one Undo takes it
+ * back); the pure work is in `otherPlan.ts`. Choosing a treatment for several problems writes its plan line, its reason and its step once: the first problem makes them, the others
+ * only link to them.
+ */
+
+/** A problem as the actions need it. */
+export interface OtherTarget {
+  key: string;
+  text: string;
+  /** The problem column's slot (or the tool of a reading): the field the choice is counted under. */
+  slot: string;
+  /** Only for a reading of a clinical tool: kept with the link so it can still be told after the reading is back in its norm. */
+  about?: { label: string; group?: string };
+}
+
+export function targetOf(row: Pick<CoverageRow, 'id' | 'key' | 'text' | 'column' | 'reading'>): OtherTarget {
+  return { key: row.key, text: row.text, slot: row.id.split('|')[1] ?? '', ...(row.reading ? { about: { label: row.text, ...(row.column ? { group: row.column } : {}) } } : {}) };
+}
+
+/** Write a case computed from the draft back into the draft, so the whole change is one editor update. */
+function writeAll(d: CaseRecord, next: CaseRecord): void {
+  if (next === d) return;
+  writePlanStepCase(d, next);
+  d.plan = next.plan;
+  d.justify = next.justify;
+  writeProblemPlans(d, next.problemPlans);
+}
+
+const untitled = (n: number): string => i18n.t('journey.untitled', { n });
+
+/**
+ * These problems get the treatment `pick`; its step goes into `stageId` (missing: the stage the app finds, "check stage" when it is only a guess). Returns whether anything changed.
+ */
+export function chooseOtherNow(targets: readonly OtherTarget[], pick: OtherPick, stageId?: string): boolean {
+  const c = useEditor.getState().c;
+  if (!c || !targets.length) return false;
+  const sp = getSpecialty(c.specialty);
+  const stages = deriveJourney(c, sp, { untitled }).stages;
+  const found = stageId ? { stage: stages.find((s) => s.id === stageId), sure: true } : defaultStage(stages, sp, getSpecialty, pick);
+  const [at, id] = [Date.now(), found?.stage?.id ?? ''];
+  const guess = !!found && !found.sure;
+  const run = (x: CaseRecord): CaseRecord => targets.reduce((acc, t) => chooseOther(acc, sp, t.key, pick, { stageId: id, guess, at, ...(t.about ? { about: t.about } : {}) }), x);
+  if (run(c) === c) return false;
+  useEditor.getState().update((d) => writeAll(d, run(d)));
+  // the choice is counted for next time (vocabulary only: the problem's words and the treatment's words, never a patient)
+  const row = matchPlanRow(sp.plan, pick.row);
+  for (const t of targets) {
+    const col = sp.problem.findIndex((x, i) => slotKey(x, i) === t.slot);
+    useLearning.getState().learnProblemPick(sp.id, t.slot, t.text, row?.key ?? pick.row, pick.value, { problem: col >= 0 ? sp.problem[col]!.presets : [], value: row?.presets ?? [] });
+  }
+  return true;
+}
+
+/** The treatment comes off these problems. Returns the plan line when no problem uses it any more (the caller may offer to take it out too). */
+export function removeOtherNow(targets: readonly OtherTarget[], pick: OtherPick): ProblemPlanItem | null {
+  const c = useEditor.getState().c;
+  if (!c) return null;
+  const at = Date.now();
+  let last: ProblemPlanItem | undefined;
+  const run = (x: CaseRecord): CaseRecord =>
+    targets.reduce((acc, t) => {
+      const r = unchooseOther(acc, t.key, pick, at);
+      if (r.item) last = r.item;
+      return r.c;
+    }, x);
+  const after = run(c);
+  if (after === c) return null;
+  useEditor.getState().update((d) => writeAll(d, run(d)));
+  return last && !usedByOther(after.problemPlans, last.row, last.value, '') ? last : null;
+}
+
+/** The plan line of a treatment and its untouched step come out of the case (one editor update). */
+export function dropLineNow(item: ProblemPlanItem): void {
+  const c = useEditor.getState().c;
+  if (!c) return;
+  const sp = getSpecialty(c.specialty);
+  if (dropLine(c, sp, item) === c) return;
+  useEditor.getState().update((d) => writeAll(d, dropLine(d, sp, item)));
+}
+
+/**
+ * The pop-up took a treatment off some problems: say so with an Undo, and when no problem needs its plan line any more ask once whether the line and its step go too. Undo of the first
+ * change is only offered while it is still the last one.
+ */
+export async function removeOtherAsk(targets: readonly OtherTarget[], pick: OtherPick): Promise<void> {
+  const undo = undoIfLast();
+  const orphan = removeOtherNow(targets, pick);
+  const t = i18n.t.bind(i18n);
+  toast(t('cycle.other.removed', { treatment: pick.value }), { action: { label: t('common.undo'), run: undo } });
+  if (!orphan) return;
+  const yes = await confirmDialog({ title: t('cycle.other.dropTitle'), body: t('cycle.other.dropBody', { treatment: orphan.value }), confirmLabel: t('cycle.other.dropYes'), cancelLabel: t('cycle.other.dropNo') });
+  if (!yes) return;
+  const again = undoIfLast();
+  dropLineNow(orphan);
+  toast(t('cycle.other.dropped', { treatment: orphan.value }), { action: { label: t('common.undo'), run: again } });
+}
+
+/** The step of a treatment goes to another stage (choosing the stage it is in only confirms it): one editor update. */
+export function changeOtherStageNow(targets: readonly OtherTarget[], pick: OtherPick, toStageId: string): void {
+  const c = useEditor.getState().c;
+  if (!c) return;
+  const sp = getSpecialty(c.specialty);
+  const tree = treeFor(c);
+  const at = Date.now();
+  const run = (x: CaseRecord): CaseRecord => {
+    const item = targets.flatMap((t) => itemsOf(x.problemPlans, t.key)).find((i) => sameChip(i.row, pick.row) && sameChip(i.value, pick.value));
+    const here = item ? locateStep(deriveJourney(x, sp).stages, item) : undefined;
+    let next = here ? moveStep(x, sp, tree, { stageId: here.stage.id, text: here.step.text }, toStageId) : x;
+    for (const t of targets) next = confirmOtherStage(next, t.key, pick, at);
+    return next;
+  };
+  if (run(c) === c) return;
+  useEditor.getState().update((d) => writeAll(d, run(d)));
+}
+
+/** The reasons of a treatment's plan line, each changed by `change`. `learn` is a reason the dentist has just chosen or typed: remembered as one of his usual reasons (vocabulary only). */
+export function changeOtherReasonsNow(pick: OtherPick, change: (cur: string[]) => string[], learn?: string): void {
+  const c = useEditor.getState().c;
+  if (!c) return;
+  const sp = getSpecialty(c.specialty);
+  const run = (x: CaseRecord): CaseRecord => {
+    const row = matchPlanRow(x.plan, pick.row);
+    const value = row?.values.find((v) => sameChip(v, pick.value));
+    if (!row || !value) return x;
+    const key = justifyKey(row.label, value);
+    return setOtherReasons(x, pick, change(splitReasons(x.justify[key] ?? '')));
+  };
+  if (run(c) === c) return;
+  useEditor.getState().update((d) => {
+    d.justify = run(d).justify;
+  });
+  if (learn) {
+    const match = matchPlanRow(sp.plan, pick.row);
+    useLearning.getState().use(whyField(c.specialty, match?.key ?? pick.row, pick.value), learn, match?.why ?? []);
+  }
+}

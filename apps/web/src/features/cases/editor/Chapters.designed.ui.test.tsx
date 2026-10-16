@@ -431,7 +431,7 @@ describe('the Plan chapter, designed', () => {
     expect(row('Missing').className).toContain('bg-warn-soft');
     expect(row('Missing').querySelector('[data-not-planned] svg')).not.toBeNull(); // an icon too, not colour alone
     expect($('[data-other-problems]')!.textContent).toContain('Bruxism');
-    expect(clean($('[data-coverage]')!.textContent)).toContain('1 of 3 problems have a treatment');
+    expect(clean($('[data-coverage]')!.textContent)).toContain('1 of 4 problems have a treatment');
     expect($('[data-coverage] [role="progressbar"]')!.getAttribute('aria-valuenow')).toBe('1');
   });
 

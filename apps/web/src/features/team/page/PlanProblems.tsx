@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { CoverageRow } from '@/features/cases/cycle/coverage';
 import { keepRowSteady, planTeeth } from '@/features/cases/cycle/askPlan';
 import { FindingsFold } from '@/features/cases/cycle/FindingsFold';
+import { OtherProblems } from '@/features/cases/cycle/OtherProblems';
 import { ProblemRows, type RowWaiting } from '@/features/cases/cycle/ProblemRows';
 import { problemWords } from '@/features/cases/cycle/problemWords';
 import { showsPlanChart } from '@/features/cases/editor/PlanChartCard';
@@ -98,19 +99,7 @@ export function PlanProblems({ data, team }: { data: PageData; team?: ChartsCtx 
         <p className="mt-0.5 text-[13px] text-ink-3">{t('cycle.problemsHint')}</p>
       </div>
       {linked.length > 0 && <ProblemRows rows={linked} words={words} waitingOf={waitingOf} say={data.sayDerived} {...buttons} />}
-      {other.length > 0 && (
-        <div data-other-problems className="flex flex-col gap-1.5">
-          <h4 className="text-[12.5px] font-semibold text-ink-3">{t('cycle.otherProblems')}</h4>
-          <ul className="flex flex-wrap gap-1.5">
-            {other.map((row) => (
-              <li key={row.id} data-problem-row={row.id} data-status="no-teeth" className="rounded-full bg-surface-2 px-3 py-1 text-[13px] font-medium text-ink-2">
-                {data.sayDerived(row.text)}
-              </li>
-            ))}
-          </ul>
-          <p className="text-[12px] text-ink-3">{t('cycle.otherProblemsHint')}</p>
-        </div>
-      )}
+      {other.length > 0 && <OtherProblems rows={other} say={data.sayDerived} interactive={false} />}
       <FindingsFold rows={findings} say={data.sayDerived} />
       {total > 0 && (
         <div data-coverage className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line pt-3">

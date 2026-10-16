@@ -4,6 +4,7 @@ import type { LibraryData } from '@/storage/backup';
 import { parseChipLog } from '@/features/cases/chipLog';
 import { parseJourney } from '@/features/cases/journey';
 import { parsePointKinds } from '@/features/cases/pointKinds';
+import { parseProblemPlans } from '@/features/cases/problemPlans';
 import { parsePointPhotos } from '@/features/cases/pointPhotos';
 import { parsePatientPage, parsePatientPageCharge } from '@/features/patientPage/model';
 import { parseCaseTeam, parseCaseTeamCharge } from '@/features/team/model';
@@ -114,6 +115,12 @@ export function parseCaseBackup(raw: unknown): ParsedCase {
     const pointKinds = parsePointKinds(c.pointKinds);
     if (pointKinds && Object.keys(pointKinds.k).length) c.pointKinds = pointKinds;
     else delete c.pointKinds;
+  }
+  // The treatments chosen for problems that are not tied to a tooth are optional too (a damaged entry is dropped, the rest kept).
+  if ('problemPlans' in c) {
+    const problemPlans = parseProblemPlans(c.problemPlans);
+    if (problemPlans && Object.keys(problemPlans).length) c.problemPlans = problemPlans;
+    else delete c.problemPlans;
   }
   // The patient's page (id and key) is optional too: a damaged one is dropped (never half-read, so it cannot become a link to another page).
   if ('patientPage' in c) {

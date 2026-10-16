@@ -64,6 +64,8 @@ interface LearningState {
   setFlag: (field: string, value: string, flag: 'pinned' | 'hidden', on: boolean) => void;
   forget: (field: string, value: string) => void;
   learnCase: (c: CaseRecord) => void;
+  /** The dentist chose this treatment (plan row + value) for a problem that is not tied to a tooth: counted so it is suggested first next time. Vocabulary only. */
+  learnProblemPick: (specialty: string, slot: string, problem: string, row: string, value: string, presets?: { problem?: readonly string[]; value?: readonly string[] }) => void;
   resetAll: () => Promise<void>;
 }
 
@@ -167,6 +169,23 @@ export const useLearning = create<LearningState>((set, get) => ({
     noteLibraryChange('learning');
   },
 
+  learnProblemPick(specialty, slot, problem, row, value, presets = {}) {
+    const [p, v] = [problem.trim(), value.trim()];
+    if (!p || !v || !row.trim()) return;
+    const [pf, tf] = [problemPickField(specialty, slot), planField(specialty, row)];
+    // the two words are learned rows of their own (so they travel with the library when they are preset words), and the pair between them counts the choices
+    get().use(pf, p, presets.problem ?? []);
+    get().use(tf, v, presets.value ?? []);
+    const id = pairId(qual(pf, pairWord(p)), qual(tf, v));
+    const n = (get().pairs.get(id) ?? 0) + 1;
+    const pairs = new Map(get().pairs);
+    pairs.set(id, n);
+    const [a, b] = id.split('||');
+    set({ pairs });
+    void db.pairs.put({ id, a: a!, b: b!, count: n });
+    noteLibraryChange('learning');
+  },
+
   async resetAll() {
     await Promise.all([db.learned.clear(), db.pairs.clear(), db.corrections.clear()]);
     set({ items: new Map(), pairs: new Map() });
@@ -187,6 +206,39 @@ export function caseValues(c: CaseRecord): string[] {
 }
 
 export const planField = (sp: string, label: string) => `${sp}|plan.${label.trim().toLowerCase()}`;
+/** Where the treatments chosen for a problem that is not tied to a tooth are counted: a field of its own, so the whole-case pairs of `learnCase` never mix in. */
+export const problemPickField = (sp: string, slot: string) => `${sp}|problem.pt${slot.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 30) || '0'}`;
+/** A problem's words as a pair side keeps them (the separator of a pair cannot be part of them). */
+const pairWord = (text: string) => text.replace(/\|\|+/g, '|').replace(/=/g, ' ');
+
+export interface ProblemPick {
+  /** The plan row's key as learned (lower-cased label or stable key) and the treatment's words. */
+  rowKey: string;
+  value: string;
+  count: number;
+  lastUsed: number;
+}
+
+/** The treatments the dentist chose for this problem's words before, the most chosen first (then the latest). Reads the learning store only. */
+export function problemPicks(state: Pick<LearningState, 'items' | 'pairs'>, specialty: string, problem: string): ProblemPick[] {
+  const want = `=${pairWord(problem.trim().toLowerCase())}`;
+  const mine = `${specialty}|problem.pt`;
+  const planPrefix = `${specialty}|plan.`;
+  const out: ProblemPick[] = [];
+  for (const [id, count] of state.pairs) {
+    const [a, b] = id.split('||');
+    if (!a || !b) continue;
+    const [p, t] = a.startsWith(mine) && a.endsWith(want) ? [a, b] : b.startsWith(mine) && b.endsWith(want) ? [b, a] : ['', ''];
+    if (!p || !t.startsWith(planPrefix)) continue;
+    const cut = t.indexOf('=');
+    if (cut < 0) continue;
+    const [field, lowered] = [t.slice(0, cut), t.slice(cut + 1)];
+    const row = state.items.get(`${field}::${lowered}`);
+    if (!row || row.hidden) continue;
+    out.push({ rowKey: field.slice(planPrefix.length), value: row.value, count, lastUsed: row.lastUsed });
+  }
+  return out.sort((x, y) => y.count - x.count || y.lastUsed - x.lastUsed);
+}
 export const whyField = (sp: string, label: string, value: string) =>
   `${sp}|why.${label.trim().toLowerCase()}.${value.trim().toLowerCase()}`;
 

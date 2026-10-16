@@ -1,0 +1,197 @@
+/**
+ * Treatments for the problems that are NOT tied to a tooth ("Increased overjet", "Gummy smile"), as pure functions over a case: choosing one writes what a treatment chosen at a
+ * tooth writes (its line in the plan row it belongs to, its step in a stage, a reason on request) and remembers which problem it is for (`problemPlans`, see problemPlans.ts).
+ * One problem takes several treatments. No React, no storage, no clock: the editor wrappers are in `otherPlanActions.ts`, the pop-up in `OtherPlanDialog.tsx`.
+ */
+import type { CaseRecord, ProblemPlanItem } from '@/domain/types';
+import { justifyKey } from '@/domain/types';
+import type { Specialty } from '@/features/specialties/catalog';
+import { matchPlanRow } from '@/features/templates/identity';
+import { chipKey, sameChip } from '@/lib/chipAlias';
+import { eqi, uid } from '@/lib/text';
+import { problemPicks } from '@/features/learning/engine';
+import { deriveJourney, stagePresets, type StageView, type StepView } from '../journey';
+import { addTextStep, isClosed, matchStage, withoutStep } from '../planSteps';
+import { joinReasons } from '../justifyText';
+import { itemsOf, parseProblemPlans, setProblemItems, usedByOther } from '../problemPlans';
+import { starterFor } from './problemTreatments';
+
+/** One treatment of a plan row: the row's label and the treatment's words. */
+export interface OtherPick {
+  row: string;
+  value: string;
+}
+
+export const samePick = (a: OtherPick, b: OtherPick): boolean => sameChip(a.row, b.row) && sameChip(a.value, b.value);
+
+/* ------------------------------ where the step is ------------------------------ */
+
+/** The step a treatment made, wherever it sits now (a step moved to another stage with a counter in its words is still found). */
+export function locateStep(stages: readonly StageView[], item: Pick<ProblemPlanItem, 'step'>): { stage: StageView; step: StepView } | undefined {
+  if (!item.step) return undefined;
+  const key = chipKey(item.step);
+  for (const stage of stages) {
+    const step = stage.steps.find((x) => x.key === key);
+    if (step) return { stage, step };
+  }
+  for (const stage of stages) {
+    const step = stage.steps.find((x) => x.key.startsWith(`${key} (`));
+    if (step) return { stage, step };
+  }
+  return undefined;
+}
+
+/** The stage a treatment's step is best suggested for: the stage whose title or preset steps share its words, else a guess by position (`sure: false`). */
+export function defaultStage(stages: readonly StageView[], sp: Pick<Specialty, 'steps'>, specialtyOf: (id: string) => Pick<Specialty, 'steps'>, pick: OtherPick): { stage: StageView; sure: boolean } | undefined {
+  return matchStage(stages, 'other', [pick.value, pick.row], (stage) => stagePresets(stage, sp, specialtyOf));
+}
+
+/* ------------------------------ writing ------------------------------ */
+
+/**
+ * The treatment `pick` chosen for the problem `key`, its step going into `stageId`. The line goes into its plan row once (a value already there is not added again), the step is
+ * made like a tooth's (nothing merges into an existing step; the same treatment already open for another problem is that step), and the problem remembers the link.
+ * `guess`: the stage is only the app's guess ("check stage"). The same case when the problem has it already.
+ */
+export function chooseOther(c: CaseRecord, sp: Pick<Specialty, 'steps'>, key: string, pick: OtherPick, how: { stageId: string; guess: boolean; at: number; about?: { label?: string; group?: string } }): CaseRecord {
+  const have = itemsOf(c.problemPlans, key);
+  if (have.some((i) => samePick(i, pick))) return c;
+  const plan = c.plan.map((r) => ({ ...r, values: [...r.values] }));
+  let row = matchPlanRow(plan, pick.row);
+  if (!row) {
+    row = { id: uid(6), label: pick.row, values: [] };
+    plan.push(row);
+  }
+  const written = row.values.find((v) => sameChip(v, pick.value)) ?? pick.value.trim();
+  if (!row.values.some((v) => sameChip(v, written))) row.values.push(written);
+  let next: CaseRecord = { ...c, plan };
+  const made = addTextStep(next, sp, how.stageId, written);
+  if (made) next = made.c;
+  // the same treatment already open for another problem is that step: no new step, so no new guess either
+  const reused = !!made && made.c === next && !!locateStep(deriveJourney(c, sp).stages, { step: made.text });
+  const item: ProblemPlanItem = { row: row.label, value: written, ...(made ? { step: made.text } : {}), ...(made && how.guess && !reused ? { guess: true as const } : {}) };
+  return { ...next, problemPlans: setProblemItems(c.problemPlans, key, [...have, item], how.at, how.about) };
+}
+
+/** The problem no longer has this treatment. `orphan`: no other problem uses its plan line, so the line (and its step) could go too. The same case when the problem had not chosen it. */
+export function unchooseOther(c: CaseRecord, key: string, pick: OtherPick, at: number): { c: CaseRecord; orphan: boolean; item?: ProblemPlanItem } {
+  const have = itemsOf(c.problemPlans, key);
+  const item = have.find((i) => samePick(i, pick));
+  if (!item) return { c, orphan: false };
+  const problemPlans = setProblemItems(c.problemPlans, key, have.filter((i) => i !== item), at);
+  return { c: { ...c, problemPlans }, orphan: !usedByOther(problemPlans, item.row, item.value, key), item };
+}
+
+/**
+ * The plan line of a treatment comes out of the plan (with its reason), and its step too when the step is still as the app made it: open, no photo. A line that another problem
+ * still uses stays. The same case when there is nothing to take out.
+ */
+export function dropLine(c: CaseRecord, sp: Pick<Specialty, 'steps'>, item: ProblemPlanItem): CaseRecord {
+  if (usedByOther(c.problemPlans, item.row, item.value, '')) return c;
+  let next = c;
+  const row = matchPlanRow(c.plan, item.row);
+  const value = row?.values.find((v) => sameChip(v, item.value));
+  if (row && value) {
+    const justify = { ...c.justify };
+    delete justify[justifyKey(row.label, value)];
+    next = { ...next, plan: c.plan.map((r) => (r === row ? { ...r, values: r.values.filter((v) => !sameChip(v, item.value)) } : r)), justify };
+  }
+  const at = locateStep(deriveJourney(next, sp).stages, item);
+  if (at && !isClosed(at.step) && !at.step.photos.length) next = withoutStep(next, sp, at.stage.id, at.step.text);
+  return next;
+}
+
+/** The reasons of a treatment's plan line replaced (an empty list takes the reason away). The same case when nothing changes. */
+export function setOtherReasons(c: CaseRecord, item: Pick<ProblemPlanItem, 'row' | 'value'>, reasons: readonly string[]): CaseRecord {
+  const row = matchPlanRow(c.plan, item.row);
+  const value = row?.values.find((v) => sameChip(v, item.value));
+  if (!row || !value) return c;
+  const key = justifyKey(row.label, value);
+  const text = joinReasons(reasons);
+  if ((c.justify[key] ?? '') === text) return c;
+  const justify = { ...c.justify };
+  if (text) justify[key] = text;
+  else delete justify[key];
+  return { ...c, justify };
+}
+
+/** The stage the dentist confirmed for a guessed step: the "check stage" mark goes. */
+export function confirmOtherStage(c: CaseRecord, key: string, pick: OtherPick, at: number): CaseRecord {
+  const have = itemsOf(c.problemPlans, key);
+  if (!have.some((i) => samePick(i, pick) && i.guess)) return c;
+  return { ...c, problemPlans: setProblemItems(c.problemPlans, key, have.map((i) => (samePick(i, pick) ? { row: i.row, value: i.value, ...(i.step ? { step: i.step } : {}) } : i)), at) };
+}
+
+/* ------------------------------ suggesting ------------------------------ */
+
+export interface OtherSuggestion extends OtherPick {
+  /** It comes from the dentist's own earlier choices (else from the starter list). */
+  learned: boolean;
+}
+
+const LEARNED_MAX = 4;
+const STARTER_MAX = 4;
+
+/**
+ * "Suggested for this problem": the dentist's own most-chosen treatments for these words first (up to 4, including the ones he typed), then the starter list's treatments for the
+ * specialty that are not shown yet (up to 4 more). A treatment whose plan row the specialty does not have is left out; a starter treatment must still be a preset of its row.
+ */
+export function otherSuggestions(sp: Pick<Specialty, 'id' | 'plan'>, problem: string, learning: Parameters<typeof problemPicks>[0]): OtherSuggestion[] {
+  const out: OtherSuggestion[] = [];
+  const rowOf = (key: string) => sp.plan.find((r) => r.label.trim() && (eqi(r.key ?? r.label, key) || eqi(r.label, key)));
+  for (const p of problemPicks(learning, sp.id, problem)) {
+    const row = rowOf(p.rowKey);
+    if (!row || out.some((x) => samePick(x, { row: row.label, value: p.value }))) continue;
+    out.push({ row: row.label, value: p.value, learned: true });
+    if (out.length >= LEARNED_MAX) break;
+  }
+  let starter = 0;
+  for (const [label, value] of starterFor(sp.id, problem)) {
+    if (starter >= STARTER_MAX) break;
+    const row = matchPlanRow(sp.plan, label);
+    const preset = row?.presets.find((p) => sameChip(p, value));
+    if (!row || !preset || out.some((x) => samePick(x, { row: row.label, value: preset }))) continue;
+    out.push({ row: row.label, value: preset, learned: false });
+    starter++;
+  }
+  return out;
+}
+
+/** The problem's treatments with the title of the stage each step sits in now (what a row tells: "Planned: RME · Initial"). */
+export function plannedOf(c: Pick<CaseRecord, 'problemPlans'>, key: string, stages: readonly StageView[]): Array<{ row: string; value: string; stage?: string }> {
+  const parsed = parseProblemPlans(c.problemPlans)?.[key];
+  return (parsed?.items ?? []).map((i) => {
+    const at = locateStep(stages, i);
+    return { row: i.row, value: i.value, ...(at ? { stage: at.stage.title } : {}) };
+  });
+}
+
+export interface RankedSuggestion extends OtherSuggestion {
+  /** How many of the problems asked about this treatment answers (by the dentist's habits and the starter list). */
+  answers: number;
+}
+
+const MANY_MAX = 6;
+
+/**
+ * "Suggested for these problems": the treatments suggested for any of the problems, the ones that answer the most problems first (then the dentist's own habits, then the order of
+ * the lists). For one problem it is exactly `otherSuggestions`. Each treatment once.
+ */
+export function suggestForMany(sp: Pick<Specialty, 'id' | 'plan'>, problems: readonly string[], learning: Parameters<typeof problemPicks>[0]): RankedSuggestion[] {
+  if (problems.length < 2) return otherSuggestions(sp, problems[0] ?? '', learning).map((s) => ({ ...s, answers: 1 }));
+  const seen: RankedSuggestion[] = [];
+  for (const p of problems) {
+    for (const s of otherSuggestions(sp, p, learning)) {
+      const have = seen.find((x) => samePick(x, s));
+      if (have) {
+        have.answers++;
+        have.learned ||= s.learned;
+      } else seen.push({ ...s, answers: 1 });
+    }
+  }
+  return seen
+    .map((s, order) => ({ s, order }))
+    .sort((a, b) => b.s.answers - a.s.answers || Number(b.s.learned) - Number(a.s.learned) || a.order - b.order)
+    .slice(0, MANY_MAX)
+    .map((x) => x.s);
+}

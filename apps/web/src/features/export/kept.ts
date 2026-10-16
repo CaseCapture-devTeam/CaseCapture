@@ -4,6 +4,7 @@ import { db } from '@/storage/db';
 import { isEmptyJourney } from '@/features/cases/journey';
 import { isEmptyPointKinds, parsePointKinds } from '@/features/cases/pointKinds';
 import { isEmptyPointPhotos } from '@/features/cases/pointPhotos';
+import { liveProblemPlans } from '@/features/cases/problemPlans';
 import { withoutChartLayer } from '@/features/team/charts/layer';
 import { creditKey, type CreditRow } from '@/features/team/credit';
 import type { GeneratedFile } from './generate';
@@ -117,6 +118,8 @@ export function fingerprintOf(c: CaseRecord, photos: readonly PhotoRecord[] = []
   const pointsInFiles = c.pointPhotos && !isEmptyPointPhotos(c.pointPhotos) ? c.pointPhotos : undefined;
   // The dentist's finding-or-problem choices change what the files list as a problem, so they count; a case where he flipped nothing keeps exactly the fingerprint it had.
   const kindsInFiles = c.pointKinds && !isEmptyPointKinds(c.pointKinds) ? parsePointKinds(c.pointKinds) : undefined;
+  // The treatments chosen for problems that are not tied to a tooth also change what the files say; a case with none keeps exactly the fingerprint it had.
+  const plansInFiles = liveProblemPlans(c.problemPlans);
   // The patient's phone number is for the chat only: no file shows it, so changing it does not make the files 'old'.
   const { phone: _phone, ...patientInFiles } = c.patient;
   void _phone;
@@ -147,6 +150,7 @@ export function fingerprintOf(c: CaseRecord, photos: readonly PhotoRecord[] = []
     // The photos of the diagnosis points, also only when there are some (an untouched case keeps its fingerprint). What they show in a file is decided by the file, so the links count.
     ...(pointsInFiles ? { pointPhotos: pointsInFiles } : {}),
     ...(kindsInFiles && !isEmptyPointKinds(kindsInFiles) ? { pointKinds: kindsInFiles } : {}),
+    ...(plansInFiles ? { problemPlans: plansInFiles } : {}),
     ...(teamKey ? { team: teamKey } : {}),
   };
   const pics = photos

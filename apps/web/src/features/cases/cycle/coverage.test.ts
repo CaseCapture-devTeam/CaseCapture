@@ -71,7 +71,7 @@ describe('does the plan answer the problems?', () => {
     expect(rows.map((r) => r.text)).toEqual(['Missing: 36', 'Bruxism', 'Open contact']);
     expect(rows[1]).toMatchObject({ teeth: [], column: 'Occlusion & function' });
     expect(rows[1].status).toBeUndefined();
-    expect(cover(c).toPlan).toBe(1); // only the tooth-linked one needs a plan
+    expect(cover(c).toPlan).toBe(3); // the tooth-linked one and the two problems that are not tied to a tooth all wait for a treatment
   });
 
   it('leaves out a record whose chip the dentist deleted (he does not want it in the diagnosis, so it is not asked to be planned either)', () => {

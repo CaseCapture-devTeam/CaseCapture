@@ -98,8 +98,8 @@ describe('the Plan page counts problems only', () => {
     expect(clean($('[data-findings-toggle]')?.textContent)).toBe('Findings · 1');
     expect(fold.getAttribute('data-open')).toBe('false');
     expect($('[data-findings-list]')).toBeNull();
-    expect(clean($('[data-plan-next]')?.textContent)).toContain('2 problems still need a treatment');
-    expect(clean($('[data-coverage]')?.textContent)).toContain('0 of 2 problems have a treatment');
+    expect(clean($('[data-plan-next]')?.textContent)).toContain('3 problems still need a treatment');
+    expect(clean($('[data-coverage]')?.textContent)).toContain('0 of 3 problems have a treatment');
   });
 
   it('opens on a tap and lists each finding quietly with "Make it a problem"', async () => {
@@ -132,16 +132,16 @@ describe('the Plan page counts problems only', () => {
 
   it('a tooth item flipped to a finding gets no status and leaves the counts; flipped back it waits again', async () => {
     await mount();
-    expect(clean($('[data-plan-next]')?.textContent)).toContain('2 problems still need a treatment');
+    expect(clean($('[data-plan-next]')?.textContent)).toContain('3 problems still need a treatment');
     await act(async () => void flip('i:teeth|missing', 'f'));
     await settle();
-    expect(clean($('[data-plan-next]')?.textContent)).toContain('1 problem still needs a treatment');
-    expect(clean($('[data-coverage]')?.textContent)).toContain('0 of 1 problems have a treatment');
+    expect(clean($('[data-plan-next]')?.textContent)).toContain('2 problems still need a treatment');
+    expect(clean($('[data-coverage]')?.textContent)).toContain('0 of 2 problems have a treatment');
     expect($$('[data-problem-row]').some((r) => clean(r.textContent).includes('Missing'))).toBe(false);
     expect(clean($('[data-findings-toggle]')?.textContent)).toBe('Findings · 2');
     await act(async () => void flip('i:teeth|missing', 'p'));
     await settle();
-    expect(clean($('[data-plan-next]')?.textContent)).toContain('2 problems still need a treatment');
+    expect(clean($('[data-plan-next]')?.textContent)).toContain('3 problems still need a treatment');
   });
 
   it('with nothing but findings there is no strip and no progress bar, only the folded line', async () => {

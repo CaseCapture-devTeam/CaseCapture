@@ -103,8 +103,8 @@ describe('the lead\'s finding-or-problem split on the team page', () => {
     const flipped = got.coverage.rows.find((r) => r.text === tooth.text)!;
     expect(flipped.kind).toBe('finding');
     expect(flipped.status).toBeUndefined();
-    // the numbers drop it: it waits for no treatment
-    expect(got.coverage.toPlan).toBe(all.coverage.toPlan - 1);
+    // the numbers drop both: they wait for no treatment (the finding chip is a problem that is not tied to a tooth, and such problems wait for one now)
+    expect(got.coverage.toPlan).toBe(all.coverage.toPlan - 2);
     expect(got.chain.found).toBe(all.chain.found);
     // (the tooth item has no chip in this copy, so only the chip counts among the points the case says)
     expect(got.chain.problems).toBe(all.chain.found - 1);

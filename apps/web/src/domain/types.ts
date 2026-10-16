@@ -185,6 +185,27 @@ export interface PointKinds {
 }
 
 /**
+ * The treatments the dentist chose for a problem that is not tied to a tooth ("Increased overjet", "Gummy smile"), keyed by the same point keys as `PointKinds`. One problem takes
+ * several treatments. Each item names the plan line (`row` + `value`, as in `plan`) and the step the choice made (`step`, found again by its words wherever the step sits now);
+ * `guess` marks a stage the app only guessed. `at` is when the list last changed: two devices merge per problem and the later one wins (an emptied list stays as a note, so a removal
+ * reaches the other device). An older app version ignores the field and keeps it. Everything reads it through `parseProblemPlans` (features/cases/problemPlans.ts).
+ */
+export interface ProblemPlanItem {
+  row: string;
+  value: string;
+  step?: string;
+  guess?: true;
+}
+export interface ProblemPlan {
+  items: ProblemPlanItem[];
+  at: number;
+  /** Only for a reading of a clinical tool (key `r:<tool>|<field>`): its words and its tool's title when the treatment was chosen, so it can still be told after the reading is back in its norm. */
+  label?: string;
+  group?: string;
+}
+export type ProblemPlans = Record<string, ProblemPlan>;
+
+/**
  * The patient's living page for a case ("Your treatment journey"). It lives INSIDE the case on purpose: the case exists only on the dentist's
  * devices and in their own backup, so any of their devices can update the same link, and nothing new reaches our server. The `key` opens the
  * encrypted page and is the only copy of it: whoever holds the case holds the link. A copy of the case (duplicate, template) never carries it.
@@ -348,6 +369,8 @@ export interface CaseRecord {
   pointPhotos?: PointPhotos;
   /** The points the dentist flipped between finding and problem. Missing = every point is as the app guesses. */
   pointKinds?: PointKinds;
+  /** The treatments chosen for the problems that are not tied to a tooth. Missing = none chosen. */
+  problemPlans?: ProblemPlans;
   /** When chips appeared and were removed on this device's editor (see `ChipLog`). Device-to-device only: never in a shared copy, an export or anything sent to our server. */
   chipLog?: ChipLog;
   plan: PlanRow[];
