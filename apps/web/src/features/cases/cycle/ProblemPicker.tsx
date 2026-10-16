@@ -1,0 +1,91 @@
+import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
+import { OptionPicker, type MouthMode } from '@/features/specialties/widgets/teeth/OptionPicker';
+import { OcclusalSwatch } from '@/features/specialties/widgets/teeth/MouthChart';
+import { buildMouthCatalog } from '@/features/specialties/widgets/teeth/mouthItems';
+import { retireWholeItem, saveWholeItem } from '@/features/specialties/widgets/teeth/ownItems';
+import { useToothOptions } from '@/features/specialties/widgets/teeth/mine.store';
+import { wholeOf } from '@/features/specialties/widgets/toothOptionsConfig';
+import type { OtherPick, RankedSuggestion } from './otherPlan';
+
+export interface ProblemPickerProps {
+  specialty: string;
+  /** The specialty's plan rows (the rows an item writes into, and the groups of a specialty that has no catalogue of its own). */
+  plan: ReadonlyArray<{ label: string; presets: readonly string[] }>;
+  /** "You use most" for these problems: his own habits first, then the starter list; `answers` says how many of the ticked problems a treatment answers. */
+  suggested: readonly RankedSuggestion[];
+  /** Several problems are ticked together. */
+  many: boolean;
+  total: number;
+  /** The treatments the problems hold now (any of them). */
+  chosen: readonly OtherPick[];
+  /** Every ticked problem holds it. */
+  pressed: (p: OtherPick) => boolean;
+  /** Only some of the ticked problems hold it ("2 of 3"). */
+  partial: (p: OtherPick) => string | undefined;
+  onToggle: (p: OtherPick) => void;
+  /** The "Add your own" form is open (the pop-up then gives it the whole height). */
+  onForm?: (open: boolean) => void;
+}
+
+/**
+ * The choices of "Choose a treatment" for problems that are not on a tooth: the SAME `OptionPicker` as the tooth pop-up, in problem mode. Its items are the whole-mouth treatments of the
+ * specialty (`mouthItems.ts`: Orthodontics has Appliance, Extraction pattern, Anchorage...), the dentist's own ones, and what the case holds already. This file only translates between the
+ * picker's ids and the plan-row words a treatment is written with, so everything round 31 and 32 write (plan line, reason, step, link) stays exactly as it was.
+ */
+export function ProblemPicker({ specialty, plan, suggested, many, total, chosen, pressed, partial, onToggle, onForm }: ProblemPickerProps) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language.startsWith('ar') ? 'ar' : 'en';
+  const mine = useToothOptions((s) => s.mine);
+  const own = wholeOf(mine);
+  const extra = useMemo(() => [...chosen, ...suggested.map((s) => ({ row: s.row, value: s.value }))], [chosen, suggested]);
+  const extraKey = extra.map((p) => `${p.row}|${p.value}`).join('\n');
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `extraKey` stands for `extra`
+  const cat = useMemo(() => buildMouthCatalog({ specialty, plan, own, extra }), [specialty, plan, own, extraKey]);
+
+  const rootLabel = (id: string) => {
+    const root = cat.nodes.find((n) => n.id === id.split('.')[0]);
+    return root?.children?.length ? root.label[lang] || root.label.en : cat.rowOf(id);
+  };
+  const mouth: MouthMode = {
+    groups: cat.groups,
+    groupOf: cat.groupOf,
+    ownIds: cat.ownIds,
+    used: suggested.map((s) => {
+      const id = cat.idOf({ row: s.row, value: s.value });
+      return { id, sub: rootLabel(id), ...(many && s.answers > 0 ? { badge: { text: t('cycle.other.answers', { count: s.answers }), aria: t('cycle.other.answersAria', { count: s.answers, total }) } } : {}) };
+    }),
+    partial: (id) => {
+      const p = cat.pickOf(id);
+      return p ? partial(p) : undefined;
+    },
+    words: { onThis: t('cycle.other.onThis'), onThese: t('cycle.other.onThese'), alreadyHeld: t('cycle.other.alreadyHeld') },
+    form: {
+      rows: cat.rows,
+      rowOf: (editId) => (editId ? cat.rowOfOwn(editId) : cat.fallbackRow),
+      save: (draft, row, editId) => saveWholeItem(draft, row || cat.fallbackRow, editId),
+      retire: retireWholeItem,
+    },
+    ...(onForm ? { onForm } : {}),
+  };
+  const marks = { tree: cat.tree, labels: cat.labels };
+  return (
+    <OptionPicker
+      nodes={cat.nodes}
+      labels={cat.labels}
+      lang={lang}
+      side="plan"
+      specialty={specialty}
+      main={[]}
+      teethCount={total}
+      held={chosen.filter(pressed).map(cat.idOf)}
+      onToggle={(id) => {
+        const p = cat.pickOf(id);
+        if (p) onToggle(p);
+      }}
+      swatch={(id) => <OcclusalSwatch side="plan" id={id} marks={marks} className="size-8 shrink-0" />}
+      scopeKey={String(total)}
+      mouth={mouth}
+    />
+  );
+}
