@@ -19,7 +19,7 @@ describe('defect 1: columns bound by ordinal position', () => {
 
 describe('defect 2: header mapping expiry', () => {
   it('the header still holds after 40 rows', () => {
-    const filler = Array.from({ length: 40 }, () => 'Overjet 2.5 3.2 0.7').join('\n');
+    const filler = Array.from({ length: 40 }, () => 'Z-angle 2.5 3.2 0.7').join('\n');
     const p = parseCeph(`Measurement Norm Value Diff\n${filler}\nSNA 82.0 82.0 0.0`);
     expect(get(p, 'sna')).toMatchObject({ value: 82, flags: [] }); // the value equals the norm, and the header says which is which
   });
@@ -102,7 +102,11 @@ describe('defect 7: names', () => {
     expect(get(parseCeph('SNA 84.5'), 'sna')!.labelMatch).toBe('exact');
   });
   it('names that are only look-alikes of tracked measurements give nothing', () => {
-    expect(values(parseCeph('NL-NSL 8.4\nOverjet 4.5'))).toEqual({});
+    expect(values(parseCeph('NL-NSL 8.4\nZ-angle 4.5'))).toEqual({});
+  });
+  it('overjet and overbite are tracked now, also with a garbled name', () => {
+    expect(values(parseCeph('Overjet 4.5\nOverbite 3.0'))).toEqual({ overjet: 4.5, overbite: 3 });
+    expect(values(parseCeph('Ovcrjet 4.5'))).toEqual({ overjet: 4.5 });
   });
 });
 

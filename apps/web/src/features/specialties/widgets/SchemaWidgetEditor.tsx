@@ -162,7 +162,9 @@ function NumberInput({ f, r, value, own, lang, ctx, onSet, part, side }: NumberP
     onSet(n);
   };
 
-  const calc = f.kind === 'computed' && !own && r.derived && typeof r.value === 'number' ? formatNumber(r.value, decimals) : undefined;
+  const copied = !own && !!r.derivedFrom && typeof r.value === 'number';
+  const calc = (f.kind === 'computed' && !own && r.derived && typeof r.value === 'number') || copied ? formatNumber(r.value as number, decimals) : undefined;
+  const source = f.kind === 'number' && f.derive ? pick(f.derive.from.label, lang) : '';
   const fn = fieldNorm(f, ctx?.patient);
   const unit = f.unit ? localUnit(f.unit, lang) : undefined;
   const label = pick(f.label, lang);
@@ -172,7 +174,13 @@ function NumberInput({ f, r, value, own, lang, ctx, onSet, part, side }: NumberP
   const ghost = longestReading(f, lang);
   const tone = toneOf(r);
   const state = !r.filled ? 'empty' : r.status === 'none' ? 'normal' : r.status;
-  const badge = r.derived ? <span className="shrink-0 rounded-md bg-surface-2 px-1.5 py-0.5 text-[11px] font-bold text-ink-3">{t('widgets.calculated')}</span> : undefined;
+  const badge = r.derived ? (
+    <span className="shrink-0 rounded-md bg-surface-2 px-1.5 py-0.5 text-[11px] font-bold text-ink-3">{t('widgets.calculated')}</span>
+  ) : copied ? (
+    <span data-derived-badge className="shrink-0 rounded-md bg-surface-2 px-1.5 py-0.5 text-[11px] font-bold text-ink-3">
+      {t('widgets.derive.badge', { source })}
+    </span>
+  ) : undefined;
   // on a touch screen the number keyboard has no minus: a small ± inside the box, for a field whose range goes below zero
   const sign = f.min < 0 && isCoarsePointer();
   const toggleSign = () => {
@@ -237,6 +245,14 @@ function NumberInput({ f, r, value, own, lang, ctx, onSet, part, side }: NumberP
   const reading = !bad && (
     <>
       {r.interpretation && <p className="text-[13px] font-semibold leading-5 text-ink">{pick(r.interpretation, lang)}</p>}
+      {r.sourceNow && own && (
+        <div data-source-now className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+          <span className="min-w-0 text-[12.5px] text-ink-3">{t('widgets.derive.now', { source, value: pick(r.sourceNow.label, lang) })}</span>
+          <Button variant="ghost" size="sm" className="min-h-11" onClick={() => onSet(undefined)}>
+            {t('widgets.derive.use', { source })}
+          </Button>
+        </div>
+      )}
       <Needs missing={r.missing} />
     </>
   );

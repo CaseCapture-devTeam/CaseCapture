@@ -9,7 +9,7 @@
  */
 import { compareFdi, isValidFdi } from './teeth/numbering';
 import { resolveNorm, type PatientInfo, type ReadContext } from './context';
-import { resolveInputs, type InputRefs, type Inputs } from './inputs';
+import { resolveInputs, type InputRef, type InputRefs, type Inputs } from './inputs';
 
 export type { InputType, PatientInfo, ReadContext, Sex } from './context';
 export type { InputRef, InputRefs, Inputs } from './inputs';
@@ -169,6 +169,19 @@ export interface NumberField extends FieldBase {
   bands?: readonly Band[];
   /** Typed inputs the bands (`Band.given`) or a calculation read: this tool's own choices and numbers, or values of another tool. */
   inputs?: InputRefs;
+  /**
+   * A DERIVED DEFAULT for a number: while the dentist has not typed one, the number is COPIED from another tool of the case (the overjet the
+   * cephalometric report gave). Nothing is stored for it; his typed value always wins (bands, flags and chips are then read on that value). The
+   * reading says where the value came from (`FieldResult.derivedFrom`) and, when his own number differs from what the source says now, what the
+   * source says (`sourceNow`).
+   */
+  derive?: NumberDerive;
+}
+
+/** A number copied from a number of another tool (see {@link NumberField.derive}). The input is optional: without the tool the field is an ordinary empty number. */
+export interface NumberDerive {
+  from: { tool: string; label: L10n };
+  input: InputRef;
 }
 
 /** Derived from other fields; used only while the dentist has not typed a value of their own. */
@@ -980,6 +993,23 @@ function withDerived(f: SelectField, d: Derive, own: FieldResult, inp: ReturnTyp
   return { ...readSelect(f, got.value), suggest: [], derivedFrom: { tool: d.from.tool, label: d.from.label, reason: got.reason, ...(got.basis ? { basis: got.basis } : {}) } };
 }
 
+/**
+ * A number with a derived default: his typed number reads as always (and says what the source tool gives when that differs); with none typed the
+ * source's number is read in its place, marked as such, graded on its own value. Like a derived choice it counts as a value for tables, exports and
+ * other tools, but never as data of the tool itself.
+ */
+function withDerivedNumber(f: NumberField, d: NumberDerive, own: FieldResult, raw: unknown, ctx: ReadContext | undefined, inp: ReturnType<typeof resolveInputs>): FieldResult {
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < f.min || raw > f.max) return own;
+  const decimals = f.decimals ?? 1;
+  const got = round(raw, decimals);
+  if (own.filled) {
+    if (typeof own.value !== 'number' || own.value === got) return own;
+    const shown = both(formatNumber(got, decimals, f.unit), formatNumber(got, decimals, f.unit, 'ar'));
+    return { ...own, sourceNow: { value: String(got), label: shown } };
+  }
+  return { ...readNumber(f, got, false, ctx, inp), derivedFrom: { tool: d.from.tool, label: d.from.label } };
+}
+
 /** The suggestions of a reading, marked as naming a finding when the reading was normal (see `Sug.neutral`). */
 const asNeutral = (list: readonly Sug[] | undefined, normal: boolean): readonly Sug[] => (!list ? [] : normal ? list.map((s) => ({ ...s, neutral: true })) : list);
 
@@ -1200,6 +1230,7 @@ function readScope(fields: readonly Field[], data: Record<string, unknown>, ctx?
     switch (f.kind) {
       case 'number':
         r = typeof v === 'number' ? readNumber(f, v, false, ctx, inputsOf(f)) : blank(f);
+        if (f.derive) r = withDerivedNumber(f, f.derive, r, resolveInputs({ v: f.derive.input }, selfValue, labelOf, ctx).values.v, ctx, inputsOf(f));
         break;
       case 'computed': {
         const own = typeof v === 'number' && !f.readOnly ? v : undefined;

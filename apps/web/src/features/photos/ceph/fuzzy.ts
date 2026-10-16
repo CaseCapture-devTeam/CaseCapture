@@ -4,7 +4,7 @@
  * The distance is an edit distance whose substitutions between look-alike characters (S/5, B/8, I/l/1, O/0, Z/2, G/6) are cheap.
  * A match is accepted only when it is clear: the best candidate is close enough for the length of the name AND a different
  * measurement is clearly further away (so "SN?" that could be SNB or SND is rejected). Measurements the app does not track but
- * that look like tracked ones (NL-NSL next to ML-NSL, "Overjet") are in the competition as decoys: when a decoy wins, nothing matches.
+ * that look like tracked ones (NL-NSL next to ML-NSL, "Z-angle") are in the competition as decoys: when a decoy wins, nothing matches.
  * Pure, no DOM.
  */
 import type { CephKey } from './model';
@@ -24,12 +24,14 @@ export const FUZZY_FORMS: Partial<Record<CephKey, string[]>> = {
   interincisal: ['interincisal', 'interincisalangle', 'interincisalwinkel', 'u1l1', 'uili', 'incisorangle', 'angulointerincisal'],
   nla: ['nla', 'nasolabial', 'nasolabialangle', 'nasolabialwinkel', 'nasolabial', 'angulonasolabial'],
   eUpper: ['upperlipeline', 'lselinie', 'upperliptoeplane', 'upperliptoeline'],
+  overjet: ['overjet', 'sagittalefrontzahnstufe', 'resalte'],
+  overbite: ['overbite', 'uberbiss', 'vertikalefrontzahnstufe', 'sobremordida'],
   eLower: ['lowerlipeline', 'lielinie', 'lowerliptoeplane', 'lowerliptoeline'],
 };
 
 /** Look-alikes of the tracked names that are NOT tracked (a close match to one of these is not a match). */
 export const DECOY_FORMS: string[] = [
-  'nlnsl', 'nlml', 'nlsn', 'overjet', 'overbite', 'zangle', 'pogtonb', 'pogoniontonb', 'convexity', 'ba', 'sgn', 'nsba', 'nsar', 'ngn', 'goangle', 'angleofconvexity',
+  'nlnsl', 'nlml', 'nlsn', 'zangle', 'pogtonb', 'pogoniontonb', 'convexity', 'ba', 'sgn', 'nsba', 'nsar', 'ngn', 'goangle', 'angleofconvexity',
   'upperlip', 'lowerlip', 'ulel', 'sn', 'mp', 'fh', 'nsl', 'ans', 'pns', 'nlnsl', 'u1na', 'l1nb', 'u1nb', 'l1na', 'uina', 'linb', 'u1pp', 'l1ml',
 ];
 
