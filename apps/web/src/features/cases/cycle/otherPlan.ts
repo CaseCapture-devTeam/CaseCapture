@@ -14,7 +14,7 @@ import { deriveJourney, stagePresets, type StageView, type StepView } from '../j
 import { addTextStep, isClosed, matchStage, withoutStep } from '../planSteps';
 import { joinReasons } from '../justifyText';
 import { itemsOf, itemsOfAny, parseProblemPlans, setProblemItems, usedByOther } from '../problemPlans';
-import { starterFor } from './problemTreatments';
+import { starterFor, type Growth, type ProblemRef } from './problemTreatments';
 
 /** One treatment of a plan row: the row's label and the treatment's words. */
 export interface OtherPick {
@@ -147,28 +147,35 @@ export interface OtherSuggestion extends OtherPick {
 }
 
 const LEARNED_MAX = 4;
-const STARTER_MAX = 4;
+const STARTER_MAX = 6;
+/** The specialties whose starter items come from the whole-mouth catalogue, which may write a row or a value the template's own presets lack. */
+const CATALOGUE_SPECIALTIES = new Set(['ortho', 'aligner']);
 
 /**
  * "Suggested for this problem": the dentist's own most-chosen treatments for these words first (up to 4, including the ones he typed), then the starter list's treatments for the
  * specialty that are not shown yet (up to 4 more). A treatment whose plan row the specialty does not have is left out; a starter treatment must still be a preset of its row.
  */
-export function otherSuggestions(sp: Pick<Specialty, 'id' | 'plan'>, problem: string, learning: Parameters<typeof problemPicks>[0]): OtherSuggestion[] {
+export function otherSuggestions(sp: Pick<Specialty, 'id' | 'plan'>, problem: string | ProblemRef, learning: Parameters<typeof problemPicks>[0], growth?: Growth): OtherSuggestion[] {
   const out: OtherSuggestion[] = [];
+  const text = typeof problem === 'string' ? problem : problem.text;
   const rowOf = (key: string) => sp.plan.find((r) => r.label.trim() && (eqi(r.key ?? r.label, key) || eqi(r.label, key)));
-  for (const p of problemPicks(learning, sp.id, problem)) {
+  for (const p of problemPicks(learning, sp.id, text)) {
     const row = rowOf(p.rowKey);
     if (!row || out.some((x) => samePick(x, { row: row.label, value: p.value }))) continue;
     out.push({ row: row.label, value: p.value, learned: true });
     if (out.length >= LEARNED_MAX) break;
   }
   let starter = 0;
-  for (const [label, value] of starterFor(sp.id, problem)) {
+  const open = CATALOGUE_SPECIALTIES.has(sp.id.split('~')[0] ?? '');
+  for (const [label, value] of starterFor(sp.id, problem, growth)) {
     if (starter >= STARTER_MAX) break;
     const row = matchPlanRow(sp.plan, label);
     const preset = row?.presets.find((p) => sameChip(p, value));
-    if (!row || !preset || out.some((x) => samePick(x, { row: row.label, value: preset }))) continue;
-    out.push({ row: row.label, value: preset, learned: false });
+    // the catalogue's items stand on their own (a new value in a plan row, or a row the case has not got yet); any other list must be a preset of a row the specialty has
+    if (!open && (!row || !preset)) continue;
+    const pick = { row: row?.label ?? label, value: preset ?? value };
+    if (out.some((x) => samePick(x, pick))) continue;
+    out.push({ ...pick, learned: false });
     starter++;
   }
   return out;
@@ -193,11 +200,11 @@ const MANY_MAX = 6;
  * "Suggested for these problems": the treatments suggested for any of the problems, the ones that answer the most problems first (then the dentist's own habits, then the order of
  * the lists). For one problem it is exactly `otherSuggestions`. Each treatment once.
  */
-export function suggestForMany(sp: Pick<Specialty, 'id' | 'plan'>, problems: readonly string[], learning: Parameters<typeof problemPicks>[0]): RankedSuggestion[] {
-  if (problems.length < 2) return otherSuggestions(sp, problems[0] ?? '', learning).map((s) => ({ ...s, answers: 1 }));
+export function suggestForMany(sp: Pick<Specialty, 'id' | 'plan'>, problems: ReadonlyArray<string | ProblemRef>, learning: Parameters<typeof problemPicks>[0], growth?: Growth): RankedSuggestion[] {
+  if (problems.length < 2) return otherSuggestions(sp, problems[0] ?? '', learning, growth).map((s) => ({ ...s, answers: 1 }));
   const seen: RankedSuggestion[] = [];
   for (const p of problems) {
-    for (const s of otherSuggestions(sp, p, learning)) {
+    for (const s of otherSuggestions(sp, p, learning, growth)) {
       const have = seen.find((x) => samePick(x, s));
       if (have) {
         have.answers++;

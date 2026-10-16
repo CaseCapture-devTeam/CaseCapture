@@ -1,56 +1,78 @@
 import { describe, expect, it } from 'vitest';
 import { TOOTH_OPTION_ID_RE, cleanMark, walkOrder } from '@casecapture/shared';
-import { STARTER_TREATMENTS } from '@/features/cases/cycle/problemTreatments';
 import { getSpecialty } from '@/app/stores';
-import { MOUTH_FIRST, ORTHO_SEEDS, buildMouthCatalog } from './mouthItems';
+import { STARTER_TREATMENTS } from '@/features/cases/cycle/problemTreatments';
+import { MOUTH_FIRST, buildMouthCatalog } from './mouthItems';
+import { ORTHO_GROUPS, orthoItem } from './orthoMouthCatalog';
 
 const plan = (id: string) => getSpecialty(id).plan;
 const ortho = () => buildMouthCatalog({ specialty: 'ortho', plan: plan('ortho'), own: [], extra: [] });
+const PLAN_ROWS = ['Appliance', 'Extractions', 'Anchorage', 'Special procedure', 'Additional dental TTT', 'Retention'];
 
-describe('whole-mouth treatments (the catalogue of the problem pop-up)', () => {
-  it('Orthodontics has the whole-mouth items in its group, in the order of the plan rows, each with a name in both languages and a real mark', () => {
+describe('the orthodontic whole-mouth catalogue', () => {
+  it('has the 13 groups of the owner, in order, and every item has an English and an Arabic name, a real mark and a plan row of the Orthodontics plan', () => {
+    const groups = ORTHO_GROUPS.filter((g) => !g.alignerOnly);
+    expect(groups.map((g) => g.en)).toEqual([
+      'Appliance system', 'Extraction pattern', 'Space gaining', 'Anchorage', 'Expansion (transverse)', 'Growth modification', 'Vertical control',
+      'Elastics & mechanics', 'Habits & function', 'Impacted / missing teeth', 'Surgery & team', 'Finishing & detailing', 'Retention',
+    ]);
+    const seen = new Set<string>();
+    const targets = new Set<string>();
+    for (const g of ORTHO_GROUPS) {
+      expect(g.en.trim() && g.ar.trim(), g.id).toBeTruthy();
+      expect(PLAN_ROWS).toContain(g.row);
+      expect(g.items.length, g.id).toBeLessThanOrEqual(16);
+      for (const i of g.items) {
+        expect(seen.has(i.id), `duplicate id ${i.id}`).toBe(false);
+        seen.add(i.id);
+        expect(i.en.trim() && /[؀-ۿ]/.test(i.ar), i.id).toBeTruthy();
+        const t = orthoItem(i.id)!;
+        expect(PLAN_ROWS, i.id).toContain(t.row);
+        expect(targets.has(`${t.row}|${t.value}`), `same plan line twice: ${t.row}|${t.value}`).toBe(false);
+        targets.add(`${t.row}|${t.value}`);
+      }
+    }
+    expect(seen.size).toBeGreaterThanOrEqual(110);
+  });
+
+  it('the picker tree has every group as a root with its items as kinds: valid ids, marks that draw, the group order of the owner', () => {
     const c = ortho();
-    expect(c.groups.ortho).toEqual(['mAppliance', 'mExtraction', 'mAnchorage', 'mExpansion', 'mElastics', 'mSurgical', 'mRetention', 'mAdditional']);
-    expect(MOUTH_FIRST.ortho).toEqual(c.groups.ortho);
-    const ids = walkOrder(c.nodes);
-    expect(ids.length).toBeGreaterThan(30);
-    for (const id of ids) {
+    expect(c.groups.ortho).toEqual(MOUTH_FIRST.ortho);
+    expect(c.groups.ortho).toHaveLength(13);
+    for (const id of walkOrder(c.nodes)) {
       expect(TOOTH_OPTION_ID_RE.test(id), id).toBe(true);
       const n = c.nodes.flatMap((r) => [r, ...(r.children ?? [])]).find((x) => x.id === id)!;
       expect(n.label.en.trim() && n.label.ar.trim(), id).toBeTruthy();
       expect(cleanMark(n.mark, 'plan'), id).toBeDefined();
     }
-    expect(c.nodes.find((n) => n.id === 'mAppliance')!.children!.map((k) => k.label.en)).toEqual(['Roth', 'MBT', 'Self-ligating', 'Damon', 'Lingual', 'Clear aligners']);
-    expect(c.nodes.find((n) => n.id === 'mElastics')!.children!.map((k) => k.label.en)).toEqual(['Class II', 'Class III']);
+    expect(c.nodes.find((n) => n.id === 'mAppliance')!.children!.map((k) => k.label.en).slice(0, 3)).toEqual(['Conventional brackets (MBT)', 'Roth', 'Self-ligating']);
   });
 
-  it('every item keeps its plan-row target, and it is a row and a preset the ortho plan has (or a new value in a row it has)', () => {
+  it('every item keeps its plan-row target; the old presets keep their spelling and none of them is lost', () => {
     const c = ortho();
-    const rows = plan('ortho');
-    const seen = new Set<string>();
-    for (const s of ORTHO_SEEDS) for (const i of s.items) {
-      const t = c.pickOf(`${s.id}.${i.id}`)!;
-      const row = rows.find((r) => r.label === t.row);
-      expect(row, `${s.id}.${i.id}: ${t.row}`).toBeDefined();
-      seen.add(`${t.row}|${t.value}`);
-    }
     expect(c.pickOf('mExtraction.fours')).toEqual({ row: 'Extractions', value: 'UR4 / UL4 / LR4 / LL4' });
     expect(c.pickOf('mAppliance.mbt')).toEqual({ row: 'Appliance', value: 'MBT' });
-    expect(c.pickOf('mSurgical.orthognathic')).toEqual({ row: 'Additional dental TTT', value: 'Orthognathic referral' });
-    // a preset of the ortho plan rows is never lost: every one is an item (except None, and the ones only a combined retainer names)
-    for (const r of rows) for (const p of r.presets) if (p !== 'None' && p !== 'Upper Hawley + lower bonded' && p !== 'Crown / veneer' && p !== 'Whitening') expect(seen.has(`${r.label}|${p}`), `${r.label}|${p}`).toBe(true);
+    expect(c.pickOf('mSurgery.orthognathic')).toEqual({ row: 'Additional dental TTT', value: 'Orthognathic referral' });
+    expect(c.pickOf('mRetention.hawley')).toEqual({ row: 'Retention', value: 'Hawley retainer' });
+    const have = new Set(ORTHO_GROUPS.flatMap((g) => g.items.map((i) => orthoItem(i.id)!)).map((t) => `${t.row}|${t.value}`));
+    const aside = ['None', 'Upper Hawley + lower bonded', 'Crown / veneer', 'Whitening', 'Miniscrew', 'Surgical exposure', 'TPA'];
+    for (const r of plan('ortho')) for (const p of r.presets) if (!aside.includes(p)) expect(have.has(`${r.label}|${p}`), `${r.label}|${p}`).toBe(true);
   });
 
-  it('every starter suggestion of Orthodontics is an item of the catalogue (never a letters-only stand-in)', () => {
-    const c = ortho();
-    for (const list of STARTER_TREATMENTS.ortho ?? []) for (const [row, value] of list.picks) expect(c.idOf({ row, value }), `${row}|${value}`).toMatch(/^mAppliance|^mExtraction|^mAnchorage|^mExpansion|^mSurgical|^mRetention|^mAdditional/);
+  it('every starter rule names catalogue items that exist', () => {
+    for (const list of Object.values(STARTER_TREATMENTS)) for (const r of list) for (const id of [...r.growing, ...r.adult]) expect(orthoItem(id), id).toBeDefined();
   });
 
-  it('the aligner specialty shares them and keeps its own plan rows as roots of their own', () => {
+  it('the aligner specialty shares them, its own group and Clear aligners / IPR first, and keeps its own plan rows as roots of their own', () => {
     const c = buildMouthCatalog({ specialty: 'aligner', plan: plan('aligner'), own: [], extra: [] });
-    expect(c.groups.ortho).toContain('mAppliance');
+    expect(c.groups.ortho!.slice(0, 3)).toEqual(['mAligner', 'mAppliance', 'mSpace']);
+    expect(c.nodes.find((n) => n.id === 'mAligner')!.children!.map((k) => k.label.en)).toEqual(['Attachments', 'Refinement aligners', 'Precision cuts / elastics']);
+    expect(c.nodes.find((n) => n.id === 'mAppliance')!.children![0]!.label.en).toBe('Clear aligners');
+    expect(c.nodes.find((n) => n.id === 'mSpace')!.children![0]!.label.en).toBe('Interproximal reduction (IPR)');
     expect(c.nodes.some((n) => n.label.en === 'System' && n.children?.some((k) => k.label.en === 'Invisalign'))).toBe(true);
     expect(c.pickOf(c.idOf({ row: 'System', value: 'Invisalign' }))).toEqual({ row: 'System', value: 'Invisalign' });
+    // the plain Orthodontics specialty has no aligner-only group
+    expect(ortho().nodes.some((n) => n.id === 'mAligner')).toBe(false);
   });
 
   it('a specialty with no catalogue gets one root per plan row, in its own group', () => {

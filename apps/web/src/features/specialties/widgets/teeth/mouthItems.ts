@@ -16,6 +16,7 @@ import { suggestBadge } from '@/features/toothOptions/markBits';
 import type { OwnWholeOption } from '../toothOptionsConfig';
 import { groupOfSpecialty, type GroupId } from './groups';
 import { OWN_COLORS } from './ownItems';
+import { ALIGNER_FIRST_GROUPS, ALIGNER_FIRST_ITEMS, ORTHO_GROUPS, type OrthoGroup } from './orthoMouthCatalog';
 
 /** One treatment as a plan row writes it. */
 export interface MouthPick {
@@ -25,112 +26,24 @@ export interface MouthPick {
 
 export const sameMouthPick = (a: MouthPick, b: MouthPick): boolean => sameChip(a.row, b.row) && sameChip(a.value, b.value);
 
-interface ItemSeed {
-  /** The last word of the id. */
-  id: string;
-  en: string;
-  ar: string;
-  /** What the plan line says when it is not the name (English, as the plan rows are). */
-  value?: string;
-  /** Another plan row than the group's. */
-  row?: string;
-  mark: ToothMark;
-}
-interface RootSeed {
-  id: string;
-  en: string;
-  ar: string;
-  /** The plan row the items write into (unless an item says otherwise). */
-  row: string;
-  mark: ToothMark;
-  items: readonly ItemSeed[];
-}
-
 const sh = (shape: MarkShape, color?: MarkColorId): ToothMark => ({ shape, ...(color ? { color } : {}) });
-const bd = (badge: string): ToothMark => ({ badge });
 
-/** The Orthodontics catalogue, in the order the group shows it (the order of the specialty's plan rows, then the extras). */
-export const ORTHO_SEEDS: readonly RootSeed[] = [
-  {
-    id: 'mAppliance', en: 'Appliance', ar: 'الجهاز', row: 'Appliance', mark: sh('bar', 'cyan'),
-    items: [
-      { id: 'roth', en: 'Roth', ar: 'روث', mark: sh('square') },
-      { id: 'mbt', en: 'MBT', ar: 'إم بي تي', mark: bd('MBT') },
-      { id: 'selfLigating', en: 'Self-ligating', ar: 'ذاتي الربط', mark: sh('ring') },
-      { id: 'damon', en: 'Damon', ar: 'داعون', mark: sh('diamond') },
-      { id: 'lingual', en: 'Lingual', ar: 'لساني', mark: sh('triangle') },
-      { id: 'aligners', en: 'Clear aligners', ar: 'مصففات شفافة', value: 'Clear aligners', mark: sh('hatch') },
-    ],
-  },
-  {
-    id: 'mExtraction', en: 'Extraction pattern', ar: 'نمط الخلع', row: 'Extractions', mark: sh('extraction', 'red'),
-    items: [
-      { id: 'none', en: 'Non-extraction', ar: 'بدون خلع', value: 'Non-extraction', mark: sh('ring') },
-      { id: 'fours', en: 'Upper & lower 4s', ar: 'الرابعات العلوية والسفلية', value: 'UR4 / UL4 / LR4 / LL4', mark: bd('4s') },
-      { id: 'upperFours', en: 'Upper 4s only', ar: 'الرابعات العلوية فقط', value: 'Upper 4s only', mark: bd('U4') },
-      { id: 'upperFives', en: 'Upper 5s', ar: 'الخامسات العلوية', value: 'UR5 / UL5', mark: bd('U5') },
-      { id: 'therapeutic', en: 'Therapeutic extraction', ar: 'خلع علاجي', value: 'Therapeutic extraction', mark: sh('extraction') },
-    ],
-  },
-  {
-    id: 'mAnchorage', en: 'Anchorage', ar: 'الارتكاز', row: 'Anchorage', mark: sh('bar', 'violet'),
-    items: [
-      { id: 'minimum', en: 'Minimum', ar: 'ارتكاز أدنى', value: 'Minimum', mark: sh('dot') },
-      { id: 'moderate', en: 'Moderate', ar: 'ارتكاز متوسط', value: 'Moderate', mark: sh('diamond') },
-      { id: 'maximum', en: 'Maximum', ar: 'ارتكاز أقصى', value: 'Maximum', mark: sh('star') },
-      { id: 'tad', en: 'TAD / miniscrew', ar: 'ميني سكرو (TAD)', value: 'TAD / miniscrew', mark: bd('TAD') },
-      { id: 'headgear', en: 'Headgear', ar: 'هيد جير', value: 'Headgear', mark: bd('HG') },
-      { id: 'tpaReinforced', en: 'TPA reinforced', ar: 'قوس حنكي معزّز', value: 'TPA reinforced', mark: bd('TPA') },
-    ],
-  },
-  {
-    id: 'mExpansion', en: 'Expansion & appliances', ar: 'التوسيع والأجهزة', row: 'Special procedure', mark: sh('bar', 'green'),
-    items: [
-      { id: 'rme', en: 'Rapid Maxillary Expansion', ar: 'توسيع الفك العلوي السريع', value: 'Rapid Maxillary Expansion', mark: bd('RME') },
-      { id: 'quadHelix', en: 'Quad Helix', ar: 'كواد هيليكس', value: 'Quad Helix', mark: bd('QH') },
-      { id: 'tpa', en: 'TPA', ar: 'قوس حنكي (TPA)', value: 'TPA', mark: bd('TPA') },
-      { id: 'lipBumper', en: 'Lip bumper', ar: 'ممتص الشفة', value: 'Lip bumper', mark: bd('LB') },
-      { id: 'functional', en: 'Functional appliance', ar: 'جهاز وظيفي', value: 'Functional appliance', mark: bd('FA') },
-    ],
-  },
-  {
-    id: 'mElastics', en: 'Elastics', ar: 'المطاط', row: 'Special procedure', mark: sh('bar', 'amber'),
-    items: [
-      { id: 'class2', en: 'Class II', ar: 'الصنف الثاني', value: 'Class II elastics', mark: bd('II') },
-      { id: 'class3', en: 'Class III', ar: 'الصنف الثالث', value: 'Class III elastics', mark: bd('III') },
-    ],
-  },
-  {
-    id: 'mSurgical', en: 'Surgical', ar: 'جراحي', row: 'Special procedure', mark: sh('triangle', 'coral'),
-    items: [
-      { id: 'exposure', en: 'Surgical exposure', ar: 'كشف جراحي', value: 'Surgical exposure', mark: sh('triangle') },
-      { id: 'miniscrew', en: 'Miniscrew', ar: 'ميني سكرو', value: 'Miniscrew', mark: sh('dot') },
-      { id: 'orthognathic', en: 'Orthognathic referral', ar: 'تحويل لجراحة الفكين', value: 'Orthognathic referral', row: 'Additional dental TTT', mark: bd('OG') },
-    ],
-  },
-  {
-    id: 'mRetention', en: 'Retention', ar: 'التثبيت', row: 'Retention', mark: sh('bar', 'slate'),
-    items: [
-      { id: 'hawley', en: 'Hawley', ar: 'هاولي', value: 'Hawley retainer', mark: sh('square') },
-      { id: 'essix', en: 'Essix', ar: 'إيسكس', value: 'Essix / vacuum-formed', mark: sh('hatch') },
-      { id: 'bonded', en: 'Fixed bonded retainer', ar: 'مثبّت ثابت ملصوق', value: 'Fixed bonded retainer', mark: sh('bar') },
-    ],
-  },
-  {
-    id: 'mAdditional', en: 'Additional treatment', ar: 'علاج إضافي', row: 'Additional dental TTT', mark: sh('bar', 'slate'),
-    items: [
-      { id: 'composite', en: 'Composite build-up', ar: 'ترميم بالكمبوزيت', value: 'Composite build-up', mark: bd('CB') },
-      { id: 'perioReferral', en: 'Perio referral', ar: 'تحويل لعلاج اللثة', value: 'Perio referral', mark: bd('PR') },
-      { id: 'restorativeReferral', en: 'Restorative referral', ar: 'تحويل للعلاج التحفظي', value: 'Restorative referral', mark: bd('RR') },
-    ],
-  },
-];
-
-/** The specialties that share the Orthodontics catalogue. */
+/** The specialties that share the Orthodontics catalogue (). */
 const ORTHO_LIKE = new Set(['ortho', 'aligner']);
 
-/** The roots a specialty's catalogue lists first, in order (the same lists the tooth tree keeps as `firstBySpecialty`). */
-export const MOUTH_FIRST: Readonly<Record<string, readonly string[]>> = { ortho: ORTHO_SEEDS.map((r) => r.id), aligner: ORTHO_SEEDS.map((r) => r.id) };
+/** The catalogue's groups for a specialty, in the order they are shown: the clear-aligner specialty puts its own mechanics, the appliance system and space gaining (IPR) first. */
+export function orthoGroupsFor(base: string): OrthoGroup[] {
+  const groups = ORTHO_GROUPS.filter((g) => !g.alignerOnly || base === 'aligner').map((g) => ({
+    ...g,
+    items: base === 'aligner' && ALIGNER_FIRST_ITEMS[g.id] ? [...g.items].sort((a, b) => Number(!ALIGNER_FIRST_ITEMS[g.id]!.includes(a.id)) - Number(!ALIGNER_FIRST_ITEMS[g.id]!.includes(b.id))) : g.items,
+  }));
+  if (base !== 'aligner') return groups;
+  const rank = (id: string) => (ALIGNER_FIRST_GROUPS.includes(id) ? ALIGNER_FIRST_GROUPS.indexOf(id) : ALIGNER_FIRST_GROUPS.length);
+  return [...groups].sort((a, b) => rank(a.id) - rank(b.id));
+}
+
+/** The roots a specialty's catalogue lists first, in order (the same kind of list the tooth tree keeps as firstBySpecialty). */
+export const MOUTH_FIRST: Readonly<Record<string, readonly string[]>> = { ortho: orthoGroupsFor('ortho').map((g) => g.id), aligner: orthoGroupsFor('aligner').map((g) => g.id) };
 
 export interface MouthCatalog {
   /** Every root: the catalogue's, the plan rows' the catalogue does not cover, then the dentist's own. */
@@ -171,7 +84,7 @@ export interface MouthInput {
 export function buildMouthCatalog({ specialty, plan, own, extra }: MouthInput): MouthCatalog {
   const base = specialty.split('~')[0] ?? '';
   const caseGroup: GroupId = groupOfSpecialty(specialty) ?? 'other';
-  const seeds = ORTHO_LIKE.has(base) ? ORTHO_SEEDS : [];
+  const seeds = ORTHO_LIKE.has(base) ? orthoGroupsFor(base) : [];
   const rowsOfPlan = plan.map((r) => r.label.trim()).filter(Boolean);
   const targets = new Map<string, MouthPick>();
   const ownRow = new Map<string, string>();
@@ -186,17 +99,17 @@ export function buildMouthCatalog({ specialty, plan, own, extra }: MouthInput): 
 
   // the catalogue: the plan rows it writes into are the template's own label when the template has that row
   const rowName = (row: string) => rowsOfPlan.find((r) => sameChip(r, row)) ?? row;
-  for (const s of seeds) {
-    const row = rowName(s.row);
+  for (const g of seeds) {
+    const groupRow = rowName(g.row);
     addRoot(
       {
-        id: s.id,
-        label: { en: s.en, ar: s.ar },
-        mark: s.mark,
-        children: s.items.map((i) => {
-          const id = `${s.id}.${i.id}`;
-          targets.set(id, { row: i.row ? rowName(i.row) : row, value: i.value ?? i.en });
-          return { id, label: { en: i.en, ar: i.ar }, mark: i.mark };
+        id: g.id,
+        label: { en: g.en, ar: g.ar },
+        mark: sh('bar', g.color),
+        children: g.items.map((i, n) => {
+          const id = `${g.id}.${i.id}`;
+          targets.set(id, { row: i.row ? rowName(i.row) : groupRow, value: i.value ?? i.en });
+          return { id, label: { en: i.en, ar: i.ar }, mark: i.badge ? { badge: i.badge } : sh(i.shape ?? GENERIC_SHAPES[n % GENERIC_SHAPES.length] ?? 'dot') };
         }),
       },
       'ortho',

@@ -1,4 +1,6 @@
 import { useMemo } from 'react';
+import { Users } from 'lucide-react';
+import { Segmented } from '@/ui/primitives';
 import { useTranslation } from 'react-i18next';
 import { OptionPicker, type MouthMode } from '@/features/specialties/widgets/teeth/OptionPicker';
 import { OcclusalSwatch } from '@/features/specialties/widgets/teeth/MouthChart';
@@ -7,6 +9,7 @@ import { retireWholeItem, saveWholeItem } from '@/features/specialties/widgets/t
 import { useToothOptions } from '@/features/specialties/widgets/teeth/mine.store';
 import { wholeOf } from '@/features/specialties/widgets/toothOptionsConfig';
 import type { OtherPick, RankedSuggestion } from './otherPlan';
+import type { Growth } from './problemTreatments';
 
 export interface ProblemPickerProps {
   specialty: string;
@@ -26,6 +29,8 @@ export interface ProblemPickerProps {
   onToggle: (p: OtherPick) => void;
   /** The "Add your own" form is open (the pop-up then gives it the whole height). */
   onForm?: (open: boolean) => void;
+  /** Orthodontics: the Growing | Adult switch above "You use most" (`value` missing = not asked yet). Missing prop = no switch. */
+  growth?: { value: Growth | undefined; onChange: (g: Growth) => void };
 }
 
 /**
@@ -33,7 +38,7 @@ export interface ProblemPickerProps {
  * specialty (`mouthItems.ts`: Orthodontics has Appliance, Extraction pattern, Anchorage...), the dentist's own ones, and what the case holds already. This file only translates between the
  * picker's ids and the plan-row words a treatment is written with, so everything round 31 and 32 write (plan line, reason, step, link) stays exactly as it was.
  */
-export function ProblemPicker({ specialty, plan, suggested, many, total, chosen, pressed, partial, onToggle, onForm }: ProblemPickerProps) {
+export function ProblemPicker({ specialty, plan, suggested, many, total, chosen, pressed, partial, onToggle, onForm, growth }: ProblemPickerProps) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language.startsWith('ar') ? 'ar' : 'en';
   const mine = useToothOptions((s) => s.mine);
@@ -67,6 +72,27 @@ export function ProblemPicker({ specialty, plan, suggested, many, total, chosen,
       retire: retireWholeItem,
     },
     ...(onForm ? { onForm } : {}),
+    ...(growth
+      ? {
+          aboveUsed: (
+            <div data-growth-switch className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="flex items-center gap-1.5 text-[12.5px] font-bold text-ink-2">
+                <Users className="size-4 text-accent-text" aria-hidden />
+                {t('cycle.other.growth.label')}
+              </span>
+              <Segmented
+                size="sm"
+                value={(growth.value ?? '') as Growth}
+                onChange={growth.onChange}
+                options={[
+                  { value: 'growing', label: t('cycle.other.growth.growing') },
+                  { value: 'adult', label: t('cycle.other.growth.adult') },
+                ]}
+              />
+            </div>
+          ),
+        }
+      : {}),
   };
   const marks = { tree: cat.tree, labels: cat.labels };
   return (
@@ -84,7 +110,7 @@ export function ProblemPicker({ specialty, plan, suggested, many, total, chosen,
         if (p) onToggle(p);
       }}
       swatch={(id) => <OcclusalSwatch side="plan" id={id} marks={marks} className="size-8 shrink-0" />}
-      scopeKey={String(total)}
+      scopeKey={`${total}|${growth?.value ?? ''}`}
       mouth={mouth}
     />
   );

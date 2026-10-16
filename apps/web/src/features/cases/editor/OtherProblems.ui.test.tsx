@@ -31,6 +31,7 @@ beforeAll(async () => {
 }, 120_000);
 afterAll(() => deleteUserDb('other-problems-ui-test'));
 beforeEach(async () => {
+  useLearning.setState({ items: new Map(), pairs: new Map() });
   setCycle(true);
   setMedia(true);
   await i18n.changeLanguage('en');
@@ -129,7 +130,7 @@ describe('Other problems', () => {
     expect(clean($('[data-tooth-story]')!.textContent)).toContain('Nothing planned yet');
     expect(clean($('[data-tooth-story]')!.textContent)).toContain('Steps: none yet');
     expect(clean($('[data-block="used"] h3')!.textContent)).toBe('You use most');
-    expect($$('[data-block="used"] [data-option]').map((b) => b.getAttribute('data-option'))).toEqual(['mExpansion.rme', 'mExpansion.quadHelix']);
+    expect($$('[data-block="used"] [data-option]').map((b) => b.getAttribute('data-option'))).toEqual(['mExpansion.rme', 'mExpansion.marpe', 'mExpansion.quadHelix', 'mExpansion.sarpe']);
     expect($<HTMLInputElement>('[data-option-search]')!.placeholder).toBe('Search a treatment…');
     expect(clean($('[data-browse]')!.textContent)).toBe('Browse all by specialty');
     expect($$('[data-add-own]').length).toBe(1);
@@ -218,21 +219,20 @@ describe('Other problems', () => {
   it('the pop-up has the same sections as the tooth pop-up: On this problem, You use most, Search, Browse all by specialty, Add your own', async () => {
     await mount();
     await click(row('Posterior crossbite').querySelector('[data-plan-other]'));
-    const first = Array.from($('[data-picker-depth="0"]')!.children).map((e) => e.getAttribute('data-block') ?? (e.hasAttribute('data-search-slot') ? 'search' : 'actions'));
-    expect(first).toEqual(['used', 'search', 'actions']);
+    const first = Array.from($('[data-picker-depth="0"]')!.children).map((e) => e.getAttribute('data-block') ?? (e.hasAttribute('data-search-slot') ? 'search' : e.hasAttribute('data-growth-switch') ? 'growth' : 'actions'));
+    expect(first).toEqual(['growth', 'used', 'search', 'actions']);
     // choosing from the search makes the first section appear: On this problem
-    typeInto($<HTMLInputElement>('[data-option-search]'), 'mini');
+    typeInto($<HTMLInputElement>('[data-option-search]'), 'miniscrew');
     await settle();
     const ids = $$('[data-result]').map((b) => b.getAttribute('data-option'));
-    expect(ids).toContain('mSurgical.miniscrew');
     expect(ids).toContain('mAnchorage.tad');
     // only treatments are results, never the group of kinds they sit under
     expect(ids).not.toContain('mAnchorage');
     expect($('[data-block="used"]')).toBeNull();
-    await click($('[data-result][data-option="mSurgical.miniscrew"]'));
-    expect(current().plan.find((p) => p.label === 'Special procedure')!.values).toEqual(['Miniscrew']);
+    await click($('[data-result][data-option="mAnchorage.tad"]'));
+    expect(current().plan.find((p) => p.label === 'Anchorage')!.values).toEqual(['TAD / miniscrew']);
     expect(clean($('[data-block="held"] h3')!.textContent)).toBe('On this problem');
-    expect($$('[data-block="held"] [data-held-chip]').map((b) => b.getAttribute('data-held-chip'))).toEqual(['mSurgical.miniscrew']);
+    expect($$('[data-block="held"] [data-held-chip]').map((b) => b.getAttribute('data-held-chip'))).toEqual(['mAnchorage.tad']);
     typeInto($<HTMLInputElement>('[data-option-search]'), 'zzzz');
     await settle();
     expect($('[data-no-match]')).not.toBeNull();
@@ -250,10 +250,10 @@ describe('Other problems', () => {
     expect($$('[data-group-tile]').map((g) => g.getAttribute('data-group-tile'))).toEqual(['ortho']);
     expect($('[data-group-tile="ortho"]')!.hasAttribute('data-case-group')).toBe(true);
     await click($('[data-group-tile="ortho"]'));
-    expect($$('[data-option]').map((b) => b.getAttribute('data-option'))).toEqual(['mAppliance', 'mExtraction', 'mAnchorage', 'mExpansion', 'mElastics', 'mSurgical', 'mRetention', 'mAdditional']);
+    expect($$('[data-option]').map((b) => b.getAttribute('data-option'))).toEqual(['mAppliance', 'mExtraction', 'mSpace', 'mAnchorage', 'mExpansion', 'mGrowth', 'mVertical', 'mMechanics', 'mHabits', 'mImpacted', 'mSurgery', 'mFinishing', 'mRetention']);
     await click($('[data-option="mExtraction"]'));
     // no "Just Extraction pattern": only a treatment can be chosen
-    expect($$('[data-option]').map((b) => b.getAttribute('data-option'))).toEqual(['mExtraction.none', 'mExtraction.fours', 'mExtraction.upperFours', 'mExtraction.upperFives', 'mExtraction.therapeutic']);
+    expect($$('[data-option]').map((b) => b.getAttribute('data-option'))).toEqual(['mExtraction.none', 'mExtraction.fours', 'mExtraction.upper4Lower5', 'mExtraction.fives', 'mExtraction.upper4', 'mExtraction.upper5', 'mExtraction.lowerIncisor', 'mExtraction.lowerPm', 'mExtraction.secondMolars', 'mExtraction.asymmetric', 'mExtraction.firstMolars', 'mExtraction.serial', 'mExtraction.therapeutic']);
     expect($('[data-option="mExtraction.fours"] [data-occlusal-swatch]')).not.toBeNull();
     await click($('[data-option="mExtraction.fours"]'));
     expect(current().plan.find((p) => p.label === 'Extractions')!.values).toEqual(['UR4 / UL4 / LR4 / LL4']);
@@ -277,7 +277,27 @@ describe('Other problems', () => {
     await click(row('Posterior crossbite').querySelector('[data-plan-other]'));
     const ids = $$('[data-block="used"] [data-option]').map((b) => b.getAttribute('data-option'));
     expect(ids[0]).toBe('mAppliance.roth');
-    expect(ids.slice(1)).toEqual(['mExpansion.rme', 'mExpansion.quadHelix']);
+    expect(ids.slice(1)).toEqual(['mExpansion.rme', 'mExpansion.marpe', 'mExpansion.quadHelix']);
+  });
+
+  it('Growing | Adult is always asked, never guessed: it is in the pop-up of an orthodontic case, works the tiles out again, and is kept in the case for every problem', async () => {
+    await mount();
+    await click(row('Posterior crossbite').querySelector('[data-plan-other]'));
+    const sw = $$('[data-growth-switch] [role="radio"]');
+    expect(sw.map((b) => clean(b.textContent))).toEqual(['Growing', 'Adult']);
+    expect(sw.map((b) => b.getAttribute('aria-checked'))).toEqual(['false', 'false']);
+    expect(current().orthoGrowth).toBeUndefined();
+    await click(sw[1]);
+    expect(current().orthoGrowth).toMatchObject({ v: 'adult' });
+    expect($$('[data-growth-switch] [role="radio"]').map((b) => b.getAttribute('aria-checked'))).toEqual(['false', 'true']);
+    expect($$('[data-block="used"] [data-option]').map((b) => b.getAttribute('data-option'))).toEqual(['mExpansion.marpe', 'mExpansion.sarpe', 'mExpansion.crossElastics']);
+    await click($$('[data-growth-switch] [role="radio"]')[0]);
+    expect($$('[data-block="used"] [data-option]').map((b) => b.getAttribute('data-option'))).toEqual(['mExpansion.rme', 'mExpansion.quadHelix', 'mExpansion.plate']);
+    await click($('[data-other-done]'));
+    // the answer belongs to the case: the next problem opens with it
+    await click(row('Upper crowding').querySelector('[data-plan-other]'));
+    expect($$('[data-growth-switch] [role="radio"]').map((b) => b.getAttribute('aria-checked'))).toEqual(['true', 'false']);
+    expect($$('[data-block="used"] [data-option]').map((b) => b.getAttribute('data-option'))).toEqual(['mSpace.ipr', 'mSpace.distalTad', 'mExtraction.fours']);
   });
 
   it('Add your own is the tooth pop-up form (with the plan row): it saves to his own list, ticks the new item, and offers it for the next problem and the next case', async () => {

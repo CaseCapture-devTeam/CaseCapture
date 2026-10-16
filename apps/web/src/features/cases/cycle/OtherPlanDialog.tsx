@@ -20,7 +20,9 @@ import { changeOtherReasonsNow, changeOtherStageNow, chooseOtherNow, removeOther
 import { locateStep, samePick, suggestForMany, type OtherPick } from './otherPlan';
 import { useOtherAsk } from './useOtherAsk';
 import { ProblemPicker } from './ProblemPicker';
-import { sourceLine } from './sourceLine';
+import { readingText, sourceLine } from './sourceLine';
+import { parseOrthoGrowth } from '../orthoGrowth';
+import type { Growth } from './problemTreatments';
 import { ProblemPopup } from '@/features/specialties/widgets/teeth/ToothPopup';
 import { ToothStoryView } from '@/features/specialties/widgets/teeth/ToothStoryView';
 import { toothState, type ToothJourneyEntry } from '../toothJourney';
@@ -165,7 +167,24 @@ function Body({ rows, onClose }: { rows: readonly CoverageRow[]; onClose: () => 
     setFormOpen(open);
     choices.current?.scrollTo?.({ top: 0 });
   }, []);
-  const [suggested] = useState(() => (c && sp ? suggestForMany(sp, rows.map((r) => r.text), { items: learning.items, pairs: learning.pairs }) : []));
+  // What he picked before is read once, when the pop-up opens: a tap must not reorder the tiles. Only the Growing | Adult switch (his explicit answer) works the tiles out again.
+  const [learned] = useState(() => ({ items: learning.items, pairs: learning.pairs }));
+  const orthoLike = !!sp && ['ortho', 'aligner'].includes(sp.id.split('~')[0] ?? '');
+  const growth = parseOrthoGrowth(c?.orthoGrowth)?.v;
+  const suggested = useMemo(
+    () =>
+      sp
+        ? suggestForMany(
+            sp,
+            rows.map((r) => ({ text: r.text, keys: [r.key, ...(r.alsoKeys ?? [])], ...(r.source?.from ? { detail: readingText(r.source.from) } : {}) })),
+            learned,
+            growth,
+          )
+        : [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `rows` are those the pop-up was opened for
+    [growth],
+  );
+  const setGrowth = (v: Growth) => useEditor.getState().update((d) => void (d.orthoGrowth = { v, at: Date.now() }));
   const stages = useMemo<StageView[]>(() => (c && sp ? deriveJourney(c, sp, { untitled: (n) => t('journey.untitled', { n }) }).stages : []), [c, sp, t]);
   if (!c || !sp) return null;
 
@@ -215,7 +234,7 @@ function Body({ rows, onClose }: { rows: readonly CoverageRow[]; onClose: () => 
         <>
         <div ref={choices} className="scroll-thin flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain pe-1" data-other-choices>
           <ToothStoryView entry={story} lang={lang} keep="plan" oneLineSteps />
-          <ProblemPicker specialty={c.specialty} plan={sp.plan} suggested={suggested} many={many} total={rows.length} chosen={chosen} pressed={pressed} partial={partial} onToggle={toggle} onForm={onForm} />
+          <ProblemPicker specialty={c.specialty} plan={sp.plan} suggested={suggested} many={many} total={rows.length} chosen={chosen} pressed={pressed} partial={partial} onToggle={toggle} onForm={onForm} {...(orthoLike ? { growth: { value: growth, onChange: setGrowth } } : {})} />
         </div>
 
         <section data-other-decide aria-live="polite" className={cx('scroll-thin flex h-[12.5rem] shrink-0 flex-col gap-3 overflow-y-auto rounded-xl border border-accent/40 bg-accent-soft/30 p-3', formOpen && 'hidden')}>

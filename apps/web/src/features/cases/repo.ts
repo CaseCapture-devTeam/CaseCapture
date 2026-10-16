@@ -157,6 +157,7 @@ export async function duplicateCase(id: string, asTemplate = false): Promise<str
   // ...and a template starts with no choices of finding or problem: they belong to the patient it was made from.
   if (asTemplate) delete copy.pointKinds;
   if (asTemplate) delete copy.problemPlans;
+  if (asTemplate) delete copy.orthoGrowth;
   if (asTemplate) {
     copy.patient = { name: '', age: '', dob: '', gender: '', cc: '', fileNo: '' };
     copy.heroId = null;

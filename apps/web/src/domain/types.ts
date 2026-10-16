@@ -205,6 +205,12 @@ export interface ProblemPlan {
 }
 export type ProblemPlans = Record<string, ProblemPlan>;
 
+/** Growing or adult, and when the dentist said so (the newer answer wins when two devices merge). */
+export interface OrthoGrowth {
+  v: 'growing' | 'adult';
+  at: number;
+}
+
 /**
  * The patient's living page for a case ("Your treatment journey"). It lives INSIDE the case on purpose: the case exists only on the dentist's
  * devices and in their own backup, so any of their devices can update the same link, and nothing new reaches our server. The `key` opens the
@@ -371,6 +377,8 @@ export interface CaseRecord {
   pointKinds?: PointKinds;
   /** The treatments chosen for the problems that are not tied to a tooth. Missing = none chosen. */
   problemPlans?: ProblemPlans;
+  /** Orthodontics: the dentist said the patient is growing or an adult (the suggestions of "Choose a treatment" follow it). Missing = not asked yet. See features/cases/orthoGrowth.ts. */
+  orthoGrowth?: OrthoGrowth;
   /** When chips appeared and were removed on this device's editor (see `ChipLog`). Device-to-device only: never in a shared copy, an export or anything sent to our server. */
   chipLog?: ChipLog;
   plan: PlanRow[];

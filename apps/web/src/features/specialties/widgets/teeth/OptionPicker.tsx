@@ -82,6 +82,8 @@ export interface MouthMode {
   };
   /** The "Add your own" form opened or closed (the pop-up then gives it the whole height). */
   onForm?: (open: boolean) => void;
+  /** Something that sits right above "You use most" on the first screen (the Growing | Adult switch). */
+  aboveUsed?: ReactNode;
 }
 
 export interface OptionPickerProps {
@@ -899,6 +901,7 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
         <>
           {heldBlock}
           {suggestBlock}
+          {mouth?.aboveUsed}
           {usedBlock}
         </>
       )}
