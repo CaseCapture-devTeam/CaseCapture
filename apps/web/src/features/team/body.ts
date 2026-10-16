@@ -1,5 +1,6 @@
 import { TEAM_CASE_ID_RE, TEAM_PHOTOS_MAX } from '@casecapture/shared';
-import type { CaseJourney, CaseRecord, CaseStatus, Finding, NotesConfig, Patient, PhotoKind, PlanRow, PointKinds, PointPhotos, Tag } from '@/domain/types';
+import type { CaseJourney, CaseRecord, CaseStatus, Finding, NotesConfig, Patient, PhotoKind, PlanRow, PointKinds, PointPhotos, ProblemPlans, Tag } from '@/domain/types';
+import { liveProblemPlans } from '@/features/cases/problemPlans';
 import { pointKeyOfChip } from '@/features/cases/pointPhotos';
 import { isEmptyJourney, parseJourney } from '@/features/cases/journey';
 import { DEFAULT_OUTPUT } from '@/features/cases/repo';
@@ -66,6 +67,8 @@ export interface BodyContent {
    * and ignore it, and a copy without it shows every point as a problem (as those apps do).
    */
   findingWords?: string[];
+  /** The treatments the lead chose for problems that are not tied to a tooth (`ProblemPlans`): problem words and plan words only. Only when there is one; older apps ignore it. */
+  problemPlans?: ProblemPlans;
   plan: PlanRow[];
   justify: Record<string, string>;
   notes: NotesConfig;
@@ -366,6 +369,8 @@ export function toSharedBody(c: CaseRecord, sp: Specialty, photos: readonly Body
   if (pointPhotos) content.pointPhotos = pointPhotos;
   const findingWords = cleanFindingWords(opts.findingWords);
   if (findingWords.length) content.findingWords = findingWords;
+  const problemPlans = liveProblemPlans(c.problemPlans);
+  if (problemPlans) content.problemPlans = structuredClone(problemPlans);
   const norms = sharedNormsOf(sp, c.widgets);
   return {
     v: SHARED_BODY_VERSION,
@@ -602,6 +607,7 @@ export function parseSharedBody(raw: unknown): SharedBody | null {
     const heroRaw = typeof c.heroId === 'string' && ids.has(c.heroId) ? c.heroId : null;
     const pointPhotos = readPointPhotos(c.pointPhotos, ids);
     const findingWords = cleanFindingWords(c.findingWords);
+    const problemPlans = liveProblemPlans(c.problemPlans);
     const content: BodyContent = {
       specialty: specialtyId,
       status: STATUSES.includes(c.status as CaseStatus) ? (c.status as CaseStatus) : 'active',
@@ -614,6 +620,7 @@ export function parseSharedBody(raw: unknown): SharedBody | null {
       ...(journey ? { journey } : {}),
       ...(pointPhotos ? { pointPhotos } : {}),
       ...(findingWords.length ? { findingWords } : {}),
+      ...(problemPlans ? { problemPlans } : {}),
       plan: readPlan(c.plan),
       justify,
       notes: { include: bool(notes.include), rows: Math.min(40, Math.max(1, Math.round(num(notes.rows, 12)))), date: bool(notes.date), wire: bool(notes.wire), next: bool(notes.next) },
@@ -678,6 +685,7 @@ export function caseFromBody(body: SharedBody, teamCaseId: string): CaseRecord {
     steps: structuredClone(c.steps),
     ...(c.journey ? { journey: structuredClone(c.journey) } : {}),
     ...(sharedKinds(c) ? { pointKinds: sharedKinds(c)! } : {}),
+    ...(c.problemPlans ? { problemPlans: structuredClone(c.problemPlans) } : {}),
     plan: c.plan.map((r) => ({ ...r, values: [...r.values] })),
     justify: { ...c.justify },
     notes: { ...c.notes },

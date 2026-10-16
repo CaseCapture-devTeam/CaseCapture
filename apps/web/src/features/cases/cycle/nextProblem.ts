@@ -4,7 +4,8 @@ import type { CoverageRow } from './coverage';
 export const needsTreatment = (row: Pick<CoverageRow, 'status'>): boolean => row.status === 'none' || row.status === 'partly';
 
 /** The first problem of the list that still needs a treatment (what the Plan page's "Plan the next one" opens). */
-export const firstOpenProblem = (rows: readonly CoverageRow[]): CoverageRow | undefined => rows.find(needsTreatment);
+export const firstOpenProblem = (rows: readonly CoverageRow[]): CoverageRow | undefined =>
+  rows.find(needsTreatment) ?? rows.find((r) => !r.status && r.kind === 'problem' && !r.reading && !r.otherPlans);
 
 /**
  * The problem "Next problem" moves the pop-up to: the next one that still has unplanned teeth, in the order of the problems list, after the problem the dentist is on and

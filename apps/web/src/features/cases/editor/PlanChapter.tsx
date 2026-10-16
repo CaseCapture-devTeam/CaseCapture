@@ -5,7 +5,7 @@ import type { TFunction } from 'i18next';
 import { ChevronRight, ClipboardList } from 'lucide-react';
 import { getSpecialty, useEditor } from '@/app/stores';
 import { Button, Card, EmptyState, cx } from '@/ui/primitives';
-import { SectionFold, StepFold, StepList, type FoldState } from '@/ui/fold';
+import { StepFold, StepList, type FoldState } from '@/ui/fold';
 import { toast } from '@/ui/overlays';
 import { PatientPageUpdateBar } from '@/features/patientPage/ui';
 import { askPlanChart, dropOwnEditorAsk } from '@/features/specialties/widgets/teeth/planChartAsk';
@@ -21,6 +21,9 @@ import { firstOpenProblem } from '../cycle/nextProblem';
 import { foldOfHash, type FoldName } from '../cycle/planFold';
 import { FindingsFold } from '../cycle/FindingsFold';
 import { ProblemRows } from '../cycle/ProblemRows';
+import { OtherPlanDialog } from '../cycle/OtherPlanDialog';
+import { OtherProblems } from '../cycle/OtherProblems';
+import { useOtherAsk } from '../cycle/useOtherAsk';
 import { setKindOnDraft } from '../cycle/problemList';
 import { useEditorWords } from './useEditorWords';
 import { usePlanWords } from './usePlanWords';
@@ -78,6 +81,11 @@ function NextProblemStrip() {
         data-plan-next-go
         className="min-h-11 max-sm:w-full"
         onClick={(e) => {
+          // a problem that is not tied to a tooth has no chart to ask: its own pop-up opens
+          if (!first.status) {
+            useOtherAsk.getState().open([first.id]);
+            return;
+          }
           keepRowSteady(first.id);
           askPlanChart(planTeeth(first, ctx.dentition), { rowId: first.id, keyboard: e.detail === 0 });
         }}
@@ -138,6 +146,7 @@ function ProblemsAndTreatment({ chart, bare }: { chart: boolean; bare?: boolean 
         )}
       </div>
       {groups.dialog}
+      <OtherPlanDialog />
       {rows.length === 0 ? (
         <EmptyState
           icon={<ClipboardList className="size-6" />}
@@ -187,17 +196,7 @@ function ProblemsAndTreatment({ chart, bare }: { chart: boolean; bare?: boolean 
                 : {})}
             />
           )}
-          {other.length > 0 && (
-            <SectionFold variant="subtle" level={5} defaultOpen title={t('cycle.otherProblems')} count={other.length} data={{ root: { 'data-other-problems': '' } }}>
-              <ul className="flex flex-wrap gap-1.5">
-                {other.map((row) => (
-                  <li key={row.id} data-problem-row={row.id} data-status="no-teeth" className="rounded-full bg-surface-2 px-3 py-1 text-[13px] font-medium text-ink-2">
-                    <bdi>{sayDerived(row.text)}</bdi>
-                  </li>
-                ))}
-              </ul>
-            </SectionFold>
-          )}
+          {other.length > 0 && <OtherProblems rows={other} say={sayDerived} interactive />}
           <FindingsFold rows={findings} say={sayDerived} onMakeProblem={makeProblem} />
           {total > 0 && (
             <div data-coverage className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line pt-3">

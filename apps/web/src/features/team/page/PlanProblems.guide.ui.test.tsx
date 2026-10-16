@@ -174,7 +174,7 @@ describe('everyone else on the team page reads', () => {
     await open(world);
     expect(rows().length).toBeGreaterThan(1);
     // (the folded "Findings" line is a disclosure to read, not a button that plans or changes anything)
-    expect($$('button:not([data-findings-toggle])', $('[data-testid="plan-problems"]')!)).toHaveLength(0);
+    expect($$('button:not([data-findings-toggle]):not([data-other-toggle])', $('[data-testid="plan-problems"]')!)).toHaveLength(0);
     expect($('[data-plan-it]')).toBeNull();
   });
 
@@ -183,7 +183,7 @@ describe('everyone else on the team page reads', () => {
     await open(world);
     expect(rows().length).toBeGreaterThan(1);
     // (the folded "Findings" line is a disclosure to read, not a button that plans or changes anything)
-    expect($$('button:not([data-findings-toggle])', $('[data-testid="plan-problems"]')!)).toHaveLength(0);
+    expect($$('button:not([data-findings-toggle]):not([data-other-toggle])', $('[data-testid="plan-problems"]')!)).toHaveLength(0);
   });
 });
 

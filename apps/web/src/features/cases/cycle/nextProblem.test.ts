@@ -24,10 +24,11 @@ describe('"Next problem"', () => {
     expect(nextProblem(list, { teeth: ['36'] })?.id).toBe('48');
   });
 
-  it('has nothing to offer when every problem is planned (and problems without teeth never count)', () => {
+  it('has nothing to offer when every problem on a tooth is planned (the pop-up of the chart skips problems without teeth; the strip opens their own pop-up)', () => {
     const done = [row('a', 'planned', ['11']), row('note', undefined, [])];
     expect(nextProblem(done, { rowId: 'a', teeth: ['11'] })).toBeUndefined();
-    expect(firstOpenProblem(done)).toBeUndefined();
+    expect(firstOpenProblem(done)?.id).toBe('note');
+    expect(firstOpenProblem(done.slice(0, 1))).toBeUndefined();
     expect(firstOpenProblem(list)?.id).toBe('48');
     expect(needsTreatment(list[4]!)).toBe(true);
     expect(needsTreatment(list[5]!)).toBe(false);
