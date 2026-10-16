@@ -18,7 +18,7 @@ const sub = { endpoint: 'https://push.example.test/send/abc', keys: { p256dh: ke
 
 /** One valid payload per type: what the server may send, nothing more. */
 const valid = (type: PushNoticeType, lang: 'en' | 'ar' = 'en'): Record<string, unknown> =>
-  isPushTeamType(type) ? { type, teamCaseId: 'abcDEF123_-', fromName: 'Dr Sara', lang } : type === 'stage_specialist' ? { type, fromName: 'Dr Sara', lang } : { type, lang };
+  isPushTeamType(type) ? { type, teamCaseId: 'abcDEF123_-', fromName: 'Dr Sara', lang } : type === 'stage_specialist' || type === 'share_updated' ? { type, fromName: 'Dr Sara', lang } : { type, lang };
 
 describe('the push contract', () => {
   it('accepts a browser subscription and refuses anything that is not https or has extra fields', () => {
@@ -31,12 +31,12 @@ describe('the push contract', () => {
     expect(pushKeyResponseSchema.safeParse({ key: key65 }).success).toBe(true);
   });
 
-  it('knows exactly the seven team types and the nine account types, and every one of them but the chat reply is a bell notice', () => {
+  it('knows exactly the seven team types and the ten account types, and every one of them but the chat reply is a bell notice', () => {
     expect([...PUSH_TEAM_TYPES]).toEqual(['shared_activity', 'shared_mention', 'shared_turn', 'shared_invited', 'shared_joined', 'shared_suggested', 'shared_removed']);
     expect([...PUSH_ACCOUNT_TYPES].sort()).toEqual(
-      ['level_reached', 'payment_approved', 'payment_rejected', 'referral_reward', 'share_signup', 'stage_specialist', 'subscription_expiring', 'support_reply', 'team_promoted'],
+      ['level_reached', 'payment_approved', 'payment_rejected', 'referral_reward', 'share_signup', 'share_updated', 'stage_specialist', 'subscription_expiring', 'support_reply', 'team_promoted'],
     );
-    expect(PUSH_NOTICE_TYPES).toHaveLength(16);
+    expect(PUSH_NOTICE_TYPES).toHaveLength(17);
     // `payment_request_submitted` is for staff: it must never buzz a phone
     expect(PUSH_NOTICE_TYPES).not.toContain('payment_request_submitted' as never);
     for (const type of PUSH_NOTICE_TYPES) if (type !== 'support_reply') expect(NOTIFICATION_TYPES).toContain(type);
@@ -75,9 +75,9 @@ describe('the push contract', () => {
     }
   });
 
-  it('only a stage naming carries a name; no other account push may', () => {
+  it('only a stage naming and a followed-case update carry a name; no other account push may', () => {
     for (const type of PUSH_ACCOUNT_TYPES) {
-      expect(pushPayloadSchema.safeParse({ type, fromName: 'Dr Sara', lang: 'en' }).success, type).toBe(type === 'stage_specialist');
+      expect(pushPayloadSchema.safeParse({ type, fromName: 'Dr Sara', lang: 'en' }).success, type).toBe(type === 'stage_specialist' || type === 'share_updated');
     }
     // and a stage naming without a name still reads fine on the phone ("A colleague named you ...")
     expect(pushPayloadSchema.safeParse({ type: 'stage_specialist', lang: 'ar' }).success).toBe(true);
@@ -93,6 +93,7 @@ describe('the push contract', () => {
     expect(pushLink({ type: 'shared_joined' })).toBe('/cases/shared');
     for (const type of ['payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward'] as const) expect(pushLink({ type }), type).toBe('/subscription');
     expect(pushLink({ type: 'stage_specialist' })).toBe('/cases');
+    expect(pushLink({ type: 'share_updated' })).toBe('/cases');
     expect(pushLink({ type: 'team_promoted' })).toBe('/admin');
     expect(pushLink({ type: 'support_reply' })).toBe('/?support=1');
     // every link is an address inside the app: one slash, never two

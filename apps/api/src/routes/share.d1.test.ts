@@ -103,10 +103,12 @@ describe('what the share endpoints cost, in Cloudflare D1 calls', () => {
     expect((await post(ctx, u)).status).toBe(429);
     expect((await open(ctx, ids[0]!, '198.51.100.1')).status).toBe(200);
     expect((await json(await list(ctx, u))).active).toBe(5);
-    ctx.advance(25 * 3_600_000);
-    expect((await open(ctx, ids[0]!, '198.51.100.2')).status).toBe(404);
-    expect((await json(await list(ctx, u))).active).toBe(4);
+    ctx.advance(6 * 86_400_000);
+    expect((await open(ctx, ids[0]!, '198.51.100.2')).status).toBe(200); // an open on day 6 renews that link
+    ctx.advance(2 * 86_400_000); // day 8: the four never-opened links are 8 days old, the opened one was opened 2 days ago
+    expect((await json(await list(ctx, u))).active).toBe(1);
+    expect((await open(ctx, ids[1]!, '198.51.100.3')).status).toBe(404);
     expect((await post(ctx, u)).status).toBe(201);
-    expect(ctx.storage.files.size).toBe(5);
+    expect(ctx.storage.files.size).toBe(2);
   });
 });

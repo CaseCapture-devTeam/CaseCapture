@@ -53,7 +53,7 @@ export type PushTeamType = (typeof PUSH_TEAM_TYPES)[number];
 
 /**
  * The account events that buzz the phone of EVERY dentist (not only team users): a reply from our support team, a payment decided, the plan about to end,
- * a level reached, an invitation reward, a colleague naming you specialist for a stage, a staff role given. All of them are bell notices except
+ * a level reached, an invitation reward, a colleague naming you specialist for a stage, a staff role given, a case you follow updated by its sharer (the sharer's name only). All of them are bell notices except
  * `support_reply` (the chat has no bell row: the push is all there is).
  */
 export const PUSH_ACCOUNT_TYPES = [
@@ -66,6 +66,7 @@ export const PUSH_ACCOUNT_TYPES = [
   'stage_specialist',
   'team_promoted',
   'share_signup',
+  'share_updated',
 ] as const;
 export type PushAccountType = (typeof PUSH_ACCOUNT_TYPES)[number];
 
@@ -97,12 +98,12 @@ const teamPayloadSchema = z
 const accountPayloadSchema = z
   .object({
     type: z.enum(PUSH_ACCOUNT_TYPES),
-    /** Only on `stage_specialist` ("Dr X named you specialist for a stage"); never on another account type. */
+    /** Only on `stage_specialist` ("Dr X named you specialist for a stage") and `share_updated` ("Dr X updated a case you follow"); never on another account type. */
     fromName: z.string().max(120).optional(),
     lang,
   })
   .strict()
-  .refine((p) => p.fromName === undefined || p.type === 'stage_specialist', { path: ['fromName'], message: 'push_field_not_allowed' });
+  .refine((p) => p.fromName === undefined || p.type === 'stage_specialist' || p.type === 'share_updated', { path: ['fromName'], message: 'push_field_not_allowed' });
 export const pushPayloadSchema = z.union([teamPayloadSchema, accountPayloadSchema]);
 export type PushPayload = z.infer<typeof pushPayloadSchema>;
 export type TeamPushPayload = z.infer<typeof teamPayloadSchema>;
@@ -126,6 +127,8 @@ export function pushLink(p: { type: PushNoticeType; teamCaseId?: string | undefi
       return '/cases';
     case 'share_signup':
       return '/';
+    case 'share_updated':
+      return '/cases';
     case 'team_promoted':
       return '/admin';
     default:

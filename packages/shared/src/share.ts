@@ -6,10 +6,17 @@ import { z } from 'zod';
  * no case id, no name, no specialty, no text. Constants and the lifetime rule live here so server and web agree.
  */
 
-/** A link nobody has opened dies after this many days. */
-export const SHARE_UNOPENED_DAYS = 7;
-/** Once someone opens a link it lives this many hours more (a second person's open does not restart the clock). */
-export const SHARE_OPEN_WINDOW_HOURS = 24;
+/**
+ * A link stays open while people keep opening it: it dies this many days after its LAST open (every open renews it), or this many days after it was made if nobody ever
+ * opened it. The owner can stop it any time; deleting the case stops it too.
+ */
+export const SHARE_IDLE_DAYS = 7;
+/** How many dentists may follow one shared case. */
+export const SHARE_FOLLOWERS_MAX = 500;
+/** How many shared cases one dentist may follow. */
+export const SHARE_FOLLOWS_MAX = 200;
+/** At most one "a case you follow was updated" notice per follower per link in this many hours. */
+export const SHARE_UPDATE_NOTICE_HOURS = 12;
 /** The largest encrypted page the server accepts. */
 export const SHARE_MAX_BYTES = 10 * 1024 * 1024;
 /** How many alive links one dentist may have at the same time. */
@@ -48,18 +55,22 @@ export const SHARE_VISITOR_RE = /^[A-Za-z0-9_-]{16,32}$/;
 export const SHARE_VISIT_RETENTION_DAYS = 180;
 /** The longest time on the page a beacon may report (24 hours, in seconds). */
 export const SHARE_VISIT_MAX_SECONDS = 86_400;
-/** The file store forgets the bytes by itself after this long (a backstop: the longest possible life is 7 days). */
-export const SHARE_TTL_SECONDS = 8 * 86400;
+/**
+ * The file store forgets the bytes by itself after this long (a backstop for bytes nobody purged). Every upload and every renewal starts it again, and a renewal happens
+ * at most a day after the open that keeps the link alive, so the bytes always outlive the link by at least a day.
+ */
+export const SHARE_TTL_SECONDS = 9 * 86400;
+/** An open renews the stored bytes' expiry only when the last renewal is older than this (one store write per link per day at most). */
+export const SHARE_TTL_RENEW_MS = 86_400_000;
 
 const DAY_MS = 86_400_000;
-const HOUR_MS = 3_600_000;
 
 /**
- * When a link stops working (ms epoch): 7 days after creation if nobody opened it, otherwise 24 hours after the FIRST open.
- * There is no way to extend a link. (A revoked link is dead earlier; that is stored separately.)
+ * When a link stops working (ms epoch): 7 days after its LAST open, or 7 days after creation if nobody ever opened it. Updating the copy does not renew it.
+ * (A stopped link is dead earlier; that is stored separately.)
  */
-export function shareDiesAt(share: { createdAt: number; firstOpenedAt: number | null }): number {
-  return share.firstOpenedAt !== null ? share.firstOpenedAt + SHARE_OPEN_WINDOW_HOURS * HOUR_MS : share.createdAt + SHARE_UNOPENED_DAYS * DAY_MS;
+export function shareDiesAt(share: { createdAt: number; lastOpenedAt: number | null }): number {
+  return (share.lastOpenedAt ?? share.createdAt) + SHARE_IDLE_DAYS * DAY_MS;
 }
 
 /** What the owner sees of one link. Nothing here describes the case: `caseRef` is its anonymous id and `keyBox` an opaque locked key only the owner's devices can open. */
@@ -79,6 +90,12 @@ export interface ShareDto {
   scope: ShareScopeName | null;
   /** Whether the patient's name is left off; null when not told. */
   hidePatient: boolean | null;
+  /** When the owner last replaced the shared copy; null = never. (The three fields below are always sent by the server; a client that talks to an older server must cope without them.) */
+  updatedAt?: number | null;
+  /** How many times the copy was replaced (0 = the first copy). */
+  rev?: number;
+  /** How many dentists follow this case. */
+  followers?: number;
 }
 
 export interface CreateShareResponse {
@@ -134,4 +151,33 @@ export type ShareBeaconBody = z.infer<typeof shareBeaconBodySchema>;
 /** Answer of the visit route. Nothing else is ever echoed. */
 export interface ShareVisitResponse {
   ok: true;
+}
+
+// ---------------------------------------------------------------- follow a shared case
+
+/** One followed case as the follower's account lists it. It says nothing about the case: the title is read from the decrypted page on the follower's device. */
+export interface ShareFollowDto {
+  shareId: string;
+  followedAt: number;
+  /** False when the link was stopped, ended or removed: "This case is no longer shared". */
+  alive: boolean;
+  /** How many times the owner replaced the copy; the follower's app compares it with what it last opened. */
+  rev: number;
+  updatedAt: number | null;
+}
+/** `GET /v1/share/follows`: the follows of the signed-in dentist whose link row still exists (a link that was purged is simply missing: the app reads that as "no longer shared"). */
+export interface ShareFollowsResponse {
+  follows: ShareFollowDto[];
+}
+/** `POST /v1/share/:id/follow` and `DELETE /v1/share/:id/follow`. */
+export interface ShareFollowResponse {
+  ok: true;
+  /** How many dentists follow it now (after a follow). */
+  followers?: number;
+}
+/** Error codes of the follow routes. */
+export const SHARE_FOLLOW_ERROR = { gone: 'share_gone', own: 'share_follow_own', followersFull: 'share_followers_full', followsFull: 'share_follows_full' } as const;
+/** `PUT /v1/share/:id` answer: the link after the copy was replaced. */
+export interface UpdateShareResponse {
+  share: ShareDto;
 }

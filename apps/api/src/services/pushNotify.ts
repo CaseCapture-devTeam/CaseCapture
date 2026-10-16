@@ -170,7 +170,7 @@ export function jobsFromRows(rows: readonly PushRow[]): PushJob[] {
           ...(row.type === 'shared_mention' && stageId !== undefined ? { stageId } : {}),
           lang: row.lang,
         }
-      : { type: row.type, ...(row.type === 'stage_specialist' && fromName !== '' ? { fromName } : {}), lang: row.lang };
+      : { type: row.type, ...((row.type === 'stage_specialist' || row.type === 'share_updated') && fromName !== '' ? { fromName } : {}), lang: row.lang };
     const parsed = pushPayloadSchema.safeParse(candidate);
     if (!parsed.success) continue;
     const key = `${String(row.sub_id)}|${parsed.data.type}|${'teamCaseId' in parsed.data ? parsed.data.teamCaseId : ''}`;

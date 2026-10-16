@@ -629,7 +629,7 @@ export const notifications = sqliteTable(
     index('notifications_actor_idx').on(table.actorId, table.type, table.createdAt),
     check(
       'notifications_type_check',
-      sql`${table.type} IN ('payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'team_promoted', 'stage_specialist', 'shared_joined', 'shared_activity', 'shared_removed', 'shared_invited', 'shared_turn', 'shared_mention', 'shared_suggested', 'share_signup', 'portfolio_taken_down')`,
+      sql`${table.type} IN ('payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'team_promoted', 'stage_specialist', 'shared_joined', 'shared_activity', 'shared_removed', 'shared_invited', 'shared_turn', 'shared_mention', 'shared_suggested', 'share_signup', 'portfolio_taken_down', 'share_updated')`,
     ),
   ],
 );
@@ -1099,6 +1099,12 @@ export const shareLinks = sqliteTable(
     scope: text('scope'),
     /** 1 = the patient's name is left off the page. */
     hidePatient: integer('hide_patient'),
+    /** When the owner last replaced the shared copy ("Update the shared copy"); null until the first update. The link, its id and its key stay. */
+    updatedAt: tsOptional('updated_at'),
+    /** How many times the copy was replaced (0 = the first copy). A follower's app compares it with what it last opened. */
+    rev: integer('rev').notNull().default(0),
+    /** When the stored bytes last got a fresh expiry (an open renews it at most once a day, so an alive link's bytes never expire under it); null = at creation. */
+    renewedAt: tsOptional('renewed_at'),
   },
   (table) => [
     uniqueIndex('share_links_storage_key_unique').on(table.storageKey),
@@ -1106,6 +1112,24 @@ export const shareLinks = sqliteTable(
     index('share_links_user_case_idx').on(table.userId, table.caseRef),
     check('share_links_size_check', sql`${table.size} > 0`),
   ],
+);
+
+/**
+ * "Follow this case": a signed-in dentist follows somebody's shared case. The row holds ONLY who follows which link and when: no key, no title, no text. (The follower's
+ * own device keeps the link key in its own storage; the server never has a usable key.) It goes away with the link row, with the follower's account, or when they unfollow.
+ */
+export const shareFollows = sqliteTable(
+  'share_follows',
+  {
+    shareId: text('share_id')
+      .notNull()
+      .references(() => shareLinks.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: tsRequired('created_at'),
+  },
+  (table) => [primaryKey({ columns: [table.shareId, table.userId] }), index('share_follows_user_idx').on(table.userId, table.createdAt)],
 );
 
 /**

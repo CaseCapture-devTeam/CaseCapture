@@ -130,6 +130,7 @@ describe('push-sw.js: what a push says', () => {
       stage_specialist: 'A colleague named you specialist for a stage.',
       team_promoted: 'Your staff role changed.',
       share_signup: 'A colleague joined from a case you shared.',
+      share_updated: 'A colleague updated a case you follow.',
     };
     const arabic: Record<(typeof PUSH_ACCOUNT_TYPES)[number], string> = {
       support_reply: 'ردّ عليك فريق الدعم لدينا.',
@@ -141,6 +142,7 @@ describe('push-sw.js: what a push says', () => {
       stage_specialist: 'أحد الزملاء اختارك أخصائيًا لإحدى المراحل.',
       team_promoted: 'تغيّر دورك في الفريق.',
       share_signup: 'انضم زميل من حالة شاركتها.',
+      share_updated: 'أحد الزملاء حدّث حالة تتابعها.',
     };
     for (const type of PUSH_ACCOUNT_TYPES) {
       const en = load();
