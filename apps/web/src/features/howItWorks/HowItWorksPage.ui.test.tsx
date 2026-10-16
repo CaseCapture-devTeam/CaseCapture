@@ -712,7 +712,7 @@ describe('How it works: the parts on a phone (one compact row) and on a wide scr
 
 describe('How it works: the later scenes (the app around the editor)', () => {
   const NEW = [
-    { n: 10, title: 'Share a link, not a file', body: 'Send a link instead of a file. It is encrypted, and it stops working by itself.', label: 'Sharing', art: 'Create your free account' },
+    { n: 10, title: 'Share a link, not a file', body: 'Send a link instead of a file. It is encrypted, it stays open while people keep opening it, and you can stop it any time.', label: 'Sharing', art: 'Create your free account' },
     { n: 11, title: 'Your cases, everywhere', body: 'Sign in on any device and your cases are there, in your own Google Drive, in tidy folders per patient.', label: 'On every device', art: 'Google Drive' },
     { n: 12, title: 'Make it yours', body: 'Your own columns, plans and wording for each specialty. The app suggests, you decide.', label: 'Your templates', art: 'My templates' },
     { n: 13, title: 'Rewards as you go', body: 'Levels, streaks and weekly goals turn your work into free cases.', label: 'Rewards', art: '13 more cases to Silver' },

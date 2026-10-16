@@ -1,0 +1,72 @@
+import { SHARE_MAX_BYTES, type ShareDto } from '@casecapture/shared';
+import type { CaseRecord } from '@/domain/types';
+import type { Specialty } from '@/features/specialties/catalog';
+import { listPhotos } from '@/features/cases/repo';
+import { ensureFullPhotos } from '@/features/drive/fullPhotos';
+import { assertAllReadable } from '@/features/photos/health/guard';
+import { beginBusy } from '@/app/busy';
+import { ShareCreateError, updateShareCopy } from './api';
+import { buildShareHtml } from './build';
+import { shareBuildExtras } from './buildExtras';
+import { encryptHtml, hasWebCrypto, importKey } from './crypto';
+import { forgetShare, rememberShare, type ShareLocal } from './store';
+
+/** The encrypted page is this much larger than the page itself: "CCS1" (4) + iv (12) + tag (16). */
+const ENCRYPTION_OVERHEAD = 32;
+
+/**
+ * Has the case changed since its shared copy was made or last updated? The device remembers when (`sharedAt`; a link made before that was kept uses its creation time). The case's own
+ * `updatedAt` moves with every edit, tick and export, so this is the "the shared copy is behind" test of the dialog and of the "Update the shared case?" bar.
+ */
+export const shareIsStale = (c: Pick<CaseRecord, 'updatedAt'>, local: Pick<ShareLocal, 'sharedAt' | 'createdAt'>): boolean => c.updatedAt > (local.sharedAt ?? local.createdAt);
+
+export type UpdateOutcome =
+  | { kind: 'done'; dto: ShareDto; local: ShareLocal }
+  /** The link ended or was stopped: nothing to update (the device forgets it). */
+  | { kind: 'gone' }
+  | { kind: 'too_large' }
+  /** The page now holds a face photo: ask the dentist whether the patient agreed (`faceOk` carries the answer on the next try). */
+  | { kind: 'consent' }
+  /** The pictures could not be made ready; `error` is what `fullPhotosMessage` / the picture-health guard threw. */
+  | { kind: 'photos'; error: unknown };
+
+/**
+ * "Update the shared copy": build the case's page again with the same choices the link was made with, lock it with the SAME key (the key never changes, so the link people hold keeps working)
+ * and replace the page on the server under the same link. Nothing is charged (the case was paid for when its first link was made). Throws on a network or server problem; the caller says so.
+ */
+export async function updateSharedCopy(o: { c: CaseRecord; sp: Specialty; local: ShareLocal; journey: boolean; faceOk?: boolean }): Promise<UpdateOutcome> {
+  const { c, sp, local } = o;
+  if (!hasWebCrypto()) throw new Error('web_crypto_missing');
+  const endBusy = beginBusy('share');
+  try {
+    const startedAt = Date.now();
+    try {
+      await ensureFullPhotos(c.id);
+    } catch (error) {
+      return { kind: 'photos', error };
+    }
+    const fresh = await listPhotos(c.id);
+    await assertAllReadable(fresh);
+    const lang: 'en' | 'ar' = c.output?.lang === 'ar' ? 'ar' : 'en';
+    const built = await buildShareHtml(c, sp, fresh, { hidePatient: local.hidePatient, scope: local.scope, ...shareBuildExtras(lang, o.journey) });
+    if (built.hasFacePhotos && !o.faceOk) return { kind: 'consent' };
+    if (built.bytes + ENCRYPTION_OVERHEAD > SHARE_MAX_BYTES) return { kind: 'too_large' };
+    const bytes = await encryptHtml(built.html, await importKey(local.key));
+    let dto: ShareDto | 'gone';
+    try {
+      dto = await updateShareCopy(local.shareId, bytes);
+    } catch (e) {
+      if (e instanceof ShareCreateError && e.reason === 'too_large') return { kind: 'too_large' };
+      throw e;
+    }
+    if (dto === 'gone') {
+      await forgetShare(local.caseId, local.shareId).catch(() => undefined);
+      return { kind: 'gone' };
+    }
+    const next: ShareLocal = { ...local, sharedAt: startedAt, diesAt: dto.diesAt };
+    await rememberShare(next).catch(() => undefined);
+    return { kind: 'done', dto, local: next };
+  } finally {
+    endBusy();
+  }
+}

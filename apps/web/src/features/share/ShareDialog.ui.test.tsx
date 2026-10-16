@@ -138,7 +138,7 @@ describe('Share a link: the choices', () => {
     await render();
     expect(body()).toContain('Share a link');
     expect(body()).toContain('Anyone with the link can open this case in a browser. It is stored encrypted on our server; we cannot read it.');
-    expect(body()).toContain('Works for 24 hours after it is first opened, 7 days if nobody opens it.');
+    expect(body()).toContain('Stays open while people keep opening it; ends 7 days after the last open. You can stop it any time.');
     expect((q('[data-testid="share-scope-highlights"]') as HTMLInputElement).checked).toBe(true);
     expect((q('[data-testid="share-scope-full"]') as HTMLInputElement).checked).toBe(false);
     const sw = q('[role="switch"]')!;
@@ -227,7 +227,7 @@ describe('Share a link: making the link', () => {
     expect((q('[data-testid="share-url"]') as HTMLInputElement).readOnly).toBe(true);
     expect(body()).toContain('Your link is ready');
     expect(q('[data-testid="share-opened"]')!.textContent).toBe('Not opened yet');
-    expect(q('[data-testid="share-status"]')!.textContent).toMatch(/^stops /);
+    expect(q('[data-testid="share-status"]')!.textContent).toMatch(/^ends /);
     // On this device, and only here.
     expect((await loadShares('case-1')).map((s) => s.shareId)).toEqual([NEW_ID]);
   });
@@ -373,7 +373,7 @@ describe('Share a link: the case already has a link', () => {
     expect(chip.textContent).toBe('Opened 3 times');
     expect(chip.getAttribute('data-opened')).toBe('true');
     expect(chip.querySelector('svg')).not.toBeNull();
-    expect(card.querySelector('[data-testid="share-status"]')!.textContent).toMatch(/^first opened .+ · stops .+$/);
+    expect(card.querySelector('[data-testid="share-status"]')!.textContent).toMatch(/^first opened .+ · ends .+ unless opened again$/);
     expect(body()).toContain('Making a new link replaces this one.');
     expect(body()).toContain('Keep the old link too');
   });
@@ -384,7 +384,7 @@ describe('Share a link: the case already has a link', () => {
     await render();
     expect(q('[data-testid="share-existing"] [data-testid="share-opened"]')!.textContent).toBe('Not opened yet');
     expect(q('[data-testid="share-existing"] [data-testid="share-opened"]')!.getAttribute('data-opened')).toBe('false');
-    expect(q('[data-testid="share-existing"] [data-testid="share-status"]')!.textContent).toMatch(/^stops /);
+    expect(q('[data-testid="share-existing"] [data-testid="share-status"]')!.textContent).toMatch(/^ends /);
   });
 
   it('a link the server no longer knows (it expired) is not shown and its key is dropped', async () => {
@@ -418,7 +418,7 @@ describe('Share a link: the case already has a link', () => {
     useSession.setState({ online: false });
     await rememberShare(local(OLD_ID, 'case-1'));
     await render();
-    expect(q('[data-testid="share-existing"] [data-testid="share-status"]')!.textContent).toMatch(/^Stops by /);
+    expect(q('[data-testid="share-existing"] [data-testid="share-status"]')!.textContent).toMatch(/^Ends by /);
   });
 });
 
@@ -534,7 +534,7 @@ describe('Share a link in Arabic', () => {
     await i18n.changeLanguage('ar');
     await render();
     expect(body()).toContain('مشاركة رابط');
-    expect(body()).toContain('يعمل الرابط 24 ساعة بعد أول فتح له، أو 7 أيام إن لم يفتحه أحد.');
+    expect(body()).toContain('يبقى الرابط مفتوحًا ما دام الناس يفتحونه، وينتهي بعد 7 أيام من آخر فتح. يمكنك إيقافه في أي وقت.');
     expect(create().textContent).toBe('إنشاء الرابط');
     expect(q('[data-testid="share-size-highlights"]')!.textContent).toBe('حوالي 0.6 ميغابايت');
     await click(create());

@@ -18,6 +18,7 @@ import { deleteCasesForever, emptyTrash, restoreCases, trashCases } from './repo
 import { pruneSelection } from './selection';
 import { useSafeRunner } from './useSafeRunner';
 import { useShareFromMenu } from '@/features/team/useShareFromMenu';
+import { FollowedCases } from '@/features/share/FollowedCases';
 
 type Sort = 'updated' | 'created' | 'name';
 const STATUSES: CaseStatus[] = ['draft', 'active', 'completed', 'archived'];
@@ -326,6 +327,8 @@ export default function Library() {
           </div>
         )}
       </div>
+
+      {!trash && <FollowedCases />}
 
       {teamShare.dialog}
 

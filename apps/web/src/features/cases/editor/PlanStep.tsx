@@ -18,6 +18,7 @@ import { ChipInput, type ChipValue } from '@/ui/ChipInput';
 import { useEditorWords } from './useEditorWords';
 import { PlanChartCard, showsPlanChart } from './PlanChartCard';
 import { PatientPageUpdateBar } from '@/features/patientPage/ui';
+import { ShareUpdateBar } from '@/features/share/ShareUpdateBar';
 
 /** `embedded`: part of the Plan chapter (the chart and the page title are the chapter's own): only the case type and the plan rows. */
 export function PlanStep({ embedded = false }: { embedded?: boolean } = {}) {
@@ -122,6 +123,7 @@ export function PlanStep({ embedded = false }: { embedded?: boolean } = {}) {
         <>
           <PlanChartCard />
           <PatientPageUpdateBar />
+          <ShareUpdateBar />
         </>
       )}
 

@@ -134,6 +134,21 @@ export function doctorMeta(name: string): string {
   return n ? `<meta name="${DOCTOR_META}" content="${escAttr(n)}">` : '';
 }
 
+/**
+ * A short plain title for the case ("Orthodontics · Crowding": the specialty and the case type, never the patient), in a `<meta name="cc-title">`. A dentist who FOLLOWS the case keeps it on their own
+ * device to name the case in their "Followed cases" list; it is read from the decrypted text, here in the browser, and never sent anywhere.
+ */
+export const TITLE_META = 'cc-title';
+const TITLE_MAX = 80;
+export function titleMeta(title: string): string {
+  const n = title.replace(/\s+/g, ' ').trim().slice(0, TITLE_MAX);
+  return n ? `<meta name="${TITLE_META}" content="${escAttr(n)}">` : '';
+}
+export function titleFromHtml(html: string): string {
+  const m = /<meta\s+name="cc-title"\s+content="([^"]*)"/i.exec(html.slice(0, 3000));
+  return m ? unescAttr(m[1]!).trim().slice(0, TITLE_MAX) : '';
+}
+
 /** The doctor's name the decrypted page carries (as the page prints it, e.g. "Dr. Sara Hassan"), or '' when it carries none. */
 export function doctorFromHtml(html: string): string {
   const m = /<meta\s+name="cc-doctor"\s+content="([^"]*)"/i.exec(html.slice(0, 3000));

@@ -22,6 +22,7 @@ import { slotKey } from '@/features/templates/identity';
 import type { Specialty } from '@/features/specialties/catalog';
 import { deriveJourney, hiddenStages, stagePresets, stageSettings, toDateInput, NOTE_MAX, TITLE_MAX, type JourneyView, type StageView, type StepStatus, type StepView } from '../journey';
 import { PatientPageButton, PatientPageUpdateBar } from '@/features/patientPage/ui';
+import { ShareUpdateBar } from '@/features/share/ShareUpdateBar';
 import { TeamPageButton } from '@/features/team/TeamPageButton';
 import { JourneyTimeline } from './JourneyTimeline';
 import { PlanStepsStrip } from './PlanStepsStrip';
@@ -187,6 +188,7 @@ function JourneyScreen({ mode, zones }: { mode?: JourneyMode; zones: StepZones }
       />
       {mode && <MoveStepDialog from={moving} stages={view.stages} onClose={() => setMoving(null)} onPick={pickStage} />}
       <PatientPageUpdateBar />
+      <ShareUpdateBar />
     </div>
   );
 }

@@ -1,18 +1,20 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Link2Off, LoaderCircle, Lock, Share2, ShieldAlert, WifiOff, X } from 'lucide-react';
+import { BellPlus, BellRing, Link2Off, LoaderCircle, Lock, Share2, ShieldAlert, WifiOff, X } from 'lucide-react';
 import { SHARE_ID_RE, type ShareCta } from '@casecapture/shared';
 import { BrandLogo } from '@/ui/BrandLogo';
 import { Button, cx } from '@/ui/primitives';
 import { formatDoctor } from '@/lib/text';
+import { useSession } from '@/features/auth/session';
 import { ShareDecryptError, ShareFormatError, ShareKeyError, decryptHtml, hasWebCrypto, importKey } from './crypto';
 import { fetchPublicShare, postShareVisit, sendShareBeacon } from './api';
 import { useNoPageZoom } from './useNoPageZoom';
 import { ForwardSheet } from './ForwardSheet';
 import { forwardLink, recallKey, rememberKey } from './forward';
+import { stashFollow } from './followStash';
 import { HowItWorksGlyph, HowItWorksRing } from './HowItWorksGlyph';
-import { BEACON_EVERY_MS, beaconBody, ctaPlaceFromMessage, doctorFromHtml, endCardFromMessage, getVisitorId, injectShareFrame, lightboxFromMessage, scrollFromMessage } from './visit';
+import { BEACON_EVERY_MS, beaconBody, ctaPlaceFromMessage, doctorFromHtml, endCardFromMessage, getVisitorId, injectShareFrame, lightboxFromMessage, scrollFromMessage, titleFromHtml } from './visit';
 
 /** A page that was opened stays readable for this long after, even when the link has died in the meantime (a refresh, a return from another app). */
 export const SHARE_VIEW_KEEP_MS = 24 * 60 * 60 * 1000;
@@ -37,6 +39,9 @@ function markNudgeSeen(id: string): void {
   }
 }
 
+/** What the "Follow this case" button is doing: `hidden` = it is the dentist's own case (or no key), `on` = this dentist follows it. */
+type FollowUi = { kind: 'idle' } | { kind: 'busy' } | { kind: 'on' } | { kind: 'hidden' } | { kind: 'error'; why: 'failed' | 'followersFull' | 'followsFull' | 'gone' };
+
 type View = { kind: 'loading' } | { kind: 'noKey' } | { kind: 'noCrypto' } | { kind: 'offline' } | { kind: 'gone' } | { kind: 'badKey' } | { kind: 'ready'; html: string };
 
 function readKept(id: string): string | null {
@@ -59,7 +64,7 @@ function keep(id: string, html: string): void {
 }
 
 /**
- * One download per link while the page is open (React may run the effect twice in development, and the first open of a link starts its 24 hours:
+ * One download per link while the page is open (React may run the effect twice in development, and the first open of a link starts its count:
  * a second request would only inflate the open count).
  */
 const inflight = new Map<string, Promise<View>>();
@@ -224,6 +229,47 @@ export default function SharePage() {
   // The doctor's name is read from the decrypted page, here in the browser, and goes nowhere else (the beacons never carry it).
   const lang = i18n.language === 'ar' ? 'ar' : 'en';
   const doctor = useMemo(() => (view.kind === 'ready' ? formatDoctor(doctorFromHtml(view.html), lang) : ''), [view, lang]);
+  // "Follow this case": the title is read from the decrypted page, here in the browser, and kept only on the dentist's own device.
+  const sessionStatus = useSession((s) => s.status);
+  const nav = useNavigate();
+  const [followUi, setFollowUi] = useState<FollowUi>({ kind: 'idle' });
+  const caseTitle = useMemo(() => (view.kind === 'ready' ? titleFromHtml(view.html) : ''), [view]);
+  useEffect(() => {
+    setFollowUi({ kind: 'idle' });
+    if (view.kind !== 'ready' || sessionStatus !== 'signedIn') return;
+    let live = true;
+    void import('./follow').then(async (m) => {
+      const mine = await m.loadFollow(id);
+      if (live && mine) setFollowUi({ kind: 'on' });
+    });
+    return () => {
+      live = false;
+    };
+  }, [view.kind, sessionStatus, id]);
+  const onFollow = async () => {
+    if (!linkKey || followUi.kind === 'busy') return;
+    if (sessionStatus !== 'signedIn') {
+      // Signed out: the link (with its key) waits on this browser for up to a day while the visitor signs up or logs in, then the follow is made (FollowBridge).
+      if (stashFollow(id, linkKey, caseTitle, doctor)) nav(`/register?src=share&sh=${id}&follow=${id}`);
+      else setFollowUi({ kind: 'error', why: 'failed' });
+      return;
+    }
+    setFollowUi({ kind: 'busy' });
+    const m = await import('./follow');
+    if (followUi.kind === 'on') {
+      try {
+        await m.unfollowCase(id);
+        setFollowUi({ kind: 'idle' });
+      } catch {
+        setFollowUi({ kind: 'on' });
+      }
+      return;
+    }
+    const out = await m.followCase({ shareId: id, key: linkKey, title: caseTitle, doctor });
+    if (out.kind === 'followed') setFollowUi({ kind: 'on' });
+    else if (out.reason === 'own') setFollowUi({ kind: 'hidden' });
+    else setFollowUi({ kind: 'error', why: out.reason === 'followers_full' ? 'followersFull' : out.reason === 'follows_full' ? 'followsFull' : out.reason === 'gone' ? 'gone' : 'failed' });
+  };
   // A picture opened full screen inside the case has its own toolbar at the top: the bar steps aside until it is closed.
   const [pictureOpen, setPictureOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -434,6 +480,33 @@ export default function SharePage() {
               <X className="size-5" aria-hidden />
             </button>
           </div>
+        </div>
+      )}
+      {view.kind === 'ready' && !!linkKey && followUi.kind !== 'hidden' && !pictureOpen && !nudgeOn && (
+        // Bottom corner, above the case page's own fixed "Made with CaseCapture" line; the wrapper lets taps through beside the button.
+        <div className="pointer-events-none absolute inset-x-0 bottom-[calc(2.75rem+env(safe-area-inset-bottom,0px))] z-10 flex flex-col items-start gap-2 px-3" data-share-follow-wrap>
+          {followUi.kind === 'error' && (
+            <p role="alert" className="pointer-events-auto max-w-xs rounded-xl border border-danger/30 bg-surface px-3 py-2 text-[13px] leading-snug text-ink shadow-lg" data-share-follow-error>
+              {t(`share.follow.${followUi.why}`)}
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={() => void onFollow()}
+            disabled={followUi.kind === 'busy' || sessionStatus === 'booting'}
+            aria-pressed={followUi.kind === 'on'}
+            title={followUi.kind === 'on' ? t('share.follow.followingHint') : t('share.follow.hint')}
+            data-share-follow
+            data-following={followUi.kind === 'on' ? '' : undefined}
+            className={cx(
+              'pointer-events-auto inline-flex h-11 select-none items-center gap-2 rounded-full border px-4 text-sm font-semibold shadow-lg outline-none focus-visible:ring-[3px] focus-visible:ring-accent/50',
+              'transition-[background-color,border-color,color] duration-150 ease-out motion-reduce:transition-none disabled:opacity-70',
+              followUi.kind === 'on' ? 'border-accent bg-accent-soft text-accent-text' : 'border-line bg-surface text-ink hover:border-line-strong hover:bg-surface-2',
+            )}
+          >
+            {followUi.kind === 'busy' ? <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden /> : followUi.kind === 'on' ? <BellRing className="size-4" aria-hidden /> : <BellPlus className="size-4" aria-hidden />}
+            {followUi.kind === 'busy' ? t('share.page.followBusy') : followUi.kind === 'on' ? t('share.follow.following') : t('share.follow.cta')}
+          </button>
         </div>
       )}
       {/* allow-popups: the "Made with CaseCapture" link inside the page opens a new tab; the page still cannot reach this app or its origin. */}

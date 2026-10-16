@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Copy, ExternalLink, MessageCircle, Share2, Trash2 } from 'lucide-react';
+import { Copy, ExternalLink, MessageCircle, RefreshCw, Share2, Trash2 } from 'lucide-react';
 import type { ShareDto } from '@casecapture/shared';
 import { publicOrigin } from '@/app/publicAddress';
 import { Button, cx } from '@/ui/primitives';
@@ -27,9 +27,10 @@ export function useShareStatusParts() {
     const lang = i18n.language;
     if (dto) {
       const stops = t('share.status.stops', { date: dateTime(lang, dto.diesAt) });
+      const followers = dto.followers && dto.followers > 0 ? ` · ${t('share.status.followers', { count: dto.followers })}` : '';
       return dto.firstOpenedAt
-        ? { chip: t('share.status.opened', { count: Math.max(1, dto.openCount) }), opened: true, rest: [t('share.status.firstOpened', { when: dateTime(lang, dto.firstOpenedAt) }), stops].join(' · ') }
-        : { chip: t('share.status.notOpened'), opened: false, rest: stops };
+        ? { chip: t('share.status.opened', { count: Math.max(1, dto.openCount) }) + followers, opened: true, rest: [t('share.status.firstOpened', { when: dateTime(lang, dto.firstOpenedAt) }), stops].join(' · ') }
+        : { chip: t('share.status.notOpened') + followers, opened: false, rest: stops };
     }
     return { chip: null, opened: false, rest: local ? t('share.status.stopsBy', { date: dateTime(lang, local.diesAt) }) : '' };
   };
@@ -74,6 +75,7 @@ export function ShareLinkCard({
   title,
   onRemove,
   removing,
+  update,
 }: {
   share: ShareLocal;
   dto: ShareDto | null;
@@ -84,6 +86,8 @@ export function ShareLinkCard({
   title?: string;
   onRemove: () => void;
   removing?: boolean;
+  /** "Update the shared copy": whether the case is ahead of the copy, and the action. Left out where updating makes no sense (the link just made, offline). */
+  update?: { stale: boolean; busy: boolean; onUpdate: () => void };
 }) {
   const { t } = useTranslation();
   const url = shareUrl(publicOrigin(), share.shareId, share.key);
@@ -118,6 +122,18 @@ export function ShareLinkCard({
         className="h-11 w-full rounded-[10px] border border-line bg-surface-2 px-3 text-start text-[13px] text-ink-2 outline-none focus:border-accent focus:ring-[3px] focus:ring-accent/20"
       />
       <ShareStatusLine local={share} dto={dto} />
+      {update && (
+        <div className="flex flex-col gap-1.5 rounded-lg bg-surface-2 p-2.5" data-testid="share-update" data-stale={update.stale ? '' : undefined}>
+          <p className="text-[12.5px] leading-snug text-ink-2">{update.stale ? t('share.update.stale') : t('share.update.upToDate')} {t('share.update.sameLink')}</p>
+          {update.stale && (
+            <div>
+              <Button size="sm" variant="primary" icon={<RefreshCw className="size-4" aria-hidden />} loading={update.busy} onClick={update.onUpdate} data-testid="share-update-button">
+                {t('share.update.button')}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
         <Button variant="primary" icon={<Copy className="size-4" aria-hidden />} onClick={() => void copy()}>
           {t('share.link.copy')}

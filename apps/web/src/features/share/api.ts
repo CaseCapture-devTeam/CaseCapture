@@ -10,8 +10,12 @@ import {
   type ListSharesResponse,
   type ShareBeaconBody,
   type ShareDto,
+  type ShareFollowDto,
+  type ShareFollowResponse,
+  type ShareFollowsResponse,
   type ShareForCaseResponse,
   type ShareScopeName,
+  type UpdateShareResponse,
 } from '@casecapture/shared';
 import { authedCall, authedFile, isApiError, toApiError } from '@/features/auth/api';
 
@@ -101,6 +105,55 @@ export async function revokeShare(id: string): Promise<boolean> {
     if (isApiError(e) && e.status === 404) return false;
     throw e;
   }
+}
+
+/** "Update the shared copy": the new encrypted page replaces the old one under the SAME link (same id, same key). False when the link is gone (it ended or was stopped). Other failures throw. */
+export async function updateShareCopy(id: string, bytes: Uint8Array): Promise<ShareDto | 'gone'> {
+  if (!SHARE_ID_RE.test(id)) return 'gone';
+  try {
+    const res = await authedFile<UpdateShareResponse>('PUT', `/share/${id}`, new Blob([bytes as BlobPart], { type: 'application/octet-stream' }), 'application/octet-stream');
+    return res.share;
+  } catch (e) {
+    if (isApiError(e) && e.status === 404) return 'gone';
+    if (isApiError(e) && e.code === 'share_too_large') throw new ShareCreateError('too_large');
+    throw e;
+  }
+}
+
+/** The failures of a follow the follower can act on. */
+export type ShareFollowFailure = 'gone' | 'own' | 'followers_full' | 'follows_full';
+export class ShareFollowError extends Error {
+  readonly reason: ShareFollowFailure;
+  constructor(reason: ShareFollowFailure) {
+    super(`share_follow_${reason}`);
+    this.name = 'ShareFollowError';
+    this.reason = reason;
+  }
+}
+const FOLLOW_CODES: Record<string, ShareFollowFailure> = { share_gone: 'gone', share_follow_own: 'own', share_followers_full: 'followers_full', share_follows_full: 'follows_full' };
+
+/** "Follow this case" (signed in). Idempotent. Resolves with how many dentists follow it now. */
+export async function followShareLink(id: string): Promise<number> {
+  try {
+    const res = await authedCall<ShareFollowResponse>('POST', `/share/${id}/follow`);
+    return res.followers ?? 0;
+  } catch (e) {
+    const reason = isApiError(e) ? FOLLOW_CODES[e.code] : undefined;
+    if (reason) throw new ShareFollowError(reason);
+    throw e;
+  }
+}
+
+/** Stop following. Idempotent. */
+export async function unfollowShareLink(id: string): Promise<void> {
+  if (!SHARE_ID_RE.test(id)) return;
+  await authedCall<ShareFollowResponse>('DELETE', `/share/${id}/follow`);
+}
+
+/** The signed-in dentist's follows the server still knows (a link that was purged is simply missing). */
+export async function listFollowedShares(): Promise<ShareFollowDto[]> {
+  const res = await authedCall<ShareFollowsResponse | undefined>('GET', '/share/follows');
+  return Array.isArray(res?.follows) ? res.follows.filter((f) => !!f && typeof f.shareId === 'string' && SHARE_ID_RE.test(f.shareId)) : [];
 }
 
 /**

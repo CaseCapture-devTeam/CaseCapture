@@ -12,6 +12,8 @@ import type { ShareScope } from './build';
  */
 
 export const SHARE_PREFIX = 'share.links.';
+/** The cases this dentist FOLLOWS keep their link key under this start (see follow.ts): device only, and thrown away at sign-out like the links above. */
+export const FOLLOW_PREFIX = 'share.follow.';
 
 export interface ShareLocal {
   /** The server's id for the link (16 url-safe characters). */
@@ -24,6 +26,8 @@ export interface ShareLocal {
   /** When the link was made, and when the server said it dies (ms since 1970). The first open may bring the end earlier; the server decides. */
   createdAt: number;
   diesAt: number;
+  /** When the page on the server was last made or replaced from this case (ms, this device's clock). The case is "ahead" of its shared copy while its own `updatedAt` is newer. Links kept before this existed have none: their creation time stands in. */
+  sharedAt?: number;
 }
 
 interface Row {
@@ -109,6 +113,7 @@ export async function dropAllShares(): Promise<void> {
   try {
     await queue;
     await db.kv.where('key').startsWith(SHARE_PREFIX).delete();
+    await db.kv.where('key').startsWith(FOLLOW_PREFIX).delete();
   } catch {
     /* nothing to drop */
   }
