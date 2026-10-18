@@ -33,14 +33,14 @@ npm run deploy:prod            # production web build + deploy (only after the o
 
 ## CI deploys (GitHub Actions)
 
-Pushes deploy automatically; the manual commands above stay valid for out-of-band use.
+Pushes to `staging` deploy automatically; production is **manual only** (see below).
 
 | Push to | Runs | Target |
 |---|---|---|
 | `staging` branch | `.github/workflows/deploy-staging.yml` | migrate + deploy `casecapture-preview`, Pages branch `staging` → `preview.casecapture.pages.dev` |
-| `main` branch | `.github/workflows/deploy-prod.yml` | same, but pauses at the GitHub `production` environment (required reviewer must approve), then migrates + deploys `casecapture` and Pages branch `main` → `casecapture.pages.dev` |
+| manual: Actions → "Deploy production" → Run workflow | `.github/workflows/deploy-prod.yml` | same, then migrates + deploys `casecapture` and Pages branch `main` → `casecapture.pages.dev` |
 
-Both workflows: `npm ci` → typecheck → tests → D1 migrations → Worker deploy → Pages deploy. Opening or updating a PR never deploys — only merging does.
+Both workflows: `npm ci` → typecheck → tests → D1 migrations → Worker deploy → Pages deploy. Opening or updating a PR never deploys. Merging to `staging` deploys preview; production only via the manual button. Auto-deploy on merge to `main` can be enabled later by adding a `push: branches: [main]` trigger once required reviewers are configured on the `production` environment (Settings → Environments → `production` → Required reviewers) — without reviewers there would be no approval pause.
 
 ### GitHub secrets (repo → Settings → Secrets and variables → Actions)
 - `CLOUDFLARE_API_TOKEN` — account-scoped token: Workers Scripts Edit, Workers KV Storage Edit, D1 Edit, Cloudflare Pages Edit.
