@@ -1,0 +1,27 @@
+name: Deploy production
+on:
+  workflow_dispatch:
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      VITE_LICENCE_PUBLIC_JWK: ${{ secrets.VITE_LICENCE_PUBLIC_JWK_PRODUCTION }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run db:migrate:prod
+      - run: npm run deploy:prod -w @casecapture/api
+      - run: npx wrangler pages deploy --branch main
+        working-directory: apps/pages

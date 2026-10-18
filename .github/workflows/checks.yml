@@ -1,8 +1,6 @@
-name: CI
+name: Checks (lint, typecheck, tests, build)
 
 on:
-  push:
-    branches: ['**']
   pull_request:
 
 jobs:
