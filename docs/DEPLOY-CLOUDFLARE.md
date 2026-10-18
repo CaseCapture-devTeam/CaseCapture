@@ -31,6 +31,24 @@ npm run deploy:prod            # production web build + deploy (only after the o
 
 **Order for a release:** `db:migrate:*` first (the migration is written to keep the old code working), then `deploy:*`.
 
+## CI deploys (GitHub Actions)
+
+Pushes deploy automatically; the manual commands above stay valid for out-of-band use.
+
+| Push to | Runs | Target |
+|---|---|---|
+| `staging` branch | `.github/workflows/deploy-staging.yml` | migrate + deploy `casecapture-preview`, Pages branch `staging` → `preview.casecapture.pages.dev` |
+| `main` branch | `.github/workflows/deploy-prod.yml` | same, but pauses at the GitHub `production` environment (required reviewer must approve), then migrates + deploys `casecapture` and Pages branch `main` → `casecapture.pages.dev` |
+
+Both workflows: `npm ci` → typecheck → tests → D1 migrations → Worker deploy → Pages deploy. Opening or updating a PR never deploys — only merging does.
+
+### GitHub secrets (repo → Settings → Secrets and variables → Actions)
+- `CLOUDFLARE_API_TOKEN` — account-scoped token: Workers Scripts Edit, Workers KV Storage Edit, D1 Edit, Cloudflare Pages Edit.
+- `CLOUDFLARE_ACCOUNT_ID` — from the Workers dashboard sidebar.
+- `VITE_LICENCE_PUBLIC_JWK_PREVIEW` / `VITE_LICENCE_PUBLIC_JWK_PRODUCTION` — the licence public key at web build time (same values that live in the git-ignored `apps/web/.env.preview.local` / `.env.production.local`; recover with `npx wrangler secret get LICENCE_PUBLIC_JWK [--env preview]` from `apps/api`).
+
+Approval gate: repo → Settings → Environments → `production` → Required reviewers.
+
 ### Files
 - `apps/api/wrangler.jsonc`: the Worker. Top level = production, `env.preview` = preview. D1 binding `DB`, KV binding `FILES`,
   static assets from `apps/web/dist` with SPA fallback; only `/v1/*` and `/health` run the API code first.
