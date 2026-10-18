@@ -1,8 +1,6 @@
 name: Checks (lint, typecheck, tests, build)
 
 on:
-  push:
-    branches-ignore: [staging, main]
   pull_request:
 
 jobs:
