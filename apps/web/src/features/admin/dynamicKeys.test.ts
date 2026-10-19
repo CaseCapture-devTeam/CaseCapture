@@ -1,8 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { EXPENSE_KINDS, PAYMENT_KINDS, AUTOPILOT_KEYS, DEFAULT_GLOBAL_FEATURES, WHATSAPP_ONLY_BUILTINS, WHATSAPP_VARIABLES, CAMPAIGN_KINDS, CAMPAIGN_STATUSES, CTA_KINDS, CLINIC_TYPES, DEVICE_TYPES, PLAN_STATES, SEGMENT_OPS, EXPORT_FORMATS, FEATURES, FUNNEL_STEP_IDS, GOVERNORATES, OPPORTUNITY_IDS, PERMISSIONS, REFERRAL_STATUSES, REFERRAL_TRIGGERS, ROLES, SUBSCRIPTION_STATUSES, USAGE_FEATURES } from '@casecapture/shared';
-import en from '@/i18n/en';
-import ar from '@/i18n/ar';
+import { arFull as ar, enFull as en } from '@/test/fullText';
 import { KNOWN_ERRORS, FIELD_ERROR_CODES } from './errors';
 import { AUDIT_ACTIONS, ENDED_REASONS, actionKey } from './labels';
 import { NAV_ITEMS, NAV_GROUPS } from './access';

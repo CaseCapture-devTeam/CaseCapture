@@ -10,6 +10,7 @@ import { useSession } from '@/features/auth/session';
 import { ShareDecryptError, ShareFormatError, ShareKeyError, decryptHtml, hasWebCrypto, importKey } from './crypto';
 import { fetchPublicShare, postShareVisit, sendShareBeacon } from './api';
 import { useNoPageZoom } from './useNoPageZoom';
+import { LOADER_APP_PCT, LOADER_DOWNLOAD_END, LOADER_UNLOCK_END, afterPaint, downloadMeter, loaderDone, loaderFail, loaderSet } from '@/lib/bootLoader';
 import { ForwardSheet } from './ForwardSheet';
 import { forwardLink, recallKey, rememberKey } from './forward';
 import { stashFollow } from './followStash';
@@ -81,14 +82,20 @@ function open(id: string, keyB64: string): Promise<View> {
         return e instanceof ShareKeyError ? { kind: 'noKey' } : { kind: 'noCrypto' };
       }
       let bytes: Uint8Array | 'gone';
+      // the loading screen of the link (index.html) follows the download: real bytes when the server says the size, else a slow creep
+      const meter = downloadMeter();
       try {
-        bytes = await fetchPublicShare(id);
+        bytes = await fetchPublicShare(id, meter.onProgress);
       } catch {
         return { kind: 'offline' };
+      } finally {
+        meter.stop();
       }
       if (bytes === 'gone') return { kind: 'gone' };
+      loaderSet(LOADER_DOWNLOAD_END, 'unlock');
       try {
         const html = await decryptHtml(bytes, key);
+        loaderSet(LOADER_UNLOCK_END, 'almost');
         keep(id, html);
         return { kind: 'ready', html };
       } catch (e) {
@@ -350,6 +357,16 @@ export default function SharePage() {
       meta.remove();
     };
   }, [t]);
+
+  // The loading screen of the link (index.html): this route is on screen (45), then the case is drawn (100, it fades out) or something went wrong (it steps aside).
+  useEffect(() => {
+    loaderSet(LOADER_APP_PCT, 'app');
+  }, []);
+  useEffect(() => {
+    if (view.kind === 'ready') return afterPaint(loaderDone);
+    if (view.kind !== 'loading') loaderFail();
+    return undefined;
+  }, [view.kind]);
 
   useEffect(() => {
     let live = true;

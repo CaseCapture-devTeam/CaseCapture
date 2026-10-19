@@ -1,6 +1,6 @@
 import type { Strings } from './en';
 
-import { consoleAr } from './console';
+import { publicAr } from './console/public';
 import { support } from './support';
 import { accountExtra, appConfig, authExtra, emailChange, legal, profile } from './console/misc';
 import { driveI18n } from '@/features/drive/i18n';
@@ -605,7 +605,7 @@ const ar = {
     loggedOutFailed: 'تعذّر تسجيل الخروج. حاول مرة أخرى.',
     ...accountExtra.ar,
   },
-  console: consoleAr,
+  console: publicAr,
   emailChange: emailChange.ar,
   profile: profile.ar,
   legal: legal.ar,

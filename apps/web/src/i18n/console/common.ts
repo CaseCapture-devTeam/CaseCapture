@@ -1,3 +1,5 @@
+import { publicAr, publicEn } from './public';
+
 /** Owner Console: shared words - menu, roles, statuses, errors, audit-action names, timeline lines. Each key has English and Arabic side by side. */
 
 /** Arabic has six plural forms; this spells them all out. */
@@ -80,7 +82,7 @@ const en = {
   status: { active: 'Active', suspended: 'Suspended' },
   plan: { trial: 'Free trial' },
   subStatus: { active: 'Active', scheduled: 'Scheduled', expired: 'Expired', cancelled: 'Cancelled' },
-  roles: { user: 'Dentist', owner: 'Owner', manager: 'Manager', payments: 'Payments', support: 'Support', content: 'Content', marketing: 'Marketing', viewer: 'Viewer' },
+  roles: publicEn.roles,
   roleHelp: {
     owner: 'Everything, including the team and deleting accounts.',
     manager: 'Everything except the team and deleting accounts.',
@@ -119,11 +121,11 @@ const en = {
     already_suspended: 'This account is already suspended.',
     no_active_subscription: 'This dentist has no active plan to extend.',
     file_too_large: 'That file is too large.',
-    offline: 'You’re offline. Connect and try again.',
-    invalid_mfa_code: 'That code is not correct. Wait for a new one and try again.',
+    offline: publicEn.errors.offline,
+    invalid_mfa_code: publicEn.errors.invalid_mfa_code,
     invalid_mfa_token: 'This sign-in step expired. Enter your password again.',
     mfa_not_started: 'Start the set-up again.',
-    rate_limited: 'Too many attempts. Please wait a few minutes.',
+    rate_limited: publicEn.errors.rate_limited,
     phone_taken: 'An account with this phone number already exists.',
     email_taken: 'An account with this email already exists.',
     email_unchanged: 'That is already the e-mail of this account.',
@@ -150,7 +152,7 @@ const en = {
     invalid_status: 'This campaign can’t be changed that way right now.',
     whatsapp_blocked: 'This dentist asked not to be contacted on WhatsApp.',
     not_in_list: 'This dentist is not in this list any more. Refresh the list.',
-    unknown: 'Something went wrong. Please try again.',
+    unknown: publicEn.errors.unknown,
   },
   fieldErrors: {
     invalid: 'This value is not valid.',
@@ -452,7 +454,7 @@ const ar = {
   status: { active: 'نشط', suspended: 'موقوف' },
   plan: { trial: 'تجربة مجانية' },
   subStatus: { active: 'نشط', scheduled: 'مجدول', expired: 'منتهٍ', cancelled: 'ملغى' },
-  roles: { user: 'طبيب', owner: 'المالك', manager: 'مدير', payments: 'المدفوعات', support: 'الدعم', content: 'المحتوى', marketing: 'التسويق', viewer: 'مشاهد' },
+  roles: publicAr.roles,
   roleHelp: {
     owner: 'كل شيء، بما في ذلك الفريق وحذف الحسابات.',
     manager: 'كل شيء عدا الفريق وحذف الحسابات.',
@@ -491,11 +493,11 @@ const ar = {
     already_suspended: 'هذا الحساب موقوف بالفعل.',
     no_active_subscription: 'ليس لدى هذا الطبيب باقة نشطة لتمديدها.',
     file_too_large: 'الملف كبير جدًا.',
-    offline: 'أنت غير متصل. اتصل بالإنترنت وحاول مرة أخرى.',
-    invalid_mfa_code: 'الرمز غير صحيح. انتظر رمزًا جديدًا وحاول مرة أخرى.',
+    offline: publicAr.errors.offline,
+    invalid_mfa_code: publicAr.errors.invalid_mfa_code,
     invalid_mfa_token: 'انتهت خطوة تسجيل الدخول هذه. أدخل كلمة المرور من جديد.',
     mfa_not_started: 'ابدأ الإعداد من جديد.',
-    rate_limited: 'محاولات كثيرة. يرجى الانتظار بضع دقائق.',
+    rate_limited: publicAr.errors.rate_limited,
     phone_taken: 'يوجد حساب برقم الهاتف هذا بالفعل.',
     email_taken: 'يوجد حساب بهذا البريد بالفعل.',
     email_unchanged: 'هذا هو البريد الإلكتروني الحالي للحساب بالفعل.',
@@ -522,7 +524,7 @@ const ar = {
     invalid_status: 'لا يمكن تغيير هذه الحملة بهذه الطريقة الآن.',
     whatsapp_blocked: 'طلب هذا الطبيب ألا يُتواصل معه عبر واتساب.',
     not_in_list: 'لم يعد هذا الطبيب في هذه القائمة. حدّث القائمة.',
-    unknown: 'حدث خطأ ما. يرجى المحاولة مرة أخرى.',
+    unknown: publicAr.errors.unknown,
   },
   fieldErrors: {
     invalid: 'هذه القيمة غير صحيحة.',

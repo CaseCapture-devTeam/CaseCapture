@@ -22,6 +22,8 @@
   function message() {
     var root = document.getElementById('root');
     if (!root || mounted()) return;
+    // the loading screen of the link pages (index.html) would cover this message
+    try { if (window.__ccLoader) window.__ccLoader.fail(); } catch (e) { /* no loading screen */ }
     root.innerHTML =
       '<div style="font-family:system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.25rem;line-height:1.6;color:#0A2E5E">' +
       '<p><strong>CaseCapture</strong> could not start. Check your connection and <a href="/" style="color:#0B3C7D">try again</a>. Your cases are safe on this device.</p>' +

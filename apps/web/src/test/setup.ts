@@ -13,3 +13,11 @@ if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
     dispatchEvent: () => false,
   })) as typeof window.matchMedia;
 }
+
+// The Owner Console's words are fetched on demand in the app (i18n/consoleText.ts); the tests have them from the start, like the rest of the words.
+// (Tests that run without a browser page have no translator to fill.)
+if (typeof document !== 'undefined') {
+  const [{ default: i18n }, { consoleEn, consoleAr }] = await Promise.all([import('@/i18n'), import('@/i18n/console')]);
+  i18n.addResourceBundle('en', 'translation', { console: consoleEn }, true, true);
+  i18n.addResourceBundle('ar', 'translation', { console: consoleAr }, true, true);
+}

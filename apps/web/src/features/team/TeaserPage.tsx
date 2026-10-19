@@ -11,6 +11,7 @@ import { Button, cx } from '@/ui/primitives';
 import { drName } from './names';
 import { sharedCaseRoute } from './links';
 import { stashInvite, takeInviteKey } from './stash';
+import { LOADER_APP_PCT, afterPaint, loaderDone, loaderFail, loaderSet } from '@/lib/bootLoader';
 import type { InvitePreview } from './store';
 import { useTeamStore } from './useTeam';
 
@@ -149,6 +150,19 @@ export default function TeaserPage() {
       live = false;
     };
   }, [store, inviteId, known, teams, attempt]);
+
+  // The loading screen of the link (index.html): the route is on screen (45), the invitation is being looked up (70), then the page is drawn (100) or steps aside.
+  const checkingUsed = view.kind === 'used' && (booting || signedIn);
+  useEffect(() => {
+    loaderSet(LOADER_APP_PCT, 'app');
+  }, []);
+  useEffect(() => {
+    if (view.kind === 'loading') loaderSet(known ? 70 : LOADER_APP_PCT, known ? 'download' : 'app');
+    else if (checkingUsed) loaderSet(90, 'unlock');
+    else if (view.kind === 'ready') return afterPaint(loaderDone);
+    else loaderFail();
+    return undefined;
+  }, [view.kind, known, checkingUsed]);
 
   /** Accept the stashed invitation (for a member it only unlocks the case on this device) and walk into the case. */
   const acceptNow = useCallback(async () => {

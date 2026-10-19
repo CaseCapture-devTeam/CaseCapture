@@ -14,6 +14,7 @@ import {
   type UpdatePatientPageResponse,
 } from '@casecapture/shared';
 import { authedCall, authedFile, authedResponse, isApiError, toApiError } from '@/features/auth/api';
+import { readBodyBytes } from '@/lib/bodyProgress';
 
 /**
  * The patient-page calls of the server (`/v1/patient-pages`, `/v1/public/patient-page/:id`). Only the ENCRYPTED page goes up: nothing here carries a
@@ -137,10 +138,10 @@ export async function stopPatientPage(id: string): Promise<boolean> {
  * What anyone with the link downloads: the encrypted bytes, or `'gone'` when the page is dead (stopped, expired, never existed or not a page id).
  * No sign-in, no cookies, and NOTHING is cached: the patient must always see the latest update. A network failure throws (the viewer offers "try again").
  */
-export async function fetchPublicPatientPage(id: string): Promise<Uint8Array | 'gone'> {
+export async function fetchPublicPatientPage(id: string, onProgress?: (fraction: number | null) => void): Promise<Uint8Array | 'gone'> {
   if (!PATIENT_PAGE_ID_RE.test(id)) return 'gone';
   const res = await fetch(`/v1/public/patient-page/${id}`, { method: 'GET', cache: 'no-store', credentials: 'omit', headers: { Accept: 'application/octet-stream' } });
   if (res.status === 404) return 'gone';
   if (!res.ok) throw await toApiError(res);
-  return new Uint8Array(await res.arrayBuffer());
+  return readBodyBytes(res, onProgress);
 }

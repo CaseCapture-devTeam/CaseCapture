@@ -33,12 +33,14 @@ describe('public/_headers (Content-Security-Policy)', () => {
     expect(directive('connect-src').filter((s) => s.startsWith('http')).sort()).toEqual(['https://oauth2.googleapis.com', 'https://www.googleapis.com']);
   });
 
-  it('pins the inline theme script of index.html by its hash (so changing that script without this file is caught here)', () => {
+  it('pins the two inline scripts of index.html (the theme script and the loading screen of the link pages) by their hashes, so changing one without this file is caught here', () => {
     const html = readFileSync(join(root, 'index.html'), 'utf8');
     const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]!);
-    expect(inline).toHaveLength(1);
-    const hash = `'sha256-${createHash('sha256').update(inline[0]!).digest('base64')}'`;
-    expect(directive('script-src')).toContain(hash);
+    expect(inline).toHaveLength(2);
+    for (const script of inline) {
+      const hash = `'sha256-${createHash('sha256').update(script).digest('base64')}'`;
+      expect(directive('script-src')).toContain(hash);
+    }
   });
 
   it('allows what the app loads: blob/data pictures, our own workers (text reader, PDF reader), wasm, bundled fonts', () => {

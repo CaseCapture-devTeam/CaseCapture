@@ -8,6 +8,7 @@ import { fetchPublicPatientPage } from './api';
 import { VIEW_WORDS } from './viewWords';
 import { parseViewHash, phoneLanguage, pickLanguage, withLanguage } from './viewLang';
 import { TranslateControl } from './TranslateControl';
+import { LOADER_APP_PCT, LOADER_DOWNLOAD_END, LOADER_UNLOCK_END, afterPaint, downloadMeter, loaderDone, loaderFail, loaderSet } from '@/lib/bootLoader';
 
 type View = { kind: 'loading' } | { kind: 'noKey' } | { kind: 'noCrypto' } | { kind: 'offline' } | { kind: 'gone' } | { kind: 'badKey' } | { kind: 'ready'; html: string };
 
@@ -30,14 +31,21 @@ function open(id: string, keyB64: string): Promise<View> {
         return e instanceof ShareKeyError ? { kind: 'noKey' } : { kind: 'noCrypto' };
       }
       let bytes: Uint8Array | 'gone';
+      // the loading screen of the link (index.html) follows the download: real bytes when the server says the size, else a slow creep
+      const meter = downloadMeter();
       try {
-        bytes = await fetchPublicPatientPage(id);
+        bytes = await fetchPublicPatientPage(id, meter.onProgress);
       } catch {
         return { kind: 'offline' };
+      } finally {
+        meter.stop();
       }
       if (bytes === 'gone') return { kind: 'gone' };
+      loaderSet(LOADER_DOWNLOAD_END, 'unlock');
       try {
-        return { kind: 'ready', html: await decryptHtml(bytes, key) };
+        const html = await decryptHtml(bytes, key);
+        loaderSet(LOADER_UNLOCK_END, 'almost');
+        return { kind: 'ready', html };
       } catch (e) {
         return e instanceof ShareDecryptError || e instanceof ShareFormatError ? { kind: 'badKey' } : { kind: 'offline' };
       }
@@ -98,6 +106,16 @@ export default function PatientViewPage() {
       meta.remove();
     };
   }, []);
+
+  // The loading screen of the link (index.html): this route is on screen (45), then the page is drawn (100, it fades out) or something went wrong (it steps aside).
+  useEffect(() => {
+    loaderSet(LOADER_APP_PCT, 'app');
+  }, []);
+  useEffect(() => {
+    if (view.kind === 'ready') return afterPaint(loaderDone);
+    if (view.kind !== 'loading') loaderFail();
+    return undefined;
+  }, [view.kind]);
 
   useEffect(() => {
     let live = true;

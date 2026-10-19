@@ -3,6 +3,7 @@ import { initReactI18next } from 'react-i18next';
 import en from './en';
 import ar from './ar';
 import { postAccount } from '@/app/crossTab';
+import { loadConsoleText } from './consoleText';
 
 export type Lang = 'en' | 'ar';
 
@@ -27,8 +28,20 @@ void i18n.use(initReactI18next).init({
   fallbackLng: 'en',
   interpolation: { escapeValue: false },
   returnNull: false,
+  // The console's words are not in the first download (consoleText.ts). If a screen asks for one before they are here, they are fetched at once, and
+  // because a bundle was added the screens that showed the bare key draw again with the words.
+  parseMissingKeyHandler: (key, defaultValue) => {
+    if (key.startsWith('console.')) void loadConsoleText(i18n).catch(() => undefined);
+    return defaultValue ?? key; // what the translator shows for a missing key anyway
+  },
+  react: { bindI18nStore: 'added' },
 });
 applyDir(i18n.language as Lang);
+
+/** Brings in the Owner Console's words (a no-op once they are here). The console's gate waits for it before drawing anything. */
+export const ensureConsoleText = (): Promise<void> => loadConsoleText(i18n);
+/** True once the console's words are in the translator (the console's own title is one of them; the few shared ones are always there). */
+export const consoleTextLoaded = (): boolean => i18n.exists('console.title');
 
 /** When (ms) the dentist last chose a language on this device. Missing = never chose (the language came from the browser). */
 export const LANG_AT_KEY = 'cc.langAt';
