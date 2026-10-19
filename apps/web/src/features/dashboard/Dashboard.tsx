@@ -13,6 +13,7 @@ import { useNewCase, createCase } from '@/features/cases/newCase';
 import { CaseCard, type CaseActions } from '@/features/cases/CaseCard';
 import { useJourneyView } from '@/features/cases/useJourneyView';
 import { CaseCardSkeleton } from '@/features/cases/CaseCardSkeleton';
+import { CasesLoading, useGlance, useRememberGlance } from '@/features/cases/GlanceCards';
 import { useCaseActions } from '@/features/cases/useCaseActions';
 import { getSpecialty, useSettings } from '@/app/stores';
 import { useRelativeTime } from '@/lib/hooks';
@@ -113,6 +114,9 @@ export function Dashboard() {
   );
 
   const cases = useMemo(() => data?.cases ?? [], [data]);
+  // Until the first read of the cases has finished, Home shows the last known list instead of an empty page; every real read refreshes it.
+  const glance = useGlance();
+  useRememberGlance(data?.cases);
 
   // Cases colleagues invited the dentist to (team switch on). While the list is loading, or when it could not be loaded, Home simply shows the dentist's own cases.
   const teamsOn = useGlobalFeatures().teams;
@@ -219,7 +223,14 @@ export function Dashboard() {
 
       {/* Until Home can tell (cases loading, or the server's count on its way), a quiet block of the card's height: no flash of "Your first case..." for an existing dentist. */}
       {welcome.waiting ? (
-        <WelcomeBackSkeleton />
+        !data && glance.length > 0 ? (
+          <section className="mt-9" data-recent-last-known>
+            <h2 className="mb-3 text-[15px] font-bold text-ink">{t('dashboard.recent')}</h2>
+            <CasesLoading glance={glance} limit={RECENT_LIMIT} />
+          </section>
+        ) : (
+          <WelcomeBackSkeleton />
+        )
       ) : welcome.state === 'bringing' ? (
         <>
           <WelcomeBackCard state="bringing" casesElsewhere={welcome.input.casesElsewhere} onNewCase={showNew} />

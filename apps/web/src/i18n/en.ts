@@ -68,7 +68,7 @@ const en = {
     seeHow: 'See how it works',
   },
   library: {
-    title: 'Cases', subtitle: '{{count}} cases', searchPh: 'Search patient, complaint, tag…',
+    title: 'Cases', subtitle: '{{count}} cases', loadingCases: 'Loading your cases…', searchPh: 'Search patient, complaint, tag…',
     filterSpecialty: 'Specialty', filterStatus: 'Status', sort: 'Sort', sortUpdated: 'Last edited', sortCreated: 'Date created', sortName: 'Patient name',
     grid: 'Grid', list: 'List', trash: 'Trash', trashHint: 'Cases in trash are deleted for good after 30 days.',
     emptyTitle: 'No cases yet', emptyBody: 'Start your first case — it’s saved automatically as you work.',

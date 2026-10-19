@@ -15,8 +15,12 @@ const mutated = Dexie as unknown as { on: ((event: 'storagemutated', fn: Mutated
 /**
  * Like `useLiveQuery(querier, [])` for a query that reads only the given tables of the signed-in dentist's database (no props or state in it): the first read is immediate, and after a
  * change to one of the tables the next read waits `waitMs`; every change that arrives meanwhile (a burst of backup stamps) is folded into that ONE read, and the earlier answer stays on
- * screen until then. Changes made by another tab count too (Dexie tells every tab). A read that fails keeps the earlier answer.
+ * screen until then. Changes made by another tab count too (Dexie tells every tab). A read that fails keeps the earlier answer; while there is NO answer yet (the very first read failed:
+ * the database was still opening, or busy), it is tried again after a moment (1, 2, 4... seconds, at most every 8) instead of leaving the screen without data until something else changes.
  */
+export const FIRST_READ_RETRY_MS = 1000;
+export const FIRST_READ_RETRY_MAX_MS = 8000;
+
 export function useDebouncedLiveQuery<T>(tables: readonly string[], querier: () => Promise<T> | T, initial?: T, waitMs: number = LIVE_DEBOUNCE_MS): T | undefined {
   const [value, setValue] = useState<T | undefined>(initial);
   // The newest querier is the one that runs (it may close over things that change between renders).
@@ -29,6 +33,8 @@ export function useDebouncedLiveQuery<T>(tables: readonly string[], querier: () 
     let timer: ReturnType<typeof setTimeout> | null = null;
     let reading = false;
     let again = false;
+    let answered = false;
+    let failures = 0;
     const prefixes = key.split('|').map((t) => `idb://${db.name}/${t}/`);
 
     const arm = () => {
@@ -46,9 +52,20 @@ export function useDebouncedLiveQuery<T>(tables: readonly string[], querier: () 
       reading = true;
       try {
         const result = await latest.current();
+        answered = true;
+        failures = 0;
         if (alive) setValue(result);
       } catch {
-        /* the database is closing or busy: the earlier answer stays */
+        /* the database is closing or busy: the earlier answer stays; with none yet, try again soon */
+        if (!answered && alive) {
+          failures++;
+          if (timer === null) {
+            timer = setTimeout(() => {
+              timer = null;
+              void read();
+            }, Math.min(FIRST_READ_RETRY_MS * 2 ** (failures - 1), FIRST_READ_RETRY_MAX_MS));
+          }
+        }
       } finally {
         reading = false;
         if (again && alive) {

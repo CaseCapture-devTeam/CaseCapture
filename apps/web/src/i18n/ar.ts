@@ -70,7 +70,7 @@ const ar = {
     seeHow: 'شاهد كيف يعمل',
   },
   library: {
-    title: 'الحالات', subtitle: '{{count}} حالة', searchPh: 'ابحث بالاسم أو الشكوى أو الوسم…',
+    title: 'الحالات', subtitle: '{{count}} حالة', loadingCases: 'جارٍ تحميل حالاتك…', searchPh: 'ابحث بالاسم أو الشكوى أو الوسم…',
     filterSpecialty: 'التخصص', filterStatus: 'الحالة', sort: 'ترتيب', sortUpdated: 'آخر تعديل', sortCreated: 'تاريخ الإنشاء', sortName: 'اسم المريض',
     grid: 'شبكة', list: 'قائمة', trash: 'المحذوفات', trashHint: 'تُحذف الحالات نهائيًا بعد ٣٠ يومًا في المحذوفات.',
     shareHint: 'افتح حالة واضغط مشاركة لإرسالها إلى زميل. كل زميل يسجّل منها يُحسب لك في وسامك.', shareHintClose: 'إغلاق هذا التلميح',
