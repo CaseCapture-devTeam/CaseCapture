@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { ShareDto } from '@casecapture/shared';
 import i18n from '@/i18n';
 import { ShareLinkCard } from './ShareLinkCard';
+import { useAutoTrouble } from '@/features/pages/trouble';
 import type { ShareLocal } from './store';
 
 const KEY = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8';
@@ -59,6 +60,41 @@ describe('the link card: followers and updating the shared copy', () => {
     await render(<ShareLinkCard share={local} dto={dto()} lang="en" onRemove={() => undefined} update={{ stale: false, busy: false, onUpdate }} />);
     expect(host!.querySelector('[data-testid="share-update"]')!.textContent).toContain('The shared copy is up to date.');
     expect(host!.querySelector('[data-testid="share-update-button"]')).toBeNull();
+  });
+
+  it('"Keep this page up to date by itself": on, with the time it was last updated; tapping it asks to switch it off; the stale line says it goes out by itself', async () => {
+    const onChange = vi.fn();
+    const at = new Date(2026, 9, 18, 10, 42).getTime();
+    await render(<ShareLinkCard share={{ ...local, sharedAt: at }} dto={dto()} lang="en" onRemove={() => undefined} update={{ stale: true, busy: false, onUpdate: () => undefined, auto: { on: true, onChange } }} />);
+    const sw = host!.querySelector<HTMLElement>('#share-auto-AbCdEfGhIjKlMnOp')!;
+    expect(sw.getAttribute('aria-checked')).toBe('true');
+    expect(host!.querySelector('[data-testid="share-auto-status"]')!.textContent).toMatch(/^Updates by itself · last updated /);
+    expect(host!.querySelector('[data-testid="share-update"]')!.textContent).toContain('goes out by itself in about a minute');
+    // the instant update stays
+    expect(host!.querySelector('[data-testid="share-update-button"]')).not.toBeNull();
+    await act(async () => void sw.click());
+    expect(onChange).toHaveBeenCalledWith(false);
+  });
+
+  it('off: says so and gives the old line; a failed automatic update says that a tap is needed', async () => {
+    await render(<ShareLinkCard share={local} dto={dto()} lang="en" onRemove={() => undefined} update={{ stale: true, busy: false, onUpdate: () => undefined, auto: { on: false, onChange: () => undefined } }} />);
+    expect(host!.querySelector('[data-testid="share-auto-status"]')!.textContent).toContain('Off. Tap Update the shared copy');
+    expect(host!.querySelector('[data-testid="share-update"]')!.textContent).toContain('The case changed after you shared it. The link');
+    await act(async () => root!.unmount());
+    host!.remove();
+    await render(<ShareLinkCard share={local} dto={dto()} lang="en" onRemove={() => undefined} update={{ stale: true, busy: false, onUpdate: () => undefined, auto: { on: true, onChange: () => undefined } }} />);
+    expect(host!.querySelector('[data-testid="share-auto-trouble"]')).toBeNull();
+    useAutoTrouble.getState().set('share', 'c', true);
+    await act(async () => undefined);
+    expect(host!.querySelector('[data-testid="share-auto-trouble"]')!.textContent).toContain('could not update by itself');
+    useAutoTrouble.getState().clear();
+  });
+
+  it('in Arabic the switch and its lines are Arabic', async () => {
+    await i18n.changeLanguage('ar');
+    await render(<ShareLinkCard share={local} dto={dto()} lang="ar" onRemove={() => undefined} update={{ stale: false, busy: false, onUpdate: () => undefined, auto: { on: true, onChange: () => undefined } }} />);
+    expect(host!.textContent).toContain('حدّث هذه الصفحة تلقائيًا');
+    expect(host!.querySelector('[data-testid="share-auto-status"]')!.textContent).toContain('تتحدّث تلقائيًا');
   });
 
   it('the link just made has no update panel', async () => {

@@ -14,6 +14,7 @@ import { syncCaseLinks, type CaseLink } from './known';
 import { loadShares } from './store';
 import { shareIsStale, updateSharedCopy, type UpdateOutcome } from './update';
 import { usePatientBarShown, useShareUpdatePrompt } from './updatePrompt';
+import { useAutoTrouble } from '@/features/pages/trouble';
 
 /** The bar can be mounted by several steps (the journey, the treatment plan, the export); only the first one mounted shows, so the dentist never sees it twice on one screen. */
 const mountedBars = create<{ ids: string[] }>(() => ({ ids: [] }));
@@ -49,6 +50,9 @@ export function ShareUpdateBar() {
   const patientBar = usePatientBarShown((s) => s.shown);
   const journey = useGlobalFeatures().journey;
   const first = useIsFirstBar();
+  // A shared case that keeps itself up to date does not ask: the dentist's device sends it a minute after the change. Only when it could not (trouble) does the bar ask.
+  const troubled = useAutoTrouble((s) => !!c && s.share.has(c.id));
+  const byItself = c?.shareAuto !== false && !troubled;
   const [link, setLink] = useState<CaseLink | null>(null);
   const [busy, setBusy] = useState(false);
   const message = useUpdateMessage();
@@ -74,7 +78,7 @@ export function ShareUpdateBar() {
   }, [armed, caseId, online, first]);
 
   const local = link?.local ?? null;
-  if (!c || !armed || !first || patientBar || isSample(c) || !local || !shareIsStale(c, local)) return null;
+  if (!c || !armed || !first || patientBar || byItself || isSample(c) || !local || !shareIsStale(c, local)) return null;
 
   const update = async (faceOk = false) => {
     setBusy(true);

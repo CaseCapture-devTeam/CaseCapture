@@ -29,6 +29,7 @@ import { patientPageI18n } from '@/features/patientPage/i18n';
 import { teamI18n } from '@/features/team/i18n';
 import { teamTourI18n } from '@/features/team/tour/i18n';
 import { pushI18n } from '@/features/push/i18n';
+import { deviceCheckI18n } from '@/features/deviceCheck/i18n';
 import { photoHealthI18n } from '@/features/photos/health/i18n';
 import { sampleI18n } from '@/features/sample/i18n';
 
@@ -54,6 +55,12 @@ const en = {
     reload: 'Reload', back: 'Back to cases', details: 'Technical details',
     updating: 'Getting the latest version…', updatingOffline: "You're offline. Connect to the internet and this page will finish loading.",
   },
+  appUpdate: {
+    interruptedVideo: 'The app was updated while your video was being made. Tap to make it again.',
+    interruptedExport: 'The app was updated while your files were being made. Tap to make them again.',
+    interruptedOther: 'The app was updated while a task was running. Please run it again.',
+    again: 'Make it again',
+  },
   time: { justNow: 'just now', minutes: '{{count}} min ago', hours: '{{count}} h ago', days: '{{count}} d ago' },
   status: { draft: 'Draft', active: 'In treatment', completed: 'Completed', archived: 'Archived' },
   dashboard: {
@@ -69,7 +76,7 @@ const en = {
     seeHow: 'See how it works',
   },
   library: {
-    title: 'Cases', subtitle: '{{count}} cases', searchPh: 'Search patient, complaint, tag…',
+    title: 'Cases', subtitle: '{{count}} cases', loadingCases: 'Loading your cases…', searchPh: 'Search patient, complaint, tag…',
     filterSpecialty: 'Specialty', filterStatus: 'Status', sort: 'Sort', sortUpdated: 'Last edited', sortCreated: 'Date created', sortName: 'Patient name',
     grid: 'Grid', list: 'List', trash: 'Trash', trashHint: 'Cases in trash are deleted for good after 30 days.',
     emptyTitle: 'No cases yet', emptyBody: 'Start your first case — it’s saved automatically as you work.',
@@ -599,6 +606,7 @@ const en = {
   team: teamI18n.en,
   teamTour: teamTourI18n.en,
   push: pushI18n.en,
+  deviceCheck: deviceCheckI18n.en,
   photoHealth: photoHealthI18n.en,
   sample: sampleI18n.en,
   sync: {

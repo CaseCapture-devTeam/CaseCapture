@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ applyNowIfSafe: vi.fn(() => false), noteChunkTrouble: vi.fn() }));
-vi.mock('./appUpdate', () => ({ applyNowIfSafe: h.applyNowIfSafe, noteChunkTrouble: h.noteChunkTrouble }));
+const h = vi.hoisted(() => ({ forceUpdate: vi.fn(), noteChunkTrouble: vi.fn() }));
+vi.mock('./appUpdate', () => ({ forceUpdate: h.forceUpdate, noteChunkTrouble: h.noteChunkTrouble }));
 
 import { IMPORT_RETRY_MS, RECOVER_EVERY_MS, importWithRetry, isChunkLoadError, recoverFromChunkTrouble, startChunkRecovery } from './chunkRecovery';
 
 beforeEach(() => {
   vi.useFakeTimers();
-  h.applyNowIfSafe.mockReset().mockReturnValue(false);
+  h.forceUpdate.mockReset().mockResolvedValue('failed');
   h.noteChunkTrouble.mockReset();
 });
 afterEach(() => vi.useRealTimers());
@@ -84,24 +84,22 @@ describe('vite:preloadError', () => {
 });
 
 describe('recoverFromChunkTrouble', () => {
-  it('looks for a safe moment now and every second, and stops as soon as the update is under way', async () => {
-    h.applyNowIfSafe.mockReturnValueOnce(false).mockReturnValueOnce(false).mockReturnValue(true);
+  it('forces the update at once (through noteChunkTrouble) and tries again every few seconds in case the switch could not be made', async () => {
+    h.forceUpdate.mockResolvedValue('failed');
     recoverFromChunkTrouble();
     expect(h.noteChunkTrouble).toHaveBeenCalledTimes(1);
-    expect(h.applyNowIfSafe).toHaveBeenCalledTimes(1);
+    expect(h.forceUpdate).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(RECOVER_EVERY_MS);
-    expect(h.applyNowIfSafe).toHaveBeenCalledTimes(2);
+    expect(h.forceUpdate).toHaveBeenCalledTimes(1);
+    expect(h.forceUpdate).toHaveBeenCalledWith('chunk');
     await vi.advanceTimersByTimeAsync(RECOVER_EVERY_MS);
-    expect(h.applyNowIfSafe).toHaveBeenCalledTimes(3);
-    await vi.advanceTimersByTimeAsync(RECOVER_EVERY_MS * 5);
-    expect(h.applyNowIfSafe).toHaveBeenCalledTimes(3);
+    expect(h.forceUpdate).toHaveBeenCalledTimes(2);
   });
 
-  it('the returned function stops the looking (the screen went away)', async () => {
+  it('the returned function stops the trying (the screen went away)', async () => {
     const stop = recoverFromChunkTrouble();
     stop();
-    h.applyNowIfSafe.mockClear();
     await vi.advanceTimersByTimeAsync(RECOVER_EVERY_MS * 3);
-    expect(h.applyNowIfSafe).not.toHaveBeenCalled();
+    expect(h.forceUpdate).not.toHaveBeenCalled();
   });
 });

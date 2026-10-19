@@ -10,6 +10,8 @@ import { buildShareHtml } from './build';
 import { shareBuildExtras } from './buildExtras';
 import { encryptHtml, hasWebCrypto, importKey } from './crypto';
 import { forgetShare, rememberShare, type ShareLocal } from './store';
+import { caseSignature } from './signature';
+import { withPageLock } from '@/features/pages/pageLock';
 
 /** The encrypted page is this much larger than the page itself: "CCS1" (4) + iv (12) + tag (16). */
 const ENCRYPTION_OVERHEAD = 32;
@@ -34,7 +36,13 @@ export type UpdateOutcome =
  * "Update the shared copy": build the case's page again with the same choices the link was made with, lock it with the SAME key (the key never changes, so the link people hold keeps working)
  * and replace the page on the server under the same link. Nothing is charged (the case was paid for when its first link was made). Throws on a network or server problem; the caller says so.
  */
-export async function updateSharedCopy(o: { c: CaseRecord; sp: Specialty; local: ShareLocal; journey: boolean; faceOk?: boolean }): Promise<UpdateOutcome> {
+export function updateSharedCopy(o: { c: CaseRecord; sp: Specialty; local: ShareLocal; journey: boolean; faceOk?: boolean }): Promise<UpdateOutcome> {
+  // One upload at a time for one link, across the tabs of this browser (the automatic update of features/pages takes the same turn).
+  return withPageLock(`share:${o.local.shareId}`, () => updateSharedCopyUnlocked(o));
+}
+
+/** `updateSharedCopy` for a caller that already holds the link's turn (see `withPageLock` / `tryPageLock`). */
+export async function updateSharedCopyUnlocked(o: { c: CaseRecord; sp: Specialty; local: ShareLocal; journey: boolean; faceOk?: boolean }): Promise<UpdateOutcome> {
   const { c, sp, local } = o;
   if (!hasWebCrypto()) throw new Error('web_crypto_missing');
   const endBusy = beginBusy('share');
@@ -63,7 +71,7 @@ export async function updateSharedCopy(o: { c: CaseRecord; sp: Specialty; local:
       await forgetShare(local.caseId, local.shareId).catch(() => undefined);
       return { kind: 'gone' };
     }
-    const next: ShareLocal = { ...local, sharedAt: startedAt, diesAt: dto.diesAt };
+    const next: ShareLocal = { ...local, sharedAt: startedAt, diesAt: dto.diesAt, sharedSig: caseSignature(c, fresh), ...(built.hasFacePhotos && o.faceOk ? { faceOk: true as const } : {}) };
     await rememberShare(next).catch(() => undefined);
     return { kind: 'done', dto, local: next };
   } finally {

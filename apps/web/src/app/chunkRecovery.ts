@@ -1,5 +1,5 @@
 import { lazy, type ComponentType } from 'react';
-import { applyNowIfSafe, noteChunkTrouble } from './appUpdate';
+import { forceUpdate, noteChunkTrouble } from './appUpdate';
 
 /**
  * AN OLD PAGE AFTER A DEPLOY. Every file of the app has a hashed name, and the server keeps only the newest set. A page that was opened
@@ -7,8 +7,8 @@ import { applyNowIfSafe, noteChunkTrouble } from './appUpdate';
  * says "Failed to fetch dynamically imported module". The dentist must never see that as an error. The steps:
  *   1. one quiet retry (the network may just have blinked);
  *   2. if it fails again, the page knows it is old (noteChunkTrouble looks for the new version at once);
- *   3. the screen that would have been drawn says "Getting the latest version…" (UpdatingScreen) and switches the new version on at the next
- *      moment when nothing can be lost; the page comes back at the same address.
+ *   3. the screen that would have been drawn says "Getting the latest version…" (UpdatingScreen) and the new version is switched on at once (a forced
+ *      update, like any other: appUpdate.forceUpdate); the page comes back at the same address.
  * Vite also fires "vite:preloadError" when the files a part depends on cannot be loaded: that goes to step 2 as well.
  */
 
@@ -52,19 +52,15 @@ export function startChunkRecovery(): () => void {
   return () => window.removeEventListener('vite:preloadError', onPreloadError);
 }
 
-/** How often the "getting the latest version" screen looks for a safe moment. */
-export const RECOVER_EVERY_MS = 1000;
+/** How often the "getting the latest version" screen tries again when the switch could not be made (no internet, a download that failed). */
+export const RECOVER_EVERY_MS = 5000;
 
 /**
- * Called by the "getting the latest version" screen: the new version is switched on at the first moment when nothing can be lost, and the
- * page reloads onto it at the same address. Returns a function that stops looking (the screen went away).
+ * Called by the "getting the latest version" screen: the new version is switched on at once and the page reloads onto it at the same address. If the switch
+ * could not be made it tries again every few seconds. Returns a function that stops trying (the screen went away).
  */
 export function recoverFromChunkTrouble(): () => void {
   noteChunkTrouble();
-  const tick = () => {
-    if (applyNowIfSafe()) clearInterval(timer);
-  };
-  const timer = setInterval(tick, RECOVER_EVERY_MS);
-  tick();
+  const timer = setInterval(() => void forceUpdate('chunk'), RECOVER_EVERY_MS);
   return () => clearInterval(timer);
 }

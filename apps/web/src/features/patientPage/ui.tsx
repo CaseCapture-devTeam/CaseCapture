@@ -20,6 +20,7 @@ import { captionPageOf, patientCaption } from './tell';
 import { PatientPageDialog } from './PatientPageDialog';
 import { updateFromSaved } from './service';
 import { usePagePrompt, usePatientPageUi } from './store';
+import { useAutoTrouble } from '@/features/pages/trouble';
 import { isSample } from '@/features/sample/flag';
 import { usePatientBarShown } from '@/features/share/updatePrompt';
 import { SampleBlockedDialog } from '@/features/sample/SampleBlocked';
@@ -126,8 +127,11 @@ export function PatientPageUpdateBar() {
   // A page the dentist switched off stays off: the bar does not talk about it (the dialog has "Switch the page on").
   const off = page?.stoppedAt !== undefined;
   const stale = !!page && !!content && hashOfContent(content) !== page.hash;
+  // A page that keeps itself up to date does not ask "Update the page?": the dentist's device sends it a minute after the change. Only when it could not (trouble) does the bar ask again.
+  const troubled = useAutoTrouble((s) => !!c && s.patient.has(c.id));
+  const byItself = !!page && page.auto !== false && !troubled;
   // A live page whose words are not loaded yet says nothing (as before); a case without a (live) page is only asked about a finished tooth or stage.
-  const shown = off ? false : live ? !!content && (stale || reason.kind !== 'step') : reason.kind !== 'step';
+  const shown = off ? false : live ? !!content && ((stale && !byItself) || reason.kind !== 'step') : reason.kind !== 'step';
   const visible = !(!on || !c || isSample(c) || !armed || !shown || !first);
   // The "Update the shared case?" bar waits while this one is on screen (both sit at the bottom of the step).
   useEffect(() => {
@@ -208,7 +212,7 @@ export function PatientPageUpdateBar() {
             <Button variant="primary" icon={<MessageCircle className="size-4" aria-hidden />} loading={busy} disabled={offlineBlocks} title={offlineBlocks ? t('patientPage.offline') : undefined} onClick={() => void update('tell')} data-testid="pp-bar-tell">
               {t('patientPage.bar.tell')}
             </Button>
-            {stale && (
+            {stale && !byItself && (
               <Button variant="secondary" disabled={busy || !online} title={online ? undefined : t('patientPage.offline')} onClick={() => void update()} data-testid="pp-bar-update">
                 {t('patientPage.bar.updateOnly')}
               </Button>

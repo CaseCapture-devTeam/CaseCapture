@@ -286,3 +286,86 @@ describe('the inline loading screen: touch targets and motion', () => {
     expect(media![1]).not.toMatch(/animation:\s*none|animation-name:\s*none/);
   });
 });
+
+describe('the inline loading screen: the update screen ("Updating to the latest version…") the app asks for on any page', () => {
+  type Start = (kind: string) => boolean;
+  const start = () => (window as unknown as { __ccLoaderStart?: Start }).__ccLoaderStart;
+  const arm = (path: string, lang?: string) => {
+    window.history.pushState({}, '', path);
+    if (lang) Object.defineProperty(window.navigator, 'language', { value: lang, configurable: true });
+    new Function(LOADER)();
+  };
+  afterEach(() => {
+    delete (window as unknown as { __ccLoaderStart?: Start }).__ccLoaderStart;
+  });
+
+  it.each(['/', '/cases', '/cases/abc', '/settings/sync', '/admin/users'])('is available on %s but draws nothing until the app asks', (path) => {
+    arm(path);
+    expect(typeof start()).toBe('function');
+    expect(box()).toBeNull();
+    expect(api()).toBeUndefined();
+  });
+
+  it('draws the ring and logo with the step "Updating to the latest version…" and no sign-up link', () => {
+    arm('/cases/abc');
+    expect(start()!('u')).toBe(true);
+    expect(box()!.getAttribute('data-kind')).toBe('u');
+    expect(q('.ccb-title')?.textContent).toBe('Updating CaseCapture');
+    expect(step()).toBe('Updating to the latest version…');
+    expect(q('img.ccb-logo')?.getAttribute('src')).toBe('/favicon.svg');
+    expect(q('.ccb-ring')?.getAttribute('role')).toBe('progressbar');
+    expect(q('.ccb-cta')).toBeNull();
+    expect(box()!.querySelectorAll('a')).toHaveLength(0);
+    expect(document.body.firstElementChild).toBe(box());
+  });
+
+  it('the app owns the ring from the first moment: the step never turns into "Connecting…" or "Getting the app ready…"', () => {
+    arm('/cases/abc');
+    start()!('u');
+    vi.advanceTimersByTime(5000);
+    expect(step()).toBe('Updating to the latest version…');
+    expect(pct()).toBeGreaterThan(0);
+    api()!.set(60, 'update', true);
+    vi.advanceTimersByTime(2000);
+    expect(pct()).toBeGreaterThanOrEqual(55);
+    expect(step()).toBe('Updating to the latest version…');
+  });
+
+  it('asking twice makes one screen; only the update kind can be asked for; "fail" takes it away and it can be drawn again later', () => {
+    arm('/cases/abc');
+    expect(start()!('s')).toBe(false);
+    expect(box()).toBeNull();
+    expect(start()!('u')).toBe(true);
+    expect(start()!('u')).toBe(false);
+    expect(document.querySelectorAll('#cc-boot')).toHaveLength(1);
+    api()!.fail();
+    expect(box()).toBeNull();
+    expect(start()!('u')).toBe(true);
+    expect(box()).not.toBeNull();
+  });
+
+  it('is in Arabic, right to left, when the phone speaks Arabic', () => {
+    arm('/cases/abc', 'ar-EG');
+    start()!('u');
+    expect(box()!.getAttribute('dir')).toBe('rtl');
+    expect(q('.ccb-title')?.textContent).toBe('جارٍ تحديث CaseCapture');
+    expect(step()).toBe('جارٍ التحديث إلى أحدث إصدار…');
+  });
+
+  it('after 6 seconds it says to keep the page open, and after 20 seconds without news it offers "Try again"', () => {
+    arm('/cases/abc');
+    start()!('u');
+    expect((q('.ccb-slow') as HTMLElement).hidden).toBe(true);
+    vi.advanceTimersByTime(6500);
+    expect((q('.ccb-slow') as HTMLElement).hidden).toBe(false);
+    vi.advanceTimersByTime(15_000);
+    expect((q('.ccb-retry') as HTMLElement).hidden).toBe(false);
+  });
+
+  it('on a link page the normal loading screen still shows by itself, and the update screen cannot be drawn over it', () => {
+    arm('/s/AbCdEfGh');
+    expect(box()!.getAttribute('data-kind')).toBe('s');
+    expect(start()!('u')).toBe(false);
+    expect(box()!.getAttribute('data-kind')).toBe('s');
+  });
+});

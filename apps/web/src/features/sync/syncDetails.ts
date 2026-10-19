@@ -57,6 +57,8 @@ export interface SyncDetailsInput {
   storageTest?: StorageTestResult | null;
   /** The problem reports: whether the switch is on, and the last report that reached our server (kept on this device). */
   issueReports?: { enabled: boolean; lastSent: { at: number; kind: string | null; count: number } | null };
+  /** The device check ("This device", features/deviceCheck): one entry per line, the status and which sentence applied. Words only, no numbers about cases. */
+  deviceCheck?: { id: string; status: string; variant: string; affectsData: boolean }[];
 }
 
 export interface DeviceFacts {
@@ -313,6 +315,11 @@ export function syncDetailsText(i: SyncDetailsInput): string {
   lines.push(...deviceLines(i));
   if (i.issueReports) lines.push(`  Problem reports: ${i.issueReports.enabled ? 'on' : 'off (nothing is collected)'}; last one sent: ${i.issueReports.lastSent ? `${ago(i.now, i.issueReports.lastSent.at)} (${i.issueReports.lastSent.kind ?? 'report'})` : 'none yet'}`);
   lines.push(...storageTestLines(i));
+  if (i.deviceCheck?.length) {
+    lines.push('');
+    lines.push('Device check');
+    for (const l of i.deviceCheck) lines.push(`  ${l.id}: ${l.status === 'ok' ? 'ok' : l.status === 'warn' ? 'WARNING' : 'note'} (${l.variant}${l.affectsData ? '; puts cases at risk' : ''})`);
+  }
   lines.push('');
   lines.push('Waiting');
   lines.push(`  Cases not sent yet: ${i.unsentCaseIds.length}${i.unsentCaseIds.length ? ` (${i.unsentCaseIds.join(', ')})` : ''}`);

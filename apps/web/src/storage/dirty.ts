@@ -9,7 +9,15 @@ import type { CaseRecord } from '@/domain/types';
  */
 export type DirtyMark = 0 | 1;
 
-export const dirtyOf = (c: Pick<CaseRecord, 'updatedAt' | 'driveSyncedAt'>): DirtyMark => (c.updatedAt > (c.driveSyncedAt ?? 0) ? 1 : 0);
+/**
+ * THE RULE: a case waits for backup while it is newer than its last backup, UNLESS it will never be sent at all: the made-up sample (it stays on the device) is never "waiting".
+ * (A trashed case is sent like any other, so it is waiting until it has been; a case deleted for good is not a row any more, its deletion note is counted apart.)
+ * `sample` is read the same tolerant way as `features/sample/flag.ts` (an object); it is repeated here only because that module imports the database, which imports this one.
+ */
+export const dirtyOf = (c: Pick<CaseRecord, 'updatedAt' | 'driveSyncedAt'> & { sample?: unknown }): DirtyMark => {
+  const sample = !!c.sample && typeof c.sample === 'object' && !Array.isArray(c.sample);
+  return !sample && c.updatedAt > (c.driveSyncedAt ?? 0) ? 1 : 0;
+};
 
 type HookTable = {
   hook: {
@@ -29,6 +37,21 @@ export function installDirtyMarks(cases: HookTable): void {
     const mark = dirtyOf(next);
     if (next.dirty !== mark) return { dirty: mark };
   });
+}
+
+/**
+ * The one-time repair (the version-10 upgrade of the database, and the tests): works the mark of EVERY case out again with the rule. Idempotent. Returns how many marks were wrong.
+ */
+export async function repairDirtyMarks(cases: { toCollection(): { modify(fn: (c: CaseRecord) => void): Promise<number> } }): Promise<number> {
+  let wrong = 0;
+  await cases.toCollection().modify((c) => {
+    const mark = dirtyOf(c);
+    if (c.dirty !== mark) {
+      c.dirty = mark;
+      wrong++;
+    }
+  });
+  return wrong;
 }
 
 /** Strips the device-only mark from a case that is about to leave the device (file, Drive, mirror). */

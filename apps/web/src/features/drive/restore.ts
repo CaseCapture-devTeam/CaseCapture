@@ -22,6 +22,7 @@ import { confirmMirrors, mirrorSentAt, noteMirrorApplied } from './mirrorBook';
 import { isPermanent, mapLimit } from './pool';
 import { unreadableOf } from '@/features/photos/health/probe';
 import { deviceKnownStuck, requestHealthCheck } from '@/features/photos/health/signal';
+import { tombstoneFrontier } from './tombstoneMarker';
 import { DriveError, type BackupProvider, type RemoteCaseEntry } from './provider';
 import { parseCaseBackup, parseLibraryBackup, photoSignature, type BackupPhotoMeta, type CaseBackupFile } from './serialize';
 
@@ -911,7 +912,7 @@ async function reassertDeletion(deps: RestoreDeps, note: Tombstone, liveAt: numb
   await db.transaction('rw', [db.tombstones, db.kv], async () => {
     const cur = await db.tombstones.get(note.id);
     if (!cur) return;
-    const sent = ((await db.kv.get(KV.lastTombstoneAt))?.value as number | undefined) ?? 0;
+    const sent = await tombstoneFrontier(db);
     await db.tombstones.update(note.id, { at: Math.max(deps.now(), liveAt + 1, cur.at + 1, sent + 1) });
   });
 }

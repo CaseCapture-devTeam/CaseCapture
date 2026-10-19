@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LOADER_APP_PCT, LOADER_DOWNLOAD_END, afterPaint, downloadMeter, loaderDone, loaderFail, loaderSet, startCreep } from './bootLoader';
+import { LOADER_APP_PCT, LOADER_DOWNLOAD_END, afterPaint, downloadMeter, hideUpdateScreen, loaderDone, loaderFail, loaderSet, showUpdateScreen, startCreep } from './bootLoader';
 import { readBodyBytes } from './bodyProgress';
 
 type Call = [string, ...unknown[]];
@@ -19,6 +19,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   delete (window as unknown as { __ccLoader?: unknown }).__ccLoader;
+  delete (window as unknown as { __ccLoaderStart?: unknown }).__ccLoaderStart;
   vi.useRealTimers();
 });
 
@@ -226,5 +227,38 @@ describe('the offline worker waits for the link page', () => {
     m.loaderDone();
     vi.advanceTimersByTime(60_000);
     expect(cancelled).not.toHaveBeenCalled();
+  });
+});
+
+describe('the update screen ("Updating to the latest version…")', () => {
+  it('is a quiet no-op where the loading screen script is not there (tests, development)', () => {
+    expect(showUpdateScreen()).toBe(false);
+    expect(() => hideUpdateScreen()).not.toThrow();
+  });
+
+  it('asks the page for the update kind, then keeps the ring creeping with the "update" step until it is hidden', () => {
+    const start = vi.fn(() => {
+      install();
+      return true;
+    });
+    (window as unknown as { __ccLoaderStart: unknown }).__ccLoaderStart = start;
+    expect(showUpdateScreen()).toBe(true);
+    expect(start).toHaveBeenCalledWith('u');
+    expect(calls.some((c) => c[0] === 'set' && c[2] === 'update' && c[3] === true)).toBe(true);
+    vi.advanceTimersByTime(3000);
+    expect(Math.max(...sets())).toBeGreaterThan(20);
+    expect(Math.max(...sets())).toBeLessThan(92);
+    hideUpdateScreen();
+    expect(calls.at(-1)).toEqual(['fail']);
+    const n = calls.length;
+    vi.advanceTimersByTime(3000);
+    expect(calls.length).toBe(n);
+  });
+
+  it('a screen that throws never breaks the page', () => {
+    (window as unknown as { __ccLoaderStart: unknown }).__ccLoaderStart = () => {
+      throw new Error('x');
+    };
+    expect(showUpdateScreen()).toBe(false);
   });
 });

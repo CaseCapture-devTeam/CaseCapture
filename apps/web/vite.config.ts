@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { stripClinicalDocsPlugin } from './vite.stripClinicalDocs';
 import { ocrAssetsPlugin } from './vite.ocrAssets';
+import { versionFilePlugin } from './vite.version';
 import { PDF_GLOB_IGNORES, pdfRuntimeMatch } from './vite.pdfAssets';
 import { ENTRY_FILE_NAMES, HEAVY_GLOB_IGNORES, HASHED_NAME_PATTERN, HEAVY_LIST_FILE, assetFileName, chunkFileName, chunkGuardPlugin, heavyRuntimeMatch, textCodeSplitting } from './vite.chunks';
 
@@ -24,8 +25,10 @@ export default defineConfig({
     ocrAssetsPlugin(),
     // splits the build into text files (fixed names), heavy engines (not precached) and the rest; see vite.chunks.ts
     chunkGuardPlugin(),
+    // version.json: which build is live (the page asks for it when it opens and now and then, see src/app/liveBuild.ts)
+    versionFilePlugin(),
     VitePWA({
-      // 'prompt': the new version waits (downloaded, not switched on) until src/app/appUpdate.ts decides, at a natural pause where nothing can be lost; it then sends SKIP_WAITING itself.
+      // 'prompt': the new version waits (downloaded, not switched on) until src/app/appUpdate.ts decides (when the app opens, or the moment a newer build is published: at once, no waiting for a calm moment); it then sends SKIP_WAITING itself.
       registerType: 'prompt',
       includeAssets: ['brand/*.png', 'brand/logo.svg', 'favicon.svg'],
       workbox: {
@@ -84,7 +87,7 @@ export default defineConfig({
             },
           },
         ],
-        // 'prompt' mode keeps skipWaiting OFF (the new version waits until src/app/appUpdate.ts picks a quiet moment) — the generated worker still listens
+        // 'prompt' mode keeps skipWaiting OFF (the new version waits until src/app/appUpdate.ts switches it on, at once when the app opens or a newer build appears) — the generated worker still listens
         // for the { type: 'SKIP_WAITING' } message that appUpdate sends. clientsClaim ON: the moment a version switches on it takes over EVERY
         // open window, including ones opened without a worker (hard reload, first visit). Without it such a window silently keeps
         // the old files; with it every window gets a "controllerchange": the window that switched it on reloads, and the others

@@ -5,7 +5,9 @@ import type { Specialty } from '@/features/specialties/catalog';
 import type { NextSlots, Sections } from '@/features/templates/types';
 import type { SubmissionFields } from '@/features/billing/logic';
 import { installStorageTiming } from '@/features/drive/diag/storageTiming';
-import { dirtyOf, installDirtyMarks } from './dirty';
+import { dirtyOf, installDirtyMarks, repairDirtyMarks } from './dirty';
+import { forgetGlance } from './glance';
+import { installCaseWriteNotes } from './caseWrites';
 
 /** One learned value for a field ("ortho|plan.appliance", "ortho|findings", …). */
 export interface LearnedItem {
@@ -292,8 +294,17 @@ export class CaseCaptureDB extends Dexie {
           batch = batch.slice(500);
         }
       });
+    // v10: the dirty rule is now exact about cases that are never sent (the made-up sample is never "waiting"). One-time repair: the mark of EVERY case is worked out again with the
+    // rule (idempotent: running it twice changes nothing). No store changes.
+    this.version(10)
+      .stores({})
+      .upgrade(async (tx) => {
+        await repairDirtyMarks(tx.table<CaseRecord, string>('cases'));
+      });
     // The dirty mark of every case ("waiting for backup") is kept by two hooks, so every write door keeps it right (see ./dirty.ts). (After the versions: a table exists only once its schema is declared.)
     installDirtyMarks(this.cases);
+    // ...and every write of a case is announced (features/pages keeps a patient page and a shared case in step by itself).
+    installCaseWriteNotes(this.cases);
   }
 }
 
@@ -335,6 +346,8 @@ export function closeUserDb() {
 export async function deleteUserDb(userId: string) {
   if (currentUserId === userId) closeUserDb();
   await Dexie.delete(userDbName(userId));
+  // The last known case list kept for the Home screen goes with the database it describes.
+  forgetGlance(userDbName(userId));
 }
 
 export async function kvGet<T>(key: string, fallback: T): Promise<T> {

@@ -31,6 +31,7 @@ import { patientPageI18n } from '@/features/patientPage/i18n';
 import { teamI18n } from '@/features/team/i18n';
 import { teamTourI18n } from '@/features/team/tour/i18n';
 import { pushI18n } from '@/features/push/i18n';
+import { deviceCheckI18n } from '@/features/deviceCheck/i18n';
 import { photoHealthI18n } from '@/features/photos/health/i18n';
 import { sampleI18n } from '@/features/sample/i18n';
 
@@ -56,6 +57,12 @@ const ar = {
     reload: 'إعادة التحميل', back: 'العودة إلى الحالات', details: 'تفاصيل تقنية',
     updating: 'جارٍ تحميل أحدث إصدار…', updatingOffline: 'أنت غير متصل بالإنترنت. اتصل بالإنترنت وستكتمل الصفحة تلقائيًا.',
   },
+  appUpdate: {
+    interruptedVideo: 'تم تحديث التطبيق أثناء إنشاء الفيديو الخاص بك. اضغط لإنشائه مرة أخرى.',
+    interruptedExport: 'تم تحديث التطبيق أثناء إنشاء ملفاتك. اضغط لإنشائها مرة أخرى.',
+    interruptedOther: 'تم تحديث التطبيق أثناء تنفيذ مهمة. يُرجى تنفيذها مرة أخرى.',
+    again: 'أنشئه مرة أخرى',
+  },
   time: { justNow: 'الآن', minutes: 'منذ {{count}} د', hours: 'منذ {{count}} س', days: 'منذ {{count}} يوم' },
   status: { draft: 'مسودة', active: 'قيد العلاج', completed: 'مكتملة', archived: 'مؤرشفة' },
   dashboard: {
@@ -71,7 +78,7 @@ const ar = {
     seeHow: 'شاهد كيف يعمل',
   },
   library: {
-    title: 'الحالات', subtitle: '{{count}} حالة', searchPh: 'ابحث بالاسم أو الشكوى أو الوسم…',
+    title: 'الحالات', subtitle: '{{count}} حالة', loadingCases: 'جارٍ تحميل حالاتك…', searchPh: 'ابحث بالاسم أو الشكوى أو الوسم…',
     filterSpecialty: 'التخصص', filterStatus: 'الحالة', sort: 'ترتيب', sortUpdated: 'آخر تعديل', sortCreated: 'تاريخ الإنشاء', sortName: 'اسم المريض',
     grid: 'شبكة', list: 'قائمة', trash: 'المحذوفات', trashHint: 'تُحذف الحالات نهائيًا بعد ٣٠ يومًا في المحذوفات.',
     shareHint: 'افتح حالة واضغط مشاركة لإرسالها إلى زميل. كل زميل يسجّل منها يُحسب لك في وسامك.', shareHintClose: 'إغلاق هذا التلميح',
@@ -639,6 +646,7 @@ const ar = {
   team: teamI18n.ar,
   teamTour: teamTourI18n.ar,
   push: pushI18n.ar,
+  deviceCheck: deviceCheckI18n.ar,
   photoHealth: photoHealthI18n.ar,
   sample: sampleI18n.ar,
   sync: {
