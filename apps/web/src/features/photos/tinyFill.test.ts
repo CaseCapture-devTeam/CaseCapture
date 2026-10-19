@@ -272,12 +272,13 @@ describe('it is not a change of any photo', () => {
       listen: false,
     });
     engine.start();
-    // The seeded case and photos are all backed up; the only thing waiting is the library file (the settings), which every new device has.
-    await vi.waitFor(() => expect(statuses.at(-1)?.pending).toBe(1));
+    // The seeded case and photos are all backed up; the only thing waiting is the library file (the settings), which every new device has. It is not a case, so nothing is counted.
+    await vi.waitFor(() => expect(statuses.length).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(statuses.at(-1)?.pending).toBe(0));
     timers.length = 0;
     await fillTiny(deps(), null);
     expect(timers.map((t) => t.ms)).toEqual([]);
-    expect(statuses.at(-1)?.pending).toBe(1);
+    expect(statuses.at(-1)?.pending).toBe(0);
     // ...while a real change right after still does (the hook is on and looking)
     await db.photos.update(pid('c1', 0), { category: 'intraoral' });
     expect(timers.some((t) => t.ms > 0 && t.ms <= SEND_QUIET_MS)).toBe(true);

@@ -29,6 +29,8 @@ beforeEach(async () => {
   usePulse.setState({ casesElsewhere: 0 });
   useSession.setState({ online: true });
   useAppConfig.setState({ config: { globalFeatures: { ...DEFAULT_GLOBAL_FEATURES }, engagement: { ...DEFAULT_ENGAGEMENT_SETTINGS } } as never });
+  // (The last known list of an earlier test must not stand in for the real card these tests wait for.)
+  localStorage.clear();
   await openUserDb('dashboard-journey-test');
   await db.cases.clear();
   useReferral.setState({ load: vi.fn(async () => undefined), data: READY, state: 'ready' });
