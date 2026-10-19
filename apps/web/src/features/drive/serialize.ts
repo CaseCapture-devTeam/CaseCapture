@@ -128,6 +128,8 @@ export function parseCaseBackup(raw: unknown): ParsedCase {
     if (page) c.patientPage = page;
     else delete c.patientPage;
   }
+  // Only ever `false` (the shared-case link is not kept up to date by itself); anything else means "on" and is not stored.
+  if ('shareAuto' in c && c.shareAuto !== false) delete c.shareAuto;
   // The memory that the page was charged (not money: only that it was paid) travels with the case between the dentist's devices.
   if ('patientPageCharge' in c) {
     const charge = parsePatientPageCharge(c.patientPageCharge);

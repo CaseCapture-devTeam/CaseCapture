@@ -6,6 +6,7 @@ import type { NextSlots, Sections } from '@/features/templates/types';
 import type { SubmissionFields } from '@/features/billing/logic';
 import { installStorageTiming } from '@/features/drive/diag/storageTiming';
 import { dirtyOf, installDirtyMarks } from './dirty';
+import { installCaseWriteNotes } from './caseWrites';
 
 /** One learned value for a field ("ortho|plan.appliance", "ortho|findings", …). */
 export interface LearnedItem {
@@ -294,6 +295,8 @@ export class CaseCaptureDB extends Dexie {
       });
     // The dirty mark of every case ("waiting for backup") is kept by two hooks, so every write door keeps it right (see ./dirty.ts). (After the versions: a table exists only once its schema is declared.)
     installDirtyMarks(this.cases);
+    // ...and every write of a case is announced (features/pages keeps a patient page and a shared case in step by itself).
+    installCaseWriteNotes(this.cases);
   }
 }
 

@@ -264,6 +264,11 @@ export interface CasePatientPage {
    * under the same address. Absent = the page is on (or was never switched off).
    */
   stoppedAt?: number;
+  /**
+   * Only ever `false`: the dentist switched "Keep this page up to date by itself" off. Absent = on (every page, old and new): the lead's device sends the page again by itself a minute after
+   * the case changed (a step, a photo, a colleague's work the lead folded in), free of charge and under the same link. Part of the page, so it travels with it between the dentist's devices.
+   */
+  auto?: false;
 }
 
 /**
@@ -434,6 +439,11 @@ export interface CaseRecord {
   charge?: CaseCharge | null;
   /** The patient's living page, once made (see `CasePatientPage`). */
   patientPage?: CasePatientPage;
+  /**
+   * Only ever `false`: the dentist switched "Keep this page up to date by itself" off for the case's SHARED CASE link. Absent = on. It lives on the case (not with the link's key, which stays on
+   * one device) so every device of the dentist agrees.
+   */
+  shareAuto?: false;
   /** Whether this case's patient page has been charged (see `CasePatientPageCharge`). Missing = never made, or made before pages cost a case (then `patientPage` exists). */
   patientPageCharge?: CasePatientPageCharge;
   /** The team case this case is shared as, while it is shared (see `CaseTeam`). The key in it is the only copy on the lead's side and is never sent to the server. */

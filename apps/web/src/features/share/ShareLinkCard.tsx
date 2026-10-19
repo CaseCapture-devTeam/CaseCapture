@@ -8,6 +8,7 @@ import { copyText } from '@/features/export/deliver';
 import { canWebShare, whatsappShareUrl } from '@/features/referral/logic';
 import { trackFeature } from '@/features/sync/caseEvents';
 import { OpenedChip } from '@/ui/OpenedChip';
+import { AutoUpdateSwitch } from '@/features/pages/AutoUpdateSwitch';
 import { shareUrl, type ShareLocal } from './store';
 
 const dateTime = (lang: string, ms: number): string => new Date(ms).toLocaleString(lang, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -87,7 +88,7 @@ export function ShareLinkCard({
   onRemove: () => void;
   removing?: boolean;
   /** "Update the shared copy": whether the case is ahead of the copy, and the action. Left out where updating makes no sense (the link just made, offline). */
-  update?: { stale: boolean; busy: boolean; onUpdate: () => void };
+  update?: { stale: boolean; busy: boolean; onUpdate: () => void; auto?: { on: boolean; onChange: (on: boolean) => void } };
 }) {
   const { t } = useTranslation();
   const url = shareUrl(publicOrigin(), share.shareId, share.key);
@@ -124,7 +125,8 @@ export function ShareLinkCard({
       <ShareStatusLine local={share} dto={dto} />
       {update && (
         <div className="flex flex-col gap-1.5 rounded-lg bg-surface-2 p-2.5" data-testid="share-update" data-stale={update.stale ? '' : undefined}>
-          <p className="text-[12.5px] leading-snug text-ink-2">{update.stale ? t('share.update.stale') : t('share.update.upToDate')} {t('share.update.sameLink')}</p>
+          <p className="text-[12.5px] leading-snug text-ink-2">{update.stale ? t(update.auto?.on ? 'share.update.staleAuto' : 'share.update.stale') : t('share.update.upToDate')} {t('share.update.sameLink')}</p>
+          {update.auto && <AutoUpdateSwitch kind="share" caseId={share.caseId} id={`share-auto-${share.shareId}`} checked={update.auto.on} onChange={update.auto.onChange} lastAt={share.sharedAt ?? share.createdAt} />}
           {update.stale && (
             <div>
               <Button size="sm" variant="primary" icon={<RefreshCw className="size-4" aria-hidden />} loading={update.busy} onClick={update.onUpdate} data-testid="share-update-button">

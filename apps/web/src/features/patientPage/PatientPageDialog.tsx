@@ -31,13 +31,14 @@ import { PageCostLine, pageCostText } from './PageCostLine';
 import { PatientPageTooLargeError, contentFor } from './build';
 import { NO_SAY, SAY_MAX, cleanSay, firstNameOf, mapContents, pagePhotoIds, withoutOrphanToothSay, withoutTeeth, type BilingualContent, type PageLang, type PageLine, type PageSay } from './content';
 import { usePageBrand, usePatientPageStale, useWording } from './hooks';
+import { AutoUpdateSwitch } from '@/features/pages/AutoUpdateSwitch';
 import { isLive, parsePatientLink, saysOf } from './model';
 import { defaultPhotoIds, hasFacePhoto, selectablePhotos } from './photos';
 import { PhotoPicker } from './PhotoPicker';
 import { photoLinks } from './photoLinks';
 import { PatientLinkCard } from './PatientLinkCard';
 import { renderPatientPage } from './template';
-import { PatientPageChargeError, adoptKnownPage, createOrUpdate, loadPagePhotos, stop } from './service';
+import { PatientPageChargeError, adoptKnownPage, commitPatientPage, createOrUpdate, loadPagePhotos, stop } from './service';
 
 
 /** A checkbox row with a 44px tall tap area. */
@@ -372,6 +373,15 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
   const busy = phase.kind === 'busy';
   const canRun = online && !busy && word.status === 'ready' && (!faceTicked || consent) && !(mustPay && cost.kind === 'blocked');
   const stale = usePatientPageStale();
+  // "Keep this page up to date by itself": on unless the page says otherwise (every page, old and new). Changed at once, on the case; it is not one of the choices that wait for Update.
+  const autoOn = page?.auto !== false;
+  const changeAuto = async (on: boolean) => {
+    const live = useEditor.getState().c ?? c;
+    const p = live.patientPage;
+    if (!p) return;
+    const { auto: _was, ...rest } = p;
+    await commitPatientPage(live.id, on ? rest : { ...rest, auto: false });
+  };
 
   /* ------------------------------ the preview ------------------------------ */
 
@@ -571,7 +581,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
       {page && !off && !gone && stale && (
         <div role="status" className="flex flex-col gap-1 rounded-xl border border-accent/30 bg-accent-soft/50 p-3" data-testid="pp-changes">
           <div className="text-[14px] font-bold text-ink">{t('patientPage.changes.title')}</div>
-          <p className="text-[13.5px] leading-snug text-ink-2">{t('patientPage.changes.body')}</p>
+          <p className="text-[13.5px] leading-snug text-ink-2">{t(autoOn ? 'patientPage.changes.bodyAuto' : 'patientPage.changes.body')}</p>
         </div>
       )}
     </>
@@ -812,6 +822,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
             <p className="ms-[52px] text-[12.5px] leading-snug text-ink-3">{t('patientPage.showTeamHint')}</p>
           </div>
         )}
+        {page && !off && <AutoUpdateSwitch kind="patient" caseId={c.id} id="pp-auto" checked={autoOn} onChange={(on) => void changeAuto(on)} lastAt={page.updatedAt} disabled={busy} />}
         <div className="flex flex-col gap-1">
           <label htmlFor="pp-next-visit" className="text-[13px] font-semibold text-ink-2">
             {t('patientPage.nextVisit')}

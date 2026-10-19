@@ -12,6 +12,7 @@ import { startPulse, stopPulse } from '@/features/pulse/start';
 import { startPush, stopPush } from '@/features/push/start';
 import { startPhotoHealth, stopPhotoHealth } from '@/features/photos/health/start';
 import { startTeam, stopTeam } from '@/features/team/lifecycle';
+import { startPages, stopPages } from '@/features/pages/lifecycle';
 import { startLibrarySync, stopLibrarySync } from '@/features/library/sync';
 import { startTinyFill, stopTinyFill } from '@/features/photos/tinyFill';
 import { afterFirstDrivePass, stopCalmStart } from './calmStart';
@@ -64,6 +65,8 @@ export function loadUserState() {
     startLibrarySync(userId);
     // Team cases: the lead's engine keeps each shared case and its shared copy in step, and sends what colleagues wrote while offline.
     startTeam(userId);
+    // Patient pages and shared cases keep themselves up to date a minute after their case changed (switch per page; see features/pages/autoUpdate.ts). Not in the tests: they start it themselves.
+    if (import.meta.env.MODE !== 'test') startPages();
     // Picture health: notice when this device can no longer read its stored pictures, say so, and try to bring them back (never touches the pictures).
     startPhotoHealth({ after: calm });
     // When the app is idle, keep a small display copy of every thumbnail inside its photo row (so pictures still show if the browser's blob files get stuck).
@@ -97,6 +100,7 @@ export function resetUserState() {
   stopCalmStart();
   stopPhotoHealth();
   stopTeam();
+  stopPages();
   stopLibrarySync();
   stopCrossTab?.();
   stopCrossTab = null;

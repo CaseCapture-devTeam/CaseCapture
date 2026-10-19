@@ -266,6 +266,9 @@ function withCurrentPage(from: CaseRecord | null | undefined, to: CaseRecord): C
   const next = { ...to };
   if (from?.patientPage) next.patientPage = from.patientPage;
   else delete next.patientPage;
+  // The "keep it up to date by itself" choice for the shared-case link is the dentist's setting, not an edit: an undo never takes it back.
+  if (from?.shareAuto === false) next.shareAuto = false;
+  else delete next.shareAuto;
   // Likewise the memory that the page was charged: an undo can never make a paid page look unpaid (or the other way round).
   if (from?.patientPageCharge) next.patientPageCharge = from.patientPageCharge;
   else delete next.patientPageCharge;

@@ -76,6 +76,8 @@ export function parsePatientPage(raw: unknown): CasePatientPage | undefined {
     hash: typeof raw.hash === 'string' ? raw.hash.slice(0, 64) : '',
     // Only present while the page is switched off (a time); anything else means "on".
     ...(isTime(raw.stoppedAt) && raw.stoppedAt > 0 ? { stoppedAt: raw.stoppedAt } : {}),
+    // Only ever `false` (the page is not kept up to date by itself); anything else, and every page made before this switch existed, means "on".
+    ...(raw.auto === false ? { auto: false as const } : {}),
   };
 }
 

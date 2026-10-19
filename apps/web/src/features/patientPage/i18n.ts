@@ -101,6 +101,15 @@ const en = {
   },
   ready: "The patient's page is ready",
   readyHint: 'Send the link to your patient. Anyone who has the link can open the page, so send it only to them.',
+  autoUpdatedToast: 'Patient page updated',
+  auto: {
+    label: 'Keep this page up to date by itself',
+    on: 'Updates by itself',
+    onAt: 'Updates by itself · last updated {{when}}',
+    off: 'Off. Tap Update when you want your patient to see the latest.',
+    how: 'About a minute after the case changes (a step, a photo, a colleague’s work), while CaseCapture is open on a device that holds this case. The link stays the same, and updates are free.',
+    trouble: 'It could not update by itself just now. Tap Update to send it.',
+  },
   updatedToast: "The patient's page is updated",
   linkChanged: 'This is a new link. The old one no longer works. Send the new link to your patient.',
   dropped: 'Some photos were left out so the page stays small enough.',
@@ -126,6 +135,7 @@ const en = {
   changes: {
     title: 'Changes not sent yet',
     body: 'The case changed since the last update. Tap Update so your patient sees it.',
+    bodyAuto: 'The case changed. It goes out by itself in about a minute, or tap Update to send it now.',
   },
   gone: {
     title: 'This page is no longer available',
@@ -319,6 +329,15 @@ const ar = {
   },
   ready: 'صفحة المريض جاهزة',
   readyHint: 'أرسل الرابط إلى مريضك. يستطيع أي شخص لديه الرابط فتح الصفحة، فأرسله إليه وحده.',
+  autoUpdatedToast: 'تم تحديث صفحة المريض',
+  auto: {
+    label: 'حدّث هذه الصفحة تلقائيًا',
+    on: 'تتحدّث تلقائيًا',
+    onAt: 'تتحدّث تلقائيًا · آخر تحديث {{when}}',
+    off: 'متوقفة. اضغط «تحديث» عندما تريد أن يرى مريضك آخر ما تم.',
+    how: 'بعد دقيقة تقريبًا من أي تغيير في الحالة (خطوة أو صورة أو عمل زميل)، ما دام CaseCapture مفتوحًا على جهاز يحتفظ بهذه الحالة. يبقى الرابط كما هو، والتحديثات مجانية.',
+    trouble: 'تعذّر التحديث التلقائي الآن. اضغط «تحديث» لإرساله.',
+  },
   updatedToast: 'تم تحديث صفحة المريض',
   linkChanged: 'هذا رابط جديد، ولم يعد الرابط القديم يعمل. أرسل الرابط الجديد إلى مريضك.',
   dropped: 'استُبعدت بعض الصور ليبقى حجم الصفحة مناسبًا.',
@@ -348,6 +367,7 @@ const ar = {
   changes: {
     title: 'تغييرات لم تُرسل بعد',
     body: 'تغيّرت الحالة منذ آخر تحديث. اضغط «تحديث» ليراها مريضك.',
+    bodyAuto: 'تغيّرت الحالة. ستُرسل تلقائيًا بعد دقيقة تقريبًا، أو اضغط «تحديث» لإرسالها الآن.',
   },
   gone: {
     title: 'هذه الصفحة لم تعد متاحة',
