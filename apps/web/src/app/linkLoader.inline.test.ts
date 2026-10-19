@@ -1,0 +1,274 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+/**
+ * The loading screen of the link pages is a script inside index.html (it must draw before any bundle arrives). Here the real text of that script is run in
+ * jsdom, at different addresses, so the page and the test can never drift apart.
+ */
+const html = readFileSync(join(__dirname, '..', '..', 'index.html'), 'utf8');
+const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]!);
+const LOADER = scripts[1]!;
+
+type Loader = { set: (pct?: number, step?: string) => void; done: () => void; fail: () => void };
+const api = () => (window as unknown as { __ccLoader?: Loader }).__ccLoader;
+const box = () => document.getElementById('cc-boot');
+const pct = () => Number(box()?.querySelector('.ccb-pct span')?.textContent);
+const step = () => box()?.querySelector('.ccb-step')?.textContent ?? '';
+const q = (s: string) => box()?.querySelector(s) ?? null;
+
+function openAt(path: string, lang?: string): void {
+  window.history.pushState({}, '', path);
+  if (lang) Object.defineProperty(window.navigator, 'language', { value: lang, configurable: true });
+  // the script is the page's own text, run the way the browser runs it: a plain script at the top of the body
+  new Function(LOADER)();
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-10-19T10:00:00Z'));
+  Object.defineProperty(window.navigator, 'language', { value: 'en-US', configurable: true });
+  localStorage.clear();
+});
+afterEach(() => {
+  api()?.fail();
+  box()?.remove();
+  delete (window as unknown as { __ccLoader?: Loader }).__ccLoader;
+  document.head.querySelectorAll('link[rel=modulepreload]').forEach((l) => l.remove());
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  window.history.pushState({}, '', '/');
+});
+
+describe('the inline loading screen: where it shows', () => {
+  it('index.html carries exactly two inline scripts: the theme one and the loader', () => {
+    expect(scripts).toHaveLength(2);
+    expect(scripts[0]).toContain('cc.theme');
+    expect(LOADER).toContain('__ccLoader');
+  });
+
+  it.each(['/s/AbCdEfGh', '/p/AbCdEfGhIjKlMnOp', '/j/inv123', '/e/abc'])('shows on %s', (path) => {
+    openAt(path);
+    expect(box()).not.toBeNull();
+    expect(api()).toBeDefined();
+    expect(box()!.getAttribute('data-kind')).toBe(path[1]);
+  });
+
+  it.each(['/', '/cases', '/cases/abc', '/settings/sync', '/subscription', '/portfolio', '/dr/maya', '/how-it-works', '/login', '/s', '/s/', '/pricing/x', '/admin/users'])('does nothing on %s', (path) => {
+    openAt(path);
+    expect(box()).toBeNull();
+    expect(api()).toBeUndefined();
+  });
+
+  it('puts the screen at the very start of the body, with the right words for the page', () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    openAt('/p/AbCdEfGhIjKlMnOp');
+    expect(document.body.firstElementChild).toBe(box());
+    expect(q('.ccb-title')?.textContent).toBe('Opening your treatment page');
+    expect(q('.ccb-ring')?.getAttribute('role')).toBe('progressbar');
+    expect(q('img.ccb-logo')?.getAttribute('src')).toBe('/favicon.svg');
+    document.body.innerHTML = '';
+  });
+});
+
+describe('the inline loading screen: what each page gets', () => {
+  it('the shared case has the glowing sign-up link (a normal link that knows the case) and rotating benefit lines', () => {
+    openAt('/s/AbCdEfGh');
+    const cta = q('.ccb-cta a') as HTMLAnchorElement;
+    expect(cta.textContent).toBe('Make cases like this, free');
+    expect(cta.getAttribute('href')).toBe('/register?src=share&sh=AbCdEfGh');
+    expect(q('.ccb-benefit')?.textContent).toBe('Photos and notes become a presentation in minutes');
+    vi.advanceTimersByTime(2600 + 300);
+    expect(q('.ccb-benefit')?.textContent).toBe('A progress page your patients love');
+    vi.advanceTimersByTime(2900);
+    expect(q('.ccb-benefit')?.textContent).toBe('English and Arabic, on any device');
+    vi.advanceTimersByTime(2900);
+    expect(q('.ccb-benefit')?.textContent).toBe('Free to start: 3 cases on us');
+    vi.advanceTimersByTime(2900);
+    expect(q('.ccb-benefit')?.textContent).toBe('Photos and notes become a presentation in minutes');
+  });
+
+  it.each([
+    ['/p/AbCdEfGhIjKlMnOp', 'Opening your treatment page'],
+    ['/j/inv123', 'Opening your invitation'],
+    ['/e/abc', 'Opening the page'],
+  ])('%s has no sign-up link and no benefit lines', (path, title) => {
+    openAt(path);
+    expect(q('.ccb-title')?.textContent).toBe(title);
+    expect(q('.ccb-cta')).toBeNull();
+    expect(q('.ccb-benefit')).toBeNull();
+    expect(box()!.querySelectorAll('a')).toHaveLength(0);
+  });
+
+  it('a link id with odd characters never lands in the sign-up address as code', () => {
+    openAt('/s/ab%22%3E%3Cx');
+    expect((q('.ccb-cta a') as HTMLAnchorElement).getAttribute('href')).toBe('/register?src=share&sh=ab223E3Cx');
+  });
+
+  it('shows in Arabic, right to left, when the phone speaks Arabic; the saved choice of the app wins', () => {
+    openAt('/s/AbCdEfGh', 'ar-EG');
+    expect(box()!.getAttribute('dir')).toBe('rtl');
+    expect(box()!.getAttribute('lang')).toBe('ar');
+    expect(q('.ccb-title')?.textContent).toBe('جارٍ فتح الحالة المشاركة');
+    expect(q('.ccb-cta a')?.textContent).toBe('اصنع حالات مثل هذه، مجانًا');
+    expect(q('.ccb-benefit')?.textContent).toContain('عرض تقديمي');
+    expect(step()).toBe('جارٍ الاتصال…');
+    api()!.fail();
+    delete (window as unknown as { __ccLoader?: Loader }).__ccLoader;
+    localStorage.setItem('cc.lang', 'en');
+    openAt('/s/AbCdEfGh', 'ar-EG');
+    expect(box()!.getAttribute('dir')).toBe('ltr');
+    expect(q('.ccb-title')?.textContent).toBe('Opening the shared case');
+  });
+
+  it('keeps the slow-network, retry and tip words in Arabic too', () => {
+    openAt('/p/AbCdEfGhIjKlMnOp', 'ar');
+    expect(q('.ccb-slow')?.textContent).toBe('الشبكة بطيئة: ما زلنا نعمل. أبقِ هذه الصفحة مفتوحة.');
+    expect(q('.ccb-retry button')?.textContent).toBe('حاول مرة أخرى');
+    expect(q('.ccb-retry p')?.textContent).toContain('الواي فاي');
+  });
+});
+
+describe('the inline loading screen: the progress', () => {
+  it('starts at 0 with "Connecting…" and creeps while the app files arrive, but never past 45 before the app takes over', () => {
+    openAt('/s/AbCdEfGh');
+    expect(pct()).toBe(0);
+    expect(step()).toBe('Connecting…');
+    vi.advanceTimersByTime(3000);
+    expect(pct()).toBeGreaterThan(0);
+    expect(step()).toBe('Getting the app ready…');
+    vi.advanceTimersByTime(120_000);
+    expect(pct()).toBeLessThanOrEqual(45);
+    expect(pct()).toBeGreaterThan(30);
+  });
+
+  it('counts the files of the app that really arrived when the page names them (Resource Timing)', () => {
+    for (let i = 0; i < 10; i += 1) {
+      const l = document.createElement('link');
+      l.rel = 'modulepreload';
+      l.href = `/assets/f${i}.js`;
+      document.head.appendChild(l);
+    }
+    const arrived = new Set<number>();
+    vi.spyOn(performance, 'getEntriesByType').mockImplementation(() => [...arrived].map((i) => ({ name: new URL(`/assets/f${i}.js`, window.location.href).href, responseEnd: 5 })) as unknown as PerformanceEntryList);
+    openAt('/s/AbCdEfGh');
+    vi.advanceTimersByTime(2000);
+    const none = pct();
+    expect(none).toBeLessThanOrEqual(3);
+    for (let i = 0; i < 5; i += 1) arrived.add(i);
+    vi.advanceTimersByTime(3000);
+    expect(pct()).toBeGreaterThanOrEqual(21);
+    expect(pct()).toBeLessThanOrEqual(23);
+    for (let i = 5; i < 10; i += 1) arrived.add(i);
+    vi.advanceTimersByTime(4000);
+    expect(pct()).toBe(44);
+  });
+
+  it('follows the app once it calls set(): the percentage, the step, and never backwards', () => {
+    openAt('/s/AbCdEfGh');
+    api()!.set(45, 'app');
+    vi.advanceTimersByTime(4000);
+    expect(pct()).toBe(45);
+    api()!.set(70, 'download');
+    expect(step()).toBe('Downloading the case (locked)…');
+    vi.advanceTimersByTime(4000);
+    expect(pct()).toBe(70);
+    api()!.set(50, 'download');
+    vi.advanceTimersByTime(4000);
+    expect(pct()).toBe(70);
+    api()!.set(90, 'unlock');
+    vi.advanceTimersByTime(4000);
+    expect(pct()).toBe(90);
+    expect(step()).toBe('Unlocking on this phone…');
+    // the ring follows the percentage
+    const arc = q('.ccb-p') as SVGElement;
+    expect(Number(arc.style.strokeDashoffset)).toBeCloseTo(2 * Math.PI * 68 * 0.1, 0);
+    expect(q('.ccb-ring')?.getAttribute('aria-valuenow')).toBe('90');
+  });
+
+  it('calls a number past 99 only done(): set(100) stays at 99', () => {
+    openAt('/s/AbCdEfGh');
+    api()!.set(100);
+    vi.advanceTimersByTime(8000);
+    expect(pct()).toBe(99);
+  });
+
+  it('the download step speaks of the page for a patient', () => {
+    openAt('/p/AbCdEfGhIjKlMnOp');
+    api()!.set(50, 'download');
+    expect(step()).toBe('Downloading your page (locked)…');
+  });
+
+  it('done() shows 100, fades the screen out (opacity only) and removes it after the fade', () => {
+    openAt('/s/AbCdEfGh');
+    api()!.set(95, 'unlock');
+    api()!.done();
+    expect(pct()).toBe(100);
+    expect(box()!.classList.contains('ccb-out')).toBe(true);
+    expect(box()).not.toBeNull();
+    vi.advanceTimersByTime(300);
+    expect(box()).toBeNull();
+    // later calls and timers do nothing
+    expect(() => {
+      api()!.set(10);
+      api()!.done();
+      api()!.fail();
+      vi.advanceTimersByTime(60_000);
+    }).not.toThrow();
+  });
+
+  it('fail() takes the screen away at once so the page can show its own message', () => {
+    openAt('/p/AbCdEfGhIjKlMnOp');
+    api()!.set(45, 'app');
+    api()!.fail();
+    expect(box()).toBeNull();
+  });
+});
+
+describe('the inline loading screen: slow networks', () => {
+  it('says nothing for the first 6 seconds, then "Slow network: still working. Keep this page open."', () => {
+    openAt('/s/AbCdEfGh');
+    vi.advanceTimersByTime(5800);
+    expect((q('.ccb-slow') as HTMLElement).hidden).toBe(true);
+    vi.advanceTimersByTime(400);
+    expect((q('.ccb-slow') as HTMLElement).hidden).toBe(false);
+    expect(q('.ccb-slow')?.textContent).toBe('Slow network: still working. Keep this page open.');
+  });
+
+  it('after 20 seconds with no progress offers Try again (a reload) and the Wi-Fi tip; progress hides it again', () => {
+    openAt('/s/AbCdEfGh');
+    api()!.set(60, 'download');
+    expect((q('.ccb-retry') as HTMLElement).hidden).toBe(true);
+    vi.advanceTimersByTime(19_000);
+    expect((q('.ccb-retry') as HTMLElement).hidden).toBe(true);
+    vi.advanceTimersByTime(2000);
+    const retry = q('.ccb-retry') as HTMLElement;
+    expect(retry.hidden).toBe(false);
+    expect(retry.querySelector('button')?.textContent).toBe('Try again');
+    expect(retry.querySelector('p')?.textContent).toBe('Tip: switch between Wi-Fi and mobile data');
+    api()!.set(75, 'download');
+    vi.advanceTimersByTime(500);
+    expect(retry.hidden).toBe(true);
+  });
+
+  it('keeps asking for nothing while real progress keeps coming', () => {
+    openAt('/s/AbCdEfGh');
+    for (let p = 45; p < 85; p += 2) {
+      api()!.set(p, 'download');
+      vi.advanceTimersByTime(1500);
+    }
+    expect((q('.ccb-retry') as HTMLElement).hidden).toBe(true);
+  });
+});
+
+describe('the inline loading screen: touch targets and motion', () => {
+  it('the button and the sign-up link are at least 44 px tall, and the animations are written for "less motion" too (softer, slower, never removed)', () => {
+    expect(html).toMatch(/\.ccb-retry button\{[^}]*height:44px/);
+    expect(html).toMatch(/\.ccb-cta a\{[^}]*min-height:44px/);
+    const media = html.match(/@media \(prefers-reduced-motion:reduce\)\{([\s\S]*?)\n {6}\}/);
+    expect(media).not.toBeNull();
+    expect(media![1]).toContain('animation-duration:5.1s');
+    expect(media![1]).toContain('animation-duration:4.2s');
+    expect(media![1]).not.toMatch(/animation:\s*none|animation-name:\s*none/);
+  });
+});

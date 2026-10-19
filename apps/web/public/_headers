@@ -7,8 +7,8 @@
 # it blocks nothing yet. Switch the header name to Content-Security-Policy only after a real run of every screen shows no reports.
 #
 # Why each part (checked against what the app really loads):
-#  - script-src: our own scripts, WebAssembly (the text reader's engine: 'wasm-unsafe-eval'), and the one inline theme script in
-#    index.html (pinned by its hash; apps/web/src/features/drive/csp.test.ts fails if the script changes without this hash).
+#  - script-src: our own scripts, WebAssembly (the text reader's engine: 'wasm-unsafe-eval'), and the two inline scripts in
+#    index.html (the theme script and the loading screen of the link pages; each pinned by its hash; apps/web/src/features/drive/csp.test.ts fails if the script changes without this hash).
 #    The text reader's engine (worker, core, language data) is served by the app itself from /ocr/ (vite.ocrAssets.ts): no third-party host.
 #  - connect-src: our API and our own files (same address), Google Drive and Google's sign-in (the backup talks to them directly
 #    from the browser).
@@ -19,7 +19,7 @@
 # Known: the exported interactive web page is opened from a blob: address and carries inline script and styles; a blob page
 # inherits this policy, so it WOULD be reported (and blocked once the policy is enforced). See the report of branch feat/drive-backup.
 /*
-  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-8wb0kcrb4zEAqN+4exoFf/Pa9+ZP/MdV1AJVr79qzNc='; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com; img-src 'self' blob: data:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; manifest-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-8wb0kcrb4zEAqN+4exoFf/Pa9+ZP/MdV1AJVr79qzNc=' 'sha256-UlibVxqRzeL3/aiJzST9tgtprFezqeJX/a0V9aYtyrI='; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com; img-src 'self' blob: data:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; manifest-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'
 
 # The service worker and the notification script it loads must always be asked for again (a new version must be found).
 /sw.js
