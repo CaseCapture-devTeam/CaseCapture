@@ -597,6 +597,41 @@ describe('Patient page: a page that exists', () => {
     expect(mocks.track).toHaveBeenCalledWith('patient_page_update', 'ortho');
   });
 
+  it('"Keep this page up to date by itself" is on, says when the page was last updated, and the changes notice says it goes out by itself', async () => {
+    await withPage();
+    const sw = q('#pp-auto')!;
+    expect(sw.getAttribute('aria-checked')).toBe('true');
+    expect(body()).toContain('Keep this page up to date by itself');
+    expect(q('[data-testid="patient-auto-status"]')!.textContent).toMatch(/^Updates by itself · last updated /);
+    useEditor.getState().update((d) => writeJourney(d, cycleMark(d.journey, 'p:0', 'Extractions', 5)));
+    await settle(60);
+    expect(q('[data-testid="pp-changes"]')!.textContent).toContain('goes out by itself');
+  });
+
+  it('switching it off is saved on the case at once, survives an Update, is said in plain words, and the old notice comes back', async () => {
+    await withPage();
+    await click(q('#pp-auto'));
+    await settle(80);
+    expect(useEditor.getState().c!.patientPage!.auto).toBe(false);
+    expect(q('#pp-auto')!.getAttribute('aria-checked')).toBe('false');
+    expect(q('[data-testid="patient-auto-status"]')!.textContent).toContain('Off. Tap Update');
+    useEditor.getState().update((d) => writeJourney(d, cycleMark(d.journey, 'p:0', 'Extractions', 5)));
+    await settle(60);
+    expect(q('[data-testid="pp-changes"]')!.textContent).toContain('Tap Update so your patient sees it');
+    await click(update());
+    await settle(200);
+    expect(useEditor.getState().c!.patientPage!.auto).toBe(false);
+    // and on again
+    await click(q('#pp-auto'));
+    await settle(80);
+    expect(useEditor.getState().c!.patientPage!.auto).toBeUndefined();
+  });
+
+  it('has no such switch before a page exists', async () => {
+    await render();
+    expect(q('#pp-auto')).toBeNull();
+  });
+
   it('a page the server no longer has says so, and Update makes a new page with a new link', async () => {
     await withPage({ list: [] });
     expect(q('[data-testid="pp-gone"]')!.textContent).toContain('This page is no longer available');

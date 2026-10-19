@@ -28,6 +28,13 @@ export interface ShareLocal {
   diesAt: number;
   /** When the page on the server was last made or replaced from this case (ms, this device's clock). The case is "ahead" of its shared copy while its own `updatedAt` is newer. Links kept before this existed have none: their creation time stands in. */
   sharedAt?: number;
+  /**
+   * A fingerprint of what the case held (its content and its pictures' list, without times and bookkeeping) when the page on the server was last made or replaced: the automatic update
+   * (features/pages) sends the page again only when the case's fingerprint moved. Links made before it existed have none (their `sharedAt` stands in once).
+   */
+  sharedSig?: string;
+  /** The dentist said the patient agreed to the face photos on this page (when the link was made, or at an update): the automatic update may then send the page again with face photos. Never set otherwise. */
+  faceOk?: true;
 }
 
 interface Row {

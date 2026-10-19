@@ -29,6 +29,8 @@ import { ensureShareCharged, useShareCost } from './charge';
 import { ShareCostLine } from './ShareCostLine';
 import { shareBuildExtras } from './buildExtras';
 import { shareIsStale, updateSharedCopy } from './update';
+import { caseSignature } from './signature';
+import { commitShareAuto } from '@/features/pages/commit';
 import { useUpdateMessage } from './ShareUpdateBar';
 
 /** The encrypted page is this much larger than the page itself: "CCS1" (4) + iv (12) + tag (16). */
@@ -307,7 +309,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
       setPhase({ kind: 'busy', step: 'uploading' });
       const dto = await createShare(bytes, { caseRef, keyBox, scope, hidePatient: !showPatient, replace: !keepOld });
       for (const id of stopped) await forgetShare(c.id, id).catch(() => undefined);
-      const share: ShareLocal = { shareId: dto.id, caseId: c.id, key: keyB64, hidePatient: !showPatient, scope, createdAt: dto.createdAt, diesAt: dto.diesAt, sharedAt: builtAt };
+      const share: ShareLocal = { shareId: dto.id, caseId: c.id, key: keyB64, hidePatient: !showPatient, scope, createdAt: dto.createdAt, diesAt: dto.diesAt, sharedAt: builtAt, sharedSig: caseSignature(c, fresh), ...(built.hasFacePhotos ? { faceOk: true as const } : {}) };
       let saved = true;
       try {
         await rememberShare(share);
@@ -523,7 +525,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
             <section className="flex flex-col gap-2.5" aria-label={t('share.existingTitle')} data-testid="share-existing">
               {links.map((l) =>
                 l.local ? (
-                  <ShareLinkCard key={l.id} share={l.local} dto={l.dto} lang={lang} specialty={c.specialty} title={t('share.existingTitle')} removing={removing === l.id} onRemove={() => void removeOfThisCase(l)} update={online ? { stale: shareIsStale(c, l.local), busy: updating === l.id, onUpdate: () => void updateCopy(l) } : undefined} />
+                  <ShareLinkCard key={l.id} share={l.local} dto={l.dto} lang={lang} specialty={c.specialty} title={t('share.existingTitle')} removing={removing === l.id} onRemove={() => void removeOfThisCase(l)} update={online ? { stale: shareIsStale(c, l.local), busy: updating === l.id, onUpdate: () => void updateCopy(l), auto: { on: c.shareAuto !== false, onChange: (on) => void commitShareAuto(c.id, on) } } : undefined} />
                 ) : l.dto ? (
                   <ShareLockedCard key={l.id} dto={l.dto} removing={removing === l.id} onRemove={() => void removeOfThisCase(l)} onUnlocked={() => void refresh()} />
                 ) : null,

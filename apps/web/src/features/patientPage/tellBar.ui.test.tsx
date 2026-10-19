@@ -10,8 +10,9 @@ import { useSession } from '@/features/auth/session';
 import { closeUserDb, deleteUserDb, openUserDb } from '@/storage/db';
 import type { CasePatientPage, CaseRecord } from '@/domain/types';
 import { blankCase } from '@/features/cases/repo';
-import { setStepTeeth } from '@/features/cases/journey';
+import { cycleMark, setStepTeeth, writeJourney } from '@/features/cases/journey';
 import { setToothFinished, tapStep } from '@/features/cases/editor/journeyActions';
+import { useAutoTrouble } from '@/features/pages/trouble';
 
 const mocks = vi.hoisted(() => ({ update: vi.fn(), toast: vi.fn() }));
 vi.mock('./service', async (orig) => ({ ...(await orig<typeof import('./service')>()), updateFromSaved: mocks.update }));
@@ -88,9 +89,9 @@ function aCase(over: Partial<CaseRecord> = {}): CaseRecord {
   c.journey = j;
   return Object.assign(c, over);
 }
-/** The page as it was last sent (its fingerprint is the case's right now). */
+/** The page as it was last sent (its fingerprint is the case's right now). These tests are about the bar the dentist taps, so the page is set NOT to update by itself unless a test says otherwise. */
 async function pageFor(c: CaseRecord, over: Partial<CasePatientPage> = {}): Promise<CasePatientPage> {
-  const page: CasePatientPage = { id: 'AAAAAAAAAAAAAAAA', key: 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8', lang: 'en', photoIds: [], showName: false, say: {}, createdAt: Date.now(), updatedAt: Date.now(), hash: '', ...over };
+  const page: CasePatientPage = { id: 'AAAAAAAAAAAAAAAA', key: 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8', lang: 'en', photoIds: [], showName: false, say: {}, createdAt: Date.now(), updatedAt: Date.now(), hash: '', auto: false, ...over };
   page.hash = hashOfContent(contentFor(c, sp, await loadPageWording(c), savedChoices(page), [], pageBrand()));
   return page;
 }
@@ -393,5 +394,55 @@ describe('the bar: "Tell the patient"', () => {
     await act(async () => void useSession.setState({ online: false }));
     expect((q('[data-testid="pp-bar-tell"]') as HTMLButtonElement).disabled).toBe(true);
     expect((q('[data-testid="pp-bar-update"]') as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('a page that keeps itself up to date', () => {
+  const stepPage = async (over: Partial<CasePatientPage> = {}) => {
+    const c = aCase();
+    c.patientPage = await pageFor(c, { auto: undefined as never, ...over });
+    if (over.auto === undefined) delete (c.patientPage as { auto?: unknown }).auto;
+    putCase(c);
+    mocks.update.mockImplementation(async (cur: CaseRecord) => ({ page: cur.patientPage! }));
+    return c;
+  };
+  const markDone = () => useEditor.getState().update((d) => writeJourney(d, cycleMark(d.journey, 'p:0', 'Extractions', 5)));
+
+  it('does not ask "Update the page?" after a step: the dentist’s device sends it by itself', async () => {
+    await stepPage();
+    markDone();
+    usePagePrompt.getState().arm(useEditor.getState().c!.id);
+    await mount(<PatientPageUpdateBar />);
+    expect(bar()).toBeNull();
+  });
+
+  it('asks again when the automatic update could not send it', async () => {
+    await stepPage();
+    markDone();
+    usePagePrompt.getState().arm(useEditor.getState().c!.id);
+    useAutoTrouble.getState().set('patient', useEditor.getState().c!.id, true);
+    await mount(<PatientPageUpdateBar />);
+    expect(bar()).not.toBeNull();
+    expect(q('[data-testid="pp-bar-update"]')).not.toBeNull();
+    useAutoTrouble.getState().clear();
+  });
+
+  it('a finished tooth still offers "Tell the patient", which sends the page now, without the second "update" button', async () => {
+    await stepPage();
+    markDone();
+    usePagePrompt.getState().arm(useEditor.getState().c!.id, { kind: 'tooth', fdi: '16', count: 1 });
+    await mount(<PatientPageUpdateBar />);
+    expect(bar()).not.toBeNull();
+    expect(q('[data-testid="pp-bar-tell"]')).not.toBeNull();
+    expect(q('[data-testid="pp-bar-update"]')).toBeNull();
+  });
+
+  it('with the switch off the bar asks as before', async () => {
+    await stepPage({ auto: false });
+    markDone();
+    usePagePrompt.getState().arm(useEditor.getState().c!.id);
+    await mount(<PatientPageUpdateBar />);
+    expect(bar()).not.toBeNull();
+    expect(q('[data-testid="pp-bar-update"]')).not.toBeNull();
   });
 });

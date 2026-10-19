@@ -16,6 +16,7 @@ import { isKey, isLive } from './model';
 import { pageBrand } from './settings';
 import { assertAllReadable } from '@/features/photos/health/guard';
 import type { CreditMember } from '@/features/team/credit';
+import { withPageLock } from '@/features/pages/pageLock';
 
 export { isLive, pageEndsAt, parsePatientLink, patientPageUrl } from './model';
 
@@ -58,6 +59,13 @@ export interface CreateOrUpdateOptions extends PageChoices {
   adopt?: { id: string; key: string };
   /** "Change the link": a brand-new page and key replace the case's page, which stops working for good. */
   newLink?: boolean;
+  /**
+   * The page keeps itself up to date (features/pages/autoUpdate): only the case's EXISTING page may be sent again, under its own link. When that is not possible (the page is not this
+   * dentist's any more, or the case has none) nothing is made, charged or changed and `PatientPageError('gone')` is thrown, so a link a patient holds can never change behind the dentist's back.
+   */
+  onlyUpdate?: boolean;
+  /** The "keep this page up to date by itself" choice to store; left out = what the case's page has now. */
+  auto?: boolean;
 }
 
 /** The words of ONE language as they will be stored: only non-empty edits, tidy, and none for a line that has left the page for good (the old plan rows). */
@@ -174,7 +182,13 @@ async function localIsThePatients(local: Pick<CasePatientPage, 'id'>, named: Pic
   }
 }
 
-export async function createOrUpdate(c: CaseRecord, opts: CreateOrUpdateOptions): Promise<PageResult> {
+export function createOrUpdate(c: CaseRecord, opts: CreateOrUpdateOptions): Promise<PageResult> {
+  // One upload at a time for one case's page, across the tabs of this browser (the automatic update of features/pages takes the same turn).
+  return withPageLock(`patient:${c.id}`, () => createOrUpdateUnlocked(c, opts));
+}
+
+/** `createOrUpdate` for a caller that already holds the page's turn (see `withPageLock` / `tryPageLock`). */
+export async function createOrUpdateUnlocked(c: CaseRecord, opts: CreateOrUpdateOptions): Promise<PageResult> {
   if (!hasWebCrypto()) throw new Error('web_crypto_missing');
   const sp = getSpecialty(c.specialty);
   const local = c.patientPage;
@@ -252,6 +266,9 @@ export async function createOrUpdate(c: CaseRecord, opts: CreateOrUpdateOptions)
       }
     }
 
+    // The automatic update only ever sends the page THIS case holds under its own link; two different pages for one case are for the dentist to sort out (the dialog does).
+    if (opts.onlyUpdate && chosen && (!local || chosen.id !== local.id)) throw new PatientPageError('elsewhere');
+
     type Made = { id: string; keyB64: string; dto: PatientPageDto; updated: boolean };
     /** The page is updated under its own id and key (waking it when it was off), and the server learns the case and the locked key. */
     const update = async (t: PageTarget): Promise<Made> => {
@@ -290,11 +307,13 @@ export async function createOrUpdate(c: CaseRecord, opts: CreateOrUpdateOptions)
         made = await update(chosen);
       } catch (e) {
         // Not this dentist's page at all (so it cannot be brought back): a new page with a new link. A pasted link is never replaced behind the dentist's back.
-        if (adopt || !(e instanceof PatientPageError && e.reason === 'gone')) throw e;
+        if (adopt || opts.onlyUpdate || !(e instanceof PatientPageError && e.reason === 'gone')) throw e;
         made = await fresh(false);
         linkChanged = !made.updated;
       }
     } else {
+      // Nothing to send again: the automatic update never makes a page (it costs a case, and a new link is not for it to give).
+      if (opts.onlyUpdate) throw new PatientPageError('gone');
       made = await fresh(opts.newLink === true);
       linkChanged = !made.updated && (opts.newLink === true || !!local);
     }
@@ -302,6 +321,8 @@ export async function createOrUpdate(c: CaseRecord, opts: CreateOrUpdateOptions)
 
     const now = Date.now();
     const sameLink = !!local && local.id === made.id && !linkChanged;
+    // "Keep this page up to date by itself": on unless the dentist (or this page's earlier self) said off.
+    const auto = opts.auto ?? local?.auto !== false;
     const page: CasePatientPage = {
       id: made.id,
       key: made.keyB64,
@@ -317,6 +338,7 @@ export async function createOrUpdate(c: CaseRecord, opts: CreateOrUpdateOptions)
       createdAt: sameLink ? local.createdAt : fromServer || adopt ? made.dto.createdAt : now,
       updatedAt: now,
       hash: built.hash,
+      ...(auto ? {} : { auto: false as const }),
     };
     await commitPatientPage(c.id, page);
     void trackFeature(made.updated && !linkChanged ? 'patient_page_update' : 'patient_page_create', c.specialty);
@@ -387,6 +409,7 @@ export async function adoptKnownPage(c: CaseRecord): Promise<AdoptResult> {
       updatedAt: server.updatedAt,
       hash: '',
       ...(server.alive ? {} : { stoppedAt: server.updatedAt }),
+      ...(local?.auto === false ? { auto: false as const } : {}),
     };
     await commitPatientPage(c.id, page);
     return 'adopted';
@@ -431,9 +454,10 @@ export async function needsUpdate(c: CaseRecord, photos: readonly Pick<PhotoReco
 }
 
 /** "Update the page" with the settings it already has (the prompt after a step is done, and the Update button when nothing was edited). */
-export async function updateFromSaved(c: CaseRecord): Promise<PageResult> {
+export async function updateFromSaved(c: CaseRecord, opts: { onlyUpdate?: boolean; unlocked?: boolean } = {}): Promise<PageResult> {
   const page = c.patientPage;
   if (!page) throw new Error('no_patient_page');
   const photos = await loadPagePhotos(c.id, page.photoIds);
-  return createOrUpdate(c, { ...savedChoices(page), photos });
+  const run = opts.unlocked ? createOrUpdateUnlocked : createOrUpdate;
+  return run(c, { ...savedChoices(page), photos, ...(opts.onlyUpdate ? { onlyUpdate: true } : {}) });
 }

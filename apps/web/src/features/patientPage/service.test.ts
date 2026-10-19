@@ -298,6 +298,81 @@ describe('updating a page', () => {
   });
 });
 
+describe('the page that keeps itself up to date', () => {
+  it('is on for every page, old and new, and the switch is stored only when it is off', async () => {
+    await open(aCase());
+    const r = await createOrUpdate(useEditor.getState().c!, base());
+    expect(r.page.auto).toBeUndefined();
+    await commitPatientPage(useEditor.getState().c!.id, { ...r.page, auto: false });
+    expect(useEditor.getState().c!.patientPage!.auto).toBe(false);
+    // "Update the page" (and the update of a page that sends itself) keep the choice
+    const again = await createOrUpdate(useEditor.getState().c!, base());
+    expect(again.page.auto).toBe(false);
+    expect((await getCase(useEditor.getState().c!.id))!.patientPage!.auto).toBe(false);
+    // switched on again: nothing is stored
+    await commitPatientPage(useEditor.getState().c!.id, { ...again.page, auto: undefined } as never);
+    const on = await createOrUpdate(useEditor.getState().c!, base());
+    expect(on.page.auto).toBeUndefined();
+  });
+
+  it('updates the same page under the same link and the same key, and costs nothing', async () => {
+    await open(aCase());
+    const first = await createOrUpdate(useEditor.getState().c!, base());
+    charge.mockClear();
+    const out = await updateFromSaved(useEditor.getState().c!, { onlyUpdate: true });
+    expect(out.linkChanged).toBe(false);
+    expect(out.page.id).toBe(first.page.id);
+    expect(out.page.key).toBe(first.page.key);
+    expect(sent.at(-1)!.method).toBe('PUT');
+    expect(charge).not.toHaveBeenCalled();
+  });
+
+  it('never makes a page: a case with none is refused before anything is built, charged or uploaded', async () => {
+    const c = aCase();
+    c.patientPage = { id: ID1, key: 'A'.repeat(43), lang: 'en', photoIds: [], showName: false, say: {}, createdAt: 1, updatedAt: 2, hash: 'x' };
+    await open(c);
+    const live = { ...useEditor.getState().c! };
+    delete live.patientPage;
+    await expect(createOrUpdate(live, { ...base(), onlyUpdate: true })).rejects.toMatchObject({ reason: 'gone' });
+    expect(sent).toEqual([]);
+    expect(charge).not.toHaveBeenCalled();
+  });
+
+  it('never gives the patient a NEW link behind the dentist’s back: a page the server no longer has is left as it is', async () => {
+    await open(aCase());
+    const first = await createOrUpdate(useEditor.getState().c!, base());
+    sent.length = 0;
+    answer = (req) => (req.method === 'PUT' ? json({ error: { code: 'page_gone', message: 'gone' } }, 404) : json({ page: dto(ID2) }, 201));
+    await expect(updateFromSaved(useEditor.getState().c!, { onlyUpdate: true })).rejects.toMatchObject({ reason: 'gone' });
+    expect(sent.map((s) => s.method)).toEqual(['PUT']);
+    expect(useEditor.getState().c!.patientPage!.id).toBe(first.page.id);
+    expect(useEditor.getState().c!.patientPage!.key).toBe(first.page.key);
+  });
+
+  it('two uploads of one case never overlap (the page’s turn is shared with the automatic update)', async () => {
+    await open(aCase());
+    await createOrUpdate(useEditor.getState().c!, base());
+    let running = 0;
+    let most = 0;
+    // The stand-in server takes a moment over every upload, so two uploads that overlapped would show.
+    const fetchSpy = globalThis.fetch as unknown as MockInstance;
+    const inner = fetchSpy.getMockImplementation()!;
+    fetchSpy.mockImplementation(async (url: string, init: RequestInit = {}) => {
+      if (init.method === 'PUT') {
+        running++;
+        most = Math.max(most, running);
+        await new Promise((r) => setTimeout(r, 40));
+        running--;
+      }
+      return inner(url, init);
+    });
+    answer = (req) => (req.method === 'PUT' ? json({ page: dto(ID1) }) : json({ ok: true }));
+    await Promise.all([createOrUpdate(useEditor.getState().c!, base()), updateFromSaved(useEditor.getState().c!, { onlyUpdate: true })]);
+    expect(sent.filter((s) => s.method === 'PUT')).toHaveLength(2);
+    expect(most).toBe(1);
+  });
+});
+
 describe('the specialists switch', () => {
   const withOwner = () => {
     const c = aCase();
