@@ -842,3 +842,25 @@ describe('ChipInput: something under a row (renderRowBelow)', () => {
     expect(lis(el)[1]!.querySelector('[data-test-strip="Extraction"]')).not.toBeNull();
   });
 });
+
+describe('ChipInput: the print of the suggestion chips follows labelOf', () => {
+  const AR: Record<string, string> = { Roth: 'روث (Roth)' };
+  function WithWords() {
+    const [values, setValues] = useState<ChipValue[]>([]);
+    latest = values;
+    return <ChipInput field="test|words" presets={['Roth', 'Damon']} values={values} onChange={setValues} labelOf={(v) => AR[v.text] ?? v.text} />;
+  }
+
+  it('shows the printed words on the suggestion chips and finds them by what is shown, and stores the stored text', () => {
+    const el = mount(<WithWords />);
+    const chips = [...el.querySelectorAll('button[aria-pressed]')].map((b) => b.textContent);
+    expect(chips).toContain('روث (Roth)');
+    expect(chips).toContain('Damon');
+    const input = el.querySelector('input') as HTMLInputElement;
+    type(input, 'روث');
+    expect(el.querySelector('[role="option"]')?.textContent).toBe('روث (Roth)');
+    act(() => (el.querySelector('button[aria-pressed]') as HTMLButtonElement).click());
+    expect(latest.map((v) => v.text)).toHaveLength(1);
+    expect(['Roth', 'Damon']).toContain(latest[0]!.text);
+  });
+});

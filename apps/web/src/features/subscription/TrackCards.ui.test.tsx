@@ -11,7 +11,7 @@ vi.mock('@/lib/liveQuery', () => ({ useDebouncedLiveQuery: () => liveValue }));
 
 import { useBilling } from '@/features/billing/store';
 import { useCheckout } from '@/features/billing/checkoutStore';
-import { TrackCards, yearlyBenefit } from './TrackCards';
+import { TrackCards, bestForPlanKey, yearlyBenefit } from './TrackCards';
 
 const NBSP = new RegExp(String.fromCharCode(160), 'g');
 const MONTHLY: PlansResponse['plans'][number] = {
@@ -231,6 +231,20 @@ describe('TrackCards (the wallet and every plan, as equals)', () => {
     expect(txt(table)).toContain('EGP 12.5 a case');
     expect(txt(table)).toContain('300 cases');
     expect(txt(table)).toContain('Unused cases end with the year');
+  });
+
+  it('says who each plan is best for from its cases per month: a few a week for Basic, a busy clinic for Pro', async () => {
+    liveValue = 0;
+    egypt();
+    const h = mount();
+    const best = [...h.querySelectorAll('tbody tr')].find((tr) => txt(tr.querySelector('th')) === 'Best for')!;
+    expect([...best.querySelectorAll('td')].map((c) => txt(c))).toEqual(['A few cases a month, or quiet months', 'A few cases every week', 'A busy clinic, every month']);
+    expect(bestForPlanKey(12)).toBe('tracks.compare.monthlyFewBest');
+    expect(bestForPlanKey(13)).toBe('tracks.compare.monthlyBest');
+    expect(bestForPlanKey(null)).toBe('tracks.compare.monthlyBest');
+    await i18n.changeLanguage('ar');
+    expect(i18n.t(bestForPlanKey(10))).toBe('بضع حالات كل أسبوع');
+    expect(i18n.t(bestForPlanKey(25))).toBe('عيادة مزدحمة كل شهر');
   });
 
   it('is in Arabic: names, the popular badge, the switch with "شهران مجانًا", per-case lines and the recharge bonus', async () => {

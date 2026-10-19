@@ -182,8 +182,8 @@ export function ChipInput<A = never>({ field, presets, values, onChange, highlig
   const beforeEl = useRef<HTMLElement | null>(null);
   const q = text.trim().toLowerCase();
   const matches = useMemo(
-    () => (q ? ranked.filter((s) => s.value.toLowerCase().includes(q)).slice(0, 8) : []),
-    [ranked, q],
+    () => (q ? ranked.filter((s) => s.value.toLowerCase().includes(q) || (!!labelOf && labelOf({ text: s.value }).toLowerCase().includes(q))).slice(0, 8) : []),
+    [ranked, q, labelOf],
   );
 
   /** Remember where the suggestions sit now, so a layout change above them can be scrolled away (see scrollStable). */
@@ -656,7 +656,7 @@ export function ChipInput<A = never>({ field, presets, values, onChange, highlig
                 onMouseEnter={() => setActive(i)}
                 className={cx('flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-[14px]', i === active ? 'bg-surface-2 text-ink' : 'text-ink-2')}
               >
-                <span className="flex-1">{highlight(m.value, q)}</span>
+                <span className="flex-1">{labelOf ? <bdi>{highlight(labelOf({ text: m.value }), q)}</bdi> : highlight(m.value, q)}</span>
                 {m.learned && <Sparkles className="size-3.5 text-accent" aria-label={t('chips.learnedHint')} />}
               </li>
             ))}
@@ -692,7 +692,7 @@ export function ChipInput<A = never>({ field, presets, values, onChange, highlig
                   ) : (
                     <Plus className="size-3.5 opacity-60" />
                   )}
-                  {s.value}
+                  {labelOf ? <bdi>{labelOf({ text: s.value })}</bdi> : s.value}
                 </button>
                 {(s.learned || s.pinned) && (
                   <span className="absolute -top-2 end-[-6px] hidden gap-0.5 group-focus-within:flex group-hover:flex">

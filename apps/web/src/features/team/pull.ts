@@ -201,3 +201,21 @@ export function journalsOf(rows: readonly StampedRow[], opts: { foldedSeq: numbe
   if (pending.length) out.push([...pending]);
   return out;
 }
+
+/**
+ * The same rows for the Activity feed only: NOTHING is left out for the checkpoint or for the lead's own ticks. The body already holds a tick or a picture at or
+ * below `foldedSeq`, which is why the screens that apply the journals skip them (see `journalsOf`); but what happened is still worth telling, so the feed
+ * reads every row (the merge de-duplicates by entry id, and the team rules still leave out what the journey does not show).
+ */
+export function activityJournalsOf(rows: readonly StampedRow[], events: readonly JournalEntry[], pending: readonly JournalEntry[] = []): JournalEntry[][] {
+  const byAuthor = new Map<string, JournalEntry[]>();
+  for (const r of rows) {
+    const list = byAuthor.get(r.authorId) ?? [];
+    list.push(r.entry);
+    byAuthor.set(r.authorId, list);
+  }
+  const out = [...byAuthor.values()];
+  if (events.length) out.push([...events]);
+  if (pending.length) out.push([...pending]);
+  return out;
+}

@@ -843,7 +843,7 @@ const en = {
       scrollLabel: 'Comparison table. Scroll sideways to see every column.',
       title: 'Side by side', pricePerCase: 'Price per case', casesIncluded: 'Cases included', expiry: 'Expiry', bestFor: 'Best for',
       creditsCases: 'As many as you recharge', monthlyUnlimited: 'Unlimited', creditsExpiry: 'Stays in your wallet until you use it', monthlyExpiry: 'Unused cases end each month', yearlyExpiry: 'Unused cases end with the year',
-      creditsBest: 'A few cases a month, or quiet months', monthlyBest: 'A busy clinic, every month', about: 'About {{price}}',
+      creditsBest: 'A few cases a month, or quiet months', monthlyBest: 'A busy clinic, every month', monthlyFewBest: 'A few cases every week', about: 'About {{price}}',
     },
     history: 'History', historyShow: 'Show history', historyHide: 'Hide history',
     loading: 'Loading your plan', loadFailed: 'We could not load your plans. Check your connection and try again.',

@@ -890,7 +890,7 @@ const ar = {
       scrollLabel: 'جدول المقارنة. مرّر جانبًا لرؤية كل الأعمدة.',
       title: 'مقارنة سريعة', pricePerCase: 'سعر الحالة', casesIncluded: 'الحالات المشمولة', expiry: 'الصلاحية', bestFor: 'الأنسب لـ',
       creditsCases: 'بقدر ما تشحن', monthlyUnlimited: 'غير محدودة', creditsExpiry: 'يبقى في محفظتك حتى تستخدمه', monthlyExpiry: 'الحالات غير المستخدمة تنتهي كل شهر', yearlyExpiry: 'الحالات غير المستخدمة تنتهي مع نهاية السنة',
-      creditsBest: 'حالات قليلة في الشهر أو شهور هادئة', monthlyBest: 'عيادة مزدحمة كل شهر', about: 'حوالي {{price}}',
+      creditsBest: 'حالات قليلة في الشهر أو شهور هادئة', monthlyBest: 'عيادة مزدحمة كل شهر', monthlyFewBest: 'بضع حالات كل أسبوع', about: 'حوالي {{price}}',
     },
     history: 'السجل', historyShow: 'إظهار السجل', historyHide: 'إخفاء السجل',
     loading: 'جارٍ تحميل باقتك', loadFailed: 'تعذّر تحميل الباقات. تحقق من اتصالك وحاول مرة أخرى.',
