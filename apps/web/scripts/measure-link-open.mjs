@@ -1,4 +1,4 @@
-/* global process, console */
+/* global process, console, Buffer, URL, TextEncoder */
 // Measures what a share link (/s/<id>#<key>) downloads on a COLD first open (empty cache, no offline worker): every request, its size on the wire
 // (gzip, about what the host sends) and when the case was drawn. Used to compare two builds:
 //   node scripts/measure-link-open.mjs dist            (a built app folder; add --path=/p/abc... to try another link page)
@@ -79,7 +79,7 @@ const sum = (f) => rows.filter(f).reduce((n, r) => n + r.wire, 0);
 const sumRaw = (f) => rows.filter(f).reduce((n, r) => n + r.raw, 0);
 const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
 const js = (r) => /\.m?js$/.test(r.url);
-console.log(`requests: ${rows.length}   total gzip: ${kb(sum(() => true))}   total raw: ${kb(sumRaw(() => true))}   reached the case in ${ms} ms (no throttling)`);
+console.log(`requests: ${rows.length}   total gzip: ${kb(sum(() => true))}   total raw: ${kb(sumRaw(() => true))}   reached the case in ${ms} ms (${kbps > 0 ? `network slowed to ${kbps} kbit/s` : "no throttling"}${withWorker ? ", offline worker allowed" : ""})`);
 const before = rows.filter((r) => r.at <= ms);
 console.log(`until the case was drawn (${ms} ms): ${before.length} requests, gzip ${kb(before.reduce((n, r) => n + r.wire, 0))}`);
 console.log(`scripts: ${rows.filter(js).length} files, gzip ${kb(sum(js))}, raw ${kb(sumRaw(js))}`);

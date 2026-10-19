@@ -12,7 +12,7 @@
 
 export type LoaderStep = 'connect' | 'app' | 'download' | 'unlock' | 'almost';
 interface Loader {
-  set(pct: number, step?: LoaderStep): void;
+  set(pct: number, step?: LoaderStep, creeping?: boolean): void;
   done(): void;
   fail(): void;
 }
@@ -32,10 +32,11 @@ function end(): void {
   fns.forEach((fn) => fn());
 }
 
-/** Tell the loading screen how far the page is (0 to 100; it never goes back) and what it is doing now. */
-export function loaderSet(pct: number, step?: LoaderStep): void {
+/** Tell the loading screen how far the page is (0 to 100; it never goes back) and what it is doing now. `creeping` = a made-up movement that keeps the ring alive but is not real progress. */
+export function loaderSet(pct: number, step?: LoaderStep, creeping = false): void {
   try {
-    loader()?.set(pct, step);
+    if (creeping) loader()?.set(pct, step, true);
+    else loader()?.set(pct, step);
   } catch {
     /* a loading screen that misbehaves must never stop the page */
   }
@@ -116,7 +117,7 @@ export function afterPaint(fn: () => void): () => void {
 /** Creeps from `from` toward `to` (never reaching it) with the time constant `tauMs`, until stopped. For waits whose length nobody knows. */
 export function startCreep(from: number, to: number, step: LoaderStep, tauMs = 5000): () => void {
   const t0 = Date.now();
-  const tick = () => loaderSet(from + (to - from) * (1 - Math.exp(-(Date.now() - t0) / tauMs)) * 0.97, step);
+  const tick = () => loaderSet(from + (to - from) * (1 - Math.exp(-(Date.now() - t0) / tauMs)) * 0.97, step, true);
   tick();
   const timer = window.setInterval(tick, 250);
   return () => window.clearInterval(timer);

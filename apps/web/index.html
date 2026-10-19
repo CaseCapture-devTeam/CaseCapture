@@ -7,6 +7,8 @@
     <!-- The build id of this deploy (filled in by the build from VITE_BUILD_ID, see src/app/buildId.ts). Kept out of the scripts on purpose. -->
     <meta name="cc-build" content="%VITE_BUILD_ID%" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- the logo of the loading screen on the link pages: asked for first, before the many files of the app -->
+    <link rel="preload" href="/favicon.svg" as="image" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <title>CaseCapture — Dental case presentations</title>
     <meta name="description" content="CaseCapture turns dental case photos and clinical notes into a PowerPoint, a PDF, a web page and a private progress page for your patient, tailored to your specialty. It works offline, in English and Arabic." />
@@ -100,16 +102,17 @@
         var ring=q('.ccb-ring'),arc=q('.ccb-p'),num=q('.ccb-pct span'),stepEl=q('.ccb-step'),slowEl=q('.ccb-slow'),retryEl=q('.ccb-retry'),benEl=q('.ccb-benefit');
         q('.ccb-retry button').onclick=function(){location.reload();};
 
-        var t0=Date.now(),target=0,shown=0,lastShown=-1,lastMove=0,lastTarget=0,owned=false,over=false,stepKey='',timer=0,benTimer=0;
+        var t0=Date.now(),target=0,shown=0,lastShown=-1,lastMove=0,owned=false,over=false,stepKey='',timer=0,benTimer=0,synth=false;
         // The page lists several hundred files; the browser keeps only 250 of them in its timing list unless told otherwise.
         try{if(performance.setResourceTimingBufferSize)performance.setResourceTimingBufferSize(900);}catch(e){}
         function stepText(k){var s=W.st[k];return s&&typeof s==='object'?s[kind]:s;}
         function setStep(k){if(k===stepKey||!W.st[k])return;stepKey=k;stepEl.textContent=stepText(k);}
-        // Phase 1 (0 to 45): the app's own files arriving. Honest when the page names its files (Resource Timing), else a slow creep.
+        // Phase 1 (0 to 45): the app's own files arriving. Honest when the page names its files (Resource Timing), else a slow creep (which is not progress: see lastMove).
         function phase1(now){
           var want=[],i,n,el=document.querySelectorAll('link[rel=modulepreload],script[type=module][src]');
           for(i=0;i<el.length;i++){n=el[i].href||el[i].src;if(n&&n.indexOf('/assets/')>=0)want.push(n);}
-          if(want.length<3)return Math.min(40,45*(1-Math.exp(-now/6000)));
+          synth=want.length<3;
+          if(synth)return Math.min(40,45*(1-Math.exp(-now/6000)));
           var got={},c=0,rs=performance.getEntriesByType?performance.getEntriesByType('resource'):[];
           for(i=0;i<rs.length;i++)if(rs[i].responseEnd>0)got[rs[i].name]=1;
           for(i=0;i<want.length;i++)if(got[want[i]])c++;
@@ -122,13 +125,13 @@
         }
         function tick(){
           var now=Date.now()-t0;
-          if(!owned){target=Math.max(target,phase1(now));setStep(now<1500&&target<4?'connect':'app');}
+          if(!owned){var v=phase1(now);if(v>target&&!synth)lastMove=now;target=Math.max(target,v);setStep(now<1500&&target<4?'connect':'app');}
           var d=target-shown;
           if(d>0.04)shown=Math.min(target,shown+Math.max(d*0.2,0.3));
           draw();
-          if(target>=lastTarget+0.5){lastTarget=target;lastMove=now;retryEl.hidden=true;}
           if(now>6000)slowEl.hidden=false;
-          if(now-lastMove>20000)retryEl.hidden=false;
+          // 20 seconds in which nothing real arrived (a creep that only keeps the ring moving does not count)
+          retryEl.hidden=now-lastMove<=20000;
         }
         function benefits(){
           if(!benEl)return;
@@ -144,11 +147,15 @@
         benefits();
         tick();
         window.__ccLoader={
-          // The app tells how far it is (0 to 100) and what it is doing now. The ring never goes back.
-          set:function(pct,key){
+          // The app tells how far it is (0 to 100) and what it is doing now (the third argument marks a creep: the ring moves but nothing real arrived). The ring never goes back.
+          set:function(pct,key,creeping){
             if(over)return;
             owned=true;
-            if(typeof pct==='number'&&pct===pct)target=Math.max(target,Math.min(99,pct));
+            if(typeof pct==='number'&&pct===pct){
+              var p=Math.min(99,pct);
+              if(p>target&&!creeping)lastMove=Date.now()-t0;
+              target=Math.max(target,p);
+            }
             if(key)setStep(key);
           },
           // The page is drawn: 100, then a short fade out.

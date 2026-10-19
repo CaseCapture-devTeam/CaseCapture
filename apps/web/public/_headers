@@ -19,7 +19,7 @@
 # Known: the exported interactive web page is opened from a blob: address and carries inline script and styles; a blob page
 # inherits this policy, so it WOULD be reported (and blocked once the policy is enforced). See the report of branch feat/drive-backup.
 /*
-  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-8wb0kcrb4zEAqN+4exoFf/Pa9+ZP/MdV1AJVr79qzNc=' 'sha256-UlibVxqRzeL3/aiJzST9tgtprFezqeJX/a0V9aYtyrI='; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com; img-src 'self' blob: data:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; manifest-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-8wb0kcrb4zEAqN+4exoFf/Pa9+ZP/MdV1AJVr79qzNc=' 'sha256-Ewy6wW95BIWPIk3krCG+UBaW5kc+SlDOQDpzjAYc+eo='; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com; img-src 'self' blob: data:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; manifest-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'
 
 # The service worker and the notification script it loads must always be asked for again (a new version must be found).
 /sw.js

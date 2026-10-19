@@ -69,9 +69,10 @@ describe('the bridge to the loading screen', () => {
     expect(later).not.toHaveBeenCalled();
   });
 
-  it('a creep rises toward its end but never reaches it', () => {
+  it('a creep rises toward its end but never reaches it, and tells the screen it is only a creep', () => {
     install();
     const stop = startCreep(45, 85, 'download', 5000);
+    expect(calls[0]).toEqual(['set', expect.any(Number), 'download', true]);
     vi.advanceTimersByTime(60_000);
     stop();
     const last = sets().at(-1)!;

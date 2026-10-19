@@ -10,7 +10,7 @@ const html = readFileSync(join(__dirname, '..', '..', 'index.html'), 'utf8');
 const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]!);
 const LOADER = scripts[1]!;
 
-type Loader = { set: (pct?: number, step?: string) => void; done: () => void; fail: () => void };
+type Loader = { set: (pct?: number, step?: string, creeping?: boolean) => void; done: () => void; fail: () => void };
 const api = () => (window as unknown as { __ccLoader?: Loader }).__ccLoader;
 const box = () => document.getElementById('cc-boot');
 const pct = () => Number(box()?.querySelector('.ccb-pct span')?.textContent);
@@ -249,6 +249,20 @@ describe('the inline loading screen: slow networks', () => {
     api()!.set(75, 'download');
     vi.advanceTimersByTime(500);
     expect(retry.hidden).toBe(true);
+  });
+
+  it('a creep (the app keeps the ring alive while a wait has no known end) is not progress: Try again still comes after 20 seconds', () => {
+    openAt('/s/AbCdEfGh');
+    api()!.set(45, 'download');
+    for (let s = 0; s < 40; s += 1) {
+      api()!.set(45 + s * 0.9, 'download', true);
+      vi.advanceTimersByTime(1000);
+    }
+    expect(pct()).toBeGreaterThan(70); // the ring moved all the time
+    expect((q('.ccb-retry') as HTMLElement).hidden).toBe(false);
+    api()!.set(90, 'unlock'); // something real arrived
+    vi.advanceTimersByTime(300);
+    expect((q('.ccb-retry') as HTMLElement).hidden).toBe(true);
   });
 
   it('keeps asking for nothing while real progress keeps coming', () => {
