@@ -13,7 +13,28 @@ const directive = (name: string) => policy.split(';').map((d) => d.trim()).find(
 describe('public/_headers (Content-Security-Policy)', () => {
   it('is REPORT-ONLY for now: it must not block anything yet', () => {
     expect(policyLine.trim().startsWith('Content-Security-Policy-Report-Only:')).toBe(true);
-    expect(headers).not.toMatch(/^\s*Content-Security-Policy:/m);
+    // (The one plain line there is allows the link for another app to be framed: it blocks nothing; see the test below.)
+    const plain = headers.split('\n').filter((l) => /^\s*Content-Security-Policy:/.test(l));
+    expect(plain.map((l) => l.trim())).toEqual(['Content-Security-Policy: frame-ancestors *']);
+  });
+
+  it('lets ONLY the link for another app (/e/*) be framed by other sites; every other page keeps frame-ancestors none', () => {
+    const lines = headers.split('\n');
+    const starts = lines.map((l, i) => (/^\S/.test(l) && !l.startsWith('#') ? i : -1)).filter((i) => i >= 0);
+    const block = (path: string) => {
+      const at = lines.findIndex((l) => l.trim() === path);
+      const end = starts.find((i) => i > at) ?? lines.length;
+      return lines.slice(at + 1, end).map((l) => l.trim()).filter(Boolean);
+    };
+    const framed = block('/e/*');
+    expect(framed).toContain('Content-Security-Policy: frame-ancestors *');
+    expect(framed).toContain('! Content-Security-Policy-Report-Only');
+    const reportOnly = framed.find((l) => l.startsWith('Content-Security-Policy-Report-Only:'))!;
+    // the same policy as everywhere else apart from the framing part
+    expect(reportOnly.replace('frame-ancestors *', "frame-ancestors 'none'")).toBe(policyLine.trim());
+    // no other path is framed
+    expect(lines.filter((l) => l.includes('frame-ancestors *'))).toHaveLength(2);
+    expect(block('/*').join(' ')).toContain("frame-ancestors 'none'");
   });
 
   it('applies to every page', () => {

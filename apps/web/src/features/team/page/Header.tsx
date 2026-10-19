@@ -115,10 +115,12 @@ export function CaseHeader({ data, manageReady, onManage, onLeave, onReview }: {
             {j.next ? t('journey.next', { step: data.say(j.next.text) }) : j.complete ? t('journey.allDone') : t('journey.firstStep')}
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="ghost" icon={<CircleHelp className="size-4" />} onClick={() => tourBus.open?.()} data-tour="help" data-testid="team-help">
-              {t('team.page.head.help')}
-            </Button>
-            {isLead ? (
+            {!data.link && (
+              <Button variant="ghost" icon={<CircleHelp className="size-4" />} onClick={() => tourBus.open?.()} data-tour="help" data-testid="team-help">
+                {t('team.page.head.help')}
+              </Button>
+            )}
+            {data.link ? null : isLead ? (
               manageReady && (
                 <Button variant="secondary" icon={<Settings2 className="size-4" aria-hidden />} onClick={onManage} data-tour="manage" data-testid="manage-sharing">
                   {t('team.view.manage')}

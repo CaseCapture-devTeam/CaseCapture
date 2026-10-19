@@ -3,7 +3,7 @@ import { db, type TeamCaseRow, type TeamOutboxRow, type TeamPhotoRow } from '@/s
 import { PicturesUnreadableError } from '@/features/photos/health/guard';
 import { canRead } from '@/features/photos/health/probe';
 import { deviceKnownStuck, requestHealthCheck } from '@/features/photos/health/signal';
-import { TEAM_KEY_PREFIX, forgetImportedKeys } from './keys';
+import { TEAM_KEY_PREFIX, TEAM_LINK_PREFIX, forgetImportedKeys } from './keys';
 
 /**
  * What THIS device keeps about the team cases it opened: the decrypted cases and their rosters (`teamCases`), the decrypted full pictures (`teamPhotos`),
@@ -52,6 +52,7 @@ export async function wipeTeamCase(teamCaseId: string): Promise<void> {
     await db.teamPhotos.where('teamCaseId').equals(teamCaseId).delete();
     await db.teamOutbox.where('teamCaseId').equals(teamCaseId).delete();
     await db.kv.delete(`${TEAM_KEY_PREFIX}${teamCaseId}`);
+    await db.kv.delete(`${TEAM_LINK_PREFIX}${teamCaseId}`);
   });
 }
 
@@ -74,6 +75,7 @@ export async function dropAllTeam(): Promise<void> {
       await db.teamPhotos.clear();
       await db.teamOutbox.clear();
       await db.kv.where('key').startsWith(TEAM_KEY_PREFIX).delete();
+      await db.kv.where('key').startsWith(TEAM_LINK_PREFIX).delete();
     });
   } finally {
     forgetImportedKeys();

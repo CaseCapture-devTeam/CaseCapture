@@ -13,6 +13,7 @@ const toggle = (list: readonly string[], v: string): string[] => (list.some((x) 
 /**
  * "Suggest a change" on one stage: steps to add (the stage's presets, or typed), steps to take out, a note, and ALWAYS a reason. The lead
  * decides; nothing here changes the case.
+ * `direct` (the link for another app): the change goes into the case by itself, so it is not a suggestion: the words say so and no reason is asked.
  */
 export function SuggestSheet({
   open,
@@ -22,6 +23,7 @@ export function SuggestSheet({
   presets,
   say = (x) => x,
   onSend,
+  direct = false,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -31,6 +33,7 @@ export function SuggestSheet({
   /** Prints a step the app wrote in the language in use; the checkbox still sends the stored text. */
   say?: (text: string) => string;
   onSend: (change: ProposalChange, reason: string) => Promise<boolean>;
+  direct?: boolean;
 }) {
   const { t } = useTranslation();
   const ids = { add: useId(), note: useId(), reason: useId(), reasonHint: useId() };
@@ -63,7 +66,7 @@ export function SuggestSheet({
   }, [add, draft, have]);
   const hasChange = pendingAdd.length > 0 || remove.length > 0 || note.trim().length > 0;
   const reasonOk = reason.trim().length > 0;
-  const ready = hasChange && reasonOk && !busy;
+  const ready = hasChange && (direct || reasonOk) && !busy;
 
   const reset = () => {
     setAdd([]);
@@ -77,7 +80,7 @@ export function SuggestSheet({
     if (!ready) return;
     setBusy(true);
     const change: ProposalChange = { ...(pendingAdd.length ? { add: pendingAdd } : {}), ...(remove.length ? { remove } : {}), ...(note.trim() ? { note: note.trim() } : {}) };
-    const sent = await onSend(change, reason.trim());
+    const sent = await onSend(change, direct ? t('team.link.sheet.reason') : reason.trim());
     setBusy(false);
     if (sent) {
       reset();
@@ -89,15 +92,15 @@ export function SuggestSheet({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title={t('team.suggest.title', { stage: stageTitle })}
-      description={t('team.suggest.hint')}
+      title={direct ? t('team.link.sheet.title', { stage: stageTitle }) : t('team.suggest.title', { stage: stageTitle })}
+      description={direct ? t('team.link.sheet.hint') : t('team.suggest.hint')}
       footer={
         <>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             {t('common.cancel')}
           </Button>
           <Button variant="primary" icon={<Send className="size-4 rtl:-scale-x-100" />} loading={busy} disabled={!ready} onClick={() => void send()} aria-describedby={ids.reasonHint}>
-            {t('team.suggest.send')}
+            {direct ? t('team.link.sheet.send') : t('team.suggest.send')}
           </Button>
         </>
       }
@@ -185,6 +188,11 @@ export function SuggestSheet({
           <Input id={ids.note} value={note} maxLength={PROPOSAL_NOTE_MAX} placeholder={t('team.suggest.notePh')} onChange={(e) => setNote(e.target.value)} autoComplete="off" />
         </div>
 
+        {direct ? (
+          <p id={ids.reasonHint} className="text-[12.5px] leading-snug text-ink-3">
+            {hasChange ? t('team.link.sheet.direct') : t('team.suggest.needChange')}
+          </p>
+        ) : (
         <div className="flex flex-col gap-1.5">
           <label htmlFor={ids.reason} className="text-[13px] font-semibold text-ink-2">
             {t('team.suggest.reason')} <span className="text-danger">*</span>
@@ -197,6 +205,7 @@ export function SuggestSheet({
             <span className="shrink-0 text-[12.5px] text-ink-3 tnum">{t('team.counter', { n: reason.length, max: REASON_MAX })}</span>
           </div>
         </div>
+        )}
       </div>
     </Dialog>
   );

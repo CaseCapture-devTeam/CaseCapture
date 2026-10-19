@@ -22,6 +22,7 @@ import { PicturesUnreadableError, assertAllReadable } from '@/features/photos/he
 import { ShareCreateError, createShare, listShares, revokeShare } from './api';
 import { allLocalShares, forgetShare, rememberShare, type ShareLocal } from './store';
 import { caseAndBox, syncCaseLinks, type CaseLink } from './known';
+import { AppLinkSection } from '@/features/team/link/AppLinkSection';
 import { ShareLinkCard, useShareStatus } from './ShareLinkCard';
 import { useWhileOpen } from '@/lib/useWhileOpen';
 import { ShareLockedCard } from './ShareLockedCard';
@@ -609,6 +610,8 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
       }
     >
       {body}
+      {/* The editable link for another company's system, at the bottom (only where team cases are switched on). */}
+      <AppLinkSection c={c} />
     </Dialog>
   );
 }

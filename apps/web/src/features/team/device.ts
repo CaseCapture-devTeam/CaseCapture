@@ -167,6 +167,32 @@ export async function boxFor(publicKey: string, caseKeyText: string): Promise<st
 }
 
 /**
+ * Any small secret (1 to {@link BOX_BYTES_MAX} bytes) locked for one public key, in the same box shape as a case key (RSA-OAEP, SHA-256; exactly {@link TEAM_BOX_CHARS} characters). The link
+ * for another app locks its case key, edit token and PIN together this way. Throws when the public key or the size is not valid.
+ */
+export const BOX_BYTES_MAX = 190;
+export async function boxBytesFor(publicKey: string, bytes: Uint8Array): Promise<string> {
+  if (bytes.length < 1 || bytes.length > BOX_BYTES_MAX) throw new Error('team_box_size');
+  if (typeof publicKey !== 'string' || publicKey.length < TEAM_DEVICE_KEY_MIN || publicKey.length > TEAM_DEVICE_KEY_MAX) throw new Error('team_device_invalid');
+  if (!supported()) throw new Error('web_crypto_missing');
+  const subtle = globalThis.crypto.subtle;
+  const pub = await subtle.importKey('spki', fromBase64Url(publicKey) as BufferSource, RSA, false, ['encrypt']);
+  const box = toBase64Url(new Uint8Array(await subtle.encrypt({ name: 'RSA-OAEP' }, pub, bytes as BufferSource)));
+  if (box.length !== TEAM_BOX_CHARS) throw new Error('team_box_invalid');
+  return box;
+}
+
+/** The bytes a box made with {@link boxBytesFor} holds when opened with `privateKey`, or null (a box for another key, a damaged one). Never throws. */
+export async function openSealedBytes(privateKey: CryptoKey, box: string): Promise<Uint8Array | null> {
+  try {
+    if (typeof box !== 'string' || box.length !== TEAM_BOX_CHARS || !supported()) return null;
+    return new Uint8Array(await globalThis.crypto.subtle.decrypt({ name: 'RSA-OAEP' }, privateKey, fromBase64Url(box) as BufferSource));
+  } catch {
+    return null;
+  }
+}
+
+/**
  * The case key text a box holds when opened with `privateKey`, or null when it does not open (a box for another key, a damaged one). The one place a box is
  * opened: this device's own key and the account's key (`accountLock.ts`) both come through here. Never throws.
  */

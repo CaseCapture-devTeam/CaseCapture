@@ -1,6 +1,8 @@
 import type { TFunction } from 'i18next';
 import { localDayKey } from '@/features/support/logic';
+import { TEAM_LINK_AUTHOR_ID } from '@casecapture/shared';
 import { mergeJournals, teamView, type TeamView } from './journal';
+import { undoneIds } from './linkMarks';
 import { mentionsViewer } from './mentions';
 import { bold, plain } from './page/rich';
 import type { SharedCase } from './store';
@@ -34,6 +36,8 @@ export interface ActivityRow {
   isNew: boolean;
   /** Pictures merged into this row (photos rows only). */
   count?: number;
+  /** A change made through the link for another app: the lead can take it back (`canUndo`) until it is `undone`. */
+  link?: { entryId: string; undone: boolean; canUndo: boolean };
 }
 
 export interface ActivityOptions {
@@ -61,6 +65,7 @@ interface Draft {
   kind: ActivityKind;
   stageId?: string;
   count?: number;
+  link?: ActivityRow['link'];
   build: (n: number) => string;
 }
 
@@ -84,6 +89,10 @@ export function activityFeed(view: TeamView, c: ActivitySource, viewerId: string
   const known = (stageId: string): string | undefined => (stages.has(stageId) ? stageId : undefined);
   const who = (userId: string, name: string): string => (userId === viewerId ? '' : plain(name));
   const viewerMember = view.members.find((m) => m.userId === viewerId);
+  // Changes made through the link for another app, and which of them the lead took back.
+  const undone = undoneIds(all);
+  const isLead = view.viewerRole === 'lead';
+  const linkProposalIds = new Set(view.proposals.filter((p) => p.by.userId === TEAM_LINK_AUTHOR_ID).map((p) => p.proposalId));
 
   const drafts: Draft[] = [];
   let lastPhoto: Draft | null = null;
@@ -100,6 +109,35 @@ export function activityFeed(view: TeamView, c: ActivitySource, viewerId: string
     const ctx = mine ? { context: 'you' } : {};
     const name = who(e.by.userId, e.by.name);
     const say = (key: string, vars: Record<string, unknown> = {}): string => t(`team.page.activity.${key}`, { who: name, ...vars, ...ctx }) as string;
+    if (e.by.userId === TEAM_LINK_AUTHOR_ID) {
+      // Through the link for another app: "Clinic system link: ticked Root canal: 16", with an Undo for the lead on the changes that can be taken back.
+      const gone = undone.has(e.id);
+      const line = (key: string, vars: Record<string, unknown> = {}): string => `${t(`team.link.activity.${key}`, vars) as string}${gone ? ` ${t('team.link.activity.undone') as string}` : ''}`;
+      const link = (canUndo: boolean) => ({ entryId: e.id, undone: gone, canUndo: isLead && canUndo && !gone });
+      switch (e.type) {
+        case 'step_status':
+          push({ ...base, kind: 'step', stageId: known(e.stageId), link: link(true), build: () => line(e.status === 'done' ? 'tick' : e.status === 'skipped' ? 'skip' : 'reset', { step: bold(stepLabel(e.stageId, e.stepKey)) }) });
+          break;
+        case 'comment':
+          push({ ...base, kind: 'comment', stageId: known(e.stageId), link: link(false), build: () => line('comment', { where: bold(stageName(e.stageId)), text: excerpt(e.text) }) });
+          break;
+        case 'proposal': {
+          const target = e.target;
+          if (target.kind === 'new_stage') push({ ...base, kind: 'suggest', link: link(false), build: () => line('stage', { where: bold(plain(target.title)) }) });
+          else {
+            const where = target.kind === 'stage_steps' ? stageName(target.stageId) : planName(target.rowId);
+            push({ ...base, kind: 'suggest', stageId: target.kind === 'stage_steps' ? known(target.stageId) : undefined, link: link(true), build: () => line('plan', { where: bold(where) }) });
+          }
+          break;
+        }
+        case 'photo_added':
+          push({ ...base, kind: 'photos', stageId: known(e.stageId), count: 1, link: link(true), build: (n) => line('photos', { count: n, where: bold(stageName(e.stageId)) }) });
+          break;
+        default:
+          break;
+      }
+      continue;
+    }
     switch (e.type) {
       case 'step_status': {
         const key = e.status === 'done' ? 'tick' : e.status === 'skipped' ? 'skip' : 'reset';
@@ -145,6 +183,8 @@ export function activityFeed(view: TeamView, c: ActivitySource, viewerId: string
           break;
         }
         const p = proposals.get(e.proposalId);
+        // The lead's automatic "accepted" for a plan edit of the link says nothing the link's own line does not (and the marker of an undone change is not a decision).
+        if (linkProposalIds.has(e.proposalId) || e.proposalId.startsWith('u-')) break;
         const target = p?.target;
         const where = !target ? t('team.proposal.thisStage') : target.kind === 'stage_steps' ? stageName(target.stageId) : target.kind === 'plan_row' ? planName(target.rowId) : plain(target.title);
         const by = !p ? '' : p.by.userId === viewerId ? t('team.page.activity.byYou') : t('team.page.activity.by', { name: plain(p.by.name) });
@@ -205,6 +245,7 @@ export function activityFeed(view: TeamView, c: ActivitySource, viewerId: string
         ...(d.stageId ? { stageId: d.stageId } : {}),
         isNew: !mine && since !== null && d.at > since,
         ...(d.count && d.count > 0 ? { count: d.count } : {}),
+        ...(d.link ? { link: d.link } : {}),
       };
     });
 }

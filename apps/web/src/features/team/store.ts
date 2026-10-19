@@ -303,6 +303,11 @@ export interface TeamStore {
    * Throws `TeamNotFound` for a batch the case does not know.
    */
   decideChartEdit(id: string, chartId: string, decision: 'accepted' | 'declined', note?: string): Promise<void>;
+  /**
+   * The lead takes back ONE change that was made through the link for another app (a tick, a plan edit, a picture): the real case goes back and the Activity shows it as undone on every
+   * device. Resolves false for a change that cannot be taken back. Throws unless the viewer is the lead. A store may leave it out.
+   */
+  undoLinkChange?(id: string, entryId: string): Promise<boolean>;
   /** A member leaves a case. */
   leave(id: string): Promise<void>;
   /** The full shared picture: downloads, decrypts and caches it. */
