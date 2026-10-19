@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next';
 import { localDayKey } from '@/features/support/logic';
-import { mergeJournals, type TeamView } from './journal';
+import { mergeJournals, teamView, type TeamView } from './journal';
 import { mentionsViewer } from './mentions';
 import { bold, plain } from './page/rich';
 import type { SharedCase } from './store';
@@ -64,10 +64,17 @@ interface Draft {
   build: (n: number) => string;
 }
 
-export function activityFeed(view: TeamView, c: Pick<SharedCase, 'journals' | 'body'>, viewerId: string, t: TFunction, opts: ActivityOptions = {}): ActivityRow[] {
+/** What the feed reads of a shared case. `activityJournals` (with `specialty` and `members`) is every row the server holds; without it the feed reads `journals`. */
+export type ActivitySource = Pick<SharedCase, 'journals' | 'body'> & Partial<Pick<SharedCase, 'activityJournals' | 'specialty' | 'members'>>;
+
+export function activityFeed(view: TeamView, c: ActivitySource, viewerId: string, t: TFunction, opts: ActivityOptions = {}): ActivityRow[] {
   const since = opts.since ?? null;
   const sayStep = opts.say ?? ((text: string) => text);
+  // `journals` leaves out the ticks and pictures a checkpoint of the body already holds (so they are not applied twice); the feed tells them all.
+  const all = c.activityJournals ? mergeJournals([...c.activityJournals, ...c.journals]) : mergeJournals(c.journals);
   const rejected = new Set(view.rejected.map((r) => r.entry.id));
+  // The extra rows were not judged by the view: judge them by the same team rules.
+  if (c.activityJournals && c.specialty && c.members) for (const r of teamView(c.body, c.specialty, c.members, all, viewerId).rejected) rejected.add(r.entry.id);
   const stages = new Map(view.journey.stages.map((s) => [s.id, s]));
   const proposals = new Map(view.proposals.map((p) => [p.proposalId, p]));
   const stepName = (stageId: string, key: string): string => stages.get(stageId)?.steps.find((s) => s.key === key)?.text ?? key;
@@ -86,7 +93,7 @@ export function activityFeed(view: TeamView, c: Pick<SharedCase, 'journals' | 'b
     lastPhoto = null;
   };
 
-  for (const e of mergeJournals(c.journals)) {
+  for (const e of all) {
     if (rejected.has(e.id)) continue;
     const mine = e.by.userId === viewerId;
     const base = { at: e.at, id: e.id, userId: e.by.userId, name: e.by.name };
@@ -112,7 +119,14 @@ export function activityFeed(view: TeamView, c: Pick<SharedCase, 'journals' | 'b
         if (target.kind === 'new_stage') push({ ...base, kind: 'suggest', build: () => say('suggestStage', { where: bold(plain(target.title)) }) });
         else {
           const where = target.kind === 'stage_steps' ? stageName(target.stageId) : planName(target.rowId);
-          push({ ...base, kind: 'suggest', stageId: target.kind === 'stage_steps' ? known(target.stageId) : undefined, build: () => say('suggest', { where: bold(where) }) });
+          // Steps only to add (nothing taken away): say how many.
+          const adds = target.kind === 'stage_steps' && !e.change.remove?.length ? (e.change.add?.length ?? 0) : 0;
+          push({
+            ...base,
+            kind: 'suggest',
+            stageId: target.kind === 'stage_steps' ? known(target.stageId) : undefined,
+            build: () => (adds > 0 ? say('suggestAdd', { count: adds, where: bold(where) }) : say('suggest', { where: bold(where) })),
+          });
         }
         break;
       }

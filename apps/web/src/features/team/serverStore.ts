@@ -43,7 +43,7 @@ import { planPhotos, realImageTools, type ImageTools } from './lead/publish';
 import { setOptions as leadSetOptions, share as leadShare, stop as leadStop, type ShareDeps } from './lead/share';
 import { enqueue, flushOutbox, pendingFor } from './outbox';
 import { uid } from '@/lib/text';
-import { journalsOf, kindOfEntry, pullCase, readGrant, rosterView, type Pulled, type StampedRow } from './pull';
+import { activityJournalsOf, journalsOf, kindOfEntry, pullCase, readGrant, rosterView, type Pulled, type StampedRow } from './pull';
 import {
   TeamChartError,
   TeamInviteError,
@@ -338,6 +338,7 @@ export class ServerTeamStore implements TeamStore {
       ...(body.content.findingWords ? { findingWords: body.content.findingWords } : {}),
       members: [roster.lead],
       journals,
+      activityJournals: activityJournalsOf(pulled.rows, roster.events, pending),
       allowExport: pulled.dto.allowExport,
       showPatient: body.showPatient,
       endsAt: pulled.dto.endsAt,

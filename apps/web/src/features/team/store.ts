@@ -66,6 +66,11 @@ export interface SharedCase {
   members: TeamMember[];
   /** One list per member. */
   journals: JournalEntry[][];
+  /**
+   * Every row the server holds, for the Activity feed only (`journals` leaves out the ticks and pictures a checkpoint of the case body already holds, so that they
+   * are not applied twice; the feed still tells them). Absent = the feed reads `journals`.
+   */
+  activityJournals?: JournalEntry[][];
   /** Colleagues may export the shared case. */
   allowExport: boolean;
   /** The patient's name and details are in the shared copy. */

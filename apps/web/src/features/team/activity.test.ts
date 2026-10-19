@@ -76,7 +76,7 @@ describe('activityFeed: one sentence per kind of entry', () => {
     ]);
     const s = texts(rows).filter((x) => x.includes('suggested'));
     expect(s[0]).toBe('Dr. Omar suggested a new stage: Prosthodontics');
-    expect(s[1]).toMatch(/^Dr\. Omar suggested a change in .+/);
+    expect(s[1]).toMatch(/^Dr\. Omar suggested adding 1 step to .+/);
     expect(rows.find((r) => r.kind === 'suggest' && r.stageId)!.stageId).toBe('p:2');
   });
 
