@@ -3,8 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import en from '@/i18n/en';
-import ar from '@/i18n/ar';
+import { arFull as ar, enFull as en } from '@/test/fullText';
 import { AUDIT_ACTIONS, actionKey } from './labels';
 
 /**
