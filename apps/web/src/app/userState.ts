@@ -10,6 +10,7 @@ import { startPrefs, stopPrefs } from '@/features/prefs/sync';
 import { startLive, stopLive } from '@/features/live/line';
 import { startPulse, stopPulse } from '@/features/pulse/start';
 import { startPush, stopPush } from '@/features/push/start';
+import { startDeviceCheck, stopDeviceCheck } from '@/features/deviceCheck/store';
 import { startPhotoHealth, stopPhotoHealth } from '@/features/photos/health/start';
 import { startTeam, stopTeam } from '@/features/team/lifecycle';
 import { startLibrarySync, stopLibrarySync } from '@/features/library/sync';
@@ -61,6 +62,8 @@ export function loadUserState() {
     // Phone notifications (team cases, support, payments, rewards): on by default, so a phone whose browser already allowed them registers itself here; the server and
     // the phone agree about the subscription. It never asks a question: the ask is the first-run step, the Home card and the Settings switch (always from a tap).
     startPush();
+    // The cheap device check (storage promise, room left, installed or not), a little later; it only speaks up on Home when the cases are at risk.
+    if (import.meta.env.MODE !== 'test') startDeviceCheck();
     startLibrarySync(userId);
     // Team cases: the lead's engine keeps each shared case and its shared copy in step, and sends what colleagues wrote while offline.
     startTeam(userId);
@@ -94,6 +97,7 @@ export function resetUserState() {
   stopLive();
   stopPulse();
   stopPush();
+  stopDeviceCheck();
   stopCalmStart();
   stopPhotoHealth();
   stopTeam();

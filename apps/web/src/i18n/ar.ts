@@ -30,6 +30,7 @@ import { patientPageI18n } from '@/features/patientPage/i18n';
 import { teamI18n } from '@/features/team/i18n';
 import { teamTourI18n } from '@/features/team/tour/i18n';
 import { pushI18n } from '@/features/push/i18n';
+import { deviceCheckI18n } from '@/features/deviceCheck/i18n';
 import { photoHealthI18n } from '@/features/photos/health/i18n';
 import { sampleI18n } from '@/features/sample/i18n';
 
@@ -637,6 +638,7 @@ const ar = {
   team: teamI18n.ar,
   teamTour: teamTourI18n.ar,
   push: pushI18n.ar,
+  deviceCheck: deviceCheckI18n.ar,
   photoHealth: photoHealthI18n.ar,
   sample: sampleI18n.ar,
   sync: {

@@ -14,6 +14,7 @@ import { CaseCard, type CaseActions } from '@/features/cases/CaseCard';
 import { useJourneyView } from '@/features/cases/useJourneyView';
 import { CaseCardSkeleton } from '@/features/cases/CaseCardSkeleton';
 import { CasesLoading, useGlance, useRememberGlance } from '@/features/cases/GlanceCards';
+import { DeviceCheckBanner } from '@/features/deviceCheck/DeviceCheckBanner';
 import { useCaseActions } from '@/features/cases/useCaseActions';
 import { getSpecialty, useSettings } from '@/app/stores';
 import { useRelativeTime } from '@/lib/hooks';
@@ -189,6 +190,7 @@ export function Dashboard() {
   return (
     <div className="mx-auto w-full max-w-[1200px] px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
       <VerifyBanner />
+      <DeviceCheckBanner className="mb-4" />
 
       {/* One welcoming box: logo, the dentist's name (the page's h1), how many cases are ready and where they come from, one smart line, New case, invite */}
       <CasesHero variant="home" work={work} />

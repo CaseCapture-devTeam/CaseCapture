@@ -54,6 +54,8 @@ export interface SyncDetailsInput {
   passes: PassReport[];
   /** The last "Test this device's storage" result kept on this device (features/sync/storageTest.ts), when there is one. */
   storageTest?: StorageTestResult | null;
+  /** The device check ("This device", features/deviceCheck): one entry per line, the status and which sentence applied. Words only, no numbers about cases. */
+  deviceCheck?: { id: string; status: string; variant: string; affectsData: boolean }[];
 }
 
 export interface DeviceFacts {
@@ -270,6 +272,11 @@ export function syncDetailsText(i: SyncDetailsInput): string {
   lines.push(`  Requests in the last send: ${d.lastSend ? `${d.lastSend.requests}; ${ago(i.now, d.lastSend.at)}` : 'none yet'}`);
   lines.push(...deviceLines(i));
   lines.push(...storageTestLines(i));
+  if (i.deviceCheck?.length) {
+    lines.push('');
+    lines.push('Device check');
+    for (const l of i.deviceCheck) lines.push(`  ${l.id}: ${l.status === 'ok' ? 'ok' : l.status === 'warn' ? 'WARNING' : 'note'} (${l.variant}${l.affectsData ? '; puts cases at risk' : ''})`);
+  }
   lines.push('');
   lines.push('Waiting');
   lines.push(`  Cases not sent yet: ${i.unsentCaseIds.length}${i.unsentCaseIds.length ? ` (${i.unsentCaseIds.join(', ')})` : ''}`);
