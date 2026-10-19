@@ -86,7 +86,7 @@ describe('the page a share link opens', () => {
     expect(text()).toContain('A case shared with you via CaseCapture');
     // The key from the address is what opens it, and only the encrypted bytes were downloaded.
     expect(mocks.importKey).toHaveBeenCalledWith(KEY);
-    expect(mocks.fetch).toHaveBeenCalledWith(ID);
+    expect(mocks.fetch).toHaveBeenCalledWith(ID, expect.any(Function));
     expect(mocks.decrypt).toHaveBeenCalledWith(new Uint8Array([1, 2, 3]), expect.anything());
   });
 

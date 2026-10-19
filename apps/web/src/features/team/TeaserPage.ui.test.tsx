@@ -349,3 +349,35 @@ describe('the key survives a reload of the invitation page', () => {
     expect(h.q('[data-teaser-state="incomplete"]')).not.toBeNull();
   });
 });
+
+describe('the loading screen of the link (index.html)', () => {
+  const seen: string[] = [];
+  beforeEach(() => {
+    seen.length = 0;
+    (window as unknown as { __ccLoader: unknown }).__ccLoader = {
+      set: (pct: number, step?: string) => seen.push(`set ${pct} ${step ?? ''}`.trim()),
+      done: () => seen.push('done'),
+      fail: () => seen.push('fail'),
+    };
+  });
+  afterEach(() => {
+    delete (window as unknown as { __ccLoader?: unknown }).__ccLoader;
+  });
+
+  it('takes over at 45, then finishes (done) once the invitation is drawn, and never fails', async () => {
+    await visit(link());
+    await flush(400);
+    expect(h.q('h1')!.textContent).toBe('Dr. Lead invited you to follow a case');
+    expect(seen[0]).toBe('set 45 app');
+    expect(seen.at(-1)).toBe('done');
+    expect(seen).not.toContain('fail');
+  });
+
+  it('steps aside (fail) when the page has its own message instead: a link without its key, and a link nobody knows', async () => {
+    await visit(link(inviteId, null));
+    await flush(300);
+    expect(h.q('[data-teaser-state="incomplete"]')).not.toBeNull();
+    expect(seen).toContain('fail');
+    expect(seen).not.toContain('done');
+  });
+});

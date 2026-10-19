@@ -18,6 +18,7 @@ import {
   type UpdateShareResponse,
 } from '@casecapture/shared';
 import { authedCall, authedFile, isApiError, toApiError } from '@/features/auth/api';
+import { readBodyBytes } from '@/lib/bodyProgress';
 
 /**
  * The share-link calls of the server (`/v1/share`, `/v1/public/share/:id`). Only the ENCRYPTED page goes up; nothing here carries a case id,
@@ -160,12 +161,12 @@ export async function listFollowedShares(): Promise<ShareFollowDto[]> {
  * What anyone with the link downloads: the encrypted bytes, or `'gone'` when the link is dead (expired, revoked, never existed, or not a link at all).
  * No sign-in and no cookies are sent, and nothing is cached. A network failure throws (the viewer then offers "try again").
  */
-export async function fetchPublicShare(id: string): Promise<Uint8Array | 'gone'> {
+export async function fetchPublicShare(id: string, onProgress?: (fraction: number | null) => void): Promise<Uint8Array | 'gone'> {
   if (!SHARE_ID_RE.test(id)) return 'gone';
   const res = await fetch(`/v1/public/share/${id}`, { method: 'GET', cache: 'no-store', credentials: 'omit', headers: { Accept: 'application/octet-stream' } });
   if (res.status === 404) return 'gone';
   if (!res.ok) throw await toApiError(res);
-  return new Uint8Array(await res.arrayBuffer());
+  return readBodyBytes(res, onProgress);
 }
 
 /**
