@@ -213,6 +213,7 @@ export type IssuesListQuery = z.infer<typeof issuesListQuerySchema>;
 export const ISSUE_BREAKDOWN_DIMS = ['provider', 'region', 'colo', 'formFactor', 'os', 'browser', 'kind', 'status'] as const;
 export type IssueBreakdownDim = (typeof ISSUE_BREAKDOWN_DIMS)[number];
 
+export const issuesExportQuerySchema = z.object({ days: z.coerce.number().int().min(1).max(90).default(30) });
 export const issuesOverviewQuerySchema = z.object({ days: z.enum(['7', '30']).default('7').transform((v) => Number(v) as 7 | 30) });
 export const issuesDrillQuerySchema = z.object({
   dim: z.enum(ISSUE_BREAKDOWN_DIMS),

@@ -7,6 +7,7 @@ import { pruneTeamNetwork } from './services/teamNetwork.js';
 import { writeUsageStorage } from './services/usageStorage.js';
 import { writeMeterServerCost } from './services/meterCost.js';
 import { applyDueProposals } from './services/financeProposals.js';
+import { pruneIssues } from './services/issues.js';
 
 /**
  * What a firing needs: the digest's dependencies, and (when given) the file store so team-case files that are no longer needed can be removed. The daily pass also
@@ -93,6 +94,14 @@ async function runDaily(getDeps: () => ScheduledDeps, now: number, d1Calls?: () 
     console.log(`[usage] storage dentists=${result.dentists} written=${result.written}${d1Calls ? ` d1calls=${d1Calls()}` : ''}`);
   } catch (error) {
     console.error('[usage] the storage snapshot failed:', error instanceof Error ? error.name : 'unknown error');
+  }
+  // The app's own problem reports: reports older than 30 days (a dentist's own 90) and old request tallies go, the groups' counts are worked out again. ONE database call, in its OWN try/catch;
+  // idempotent, so the next daily firing simply runs it again.
+  try {
+    await pruneIssues(getDeps().db, now);
+    console.log(`[issues] pruned${d1Calls ? ` d1calls=${d1Calls()}` : ''}`);
+  } catch (error) {
+    console.error('[issues] the clean-up failed:', error instanceof Error ? error.name : 'unknown error');
   }
   // Finance, in its OWN try/catch: this month's estimated server bill goes into the Finance tab (a real invoice the owner types still wins), then every price change the owner
   // approved whose day has come is made (through the same writers as Settings). Each is idempotent, so the next daily firing simply tries again.
