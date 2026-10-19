@@ -320,6 +320,8 @@ describe('Marketing: the Prices tab', () => {
     await click(tab('Prices'));
     await tick();
     expect($('[data-marketing-part="prices"]')).toBeTruthy();
+    // the prices are read from the live settings (lazy words + a fetch): wait for them instead of one tick
+    for (let i = 0; i < 40 && !text($('[data-price-card="basic"]')).includes('EGP 150'); i++) await tick(25);
     expect(text($('[data-price-card="basic"]'))).toContain('EGP 150 a month');
     expect($('[data-marketing-part="cost"]')).toBeNull();
   });
