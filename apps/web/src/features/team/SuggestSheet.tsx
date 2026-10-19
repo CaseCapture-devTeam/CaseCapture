@@ -193,18 +193,18 @@ export function SuggestSheet({
             {hasChange ? t('team.link.sheet.direct') : t('team.suggest.needChange')}
           </p>
         ) : (
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={ids.reason} className="text-[13px] font-semibold text-ink-2">
-            {t('team.suggest.reason')} <span className="text-danger">*</span>
-          </label>
-          <Textarea id={ids.reason} value={reason} maxLength={REASON_MAX} required aria-required="true" aria-describedby={ids.reasonHint} placeholder={t('team.suggest.reasonPh')} onChange={(e) => setReason(e.target.value)} />
-          <div className="flex items-start justify-between gap-3">
-            <p id={ids.reasonHint} className={cx('text-[12.5px] leading-snug', !reasonOk && hasChange ? 'text-danger' : 'text-ink-3')}>
-              {!hasChange ? t('team.suggest.needChange') : !reasonOk ? t('team.suggest.needReason') : t('team.suggest.reasonHint')}
-            </p>
-            <span className="shrink-0 text-[12.5px] text-ink-3 tnum">{t('team.counter', { n: reason.length, max: REASON_MAX })}</span>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={ids.reason} className="text-[13px] font-semibold text-ink-2">
+              {t('team.suggest.reason')} <span className="text-danger">*</span>
+            </label>
+            <Textarea id={ids.reason} value={reason} maxLength={REASON_MAX} required aria-required="true" aria-describedby={ids.reasonHint} placeholder={t('team.suggest.reasonPh')} onChange={(e) => setReason(e.target.value)} />
+            <div className="flex items-start justify-between gap-3">
+              <p id={ids.reasonHint} className={cx('text-[12.5px] leading-snug', !reasonOk && hasChange ? 'text-danger' : 'text-ink-3')}>
+                {!hasChange ? t('team.suggest.needChange') : !reasonOk ? t('team.suggest.needReason') : t('team.suggest.reasonHint')}
+              </p>
+              <span className="shrink-0 text-[12.5px] text-ink-3 tnum">{t('team.counter', { n: reason.length, max: REASON_MAX })}</span>
+            </div>
           </div>
-        </div>
         )}
       </div>
     </Dialog>

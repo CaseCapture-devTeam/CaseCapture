@@ -33,6 +33,7 @@ const en = {
     undoFailed: 'This could not be undone. Try again.',
   },
   sheet: {
+    open: 'Change the plan',
     title: 'Change the plan: {{stage}}',
     hint: 'Add steps, or take some out. The change goes into the case as soon as you send it.',
     send: 'Change the plan',
@@ -120,6 +121,7 @@ const ar = {
     undoFailed: 'تعذّر التراجع. حاول مرة أخرى.',
   },
   sheet: {
+    open: 'غيّر الخطة',
     title: 'تغيير الخطة: {{stage}}',
     hint: 'أضف خطوات أو احذف بعضها. يدخل التغيير في الحالة بمجرد إرساله.',
     send: 'غيّر الخطة',

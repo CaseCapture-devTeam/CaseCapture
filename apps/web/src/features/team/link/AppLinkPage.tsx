@@ -3,7 +3,7 @@ import { useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { LoaderCircle, Lock, LockKeyhole, TriangleAlert, WifiOff } from 'lucide-react';
 import { TEAM_LINK_ERROR, TEAM_LINK_ID_RE, TEAM_LINK_PIN_RE } from '@casecapture/shared';
-import i18n from '@/i18n';
+import i18n, { applyDir, type Lang } from '@/i18n';
 import { isApiError, type ApiError } from '@/features/auth/api';
 import { Button, Card, EmptyState, Input } from '@/ui/primitives';
 import { ConfirmHost, ToastHost } from '@/ui/overlays';
@@ -78,7 +78,11 @@ export default function AppLinkPage() {
 
   useEffect(() => {
     const lang = langFromAddress(window.location.search);
-    if (lang && lang !== i18n.language) void i18n.changeLanguage(lang);
+    // (Only for this page: nothing is saved and nothing goes to an account - a dentist who happens to be signed in here keeps their own language.)
+    if (lang && lang !== i18n.language) {
+      void i18n.changeLanguage(lang);
+      applyDir(lang as Lang);
+    }
   }, []);
 
   // The loading screen of the link pages (index.html) covers this address too: it follows the page, and goes away when the PIN question, the case or a calm message is on screen.

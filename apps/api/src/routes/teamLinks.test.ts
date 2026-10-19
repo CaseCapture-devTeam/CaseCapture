@@ -272,6 +272,25 @@ describe('the token and the PIN', () => {
     expect((await via(l)).status).toBe(423);
   });
 
+  it('a link that is used keeps its case alive (the 180 quiet days start again, once a day), a wrong PIN does not', async () => {
+    const { c, l } = await started();
+    const activeAt = async () => Number((await rows<{ active_at: number }>(ctx, sql`select active_at from team_cases where id = ${c.id}`))[0]!.active_at);
+    const first = await activeAt();
+    ctx.advance(100 * DAY);
+    expect((await via(l, '', 'GET', undefined, { proof: b64(32) })).status).toBe(401);
+    expect(await activeAt()).toBe(first);
+    expect((await via(l)).status).toBe(200);
+    expect(await activeAt()).toBe(ctx.now());
+    // another 100 days: the case is 200 days old, but the link kept it alive
+    ctx.advance(100 * DAY);
+    expect((await via(l)).status).toBe(200);
+    // used twice in the same day: the clock moves once
+    const at = await activeAt();
+    ctx.advance(60_000);
+    expect((await via(l)).status).toBe(200);
+    expect(await activeAt()).toBe(at);
+  });
+
   it('refreshes "last used" at most every ten minutes', async () => {
     const { l } = await started();
     await via(l);

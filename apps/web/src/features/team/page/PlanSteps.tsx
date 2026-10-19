@@ -68,14 +68,14 @@ export function PlanSteps({ data }: { data: PageData }) {
       </div>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] items-start gap-4">
         {view.journey.stages.map((stage, i) => (
-          <StageColumn key={stage.id} stage={stage} index={i} tt={tt} lang={lang} say={data.say} canSuggest={view.canPropose} onSuggest={() => actions.suggest(stage)} />
+          <StageColumn key={stage.id} stage={stage} index={i} tt={tt} lang={lang} say={data.say} canSuggest={view.canPropose} link={!!data.link} onSuggest={() => actions.suggest(stage)} />
         ))}
       </div>
     </Card>
   );
 }
 
-function StageColumn({ stage, index, tt, lang, say, canSuggest, onSuggest }: { stage: StageView; index: number; tt: CaseTeeth; lang: 'en' | 'ar'; say: (text: string) => string; canSuggest: boolean; onSuggest: () => void }) {
+function StageColumn({ stage, index, tt, lang, say, canSuggest, link, onSuggest }: { stage: StageView; index: number; tt: CaseTeeth; lang: 'en' | 'ar'; say: (text: string) => string; canSuggest: boolean; link: boolean; onSuggest: () => void }) {
   const { t } = useTranslation();
   const headingId = useId();
   return (
@@ -109,7 +109,7 @@ function StageColumn({ stage, index, tt, lang, say, canSuggest, onSuggest }: { s
       {canSuggest && (
         <div className="mt-3">
           <Button variant="secondary" icon={<Lightbulb className="size-4" />} onClick={onSuggest} className="max-sm:w-full">
-            {t('team.suggest.button')}
+            {t(link ? 'team.link.sheet.open' : 'team.suggest.button')}
           </Button>
         </div>
       )}

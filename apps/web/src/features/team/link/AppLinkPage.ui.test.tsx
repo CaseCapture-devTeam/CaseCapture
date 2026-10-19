@@ -101,6 +101,11 @@ describe('the link page', () => {
     expect(h.q('[data-testid="link-frame"]')).not.toBeNull();
     // no link out of the frame: nothing in it goes back to the signed-in app's list
     expect(h.all('a').some((a) => (a.getAttribute('href') ?? '').startsWith('/cases'))).toBe(false);
+    // plan edits go in by themselves here: the words say "change", not "suggest"
+    await h.click(h.q('#team-tab-track'));
+    await until(() => h.all('li[data-step]').length > 0);
+    expect(h.body()).toContain('Change the plan');
+    expect(h.body()).not.toContain('Suggest a change');
     // the browser keeps the PIN's PROOF (not the PIN) for next time
     const kept = localStorage.getItem(`cc.link.${LINK_ID}`);
     expect(kept).toBe(proof);
@@ -175,6 +180,9 @@ describe('the link page', () => {
     await open();
     await until(() => document.documentElement.lang === 'ar' || i18n.language === 'ar');
     await flush(300);
+    expect(document.documentElement.dir).toBe('rtl');
+    // only this page reads the address's language: nothing is saved as the browser's choice
+    expect(localStorage.getItem('cc.lang')).toBeNull();
     expect(h.body()).toContain('اكتب رمز PIN');
     expect(h.body()).not.toContain('Type the PIN');
     await i18n.changeLanguage('ar');

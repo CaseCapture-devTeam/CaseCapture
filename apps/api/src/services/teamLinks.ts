@@ -18,7 +18,7 @@ import type { Db } from '../db/client.js';
 import { guard, isGuardFailure, isUniqueViolation, rowsOfBatchEntry, type BatchItem } from '../db/atomic.js';
 import { num } from '../db/sql.js';
 import { ApiError } from '../lib/errors.js';
-import { activeUserSql, addTeamBlob, aliveSql, appendTeamEntry, gone, leadAliveSql, openTeamCase, readTeamBlob, readTeamBody, runBatch, type TeamCaseDeps } from './teamCases.js';
+import { DAY_MS, activeUserSql, addTeamBlob, aliveSql, appendTeamEntry, gone, leadAliveSql, openTeamCase, readTeamBlob, readTeamBody, runBatch, type TeamCaseDeps } from './teamCases.js';
 import type { PushRow } from './pushNotify.js';
 
 /**
@@ -137,7 +137,7 @@ export interface LinkSession {
 
 /**
  * Check a request's credentials. ONE batch (one database call): wrong proofs of a link whose token is right are counted and lock the link at the fifth, a right proof clears the count
- * (and refreshes `last_used_at` at most every ten minutes), then one select says what is true now. Never writes anything for a wrong token or an unknown link.
+ * (and refreshes `last_used_at` at most every ten minutes, and the case's own quiet-days clock at most once a day), then one select says what is true now. Never writes anything for a wrong token or an unknown link.
  *   404 `team_link_gone`: unknown, stopped, dead case, or the token is wrong.  423 `team_link_locked`: five wrong proofs.  401 `team_link_pin`: the proof is wrong (`fields[0].code` = tries left).
  */
 export async function authenticateLink(db: Db, config: Pick<Config, 'ACCESS_TOKEN_SECRET'>, linkId: string, token: string | undefined, proof: string | undefined, now: number): Promise<LinkSession> {
@@ -151,9 +151,12 @@ export async function authenticateLink(db: Db, config: Pick<Config, 'ACCESS_TOKE
       where ${mine} and locked_at is null and pin_hash <> ${pinHash}`),
     db.run(sql`update team_links set wrong_pins = 0 where ${mine} and locked_at is null and pin_hash = ${pinHash} and wrong_pins > 0`),
     db.run(sql`update team_links set last_used_at = ${now} where ${mine} and locked_at is null and pin_hash = ${pinHash} and (last_used_at is null or last_used_at < ${now - TOUCH_EVERY_MS})`),
+    // A link that is really used keeps its case alive (the 180 quiet days start again, at most once a day): the link lives until the dentist stops it, not until nobody has written for half a year.
+    db.run(sql`update team_cases set active_at = ${now} where active_at < ${now - DAY_MS}
+      and exists (select 1 from team_links where ${mine} and team_links.team_case_id = team_cases.id and locked_at is null and pin_hash = ${pinHash})`),
     db.all(sql`select id, team_case_id, lead_id, pin_hash = ${pinHash} as pin_ok, wrong_pins, locked_at from team_links where ${mine}`),
   ]);
-  const row = rowsOfBatchEntry(raw[3])[0];
+  const row = rowsOfBatchEntry(raw[4])[0];
   if (!row) throw linkGone();
   if (row.locked_at !== null && row.locked_at !== undefined) throw new ApiError(423, TEAM_LINK_ERROR.locked, 'This link is locked. Ask for a new one.');
   if (!num(row.pin_ok)) {

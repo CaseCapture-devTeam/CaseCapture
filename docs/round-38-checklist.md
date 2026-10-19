@@ -45,6 +45,7 @@ Only: the link id, a fingerprint (SHA-256) of the secret code, a scrambled check
 - You are not sent a notification for each change (the Activity lists them); colleagues on the case get the usual "activity" notice.
 - Photos added through the link count towards the case's photo limits (80 photos, 32 MB).
 - A scene in the "How it works" story for this feature is **not** made yet.
+- A link that is really used keeps its case alive (the 180 quiet days start again, at most once a day); a link nobody opens for half a year with no other activity ends with its case.
 
 ### For the next merge
 - Migration `0047_team_links.sql` (journal idx 47). Migration 0046 is the Issues branch: when both are merged, check the journal order; the snapshot `0047_snapshot.json` chains to the 0045 snapshot - set its `prevId` to the 0046 snapshot id after merging.
