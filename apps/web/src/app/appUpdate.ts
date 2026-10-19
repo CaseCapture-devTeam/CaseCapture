@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { registerSW } from 'virtual:pwa-register';
+import { afterLinkPageShown } from '@/lib/bootLoader';
 import { useDrive } from '@/features/drive/store';
 import { isBusy } from './busy';
 import { ownBuildId } from './buildId';
@@ -626,35 +627,41 @@ export function startAppUpdate(): () => void {
     unsubDrive();
   };
 
-  try {
-    registerSW({
-      immediate: true,
-      // Waiting versions are found by sync/check below; the helper's own reload-on-takeover is turned off (it would reload every
-      // window at once, losing what is being typed in the others): onControllerChange decides instead.
-      onNeedRefresh: () => syncFromRegistration(registration),
-      onNeedReload: () => undefined,
-      onRegisteredSW(_url: string, reg: ServiceWorkerRegistration | undefined) {
-        if (!reg) return;
-        registration = reg;
-        bootWorker = navigator.serviceWorker.controller ?? reg.active ?? null;
-        reg.addEventListener?.('updatefound', onUpdateFound);
-        syncFromRegistration(reg);
-        // After an automatic reload: if the page that came back is already on the new version nothing is waiting any more (all
-        // good); if a version is STILL waiting right after the load, the reload did not work: never reload by itself again.
-        const last = readAutoRecord();
-        if (last?.pending) {
-          if (useAppUpdate.getState().ready) autoBlocked = true;
-          else writeAutoRecord({ at: last.at, pending: false });
-        }
-        void check();
-        evaluateAuto();
-      },
-    } as Parameters<typeof registerSW>[0]);
-  } catch {
-    /* registering failed: the app simply keeps working as it is */
-  }
+  // On a link page (a shared case, a patient page, an invitation) the offline worker waits until the page is drawn: its first install downloads the whole app
+  // (about 3 MB) and would take the visitor's connection away from the page they came for. Everywhere else it registers at once.
+  const register = () => {
+    try {
+      registerSW({
+        immediate: true,
+        // Waiting versions are found by sync/check below; the helper's own reload-on-takeover is turned off (it would reload every
+        // window at once, losing what is being typed in the others): onControllerChange decides instead.
+        onNeedRefresh: () => syncFromRegistration(registration),
+        onNeedReload: () => undefined,
+        onRegisteredSW(_url: string, reg: ServiceWorkerRegistration | undefined) {
+          if (!reg) return;
+          registration = reg;
+          bootWorker = navigator.serviceWorker.controller ?? reg.active ?? null;
+          reg.addEventListener?.('updatefound', onUpdateFound);
+          syncFromRegistration(reg);
+          // After an automatic reload: if the page that came back is already on the new version nothing is waiting any more (all
+          // good); if a version is STILL waiting right after the load, the reload did not work: never reload by itself again.
+          const last = readAutoRecord();
+          if (last?.pending) {
+            if (useAppUpdate.getState().ready) autoBlocked = true;
+            else writeAutoRecord({ at: last.at, pending: false });
+          }
+          void check();
+          evaluateAuto();
+        },
+      } as Parameters<typeof registerSW>[0]);
+    } catch {
+      /* registering failed: the app simply keeps working as it is */
+    }
+  };
+  const cancelRegister = afterLinkPageShown(register);
 
   const stop = () => {
+    cancelRegister();
     document.removeEventListener('visibilitychange', onVisible);
     document.removeEventListener('keydown', onTyped, inputOpts);
     document.removeEventListener('input', onTyped, inputOpts);

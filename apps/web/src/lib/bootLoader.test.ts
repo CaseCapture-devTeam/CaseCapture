@@ -160,3 +160,70 @@ describe('reading a body and counting the bytes', () => {
     expect(await readBodyBytes(noStream, () => undefined)).toEqual(bytes);
   });
 });
+
+describe('the offline worker waits for the link page', () => {
+  const fresh = async () => {
+    vi.resetModules();
+    return import('./bootLoader');
+  };
+  afterEach(() => window.history.pushState({}, '', '/'));
+
+  it('knows the link addresses', async () => {
+    const { isLinkPath } = await fresh();
+    for (const p of ['/s/AbCd', '/p/AbCd', '/j/AbCd', '/e/AbCd']) expect(isLinkPath(p)).toBe(true);
+    for (const p of ['/', '/s', '/s/', '/settings/sync', '/portfolio', '/dr/x', '/cases/s/x']) expect(isLinkPath(p)).toBe(false);
+  });
+
+  it('runs at once on any other page, and where the loading screen is not up', async () => {
+    const m = await fresh();
+    const fn = vi.fn();
+    m.afterLinkPageShown(fn);
+    expect(fn).toHaveBeenCalledTimes(1);
+    window.history.pushState({}, '', '/s/AbCdEfGh');
+    m.afterLinkPageShown(fn); // a link address but no loading screen (an in-app navigation)
+    expect(fn).toHaveBeenCalledTimes(2);
+  });
+
+  it('on a link page waits for the page to be drawn (done) and a short pause, and also for a page that showed its own message (fail)', async () => {
+    window.history.pushState({}, '', '/s/AbCdEfGh');
+    install();
+    const m = await fresh();
+    const fn = vi.fn();
+    m.afterLinkPageShown(fn);
+    vi.advanceTimersByTime(10_000);
+    expect(fn).not.toHaveBeenCalled();
+    m.loaderDone();
+    vi.advanceTimersByTime(1400);
+    expect(fn).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(200);
+    expect(fn).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(60_000);
+    expect(fn).toHaveBeenCalledTimes(1);
+
+    const failed = vi.fn();
+    const m2 = await fresh();
+    m2.afterLinkPageShown(failed);
+    m2.loaderFail();
+    vi.advanceTimersByTime(1600);
+    expect(failed).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not wait for ever for a page that never finishes, and can be cancelled', async () => {
+    window.history.pushState({}, '', '/p/AbCdEfGh');
+    install();
+    const m = await fresh();
+    const late = vi.fn();
+    m.afterLinkPageShown(late);
+    vi.advanceTimersByTime(29_000);
+    expect(late).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(2000);
+    expect(late).toHaveBeenCalledTimes(1);
+
+    const cancelled = vi.fn();
+    const cancel = m.afterLinkPageShown(cancelled);
+    cancel();
+    m.loaderDone();
+    vi.advanceTimersByTime(60_000);
+    expect(cancelled).not.toHaveBeenCalled();
+  });
+});

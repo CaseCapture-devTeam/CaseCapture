@@ -1,4 +1,4 @@
-import { consoleEn } from './console';
+import { publicEn } from './console/public';
 import { support } from './support';
 import { accountExtra, appConfig, authExtra, emailChange, legal, profile } from './console/misc';
 import { driveI18n } from '@/features/drive/i18n';
@@ -564,7 +564,8 @@ const en = {
     loggedOutFailed: 'Could not log out. Please try again.',
     ...accountExtra.en,
   },
-  console: consoleEn,
+  // only the few words the rest of the app needs; the rest of the console's words load when the console opens (consoleText.ts)
+  console: publicEn,
   emailChange: emailChange.en,
   profile: profile.en,
   legal: legal.en,

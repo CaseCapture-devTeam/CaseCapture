@@ -2,6 +2,7 @@
 // Measures what a share link (/s/<id>#<key>) downloads on a COLD first open (empty cache, no offline worker): every request, its size on the wire
 // (gzip, about what the host sends) and when the case was drawn. Used to compare two builds:
 //   node scripts/measure-link-open.mjs dist            (a built app folder; add --path=/p/abc... to try another link page)
+// Options: --sw (let the offline worker install, as on a real first visit), --kbps=1500 (slow the network down, with 150 ms delay), --all (list every file).
 // The server's answers are made up (a small encrypted page); nothing leaves the machine.
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
@@ -41,27 +42,36 @@ await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
 const base = `http://127.0.0.1:${server.address().port}`;
 
 const browser = await chromium.launch();
-const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+const withWorker = process.argv.includes('--sw');
+const kbps = Number((process.argv.find((a) => a.startsWith('--kbps=')) ?? '--kbps=0').slice(7));
+const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: withWorker ? 'allow' : 'block' });
 await context.route('**/v1/**', (r) => {
   const u = new URL(r.request().url()).pathname;
   if (r.request().method() === 'GET' && /\/v1\/public\/(share|patient-page)\//.test(u) && !/\/(visit|beacon)$/.test(u)) return r.fulfill({ status: 200, contentType: 'application/octet-stream', body: Buffer.from(blob) });
   return r.fulfill({ status: 204 });
 });
 const page = await context.newPage();
+if (kbps > 0) {
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Network.enable');
+  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: (kbps * 1024) / 8, uploadThroughput: (kbps * 1024) / 8 });
+}
 const rows = [];
-page.on('response', async (res) => {
+let t0 = Date.now();
+context.on('response', async (res) => {
   try {
+    const at = Date.now() - t0;
     const body = await res.body();
-    rows.push({ url: new URL(res.url()).pathname, raw: body.length, wire: gzipSync(body).length });
+    rows.push({ url: new URL(res.url()).pathname, raw: body.length, wire: gzipSync(body).length, at });
   } catch {
     /* a response without a body */
   }
 });
-const t0 = Date.now();
+t0 = Date.now();
 await page.goto(`${base}${pathArg}#${b64url(raw)}`, { waitUntil: 'commit' });
 await page.waitForSelector('[data-share-view="ready"], [data-patient-view="ready"], [data-share-view="badKey"], [data-patient-view="badKey"]', { timeout: 60_000 });
 const ms = Date.now() - t0;
-await page.waitForTimeout(1500);
+await page.waitForTimeout(withWorker ? 8000 : 1500);
 await browser.close();
 server.close();
 
@@ -70,6 +80,8 @@ const sumRaw = (f) => rows.filter(f).reduce((n, r) => n + r.raw, 0);
 const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
 const js = (r) => /\.m?js$/.test(r.url);
 console.log(`requests: ${rows.length}   total gzip: ${kb(sum(() => true))}   total raw: ${kb(sumRaw(() => true))}   reached the case in ${ms} ms (no throttling)`);
+const before = rows.filter((r) => r.at <= ms);
+console.log(`until the case was drawn (${ms} ms): ${before.length} requests, gzip ${kb(before.reduce((n, r) => n + r.wire, 0))}`);
 console.log(`scripts: ${rows.filter(js).length} files, gzip ${kb(sum(js))}, raw ${kb(sumRaw(js))}`);
 console.log(`text chunks (assets/i18n): ${rows.filter((r) => r.url.includes('/assets/i18n/')).length} files, gzip ${kb(sum((r) => r.url.includes('/assets/i18n/')))}`);
 for (const r of [...rows].sort((a, b) => b.wire - a.wire).slice(0, 25)) console.log(`${kb(r.wire).padStart(10)}  ${kb(r.raw).padStart(10)}  ${r.url}`);

@@ -4,6 +4,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import en from './en';
 import ar from './ar';
+// the Owner Console's words are not part of en / ar (they load when the console opens, see consoleText.ts): they count as `console.*` here
+import { consoleAr, consoleEn } from './console';
+import { publicAr, publicEn } from './console/public';
 // the home page film's words are added to the translations when the film loads (see features/home/film/i18n.ts): they count as `home.film.*` here
 import { FILM_WORDS } from '../features/home/film/words';
 
@@ -31,12 +34,24 @@ function sourceFiles(dir: string, out: string[] = []): string[] {
 describe('translations', () => {
   const enKeys = flatten(en);
   const arKeys = flatten(ar);
+  for (const k of flatten(consoleEn, 'console')) enKeys.add(k);
+  for (const k of flatten(consoleAr, 'console')) arKeys.add(k);
   for (const k of flatten(FILM_WORDS.en, 'home.film')) enKeys.add(k);
   for (const k of flatten(FILM_WORDS.ar, 'home.film')) arKeys.add(k);
 
   it('every English string has an Arabic one, and the other way round', () => {
     expect([...enKeys].filter((k) => !arKeys.has(k))).toEqual([]);
     expect([...arKeys].filter((k) => !enKeys.has(k))).toEqual([]);
+  });
+
+  it('the few console words that are always loaded are exactly the same words as in the full console text', () => {
+    const same = (pub: object, full: object, prefix: string): string[] =>
+      Object.entries(pub).flatMap(([k, v]) => {
+        const f = (full as Record<string, unknown>)[k];
+        return v && typeof v === 'object' ? same(v, (f ?? {}) as object, `${prefix}.${k}`) : f === v ? [] : [`${prefix}.${k}`];
+      });
+    expect(same(publicEn, consoleEn, 'en')).toEqual([]);
+    expect(same(publicAr, consoleAr, 'ar')).toEqual([]);
   });
 
   it('every plural string has all the forms its language needs', () => {

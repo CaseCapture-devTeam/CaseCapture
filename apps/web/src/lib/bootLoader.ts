@@ -23,6 +23,15 @@ export const LOADER_UNLOCK_END = 97;
 
 const loader = (): Loader | null => (typeof window === 'undefined' ? null : ((window as unknown as { __ccLoader?: Loader }).__ccLoader ?? null));
 
+let ended = false;
+const endListeners = new Set<() => void>();
+function end(): void {
+  ended = true;
+  const fns = [...endListeners];
+  endListeners.clear();
+  fns.forEach((fn) => fn());
+}
+
 /** Tell the loading screen how far the page is (0 to 100; it never goes back) and what it is doing now. */
 export function loaderSet(pct: number, step?: LoaderStep): void {
   try {
@@ -38,6 +47,7 @@ export function loaderDone(): void {
   } catch {
     /* see above */
   }
+  end();
 }
 /** Something went wrong: take the screen away at once so the page's own message is seen. */
 export function loaderFail(): void {
@@ -46,6 +56,43 @@ export function loaderFail(): void {
   } catch {
     /* see above */
   }
+  end();
+}
+
+/** True for the addresses whose first screen is the loading screen of index.html (a shared case, a patient page, an invitation, an `/e/` page). */
+export const isLinkPath = (path: string): boolean => /^\/(s|p|j|e)\/[^/?#]+/.test(path);
+
+/**
+ * Runs `fn` once the link page has finished (its case is drawn or it showed its own message) plus a short pause, so that what the app does quietly in the
+ * background (the offline copy of the whole app, about 3 MB) never competes with the page the visitor came for. On any other page, or when the loading
+ * screen is not there, `fn` runs at once. A page that never finishes does not hold it back for ever (`maxMs`). Returns a cancel function.
+ */
+export function afterLinkPageShown(fn: () => void, opts: { pauseMs?: number; maxMs?: number } = {}): () => void {
+  if (typeof window === 'undefined' || !isLinkPath(window.location.pathname) || !loader() || ended) {
+    fn();
+    return () => undefined;
+  }
+  let cancelled = false;
+  let pause = 0;
+  const run = () => {
+    if (cancelled) return;
+    cancelled = true;
+    window.clearTimeout(pause);
+    window.clearTimeout(cap);
+    endListeners.delete(onEnd);
+    fn();
+  };
+  const onEnd = () => {
+    pause = window.setTimeout(run, opts.pauseMs ?? 1500);
+  };
+  const cap = window.setTimeout(run, opts.maxMs ?? 30_000);
+  endListeners.add(onEnd);
+  return () => {
+    cancelled = true;
+    window.clearTimeout(pause);
+    window.clearTimeout(cap);
+    endListeners.delete(onEnd);
+  };
 }
 
 /** Runs `fn` once what React just committed has been painted (two frames; a timer covers a tab that does not draw). */
