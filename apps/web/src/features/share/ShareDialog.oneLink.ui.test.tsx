@@ -138,6 +138,16 @@ async function serve(req: Sent): Promise<Response> {
     links.push(l);
     return json({ share: dto(l) }, 201);
   }
+  const boxFor = url.pathname.match(/\/share\/([^/]+)\/box$/)?.[1];
+  if (req.method === 'PUT' && boxFor) {
+    const l = links.find((x) => x.id === boxFor && x.alive);
+    if (!l) return json({ error: { code: 'not_found', message: 'none' } }, 404);
+    if (!l.box) {
+      l.box = req.headers['x-share-key-box'] ?? null;
+      l.ref ??= req.headers['x-share-case']?.toLowerCase() ?? null;
+    }
+    return json({ share: dto(l) });
+  }
   if (req.method === 'DELETE') {
     const l = links.find((x) => x.id === url.pathname.split('/').pop() && x.alive);
     if (!l) return json({ error: { code: 'not_found', message: 'none' } }, 404);
@@ -360,6 +370,58 @@ describe('a second device', () => {
     await settle(100);
     expect(links[0]!.alive).toBe(false);
     expect(q('[data-testid="share-locked-card"]')).toBeNull();
+  });
+});
+
+describe('every device can show every link, also the ones made before links kept a locked key', () => {
+  it('the device that holds the key locks it for the account once (only the box goes up); the tablet then shows the same link', async () => {
+    // The phone made the link while it had no account lock yet: the server holds no box.
+    lock.pub = null;
+    lock.priv = null;
+    await openOn('phone');
+    await makeLink();
+    const phoneUrl = urlValues()[0]!;
+    const key = phoneUrl.split('#')[1]!;
+    expect(links[0]!.box).toBeNull();
+
+    // Later the phone has the account lock: opening the dialog lights the box up on the server, once.
+    lock.pub = lock.pair!.pub;
+    lock.priv = lock.pair!.priv;
+    log = [];
+    await openOn('phone');
+    const puts = log.filter((r) => r.method === 'PUT');
+    expect(puts).toHaveLength(1);
+    expect(puts[0]!.url).toContain(`/share/${IDS[0]}/box`);
+    expect(puts[0]!.headers['x-share-case']).toBe(REF);
+    expect(await openSealed(lock.priv!, puts[0]!.headers['x-share-key-box']!)).toBe(key);
+    expect(puts[0]!.body).toBeNull();
+    // The raw key is in no address, no header and no body of any request.
+    const text = log.map((r) => `${r.url} ${JSON.stringify(r.headers)}`).join(' ');
+    expect(text).not.toContain(key);
+    expect(links[0]!.box).not.toBeNull();
+
+    // A second opening has nothing left to send.
+    log = [];
+    await openOn('phone');
+    expect(log.filter((r) => r.method === 'PUT')).toHaveLength(0);
+
+    // The tablet shows the very same link, with no "made on another device" card.
+    await openOn('tablet');
+    expect(urlValues()).toEqual([phoneUrl]);
+    expect(q('[data-testid="share-locked-card"]')).toBeNull();
+    expect(log.filter((r) => r.method === 'POST')).toHaveLength(0);
+  });
+
+  it('a device without the account lock sends nothing and the link stays as it was', async () => {
+    lock.pub = null;
+    lock.priv = null;
+    await openOn('phone');
+    await makeLink();
+    log = [];
+    await openOn('phone');
+    expect(log.filter((r) => r.method === 'PUT')).toHaveLength(0);
+    expect(links[0]!.box).toBeNull();
+    expect(urlValues()).toHaveLength(1);
   });
 });
 

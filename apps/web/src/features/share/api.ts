@@ -121,6 +121,21 @@ export async function updateShareCopy(id: string, bytes: Uint8Array): Promise<Sh
   }
 }
 
+/**
+ * "Lock the key of an older link": this device holds the key of a link the server has no locked key for; it sends the key locked for the ACCOUNT (never the key itself) and the case's
+ * anonymous id, so every other device of the dentist can show the same link. Resolves with the link as the server now has it, or null when the link is gone. Other failures throw.
+ */
+export async function putShareKeyBox(id: string, caseRef: string, keyBox: string): Promise<ShareDto | null> {
+  if (!SHARE_ID_RE.test(id)) return null;
+  try {
+    const res = await authedCall<UpdateShareResponse>('PUT', `/share/${id}/box`, undefined, { [SHARE_CASE_HEADER]: caseRef, [SHARE_KEY_BOX_HEADER]: keyBox });
+    return res.share;
+  } catch (e) {
+    if (isApiError(e) && e.status === 404) return null;
+    throw e;
+  }
+}
+
 /** The failures of a follow the follower can act on. */
 export type ShareFollowFailure = 'gone' | 'own' | 'followers_full' | 'follows_full';
 export class ShareFollowError extends Error {

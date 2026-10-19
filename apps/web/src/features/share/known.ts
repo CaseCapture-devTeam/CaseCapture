@@ -1,10 +1,11 @@
 import type { ShareDto } from '@casecapture/shared';
 import type { CaseRecord } from '@/domain/types';
+import { db } from '@/storage/db';
 import { ensureSyncId } from '@/features/sync/syncId';
 import { boxOf, openBoxText } from '@/features/team/accountBox';
-import { listShares, listSharesForCase } from './api';
+import { listShares, listSharesForCase, putShareKeyBox } from './api';
 import { SHARE_KEY_CHARS } from './crypto';
-import { forgetShare, loadShares, rememberShare, type ShareLocal } from './store';
+import { allLocalShares, forgetShare, loadShares, rememberShare, type ShareLocal } from './store';
 
 /**
  * ONE CASE = ONE LINK on every device. A link made on the phone is found on the tablet: the server knows which alive links a case has (by the case's anonymous id) and keeps each link's
@@ -88,10 +89,56 @@ export async function syncCaseLinks(c: Pick<CaseRecord, 'id' | 'syncId'>, opts: 
       out.push({ id: l.shareId, local: l, dto: byId.get(l.shareId) ?? null });
     }
   }
+  if (online) await lockKeysOfOlderLinks(c, out);
   return out.sort((a, b) => (b.dto?.createdAt ?? b.local?.createdAt ?? 0) - (a.dto?.createdAt ?? a.local?.createdAt ?? 0));
+}
+
+/**
+ * EVERY DEVICE CAN SHOW EVERY LINK. A link this device holds the key of, that the server has no locked key for (made before links kept one, or on a device that had no account lock yet),
+ * gets its key locked for the dentist's account NOW and sent once: from then on any of the dentist's signed-in devices opens it (see `adopt`). The server only ever receives the locked box.
+ * Changes the entries of `links` in place (their `dto` becomes the server's answer). A device without the account lock, an offline server and a link that is gone are all quietly skipped. Never throws.
+ */
+async function lockKeysOfOlderLinks(c: Pick<CaseRecord, 'id' | 'syncId'>, links: CaseLink[]): Promise<void> {
+  const todo = links.filter((l) => l.local && l.dto && !l.dto.keyBox);
+  if (todo.length === 0) return;
+  try {
+    const caseRef = await ensureSyncId(c);
+    for (const link of todo) {
+      const box = await boxOf(link.local!.key);
+      if (!box) return; // no account lock on this device: none of the others could be locked either
+      const dto = await putShareKeyBox(link.id, caseRef, box);
+      if (dto) link.dto = { ...dto, keyBox: dto.keyBox ?? box };
+    }
+  } catch {
+    /* the next opening tries again */
+  }
 }
 
 /** The case's anonymous id and the link key locked for the account (null when this device has no account lock): what a create sends so other devices find the link. */
 export async function caseAndBox(c: Pick<CaseRecord, 'id' | 'syncId'>, keyB64: string): Promise<{ caseRef: string; keyBox: string | null }> {
   return { caseRef: await ensureSyncId(c), keyBox: await boxOf(keyB64) };
+}
+
+/**
+ * Once after the app opens: every link whose key THIS device holds and the server has no locked key for gets its key locked for the account (see `lockKeysOfOlderLinks`), without the dentist
+ * having to open the case. Costs one list call when the device holds links, nothing otherwise. Never throws.
+ */
+export async function lockKeysOfHeldLinks(): Promise<void> {
+  try {
+    const held = await allLocalShares();
+    if (held.length === 0) return;
+    const alive = new Map((await listShares()).shares.map((s) => [s.id, s]));
+    const byCase = new Map<string, CaseLink[]>();
+    for (const l of held) {
+      const dto = alive.get(l.shareId);
+      if (!dto || dto.keyBox) continue;
+      byCase.set(l.caseId, [...(byCase.get(l.caseId) ?? []), { id: l.shareId, local: l, dto }]);
+    }
+    for (const [caseId, links] of byCase) {
+      const c = await db.cases.get(caseId);
+      if (c) await lockKeysOfOlderLinks(c, links);
+    }
+  } catch {
+    /* the next opening tries again */
+  }
 }
