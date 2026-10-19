@@ -67,6 +67,8 @@ export interface StageSplit {
   storageKinds: Partial<Record<StorageKind, number>>;
   /** Storage time by table (cases, pictures, settings, thumbnail copies, backup notes, other): which table the device's database spent the step's time in. Only tables that took time are listed. */
   storageTables?: Partial<Record<TableGroup, number>>;
+  /** Of the `other` tables, which ones took the time (the names of the database tables, e.g. `tombstones`): the group alone said nothing about where it went. */
+  otherTables?: Record<string, number>;
   /** The slowest single storage request of the step. */
   slowestStorage: { kind: StorageKind; ms: number } | null;
   waiting: number;
@@ -303,6 +305,11 @@ export function createRecorder(opts: RecorderOptions): Recorder {
       const v = Math.round(unionMs(mine, rs.t0, end));
       if (v > 0) storageTables[g] = v;
     }
+    const otherTables: Record<string, number> = {};
+    for (const name of new Set(spans.filter((s) => s.table !== undefined && tableGroupOf(s.table) === 'other' && /^[A-Za-z0-9_]{1,40}$/.test(s.table)).map((s) => s.table!))) {
+      const v = Math.round(unionMs(spans.filter((s) => s.table === name).map((s) => [s.a, s.b] as const), rs.t0, end));
+      if (v > 0) otherTables[name] = v;
+    }
     const storage = unionMs(spans.map((s) => [s.a, s.b] as const), rs.t0, end);
     let slowestStorage: StageSplit['slowestStorage'] = null;
     for (const s of spans) if (!slowestStorage || s.b - s.a > slowestStorage.ms) slowestStorage = { kind: s.kind, ms: Math.round(s.b - s.a) };
@@ -315,6 +322,7 @@ export function createRecorder(opts: RecorderOptions): Recorder {
       storage: Math.round(storage),
       storageKinds,
       storageTables,
+      ...(Object.keys(otherTables).length ? { otherTables } : {}),
       slowestStorage,
       waiting: Math.max(0, Math.round(ms - busy)),
       paused: Math.round(rs.paused),

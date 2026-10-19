@@ -491,6 +491,9 @@ function StageSplitLines({ s, ms }: { s: StageReport; ms: (v: number) => string 
   const x = s.split!;
   const kinds = STORAGE_KINDS.filter((k) => (x.storageKinds[k] ?? 0) > 0).map((k) => `${t(`syncDetails.split.kinds.${k}`)} ${ms(x.storageKinds[k]!)}`);
   const tables = TABLE_GROUPS.filter((g) => (x.storageTables?.[g] ?? 0) > 0).map((g) => `${t(`syncDetails.split.tableNames.${g}`)} ${ms(x.storageTables![g]!)}`);
+  const others = Object.entries(x.otherTables ?? {})
+    .sort((a, b) => b[1] - a[1])
+    .map(([name, v]) => `${name} ${ms(v)}`);
   return (
     <div className="ms-5 text-[12.5px] text-ink-3" data-split>
       <p>{t('syncDetails.split.main', { internet: ms(x.internet), storage: ms(x.storage), waiting: ms(x.waiting) })}</p>
@@ -503,6 +506,7 @@ function StageSplitLines({ s, ms }: { s: StageReport; ms: (v: number) => string 
       )}
       {kinds.length > 0 && <p>{t('syncDetails.split.busy', { list: kinds.join(', ') })}</p>}
       {tables.length > 0 && <p data-split-tables>{t('syncDetails.split.tables', { list: tables.join(' · ') })}</p>}
+      {others.length > 0 && <p data-split-other>{t('syncDetails.split.otherTables', { list: others.join(', ') })}</p>}
       {x.slowestStorage && x.slowestStorage.ms >= 1_000 && <p>{t('syncDetails.split.slowStorage', { kind: t(`syncDetails.split.kinds.${x.slowestStorage.kind}`), time: ms(x.slowestStorage.ms) })}</p>}
       {x.refreshLock >= 100 && <p>{t('syncDetails.split.refreshLock', { time: ms(x.refreshLock) })}</p>}
       {x.paused >= 1_000 && <p className="text-warn">{t('syncDetails.split.paused', { time: ms(x.paused) })}</p>}

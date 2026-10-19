@@ -227,7 +227,7 @@ describe('Owner Console Issues', () => {
       expect(res.status).toBe(200);
       expect(res.headers.get('content-type')).toContain('text/csv');
       const text = await res.text();
-      const [head, ...rows] = text.replace(/^﻿/, '').trim().split('\r\n');
+      const [head, ...rows] = (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text).trim().split('\r\n');
       expect(head).toBe('id,createdAt,kind,signature,build,dentistId,dentist,formFactor,os,browser,installed,country,region,asn,provider,colo,http,netType,note');
       expect(rows.length).toBeGreaterThanOrEqual(4);
       expect(text).toContain('Vodafone Egypt');

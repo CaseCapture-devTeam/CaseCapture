@@ -75,6 +75,24 @@ describe('where the time of a step went', () => {
     expect(r.rec.list()[0]!.stages[0]!.split!.storageTables).toEqual({ cases: 1_500, photos: 5_000, kv: 500, other: 100 });
   });
 
+  it('names the tables behind "other" with their time (a table name only, overlapping requests counted once)', () => {
+    const r = rig({
+      spans: [
+        { kind: 'cases', table: 'snapshots', start: 9_000, end: 9_100 },
+        { kind: 'cases', table: 'snapshots', start: 9_050, end: 9_300 },
+        { kind: 'cases', table: 'tombstones', start: 1_000, end: 1_600 },
+        { kind: 'cases', table: 'cases', start: 2_000, end: 2_100 },
+        { kind: 'cases', table: 'odd table!', start: 3_000, end: 3_100 },
+      ],
+    });
+    r.rec.begin({ why: 'start', manual: false, quiet: false });
+    r.rec.stage('send');
+    r.tick(10_000);
+    r.rec.endStage();
+    r.rec.finish('ok');
+    expect(r.rec.list()[0]!.stages[0]!.split!.otherTables).toEqual({ snapshots: 300, tombstones: 600 });
+  });
+
   it('tells the storage work by kind, and the slowest single storage request', () => {
     const r = rig({
       spans: [

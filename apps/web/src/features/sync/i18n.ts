@@ -105,6 +105,7 @@ const en = {
     refreshLock: 'Waiting for another window’s sign-in renewal: {{time}}',
     kinds: { health: 'health check', cases: 'reading cases', pictures: 'reading pictures', settings: 'reading settings', writing: 'writing' },
     tables: 'Storage time by table: {{list}}',
+    otherTables: 'Of "other", these tables: {{list}}',
     tableNames: { cases: 'cases', photos: 'pictures', kv: 'settings', photoTiny: 'thumbnail copies', photoSync: 'backup notes', other: 'other' },
   },
   storageTest: {
@@ -366,6 +367,7 @@ const ar = {
     refreshLock: 'انتظار تجديد تسجيل الدخول في نافذة أخرى: {{time}}',
     kinds: { health: 'فحص الصور', cases: 'قراءة الحالات', pictures: 'قراءة الصور', settings: 'قراءة الإعدادات', writing: 'الكتابة' },
     tables: 'وقت التخزين حسب الجدول: {{list}}',
+    otherTables: 'من «أخرى»، هذه الجداول: {{list}}',
     tableNames: { cases: 'الحالات', photos: 'الصور', kv: 'الإعدادات', photoTiny: 'نسخ المعاينة', photoSync: 'ملاحظات النسخ الاحتياطي', other: 'أخرى' },
   },
   storageTest: {

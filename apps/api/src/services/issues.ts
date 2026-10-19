@@ -37,6 +37,7 @@ type Row = Record<string, unknown>;
 
 const cleanWord = (v: unknown, max: number): string | null => {
   if (typeof v !== 'string') return null;
+  // eslint-disable-next-line no-control-regex
   const t = v.trim().replace(/[\u0000-\u001f]/g, '').slice(0, max);
   return t || null;
 };

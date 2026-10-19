@@ -148,6 +148,8 @@ function splitText(s: StageReport): string {
   parts.push(`this device's storage ${formatMs(x.storage)}${kinds.length ? ` (busy with: ${kinds.join(', ')})` : ''}`);
   const tables = TABLE_GROUPS.filter((g) => (x.storageTables?.[g] ?? 0) > 0).map((g) => `${TABLE_TEXT[g]} ${formatMs(x.storageTables![g]!)}`);
   if (tables.length) parts.push(`storage by table: ${tables.join(' · ')}`);
+  const others = Object.entries(x.otherTables ?? {}).sort((a, b) => b[1] - a[1]).map(([name, v]) => `${name} ${formatMs(v)}`);
+  if (others.length) parts.push(`of "other": ${others.join(', ')}`);
   if (x.slowestStorage && x.slowestStorage.ms >= 1_000) parts.push(`slowest storage request ${KIND_TEXT[x.slowestStorage.kind]} ${formatMs(x.slowestStorage.ms)}`);
   if (x.refreshLock >= 100) parts.push(`waiting for another window's sign-in renewal ${formatMs(x.refreshLock)}`);
   parts.push(`waiting ${formatMs(x.waiting)}`);

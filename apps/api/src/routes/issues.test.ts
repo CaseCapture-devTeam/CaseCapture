@@ -1,10 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { ISSUE_DEVICE_DAILY_MAX, ISSUE_USER_REPORTS_PER_DAY } from '@casecapture/shared';
 import { createTestContext, type TestContext } from '../test/helpers.js';
 import { api, json, makeUser, type TestUser } from '../test/adminHelpers.js';
 import { EGYPT_VODAFONE, NEW_BUILD, OLD_BUILD, body, hist, postIssues, report } from '../test/issuesHelpers.js';
 import { pruneIssues } from '../services/issues.js';
+import { DAILY_CRON, handleScheduled } from '../scheduled.js';
 
 const DAY = 86_400_000;
 
@@ -263,6 +264,25 @@ describe('POST /v1/issues: the app reports its own troubles', () => {
       await pruneIssues(ctx.db, ctx.now() + 120 * DAY);
       expect((await rows('select status, owner_note from issues'))).toEqual([{ status: 'fixed', owner_note: 'done' }]);
     });
+  });
+
+  it('the daily firing runs the clean-up in its own try/catch (a failure is only logged)', async () => {
+    const t0 = ctx.now();
+    await postIssues(ctx, dentist.token, body());
+    const waiting: Promise<unknown>[] = [];
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const run = () => handleScheduled(() => ({ db: ctx.db, mailer: ctx.mailer, config: ctx.config }), { waitUntil: (p) => void waiting.push(p) }, t0 + 40 * DAY, () => 1, DAILY_CRON);
+    run();
+    await Promise.all(waiting);
+    expect(log).toHaveBeenCalledWith('[issues] pruned d1calls=1');
+    expect(await rows('select 1 from issue_reports')).toHaveLength(0);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await ctx.db.run(sql`drop table issue_request_stats`);
+    waiting.length = 0;
+    run();
+    await expect(Promise.all(waiting)).resolves.toBeDefined();
+    expect(error).toHaveBeenCalledWith('[issues] the clean-up failed:', expect.any(String));
+    vi.restoreAllMocks();
   });
 
   it('answers with no-store and is mounted next to /v1/me (its own login check)', async () => {

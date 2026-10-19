@@ -94,7 +94,7 @@ import type {
   WalletAdjustInput,
   WalletAdjustResponse,
 } from '@casecapture/shared';
-import { paymentsAutoSettingsSchema, type AdminMarketingResponse, type AdminPortfoliosResponse, type MarketingSettingsPut, type MarketingTaskState, type ReaderHealthResponse } from '@casecapture/shared';
+import { paymentsAutoSettingsSchema, type IssueDetailResponse, type IssueGroup, type IssuePatch, type IssuesDrillResponse, type IssuesListResponse, type IssuesOverviewResponse, type AdminMarketingResponse, type AdminPortfoliosResponse, type MarketingSettingsPut, type MarketingTaskState, type ReaderHealthResponse } from '@casecapture/shared';
 import { authedBlob, authedCall, authedForm } from '@/features/auth/api';
 import type { PaymentsAutoSettings } from '@/features/billing/autoDecision';
 
@@ -260,6 +260,16 @@ export const adminApi = {
     get: (months: number) => get<AdminMarketingResponse>(`/admin/marketing${toQuery({ months })}`),
     setTask: async (id: string, done: boolean): Promise<MarketingTaskState> => (await authedCall<{ task: MarketingTaskState }>('PUT', `/admin/marketing/tasks/${id}`, { done })).task,
     putSettings: async (body: MarketingSettingsPut): Promise<MarketingSettingsPut> => (await authedCall<{ settings: MarketingSettingsPut }>('PUT', '/admin/marketing/settings', body)).settings,
+  },
+
+  // ---- issues (owner and manager): the app's own problem reports, grouped
+  issues: {
+    list: (q: { kind?: string; status?: string; build?: string; formFactor?: string; days?: number; q?: string }) => get<IssuesListResponse>(`/admin/issues${toQuery(q)}`),
+    overview: (days: 7 | 30) => get<IssuesOverviewResponse>(`/admin/issues/overview${toQuery({ days })}`),
+    drill: (dim: string, value: string, days: 7 | 30) => get<IssuesDrillResponse>(`/admin/issues/drill${toQuery({ dim, value, days })}`),
+    group: (signature: string) => get<IssueDetailResponse>(`/admin/issues/${encodeURIComponent(signature)}`),
+    patch: async (signature: string, body: IssuePatch): Promise<IssueGroup> => (await authedCall<{ group: IssueGroup }>('PATCH', `/admin/issues/${encodeURIComponent(signature)}`, body)).group,
+    csv: (days: number) => authedBlob(`/admin/issues/export${toQuery({ days })}`),
   },
 
   // ---- users
