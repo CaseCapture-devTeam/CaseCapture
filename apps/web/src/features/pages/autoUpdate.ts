@@ -10,7 +10,6 @@ import { PatientPageError } from '@/features/patientPage/api';
 import { isLive } from '@/features/patientPage/model';
 import { needsUpdate, updateFromSaved } from '@/features/patientPage/service';
 import { pageBrand } from '@/features/patientPage/settings';
-import { sha256Hex } from '@/features/patientPage/sha256';
 import { caseSignature } from '@/features/share/signature';
 import { allLocalShares, loadShares, type ShareLocal } from '@/features/share/store';
 import { shareIsStale, updateSharedCopyUnlocked, type UpdateOutcome } from '@/features/share/update';
@@ -306,23 +305,29 @@ async function tryShare(c: CaseRecord, photosOf: () => Promise<PhotoRecord[]>): 
 
 const markerKey = (caseId: string) => `share.auto.${caseId}`;
 
+/** A short text for the clinic details a patient page shows; cheap (the logo is only measured and its end read), so it can be worked out at every change of the settings. */
+function brandText(): string {
+  const b = pageBrand();
+  return [b.clinic, b.doctor, b.logo ? `${b.logo.length}:${b.logo.slice(-48)}` : '', b.whatsapp ?? '', b.madeWith ? 'm' : ''].join('|');
+}
+
 function realDeps(toastFor: (what: 'patient' | 'share') => void): AutoDeps {
   return {
     now: () => Date.now(),
     online: () => useSession.getState().online,
     visible: () => typeof document === 'undefined' || document.visibilityState !== 'hidden',
     patientPageOn: () => currentGlobalFeatures().patientPage,
-    brandSig: () => sha256Hex(JSON.stringify(pageBrand())),
+    brandSig: () => brandText(),
     watchBrand: (cb) => {
-      let last = sha256Hex(JSON.stringify(pageBrand()));
+      let last = brandText();
       const settings = useSettings.subscribe(() => {
-        const now = sha256Hex(JSON.stringify(pageBrand()));
+        const now = brandText();
         if (now === last) return;
         last = now;
         cb();
       });
       const session = useSession.subscribe(() => {
-        const now = sha256Hex(JSON.stringify(pageBrand()));
+        const now = brandText();
         if (now === last) return;
         last = now;
         cb();

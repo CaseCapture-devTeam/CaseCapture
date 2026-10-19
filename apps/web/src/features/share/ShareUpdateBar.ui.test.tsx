@@ -20,6 +20,7 @@ import { ShareUpdateBar } from './ShareUpdateBar';
 import { shareIsStale } from './update';
 import { armShareUpdate, useShareUpdatePrompt, usePatientBarShown } from './updatePrompt';
 import { rememberShare, type ShareLocal } from './store';
+import { useAutoTrouble } from '@/features/pages/trouble';
 
 vi.setConfig({ testTimeout: 30000 });
 
@@ -43,6 +44,8 @@ async function holds(l: ShareLocal) {
 function aCase(over: Partial<CaseRecord> = {}): CaseRecord {
   const c = blankCase(sp);
   c.steps = { '0': [{ text: 'Extractions', hl: false }], '1': [], '2': [] };
+  // (These tests are about the bar the dentist taps: the switch that sends the page by itself is off unless a test turns it on.)
+  c.shareAuto = false;
   return Object.assign(c, over);
 }
 const putCase = (c: CaseRecord) => useEditor.setState({ c, photos: [], past: [], future: [], save: 'saved', loading: false, missing: false });
@@ -117,6 +120,23 @@ describe('the "Update the shared case?" bar', () => {
     await click(q('[data-testid="share-update-bar-later"]'));
     expect(bar()).toBeNull();
     expect(useShareUpdatePrompt.getState().caseId).toBeNull();
+  });
+
+  it('a case that keeps its shared link up to date by itself does not ask; when the automatic update could not send it, the bar asks again', async () => {
+    const c = aCase({ updatedAt: 5000 });
+    delete c.shareAuto;
+    putCase(c);
+    await holds(local({ caseId: c.id, sharedAt: 1000 }));
+    await mount();
+    act(() => armShareUpdate(c.id));
+    await settle();
+    expect(bar()).toBeNull();
+    act(() => useAutoTrouble.getState().set('share', c.id, true));
+    await settle();
+    expect(bar()!.textContent).toContain('Update the shared case?');
+    act(() => useAutoTrouble.getState().clear());
+    await settle();
+    expect(bar()).toBeNull();
   });
 
   it('says nothing for a case with no live link, or one whose copy is up to date', async () => {
