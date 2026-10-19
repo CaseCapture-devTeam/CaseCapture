@@ -32,6 +32,12 @@ import {
 import { casesInLast30Days, planPricePerCase, recommendAmong, type Recommendation } from './recommend';
 import { PlanFeatures } from './PlanFeatures';
 
+/** A plan with this many cases a month or fewer is for a few cases every week; a bigger one (or one without a limit) is for a busy clinic. */
+export const FEW_CASES_PER_MONTH = 12;
+/** The "Best for" words of a plan's column, from its cases per month (so a price change in the console keeps it sensible). */
+export const bestForPlanKey = (casesPerMonth: number | null): 'tracks.compare.monthlyFewBest' | 'tracks.compare.monthlyBest' =>
+  casesPerMonth !== null && casesPerMonth <= FEW_CASES_PER_MONTH ? 'tracks.compare.monthlyFewBest' : 'tracks.compare.monthlyBest';
+
 /* ------------------------------ "Best for you" ------------------------------ */
 
 /** The one sentence under the heading: which track costs less for the dentist's own last 30 days (computed on this device). */
@@ -448,7 +454,7 @@ function CompareTable({ plans, price, lang, billing }: { plans: PlanDto[]; price
       perCase: perCase === null ? '—' : perCaseText(t, perCase, lang),
       cases: cases === null ? t('tracks.compare.monthlyUnlimited') : t('tracks.cases', { count: cases }),
       expiry: t(yearly ? 'tracks.compare.yearlyExpiry' : 'tracks.compare.monthlyExpiry'),
-      best: t('tracks.compare.monthlyBest'),
+      best: t(bestForPlanKey(plan.casesPerMonth)),
     };
   });
   const all = [
