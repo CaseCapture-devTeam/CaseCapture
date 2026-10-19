@@ -21,6 +21,9 @@ import { setExportSource } from './exports';
 import { downloadPendingInBackground, nextBackgroundRetryMs, setFullPhotoSource } from './fullPhotos';
 import { GoogleDriveProvider } from './google';
 import { markStart } from './diag/startup';
+import { publishStagger } from './stagger';
+import { recordRequest } from '@/features/issues/tally';
+import { reportSyncPass } from '@/features/issues/reporting';
 import { createPassLock, type LockState, type PassLock } from './passLock';
 import { browserFastCheck, isSyncMode, type DriveSyncMode } from './fastCheck';
 import { DRIVE_IDLE, useDrive, type DriveSyncProblem, type DriveSyncResult } from './store';
@@ -318,7 +321,11 @@ function startEngine(r: Running) {
   const getToken = (): Promise<string> => driveAuth.getAccessToken();
   const provider = new GoogleDriveProvider({
     getToken,
-    onRequest: (n) => r.engine?.noteRequest(n),
+    onRequest: (n) => {
+      r.engine?.noteRequest(n);
+      recordRequest(n);
+    },
+    onRetry: (n) => r.engine?.noteRetry(n),
     cache: createKvIdCache(r.database),
     signal: abort.signal,
     passSignal: () => passSignal,
@@ -354,6 +361,10 @@ function startEngine(r: Running) {
     onReport: (passes) => {
       if (current === r) set({ passes });
     },
+    // A slow or failed pass becomes a problem report (when the dentist's switch allows it; see features/issues).
+    onPassEnded: (pass) => reportSyncPass(pass),
+    // The first pass after an update waits a random 0 to 20 s (see stagger.ts).
+    startStagger: () => publishStagger(),
     checkToken: getToken,
     // The panel never says "All synced" when the last look at Drive is over 10 minutes old: a tab that is being looked at keeps it fresher than that.
     keepFresh: { everyMs: KEEP_FRESH_MS, visible: () => typeof document === 'undefined' || document.visibilityState !== 'hidden' },

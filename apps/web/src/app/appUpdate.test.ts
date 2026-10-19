@@ -15,6 +15,9 @@ vi.mock('virtual:pwa-register', () => ({
   }),
 }));
 
+const reported = vi.hoisted(() => ({ update: vi.fn() }));
+vi.mock('@/features/issues/reporting', () => ({ reportUpdateFailed: reported.update }));
+
 import {
   BEHIND_CHECK_GAP_MS,
   BEHIND_RETRIES,
@@ -304,6 +307,22 @@ describe('app update: Refresh', () => {
     await expect(refreshApp()).resolves.toBeUndefined();
     expect(state()).toMatchObject({ applying: false, problem: 'failed' });
     expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('a switch that FAILED is a problem report (with whether a version was waiting); having no internet is not', async () => {
+    reported.update.mockClear();
+    await boot();
+    online = false;
+    useAppUpdate.setState({ ready: true });
+    await refreshApp();
+    expect(state().problem).toBe('offline');
+    expect(reported.update).not.toHaveBeenCalled();
+    online = true;
+    reg.update.mockRejectedValueOnce(new Error('boom'));
+    await refreshApp();
+    expect(state().problem).toBe('failed');
+    expect(reported.update).toHaveBeenCalledTimes(1);
+    expect(reported.update).toHaveBeenCalledWith({ online: true, waiting: true });
   });
 
   it('a download that never finishes ends with a message, not a frozen button', async () => {

@@ -3,6 +3,7 @@ import { ownBuildId } from '@/app/buildId';
 import type { LockState } from '@/features/drive/passLock';
 import type { PassReport, StageReport } from '@/features/drive/passReport';
 import type { RequestNote } from '@/features/drive/netLog';
+import type { PassRequest } from '@/features/drive/passReport';
 import type { MirrorSkip, MirrorState, MirrorStats } from '@/features/live/mirror';
 import { MIRROR_SKIPS } from '@/features/live/mirror';
 import { TABLE_GROUPS, type StorageKind, type TableGroup } from '@/features/drive/diag/storageTiming';
@@ -54,6 +55,8 @@ export interface SyncDetailsInput {
   passes: PassReport[];
   /** The last "Test this device's storage" result kept on this device (features/sync/storageTest.ts), when there is one. */
   storageTest?: StorageTestResult | null;
+  /** The problem reports: whether the switch is on, and the last report that reached our server (kept on this device). */
+  issueReports?: { enabled: boolean; lastSent: { at: number; kind: string | null; count: number } | null };
 }
 
 export interface DeviceFacts {
@@ -250,6 +253,43 @@ function storageTestLines(i: SyncDetailsInput): string[] {
   return out;
 }
 
+const REASON_TEXT: Record<string, string> = {
+  ok: 'OK',
+  rate_limited: 'rate limited',
+  sign_in_expired: 'sign-in expired',
+  not_found: 'not found',
+  google_problem: 'Google problem',
+  our_server_problem: 'our server problem',
+  refused: 'refused',
+  timed_out: 'timed out',
+  no_connection: 'no connection',
+  cancelled: 'cancelled',
+  drive_full: 'Google Drive is full',
+  other: 'other',
+};
+
+const isBadRequest = (r: PassRequest): boolean => (r.reason !== undefined && r.reason !== 'ok') || r.status === null || r.status >= 400;
+
+/** One line per request: kind, status, the answer in short words, time, size, our error code, and why it was tried again. */
+export function requestRowText(r: PassRequest): string {
+  const parts = [r.kind, r.status === null ? 'no answer' : `status ${r.status}`, REASON_TEXT[r.reason ?? 'other'] ?? 'other', formatMs(r.ms)];
+  parts.push(r.bytes ? sizeText(r.bytes) : 'size unknown');
+  if (r.code) parts.push(`code ${r.code}`);
+  if (r.retried) parts.push(`tried again after: ${REASON_TEXT[r.retried] ?? r.retried}`);
+  return parts.join(', ');
+}
+
+/** The lines under a pass for its requests: failed ones first, then the slowest, at most 20, and the retries. */
+function requestLines(p: PassReport): string[] {
+  const list = p.requestList ?? [];
+  if (list.length === 0) return [];
+  const ordered = [...list].sort((a, b) => Number(isBadRequest(b)) - Number(isBadRequest(a)) || b.ms - a.ms);
+  const out = [`requests of this pass (${list.length}${ordered.length > 20 ? ', first 20 shown' : ''}; failed first, then the slowest):`];
+  for (const r of ordered.slice(0, 20)) out.push(`  - ${requestRowText(r)}${r.stage ? ` [${r.stage}]` : ''}`);
+  if (p.retries?.length) out.push(`tried again: ${p.retries.map((r) => `${r.count}x ${r.kind} (${REASON_TEXT[r.reason] ?? r.reason}, waited ${formatMs(r.waitMs)})`).join('; ')}`);
+  return out;
+}
+
 /** The whole screen as text. */
 export function syncDetailsText(i: SyncDetailsInput): string {
   const d = i.drive;
@@ -269,6 +309,7 @@ export function syncDetailsText(i: SyncDetailsInput): string {
   if (i.mirror) lines.push(`  Last change by the instant mirror: ${i.mirror.lastArrival ? `on screen about ${formatMs(Math.max(0, i.mirror.lastArrival.afterMs))} after it was saved (instant mirror); ${ago(i.now, i.mirror.lastArrival.at)}` : 'none yet'}`);
   lines.push(`  Requests in the last send: ${d.lastSend ? `${d.lastSend.requests}; ${ago(i.now, d.lastSend.at)}` : 'none yet'}`);
   lines.push(...deviceLines(i));
+  if (i.issueReports) lines.push(`  Problem reports: ${i.issueReports.enabled ? 'on' : 'off (nothing is collected)'}; last one sent: ${i.issueReports.lastSent ? `${ago(i.now, i.issueReports.lastSent.at)} (${i.issueReports.lastSent.kind ?? 'report'})` : 'none yet'}`);
   lines.push(...storageTestLines(i));
   lines.push('');
   lines.push('Waiting');
@@ -302,6 +343,7 @@ export function syncDetailsText(i: SyncDetailsInput): string {
         }
     }
     for (const note of passNotes(p)) lines.push(`      ${note}`);
+    for (const row of requestLines(p)) lines.push(`      ${row}`);
     if (p.slowest) lines.push(`      slowest request: ${requestText(p.slowest)}; ${p.requests} request${p.requests === 1 ? '' : 's'}`);
   }
   return lines.join('\n');

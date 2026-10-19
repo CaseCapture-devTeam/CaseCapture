@@ -51,6 +51,7 @@ import {
 } from './driveCore';
 import { canRead } from '@/features/photos/health/probe';
 import { fetchLimited } from '@/lib/timeLimit';
+import { reasonOf } from './netLog';
 import { nameTag, specialtyTag } from './names';
 import { normaliseCase, tidyDrive } from './layout';
 
@@ -752,7 +753,9 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
       const transient = !res || res.status === 408 || res.status === 416 || res.status === 429 || res.status >= 500;
       if (!transient) throw await mapHttpError(res as Response);
       if (++failures >= MAX_ATTEMPTS) throw res ? await mapHttpError(res) : new Offline('Google Drive could not be reached.');
-      await waitFor(this.env, backoffMs(failures, res ? retryAfterMs(res) : null), signal);
+      const wait = backoffMs(failures, res ? retryAfterMs(res) : null);
+      core.noteRetry('upload', res ? reasonOf(res.status, undefined, true) : 'no_connection', wait, failures + 1);
+      await waitFor(this.env, wait, signal);
       // Ask where the upload stands, so nothing is sent twice or skipped.
       const status = await put(session, { 'Content-Range': `bytes */${total}` });
       if (status && (status.status === 200 || status.status === 201)) return this.finished(status);

@@ -38,6 +38,8 @@ export interface AppSettings {
   teamEmails: boolean;
   /** "Sound for notifications": play a short chime when a phone notification arrives while CaseCapture is open. On by default; follows the account as the synced preference `notifySound`. */
   notifySound: boolean;
+  /** "Send problem reports": the app reports its own troubles (slow or failed syncs, crashes, a video that could not be made) to our server. On by default; follows the account as the synced preference `issueReports`. */
+  issueReports: boolean;
   /**
    * Set once "save exports to Drive" was made ON by default (it used to be off, and an earlier "off" cannot be told from the old
    * default). From then on the switch is the dentist's own choice and is never changed again.
@@ -60,6 +62,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showMadeWith: true,
   teamEmails: true,
   notifySound: true,
+  issueReports: true,
   driveExportsDefaultApplied: true,
   driveSyncMode: 'standard',
 };
@@ -96,7 +99,7 @@ export const useSettings = create<AppSettings & { loaded: boolean; load: () => P
     async load() {
       const s = await kvGet<Partial<AppSettings>>('settings', {});
       // Settings saved before this choice existed (or a damaged value) mean "all three kinds".
-      let applied = { ...DEFAULT_SETTINGS, ...s, driveExportFormats: normalizeDriveFormats(s.driveExportFormats), showMadeWith: s.showMadeWith !== false, teamEmails: s.teamEmails !== false, notifySound: s.notifySound !== false };
+      let applied = { ...DEFAULT_SETTINGS, ...s, driveExportFormats: normalizeDriveFormats(s.driveExportFormats), showMadeWith: s.showMadeWith !== false, teamEmails: s.teamEmails !== false, notifySound: s.notifySound !== false, issueReports: s.issueReports !== false };
       // A retired choice ("Colleagues can find me by name": every active dentist is findable now) may still be in the saved copy: it is not part of the settings any more.
       delete (applied as Record<string, unknown>).findable;
       // Once: settings saved before the default changed (no flag yet) get "save exports to Drive" ON; a later switch-off is respected.

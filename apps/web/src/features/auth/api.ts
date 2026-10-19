@@ -15,12 +15,14 @@ import type {
   ProfileInput,
   Role,
   SyncRequest,
+  PostIssuesAnswer,
+  PostIssuesBody,
   ChargeRequest,
   ChargeResponse,
   SyncResponse,
 } from '@casecapture/shared';
 import { FILE_BASE_MS, SMALL_CALL_MS, SyncTimeoutError, fetchLimited, fileLimitMs } from '@/lib/timeLimit';
-import { clockMs, type RequestNote } from '@/features/drive/netLog';
+import { clockMs, reasonOf, type RequestNote } from '@/features/drive/netLog';
 
 /** Everything the web app knows about the CaseCapture server's sign-in API (all calls go to `/v1`). */
 
@@ -156,14 +158,38 @@ let observe: ((n: RequestNote) => void) | null = null;
 export function setServerRequestObserver(fn: ((n: RequestNote) => void) | null): void {
   observe = fn;
 }
-const tell = (n: RequestNote): void => {
+/** Others who want to hear about every request to our server (the problem reports' daily tally). They are told the same notes, once each. */
+const requestListeners = new Set<(n: RequestNote) => void>();
+export function onServerRequest(fn: (n: RequestNote) => void): () => void {
+  requestListeners.add(fn);
+  return () => requestListeners.delete(fn);
+}
+const tellAll = (n: RequestNote): void => {
   try {
     observe?.(n);
   } catch {
     /* a note that cannot be kept never breaks a request */
   }
+  for (const fn of requestListeners) {
+    try {
+      fn(n);
+    } catch {
+      /* a listener never breaks a request */
+    }
+  }
 };
 const kindOfPath = (path: string): RequestNote['kind'] => (path.startsWith('/drive/token') ? 'token' : path.startsWith('/auth/refresh') ? 'refresh' : 'server');
+
+/** The `error.code` of one of our own error answers (a short word such as `validation_failed`), or undefined. The answer itself is left unread for the caller. */
+async function errorCodeOf(res: Response): Promise<string | undefined> {
+  try {
+    const body = (await res.clone().json()) as { error?: { code?: unknown } } | null;
+    const code = body?.error?.code;
+    return typeof code === 'string' && /^[a-z0-9_]{1,40}$/.test(code) ? code : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 async function send(path: string, init: SendInit): Promise<Response> {
   const headers: Record<string, string> = { Accept: init.accept ?? 'application/json', ...init.headers };
@@ -174,6 +200,8 @@ async function send(path: string, init: SendInit): Promise<Response> {
   const limitMs = init.limitMs ?? (init.raw ? fileLimitMs(init.raw.body.size) : init.form ? FILE_BASE_MS : SMALL_CALL_MS);
   const started = clockMs();
   const kind = kindOfPath(path);
+  // (The problem reports' own send is not counted in the log or the totals, or it would count itself.)
+  const tell = path.startsWith('/issues') ? () => undefined : tellAll;
   try {
     const res = await fetchLimited(
       (...a) => fetch(...a),
@@ -186,10 +214,17 @@ async function send(path: string, init: SendInit): Promise<Response> {
       },
       limitMs,
     );
-    tell({ kind, ms: Math.round(clockMs() - started), status: res.status });
+    const ms = Math.round(clockMs() - started);
+    const sent = init.raw ? init.raw.body.size : undefined;
+    const answered = Number(res.headers?.get?.('content-length'));
+    const bytes = sent ?? (Number.isFinite(answered) && answered > 0 ? answered : undefined);
+    // Our own error code (never its message) says why a refusal happened; only read when the answer was an error.
+    const code = res.ok ? undefined : await errorCodeOf(res);
+    tell({ kind, ms, status: res.status, reason: code === 'rate_limited' ? 'rate_limited' : reasonOf(res.status, undefined, false), ...(code ? { code } : {}), ...(bytes ? { bytes } : {}) });
     return res;
   } catch (e) {
-    tell({ kind, ms: Math.round(clockMs() - started), status: null, failure: e instanceof SyncTimeoutError ? 'timeout' : 'offline' });
+    const failure = e instanceof SyncTimeoutError ? 'timeout' : 'offline';
+    tell({ kind, ms: Math.round(clockMs() - started), status: null, failure, reason: reasonOf(null, failure, false) });
     // fetch only rejects when the request could not be made at all: no internet, server down, blocked; or it was given up on (too slow).
     const err = new ApiError(0, 'offline', e instanceof SyncTimeoutError ? 'Timed out' : 'Network unavailable');
     if (e instanceof SyncTimeoutError) err.reason = 'timeout';
@@ -236,7 +271,7 @@ export function withRefreshLock<T>(run: () => Promise<T>): Promise<T> {
   return locks.request('cc-refresh', () => {
     // (Another window may be renewing at the moment: the time spent waiting for it is told to the Sync details log.)
     const waited = Math.round(clockMs() - asked);
-    if (waited >= 50) tell({ kind: 'lock', ms: waited, status: null });
+    if (waited >= 50) tellAll({ kind: 'lock', ms: waited, status: null });
     return run();
   }) as Promise<T>;
 }
@@ -350,6 +385,8 @@ export const api = {
   licence: () => authed<{ licence: string }>('GET', '/licence'),
   /** Send a batch of anonymous usage events; the answer carries a fresh licence card. */
   sync: (body: SyncRequest) => authed<SyncResponse>('POST', '/sync', body),
+  /** A device hands in its problem reports and request tallies (features/issues). */
+  issues: (body: PostIssuesBody) => authed<PostIssuesAnswer>('POST', '/issues', body),
   /** Ask the server to take one case (a new charge cycle) while online. 402 `no_allowance` = nothing covers it. Safe to repeat. */
   charge: (body: ChargeRequest) => authed<ChargeResponse>('POST', '/charges', body),
   /** Swap a Google sign-in code or refresh key for an access pass (our server holds the Google secret). Nothing is stored or logged there. */

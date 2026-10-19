@@ -12,6 +12,8 @@ vi.mock('./probe', async (orig) => ({ ...(await orig<typeof import('./probe')>()
 vi.mock('@/app/appUpdate', () => ({ isSafeToAutoUpdate: h.safe, pageActions: { reload: h.reload } }));
 vi.mock('@/ui/overlays', () => ({ toast: h.toast }));
 vi.mock('@/features/sync/caseEvents', () => ({ trackPhotoHealth: h.track }));
+const reportStuck = vi.hoisted(() => vi.fn());
+vi.mock('@/features/issues/reporting', () => ({ reportPicturesStuck: reportStuck }));
 
 import { PICTURE_NOTICE_MS, PICTURE_RELOAD_GAP_MS, PICTURE_RELOAD_KEY, startRepair, stopRepair } from './repair';
 import { RECHECK_DELAY_MS, resetPhotoHealth, usePhotoHealth } from './store';
@@ -95,6 +97,27 @@ describe('a check', () => {
     await done;
     expect(state().state).toBe('unknown');
     expect(h.track).not.toHaveBeenCalled();
+  });
+});
+
+describe('problem reports', () => {
+  beforeEach(() => reportStuck.mockClear());
+
+  it('a device found stuck is reported ONCE (not at every later check while it stays stuck), with the counts', async () => {
+    probes('stuck', 'stuck', 'stuck', 'stuck');
+    await checkAndSettle();
+    await vi.waitFor(() => expect(reportStuck).toHaveBeenCalledTimes(1));
+    expect(reportStuck.mock.calls[0]![0]).toMatchObject({ healed: 0 });
+    await checkAndSettle();
+    expect(reportStuck).toHaveBeenCalledTimes(1);
+  });
+
+  it('a brief hiccup that clears, a fine device and a device without pictures report nothing', async () => {
+    probes('stuck', 'ok', 'ok', 'empty');
+    await checkAndSettle();
+    await checkAndSettle();
+    await checkAndSettle();
+    expect(reportStuck).not.toHaveBeenCalled();
   });
 });
 

@@ -24,6 +24,10 @@ import { SLOW_STORAGE_MS, SPLIT_MIN_MS, buildId, syncDetailsText, type DeviceFac
 import { readDeviceFacts } from './deviceFacts';
 import { Row, Rows, Section } from './syncParts';
 import { StorageTestSection } from './StorageTestSection';
+import { RequestTable } from './RequestTable';
+import { readLastSent, type LastSent } from '@/features/issues/store';
+import { issueReportsEnabled } from '@/features/issues/reporting';
+import { useSettings } from '@/app/stores';
 import { lastStorageTest } from './storageTest';
 
 /**
@@ -75,6 +79,8 @@ export default function SyncDetailsPage() {
   const mirrorState = mirrorStateOf(live.state, mirror);
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [device, setDevice] = useState<DeviceFacts | null>(null);
+  const [lastReport, setLastReport] = useState<LastSent | null>(null);
+  const reportsOn = useSettings((s) => s.issueReports);
   const heldKey = drive.restoreHeldIds.join(',');
 
   // The fingerprint of what was waiting at the last full read: the every-few-seconds look only asks the database for this (keys, no rows) and reads the waiting cases in full when it changed.
@@ -112,6 +118,15 @@ export default function SyncDetailsPage() {
       window.clearInterval(id);
     };
   }, []);
+
+  // The last problem report that reached our server (kept on this device); looked at again when a pass ended.
+  useEffect(() => {
+    let live = true;
+    void readLastSent().then((v) => live && setLastReport(v));
+    return () => {
+      live = false;
+    };
+  }, [drive.passes[0]?.id, drive.passes[0]?.outcome]);
 
   // Read now, again when a pass ended (the log changed) and every few seconds while the page is open.
   const lastPass = drive.passes[0]?.id ?? 0;
@@ -165,6 +180,7 @@ export default function SyncDetailsPage() {
           ...(facts ? { device: facts } : {}),
           passes: drive.passes,
           ...(storageTest ? { storageTest } : {}),
+          issueReports: { enabled: issueReportsEnabled(), lastSent: await readLastSent() },
         }),
       );
       toast(t('syncDetails.copied'), { tone: 'ok' });
@@ -212,6 +228,11 @@ export default function SyncDetailsPage() {
             )}
             <Row label={t('syncDetails.lastMirrorArrival')} value={mirror.lastArrival ? t('syncDetails.mirrorArrivalValue', { time: ms(mirror.lastArrival.afterMs) }) : t('syncDetails.arrivalNone')} />
             {connected && <Row label={t('syncDetails.lastSendRequests')} value={drive.lastSend ? num(drive.lastSend.requests) : t('syncDetails.never')} />}
+            <Row
+              label={t('syncDetails.report.last')}
+              value={lastReport ? t('syncDetails.report.value', { when: ago(lastReport.at), kind: lastReport.kind ? t(`issues.kinds.${lastReport.kind}`) : '' }) : t('syncDetails.report.never')}
+            />
+            <Row label={t('syncDetails.report.title')} value={reportsOn ? t('syncDetails.report.on') : t('syncDetails.report.off')} />
             {device && <DeviceRows d={device} passes={drive.passes} ms={ms} ago={ago} num={num} />}
           </Rows>
         </Section>
@@ -353,6 +374,7 @@ function PassCard({ pass: p, ms, when }: { pass: PassReport; ms: (v: number) => 
         </ul>
       )}
       <PassNotes p={p} ms={ms} />
+      <RequestTable pass={p} ms={ms} />
       {p.slowest && <p className="mt-2 text-[12.5px] text-ink-3">{request(p.slowest)}</p>}
     </li>
   );

@@ -2,6 +2,9 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
+const reportAppError = vi.hoisted(() => vi.fn());
+vi.mock('@/features/issues/reporting', () => ({ reportAppError }));
+
 import { ErrorBoundary, UPDATING_GIVE_UP_MS } from './ErrorBoundary';
 
 let root: Root | null = null;
@@ -85,6 +88,43 @@ describe('ErrorBoundary', () => {
       ),
     );
     expect(host!.textContent).toContain('all fine');
+  });
+});
+
+describe('ErrorBoundary: a broken screen is reported (problem reports)', () => {
+  beforeEach(() => reportAppError.mockClear());
+
+  it('tells the reporter the error and the component stack, once per crash', () => {
+    mount(
+      <ErrorBoundary>
+        <Boom explode />
+      </ErrorBoundary>,
+    );
+    expect(reportAppError).toHaveBeenCalledTimes(1);
+    expect((reportAppError.mock.calls[0]![0] as Error).message).toBe('kaboom in the card');
+    expect(String(reportAppError.mock.calls[0]![1])).toContain('Boom');
+  });
+
+  it('says nothing when nothing broke, and nothing for a part of the app that is only older than the server', () => {
+    mount(
+      <ErrorBoundary>
+        <Boom explode={false} />
+      </ErrorBoundary>,
+    );
+    expect(reportAppError).not.toHaveBeenCalled();
+    act(() => root?.unmount());
+    host?.remove();
+    const Old = (): React.ReactElement => {
+      throw new TypeError('Failed to fetch dynamically imported module: https://app.example/assets/Editor-old.js');
+    };
+    vi.useFakeTimers();
+    mount(
+      <ErrorBoundary>
+        <Old />
+      </ErrorBoundary>,
+    );
+    vi.useRealTimers();
+    expect(reportAppError).not.toHaveBeenCalled();
   });
 });
 

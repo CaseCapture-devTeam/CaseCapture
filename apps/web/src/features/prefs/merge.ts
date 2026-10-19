@@ -69,6 +69,7 @@ export const PREF_DEFAULTS: LocalPrefs = {
   showMadeWith: true,
   teamEmails: true,
   notifySound: true,
+  issueReports: true,
   driveSyncMode: 'standard',
 };
 

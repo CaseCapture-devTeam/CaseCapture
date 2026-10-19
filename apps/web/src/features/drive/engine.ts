@@ -6,7 +6,7 @@ import { unreadableOf } from '@/features/photos/health/probe';
 import { deviceKnownStuck, requestHealthCheck, watchHealth } from '@/features/photos/health/signal';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { KV, resetDriveBookkeeping } from './bookkeeping';
-import { clockMs, type RequestNote } from './netLog';
+import { clockMs, type RequestNote, type RetryNote } from './netLog';
 import { createRecorder, outcomeOf, type PassReport, type PassWhy, type RecorderOptions } from './passReport';
 import { createPauseWatch } from './diag/pauseWatch';
 import { timingsBetween } from './diag/resourceTimings';
@@ -134,6 +134,10 @@ export interface EngineDeps {
   withLock?: <T>(fn: (signal?: AbortSignal) => Promise<T>, opts?: { wait?: boolean }) => Promise<T | undefined>;
   /** Told after every step of every pass with the log of the last 20 passes, newest first (the "Sync details" screen; kept in memory only). */
   onReport?: (reports: PassReport[]) => void;
+  /** Told once when a pass has ended, with its final report (the problem reports of features/issues). */
+  onPassEnded?: (report: PassReport) => void;
+  /** How long the very first pass of this session waits on top of the usual start delay (ms): a random 0 to 20 s after an update, so the devices of one dentist never start in the same second. */
+  startStagger?: () => number;
   /** Makes sure the sign-in is valid (renewing it through our server when it is about to expire): the first step of a pass, timed and reported on its own. */
   checkToken?: () => Promise<unknown>;
   /** A clock for timing the steps (milliseconds, monotonic). Default: `performance.now()`. */
@@ -235,6 +239,8 @@ export interface DriveEngine {
   applyMirror(file: CaseBackupFile, concurrent?: boolean): Promise<{ result: MirrorResult; savedAt: number | null }>;
   /** A request ended (kind, time, status: never an address): goes into the log of the pass that is running. */
   noteRequest(n: RequestNote): void;
+  /** A request is about to be tried again (why and how long): goes to the log of the open pass. */
+  noteRetry(n: RetryNote): void;
   /** The log of the last 20 passes, newest first. */
   reports(): PassReport[];
 }
@@ -368,6 +374,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     perf: perfNow,
     wall: () => Date.now(),
     publish: (r) => deps.onReport?.(r),
+    ended: (r) => deps.onPassEnded?.(r),
     // (With the real clock the real timings; a test that brings its own clock gets none unless it brings them too.)
     ...(realClock ? { timings: timingsBetween, storage: spansBetween, sw: installDuring } : {}),
     ...(realClock && typeof window !== 'undefined' ? { watch: createPauseWatch({ perf: perfNow, wall: () => Date.now() }) } : {}),
@@ -1166,9 +1173,16 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
             if (deps.checkToken) await rec.timed('token', () => deps.checkToken!());
             check();
             const asking = !rootChecked;
-            await rec.timed('folder', () => ensureRootOnce());
-            // (The time of the last REAL answer: a pass that trusted the earlier one does not renew it.)
-            if (asking) rootAliveAt = deps.now();
+            try {
+              await rec.timed('folder', () => ensureRootOnce());
+              // (The time of the last REAL answer: a pass that trusted the earlier one does not renew it.)
+              if (asking) rootAliveAt = deps.now();
+            } catch (folderError) {
+              // The folder check never blocks the early send: on the first pass of a session a rate limit, a time-out or a Google hiccup in this one check is noted in the log, and the pass
+              // carries on to the look at Drive (which lists with the folder ids this device remembers), where the waiting text goes up first. The next pass asks about the folder again.
+              if (!(why === 'start' && earlySendDue && (folderError instanceof RateLimited || folderError instanceof TimedOut || (folderError instanceof ServerError && folderError.status >= 500)))) throw folderError;
+              askAgain = true;
+            }
             check();
             // What is new in Drive (the library with the dentist's own specialties first) comes in BEFORE the tidy-up names anything.
             if (manual || restoreDue()) {
@@ -1523,7 +1537,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
         }),
       );
       void refreshPending();
-      schedule(START_DELAY_MS, 'start');
+      schedule(START_DELAY_MS + Math.max(0, deps.startStagger?.() ?? 0), 'start');
       armFast();
     },
 
@@ -1576,6 +1590,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     applyHeld,
     applyMirror,
     noteRequest: (n) => rec.note(n),
+    noteRetry: (n) => rec.retry(n),
     reports: () => rec.list(),
     schedule,
     runPass,

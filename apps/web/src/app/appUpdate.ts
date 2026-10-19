@@ -3,6 +3,7 @@ import { registerSW } from 'virtual:pwa-register';
 import { afterLinkPageShown } from '@/lib/bootLoader';
 import { useDrive } from '@/features/drive/store';
 import { isBusy } from './busy';
+import { reportUpdateFailed } from '@/features/issues/reporting';
 import { ownBuildId } from './buildId';
 import { useEditor } from './stores';
 
@@ -184,6 +185,8 @@ const isOffline = () => navigator.onLine === false;
 
 function fail(problem: 'offline' | 'failed') {
   useAppUpdate.setState({ applying: false, problem });
+  // A failed switch to the new version (not just no internet) is a problem worth telling.
+  if (problem === 'failed') reportUpdateFailed({ online: !isOffline(), waiting: useAppUpdate.getState().ready });
 }
 
 async function applyUpdate(): Promise<void> {
