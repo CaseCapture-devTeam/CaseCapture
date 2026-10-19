@@ -14,6 +14,7 @@ import { STORAGE_KINDS, spansBetween, type StorageKind } from './diag/storageTim
 import { hiddenSoFar, markStart, startMark } from './diag/startup';
 import { installDuring } from './diag/swWatch';
 import { readUnsent } from './waiting';
+import { byTombstoneOrder, noteTombstoneSent, setTombstoneMarker, waitingTombstones } from './tombstoneMarker';
 import { isSample } from '@/features/sample/flag';
 import { ALIVE_MS, folderLink } from './driveCore';
 import { AuthExpired, Cancelled, Offline, PicturesUnreadable, QuotaExceeded, RateLimited, RootGone, ServerError, TimedOut, type BackupProvider, type RemoteCaseEntry } from './provider';
@@ -412,8 +413,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   async function waiting() {
     // (The rule for what is waiting lives in `waiting.ts`, so the "Sync details" screen counts exactly what the backup does.)
     const ids = new Set((await readUnsent(db, held)).caseIds);
-    const lastTomb = ((await db.kv.get(KV.lastTombstoneAt))?.value as number | undefined) ?? 0;
-    const tombstones = await db.tombstones.where('at').above(lastTomb).sortBy('at');
+    const tombstones = await waitingTombstones(db);
     const library = await libraryState();
     return { caseIds: [...ids], tombstones, library };
   }
@@ -425,9 +425,14 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     return { data, hash, changed: hash !== uploaded };
   }
 
+  /**
+   * The number the sync card calls "cases not sent yet": the CASES that have something waiting, each once (a changed case, a case whose deletion note waits, a case whose
+   * removed picture waits). Never a count of deletion notes (a deleted case with 12 pictures is 13 notes, one case), and not the library file (it is not a case).
+   */
+  const pendingCases = (w: { caseIds: string[]; tombstones: { caseId: string }[] }): number => new Set([...w.caseIds, ...w.tombstones.map((t) => t.caseId)]).size;
+
   async function countPending(): Promise<number> {
-    const w = await waiting();
-    return w.caseIds.length + w.tombstones.length + (w.library.changed ? 1 : 0);
+    return pendingCases(await waiting());
   }
 
   async function refreshPending() {
@@ -446,7 +451,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   const TOMBSTONES_PER_PASS = 25;
   async function pushTombstones(rows: Awaited<ReturnType<typeof waiting>>['tombstones']): Promise<boolean> {
     // A case's pictures go first, then its deletion note: the note is what lets the provider tidy the (by then empty) patient folder away.
-    const all = [...rows].sort((a, b) => a.at - b.at || (a.kind === b.kind ? 0 : a.kind === 'photo' ? -1 : 1));
+    const all = [...rows].sort(byTombstoneOrder);
     const ordered = all.slice(0, TOMBSTONES_PER_PASS);
     for (const [i, t] of ordered.entries()) {
       check();
@@ -464,7 +469,8 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
         sentThisPass = sentGeneric = true;
       }
       // Confirmed: the marker moves on at once (a pass that fails later does not start from the beginning). Notes with the same time are one group.
-      if (all[i + 1]?.at !== t.at) await db.kv.put({ key: KV.lastTombstoneAt, value: t.at });
+      // (When the pass stops inside a group of notes with one time, only the cursor moves: the next pass goes on after it.)
+      await noteTombstoneSent(db, t, all[i + 1]?.at !== t.at);
     }
     // Not all of them fit in this pass: the caller asks for another one soon.
     return all.length > ordered.length;
@@ -978,7 +984,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       await db.kv.delete(KV.libraryHash);
       const floor = (await db.kv.get(KV.tombstoneFloor))?.value as number | undefined;
       const marker = ((await db.kv.get(KV.lastTombstoneAt))?.value as number | undefined) ?? 0;
-      if (floor !== undefined && marker > floor) await db.kv.put({ key: KV.lastTombstoneAt, value: floor });
+      if (floor !== undefined && marker > floor) await setTombstoneMarker(db, floor);
     }
     if (!result.liveCaseIds || !provider.confirmCaseFiles) return;
     const live = new Set(result.liveCaseIds);
@@ -1014,10 +1020,13 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     if (quiet && total + w.tombstones.length === 0 && !w.library.changed) return { failed: 0, blocked: restoreBlocked };
     // (A look made while a case waits for readable pictures stays in that calm state: if the case is still blocked it ends there again.)
     if (quiet && !lookInBlockedState) emit({ phase: 'backing_up', restore: null });
-    emit({ pending: total + w.tombstones.length + (w.library.changed ? 1 : 0), progress: total > 0 ? { done, total } : null });
+    emit({ pending: pendingCases(w), progress: total > 0 ? { done, total } : null });
     rec.stage('send');
 
-    if (await pushTombstones(w.tombstones)) schedule(AFTER_ACTIVITY_MS);
+    const moreNotes = await pushTombstones(w.tombstones);
+    if (moreNotes) schedule(AFTER_ACTIVITY_MS);
+    // The notes just sent no longer count; the ones that did not fit in this pass still do.
+    const notesLeft = moreNotes ? await waitingTombstones(db) : [];
     for (const caseId of w.caseIds) {
       check();
       try {
@@ -1037,7 +1046,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
         }
       }
       done++;
-      emit({ progress: { done, total }, pending: Math.max(0, total - done) + (w.library.changed ? 1 : 0) });
+      emit({ progress: { done, total }, pending: pendingCases({ caseIds: w.caseIds.slice(done), tombstones: notesLeft }) });
     }
 
     check();
