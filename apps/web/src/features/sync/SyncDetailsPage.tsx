@@ -161,7 +161,7 @@ export default function SyncDetailsPage() {
 
   const copy = async () => {
     try {
-      const [facts, storageTest] = await Promise.all([readDeviceFacts().catch(() => device), lastStorageTest(db)]);
+      const [facts, storageTest, lastSent] = await Promise.all([readDeviceFacts().catch(() => device), lastStorageTest(db), readLastSent()]);
       await navigator.clipboard.writeText(
         syncDetailsText({
           now: Date.now(),
@@ -180,7 +180,7 @@ export default function SyncDetailsPage() {
           ...(facts ? { device: facts } : {}),
           passes: drive.passes,
           ...(storageTest ? { storageTest } : {}),
-          issueReports: { enabled: issueReportsEnabled(), lastSent: await readLastSent() },
+          issueReports: { enabled: issueReportsEnabled(), lastSent },
         }),
       );
       toast(t('syncDetails.copied'), { tone: 'ok' });
