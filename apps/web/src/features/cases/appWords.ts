@@ -5,6 +5,7 @@ import type { CaseJourney, Finding, PlanRow, PointKinds, PointPhotos, ProblemPla
 import type { Lang } from '@/features/specialties/widgets/schema';
 import { parseToothChart } from '@/features/specialties/widgets/teeth/model';
 import { NUMBERING_SYSTEMS, parseToothText, toothText } from '@/features/specialties/widgets/teeth/numbering';
+import { mouthArabic } from '@/features/specialties/widgets/teeth/mouthItems';
 import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
 import { GROUP_IDS, groupOfId, groupWords, type GroupId } from '@/features/specialties/widgets/teeth/toothGroups';
 import { chipKey } from '@/lib/chipAlias';
@@ -236,7 +237,13 @@ function memoryTexts(widgets: Readonly<Record<string, unknown>> | undefined): { 
   return { steps, lines, findings };
 }
 
-export const NO_APP_WORDS: AppWords = { size: 0, get: () => undefined, say: (text) => text, sayDerived: (text) => text };
+/** A whole-mouth treatment of the catalogue (a plan line like "Roth" stays English as stored) in both languages, else null. */
+function mouthWord(text: string): AppWord | null {
+  const ar = mouthArabic(text);
+  return ar ? { en: text, ar } : null;
+}
+
+export const NO_APP_WORDS: AppWords = { size: 0, get: () => undefined, say: (text, lang) => mouthWord(text)?.[lang] ?? text, sayDerived: (text) => text };
 
 /**
  * The dictionary of a case: every text in it that is still exactly what the app wrote (steps, plan lines, findings and problem chips of the tooth charts), with its
@@ -254,7 +261,7 @@ export function buildAppWords(c: AppWordsSource, tree: ToothOptionTree): AppWord
   const map = new Map<string, AppWord>();
   const read = (text: string, kind: Kind, names: NameIndex) => {
     if (map.has(text)) return;
-    const word = readWord(text, kind, names);
+    const word = readWord(text, kind, names) ?? (kind === 'finding' ? null : mouthWord(text));
     if (word) map.set(text, word);
   };
   for (const t of steps) read(t, 'step', planNames);
@@ -270,7 +277,8 @@ export function buildAppWords(c: AppWordsSource, tree: ToothOptionTree): AppWord
   return {
     size: map.size,
     get: (text) => map.get(text),
-    say: (text, lang) => map.get(text)?.[lang] ?? text,
+    // a text no line or step of the case holds (a suggestion on the screen) is read the same way
+    say: (text, lang) => (map.get(text) ?? mouthWord(text))?.[lang] ?? text,
     sayDerived,
   };
 }

@@ -15,8 +15,6 @@ export interface CaseWords {
   words: AppWords;
 }
 
-const identity = (text: string): string => text;
-
 /**
  * The dictionaries made lately, by the pieces of the case they were made from. Many components of one screen ask for the words of the same case version; they all get the
  * one that was made, so it is built once per change of the case, not once per component or per row.
@@ -49,7 +47,7 @@ export function useCaseWords(c: (AppWordsSource & { specialty?: string }) | null
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `c` is read only to know whether there is a case
     [!!c, findings, problem, steps, added, plan, widgets, tree],
   );
-  const say = useMemo(() => (words.size ? (text: string) => words.say(text, lang) : identity), [words, lang]);
+  const say = useMemo(() => (text: string) => words.say(text, lang), [words, lang]);
   const sayDerived = useMemo(() => (text: string) => words.sayDerived(text, lang), [words, lang]);
   return useMemo(() => ({ lang, say, sayDerived, words }), [lang, say, sayDerived, words]);
 }

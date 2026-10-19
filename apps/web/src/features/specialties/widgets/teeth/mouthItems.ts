@@ -11,7 +11,7 @@
  * A plan row of a specialty that no item stands for (written by hand in an older round, or a suggestion) is named by the label snapshot (`buildMouthPicks`).
  */
 import { type OptionScope, type ToothMark, type ToothOption, type ToothOptionLabels, type ToothOptionTree, type MarkColorId, type MarkShape, GENERIC_SHAPES } from '@casecapture/shared';
-import { sameChip } from '@/lib/chipAlias';
+import { chipKey, sameChip } from '@/lib/chipAlias';
 import { suggestBadge } from '@/features/toothOptions/markBits';
 import type { OwnWholeOption } from '../toothOptionsConfig';
 import { ORTHO_GROUPS, ALIGNER_FIRST_GROUPS } from './orthoMouthCatalog';
@@ -23,6 +23,27 @@ export interface MouthPick {
 }
 
 export const sameMouthPick = (a: MouthPick, b: MouthPick): boolean => sameChip(a.row, b.row) && sameChip(a.value, b.value);
+
+let arabicOf: Map<string, string | null> | undefined;
+/**
+ * The Arabic name of a whole-mouth treatment from the words a plan line stores it with (its English plan-row `value`, or its English name), for what is PRINTED when the app is in Arabic:
+ * the plan row keeps the English words, so old cases and learned habits still match. Undefined when no item has those words, or when two items share them under different Arabic names.
+ */
+export function mouthArabic(text: string): string | undefined {
+  if (!arabicOf) {
+    arabicOf = new Map();
+    const add = (words: string, ar: string) => {
+      const key = chipKey(words);
+      const have = arabicOf!.get(key);
+      arabicOf!.set(key, have === undefined || have === ar ? ar : null);
+    };
+    for (const g of ORTHO_GROUPS) for (const i of g.items) {
+      add(i.value ?? i.en, i.ar);
+      if (i.value && i.value !== i.en) add(i.en, i.ar);
+    }
+  }
+  return arabicOf.get(chipKey(text)) ?? undefined;
+}
 
 /** The colours the letters of a pick no item stands for are drawn in (the same as the dentist's own items; not imported from `ownItems`, which reads the option store). */
 const OWN_COLORS: readonly MarkColorId[] = ['red', 'amber', 'green', 'cyan', 'violet', 'slate'];
@@ -128,7 +149,7 @@ export function buildMouthPicks({ plan, own, extra }: MouthInput): MouthPicks {
     const id = `mz${hash(keyOf(pick))}`;
     if (!labels[id]) {
       const color = OWN_COLORS[parseInt(hash(pick.value), 36) % OWN_COLORS.length] ?? 'cyan';
-      labels[id] = { en: pick.value, ar: pick.value, mark: { badge: /^[\p{L}\p{N}]{1,3}$/u.test(suggestBadge(pick.value)) ? suggestBadge(pick.value) : '·', color } };
+      labels[id] = { en: pick.value, ar: mouthArabic(pick.value) ?? pick.value, mark: { badge: /^[\p{L}\p{N}]{1,3}$/u.test(suggestBadge(pick.value)) ? suggestBadge(pick.value) : '·', color } };
       picks.set(id, { row: pick.row, value: pick.value });
     }
     return id;
