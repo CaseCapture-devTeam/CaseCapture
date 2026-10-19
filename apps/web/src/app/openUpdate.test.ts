@@ -1,0 +1,89 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const h = vi.hoisted(() => ({ live: vi.fn(), forceUpdate: vi.fn(), isLinkPage: (p: string) => /^\/(?:j|s|p|e|dr)(?:\/|$)/.test(p) }));
+vi.mock('./liveBuild', () => ({ fetchLiveBuild: h.live, OPEN_CHECK_MS: 1500 }));
+vi.mock('./appUpdate', () => ({ forceUpdate: h.forceUpdate, isLinkPage: h.isLinkPage }));
+
+import { beginOpenFetch, openUpdateCheck, resetOpenFetch } from './openUpdate';
+
+function setBuildId(id: string | null) {
+  document.querySelector('meta[name="cc-build"]')?.remove();
+  if (id === null) return;
+  const meta = document.createElement('meta');
+  meta.name = 'cc-build';
+  meta.content = id;
+  document.head.appendChild(meta);
+}
+let online = true;
+
+beforeEach(() => {
+  online = true;
+  Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => online });
+  h.live.mockReset().mockResolvedValue('b2');
+  h.forceUpdate.mockReset().mockResolvedValue('failed');
+  resetOpenFetch();
+  setBuildId('b1');
+  window.history.pushState({}, '', '/cases');
+});
+afterEach(() => {
+  setBuildId(null);
+  Reflect.deleteProperty(navigator, 'onLine');
+});
+
+describe('the update at open (before anything is drawn)', () => {
+  it('a newer build is live: the update is forced right away, for that build, with the 1.5 s question', async () => {
+    await openUpdateCheck();
+    expect(h.live).toHaveBeenCalledWith(1500);
+    expect(h.forceUpdate).toHaveBeenCalledWith('open', 'b2');
+  });
+
+  it('the update could not be done: it returns, so the saved version opens', async () => {
+    h.forceUpdate.mockResolvedValue('failed');
+    await expect(openUpdateCheck()).resolves.toBeUndefined();
+  });
+
+  it('the same build is live: nothing happens', async () => {
+    h.live.mockResolvedValue('b1');
+    await openUpdateCheck();
+    expect(h.forceUpdate).not.toHaveBeenCalled();
+  });
+
+  it('no answer (offline, slow, the file is missing): nothing happens and the saved version opens', async () => {
+    h.live.mockResolvedValue(null);
+    await openUpdateCheck();
+    expect(h.forceUpdate).not.toHaveBeenCalled();
+  });
+
+  it('offline from the start: the question is not even asked', async () => {
+    online = false;
+    await openUpdateCheck();
+    expect(h.live).not.toHaveBeenCalled();
+    expect(h.forceUpdate).not.toHaveBeenCalled();
+  });
+
+  it.each(['/s/AbCdEfGh', '/p/AbCdEfGhIjKlMnOp', '/j/inv123', '/e/abc', '/dr/maya'])('%s (a link page) is never asked and never reloaded', async (path) => {
+    window.history.pushState({}, '', path);
+    await openUpdateCheck();
+    expect(h.live).not.toHaveBeenCalled();
+    expect(h.forceUpdate).not.toHaveBeenCalled();
+  });
+
+  it('a development build (no build id) is never asked', async () => {
+    setBuildId(null);
+    await openUpdateCheck();
+    expect(h.live).not.toHaveBeenCalled();
+    expect(h.forceUpdate).not.toHaveBeenCalled();
+  });
+
+  it('the question goes out once, as early as it is started, and the check uses that same answer', async () => {
+    const early = beginOpenFetch();
+    expect(beginOpenFetch()).toBe(early);
+    await openUpdateCheck();
+    expect(h.live).toHaveBeenCalledTimes(1);
+  });
+
+  it('whatever goes wrong, it never throws', async () => {
+    h.forceUpdate.mockRejectedValue(new Error('boom'));
+    await expect(openUpdateCheck()).resolves.toBeUndefined();
+  });
+});

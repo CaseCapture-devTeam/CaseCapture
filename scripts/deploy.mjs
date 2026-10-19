@@ -103,9 +103,10 @@ function main(argv) {
   if (!dry) {
     out(`\nDone. Build id ${id} is live in both the web app and the Worker.`);
     // There is no "tell every open app" call: each account has its own live line, and the platform restarts every line when the Worker is deployed. A
-    // reconnecting app hears the new build id in the line's first message and starts downloading at once; an app whose line stayed up hears it at the
-    // next safety check (every 5 minutes) at the latest. See apps/api/src/live/accountLine.ts and apps/web/src/app/appUpdate.ts.
-    out('Open apps hear about it as soon as their live line reconnects (the deploy restarts the lines), and within 5 minutes at the latest. They switch over at a quiet moment.');
+    // reconnecting app hears the new build id in the line's first message and switches over at once; an app whose line stayed up hears it at the
+    // next check (every 2 minutes while it is in front) at the latest. An app that is opened later asks /version.json first thing. See
+    // apps/api/src/live/accountLine.ts, apps/web/src/app/appUpdate.ts and apps/web/src/app/openUpdate.ts.
+    out('Open apps hear about it as soon as their live line reconnects (the deploy restarts the lines), and within 2 minutes at the latest. They update at once, even in the middle of work; an app that is opened later updates before it shows anything.');
   }
   return 0;
 }

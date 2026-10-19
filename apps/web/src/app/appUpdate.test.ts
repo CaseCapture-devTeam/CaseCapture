@@ -7,7 +7,9 @@ interface RegisterOpts {
   onNeedReload?: () => void;
   onRegisteredSW?: (url: string, reg: ServiceWorkerRegistration | undefined) => void;
 }
-const h = vi.hoisted(() => ({ opts: null as null | RegisterOpts }));
+const h = vi.hoisted(() => ({ opts: null as null | RegisterOpts, live: vi.fn() }));
+// "Which build is live?" (/version.json) is answered by the test.
+vi.mock('./liveBuild', () => ({ fetchLiveBuild: h.live, OPEN_CHECK_MS: 1500, POLL_CHECK_MS: 6000 }));
 vi.mock('virtual:pwa-register', () => ({
   registerSW: vi.fn((opts: RegisterOpts) => {
     h.opts = opts;
@@ -15,6 +17,9 @@ vi.mock('virtual:pwa-register', () => ({
   }),
 }));
 
+import { onBeforeUpdate, resetBeforeUpdate } from './beforeUpdate';
+import { beginBusy, resetBusy } from './busy';
+import { INTERRUPTED_KEY } from './interruptedJobs';
 import {
   BEHIND_CHECK_GAP_MS,
   BEHIND_RETRIES,
@@ -22,7 +27,13 @@ import {
   CHECK_GUARD_MS,
   CHECK_THROTTLE_MS,
   DOWNLOAD_TIMEOUT_MS,
+  FORCE_GAP_MS,
+  FORCE_KEY,
+  FORCE_RETRY_GAP_MS,
+  RELOAD_WATCHDOG_MS,
   SWITCH_TIMEOUT_MS,
+  forceUpdate,
+  noteChunkTrouble,
   noteServerBuild,
   pageActions,
   refreshApp,
@@ -100,15 +111,21 @@ beforeEach(() => {
   Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => online });
   setVisibility('visible');
   h.opts = null;
+  h.live.mockReset().mockResolvedValue(null);
+  window.sessionStorage.clear();
+  resetBeforeUpdate();
+  resetBusy();
+  window.history.pushState({}, '', '/cases/abc123def456/photos');
   reload = vi.fn();
   vi.spyOn(pageActions, 'reload').mockImplementation(reload as () => void);
-  useAppUpdate.setState({ ready: false, readySince: 0, behind: false, serverBuild: null, applying: false, problem: null, chunkTrouble: false });
+  useAppUpdate.setState({ ready: false, behind: false, serverBuild: null, applying: false, problem: null, chunkTrouble: false });
 });
 afterEach(() => {
   stop?.();
   vi.useRealTimers();
   vi.restoreAllMocks();
   setBuildId(null);
+  Reflect.deleteProperty(window, '__ccLoaderStart');
   Reflect.deleteProperty(navigator, 'serviceWorker');
   Reflect.deleteProperty(document, 'visibilityState');
 });
@@ -155,7 +172,7 @@ describe('app update: when the message shows', () => {
     expect(state().ready).toBe(true);
     reg.waiting = null;
     h.opts!.onNeedRefresh!();
-    expect(state()).toMatchObject({ ready: false, readySince: 0 });
+    expect(state()).toMatchObject({ ready: false });
   });
 
   it('shows it when an update finishes downloading (updatefound -> installed)', async () => {
@@ -402,7 +419,7 @@ describe('app update: when it checks', () => {
     expect(reg.update).toHaveBeenCalledTimes(1);
   });
 
-  it('checks every 5 minutes while the app stays open', async () => {
+  it('checks every 2 minutes while the app stays open and in front', async () => {
     await boot();
     reg.update.mockClear();
     await vi.advanceTimersByTimeAsync(CHECK_EVERY_MS);
@@ -440,9 +457,9 @@ describe('app update: when it checks', () => {
 });
 
 describe('app update: looking sooner and more often', () => {
-  it('the numbers: 30 seconds between checks, every 5 minutes, a short burst guard.', () => {
+  it('the numbers: 30 seconds between checks, every 2 minutes, a short burst guard.', () => {
     expect(CHECK_THROTTLE_MS).toBe(30 * 1000);
-    expect(CHECK_EVERY_MS).toBe(5 * 60 * 1000);
+    expect(CHECK_EVERY_MS).toBe(2 * 60 * 1000);
     expect(CHECK_GUARD_MS).toBe(5 * 1000);
     expect(BEHIND_CHECK_GAP_MS).toBe(20 * 1000);
   });
@@ -522,23 +539,23 @@ describe('app update: looking sooner and more often', () => {
 describe('app update: the server says we are behind (noteServerBuild)', () => {
   it('in development (no build id, or "dev") it does nothing at all', async () => {
     await boot();
-    reg.update.mockClear();
+    h.live.mockClear();
     noteServerBuild('b2');
     setBuildId('dev');
     noteServerBuild('b2');
     await settle();
     expect(state().behind).toBe(false);
-    expect(reg.update).not.toHaveBeenCalled();
+    expect(h.live).not.toHaveBeenCalled();
   });
 
   it('an empty, missing or "dev" answer from the server is ignored', async () => {
     setBuildId('b1');
     await boot();
-    reg.update.mockClear();
+    h.live.mockClear();
     for (const v of [undefined, null, '', 'dev']) noteServerBuild(v);
     await settle();
     expect(state()).toMatchObject({ behind: false, serverBuild: null });
-    expect(reg.update).not.toHaveBeenCalled();
+    expect(h.live).not.toHaveBeenCalled();
   });
 
   it('the same build clears "behind"', async () => {
@@ -550,83 +567,392 @@ describe('app update: the server says we are behind (noteServerBuild)', () => {
     expect(state()).toMatchObject({ behind: false, serverBuild: null });
   });
 
-  it('a different build sets "behind" and checks at once, ignoring the 30-second throttle', async () => {
-    setBuildId('b1');
-    await boot();
-    expect(reg.update).toHaveBeenCalledTimes(1); // the check on start, a moment ago
-    newVersionWaiting();
-    reg.update.mockClear();
-    noteServerBuild('b2');
-    await settle();
-    expect(state()).toMatchObject({ behind: true, serverBuild: 'b2' });
-    expect(reg.update).toHaveBeenCalledTimes(1);
-    expect(state().ready).toBe(true);
-  });
-
-  it('about the same build it checks once, then again only after 20 seconds (the poll calls every 20 s)', async () => {
-    setBuildId('b1');
-    await boot();
-    reg.update.mockClear();
-    noteServerBuild('b2');
-    noteServerBuild('b2');
-    await settle();
-    expect(reg.update).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(BEHIND_CHECK_GAP_MS - 1000);
-    noteServerBuild('b2');
-    await settle();
-    expect(reg.update).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(1000);
-    noteServerBuild('b2');
-    await settle();
-    expect(reg.update).toHaveBeenCalledTimes(2);
-  });
-
-  it('a build newer still is a new reason to check at once', async () => {
-    setBuildId('b1');
-    await boot();
-    reg.update.mockClear();
-    noteServerBuild('b2');
-    await settle();
-    noteServerBuild('b3');
-    await settle();
-    expect(state().serverBuild).toBe('b3');
-    expect(reg.update).toHaveBeenCalledTimes(2);
-  });
-
   it('when the updater has not started it only remembers (no check, no error)', () => {
     setBuildId('b1');
     expect(() => noteServerBuild('b2')).not.toThrow();
     expect(state().behind).toBe(true);
+    expect(h.live).not.toHaveBeenCalled();
+  });
+
+  it('about the same build it confirms once, then again only after 20 seconds (the poll calls every 20 s)', async () => {
+    setBuildId('b1');
+    await boot();
+    h.live.mockClear();
+    h.live.mockResolvedValue('b1');
+    noteServerBuild('b2');
+    noteServerBuild('b2');
+    await settle();
+    expect(h.live).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(BEHIND_CHECK_GAP_MS - 1000);
+    noteServerBuild('b2');
+    await settle();
+    expect(h.live).toHaveBeenCalledTimes(1);
   });
 });
 
-describe('app update: behind, but the new version is not there yet (the two halves of a deploy go live a minute apart)', () => {
-  it('looks again every 20 seconds, up to 6 more times, then stops', async () => {
-    setBuildId('b1');
+describe('forced update: a newer build is published while the app is open', () => {
+  /** What `/version.json` answers from now on. */
+  function liveIs(id: string | null) {
+    h.live.mockResolvedValue(id);
+  }
+  async function bootOn(buildId = 'b1') {
+    setBuildId(buildId);
     await boot();
-    reg.update.mockClear();
+    h.live.mockClear();
+    reload.mockClear();
+  }
+
+  it('confirms with version.json, shows the "Updating" screen, puts everything away, switches the new version on and reloads at once', async () => {
+    const order: string[] = [];
+    (window as unknown as { __ccLoaderStart: () => boolean }).__ccLoaderStart = () => (order.push('screen'), true);
+    onBeforeUpdate('test', () => void order.push('flush'));
+    await bootOn();
+    const w = newVersionWaiting();
+    w.postMessage.mockImplementation(() => order.push('switch'));
+    liveIs('b2');
     noteServerBuild('b2');
     await settle();
-    expect(reg.update).toHaveBeenCalledTimes(1);
-    for (let i = 1; i <= BEHIND_RETRIES; i++) {
-      await vi.advanceTimersByTimeAsync(BEHIND_CHECK_GAP_MS);
-      expect(reg.update).toHaveBeenCalledTimes(1 + i);
-    }
-    await vi.advanceTimersByTimeAsync(BEHIND_CHECK_GAP_MS * 3);
-    expect(reg.update).toHaveBeenCalledTimes(1 + BEHIND_RETRIES);
+    expect(order).toEqual(['screen', 'flush', 'switch']);
+    expect(state()).toMatchObject({ behind: true, serverBuild: 'b2', applying: true });
+    // the browser hands the page over to the new version: the reload follows at once
+    container.dispatchEvent(new Event('controllerchange'));
+    expect(reload).toHaveBeenCalledTimes(1);
+    // where the dentist was is written down for the page that comes back
+    expect(window.sessionStorage.getItem('cc.updatePlace')).toContain('/cases/abc123def456/photos');
   });
 
-  it('stops looking as soon as the new version is found', async () => {
-    setBuildId('b1');
-    await boot();
-    reg.update.mockClear();
+  it('it does not wait for a calm moment: typing, a dialog, a running export and a held-down finger change nothing', async () => {
+    await bootOn();
+    newVersionWaiting();
+    const input = document.createElement('input');
+    input.value = 'half a sentence';
+    document.body.append(input);
+    input.focus();
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    document.body.append(dialog);
+    document.dispatchEvent(new Event('pointerdown'));
+    beginBusy('export');
+    liveIs('b2');
     noteServerBuild('b2');
     await settle();
+    expect(state().applying).toBe(true);
+    container.dispatchEvent(new Event('controllerchange'));
+    expect(reload).toHaveBeenCalledTimes(1);
+    input.remove();
+    dialog.remove();
+  });
+
+  it('the typing field behind the screen is let go of before the save, so nothing more is typed in between', async () => {
+    await bootOn();
     newVersionWaiting();
+    const input = document.createElement('input');
+    document.body.append(input);
+    input.focus();
+    expect(document.activeElement).toBe(input);
+    liveIs('b2');
+    noteServerBuild('b2');
+    await settle();
+    expect(document.activeElement).not.toBe(input);
+    input.remove();
+  });
+
+  it('a long video or export that is still running is written down, so the page that comes back can say so', async () => {
+    await bootOn();
+    newVersionWaiting();
+    beginBusy('video');
+    liveIs('b2');
+    noteServerBuild('b2');
+    await settle();
+    const note = JSON.parse(window.sessionStorage.getItem(INTERRUPTED_KEY)!);
+    expect(note.kinds).toEqual(['video']);
+    expect(note.path).toBe('/cases/abc123def456/photos');
+  });
+
+  it('nothing is written down when no long job runs', async () => {
+    await bootOn();
+    newVersionWaiting();
+    liveIs('b2');
+    noteServerBuild('b2');
+    await settle();
+    expect(window.sessionStorage.getItem(INTERRUPTED_KEY)).toBeNull();
+  });
+
+  it('the save is waited for, but never longer than 3 seconds', async () => {
+    onBeforeUpdate('slow', () => new Promise<void>(() => undefined));
+    await bootOn();
+    const w = newVersionWaiting();
+    liveIs('b2');
+    noteServerBuild('b2');
+    await vi.advanceTimersByTimeAsync(2900);
+    expect(w.postMessage).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(w.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+  });
+
+  it('a part that fails to save does not stop the update', async () => {
+    onBeforeUpdate('broken', () => {
+      throw new Error('disk full');
+    });
+    await bootOn();
+    const w = newVersionWaiting();
+    liveIs('b2');
+    noteServerBuild('b2');
+    await settle();
+    expect(w.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+  });
+
+  it('the Worker is announced before the new files are live: no update yet, it looks again every 20 seconds (9 times at most)', async () => {
+    await bootOn();
+    // (the page is in the background, so the 2-minute check does not add its own questions to the count)
+    setVisibility('hidden');
+    const w = newVersionWaiting();
+    liveIs('b1');
+    noteServerBuild('b2');
+    await settle();
+    expect(w.postMessage).not.toHaveBeenCalled();
+    expect(h.live).toHaveBeenCalledTimes(1);
+    for (let i = 1; i <= BEHIND_RETRIES; i++) {
+      await vi.advanceTimersByTimeAsync(BEHIND_CHECK_GAP_MS);
+      expect(h.live).toHaveBeenCalledTimes(1 + i);
+    }
+    await vi.advanceTimersByTimeAsync(BEHIND_CHECK_GAP_MS * 3);
+    expect(h.live).toHaveBeenCalledTimes(1 + BEHIND_RETRIES);
+    expect(w.postMessage).not.toHaveBeenCalled();
+  });
+
+  it('...and when the new files go live on a later look, the update goes in then', async () => {
+    await bootOn();
+    const w = newVersionWaiting();
+    liveIs('b1');
+    noteServerBuild('b2');
+    await settle();
+    liveIs('b2');
     await vi.advanceTimersByTimeAsync(BEHIND_CHECK_GAP_MS);
-    expect(state().ready).toBe(true);
-    const n = reg.update.mock.calls.length;
-    await vi.advanceTimersByTimeAsync(BEHIND_CHECK_GAP_MS * 4);
-    expect(reg.update.mock.calls.length).toBe(n);
+    expect(w.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+  });
+
+  it('version.json cannot be read: the service worker is asked instead, and a version that downloaded is switched on', async () => {
+    await bootOn();
+    liveIs(null);
+    reg.update.mockImplementationOnce(async () => {
+      newVersionWaiting();
+    });
+    noteServerBuild('b2');
+    await settle();
+    expect(reg.update).toHaveBeenCalled();
+    expect(reg.waiting!.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+  });
+
+  it('a check (focus, every 2 minutes...) that finds another build live forces the update too', async () => {
+    await bootOn();
+    const w = newVersionWaiting();
+    await vi.advanceTimersByTimeAsync(CHECK_THROTTLE_MS);
+    liveIs('b2');
+    window.dispatchEvent(new Event('focus'));
+    await settle();
+    expect(w.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+  });
+
+  it('a check that finds the same build live does nothing', async () => {
+    await bootOn();
+    await vi.advanceTimersByTimeAsync(CHECK_THROTTLE_MS);
+    liveIs('b1');
+    window.dispatchEvent(new Event('focus'));
+    await settle();
+    expect(state().applying).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('a version that finishes downloading while the app is open is switched on at once', async () => {
+    setBuildId('b1');
+    await boot();
+    liveIs('b2');
+    const w = newVersionWaiting();
+    h.opts!.onNeedRefresh!();
+    await settle();
+    expect(w.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+  });
+
+  it('...unless this page already IS the live build (it came from the network while the worker caught up)', async () => {
+    setBuildId('b1');
+    await boot();
+    liveIs('b1');
+    const w = newVersionWaiting();
+    h.opts!.onNeedRefresh!();
+    await settle();
+    expect(w.postMessage).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('another window switched the new version on: this page is old, so it reloads onto it at once', async () => {
+    await boot();
+    reload.mockClear();
+    container.dispatchEvent(new Event('controllerchange'));
+    await settle();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('a part of the app that is gone from the server (an old page after a deploy) forces the update', async () => {
+    await boot();
+    const w = newVersionWaiting();
+    noteChunkTrouble();
+    await settle();
+    expect(state().chunkTrouble).toBe(true);
+    expect(w.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+  });
+});
+
+describe('forced update: link pages and the loop guard', () => {
+  it.each(['/s/AbCdEfGh', '/p/AbCdEfGhIjKlMnOp', '/j/inv123', '/e/abc', '/dr/maya'])('%s is never reloaded, however newer the build', async (path) => {
+    window.history.pushState({}, '', path);
+    setBuildId('b1');
+    await boot();
+    const w = newVersionWaiting();
+    h.live.mockResolvedValue('b2');
+    noteServerBuild('b2');
+    h.opts!.onNeedRefresh!();
+    noteChunkTrouble();
+    await expect(forceUpdate('live', 'b2')).resolves.toBe('skipped');
+    await settle();
+    expect(w.postMessage).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+    expect(document.getElementById('cc-boot')).toBeNull();
+  });
+
+  it('a page that comes back still older than the build does not try again for the same build (one forced reload per build per tab)', async () => {
+    setBuildId('b1');
+    await boot();
+    const w = newVersionWaiting();
+    h.live.mockResolvedValue('b2');
+    noteServerBuild('b2');
+    await settle();
+    container.dispatchEvent(new Event('controllerchange'));
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(window.sessionStorage.getItem(FORCE_KEY)!)).toMatchObject({ build: 'b2', pending: true });
+    // the "new" page: same tab (sessionStorage stays), still the old files, the same live build
+    stop();
+    reload.mockClear();
+    reg.waiting = null;
+    await boot();
+    h.live.mockResolvedValue('b2');
+    await expect(forceUpdate('live', 'b2')).resolves.toBe('skipped');
+    expect(reload).not.toHaveBeenCalled();
+    expect(w.postMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('a build newer still gets its own try', async () => {
+    setBuildId('b1');
+    await boot();
+    const w = newVersionWaiting();
+    h.live.mockResolvedValue('b2');
+    noteServerBuild('b2');
+    await settle();
+    expect(w.postMessage).toHaveBeenCalledTimes(1);
+    stop();
+    reg.waiting = null;
+    await boot();
+    const w2 = newVersionWaiting();
+    h.live.mockResolvedValue('b3');
+    void forceUpdate('live', 'b3');
+    await settle();
+    expect(w2.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+  });
+
+  it('a build we cannot name is tried once a minute at most', async () => {
+    await boot();
+    window.sessionStorage.setItem(FORCE_KEY, JSON.stringify({ build: 'unknown', at: Date.now(), pending: false }));
+    await expect(forceUpdate('chunk')).resolves.toBe('skipped');
+    await vi.advanceTimersByTimeAsync(FORCE_GAP_MS);
+    const w = newVersionWaiting();
+    void forceUpdate('chunk');
+    await settle();
+    expect(w.postMessage).toHaveBeenCalled();
+  });
+
+  it('a page that comes back with a version STILL waiting stops forcing on that page load', async () => {
+    window.sessionStorage.setItem(FORCE_KEY, JSON.stringify({ build: 'b2', at: Date.now(), pending: true }));
+    setBuildId('b1');
+    const w = newVersionWaiting();
+    container.controller = reg.active;
+    stop = startAppUpdate();
+    h.opts!.onRegisteredSW!('/sw.js', reg as unknown as ServiceWorkerRegistration);
+    await settle();
+    expect(w.postMessage).not.toHaveBeenCalled();
+    await expect(forceUpdate('live', 'b3')).resolves.toBe('skipped');
+  });
+
+  it('a page that comes back on the new version clears the "pending" mark', async () => {
+    window.sessionStorage.setItem(FORCE_KEY, JSON.stringify({ build: 'b2', at: Date.now(), pending: true }));
+    setBuildId('b2');
+    await boot();
+    expect(JSON.parse(window.sessionStorage.getItem(FORCE_KEY)!).pending).toBe(false);
+  });
+});
+
+describe('forced update: when it cannot be done', () => {
+  it('offline with nothing downloaded: the screen goes away, the app carries on as it was, the problem is kept, and a later try goes through', async () => {
+    const hidden = vi.fn();
+    (window as unknown as { __ccLoaderStart: () => boolean }).__ccLoaderStart = () => {
+      (window as unknown as { __ccLoader: { set: () => void; fail: () => void } }).__ccLoader = { set: () => undefined, fail: hidden };
+      return true;
+    };
+    setBuildId('b1');
+    await boot();
+    online = false;
+    reload.mockClear();
+    const out = forceUpdate('live', 'b2');
+    await settle();
+    await expect(out).resolves.toBe('failed');
+    expect(state()).toMatchObject({ problem: 'offline', applying: false });
+    expect(reload).not.toHaveBeenCalled();
+    expect(hidden).toHaveBeenCalled();
+    expect(window.sessionStorage.getItem(FORCE_KEY)).toBeNull();
+    // too soon: not tried again
+    online = true;
+    await expect(forceUpdate('live', 'b2')).resolves.toBe('failed');
+    await vi.advanceTimersByTimeAsync(FORCE_RETRY_GAP_MS);
+    const w = newVersionWaiting();
+    void forceUpdate('live', 'b2');
+    await settle();
+    expect(w.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+  });
+
+  it('a long job that was written down for the reload is taken back when the update did not happen', async () => {
+    setBuildId('b1');
+    await boot();
+    beginBusy('export');
+    online = false;
+    const out = forceUpdate('live', 'b2');
+    await settle();
+    await expect(out).resolves.toBe('failed');
+    expect(window.sessionStorage.getItem(INTERRUPTED_KEY)).toBeNull();
+  });
+
+  it('the new version was told to take over but the page is still here after 10 seconds: it counts as failed, the screen goes away', async () => {
+    setBuildId('b1');
+    await boot();
+    newVersionWaiting();
+    const out = forceUpdate('live', 'b2');
+    let done = false;
+    void out.then(() => (done = true));
+    await vi.advanceTimersByTimeAsync(RELOAD_WATCHDOG_MS - 1000);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(1500);
+    await expect(out).resolves.toBe('failed');
+    expect(state().applying).toBe(false);
+  });
+
+  it('two triggers at once make one update', async () => {
+    setBuildId('b1');
+    await boot();
+    const w = newVersionWaiting();
+    h.live.mockResolvedValue('b2');
+    noteServerBuild('b2');
+    void forceUpdate('live', 'b2');
+    void forceUpdate('poll', 'b2');
+    await settle();
+    expect(w.postMessage).toHaveBeenCalledTimes(1);
   });
 });

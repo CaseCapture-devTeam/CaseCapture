@@ -1,5 +1,7 @@
 // Must stay the first import: a visit to `www.` leaves for the main address before anything of the app runs (see the file).
 import './app/oneAddress';
+// ...and this one second: the question "which build is live?" goes out before the rest of the app is even read (see app/openUpdate.ts).
+import './app/openFetchEarly';
 import { StrictMode, Suspense, useEffect, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider, Navigate, Outlet, type RouteObject } from 'react-router-dom';
@@ -11,6 +13,9 @@ import { initMotion } from './features/motion/motion';
 import { bindFramerMotion } from './features/motion/framer';
 import { RadixDirection } from './app/RadixDirection';
 import { startAppUpdate } from './app/appUpdate';
+import { openUpdateCheck } from './app/openUpdate';
+import { registerUpdateFlushes } from './app/updateFlushes';
+import { InterruptedNotice } from './app/InterruptedNotice';
 import { startDiagnostics } from './features/drive/diag/start';
 import { ResumeAfterUpdate } from './app/ResumeAfterUpdate';
 import { lazyRoute as lazy, startChunkRecovery } from './app/chunkRecovery';
@@ -131,6 +136,7 @@ function Root() {
       <CheckoutHost />
       <ConfirmHost />
       <ToastHost />
+      <InterruptedNotice />
       <LightboxHost />
       <TeamInviteAccept />
       <FollowBridge />
@@ -281,8 +287,9 @@ function routes(): RouteObject[] {
 // What the "Sync details" log needs to know from the very first moment (requests' timing, hidden time, the service worker): free watchers, no timers.
 startDiagnostics();
 
-// Keep the installed app current, silently: a new version downloads in the background and switches in at a natural pause (the page goes to the
-// background, the app comes back after a while, Home is opened), never while anything could be lost. No bar, no countdown. See app/appUpdate.ts.
+// Keep the installed app current, at once: a newer build is switched on the moment the app opens (below, before anything is drawn) and the moment one is
+// published while it is open, even in the middle of work. What is only in memory is put away first. See app/appUpdate.ts.
+registerUpdateFlushes();
 startAppUpdate();
 // An old page after a deploy can find a part of the app gone from the server: it quietly gets the latest version instead of showing an error.
 startChunkRecovery();
@@ -303,12 +310,16 @@ startInstall();
 // The owner's published content, remembered from last time (works offline). It is downloaded after sign-in.
 startContent();
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <ErrorBoundary>
-      <RadixDirection>
-        <RouterProvider router={router} />
-      </RadixDirection>
-    </ErrorBoundary>
-  </StrictMode>,
-);
+// The first thing on opening: is a newer build live? If so the page is replaced right here by the new one (with the "Updating to the latest version…" screen)
+// and nothing below is drawn. Offline, slow (1.5 s at most) or already the newest: the app opens at once. See app/openUpdate.ts.
+void openUpdateCheck().then(() => {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <ErrorBoundary>
+        <RadixDirection>
+          <RouterProvider router={router} />
+        </RadixDirection>
+      </ErrorBoundary>
+    </StrictMode>,
+  );
+});

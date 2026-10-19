@@ -10,7 +10,7 @@
  * Everything here is a quiet no-op where the loading screen is not there (any other page, a tab that was opened inside the app, tests).
  */
 
-export type LoaderStep = 'connect' | 'app' | 'download' | 'unlock' | 'almost';
+export type LoaderStep = 'connect' | 'app' | 'download' | 'unlock' | 'almost' | 'update';
 interface Loader {
   set(pct: number, step?: LoaderStep, creeping?: boolean): void;
   done(): void;
@@ -149,4 +149,37 @@ export function downloadMeter(): { onProgress: (fraction: number | null) => void
       creepStop = null;
     },
   };
+}
+
+let updateCreepStop: (() => void) | null = null;
+
+/**
+ * The full-screen "Updating to the latest version…" screen: the same ring and logo as the link pages' loading screen, drawn over whatever the app is showing
+ * (see `__ccLoaderStart` in index.html). Used when the app has to switch to a newer build (app/appUpdate.ts). Quiet no-op where the screen is not there (tests,
+ * development). Returns whether a screen is now showing. `hideUpdateScreen` takes it away again (only when the update did not happen).
+ */
+export function showUpdateScreen(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const start = (window as unknown as { __ccLoaderStart?: (kind: string) => boolean }).__ccLoaderStart;
+    if (typeof start !== 'function') return false;
+    start('u');
+    // a screen that was already there (a second call) keeps going; the ring creeps toward 90 while the new version arrives
+    updateCreepStop?.();
+    updateCreepStop = startCreep(8, 92, 'update', 3500);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Takes the update screen away (the update could not be done: the app carries on as it was). */
+export function hideUpdateScreen(): void {
+  updateCreepStop?.();
+  updateCreepStop = null;
+  try {
+    loader()?.fail();
+  } catch {
+    /* see above */
+  }
 }

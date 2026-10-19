@@ -56,6 +56,12 @@ const ar = {
     reload: 'إعادة التحميل', back: 'العودة إلى الحالات', details: 'تفاصيل تقنية',
     updating: 'جارٍ تحميل أحدث إصدار…', updatingOffline: 'أنت غير متصل بالإنترنت. اتصل بالإنترنت وستكتمل الصفحة تلقائيًا.',
   },
+  appUpdate: {
+    interruptedVideo: 'تم تحديث التطبيق أثناء إنشاء الفيديو الخاص بك. اضغط لإنشائه مرة أخرى.',
+    interruptedExport: 'تم تحديث التطبيق أثناء إنشاء ملفاتك. اضغط لإنشائها مرة أخرى.',
+    interruptedOther: 'تم تحديث التطبيق أثناء تنفيذ مهمة. يُرجى تنفيذها مرة أخرى.',
+    again: 'أنشئه مرة أخرى',
+  },
   time: { justNow: 'الآن', minutes: 'منذ {{count}} د', hours: 'منذ {{count}} س', days: 'منذ {{count}} يوم' },
   status: { draft: 'مسودة', active: 'قيد العلاج', completed: 'مكتملة', archived: 'مؤرشفة' },
   dashboard: {

@@ -54,6 +54,12 @@ const en = {
     reload: 'Reload', back: 'Back to cases', details: 'Technical details',
     updating: 'Getting the latest version…', updatingOffline: "You're offline. Connect to the internet and this page will finish loading.",
   },
+  appUpdate: {
+    interruptedVideo: 'The app was updated while your video was being made. Tap to make it again.',
+    interruptedExport: 'The app was updated while your files were being made. Tap to make them again.',
+    interruptedOther: 'The app was updated while a task was running. Please run it again.',
+    again: 'Make it again',
+  },
   time: { justNow: 'just now', minutes: '{{count}} min ago', hours: '{{count}} h ago', days: '{{count}} d ago' },
   status: { draft: 'Draft', active: 'In treatment', completed: 'Completed', archived: 'Archived' },
   dashboard: {

@@ -13,8 +13,8 @@ export function resetRememberedForTests() {
 }
 
 /**
- * Mounted once at the app root (it draws nothing). Two jobs of the silent update:
- *  - tells the updater which page the dentist is on (Home and the list of cases are natural pauses for the switch);
+ * Mounted once at the app root (it draws nothing). Two jobs of the instant update:
+ *  - tells the updater which page the dentist is on (every arrival at a page looks for a newer build);
  *  - after a reload for an update, puts the dentist back where they were: the same page and the same scroll position (written by rememberPlace
  *    just before the reload). The content fills in a moment after the reload, so the scroll is tried until the page is tall enough.
  */

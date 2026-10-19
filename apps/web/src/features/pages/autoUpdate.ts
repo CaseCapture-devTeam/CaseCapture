@@ -122,6 +122,12 @@ export async function runNow(caseId: string): Promise<void> {
   await run(caseId);
 }
 
+/** The app is about to reload (a forced update): look now at every case whose look was only waiting for its minute, so the page or link is not left a minute behind. */
+export async function flushScheduled(): Promise<void> {
+  if (!deps) return;
+  await Promise.all([...timers.keys()].map((id) => runNow(id)));
+}
+
 /** Wait until nothing is running (the tests). */
 export async function whenAutoIdle(): Promise<void> {
   while (running.size) await new Promise((r) => setTimeout(r, 0));
