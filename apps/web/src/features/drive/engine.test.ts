@@ -705,7 +705,7 @@ describe('triggers', () => {
     make();
     await seed();
     engine.start();
-    await vi.waitFor(() => expect(last().pending).toBe(3)); // two cases and the library file
+    await vi.waitFor(() => expect(last().pending).toBe(2)); // two cases (the library file is not a case, so it is not counted)
   });
 
   it('an edit while a pass runs asks for one more pass soon', async () => {

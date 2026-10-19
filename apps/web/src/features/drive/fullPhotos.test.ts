@@ -96,9 +96,9 @@ describe('ensureFullPhotos', () => {
     const engine: DriveEngine = createDriveEngine({ db, provider: drive, refreshAuth: async () => undefined, now: () => 20_000_000, isOnline: () => true, onStatus: () => undefined, listen: false });
     engine.start();
     try {
-      // (Only the library file is waiting here: the case and its photos are not.)
+      // (No case is waiting: the case and its photos are not. The library file is not a case and is not counted.)
       await engine.refreshPending();
-      expect(engine.status().pending).toBe(1);
+      expect(engine.status().pending).toBe(0);
       await engine.runPass();
       expect(drive.count('putPhoto')).toBe(0);
       expect(drive.count('putCase')).toBe(0);

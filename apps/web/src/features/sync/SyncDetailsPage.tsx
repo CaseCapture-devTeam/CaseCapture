@@ -25,6 +25,8 @@ import { readDeviceFacts } from './deviceFacts';
 import { Row, Rows, Section } from './syncParts';
 import { StorageTestSection } from './StorageTestSection';
 import { lastStorageTest } from './storageTest';
+import { DeviceCheckSection } from '@/features/deviceCheck/DeviceCheckSection';
+import { useDeviceCheck } from '@/features/deviceCheck/store';
 
 /**
  * Settings > Sync details (`/settings/sync`), opened from "Details" in the sync panel. Read-only and in plain words, made to be screenshotted: where this
@@ -165,6 +167,7 @@ export default function SyncDetailsPage() {
           ...(facts ? { device: facts } : {}),
           passes: drive.passes,
           ...(storageTest ? { storageTest } : {}),
+          ...(useDeviceCheck.getState().lines ? { deviceCheck: useDeviceCheck.getState().lines!.map((l) => ({ id: l.id, status: l.status, variant: l.variant, affectsData: l.affectsData })) } : {}),
         }),
       );
       toast(t('syncDetails.copied'), { tone: 'ok' });
@@ -215,6 +218,8 @@ export default function SyncDetailsPage() {
             {device && <DeviceRows d={device} passes={drive.passes} ms={ms} ago={ago} num={num} />}
           </Rows>
         </Section>
+
+        <DeviceCheckSection />
 
         <Section title={t('live.title')} hint={t('live.hint')}>
           <Rows>

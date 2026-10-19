@@ -30,6 +30,7 @@ import { patientPageI18n } from '@/features/patientPage/i18n';
 import { teamI18n } from '@/features/team/i18n';
 import { teamTourI18n } from '@/features/team/tour/i18n';
 import { pushI18n } from '@/features/push/i18n';
+import { deviceCheckI18n } from '@/features/deviceCheck/i18n';
 import { photoHealthI18n } from '@/features/photos/health/i18n';
 import { sampleI18n } from '@/features/sample/i18n';
 
@@ -70,7 +71,7 @@ const ar = {
     seeHow: 'شاهد كيف يعمل',
   },
   library: {
-    title: 'الحالات', subtitle: '{{count}} حالة', searchPh: 'ابحث بالاسم أو الشكوى أو الوسم…',
+    title: 'الحالات', subtitle: '{{count}} حالة', loadingCases: 'جارٍ تحميل حالاتك…', searchPh: 'ابحث بالاسم أو الشكوى أو الوسم…',
     filterSpecialty: 'التخصص', filterStatus: 'الحالة', sort: 'ترتيب', sortUpdated: 'آخر تعديل', sortCreated: 'تاريخ الإنشاء', sortName: 'اسم المريض',
     grid: 'شبكة', list: 'قائمة', trash: 'المحذوفات', trashHint: 'تُحذف الحالات نهائيًا بعد ٣٠ يومًا في المحذوفات.',
     shareHint: 'افتح حالة واضغط مشاركة لإرسالها إلى زميل. كل زميل يسجّل منها يُحسب لك في وسامك.', shareHintClose: 'إغلاق هذا التلميح',
@@ -637,6 +638,7 @@ const ar = {
   team: teamI18n.ar,
   teamTour: teamTourI18n.ar,
   push: pushI18n.ar,
+  deviceCheck: deviceCheckI18n.ar,
   photoHealth: photoHealthI18n.ar,
   sample: sampleI18n.ar,
   sync: {

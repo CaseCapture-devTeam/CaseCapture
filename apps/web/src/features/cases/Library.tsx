@@ -19,6 +19,7 @@ import { pruneSelection } from './selection';
 import { useSafeRunner } from './useSafeRunner';
 import { useShareFromMenu } from '@/features/team/useShareFromMenu';
 import { FollowedCases } from '@/features/share/FollowedCases';
+import { CasesLoading, useGlance, useRememberGlance } from './GlanceCards';
 
 type Sort = 'updated' | 'created' | 'name';
 const STATUSES: CaseStatus[] = ['draft', 'active', 'completed', 'archived'];
@@ -67,6 +68,9 @@ export default function Library() {
 
   // (Read again a moment after a change, once, however many writes a backup pass makes: see lib/liveQuery.)
   const all = useDebouncedLiveQuery(['cases'], () => db.cases.toArray());
+  // Until that first read has finished the page shows the last known list (never an empty page, never "No cases yet"); each real read refreshes it.
+  const glance = useGlance();
+  useRememberGlance(all);
   const list = useMemo(() => {
     if (!all) return [];
     const needle = q.trim().toLowerCase();
@@ -180,7 +184,7 @@ export default function Library() {
     <div className="mx-auto w-full max-w-[1200px] px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
       <PageHeader
         title={trash ? t('library.trash') : t('library.title')}
-        subtitle={trash ? t('library.trashHint') : t('library.subtitle', { count: list.length })}
+        subtitle={trash ? t('library.trashHint') : all ? t('library.subtitle', { count: list.length }) : glance.length > 0 ? t('library.subtitle', { count: glance.length }) : t('library.loadingCases')}
         actions={
           <>
             {trash && list.length > 0 && (
@@ -294,7 +298,9 @@ export default function Library() {
       )}
 
       <div className="mt-4">
-        {all && list.length === 0 ? (
+        {!all ? (
+          <CasesLoading glance={!trash && !filtered ? glance : []} view={view} />
+        ) : list.length === 0 ? (
           filtered ? (
             <EmptyState
               icon={<Search className="size-6" />}

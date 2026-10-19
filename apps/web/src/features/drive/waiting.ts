@@ -2,6 +2,7 @@ import type { CaseCaptureDB } from '@/storage/db';
 import { photoStamp } from '@/storage/merge';
 import { overlaySync, readPhotoIndex } from '@/storage/photoSync';
 import { isSample } from '@/features/sample/flag';
+import { dirtyOf } from '@/storage/dirty';
 
 /** Photos that MAY be waiting, judged by the indexes and the side table alone (a photo with no Drive row, no file, or a newer stamp; a photo whose stamp is unknown is looked at). */
 async function maybeWaiting(db: CaseCaptureDB) {
@@ -28,7 +29,19 @@ async function maybeWaiting(db: CaseCaptureDB) {
  */
 export async function readUnsent(db: CaseCaptureDB, held: ReadonlySet<string>): Promise<{ caseIds: string[]; photoIds: string[] }> {
   // The made-up sample case is never backed up: neither it nor its pictures wait for anything (features/sample).
-  const dirtyCases = await db.cases.where('dirty').equals(1).toArray();
+  const marked = await db.cases.where('dirty').equals(1).toArray();
+  // Self-healing guard: a case whose mark says "waiting" while the rule says it is not (a ghost: it would be counted for ever) is put right here, and never counted.
+  const ghosts = marked.filter((c) => dirtyOf(c) !== 1).map((c) => c.id);
+  if (ghosts.length > 0) {
+    try {
+      await db.cases.where('id').anyOf(ghosts).modify((c) => {
+        c.dirty = dirtyOf(c);
+      });
+    } catch {
+      /* the database may be closing; the next look does it */
+    }
+  }
+  const dirtyCases = marked.filter((c) => dirtyOf(c) === 1);
   const ids = new Set(dirtyCases.filter((c) => !isSample(c) && !held.has(c.id)).map((c) => c.id));
 
   const { caseOf, syncs, maybe } = await maybeWaiting(db);
