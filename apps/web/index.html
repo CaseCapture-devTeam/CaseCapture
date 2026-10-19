@@ -59,22 +59,20 @@
   <body>
     <script>
       (function(){
-        var m=/^\/(s|p|j|e)\/([^\/?#]+)/.exec(location.pathname);
-        if(!m||!document.body)return;
-        var kind=m[1],id=m[2].replace(/[^A-Za-z0-9_-]/g,'');
+        function start(kind,id){
         var lang=/^ar/i.test(navigator.language||'')?'ar':'en';
         try{var sl=localStorage.getItem('cc.lang');if(sl==='ar'||sl==='en')lang=sl;}catch(e){}
         var WORDS={
           en:{
-            t:{s:'Opening the shared case',p:'Opening your treatment page',j:'Opening your invitation',e:'Opening the page'},
-            st:{connect:'Connecting…',app:'Getting the app ready…',download:{s:'Downloading the case (locked)…',p:'Downloading your page (locked)…',j:'Getting your invitation…',e:'Downloading the page…'},unlock:'Unlocking on this phone…',almost:'Almost there…'},
+            t:{s:'Opening the shared case',p:'Opening your treatment page',j:'Opening your invitation',e:'Opening the page',u:'Updating CaseCapture'},
+            st:{update:'Updating to the latest version…',connect:'Connecting…',app:'Getting the app ready…',download:{s:'Downloading the case (locked)…',p:'Downloading your page (locked)…',j:'Getting your invitation…',e:'Downloading the page…'},unlock:'Unlocking on this phone…',almost:'Almost there…'},
             cta:'Make cases like this, free',
             b:['Photos and notes become a presentation in minutes','A progress page your patients love','English and Arabic, on any device','Free to start: 3 cases on us'],
             slow:'Slow network: still working. Keep this page open.',retry:'Try again',tip:'Tip: switch between Wi-Fi and mobile data'
           },
           ar:{
-            t:{s:'جارٍ فتح الحالة المشاركة',p:'جارٍ فتح صفحة علاجك',j:'جارٍ فتح الدعوة',e:'جارٍ فتح الصفحة'},
-            st:{connect:'جارٍ الاتصال…',app:'جارٍ تجهيز التطبيق…',download:{s:'جارٍ تنزيل الحالة (مقفلة)…',p:'جارٍ تنزيل صفحتك (مقفلة)…',j:'جارٍ جلب دعوتك…',e:'جارٍ تنزيل الصفحة…'},unlock:'جارٍ فتح القفل على هذا الهاتف…',almost:'أوشكنا على الانتهاء…'},
+            t:{s:'جارٍ فتح الحالة المشاركة',p:'جارٍ فتح صفحة علاجك',j:'جارٍ فتح الدعوة',e:'جارٍ فتح الصفحة',u:'جارٍ تحديث CaseCapture'},
+            st:{update:'جارٍ التحديث إلى أحدث إصدار…',connect:'جارٍ الاتصال…',app:'جارٍ تجهيز التطبيق…',download:{s:'جارٍ تنزيل الحالة (مقفلة)…',p:'جارٍ تنزيل صفحتك (مقفلة)…',j:'جارٍ جلب دعوتك…',e:'جارٍ تنزيل الصفحة…'},unlock:'جارٍ فتح القفل على هذا الهاتف…',almost:'أوشكنا على الانتهاء…'},
             cta:'اصنع حالات مثل هذه، مجانًا',
             b:['تتحوّل الصور والملاحظات إلى عرض تقديمي في دقائق','صفحة متابعة يحبّها مرضاك','بالإنجليزية والعربية، على أي جهاز','البداية مجانية: 3 حالات علينا'],
             slow:'الشبكة بطيئة: ما زلنا نعمل. أبقِ هذه الصفحة مفتوحة.',retry:'حاول مرة أخرى',tip:'نصيحة: بدّل بين الواي فاي وبيانات الجوال'
@@ -142,7 +140,9 @@
           },2600);
         }
         function stop(){clearInterval(timer);clearInterval(benTimer);}
-        setStep('connect');
+        // The update screen (kind u) is shown by the app itself, over a page that is already running: the app owns the ring from the first moment.
+        if(kind==='u'){owned=true;target=8;}
+        setStep(kind==='u'?'update':'connect');
         timer=setInterval(tick,80);
         benefits();
         tick();
@@ -173,6 +173,15 @@
             if(box.parentNode)box.parentNode.removeChild(box);
           }
         };
+        }
+        // The app asks for the same screen with the step "Updating to the latest version…" when it has to switch to a newer build (kind u). Never twice at once.
+        window.__ccLoaderStart=function(k){
+          if(k!=='u'||!document.body||document.getElementById('cc-boot'))return false;
+          start('u','');
+          return true;
+        };
+        var m=/^\/(s|p|j|e)\/([^\/?#]+)/.exec(location.pathname);
+        if(m&&document.body)start(m[1],m[2].replace(/[^A-Za-z0-9_-]/g,''));
       })();
     </script>
     <div id="root"></div>

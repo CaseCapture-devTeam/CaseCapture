@@ -10,6 +10,7 @@ import {
   DEBOUNCE_MS,
   MIN_GAP_MS,
   START_DELAY_MS,
+  flushScheduled,
   resetAutoUpdateForTests,
   schedule,
   startAutoUpdate,
@@ -142,6 +143,28 @@ describe('the debounce', () => {
     await settle(DEBOUNCE_MS + 1);
     expect(b.state.patientSent).toEqual(['c1']);
     expect(b.state.toasts).toEqual([]);
+  });
+});
+
+describe('flushScheduled (the app is about to reload for an update)', () => {
+  it('looks at once at every case whose look was only waiting for its minute, and then nothing is left waiting', async () => {
+    const { state, deps } = kit({ link: null });
+    startAutoUpdate(() => undefined, { ...deps, caseIds: async () => [] });
+    schedule('c1');
+    await settle(10_000);
+    expect(state.patientSent).toEqual([]);
+    await flushScheduled();
+    expect(state.patientSent).toEqual(['c1']);
+    await settle(DEBOUNCE_MS * 2);
+    expect(state.patientSent).toEqual(['c1']);
+  });
+
+  it('does nothing when nothing is waiting, or before the updater has started', async () => {
+    await expect(flushScheduled()).resolves.toBeUndefined();
+    const { state, deps } = kit({ link: null });
+    startAutoUpdate(() => undefined, { ...deps, caseIds: async () => [] });
+    await flushScheduled();
+    expect(state.patientSent).toEqual([]);
   });
 });
 
