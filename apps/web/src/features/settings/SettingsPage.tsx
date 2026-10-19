@@ -48,6 +48,8 @@ import { useGlobalFeatures } from '@/features/appconfig/store';
 import { slotOf } from '@/features/templates/identity';
 import { TEMPLATES_ROUTE } from '@/features/templates/links';
 import { SupportCard } from '@/features/support/SupportCard';
+import { IssuePrivacyCard } from '@/features/issues/PrivacyCard';
+import { ReportProblemCard } from '@/features/issues/ReportProblem';
 import { NotifySoundRow } from '@/features/push/NotifySoundRow';
 import { PushSettingsRow } from '@/features/push/PushSettingsRow';
 import { DriveCard } from '@/features/drive/DriveCard';
@@ -104,6 +106,7 @@ export default function SettingsPage() {
       {section === 'learning' && <LearningTab />}
       {section === 'data' && <DataTab />}
       <SupportCard />
+      <ReportProblemCard />
     </div>
   );
 
@@ -658,6 +661,8 @@ function DataTab() {
           {t('settings.privacy')}
         </p>
       </Card>
+
+      <IssuePrivacyCard />
 
       <DriveCard />
 

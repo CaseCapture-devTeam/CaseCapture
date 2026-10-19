@@ -22,6 +22,7 @@ import { auditStmt, type AuditCtx } from './audit.js';
 import { getInsights, type InsightsBody } from './adminInsights.js';
 import type { MailMessage, Mailer } from './mailer.js';
 import { getSetting } from './settings.js';
+import { weeklyIssueLine } from './issues.js';
 
 /**
  * The weekly Insights e-mail: every Sunday at 08:00 Cairo time the server sends the console's "What the numbers say" conclusions and the eight
@@ -81,6 +82,10 @@ const WORDS = {
     period: 'The last {{range}}: {{from}} to {{to}}',
     numbers: 'The numbers',
     open: 'Open Insights',
+    issues: 'Issues',
+    issuesNone: 'No new problem groups this week.',
+    issuesNew: '{{count}} new problem group(s) this week.',
+    issuesTop: 'Reaching the most dentists:',
     footer:
       'An automatic summary every Sunday at 8:00 (Cairo time), made from accounts, payments and anonymous usage counts only. It never contains patient data or anything about a named dentist. An owner can switch it off on the Insights page.',
   },
@@ -89,6 +94,10 @@ const WORDS = {
     period: 'آخر {{range}}: من {{from}} إلى {{to}}',
     numbers: 'الأرقام',
     open: 'افتح التحليلات',
+    issues: 'المشكلات',
+    issuesNone: 'لا توجد مجموعات مشكلات جديدة هذا الأسبوع.',
+    issuesNew: '{{count}} مجموعة مشكلات جديدة هذا الأسبوع.',
+    issuesTop: 'الأكثر وصولًا إلى الأطباء:',
     footer:
       'ملخص تلقائي كل يوم أحد في الساعة 8:00 (بتوقيت القاهرة)، مبني على الحسابات والمدفوعات وأعداد الاستخدام المجهولة فقط. لا يتضمن أي بيانات عن المرضى ولا أي شيء عن طبيب بالاسم. يمكن للمالك إيقافه من صفحة التحليلات.',
   },
@@ -135,7 +144,21 @@ const DARK_CSS = `@media (prefers-color-scheme: dark) {
   .t-watch { background:#451a03 !important; color:#fde68a !important; }
 }`;
 
-function htmlBlock(lang: Lang, opts: { period: string; tiles: RenderedScoreTile[]; conclusions: RenderedConclusion[]; appUrl: string }): string {
+/** The issue lines of the weekly e-mail in one language (null when there is nothing to say). */
+function issueLines(lang: Lang, line: Awaited<ReturnType<typeof weeklyIssueLine>> | null | undefined): string[] | undefined {
+  if (!line) return undefined;
+  const w = WORDS[lang];
+  const out = [line.newGroups > 0 ? interpolate(w.issuesNew, { count: String(line.newGroups) }) : w.issuesNone];
+  if (line.top.length > 0) out.push(`${w.issuesTop} ${line.top.map((t) => `${t.signature} (${t.dentists})`).join(', ')}`);
+  return out;
+}
+
+function issuesHtml(lang: Lang, lines: string[] | undefined, block: string): string {
+  if (!lines) return '';
+  return `<h2 class="ttl" style="margin:8px 0 6px;font-size:15px;line-height:1.3;color:#111827;${block}">${escapeHtml(WORDS[lang].issues)}</h2>` + lines.map((l) => `<p class="txt" dir="auto" style="margin:0 0 6px;font-size:14px;line-height:1.55;color:#374151;${block}">${escapeHtml(l)}</p>`).join('');
+}
+
+function htmlBlock(lang: Lang, opts: { period: string; tiles: RenderedScoreTile[]; conclusions: RenderedConclusion[]; appUrl: string; issues?: string[] }): string {
   const w = WORDS[lang];
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
   const start = lang === 'ar' ? 'right' : 'left';
@@ -169,27 +192,29 @@ function htmlBlock(lang: Lang, opts: { period: string; tiles: RenderedScoreTile[
     `<table role="presentation" dir="${dir}" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 22px;border-collapse:collapse;">${tiles}</table>` +
     `<h2 class="ttl" style="margin:0 0 10px;font-size:15px;line-height:1.3;color:#111827;${block}">${escapeHtml(SAY_WORDS[lang].title)}</h2>` +
     says +
+    issuesHtml(lang, opts.issues, block) +
     `<p style="margin:6px 0 0;${block}"><a href="${escapeHtml(opts.appUrl)}" class="btn" style="display:inline-block;padding:12px 22px;background:#0B3C7D;color:#ffffff;text-decoration:none;font-weight:bold;font-size:16px;border-radius:8px;">${escapeHtml(w.open)}</a></p>` +
     `<p class="muted" style="margin:16px 0 0;font-size:12px;line-height:1.5;color:#6b7280;${block}">${escapeHtml(w.footer)}</p>` +
     `</div>`
   );
 }
 
-function textBlock(lang: Lang, opts: { period: string; tiles: RenderedScoreTile[]; conclusions: RenderedConclusion[]; appUrl: string }): string {
+function textBlock(lang: Lang, opts: { period: string; tiles: RenderedScoreTile[]; conclusions: RenderedConclusion[]; appUrl: string; issues?: string[] }): string {
   const w = WORDS[lang];
   const lines: string[] = [w.heading, opts.period, '', w.numbers.toUpperCase()];
   for (const t of opts.tiles) lines.push(`- ${t.label}: ${t.value}${t.change ? ` (${t.change})` : ''}${t.statusWord ? ` - ${t.statusWord}` : ''}`);
   lines.push('', SAY_WORDS[lang].title.toUpperCase());
   if (opts.conclusions.length === 0) lines.push(calmLine(lang));
   for (const c of opts.conclusions) lines.push(`[${c.toneWord}] ${c.title}`, `    ${c.body}`, '');
+  if (opts.issues) lines.push(w.issues.toUpperCase(), ...opts.issues.map((l) => `- ${l}`), '');
   lines.push(`${w.open}: ${opts.appUrl}`, '', w.footer);
   return lines.join('\n');
 }
 
 /** The digest of an Insights answer: pure (no database, no clock besides `now`), so the tests and the manual script can read exactly what an owner gets. */
-export function renderDigest(data: InsightsBody, now: number, appUrl: string): RenderedDigest {
+export function renderDigest(data: InsightsBody, now: number, appUrl: string, issues?: Awaited<ReturnType<typeof weeklyIssueLine>> | null): RenderedDigest {
   const link = `${appUrl.replace(/\/+$/, '')}/admin/insights`;
-  const parts = (lang: Lang) => ({ period: periodText(now, data.range, lang), tiles: renderScoreboard(data, lang), conclusions: renderConclusions(data, lang), appUrl: link });
+  const parts = (lang: Lang) => ({ period: periodText(now, data.range, lang), tiles: renderScoreboard(data, lang), conclusions: renderConclusions(data, lang), appUrl: link, issues: issueLines(lang, issues) });
   const en = parts('en');
   const ar = parts('ar');
   const html = emailFrame(`${htmlBlock('en', en)}\n<hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0;">\n${htmlBlock('ar', ar)}`, { extraCss: DARK_CSS });
@@ -199,7 +224,9 @@ export function renderDigest(data: InsightsBody, now: number, appUrl: string): R
 
 /** The digest for right now: Insights over the last 30 days (2 D1 calls), then the same text the page shows. */
 export async function buildDigest(db: Db, now: number, appUrl: string): Promise<RenderedDigest> {
-  return renderDigest(await getInsights(db, now, DIGEST_RANGE), now, appUrl);
+  // The issue line is one more call; a problem there never stops the e-mail.
+  const [data, issues] = await Promise.all([getInsights(db, now, DIGEST_RANGE), weeklyIssueLine(db, now).catch(() => null)]);
+  return renderDigest(data, now, appUrl, issues);
 }
 
 // ---------------------------------------------------------------- the weekly run

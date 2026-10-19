@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
-import { CAMPAIGN_KINDS, CAMPAIGN_STATUSES, CHARGE_REASONS, CLINIC_TYPES, GOVERNORATES, LEDGER_KINDS, PAYMENT_KINDS, ROLES, SHARE_CTAS, SYNC_EVENT_TYPES, TEAM_ENTRY_KINDS, TEAM_MEMBER_ROLES, TEAM_SUGGESTION_STATUSES } from '@casecapture/shared';
+import { CAMPAIGN_KINDS, CAMPAIGN_STATUSES, CHARGE_REASONS, CLINIC_TYPES, GOVERNORATES, ISSUE_FORM_FACTORS, ISSUE_KINDS, ISSUE_REQUEST_KINDS, ISSUE_STATUSES, LEDGER_KINDS, PAYMENT_KINDS, ROLES, SHARE_CTAS, SYNC_EVENT_TYPES, TEAM_ENTRY_KINDS, TEAM_MEMBER_ROLES, TEAM_SUGGESTION_STATUSES } from '@casecapture/shared';
 
 /**
  * SQLite schema (runs on D1 in the cloud, and on a plain SQLite file on a VPS or a developer's PC).
@@ -1897,4 +1897,130 @@ export const marketingSettings = sqliteTable(
     updatedAt: tsRequired('updated_at'),
   },
   (table) => [check('marketing_settings_target_check', sql`${table.weeklyExportTarget} IS NULL OR ${table.weeklyExportTarget} > 0`)],
+);
+
+/**
+ * "Issues": what the app reports about its own troubles (migration 0046). One row per report. A report holds numbers, kinds, the app's own scrubbed error text, device type,
+ * build and the account id: never a patient field, a photo, a Google e-mail or an address with an id. The network columns are Cloudflare's own request facts added by the server
+ * (country, region, internet provider, data center, protocol); NO IP address is stored. Kept 30 days (a dentist's own "Report a problem" 90); the daily job removes older rows.
+ */
+export const issueReports = sqliteTable(
+  'issue_reports',
+  {
+    /** Made on the device, so a send repeated after a lost answer is stored once. */
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** A random id of the browser/device (the same one the usage events carry). It names no person. */
+    deviceId: text('device_id').notNull(),
+    kind: text('kind').notNull(),
+    signature: text('signature').notNull(),
+    build: text('build'),
+    /** The time inside the build id (ms), so two builds can be ordered; null when the build is not a deployed one. */
+    buildAt: integer('build_at'),
+    formFactor: text('form_factor').notNull().default('unknown'),
+    os: text('os'),
+    browser: text('browser'),
+    installed: integer('installed', { mode: 'boolean' }),
+    deviceJson: text('device_json').notNull(),
+    factsJson: text('facts_json').notNull(),
+    /** What the dentist wrote in "Report a problem" (kind user_report only). */
+    note: text('note'),
+    country: text('country'),
+    region: text('region'),
+    asn: integer('asn'),
+    asOrg: text('as_org'),
+    colo: text('colo'),
+    http: text('http'),
+    netType: text('net_type'),
+    /** When it happened on the device (ms). */
+    occurredAt: tsRequired('occurred_at'),
+    createdAt: tsRequired('created_at'),
+  },
+  (table) => [
+    index('issue_reports_created_idx').on(table.createdAt),
+    index('issue_reports_signature_idx').on(table.signature, table.createdAt),
+    index('issue_reports_user_idx').on(table.userId, table.createdAt),
+    index('issue_reports_device_idx').on(table.deviceId, table.createdAt),
+    index('issue_reports_asn_idx').on(table.asn, table.createdAt),
+    index('issue_reports_colo_idx').on(table.colo, table.createdAt),
+    check('issue_reports_kind_check', sql`${table.kind} IN (${sqlList(ISSUE_KINDS)})`),
+    check('issue_reports_form_check', sql`${table.formFactor} IN (${sqlList(ISSUE_FORM_FACTORS)})`),
+  ],
+);
+
+/** The groups the Console lists: one row per signature, with the owner's status and note. The counts are over the reports still kept. */
+export const issues = sqliteTable(
+  'issues',
+  {
+    signature: text('signature').primaryKey(),
+    kind: text('kind').notNull(),
+    firstSeen: tsRequired('first_seen'),
+    lastSeen: tsRequired('last_seen'),
+    /** new / watching / fixed. A fixed group that returns on a NEWER build becomes new again by itself (`reopened_at`). */
+    status: text('status').notNull().default('new'),
+    fixedBuild: text('fixed_build'),
+    fixedBuildAt: integer('fixed_build_at'),
+    ownerNote: text('owner_note'),
+    countReports: integer('count_reports').notNull().default(0),
+    countUsers: integer('count_users').notNull().default(0),
+    countDevices: integer('count_devices').notNull().default(0),
+    lastBuild: text('last_build'),
+    lastBuildAt: integer('last_build_at'),
+    /** The newest report of the group (shown as the example in the Console). */
+    sampleReportId: text('sample_report_id'),
+    reopenedAt: tsOptional('reopened_at'),
+    updatedAt: tsRequired('updated_at'),
+  },
+  (table) => [
+    index('issues_last_seen_idx').on(table.lastSeen),
+    index('issues_status_idx').on(table.status, table.lastSeen),
+    check('issues_status_check', sql`${table.status} IN (${sqlList(ISSUE_STATUSES)})`),
+    check('issues_kind_check', sql`${table.kind} IN (${sqlList(ISSUE_KINDS)})`),
+  ],
+);
+
+/**
+ * The daily tally of requests per device and kind (migration 0046): how many requests the sync made, how many failed or were slow, a response-time histogram and the failures by
+ * status / reason. It is what makes a rate possible (a report only exists when something went wrong). The numbers of a day are ABSOLUTE and replace the older ones, so a repeated
+ * send changes nothing. The network columns are those of the request that delivered the tally.
+ */
+export const issueRequestStats = sqliteTable(
+  'issue_request_stats',
+  {
+    deviceId: text('device_id').notNull(),
+    day: text('day').notNull(),
+    kind: text('kind').notNull(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    n: integer('n').notNull(),
+    failed: integer('failed').notNull(),
+    slow: integer('slow').notNull(),
+    hist: text('hist').notNull(),
+    codes: text('codes').notNull(),
+    build: text('build'),
+    buildAt: integer('build_at'),
+    formFactor: text('form_factor').notNull().default('unknown'),
+    os: text('os'),
+    browser: text('browser'),
+    country: text('country'),
+    region: text('region'),
+    asn: integer('asn'),
+    asOrg: text('as_org'),
+    colo: text('colo'),
+    http: text('http'),
+    netType: text('net_type'),
+    updatedAt: tsRequired('updated_at'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.deviceId, table.day, table.kind] }),
+    index('issue_request_stats_day_idx').on(table.day),
+    index('issue_request_stats_user_idx').on(table.userId, table.day),
+    index('issue_request_stats_asn_idx').on(table.asn, table.day),
+    index('issue_request_stats_colo_idx').on(table.colo, table.day),
+    index('issue_request_stats_country_idx').on(table.country, table.region, table.day),
+    check('issue_request_stats_kind_check', sql`${table.kind} IN (${sqlList(ISSUE_REQUEST_KINDS)})`),
+  ],
 );

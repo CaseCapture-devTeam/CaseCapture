@@ -7,6 +7,7 @@ import {
   Landmark,
   Gauge,
   Images,
+  Bug,
   LayoutDashboard,
   Megaphone,
   Target,
@@ -38,6 +39,8 @@ export interface NavItem {
   permission: Permission;
   /** Only the account whose role is `owner` sees it (the server refuses everybody else); `permission` is then just the baseline. */
   ownerOnly?: boolean;
+  /** Only these roles see it (the server checks the role again on every call). */
+  roles?: readonly string[];
   /** Reserved slot for a later release: shown greyed out with a "Coming soon" tag. */
   soon?: boolean;
   end?: boolean;
@@ -59,6 +62,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { id: 'team', to: '/admin/team', labelKey: 'team', icon: UserCog, group: 'admin', permission: 'team.manage' },
   { id: 'usage', to: '/admin/usage', labelKey: 'usage', icon: Gauge, group: 'admin', permission: 'team.manage' },
   { id: 'portfolios', to: '/admin/portfolios', labelKey: 'portfolios', icon: Images, group: 'admin', permission: 'users.view' },
+  { id: 'issues', to: '/admin/issues', labelKey: 'issues', icon: Bug, group: 'admin', permission: 'overview.view', roles: ['owner', 'manager'] },
   { id: 'audit', to: '/admin/audit', labelKey: 'audit', icon: ScrollText, group: 'admin', permission: 'audit.view' },
 ];
 
@@ -68,7 +72,7 @@ export const can = (permissions: readonly string[] | undefined, permission: Perm
 
 /** The menu for someone with these permissions (and this role): items they cannot use are left out; empty groups disappear. Owner-only items need the role `owner`. */
 export function visibleNav(permissions: readonly string[] | undefined, role?: string): { group: NavGroupId; items: NavItem[] }[] {
-  return NAV_GROUPS.map((group) => ({ group, items: NAV_ITEMS.filter((i) => i.group === group && can(permissions, i.permission) && (!i.ownerOnly || role === 'owner')) })).filter((g) => g.items.length > 0);
+  return NAV_GROUPS.map((group) => ({ group, items: NAV_ITEMS.filter((i) => i.group === group && can(permissions, i.permission) && (!i.ownerOnly || role === 'owner') && (!i.roles || (!!role && i.roles.includes(role)))) })).filter((g) => g.items.length > 0);
 }
 
 /** Where `/admin` should send someone: the first real (not "coming soon") page they may open, or null if none. */

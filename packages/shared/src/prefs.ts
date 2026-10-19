@@ -163,6 +163,12 @@ export const PREF_SCHEMAS = {
    * phone uses its own notification sound, which this cannot change. Stored as the JSON text `true` / `false`; NO row means ON.
    */
   notifySound: z.boolean('pref_invalid'),
+  /**
+   * "Send problem reports" (default ON): whether the app may report its own troubles (a slow or failed sync, a crash, a video that could not be made, and the day's request totals) to our server.
+   * Numbers, kinds and the app's own scrubbed error text only; never anything about a patient (CLAUDE.md rule 7, `docs/privacy-issue-reports-paragraph.md`). A dentist's own "Report a problem" still works when it is off.
+   * Stored as the JSON text `true` / `false`; NO row means ON.
+   */
+  issueReports: z.boolean('pref_invalid'),
   teamTour: z.strictObject({ colleague: isoTime.optional(), lead: isoTime.optional() }, 'pref_invalid'),
   ...FLAG_PREF_SCHEMAS,
 } as const;

@@ -12,7 +12,8 @@ import {
   type CaseDisplay,
 } from './provider';
 import { SMALL_CALL_MS, SyncTimeoutError, fetchLimited, fileLimitMs } from '@/lib/timeLimit';
-import { clockMs, driveRequestKind, type RequestNote } from './netLog';
+import { clockMs, driveRequestKind, reasonOf, type RequestNote, type RetryNote } from './netLog';
+import type { RequestReason } from '@casecapture/shared';
 import { nameTag, specialtyTag, suffixed, extensionOf, exportFileName, looksMachineNamed } from './names';
 
 /**
@@ -86,6 +87,8 @@ export interface GoogleDriveDeps {
   callLimitMs?: number;
   /** Told about every request that ended (kind, time, status: never an address or a token), for the "Sync details" screen. */
   onRequest?: (note: RequestNote) => void;
+  /** Told when a request is tried again after a wait (why, how long, which try): for the "Sync details" screen and the problem reports. */
+  onRetry?: (note: RetryNote) => void;
   /** Test hooks for exported files: how long to wait between retries, and where the resumable upload switches on. */
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   resumableThreshold?: number;
@@ -178,9 +181,11 @@ export async function timedFetch(env: CoreEnv, url: string, init: RequestInit, s
   const passSignal = env.deps.passSignal?.();
   const stopped = () => !!signal?.aborted || !!passSignal?.aborted;
   const started = clockMs();
-  const note = (status: number | null, failure?: RequestNote['failure']) => {
+  const sent = body instanceof Blob ? body.size : typeof body === 'string' ? body.length : undefined;
+  const note = (ms: number, status: number | null, failure?: RequestNote['failure'], reason?: RequestReason, bytes?: number) => {
     try {
-      env.deps.onRequest?.({ kind, ms: Math.round(clockMs() - started), status, ...(failure ? { failure } : {}) });
+      const size = sent ?? bytes;
+      env.deps.onRequest?.({ kind, ms, status, ...(failure ? { failure } : {}), reason: reason ?? reasonOf(status, failure, true), ...(size ? { bytes: size } : {}) });
     } catch {
       /* a note that cannot be kept never breaks a request */
     }
@@ -189,20 +194,42 @@ export async function timedFetch(env: CoreEnv, url: string, init: RequestInit, s
   try {
     res = await fetchLimited(env.doFetch, url, { ...init, signal }, limit, passSignal);
   } catch (e) {
+    const ms = Math.round(clockMs() - started);
     if (e instanceof SyncTimeoutError) {
-      note(null, 'timeout');
+      note(ms, null, 'timeout');
       throw new TimedOut('Google Drive did not answer in time.', 'drive');
     }
     if (stopped()) {
-      note(null, 'cancelled');
+      note(ms, null, 'cancelled');
       throw new Cancelled('Cancelled.');
     }
-    note(null, 'offline');
+    note(ms, null, 'offline');
     throw new Offline('Google Drive could not be reached.');
   }
-  note(res.status);
-  if (failOnStatus && !res.ok) throw await mapHttpError(res);
+  const ms = Math.round(clockMs() - started);
+  const answered = Number(res.headers?.get?.('content-length'));
+  const bytes = Number.isFinite(answered) && answered > 0 ? answered : undefined;
+  if (failOnStatus && !res.ok) {
+    // The typed error is worked out first (it reads Google's reason for a 403), so the note can say it in short words.
+    const err = await mapHttpError(res);
+    note(ms, res.status, undefined, reasonOfDriveError(err, res.status), bytes);
+    throw err;
+  }
+  note(ms, res.status, undefined, undefined, bytes);
   return res;
+}
+
+/** A Google Drive error in short words (what the "Sync details" table and the problem reports say). */
+export function reasonOfDriveError(e: unknown, status: number | null = null): RequestReason {
+  if (e instanceof AuthExpired) return 'sign_in_expired';
+  if (e instanceof NotFound) return 'not_found';
+  if (e instanceof RateLimited) return 'rate_limited';
+  if (e instanceof QuotaExceeded) return 'drive_full';
+  if (e instanceof TimedOut) return 'timed_out';
+  if (e instanceof Offline) return 'no_connection';
+  if (e instanceof Cancelled) return 'cancelled';
+  if (e instanceof ServerError) return e.status >= 500 ? 'google_problem' : 'refused';
+  return reasonOf(status, undefined, true);
 }
 
 export async function mapHttpError(res: Response): Promise<DriveError> {
@@ -456,6 +483,15 @@ export class DriveCore {
     return timedFetch(this.env, url, { ...init, headers: { ...(init.headers as Record<string, string> | undefined), Authorization: `Bearer ${token}` } }, signal, true);
   }
 
+  /** Tells the log that a request is about to be tried again (never breaks the retry). */
+  noteRetry(kind: RequestNote['kind'], reason: RequestReason, waitMs: number, attempt: number): void {
+    try {
+      this.env.deps.onRetry?.({ kind, reason, waitMs, attempt });
+    } catch {
+      /* a note that cannot be kept never breaks a request */
+    }
+  }
+
   async send(url: string, init: RequestInit = {}): Promise<Response> {
     if (!this.retry) return this.sendOnce(url, init);
     for (let attempt = 1; ; attempt++) {
@@ -464,7 +500,9 @@ export class DriveCore {
       } catch (e) {
         const retryable = e instanceof RateLimited || (e instanceof ServerError && e.status >= 500);
         if (!retryable || attempt >= MAX_ATTEMPTS) throw e;
-        await waitFor(this.env, backoffMs(attempt, e instanceof RateLimited ? e.retryAfterMs : null), this.retry.signal);
+        const wait = backoffMs(attempt, e instanceof RateLimited ? e.retryAfterMs : null);
+        this.noteRetry(driveRequestKind(init.method, url), reasonOfDriveError(e), wait, attempt + 1);
+        await waitFor(this.env, wait, this.retry.signal);
       }
     }
   }

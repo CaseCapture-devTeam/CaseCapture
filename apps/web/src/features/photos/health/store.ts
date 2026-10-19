@@ -2,6 +2,8 @@ import { create } from 'zustand';
 import i18n from '@/i18n';
 import { toast } from '@/ui/overlays';
 import { trackPhotoHealth } from '@/features/sync/caseEvents';
+import { reportPicturesStuck } from '@/features/issues/reporting';
+import { db } from '@/storage/db';
 import { probeDevice, type DeviceProbe } from './probe';
 import { bindHealth, emitHealth } from './signal';
 import { beginSpan } from '@/features/drive/diag/storageTiming';
@@ -80,6 +82,7 @@ export const usePhotoHealth = create<PhotoHealthState>((set, get) => {
       if (get().state !== 'stuck') {
         set({ state: 'stuck', since: Date.now() });
         void trackPhotoHealth('photos_stuck');
+        void Promise.all([db.photos.count().catch(() => null), db.cases.count().catch(() => null)]).then(([photos, cases]) => reportPicturesStuck({ healed: get().healed, photos, cases }));
       }
       await repair?.stuck();
       return;

@@ -13,6 +13,7 @@ import { finance } from './finance';
 import { marketing } from './marketing';
 import { usage } from './usage';
 import { payAuto } from './payAuto';
+import { issues } from './issues';
 import { portfoliosConsole } from '@/features/portfolio/consoleI18n';
 
 /** Everything under `console.*` (the Owner Console), one English and one Arabic tree with identical keys. */
@@ -42,6 +43,7 @@ export const consoleEn = {
   marketing: marketing.en,
   usage: usage.en,
   payAuto: payAuto.en,
+  issues: issues.en,
   portfolios: portfoliosConsole.en,
 };
 
@@ -71,5 +73,6 @@ export const consoleAr = {
   marketing: marketing.ar,
   usage: usage.ar,
   payAuto: payAuto.ar,
+  issues: issues.ar,
   portfolios: portfoliosConsole.ar,
 };

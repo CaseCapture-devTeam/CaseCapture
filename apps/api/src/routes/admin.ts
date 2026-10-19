@@ -22,6 +22,7 @@ import { createAdminUsageRoutes } from './adminUsage.js';
 import { createAdminFinanceRoutes } from './adminFinance.js';
 import { createAdminMarketingRoutes } from './adminMarketing.js';
 import { createAdminPortfolioRoutes } from './adminPortfolios.js';
+import { createAdminIssueRoutes } from './adminIssues.js';
 import { applyDueProposals } from '../services/financeProposals.js';
 import { audit, auditCtx, listAudit } from '../services/audit.js';
 import { getOverview } from '../services/adminOverview.js';
@@ -196,6 +197,7 @@ export function createAdminRoutes(deps: AppDeps): Hono {
   app.route('/', createAdminFinanceRoutes(deps));
   app.route('/', createAdminMarketingRoutes(deps));
   app.route('/', createAdminPortfolioRoutes(deps));
+  app.route('/', createAdminIssueRoutes(deps));
 
   return app;
 }

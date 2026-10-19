@@ -47,6 +47,8 @@ vi.mock('../hello/store', () => ({ loadHello: mocks.loadHello, keepHello: mocks.
 vi.mock('../commit', () => ({ commitVideoCharge: mocks.commit, commitVideoCleanCharge: mocks.commitClean, commitVideoStudio: mocks.commitStudio }));
 vi.mock('../make', async (orig) => ({ ...(await orig<typeof import('../make')>()), loadStoryKit: mocks.kit, makeVideoOfCase: mocks.make }));
 vi.mock('@/features/sync/caseEvents', () => ({ trackFeature: mocks.track }));
+const reportVideoFailed = vi.hoisted(() => vi.fn());
+vi.mock('@/features/issues/reporting', () => ({ reportVideoFailed }));
 vi.mock('@/features/drive/fullPhotos', () => ({ ensureFullPhotos: mocks.full }));
 vi.mock('@/features/photos/health/probe', () => ({ unreadableOf: mocks.unreadable }));
 vi.mock('@/features/photos/health/signal', () => ({ requestHealthCheck: vi.fn() }));
@@ -994,6 +996,30 @@ describe('making the video', () => {
     const unreadable = await run(() => mocks.unreadable.mockResolvedValue([{ id: 'x' }]));
     expect(unreadable!.getAttribute('data-problem')).toBe('pictures_unreadable');
     expect(mocks.charge).not.toHaveBeenCalled();
+  });
+
+  it('a film that fails is reported for the maintainers (problem reports): the code, the engine’s own words and whether it was counted; a cancel or an unsupported browser is not', async () => {
+    reportVideoFailed.mockClear();
+    mocks.charge.mockResolvedValue({ ok: true, syncId: 's', charge: { ok: true, chargedAt: 123 } });
+    const run = async (setup: () => void) => {
+      setup();
+      const f = seed();
+      await render(f.c, f.photos);
+      await click(make());
+      await settle();
+      await act(async () => root!.unmount());
+      root = null;
+      document.body.innerHTML = '';
+    };
+    await run(() => mocks.make.mockRejectedValue(Object.assign(new Error('EncodingError: no encoder'), { code: 'recorder_failed' })));
+    expect(reportVideoFailed).toHaveBeenCalledTimes(1);
+    expect(reportVideoFailed.mock.calls[0]![0]).toMatchObject({ code: 'failed', detail: expect.stringContaining('EncodingError'), counted: true, sample: false });
+    await run(() => mocks.make.mockRejectedValue(Object.assign(new Error('x'), { code: 'picture_failed' })));
+    expect(reportVideoFailed.mock.calls[1]![0]).toMatchObject({ code: 'picture_failed' });
+    reportVideoFailed.mockClear();
+    await run(() => mocks.make.mockRejectedValue(Object.assign(new Error('x'), { code: 'unsupported' })));
+    await run(() => mocks.make.mockRejectedValue(Object.assign(new Error('x'), { code: 'cancelled' })));
+    expect(reportVideoFailed).not.toHaveBeenCalled();
   });
 
   describe('when the film cannot be made', () => {

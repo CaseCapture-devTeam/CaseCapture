@@ -71,6 +71,7 @@ const en = {
     usage: 'Usage & hosting',
     audit: 'Audit log',
     portfolios: 'Portfolios',
+    issues: 'Issues',
     support: 'Support inbox',
     supportBadge_one: '{{count}} conversation needs a look',
     supportBadge_other: '{{count}} conversations need a look',
@@ -358,6 +359,8 @@ const en = {
     finance_goal_delete: 'Removed a Finance goal',
     marketing_task_set: 'Ticked or un-ticked a growth plan task',
     marketing_settings_set: 'Changed the beta start day or the weekly target',
+    issue_update: 'Changed the status or note of an issue group',
+    export_issues: 'Exported the issue reports',
   },
   timeline: {
     byStaff: '{{label}} (by {{name}})',
@@ -445,6 +448,7 @@ const ar = {
     usage: 'الاستخدام والاستضافة',
     audit: 'سجل المراجعة',
     portfolios: 'معارض الأعمال',
+    issues: 'المشكلات',
     support: 'صندوق الدعم',
     ...ar6('supportBadge', { zero: 'لا محادثات تنتظر', one: 'محادثة واحدة تحتاج نظرة', two: 'محادثتان تحتاجان نظرة', few: '{{count}} محادثات تحتاج نظرة', many: '{{count}} محادثة تحتاج نظرة', other: '{{count}} محادثة تحتاج نظرة' }),
     soon: 'قريبًا',
@@ -730,6 +734,8 @@ const ar = {
     finance_goal_delete: 'أزال هدفًا من المالية',
     marketing_task_set: 'علّم مهمة في خطة النمو أو ألغى التعليم',
     marketing_settings_set: 'غيّر يوم بدء التجربة أو الهدف الأسبوعي',
+    issue_update: 'غيّر حالة مجموعة مشكلات أو ملاحظتها',
+    export_issues: 'صدّر بلاغات المشكلات',
   },
   timeline: {
     byStaff: '{{label}} (بواسطة {{name}})',

@@ -259,6 +259,11 @@ describe('the storage, by table and by test', () => {
     expect(text).toContain('storage by table: cases 1.2 s · photos (pictures) 58 s · kv (settings) 3.0 s · photoTiny (thumbnail copies) 400 ms');
   });
 
+  it('names the tables behind "other", biggest first', () => {
+    const withOther = { ...slow, stages: [{ ...slow.stages[0]!, split: { ...slow.stages[0]!.split!, storageTables: { cases: 1_200, other: 2_500 }, otherTables: { learned: 400, tombstones: 2_100 } } }] };
+    expect(syncDetailsText({ ...input, passes: [withOther] })).toContain('of "other": tombstones 2.1 s, learned 400 ms');
+  });
+
   it('holds the last storage test: each step and the verdict, and nothing when it was never run', () => {
     expect(syncDetailsText(input)).not.toContain('Storage test');
     const text = syncDetailsText({

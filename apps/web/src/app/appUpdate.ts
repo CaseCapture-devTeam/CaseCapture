@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { registerSW } from 'virtual:pwa-register';
 import { afterLinkPageShown, hideUpdateScreen, showUpdateScreen } from '@/lib/bootLoader';
 import { useDrive } from '@/features/drive/store';
+import { reportUpdateFailed } from '@/features/issues/reporting';
 import { runBeforeUpdate } from './beforeUpdate';
 import { busyReasons, isBusy } from './busy';
 import { ownBuildId } from './buildId';
@@ -417,6 +418,8 @@ async function doForce(reason: ForceReason, target: string | null): Promise<Forc
   }
 
   // The update did not happen: the app carries on as it was, and the next trigger may try again.
+  // A forced update that failed or never finished (not just no internet) is a problem worth telling (features/issues; only when the dentist's switch allows it).
+  if (useAppUpdate.getState().problem !== 'offline' && !isOffline()) reportUpdateFailed({ online: true, waiting: useAppUpdate.getState().ready });
   lastForceFail = Date.now();
   reloading = false;
   writeForceRecord(null);

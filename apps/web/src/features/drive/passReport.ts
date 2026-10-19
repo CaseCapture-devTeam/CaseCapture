@@ -1,4 +1,4 @@
-import type { RequestNote } from './netLog';
+import type { RequestNote, RetryNote } from './netLog';
 import type { NetTiming } from './diag/resourceTimings';
 import { unionMs } from './diag/resourceTimings';
 import type { Span, StorageKind } from './diag/storageTiming';
@@ -67,6 +67,8 @@ export interface StageSplit {
   storageKinds: Partial<Record<StorageKind, number>>;
   /** Storage time by table (cases, pictures, settings, thumbnail copies, backup notes, other): which table the device's database spent the step's time in. Only tables that took time are listed. */
   storageTables?: Partial<Record<TableGroup, number>>;
+  /** Of the `other` tables, which ones took the time (the names of the database tables, e.g. `tombstones`): the group alone said nothing about where it went. */
+  otherTables?: Record<string, number>;
   /** The slowest single storage request of the step. */
   slowestStorage: { kind: StorageKind; ms: number } | null;
   waiting: number;
@@ -91,6 +93,23 @@ export interface StartNotes {
   /** The tab was hidden for this long before the pass started. */
   hiddenBeforeMs: number;
 }
+
+/** One request of a pass, for the table in "Sync details" and the problem reports: its note, the step it belonged to and how long after the pass began it ended. */
+export interface PassRequest extends RequestNote {
+  stage: StageName | null;
+  at: number;
+}
+
+/** A request kind that had to be tried again, and why (how many times, and the waiting added up). */
+export interface PassRetry {
+  kind: RequestNote['kind'];
+  reason: NonNullable<RequestNote['reason']>;
+  count: number;
+  waitMs: number;
+}
+
+/** The most requests one pass keeps in its list (failed and slow ones win over quick successful ones). */
+export const MAX_PASS_REQUESTS = 120;
 
 export interface PassReport {
   id: number;
@@ -131,6 +150,10 @@ export interface PassReport {
   /** A service worker install ran during the pass for this long (ms) and ended in this state. */
   swInstallMs?: number;
   swInstallState?: string | null;
+  /** Every request of the pass (see {@link MAX_PASS_REQUESTS}), in the order they ended. */
+  requestList?: PassRequest[];
+  /** The requests that were tried again, and why. */
+  retries?: PassRetry[];
 }
 
 export const MAX_REPORTS = 20;
@@ -177,6 +200,8 @@ export interface Recorder {
   lockWait(ms: number): void;
   /** How long one tiny read of the device's database took at the start of pass `id`, and what the storage was busy with meanwhile. */
   probe(id: number, ms: number, busy: StorageKind[]): void;
+  /** A request is about to be tried again after a wait (goes to the open pass). */
+  retry(n: RetryNote): void;
   /** The pass is over. Does nothing when no pass is open. */
   finish(outcome: PassOutcome, errorKind?: string | null): void;
   /** Works the numbers of the latest passes out again (requests report their timing a moment after they end) and publishes. */
@@ -200,6 +225,8 @@ export interface RecorderOptions {
   sw?: (from: number, to: number) => { ms: number; state: string | null };
   /** The heartbeat that notices a paused page; started with a pass and stopped with it (diag/pauseWatch.ts). */
   watch?: PauseWatch;
+  /** Told once when a pass has ended (a copy of its final report): the problem reports (features/issues) listen here. A listener that throws never breaks a pass. */
+  ended?: (report: PassReport) => void;
 }
 
 interface RawStage {
@@ -217,6 +244,19 @@ interface RawPass {
   hiddenSince: number | null;
   hiddenMs: number;
   done: boolean;
+}
+
+/** Adds one request to a pass's list; at the limit a quick successful request is dropped to make room for a failed or slower one. */
+function keepRequest(rep: PassReport, r: PassRequest): void {
+  const list = (rep.requestList ??= []);
+  if (list.length < MAX_PASS_REQUESTS) {
+    list.push(r);
+    return;
+  }
+  const bad = (x: PassRequest) => x.reason !== 'ok' && x.reason !== undefined;
+  let weakest = -1;
+  for (let i = 0; i < list.length; i++) if (!bad(list[i]!) && (weakest === -1 || list[i]!.ms < list[weakest]!.ms)) weakest = i;
+  if (weakest !== -1 && (bad(r) || r.ms > list[weakest]!.ms)) list.splice(weakest, 1, r);
 }
 
 export function createRecorder(opts: RecorderOptions): Recorder {
@@ -265,6 +305,11 @@ export function createRecorder(opts: RecorderOptions): Recorder {
       const v = Math.round(unionMs(mine, rs.t0, end));
       if (v > 0) storageTables[g] = v;
     }
+    const otherTables: Record<string, number> = {};
+    for (const name of new Set(spans.filter((s) => s.table !== undefined && tableGroupOf(s.table) === 'other' && /^[A-Za-z0-9_]{1,40}$/.test(s.table)).map((s) => s.table!))) {
+      const v = Math.round(unionMs(spans.filter((s) => s.table === name).map((s) => [s.a, s.b] as const), rs.t0, end));
+      if (v > 0) otherTables[name] = v;
+    }
     const storage = unionMs(spans.map((s) => [s.a, s.b] as const), rs.t0, end);
     let slowestStorage: StageSplit['slowestStorage'] = null;
     for (const s of spans) if (!slowestStorage || s.b - s.a > slowestStorage.ms) slowestStorage = { kind: s.kind, ms: Math.round(s.b - s.a) };
@@ -277,6 +322,7 @@ export function createRecorder(opts: RecorderOptions): Recorder {
       storage: Math.round(storage),
       storageKinds,
       storageTables,
+      ...(Object.keys(otherTables).length ? { otherTables } : {}),
       slowestStorage,
       waiting: Math.max(0, Math.round(ms - busy)),
       paused: Math.round(rs.paused),
@@ -402,6 +448,7 @@ export function createRecorder(opts: RecorderOptions): Recorder {
       }
       cur.rep.requests++;
       cur.rep.slowest = slower(cur.rep.slowest, n);
+      keepRequest(cur.rep, { ...n, stage: stage?.rep.stage ?? null, at: Math.max(0, Math.round(opts.perf() - cur.t0)) });
       if (stage) {
         const end = opts.perf();
         stage.rep.requests++;
@@ -419,6 +466,18 @@ export function createRecorder(opts: RecorderOptions): Recorder {
           cur.rep[k] += v;
         }
       }
+    },
+    retry(n) {
+      if (!cur) return;
+      const list = cur.rep.requestList;
+      const last = list ? [...list].reverse().find((r) => r.kind === n.kind && !r.retried) : undefined;
+      if (last) last.retried = n.reason;
+      const all = (cur.rep.retries ??= []);
+      const hit = all.find((r) => r.kind === n.kind && r.reason === n.reason);
+      if (hit) {
+        hit.count++;
+        hit.waitMs += n.waitMs;
+      } else all.push({ kind: n.kind, reason: n.reason, count: 1, waitMs: n.waitMs });
     },
     lockWait(ms) {
       if (cur) cur.rep.lockWaitMs = Math.max(0, Math.round(ms));
@@ -457,6 +516,11 @@ export function createRecorder(opts: RecorderOptions): Recorder {
       cur = null;
       stage = null;
       publish();
+      try {
+        opts.ended?.(snapshot().find((r) => r.id === raw.rep.id) ?? { ...raw.rep });
+      } catch {
+        /* a listener that cannot keep the report never breaks a pass */
+      }
     },
     refresh() {
       for (const raw of ring.slice(0, 3)) if (raw.done) derivePass(raw);

@@ -9,6 +9,8 @@ interface RegisterOpts {
 }
 const h = vi.hoisted(() => ({ opts: null as null | RegisterOpts, live: vi.fn() }));
 // "Which build is live?" (/version.json) is answered by the test.
+const reported = vi.hoisted(() => ({ update: vi.fn() }));
+vi.mock('@/features/issues/reporting', () => ({ reportUpdateFailed: reported.update }));
 vi.mock('./liveBuild', () => ({ fetchLiveBuild: h.live, OPEN_CHECK_MS: 1500, POLL_CHECK_MS: 6000 }));
 vi.mock('virtual:pwa-register', () => ({
   registerSW: vi.fn((opts: RegisterOpts) => {
@@ -917,6 +919,25 @@ describe('forced update: when it cannot be done', () => {
     void forceUpdate('live', 'b2');
     await settle();
     expect(w.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+  });
+
+  it('a forced update that failed or never finished is a problem report; having no internet is not', async () => {
+    reported.update.mockClear();
+    setBuildId('b1');
+    await boot();
+    online = false;
+    const offline = forceUpdate('live', 'b2');
+    await settle();
+    await expect(offline).resolves.toBe('failed');
+    expect(reported.update).not.toHaveBeenCalled();
+    online = true;
+    await vi.advanceTimersByTimeAsync(FORCE_RETRY_GAP_MS);
+    newVersionWaiting();
+    const out = forceUpdate('live', 'b2');
+    await vi.advanceTimersByTimeAsync(RELOAD_WATCHDOG_MS + 1500);
+    await expect(out).resolves.toBe('failed');
+    expect(reported.update).toHaveBeenCalledTimes(1);
+    expect(reported.update).toHaveBeenCalledWith({ online: true, waiting: expect.any(Boolean) });
   });
 
   it('a long job that was written down for the reload is taken back when the update did not happen', async () => {

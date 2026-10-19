@@ -14,6 +14,7 @@ import { videoReadiness } from '@/features/export/video/readiness';
 import type { Storyboard } from '@/features/export/video/types';
 import type { OutlineScene } from '@/features/export/video/storyboard';
 import { isSample } from '@/features/sample/flag';
+import { reportVideoFailed } from '@/features/issues/reporting';
 import { ensureVideoCharged, ensureVideoCleanCharged } from '@/features/sync/onlineCharge';
 import { trackFeature } from '@/features/sync/caseEvents';
 import { commitVideoCharge, commitVideoCleanCharge, commitVideoStudio } from '../commit';
@@ -340,11 +341,13 @@ export function useVideoStudio(c: CaseRecord, sp: Specialty, photos: readonly Ph
       else if (code === 'unsupported' && !usedPath) set({ kind: 'problem', problem: { code: 'unsupported' } });
       else if (code === 'picture_failed') {
         console.warn('[case video] picture failed:', detail);
+        reportVideoFailed({ code: 'picture_failed', detail, counted, path: usedPath ? 'recorder' : 'auto', sample });
         set({ kind: 'problem', problem: { code: 'picture_failed', counted, detail } });
       } else {
         // The browser's recorder was asked for and is not there: the first failure is the real reason, and the next try is free to use any way.
         if (code === 'unsupported') detail = retryWay.current.detail || detail;
         console.warn('[case video] failed:', detail);
+        reportVideoFailed({ code: 'failed', detail, counted, path: usedPath ? 'recorder' : 'auto', sample });
         // the next try uses the other way: after a first failure the recorder, after a failure of the recorder anything (the engine's own choice)
         retryWay.current = { caseId, path: usedPath ? undefined : 'recorder', detail };
         set({ kind: 'problem', problem: { code: 'failed', counted, detail } });

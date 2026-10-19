@@ -52,17 +52,17 @@ describe('what the weekly e-mail costs, in Cloudflare D1 calls (cron run)', () =
     return { result, calls: meter.calls };
   };
 
-  it('a run that sends is five calls for 1 owner and for 6: setting, the numbers (2), the claim with the owners, the audit row', async () => {
+  it('a run that sends is six calls for 1 owner and for 6: setting, the numbers (2), the issue line, the claim with the owners, the audit row', async () => {
     await seedInsightsFixture(db);
     await owners(1);
     const one = await run(SUNDAY_8);
     expect(one.result.sent).toBe(1);
-    expect(one.calls).toBe(5);
+    expect(one.calls).toBe(6);
     // the same run next week with more owners
     await owners(5);
     const six = await run(SUNDAY_8 + 7 * 86_400_000);
     expect(six.result.sent).toBe(6);
-    expect(six.calls).toBe(5);
+    expect(six.calls).toBe(6);
     expect(mailer.sent).toHaveLength(7);
   });
 
@@ -80,16 +80,16 @@ describe('what the weekly e-mail costs, in Cloudflare D1 calls (cron run)', () =
     expect(await run(SUNDAY_8 + 7 * 86_400_000)).toEqual({ result: { sent: 0, skipped: 'disabled', delivered: true }, calls: 1 });
   });
 
-  it('a run with nobody to send to reads the numbers and the claim, then stops (4 calls) and claims nothing', async () => {
-    expect(await run(SUNDAY_8)).toEqual({ result: { sent: 0, skipped: 'no_owners', delivered: true }, calls: 4 });
+  it('a run with nobody to send to reads the numbers, the issue line and the claim, then stops (5 calls) and claims nothing', async () => {
+    expect(await run(SUNDAY_8)).toEqual({ result: { sent: 0, skipped: 'no_owners', delivered: true }, calls: 5 });
     const rows = await client.execute(`select count(*) as n from app_settings where key = 'insights_digest'`);
     expect(Number(rows.rows[0]!.n)).toBe(0);
   });
 
-  it('a run where every send fails still takes 5 calls (the claim is given back inside the audit batch)', async () => {
+  it('a run where every send fails still takes 6 calls (the claim is given back inside the audit batch)', async () => {
     await owners(3);
     mailer.failWhen = () => true;
-    expect(await run(SUNDAY_8)).toMatchObject({ result: { sent: 0, skipped: null }, calls: 5 });
+    expect(await run(SUNDAY_8)).toMatchObject({ result: { sent: 0, skipped: null }, calls: 6 });
   });
 });
 
@@ -122,10 +122,10 @@ describe('what the digest routes cost, in Cloudflare D1 calls (a request, sign-i
     const send = await call('/v1/admin/insights/digest/send', { method: 'POST', body: {} });
     expect(send.res.status).toBe(200);
     expect(await json(send.res)).toEqual({ delivered: true, to: owner.email });
-    // the sign-in check is the same for all three; the work on top of it is 1 (status), 1 (switch), 4 (read the address, the numbers x2, the audit row)
+    // the sign-in check is the same for all three; the work on top of it is 1 (status), 1 (switch), 5 (read the address, the numbers x2, the issue line, the audit row)
     const base = get.calls - 1;
     expect(put.calls - base).toBe(1);
-    expect(send.calls - base).toBe(4);
+    expect(send.calls - base).toBe(5);
     expect(get.calls).toBeLessThanOrEqual(5);
     expect(send.calls).toBeLessThanOrEqual(10);
     expect(ctx.mailer.sent).toHaveLength(1);

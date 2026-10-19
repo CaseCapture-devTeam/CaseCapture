@@ -10,6 +10,7 @@ import { getDeviceId } from './deviceId';
 import { useEmailGate } from './emailGate';
 import { onTracked, track } from './events';
 import { createOutboxStore } from './outbox';
+import { startIssueReporting, stopIssueReporting } from '@/features/issues/reporting';
 import { createSend } from './send';
 
 /** What the sync indicator shows. Updated by the engine after every run and whenever an event is queued. */
@@ -97,6 +98,8 @@ export function startSync(userId: string): void {
     },
   };
 
+  // The app reports its own troubles (slow or failed syncs, crashes ...) and counts its requests: see features/issues.
+  startIssueReporting(userId);
   refresh();
   // "The app was opened" is counted once per page load per dentist, then everything waiting is sent.
   if (openedFor !== userId) {
@@ -109,6 +112,7 @@ export function startSync(userId: string): void {
 
 /** Stop syncing (sign-out or account switch). Whatever is still in the outbox stays on the device for next time. */
 export function stopSync(): void {
+  stopIssueReporting();
   current?.stop();
   current = null;
   checkedAt = null;

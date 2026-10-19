@@ -24,6 +24,10 @@ import { SLOW_STORAGE_MS, SPLIT_MIN_MS, buildId, syncDetailsText, type DeviceFac
 import { readDeviceFacts } from './deviceFacts';
 import { Row, Rows, Section } from './syncParts';
 import { StorageTestSection } from './StorageTestSection';
+import { RequestTable } from './RequestTable';
+import { readLastSent, type LastSent } from '@/features/issues/store';
+import { issueReportsEnabled } from '@/features/issues/reporting';
+import { useSettings } from '@/app/stores';
 import { lastStorageTest } from './storageTest';
 import { DeviceCheckSection } from '@/features/deviceCheck/DeviceCheckSection';
 import { useDeviceCheck } from '@/features/deviceCheck/store';
@@ -77,6 +81,8 @@ export default function SyncDetailsPage() {
   const mirrorState = mirrorStateOf(live.state, mirror);
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [device, setDevice] = useState<DeviceFacts | null>(null);
+  const [lastReport, setLastReport] = useState<LastSent | null>(null);
+  const reportsOn = useSettings((s) => s.issueReports);
   const heldKey = drive.restoreHeldIds.join(',');
 
   // The fingerprint of what was waiting at the last full read: the every-few-seconds look only asks the database for this (keys, no rows) and reads the waiting cases in full when it changed.
@@ -115,6 +121,15 @@ export default function SyncDetailsPage() {
     };
   }, []);
 
+  // The last problem report that reached our server (kept on this device); looked at again when a pass ended.
+  useEffect(() => {
+    let live = true;
+    void readLastSent().then((v) => live && setLastReport(v));
+    return () => {
+      live = false;
+    };
+  }, [drive.passes[0]?.id, drive.passes[0]?.outcome]);
+
   // Read now, again when a pass ended (the log changed) and every few seconds while the page is open.
   const lastPass = drive.passes[0]?.id ?? 0;
   const lastPassEnded = drive.passes[0]?.outcome !== 'running';
@@ -148,7 +163,7 @@ export default function SyncDetailsPage() {
 
   const copy = async () => {
     try {
-      const [facts, storageTest] = await Promise.all([readDeviceFacts().catch(() => device), lastStorageTest(db)]);
+      const [facts, storageTest, lastSent] = await Promise.all([readDeviceFacts().catch(() => device), lastStorageTest(db), readLastSent()]);
       await navigator.clipboard.writeText(
         syncDetailsText({
           now: Date.now(),
@@ -167,6 +182,7 @@ export default function SyncDetailsPage() {
           ...(facts ? { device: facts } : {}),
           passes: drive.passes,
           ...(storageTest ? { storageTest } : {}),
+          issueReports: { enabled: issueReportsEnabled(), lastSent },
           ...(useDeviceCheck.getState().lines ? { deviceCheck: useDeviceCheck.getState().lines!.map((l) => ({ id: l.id, status: l.status, variant: l.variant, affectsData: l.affectsData })) } : {}),
         }),
       );
@@ -215,6 +231,11 @@ export default function SyncDetailsPage() {
             )}
             <Row label={t('syncDetails.lastMirrorArrival')} value={mirror.lastArrival ? t('syncDetails.mirrorArrivalValue', { time: ms(mirror.lastArrival.afterMs) }) : t('syncDetails.arrivalNone')} />
             {connected && <Row label={t('syncDetails.lastSendRequests')} value={drive.lastSend ? num(drive.lastSend.requests) : t('syncDetails.never')} />}
+            <Row
+              label={t('syncDetails.report.last')}
+              value={lastReport ? t('syncDetails.report.value', { when: ago(lastReport.at), kind: lastReport.kind ? t(`issues.kinds.${lastReport.kind}`) : '' }) : t('syncDetails.report.never')}
+            />
+            <Row label={t('syncDetails.report.title')} value={reportsOn ? t('syncDetails.report.on') : t('syncDetails.report.off')} />
             {device && <DeviceRows d={device} passes={drive.passes} ms={ms} ago={ago} num={num} />}
           </Rows>
         </Section>
@@ -358,6 +379,7 @@ function PassCard({ pass: p, ms, when }: { pass: PassReport; ms: (v: number) => 
         </ul>
       )}
       <PassNotes p={p} ms={ms} />
+      <RequestTable pass={p} ms={ms} />
       {p.slowest && <p className="mt-2 text-[12.5px] text-ink-3">{request(p.slowest)}</p>}
     </li>
   );
@@ -474,6 +496,9 @@ function StageSplitLines({ s, ms }: { s: StageReport; ms: (v: number) => string 
   const x = s.split!;
   const kinds = STORAGE_KINDS.filter((k) => (x.storageKinds[k] ?? 0) > 0).map((k) => `${t(`syncDetails.split.kinds.${k}`)} ${ms(x.storageKinds[k]!)}`);
   const tables = TABLE_GROUPS.filter((g) => (x.storageTables?.[g] ?? 0) > 0).map((g) => `${t(`syncDetails.split.tableNames.${g}`)} ${ms(x.storageTables![g]!)}`);
+  const others = Object.entries(x.otherTables ?? {})
+    .sort((a, b) => b[1] - a[1])
+    .map(([name, v]) => `${name} ${ms(v)}`);
   return (
     <div className="ms-5 text-[12.5px] text-ink-3" data-split>
       <p>{t('syncDetails.split.main', { internet: ms(x.internet), storage: ms(x.storage), waiting: ms(x.waiting) })}</p>
@@ -486,6 +511,7 @@ function StageSplitLines({ s, ms }: { s: StageReport; ms: (v: number) => string 
       )}
       {kinds.length > 0 && <p>{t('syncDetails.split.busy', { list: kinds.join(', ') })}</p>}
       {tables.length > 0 && <p data-split-tables>{t('syncDetails.split.tables', { list: tables.join(' · ') })}</p>}
+      {others.length > 0 && <p data-split-other>{t('syncDetails.split.otherTables', { list: others.join(', ') })}</p>}
       {x.slowestStorage && x.slowestStorage.ms >= 1_000 && <p>{t('syncDetails.split.slowStorage', { kind: t(`syncDetails.split.kinds.${x.slowestStorage.kind}`), time: ms(x.slowestStorage.ms) })}</p>}
       {x.refreshLock >= 100 && <p>{t('syncDetails.split.refreshLock', { time: ms(x.refreshLock) })}</p>}
       {x.paused >= 1_000 && <p className="text-warn">{t('syncDetails.split.paused', { time: ms(x.paused) })}</p>}

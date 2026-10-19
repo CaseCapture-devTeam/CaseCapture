@@ -20,6 +20,7 @@ import { createSyncRoutes } from './routes/sync.js';
 import { createChargesRoutes } from './routes/charges.js';
 import { createDriveRoutes } from './routes/drive.js';
 import { createPortfolioRoutes } from './routes/portfolio.js';
+import { createIssueRoutes, ISSUES_BODY_MAX } from './routes/issues.js';
 import { createShareRoutes } from './routes/share.js';
 import { createPatientPageRoutes } from './routes/patientPages.js';
 import { createDentistRoutes } from './routes/dentists.js';
@@ -86,6 +87,13 @@ export function createApp(given: AppDeps): Hono {
   const deps: AppDeps = { ...given, cache: given.cache ?? new MemoryCache(given.now) };
   const app = new Hono();
 
+  // Cloudflare's own facts about the request (`request.cf`: country, internet provider, data center) are kept aside at once, before any middleware (the body limit) may rebuild the request.
+  app.use('*', async (c, next) => {
+    const cf = (c.req.raw as unknown as { cf?: unknown }).cf;
+    if (cf && typeof cf === 'object') (c.set as (key: string, value: unknown) => void)('cf', cf);
+    await next();
+  });
+
   // The usage meter comes FIRST so it sees the whole request (and its answer) and every database and file-store operation after it. Off in the tests unless a test switches it on.
   if (deps.config.METER_ENABLED || deps.meter) {
     const collector = deps.meter ?? new UsageCollector({ db: deps.meterDb ?? deps.db, now: deps.now });
@@ -131,12 +139,15 @@ export function createApp(given: AppDeps): Hono {
   // A team case body is one encrypted file of at most 1 MiB and a team photo one of at most 700 KiB (a little slack for the encryption wrapper). These two routes only.
   const teamBodyBodyLimit = bodyLimit({ maxSize: TEAM_BODY_MAX_BYTES + 1024 });
   const teamBlobBodyLimit = bodyLimit({ maxSize: TEAM_BLOB_MAX_BYTES + 1024 });
+  // A device's issue reports: up to 10 reports of 16 KB of facts, plus the day's request tallies. This route only.
+  const issuesBodyLimit = bodyLimit({ maxSize: ISSUES_BODY_MAX });
   // The visit and beacon of a shared page are a few bytes of JSON.
   const shareVisitBodyLimit = bodyLimit({ maxSize: 1024 });
   // A portfolio case is its JSON plus up to 4 pictures of at most 350 KB (a little slack for the form).
   const portfolioCaseBodyLimit = bodyLimit({ maxSize: 4 * 360 * 1024 + 64 * 1024 });
   app.use('*', (c, next) => {
     if (c.req.method === 'POST' && SHARE_VISIT_PATH_RE.test(c.req.path)) return shareVisitBodyLimit(c, next);
+    if (c.req.path === '/v1/issues' && c.req.method === 'POST') return issuesBodyLimit(c, next);
     if (c.req.path === '/v1/me/prefs' && c.req.method === 'PUT') return prefsBodyLimit(c, next);
     if (c.req.path === '/v1/me/logo' && c.req.method === 'PUT') return logoBodyLimit(c, next);
     if (c.req.path === '/v1/me/library' && c.req.method === 'PUT') return libraryBodyLimit(c, next);
@@ -195,6 +206,8 @@ export function createApp(given: AppDeps): Hono {
   app.route('/v1', createDriveRoutes(deps));
   // Same reason: its own login check and no-store header on every answer, scoped to /share only.
   app.route('/v1', createShareRoutes(deps));
+  // Same reason, scoped to /issues only (a device's reports about its own troubles).
+  app.route('/v1', createIssueRoutes(deps));
   // Same reason, scoped to /portfolio only (the dentist's public portfolio).
   app.route('/v1', createPortfolioRoutes(deps));
   // Same reason, scoped to /patient-pages only.
