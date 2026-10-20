@@ -56,21 +56,27 @@ describe('a colleague reads the tools with the lead’s normal ranges', () => {
     plugSampleStore(sharedWith(true));
     await h.mount(page, '/cases/shared/sample-1?tab=diagnose');
     await flush(400);
+    await h.openFolds();
+    await flush(100);
     // the lead’s 85 ± 2 is the norm shown, and 86 is inside it: no “Protrusive maxilla”
     expect(rowOf()).toMatch(/85 ± 2/);
     expect(rowOf()).not.toMatch(/Protrusive/);
     const lines = h.all('[data-testid="norms-of-lead"]');
     expect(lines).toHaveLength(1);
     expect(lines[0]!.textContent).toMatch(/^Readings use Dr.? Sara Adel’s normal ranges$/);
-    // under the section title, before the first tool
-    const section = h.q('#team-clinical')!.closest('section')!;
-    expect(section.querySelector('h2 + [data-testid="norms-of-lead"]')).not.toBeNull();
+    // inside the Clinical records fold, before the first tool
+    const section = h.q('#team-clinical')!;
+    const all = [...section.querySelectorAll('*')];
+    expect(all.indexOf(section.querySelector('[data-testid="norms-of-lead"]')!)).toBeGreaterThan(-1);
+    expect(all.indexOf(section.querySelector('[data-testid="norms-of-lead"]')!)).toBeLessThan(all.indexOf(section.querySelector('[data-tool]')!));
   });
 
   it('a copy from an older lead app (no norms) reads the standard norms as before: "High", and no line about ranges', async () => {
     plugSampleStore(sharedWith(false));
     await h.mount(page, '/cases/shared/sample-1?tab=diagnose');
     await flush(400);
+    await h.openFolds();
+    await flush(100);
     expect(rowOf()).toMatch(/82 ± 2/);
     expect(rowOf()).toMatch(/Protrusive maxilla/);
     expect(h.q('[data-testid="norms-of-lead"]')).toBeNull();
@@ -81,6 +87,8 @@ describe('a colleague reads the tools with the lead’s normal ranges', () => {
     plugSampleStore((c) => ({ ...c, body: { ...c.body, widgets }, specialty: specialtyOf({ specialty: pickSnapshot(c.specialty), normRanges: { ceph: { sna: { norm: { mean: 82, sd: 2 } } }, ...sharedNormsOf(same, widgets) } }) }));
     await h.mount(page, '/cases/shared/sample-1?tab=diagnose');
     await flush(400);
+    await h.openFolds();
+    await flush(100);
     expect(rowOf()).toMatch(/82 ± 2/);
     expect(rowOf()).toMatch(/Protrusive maxilla/);
     expect(h.q('[data-testid="norms-of-lead"]')).toBeNull();
@@ -91,6 +99,8 @@ describe('a colleague reads the tools with the lead’s normal ranges', () => {
     plugSampleStore(sharedWith(true));
     await h.mount(page, '/cases/shared/sample-1?tab=diagnose');
     await flush(400);
+    await h.openFolds();
+    await flush(100);
     expect(h.q('[data-testid="norms-of-lead"]')!.textContent).toMatch(/^القراءات حسب المعدلات الطبيعية عند /);
   });
 });

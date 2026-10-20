@@ -196,13 +196,14 @@ export const PageHeaderSlotProvider = PageHeaderSlot.Provider;
  * A page's title, subtitle and actions. Below 768px the layout's slot (if any) sits at the end of the TITLE row, never next to the
  * actions; from 768px up it is not drawn.
  */
-export function PageHeader({ title, subtitle, actions, className }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; className?: string }) {
+/** `titleClassName` replaces the size of the title (a card that carries the page's header, like the team case's, uses a smaller one). */
+export function PageHeader({ title, subtitle, actions, className, titleClassName }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; className?: string; titleClassName?: string }) {
   const slot = useContext(PageHeaderSlot);
   return (
     <div className={cx('flex flex-wrap items-end justify-between gap-4', className)}>
       <div className={cx('min-w-0', slot && 'max-md:w-full')}>
         <div className="flex items-center justify-between gap-3">
-          <h1 className="min-w-0 break-words text-[26px] font-bold leading-tight tracking-[-0.02em] text-ink sm:text-[30px]">{title}</h1>
+          <h1 className={cx('min-w-0 break-words font-bold leading-tight tracking-[-0.02em] text-ink', titleClassName ?? 'text-[26px] sm:text-[30px]')}>{title}</h1>
           {slot && (
             <div data-testid="page-header-slot" className="shrink-0 md:hidden">
               {slot}

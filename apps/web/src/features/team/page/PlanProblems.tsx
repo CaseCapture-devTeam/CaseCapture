@@ -90,32 +90,40 @@ export function PlanProblems({ data, team }: { data: PageData; team?: ChartsCtx 
   const findings = rows.filter((r) => r.kind === 'finding');
   const total = planned + toPlan;
 
+  const pct = total > 0 ? Math.round((planned / total) * 100) : 0;
+  const coverageWords = t('cycle.coverage', { done: planned, total });
+
   return (
-    <Card as="section" aria-labelledby={titleId} data-testid="plan-problems" data-problems-treatment className="flex min-w-0 flex-col gap-3 p-4 sm:p-5">
-      <div>
-        <h3 id={titleId} className="text-[16px] font-bold text-ink">
-          {t('cycle.problemsTitle')}
-        </h3>
-        <p className="mt-0.5 text-[13px] text-ink-3">{t('cycle.problemsHint')}</p>
-      </div>
-      {linked.length > 0 && <ProblemRows rows={linked} words={words} waitingOf={waitingOf} say={data.sayDerived} {...buttons} />}
-      {other.length > 0 && <OtherProblems rows={other} say={data.sayDerived} interactive={false} />}
-      <FindingsFold rows={findings} say={data.sayDerived} />
+    <div className="flex min-w-0 flex-col gap-5" data-testid="plan-problems-wrap">
+      {/* how far the plan covers the problems, on top: the first thing to know about this chapter */}
       {total > 0 && (
-        <div data-coverage className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line pt-3">
-          <span className="text-[13.5px] font-semibold text-ink-2 tnum">{t('cycle.coverage', { done: planned, total })}</span>
-          <div
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={total}
-            aria-valuenow={planned}
-            aria-label={t('cycle.coverage', { done: planned, total })}
-            className="h-1.5 min-w-24 flex-1 overflow-hidden rounded-full bg-surface-3"
-          >
-            <div className="h-full origin-left rounded-full bg-accent transition-transform duration-200 ease-out motion-reduce:transition-none rtl:origin-right" style={{ transform: `scaleX(${planned / total})` }} />
+        <Card data-coverage className="flex flex-col gap-2 p-4 sm:px-5">
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-[14.5px] font-bold text-ink tnum">{coverageWords}</span>
+            <span className="text-[13.5px] font-semibold text-ink-3 tnum">{pct}%</span>
           </div>
-        </div>
+          <div role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={planned} aria-label={coverageWords} className="h-2 overflow-hidden rounded-full bg-surface-3">
+            <div className="h-full origin-left rounded-full bg-ok-fill transition-transform duration-200 ease-out motion-reduce:transition-none rtl:origin-right" style={{ transform: `scaleX(${planned / total})` }} />
+          </div>
+        </Card>
       )}
-    </Card>
+      {linked.length > 0 && (
+        <Card as="section" aria-labelledby={titleId} data-testid="plan-problems" data-problems-treatment className="flex min-w-0 flex-col gap-3 p-4 sm:p-5">
+          <div>
+            <h3 id={titleId} className="text-[16px] font-bold text-ink">
+              {t('cycle.problemsTitle')}
+            </h3>
+            <p className="mt-0.5 text-[13px] text-ink-3">{t('cycle.problemsHint')}</p>
+          </div>
+          <ProblemRows rows={linked} words={words} waitingOf={waitingOf} say={data.sayDerived} {...buttons} />
+        </Card>
+      )}
+      {other.length > 0 && <OtherProblems rows={other} say={data.sayDerived} interactive={false} />}
+      {findings.length > 0 && (
+        <Card className="px-4 pb-1 sm:px-5">
+          <FindingsFold rows={findings} say={data.sayDerived} />
+        </Card>
+      )}
+    </div>
   );
 }

@@ -105,6 +105,15 @@ export function harness() {
       }) as HTMLButtonElement | undefined;
     },
     click: (el: Element | null | undefined) => act(async () => void (el as HTMLElement).click()),
+    /** Opens every closed fold (the page's blocks fold away; on a phone they start closed), also the ones inside a fold that has just opened. `within`: a selector of the part of the page to open (default: all of it). */
+    async openFolds(within = 'body') {
+      for (let round = 0; round < 5; round++) {
+        const closed = [...document.querySelectorAll<HTMLElement>(`${within} [data-section-fold][data-open="false"] > :is(h2, h3, h4, h5, h6) > button[aria-expanded="false"], ${within}[data-section-fold][data-open="false"] > :is(h2, h3, h4, h5, h6) > button[aria-expanded="false"]`)];
+        if (closed.length === 0) return;
+        for (const b of closed) await act(async () => void b.click());
+        await flush();
+      }
+    },
     async type(el: HTMLElement | null | undefined, value: string) {
       const input = el as HTMLInputElement | HTMLTextAreaElement;
       const proto = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
@@ -125,4 +134,20 @@ export async function setLanguage(lang: 'en' | 'ar'): Promise<void> {
 export function resetTeamTest(): void {
   setTeamStore(null);
   setTeams(false);
+}
+
+/**
+ * Pretend the screen is `width` px wide for the media queries the page asks once (the chart folds start open from 1024px, the Track tab puts the mouth beside the stages from 1280px). `null` takes the pretend
+ * screen away again. Only `(min-width: Npx)` queries are answered, every other one says no.
+ */
+export function setScreenWidth(width: number | null): void {
+  const w = globalThis as unknown as { matchMedia?: unknown };
+  if (width === null) {
+    delete w.matchMedia;
+    return;
+  }
+  w.matchMedia = (query: string) => {
+    const m = /min-width:\s*(\d+)px/.exec(query);
+    return { matches: m ? width >= Number(m[1]) : false, media: query, onchange: null, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false };
+  };
 }

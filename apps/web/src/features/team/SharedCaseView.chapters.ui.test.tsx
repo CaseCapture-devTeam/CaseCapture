@@ -1,7 +1,7 @@
 import { Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { justifyKey } from '@/domain/types';
-import { ME, asRole, flush, harness, plugSampleStore, resetTeamTest, setLanguage, setTeams } from './testKit';
+import { ME, asRole, flush, harness, plugSampleStore, resetTeamTest, setLanguage, setScreenWidth, setTeams } from './testKit';
 import { tourBus } from './tour/hook';
 import type { SharedCase } from './store';
 import SharedCaseView from './SharedCaseView';
@@ -52,6 +52,7 @@ afterEach(async () => {
   tourBus.open = null;
   await setLanguage('en');
   vi.restoreAllMocks();
+  setScreenWidth(null);
 });
 
 describe('the chain row', () => {
@@ -105,9 +106,9 @@ describe('the chain row', () => {
     expect(toPlan.textContent).toBe('1 to plan');
     expect(toPlan.querySelector('svg')).not.toBeNull();
     expect(seg('plan').getAttribute('aria-label')).toMatch(/^Plan, \d+ planned · 1 to plan$/);
-    expect(seg('plan').querySelector('.sm\\:hidden')!.textContent).toBe('1 to plan'); // the phone's shortest form
+    expect(seg('plan').querySelector('.\\@5xl\\:hidden')!.textContent).toBe('1 to plan'); // the shortest form, until the box is wide
     expect(seg('plan').querySelector('[data-chapter-count]')!.className).toContain('text-warn');
-    expect(seg('track').querySelector('.sm\\:hidden')!.textContent).toMatch(/^\d+ of \d+$/);
+    expect(seg('track').querySelector('.\\@5xl\\:hidden')!.textContent).toMatch(/^\d+ of \d+$/);
     expect(seg('diagnose').getAttribute('aria-label')).toMatch(/^Diagnose, \d+ found$/);
   });
 
@@ -136,6 +137,8 @@ describe('the chapters', () => {
 });
 
 describe('Diagnose', () => {
+  // the chart fold starts open on a PC-wide screen
+  beforeEach(() => setScreenWidth(1280));
   it('shows the records and the diagnosis side by side from the xl width (one column below it) and only what the lead filled in', async () => {
     plugSampleStore(withBody((b) => void ((b.widgets = { ...b.widgets, teeth: FINDINGS }), (b.findings = [{ text: 'Deep bite', flag: true }]))));
     await h.mount(page, '/cases/shared/sample-1?tab=diagnose');
@@ -145,7 +148,10 @@ describe('Diagnose', () => {
     expect(layout.className).toContain('xl:grid');
     expect(layout.className).toContain('flex-col');
     expect(h.q('[data-records-column] [data-testid="chart-findings"]')).not.toBeNull();
-    expect(h.q('[data-diagnosis-column] [data-testid="findings"]')).not.toBeNull();
+    // the diagnosis is the editor's own list (dot, badge, camera, star), and comes first
+    expect(h.q('[data-diagnosis-column] [data-testid="diagnosis-read"] [data-problem-point]')).not.toBeNull();
+    expect(h.q('[data-diagnosis-column] [data-key-star][data-urgent="true"]')).not.toBeNull();
+    expect(layout.firstElementChild!.hasAttribute('data-diagnosis-column')).toBe(true);
     // the planning chart and the plan rows belong to the next chapter
     expect(h.q('[data-testid="chart-plan"]')).toBeNull();
     expect(h.q('[data-testid="treatment-plan"]')).toBeNull();
@@ -170,6 +176,8 @@ describe('Diagnose', () => {
 });
 
 describe('Plan', () => {
+  // the chart fold starts open on a PC-wide screen
+  beforeEach(() => setScreenWidth(1280));
   const planBody = withBody((b) => {
     b.widgets = { teeth: FINDINGS, teethPlan: PLAN };
     b.plan = [{ ...b.plan[0]!, id: 'row-a', label: 'Restorative', values: ['Veneer: 15, 14', 'Whitening'] }];
@@ -177,17 +185,19 @@ describe('Plan', () => {
     b.justify = { [justifyKey('Restorative', 'Whitening')]: 'The patient asked for a brighter smile.' };
   });
 
-  it('holds the planning chart, the plan rows, the treatment steps in order and why this plan, with a marked place for the problems list', async () => {
+  it('holds the planning chart, the plan rows, the treatment steps in order and why this plan, each as a fold', async () => {
     plugSampleStore(planBody);
     await h.mount(page, '/cases/shared/sample-1?tab=plan');
     await flush(400);
     const panel = h.q('[data-testid="plan-panel"]')!;
-    expect(panel.querySelector('[data-plan-top] [data-testid="chart-plan"]')).not.toBeNull();
+    expect(panel.querySelector('[data-testid="chart-fold-plan"] [data-testid="chart-plan"]')).not.toBeNull();
     expect(panel.querySelector('[data-testid="chart-findings"]')).toBeNull();
     expect(panel.querySelector('[data-testid="case-type"]')!.textContent).toContain('Aesthetic');
     expect(panel.querySelector('[data-plan-row="row-a"] dt')!.textContent).toBe('Restorative');
     const steps = panel.querySelector('[data-testid="plan-steps"]')!;
-    expect(steps.querySelector('h3')!.textContent).toBe('Treatment steps, in order');
+    expect(steps.querySelector('h2')!.textContent).toContain('Treatment steps, in order');
+    expect(steps.querySelector('h2')!.textContent).toContain('4 stages');
+    expect(steps.hasAttribute('data-section-fold')).toBe(true);
     const columns = [...steps.querySelectorAll('[data-plan-stage]')];
     expect(columns.length).toBe(4);
     expect(columns[0]!.querySelector('ol li')!.textContent).toMatch(/^1/);
@@ -198,7 +208,7 @@ describe('Plan', () => {
     expect(why.textContent).toContain('The patient asked for a brighter smile.');
     expect(why.textContent).toContain('Whitening');
     // the order: chart, plan rows, steps, why
-    const order = ['[data-plan-top]', '[data-testid="treatment-plan"]', '[data-testid="plan-steps"]', '[data-testid="why-plan"]'].map((s) => [...panel.querySelectorAll('*')].indexOf(panel.querySelector(s)!));
+    const order = ['[data-testid="chart-fold-plan"]', '[data-testid="treatment-plan"]', '[data-testid="plan-steps"]', '[data-testid="why-plan"]'].map((s) => [...panel.querySelectorAll('*')].indexOf(panel.querySelector(s)!));
     expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 
@@ -221,7 +231,7 @@ describe('Plan', () => {
     }
   });
 
-  it('reads "Problems and their treatment" beside the chart: the editor rows with no buttons, other problems as chips, and the coverage line', async () => {
+  it('reads "Problems and their treatment" under the coverage bar: the editor rows with no buttons, the other problems calm, and the chart after them', async () => {
     plugSampleStore(
       both(
         planBody,
@@ -240,20 +250,24 @@ describe('Plan', () => {
     expect(card.querySelector('[data-status="none"] [data-not-planned]')!.textContent).toContain('Not planned yet');
     expect(card.querySelectorAll('button:not([data-other-toggle]):not([data-findings-toggle])')).toHaveLength(0); // read only: no "Choose a treatment", no tooth buttons (only the folds open and close)
     expect(card.querySelector('[data-plan-it]')).toBeNull();
-    expect(card.querySelector('[data-coverage]')!.textContent).toMatch(/^\d+ of \d+ problems have a treatment/);
-    // beside the chart (in the same top grid), before the plan rows
-    const top = h.q('[data-plan-top]')!;
-    expect(top.contains(card)).toBe(true);
-    expect(top.className).toContain('xl:grid-cols-2');
-    expect(top.querySelector('[data-testid="chart-plan"]')).not.toBeNull();
+    // the coverage is on TOP, first thing of the chapter, then the problems, then the other problems, then the chart
+    expect(h.q('[data-coverage]')!.textContent).toMatch(/^\d+ of \d+ problems have a treatment/);
+    const order = ['[data-coverage]', '[data-testid="plan-problems"]', '[data-other-problems]', '[data-testid="chart-fold-plan"]', '[data-testid="plan-read"]'].map((q) => [...document.querySelectorAll('*')].indexOf(document.querySelector(q)!));
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    // no amber alarm for what is not planned yet: the other problems are calm rows (the fold says how many are without a treatment)
+    const other = h.q('[data-other-problems]')!;
+    expect(other.innerHTML).not.toMatch(/bg-warn|border-warn|text-warn/);
+    expect(other.querySelector('[data-other-summary]')!.textContent).toMatch(/\d+ without a treatment/);
   });
 
-  it('draws no "Problems and their treatment" card while nothing was found, and the chart then takes the whole row', async () => {
+  it('draws no "Problems and their treatment" card while nothing was found, and the chart fold is there on its own', async () => {
     plugSampleStore(withBody((b) => void ((b.widgets = { teethPlan: PLAN }), (b.problem = {}), (b.findings = []))));
     await h.mount(page, '/cases/shared/sample-1?tab=plan');
     await flush(300);
     expect(h.q('[data-testid="plan-problems"]')).toBeNull();
-    expect(h.q('[data-plan-top]')!.className).not.toContain('xl:grid-cols-2');
+    expect(h.q('[data-testid="plan-problems-wrap"]')).toBeNull();
+    expect(h.q('[data-testid="chart-fold-plan"]')).not.toBeNull();
   });
 
   it('hides "Why this plan" while there are no reasons, and the planning chart when nothing is planned', async () => {
@@ -262,7 +276,7 @@ describe('Plan', () => {
     await flush(200);
     expect(h.q('[data-testid="why-plan"]')).toBeNull();
     expect(h.q('[data-testid="chart-plan"]')).toBeNull();
-    expect(h.q('[data-plan-top]')!.className).toContain('empty:hidden');
+    expect(h.q('[data-testid="chart-fold-plan"]')).toBeNull();
   });
 
   it('gives a colleague who may suggest "Suggest a change" under each column, and a viewer none', async () => {
@@ -351,6 +365,7 @@ describe('Arabic', () => {
     for (const tab of ['diagnose', 'plan', 'track']) {
       await h.click(h.q(`[data-testid="team-tab-${tab}"]`));
       await flush(400);
+      await h.openFolds();
       expect(h.q(`[data-testid="${tab}-panel"] h2`)!.textContent).toBe({ diagnose: 'التشخيص', plan: 'الخطة', track: 'المتابعة' }[tab]);
       expect(h.body()).not.toMatch(/\{\{|team\.page|team\.view|cycle\./);
       expect(h.q('[data-cycle-bar]')!.outerHTML).not.toMatch(/\b(ml|mr|pl|pr|left|right)-\d/);

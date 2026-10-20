@@ -33,16 +33,16 @@ export function RoleChip({ role, you }: { role: TeamRole; you?: boolean }) {
   );
 }
 
-/** The team as overlapping initials, with the names for screen readers. */
-export function MemberStack({ members, max = 4 }: { members: readonly Pick<TeamMember, 'userId' | 'name'>[]; max?: number }) {
+/** The team as overlapping initials, with the names for screen readers. `spread`: side by side with a small gap instead of overlapping, so no initials are covered (the case page's header). */
+export function MemberStack({ members, max = 4, spread = false }: { members: readonly Pick<TeamMember, 'userId' | 'name'>[]; max?: number; spread?: boolean }) {
   const { t } = useTranslation();
   const shown = members.slice(0, max);
   const more = members.length - shown.length;
   return (
     <span className="inline-flex items-center" role="img" aria-label={t('team.membersLabel', { names: members.map((m) => m.name).join(', ') })}>
-      <span className="flex -space-x-1.5 rtl:space-x-reverse" aria-hidden>
+      <span className={spread ? 'flex gap-1' : 'flex -space-x-1.5 rtl:space-x-reverse'} aria-hidden>
         {shown.map((m) => (
-          <span key={m.userId} className="rounded-full ring-2 ring-surface">
+          <span key={m.userId} className={spread ? 'rounded-full' : 'rounded-full ring-2 ring-surface'}>
             <Avatar kind="person" name={m.name} />
           </span>
         ))}

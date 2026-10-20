@@ -94,7 +94,7 @@ export function PhotoBar({ data, onAll }: { data: PageData; onAll: () => void })
             {t('team.page.bar.count', { count: entries.length })}
           </span>
         </h2>
-        <ul className="no-scrollbar -my-1 flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-1">
+        <ul className="no-scrollbar -my-1 flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-1 pe-6 [mask-image:linear-gradient(to_right,#000_calc(100%-1.5rem),transparent)] rtl:[mask-image:linear-gradient(to_left,#000_calc(100%-1.5rem),transparent)]" data-testid="photo-bar-strip">
           {entries.map(({ photo, what }, i) => {
             const note = actions.waitingNote(photo);
             const label = [t('team.view.photoLabel', { what: what || t('team.view.photosTitle'), n: i + 1, total: entries.length }), note].filter(Boolean).join(', ');

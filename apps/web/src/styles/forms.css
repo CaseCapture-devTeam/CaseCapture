@@ -181,6 +181,30 @@
   }
 }
 
+/* a row the team page only READS (data-readonly): the value is not squeezed into a fixed column (a long reading used to print in four bold lines): on a narrow form the value and its norm share a line and the sentence has the whole width; on a wide one the value column grows with the row */
+@container (max-width: 559.98px) {
+  .cc-row[data-readonly] {
+    grid-template-columns: fit-content(60%) minmax(0, 1fr) auto;
+    grid-template-areas:
+      'name  name  status'
+      'value norm  norm'
+      'read  read  read';
+    row-gap: 0.25rem;
+  }
+  .cc-row[data-readonly] > .cc-r-value {
+    margin-block-start: 0;
+    align-self: center;
+  }
+  .cc-row[data-readonly] > .cc-r-norm {
+    justify-content: flex-end;
+  }
+}
+@container (min-width: 560px) {
+  .cc-row[data-readonly] {
+    grid-template-columns: minmax(0, 1fr) minmax(8.5rem, 1fr) minmax(0, 1.25fr) 6.5rem;
+  }
+}
+
 /* a row that is still to do: a muted box (the chip and the reading appear when a value is typed) */
 .cc-row[data-state='empty'] input,
 .cc-part[data-state='empty'] input {

@@ -27,7 +27,7 @@ import { mouthProgress } from './progress';
 import { useChartSession } from './useChartSession';
 import { useTeamCharts, type ChartsCtx } from './teamCharts';
 
-export default function EditableMouth({ widgets, specialtyId, ctx, side: only }: { widgets: Record<string, unknown> | undefined; specialtyId: string; ctx: ChartsCtx; side?: ChartSide }) {
+export default function EditableMouth({ widgets, specialtyId, ctx, side: only, quiet = false }: { widgets: Record<string, unknown> | undefined; specialtyId: string; ctx: ChartsCtx; side?: ChartSide; quiet?: boolean }) {
   const { t } = useTranslation();
   const online = useSession((s) => s.online);
   const { lang, view } = ctx;
@@ -99,14 +99,14 @@ export default function EditableMouth({ widgets, specialtyId, ctx, side: only }:
       </p>
       {only !== 'plan' && (
         <section className="flex flex-col gap-3" data-testid="chart-findings" aria-label={findingsTitle}>
-          <h3 className="text-[14px] font-bold text-ink">{findingsTitle}</h3>
+          <h3 className={quiet ? 'sr-only' : 'text-[14px] font-bold text-ink'}>{findingsTitle}</h3>
           <ToothChart value={vF} onChange={sf.onChange as (v: unknown) => void} specialty={specialtyId} host={hostF} />
           <WaitingList side="findings" batches={tc.waiting} tree={tree} system={sys} lang={lang} isLead={ctx.isLead} viewerId={ctx.viewerId} />
         </section>
       )}
       {only !== 'findings' && (
         <section className="flex flex-col gap-3" data-testid="chart-plan" aria-label={planTitle}>
-          <h3 className="text-[14px] font-bold text-ink">{planTitle}</h3>
+          <h3 className={quiet ? 'sr-only' : 'text-[14px] font-bold text-ink'}>{planTitle}</h3>
           <ToothPlanChart value={vP} onChange={sp.onChange as (v: unknown) => void} specialty={specialtyId} host={hostP} />
           <WaitingList side="plan" batches={tc.waiting} tree={tree} system={sys} lang={lang} isLead={ctx.isLead} viewerId={ctx.viewerId} />
         </section>

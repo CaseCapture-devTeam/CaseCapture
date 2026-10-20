@@ -78,16 +78,16 @@ afterEach(async () => {
 });
 
 describe('Overview: the next step', () => {
-  it('prints the step the app wrote in the language in use, in the strip and in the header, and the language can be switched while the page is open', async () => {
+  it('prints the step the app wrote in the language in use, in the Your part card, and the language can be switched while the page is open', async () => {
     plugSampleStore(seeded());
     await h.mount(page, '/cases/shared/sample-1');
     expect(text('[data-testid="next-step-text"] strong')).toBe('Crown: 16');
-    expect(text('[data-testid="team-next"]')).toContain('Crown: 16');
+    // the header carries no "Next" line any more: the card is the one place
+    expect(h.q('[data-testid="team-next"]')).toBeNull();
     await setLanguage('ar');
     await flush();
     expect(text('[data-testid="next-step-text"] strong')).toBe(CROWN_AR);
-    expect(text('[data-testid="team-next"]')).toContain(CROWN_AR);
-    expect(text('[data-testid="team-next"]')).not.toContain('Crown');
+    expect(text('[data-testid="next-step"]')).not.toContain('Crown');
     await setLanguage('en');
     await flush();
     expect(text('[data-testid="next-step-text"] strong')).toBe('Crown: 16');
@@ -209,17 +209,15 @@ describe('Diagnose', () => {
   it('prints the findings and the problem chips in the language in use; typed words stay', async () => {
     plugSampleStore(seeded());
     await h.mount(page, '/cases/shared/sample-1?tab=diagnose');
-    expect(text('[data-testid="findings"]')).toContain('Missing: 16');
-    expect(text('[data-testid="findings"]')).toContain(PAIN);
-    expect(text('[data-testid="problem-list"]')).toContain('Missing: 16');
-    expect(text('[data-testid="problem-list"]')).toContain('Bruxism at night');
+    expect(text('[data-testid="diagnosis-read"]')).toContain('Missing: 16');
+    expect(text('[data-testid="diagnosis-read"]')).toContain(PAIN);
+    expect(text('[data-testid="diagnosis-read"]')).toContain('Bruxism at night');
     await setLanguage('ar');
     await flush();
-    expect(text('[data-testid="findings"]')).toContain('مفقود: 16');
-    expect(text('[data-testid="findings"]')).not.toContain('Missing');
-    expect(text('[data-testid="findings"]')).toContain(PAIN);
-    expect(text('[data-testid="problem-list"]')).toContain('مفقود: 16');
-    expect(text('[data-testid="problem-list"]')).toContain('Bruxism at night');
+    expect(text('[data-testid="diagnosis-read"]')).toContain('مفقود: 16');
+    expect(text('[data-testid="diagnosis-read"]')).not.toContain('Missing');
+    expect(text('[data-testid="diagnosis-read"]')).toContain(PAIN);
+    expect(text('[data-testid="diagnosis-read"]')).toContain('Bruxism at night');
   });
 });
 

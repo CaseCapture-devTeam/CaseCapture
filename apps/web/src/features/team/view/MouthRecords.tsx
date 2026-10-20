@@ -26,10 +26,10 @@ const EditableMouth = lazy(() => import('./EditableMouth'));
 
 const toLang = (l: string): 'en' | 'ar' => (l.startsWith('ar') ? 'ar' : 'en');
 
-function ChartBlock({ title, map, summary, testId, extra }: { title: string; map: ReactNode; summary: ReactNode; testId: string; extra?: ReactNode }) {
+function ChartBlock({ title, map, summary, testId, extra, quiet }: { title: string; map: ReactNode; summary: ReactNode; testId: string; extra?: ReactNode; quiet?: boolean }) {
   return (
     <section className="flex flex-col gap-3" data-testid={testId} aria-label={title}>
-      <h3 className="text-[14px] font-bold text-ink">{title}</h3>
+      <h3 className={quiet ? 'sr-only' : 'text-[14px] font-bold text-ink'}>{title}</h3>
       <div className="grid gap-4 md:grid-cols-[minmax(0,420px)_minmax(0,1fr)] md:items-start md:gap-6 xl:[.chart-stacked_&]:grid-cols-1">
         <div className="mx-auto w-full max-w-[460px] rounded-xl border border-line bg-surface-2 p-2 sm:p-3 md:mx-0">{map}</div>
         <div className="min-w-0">{summary}</div>
@@ -46,6 +46,8 @@ export interface MouthRecordsProps {
   team?: ChartsCtx;
   /** Only this chart (the Diagnose chapter draws the findings, the Plan chapter the planned treatment). Both when left out. */
   side?: ChartSide;
+  /** The chart sits in a fold that already has its title: the chart's own title is only for screen readers. */
+  quiet?: boolean;
 }
 
 export default function MouthRecords(props: MouthRecordsProps) {
@@ -53,14 +55,14 @@ export default function MouthRecords(props: MouthRecordsProps) {
   if (props.team?.canEdit)
     return (
       <Suspense fallback={<div role="status" aria-busy aria-label={t('common.loading')} className="h-48 animate-pulse rounded-xl bg-surface-2 motion-reduce:animate-none" />}>
-        <EditableMouth widgets={props.widgets} specialtyId={props.specialtyId} ctx={props.team} {...(props.side ? { side: props.side } : {})} />
+        <EditableMouth widgets={props.widgets} specialtyId={props.specialtyId} ctx={props.team} {...(props.side ? { side: props.side } : {})} {...(props.quiet ? { quiet: true } : {})} />
       </Suspense>
     );
   return <ReadMouth {...props} />;
 }
 
 /** The lead's two tooth charts to LOOK at; the edits waiting for the lead (when `team` says so) are drawn as they will look if approved, each marked. */
-function ReadMouth({ widgets, specialtyId, team, side }: MouthRecordsProps) {
+function ReadMouth({ widgets, specialtyId, team, side, quiet }: MouthRecordsProps) {
   const { t, i18n } = useTranslation();
   const lang = toLang(i18n.language);
   const tc = useTeamCharts(widgets, specialtyId, team);
@@ -119,6 +121,7 @@ function ReadMouth({ widgets, specialtyId, team, side }: MouthRecordsProps) {
         {showFindings && (
           <ChartBlock
             title={findingsTitle}
+            quiet={quiet}
             testId="chart-findings"
             map={<MouthChart readOnly dentition={findings.dentition} system={findings.system} statusOf={(f) => findings.teeth[f]?.status ?? []} marks={findingMarks} badgeOf={hostBadge(hostF)} summaryLabel={words(findingsTitle, foundRows, tc.hostF)} />}
             summary={<ChartSummary readOnly side="findings" heading={t('widgets.teeth.summary')} rows={foundRows} marks={findingMarks} rowAttr="data-status" />}
@@ -128,6 +131,7 @@ function ReadMouth({ widgets, specialtyId, team, side }: MouthRecordsProps) {
         {showPlan && (
           <ChartBlock
             title={planTitle}
+            quiet={quiet}
             testId="chart-plan"
             map={
               <MouthChart

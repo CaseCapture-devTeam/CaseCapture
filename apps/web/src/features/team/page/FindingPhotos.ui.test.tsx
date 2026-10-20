@@ -8,7 +8,7 @@ import { pointKeyOfChip } from '@/features/cases/pointPhotos';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
 import type { PointPhotos } from '@/domain/types';
 import type { SharedPhoto } from '../store';
-import { FindingsRead, ProblemListRead } from '../view/clinical';
+import { FindingPhotos } from './FindingPhotos';
 import { findingGroups, findingPhotoLookup } from './findingLookup';
 import { PhotosPanel } from './Panels';
 import type { PageData } from './ctx';
@@ -78,30 +78,31 @@ describe('the strip under a finding', () => {
 
   it('shows the first three and "+n", each a 44 px button; a tap opens the lightbox on THIS finding\'s list with its words', async () => {
     const a = actions();
-    const lookup = findingPhotoLookup(links({ [pointKeyOfChip('Crowding')]: five.map((p) => ({ id: p.id })) }), five);
-    await mount(<FindingsRead body={body()} photos={{ lookup, actions: a }} />);
-    const li = all('[data-testid="findings"] li')[0]!;
-    const tiles = [...li.querySelectorAll<HTMLElement>('button[data-photo]')];
+    await mount(<FindingPhotos text="Crowding" photos={five} actions={a} />);
+    const strip = q('[data-finding-photos]')!;
+    const tiles = [...strip.querySelectorAll<HTMLElement>('button[data-photo]')];
     expect(tiles.map((t) => t.dataset.photo)).toEqual(['a', 'b', 'c']);
     expect(tiles.every((t) => t.className.includes('size-11'))).toBe(true);
-    const more = li.querySelector<HTMLElement>('[data-finding-more]')!;
+    const more = strip.querySelector<HTMLElement>('[data-finding-more]')!;
     expect(more.textContent).toBe('+2');
     expect(more.getAttribute('aria-label')).toBe('Show all 5 photos of: Crowding');
-    expect(li.querySelector('[data-finding-photos]')!.getAttribute('aria-label')).toBe('5 photos of: Crowding');
+    expect(strip.getAttribute('aria-label')).toBe('5 photos of: Crowding');
     expect(tiles[1]!.getAttribute('aria-label')).toBe('Crowding, photo 2 of 5. Tap to open.');
     await click(tiles[1]!);
     expect(a.openPhoto).toHaveBeenLastCalledWith(five, 1, 'Crowding');
     await click(more);
     expect(a.openPhoto).toHaveBeenLastCalledWith(five, 3, 'Crowding');
-    // a finding without photos has no strip at all
-    expect(all('[data-testid="findings"] li')[1]!.querySelector('[data-finding-photos]')).toBeNull();
+  });
+
+  it('a finding without photos has no strip at all', async () => {
+    await mount(<FindingPhotos text="Crowding" photos={[]} actions={actions()} />);
+    expect(q('[data-finding-photos]')).toBeNull();
   });
 
   it('three photos or fewer have no "+n"; a missing preview shows an icon (never a broken image); a photo waiting for the lead keeps its mark', async () => {
     const a = actions();
     const list = [photo('a', { thumb: '' }), photo('b', { waiting: true }), photo('c')];
-    const lookup = findingPhotoLookup(links({ [pointKeyOfChip('Crowding')]: list.map((p) => ({ id: p.id })) }), list);
-    await mount(<FindingsRead body={body()} photos={{ lookup, actions: a }} />);
+    await mount(<FindingPhotos text="Crowding" photos={list} actions={a} />);
     expect(q('[data-finding-more]')).toBeNull();
     const [t0, t1, t2] = all('[data-finding-photos] button[data-photo]');
     expect(t0!.querySelector('img')).toBeNull();
@@ -112,37 +113,9 @@ describe('the strip under a finding', () => {
     expect(t2!.querySelector('img')!.getAttribute('alt')).toBe('');
   });
 
-  it('puts the strip under a problem chip, keeps the chip a pill, and leaves a chip with no photos exactly as it was', async () => {
-    const a = actions();
-    const list = [photo('a'), photo('b')];
-    const lookup = findingPhotoLookup(links({ [pointKeyOfChip('Pain')]: list.map((p) => ({ id: p.id })) }), list);
-    await mount(<ProblemListRead body={body()} sp={sp} photos={{ lookup, actions: a }} />);
-    const lis = all('[data-testid="problem-list"] li').filter((li) => !li.closest('[data-finding-photos]'));
-    const pain = lis.find((li) => li.textContent?.includes('Pain'))!;
-    expect(pain.querySelectorAll('[data-finding-photos] button[data-photo]')).toHaveLength(2);
-    const necrosis = lis.find((li) => li.textContent?.includes('Pulp necrosis'))!;
-    expect(necrosis.querySelector('[data-finding-photos]')).toBeNull();
-    expect(necrosis.className).toContain('rounded-full');
-    await click(pain.querySelector('button[data-photo]'));
-    expect(a.openPhoto).toHaveBeenLastCalledWith(list, 0, 'Pain');
-  });
-
-  it('draws nothing extra when no photo props are given (the page before this feature)', async () => {
-    await mount(
-      <>
-        <FindingsRead body={body()} />
-        <ProblemListRead body={body()} sp={sp} />
-      </>,
-    );
-    expect(q('[data-finding-photos]')).toBeNull();
-    expect(all('[data-testid="findings"] li')).toHaveLength(2);
-  });
-
   it('is in Arabic', async () => {
     await i18n.changeLanguage('ar');
-    const a = actions();
-    const lookup = findingPhotoLookup(links({ [pointKeyOfChip('Crowding')]: five.map((p) => ({ id: p.id })) }), five);
-    await mount(<FindingsRead body={body()} photos={{ lookup, actions: a }} />);
+    await mount(<FindingPhotos text="Crowding" photos={five} actions={actions()} />);
     expect(q('[data-finding-photos]')!.getAttribute('aria-label')).toMatch(/[؀-ۿ]/);
     expect(q('[data-finding-more]')!.getAttribute('aria-label')).toMatch(/[؀-ۿ]/);
     expect(q('[data-finding-more]')!.getAttribute('aria-label')).toContain('Crowding');
@@ -222,35 +195,5 @@ describe('the sample (demo) shared case', () => {
     expect(h.q('[data-testid="diagnose-panel"]')).not.toBeNull();
     expect(h.q('[data-finding-photos]')).toBeNull();
     expect(h.q('[data-testid="finding-photos-section"]')).toBeNull();
-  });
-});
-
-describe("the lead's split of the problem list", () => {
-  const split = () => body({ findings: [], problem: { '0': [{ text: 'Pulp necrosis', hl: false }, { text: 'Normal apical tissues', hl: false }] } });
-
-  it('with no findings named, every chip is in its column as it always was', async () => {
-    await mount(<ProblemListRead body={split()} sp={sp} />);
-    expect(q('[data-testid="problem-list"]')!.textContent).toContain('Normal apical tissues');
-    expect(q('[data-testid="problem-list-noted"]')).toBeNull();
-  });
-
-  it('a chip the lead named as a finding comes out of the columns and sits quietly after them under "Findings · 1", with its photos', async () => {
-    const a = { openPhoto: vi.fn(), waitingNote: vi.fn(() => undefined) };
-    const list = [photo('a')];
-    const lookup = findingPhotoLookup(links({ [pointKeyOfChip('Normal apical tissues')]: [{ id: 'a' }] }), list);
-    await mount(<ProblemListRead body={split()} sp={sp} findingWords={['normal apical TISSUES']} photos={{ lookup, actions: a }} />);
-    expect(q('[data-testid="problem-list"]')!.textContent).not.toContain('Normal apical tissues');
-    expect(q('[data-testid="problem-list"]')!.textContent).toContain('Pulp necrosis');
-    const noted = q('[data-testid="problem-list-noted"]')!;
-    expect(noted.textContent).toContain('Findings · 1');
-    expect(noted.textContent).toContain('Normal apical tissues');
-    expect(noted.querySelectorAll('button[data-photo]')).toHaveLength(1);
-  });
-
-  it('when every chip is a finding there are no columns, only the findings, worded in Arabic in an Arabic app', async () => {
-    await i18n.changeLanguage('ar');
-    await mount(<ProblemListRead body={split()} sp={sp} findingWords={['Pulp necrosis', 'Normal apical tissues']} />);
-    expect(q('[data-testid="problem-list"]')!.children).toHaveLength(0);
-    expect(q('[data-testid="problem-list-noted"]')!.textContent).toContain('الملاحظات · 2');
   });
 });

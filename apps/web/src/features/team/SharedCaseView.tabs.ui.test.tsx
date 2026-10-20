@@ -2,7 +2,7 @@ import { act } from 'react';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetSeenMemory, readSeen, writeSeen } from './seen';
-import { ME, NOW, asRole, flush, harness, plugSampleStore, resetTeamTest, setLanguage, setTeams } from './testKit';
+import { ME, NOW, asRole, flush, harness, plugSampleStore, resetTeamTest, setLanguage, setScreenWidth, setTeams } from './testKit';
 import { tourBus } from './tour/hook';
 import type { SharedCase } from './store';
 import SharedCaseView from './SharedCaseView';
@@ -160,23 +160,36 @@ describe('the tabs', () => {
     for (const word of ['نظرة عامة', 'التشخيص', 'الخطة', 'المتابعة', 'النشاط']) expect(names.some((n) => n.startsWith(word))).toBe(true);
   });
 
-  it('are 56px tall cells that fit the screen with no sideways scrolling (a phone and a tablet show Overview and Activity as icon tabs with their names)', async () => {
+  it('are 56px tall cells that fit their box with no sideways scrolling, and never cut a name (Overview and Activity keep their word on a phone, under the icon)', async () => {
     await h.mount(page, '/cases/shared/sample-1');
     const list = h.q('[role="tablist"]')!;
     expect(list.className).not.toContain('overflow-x');
     for (const b of h.all('[role="tab"]')) expect(b.className).toContain('min-h-14');
+    // the row measures its own box (a container), not the screen
+    expect(list.parentElement!.className).toContain('@container');
     for (const n of ['overview', 'activity']) {
-      expect(tabBtn(n).className).toContain('max-lg:w-14');
+      expect(tabBtn(n).className).toContain('min-w-14');
+      expect(tabBtn(n).className).toContain('flex-col');
+      // the word is there, visibly, whatever the size: never an icon alone
+      expect(tabBtn(n).querySelector('[data-tab-name]')!.className).not.toContain('hidden');
       expect(tabBtn(n).getAttribute('aria-label')).toBeTruthy();
     }
-    // the chapters say their numbers in two forms: the short one for a phone, the long one for a bigger screen
-    expect(tabBtn('plan').querySelector('.sm\\:hidden')).not.toBeNull();
-    expect(tabBtn('plan').querySelector('.max-sm\\:hidden')).not.toBeNull();
+    // every name is whole: it never truncates and never hides
+    for (const n of ['diagnose', 'plan', 'track']) {
+      const name = tabBtn(n).querySelector('[data-chapter-name]')!;
+      expect(name.className).toContain('whitespace-nowrap');
+      expect(name.className).not.toContain('truncate');
+    }
+    // the chapters say their numbers in two forms: the short one until the box is wide, the long one in a wide box
+    expect(tabBtn('plan').querySelector('.\\@5xl\\:hidden')).not.toBeNull();
+    expect(tabBtn('plan').querySelector('.\\@5xl\\:inline')).not.toBeNull();
+    // no number circle on a narrow box (it was what pushed "Diagnose" out of its cell)
+    expect(tabBtn('diagnose').querySelector('.hidden.\\@md\\:grid')).not.toBeNull();
   });
 });
 
 describe('the header card', () => {
-  it('shows the ring with the steps done, the title, role, who leads, when it was updated, the next step, the team and the help button', async () => {
+  it('shows the ring with the steps done, the title, role, who leads, when it was updated, the team and the two quiet buttons (the next step is in the Your part card, not here)', async () => {
     await h.mount(page, '/cases/shared/sample-1');
     const ring = h.q('[data-testid="team-ring"]')!;
     expect(ring.getAttribute('role')).toBe('img');
@@ -187,12 +200,20 @@ describe('the header card', () => {
     expect(head).toContain('Can edit');
     expect(head).toContain('Led by Dr. Sara Adel');
     expect(head).toContain('Updated');
-    expect(h.q('[data-testid="team-next"]')!.textContent).toMatch(/^Next: /);
+    expect(h.q('[data-testid="team-next"]')).toBeNull();
+    expect(h.q('[data-testid="team-people"]')!.textContent).toMatch(/\d+ dentists/);
     expect(h.q('[role="img"][aria-label^="Team:"]')).not.toBeNull();
     const help = h.q('[data-testid="team-help"]') as HTMLButtonElement;
     expect(help.dataset.tour).toBe('help');
     expect(help.textContent).toBe('How this page works');
     expect(h.q('[data-testid="leave-case"]')!.textContent).toBe('Leave this case');
+  });
+
+  it('never prints a time that is not known: a case whose only times are 0 says nothing instead of 1970', async () => {
+    plugSampleStore((c) => ({ ...c, journals: c.journals.map((j) => j.map((e) => ({ ...e, at: 0 }))) }));
+    await h.mount(page, '/cases/shared/sample-1');
+    expect(h.q('[data-testid="updated"]')).toBeNull();
+    expect(h.q('[data-testid="team-header"]')!.textContent).not.toMatch(/1970|Updated/);
   });
 
   it('the help button calls the tour when one is registered, and does nothing otherwise', async () => {
@@ -221,49 +242,58 @@ describe('the header card', () => {
     expect(h.q('[data-testid="team-header"]')!.textContent).toContain('This is a preview of team cases with sample data.');
   });
 
-  it('a contributor with one stage is told their part and gets a button that goes to it', async () => {
+  it('a contributor with one stage gets ONE Your part card: the stage, the next step and a button that goes to the stage', async () => {
     const scroll = vi.fn();
     Element.prototype.scrollIntoView = scroll;
     await h.mount(page, '/cases/shared/sample-1');
-    const title = h.q('[data-testid="team-part"] strong')!.textContent!;
-    expect(strip()).toContain(`Your part: the ${title} stage. Tick its steps, add photos, and comment anywhere.`);
-    const go = h.q('[data-testid="team-part-go"]')!;
-    expect(go.textContent).toBe('Go to my stage');
+    const title = h.q('[data-testid="next-step-label"]')!.textContent!.replace('Your part · ', '');
+    expect(title.length).toBeGreaterThan(0);
+    // the header no longer carries a part strip or a "Next:" line: the card under the tabs is the only one
+    expect(h.q('[data-testid="team-header"] [data-testid="next-step"]')).toBeNull();
+    expect(h.all('[data-testid="next-step"]')).toHaveLength(1);
+    expect(h.q('[data-testid="next-step-label"]')!.textContent).toBe(`Your part · ${title}`);
+    expect(h.q('[data-testid="next-step"]')!.textContent).toContain('Next');
+    expect(h.q('[data-testid="next-mark-done"]')!.textContent).toBe('Mark done');
+    const go = h.q('[data-testid="next-open-stage"]')!;
+    expect(go.textContent).toBe('Open my stage');
     await h.click(go);
     await flush();
     expect(selected()).toEqual(['team-tab-track']);
     expect(where()).toBe('?tab=track');
     expect(scroll).toHaveBeenCalled();
-    expect(stage('p:2').querySelector('h3')!.textContent).toBe(title);
+    expect(stage('p:2').querySelector('[data-stage-title]')!.textContent).toBe(title);
     expect(document.activeElement).toBe(stage('p:2'));
   });
 
   it('a contributor with several stages sees them joined, and one with none is told they can comment and suggest', async () => {
     plugSampleStore(stagesOf(['p:1', 'p:2']));
     await h.mount(page, '/cases/shared/sample-1?tab=journey');
-    const a = stage('p:1').querySelector('h3')!.textContent!;
-    const b = stage('p:2').querySelector('h3')!.textContent!;
-    expect(strip()).toContain(`${a} and ${b} stages. Tick their steps`);
-    expect(h.q('[data-testid="team-part-go"]')!.textContent).toBe('Go to my stages');
+    const a = stage('p:1').querySelector('[data-stage-title]')!.textContent!;
+    const b = stage('p:2').querySelector('[data-stage-title]')!.textContent!;
+    expect(h.q('[data-testid="next-step-label"]')!.textContent).toBe(`Your part · ${a} and ${b}`);
+    expect(h.q('[data-testid="next-open-stage"]')!.textContent).toBe('Open my stages');
     await h.unmount();
     plugSampleStore(stagesOf([]));
     await h.mount(page, '/cases/shared/sample-1');
+    expect(strip()).toContain('Your part');
     expect(strip()).toContain('You can comment and suggest changes on every stage.');
-    expect(h.q('[data-testid="team-part-go"]')).toBeNull();
+    expect(h.q('[data-testid="next-step"]')).toBeNull();
   });
 
-  it('a viewer is told they can view the case', async () => {
+  it('a viewer has no Your part card: the header already says they can only view', async () => {
     plugSampleStore(asRole('viewer'));
     await h.mount(page, '/cases/shared/sample-1');
-    expect(strip()).toContain('You can view this case.');
-    expect(h.q('[data-testid="team-part-go"]')).toBeNull();
+    expect(h.q('[data-testid="team-part"]')).toBeNull();
+    expect(h.q('[data-testid="next-step"]')).toBeNull();
+    expect(h.q('[data-testid="team-header"]')!.textContent).toContain('Can only view');
   });
 
   it('the lead is told how many suggestions wait, with a Review button that brings them into view', async () => {
     const scroll = vi.fn();
     Element.prototype.scrollIntoView = scroll;
     await h.mount(page, '/cases/shared/sample-2?tab=journey');
-    expect(strip()).toContain('You lead this case. 2 suggestions are waiting for your decision.');
+    expect(strip()).toContain('You lead this case');
+    expect(strip()).toContain('2 suggestions are waiting for your decision.');
     expect(h.q('[data-testid="team-part"] strong')!.textContent).toBe('2 suggestions');
     await h.click(h.btn('Review'));
     await flush();
@@ -272,10 +302,10 @@ describe('the header card', () => {
     expect(scroll).toHaveBeenCalled();
   });
 
-  it('a lead with nothing waiting just reads "You lead this case."', async () => {
+  it('a lead with nothing waiting has no Your part card at all', async () => {
     plugSampleStore((c) => ({ ...c, journals: c.journals.map((j) => j.filter((e) => e.type !== 'proposal' && e.type !== 'proposal_decision')) }));
     await h.mount(page, '/cases/shared/sample-2');
-    expect(strip()).toBe('You lead this case.');
+    expect(h.q('[data-testid="team-part"]')).toBeNull();
     expect(h.btn('Review')).toBeUndefined();
   });
 });
@@ -458,6 +488,9 @@ describe('the Activity tab', () => {
 });
 
 describe('the Diagnose and Plan tabs', () => {
+  // the chart folds start open on a PC-wide screen
+  beforeEach(() => setScreenWidth(1280));
+  afterEach(() => setScreenWidth(null));
   const FINDINGS = { formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: { '18': { status: ['missing'] }, '16': { status: ['caries.deep'] }, '36': { status: ['caries'] } } };
   const PLAN = { formatVersion: 1, teeth: { '16': { plan: ['crown'] }, '18': { plan: ['extraction'] } } };
 
@@ -561,7 +594,7 @@ describe('Arabic and right to left, and the phone', () => {
     await h.mount(page, '/cases/shared/sample-1');
     expect(document.documentElement.dir).toBe('rtl');
     expect(h.q('[data-testid="team-help"]')!.textContent).toBe('كيف تعمل هذه الصفحة');
-    expect(strip()).toContain('دورك: مرحلة');
+    expect(h.q('[data-testid="next-step-label"]')!.textContent).toMatch(/^دورك · /);
     expect(h.q('[data-testid="team-ring"]')!.getAttribute('aria-label')).toMatch(/^اكتملت/);
     expect(h.q('[data-testid="team-ring"] svg')!.getAttribute('class')).toContain('rtl:');
   });
@@ -572,7 +605,7 @@ describe('Arabic and right to left, and the phone', () => {
     const head = h.q('[data-testid="team-header"]')!;
     expect(head.querySelector('h1')!.className).toContain('break-words');
     expect(head.innerHTML).toContain('flex-wrap');
-    expect(h.q('[data-testid="team-part"]')!.className).toContain('flex-wrap');
+    expect(h.q('[data-testid="next-step"]')!.className).toContain('flex-wrap');
     for (const tab of ['overview', 'diagnose', 'plan', 'track', 'activity']) {
       await tabTo(tab);
       await flush(tab === 'diagnose' || tab === 'plan' ? 300 : 20);

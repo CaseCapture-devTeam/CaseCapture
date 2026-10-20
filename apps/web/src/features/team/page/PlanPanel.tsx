@@ -1,7 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { ClipboardList } from 'lucide-react';
-import { cx } from '@/ui/primitives';
-import { ChartSection, JustifyRead, PlanRead, hasPlanRows, showsChart } from '../view/clinical';
+import { ChartFold, JustifyRead, PlanRead, hasPlanRows, showsChart } from '../view/clinical';
 import { ChapterEmpty, ChapterTop } from './Chain';
 import type { PageData } from './ctx';
 import { useChartsCtx } from './chartsCtx';
@@ -9,9 +8,9 @@ import { PlanSteps } from './PlanSteps';
 import { PlanProblems } from './PlanProblems';
 
 /**
- * Plan, the second chapter: what is going to be done. The planning tooth chart (a colleague the lead allowed edits it), with "Problems and their treatment" beside it from
- * the `xl` width (read only, see `PlanProblems`); under them the treatment plan as the lead wrote it, "Treatment steps, in order" (the stages as columns of numbered steps)
- * and "Why this plan". Only what exists is drawn; a case with no plan yet says so.
+ * Plan, the second chapter: what is going to be done. On top how far the plan covers the problems, then "Problems and their treatment" and the other problems (read only and calm, see `PlanProblems`),
+ * then folds: the planning tooth chart ("Planned treatment", which a colleague the lead allowed edits; open on a PC), the treatment plan as the lead wrote it, "Treatment steps, in order" (the stages as
+ * columns of numbered steps) and "Why this plan". Every fold is closed on a phone. Only what exists is drawn; a case with nothing yet says so.
  */
 export function PlanPanel({ data }: { data: PageData }) {
   const { t } = useTranslation();
@@ -34,15 +33,8 @@ export function PlanPanel({ data }: { data: PageData }) {
         <ChapterEmpty testId="plan-empty" icon={<ClipboardList className="size-7" aria-hidden />} title={t('team.page.plan.empty')} body={t('team.page.plan.emptyBody')} />
       ) : (
         <>
-          <div data-plan-top className={cx('grid gap-5 empty:hidden', chart && problems && 'xl:grid-cols-2 xl:items-start')}>
-            {chart && (
-              // the chart sits in half a page from the xl width: it lays out as it does on a phone (see `.chart-stacked` in styles/index.css)
-              <div className="chart-stacked min-w-0 xl:only:col-span-2">
-                <ChartSection body={body} side="plan" team={team} />
-              </div>
-            )}
-            <PlanProblems data={data} team={team} />
-          </div>
+          <PlanProblems data={data} team={team} />
+          <ChartFold body={body} side="plan" team={team} />
           <PlanRead body={body} sp={c.specialty} />
           {stepsShown && <PlanSteps data={data} />}
           <JustifyRead body={body} />

@@ -42,35 +42,45 @@ afterEach(async () => {
 });
 
 describe('the readings of a tool on the team page', () => {
-  it('draws one row per reading with its pill and a tinted edge: amber for outside the norm, red for a marked one, none inside', async () => {
+  it('draws one row per reading: ONE signal (the pill with its word) for what is outside the norm, no tinted bar beside it, and nothing at all for a reading inside its norm', async () => {
     plugSampleStore(withReadings);
     await h.mount(page, '/cases/shared/sample-1?tab=diagnose');
     await flush(400);
+    await h.openFolds();
+    await flush(100);
     expect(rows().length).toBeGreaterThanOrEqual(9);
     // outside the norm, mild: amber, an up arrow word
     const sna = rowOf(/^SNA/)!;
-    expect(sna.getAttribute('data-tone')).toBe('warn');
     expect(sna.getAttribute('data-abnormal')).toBe('true');
+    // no tinted edge: the pill is the only signal (it used to be a bar AND a pill that said the same twice)
+    expect(sna.hasAttribute('data-tone')).toBe(false);
+    expect(h.all('[data-tool="ceph"] [data-row][data-tone]')).toHaveLength(0);
     expect(sna.querySelector('[data-status="high"]')?.textContent).toBe('High');
     // the value is plain dark ink with its unit, the norm is quiet text, the sentence is its own line
     expect(sna.querySelector('.cc-r-value')?.textContent).toBe('86°');
     expect(sna.querySelector('[data-norm]')?.textContent).toMatch(/82 ± 2/);
     expect(sna.querySelector('.cc-r-read')?.textContent).toMatch(/Protrusive maxilla/);
-    // far outside: red
-    expect(h.all('[data-tool="ceph"] [data-row][data-tone="danger"]').length).toBeGreaterThan(0);
-    // inside the norm: a Normal pill, and no tint, never counted as outside
+    // far outside: still one pill with its word
+    expect(h.all('[data-tool="ceph"] [data-row][data-abnormal="true"]').length).toBeGreaterThan(0);
+    // inside the norm: no pill and no tint, never counted as outside
     const snd = rowOf(/^SND/)!;
-    expect(snd.getAttribute('data-tone')).toBeNull();
     expect(snd.getAttribute('data-abnormal')).toBeNull();
-    expect(snd.querySelector('[data-status="normal"]')?.textContent).toBe('Normal');
-    // colour is never the only signal: every row says its status in words
-    for (const r of rows()) if (r.getAttribute('data-state') !== 'empty') expect(r.querySelector('[data-status]')?.textContent).toMatch(/\S/);
+    expect(snd.querySelector('[data-status]')).toBeNull();
+    // colour is never the only signal: every row outside the norm says its status in words, once
+    for (const r of rows().filter((x) => x.getAttribute('data-abnormal') === 'true')) {
+      expect(r.querySelectorAll('[data-status]')).toHaveLength(1);
+      expect(r.querySelector('[data-status]')?.textContent).toMatch(/\S/);
+    }
+    // the rows are the read-only form of the editor's row: the layout asks for its calm narrow form
+    expect(sna.hasAttribute('data-readonly')).toBe(true);
   });
 
   it('says how many are outside the norm in the tool header, and the jump chip moves the focus to the next one', async () => {
     plugSampleStore(withReadings);
     await h.mount(page, '/cases/shared/sample-1?tab=diagnose');
     await flush(400);
+    await h.openFolds();
+    await flush(100);
     const abnormal = h.all('[data-tool="ceph"] [data-row][data-abnormal="true"]');
     expect(abnormal.length).toBeGreaterThan(3);
     const chip = h.q('[data-tool="ceph"] [data-jump]')!;
@@ -85,6 +95,8 @@ describe('the readings of a tool on the team page', () => {
     plugSampleStore(withReadings);
     await h.mount(page, '/cases/shared/sample-1?tab=diagnose');
     await flush(400);
+    await h.openFolds();
+    await flush(100);
     const sw = h.q('[data-tool="ceph"] [data-review-switch]')!;
     expect(sw).not.toBeNull();
     const all = rows().length;
@@ -105,6 +117,8 @@ describe('the readings of a tool on the team page', () => {
     plugSampleStore((c) => ({ ...c, body: { ...c.body, widgets: { ceph: { formatVersion: 1, sna: 86, snb: 80 } } } }));
     await h.mount(page, '/cases/shared/sample-1?tab=diagnose');
     await flush(400);
+    await h.openFolds();
+    await flush(100);
     expect(h.q('[data-tool="ceph"] [data-review-switch]')).toBeNull();
     expect(h.q('[data-tool="ceph"] [data-jump]')).not.toBeNull();
   });
@@ -114,7 +128,9 @@ describe('the readings of a tool on the team page', () => {
     plugSampleStore(withReadings);
     await h.mount(page, '/cases/shared/sample-1?tab=diagnose');
     await flush(400);
-    const first = rows()[0]!;
+    await h.openFolds();
+    await flush(100);
+    const first = rows().find((r) => r.getAttribute('data-abnormal') === 'true')!;
     expect(first.querySelector('[data-status]')?.textContent).toMatch(/[؀-ۿ]/);
     expect(h.body()).not.toMatch(/\{\{|widgets\./);
     expect(h.q('[data-tool="ceph"] [data-jump]')?.textContent).toMatch(/[؀-ۿ]/);
@@ -136,6 +152,25 @@ describe('a table that is not a list of readings', () => {
     expect(flagged?.querySelector('svg')).not.toBeNull();
     // no readings, so no count and no switch
     expect(h.q('[data-tool="perio"] [data-jump]')).toBeNull();
+  });
+
+  it('a long reading prints as a statement (small, lighter), a number stays big; the value and its norm share one calm layout', async () => {
+    const table: WidgetTable = {
+      readings: true,
+      head: ['Measure', 'Value', 'Norm', 'Reading'],
+      rows: [
+        ['Growth stage', 'CS4 · pubertal: peak growth passed in the last 1–2 years', '', { text: '' }],
+        ['SNA', '82°', '82 ± 2°', { text: '' }],
+      ],
+    };
+    await h.mount(<ToolReadings id="ceph" name="Cephalometric analysis" tables={[{ suffix: '', table }]} lang="en" />);
+    const [long, short] = h.all('[data-tool="ceph"] [data-row]');
+    const value = (row: Element | undefined) => row!.querySelector('.cc-r-value > span')!;
+    expect(value(long).className).toContain('text-[14px]');
+    expect(value(long).className).toContain('font-semibold');
+    expect(value(long).className).not.toContain('font-bold');
+    expect(value(short).className).toContain('text-[17px]');
+    expect(long!.hasAttribute('data-readonly') && short!.hasAttribute('data-readonly')).toBe(true);
   });
 
   it('a cell with only the old `flag` reads as before, and readingItems tells rows, group headings and notes apart', () => {

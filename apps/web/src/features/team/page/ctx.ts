@@ -67,6 +67,8 @@ export interface PageData {
   /** The activity feed, newest first. */
   feed: ActivityRow[];
   goTab: (tab: TabId) => void;
+  /** Opens the Overview and brings what waits for the lead's decision into view. */
+  review: () => void;
   /** Opens the Track tab and brings the stage into view. */
   goStage: (stageId: string) => void;
   /**

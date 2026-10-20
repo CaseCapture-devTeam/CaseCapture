@@ -29,3 +29,12 @@ export function hasPlanChart(widgets: Record<string, unknown> | undefined): bool
     return false;
   }
 }
+
+/** How many teeth a chart has marked (0 when it cannot be read). `findings`: the findings chart, `plan`: the planned treatment. */
+export function markedTeeth(widgets: Record<string, unknown> | undefined, side: 'findings' | 'plan'): number {
+  try {
+    return Object.keys(side === 'findings' ? parseToothChart(widgets?.teeth).teeth : parseToothPlan(widgets?.teethPlan).teeth).length;
+  } catch {
+    return 0;
+  }
+}

@@ -244,7 +244,7 @@ export function CasePage({ id, api, link = false }: { id: string; api: ReadyApi;
   const { chainBody, cycle } = useTeamCycle(c.body, c.specialty, view, lang, c.findingWords);
   // The lead's way into the same chapter of his own case, when that case is on this device.
   const editHref = useCallback((chapter: ChapterTab) => (isLead && leadCase ? `/cases/${leadCase.id}/${chapter}` : null), [isLead, leadCase]);
-  const data: PageData = { link, teamCaseId: id, c, view, viewerId: viewer.userId, lang, say, sayDerived, isLead, leadName, myStages, actions, decide: (p, d, note) => decide(p, d, note), writeChart, decideChart, whereOf, feed, goTab: setTab, goStage, chainBody, cycle, editHref, leadCaseId: isLead && leadCase ? leadCase.id : null };
+  const data: PageData = { link, teamCaseId: id, c, view, viewerId: viewer.userId, lang, say, sayDerived, isLead, leadName, myStages, actions, decide: (p, d, note) => decide(p, d, note), writeChart, decideChart, whereOf, feed, goTab: setTab, review, goStage, chainBody, cycle, editHref, leadCaseId: isLead && leadCase ? leadCase.id : null };
 
   const leave = async () => {
     const ok = await confirmDialog({ title: t('team.view.leaveTitle'), body: t('team.view.leaveBody'), confirmLabel: t('team.view.leaveConfirm'), danger: true });
@@ -303,7 +303,7 @@ export function CasePage({ id, api, link = false }: { id: string; api: ReadyApi;
           charts={view.canEditCharts && !c.sample}
         />
       )}
-      <CaseHeader data={data} manageReady={isLead && !!leadCase} onManage={() => setManageOpen(true)} onLeave={() => void leave()} onReview={review} />
+      <CaseHeader data={data} manageReady={isLead && !!leadCase} onManage={() => setManageOpen(true)} onLeave={() => void leave()} />
 
       {/* the case's pictures in one row, under the details card, whatever tab is open */}
       <PhotoBar data={data} onAll={() => setPhotosOpen(true)} />
