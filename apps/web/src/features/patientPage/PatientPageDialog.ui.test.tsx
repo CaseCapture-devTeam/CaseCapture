@@ -16,6 +16,7 @@ import { pointKeyOfChip } from '@/features/cases/pointPhotos';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { decryptHtml, importKey } from '@/features/share/crypto';
 import { copyOf } from './testKit';
+import { useAutoStatus } from '@/features/pages/autoStatus';
 
 const mocks = vi.hoisted(() => ({
   create: vi.fn(),
@@ -606,6 +607,27 @@ describe('Patient page: a page that exists', () => {
     useEditor.getState().update((d) => writeJourney(d, cycleMark(d.journey, 'p:0', 'Extractions', 5)));
     await settle(60);
     expect(q('[data-testid="pp-changes"]')!.textContent).toContain('goes out by itself');
+    expect(q('[data-testid="pp-changes"]')!.textContent).not.toContain('minute');
+  });
+
+  it('the changes notice and the status line show the updater’s live countdown, then the send, then "sent" (never a stale guess)', async () => {
+    await withPage();
+    const caseId = useEditor.getState().c!.id;
+    useEditor.getState().update((d) => writeJourney(d, cycleMark(d.journey, 'p:0', 'Extractions', 5)));
+    await settle(60);
+    useAutoStatus.getState().setDue(caseId, Date.now() + 12_000);
+    await settle(30);
+    expect(q('[data-testid="pp-changes"]')!.textContent).toMatch(/Sending in 1[12] s… Or tap Update to send it now\./);
+    expect(q('[data-testid="patient-auto-status"]')!.textContent).toMatch(/^Updates by itself · sending in 1[12] s…$/);
+    useAutoStatus.getState().setDue(caseId, null);
+    useAutoStatus.getState().setKind('patient', caseId, { s: 'sending' });
+    await settle(30);
+    expect(q('[data-testid="pp-changes"]')!.textContent).toContain('Sending…');
+    expect(q('[data-testid="patient-auto-status"]')!.textContent).toBe('Updates by itself · sending…');
+    useAutoStatus.getState().setKind('patient', caseId, { s: 'blocked', why: 'consent' });
+    await settle(30);
+    expect(q('[data-testid="patient-auto-status"]')!.textContent).toContain('Needs your OK');
+    useAutoStatus.getState().clear();
   });
 
   it('switching it off is saved on the case at once, survives an Update, is said in plain words, and the old notice comes back', async () => {

@@ -287,7 +287,7 @@ export interface CasePatientPage {
    */
   stoppedAt?: number;
   /**
-   * Only ever `false`: the dentist switched "Keep this page up to date by itself" off. Absent = on (every page, old and new): the lead's device sends the page again by itself a minute after
+   * Only ever `false`: the dentist switched "Keep this page up to date by itself" off. Absent = on (every page, old and new): the lead's device sends the page again by itself about 15 seconds after
    * the case changed (a step, a photo, a colleague's work the lead folded in), free of charge and under the same link. Part of the page, so it travels with it between the dentist's devices.
    */
   auto?: false;

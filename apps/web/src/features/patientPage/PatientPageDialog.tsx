@@ -35,6 +35,7 @@ import { PatientPageTooLargeError, contentFor } from './build';
 import { NO_SAY, SAY_MAX, cleanSay, firstNameOf, mapContents, pagePhotoIds, withoutOrphanToothSay, withoutTeeth, type BilingualContent, type PageLang, type PageLine, type PageSay } from './content';
 import { usePageBrand, usePatientPageStale, useWording } from './hooks';
 import { AutoUpdateSwitch } from '@/features/pages/AutoUpdateSwitch';
+import { AutoNote } from '@/features/pages/AutoLive';
 import { isLive, parsePatientLink, saysOf } from './model';
 import { defaultPhotoIds, hasFacePhoto, selectablePhotos } from './photos';
 import { PhotoPicker } from './PhotoPicker';
@@ -589,7 +590,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
       {page && !off && !gone && stale && (
         <div role="status" className="flex flex-col gap-1 rounded-xl border border-accent/30 bg-accent-soft/50 p-3" data-testid="pp-changes">
           <div className="text-[14px] font-bold text-ink">{t('patientPage.changes.title')}</div>
-          <p className="text-[13.5px] leading-snug text-ink-2">{t(autoOn ? 'patientPage.changes.bodyAuto' : 'patientPage.changes.body')}</p>
+          <p className="text-[13.5px] leading-snug text-ink-2">{autoOn ? <AutoNote kind="patient" caseId={c.id} fallback={t('patientPage.changes.bodyAuto')} testId="pp-changes-live" /> : t('patientPage.changes.body')}</p>
         </div>
       )}
     </>

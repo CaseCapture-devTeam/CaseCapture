@@ -100,6 +100,20 @@ export function deviceKind(env: { width?: number; touch?: boolean } = {}): Share
  */
 export const SCROLL_PROBE = `(function(){try{var max=-1,ready=false,w=0;function r(p,v,t){return t>v+2?(p+v)/t:null}function m(){var c=document.querySelector('.m-cinematic');if(c){var s=c.querySelectorAll('.sec');if(s.length>1){for(var i=0;i<s.length;i++)if(s[i].classList.contains('active'))return(i+1)/s.length;return 0}}var e=document.querySelector('.scroller'),x=null,y=null;if(e){y=r(e.scrollTop,e.clientHeight,e.scrollHeight);if(document.querySelector('.m-slides'))x=r(Math.abs(e.scrollLeft),e.clientWidth,e.scrollWidth)}if(x===null&&y===null){var d=document.scrollingElement||document.documentElement;y=r(d.scrollTop,d.clientHeight,d.scrollHeight)}if(x===null&&y===null)return 1;return Math.max(x||0,y||0)}function s(){if(!ready)return;var p=Math.max(0,Math.min(100,Math.round(m()*100)));if(p>max){max=p;parent.postMessage({t:'cc-scroll',pct:p},'*')}}function t(){var n=Date.now();if(n-w>200){w=n;s()}}function go(){setTimeout(function(){ready=true;s()},1500)}addEventListener('scroll',t,true);addEventListener('keyup',t,true);addEventListener('click',t,true);setInterval(s,1000);if(document.readyState==='complete')go();else addEventListener('load',go)}catch(e){}})();`;
 
+/**
+ * Lets the viewer swap a NEWER copy of the page in without the reader losing their place (the page keeps itself up to date while it is open): the frame tells the parent where it is scrolled
+ * ({t:'cc-pos', x, y}, after the reader stopped scrolling), and when the new copy has loaded the parent sends {t:'cc-restore', x, y} and the frame scrolls back. Plain ES5; only the parent's own window is believed.
+ */
+export const POSITION_KEEP = `(function(){try{var P=parent,tm=0;function el(){return document.querySelector('.scroller')||document.scrollingElement||document.documentElement}function say(){var e=el();P.postMessage({t:'cc-pos',x:Math.round(e.scrollLeft),y:Math.round(e.scrollTop)},'*')}addEventListener('scroll',function(){clearTimeout(tm);tm=setTimeout(say,200)},true);addEventListener('message',function(ev){var d=ev.data;if(ev.source!==P||!d||d.t!=='cc-restore')return;var x=+d.x||0,y=+d.y||0;function go(){var e=el();e.scrollLeft=x;e.scrollTop=y}go();setTimeout(go,150);setTimeout(go,600)},false)}catch(e){}})();`;
+
+/** Where the shared page's frame is scrolled, from a message of the frame ({t:'cc-pos', x, y}); null when the message is anything else. */
+export function positionFromMessage(data: unknown): { x: number; y: number } | null {
+  if (!data || typeof data !== 'object') return null;
+  const d = data as { t?: unknown; x?: unknown; y?: unknown };
+  if (d.t !== 'cc-pos' || typeof d.x !== 'number' || typeof d.y !== 'number' || !Number.isFinite(d.x) || !Number.isFinite(d.y)) return null;
+  return { x: Math.min(10_000_000, Math.max(-10_000_000, Math.round(d.x))), y: Math.min(10_000_000, Math.max(0, Math.round(d.y))) };
+}
+
 /** The decrypted page with the scroll probe added just before its closing body tag (at the very end when it has none). */
 export function injectScrollProbe(html: string): string {
   const tag = `<script>${SCROLL_PROBE}</script>`;
@@ -319,7 +333,7 @@ export function endCardHtml(lang: 'en' | 'ar', doctor: string, shareId?: string)
  */
 export function injectShareFrame(html: string, shareId?: string): string {
   const probed = injectScrollProbe(html);
-  const extra = `<style>${SHARE_BAR_STYLE}</style><script>${LIGHTBOX_PROBE}</script>`;
+  const extra = `<style>${SHARE_BAR_STYLE}</style><script>${LIGHTBOX_PROBE}</script><script>${POSITION_KEEP}</script>`;
   const tailLen = Math.min(probed.length, 6000);
   const at = probed.slice(probed.length - tailLen).toLowerCase().lastIndexOf('</body');
   if (at < 0) return probed + extra;

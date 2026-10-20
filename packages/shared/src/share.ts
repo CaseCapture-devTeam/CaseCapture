@@ -282,6 +282,14 @@ export interface ShareVisitResponse {
   ok: true;
 }
 
+/**
+ * Answer of the "/meta" routes of an open page (a patient page, a shared case, a readable link): the version of the page right now. It only ever grows, so an open page that holds an older
+ * number knows there is a newer copy and fetches it. It says nothing about the case.
+ */
+export interface PublicPageMetaResponse {
+  rev: number;
+}
+
 // ---------------------------------------------------------------- follow a shared case
 
 /** One followed case as the follower's account lists it. It says nothing about the case: the title is read from the decrypted page on the follower's device. */
@@ -402,6 +410,8 @@ export function shareDownloadRef(shareId: string): string {
 export const SHARE_ID_HEADER = 'x-share-id';
 export const SHARE_PW_HEADER = 'x-share-pw';
 export const SHARE_PDF_HEADER = 'x-share-pdf';
+/** The version of the page just downloaded (the same number the `.../meta` routes answer): an open page compares it with the meta answer to know there is a newer copy. */
+export const PAGE_REV_HEADER = 'x-page-rev';
 
 export const shareOptionsBodySchema = z.strictObject({
   slug: z.string().max(SHARE_SLUG_MAX).nullable().optional(),

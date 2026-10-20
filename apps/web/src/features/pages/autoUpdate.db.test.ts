@@ -40,7 +40,7 @@ function start() {
     readShares: async () => [],
     caseIds: async () => [],
   };
-  startAutoUpdate(() => undefined, deps, { debounceMs: 150 });
+  startAutoUpdate(() => undefined, deps, { quietMs: 150 });
   return sent;
 }
 const until = async (ok: () => boolean, ms = 4000) => {
@@ -84,6 +84,22 @@ describe('every way a case gets written starts the updater', () => {
     await until(() => sent.length > 0);
     await new Promise((r) => setTimeout(r, 400));
     expect(sent).toEqual([c.id]);
+  });
+
+  it('the app’s own bookkeeping writes (a Drive stamp) never push the sending back', async () => {
+    const sent = start();
+    const { c } = fixtureCase('ortho', { photoCount: 0 });
+    pageOn(c);
+    await saveCase(c);
+    // a stamp on the case every 60 ms for most of a second: with the old rule the timer was moved back each time and nothing went out until it stopped
+    const t0 = Date.now();
+    let stamped = 0;
+    while (Date.now() - t0 < 900 && sent.length === 0) {
+      await saveCase({ ...(await getCase(c.id))!, driveSyncedAt: Date.now() + stamped++, updatedAt: Date.now() });
+      await new Promise((r) => setTimeout(r, 60));
+    }
+    expect(sent).toEqual([c.id]);
+    expect(Date.now() - t0).toBeLessThan(800);
   });
 
   it('a case with no page is looked at and left alone', async () => {

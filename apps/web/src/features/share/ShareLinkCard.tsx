@@ -13,6 +13,7 @@ import { canWebShare, whatsappShareUrl } from '@/features/referral/logic';
 import { trackFeature } from '@/features/sync/caseEvents';
 import { OpenedChip } from '@/ui/OpenedChip';
 import { AutoUpdateSwitch } from '@/features/pages/AutoUpdateSwitch';
+import { AutoNote } from '@/features/pages/AutoLive';
 import { shareUrlFor, type ShareLocal } from './store';
 import { putShareOptions } from './api';
 import { LinkInsights } from './LinkInsights';
@@ -231,7 +232,7 @@ export function ShareLinkCard({
       {insights && dto && pro && <LeadsForLink shareId={share.shareId} refreshKey={dto.openCount} />}
       {update && (
         <div className="flex flex-col gap-1.5 rounded-lg bg-surface-2 p-2.5" data-testid="share-update" data-stale={update.stale ? '' : undefined}>
-          <p className="text-[12.5px] leading-snug text-ink-2">{update.stale ? t(update.auto?.on ? 'share.update.staleAuto' : 'share.update.stale') : t('share.update.upToDate')} {t('share.update.sameLink')}</p>
+          <p className="text-[12.5px] leading-snug text-ink-2">{update.stale ? update.auto?.on ? <AutoNote kind="share" caseId={share.caseId} fallback={t('share.update.staleAuto')} testId="share-update-live" /> : t('share.update.stale') : t('share.update.upToDate')} {t('share.update.sameLink')}</p>
           {update.auto && <AutoUpdateSwitch kind="share" caseId={share.caseId} id={`share-auto-${share.shareId}`} checked={update.auto.on} onChange={update.auto.onChange} lastAt={share.sharedAt ?? share.createdAt} />}
           {update.stale && (
             <div>

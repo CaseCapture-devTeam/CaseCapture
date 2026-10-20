@@ -7,11 +7,14 @@ import type { UpdateOutcome } from '@/features/share/update';
 import { useSession } from '@/features/auth/session';
 import {
   BACKOFF_BASE_MS,
-  DEBOUNCE_MS,
+  MAX_WAIT_MS,
   MIN_GAP_MS,
+  QUIET_MS,
   REMIND_EVERY_MS,
   START_DELAY_MS,
+  caseWasWritten,
   flushScheduled,
+  noteChange,
   resetAutoUpdateForTests,
   schedule,
   startAutoUpdate,
@@ -21,6 +24,7 @@ import {
 } from './autoUpdate';
 import { resetPageLocksForTests } from './pageLock';
 import { useAutoTrouble } from './trouble';
+import { useAutoStatus } from './autoStatus';
 
 const T0 = Date.UTC(2026, 9, 18, 10, 0, 0);
 const minutes = (n: number) => n * 60_000;
@@ -113,35 +117,95 @@ const settle = async (ms: number) => {
   await vi.advanceTimersByTimeAsync(0);
 };
 
-describe('the debounce', () => {
-  it('a burst of changes is ONE update, a full minute after the last one', async () => {
+describe('the quiet pause', () => {
+  it('a burst of changes is ONE update, 15 seconds after the last one', async () => {
     const { state, deps } = kit({ link: null });
     startAutoUpdate(() => undefined, { ...deps, caseIds: async () => [] });
     for (let i = 0; i < 5; i++) {
-      schedule('c1');
-      await settle(20_000);
+      noteChange('c1');
+      await settle(5_000);
     }
-    // 80 s after the first tick, but only 20 s after the last: nothing yet
+    // 25 s after the first tick, but only 5 s after the last: nothing yet
     expect(state.patientSent).toEqual([]);
-    await settle(DEBOUNCE_MS - 20_000 + 1);
+    await settle(QUIET_MS - 5_000 + 1);
     expect(state.patientSent).toEqual(['c1']);
     await settle(minutes(10));
     expect(state.patientSent).toEqual(['c1']);
   });
 
+  it('a long run of changes is never held back for ever: it goes out 45 seconds after the first unsent change', async () => {
+    const { state, deps } = kit({ link: null });
+    startAutoUpdate(() => undefined, { ...deps, caseIds: async () => [] });
+    // a change every 10 s: the quiet pause (15 s) never gets its turn
+    for (let i = 0; i < 4; i++) {
+      noteChange('c1');
+      await settle(10_000);
+    }
+    expect(state.patientSent).toEqual([]); // 40 s after the first change
+    noteChange('c1');
+    await settle(MAX_WAIT_MS - 40_000 - 100);
+    expect(state.patientSent).toEqual([]); // 44.9 s
+    await settle(200);
+    expect(state.patientSent).toEqual(['c1']); // 45.1 s
+  });
+
+  it('a write that leaves what the pages show unchanged does not move the timer (the app’s own background writes)', async () => {
+    const { state, deps } = kit({ link: null });
+    startAutoUpdate(() => undefined, { ...deps, caseIds: async () => [] });
+    await caseWasWritten('c1'); // the first look at this case: a change
+    await settle(10_000);
+    // a Drive stamp, a charge memory, a sync note: the case moved (updatedAt) but nothing the pages show did
+    for (let i = 0; i < 4; i++) {
+      state.c = { ...state.c, updatedAt: Date.now(), driveSyncedAt: Date.now(), dirty: true } as unknown as CaseRecord;
+      await caseWasWritten('c1');
+      await settle(1_000);
+    }
+    expect(state.patientSent).toEqual([]); // 14 s after the real change
+    await settle(1_100); // 15.1 s: the stamps pushed nothing back
+    expect(state.patientSent).toEqual(['c1']);
+  });
+
+  it('a real change moves the timer again', async () => {
+    const { state, deps } = kit({ link: null });
+    startAutoUpdate(() => undefined, { ...deps, caseIds: async () => [] });
+    await caseWasWritten('c1');
+    await settle(10_000);
+    state.c = { ...state.c, patient: { name: 'new' } } as unknown as CaseRecord;
+    await caseWasWritten('c1');
+    await settle(10_000); // 20 s after the first, 10 s after the second
+    expect(state.patientSent).toEqual([]);
+    await settle(5_100);
+    expect(state.patientSent).toEqual(['c1']);
+  });
+
+  it('after a send, the page’s own bookkeeping write is no change: no second look', async () => {
+    const { state, deps } = kit({ link: null });
+    startAutoUpdate(() => undefined, { ...deps, caseIds: async () => [] });
+    await caseWasWritten('c1');
+    await settle(QUIET_MS + 1);
+    expect(state.patientSent).toEqual(['c1']);
+    const reads = state.reads;
+    // (what the send itself wrote: the page's new fingerprint and time)
+    await caseWasWritten('c1');
+    await settle(minutes(2));
+    expect(state.patientSent).toEqual(['c1']);
+    // only the cheap look at the write, no run of the updater
+    expect(state.reads).toBe(reads + 1);
+  });
+
   it('says so quietly when the page was updated, and says nothing when the app is in the background', async () => {
     const a = kit({ link: null });
     startAutoUpdate((w) => a.state.toasts.push(w), { ...a.deps, caseIds: async () => [] });
-    schedule('c1');
-    await settle(DEBOUNCE_MS + 1);
+    noteChange('c1');
+    await settle(QUIET_MS + 1);
     expect(a.state.toasts).toEqual(['patient']);
 
     resetAutoUpdateForTests();
     const b = kit({ link: null });
     b.state.visible = false;
     startAutoUpdate(() => undefined, { ...b.deps, caseIds: async () => [] });
-    schedule('c1');
-    await settle(DEBOUNCE_MS + 1);
+    noteChange('c1');
+    await settle(QUIET_MS + 1);
     expect(b.state.patientSent).toEqual(['c1']);
     expect(b.state.toasts).toEqual([]);
   });
@@ -151,12 +215,12 @@ describe('flushScheduled (the app is about to reload for an update)', () => {
   it('looks at once at every case whose look was only waiting for its minute, and then nothing is left waiting', async () => {
     const { state, deps } = kit({ link: null });
     startAutoUpdate(() => undefined, { ...deps, caseIds: async () => [] });
-    schedule('c1');
+    noteChange('c1');
     await settle(10_000);
     expect(state.patientSent).toEqual([]);
     await flushScheduled();
     expect(state.patientSent).toEqual(['c1']);
-    await settle(DEBOUNCE_MS * 2);
+    await settle(QUIET_MS * 2);
     expect(state.patientSent).toEqual(['c1']);
   });
 
@@ -174,19 +238,19 @@ describe('only when something changed', () => {
     const { state, deps } = kit({ link: null });
     state.behind = false;
     startAutoUpdate(() => undefined, { ...deps, caseIds: async () => [] });
-    schedule('c1');
-    await settle(DEBOUNCE_MS + 1);
+    noteChange('c1');
+    await settle(QUIET_MS + 1);
     expect(state.patientSent).toEqual([]);
     expect(state.photoReads).toBe(1);
     // the same case again (a Drive stamp, a re-save with nothing new): the remembered look answers without reading the pictures
-    schedule('c1');
-    await settle(DEBOUNCE_MS + 1);
+    noteChange('c1');
+    await settle(QUIET_MS + 1);
     expect(state.patientSent).toEqual([]);
     expect(state.photoReads).toBe(1);
     // a real change moves the case, so it is looked at (and found behind) again
     state.c = { ...state.c, updatedAt: Date.now() } as CaseRecord;
     state.behind = true;
-    schedule('c1');
+    noteChange('c1');
     await settle(minutes(3));
     expect(state.patientSent).toEqual(['c1']);
   });
@@ -196,7 +260,7 @@ describe('only when something changed', () => {
       resetAutoUpdateForTests();
       const { state, deps } = kit({ page, link: null });
       startAutoUpdate(() => undefined, { ...deps, caseIds: async () => [] });
-      schedule('c1');
+      noteChange('c1');
       await settle(minutes(4));
       expect(state.patientSent, JSON.stringify(page)).toEqual([]);
     }
@@ -205,14 +269,14 @@ describe('only when something changed', () => {
   it('a trashed case and a page past its 90 days are left alone', async () => {
     const trashed = kit({ case: { deletedAt: T0 - 5 }, link: null });
     startAutoUpdate(() => undefined, { ...trashed.deps, caseIds: async () => [] });
-    schedule('c1');
+    noteChange('c1');
     await settle(minutes(4));
     expect(trashed.state.patientSent).toEqual([]);
 
     resetAutoUpdateForTests();
     const old = kit({ page: { updatedAt: T0 - 100 * 86_400_000 }, link: null });
     startAutoUpdate(() => undefined, { ...old.deps, caseIds: async () => [] });
-    schedule('c1');
+    noteChange('c1');
     await settle(minutes(4));
     expect(old.state.patientSent).toEqual([]);
   });
@@ -228,7 +292,7 @@ describe('only when something changed', () => {
     state.behind = true;
     brand = 'New logo';
     fire();
-    await settle(DEBOUNCE_MS + 10_000);
+    await settle(QUIET_MS + 10_000);
     expect(state.patientSent).toEqual(['c1']);
   });
 });
@@ -238,7 +302,7 @@ describe('offline', () => {
     const { state, deps } = kit({ link: null });
     state.online = false;
     startAutoUpdate(() => undefined, { ...deps, caseIds: async () => [] });
-    schedule('c1');
+    noteChange('c1');
     await settle(minutes(5));
     expect(state.patientSent).toEqual([]);
     state.online = true;
@@ -259,19 +323,19 @@ describe('offline', () => {
 });
 
 describe('one upload at a time, and not too often', () => {
-  it('at most one upload per page per two minutes', async () => {
+  it('at most one upload per page per 30 seconds', async () => {
     const { state, deps } = kit({ link: null });
     startAutoUpdate(() => undefined, { ...deps, caseIds: async () => [] });
-    schedule('c1');
-    await settle(DEBOUNCE_MS + 1);
+    noteChange('c1');
+    await settle(QUIET_MS + 1);
     expect(state.patientSent).toHaveLength(1);
     const first = Date.now();
     // changed again straight away
     state.behind = true;
     state.c = { ...state.c, updatedAt: Date.now() } as CaseRecord;
-    schedule('c1');
-    await settle(DEBOUNCE_MS + 1);
-    expect(state.patientSent).toHaveLength(1); // a minute later: too soon
+    noteChange('c1');
+    await settle(QUIET_MS + 1);
+    expect(state.patientSent).toHaveLength(1); // changed again, but 15 s after the last one: too soon
     await settle(MIN_GAP_MS - (Date.now() - first) + 1000);
     expect(state.patientSent).toHaveLength(2);
   });
@@ -307,8 +371,8 @@ describe('one upload at a time, and not too often', () => {
       };
       startAutoUpdate(() => undefined, { ...deps, caseIds: async () => [] });
       // "tab one" is mid-upload; a second updater in the same page asks for the same page's turn
-      schedule('c1');
-      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS + 50);
+      noteChange('c1');
+      await vi.advanceTimersByTimeAsync(QUIET_MS + 50);
       expect(held).toEqual(['cc-page:patient:c1']);
       const { tryPageLock } = await import('./pageLock');
       expect(await tryPageLock('patient:c1', async () => 'ran')).toBe('busy');
@@ -331,8 +395,8 @@ describe('one upload at a time, and not too often', () => {
       return first(c);
     };
     startAutoUpdate(() => undefined, { ...deps, caseIds: async () => [] });
-    schedule('c1');
-    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS + 1);
+    noteChange('c1');
+    await vi.advanceTimersByTimeAsync(QUIET_MS + 1);
     schedule('c1', 0);
     await vi.advanceTimersByTimeAsync(5);
     release();
@@ -346,8 +410,8 @@ describe('trouble', () => {
     const { state, deps } = kit({ link: null });
     state.patientError = new Error('network');
     startAutoUpdate(() => undefined, { ...deps, caseIds: async () => [] });
-    schedule('c1');
-    await settle(DEBOUNCE_MS + 1);
+    noteChange('c1');
+    await settle(QUIET_MS + 1);
     expect(useAutoTrouble.getState().patient.has('c1')).toBe(false);
     // the next try comes after the back-off, not a minute later
     await settle(BACKOFF_BASE_MS * 2 + 1000);
@@ -364,8 +428,8 @@ describe('trouble', () => {
     const { state, deps } = kit({ link: null });
     state.patientError = new PatientPageError('gone');
     startAutoUpdate(() => undefined, { ...deps, caseIds: async () => [] });
-    schedule('c1');
-    await settle(DEBOUNCE_MS + 1);
+    noteChange('c1');
+    await settle(QUIET_MS + 1);
     expect(useAutoTrouble.getState().patient.has('c1')).toBe(true);
     await settle(minutes(20));
     expect(state.patientSent).toEqual([]);
@@ -376,8 +440,8 @@ describe('the shared case', () => {
   it('is sent again when the case changed, after the same minute', async () => {
     const { state, deps } = kit({ page: null });
     startAutoUpdate(() => undefined, { ...deps, caseIds: async () => [] });
-    schedule('c1');
-    await settle(DEBOUNCE_MS - 1000);
+    noteChange('c1');
+    await settle(QUIET_MS - 1000);
     expect(state.shareSent).toEqual([]);
     await settle(2000);
     expect(state.shareSent).toEqual(['S'.repeat(16)]);
@@ -387,14 +451,14 @@ describe('the shared case', () => {
   it('does nothing while the link is up to date, or after the dentist switched it off for the case', async () => {
     const off = kit({ page: null, case: { shareAuto: false } });
     startAutoUpdate(() => undefined, { ...off.deps, caseIds: async () => [] });
-    schedule('c1');
+    noteChange('c1');
     await settle(minutes(4));
     expect(off.state.shareSent).toEqual([]);
 
     resetAutoUpdateForTests();
     const same = kit({ page: null, link: { sharedSig: undefined, sharedAt: T0 } });
     startAutoUpdate(() => undefined, { ...same.deps, caseIds: async () => [] });
-    schedule('c1');
+    noteChange('c1');
     await settle(minutes(4));
     // (an old link with no fingerprint is judged by time: the case was last saved before it was shared)
     expect(same.state.shareSent).toEqual([]);
@@ -403,7 +467,7 @@ describe('the shared case', () => {
   it('a link that has ended is not updated', async () => {
     const { state, deps } = kit({ page: null, link: { diesAt: T0 - 1000 } });
     startAutoUpdate(() => undefined, { ...deps, caseIds: async () => [] });
-    schedule('c1');
+    noteChange('c1');
     await settle(minutes(4));
     expect(state.shareSent).toEqual([]);
   });
@@ -412,8 +476,8 @@ describe('the shared case', () => {
     const { state, deps } = kit({ page: null });
     state.shareOutcome = { kind: 'consent' };
     startAutoUpdate(() => undefined, { ...deps, caseIds: async () => [] });
-    schedule('c1');
-    await settle(DEBOUNCE_MS + 1);
+    noteChange('c1');
+    await settle(QUIET_MS + 1);
     expect(useAutoTrouble.getState().share.has('c1')).toBe(true);
     await settle(minutes(20));
     expect(state.shareSent).toEqual(['S'.repeat(16)]);
@@ -422,8 +486,8 @@ describe('the shared case', () => {
   it('the patient page and the shared case both follow one change', async () => {
     const { state, deps } = kit();
     startAutoUpdate(() => undefined, { ...deps, caseIds: async () => [] });
-    schedule('c1');
-    await settle(DEBOUNCE_MS + 1);
+    noteChange('c1');
+    await settle(QUIET_MS + 1);
     expect(state.patientSent).toEqual(['c1']);
     expect(state.shareSent).toEqual(['S'.repeat(16)]);
   });
@@ -457,5 +521,98 @@ describe('the patient reminders', () => {
     const { deps } = kit();
     startAutoUpdate(() => undefined, { ...deps, caseIds: async () => [], remind: async () => Promise.reject(new Error('boom')) });
     await expect(settle(START_DELAY_MS + 10_001)).resolves.toBeUndefined();
+  });
+});
+
+describe('what the dialogs are told (autoStatus)', () => {
+  const st = () => useAutoStatus.getState();
+
+  it('a change starts a countdown to the send, "sending" while it is on its way, then "sent" with the time', async () => {
+    const { state, deps } = kit({ link: null });
+    let release: () => void = () => undefined;
+    const slow = new Promise<void>((r) => (release = r));
+    const first = deps.sendPatient!;
+    deps.sendPatient = async (c) => {
+      await slow;
+      return first(c);
+    };
+    startAutoUpdate(() => undefined, { ...deps, caseIds: async () => [] });
+    await caseWasWritten('c1');
+    expect(st().due.c1).toBe(Date.now() + QUIET_MS);
+    await settle(5_000);
+    expect(st().due.c1).toBe(T0 + QUIET_MS); // the countdown is to a fixed moment
+    await vi.advanceTimersByTimeAsync(QUIET_MS - 5_000 + 1);
+    expect(st().due.c1).toBeUndefined();
+    expect(st().kinds['patient:c1']).toEqual({ s: 'sending' });
+    release();
+    await settle(10);
+    expect(state.patientSent).toEqual(['c1']);
+    expect(st().kinds['patient:c1']).toEqual({ s: 'sent', at: expect.any(Number) });
+  });
+
+  it('a page waiting for the minimum gap shows its countdown too', async () => {
+    const { state, deps } = kit({ link: null });
+    startAutoUpdate(() => undefined, { ...deps, caseIds: async () => [] });
+    noteChange('c1');
+    await settle(QUIET_MS + 1);
+    expect(state.patientSent).toHaveLength(1);
+    state.behind = true;
+    state.c = { ...state.c, patient: { name: 'again' } } as unknown as CaseRecord;
+    await caseWasWritten('c1');
+    await settle(QUIET_MS + 1);
+    // 15 s after the second change, 30 s after the first send was NOT yet reached: the page says when it will go
+    expect(st().due.c1).toBeGreaterThan(Date.now());
+    expect(st().due.c1).toBeLessThanOrEqual(Date.now() + MIN_GAP_MS);
+  });
+
+  it('offline: told as waiting for the connection; back online: the countdown and the send', async () => {
+    const { state, deps } = kit({ link: null });
+    state.online = false;
+    startAutoUpdate(() => undefined, { ...deps, caseIds: async () => [] });
+    noteChange('c1');
+    await settle(QUIET_MS + 1);
+    expect(st().offline.c1).toBe(true);
+    expect(st().due.c1).toBeUndefined();
+    state.online = true;
+    useSession.setState({ online: false } as never);
+    useSession.setState({ online: true } as never);
+    expect(st().offline.c1).toBeUndefined();
+    await settle(10_000);
+    expect(state.patientSent).toEqual(['c1']);
+  });
+
+  it('a face photo to confirm (shared case) and a page that is not this device’s are told with their reason', async () => {
+    const a = kit({ page: null });
+    a.state.shareOutcome = { kind: 'consent' };
+    startAutoUpdate(() => undefined, { ...a.deps, caseIds: async () => [] });
+    noteChange('c1');
+    await settle(QUIET_MS + 1);
+    expect(st().kinds['share:c1']).toEqual({ s: 'blocked', why: 'consent' });
+
+    resetAutoUpdateForTests();
+    const b = kit({ link: null });
+    b.state.patientError = new PatientPageError('elsewhere');
+    startAutoUpdate(() => undefined, { ...b.deps, caseIds: async () => [] });
+    noteChange('c1');
+    await settle(QUIET_MS + 1);
+    expect(st().kinds['patient:c1']).toEqual({ s: 'blocked', why: 'elsewhere' });
+  });
+
+  it('a failed send says "could not send just now" and counts down to the next try', async () => {
+    const { state, deps } = kit({ link: null });
+    state.patientError = new Error('network');
+    startAutoUpdate(() => undefined, { ...deps, caseIds: async () => [] });
+    noteChange('c1');
+    await settle(QUIET_MS + 1);
+    expect(st().kinds['patient:c1']).toEqual({ s: 'blocked', why: 'failed' });
+    expect(st().due.c1).toBeGreaterThan(Date.now());
+  });
+
+  it('opening the app does not promise a send it may not make (the first looks are silent)', async () => {
+    const { state, deps } = kit({ link: null });
+    state.behind = false;
+    startAutoUpdate(() => undefined, deps);
+    await settle(1_000);
+    expect(st().due.c1).toBeUndefined();
   });
 });

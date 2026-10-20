@@ -50,7 +50,7 @@ export function ShareUpdateBar() {
   const patientBar = usePatientBarShown((s) => s.shown);
   const journey = useGlobalFeatures().journey;
   const first = useIsFirstBar();
-  // A shared case that keeps itself up to date does not ask: the dentist's device sends it a minute after the change. Only when it could not (trouble) does the bar ask.
+  // A shared case that keeps itself up to date does not ask: the dentist's device sends it about 15 seconds after the change. Only when it could not (trouble) does the bar ask.
   const troubled = useAutoTrouble((s) => !!c && s.share.has(c.id));
   const byItself = c?.shareAuto !== false && !troubled;
   const [link, setLink] = useState<CaseLink | null>(null);

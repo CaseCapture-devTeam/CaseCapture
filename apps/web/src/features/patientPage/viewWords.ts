@@ -10,6 +10,8 @@ export interface ViewState {
 }
 
 export const VIEW_WORDS = {
+  /** The quiet note after an open page swapped in a newer copy of itself. */
+  updated: { ar: 'تم التحديث الآن', en: 'Updated just now' },
   /** The tab's name: never a person's name. */
   docTitle: 'رحلة علاجك · Your treatment journey',
   frame: 'رحلة علاجك · Your treatment journey',

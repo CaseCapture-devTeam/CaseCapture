@@ -1,5 +1,5 @@
 import { Hono, type Context } from 'hono';
-import { PATIENT_PAGE_ID_RE, PORTFOLIO_HANDLE_RE, portfolioReportBodySchema, SHARE_ID_HEADER, SHARE_ID_RE, SHARE_PDF_HEADER, SHARE_PW_HEADER, SHARE_SLUG_RE, shareAskBodySchema, type ShareAskKeyResponse, TEAM_CASE_ID_RE, TEAM_ERROR, type PublicTeamInviteResponse, shareBeaconBodySchema, shareVisitBodySchema, type LegalDocResponse, type ShareVisitResponse } from '@casecapture/shared';
+import { PAGE_REV_HEADER, PATIENT_PAGE_ID_RE, PORTFOLIO_HANDLE_RE, portfolioReportBodySchema, SHARE_ID_HEADER, SHARE_ID_RE, SHARE_PDF_HEADER, SHARE_PW_HEADER, SHARE_SLUG_RE, shareAskBodySchema, type PublicPageMetaResponse, type ShareAskKeyResponse, TEAM_CASE_ID_RE, TEAM_ERROR, type PublicTeamInviteResponse, shareBeaconBodySchema, shareVisitBodySchema, type LegalDocResponse, type ShareVisitResponse } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import { UUID_RE } from '../lib/cursor.js';
 import { ApiError, sendError } from '../lib/errors.js';
@@ -9,9 +9,9 @@ import { unsubscribeUser } from '../services/marketingEmail.js';
 import { getLegalSettings, getPublicConfig } from '../services/consoleSettings.js';
 import { getPublicQr } from '../services/qr.js';
 import { readerAvailable } from '../services/receiptReads.js';
-import { openPatientPage } from '../services/patientPages.js';
+import { openPatientPage, peekPatientPageRev } from '../services/patientPages.js';
 import { previewTeamInvite } from '../services/teamCases.js';
-import { OpenThrottle, openShare, openShareBySlug, type OpenedShare } from '../services/share.js';
+import { OpenThrottle, openShare, openShareBySlug, peekShareRevById, peekShareRevBySlug, type OpenedShare } from '../services/share.js';
 import { askKeyOf, createShareAsk, openSharePdf } from '../services/shareRevenue.js';
 import { openPublicPicture, openPublicPortfolio, reportPortfolio } from '../services/portfolio.js';
 import { placeOf, recordBeacon, recordVisit } from '../services/shareVisits.js';
@@ -101,6 +101,7 @@ export function createPublicRoutes(deps: AppDeps): Hono {
         'X-Content-Type-Options': 'nosniff',
         'Cross-Origin-Resource-Policy': 'same-origin',
         [SHARE_ID_HEADER]: found.id,
+        [PAGE_REV_HEADER]: String(found.rev),
         ...(found.pwBox ? { [SHARE_PW_HEADER]: found.pwBox } : {}),
         ...(found.hasPdf ? { [SHARE_PDF_HEADER]: '1' } : {}),
       },
@@ -162,8 +163,35 @@ export function createPublicRoutes(deps: AppDeps): Hono {
         'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff',
         'Cross-Origin-Resource-Policy': 'same-origin',
+        [PAGE_REV_HEADER]: String(found.rev),
       },
     });
+  });
+
+  // ---- "Is there a newer copy?" for a page that is open on someone's screen: only the version number, one plain read, no open counted. The open page asks every half minute while it is on screen, so
+  // the allowance is generous (a few tabs of one clinic's network). One answer for unknown and dead pages. Never cached by anyone.
+  const metaLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 240 });
+  const metaLimit = rateLimitMiddleware(metaLimiter, deps.now, (c) => clientIp(c));
+  const sendMeta = (c: Context, rev: number | null, goneCode: string, goneText: string) => {
+    c.header('Cache-Control', 'no-store');
+    if (rev === null) return sendError(c, 404, goneCode, goneText);
+    return c.json({ rev } satisfies PublicPageMetaResponse);
+  };
+  app.get('/public/patient-page/:id/meta', metaLimit, async (c) => {
+    const id = c.req.param('id');
+    const rev = PATIENT_PAGE_ID_RE.test(id) ? await peekPatientPageRev({ db, storage: deps.storage }, id, deps.now()) : null;
+    return sendMeta(c, rev, 'page_gone', 'This page is no longer available.');
+  });
+  app.get('/public/share/:id/meta', metaLimit, async (c) => {
+    const id = c.req.param('id');
+    const rev = SHARE_ID_RE.test(id) ? await peekShareRevById({ db, storage: deps.storage }, id, deps.now()) : null;
+    return sendMeta(c, rev, 'share_gone', 'This link is no longer available.');
+  });
+  app.get('/public/share/by/:handle/:slug/meta', metaLimit, async (c) => {
+    const handle = c.req.param('handle');
+    const slug = c.req.param('slug');
+    const rev = PORTFOLIO_HANDLE_RE.test(handle) && SHARE_SLUG_RE.test(slug) ? await peekShareRevBySlug({ db, storage: deps.storage }, handle, slug, deps.now()) : null;
+    return sendMeta(c, rev, 'share_gone', 'This link is no longer available.');
   });
 
   // ---- What an invitee sees before signing up (see services/teamCases.ts): the lead's name, the encrypted teaser (only the link's key opens it) and whether the

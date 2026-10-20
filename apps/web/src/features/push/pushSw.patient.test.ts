@@ -78,6 +78,26 @@ describe('a patient\'s phone', () => {
     expect(nocache.shown[0]!.options.body).toBe('News about your treatment');
   });
 
+  it('tells an open copy of THIS page (and only it) that there is news, so it can fetch the newer page by itself', async () => {
+    const mine = vi.fn();
+    const other = vi.fn();
+    const app = vi.fn();
+    const w = load({
+      record: { clinic: 'C', url: `/p/${PAGE}#K` },
+      clients: [
+        { url: `https://app.test/p/${PAGE}#K&l=en`, focused: true, visibilityState: 'visible', postMessage: mine, focus: async () => undefined },
+        { url: 'https://app.test/p/ZZZZZZZZZZZZZZZZ#K', focused: false, visibilityState: 'visible', postMessage: other, focus: async () => undefined },
+        { url: 'https://app.test/cases', focused: false, visibilityState: 'visible', postMessage: app, focus: async () => undefined },
+      ],
+    });
+    await w.push({ type: 'patient_news', page: PAGE, lang: 'en' });
+    expect(mine).toHaveBeenCalledWith({ type: 'cc-patient-news', page: PAGE });
+    expect(other).not.toHaveBeenCalled();
+    expect(app).not.toHaveBeenCalled();
+    // (the notification is still shown: the patient may not be looking)
+    expect(w.shown).toHaveLength(1);
+  });
+
   it('only opens an address on this site that is the page itself (a record that points elsewhere falls back to the plain page address)', async () => {
     for (const url of ['https://evil.test/p/' + PAGE + '#K', `https://casecapture.pro/other#K`, 'javascript:alert(1)', 5]) {
       const w = load({ record: { clinic: 'C', url } });

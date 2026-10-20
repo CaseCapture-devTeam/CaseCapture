@@ -342,19 +342,28 @@ export async function stopPatientPage(deps: PatientPageDeps, userId: string, id:
 }
 
 /**
+ * The page's version for an open page that asks "is there a newer one?" (`GET /public/patient-page/:id/meta`): the time of the last upload (it moves on every update), or null for a page that
+ * is dead or unknown. ONE plain statement, no write: a look is not an open, so nothing is counted and no clock starts.
+ */
+export async function peekPatientPageRev(deps: PatientPageDeps, id: string, now: number): Promise<number | null> {
+  const rows = await deps.db.all<{ updated_at: unknown }>(sql`select updated_at from patient_pages where id = ${id} and ${aliveSql(now)}`);
+  return rows[0] ? num(rows[0].updated_at) : null;
+}
+
+/**
  * The encrypted bytes of a live page, or null (unknown, expired and stopped are NOT told apart). ONE batch (one D1 call) whatever happens:
  *  1. with `count`, the open is recorded in the same statement that checks the page is alive (the count goes up, the last open is stored; `updated_at`
  *     is never touched, so opening starts no clock); without `count` (a repeat visit from the same address) it only reads;
  *  2. a page that is found dead but not yet marked is marked stopped (so it is finished off once); its bytes are deleted afterwards.
  */
-export async function openPatientPage(deps: PatientPageDeps, id: string, now: number, opts: { count: boolean }): Promise<{ bytes: Uint8Array } | null> {
+export async function openPatientPage(deps: PatientPageDeps, id: string, now: number, opts: { count: boolean }): Promise<{ bytes: Uint8Array; rev: number } | null> {
   const { db, storage } = deps;
   const alive = sql`id = ${id} and ${aliveSql(now)}`;
   const dead = sql`id = ${id} and revoked_at is null and not ${aliveSql(now)}`;
   const raw = (await db.batch([
     opts.count
-      ? db.all(sql`update patient_pages set open_count = open_count + 1, last_opened_at = ${now} where ${alive} returning storage_key`)
-      : db.all(sql`select storage_key from patient_pages where ${alive}`),
+      ? db.all(sql`update patient_pages set open_count = open_count + 1, last_opened_at = ${now} where ${alive} returning storage_key, updated_at`)
+      : db.all(sql`select storage_key, updated_at from patient_pages where ${alive}`),
     db.all(sql`select storage_key from patient_pages where ${dead} and ${notGoneSql}`),
     db.run(sql`delete from patient_page_push where page_id in (select id from patient_pages where ${dead})`),
     db.run(sql`delete from patient_page_answers where page_id in (select id from patient_pages where ${dead})`),
@@ -365,7 +374,7 @@ export async function openPatientPage(deps: PatientPageDeps, id: string, now: nu
   const row = rowsOfBatchEntry(raw[0])[0];
   if (row) {
     const bytes = await storage.get(String(row.storage_key));
-    return bytes ? { bytes } : null;
+    return bytes ? { bytes, rev: num(row.updated_at) } : null;
   }
   await deleteBlobs(storage, keysOf(rowsOfBatchEntry(raw[1])));
   return null;

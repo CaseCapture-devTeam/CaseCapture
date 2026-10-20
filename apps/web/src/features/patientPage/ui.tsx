@@ -127,7 +127,7 @@ export function PatientPageUpdateBar() {
   // A page the dentist switched off stays off: the bar does not talk about it (the dialog has "Switch the page on").
   const off = page?.stoppedAt !== undefined;
   const stale = !!page && !!content && hashOfContent(content) !== page.hash;
-  // A page that keeps itself up to date does not ask "Update the page?": the dentist's device sends it a minute after the change. Only when it could not (trouble) does the bar ask again.
+  // A page that keeps itself up to date does not ask "Update the page?": the dentist's device sends it about 15 seconds after the change. Only when it could not (trouble) does the bar ask again.
   const troubled = useAutoTrouble((s) => !!c && s.patient.has(c.id));
   const byItself = !!page && page.auto !== false && !troubled;
   // A live page whose words are not loaded yet says nothing (as before); a case without a (live) page is only asked about a finished tooth or stage.
