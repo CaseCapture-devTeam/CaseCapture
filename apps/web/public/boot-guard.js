@@ -63,7 +63,8 @@
       }
       if (window.caches && caches.keys) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }));
     } catch (e) { /* nothing to drop */ }
-    var go = function () { try { location.replace(location.pathname + location.search); } catch (e) { location.reload(); } };
+    /* a link page keeps its key after the `#`: a reload keeps it, while loading the address without it would lose it (and an address WITH it is only a jump to the fragment, not a load) */
+    var go = function () { try { if (location.hash) location.reload(); else location.replace(location.pathname + location.search); } catch (e) { location.reload(); } };
     Promise.all(jobs).then(go, go);
     setTimeout(go, 4000);
     if (window.console && console.warn) console.warn('CaseCapture: the page did not start (' + why + '); the cached copy was dropped and the page is loaded again.');

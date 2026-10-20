@@ -1051,6 +1051,8 @@ const ar = {
     registerLine_two: 'دعاك زميل. تحصل على حالتين مجانيتين إضافيتين {{after}}.', registerLine_few: 'دعاك زميل. تحصل على {{count}} حالات مجانية إضافية {{after}}.',
     registerLine_many: 'دعاك زميل. تحصل على {{count}} حالة مجانية إضافية {{after}}.', registerLine_other: 'دعاك زميل. تحصل على {{count}} حالة مجانية إضافية {{after}}.',
   },
+  // The language switch in the top bar of the link pages (the shared case, the link for another app).
+  linkLang: { label: 'اللغة' },
   // رسائل من فريق كيس كابتشر (شريط أو نافذة). نص الرسالة نفسه يكتبه المالك.
   announce: {
     region: 'رسالة من كيس كابتشر', dismiss: 'إخفاء هذه الرسالة', gotIt: 'فهمت',

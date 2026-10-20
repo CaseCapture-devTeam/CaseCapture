@@ -93,6 +93,8 @@ export interface HtmlOptions {
   highlights?: boolean;
   /** The page the "link for another app" shows: the same page with small edit buttons (see editable.ts). Missing = the page every file and share link has, unchanged. */
   editable?: EditableOptions;
+  /** The page is one of the two copies of a page that exists in both languages (see langPair.ts): both are built with the same fonts. */
+  bilingual?: boolean;
 }
 
 /** The longest side of the clinic logo in a compact page. */
@@ -203,6 +205,7 @@ export async function caseHtmlData(ctx: DeckContext, opts: HtmlOptions = {}) {
   return {
     lang,
     rtl: lang === 'ar',
+    bilingual: !!opts.bilingual,
     /** Every word of the page that is not the dentist's own (labels.ts): an Arabic page has no English UI word. */
     web: W,
     ageWord: ctx.L.age.replace(/[:：]\s*$/, '').trim(),
