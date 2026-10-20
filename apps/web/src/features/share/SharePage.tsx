@@ -10,6 +10,7 @@ import { applyLinkLang } from '@/features/linkLang/linkLang';
 import { Button, cx } from '@/ui/primitives';
 import { formatDoctor } from '@/lib/text';
 import { useSession } from '@/features/auth/session';
+import { readShareAddress } from './address';
 import { ShareDecryptError, ShareFormatError, ShareKeyError, hasWebCrypto, importKey } from './crypto';
 import { fetchPublicShare, postShareVisit, sendShareBeacon, type PublicShareInfo, type ShareRef } from './api';
 import { unwrapKeyWithPassword } from './pwLock';
@@ -223,11 +224,12 @@ function useVisitMeter(id: string, ready: boolean, frame: RefObject<HTMLIFrameEl
  */
 const linkBtn = (variant: 'primary' | 'glass' | 'quiet') =>
   cx(
-    'inline-flex h-11 shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 max-sm:px-3 text-sm font-semibold outline-none focus-visible:ring-[3px] focus-visible:ring-accent/50',
+    'inline-flex h-11 shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 text-sm font-semibold outline-none focus-visible:ring-[3px] focus-visible:ring-accent/50',
     'transition-[background-color,border-color,color] duration-150 ease-out motion-reduce:transition-none',
-    variant === 'primary' && 'cta-glow cue-gentle bg-accent text-on-accent hover:bg-accent-hover',
-    variant === 'glass' && 'relative border border-white/25 bg-white/10 text-ink hover:bg-white/20',
-    variant === 'quiet' && 'text-ink-2 hover:bg-white/10 hover:text-ink',
+    variant === 'primary' && 'cta-glow cue-gentle bg-accent text-on-accent hover:bg-accent-hover max-sm:px-3',
+    // (under 768 px it is the little picture alone, a 44 px round button: its words are still there for screen readers)
+    variant === 'glass' && 'relative border border-white/25 bg-white/10 text-ink hover:bg-white/20 max-md:w-11 max-md:px-0',
+    variant === 'quiet' && 'text-ink-2 hover:bg-white/10 hover:text-ink max-sm:px-3',
   );
 
 function StateScreen({ icon, title, body, action }: { icon: ReactNode; title: string; body?: string; action?: ReactNode }) {
@@ -257,10 +259,11 @@ export default function SharePage() {
 }
 
 function SharedCasePage() {
-  const { id: idParam = '', handle, slug } = useParams();
+  const { id: idRaw = '', handle, slug } = useParams();
   const { hash } = useLocation();
   const { t, i18n } = useTranslation();
-  const key = hash.replace(/^#/, '');
+  // The address as it arrived: another program may have added or changed something after the key (see address.ts), the id and key are read forgivingly.
+  const { id: idParam, key } = readShareAddress(idRaw, hash);
   // The page is opened by its id (`/s/<id>`) or, for a Pro link, by its readable address (`/dr/<handle>/<name>`): then the link's id is only known once the server has answered.
   const isSlug = !!handle && !!slug;
   const ref: ShareRef = useMemo(() => (isSlug ? { handle: handle!, slug: slug! } : { id: idParam }), [isSlug, handle, slug, idParam]);
@@ -299,7 +302,7 @@ function SharedCasePage() {
     if (view.kind === 'ready' && key && id) rememberKey(id, key);
   }, [view.kind, id, key]);
   // The language switch (EN | العربية): shown unless the page is one that holds a single language.
-  const langSwitchEl = (tone?: 'bar') => (single ? null : <LinkLangSwitch lang={lang} onChange={(l) => void chooseLinkLang(l)} tone={tone} />);
+  const langSwitchEl = (tone?: 'bar') => (single ? null : <LinkLangSwitch lang={lang} onChange={(l) => void chooseLinkLang(l)} tone={tone} collapse={tone === 'bar' ? 'phone' : 'narrow'} />);
   const [forwardOpen, setForwardOpen] = useState(false);
   const forwardBtn = useRef<HTMLButtonElement>(null);
   // The doctor's name is read from the decrypted page, here in the browser, and goes nowhere else (the beacons never carry it).
@@ -504,7 +507,7 @@ function SharedCasePage() {
           </p>
           <div className="ms-auto flex min-w-0 items-center gap-1 sm:gap-1.5">
             {langSwitchEl()}
-            <Link to="/login" className={cx(linkBtn('quiet'), 'max-sm:hidden')} onClick={() => meter.tapped('login')}>
+            <Link to="/login" className={cx(linkBtn('quiet'), 'max-md:hidden')} onClick={() => meter.tapped('login')}>
               {t('share.page.login')}
             </Link>
             {/* Quiet on purpose: an icon, no glow. Kept in the layout (just invisible) until the case is shown, so nothing in the bar moves when it opens. */}
@@ -527,11 +530,11 @@ function SharedCasePage() {
             <Link to="/how-it-works" target="_blank" rel="noopener" className={linkBtn('glass')} data-share-how>
               <HowItWorksRing />
               <HowItWorksGlyph />
-              {t('share.page.how')}
+              <span className="max-md:sr-only">{t('share.page.how')}</span>
             </Link>
             <Link to={`/register?src=share&sh=${id}`} className={linkBtn('primary')} onClick={() => meter.tapped('signup')} data-share-cta>
-              <span className="sm:hidden">{t('share.page.ctaShort')}</span>
-              <span className="max-sm:hidden">{t('share.page.cta')}</span>
+              <span className="lg:hidden">{t('share.page.ctaShort')}</span>
+              <span className="max-lg:hidden">{t('share.page.cta')}</span>
             </Link>
           </div>
         </div>

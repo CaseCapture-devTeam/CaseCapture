@@ -53,7 +53,7 @@ export const EDIT_CSS =
   '.ed-tick .ed-ck{opacity:0}.ed-tick[aria-pressed=true]{background:var(--a);border-color:var(--a);color:var(--ona)}.ed-tick[aria-pressed=true] .ed-ck{opacity:1}' +
   '.ed-b[data-busy]{opacity:.45;pointer-events:none}' +
   '.ed-plan{margin-inline-start:8px}.ed-dxPhoto{margin-inline-start:8px}' +
-  '.tchips span.ed-chip{display:inline-flex;align-items:center;flex-wrap:wrap;gap:0}' +
+  '.tchips span.ed-chip{display:inline-flex;align-items:center;flex-wrap:nowrap;gap:0;max-width:100%}.ed-chip>.ed-b{flex:none}' +
   '@media print{.ed-b{display:none!important}}';
 
 /**

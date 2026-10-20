@@ -205,3 +205,21 @@ describe('a page made before links came in two languages', () => {
     expect(srcdoc()).toContain('Hello case');
   });
 });
+
+describe('an address another program changed a little', () => {
+  it('opens when something was added after the key (a & part, a slash) or the # was written %23', async () => {
+    for (const path of [`/s/${ID}#${KEY}&utm_source=chat`, `/s/${ID}#${KEY}/`, `/s/${ID}%23${KEY}`]) {
+      mocks.importKey.mockClear();
+      sessionStorage.clear();
+      await render(path);
+      expect(mocks.importKey, path).toHaveBeenCalledWith(KEY);
+      expect(srcdoc(), path).toContain('Hello case');
+      await unmount();
+    }
+  });
+
+  it('still asks for the whole link when there is no key at all', async () => {
+    await render(`/s/${ID}`);
+    expect(text()).toContain('This link is incomplete');
+  });
+});

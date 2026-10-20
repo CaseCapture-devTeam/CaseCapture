@@ -79,7 +79,7 @@ export function readLinkAddress(idParam: string, search: string, hash: string): 
 
 /** The shared case's id from the address's `?c=` (the first 16 characters of it; whatever a system glued on after them is ignored), or null. */
 export function teamCaseFromSearch(search: string): string | null {
-  let v: string | null = null;
+  let v: string | null;
   try {
     v = new URLSearchParams(search).get('c');
   } catch {

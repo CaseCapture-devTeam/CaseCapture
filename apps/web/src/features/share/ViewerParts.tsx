@@ -64,7 +64,7 @@ export function ClinicBar({ clinic, shareId, hidden, onMadeWith, langSwitch }: {
             target="_blank"
             rel="noopener noreferrer"
             data-share-book
-            className="inline-flex h-11 max-w-[58%] shrink-0 select-none items-center justify-center gap-1.5 truncate rounded-full px-4 text-sm font-bold outline-none focus-visible:ring-[3px] focus-visible:ring-white/70 max-sm:px-3 max-sm:text-[13px]"
+            className="inline-flex h-11 max-w-[58%] max-sm:max-w-[40%] shrink-0 select-none items-center justify-center gap-1.5 truncate rounded-full px-4 text-sm font-bold outline-none focus-visible:ring-[3px] focus-visible:ring-white/70 max-sm:px-3 max-sm:text-[13px]"
             style={{ backgroundColor: accent, color: readableOn(accent) }}
           >
             <span className="truncate" dir="auto">

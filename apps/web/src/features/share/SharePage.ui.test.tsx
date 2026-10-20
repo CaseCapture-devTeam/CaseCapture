@@ -116,9 +116,11 @@ describe('the page a share link opens', () => {
     expect(bar.querySelector('svg, img')).not.toBeNull();
     const mark = Array.from(bar.querySelectorAll<HTMLElement>('[class*="sm:hidden"]')).find((el) => (el.getAttribute('class') ?? '').includes('max-[379px]:hidden'));
     expect(mark).toBeTruthy();
+    // ("How it works" is the little picture alone under 768 px - a round 44 px button - and the sign-up button has tighter sides on a phone)
+    expect(bar.querySelector<HTMLElement>('[data-share-how]')!.className).toContain('max-md:w-11');
+    expect(bar.querySelector<HTMLElement>('[data-share-cta]')!.className).toContain('max-sm:px-3');
     for (const sel of ['[data-share-how]', '[data-share-cta]']) {
       const el = bar.querySelector<HTMLElement>(sel)!;
-      expect(el.className, sel).toContain('max-sm:px-3');
       expect(el.className, sel).toContain('whitespace-nowrap');
       expect(el.className, sel).not.toContain('max-sm:hidden');
     }

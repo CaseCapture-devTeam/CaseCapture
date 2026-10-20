@@ -34,9 +34,14 @@ export async function chooseLinkLang(lang: LinkLang): Promise<void> {
 /**
  * The switch in the top bar of a link page: `EN | العربية`. Two buttons side by side (each 44 px high and at least 44 px wide), the current language marked, reachable and usable by keyboard, and the
  * same in a dark bar and a light one (it only uses the colour tokens). The labels are each language's own name, so a person who cannot read the page can still find theirs.
+ *
+ * On a screen too narrow for two buttons next to the bar's other buttons it becomes ONE button that says the other language ("العربية" on the English page, "EN" on the Arabic one): under 360 px
+ * wide, or (`collapse="phone"`, for a bar that holds more) under 640 px. Only one of the two is on screen at a time.
  */
-export function LinkLangSwitch({ lang, onChange, className, tone }: { lang: LinkLang; onChange: (lang: LinkLang) => void; className?: string; /** `bar`: on a bar with colours of its own (the clinic's bar): the words keep the bar's colour. */ tone?: 'bar' }) {
+export function LinkLangSwitch({ lang, onChange, className, tone, collapse = 'narrow' }: { lang: LinkLang; onChange: (lang: LinkLang) => void; className?: string; /** `bar`: on a bar with colours of its own (the clinic's bar): the words keep the bar's colour. */ tone?: 'bar'; collapse?: 'narrow' | 'phone' }) {
   const { t } = useTranslation();
+  const bar = tone === 'bar';
+  const focus = 'outline-none focus-visible:ring-[3px] focus-visible:ring-accent/50';
   const one = (l: LinkLang, label: string, name: string) => (
     <button
       key={l}
@@ -48,18 +53,47 @@ export function LinkLangSwitch({ lang, onChange, className, tone }: { lang: Link
       data-testid={`link-lang-${l}`}
       onClick={() => lang !== l && onChange(l)}
       className={cx(
-        'inline-flex h-11 min-w-11 select-none items-center justify-center rounded-full px-2.5 text-[13px] font-semibold leading-none outline-none focus-visible:ring-[3px] focus-visible:ring-accent/50',
+        'inline-flex h-11 min-w-11 select-none items-center justify-center rounded-full px-2.5 text-[13px] font-semibold leading-none',
+        focus,
         'transition-[background-color,color] duration-150 ease-out motion-reduce:transition-none',
-        tone === 'bar' ? (lang === l ? 'bg-current/20' : 'opacity-75 hover:bg-current/10') : lang === l ? 'bg-accent text-on-accent' : 'text-ink-2 hover:bg-surface-2 hover:text-ink',
+        bar ? (lang === l ? 'bg-current/20' : 'opacity-75 hover:bg-current/10') : lang === l ? 'bg-accent text-on-accent' : 'text-ink-2 hover:bg-surface-2 hover:text-ink',
       )}
     >
       {label}
     </button>
   );
+  const other: LinkLang = lang === 'en' ? 'ar' : 'en';
+  const otherName = other === 'en' ? 'English' : 'العربية';
   return (
-    <div role="group" aria-label={t('linkLang.label')} data-link-lang className={cx('inline-flex h-11 shrink-0 items-stretch rounded-full ring-1 ring-inset', tone === 'bar' ? 'ring-current/35' : 'ring-line', className)}>
-      {one('en', 'EN', 'English')}
-      {one('ar', 'العربية', 'العربية')}
-    </div>
+    <>
+      <div
+        role="group"
+        aria-label={t('linkLang.label')}
+        data-link-lang
+        className={cx('inline-flex h-11 shrink-0 items-stretch rounded-full ring-1 ring-inset', bar ? 'ring-current/35' : 'ring-line', collapse === 'phone' ? 'max-sm:hidden' : 'max-[359px]:hidden', className)}
+      >
+        {one('en', 'EN', 'English')}
+        {one('ar', 'العربية', 'العربية')}
+      </div>
+      <button
+        type="button"
+        lang={other}
+        aria-label={otherName}
+        title={otherName}
+        data-testid="link-lang-toggle"
+        data-link-lang-toggle
+        onClick={() => onChange(other)}
+        className={cx(
+          'inline-flex h-11 min-w-11 shrink-0 select-none items-center justify-center rounded-full px-2.5 text-[13px] font-semibold leading-none ring-1 ring-inset',
+          focus,
+          'transition-[background-color,color] duration-150 ease-out motion-reduce:transition-none',
+          bar ? 'ring-current/35 hover:bg-current/10' : 'text-ink-2 ring-line hover:bg-surface-2 hover:text-ink',
+          collapse === 'phone' ? 'sm:hidden' : 'min-[360px]:hidden',
+          className,
+        )}
+      >
+        {other === 'en' ? 'EN' : 'العربية'}
+      </button>
+    </>
   );
 }
