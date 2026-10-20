@@ -1163,7 +1163,9 @@ describe('How it works: Arabic and no network', () => {
     expect(live()).toBe('المشهد 1 من 12: أسقط صورك وسترتّب نفسها. ثلاث صور في كل صف على هاتفك. واسحب أي صورة إلى أي فئة.');
     const en = i18n.getResourceBundle('en', 'translation').howItWorks as Record<string, string>;
     const ar = i18n.getResourceBundle('ar', 'translation').howItWorks as Record<string, string>;
-    expect(Object.keys(ar).sort()).toEqual(Object.keys(en).sort());
+    // the same words in both languages (Arabic has more plural forms of a counted word: compared by the word itself)
+    const base = (keys: string[]) => [...new Set(keys.map((k) => k.replace(/_(zero|one|two|few|many|other)$/, '')))].sort();
+    expect(base(Object.keys(ar))).toEqual(base(Object.keys(en)));
     for (const k of Object.keys(en)) {
       if (['filePdf', 'opg', 'sampleAge'].includes(k)) continue;
       expect(ar[k], k).not.toBe(en[k]);
