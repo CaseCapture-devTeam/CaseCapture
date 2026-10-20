@@ -50,6 +50,8 @@ export interface EditContext {
   at: number;
   /** More of the removing edits (a step, a stage, a plan row, a tooth): 1 = the usual mix. */
   removalBias: number;
+  /** How many times more of the diagnosis-row edits (groups of teeth chosen together, split rows, photo links carried between keys): 1 = the usual mix. */
+  diagnosis?: number;
 }
 
 /** One random edit of the dentist, done to `d` in place. Returns what kind it was ('noop' when nothing could be done). */
@@ -84,6 +86,11 @@ export function randomEdit(d: Doc, r: () => number, ctx: EditContext): string {
     ['tags', 3],
     ['beforeIds', 2],
     ['bigText', 1],
+    // the rows of the tooth chart: groups of teeth chosen together, a row split again, photo links carried from the option's row to the tooth rows (fields the whole-case merge has rules for)
+    ['chartGroups', 1.5 * (ctx.diagnosis ?? 1)],
+    ['rowSplit', 1.5 * (ctx.diagnosis ?? 1)],
+    ['photoCarry', 2 * (ctx.diagnosis ?? 1)],
+    ['pointKind', 1 * (ctx.diagnosis ?? 1)],
   ];
   const total = weights.reduce((s, [, w]) => s + w, 0);
   let x = r() * total;
@@ -166,7 +173,7 @@ export function randomEdit(d: Doc, r: () => number, ctx: EditContext): string {
       return 'flag';
     }
     case 'planAddRow': {
-      const id = `r${Math.floor(r() * 1e6)}`;
+      const id = `r${Math.floor(r() * 1e9)}`;
       d.plan.push({ id, label: `Row ${id}`, values: [pick(WORDS)] });
       return 'planAddRow';
     }
@@ -197,7 +204,7 @@ export function randomEdit(d: Doc, r: () => number, ctx: EditContext): string {
       return 'justify';
     }
     case 'stageAdd': {
-      const id = `x:${Math.floor(r() * 1e6).toString(36)}`;
+      const id = `x:${Math.floor(r() * 1e9).toString(36)}`;
       (j.added ??= []).push({ id, specialty: 'perio', title: `Stage ${id}`, steps: [{ text: pick(WORDS), hl: false }] });
       return 'stageAdd';
     }
@@ -257,6 +264,39 @@ export function randomEdit(d: Doc, r: () => number, ctx: EditContext): string {
       if (i >= 0) d.beforeIds.splice(i, 1);
       else d.beforeIds.push(id);
       return 'beforeIds';
+    }
+    case 'chartGroups': {
+      const t = (d.widgets.teeth ??= { formatVersion: 1, teeth: {} });
+      const teeth = Object.keys(t.teeth ?? {});
+      if (teeth.length < 2) return 'noop';
+      const a = pick(teeth);
+      const b = pick(teeth.filter((x) => x !== a));
+      t._groups = { [STATUS[0]!]: [[a, b].sort()] };
+      return 'chartGroups';
+    }
+    case 'rowSplit': {
+      const t = d.widgets.teeth;
+      if (!t?._groups) return 'noop';
+      delete t._groups;
+      return 'rowSplit';
+    }
+    case 'photoCarry': {
+      const pp = ((d as Record<string, any>).pointPhotos ??= { v: 1, points: {} });
+      const from = `i:teeth|${STATUS[0]}`;
+      const to = `${from}@${pick(FDI)}`;
+      const links = pp.points[from] as Array<{ id: string }> | undefined;
+      if (links?.length) {
+        const moved = links.shift();
+        const there = (pp.points[to] ??= []) as Array<{ id: string }>;
+        if (!there.some((x) => x.id === moved.id)) there.push(moved);
+        if (!links.length) delete pp.points[from];
+      } else pp.points[from] = [{ id: `ph${Math.floor(r() * 9)}` }];
+      return 'photoCarry';
+    }
+    case 'pointKind': {
+      const pk = ((d as Record<string, any>).pointKinds ??= { v: 1, k: {} });
+      pk.k[`i:teeth|${pick(STATUS)}`] = pick(['f', 'p']);
+      return 'pointKind';
     }
     default: {
       (d.widgets.notes ??= {}).long = 'x'.repeat(200 + Math.floor(r() * 1800)) + Math.floor(r() * 99);
@@ -751,7 +791,7 @@ export class World {
     const slot = d.slots.get(code);
     if (!slot) return;
     const after = structuredClone(slot.doc);
-    const kind = forceKind ? forceKind.edit(after) : randomEdit(after, this.r, { at: this.wall(d), removalBias: this.o.removalBias });
+    const kind = forceKind ? forceKind.edit(after) : randomEdit(after, this.r, { at: this.wall(d), removalBias: this.o.removalBias, diagnosis: this.o.diagnosis });
     this.record(d, slot, after, kind);
   }
 
@@ -760,6 +800,7 @@ export class World {
     const before = slot.doc;
     const at = Math.max(this.wall(d), slot.lastAt + 1);
     const res = d.dev.record(slot.code, before, after, at);
+    if (res.uncovered) this.bump('uncoveredEdits');
     slot.doc = after;
     slot.lastAt = at;
     slot.past.push(before);
@@ -996,6 +1037,9 @@ export class World {
 
   private judge(): void {
     const fail = (m: string) => this.problems.push(m);
+    // notes never carry the fields the whole-case merge has its own rules for
+    const OWNED = ['.pointPhotos', '.pointKinds', '.problemPlans', '.orthoGrowth', '.patientPage', '.team', '.charge'];
+    for (const b of this.allBatches) for (const w of b.n) if (OWNED.includes(w.p[0]!) || (w.p[0] === '.widgets' && (w.p[1] === '.teeth' || w.p[1] === '.teethPlan'))) fail(`a note was made for a point the whole-case merge owns: ${w.p.join('')}`);
     for (const [code, base] of this.bases) {
       const holders = this.devs.filter((d) => d.slots.has(code));
       if (this.drive.deleted.has(code)) {

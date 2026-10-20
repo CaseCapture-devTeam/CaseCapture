@@ -1,4 +1,4 @@
-import { EXCLUDED_FIELDS } from './diff';
+import { EXCLUDED_FIELDS, EXCLUDED_WIDGETS } from './diff';
 import { isObj } from './model';
 
 /**
@@ -35,6 +35,7 @@ export function canonicalCase(doc: unknown): string {
   if (!isObj(doc)) return '';
   const out: Record<string, unknown> = {};
   for (const k of Object.keys(doc)) if (!EXCLUDED_FIELDS.has(k)) out[k] = doc[k];
+  if (isObj(out.widgets)) out.widgets = Object.fromEntries(Object.entries(out.widgets).filter(([k]) => !EXCLUDED_WIDGETS.has(k)));
   return canon(out) ?? '';
 }
 
