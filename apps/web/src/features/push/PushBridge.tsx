@@ -57,7 +57,7 @@ export function handlePushMessage(data: unknown, navigate: (to: string) => void)
     quiet(() => useBilling.getState().loadNotifications());
     const type = parsed.data.type;
     // A patient answered on their page: the list at the top of Cases looks again (the lead's own devices only open it; the push carries no words about the patient).
-    if (type === 'patient_answer' || type === 'patient_call') quiet(() => refreshAnswers());
+    if (type === 'patient_answer' || type === 'patient_call' || type === 'patient_low') quiet(() => refreshAnswers());
     else if (type !== 'patient_news') refreshForPush(type);
   } else if (msg.type === 'cc-push-click') {
     if (isAppPath(msg.url)) navigate(msg.url);

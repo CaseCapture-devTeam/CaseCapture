@@ -49,6 +49,13 @@ export const patientAnswerSchema = z
   .refine((a) => a.note === undefined || a.kind === 'rating', { path: ['note'], message: 'answer_note_not_allowed' });
 export type PatientAnswer = z.infer<typeof patientAnswerSchema>;
 
+/**
+ * An answer the dentist should look at soon even though it is not a call: a LOW private rating (1 to 3 stars; the note that follows it is not counted again) or "some pain". The patient's phone sets the clear
+ * `low` bit with it, so the dentist's phone gets its own generic sentence; the stars themselves stay locked.
+ */
+export const isLowAnswer = (a: Pick<PatientAnswer, 'kind' | 'value'> & { note?: string | undefined }): boolean =>
+  (a.kind === 'rating' && a.note === undefined && Number(a.value) >= 1 && Number(a.value) <= 3) || (a.kind === 'feel' && a.value === 'pain');
+
 /** An answer that asks the dentist to call. */
 export const isUrgentAnswer = (a: Pick<PatientAnswer, 'kind' | 'value'>): boolean => a.kind === 'feel' && a.value === 'call';
 
@@ -74,6 +81,8 @@ export const postPatientAnswerBodySchema = z
     box: z.string().regex(PATIENT_ANSWER_BOX_RE, 'answer_box_invalid'),
     /** The one clear bit: "Please call me". Lets the server buzz the dentist's phone with a different generic sentence. */
     urgent: z.boolean().optional(),
+    /** The second clear bit: a LOW private rating (1 to 3 stars) or "some pain". Lets the server buzz the dentist's phone with its own generic sentence ("A patient left a low rating or some pain"); the stars themselves stay locked. */
+    low: z.boolean().optional(),
   })
   .strict();
 export type PostPatientAnswerBody = z.infer<typeof postPatientAnswerBodySchema>;
@@ -160,6 +169,27 @@ export const patientReviewLinkSchema = z
   .max(PATIENT_REVIEW_LINK_MAX, 'pref_invalid')
   .refine((v) => v === '' || /^https:\/\/[^\s<>"'\\]+$/i.test(v), 'pref_invalid');
 
+/**
+ * The clinic's Facebook page review link: empty, or an https address on facebook.com / fb.com (www., m. and other subdomains included). Pro only (the patient page shows it only for a Pro dentist). A link on any other host
+ * is refused, so a typo cannot send a patient somewhere else.
+ */
+export const PATIENT_FACEBOOK_HOSTS = ['facebook.com', 'fb.com'] as const;
+export function isFacebookReviewLink(v: string): boolean {
+  if (v === '') return true;
+  if (v.length > PATIENT_REVIEW_LINK_MAX || !/^https:\/\/[^\s<>"'\\]+$/i.test(v)) return false;
+  try {
+    const host = new URL(v).hostname.toLowerCase();
+    return PATIENT_FACEBOOK_HOSTS.some((d) => host === d || host.endsWith(`.${d}`));
+  } catch {
+    return false;
+  }
+}
+export const patientFacebookLinkSchema = z
+  .string('pref_invalid')
+  .trim()
+  .max(PATIENT_REVIEW_LINK_MAX, 'pref_invalid')
+  .refine(isFacebookReviewLink, 'pref_invalid');
+
 export const patientRemindersSchema = z.strictObject(
   {
     on: z.boolean('pref_invalid'),
@@ -169,6 +199,8 @@ export const patientRemindersSchema = z.strictObject(
       'pref_invalid',
     ),
     review: patientReviewLinkSchema,
+    /** The Facebook page review link (migration-free: an older copy simply has none). */
+    reviewFb: patientFacebookLinkSchema.optional(),
     time: z.enum(PATIENT_REMINDER_TIMES, 'pref_invalid'),
   },
   'pref_invalid',
@@ -187,5 +219,6 @@ export const PATIENT_REMINDERS_DEFAULT: PatientReminders = {
   },
   msgs: { dayBefore: true, confirm: true, checkin: true, late: true, finished: true },
   review: '',
+  reviewFb: '',
   time: 'afternoon',
 };

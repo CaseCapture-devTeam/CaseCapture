@@ -64,7 +64,7 @@ function button(o: { label: string; kind?: 'p' | 'o' | 'g' | 'q'; icon?: IconNam
 }
 
 /** A link styled as a card button (WhatsApp, phone, Google review, friend). */
-function link(o: { label: string; href: string; kind?: 'p' | 'o' | 'g'; icon?: IconName; a?: string; v?: string; extra?: string }): string {
+function link(o: { label: string; href: string; kind?: 'p' | 'o' | 'g' | 'q'; icon?: IconName; a?: string; v?: string; extra?: string }): string {
   const attrs = `${o.a ? ` data-a="${o.a}"` : ''}${o.v !== undefined ? ` data-v="${esc(o.v)}"` : ''}${o.extra ?? ''}`;
   return `<a class="cb ${o.kind ?? 'o'}" href="${esc(o.href)}" target="_blank" rel="noopener"${attrs}>${o.icon ? icon(o.icon) : ''}<span>${esc(o.label)}</span></a>`;
 }
@@ -196,21 +196,44 @@ function careCard(o: CardsOptions): string {
   );
 }
 
-/** Five stars after a visit: a good rating leads to Google, a low one to a private note. */
+/** Five stars after EVERY visit, private: a low one offers a private note to the doctor. No rating decides who is offered a public review (that is the finished-treatment card's job, for everyone). */
 function rateCard(o: CardsOptions): string {
   if (!o.facts.on.confirm || o.facts.lastVisitAt === null || o.facts.finished) return '';
   const w = retentionWords(o.lang);
   const doctor = o.content.clinic.doctor;
   const stars = `<div class="stars" role="group" aria-label="${esc(w.rate.title)}">` + [1, 2, 3, 4, 5].map((n) => `<button type="button" class="star" data-a="rate" data-v="${n}" aria-label="${esc(w.rate.star(n))}">${icon('star')}</button>`).join('') + `</div><div class="srow2"><span>${esc(w.rate.notGood)}</span><span>${esc(w.rate.veryGood)}</span></div>`;
-  const review = o.facts.review;
   return (
     open('rate', o, 'ask') +
     head(o, 'rate', 'heart', w.rate.kicker) +
     pane('ask', title(o, 'rate', w.rate.title) + stars) +
-    pane('good', `<h2 class="cct" id="${o.p}cc-rate-h-good">${esc(w.rate.goodTitle)}</h2>` + stars + `<p class="ccp">${esc(w.rate.goodBody)}</p>` + (review ? link({ label: w.rate.review, href: review, kind: 'p', icon: 'star', a: 'review' }) : '') + button({ label: w.rate.notNow, kind: 'q', a: 'booked', to: 'gone' })) +
+    pane('good', `<h2 class="cct" id="${o.p}cc-rate-h-good">${esc(w.rate.goodTitle)}</h2>` + stars + `<p class="ccp">${esc(w.rate.goodBody)}</p>`) +
     pane('low', `<h2 class="cct" id="${o.p}cc-rate-h-low">${esc(w.rate.lowTitle)}</h2>` + stars + `<p class="ccp">${esc(w.rate.lowBody(doctor))}</p><textarea class="cn" rows="3" maxlength="400" placeholder="${esc(w.rate.placeholder)}" aria-label="${esc(w.rate.placeholder)}"></textarea>` + button({ label: w.rate.send, kind: 'p', icon: 'chat', a: 'note', to: 'thanks' }) + `<p class="cch">${esc(w.rate.private)}</p>`) +
     pane('thanks', `<h2 class="cct" id="${o.p}cc-rate-h-thanks">${esc(w.rate.thanksTitle)}</h2><p class="ccp">${esc(w.rate.thanksBody)}</p>`) +
     `</section>`
+  );
+}
+
+/**
+ * "Share your experience": the Google and Facebook buttons a Pro dentist's finished patient sees (only the links the dentist filled; for anyone else the facts hold none and this is empty). EVERY patient who finishes
+ * sees them: no rating, however low, hides a button (Google and Facebook forbid sending only the happy ones to public reviews). Gentle prompts are chips that copy a STARTER phrase the patient finishes in their own
+ * words, never a ready-made review. "Tell the doctor privately first" is an extra door beside the public buttons, not instead of them.
+ */
+function shareBlock(o: CardsOptions): string {
+  const google = o.facts.review;
+  const fb = o.facts.reviewFb ?? '';
+  if (!google && !fb) return '';
+  const w = retentionWords(o.lang).done.share;
+  const doctor = o.content.clinic.doctor;
+  const chips = w.prompts.map((p, i) => `<button type="button" class="chip" data-a="prompt" data-v="${i}">${esc(p.trim())}</button>`).join('');
+  const privateTo = o.wa(w.privateMsg(doctor));
+  return (
+    `<div class="share"><h3 class="ccl">${esc(w.title)}</h3><p class="ccp">${esc(w.body)}</p>` +
+    `<p class="cch2s">${esc(w.promptsHint)}</p><div class="chips">${chips}</div>` +
+    (google ? link({ label: w.google, href: google, kind: 'p', icon: 'star', a: 'review_google' }) : '') +
+    (fb ? link({ label: w.facebook, href: fb, kind: google ? 'o' : 'p', icon: 'star', a: 'review_facebook' }) : '') +
+    `<p class="cch">${esc(w.noPressure)}</p>` +
+    (privateTo ? link({ label: w.privateFirst(doctor), href: privateTo, kind: 'q', icon: 'chat', a: 'care_wa' }) : '') +
+    `</div>`
   );
 }
 
@@ -234,7 +257,7 @@ function doneCard(o: CardsOptions): string {
     (o.pair ? `<div class="pairw">${o.pair}</div>` : '') +
     `<div class="nums">${nums.join('')}</div>` +
     `<h3 class="ccl">${esc(w.done.keep)}</h3><p class="ccp">${esc(w.done.keepBy[o.facts.group])}</p>` +
-    (o.facts.review ? link({ label: w.done.review, href: o.facts.review, kind: 'p', icon: 'star', a: 'review' }) + `<p class="cch">${esc(w.done.reviewHint)}</p>` : '') +
+    shareBlock(o) +
     `<a class="friend" href="${esc(`https://wa.me/?text=${encodeURIComponent(friendText)}`)}" target="_blank" rel="noopener">${icon('share')}<span><b>${esc(w.done.friend)}</b>${esc(w.done.friendBody)}</span></a>` +
     `</section>`
   );
@@ -307,6 +330,7 @@ export const RETENTION_CSS =
   '.srow2{display:flex;justify-content:space-between;color:var(--ink2);font-size:15px;margin-block-end:8px}' +
   '.cc[data-s=good]{background:var(--ok-soft);border-color:var(--ok)}.cc[data-s=low]{background:var(--warn-soft);border-color:var(--warn)}' +
   '.cn{box-sizing:border-box;display:block;width:100%;margin-block-end:4px;padding:12px 14px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;font-size:18px;resize:vertical}' +
+  '.cch2s{margin:0 0 4px;color:var(--ink2);font-size:16px}.chips{display:flex;flex-wrap:wrap;gap:8px;margin-block:6px 4px}.chip{min-height:44px;padding:8px 16px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font:inherit;font-size:17px;cursor:pointer}.chip:focus-visible{outline:3px solid var(--accent);outline-offset:3px}' +
   '.pairw{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-block:12px}.pairw figure{margin:0}' +
   '.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-block:12px}.nums div{display:flex;flex-direction:column;align-items:center;padding:10px 4px;border-radius:12px;background:var(--card);text-align:center}.nums b{font-size:24px;line-height:1.2;color:var(--ok)}.nums span{font-size:15px;color:var(--ink2)}' +
   '.friend{display:flex;gap:12px;align-items:flex-start;margin-block-start:12px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);text-decoration:none}.friend .ci{margin-block-start:2px;color:var(--ok)}.friend b{display:block}' +

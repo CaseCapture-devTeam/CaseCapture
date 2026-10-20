@@ -6,6 +6,7 @@ import { PATIENT_REMINDERS_DEFAULT } from '@casecapture/shared';
 import i18n from '@/i18n';
 import { DEFAULT_SETTINGS, useSettings } from '@/app/stores';
 import SettingsPage from '@/features/settings/SettingsPage';
+import { useSession } from '@/features/auth/session';
 
 vi.mock('@/features/auth/AccountTab', () => ({ AccountTab: () => <p>account section</p> }));
 vi.mock('@/features/support/SupportCard', () => ({ SupportCard: () => <p>support</p> }));
@@ -23,6 +24,7 @@ function mockWidth(phone: boolean) {
   window.matchMedia = ((q: string) => ({ matches: phone ? /max-width/.test(q) : q.includes('min-width'), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as unknown as typeof window.matchMedia;
 }
 beforeEach(async () => {
+  useSession.setState({ licence: { plan: { id: 'pro', name: 'Pro', billing: 'monthly' } } } as never);
   await i18n.changeLanguage('en');
   localStorage.clear();
   useSettings.setState({ ...DEFAULT_SETTINGS, patientReminders: structuredClone(PATIENT_REMINDERS_DEFAULT), loaded: true });

@@ -1,9 +1,14 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Minus, Plus } from 'lucide-react';
-import { PATIENT_REMINDER_TIMES, PATIENT_RHYTHM_GROUPS, patientReviewLinkSchema, type PatientReminders, type PatientRhythmGroup } from '@casecapture/shared';
+import { PATIENT_REMINDER_TIMES, PATIENT_RHYTHM_GROUPS, patientFacebookLinkSchema, patientReviewLinkSchema, type PatientReminders, type PatientRhythmGroup } from '@casecapture/shared';
 import { useSettings } from '@/app/stores';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '@/storage/db';
 import { Card, Field, Input, Segmented, SectionTitle, Switch, cx } from '@/ui/primitives';
+import { UpgradeLink } from '@/features/share/ShareLimitUi';
+import { isProDentist } from './context';
+import { finishedThisMonth } from './finishedCount';
 
 /**
  * Settings -> "Patient reminders": the dentist's choices for the patient page that brings patients back. One synced preference (`patientReminders`): the main switch, the rhythm of each
@@ -40,44 +45,59 @@ function Stepper({ value, min, max, onChange, what, className }: { value: number
   );
 }
 
-/** The Google review link: kept as typed while the dentist writes, saved when the box is left (or Enter) and only when it is empty or an https address. */
-function ReviewLink({ value, onSave }: { value: string; onSave: (v: string) => void }) {
+/**
+ * A review link (Google or Facebook): kept as typed while the dentist writes, saved when the box is left (or Enter) and only when it is empty or a valid https address. Part of Pro: for anyone else the box is read only
+ * and wears the Pro badge.
+ */
+function ReviewLink({ id, kind, value, locked, onSave }: { id: string; kind: 'google' | 'facebook'; value: string; locked: boolean; onSave: (v: string) => void }) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState<string | null>(null);
   const shown = draft ?? value;
-  const parsed = patientReviewLinkSchema.safeParse(shown);
-  const bad = draft !== null && !parsed.success;
+  const parsed = (kind === 'google' ? patientReviewLinkSchema : patientFacebookLinkSchema).safeParse(shown);
+  const bad = !locked && draft !== null && !parsed.success;
+  const prefix = kind === 'google' ? 'review' : 'reviewFb';
   const commit = () => {
-    if (draft === null) return;
+    if (draft === null || locked) return;
     if (parsed.success) {
       if (parsed.data !== value) onSave(parsed.data);
       setDraft(null);
     }
   };
   return (
-    <Field label={t('patientRetention.settings.reviewLabel')} htmlFor="reminders-review" hint={t('patientRetention.settings.reviewHint')}>
+    <Field
+      label={
+        <span className="inline-flex items-center gap-2">
+          {t(`patientRetention.settings.${prefix}Label`)}
+          {locked && <span className="rounded-full bg-warn-soft px-2 py-0.5 text-[11px] font-bold text-warn">{t('patientRetention.settings.proBadge')}</span>}
+        </span>
+      }
+      htmlFor={id}
+      hint={locked ? t('patientRetention.settings.reviewLockedHint') : t(`patientRetention.settings.${prefix}Hint`)}
+    >
       <Input
-        id="reminders-review"
+        id={id}
         type="url"
         inputMode="url"
         dir="ltr"
         autoComplete="off"
         spellCheck={false}
         maxLength={400}
-        placeholder={t('patientRetention.settings.reviewPlaceholder')}
+        placeholder={t(`patientRetention.settings.${prefix}Placeholder`)}
         value={shown}
+        readOnly={locked}
+        aria-readonly={locked || undefined}
         aria-invalid={bad || undefined}
-        aria-describedby={bad ? 'reminders-review-error' : undefined}
-        className={bad ? '!border-danger' : undefined}
-        onChange={(e) => setDraft(e.target.value)}
+        aria-describedby={bad ? `${id}-error` : undefined}
+        className={bad ? '!border-danger' : locked ? 'cursor-not-allowed opacity-70' : undefined}
+        onChange={(e) => !locked && setDraft(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === 'Enter') commit();
         }}
       />
       {bad && (
-        <p id="reminders-review-error" role="alert" className="text-[12.5px] font-medium leading-snug text-danger">
-          {t('patientRetention.settings.reviewError')}
+        <p id={`${id}-error`} role="alert" className="text-[12.5px] font-medium leading-snug text-danger">
+          {t(`patientRetention.settings.${prefix}Error`)}
         </p>
       )}
     </Field>
@@ -122,6 +142,10 @@ export function PatientRemindersTab() {
   const prefs = useSettings((s) => s.patientReminders);
   const save = (next: PatientReminders) => useSettings.getState().patch({ patientReminders: next });
   const off = !prefs.on;
+  const pro = isProDentist();
+  // Patients who finished this month and would have been invited to review the clinic with Pro (counted on this device).
+  const cases = useLiveQuery(() => db.cases.filter((c) => !!c.patientPage && !c.deletedAt).toArray(), [], null);
+  const missed = pro || !cases ? 0 : finishedThisMonth(cases);
   return (
     <div className="flex flex-col gap-5" data-testid="patient-reminders">
       <Card className="p-4 sm:p-5">
@@ -174,7 +198,16 @@ export function PatientRemindersTab() {
             ))}
           </ul>
           <div className="flex flex-col gap-5 border-t border-line pt-4">
-            <ReviewLink value={prefs.review} onSave={(v) => save({ ...prefs, review: v })} />
+            <ReviewLink id="reminders-review" kind="google" value={prefs.review} locked={!pro} onSave={(v) => save({ ...prefs, review: v })} />
+            <ReviewLink id="reminders-review-fb" kind="facebook" value={prefs.reviewFb ?? ''} locked={!pro} onSave={(v) => save({ ...prefs, reviewFb: v })} />
+            {!pro && (
+              <div className="-mt-2 rounded-xl bg-surface-2 p-3" data-testid="reminders-review-missed">
+                <p className="text-[13px] leading-snug text-ink-2">{missed > 0 ? t('patientRetention.settings.missed', { count: missed }) : t('patientRetention.settings.missed_zero')}</p>
+                <UpgradeLink className="mt-1 inline-flex min-h-11 items-center text-[13px] font-semibold text-accent-text underline-offset-2 hover:underline" testId="reminders-review-upgrade">
+                  {t('patientRetention.settings.upgrade')}
+                </UpgradeLink>
+              </div>
+            )}
             <Field label={t('patientRetention.settings.timeLabel')} hint={t('patientRetention.settings.timeHint')}>
               <Segmented
                 value={prefs.time}

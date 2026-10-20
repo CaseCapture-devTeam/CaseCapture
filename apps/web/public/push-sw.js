@@ -50,6 +50,7 @@
       share_ask: 'New question about a shared case.',
       patient_answer: 'A patient answered on their page.',
       patient_call: 'A patient asked you to call.',
+      patient_low: 'A patient left a low rating or some pain. Please look.',
       patient_news: 'News about your treatment',
       generic: 'Something new on CaseCapture.',
     },
@@ -83,6 +84,7 @@
       share_ask: 'سؤال جديد عن حالة مشاركة.',
       patient_answer: 'أجاب أحد المرضى على صفحته.',
       patient_call: 'طلب منك أحد المرضى أن تتصل به.',
+      patient_low: 'ترك أحد المرضى تقييمًا منخفضًا أو ذكر ألمًا. من فضلك تابعه.',
       patient_news: 'جديد عن علاجك',
       generic: 'هناك جديد في CaseCapture.',
     },
@@ -94,7 +96,7 @@
   }
 
   var TEAM_TYPES = ['shared_activity', 'shared_mention', 'shared_turn', 'shared_invited', 'shared_joined', 'shared_suggested', 'shared_removed'];
-  var ACCOUNT_TYPES = ['support_reply', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'stage_specialist', 'team_promoted', 'share_signup', 'share_updated', 'share_ask', 'patient_answer', 'patient_call'];
+  var ACCOUNT_TYPES = ['support_reply', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'stage_specialist', 'team_promoted', 'share_signup', 'share_updated', 'share_ask', 'patient_answer', 'patient_call', 'patient_low'];
   // A patient's phone gets ONE kind of push: {type, page, lang}. The clinic's name and the page's address are on the phone itself (cache below), never in the push.
   var PAGE_ID_RE = /^[A-Za-z0-9_-]{16}$/;
   var PATIENT_STORE = 'cc-patient-pages';
@@ -133,6 +135,7 @@
     if (p.type === 'share_signup') return '/';
     if (p.type === 'share_updated') return '/cases';
     if (p.type === 'share_ask') return '/cases';
+    if (p.type === 'patient_low') return '/';
     if (p.type === 'patient_answer' || p.type === 'patient_call') return '/cases';
     if (ACCOUNT_TYPES.indexOf(p.type) >= 0) return '/subscription';
     if (!p.teamCaseId) return SHARED_LIST;

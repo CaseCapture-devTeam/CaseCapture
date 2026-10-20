@@ -1,4 +1,4 @@
-import { PATIENT_NOTIFY_ERROR, type PatientAnswersHandledBody, type PatientAnswersResponse, type PatientNotifyBody, type PatientNotifyKind, type PatientNotifyResponse } from '@casecapture/shared';
+import { PATIENT_NOTIFY_ERROR, type PatientPageInsightsDto, type PatientReviewSummaryDto, type PatientAnswersHandledBody, type PatientAnswersResponse, type PatientNotifyBody, type PatientNotifyKind, type PatientNotifyResponse } from '@casecapture/shared';
 import { authedCall, isApiError } from '@/features/auth/api';
 
 /**
@@ -40,3 +40,9 @@ export async function notifyPage(pageId: string, kind: PatientNotifyKind = 'remi
     throw e;
   }
 }
+
+/** The numbers of one patient page (basics for everyone, Pro details): `GET /v1/patient-pages/:id/insights`. */
+export const fetchPageInsights = (pageId: string): Promise<PatientPageInsightsDto> => authedCall<PatientPageInsightsDto>('GET', `/patient-pages/${pageId}/insights`);
+
+/** Review invitations opened across all pages since `since` (ms): `GET /v1/patient-pages/insights/summary`. */
+export const fetchReviewSummary = (since: number): Promise<PatientReviewSummaryDto> => authedCall<PatientReviewSummaryDto>('GET', `/patient-pages/insights/summary?since=${Math.max(0, Math.floor(since))}`);

@@ -44,7 +44,7 @@ function ortho(over: { done?: Array<[string, number]>; visit?: string | null } =
   return c;
 }
 
-function contents(c: CaseRecord, prefs: PatientReminders | null = PATIENT_REMINDERS_DEFAULT, over: Partial<BilingualOptions> = {}): BilingualContent {
+function contents(c: CaseRecord, prefs: PatientReminders | null = PATIENT_REMINDERS_DEFAULT, over: Partial<BilingualOptions> = {}, pro = false): BilingualContent {
   return patientPageContents(c, getSpecialty('ortho'), wording, {
     photoIds: ['b', 'a'],
     showName: true,
@@ -56,11 +56,11 @@ function contents(c: CaseRecord, prefs: PatientReminders | null = PATIENT_REMIND
     whatsapp: '+201001234567',
     madeWith: true,
     today: '2026-10-20',
-    ...(prefs ? { retention: { prefs } } : {}),
+    ...(prefs ? { retention: { prefs, pro } } : {}),
     ...over,
   });
 }
-const page = (c: CaseRecord, prefs: PatientReminders | null = PATIENT_REMINDERS_DEFAULT) => renderPatientPage(contents(c, prefs), { b: JPG, a: JPG }, { origin: 'https://app.test' });
+const page = (c: CaseRecord, prefs: PatientReminders | null = PATIENT_REMINDERS_DEFAULT, pro = false) => renderPatientPage(contents(c, prefs, {}, pro), { b: JPG, a: JPG }, { origin: 'https://app.test' });
 const env = { answers: true, notify: 'ask' as const, memory: {} };
 
 describe('the facts of a page', () => {
@@ -119,7 +119,7 @@ describe('the facts of a page', () => {
   it('are the same for two builds of an unchanged case (the page is not sent again for nothing) and change with the dentist\'s choices', () => {
     const c = ortho({ done: [['Extractions', 3]] });
     expect(hashOfContent(contents(c))).toBe(hashOfContent(contents(c)));
-    expect(hashOfContent(contents(c))).not.toBe(hashOfContent(contents(c, { ...PATIENT_REMINDERS_DEFAULT, review: 'https://g.page/r/x/review' })));
+    expect(hashOfContent(contents(c, undefined, {}, true))).not.toBe(hashOfContent(contents(c, { ...PATIENT_REMINDERS_DEFAULT, review: 'https://g.page/r/x/review' }, {}, true)));
     expect(hashOfContent(contents(c))).not.toBe(hashOfContent(contents(c, null)));
   });
 
@@ -169,10 +169,59 @@ describe('the cards in the page', () => {
     expect(hrefs.join(' ')).not.toContain('Mona');
   });
 
-  it('show the Google review button only when the dentist gave a link', () => {
-    const c = ortho({ done: [['Extractions', 400], ['Bond upper', 200], ['Class II elastics', 1]] });
-    expect(page(c)).not.toContain('Leave a Google review');
-    expect(page(c, { ...PATIENT_REMINDERS_DEFAULT, review: 'https://g.page/r/abc/review' })).toContain('href="https://g.page/r/abc/review"');
+  const finished = () => ortho({ done: [['Extractions', 400], ['Bond upper', 200], ['Class II elastics', 1]] });
+  const withLinks: PatientReminders = { ...PATIENT_REMINDERS_DEFAULT, review: 'https://g.page/r/abc/review', reviewFb: 'https://www.facebook.com/dr-yousef-clinic/reviews' };
+
+  it('show "Share your experience" with the Google and Facebook buttons to a PRO dentist\'s finished patient, only the links that were filled in', () => {
+    const c = finished();
+    const en = copyOf(page(c, withLinks, true), 'en');
+    expect(en).toContain('Share your experience');
+    expect(en).toContain('href="https://g.page/r/abc/review"');
+    expect(en).toContain('data-a="review_google"');
+    expect(en).toContain('href="https://www.facebook.com/dr-yousef-clinic/reviews"');
+    expect(en).toContain('data-a="review_facebook"');
+    const onlyGoogle = copyOf(page(c, { ...withLinks, reviewFb: '' }, true), 'en');
+    expect(onlyGoogle).toContain('data-a="review_google"');
+    expect(onlyGoogle).not.toContain('review_facebook');
+    expect(copyOf(page(c, { ...withLinks, review: '' }, true), 'en')).not.toContain('review_google');
+    expect(copyOf(page(c, { ...withLinks, review: '', reviewFb: '' }, true), 'en')).not.toContain('Share your experience');
+    // the Arabic copy has its own words
+    expect(copyOf(page(c, withLinks, true), 'ar')).toContain('شاركنا تجربتك');
+  });
+
+  it('show NO review button when the dentist is not on Pro, even with both links saved (the facts hold none)', () => {
+    const c = finished();
+    const html = page(c, withLinks, false);
+    expect(html).not.toContain('g.page/r/abc');
+    expect(html).not.toContain('facebook.com/dr-yousef');
+    expect(html).not.toContain('review_google');
+    expect(html).not.toContain('Share your experience');
+    expect(parseFacts(html)).toMatchObject({ review: '', reviewFb: '' });
+  });
+
+  it('offer the public buttons to EVERY finished patient: no rating, however low, hides them (no review gating), and the private rating cards hold no public button', () => {
+    // a patient who rated 2 stars earlier and then finished: the page is the same for them as for anyone (the ratings never reach the page)
+    const html = page(finished(), withLinks, true);
+    const done = copyOf(html, 'en');
+    expect(/<section class="cc ok" data-cc="done"[^>]*>/.exec(done)![0]).not.toContain('hidden');
+    expect(done).toContain('review_google');
+    // the per-visit rating card is private: a good or a low pane, never a link to a public review
+    const rate = /<section class="cc" data-cc="rate"[^]*?<\/section>/.exec(copyOf(page(ortho({ done: [['Extractions', 1]] }), withLinks, true), 'en'))![0];
+    expect(rate).not.toContain('review');
+    expect(rate).not.toContain('g.page');
+    expect(rate).toContain('data-a="rate"');
+    expect(rate).toContain('Send privately');
+    // nothing in the facts makes the buttons depend on stars
+    expect(JSON.stringify(parseFacts(html))).not.toMatch(/stars|rating/i);
+  });
+
+  it('gives gentle starter phrases the patient taps to copy and finishes in their own words (never a ready-made review), and a way to tell the doctor privately first', () => {
+    const en = copyOf(page(finished(), withLinks, true), 'en');
+    const prompts = [...en.matchAll(/data-a="prompt" data-v="(\d)">([^<]+)</g)].map((m) => m[2]);
+    expect(prompts).toEqual(['What I liked most:', 'The clinic was', 'My treatment took']);
+    for (const p of prompts) expect(p!.length).toBeLessThan(30);
+    expect(en).toContain('privately first');
+    expect(en).toContain('Something not right?');
   });
 
   it('celebrate a finished treatment (with the before and after) and leave "Your next step" out', () => {
@@ -182,6 +231,16 @@ describe('the cards in the page', () => {
     expect(en).toContain('Wear your retainer every night');
     expect(en).toContain('class="pair"');
     expect(en).not.toContain('Why it matters');
+  });
+});
+
+describe('the facts that name the visit', () => {
+  it('number the visit by the days a step was ticked on: two steps on one day are one visit, a new day is a new visit', () => {
+    const one = contents(ortho({ done: [['Extractions', 5], ['Bond upper', 5]] })).en.retention!;
+    expect(one.visitNo).toBe(1);
+    const two = contents(ortho({ done: [['Extractions', 9], ['Bond upper', 5]] })).en.retention!;
+    expect(two.visitNo).toBe(2);
+    expect(contents(ortho()).en.retention!.visitNo).toBeNull();
   });
 });
 
@@ -208,7 +267,7 @@ describe('the parent reads and rewrites the page', () => {
     const d = decideCards(facts, { ...env, now: NOW, today: '2026-10-20' });
     const out = applyDecision(html, d);
     expect(out).toContain('<body class="cc-on">');
-    expect(out.match(/<script>/g)).toHaveLength(1);
+    expect(out.match(/<script>/g)).toHaveLength(2); // the tap reporter and the read-to-the-end counter
     expect(out).toMatch(/data-cc="visit" data-s="ask"(?! hidden)/);
     expect(out).toMatch(/data-cc="care" data-s="ask" data-day="1"(?! hidden)/);
     expect(out).toMatch(/data-cc="late"[^>]* hidden/);

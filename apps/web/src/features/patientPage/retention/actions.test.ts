@@ -161,3 +161,65 @@ describe('what the parent does with a tap', () => {
     expect(t.sent).toEqual([]);
   });
 });
+
+describe('the early warning and the review buttons', () => {
+  const facts2: RetentionFacts = { ...facts, visitNo: 3 };
+  const run = async (msg: FrameMessage, over: Partial<ActionDeps> = {}) => {
+    const sent: Array<{ answer: PatientAnswer; urgent: boolean; low: boolean }> = [];
+    const said: string[] = [];
+    const base = deps({
+      facts: facts2,
+      send: async (answer, urgent, low) => {
+        sent.push({ answer, urgent, low: low === true });
+        return true;
+      },
+      say: (t) => void said.push(t),
+      ...over,
+    });
+    await handleFrameMessage(msg, base.d);
+    return { sent, said, base };
+  };
+
+  it('stores a rating under the number of the visit (v3), one rating per visit', () => {
+    const d = deps({ facts: facts2 }).d;
+    expect(answerOf({ act: 'rate', card: 'rate', v: '2' }, d)).toMatchObject({ kind: 'rating', value: '2', ref: 'v3' });
+    expect(answerOf({ act: 'note', card: 'rate', v: '', note: 'long wait' }, deps({ facts: facts2 }, { rating: { ref: 'v3', v: 2 } }).d)).toMatchObject({ kind: 'rating', value: '2', ref: 'v3', note: 'long wait' });
+    // an older page (no number) keeps the time of the last tick
+    expect(answerOf({ act: 'rate', card: 'rate', v: '4' }, deps().d)?.ref).toBe(String(facts.lastVisitAt));
+  });
+
+  it('marks a LOW rating (1 to 3), some pain and a call request for the dentist\'s phone, and nothing else', async () => {
+    const flags = async (m: FrameMessage) => (await run(m)).sent.map((s) => [s.urgent, s.low]);
+    expect(await flags({ act: 'rate', card: 'rate', v: '1' })).toEqual([[false, true]]);
+    expect(await flags({ act: 'rate', card: 'rate', v: '3' })).toEqual([[false, true]]);
+    expect(await flags({ act: 'rate', card: 'rate', v: '4' })).toEqual([[false, false]]);
+    expect(await flags({ act: 'rate', card: 'rate', v: '5' })).toEqual([[false, false]]);
+    expect(await flags({ act: 'feel', card: 'care', v: 'pain' })).toEqual([[false, true]]);
+    expect(await flags({ act: 'feel', card: 'care', v: 'call' })).toEqual([[true, false]]);
+    expect(await flags({ act: 'feel', card: 'care', v: 'fine' })).toEqual([[false, false]]);
+    // the note that follows a rating is not counted a second time
+    expect((await run({ act: 'note', card: 'rate', v: '', note: 'long wait' }, { memory: () => ({ rating: { ref: 'v3', v: 2 } }) })).sent.map((s) => s.low)).toEqual([false]);
+  });
+
+  it('only COUNTS a tap on a public review button: no answer, nothing sent, nothing remembered, whatever the patient rated', async () => {
+    for (const act of ['review_google', 'review_facebook'] as const) {
+      const r = await run({ act, card: 'done', v: '' }, { memory: () => ({ rating: { ref: 'v3', v: 1 } }) });
+      expect(r.sent).toEqual([]);
+      expect(r.said).toEqual([]);
+    }
+  });
+
+  it('copies a starter phrase for the patient to finish in their own words, and says so; a phone that will not copy gets a gentle line; nothing is sent', async () => {
+    const copy = vi.fn(async () => true);
+    const ok = await run({ act: 'prompt', card: 'done', v: '1' }, { copy });
+    expect(copy).toHaveBeenCalledWith('The clinic was ');
+    expect(ok.said).toEqual(['Copied. Paste it in your review and finish it in your own words.']);
+    expect(ok.sent).toEqual([]);
+    const no = await run({ act: 'prompt', card: 'done', v: '0' }, { copy: async () => false });
+    expect(no.said).toEqual(['Could not copy. You can type your own words.']);
+    const ar = await run({ act: 'prompt', card: 'done', v: '2' }, { copy: async () => true, lang: 'ar' });
+    expect(ar.said[0]).toContain('تم النسخ');
+    // a number that names no phrase does nothing
+    expect((await run({ act: 'prompt', card: 'done', v: '3' }, { copy })).said).toEqual([]);
+  });
+});

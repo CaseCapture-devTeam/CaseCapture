@@ -49,7 +49,7 @@ describe('migration 0051 (the shared photo sorter)', () => {
     expect(entries[i]).toMatchObject({ idx: 51, tag: TAG });
     expect(entries[i - 1]!.idx).toBeLessThan(51);
     expect(entries[i - 1]!.idx).toBeGreaterThanOrEqual(49);
-    expect(i).toBe(entries.length - 1);
+    expect(entries.slice(i + 1).every((e) => e.idx > 51)).toBe(true);
     const read = (n: string) => JSON.parse(readFileSync(path.join(DRIZZLE, 'meta', `${n}_snapshot.json`), 'utf8')) as { id: string; prevId: string };
     expect(read('0051').prevId).toBe(read('0049').id);
     expect(read('0051').id).not.toBe(read('0049').id);

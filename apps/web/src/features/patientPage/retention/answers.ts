@@ -7,6 +7,7 @@ import { currentGlobalFeatures } from '@/features/appconfig/store';
 import { useSession } from '@/features/auth/session';
 import { fetchAnswers, markAnswersHandled } from './api';
 import { openAnswer } from './answerBox';
+import { visitNumberOfRef } from './visitRef';
 
 /**
  * THE DENTIST'S LIST OF WHAT PATIENTS TAPPED. The server keeps only locked answers; this device opens them (`openAnswer`), finds the case each one belongs to by the page id, and turns them into rows
@@ -38,6 +39,10 @@ export interface AnswerView {
   rating?: number;
   /** The patient's private note with a rating. */
   note?: string;
+  /** The early warning: a private rating of 1 to 3 stars, or some pain. The dentist should look soon (the Home "Patient ratings" card lists it). A "please call me" is the `call` group. */
+  low: boolean;
+  /** The number of the visit a rating is about (`v3` -> 3), or null (an older rating, or not a rating). */
+  visit: number | null;
   /** The patient was sent to the Google review page (a `review` answer with the same ref came in). */
   sentToReview: boolean;
   /** The patient's WhatsApp number as typed in the case (stays on the device). */
@@ -65,6 +70,12 @@ export function groupOf(kind: PatientAnswerKind, value: string): AnswerGroup {
   if (kind === 'feel') return value === 'call' ? 'call' : value === 'pain' ? 'pain' : 'other';
   if (kind === 'confirm' || kind === 'other_time' || kind === 'late') return 'visit';
   return kind === 'rating' || kind === 'review' ? 'rating' : 'other';
+}
+
+/** A private rating of 1 to 3 stars, or "some pain": what the dentist is warned about early. */
+export function isLowView(kind: PatientAnswerKind, value: string): boolean {
+  if (kind === 'rating') return Number(value) >= 1 && Number(value) <= 3;
+  return kind === 'feel' && value === 'pain';
 }
 
 const slot = (pageId: string, kind: string, ref: string | undefined): string => `${pageId}|${kind}|${ref ?? ''}`;
@@ -117,6 +128,8 @@ export function buildAnswerViews(entries: readonly AnswerEntry[], override: Read
       group: groupOf(e.answer.kind, e.answer.value),
       createdAt: e.row.createdAt,
       handled,
+      low: isLowView(e.answer.kind, e.answer.value),
+      visit: e.answer.kind === 'rating' ? visitNumberOfRef(e.answer.ref) : null,
       ...(e.answer.kind === 'rating' ? { rating: Number(e.answer.value) } : {}),
       ...(e.answer.note ? { note: e.answer.note } : {}),
       sentToReview,
