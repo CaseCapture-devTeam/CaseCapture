@@ -5,7 +5,7 @@ import { combineFeatures, localized } from './features';
 
 describe('global feature switches', () => {
   it('everything is on its default when nothing says otherwise (an older licence card, or the config not loaded yet)', () => {
-    expect(combineFeatures(undefined, undefined)).toEqual({ ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true, journey: true, patientPage: true, teams: false, cycle: true, portfolio: true, portfolioIndexable: false });
+    expect(combineFeatures(undefined, undefined)).toEqual({ ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true, journey: true, patientPage: true, teams: false, cycle: true, portfolio: true, portfolioIndexable: false, syncNotes: true });
     expect(combineFeatures(null, null).ocr).toBe(true);
   });
   it('a feature is off if EITHER the licence card or the public config switched it off', () => {
@@ -13,6 +13,11 @@ describe('global feature switches', () => {
     expect(combineFeatures(off, undefined).ocr).toBe(false);
     expect(combineFeatures(undefined, off).ocr).toBe(false);
     expect(combineFeatures(off, { ...off, ocr: true, htmlExport: false })).toMatchObject({ ocr: false, htmlExport: false, templates: true });
+  });
+  it('change notes are on unless the licence card or the config says off', () => {
+    expect(combineFeatures({ ...DEFAULT_GLOBAL_FEATURES, syncNotes: false }, undefined).syncNotes).toBe(false);
+    expect(combineFeatures(undefined, { ...DEFAULT_GLOBAL_FEATURES, syncNotes: false }).syncNotes).toBe(false);
+    expect(combineFeatures(undefined, undefined).syncNotes).toBe(true);
   });
 });
 
