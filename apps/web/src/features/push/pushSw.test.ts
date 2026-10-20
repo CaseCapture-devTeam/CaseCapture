@@ -393,7 +393,8 @@ describe('push-sw.js: the browser replaces the subscription', () => {
 describe('the script is wired into the app', () => {
   it('is loaded by the generated service worker (vite.config.ts importScripts) and left out of the precache', () => {
     const config = readFileSync(join(root, 'vite.config.ts'), 'utf8');
-    expect(config).toMatch(/importScripts:\s*\[\s*'push-sw\.js'\s*\]/);
+    // (after shell-sw.js, the script that answers the app's page from the network first: see src/app/shellSw.test.ts)
+    expect(config).toMatch(/importScripts:\s*\[[^\]]*'push-sw\.js'\s*\]/);
     expect(config).toMatch(/globIgnores:\s*\[[^\]]*'push-sw\.js'/);
   });
 
