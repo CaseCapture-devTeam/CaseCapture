@@ -5,8 +5,8 @@ import { Button, cx } from '@/ui/primitives';
 import { Dialog } from '@/ui/overlays';
 import { STEP_FOR_WHOLE, markKey, type StepView } from '../journey';
 import type { CoverageRow } from './coverage';
-import { Dot } from './ProblemDot';
-import { guessProblem, problemDot, problemRows, type Guess, type ProblemOrder, type StepLink, type StepLinks } from './stepLinks';
+import { ProblemMark } from './ProblemDot';
+import { guessProblem, problemRows, suggestProblems, type Guess, type ProblemOrder, type StepLink, type StepLinks } from './stepLinks';
 
 /**
  * "Which problem is this step for?", the parts every screen shares. The quiet line under a step (`ForLine`: "for ● Upper crowding"), the box that asks about a step nobody linked
@@ -49,7 +49,7 @@ function Names({ keys, ctx }: { keys: readonly string[]; ctx: Pick<StepForCtx, '
     <>
       {keys.map((k) => (
         <span key={k} data-step-for-problem={k} className="inline-flex min-w-0 items-center gap-1.5">
-          <Dot n={problemDot(k, ctx.order)} />
+          <ProblemMark k={k} order={ctx.order} name={ctx.nameOf(k)} />
           <bdi className="min-w-0 break-words font-semibold text-ink-2">{ctx.nameOf(k)}</bdi>
         </span>
       ))}
@@ -76,8 +76,11 @@ export function ForLine({ link, ctx, className }: { link: StepLink | undefined; 
   );
 }
 
-/** The choices of a problem list: every problem with its dot, then "The whole treatment". `picked` marks what is chosen (a tick); a tap calls `onPick`. */
-export function ProblemChoices({ ctx, picked, onPick, label }: { ctx: Pick<StepForCtx, 'rows' | 'order' | 'nameOf'>; picked: ReadonlySet<string>; onPick: (key: string) => void; label: string }) {
+/**
+ * The choices of a problem list: every problem with its dot, then "The whole treatment". `picked` marks what is chosen (a tick); a tap calls `onPick`. With `suggested` (problems, best first) the
+ * list has three groups: "Suggested" at the top (the problems whose treatments or words fit the step), then the other problems, then the whole treatment. Without it, one list.
+ */
+export function ProblemChoices({ ctx, picked, onPick, label, suggested }: { ctx: Pick<StepForCtx, 'rows' | 'order' | 'nameOf'>; picked: ReadonlySet<string>; onPick: (key: string) => void; label: string; suggested?: readonly string[] }) {
   const { t } = useTranslation();
   const row = (key: string, text: string, dot: ReactNode) => {
     const on = picked.has(key);
@@ -101,11 +104,30 @@ export function ProblemChoices({ ctx, picked, onPick, label }: { ctx: Pick<StepF
       </li>
     );
   };
+  const problem = (r: CoverageRow) => row(r.key, ctx.nameOf(r.key), <ProblemMark k={r.key} order={ctx.order} name={ctx.nameOf(r.key)} className="size-3" />);
+  const whole = row(STEP_FOR_WHOLE, t('stepFor.wholeChoice'), <Circle aria-hidden className="size-3 shrink-0 text-ink-3" />);
+  const top = (suggested ?? []).flatMap((k) => ctx.rows.filter((r) => r.key === k));
+  if (!top.length) {
+    return (
+      <ul aria-label={label} className="flex flex-col gap-1.5">
+        {ctx.rows.map(problem)}
+        {whole}
+      </ul>
+    );
+  }
+  const rest = ctx.rows.filter((r) => !top.includes(r));
+  const group = (id: string, heading: string, items: ReactNode) => (
+    <section key={id} data-for-group={id} aria-label={heading} className="flex flex-col gap-1.5">
+      <h4 className="px-1 text-[12px] font-bold uppercase tracking-wide text-ink-3 rtl:normal-case rtl:tracking-normal">{heading}</h4>
+      <ul className="flex flex-col gap-1.5">{items}</ul>
+    </section>
+  );
   return (
-    <ul aria-label={label} className="flex flex-col gap-1.5">
-      {ctx.rows.map((r) => row(r.key, ctx.nameOf(r.key), <Dot n={problemDot(r.key, ctx.order)} className="size-3" />))}
-      {row(STEP_FOR_WHOLE, t('stepFor.wholeChoice'), <Circle aria-hidden className="size-3 shrink-0 text-ink-3" />)}
-    </ul>
+    <div aria-label={label} className="flex flex-col gap-3">
+      {group('suggested', t('stepFor.suggested'), top.map(problem))}
+      {rest.length > 0 && group('all', t('stepFor.otherProblems'), rest.map(problem))}
+      {group('whole', t('stepFor.wholeHeading'), whole)}
+    </div>
   );
 }
 
@@ -114,6 +136,7 @@ export function LinkAsk({ step, stageId, ctx, className }: { step: Pick<StepView
   const { t } = useTranslation();
   const [picking, setPicking] = useState(false);
   const guess: Guess | null = useMemo(() => guessProblem(step, ctx.rows, ctx.say), [step, ctx.rows, ctx.say]);
+  const suggested = useMemo(() => suggestProblems(step, ctx.rows, ctx.say), [step, ctx.rows, ctx.say]);
   const { actions } = ctx;
   const stepName = ctx.say(step.text);
   const notNow = () => actions.notNow(stageId, step.text);
@@ -135,12 +158,12 @@ export function LinkAsk({ step, stageId, ctx, className }: { step: Pick<StepView
       </div>
       {guess && !picking && (
         <p data-link-guess={guess.key} className="inline-flex w-fit max-w-full items-center gap-2 rounded-full bg-surface-2 px-3 py-1 text-[13px] font-semibold text-ink">
-          <Dot n={problemDot(guess.key, ctx.order)} />
+          <ProblemMark k={guess.key} order={ctx.order} name={ctx.nameOf(guess.key)} />
           <bdi className="min-w-0 break-words">{ctx.nameOf(guess.key)}</bdi>
         </p>
       )}
       {picking ? (
-        <ProblemChoices ctx={ctx} picked={new Set(guess ? [guess.key] : [])} label={t('stepFor.thisStepIsFor')} onPick={(key) => actions.set(stageId, step.text, [key])} />
+        <ProblemChoices ctx={ctx} picked={new Set(guess ? [guess.key] : [])} suggested={suggested} label={t('stepFor.thisStepIsFor')} onPick={(key) => actions.set(stageId, step.text, [key])} />
       ) : (
         <div className="flex flex-wrap gap-2">
           {guess && (
@@ -202,6 +225,8 @@ export function LinkDialog({ target, onClose, ctx }: { target: { stageId: string
     // nothing chosen any more: what he said is taken away (the plan's own link, if there is one, shows again)
     ctx.actions.set(target.stageId, target.text, next.length ? next : null);
   };
+  // the problems whose treatments or words fit the step go first (the ones already linked stay ticked wherever they are)
+  const suggested = useMemo(() => (target ? suggestProblems({ text: target.text }, ctx.rows, ctx.say) : []), [target, ctx.rows, ctx.say]);
   const from = link && link.source !== 'stored' ? t(link.source === 'plan' ? 'stepFor.fromPlan' : 'stepFor.fromChart') : '';
   return (
     <Dialog
@@ -222,7 +247,7 @@ export function LinkDialog({ target, onClose, ctx }: { target: { stageId: string
         ) : (
           <>
             <p className="text-[13px] text-ink-3">{t('stepFor.menuHint')}</p>
-            <ProblemChoices ctx={ctx} picked={new Set(keys)} onPick={onPick} label={t('stepFor.menuTitle')} />
+            <ProblemChoices ctx={ctx} picked={new Set(keys)} onPick={onPick} suggested={suggested} label={t('stepFor.menuTitle')} />
             {from && <p className="text-[12.5px] text-ink-3">{from}</p>}
           </>
         )}

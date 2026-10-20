@@ -27,7 +27,7 @@ import { answersOf } from './answers';
 import { diagnosisPoints } from '../diagnosisPoints';
 import { plannedOf } from './otherPlan';
 import { readingPoints, suggestionSources, type ReadingSource } from './readings';
-import { isReadingKey, parseProblemPlans } from '../problemPlans';
+import { isHidden, isReadingKey, isSkipped, parseProblemPlans } from '../problemPlans';
 import { kindResolver, type KindOf, type PointKind } from './pointKind';
 import { readAuto } from './sync';
 import { withRowLinks } from '../rowLinks';
@@ -69,6 +69,8 @@ export interface CoverageRow {
   answering: string[];
   /** Other treatments planned on some of its teeth: they could answer it too if the dentist says so (one tap). Never counted as planned. */
   offers: Array<{ id: string; label: string }>;
+  /** The dentist said "Not treating this" (and nothing is planned for it): it stops waiting, and is in no count. */
+  skipped?: true;
   /** How many steps of the journey belong to the treatments that answer it and name one of its teeth (0 when none answers). */
   steps: number;
   /** Those steps themselves, as `<stageId>|<chipKey(text)>` (what the journey keys a step by). Only on a tooth-linked problem that has some. */
@@ -138,7 +140,8 @@ export function coverageOf(c0: CaseRecord, sp: Specialty, tree: ToothOptionTree,
     const unplanned = it.teeth.filter((f) => !planned.includes(f));
     const status: CoverageStatus = unplanned.length === 0 ? 'planned' : planned.length === 0 ? 'none' : 'partly';
     const held = (plan.teeth[it.teeth[0]!]?.plan ?? []).filter((id) => it.teeth.every((f) => plan.teeth[f]?.plan.includes(id)));
-    const first = status === 'planned' ? undefined : suggestPlan({ teeth: it.teeth.map(() => [it.option]), tree, held })[0];
+    const skipped = status !== 'planned' && isSkipped(c.problemPlans, key);
+    const first = status === 'planned' || skipped ? undefined : suggestPlan({ teeth: it.teeth.map(() => [it.option]), tree, held })[0];
     // the steps of the treatments that answer it: the ones the plan made for them (its records), and any step whose words name one of them
     const mine = new Set<string>();
     for (const [key, rec] of Object.entries(plan._steps ?? {})) if (answering.includes(planStepOptionOf(key)) && rec.teeth.some((f) => it.teeth.includes(f))) mine.add(`${rec.stage}|${chipKey(rec.text)}`);
@@ -165,6 +168,7 @@ export function coverageOf(c0: CaseRecord, sp: Specialty, tree: ToothOptionTree,
       answering,
       offers: offers.map((id) => ({ id, label: pick(planPathOf(tree, plan.labels, id), lang) })),
       steps: steps.length,
+      ...(skipped ? { skipped: true as const } : {}),
       ...(steps.length ? { stepKeys: steps.map((x) => `${x.stageId}|${x.stepKey}`) } : {}),
       ...(wholeMouth.length ? { otherPlans: wholeMouth } : {}),
       ...(first ? { suggested: { id: first.id, label: pick(planPathOf(tree, plan.labels, first.id), lang), newBridge: first.newBridge } } : {}),
@@ -190,6 +194,7 @@ export function coverageOf(c0: CaseRecord, sp: Specialty, tree: ToothOptionTree,
     const also = item && pt.key !== key ? [pt.key] : [];
     const from = item ? sources.get(`${item.tool}|${item.id}`) : undefined;
     const plans = pt.kind === 'problem' ? plannedOf(c, [key, ...also], stages) : [];
+    const skipped = pt.kind === 'problem' && !plans.length && isSkipped(c.problemPlans, [key, ...also]);
     rows.push({
       id: `chip|${slotOfColumn(pt.column)}|${pt.text}`,
       key,
@@ -205,6 +210,7 @@ export function coverageOf(c0: CaseRecord, sp: Specialty, tree: ToothOptionTree,
       offers: [],
       steps: 0,
       ...(plans.length ? { otherPlans: plans } : {}),
+      ...(skipped ? { skipped: true as const } : {}),
       ...(from ? { source: { from } } : {}),
       ...(also.length ? { alsoKeys: also } : {}),
     });
@@ -240,12 +246,15 @@ export function coverageOf(c0: CaseRecord, sp: Specialty, tree: ToothOptionTree,
       continue;
     }
     seenText.push(rd.text);
+    // a reading the dentist removed from the list is not a problem of this case (it stays in the records)
+    if (isHidden(c.problemPlans, rd.key)) continue;
     const plans = plannedOf(c, rd.key, stages);
-    rows.push({ id: `reading|${rd.tool}|${rd.key.slice(rd.key.indexOf('|') + 1)}`, key: rd.key, kind: 'problem', text: rd.text, column: rd.group, reading: { tool: rd.tool, marked: rd.marked }, source: { from: { tool: rd.group, measure: rd.measure, value: rd.value } }, teeth: [], plannedTeeth: [], unplannedTeeth: [], treatments: [], answering: [], offers: [], steps: 0, ...(plans.length ? { otherPlans: plans } : {}) });
+    const skipped = !plans.length && isSkipped(c.problemPlans, rd.key);
+    rows.push({ id: `reading|${rd.tool}|${rd.key.slice(rd.key.indexOf('|') + 1)}`, key: rd.key, kind: 'problem', text: rd.text, column: rd.group, reading: { tool: rd.tool, marked: rd.marked }, source: { from: { tool: rd.group, measure: rd.measure, value: rd.value } }, teeth: [], plannedTeeth: [], unplannedTeeth: [], treatments: [], answering: [], offers: [], steps: 0, ...(plans.length ? { otherPlans: plans } : {}), ...(skipped ? { skipped: true as const } : {}) });
   }
   // a reading with treatments that is back in its norm keeps them, and says so
   for (const [key, p] of Object.entries(parseProblemPlans(c.problemPlans) ?? {})) {
-    if (!isReadingKey(key) || live.has(key) || !p.items.length) continue;
+    if (!isReadingKey(key) || live.has(key) || !p.items.length || p.hide) continue;
     const tool = key.slice(2, key.indexOf('|'));
     rows.push({ id: `reading|${tool}|${key.slice(key.indexOf('|') + 1)}`, key, kind: 'problem', text: p.label ?? key, ...(p.group ? { column: p.group } : {}), reading: { tool, marked: false, gone: true }, teeth: [], plannedTeeth: [], unplannedTeeth: [], treatments: [], answering: [], offers: [], steps: 0, otherPlans: plannedOf(c, key, stages) });
   }
@@ -253,5 +262,5 @@ export function coverageOf(c0: CaseRecord, sp: Specialty, tree: ToothOptionTree,
   const linked = rows.filter((r) => r.status);
   const others = rows.filter((r) => !r.status && r.kind === 'problem' && !r.reading);
   const done = rows.filter((r) => !r.status && r.kind === 'problem' && r.otherPlans).length;
-  return { rows, planned: linked.filter((r) => r.status === 'planned').length + done, toPlan: linked.filter((r) => r.status !== 'planned').length + others.filter((r) => !r.otherPlans).length };
+  return { rows, planned: linked.filter((r) => r.status === 'planned').length + done, toPlan: linked.filter((r) => r.status !== 'planned' && !r.skipped).length + others.filter((r) => !r.otherPlans && !r.skipped).length };
 }

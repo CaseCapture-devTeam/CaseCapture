@@ -34,6 +34,7 @@ import { StepZones, StepZonesContext, useStepZones, useStepZoneValue, type Dragg
 import { StepTeethDialog, teethInName, teethWords, useCaseTeeth } from './StepTeeth';
 import { DoneDate, StepBadge, trackChipAction, trackRowBelow, trackRowMenu, type ResolveRow, type TrackRowKit } from './TrackRow';
 import { ByProblem } from './ByProblem';
+import { DotsNote } from '../cycle/DotsNote';
 import { LinkDialog, StepForContext, StepForRow, useStepFor } from '../cycle/StepFor';
 import { useStepForCtx } from './useStepForCtx';
 import { readStepsView, saveStepsView, type StepsView } from './stepsView';
@@ -147,6 +148,7 @@ function JourneyScreen({ mode, zones }: { mode?: JourneyMode; zones: StepZones }
       )}
 
       {mode === 'track' && <TrackHead view={view} />}
+      {mode === 'track' && stepFor && <DotsNote show={stepFor.order.size > 0} />}
       {mode === 'track' && hasProblems && (
         <div data-steps-view className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <span id="steps-view-label" className="text-[13px] font-semibold text-ink-3">

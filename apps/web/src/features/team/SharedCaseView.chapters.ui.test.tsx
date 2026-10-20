@@ -248,7 +248,7 @@ describe('Plan', () => {
     expect(rows.length).toBeGreaterThan(1);
     expect(card.querySelector('[data-status="planned"] [data-treatments]')).not.toBeNull();
     expect(card.querySelector('[data-status="none"] [data-not-planned]')!.textContent).toContain('Not planned yet');
-    expect(card.querySelectorAll('button:not([data-other-toggle]):not([data-findings-toggle])')).toHaveLength(0); // read only: no "Choose a treatment", no tooth buttons (only the folds open and close)
+    expect(card.querySelectorAll('button:not([data-other-toggle]):not([data-findings-toggle]):not([data-dots-note-close])')).toHaveLength(0); // read only: no "Choose a treatment", no tooth buttons (only the folds open and close, and the dots note can be hidden)
     expect(card.querySelector('[data-plan-it]')).toBeNull();
     // the coverage is on TOP, first thing of the chapter, then the problems, then the other problems, then the chart
     expect(h.q('[data-coverage]')!.textContent).toMatch(/^\d+ of \d+ problems have a treatment/);

@@ -214,10 +214,19 @@ export interface ProblemPlanItem {
    */
   item?: string;
   teeth?: string[];
+  /**
+   * Only for a link to a step that already existed ("Treated by steps already planned"): the problem is answered by that step, and nothing was written for it, so taking the link away
+   * never takes the plan line or the step out. An older app version ignores it and keeps it.
+   */
+  link?: true;
 }
 export interface ProblemPlan {
   items: ProblemPlanItem[];
   at: number;
+  /** "Not treating this": the dentist decided this problem gets no treatment, so it stops waiting (it is not counted as still to plan). Cleared when a treatment is chosen. */
+  skip?: true;
+  /** Only for a reading of a clinical tool: "Remove from the list" for a reading, which stays in the records but is no longer a problem of this case. */
+  hide?: true;
   /** Only for a reading of a clinical tool (key `r:<tool>|<field>`): its words and its tool's title when the treatment was chosen, so it can still be told after the reading is back in its norm. */
   label?: string;
   group?: string;
