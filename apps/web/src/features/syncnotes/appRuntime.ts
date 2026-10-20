@@ -191,7 +191,7 @@ export function startNotes(userId: string): () => void {
   // A lost message is never noticed otherwise: Google Drive is looked at every few minutes while the app is on screen.
   const timer = setInterval(() => {
     if (document.visibilityState === 'visible' && enabled()) void rt.catchUp('timer').catch(() => undefined);
-  }, 5 * 60_000);
+  }, 10 * 60_000);
   unsubs.push(() => clearInterval(timer));
 
   // Whole-case arrivals (the instant mirror, Google Drive) are listed beside the notes' arrivals, so the two can be compared on the Sync details screen.

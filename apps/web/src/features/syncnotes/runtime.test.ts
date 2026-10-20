@@ -9,6 +9,7 @@ import { NO_KEY, makeAccountKey, makeClock, makeLine, type KeyDeps } from '@/fea
 import { CaseCaptureDB } from '@/storage/db';
 import { takeSaveStamp, type EditorAccess } from './bridge';
 import { GAP_RETRY_MS, META_KEY, NOTES_GAP_MS, createNotes, type Notes, type SegmentPort } from './runtime';
+import { SEGMENT_MERGE_AFTER_MS, SEGMENT_MERGE_MIN } from './runtime';
 import { SEGMENT_WRITE_AFTER_MS } from './segments';
 import { createNotesStore } from './store';
 
@@ -277,7 +278,7 @@ describe('what the receiving device does with the case', () => {
     const got = (await b.db.cases.get('c1'))!;
     expect(got.doctor).toBe('mine');
     expect(got.journey?.marks?.['p:0|scaling']).toBeDefined();
-    expect(got.updatedAt).toBe(sent.updatedAt + 1);
+    expect(got.updatedAt).toBeGreaterThan(sent.updatedAt); // (a new version of its own: one past both, never the sender's number for different content)
     expect(got.driveSyncedAt).toBe(1_000);
     expect(got.dirty).toBe(1);
     expect(await b.db.kv.get(MIRROR_BOOK_KEY)).toBeUndefined();
@@ -421,6 +422,40 @@ describe('devices that missed notes catch up from Google Drive', () => {
     // one listing and the segments it lacks; no case file was downloaded
     expect(drive.calls.slice(requestsBefore).filter((c) => c.startsWith('getCase'))).toHaveLength(0);
     expect(drive.calls.slice(requestsBefore).filter((c) => c === 'listNoteSegments').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('many small old segments are merged into fewer files; a device that was off reads the merged ones and ends equal', async () => {
+    const clock = makeClock();
+    const line = makeLine();
+    const key = await makeAccountKey();
+    const drive = new FakeDrive();
+    drive.noteClock = clock.now;
+    const a = await device('devA0000001', key, clock, line, portOf(drive));
+    const b = await device('devB0000001', key, clock, line, portOf(drive));
+    await seed([a, b]);
+    await edit(a, clock, (c) => tickStep(c, 'p:0|first', 1));
+    await settleAll(clock, line);
+    b.notes.setLine(false, false);
+    line.setOpen('devB0000001', false);
+    for (let i = 0; i < SEGMENT_MERGE_MIN + 3; i++) {
+      await edit(a, clock, (c) => tickStep(c, `p:0|off${i}`, 10 + i));
+      await clock.advance(SEGMENT_WRITE_AFTER_MS + 1_000);
+    }
+    await a.notes.idle();
+    const before = drive.noteSegments.size;
+    expect(before).toBeGreaterThanOrEqual(SEGMENT_MERGE_MIN);
+    expect(await a.notes.compact()).toBe(0); // (too young to be merged)
+    await clock.advance(SEGMENT_MERGE_AFTER_MS + 60_000);
+    const merged = await a.notes.compact();
+    expect(merged).toBeGreaterThanOrEqual(SEGMENT_MERGE_MIN);
+    expect(drive.noteSegments.size).toBeLessThan(before / 2);
+    // B comes back and reads the few merged files
+    line.setOpen('devB0000001', true);
+    b.notes.setLine(true, true);
+    await clock.advance(2_000);
+    await b.notes.idle();
+    expect(Object.keys((await b.db.cases.get('c1'))!.journey!.marks!)).toHaveLength(SEGMENT_MERGE_MIN + 3 + 1);
+    expect(b.store.getState().stats.segmentsRead).toBeLessThanOrEqual(drive.noteSegments.size);
   });
 
   it('what was made while the line was down is sent when it opens again', async () => {

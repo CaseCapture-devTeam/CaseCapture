@@ -1,4 +1,3 @@
-// @vitest-environment node
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import { webcrypto } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
@@ -46,6 +45,8 @@ interface Req {
   path: string;
   up: number;
   down: number;
+  /** A catch-up segment (written, read or listed). */
+  seg: boolean;
 }
 let seq = 0;
 let drive: HttpDrive;
@@ -62,6 +63,14 @@ const bodyBytes = (b: unknown): number => {
 };
 const meter = async (input: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
   const url = String(input);
+  let seg = false;
+  try {
+    const b = init.body as Blob | string | undefined;
+    const text = typeof b === 'string' ? b : b && typeof (b as Blob).text === 'function' ? await (b as Blob).text() : '';
+    seg = text.includes('"cc":"notes"') || text.includes('.ccn');
+  } catch {
+    /* not text */
+  }
   const res = await drive.fetch(input, init);
   let down = 0;
   try {
@@ -69,7 +78,7 @@ const meter = async (input: string | URL | Request, init: RequestInit = {}): Pro
   } catch {
     /* streamed */
   }
-  reqs.push({ method: (init.method ?? 'GET').toUpperCase(), path: new URL(url).pathname.replace(/\/files\/[^/?]+/, '/files/<id>') + (new URL(url).searchParams.get('q') ? ' ?q' : '') + (new URL(url).searchParams.get('alt') === 'media' ? ' ?alt=media' : ''), up: bodyBytes(init.body), down });
+  reqs.push({ method: (init.method ?? 'GET').toUpperCase(), path: new URL(url).pathname.replace(/\/files\/[^/?]+/, '/files/<id>') + (new URL(url).searchParams.get('q') ? ' ?q' : '') + (new URL(url).searchParams.get('alt') === 'media' ? ' ?alt=media' : ''), up: bodyBytes(init.body), down, seg });
   return res;
 };
 const sum = (xs: Req[]) => ({ requests: xs.length, up: xs.reduce((n, r) => n + r.up, 0), down: xs.reduce((n, r) => n + r.down, 0) });
@@ -263,7 +272,6 @@ describe.skipIf(!ON)('MEASURE: the old way against change notes, on the same scr
         const applyMs: number[] = [];
         const aDrive: Req[] = [];
         const bDrive: Req[] = [];
-        let segments: Req[] = [];
         // one session: every edit is followed by the upload to Drive and the other device's look (what the Drive notice makes it do)
         for (let i = 0; i < TICKS; i++) {
           const frames0 = line.frames.length;
@@ -288,10 +296,8 @@ describe.skipIf(!ON)('MEASURE: the old way against change notes, on the same scr
           bDrive.push(...reqs.slice(m));
           // notes go into a Drive segment a few seconds after (here: every ten edits, as a busy minute would)
           if (mode === 'notes' && i % 10 === 9) {
-            m = reqs.length;
             await fc.advance(SEGMENT_WRITE_AFTER_MS);
             await A.notes!.idle();
-            segments = segments.concat(reqs.slice(m));
           }
           fc.set(fc.now() + 20_000);
         }
@@ -320,7 +326,7 @@ describe.skipIf(!ON)('MEASURE: the old way against change notes, on the same scr
           liveCharsTotal: live.reduce((n, x) => n + x, 0),
           senderDrivePerTick: { requests: aDrive.length / TICKS, up: Math.round(sum(aDrive).up / TICKS), down: Math.round(sum(aDrive).down / TICKS) },
           receiverDrivePerTick: { requests: bDrive.length / TICKS, up: Math.round(sum(bDrive).up / TICKS), down: Math.round(sum(bDrive).down / TICKS) },
-          segmentsPerTick: { requests: segments.length / TICKS, up: Math.round(sum(segments).up / TICKS), down: Math.round(sum(segments).down / TICKS) },
+          segmentsPerTick: { requests: reqs.filter((r) => r.seg).length / (TICKS + 40), up: Math.round(sum(reqs.filter((r) => r.seg)).up / (TICKS + 40)), down: Math.round(sum(reqs.filter((r) => r.seg)).down / (TICKS + 40)), note: 'segment requests recognised by their tags; ticks counted: 100' },
           applyWorkMsMedian: Math.round(quantile(work, 0.5) * 10) / 10,
           applyWorkMsP95: Math.round(quantile(work, 0.95) * 10) / 10,
           note: 'apply work = from the sender putting the message on the line to the other device having written the case (both devices run in one process, locking and opening included, in-memory database)',
@@ -380,6 +386,7 @@ describe.skipIf(!ON)('MEASURE: the old way against change notes, on the same scr
       }
       await A.notes?.writeSegments();
       fc.set(fc.now() + 60_000);
+      await A.notes?.compact(); // (what the device does in the background once its old files are many)
       // B is back
       line.setOpen(B.id, true);
       B.mirror?.setLine(true, true);

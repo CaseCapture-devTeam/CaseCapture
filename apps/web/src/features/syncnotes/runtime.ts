@@ -46,6 +46,13 @@ export const NOTES_SEND_BURST = 40;
 export const NOTES_CATCHUP_EVERY_MS = 5 * 60_000;
 /** After a gap showed, the look is made this long afterwards (more messages are probably on their way). */
 export const NOTES_GAP_LOOK_MS = 1_500;
+/** Catch-up files are read this many at a time. */
+export const SEGMENT_READ_PARALLEL = 4;
+/** A device that was away from the live line for less than this long does not look in Google Drive when the line comes back (nothing it could have missed that a gap would not show). */
+export const LINE_AWAY_LOOK_MS = 20_000;
+/** Own segments older than this are merged into fewer files, once there are at least `SEGMENT_MERGE_MIN` of them. */
+export const SEGMENT_MERGE_AFTER_MS = 30 * 60_000;
+export const SEGMENT_MERGE_MIN = 8;
 /** Waits between looks at Google Drive while a gap is still open (the first look is NOTES_GAP_LOOK_MS after the gap showed). */
 export const GAP_RETRY_MS = [20_000, 60_000, 5 * 60_000, 15 * 60_000] as const;
 /** An open case being typed into waits at most this long for a calm moment before a note is written into it. */
@@ -105,6 +112,8 @@ export interface Notes {
   catchUp(why: string): Promise<void>;
   /** Write this device's notes that are not yet in Google Drive into segments now. */
   writeSegments(): Promise<void>;
+  /** Merge many small old segments of this device into fewer files. Resolves with how many files were merged away. */
+  compact(): Promise<number>;
   /** Put cases right that were closed in the middle of a save. */
   recover(): Promise<number>;
   /** Forget everything in memory (sign-out, leadership lost, tests). */
@@ -158,6 +167,8 @@ export function createNotes(deps: NotesDeps): Notes {
   let gapTries = 0;
   /** Did the case written last have work of its own waiting for upload (see `settle`)? */
   let lastWaiting = false;
+  /** When the live line went down (null: it is open, or never was). */
+  let lineDownAt: number | null = null;
 
   const patch = (fn: (s: ReturnType<typeof store.getState>) => Partial<ReturnType<typeof store.getState>>): void => store.setState((s) => fn(s));
   const count = (f: (s: NotesStats) => Partial<NotesStats>): void => patch((s) => ({ stats: { ...s.stats, ...f(s.stats) } }));
@@ -465,6 +476,26 @@ export function createNotes(deps: NotesDeps): Notes {
     return enqueue(writeSegmentsNow);
   }
 
+  /** Own segments older than half an hour, once there are many small ones, are merged into fewer files (rebuilt from the log; the old files are then removed). Returns how many files were merged away. */
+  async function compactNow(): Promise<number> {
+    const d = dev;
+    const port = deps.segments?.() ?? null;
+    if (!d || !port || !deps.enabled()) return 0;
+    const now = deps.now();
+    const old = (await port.list()).filter((e) => e.d === d.id && now - e.at > SEGMENT_MERGE_AFTER_MS).sort((a, b) => a.first - b.first);
+    if (old.length < SEGMENT_MERGE_MIN) return 0;
+    const run = old.slice(0, 24);
+    const first = run[0]!.first;
+    const last = run[run.length - 1]!.last;
+    const db = deps.getDb();
+    const rows = (await db.noteLog.filter((r) => r.first >= first && r.last <= last).toArray()).sort((a, b) => a.first - b.first);
+    // Only when the log holds every note of the run (it keeps them a day): otherwise the files stay as they are.
+    if (rows.reduce((n, r) => n + (r.last - r.first + 1), 0) !== run.reduce((n, e) => n + (e.last - e.first + 1), 0)) return 0;
+    for (const file of segmentsOf(d.id, rows.map((r) => r.batch), now)) await port.put({ d: d.id, first: file.first, last: file.last }, JSON.stringify(file));
+    await port.remove(run.filter((e) => !(e.first === first && e.last === last)).map((e) => e.fileId));
+    return run.length;
+  }
+
   let tidied = 0;
   async function tidyLater(): Promise<void> {
     const now = deps.now();
@@ -476,6 +507,7 @@ export function createNotes(deps: NotesDeps): Notes {
       if (d && port) {
         const old = expiredSegments(await port.list(), d.id, now);
         if (old.length) await port.remove(old.map((e) => e.fileId));
+        await compactNow();
       }
       // The log: notes that are saved, sent and in Drive for a day (or any note older than the window) are forgotten; so are clock records older than the window.
       const db = deps.getDb();
@@ -502,14 +534,22 @@ export function createNotes(deps: NotesDeps): Notes {
     count((s) => ({ catchUps: s.catchUps + 1 }));
     const need = neededSegments(d.meta.vv, entries, d.id);
     let changes = 0;
-    for (const e of need) {
-      let raw: unknown;
-      try {
-        raw = await port.get(e.fileId);
-      } catch {
-        break; // read again later
+    // The files are read a few at a time (a day's notes may be dozens of small files), and applied in order.
+    const read: Array<{ e: SegmentEntry; file: ReturnType<typeof parseSegment>; failed: boolean }> = need.map((e) => ({ e, file: null, failed: false }));
+    let next = 0;
+    const worker = async (): Promise<void> => {
+      while (next < read.length) {
+        const slot = read[next++]!;
+        try {
+          slot.file = parseSegment(await port.get(slot.e.fileId));
+        } catch {
+          slot.failed = true;
+        }
       }
-      const file = parseSegment(raw);
+    };
+    await Promise.all(Array.from({ length: Math.min(SEGMENT_READ_PARALLEL, read.length) }, worker));
+    for (const { file, failed } of read) {
+      if (failed) break; // read again later
       if (!file) continue;
       count((s) => ({ segmentsRead: s.segmentsRead + 1 }));
       for (const b of file.batches) {
@@ -856,17 +896,21 @@ export function createNotes(deps: NotesDeps): Notes {
   /* ------------------------------ the line ------------------------------ */
 
   function setLine(open: boolean, server: boolean): void {
+    const wasOpen = lineOpen;
     lineOpen = open;
     serverNotes = open && server;
     if (!open) {
+      if (wasOpen || lineDownAt === null) lineDownAt = deps.now();
       if (sendTimer !== null) deps.clearTimer(sendTimer);
       sendTimer = null;
     } else {
+      const away = lineDownAt === null ? Number.POSITIVE_INFINITY : deps.now() - lineDownAt;
+      lineDownAt = null;
       keyAsked = false;
       // What was made while the line was down goes out now, and what other devices made meanwhile is looked for.
       const go = (): void => {
         scheduleSend(0);
-        scheduleCatchUp(500, 'line');
+        if (away > LINE_AWAY_LOOK_MS || dev?.hasHoles()) scheduleCatchUp(500, 'line');
         scheduleSegments(2_000);
       };
       if (dev) go();
@@ -888,6 +932,7 @@ export function createNotes(deps: NotesDeps): Notes {
     waitingDrive = 0;
     persistQueued = false;
     lineOpen = serverNotes = false;
+    lineDownAt = null;
     keyAsked = false;
     for (const t of [sendTimer, segTimer, catchTimer, demoteTimer]) if (t !== null) deps.clearTimer(t);
     sendTimer = segTimer = catchTimer = demoteTimer = null;
@@ -914,6 +959,7 @@ export function createNotes(deps: NotesDeps): Notes {
     setLine,
     catchUp,
     writeSegments,
+    compact: () => enqueue(compactNow),
     recover: () => enqueue(recoverNow),
     reset,
     forget,
