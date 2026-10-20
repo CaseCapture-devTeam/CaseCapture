@@ -2,7 +2,7 @@ import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from '
 import { useTranslation } from 'react-i18next';
 import { useLocation, useRouteError } from 'react-router-dom';
 import { LifeBuoy, RefreshCw, TriangleAlert } from 'lucide-react';
-import { useAppUpdate } from '@/app/appUpdate';
+import { isFramed, useAppUpdate } from '@/app/appUpdate';
 import { isChunkLoadError, recoverFromChunkTrouble } from '@/app/chunkRecovery';
 import { Button } from './primitives';
 import { SectionFold } from './fold';
@@ -63,6 +63,8 @@ export function UpdatingScreen({ error, inline = false }: { error?: unknown; inl
 function ErrorScreenBody({ error, inline = false }: { error?: unknown; inline?: boolean }) {
   const { t } = useTranslation();
   const detail = error === undefined ? '' : errorText(error);
+  // (Inside a frame of another site - the link for another app - "Back to cases" would lead into the app's own sign-in inside the box: only Reload is offered there.)
+  const framed = isFramed();
   return (
     <div className={inline ? 'grid min-h-[60dvh] place-items-center px-5 py-10' : 'grid min-h-dvh place-items-center bg-bg px-5 py-10 text-ink'}>
       <div role="alert" className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 text-center shadow-md sm:p-8">
@@ -77,9 +79,11 @@ function ErrorScreenBody({ error, inline = false }: { error?: unknown; inline?: 
           <Button variant="primary" size="lg" icon={<RefreshCw className="size-4" />} onClick={() => window.location.reload()}>
             {t('errorScreen.reload', 'Reload')}
           </Button>
-          <Button size="lg" icon={<LifeBuoy className="size-4" />} onClick={() => window.location.assign('/cases')}>
-            {t('errorScreen.back', 'Back to cases')}
-          </Button>
+          {!framed && (
+            <Button size="lg" icon={<LifeBuoy className="size-4" />} onClick={() => window.location.assign('/cases')}>
+              {t('errorScreen.back', 'Back to cases')}
+            </Button>
+          )}
         </div>
         {detail && (
           <SectionFold variant="plain" level={3} keepMounted="always" title={t('errorScreen.details', 'Technical details')} titleClassName="text-[13px] font-semibold text-ink-3" className="mt-5 text-start">

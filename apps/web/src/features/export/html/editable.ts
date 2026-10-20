@@ -87,7 +87,7 @@ export const EDIT_SCRIPT =
 /** The page with the buttons' style and script added just before its end, and (when given) the place to scroll back to. */
 export function addEditable(html: string, restore?: { top: number; left: number } | null): string {
   const place = restore && Number.isFinite(restore.top) ? `window.__ccRestore={top:${Math.max(0, Math.round(restore.top))},left:${Math.max(0, Math.round(restore.left || 0))}};` : '';
-  const tag = `<style>${EDIT_CSS}</style><script>${place}${EDIT_SCRIPT}<\/script>`;
+  const tag = `<style>${EDIT_CSS}</style><script>${place}${EDIT_SCRIPT}</script>`;
   const at = html.toLowerCase().lastIndexOf('</body');
   return at < 0 ? html + tag : html.slice(0, at) + tag + html.slice(at);
 }

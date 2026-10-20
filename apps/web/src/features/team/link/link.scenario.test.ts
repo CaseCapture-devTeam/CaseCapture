@@ -7,12 +7,13 @@ import { getSpecialty } from '@/app/stores';
 import { getCase } from '@/features/cases/repo';
 import { parseJourney } from '@/features/cases/journey';
 import { chipKey } from '@/lib/chipAlias';
+import { tombstoneId } from '@/domain/types';
 import { db } from '@/storage/db';
 import { World, fakeImages, makeLeadCase, NAME_MARKER, keySpellings, type Person } from '../teamHarness';
 import { activityFeed, type ActivityRow } from '../activity';
 import { teamI18n } from '../i18n';
 import { sealJsonText } from '../crypto';
-import { makeEntry, mergeJournals, teamView, type JournalEntry } from '../journal';
+import { DIAGNOSIS_STAGE, makeEntry, mergeJournals, teamView, type JournalEntry } from '../journal';
 import { importTeamKey } from '../keys';
 import { syncNow } from '../lead/engine';
 import { importedPhotoId } from '../lead/apply';
@@ -193,6 +194,75 @@ describe('what the link does lands in the real case through the lead engine', ()
       const blobId = w.server.peek(s.teamId)!.blobs.at(-1)!.id;
       expect(await db.photos.get(importedPhotoId(blobId))).toBeTruthy();
     });
+  });
+});
+
+describe('a picture on a line of the diagnosis', () => {
+  const POINT = 'c:deep bite';
+
+  it('is sealed with its point key, shows under that line on the link page at once, and the lead device brings it into the case AND links it to the point', async () => {
+    const s = await setup();
+    const { store } = linkOf(s);
+    await store.open(LINK_ID);
+    await store.addPhoto(LINK_ID, { stageId: DIAGNOSIS_STAGE, pointKey: POINT, role: 'during', file: new Blob(['JPEG-DXPHOTO'], { type: 'image/jpeg' }) });
+    const blobId = w.server.peek(s.teamId)!.blobs.at(-1)!.id;
+    // the link's page: the picture waits for the lead's device, and is already linked to the line
+    const page = await store.open(LINK_ID);
+    const waiting = page.photos.find((p) => p.waiting)!;
+    expect(waiting).toBeTruthy();
+    expect(page.pointPhotos!.points[POINT]!.map((x) => x.id)).toEqual([waiting.id]);
+    // it belongs to no step
+    expect(waiting.stepKey).toBeUndefined();
+    await w.as(lead, async () => {
+      expect((await syncNow(s.caseId, lead.deps)).applied).toBe(true);
+      expect(await db.photos.get(importedPhotoId(blobId))).toBeTruthy();
+      const real = (await getCase(s.caseId))!;
+      expect(real.pointPhotos!.points[POINT]!.map((x) => x.id)).toEqual([importedPhotoId(blobId)]);
+      // not linked to any step
+      expect(Object.values(parseJourney(real.journey)?.photos ?? {}).flat().some((x) => x.id === importedPhotoId(blobId))).toBe(false);
+      // a second pass changes nothing
+      const again = await syncNow(s.caseId, lead.deps);
+      expect(again.applied).toBeFalsy();
+      expect((await getCase(s.caseId))!.pointPhotos!.points[POINT]).toHaveLength(1);
+    });
+  });
+
+  it('is told in the Activity feed as "added a photo to a finding" (no stage), as the clinic system link', async () => {
+    const s = await setup();
+    const { store } = linkOf(s);
+    await store.open(LINK_ID);
+    await store.addPhoto(LINK_ID, { stageId: DIAGNOSIS_STAGE, pointKey: POINT, role: 'during', file: new Blob(['JPEG-DXPHOTO'], { type: 'image/jpeg' }) });
+    const feed = await leadFeed(s);
+    const row = feed.find((r) => r.kind === 'photos')!;
+    expect(row).toBeTruthy();
+    expect(plain(row.text)).toBe('Clinic system link: added 1 photo to a finding');
+    expect(row.stageId).toBeUndefined();
+  });
+
+  it('a picture the lead deleted for good is not brought back and not linked again', async () => {
+    const s = await setup();
+    const { store } = linkOf(s);
+    await store.open(LINK_ID);
+    await store.addPhoto(LINK_ID, { stageId: DIAGNOSIS_STAGE, pointKey: POINT, role: 'during', file: new Blob(['JPEG-DXPHOTO'], { type: 'image/jpeg' }) });
+    const blobId = w.server.peek(s.teamId)!.blobs.at(-1)!.id;
+    await w.as(lead, async () => {
+      const id = importedPhotoId(blobId);
+      await db.tombstones.put({ id: tombstoneId('photo', id), kind: 'photo', refId: id, caseId: s.caseId, at: Date.now() });
+      await syncNow(s.caseId, lead.deps);
+      expect(await db.photos.get(id)).toBeUndefined();
+      expect((await getCase(s.caseId))!.pointPhotos?.points[POINT]).toBeUndefined();
+    });
+  });
+
+  it('an entry with a point key that is not one (a forged or damaged one) is not read at all', async () => {
+    const s = await setup();
+    const { store } = linkOf(s);
+    await store.open(LINK_ID);
+    const before = (await store.open(LINK_ID)).photos.length;
+    await store.addPhoto(LINK_ID, { stageId: DIAGNOSIS_STAGE, pointKey: 'not-a-point-key', role: 'during', file: new Blob(['x'], { type: 'image/jpeg' }) });
+    const page = await store.open(LINK_ID);
+    expect(page.photos.length).toBe(before);
+    expect(page.pointPhotos).toBeUndefined();
   });
 });
 

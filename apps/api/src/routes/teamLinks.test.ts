@@ -6,7 +6,7 @@ import type { D1Meter } from '../db/d1.js';
 import { signAccessToken } from '../lib/tokens.js';
 import { createTestContext, type TestContext } from '../test/helpers.js';
 import { json, makeUser, type TestUser } from '../test/adminHelpers.js';
-import { DAY, accept, addMember, boxOf, call, ct, ctBytes, entryId, invite, makeLead, rows, seedEntries, startCase, type SharedCase } from '../test/teamHelpers.js';
+import { DAY, addMember, boxOf, call, ct, ctBytes, entryId, rows, seedEntries, startCase, type SharedCase } from '../test/teamHelpers.js';
 
 /**
  * The link for another app, version 2: the dentist (lead) makes it, and ONLY a device signed in to the same account reads the case through it and writes ticks, comments, plan edits and

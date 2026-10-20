@@ -108,13 +108,7 @@ export const isLinkPage = (pathname: string): boolean => LINK_PAGE.test(pathname
  * next time the app is opened on its own.
  */
 export function isFramed(): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    return window.top !== window.self;
-  } catch {
-    // reading the top window was refused: that only happens across sites, so it IS a frame
-    return true;
-  }
+  return typeof window !== 'undefined' && pageActions.framed();
 }
 
 /** This page must not reload by itself: a link page (its key lives only in the address) or any frame. */
@@ -123,6 +117,14 @@ export const cannotSelfReload = (): boolean => typeof window !== 'undefined' && 
 /** Indirection so tests can watch the reload (a real page reload is not available in a test environment). */
 export const pageActions = {
   reload: () => window.location.reload(),
+  /** Is this page inside a frame of another page? (A read of the top window that is refused across sites also means yes.) */
+  framed: (): boolean => {
+    try {
+      return window.top !== window.self;
+    } catch {
+      return true;
+    }
+  },
 };
 
 let registration: ServiceWorkerRegistration | undefined;

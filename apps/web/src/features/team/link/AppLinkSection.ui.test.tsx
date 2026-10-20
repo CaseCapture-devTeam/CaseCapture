@@ -1,4 +1,5 @@
 import { webcrypto } from 'node:crypto';
+import { act } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_GLOBAL_FEATURES } from '@casecapture/shared';
@@ -248,39 +249,53 @@ describe('Link for another app (the dentist\'s section)', () => {
 });
 
 describe('the link the dentist made opens the case, and what it does reaches the real case', () => {
-  it('end to end: make the link, open the address in a browser with nothing, type the PIN, tick a step - the lead\'s device puts it in the case', async () => {
+  it('end to end: make the link, open the address on a device signed in to the account (no PIN), tick a step from the page - the lead\'s device puts it in the case; another account sees nothing', async () => {
     await mount();
-    await make('4821');
+    await make();
     const url = new URL(urlOf());
-    const fragment = url.hash.slice(1);
     await h.unmount();
 
-    // another browser: nobody signed in
+    // the browser that shows the link: no database of ours; signed in to the dentist's account
     setTeamStore(null);
     useSession.setState({ status: 'signedOut', user: null as never });
     localStorage.clear();
-    window.history.replaceState(null, '', `${url.pathname}#${fragment}`);
-    await h.mount(
-      <Routes>
-        <Route path="/e/:id" element={<AppLinkPage />} />
-      </Routes>,
-      url.pathname,
-    );
-    await flush(300);
-    await h.type(h.q('[data-testid="link-pin-input"]'), '4821');
-    await h.click(h.q('[data-testid="link-pin-go"]'));
-    await until(() => !!h.q('[data-testid="team-header"]'));
-    expect(h.body()).toContain(NAME_MARKER);
+    setAccessToken(null);
+    net.signIn(lead.userId);
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+    const open = async () => {
+      await h.mount(
+        <Routes>
+          <Route path="/e/:id" element={<AppLinkPage />} />
+        </Routes>,
+        url.pathname,
+      );
+      await until(() => !!h.q('iframe[data-frame]'));
+    };
+
+    // a device signed in to another account gets nothing
+    net.signIn('someone-else');
+    await open();
+    await until(() => h.body().includes('does not open on this account'));
+    expect(h.q('iframe[data-frame]')).toBeNull();
+    expect(h.body()).not.toContain(NAME_MARKER);
+    await h.unmount();
+    setAccessToken(null);
+    net.signIn(lead.userId);
+
+    await open();
+    await flush(600);
+    const frame = h.q('iframe[data-frame]') as HTMLIFrameElement;
+    expect(frame.getAttribute('srcdoc')).toContain(NAME_MARKER);
     expect(i18n.language).toBe('en');
 
-    // tick a step of the first stage through the page itself (the Track chapter)
-    await h.click(h.q('#team-tab-track'));
-    await until(() => h.all('li[data-step]').length > 0);
-    const step = h.all('li[data-step][data-status="planned"]')[0]!;
-    const stepKey = step.getAttribute('data-step')!;
-    await h.click(step.querySelector('button'));
-    await until(() => h.q(`li[data-step="${CSS.escape(stepKey)}"]`)?.getAttribute('data-status') === 'done');
-    expect(h.q(`li[data-step="${CSS.escape(stepKey)}"]`)!.getAttribute('data-status')).toBe('done');
+    // tick the first step of the second stage through the page's own button message
+    const { chipKey } = await import('@/lib/chipAlias');
+    const stepKey = chipKey(c.steps['1']![0]!.text);
+    await act(async () => {
+      window.dispatchEvent(new MessageEvent('message', { data: { type: 'cc-edit', v: 1, action: 'tick', stage: 'p:1', step: stepKey, to: 'done' }, source: frame.contentWindow }));
+    });
+    await until(() => (h.q('iframe[data-frame]') as HTMLIFrameElement).getAttribute('srcdoc')!.includes('data-to="planned" aria-pressed="true"'));
+    expect((h.q('iframe[data-frame]') as HTMLIFrameElement).getAttribute('srcdoc')).toContain(`data-stage="p:1" data-step="${stepKey}" data-to="planned" aria-pressed="true"`);
 
     // the lead's device takes it into the real case
     expect(Object.keys(parseJourney((await getCase(c.id))!.journey)?.marks ?? {})).toHaveLength(0);
