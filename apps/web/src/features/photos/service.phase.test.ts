@@ -18,9 +18,9 @@ let n = 0;
 const at = (y: number, m: number, d: number, h = 10) => new Date(y, m - 1, d, h).getTime();
 const cats = () => photoCategoriesFor(getSpecialty('ortho'));
 /** A JPEG file with the camera date inside it (the file's own "last modified" is deliberately wrong). */
-const dated = (name: string, text: string) => new File([jpegDated(text)], name, { type: 'image/jpeg', lastModified: at(2020, 1, 1) });
+const dated = (name: string, text: string) => new File([jpegDated(text) as BlobPart], name, { type: 'image/jpeg', lastModified: at(2020, 1, 1) });
 /** What a chat app leaves: no camera date; "last modified" is the day it was received. */
-const chat = (name: string) => new File([new Uint8Array([0xff, 0xd8, 0xff, 0xdb, 0, 4, 1, 2, 0xff, 0xda, 0, 3, 0, 1, 2, 0xff, 0xd9])], name, { type: 'image/jpeg', lastModified: at(2026, 3, 12) });
+const chat = (name: string) => new File([new Uint8Array([0xff, 0xd8, 0xff, 0xdb, 0, 4, 1, 2, 0xff, 0xda, 0, 3, 0, 1, 2, 0xff, 0xd9]) as BlobPart], name, { type: 'image/jpeg', lastModified: at(2026, 3, 12) });
 
 async function newCase(createdAt: number) {
   const c = { ...blankCase(getSpecialty('ortho')), createdAt, updatedAt: createdAt };

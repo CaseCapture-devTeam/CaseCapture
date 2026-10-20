@@ -79,7 +79,7 @@ describe('stampToMs (the device clock)', () => {
 describe('readExifDate (a file)', () => {
   const at = new Date(2026, 5, 1).getTime();
   it('reads the camera date of a real-format JPEG file', async () => {
-    const file = new File([jpegWith(tiffBlock('MM', [ascii(0x9003, '2026:03:12 10:41:07')]))], 'IMG_1.jpg', { type: 'image/jpeg', lastModified: new Date(2020, 0, 1).getTime() });
+    const file = new File([jpegWith(tiffBlock('MM', [ascii(0x9003, '2026:03:12 10:41:07')])) as BlobPart], 'IMG_1.jpg', { type: 'image/jpeg', lastModified: new Date(2020, 0, 1).getTime() });
     const ms = (await readExifDate(file, at))!;
     expect(new Date(ms).getMonth()).toBe(2);
     expect(new Date(ms).getDate()).toBe(12);

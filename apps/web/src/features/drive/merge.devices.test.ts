@@ -517,7 +517,7 @@ describe('where a photo sits in the treatment (start, visit, final) travels betw
     const move = async (d: Dev, id: string, fields: Partial<PhotoRecord>) => {
       const h = await on(d);
       await h.photos.put({ ...(await h.photos.get(id))!, ...fields, updatedAt: Date.now() });
-      await edit(d, (c) => void (c.doctor = c.doctor));
+      await edit(d, (c) => void (c.doctor = `${c.doctor}`));
     };
     later();
     await move('B', 'c1-p0', { phase: 'd', visit: 'v:b' });

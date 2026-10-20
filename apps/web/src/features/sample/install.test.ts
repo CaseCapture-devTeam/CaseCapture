@@ -28,6 +28,9 @@ vi.mock('@/features/photos/service', async () => {
       return [rec];
     }),
     setPhotoCover: vi.fn(async (id: string, cover: boolean) => void (await db.photos.update(id, { cover }))),
+    placePhotos: vi.fn(async (moves: Array<{ id: string; place: { phase: 's' | 'd' | 'f'; visit?: string } }>) => {
+      for (const { id, place } of moves) await db.photos.update(id, { phase: place.phase, ...(place.visit ? { visit: place.visit } : {}) });
+    }),
   };
 });
 
@@ -61,6 +64,10 @@ describe.each(['endo', 'ortho', 'sleep'])('the %s sample', (id) => {
     const photos = await db.photos.where('caseId').equals(caseId).toArray();
     expect(photos.map((p) => p.name).sort()).toEqual(recipe.photos.map((p) => p.name).sort());
     expect(photos.filter((p) => p.cover).length).toBe(recipe.photos.filter((p) => p.cover).length);
+    // every drawing is placed in the treatment by what it shows (before: start, during: a visit, after: final), so the album arranges itself by visit from the first look
+    const phaseOf = new Map(recipe.photos.map((r) => [r.name, r.phase === 'before' ? 's' : r.phase === 'after' ? 'f' : 'd']));
+    expect(photos.map((p) => [p.name, p.phase])).toEqual(photos.map((p) => [p.name, phaseOf.get(p.name)]));
+    expect(photos.filter((p) => p.phase === 'd').every((p) => /^d:\d{4}-\d{2}-\d{2}$/.test(p.visit ?? ''))).toBe(true);
     expect(c.beforeIds.length).toBeGreaterThan(0);
     expect(c.afterIds.length).toBeGreaterThan(0);
     expect(photos.some((p) => p.id === c.heroId)).toBe(true);
