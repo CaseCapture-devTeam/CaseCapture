@@ -47,6 +47,7 @@
       team_promoted: 'Your staff role changed.',
       share_signup: 'A colleague joined from a case you shared.',
       share_updated: '{who} updated a case you follow.',
+      share_ask: 'New question about a shared case.',
       generic: 'Something new on CaseCapture.',
     },
     ar: {
@@ -76,6 +77,7 @@
       team_promoted: 'تغيّر دورك في الفريق.',
       share_signup: 'انضم زميل من حالة شاركتها.',
       share_updated: '{who} حدّث حالة تتابعها.',
+      share_ask: 'سؤال جديد عن حالة مشاركة.',
       generic: 'هناك جديد في CaseCapture.',
     },
   };
@@ -86,7 +88,7 @@
   }
 
   var TEAM_TYPES = ['shared_activity', 'shared_mention', 'shared_turn', 'shared_invited', 'shared_joined', 'shared_suggested', 'shared_removed'];
-  var ACCOUNT_TYPES = ['support_reply', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'stage_specialist', 'team_promoted', 'share_signup', 'share_updated'];
+  var ACCOUNT_TYPES = ['support_reply', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'stage_specialist', 'team_promoted', 'share_signup', 'share_updated', 'share_ask'];
   var ENTRY_KINDS = ['step', 'comment', 'proposal', 'decision', 'photo', 'chart'];
   var STAGE_ID_RE = /^[A-Za-z0-9_:-]{1,40}$/;
   var TITLE_RE = /^(dr|doctor|prof|د|دكتور|دكتورة|الدكتور|الدكتورة|أ\.د)\.?\s+/i;
@@ -120,6 +122,7 @@
     if (p.type === 'team_promoted') return '/admin';
     if (p.type === 'share_signup') return '/';
     if (p.type === 'share_updated') return '/cases';
+    if (p.type === 'share_ask') return '/cases';
     if (ACCOUNT_TYPES.indexOf(p.type) >= 0) return '/subscription';
     if (!p.teamCaseId) return SHARED_LIST;
     var base = '/cases/shared/' + encodeURIComponent(p.teamCaseId);

@@ -22,6 +22,8 @@ export const SIMPLE_TEST_CREDITS = {
 export async function seedSimpleTestCatalog(handle: Pick<DbHandle, 'db'>): Promise<void> {
   await handle.db.delete(plans).where(inArray(plans.code, ['basic', 'pro', 'monthly']));
   await handle.db.update(appSettings).set({ value: 2 }).where(eq(appSettings.key, 'trial_cases'));
+  // The older share tests make up to five links for one dentist who has no plan: the free trial and the wallet hold five here (the real defaults are 2 and 3, pinned in shareRevenue.test.ts with the Egypt catalogue).
+  for (const key of ['share_links_trial', 'share_links_wallet']) await handle.db.insert(appSettings).values({ key, value: 5 }).onConflictDoUpdate({ target: appSettings.key, set: { value: 5 } });
   await handle.db.insert(appSettings).values({ key: 'credits', value: SIMPLE_TEST_CREDITS }).onConflictDoUpdate({ target: appSettings.key, set: { value: SIMPLE_TEST_CREDITS } });
   await handle.db.insert(plans).values({
     code: 'monthly',

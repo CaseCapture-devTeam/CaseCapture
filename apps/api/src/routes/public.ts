@@ -1,5 +1,5 @@
 import { Hono, type Context } from 'hono';
-import { PATIENT_PAGE_ID_RE, PORTFOLIO_HANDLE_RE, portfolioReportBodySchema, SHARE_ID_RE, TEAM_CASE_ID_RE, TEAM_ERROR, type PublicTeamInviteResponse, shareBeaconBodySchema, shareVisitBodySchema, type LegalDocResponse, type ShareVisitResponse } from '@casecapture/shared';
+import { PATIENT_PAGE_ID_RE, PORTFOLIO_HANDLE_RE, portfolioReportBodySchema, SHARE_ID_HEADER, SHARE_ID_RE, SHARE_PDF_HEADER, SHARE_PW_HEADER, SHARE_SLUG_RE, shareAskBodySchema, type ShareAskKeyResponse, TEAM_CASE_ID_RE, TEAM_ERROR, type PublicTeamInviteResponse, shareBeaconBodySchema, shareVisitBodySchema, type LegalDocResponse, type ShareVisitResponse } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import { UUID_RE } from '../lib/cursor.js';
 import { ApiError, sendError } from '../lib/errors.js';
@@ -11,9 +11,10 @@ import { getPublicQr } from '../services/qr.js';
 import { readerAvailable } from '../services/receiptReads.js';
 import { openPatientPage } from '../services/patientPages.js';
 import { previewTeamInvite } from '../services/teamCases.js';
-import { OpenThrottle, openShare } from '../services/share.js';
+import { OpenThrottle, openShare, openShareBySlug, type OpenedShare } from '../services/share.js';
+import { askKeyOf, createShareAsk, openSharePdf } from '../services/shareRevenue.js';
 import { openPublicPicture, openPublicPortfolio, reportPortfolio } from '../services/portfolio.js';
-import { recordBeacon, recordVisit } from '../services/shareVisits.js';
+import { placeOf, recordBeacon, recordVisit } from '../services/shareVisits.js';
 import { parseJsonBody } from '../lib/validate.js';
 
 /**
@@ -84,15 +85,10 @@ export function createPublicRoutes(deps: AppDeps): Hono {
   // their browser. One answer for unknown, expired and revoked links, so nobody can tell them apart. Never cached by anyone.
   const shareLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 120 });
   const shareOpenThrottle = new OpenThrottle();
-  app.get('/public/share/:id', rateLimitMiddleware(shareLimiter, deps.now, (c) => clientIp(c)), async (c) => {
-    c.header('Cache-Control', 'no-store');
-    const id = c.req.param('id');
-    const gone = () => sendError(c, 404, 'share_gone', 'This link is no longer available.');
-    if (!SHARE_ID_RE.test(id)) return gone();
-    const count = shareOpenThrottle.shouldCount(id, clientIp(c), deps.now());
-    const found = await openShare({ db, storage: deps.storage }, id, deps.now(), { count });
-    if (!found) return gone();
-    return new Response(found.bytes.slice().buffer as ArrayBuffer, {
+  // What the page needs to know before it opens travels in three small headers (nothing about the case): the link's id (the readable address names it differently), the password-locked key when the link
+  // asks for a password (the page then opens WITHOUT the key part of the address), and whether a PDF can be downloaded.
+  const sendShare = (found: OpenedShare) =>
+    new Response(found.bytes.slice().buffer as ArrayBuffer, {
       status: 200,
       headers: {
         'Content-Type': 'application/octet-stream',
@@ -100,7 +96,45 @@ export function createPublicRoutes(deps: AppDeps): Hono {
         'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff',
         'Cross-Origin-Resource-Policy': 'same-origin',
+        [SHARE_ID_HEADER]: found.id,
+        ...(found.pwBox ? { [SHARE_PW_HEADER]: found.pwBox } : {}),
+        ...(found.hasPdf ? { [SHARE_PDF_HEADER]: '1' } : {}),
       },
+    });
+  app.get('/public/share/:id', rateLimitMiddleware(shareLimiter, deps.now, (c) => clientIp(c)), async (c) => {
+    c.header('Cache-Control', 'no-store');
+    const id = c.req.param('id');
+    const gone = () => sendError(c, 404, 'share_gone', 'This link is no longer available.');
+    if (!SHARE_ID_RE.test(id)) return gone();
+    const count = shareOpenThrottle.shouldCount(id, clientIp(c), deps.now());
+    const found = await openShare({ db, storage: deps.storage }, id, deps.now(), { count });
+    return found ? sendShare(found) : gone();
+  });
+
+  // The readable address of a Pro link, `/dr/<handle>/<name>`: the same encrypted page (and the same headers), found by the dentist's portfolio address and the link's name. One answer for every miss.
+  app.get('/public/share/by/:handle/:slug', rateLimitMiddleware(shareLimiter, deps.now, (c) => clientIp(c)), async (c) => {
+    c.header('Cache-Control', 'no-store');
+    const handle = c.req.param('handle');
+    const slug = c.req.param('slug');
+    const gone = () => sendError(c, 404, 'share_gone', 'This link is no longer available.');
+    if (!PORTFOLIO_HANDLE_RE.test(handle) || !SHARE_SLUG_RE.test(slug)) return gone();
+    const count = shareOpenThrottle.shouldCount(`${handle}/${slug}`, clientIp(c), deps.now());
+    const found = await openShareBySlug({ db, storage: deps.storage }, handle, slug, deps.now(), { count });
+    return found ? sendShare(found) : gone();
+  });
+
+  // The link's PDF (encrypted with the page's key; only a browser that has the key opens it). Never cached.
+  const sharePdfLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 30 });
+  app.get('/public/share/:id/pdf', rateLimitMiddleware(sharePdfLimiter, deps.now, (c) => clientIp(c)), async (c) => {
+    c.header('Cache-Control', 'no-store');
+    const id = c.req.param('id');
+    const gone = () => sendError(c, 404, 'share_gone', 'This link is no longer available.');
+    if (!SHARE_ID_RE.test(id)) return gone();
+    const bytes = await openSharePdf({ db, storage: deps.storage }, id, deps.now());
+    if (!bytes) return gone();
+    return new Response(bytes.slice().buffer as ArrayBuffer, {
+      status: 200,
+      headers: { 'Content-Type': 'application/octet-stream', 'Content-Length': String(bytes.byteLength), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin' },
     });
   });
 
@@ -153,7 +187,7 @@ export function createPublicRoutes(deps: AppDeps): Hono {
     const id = c.req.param('id');
     if (!SHARE_ID_RE.test(id)) return sendError(c, 404, 'share_gone', 'This link is no longer available.');
     const body = await parseJsonBody(c, shareVisitBodySchema);
-    if (!(await recordVisit(db, id, body.visitor, deps.now()))) return sendError(c, 404, 'share_gone', 'This link is no longer available.');
+    if (!(await recordVisit(db, id, body.visitor, deps.now(), placeOf((c.get as (key: string) => unknown)('cf'))))) return sendError(c, 404, 'share_gone', 'This link is no longer available.');
     return c.json({ ok: true } satisfies ShareVisitResponse);
   });
 
@@ -172,6 +206,28 @@ export function createPublicRoutes(deps: AppDeps): Hono {
     if (!parsed.success) throw new ApiError(422, 'validation_failed', 'Some fields are invalid.');
     await recordBeacon(db, id, parsed.data, deps.now());
     return c.body(null, 204);
+  });
+
+  // ---- A viewer's question to the dentist (Pro, see services/shareRevenue.ts). The page asks for the dentist's ACCOUNT public key, locks the question (text, WhatsApp number, consent) with it in the browser and sends the locked
+  // text; we store ciphertext only and tell the dentist generically. One answer for a link that cannot take questions (dead, not Pro, no account lock).
+  const askLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 8 });
+  const askKeyLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 60 });
+  app.get('/public/share/:id/ask-key', rateLimitMiddleware(askKeyLimiter, deps.now, (c) => clientIp(c)), async (c) => {
+    noStore(c);
+    const id = c.req.param('id');
+    if (!SHARE_ID_RE.test(id)) return sendError(c, 404, 'share_gone', 'This link is no longer available.');
+    const publicKey = await askKeyOf({ db, storage: deps.storage }, id, deps.now());
+    return c.json({ publicKey } satisfies ShareAskKeyResponse);
+  });
+  app.post('/public/share/:id/ask', rateLimitMiddleware(askLimiter, deps.now, (c) => clientIp(c)), async (c) => {
+    noStore(c);
+    const id = c.req.param('id');
+    if (!SHARE_ID_RE.test(id)) return sendError(c, 404, 'share_gone', 'This link is no longer available.');
+    const body = await parseJsonBody(c, shareAskBodySchema);
+    const out = await createShareAsk({ db, storage: deps.storage }, id, body.box, deps.now());
+    if (out === 'gone') return sendError(c, 404, 'share_gone', 'This link is no longer available.');
+    if (out === 'full') return sendError(c, 429, 'share_ask_full', 'This doctor cannot take more questions now.');
+    return c.json({ ok: true });
   });
 
   // ---- A dentist's public portfolio (see services/portfolio.ts): READABLE highlights the dentist chose, no login. One 404 for an unknown, unpublished, taken down or removed

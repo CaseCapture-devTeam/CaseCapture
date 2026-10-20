@@ -2,20 +2,23 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } 
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { BellPlus, BellRing, Link2Off, LoaderCircle, Lock, Share2, ShieldAlert, WifiOff, X } from 'lucide-react';
-import { SHARE_ID_RE, type ShareCta } from '@casecapture/shared';
+import { PORTFOLIO_HANDLE_RE, SHARE_ID_RE, SHARE_SLUG_RE, type ShareCta, type ShareDevice } from '@casecapture/shared';
 import { BrandLogo } from '@/ui/BrandLogo';
 import { Button, cx } from '@/ui/primitives';
 import { formatDoctor } from '@/lib/text';
 import { useSession } from '@/features/auth/session';
-import { ShareDecryptError, ShareFormatError, ShareKeyError, decryptHtml, hasWebCrypto, importKey } from './crypto';
-import { fetchPublicShare, postShareVisit, sendShareBeacon } from './api';
+import { ShareDecryptError, ShareFormatError, ShareKeyError, hasWebCrypto, importKey } from './crypto';
+import { fetchPublicShare, postShareVisit, sendShareBeacon, type PublicShareInfo, type ShareRef } from './api';
+import { unwrapKeyWithPassword } from './pwLock';
+import { AskDoctor, ClinicBar, DownloadPdf, PasswordForm } from './ViewerParts';
 import { useNoPageZoom } from './useNoPageZoom';
 import { LOADER_APP_PCT, LOADER_DOWNLOAD_END, LOADER_UNLOCK_END, afterPaint, downloadMeter, loaderDone, loaderFail, loaderSet } from '@/lib/bootLoader';
 import { ForwardSheet } from './ForwardSheet';
-import { forwardLink, recallKey, rememberKey } from './forward';
+import { forwardLink, isLinkKey, recallKey, rememberKey } from './forward';
 import { stashFollow } from './followStash';
 import { HowItWorksGlyph, HowItWorksRing } from './HowItWorksGlyph';
-import { BEACON_EVERY_MS, beaconBody, ctaPlaceFromMessage, doctorFromHtml, endCardFromMessage, getVisitorId, injectShareFrame, lightboxFromMessage, scrollFromMessage, titleFromHtml } from './visit';
+import { BEACON_EVERY_MS, beaconBody, clinicFromHtml, ctaPlaceFromMessage, deviceKind, doctorFromHtml, endCardFromMessage, getVisitorId, injectShareFrame, lightboxFromMessage, lightboxLabelFromMessage, scrollFromMessage, titleFromHtml } from './visit';
+import { decryptHtml as decryptPageHtml } from './crypto';
 
 /** A page that was opened stays readable for this long after, even when the link has died in the meantime (a refresh, a return from another app). */
 export const SHARE_VIEW_KEEP_MS = 24 * 60 * 60 * 1000;
@@ -43,22 +46,35 @@ function markNudgeSeen(id: string): void {
 /** What the "Follow this case" button is doing: `hidden` = it is the dentist's own case (or no key), `on` = this dentist follows it. */
 type FollowUi = { kind: 'idle' } | { kind: 'busy' } | { kind: 'on' } | { kind: 'hidden' } | { kind: 'error'; why: 'failed' | 'followersFull' | 'followsFull' | 'gone' };
 
-type View = { kind: 'loading' } | { kind: 'noKey' } | { kind: 'noCrypto' } | { kind: 'offline' } | { kind: 'gone' } | { kind: 'badKey' } | { kind: 'ready'; html: string };
+/**
+ * What the page is showing. `ready` carries the link's id (a readable address names it differently: the server tells it in a header), the page's key (from the address, or opened by the password; '' when the view was
+ * kept by a refresh and the key was not), whether a PDF can be downloaded and whether the link asks for a password (`pw`). `password` = the page is downloaded, its key is sealed by a password the viewer has to type.
+ */
+type View =
+  | { kind: 'loading' }
+  | { kind: 'noKey' }
+  | { kind: 'noCrypto' }
+  | { kind: 'offline' }
+  | { kind: 'gone' }
+  | { kind: 'badKey' }
+  | { kind: 'password'; shareId: string; pwBox: string; bytes: Uint8Array; hasPdf: boolean }
+  | { kind: 'ready'; html: string; shareId: string; pageKey: string; hasPdf: boolean; pw: boolean };
 
-function readKept(id: string): string | null {
+/** The page kept for a refresh: its text and, for a readable address, the link's id. */
+function readKept(refKey: string): { html: string; shareId: string | null } | null {
   try {
-    const raw = sessionStorage.getItem(shareViewKey(id));
+    const raw = sessionStorage.getItem(shareViewKey(refKey));
     if (!raw) return null;
-    const v = JSON.parse(raw) as { t?: unknown; html?: unknown };
+    const v = JSON.parse(raw) as { t?: unknown; html?: unknown; sid?: unknown };
     if (typeof v.t !== 'number' || typeof v.html !== 'string') return null;
-    return Date.now() - v.t < SHARE_VIEW_KEEP_MS ? v.html : null;
+    return Date.now() - v.t < SHARE_VIEW_KEEP_MS ? { html: v.html, shareId: typeof v.sid === 'string' && SHARE_ID_RE.test(v.sid) ? v.sid : null } : null;
   } catch {
     return null;
   }
 }
-function keep(id: string, html: string): void {
+function keep(refKey: string, html: string, shareId: string): void {
   try {
-    sessionStorage.setItem(shareViewKey(id), JSON.stringify({ t: Date.now(), html }));
+    sessionStorage.setItem(shareViewKey(refKey), JSON.stringify({ t: Date.now(), html, sid: shareId }));
   } catch {
     /* storage blocked or full: the page simply is not kept */
   }
@@ -69,35 +85,44 @@ function keep(id: string, html: string): void {
  * a second request would only inflate the open count).
  */
 const inflight = new Map<string, Promise<View>>();
-function open(id: string, keyB64: string): Promise<View> {
-  const k = `${id}#${keyB64}`;
+function open(ref: ShareRef, refKey: string, keyB64: string): Promise<View> {
+  const k = `${refKey}#${keyB64}`;
   let p = inflight.get(k);
   if (!p) {
     p = (async (): Promise<View> => {
-      // Everything that can be checked on this device comes BEFORE the download: a link that cannot be opened must not use up its first open.
-      let key: CryptoKey;
-      try {
-        key = await importKey(keyB64);
-      } catch (e) {
-        return e instanceof ShareKeyError ? { kind: 'noKey' } : { kind: 'noCrypto' };
+      // A key that is in the address is checked BEFORE the download: a link that cannot be opened must not use up its first open.
+      let key: CryptoKey | null = null;
+      if (keyB64) {
+        try {
+          key = await importKey(keyB64);
+        } catch (e) {
+          return e instanceof ShareKeyError ? { kind: 'noKey' } : { kind: 'noCrypto' };
+        }
       }
       let bytes: Uint8Array | 'gone';
+      let info: PublicShareInfo = { id: null, pwBox: null, hasPdf: false };
       // the loading screen of the link (index.html) follows the download: real bytes when the server says the size, else a slow creep
       const meter = downloadMeter();
       try {
-        bytes = await fetchPublicShare(id, meter.onProgress);
+        bytes = await fetchPublicShare('id' in ref ? ref.id : ref, meter.onProgress, (i) => {
+          info = i;
+        });
       } catch {
         return { kind: 'offline' };
       } finally {
         meter.stop();
       }
       if (bytes === 'gone') return { kind: 'gone' };
+      const shareId = info.id ?? ('id' in ref ? ref.id : '');
+      if (!shareId) return { kind: 'offline' };
       loaderSet(LOADER_DOWNLOAD_END, 'unlock');
+      // No key in the address: a link that asks for a password says so (the page then asks for it); any other link is incomplete.
+      if (!key) return info.pwBox ? { kind: 'password', shareId, pwBox: info.pwBox, bytes, hasPdf: info.hasPdf } : { kind: 'noKey' };
       try {
-        const html = await decryptHtml(bytes, key);
+        const html = await decryptPageHtml(bytes, key);
         loaderSet(LOADER_UNLOCK_END, 'almost');
-        keep(id, html);
-        return { kind: 'ready', html };
+        keep(refKey, html, shareId);
+        return { kind: 'ready', html, shareId, pageKey: keyB64, hasPdf: info.hasPdf, pw: !!info.pwBox };
       } catch (e) {
         return e instanceof ShareDecryptError || e instanceof ShareFormatError ? { kind: 'badKey' } : { kind: 'offline' };
       }
@@ -114,7 +139,7 @@ function open(id: string, keyB64: string): Promise<View> {
  * tapped, which one. Never the key, never the page. `tapped` sends the beacon NOW (before the browser moves on), for the two sign-up buttons.
  */
 function useVisitMeter(id: string, ready: boolean, frame: RefObject<HTMLIFrameElement | null>): { tapped: (cta: ShareCta) => void } {
-  const m = useRef({ visitor: '', visibleMs: 0, since: null as number | null, scroll: 0, last: '' });
+  const m = useRef({ visitor: '', visibleMs: 0, since: null as number | null, scroll: 0, last: '', device: null as ShareDevice | null, zoomed: [] as string[] });
   /** The link whose visit was already announced (a ref, so React's second run of the effect in development does not announce it twice). */
   const announced = useRef<string | null>(null);
   const send = useRef<(cta?: ShareCta) => void>(() => undefined);
@@ -126,6 +151,8 @@ function useVisitMeter(id: string, ready: boolean, frame: RefObject<HTMLIFrameEl
     s.visibleMs = 0;
     s.scroll = 0;
     s.last = '';
+    s.device = deviceKind();
+    s.zoomed = [];
     s.since = document.hidden ? null : Date.now();
     if (announced.current !== id) {
       announced.current = id;
@@ -133,10 +160,11 @@ function useVisitMeter(id: string, ready: boolean, frame: RefObject<HTMLIFrameEl
     }
     const seconds = () => Math.floor((s.visibleMs + (s.since !== null ? Date.now() - s.since : 0)) / 1000);
     const flush = (cta?: ShareCta) => {
-      const body = beaconBody(s.visitor, seconds(), s.scroll, cta);
+      const body = beaconBody(s.visitor, seconds(), s.scroll, cta, { device: s.device, zoomed: s.zoomed });
       const key = JSON.stringify(body);
       if (!cta && key === s.last) return; // nothing new since the last one (hidden and pagehide often arrive together)
       s.last = key;
+      s.zoomed = []; // the pictures opened full screen are told once
       sendShareBeacon(id, body);
     };
     send.current = flush;
@@ -163,6 +191,8 @@ function useVisitMeter(id: string, ready: boolean, frame: RefObject<HTMLIFrameEl
       if (e.source !== frame.current?.contentWindow) return; // only our own frame
       const pct = scrollFromMessage(e.data);
       if (pct !== null && pct > s.scroll) s.scroll = pct;
+      const zoom = lightboxLabelFromMessage(e.data);
+      if (zoom && s.zoomed.length < 3) s.zoomed.push(zoom);
     };
     const timer = window.setInterval(() => {
       if (!document.hidden) flush();
@@ -216,20 +246,37 @@ function StateScreen({ icon, title, body, action }: { icon: ReactNode; title: st
  * scripts work, but it can never reach this app or anything else on the device. Under a slim bar that invites the viewer to create an account.
  */
 export default function SharePage() {
-  const { id = '' } = useParams();
+  const { id: idParam = '', handle, slug } = useParams();
   const { hash } = useLocation();
   const { t, i18n } = useTranslation();
   const key = hash.replace(/^#/, '');
+  // The page is opened by its id (`/s/<id>`) or, for a Pro link, by its readable address (`/dr/<handle>/<name>`): then the link's id is only known once the server has answered.
+  const isSlug = !!handle && !!slug;
+  const ref: ShareRef = useMemo(() => (isSlug ? { handle: handle!, slug: slug! } : { id: idParam }), [isSlug, handle, slug, idParam]);
+  const refKey = isSlug ? `dr/${handle}/${slug}` : idParam;
   const [view, setView] = useState<View>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const [pwBusy, setPwBusy] = useState(false);
+  const [pwWrong, setPwWrong] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
+  const id = view.kind === 'ready' || view.kind === 'password' ? view.shareId : isSlug ? '' : idParam;
   const meter = useVisitMeter(id, view.kind === 'ready', frame);
-  const probed = useMemo(() => (view.kind === 'ready' ? injectShareFrame(view.html, id) : ''), [view, id]);
+  const probed = useMemo(() => (view.kind === 'ready' ? injectShareFrame(view.html, view.shareId) : ''), [view]);
   // Forward: the whole link this page was opened with (the key is the address's `#` part, kept in this tab for a view whose address lost it); never sent anywhere by this page itself.
-  const linkKey = view.kind === 'ready' ? key || recallKey(id) : '';
-  const fwdUrl = useMemo(() => (linkKey ? forwardLink(window.location.origin, id, linkKey) : null), [id, linkKey]);
+  // A link that asks for a password is forwarded WITHOUT its key: the friend types the password too.
+  const pageKey = view.kind === 'ready' ? key || view.pageKey || recallKey(id) : '';
+  const pwLink = view.kind === 'ready' && view.pw;
+  const linkKey = pageKey;
+  const fwdUrl = useMemo(() => {
+    if (view.kind !== 'ready') return null;
+    const origin = window.location.origin;
+    const head = isSlug ? `${origin}/dr/${handle}/${slug}` : `${origin}/s/${id}`;
+    if (pwLink) return head;
+    if (isSlug) return isLinkKey(linkKey) ? `${head}#${linkKey}` : null;
+    return linkKey ? forwardLink(origin, id, linkKey) : null;
+  }, [view.kind, isSlug, handle, slug, id, linkKey, pwLink]);
   useEffect(() => {
-    if (view.kind === 'ready' && key) rememberKey(id, key);
+    if (view.kind === 'ready' && key && id) rememberKey(id, key);
   }, [view.kind, id, key]);
   const [forwardOpen, setForwardOpen] = useState(false);
   const forwardBtn = useRef<HTMLButtonElement>(null);
@@ -241,6 +288,8 @@ export default function SharePage() {
   const nav = useNavigate();
   const [followUi, setFollowUi] = useState<FollowUi>({ kind: 'idle' });
   const caseTitle = useMemo(() => (view.kind === 'ready' ? titleFromHtml(view.html) : ''), [view]);
+  // The clinic's own bar of a Pro link (and its "Ask Dr ..." flag): read from the decrypted page, here in the browser.
+  const clinic = useMemo(() => (view.kind === 'ready' ? clinicFromHtml(view.html) : null), [view]);
   useEffect(() => {
     setFollowUi({ kind: 'idle' });
     if (view.kind !== 'ready' || sessionStatus !== 'signedIn') return;
@@ -363,7 +412,7 @@ export default function SharePage() {
     loaderSet(LOADER_APP_PCT, 'app');
   }, []);
   useEffect(() => {
-    if (view.kind === 'ready') return afterPaint(loaderDone);
+    if (view.kind === 'ready' || view.kind === 'password') return afterPaint(loaderDone);
     if (view.kind !== 'loading') loaderFail();
     return undefined;
   }, [view.kind]);
@@ -372,22 +421,48 @@ export default function SharePage() {
     let live = true;
     const done = (v: View) => live && setView(v);
     setView({ kind: 'loading' });
-    if (!SHARE_ID_RE.test(id)) done({ kind: 'gone' });
+    setPwWrong(false);
+    const malformed = isSlug ? !(PORTFOLIO_HANDLE_RE.test(handle!) && SHARE_SLUG_RE.test(slug!)) : !SHARE_ID_RE.test(idParam);
+    if (malformed) done({ kind: 'gone' });
     else {
-      const kept = readKept(id);
-      if (kept !== null) done({ kind: 'ready', html: kept });
-      else if (!key) done({ kind: 'noKey' });
+      const kept = readKept(refKey);
+      const keptId = kept ? kept.shareId ?? (isSlug ? null : idParam) : null;
+      if (kept && keptId) done({ kind: 'ready', html: kept.html, shareId: keptId, pageKey: '', hasPdf: false, pw: false });
       else if (!hasWebCrypto()) done({ kind: 'noCrypto' });
-      else void open(id, key).then(done);
+      else void open(ref, refKey, key).then(done);
     }
     return () => {
       live = false;
     };
-  }, [id, key, attempt]);
+  }, [ref, refKey, isSlug, handle, slug, idParam, key, attempt]);
+
+  // The password of a locked link: the page key is opened from the sealed one with it, then the page.
+  const onPassword = async (password: string) => {
+    if (view.kind !== 'password') return;
+    setPwBusy(true);
+    setPwWrong(false);
+    const opened = await unwrapKeyWithPassword(view.pwBox, password);
+    let ok: View | null = null;
+    if (opened) {
+      try {
+        const html = await decryptPageHtml(view.bytes, await importKey(opened));
+        keep(refKey, html, view.shareId);
+        ok = { kind: 'ready', html, shareId: view.shareId, pageKey: opened, hasPdf: view.hasPdf, pw: true };
+      } catch {
+        ok = null;
+      }
+    }
+    setPwBusy(false);
+    if (ok) setView(ok);
+    else setPwWrong(true);
+  };
 
   return (
     <div ref={root} className="relative flex h-dvh flex-col overflow-x-clip bg-bg" data-share-view={view.kind}>
       {/* A see-through bar that floats over the case: the case fills the whole screen, and the two things a visitor can do next stay in reach. */}
+      {clinic && view.kind === 'ready' ? (
+        <ClinicBar clinic={clinic} shareId={id} hidden={pictureOpen} onMadeWith={() => meter.tapped('signup')} />
+      ) : (
       <header
         data-share-bar
         data-hidden={pictureOpen ? '' : undefined}
@@ -439,6 +514,7 @@ export default function SharePage() {
           </div>
         </div>
       </header>
+      )}
 
       {view.kind === 'loading' && (
         <div className="grid min-h-0 flex-1 place-items-center px-6 pt-14" role="status" aria-live="polite">
@@ -448,6 +524,7 @@ export default function SharePage() {
           </p>
         </div>
       )}
+      {view.kind === 'password' && <PasswordForm onSubmit={(pw) => void onPassword(pw)} busy={pwBusy} wrong={pwWrong} />}
       {view.kind === 'noKey' && <StateScreen icon={<Link2Off className="size-7" aria-hidden />} title={t('share.page.noKeyTitle')} body={t('share.page.noKeyBody')} />}
       {view.kind === 'noCrypto' && <StateScreen icon={<ShieldAlert className="size-7" aria-hidden />} title={t('share.page.noCryptoTitle')} body={t('share.page.noCryptoBody')} />}
       {view.kind === 'offline' && (
@@ -499,14 +576,17 @@ export default function SharePage() {
           </div>
         </div>
       )}
-      {view.kind === 'ready' && !!linkKey && followUi.kind !== 'hidden' && !pictureOpen && !nudgeOn && (
-        // Bottom corner, above the case page's own fixed "Made with CaseCapture" line; the wrapper lets taps through beside the button.
+      {view.kind === 'ready' && !pictureOpen && !nudgeOn && ((!!linkKey && followUi.kind !== 'hidden') || !!clinic?.ask || (view.hasPdf && !!pageKey)) && (
+        // Bottom corner, above the case page's own fixed "Made with CaseCapture" line; the wrapper lets taps through beside the buttons. Ask the doctor and Download come first (Pro links), then Follow.
         <div className="pointer-events-none absolute inset-x-0 bottom-[calc(2.75rem+env(safe-area-inset-bottom,0px))] z-10 flex flex-col items-start gap-2 px-3" data-share-follow-wrap>
+          {clinic?.ask && <AskDoctor shareId={id} doctor={doctor} onSent={() => meter.tapped('ask')} />}
+          {view.hasPdf && !!pageKey && <DownloadPdf shareId={id} pageKey={pageKey} onTapped={() => meter.tapped('download')} />}
           {followUi.kind === 'error' && (
             <p role="alert" className="pointer-events-auto max-w-xs rounded-xl border border-danger/30 bg-surface px-3 py-2 text-[13px] leading-snug text-ink shadow-lg" data-share-follow-error>
               {t(`share.follow.${followUi.why}`)}
             </p>
           )}
+          {!!linkKey && followUi.kind !== 'hidden' && (
           <button
             type="button"
             onClick={() => void onFollow()}
@@ -524,6 +604,7 @@ export default function SharePage() {
             {followUi.kind === 'busy' ? <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden /> : followUi.kind === 'on' ? <BellRing className="size-4" aria-hidden /> : <BellPlus className="size-4" aria-hidden />}
             {followUi.kind === 'busy' ? t('share.page.followBusy') : followUi.kind === 'on' ? t('share.follow.following') : t('share.follow.cta')}
           </button>
+          )}
         </div>
       )}
       {/* allow-popups: the "Made with CaseCapture" link inside the page opens a new tab; the page still cannot reach this app or its origin. */}

@@ -40,7 +40,7 @@ describe('POST /v1/share', () => {
     expect(res.headers.get('cache-control')).toBe('private, no-store');
     const { share } = await json(res);
     expect(share.id).toMatch(SHARE_ID_RE);
-    expect(share).toEqual({ id: share.id, createdAt: ctx.now(), firstOpenedAt: null, diesAt: ctx.now() + 7 * DAY, size: 300, openCount: 0, lastOpenedAt: null, caseRef: null, keyBox: null, scope: null, hidePatient: null, updatedAt: null, rev: 0, followers: 0 });
+    expect(share).toEqual({ id: share.id, createdAt: ctx.now(), firstOpenedAt: null, diesAt: ctx.now() + 7 * DAY, size: 300, openCount: 0, lastOpenedAt: null, caseRef: null, keyBox: null, scope: null, hidePatient: null, updatedAt: null, rev: 0, followers: 0, slug: null, handle: null, noExpiry: false, hasPassword: false, extraEndsAt: null, download: false });
 
     const stored = await row(ctx, share.id);
     expect(stored).toMatchObject({ user_id: u.id, size: 300, created_at: ctx.now(), first_opened_at: null, revoked_at: null, open_count: 0, last_opened_at: null });
@@ -423,7 +423,7 @@ describe('what the server can learn from a share link', () => {
     }
     // Only these columns exist, so there is nowhere to hold anything else.
     const columns = (await ctx.db.all<{ name: string }>(sql`select name from pragma_table_info('share_links')`)).map((c) => c.name);
-    expect(columns.sort()).toEqual(['case_ref', 'created_at', 'first_opened_at', 'hide_patient', 'id', 'key_box', 'last_opened_at', 'open_count', 'renewed_at', 'rev', 'revoked_at', 'scope', 'size', 'storage_key', 'updated_at', 'user_id']);
+    expect(columns.sort()).toEqual(['case_ref', 'created_at', 'first_opened_at', 'hide_patient', 'id', 'key_box', 'last_opened_at', 'no_expiry', 'open_count', 'pdf_key', 'pdf_size', 'pw_box', 'renewed_at', 'rev', 'revoked_at', 'scope', 'size', 'slug', 'storage_key', 'updated_at', 'user_id']);
   });
 
   it('the stored row is only ids, a size, times and a count', async () => {
@@ -432,7 +432,7 @@ describe('what the server can learn from a share link', () => {
     const { id } = await create(ctx, u, new TextEncoder().encode(MARKER));
     await open(ctx, id);
     const stored = (await row(ctx, id))!;
-    expect(Object.keys(stored).sort()).toEqual(['case_ref', 'created_at', 'first_opened_at', 'hide_patient', 'id', 'key_box', 'last_opened_at', 'open_count', 'renewed_at', 'rev', 'revoked_at', 'scope', 'size', 'storage_key', 'updated_at', 'user_id']);
+    expect(Object.keys(stored).sort()).toEqual(['case_ref', 'created_at', 'first_opened_at', 'hide_patient', 'id', 'key_box', 'last_opened_at', 'no_expiry', 'open_count', 'pdf_key', 'pdf_size', 'pw_box', 'renewed_at', 'rev', 'revoked_at', 'scope', 'size', 'slug', 'storage_key', 'updated_at', 'user_id']);
     expect(String(stored.id)).toMatch(SHARE_ID_RE);
     expect(String(stored.storage_key)).toMatch(/^[a-f0-9]{48}$/);
     expect(stored.size).toBe(MARKER.length);

@@ -5,7 +5,9 @@ import { beforeAfterPhotos, buildContext, type Branding } from '@/features/expor
 import { buildInteractiveHtml } from '@/features/export/html';
 import { stepPairPhotoIds } from '@/features/export/journeyPhotoPlan';
 import { madeWith } from '@/features/export/madeWith';
-import { doctorMeta, titleMeta } from './visit';
+import { shrinkDataUrl } from '@/features/photos/shrink';
+import { paletteForLogo } from '@/features/export/looks/brandPalette';
+import { clinicMetas, doctorMeta, titleMeta } from './visit';
 
 /** What the shared page is made of. `highlights`: the cover strip, before / after (and the before / after pairs of the steps), the plan and a short "What we did" list. `full`: the whole web page. */
 export type ShareScope = 'highlights' | 'full';
@@ -26,7 +28,17 @@ export interface ShareBuildOptions {
   watermark?: string | null;
   /** The owner's switch for the treatment journey (default on). */
   journey?: boolean;
+  /**
+   * A Pro clinic link: the page also carries the clinic's own bar (name, small logo, two colours, the WhatsApp number of the "Book at ..." button) and, when the dentist can take questions, the "Ask Dr ..."
+   * flag, all in small `<meta>` tags INSIDE the page (so they are encrypted with it and reach nobody but the viewer's browser). Missing = a plain link.
+   */
+  pro?: { whatsapp: string; ask: boolean };
 }
+
+/** The colours of the clinic's bar when the logo gives none: the app's own teal and a warm gold. */
+const BAR_DEFAULTS = { primary: '#0f5c6e', accent: '#f2c14e' } as const;
+/** The logo of the clinic bar is shown at about 40 px: 96 px keeps it sharp on a phone and the tag small. */
+export const BAR_LOGO_MAX = 96;
 
 export interface ShareBuild {
   /** The finished page, one self-contained text (pictures inside). */
@@ -61,7 +73,14 @@ export async function buildShareHtml(c: CaseRecord, sp: Specialty, photos: Photo
   const meta = doctorMeta(ctx.doctor);
   // A short plain title (specialty and case type, never the patient) for the "Followed cases" list of a dentist who follows the page.
   const title = titleMeta([lang === 'ar' && sp.nameAr ? sp.nameAr : sp.name, c.casetype].filter(Boolean).join(' · '));
-  if (meta || title) html = html.replace('<meta charset="utf-8">', (m) => m + meta + title);
+  // The clinic's own bar (a Pro link): read from the decrypted page in the viewer's browser, nothing new for the server.
+  let clinic = '';
+  if (opts.pro && opts.brand?.clinic) {
+    const logo = opts.brand.logoDataUrl ? await shrinkDataUrl(opts.brand.logoDataUrl, BAR_LOGO_MAX).catch(() => '') : '';
+    const palette = logo ? await paletteForLogo(logo).catch(() => null) : null;
+    clinic = clinicMetas({ name: opts.brand.clinic, logo: logo || '', primary: palette?.primary ?? BAR_DEFAULTS.primary, accent: palette?.accent ?? BAR_DEFAULTS.accent, whatsapp: opts.pro.whatsapp, ask: opts.pro.ask });
+  }
+  if (meta || title || clinic) html = html.replace('<meta charset="utf-8">', (m) => m + meta + title + clinic);
 
   // Which pictures are on the page: all of them in the full page; only the cover strip, the hero, the before / after pair and the before / after pairs of the steps in the highlights.
   // the "Cover / profile photo" group (kind 'profile') is a picture of the patient's face too: it needs the patient's agreement like the face group does

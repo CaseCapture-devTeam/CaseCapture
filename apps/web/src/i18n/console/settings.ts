@@ -113,6 +113,10 @@ const en = {
   patientPageFreeHint: "Each dentist's first N patient pages are free; after that a patient page costs one case, once per case. 0 means no free pages. Updating a page is always free.",
   teamCaseFree: 'Free shared cases per dentist',
   teamCaseFreeHint: "Each dentist's first N shared cases are free; after that sharing a case costs one case, once per case. 0 means no free shared cases. Adding colleagues, comments and updates are always free.",
+  shareLinksTrial: 'Live share links on the free trial',
+  shareLinksTrialHint: 'How many share links a dentist on the free trial can keep alive at once (1 to 200). Paid plans have their own number (Plans).',
+  shareLinksWallet: 'Live share links with wallet credit only',
+  shareLinksWalletHint: 'The same for a dentist with no plan who holds or has used wallet credit (1 to 200).',
   videoFree: 'Free case videos per dentist',
   videoFreeHint: "Each dentist's first N case videos are free; after that a case video costs one case, once per case. Making the video of the same case again is always free. 0 means no free videos.",
 
@@ -306,6 +310,10 @@ const ar = {
   patientPageFreeHint: 'أول N صفحة مريض لكل طبيب مجانية؛ بعد ذلك تكلّف صفحة المريض حالة واحدة، مرة واحدة لكل حالة. الصفر يعني بلا صفحات مجانية. تحديث الصفحة مجاني دائمًا.',
   teamCaseFree: 'الحالات المشتركة المجانية لكل طبيب',
   teamCaseFreeHint: 'أول N حالة مشتركة لكل طبيب مجانية؛ بعد ذلك تكلّف مشاركة الحالة حالة واحدة، مرة واحدة لكل حالة. الصفر يعني بلا حالات مشتركة مجانية. إضافة الزملاء والتعليقات والتحديثات مجانية دائمًا.',
+  shareLinksTrial: 'روابط المشاركة الفعّالة في التجربة المجانية',
+  shareLinksTrialHint: 'كم رابط مشاركة يمكن لطبيب في التجربة المجانية إبقاؤه فعّالًا في نفس الوقت (من 1 إلى 200). للباقات المدفوعة عدد خاص بها (الباقات).',
+  shareLinksWallet: 'روابط المشاركة الفعّالة بالرصيد فقط',
+  shareLinksWalletHint: 'الأمر نفسه لطبيب بلا باقة يملك رصيدًا في المحفظة أو استخدمه (من 1 إلى 200).',
   videoFree: 'فيديوهات الحالات المجانية لكل طبيب',
   videoFreeHint: 'أول N فيديو حالة لكل طبيب مجاني؛ بعد ذلك يكلّف فيديو الحالة حالة واحدة، مرة واحدة لكل حالة. إعادة صنع فيديو الحالة نفسها مجانية دائمًا. الصفر يعني بلا فيديوهات مجانية.',
 
