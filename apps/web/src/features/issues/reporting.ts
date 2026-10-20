@@ -5,7 +5,7 @@ import { useSettings } from '@/app/stores';
 import { ownBuildId } from '@/app/buildId';
 import { getDeviceId } from '@/features/sync/deviceId';
 import type { PassReport } from '@/features/drive/passReport';
-import { appErrorReport, picturesStuckReport, requestsFailingReport, syncReportFor, updateFailedReport, userReport, videoFailedReport, type DraftReport } from './collect';
+import { appErrorReport, picturesStuckReport, requestsFailingReport, syncReportFor, updateFailedReport, updateRecoveredReport, userReport, videoFailedReport, type DraftReport } from './collect';
 import { readIssueDevice } from './device';
 import {
   changedTallies,
@@ -178,6 +178,11 @@ export function reportAppError(error: unknown, componentStack?: unknown): void {
 /** The silent update of the app could not be switched on (not for "offline": that is the internet). */
 export function reportUpdateFailed(info: { online: boolean; waiting: boolean }): void {
   void submitReport(updateFailedReport({ ...info, swSupported: typeof navigator !== 'undefined' && 'serviceWorker' in navigator }));
+}
+
+/** The update needed the hard recovery (the offline copy was dropped to reach the new version). Resolves when the report is queued (or refused); never throws. */
+export async function reportUpdateRecovered(info: { why: 'no_worker' | 'still_old'; attempts: number }): Promise<void> {
+  await submitReport(updateRecoveredReport({ ...info, swSupported: typeof navigator !== 'undefined' && 'serviceWorker' in navigator }));
 }
 
 /** A video could not be made. */

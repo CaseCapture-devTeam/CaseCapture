@@ -205,6 +205,11 @@ const en = {
       cause: 'The browser’s helper (service worker) failed or took too long.',
       action: 'The dentist is still on the old version. See whether it happens on one browser or system in the example.',
     },
+    update_recovered: {
+      meaning: 'The update reached the new version only after the app dropped its saved copy and loaded again from the internet (done by itself, the dentist pressed nothing).',
+      cause: 'The old saved copy would have shown the old version again: the new one was not downloaded yet, or the phone was slow to switch to it.',
+      action: 'Nothing to do for one report. Many reports from one browser or system mean its updates need a closer look.',
+    },
     video_failed: {
       meaning: 'A case video could not be made.',
       cause: 'The browser’s video encoder failed or ran out of memory. The example shows its own words.',
@@ -434,6 +439,11 @@ const ar = {
       meaning: 'تعذّر تفعيل التحديث الهادئ إلى نسخة أحدث.',
       cause: 'فشل مساعد المتصفح (service worker) أو استغرق وقتًا طويلًا.',
       action: 'ما زال الطبيب على النسخة القديمة. انظر في المثال هل يحدث على متصفح أو نظام بعينه.',
+    },
+    update_recovered: {
+      meaning: 'وصل التحديث إلى النسخة الجديدة فقط بعد أن حذف التطبيق نسخته المحفوظة وأعاد التحميل من الإنترنت (تلقائيًا، دون أن يضغط الطبيب شيئًا).',
+      cause: 'كانت النسخة المحفوظة القديمة ستُظهر النسخة القديمة مرة أخرى: الجديدة لم تُنزَّل بعد، أو كان الهاتف بطيئًا في التبديل إليها.',
+      action: 'لا شيء يلزم لبلاغ واحد. بلاغات كثيرة من متصفح أو نظام واحد تعني أن تحديثاته تحتاج نظرة أقرب.',
     },
     video_failed: {
       meaning: 'تعذّر إنشاء فيديو حالة.',

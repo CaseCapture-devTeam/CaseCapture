@@ -9,8 +9,10 @@ interface RegisterOpts {
 }
 const h = vi.hoisted(() => ({ opts: null as null | RegisterOpts, live: vi.fn() }));
 // "Which build is live?" (/version.json) is answered by the test.
-const reported = vi.hoisted(() => ({ update: vi.fn() }));
-vi.mock('@/features/issues/reporting', () => ({ reportUpdateFailed: reported.update }));
+const reported = vi.hoisted(() => ({ update: vi.fn(), recovered: vi.fn(async () => undefined), dropped: vi.fn(async () => undefined) }));
+vi.mock('@/features/issues/reporting', () => ({ reportUpdateFailed: reported.update, reportUpdateRecovered: reported.recovered }));
+// The hard recovery drops the offline copy (all service workers and Cache Storage): watched here.
+vi.mock('./offlineCopy', () => ({ dropOfflineCopy: reported.dropped }));
 vi.mock('./liveBuild', () => ({ fetchLiveBuild: h.live, OPEN_CHECK_MS: 1500, POLL_CHECK_MS: 6000 }));
 vi.mock('virtual:pwa-register', () => ({
   registerSW: vi.fn((opts: RegisterOpts) => {
@@ -29,21 +31,25 @@ import {
   CHECK_GUARD_MS,
   CHECK_THROTTLE_MS,
   DOWNLOAD_TIMEOUT_MS,
-  FORCE_GAP_MS,
-  FORCE_KEY,
-  FORCE_RETRY_GAP_MS,
+  MAX_RETRY_GAP_MS,
+  MIN_RETRY_GAP_MS,
   RELOAD_WATCHDOG_MS,
   SWITCH_TIMEOUT_MS,
+  TARGET_KEY,
   forceUpdate,
   isFramed,
   isSafeToAutoUpdate,
   noteChunkTrouble,
   noteServerBuild,
   pageActions,
+  readTarget,
   refreshApp,
+  retryGap,
   setCurrentPath,
   startAppUpdate,
   useAppUpdate,
+  verifyAfterUpdate,
+  type UpdateTarget,
 } from './appUpdate';
 
 class FakeWorker extends EventTarget {
@@ -117,6 +123,10 @@ beforeEach(() => {
   h.opts = null;
   h.live.mockReset().mockResolvedValue(null);
   window.sessionStorage.clear();
+  window.localStorage.clear();
+  reported.update.mockClear();
+  reported.recovered.mockClear();
+  reported.dropped.mockClear();
   resetBeforeUpdate();
   resetBusy();
   window.history.pushState({}, '', '/cases/abc123def456/photos');
@@ -207,13 +217,15 @@ describe('app update: Refresh', () => {
     expect(reload).not.toHaveBeenCalled();
 
     const done = refreshApp();
-    await done;
+    await settle();
     expect(w.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
     expect(state().applying).toBe(true);
+    // it waits for the new version to take over: no reload yet
     expect(reload).not.toHaveBeenCalled();
 
     container.dispatchEvent(new Event('controllerchange'));
     container.dispatchEvent(new Event('controllerchange'));
+    await done;
     await vi.advanceTimersByTimeAsync(SWITCH_TIMEOUT_MS * 2);
     expect(reload).toHaveBeenCalledTimes(1);
   });
@@ -223,9 +235,10 @@ describe('app update: Refresh', () => {
     const w = newVersionWaiting();
     const a = refreshApp();
     const b = refreshApp();
-    await Promise.all([a, b]);
+    await settle();
     expect(w.postMessage).toHaveBeenCalledTimes(1);
     container.dispatchEvent(new Event('controllerchange'));
+    await Promise.all([a, b]);
     await vi.advanceTimersByTimeAsync(SWITCH_TIMEOUT_MS * 2);
     expect(reload).toHaveBeenCalledTimes(1);
   });
@@ -237,7 +250,8 @@ describe('app update: Refresh', () => {
     reg.update.mockImplementation(async () => {
       reg.waiting = next;
     });
-    await refreshApp();
+    void refreshApp();
+    await settle();
     expect(reg.update).toHaveBeenCalledTimes(1);
     expect(next.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
     container.dispatchEvent(new Event('controllerchange'));
@@ -256,9 +270,10 @@ describe('app update: Refresh', () => {
     reg.installing = null;
     reg.waiting = next;
     next.setState('installed');
-    await run;
+    await settle();
     expect(next.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
     container.dispatchEvent(new Event('controllerchange'));
+    await run;
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
@@ -268,10 +283,23 @@ describe('app update: Refresh', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it('timeout fallback: if the browser never hands the page over, it reloads anyway after a few seconds', async () => {
+  it('the new worker reports "activated" before the hand-over: that is enough, the reload follows', async () => {
     await boot();
     const w = newVersionWaiting();
-    await refreshApp();
+    void refreshApp();
+    await settle();
+    expect(reload).not.toHaveBeenCalled();
+    w.setState('activated');
+    await settle();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('timeout fallback: if the browser never hands the page over, it reloads anyway after 15 seconds (a slow phone; the page comes from the network first)', async () => {
+    expect(SWITCH_TIMEOUT_MS).toBe(15_000);
+    await boot();
+    const w = newVersionWaiting();
+    void refreshApp();
+    await settle();
     expect(w.postMessage).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(SWITCH_TIMEOUT_MS - 1);
     expect(reload).not.toHaveBeenCalled();
@@ -314,7 +342,8 @@ describe('app update: Refresh', () => {
     await boot();
     online = false;
     const w = newVersionWaiting();
-    await refreshApp();
+    void refreshApp();
+    await settle();
     expect(w.postMessage).toHaveBeenCalledTimes(1);
     expect(state().problem).toBeNull();
   });
@@ -327,16 +356,55 @@ describe('app update: Refresh', () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
-  it('a download that never finishes ends with a message, not a frozen button', async () => {
+  it('a download that is still going after 20 seconds (a slow phone): the page reloads anyway, it comes from the network and the download goes on by itself', async () => {
     await boot();
     const next = new FakeWorker('installing');
     reg.update.mockImplementation(async () => {
       reg.installing = next;
     });
     const run = refreshApp();
-    await vi.advanceTimersByTimeAsync(DOWNLOAD_TIMEOUT_MS + 1);
+    await vi.advanceTimersByTimeAsync(DOWNLOAD_TIMEOUT_MS - 1);
+    expect(reload).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2);
     await run;
-    expect(state()).toMatchObject({ applying: false, problem: 'failed' });
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(reported.dropped).not.toHaveBeenCalled();
+  });
+
+  it('a download that broke while offline says "offline" and does not reload', async () => {
+    await boot();
+    const next = new FakeWorker('installing');
+    reg.update.mockImplementation(async () => {
+      reg.installing = next;
+    });
+    const run = refreshApp();
+    await settle();
+    online = false;
+    next.setState('redundant');
+    await run;
+    expect(state()).toMatchObject({ applying: false, problem: 'offline' });
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('no new worker found although a newer build is live: no plain reload under the old worker, the offline copy is dropped first (the hard recovery)', async () => {
+    setBuildId('b1');
+    await boot();
+    reload.mockClear();
+    await refreshApp('b2');
+    expect(reported.dropped).toHaveBeenCalledTimes(1);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(reported.dropped.mock.invocationCallOrder[0]).toBeLessThan(reload.mock.invocationCallOrder[0]!);
+    expect(reported.recovered).toHaveBeenCalledWith({ why: 'no_worker', attempts: 1 });
+  });
+
+  it('no new worker and nothing newer known: a plain reload (nothing is dropped)', async () => {
+    setBuildId('b1');
+    await boot();
+    reload.mockClear();
+    await refreshApp('b1');
+    await refreshApp(null);
+    expect(reported.dropped).not.toHaveBeenCalled();
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it('a waiting version that has already gone redundant when Refresh is tapped just reloads', async () => {
@@ -779,15 +847,20 @@ describe('forced update: a newer build is published while the app is open', () =
     expect(w.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
   });
 
-  it('...unless this page already IS the live build (it came from the network while the worker caught up)', async () => {
+  it('...unless this page already IS the live build (it came from the network first): the worker is then only switched on quietly, no reload, no screen', async () => {
     setBuildId('b1');
     await boot();
     liveIs('b1');
     const w = newVersionWaiting();
     h.opts!.onNeedRefresh!();
     await settle();
-    expect(w.postMessage).not.toHaveBeenCalled();
+    expect(w.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+    expect(state().applying).toBe(false);
+    // its takeover is not news: no "this page is old" and no reload
+    container.dispatchEvent(new Event('controllerchange'));
+    await settle();
     expect(reload).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem(TARGET_KEY)).toBeNull();
   });
 
   it('another window switched the new version on: this page is old, so it reloads onto it at once', async () => {
@@ -827,7 +900,11 @@ describe('a page inside a frame (the link for another app in another company sys
     expect(w.postMessage).not.toHaveBeenCalled();
     expect(reload).not.toHaveBeenCalled();
     expect(document.getElementById('cc-boot')).toBeNull();
-    expect(window.sessionStorage.getItem(FORCE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(TARGET_KEY)).toBeNull();
+    // and the check after an update never acts in a frame either
+    window.localStorage.setItem(TARGET_KEY, JSON.stringify({ target: 'b2', from: 'b1', at: Date.now(), attempts: 1, hard: false, next: 0, verify: true }));
+    await expect(verifyAfterUpdate(async () => 'b2')).resolves.toBe('none');
+    expect(reported.dropped).not.toHaveBeenCalled();
   });
 
   it('never reloads by itself for the silent update or the picture repair either (it is never a safe moment)', () => {
@@ -873,73 +950,174 @@ describe('forced update: link pages and the loop guard', () => {
     expect(document.getElementById('cc-boot')).toBeNull();
   });
 
-  it('a page that comes back still older than the build does not try again for the same build (one forced reload per build per tab)', async () => {
+  it('the update under way is written down on this device (localStorage: it survives the reload and a closed app): for which build, from which build, try 1, to be checked', async () => {
     setBuildId('b1');
     await boot();
-    const w = newVersionWaiting();
+    newVersionWaiting();
     h.live.mockResolvedValue('b2');
     noteServerBuild('b2');
     await settle();
-    container.dispatchEvent(new Event('controllerchange'));
-    expect(reload).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(window.sessionStorage.getItem(FORCE_KEY)!)).toMatchObject({ build: 'b2', pending: true });
-    // the "new" page: same tab (sessionStorage stays), still the old files, the same live build
-    stop();
-    reload.mockClear();
-    reg.waiting = null;
-    await boot();
-    h.live.mockResolvedValue('b2');
-    await expect(forceUpdate('live', 'b2')).resolves.toBe('skipped');
-    expect(reload).not.toHaveBeenCalled();
-    expect(w.postMessage).toHaveBeenCalledTimes(1);
+    expect(readTarget()).toEqual({ target: 'b2', from: 'b1', at: Date.now(), attempts: 1, hard: false, next: Date.now() + MIN_RETRY_GAP_MS, verify: true });
+    expect(window.sessionStorage.getItem('cc.forceUpdate')).toBeNull();
   });
 
-  it('a build newer still gets its own try', async () => {
+  it('the tries for one build are spaced out: never two within 30 s, then 1, 2, 4, 8 and at most 10 minutes apart (no reload loop, ever)', async () => {
+    expect([1, 2, 3, 4, 5, 6, 7, 50].map(retryGap)).toEqual([30_000, 60_000, 120_000, 240_000, 480_000, 600_000, 600_000, MAX_RETRY_GAP_MS]);
     setBuildId('b1');
     await boot();
-    const w = newVersionWaiting();
-    h.live.mockResolvedValue('b2');
-    noteServerBuild('b2');
+    // try 1 was made a moment ago (its page came back still old and checked itself)
+    window.localStorage.setItem(TARGET_KEY, JSON.stringify({ target: 'b2', from: 'b1', at: Date.now(), attempts: 1, hard: true, next: Date.now() + MIN_RETRY_GAP_MS, verify: false }));
+    newVersionWaiting();
+    await expect(forceUpdate('live', 'b2')).resolves.toBe('skipped');
+    await vi.advanceTimersByTimeAsync(MIN_RETRY_GAP_MS - 1);
+    await expect(forceUpdate('poll', 'b2')).resolves.toBe('skipped');
+    expect(reload).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    // try 2 is allowed now, and the one after waits a minute
+    void forceUpdate('poll', 'b2');
     await settle();
-    expect(w.postMessage).toHaveBeenCalledTimes(1);
-    stop();
-    reg.waiting = null;
+    expect(readTarget()).toMatchObject({ attempts: 2, next: Date.now() + 60_000 });
+  });
+
+  it('a build newer still gets its own try at once', async () => {
+    setBuildId('b1');
     await boot();
-    const w2 = newVersionWaiting();
-    h.live.mockResolvedValue('b3');
+    window.localStorage.setItem(TARGET_KEY, JSON.stringify({ target: 'b2', from: 'b1', at: Date.now(), attempts: 3, hard: true, next: Date.now() + 100_000, verify: false }));
+    const w = newVersionWaiting();
     void forceUpdate('live', 'b3');
     await settle();
-    expect(w2.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+    expect(w.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+    expect(readTarget()).toMatchObject({ target: 'b3', attempts: 1, hard: false });
   });
 
-  it('a build we cannot name is tried once a minute at most', async () => {
+  it('a build we cannot name is spaced out the same way', async () => {
     await boot();
-    window.sessionStorage.setItem(FORCE_KEY, JSON.stringify({ build: 'unknown', at: Date.now(), pending: false }));
+    window.localStorage.setItem(TARGET_KEY, JSON.stringify({ target: 'unknown', from: null, at: Date.now(), attempts: 1, hard: false, next: Date.now() + MIN_RETRY_GAP_MS, verify: false }));
     await expect(forceUpdate('chunk')).resolves.toBe('skipped');
-    await vi.advanceTimersByTimeAsync(FORCE_GAP_MS);
+    await vi.advanceTimersByTimeAsync(MIN_RETRY_GAP_MS);
     const w = newVersionWaiting();
     void forceUpdate('chunk');
     await settle();
     expect(w.postMessage).toHaveBeenCalled();
   });
 
-  it('a page that comes back with a version STILL waiting stops forcing on that page load', async () => {
-    window.sessionStorage.setItem(FORCE_KEY, JSON.stringify({ build: 'b2', at: Date.now(), pending: true }));
+  it('a damaged or week-old note is ignored', () => {
+    window.localStorage.setItem(TARGET_KEY, '{not json');
+    expect(readTarget()).toBeNull();
+    window.localStorage.setItem(TARGET_KEY, JSON.stringify({ target: 'b2', from: 'b1', at: Date.now() - 8 * 24 * 60 * 60 * 1000, attempts: 1, hard: false, next: 0, verify: true }));
+    expect(readTarget()).toBeNull();
+    window.localStorage.setItem(TARGET_KEY, JSON.stringify({ target: 7 }));
+    expect(readTarget()).toBeNull();
+  });
+});
+
+describe('the page that comes back after an update reload checks itself (verifyAfterUpdate)', () => {
+  const note = (over: Partial<UpdateTarget> = {}) =>
+    window.localStorage.setItem(TARGET_KEY, JSON.stringify({ target: 'b2', from: 'b1', at: Date.now(), attempts: 1, hard: false, next: Date.now() + MIN_RETRY_GAP_MS, verify: true, ...over }));
+  const liveIs = (id: string | null) => async () => id;
+
+  it('nothing under way: nothing to do', async () => {
     setBuildId('b1');
-    const w = newVersionWaiting();
-    container.controller = reg.active;
-    stop = startAppUpdate();
-    h.opts!.onRegisteredSW!('/sw.js', reg as unknown as ServiceWorkerRegistration);
-    await settle();
-    expect(w.postMessage).not.toHaveBeenCalled();
-    await expect(forceUpdate('live', 'b3')).resolves.toBe('skipped');
+    await expect(verifyAfterUpdate(liveIs('b2'))).resolves.toBe('none');
+    expect(reload).not.toHaveBeenCalled();
   });
 
-  it('a page that comes back on the new version clears the "pending" mark', async () => {
-    window.sessionStorage.setItem(FORCE_KEY, JSON.stringify({ build: 'b2', at: Date.now(), pending: true }));
+  it('the page is the new build: it worked, the note goes', async () => {
     setBuildId('b2');
+    note();
+    await expect(verifyAfterUpdate(liveIs('b2'))).resolves.toBe('ok');
+    expect(window.localStorage.getItem(TARGET_KEY)).toBeNull();
+    expect(reported.dropped).not.toHaveBeenCalled();
+  });
+
+  it('the page is a build newer still: it worked too', async () => {
+    setBuildId('b3');
+    note();
+    await expect(verifyAfterUpdate(liveIs('b3'))).resolves.toBe('ok');
+    expect(window.localStorage.getItem(TARGET_KEY)).toBeNull();
+  });
+
+  it('STILL the old build while the new one is live: the hard recovery (offline copy dropped, then the reload), once, and it is counted', async () => {
+    setBuildId('b1');
+    note();
+    await expect(verifyAfterUpdate(liveIs('b2'))).resolves.toBe('recovering');
+    expect(reported.dropped).toHaveBeenCalledTimes(1);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(reported.dropped.mock.invocationCallOrder[0]).toBeLessThan(reload.mock.invocationCallOrder[0]!);
+    expect(reported.recovered).toHaveBeenCalledWith({ why: 'still_old', attempts: 2 });
+    expect(readTarget()).toMatchObject({ target: 'b2', from: 'b1', attempts: 2, hard: true, verify: true });
+  });
+
+  it('still old AFTER the hard recovery (the server is not fully live yet): no second recovery, the app opens, and the next try waits', async () => {
+    setBuildId('b1');
+    note({ attempts: 2, hard: true });
+    await expect(verifyAfterUpdate(liveIs('b2'))).resolves.toBe('later');
+    expect(reported.dropped).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+    expect(readTarget()).toMatchObject({ verify: false, next: Date.now() + retryGap(2) });
+    // and a trigger before then does nothing
     await boot();
-    expect(JSON.parse(window.sessionStorage.getItem(FORCE_KEY)!).pending).toBe(false);
+    await expect(forceUpdate('live', 'b2')).resolves.toBe('skipped');
+  });
+
+  it('no internet (or no answer): the offline copy is NEVER dropped; the app opens as it is and tries later', async () => {
+    setBuildId('b1');
+    note();
+    await expect(verifyAfterUpdate(liveIs(null))).resolves.toBe('later');
+    online = false;
+    note();
+    await expect(verifyAfterUpdate(liveIs('b2'))).resolves.toBe('later');
+    expect(reported.dropped).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('the publish was taken back (the live build is this page again): nothing to do', async () => {
+    setBuildId('b1');
+    note();
+    await expect(verifyAfterUpdate(liveIs('b1'))).resolves.toBe('ok');
+    expect(window.localStorage.getItem(TARGET_KEY)).toBeNull();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('never on a link page: the note waits for the app itself', async () => {
+    window.history.pushState({}, '', '/p/AbCdEfGhIjKlMnOp');
+    setBuildId('b1');
+    note();
+    await expect(verifyAfterUpdate(liveIs('b2'))).resolves.toBe('none');
+    expect(reported.dropped).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+    expect(readTarget()).toMatchObject({ verify: true });
+  });
+
+  it('a note that is no longer to be checked (the page did not reload) is left alone', async () => {
+    setBuildId('b1');
+    note({ verify: false });
+    await expect(verifyAfterUpdate(liveIs('b2'))).resolves.toBe('none');
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('the whole way, old worker in charge: try 1 reloads, the page comes back old, the hard recovery brings the new build', async () => {
+    setBuildId('b1');
+    await boot();
+    h.live.mockResolvedValue('b2');
+    const w = newVersionWaiting();
+    noteServerBuild('b2');
+    await settle();
+    container.dispatchEvent(new Event('controllerchange'));
+    await settle();
+    expect(reload).toHaveBeenCalledTimes(1);
+    // the page that came back (same device) is still b1
+    stop();
+    reload.mockClear();
+    await boot();
+    await expect(verifyAfterUpdate(async () => 'b2')).resolves.toBe('recovering');
+    expect(reported.dropped).toHaveBeenCalledTimes(1);
+    expect(reload).toHaveBeenCalledTimes(1);
+    // the page from the network is b2: done
+    setBuildId('b2');
+    await expect(verifyAfterUpdate(async () => 'b2')).resolves.toBe('ok');
+    expect(window.localStorage.getItem(TARGET_KEY)).toBeNull();
+    expect(w.postMessage).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -960,11 +1138,12 @@ describe('forced update: when it cannot be done', () => {
     expect(state()).toMatchObject({ problem: 'offline', applying: false });
     expect(reload).not.toHaveBeenCalled();
     expect(hidden).toHaveBeenCalled();
-    expect(window.sessionStorage.getItem(FORCE_KEY)).toBeNull();
+    // nothing to check on a page that did not reload; the next try waits
+    expect(readTarget()).toMatchObject({ target: 'b2', verify: false, attempts: 1 });
     // too soon: not tried again
     online = true;
-    await expect(forceUpdate('live', 'b2')).resolves.toBe('failed');
-    await vi.advanceTimersByTimeAsync(FORCE_RETRY_GAP_MS);
+    await expect(forceUpdate('live', 'b2')).resolves.toBe('skipped');
+    await vi.advanceTimersByTimeAsync(MIN_RETRY_GAP_MS);
     const w = newVersionWaiting();
     void forceUpdate('live', 'b2');
     await settle();
@@ -981,10 +1160,10 @@ describe('forced update: when it cannot be done', () => {
     await expect(offline).resolves.toBe('failed');
     expect(reported.update).not.toHaveBeenCalled();
     online = true;
-    await vi.advanceTimersByTimeAsync(FORCE_RETRY_GAP_MS);
+    await vi.advanceTimersByTimeAsync(MIN_RETRY_GAP_MS);
     newVersionWaiting();
     const out = forceUpdate('live', 'b2');
-    await vi.advanceTimersByTimeAsync(RELOAD_WATCHDOG_MS + 1500);
+    await vi.advanceTimersByTimeAsync(SWITCH_TIMEOUT_MS + RELOAD_WATCHDOG_MS + 1500);
     await expect(out).resolves.toBe('failed');
     expect(reported.update).toHaveBeenCalledTimes(1);
     expect(reported.update).toHaveBeenCalledWith({ online: true, waiting: expect.any(Boolean) });
@@ -1001,13 +1180,15 @@ describe('forced update: when it cannot be done', () => {
     expect(window.sessionStorage.getItem(INTERRUPTED_KEY)).toBeNull();
   });
 
-  it('the new version was told to take over but the page is still here after 10 seconds: it counts as failed, the screen goes away', async () => {
+  it('the new version was told to take over and the reload started, but the page is still here 30 seconds later: it counts as failed, the screen goes away', async () => {
     setBuildId('b1');
     await boot();
     newVersionWaiting();
     const out = forceUpdate('live', 'b2');
     let done = false;
     void out.then(() => (done = true));
+    await vi.advanceTimersByTimeAsync(SWITCH_TIMEOUT_MS);
+    expect(reload).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(RELOAD_WATCHDOG_MS - 1000);
     expect(done).toBe(false);
     await vi.advanceTimersByTimeAsync(1500);

@@ -19,6 +19,7 @@ export const EXPLAIN_IDS = [
   'requests_failing',
   'app_error',
   'update_failed',
+  'update_recovered',
   'video_failed',
   'video_picture_failed',
   'pictures_stuck',
@@ -53,6 +54,7 @@ export function explain(signature: string, kind: IssueKind): Explanation {
   if ((m = /^requests\.failing\.([a-z]+)\.([a-z0-9_]+)$/.exec(signature))) return { id: 'requests_failing', vars: { requestKind: m[1], reason: m[2] } };
   if ((m = /^app\.error:([A-Za-z0-9_]+):/.exec(signature))) return { id: 'app_error', vars: { name: m[1] } };
   if (signature === 'update.failed') return { id: 'update_failed', vars: {} };
+  if (signature.startsWith('update.recovered')) return { id: 'update_recovered', vars: {} };
   if (signature.startsWith('video.picture_failed')) return { id: 'video_picture_failed', vars: {} };
   if (signature.startsWith('video.failed')) return { id: 'video_failed', vars: {} };
   if (signature === 'pictures.stuck') return { id: 'pictures_stuck', vars: {} };
