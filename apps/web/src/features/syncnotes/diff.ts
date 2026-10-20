@@ -105,18 +105,30 @@ function diffValue(p: Seg[], a: unknown, b: unknown, out: RawOp[]): void {
     if (ak && bk) {
       const was = new Map(a.map((x, i) => [ak[i]!, x]));
       const now = new Map(b.map((x, i) => [bk[i]!, x]));
+      let touched = false;
       for (const [k, x] of now) {
         const before = was.get(k);
-        if (before === undefined) out.push({ p: [...p, memberSeg(k)], v: x });
-        else if (!sameJson(before, x)) {
+        if (before === undefined) {
+          out.push({ p: [...p, memberSeg(k)], v: x });
+          touched = true;
+        } else if (!sameJson(before, x)) {
           // A member with an id (a plan row) is opened up; a chip or a plain value is one point.
           if (isObj(before) && isObj(x) && typeof x.id === 'string' && typeof before.id === 'string') diffValue([...p, memberSeg(k)], before, x, out);
-          else out.push({ p: [...p, memberSeg(k)], v: x });
+          else {
+            out.push({ p: [...p, memberSeg(k)], v: x });
+            touched = true;
+          }
         }
       }
-      for (const k of was.keys()) if (!now.has(k)) out.push({ p: [...p, memberSeg(k)], x: 1 });
-      // The order is its own note whenever the list's members or their order changed.
-      if (ak.length !== bk.length || ak.some((k, i) => k !== bk[i])) out.push({ p: [...p, ORDER_SEG], v: bk });
+      for (const k of was.keys()) {
+        if (!now.has(k)) {
+          out.push({ p: [...p, memberSeg(k)], x: 1 });
+          touched = true;
+        }
+      }
+      // The order is its own note whenever a member was written (added, changed, removed) or the order changed: a member that has a note of its own is then always named by an order note
+      // (see apply.ts), so it keeps its place.
+      if (touched || ak.some((k, i) => k !== bk[i])) out.push({ p: [...p, ORDER_SEG], v: bk });
       return;
     }
   }

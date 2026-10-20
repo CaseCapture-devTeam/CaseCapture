@@ -6,7 +6,7 @@ import { RecTable, type Rec } from './table';
  *
  *  - A single value (a typed text, a tick, a tooth entry): the later clock wins; equal clocks are told apart by the device id, the same on every device.
  *  - A member of a keyed list: added with a value, removed with a removal; the later note for that member wins, so a re-add after a removal brings it back and an old add after a newer removal does not.
- *  - A point written WHOLE (a removal, an object, a list) replaces every note below it that is older. A note below a point that is newer than that point's note is kept and, when the point is
+ *  - A point written (a value, an object, a list, a removal) replaces every note below it that is older. A note below a point that is newer than that point's note is kept and, when the point is
  *    written again, put back on top of it. A note below a REMOVED point is kept in the table but never written into the case (remove wins while the point is gone).
  *  - A note that is older than a note for a point above it (a whole write or a removal) is of no use: dropped.
  *  - The ORDER of a keyed list is a note of its own (`#`): the members it names come first in that order, then the members of the case that have no note (in the order they have), then the members that
@@ -20,9 +20,13 @@ export type Write = { k: 'set'; p: Seg[]; v: unknown } | { k: 'del'; p: Seg[] } 
 
 const clone = <T>(v: T): T => (v === undefined || v === null || typeof v !== 'object' ? v : (structuredClone(v) as T));
 
-/** Is a point above this one removed? Then nothing inside it can be written into the case. */
+/**
+ * Is a MEMBER of a list above this point removed? Then there is no place to write it: remove wins until the member is added again. (A removed FIELD above it is not in the way: a newer note
+ * inside it makes the field again, as writing a value always does.)
+ */
 function aboveRemoved(table: RecTable, p: readonly Seg[]): boolean {
   for (let i = 1; i < p.length; i++) {
+    if (!isMemberSeg(p[i - 1]!)) continue;
     const r = table.get(pathKey(p.slice(0, i)));
     if (r?.dead) return true;
   }
@@ -81,7 +85,8 @@ export function applyNote(table: RecTable, n: Note, out: Write[]): boolean {
   if (mine && cmp(mine, n) >= 0) return false;
 
   const isOrder = n.p[n.p.length - 1] === ORDER_SEG;
-  const whole = !!n.x || (!isOrder && (isObj(n.v) || Array.isArray(n.v)));
+  // Every write to a point (not an order note) replaces the older notes below it and puts the newer ones back on top of it.
+  const whole = !isOrder;
   const rec: Rec = { t: n.t, d: n.d, dead: !!n.x, p: n.p, ...(n.x ? {} : { v: clone(n.v) }) };
   table.set(key, rec);
 
@@ -91,7 +96,7 @@ export function applyNote(table: RecTable, n: Note, out: Write[]): boolean {
     for (const [k, r] of table.below(key)) if (cmp(r, n) < 0) table.delete(k);
   }
   emit(table, rec, out, lists);
-  if (whole && !n.x) {
+  if (whole) {
     // Notes below that are NEWER than this one are put back on top of it, in clock order.
     const newer = table.below(key).map(([, r]) => r).filter((r) => cmp(r, n) > 0).sort(cmp);
     for (const r of newer) emit(table, r, out, lists);
@@ -220,4 +225,23 @@ export function materialize(table: RecTable, doc: Record<string, unknown>): numb
   for (const list of lists.values()) writes.push(orderWrite(table, list));
   applyWrites(doc, writes);
   return writes.length;
+}
+
+/**
+ * The writes the points of `writes` need NOW. A batch is applied to the table at once, and the stored copy of an open case is written a moment later: in between the dentist may have changed one
+ * of those points again. What the table holds today is the truth for each point, so that is what is written (a stale write could never take the dentist's newer value back).
+ */
+export function refreshWrites(table: RecTable, writes: readonly Write[]): Write[] {
+  const out: Write[] = [];
+  const lists = new Map<string, Seg[]>();
+  for (const w of writes) {
+    if (w.k === 'order') {
+      lists.set(pathKey(w.p), w.p);
+      continue;
+    }
+    const rec = table.get(pathKey(w.p));
+    if (rec) emit(table, rec, out, lists);
+  }
+  for (const list of lists.values()) out.push(orderWrite(table, list));
+  return out;
 }

@@ -143,6 +143,17 @@ export interface BackupProvider {
   putLibrary(json: string): Promise<void>;
   getLibrary(): Promise<unknown | null>;
   /**
+   * Optional, for CHANGE NOTES (features/syncnotes): write one catch-up SEGMENT, the notes numbered `first`..`last` of device `d`, as a small file of its own. Segments are never rewritten: a
+   * second write of the same segment makes the same file (a repeat is harmless). Kept apart from the case files, in a folder of its own.
+   */
+  putNoteSegment?(seg: { d: string; first: number; last: number }, json: string): Promise<void>;
+  /** Optional, change notes: the segments in the provider (one request for all of them), without their content. */
+  listNoteSegments?(): Promise<Array<{ d: string; first: number; last: number; fileId: string; at: number }>>;
+  /** Optional, change notes: the content of one segment (null when it is gone). */
+  getNoteSegment?(fileId: string): Promise<unknown | null>;
+  /** Optional, change notes: remove segments (the device that wrote them removes the old ones). Nothing to remove is fine. */
+  deleteNoteSegments?(fileIds: readonly string[]): Promise<void>;
+  /**
    * Optional: tidies a Drive made by an older app version into the readable folder layout, a few cases per call (see `layout.ts`).
    * Idempotent and resumable: a call that is cut short leaves a state the next call finishes. A provider without it has nothing to tidy.
    */

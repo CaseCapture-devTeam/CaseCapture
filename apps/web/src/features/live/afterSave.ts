@@ -6,6 +6,8 @@
  * Kept this small on purpose: the editor imports only this file, the mirror (and with it the live line) registers itself when the line starts.
  */
 
+import { notesCoverSave } from '@/features/syncnotes/bridge';
+
 let listener: ((caseId: string) => void) | null = null;
 
 /** The mirror registers here (once). */
@@ -16,6 +18,8 @@ export function setEditorSaveListener(fn: ((caseId: string) => void) | null): vo
 /** The editor saved the dentist's edit of this case. Returns at once and never throws. */
 export function editorSaved(caseId: string): void {
   try {
+    // When everything this save holds already went out as change notes (and the switch is on), the whole-case copy is not sent as well.
+    if (notesCoverSave(caseId)) return;
     listener?.(caseId);
   } catch {
     /* never in the way of a save */

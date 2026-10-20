@@ -12,6 +12,7 @@ import { clearDriveHint, reportDriveHint, reportDriveHintOnce } from './account'
 import { recordMirror } from './offer';
 import { resetBeat, setDriveLook, tellDriveChanged } from './beat';
 import { setMirrorApplier } from '@/features/live/mirror';
+import { setNotesSegmentPort } from '@/features/syncnotes/appRuntime';
 import { isRightMoment, readMoment, watchActivity } from './moment';
 import { KV, createKvIdCache, prepareAccount } from './bookkeeping';
 import { driveAvailableNow } from './available';
@@ -302,6 +303,7 @@ function stopEngine(r: Running) {
   setExportSource(null);
   setDriveLook(null);
   setMirrorApplier(null);
+  setNotesSegmentPort(null);
   r.engine?.stop();
   r.abort?.abort();
   r.stopLockWatch();
@@ -405,6 +407,17 @@ function startEngine(r: Running) {
   setDriveLook((opts) => engine.lookNow(opts));
   // The instant mirror (the live line) hands a case copy to the same restore code through this; the sending side needs it as well (it mirrors only while Drive is the store).
   setMirrorApplier((file, concurrent) => engine.applyMirror(file, concurrent));
+  // Change notes keep their catch-up segments in the same Drive (small files in a folder of their own; see features/syncnotes).
+  setNotesSegmentPort(
+    provider.putNoteSegment
+      ? {
+          put: (seg, json) => provider.putNoteSegment!(seg, json),
+          list: () => provider.listNoteSegments!(),
+          get: (fileId) => provider.getNoteSegment!(fileId),
+          remove: (ids) => provider.deleteNoteSegments!(ids),
+        }
+      : null,
+  );
   r.engine.start();
   if (pendingConfirmedRestore) {
     pendingConfirmedRestore = false;

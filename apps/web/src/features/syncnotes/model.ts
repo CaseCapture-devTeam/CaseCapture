@@ -58,6 +58,7 @@ export interface WireNote {
  *  - `first`..`last`: the numbers of its notes (a device numbers all its notes 1, 2, 3 ... whatever the case).
  *  - `at`: the case's new `updatedAt` on the sending device (the version Google Drive will show for it).
  *  - `vv`: what the sending device had applied from every device (itself included) after this batch: when the receiver has applied exactly the same, the two cases must be identical.
+ *    Empty when the sending device had a gap in what it applied (then it cannot say what it holds, and the receiver does not compare).
  *  - `dg`: a short fingerprint of the case on the sending device after this batch (see digest.ts).
  */
 export interface Batch {
@@ -84,12 +85,11 @@ export const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 
 export const sameJson = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * The key of a list member, or null when it has none: a plain value is its own key, an object with an `id` is that id, a chip-like object with `text` is `chipKey(text)`.
+ * The key of a list member, or null when it has none: a text is its own key (a number is not: lists of numbers are positions, and are written whole), an object with an `id` is that id, a chip-like object with `text` is `chipKey(text)`.
  * A list whose members do not all have a distinct key is not a "keyed list": it is written whole (see diff.ts).
  */
 export function keyOf(x: unknown): string | null {
   if (typeof x === 'string') return x === '' ? null : x;
-  if (typeof x === 'number' && Number.isFinite(x)) return String(x);
   if (isObj(x) && typeof x.id === 'string' && x.id !== '') return x.id;
   if (isObj(x) && typeof x.text === 'string') {
     const k = chipKey(x.text);
@@ -118,6 +118,8 @@ export interface DeviceMeta {
   hlc: Hlc;
   /** The highest note number applied WITHOUT A GAP from every device (this one included). */
   vv: Record<string, number>;
+  /** Ranges applied BEYOND a gap, per device (so a repeat of them is known, and the device knows its vector does not tell everything it holds). */
+  ahead?: Record<string, Array<[number, number]>>;
 }
 
 /** Notes dated more than this far ahead of the receiving device's own clock are not applied (a wrong clock must not win every conflict for good). */

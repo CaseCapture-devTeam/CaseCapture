@@ -55,8 +55,10 @@ export interface DeviceState {
 export class NotesDevice {
   meta: DeviceMeta;
   readonly tables = new Map<string, RecTable>();
-  /** Ranges applied beyond a gap, per device (so a repeat of them is known for what it is). Kept in memory only: losing it costs a harmless second application. */
-  private ahead: Record<string, Array<[number, number]>> = {};
+  /** Ranges applied beyond a gap, per device: part of the device's saved state (see `DeviceMeta.ahead`). */
+  private get ahead(): Record<string, Array<[number, number]>> {
+    return (this.meta.ahead ??= {});
+  }
   counters = newCounters();
 
   constructor(
@@ -135,7 +137,8 @@ export class NotesDevice {
       at,
       first: notes[0]!.n,
       last: notes[notes.length - 1]!.n,
-      vv: { ...this.meta.vv },
+      // (Only a device with no gap in what it has applied can say "I hold exactly this": otherwise the vector is left out and the receiver does not compare.)
+      vv: this.hasHoles() ? {} : { ...this.meta.vv },
       dg: digestOf(after),
       n: notes.map(toWire),
     };
@@ -229,7 +232,7 @@ export class NotesDevice {
     this.markApplied(batch.d, batch.first, batch.last);
     this.counters.applied++;
     let check: ReceiveResult['check'] = 'unchecked';
-    if (this.sameVector(batch.vv)) {
+    if (Object.keys(batch.vv).length > 0 && !this.hasHoles() && this.sameVector(batch.vv)) {
       this.counters.checked++;
       if (digestOf(doc) === batch.dg) check = 'ok';
       else {
@@ -240,6 +243,11 @@ export class NotesDevice {
       this.counters.unchecked++;
     }
     return { status: 'applied', gap, writes, check, maxT };
+  }
+
+  /** Has this device applied something beyond a gap (so its vector does not tell everything it holds)? */
+  hasHoles(): boolean {
+    return Object.keys(this.ahead).length > 0;
   }
 
   /** Has this device applied exactly what the sender had (the same highest number from every device)? */

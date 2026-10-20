@@ -21,7 +21,7 @@ export class RecTable {
   private readonly recs = new Map<string, Rec>();
   /** parent key -> keys of the points directly below it (also points that have no note of their own, so a deep point can be reached from its top). */
   private readonly kids = new Map<string, Set<string>>();
-  private journal: Array<[string, Rec | undefined]> | null = null;
+  private journal: Array<[string, Rec | undefined, boolean]> | null = null;
   /** Keys changed since the last `takeDelta` (to write them to storage). */
   private readonly changed = new Set<string>();
 
@@ -66,7 +66,7 @@ export class RecTable {
   }
 
   set(key: string, rec: Rec): void {
-    if (this.journal) this.journal.push([key, this.recs.get(key)]);
+    if (this.journal) this.journal.push([key, this.recs.get(key), this.changed.has(key)]);
     this.changed.add(key);
     this.insert(key, rec);
   }
@@ -74,7 +74,7 @@ export class RecTable {
   delete(key: string): void {
     const was = this.recs.get(key);
     if (!was) return;
-    if (this.journal) this.journal.push([key, was]);
+    if (this.journal) this.journal.push([key, was, this.changed.has(key)]);
     this.changed.add(key);
     this.recs.delete(key);
   }
@@ -118,10 +118,10 @@ export class RecTable {
     this.journal = null;
     if (!journal) return;
     for (let i = journal.length - 1; i >= 0; i--) {
-      const [key, was] = journal[i]!;
+      const [key, was, wasChanged] = journal[i]!;
       if (was) this.recs.set(key, was);
       else this.recs.delete(key);
-      this.changed.delete(key);
+      if (!wasChanged) this.changed.delete(key);
     }
   }
 

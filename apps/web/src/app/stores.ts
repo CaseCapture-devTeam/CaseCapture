@@ -15,6 +15,8 @@ import { noteChipChanges } from '@/features/cases/chipLog';
 import { isSample } from '@/features/sample/flag';
 import { postAccount } from './crossTab';
 import { editorSaved } from '@/features/live/afterSave';
+import { editorChanged, editorFlushStart, editorFlushed, setEditorAccess } from '@/features/syncnotes/bridge';
+import { applyWrites } from '@/features/syncnotes/apply';
 import { emitPrefChange } from '@/features/prefs/changes';
 
 /* ---------------- App settings (profile, branding, defaults) ---------------- */
@@ -356,6 +358,8 @@ export const useEditor = create<EditorState>((set, get) => {
         past: merge ? get().past : [...get().past.slice(-HISTORY), cur],
         future: [],
       });
+      // The dentist's own action: change notes are made from the case before and after (features/syncnotes). A hook that never throws.
+      editorChanged(cur, next);
       scheduleSave();
     },
 
@@ -365,20 +369,25 @@ export const useEditor = create<EditorState>((set, get) => {
       const next = withCurrentPage(cur, structuredClone(c));
       if (cur) withChipLog(cur, next, Date.now());
       set({ c: next, past: cur ? [...get().past, cur] : [], future: [] });
+      if (cur) editorChanged(cur, next);
       scheduleSave();
     },
 
     undo() {
       const { past, c } = get();
       if (!past.length || !c) return;
-      set({ c: withChipLog(c, withCurrentPage(c, past[past.length - 1]!), Date.now()), past: past.slice(0, -1), future: [c, ...get().future] });
+      const next = withChipLog(c, withCurrentPage(c, past[past.length - 1]!), Date.now());
+      set({ c: next, past: past.slice(0, -1), future: [c, ...get().future] });
       lastCoalesce = { key: '', at: 0 };
+      editorChanged(c, next);
       scheduleSave();
     },
     redo() {
       const { future, c } = get();
       if (!future.length || !c) return;
-      set({ c: withChipLog(c, withCurrentPage(c, future[0]!), Date.now()), future: future.slice(1), past: [...get().past, c] });
+      const next = withChipLog(c, withCurrentPage(c, future[0]!), Date.now());
+      set({ c: next, future: future.slice(1), past: [...get().past, c] });
+      editorChanged(c, next);
       scheduleSave();
     },
 
@@ -437,7 +446,10 @@ export const useEditor = create<EditorState>((set, get) => {
       // A newer copy of this case is being loaded right now: what is in memory is the old one and must not be written (see `reloadFromDb`).
       if (reloadingId === c.id) return;
       try {
+        // (Change notes: which notes this save holds. Taken before the save starts: the case in memory holds every note made so far.)
+        const mark = editorFlushStart(c.id);
         await saveCase(c);
+        editorFlushed(c.id, mark);
         set({ save: 'saved', savedAt: Date.now() });
         // The dentist's own edit is on this device: the instant mirror may now carry it to the other devices (a copy that only arrived here never gets this far).
         // (The made-up sample case is never mirrored to another device.)
@@ -448,6 +460,22 @@ export const useEditor = create<EditorState>((set, get) => {
       }
     },
   };
+});
+
+// A note from another device for the case that is open here is written into the open copy (and into its undo history), see features/syncnotes/runtime.ts.
+setEditorAccess({
+  openId: () => useEditor.getState().c?.id ?? null,
+  current: () => useEditor.getState().c,
+  replaceOpen(id, doc, writes) {
+    const s = useEditor.getState();
+    if (s.c?.id !== id) return false;
+    // The undo history holds earlier copies of the case: what the other device did is written into them too, so an undo takes back only the dentist's own action.
+    // (Copies in the history are never shared with the open one, so they are changed in place.)
+    for (const snap of s.past) applyWrites(snap as unknown as Record<string, unknown>, writes);
+    for (const snap of s.future) applyWrites(snap as unknown as Record<string, unknown>, writes);
+    useEditor.setState({ c: doc });
+    return true;
+  },
 });
 
 if (typeof window !== 'undefined') {

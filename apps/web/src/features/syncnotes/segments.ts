@@ -115,3 +115,21 @@ export function neededSegments(vv: Readonly<Record<string, number>>, entries: re
 export function expiredSegments(entries: readonly SegmentEntry[], self: string, now: number): SegmentEntry[] {
   return entries.filter((e) => e.d === self && now - e.at > SEGMENT_RETENTION_MS);
 }
+
+/** Two batches of one device and one case that follow each other (the second starts where the first ended) as ONE batch, or null when they do not fit. */
+export function mergeBatches(a: Batch, b: Batch): Batch | null {
+  if (a.d !== b.d || a.c !== b.c || a.last + 1 !== b.first) return null;
+  return { ...b, first: a.first, at: Math.max(a.at, b.at), n: [...a.n, ...b.n] };
+}
+
+/** A run of batches in the order they were made, joined where they follow each other on the same case (what goes out in one message). */
+export function coalesceBatches(list: readonly Batch[]): Batch[] {
+  const out: Batch[] = [];
+  for (const b of list) {
+    const last = out[out.length - 1];
+    const joined = last ? mergeBatches(last, b) : null;
+    if (joined) out[out.length - 1] = joined;
+    else out.push(b);
+  }
+  return out;
+}

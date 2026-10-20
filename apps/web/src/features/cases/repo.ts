@@ -13,6 +13,7 @@ import { remapPointPhotos, writePointPhotos } from './pointPhotos';
 import { withoutTiny } from '@/features/photos/tiny';
 import { signalCase } from '@/features/live/caseSignal';
 import { isSample } from '@/features/sample/flag';
+import { takeSaveStamp } from '@/features/syncnotes/bridge';
 
 export const DEFAULT_OUTPUT: OutputSettings = {
   formats: ['pptx'],
@@ -60,7 +61,10 @@ export function blankCase(sp: Specialty, defaults?: Partial<Pick<CaseRecord, 'do
 }
 
 export async function saveCase(c: CaseRecord) {
-  c.updatedAt = Date.now();
+  // Change notes: when the edit this save holds was already told to the other devices as notes, they carry its version time; the save uses it (see features/syncnotes/bridge.ts), so the
+  // version Google Drive shows for the edit is the one the other devices already hold. Without notes this is exactly `Date.now()`.
+  const stamp = takeSaveStamp(c.id);
+  c.updatedAt = stamp ?? Date.now();
   const row = structuredClone(c);
   await db.transaction('rw', db.cases, db.tombstones, async () => {
     // The anonymous sync id and the "already counted" stamp only ever move forward: an older copy of the case
@@ -90,6 +94,11 @@ export async function saveCase(c: CaseRecord) {
       // The Drive bookkeeping belongs to the database, not to the editor's copy of the case (which may be older than a backup pass).
       row.driveFolderId = prev.driveFolderId ?? row.driveFolderId ?? null;
       row.driveSyncedAt = prev.driveSyncedAt ?? row.driveSyncedAt ?? null;
+      // A version is always newer than the one it replaces (a stamp from the notes can be older than a merge that was written meanwhile).
+      if (stamp !== null && row.updatedAt <= prev.updatedAt) {
+        row.updatedAt = prev.updatedAt + 1;
+        c.updatedAt = row.updatedAt;
+      }
     }
     await db.cases.put(row);
   });
