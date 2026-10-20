@@ -286,7 +286,7 @@ export function randomEdit(d: Doc, r: () => number, ctx: EditContext): string {
       const to = `${from}@${pick(FDI)}`;
       const links = pp.points[from] as Array<{ id: string }> | undefined;
       if (links?.length) {
-        const moved = links.shift();
+        const moved = links.shift()!;
         const there = (pp.points[to] ??= []) as Array<{ id: string }>;
         if (!there.some((x) => x.id === moved.id)) there.push(moved);
         if (!links.length) delete pp.points[from];
@@ -486,6 +486,8 @@ export interface WorldOptions {
   heavy: boolean;
   /** More removing edits. */
   removalBias: number;
+  /** Share of edits that are diagnosis-row edits (chart groups, split rows, photo carries): they travel the whole-case way. */
+  diagnosis?: number;
   /** Share of edits that follow the previous one so closely that they go out in the same message. */
   coalesce: number;
   /** A second case that only the first two devices hold. */
