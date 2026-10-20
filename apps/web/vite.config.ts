@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { stripClinicalDocsPlugin } from './vite.stripClinicalDocs';
 import { ocrAssetsPlugin } from './vite.ocrAssets';
+import { sorterAssetsPlugin } from './vite.sorterAssets';
 import { versionFilePlugin } from './vite.version';
 import { PDF_GLOB_IGNORES, pdfRuntimeMatch } from './vite.pdfAssets';
 import { ENTRY_FILE_NAMES, HEAVY_GLOB_IGNORES, HASHED_NAME_PATTERN, HEAVY_LIST_FILE, assetFileName, chunkFileName, chunkGuardPlugin, heavyRuntimeMatch, textCodeSplitting } from './vite.chunks';
@@ -23,6 +24,8 @@ export default defineConfig({
     stripClinicalDocsPlugin(),
     // the text reader's engine files, served by the app itself under /ocr/ (no third-party host)
     ocrAssetsPlugin(),
+    // the photo sorter's engine files (face finder, picture fingerprint), served by the app itself under /sorter/ (no third-party host)
+    sorterAssetsPlugin(),
     // splits the build into text files (fixed names), heavy engines (not precached) and the rest; see vite.chunks.ts
     chunkGuardPlugin(),
     // version.json: which build is live (the page asks for it when it opens and now and then, see src/app/liveBuild.ts)
@@ -41,7 +44,7 @@ export default defineConfig({
         // The heavy engines (assets/heavy/, see vite.chunks.ts: PDF, PowerPoint, zip, export and video builders, readers, the story scenes, the home film, the owner's
         // console) are left out as well: cached for good the first time they are used (the rule below), and refreshed quietly after an update (src/app/heavyWarm.ts).
         // The by-hand reset page (public/reset.html + reset.js) must always come from the network, so it is not in the saved copy either.
-        globIgnores: ['ocr/**', 'push-sw.js', 'shell-sw.js', 'reset.html', 'reset.js', ...PDF_GLOB_IGNORES, ...HEAVY_GLOB_IGNORES],
+        globIgnores: ['ocr/**', 'sorter/**', 'push-sw.js', 'shell-sw.js', 'reset.html', 'reset.js', ...PDF_GLOB_IGNORES, ...HEAVY_GLOB_IGNORES],
         // Two hand-written scripts that the generated worker loads (the browser keeps them with the worker and checks them for changes every time it checks
         // the worker, so they are not precached a second time):
         //  - public/shell-sw.js FIRST: the app's page and its fixed-name files come from the network first, so an old worker can never show an old app
@@ -81,6 +84,16 @@ export default defineConfig({
             },
           },
           {
+            // the photo sorter's engine and two small models (/sorter/, about 18 MB): cached the first time a photo is added
+            urlPattern: ({ url }: { url: URL }) => url.pathname.startsWith('/sorter/'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'sorter-engine',
+              expiration: { maxEntries: 12, maxAgeSeconds: 60 * 60 * 24 * 120 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
             urlPattern: ({ url }: { url: URL }) => url.pathname.startsWith('/ocr/'),
             handler: 'CacheFirst',
             options: {
@@ -102,7 +115,7 @@ export default defineConfig({
         dontCacheBustURLsMatching: HASHED_NAME_PATTERN,
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         // /reset (public/reset.html; the site serves it without .html) is the by-hand reset page: it must always come from the network, never from an old cached copy of the app.
-        navigateFallbackDenylist: [/^\/api\//, /^\/v1\//, /^\/health/, /^\/ocr\//, /^\/reset(\.html)?$/],
+        navigateFallbackDenylist: [/^\/api\//, /^\/v1\//, /^\/health/, /^\/ocr\//, /^\/sorter\//, /^\/reset(\.html)?$/],
       },
       manifest: {
         name: 'CaseCapture',

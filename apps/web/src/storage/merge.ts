@@ -76,6 +76,10 @@ export function mergePhoto(existing: PhotoRecord | undefined, incoming: PhotoRec
     next.category = incoming.category;
     next.order = incoming.order;
     next.cover = incoming.cover;
+    // the "not sorted yet" mark follows the newer copy (a choice made on another device clears it here too)
+    if (incoming.unsure) next.unsure = true;
+    else delete next.unsure;
+    if (incoming.embed && !next.embed) next.embed = incoming.embed;
     // Where the photo sits in the treatment travels with its other details. A copy that says nothing about it (an older app version never writes it) leaves the answer as it is;
     // a copy that places the photo replaces the whole answer (a photo moved from a visit to the final records has no visit any more).
     if (incoming.phase) {

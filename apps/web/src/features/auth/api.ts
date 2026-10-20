@@ -17,6 +17,9 @@ import type {
   SyncRequest,
   PostIssuesAnswer,
   PostIssuesBody,
+  PostSorterExamplesAnswer,
+  PostSorterExamplesBody,
+  SorterModel,
   ChargeRequest,
   ChargeResponse,
   SyncResponse,
@@ -391,6 +394,10 @@ export const api = {
   sync: (body: SyncRequest) => authed<SyncResponse>('POST', '/sync', body),
   /** A device hands in its problem reports and request tallies (features/issues). */
   issues: (body: PostIssuesBody) => authed<PostIssuesAnswer>('POST', '/issues', body),
+  /** A device hands in what the dentist's sorting taught the photo sorter: fingerprints and kinds only, never a photo or any text (features/photos/sorter/share.ts). */
+  sorterExamples: (body: PostSorterExamplesBody) => authed<PostSorterExamplesAnswer>('POST', '/sorter/examples', body),
+  /** The shared photo-sorting model (a few prototype fingerprints per kind). */
+  sorterModel: () => authed<SorterModel>('GET', '/sorter/model'),
   /** Ask the server to take one case (a new charge cycle) while online. 402 `no_allowance` = nothing covers it. Safe to repeat. */
   charge: (body: ChargeRequest) => authed<ChargeResponse>('POST', '/charges', body),
   /** Swap a Google sign-in code or refresh key for an access pass (our server holds the Google secret). Nothing is stored or logged there. */

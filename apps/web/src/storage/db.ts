@@ -41,6 +41,10 @@ export interface PhotoCorrection {
   from: string;
   to: string;
   at: number;
+  /** The kind (face / intra / opg / ceph / rad / during / final) of the category the photo was put in: lets what was learned in one specialty help in another. Missing on rows from older versions. */
+  kind?: string;
+  /** The photo's fingerprint (64 numbers in text form, see features/photos/sorter/embed.ts): how the picture looks, never the picture. Missing on rows from older versions. */
+  embed?: string;
 }
 
 export interface KV {

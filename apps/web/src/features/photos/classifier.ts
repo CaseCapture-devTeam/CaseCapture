@@ -1,39 +1,154 @@
 /**
- * Photo auto-sorting — ported from the v1 prototype and extended with learned corrections.
- * Features are computed from a 60×60 downsample: colour vs grayscale, gum/mucosa vs skin, whiteness,
- * edge density and aspect ratio.
+ * Photo auto-sorting. Features are computed from a 60×60 downsample: colour vs grayscale (after a white-balance step, so a warm or cool
+ * light does not change what a photo is), skin, gum/mucosa and teeth (found by colour, teeth only counted when they sit beside gum), edge
+ * density and aspect ratio. `sortPhoto` turns them (and, when the browser could run it, a face check, see faceDetect.ts) into a kind AND
+ * an honest "sure / not sure": a photo the rules cannot place goes to "Not sorted yet" instead of a wrong category.
  */
 
 export interface ImageStats {
   gr: number;
   redness: number;
+  /** Gum / mucosa / lip red-pink pixels (NOT skin). Alone it says little: see `gumTeethFrac`. */
   oralFrac: number;
+  /** Skin pixels: any tone, light or dark, found with a white-balanced YCbCr + hue test. */
   skinFrac: number;
   whiteFrac: number;
+  /** Share of pixels with real colour AFTER the white-balance step (a photo of an X-ray on a tinted screen is still grayscale). */
   colorFrac: number;
   edgeFrac: number;
   w: number;
   h: number;
+  /** Teeth-like pixels (bright, hardly coloured). */
+  teethFrac?: number;
+  /** Teeth-like pixels that sit right beside gum / mucosa: the mark of a real mouth view (a white wall or a white scarf is not). */
+  gumTeethFrac?: number;
+  /** Mean colourfulness after the white-balance step (0 for a pure gray picture). */
+  chroma?: number;
+  /** Skin pixels in the middle of the frame, as a share of the middle (a face is there; the frame of a desk or a wall is not). */
+  skinCenterFrac?: number;
+  /** Mean colourfulness after a FULL gray-world correction (an X-ray photographed from a tinted screen is gray again), and the share of such pixels with real colour. */
+  grayChroma?: number;
+  grayColorFrac?: number;
+  /** Share of very dark pixels (the black of a film). */
+  darkFrac?: number;
 }
 
 export function statsToFeatures(s: ImageStats): number[] {
   return [s.gr, s.redness / 100, s.oralFrac, s.skinFrac, s.whiteFrac, s.colorFrac, s.edgeFrac, Math.log(s.w / s.h)];
 }
 
+const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
+
+const NONE = 0;
+const SKIN = 1;
+const MUCOSA = 2;
+const TEETH = 3;
+
+/**
+ * What one (white-balanced) pixel is. Skin: YCbCr range (Cr 133–173, Cb 77–127) with an orange hue guard, any skin tone from very light to
+ * very dark. Mucosa (gum, lip, tongue, palate): red-pink hue (it is NOT orange, which keeps brown skin out). Teeth: bright and hardly coloured.
+ */
+export function pixelClass(R: number, G: number, B: number): number {
+  const mx = Math.max(R, G, B);
+  const mn = Math.min(R, G, B);
+  const ch = mx - mn;
+  const sat = mx > 0 ? ch / mx : 0;
+  const Y = 0.299 * R + 0.587 * G + 0.114 * B;
+  let hue = 0;
+  if (ch > 0) {
+    if (mx === R) hue = 60 * (((G - B) / ch + 6) % 6);
+    else if (mx === G) hue = 60 * ((B - R) / ch + 2);
+    else hue = 60 * ((R - G) / ch + 4);
+  }
+  if (Y >= 175 && sat <= 0.2 && (sat < 0.06 || (hue >= 15 && hue <= 75))) return TEETH;
+  const Cb = 128 - 0.168736 * R - 0.331264 * G + 0.5 * B;
+  const Cr = 128 + 0.5 * R - 0.418688 * G - 0.081312 * B;
+  if (Y >= 40 && Cb >= 77 && Cb <= 127 && Cr >= 133 && Cr <= 173 && hue >= 5 && hue <= 50 && sat >= 0.1 && sat <= 0.75) return SKIN;
+  if (R >= 80 && Y >= 30 && Y <= 215 && sat >= 0.25 && (hue >= 330 || hue <= 12)) return MUCOSA;
+  return NONE;
+}
+
+/** Bright and not very coloured: could be a tooth (also one lit by a warm lamp, which the strict TEETH class leaves to skin). Only used beside gum, see `analyzePixels`. */
+function toothLike(R: number, G: number, B: number): boolean {
+  const mx = Math.max(R, G, B);
+  const mn = Math.min(R, G, B);
+  const Y = 0.299 * R + 0.587 * G + 0.114 * B;
+  const sat = mx > 0 ? (mx - mn) / mx : 0;
+  if (Y < 185 || sat > 0.34) return false;
+  if (sat < 0.06) return true;
+  return R >= G && G >= B && (G - B) / (mx - mn || 1) >= 0.3; // yellowish-white or ivory, not pink and not blue
+}
+
 /** Pixel analysis on RGBA data of an S×S downsample. */
 export function analyzePixels(d: Uint8ClampedArray, S: number, w: number, h: number): ImageStats {
-  let n = 0, sr = 0, sg = 0, sb = 0, oral = 0, skin = 0, white = 0, colored = 0;
+  const n = d.length / 4;
+  let sr = 0, sg = 0, sb = 0, white = 0;
+  // White balance: the average tint of the NEUTRAL pixels (walls, teeth, sclera, X-ray gray) says what the light did. A frame full of
+  // skin has few neutral pixels, so it is left alone; the correction is limited, so it can never turn skin gray.
+  let nr = 0, ng = 0, nb = 0, nn = 0;
   for (let i = 0; i < d.length; i += 4) {
     const r = d[i], g = d[i + 1], b = d[i + 2];
-    const chroma = Math.max(r, g, b) - Math.min(r, g, b);
     sr += r; sg += g; sb += b;
-    if (chroma > 28) colored++;
-    if ((r + g + b) / 3 > 224) white++;
-    // ORAL (gums / mucosa / lips): red-dominant AND magenta-ish (g≈b, not orange)
-    if (r > 85 && r - g > 22 && g - b < 16) oral++;
-    // SKIN: red-dominant but clearly ORANGE (g notably > b)
-    else if (r > 100 && r > g && g > b && g - b >= 16 && r - g >= 20 && r - g < 80) skin++;
-    n++;
+    const lum = (r + g + b) / 3;
+    if (lum > 224) white++;
+    if (Math.max(r, g, b) - Math.min(r, g, b) < 30 && lum > 40 && lum < 250) {
+      nr += r; ng += g; nb += b; nn++;
+    }
+  }
+  let kr = 1, kg = 1, kb = 1;
+  if (nn >= n * 0.08) {
+    const m = (nr + ng + nb) / 3;
+    kr = clamp(m / nr, 0.8, 1.25);
+    kg = clamp(m / ng, 0.8, 1.25);
+    kb = clamp(m / nb, 0.8, 1.25);
+  }
+  const cls = new Uint8Array(n);
+  const loose = new Uint8Array(n);
+  // Full gray-world gains, only for the "is this a gray picture under a tinted light?" question.
+  const mr = sr / n || 1, mg = sg / n || 1, mb = sb / n || 1;
+  const mm = (mr + mg + mb) / 3;
+  let skin = 0, oral = 0, teeth = 0, colored = 0, chromaSum = 0, skinCentre = 0, grayChromaSum = 0, grayColored = 0, dark = 0;
+  for (let p = 0, i = 0; i < d.length; i += 4, p++) {
+    {
+      const r = d[i] * (mm / mr), g = d[i + 1] * (mm / mg), b = d[i + 2] * (mm / mb);
+      const gc = Math.max(r, g, b) - Math.min(r, g, b);
+      grayChromaSum += gc;
+      if (gc > 28) grayColored++;
+      if ((d[i] + d[i + 1] + d[i + 2]) / 3 < 45) dark++;
+    }
+    const R = clamp(d[i] * kr, 0, 255), G = clamp(d[i + 1] * kg, 0, 255), B = clamp(d[i + 2] * kb, 0, 255);
+    const ch = Math.max(R, G, B) - Math.min(R, G, B);
+    chromaSum += ch;
+    if (ch > 28) colored++;
+    const c = pixelClass(R, G, B);
+    cls[p] = c;
+    if (c !== MUCOSA && toothLike(R, G, B)) loose[p] = 1;
+    if (c === SKIN) {
+      skin++;
+      const x = p % S, y = (p - x) / S;
+      if (x >= S * 0.2 && x < S * 0.8 && y >= S * 0.1 && y < S * 0.9) skinCentre++;
+    } else if (c === MUCOSA) oral++;
+    else if (c === TEETH) teeth++;
+  }
+  // Tooth-like pixels that have gum within 3 pixels (a 7×7 window) of them.
+  let gumTeeth = 0;
+  if (oral > 0) {
+    const W = S + 1;
+    const ii = new Int32Array(W * W);
+    for (let y = 0; y < S; y++) {
+      let row = 0;
+      for (let x = 0; x < S; x++) {
+        row += cls[y * S + x] === MUCOSA ? 1 : 0;
+        ii[(y + 1) * W + x + 1] = ii[y * W + x + 1] + row;
+      }
+    }
+    for (let y = 0; y < S; y++)
+      for (let x = 0; x < S; x++) {
+        if (!loose[y * S + x]) continue;
+        const x0 = Math.max(0, x - 3), x1 = Math.min(S, x + 4), y0 = Math.max(0, y - 3), y1 = Math.min(S, y + 4);
+        const cnt = ii[y1 * W + x1] - ii[y0 * W + x1] - ii[y1 * W + x0] + ii[y0 * W + x0];
+        if (cnt >= 2) gumTeeth++;
+      }
   }
   let edges = 0;
   const gl = (i: number) => (d[i] + d[i + 1] + d[i + 2]) / 3;
@@ -54,6 +169,13 @@ export function analyzePixels(d: Uint8ClampedArray, S: number, w: number, h: num
     edgeFrac: edges / n,
     w: w || 1,
     h: h || 1,
+    teethFrac: teeth / n,
+    gumTeethFrac: gumTeeth / n,
+    chroma: chromaSum / n,
+    skinCenterFrac: skinCentre / (S * 0.6 * S * 0.8),
+    grayChroma: grayChromaSum / n,
+    grayColorFrac: grayColored / n,
+    darkFrac: dark / n,
   };
 }
 
@@ -70,19 +192,85 @@ export function classifyByName(name: string): string | null {
   return null;
 }
 
-/** Returns a photo *kind* (face/intra/opg/ceph/rad/during/final). */
-export function classify(name: string, stats: ImageStats | null): string {
+/** What a face check found in a photo (see faceDetect.ts). Where a verdict is asked for, `null`/`undefined` = the check did not run (no detector in this browser, or it could not load). */
+export interface FaceEvidence {
+  /** A face was found. */
+  found: boolean;
+  /** 0..1 */
+  score: number;
+  /** How much of the picture the face covers, 0..1. */
+  areaFrac: number;
+  /** A side view (only one eye, or the eyes very close together). */
+  sideways: boolean;
+}
+
+/** What `sortPhoto` decided. `sure: false` = the evidence is weak or disagrees: the photo should wait in "Not sorted yet" with `kind` only as the best guess. */
+export interface Verdict {
+  kind: string;
+  sure: boolean;
+  /** Short English reason, for tests, the issue log and reports; never shown to the dentist. */
+  why: string;
+  /** What decided: the file name, the face check, the gray-picture rules (X-ray), the colour rules, or nothing (not sure). The learned parts (the dentist's own corrections, the shared sorter) come in decide.ts. */
+  source: 'name' | 'face' | 'xray' | 'colour' | 'none';
+}
+
+/** A picture with (almost) no colour of its own: an X-ray, also one photographed from a tinted screen. */
+export function isGrayscale(s: ImageStats): boolean {
+  if (s.skinFrac >= 0.03 || s.oralFrac >= 0.03) return false;
+  if ((s.chroma ?? 99) < 11 && s.colorFrac < 0.06) return true;
+  // under a tinted light the plain test fails; a film still has a big black part, and is gray once the tint is taken out
+  return (s.grayChroma ?? 99) < 9 && (s.grayColorFrac ?? 1) < 0.05 && (s.darkFrac ?? 0) >= 0.12;
+}
+
+/**
+ * The kind of a photo and whether the sorter is sure. Order: a descriptive file name; a face the detector found; X-ray (gray only);
+ * mouth view (gum AND teeth AND a mouth-filled frame); face (skin-dominant, little mouth); everything else is not sure.
+ * A photo with real colour can never be an X-ray kind (opg / ceph / rad): those are gray.
+ */
+export function sortPhoto(name: string, stats: ImageStats | null, face?: FaceEvidence | null): Verdict {
   const byName = classifyByName(name);
-  if (byName) return byName;
-  if (!stats) return 'face';
+  if (byName) return { kind: byName, sure: true, why: 'file name', source: 'name' };
+  if (!stats) return face?.found ? { kind: 'face', sure: true, why: 'face found', source: 'face' } : { kind: 'face', sure: false, why: 'pixels unreadable', source: 'none' };
   const ar = stats.w / stats.h;
-  if (stats.oralFrac >= 0.16 && stats.oralFrac >= stats.skinFrac * 0.9) return 'intra';
-  if (stats.oralFrac >= 0.1 && stats.oralFrac > stats.skinFrac && stats.redness > 35) return 'intra';
-  if (stats.skinFrac >= 0.12) return 'face';
-  if ((stats.colorFrac > 0.025 || stats.whiteFrac > 0.4) && stats.oralFrac < 0.1) return 'rad';
-  if (ar >= 1.2) return 'opg';
-  if (ar <= 0.95) return 'ceph';
-  return 'rad';
+  const skin = stats.skinFrac;
+  const oral = stats.oralFrac;
+  const gumTeeth = stats.gumTeethFrac ?? 0;
+  // a mouth-filled frame: gum + teeth together (most of the teeth sit beside gum: a white wall does not), mouth tissue not smaller than skin
+  const teeth = stats.teethFrac ?? 0;
+  const mouthFrame = oral >= 0.1 && gumTeeth >= 0.03 && gumTeeth >= teeth * 0.3 && oral >= skin * 0.8;
+
+  // a face of some size beats everything colour can say; a small "face" inside a mouth view is a lip or a reflection, not a face. A picture made of mouth tissue (gum, palate, tongue) with
+  // no skin at all is a mouth view, whatever the face finder thought it saw in the teeth (a real face has a little lip and a lot of skin). With no skin to confirm it, a face needs a high score.
+  const mouthTissueOnly = oral >= 0.2 && skin < 0.05;
+  const confirmed = skin >= 0.02 || (face?.score ?? 0) >= 0.8;
+  if (face?.found && face.score >= 0.55 && face.areaFrac >= (mouthFrame ? 0.08 : 0.02) && !mouthTissueOnly && confirmed && !isGrayscale(stats)) {
+    return { kind: 'face', sure: true, why: face.sideways ? 'face found (side view)' : 'face found', source: 'face' };
+  }
+
+  if (isGrayscale(stats)) {
+    if (ar >= 1.7) return { kind: 'opg', sure: true, why: 'gray and wide', source: 'xray' };
+    // a lateral skull film, a periapical and a bite-wing are all gray with a similar shape: the picture alone cannot tell them apart
+    if (ar >= 1.05) return { kind: 'ceph', sure: false, why: 'gray, the shape fits a skull film or a small film', source: 'xray' };
+    return { kind: 'rad', sure: false, why: 'gray and tall', source: 'xray' };
+  }
+
+  if (mouthFrame && (skin < 0.12 || oral >= skin * 1.5)) return { kind: 'intra', sure: true, why: 'gum and teeth fill the frame', source: 'colour' };
+  if (mouthFrame) return { kind: 'intra', sure: false, why: 'mouth view with a lot of skin (a close-up smile?)', source: 'colour' };
+  const centred = (stats.skinCenterFrac ?? 1) >= 0.2;
+  // a working face check that saw NO face disagrees with "skin means face" (a desk, a hand, a plaster model): then the colour alone is not enough
+  const noFace = !!face && !face.found;
+  if (skin >= 0.1 && oral < 0.06 && centred) {
+    return noFace ? { kind: 'face', sure: false, why: 'skin, but the face check found no face', source: 'colour' } : { kind: 'face', sure: true, why: 'skin fills the middle of the frame, no mouth view', source: 'colour' };
+  }
+  if (skin >= 0.05 && oral < 0.06) return { kind: 'face', sure: false, why: centred ? 'a little skin, weak' : 'skin only at the edges of the frame', source: 'colour' };
+  if (skin >= 0.05) return { kind: oral > skin ? 'intra' : 'face', sure: false, why: 'skin and mouth tissue together', source: 'colour' };
+  if (oral >= 0.2 && skin < 0.03) return { kind: 'intra', sure: gumTeeth >= 0.03 && gumTeeth >= teeth * 0.3, why: 'mouth tissue, no skin', source: 'colour' };
+  return { kind: stats.whiteFrac > 0.15 || teeth > 0.1 ? 'intra' : 'face', sure: false, why: 'colour photo with no clear evidence', source: 'none' };
+}
+
+/** Returns a photo *kind* (face/intra/opg/ceph/rad/during/final): the best guess, even when `sortPhoto` is not sure. */
+export function classify(name: string, stats: ImageStats | null, face?: FaceEvidence | null): string {
+  return sortPhoto(name, stats, face).kind;
 }
 
 export interface Correction {

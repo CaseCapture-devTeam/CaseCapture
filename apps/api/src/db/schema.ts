@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
-import { CAMPAIGN_KINDS, CAMPAIGN_STATUSES, CHARGE_REASONS, CLINIC_TYPES, GOVERNORATES, ISSUE_FORM_FACTORS, ISSUE_KINDS, ISSUE_REQUEST_KINDS, ISSUE_STATUSES, LEDGER_KINDS, PATIENT_ANSWER_BOX_MAX, PAYMENT_KINDS, ROLES, SHARE_CTAS, SYNC_EVENT_TYPES, TEAM_ENTRY_KINDS, TEAM_MEMBER_ROLES, TEAM_SUGGESTION_STATUSES } from '@casecapture/shared';
+import { CAMPAIGN_KINDS, CAMPAIGN_STATUSES, CHARGE_REASONS, CLINIC_TYPES, GOVERNORATES, ISSUE_FORM_FACTORS, ISSUE_KINDS, ISSUE_REQUEST_KINDS, ISSUE_STATUSES, LEDGER_KINDS, PATIENT_ANSWER_BOX_MAX, PAYMENT_KINDS, ROLES, SHARE_CTAS, SORTER_KINDS, SORTER_SOURCES, SYNC_EVENT_TYPES, TEAM_ENTRY_KINDS, TEAM_MEMBER_ROLES, TEAM_SUGGESTION_STATUSES } from '@casecapture/shared';
 
 /**
  * SQLite schema (runs on D1 in the cloud, and on a plain SQLite file on a VPS or a developer's PC).
@@ -2185,5 +2185,33 @@ export const issueRequestStats = sqliteTable(
     index('issue_request_stats_colo_idx').on(table.colo, table.day),
     index('issue_request_stats_country_idx').on(table.country, table.region, table.day),
     check('issue_request_stats_kind_check', sql`${table.kind} IN (${sqlList(ISSUE_REQUEST_KINDS)})`),
+  ],
+);
+
+/**
+ * What the dentists' sorting taught the SHARED PHOTO SORTER (migration 0051): a numeric fingerprint of a photo (64 whole numbers in base 64 text: made on the device by a small model, it cannot be
+ * turned back into a picture), the photo's kind, the specialty id and whether the sorter was right or corrected. NEVER the photo, a file name, a case id, a patient's word or any other text.
+ * One row per fingerprint per account (a later correction of the same picture replaces the earlier). Kept 365 days; removed at once with the account (cascade). The daily job builds the shared
+ * model (a few prototype fingerprints per kind) from it. See packages/shared/src/sorter.ts and docs/privacy-photo-sorter-paragraph.md.
+ */
+export const sorterExamples = sqliteTable(
+  'sorter_examples',
+  {
+    id: idColumn(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    specialty: text('specialty').notNull(),
+    vec: text('vec').notNull(),
+    source: text('source').notNull(),
+    createdAt: tsRequired('created_at'),
+  },
+  (table) => [
+    uniqueIndex('sorter_examples_user_vec_unique').on(table.userId, table.vec),
+    index('sorter_examples_kind_idx').on(table.kind, table.createdAt),
+    index('sorter_examples_created_idx').on(table.createdAt),
+    check('sorter_examples_kind_check', sql`${table.kind} IN (${sqlList(SORTER_KINDS)})`),
+    check('sorter_examples_source_check', sql`${table.source} IN (${sqlList(SORTER_SOURCES)})`),
   ],
 );

@@ -533,6 +533,13 @@ export interface PhotoRecord {
   features?: number[] | null;
   /** Category the classifier originally suggested. */
   autoCategory?: string;
+  /**
+   * The sorter was NOT sure where this photo goes: it waits in "Not sorted yet" (top of the Photos step) until the dentist chooses. `category` is only where it is filed meanwhile
+   * (the sorter's best guess, so a file made before the choice is still sensible). Any choice of a category (or "keep") removes the mark; it travels with the photo to the dentist's other devices.
+   */
+  unsure?: boolean;
+  /** The photo's fingerprint (64 numbers in text form; see features/photos/sorter/embed.ts), made on the device when the photo was added or first sorted by hand. Never the picture. */
+  embed?: string;
   driveFileId?: string | null;
   /** When this photo's details last changed (added, moved to another category, reordered, cover on/off, image replaced). Missing only on photos from before the v5 database upgrade, which fills it from `createdAt`. */
   updatedAt?: number;

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Camera, Columns2, ImagePlus, Upload } from 'lucide-react';
 import { useEditor, getSpecialty } from '@/app/stores';
@@ -17,10 +17,12 @@ import { trackAlbumStoryView, trackFeature } from '@/features/sync/caseEvents';
 import { dropPointLinks } from './pointPhotoActions';
 import { PhotoDropBar } from './PhotoDropBar';
 import { PhotoSection } from './PhotoSection';
+import { UnsortedGroup } from './UnsortedGroup';
 import { PhotosByStory } from './PhotosByStory';
 import { DiagnosisPointsContext, useDiagnosisPoints, usePointsFromContext } from './useDiagnosisPoints';
 import { DropZones, DropZonesContext, type DropHit } from './photoDrop';
 import { scrollBehavior } from '@/features/motion/motion';
+import { warmSorter } from '@/features/photos/sorter/warm';
 import { placeContextOf } from '@/features/photos/phase/phases';
 import { stepDays } from '@/features/photos/phase/stepNames';
 import { PhotosByVisit } from './photoPhase/PhotosByVisit';
@@ -78,6 +80,9 @@ function PhotosStepBody({ zones }: { zones: DropZones }) {
     const known = new Set(cats.map((x) => x.id));
     return storedPhotos.some((p) => !known.has(p.category)) ? storedPhotos.map((p) => (known.has(p.category) ? p : { ...p, category: 'unused' })) : storedPhotos;
   }, [storedPhotos, cats]);
+  // The photos the sorter was not sure about wait in their own group at the top (their category is only where they are filed meanwhile). "Don't use" shows nowhere else, so a photo there is never waiting.
+  const waiting = useMemo(() => photos.filter((p) => p.unsure && p.category !== 'unused'), [photos]);
+  const filed = useMemo(() => (waiting.length ? photos.filter((p) => !(p.unsure && p.category !== 'unused')) : photos), [photos, waiting]);
   const isTouch = useMediaQuery('(pointer: coarse)');
   const openLb = useLightbox((s) => s.open);
   // The diagnosis points were worked out once for the whole album (see PhotosStep); with the connected flow off there are none (null).
@@ -93,6 +98,8 @@ function PhotosStepBody({ zones }: { zones: DropZones }) {
     if (story) void trackAlbumStoryView(useEditor.getState().c!);
   }, [story]);
 
+  // The sorter's face finder and fingerprint model (about 18 MB, once; the browser keeps them) start loading as the page opens, so the first photos dropped in find them ready.
+  useEffect(() => warmSorter(), []);
   const [dragOver, setDragOver] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [flashId, setFlashId] = useState<string | null>(null);
@@ -192,7 +199,7 @@ function PhotosStepBody({ zones }: { zones: DropZones }) {
     const label = cats.find((x) => x.id === hit.category)?.label ?? hit.category;
     useEditor.setState((s) => ({ photos: s.photos.map((p) => ({ ...p, category: p.id === id ? hit.category : p.category, order: place.get(p.id) ?? p.order })).sort((a, b) => a.order - b.order) }));
     try {
-      await recategorize(stored, hit.category, c.specialty);
+      await recategorize(stored, hit.category, c.specialty, cats);
       if (hit.category === 'unused') dropPointLinks(id); // "Don't use" shows nowhere: the photo leaves the diagnosis points
       await reorderPhotos(ids);
       if (stored.autoCategory && stored.autoCategory !== hit.category) toast(t('photos.learned', { cat: label }));
@@ -212,13 +219,44 @@ function PhotosStepBody({ zones }: { zones: DropZones }) {
 
   const moveAll = async (list: PhotoRecord[], to: string) => {
     for (const p of list) {
-      await recategorize(p, to, c.specialty);
+      await recategorize(p, to, c.specialty, cats);
       if (to === 'unused') dropPointLinks(p.id);
     }
     await useEditor.getState().refreshPhotos();
   };
 
-  const nonEmptyCats = cats.filter((cat) => photos.some((p) => p.category === cat.id));
+  const nonEmptyCats = cats.filter((cat) => filed.some((p) => p.category === cat.id));
+
+  /** One photo of "Not sorted yet" was given a category (a tap on a chip): it leaves the group and the sorter learns from it. */
+  const chooseOne = async (p: PhotoRecord, category: string) => {
+    const stored = storedPhotos.find((x) => x.id === p.id) ?? p;
+    try {
+      await recategorize(stored, category, c.specialty, cats);
+      setMoveNote(t('sorter.unsorted.chosen', { cat: cats.find((x) => x.id === category)?.label ?? category }));
+    } catch (e) {
+      console.error('Could not put the photo in a category', e);
+      toast(t('common.somethingFailed'), { tone: 'error' });
+    } finally {
+      await useEditor.getState().refreshPhotos();
+    }
+  };
+  const chooseOneRef = useRef(chooseOne);
+  useEffect(() => {
+    chooseOneRef.current = chooseOne;
+  });
+  const onChoose = useCallback((p: PhotoRecord, category: string) => void chooseOneRef.current(p, category), []);
+  /** "All these are...": the whole group is given one category. */
+  const chooseAll = async (list: PhotoRecord[], category: string) => {
+    try {
+      for (const p of list) await recategorize(storedPhotos.find((x) => x.id === p.id) ?? p, category, c.specialty, cats);
+      setMoveNote(t('sorter.unsorted.chosen', { cat: cats.find((x) => x.id === category)?.label ?? category }));
+    } catch (e) {
+      console.error('Could not put the photos in a category', e);
+      toast(t('common.somethingFailed'), { tone: 'error' });
+    } finally {
+      await useEditor.getState().refreshPhotos();
+    }
+  };
   /** The "hold and drag" hint is shown once, under the first category, whenever there is something to drag: two photos, or a photo and somewhere else to put it. */
   const hintCat = photos.length >= 2 || (photos.length >= 1 && cats.length > 1) ? nonEmptyCats[0]?.id : undefined;
 
@@ -345,19 +383,35 @@ function PhotosStepBody({ zones }: { zones: DropZones }) {
           {/* The cover strip comes after the drop box: first the photos go in, then the dentist picks which ones lead the cover. */}
           {photos.length > 0 && <CoverStrip photos={photos} cats={cats} onJump={jumpTo} />}
 
+          {/* "Not sorted yet" comes first in every arrangement (by type, by case story, by visit): it is a to-do, and its photos are left out of the views below until they are chosen. */}
+            {waiting.length > 0 && (
+              <UnsortedGroup
+                list={waiting.slice().sort((a, b) => a.order - b.order)}
+                c={c}
+                cats={cats}
+                flashId={flashId}
+                canPair={plain.length >= 2}
+                onOpen={openPhoto}
+                onEdit={startEdit}
+                onEditPicture={setEditing}
+                onBeforeAfter={startMaker}
+                onChoose={onChoose}
+                onChooseAll={(list, to) => void chooseAll(list, to)}
+              />
+            )}
           {photos.length === 0 ? (
             <EmptyState icon={<ImagePlus className="size-6" />} title={t('photos.empty')} body={t('photos.tips')} />
           ) : story ? (
-            <PhotosByStory points={points} photos={photos} />
+            <PhotosByStory points={points} photos={filed} />
           ) : byVisit ? (
-            <PhotosByVisit photos={photos} cats={cats} canPair={plain.length >= 2} onOpen={openPhoto} onEdit={startEdit} onEditPicture={setEditing} onBeforeAfter={startMaker} />
+            <PhotosByVisit photos={filed} cats={cats} canPair={plain.length >= 2} onOpen={openPhoto} onEdit={startEdit} onEditPicture={setEditing} onBeforeAfter={startMaker} />
           ) : (
             <div className="flex flex-col gap-6">
               {nonEmptyCats.map((cat) => (
                 <PhotoSection
                   key={cat.id}
                   cat={cat}
-                  list={photos.filter((p) => p.category === cat.id).sort((a, b) => a.order - b.order)}
+                  list={filed.filter((p) => p.category === cat.id).sort((a, b) => a.order - b.order)}
                   c={c}
                   cats={cats}
                   flashId={flashId}
@@ -377,7 +431,7 @@ function PhotosStepBody({ zones }: { zones: DropZones }) {
 
         {/* Guided shot checklist: folded on a phone, always open from the xl width; counted per phase once photos have a place (see ShotChecklist). */}
         <div className="order-1 xl:order-2">
-          <ShotChecklist photos={photos} cats={cats} />
+          <ShotChecklist photos={filed} cats={cats} />
         </div>
       </div>
 

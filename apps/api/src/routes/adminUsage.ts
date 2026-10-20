@@ -5,6 +5,7 @@ import { getStaff, requirePermission } from '../lib/authMiddleware.js';
 import { ApiError } from '../lib/errors.js';
 import { parseJsonBody } from '../lib/validate.js';
 import { auditCtx } from '../services/audit.js';
+import { sorterOverview } from '../services/sorter.js';
 import { getHostingPrices, getUsageDentist, getUsageDentists, getUsageSummary, putHostingPrices } from '../services/adminUsage.js';
 import { parseQuery, uuidParam } from './adminHelpers.js';
 
@@ -35,6 +36,9 @@ export function createAdminUsageRoutes(deps: AppDeps): Hono {
     if (!detail) throw new ApiError(404, 'not_found', 'Dentist not found.');
     return c.json(detail);
   });
+
+  // The shared photo sorter: examples collected, the model's version and how well it does on examples it was not built from. One database call.
+  app.get('/admin/usage/sorter', ownerOnly, async (c) => c.json(await sorterOverview(db, now())));
 
   app.get('/admin/usage/prices', ownerOnly, async (c) => c.json(await getHostingPrices(db)));
 

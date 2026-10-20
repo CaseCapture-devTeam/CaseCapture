@@ -71,6 +71,7 @@ export const PREF_DEFAULTS: LocalPrefs = {
   teamEmails: true,
   notifySound: true,
   issueReports: true,
+  sorterShare: true,
   patientReminders: PATIENT_REMINDERS_DEFAULT,
   driveSyncMode: 'standard',
 };

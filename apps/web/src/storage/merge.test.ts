@@ -88,6 +88,20 @@ describe('mergeCase', () => {
 });
 
 describe('mergePhoto', () => {
+  it('"not sorted yet" follows the newer copy: a choice made on another device clears it here, and a newer unsure copy sets it', () => {
+    const waiting = photo({ category: 'extraoral', unsure: true, updatedAt: 10 });
+    const chosen = mergePhoto(waiting, photo({ category: 'intraoral', updatedAt: 20 }))!;
+    expect(chosen.category).toBe('intraoral');
+    expect('unsure' in chosen).toBe(false);
+    expect(mergePhoto(photo({ updatedAt: 10 }), photo({ category: 'x', unsure: true, updatedAt: 20 }))!.unsure).toBe(true);
+    // an older copy changes nothing
+    expect(mergePhoto(waiting, photo({ category: 'intraoral', updatedAt: 5 }))).toBeNull();
+  });
+  it('keeps the photo fingerprint, and takes the newer copy fingerprint when the device has none', () => {
+    const fp = 'A'.repeat(86) + '==';
+    expect(mergePhoto(photo({ updatedAt: 10 }), photo({ updatedAt: 20, embed: fp }))!.embed).toBe(fp);
+    expect(mergePhoto(photo({ updatedAt: 10, embed: 'B'.repeat(86) + '==' }), photo({ updatedAt: 20, embed: fp }))!.embed).toBe('B'.repeat(86) + '==');
+  });
   it('adds a photo that is not on the device and leaves an identical one alone', () => {
     expect(mergePhoto(undefined, photo())).toEqual(photo());
     expect(mergePhoto(photo(), photo())).toBeNull();

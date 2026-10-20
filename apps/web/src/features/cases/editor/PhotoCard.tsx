@@ -93,6 +93,7 @@ export const PhotoCard = memo(function PhotoCard({
   onEdit,
   onEditPicture,
   onBeforeAfter,
+  footer,
 }: {
   p: PhotoRecord;
   c: CaseRecord;
@@ -109,6 +110,8 @@ export const PhotoCard = memo(function PhotoCard({
   /** For a before/after picture: edit it as a plain picture instead of in the maker. */
   onEditPicture: (p: PhotoRecord) => void;
   onBeforeAfter: (p: PhotoRecord) => void;
+  /** Something under the photo's name (the "Not sorted yet" group puts its category chips here). Must be a stable function: the tile is memoised. */
+  footer?: (p: PhotoRecord) => ReactNode;
 }) {
   const { t } = useTranslation();
 
@@ -213,6 +216,7 @@ export const PhotoCard = memo(function PhotoCard({
           />
         )}
       </div>
+      {footer?.(p)}
       <select
         value={p.category}
         onChange={(e) => void changeCategory(e.target.value)}

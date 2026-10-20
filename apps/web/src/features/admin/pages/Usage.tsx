@@ -16,6 +16,7 @@ import { HostingCards } from '../usage/HostingCards';
 import { LoadChart } from '../usage/LoadChart';
 import { PricesDialog } from '../usage/PricesDialog';
 import { SaySection } from '../usage/SaySection';
+import { SorterCard } from '../usage/SorterCard';
 import { UsageTiles } from '../usage/UsageTiles';
 import { computeCosts, hostingFigures, recommendedHosting } from '../usage/usageCost';
 import { USAGE_RANGES, dentistViews, heavyDentists, parseUsageRange, topCost, type DentistView } from '../usage/usageLogic';
@@ -150,6 +151,7 @@ export default function UsagePage() {
     <div className="flex flex-col gap-6">
       {header}
       {body}
+      <SorterCard />
     </div>
   );
 }

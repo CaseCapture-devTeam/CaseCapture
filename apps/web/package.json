@@ -21,6 +21,7 @@
     "@casecapture/shared": "*",
     "@fontsource-variable/inter": "^5.3.0",
     "@fontsource/ibm-plex-sans-arabic": "^5.3.0",
+    "@mediapipe/tasks-vision": "^1.1.1",
     "@pdf-lib/fontkit": "^1.1.1",
     "@radix-ui/react-dialog": "^1.1.23",
     "@radix-ui/react-direction": "^1.1.4",

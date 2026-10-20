@@ -6,6 +6,7 @@ import { accountExtra, appConfig, authExtra, emailChange, legal, profile } from 
 import { driveI18n } from '@/features/drive/i18n';
 import { syncDetailsI18n } from '@/features/sync/i18n';
 import { issuesI18n } from '@/features/issues/i18n';
+import { sorterI18n } from '@/features/photos/sorter/i18n';
 import { liveI18n } from '@/features/live/i18n';
 import { photoEditorI18n } from '@/features/photos/editor/i18n';
 import { templatesI18n } from '@/features/templates/i18n';
@@ -624,6 +625,7 @@ const ar = {
   drive: driveI18n.ar,
   syncDetails: syncDetailsI18n.ar,
   issues: issuesI18n.ar,
+  sorter: sorterI18n.ar,
   live: liveI18n.ar,
   photoEditor: photoEditorI18n.ar,
   specialtyTemplates: templatesI18n.ar,

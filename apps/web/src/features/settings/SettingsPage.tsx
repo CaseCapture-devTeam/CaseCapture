@@ -50,6 +50,7 @@ import { slotOf } from '@/features/templates/identity';
 import { TEMPLATES_ROUTE } from '@/features/templates/links';
 import { SupportCard } from '@/features/support/SupportCard';
 import { IssuePrivacyCard } from '@/features/issues/PrivacyCard';
+import { SorterPrivacyCard } from '@/features/photos/sorter/PrivacyCard';
 import { ReportProblemCard } from '@/features/issues/ReportProblem';
 import { NotifySoundRow } from '@/features/push/NotifySoundRow';
 import { PushSettingsRow } from '@/features/push/PushSettingsRow';
@@ -669,6 +670,8 @@ function DataTab() {
       </Card>
 
       <IssuePrivacyCard />
+
+      <SorterPrivacyCard />
 
       <DriveCard />
 

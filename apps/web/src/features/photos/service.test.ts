@@ -25,6 +25,10 @@ vi.mock('./pipeline', () => ({
     features: [1, 2, 3],
   })),
 }));
+// the sorter's engines (face finder, picture fingerprint) are tested apart (sorter/*.test.ts, service.sorter.test.ts)
+vi.mock('./sorter/faceDetect', () => ({ faceCheck: () => ({ check: async () => null, warm: () => undefined }) }));
+vi.mock('./sorter/embedPhoto', () => ({ photoEmbedder: () => ({ embed: async () => null, warm: () => undefined }) }));
+vi.mock('./sorter/share', () => ({ loadSharedModel: async () => null, enqueueExample: async () => false }));
 vi.mock('./dhash', async (orig) => ({ ...(await orig<typeof import('./dhash')>()), hashBlob: vi.fn() }));
 
 const photo = (caseId: string, n: number, over: Partial<PhotoRecord> = {}): PhotoRecord => ({
@@ -115,7 +119,7 @@ describe('changing photos leaves a mark on the photo and on its case', () => {
   it('moving to another category (with and without learning a correction)', async () => {
     const c = await caseWithPhotos();
     const p0 = (await db.photos.get(`${c.id}-p0`))!;
-    await recategorize({ ...p0, autoCategory: 'extraoral' }, 'intraoral', c.specialty);
+    await recategorize({ ...p0, autoCategory: 'extraoral' }, 'intraoral', c.specialty, photoCategoriesFor(getSpecialty(c.specialty)));
     const after = (await db.photos.get(p0.id))!;
     expect(after.category).toBe('intraoral');
     expect(after.updatedAt).toBeGreaterThan(100);

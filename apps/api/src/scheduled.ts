@@ -8,6 +8,7 @@ import { writeUsageStorage } from './services/usageStorage.js';
 import { writeMeterServerCost } from './services/meterCost.js';
 import { applyDueProposals } from './services/financeProposals.js';
 import { pruneIssues } from './services/issues.js';
+import { runSorterDaily } from './services/sorter.js';
 
 /**
  * What a firing needs: the digest's dependencies, and (when given) the file store so team-case files that are no longer needed can be removed. The daily pass also
@@ -102,6 +103,14 @@ async function runDaily(getDeps: () => ScheduledDeps, now: number, d1Calls?: () 
     console.log(`[issues] pruned${d1Calls ? ` d1calls=${d1Calls()}` : ''}`);
   } catch (error) {
     console.error('[issues] the clean-up failed:', error instanceof Error ? error.name : 'unknown error');
+  }
+  // The shared photo sorter: examples older than a year go, and the shared model is built again from the rest (k-means, a fixed seed). Two database calls, in its OWN try/catch;
+  // idempotent, so the next daily firing simply runs it again.
+  try {
+    const r = await runSorterDaily(getDeps().db, now);
+    console.log(`[sorter] version=${r.version} built=${r.built} examples=${r.examples}${d1Calls ? ` d1calls=${d1Calls()}` : ''}`);
+  } catch (error) {
+    console.error('[sorter] the daily model build failed:', error instanceof Error ? error.name : 'unknown error');
   }
   // Finance, in its OWN try/catch: this month's estimated server bill goes into the Finance tab (a real invoice the owner types still wins), then every price change the owner
   // approved whose day has come is made (through the same writers as Settings). Each is idempotent, so the next daily firing simply tries again.

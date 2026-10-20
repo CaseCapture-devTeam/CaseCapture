@@ -115,6 +115,25 @@ describe('what the library may tell the server (privacy)', () => {
     expect(body(lib)).not.toMatch(/ahmed|mona|hassan/i);
   });
 
+  it('a correction carries the kind and the photo fingerprint (64 numbers) and nothing about the photo itself', () => {
+    const embed = 'A'.repeat(86) + '==';
+    const lib = buildLibraryPayload(rows({ corrections: [correction({ kind: 'intra', embed })] }))!;
+    expect(lib.corrections[0]).toMatchObject({ kind: 'intra', embed, nameHint: '' });
+    expect(librarySchema.safeParse(lib).success).toBe(true);
+    // a fingerprint that is not exactly 64 numbers, or a kind that is not one, is left out with its row
+    expect(buildLibraryPayload(rows({ corrections: [correction({ kind: 'intra', embed: 'abc' })] }))!.corrections).toHaveLength(0);
+    expect(buildLibraryPayload(rows({ corrections: [correction({ kind: 'steps' })] }))!.corrections).toHaveLength(0);
+  });
+
+  it('sends the 700 newest corrections at most, so the whole file stays small enough (each carries a fingerprint)', () => {
+    const embed = 'A'.repeat(86) + '==';
+    const many = Array.from({ length: 900 }, (_, i) => correction({ id: i, at: 1000 + i, features: [i], kind: 'face', embed }));
+    const lib = buildLibraryPayload(rows({ corrections: many }))!;
+    expect(lib.corrections).toHaveLength(700);
+    expect(Math.min(...lib.corrections.map((c) => c.at))).toBe(1200);
+    expect(new TextEncoder().encode(JSON.stringify(lib)).length).toBeLessThan(512 * 1024);
+  });
+
   it('the same correction twice is one', () => {
     const lib = buildLibraryPayload(rows({ corrections: [correction({ id: 1 }), correction({ id: 2, nameHint: 'other' })] }))!;
     expect(lib.corrections).toHaveLength(1);

@@ -71,6 +71,8 @@ const HEAVY_ENTRY: RegExp[] = [
   /\/node_modules\/pptxgenjs\//,
   /\/node_modules\/jszip\//,
   /\/node_modules\/tesseract\.js(-core)?\//,
+  /\/node_modules\/@mediapipe\/tasks-vision\//,
+  /\/src\/features\/photos\/sorter\/vision\.ts$/,
   /\/node_modules\/bidi-js\//,
   /\/node_modules\/react-dom\/server/,
   /\/src\/features\/specialties\/widgets\/CephEditor\.tsx$/,
