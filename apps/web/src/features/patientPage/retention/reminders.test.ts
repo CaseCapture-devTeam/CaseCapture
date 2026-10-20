@@ -297,3 +297,22 @@ describe('the memory on the device', () => {
     expect(readSentMemory()).toEqual({ p9: { sent: { k: 1 } } });
   });
 });
+
+describe('dates: calendar weeks and bad times', () => {
+  it('the gentle "late" note counts CALENDAR weeks since the last visit, not 7 x 24 hours (a clock change does not move it by a day)', () => {
+    const f = (lastVisitAt: number) => facts({ lastVisitAt, lateAfterWeeks: 2 });
+    // 14 calendar days later at the same time is a full two weeks, also over the clock change of 1 Nov (US) / 25 Oct (Europe) / 29 Oct (Cairo)
+    expect(due(f(at(2026, 11, 2)), { now: at(2026, 11, 16) }).map((d) => d.kind)).toEqual(['late']);
+    expect(due(f(at(2026, 10, 19)), { now: at(2026, 11, 2) }).map((d) => d.kind)).toEqual(['late']);
+    // one day short of two weeks is not due
+    expect(due(f(at(2026, 11, 3)), { now: at(2026, 11, 16) })).toEqual([]);
+  });
+  it('a time that is not real (0, NaN) makes nothing due and never throws', () => {
+    for (const bad of [0, 1, Number.NaN]) {
+      expect(() => due(facts({ aftercare: { at: bad, kind: 'extraction' } as never }))).not.toThrow();
+      expect(due(facts({ aftercare: { at: bad, kind: 'extraction' } as never }))).toEqual([]);
+      expect(due(facts({ finished: { at: bad, months: 3, visits: 4, steps: 5, pair: false } }))).toEqual([]);
+      expect(due(facts({ lastVisitAt: bad, lateAfterWeeks: 2 }))).toEqual([]);
+    }
+  });
+});

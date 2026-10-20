@@ -1,3 +1,4 @@
+import { DEFAULT_TIME_ZONE, addCalendarDays } from '@casecapture/shared';
 import { useTranslation } from 'react-i18next';
 import { Ticket, Wallet } from 'lucide-react';
 import { Card } from '@/ui/primitives';
@@ -26,7 +27,7 @@ export function ShareCostLine({ plan }: { plan: ShareCostPlan }) {
       <Icon className="mt-0.5 size-5 shrink-0 text-accent-text" aria-hidden />
       <div className="min-w-0">
         <p className="text-[14px] font-semibold leading-snug text-ink">{cost(plan)}</p>
-        <p className="mt-0.5 text-[13px] leading-snug text-ink-2">{t('share.cost.once', { date: formatDate(Date.now() + days * 86_400_000, i18n.language) })}</p>
+        <p className="mt-0.5 text-[13px] leading-snug text-ink-2">{t('share.cost.once', { date: formatDate(addCalendarDays(Date.now(), days, DEFAULT_TIME_ZONE), i18n.language) })}</p>
         {!online && <p className="mt-0.5 text-[13px] leading-snug text-ink-2">{t('exportCharge.needsConnection')}</p>}
       </div>
     </Card>

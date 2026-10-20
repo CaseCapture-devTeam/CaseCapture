@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { describe, expect, it, vi } from 'vitest';
-import { PATIENT_PAGE_ADOPT_HEADER, PATIENT_PAGE_CASE_HEADER, PATIENT_PAGE_KEY_BOX_HEADER, PATIENT_PAGE_REPLACE_HEADER } from '@casecapture/shared';
+import { patientPageEndsAt, PATIENT_PAGE_ADOPT_HEADER, PATIENT_PAGE_CASE_HEADER, PATIENT_PAGE_KEY_BOX_HEADER, PATIENT_PAGE_REPLACE_HEADER } from '@casecapture/shared';
 import { createTestContext, type TestContext } from '../test/helpers.js';
 import { json, makeUser, type TestUser } from '../test/adminHelpers.js';
 
@@ -299,7 +299,7 @@ describe('GET /v1/patient-pages/case/:ref', () => {
     const res = await forCase(ctx, u, p.ref.toUpperCase());
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('private, no-store');
-    expect(await json(res)).toEqual({ page: { id: p.id, createdAt: ctx.now(), updatedAt: ctx.now(), endsAt: ctx.now() + 90 * DAY, size: 64, openCount: 0, lastOpenedAt: null, alive: true }, keyBox: BOX_A });
+    expect(await json(res)).toEqual({ page: { id: p.id, createdAt: ctx.now(), updatedAt: ctx.now(), endsAt: patientPageEndsAt(ctx.now()), size: 64, openCount: 0, lastOpenedAt: null, alive: true }, keyBox: BOX_A });
   });
 
   it('also finds a page that is switched off or past its 90 days (alive false), and a page without a box (keyBox null)', async () => {

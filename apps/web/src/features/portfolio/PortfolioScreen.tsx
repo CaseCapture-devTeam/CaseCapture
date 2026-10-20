@@ -1,3 +1,4 @@
+import { dateText } from '@/lib/dates';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -350,7 +351,7 @@ function Manage({ page, offline }: { page: PortfolioPageDto; offline: boolean })
           <Button size="sm" onClick={() => setEditing(true)} disabled={offline}>
             {t('portfolio.editDetails')}
           </Button>
-          <Button size="sm" onClick={() => setChanging(true)} disabled={offline || page.handleChangeableAt !== null} title={page.handleChangeableAt ? t('portfolio.addressWait', { date: new Date(page.handleChangeableAt).toLocaleDateString(i18n.language) }) : undefined}>
+          <Button size="sm" onClick={() => setChanging(true)} disabled={offline || page.handleChangeableAt !== null} title={page.handleChangeableAt ? t('portfolio.addressWait', { date: dateText(page.handleChangeableAt, i18n.language, { dateStyle: 'medium' }) }) : undefined}>
             {t('portfolio.changeAddress')}
           </Button>
         </div>

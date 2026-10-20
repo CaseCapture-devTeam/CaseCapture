@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
+import { wallToUtc } from '@casecapture/shared';
 import { createTestContext, type TestContext } from '../test/helpers.js';
 import { plans, subscriptions, users } from '../db/schema.js';
 import { DAY_MS } from '../lib/billingMath.js';
@@ -50,13 +51,14 @@ describe('getEntitlement with subscriptions', () => {
 
     // Late January: first window Jan 31 - Feb 28.
     let ent = await getEntitlement(ctx.db, userId, Date.UTC(2027, 1, 15));
-    expect([ent.periodStart, ent.periodEnd]).toEqual([start, Date.UTC(2027, 1, 28, 10, 0, 0)]);
+    const noon = (m: number, d: number) => wallToUtc(2027, m, d, 12, 0, 0, 0, 'Africa/Cairo'); // the start (10:00 UTC in January) is noon in Cairo; every anniversary is noon in Cairo, summer time included
+    expect([ent.periodStart, ent.periodEnd]).toEqual([start, noon(2, 28)]);
     // Feb 28 noon: the window has rolled over to Feb 28 - Mar 31 (not Mar 28).
     ent = await getEntitlement(ctx.db, userId, Date.UTC(2027, 1, 28, 12, 0, 0));
-    expect([ent.periodStart, ent.periodEnd]).toEqual([Date.UTC(2027, 1, 28, 10, 0, 0), Date.UTC(2027, 2, 31, 10, 0, 0)]);
+    expect([ent.periodStart, ent.periodEnd]).toEqual([noon(2, 28), noon(3, 31)]);
     // April 30 (30 days): Mar 31 - Apr 30.
     ent = await getEntitlement(ctx.db, userId, Date.UTC(2027, 3, 30, 10, 0, 1));
-    expect([ent.periodStart, ent.periodEnd]).toEqual([Date.UTC(2027, 3, 30, 10, 0, 0), Date.UTC(2027, 4, 31, 10, 0, 0)]);
+    expect([ent.periodStart, ent.periodEnd]).toEqual([noon(4, 30), noon(5, 31)]);
     await ctx.close();
   });
 

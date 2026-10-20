@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestContext, extractRefreshCookie, type TestContext } from '../test/helpers.js';
 import { PASSWORD, api, countedEvent, exportedEvent, json, licenceOf, makeUser, submitPlanRequest, syncEvents, type TestUser } from '../test/adminHelpers.js';
 import { adminAuditLog, adminNotes, bonusCredits, files, paymentRequests, quotaLedger, sessions, subscriptions, users } from '../db/schema.js';
-import { DAY_MS } from '../lib/billingMath.js';
+import { DAY_MS, endAfterDays } from '../lib/billingMath.js';
 
 const rid = randomUUID();
 
@@ -346,7 +346,7 @@ describe('actions on a dentist', () => {
     expect(res.status).toBe(201);
     const granted = await json(res);
     expect(granted.status).toBe('active');
-    expect(Date.parse(granted.endsAt) - Date.parse(granted.startsAt)).toBe(30 * DAY_MS);
+    expect(Date.parse(granted.endsAt)).toBe(endAfterDays(Date.parse(granted.startsAt), 30));
     let lic = await licenceOf(ctx, d.token);
     expect(lic.plan).toMatchObject({ id: 'pro', billing: 'monthly' });
     expect(lic.quota).toMatchObject({ isTrial: false, monthlyLimit: null });
@@ -357,20 +357,20 @@ describe('actions on a dentist', () => {
     // Extend by 10 days.
     const ext = await api(ctx, owner.token, `/v1/admin/users/${d.id}/extend`, { body: { days: 10 } });
     expect(ext.status).toBe(200);
-    expect(Date.parse((await json(ext)).endsAt)).toBe(Date.parse(granted.endsAt) + 10 * DAY_MS);
-    expect((await licenceOf(ctx, d.token)).subscriptionEnd).toBe(Date.parse(granted.endsAt) + 10 * DAY_MS);
+    expect(Date.parse((await json(ext)).endsAt)).toBe(endAfterDays(Date.parse(granted.endsAt), 10));
+    expect((await licenceOf(ctx, d.token)).subscriptionEnd).toBe(endAfterDays(Date.parse(granted.endsAt), 10));
     expect((await api(ctx, support.token, `/v1/admin/users/${d.id}/extend`, { body: { days: 1 } })).status).toBe(403);
 
     // Queue a Basic year behind it.
     const queued = await json(await api(ctx, owner.token, `/v1/admin/users/${d.id}/grant-plan`, { body: { planCode: 'basic', billing: 'yearly', days: 365, reason: 'Loyalty', queue: true } }));
     expect(queued.status).toBe('scheduled');
-    expect(Date.parse(queued.startsAt)).toBe(Date.parse(granted.endsAt) + 10 * DAY_MS);
+    expect(Date.parse(queued.startsAt)).toBe(endAfterDays(Date.parse(granted.endsAt), 10));
     expect((await licenceOf(ctx, d.token)).plan.id).toBe('pro');
     // Extending the current plan pushes the queued one back by the same amount.
     await api(ctx, owner.token, `/v1/admin/users/${d.id}/extend`, { body: { days: 5 } });
     const detail = await json(await api(ctx, owner.token, `/v1/admin/users/${d.id}`));
     expect(detail.subscriptions.scheduled).toHaveLength(1);
-    expect(Date.parse(detail.subscriptions.scheduled[0].startsAt)).toBe(Date.parse(granted.endsAt) + 15 * DAY_MS);
+    expect(Date.parse(detail.subscriptions.scheduled[0].startsAt)).toBe(endAfterDays(Date.parse(granted.endsAt), 15));
     expect(detail.subscriptions.scheduled[0]).toMatchObject({ source: 'admin', planCode: 'basic', pricePaid: 0 });
 
     // Granting without queue replaces the current plan (which ends now) and re-queues the waiting one behind it.

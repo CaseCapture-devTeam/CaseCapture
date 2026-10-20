@@ -1,4 +1,5 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
+import { timeZoneValueSql, zoneFromValue } from './timeZone.js';
 import type { LicenceClaims, QuotaPeriod } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
 import { users } from '../db/schema.js';
@@ -54,14 +55,16 @@ export function entitlementOf(current: SubscriptionWithPlan, settings: AppSettin
 }
 
 /** `getEntitlement` plus the subscription row it came from (undefined on the trial), for callers that decide something from it (the charge). */
-export async function getEntitlementDetail(db: Db, userId: string, now: number, settings?: AppSettings): Promise<{ ent: Entitlement; current: SubscriptionWithPlan | undefined }> {
+export async function getEntitlementDetail(db: Db, userId: string, now: number, settings?: AppSettings): Promise<{ ent: Entitlement; current: SubscriptionWithPlan | undefined; timeZone: string }> {
   const s = settings ?? (await getAppSettings(db));
   // The owner can give one dentist a different free-trial limit than everyone else.
-  const [owner] = await db.select({ override: users.trialLimitOverride }).from(users).where(eq(users.id, userId)).limit(1);
+  // (the dentist's time zone rides on the same read: their reward week starts on Saturday 00:00 there)
+  const [owner] = await db.select({ override: users.trialLimitOverride, tz: sql<string | null>`${timeZoneValueSql(users.id)}` }).from(users).where(eq(users.id, userId)).limit(1);
+  const timeZone = zoneFromValue(owner?.tz);
   const trialLimit = owner?.override ?? s.trialCases;
   const current = await getCurrentSubscription(db, userId, now);
-  if (!current) return { ent: trialEntitlement(s, owner?.override ?? null), current: undefined };
-  return { ent: entitlementOf(current, s, trialLimit, now), current };
+  if (!current) return { ent: trialEntitlement(s, owner?.override ?? null), current: undefined, timeZone };
+  return { ent: entitlementOf(current, s, trialLimit, now), current, timeZone };
 }
 
 /**

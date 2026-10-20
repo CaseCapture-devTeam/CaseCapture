@@ -1,3 +1,4 @@
+import { dateText } from '@/lib/dates';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Clock, LoaderCircle, ShieldAlert, TriangleAlert } from 'lucide-react';
@@ -621,7 +622,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
             rows={limitRows}
             lang={i18n.language}
             status={(row) => status(row.local, row.dto)}
-            rowName={(row) => (row.label || (row.local ? t('share.status.made', { date: new Date(row.dto.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) }) : t('share.otherDevice')))}
+            rowName={(row) => (row.label || (row.local ? t('share.status.made', { date: dateText(row.dto.createdAt, undefined, { day: 'numeric', month: 'short' }) }) : t('share.otherDevice')))}
             removing={removing}
             renewing={renewing}
             onRemove={(row) => void removeFromLimit(row)}

@@ -12,6 +12,8 @@
  * The result is a list of CANDIDATES (value + confidence 0-100 + flags). Candidates from several passes are combined by the
  * caller (see {@link mergeCandidates} and `photos/ocr.ts`).
  */
+import { userTimeZone } from '@/lib/dates';
+import { localDay } from '@casecapture/shared';
 import type { Patient } from '@/domain/types';
 import type { KvValidated, KvValidator, LabelSpec } from '../reader/kv';
 import type { OcrLine } from './ocrSession';
@@ -471,9 +473,16 @@ export function fixDigitsInDates(text: string): string {
   });
 }
 
+/** Today on the dentist's own calendar (their time zone, summer time included), not the UTC date: at 01:00 on a birthday in Cairo it is already the birthday. */
+function todayOf(now: Date): { y: number; m: number; d: number } {
+  const day = localDay(now.getTime(), userTimeZone());
+  return { y: Number(day.slice(0, 4)), m: Number(day.slice(5, 7)), d: Number(day.slice(8, 10)) };
+}
+
 function century(yy: number, now: Date, month: number, day: number): number {
   const y2000 = 2000 + yy;
-  const future = y2000 > now.getUTCFullYear() || (y2000 === now.getUTCFullYear() && (month > now.getUTCMonth() + 1 || (month === now.getUTCMonth() + 1 && day > now.getUTCDate())));
+  const today = todayOf(now);
+  const future = y2000 > today.y || (y2000 === today.y && (month > today.m || (month === today.m && day > today.d)));
   return future ? 1900 + yy : y2000;
 }
 
@@ -604,8 +613,9 @@ export const fmtDob = (h: Pick<DateHit, 'd' | 'm' | 'y'>) => `${String(h.d).padS
 const swapped = (h: DateHit): string | null => (h.d <= 12 && h.m <= 12 && h.d !== h.m ? fmtDob({ d: h.m, m: h.d, y: h.y }) : null);
 
 function ageInYears(h: Pick<DateHit, 'd' | 'm' | 'y'>, now: Date): number {
-  let a = now.getUTCFullYear() - h.y;
-  const md = (now.getUTCMonth() + 1) * 100 + now.getUTCDate();
+  const today = todayOf(now);
+  let a = today.y - h.y;
+  const md = today.m * 100 + today.d;
   if (md < h.m * 100 + h.d) a--;
   return a;
 }
@@ -630,7 +640,8 @@ export function ageFromDob(dob: string, now: Date = new Date()): string | null {
   const years = ageInYears(h, now);
   if (years < 0 || years > 115) return null;
   if (years >= 2) return formatAge(years, null);
-  const months = (now.getUTCFullYear() - h.y) * 12 + (now.getUTCMonth() + 1 - h.m) - (now.getUTCDate() < h.d ? 1 : 0);
+  const today = todayOf(now);
+  const months = (today.y - h.y) * 12 + (today.m - h.m) - (today.d < h.d ? 1 : 0);
   return months >= 1 ? formatAge(null, months) : null;
 }
 

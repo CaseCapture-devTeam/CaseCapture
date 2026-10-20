@@ -13,6 +13,7 @@ const en = {
   range_one: '{{n}} day',
   range_other: '{{n}} days',
   since: 'Counting since {{date}}',
+  dayNote: "A day here is the hosting company's own day (it starts at midnight UTC, 2 to 3 hours after midnight in Cairo), so these numbers match its bills.",
   aiReader: 'Screenshots read by the AI this month: {{reads}} · about {{cost}}',
   sorter: {
     title: 'Photo sorter',
@@ -241,6 +242,7 @@ const ar = {
   rangeLabel: 'الفترة الزمنية',
   ...ar6('range', { zero: '{{n}} يوم', one: 'يوم واحد', two: 'يومان', few: '{{n}} أيام', many: '{{n}} يومًا', other: '{{n}} يوم' }),
   since: 'العدّ بدأ في {{date}}',
+  dayNote: 'اليوم هنا هو يوم شركة الاستضافة نفسها (يبدأ منتصف الليل بتوقيت UTC، أي بعد منتصف الليل في القاهرة بساعتين إلى ثلاث)، فتطابق هذه الأرقام فواتيرها.',
   aiReader: 'لقطات قرأها الذكاء الاصطناعي هذا الشهر: {{reads}} · نحو {{cost}}',
   sorter: {
     title: 'مُصنِّف الصور',

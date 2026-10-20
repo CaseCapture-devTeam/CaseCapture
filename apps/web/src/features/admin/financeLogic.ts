@@ -1,5 +1,7 @@
+import { userTimeZone } from '@/lib/dates';
 import {
   SERVER_CATEGORY_ID,
+  localDay,
   expenseInputSchema,
   rateInputSchema,
   type ExpenseInput,
@@ -88,7 +90,8 @@ export function monthLabel(month: string, lang: string, style: 'short' | 'long' 
   return new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(date);
 }
 
-export const todayIso = (now = Date.now()): string => new Date(now).toISOString().slice(0, 10);
+/** Today as `YYYY-MM-DD` on the owner's own calendar (his time zone, summer time included), not the UTC date. */
+export const todayIso = (now = Date.now()): string => localDay(now, userTimeZone());
 export const monthOf = (isoDay: string): string => isoDay.slice(0, 7);
 
 /* ------------------------------ what the tiles say ------------------------------ */

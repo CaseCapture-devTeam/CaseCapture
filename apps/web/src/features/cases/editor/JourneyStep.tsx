@@ -1,3 +1,4 @@
+import { isRealTime } from '@casecapture/shared';
 import { Suspense, lazy, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, Check, CheckCircle2, MoreHorizontal, PencilLine, Plus, RotateCcw, X } from 'lucide-react';
@@ -725,7 +726,7 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
                   </span>
                   {s.photos.length > 0 && <span className="shrink-0 text-ink-3 tnum">{t('journey.photos.count', { count: s.photos.length })}</span>}
                 </span>
-                <DoneDate text={s.text} at={s.doneAt} stageId={stage.id} label={s.doneAt ? fmt.format(new Date(s.doneAt)) : t('journey.pickDate')} />
+                <DoneDate text={s.text} at={s.doneAt} stageId={stage.id} label={isRealTime(s.doneAt) ? fmt.format(new Date(s.doneAt)) : t('journey.pickDate')} />
               </li>
             ))}
           </ul>

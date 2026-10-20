@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOUR_MS, buildActivityGrid, localSlot, weekIndex, weekStartDate } from './insightsTime.js';
+import { HOUR_MS, buildActivityGrid, localSlot, weekIndex, weekStartDate, weekStartMs } from './insightsTime.js';
 
 const utc = (y: number, m: number, d: number, h = 0, min = 0) => Date.UTC(y, m - 1, d, h, min);
 
@@ -50,10 +50,16 @@ describe('buildActivityGrid', () => {
 });
 
 describe('weeks', () => {
-  it('start on Monday (UTC)', () => {
+  it("start on Monday, on Egypt's calendar (not UTC)", () => {
     expect(weekStartDate(weekIndex(utc(2026, 10, 2, 12)))).toBe('2026-09-28'); // Friday -> that week's Monday
-    expect(weekStartDate(weekIndex(utc(2026, 9, 28, 0, 0)))).toBe('2026-09-28');
-    expect(weekStartDate(weekIndex(utc(2026, 9, 27, 23, 59)))).toBe('2026-09-21'); // Sunday night is still the old week
+    // Monday 28 Sep 00:00 in Cairo (UTC+3) is Sunday 27 Sep 21:00 UTC
+    expect(weekStartDate(weekIndex(utc(2026, 9, 27, 21, 0)))).toBe('2026-09-28');
+    expect(weekStartDate(weekIndex(utc(2026, 9, 27, 20, 59)))).toBe('2026-09-21'); // Sunday 23:59 in Cairo is still the old week
     expect(weekIndex(utc(2026, 10, 2)) - weekIndex(utc(2026, 9, 21))).toBe(1);
+  });
+  it('the start of a week is local midnight, also after the clocks went back', () => {
+    // Monday 2 Nov 2026 00:00 in Cairo (UTC+2) is Sunday 1 Nov 22:00 UTC
+    expect(weekStartMs(weekIndex(utc(2026, 11, 3, 12)))).toBe(utc(2026, 11, 1, 22, 0));
+    expect(weekStartMs(weekIndex(utc(2026, 9, 29, 12)))).toBe(utc(2026, 9, 27, 21, 0));
   });
 });

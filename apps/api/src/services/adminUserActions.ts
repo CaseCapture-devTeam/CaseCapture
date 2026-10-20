@@ -4,7 +4,7 @@ import type { AppDeps } from '../app.js';
 import type { Db } from '../db/client.js';
 import { guard, guardExists, isUniqueViolation, optimistic, RETRY, runAtomic, type BatchItem } from '../db/atomic.js';
 import { adminNotes, bonusCredits, files, plans, subscriptions, users } from '../db/schema.js';
-import { DAY_MS } from '../lib/billingMath.js';
+import { endAfterDays, movedEnd } from '../lib/billingMath.js';
 import { ApiError } from '../lib/errors.js';
 import { auditStmt, audit, emailHash, type AuditCtx } from './audit.js';
 import { closeOpenLinksStmts, emailIsFree } from './emailChanges.js';
@@ -287,7 +287,6 @@ export async function grantPlan(
     const current = await getCurrentSubscription(db, userId, at, { settled: true });
     const queued = await getQueuedSubscriptions(db, userId, at);
     const lastQueuedEnd = queued.length > 0 ? Math.max(...queued.map((q) => q.sub.endsAt.getTime())) : null;
-    const length = input.days * DAY_MS;
 
     const items: BatchItem<'sqlite'>[] = [userExists(db, userId), guard(db, sql`${subscriptionsFingerprintSql(userId)} = ${seen}`)];
     // The pool is worked out from the plan row we just read: if the owner edits the plan before the write, the batch starts again.
@@ -310,16 +309,16 @@ export async function grantPlan(
         );
       }
       // Renewals that were waiting keep their length but now wait behind the new plan.
-      let cursor = at + length;
+      let cursor = endAfterDays(at, input.days);
       for (const q of queued) {
-        const qLength = q.sub.endsAt.getTime() - q.sub.startsAt.getTime();
+        const qEnd = movedEnd(q.sub.startsAt.getTime(), q.sub.endsAt.getTime(), cursor);
         items.push(
           db
             .update(subscriptions)
-            .set({ startsAt: new Date(cursor), endsAt: new Date(cursor + qLength), updatedAt: new Date(at) })
+            .set({ startsAt: new Date(cursor), endsAt: new Date(qEnd), updatedAt: new Date(at) })
             .where(eq(subscriptions.id, q.sub.id)),
         );
-        cursor += qLength;
+        cursor = qEnd;
       }
     }
 
@@ -330,7 +329,7 @@ export async function grantPlan(
       billing: input.billing,
       status,
       startsAt: new Date(start),
-      endsAt: new Date(start + length),
+      endsAt: new Date(endAfterDays(start, input.days)),
       pricePaid: 0,
       extraDays: 0,
       poolCases,
@@ -374,8 +373,8 @@ export async function extendSubscription(db: Db, ctx: AuditCtx, userId: string, 
       throw new ApiError(409, 'no_active_subscription', 'This dentist has no subscription to extend.');
     }
     const queued = await getQueuedSubscriptions(db, userId, at);
-    const delta = days * DAY_MS;
-    const newEnd = new Date(current.sub.endsAt.getTime() + delta);
+    // `days` CALENDAR days later at the same clock time (see `endAfterDays`), for the end and for every renewal that waits behind it.
+    const newEnd = new Date(endAfterDays(current.sub.endsAt.getTime(), days));
     const done = await runAtomic(db, [
       userExists(db, userId),
       guard(db, sql`${subscriptionsFingerprintSql(userId)} = ${seen}`),
@@ -383,7 +382,7 @@ export async function extendSubscription(db: Db, ctx: AuditCtx, userId: string, 
       ...queued.map((q) =>
         db
           .update(subscriptions)
-          .set({ startsAt: new Date(q.sub.startsAt.getTime() + delta), endsAt: new Date(q.sub.endsAt.getTime() + delta), updatedAt: new Date(at) })
+          .set({ startsAt: new Date(endAfterDays(q.sub.startsAt.getTime(), days)), endsAt: new Date(endAfterDays(q.sub.endsAt.getTime(), days)), updatedAt: new Date(at) })
           .where(eq(subscriptions.id, q.sub.id)),
       ),
       auditStmt(

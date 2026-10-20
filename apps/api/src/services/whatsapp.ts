@@ -1,3 +1,5 @@
+import { localDay } from '@casecapture/shared';
+import { timeZoneValueSql, zoneFromValue } from './timeZone.js';
 import { and, eq, sql } from 'drizzle-orm';
 import {
   DEFAULT_WHATSAPP_TEMPLATES,
@@ -48,7 +50,8 @@ export function firstNameOf(name: string): string {
   return clean.split(/\s+/)[0] ?? '';
 }
 
-const dateOf = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
+/** A day in the WhatsApp message, as the DENTIST's calendar shows it (their own time zone, summer time included). */
+const dateOf = (ms: number, tz: unknown): string => localDay(ms, zoneFromValue(tz));
 
 interface ListCampaign {
   id: string;
@@ -95,7 +98,7 @@ export async function getWhatsappList(db: Db, deps: WhatsappDeps, q: WhatsappLis
 
   const from = sql`${dentistRowsSql(ctx, { segmentFacts: true })}
     select d.id as id, u.name as name, u.phone as phone, u.main_specialty as specialty, u.governorate as governorate, u.referral_code as referral_code,
-      d.last_active_at as last_active_at, d.wallet_cases as cases_left, d.plan_end_at as plan_end_at,
+      d.last_active_at as last_active_at, d.wallet_cases as cases_left, d.plan_end_at as plan_end_at, ${timeZoneValueSql(sql.raw('d.id'))} as tz,
       lc.contacted_at as list_contacted_at, lc.contacted_by as list_by,
       (select n.name from users n where n.id = lc.contacted_by) as list_by_name,
       (select x.contacted_at from campaign_deliveries x where x.user_id = d.id and x.contacted_at is not null and x.campaign_id is not ${listId}
@@ -119,7 +122,7 @@ export async function getWhatsappList(db: Db, deps: WhatsappDeps, q: WhatsappLis
       name: String(r.name ?? ''),
       firstName: firstNameOf(String(r.name ?? '')),
       casesLeft: String(num(r.cases_left)),
-      planEnds: r.plan_end_at === null || r.plan_end_at === undefined ? '' : dateOf(num(r.plan_end_at)),
+      planEnds: r.plan_end_at === null || r.plan_end_at === undefined ? '' : dateOf(num(r.plan_end_at), r.tz),
       inviteLink: `${base}/register${r.referral_code ? `?ref=${String(r.referral_code)}` : ''}`,
     };
     return {

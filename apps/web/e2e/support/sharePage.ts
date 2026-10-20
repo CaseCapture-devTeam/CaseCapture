@@ -35,15 +35,18 @@ export async function routeShare(context: BrowserContext, bytes: Buffer): Promis
 }
 
 /** Open the share page for this case page in this language and wait until the case is drawn inside its frame. Returns the frame. */
-export async function openShare(page: Page, html: string, lang: 'en' | 'ar'): Promise<Frame> {
+export async function openShare(page: Page, html: string, lang: 'en' | 'ar', theme?: 'light' | 'dark'): Promise<Frame> {
   const { keyB64, bytes } = await sealPage(html);
-  await page.addInitScript((l) => {
+  await page.addInitScript(([l, th]) => {
     try {
-      localStorage.setItem('cc.lang', l);
+      localStorage.setItem('cc.lang', l!);
+      // a link page opens in the language its visitor chose last time (English unless chosen); a page that holds one language only speaks that one
+      localStorage.setItem('cc.linkLang', l!);
+      if (th) localStorage.setItem('cc.theme', th);
     } catch {
       /* storage blocked */
     }
-  }, lang);
+  }, [lang, theme ?? ''] as const);
   await routeShare(page.context(), bytes);
   await page.goto(`/s/${newShareId()}#${keyB64}`);
   await expect(page.locator('iframe')).toBeVisible();

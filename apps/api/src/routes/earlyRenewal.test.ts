@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { createTestContext, type TestContext } from '../test/helpers.js';
 import { api, json, licenceOf, makeUser, submitPlanRequest } from '../test/adminHelpers.js';
 import { adminAuditLog, bonusCredits, notifications, plans, quotaLedger, subscriptions, users, walletLedger } from '../db/schema.js';
-import { DAY_MS } from '../lib/billingMath.js';
+import { DAY_MS, endAfterDays } from '../lib/billingMath.js';
 import { approveRequest, listAdminRequests, listOwnRequests } from '../services/billing.js';
 import { syncBalanceStmt } from '../services/quota.js';
 
@@ -69,7 +69,7 @@ describe('early renewal: the plan cases are used up', () => {
     // What the dentist is told before paying.
     const previewRes = await api(ctx, dentist.token, '/v1/payment-requests/preview', { body: { kind: 'plan', planCode: 'basic', billing: 'monthly' } });
     const { preview } = await json(previewRes);
-    expect(preview).toMatchObject({ isUpgrade: false, extraDays: 0, scheduled: false, renewsNow: true, startsAt: iso(ctx.now()), endsAt: iso(ctx.now() + 30 * DAY_MS), casesLeft: null });
+    expect(preview).toMatchObject({ isUpgrade: false, extraDays: 0, scheduled: false, renewsNow: true, startsAt: iso(ctx.now()), endsAt: iso(endAfterDays(ctx.now(), 30)), casesLeft: null });
 
     const request = await submitPlanRequest(ctx, dentist.token, 'basic', 'monthly');
     // The owner's queue and the dentist's own list show what approving would do now.
@@ -84,11 +84,11 @@ describe('early renewal: the plan cases are used up', () => {
     expect(res.status).toBe(200);
     // The answer carries the REAL outcome; the stored preview stays what the dentist saw at request time.
     const body = (await json(res)).request;
-    expect(body.outcome).toMatchObject({ renewsNow: true, scheduled: false, startsAt: iso(approvedAt), endsAt: iso(approvedAt + 30 * DAY_MS) });
+    expect(body.outcome).toMatchObject({ renewsNow: true, scheduled: false, startsAt: iso(approvedAt), endsAt: iso(endAfterDays(approvedAt, 30)) });
     expect(body.preview).toMatchObject({ renewsNow: true, startsAt: iso(approvedAt - 2 * 60 * 60 * 1000) });
 
     const sub = await overview(ctx, dentist.token);
-    expect(sub.current).toMatchObject({ planCode: 'basic', status: 'active', startsAt: iso(approvedAt), endsAt: iso(approvedAt + 30 * DAY_MS), extraDays: 0, pricePaid: 30_000 });
+    expect(sub.current).toMatchObject({ planCode: 'basic', status: 'active', startsAt: iso(approvedAt), endsAt: iso(endAfterDays(approvedAt, 30)), extraDays: 0, pricePaid: 30_000 });
     expect(sub.scheduled).toEqual([]);
     expect(sub.history).toHaveLength(1);
     expect(sub.history[0]).toMatchObject({ status: 'cancelled', endedReason: 'renewed_early', startsAt: iso(firstStart), endsAt: iso(approvedAt) });
@@ -98,7 +98,7 @@ describe('early renewal: the plan cases are used up', () => {
     const licence = await licenceOf(ctx, dentist.token);
     expect(licence.plan).toEqual({ id: 'basic', name: 'Basic', billing: 'monthly' });
     expect(licence.quota).toMatchObject({ monthlyLimit: LIMIT, usedThisPeriod: 0, periodStart: approvedAt });
-    expect(licence.subscriptionEnd).toBe(approvedAt + 30 * DAY_MS);
+    expect(licence.subscriptionEnd).toBe(endAfterDays(approvedAt, 30));
 
     // The new cases really work, and only that many.
     await useCases(ctx, dentist.token, LIMIT);
@@ -109,7 +109,7 @@ describe('early renewal: the plan cases are used up', () => {
     const [audit] = (await ctx.db.select().from(adminAuditLog).where(eq(adminAuditLog.action, 'payment_request.approve'))).filter((a) => a.targetId === request.id);
     expect(audit!.data).toMatchObject({ isUpgrade: false, renewedEarly: true, scheduled: false, startsAt: iso(approvedAt) });
     const [notice] = (await ctx.db.select().from(notifications).where(eq(notifications.userId, dentist.id))).filter((n) => n.type === 'payment_approved' && (n.data as any).requestId === request.id);
-    expect(notice!.data).toMatchObject({ kind: 'plan', scheduled: false, renewedEarly: true, monthlyCases: LIMIT, startsAt: iso(approvedAt), endsAt: iso(approvedAt + 30 * DAY_MS) });
+    expect(notice!.data).toMatchObject({ kind: 'plan', scheduled: false, renewedEarly: true, monthlyCases: LIMIT, startsAt: iso(approvedAt), endsAt: iso(endAfterDays(approvedAt, 30)) });
     const mail = ctx.mailer.lastTo(dentist.email)!;
     expect(mail.text).toContain('active now with 3 cases');
     expect(mail.text).toContain('new month starts now');
@@ -120,7 +120,7 @@ describe('early renewal: the plan cases are used up', () => {
   it('cases left: the renewal is queued behind the current period exactly as before, and the dentist is told how many cases are left', async () => {
     const { ctx, owner, dentist } = await setup();
     await subscribe(ctx, owner, dentist);
-    const firstEnd = ctx.now() + 30 * DAY_MS;
+    const firstEnd = endAfterDays(ctx.now(), 30);
     ctx.advance(10 * DAY_MS);
     await useCases(ctx, dentist.token, LIMIT - 1);
 
@@ -133,7 +133,7 @@ describe('early renewal: the plan cases are used up', () => {
     const sub = await overview(ctx, dentist.token);
     expect(sub.current).toMatchObject({ status: 'active', endsAt: iso(firstEnd) });
     expect(sub.scheduled).toHaveLength(1);
-    expect(sub.scheduled[0]).toMatchObject({ status: 'scheduled', startsAt: iso(firstEnd), endsAt: iso(firstEnd + 30 * DAY_MS) });
+    expect(sub.scheduled[0]).toMatchObject({ status: 'scheduled', startsAt: iso(firstEnd), endsAt: iso(endAfterDays(firstEnd, 30)) });
     expect(sub.history).toEqual([]);
     expect(sub.usage.usedThisPeriod).toBe(LIMIT - 1);
     const [notice] = (await ctx.db.select().from(notifications).where(eq(notifications.userId, dentist.id))).filter((n) => (n.data as any).requestId === request.id && n.type === 'payment_approved');
@@ -163,7 +163,7 @@ describe('early renewal: the plan cases are used up', () => {
     expect(res.status).toBe(200);
     expect((await json(res)).request.outcome).toMatchObject({ renewsNow: true, scheduled: false, startsAt: iso(approvedAt) });
     const sub = await overview(ctx, dentist.token);
-    expect(sub.current).toMatchObject({ startsAt: iso(approvedAt), endsAt: iso(approvedAt + 30 * DAY_MS), status: 'active' });
+    expect(sub.current).toMatchObject({ startsAt: iso(approvedAt), endsAt: iso(endAfterDays(approvedAt, 30)), status: 'active' });
     expect(sub.usage.usedThisPeriod).toBe(0);
     const [notice] = (await ctx.db.select().from(notifications).where(eq(notifications.userId, dentist.id))).filter((n) => (n.data as any).requestId === request.id && n.type === 'payment_approved');
     expect(notice!.data).toMatchObject({ scheduled: false, renewedEarly: true });
@@ -262,9 +262,9 @@ describe('early renewal: the plan cases are used up', () => {
     expect(results.map((r) => r.status)).toEqual([200, 200]);
     const sub = await overview(ctx, dentist.token);
     const at = ctx.now();
-    expect(sub.current).toMatchObject({ startsAt: iso(at), endsAt: iso(at + 30 * DAY_MS), status: 'active' });
+    expect(sub.current).toMatchObject({ startsAt: iso(at), endsAt: iso(endAfterDays(at, 30)), status: 'active' });
     expect(sub.scheduled).toHaveLength(1);
-    expect(sub.scheduled[0]).toMatchObject({ startsAt: iso(at + 30 * DAY_MS), endsAt: iso(at + 60 * DAY_MS) });
+    expect(sub.scheduled[0]).toMatchObject({ startsAt: iso(endAfterDays(at, 30)), endsAt: iso(endAfterDays(at, 60)) });
     expect(sub.history).toHaveLength(1);
     await ctx.close();
   });
@@ -288,10 +288,10 @@ describe('early renewal: the queue behind it', () => {
     expect((await approve(ctx, owner.token, early.id)).status).toBe(200);
 
     const sub = await overview(ctx, dentist.token);
-    expect(sub.current).toMatchObject({ status: 'active', startsAt: iso(at), endsAt: iso(at + 30 * DAY_MS) });
+    expect(sub.current).toMatchObject({ status: 'active', startsAt: iso(at), endsAt: iso(endAfterDays(at, 30)) });
     expect(sub.scheduled).toHaveLength(2);
-    expect(sub.scheduled[0]).toMatchObject({ billing: 'monthly', startsAt: iso(at + 30 * DAY_MS), endsAt: iso(at + 60 * DAY_MS) });
-    expect(sub.scheduled[1]).toMatchObject({ billing: 'yearly', startsAt: iso(at + 60 * DAY_MS), endsAt: iso(at + (60 + 365) * DAY_MS) });
+    expect(sub.scheduled[0]).toMatchObject({ billing: 'monthly', startsAt: iso(endAfterDays(at, 30)), endsAt: iso(endAfterDays(at, 60)) });
+    expect(sub.scheduled[1]).toMatchObject({ billing: 'yearly', startsAt: iso(endAfterDays(at, 60)), endsAt: iso(endAfterDays(at, 60 + 365)) });
     expect(sub.history).toHaveLength(1);
     expect(sub.history[0]).toMatchObject({ endedReason: 'renewed_early', endsAt: iso(at) });
     // Nothing overlaps.
@@ -307,7 +307,7 @@ describe('early renewal: when it does NOT apply', () => {
     await subscribe(ctx, owner, dentist, 'basic', 'yearly');
     // What every yearly subscription looked like before the pool existed: no pool, so the plan's cases reset every month.
     await ctx.db.update(subscriptions).set({ poolCases: null }).where(eq(subscriptions.userId, dentist.id));
-    const yearEnd = ctx.now() + 365 * DAY_MS;
+    const yearEnd = endAfterDays(ctx.now(), 365);
     ctx.advance(10 * DAY_MS);
     await useCases(ctx, dentist.token, LIMIT);
     const { preview } = await json(await api(ctx, dentist.token, '/v1/payment-requests/preview', { body: { kind: 'plan', planCode: 'basic', billing: 'yearly' } }));
@@ -324,7 +324,7 @@ describe('early renewal: when it does NOT apply', () => {
   it('an unlimited plan is never "used up": the renewal is queued however many cases were made', async () => {
     const { ctx, owner, dentist } = await setup();
     await subscribe(ctx, owner, dentist, 'pro', 'monthly');
-    const end = ctx.now() + 30 * DAY_MS;
+    const end = endAfterDays(ctx.now(), 30);
     ctx.advance(10 * DAY_MS);
     for (let i = 0; i < 8; i++) expect((await charge(ctx, dentist.token)).status).toBe(200);
     const request = await submitPlanRequest(ctx, dentist.token, 'pro', 'monthly');
@@ -379,7 +379,9 @@ describe('early renewal: when it does NOT apply', () => {
     const up = await submitPlanRequest(ctx, dentist.token, 'pro', 'monthly');
     expect((await approve(ctx, owner.token, up.id)).status).toBe(200);
     const sub = await overview(ctx, dentist.token);
-    expect(sub.current).toMatchObject({ planCode: 'pro', extraDays: 9 }); // 10 days minus the second that passed: whole days only
+    expect(sub.current).toMatchObject({ planCode: 'pro' });
+    // 10 days minus the second that passed: whole days only. When a clock change lies inside the 30 calendar days the plan is an hour longer and the leftover is exactly 10 days.
+    expect([9, 10]).toContain(sub.current.extraDays);
     expect(sub.history[0]).toMatchObject({ endedReason: 'upgraded' });
     await ctx.close();
   });

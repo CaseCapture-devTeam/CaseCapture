@@ -14,8 +14,9 @@ import {
 import type { Db } from '../db/client.js';
 import { selectBatch } from '../db/atomic.js';
 import { num } from '../db/sql.js';
-import { DAY_MS, utcMonthStart } from '../lib/billingMath.js';
-import { WEEK_MS, WEEK_ORIGIN_MS, weekIndex, weekStartDate } from '../lib/insightsTime.js';
+import { DAY_MS } from '../lib/billingMath.js';
+import { weekIndex, weekStartDate, weekStartMs } from '../lib/insightsTime.js';
+import { betaStartSql, localMonthSql, reportDay, reportMonthStart, weekSql } from '../lib/localTime.js';
 import { expenseCountsIn, lastMonths, rateFor, usdToEgp } from './finance.js';
 import { hasCreatedCaseSql, hasExportedSql } from './insightOpportunities.js';
 import { shareFunnelSql, toShareFunnel } from './shareFunnel.js';
@@ -65,18 +66,18 @@ const expenseOf = (r: Row): FinanceExpenseDto =>
 /**
  * Everything the Marketing tab shows, from accounts, payments, expenses, anonymous usage events, share-visit counters and campaign counters only.
  * ONE database call: a single batch with every aggregate select (plus the owner's ticks and settings). "Dentists" = role 'user'.
- * The range is `months` whole UTC months ending with the current one; costs are counted by those same months.
+ * The range is `months` whole months (Egypt's calendar) ending with the current one; costs are counted by those same months.
  */
 export async function getMarketing(db: Db, now: number, ownerId: string, months: number): Promise<AdminMarketingResponse> {
-  const since = utcMonthStart(now, -(months - 1));
+  const since = reportMonthStart(now, -(months - 1));
   const dentist = sql`u.role = 'user'`;
   const d30 = now - 30 * DAY_MS;
 
   const currentWeek = weekIndex(now);
   const firstWeek = currentWeek - (MARKETING_WEEKS - 1);
-  const weeksFrom = WEEK_ORIGIN_MS + firstWeek * WEEK_MS;
-  const week = (column: string) => sql.raw(`((${column} - ${WEEK_ORIGIN_MS}) / ${WEEK_MS})`);
-  const seriesFrom = utcMonthStart(now, -(MARKETING_SERIES_MONTHS - 1));
+  const weeksFrom = weekStartMs(firstWeek);
+  const week = (column: string) => weekSql(sql.raw(column), now);
+  const seriesFrom = reportMonthStart(now, -(MARKETING_SERIES_MONTHS - 1));
   const costMonths = lastMonths(now, months);
   const firstMonth = costMonths[0]!;
   const lastMonth = costMonths[costMonths.length - 1]!;
@@ -102,7 +103,7 @@ export async function getMarketing(db: Db, now: number, ownerId: string, months:
         ) t group by 1`,
     // 2 sign-ups per week and channel (the last 12 weeks), 3 per month (the last 6)
     sql`select ${week('u.created_at')} as w, ${CHANNEL_SQL} as src, count(*) as n from users u where ${dentist} and u.created_at >= ${weeksFrom} and u.created_at <= ${now} group by 1, 2`,
-    sql`select strftime('%Y-%m', u.created_at / 1000, 'unixepoch') as m, ${CHANNEL_SQL} as src, count(*) as n from users u where ${dentist} and u.created_at >= ${seriesFrom} and u.created_at <= ${now} group by 1, 2`,
+    sql`select ${localMonthSql(sql.raw('u.created_at'), now)} as m, ${CHANNEL_SQL} as src, count(*) as n from users u where ${dentist} and u.created_at >= ${seriesFrom} and u.created_at <= ${now} group by 1, 2`,
     // 4 the viral cycle: new dentists, those a dentist brought (share medal, invite code, team case, stage invite), how many dentists brought them, and the base before the range
     sql`select count(*) as fresh,
           coalesce(sum(case when u.signup_share_owner is not null or u.referred_by is not null or u.signup_source in ('team', 'invite_step') then 1 else 0 end), 0) as brought,
@@ -114,7 +115,7 @@ export async function getMarketing(db: Db, now: number, ownerId: string, months:
         from users u join ${firstPaid} p on p.user_id = u.id where ${dentist} and p.f >= ${since} and p.f <= ${now} group by 1`,
     // 6 paying dentists: ever, and since the owner's beta start (no start day = never counted)
     sql`select count(*) as ever,
-          coalesce(sum(case when p.f >= coalesce((select cast(strftime('%s', s.beta_start) as integer) * 1000 from marketing_settings s where s.owner_id = ${ownerId}), 9223372036854775807) then 1 else 0 end), 0) as since_beta
+          coalesce(sum(case when p.f >= coalesce((select ${betaStartSql(sql.raw('s.beta_start'), now)} from marketing_settings s where s.owner_id = ${ownerId}), 9223372036854775807) then 1 else 0 end), 0) as since_beta
         from users u join ${firstPaid} p on p.user_id = u.id where ${dentist}`,
     // 7 the owner's ticks, 8 the owner's settings
     sql`select task_id, done_at from marketing_tasks where owner_id = ${ownerId}`,
@@ -198,7 +199,7 @@ export async function getMarketing(db: Db, now: number, ownerId: string, months:
 
   return {
     months,
-    since: new Date(since).toISOString().slice(0, 10),
+    since: reportDay(since),
     computedAt: new Date(now).toISOString(),
     totals: { dentists: num(totals?.[0]?.n), newDentists: num(totals?.[0]?.fresh) },
     channels,

@@ -191,6 +191,8 @@ export async function buildContext(
     photoQuality?: number;
     /** The people of a shared case (the lead and the colleagues), for the "Treatment team" credit. null / missing = no credit. */
     team?: readonly CreditMember[] | null;
+    /** The pictures as an earlier context of the SAME photos made them (its `photos`): used as they are, nothing is shrunk or turned into text again. The second language of a page that exists in both (share/build.ts). */
+    deckPhotos?: DeckPhoto[];
   } = {},
 ): Promise<DeckContext> {
   const c = inDeckLanguage(saved);
@@ -200,8 +202,8 @@ export async function buildContext(
   // makes a phone run out of memory), and a photo in "Don't use" is skipped unless something names it: it is the cover strip's photo,
   // the hero, or part of the before / after pair. No export engine reads any other photo of that category.
   const named = new Set<string>([...(c.heroId ? [c.heroId] : []), ...c.beforeIds, ...c.afterIds]);
-  const deckPhotos: DeckPhoto[] = [];
-  for (const p of photos.slice().sort((a, b) => a.order - b.order)) {
+  const deckPhotos: DeckPhoto[] = opts.deckPhotos ? [...opts.deckPhotos] : [];
+  for (const p of opts.deckPhotos ? [] : photos.slice().sort((a, b) => a.order - b.order)) {
     const category = valid.has(p.category) ? p.category : 'unused';
     if (category === 'unused' && !p.cover && !named.has(p.id)) continue;
     const small = opts.photoMax ? await shrinkImage(p.blob, opts.photoMax, opts.photoQuality ?? 0.72) : null;

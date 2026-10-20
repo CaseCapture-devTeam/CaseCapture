@@ -133,7 +133,7 @@ describe('a Pro clinic link', () => {
   });
 
   it('no WhatsApp number: no Book button; the clinic name is shown in Arabic text too', async () => {
-    await i18n.changeLanguage('ar');
+    localStorage.setItem('cc.linkLang', 'ar'); // the link page opens in the language its visitor chose last time (English unless chosen)
     mocks.decrypt.mockImplementation(async () => pageWith(clinicMetas({ name: 'عيادة النور', primary: '#0f5c4d', accent: '#f2c14e' })));
     await render(`/s/${ID}#${KEY}`);
     expect(q('[data-share-clinic-name]')!.textContent).toBe('عيادة النور');
@@ -205,7 +205,7 @@ describe('a link with a password', () => {
   });
 
   it('in Arabic the form reads right to left words', async () => {
-    await i18n.changeLanguage('ar');
+    localStorage.setItem('cc.linkLang', 'ar'); // the link page opens in the language its visitor chose last time (English unless chosen)
     await render(`/s/${ID}`);
     expect(text()).toContain('هذه الحالة محمية');
     expect(text()).toContain('فتح الحالة');
@@ -263,7 +263,7 @@ describe('Ask the doctor', () => {
   });
 
   it('a refusal or a network failure is said in plain words, in Arabic too', async () => {
-    await i18n.changeLanguage('ar');
+    localStorage.setItem('cc.linkLang', 'ar'); // the link page opens in the language its visitor chose last time (English unless chosen)
     mocks.ask.mockImplementation(async () => 'failed');
     await render(`/s/${ID}#${KEY}`);
     await click(q('[data-share-ask]'));

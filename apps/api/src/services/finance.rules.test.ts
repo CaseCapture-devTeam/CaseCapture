@@ -51,7 +51,15 @@ describe('the exchange rate of a month', () => {
 
 describe('the months of the window', () => {
   it('ends with the current month, oldest first, across a year change', () => {
-    expect(lastMonths(Date.UTC(2026, 1, 28, 23, 59), 4)).toEqual(['2025-11', '2025-12', '2026-01', '2026-02']);
-    expect(lastMonths(Date.UTC(2026, 9, 1), 1)).toEqual(['2026-10']);
+    expect(lastMonths(Date.UTC(2026, 1, 28, 12, 0), 4)).toEqual(['2025-11', '2025-12', '2026-01', '2026-02']);
+    expect(lastMonths(Date.UTC(2026, 9, 1, 12, 0), 1)).toEqual(['2026-10']);
+  });
+  it("follows Egypt's calendar, not UTC", () => {
+    // 23:59 UTC on 28 Feb is already 1 March in Cairo
+    expect(lastMonths(Date.UTC(2026, 1, 28, 23, 59), 4)).toEqual(['2025-12', '2026-01', '2026-02', '2026-03']);
+    // 30 Sep 21:30 UTC is 00:30 on 1 Oct in Cairo (summer time, UTC+3)
+    expect(lastMonths(Date.UTC(2026, 8, 30, 21, 30), 2)).toEqual(['2026-09', '2026-10']);
+    // 31 Oct 21:30 UTC is 23:30 on 31 Oct in Cairo (winter time, UTC+2): still October
+    expect(lastMonths(Date.UTC(2026, 9, 31, 21, 30), 2)).toEqual(['2026-09', '2026-10']);
   });
 });

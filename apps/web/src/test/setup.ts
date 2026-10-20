@@ -21,3 +21,15 @@ if (typeof document !== 'undefined') {
   i18n.addResourceBundle('en', 'translation', { console: consoleEn }, true, true);
   i18n.addResourceBundle('ar', 'translation', { console: consoleAr }, true, true);
 }
+
+// The language a link page remembers for its visitor (features/linkLang) must not leak from one test into the next.
+if (typeof document !== 'undefined') {
+  const { afterEach } = await import('vitest');
+  afterEach(() => {
+    try {
+      localStorage.removeItem('cc.linkLang');
+    } catch {
+      /* no storage in this test */
+    }
+  });
+}

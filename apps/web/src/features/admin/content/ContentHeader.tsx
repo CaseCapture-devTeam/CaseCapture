@@ -1,3 +1,4 @@
+import { timeText } from '@/lib/dates';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertCircle, Check, CircleDashed, Download, FileDown, FileUp, Loader2, MoreHorizontal, Send, TriangleAlert, Undo2 } from 'lucide-react';
@@ -40,8 +41,8 @@ function SaveStatus({ state, count, savedAt, onRetry, onShowProblems }: { state:
         ? t('console.content.save.saving')
         : state === 'unsaved'
           ? t('console.content.save.unsaved')
-          : savedAt
-            ? t('console.content.save.savedAt', { time: new Date(savedAt).toLocaleTimeString(i18n.language === 'ar' ? 'ar-EG' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) })
+          : timeText(savedAt, i18n.language === 'ar' ? 'ar-EG' : 'en-GB', { hour: '2-digit', minute: '2-digit' })
+            ? t('console.content.save.savedAt', { time: timeText(savedAt, i18n.language === 'ar' ? 'ar-EG' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) })
             : t('console.content.save.saved')}
     </span>
   );

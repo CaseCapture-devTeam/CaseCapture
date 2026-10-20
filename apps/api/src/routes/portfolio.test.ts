@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
-import { PORTFOLIO_MAX_CASES, PORTFOLIO_PICTURE_MAX_BYTES } from '@casecapture/shared';
+import { PORTFOLIO_MAX_CASES, PORTFOLIO_PICTURE_MAX_BYTES, addCalendarDays } from '@casecapture/shared';
 import { createTestContext, type TestContext } from '../test/helpers.js';
 import { api, json, makeUser, type TestUser } from '../test/adminHelpers.js';
 import { PAGE, asUser, caseForm, caseMeta, dentistWithExports, jpeg } from '../test/portfolioHelpers.js';
@@ -82,7 +82,7 @@ describe('the address', () => {
     const again = await savePage(ctx, a, 'dr-newer');
     expect(again.status).toBe(409);
     expect((await json(again)).error.code).toBe('handle_wait');
-    expect((await json(await api(ctx, a.token, '/v1/portfolio'))).page.handleChangeableAt).toBe(ctx.now() + 30 * DAY);
+    expect((await json(await api(ctx, a.token, '/v1/portfolio'))).page.handleChangeableAt).toBe(addCalendarDays(ctx.now(), 30, 'Africa/Cairo'));
     // The old address answers 404 and nobody else can take it yet.
     expect((await publicPage(ctx, 'dr-old')).status).toBe(404);
     expect((await savePage(ctx, b, 'dr-old')).status).toBe(409);

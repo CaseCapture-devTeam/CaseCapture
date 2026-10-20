@@ -968,6 +968,8 @@ const en = {
     registerLine_one: 'Invited by a colleague. You get {{count}} extra free case {{after}}.',
     registerLine_other: 'Invited by a colleague. You get {{count}} extra free cases {{after}}.',
   },
+  // The language switch in the top bar of the link pages (the shared case, the link for another app).
+  linkLang: { label: 'Language' },
   // Messages from the CaseCapture team (banners and pop-ups). The words of the message itself come from the owner.
   announce: {
     region: 'Message from CaseCapture', dismiss: 'Dismiss this message', gotIt: 'Got it',
