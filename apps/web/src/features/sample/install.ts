@@ -12,7 +12,8 @@ import { useContent } from '@/features/content/store';
 import { newCaseOutput, planCodeOf } from '@/features/content/access';
 import { DEFAULT_OUTPUT, saveCase } from '@/features/cases/repo';
 import { BUILT_IN_SPECIALTIES, photoCategoriesFor } from '@/features/specialties/catalog';
-import { addPhotos, setPhotoCover } from '@/features/photos/service';
+import { addPhotos, placePhotos, setPhotoCover } from '@/features/photos/service';
+import { dayKey, visitIdOfDay, type Place } from '@/features/photos/phase/phases';
 import { dropTiny } from '@/features/photos/tinyStore';
 import { dropKept } from '@/features/export/kept';
 import { trackFeature } from '@/features/sync/caseEvents';
@@ -45,6 +46,9 @@ async function addPictures(c: CaseRecord, recipe: SampleRecipe, lang: Lang): Pro
     const file = await pictureFile(recipe, spec, lang);
     const [rec] = await addPhotos(c.id, c.specialty, cats, [file], undefined, { category: spec.cat });
     if (!rec) continue;
+    // Where the drawing sits in the treatment: the sample's pictures are start, during or final records, so its album is arranged by visit from the first look.
+    const place: Place = spec.phase === 'before' ? { phase: 's' } : spec.phase === 'after' ? { phase: 'f' } : { phase: 'd', visit: visitIdOfDay(dayKey(Date.now())) };
+    await placePhotos([{ id: rec.id, place }]);
     if (spec.cover) await setPhotoCover(rec.id, true);
     made.push({ spec, photo: { id: rec.id, category: rec.category } });
   }

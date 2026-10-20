@@ -19,7 +19,7 @@ export interface PhotoPair {
   label: string;
   start: PhotoRecord;
   final: PhotoRecord;
-  /** The other photos of this category, in time order: what "Change" offers as the final photo (the start photo itself is not offered). */
+  /** The other photos of this category that have a place, in time order: what "Change" offers as the final photo (the start photo itself is not offered). */
   candidates: PhotoRecord[];
 }
 
@@ -45,7 +45,7 @@ export function pairsOf(photos: readonly PhotoRecord[], cats: readonly PhotoCate
     for (let i = 0; i < Math.min(starts.length, finals.length); i++) {
       const start = starts[i]!;
       const final = finals[i]!;
-      out.push({ key: `${cat.id}:${i}`, cat: cat.id, label: viewLabel(shots, cat, i), start, final, candidates: inCat.filter((p) => p.id !== start.id).sort(byTime) });
+      out.push({ key: `${cat.id}:${i}`, cat: cat.id, label: viewLabel(shots, cat, i), start, final, candidates: inCat.filter((p) => p.id !== start.id && p.phase).sort(byTime) });
     }
   }
   return out;
