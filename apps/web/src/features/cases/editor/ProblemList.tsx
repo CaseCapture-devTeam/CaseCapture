@@ -168,8 +168,8 @@ function Row({ point: p, siblings, numbering, badge, say, typed, slot, onAdd }: 
                 )}
               </span>
             )}
-            {isProblem && <ProblemDot k={p.key} order={order} />}
             <span id={nameId} data-problem-name className={cx('min-w-0 break-words text-[14px]', isProblem ? 'font-semibold text-ink' : 'font-normal text-ink-2')}>
+              {isProblem && <ProblemDot k={p.key} order={order} className="me-2" />}
               <bdi>{name}</bdi>
               {urgent && <span className="sr-only"> {t('cycle.list.urgentOn')}</span>}
             </span>

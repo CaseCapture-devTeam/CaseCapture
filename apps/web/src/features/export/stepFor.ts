@@ -21,12 +21,13 @@ export function stepForTexts(c: CaseRecord, sp: Specialty, journey: JourneyView,
   const out = new Map<string, string>();
   if (!showsFor(c.journey)) return out;
   const lang = c.output.lang === 'ar' ? 'ar' : 'en';
-  let rows: ReturnType<typeof coverageOf>['rows'] = [];
-  try {
-    rows = coverageOf(c, sp, treeFor(c), lang, { view: journey }).rows;
-  } catch {
-    rows = []; // a case that cannot be read prints no "for" at all, never a broken file
-  }
+  const rows = (() => {
+    try {
+      return coverageOf(c, sp, treeFor(c), lang, { view: journey }).rows;
+    } catch {
+      return []; // a case that cannot be read prints no "for" at all, never a broken file
+    }
+  })();
   const names = new Map<string, string>();
   for (const r of problemRows(rows)) {
     const name = shortName(r.text, r.teeth.length > 0);

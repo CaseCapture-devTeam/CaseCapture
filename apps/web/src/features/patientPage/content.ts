@@ -205,12 +205,13 @@ function stepForOf(
 ): Map<string, { for?: string[]; all?: true }> {
   const out = new Map<string, { for?: string[]; all?: true }>();
   if (!showsFor(c.journey)) return out;
-  let rows: ReturnType<typeof coverageOf>['rows'] = [];
-  try {
-    rows = coverageOf(c, sp, treeFor(c), lang, { view }).rows;
-  } catch {
-    rows = []; // a case that cannot be read says nothing about its steps, never a broken page
-  }
+  const rows = (() => {
+    try {
+      return coverageOf(c, sp, treeFor(c), lang, { view }).rows;
+    } catch {
+      return []; // a case that cannot be read says nothing about its steps, never a broken page
+    }
+  })();
   const derived: AppWords = { ...words, say: words.sayDerived };
   const names = new Map<string, string>();
   for (const r of problemRows(rows)) {
