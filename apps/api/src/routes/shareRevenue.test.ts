@@ -310,6 +310,23 @@ describe('Pro options: readable address, no expiry, password', () => {
   });
 });
 
+describe('a no-expiry link keeps its bytes when the copy is updated', () => {
+  it('the updated copy is stored without an expiry and the open does not give it one', async () => {
+    const ctx = await createTestContext({ egyptCatalogue: true });
+    const u = await pro(ctx);
+    const id = await make(ctx, u);
+    await options(ctx, u, id, { noExpiry: true });
+    const res = await ctx.app.request(`/v1/share/${id}`, { method: 'PUT', headers: { ...auth(u), 'Content-Type': 'application/octet-stream' }, body: new Uint8Array(80).fill(7) });
+    expect(res.status).toBe(200);
+    const [row] = await ctx.db.all<{ storage_key: string }>(sql`select storage_key from share_links where id = ${id}`);
+    expect(ctx.storage.files.get(row!.storage_key)?.ttlSeconds).toBeUndefined();
+    expect(ctx.storage.files.size).toBe(1); // the older copies are gone
+    ctx.advance(2 * DAY_MS);
+    expect((await open(ctx, `/v1/public/share/${id}`)).status).toBe(200);
+    expect(ctx.storage.files.get(row!.storage_key)?.ttlSeconds).toBeUndefined();
+  });
+});
+
 describe("the viewer's PDF", () => {
   it('a Pro dentist may add it; the open answer says so (a header); the public PDF is the same bytes; removing the switch or the link removes the file', async () => {
     const ctx = await createTestContext({ egyptCatalogue: true });

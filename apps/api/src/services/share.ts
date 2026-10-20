@@ -340,13 +340,14 @@ async function openWhere(deps: ShareDeps, match: SQL, now: number, opts: { count
           renewedAt: sql`case when coalesce(${shareLinks.renewedAt}, ${shareLinks.createdAt}) <= ${now - SHARE_TTL_RENEW_MS} then ${now} else ${shareLinks.renewedAt} end`,
         })
         .where(alive)
-        .returning({ id: shareLinks.id, storageKey: shareLinks.storageKey, renewedAt: shareLinks.renewedAt, pwBox: shareLinks.pwBox, pdfKey: shareLinks.pdfKey })
-    : (await db.select({ id: shareLinks.id, storageKey: shareLinks.storageKey, pwBox: shareLinks.pwBox, pdfKey: shareLinks.pdfKey }).from(shareLinks).where(alive).limit(1)).map((r) => ({ ...r, renewedAt: null as Date | null }));
+        .returning({ id: shareLinks.id, storageKey: shareLinks.storageKey, renewedAt: shareLinks.renewedAt, pwBox: shareLinks.pwBox, pdfKey: shareLinks.pdfKey, noExpiry: shareLinks.noExpiry })
+    : (await db.select({ id: shareLinks.id, storageKey: shareLinks.storageKey, pwBox: shareLinks.pwBox, pdfKey: shareLinks.pdfKey, noExpiry: shareLinks.noExpiry }).from(shareLinks).where(alive).limit(1)).map((r) => ({ ...r, renewedAt: null as Date | null }));
 
   const row = rows[0];
   if (row) {
     const bytes = await storage.get(row.storageKey);
-    if (bytes && row.renewedAt && row.renewedAt.getTime() === now) {
+    // (a "no expiry" link's bytes have no expiry to renew)
+    if (bytes && row.renewedAt && row.renewedAt.getTime() === now && row.noExpiry !== 1) {
       try {
         await storage.put(row.storageKey, bytes, 'application/octet-stream', { ttlSeconds: SHARE_TTL_SECONDS });
       } catch {
@@ -409,6 +410,19 @@ export async function updateShare(deps: ShareDeps, userId: string, id: string, b
       // The phone notice is a nicety; the update has committed.
     }
     await deleteShareBlobs(storage, [String(before.storage_key)]);
+    // A "no expiry" link (Pro) must not lose its bytes to the file store's expiry while nobody opens it: the new copy is written again without one (one more call, only for those links).
+    if (num(before.no_expiry) === 1) {
+      try {
+        const forever = newStorageKey();
+        await storage.put(forever, bytes, 'application/octet-stream');
+        const moved = await db.all<{ id: string }>(sql`update share_links set storage_key = ${forever} where id = ${id} and storage_key = ${storageKey} returning id`);
+        if (moved.length > 0) {
+          await deleteShareBlobs(storage, [storageKey]);
+        } else await deleteShareBlobs(storage, [forever]);
+      } catch {
+        /* the copy with the usual expiry is there; the next update or open tries again */
+      }
+    }
     return toShareDto({ ...(before as unknown as ShareRow), size: bytes.byteLength, updated_at: now, rev: num(before.rev) + 1 });
   } finally {
     if (!keepBytes) await deleteShareBlobs(storage, [storageKey]);
