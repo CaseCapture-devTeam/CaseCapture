@@ -171,3 +171,42 @@ describe('a low rating buzzes the dentist\'s phone with its own generic sentence
     expect((await publicCall(ctx, 'POST', `/v1/public/patient-page/${page}/answer`, { box: answerBox(), stars: 2 })).status).toBe(422);
   });
 });
+
+describe('GET /v1/patient-pages/insights/summary (review invitations opened since a moment)', () => {
+  const summary = (token: string | null, since?: number) => api(ctx, token, `/v1/patient-pages/insights/summary${since === undefined ? '' : `?since=${since}`}`);
+
+  it('counts the browsers that tapped Google / Facebook on a visit last seen since then, over ALL of the dentist\'s pages, for Pro only', async () => {
+    await subscribeTo(ctx, owner.id, 'pro');
+    const second = await makePage(ctx, owner);
+    const start = ctx.now();
+    ctx.advance(1000);
+    await visit(page, V(1));
+    await visit(page, V(2));
+    await visit(second, V(3));
+    await beacon(page, { visitor: V(1), seconds: 5, tap: 'review_google' });
+    await beacon(page, { visitor: V(2), seconds: 5, tap: 'review_google' });
+    await beacon(page, { visitor: V(2), seconds: 6, tap: 'review_facebook' });
+    await beacon(second, { visitor: V(3), seconds: 5, tap: 'review_facebook' });
+    await beacon(second, { visitor: V(3), seconds: 6, tap: 'confirm' });
+    expect(await json(await summary(owner.token, start))).toEqual({ pro: true, google: 2, facebook: 2 });
+    // a later start leaves earlier visits out; a bad or future start falls back to the last 31 days
+    expect(await json(await summary(owner.token, ctx.now() + 60_000))).toMatchObject({ google: 2, facebook: 2 });
+    ctx.advance(1000);
+    expect(await json(await summary(owner.token, ctx.now()))).toEqual({ pro: true, google: 0, facebook: 0 });
+  });
+
+  it('never counts another dentist\'s pages, and a Basic dentist gets pro:false with zeros (the app shows the locked teaser)', async () => {
+    const other = await makeUser(ctx, 'user');
+    await giveAccountKey(ctx, other);
+    await subscribeTo(ctx, other.id, 'pro');
+    const theirs = await makePage(ctx, other);
+    await visit(theirs, V(1));
+    await beacon(theirs, { visitor: V(1), seconds: 5, tap: 'review_google' });
+    await subscribeTo(ctx, owner.id, 'pro');
+    expect(await json(await summary(owner.token, 0))).toEqual({ pro: true, google: 0, facebook: 0 });
+    const basic = await makeUser(ctx, 'user');
+    await subscribeTo(ctx, basic.id, 'basic');
+    expect(await json(await summary(basic.token, 0))).toEqual({ pro: false, google: 0, facebook: 0 });
+    expect((await summary(null)).status).toBe(401);
+  });
+});

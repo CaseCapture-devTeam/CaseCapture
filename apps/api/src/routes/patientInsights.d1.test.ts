@@ -45,6 +45,12 @@ describe('what the patient-page insights routes cost, in D1 calls', () => {
     const stranger = await makeUser(ctx, 'user');
     expect(await ask(stranger.token)).toMatchObject({ status: 404, calls: basic.calls });
     expect((await ask(owner.token, 'nope')).calls).toBe(basic.calls - 1);
+    // the review summary across all pages is one statement on top of the sign-in check, for Basic and for Pro alike
+    const sum = async (token: string | null) => counted(() => api(ctx, token, '/v1/patient-pages/insights/summary?since=0'));
+    const sumPro = await sum(owner.token);
+    expect(sumPro.status).toBe(200);
+    expect(sumPro.calls).toBe(basic.calls);
+    expect((await sum(stranger.token)).calls).toBe(basic.calls);
     await ctx.close();
   });
 });

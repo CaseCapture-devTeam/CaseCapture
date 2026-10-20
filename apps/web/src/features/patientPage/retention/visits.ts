@@ -76,12 +76,19 @@ export interface VisitTracker {
   stop: () => void;
 }
 
+/** The phone says "do not track me" (Do Not Track, or Global Privacy Control): the visit is not counted at all. */
+export function optedOut(nav: { doNotTrack?: string | null; globalPrivacyControl?: boolean } | undefined = typeof navigator === 'undefined' ? undefined : (navigator as unknown as { doNotTrack?: string | null; globalPrivacyControl?: boolean })): boolean {
+  return nav?.doNotTrack === '1' || nav?.globalPrivacyControl === true;
+}
+
 export interface VisitDeps {
   fetch?: typeof fetch;
   sendBeacon?: (url: string, data: string) => boolean;
   now?: () => number;
   visible?: () => boolean;
   device?: () => ShareDevice | null;
+  /** Overrides the phone's own "do not track" answer (tests). */
+  optOut?: () => boolean;
 }
 
 /**
@@ -90,7 +97,7 @@ export interface VisitDeps {
  */
 export function startVisit(pageId: string, deps: VisitDeps = {}): VisitTracker {
   const none: VisitTracker = { tap: () => undefined, scroll: () => undefined, stop: () => undefined };
-  if (!PATIENT_PAGE_ID_RE.test(pageId)) return none;
+  if (!PATIENT_PAGE_ID_RE.test(pageId) || (deps.optOut ?? optedOut)()) return none;
   const doFetch = deps.fetch ?? (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
   if (!doFetch) return none;
   const now = deps.now ?? (() => Date.now());

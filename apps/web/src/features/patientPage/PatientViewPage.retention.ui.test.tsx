@@ -26,6 +26,7 @@ const facts = (over: Partial<RetentionFacts> = {}): RetentionFacts => ({
   on: { confirm: true, checkin: true, late: true, finished: true, notify: true },
   visit: { date: dayOf(Date.now() + 10 * DAY), time: '16:30' },
   lastVisitAt: Date.now() - DAY,
+  visitNo: 2,
   lateAfterWeeks: 5,
   aftercare: { kind: 'extraction', at: Date.now() - DAY },
   finished: null,
@@ -39,7 +40,8 @@ const pageWith = (f: RetentionFacts | null): string =>
   '<section class="cc" data-cc="visit" data-s="ask" hidden><button data-a="confirm" data-v="yes">Yes</button></section>' +
   '<section class="cc" data-cc="care" data-s="ask" data-day="1" hidden><button data-a="feel" data-v="call">Call me</button></section>' +
   '<section class="cc" data-cc="rate" data-s="ask" hidden><button data-a="rate" data-v="5">5</button></section>' +
-  '<section class="cc" data-cc="notify" data-s="ask" hidden>n</section></body></html>';
+  '<section class="cc" data-cc="notify" data-s="ask" hidden>n</section>' +
+  '<section class="cc ok" data-cc="done" data-s="x"><a data-a="review_google" href="https://g.page/r/x/review">G</a><a data-a="review_facebook" href="https://www.facebook.com/x/reviews">F</a><button data-a="prompt" data-v="0">p</button></section></body></html>';
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -99,6 +101,8 @@ beforeEach(() => {
       if (u === `/v1/public/patient-page/${ID}`) return new Response(bytes as BodyInit, { status: 200 });
       if (u.endsWith('/owner-key')) return ownerKey ? new Response(JSON.stringify({ publicKey: ownerKey }), { status: 200 }) : new Response('{}', { status: 404 });
       if (u.endsWith('/answer')) return new Response('{"ok":true}', { status: answerOk ? 200 : 503 });
+      if (u.endsWith('/visit')) return new Response('{"ok":true}', { status: 200 });
+      if (u.endsWith('/beacon')) return new Response(null, { status: 204 });
       return new Response('{}', { status: 404 });
     }),
   );
@@ -118,7 +122,7 @@ describe('a page with the cards that bring the patient back', () => {
     const sandbox = frame().getAttribute('sandbox')!;
     expect(sandbox).toContain('allow-scripts');
     expect(sandbox).not.toContain('allow-same-origin');
-    expect(srcdoc().match(/<script>/g)).toHaveLength(1);
+    expect(srcdoc().match(/<script>/g)).toHaveLength(2); // the tap reporter and the read-to-the-end counter
     expect(srcdoc()).toContain('<body class="cc-on">');
     // the next visit is due to be shown, and (care after the removal yesterday) so is the check-in; the rating waits behind it
     expect(srcdoc()).toMatch(/data-cc="visit" data-s="ask"(?! hidden)/);
@@ -209,5 +213,98 @@ describe('a page with the cards that bring the patient back', () => {
     const text = await urls[0]!.text();
     expect(text).toContain(`DTSTART:${facts().visit!.date.replace(/-/g, '')}T163000`);
     expect(posted('/answer')).toHaveLength(0);
+  });
+});
+
+describe('the anonymous counts of a visit, and the early warning', () => {
+  const beacons = () => posted('/beacon').map((x) => JSON.parse(String(x.init!.body)) as Record<string, unknown>);
+  const answers = () => posted('/answer').map((x) => JSON.parse(String(x.init!.body)) as { box: string; urgent?: boolean; low?: boolean });
+
+  it('says the page was opened once, with only a random id, and sends a first beacon that holds no key, no address and no word', async () => {
+    await render(page);
+    const visit = posted('/visit');
+    expect(visit).toHaveLength(1);
+    expect(visit[0]!.url).toBe(`/v1/public/patient-page/${ID}/visit`);
+    expect(visit[0]!.init).toMatchObject({ method: 'POST', credentials: 'omit' });
+    expect(Object.keys(JSON.parse(String(visit[0]!.init!.body)))).toEqual(['visitor']);
+    expect(beacons()[0]).toMatchObject({ seconds: expect.any(Number) });
+    expect(JSON.stringify(calls.filter((x) => /\/(visit|beacon)$/.test(x.url)))).not.toContain(keyB64);
+    for (const b of beacons()) expect(Object.keys(b).every((k) => ['visitor', 'seconds', 'scroll', 'device', 'tap'].includes(k))).toBe(true);
+    // the same browser keeps the same random id for the next visit
+    expect(localStorage.getItem('cc.pp.visitor')).toBe((JSON.parse(String(visit[0]!.init!.body)) as { visitor: string }).visitor);
+  });
+
+  it('counts the card a tap names (confirm, rating, calendar), never what was chosen', async () => {
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:x');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    await render(page);
+    await frameSays({ cc: 1, act: 'confirm', card: 'visit', v: 'yes' });
+    await frameSays({ cc: 1, act: 'rate', card: 'rate', v: '2' });
+    await frameSays({ cc: 1, act: 'calendar', card: 'visit', v: '' });
+    expect(beacons().map((b) => b.tap).filter(Boolean)).toEqual(['confirm', 'rate', 'calendar']);
+    expect(JSON.stringify(beacons())).not.toMatch(/"v"|"2"|yes/);
+  });
+
+  it('a low private rating (1 to 3 stars) sets the clear low bit; a high one, a call request and the note that follows do not', async () => {
+    await render(page);
+    await frameSays({ cc: 1, act: 'rate', card: 'rate', v: '2' });
+    await frameSays({ cc: 1, act: 'rate', card: 'rate', v: '5' });
+    await frameSays({ cc: 1, act: 'feel', card: 'care', v: 'call' });
+    await frameSays({ cc: 1, act: 'feel', card: 'care', v: 'pain' });
+    const a = answers();
+    expect(a.map((x) => [x.urgent ?? false, x.low ?? false])).toEqual([[false, true], [false, false], [true, false], [false, true]]);
+    // the rating is stored under the number of the visit, so the dentist can follow it visit by visit
+    const plain = await (async () => {
+      const aesRaw = await openSealedBytes(privateKey, a[0]!.box.split('.')[0]!);
+      const aes = await webcrypto.subtle.importKey('raw', aesRaw as BufferSource, 'AES-GCM', false, ['decrypt']);
+      const sealed = Uint8Array.from(atob(a[0]!.box.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/')), (ch) => ch.charCodeAt(0));
+      return JSON.parse(new TextDecoder().decode(await webcrypto.subtle.decrypt({ name: 'AES-GCM', iv: sealed.slice(0, 12) }, aes, sealed.slice(12)))) as PatientAnswer;
+    })();
+    expect(plain).toMatchObject({ kind: 'rating', value: '2', ref: 'v2' });
+  });
+
+  it('the two public review buttons are only COUNTED as taps: no answer is sent, whatever the patient rated before', async () => {
+    await render(page);
+    await frameSays({ cc: 1, act: 'rate', card: 'rate', v: '1' });
+    const before = answers().length;
+    await frameSays({ cc: 1, act: 'review_google', card: 'done', v: '' });
+    await frameSays({ cc: 1, act: 'review_facebook', card: 'done', v: '' });
+    expect(answers()).toHaveLength(before);
+    expect(beacons().map((b) => b.tap).filter(Boolean)).toEqual(['rate', 'review_google', 'review_facebook']);
+  });
+
+  it('copies a starter phrase to the clipboard for the patient to finish in their own words, and says so', async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    await render(page);
+    await frameSays({ cc: 1, act: 'prompt', card: 'done', v: '0' });
+    expect(writeText).toHaveBeenCalledWith('What I liked most: ');
+    expect(host!.querySelector('[data-testid="pv-notice"]')!.textContent).toContain('Copied');
+    // a phone that will not copy gets a gentle line instead
+    writeText.mockRejectedValueOnce(new Error('no'));
+    await frameSays({ cc: 1, act: 'prompt', card: 'done', v: '1' });
+    expect(host!.querySelector('[data-testid="pv-notice"]')!.textContent).toContain('Could not copy');
+    // no phrase is sent anywhere
+    expect(posted('/answer')).toHaveLength(0);
+  });
+
+  it('reports how far the page was read, from the frame\'s own scroll counter only', async () => {
+    await render(page);
+    await act(async () => void window.dispatchEvent(new MessageEvent('message', { data: { t: 'cc-scroll', pct: 95 }, source: frame().contentWindow })));
+    await act(async () => void window.dispatchEvent(new MessageEvent('message', { data: { t: 'cc-scroll', pct: 5 }, source: window })));
+    await frameSays({ cc: 1, act: 'confirm', card: 'visit', v: 'yes' });
+    expect(beacons().at(-1)).toMatchObject({ tap: 'confirm', scroll: 95 });
+  });
+
+  it('counts nothing when the phone says do not track', async () => {
+    Object.defineProperty(navigator, 'doNotTrack', { configurable: true, get: () => '1' });
+    try {
+      await render(page);
+      expect(posted('/visit')).toHaveLength(0);
+      expect(posted('/beacon')).toHaveLength(0);
+    } finally {
+      Object.defineProperty(navigator, 'doNotTrack', { configurable: true, get: () => null });
+    }
   });
 });
