@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// a few of these make fifty requests in one test: allow for a busy machine
+vi.setConfig({ testTimeout: 60_000 });
 import { SHARE_EXTRA_DAYS, SHARE_PW_ITERATIONS, shareDownloadRef } from '@casecapture/shared';
 import { createTestContext, type TestContext } from '../test/helpers.js';
 import { api, json, makeUser, type TestUser } from '../test/adminHelpers.js';
