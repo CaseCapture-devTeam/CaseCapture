@@ -1,13 +1,13 @@
 import { vi } from 'vitest';
-import { TEAM_LINK_ERROR, TEAM_LINK_MAX_WRONG_PINS, type TeamLinkDto } from '@casecapture/shared';
+import { AUTH_CALL_HEADER, TEAM_LINK_ERROR, type TeamLinkDto } from '@casecapture/shared';
 import type { FakeTeamServer } from '../fakeServer';
-import { tokenHash } from './crypto';
 
 /**
- * A stand-in for the routes of the link for another app on top of the in-memory team server, for the screen tests (never imported by the app):
+ * A stand-in for the routes of the link for another app on top of the in-memory team server, for the screen tests (never imported by the app). VERSION 2:
  *   - the dentist's side `/v1/team-cases/:id/app-link` (make, read, stop: one alive link per case, a new one stops the old);
- *   - the link's own side `/v1/public/team-link/:linkId...`, which checks the edit token and the PIN's proof from the headers the way the real routes do - the same answers (404 gone,
- *     401 with the tries left, 423 after five wrong proofs) - and then does what the link may do on the case.
+ *   - the link's own side `/v1/team-link/:linkId...`, which wants the normal access pass and answers the way the real routes do: 401 without a pass, the one 404 `team_link_gone` for a pass of
+ *     any account but the link's owner (or a stopped link), and for the owner what the link may do on the case;
+ *   - the sign-in cookie's route `/v1/auth/refresh`, which wants the header `X-CC-Auth` and answers a pass for whoever `signIn()` last named (or 401 when nobody is signed in on this "browser").
  * Every request it saw is kept (address, headers, credentials mode) so a test can look at what left the browser.
  */
 
@@ -22,22 +22,30 @@ export interface SeenRequest {
 interface LinkRow {
   id: string;
   teamId: string;
-  tokenHash: string;
-  pinProof: string;
   linkBox: string | null;
   createdAt: number;
   lastUsedAt: number | null;
-  wrong: number;
-  lockedAt: number | null;
   revoked: boolean;
 }
+
+const passOf = (userId: string): string => `pass-of-${userId}`;
 
 export function emulateLinks(o: { server: FakeTeamServer; leadId: string }) {
   const seen: SeenRequest[] = [];
   const links: LinkRow[] = [];
+  /** Who is signed in on this browser (the sign-in cookie), or nobody. */
+  let signedIn: string | null = null;
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   const fail = (status: number, code: string, fields?: Array<{ path: string; code: string }>) => json({ error: { code, message: code, ...(fields ? { fields } : {}) } }, status);
-  const dto = (l: LinkRow): TeamLinkDto => ({ id: l.id, createdAt: l.createdAt, lastUsedAt: l.lastUsedAt, lockedAt: l.lockedAt, wrongPins: l.wrong, linkBox: l.linkBox });
+  const dto = (l: LinkRow): TeamLinkDto => ({ id: l.id, createdAt: l.createdAt, lastUsedAt: l.lastUsedAt, linkBox: l.linkBox });
+
+  /** The sign-in cookie's route. */
+  function refresh(url: URL, method: string, headers: Record<string, string>): Response | null {
+    if (url.pathname !== '/v1/auth/refresh' || method !== 'POST') return null;
+    if (headers[AUTH_CALL_HEADER.toLowerCase()] !== '1') return fail(403, 'forbidden_call');
+    if (!signedIn) return fail(401, 'invalid_refresh');
+    return json({ user: { id: signedIn, name: 'Dr. Someone', email: 'x@example.com' }, accessToken: passOf(signedIn), licence: 'licence' });
+  }
 
   /** The dentist's side. */
   async function lead(url: URL, method: string, init: RequestInit): Promise<Response | null> {
@@ -46,10 +54,10 @@ export function emulateLinks(o: { server: FakeTeamServer; leadId: string }) {
     const teamId = m[1]!;
     const alive = () => links.find((l) => l.teamId === teamId && !l.revoked);
     if (method === 'POST') {
-      const b = JSON.parse(String(init.body)) as { linkId: string; tokenHash: string; pinProof: string; linkBox?: string };
+      const b = JSON.parse(String(init.body)) as { linkId: string; linkBox?: string };
       if (links.some((l) => l.id === b.linkId)) return fail(409, TEAM_LINK_ERROR.idTaken);
       for (const l of links) if (l.teamId === teamId) l.revoked = true;
-      const row: LinkRow = { id: b.linkId, teamId, tokenHash: b.tokenHash, pinProof: b.pinProof, linkBox: b.linkBox ?? null, createdAt: o.server.clock, lastUsedAt: null, wrong: 0, lockedAt: null, revoked: false };
+      const row: LinkRow = { id: b.linkId, teamId, linkBox: b.linkBox ?? null, createdAt: o.server.clock, lastUsedAt: null, revoked: false };
       links.push(row);
       return json({ link: dto(row) }, 201);
     }
@@ -63,20 +71,13 @@ export function emulateLinks(o: { server: FakeTeamServer; leadId: string }) {
 
   /** The link's own side. */
   async function viaLink(url: URL, method: string, headers: Record<string, string>, init: RequestInit): Promise<Response | null> {
-    const m = /^\/v1\/public\/team-link\/([^/]+)(\/.*)?$/.exec(url.pathname);
+    const m = /^\/v1\/team-link\/([^/]+)(\/.*)?$/.exec(url.pathname);
     if (!m) return null;
+    const bearer = /^Bearer (.+)$/.exec(headers.authorization ?? '')?.[1];
+    if (!bearer) return fail(401, 'unauthorized');
     const row = links.find((l) => l.id === m[1] && !l.revoked);
-    if (!row || !headers['x-link-token'] || (await tokenHash(headers['x-link-token'])) !== row.tokenHash) return fail(404, TEAM_LINK_ERROR.gone);
-    if (row.lockedAt !== null) return fail(423, TEAM_LINK_ERROR.locked);
-    if (headers['x-link-pin'] !== row.pinProof) {
-      row.wrong += 1;
-      if (row.wrong >= TEAM_LINK_MAX_WRONG_PINS) {
-        row.lockedAt = o.server.clock;
-        return fail(423, TEAM_LINK_ERROR.locked);
-      }
-      return fail(401, TEAM_LINK_ERROR.pin, [{ path: 'triesLeft', code: String(TEAM_LINK_MAX_WRONG_PINS - row.wrong) }]);
-    }
-    row.wrong = 0;
+    // the pass names an account; only the account that made the link may use it
+    if (!row || bearer !== passOf(o.leadId)) return fail(404, TEAM_LINK_ERROR.gone);
     row.lastUsedAt = o.server.clock;
     const api = o.server.asLink(o.leadId, row.teamId);
     const rest = m[2] ?? '';
@@ -104,19 +105,24 @@ export function emulateLinks(o: { server: FakeTeamServer; leadId: string }) {
     new Headers(init.headers).forEach((v, k) => (headers[k.toLowerCase()] = v));
     const method = init.method ?? 'GET';
     seen.push({ url: `${url.pathname}${url.search}`, method, headers, credentials: init.credentials, body: typeof init.body === 'string' ? init.body : null });
-    return (await lead(url, method, init)) ?? (await viaLink(url, method, headers, init)) ?? fail(404, 'not_found');
+    return refresh(url, method, headers) ?? (await lead(url, method, init)) ?? (await viaLink(url, method, headers, init)) ?? fail(404, 'not_found');
   };
   const fetchStub = vi.fn(handler);
   return {
     fetch: fetchStub,
     seen,
     links,
-    /** Put a link on the server directly (what the dentist's device would have sent). */
-    seedLink: async (l: { teamId: string; linkId: string; token: string; proof: string }) =>
-      void links.push({ id: l.linkId, teamId: l.teamId, tokenHash: await tokenHash(l.token), pinProof: l.proof, linkBox: null, createdAt: o.server.clock, lastUsedAt: null, wrong: 0, lockedAt: null, revoked: false }),
+    /** Who is signed in on the browser that opens the link (a user id), or nobody (null). */
+    signIn: (userId: string | null) => {
+      signedIn = userId;
+    },
     stop: (linkId: string) => {
       const l = links.find((x) => x.id === linkId);
       if (l) l.revoked = true;
     },
+    /** Put a link on the server directly (what the dentist's device would have sent). */
+    seedLink: (l: { teamId: string; linkId: string }) => void links.push({ id: l.linkId, teamId: l.teamId, linkBox: null, createdAt: o.server.clock, lastUsedAt: null, revoked: false }),
+    /** The access pass of an account in this stand-in. */
+    passOf,
   };
 }

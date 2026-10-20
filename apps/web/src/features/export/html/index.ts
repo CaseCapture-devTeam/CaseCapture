@@ -13,6 +13,8 @@ import { stepPhotoGroups } from '../journeyPhotoPlan';
 import { findingGroups } from '../findingPhotoPlan';
 import { ISTYLES, WEB_FONTS } from '../styles';
 import { buildCaseHTML } from './buildCaseHtml';
+import { addEditable, type EditableOptions } from './editable';
+import { chipKey } from '@/lib/chipAlias';
 import { viewerOrder } from './viewerOrder';
 import { planDisplayRows } from '../planRows';
 import { WIDGET_DEFS } from '@/features/specialties/widgets/defs';
@@ -89,6 +91,8 @@ export interface HtmlOptions {
   compact?: boolean;
   /** Only the cover strip, before / after, the plan summary and a short "What we did" list; no findings, gallery, records or tables. */
   highlights?: boolean;
+  /** The page the "link for another app" shows: the same page with small edit buttons (see editable.ts). Missing = the page every file and share link has, unchanged. */
+  editable?: EditableOptions;
 }
 
 /** The longest side of the clinic logo in a compact page. */
@@ -112,7 +116,10 @@ export async function caseHtmlData(ctx: DeckContext, opts: HtmlOptions = {}) {
   });
   const planRows = planDisplayRows(c, ctx.L.caseType, { dropEmpty: true });
   // A page whose plan is empty keeps hiding the section: the case type alone is not a plan.
+  // (Editable page: each plan line carries the id of its stored row, handed out in order to the lines that are not the case type.)
+  const planIds = opts.editable ? [...opts.editable.planIds] : [];
   const plan = (planRows.some((r) => !r.caseType) ? planRows : []).map((r) => ({
+    ...(opts.editable && !r.caseType ? { id: planIds.shift() ?? '' } : {}),
     label: r.label,
     values: r.values,
     why: r.caseType ? '' : r.values.map((v) => c.justify[justifyKey(r.label.trim(), v.trim())]).find(Boolean) || '',
@@ -143,6 +150,12 @@ export async function caseHtmlData(ctx: DeckContext, opts: HtmlOptions = {}) {
   }
   const lang = c.output?.lang === 'ar' ? 'ar' : 'en';
   const W = ctx.L.web;
+  // Editable page: the number of the diagnosis line a printed finding or problem is (the words, compared the way chips are), so its photo button can name it.
+  const dxIndex = new Map((opts.editable?.dxLines ?? []).map((t, i) => [chipKey(t), i] as const).reverse());
+  const dxOf = (text: string): { dx?: number } => {
+    const i = dxIndex.get(chipKey(text));
+    return i === undefined ? {} : { dx: i };
+  };
   // The treatment journey takes the place of the steps section once it has started: stages with their marks, owners, dates and steps. The shared
   // "highlights" page keeps its short "What we did" list. Owners are the dentist's colleagues, not the patient, so hiding the patient changes nothing.
   const journey = ctx.journey?.started && !highlights && !hidden.has('journey') ? journeyOutline(ctx) : [];
@@ -181,7 +194,8 @@ export async function caseHtmlData(ctx: DeckContext, opts: HtmlOptions = {}) {
     })),
   }));
   const photosOf = (id: string) => stepPhotos.find((g) => g.stageId === id)?.steps ?? [];
-  const journeyRows = journey.map((r) => ({ ...r, photos: photosOf(r.id) }));
+  const stepKeys = opts.editable?.stepKeys;
+  const journeyRows = journey.map((r) => ({ ...r, ...(stepKeys ? { chips: r.chips.map((ch, i) => ({ ...ch, k: stepKeys[r.id]?.[i] })) } : {}), photos: photosOf(r.id) }));
   const inJourney = new Set(journeyRows.filter((r) => r.chips.length).map((r) => r.id));
   // The findings that have photos: one card each, key findings first. Not in the patient-friendly page and not in the shared highlights (nothing clinical there); hidden like any slide.
   const findingPhotos = findingPhotosRaw.map((f) => ({ ...f, photos: f.photos.map((p) => ({ ...p, ...at(p.src) })) }));
@@ -206,7 +220,7 @@ export async function caseHtmlData(ctx: DeckContext, opts: HtmlOptions = {}) {
     gender: c.patient.gender,
     cc: c.patient.cc,
     doctor: ctx.doctor,
-    findings: brief ? [] : c.findings.filter((f) => f.text).map((f) => ({ text: f.text, hl: f.flag })),
+    findings: brief ? [] : c.findings.filter((f) => f.text).map((f) => ({ text: f.text, hl: f.flag, ...dxOf(f.text) })),
     hero: { img: hero?.dataUrl ?? null, ...(hero ? { imgLb: at(hero.dataUrl) } : {}), strip: stripUrls.map((src) => ({ src, ...at(src) })) },
     before: beforeArr.map((p) => ({ src: p!.dataUrl })),
     after: afterArr.map((p) => ({ src: p!.dataUrl })),
@@ -215,7 +229,7 @@ export async function caseHtmlData(ctx: DeckContext, opts: HtmlOptions = {}) {
     during: { label: dCat?.label ?? W.duringTreatment, photos: duringRaw.map((g) => ({ ...g, ...at(g.src) })) },
     final: { label: fCat?.label ?? W.finalResult, photos: finalRaw.map((g) => ({ ...g, ...at(g.src) })) },
     problemTitle: c.slides.titles.problem || presetAr(ctx.sp.titles.problem, lang),
-    problem: brief || hidden.has('problem') ? [] : ctx.problemCols.filter((x) => x.items.length),
+    problem: brief || hidden.has('problem') ? [] : ctx.problemCols.filter((x) => x.items.length).map((col) => (opts.editable ? { ...col, items: col.items.map((it) => ({ ...it, ...dxOf(it.text) })) } : col)),
     // the findings that are not problems: a quiet block after the problem list (only when there are some)
     ...(!brief && !hidden.has('problem') && ctx.noted?.length ? { noted: ctx.noted.map((x) => x.text), notedTitle: ctx.L.findingsNoted } : {}),
     planTitle: c.slides.titles.plan || presetAr(ctx.sp.titles.plan, lang),
@@ -242,6 +256,8 @@ export async function caseHtmlData(ctx: DeckContext, opts: HtmlOptions = {}) {
     clinical: brief ? [] : clinicalSections(ctx),
     planChart: brief ? [] : planChartSections(ctx),
     planChartTitle: W.planChart,
+    /** The edit buttons (editable page only). */
+    ...(opts.editable ? { edit: { on: true, words: opts.editable.words } } : {}),
     clinicalPre: lang === 'ar' ? 'السجلات' : 'Clinical',
     clinicalHeading: lang === 'ar' ? 'السريرية' : 'Records',
     clinicalTitle: W.clinicalRecords,
@@ -273,6 +289,7 @@ export async function caseHtmlData(ctx: DeckContext, opts: HtmlOptions = {}) {
 
 export async function buildInteractiveHtml(ctx: DeckContext, opts: HtmlOptions = {}): Promise<string> {
   let html = buildCaseHTML(await caseHtmlData(ctx, opts));
+  if (opts.editable) html = addEditable(html, opts.editable.restore ?? null);
   const footer = footerLine(ctx);
   if (footer) html = html.replace('</body>', () => `${footer}</body>`);
   return html;

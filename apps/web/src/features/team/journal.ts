@@ -123,6 +123,11 @@ export interface PhotoAddedEntry extends EntryBase {
   blobId: string;
   /** Set when the picture belongs to one step (`chipKey(step text)`) rather than to the stage as a whole. */
   stepKey?: string;
+  /**
+   * Set when the picture belongs to one line of the diagnosis (the link for another app adds these): the line's point key, `c:<chipKey(words)>` (see `cases/pointPhotos.ts`). Such a picture has
+   * no step; its `stageId` is only a placeholder (`DIAGNOSIS_STAGE`).
+   */
+  pointKey?: string;
   r: 'b' | 'd' | 'a';
   w: number;
   h: number;
@@ -136,6 +141,9 @@ export interface ChartEditEntry extends EntryBase, ChartEditCore {
   chartId: string;
   side: ChartSide;
 }
+/** The `stageId` of a picture added to a diagnosis line (it belongs to no stage). */
+export const DIAGNOSIS_STAGE = 'dx';
+
 export type JournalEntry = StepStatusEntry | CommentEntry | ProposalEntry | ProposalDecisionEntry | MemberJoinedEntry | MemberRemovedEntry | PhotoAddedEntry | ChartEditEntry;
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
@@ -263,10 +271,11 @@ export function parseEntry(raw: unknown): JournalEntry | null {
       case 'photo_added': {
         const stageId = nonEmpty(raw.stageId, 80);
         const stepKey = raw.stepKey === undefined ? undefined : nonEmpty(raw.stepKey, 200);
-        if (!stageId || typeof raw.blobId !== 'string' || !TEAM_CASE_ID_RE.test(raw.blobId) || stepKey === null) return null;
+        const pointKey = raw.pointKey === undefined ? undefined : typeof raw.pointKey === 'string' && /^c:.{1,200}$/s.test(raw.pointKey) ? raw.pointKey : null;
+        if (!stageId || typeof raw.blobId !== 'string' || !TEAM_CASE_ID_RE.test(raw.blobId) || stepKey === null || pointKey === null) return null;
         if (raw.r !== 'b' && raw.r !== 'd' && raw.r !== 'a') return null;
         if (!isPixels(raw.w) || !isPixels(raw.h)) return null;
-        return { ...base, type: 'photo_added', stageId, blobId: raw.blobId, ...(stepKey ? { stepKey } : {}), r: raw.r, w: raw.w, h: raw.h };
+        return { ...base, type: 'photo_added', stageId, blobId: raw.blobId, ...(stepKey ? { stepKey } : {}), ...(pointKey ? { pointKey } : {}), r: raw.r, w: raw.w, h: raw.h };
       }
       case 'chart_edit': {
         if (typeof raw.chartId !== 'string' || !CHART_ID_RE.test(raw.chartId) || !isChartSide(raw.side)) return null;
@@ -576,7 +585,8 @@ export function teamView(body: CaseRecord, sp: Pick<Specialty, 'steps'>, members
     openProposals: all.filter((p) => p.state === 'open').length,
     commentCount: comments.length,
     unread,
-    lastActivity,
+    // (A moment of 0 is "unknown", never "1 January 1970": the joins the roster is rebuilt from can carry no time.)
+    lastActivity: lastActivity !== null && lastActivity > 0 ? lastActivity : null,
     rejected,
     canEdit,
     canPropose: viewer?.role === 'contributor',

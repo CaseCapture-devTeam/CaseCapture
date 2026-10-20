@@ -4,8 +4,6 @@ import {
   TEAM_BYTES_CONTENT_TYPE,
   TEAM_CASE_ID_RE,
   TEAM_ERROR,
-  TEAM_LINK_PIN_HEADER,
-  TEAM_LINK_TOKEN_HEADER,
   appendTeamEntryBodySchema,
   createTeamLinkBodySchema,
   openTeamCaseQuerySchema,
@@ -17,29 +15,28 @@ import {
 import type { AppDeps } from '../app.js';
 import { getAuth, requireAuth } from '../lib/authMiddleware.js';
 import { ApiError, sendError } from '../lib/errors.js';
-import { clientIp, createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';
+import { createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';
 import { createPushDispatcher } from '../services/pushNotify.js';
 import { addBlobViaLink, appendViaLink, authenticateLink, createTeamLink, linkGone, openViaLink, readBlobViaLink, readBodyViaLink, readTeamLink, revokeTeamLink, type LinkSession } from '../services/teamLinks.js';
 import { parseQuery } from './adminHelpers.js';
 
 /**
- * The "link for another app" (see services/teamLinks.ts and packages/shared/src/teamLink.ts).
+ * The "link for another app" (see services/teamLinks.ts and packages/shared/src/teamLink.ts). VERSION 2: only the signed-in dentist who made a link can open it.
  *
  * The dentist's side (signed in, lead only): `POST|GET|DELETE /team-cases/:id/app-link` make, read and stop the case's link.
- * The link's own side (NO sign-in, no cookies): `/public/team-link/:linkId` opens the case, `/body` the sealed copy, `/blobs/:blobId` a sealed picture, `POST /blobs` adds one and
- * `POST /entries` writes one sealed entry. Every one of them carries the edit token and the PIN's proof in the `X-Link-Token` and `X-Link-Pin` HEADERS (never an address, never a body),
- * and every answer, errors included, is `private, no-store`. Nothing of a request may reach a log: these routes answer their own errors and log only the kind of failure.
+ * The link's own side (signed in with the SAME account, the normal bearer access token; no PIN, no edit token): `/team-link/:linkId` opens the case, `/body` the sealed copy, `/blobs/:blobId` a sealed
+ * picture, `POST /blobs` adds one and `POST /entries` writes one sealed entry. Another account, or no sign-in, gets the one 404 `team_link_gone` (401 without a token). Every answer, errors
+ * included, is `private, no-store`. Nothing of a request may reach a log: these routes answer their own errors and log only the kind of failure.
  */
 export function createTeamLinkRoutes(deps: AppDeps): Hono {
   const app = new Hono();
   const { db, config, now, storage } = deps;
   const d = { db, storage };
   const push = createPushDispatcher(deps);
-  const ipLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 900 });
+  const readLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 900 });
   const writeLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 240 });
   const uploadLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 60 });
   const leadLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 60 });
-  const byIp = (name: string) => (c: Context) => `${name}:${clientIp(c)}`;
   const byUser = (name: string) => (c: Context) => `${name}:${getAuth(c).userId}`;
 
   app.onError((err, c) => {
@@ -82,7 +79,7 @@ export function createTeamLinkRoutes(deps: AppDeps): Hono {
   app.post('/team-cases/:id/app-link', rateLimitMiddleware(leadLimiter, now, byUser('team-link-lead')), async (c) => {
     const id = caseOf(c);
     const body = await parseJson(c, createTeamLinkBodySchema);
-    const link = await createTeamLink(d, config, getAuth(c).userId, id, body, now());
+    const link = await createTeamLink(d, getAuth(c).userId, id, body, now());
     const out: TeamLinkResponse = { link };
     return c.json(out, 201);
   });
@@ -101,11 +98,11 @@ export function createTeamLinkRoutes(deps: AppDeps): Hono {
 
   // ---------------------------------------------------------------- the link's own side
 
-  app.use('/public/team-link/*', noStore);
-  app.use('/public/team-link/*', rateLimitMiddleware(ipLimiter, now, byIp('team-link-ip')));
+  app.use('/team-link/*', noStore);
+  app.use('/team-link/*', requireAuth(config));
+  app.use('/team-link/*', rateLimitMiddleware(readLimiter, now, byUser('team-link-read')));
 
-  const sessionOf = (c: Context): Promise<LinkSession> =>
-    authenticateLink(db, config, c.req.param('linkId') ?? '', c.req.header(TEAM_LINK_TOKEN_HEADER), c.req.header(TEAM_LINK_PIN_HEADER), now());
+  const sessionOf = (c: Context): Promise<LinkSession> => authenticateLink(db, getAuth(c).userId, c.req.param('linkId') ?? '', now());
   const isOctetStream = (contentType: string | undefined): boolean => (contentType ?? '').split(';')[0]!.trim().toLowerCase() === TEAM_BYTES_CONTENT_TYPE;
   const revisionsOf = (header: string | undefined): number[] =>
     (header ?? '')
@@ -125,15 +122,15 @@ export function createTeamLinkRoutes(deps: AppDeps): Hono {
       },
     });
 
-  // "Is this link and PIN good?" and the case in one: the case, the roster and one page of entries after `after`.
-  app.get('/public/team-link/:linkId', async (c) => {
+  // "Is this link mine?" and the case in one: the case, the roster and one page of entries after `after`.
+  app.get('/team-link/:linkId', async (c) => {
     const s = await sessionOf(c);
     const { after } = parseQuery(c, openTeamCaseQuerySchema);
     const body: OpenTeamCaseResponse = await openViaLink(db, s, after ?? 0, now());
     return c.json(body);
   });
 
-  app.get('/public/team-link/:linkId/body', async (c) => {
+  app.get('/team-link/:linkId/body', async (c) => {
     const s = await sessionOf(c);
     const found = await readBodyViaLink(d, s, now(), revisionsOf(c.req.header('if-none-match')));
     const etag = `"${found.rev}"`;
@@ -141,21 +138,21 @@ export function createTeamLinkRoutes(deps: AppDeps): Hono {
     return bytesResponse(found.bytes, { ETag: etag });
   });
 
-  app.get('/public/team-link/:linkId/blobs/:blobId', async (c) => {
+  app.get('/team-link/:linkId/blobs/:blobId', async (c) => {
     const s = await sessionOf(c);
     const blobId = c.req.param('blobId') ?? '';
     if (!TEAM_CASE_ID_RE.test(blobId)) throw linkGone();
     return bytesResponse(await readBlobViaLink(d, s, blobId, now()));
   });
 
-  app.post('/public/team-link/:linkId/blobs', rateLimitMiddleware(uploadLimiter, now, byIp('team-link-upload')), async (c) => {
+  app.post('/team-link/:linkId/blobs', rateLimitMiddleware(uploadLimiter, now, byUser('team-link-upload')), async (c) => {
     const s = await sessionOf(c);
     if (!isOctetStream(c.req.header('content-type'))) throw new ApiError(415, 'unsupported_media_type', 'The bytes must be sent as application/octet-stream.');
     const out: AddTeamBlobResponse = await addBlobViaLink(d, s, new Uint8Array(await c.req.arrayBuffer()), now());
     return c.json(out, 201);
   });
 
-  app.post('/public/team-link/:linkId/entries', rateLimitMiddleware(writeLimiter, now, byIp('team-link-entry')), async (c) => {
+  app.post('/team-link/:linkId/entries', rateLimitMiddleware(writeLimiter, now, byUser('team-link-entry')), async (c) => {
     const s = await sessionOf(c);
     const body = await parseJson(c, appendTeamEntryBodySchema);
     const out = await appendViaLink(db, s, body, now());

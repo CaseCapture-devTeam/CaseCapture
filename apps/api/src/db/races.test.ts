@@ -95,7 +95,7 @@ describe('sessions: refresh token reuse', () => {
       body: JSON.stringify({ name: 'Dr Race', phone: '01099998888', email: 'race@example.com', password: 'goodpass1' }),
     });
     const cookie = extractRefreshCookie(reg)!;
-    const refresh = (c: string) => ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: `cc_refresh=${c}` } });
+    const refresh = (c: string) => ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CC-Auth': '1', Cookie: `cc_refresh=${c}` } });
     const results = await Promise.all([refresh(cookie), refresh(cookie), refresh(cookie)]);
     expect(results.map((r) => r.status)).toEqual([200, 200, 200]);
     const cookies = results.map((r) => extractRefreshCookie(r)!);

@@ -4,10 +4,16 @@
  * not drawn anything after a while, it drops the offline worker and the cached files (never the cases: the database and the
  * settings stay) and loads the page once more. A second failure in a row shows a plain message instead of trying for ever.
  * Plain script, no modules: it must run even where the module script is what failed.
+ *
+ * INSIDE A FRAME (the "link for another app" shown by another company's system) it never reloads or drops anything by itself: a slow phone that needs more than a few seconds to start would
+ * be thrown back to the start twice and then shown "could not start" (a blank box). A framed page waits longer, and when it really cannot start it says so in plain words with a button
+ * the person presses (try again, or open it in a tab of its own).
  */
 (function () {
   var KEY = 'cc.bootGuard';
-  var WAIT_MS = 12000;
+  var framed = false;
+  try { framed = window.top !== window.self; } catch (e) { framed = true; }
+  var WAIT_MS = framed ? 40000 : 12000;
   var done = false;
   function flag() {
     try { return sessionStorage.getItem(KEY); } catch (e) { return null; }
@@ -29,9 +35,25 @@
       '<p><strong>CaseCapture</strong> could not start. Check your connection and <a href="/" style="color:#0B3C7D">try again</a>. Your cases are safe on this device.</p>' +
       '<p dir="rtl" lang="ar">تعذّر تشغيل CaseCapture. تحقّق من اتصالك ثم <a href="/" style="color:#0B3C7D">حاول مرة أخرى</a>. حالاتك محفوظة على هذا الجهاز.</p></div>';
   }
+  function framedMessage() {
+    var root = document.getElementById('root');
+    if (!root || mounted()) return;
+    try { if (window.__ccLoader) window.__ccLoader.fail(); } catch (e) { /* no loading screen */ }
+    var ar = /^ar/i.test(navigator.language || '');
+    try { var sl = localStorage.getItem('cc.lang'); if (sl === 'ar') ar = true; if (sl === 'en') ar = false; } catch (e) { /* default */ }
+    root.innerHTML =
+      '<div role="alert" lang="' + (ar ? 'ar' : 'en') + '" dir="' + (ar ? 'rtl' : 'ltr') + '" style="font-family:system-ui,sans-serif;max-width:28rem;margin:10vh auto;padding:0 1.25rem;line-height:1.6;color:#0A2E5E;text-align:center">' +
+      '<p><strong>CaseCapture</strong> ' + (ar ? 'لم يبدأ هنا بعد. تحقّق من اتصالك ثم حاول مرة أخرى. حالاتك محفوظة.' : 'has not started here yet. Check your connection and try again. Your cases are safe.') + '</p>' +
+      '<p><button type="button" id="cc-bg-retry" style="min-height:44px;padding:0 22px;border:1px solid #0B3C7D;border-radius:999px;background:#0B3C7D;color:#fff;font:inherit;font-weight:600;cursor:pointer">' + (ar ? 'حاول مرة أخرى' : 'Try again') + '</button></p>' +
+      '<p><a href="' + location.href.replace(/"/g, '') + '" target="_blank" rel="noopener" style="color:#0B3C7D">' + (ar ? 'فتح في تبويب مستقل' : 'Open in a tab of its own') + '</a></p></div>';
+    var b = document.getElementById('cc-bg-retry');
+    if (b) b.onclick = function () { try { location.reload(); } catch (e) { /* nothing */ } };
+  }
   function reset(why) {
     if (done) return;
     done = true;
+    // a frame is never reloaded by us: it says what is wrong and lets the person decide
+    if (framed) { framedMessage(); return; }
     if (flag() === 'tried') { mark(''); message(); return; }
     mark('tried');
     var jobs = [];

@@ -1,4 +1,4 @@
-import { forceUpdate, isLinkPage } from './appUpdate';
+import { cannotSelfReload, forceUpdate } from './appUpdate';
 import { ownBuildId } from './buildId';
 import { OPEN_CHECK_MS, fetchLiveBuild } from './liveBuild';
 
@@ -16,7 +16,7 @@ let early: Promise<string | null> | null = null;
 /** Starts the question now (once). Called from openFetchEarly.ts at the very top of the page's start. */
 export function beginOpenFetch(): Promise<string | null> {
   if (!early) {
-    const skip = typeof window === 'undefined' || !ownBuildId() || isLinkPage(window.location.pathname) || navigator.onLine === false;
+    const skip = typeof window === 'undefined' || !ownBuildId() || cannotSelfReload() || navigator.onLine === false;
     early = skip ? Promise.resolve(null) : fetchLiveBuild(OPEN_CHECK_MS);
   }
   return early;

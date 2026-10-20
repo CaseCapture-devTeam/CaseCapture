@@ -5,6 +5,7 @@ import { bestOn } from '../looks/color';
 import { lightboxMathSource } from './lightboxZoom';
 import { FIT_CSS } from './fitCss';
 import { WIDE_CSS } from './wideCss';
+import { EDIT_CSS, EDIT_ICONS, EDIT_SCRIPT } from './editable';
 
 /** Arabic-capable system faces, in the order a phone or a laptop is likely to have them (nothing is embedded). */
 export const ARABIC_STACK = "'IBM Plex Sans Arabic','Segoe UI','SF Arabic','Noto Sans Arabic','Geeza Pro','Tahoma','Arial'";
@@ -46,6 +47,9 @@ export function buildCaseHTML(data: any): string {
   let secNo=0, figNo=0;
   const ttl=(pre,text,full)=>JOURNAL?`<span class="secnum">${++secNo}.</span> ${esc(full||text)}`:(PATIENT||!pre?esc(full||text):`<span class="pre">${esc(pre)}</span> ${esc(text)}`);
   const figCap=(label)=>JOURNAL?esc((data.figureWord||'Figure')+' '+(++figNo)+'. '+(label||'')):esc(label||'');
+  // EDITABLE MODE (the page the "link for another app" shows): small buttons that ask the page around it to change the case. Absent in every other page, which is then exactly what it was.
+  const ED=(data.edit&&data.edit.on)?data.edit:null;
+  const edBtn=(action,label,attrs)=>`<button type="button" class="ed-b ed-${action}" data-ed="${action}" ${attrs} aria-label="${esc(label)}">${EDIT_ICONS[action]}</button>`;
   const clinicName=(data.clinicName||'').trim(), clinicLogo=data.clinicLogo||'';
   const clinicBlock=(cls)=>(clinicName||clinicLogo)?`<div class="${cls}">${clinicLogo?`<img class="cl-logo" src="${clinicLogo}" alt="">`:''}${clinicName?`<b>${esc(clinicName)}</b>`:''}</div>`:'';
 
@@ -92,7 +96,7 @@ export function buildCaseHTML(data: any): string {
           ${data.gender?`<span><b>${esc(data.gender)}</b></span>`:''}
         </div>
         ${data.cc?`<p class="cc reveal" data-d="4" dir="auto">&ldquo;${esc(data.cc)}&rdquo;</p>`:''}
-        ${findings.length?`<div class="pills reveal" data-d="5">${findings.map(f=>`<span class="pill ${f.hl?'hot':''}">${f.hl?'&#9873; ':''}${esc(f.text)}</span>`).join('')}</div>`:''}
+        ${findings.length?`<div class="pills reveal" data-d="5">${findings.map(f=>`<span class="pill ${f.hl?'hot':''}">${f.hl?'&#9873; ':''}${esc(f.text)}${ED&&typeof f.dx==='number'?edBtn('dxPhoto',ED.words.dxPhoto+': '+f.text,'data-line="'+f.dx+'"'):''}</span>`).join('')}</div>`:''}
       </div>
       ${heroImg?`<div class="hero-img reveal${phClass(uses.length)}" data-d="2">${ph(heroImg,1,'alt="'+esc(data.name||'')+'"'+lbAttr(data.hero&&data.hero.imgLb))}</div>`:''}
     </div>
@@ -130,7 +134,7 @@ export function buildCaseHTML(data: any): string {
     <section class="sec cols" data-name="${esc(data.problemTitle||WL.problemTitle)}">
       <h2 class="stitle reveal">${ttl(WL.preClinical,data.problemTitle||WL.problemTitle)}</h2>
       <div class="colgrid reveal" data-d="1">
-        ${prob.map((c,i)=>`<div class="colcard" style="--i:${i}"><h3>${esc(c.name)}</h3><ul>${c.items.map(it=>`<li class="${it.hl?'hot':''}">${esc(it.text)}</li>`).join('')}</ul></div>`).join('')}
+        ${prob.map((c,i)=>`<div class="colcard" style="--i:${i}"><h3>${esc(c.name)}</h3><ul>${c.items.map(it=>`<li class="${it.hl?'hot':''}">${esc(it.text)}${ED&&typeof it.dx==='number'?edBtn('dxPhoto',ED.words.dxPhoto+': '+it.text,'data-line="'+it.dx+'"'):''}</li>`).join('')}</ul></div>`).join('')}
       </div>
       ${noted.length?`<div class="noted reveal" data-d="2"><h3>${esc(data.notedTitle||'Findings')}</h3><ul>${noted.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>`:''}
     </section>`);
@@ -157,7 +161,7 @@ export function buildCaseHTML(data: any): string {
       <h2 class="stitle reveal">${ttl(WL.preThe,data.planTitle||WL.planTitle)}</h2>
       <div class="planlist reveal" data-d="1">
         ${plan.map((r,i)=>`<div class="planrow" style="--i:${i}">
-          <div class="pl-k">${esc(r.label)}</div>
+          <div class="pl-k">${esc(r.label)}${ED&&r.id?edBtn('plan',ED.words.editPlan+': '+r.label,'data-row="'+esc(r.id)+'"'):''}</div>
           <div class="pl-v">${r.values.map(v=>`<span>${esc(v)}</span>`).join('')}${r.why?`<em>${esc(r.why)}</em>`:''}</div>
         </div>`).join('')}
       </div>
@@ -196,7 +200,15 @@ export function buildCaseHTML(data: any): string {
     if(!pairs.length&&!rest.length)return '';
     return `<div class="jr-photos"><h4 dir="auto">${esc(st.step)}</h4>${pairs.map(pr=>`<div class="jr-pair">${spFig(pr.before,0)}${spFig(pr.after,1)}</div>`).join('')}${rest.length?`<div class="jr-grid">${rest.map((x,i)=>spFig(x,i)).join('')}</div>`:''}</div>`;
   }).join('');
-  const jrChip=(c)=>`<span class="st-${esc(c.status)}${c.hl&&c.status!=='skipped'?' hot':''}">${c.status==='skipped'?`<s>${esc(c.text)}</s>`:esc(c.text)}${c.suffix?`<em>${esc(c.suffix)}</em>`:''}</span>`;
+  const jrChip=(c,sid)=>{
+    const text=c.status==='skipped'?`<s>${esc(c.text)}</s>`:esc(c.text);
+    const hot=c.hl&&c.status!=='skipped'?' hot':'';
+    if(!(ED&&sid&&c.k))return `<span class="st-${esc(c.status)}${hot}">${text}${c.suffix?`<em>${esc(c.suffix)}</em>`:''}</span>`;
+    // an editable step: a tick button before it (pressed = done), the step, its date, a camera button after it
+    const at='data-stage="'+esc(sid)+'" data-step="'+esc(c.k)+'"';
+    const done=c.status==='done';
+    return `<span class="st-${esc(c.status)}${hot} ed-chip">${edBtn('tick',(done?ED.words.untick:ED.words.tick)+': '+c.text,at+' data-to="'+(done?'planned':'done')+'" aria-pressed="'+done+'"')}${text}${c.suffix?`<em>${esc(c.suffix)}</em>`:''}${edBtn('stepPhoto',ED.words.photo+': '+c.text,at)}</span>`;
+  };
   // 6a) DURING gallery, ahead of the treatment (a cosmetic case calls it "Before"). The pictures run in the order things happened: this record,
   // the treatment with its pictures (the journey and the step galleries), then the final result.
   // The title is the specialty's own name for these photos ("Before", "During therapy", "Progress"): no lead-in word in front of it (it read "During Before").
@@ -206,7 +218,7 @@ export function buildCaseHTML(data: any): string {
     <section class="sec steps journey" data-name="${esc(data.journeyTitle||'Treatment journey')}">
       <h2 class="stitle reveal">${ttl('',data.journeyTitle||'Treatment journey')}</h2>
       <div class="timeline reveal" data-d="1">
-        ${journey.map((r,i)=>`<div class="tstep jr jr-${esc(r.mark)}" style="--i:${i}">${jrMark(r.mark)}<div class="tbody"><h3>${esc(r.title)}</h3><p class="jr-meta"><b>${esc(r.word)}</b><span>${esc(r.progress)}</span>${r.owner?`<span class="jr-owner">${esc(r.owner)}</span>`:''}</p><div class="tchips">${r.chips.map(jrChip).join('')}</div>${spBlock(r.photos)}</div></div>`).join('')}
+        ${journey.map((r,i)=>`<div class="tstep jr jr-${esc(r.mark)}" style="--i:${i}">${jrMark(r.mark)}<div class="tbody"><h3>${esc(r.title)}</h3><p class="jr-meta"><b>${esc(r.word)}</b><span>${esc(r.progress)}</span>${r.owner?`<span class="jr-owner">${esc(r.owner)}</span>`:''}</p><div class="tchips">${r.chips.map(c=>jrChip(c,r.id)).join('')}</div>${spBlock(r.photos)}</div></div>`).join('')}
       </div>
     </section>`);
   } else if(stepsList.length){

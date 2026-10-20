@@ -19,6 +19,7 @@ export function featureOf(method: string, path: string): UsageFeature {
     case 'drive':
       return 'account';
     case 'team-cases':
+    case 'team-link':
     case 'team-invites':
     case 'dentists':
       return 'shared_cases';

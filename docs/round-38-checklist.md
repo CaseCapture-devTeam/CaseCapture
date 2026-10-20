@@ -13,6 +13,8 @@ Now a device that holds the key of such a link locks it for your account **once*
 
 ## Part 2 - Link for another app
 
+> **Replaced on 2026-10-20 by version 2** (`docs/app-link-v2-checklist.md`): the case page with edit buttons, only your signed-in devices, no PIN. The text below describes version 1 and is kept for the record.
+
 Share dialog -> **Link for another app** (only where team cases are switched on).
 
 What it is: an address like `https://casecapture.pro/e/<id>#<key>.<code>` that another company's system (your clinic software) can show inside a frame. Whoever opens it types a **4-digit PIN once per browser**, then sees the

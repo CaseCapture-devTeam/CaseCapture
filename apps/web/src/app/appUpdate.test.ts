@@ -35,6 +35,8 @@ import {
   RELOAD_WATCHDOG_MS,
   SWITCH_TIMEOUT_MS,
   forceUpdate,
+  isFramed,
+  isSafeToAutoUpdate,
   noteChunkTrouble,
   noteServerBuild,
   pageActions,
@@ -803,6 +805,54 @@ describe('forced update: a newer build is published while the app is open', () =
     await settle();
     expect(state().chunkTrouble).toBe(true);
     expect(w.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+  });
+});
+
+describe('a page inside a frame (the link for another app in another company system)', () => {
+  it('is never reloaded by an update, on any address and for any reason, even when the worker changes under it', async () => {
+    vi.spyOn(pageActions, 'framed').mockReturnValue(true);
+    expect(isFramed()).toBe(true);
+    setBuildId('b1'); // (the address is an ordinary page of the app: only the frame decides)
+    await boot();
+    const w = newVersionWaiting();
+    h.live.mockResolvedValue('b2');
+    noteServerBuild('b2');
+    h.opts!.onNeedRefresh!();
+    noteChunkTrouble();
+    await expect(forceUpdate('live', 'b2')).resolves.toBe('skipped');
+    await expect(forceUpdate('open', 'b2')).resolves.toBe('skipped');
+    await expect(forceUpdate('chunk')).resolves.toBe('skipped');
+    container.dispatchEvent(new Event('controllerchange'));
+    await vi.advanceTimersByTimeAsync(SWITCH_TIMEOUT_MS * 2);
+    expect(w.postMessage).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+    expect(document.getElementById('cc-boot')).toBeNull();
+    expect(window.sessionStorage.getItem(FORCE_KEY)).toBeNull();
+  });
+
+  it('never reloads by itself for the silent update or the picture repair either (it is never a safe moment)', () => {
+    vi.spyOn(pageActions, 'framed').mockReturnValue(true);
+    expect(isSafeToAutoUpdate()).toBe(false);
+    expect(isSafeToAutoUpdate({ allowHidden: true })).toBe(false);
+    vi.spyOn(pageActions, 'framed').mockReturnValue(false);
+    expect(isSafeToAutoUpdate()).toBe(true);
+  });
+
+  it('a read of the top window that the browser refuses (a page of another site above) counts as a frame', () => {
+    vi.spyOn(pageActions, 'framed').mockRestore();
+    const real = Object.getOwnPropertyDescriptor(window, 'top');
+    try {
+      Object.defineProperty(window, 'top', {
+        configurable: true,
+        get: () => {
+          throw new DOMException('cross-origin', 'SecurityError');
+        },
+      });
+      expect(isFramed()).toBe(true);
+    } finally {
+      if (real) Object.defineProperty(window, 'top', real);
+      else Reflect.deleteProperty(window, 'top');
+    }
   });
 });
 

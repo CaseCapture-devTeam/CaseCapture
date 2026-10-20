@@ -221,6 +221,12 @@ describe('teamView: comments, counts and unread', () => {
     expect(v.unread).toBe(1); // c3 only: c1 is before, c2 is the lead's own
     expect(teamView(body(), sp, members(), [c1, c2, c3], ANA.userId, { since: 0 }).unread).toBe(2);
   });
+  it('never reports a moment of 0 (the joins a roster is rebuilt from can carry no time): no known time is null', () => {
+    const joins = [e(LEAD, 0, { type: 'member_joined', member: { userId: 'x-1', name: 'X', role: 'viewer', joinedAt: 0 } })];
+    expect(view(joins).lastActivity).toBeNull();
+    expect(view([...joins, tick(LEAD, 0, 'p:1', 'glide path')]).lastActivity).toBeNull();
+    expect(view([...joins, c1]).lastActivity).toBe(100);
+  });
   it('reports the last activity of the case and of a stage', () => {
     const v = view([c1, c2, c3]);
     expect(v.lastActivity).toBe(300);
@@ -414,11 +420,19 @@ describe('parseEntry', () => {
       e(LEAD, 5, { type: 'member_removed', userId: 'm-1' }),
       e(ANA, 5, { type: 'photo_added', stageId: 'p:1', blobId: 'AbCd_fGh-JkLmNoP', r: 'b', w: 1600, h: 1200 }),
       e(ANA, 5, { type: 'photo_added', stageId: 'p:1', blobId: 'AbCd_fGh-JkLmNoP', stepKey: 'glide path', r: 'a', w: 800, h: 600 }),
+      e(ANA, 5, { type: 'photo_added', stageId: 'dx', blobId: 'AbCd_fGh-JkLmNoP', pointKey: 'c:deep bite', r: 'd', w: 800, h: 600 }),
     ];
     for (const s of samples) expect(parseEntry(JSON.parse(JSON.stringify(s)))).toEqual(s);
   });
   it('drops a type it does not know, without throwing (a newer app\'s entry)', () => {
     expect(parseEntry({ ...ok, type: 'hologram' })).toBeNull();
+  });
+  it('a picture on a line of the diagnosis carries a point key of typed words (c:...) and nothing else is read', () => {
+    const photo = (pointKey: unknown) => parseEntry({ ...e(ANA, 5, { type: 'photo_added', stageId: 'dx', blobId: 'AbCd_fGh-JkLmNoP', r: 'd', w: 1, h: 1 }), pointKey });
+    expect(photo('c:deep bite')).toMatchObject({ pointKey: 'c:deep bite' });
+    for (const bad of ['', 'deep bite', 'i:teeth|caries', 'c:', 7, null, {}, 'c:' + 'x'.repeat(201)]) expect(photo(bad), String(bad)).toBeNull();
+    // without one it is the picture of a stage or a step, as ever
+    expect(parseEntry(e(ANA, 5, { type: 'photo_added', stageId: 'p:1', blobId: 'AbCd_fGh-JkLmNoP', r: 'd', w: 1, h: 1 }))).not.toHaveProperty('pointKey');
   });
   it('drops anything that is not an entry, without throwing', () => {
     for (const bad of [null, undefined, 5, 'x', [], {}, { ...ok, id: '' }, { ...ok, id: 'has space' }, { ...ok, at: 'now' }, { ...ok, at: -1 }, { ...ok, by: null }, { ...ok, by: { userId: 'a' } }, { ...ok, status: 'maybe' }, { ...ok, stageId: '' }]) {

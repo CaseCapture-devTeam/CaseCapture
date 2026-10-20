@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ live: vi.fn(), forceUpdate: vi.fn(), isLinkPage: (p: string) => /^\/(?:j|s|p|e|dr)(?:\/|$)/.test(p) }));
+const h = vi.hoisted(() => ({ live: vi.fn(), forceUpdate: vi.fn(), isLinkPage: (p: string) => /^\/(?:j|s|p|e|dr)(?:\/|$)/.test(p), framed: false }));
 vi.mock('./liveBuild', () => ({ fetchLiveBuild: h.live, OPEN_CHECK_MS: 1500 }));
-vi.mock('./appUpdate', () => ({ forceUpdate: h.forceUpdate, isLinkPage: h.isLinkPage }));
+vi.mock('./appUpdate', () => ({ forceUpdate: h.forceUpdate, isLinkPage: h.isLinkPage, cannotSelfReload: () => h.framed || h.isLinkPage(window.location.pathname) }));
 
 import { beginOpenFetch, openUpdateCheck, resetOpenFetch } from './openUpdate';
 
@@ -21,6 +21,7 @@ beforeEach(() => {
   Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => online });
   h.live.mockReset().mockResolvedValue('b2');
   h.forceUpdate.mockReset().mockResolvedValue('failed');
+  h.framed = false;
   resetOpenFetch();
   setBuildId('b1');
   window.history.pushState({}, '', '/cases');
@@ -63,6 +64,13 @@ describe('the update at open (before anything is drawn)', () => {
 
   it.each(['/s/AbCdEfGh', '/p/AbCdEfGhIjKlMnOp', '/j/inv123', '/e/abc', '/dr/maya'])('%s (a link page) is never asked and never reloaded', async (path) => {
     window.history.pushState({}, '', path);
+    await openUpdateCheck();
+    expect(h.live).not.toHaveBeenCalled();
+    expect(h.forceUpdate).not.toHaveBeenCalled();
+  });
+
+  it('a page inside a frame (the link for another app in another company system) is never asked and never reloaded, on any address', async () => {
+    h.framed = true;
     await openUpdateCheck();
     expect(h.live).not.toHaveBeenCalled();
     expect(h.forceUpdate).not.toHaveBeenCalled();

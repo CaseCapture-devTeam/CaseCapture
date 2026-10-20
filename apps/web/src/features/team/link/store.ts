@@ -9,9 +9,11 @@ import {
   TEAM_PHOTO_QUALITY,
 } from '@casecapture/shared';
 import { isApiError } from '@/features/auth/api';
+import type { PointPhotos } from '@/domain/types';
+import { addPointPhoto, parsePointPhotos } from '@/features/cases/pointPhotos';
 import { caseFromBody, parseSharedBody, specialtyOf, type SharedBody } from '../body';
 import { blobBytes, openBytes, openJson, sealBytes, sealJsonText } from '../crypto';
-import { applyDecision, makeEntry, mergeJournals, teamView, type Author, type JournalEntry, type ProposalView } from '../journal';
+import { DIAGNOSIS_STAGE, applyDecision, makeEntry, mergeJournals, teamView, type Author, type JournalEntry, type ProposalView } from '../journal';
 import { importTeamKey } from '../keys';
 import { importedPhotoId } from '../lead/apply';
 import { realImageTools, type ImageTools } from '../lead/publish';
@@ -49,6 +51,21 @@ export interface LinkStoreOptions {
   linkId: string;
   now?: () => number;
   images?: ImageTools;
+}
+
+/**
+ * The links between diagnosis lines and pictures the shared copy holds, plus the ones the link itself added and the lead's device has not folded in yet (so a picture added to a finding shows
+ * under it at once). Only pictures that are really on the page count. Undefined when there is nothing to show.
+ */
+export function pendingPointPhotos(shared: PointPhotos | undefined, journals: readonly (readonly JournalEntry[])[], rejected: ReadonlySet<string>, photos: readonly SharedPhoto[]): PointPhotos | undefined {
+  let pp = parsePointPhotos(shared);
+  const present = new Map(photos.map((p) => [p.blobId, p.id] as const));
+  for (const e of journals.flat()) {
+    if (e.type !== 'photo_added' || !e.pointKey || rejected.has(e.id)) continue;
+    const id = present.get(e.blobId);
+    if (id && !pp?.points[e.pointKey]?.some((x) => x.id === id)) pp = addPointPhoto(pp, e.pointKey, id);
+  }
+  return pp && Object.keys(pp.points).length ? pp : undefined;
 }
 
 export class LinkTeamStore implements TeamStore {
@@ -112,6 +129,7 @@ export class LinkTeamStore implements TeamStore {
 
     const rejected = new Set(teamView(bodyCase, spec, [roster.lead], mergeJournals(journals), LINK_VIEWER.userId).rejected.map((x) => x.entry.id));
     const photos = await this.photosOf(key, body, journals, rejected);
+    const pointPhotos = pendingPointPhotos(body.content.pointPhotos, journals, rejected, photos);
     const { title, titleAr } = titleOf(body);
     return {
       id: this.linkId,
@@ -122,7 +140,7 @@ export class LinkTeamStore implements TeamStore {
       body: bodyCase,
       specialty: spec,
       photos,
-      ...(body.content.pointPhotos ? { pointPhotos: body.content.pointPhotos } : {}),
+      ...(pointPhotos ? { pointPhotos } : {}),
       ...(body.content.findingWords ? { findingWords: body.content.findingWords } : {}),
       members: [roster.lead],
       journals,
@@ -213,7 +231,7 @@ export class LinkTeamStore implements TeamStore {
     }
   }
 
-  async addPhoto(_id: string, input: { stageId: string; stepKey?: string; role: 'before' | 'during' | 'after'; file: Blob }): Promise<void> {
+  async addPhoto(_id: string, input: { stageId: string; stepKey?: string; pointKey?: string; role: 'before' | 'during' | 'after'; file: Blob }): Promise<void> {
     void _id;
     const key = await importTeamKey(this.caseKey);
     let made: { sealed: Uint8Array; w: number; h: number } | null = null;
@@ -240,7 +258,7 @@ export class LinkTeamStore implements TeamStore {
       if (isApiError(e) && e.status === 404) throw new TeamNotFound(this.linkId);
       throw e;
     }
-    await this.append(this.linkId, makeEntry(LINK_VIEWER, { type: 'photo_added', stageId: input.stageId, blobId, ...(input.stepKey ? { stepKey: input.stepKey } : {}), r: CODE_OF[input.role], w: made.w, h: made.h }, this.now()));
+    await this.append(this.linkId, makeEntry(LINK_VIEWER, { type: 'photo_added', stageId: input.pointKey ? DIAGNOSIS_STAGE : input.stageId, blobId, ...(input.stepKey && !input.pointKey ? { stepKey: input.stepKey } : {}), ...(input.pointKey ? { pointKey: input.pointKey } : {}), r: CODE_OF[input.role], w: made.w, h: made.h }, this.now()));
   }
 
   /* ------------------------------ not for a link ------------------------------ */

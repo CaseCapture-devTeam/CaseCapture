@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
+import { pageActions } from '@/app/appUpdate';
 const reportAppError = vi.hoisted(() => vi.fn());
 vi.mock('@/features/issues/reporting', () => ({ reportAppError }));
 
@@ -50,6 +51,18 @@ describe('ErrorBoundary', () => {
     expect(host!.querySelector('[role="alert"]')).toBeTruthy();
     expect(host!.textContent).toContain('kaboom in the card');
     expect(console.error).toHaveBeenCalled();
+  });
+
+  it('inside a frame it offers Reload only ("Back to cases" would lead into the app inside the box)', () => {
+    vi.spyOn(pageActions, 'framed').mockReturnValue(true);
+    mount(
+      <ErrorBoundary>
+        <Boom explode />
+      </ErrorBoundary>,
+    );
+    const labels = Array.from(host!.querySelectorAll('button')).map((b) => b.textContent);
+    expect(labels).toContain('Reload');
+    expect(labels).not.toContain('Back to cases');
   });
 
   it('speaks Arabic when the app is in Arabic', async () => {

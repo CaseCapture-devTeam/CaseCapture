@@ -60,7 +60,7 @@ export function MemberStack({ members, max = 4, spread = false }: { members: rea
 export function useWhen(): (ms: number | null) => string {
   const rel = useRelativeTime();
   const { t } = useTranslation();
-  return (ms) => (ms === null ? t('team.card.noActivity') : rel(ms));
+  return (ms) => (ms === null || !(ms > 0) ? t('team.card.noActivity') : rel(ms));
 }
 
 /** A thin bar with the steps done out of the steps there are. */

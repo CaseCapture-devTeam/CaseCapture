@@ -147,7 +147,7 @@ describe('two-step login for staff', () => {
     expect((await api(ctx, body.accessToken, '/v1/admin/overview')).status).toBe(200);
 
     // Refreshing keeps the short staff lifetime and does not ask for a code again.
-    const refresh = await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: { Cookie: `cc_refresh=${extractRefreshCookie(ok)}` } });
+    const refresh = await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: { 'X-CC-Auth': '1', Cookie: `cc_refresh=${extractRefreshCookie(ok)}` } });
     expect(refresh.status).toBe(200);
     expect(refresh.headers.get('set-cookie')).toMatch(/Max-Age=43200/);
     const rotated = await ctx.db.select().from(sessions).where(eq(sessions.userId, ownerId)).orderBy(desc(sessions.createdAt)).limit(1);
@@ -296,9 +296,9 @@ describe('sign-in history and token lifetimes', () => {
     expect((await login(ctx, 'hist@example.com', 'Wrong-password-1', { 'X-Forwarded-For': '203.0.113.8' })).status).toBe(401);
     expect((await login(ctx, 'stranger@example.com', 'Wrong-password-1', { 'User-Agent': ua })).status).toBe(401);
     expect((await login(ctx, '01098765432', 'Wrong-password-1')).status).toBe(401);
-    const refreshed = await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: { Cookie: `cc_refresh=${cookie}`, 'User-Agent': ua } });
+    const refreshed = await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: { 'X-CC-Auth': '1', Cookie: `cc_refresh=${cookie}`, 'User-Agent': ua } });
     expect(refreshed.status).toBe(200);
-    const out = await ctx.app.request('/v1/auth/logout', { method: 'POST', headers: { Cookie: `cc_refresh=${extractRefreshCookie(refreshed)}` } });
+    const out = await ctx.app.request('/v1/auth/logout', { method: 'POST', headers: { 'X-CC-Auth': '1', Cookie: `cc_refresh=${extractRefreshCookie(refreshed)}` } });
     expect(out.status).toBe(204);
 
     const events = await ctx.db.select().from(authEvents);
@@ -324,7 +324,7 @@ describe('sign-in history and token lifetimes', () => {
     const ctx = await createTestContext();
     const d = await makeUser(ctx, 'user', { email: 'out@example.com' });
     const ok = await login(ctx, 'out@example.com');
-    const out = await ctx.app.request('/v1/auth/logout', { method: 'POST', headers: { Cookie: `cc_refresh=${extractRefreshCookie(ok)}` } });
+    const out = await ctx.app.request('/v1/auth/logout', { method: 'POST', headers: { 'X-CC-Auth': '1', Cookie: `cc_refresh=${extractRefreshCookie(ok)}` } });
     expect(out.status).toBe(204);
     await post(ctx, '/v1/auth/forgot', { email: 'out@example.com' });
     const token = /token=([\w-]+)/.exec(ctx.mailer.lastTo('out@example.com')!.text)![1]!;
@@ -340,7 +340,7 @@ describe('sign-in history and token lifetimes', () => {
     const d = await makeUser(ctx, 'user', { email: 'tl@example.com' });
     const ok = await login(ctx, 'tl@example.com');
     await login(ctx, 'tl@example.com', 'Wrong-password-1');
-    await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: { Cookie: `cc_refresh=${extractRefreshCookie(ok)}` } });
+    await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: { 'X-CC-Auth': '1', Cookie: `cc_refresh=${extractRefreshCookie(ok)}` } });
     const detail = await json(await api(ctx, owner.token, `/v1/admin/users/${d.id}`));
     const kinds = detail.timeline.items.filter((t: any) => t.source === 'auth').map((t: any) => t.kind).sort();
     expect(kinds).toEqual(['login', 'login_failed']);

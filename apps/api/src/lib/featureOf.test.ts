@@ -22,6 +22,7 @@ const cases: [string, string, string][] = [
   ['PUT', '/v1/me/drive', 'account'],
   ['POST', '/v1/drive/token', 'account'],
   ['GET', '/v1/team-cases', 'shared_cases'],
+  ['GET', '/v1/team-link/AbCdEfGh12345678', 'shared_cases'],
   ['PUT', '/v1/team-cases/AbCdEfGh12345678/body', 'shared_cases'],
   ['POST', '/v1/team-invites/AbCdEfGh12345678/accept', 'shared_cases'],
   ['GET', '/v1/dentists/search', 'shared_cases'],
