@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
@@ -37,6 +37,7 @@ export function PhotoGrid({
   onEditPicture,
   onBeforeAfter,
   onReorder,
+  footer,
 }: {
   /** The category these photos are in (the other grids of a photos page are told apart by it; a grid used on its own needs none). */
   category?: string;
@@ -52,12 +53,16 @@ export function PhotoGrid({
   onBeforeAfter: (p: PhotoRecord) => void;
   /** The photo at `from` among this category's photos was moved to `to`. */
   onReorder: (from: number, to: number) => void;
+  /** Something under each photo (a stable function). With it the tiles are always the wide cards, also on a phone, so there is room for it (the "Not sorted yet" group). */
+  footer?: (p: PhotoRecord) => ReactNode;
 }) {
   const { t } = useTranslation();
   const gridRef = useRef<HTMLDivElement>(null);
   const els = useRef<(HTMLDivElement | null)[]>([]);
   const refocus = useRef<string | null>(null);
-  const phone = useMediaQuery(PHONE_QUERY);
+  const phoneWidth = useMediaQuery(PHONE_QUERY);
+  // With a footer the wide card is used on every width (a small square has no room for it).
+  const phone = phoneWidth && !footer;
   const zones = useDropZones();
   const listRef = useRef(list);
   listRef.current = list;
@@ -157,6 +162,7 @@ export function PhotoGrid({
             onEdit={onEdit}
             onEditPicture={onEditPicture}
             onBeforeAfter={onBeforeAfter}
+            footer={footer}
           />
         )}
         {isLifted && !gone && (
@@ -187,7 +193,7 @@ export function PhotoGrid({
     <>
       <div
         ref={gridRef}
-        className={cx('grid', phone ? 'grid-cols-3 gap-2 min-[480px]:grid-cols-4 min-[640px]:grid-cols-5' : 'grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-3')}
+        className={cx('grid', phone ? 'grid-cols-3 gap-2 min-[480px]:grid-cols-4 min-[640px]:grid-cols-5' : footer ? 'grid-cols-1 gap-3 min-[520px]:grid-cols-[repeat(auto-fill,minmax(230px,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-3')}
       >
         {tiles}
       </div>
@@ -216,7 +222,7 @@ export function PhotoGrid({
             document.body,
           )
         : null}
-      {phone && (
+      {phoneWidth && !footer && (
         <PhotoActionsSheet
           photo={openId ? list.find((p) => p.id === openId) : undefined}
           c={c}

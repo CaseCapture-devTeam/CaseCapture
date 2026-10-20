@@ -1,11 +1,16 @@
 import { beginBusy } from '@/app/busy';
 import { db } from '@/storage/db';
-import { noteLibraryChange } from '@/features/library/changes';
 import type { CompositeInfo, EditRecipe } from '@casecapture/shared';
 import { tombstoneId, type PhotoRecord } from '@/domain/types';
 import { uid } from '@/lib/text';
-import { resolveKind, type PhotoCategory } from '@/features/specialties/catalog';
-import { classify, correctedCategory, isGenericHint, nameHint } from './classifier';
+import type { PhotoCategory } from '@/features/specialties/catalog';
+import { classifyByName, isGenericHint, isGrayscale } from './classifier';
+import { decide } from './sorter/decide';
+import { toB64 } from './sorter/embed';
+import { photoEmbedder } from './sorter/embedPhoto';
+import { faceCheck } from './sorter/faceDetect';
+import { loadSharedModel } from './sorter/share';
+import { recordChoice } from './sorter/learn';
 import { hashBlob } from './dhash';
 import { processInBackground } from './pipeline';
 import { withoutTiny } from './tiny';
@@ -33,8 +38,9 @@ async function touchCase(caseId: string, at: number) {
  * WhatsApp photo); those hints are blanked here, once, so they stop capturing every later photo with the same boilerplate name. The
  * picture features of such corrections are kept: they still teach by what the photo looks like.
  */
-async function loadCorrections(specialty: string) {
-  const rows = await db.corrections.where('specialty').equals(specialty).toArray();
+async function loadCorrections() {
+  // Every specialty's corrections: what was learned about a photo's KIND helps in any specialty (the sorter prefers the specialty's own, see sorter/decide.ts).
+  const rows = await db.corrections.toArray();
   const stale = rows.filter((c) => c.nameHint && isGenericHint(c.nameHint));
   if (stale.length) {
     await Promise.all(stale.map((c) => db.corrections.update(c.id!, { nameHint: '' })));
@@ -75,7 +81,8 @@ async function importPhotos(
 ): Promise<PhotoRecord[]> {
   const images = files.filter((f) => IMAGE_TYPES.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));
   if (!images.length) return [];
-  const corrections = await loadCorrections(specialty);
+  const corrections = await loadCorrections();
+  const shared = opts.category ? null : await loadSharedModel();
   const validIds = new Set(cats.map((c) => c.id));
   const forced = opts.category && validIds.has(opts.category) ? opts.category : null;
   const start = (await db.photos.where('caseId').equals(caseId).count()) + 0;
@@ -86,10 +93,18 @@ async function importPhotos(
     images.map(async (file, i) => {
       try {
         const p = await processInBackground(file);
-        const auto = resolveKind(cats, classify(file.name, p.stats));
-        const learned = correctedCategory(p.features, file.name, corrections);
         // A photo added for a treatment step goes to that category as it is: the sorter has no say, and learns nothing from it.
-        const category = forced ?? (learned && validIds.has(learned) ? learned : auto);
+        let embed: string | undefined;
+        let decision: ReturnType<typeof decide> | null = null;
+        if (!forced) {
+          // The looks the sorter reads: a face check (not for a gray X-ray or a file named by its content) and the photo's fingerprint. Both run on this device; either may be unavailable (then null).
+          const named = classifyByName(file.name) !== null;
+          const face = named || (p.stats && isGrayscale(p.stats)) ? null : await faceCheck().check(p.thumb);
+          const fp = await photoEmbedder().embed(p.thumb);
+          embed = fp ? toB64(fp) : undefined;
+          decision = decide({ name: file.name, stats: p.stats, face, embed: fp, features: p.features, corrections, shared, specialty, cats });
+        }
+        const category = forced ?? decision!.category;
         // The fingerprint of the original thumbnail is worked out once, here, and kept with the photo (null = this browser cannot read it).
         const hash = await hashBlob(p.thumb);
         const now = Date.now();
@@ -109,6 +124,9 @@ async function importPhotos(
           updatedAt: now,
           features: p.features,
           ...(forced ? {} : { autoCategory: category }),
+          // Not sure where it goes: it waits in "Not sorted yet" until the dentist chooses (the category above is only where it is filed meanwhile).
+          ...(decision && !decision.sure ? { unsure: true } : {}),
+          ...(embed ? { embed } : {}),
           ...(hash ? { hash } : {}),
         };
         await db.transaction('rw', db.photos, db.cases, async () => {
@@ -133,34 +151,28 @@ async function importPhotos(
   return out.sort((a, b) => a.order - b.order);
 }
 
-/** Move a photo to another category and remember the correction for next time. */
-export async function recategorize(photo: PhotoRecord, to: string, specialty: string) {
-  if (photo.category === to) return;
+/**
+ * Move a photo to another category (or, for a photo waiting in "Not sorted yet", choose its category: also the one it is filed in already) and teach the sorter: EVERY such choice teaches
+ * (see sorter/learn.ts), not only a correction of the sorter's guess. The `cats` argument (the specialty's categories) tells what KIND the chosen category is; without it nothing is learned.
+ */
+export async function recategorize(photo: PhotoRecord, to: string, specialty: string, cats?: PhotoCategory[]) {
+  const wasUnsure = !!photo.unsure;
+  if (photo.category === to && !wasUnsure) return;
   await setPhotoCategory(photo.id, to);
-  if (photo.autoCategory && photo.autoCategory !== to) {
-    await db.corrections.add({
-      specialty,
-      features: photo.features ?? [],
-      // A camera / chat-app name ("IMG-…-WA0027") teaches nothing: only the picture's own features are kept for it.
-      nameHint: isGenericHint(nameHint(photo.name)) ? '' : nameHint(photo.name),
-      from: photo.autoCategory,
-      to,
-      at: Date.now(),
-    });
-    // Keep the correction set small and recent.
-    const all = await db.corrections.where('specialty').equals(specialty).primaryKeys();
-    if (all.length > 300) await db.corrections.bulkDelete(all.slice(0, all.length - 300));
-    noteLibraryChange('learning');
-  }
+  const kind = cats?.find((c) => c.id === to)?.kind ?? null;
+  // A photo the sorter was unsure about, put where the sorter guessed, confirms the guess; any other choice corrects the sorter (or simply tells it, for a photo it never sorted).
+  const confirmed = wasUnsure && photo.category === to;
+  const embed = await recordChoice(photo, to, specialty, kind, confirmed).catch(() => undefined);
+  if (embed) await db.photos.update(photo.id, { embed }).catch(() => undefined);
 }
 
-/** Change one photo's category (no learning: see `recategorize` for a correction made by the dentist). */
-export async function setPhotoCategory(id: string, category: string) {
+/** Change one photo's category (no learning: see `recategorize` for a choice made by the dentist). The photo is no longer "not sorted yet". */
+export async function setPhotoCategory(id: string, category: string, opts: { keepUnsure?: boolean } = {}) {
   await db.transaction('rw', db.photos, db.cases, async () => {
     const p = await db.photos.get(id);
     if (!p) return;
     const now = Date.now();
-    await db.photos.update(id, { category, updatedAt: now });
+    await db.photos.update(id, { category, updatedAt: now, ...(opts.keepUnsure ? {} : { unsure: undefined }) });
     await touchCase(p.caseId, now);
   });
 }

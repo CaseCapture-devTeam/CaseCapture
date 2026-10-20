@@ -169,6 +169,11 @@ export const PREF_SCHEMAS = {
    * Stored as the JSON text `true` / `false`; NO row means ON.
    */
   issueReports: z.boolean('pref_invalid'),
+  /**
+   * "Help improve photo sorting" (default ON): whether the app may send the shared photo sorter a short numeric fingerprint of a photo (never the photo, a name or any text) together with its kind and specialty,
+   * when the dentist sets or corrects a photo's category (CLAUDE.md rule 7, `docs/privacy-photo-sorter-paragraph.md`). Stored as the JSON text `true` / `false`; NO row means ON.
+   */
+  sorterShare: z.boolean('pref_invalid'),
   teamTour: z.strictObject({ colleague: isoTime.optional(), lead: isoTime.optional() }, 'pref_invalid'),
   ...FLAG_PREF_SCHEMAS,
 } as const;

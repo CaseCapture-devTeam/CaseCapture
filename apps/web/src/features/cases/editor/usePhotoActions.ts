@@ -107,7 +107,7 @@ export function usePhotoActions(p: PhotoRecord, c: CaseRecord, cats: PhotoCatego
   const changeCategory = async (to: string) => {
     if (to === p.category) return;
     const from = p.autoCategory;
-    await recategorize(p, to, c.specialty);
+    await recategorize(p, to, c.specialty, cats);
     // A photo in "Don't use" is shown nowhere: it leaves the diagnosis points.
     if (to === 'unused') dropPointLinks(p.id);
     await useEditor.getState().refreshPhotos();

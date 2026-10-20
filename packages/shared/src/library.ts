@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SPECIALTY_ID_RE } from './profile.js';
+import { SORTER_KINDS, SORTER_VEC_RE } from './sorter.js';
 import { MY_TOOTH_OPTION_LIMITS, myToothOptionsSchema } from './myToothOptions.js';
 import { TOOTH_OPTION_ID_RE } from './toothOptions.js';
 
@@ -25,6 +26,8 @@ export const LIBRARY_MAX_TEMPLATES = 200;
 export const LIBRARY_MAX_LEARNED = 5_000;
 export const LIBRARY_MAX_PAIRS = 20_000;
 export const LIBRARY_MAX_CORRECTIONS = 5_000;
+/** A device SENDS at most this many corrections (the newest): each carries a fingerprint, and the whole file must stay under {@link LIBRARY_MAX_BYTES}. */
+export const LIBRARY_SEND_MAX_CORRECTIONS = 700;
 /** Every free string of the file (labels, chips, values). */
 export const LIBRARY_TEXT_MAX = 200;
 /** The clinical-tools section of one template is free-form JSON on the server: bounded in depth and in size. */
@@ -114,6 +117,10 @@ const correctionSchema = obj({
   from: categoryId,
   to: categoryId,
   at: num(0, TIME_MAX),
+  /** The kind of the category the photo was put in (face / intra / ...): lets what was learned in one specialty help in another. Optional (older apps send none). */
+  kind: z.enum(SORTER_KINDS, E.invalid).optional(),
+  /** The photo's fingerprint: 64 numbers in text form (made on the device by a small model; it cannot be turned back into a picture). Optional (older apps send none). */
+  embed: z.string(E.invalid).regex(SORTER_VEC_RE, E.invalid).optional(),
 });
 
 // ---------------------------------------------------------------- templates

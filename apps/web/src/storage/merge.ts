@@ -76,6 +76,10 @@ export function mergePhoto(existing: PhotoRecord | undefined, incoming: PhotoRec
     next.category = incoming.category;
     next.order = incoming.order;
     next.cover = incoming.cover;
+    // the "not sorted yet" mark follows the newer copy (a choice made on another device clears it here too)
+    if (incoming.unsure) next.unsure = true;
+    else delete next.unsure;
+    if (incoming.embed && !next.embed) next.embed = incoming.embed;
     next.updatedAt = photoStamp(incoming);
     changed = true;
   }

@@ -70,6 +70,7 @@ export const PREF_DEFAULTS: LocalPrefs = {
   teamEmails: true,
   notifySound: true,
   issueReports: true,
+  sorterShare: true,
   driveSyncMode: 'standard',
 };
 

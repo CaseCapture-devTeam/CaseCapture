@@ -286,7 +286,7 @@ function SpecialtyDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
         if (validIds.has(p.category)) continue;
         const kind = oldCats.find((x) => x.id === p.category)?.kind ?? 'intra';
         const to = resolveKind(newCats, kind);
-        await setPhotoCategory(p.id, to);
+        await setPhotoCategory(p.id, to, { keepUnsure: true });
       }
 
       const next = structuredClone(cur);

@@ -1,6 +1,7 @@
 import {
   LIBRARY_MAX_BYTES,
   LIBRARY_MAX_CORRECTIONS,
+  LIBRARY_SEND_MAX_CORRECTIONS,
   LIBRARY_MAX_LEARNED,
   LIBRARY_MAX_TEMPLATES,
   LIBRARY_VERSION,
@@ -179,7 +180,7 @@ export function buildLibraryPayload(rows: LibraryRows, now: number = Date.now())
     // The file-name hint and the row number never go; the same correction twice is one.
     const seen = new Set<string>();
     const corrections = rows.corrections
-      .map((c) => ({ specialty: c.specialty, features: c.features ?? [], nameHint: '' as const, from: c.from, to: c.to, at: c.at }))
+      .map((c) => ({ specialty: c.specialty, features: c.features ?? [], nameHint: '' as const, from: c.from, to: c.to, at: c.at, ...(c.kind ? { kind: c.kind } : {}), ...(c.embed ? { embed: c.embed } : {}) }))
       .filter((c) => {
         const key = correctionKey(c);
         if (seen.has(key)) return false;
@@ -187,7 +188,7 @@ export function buildLibraryPayload(rows: LibraryRows, now: number = Date.now())
         return true;
       })
       .sort((a, b) => b.at - a.at || (correctionKey(a) < correctionKey(b) ? -1 : 1))
-      .slice(0, LIBRARY_MAX_CORRECTIONS)
+      .slice(0, Math.min(LIBRARY_MAX_CORRECTIONS, LIBRARY_SEND_MAX_CORRECTIONS))
       .sort((a, b) => (correctionKey(a) < correctionKey(b) ? -1 : correctionKey(a) > correctionKey(b) ? 1 : 0));
 
     // The dentist's own tooth-chart options go as saved (a copy emptied by a reset still goes: it is how the other devices learn of the reset).

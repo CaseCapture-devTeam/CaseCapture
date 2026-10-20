@@ -1,0 +1,121 @@
+/**
+ * The photo sorter's whole decision. Order (each step only when the one before it is not sure):
+ *   1. the dentist's own descriptive file-name correction, then a descriptive file name ("final result", "ceph");
+ *   2. a face the face check found;  3. a gray, wide picture (a panoramic X-ray);
+ *   4. the dentist's own sorting (nearest photos they sorted before, by fingerprint; the old colour features when there is no fingerprint);
+ *   5. the shared sorter (nearest prototype of the shared model, with a margin);
+ *   6. the colour rules (mouth view, face by skin);
+ *   7. otherwise NOT SURE: the photo waits in "Not sorted yet" and the best guess is only where it is filed until the dentist chooses.
+ * A correction learned in one specialty never beats a face the check found (step 2 is before step 4), and a photo with colour is never an X-ray kind.
+ */
+import { resolveKind, type PhotoCategory } from '@/features/specialties/catalog';
+import { classifyByName, correctedCategory, isGenericHint, nameHint, sortPhoto, type FaceEvidence, type ImageStats } from '../classifier';
+import { fromB64 } from './embed';
+import { personalVote, sharedVote, type Example, type Prototypes } from './knn';
+
+/** What a stored correction looks like to the sorter (the database row, see storage/db.ts). */
+export interface CorrectionRow {
+  specialty: string;
+  features: number[];
+  nameHint: string;
+  from: string;
+  to: string;
+  at: number;
+  /** The kind of the category the photo was put in (face / intra / ...). Rows from older versions have none: it is found from `to` when possible. */
+  kind?: string;
+  /** The photo's fingerprint in text form (64 numbers). Rows from older versions have none. */
+  embed?: string;
+}
+
+export interface SharedModelView {
+  version: number;
+  protos: Prototypes;
+}
+
+export interface DecideInput {
+  name: string;
+  stats: ImageStats | null;
+  face?: FaceEvidence | null;
+  embed?: Int8Array | null;
+  features?: number[] | null;
+  corrections: readonly CorrectionRow[];
+  shared?: SharedModelView | null;
+  specialty: string;
+  cats: PhotoCategory[];
+}
+
+export type DecisionSource = 'name' | 'face' | 'xray' | 'personal' | 'shared' | 'colour' | 'none';
+
+export interface Decision {
+  /** Where the photo is filed (always one of the specialty's categories). */
+  category: string;
+  kind: string;
+  /** False = not sure: the photo waits in "Not sorted yet". */
+  sure: boolean;
+  source: DecisionSource;
+  why: string;
+}
+
+/** The kind of a category id in the specialty's list, or null. */
+const kindOfCategory = (cats: PhotoCategory[], id: string): string | null => cats.find((c) => c.id === id)?.kind ?? null;
+
+/** The dentist's corrections that carry a fingerprint, as examples. A row without a kind gets it from the category when this specialty has it. */
+export function personalExamples(rows: readonly CorrectionRow[], cats: PhotoCategory[], specialty: string): Example[] {
+  const out: Example[] = [];
+  for (const r of rows) {
+    const embed = fromB64(r.embed);
+    if (!embed) continue;
+    const kind = r.kind ?? (r.specialty === specialty ? kindOfCategory(cats, r.to) : null);
+    if (!kind || kind === 'unused' || kind === 'steps' || kind === 'diagnosis') continue;
+    out.push({ embed, kind, to: r.specialty === specialty ? r.to : null, specialty: r.specialty, at: r.at });
+  }
+  return out;
+}
+
+export function decide(input: DecideInput): Decision {
+  const { cats, specialty } = input;
+  const valid = new Set(cats.map((c) => c.id));
+  const done = (kind: string, sure: boolean, source: DecisionSource, why: string, to?: string | null): Decision => ({
+    category: to && valid.has(to) ? to : resolveKind(cats, kind),
+    kind,
+    sure,
+    source,
+    why,
+  });
+
+  // 1. the dentist's own descriptive file-name correction (a camera / chat-app name never counts), then a descriptive name
+  const hint = nameHint(input.name);
+  if (!isGenericHint(hint)) {
+    const same = input.corrections.filter((c) => c.nameHint === hint && c.specialty === specialty && valid.has(c.to));
+    if (same.length) return done(kindOfCategory(cats, same[same.length - 1]!.to) ?? 'intra', true, 'personal', 'your earlier choice for this file name', same[same.length - 1]!.to);
+  }
+  const rule = sortPhoto(input.name, input.stats, input.face);
+  if (rule.sure && (rule.source === 'name' || rule.source === 'face')) return done(rule.kind, true, rule.source, rule.why);
+  // 3. a wide gray picture
+  if (rule.sure && rule.source === 'xray') return done(rule.kind, true, 'xray', rule.why);
+
+  // 4. the dentist's own sorting
+  if (input.embed) {
+    const v = personalVote(input.embed, personalExamples(input.corrections, cats, specialty), specialty);
+    if (v) return done(v.kind, true, 'personal', `like ${v.neighbours} photo(s) you sorted before`, v.to);
+  } else if (input.features) {
+    // no fingerprint (the model could not load): the old colour features, as before
+    const legacy = input.corrections.filter((c) => c.specialty === specialty && !c.embed);
+    const to = correctedCategory(input.features, input.name, legacy.map((c) => ({ features: c.features, nameHint: '', to: c.to })));
+    if (to && valid.has(to)) return done(kindOfCategory(cats, to) ?? 'intra', true, 'personal', 'looks like a photo you sorted before', to);
+  }
+
+  // 5. the shared sorter
+  if (input.embed && input.shared) {
+    const s = sharedVote(input.embed, input.shared.protos);
+    if (s) return done(s.kind, true, 'shared', `the shared sorter (v${input.shared.version})`);
+  }
+
+  // 6. the colour rules, 7. otherwise not sure
+  return done(rule.kind, rule.sure, rule.source === 'colour' ? 'colour' : rule.sure ? rule.source : 'none', rule.why);
+}
+
+/** A kind a photo can be filed under for learning (not the cover, a step photo, a diagnosis photo or "Don't use": those say nothing about what the picture shows). */
+export const isLearnableKind = (kind: string | null | undefined): kind is string => !!kind && ['face', 'intra', 'opg', 'ceph', 'rad', 'during', 'final', 'profile'].includes(kind);
+
+export { classifyByName };

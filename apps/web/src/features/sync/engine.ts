@@ -11,6 +11,7 @@ import { useEmailGate } from './emailGate';
 import { onTracked, track } from './events';
 import { createOutboxStore } from './outbox';
 import { startIssueReporting, stopIssueReporting } from '@/features/issues/reporting';
+import { startSorterSharing, stopSorterSharing } from '@/features/photos/sorter/share';
 import { createSend } from './send';
 
 /** What the sync indicator shows. Updated by the engine after every run and whenever an event is queued. */
@@ -100,6 +101,8 @@ export function startSync(userId: string): void {
 
   // The app reports its own troubles (slow or failed syncs, crashes ...) and counts its requests: see features/issues.
   startIssueReporting(userId);
+  // What the dentist's photo sorting taught the shared sorter (fingerprints only, and only while the switch is on): see features/photos/sorter/share.ts.
+  startSorterSharing(userId);
   refresh();
   // "The app was opened" is counted once per page load per dentist, then everything waiting is sent.
   if (openedFor !== userId) {
@@ -113,6 +116,7 @@ export function startSync(userId: string): void {
 /** Stop syncing (sign-out or account switch). Whatever is still in the outbox stays on the device for next time. */
 export function stopSync(): void {
   stopIssueReporting();
+  stopSorterSharing();
   current?.stop();
   current = null;
   checkedAt = null;
