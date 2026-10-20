@@ -97,7 +97,7 @@ export default function ProgressMouth({ body, journey, bare = false }: { body: C
 
   const Shell = bare ? 'div' : 'section';
   return (
-    <Shell {...(bare ? {} : { 'aria-labelledby': 'team-progress', 'data-testid': 'progress-mouth' })} className={bare ? undefined : 'rounded-[var(--radius)] border border-line bg-surface p-4 sm:p-5'}>
+    <Shell {...(bare ? {} : { 'aria-labelledby': 'team-progress', 'data-testid': 'progress-mouth' })} className={bare ? '@container' : '@container rounded-[var(--radius)] border border-line bg-surface p-4 sm:p-5'}>
       {!bare && (
         <>
           <h2 id="team-progress" className="text-[15px] font-bold text-ink">
@@ -108,8 +108,8 @@ export default function ProgressMouth({ body, journey, bare = false }: { body: C
           </p>
         </>
       )}
-      <div className="mt-3 grid gap-4 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)] lg:items-start lg:gap-6">
-        <div className="mx-auto w-full max-w-[460px] rounded-xl border border-line bg-surface-2 p-2 sm:p-3 lg:mx-0">
+      <div className="mt-3 grid gap-4 @2xl:grid-cols-[minmax(0,420px)_minmax(0,1fr)] @2xl:items-start @2xl:gap-6">
+        <div className="mx-auto w-full max-w-[460px] rounded-xl border border-line bg-surface-2 p-2 sm:p-3 @2xl:mx-0">
           <MouthChart
             readOnly
             dentition={dentition}
@@ -127,7 +127,7 @@ export default function ProgressMouth({ body, journey, bare = false }: { body: C
           />
         </div>
         {groups.length > 0 && (
-          <div className="hidden min-w-0 flex-col gap-3 lg:flex" data-testid="progress-lists">
+          <div className="hidden min-w-0 flex-col gap-3 @2xl:flex" data-testid="progress-lists">
             {groups.map((g) => (
               <div key={g.id} data-progress-group={g.id}>
                 <h3 className="mb-1 text-[12.5px] font-semibold text-ink-3">{g.title}</h3>

@@ -49,12 +49,12 @@ export function stepNameOnly(text: string, fdis: readonly string[], system: Numb
     const n = needle.toLowerCase();
     const i = n ? lower.lastIndexOf(n) : -1;
     if (i > 0 && i + n.length === lower.length) {
-      const head = text.slice(0, i).replace(/[s:·,–—-]+$/u, '');
+      const head = text.slice(0, i).replace(/[\s:·,–—-]+$/u, '');
       if (head) return head;
     }
   }
   // the name already lost its teeth (the app's wording of a plan step is the treatment and a colon): only the dangling colon goes
-  const bare = text.replace(/[s:·,–—-]+$/u, '');
+  const bare = text.replace(/[\s:·,–—-]+$/u, '');
   return bare || text;
 }
 

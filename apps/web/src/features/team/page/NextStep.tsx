@@ -143,6 +143,3 @@ function PartLine({ label, action, children }: { label: string; action?: { label
     </section>
   );
 }
-
-/** Kept for the callers that still use the old name. */
-export const NextStepStrip = YourPartCard;

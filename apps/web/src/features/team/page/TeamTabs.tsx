@@ -124,7 +124,7 @@ export function TeamTabs({ value, onChange, numbers: n, badges = {} }: { value: 
           <span data-chapter-name className="block min-w-0 whitespace-nowrap text-[12.5px] font-bold leading-tight @md:text-[14.5px]">
             {name}
           </span>
-          <span data-chapter-count className={cx('block max-w-full whitespace-nowrap text-[11.5px] font-semibold leading-tight tnum @md:text-[12.5px]', on ? 'text-on-accent/85' : warn ? 'text-warn' : 'text-ink-3')}>
+          <span data-chapter-count className={cx('block max-w-full break-words text-[11.5px] font-semibold leading-tight tnum @md:text-[12.5px] @5xl:whitespace-nowrap', on ? 'text-on-accent/85' : warn ? 'text-warn' : 'text-ink-3')}>
             <span className="@5xl:hidden">{w.short}</span>
             <span className="hidden @5xl:inline">
               {warn ? (
