@@ -4,7 +4,7 @@ import { Flag } from 'lucide-react';
 import { STATUS_WORDS, pick, type CellTone } from '@/features/specialties/widgets/schema';
 import type { WidgetCell, WidgetTable } from '@/features/specialties/widgets/tool';
 import { cx } from '@/ui/primitives';
-import { CountChip, JumpChip, MeasureRow, NormText, ReviewSwitch, RowList, SectionHead, StatusPill, jumpToNext, type RowTone } from '@/ui/formField';
+import { CountChip, JumpChip, MeasureRow, NormText, ReviewSwitch, RowList, SectionHead, StatusPill, jumpToNext } from '@/ui/formField';
 
 type Lang = 'en' | 'ar';
 type CellObject = Extract<WidgetCell, object>;
@@ -51,6 +51,8 @@ export function readingItems(table: WidgetTable): Item[] {
 }
 
 const rowsOf = (items: Item[]) => items.filter((it): it is Extract<Item, { kind: 'row' }> => it.kind === 'row');
+/** How many readings of these tables are outside their norm (a table that is not a list of readings has none). */
+export const countOutside = (tables: ReadonlyArray<{ table: WidgetTable }>): number => tables.reduce((n, tb) => n + (tb.table.readings ? outsideCount(readingItems(tb.table)) : 0), 0);
 const outsideCount = (items: Item[]) => rowsOf(items).filter((it) => outside(it.tone)).length;
 
 /** In the review only what is outside the norm stays: its rows, the flagged notes, and a group heading that still has a row under it. */
@@ -58,8 +60,6 @@ function reviewed(items: Item[]): Item[] {
   const keep = items.filter((it) => (it.kind === 'row' ? outside(it.tone) : it.kind === 'note' ? it.flag : true));
   return keep.filter((it, i) => it.kind !== 'head' || (keep[i + 1] !== undefined && keep[i + 1]!.kind !== 'head'));
 }
-
-const ROW_TONE: Record<CellTone, RowTone> = { normal: undefined, warn: 'warn', danger: 'danger' };
 
 function ReadingRow({ it, lang }: { it: Extract<Item, { kind: 'row' }>; lang: Lang }) {
   const { t } = useTranslation();
@@ -70,18 +70,21 @@ function ReadingRow({ it, lang }: { it: Extract<Item, { kind: 'row' }>; lang: La
   const word = shown ? pick(STATUS_WORDS[shown], lang) : '';
   const sentence = it.result?.text && it.result.text !== it.valueText && it.result.text !== word ? it.result.text : '';
   const abnormal = outside(tone);
+  // a long reading (a growth stage, a sentence) is a statement, not a number: smaller and lighter, so it never prints as four bold lines
+  const long = it.valueText.length > 14;
   return (
     <MeasureRow
       name={it.name}
       norm={it.norm ? <NormText>{t('widgets.norm', { value: isolate(it.norm) })}</NormText> : null}
       value={
-        <span dir="auto" className="block min-w-0 break-words text-[17px] font-bold leading-snug text-ink tabular-nums">
+        <span dir="auto" className={cx('block min-w-0 break-words leading-snug text-ink tabular-nums', long ? 'text-[14px] font-semibold' : 'text-[17px] font-bold')}>
           {it.valueText}
         </span>
       }
-      status={status ? <StatusPill r={{ status, ...(value.direction ? { direction: value.direction } : {}), ...(tone === 'danger' ? { severity: 'marked' as const } : {}) }} lang={lang} /> : null}
-      reading={sentence ? <span className="text-[13px] font-semibold leading-snug text-ink">{sentence}</span> : null}
-      tone={tone ? ROW_TONE[tone] : undefined}
+      // ONE signal for a reading outside its norm: the pill with its word. No tinted bar beside it, and a reading inside its norm says nothing (the tool's header counts what is outside).
+      status={status && abnormal ? <StatusPill r={{ status, ...(value.direction ? { direction: value.direction } : {}), ...(tone === 'danger' ? { severity: 'marked' as const } : {}) }} lang={lang} /> : null}
+      reading={sentence ? <span className="text-[13px] font-medium leading-snug text-ink-2">{sentence}</span> : null}
+      data-readonly=""
       state={status ?? 'normal'}
       abnormal={abnormal}
       reserveStatus={false}

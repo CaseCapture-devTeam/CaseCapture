@@ -15,6 +15,7 @@ import { contextOf, removeProblemOnDraft } from '../cycle/sync';
 import { writtenFromRecords } from '../cycle/written';
 import type { BadgeWords } from '../cycle/problemWords';
 import { ColumnsStep } from './ColumnsStep';
+import { DiagnosisDot, DiagnosisMain, DiagnosisRowFrame } from './DiagnosisRow';
 import { KeyStar } from './KeyStar';
 import { carryRenameOnDraft } from './pointPhotoActions';
 import { PointCameraButton, PointThumbs } from './PointPhotoStrip';
@@ -27,7 +28,6 @@ import { usePlanWords } from './usePlanWords';
 /** How many of the specialty's usual findings are offered under the box. */
 const SUGGESTIONS_SHOWN = 6;
 
-const badgeClass = 'inline-flex shrink-0 items-center rounded-md bg-surface-2 px-2 py-0.5 text-[13px] font-semibold tabular-nums text-ink-2';
 
 /**
  * The Diagnose chapter's ONE list of the diagnosis: every point of the case once, in the order recorded. A row is the dot (filled = a problem that waits for a treatment, hollow =
@@ -119,79 +119,58 @@ function Row({ point: p, siblings, numbering, badge, say, typed, slot, onAdd }: 
   ];
 
   return (
-    <li data-problem-point={p.key} data-kind={p.kind} data-key={key ? 'true' : 'false'} className={cx('rounded-xl border', key ? 'border-accent/40 bg-accent-soft/30' : 'border-line bg-surface')}>
-      <div className="flex items-center">
-        <button
-          type="button"
-          data-kind-toggle
-          aria-pressed={isProblem}
-          aria-label={isProblem ? t('cycle.list.kindProblem') : t('cycle.list.kindFinding')}
-          aria-describedby={nameId}
-          title={isProblem ? t('cycle.list.kindProblem') : t('cycle.list.kindFinding')}
-          onClick={flip}
-          className="grid size-11 shrink-0 place-items-center rounded-full outline-none hover:bg-black/10 focus-visible:ring-[3px] focus-visible:ring-accent/50"
-        >
-          {/* a filled dot is a problem, a hollow ring is a finding: the shape says it, not only the colour */}
-          <span aria-hidden className={cx('block size-[18px] rounded-full border-2 transition-colors duration-150 motion-reduce:transition-none', isProblem ? 'border-accent bg-accent' : 'border-ink-3 bg-transparent')} />
-        </button>
-        {editing !== null ? (
-          <div className="min-w-0 flex-1 py-1">
-            <input
-              autoFocus
-              value={editing}
-              aria-label={t('cycle.list.renameLabel', { text: shown })}
-              aria-invalid={clash || undefined}
-              onChange={(e) => {
-                setEditing(e.target.value);
-                setClash(false);
-              }}
-              onKeyDown={onKey}
-              onBlur={save}
-              className={cx(inputCls, 'h-11')}
-            />
-            {clash && <p role="alert" className="mt-1 text-[12.5px] text-danger">{t('cycle.list.exists')}</p>}
-          </div>
-        ) : (
-          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 py-2">
-            {badge && (
-              <span data-problem-teeth dir={badge.group ? undefined : 'ltr'} title={badge.full} className={badgeClass}>
-                {badge.full === badge.text ? (
-                  badge.text
-                ) : (
-                  <>
-                    <span aria-hidden>{badge.text}</span>
-                    <span className="sr-only">{badge.full}</span>
-                  </>
-                )}
-              </span>
-            )}
-            <span id={nameId} data-problem-name className={cx('min-w-0 break-words text-[14px]', isProblem ? 'font-semibold text-ink' : 'font-normal text-ink-2')}>
-              <bdi>{name}</bdi>
-              {urgent && <span className="sr-only"> {t('cycle.list.urgentOn')}</span>}
-            </span>
-          </span>
-        )}
-        <PointCameraButton point={p} onOpen={onAdd} className="ms-auto" />
-        <KeyStar slot={slot} text={p.text} large />
-        <Menu
-          align={i18n.language === 'ar' ? 'start' : 'end'}
-          trigger={
-            <button
-              type="button"
-              data-problem-menu
-              aria-label={t('cycle.list.more', { text: shown })}
-              title={t('cycle.list.more', { text: shown })}
-              className="me-0.5 grid size-11 shrink-0 place-items-center rounded-full text-ink-3 outline-none transition-colors duration-150 hover:bg-black/10 hover:text-ink focus-visible:ring-[3px] focus-visible:ring-accent/40"
-            >
-              <MoreHorizontal className="size-[18px]" aria-hidden />
-            </button>
-          }
-          items={items}
-        />
-      </div>
-      <PointThumbs point={p} className="px-3 pb-2" />
-      <WhichTooth point={p} siblings={siblings} numbering={numbering} className="px-3 pb-3" />
-    </li>
+    <DiagnosisRowFrame pointKey={p.key} kind={p.kind} isKey={key} below={<><PointThumbs point={p} className="px-3 pb-2" /><WhichTooth point={p} siblings={siblings} numbering={numbering} className="px-3 pb-3" /></>}>
+      <button
+        type="button"
+        data-kind-toggle
+        aria-pressed={isProblem}
+        aria-label={isProblem ? t('cycle.list.kindProblem') : t('cycle.list.kindFinding')}
+        aria-describedby={nameId}
+        title={isProblem ? t('cycle.list.kindProblem') : t('cycle.list.kindFinding')}
+        onClick={flip}
+        className="grid size-11 shrink-0 place-items-center rounded-full outline-none hover:bg-black/10 focus-visible:ring-[3px] focus-visible:ring-accent/50"
+      >
+        {/* a filled dot is a problem, a hollow ring is a finding: the shape says it, not only the colour */}
+        <DiagnosisDot isProblem={isProblem} />
+      </button>
+      {editing !== null ? (
+        <div className="min-w-0 flex-1 py-1">
+          <input
+            autoFocus
+            value={editing}
+            aria-label={t('cycle.list.renameLabel', { text: shown })}
+            aria-invalid={clash || undefined}
+            onChange={(e) => {
+              setEditing(e.target.value);
+              setClash(false);
+            }}
+            onKeyDown={onKey}
+            onBlur={save}
+            className={cx(inputCls, 'h-11')}
+          />
+          {clash && <p role="alert" className="mt-1 text-[12.5px] text-danger">{t('cycle.list.exists')}</p>}
+        </div>
+      ) : (
+        <DiagnosisMain badge={badge} name={name} nameId={nameId} isProblem={isProblem} {...(urgent ? { srUrgent: t('cycle.list.urgentOn') } : {})} />
+      )}
+      <PointCameraButton point={p} onOpen={onAdd} className="ms-auto" />
+      <KeyStar slot={slot} text={p.text} large />
+      <Menu
+        align={i18n.language === 'ar' ? 'start' : 'end'}
+        trigger={
+          <button
+            type="button"
+            data-problem-menu
+            aria-label={t('cycle.list.more', { text: shown })}
+            title={t('cycle.list.more', { text: shown })}
+            className="me-0.5 grid size-11 shrink-0 place-items-center rounded-full text-ink-3 outline-none transition-colors duration-150 hover:bg-black/10 hover:text-ink focus-visible:ring-[3px] focus-visible:ring-accent/40"
+          >
+            <MoreHorizontal className="size-[18px]" aria-hidden />
+          </button>
+        }
+        items={items}
+      />
+    </DiagnosisRowFrame>
   );
 }
 

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CircleCheck, ListChecks, Plus, Star, TriangleAlert, X } from 'lucide-react';
+import { Circle, CircleCheck, ListChecks, Plus, Star, TriangleAlert, X } from 'lucide-react';
 import { SectionFold } from '@/ui/fold';
 import { Button, cx } from '@/ui/primitives';
 import type { CoverageRow } from './coverage';
@@ -11,7 +11,8 @@ import { sourceLine } from './sourceLine';
  * "Other problems": every problem of the Diagnose tab that is not tied to a tooth, once, grouped under the problem-list column it sits in (key findings first, with their star), and
  * under them "From your records": the readings of the clinical tools outside their norm, grouped by tool, which the dentist may plan a treatment for. Each row says where it stands
  * ("Planned: RME · Initial" or "Not planned yet") and has "Choose a treatment" / "Change". With `interactive` the header has "Select": the rows become 44 px check boxes, and with two or more
- * ticked a bar at the foot of the screen opens the same pop-up for all of them at once. Without it (the team page) the list is for reading. The words are printed in the language in use (`say`).
+ * ticked a bar at the foot of the screen opens the same pop-up for all of them at once. Without it (the team page) the list is for reading, in a CALM form: no amber alarm, a hollow circle for a problem with no treatment yet (the fold's summary counts them), one quiet row each with its source line, and one fold per group (the first open).
+ * The words are printed in the language in use (`say`).
  */
 export function OtherProblems({ rows, say, interactive }: { rows: readonly CoverageRow[]; say: (text: string) => string; interactive: boolean }) {
   const { t } = useTranslation();
@@ -62,6 +63,52 @@ export function OtherProblems({ rows, say, interactive }: { rows: readonly Cover
       .sort((a, b) => a.g.rank - b.g.rank || a.order - b.order)
       .map(({ g }) => ({ name: g.name, rows: [...g.rows.filter((r) => r.isKey), ...g.rows.filter((r) => !r.isKey)] }));
   };
+
+  if (!interactive) {
+    const without = rows.filter((r) => !r.otherPlans && !r.reading?.gone).length;
+    const names = { key: t('cycle.other.keyFindings'), other: t('cycle.other.noColumn') };
+    const fromRecords = t('cycle.other.fromRecords');
+    const groups = [...groupsOf(points, names).map((g) => ({ ...g, records: false })), ...groupsOf(readings, { key: fromRecords, other: fromRecords }).map((g) => ({ ...g, records: true }))];
+    return (
+      <SectionFold
+        level={3}
+        defaultOpen
+        keepMounted="always"
+        title={t('cycle.otherProblems')}
+        count={rows.length}
+        summary={without > 0 ? t('team.page.plan.otherWithout', { count: without }) : t('team.page.plan.otherAllPlanned')}
+        data={{ root: { 'data-other-problems': '' }, button: { 'data-other-toggle': '' }, summary: { 'data-other-summary': '' } }}
+      >
+        <div className="flex flex-col gap-1">
+          {groups.map((g, i) => (
+            <Fragment key={`${g.records ? 'r' : 'p'}:${g.name}`}>
+              {g.records && !groups[i - 1]?.records && (
+                <h4 data-other-records className="px-1 pt-3 text-[13px] font-bold text-ink-2">
+                  {fromRecords}
+                </h4>
+              )}
+              <SectionFold
+                variant="plain"
+                level={4}
+                keepMounted="always"
+                defaultOpen={i === 0}
+                title={g.name}
+                titleClassName="text-[12px] font-bold uppercase tracking-wide text-ink-3 rtl:normal-case rtl:tracking-normal"
+                count={g.rows.length}
+                data={{ root: { 'data-other-group': g.name } }}
+              >
+                <ul className="flex flex-col divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
+                  {g.rows.map((row) => (
+                    <CalmRow key={row.id} row={row} say={say} />
+                  ))}
+                </ul>
+              </SectionFold>
+            </Fragment>
+          ))}
+        </div>
+      </SectionFold>
+    );
+  }
 
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const stop = () => {
@@ -119,6 +166,46 @@ export function OtherProblems({ rows, say, interactive }: { rows: readonly Cover
         </div>
       )}
     </SectionFold>
+  );
+}
+
+/** One problem of the team page's read-only list: a hollow circle (a tick when it has a treatment), its name (with the star of a key point), where it comes from, and what is planned for it. */
+function CalmRow({ row, say }: { row: CoverageRow; say: (text: string) => string }) {
+  const { t } = useTranslation();
+  const plans = row.otherPlans;
+  const said = say(row.text);
+  const source = sourceLine(t, row);
+  const list = plans?.map((p) => (p.stage ? `${p.value} · ${p.stage}` : p.value)).join('; ');
+  return (
+    <li data-problem-row={row.id} data-status="no-teeth" className="flex items-start gap-3 px-3 py-2.5">
+      {plans ? <CircleCheck aria-hidden className="mt-0.5 size-[18px] shrink-0 text-ok" /> : <Circle aria-hidden className="mt-0.5 size-[18px] shrink-0 text-ink-3" />}
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex min-w-0 items-start gap-1.5 text-[14px] font-semibold text-ink">
+          {row.isKey && (
+            <>
+              <Star aria-hidden className="mt-0.5 size-4 shrink-0 fill-accent text-accent-text" />
+              <span className="sr-only">{t('cycle.other.keyPoint')}</span>
+            </>
+          )}
+          <bdi className="min-w-0 break-words">{said}</bdi>
+        </span>
+        {source && (
+          <span data-other-source className="min-w-0 break-words text-[12.5px] leading-snug text-ink-3">
+            {source}
+          </span>
+        )}
+        {plans ? (
+          <span data-other-planned className="min-w-0 break-words text-[13px] font-medium text-ink-2">
+            {t('cycle.other.planned', { list })}
+            {row.reading?.gone && <span className="block text-ink-3">{t('cycle.other.goneNorm')}</span>}
+          </span>
+        ) : (
+          <span data-other-open className="sr-only">
+            {t('cycle.other.notPlanned')}
+          </span>
+        )}
+      </span>
+    </li>
   );
 }
 

@@ -1,26 +1,23 @@
 import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Flag, ShieldOff } from 'lucide-react';
+import { ShieldOff } from 'lucide-react';
 import { justifyKey, type CaseRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { effectiveTool, normsEditedFor } from '@/features/specialties/widgets/effective';
 import { caseToolIds, ensureCaseTools, toolOf } from '@/features/specialties/widgets/registry';
 import type { WidgetTable } from '@/features/specialties/widgets/tool';
-import { slotKey } from '@/features/templates/identity';
 import { useCaseWords } from '@/features/cases/useCaseWords';
-import { chipKey } from '@/lib/chipAlias';
-import { Card, cx } from '@/ui/primitives';
+import { Card } from '@/ui/primitives';
+import { SectionFold } from '@/ui/fold';
+import { useWide } from '../page/useWide';
 import { waitingChartBatches } from '../charts/overlay';
 import type { ChartSide } from '../charts/types';
-import { FindingPhotos } from '../page/FindingPhotos';
-import type { FindingPhotoLookup } from '../page/findingLookup';
-import type { StageActions } from '../page/ctx';
 import { drName } from '../names';
 import { splitPlanValue } from './planValue';
-import { ToolReadings } from './readings';
+import { ToolReadings, countOutside } from './readings';
 import { viewReadContext } from './readContext';
 import type { ChartsCtx } from './teamCharts';
-import { hasFindingsChart, hasPlanChart } from './toothData';
+import { hasFindingsChart, hasPlanChart, markedTeeth } from './toothData';
 
 // The top-view mouth charts are part of the tooth chart's own download: they load when a chapter that shows one is opened.
 const MouthRecords = lazy(() => import('./MouthRecords'));
@@ -36,6 +33,19 @@ function Section({ id, title, children, tour }: { id: string; title: string; chi
       </h2>
       {children}
     </Card>
+  );
+}
+
+/**
+ * A block of the page that folds away: the app's own `SectionFold` (title, one summary line, chevron), as a card. Closed on a phone and a small tablet; `wideOpen` opens it on a PC screen. The body is built
+ * once and then only hidden (`lazy`: not before the first opening, for heavy ones), so nothing in it is lost by folding it.
+ */
+export function FoldSection({ id, title, summary, count, children, wideOpen = false, keepMounted = 'always', tour, testId }: { id: string; title: string; summary?: ReactNode; count?: number; children: ReactNode; wideOpen?: boolean; keepMounted?: 'always' | 'lazy'; tour?: 'charts'; testId?: string }) {
+  const wide = useWide();
+  return (
+    <SectionFold level={2} id={id} title={title} {...(summary ? { summary } : {})} {...(count !== undefined ? { count } : {})} defaultOpen={wideOpen && wide} keepMounted={keepMounted} data={{ root: { ...(tour ? { 'data-tour': tour } : {}), ...(testId ? { 'data-testid': testId } : {}) } }}>
+      {children}
+    </SectionFold>
   );
 }
 
@@ -129,103 +139,6 @@ function useToolViews(body: CaseRecord, sp: Specialty, lang: 'en' | 'ar'): { vie
   }, [ready, body, sp, clinical, lang]);
 }
 
-/** The pictures linked to the findings (read-only) and what a tap on one does. Without it a finding shows its words only. */
-export interface FindingPhotosProps {
-  lookup: FindingPhotoLookup;
-  actions: Pick<StageActions, 'openPhoto' | 'waitingNote'>;
-}
-
-/** Key findings: what the lead marked as the important few, flagged ones first as he wrote them, each with the pictures linked to it. Nothing when there are none. */
-export function FindingsRead({ body, photos }: { body: CaseRecord; photos?: FindingPhotosProps }) {
-  const { t } = useTranslation();
-  const { say } = useCaseWords(body);
-  const findings = body.findings.filter((f) => f.text.trim());
-  if (findings.length === 0) return null;
-  return (
-    <Section id="team-findings" title={t('team.view.findingsTitle')}>
-      <ul className="flex flex-col gap-1.5" data-testid="findings">
-        {findings.map((f, i) => (
-          <li key={i} className="flex items-start gap-2 text-[14.5px] text-ink">
-            {f.flag && (
-              <span className="mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full bg-danger-soft px-2 py-0.5 text-[11.5px] font-semibold text-danger">
-                <Flag className="size-3" aria-hidden />
-                {t('team.view.important')}
-              </span>
-            )}
-            <div className="min-w-0">
-              <span className="break-words">{say(f.text)}</span>
-              {photos && <FindingPhotos text={f.text} label={say(f.text)} photos={photos.lookup.of(f.text)} actions={photos.actions} />}
-            </div>
-          </li>
-        ))}
-      </ul>
-    </Section>
-  );
-}
-
-/**
- * The problem list in the columns of the lead's specialty, each chip with the pictures linked to it. Nothing when it is empty.
- * `findingWords`: the lead's findings (not problems); their chips come apart from the columns and sit after them under "Findings", quietly, with their pictures, so a colleague reads
- * the same split as the lead.
- */
-export function ProblemListRead({ body, sp, photos, findingWords }: { body: CaseRecord; sp: Specialty; photos?: FindingPhotosProps; findingWords?: readonly string[] }) {
-  const { t } = useTranslation();
-  const { say } = useCaseWords(body);
-  const isFinding = (text: string) => !!findingWords?.some((w) => chipKey(w) === chipKey(text));
-  const all = sp.problem.map((col, i) => ({ label: col.label, tags: body.problem?.[slotKey(col, i)] ?? [] }));
-  const columns = all.map((c) => ({ ...c, tags: c.tags.filter((tag) => !isFinding(tag.text)) })).filter((c) => c.tags.length > 0);
-  const noted = all.flatMap((c) => c.tags.filter((tag) => isFinding(tag.text))).filter((tag, i, list) => list.findIndex((x) => chipKey(x.text) === chipKey(tag.text)) === i);
-  if (columns.length === 0 && noted.length === 0) return null;
-  const quiet = (tag: { text: string }, i: number) => {
-    const pics = photos?.lookup.of(tag.text) ?? [];
-    const chip = 'inline-block max-w-full break-words rounded-full border border-line px-2.5 py-1 text-[13px] text-ink-3';
-    return pics.length === 0 || !photos ? (
-      <li key={i} className={chip}>
-        {say(tag.text)}
-      </li>
-    ) : (
-      <li key={i} className="max-w-full">
-        <span className={chip}>{say(tag.text)}</span>
-        <FindingPhotos text={tag.text} label={say(tag.text)} photos={pics} actions={photos.actions} />
-      </li>
-    );
-  };
-  return (
-    <Section id="team-problems" title={sp.titles.problem}>
-      <div className="grid gap-4 sm:grid-cols-2" data-testid="problem-list">
-        {columns.map((c) => (
-          <div key={c.label}>
-            <h3 className="mb-1.5 text-[12.5px] font-semibold text-ink-3">{c.label}</h3>
-            <ul className="flex flex-wrap items-start gap-1.5">
-              {c.tags.map((tag, i) => {
-                const pics = photos?.lookup.of(tag.text) ?? [];
-                const chip = cx('rounded-full px-2.5 py-1 text-[13px]', tag.hl ? 'bg-hl text-hl-text' : 'bg-surface-2 text-ink-2');
-                // A chip with pictures keeps its pill and carries the pictures under it; one without is exactly the pill it always was.
-                return pics.length === 0 || !photos ? (
-                  <li key={i} className={chip}>
-                    {say(tag.text)}
-                  </li>
-                ) : (
-                  <li key={i} className="max-w-full">
-                    <span className={cx('inline-block max-w-full break-words', chip)}>{say(tag.text)}</span>
-                    <FindingPhotos text={tag.text} label={say(tag.text)} photos={pics} actions={photos.actions} />
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
-      </div>
-      {noted.length > 0 && (
-        <div data-testid="problem-list-noted" className={cx(columns.length > 0 && 'mt-4')}>
-          <h3 className="mb-1.5 text-[12.5px] font-semibold text-ink-3">{t('cycle.findings.title', { count: noted.length })}</h3>
-          <ul className="flex flex-wrap items-start gap-1.5">{noted.map(quiet)}</ul>
-        </div>
-      )}
-    </Section>
-  );
-}
-
 /** Do the plan rows hold anything to read? */
 export const hasPlanRows = (body: CaseRecord): boolean => body.plan.some((r) => r.values.length > 0);
 
@@ -237,7 +150,7 @@ export function PlanRead({ body, sp }: { body: CaseRecord; sp: Specialty }) {
   const type = body.casetype.trim();
   if (plan.length === 0) return null;
   return (
-    <Section id="team-plan" title={sp.titles.plan}>
+    <FoldSection id="team-plan" title={sp.titles.plan} summary={t('team.page.plan.rowsN', { count: plan.length })} testId="plan-read">
       {type && (
         <p className="mb-3 text-[14px] text-ink" data-testid="case-type">
           <span className="text-[12.5px] text-ink-3">{t('team.page.plan.caseType')}</span> <span className="font-semibold">{type}</span>
@@ -271,7 +184,7 @@ export function PlanRead({ body, sp }: { body: CaseRecord; sp: Specialty }) {
           </div>
         ))}
       </dl>
-    </Section>
+    </FoldSection>
   );
 }
 
@@ -289,7 +202,7 @@ export function JustifyRead({ body }: { body: CaseRecord }) {
   );
   if (items.length === 0) return null;
   return (
-    <Section id="team-why" title={t('cycle.why')}>
+    <FoldSection id="team-why" title={t('cycle.why')} summary={t('team.page.plan.reasonsN', { count: items.length })} testId="why-read">
       <ul className="flex flex-col divide-y divide-line" data-testid="why-plan">
         {items.map((x) => (
           <li key={x.key} className="py-3 first:pt-0 last:pb-0">
@@ -300,7 +213,7 @@ export function JustifyRead({ body }: { body: CaseRecord }) {
           </li>
         ))}
       </ul>
-    </Section>
+    </FoldSection>
   );
 }
 
@@ -310,8 +223,10 @@ export function ToolsRead({ body, sp, lang, leadName }: { body: CaseRecord; sp: 
   const read = useToolViews(body, sp, lang);
   if (!read || read.views.length === 0) return null;
   const tools = read.views;
+  // one closed fold: how many readings are outside the norm (what the dentist looks for first), else how many tools
+  const out = countOutside(tools.flatMap((x) => x.tables));
   return (
-    <Section id="team-clinical" title={t('team.view.clinicalTitle')}>
+    <FoldSection id="team-clinical" title={t('team.view.clinicalTitle')} summary={out > 0 ? t('widgets.outsideNorm', { count: out }) : t('team.page.records.toolsN', { count: tools.length })} keepMounted="lazy" testId="clinical-read">
       {/* Once for the whole case view, only for a colleague (the lead reads his own ranges) and only when the lead's ranges differ from the standard ones. */}
       {leadName !== undefined && read.custom && (
         <p className="-mt-1 mb-3 text-[12.5px] text-ink-3" data-testid="norms-of-lead">
@@ -328,7 +243,7 @@ export function ToolsRead({ body, sp, lang, leadName }: { body: CaseRecord; sp: 
           </ToolReadings>
         ))}
       </div>
-    </Section>
+    </FoldSection>
   );
 }
 
@@ -343,14 +258,43 @@ export function showsChart(body: CaseRecord, side: ChartSide, team?: ChartsCtx):
  * waiting for the lead drawn and marked, or, for a colleague the lead allowed, to add to. The drawing loads when the tab opens (it is part of the tooth chart's own download).
  * Nothing when `showsChart` says there is nothing to draw.
  */
-export function ChartSection({ body, side, team }: { body: CaseRecord; side: ChartSide; team?: ChartsCtx }) {
+export function ChartSection({ body, side, team, bare = false }: { body: CaseRecord; side: ChartSide; team?: ChartsCtx; bare?: boolean }) {
   const { t } = useTranslation();
   if (!showsChart(body, side, team)) return null;
+  const inner = (
+    <Suspense fallback={<div role="status" aria-busy aria-label={t('common.loading')} className="h-48 animate-pulse rounded-xl bg-surface-2 motion-reduce:animate-none" />}>
+      <MouthRecords widgets={body.widgets} specialtyId={body.specialty} side={side} {...(team ? { team } : {})} {...(bare ? { quiet: true } : {})} />
+    </Suspense>
+  );
+  const label = t(side === 'findings' ? 'team.page.records.findingsChart' : 'team.page.records.planChart');
+  // `bare`: inside a fold that has the chart's title (see `ChartFold`), so no card of its own
+  if (bare) return <section aria-label={label}>{inner}</section>;
   return (
-    <Card as="section" aria-label={t(side === 'findings' ? 'team.page.records.findingsChart' : 'team.page.records.planChart')} className="p-4 sm:p-5" {...(team?.canEdit ? { 'data-tour': 'charts' } : {})}>
-      <Suspense fallback={<div role="status" aria-busy aria-label={t('common.loading')} className="h-48 animate-pulse rounded-xl bg-surface-2 motion-reduce:animate-none" />}>
-        <MouthRecords widgets={body.widgets} specialtyId={body.specialty} side={side} {...(team ? { team } : {})} />
-      </Suspense>
+    <Card as="section" aria-label={label} className="p-4 sm:p-5" {...(team?.canEdit ? { 'data-tour': 'charts' } : {})}>
+      {inner}
     </Card>
+  );
+}
+
+/**
+ * One of the two tooth charts as a fold ("Tooth chart · 12 teeth marked", "Planned treatment · 12 teeth planned"): closed on a phone and a small tablet, open on a PC. The drawing is built when the
+ * fold is first opened. Nothing when there is no chart of this side to draw.
+ */
+export function ChartFold({ body, side, team }: { body: CaseRecord; side: ChartSide; team?: ChartsCtx }) {
+  const { t } = useTranslation();
+  if (!showsChart(body, side, team)) return null;
+  const n = markedTeeth(body.widgets, side);
+  return (
+    <FoldSection
+      id={`team-chart-${side}`}
+      title={t(side === 'findings' ? 'team.page.records.findingsChart' : 'team.page.records.planChart')}
+      {...(n > 0 ? { summary: t(side === 'findings' ? 'team.page.records.teethMarked' : 'team.page.records.teethPlanned', { count: n }) } : {})}
+      wideOpen
+      keepMounted="lazy"
+      {...(team?.canEdit ? { tour: 'charts' as const } : {})}
+      testId={`chart-fold-${side}`}
+    >
+      <ChartSection body={body} side={side} {...(team ? { team } : {})} bare />
+    </FoldSection>
   );
 }

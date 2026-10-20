@@ -34,7 +34,12 @@ const mount = async (teamId: string, tab?: string) => {
 const link = (c: { pointPhotos?: unknown }) => {
   c.pointPhotos = { v: 1, points: { [pointKeyOfChip('Crowding')]: [{ id: 'ph0', t: '16' }, { id: 'ph1' }], [pointKeyOfChip('Deep bite')]: [{ id: 'ph1' }] } };
 };
-const row = (text: string) => h.all('[data-testid="findings"] li').find((li) => li.textContent?.includes(text))!;
+// a row of the diagnosis list (the editor's list, read only); a long list shows its first rows, "Show N more" the rest
+const row = (text: string) => h.all('[data-testid="diagnosis-read"] [data-problem-point]').find((li) => li.textContent?.includes(text))!;
+const showAll = async () => {
+  const more = h.q('[data-diagnosis-more]');
+  if (more && more.getAttribute('aria-expanded') === 'false') await h.click(more);
+};
 const thumbs = (el: Element) => [...el.querySelectorAll<HTMLElement>('[data-finding-photos] button[data-photo]')];
 
 beforeAll(() => {
@@ -67,7 +72,8 @@ describe.each(ROLES)('the Diagnose chapter, as $name', ({ opts }) => {
     const world = await sharedWorld({ ...opts, prepare: link });
     w = world.w;
     await mount(world.teamCaseId, 'diagnose');
-    await until(() => !!h.q('[data-testid="findings"]'));
+    await until(() => !!h.q('[data-testid="diagnosis-read"]'));
+    await showAll();
     expect(thumbs(row('Crowding')).map((b) => b.getAttribute('data-photo'))).toHaveLength(2);
     expect(thumbs(row('Deep bite'))).toHaveLength(1);
     expect(row('Midline shift').querySelector('[data-finding-photos]')).toBeNull();
@@ -91,7 +97,8 @@ describe.each(ROLES)('the Diagnose chapter, as $name', ({ opts }) => {
     const world = await sharedWorld({ ...opts, prepare: link });
     w = world.w;
     await mount(world.teamCaseId, 'diagnose');
-    await until(() => !!h.q('[data-testid="findings"]'));
+    await until(() => !!h.q('[data-testid="diagnosis-read"]'));
+    await showAll();
     await h.click(thumbs(row('Crowding'))[1]);
     expect(useLightbox.getState().index).toBe(1);
     expect(useLightbox.getState().items).toHaveLength(2);
@@ -139,6 +146,7 @@ describe('the "All" dialog and the Arabic page', () => {
     await setLanguage('ar');
     await mount(world.teamCaseId, 'diagnose');
     await until(() => !!h.q('[data-finding-photos]'));
+    await showAll();
     const label = h.q('[data-finding-photos]')!.getAttribute('aria-label')!;
     expect(label).toMatch(/[؀-ۿ]/);
     expect(label).not.toMatch(/photos? of/);

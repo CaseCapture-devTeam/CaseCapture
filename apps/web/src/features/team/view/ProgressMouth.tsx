@@ -17,7 +17,7 @@ import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
 import { ToothStoryView } from '@/features/specialties/widgets/teeth/ToothStoryView';
 import { useCaseWords } from '@/features/cases/useCaseWords';
 import { Dialog } from '@/ui/overlays';
-import { Card, cx } from '@/ui/primitives';
+import { cx } from '@/ui/primitives';
 import { mouthProgress, progressChips } from './progress';
 
 const CHIP = 'rounded-md bg-surface-2 px-1.5 py-0.5 text-[12px] font-semibold tabular-nums text-ink-2';
@@ -35,7 +35,8 @@ function BadgeKey({ kind }: { kind: 'done' | 'now' }) {
   );
 }
 
-export default function ProgressMouth({ body, journey }: { body: CaseRecord; journey: Pick<JourneyView, 'stages'> }) {
+/** `bare`: no card and no title of its own (the Overview's fold has them, with the count under its title); only the chart, the lists and the legend. */
+export default function ProgressMouth({ body, journey, bare = false }: { body: CaseRecord; journey: Pick<JourneyView, 'stages'>; bare?: boolean }) {
   const { t, i18n } = useTranslation();
   const lang: 'en' | 'ar' = i18n.language.startsWith('ar') ? 'ar' : 'en';
   const sep = lang === 'ar' ? '، ' : ', ';
@@ -94,16 +95,21 @@ export default function ProgressMouth({ body, journey }: { body: CaseRecord; jou
   const words = [t('team.page.progress.title'), count, ...groups.map((g) => `${g.title}: ${chipsOf(g.teeth).map((x) => x.text).join(sep)}`)].join('. ');
   const entry = open ? prog.byFdi.get(open) : undefined;
 
+  const Shell = bare ? 'div' : 'section';
   return (
-    <Card as="section" aria-labelledby="team-progress" className="p-4 sm:p-5" data-testid="progress-mouth">
-      <h2 id="team-progress" className="text-[15px] font-bold text-ink">
-        {t('team.page.progress.title')}
-      </h2>
-      <p className="mt-1 text-[14px] font-semibold text-ink-2" aria-live="polite" data-testid="progress-count">
-        {count}
-      </p>
-      <div className="mt-3 grid gap-4 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)] lg:items-start lg:gap-6">
-        <div className="mx-auto w-full max-w-[460px] rounded-xl border border-line bg-surface-2 p-2 sm:p-3 lg:mx-0">
+    <Shell {...(bare ? {} : { 'aria-labelledby': 'team-progress', 'data-testid': 'progress-mouth' })} className={bare ? '@container' : '@container rounded-[var(--radius)] border border-line bg-surface p-4 sm:p-5'}>
+      {!bare && (
+        <>
+          <h2 id="team-progress" className="text-[15px] font-bold text-ink">
+            {t('team.page.progress.title')}
+          </h2>
+          <p className="mt-1 text-[14px] font-semibold text-ink-2" aria-live="polite" data-testid="progress-count">
+            {count}
+          </p>
+        </>
+      )}
+      <div className="mt-3 grid gap-4 @2xl:grid-cols-[minmax(0,420px)_minmax(0,1fr)] @2xl:items-start @2xl:gap-6">
+        <div className="mx-auto w-full max-w-[460px] rounded-xl border border-line bg-surface-2 p-2 sm:p-3 @2xl:mx-0">
           <MouthChart
             readOnly
             dentition={dentition}
@@ -121,7 +127,7 @@ export default function ProgressMouth({ body, journey }: { body: CaseRecord; jou
           />
         </div>
         {groups.length > 0 && (
-          <div className="hidden min-w-0 flex-col gap-3 lg:flex" data-testid="progress-lists">
+          <div className="hidden min-w-0 flex-col gap-3 @2xl:flex" data-testid="progress-lists">
             {groups.map((g) => (
               <div key={g.id} data-progress-group={g.id}>
                 <h3 className="mb-1 text-[12.5px] font-semibold text-ink-3">{g.title}</h3>
@@ -152,6 +158,6 @@ export default function ProgressMouth({ body, journey }: { body: CaseRecord; jou
       <Dialog open={!!entry} onOpenChange={close} title={open ? nameOf(open) : ''} size="sm">
         {entry && <ToothStoryView entry={entry} lang={lang} showStage className="flex flex-col gap-2 rounded-lg bg-surface-2 p-3 text-[14px] text-ink" />}
       </Dialog>
-    </Card>
+    </Shell>
   );
 }

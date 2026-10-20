@@ -7,7 +7,8 @@ import { NUMBERING_SYSTEMS, toothText, type Dentition, type NumberingSystem } fr
 import { groupTextOf, groupWordingsOf } from '@/features/specialties/widgets/teeth/toothGroups';
 import { planChartContext } from '@/features/specialties/widgets/teeth/planContext';
 import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
-import { Button, Card } from '@/ui/primitives';
+import { Button } from '@/ui/primitives';
+import { FoldSection } from '../view/clinical';
 import type { PageData } from './ctx';
 
 /** The numbering and the dentition of the case: what its planning chart draws, else the viewer's saved numbering (the editor reads them the same way). */
@@ -37,8 +38,28 @@ export const nameSaysTeeth = (text: string, fdis: readonly string[], system: Num
   return name.includes(teethLine(fdis, system).toLowerCase()) || groupWordingsOf(fdis).some((w) => name.includes(w.toLowerCase()));
 };
 
+/**
+ * A step's name WITHOUT the teeth it ends with ("Extraction: 16" is "Extraction", "Crown: full mouth" is "Crown"): the small teeth badge beside it already says them, as in the problem list. A name that does
+ * not end with its teeth, or that is nothing but them, is left as it is.
+ */
+export function stepNameOnly(text: string, fdis: readonly string[], system: NumberingSystem): string {
+  if (fdis.length === 0) return text;
+  const lower = text.toLowerCase();
+  for (const needle of [teethLine(fdis, system), ...groupWordingsOf(fdis)]) {
+    const n = needle.toLowerCase();
+    const i = n ? lower.lastIndexOf(n) : -1;
+    if (i > 0 && i + n.length === lower.length) {
+      const head = text.slice(0, i).replace(/[\s:·,–—-]+$/u, '');
+      if (head) return head;
+    }
+  }
+  // the name already lost its teeth (the app's wording of a plan step is the treatment and a colon): only the dangling colon goes
+  const bare = text.replace(/[\s:·,–—-]+$/u, '');
+  return bare || text;
+}
+
 /** The teeth a step is about, as the small badge after it: the group's words, else the first three numbers ("16, 26, 36 ..."). Numbers never mirror. */
-function TeethBadge({ teeth, tt, lang }: { teeth: readonly string[]; tt: CaseTeeth; lang: 'en' | 'ar' }) {
+export function TeethBadge({ teeth, tt, lang }: { teeth: readonly string[]; tt: CaseTeeth; lang: 'en' | 'ar' }) {
   if (teeth.length === 0) return null;
   const group = groupTextOf(teeth, tt.dentition, lang);
   const shown = group ?? teeth.slice(0, 3).map((f) => toothText(f, tt.system)).join(', ') + (teeth.length > 3 ? ' …' : '');
@@ -58,20 +79,21 @@ export function PlanSteps({ data }: { data: PageData }) {
   const titleId = useId();
   const { view, actions, lang } = data;
   const tt = useCaseTeeth(data);
+  const total = view.journey.stages.reduce((n, st) => n + st.steps.length, 0);
   return (
-    <Card as="section" aria-labelledby={titleId} data-testid="plan-steps" className="flex flex-col gap-4 p-4 sm:p-5">
-      <div>
-        <h3 id={titleId} className="text-[16px] font-bold text-ink">
-          {t('cycle.stepsTitle')}
-        </h3>
-        <p className="mt-0.5 text-[13px] text-ink-3">{t('cycle.stepsHint')}</p>
-      </div>
+    <FoldSection
+      id={titleId}
+      title={t('cycle.stepsTitle')}
+      summary={`${t('team.page.plan.stagesN', { count: view.journey.stages.length })} · ${t('cycle.stageSteps', { count: total })}`}
+      testId="plan-steps"
+    >
+      <p className="mb-3 text-[13px] text-ink-3">{t('cycle.stepsHint')}</p>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] items-start gap-4">
         {view.journey.stages.map((stage, i) => (
           <StageColumn key={stage.id} stage={stage} index={i} tt={tt} lang={lang} say={data.say} canSuggest={view.canPropose} link={!!data.link} onSuggest={() => actions.suggest(stage)} />
         ))}
       </div>
-    </Card>
+    </FoldSection>
   );
 }
 
@@ -100,7 +122,7 @@ function StageColumn({ stage, index, tt, lang, say, canSuggest, link, onSuggest 
               <span aria-hidden className="w-5 shrink-0 text-center text-[12px] font-semibold text-ink-3 tnum">
                 {i + 1}
               </span>
-              <span className="min-w-0 flex-1 break-words text-[14px] text-ink">{say(s.text)}</span>
+              <span className="min-w-0 flex-1 break-words text-[14px] text-ink">{stepNameOnly(say(s.text), s.teeth, tt.system)}</span>
               <TeethBadge teeth={s.teeth} tt={tt} lang={lang} />
             </li>
           ))}

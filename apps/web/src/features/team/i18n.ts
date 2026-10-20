@@ -38,6 +38,7 @@ const en = {
   members: { title: 'The team', you: '(you)' },
   stage: {
     owner: 'Owner: {{names}}',
+    ownerWord: 'Owner',
     noSteps: 'No steps in this stage yet.',
     viewOnly: 'You can follow this case but not change it.',
     notYours: 'This stage belongs to a colleague. You can comment or suggest a change.',
@@ -164,6 +165,7 @@ const ar = {
   members: { title: 'الفريق', you: '(أنت)' },
   stage: {
     owner: 'المسؤول: {{names}}',
+    ownerWord: 'المسؤول',
     noSteps: 'لا خطوات في هذه المرحلة بعد.',
     viewOnly: 'يمكنك متابعة هذه الحالة لكن لا يمكنك تغييرها.',
     notYours: 'هذه المرحلة لزميل لك. يمكنك التعليق أو اقتراح تغيير.',

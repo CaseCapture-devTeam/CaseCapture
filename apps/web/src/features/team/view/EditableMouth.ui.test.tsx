@@ -42,11 +42,17 @@ async function until(ok: () => boolean, ms = 6000): Promise<void> {
 const emptyCharts = (c: CaseRecord) => {
   c.widgets = {};
 };
+/** The chart is in a fold that is closed on a phone and a tablet (open from a PC-wide screen): a colleague opens it first. */
+const openChartFold = async () => {
+  for (const f of h.all('[data-testid^="chart-fold-"][data-open="false"]')) await h.click(f.querySelector('button[aria-expanded]'));
+};
 const open = async (world: Shared, tab = 'diagnose') => {
   w = world.w;
   // The test server's clock runs ahead of the real one: what the page writes now must come after the colleague joined.
   vi.useFakeTimers({ toFake: ['Date'], now: world.w.server.clock + 5000 });
   await h.mount(page, `/cases/shared/${world.teamCaseId}?tab=${tab}`);
+  await flush(50);
+  await openChartFold();
   await until(() => !!$('[data-testid="tooth-charts"]'));
 };
 const member = (over: Parameters<typeof sharedWorld>[0] = {}) => sharedWorld({ as: 'member', role: 'contributor', stageIds: ['p:1'], charts: true, prepare: emptyCharts, ...over });
@@ -54,6 +60,8 @@ const member = (over: Parameters<typeof sharedWorld>[0] = {}) => sharedWorld({ a
 /** Opens another tab of the page (the pop-up of the chart on the tab being left is closed first). */
 const goTab = async (name: string) => {
   await h.click(h.q('[data-testid="team-tab-' + name + '"]'));
+  await flush(50);
+  await openChartFold();
   await until(() => !!$('[data-testid="tooth-charts"]'));
 };
 const chart = (side: 'findings' | 'plan') => $(`[data-testid="chart-${side}"]`)!;

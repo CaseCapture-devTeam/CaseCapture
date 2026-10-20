@@ -7,7 +7,7 @@ import { getSpecialty } from '@/app/stores';
 import { useNewCase } from '@/features/cases/newCase';
 import { GUEST_CARD_DISMISSED_KEY } from './page/GuestCard';
 import { forgetSeenMemory } from './seen';
-import { ME, NOW, asRole, flush, harness, plugSampleStore, resetTeamTest, setLanguage, setTeams } from './testKit';
+import { ME, NOW, asRole, flush, harness, plugSampleStore, resetTeamTest, setLanguage, setScreenWidth, setTeams } from './testKit';
 import { tourBus } from './tour/hook';
 import type { JournalEntry } from './journal';
 import type { SharedCase } from './store';
@@ -86,9 +86,9 @@ const tickBy =
   });
 const compose = (...fns: Array<(c: SharedCase) => SharedCase>) => (c: SharedCase): SharedCase => fns.reduce((x, f) => f(x), c);
 
-/** Wait for the lazily loaded chart to show up. */
+/** Wait for the lazily loaded chart to show up (the fold is open from a PC-wide screen; the chart is only built when it is open). */
 async function mouth(): Promise<HTMLElement> {
-  for (let i = 0; i < 40 && !h.q('[data-testid="progress-mouth"]'); i++) await flush(25);
+  for (let i = 0; i < 40 && !h.q('[data-testid="progress-mouth"] [data-read-only]'); i++) await flush(25);
   return h.q('[data-testid="progress-mouth"]')!;
 }
 const badge = (fdi: string) => h.q(`[data-fdi="${fdi}"] [data-tooth-badge]`)?.getAttribute('data-tooth-badge') ?? null;
@@ -113,14 +113,33 @@ afterEach(async () => {
   tourBus.open = null;
   await setLanguage('en');
   vi.restoreAllMocks();
+  setScreenWidth(null);
 });
 
 describe('Progress in the mouth', () => {
+  // the fold starts open on a PC-wide screen
+  beforeEach(() => setScreenWidth(1280));
+
+  it('is a fold: closed on a phone with its one line under the title, and its chart is not even built until it is opened', async () => {
+    setScreenWidth(null);
+    plugSampleStore(withBody(FULL));
+    await h.mount(page, '/cases/shared/sample-1');
+    const fold = h.q('[data-testid="progress-mouth"]')!;
+    expect(fold.hasAttribute('data-section-fold')).toBe(true);
+    expect(fold.getAttribute('data-open')).toBe('false');
+    expect(count()).toBe('2 of 6 teeth finished · 2 in progress');
+    expect(fold.querySelector('[data-read-only]')).toBeNull();
+    await h.click(fold.querySelector('button[aria-expanded]'));
+    await mouth();
+    expect(h.q('[data-testid="progress-mouth"] [data-read-only]')).not.toBeNull();
+  });
+
   it('draws the plan chart with a tick on finished teeth and a dot on teeth in progress, from the steps and the dentist’s word', async () => {
     plugSampleStore(withBody(FULL));
     await h.mount(page, '/cases/shared/sample-1');
     const card = await mouth();
-    expect(card.querySelector('h2')!.textContent).toBe('Progress in the mouth');
+    expect(card.querySelector('h2')!.textContent).toContain('Progress in the mouth');
+    expect(card.getAttribute('data-open')).toBe('true');
     expect(h.all('[data-stage]')).toHaveLength(0);
     expect(card.querySelector('[data-testid="progress-mouth"] [data-read-only]') ?? card.querySelector('[data-read-only]')).not.toBeNull();
     expect(card.querySelectorAll('[data-layer="plan"]').length).toBeGreaterThan(0);
@@ -302,7 +321,7 @@ describe('Progress in the mouth', () => {
     plugSampleStore(withBody(FULL));
     await h.mount(page, '/cases/shared/sample-1');
     const card = await mouth();
-    expect(card.querySelector('h2')!.textContent).toBe('التقدّم داخل الفم');
+    expect(card.querySelector('h2')!.textContent).toContain('التقدّم داخل الفم');
     expect(count()).toBe('انتهى علاج 2 من 6 أسنان · قيد التنفيذ: 2');
     expect(card.textContent).toContain('نقطة: قيد التنفيذ');
     await tap(tooth('36'));
@@ -312,7 +331,7 @@ describe('Progress in the mouth', () => {
   });
 });
 
-describe('Your next step', () => {
+describe('Your part', () => {
   const strip = () => h.q('[data-testid="next-step"]');
 
   it('shows a colleague the first step still to do with its stage, above the mouth, as the tour’s "your stage" anchor', async () => {
@@ -322,9 +341,11 @@ describe('Your next step', () => {
     const s = strip()!;
     expect(s.getAttribute('data-tour')).toBe('my-stage');
     expect(h.all('[data-tour="my-stage"]')).toHaveLength(1);
-    expect(s.textContent).toContain('Your next step');
+    // ONE card: "Your part · <stage>", "Next", the step, and the two buttons
+    expect(s.textContent).toContain('Your part');
+    expect(s.textContent).toContain('Next');
     expect(h.q('[data-testid="next-step-text"] strong')!.textContent).toBe('Master cone fit');
-    expect(h.q('[data-testid="next-step-text"]')!.textContent).toMatch(/^Master cone fit · in .+/);
+    expect(h.q('[data-testid="next-step-text"]')!.textContent).toBe('Master cone fit');
     expect(h.btn('Mark done')).toBeDefined();
     expect(h.btn('Open my stage')).toBeDefined();
     expect(s.compareDocumentPosition(h.q('[data-testid="progress-mouth"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -397,7 +418,7 @@ describe('Your next step', () => {
     await setLanguage('ar');
     await h.mount(page, '/cases/shared/sample-1');
     await flush(50);
-    expect(strip()!.textContent).toContain('خطوتك التالية');
+    expect(strip()!.textContent).toContain('دورك');
     expect(h.btn('تم الإنجاز')).toBeDefined();
     expect(h.btn('افتح مرحلتي')).toBeDefined();
   });

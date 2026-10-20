@@ -9,9 +9,11 @@ import { groupByDay, type ActivityRow } from '../activity';
 import { Rich, plain } from './rich';
 
 /** One thing that happened: who (initials), what (a sentence with the stage or step in bold), when, and "New" when it came after the viewer's last visit. A row about a stage is a button that goes there. */
-export function ActivityItem({ row, onOpenStage, onUndo }: { row: ActivityRow; onOpenStage: (stageId: string) => void; onUndo?: (row: ActivityRow) => Promise<void> | void }) {
-  const { t } = useTranslation();
+export function ActivityItem({ row, onOpenStage, onUndo, inDay = false }: { row: ActivityRow; onOpenStage: (stageId: string) => void; onUndo?: (row: ActivityRow) => Promise<void> | void; inDay?: boolean }) {
+  const { t, i18n } = useTranslation();
   const rel = useRelativeTime();
+  // under a day heading (the whole feed) a date older than a week is not said again: the heading has it, the row only gives the time of day
+  const when = inDay && Date.now() - row.at >= 7 * 86_400_000 ? new Date(row.at).toLocaleTimeString(i18n.language, { hour: 'numeric', minute: '2-digit' }) : rel(row.at);
   const [undoing, setUndoing] = useState(false);
   // A change made through the link for another app: the lead can take it back (one tap, no question: it is easy to see and the line stays, marked as undone).
   const undo =
@@ -32,13 +34,15 @@ export function ActivityItem({ row, onOpenStage, onUndo }: { row: ActivityRow; o
     ) : null;
   const inner = (
     <>
-      <Avatar kind="person" name={row.name} />
+      <span className="shrink-0">
+        <Avatar kind="person" name={row.name} />
+      </span>
       <span className="min-w-0 flex-1">
         <span className="block break-words text-[14px] leading-snug text-ink-2">
           <Rich text={row.text} />
         </span>
         <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-ink-3">
-          <span>{rel(row.at)}</span>
+          <span>{when}</span>
           {row.isNew && <Badge tone="accent">{t('team.page.activity.isNew')}</Badge>}
         </span>
       </span>
@@ -89,7 +93,7 @@ export function ActivityPanel({ rows, onOpenStage, onUndo }: { rows: readonly Ac
               <DayTitle dayKey={d.key} />
               <ul className="flex flex-col">
                 {d.rows.map((r) => (
-                  <ActivityItem key={`${r.id}`} row={r} onOpenStage={onOpenStage} onUndo={onUndo} />
+                  <ActivityItem key={`${r.id}`} row={r} onOpenStage={onOpenStage} onUndo={onUndo} inDay />
                 ))}
               </ul>
             </section>

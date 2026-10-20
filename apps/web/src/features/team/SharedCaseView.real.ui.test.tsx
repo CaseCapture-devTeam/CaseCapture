@@ -132,19 +132,26 @@ describe('a shared case, as a colleague sees it (real store)', () => {
     expect(h.q('[data-testid="patient-hidden"]')).toBeNull();
   });
 
-  it('shows the key findings, the problem list and the clinical tools (Diagnose) and the treatment plan (Plan), read only', async () => {
+  it('shows the diagnosis (the editor\'s list), the clinical records (a fold) and the treatment plan (Plan), read only', async () => {
     const world = await sharedWorld({ as: 'member' });
     w = world.w;
     await mount(world.teamCaseId, 'diagnose');
     await settle(600);
-    expect(h.q('[data-testid="findings"]')!.textContent).toContain('Deep bite');
-    expect(h.q('[data-testid="findings"]')!.textContent).toContain('Important');
-    expect(h.q('[data-testid="problem-list"]')!.querySelectorAll('li').length).toBeGreaterThan(2);
+    // a long list shows its first rows; "Show N more" shows the rest
+    await h.click(h.q('[data-diagnosis-more]'));
+    const diagnosis = h.q('[data-testid="diagnosis-read"]')!;
+    expect(diagnosis.textContent).toContain('Deep bite');
+    // the key finding that is urgent has the red star (its word is there for a screen reader)
+    expect(diagnosis.textContent).toContain('Key point, urgent');
+    expect(diagnosis.querySelectorAll('li').length).toBeGreaterThan(2);
+    // the clinical records are one folded block: open it to read the tables
+    await h.openFolds('[data-testid="clinical-read"]');
+    await settle(300);
     const tools = h.q('[data-testid="clinical-tools"]');
     expect(tools).not.toBeNull();
     expect(tools!.querySelectorAll('table').length).toBeGreaterThan(0);
     // Nothing on these sections can be edited.
-    const sections = ['findings', 'problem-list', 'clinical-tools'].map((x) => h.q(`[data-testid="${x}"]`)!);
+    const sections = ['diagnosis-read', 'clinical-tools'].map((x) => h.q(`[data-testid="${x}"]`)!);
     for (const s of sections) expect(s.querySelectorAll('input, textarea, select, [contenteditable]').length).toBe(0);
     expect(h.q('[data-testid="treatment-plan"]')).toBeNull(); // the plan is its own chapter
     await h.click(h.q('[data-testid="team-tab-plan"]'));
@@ -411,6 +418,8 @@ describe('Arabic and right to left', () => {
     await settle(500);
     expect(h.body()).toContain('بيانات المريض غير مشتركة.');
     expect(h.body()).toContain('السجلات');
+    await h.openFolds('[data-testid="clinical-read"]');
+    await settle(300);
     expect(h.body()).not.toMatch(/\{\{|team\./);
     expect(h.q('[data-testid="clinical-tools"] img')?.getAttribute('dir') ?? 'ltr').toBe('ltr');
     // The tables of the clinical tools are written in the reader's language, not in the language of the lead's export settings.
