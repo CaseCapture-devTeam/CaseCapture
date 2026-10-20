@@ -1,3 +1,4 @@
+import { addCalendarDays } from '@casecapture/shared';
 import { sql } from 'drizzle-orm';
 import {
   SAY_WORDS,
@@ -119,7 +120,7 @@ function dayText(ms: number, lang: Lang): string {
 }
 
 const periodText = (now: number, days: number, lang: Lang): string =>
-  interpolate(WORDS[lang].period, { range: rangeText(days, lang), from: dayText(now - days * DAY_MS, lang), to: dayText(now, lang) });
+  interpolate(WORDS[lang].period, { range: rangeText(days, lang), from: dayText(addCalendarDays(now, -days, DEFAULT_TIMEZONE), lang), to: dayText(now, lang) });
 
 /** Colours of a tag. Light values are inline; the dark values are in the `<style>` block (mail apps that darken the page use them). Both pairs keep a contrast above 7:1. */
 const TAG_COLORS = {

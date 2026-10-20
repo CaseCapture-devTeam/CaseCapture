@@ -1,3 +1,4 @@
+import { DEFAULT_TIME_ZONE, addCalendarDays } from '@casecapture/shared';
 import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { STAFF_ROLES, topupCredit, yearlyPoolCases } from '@casecapture/shared';
 import type {
@@ -21,7 +22,7 @@ import { guard, guardExists, guardMissing, isGuardFailure, isUniqueViolation, op
 import { likeCi, likePattern } from '../db/sql.js';
 import { bonusCredits, files, packs, paymentRequests, plans, quotaLedger, subscriptions, users, walletLedger } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
-import { offersBilling, planCasesCanRunOut, planCasesUsedUp, planOutcome, priceFor, type CurrentSubscriptionInfo, type PlanOutcome } from '../lib/billingMath.js';
+import { movedEnd, offersBilling, planCasesCanRunOut, planCasesUsedUp, planOutcome, priceFor, type CurrentSubscriptionInfo, type PlanOutcome } from '../lib/billingMath.js';
 import { allowanceWindow } from '../lib/period.js';
 import { retryClock } from '../lib/clock.js';
 import { generateReferenceCode } from '../lib/referenceCode.js';
@@ -44,7 +45,6 @@ import { getWalletBalance } from './wallet.js';
 import {
   aiOf,
   autoGuards,
-  DAY_MS,
   decideAuto,
   autoOf,
   jsonOf,
@@ -660,7 +660,7 @@ export async function createPaymentRequest(deps: BillingDeps, user: UserRow, fie
       let built: BuiltApproval | null = null;
       if (live && decision) {
         const approvedAt = time.next();
-        const undoUntil = approvedAt + settings.undoDays * DAY_MS;
+        const undoUntil = addCalendarDays(approvedAt, settings.undoDays, DEFAULT_TIME_ZONE);
         const row = { ...requestValues, topupBonus: null, status: 'pending', adminNote: null, decidedBy: null, decidedAt: null, autoApprovedAt: null, undoUntil: null } as RequestRow;
         built = await buildApproval(db, { actorId: null, ip: null, userAgent: null, now: approvedAt }, row, approvedAt, {
           auditAction: 'payment.auto_approved',
@@ -945,14 +945,14 @@ async function buildApproval(db: Db, ctx: AuditCtx, req: RequestRow, atStart: nu
       // Renewals that were waiting behind the old plan keep their length but now wait behind the new one.
       let cursor = outcome.endsAt;
       for (const q of queued) {
-        const length = q.sub.endsAt.getTime() - q.sub.startsAt.getTime();
+        const end = movedEnd(q.sub.startsAt.getTime(), q.sub.endsAt.getTime(), cursor);
         items.push(
           db
             .update(subscriptions)
-            .set({ startsAt: new Date(cursor), endsAt: new Date(cursor + length), updatedAt: new Date(at) })
+            .set({ startsAt: new Date(cursor), endsAt: new Date(end), updatedAt: new Date(at) })
             .where(eq(subscriptions.id, q.sub.id)),
         );
-        cursor += length;
+        cursor = end;
       }
     }
 

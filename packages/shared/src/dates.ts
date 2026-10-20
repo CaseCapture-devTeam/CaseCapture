@@ -143,6 +143,7 @@ const pad = (n: number, w = 2): string => String(n).padStart(w, '0');
 
 /** The calendar date (`YYYY-MM-DD`) that `tz` shows at the instant `ms`. This is "the dentist's today" when `ms` is now. */
 export function localDay(ms: number, tz: string = DEFAULT_TIME_ZONE): string {
+  if (!Number.isFinite(ms)) return '';
   const p = zonedParts(ms, tz);
   return `${pad(p.year, 4)}-${pad(p.month)}-${pad(p.day)}`;
 }
@@ -189,18 +190,21 @@ export const daysBetweenDateOnly = (a: string, b: string): number => dateOnlyNum
 
 /** Whole days since 1970-01-01 of the calendar DATE that `tz` shows at the instant `ms`. */
 export function localDayNumber(ms: number, tz: string = DEFAULT_TIME_ZONE): number {
+  if (!Number.isFinite(ms)) return Number.NaN;
   const p = zonedParts(ms, tz);
   return Math.round(Date.UTC(p.year, p.month - 1, p.day) / DAY_MS_24H);
 }
 
 /** The first moment of the calendar day that `tz` shows at `ms` (00:00 there; on the rare days when 00:00 is skipped, the first moment that exists). */
 export function startOfLocalDay(ms: number, tz: string = DEFAULT_TIME_ZONE): number {
+  if (!Number.isFinite(ms)) return Number.NaN;
   const p = zonedParts(ms, tz);
   return wallToUtc(p.year, p.month, p.day, 0, 0, 0, 0, tz);
 }
 
 /** The first moment of the calendar day AFTER the one that `tz` shows at `ms`. */
 export function startOfNextLocalDay(ms: number, tz: string = DEFAULT_TIME_ZONE): number {
+  if (!Number.isFinite(ms)) return Number.NaN;
   return startOfLocalDay(addCalendarDays(startOfLocalDay(ms, tz) + 12 * 3_600_000, 1, tz), tz);
 }
 
@@ -209,6 +213,7 @@ export function startOfNextLocalDay(ms: number, tz: string = DEFAULT_TIME_ZONE):
  * "20 Oct 00:35" is "18 Jan 00:35" whatever the clocks did in between (a plain + 90 x 24 h would land on 17 Jan 23:35).
  */
 export function addCalendarDays(ms: number, n: number, tz: string = DEFAULT_TIME_ZONE): number {
+  if (!Number.isFinite(ms) || !Number.isFinite(n)) return Number.NaN;
   const p = zonedParts(ms, tz);
   const millis = ms - wholeSecond(ms);
   const moved = new Date(Date.UTC(p.year, p.month - 1, p.day + n));
@@ -219,6 +224,7 @@ export function addCalendarDays(ms: number, n: number, tz: string = DEFAULT_TIME
  * `n` calendar MONTHS after `ms`, same wall-clock time; a day that does not exist in the target month ("31 Jan" + 1 month) becomes the month's last day.
  */
 export function addCalendarMonths(ms: number, n: number, tz: string = DEFAULT_TIME_ZONE): number {
+  if (!Number.isFinite(ms) || !Number.isFinite(n)) return Number.NaN;
   const p = zonedParts(ms, tz);
   const millis = ms - wholeSecond(ms);
   const total = p.year * 12 + (p.month - 1) + n;
@@ -344,4 +350,14 @@ export function zoneChanges(tz: string, fromMs: number, toMs: number): { start: 
   if (changeCache.size > 200) changeCache.clear();
   changeCache.set(key, { from, to, changes, start });
   return { start, changes };
+}
+
+/**
+ * "N days left" the way a person counts: the whole days from `fromMs` to `toMs` on the wall clock of `tz`, rounded up (anything left counts as a day). Differs from
+ * `(to - from) / 24 h` only across a clock change: a plan that ends in five calendar days at the same time of day has 5 days left, not 5 days and an hour.
+ */
+export function wallDaysUntil(fromMs: number, toMs: number, tz: string = DEFAULT_TIME_ZONE): number {
+  if (!Number.isFinite(fromMs) || !Number.isFinite(toMs)) return Number.NaN;
+  const wall = (ms: number): number => ms + zoneOffsetMs(ms, tz);
+  return Math.ceil((wall(toMs) - wall(fromMs)) / DAY_MS_24H);
 }

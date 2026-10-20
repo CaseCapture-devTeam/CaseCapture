@@ -303,14 +303,14 @@ describe('Finance, Approvals: the owner decides', () => {
     expect(area.value).toContain('٦ جنيه');
   });
 
-  it('Approve and schedule sends the start (midnight UTC of the picked day), the switch and both languages of the words; then reloads', async () => {
+  it('Approve and schedule sends the start (midnight in Egypt of the picked day), the switch and both languages of the words; then reloads', async () => {
     api.approveProposal.mockResolvedValue(approvedProposal());
     await show();
     await click(byText('Approve and schedule'));
     expect(api.approveProposal).toHaveBeenCalledTimes(1);
     const [id, body] = api.approveProposal.mock.calls[0]! as [string, { startsAt: string; noticeOn: boolean; notice: Record<string, string> }];
     expect(id).toBe('p-price');
-    expect(body.startsAt).toBe('2026-10-22T00:00:00.000Z');
+    expect(body.startsAt).toBe('2026-10-21T21:00:00.000Z'); // 00:00 on 22 Oct in Egypt (UTC+3)
     expect(body.noticeOn).toBe(true);
     expect(Object.keys(body.notice).sort()).toEqual(['bodyAr', 'bodyEn', 'titleAr', 'titleEn']);
     expect(body.notice.bodyEn).toContain('22 October 2026');
@@ -330,7 +330,7 @@ describe('Finance, Approvals: the owner decides', () => {
     expect(byText('Approve and schedule')!.hasAttribute('disabled')).toBe(true);
     await write(date, '2026-11-01');
     await click(byText('Approve and schedule'));
-    expect((api.approveProposal.mock.calls[0]![1] as { startsAt: string }).startsAt).toBe('2026-11-01T00:00:00.000Z');
+    expect((api.approveProposal.mock.calls[0]![1] as { startsAt: string }).startsAt).toBe('2026-10-31T22:00:00.000Z'); // 00:00 on 1 Nov in Egypt (the clocks went back: UTC+2)
   });
 
   it('his own words survive a change of day (the app does not overwrite what he wrote)', async () => {

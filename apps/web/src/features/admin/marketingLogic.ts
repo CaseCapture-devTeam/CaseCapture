@@ -1,3 +1,5 @@
+import { daysBetweenDateOnly, localDay } from '@casecapture/shared';
+import { userTimeZone } from '@/lib/dates';
 import {
   MARKETING_BETA_DAYS,
   MARKETING_CHANNELS,
@@ -14,7 +16,6 @@ import {
  * numbers into the next best action. Every threshold is a named constant so it can be read, changed and tested in one place.
  */
 
-const DAY_MS = 86_400_000;
 const round1 = (n: number): number => Math.round(n * 10) / 10;
 
 /** Fewer new dentists than this in the range and no channel is read: the numbers are too few to mean anything. */
@@ -114,9 +115,10 @@ export function betaProgress(plan: Pick<AdminMarketingResponse['plan'], 'betaSta
   }
   const current = plan.payingSinceBeta;
   const percent = Math.min(100, Math.round((current / target) * 100));
-  const start = Date.parse(`${plan.betaStart}T00:00:00Z`);
-  if (now < start) return { ...base, status: 'not_started', current, percent };
-  const day = Math.floor((now - start) / DAY_MS) + 1;
+  // Day 1 is the owner's chosen date itself, counted on his own calendar (not UTC): at 01:00 on that date in Cairo it is already day 1.
+  const days = daysBetweenDateOnly(plan.betaStart, localDay(now, userTimeZone()));
+  if (!(days >= 0)) return { ...base, status: 'not_started', current, percent };
+  const day = days + 1;
   if (current >= target) return { ...base, status: 'done', current, percent, day: Math.min(day, MARKETING_BETA_DAYS), daysLeft: Math.max(0, MARKETING_BETA_DAYS - day) };
   if (day > MARKETING_BETA_DAYS) return { ...base, status: 'ended', current, percent, day: MARKETING_BETA_DAYS, daysLeft: 0 };
   const daysLeft = MARKETING_BETA_DAYS - day;

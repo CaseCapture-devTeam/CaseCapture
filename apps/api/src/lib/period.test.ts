@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { localDay, wallToUtc } from '@casecapture/shared';
 import { allowanceWindow, monthlyPeriod } from './period.js';
 
-const utc = (y: number, m: number, d: number, h = 0) => Date.UTC(y, m - 1, d, h);
-const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+// Windows are counted on Egypt's calendar (summer time included): `utc` is the wall clock of Cairo (despite its old name) and `iso` the Cairo date.
+const utc = (y: number, m: number, d: number, h = 0) => wallToUtc(y, m, d, h, 0, 0, 0, 'Africa/Cairo');
+const iso = (ms: number) => localDay(ms, 'Africa/Cairo');
 
 describe('allowanceWindow: the one place that says which window an allowance covers', () => {
   const start = utc(2026, 3, 10);

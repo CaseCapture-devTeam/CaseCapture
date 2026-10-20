@@ -1,4 +1,5 @@
-import { dateText, dateTimeText } from '@/lib/dates';
+import { isRealTime, wallDaysUntil } from '@casecapture/shared';
+import { dateText, dateTimeText, userTimeZone } from '@/lib/dates';
 import {
   CASE_VIDEO_CLEAN_WALLET_CYCLE,
   CASE_VIDEO_WALLET_CYCLE,
@@ -151,7 +152,11 @@ export interface Standing {
   period: QuotaPeriod;
 }
 
-export const daysLeftUntil = (endIso: string | null, now: number): number | null => (endIso ? Math.max(0, Math.ceil((new Date(endIso).getTime() - now) / DAY_MS)) : null);
+/** "N days left": whole days on the dentist's own wall clock, rounded up (a clock change in between does not add a day). null when there is no (real) end. */
+export const daysLeftUntil = (endIso: string | null, now: number): number | null => {
+  const end = endIso ? Date.parse(endIso) : Number.NaN;
+  return isRealTime(end) ? Math.max(0, wallDaysUntil(now, end, userTimeZone())) : null;
+};
 
 /** From the server's answer. `pending` = cases counted on this device that the server has not been told about yet. */
 export function standingFromSubscription(sub: SubscriptionResponse, pending: number, now: number): Standing {

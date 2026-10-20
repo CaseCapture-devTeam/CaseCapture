@@ -1,3 +1,5 @@
+import { localDay } from '@casecapture/shared';
+import { userTimeZone } from '@/lib/dates';
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import {
@@ -75,8 +77,8 @@ describe('Finance months, ranges and the remembered currency', () => {
     expect(parseCurrency(null)).toBe('EGP');
   });
 
-  it('today is the UTC day', () => {
-    expect(todayIso(Date.UTC(2026, 9, 12, 23, 59))).toBe('2026-10-12');
+  it("today is the day on the owner's own calendar (his device zone), not the UTC day", () => {
+    for (const t of [Date.UTC(2026, 9, 12, 23, 59), Date.UTC(2026, 9, 12, 0, 1), Date.UTC(2026, 9, 29, 21, 0)]) expect(todayIso(t)).toBe(localDay(t, userTimeZone()));
   });
 });
 

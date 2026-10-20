@@ -5,7 +5,7 @@ import { DEFAULT_ENGAGEMENT_SETTINGS } from '@casecapture/shared';
 import { createTestContext, type TestContext } from '../test/helpers.js';
 import { api, json, licenceOf, makeUser, submitPlanRequest, type TestUser } from '../test/adminHelpers.js';
 import { adminAuditLog, appSettings, bonusCredits, notifications, paymentRequests, plans, quotaLedger, subscriptions, walletLedger } from '../db/schema.js';
-import { DAY_MS, extraDaysFor } from '../lib/billingMath.js';
+import { DAY_MS, extraDaysFor, endAfterDays } from '../lib/billingMath.js';
 import { approveRequest } from '../services/billing.js';
 import { syncBalanceStmt } from '../services/quota.js';
 
@@ -76,7 +76,7 @@ describe('a yearly payment becomes one pool', () => {
     const [sub] = await subsOf(ctx, dentist.id);
     expect(sub).toMatchObject({ billing: 'yearly', status: 'active', poolCases: 200 });
 
-    const endsAt = startedAt + 365 * DAY_MS;
+    const endsAt = endAfterDays(startedAt, 365);
     const view = await overview(ctx, dentist.token);
     expect(view.current).toMatchObject({ billing: 'yearly', poolCases: 200, startsAt: iso(startedAt), endsAt: iso(endsAt) });
     expect(view.usage).toMatchObject({ monthlyLimit: 200, usedThisPeriod: 0, period: 'year', periodStart: iso(startedAt), periodEnd: iso(endsAt) });
@@ -191,7 +191,7 @@ describe('unused pool cases end with the year', () => {
   it('when the year ends the queued renewal starts with a fresh pool: nothing is carried over', async () => {
     const { ctx, owner, dentist } = await setup();
     const first = await subscribe(ctx, owner, dentist);
-    const yearEnd = first.startedAt + 365 * DAY_MS;
+    const yearEnd = endAfterDays(first.startedAt, 365);
     ctx.advance(10 * DAY_MS);
     await fill(ctx, dentist.id, 5); // 20 of 25 left
     await subscribe(ctx, owner, dentist); // a renewal: cases are left, so it is queued behind this year
@@ -206,7 +206,7 @@ describe('unused pool cases end with the year', () => {
   it('with nothing queued the pool simply ends with the subscription: the dentist is back on the trial', async () => {
     const { ctx, owner, dentist } = await setup();
     const first = await subscribe(ctx, owner, dentist);
-    ctx.setNow(first.startedAt + 365 * DAY_MS + 60_000);
+    ctx.setNow(endAfterDays(first.startedAt, 365) + 60_000);
     expect((await licenceOf(ctx, dentist.token)).quota).toMatchObject({ isTrial: true, monthlyLimit: null, period: 'month' });
     await ctx.close();
   });
@@ -284,7 +284,7 @@ describe('a yearly subscription from before pools existed keeps its monthly rese
       billing: 'yearly',
       status: 'active',
       startsAt: new Date(ctx.now()),
-      endsAt: new Date(ctx.now() + 365 * DAY_MS),
+      endsAt: new Date(endAfterDays(ctx.now(), 365)),
       pricePaid: 300_000,
       // no pool: the way every yearly subscription looked before
     });
@@ -311,7 +311,7 @@ describe('a yearly subscription from before pools existed keeps its monthly rese
     await fill(ctx, dentist.id, 3);
     ctx.advance(1000);
     const { preview } = await json(await api(ctx, dentist.token, '/v1/payment-requests/preview', { body: { kind: 'plan', planCode: 'basic', billing: 'yearly' } }));
-    expect(preview).toMatchObject({ scheduled: true, renewsNow: false, casesLeft: null, startsAt: iso(startedAt + 365 * DAY_MS) });
+    expect(preview).toMatchObject({ scheduled: true, renewsNow: false, casesLeft: null, startsAt: iso(endAfterDays(startedAt, 365)) });
     await subscribe(ctx, owner, dentist);
     expect((await subsOf(ctx, dentist.id)).map((s) => s.status)).toEqual(['active', 'scheduled']);
     await ctx.close();
@@ -329,7 +329,7 @@ describe('early renewal with a pool', () => {
     expect((await charge(ctx, dentist.token)).status).toBe(402);
 
     const { preview } = await json(await api(ctx, dentist.token, '/v1/payment-requests/preview', { body: { kind: 'plan', planCode: 'basic', billing: 'yearly' } }));
-    expect(preview).toMatchObject({ renewsNow: true, scheduled: false, poolCases: POOL, casesLeft: null, startsAt: iso(ctx.now()), endsAt: iso(ctx.now() + 365 * DAY_MS) });
+    expect(preview).toMatchObject({ renewsNow: true, scheduled: false, poolCases: POOL, casesLeft: null, startsAt: iso(ctx.now()), endsAt: iso(endAfterDays(ctx.now(), 365)) });
     const request = await submitPlanRequest(ctx, dentist.token, 'basic', 'yearly');
     const pending = (await json(await api(ctx, owner.token, '/v1/admin/payment-requests?status=pending'))).items.find((r: any) => r.id === request.id);
     expect(pending.outcome).toMatchObject({ renewsNow: true, scheduled: false, poolCases: POOL });
@@ -341,7 +341,7 @@ describe('early renewal with a pool', () => {
     expect((await json(res)).request.outcome).toMatchObject({ renewsNow: true, scheduled: false, startsAt: iso(approvedAt), poolCases: POOL });
 
     const view = await overview(ctx, dentist.token);
-    expect(view.current).toMatchObject({ status: 'active', billing: 'yearly', startsAt: iso(approvedAt), endsAt: iso(approvedAt + 365 * DAY_MS), poolCases: POOL });
+    expect(view.current).toMatchObject({ status: 'active', billing: 'yearly', startsAt: iso(approvedAt), endsAt: iso(endAfterDays(approvedAt, 365)), poolCases: POOL });
     expect(view.scheduled).toEqual([]);
     expect(view.history).toHaveLength(1);
     expect(view.history[0]).toMatchObject({ status: 'cancelled', endedReason: 'renewed_early', startsAt: iso(first.startedAt), endsAt: iso(approvedAt), poolCases: POOL });
@@ -365,13 +365,13 @@ describe('early renewal with a pool', () => {
     await fill(ctx, dentist.id, POOL);
     ctx.advance(1000);
     const { preview } = await json(await api(ctx, dentist.token, '/v1/payment-requests/preview', { body: { kind: 'plan', planCode: 'basic', billing: 'monthly' } }));
-    expect(preview).toMatchObject({ renewsNow: true, scheduled: false, poolCases: null, endsAt: iso(ctx.now() + 30 * DAY_MS) });
+    expect(preview).toMatchObject({ renewsNow: true, scheduled: false, poolCases: null, endsAt: iso(endAfterDays(ctx.now(), 30)) });
     const approvedAt = ctx.now();
     await subscribe(ctx, owner, dentist, 'monthly');
     const [old, fresh] = await subsOf(ctx, dentist.id);
     expect(old).toMatchObject({ status: 'cancelled', endedReason: 'renewed_early' });
     expect(fresh).toMatchObject({ status: 'active', billing: 'monthly', poolCases: null });
-    expect(fresh!.endsAt.getTime()).toBe(approvedAt + 30 * DAY_MS);
+    expect(fresh!.endsAt.getTime()).toBe(endAfterDays(approvedAt, 30));
     expect((await licenceOf(ctx, dentist.token)).quota).toMatchObject({ monthlyLimit: LIMIT, usedThisPeriod: 0, period: 'month' });
     expect(ctx.mailer.lastTo(dentist.email)!.text).toContain('Your previous cases were all used, so your new month starts now');
     await ctx.close();
@@ -380,7 +380,7 @@ describe('early renewal with a pool', () => {
   it('pool with cases left: the renewal is queued to the end of the year, and the dentist is told how many cases are left', async () => {
     const { ctx, owner, dentist } = await setup();
     const first = await subscribe(ctx, owner, dentist);
-    const yearEnd = first.startedAt + 365 * DAY_MS;
+    const yearEnd = endAfterDays(first.startedAt, 365);
     ctx.advance(10 * DAY_MS);
     await fill(ctx, dentist.id, 5);
     ctx.advance(1000);
@@ -393,7 +393,7 @@ describe('early renewal with a pool', () => {
     const view = await overview(ctx, dentist.token);
     expect(view.current).toMatchObject({ status: 'active', endsAt: iso(yearEnd), poolCases: POOL });
     expect(view.scheduled).toHaveLength(1);
-    expect(view.scheduled[0]).toMatchObject({ status: 'scheduled', billing: 'yearly', startsAt: iso(yearEnd), endsAt: iso(yearEnd + 365 * DAY_MS), poolCases: POOL });
+    expect(view.scheduled[0]).toMatchObject({ status: 'scheduled', billing: 'yearly', startsAt: iso(yearEnd), endsAt: iso(endAfterDays(yearEnd, 365)), poolCases: POOL });
     expect(view.history).toEqual([]);
     const mail = ctx.mailer.lastTo(dentist.email)!;
     expect(mail.text).toContain('or as soon as the cases of your current plan are used up');
@@ -493,7 +493,7 @@ describe('upgrading out of a yearly pool: the old year is worth the smaller of t
     const approvedAt = ctx.now();
     expect((await approve(ctx, owner.token, request.id)).status).toBe(200);
     const view = await overview(ctx, dentist.token);
-    expect(view.current).toMatchObject({ planCode: 'pro', extraDays: 0, startsAt: iso(approvedAt), endsAt: iso(approvedAt + 30 * DAY_MS) });
+    expect(view.current).toMatchObject({ planCode: 'pro', extraDays: 0, startsAt: iso(approvedAt), endsAt: iso(endAfterDays(approvedAt, 30)) });
     expect(view.history[0]).toMatchObject({ endedReason: 'upgraded', poolCases: 24 });
     await ctx.close();
   });
@@ -505,7 +505,7 @@ describe('upgrading out of a yearly pool: the old year is worth the smaller of t
     const request = await submitPlanRequest(ctx, dentist.token, 'pro', 'monthly');
     expect((await approve(ctx, owner.token, request.id)).status).toBe(200);
     const upgraded = (await overview(ctx, dentist.token)).current;
-    const byTime = extraDaysFor({ pricePaid: 300_000, startsAt: first.startedAt, endsAt: first.startedAt + 365 * DAY_MS }, 60_000, 'monthly', asked);
+    const byTime = extraDaysFor({ pricePaid: 300_000, startsAt: first.startedAt, endsAt: endAfterDays(first.startedAt, 365) }, 60_000, 'monthly', asked);
     expect(upgraded.extraDays).toBe(byTime); // time left (17.8%) is smaller than the cases left (100%)
     expect(byTime).toBeGreaterThan(0);
     await ctx.close();
@@ -518,8 +518,8 @@ describe('upgrading out of a yearly pool: the old year is worth the smaller of t
     const asked2 = again.ctx.now();
     const request2 = await submitPlanRequest(again.ctx, again.dentist.token, 'pro', 'monthly');
     expect((await approve(again.ctx, again.owner.token, request2.id)).status).toBe(200);
-    const byCases = extraDaysFor({ pricePaid: 300_000, startsAt: again.first.startedAt, endsAt: again.first.startedAt + 365 * DAY_MS, pool: { cases: 24, left: 6 } }, 60_000, 'monthly', asked2);
-    const byTime2 = extraDaysFor({ pricePaid: 300_000, startsAt: again.first.startedAt, endsAt: again.first.startedAt + 365 * DAY_MS }, 60_000, 'monthly', asked2);
+    const byCases = extraDaysFor({ pricePaid: 300_000, startsAt: again.first.startedAt, endsAt: endAfterDays(again.first.startedAt, 365), pool: { cases: 24, left: 6 } }, 60_000, 'monthly', asked2);
+    const byTime2 = extraDaysFor({ pricePaid: 300_000, startsAt: again.first.startedAt, endsAt: endAfterDays(again.first.startedAt, 365) }, 60_000, 'monthly', asked2);
     const got = (await overview(again.ctx, again.dentist.token)).current.extraDays;
     expect(got).toBe(byCases);
     expect(byCases).toBeLessThan(byTime2);

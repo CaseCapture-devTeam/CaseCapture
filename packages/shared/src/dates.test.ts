@@ -17,6 +17,7 @@ import {
   startOfLocalDay,
   startOfNextLocalDay,
   toDateInput,
+  wallDaysUntil,
   wallToUtc,
   zoneChanges,
   zoneOffsetMs,
@@ -254,5 +255,36 @@ describe('zoneChanges', () => {
     expect(zoneChanges('Asia/Riyadh', Date.UTC(2026, 0, 1), Date.UTC(2027, 0, 1)).changes).toEqual([]);
     expect(zoneChanges('America/New_York', Date.UTC(2026, 0, 1), Date.UTC(2027, 0, 1)).changes).toHaveLength(2);
     expect(zoneChanges('Pacific/Auckland', Date.UTC(2026, 0, 1), Date.UTC(2027, 0, 1)).changes).toHaveLength(2);
+  });
+});
+
+describe('garbage in, nothing out (never a throw, never 1970)', () => {
+  it('calendar helpers answer NaN or an empty text for a time that is not a number', () => {
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      expect(localDay(bad, CAIRO)).toBe('');
+      expect(Number.isNaN(addCalendarDays(bad, 90, CAIRO))).toBe(true);
+      expect(Number.isNaN(addCalendarMonths(bad, 1, CAIRO))).toBe(true);
+      expect(Number.isNaN(startOfLocalDay(bad, CAIRO))).toBe(true);
+      expect(Number.isNaN(daysBetween(bad, 0, CAIRO))).toBe(true);
+      expect(toDateInput(bad, CAIRO)).toBe('');
+      expect(formatInstant(bad, 'en', CAIRO)).toBe('');
+    }
+  });
+});
+
+describe('wallDaysUntil ("N days left")', () => {
+  it('counts the days on the wall clock, so a clock change does not add a day', () => {
+    const now = wallToUtc(2026, 10, 28, 22, 0, 0, 0, CAIRO); // summer time
+    const end = wallToUtc(2026, 11, 2, 22, 0, 0, 0, CAIRO); // after the clocks went back: 5 calendar days later, 121 hours
+    expect(end - now).toBe(5 * 24 * H + H);
+    expect(Math.ceil((end - now) / (24 * H))).toBe(6); // the old maths
+    expect(wallDaysUntil(now, end, CAIRO)).toBe(5);
+  });
+  it('anything left counts as a day, nothing left is zero or less', () => {
+    const now = wallToUtc(2026, 5, 1, 10, 0, 0, 0, CAIRO);
+    expect(wallDaysUntil(now, now + 3 * H, CAIRO)).toBe(1);
+    expect(wallDaysUntil(now, now, CAIRO)).toBe(0);
+    expect(wallDaysUntil(now, now - 5 * H, CAIRO)).toBeLessThanOrEqual(0);
+    expect(Number.isNaN(wallDaysUntil(now, Number.NaN, CAIRO))).toBe(true);
   });
 });

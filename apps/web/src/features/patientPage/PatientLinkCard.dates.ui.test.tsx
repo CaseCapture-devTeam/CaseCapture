@@ -22,18 +22,18 @@ beforeEach(async () => {
 afterEach(() => unmount());
 
 describe('what the dentist reads under the patient link', () => {
-  it('THE OCTOBER BUG: updated 20 Oct 00:35 -> works until 18 January 2027, whatever the server number says', () => {
+  it('THE OCTOBER BUG: updated 20 Oct 00:35 -> works until January 18, 2027, whatever the server number says', () => {
     // the server's old number: exactly 90 x 24 h later, which on a clock that went back is 17 Jan 23:35
     const old = wallToUtc(2026, 10, 20, 0, 35, 0, 0, tz) + 90 * 86_400_000;
     mount(<PatientLinkCard page={page()} dto={dto({ endsAt: old })} />);
-    expect(status()).toContain('18 January 2027');
-    expect(status()).not.toContain('17 January');
+    expect(status()).toContain('January 18, 2027');
+    expect(status()).not.toContain('January 17');
     // the same worked out with the shared rule
     expect(new Date(patientPageEndsAt(wallToUtc(2026, 10, 20, 0, 35, 0, 0, tz), tz)).getFullYear()).toBe(2027);
   });
   it('offline (no answer from the server) it says the same', () => {
     mount(<PatientLinkCard page={page()} dto={null} />);
-    expect(status()).toContain('18 January 2027');
+    expect(status()).toContain('January 18, 2027');
   });
   it('a page with no real update time shows no status line at all, never 1970 or Invalid Date', () => {
     for (const updatedAt of [0, 1, 2, Number.NaN]) {

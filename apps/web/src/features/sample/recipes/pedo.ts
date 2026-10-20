@@ -1,3 +1,5 @@
+import { addDaysToDateOnly, localDay } from '@casecapture/shared';
+import { userTimeZone } from '@/lib/dates';
 /**
  * Pediatric dentistry sample: an 8-year-old girl in the mixed dentition, high caries risk, with four different needs that the records and the plan keep apart:
  *   - 75 (primary lower left second molar): deep caries with REVERSIBLE pulpitis (pain to cold and sweet, none at night, no swelling, no tenderness): a pulpotomy with MTA
@@ -15,8 +17,8 @@ import type { SampleRecipe } from '../recipe';
 
 /** The sample is built when it is opened, so "three weeks ago" is worked out from today (local date, YYYY-MM-DD, as the date field stores it). */
 function daysAgoDate(days: number): string {
-  const d = new Date(Date.now() - days * 86_400_000);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  // calendar arithmetic on the dentist's own today (24-hour maths is a day off after a clock change)
+  return addDaysToDateOnly(localDay(Date.now(), userTimeZone()), -days);
 }
 
 export const recipe: SampleRecipe = {

@@ -1,3 +1,4 @@
+import { DEFAULT_TIME_ZONE, addCalendarDays, zoneOffsetMs } from '@casecapture/shared';
 import { reportMonthStart } from './localTime.js';
 import type { BillingCycle } from '@casecapture/shared';
 
@@ -24,6 +25,15 @@ export const DAY_MS = 24 * 60 * 60 * 1000;
 /** Start (ms) of the calendar month that contains `ms` on the OWNER's calendar (Egypt, summer time included), moved by `offsetMonths` months. */
 export function ownerMonthStart(ms: number, offsetMonths = 0): number {
   return reportMonthStart(ms, offsetMonths);
+}
+
+/**
+ * When a plan that starts at `startsAt` and lasts `days` ends: `days` CALENDAR days later at the same clock time on Egypt's calendar (summer time included), never `days` x 24 hours.
+ * A plan bought at 00:35 on 20 October for 30 days ends at 00:35 on 19 November, even though the clocks went back in between (24-hour maths would end it at 23:35 on 18 November,
+ * and the date the dentist reads would be a day early).
+ */
+export function endAfterDays(startsAt: number, days: number): number {
+  return addCalendarDays(startsAt, days, DEFAULT_TIME_ZONE);
 }
 
 export function periodDays(billing: BillingCycle): number {
@@ -205,18 +215,29 @@ export function planOutcome(input: PlanOutcomeInput): PlanOutcome {
 
   if (current && isUpgrade(current, target, billing)) {
     const extraDays = extraDaysFor(current, priceFor(target, billing), billing, now);
-    return { isUpgrade: true, extraDays, startsAt: now, endsAt: now + (days + extraDays) * DAY_MS, scheduled: false, renewedEarly: false };
+    return { isUpgrade: true, extraDays, startsAt: now, endsAt: endAfterDays(now, days + extraDays), scheduled: false, renewedEarly: false };
   }
 
   if (!current) {
-    return { isUpgrade: false, extraDays: 0, startsAt: now, endsAt: now + days * DAY_MS, scheduled: false, renewedEarly: false };
+    return { isUpgrade: false, extraDays: 0, startsAt: now, endsAt: endAfterDays(now, days), scheduled: false, renewedEarly: false };
   }
 
   // Cases used up: start right now with a full new allowance and a fresh period (queued renewals move behind it).
   if (currentUsedUp) {
-    return { isUpgrade: false, extraDays: 0, startsAt: now, endsAt: now + days * DAY_MS, scheduled: false, renewedEarly: true };
+    return { isUpgrade: false, extraDays: 0, startsAt: now, endsAt: endAfterDays(now, days), scheduled: false, renewedEarly: true };
   }
 
   const startsAt = Math.max(current.endsAt, lastQueuedEnd ?? 0, now);
-  return { isUpgrade: false, extraDays: 0, startsAt, endsAt: startsAt + days * DAY_MS, scheduled: startsAt > now, renewedEarly: false };
+  return { isUpgrade: false, extraDays: 0, startsAt, endsAt: endAfterDays(startsAt, days), scheduled: startsAt > now, renewedEarly: false };
+}
+
+/**
+ * The end of a subscription that used to run from `oldStart` to `oldEnd` and now starts at `newStart`: the same number of CALENDAR days on the wall clock (so a renewal that waited
+ * behind another keeps "30 days" or "365 days" however many clock changes lie between its old and new dates), plus any odd remainder, exactly as before.
+ */
+export function movedEnd(oldStart: number, oldEnd: number, newStart: number): number {
+  const wall = (ms: number): number => ms + zoneOffsetMs(ms, DEFAULT_TIME_ZONE);
+  const wallLength = wall(oldEnd) - wall(oldStart);
+  const days = Math.floor(wallLength / DAY_MS);
+  return endAfterDays(newStart, days) + (wallLength - days * DAY_MS);
 }

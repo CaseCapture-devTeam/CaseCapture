@@ -5,7 +5,7 @@ import { DEFAULT_ENGAGEMENT_SETTINGS } from '@casecapture/shared';
 import { createTestContext, type TestContext } from '../test/helpers.js';
 import { api, json, licenceOf, makeUser, submitPlanRequest, type TestUser } from '../test/adminHelpers.js';
 import { adminAuditLog, appSettings, bonusCredits, notifications, plans, quotaLedger, subscriptions, users, walletLedger } from '../db/schema.js';
-import { DAY_MS } from '../lib/billingMath.js';
+import { DAY_MS, endAfterDays } from '../lib/billingMath.js';
 import { verifyLicence } from '@casecapture/shared';
 import { extendSubscription } from '../services/adminUserActions.js';
 import { approveRequest } from '../services/billing.js';
@@ -103,15 +103,15 @@ describe('a paid renewal starts when the monthly cases run out', () => {
     expect(subs[0]!.startsAt.getTime()).toBe(first);
     expect(subs[0]!.endsAt.getTime()).toBe(promotedAt);
     expect(subs[1]!.startsAt.getTime()).toBe(promotedAt);
-    expect(subs[1]!.endsAt.getTime()).toBe(promotedAt + 30 * DAY_MS);
-    expect(subs[2]!.startsAt.getTime()).toBe(promotedAt + 30 * DAY_MS);
-    expect(subs[2]!.endsAt.getTime()).toBe(promotedAt + 60 * DAY_MS);
+    expect(subs[1]!.endsAt.getTime()).toBe(endAfterDays(promotedAt, 30));
+    expect(subs[2]!.startsAt.getTime()).toBe(endAfterDays(promotedAt, 30));
+    expect(subs[2]!.endsAt.getTime()).toBe(endAfterDays(promotedAt, 60));
     await expectOneInForceAndChained(ctx, dentist.id);
 
     // The licence card in the answer already shows the renewal: a full month, nothing used (the case that finished the old month is not counted again).
     const card = await verifyLicence(answer.licence, ctx.config.LICENCE_PUBLIC_JWK!);
     expect(card.quota).toMatchObject({ monthlyLimit: LIMIT, usedThisPeriod: 0, periodStart: promotedAt, bonusRemaining: 5, period: 'month' });
-    expect(card.subscriptionEnd).toBe(promotedAt + 30 * DAY_MS);
+    expect(card.subscriptionEnd).toBe(endAfterDays(promotedAt, 30));
 
     // A moment later the same is true of every other way of asking, and the next case is the renewal's first.
     ctx.advance(1000);
@@ -137,7 +137,7 @@ describe('a paid renewal starts when the monthly cases run out', () => {
     expect(audit!.data).toMatchObject({ userId: dentist.id, reason: 'cases_used_up', replacedSubscriptionId: subs[0]!.id, billing: 'monthly', poolCases: null });
     const [notice] = await startedNotices(ctx, dentist.id);
     expect(notice).toMatchObject({ type: 'payment_approved' });
-    expect(notice!.data).toMatchObject({ kind: 'plan', scheduled: false, renewedEarly: true, startedFromQueue: true, startsAt: iso(promotedAt), endsAt: iso(promotedAt + 30 * DAY_MS), monthlyCases: LIMIT, poolCases: null,
+    expect(notice!.data).toMatchObject({ kind: 'plan', scheduled: false, renewedEarly: true, startedFromQueue: true, startsAt: iso(promotedAt), endsAt: iso(endAfterDays(promotedAt, 30)), monthlyCases: LIMIT, poolCases: null,
       // The notice says WHY it started now and when it was paid (the moment the approved renewal was written), so it cannot read like a renewal nobody paid for.
       startedBecause: 'cases_used_up', paidAt: iso(subs[1]!.createdAt.getTime()) });
 
@@ -168,7 +168,7 @@ describe('a paid renewal starts when the monthly cases run out', () => {
     const subs = await subsOf(ctx, dentist.id);
     expect(subs.map((s) => s.status)).toEqual(['cancelled', 'active', 'scheduled']);
     expect(subs[1]!.startsAt.getTime()).toBe(promotedAt);
-    expect(subs[2]!.startsAt.getTime()).toBe(promotedAt + 30 * DAY_MS);
+    expect(subs[2]!.startsAt.getTime()).toBe(endAfterDays(promotedAt, 30));
     expect(await walletOf(ctx, dentist.id)).toBe(5_000);
     ctx.advance(1000);
     expect((await licenceOf(ctx, dentist.token)).quota).toMatchObject({ usedThisPeriod: 1, bonusRemaining: 5 });
@@ -220,7 +220,7 @@ describe('a paid renewal starts when a yearly pool runs out', () => {
     await pay(ctx, owner, dentist, 'yearly'); // the year: pool 37
     await pay(ctx, owner, dentist, 'yearly'); // queued behind it, with its own pool
     await pay(ctx, owner, dentist, 'monthly'); // queued behind that
-    const yearEnd = first + 365 * DAY_MS;
+    const yearEnd = endAfterDays(first, 365);
     expect((await subsOf(ctx, dentist.id)).map((s) => [s.status, s.poolCases])).toEqual([
       ['active', POOL],
       ['scheduled', POOL],
@@ -254,14 +254,14 @@ describe('a paid renewal starts when a yearly pool runs out', () => {
     expect(subs[0]!.endsAt.getTime()).toBe(promotedAt);
     expect(subs[1]).toMatchObject({ billing: 'yearly', poolCases: POOL }); // its pool snapshot is kept
     expect(subs[1]!.startsAt.getTime()).toBe(promotedAt);
-    expect(subs[1]!.endsAt.getTime()).toBe(promotedAt + 365 * DAY_MS);
+    expect(subs[1]!.endsAt.getTime()).toBe(endAfterDays(promotedAt, 365));
     expect(subs[1]!.endsAt.getTime()).toBeLessThan(yearEnd + 366 * DAY_MS);
-    expect(subs[2]!.startsAt.getTime()).toBe(promotedAt + 365 * DAY_MS);
-    expect(subs[2]!.endsAt.getTime()).toBe(promotedAt + 365 * DAY_MS + 30 * DAY_MS);
+    expect(subs[2]!.startsAt.getTime()).toBe(endAfterDays(promotedAt, 365));
+    expect(subs[2]!.endsAt.getTime()).toBe(endAfterDays(endAfterDays(promotedAt, 365), 30));
     await expectOneInForceAndChained(ctx, dentist.id);
 
     const licence = await licenceOf(ctx, dentist.token);
-    expect(licence.quota).toMatchObject({ monthlyLimit: POOL, usedThisPeriod: 1, period: 'year', periodStart: promotedAt, periodEnd: promotedAt + 365 * DAY_MS });
+    expect(licence.quota).toMatchObject({ monthlyLimit: POOL, usedThisPeriod: 1, period: 'year', periodStart: promotedAt, periodEnd: endAfterDays(promotedAt, 365) });
     expect(await walletOf(ctx, dentist.id)).toBe(5_000);
     const [notice] = await startedNotices(ctx, dentist.id);
     expect(notice!.data).toMatchObject({ billing: 'yearly', renewedEarly: true, poolCases: POOL, startedFromQueue: true, startedBecause: 'cases_used_up', paidAt: iso(subs[1]!.createdAt.getTime()), monthlyCases: LIMIT });
@@ -301,7 +301,7 @@ describe('when a queued renewal does NOT start early', () => {
     const { ctx, owner, dentist } = await setup();
     const [basic] = await ctx.db.select().from(plans).where(eq(plans.code, 'basic'));
     const start = ctx.now();
-    await ctx.db.insert(subscriptions).values({ userId: dentist.id, planId: basic!.id, billing: 'yearly', status: 'active', startsAt: new Date(start), endsAt: new Date(start + 365 * DAY_MS), pricePaid: 300_000 });
+    await ctx.db.insert(subscriptions).values({ userId: dentist.id, planId: basic!.id, billing: 'yearly', status: 'active', startsAt: new Date(start), endsAt: new Date(endAfterDays(start, 365)), pricePaid: 300_000 });
     await pay(ctx, owner, dentist, 'monthly'); // queued at the end of the year
     await credit(ctx, dentist.id, 5_000);
     ctx.advance(DAY_MS);

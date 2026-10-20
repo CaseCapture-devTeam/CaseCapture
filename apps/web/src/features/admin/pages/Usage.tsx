@@ -107,6 +107,7 @@ export default function UsagePage() {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-ink-3">
           {s.meterCost.firstDay && <span className="rounded-full bg-surface-2 px-2.5 py-1 font-semibold text-ink-2">{t('console.usage.since', { date: formatDay(`${s.meterCost.firstDay}T12:00:00Z`, lang) })}</span>}
           {costs.observedDays < s.days && <span>{t('console.usage.partial', { count: costs.observedDays, n: n(costs.observedDays) })}</span>}
+          <span data-day-note>{t('console.usage.dayNote')}</span>
         </div>
         {s.aiReader && (
           <p data-ai-reader className="text-[13px] text-ink-3">
