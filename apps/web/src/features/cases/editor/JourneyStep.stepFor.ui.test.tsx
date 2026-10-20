@@ -126,12 +126,11 @@ describe('a step nobody linked asks, and remembers the answer', () => {
     const box = row.querySelector<HTMLElement>('[data-link-ask]')!;
     expect(box).toBeTruthy();
     expect(box.textContent).toContain('Link to a problem?');
-    expect(button(box, 'Link')).toBeTruthy();
-    expect(button(box, 'Pick another')).toBeTruthy();
-    expect(button(box, 'Not now')).toBeTruthy();
-    // no word in common with any problem here: the box simply asks
+    // no word in common with any problem here: the box simply asks (no guess, so no Link button)
     expect(box.querySelector('[data-link-guess]')).toBeNull();
-    await click(button(box, 'Pick a problem') ?? button(box, 'Pick another')!);
+    expect(button(box, 'Link')).toBeUndefined();
+    expect(button(box, 'Not now')).toBeTruthy();
+    await click(button(box, 'Pick a problem')!);
     const choice = box.querySelector<HTMLElement>(`[data-for-choice="${OVERJET}"]`)!;
     expect(choice).toBeTruthy();
     expect(box.querySelector('[data-for-choice="*"]')).toBeTruthy();
@@ -149,6 +148,7 @@ describe('a step nobody linked asks, and remembers the answer', () => {
     await show(c);
     const box = rowOf('p:0', 'Reduce the overjet').querySelector<HTMLElement>('[data-link-ask]')!;
     expect(box.querySelector('[data-link-guess]')!.getAttribute('data-link-guess')).toBe(OVERJET);
+    expect(button(box, 'Pick another')).toBeTruthy();
     await click(button(box, 'Link')!);
     expect(store().journey!.for![markKey('p:0', 'Reduce the overjet')]).toEqual([OVERJET]);
   });
@@ -266,6 +266,6 @@ describe('By stage | By problem', () => {
     localStorage.setItem('cc.stepsView', 'problem');
     await show();
     expect(host!.querySelector('[data-steps-view]')!.textContent).toContain('حسب المشكلة');
-    expect(host!.querySelector('[data-problem-card]')!.textContent).toContain('تم 0 من 1');
+    expect(host!.querySelector('[data-problem-card]')!.textContent).toContain('تم 0 من 2');
   });
 });

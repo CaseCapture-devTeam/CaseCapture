@@ -48,7 +48,7 @@ export function ByProblem({ view, ctx, next, onMoveStep }: { view: JourneyView; 
     next,
     groups,
     moveLine: (stageId, text) => (view.stages.length > 1 ? [{ label: t('cycle.moveToStage'), onSelect: () => onMoveStep({ stageId, text }) } satisfies MenuItem] : []),
-    ...(ctx.actions ? { linkLine: (stageId: string, text: string): MenuItem[] => [{ label: t('stepFor.menu'), onSelect: () => ctx.actions!.open(stageId, text) }] } : {}),
+    ...(ctx.actions && ctx.rows.length > 0 ? { linkLine: (stageId: string, text: string): MenuItem[] => [{ label: t('stepFor.menu'), onSelect: () => ctx.actions!.open(stageId, text) }] } : {}),
     onTeeth: (stageId, key) => setTeethFor({ stageId, key }),
     onCamera: (stageId, step) => (setPhotoUsed(true), setPhotoFor({ stageId, key: step.key })),
     onRemoved: (v) => toastStepRemoved(t, say, v),

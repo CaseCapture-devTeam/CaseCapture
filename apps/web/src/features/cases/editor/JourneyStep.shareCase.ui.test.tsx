@@ -22,6 +22,11 @@ let host: HTMLElement | null = null;
 let userId = '';
 let n = 0;
 const wait = (ms = 80) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
+/** The sharing dialog is its own chunk: the first test to open it waits for the chunk to arrive (it is not a fixed time). */
+const waitForDialog = async () => {
+  for (let i = 0; i < 40 && !document.querySelector('[role="dialog"]'); i++) await wait(100);
+  await wait(100);
+};
 
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -94,7 +99,7 @@ describe('"Share the case" beside Notify for a picked colleague', () => {
     setTeams(true);
     await show();
     await act(async () => shareBtn()!.click());
-    await wait(400);
+    await waitForDialog();
     const dialog = document.querySelector('[role="dialog"]')!;
     expect(dialog.textContent).toContain('Share with colleagues');
     expect(dialog.textContent).toContain('You are sharing this case so Dr Sara Hassan can follow it.');
@@ -113,7 +118,7 @@ describe('"Share the case" beside Notify for a picked colleague', () => {
     useEditor.setState({ c: shared });
     await wait(60);
     await act(async () => shareBtn()!.click());
-    await wait(400);
+    await waitForDialog();
     const dialog = document.querySelector('[role="dialog"]')!;
     expect(dialog.querySelector('[data-testid="team-picked"]')!.textContent).toContain('Dr Sara Hassan');
     // The old "link only for them" card is gone.

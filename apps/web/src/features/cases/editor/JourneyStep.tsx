@@ -558,7 +558,7 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
     next,
     groups,
     moveLine: (_stageId, text) => moveLine({ text }),
-    ...(stepFor?.actions ? { linkLine: (stageId: string, text: string): MenuItem[] => [{ label: t('stepFor.menu'), onSelect: () => stepFor.actions!.open(stageId, text) }] } : {}),
+    ...(stepFor?.actions && stepFor.rows.length > 0 ? { linkLine: (stageId: string, text: string): MenuItem[] => [{ label: t('stepFor.menu'), onSelect: () => stepFor.actions!.open(stageId, text) }] } : {}),
     onTeeth: (_stageId, key) => setTeethFor({ key }),
     onCamera: (_stageId, step) => (setPhotoUsed(true), setPhotoFor(step.key)),
     onRemoved: stepRemoved,
