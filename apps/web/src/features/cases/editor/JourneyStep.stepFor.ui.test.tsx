@@ -9,6 +9,7 @@ import type { CaseRecord } from '@/domain/types';
 import { blankCase } from '../repo';
 import { markKey } from '../journey';
 import { JourneyStep } from './JourneyStep';
+import { useDotsNote } from '../cycle/DotsNote';
 
 /**
  * Track: which problem each step is for. The quiet line under a step (A), the box that asks about a step nobody linked (E: Link / Pick another / Not now), the "…" menu line and its window,
@@ -37,6 +38,8 @@ beforeEach(async () => {
   applyDir('en');
   Element.prototype.scrollIntoView = vi.fn();
   localStorage.removeItem('cc.stepsView');
+  localStorage.removeItem('cc.dotsNote');
+  useDotsNote.setState({ dismissed: false });
 });
 afterEach(async () => {
   await act(async () => root?.unmount());
@@ -267,5 +270,115 @@ describe('By stage | By problem', () => {
     await show();
     expect(host!.querySelector('[data-steps-view]')!.textContent).toContain('حسب المشكلة');
     expect(host!.querySelector('[data-problem-card]')!.textContent).toContain('تم 0 من 2');
+  });
+});
+
+describe('the window "What is this step for?" puts the problems that fit first', () => {
+  const GUMMY = 'c:gummy smile';
+  function withOverjetStep(): CaseRecord {
+    const c = newCase();
+    c.problem = { '0': [tag('Upper crowding')], '1': [tag('Increased overjet')], '2': [tag('Gummy smile')] };
+    c.steps['0'] = [tag('IPR'), tag('Reduce the overjet')];
+    c.journey = { v: 1, for: { [markKey('p:0', 'IPR')]: [CROWD], [markKey('p:0', 'Reduce the overjet')]: [GUMMY] } };
+    return c;
+  }
+  async function openWindow(name: string) {
+    await openMenu(rowOf('p:0', name).querySelector('[data-chip-menu]')!);
+    const item = menuItems().find((i) => ['Link to a problem', 'ربط بمشكلة'].includes(i.textContent ?? ''))!;
+    await click(item);
+    await settle();
+    return dialog()!;
+  }
+  const groups = (win: Element) => [...win.querySelectorAll<HTMLElement>('[data-for-group]')];
+
+  it('"Suggested" is on top (the problem whose words fit), then the other problems, then the whole treatment; what is linked is ticked', async () => {
+    await show(withOverjetStep());
+    const win = await openWindow('Reduce the overjet');
+    expect(groups(win).map((g) => g.getAttribute('data-for-group'))).toEqual(['suggested', 'all', 'whole']);
+    const [top, rest, whole] = groups(win);
+    expect([...top!.querySelectorAll('[data-for-choice]')].map((b) => b.getAttribute('data-for-choice'))).toEqual([OVERJET]);
+    expect([...rest!.querySelectorAll('[data-for-choice]')].map((b) => b.getAttribute('data-for-choice'))).toEqual([CROWD, GUMMY]);
+    expect(whole!.querySelector('[data-for-choice="*"]')).not.toBeNull();
+    expect(top!.textContent).toContain('Suggested');
+    // the problem the step is linked to is ticked, wherever it is listed
+    expect(rest!.querySelector(`[data-for-choice="${GUMMY}"]`)!.getAttribute('aria-pressed')).toBe('true');
+    expect(top!.querySelector(`[data-for-choice="${OVERJET}"]`)!.getAttribute('aria-pressed')).toBe('false');
+    // a tap in the suggested group links it
+    await click(top!.querySelector(`[data-for-choice="${OVERJET}"]`)!);
+    expect(store().journey!.for![markKey('p:0', 'Reduce the overjet')]).toEqual([GUMMY, OVERJET]);
+  });
+
+  it('a step nothing fits has no "Suggested" group: one list with every problem', async () => {
+    await show(withOverjetStep());
+    const win = await openWindow('IPR');
+    expect(win.querySelector('[data-for-group]')).toBeNull();
+    expect([...win.querySelectorAll('[data-for-choice]')].map((b) => b.getAttribute('data-for-choice'))).toEqual([CROWD, OVERJET, GUMMY, '*']);
+  });
+
+  it('is in Arabic', async () => {
+    await i18n.changeLanguage('ar');
+    applyDir('ar');
+    await show(withOverjetStep());
+    const win = await openWindow('Reduce the overjet');
+    const [top, rest] = groups(win);
+    expect(top!.textContent).toContain('مقترحة');
+    expect(rest!.textContent).toContain('باقي المشكلات');
+  });
+});
+
+describe('a reworded step is still the step of its treatment', () => {
+  it('a step whose words grew longer than the treatment\'s reads as linked to the problem that chose the treatment, with nothing written', async () => {
+    const c = newCase();
+    c.steps['0'] = [tag('Bolton IPR for lowers')];
+    c.journey = { v: 1 };
+    c.problemPlans = { [CROWD]: { items: [{ row: 'Special procedure', value: 'Bolton IPR', step: 'Bolton IPR' }], at: 5 } };
+    await show(c);
+    const line = forLine(rowOf('p:0', 'Bolton IPR for lowers'))!;
+    expect(line).not.toBeNull();
+    expect(line.getAttribute('data-step-for')).toBe('plan');
+    expect(line.textContent).toBe('forUpper crowding');
+    expect(rowOf('p:0', 'Bolton IPR for lowers').querySelector('[data-link-ask], [data-link-quiet]')).toBeNull();
+    expect(store().journey?.for).toBeUndefined();
+  });
+});
+
+describe('the coloured dots say what they are', () => {
+  it('one quiet line explains them on Track; it can be hidden once and stays away on this device', async () => {
+    await show();
+    const note = host!.querySelector('[data-dots-note]')!;
+    expect(note.textContent).toBe('Each problem has its own colour. A step wears the colour of the problem it treats.');
+    await click(note.querySelector('[data-dots-note-close]')!);
+    expect(host!.querySelector('[data-dots-note]')).toBeNull();
+    expect(localStorage.getItem('cc.dotsNote')).toBe('off');
+    await act(async () => root?.unmount());
+    host?.remove();
+    useDotsNote.setState({ dismissed: false });
+    await show();
+    expect(host!.querySelector('[data-dots-note]')).not.toBeNull();
+  });
+
+  it('is in Arabic', async () => {
+    await i18n.changeLanguage('ar');
+    applyDir('ar');
+    await show();
+    expect(host!.querySelector('[data-dots-note]')!.textContent).toBe('لكل مشكلة لونها الخاص، وتحمل الخطوة لون المشكلة التي تعالجها.');
+  });
+
+  it('every dot has the problem\'s name as its title and beside it; a problem with no treatment and no step wears a hollow ring in the lists', async () => {
+    const c = newCase();
+    c.problem = { '0': [tag('Upper crowding')], '1': [tag('Increased overjet')], '2': [tag('Gummy smile')] };
+    await show(c);
+    for (const dot of host!.querySelectorAll<HTMLElement>('[data-problem-dot]')) {
+      const name = dot.getAttribute('title');
+      expect(name).toBeTruthy();
+      expect(dot.parentElement!.textContent).toContain(name!);
+    }
+    await openMenu(rowOf('p:0', 'IPR').querySelector('[data-chip-menu]')!);
+    await click(menuItems().find((i) => i.textContent === 'Link to a problem')!);
+    await settle();
+    const win = dialog()!;
+    expect(win.querySelector(`[data-for-choice="${CROWD}"] [data-problem-dot]`)!.getAttribute('data-problem-dot')).toBe('1');
+    expect(win.querySelector(`[data-for-choice="${OVERJET}"] [data-problem-dot]`)!.getAttribute('data-problem-dot')).toBe('2');
+    expect(win.querySelector('[data-for-choice="c:gummy smile"] [data-problem-dot]')!.getAttribute('data-problem-dot')).toBe('none');
   });
 });
