@@ -39,6 +39,8 @@ export interface StepView {
   photos: StepPhotoRef[];
   /** The teeth this step is about (FDI numbers, in chart order). */
   teeth: string[];
+  /** The problems the dentist said this step is for (point keys, or `['*']` for the whole treatment; `[]` = "Not now"). Only present when he said something; what the plan already says is read by `stepProblems` (cycle/stepLinks.ts). */
+  forKeys?: string[];
 }
 
 export type StageState = 'done' | 'current' | 'todo' | 'empty';
@@ -117,6 +119,11 @@ export const STEP_PHOTOS_MAX = 40;
 export const PHOTO_ID_MAX = 12;
 /** The most teeth one step names (a full permanent dentition). */
 export const STEP_TEETH_MAX = 32;
+/** "The whole treatment": a step that is for no single problem. */
+export const STEP_FOR_WHOLE = '*';
+/** The most problems one step is for, and the longest problem key kept (the longest point key: `c:` + a typed chip's text). */
+export const STEP_FOR_MAX = 12;
+const FOR_KEY_MAX = 210;
 export const NOTE_MAX = 140;
 /** The longest name a stage may carry (a typed name for an added stage, or a rename of any stage). */
 export const TITLE_MAX = 80;
@@ -151,6 +158,20 @@ function cleanTeeth(raw: unknown): string[] {
   const set = new Set<string>();
   for (const x of raw) if (isValidFdi(x)) set.add(x);
   return [...set].sort(compareFdi).slice(0, STEP_TEETH_MAX);
+}
+
+/**
+ * The problems a step is for, read tolerantly: point keys (`i:`, `c:` or `r:` plus something) each once, at most 12, or `['*']` for the whole treatment (which stands alone). An empty list is kept
+ * on purpose: it is the dentist's "Not now". Anything that is not a list is `undefined` (no entry).
+ */
+function cleanFor(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const set = new Set<string>();
+  for (const x of raw) {
+    if (x === STEP_FOR_WHOLE) return [STEP_FOR_WHOLE];
+    if (typeof x === 'string' && x.length > 2 && x.length <= FOR_KEY_MAX && (x.startsWith('i:') || x.startsWith('c:') || x.startsWith('r:'))) set.add(x);
+  }
+  return [...set].slice(0, STEP_FOR_MAX);
 }
 
 /** A typed stage name: one line, trimmed, at most 80 characters; anything that is not text, or is empty, is ''. */
@@ -245,6 +266,15 @@ export function parseJourney(raw: unknown): CaseJourney | undefined {
     }
     if (Object.keys(teeth).length) out.teeth = teeth;
   }
+  if (isObj(raw.for)) {
+    const links: NonNullable<CaseJourney['for']> = {};
+    for (const [k, v] of Object.entries(raw.for)) {
+      const list = cleanFor(v);
+      if (list) links[k] = list;
+    }
+    if (Object.keys(links).length) out.for = links;
+  }
+  if (raw.showFor === true) out.showFor = true;
   if (Array.isArray(raw.added)) {
     const seen = new Set<string>();
     const added: NonNullable<CaseJourney['added']> = [];
@@ -266,7 +296,7 @@ export function parseJourney(raw: unknown): CaseJourney | undefined {
 /** Nothing in it that a dentist typed or tapped (so the case keeps NO `journey`, and older exports do not go stale). */
 export function isEmptyJourney(j: CaseJourney | undefined | null): boolean {
   if (!j) return true;
-  return !(j.order?.length || (j.stages && Object.keys(j.stages).length) || (j.marks && Object.keys(j.marks).length) || (j.cleared && Object.keys(j.cleared).length) || (j.photos && Object.keys(j.photos).length) || (j.teeth && Object.keys(j.teeth).length) || j.added?.length || j.hidden?.length || j.nextVisit);
+  return !(j.order?.length || (j.stages && Object.keys(j.stages).length) || (j.marks && Object.keys(j.marks).length) || (j.cleared && Object.keys(j.cleared).length) || (j.photos && Object.keys(j.photos).length) || (j.teeth && Object.keys(j.teeth).length) || (j.for && Object.keys(j.for).length) || j.showFor || j.added?.length || j.hidden?.length || j.nextVisit);
 }
 
 /** Set the journey on a case draft, or remove the field when it holds nothing. */
@@ -358,7 +388,8 @@ export function deriveJourney(c: CaseRecord, sp: Pick<Specialty, 'steps'>, opts:
       if (status !== 'planned') started = true;
       const photos = (j?.photos?.[`${s.id}|${key}`] ?? []).filter((x) => !opts.photoIds || opts.photoIds.has(x.id)).map((x) => ({ id: x.id, role: ROLE_OF[x.r] }));
       const teeth = j?.teeth?.[`${s.id}|${key}`] ?? [];
-      return { key, text: tag.text, hl: tag.hl, status, doneAt: status === 'done' && typeof mark?.at === 'number' ? mark.at : null, photos, teeth: [...teeth] };
+      const links = j?.for?.[`${s.id}|${key}`];
+      return { key, text: tag.text, hl: tag.hl, status, doneAt: status === 'done' && typeof mark?.at === 'number' ? mark.at : null, photos, teeth: [...teeth], ...(links ? { forKeys: [...links] } : {}) };
     });
     const skipped = steps.filter((x) => x.status === 'skipped').length;
     const done = steps.filter((x) => x.status !== 'planned').length;
@@ -495,7 +526,17 @@ export function carryRename(j: CaseJourney | undefined, stageId: string, oldText
     delete teeth[from];
     d.teeth = teeth;
   }
+  carryFor(d, from, to);
   return d;
+}
+
+/** The problems a step is for follow it to its new key; a new key that already says something keeps its own. */
+function carryFor(d: CaseJourney, from: string, to: string): void {
+  if (!d.for?.[from]) return;
+  const links = { ...d.for };
+  if (!links[to]) links[to] = links[from]!;
+  delete links[from];
+  d.for = links;
 }
 
 /**
@@ -527,6 +568,7 @@ export function moveStepMarks(j: CaseJourney | undefined, fromStage: string, fro
     delete teeth[from];
     d.teeth = teeth;
   }
+  carryFor(d, from, to);
   return d;
 }
 
@@ -588,6 +630,15 @@ export function pruneMarks(c: Pick<CaseRecord, 'steps' | 'journey' | 'specialty'
     }
     if (Object.keys(teeth).length) j.teeth = teeth;
     else delete j.teeth;
+  }
+  if (j.for) {
+    const links: NonNullable<CaseJourney['for']> = {};
+    for (const [k, v] of Object.entries(j.for)) {
+      const cut = k.indexOf('|');
+      if (cut > 0 && live.get(k.slice(0, cut))?.has(k.slice(cut + 1))) links[k] = v;
+    }
+    if (Object.keys(links).length) j.for = links;
+    else delete j.for;
   }
   return isEmptyJourney(j) ? undefined : j;
 }
@@ -651,6 +702,11 @@ export function removeStage(j: CaseJourney | undefined, stageId: string): CaseJo
     const teeth = Object.fromEntries(Object.entries(d.teeth).filter(([k]) => !k.startsWith(`${stageId}|`)));
     if (Object.keys(teeth).length) d.teeth = teeth;
     else delete d.teeth;
+  }
+  if (d.for) {
+    const links = Object.fromEntries(Object.entries(d.for).filter(([k]) => !k.startsWith(`${stageId}|`)));
+    if (Object.keys(links).length) d.for = links;
+    else delete d.for;
   }
   return d;
 }
@@ -878,6 +934,75 @@ export function setStepTeeth(j: CaseJourney | undefined, stageId: string, text: 
 /** Does any step of the journey name a tooth? */
 export const hasStepTeeth = (view: Pick<JourneyView, 'stages'>): boolean => view.stages.some((s) => s.teethSteps > 0);
 
+/* ------------------------------ which problem a step is for ------------------------------ */
+
+/** What the dentist said a step is for, as stored (`key` is `markKey(stageId, text)`): undefined = he said nothing, `[]` = "Not now". */
+export const stepForOf = (j: CaseJourney | undefined, key: string): string[] | undefined => {
+  const list = parseJourney(j)?.for?.[key];
+  return list ? [...list] : undefined;
+};
+
+/**
+ * Say which problems a step is for: point keys, or `['*']` for the whole treatment; `[]` is "Not now" (the step stays unlinked and is not asked about again); `null` takes what he said away
+ * (the plan's own links, if any, read again). Keys are cleaned like on reading (each once, at most 12).
+ */
+export function setStepFor(j: CaseJourney | undefined, stageId: string, text: string, keys: readonly string[] | null): CaseJourney {
+  const d = draft(j);
+  const key = markKey(stageId, text);
+  const links = { ...(d.for ?? {}) };
+  const list = keys === null ? undefined : cleanFor(keys);
+  if (list) links[key] = list;
+  else delete links[key];
+  if (Object.keys(links).length) d.for = links;
+  else delete d.for;
+  return d;
+}
+
+/** Add a problem to what a step is for (the whole treatment, if it was said, gives way to it). Nothing changes when the step already names it. */
+export function addStepFor(j: CaseJourney | undefined, stageId: string, text: string, problem: string): CaseJourney {
+  const cur = (stepForOf(j, markKey(stageId, text)) ?? []).filter((x) => x !== STEP_FOR_WHOLE);
+  return setStepFor(j, stageId, text, cur.includes(problem) ? cur : [...cur, problem]);
+}
+
+/** "The whole treatment" is what a step is for. */
+export const setStepForWhole = (j: CaseJourney | undefined, stageId: string, text: string): CaseJourney => setStepFor(j, stageId, text, [STEP_FOR_WHOLE]);
+
+/** The switch "Show what each step is for" (the files and the patient page print it). Off removes the field. */
+export function setShowFor(j: CaseJourney | undefined, on: boolean): CaseJourney {
+  const d = draft(j);
+  if (on) d.showFor = true;
+  else delete d.showFor;
+  return d;
+}
+
+/** Is "Show what each step is for" on? */
+export const showsFor = (j: CaseJourney | undefined): boolean => parseJourney(j)?.showFor === true;
+
+/** Every problem key some step names (the stored links, not the plan's own). */
+export const forKeysOf = (j: CaseJourney | undefined): string[] => [...new Set(Object.values(parseJourney(j)?.for ?? {}).flat().filter((k) => k !== STEP_FOR_WHOLE))];
+
+/**
+ * A problem key that is no longer a row (its row split or joined) is replaced by the keys of the rows that hold its teeth, in every step that names it. `heirs` maps the old key to the new
+ * keys. Returns the same journey object when nothing named an old key.
+ */
+export function replaceForKeys(j: CaseJourney | undefined, heirs: ReadonlyMap<string, readonly string[]>): CaseJourney | undefined {
+  const d = parseJourney(j);
+  if (!d?.for) return j;
+  let changed = false;
+  const links: NonNullable<CaseJourney['for']> = {};
+  for (const [k, list] of Object.entries(d.for)) {
+    if (!list.some((x) => heirs.has(x))) {
+      links[k] = list;
+      continue;
+    }
+    changed = true;
+    links[k] = cleanFor(list.flatMap((x) => (heirs.has(x) ? [...heirs.get(x)!] : [x]))) ?? [];
+  }
+  if (!changed) return j;
+  d.for = links;
+  return d;
+}
+
 /* ------------------------------ the other doors ------------------------------ */
 
 /**
@@ -901,6 +1026,8 @@ export function journeyForNewSpecialty(j: CaseJourney | undefined): CaseJourney 
   if (d.photos && !Object.keys(d.photos).length) delete d.photos;
   if (d.teeth) d.teeth = Object.fromEntries(Object.entries(d.teeth).filter(([k]) => keep(k)));
   if (d.teeth && !Object.keys(d.teeth).length) delete d.teeth;
+  if (d.for) d.for = Object.fromEntries(Object.entries(d.for).filter(([k]) => keep(k)));
+  if (d.for && !Object.keys(d.for).length) delete d.for;
   return isEmptyJourney(d) ? undefined : d;
 }
 

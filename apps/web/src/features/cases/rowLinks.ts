@@ -1,6 +1,7 @@
-import type { PointKinds, PointPhotoRef, PointPhotos, ProblemPlanItem, ProblemPlans } from '@/domain/types';
+import type { CaseJourney, PointKinds, PointPhotoRef, PointPhotos, ProblemPlanItem, ProblemPlans } from '@/domain/types';
 import { sameChip } from '@/lib/chipAlias';
 import { isToothItem, type DiagnosisItem } from './cycle/autoDiagnosis';
+import { forKeysOf, replaceForKeys } from './journey';
 import { parsePointKinds } from './pointKinds';
 import { POINT_PHOTOS_MAX, parsePointPhotos, pointKeyOfItem } from './pointPhotos';
 import { parseProblemPlans } from './problemPlans';
@@ -18,12 +19,14 @@ import { optionOfRowId, rowIdOfKey, teethOfRowId, type RowRef } from './toothRow
  *    several, to the FIRST one with the mark "Which tooth is this photo?": never guessed, one tap moves it). A photo whose tooth has no row stays where it was.
  *  - The finding-or-problem choice is copied to every one of those rows that has no choice of its own; the treatments are copied to each of them (a tooth treatment only on its own teeth)
  *    and the old key keeps an emptied note, so the move reaches another device (two devices merge per key, see mergeFields.ts).
+ *  - A step that was said to be for the old row (`journey.for`) is for every one of those rows from now on.
  */
 
 export interface RowLinks {
   pointPhotos?: PointPhotos;
   pointKinds?: PointKinds;
   problemPlans?: ProblemPlans;
+  journey?: CaseJourney;
 }
 
 export interface CarryOptions {
@@ -52,14 +55,15 @@ const sameItem = (a: ProblemPlanItem, b: ProblemPlanItem): boolean => sameChip(a
 export function carryRowLinks(c: RowLinks, rows: readonly RowRef[], opts: CarryOptions): RowLinks | null {
   if (!rows.length) return null;
   // (a quick look at the raw keys first: most cases have nothing stored under a tooth row, and this runs on every read of the diagnosis)
-  const rawKeys = [...Object.keys(c.pointPhotos?.points ?? {}), ...Object.keys(c.pointKinds?.k ?? {}), ...Object.keys(c.problemPlans ?? {})].filter((k) => rowIdOfKey(k) !== null);
+  const forKeys = forKeysOf(c.journey);
+  const rawKeys = [...Object.keys(c.pointPhotos?.points ?? {}), ...Object.keys(c.pointKinds?.k ?? {}), ...Object.keys(c.problemPlans ?? {}), ...forKeys].filter((k) => rowIdOfKey(k) !== null);
   const ids = new Set(rows.map((r) => r.id));
   if (rawKeys.every((k) => ids.has(rowIdOfKey(k)!))) return null;
   const photos = parsePointPhotos(c.pointPhotos);
   const kinds = parsePointKinds(c.pointKinds);
   const plans = parseProblemPlans(c.problemPlans);
   const stored = new Set<string>();
-  for (const k of [...Object.keys(photos?.points ?? {}), ...Object.keys(kinds?.k ?? {}), ...Object.keys(plans ?? {})]) if (rowIdOfKey(k) !== null) stored.add(k);
+  for (const k of [...Object.keys(photos?.points ?? {}), ...Object.keys(kinds?.k ?? {}), ...Object.keys(plans ?? {}), ...forKeys]) if (rowIdOfKey(k) !== null) stored.add(k);
   if (!stored.size) return null;
 
   const beforeTeeth = beforeMapOf(opts.before);
@@ -67,12 +71,15 @@ export function carryRowLinks(c: RowLinks, rows: readonly RowRef[], opts: CarryO
   let nextPhotos: PointPhotos | undefined;
   let nextKinds: PointKinds | undefined;
   let nextPlans: ProblemPlans | undefined;
+  const stepHeirs = new Map<string, string[]>();
 
   for (const key of [...stored].sort()) {
     const id = rowIdOfKey(key)!;
     if (ids.has(id)) continue;
     const heirs = heirsOf(id, rows, beforeTeeth);
     if (!heirs.length) continue;
+    // the steps that were for this row are for the rows that hold its teeth
+    if (forKeys.includes(key)) stepHeirs.set(key, heirs.map(keyOf));
 
     // the photos
     const list = (nextPhotos ?? photos)?.points[key];
@@ -125,8 +132,10 @@ export function carryRowLinks(c: RowLinks, rows: readonly RowRef[], opts: CarryO
 
   // (a photo that had nowhere to go leaves the value as it was: nothing to save)
   if (nextPhotos && JSON.stringify(nextPhotos) === JSON.stringify(photos)) nextPhotos = undefined;
-  if (!nextPhotos && !nextKinds && !nextPlans) return null;
+  const nextJourney = stepHeirs.size ? replaceForKeys(c.journey, stepHeirs) : undefined;
+  if (!nextPhotos && !nextKinds && !nextPlans && !nextJourney) return null;
   const out: RowLinks = {};
+  if (nextJourney) out.journey = nextJourney;
   if (nextPhotos) out.pointPhotos = nextPhotos;
   if (nextKinds) out.pointKinds = nextKinds;
   if (nextPlans) out.problemPlans = nextPlans;
@@ -137,6 +146,6 @@ export function carryRowLinks(c: RowLinks, rows: readonly RowRef[], opts: CarryO
 export function withRowLinks<T extends RowLinks>(c: T, items: readonly DiagnosisItem[]): T {
   const moved = carryRowLinks(c, rowRefsOf(items), { at: 0 });
   if (!moved) return c;
-  return { ...c, ...(moved.pointPhotos ? { pointPhotos: moved.pointPhotos } : {}), ...(moved.pointKinds ? { pointKinds: moved.pointKinds } : {}), ...(moved.problemPlans ? { problemPlans: moved.problemPlans } : {}) } as T;
+  return { ...c, ...(moved.pointPhotos ? { pointPhotos: moved.pointPhotos } : {}), ...(moved.pointKinds ? { pointKinds: moved.pointKinds } : {}), ...(moved.problemPlans ? { problemPlans: moved.problemPlans } : {}), ...(moved.journey ? { journey: moved.journey } : {}) } as T;
 }
 

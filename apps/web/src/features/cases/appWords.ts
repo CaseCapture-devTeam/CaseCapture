@@ -10,7 +10,7 @@ import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
 import { GROUP_IDS, groupOfId, groupWords, type GroupId } from '@/features/specialties/widgets/teeth/toothGroups';
 import { chipKey } from '@/lib/chipAlias';
 import { COUNT_FORM_OVER, countText } from './cycle/countText';
-import { carryRename } from './journey';
+import { carryRename, replaceForKeys } from './journey';
 
 /**
  * The words the APP wrote into a case, in both languages. When a treatment is chosen on a tooth the app writes a step ("Crown: 16"), a plan line and, from the
@@ -447,6 +447,17 @@ export function localizeCase<T extends LocalizableCase>(c: T, tree: ToothOptionT
       moved = true;
     }
     if (moved) out.pointKinds = { ...c.pointKinds, k };
+  }
+  // ...and the steps that were said to be for a renamed problem stay for it
+  if (chipRenames.size && (out.journey ?? c.journey)?.for) {
+    const heirs = new Map<string, string[]>();
+    for (const [from, to] of chipRenames) if (`c:${chipKey(from)}` !== `c:${chipKey(to)}`) heirs.set(`c:${chipKey(from)}`, [`c:${chipKey(to)}`]);
+    const was = out.journey ?? c.journey;
+    const next = heirs.size ? replaceForKeys(was, heirs) : was;
+    if (next && next !== was) {
+      out.journey = next;
+      changed = true;
+    }
   }
   // ...and so are the treatments chosen for the problems that are not tied to a tooth (the problem's words, the plan line and the step they name)
   if (c.problemPlans) {

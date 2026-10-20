@@ -98,7 +98,7 @@ const markKeyOfChip = (k: string): string => (k.startsWith('s:') ? `p:${k.slice(
 /** A stage that is gone leaves nothing behind in the journey's settings and order (its steps' ticks, photos and teeth are taken away by the caller's pruning). */
 function forgetStages(j: CaseJourney, ids: ReadonlySet<string>): void {
   if (!ids.size) return;
-  for (const field of ['marks', 'cleared', 'photos', 'teeth'] as const) {
+  for (const field of ['marks', 'cleared', 'photos', 'teeth', 'for'] as const) {
     const m = j[field] as Record<string, unknown> | undefined;
     if (!m) continue;
     for (const k of Object.keys(m)) if (ids.has(k.slice(0, Math.max(0, k.indexOf('|'))))) delete m[k];
@@ -164,7 +164,7 @@ function mergeJourney(winnerRaw: unknown, loserRaw: unknown, mergedSteps: CaseRe
   // What points to a step the other copy removed leaves with it: its tick, the memory of its un-tick, its photo links and its teeth (the winner's own included).
   if (removed.size) {
     const gone = new Set([...removed].map(markKeyOfChip));
-    for (const field of ['marks', 'cleared', 'photos', 'teeth'] as const) {
+    for (const field of ['marks', 'cleared', 'photos', 'teeth', 'for'] as const) {
       const m = out[field] as Record<string, unknown> | undefined;
       if (!m) continue;
       for (const k of Object.keys(m)) if (gone.has(k)) delete m[k];
@@ -221,13 +221,21 @@ function mergeJourney(winnerRaw: unknown, loserRaw: unknown, mergedSteps: CaseRe
     for (const [k, list] of Object.entries(lj.teeth)) if (!(k in teeth) && live.has(k)) teeth[k] = [...list];
     if (Object.keys(teeth).length) out.teeth = teeth;
   }
+  // Which problem a step is for: per step, the winner's answer when both copies gave one (a "Not now" is an answer too); a step only the other copy linked keeps its links.
+  if (lj.for) {
+    const links = { ...(out.for ?? {}) };
+    for (const [k, list] of Object.entries(lj.for)) if (!(k in links) && live.has(k)) links[k] = [...list];
+    if (Object.keys(links).length) out.for = links;
+  }
+  // "Show what each step is for": on when either copy switched it on (the winner's choice never loses it), like the other things a dentist did.
+  if (lj.showFor) out.showFor = true;
   // order, hidden, stage owners and notes, next visit: the winner's.
   return out;
 }
 
 /** A journey that came in whole: drop what points to a step that is not there. */
 function pruneToLive(j: CaseJourney, live: Set<string>): CaseJourney {
-  for (const field of ['marks', 'photos', 'teeth', 'cleared'] as const) {
+  for (const field of ['marks', 'photos', 'teeth', 'cleared', 'for'] as const) {
     const m = j[field] as Record<string, unknown> | undefined;
     if (!m) continue;
     for (const k of Object.keys(m)) if (!live.has(k)) delete m[k];

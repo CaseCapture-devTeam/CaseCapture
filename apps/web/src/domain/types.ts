@@ -154,6 +154,14 @@ export interface CaseJourney {
    * An added stage (`x:`) is simply deleted, so it never lands here.
    */
   hidden?: string[];
+  /**
+   * Which problem each step is for, keyed like `marks` (`<stageId>|<chipKey(text)>`): the point keys of the problems it answers (the keys of `pointKinds` / `problemPlans`, see features/cases/pointPhotos.ts), or
+   * `['*']` for "the whole treatment". An EMPTY list is the dentist's "Not now" (the step stays unlinked and the app stops asking). A step with no entry here is linked by what the plan already says
+   * (see features/cases/cycle/stepLinks.ts) or not at all. It lives in the journey on purpose: it follows its step when the step is renamed, moved, removed, copied or merged, exactly like its tick, its teeth and its photos.
+   */
+  for?: Record<string, string[]>;
+  /** Only ever `true`: the dentist switched "Show what each step is for" on (the files and the patient page print "for <problem>" under each step). Absent = off. */
+  showFor?: true;
 }
 
 /** A photo linked to a diagnosis point: `t` is the tooth (FDI) it was taken for, when there is one. */

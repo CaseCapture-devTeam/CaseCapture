@@ -71,6 +71,8 @@ export interface CoverageRow {
   offers: Array<{ id: string; label: string }>;
   /** How many steps of the journey belong to the treatments that answer it and name one of its teeth (0 when none answers). */
   steps: number;
+  /** Those steps themselves, as `<stageId>|<chipKey(text)>` (what the journey keys a step by). Only on a tooth-linked problem that has some. */
+  stepKeys?: string[];
   /** What the app would suggest planning for it (the first suggestion of the plan chart's rules), when it has one and the problem is not covered. */
   suggested?: { id: string; label: string; newBridge: boolean };
 }
@@ -163,6 +165,7 @@ export function coverageOf(c0: CaseRecord, sp: Specialty, tree: ToothOptionTree,
       answering,
       offers: offers.map((id) => ({ id, label: pick(planPathOf(tree, plan.labels, id), lang) })),
       steps: steps.length,
+      ...(steps.length ? { stepKeys: steps.map((x) => `${x.stageId}|${x.stepKey}`) } : {}),
       ...(wholeMouth.length ? { otherPlans: wholeMouth } : {}),
       ...(first ? { suggested: { id: first.id, label: pick(planPathOf(tree, plan.labels, first.id), lang), newBridge: first.newBridge } } : {}),
     });

@@ -1,6 +1,7 @@
 import type { CaseRecord } from '@/domain/types';
 import { TEETH_TOOL, deriveDiagnosis } from './autoDiagnosis';
 import { carryLinksOnDraft, contextOf, hasAutoMemory, readAuto, syncDiagnosis } from './sync';
+import { forKeysOf } from '../journey';
 import { heirsOf, rowRefsOf } from '../rowLinks';
 
 /**
@@ -14,7 +15,7 @@ export function upgradeRows(c: CaseRecord): CaseRecord | null {
   const raw = c.widgets?.[TEETH_TOOL];
   if (!raw || typeof raw !== 'object') return null;
   const memory = readAuto(raw);
-  const links = [...Object.keys(c.pointPhotos?.points ?? {}), ...Object.keys(c.pointKinds?.k ?? {}), ...Object.keys(c.problemPlans ?? {})].some((k) => k.startsWith('i:teeth|'));
+  const links = [...Object.keys(c.pointPhotos?.points ?? {}), ...Object.keys(c.pointKinds?.k ?? {}), ...Object.keys(c.problemPlans ?? {}), ...forKeysOf(c.journey)].some((k) => k.startsWith('i:teeth|'));
   if (!links && !Object.keys(memory).length) return null;
 
   const ctx = contextOf(c);

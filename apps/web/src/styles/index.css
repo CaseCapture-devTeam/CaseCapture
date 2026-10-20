@@ -80,6 +80,16 @@
   --chart-1: #0896c0;
   --chart-2: #6d5bd0;
   --chart-3: #9a5b00;
+  /* Problem dots: each problem of a case has one of these eight colours, by its place in the problem list (features/cases/cycle/stepLinks.ts), so the same dot stands in front of the
+     problem and under every step that is for it. They are small graphics next to the problem's name (never the only way to tell problems apart): each is at least 3:1 on a surface. */
+  --pdot-1: #0896c0;
+  --pdot-2: #6d5bd0;
+  --pdot-3: #9a5b00;
+  --pdot-4: #0e9f6e;
+  --pdot-5: #d6456f;
+  --pdot-6: #3f6fe0;
+  --pdot-7: #6f8f1a;
+  --pdot-8: #66758a;
   /* Heat scale (Owner Console heat grids): five steps from empty to busiest, each with a text colour that is at least 4.5:1 on it. */
   --heat-0: #eef2f6;
   --heat-0-ink: #4a5568;
@@ -142,6 +152,14 @@
   --chart-1: #35c3ea;
   --chart-2: #a99bff;
   --chart-3: #e6a94a;
+  --pdot-1: #35c3ea;
+  --pdot-2: #a99bff;
+  --pdot-3: #e6a94a;
+  --pdot-4: #34d399;
+  --pdot-5: #f0749a;
+  --pdot-6: #7aa2ff;
+  --pdot-7: #a3c93a;
+  --pdot-8: #9aa8bb;
   --heat-0: #19202b;
   --heat-0-ink: #a9b3c1;
   --heat-1: #123a49;
