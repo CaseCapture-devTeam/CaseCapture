@@ -6,6 +6,8 @@ import { teethSummary, type BilingualContent, type FoundLine, type PageContent, 
 import { imageSize } from './imageSize';
 import { pageWords, type PageWords } from './pageWords';
 import { stageIsOpen } from './stageOpen';
+import { RETENTION_CSS, retentionCards } from './retention/cardsHtml';
+import { formatTimeLabel } from './retention/time';
 
 /**
  * The patient page as ONE standalone HTML document: inline styles, no script of any kind, nothing loaded from anywhere (the pictures are inside
@@ -718,6 +720,14 @@ export function whatsappHref(number: string, text: string): string {
   return `https://wa.me/${number.replace(/\D/g, '')}?text=${encodeURIComponent(text)}`;
 }
 
+/** The before and the after picture of the case, side by side, for the celebration card ('' when the page does not show both). */
+function pairHtml(content: PageContent, w: PageWords, shared: Shared): string {
+  const all = [...content.photos, ...content.found.flatMap((l) => l.photos ?? []), ...(content.alsoNoted ?? []).flatMap((l) => l.photos ?? [])];
+  const before = all.find((p) => p.role === 'before');
+  const after = all.find((p) => p.role === 'after');
+  return before && after ? photosHtml([before, after], w, false, shared) : '';
+}
+
 /** One language's copy of the page, as the `<main>` it is made of. */
 function copyHtml(content: PageContent, k: Copy, shared: Shared, logoBox: { w: number; h: number } | null, origin: string): string {
   const { w } = k;
@@ -739,7 +749,21 @@ function copyHtml(content: PageContent, k: Copy, shared: Shared, logoBox: { w: n
       : '';
   const teeth = content.teeth?.items.length || content.teeth?.groups?.length ? teethHtml(content, content.teeth, shared, k) : '';
 
-  const visit = content.nextVisit ? `<section aria-labelledby="${k.p}h-visit"><h2 id="${k.p}h-visit">${esc(w.nextVisit)}</h2><p class="visit">${esc(content.nextVisit)}</p></section>` : '';
+  // The cards that bring the patient back (visit, delay, care, finish, notifications): written hidden, shown by the page's parent on the day. With the visit card the static "next visit" section steps aside (`vstatic`).
+  const facts = content.retention;
+  const cards = facts
+    ? retentionCards({
+        content,
+        facts,
+        lang: k.lang,
+        p: k.p,
+        wa: (text) => (content.whatsapp ? whatsappHref(content.whatsapp, text) : null),
+        pair: pairHtml(content, w, shared),
+        visitLabel: content.nextVisit,
+        timeLabel: facts.visit?.time ? formatTimeLabel(facts.visit.time, k.lang) : null,
+      })
+    : { top: '', afterProgress: '', visit: '' };
+  const visit = content.nextVisit ? `<section${cards.visit ? ' class="vstatic"' : ''} aria-labelledby="${k.p}h-visit"><h2 id="${k.p}h-visit">${esc(w.nextVisit)}</h2><p class="visit">${esc(content.nextVisit)}</p></section>${cards.visit}` : '';
   const ask = content.whatsapp
     ? `<section aria-label="${esc(w.ask)}"><a class="btn" href="${esc(whatsappHref(content.whatsapp, w.askText))}" target="_blank" rel="noopener">${esc(w.ask)}</a><p class="hint">${esc(w.askHint)}</p></section>`
     : '';
@@ -751,7 +775,9 @@ function copyHtml(content: PageContent, k: Copy, shared: Shared, logoBox: { w: n
     `<main class="page">` +
     head +
     `<div>${content.firstName ? `<p class="kicker"><bdi>${around(w.hello, content.firstName)}</bdi></p>` : ''}<h1>${esc(w.title)}</h1><p class="intro">${esc(w.intro)}</p></div>` +
+    cards.top +
     progressHtml(content, k) +
+    cards.afterProgress +
     teeth +
     found +
     timelineHtml(content, shared, k) +
@@ -782,11 +808,13 @@ export function renderPatientPage(contents: BilingualContent, images: Readonly<R
   const bar = `<div class="lgbar"><div class="lgs" role="group" aria-label="${esc(LANGUAGE_NAME)}"><label for="lg-en" lang="en">English</label><label for="lg-ar" lang="ar">العربية</label></div></div>`;
 
   const body = bar + copy(en, contents.en) + copy(ar, contents.ar);
-  const thumbs = (body.includes('<svg class="th"') ? THUMB_CSS : '') + (body.includes('<li class="fb">') ? FOUND_CSS : '');
+  const thumbs = (body.includes('<svg class="th"') ? THUMB_CSS : '') + (body.includes('<li class="fb">') ? FOUND_CSS : '') + (contents.en.retention ? RETENTION_CSS : '');
 
   return (
     `<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8">` +
     `<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><meta name="color-scheme" content="light dark">` +
+    // What the page's parent needs to decide, on the patient's phone, which cards are due today (still no script in the page itself).
+    `${contents.en.retention ? `<meta name="cc-retention" content="${esc(JSON.stringify(contents.en.retention))}">` : ''}` +
     // Only a page with tooth links needs it: see the note at the top of this file.
     `${hasTeeth ? '<base href="about:srcdoc">' : ''}` +
     `<title>${esc(en.w.docTitle)} · ${esc(ar.w.docTitle)}</title><style>${STYLE(`${shared.size || logo ? PICTURE_CSS : ''}${thumbs}${hasTeeth ? TEETH_CSS : ''}`)}</style></head><body>` +

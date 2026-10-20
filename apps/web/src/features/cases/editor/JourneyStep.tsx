@@ -31,6 +31,7 @@ import { useStepGroups } from './StepGroups';
 import { moveStepTo, undoIfLast } from './decideActions';
 import { useEditorWords } from './useEditorWords';
 import { StepZones, StepZonesContext, useStepZones, useStepZoneValue, type DraggedStep, type StepHit } from './stepDrop';
+import { NextVisitFields } from './NextVisitFields';
 import { StepTeethDialog, teethInName, teethText, teethWords, useCaseTeeth } from './StepTeeth';
 import { addOwnStage, addStageFrom, bringBackStage, changeDoneDate, changeNextVisit, changeNote, changeOwner, clearSpecialist, dropStage, inviteSpecialist, pickSpecialist, renameStage, setStageChips, shiftStage, specialistNotified, tapStep } from './journeyActions';
 import { scrollBehavior } from '@/features/motion/motion';
@@ -304,9 +305,7 @@ function NextVisit({ value }: { value: string | null }) {
         <label htmlFor={id} className="text-[12px] font-semibold text-ink-3">
           {t('journey.nextVisit')}
         </label>
-        <div className="w-44">
-          <Input id={id} type="date" value={value ?? ''} onChange={(e) => changeNextVisit(e.target.value || null)} />
-        </div>
+        <NextVisitFields value={value} dateId={id} timeId={`${id}-time`} />
       </div>
       {value && (
         <IconButton label={t('journey.nextVisitClear')} variant="secondary" onClick={() => changeNextVisit(null)}>

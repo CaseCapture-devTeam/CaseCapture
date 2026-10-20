@@ -14,6 +14,7 @@ import { caseSignature } from '@/features/share/signature';
 import { allLocalShares, loadShares, type ShareLocal } from '@/features/share/store';
 import { shareIsStale, updateSharedCopyUnlocked, type UpdateOutcome } from '@/features/share/update';
 import { tryPageLock } from './pageLock';
+import { remindersTick } from '@/features/patientPage/retention/reminders';
 import { useAutoTrouble } from './trouble';
 
 /**
@@ -39,6 +40,8 @@ const TROUBLE_AFTER = 3;
 /** The first look after the app opens waits this long (the first backup pass goes first), and the cases follow each other this far apart. */
 export const START_DELAY_MS = 20_000;
 export const START_STAGGER_MS = 4_000;
+/** The patient reminders are looked at this often while the app is open. */
+export const REMIND_EVERY_MS = 30 * 60_000;
 /** A page that was busy (another tab is sending it) is looked at again after this. */
 const BUSY_RETRY_MS = 15_000;
 
@@ -71,6 +74,11 @@ export interface AutoDeps {
   setMarker: (caseId: string, marker: Marker) => Promise<void>;
   /** A quiet toast ("Patient page updated" / "Shared case updated"). */
   toast: (what: 'patient' | 'share') => void;
+  /**
+   * The patient reminders (`features/patientPage/retention/reminders.ts`): which patients are due a short "News about your treatment" push is decided on THIS device, from the cases and the dentist's
+   * choices, and asked of the server one page at a time (it refuses a second one inside a week). Never throws. Left out = no reminders (tests).
+   */
+  remind?: () => Promise<unknown>;
 }
 
 /**
@@ -368,6 +376,7 @@ function realDeps(toastFor: (what: 'patient' | 'share') => void): AutoDeps {
       await db.kv.put({ key: markerKey(id), value: m });
     },
     toast: toastFor,
+    remind: () => remindersTick(),
   };
 }
 
@@ -398,6 +407,12 @@ export function startAutoUpdate(toastFor: (what: 'patient' | 'share') => void, o
   };
   lookAll(START_DELAY_MS, START_STAGGER_MS);
 
+  // The patient reminders: a little after the app opens (the cases and the first backup pass go first), then every half hour while it is open, when it comes back on screen and when the connection returns.
+  // The engine itself keeps to the dentist's time of day, tries a page once a day, and the server allows one reminder a week per page.
+  const remind = () => void d.remind?.().catch(() => undefined);
+  const remindFirst = setTimeout(remind, START_DELAY_MS + 10_000);
+  const remindEvery = setInterval(remind, REMIND_EVERY_MS);
+
   const onOnline = () => {
     const ids = [...waiting];
     waiting.clear();
@@ -406,6 +421,7 @@ export function startAutoUpdate(toastFor: (what: 'patient' | 'share') => void, o
   const onVisible = () => {
     if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
     onOnline();
+    remind();
   };
   if (typeof window !== 'undefined') window.addEventListener('online', onOnline);
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible);
@@ -418,6 +434,8 @@ export function startAutoUpdate(toastFor: (what: 'patient' | 'share') => void, o
   });
 
   const stop = () => {
+    clearTimeout(remindFirst);
+    clearInterval(remindEvery);
     off();
     offBrand();
     unsubSession();

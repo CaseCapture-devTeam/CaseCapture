@@ -136,7 +136,7 @@ export interface CaseJourney {
     /** `false` = a stage the dentist wrote themself with "No suggestions": its step chips offer no presets. Missing = suggest that specialty's steps. */
     suggest?: false;
   }>;
-  /** Next visit, YYYY-MM-DD (typed by the dentist; shown later on the patient page). */
+  /** Next visit: `YYYY-MM-DD`, or `YYYY-MM-DDTHH:MM` when the dentist gave a time (typed by the dentist; shown on the patient page). */
   nextVisit?: string;
   /**
    * Photos linked to steps, keyed like `marks` (`<stageId>|<chipKey(text)>`). `id` is a photo of this case, `r` its role in the step: before,

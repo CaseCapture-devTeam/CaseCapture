@@ -13,11 +13,9 @@ export interface RetentionFacts {
   group: PatientRhythmGroup;
   /** The clinic's name, only for the patient's phone (the notification title and the Home Screen name). */
   clinic: string;
-  /** The dentist's ACCOUNT public key (SPKI, base64url) the page locks answers with; null = this device has no account lock (the page then shows no card that needs an answer). */
-  owner: string | null;
   /** The clinic's Google review link (https), or ''. */
   review: string;
-  /** The messages the dentist switched on (Settings -> Patient reminders). `notify` = the "Notify me" card is offered. */
+  /** The messages the dentist switched on (Settings -> Patient reminders). `notify` = the "Notify me" card is offered. (The key an answer is locked with is NOT here: the page asks the server for the dentist's public key when it opens, so two devices of one dentist always build the same page.) */
   on: { confirm: boolean; checkin: boolean; late: boolean; finished: boolean; notify: boolean };
   /** The next visit, as the dentist typed it: a date (`YYYY-MM-DD`) and an optional time (`HH:MM`). Null = none (or already past when the page was built). */
   visit: { date: string; time?: string } | null;

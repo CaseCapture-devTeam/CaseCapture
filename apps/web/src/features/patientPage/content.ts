@@ -1,7 +1,7 @@
-import { plainToothOption, rootOf } from '@casecapture/shared';
+import { plainToothOption, rootOf, type PatientReminders } from '@casecapture/shared';
 import type { CaseRecord, Tag } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
-import { deriveJourney, fromDateInput, stepWhen, toDateInput, type StageView } from '@/features/cases/journey';
+import { deriveJourney, fromDateInput, stepWhen, toDateInput, visitDate, type StageView } from '@/features/cases/journey';
 import { NO_APP_WORDS, buildAppWords, type AppWords } from '@/features/cases/appWords';
 import { toothJourney, toothState } from '@/features/cases/toothJourney';
 import { toothName, toothText, type Dentition, type NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
@@ -15,6 +15,8 @@ import { hasColleague, teamCredit, type CreditMember, type CreditRow } from '@/f
 import { formatDoctor } from '@/lib/text';
 import { diagnosisPoints } from '@/features/cases/diagnosisPoints';
 import type { PointKind } from '@/features/cases/cycle/pointKind';
+import { buildFacts, mergeFacts } from './retention/facts';
+import type { RetentionFacts } from './retention/types';
 import { chipOf, findingRefs, photosByLine, placeInPanels, type FindingRef } from './findingPhotos';
 import { pageWords } from './pageWords';
 import { pairOf, type PhotoMeta } from './photos';
@@ -180,6 +182,8 @@ export interface PageContent {
   /** The clinic's WhatsApp number (digits, optional +), or null: the "I have a question" button needs it. */
   whatsapp: string | null;
   madeWith: boolean;
+  /** What the page needs to bring the patient back (visit, delay, care after surgery, finish, notifications): the dentist's device works it out, the patient's phone decides what is due today. Absent when "Patient reminders" is off, so such a page keeps the content (and the fingerprint) it always had. */
+  retention?: RetentionFacts;
 }
 
 /** The dentist's own wording, by line key, for each language of the page (a line edited in English is not edited in Arabic). */
@@ -220,6 +224,8 @@ export interface ContentOptions {
   today?: string;
   /** The words the app wrote in the case, in both languages (worked out from the case when left out; `patientPageContents` works them out once for both languages). */
   words?: AppWords;
+  /** The dentist's "Patient reminders" choices and account public key: when given (and switched on), the content carries `retention`. */
+  retention?: { prefs: PatientReminders };
 }
 
 /** The longest wording a dentist may give one line. */
@@ -571,7 +577,8 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWo
   const done = all.filter((x) => x.status === 'done').length;
   const total = all.length;
   const today = opts.today ?? toDateInput(Date.now());
-  const visit = view.nextVisit && view.nextVisit >= today ? formatVisit(view.nextVisit, lang) : null;
+  const visitDay = visitDate(view.nextVisit);
+  const visit = visitDay && visitDay >= today ? formatVisit(visitDay, lang) : null;
 
   // The general group holds the ticked photos that are shown nowhere else, in the order the dentist set: a photo linked to a problem is under that problem's line and a photo of a step is under
   // its step, so nothing is shown twice in the section. (`everyPhotoAtTop`, picture B: every ticked photo, the linked ones again; the same picture again is only another `<use>`, no extra bytes.)
@@ -581,6 +588,25 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWo
     .map((id) => ({ id, role: roleOf(id) }));
 
   const doctor = formatDoctor(c.doctor || opts.doctor || '', lang);
+  // The facts that bring the patient back: only when the dentist's "Patient reminders" are on. A before and an after picture count when both are on the page.
+  const havePair = [...photos, ...foundLines.flatMap((l) => l.photos ?? []), ...notedLines.flatMap((l) => l.photos ?? [])];
+  const nowStep = stages.flatMap((s) => s.steps.map((x) => ({ s, x }))).find((e) => e.x.status === 'now');
+  const retention = opts.retention
+    ? buildFacts({
+        c,
+        view,
+        prefs: opts.retention.prefs,
+        clinic: opts.clinic.trim(),
+        today,
+        pair: havePair.some((p) => p.role === 'before') && havePair.some((p) => p.role === 'after'),
+        todayLines: {
+          lang,
+          lines: nowStep ? nowStep.s.steps.filter((x) => x.status !== 'done').map((x) => x.text) : [],
+          nowChip: nowStep ? (nowStep.x.key.split('|')[1] ?? nowStep.x.key) : null,
+          nowText: nowStep ? nowStep.x.text : null,
+        },
+      })
+    : null;
   return {
     v: 1,
     lang,
@@ -597,6 +623,7 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWo
     nextVisit: visit,
     whatsapp: opts.whatsapp && /\d/.test(opts.whatsapp) ? opts.whatsapp : null,
     madeWith: opts.madeWith,
+    ...(retention ? { retention } : {}),
   };
 }
 
@@ -615,10 +642,11 @@ export interface BilingualOptions extends Omit<ContentOptions, 'lang' | 'say'> {
 export function patientPageContents(c: CaseRecord, sp: Specialty, wording: PageWording | null, opts: BilingualOptions): BilingualContent {
   const { say, ...rest } = opts;
   const words = rest.words ?? buildAppWords(c, treeFor(c));
-  return {
-    en: patientPageContent(c, sp, wording, { ...rest, words, lang: 'en', say: say.en }),
-    ar: patientPageContent(c, sp, wording, { ...rest, words, lang: 'ar', say: say.ar }),
-  };
+  const en = patientPageContent(c, sp, wording, { ...rest, words, lang: 'en', say: say.en });
+  const ar = patientPageContent(c, sp, wording, { ...rest, words, lang: 'ar', say: say.ar });
+  // The retention facts are one thing for both copies of the page; each language only added what the visit's lines say in its own words.
+  const retention = mergeFacts(en.retention, ar.retention);
+  return retention ? { en: { ...en, retention }, ar: { ...ar, retention } } : { en, ar };
 }
 
 /** The same change made to both languages. */

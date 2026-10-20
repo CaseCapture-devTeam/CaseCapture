@@ -43,8 +43,9 @@ const en = {
     moved: 'Moved to position {{pos}} of {{total}}',
   },
   nextVisit: 'Next visit',
-  nextVisitHint: 'Shown on the page. Leave it empty if there is none yet.',
+  nextVisitHint: 'Shown on the page. Leave it empty if there is none yet. Add a time if you like: the patient can then add the visit to the phone calendar.',
   nextVisitClear: 'Clear the date',
+  nextVisitTime: 'Time of the visit (optional)',
   whatsapp: {
     label: 'Clinic WhatsApp number',
     hint: "Patients tap 'I have a question' to reach you on WhatsApp.",
@@ -271,8 +272,9 @@ const ar = {
     moved: 'تم النقل إلى الموضع {{pos}} من {{total}}',
   },
   nextVisit: 'الزيارة القادمة',
-  nextVisitHint: 'تظهر في الصفحة. اتركها فارغة إن لم يُحدَّد موعد بعد.',
+  nextVisitHint: 'تظهر في الصفحة. اتركها فارغة إن لم يُحدَّد موعد بعد. يمكنك إضافة وقت، فيستطيع المريض إضافة الزيارة إلى تقويم هاتفه.',
   nextVisitClear: 'مسح التاريخ',
+  nextVisitTime: 'وقت الزيارة (اختياري)',
   whatsapp: {
     label: 'رقم واتساب العيادة',
     hint: 'يضغط المريض على «عندي سؤال» ليصل إليك عبر واتساب.',

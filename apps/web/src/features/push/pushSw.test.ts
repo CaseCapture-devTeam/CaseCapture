@@ -66,10 +66,12 @@ function load(opts: { clients?: FakeClient[]; language?: string; userAgent?: str
   return { handlers, shown, opened, worker, fire, push, subscribe, list };
 }
 
-const payload = (over: Record<string, unknown> = {}): PushPayload => ({ type: 'shared_activity', teamCaseId: 'tc-1', fromName: 'Dr Mona', kind: 'comment', lang: 'en', ...over }) as PushPayload;
+/** What a dentist's phone is sent (a patient's phone has its own shape: pushSw.patient.test.ts). */
+type DentistPayload = Exclude<PushPayload, { type: 'patient_news' }>;
+const payload = (over: Record<string, unknown> = {}): DentistPayload => ({ type: 'shared_activity', teamCaseId: 'tc-1', fromName: 'Dr Mona', kind: 'comment', lang: 'en', ...over }) as DentistPayload;
 /** The payload the server sends for an account notice (no case, no kind, no stage). */
-const accountPayload = (type: (typeof PUSH_ACCOUNT_TYPES)[number], lang: 'en' | 'ar' = 'en', fromName?: string): PushPayload =>
-  (fromName === undefined ? { type, lang } : { type, fromName, lang }) as PushPayload;
+const accountPayload = (type: (typeof PUSH_ACCOUNT_TYPES)[number], lang: 'en' | 'ar' = 'en', fromName?: string): DentistPayload =>
+  (fromName === undefined ? { type, lang } : { type, fromName, lang }) as DentistPayload;
 const ENTRY_KINDS = ['step', 'comment', 'proposal', 'decision', 'photo', 'chart'] as const;
 
 describe('push-sw.js: what a push says', () => {
