@@ -61,7 +61,7 @@ function HostingCard({ id, figure, recommended, costs, prices, lang }: { id: Hos
 }
 
 /** "The same usage on three kinds of hosting": three cards with the monthly figures from the owner's price list, and the button that opens the price list. */
-export function HostingCards({ figures, recommended, costs, prices, lang, onEditPrices }: { figures: HostingFigure[]; recommended: HostingId | null; costs: UsageCosts; prices: HostingPrices; lang: string; onEditPrices: () => void }) {
+export function HostingCards({ figures, recommended, costs, prices, lang, onEditPrices }: { figures: HostingFigure[]; recommended: HostingId | null; costs: UsageCosts; prices: HostingPrices; lang: string; onEditPrices?: () => void }) {
   const { t } = useTranslation();
   return (
     <section id="usage-hosting" aria-labelledby="usage-hosting-title" className="flex scroll-mt-4 flex-col gap-3">
@@ -72,9 +72,11 @@ export function HostingCards({ figures, recommended, costs, prices, lang, onEdit
           </h2>
           <p className="m-0 mt-0.5 text-[13.5px] text-ink-3">{prices.checkedAt ? t('console.usage.hosting.checked', { date: formatDay(`${prices.checkedAt}T12:00:00Z`, lang) }) : t('console.usage.hosting.unchecked')}</p>
         </div>
-        <Button variant="secondary" className="min-h-11" icon={<Pencil className="size-4" aria-hidden />} onClick={onEditPrices}>
-          {t('console.usage.hosting.editPrices')}
-        </Button>
+        {onEditPrices && (
+          <Button variant="secondary" className="min-h-11" icon={<Pencil className="size-4" aria-hidden />} onClick={onEditPrices}>
+            {t('console.usage.hosting.editPrices')}
+          </Button>
+        )}
       </div>
       <div className="mt-2 grid grid-cols-1 gap-4 lg:grid-cols-3">
         {HOSTING_IDS.map((id) => (

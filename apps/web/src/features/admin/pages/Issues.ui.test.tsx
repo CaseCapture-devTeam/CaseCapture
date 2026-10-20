@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AdminMeResponse, StaffRole } from '@casecapture/shared';
+import { DEFAULT_ROLE_PERMISSIONS, type AdminMeResponse, type Permission, type StaffRole } from '@casecapture/shared';
 import i18n from '@/i18n';
 import { ApiError } from '@/features/auth/api';
 import { ToastHost } from '@/ui/overlays';
@@ -32,8 +32,8 @@ beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
 
-function setRole(role: StaffRole) {
-  useAdmin.setState({ status: 'ready', me: { user: { id: 'u1', name: 'Owner', email: 'o@example.com', phone: '+201000000001', role }, role, permissions: ['overview.view'], mfa: { enabled: true } } as AdminMeResponse });
+function setRole(role: StaffRole, permissions: Permission[] = ['overview.view', 'issues.view', 'issues.manage']) {
+  useAdmin.setState({ status: 'ready', me: { user: { id: 'u1', name: 'Owner', email: 'o@example.com', phone: '+201000000001', role }, role, permissions, mfa: { enabled: true } } as AdminMeResponse });
 }
 const wide = (matches: boolean) => {
   window.matchMedia = ((query: string) => ({ matches: matches && query.includes('min-width'), media: query, onchange: null, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false })) as typeof window.matchMedia;
@@ -88,16 +88,15 @@ const click = async (el: HTMLElement | undefined | null) => {
 const button = (label: string, scope: ParentNode = document) => $$('button', scope).find((b) => norm(b.textContent) === label);
 
 describe('Issues: the console entry', () => {
-  it('is in the Admin group for the owner and for managers; other staff and the roles editor do not get it', () => {
-    const ids = (role: string) => visibleNav(['overview.view', 'team.manage', 'insights.view', 'support.reply'], role).flatMap((g) => g.items.map((i) => i.id));
-    expect(ids('owner')).toContain('issues');
-    expect(ids('manager')).toContain('issues');
-    for (const role of ['support', 'payments', 'content', 'marketing', 'viewer']) expect(ids(role), role).not.toContain('issues');
-    expect(NAV_ITEMS.find((i) => i.id === 'issues')).toMatchObject({ to: '/admin/issues', group: 'admin', roles: ['owner', 'manager'] });
+  it('is in the Admin group for whoever holds issues.view (the owner, managers, developers, viewers); the other roles do not get it', () => {
+    const ids = (role: StaffRole) => visibleNav(DEFAULT_ROLE_PERMISSIONS[role], role).flatMap((g) => g.items.map((i) => i.id));
+    for (const role of ['owner', 'manager', 'developer', 'viewer'] as const) expect(ids(role), role).toContain('issues');
+    for (const role of ['support', 'payments', 'content', 'marketing'] as const) expect(ids(role), role).not.toContain('issues');
+    expect(NAV_ITEMS.find((i) => i.id === 'issues')).toMatchObject({ to: '/admin/issues', group: 'admin', permission: 'issues.view' });
   });
 
-  it('a role that is not allowed sees "no access" and nothing is asked of the server', async () => {
-    setRole('support');
+  it('a role without issues.view sees "no access" and nothing is asked of the server', async () => {
+    setRole('support', [...DEFAULT_ROLE_PERMISSIONS.support]);
     await show();
     expect(list).not.toHaveBeenCalled();
     expect(overview).not.toHaveBeenCalled();
@@ -328,5 +327,17 @@ describe('Issues: Arabic', () => {
     expect(text($('[data-issues="worst-sentence"]'))).toContain('Vodafone Egypt (AS36935)');
     expect(text($('[data-explain-row="meaning"]'))).toContain('نجحت جولة مزامنة');
     await i18n.changeLanguage('en');
+  });
+});
+
+describe('Issues: someone who may look but not change (no issues.manage)', () => {
+  it('opens a group and reads its status, fixed build and note, with no way to save', async () => {
+    setRole('viewer', ['issues.view']);
+    await show('/admin/issues?g=sync.failed.timeout_drive');
+    expect($('[data-issues="drawer-title"]')?.textContent).toBe('sync.failed.timeout_drive');
+    expect($('[data-issues="track-readonly"]')).not.toBeNull();
+    expect($('[data-issues="track"]')).toBeNull();
+    expect($('[data-testid="issue-save"]')).toBeNull();
+    expect($('#issue-owner-note')).toBeNull();
   });
 });

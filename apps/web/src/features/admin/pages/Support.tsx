@@ -11,6 +11,7 @@ import type { ImageSource } from '@/features/support/ChatImage';
 import { canSend, mergeMessages, showCounter, visiblePending, type LocalMessage } from '@/features/support/logic';
 import { adminApi } from '../api';
 import { errorText } from '../errors';
+import { can, useAdmin } from '../access';
 import { formatShortDay, formatTime, initials, whatsappLink } from '../format';
 import { CANNED_REPLIES, fillCanned, guessLang, insertCanned, isInboxFilter, mergeRefresh, filterQuery, type InboxFilter, INBOX_FILTERS } from '../supportLogic';
 import { useSupportBadge } from '../supportStore';
@@ -71,6 +72,7 @@ export default function Support() {
 /* ------------------------------ the list ------------------------------ */
 
 function InboxList({ activeId }: { activeId?: string }) {
+  const showBilling = can(useAdmin((s) => s.me?.permissions), 'users.billing');
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const loc = useLocation();
@@ -190,7 +192,7 @@ function InboxList({ activeId }: { activeId?: string }) {
                       <span className="shrink-0 text-[12px] text-ink-3 tnum">{when(it.lastMessageAt)}</span>
                     </span>
                     <span className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                      <PlanBadge planCode={it.user.planCode} name={it.user.planName[lang === 'ar' ? 'ar' : 'en']} />
+                      {showBilling && <PlanBadge planCode={it.user.planCode} name={it.user.planName[lang === 'ar' ? 'ar' : 'en']} />}
                       {it.needsHuman && it.status === 'open' && <Badge tone="danger">{t('console.support.needsYou')}</Badge>}
                       {it.status === 'resolved' && <Badge tone="ok">{t('console.support.resolvedTag')}</Badge>}
                     </span>
@@ -233,6 +235,10 @@ function InboxList({ activeId }: { activeId?: string }) {
 /* ------------------------------ one conversation ------------------------------ */
 
 function ThreadView({ id }: { id: string }) {
+  // A role without `users.contact` / `users.billing` (the Developer) sees the dentist's name and the conversation, not the phone, e-mail or plan (the server leaves them out too).
+  const adminPermissions = useAdmin((s) => s.me?.permissions);
+  const showContact = can(adminPermissions, 'users.contact');
+  const showBilling = can(adminPermissions, 'users.billing');
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const [data, setData] = useState<AdminSupportThreadResponse | null>(null);
@@ -379,27 +385,31 @@ function ThreadView({ id }: { id: string }) {
               <span className="truncate">{user.name}</span>
               <ExternalLink className="size-3.5 shrink-0 text-ink-3" aria-label={t('console.support.openProfile')} />
             </Link>
-            <PlanBadge planCode={user.planCode} name={user.planName[lang === 'ar' ? 'ar' : 'en']} />
+            {showBilling && <PlanBadge planCode={user.planCode} name={user.planName[lang === 'ar' ? 'ar' : 'en']} />}
             {data.thread.needsHuman && !resolved && <Badge tone="danger">{t('console.support.needsYou')}</Badge>}
             {resolved && <Badge tone="ok">{t('console.support.resolvedTag')}</Badge>}
           </h2>
-          <p className="mt-0.5 flex flex-wrap gap-x-3 text-[12.5px] text-ink-3">
-            <span dir="ltr" className="tnum">{user.phone}</span>
-            <span dir="ltr" className="truncate">{user.email}</span>
-          </p>
+          {showContact && (
+            <p className="mt-0.5 flex flex-wrap gap-x-3 text-[12.5px] text-ink-3">
+              <span dir="ltr" className="tnum">{user.phone}</span>
+              <span dir="ltr" className="truncate">{user.email}</span>
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-2">
-          <a
-            href={whatsappLink(user.phone)}
-            target="_blank"
-            rel="noopener noreferrer"
-            title={t('console.support.whatsappOpen')}
-            aria-label={t('console.support.whatsappOpen')}
-            className="inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-line bg-surface px-3 text-[13px] font-semibold text-ink-2 transition-colors duration-150 hover:border-line-strong hover:bg-surface-2 hover:text-ink"
-          >
-            <Phone className="size-4" aria-hidden />
-            {t('console.support.whatsapp')}
-          </a>
+          {showContact && (
+            <a
+              href={whatsappLink(user.phone)}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={t('console.support.whatsappOpen')}
+              aria-label={t('console.support.whatsappOpen')}
+              className="inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-line bg-surface px-3 text-[13px] font-semibold text-ink-2 transition-colors duration-150 hover:border-line-strong hover:bg-surface-2 hover:text-ink"
+            >
+              <Phone className="size-4" aria-hidden />
+              {t('console.support.whatsapp')}
+            </a>
+          )}
           {resolved ? (
             <Button size="md" variant="secondary" loading={busy} icon={<RotateCcw className="size-4" aria-hidden />} onClick={() => void setStatus('open')}>
               {t('console.support.reopen')}

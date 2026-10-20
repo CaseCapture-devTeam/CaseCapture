@@ -216,6 +216,24 @@ describe('Team → Invite someone: the two ways', () => {
     expect(norm(document.body.textContent)).toContain('Dr Dina 1 was added to the team as Support');
   });
 
+  it('the Developer role is in the picker with its one-line description, in English and in Arabic', async () => {
+    usersList.mockResolvedValue({ items: [dentist(1)], total: 1, nextCursor: null });
+    teamPromote.mockResolvedValue({ id: dentist(1).id, name: 'Dr Dina 1', email: 'dina1@example.com', phone: '+20100000001', role: 'developer', status: 'active', mfaEnabled: false, lastLoginAt: null, createdAt: '2026-10-01T00:00:00.000Z' } satisfies StaffMemberDto);
+    await openDialog();
+    await typeSearch('dina');
+    await until(() => dialogText().includes('Dr Dina 1'));
+    await click(byText(/Dr Dina 1/, dialog()!));
+    const select = byId<HTMLSelectElement>('add-role');
+    expect([...select.options].find((o) => o.value === 'developer')!.textContent).toBe('Developer');
+    await choose(select, 'developer');
+    expect(dialogText()).toContain('Developer — sees support, usage, issues and the audit log to fix problems; no money, no accounts.');
+    // the Arabic words (the same keys the picker uses)
+    expect(i18n.t('console.roles.developer', { lng: 'ar' })).toBe('مطوّر');
+    expect(i18n.t('console.roleHelp.developer', { lng: 'ar' })).toBe('مطوّر — يرى الدعم والاستخدام والمشاكل وسجل المراجعة ليصلح الأعطال؛ بلا أموال وبلا حسابات.');
+    await click(byText('Give this role'));
+    expect(teamPromote).toHaveBeenCalledWith({ userId: dentist(1).id, role: 'developer' });
+  });
+
   it('"Choose someone else" goes back to the search', async () => {
     usersList.mockResolvedValue({ items: [dentist(1)], total: 1, nextCursor: null });
     await openDialog();
@@ -237,7 +255,7 @@ describe('Team → Invite someone: the two ways', () => {
       await click(byText(/Dr Dina 1/, dialog()!));
       const option = [...byId<HTMLSelectElement>('add-role').options].find((o) => o.value === 'owner')!;
       expect([me, option.disabled]).toEqual([me, disabled]);
-      expect([...byId<HTMLSelectElement>('add-role').options].map((o) => o.value)).toEqual(['owner', 'manager', 'payments', 'support', 'content', 'marketing', 'viewer']);
+      expect([...byId<HTMLSelectElement>('add-role').options].map((o) => o.value)).toEqual(['owner', 'manager', 'payments', 'support', 'content', 'marketing', 'developer', 'viewer']);
       act(() => root?.unmount());
       host?.remove();
       root = host = null;

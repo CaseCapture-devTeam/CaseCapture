@@ -91,6 +91,7 @@ const en = {
     support: 'Look up dentists, add notes, send reset links, extend trials.',
     content: 'Edit the dental content: specialties, chips and export designs.',
     marketing: 'See the Insights page and send announcements to dentists. Gifts of free credits stay with the owner.',
+    developer: 'Developer — sees support, usage, issues and the audit log to fix problems; no money, no accounts.',
     viewer: 'Can look, cannot change anything.',
   },
   errors: {
@@ -467,6 +468,7 @@ const ar = {
     support: 'الاطلاع على الأطباء وإضافة ملاحظات وإرسال روابط إعادة التعيين وتمديد التجارب.',
     content: 'تعديل المحتوى الطبي: التخصصات والاقتراحات وتصاميم التصدير.',
     marketing: 'الاطلاع على صفحة التحليلات وإرسال الإعلانات إلى الأطباء. أما هدايا الرصيد المجاني فتبقى للمالك.',
+    developer: 'مطوّر — يرى الدعم والاستخدام والمشاكل وسجل المراجعة ليصلح الأعطال؛ بلا أموال وبلا حسابات.',
     viewer: 'يمكنه الاطلاع فقط دون تغيير أي شيء.',
   },
   errors: {

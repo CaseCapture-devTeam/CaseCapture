@@ -1,5 +1,5 @@
 import { DEFAULT_TIME_ZONE, addCalendarDays } from '@casecapture/shared';
-import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, or, sql } from 'drizzle-orm';
 import { STAFF_ROLES, topupCredit, yearlyPoolCases } from '@casecapture/shared';
 import type {
   AdminPaymentRequestDto,
@@ -18,7 +18,7 @@ import type {
 } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import type { Db } from '../db/client.js';
-import { guard, guardExists, guardMissing, isGuardFailure, isUniqueViolation, optimistic, RETRY, selectBatch, type BatchItem } from '../db/atomic.js';
+import { guard, guardExists, guardMissing, isGuardFailure, isUniqueViolation, optimistic, queryRows, RETRY, selectBatch, type BatchItem } from '../db/atomic.js';
 import { likeCi, likePattern } from '../db/sql.js';
 import { bonusCredits, files, packs, paymentRequests, plans, quotaLedger, subscriptions, users, walletLedger } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
@@ -37,6 +37,7 @@ import { newStorageKey } from './files.js';
 import { timeZoneValueSql, zoneFromValue } from './timeZone.js';
 import { auditStmt, type AuditCtx } from './audit.js';
 import { getAllRolePermissions } from './permissions.js';
+import { realRoleSql } from './staffRoles.js';
 import { getCreditsSettings, groupGuards } from './consoleSettings.js';
 import { syncBalanceStmt } from './quota.js';
 import { emitNudge } from './live.js';
@@ -586,7 +587,8 @@ export async function createPaymentRequest(deps: BillingDeps, user: UserRow, fie
   // Tell every active staff member whose role may decide payments (the owner-edited role permissions decide who that is).
   const rolePerms = await getAllRolePermissions(db);
   const deciderRoles = STAFF_ROLES.filter((role) => rolePerms[role].includes('requests.decide'));
-  const admins = deciderRoles.length === 0 ? [] : await db.select({ id: users.id }).from(users).where(and(inArray(users.role, deciderRoles), eq(users.status, 'active')));
+  // The real role (a developer is a viewer account plus a mark, see services/staffRoles.ts), in the same one statement as before.
+  const admins = deciderRoles.length === 0 ? [] : await queryRows<{ id: string }>(db, sql`select u.id as id from users u where ${realRoleSql('u')} in (${sql.join(deciderRoles.map((role) => sql`${role}`), sql`, `)}) and u.status = 'active'`);
   const name = targetName(prepared);
 
   const storageKey = newStorageKey();

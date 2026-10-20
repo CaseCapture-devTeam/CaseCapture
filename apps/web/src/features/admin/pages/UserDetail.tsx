@@ -28,9 +28,10 @@ import { WalletTab } from './user/WalletTab';
 import { UserActionDialogs, type UserAction } from './user/UserActions';
 import { ReferralSwitch } from './user/ReferralSwitch';
 import { UserFeatures } from './user/UserFeatures';
+import { TechnicalTab } from './user/TechnicalTab';
 import { WhatsappSwitch } from './user/WhatsappSwitch';
 
-const TABS = ['overview', 'activity', 'subscriptions', 'payments', 'wallet', 'cases', 'devices', 'notes'] as const;
+const TABS = ['overview', 'activity', 'subscriptions', 'payments', 'wallet', 'cases', 'devices', 'technical', 'notes'] as const;
 type TabId = (typeof TABS)[number];
 
 /** The full-screen page for one dentist: who they are, where they stand, what they did, and every action you can take. */
@@ -43,7 +44,12 @@ export default function UserDetail() {
   const { data, error, reload, setData } = useLoader(() => adminApi.users.detail(id), [id]);
   const [q, patchQ] = useUrlState({ tab: 'overview' });
   const [action, setAction] = useState<UserAction | null>(null);
-  const tab: TabId = (TABS as readonly string[]).includes(q.tab) ? (q.tab as TabId) : 'overview';
+  // What this role may see of a dentist: contact details (phone, e-mail, notes), money (plan, payments, wallet), the technical view (devices, builds, problem reports, sync). The server leaves the rest out as well.
+  const showContact = can(permissions, 'users.contact');
+  const showBilling = can(permissions, 'users.billing');
+  const showTechnical = can(permissions, 'usage.view');
+  const tabs = TABS.filter((id2) => (id2 === 'subscriptions' || id2 === 'payments' || id2 === 'wallet' ? showBilling : id2 === 'notes' ? showContact : id2 === 'technical' ? showTechnical : true));
+  const tab: TabId = (tabs as readonly string[]).includes(q.tab) ? (q.tab as TabId) : 'overview';
   useSetCrumb(data?.profile.name);
 
   if (error && !data) return <ErrorState error={error} onRetry={() => void reload()} />;
@@ -81,7 +87,7 @@ export default function UserDetail() {
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
               <AccountStatusBadge status={profile.status} />
               {isStaffAccount && <RoleBadge role={profile.role} />}
-              <PlanBadge planCode={data.subscriptions.current?.planCode ?? 'trial'} name={planName} />
+              {showBilling && <PlanBadge planCode={data.subscriptions.current?.planCode ?? 'trial'} name={planName} />}
               {profile.emailVerified ? (
                 <Badge tone="ok">
                   <BadgeCheck className="size-3" aria-hidden />
@@ -94,7 +100,7 @@ export default function UserDetail() {
                 </Badge>
               )}
             </div>
-            {!isStaffAccount && (
+            {!isStaffAccount && showContact && (
               <div className="mt-2.5">
               <p className="flex flex-wrap items-center gap-x-4 text-[13px] text-ink-3">
                 {data.referral.invitedBy && (
@@ -118,6 +124,7 @@ export default function UserDetail() {
               </div>
               </div>
             )}
+            {showContact && (
             <div className="mt-3 flex flex-wrap gap-2">
               <a
                 href={whatsappLink(profile.phone, t('console.userDetail.whatsappText', { name: profile.name }))}
@@ -137,6 +144,7 @@ export default function UserDetail() {
                 <span dir="ltr" className="truncate">{profile.email}</span>
               </a>
             </div>
+            )}
           </div>
           {items.length > 0 && (
             <Menu
@@ -159,7 +167,7 @@ export default function UserDetail() {
 
       <Tabs.Root value={tab} onValueChange={(v) => patchQ({ tab: v })}>
         <Tabs.List aria-label={t('console.userDetail.sections')} className="no-scrollbar -mx-4 mb-5 flex gap-1 overflow-x-auto border-b border-line px-4 sm:mx-0 sm:px-0">
-          {TABS.map((id2) => (
+          {tabs.map((id2) => (
             <Tabs.Trigger
               key={id2}
               value={id2}
@@ -177,7 +185,7 @@ export default function UserDetail() {
         </Tabs.List>
 
         <Tabs.Content value="overview" className="outline-none">
-          <OverviewTab data={data} />
+          <OverviewTab data={data} showContact={showContact} showBilling={showBilling} />
         </Tabs.Content>
         <Tabs.Content value="activity" className="outline-none">
           <Section title={t('console.userDetail.tab.activity')} description={t('console.userDetail.activityHint')}>
@@ -198,6 +206,9 @@ export default function UserDetail() {
         </Tabs.Content>
         <Tabs.Content value="devices" className="outline-none">
           <DevicesTab sessions={data.sessions} canEdit={canEdit} onLogoutAll={() => setAction('logoutAll')} />
+        </Tabs.Content>
+        <Tabs.Content value="technical" className="outline-none">
+          {showTechnical && <TechnicalTab userId={profile.id} />}
         </Tabs.Content>
         <Tabs.Content value="notes" className="outline-none">
           <NotesTab userId={profile.id} notes={data.notes} canEdit={canEdit} onChange={(notes) => patch((d) => ({ ...d, notes }))} />
@@ -220,7 +231,7 @@ function Meter({ value, max, label }: { value: number; max: number | null; label
   );
 }
 
-function OverviewTab({ data }: { data: AdminUserDetailResponse }) {
+function OverviewTab({ data, showContact, showBilling }: { data: AdminUserDetailResponse; showContact: boolean; showBilling: boolean }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const content = useContent((s) => s.doc);
@@ -228,13 +239,12 @@ function OverviewTab({ data }: { data: AdminUserDetailResponse }) {
   const onTrial = !data.subscriptions.current;
   return (
     <div className="flex flex-col gap-5">
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+    <div className={cx('grid gap-5', showBilling && 'lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]')}>
       <Section title={t('console.userDetail.profile')}>
         <PropertyList
           items={[
             { label: t('console.userDetail.name'), value: profile.name },
-            { label: t('console.userDetail.email'), value: profile.email, ltr: true },
-            { label: t('console.userDetail.phone'), value: profile.phone, ltr: true },
+            ...(showContact ? [{ label: t('console.userDetail.email'), value: profile.email, ltr: true }, { label: t('console.userDetail.phone'), value: profile.phone, ltr: true }] : []),
             { label: t('console.userDetail.role'), value: <RoleBadge role={profile.role} /> },
             { label: t('console.userDetail.joined'), value: formatStamp(profile.createdAt, lang) },
             { label: t('console.userDetail.lastLogin'), value: profile.lastLoginAt ? formatStamp(profile.lastLoginAt, lang) : t('console.userDetail.never') },
@@ -242,12 +252,12 @@ function OverviewTab({ data }: { data: AdminUserDetailResponse }) {
             { label: t('console.userDetail.city'), value: profile.city ?? '—' },
             { label: t('console.userDetail.specialty'), value: specialtyLabel(profile.mainSpecialty, lang, content) },
             { label: t('console.userDetail.clinicType'), value: clinicTypeLabel(t, profile.clinicType) },
-            { label: t('console.userDetail.marketing'), value: profile.marketingOptIn ? t('common.yes') : t('common.no') },
+            ...(showContact ? [{ label: t('console.userDetail.marketing'), value: profile.marketingOptIn ? t('common.yes') : t('common.no') }] : []),
           ]}
         />
       </Section>
 
-      <Section title={t('console.userDetail.quota')} description={onTrial ? t('console.userDetail.quotaTrialHint') : t('console.userDetail.quotaPlanHint')}>
+      {showBilling && <Section title={t('console.userDetail.quota')} description={onTrial ? t('console.userDetail.quotaTrialHint') : t('console.userDetail.quotaPlanHint')}>
         <div className="flex flex-col gap-5">
           {onTrial ? (
             <div>
@@ -276,7 +286,7 @@ function OverviewTab({ data }: { data: AdminUserDetailResponse }) {
             <span className="text-[20px] font-bold text-ink tnum">{formatNumber(quota.bonusRemaining, lang)}</span>
           </div>
         </div>
-      </Section>
+      </Section>}
     </div>
       <UserFeatures userId={profile.id} />
     </div>

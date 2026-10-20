@@ -24,13 +24,15 @@ import { conclude } from '../usage/usageSay';
 import { USAGE_THRESHOLDS } from '../usage/usageThresholds';
 
 /**
- * Owner Console "Usage & hosting" (owner only): what the meter counted, what it costs with the owner's price list, what the numbers say, the same usage on three
+ * Owner Console "Usage & hosting" (needs `usage.view`: the owner and the developer; only the owner edits the price list): what the meter counted, what it costs with the owner's price list, what the numbers say, the same usage on three
  * kinds of hosting, where the load comes from, and the heaviest dentists. Top to bottom is the order to read it in.
  */
 export default function UsagePage() {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const permissions = useAdmin((s) => s.me?.permissions ?? []);
+  // Everyone with `usage.view` reads the page and the price list; only the owner (`team.manage`) edits the prices.
+  const canEditPrices = permissions.includes('team.manage');
   const [f, patch] = useUrlState({ range: '30' });
   const days = parseUsageRange(f.range);
 
@@ -127,7 +129,7 @@ export default function UsagePage() {
           }}
           onShowHosting={() => scrollTo('usage-hosting')}
         />
-        <HostingCards figures={figures} recommended={recommendedHosting(figures)} costs={costs} prices={p} lang={lang} onEditPrices={() => setEditing(true)} />
+        <HostingCards figures={figures} recommended={recommendedHosting(figures)} costs={costs} prices={p} lang={lang} onEditPrices={canEditPrices ? () => setEditing(true) : undefined} />
         <LoadChart costs={costs} lang={lang} />
         <DentistsTable
           views={views}

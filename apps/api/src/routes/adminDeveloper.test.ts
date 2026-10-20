@@ -421,6 +421,22 @@ describe('the Developer role (end to end)', () => {
     });
   });
 
+  describe('notices follow the real role', () => {
+    it('a developer whom the owner allows to decide payments is told about new payment requests like any other role (and not before)', async () => {
+      const local = await createTestContext();
+      const boss = await makeUser(local, 'owner');
+      const dev2 = await makeUser(local, 'developer');
+      const dentist = await makeUser(local, 'user');
+      const notices = async () => (await json(await api(local, dev2.token, '/v1/notifications'))).notifications.filter((n: any) => n.type === 'payment_request_submitted').length;
+      await submitPlanRequest(local, dentist.token);
+      expect(await notices()).toBe(0);
+      expect((await api(local, boss.token, '/v1/admin/roles', { method: 'PUT', body: { roles: { developer: [...DEFAULT_ROLE_PERMISSIONS.developer, 'requests.view', 'requests.decide'] } } })).status).toBe(200);
+      await submitPlanRequest(local, dentist.token, 'pro');
+      expect(await notices()).toBe(1);
+      await local.close();
+    }, 30_000);
+  });
+
   describe('the other roles keep what they had', () => {
     it('support and viewer still see phone, e-mail and plan of a dentist; the viewer cannot change a thing', async () => {
       const support = await makeUser(ctx, 'support');

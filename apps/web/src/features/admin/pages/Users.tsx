@@ -29,6 +29,9 @@ export default function Users() {
   const content = useContent((s) => s.doc);
   const nav = useNavigate();
   const permissions = useAdmin((s) => s.me?.permissions);
+  // A role without `users.contact` (the Developer) sees no phone or e-mail and searches by name only; without `users.billing` no plan or money columns. The server leaves those parts out as well.
+  const showContact = can(permissions, 'users.contact');
+  const showBilling = can(permissions, 'users.billing');
   const [f, patch, clear] = useUrlState(DEFAULTS);
   const [exporting, setExporting] = useState(false);
   const plans = useLoader(async () => (await billingApi.plans()).plans, []);
@@ -60,30 +63,7 @@ export default function Users() {
     ...(plans.data ?? []).map((p) => ({ value: p.code, label: lang === 'ar' ? p.name.ar : p.name.en })),
   ];
 
-  const columns: Column<AdminUserRowDto>[] = [
-    {
-      id: 'name',
-      header: t('console.users.colDentist'),
-      sortable: true,
-      card: 'title',
-      cell: (u) => (
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Link to={`/admin/users/${u.id}`} onClick={(e) => e.stopPropagation()} className="truncate text-[14.5px] font-bold text-ink hover:text-accent-text hover:underline pointer-coarse:-my-2.5 pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center">
-              {u.name}
-            </Link>
-            {u.role !== 'user' && <RoleBadge role={u.role} />}
-          </div>
-          <div dir="ltr" className="truncate text-start text-[12.5px] text-ink-3 rtl:text-right">
-            {u.email}
-          </div>
-          <div dir="ltr" className="truncate text-start text-[12.5px] text-ink-3 tnum rtl:text-right">
-            {u.phone}
-          </div>
-        </div>
-      ),
-    },
-    {
+  const planColumn: Column<AdminUserRowDto> = {
       id: 'plan',
       header: t('console.users.colPlan'),
       cell: (u) => (
@@ -92,33 +72,8 @@ export default function Users() {
           {u.subEndsAt && <span className="text-[12px] text-ink-3">{t('console.users.endsOn', { date: formatDay(u.subEndsAt, lang) })}</span>}
         </div>
       ),
-    },
-    { id: 'status', header: t('console.users.colStatus'), cell: (u) => <AccountStatusBadge status={u.status} /> },
-    {
-      id: 'casesTotal',
-      header: t('console.users.colCases'),
-      sortable: true,
-      firstSort: 'desc',
-      cell: (u) => (
-        <span className="tnum">
-          <span className="font-semibold text-ink">{formatNumber(u.casesTotal, lang)}</span>
-          <span className="block text-[12px] text-ink-3">{u.planCode === 'trial' ? t('console.users.trialUsed', { used: u.trialUsed, limit: u.trialLimit }) : t('console.users.periodUsed', { used: u.casesUsedThisPeriod })}</span>
-        </span>
-      ),
-    },
-    {
-      id: 'profile',
-      header: t('console.users.colProfile'),
-      cell: (u) => (
-        <span className="text-[13px]">
-          <span className="block text-ink">{specialtyLabel(u.mainSpecialty, lang, content)}</span>
-          <span className="block text-ink-3">{governorateLabel(t, u.governorate)}</span>
-        </span>
-      ),
-    },
-    { id: 'lastActive', header: t('console.users.colLastActive'), sortable: true, firstSort: 'desc', cell: (u) => <span className="whitespace-nowrap text-[13px] text-ink-2">{relativeDays(u.lastActiveAt, lang)}</span> },
-    { id: 'createdAt', header: t('console.users.colJoined'), sortable: true, firstSort: 'desc', cell: (u) => <span className="whitespace-nowrap text-[13px] text-ink-2">{formatDay(u.createdAt, lang)}</span> },
-    {
+  };
+  const contactColumn: Column<AdminUserRowDto> = {
       id: 'contact',
       header: t('console.users.colContact'),
       card: 'hide',
@@ -136,7 +91,62 @@ export default function Users() {
           <MessageCircle className="size-[18px]" aria-hidden />
         </a>
       ),
+  };
+
+  const columns: Column<AdminUserRowDto>[] = [
+    {
+      id: 'name',
+      header: t('console.users.colDentist'),
+      sortable: true,
+      card: 'title',
+      cell: (u) => (
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Link to={`/admin/users/${u.id}`} onClick={(e) => e.stopPropagation()} className="truncate text-[14.5px] font-bold text-ink hover:text-accent-text hover:underline pointer-coarse:-my-2.5 pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center">
+              {u.name}
+            </Link>
+            {u.role !== 'user' && <RoleBadge role={u.role} />}
+          </div>
+          {showContact && (
+            <>
+              <div dir="ltr" className="truncate text-start text-[12.5px] text-ink-3 rtl:text-right">
+                {u.email}
+              </div>
+              <div dir="ltr" className="truncate text-start text-[12.5px] text-ink-3 tnum rtl:text-right">
+                {u.phone}
+              </div>
+            </>
+          )}
+        </div>
+      ),
     },
+    ...(showBilling ? [planColumn] : []),
+    { id: 'status', header: t('console.users.colStatus'), cell: (u) => <AccountStatusBadge status={u.status} /> },
+    {
+      id: 'casesTotal',
+      header: t('console.users.colCases'),
+      sortable: true,
+      firstSort: 'desc',
+      cell: (u) => (
+        <span className="tnum">
+          <span className="font-semibold text-ink">{formatNumber(u.casesTotal, lang)}</span>
+          {showBilling && <span className="block text-[12px] text-ink-3">{u.planCode === 'trial' ? t('console.users.trialUsed', { used: u.trialUsed, limit: u.trialLimit }) : t('console.users.periodUsed', { used: u.casesUsedThisPeriod })}</span>}
+        </span>
+      ),
+    },
+    {
+      id: 'profile',
+      header: t('console.users.colProfile'),
+      cell: (u) => (
+        <span className="text-[13px]">
+          <span className="block text-ink">{specialtyLabel(u.mainSpecialty, lang, content)}</span>
+          <span className="block text-ink-3">{governorateLabel(t, u.governorate)}</span>
+        </span>
+      ),
+    },
+    { id: 'lastActive', header: t('console.users.colLastActive'), sortable: true, firstSort: 'desc', cell: (u) => <span className="whitespace-nowrap text-[13px] text-ink-2">{relativeDays(u.lastActiveAt, lang)}</span> },
+    { id: 'createdAt', header: t('console.users.colJoined'), sortable: true, firstSort: 'desc', cell: (u) => <span className="whitespace-nowrap text-[13px] text-ink-2">{formatDay(u.createdAt, lang)}</span> },
+    ...(showContact ? [contactColumn] : []),
   ];
 
   return (
@@ -154,8 +164,8 @@ export default function Users() {
       />
 
       <FilterBar activeCount={active} onClear={clear}>
-        <SearchInput value={f.q} onChange={(q) => patch({ q })} label={t('console.users.search')} placeholder={t('console.users.searchPh')} />
-        <SelectField label={t('console.users.filterPlan')} value={f.plan} onChange={(plan) => patch({ plan })} options={planOptions} />
+        <SearchInput value={f.q} onChange={(q) => patch({ q })} label={t('console.users.search')} placeholder={showContact ? t('console.users.searchPh') : t('console.users.searchNamePh')} />
+        {showBilling && <SelectField label={t('console.users.filterPlan')} value={f.plan} onChange={(plan) => patch({ plan })} options={planOptions} />}
         <SelectField
           label={t('console.users.filterStatus')}
           value={f.status}

@@ -93,6 +93,8 @@ import type {
   TimelineItemDto,
   WalletAdjustInput,
   WalletAdjustResponse,
+  AdminUserTechnicalDto,
+  SettingsFeaturesOnlyResponse,
 } from '@casecapture/shared';
 import { paymentsAutoSettingsSchema, type SorterOverview, type IssueDetailResponse, type IssueGroup, type IssuePatch, type IssuesDrillResponse, type IssuesListResponse, type IssuesOverviewResponse, type AdminMarketingResponse, type AdminPortfoliosResponse, type MarketingSettingsPut, type MarketingTaskState, type ReaderHealthResponse } from '@casecapture/shared';
 import { authedBlob, authedCall, authedForm } from '@/features/auth/api';
@@ -263,7 +265,7 @@ export const adminApi = {
     putSettings: async (body: MarketingSettingsPut): Promise<MarketingSettingsPut> => (await authedCall<{ settings: MarketingSettingsPut }>('PUT', '/admin/marketing/settings', body)).settings,
   },
 
-  // ---- issues (owner and manager): the app's own problem reports, grouped
+  // ---- issues (`issues.view` to read, `issues.manage` to change): the app's own problem reports, grouped
   issues: {
     list: (q: { kind?: string; status?: string; build?: string; formFactor?: string; days?: number; q?: string }) => get<IssuesListResponse>(`/admin/issues${toQuery(q)}`),
     overview: (days: 7 | 30) => get<IssuesOverviewResponse>(`/admin/issues/overview${toQuery({ days })}`),
@@ -278,6 +280,8 @@ export const adminApi = {
     list: (f: UsersFilter) => get<AdminUsersResponse>(`/admin/users${toQuery(f)}`),
     csv: (f: UsersFilter) => authedBlob(`/admin/users${toQuery({ ...f, cursor: undefined, limit: undefined, format: 'csv' })}`),
     features: (id: string) => get<AdminUserFeaturesResponse>(`/admin/users/${id}/features`),
+    /** Devices and app builds, the latest problem reports and the sync figures of one dentist (needs `usage.view`). */
+    technical: (id: string) => get<AdminUserTechnicalDto>(`/admin/users/${id}/technical`),
     detail: (id: string, timelineCursor?: string | null) => get<AdminUserDetailResponse>(`/admin/users/${id}${toQuery({ timelineCursor })}`),
     timeline: async (id: string, cursor: string): Promise<{ items: TimelineItemDto[]; nextCursor: string | null }> =>
       (await get<AdminUserDetailResponse>(`/admin/users/${id}${toQuery({ timelineCursor: cursor })}`)).timeline,
@@ -374,6 +378,8 @@ export const adminApi = {
   // ---- settings
   settings: {
     get: () => get<SettingsResponse>('/admin/settings'),
+    /** The Settings page's call: the whole thing, or only the feature switches for a role that has `settings.features` but not `settings.view`. */
+    getForPage: () => get<SettingsResponse | SettingsFeaturesOnlyResponse>('/admin/settings'),
     put: (group: SettingsGroup, body: unknown) => authedCall<SettingsResponse>('PUT', `/admin/settings/${group}`, body),
     /** "Recharge without typing" switches (Settings -> Payments). The answer may be the settings themselves or { settings }: both are read, and missing fields get the shared defaults. */
     paymentsAuto: {

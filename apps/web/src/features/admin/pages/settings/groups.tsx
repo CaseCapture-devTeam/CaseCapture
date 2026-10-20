@@ -97,7 +97,7 @@ function SwitchRow({ label, description, checked, onChange, disabled, id }: { la
         {description && <p className="mt-0.5 max-w-[60ch] text-[13.5px] leading-relaxed text-ink-3">{description}</p>}
       </div>
       <span className={cx(disabled && 'pointer-events-none')}>
-        <Switch id={id} checked={checked} onChange={onChange} />
+        <Switch id={id} checked={checked} onChange={onChange} disabled={disabled} />
       </span>
     </div>
   );
@@ -328,7 +328,8 @@ export function TrialGroup({ settings, onSaved, canEdit }: GroupProps) {
 
 const FEATURE_KEYS: (keyof GlobalFeatures)[] = ['ocr', 'htmlExport', 'templates', 'backup', 'driveBackup', 'journey', 'patientPage', 'teams', 'cycle', 'portfolio', 'portfolioIndexable', 'syncNotes'];
 
-export function FeaturesGroup({ settings, onSaved, canEdit }: GroupProps) {
+/** The feature switches. Needs only the switches themselves, so a role that may only look at them (the Developer) can be shown this screen without any other setting. */
+export function FeaturesGroup({ settings, onSaved, canEdit }: Pick<GroupProps, 'onSaved' | 'canEdit'> & { settings: Pick<SettingsResponse, 'features'> }) {
   const { t } = useTranslation();
   const form = useGroupForm(settings.features, async (d) => {
     const res = await adminApi.settings.put('features', d);
