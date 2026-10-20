@@ -137,7 +137,8 @@ export function createMoveView(doc: Document = document, lang: Lang = moveLang()
   btns.hidden = true;
   wrap.append(ring, title, step, body, risk, note, keep, btns);
   root.appendChild(wrap);
-  doc.body.appendChild(root);
+  // Inside the page's own `#root`: the blank-page guard (public/boot-guard.js) treats an empty #root as "the app did not start" and would reload the page in the middle of a send.
+  (doc.getElementById('root') ?? doc.body).appendChild(root);
 
   const button = (label: string, main: boolean, onClick: () => void): HTMLButtonElement => {
     const b = el('button', main ? 'm-main' : undefined, label);

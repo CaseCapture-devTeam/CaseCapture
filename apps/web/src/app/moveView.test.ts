@@ -73,6 +73,12 @@ describe('the move screen', () => {
     expect(buttons()).toHaveLength(0);
   });
 
+  it('is drawn inside #root, so the blank-page guard never thinks the app failed to start', () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    createMoveView(document, 'en');
+    expect(document.querySelector('#root > #cc-move')).not.toBeNull();
+  });
+
   it('hides the loading ring the link pages draw, so only one screen is up', () => {
     document.body.innerHTML = '<div id="cc-boot"></div>';
     createMoveView(document, 'en');
