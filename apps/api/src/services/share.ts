@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import { and, eq, sql, type SQL } from 'drizzle-orm';
 import {
   SHARE_DAILY_CREATE_LIMIT,
-  SHARE_MAX_ACTIVE,
   SHARE_MAX_BYTES,
   SHARE_FOLLOWERS_MAX,
   SHARE_FOLLOWS_MAX,
@@ -24,6 +23,7 @@ import { num } from '../db/sql.js';
 import { normalCaseRef, normalKeyBox } from '../lib/caseBox.js';
 import { ApiError } from '../lib/errors.js';
 import { newStorageKey, type FileStorage } from './files.js';
+import { baseCapSql, capSql, limitsSelect, planKindSql, toLimits, type ShareLimitRow } from './shareLimits.js';
 import { noticePushStmt } from './pushNotify.js';
 import { emitPush } from './pushOutbox.js';
 
@@ -37,7 +37,7 @@ import { emitPush } from './pushOutbox.js';
  * the dentist made (`scope`, `hide_patient`). So a second device asks "which links does this case have?" and shows the same link instead of making another, and "make a new
  * link" (`replace`) stops the case's other links in the same step, whichever device made them.
  *
- * Alive = not revoked AND its last open (or, if nobody ever opened it, its creation) is less than 7 days ago. Every counted open renews it, so a case forwarded in a group
+ * Alive = not revoked AND its last open (or, if nobody ever opened it, its creation) is less than 7 days ago (a Pro link with "no expiry" has no such end; a link on a paid extra also ends with its extra). Every counted open renews it, so a case forwarded in a group
  * keeps working while people keep opening it; the owner can stop it any time. Updating the shared copy does not renew it. Dead rows and their bytes are purged lazily (on the
  * owner's next list/create, and when somebody knocks on a dead link). The file store's own expiry (9 days) is the backstop for bytes nobody purged, and a counted open
  * starts it again at most once a day (`renewed_at`), so an ALIVE link's bytes never expire under it: the last renewal is at most a day before the last open, and the expiry
@@ -77,7 +77,9 @@ export function newShareId(): string {
  */
 export function aliveSql(now: number): SQL {
   const since = now - SHARE_IDLE_DAYS * DAY_MS;
-  return sql`(${shareLinks.revokedAt} is null and coalesce(${shareLinks.lastOpenedAt}, ${shareLinks.createdAt}) > ${since})`;
+  // A Pro link with "no expiry" ignores the idle rule. A link that rides on a paid extra ("One more link") lives only while one of its extras has not ended.
+  return sql`(${shareLinks.revokedAt} is null and (${shareLinks.noExpiry} = 1 or coalesce(${shareLinks.lastOpenedAt}, ${shareLinks.createdAt}) > ${since})
+    and (not exists (select 1 from share_extras sx where sx.share_id = share_links.id) or exists (select 1 from share_extras sx where sx.share_id = share_links.id and sx.ends_at > ${now})))`;
 }
 
 /**
@@ -102,6 +104,12 @@ export interface ShareRow {
   updated_at?: unknown;
   rev?: unknown;
   followers?: unknown;
+  slug?: unknown;
+  handle?: unknown;
+  no_expiry?: unknown;
+  has_pw?: unknown;
+  has_pdf?: unknown;
+  extra_ends?: unknown;
 }
 
 const orNull = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
@@ -140,15 +148,23 @@ export function toShareDto(row: ShareRow): ShareDto {
     updatedAt: orNull(row.updated_at),
     rev: row.rev === null || row.rev === undefined ? 0 : num(row.rev),
     followers: row.followers === null || row.followers === undefined ? 0 : num(row.followers),
+    slug: textOrNull(row.slug),
+    handle: textOrNull(row.handle),
+    noExpiry: row.no_expiry !== null && row.no_expiry !== undefined && num(row.no_expiry) === 1,
+    hasPassword: row.has_pw !== null && row.has_pw !== undefined && num(row.has_pw) === 1,
+    extraEndsAt: orNull(row.extra_ends),
+    download: row.has_pdf !== null && row.has_pdf !== undefined && num(row.has_pdf) === 1,
   };
 }
 
-const SHARE_COLUMNS = sql.raw(
-  'id, created_at, first_opened_at, size, open_count, last_opened_at, case_ref, key_box, scope, hide_patient, updated_at, rev, (select count(*) from share_follows sf where sf.share_id = share_links.id) as followers',
+export const SHARE_ROW_COLUMNS = sql.raw(
+  'id, created_at, first_opened_at, size, open_count, last_opened_at, case_ref, key_box, scope, hide_patient, updated_at, rev, (select count(*) from share_follows sf where sf.share_id = share_links.id) as followers, ' +
+    'slug, (select pp.handle from portfolio_pages pp where pp.user_id = share_links.user_id) as handle, no_expiry, (pw_box is not null) as has_pw, (pdf_key is not null) as has_pdf, ' +
+    '(select max(sx.ends_at) from share_extras sx where sx.share_id = share_links.id) as extra_ends',
 );
 
 /** Delete the bytes of links that were purged. Best effort: the store's own expiry is the backstop, and a failure here must never fail a request. */
-async function deleteBlobs(storage: FileStorage, keys: readonly string[]): Promise<void> {
+export async function deleteShareBlobs(storage: FileStorage, keys: readonly string[]): Promise<void> {
   await Promise.all(
     keys.map(async (key) => {
       try {
@@ -160,24 +176,29 @@ async function deleteBlobs(storage: FileStorage, keys: readonly string[]): Promi
   );
 }
 
-const keysOf = (rows: Record<string, unknown>[]): string[] => rows.map((r) => String(r.storage_key));
+/** The file-store keys of rows that carry `storage_key` and, when a link had a PDF, `pdf_key`. */
+const keysOf = (rows: Record<string, unknown>[]): string[] => rows.flatMap((r) => [String(r.storage_key), ...(r.pdf_key ? [String(r.pdf_key)] : [])]);
 
 /** Which limit refused a create. With `replacing`, the links of that case do not count as alive: the refused batch would have stopped them first. */
 async function blockedBy(db: Db, userId: string, now: number, replacing: string | null): Promise<'share_limit_active' | 'share_limit_daily' | null> {
   const notReplaced = replacing ? sql`and (case_ref is null or case_ref <> ${replacing})` : sql``;
-  const [row] = await db.all<{ alive: unknown; daily: unknown }>(sql`
+  const [row] = await db.all<{ alive: unknown; daily: unknown; cap: unknown }>(sql`
     select
       (select count(*) from share_links where user_id = ${userId} and ${aliveSql(now)} ${notReplaced}) as alive,
-      (select count(*) from share_links where user_id = ${userId} and created_at > ${now - DAY_MS}) as daily`);
-  if (num(row?.alive) >= SHARE_MAX_ACTIVE) return 'share_limit_active';
+      (select count(*) from share_links where user_id = ${userId} and created_at > ${now - DAY_MS}) as daily,
+      ${capSql(userId, now)} as cap`);
+  if (num(row?.alive) >= num(row?.cap)) return 'share_limit_active';
   if (num(row?.daily) >= SHARE_DAILY_CREATE_LIMIT) return 'share_limit_daily';
   return null;
 }
 
+/** "No expiry" is a Pro thing: a link whose owner is no longer on a Pro plan goes back to the 7-days rule (run in the batches that list or create, which are the owner's own calls). */
+const dropNoExpiryStmt = (db: Db, userId: string, now: number) => db.run(sql`update share_links set no_expiry = 0 where user_id = ${userId} and no_expiry = 1 and ${planKindSql(userId, now)} <> 'pro'`);
+
 /**
- * Store the encrypted page and its row. ONE guarded batch (one D1 call): the guards re-check "fewer than 5 alive links" and "fewer than
- * 10 created in the last 24 hours", then this dentist's old dead rows are listed and deleted, then the new row is inserted. A tripped
- * guard writes nothing and the bytes are removed again.
+ * Store the encrypted page and its row. ONE guarded batch (one D1 call): the guards re-check "fewer alive links than this dentist's plan holds (plus their paid extras)" and "fewer than
+ * 10 created in the last 24 hours", then this dentist's old dead rows are listed and deleted, then the new row is inserted. When the new link uses a paid extra ("One more link") the oldest free extra
+ * is bound to it in the same batch. A tripped guard writes nothing and the bytes are removed again.
  * With `replace` (and a known case) the batch starts by stopping this dentist's other alive links of that case, so the "most links at once" guard no longer counts them; their bytes go afterwards.
  */
 export async function createShare(deps: ShareDeps, userId: string, bytes: Uint8Array, now: number, opts: CreateShareOptions = {}): Promise<ShareDto> {
@@ -198,26 +219,33 @@ export async function createShare(deps: ShareDeps, userId: string, bytes: Uint8A
   try {
     for (let attempt = 0; attempt < 5; attempt++) {
       // The links of this case that this create stops all get `revoked_at = now`, so the probe below can name their bytes (a stopped link younger than a day is kept as a row, for the daily limit).
-      const stopOthers = replace ? [db.run(sql`update share_links set revoked_at = ${now} where user_id = ${userId} and case_ref = ${caseRef} and ${aliveSql(now)}`)] : [];
-      const probeAt = stopOthers.length + 2;
-      const items: BatchItem<'sqlite'>[] = [
-        ...stopOthers,
-        guard(db, sql`(select count(*) from share_links where user_id = ${userId} and ${aliveSql(now)}) < ${SHARE_MAX_ACTIVE}`),
+      const items: BatchItem<'sqlite'>[] = [];
+      if (replace) items.push(db.run(sql`update share_links set revoked_at = ${now}, slug = null where user_id = ${userId} and case_ref = ${caseRef} and ${aliveSql(now)}`));
+      items.push(
+        dropNoExpiryStmt(db, userId, now),
+        guard(db, sql`(select count(*) from share_links where user_id = ${userId} and ${aliveSql(now)}) < ${capSql(userId, now)}`),
         guard(db, sql`(select count(*) from share_links where user_id = ${userId} and created_at > ${now - DAY_MS}) < ${SHARE_DAILY_CREATE_LIMIT}`),
+      );
+      const probeAt = items.length;
+      items.push(
         db.all(
           replace
-            ? sql`select storage_key from share_links where (${purgeableSql(userId, now)}) or (user_id = ${userId} and case_ref = ${caseRef} and revoked_at = ${now})`
-            : sql`select storage_key from share_links where ${purgeableSql(userId, now)}`,
+            ? sql`select storage_key, pdf_key from share_links where (${purgeableSql(userId, now)}) or (user_id = ${userId} and case_ref = ${caseRef} and revoked_at = ${now})`
+            : sql`select storage_key, pdf_key from share_links where ${purgeableSql(userId, now)}`,
         ),
         db.run(sql`delete from share_links where ${purgeableSql(userId, now)}`),
         db.run(
           sql`insert into share_links (id, user_id, storage_key, size, created_at, case_ref, key_box, scope, hide_patient) values (${id}, ${userId}, ${storageKey}, ${bytes.byteLength}, ${now}, ${caseRef}, ${keyBox}, ${scope}, ${hidePatient})`,
         ),
-      ];
+        // The new link rides on a paid extra only when the plan's own places are full: the oldest free extra of this dentist is bound to it.
+        db.run(sql`update share_extras set share_id = ${id}
+          where id = (select id from share_extras where user_id = ${userId} and (share_id is null or share_id in (select id from share_links where revoked_at is not null)) and starts_at <= ${now} and ends_at > ${now} order by ends_at, id limit 1)
+            and (select count(*) from share_links where user_id = ${userId} and id <> ${id} and ${aliveSql(now)} and not exists (select 1 from share_extras bx where bx.share_id = share_links.id)) >= ${baseCapSql(userId, now)}`),
+      );
       const result = await runAtomicProbe(db, items, probeAt);
       if (result.ok) {
         keepBytes = true;
-        await deleteBlobs(storage, keysOf(result.probe));
+        await deleteShareBlobs(storage, keysOf(result.probe));
         return toShareDto({ id, created_at: now, first_opened_at: null, size: bytes.byteLength, open_count: 0, last_opened_at: null, case_ref: caseRef, key_box: keyBox, scope, hide_patient: hidePatient });
       }
       // A guard tripped: nothing was written. Say which limit it was; if neither holds any more (someone revoked a link at that moment), try again.
@@ -228,21 +256,24 @@ export async function createShare(deps: ShareDeps, userId: string, bytes: Uint8A
     throw new ApiError(409, 'concurrent_update', 'The data was changed by someone else at the same moment. Please try again.');
   } finally {
     // Any failure (a limit, a database error) leaves no bytes behind.
-    if (!keepBytes) await deleteBlobs(storage, [storageKey]);
+    if (!keepBytes) await deleteShareBlobs(storage, [storageKey]);
   }
 }
 
-/** The dentist's alive links, newest first. In the same single batch, their old dead links (and bytes) are purged. */
-export async function listShares(deps: ShareDeps, userId: string, now: number): Promise<{ shares: ShareDto[]; active: number; max: number }> {
+/** The dentist's alive links, newest first, and what they may hold. In the same single batch, their old dead links (and bytes) are purged. */
+export async function listShares(deps: ShareDeps, userId: string, now: number): Promise<{ shares: ShareDto[]; active: number; max: number; baseMax: number; plan: ShareLimitRow['kind']; extras: number; pro: boolean }> {
   const { db, storage } = deps;
   const raw = (await db.batch([
-    db.all(sql`select storage_key from share_links where ${purgeableSql(userId, now)}`),
+    db.all(sql`select storage_key, pdf_key from share_links where ${purgeableSql(userId, now)}`),
     db.run(sql`delete from share_links where ${purgeableSql(userId, now)}`),
-    db.all(sql`select ${SHARE_COLUMNS} from share_links where user_id = ${userId} and ${aliveSql(now)} order by created_at desc, id limit ${LIST_LIMIT}`),
+    dropNoExpiryStmt(db, userId, now),
+    db.all(sql`select ${SHARE_ROW_COLUMNS} from share_links where user_id = ${userId} and ${aliveSql(now)} order by created_at desc, id limit ${LIST_LIMIT}`),
+    db.all(limitsSelect(userId, now)),
   ] as unknown as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
-  await deleteBlobs(storage, keysOf(rowsOfBatchEntry(raw[0])));
-  const shares = rowsOfBatchEntry(raw[2]).map((row) => toShareDto(row as unknown as ShareRow));
-  return { shares, active: shares.length, max: SHARE_MAX_ACTIVE };
+  await deleteShareBlobs(storage, keysOf(rowsOfBatchEntry(raw[0])));
+  const shares = rowsOfBatchEntry(raw[3]).map((row) => toShareDto(row as unknown as ShareRow));
+  const limits = toLimits(rowsOfBatchEntry(raw[4])[0]);
+  return { shares, active: shares.length, max: limits.base + limits.extras, baseMax: limits.base, plan: limits.kind, extras: limits.extras, pro: limits.kind === 'pro' };
 }
 
 /**
@@ -253,7 +284,7 @@ export async function listSharesForCase(deps: ShareDeps, userId: string, ref: st
   const caseRef = normalCaseRef(ref);
   if (!caseRef) return [];
   const rows = await deps.db.all<Record<string, unknown>>(
-    sql`select ${SHARE_COLUMNS} from share_links where user_id = ${userId} and case_ref = ${caseRef} and ${aliveSql(now)} order by created_at desc, id limit ${LIST_LIMIT}`,
+    sql`select ${SHARE_ROW_COLUMNS} from share_links where user_id = ${userId} and case_ref = ${caseRef} and ${aliveSql(now)} order by created_at desc, id limit ${LIST_LIMIT}`,
   );
   return rows.map((row) => toShareDto(row as unknown as ShareRow));
 }
@@ -263,11 +294,11 @@ export async function revokeShare(deps: ShareDeps, userId: string, id: string, n
   const { db, storage } = deps;
   const rows = await db
     .update(shareLinks)
-    .set({ revokedAt: new Date(now) })
+    .set({ revokedAt: new Date(now), slug: null })
     .where(and(eq(shareLinks.id, id), eq(shareLinks.userId, userId), sql`${shareLinks.revokedAt} is null`))
-    .returning({ storageKey: shareLinks.storageKey });
+    .returning({ storageKey: shareLinks.storageKey, pdfKey: shareLinks.pdfKey });
   if (rows.length === 0) return false;
-  await deleteBlobs(storage, rows.map((r) => r.storageKey));
+  await deleteShareBlobs(storage, rows.flatMap((r) => [r.storageKey, ...(r.pdfKey ? [r.pdfKey] : [])]));
   return true;
 }
 
@@ -279,9 +310,26 @@ export async function revokeShare(deps: ShareDeps, userId: string, id: string, n
  * Without `count` (a repeat visit from the same address) it only reads.
  * When no alive row matches but a row exists, the link is dead: its bytes are deleted and it is marked revoked (one more call, rare).
  */
-export async function openShare(deps: ShareDeps, id: string, now: number, opts: { count: boolean }): Promise<{ bytes: Uint8Array } | null> {
+export async function openShare(deps: ShareDeps, id: string, now: number, opts: { count: boolean }): Promise<OpenedShare | null> {
+  return openWhere(deps, sql`${shareLinks.id} = ${id}`, now, opts);
+}
+
+/** The same for the readable address `/dr/<handle>/<slug>`: the dentist is found by their portfolio handle, the link by its name, inside the one statement (a handle or a name nobody has answers "gone" like any dead link). */
+export async function openShareBySlug(deps: ShareDeps, handle: string, slug: string, now: number, opts: { count: boolean }): Promise<OpenedShare | null> {
+  return openWhere(deps, sql`${shareLinks.userId} = (select user_id from portfolio_pages where handle = ${handle}) and ${shareLinks.slug} = ${slug}`, now, opts);
+}
+
+/** What an open hands out: the page's bytes, the link's id (the address may have named it differently), what the page needs to know before it opens (a password-locked key, a PDF to download). */
+export interface OpenedShare {
+  bytes: Uint8Array;
+  id: string;
+  pwBox: string | null;
+  hasPdf: boolean;
+}
+
+async function openWhere(deps: ShareDeps, match: SQL, now: number, opts: { count: boolean }): Promise<OpenedShare | null> {
   const { db, storage } = deps;
-  const alive = and(eq(shareLinks.id, id), aliveSql(now))!;
+  const alive = and(match, aliveSql(now))!;
   const rows = opts.count
     ? await db
         .update(shareLinks)
@@ -292,8 +340,8 @@ export async function openShare(deps: ShareDeps, id: string, now: number, opts: 
           renewedAt: sql`case when coalesce(${shareLinks.renewedAt}, ${shareLinks.createdAt}) <= ${now - SHARE_TTL_RENEW_MS} then ${now} else ${shareLinks.renewedAt} end`,
         })
         .where(alive)
-        .returning({ storageKey: shareLinks.storageKey, renewedAt: shareLinks.renewedAt })
-    : (await db.select({ storageKey: shareLinks.storageKey }).from(shareLinks).where(alive).limit(1)).map((r) => ({ ...r, renewedAt: null as Date | null }));
+        .returning({ id: shareLinks.id, storageKey: shareLinks.storageKey, renewedAt: shareLinks.renewedAt, pwBox: shareLinks.pwBox, pdfKey: shareLinks.pdfKey })
+    : (await db.select({ id: shareLinks.id, storageKey: shareLinks.storageKey, pwBox: shareLinks.pwBox, pdfKey: shareLinks.pdfKey }).from(shareLinks).where(alive).limit(1)).map((r) => ({ ...r, renewedAt: null as Date | null }));
 
   const row = rows[0];
   if (row) {
@@ -305,16 +353,16 @@ export async function openShare(deps: ShareDeps, id: string, now: number, opts: 
         /* best effort (a plain folder refuses to overwrite and never expires anything anyway) */
       }
     }
-    return bytes ? { bytes } : null;
+    return bytes ? { bytes, id: row.id, pwBox: row.pwBox, hasPdf: !!row.pdfKey } : null;
   }
 
   // Not alive. If the row is still there, finish it off: delete the bytes and mark it revoked (the owner's list and the daily limit read the row as before).
   const dead = await db
     .update(shareLinks)
-    .set({ revokedAt: sql`coalesce(${shareLinks.revokedAt}, ${now})` })
-    .where(eq(shareLinks.id, id))
-    .returning({ storageKey: shareLinks.storageKey });
-  if (dead.length > 0) await deleteBlobs(storage, dead.map((r) => r.storageKey));
+    .set({ revokedAt: sql`coalesce(${shareLinks.revokedAt}, ${now})`, slug: null })
+    .where(match)
+    .returning({ storageKey: shareLinks.storageKey, pdfKey: shareLinks.pdfKey });
+  if (dead.length > 0) await deleteShareBlobs(storage, dead.flatMap((r) => [r.storageKey, ...(r.pdfKey ? [r.pdfKey] : [])]));
   return null;
 }
 
@@ -338,7 +386,7 @@ export async function updateShare(deps: ShareDeps, userId: string, id: string, b
     const mine = sql`id = ${id} and user_id = ${userId} and ${aliveSql(now)}`;
     const items: BatchItem<'sqlite'>[] = [
       guard(db, sql`exists (select 1 from share_links where ${mine})`),
-      db.all(sql`select storage_key, ${SHARE_COLUMNS} from share_links where ${mine}`),
+      db.all(sql`select storage_key, ${SHARE_ROW_COLUMNS} from share_links where ${mine}`),
       db.run(sql`update share_links set storage_key = ${storageKey}, size = ${bytes.byteLength}, updated_at = ${now}, rev = rev + 1, renewed_at = ${now} where ${mine}`),
       db.run(sql`insert into notifications (id, user_id, type, data, created_at, actor_id)
         select lower(hex(randomblob(16))), f.user_id, 'share_updated', json_object('shareId', ${id}, 'fromName', a.name), ${now}, ${userId}
@@ -360,10 +408,10 @@ export async function updateShare(deps: ShareDeps, userId: string, id: string, b
     } catch {
       // The phone notice is a nicety; the update has committed.
     }
-    await deleteBlobs(storage, [String(before.storage_key)]);
+    await deleteShareBlobs(storage, [String(before.storage_key)]);
     return toShareDto({ ...(before as unknown as ShareRow), size: bytes.byteLength, updated_at: now, rev: num(before.rev) + 1 });
   } finally {
-    if (!keepBytes) await deleteBlobs(storage, [storageKey]);
+    if (!keepBytes) await deleteShareBlobs(storage, [storageKey]);
   }
 }
 
@@ -382,7 +430,7 @@ export async function setShareKeyBox(deps: ShareDeps, userId: string, id: string
   const { db } = deps;
   const mine = sql`id = ${id} and user_id = ${userId} and ${aliveSql(now)}`;
   await db.run(sql`update share_links set key_box = ${keyBox}, case_ref = coalesce(case_ref, ${caseRef}) where ${mine} and key_box is null`);
-  const [row] = await db.all<Record<string, unknown>>(sql`select ${SHARE_COLUMNS} from share_links where ${mine}`);
+  const [row] = await db.all<Record<string, unknown>>(sql`select ${SHARE_ROW_COLUMNS} from share_links where ${mine}`);
   return row ? toShareDto(row as unknown as ShareRow) : null;
 }
 

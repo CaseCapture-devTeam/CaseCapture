@@ -3,7 +3,7 @@ import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
-import { LIBRARY_MAX_BYTES, PATIENT_PAGE_MAX_BYTES, SHARE_MAX_BYTES, TEAM_BLOB_MAX_BYTES, TEAM_BODY_MAX_BYTES } from '@casecapture/shared';
+import { LIBRARY_MAX_BYTES, PATIENT_PAGE_MAX_BYTES, SHARE_ASK_BOX_MAX, SHARE_MAX_BYTES, SHARE_PDF_MAX_BYTES, TEAM_BLOB_MAX_BYTES, TEAM_BODY_MAX_BYTES } from '@casecapture/shared';
 import type { Config } from './config.js';
 import type { Db } from './db/client.js';
 import type { Mailer } from './services/mailer.js';
@@ -75,6 +75,11 @@ export interface AppDeps {
 
 /** `PUT /v1/patient-pages/<id>`. */
 const PATIENT_PAGE_PATH_RE = /^\/v1\/patient-pages\/[^/]+$/;
+/** `PUT /v1/share/<id>`: the dentist's updated copy of the page (as big as a new page); `PUT /v1/share/<id>/pdf`: the viewer's PDF. */
+const SHARE_UPDATE_PATH_RE = /^\/v1\/share\/[^/]+$/;
+const SHARE_PDF_PATH_RE = /^\/v1\/share\/[^/]+\/pdf$/;
+/** `POST /v1/public/share/<id>/ask`: a viewer's locked question. */
+const SHARE_ASK_PATH_RE = /^\/v1\/public\/share\/[^/]+\/ask$/;
 
 /** `PUT /v1/team-cases/<id>/body` and `POST /v1/team-cases/<id>/blobs`: the encrypted case body and one encrypted photo. */
 const TEAM_BODY_PATH_RE = /^\/v1\/team-cases\/[^/]+\/body$/;
@@ -112,7 +117,7 @@ export function createApp(given: AppDeps): Hono {
       credentials: true,
       // X-Charge-For: the case whose patient page was paid for (POST /v1/patient-pages). X-Team-Device: the asking device of a team case (its id picks the box in the answer). X-CC-Auth: our own app marks its calls to the sign-in cookie's routes; it forces a pre-flight only our origin passes. If-Match / If-None-Match: the library file's save-check and "not changed" answer. ETag must be readable from another origin (the dev server).
       allowHeaders: ['Content-Type', 'Authorization', 'If-Match', 'If-None-Match', 'X-Charge-For', 'X-Team-Device', 'X-CC-Auth'],
-      exposeHeaders: ['ETag'],
+      exposeHeaders: ['ETag', 'X-Share-Id', 'X-Share-Pw', 'X-Share-Pdf'],
       allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     }),
   );
@@ -142,6 +147,9 @@ export function createApp(given: AppDeps): Hono {
   const teamBlobBodyLimit = bodyLimit({ maxSize: TEAM_BLOB_MAX_BYTES + 1024 });
   // A device's issue reports: up to 10 reports of 16 KB of facts, plus the day's request tallies. This route only.
   const issuesBodyLimit = bodyLimit({ maxSize: ISSUES_BODY_MAX });
+  // A share link's PDF is one encrypted file of at most 15 MB (a little slack for the encryption wrapper); a viewer's question is a locked text of a few KB.
+  const sharePdfBodyLimit = bodyLimit({ maxSize: SHARE_PDF_MAX_BYTES + 1024 });
+  const shareAskBodyLimit = bodyLimit({ maxSize: SHARE_ASK_BOX_MAX + 512 });
   // The visit and beacon of a shared page are a few bytes of JSON.
   const shareVisitBodyLimit = bodyLimit({ maxSize: 1024 });
   // A portfolio case is its JSON plus up to 4 pictures of at most 350 KB (a little slack for the form).
@@ -157,6 +165,9 @@ export function createApp(given: AppDeps): Hono {
     }
     if (c.req.path === '/v1/portfolio/cases' && c.req.method === 'POST') return portfolioCaseBodyLimit(c, next);
     if (c.req.path === '/v1/share' && c.req.method === 'POST') return shareBodyLimit(c, next);
+    if (c.req.method === 'PUT' && SHARE_UPDATE_PATH_RE.test(c.req.path)) return shareBodyLimit(c, next);
+    if (c.req.method === 'PUT' && SHARE_PDF_PATH_RE.test(c.req.path)) return sharePdfBodyLimit(c, next);
+    if (c.req.method === 'POST' && SHARE_ASK_PATH_RE.test(c.req.path)) return shareAskBodyLimit(c, next);
     if ((c.req.path === '/v1/patient-pages' && c.req.method === 'POST') || (c.req.method === 'PUT' && PATIENT_PAGE_PATH_RE.test(c.req.path))) return patientPageBodyLimit(c, next);
     if (c.req.method === 'PUT' && TEAM_BODY_PATH_RE.test(c.req.path)) return teamBodyBodyLimit(c, next);
     if (c.req.method === 'POST' && TEAM_BLOB_PATH_RE.test(c.req.path)) return teamBlobBodyLimit(c, next);

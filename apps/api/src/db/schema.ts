@@ -283,14 +283,14 @@ export const quotaLedger = sqliteTable(
     charged: integer('charged').notNull().default(0),
     /** When the device says the charge happened (never later than the server received it); null on old rows. */
     eventAt: tsOptional('event_at'),
-    /** What was charged: 'export' (a case export), 'patient_page' (the case's patient page) 'team_case' (the case shared with colleagues) 'video' (the case's video, made on the device) or 'video_clean' (the removal of the CaseCapture line from it: cycle 1, once per case, no free first one, paid by trial, plan, pack or wallet). */
+    /** What was charged: 'export' (a case export), 'patient_page' (the case's patient page) 'team_case' (the case shared with colleagues) 'video' (the case's video, made on the device) or 'video_clean' (the removal of the CaseCapture line from it: cycle 1, once per case, no free first one, paid by trial, plan, pack or wallet), 'share_extra' (one more live share link for 30 days: the case_uuid is the extra's own id, cycle 1) or 'share_download' (the PDF download of one share link: the case_uuid is derived from the link's id, cycle 1, free for Pro). */
     kind: text('kind').notNull().default('export'),
   },
   (table) => [
     uniqueIndex('quota_ledger_user_case_kind_cycle_unique').on(table.userId, table.caseUuid, table.kind, table.cycle),
     index('quota_ledger_user_counted_idx').on(table.userId, table.countedAt),
     check('quota_ledger_source_check', sql`${table.source} IN ('trial', 'plan', 'bonus', 'wallet', 'free_page', 'grandfathered', 'free_team', 'free_video')`),
-    check('quota_ledger_kind_check', sql`${table.kind} IN ('export', 'patient_page', 'team_case', 'video', 'video_clean')`),
+    check('quota_ledger_kind_check', sql`${table.kind} IN ('export', 'patient_page', 'team_case', 'video', 'video_clean', 'share_extra', 'share_download')`),
     check('quota_ledger_cycle_check', sql`${table.cycle} >= 1`),
     check('quota_ledger_reason_check', sql`${table.reason} IS NULL OR ${table.reason} IN (${sqlList(CHARGE_REASONS)})`),
     check('quota_ledger_charged_check', sql`${table.charged} >= 0`),
@@ -629,7 +629,7 @@ export const notifications = sqliteTable(
     index('notifications_actor_idx').on(table.actorId, table.type, table.createdAt),
     check(
       'notifications_type_check',
-      sql`${table.type} IN ('payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'team_promoted', 'stage_specialist', 'shared_joined', 'shared_activity', 'shared_removed', 'shared_invited', 'shared_turn', 'shared_mention', 'shared_suggested', 'share_signup', 'portfolio_taken_down', 'share_updated')`,
+      sql`${table.type} IN ('payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'team_promoted', 'stage_specialist', 'shared_joined', 'shared_activity', 'shared_removed', 'shared_invited', 'shared_turn', 'shared_mention', 'shared_suggested', 'share_signup', 'portfolio_taken_down', 'share_updated', 'share_ask')`,
     ),
   ],
 );
@@ -1105,8 +1105,18 @@ export const shareLinks = sqliteTable(
     rev: integer('rev').notNull().default(0),
     /** When the stored bytes last got a fresh expiry (an open renews it at most once a day, so an alive link's bytes never expire under it); null = at creation. */
     renewedAt: tsOptional('renewed_at'),
+    /** Pro: the readable name of the link's address (`/dr/<handle>/<slug>`), unique per dentist; null = the plain `/s/<id>` address. */
+    slug: text('slug'),
+    /** Pro: 1 = the link never ends by itself (the 7-days-after-the-last-open rule is off). */
+    noExpiry: integer('no_expiry').notNull().default(0),
+    /** The page key wrapped by a password-made key on the dentist's device (`v1.<rounds>.<salt>.<sealed key>`); the server cannot open it. Null = no password. */
+    pwBox: text('pw_box'),
+    /** The viewer's PDF: a second encrypted file (same key as the page). Null = no download. */
+    pdfKey: text('pdf_key'),
+    pdfSize: integer('pdf_size'),
   },
   (table) => [
+    uniqueIndex('share_links_user_slug_unique').on(table.userId, table.slug).where(sql`${table.slug} is not null`),
     uniqueIndex('share_links_storage_key_unique').on(table.storageKey),
     index('share_links_user_created_idx').on(table.userId, table.createdAt),
     index('share_links_user_case_idx').on(table.userId, table.caseRef),
@@ -1193,6 +1203,15 @@ export const shareVisits = sqliteTable(
     cta: text('cta'),
     /** The account this browser created afterwards (set at registration; kept only while the account exists). */
     signupUserId: text('signup_user_id').references(() => users.id, { onDelete: 'set null' }),
+    /** Link insights: what kind of screen the visitor had ('phone' | 'tablet' | 'pc'), from the browser's own report. Null = not told. */
+    device: text('device'),
+    /** Link insights: Cloudflare's own facts about the first request (country code, region, city). NEVER an IP address. */
+    country: text('country'),
+    region: text('region'),
+    city: text('city'),
+    /** 1 = this visitor asked the dentist a question / downloaded the PDF (they never replace the sign-up button in `cta`). */
+    asked: integer('asked').notNull().default(0),
+    downloaded: integer('downloaded').notNull().default(0),
   },
   (table) => [
     uniqueIndex('share_visits_share_visitor_unique').on(table.shareId, table.visitor),
@@ -1203,7 +1222,62 @@ export const shareVisits = sqliteTable(
     check('share_visits_scroll_check', sql`${table.scrollPct} BETWEEN 0 AND 100`),
     check('share_visits_seconds_check', sql`${table.seconds} >= 0`),
     check('share_visits_cta_check', sql`${table.cta} IS NULL OR ${table.cta} IN (${sqlList(SHARE_CTAS)})`),
+    check('share_visits_device_check', sql`${table.device} IS NULL OR ${table.device} IN ('phone', 'tablet', 'pc')`),
+    check('share_visits_side_check', sql`${table.asked} IN (0, 1) AND ${table.downloaded} IN (0, 1)`),
   ],
+);
+
+/**
+ * Link insights: how often each picture of a link was opened full screen. The label is the plain name of the picture's group ("Frontal smile") the page reports, never a patient's words; at most 40
+ * labels per link. `share_id` may outlive its link row.
+ */
+export const shareZooms = sqliteTable(
+  'share_zooms',
+  {
+    shareId: text('share_id').notNull(),
+    label: text('label').notNull(),
+    n: integer('n').notNull().default(0),
+  },
+  (table) => [primaryKey({ columns: [table.shareId, table.label] }), check('share_zooms_n_check', sql`${table.n} >= 0`)],
+);
+
+/**
+ * "One more link": a paid extra (1 credit, 30 days). While it is alive (`starts_at` <= now < `ends_at`) the dentist may hold one more live link than the plan says; the link made with it is bound
+ * to it (`share_id`), and that link ends with the last extra bound to it. `id` is a UUID the device made (it is also the `case_uuid` of the charge in `quota_ledger`, kind 'share_extra'), so a retry never charges
+ * twice. A renewal is another row for the same link, starting when the old one ends. Holds nothing about the case.
+ */
+export const shareExtras = sqliteTable(
+  'share_extras',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** The link riding on this extra; null until the dentist makes it (or after that link was purged). */
+    shareId: text('share_id').references(() => shareLinks.id, { onDelete: 'set null' }),
+    startsAt: tsRequired('starts_at'),
+    endsAt: tsRequired('ends_at'),
+    createdAt: tsRequired('created_at'),
+  },
+  (table) => [index('share_extras_user_idx').on(table.userId, table.endsAt), index('share_extras_share_idx').on(table.shareId), check('share_extras_span_check', sql`${table.endsAt} > ${table.startsAt}`)],
+);
+
+/**
+ * A question a viewer asked the dentist about a shared case (Pro). The viewer's browser LOCKED it with the dentist's account public key before sending it (the text, the phone number and the
+ * consent are inside), so this row holds ciphertext only: the server can read nothing. Forgotten after 90 days; at most 50 per link and 200 per dentist.
+ */
+export const shareAsks = sqliteTable(
+  'share_asks',
+  {
+    id: idColumn(),
+    shareId: text('share_id').notNull(),
+    ownerUserId: text('owner_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    box: text('box').notNull(),
+    createdAt: tsRequired('created_at'),
+  },
+  (table) => [index('share_asks_owner_idx').on(table.ownerUserId, table.createdAt), index('share_asks_share_idx').on(table.shareId)],
 );
 
 // ---------------------------------------------------------------------------

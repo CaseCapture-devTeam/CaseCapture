@@ -13,8 +13,8 @@ import { CHARGE_REASONS, type ChargeReason } from './events.js';
 /** Cycle 1 may only say 'first'; a later cycle must say why it started and cannot be 'first'. */
 const cycleAndReasonAgree = (d: { cycle: number; reason: ChargeReason }) => (d.cycle === 1 ? d.reason === 'first' : d.reason !== 'first');
 
-/** What a charge is for: an export of the case (the default, what older apps send), the case's patient page (once per case, see patientPage.ts), the case's team sharing (once per case, see teamCase.ts), the case's video (once per case, see caseVideo.ts), or the removal of the CaseCapture line from the case's video (once per case, no free first one). */
-export const CHARGE_KINDS = ['export', 'patient_page', 'team_case', 'video', 'video_clean'] as const;
+/** What a charge is for: an export of the case (the default, what older apps send), the case's patient page (once per case, see patientPage.ts), the case's team sharing (once per case, see teamCase.ts), the case's video (once per case, see caseVideo.ts), or the removal of the CaseCapture line from the case's video (once per case, no free first one), or one extra live share link for 30 days (`share_extra`: the anonymous caseRef is the extra's own id; no free first one), or the PDF download of one share link (`share_download`: the caseRef is derived from the link's id, once per link; free for Pro). */
+export const CHARGE_KINDS = ['export', 'patient_page', 'team_case', 'video', 'video_clean', 'share_extra', 'share_download'] as const;
 export type ChargeKind = (typeof CHARGE_KINDS)[number];
 
 export const chargeRequestSchema = z
@@ -36,7 +36,8 @@ export const chargeRequestSchema = z
   .refine((d) => d.kind !== 'patient_page' || d.cycle === 1, { message: 'page_cycle_must_be_1', path: ['cycle'] })
   .refine((d) => d.kind !== 'team_case' || (d.cycle === 1 && d.reason === 'first'), { message: 'team_cycle_must_be_1', path: ['cycle'] })
   .refine((d) => d.kind !== 'video' || (d.cycle === 1 && d.reason === 'first'), { message: 'video_cycle_must_be_1', path: ['cycle'] })
-  .refine((d) => d.kind !== 'video_clean' || (d.cycle === 1 && d.reason === 'first'), { message: 'video_clean_cycle_must_be_1', path: ['cycle'] });
+  .refine((d) => d.kind !== 'video_clean' || (d.cycle === 1 && d.reason === 'first'), { message: 'video_clean_cycle_must_be_1', path: ['cycle'] })
+  .refine((d) => (d.kind !== 'share_extra' && d.kind !== 'share_download') || (d.cycle === 1 && d.reason === 'first'), { message: 'share_cycle_must_be_1', path: ['cycle'] });
 export type ChargeRequest = z.infer<typeof chargeRequestSchema>;
 
 /**

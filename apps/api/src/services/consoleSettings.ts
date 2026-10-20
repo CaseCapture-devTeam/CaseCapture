@@ -6,10 +6,16 @@ import {
   DEFAULT_PATIENT_PAGES_MAX,
   DEFAULT_PATIENT_PAGE_FREE,
   DEFAULT_PULSE_EVERY_MS,
+  DEFAULT_SHARE_LINKS_TRIAL,
+  DEFAULT_SHARE_LINKS_WALLET,
   DEFAULT_SUPPORT_CHAT,
   DEFAULT_TEAM_CASE_FREE,
   DEFAULT_VIDEO_FREE,
   SETTINGS_GROUPS,
+  SHARE_LINKS_TRIAL_KEY,
+  SHARE_LINKS_WALLET_KEY,
+  SHARE_LINKS_MAX,
+  SHARE_LINKS_MIN,
   creditsSettingsSchema,
   engagementSettingsSchema,
   globalFeaturesSchema,
@@ -157,6 +163,17 @@ export async function getVideoFree(conn: Conn): Promise<number> {
   return parseVideoFree(await getSetting(conn, VIDEO_FREE_KEY));
 }
 
+/** The trial's and the wallet-only dentist's number of live share links: their own app_settings rows (the SQL that enforces the number reads the same rows, see shareLimits.ts). A missing or out-of-range value means the default. */
+export function parseShareLinks(raw: unknown, fallback: number): number {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= SHARE_LINKS_MIN && raw <= SHARE_LINKS_MAX ? raw : fallback;
+}
+export async function getShareLinksTrial(conn: Conn): Promise<number> {
+  return parseShareLinks(await getSetting(conn, SHARE_LINKS_TRIAL_KEY), DEFAULT_SHARE_LINKS_TRIAL);
+}
+export async function getShareLinksWallet(conn: Conn): Promise<number> {
+  return parseShareLinks(await getSetting(conn, SHARE_LINKS_WALLET_KEY), DEFAULT_SHARE_LINKS_WALLET);
+}
+
 export const getGlobalFeatures = (conn: Conn) => readMerged<GlobalFeatures>(conn, 'global_features', DEFAULT_GLOBAL_FEATURES, globalFeaturesSchema);
 export const getRegistrationSettings = (conn: Conn) => readMerged<RegistrationSettings>(conn, 'registration', DEFAULT_REGISTRATION, registrationSettingsSchema);
 /** The stored support settings value (already read from app_settings) merged over the defaults; anything malformed falls back to the defaults. Pure, so a caller that read the row in a batch can use it. */
@@ -207,8 +224,8 @@ async function readGroup(conn: Conn, group: SettingsGroup): Promise<unknown> {
       return { cases: s.trialCases, features: s.trialFeatures } satisfies TrialSettings;
     }
     case 'rules': {
-      const [s, pulseEveryMs, patientPagesMax, patientPageFree, teamCaseFree, videoFree] = await Promise.all([getAppSettings(conn as Db), getPulseEveryMs(conn), getPatientPagesMax(conn), getPatientPageFree(conn), getTeamCaseFree(conn), getVideoFree(conn)]);
-      return { countRule: s.countRule, offlineGraceDays: s.offlineGraceDays, pulseEveryMs, patientPagesMax, patientPageFree, teamCaseFree, videoFree } satisfies RulesSettings;
+      const [s, pulseEveryMs, patientPagesMax, patientPageFree, teamCaseFree, videoFree, shareLinksTrial, shareLinksWallet] = await Promise.all([getAppSettings(conn as Db), getPulseEveryMs(conn), getPatientPagesMax(conn), getPatientPageFree(conn), getTeamCaseFree(conn), getVideoFree(conn), getShareLinksTrial(conn), getShareLinksWallet(conn)]);
+      return { countRule: s.countRule, offlineGraceDays: s.offlineGraceDays, pulseEveryMs, patientPagesMax, patientPageFree, teamCaseFree, videoFree, shareLinksTrial, shareLinksWallet } satisfies RulesSettings;
     }
     case 'features':
       return getGlobalFeatures(conn);
@@ -330,7 +347,9 @@ export async function prepareSettingsWrite(db: Db, group: SettingsGroup, input: 
       const patientPageFree = v.patientPageFree ?? (await getPatientPageFree(db));
       const teamCaseFree = v.teamCaseFree ?? (await getTeamCaseFree(db));
       const videoFree = v.videoFree ?? (await getVideoFree(db));
-      const next: RulesSettings = { countRule: v.countRule, offlineGraceDays: v.offlineGraceDays, pulseEveryMs, patientPagesMax, patientPageFree, teamCaseFree, videoFree };
+      const shareLinksTrial = v.shareLinksTrial ?? (await getShareLinksTrial(db));
+      const shareLinksWallet = v.shareLinksWallet ?? (await getShareLinksWallet(db));
+      const next: RulesSettings = { countRule: v.countRule, offlineGraceDays: v.offlineGraceDays, pulseEveryMs, patientPagesMax, patientPageFree, teamCaseFree, videoFree, shareLinksTrial, shareLinksWallet };
       set('count_rule', next.countRule);
       set('offline_grace_days', next.offlineGraceDays);
       if (v.pulseEveryMs !== undefined) set('pulse_every_ms', next.pulseEveryMs);
@@ -338,6 +357,8 @@ export async function prepareSettingsWrite(db: Db, group: SettingsGroup, input: 
       if (v.patientPageFree !== undefined) set(PATIENT_PAGE_FREE_KEY, next.patientPageFree);
       if (v.teamCaseFree !== undefined) set(TEAM_CASE_FREE_KEY, next.teamCaseFree);
       if (v.videoFree !== undefined) set(VIDEO_FREE_KEY, next.videoFree);
+      if (v.shareLinksTrial !== undefined) set(SHARE_LINKS_TRIAL_KEY, next.shareLinksTrial);
+      if (v.shareLinksWallet !== undefined) set(SHARE_LINKS_WALLET_KEY, next.shareLinksWallet);
       return { value: next, statements };
     }
     case 'features': {

@@ -67,6 +67,7 @@ export const PUSH_ACCOUNT_TYPES = [
   'team_promoted',
   'share_signup',
   'share_updated',
+  'share_ask',
 ] as const;
 export type PushAccountType = (typeof PUSH_ACCOUNT_TYPES)[number];
 
@@ -128,6 +129,8 @@ export function pushLink(p: { type: PushNoticeType; teamCaseId?: string | undefi
     case 'share_signup':
       return '/';
     case 'share_updated':
+      return '/cases';
+    case 'share_ask':
       return '/cases';
     case 'team_promoted':
       return '/admin';
