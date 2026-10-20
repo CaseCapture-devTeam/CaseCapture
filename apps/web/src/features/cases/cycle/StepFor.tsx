@@ -128,7 +128,7 @@ export function LinkAsk({ step, stageId, ctx, className }: { step: Pick<StepView
           aria-label={t('stepFor.close')}
           title={t('stepFor.close')}
           onClick={notNow}
-          className="-me-1 -mt-1 grid size-8 shrink-0 place-items-center rounded-full text-ink-3 outline-none hover:bg-surface-2 hover:text-ink focus-visible:ring-[3px] focus-visible:ring-accent/40 pointer-coarse:size-11"
+          className="-me-1 -mt-1 grid size-8 shrink-0 pointer-coarse:-my-2 place-items-center rounded-full text-ink-3 outline-none hover:bg-surface-2 hover:text-ink focus-visible:ring-[3px] focus-visible:ring-accent/40 pointer-coarse:size-11"
         >
           <X className="size-4" aria-hidden />
         </button>
@@ -171,7 +171,7 @@ export function StepForRow({ stageId, step }: { stageId: string; step: StepView 
   const key = markKey(stageId, step.text);
   const link = ctx.links.get(key);
   // inside a Track row's card: the line sits under the step's name (aligned with it), the box spans the card
-  if (link) return <ForLine link={link} ctx={ctx} className="pb-2 ps-11 pe-3" />;
+  if (link) return <ForLine link={link} ctx={ctx} className="pb-2 ps-[3.25rem] pe-3" />;
   const { actions } = ctx;
   if (!actions || !ctx.rows.length || step.status !== 'planned' || step.forKeys?.length === 0) return null;
   if (ctx.boxes.has(key)) return <LinkAsk step={step} stageId={stageId} ctx={{ ...ctx, actions }} className="mx-2 mb-2" />;
@@ -236,7 +236,8 @@ export function namesOf(rows: readonly CoverageRow[], say: (text: string) => str
   const problems = problemRows(rows);
   const names = new Map<string, string>();
   for (const r of problems) {
-    const name = say(r.text);
+    // a tooth problem reads "Rotated tooth 12, 32" here (the colon is for the problem list)
+    const name = r.teeth.length ? say(r.text).replace(/:s([^:]*)$/, ' $1') : say(r.text);
     names.set(r.key, name);
     for (const k of r.alsoKeys ?? []) if (!names.has(k)) names.set(k, name);
   }

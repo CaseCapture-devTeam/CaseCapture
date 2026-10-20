@@ -88,7 +88,7 @@ function ProblemCard({ group: g, ctx, kit, open, onToggle, system, dentition, on
     const also = alsoOf(stageId, step);
     return (
       <>
-        <p data-step-stage className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pb-2 ps-11 pe-3 text-[12.5px] leading-snug text-ink-3">
+        <p data-step-stage className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pb-2 ps-[3.25rem] pe-3 text-[12.5px] leading-snug text-ink-3">
           <span className="min-w-0 break-words">{stageTitle}</span>
           {also.length > 0 && (
             <>
