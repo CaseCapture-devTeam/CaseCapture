@@ -47,7 +47,9 @@ const frame = () => host!.querySelector<HTMLIFrameElement>('iframe')!;
 const srcdoc = () => frame().getAttribute('srcdoc') ?? '';
 const note = () => host!.querySelector('[data-testid="page-updated-note"]');
 const metaCalls = () => calls.filter((u) => u.endsWith('/meta')).length;
-const fullCalls = () => calls.filter((u) => !u.endsWith('/meta')).length;
+// (the visit's anonymous counts go to their own address; only the page itself and its version are counted here)
+const pageCalls = () => calls.filter((u) => /\/v1\/public\/patient-page\/[A-Za-z0-9_-]{16}(\/meta)?$/.test(u));
+const fullCalls = () => pageCalls().filter((u) => !u.endsWith('/meta')).length;
 
 beforeAll(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -88,7 +90,7 @@ afterEach(async () => {
 describe('an open patient page keeps itself up to date', () => {
   it('asks only the tiny version answer every 30 seconds, and leaves the page alone while the version is the same', async () => {
     await render(`/p/${ID}#${keyB64}`);
-    expect(calls).toEqual([`/v1/public/patient-page/${ID}`]);
+    expect(pageCalls()).toEqual([`/v1/public/patient-page/${ID}`]);
     const f = frame();
     await every(29_000);
     expect(metaCalls()).toBe(0);
