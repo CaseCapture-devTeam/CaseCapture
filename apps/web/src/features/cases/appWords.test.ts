@@ -267,6 +267,13 @@ describe('localizeCase: a copy in one language, nothing stored is changed', () =
     expect(x.pointKinds!.k['c:مفقود: 16']).toBe('f');
   });
 
+  it('the steps that were said to be for a typed chip follow it when the words are translated', () => {
+    const x: CaseRecord = { ...blankCase(sp), findings: [{ text: 'مفقود: 16', flag: false }], steps: { '0': [{ text: 'Implant', hl: false }] }, journey: { v: 1, for: { [markKey('p:0', 'Implant')]: ['c:مفقود: 16', 'c:bruxism'] } } };
+    const out = localizeCase(x, tree, 'en');
+    expect(out.journey!.for).toEqual({ [markKey('p:0', 'Implant')]: ['c:missing: 16', 'c:bruxism'] });
+    expect(x.journey!.for![markKey('p:0', 'Implant')]![0]).toBe('c:مفقود: 16');
+  });
+
   it('opening a case in the other language never writes to it: the editor case and its updatedAt stay as they are', () => {
     const ar = choose('ar', [['crown', ['14', '15']]]);
     const stamp = ar.updatedAt;

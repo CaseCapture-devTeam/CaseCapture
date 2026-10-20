@@ -162,6 +162,7 @@ summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .step.is-now .sm{border-color:var(--accent-fill);background:var(--accent-fill)}
 .step.is-now .sm::after{content:"";position:absolute;inset:4px;border-radius:50%;background:var(--card)}
 .step .txt{flex:1 1 0;min-width:0}
+.step .for{flex:0 0 100%;padding-inline-start:30px;font-size:15px;color:var(--ink2)}
 .step.is-done .txt{color:var(--ink2)}
 .step.is-now .txt{font-weight:700}
 .now-tag{display:inline-block;margin-inline-start:8px;padding:0 9px;border-radius:999px;background:var(--accent-fill);color:var(--on-accent);font-size:14px;font-weight:700;vertical-align:middle}
@@ -504,7 +505,9 @@ function stepHtml(s: PageStep, w: PageWords, shared: Shared, badges: ReadonlyMap
   const tail = s.status === 'now' ? `<span class="now-tag">${esc(w.step.now)}</span>` : `<span class="sr"> (${esc(word)})</span>`;
   const pics = photosHtml(s.photos ?? [], w, true, shared);
   const about = badgesHtml(badges.get(s.key) ?? [], k);
-  return `<li class="step is-${s.status}">${mark('sm')}<span class="txt">${esc(s.text)}${tail}</span>${pics ? `<div class="sp">${pics}</div>` : ''}${about ? `<div class="tbw">${about}</div>` : ''}</li>`;
+  const forWords = s.forAll ? w.step.forAll : s.for?.length ? w.step.for(s.for.join(w.step.and)) : '';
+  const forHtml = forWords ? `<span class="for"><bdi>${esc(forWords)}</bdi></span>` : '';
+  return `<li class="step is-${s.status}">${mark('sm')}<span class="txt">${esc(s.text)}${tail}</span>${forHtml}${pics ? `<div class="sp">${pics}</div>` : ''}${about ? `<div class="tbw">${about}</div>` : ''}</li>`;
 }
 
 /** One stage of the timeline: a closed or open `<details>` whose summary is the stage's title, its word and how many steps it has. */

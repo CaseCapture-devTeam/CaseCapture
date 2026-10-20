@@ -1,11 +1,13 @@
 import { useEditor } from '@/app/stores';
 import type { CaseRecord } from '@/domain/types';
 import { sameChip } from '@/lib/chipAlias';
+import { replaceForKeys, writeJourney } from '../journey';
 import { carryKindRename, writePointKinds } from '../pointKinds';
 import { trackPointPhotoAdd, trackPointPhotoPick } from '@/features/sync/caseEvents';
 import {
   addPointPhoto,
   carryPointRename,
+  pointKeyOfChip,
   clearPhotoAsk,
   pointPhotoRoom,
   removePointPhoto,
@@ -111,10 +113,12 @@ export function dropPointLinks(id: string): void {
  * chip of the case (the same words in the key findings and in the problem list are one point, and the other one still needs them).
  */
 export function carryRenameOnDraft(d: CaseRecord, from: string, to: string): void {
-  if (!d.pointPhotos && !d.pointKinds) return;
+  if (!d.pointPhotos && !d.pointKinds && !d.journey?.for) return;
   const still = d.findings.some((f) => sameChip(f.text, from)) || Object.values(d.problem).some((list) => list.some((tag) => sameChip(tag.text, from)));
   if (still) return;
   if (d.pointPhotos) writePointPhotos(d, carryPointRename(d.pointPhotos, from, to));
   // the choice of finding or problem belongs to the words too
   if (d.pointKinds) writePointKinds(d, carryKindRename(d.pointKinds, from, to));
+  // ...and so does what a step is for
+  if (d.journey?.for) writeJourney(d, replaceForKeys(d.journey, new Map([[pointKeyOfChip(from), [pointKeyOfChip(to)]]])));
 }

@@ -76,6 +76,10 @@ export interface DeckLabels {
   withOwner: string;
   more: string;
   stageProgress: string;
+  /** "Show what each step is for": `forProblem` is a template (`{{problem}}`), `forWhole` is said for a step that is for no single problem, `forAnd` joins two problems. */
+  forProblem: string;
+  forWhole: string;
+  forAnd: string;
   /** The five record-photo frames of a blank record slide, and the prompt inside each. */
   recLabels: string[];
   clickToAddPhoto: string;
@@ -177,6 +181,9 @@ const en: DeckLabels = {
   withOwner: 'with {{name}}',
   more: '+{{n}} more',
   stageProgress: '{{done}}/{{total}}',
+  forProblem: 'for {{problem}}',
+  forWhole: 'for the whole treatment',
+  forAnd: ' and ',
   recLabels: ['Right', 'Frontal', 'Left', 'Upper Occlusal', 'Lower Occlusal'],
   clickToAddPhoto: '(click to add photo)',
   web: {
@@ -284,6 +291,9 @@ const ar: DeckLabels = {
   withOwner: 'مع {{name}}',
   more: '+{{n}} أخرى',
   stageProgress: '{{done}} من {{total}}',
+  forProblem: 'لعلاج {{problem}}',
+  forWhole: 'لكامل العلاج',
+  forAnd: ' و',
   recLabels: ['يمين', 'أمامي', 'يسار', 'إطباقي علوي', 'إطباقي سفلي'],
   clickToAddPhoto: '(اضغط لإضافة صورة)',
   web: {

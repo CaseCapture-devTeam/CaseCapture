@@ -37,6 +37,7 @@ import { TEETH_TOOL, deriveDiagnosis, diagnosisLang, type DiagnosisItem } from '
 import { pickAutoKeys, type KeyCandidate } from './keyRules';
 import { getKeyTaught, loadKeyTaught, useKeyTaught, type KeyTaught } from './keyTaught';
 import { keepAsProblemOnDraft } from './problemList';
+import { forKeysOf, writeJourney } from '../journey';
 import { writePointKinds } from '../pointKinds';
 import { writePointPhotos } from '../pointPhotos';
 import { writeProblemPlans } from '../problemPlans';
@@ -395,7 +396,7 @@ export function writeToolOnDraft(d: CaseRecord, toolId: string, next: unknown, c
 }
 
 const hasToothLinks = (d: CaseRecord): boolean =>
-  [...Object.keys(d.pointPhotos?.points ?? {}), ...Object.keys(d.pointKinds?.k ?? {}), ...Object.keys(d.problemPlans ?? {})].some((k) => k.startsWith('i:teeth|'));
+  [...Object.keys(d.pointPhotos?.points ?? {}), ...Object.keys(d.pointKinds?.k ?? {}), ...Object.keys(d.problemPlans ?? {}), ...forKeysOf(d.journey)].some((k) => k.startsWith('i:teeth|'));
 
 /** The tooth rows of the draft as the records imply them now. */
 function rowsOfDraft(d: CaseRecord): RowRef[] {
@@ -410,6 +411,7 @@ export function carryLinksOnDraft(d: CaseRecord, before?: readonly RowRef[], at 
   if (moved.pointPhotos) writePointPhotos(d, moved.pointPhotos);
   if (moved.pointKinds) writePointKinds(d, moved.pointKinds);
   if (moved.problemPlans) writeProblemPlans(d, moved.problemPlans);
+  if (moved.journey) writeJourney(d, moved.journey);
   return true;
 }
 

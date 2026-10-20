@@ -7,7 +7,7 @@ import { blobToDataUrl } from '@/features/photos/service';
 import { shrinkDataUrl } from '@/features/photos/shrink';
 import { beforeAfterPhotos, catPhotos, galleryPhotos, type DeckContext } from '../context';
 import { patientSteps, referenceLines } from '../pptx/deck';
-import { journeyOutline } from '../journeyPlan';
+import { journeyOutline, withForItems } from '../journeyPlan';
 import { teamOutline } from '../teamPlan';
 import { stepPhotoGroups } from '../journeyPhotoPlan';
 import { findingGroups } from '../findingPhotoPlan';
@@ -237,7 +237,7 @@ export async function caseHtmlData(ctx: DeckContext, opts: HtmlOptions = {}) {
     plan: (patient && !highlights) || hidden.has('plan') ? [] : plan,
     stepsTitle: c.slides.titles.steps || (brief ? ctx.L.whatWeDid : presetAr(ctx.sp.titles.steps, lang)),
     // Patient-friendly: the steps become a short bulleted "What we did" list; the clinical tables are left out.
-    steps: brief || hidden.has('steps') || journey.length ? [] : ctx.phases.filter((p) => p.items.length),
+    steps: brief || hidden.has('steps') || journey.length ? [] : ctx.phases.filter((p) => p.items.length).map(withForItems),
     stepsList: brief && !hidden.has('steps') && !journey.length ? patientSteps(ctx) : [],
     /** The journey (empty = not started, hidden, or the shared highlights page): its title and one row per stage. */
     journeyTitle: c.slides.titles.journey?.trim() || (patient ? ctx.L.yourJourney : ctx.L.journeyTitle),

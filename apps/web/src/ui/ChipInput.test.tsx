@@ -713,8 +713,29 @@ describe('ChipInput: step status (treatment journey)', () => {
     const onStatus = vi.fn();
     const el = mount(<StatusHarness initial={[{ text: 'Extract' }, { text: 'Scaling' }]} onStatus={onStatus} />);
     act(() => statusButtons(el)[0]!.click());
-    expect(onStatus).toHaveBeenCalledWith('Extract');
+    expect(onStatus).toHaveBeenCalledWith('Extract', { text: 'Extract' }); // the chip itself comes too (a list of several stages tells its steps apart by `ref`)
     expect(latest).toEqual([{ text: 'Extract' }, { text: 'Scaling' }]);
+  });
+
+  it('a list that holds the steps of several stages tells them apart by ref: it comes back with the chip, and noAdd leaves the list with no text box and no suggestions', () => {
+    const seen: Array<[string, string | undefined]> = [];
+    const el = mount(
+      <ChipInput
+        field="test|byproblem"
+        presets={['Suggested']}
+        values={[{ text: 'Same', ref: 'p:0' }, { text: 'Same', ref: 'p:1' }]}
+        onChange={() => undefined}
+        rows
+        noAdd
+        statusOf={(_t, v) => (v.ref === 'p:1' ? 'done' : 'planned')}
+        onStatus={(t, v) => void seen.push([t, v.ref])}
+      />,
+    );
+    expect(statusButtons(el).map((b) => b.dataset.chipStatus)).toEqual(['planned', 'done']);
+    act(() => statusButtons(el)[1]!.click());
+    expect(seen).toEqual([['Same', 'p:1']]);
+    expect(el.querySelector('input')).toBeNull();
+    expect(el.textContent).not.toContain('Suggested');
   });
 
   it('settled chips look quiet, a skipped one is struck through and also says so in words; planned ones are as before', () => {

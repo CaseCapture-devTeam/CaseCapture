@@ -6,6 +6,8 @@ import { Button, cx } from '@/ui/primitives';
 import type { CoverageRow } from './coverage';
 import { useOtherAsk } from './useOtherAsk';
 import { sourceLine } from './sourceLine';
+import { ProblemDot } from './ProblemDot';
+import type { ProblemOrder } from './stepLinks';
 
 /**
  * "Other problems": every problem of the Diagnose tab that is not tied to a tooth, once, grouped under the problem-list column it sits in (key findings first, with their star), and
@@ -14,7 +16,7 @@ import { sourceLine } from './sourceLine';
  * ticked a bar at the foot of the screen opens the same pop-up for all of them at once. Without it (the team page) the list is for reading, in a CALM form: no amber alarm, a hollow circle for a problem with no treatment yet (the fold's summary counts them), one quiet row each with its source line, and one fold per group (the first open).
  * The words are printed in the language in use (`say`).
  */
-export function OtherProblems({ rows, say, interactive }: { rows: readonly CoverageRow[]; say: (text: string) => string; interactive: boolean }) {
+export function OtherProblems({ rows, say, interactive, order }: { rows: readonly CoverageRow[]; say: (text: string) => string; interactive: boolean; order?: ProblemOrder }) {
   const { t } = useTranslation();
   const open = useOtherAsk((s) => s.open);
   const askIds = useOtherAsk((s) => s.ids);
@@ -99,7 +101,7 @@ export function OtherProblems({ rows, say, interactive }: { rows: readonly Cover
               >
                 <ul className="flex flex-col divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
                   {g.rows.map((row) => (
-                    <CalmRow key={row.id} row={row} say={say} />
+                    <CalmRow key={row.id} row={row} say={say} {...(order ? { order } : {})} />
                   ))}
                 </ul>
               </SectionFold>
@@ -121,7 +123,7 @@ export function OtherProblems({ rows, say, interactive }: { rows: readonly Cover
       <h5 className="text-[12.5px] font-semibold text-ink-3">{group.name}</h5>
       <ul className="flex flex-col gap-2">
         {group.rows.map((row) => (
-          <OtherRow key={row.id} row={row} say={say} interactive={interactive} selecting={selecting} on={picked.includes(row.id)} onToggle={() => toggle(row.id)} onPlan={() => open([row.id])} />
+          <OtherRow key={row.id} row={row} say={say} order={order} interactive={interactive} selecting={selecting} on={picked.includes(row.id)} onToggle={() => toggle(row.id)} onPlan={() => open([row.id])} />
         ))}
       </ul>
     </div>
@@ -170,7 +172,7 @@ export function OtherProblems({ rows, say, interactive }: { rows: readonly Cover
 }
 
 /** One problem of the team page's read-only list: a hollow circle (a tick when it has a treatment), its name (with the star of a key point), where it comes from, and what is planned for it. */
-function CalmRow({ row, say }: { row: CoverageRow; say: (text: string) => string }) {
+function CalmRow({ row, say, order }: { row: CoverageRow; say: (text: string) => string; order?: ProblemOrder }) {
   const { t } = useTranslation();
   const plans = row.otherPlans;
   const said = say(row.text);
@@ -187,6 +189,7 @@ function CalmRow({ row, say }: { row: CoverageRow; say: (text: string) => string
               <span className="sr-only">{t('cycle.other.keyPoint')}</span>
             </>
           )}
+          {order && <ProblemDot k={row.key} order={order} className="mt-1.5" />}
           <bdi className="min-w-0 break-words">{said}</bdi>
         </span>
         {source && (
@@ -209,7 +212,7 @@ function CalmRow({ row, say }: { row: CoverageRow; say: (text: string) => string
   );
 }
 
-function OtherRow({ row, say, interactive, selecting, on, onToggle, onPlan }: { row: CoverageRow; say: (text: string) => string; interactive: boolean; selecting: boolean; on: boolean; onToggle: () => void; onPlan: () => void }) {
+function OtherRow({ row, say, order, interactive, selecting, on, onToggle, onPlan }: { row: CoverageRow; say: (text: string) => string; order?: ProblemOrder; interactive: boolean; selecting: boolean; on: boolean; onToggle: () => void; onPlan: () => void }) {
   const { t } = useTranslation();
   const plans = row.otherPlans;
   const said = say(row.text);
@@ -226,6 +229,7 @@ function OtherRow({ row, say, interactive, selecting, on, onToggle, onPlan }: { 
               <span className="sr-only">{t('cycle.other.keyPoint')}</span>
             </>
           )}
+          <ProblemDot k={row.key} order={order} className="mt-1.5" />
           <bdi className="min-w-0 break-words">{said}</bdi>
         </span>
         {source && (

@@ -158,6 +158,11 @@ export async function duplicateCase(id: string, asTemplate = false): Promise<str
   // ...and a template starts with no choices of finding or problem: they belong to the patient it was made from.
   if (asTemplate) delete copy.pointKinds;
   if (asTemplate) delete copy.problemPlans;
+  // ...and so does the "which problem is this step for" of its steps (it names the problems of that patient).
+  if (asTemplate && copy.journey?.for) {
+    const { for: _links, ...rest } = copy.journey;
+    writeJourney(copy, rest);
+  }
   if (asTemplate) delete copy.orthoGrowth;
   if (asTemplate) {
     copy.patient = { name: '', age: '', dob: '', gender: '', cc: '', fileNo: '' };

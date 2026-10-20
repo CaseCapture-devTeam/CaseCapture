@@ -22,6 +22,7 @@ import { planChartContext } from '@/features/specialties/widgets/teeth/planConte
 import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
 import { teethListText } from '@/features/specialties/widgets/teeth/toothGroups';
 import { toothText } from '@/features/specialties/widgets/teeth/numbering';
+import { stepForTexts } from './stepFor';
 
 /** The case as the export engines get it: without the patient's phone number (it is only for the chat with the patient, never for a file). */
 const forFiles = (c: CaseRecord): CaseRecord => {
@@ -73,6 +74,11 @@ export interface PhaseView {
   total: number;
   skipped: number;
   steps: StepView[];
+  /**
+   * Only when the dentist switched "Show what each step is for" on: what to print after each step that is for a problem, by the step's key ("for Upper crowding", "for the whole treatment").
+   * A step with no entry is for nothing known. Missing = print nothing (every case without the switch has exactly the phases it always had).
+   */
+  forText?: Record<string, string>;
 }
 
 /**
@@ -207,7 +213,7 @@ export async function buildContext(
   const rl = resolveLook(c.output, { palette });
   const L = deckLabels(c.output.lang);
   const journey = journeyFor(c, sp, L, opts.journey !== false, deckPhotos);
-  const phases = phasesFor(c, sp, journey);
+  const phases = phasesFor(c, sp, journey, opts.journey !== false ? stepForTexts(c, sp, journey, L) : undefined);
   return {
     c: forFiles(c),
     sp,
@@ -338,8 +344,13 @@ export const galleryPhotos = (ctx: Pick<DeckContext, 'photos' | 'findings'>, cat
  * as before (the stage figures are read from the matching stage). Started: the journey's stages in their order, so stages added from other
  * specialties and phases the template lost are included. One helper for the real and the preview context.
  */
-export function phasesFor(c: CaseRecord, sp: Specialty, journey: JourneyView): PhaseView[] {
+export function phasesFor(c: CaseRecord, sp: Specialty, journey: JourneyView, forText?: ReadonlyMap<string, string>): PhaseView[] {
+  const forOf = (s: JourneyView['stages'][number]): Pick<PhaseView, 'forText'> => {
+    const mine = forText ? Object.fromEntries(s.steps.flatMap((x) => (forText.has(`${s.id}|${x.key}`) ? [[x.key, forText.get(`${s.id}|${x.key}`)!]] : []))) : {};
+    return Object.keys(mine).length ? { forText: mine } : {};
+  };
   const view = (s: JourneyView['stages'][number]): PhaseView => ({
+    ...forOf(s),
     label: s.title,
     items: s.steps.map((x) => ({ text: x.text, hl: x.hl })),
     id: s.id,
@@ -429,7 +440,7 @@ export function buildPreviewContext(saved: CaseRecord, sp: Specialty, photos: Ph
   const rl = resolveLook(c.output, { palette: opts.palette });
   const L = deckLabels(c.output.lang);
   const journey = journeyFor(c, sp, L, opts.journey !== false, deckPhotos);
-  const phases = phasesFor(c, sp, journey);
+  const phases = phasesFor(c, sp, journey, opts.journey !== false ? stepForTexts(c, sp, journey, L) : undefined);
   return {
     c: forFiles(c),
     sp,

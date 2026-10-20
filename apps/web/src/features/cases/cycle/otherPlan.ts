@@ -10,7 +10,7 @@ import { matchPlanRow } from '@/features/templates/identity';
 import { chipKey, sameChip } from '@/lib/chipAlias';
 import { eqi, uid } from '@/lib/text';
 import { problemPicks } from '@/features/learning/engine';
-import { deriveJourney, stagePresets, type StageView, type StepView } from '../journey';
+import { addStepFor, deriveJourney, stagePresets, writeJourney, type StageView, type StepView } from '../journey';
 import { addTextStep, isClosed, matchStage, withoutStep } from '../planSteps';
 import { joinReasons } from '../justifyText';
 import { itemsOf, itemsOfAny, parseProblemPlans, setProblemItems, usedByOther } from '../problemPlans';
@@ -57,7 +57,11 @@ export function chooseOther(c: CaseRecord, sp: Pick<Specialty, 'steps'>, key: st
   const have = itemsOf(c.problemPlans, key);
   if (have.some((i) => samePick(i, pick))) return c;
   const written = writeTreatment(c, sp, pick, how);
-  return { ...written.c, problemPlans: setProblemItems(c.problemPlans, key, [...have, written.item], how.at, how.about) };
+  const out: CaseRecord = { ...written.c, problemPlans: setProblemItems(c.problemPlans, key, [...have, written.item], how.at, how.about) };
+  // the step this choice made (or the one it shares with another problem) is for this problem: said straight away, so it shows under the problem without waiting for anybody
+  const at = locateStep(deriveJourney(out, sp).stages, written.item);
+  if (at) writeJourney(out, addStepFor(out.journey, at.stage.id, at.step.text, key));
+  return out;
 }
 
 /**

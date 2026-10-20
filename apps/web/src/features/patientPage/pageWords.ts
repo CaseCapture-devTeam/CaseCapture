@@ -37,7 +37,8 @@ export interface PageWords {
     /** "3 steps". */
     count: (n: number) => string;
   };
-  step: { done: string; now: string; next: string };
+  /** `for`: "for A deep cavity" under a step (the problems, already in the page's words); `forAll`: the step is for the whole treatment; `and` joins two problems. */
+  step: { done: string; now: string; next: string; for: (problems: string) => string; forAll: string; and: string };
   /** The stage's owner: "with Dr. Sara". */
   with: (owner: string) => string;
   /** The "Your treatment team" section: its title, the words after a name, and the line that lists a dentist's stages ("Stages: A, B"). */
@@ -140,7 +141,7 @@ const en: PageWords = {
   visitPill: (date) => `Next visit: ${date}`,
   timeline: 'Step by step',
   stage: { done: 'Done', current: 'Now', todo: 'Next', count: (n) => `${n} ${n === 1 ? 'step' : 'steps'}` },
-  step: { done: 'Done', now: 'Now', next: 'Next' },
+  step: { done: 'Done', now: 'Now', next: 'Next', for: (problems) => `for ${problems}`, forAll: 'for your whole treatment', and: ' and ' },
   with: (owner) => `with ${owner}`,
   team: { title: 'Your treatment team', lead: 'Your dentist', colleague: 'Specialist', stages: (list) => `Stages: ${list}` },
   nextVisit: 'Your next visit',
@@ -223,7 +224,7 @@ const ar: PageWords = {
   timeline: 'خطوة بخطوة',
   // Label first, then the number, like the count of the progress.
   stage: { done: 'اكتملت', current: 'الآن', todo: 'لاحقًا', count: (n) => `الخطوات: ${n}` },
-  step: { done: 'تمّت', now: 'الآن', next: 'التالية' },
+  step: { done: 'تمّت', now: 'الآن', next: 'التالية', for: (problems) => `لعلاج ${problems}`, forAll: 'لكامل علاجك', and: ' و' },
   with: (owner) => `مع ${owner}`,
   // Noun phrases, no gendered verb: the list of stages follows the label.
   team: { title: 'فريق علاجك', lead: 'طبيبك', colleague: 'أخصائي', stages: (list) => `المراحل: ${list}` },

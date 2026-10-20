@@ -28,7 +28,7 @@ export function DiagnosisDot({ isProblem }: { isProblem: boolean }) {
 }
 
 /** The teeth badge and the plain name of a point (the badge already says the teeth: the caller hands in the name without them). */
-export function DiagnosisMain({ badge, name, nameId, isProblem, srUrgent }: { badge: BadgeWords | null; name: string; nameId?: string; isProblem: boolean; srUrgent?: string }) {
+export function DiagnosisMain({ badge, name, nameId, isProblem, srUrgent, lead }: { badge: BadgeWords | null; name: string; nameId?: string; isProblem: boolean; srUrgent?: string; lead?: ReactNode }) {
   return (
     <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 py-2">
       {badge && (
@@ -44,6 +44,7 @@ export function DiagnosisMain({ badge, name, nameId, isProblem, srUrgent }: { ba
         </span>
       )}
       <span id={nameId} data-problem-name className={cx('min-w-0 break-words text-[14px]', isProblem ? 'font-semibold text-ink' : 'font-normal text-ink-2')}>
+        {lead}
         <bdi>{name}</bdi>
         {srUrgent && <span className="sr-only"> {srUrgent}</span>}
       </span>

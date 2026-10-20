@@ -83,11 +83,22 @@ export function journeyStages(ctx: Pick<DeckContext, 'journey' | 'phases'>): Pha
 /** Does the case get a journey slide by default? */
 export const hasJourneySlide = (ctx: Pick<DeckContext, 'journey' | 'phases'>): boolean => journeyStages(ctx).length > 0;
 
-/** The words said about one step in the exports: "Bonding – 12 Oct", "Etching – Done", "Retainer – Skipped", or just the step while it is still to do. */
-export function chipFor(step: Pick<PhaseView['steps'][number], 'key' | 'text' | 'hl' | 'status' | 'doneAt'>, L: Pick<DeckLabels, 'done' | 'skipped'>, lang: 'en' | 'ar'): JourneyChip {
+/**
+ * The words said about one step in the exports: "Bonding – 12 Oct", "Etching – Done", "Retainer – Skipped", or just the step while it is still to do. With "Show what each step is for" on (`forText`),
+ * the problem comes first after the step: "Bonding – for Upper crowding – 12 Oct".
+ */
+export function chipFor(step: Pick<PhaseView['steps'][number], 'key' | 'text' | 'hl' | 'status' | 'doneAt'>, L: Pick<DeckLabels, 'done' | 'skipped'>, lang: 'en' | 'ar', forText?: string): JourneyChip {
   const date = step.status === 'done' && step.doneAt !== null ? formatShortDate(step.doneAt, lang) : '';
-  const suffix = step.status === 'done' ? date || L.done : step.status === 'skipped' ? L.skipped : '';
+  const status = step.status === 'done' ? date || L.done : step.status === 'skipped' ? L.skipped : '';
+  const suffix = [forText, status].filter(Boolean).join(CHIP_DASH);
   return { text: step.text, suffix, status: step.status, hl: step.hl };
+}
+
+/** A step of the plain steps table with what it is for after it ("Bonding – for Upper crowding"); the phase as it is when nothing is said. */
+export function withForItems(p: PhaseView): PhaseView {
+  if (!p.forText) return p;
+  const forText = p.forText;
+  return { ...p, items: p.items.map((it, i) => (p.steps[i] && forText[p.steps[i]!.key] ? { ...it, text: it.text + CHIP_DASH + forText[p.steps[i]!.key] } : it)) };
 }
 
 /** The words after a step: an en dash, never brackets (a bracket mirrors in a right-to-left line and ends up facing outwards from mixed text). */
@@ -154,7 +165,7 @@ export function journeyOutline(ctx: DeckContext): JourneyOutline[] {
     id: p.id,
     title: p.label,
     ...stageWords(ctx.L, p),
-    chips: (patient ? p.steps.filter((s) => s.status !== 'skipped') : p.steps).map((s) => chipFor(s, ctx.L, lang)),
+    chips: (patient ? p.steps.filter((s) => s.status !== 'skipped') : p.steps).map((s) => chipFor(s, ctx.L, lang, p.forText?.[s.key])),
   }));
 }
 
@@ -179,7 +190,7 @@ function planRow(ctx: DeckContext, p: PhaseView, rowH: number): JourneyRow {
   if ((Math.ceil(textW(title, titleFs, true) / titleW) * titleFs + fixed) * LEADING > inner * 72) title = clipTo(title, titleFs, titleW, 1, true);
 
   const shown = patient ? p.steps.filter((s) => s.status !== 'skipped') : p.steps;
-  const fit = fitChips(shown.map((s) => chipFor(s, L, lang)), L, stepsW, inner, patient ? JOURNEY_FS.patientMax : JOURNEY_FS.max, patient ? JOURNEY_FS.patientMin : JOURNEY_FS.min);
+  const fit = fitChips(shown.map((s) => chipFor(s, L, lang, p.forText?.[s.key])), L, stepsW, inner, patient ? JOURNEY_FS.patientMax : JOURNEY_FS.max, patient ? JOURNEY_FS.patientMin : JOURNEY_FS.min);
   return { stage: p, mark, word, progress, owner, title, chips: fit.chips, more: fit.more, fs: fit.fs, titleFs };
 }
 
@@ -225,7 +236,7 @@ export interface StepsPage {
  * split over several slides, so a journey with extra stages never runs off the bottom. An empty list = no phase with a step.
  */
 export function planSteps(ctx: DeckContext): StepsPage[] {
-  const all = ctx.phases.filter((p) => p.items.length).map((phase, index) => ({ phase, index }));
+  const all = ctx.phases.filter((p) => p.items.length).map((phase, index) => ({ phase: withForItems(phase), index }));
   if (!all.length) return [];
   const T = STEPS_TABLE;
   const textWidth = T.wide - T.labelW - 0.3;

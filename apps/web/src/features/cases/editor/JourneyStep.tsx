@@ -1,10 +1,10 @@
 import { Suspense, lazy, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, Camera, Check, CheckCircle2, MoreHorizontal, PencilLine, Plus, RotateCcw, X } from 'lucide-react';
+import { ArrowRight, Check, CheckCircle2, MoreHorizontal, PencilLine, Plus, RotateCcw, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useEditor, getSpecialty, allSpecialties } from '@/app/stores';
 import { caseValues } from '@/features/learning/engine';
-import { Button, Card, Field, IconButton, Input, SectionTitle, cx, inputCls } from '@/ui/primitives';
+import { Button, Card, Field, IconButton, Input, SectionTitle, Segmented, cx, inputCls } from '@/ui/primitives';
 import { useSettings } from '@/app/stores';
 import { useSession } from '@/features/auth/session';
 import { SpecialistField } from './SpecialistField';
@@ -20,19 +20,24 @@ import { chipKey } from '@/lib/chipAlias';
 import { plainName } from '@/lib/text';
 import { slotKey } from '@/features/templates/identity';
 import type { Specialty } from '@/features/specialties/catalog';
-import { deriveJourney, hiddenStages, stagePresets, stageSettings, toDateInput, NOTE_MAX, TITLE_MAX, type JourneyView, type StageView, type StepStatus, type StepView } from '../journey';
+import { deriveJourney, hiddenStages, stagePresets, stageSettings, NOTE_MAX, TITLE_MAX, type JourneyView, type StageView, type StepStatus, type StepView } from '../journey';
 import { PatientPageButton, PatientPageUpdateBar } from '@/features/patientPage/ui';
 import { ShareUpdateBar } from '@/features/share/ShareUpdateBar';
 import { TeamPageButton } from '@/features/team/TeamPageButton';
 import { JourneyTimeline } from './JourneyTimeline';
 import { PlanStepsStrip } from './PlanStepsStrip';
-import { StepPhotoSheet, StepPhotoStrip, StepPhotosRow, UnlinkedStepPhotos, usablePhotoIds } from './StepPhotos';
+import { StepPhotoSheet, StepPhotosRow, UnlinkedStepPhotos, usablePhotoIds } from './StepPhotos';
 import { useStepGroups } from './StepGroups';
 import { moveStepTo, undoIfLast } from './decideActions';
 import { useEditorWords } from './useEditorWords';
 import { StepZones, StepZonesContext, useStepZones, useStepZoneValue, type DraggedStep, type StepHit } from './stepDrop';
-import { StepTeethDialog, teethInName, teethText, teethWords, useCaseTeeth } from './StepTeeth';
-import { addOwnStage, addStageFrom, bringBackStage, changeDoneDate, changeNextVisit, changeNote, changeOwner, clearSpecialist, dropStage, inviteSpecialist, pickSpecialist, renameStage, setStageChips, shiftStage, specialistNotified, tapStep } from './journeyActions';
+import { StepTeethDialog, teethInName, teethWords, useCaseTeeth } from './StepTeeth';
+import { DoneDate, StepBadge, trackChipAction, trackRowBelow, trackRowMenu, type ResolveRow, type TrackRowKit } from './TrackRow';
+import { ByProblem } from './ByProblem';
+import { LinkDialog, StepForContext, StepForRow, useStepFor } from '../cycle/StepFor';
+import { useStepForCtx } from './useStepForCtx';
+import { readStepsView, saveStepsView, type StepsView } from './stepsView';
+import { addOwnStage, addStageFrom, bringBackStage, changeNextVisit, changeNote, changeOwner, clearSpecialist, dropStage, inviteSpecialist, pickSpecialist, renameStage, setStageChips, shiftStage, specialistNotified, tapStep } from './journeyActions';
 import { scrollBehavior } from '@/features/motion/motion';
 
 /** The element id a stage card can be scrolled to by (a stage id has a colon in it). */
@@ -75,7 +80,12 @@ function JourneyScreen({ mode, zones }: { mode?: JourneyMode; zones: StepZones }
   const storePhotos = useEditor((s) => s.photos);
   // A link to a photo that is gone (or in "Don't use") is not shown.
   const photoIds = useMemo(() => usablePhotoIds(storePhotos, c.specialty), [storePhotos, c.specialty]);
-  const view = deriveJourney(c, sp, { untitled: (n) => t('journey.untitled', { n }), photoIds });
+  const view = useMemo(() => deriveJourney(c, sp, { untitled: (n) => t('journey.untitled', { n }), photoIds }), [c, sp, t, photoIds]);
+  // which problem each step is for (Track only): the links, the problems and what the dentist can do about them
+  const { ctx: stepFor, target: linkTarget, close: closeLink } = useStepForCtx(view, mode === 'track');
+  const hasProblems = !!stepFor && stepFor.rows.length > 0;
+  const [arranged, setArranged] = useState<StepsView>(readStepsView);
+  const byProblem = mode === 'track' && hasProblems && arranged === 'problem';
   const ctx = caseValues(c);
   const [adding, setAdding] = useState(false);
   const lang = i18n.language === 'ar' ? 'ar' : 'en';
@@ -116,6 +126,7 @@ function JourneyScreen({ mode, zones }: { mode?: JourneyMode; zones: StepZones }
   });
 
   return (
+    <StepForContext.Provider value={mode === 'track' ? stepFor : null}>
     <div className={cx('flex flex-col', mode ? 'gap-4' : 'gap-6')} data-journey-mode={mode}>
       {!mode && <SectionTitle title={t('journey.title')} />}
 
@@ -136,15 +147,37 @@ function JourneyScreen({ mode, zones }: { mode?: JourneyMode; zones: StepZones }
       )}
 
       {mode === 'track' && <TrackHead view={view} />}
+      {mode === 'track' && hasProblems && (
+        <div data-steps-view className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <span id="steps-view-label" className="text-[13px] font-semibold text-ink-3">
+            {t('stepFor.view')}
+          </span>
+          <Segmented<StepsView>
+            value={arranged}
+            options={[
+              { value: 'stage', label: t('stepFor.byStage') },
+              { value: 'problem', label: t('stepFor.byProblem') },
+            ]}
+            onChange={(v) => {
+              setArranged(v);
+              saveStepsView(v);
+            }}
+          />
+        </div>
+      )}
 
       {/* the Plan chapter has nothing to pick up: choosing a treatment on the chart already made its step (see planDecide.ts) */}
       {!mode && <PlanStepsStrip stages={view.stages} onGo={scrollToStage} />}
 
-      <div className={cx(!mode && 'flex flex-col gap-4', mode === 'plan' && 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] items-start gap-4', mode === 'track' && 'flex flex-col gap-4')}>
-        {view.stages.map((stage, i) => (
-          <StageCard key={stage.id} stage={stage} index={i} count={view.stages.length} ctx={ctx} caseSpecialty={c.specialty} sp={sp} lang={lang} mode={mode} next={view.next} onMoveStep={mode ? setMoving : undefined} />
-        ))}
-      </div>
+      {byProblem && stepFor ? (
+        <ByProblem view={view} ctx={stepFor} next={view.next} onMoveStep={setMoving} />
+      ) : (
+        <div className={cx(!mode && 'flex flex-col gap-4', mode === 'plan' && 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] items-start gap-4', mode === 'track' && 'flex flex-col gap-4')}>
+          {view.stages.map((stage, i) => (
+            <StageCard key={stage.id} stage={stage} index={i} count={view.stages.length} ctx={ctx} caseSpecialty={c.specialty} sp={sp} lang={lang} mode={mode} next={view.next} onMoveStep={mode ? setMoving : undefined} />
+          ))}
+        </div>
+      )}
 
       {/* the photos of the treatment steps that no step has claimed yet, with the one tap that puts each on a step */}
       {mode === 'track' && <UnlinkedStepPhotos view={view} />}
@@ -187,9 +220,11 @@ function JourneyScreen({ mode, zones }: { mode?: JourneyMode; zones: StepZones }
         }}
       />
       {mode && <MoveStepDialog from={moving} stages={view.stages} onClose={() => setMoving(null)} onPick={pickStage} />}
+      {mode === 'track' && stepFor?.actions && <LinkDialog target={linkTarget} onClose={closeLink} ctx={{ ...stepFor, actions: stepFor.actions }} />}
       <PatientPageUpdateBar />
       <ShareUpdateBar />
     </div>
+    </StepForContext.Provider>
   );
 }
 
@@ -343,34 +378,6 @@ function Frame({ plan, className, children, ...rest }: { plan: boolean; classNam
     <Card as="section" className={cx('scroll-mt-4 p-4 sm:p-5', className)} {...rest}>
       {children}
     </Card>
-  );
-}
-
-/** The teeth a step is about, as the small badge in front of it ("16", "16, 26", "16, 26, 36 ..."). A button (opens the teeth of the step) where `onClick` is given. */
-function StepBadge({ step, system, dentition, onClick }: { step: StepView; system: ReturnType<typeof useCaseTeeth>['system']; dentition: ReturnType<typeof useCaseTeeth>['dentition']; onClick?: () => void }) {
-  const { t, i18n } = useTranslation();
-  const { say } = useEditorWords();
-  if (!step.teeth.length) return null;
-  // teeth that are a group read as its words ("Full mouth"), else the first three numbers
-  const group = teethWords(step.teeth, { system, dentition, lang: i18n.language === 'ar' ? 'ar' : 'en' });
-  const shown = group.group ? group.text : teethText(step.teeth.slice(0, 3), system) + (step.teeth.length > 3 ? ' …' : '');
-  const dir = group.group ? undefined : 'ltr';
-  const cls = 'inline-flex max-w-full min-w-0 items-center rounded-md bg-surface-2 px-1.5 py-0.5 text-[12px] font-semibold tabular-nums text-ink-2';
-  return onClick ? (
-    <button
-      type="button"
-      data-step-badge={step.key}
-      dir={dir}
-      onClick={onClick}
-      aria-label={t('journey.teeth.edit', { step: say(step.text) })}
-      className={cx(cls, 'outline-none hover:bg-surface-3 focus-visible:ring-[3px] focus-visible:ring-accent/40 pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center')}
-    >
-      {shown}
-    </button>
-  ) : (
-    <span data-step-badge={step.key} dir={dir} className={cls}>
-      {shown}
-    </span>
   );
 }
 
@@ -538,6 +545,25 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
     />
   );
   const fmt = new Intl.DateTimeFormat(i18n.language === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  // Track: the pieces of a step's row that are the same wherever the step is listed (see TrackRow.tsx)
+  const stepFor = useStepFor();
+  const resolveRow: ResolveRow = (v) => {
+    const step = stepOf(v.text);
+    return step ? { stageId: stage.id, stageTitle: stage.title, step } : undefined;
+  };
+  const kit: TrackRowKit = {
+    t,
+    say,
+    fmt,
+    next,
+    groups,
+    moveLine: (_stageId, text) => moveLine({ text }),
+    ...(stepFor?.actions && stepFor.rows.length > 0 ? { linkLine: (stageId: string, text: string): MenuItem[] => [{ label: t('stepFor.menu'), onSelect: () => stepFor.actions!.open(stageId, text) }] } : {}),
+    onTeeth: (_stageId, key) => setTeethFor({ key }),
+    onCamera: (_stageId, step) => (setPhotoUsed(true), setPhotoFor(step.key)),
+    onRemoved: stepRemoved,
+    under: (r) => <StepForRow stageId={r.stageId} step={r.step} />,
+  };
 
   return (
     <Frame
@@ -643,23 +669,7 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
               rows: true,
               noRemove: track,
               // Track: everything a step can do is behind one "…" at the end of its row, so the tick stays the only big, safe target
-              rowMenu: track
-                ? {
-                    label: (v: ChipValue) => t('cycle.stepMenu', { step: say(v.text) }),
-                    edit: t('cycle.stepEdit'),
-                    remove: t('cycle.stepRemove'),
-                    extra: (v: ChipValue): MenuItem[] => {
-                      const step = stepOf(v.text);
-                      const split = groups.itemsFor({ stageId: stage.id, text: v.text }).map((item, i) => (i === 0 ? { ...item, separatorBefore: true } : item));
-                      return [
-                        ...(step ? [{ label: t('cycle.stepTeeth'), onSelect: () => setTeethFor({ key: step.key }) }] : []),
-                        ...moveLine(v),
-                        ...split,
-                      ];
-                    },
-                    onRemoved: stepRemoved,
-                  }
-                : undefined,
+              rowMenu: track ? trackRowMenu(kit, resolveRow) : undefined,
               renderChipExtra: (v: ChipValue, i: number) => {
                 const step = stepOf(v.text);
                 return (
@@ -677,35 +687,12 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
               // Track: the date (or "Next") and the camera button of the step. On a phone the date goes under the name (a second line of the row, aligned with the name), so the name keeps
               // its room beside the tick, the camera and the "…"; from 640 px up it stays on the line, before the camera.
               chipAction: track
-                ? (v: ChipValue) => {
-                    const step = stepOf(v.text);
-                    if (!step) return null;
-                    const word = step.status === 'skipped' ? t('cycle.rowSkipped') : next?.stageId === stage.id && next.text === v.text ? t('cycle.rowNext') : '';
-                    return (
-                      <>
-                        {step.status === 'done' ? (
-                          <span data-row-date className="max-sm:order-1 max-sm:basis-full max-sm:ps-11 sm:contents">
-                            <DoneDate text={v.text} at={step.doneAt} stageId={stage.id} label={step.doneAt ? fmt.format(new Date(step.doneAt)) : t('cycle.rowDone')} />
-                          </span>
-                        ) : word ? (
-                          <span data-row-word className={cx('shrink-0 text-[12.5px] font-bold max-sm:order-1 max-sm:basis-full max-sm:ps-[3.25rem] sm:me-3', step.status === 'skipped' ? 'text-ink-3' : 'text-accent-text')}>
-                            {word}
-                          </span>
-                        ) : null}
-                        <StepCamera step={step} onOpen={() => (setPhotoUsed(true), setPhotoFor(step.key))} />
-                      </>
-                    );
-                  }
+                ? trackChipAction(kit, resolveRow)
                 : plan
                   ? (v: ChipValue) => groups.menuFor({ stageId: stage.id, text: v.text }, { ariaLabel: t('cycle.stepMenu', { step: say(v.text) }), extra: moveLine(v) })
                   : undefined,
               // Track: the step's pictures sit under its row, inside its card
-              renderRowBelow: track
-                ? (v: ChipValue) => {
-                    const step = stepOf(v.text);
-                    return step && step.photos.length > 0 ? <StepPhotoStrip stageId={stage.id} step={step} /> : null;
-                  }
-                : undefined,
+              renderRowBelow: track ? trackRowBelow(kit, resolveRow) : undefined,
             }
           : {})}
       />
@@ -829,70 +816,6 @@ function MoveStepDialog({ from, stages, onClose, onPick }: { from: DraggedStep |
         </ul>
       </div>
     </Dialog>
-  );
-}
-
-/**
- * The camera button of a step's row in Track: one tap opens the add-a-photo sheet already on that step. The number is how many photos the step has (the button is filled
- * when it has some). It is a "chip action": a press on it never ticks the step and never starts a drag of the row, and it is always there, so it does not move when the first photo comes.
- */
-function StepCamera({ step, onOpen }: { step: StepView; onOpen: () => void }) {
-  const { t } = useTranslation();
-  const { say } = useEditorWords();
-  const n = step.photos.length;
-  const label = n ? `${t('journey.photos.camera', { step: say(step.text) })} · ${t('journey.photos.count', { count: n })}` : t('journey.photos.camera', { step: say(step.text) });
-  return (
-    <button
-      type="button"
-      data-chip-action
-      data-step-camera={step.key}
-      data-count={n}
-      aria-label={label}
-      title={t('journey.photos.camera', { step: say(step.text) })}
-      onClick={onOpen}
-      className={cx(
-        // a 36 px button inside the 44 px line of the row (so it does not touch the card's edge), with a hit area of 44 px
-        'relative me-1 grid size-9 shrink-0 place-items-center rounded-xl border outline-none transition-colors duration-150 after:absolute after:-inset-1 after:content-[""] focus-visible:ring-[3px] focus-visible:ring-accent/40',
-        n > 0 ? 'border-accent/50 bg-accent-soft text-accent-text hover:bg-accent-soft/70' : 'border-line bg-surface text-ink-3 hover:text-ink',
-      )}
-    >
-      <Camera className="size-[18px]" aria-hidden />
-      {n > 0 && (
-        <span aria-hidden className="absolute -end-1 -top-1 min-w-5 rounded-full bg-accent px-1 text-center text-[11px] font-bold leading-5 text-on-accent tnum">
-          {n}
-        </span>
-      )}
-    </button>
-  );
-}
-
-/**
- * The date a step was done, written in the app language. It is a quiet text button; the real (native) date input lies invisibly over it, so a
- * tap opens the device's own date picker.
- */
-function DoneDate({ stageId, text, at, label }: { stageId: string; text: string; at: number | null; label: string }) {
-  const { t } = useTranslation();
-  const { say } = useEditorWords();
-  return (
-    <span className="relative inline-flex min-h-9 shrink-0 items-center rounded-lg px-2 text-[12.5px] font-semibold text-accent-text hover:bg-accent-soft focus-within:ring-[3px] focus-within:ring-accent/30 pointer-coarse:min-h-11">
-      <span aria-hidden className="tnum">
-        {label}
-      </span>
-      <input
-        type="date"
-        value={at ? toDateInput(at) : ''}
-        aria-label={t('journey.doneDateLabel', { step: say(text) })}
-        onChange={(e) => changeDoneDate(stageId, text, e.target.value)}
-        onClick={(e) => {
-          try {
-            e.currentTarget.showPicker?.();
-          } catch {
-            /* the browser only opens it from a tap; the input still works by typing */
-          }
-        }}
-        className="absolute inset-0 size-full cursor-pointer opacity-0"
-      />
-    </span>
   );
 }
 

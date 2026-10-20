@@ -24,6 +24,8 @@ import { optionOfKey } from '../toothRows';
 import type { PointPhotoUi } from './pointRef';
 import { useEditorWords } from './useEditorWords';
 import { usePlanWords } from './usePlanWords';
+import { ProblemDot } from '../cycle/ProblemDot';
+import { useProblemOrder } from '../cycle/useProblemOrder';
 
 /** How many of the specialty's usual findings are offered under the box. */
 const SUGGESTIONS_SHOWN = 6;
@@ -67,6 +69,7 @@ function Row({ point: p, siblings, numbering, badge, say, typed, slot, onAdd }: 
   const urgent = useEditor((s) => !!s.c?.findings.some((f) => f.flag && eqi(f.text, p.text)));
   const [editing, setEditing] = useState<string | null>(null);
   const [clash, setClash] = useState(false);
+  const order = useProblemOrder();
   const shown = say(p.text);
   // the badge already says which teeth: the name keeps only the problem ("Caries · deep: 16, 26" reads "Caries · deep")
   const name = p.teeth.length ? shown.replace(/:\s[^:]*$/, '') : shown;
@@ -151,7 +154,7 @@ function Row({ point: p, siblings, numbering, badge, say, typed, slot, onAdd }: 
           {clash && <p role="alert" className="mt-1 text-[12.5px] text-danger">{t('cycle.list.exists')}</p>}
         </div>
       ) : (
-        <DiagnosisMain badge={badge} name={name} nameId={nameId} isProblem={isProblem} {...(urgent ? { srUrgent: t('cycle.list.urgentOn') } : {})} />
+        <DiagnosisMain badge={badge} name={name} nameId={nameId} isProblem={isProblem} {...(isProblem ? { lead: <ProblemDot k={p.key} order={order} className="me-2" /> } : {})} {...(urgent ? { srUrgent: t('cycle.list.urgentOn') } : {})} />
       )}
       <PointCameraButton point={p} onOpen={onAdd} className="ms-auto" />
       <KeyStar slot={slot} text={p.text} large />

@@ -19,6 +19,8 @@ import { fullPhotosMessage } from '@/features/drive/photosMessage';
 import { blobToDataUrl } from '@/features/photos/service';
 import { hasWebCrypto } from '@/features/share/crypto';
 import { changeNextVisit } from '@/features/cases/editor/journeyActions';
+import { changeShowFor } from '@/features/cases/editor/stepForActions';
+import { showsFor } from '@/features/cases/journey';
 import { useNumberingPreference } from '@/features/specialties/widgets/ToothChart';
 import { storedSystem } from '@/features/specialties/widgets/teeth/model';
 import { toothText } from '@/features/specialties/widgets/teeth/numbering';
@@ -345,6 +347,8 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
   const specialistsAvailable = !!full?.en.stages.some((s) => !!s.owner);
   // …and the team switch only when the shared case has a colleague.
   const teamAvailable = !!full?.en.team?.length;
+  // "Show what each step is for" (one switch of the case, the same one the export screen has) is worth showing when the page has steps.
+  const stepsAvailable = !!full?.en.stages.some((st) => st.steps.length > 0);
   // The page's own words that the dialog quotes (a section name, the caption of the link card) are in the language of this dialog, so the sentence reads in one language.
   const noteLang: PageLang = i18n.language.startsWith('ar') ? 'ar' : 'en';
   const content: BilingualContent | null = useMemo(() => {
@@ -820,6 +824,12 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
           <div className="flex flex-col gap-1">
             <Switch id="pp-show-team" checked={showTeam} onChange={setShowTeam} label={t('patientPage.showTeam')} disabled={busy} />
             <p className="ms-[52px] text-[12.5px] leading-snug text-ink-3">{t('patientPage.showTeamHint')}</p>
+          </div>
+        )}
+        {stepsAvailable && (
+          <div className="flex flex-col gap-1">
+            <Switch id="pp-show-for" checked={showsFor(c.journey)} onChange={changeShowFor} label={t('stepFor.show')} disabled={busy} />
+            <p className="ms-[52px] text-[12.5px] leading-snug text-ink-3">{t('stepFor.showHint')}</p>
           </div>
         )}
         {page && !off && <AutoUpdateSwitch kind="patient" caseId={c.id} id="pp-auto" checked={autoOn} onChange={(on) => void changeAuto(on)} lastAt={page.updatedAt} disabled={busy} />}

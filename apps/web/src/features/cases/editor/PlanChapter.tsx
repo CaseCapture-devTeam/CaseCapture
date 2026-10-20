@@ -29,6 +29,7 @@ import { setKindOnDraft } from '../cycle/problemList';
 import { useEditorWords } from './useEditorWords';
 import { usePlanWords } from './usePlanWords';
 import { useCycleView } from '../cycle/useCycleView';
+import { useProblemOrder } from '../cycle/useProblemOrder';
 import { useTreatments } from '../cycle/useTreatments';
 import { ChapterHeader } from './CycleBar';
 import { addMissingStepsNow, changeStepStage, undoIfLast } from './decideActions';
@@ -108,6 +109,7 @@ function ProblemsAndTreatment({ chart, bare }: { chart: boolean; bare?: boolean 
   const { sayDerived } = useEditorWords();
   const groups = useStepGroups();
   const tree = useToothTree(c.specialty);
+  const order = useProblemOrder();
   /** "Scaling also treats this": the plan remembers it as this problem's treatment too (one undoable step). */
   const alsoTreats = (row: CoverageRow, optionId: string) => {
     const finding = findingIdOfRow(row.id);
@@ -165,6 +167,7 @@ function ProblemsAndTreatment({ chart, bare }: { chart: boolean; bare?: boolean 
               rows={linked}
               words={words}
               say={sayDerived}
+              order={order}
               {...(chart
                 ? {
                     onPlan: (row: CoverageRow, keyboard: boolean) => {
@@ -197,7 +200,7 @@ function ProblemsAndTreatment({ chart, bare }: { chart: boolean; bare?: boolean 
                 : {})}
             />
           )}
-          {other.length > 0 && <OtherProblems rows={other} say={sayDerived} interactive />}
+          {other.length > 0 && <OtherProblems rows={other} say={sayDerived} interactive order={order} />}
           <FindingsFold rows={findings} say={sayDerived} onMakeProblem={makeProblem} />
           {total > 0 && (
             <div data-coverage className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line pt-3">

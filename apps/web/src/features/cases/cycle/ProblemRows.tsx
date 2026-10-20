@@ -8,6 +8,8 @@ import type { StageView } from '../journey';
 import type { CoverageRow } from './coverage';
 import type { ProblemWords } from './problemWords';
 import { TreatmentLines } from './TreatmentLines';
+import { ProblemDot } from './ProblemDot';
+import type { ProblemOrder } from './stepLinks';
 
 /**
  * The tooth-linked rows of "Problems and their treatment": each problem with its tooth badge, an arrow and the treatments planned for it with how many steps they bring.
@@ -40,6 +42,8 @@ export interface ProblemRowsProps {
   onOpenTeeth?: (row: CoverageRow, keyboard: boolean) => void;
   /** A choice waiting for the lead on this row's teeth. Missing, or nothing returned: the row reads as it does in the editor. */
   waitingOf?: (row: CoverageRow) => RowWaiting | undefined;
+  /** The problem list's order: with it every row wears the dot (colour) its steps wear in Track. Missing: no dots. */
+  order?: ProblemOrder;
   /** Prints the problem's words in the language in use (`useCaseWords().sayDerived`): the rows are worded in the case's language, not stored as such. Missing: as they are. */
   say?: (text: string) => string;
   decided?: {
@@ -54,17 +58,17 @@ export interface ProblemRowsProps {
 
 const badgeClass = 'inline-flex shrink-0 items-center rounded-md bg-surface-2 px-2 py-0.5 text-[13px] font-semibold tabular-nums text-ink-2';
 
-export function ProblemRows({ rows, words, onPlan, onAlso, onOpenTeeth, waitingOf, say, decided }: ProblemRowsProps) {
+export function ProblemRows({ rows, words, onPlan, onAlso, onOpenTeeth, waitingOf, say, decided, order }: ProblemRowsProps) {
   return (
     <ul className="flex flex-col gap-2">
       {rows.map((row) => (
-        <ProblemRow key={row.id} row={row} words={words} onPlan={onPlan} onAlso={onAlso} onOpenTeeth={onOpenTeeth} waiting={waitingOf?.(row)} say={say} decided={decided} />
+        <ProblemRow key={row.id} row={row} words={words} onPlan={onPlan} onAlso={onAlso} onOpenTeeth={onOpenTeeth} waiting={waitingOf?.(row)} say={say} decided={decided} order={order} />
       ))}
     </ul>
   );
 }
 
-function ProblemRow({ row, words, onPlan, onAlso, onOpenTeeth, waiting, say, decided }: { row: CoverageRow; words: ProblemWords; waiting?: RowWaiting } & Pick<ProblemRowsProps, 'onPlan' | 'onAlso' | 'onOpenTeeth' | 'say' | 'decided'>) {
+function ProblemRow({ row, words, onPlan, onAlso, onOpenTeeth, waiting, say, decided, order }: { row: CoverageRow; words: ProblemWords; waiting?: RowWaiting } & Pick<ProblemRowsProps, 'onPlan' | 'onAlso' | 'onOpenTeeth' | 'say' | 'decided' | 'order'>) {
   const { t } = useTranslation();
   const open = row.status === 'none' || row.status === 'partly';
   // the badge already says which teeth: the words keep only the problem ("Caries · deep: 16, 26" reads "Caries · deep", "Bruxism: full mouth" reads "Bruxism")
@@ -104,7 +108,10 @@ function ProblemRow({ row, words, onPlan, onAlso, onOpenTeeth, waiting, say, dec
             )}
           </span>
         )}
-        <span className="min-w-0 flex-1 basis-32 break-words text-[14px] font-semibold text-ink">{label}</span>
+        <span className="min-w-0 flex-1 basis-32 break-words text-[14px] font-semibold text-ink">
+          <ProblemDot k={row.key} order={order} className="me-2" />
+          {label}
+        </span>
         <ArrowRight aria-hidden className="size-4 shrink-0 text-ink-3 rtl:rotate-180 max-sm:hidden" />
         {row.status === 'planned' && (
           <>

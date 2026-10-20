@@ -1,7 +1,9 @@
 import { plainToothOption, rootOf } from '@casecapture/shared';
 import type { CaseRecord, Tag } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
-import { deriveJourney, fromDateInput, stepWhen, toDateInput, type StageView } from '@/features/cases/journey';
+import { STEP_FOR_WHOLE, deriveJourney, fromDateInput, showsFor, stepWhen, toDateInput, type JourneyView, type StageView } from '@/features/cases/journey';
+import { coverageOf } from '@/features/cases/cycle/coverage';
+import { problemRows, stepProblems } from '@/features/cases/cycle/stepLinks';
 import { NO_APP_WORDS, buildAppWords, type AppWords } from '@/features/cases/appWords';
 import { toothJourney, toothState } from '@/features/cases/toothJourney';
 import { toothName, toothText, type Dentition, type NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
@@ -134,6 +136,12 @@ export interface PageTeeth {
 
 export interface PageStep extends PageLine {
   status: PageStepStatus;
+  /**
+   * Only when the dentist switched "Show what each step is for" on: the problems this step is for, in the page's own plain words (the same words "What we found" says them in, the dentist's own wording
+   * included). `forAll` instead says the step is for the whole treatment. Absent for a step nobody linked, and for every page made without the switch (so its content and its hash are what they were).
+   */
+  for?: string[];
+  forAll?: true;
   /** The photos the dentist put on this step AND ticked for the page (before, after, or 'other' for one taken during the step). Absent when there are none. */
   photos?: PagePhoto[];
 }
@@ -180,6 +188,46 @@ export interface PageContent {
   /** The clinic's WhatsApp number (digits, optional +), or null: the "I have a question" button needs it. */
   whatsapp: string | null;
   madeWith: boolean;
+}
+
+/**
+ * What each step is for, in the page's words, when the dentist switched it on (`journey.showFor`): `<stageId>|<chipKey(text)>` -> the problems' plain-language lines, or `all` for the whole
+ * treatment. The links are the case editor's own (see cycle/stepLinks.ts). Empty while the switch is off.
+ */
+function stepForOf(
+  c: CaseRecord,
+  sp: Specialty,
+  view: JourneyView,
+  lang: PageLang,
+  wording: PageWording | null,
+  say: Readonly<Record<string, string>>,
+  words: AppWords,
+): Map<string, { for?: string[]; all?: true }> {
+  const out = new Map<string, { for?: string[]; all?: true }>();
+  if (!showsFor(c.journey)) return out;
+  const rows = (() => {
+    try {
+      return coverageOf(c, sp, treeFor(c), lang, { view }).rows;
+    } catch {
+      return []; // a case that cannot be read says nothing about its steps, never a broken page
+    }
+  })();
+  const derived: AppWords = { ...words, say: words.sayDerived };
+  const names = new Map<string, string>();
+  for (const r of problemRows(rows)) {
+    const said = lineOf(`f:${chipOf(r.text)}`, r.text, c.specialty, lang, wording, say, derived).text;
+    const name = r.teeth.length ? said.replace(/:s[^:]*$/, '') : said;
+    names.set(r.key, name);
+    for (const k of r.alsoKeys ?? []) if (!names.has(k)) names.set(k, name);
+  }
+  for (const [key, link] of stepProblems(c, view, rows)) {
+    if (link.keys.includes(STEP_FOR_WHOLE)) out.set(key, { all: true });
+    else {
+      const list = [...new Set(link.keys.map((k) => names.get(k)).filter((x): x is string => !!x))];
+      if (list.length) out.set(key, { for: list });
+    }
+  }
+  return out;
 }
 
 /** The dentist's own wording, by line key, for each language of the page (a line edited in English is not edited in Arabic). */
@@ -528,6 +576,7 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWo
   // The journey: what is done, what is now (the first planned step of the current stage) and what is next. A skipped step is simply not shown,
   // and no date of any past step is carried (the content has no field for one).
   const stages: PageStage[] = [];
+  const stepFor = stepForOf(c, sp, view, lang, wording, say, words);
   for (const s of view.stages) {
     if (s.state === 'empty') continue;
     const when = stepWhen(s);
@@ -537,7 +586,8 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWo
       if (!status) continue;
       // A step is looked up in the wording of the specialty of ITS stage (an endodontic stage added to a periodontal case).
       const shown: PagePhoto[] = st.photos.filter((x) => chosen.has(x.id)).map((x) => ({ id: x.id, role: x.role === 'during' ? ('other' as const) : x.role }));
-      steps.push({ ...lineOf(`s:${s.id}|${st.key}`, st.text, s.specialty, lang, wording, say, words), status, ...(shown.length ? { photos: shown } : {}) });
+      const about = stepFor.get(`${s.id}|${st.key}`);
+      steps.push({ ...lineOf(`s:${s.id}|${st.key}`, st.text, s.specialty, lang, wording, say, words), status, ...(shown.length ? { photos: shown } : {}), ...(about?.all ? { forAll: true as const } : about?.for ? { for: about.for } : {}) });
     }
     if (!steps.length) continue;
     stages.push({ id: s.id, title: stageTitle(c, s, stages.length + 1, lang, wording, say, opts.specialtyName), owner: opts.showSpecialists ? s.owner : null, state: s.state, steps });
