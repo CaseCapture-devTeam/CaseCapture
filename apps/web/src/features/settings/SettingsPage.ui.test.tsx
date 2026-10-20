@@ -71,7 +71,7 @@ async function mount(path: string) {
     ),
   );
 }
-const SECTIONS = ['account', 'profile', 'defaults', 'learning', 'data'];
+const SECTIONS = ['account', 'profile', 'defaults', 'learning', 'reminders', 'data'];
 const rows = () => [...host!.querySelectorAll('ul a')] as HTMLAnchorElement[];
 /** The rows that lead out of Settings, into the Cases page. */
 const templatesLinks = () => [...host!.querySelectorAll('a')].filter((a) => a.getAttribute('href') === TEMPLATES_ROUTE) as HTMLAnchorElement[];
@@ -88,7 +88,7 @@ describe('Settings on a phone', () => {
     await mount('/settings');
     expect(rows().map((a) => a.getAttribute('href'))).toEqual([...SECTIONS.map((id) => `/settings/${id}`), TEMPLATES_ROUTE]);
     const names = rows().map((a) => a.querySelector('span:nth-of-type(2) > span')!.textContent);
-    expect(names).toEqual(['Account', 'Profile & branding', 'Defaults', 'What CaseCapture learned', 'Data & privacy', 'My specialty templates']);
+    expect(names).toEqual(['Account', 'Profile & branding', 'Defaults', 'What CaseCapture learned', 'Patient reminders', 'Data & privacy', 'My specialty templates']);
     // Every row says what is inside, so the dentist can find things without opening them all.
     for (const a of rows()) expect(a.querySelectorAll('span > span')[1]!.textContent!.length).toBeGreaterThan(10);
     expect(host!.querySelector('.overflow-x-auto')).toBeNull();
@@ -225,15 +225,15 @@ describe('Settings on a phone', () => {
 describe('Settings on a tablet or desktop', () => {
   beforeEach(() => mockWidth(false));
 
-  it('/settings opens Profile with the five section tabs, no list and no Back control', async () => {
+  it('/settings opens Profile with the six section tabs, no list and no Back control', async () => {
     await mount('/settings');
     expect(host!.querySelector('input#profile-doctor')).not.toBeNull();
     expect(rows()).toHaveLength(0);
     expect(back()).toBeUndefined();
     // The pill tabs (tablet) and the sidebar (desktop) both carry every section.
     const names = tabButtons();
-    expect(names).toHaveLength(10);
-    expect(names.slice(0, 5)).toEqual(['Account', 'Profile & branding', 'Defaults', 'What CaseCapture learned', 'Data & privacy']);
+    expect(names).toHaveLength(12);
+    expect(names.slice(0, 6)).toEqual(['Account', 'Profile & branding', 'Defaults', 'What CaseCapture learned', 'Patient reminders', 'Data & privacy']);
     expect(names).not.toContain('My specialty templates');
     expect(host!.querySelector('nav.overflow-x-auto')).not.toBeNull();
   });

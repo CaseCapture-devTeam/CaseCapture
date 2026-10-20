@@ -26,6 +26,7 @@ import { storedSystem } from '@/features/specialties/widgets/teeth/model';
 import { toothText } from '@/features/specialties/widgets/teeth/numbering';
 import { useQuota } from '@/features/sync/useQuota';
 import { OutOfCasesCard } from '@/features/cases/editor/ExportCharge';
+import { NextVisitFields } from '@/features/cases/editor/NextVisitFields';
 import { PatientPageError, listPatientPages } from './api';
 import { useWhileOpen } from '@/lib/useWhileOpen';
 import { planPageCost } from './cost';
@@ -838,9 +839,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
             {t('patientPage.nextVisit')}
           </label>
           <div className="flex items-center gap-2">
-            <div className="w-48">
-              <Input id="pp-next-visit" type="date" value={c.journey?.nextVisit ?? ''} onChange={(e) => changeNextVisit(e.target.value || null)} />
-            </div>
+            <NextVisitFields value={c.journey?.nextVisit ?? null} dateId="pp-next-visit" timeId="pp-next-visit-time" />
             {c.journey?.nextVisit && (
               <Button variant="ghost" size="sm" icon={<X className="size-4" aria-hidden />} onClick={() => changeNextVisit(null)}>
                 {t('patientPage.nextVisitClear')}

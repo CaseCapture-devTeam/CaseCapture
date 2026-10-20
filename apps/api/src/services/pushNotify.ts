@@ -32,12 +32,13 @@ export const PUSH_FAILED_KEEP_MS = 14 * 86_400_000;
 const PUSH_SEND_MAX = 60;
 const PUSH_CONCURRENCY = 6;
 
-const COLUMNS = sql.raw(
+/** The columns of a push probe row (the subscription, never anything about a notice). */
+export const COLUMNS = sql.raw(
   's.id as sub_id, s.endpoint as endpoint, s.p256dh as p256dh, s.auth as auth, s.lang as lang, s.failed_at as failed_at',
 );
 
 /** Subscriptions of active accounts that have not been failing for two weeks. `s` is `push_subscriptions`. */
-const usable = (now: number): SQL =>
+export const usable = (now: number): SQL =>
   sql`exists (select 1 from users su where su.id = s.user_id and su.status = 'active') and (s.failed_at is null or s.failed_at > ${now - PUSH_FAILED_KEEP_MS})`;
 
 /**

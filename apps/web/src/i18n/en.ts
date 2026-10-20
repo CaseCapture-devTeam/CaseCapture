@@ -28,6 +28,7 @@ import { shareI18n } from '@/features/share/i18n';
 import { portfolioI18n } from '@/features/portfolio/i18n';
 import { caseVideoI18n } from '@/features/caseVideo/i18n';
 import { patientPageI18n } from '@/features/patientPage/i18n';
+import { patientRetentionI18n } from '@/features/patientPage/retention/i18nDentist';
 import { teamI18n } from '@/features/team/i18n';
 import { teamTourI18n } from '@/features/team/tour/i18n';
 import { pushI18n } from '@/features/push/i18n';
@@ -484,9 +485,9 @@ const en = {
     consentTitle: 'Before you share', consentBody: 'Make sure your patient agreed before sharing their photos.', consentContinue: 'My patient agreed', consentCancel: 'Cancel',
   },
   settings: {
-    title: 'Settings', account: 'Account', profile: 'Profile & branding', defaults: 'Defaults', learning: 'What CaseCapture learned', appearance: 'Appearance', data: 'Data & privacy', templates: 'My specialty templates',
+    title: 'Settings', account: 'Account', profile: 'Profile & branding', defaults: 'Defaults', learning: 'What CaseCapture learned', reminders: 'Patient reminders', appearance: 'Appearance', data: 'Data & privacy', templates: 'My specialty templates',
     back: 'Back to settings',
-    sectionHint: { account: 'Your sign-in, plan and devices', profile: 'Your name, clinic, logo, language and theme', defaults: 'The formats new cases start with', templates: 'Your own columns, plans and wording for each specialty', learning: 'What CaseCapture suggests from your habits', data: 'Storage, Google Drive, backup and deleting data' },
+    sectionHint: { account: 'Your sign-in, plan and devices', profile: 'Your name, clinic, logo, language and theme', defaults: 'The formats new cases start with', templates: 'Your own columns, plans and wording for each specialty', learning: 'What CaseCapture suggests from your habits', reminders: 'When your patients are reminded, and what they receive', data: 'Storage, Google Drive, backup and deleting data' },
     madeWith: 'Show ‘Made with CaseCapture’ in my files', madeWithHint: 'A small line with a sign-up link at the end of your PowerPoint, PDF, web page and story pictures.', madeWithTrialHint: 'Included with the free trial. Paid plans can turn it off.',
     doctor: 'Your name', doctorHint: 'Used for “Presented by” on new cases.', clinic: 'Clinic name', clinicHint: 'Printed on every slide footer.', clinicWhatsApp: 'Clinic WhatsApp number', clinicWhatsAppHint: 'Used for the ‘I have a question’ button on your patients’ pages.', clinicWhatsAppPh: '+20 100 123 4567', logo: 'Clinic logo', logoHint: 'Shown on the cover slide instead of the CaseCapture mark.', uploadLogo: 'Upload logo', removeLogo: 'Remove',
     defaultSpecialty: 'Default specialty', defaultFormats: 'Default formats', theme: 'Theme', light: 'Light', dark: 'Dark', system: 'Auto', language: 'Language',
@@ -607,6 +608,7 @@ const en = {
   portfolio: portfolioI18n.en,
   caseVideo: caseVideoI18n.en,
   patientPage: patientPageI18n.en,
+  patientRetention: patientRetentionI18n.en,
   team: teamI18n.en,
   teamTour: teamTourI18n.en,
   push: pushI18n.en,

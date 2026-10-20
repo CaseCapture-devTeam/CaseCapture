@@ -1,4 +1,4 @@
-/* global self */
+/* global self, URL */
 /*
  * Phone notifications for every dentist (standard Web Push): team cases, replies of our support team, payments and the plan, rewards and invitations. This is a plain script, loaded INTO the generated service worker by
  * `workbox.importScripts` (apps/web/vite.config.ts), so it has no imports and must stay ES2017-safe.
@@ -48,6 +48,9 @@
       share_signup: 'A colleague joined from a case you shared.',
       share_updated: '{who} updated a case you follow.',
       share_ask: 'New question about a shared case.',
+      patient_answer: 'A patient answered on their page.',
+      patient_call: 'A patient asked you to call.',
+      patient_news: 'News about your treatment',
       generic: 'Something new on CaseCapture.',
     },
     ar: {
@@ -78,6 +81,9 @@
       share_signup: 'انضم زميل من حالة شاركتها.',
       share_updated: '{who} حدّث حالة تتابعها.',
       share_ask: 'سؤال جديد عن حالة مشاركة.',
+      patient_answer: 'أجاب أحد المرضى على صفحته.',
+      patient_call: 'طلب منك أحد المرضى أن تتصل به.',
+      patient_news: 'جديد عن علاجك',
       generic: 'هناك جديد في CaseCapture.',
     },
   };
@@ -88,7 +94,11 @@
   }
 
   var TEAM_TYPES = ['shared_activity', 'shared_mention', 'shared_turn', 'shared_invited', 'shared_joined', 'shared_suggested', 'shared_removed'];
-  var ACCOUNT_TYPES = ['support_reply', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'stage_specialist', 'team_promoted', 'share_signup', 'share_updated', 'share_ask'];
+  var ACCOUNT_TYPES = ['support_reply', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'stage_specialist', 'team_promoted', 'share_signup', 'share_updated', 'share_ask', 'patient_answer', 'patient_call'];
+  // A patient's phone gets ONE kind of push: {type, page, lang}. The clinic's name and the page's address are on the phone itself (cache below), never in the push.
+  var PAGE_ID_RE = /^[A-Za-z0-9_-]{16}$/;
+  var PATIENT_STORE = 'cc-patient-pages';
+  var PATIENT_VIBRATE = [200, 100, 200, 100, 200];
   var ENTRY_KINDS = ['step', 'comment', 'proposal', 'decision', 'photo', 'chart'];
   var STAGE_ID_RE = /^[A-Za-z0-9_:-]{1,40}$/;
   var TITLE_RE = /^(dr|doctor|prof|د|دكتور|دكتورة|الدكتور|الدكتورة|أ\.د)\.?\s+/i;
@@ -123,6 +133,7 @@
     if (p.type === 'share_signup') return '/';
     if (p.type === 'share_updated') return '/cases';
     if (p.type === 'share_ask') return '/cases';
+    if (p.type === 'patient_answer' || p.type === 'patient_call') return '/cases';
     if (ACCOUNT_TYPES.indexOf(p.type) >= 0) return '/subscription';
     if (!p.teamCaseId) return SHARED_LIST;
     var base = '/cases/shared/' + encodeURIComponent(p.teamCaseId);
@@ -148,6 +159,7 @@
       var raw = event.data.json();
       if (!raw || typeof raw !== 'object') return null;
       var lang = raw.lang === 'ar' ? 'ar' : 'en';
+      if (raw.type === 'patient_news') return typeof raw.page === 'string' && PAGE_ID_RE.test(raw.page) ? { type: 'patient_news', page: raw.page, lang: lang } : null;
       if (ACCOUNT_TYPES.indexOf(raw.type) >= 0) {
         // Nothing but the type and the language, and the colleague's name for a stage naming. Anything else the payload carries is ignored.
         return { type: raw.type, fromName: (raw.type === 'stage_specialist' || raw.type === 'share_updated') && typeof raw.fromName === 'string' ? raw.fromName.slice(0, 120) : '', lang: lang };
@@ -184,8 +196,52 @@
     }
   }
 
+  /** What this phone remembers about a patient's page (the clinic's name and the page's address with its key), or null. It never leaves the phone. */
+  async function patientRecord(page) {
+    try {
+      var cache = await self.caches.open(PATIENT_STORE);
+      var hit = await cache.match('/__pp/' + page);
+      return hit ? await hit.json() : null;
+    } catch (e) {
+      return ignore(e, null);
+    }
+  }
+
+  /** The path (with the key after the #) a tap on a patient notification opens: only an address inside this site. */
+  function patientUrl(rec, page) {
+    try {
+      var u = new URL(rec && rec.url, self.location.origin);
+      if (u.origin === self.location.origin && u.pathname.indexOf('/p/' + page) === 0) return u.pathname + u.search + u.hash;
+    } catch (e) {
+      ignore(e);
+    }
+    return '/p/' + page;
+  }
+
+  /** A patient's "News about your treatment": always shown (the patient page never listens), titled with the clinic's name from this phone, opening the page. */
+  async function onPatientPush(payload) {
+    var rec = await patientRecord(payload.page);
+    var clinic = rec && typeof rec.clinic === 'string' ? rec.clinic.slice(0, 60) : '';
+    await self.registration.showNotification(clinic || 'CaseCapture', {
+      body: WORDS[payload.lang === 'ar' ? 'ar' : 'en'].patient_news,
+      icon: ICON,
+      badge: BADGE,
+      dir: payload.lang === 'ar' ? 'rtl' : 'ltr',
+      lang: payload.lang,
+      tag: 'patient-' + payload.page,
+      renotify: true,
+      requireInteraction: true,
+      vibrate: PATIENT_VIBRATE,
+      data: { url: patientUrl(rec, payload.page) },
+    });
+  }
+
   async function onPush(event) {
     var payload = readPayload(event);
+    if (payload && payload.type === 'patient_news') {
+      await onPatientPush(payload);
+      return;
+    }
     var list = await windows();
     if (payload) {
       // Every open window learns of it at once (the bell refreshes without waiting for the next look at the server).
@@ -238,7 +294,8 @@
         return c.visibilityState === 'visible';
       }) ||
       ours[0];
-    if (target) {
+    // A patient's page is its own little site: open it, never post to a window as if it were the app.
+    if (target && url.indexOf('/p/') !== 0) {
       try {
         if (typeof target.focus === 'function') await target.focus();
         // The app moves by its own router, so nothing reloads and nothing typed is lost.

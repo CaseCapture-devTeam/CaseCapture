@@ -31,6 +31,7 @@ import { useStepGroups } from './StepGroups';
 import { moveStepTo, undoIfLast } from './decideActions';
 import { useEditorWords } from './useEditorWords';
 import { StepZones, StepZonesContext, useStepZones, useStepZoneValue, type DraggedStep, type StepHit } from './stepDrop';
+import { NextVisitFields } from './NextVisitFields';
 import { StepTeethDialog, teethInName, teethWords, useCaseTeeth } from './StepTeeth';
 import { DoneDate, StepBadge, trackChipAction, trackRowBelow, trackRowMenu, type ResolveRow, type TrackRowKit } from './TrackRow';
 import { ByProblem } from './ByProblem';
@@ -341,9 +342,7 @@ function NextVisit({ value }: { value: string | null }) {
         <label htmlFor={id} className="text-[12px] font-semibold text-ink-3">
           {t('journey.nextVisit')}
         </label>
-        <div className="w-44">
-          <Input id={id} type="date" value={value ?? ''} onChange={(e) => changeNextVisit(e.target.value || null)} />
-        </div>
+        <NextVisitFields value={value} dateId={id} timeId={`${id}-time`} />
       </div>
       {value && (
         <IconButton label={t('journey.nextVisitClear')} variant="secondary" onClick={() => changeNextVisit(null)}>

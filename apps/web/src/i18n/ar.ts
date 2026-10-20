@@ -30,6 +30,7 @@ import { shareI18n } from '@/features/share/i18n';
 import { portfolioI18n } from '@/features/portfolio/i18n';
 import { caseVideoI18n } from '@/features/caseVideo/i18n';
 import { patientPageI18n } from '@/features/patientPage/i18n';
+import { patientRetentionI18n } from '@/features/patientPage/retention/i18nDentist';
 import { teamI18n } from '@/features/team/i18n';
 import { teamTourI18n } from '@/features/team/tour/i18n';
 import { pushI18n } from '@/features/push/i18n';
@@ -525,9 +526,9 @@ const ar = {
     consentTitle: 'قبل أن تشارك', consentBody: 'تأكد من موافقة مريضك قبل مشاركة صوره.', consentContinue: 'وافق مريضي', consentCancel: 'إلغاء',
   },
   settings: {
-    title: 'الإعدادات', account: 'الحساب', profile: 'الملف والهوية', defaults: 'الافتراضيات', learning: 'ما تعلّمه كيس كابتشر', appearance: 'المظهر', data: 'البيانات والخصوصية', templates: 'قوالب تخصصي',
+    title: 'الإعدادات', account: 'الحساب', profile: 'الملف والهوية', defaults: 'الافتراضيات', learning: 'ما تعلّمه كيس كابتشر', reminders: 'تذكيرات المرضى', appearance: 'المظهر', data: 'البيانات والخصوصية', templates: 'قوالب تخصصي',
     back: 'العودة إلى الإعدادات',
-    sectionHint: { account: 'تسجيل دخولك وباقتك وأجهزتك', profile: 'اسمك وعيادتك وشعارك واللغة والمظهر', defaults: 'الصيغ التي تبدأ بها الحالات الجديدة', templates: 'أعمدتك وخططك وصياغتك الخاصة لكل تخصص', learning: 'ما يقترحه كيس كابتشر بناءً على عاداتك', data: 'التخزين وجوجل درايف والنسخ الاحتياطي وحذف البيانات' },
+    sectionHint: { account: 'تسجيل دخولك وباقتك وأجهزتك', profile: 'اسمك وعيادتك وشعارك واللغة والمظهر', defaults: 'الصيغ التي تبدأ بها الحالات الجديدة', templates: 'أعمدتك وخططك وصياغتك الخاصة لكل تخصص', reminders: 'متى يُذكَّر مرضاك وما الذي يصلهم', learning: 'ما يقترحه كيس كابتشر بناءً على عاداتك', data: 'التخزين وجوجل درايف والنسخ الاحتياطي وحذف البيانات' },
     madeWith: 'أظهر «صُنع بواسطة CaseCapture» في ملفاتي', madeWithHint: 'سطر صغير فيه رابط للتسجيل في نهاية ملفات باوربوينت وPDF وصفحة الويب وصور القصص.', madeWithTrialHint: 'مشمول مع النسخة التجريبية المجانية. يمكن للخطط المدفوعة إيقافه.',
     doctor: 'اسمك', doctorHint: 'يُستخدم في «تقديم» للحالات الجديدة.', clinic: 'اسم العيادة', clinicHint: 'يُطبع في تذييل كل شريحة.', clinicWhatsApp: 'رقم واتساب العيادة', clinicWhatsAppHint: 'يُستخدم في زر «عندي سؤال» بصفحات مرضاك.', clinicWhatsAppPh: '+20 100 123 4567', logo: 'شعار العيادة', logoHint: 'يظهر في شريحة الغلاف بدلًا من شعار كيس كابتشر.', uploadLogo: 'رفع الشعار', removeLogo: 'إزالة',
     defaultSpecialty: 'التخصص الافتراضي', defaultFormats: 'الصيغ الافتراضية', theme: 'السمة', light: 'فاتح', dark: 'داكن', system: 'تلقائي', language: 'اللغة',
@@ -647,6 +648,7 @@ const ar = {
   portfolio: portfolioI18n.ar,
   caseVideo: caseVideoI18n.ar,
   patientPage: patientPageI18n.ar,
+  patientRetention: patientRetentionI18n.ar,
   team: teamI18n.ar,
   teamTour: teamTourI18n.ar,
   push: pushI18n.ar,

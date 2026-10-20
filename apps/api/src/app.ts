@@ -22,6 +22,7 @@ import { createDriveRoutes } from './routes/drive.js';
 import { createPortfolioRoutes } from './routes/portfolio.js';
 import { createIssueRoutes, ISSUES_BODY_MAX } from './routes/issues.js';
 import { createShareRoutes } from './routes/share.js';
+import { createPatientAnswerRoutes } from './routes/patientAnswers.js';
 import { createPatientPageRoutes } from './routes/patientPages.js';
 import { createDentistRoutes } from './routes/dentists.js';
 import { createTeamCaseRoutes } from './routes/teamCases.js';
@@ -224,6 +225,8 @@ export function createApp(given: AppDeps): Hono {
   app.route('/v1', createPortfolioRoutes(deps));
   // Same reason, scoped to /patient-pages only.
   app.route('/v1', createPatientPageRoutes(deps));
+  // Same reason, scoped to /patient-answers only (what the patients told the clinic, locked: the dentist's devices open it).
+  app.route('/v1', createPatientAnswerRoutes(deps));
   // Same reason, scoped to /team-cases and /team-invites only (a case shared end-to-end encrypted with colleagues).
   app.route('/v1', createTeamCaseRoutes(deps));
   // The "link for another app": the lead's make / read / stop and the link's own calls, all signed in (a link opens only for the account that made it).

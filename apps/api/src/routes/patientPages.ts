@@ -6,12 +6,14 @@ import {
   PATIENT_PAGE_ID_RE,
   PATIENT_PAGE_KEY_BOX_HEADER,
   PATIENT_PAGE_REPLACE_HEADER,
-  type CreatePatientPageResponse, type ListPatientPagesResponse, type UpdatePatientPageResponse,
+  type CreatePatientPageResponse, type ListPatientPagesResponse, type PatientNotifyResponse, patientNotifyBodySchema, type UpdatePatientPageResponse,
 } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import { ApiError, sendError } from '../lib/errors.js';
 import { requireAuth, getAuth } from '../lib/authMiddleware.js';
 import { createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';
+import { parseJsonBody } from '../lib/validate.js';
+import { notifyPatientPage } from '../services/patientRetention.js';
 import { createPatientPage, getPatientPageForCase, listPatientPages, stopPatientPage, updatePatientPage } from '../services/patientPages.js';
 
 /**
@@ -31,6 +33,7 @@ export function createPatientPageRoutes(deps: AppDeps): Hono {
   const listLimiter = createRateLimiter({ windowMs: 60_000, max: 60 });
   const caseLimiter = createRateLimiter({ windowMs: 60_000, max: 120 });
   const stopLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 30 });
+  const notifyLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 30 });
   const byUser = (name: string) => (c: Parameters<typeof getAuth>[0]) => `${name}:${getAuth(c).userId}`;
 
   const noStore = (c: Parameters<typeof getAuth>[0], next: () => Promise<void>) => {
@@ -88,6 +91,16 @@ export function createPatientPageRoutes(deps: AppDeps): Hono {
     if (!PATIENT_PAGE_ID_RE.test(id)) return sendError(c, 404, 'page_gone', 'This page is no longer available.');
     await stopPatientPage({ db, storage }, getAuth(c).userId, id, now());
     return c.json({ ok: true });
+  });
+
+  // "Send news to my patient's phone": at most one a week per page (429 `notify_too_soon` with `retryAt`). Not their page, unknown or dead: 404 `page_gone`.
+  app.post('/patient-pages/:id/notify', rateLimitMiddleware(notifyLimiter, now, byUser('patient-page-notify')), async (c) => {
+    const id = c.req.param('id');
+    if (!PATIENT_PAGE_ID_RE.test(id)) return sendError(c, 404, 'page_gone', 'This page is no longer available.');
+    // The body is optional (older apps send none): only a hint of the KIND of reminder, never anything about the patient.
+    const hint = (await c.req.text()).trim() === '' ? {} : await parseJsonBody(c, patientNotifyBodySchema);
+    const body: PatientNotifyResponse = await notifyPatientPage(deps, getAuth(c).userId, id, hint.kind ?? 'reminder');
+    return c.json(body);
   });
 
   return app;

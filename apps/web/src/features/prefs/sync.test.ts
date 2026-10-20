@@ -540,3 +540,38 @@ describe('clinicWhatsApp travels like the other settings', () => {
     expect(useSettings.getState().clinicWhatsApp).toBe('');
   });
 });
+
+describe('patientReminders (Patient reminders) travels like the other choices', () => {
+  const chosen = { ...DEFAULT_SETTINGS.patientReminders, time: 'evening' as const, on: false };
+
+  it('a choice made here is sent to the account (debounced)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await startPrefs(userId);
+    patch({ patientReminders: chosen });
+    await vi.advanceTimersByTimeAsync(PUSH_DEBOUNCE_MS + 50);
+    await vi.waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
+    expect(api.put.mock.calls[0]![0]).toEqual([expect.objectContaining({ key: 'patientReminders', value: chosen })]);
+  });
+
+  it('a fresh device takes the account choice and sends nothing back', async () => {
+    api.get.mockResolvedValue(answer({ patientReminders: { value: chosen, at: 500 } }));
+    await startPrefs(userId);
+    expect(useSettings.getState().patientReminders).toEqual(chosen);
+    await tick();
+    expect(api.put).not.toHaveBeenCalled();
+  });
+
+  it('a value from the network that does not fit is ignored, and a damaged saved copy falls back field by field', async () => {
+    api.get.mockResolvedValue(answer({ patientReminders: { value: { ...chosen, review: 'http://not-https.example' }, at: 500 } }));
+    await startPrefs(userId);
+    expect(useSettings.getState().patientReminders).toEqual(DEFAULT_SETTINGS.patientReminders);
+    await db.kv.put({ key: 'settings', value: { patientReminders: { on: false, time: 'night', rhythm: { ortho: { every: 99, after: 7, on: false } }, msgs: { late: false }, review: 5 } } });
+    await useSettings.getState().load();
+    const r = useSettings.getState().patientReminders;
+    expect(r.on).toBe(false);
+    expect(r.time).toBe('afternoon');
+    expect(r.rhythm.ortho).toEqual({ every: 4, after: 7, on: false });
+    expect(r.msgs).toEqual({ ...DEFAULT_SETTINGS.patientReminders.msgs, late: false });
+    expect(r.review).toBe('');
+  });
+});

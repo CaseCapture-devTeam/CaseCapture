@@ -198,7 +198,7 @@ describe('buildPatientPage', () => {
     expect((off.html.match(/<symbol /g) ?? []).length).toBe(pictures);
   });
 
-  it('with all 32 teeth listed the page, in two languages, stays small: the HTML without photos is under 115 KB (the do-not-translate marks on names and numbers added about 4 KB), every tooth has its map link, chip and sheet in each copy', async () => {
+  it('with all 32 teeth listed the page, in two languages, stays small: the HTML without photos is under 135 KB (the do-not-translate marks on names and numbers added about 4 KB, the cards that bring the patient back about 20 KB), every tooth has its map link, chip and sheet in each copy', async () => {
     const f = caseWith(2);
     const fdis = ['1', '2', '3', '4'].flatMap((q) => [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `${q}${n}`));
     f.c.widgets = { teethPlan: { formatVersion: 1, teeth: Object.fromEntries(fdis.map((fdi, i) => [fdi, { plan: [i % 2 ? 'rct' : 'crown'] }])) } };
@@ -206,7 +206,7 @@ describe('buildPatientPage', () => {
     expect(built.content.en.teeth!.items).toHaveLength(32);
     expect(built.content.ar.teeth!.items).toHaveLength(32);
     expect(built.html).not.toContain('data:image');
-    expect(built.html.length).toBeLessThan(115_000);
+    expect(built.html.length).toBeLessThan(135_000);
     for (const fdi of fdis) {
       expect(built.html).toContain(`<a href="#en-t${fdi}" aria-label="Tooth ${fdi}, `);
       expect(built.html).toContain(`<a href="#ar-t${fdi}" aria-label="السن ${fdi}، `);

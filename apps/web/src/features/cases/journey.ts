@@ -133,6 +133,14 @@ const SPECIALIST_SPECIALTY_MAX = 60;
 /** The most phases one case can have removed (a template has far fewer columns). */
 const HIDDEN_MAX = 12;
 const DATE_RE =/^\d{4}-\d{2}-\d{2}$/;
+/** The next visit as stored: a date, or a date and a time (`2026-11-17T16:30`). An old date-only value stays valid. */
+const VISIT_RE = /^\d{4}-\d{2}-\d{2}(?:T([01]\d|2[0-3]):[0-5]\d)?$/;
+/** The date part (`YYYY-MM-DD`) of a stored next visit, or null. */
+export const visitDate = (v: string | null | undefined): string | null => (typeof v === 'string' && VISIT_RE.test(v) ? v.slice(0, 10) : null);
+/** The time part (`HH:MM`) of a stored next visit, or null when it has none. */
+export const visitTime = (v: string | null | undefined): string | null => (typeof v === 'string' && VISIT_RE.test(v) && v.length === 16 ? v.slice(11) : null);
+/** A date and an optional time as one stored value; null when the date is not a date, and a time that is not `HH:MM` is left out. */
+export const joinVisit = (date: string, time?: string | null): string | null => (DATE_RE.test(date) ? (time && /^([01]\d|2[0-3]):[0-5]\d$/.test(time) ? `${date}T${time}` : date) : null);
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -289,7 +297,7 @@ export function parseJourney(raw: unknown): CaseJourney | undefined {
     const hidden = [...new Set(raw.hidden.filter((x): x is string => typeof x === 'string' && x.startsWith('p:') && x.length > 2))].slice(0, HIDDEN_MAX);
     if (hidden.length) out.hidden = hidden;
   }
-  if (typeof raw.nextVisit === 'string' && DATE_RE.test(raw.nextVisit)) out.nextVisit = raw.nextVisit;
+  if (typeof raw.nextVisit === 'string' && VISIT_RE.test(raw.nextVisit)) out.nextVisit = raw.nextVisit;
   return out;
 }
 
@@ -816,10 +824,10 @@ export const setStageTitle = (j: CaseJourney | undefined, stageId: string, title
 /** A one-line note on a stage, at most 140 characters. */
 export const setNote = (j: CaseJourney | undefined, stageId: string, note: string): CaseJourney => setStage(j, stageId, { note: note.replace(/[\r\n]+/g, ' ').slice(0, NOTE_MAX) });
 
-/** The next visit (YYYY-MM-DD); null, an empty text or anything that is not a date clears it. */
+/** The next visit (`YYYY-MM-DD`, or `YYYY-MM-DDTHH:MM` with a time); null, an empty text or anything that is not a date clears it. */
 export function setNextVisit(j: CaseJourney | undefined, date: string | null): CaseJourney {
   const d = draft(j);
-  if (date && DATE_RE.test(date)) d.nextVisit = date;
+  if (date && VISIT_RE.test(date)) d.nextVisit = date;
   else delete d.nextVisit;
   return d;
 }

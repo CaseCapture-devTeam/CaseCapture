@@ -16,6 +16,7 @@ import { askKeyOf, createShareAsk, openSharePdf } from '../services/shareRevenue
 import { openPublicPicture, openPublicPortfolio, reportPortfolio } from '../services/portfolio.js';
 import { placeOf, recordBeacon, recordVisit } from '../services/shareVisits.js';
 import { parseJsonBody } from '../lib/validate.js';
+import { createPublicPatientRoutes } from './publicPatient.js';
 
 /**
  * Things anyone can read without a login. Mounted BEFORE the routes that require a login, on purpose:
@@ -24,6 +25,9 @@ import { parseJsonBody } from '../lib/validate.js';
 export function createPublicRoutes(deps: AppDeps): Hono {
   const app = new Hono();
   const { db } = deps;
+
+  // The patient page's answers and phone notifications (own error handler: a phone's address must never reach a log).
+  app.route('/', createPublicPatientRoutes(deps));
 
   app.get('/app-config', async (c) => {
     c.header('Cache-Control', 'public, max-age=30');

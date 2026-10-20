@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import { Link2Off, LoaderCircle, Lock, ShieldAlert, WifiOff } from 'lucide-react';
 import { PATIENT_PAGE_ID_RE } from '@casecapture/shared';
@@ -8,9 +8,17 @@ import { fetchPublicPatientPage } from './api';
 import { VIEW_WORDS } from './viewWords';
 import { parseViewHash, phoneLanguage, pickLanguage, withLanguage } from './viewLang';
 import { TranslateControl } from './TranslateControl';
+import { downloadText, handleFrameMessage } from './retention/actions';
+import type { CardName } from './retention/cards';
+import { parseFrameMessage } from './retention/messages';
+import { readMemory, writeMemory } from './retention/memory';
+import { prepare, resolveRetention, type Retention } from './retention/open';
+import { postAnswer } from './retention/patientApi';
+import { sealAnswer } from './retention/answerBox';
+import { disableNotifications, enableNotifications, isIos, readEnv, refreshRecord, swapManifest } from './retention/patientPush';
 import { LOADER_APP_PCT, LOADER_DOWNLOAD_END, LOADER_UNLOCK_END, afterPaint, downloadMeter, loaderDone, loaderFail, loaderSet } from '@/lib/bootLoader';
 
-type View = { kind: 'loading' } | { kind: 'noKey' } | { kind: 'noCrypto' } | { kind: 'offline' } | { kind: 'gone' } | { kind: 'badKey' } | { kind: 'ready'; html: string };
+type View = { kind: 'loading' } | { kind: 'noKey' } | { kind: 'noCrypto' } | { kind: 'offline' } | { kind: 'gone' } | { kind: 'badKey' } | { kind: 'ready'; html: string; retention: Retention | null };
 
 /**
  * One download per open while the page is on screen (React may run the effect twice in development, and the server counts every download as an
@@ -45,7 +53,8 @@ function open(id: string, keyB64: string): Promise<View> {
       try {
         const html = await decryptHtml(bytes, key);
         loaderSet(LOADER_UNLOCK_END, 'almost');
-        return { kind: 'ready', html };
+        // The cards that bring the patient back (only a page that carries them): what this phone can do is learned BEFORE the page is drawn, so nothing jumps afterwards.
+        return { kind: 'ready', html, retention: await resolveRetention(id, html) };
       } catch (e) {
         return e instanceof ShareDecryptError || e instanceof ShareFormatError ? { kind: 'badKey' } : { kind: 'offline' };
       }
@@ -78,8 +87,9 @@ function StateScreen({ icon, words, action }: { icon: ReactNode; words: { ar: { 
 
 /**
  * The page a patient's link opens (`/p/<id>#<key>`, or `#<key>&l=en|ar` when the dentist's language travels with it). Public, and nothing else: no app around it, no sign-up bar, no counting of any kind. The encrypted
- * page is downloaded fresh, opened with the key from the address after the `#` (which no request carries) and shown in a frame that can neither run
- * scripts nor reach this app: the page is plain HTML and CSS, and the sandbox has no `allow-scripts` and no `allow-same-origin`.
+ * page is downloaded fresh, opened with the key from the address after the `#` (which no request carries) and shown in a frame that can never reach this app: the page is plain HTML and CSS, and the sandbox has
+ * no `allow-same-origin`. A page that carries the cards that bring the patient back (visit, care, rating, notifications) is shown with ONE small script this parent adds, which only reports taps with `postMessage`
+ * (`retention/`): the sandbox then has `allow-scripts` (and still no `allow-same-origin`), every message is validated here, and an answer leaves this phone locked for the dentist.
  */
 export default function PatientViewPage() {
   const { id = '' } = useParams();
@@ -91,7 +101,15 @@ export default function PatientViewPage() {
   // The phone's own translation of the copy being read (the patient's choice, never automatic); null = the page as it was sent.
   const [translated, setTranslated] = useState<string | null>(null);
   const language = pickLanguage(sentLang, phoneLanguage());
-  const original = useMemo(() => (view.kind === 'ready' ? withLanguage(view.html, language) : ''), [view, language]);
+  const prepared = useMemo(() => (view.kind === 'ready' ? (view.retention ? prepare(view.html, view.retention, id) : { html: view.html, decision: null }) : null), [view, id]);
+  const original = useMemo(() => (prepared ? withLanguage(prepared.html, language) : ''), [prepared, language]);
+  const retention = view.kind === 'ready' ? view.retention : null;
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const lastDecision = useRef(prepared?.decision ?? null);
+  lastDecision.current = prepared?.decision ?? null;
+  const langRef = useRef(language);
+  langRef.current = language;
 
   // The tab says what this is, never who the patient is; search engines are asked to keep the page out.
   useEffect(() => {
@@ -116,6 +134,65 @@ export default function PatientViewPage() {
     if (view.kind !== 'loading') loaderFail();
     return undefined;
   }, [view.kind]);
+
+  // The taps the page's frame reports (cards of the visit, care, rating, notifications). Every message is checked: it must come from this frame's own window and have exactly the shape `messages.ts` allows.
+  const show = useCallback((card: CardName, state: string) => frameRef.current?.contentWindow?.postMessage({ cc: 2, card, s: state }, '*'), []);
+  useEffect(() => {
+    if (!retention) return undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const say = (text: string) => {
+      setNotice(text);
+      clearTimeout(timer);
+      timer = setTimeout(() => setNotice(null), 6000);
+    };
+    const onMessage = (e: MessageEvent) => {
+      const msg = parseFrameMessage(e.data, e.source, frameRef.current?.contentWindow);
+      const decision = lastDecision.current;
+      if (!msg || !decision) return;
+      void handleFrameMessage(msg, {
+        pageId: id,
+        facts: retention.facts,
+        decision,
+        lang: langRef.current,
+        now: () => Date.now(),
+        memory: () => readMemory(id),
+        remember: (patch) => void writeMemory(id, patch),
+        send: async (answer, urgent) => {
+          if (!retention.ownerKey) return false;
+          try {
+            return await postAnswer(id, await sealAnswer(retention.ownerKey, answer), urgent);
+          } catch {
+            return false;
+          }
+        },
+        show,
+        say,
+        download: (name, text) => downloadText(name, text),
+        enable: enableNotifications,
+        disable: disableNotifications,
+        url: window.location.href,
+      });
+    };
+    window.addEventListener('message', onMessage);
+    return () => {
+      window.removeEventListener('message', onMessage);
+      clearTimeout(timer);
+    };
+  }, [retention, id, show]);
+
+  // iPhone: the Home Screen icon of this page carries the clinic's name and opens THIS page; with notifications on, the phone's own record (for the service worker) is kept fresh.
+  useEffect(() => {
+    if (!retention?.facts.on.notify) return undefined;
+    const link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+    const before = link?.getAttribute('href') ?? null;
+    const env = readEnv();
+    if (isIos(env.ua)) swapManifest(document, retention.facts.clinic, window.location.href, window.location.origin);
+    if (retention.support === 'on') void refreshRecord(id, { clinic: retention.facts.clinic, url: window.location.href, lang: langRef.current });
+    return () => {
+      const now = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+      if (before !== null && now) now.setAttribute('href', before);
+    };
+  }, [retention, id]);
 
   useEffect(() => {
     let live = true;
@@ -161,18 +238,24 @@ export default function PatientViewPage() {
           }
         />
       )}
-      {/* No allow-scripts and no allow-same-origin: the page is plain HTML and CSS. allow-popups only lets its two links ("I have a question" and "Made with CaseCapture") open in a new tab. */}
+      {/* No allow-same-origin, ever. A page without cards has no allow-scripts either: it is plain HTML and CSS. A page with cards gets ONE script (added by this parent, `retention/frameScript.ts`) that only reports taps. allow-popups lets its links (WhatsApp, Google, "Made with CaseCapture") open in a new tab. */}
       {view.kind === 'ready' && (
         <div className="relative min-h-0 flex-1">
           <iframe
             title={VIEW_WORDS.frame}
-            sandbox="allow-popups allow-popups-to-escape-sandbox"
+            ref={frameRef}
+            sandbox={retention ? 'allow-scripts allow-popups allow-popups-to-escape-sandbox' : 'allow-popups allow-popups-to-escape-sandbox'}
             srcDoc={translated ?? original}
             referrerPolicy="no-referrer"
             className="size-full border-0 bg-bg"
             data-testid="pv-frame"
           />
           <TranslateControl html={original} source={language} translated={translated !== null} onTranslated={setTranslated} onRestore={() => setTranslated(null)} />
+          {notice && (
+            <p role="status" className="pointer-events-none absolute inset-x-4 bottom-4 mx-auto max-w-sm rounded-xl bg-ink px-4 py-3 text-center text-[15px] font-semibold text-bg shadow-lg" data-testid="pv-notice">
+              {notice}
+            </p>
+          )}
         </div>
       )}
     </div>
