@@ -15,6 +15,7 @@ import { cephReaderI18n } from '@/features/photos/ceph/i18n';
 import { patientReadI18n } from '@/features/cases/editor/patientRead.i18n';
 import { photoTileI18n } from '@/features/cases/editor/photoTile.i18n';
 import { pointPhotosI18n } from '@/features/cases/pointPhotos.i18n';
+import { photoPhaseI18n } from '@/features/photos/phase/phase.i18n';
 import { stepForI18n } from '@/features/cases/stepFor.i18n';
 import { exportDeliveryI18n } from '@/features/export/delivery.i18n';
 import { toothOptionsI18n } from '@/features/specialties/widgets/teeth/options.i18n';
@@ -28,6 +29,7 @@ import { shareI18n } from '@/features/share/i18n';
 import { portfolioI18n } from '@/features/portfolio/i18n';
 import { caseVideoI18n } from '@/features/caseVideo/i18n';
 import { patientPageI18n } from '@/features/patientPage/i18n';
+import { patientRetentionI18n } from '@/features/patientPage/retention/i18nDentist';
 import { teamI18n } from '@/features/team/i18n';
 import { teamTourI18n } from '@/features/team/tour/i18n';
 import { pushI18n } from '@/features/push/i18n';
@@ -484,9 +486,9 @@ const en = {
     consentTitle: 'Before you share', consentBody: 'Make sure your patient agreed before sharing their photos.', consentContinue: 'My patient agreed', consentCancel: 'Cancel',
   },
   settings: {
-    title: 'Settings', account: 'Account', profile: 'Profile & branding', defaults: 'Defaults', learning: 'What CaseCapture learned', appearance: 'Appearance', data: 'Data & privacy', templates: 'My specialty templates',
+    title: 'Settings', account: 'Account', profile: 'Profile & branding', defaults: 'Defaults', learning: 'What CaseCapture learned', reminders: 'Patient reminders', appearance: 'Appearance', data: 'Data & privacy', templates: 'My specialty templates',
     back: 'Back to settings',
-    sectionHint: { account: 'Your sign-in, plan and devices', profile: 'Your name, clinic, logo, language and theme', defaults: 'The formats new cases start with', templates: 'Your own columns, plans and wording for each specialty', learning: 'What CaseCapture suggests from your habits', data: 'Storage, Google Drive, backup and deleting data' },
+    sectionHint: { account: 'Your sign-in, plan and devices', profile: 'Your name, clinic, logo, language and theme', defaults: 'The formats new cases start with', templates: 'Your own columns, plans and wording for each specialty', learning: 'What CaseCapture suggests from your habits', reminders: 'When your patients are reminded, and what they receive', data: 'Storage, Google Drive, backup and deleting data' },
     madeWith: 'Show ‘Made with CaseCapture’ in my files', madeWithHint: 'A small line with a sign-up link at the end of your PowerPoint, PDF, web page and story pictures.', madeWithTrialHint: 'Included with the free trial. Paid plans can turn it off.',
     doctor: 'Your name', doctorHint: 'Used for “Presented by” on new cases.', clinic: 'Clinic name', clinicHint: 'Printed on every slide footer.', clinicWhatsApp: 'Clinic WhatsApp number', clinicWhatsAppHint: 'Used for the ‘I have a question’ button on your patients’ pages.', clinicWhatsAppPh: '+20 100 123 4567', logo: 'Clinic logo', logoHint: 'Shown on the cover slide instead of the CaseCapture mark.', uploadLogo: 'Upload logo', removeLogo: 'Remove',
     defaultSpecialty: 'Default specialty', defaultFormats: 'Default formats', theme: 'Theme', light: 'Light', dark: 'Dark', system: 'Auto', language: 'Language',
@@ -594,6 +596,7 @@ const en = {
   patientRead: patientReadI18n.en,
   photoTile: photoTileI18n.en,
   pointPhotos: pointPhotosI18n.en,
+  photoPhase: photoPhaseI18n.en,
   stepFor: stepForI18n.en,
   exportDelivery: exportDeliveryI18n.en,
   toothPlan: toothPlanI18n.en,
@@ -607,6 +610,7 @@ const en = {
   portfolio: portfolioI18n.en,
   caseVideo: caseVideoI18n.en,
   patientPage: patientPageI18n.en,
+  patientRetention: patientRetentionI18n.en,
   team: teamI18n.en,
   teamTour: teamTourI18n.en,
   push: pushI18n.en,
@@ -793,6 +797,7 @@ const en = {
     teamPromoted: 'You were added to the CaseCapture console as {{role}}', teamPromotedPlain: 'You were added to the CaseCapture console', teamPromotedBody: 'Tap to open the console. You will be asked to set up two-step login.',
     stageSpecialist: 'Dr {{name}} named you specialist for the {{stage}} stage of a case. Case sharing is coming soon.',
     shareSignup: 'A colleague joined from a case you shared',
+    shareAsk: 'New question about a shared case',
     shareUpdated: 'Dr {{name}} updated a case you follow',
     shareUpdatedAnon: 'A colleague updated a case you follow',
     stageSpecialistAnon: 'A colleague named you specialist for the {{stage}} stage of a case. Case sharing is coming soon.',
@@ -806,7 +811,7 @@ const en = {
     negativeShort: 'Below zero', negativeNote: 'Your credits are below zero. Recharge to continue exporting.',
     history: 'Recent activity', seeAll: 'See all', showLess: 'Show less', empty: 'No activity yet. Recharge credits to get started.',
     historyUnavailable: 'Your activity can’t be loaded right now.', loadFailed: 'We couldn’t load your credits.',
-    kind: { topup: 'Recharge', bonus: 'Free credits', charge: 'Case export', page: 'Patient page', team: 'Shared case', video: 'Case video', videoClean: 'Case video without the CaseCapture line', adjustment: 'Adjustment', refund: 'Refund', other: 'Movement' }, newCycle: '(new case)',
+    kind: { topup: 'Recharge', bonus: 'Free credits', charge: 'Case export', page: 'Patient page', team: 'Shared case', video: 'Case video', videoClean: 'Case video without the CaseCapture line', shareExtra: 'One more share link', shareDownload: 'PDF download of a shared link', adjustment: 'Adjustment', refund: 'Refund', other: 'Movement' }, newCycle: '(new case)',
     pageFree: 'Free patient page', teamFree: 'Free shared case', videoFree: 'Free case video', pageFreeAmount: 'Free', pageCase: '1 case', pageHint: { trial: 'Free trial case', plan: 'Case from your plan', bonus: 'Extra case', free_page: 'One of your free first pages', free_team: 'One of your free first shared cases', free_video: 'Your free first case video' },
     chipEquals_one: '= {{count}} case', chipEquals_other: '= {{count}} cases',
     chipHint: 'Your credits', chipNegativeHint: 'Your credits are below zero. Recharge to continue.',

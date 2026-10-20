@@ -66,10 +66,12 @@ function load(opts: { clients?: FakeClient[]; language?: string; userAgent?: str
   return { handlers, shown, opened, worker, fire, push, subscribe, list };
 }
 
-const payload = (over: Record<string, unknown> = {}): PushPayload => ({ type: 'shared_activity', teamCaseId: 'tc-1', fromName: 'Dr Mona', kind: 'comment', lang: 'en', ...over }) as PushPayload;
+/** What a dentist's phone is sent (a patient's phone has its own shape: pushSw.patient.test.ts). */
+type DentistPayload = Exclude<PushPayload, { type: 'patient_news' }>;
+const payload = (over: Record<string, unknown> = {}): DentistPayload => ({ type: 'shared_activity', teamCaseId: 'tc-1', fromName: 'Dr Mona', kind: 'comment', lang: 'en', ...over }) as DentistPayload;
 /** The payload the server sends for an account notice (no case, no kind, no stage). */
-const accountPayload = (type: (typeof PUSH_ACCOUNT_TYPES)[number], lang: 'en' | 'ar' = 'en', fromName?: string): PushPayload =>
-  (fromName === undefined ? { type, lang } : { type, fromName, lang }) as PushPayload;
+const accountPayload = (type: (typeof PUSH_ACCOUNT_TYPES)[number], lang: 'en' | 'ar' = 'en', fromName?: string): DentistPayload =>
+  (fromName === undefined ? { type, lang } : { type, fromName, lang }) as DentistPayload;
 const ENTRY_KINDS = ['step', 'comment', 'proposal', 'decision', 'photo', 'chart'] as const;
 
 describe('push-sw.js: what a push says', () => {
@@ -131,6 +133,7 @@ describe('push-sw.js: what a push says', () => {
       team_promoted: 'Your staff role changed.',
       share_signup: 'A colleague joined from a case you shared.',
       share_updated: 'A colleague updated a case you follow.',
+      share_ask: 'New question about a shared case.',
     };
     const arabic: Record<(typeof PUSH_ACCOUNT_TYPES)[number], string> = {
       support_reply: 'ردّ عليك فريق الدعم لدينا.',
@@ -143,6 +146,7 @@ describe('push-sw.js: what a push says', () => {
       team_promoted: 'تغيّر دورك في الفريق.',
       share_signup: 'انضم زميل من حالة شاركتها.',
       share_updated: 'أحد الزملاء حدّث حالة تتابعها.',
+      share_ask: 'سؤال جديد عن حالة مشاركة.',
     };
     for (const type of PUSH_ACCOUNT_TYPES) {
       const en = load();
@@ -393,7 +397,8 @@ describe('push-sw.js: the browser replaces the subscription', () => {
 describe('the script is wired into the app', () => {
   it('is loaded by the generated service worker (vite.config.ts importScripts) and left out of the precache', () => {
     const config = readFileSync(join(root, 'vite.config.ts'), 'utf8');
-    expect(config).toMatch(/importScripts:\s*\[\s*'push-sw\.js'\s*\]/);
+    // (after shell-sw.js, the script that answers the app's page from the network first: see src/app/shellSw.test.ts)
+    expect(config).toMatch(/importScripts:\s*\[[^\]]*'push-sw\.js'\s*\]/);
     expect(config).toMatch(/globIgnores:\s*\[[^\]]*'push-sw\.js'/);
   });
 

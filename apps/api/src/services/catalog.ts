@@ -14,7 +14,8 @@ export function planFeaturesOf(plan: PlanRow): PlanDto['features'] {
   const base = parseFeatures(plan.features, PLAN_FALLBACK);
   const raw = (typeof plan.features === 'object' && plan.features !== null ? plan.features : {}) as Record<string, unknown>;
   const maxDevices = typeof raw.maxDevices === 'number' && Number.isInteger(raw.maxDevices) && raw.maxDevices >= 1 ? raw.maxDevices : 1;
-  return { ...base, maxDevices, prioritySupport: raw.prioritySupport === true };
+  const shareLinks = typeof raw.shareLinks === 'number' && Number.isInteger(raw.shareLinks) && raw.shareLinks >= 1 && raw.shareLinks <= 200 ? raw.shareLinks : undefined;
+  return { ...base, maxDevices, prioritySupport: raw.prioritySupport === true, ...(shareLinks !== undefined ? { shareLinks } : {}) };
 }
 
 export function toPlanDto(plan: PlanRow): PlanDto {

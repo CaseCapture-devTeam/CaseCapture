@@ -346,7 +346,7 @@ describe('what team cases add to the other shared contracts', () => {
   });
   it('the owner setting rules.teamCaseFree: default 2, whole numbers 0..20, optional only in the PUT schema', () => {
     expect(DEFAULT_TEAM_CASE_FREE).toBe(2);
-    const base = { countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000, patientPagesMax: 50, patientPageFree: 2, videoFree: 1 } as const;
+    const base = { countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000, patientPagesMax: 50, patientPageFree: 2, videoFree: 1, shareLinksTrial: 2, shareLinksWallet: 3 } as const;
     for (const ok of [0, 2, 20]) expect(rulesSettingsSchema.safeParse({ ...base, teamCaseFree: ok }).success).toBe(true);
     for (const bad of [-1, 21, 2.5, '2', null, Number.NaN]) {
       const parsed = rulesSettingsSchema.safeParse({ ...base, teamCaseFree: bad });

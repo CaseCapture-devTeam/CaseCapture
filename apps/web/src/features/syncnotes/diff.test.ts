@@ -83,10 +83,6 @@ describe('what one point is (diff.ts)', () => {
 describe('the records that always travel whole', () => {
   it.each([
     [['.journey', '.marks', '.p:0|x'], true],
-    [['.widgets', '.teeth', '.teeth', '.11'], true],
-    [['.widgets', '.teethPlan', '.teeth', '.46'], true],
-    [['.problemPlans', '.i:teeth|caries'], true],
-    [['.orthoGrowth'], true],
     [['.journey', '.cleared', '.p:0|x'], false],
     [['.widgets', '.teeth', '.system'], false],
     [['.patient', '.cc'], false],
@@ -94,9 +90,18 @@ describe('the records that always travel whole', () => {
     expect(isAtomicPath(p)).toBe(want);
   });
 
-  it('a tooth entry is one note even when only one of its fields changed', () => {
-    const before = { widgets: { teeth: { teeth: { '11': { status: ['a'], note: 'x' } } } } };
-    const after = { widgets: { teeth: { teeth: { '11': { status: ['a'], note: 'y' } } } } };
-    expect(ops(before, after)).toEqual([{ p: '.widgets.teeth.teeth.11', v: { status: ['a'], note: 'y' } }]);
+  it('the tooth charts, the links of the rows and the problem choices never become notes (the whole-case merge has rules of its own for them), and a change to them is reported', () => {
+    const chart = (extra: object) => ({ widgets: { teeth: { formatVersion: 1, teeth: { '11': { status: ['a'] } }, ...extra }, teethPlan: { teeth: {} }, ceph: { sna: 1 } } });
+    expect(ops(chart({}), chart({ _groups: { a: [['11', '12']] } }))).toEqual([]);
+    expect(excludedChanged(chart({}), chart({ _groups: { a: [['11', '12']] } }))).toBe(true);
+    for (const field of ['pointPhotos', 'pointKinds', 'problemPlans', 'orthoGrowth']) {
+      expect(ops({ [field]: { v: 1 } }, { [field]: { v: 1, points: { k: [{ id: 'p' }] } } }), field).toEqual([]);
+      expect(excludedChanged({ [field]: { v: 1 } }, { [field]: { v: 2 } }), field).toBe(true);
+    }
+    // the other widgets stay notes
+    const after = chart({});
+    (after.widgets.ceph as { sna: number }).sna = 2;
+    expect(ops(chart({}), after)).toEqual([{ p: '.widgets.ceph.sna', v: 2 }]);
+    expect(excludedChanged(chart({}), after)).toBe(false);
   });
 });

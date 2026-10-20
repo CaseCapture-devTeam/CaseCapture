@@ -127,6 +127,15 @@ export function carryRowLinks(c: RowLinks, rows: readonly RowRef[], opts: CarryO
         nextPlans[to] = { items, at: Math.max(have?.at ?? 0, plan.at), ...((have?.label ?? plan.label) ? { label: (have?.label ?? plan.label)! } : {}), ...((have?.group ?? plan.group) ? { group: (have?.group ?? plan.group)! } : {}) };
       }
       nextPlans[key] = { items: [], at: opts.at };
+    } else if (plan?.skip) {
+      // "Not treating this" was said for the row as it was: it holds for the rows that hold its teeth
+      nextPlans ??= { ...(plans ?? {}) };
+      for (const r of heirs) {
+        const to = keyOf(r);
+        const have = nextPlans[to];
+        if (!have) nextPlans[to] = { items: [], at: plan.at, skip: true };
+      }
+      nextPlans[key] = { items: [], at: opts.at };
     }
   }
 

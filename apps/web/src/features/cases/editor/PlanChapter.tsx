@@ -22,7 +22,12 @@ import { firstOpenProblem } from '../cycle/nextProblem';
 import { foldOfHash, type FoldName } from '../cycle/planFold';
 import { FindingsFold } from '../cycle/FindingsFold';
 import { ProblemRows } from '../cycle/ProblemRows';
+import { DotsNote } from '../cycle/DotsNote';
 import { OtherPlanDialog } from '../cycle/OtherPlanDialog';
+import { LinkStepsDialog } from '../cycle/LinkStepsDialog';
+import { UnplannedMenu } from '../cycle/UnplannedMenu';
+import { targetOf } from '../cycle/otherPlanActions';
+import { skipProblemNow } from '../cycle/unplannedActions';
 import { OtherProblems } from '../cycle/OtherProblems';
 import { useOtherAsk } from '../cycle/useOtherAsk';
 import { setKindOnDraft } from '../cycle/problemList';
@@ -148,8 +153,10 @@ function ProblemsAndTreatment({ chart, bare }: { chart: boolean; bare?: boolean 
           </h3>
         )}
       </div>
+      <DotsNote show={!!order && order.size > 0} />
       {groups.dialog}
       <OtherPlanDialog />
+      <LinkStepsDialog />
       {rows.length === 0 ? (
         <EmptyState
           icon={<ClipboardList className="size-6" />}
@@ -168,6 +175,8 @@ function ProblemsAndTreatment({ chart, bare }: { chart: boolean; bare?: boolean 
               words={words}
               say={sayDerived}
               order={order}
+              menuOf={(row, said) => <UnplannedMenu row={row} said={said} />}
+              onUnskip={(row) => void skipProblemNow(targetOf(row), false)}
               {...(chart
                 ? {
                     onPlan: (row: CoverageRow, keyboard: boolean) => {

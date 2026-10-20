@@ -3,7 +3,7 @@
 --     a picture), the photo's kind, the specialty id and whether the sorter was right (auto_ok) or corrected (corrected). NEVER the photo, a file name, a case id or any text.
 --     One row per fingerprint per account (a later correction of the same picture replaces the earlier). Kept 365 days; removed with the account (cascade).
 -- The shared MODEL (a few prototype fingerprints per kind, built by the daily job) lives in app_settings under the key `sorter.model`, its statistics under `sorter.stats`: no new table for them.
--- NOTE: numbered 0051 because 0048-0050 are taken by other branches; the journal below is written as if they exist (idx 51 after idx 47 here).
+-- NOTE: numbered 0051 after 0049 (0050 is reserved for another branch; the gap is fine).
 CREATE TABLE `sorter_examples` (
 	`id` text PRIMARY KEY NOT NULL,
 	`user_id` text NOT NULL,

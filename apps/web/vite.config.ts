@@ -43,10 +43,14 @@ export default defineConfig({
         // The Arabic PDF's font engine and fonts are left out too (vite.pdfAssets.ts): cached the first time an Arabic PDF is made.
         // The heavy engines (assets/heavy/, see vite.chunks.ts: PDF, PowerPoint, zip, export and video builders, readers, the story scenes, the home film, the owner's
         // console) are left out as well: cached for good the first time they are used (the rule below), and refreshed quietly after an update (src/app/heavyWarm.ts).
-        globIgnores: ['ocr/**', 'sorter/**', 'push-sw.js', ...PDF_GLOB_IGNORES, ...HEAVY_GLOB_IGNORES],
-        // Phone notifications for team cases: a hand-written script (public/push-sw.js) that the generated worker loads. The browser keeps it with
-        // the worker and checks it for changes every time it checks the worker, so it is not precached a second time (see features/push).
-        importScripts: ['push-sw.js'],
+        // The by-hand reset page (public/reset.html + reset.js) must always come from the network, so it is not in the saved copy either.
+        globIgnores: ['ocr/**', 'sorter/**', 'push-sw.js', 'shell-sw.js', 'reset.html', 'reset.js', ...PDF_GLOB_IGNORES, ...HEAVY_GLOB_IGNORES],
+        // Two hand-written scripts that the generated worker loads (the browser keeps them with the worker and checks them for changes every time it checks
+        // the worker, so they are not precached a second time):
+        //  - public/shell-sw.js FIRST: the app's page and its fixed-name files come from the network first, so an old worker can never show an old app
+        //    when the new one is online (see the file; it answers before Workbox's own routes below, which then never see those requests);
+        //  - public/push-sw.js: phone notifications for team cases (see features/push).
+        importScripts: ['shell-sw.js', 'push-sw.js'],
         runtimeCaching: [
           {
             // the function's text is copied into the worker: it must not call anything from this file (see vite.chunks.ts)

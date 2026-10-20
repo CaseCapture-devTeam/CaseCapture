@@ -542,6 +542,66 @@ describe('a photo added on one device while another edits text', () => {
   });
 });
 
+describe('where a photo sits in the treatment (start, visit, final) travels between the devices', () => {
+  it.each(FIRST_TO_ACT)('A moves one photo into a visit it made and B puts another at the final records, both before looking at each other: every device shows both and the visit (%s)', async (_n, _first, last) => {
+    // a second photo, known to every device first
+    await on('A');
+    await db.photos.put(makePhoto('c1', 1, { updatedAt: Date.now(), createdAt: Date.now() }));
+    await edit('A', (c) => void (c.heroId = null));
+    later();
+    await settle(4);
+    /** The dentist moves a photo on device `d` (the photo is written with a new stamp), and the case moves with it, as the editor does. */
+    const move = async (d: Dev, id: string, fields: Partial<PhotoRecord>, change: (c: CaseRecord) => void) => {
+      const h = await on(d);
+      const row = (await h.photos.get(id))!;
+      await h.photos.put({ ...row, ...fields, updatedAt: Date.now() });
+      await edit(d, change);
+    };
+    const actA = () => move('A', 'c1-p0', { phase: 'd', visit: 'v:x', takenAt: 5 }, (c) => void (c.visits = [{ id: 'v:x', label: 'Bonding', date: 1000 }]));
+    const actB = () => move('B', 'c1-p1', { phase: 'f' }, (c) => void (c.doctor = 'Dr B'));
+    for (const who of last === 'A' ? ['B', 'A'] : ['A', 'B']) {
+      later();
+      await (who === 'A' ? actA() : actB());
+    }
+    later();
+    await pass('A');
+    later();
+    await pass('B');
+    await settle(4);
+    for (const d of DEVICES) {
+      const rows = Object.fromEntries((await photosOn(d)).map((p) => [p.id, p]));
+      expect([rows['c1-p0']!.phase, rows['c1-p0']!.visit, rows['c1-p0']!.takenAt], `first photo on ${d}`).toEqual(['d', 'v:x', 5]);
+      expect(rows['c1-p1']!.phase, `second photo on ${d}`).toBe('f');
+      expect(rows['c1-p1']!.visit, `second photo's visit on ${d}`).toBeUndefined();
+      expect((await caseOn(d)).visits, `visits on ${d}`).toEqual([{ id: 'v:x', label: 'Bonding', date: 1000 }]);
+    }
+    const before = drive.count('putCase:c1');
+    await settle(2);
+    expect(drive.count('putCase:c1')).toBe(before);
+  });
+
+  it('a photo moved on B and moved again later on A ends where A put it, everywhere', async () => {
+    const move = async (d: Dev, id: string, fields: Partial<PhotoRecord>) => {
+      const h = await on(d);
+      await h.photos.put({ ...(await h.photos.get(id))!, ...fields, updatedAt: Date.now() });
+      await edit(d, (c) => void (c.doctor = `${c.doctor}`));
+    };
+    later();
+    await move('B', 'c1-p0', { phase: 'd', visit: 'v:b' });
+    later();
+    await move('A', 'c1-p0', { phase: 's', visit: undefined });
+    later();
+    await pass('B');
+    later();
+    await pass('A');
+    await settle(4);
+    for (const d of DEVICES) {
+      const row = (await photosOn(d)).find((p) => p.id === 'c1-p0')!;
+      expect([row.phase, row.visit], `on ${d}`).toEqual(['s', undefined]);
+    }
+  });
+});
+
 describe('a clock one hour ahead', () => {
   it('does not lose the other device\'s ticks', async () => {
     skewOn = true;

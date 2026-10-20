@@ -53,6 +53,7 @@ const chaos: Partial<WorldOptions> = {
   coalesce: 0.3,
   secondCase: true,
   driveFail: 0.05,
+  diagnosis: 3,
 };
 
 const SCENARIOS: Scenario[] = [
@@ -69,6 +70,7 @@ const SCENARIOS: Scenario[] = [
   { name: 'closed mid-save', what: 'the app is closed after the notes are written down and before the case is saved, and in the middle of taking a note', over: { crash: 0.03, crashOnReceive: 0.03, lose: 0.1 }, seeds: 1 },
   { name: 'trash', what: 'the whole case goes to the trash and comes back, a second case on two devices only', over: { trash: 0.05, secondCase: true }, seeds: 1 },
   { name: 'deleted for good', what: 'the case is deleted for good on one device while the others are still editing it', over: { deleteAt: Math.floor(EDITS / 2), trash: 0.03, lose: 0.2 }, seeds: 1 },
+  { name: 'diagnosis rows', what: 'groups of teeth chosen together, split rows and photo links carried between keys (fields the whole-case merge owns) mixed with ordinary edits: notes must never carry them, and nothing else may suffer', over: { diagnosis: 10, lose: 0.1, dup: 0.1, removalBias: 2 }, seeds: 1 },
   { name: 'joined messages', what: 'half of the edits follow the previous one closely and go out in the same message', over: { coalesce: 0.5, lose: 0.1 }, seeds: 1 },
   { name: 'everything at once', what: 'all of the above together, and Google Drive fails one request in twenty', over: chaos, seeds: 3 },
 ];
@@ -109,6 +111,7 @@ describe(`change notes under stress (${DEVICES} devices x ${PER_DEVICE} edits${H
         (report.scenarios as unknown[]).push({ name: scenario.name, what: scenario.what, seed, ok: result.ok, ms: Date.now() - started, stats: result.stats, kinds: result.kinds, problems: result.problems.slice(0, 5) });
       }
       for (const [i, r] of results.entries()) expect(r.problems, `seed ${i + 1}`).toEqual([]);
+      if (scenario.name === 'diagnosis rows') for (const r of results) expect(r.stats.uncoveredEdits ?? 0, 'the diagnosis-row edits were seen as changes notes do not carry').toBeGreaterThan(0);
     });
   }
 

@@ -195,7 +195,7 @@ describe('the progress beacons', () => {
     message({ t: 'cc-scroll', pct: 60 });
     act(() => void host!.querySelector('a[data-share-cta]')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })));
     expect(bodies()).toHaveLength(1);
-    expect(bodies()[0]).toEqual({ visitor: mocks.visit.mock.calls[0]![1], seconds: 4, scroll: 60, cta: 'signup' });
+    expect(bodies()[0]).toEqual({ visitor: mocks.visit.mock.calls[0]![1], seconds: 4, scroll: 60, cta: 'signup', device: 'pc' });
     expect(host!.textContent).toContain('elsewhere'); // the app did move on
   });
 
@@ -214,7 +214,7 @@ describe('privacy: what leaves the browser', () => {
     await tick(15_000);
     act(() => void link('Log in').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })));
     expect(bodies().length).toBeGreaterThanOrEqual(2);
-    const allowed = new Set(['visitor', 'seconds', 'scroll', 'cta']);
+    const allowed = new Set(['visitor', 'seconds', 'scroll', 'cta', 'device', 'zoomed']); // the kind of screen and the picture group names are the two small additions of the Pro insights
     for (const b of bodies()) {
       expect(Object.keys(b).every((k) => allowed.has(k))).toBe(true);
       expect(shareBeaconBodySchema.safeParse(b).success).toBe(true);
@@ -411,7 +411,7 @@ describe('the closing card of the case counts its tap', () => {
     message({ t: 'cc-scroll', pct: 100 });
     message({ t: 'cc-cta', place: 'end' });
     expect(bodies()).toHaveLength(1);
-    expect(bodies()[0]).toEqual({ visitor: mocks.visit.mock.calls[0]![1], seconds: 2, scroll: 100, cta: 'signup_end' });
+    expect(bodies()[0]).toEqual({ visitor: mocks.visit.mock.calls[0]![1], seconds: 2, scroll: 100, cta: 'signup_end', device: 'pc' });
     expect(shareBeaconBodySchema.safeParse(bodies()[0]).success).toBe(true);
   });
 
@@ -440,7 +440,7 @@ describe('privacy: the doctor of the page never leaves the browser', () => {
     await tick(15_000);
     await click(nudgeCta());
     expect(bodies().map((x) => x.cta).filter(Boolean)).toEqual(['signup_end', 'signup_nudge']);
-    const allowed = new Set(['visitor', 'seconds', 'scroll', 'cta']);
+    const allowed = new Set(['visitor', 'seconds', 'scroll', 'cta', 'device', 'zoomed']); // the kind of screen and the picture group names are the two small additions of the Pro insights
     for (const b of bodies()) {
       expect(Object.keys(b).every((k) => allowed.has(k))).toBe(true);
       expect(shareBeaconBodySchema.safeParse(b).success).toBe(true);

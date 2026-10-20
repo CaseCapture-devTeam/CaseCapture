@@ -43,16 +43,16 @@ const example = (id: string, userId: string, vec = VEC, kind = 'face') =>
   sql.raw(`insert into sorter_examples (id, user_id, kind, specialty, vec, source, created_at) values ('${id}', '${userId}', '${kind}', 'ortho', '${vec}', 'corrected', 1)`);
 
 describe('migration 0051 (the shared photo sorter)', () => {
-  it('is in the journal as idx 51 (0048-0050 belong to other branches), after the last entry of this branch, and its snapshot chains to the one before', () => {
+  it('is in the journal as idx 51 (0048 and 0049 are merged and 0050 is reserved for the dates branch), after the last entry of this branch, and its snapshot chains to the one before', () => {
     const entries = journal().entries;
     const i = entries.findIndex((e) => e.tag === TAG);
     expect(entries[i]).toMatchObject({ idx: 51, tag: TAG });
     expect(entries[i - 1]!.idx).toBeLessThan(51);
-    expect(entries[i - 1]!.idx).toBeGreaterThanOrEqual(47);
+    expect(entries[i - 1]!.idx).toBeGreaterThanOrEqual(49);
     expect(i).toBe(entries.length - 1);
     const read = (n: string) => JSON.parse(readFileSync(path.join(DRIZZLE, 'meta', `${n}_snapshot.json`), 'utf8')) as { id: string; prevId: string };
-    expect(read('0051').prevId).toBe(read('0047').id);
-    expect(read('0051').id).not.toBe(read('0047').id);
+    expect(read('0051').prevId).toBe(read('0049').id);
+    expect(read('0051').id).not.toBe(read('0049').id);
   });
 
   it('only adds one table and keeps every existing row', async () => {

@@ -17,7 +17,7 @@ import type { CoverageRow } from './coverage';
 import { StagePicker } from './StagePicker';
 import { useCycleView } from './useCycleView';
 import { changeOtherReasonsNow, changeOtherStageNow, chooseOtherNow, removeOtherAsk, targetOf, type OtherTarget } from './otherPlanActions';
-import { locateStep, samePick, suggestForMany, type OtherPick } from './otherPlan';
+import { allPlanItems, findStep, samePick, suggestForMany, type OtherPick } from './otherPlan';
 import { useOtherAsk } from './useOtherAsk';
 import { ProblemPicker } from './ProblemPicker';
 import { readingText, sourceLine } from './sourceLine';
@@ -219,7 +219,7 @@ function Body({ rows, onClose }: { rows: readonly CoverageRow[]; onClose: () => 
   const title = many ? t('cycle.other.titleMany', { count: rows.length }) : say(rows[0]!.text);
   const stepOf = (p: OtherPick): TreatmentStep | null => {
     const item = targets.flatMap(have).find((i) => samePick(i, p));
-    const at = item ? locateStep(stages, item) : undefined;
+    const at = item ? findStep(stages, item, allPlanItems(c.problemPlans)) : undefined;
     if (!item || !at) return null;
     return { stageId: at.stage.id, stageTitle: at.stage.title, stageNo: stages.findIndex((s) => s.id === at.stage.id) + 1, text: at.step.text, status: at.step.status, closed: isClosed(at.step), guess: !!item.guess, teeth: [] };
   };

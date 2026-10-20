@@ -1,14 +1,28 @@
 import {
   SHARE_CASE_HEADER,
   SHARE_HIDE_PATIENT_HEADER,
+  SHARE_ID_HEADER,
   SHARE_ID_RE,
+  SHARE_PDF_HEADER,
+  SHARE_PW_HEADER,
+  SHARE_SLUG_RE,
+  PORTFOLIO_HANDLE_RE,
   SHARE_KEY_BOX_HEADER,
   SHARE_KEY_BOX_RE,
+  SHARE_PW_BOX_RE,
   SHARE_REPLACE_HEADER,
   SHARE_SCOPE_HEADER,
+  type BuyShareExtraResponse,
   type CreateShareResponse,
   type ListSharesResponse,
+  type ShareAskDto,
+  type ShareAskKeyResponse,
+  type ShareAsksResponse,
   type ShareBeaconBody,
+  type ShareExtraDto,
+  type ShareInsightsDto,
+  type ShareOptionsBody,
+  type SharePdfResponse,
   type ShareDto,
   type ShareFollowDto,
   type ShareFollowResponse,
@@ -172,16 +186,69 @@ export async function listFollowedShares(): Promise<ShareFollowDto[]> {
   return Array.isArray(res?.follows) ? res.follows.filter((f) => !!f && typeof f.shareId === 'string' && SHARE_ID_RE.test(f.shareId)) : [];
 }
 
+/** What the public download tells the page besides the bytes (three small headers): the link's id, the password-locked key (a link that asks for a password), and whether a PDF can be downloaded. */
+export interface PublicShareInfo {
+  id: string | null;
+  pwBox: string | null;
+  hasPdf: boolean;
+}
+
+/** What a page is opened by: its id (`/s/<id>`) or the readable address of a Pro link (`/dr/<handle>/<name>`). */
+export type ShareRef = { id: string } | { handle: string; slug: string };
+
+const shareUrlOf = (ref: ShareRef): string | null =>
+  'id' in ref ? (SHARE_ID_RE.test(ref.id) ? `/v1/public/share/${ref.id}` : null) : PORTFOLIO_HANDLE_RE.test(ref.handle) && SHARE_SLUG_RE.test(ref.slug) ? `/v1/public/share/by/${ref.handle}/${ref.slug}` : null;
+
 /**
  * What anyone with the link downloads: the encrypted bytes, or `'gone'` when the link is dead (expired, revoked, never existed, or not a link at all).
- * No sign-in and no cookies are sent, and nothing is cached. A network failure throws (the viewer then offers "try again").
+ * No sign-in and no cookies are sent, and nothing is cached. A network failure throws (the viewer then offers "try again"). `onInfo` receives the small headers that say what the link offers.
  */
-export async function fetchPublicShare(id: string, onProgress?: (fraction: number | null) => void): Promise<Uint8Array | 'gone'> {
-  if (!SHARE_ID_RE.test(id)) return 'gone';
-  const res = await fetch(`/v1/public/share/${id}`, { method: 'GET', cache: 'no-store', credentials: 'omit', headers: { Accept: 'application/octet-stream' } });
+export async function fetchPublicShare(ref: string | ShareRef, onProgress?: (fraction: number | null) => void, onInfo?: (info: PublicShareInfo) => void): Promise<Uint8Array | 'gone'> {
+  const url = shareUrlOf(typeof ref === 'string' ? { id: ref } : ref);
+  if (!url) return 'gone';
+  const res = await fetch(url, { method: 'GET', cache: 'no-store', credentials: 'omit', headers: { Accept: 'application/octet-stream' } });
   if (res.status === 404) return 'gone';
   if (!res.ok) throw await toApiError(res);
+  const id = res.headers?.get?.(SHARE_ID_HEADER) ?? null;
+  const pw = res.headers?.get?.(SHARE_PW_HEADER) ?? null;
+  onInfo?.({ id: id && SHARE_ID_RE.test(id) ? id : null, pwBox: pw && SHARE_PW_BOX_RE.test(pw) ? pw : null, hasPdf: res.headers?.get?.(SHARE_PDF_HEADER) === '1' });
   return readBodyBytes(res, onProgress);
+}
+
+/** The link's encrypted PDF, or `'gone'` (no PDF, or the link is dead). A network failure throws. */
+export async function fetchPublicSharePdf(id: string): Promise<Uint8Array | 'gone'> {
+  if (!SHARE_ID_RE.test(id)) return 'gone';
+  const res = await fetch(`/v1/public/share/${id}/pdf`, { method: 'GET', cache: 'no-store', credentials: 'omit', headers: { Accept: 'application/octet-stream' } });
+  if (res.status === 404) return 'gone';
+  if (!res.ok) throw await toApiError(res);
+  return readBodyBytes(res);
+}
+
+/** The dentist's account public key to lock a question with, or null (the link cannot take questions). Failures count as null. */
+export async function fetchShareAskKey(id: string): Promise<string | null> {
+  if (!SHARE_ID_RE.test(id)) return null;
+  try {
+    const res = await fetch(`/v1/public/share/${id}/ask-key`, { method: 'GET', cache: 'no-store', credentials: 'omit', headers: { Accept: 'application/json' } });
+    if (!res.ok) return null;
+    const body = (await res.json()) as ShareAskKeyResponse;
+    return typeof body.publicKey === 'string' && body.publicKey ? body.publicKey : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Send one LOCKED question. 'sent', 'gone' (the link cannot take questions now), 'full' (the inbox is full) or 'failed' (no network / server). Never throws. */
+export async function postShareAsk(id: string, visitor: string, box: string): Promise<'sent' | 'gone' | 'full' | 'failed'> {
+  if (!SHARE_ID_RE.test(id)) return 'gone';
+  try {
+    const res = await fetch(`/v1/public/share/${id}/ask`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ visitor, box }), cache: 'no-store', credentials: 'omit' });
+    if (res.ok) return 'sent';
+    if (res.status === 404) return 'gone';
+    if (res.status === 429) return 'full';
+    return 'failed';
+  } catch {
+    return 'failed';
+  }
 }
 
 /**
@@ -224,3 +291,44 @@ export function sendShareBeacon(id: string, body: ShareBeaconBody): void {
     /* nothing more to try */
   }
 }
+
+// ---------------------------------------------------------------- the income side (round 37, set 6)
+
+/** Pro: the readable name, "no expiry", the password lock of one link. Throws the usual `ApiError` (`share_pro_only`, `share_needs_handle`, `share_slug_taken` ...). */
+export async function putShareOptions(id: string, body: ShareOptionsBody): Promise<ShareDto> {
+  const res = await authedCall<UpdateShareResponse>('PUT', `/share/${id}/options`, body);
+  return res.share;
+}
+
+/** The viewer's PDF (already encrypted on the device with the link's key). Pro: included; another dentist charged one credit first. */
+export async function putSharePdf(id: string, bytes: Uint8Array): Promise<ShareDto> {
+  const res = await authedFile<SharePdfResponse>('PUT', `/share/${id}/pdf`, new Blob([bytes as BlobPart], { type: 'application/octet-stream' }), 'application/octet-stream');
+  return res.share;
+}
+
+/** Switch the download off. False when the link is gone or has no PDF. */
+export async function deleteSharePdf(id: string): Promise<boolean> {
+  try {
+    await authedCall<unknown>('DELETE', `/share/${id}/pdf`);
+    return true;
+  } catch (e) {
+    if (isApiError(e) && e.status === 404) return false;
+    throw e;
+  }
+}
+
+/** Register the extra link the dentist just paid for (`POST /v1/charges`, kind `share_extra`, the same `id`). */
+export const registerShareExtra = (id: string, shareId?: string): Promise<BuyShareExtraResponse> =>
+  authedCall<BuyShareExtraResponse>('POST', '/share/extras', { id, ...(shareId ? { shareId } : {}) });
+
+export type { ShareExtraDto };
+
+/** Pro: the numbers of one link. */
+export const fetchShareInsights = (id: string): Promise<ShareInsightsDto> => authedCall<ShareInsightsDto>('GET', `/share/${id}/insights`);
+
+/** The locked questions viewers asked about this dentist's shared cases (their device opens each box). */
+export async function listShareAsks(): Promise<ShareAskDto[]> {
+  const res = await authedCall<ShareAsksResponse | undefined>('GET', '/share/asks');
+  return Array.isArray(res?.asks) ? res.asks.filter((a) => !!a && typeof a.id === 'string' && typeof a.box === 'string') : [];
+}
+export const deleteShareAsk = (id: string): Promise<unknown> => authedCall<unknown>('DELETE', `/share/asks/${encodeURIComponent(id)}`);

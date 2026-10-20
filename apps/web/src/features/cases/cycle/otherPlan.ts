@@ -10,7 +10,7 @@ import { matchPlanRow } from '@/features/templates/identity';
 import { chipKey, sameChip } from '@/lib/chipAlias';
 import { eqi, uid } from '@/lib/text';
 import { problemPicks } from '@/features/learning/engine';
-import { addStepFor, deriveJourney, stagePresets, writeJourney, type StageView, type StepView } from '../journey';
+import { addStepFor, deriveJourney, markKey, setStepFor, stagePresets, stepForOf, writeJourney, type StageView, type StepView } from '../journey';
 import { addTextStep, isClosed, matchStage, withoutStep } from '../planSteps';
 import { joinReasons } from '../justifyText';
 import { itemsOf, itemsOfAny, parseProblemPlans, setProblemItems, usedByOther } from '../problemPlans';
@@ -39,6 +39,36 @@ export function locateStep(stages: readonly StageView[], item: Pick<ProblemPlanI
     if (step) return { stage, step };
   }
   return undefined;
+}
+
+/** The words of a text as lower-case tokens (letters and digits), the way chips are compared. */
+export const tokensOf = (text: string): string[] => chipKey(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+/** Do the tokens `hay` hold the tokens `needle` as one phrase, whole words in a row? */
+export function holdsPhrase(hay: readonly string[], needle: readonly string[]): boolean {
+  for (let i = 0; i + needle.length <= hay.length; i++) if (needle.every((w, j) => hay[i + j] === w)) return true;
+  return false;
+}
+
+/** Every treatment of every problem (a step another treatment names word for word is that treatment's, see `findStep`). */
+export const allPlanItems = (pp: unknown): ProblemPlanItem[] => Object.values(parseProblemPlans(pp) ?? {}).flatMap((p) => p.items);
+
+/**
+ * The step a treatment made, even when its words have changed since ('Bolton IPR' became 'Bolton IPR for lowers'): the exact step first (see `locateStep`); else the ONE step of the journey whose
+ * words start with the treatment's words, or hold them as a whole-word phrase. Two such steps, or a step another treatment names word for word (`others`), mean no answer: a guess is never a link.
+ */
+export function findStep(stages: readonly StageView[], item: Pick<ProblemPlanItem, 'step'>, others: ReadonlyArray<Pick<ProblemPlanItem, 'step'>> = []): { stage: StageView; step: StepView } | undefined {
+  const exact = locateStep(stages, item);
+  if (exact || !item.step) return exact;
+  const words = tokensOf(item.step);
+  if (!words.length) return undefined;
+  const theirs = others.flatMap((o) => (o.step && o !== item ? [chipKey(o.step)] : []));
+  const named = (key: string) => theirs.some((k) => key === k || key.startsWith(`${k} (`));
+  const found: Array<{ stage: StageView; step: StepView }> = [];
+  for (const stage of stages) {
+    for (const step of stage.steps) if (!named(step.key) && holdsPhrase(tokensOf(step.text), words)) found.push({ stage, step });
+  }
+  return found.length === 1 ? found[0] : undefined;
 }
 
 /** The stage a treatment's step is best suggested for: the stage whose title or preset steps share its words, else a guess by position (`sure: false`). */
@@ -103,13 +133,72 @@ export function foldOther(c: CaseRecord, key: string, also: readonly string[] | 
   return { ...c, problemPlans: setProblemItems(pp, key, items, at) };
 }
 
-/** The problem no longer has this treatment. `orphan`: no other problem uses its plan line, so the line (and its step) could go too. The same case when the problem had not chosen it. */
-export function unchooseOther(c: CaseRecord, key: string, pick: OtherPick, at: number): { c: CaseRecord; orphan: boolean; item?: ProblemPlanItem } {
+/**
+ * The problem no longer has this treatment. `orphan`: no other problem uses its plan line, so the line (and its step) could go too. The same case when the problem had not chosen it.
+ * A LINK to a step that already existed (`item.link`) never orphans anything (nothing was written for it); with `sp` the problem also stops being said to be what that step is for.
+ */
+export function unchooseOther(c: CaseRecord, key: string, pick: OtherPick, at: number, sp?: Pick<Specialty, 'steps'>): { c: CaseRecord; orphan: boolean; item?: ProblemPlanItem } {
   const have = itemsOf(c.problemPlans, key);
   const item = have.find((i) => samePick(i, pick));
   if (!item) return { c, orphan: false };
   const problemPlans = setProblemItems(c.problemPlans, key, have.filter((i) => i !== item), at);
-  return { c: { ...c, problemPlans }, orphan: !usedByOther(problemPlans, item.row, item.value, key), item };
+  let out: CaseRecord = { ...c, problemPlans };
+  if (item.link && sp) out = withoutStepFor(out, sp, item, key, have);
+  return { c: out, orphan: !item.link && !usedByOther(problemPlans, item.row, item.value, key), item };
+}
+
+/** The problem `key` is no longer said to be what the step of `item` is for (the step stays). The same case when the step is not found or did not name it. */
+function withoutStepFor(c: CaseRecord, sp: Pick<Specialty, 'steps'>, item: Pick<ProblemPlanItem, 'step'>, key: string, others: readonly ProblemPlanItem[]): CaseRecord {
+  const at = findStep(deriveJourney(c, sp).stages, item, [...allPlanItems(c.problemPlans), ...others]);
+  if (!at) return c;
+  const mark = markKey(at.stage.id, at.step.text);
+  const said = stepForOf(c.journey, mark);
+  if (!said?.includes(key)) return c;
+  const rest = said.filter((k) => k !== key);
+  const next = { ...c };
+  writeJourney(next, setStepFor(c.journey, at.stage.id, at.step.text, rest.length ? rest : null));
+  return next;
+}
+
+/**
+ * "Treated by steps already planned": the step `ref` (a step the case already has) is what answers the problem `key`, so the problem counts as planned and the step is for it too. Nothing new is
+ * written to the plan or the journey: no plan line, no step. The problem keeps a LINK (`problemPlans`, `link: true`) that names the same plan line as the step's own treatment when another problem
+ * has one (so a plan line is still one line for several problems), else the step's words under `rowLabel`. The same case when the step is not found or the problem is linked to it already.
+ */
+export function linkStepToProblem(c: CaseRecord, sp: Pick<Specialty, 'steps'>, key: string, ref: { stageId: string; text: string }, how: { at: number; rowLabel: string; about?: { label?: string; group?: string } }): CaseRecord {
+  const stages = deriveJourney(c, sp).stages;
+  const stage = stages.find((s) => s.id === ref.stageId);
+  const step = stage?.steps.find((x) => x.key === chipKey(ref.text));
+  if (!stage || !step) return c;
+  const all = allPlanItems(c.problemPlans);
+  const have = itemsOf(c.problemPlans, key);
+  // the plan line another problem already has for this very step: this problem shares it
+  const lent = all.find((i) => {
+    const at = findStep(stages, i, all);
+    return at?.stage.id === stage.id && at.step.key === step.key;
+  });
+  const item: ProblemPlanItem = { row: lent?.row ?? how.rowLabel, value: lent?.value ?? step.text, step: lent?.step ?? step.text, link: true };
+  let out = c;
+  if (!have.some((i) => samePick(i, item))) out = { ...c, problemPlans: setProblemItems(c.problemPlans, key, [...have, item], how.at, how.about) };
+  const next = { ...out };
+  writeJourney(next, addStepFor(next.journey, stage.id, step.text, key));
+  return JSON.stringify(next.journey) === JSON.stringify(c.journey) && out === c ? c : next;
+}
+
+/** The opposite of `linkStepToProblem`: the link to this step comes off the problem (a treatment the problem chose itself for the step stays). The same case when there was no such link. */
+export function unlinkStepFromProblem(c: CaseRecord, sp: Pick<Specialty, 'steps'>, key: string, ref: { stageId: string; text: string }, at: number): CaseRecord {
+  const stages = deriveJourney(c, sp).stages;
+  const all = allPlanItems(c.problemPlans);
+  const have = itemsOf(c.problemPlans, key);
+  const mine = have.filter((i) => {
+    if (!i.link) return false;
+    const hit = findStep(stages, i, all);
+    return hit?.stage.id === ref.stageId && hit.step.key === chipKey(ref.text);
+  });
+  if (!mine.length) return c;
+  let out: CaseRecord = { ...c, problemPlans: setProblemItems(c.problemPlans, key, have.filter((i) => !mine.includes(i)), at) };
+  out = withoutStepFor(out, sp, mine[0]!, key, mine);
+  return out;
 }
 
 /**
@@ -200,8 +289,9 @@ export function otherSuggestions(sp: Pick<Specialty, 'id' | 'plan'>, problem: st
 
 /** The problem's treatments with the title of the stage each step sits in now (what a row tells: "Planned: RME · Initial"). */
 export function plannedOf(c: Pick<CaseRecord, 'problemPlans'>, key: string | readonly string[], stages: readonly StageView[]): Array<{ row: string; value: string; stage?: string }> {
+  const all = allPlanItems(c.problemPlans);
   return itemsOfAny(c.problemPlans, typeof key === 'string' ? [key] : key).map((i) => {
-    const at = locateStep(stages, i);
+    const at = findStep(stages, i, all);
     return { row: i.row, value: i.value, ...(at ? { stage: at.stage.title } : {}) };
   });
 }

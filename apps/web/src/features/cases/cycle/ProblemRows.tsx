@@ -9,6 +9,7 @@ import type { CoverageRow } from './coverage';
 import type { ProblemWords } from './problemWords';
 import { TreatmentLines } from './TreatmentLines';
 import { ProblemDot } from './ProblemDot';
+import { NotTreated } from './UnplannedMenu';
 import type { ProblemOrder } from './stepLinks';
 
 /**
@@ -42,6 +43,10 @@ export interface ProblemRowsProps {
   onOpenTeeth?: (row: CoverageRow, keyboard: boolean) => void;
   /** A choice waiting for the lead on this row's teeth. Missing, or nothing returned: the row reads as it does in the editor. */
   waitingOf?: (row: CoverageRow) => RowWaiting | undefined;
+  /** The editor's ⋯ menu of a problem that still waits for a treatment ("Not treating this", ...). Missing: none (the team page). */
+  menuOf?: (row: CoverageRow, said: string) => ReactNode;
+  /** Takes "Not treated" back for a row (the editor). Missing: the row only says it is not treated. */
+  onUnskip?: (row: CoverageRow) => void;
   /** The problem list's order: with it every row wears the dot (colour) its steps wear in Track. Missing: no dots. */
   order?: ProblemOrder;
   /** Prints the problem's words in the language in use (`useCaseWords().sayDerived`): the rows are worded in the case's language, not stored as such. Missing: as they are. */
@@ -58,19 +63,21 @@ export interface ProblemRowsProps {
 
 const badgeClass = 'inline-flex shrink-0 items-center rounded-md bg-surface-2 px-2 py-0.5 text-[13px] font-semibold tabular-nums text-ink-2';
 
-export function ProblemRows({ rows, words, onPlan, onAlso, onOpenTeeth, waitingOf, say, decided, order }: ProblemRowsProps) {
+export function ProblemRows({ rows, words, onPlan, onAlso, onOpenTeeth, waitingOf, say, decided, order, menuOf, onUnskip }: ProblemRowsProps) {
   return (
     <ul className="flex flex-col gap-2">
       {rows.map((row) => (
-        <ProblemRow key={row.id} row={row} words={words} onPlan={onPlan} onAlso={onAlso} onOpenTeeth={onOpenTeeth} waiting={waitingOf?.(row)} say={say} decided={decided} order={order} />
+        <ProblemRow key={row.id} row={row} words={words} onPlan={onPlan} onAlso={onAlso} onOpenTeeth={onOpenTeeth} waiting={waitingOf?.(row)} say={say} decided={decided} order={order} menuOf={menuOf} onUnskip={onUnskip} />
       ))}
     </ul>
   );
 }
 
-function ProblemRow({ row, words, onPlan, onAlso, onOpenTeeth, waiting, say, decided, order }: { row: CoverageRow; words: ProblemWords; waiting?: RowWaiting } & Pick<ProblemRowsProps, 'onPlan' | 'onAlso' | 'onOpenTeeth' | 'say' | 'decided' | 'order'>) {
+function ProblemRow({ row, words, onPlan, onAlso, onOpenTeeth, waiting, say, decided, order, menuOf, onUnskip }: { row: CoverageRow; words: ProblemWords; waiting?: RowWaiting } & Pick<ProblemRowsProps, 'onPlan' | 'onAlso' | 'onOpenTeeth' | 'say' | 'decided' | 'order' | 'menuOf' | 'onUnskip'>) {
   const { t } = useTranslation();
-  const open = row.status === 'none' || row.status === 'partly';
+  // "Not treating this": the problem stops waiting, so it is calm (no warning, no button)
+  const skipped = !!row.skipped && (row.status === 'none' || row.status === 'partly');
+  const open = !skipped && (row.status === 'none' || row.status === 'partly');
   // the badge already says which teeth: the words keep only the problem ("Caries · deep: 16, 26" reads "Caries · deep", "Bruxism: full mouth" reads "Bruxism")
   const written = say ? say(row.text) : row.text;
   const label = row.status ? written.replace(/:\s[^:]*$/, '') : written;
@@ -109,7 +116,7 @@ function ProblemRow({ row, words, onPlan, onAlso, onOpenTeeth, waiting, say, dec
           </span>
         )}
         <span className="min-w-0 flex-1 basis-32 break-words text-[14px] font-semibold text-ink">
-          <ProblemDot k={row.key} order={order} className="me-2" />
+          <ProblemDot k={row.key} order={order} name={label} className="me-2" />
           {label}
         </span>
         <ArrowRight aria-hidden className="size-4 shrink-0 text-ink-3 rtl:rotate-180 max-sm:hidden" />
@@ -129,6 +136,7 @@ function ProblemRow({ row, words, onPlan, onAlso, onOpenTeeth, waiting, say, dec
             )}
           </>
         )}
+        {skipped && <NotTreated {...(onUnskip ? { onUndo: () => onUnskip(row) } : {})} />}
         {warning && (
           <p data-not-planned className="flex min-w-0 items-center gap-1.5 text-[13.5px] font-semibold text-warn" title={warning.full}>
             <TriangleAlert className="size-4 shrink-0" aria-hidden />
@@ -155,9 +163,12 @@ function ProblemRow({ row, words, onPlan, onAlso, onOpenTeeth, waiting, say, dec
             </ul>
           )}
           {onPlan && askAgain && (
-            <Button variant="secondary" size="sm" icon={<Plus className="size-4" aria-hidden />} className="min-h-11" data-plan-it onClick={(e) => onPlan(row, e.detail === 0)}>
-              {t('cycle.planIt')}
-            </Button>
+            <div className="flex items-center gap-1">
+              <Button variant="secondary" size="sm" icon={<Plus className="size-4" aria-hidden />} className="min-h-11" data-plan-it onClick={(e) => onPlan(row, e.detail === 0)}>
+                {t('cycle.planIt')}
+              </Button>
+              {menuOf?.(row, label)}
+            </div>
           )}
           {onAlso &&
             row.offers.map((o) => (

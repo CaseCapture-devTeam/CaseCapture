@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "a93bcb55-a8f4-47bb-ac5e-73f3e88f44af",
-  "prevId": "5428ac13-dd66-47fb-8cd9-b63135fe5d66",
+  "id": "d2de6e5b-7f74-4211-a1f5-2175ee5f3f66",
+  "prevId": "9c5678cb-3eab-4cb7-885a-bc3391957f62",
   "tables": {
     "admin_audit_log": {
       "name": "admin_audit_log",
@@ -3160,7 +3160,7 @@
       "checkConstraints": {
         "notifications_type_check": {
           "name": "notifications_type_check",
-          "value": "\"notifications\".\"type\" IN ('payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'team_promoted', 'stage_specialist', 'shared_joined', 'shared_activity', 'shared_removed', 'shared_invited', 'shared_turn', 'shared_mention', 'shared_suggested', 'share_signup', 'portfolio_taken_down', 'share_updated')"
+          "value": "\"notifications\".\"type\" IN ('payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'team_promoted', 'stage_specialist', 'shared_joined', 'shared_activity', 'shared_removed', 'shared_invited', 'shared_turn', 'shared_mention', 'shared_suggested', 'share_signup', 'portfolio_taken_down', 'share_updated', 'share_ask')"
         }
       }
     },
@@ -3354,6 +3354,223 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "patient_page_answers": {
+      "name": "patient_page_answers",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "page_id": {
+          "name": "page_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "box": {
+          "name": "box",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "urgent": {
+          "name": "urgent",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "handled_at": {
+          "name": "handled_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "patient_page_answers_owner_idx": {
+          "name": "patient_page_answers_owner_idx",
+          "columns": [
+            "owner_user_id",
+            "created_at"
+          ],
+          "isUnique": false
+        },
+        "patient_page_answers_page_idx": {
+          "name": "patient_page_answers_page_idx",
+          "columns": [
+            "page_id",
+            "created_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "patient_page_answers_page_id_patient_pages_id_fk": {
+          "name": "patient_page_answers_page_id_patient_pages_id_fk",
+          "tableFrom": "patient_page_answers",
+          "tableTo": "patient_pages",
+          "columnsFrom": [
+            "page_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "patient_page_answers_owner_user_id_users_id_fk": {
+          "name": "patient_page_answers_owner_user_id_users_id_fk",
+          "tableFrom": "patient_page_answers",
+          "tableTo": "users",
+          "columnsFrom": [
+            "owner_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "patient_page_answers_box_check": {
+          "name": "patient_page_answers_box_check",
+          "value": "length(\"patient_page_answers\".\"box\") BETWEEN 400 AND 3000"
+        }
+      }
+    },
+    "patient_page_push": {
+      "name": "patient_page_push",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "page_id": {
+          "name": "page_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "endpoint": {
+          "name": "endpoint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "p256dh": {
+          "name": "p256dh",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "auth": {
+          "name": "auth",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "lang": {
+          "name": "lang",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "seen_at": {
+          "name": "seen_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "failed_at": {
+          "name": "failed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "patient_page_push_page_endpoint_unique": {
+          "name": "patient_page_push_page_endpoint_unique",
+          "columns": [
+            "page_id",
+            "endpoint"
+          ],
+          "isUnique": true
+        },
+        "patient_page_push_page_idx": {
+          "name": "patient_page_push_page_idx",
+          "columns": [
+            "page_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "patient_page_push_page_id_patient_pages_id_fk": {
+          "name": "patient_page_push_page_id_patient_pages_id_fk",
+          "tableFrom": "patient_page_push",
+          "tableTo": "patient_pages",
+          "columnsFrom": [
+            "page_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "patient_page_push_lang_check": {
+          "name": "patient_page_push_lang_check",
+          "value": "\"patient_page_push\".\"lang\" IN ('en', 'ar')"
+        }
+      }
+    },
     "patient_pages": {
       "name": "patient_pages",
       "columns": {
@@ -3434,6 +3651,28 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "notified_at": {
+          "name": "notified_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "aftercare_from": {
+          "name": "aftercare_from",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "aftercare_n": {
+          "name": "aftercare_n",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
         }
       },
       "indexes": {
@@ -4774,7 +5013,7 @@
         },
         "quota_ledger_kind_check": {
           "name": "quota_ledger_kind_check",
-          "value": "\"quota_ledger\".\"kind\" IN ('export', 'patient_page', 'team_case', 'video', 'video_clean')"
+          "value": "\"quota_ledger\".\"kind\" IN ('export', 'patient_page', 'team_case', 'video', 'video_clean', 'share_extra', 'share_download')"
         },
         "quota_ledger_cycle_check": {
           "name": "quota_ledger_cycle_check",
@@ -5349,6 +5588,181 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "share_asks": {
+      "name": "share_asks",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "share_id": {
+          "name": "share_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "box": {
+          "name": "box",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "share_asks_owner_idx": {
+          "name": "share_asks_owner_idx",
+          "columns": [
+            "owner_user_id",
+            "created_at"
+          ],
+          "isUnique": false
+        },
+        "share_asks_share_idx": {
+          "name": "share_asks_share_idx",
+          "columns": [
+            "share_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "share_asks_owner_user_id_users_id_fk": {
+          "name": "share_asks_owner_user_id_users_id_fk",
+          "tableFrom": "share_asks",
+          "tableTo": "users",
+          "columnsFrom": [
+            "owner_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "share_extras": {
+      "name": "share_extras",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "share_id": {
+          "name": "share_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "starts_at": {
+          "name": "starts_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ends_at": {
+          "name": "ends_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "share_extras_user_idx": {
+          "name": "share_extras_user_idx",
+          "columns": [
+            "user_id",
+            "ends_at"
+          ],
+          "isUnique": false
+        },
+        "share_extras_share_idx": {
+          "name": "share_extras_share_idx",
+          "columns": [
+            "share_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "share_extras_user_id_users_id_fk": {
+          "name": "share_extras_user_id_users_id_fk",
+          "tableFrom": "share_extras",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "share_extras_share_id_share_links_id_fk": {
+          "name": "share_extras_share_id_share_links_id_fk",
+          "tableFrom": "share_extras",
+          "tableTo": "share_links",
+          "columnsFrom": [
+            "share_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "share_extras_span_check": {
+          "name": "share_extras_span_check",
+          "value": "\"share_extras\".\"ends_at\" > \"share_extras\".\"starts_at\""
+        }
+      }
+    },
     "share_follows": {
       "name": "share_follows",
       "columns": {
@@ -5540,9 +5954,54 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "slug": {
+          "name": "slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "no_expiry": {
+          "name": "no_expiry",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "pw_box": {
+          "name": "pw_box",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "pdf_key": {
+          "name": "pdf_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "pdf_size": {
+          "name": "pdf_size",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
+        "share_links_user_slug_unique": {
+          "name": "share_links_user_slug_unique",
+          "columns": [
+            "user_id",
+            "slug"
+          ],
+          "isUnique": true,
+          "where": "\"share_links\".\"slug\" is not null"
+        },
         "share_links_storage_key_unique": {
           "name": "share_links_storage_key_unique",
           "columns": [
@@ -5665,6 +6124,50 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "device": {
+          "name": "device",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "country": {
+          "name": "country",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "region": {
+          "name": "region",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "city": {
+          "name": "city",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "asked": {
+          "name": "asked",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "downloaded": {
+          "name": "downloaded",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
         }
       },
       "indexes": {
@@ -5746,7 +6249,60 @@
         },
         "share_visits_cta_check": {
           "name": "share_visits_cta_check",
-          "value": "\"share_visits\".\"cta\" IS NULL OR \"share_visits\".\"cta\" IN ('signup', 'login', 'signup_end', 'signup_nudge', 'forward')"
+          "value": "\"share_visits\".\"cta\" IS NULL OR \"share_visits\".\"cta\" IN ('signup', 'login', 'signup_end', 'signup_nudge', 'forward', 'ask', 'download')"
+        },
+        "share_visits_device_check": {
+          "name": "share_visits_device_check",
+          "value": "\"share_visits\".\"device\" IS NULL OR \"share_visits\".\"device\" IN ('phone', 'tablet', 'pc')"
+        },
+        "share_visits_side_check": {
+          "name": "share_visits_side_check",
+          "value": "\"share_visits\".\"asked\" IN (0, 1) AND \"share_visits\".\"downloaded\" IN (0, 1)"
+        }
+      }
+    },
+    "share_zooms": {
+      "name": "share_zooms",
+      "columns": {
+        "share_id": {
+          "name": "share_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "n": {
+          "name": "n",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "share_zooms_share_id_label_pk": {
+          "columns": [
+            "share_id",
+            "label"
+          ],
+          "name": "share_zooms_share_id_label_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "share_zooms_n_check": {
+          "name": "share_zooms_n_check",
+          "value": "\"share_zooms\".\"n\" >= 0"
         }
       }
     },

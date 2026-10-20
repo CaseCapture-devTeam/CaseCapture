@@ -14,20 +14,7 @@
   <body>
     <p id="en"><strong>CaseCapture</strong>: dropping the cached copy of the app… Your cases and settings on this device are kept.</p>
     <p id="ar" dir="rtl" lang="ar">CaseCapture: جارٍ حذف النسخة المخزّنة من التطبيق… حالاتك وإعداداتك على هذا الجهاز محفوظة.</p>
-    <script>
-      (function () {
-        var jobs = [];
-        try {
-          if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
-          if (window.caches && caches.keys) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }));
-        } catch (e) {}
-        var go = function () {
-          document.getElementById('en').innerHTML = 'Done. <a href="/">Open CaseCapture</a>';
-          document.getElementById('ar').innerHTML = 'تم. <a href="/">افتح CaseCapture</a>';
-          setTimeout(function () { location.replace('/'); }, 800);
-        };
-        Promise.all(jobs).then(go, go);
-      })();
-    </script>
+    <!-- the work is done by reset.js (a file, not an inline script: the site's security rules allow only our own files) -->
+    <script src="/reset.js"></script>
   </body>
 </html>

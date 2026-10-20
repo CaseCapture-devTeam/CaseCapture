@@ -12,8 +12,8 @@ import { DiagnoseStep } from './DiagnoseStep';
 import { PlanChapter } from './PlanChapter';
 
 /**
- * Each problem wears one colour dot, by its place in the problem list: the same dot in Diagnose and in Plan (and under the steps in Track), so a step can be matched with its problem by eye.
- * A finding is not a problem and has no dot; the words are always beside the dot.
+ * A problem that has a treatment (or a linked step) wears one colour dot, by its place among those problems in the list: the same dot in Diagnose and in Plan (and under the steps in Track), so a step can be matched
+ * with its problem by eye. A problem with none wears a hollow ring. A finding is not a problem and has no dot; the words are always beside the dot.
  */
 vi.setConfig({ testTimeout: 30000 });
 let root: Root | null = null;
@@ -63,13 +63,23 @@ const $$ = <T extends Element = HTMLElement>(sel: string) => [...document.queryS
 const clean = (s: string | null | undefined) => (s ?? '').replace(/[⁦⁩]/g, '').replace(/\s+/g, ' ').trim();
 
 describe('the dot in front of each problem', () => {
-  it('Diagnose: each problem has its dot in list order, the words stay beside it', async () => {
+  it('Diagnose: a problem with no treatment wears a hollow ring; the one with a treatment wears the first colour; the words (and the title) stay beside it', async () => {
     await mount(<DiagnoseStep clinical={null} />);
-    const rows = $$('[data-problem-point][data-kind="problem"]');
+    let rows = $$('[data-problem-point][data-kind="problem"]');
     expect(rows.length).toBeGreaterThanOrEqual(3);
+    expect(rows.map((r) => r.querySelector('[data-problem-dot]')?.getAttribute('data-problem-dot'))).toEqual(rows.map(() => 'none'));
+    act(() => root?.unmount());
+    host?.remove();
+    useEditor.getState().update((d) => void (d.widgets = { ...d.widgets, teethPlan: { formatVersion: 1, teeth: { '36': { plan: ['implant'] } } } }));
+    await mount(<DiagnoseStep clinical={null} />);
+    rows = $$('[data-problem-point][data-kind="problem"]');
     const dots = rows.map((r) => r.querySelector('[data-problem-dot]')?.getAttribute('data-problem-dot'));
-    expect(dots).toEqual(rows.map((_, i) => String(i + 1)));
-    for (const r of rows) expect(clean(r.querySelector('[data-problem-name]')!.textContent)).not.toBe('');
+    expect(dots.filter((d) => d !== 'none')).toEqual(['1']);
+    for (const r of rows) {
+      const name = clean(r.querySelector('[data-problem-name]')!.textContent);
+      expect(name).not.toBe('');
+      expect(r.querySelector('[data-problem-dot]')!.getAttribute('title')).toBeTruthy();
+    }
   });
 
   it('Plan: the same dots, in front of the problem, on the rows with teeth and on the others', async () => {

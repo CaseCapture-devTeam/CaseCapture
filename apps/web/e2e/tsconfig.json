@@ -5,5 +5,5 @@
     "noEmit": true,
     "rootDir": ".."
   },
-  "include": ["./**/*.ts", "../playwright.config.ts", "../playwright.beta.config.ts", "../vite.beta.config.ts", "../vite.pdfAssets.ts"]
+  "include": ["./**/*.ts", "../playwright.config.ts", "../playwright.beta.config.ts", "../playwright.update.config.ts", "../vite.beta.config.ts", "../vite.pdfAssets.ts"]
 }

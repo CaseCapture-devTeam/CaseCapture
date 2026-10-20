@@ -5,9 +5,10 @@ import { listPhotos } from '@/features/cases/repo';
 import { ensureFullPhotos } from '@/features/drive/fullPhotos';
 import { assertAllReadable } from '@/features/photos/health/guard';
 import { beginBusy } from '@/app/busy';
-import { ShareCreateError, updateShareCopy } from './api';
+import { ShareCreateError, putSharePdf, updateShareCopy } from './api';
 import { buildShareHtml } from './build';
-import { shareBuildExtras } from './buildExtras';
+import { refreshAskAvailable, shareBuildExtras } from './buildExtras';
+import { buildLockedSharePdf } from './pdf';
 import { encryptHtml, hasWebCrypto, importKey } from './crypto';
 import { forgetShare, rememberShare, type ShareLocal } from './store';
 import { caseSignature } from './signature';
@@ -56,6 +57,7 @@ export async function updateSharedCopyUnlocked(o: { c: CaseRecord; sp: Specialty
     const fresh = await listPhotos(c.id);
     await assertAllReadable(fresh);
     const lang: 'en' | 'ar' = c.output?.lang === 'ar' ? 'ar' : 'en';
+    await refreshAskAvailable();
     const built = await buildShareHtml(c, sp, fresh, { hidePatient: local.hidePatient, scope: local.scope, ...shareBuildExtras(lang, o.journey) });
     if (built.hasFacePhotos && !o.faceOk) return { kind: 'consent' };
     if (built.bytes + ENCRYPTION_OVERHEAD > SHARE_MAX_BYTES) return { kind: 'too_large' };
@@ -73,7 +75,17 @@ export async function updateSharedCopyUnlocked(o: { c: CaseRecord; sp: Specialty
     }
     const next: ShareLocal = { ...local, sharedAt: startedAt, diesAt: dto.diesAt, sharedSig: caseSignature(c, fresh), ...(built.hasFacePhotos && o.faceOk ? { faceOk: true as const } : {}) };
     await rememberShare(next).catch(() => undefined);
-    return { kind: 'done', dto, local: next };
+    // A link that lets viewers download the case keeps its PDF as current as its page (same key, same choices). The page is already updated: a PDF that cannot be made now stays as it was.
+    let shown = dto;
+    if (dto.download) {
+      try {
+        const pdf = await buildLockedSharePdf(c, sp, fresh, { hidePatient: local.hidePatient, scope: local.scope, keyB64: local.key, lang, extras: shareBuildExtras(lang, o.journey) });
+        if (pdf !== 'too_large') shown = await putSharePdf(local.shareId, pdf);
+      } catch {
+        /* the page is updated; the PDF is tried again at the next update */
+      }
+    }
+    return { kind: 'done', dto: shown, local: next };
   } finally {
     endBusy();
   }

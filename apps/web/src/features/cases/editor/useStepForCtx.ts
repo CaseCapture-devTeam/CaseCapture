@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useEditor } from '@/app/stores';
 import type { JourneyView } from '../journey';
 import { askingBoxes, namesOf, type StepForCtx } from '../cycle/StepFor';
-import { problemOrder, stepProblems } from '../cycle/stepLinks';
+import { dotOrder, stepProblems } from '../cycle/stepLinks';
 import { useCycleView } from '../cycle/useCycleView';
 import { dismissStepFor, setStepForKeys } from './stepForActions';
 import { useEditorWords } from './useEditorWords';
@@ -25,7 +25,7 @@ export function useStepForCtx(view: JourneyView, enabled = true): { ctx: StepFor
     return {
       links,
       rows: problems,
-      order: problemOrder(rows),
+      order: dotOrder(rows, links),
       nameOf,
       say,
       boxes: askingBoxes(view, links),

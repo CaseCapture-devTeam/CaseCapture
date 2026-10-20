@@ -42,7 +42,7 @@ export async function writeUsageStorage(db: Db, now: number): Promise<{ dentists
             coalesce((select sum(b.size) from team_cases c join team_blobs b on b.team_case_id = c.id where c.lead_id = u.id), 0)
               + coalesce((select sum(c.body_size) from team_cases c where c.lead_id = u.id), 0) as team_bytes,
             coalesce((select sum(p.size) from patient_pages p where p.user_id = u.id and p.revoked_at is null and p.storage_key not like 'gone:%'), 0) as pages_bytes,
-            coalesce((select sum(size) from share_links where user_id = u.id and ${aliveSql(now)}), 0) as share_bytes,
+            coalesce((select sum(size + coalesce(pdf_size, 0)) from share_links where user_id = u.id and ${aliveSql(now)}), 0) as share_bytes,
             coalesce((select cast(json_extract(f.value, '$.size') as integer) from user_prefs f where f.user_id = u.id and f.key = 'logo'), 0) as logo_bytes,
             coalesce((select cast(json_extract(f.value, '$.size') as integer) from user_prefs f where f.user_id = u.id and f.key = 'library'), 0) as library_bytes
           from users u where u.role = 'user' and ${lowerBound} and ${upperBound}

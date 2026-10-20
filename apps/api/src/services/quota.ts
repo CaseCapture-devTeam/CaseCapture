@@ -1,5 +1,5 @@
 import { sql, type SQL } from 'drizzle-orm';
-import { DEFAULT_CREDITS_SETTINGS, CASE_VIDEO_CLEAN_WALLET_CYCLE, CASE_VIDEO_WALLET_CYCLE, PATIENT_PAGE_WALLET_CYCLE, TEAM_CASE_WALLET_CYCLE, type ChargeReason, type CreditsSettings, type EngagementSettings } from '@casecapture/shared';
+import { DEFAULT_CREDITS_SETTINGS, SHARE_DOWNLOAD_WALLET_CYCLE, SHARE_EXTRA_WALLET_CYCLE, CASE_VIDEO_CLEAN_WALLET_CYCLE, CASE_VIDEO_WALLET_CYCLE, PATIENT_PAGE_WALLET_CYCLE, TEAM_CASE_WALLET_CYCLE, type ChargeReason, type CreditsSettings, type EngagementSettings } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
 import { runAtomic, type BatchItem } from '../db/atomic.js';
 import { bonusCredits, quotaLedger, subscriptions } from '../db/schema.js';
@@ -267,6 +267,23 @@ export function chargeVideoCleanStmts(db: Db, userId: string, input: { caseUuid:
     from (${chargeChoiceSql(userId, { ...ctx, free: undefined })}) c where c.overage = 0${deferrable ? sql` and c.defer = 0` : sql``}
     on conflict (user_id, case_uuid, kind, cycle) do nothing`;
   return [db.run(insert), ...walletFollowUpStmts(db, userId, input.eventId, now, sql.raw(String(CASE_VIDEO_CLEAN_WALLET_CYCLE)))];
+}
+
+/**
+ * The batch statements that record the charge of ONE EXTRA SHARE LINK ("One more link": 1 credit keeps one more live link for 30 days) or of one link's PDF DOWNLOAD (1 credit per link for a dentist who is not on Pro).
+ * Written exactly like the clean video charge, with no free first one: the source is chosen INSIDE the statement (trial, plan, extra pack, wallet) and a row is written only when something really covers it. The
+ * unique (user, case_uuid, kind, cycle 1) index with ON CONFLICT DO NOTHING makes the same extra (its own id) or the same link count once however often it is sent. The `case_uuid` is the extra's id, or a UUID made
+ * from the link's id. No level, weekly-goal or invite reward. The wallet row carries cycle ${SHARE_EXTRA_WALLET_CYCLE} / ${SHARE_DOWNLOAD_WALLET_CYCLE}, distinct from every other charge of the same id.
+ */
+export function chargeShareStmts(db: Db, userId: string, kind: 'share_extra' | 'share_download', input: { caseUuid: string; eventId: string }, ctx: ChargeContext): BatchItem<'sqlite'>[] {
+  const { ent, now } = ctx;
+  const periodStart = ent.isTrial ? sql`null` : sql`case when c.source = 'plan' then ${ent.periodStart} else null end`;
+  const deferrable = !!ctx.startQueuedRenewal && canStartQueuedRenewal(ent);
+  const insert = sql`insert into quota_ledger (id, user_id, case_uuid, event_id, source, period_start, counted_at, overage, cycle, reason, charged, event_at, kind)
+    select ${crypto.randomUUID()}, ${userId}, ${input.caseUuid}, ${input.eventId}, c.source, ${periodStart}, ${now}, c.overage, 1, 'first', c.charged, ${now}, ${kind}
+    from (${chargeChoiceSql(userId, { ...ctx, free: undefined })}) c where c.overage = 0${deferrable ? sql` and c.defer = 0` : sql``}
+    on conflict (user_id, case_uuid, kind, cycle) do nothing`;
+  return [db.run(insert), ...walletFollowUpStmts(db, userId, input.eventId, now, sql.raw(String(kind === 'share_extra' ? SHARE_EXTRA_WALLET_CYCLE : SHARE_DOWNLOAD_WALLET_CYCLE)))];
 }
 
 /**

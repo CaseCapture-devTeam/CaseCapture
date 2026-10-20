@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { useTranslation } from 'react-i18next';
 import { animate, motion } from 'motion/react';
 import {
-  ArrowRight, AtSign, Bell, CalendarDays, Check, Clapperboard, ChevronLeft, ChevronRight, Circle, CircleCheck, ClipboardList, Clock, Cloud, FileText, Flag, Flame, Folder, FolderOpen, Gift, Globe, GripVertical, ImagePlus, Images, Link2, ListChecks, LoaderCircle, Lock, Mail, Medal, MessageCircle, MessageSquareQuote, Moon, MousePointer2, Music2, Pencil, Plus, Presentation, RefreshCw, Share2,
+  ArrowRight, AtSign, Bell, CalendarDays, Check, Clapperboard, ChevronLeft, ChevronRight, Circle, CircleCheck, ClipboardList, Clock, Cloud, FileText, Flag, Flame, Folder, FolderOpen, Gift, Globe, GripVertical, ImagePlus, Images, Link2, ListChecks, LoaderCircle, Lock, Mail, Medal, MessageCircle, MessageSquareQuote, Moon, MousePointer2, Music2, Pencil, Phone, Plus, Presentation, RefreshCw, Share2,
   Search, ShieldCheck, Smile, Sparkles, Stethoscope, TriangleAlert, UserRound, Wallet, X, ZoomIn,
   type LucideIcon,
 } from 'lucide-react';
@@ -15,7 +15,7 @@ import { bindFramerMotion } from '@/features/motion/framer';
 bindFramerMotion();
 
 /**
- * The thirty drawn scenes of the story (1 to 8 follow the steps of the seven-step case editor: photos, patient, diagnose 3, plan 4 with its reasons 6 and steps 7, track 5, export 8; 9 the end of a case, 10 to 30 the app around the editor), built only from the app's own look: tokens, the logo,
+ * The thirty-one drawn scenes of the story (1 to 8 follow the steps of the seven-step case editor: photos, patient, diagnose 3, plan 4 with its reasons 6 and steps 7, track 5, export 8; 9 the end of a case, 10 to 31 the app around the editor), built only from the app's own look: tokens, the logo,
  * Lucide icons and simplified mock UI made of divs and SVG. Everything moves with transform and opacity (plus a couple of tiny
  * clip and stroke reveals). With `calm` (reduced motion) nothing travels: each piece simply fades in, in order, at its final place,
  * and the things that only exist while moving (pointer, flash, ripple, drawing line) are left out.
@@ -3451,7 +3451,96 @@ function VideoScene({ calm }: { calm: boolean }) {
   );
 }
 
-/** The thirty scenes (22 and 26 are only played for a dentist whose Team cases switch is on, see `scenesFor` in logic.ts): 1 to 8 follow the case editor's steps (3 diagnose, 4 plan, 5 track, 6 and 7 closer looks at the plan; the play order is in STORY_PARTS; see `SCENE_STEPS` in logic.ts), then the end of a case and the app around the editor. */
+/* ------------------------------------ scene 31: patients come back on time ------------------------------------ */
+
+/** The beats (seconds): the phone buzzes, the patient taps "Yes, I will come", the answer arrives locked on the dentist's card, a second answer asks for a call. */
+const REM_NOTIFY_AT = 0.5;
+const REM_TAP_AT = 1.6;
+const REM_ANSWER_AT = 2.1;
+const REM_CALL_AT = 2.7;
+
+/** The patient's phone with "News about your treatment" and, inside the page, the visit card with the answer being tapped; beside it the dentist's list where the answers arrive locked. */
+function RemindersScene({ calm }: { calm: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <PhoneShell calm={calm} left={10} top={16} width={160} height={248} delay={0}>
+        <motion.div
+          className="rounded-xl border border-line bg-surface-2 p-2 shadow-md"
+          {...(calm ? fadeIn(calm, REM_NOTIFY_AT, 0.4) : { initial: { opacity: 0, y: -30 }, animate: { opacity: 1, y: 0 }, transition: { delay: REM_NOTIFY_AT, duration: 0.5, ease: EASE } })}
+        >
+          <div className="flex items-start gap-2">
+            <span className="grid size-6 shrink-0 place-items-center rounded-md bg-accent-soft text-accent-text">
+              <Bell className="size-3.5" aria-hidden />
+            </span>
+            <span dir="auto" className="min-w-0 flex-1 text-[11.5px] font-semibold leading-tight text-ink">
+              {t('howItWorks.remindersNotify')}
+            </span>
+          </div>
+        </motion.div>
+        <motion.div className="mt-2.5 rounded-xl border border-line p-2" {...enter(calm, { y: 10 }, 1.0, 0.4)}>
+          <div className="flex items-center gap-1.5">
+            <CalendarDays className="size-4 shrink-0 text-accent-text" aria-hidden />
+            <span dir="auto" className="min-w-0 flex-1 text-[11.5px] font-bold leading-tight text-ink">
+              {t('howItWorks.remindersVisit')}
+            </span>
+          </div>
+          <div className="relative mt-2 h-[30px]">
+            <span dir="auto" className={cx(pillBase, 'absolute inset-0 justify-center whitespace-nowrap !px-1.5 !text-[11.5px] border border-line-strong bg-surface text-ink-2')}>
+              {t('howItWorks.remindersYes')}
+            </span>
+            <motion.span
+              dir="auto"
+              className={cx(pillBase, 'absolute inset-0 justify-center whitespace-nowrap !px-1.5 !text-[11.5px] bg-ok-fill text-white')}
+              {...(calm ? fadeIn(calm, REM_TAP_AT, 0.35) : { initial: { opacity: 0, scale: 0.92 }, animate: { opacity: 1, scale: 1 }, transition: { delay: REM_TAP_AT, duration: 0.3, ease: EASE } })}
+            >
+              <Check className="size-3.5" strokeWidth={3} aria-hidden />
+              {t('howItWorks.remindersYes')}
+            </motion.span>
+          </div>
+        </motion.div>
+        <div className="mt-3 space-y-1.5">
+          <Line w="88%" />
+          <Line w="62%" />
+        </div>
+      </PhoneShell>
+
+      <motion.div className="absolute flex flex-col gap-2 rounded-2xl border border-line bg-surface p-2.5 shadow-lg" style={{ left: 182, top: 30, width: 170, height: 218 }} {...enter(calm, { y: 12 }, 0.2, 0.45)}>
+        <CardHead icon={MessageCircle} title={t('howItWorks.remindersHead')} className="h-6" />
+        <motion.div className="flex items-center gap-2 rounded-xl bg-surface-2 p-2" {...enter(calm, { x: 12 }, REM_ANSWER_AT, 0.4)}>
+          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-accent-soft text-[11px] font-bold text-accent-text" aria-hidden>
+            N
+          </span>
+          <div className="min-w-0 flex-1 leading-tight">
+            <span dir="auto" className="block truncate text-[11.5px] font-bold text-ink">
+              {t('howItWorks.remindersName')}
+            </span>
+            <span dir="auto" className="mt-0.5 flex items-center gap-1 text-[11px] font-semibold text-ok">
+              <Check className="size-3 shrink-0" strokeWidth={3} aria-hidden />
+              <span className="truncate">{t('howItWorks.remindersYes')}</span>
+            </span>
+          </div>
+        </motion.div>
+        <motion.div className="flex items-center gap-2 rounded-xl bg-danger-soft p-2" {...enter(calm, { x: 12 }, REM_CALL_AT, 0.4)}>
+          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-surface text-danger" aria-hidden>
+            <Phone className="size-3.5" />
+          </span>
+          <span dir="auto" className="min-w-0 flex-1 text-[11.5px] font-bold leading-tight text-danger">
+            {t('howItWorks.remindersCall')}
+          </span>
+        </motion.div>
+        <motion.div className="mt-auto flex items-center gap-2 rounded-xl border border-dashed border-line-strong p-2" {...enter(calm, { y: 8 }, REM_ANSWER_AT + 0.2, 0.4)}>
+          <Lock className="size-4 shrink-0 text-accent-text" aria-hidden />
+          <span dir="auto" className="min-w-0 flex-1 text-[11.5px] font-semibold leading-tight text-ink">
+            {t('howItWorks.remindersLocked')}
+          </span>
+        </motion.div>
+      </motion.div>
+    </>
+  );
+}
+
+/** The thirty-one scenes (22 and 26 are only played for a dentist whose Team cases switch is on, see `scenesFor` in logic.ts): 1 to 8 follow the case editor's steps (3 diagnose, 4 plan, 5 track, 6 and 7 closer looks at the plan; the play order is in STORY_PARTS; see `SCENE_STEPS` in logic.ts), then the end of a case and the app around the editor. */
 export const SCENES = [
   Photos, Patient, Diagnose, PlanChain, TrackTick, PlanJustify, StepsScene, Export, Present,
   ShareLink, Everywhere, MyTemplates, Rewards,
@@ -3462,4 +3551,5 @@ export const SCENES = [
   RechargeShot, DevicesInStep,
   PortfolioScene,
   VideoScene,
+  RemindersScene,
 ] as const;

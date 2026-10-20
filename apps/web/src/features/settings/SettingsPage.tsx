@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import {
+  Bell,
   Brain,
   ChevronLeft,
   ArrowUpRight,
@@ -57,10 +58,11 @@ import { DriveCard } from '@/features/drive/DriveCard';
 import { FullPhotosError } from '@/features/drive/fullPhotos';
 import { PicturesUnreadableError } from '@/features/photos/health/guard';
 import { fullPhotosMessage } from '@/features/drive/photosMessage';
+import { PatientRemindersTab } from '@/features/patientPage/retention/PatientRemindersTab';
 
-type TabId = 'account' | 'profile' | 'defaults' | 'learning' | 'data';
-const TAB_IDS: TabId[] = ['account', 'profile', 'defaults', 'learning', 'data'];
-const TAB_ICON: Record<TabId, LucideIcon> = { account: CircleUserRound, profile: UserRound, defaults: SlidersHorizontal, learning: Brain, data: Database };
+type TabId = 'account' | 'profile' | 'defaults' | 'learning' | 'reminders' | 'data';
+const TAB_IDS: TabId[] = ['account', 'profile', 'defaults', 'learning', 'reminders', 'data'];
+const TAB_ICON: Record<TabId, LucideIcon> = { account: CircleUserRound, profile: UserRound, defaults: SlidersHorizontal, learning: Brain, reminders: Bell, data: Database };
 
 /** "My specialty templates" is not a section of Settings any more: it is the second tab of the Cases page. These rows lead there. */
 function OpensInCases({ className }: { className?: string }) {
@@ -78,7 +80,10 @@ export default function SettingsPage() {
   const nav = useNavigate();
   const { tab: tabParam } = useParams();
   const phone = useMediaQuery(PHONE_QUERY);
-  const named = (TAB_IDS as string[]).includes(tabParam ?? '') ? (tabParam as TabId) : null;
+  // "Patient reminders" belongs to the patient page: it is there only while the owner has that feature on.
+  const patientPageOn = useGlobalFeatures().patientPage;
+  const tabIds = TAB_IDS.filter((id) => id !== 'reminders' || patientPageOn);
+  const named = (tabIds as string[]).includes(tabParam ?? '') ? (tabParam as TabId) : null;
   // Tablets and desktops always show one section (Profile unless the address names another). A phone shows the list of
   // sections at /settings and one section at /settings/:tab, so deep links and the browser's Back button both work.
   const tab: TabId = named ?? 'profile';
@@ -105,6 +110,7 @@ export default function SettingsPage() {
       {section === 'profile' && <ProfileTab />}
       {section === 'defaults' && <DefaultsTab />}
       {section === 'learning' && <LearningTab />}
+      {section === 'reminders' && <PatientRemindersTab />}
       {section === 'data' && <DataTab />}
       <SupportCard />
       <ReportProblemCard />
@@ -132,7 +138,7 @@ export default function SettingsPage() {
           <>
             <nav ref={listRef} tabIndex={-1} aria-label={t('settings.title')} className="mt-5 outline-none">
               <ul className="divide-y divide-line overflow-hidden rounded-[var(--radius)] border border-line bg-surface">
-                {TAB_IDS.map((id) => {
+                {tabIds.map((id) => {
                   const Icon = TAB_ICON[id];
                   return (
                     <li key={id}>
@@ -185,7 +191,7 @@ export default function SettingsPage() {
 
       {/* Tablet: horizontal pills */}
       <nav className="no-scrollbar -mx-4 mt-5 flex gap-1.5 overflow-x-auto px-4 lg:hidden" aria-label={t('settings.title')}>
-        {TAB_IDS.map((id) => {
+        {tabIds.map((id) => {
           const Icon = TAB_ICON[id];
           return (
             <button
@@ -216,7 +222,7 @@ export default function SettingsPage() {
       <div className="mt-5 lg:flex lg:items-start lg:gap-8">
         {/* Desktop: sidebar */}
         <nav className="hidden w-56 shrink-0 flex-col gap-1 lg:flex" aria-label={t('settings.title')}>
-          {TAB_IDS.map((id) => {
+          {tabIds.map((id) => {
             const Icon = TAB_ICON[id];
             return (
               <button

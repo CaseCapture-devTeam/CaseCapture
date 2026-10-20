@@ -12,6 +12,7 @@ import {
   putPrefsBodySchema,
   type PrefKey,
 } from './prefs.js';
+import { PATIENT_REMINDERS_DEFAULT } from './patientRetention.js';
 
 /** [valid values, invalid values] of each preference. */
 const CASES: Record<PrefKey, { good: unknown[]; bad: unknown[] }> = {
@@ -41,6 +42,10 @@ const CASES: Record<PrefKey, { good: unknown[]; bad: unknown[] }> = {
   theme: { good: ['light', 'dark', 'system'], bad: ['Dark', 'auto', '', null, true, 1] },
   motionMode: { good: ['auto', 'full', 'gentle', 'off'], bad: ['Auto', 'reduced', 'none', '', null, true, 1] },
   profilePromptAt: { good: [0, 1_700_000_000_000], bad: [-1, 1.5, '0', null, true, undefined] },
+  patientReminders: {
+    good: [PATIENT_REMINDERS_DEFAULT, { ...PATIENT_REMINDERS_DEFAULT, on: false, review: 'https://g.page/r/abc/review', time: 'evening' }, { ...PATIENT_REMINDERS_DEFAULT, review: '' }],
+    bad: [null, undefined, {}, true, 'x', { ...PATIENT_REMINDERS_DEFAULT, review: 'http://insecure.example/x' }, { ...PATIENT_REMINDERS_DEFAULT, review: 'javascript:alert(1)' }, { ...PATIENT_REMINDERS_DEFAULT, review: 'https://x.example/ a' }, { ...PATIENT_REMINDERS_DEFAULT, time: 'night' }, { ...PATIENT_REMINDERS_DEFAULT, extra: 1 }, { ...PATIENT_REMINDERS_DEFAULT, rhythm: { ...PATIENT_REMINDERS_DEFAULT.rhythm, ortho: { every: 0, after: 5, on: true } } }, { ...PATIENT_REMINDERS_DEFAULT, rhythm: { ortho: PATIENT_REMINDERS_DEFAULT.rhythm.ortho } }],
+  },
   teamTour: {
     good: [{}, { colleague: '2026-10-08T10:00:00.000Z' }, { lead: '2026-10-08T10:00:00Z' }, { colleague: '2026-10-08T10:00:00.000Z', lead: '2026-10-09T10:00:00.000Z' }],
     bad: [null, undefined, true, 5, 'x', [], { colleague: 'yesterday' }, { colleague: 5 }, { colleague: '2026-10-08' }, { colleague: '2026-10-08T10:00:00+02:00' }, { viewer: '2026-10-08T10:00:00.000Z' }, { colleague: 'x'.repeat(41) }, { lead: null }],
@@ -84,7 +89,7 @@ describe('the preference allow-list', () => {
   it('lists exactly the keys below (the first group are the settings, the second the synced "seen / dismissed" memories)', () => {
     expect([...PREF_KEYS].sort()).toEqual(
       [
-        'clinic', 'clinicWhatsApp', 'defaultFormats', 'defaultSpecialty', 'doctor', 'driveExportFormats', 'driveSaveExports', 'driveSyncMode', 'issueReports', 'lang', 'motionMode', 'notifySound', 'onboarded', 'profilePromptAt', 'recentSpecialties', 'showMadeWith', 'sorterShare', 'teamEmails', 'teamTour', 'theme', 'toothNumbering',
+        'clinic', 'clinicWhatsApp', 'defaultFormats', 'defaultSpecialty', 'doctor', 'driveExportFormats', 'driveSaveExports', 'driveSyncMode', 'issueReports', 'lang', 'motionMode', 'notifySound', 'onboarded', 'patientReminders', 'profilePromptAt', 'recentSpecialties', 'showMadeWith', 'sorterShare', 'teamEmails', 'teamTour', 'theme', 'toothNumbering',
         'seenStoryVersion', 'seenTeamScenes', 'watchedParts', 'guidesSeen', 'checklistDismissed', 'summarySeen', 'pushCardDismissedAt', 'driveOffer', 'driveProtectDismissedAt', 'giftsSeen', 'medalSeen', 'shareMedalSeen', 'levelSeen', 'almostSeen', 'inviteNudgeDay', 'exportInviteHiddenUntil', 'guestCardDismissed', 'sampleCardDismissed', 'portfolioMomentSeen', 'billingNotified', 'teamSeen',
       ].sort(),
     );

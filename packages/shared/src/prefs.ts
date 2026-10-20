@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { isEmail } from './phone.js';
 import { SPECIALTY_ID_RE } from './profile.js';
+import { patientRemindersSchema } from './patientRetention.js';
 
 /**
  * Per-dentist preferences, mirrored to the server so a second device starts with the same choices (doctor name, default specialty, language ...).
@@ -174,6 +175,8 @@ export const PREF_SCHEMAS = {
    * when the dentist sets or corrects a photo's category (CLAUDE.md rule 7, `docs/privacy-photo-sorter-paragraph.md`). Stored as the JSON text `true` / `false`; NO row means ON.
    */
   sorterShare: z.boolean('pref_invalid'),
+  /** "Patient reminders": the dentist's choices for the patient page that brings patients back (one object: the rhythm of each specialty, which messages go, the Google review link, the time of day). See patientRetention.ts. */
+  patientReminders: patientRemindersSchema,
   teamTour: z.strictObject({ colleague: isoTime.optional(), lead: isoTime.optional() }, 'pref_invalid'),
   ...FLAG_PREF_SCHEMAS,
 } as const;

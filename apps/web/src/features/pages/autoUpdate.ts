@@ -14,6 +14,8 @@ import { caseSignature } from '@/features/share/signature';
 import { allLocalShares, loadShares, type ShareLocal } from '@/features/share/store';
 import { shareIsStale, updateSharedCopyUnlocked, type UpdateOutcome } from '@/features/share/update';
 import { tryPageLock } from './pageLock';
+import { retentionPrefs } from '@/features/patientPage/retention/context';
+import { remindersTick } from '@/features/patientPage/retention/reminders';
 import { useAutoTrouble } from './trouble';
 
 /**
@@ -39,6 +41,8 @@ const TROUBLE_AFTER = 3;
 /** The first look after the app opens waits this long (the first backup pass goes first), and the cases follow each other this far apart. */
 export const START_DELAY_MS = 20_000;
 export const START_STAGGER_MS = 4_000;
+/** The patient reminders are looked at this often while the app is open. */
+export const REMIND_EVERY_MS = 30 * 60_000;
 /** A page that was busy (another tab is sending it) is looked at again after this. */
 const BUSY_RETRY_MS = 15_000;
 
@@ -71,6 +75,11 @@ export interface AutoDeps {
   setMarker: (caseId: string, marker: Marker) => Promise<void>;
   /** A quiet toast ("Patient page updated" / "Shared case updated"). */
   toast: (what: 'patient' | 'share') => void;
+  /**
+   * The patient reminders (`features/patientPage/retention/reminders.ts`): which patients are due a short "News about your treatment" push is decided on THIS device, from the cases and the dentist's
+   * choices, and asked of the server one page at a time (it refuses a second one inside a week). Never throws. Left out = no reminders (tests).
+   */
+  remind?: () => Promise<unknown>;
 }
 
 /**
@@ -314,7 +323,8 @@ const markerKey = (caseId: string) => `share.auto.${caseId}`;
 /** A short text for the clinic details a patient page shows; cheap (the logo is only measured and its end read), so it can be worked out at every change of the settings. */
 function brandText(): string {
   const b = pageBrand();
-  return [b.clinic, b.doctor, b.logo ? `${b.logo.length}:${b.logo.slice(-48)}` : '', b.whatsapp ?? '', b.madeWith ? 'm' : ''].join('|');
+  // The patient reminders are on the page too (the cards, the Google review link): a changed choice builds the pages again.
+  return [b.clinic, b.doctor, b.logo ? `${b.logo.length}:${b.logo.slice(-48)}` : '', b.whatsapp ?? '', b.madeWith ? 'm' : '', JSON.stringify(retentionPrefs())].join('|');
 }
 
 function realDeps(toastFor: (what: 'patient' | 'share') => void): AutoDeps {
@@ -368,6 +378,7 @@ function realDeps(toastFor: (what: 'patient' | 'share') => void): AutoDeps {
       await db.kv.put({ key: markerKey(id), value: m });
     },
     toast: toastFor,
+    remind: () => remindersTick(),
   };
 }
 
@@ -398,10 +409,21 @@ export function startAutoUpdate(toastFor: (what: 'patient' | 'share') => void, o
   };
   lookAll(START_DELAY_MS, START_STAGGER_MS);
 
+  // The patient reminders: a little after the app opens (the cases and the first backup pass go first), then every half hour while it is open, when it comes back on screen and when the connection returns.
+  // The engine itself keeps to the dentist's time of day, tries a page once a day, and the server allows one reminder a week per page.
+  // (Only while the patient page is switched on for the account; the dentist's own choice "Patient reminders" is checked by the engine itself.)
+  const remind = () => {
+    if (d.patientPageOn()) void d.remind?.().catch(() => undefined);
+  };
+  const remindFirst = setTimeout(remind, START_DELAY_MS + 10_000);
+  const remindEvery = setInterval(remind, REMIND_EVERY_MS);
+
   const onOnline = () => {
     const ids = [...waiting];
     waiting.clear();
     ids.forEach((id, i) => schedule(id, 2_000 + i * 2_000));
+    // The connection is back: a reminder that could not be asked for is looked at again (the engine tries a page at most once a day).
+    remind();
   };
   const onVisible = () => {
     if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
@@ -418,6 +440,8 @@ export function startAutoUpdate(toastFor: (what: 'patient' | 'share') => void, o
   });
 
   const stop = () => {
+    clearTimeout(remindFirst);
+    clearInterval(remindEvery);
     off();
     offBrand();
     unsubSession();

@@ -1,13 +1,14 @@
 import { create } from 'zustand';
 import { registerSW } from 'virtual:pwa-register';
-import { afterLinkPageShown, hideUpdateScreen, showUpdateScreen } from '@/lib/bootLoader';
+import { afterLinkPageShown, isUpdateScreenShowing, showUpdateLater, showUpdateScreen } from '@/lib/bootLoader';
 import { useDrive } from '@/features/drive/store';
-import { reportUpdateFailed } from '@/features/issues/reporting';
+import { reportUpdateFailed, reportUpdateRecovered } from '@/features/issues/reporting';
 import { runBeforeUpdate } from './beforeUpdate';
 import { busyReasons, isBusy } from './busy';
 import { ownBuildId } from './buildId';
 import { clearInterruptedJobs, noteInterruptedJobs } from './interruptedJobs';
 import { fetchLiveBuild } from './liveBuild';
+import { dropOfflineCopy } from './offlineCopy';
 import { useEditor } from './stores';
 
 /**
@@ -26,9 +27,17 @@ import { useEditor } from './stores';
  * Nothing is lost: the case editor saves itself (and is saved once more just before the switch), and the page, the route and the scroll position are put back
  * after the reload (rememberPlace / takeRememberedPlace).
  *
- * LOOP GUARD. One forced reload per build id per tab (sessionStorage): if the page comes back still older than that build, it does not try again for the same
- * build; and a page that comes back with a version STILL waiting stops forcing on that page load. A failed try (no internet, a download that never ends)
- * takes the screen away, the app carries on as it was and the next trigger tries again.
+ * IT MUST REALLY ARRIVE (the fix of 2026-10-20, see docs/update-fix-2026-10-20.md). The ring used to come and the OLD app came back: the reload happened while the
+ * old offline worker was still in charge, it answered with its old saved copy, and the tab then gave up on that build for good. Now:
+ *   - the offline worker answers the app's page and its fixed-name files from the NETWORK first (public/shell-sw.js), so a reload while online shows what the
+ *     server has, whichever worker is in charge;
+ *   - the switch waits until the new worker has really taken over (or 15 s on a slow phone) before reloading; when the browser finds no new worker although
+ *     a newer build is live, the old offline copy is dropped and the page loads straight from the network (the HARD RECOVERY, what Ctrl+Shift+R does);
+ *   - the page that comes back CHECKS itself (verifyAfterUpdate, before anything is drawn): it notes on this device (localStorage, so it survives the
+ *     reload and a closed app) which build it was going to and which build it came from. Still the old build -> the hard recovery, once per target build.
+ *     Still old after that (no internet, the server not fully live yet) -> "Could not update now, will try again" and a later try, at most every 30 s and
+ *     slower each time (30 s, 1, 2, 4, 8, 10 minutes), when the app opens, comes back to the front, the network returns or the server announces the build;
+ *   - the "Updating…" ring stays on through the reload until the checked new build runs (index.html shows it again on the page that comes back).
  *
  * Why this file does the switching itself instead of using the helper that vite-plugin-pwa hands back: that helper only works when
  * the page was opened under the previous version's service worker and the worker is still "waiting". In every other situation
@@ -73,24 +82,31 @@ export const CHECK_GUARD_MS = 5 * 1000;
 export const CHECK_EVERY_MS = 2 * 60 * 1000;
 /** When the server says "you are behind", ask at once, but about the same build never more often than this. */
 export const BEHIND_CHECK_GAP_MS = 20 * 1000;
-/** After the "switch on" message, how long to wait for the browser to hand the page to the new version before reloading anyway. */
-export const SWITCH_TIMEOUT_MS = 4000;
-/** How long a version that is still downloading may take before the switch gives up and says so. */
-export const DOWNLOAD_TIMEOUT_MS = 30 * 1000;
+/** After the "switch on" message, how long to wait for the browser to hand the page to the new version before reloading anyway (a slow phone needs seconds to start the new worker). */
+export const SWITCH_TIMEOUT_MS = 15 * 1000;
+/** How long a version that is still downloading may take before the page is reloaded anyway (the page then comes from the network; the download goes on by itself). */
+export const DOWNLOAD_TIMEOUT_MS = 20 * 1000;
 /** The server said we are behind but the new files are not live yet (the two halves of a deploy go live a minute apart): look again this many times, one gap apart. */
 export const BEHIND_RETRIES = 9;
 /** Anything typed or pasted this recently means the dentist is in the middle of something (only `isSafeToAutoUpdate` asks; the forced update does not). */
 export const TYPING_QUIET_MS = 5000;
 /** A pointer "down" for longer than this is taken as a missed release (a drag that ended outside the window). */
 export const POINTER_STALE_MS = 60 * 1000;
-/** The page never forces more than one reload for an unknown build per this long (a guard against a reload loop). */
-export const FORCE_GAP_MS = 60 * 1000;
-/** After a forced update failed, no new try sooner than this. */
-export const FORCE_RETRY_GAP_MS = 5 * 1000;
-/** After the reload was started, how long the page may still be alive before the update counts as failed (the screen then goes away). */
-export const RELOAD_WATCHDOG_MS = 10 * 1000;
-/** sessionStorage key: the build a forced reload was made for, when, and whether we are still waiting to see that it worked. */
-export const FORCE_KEY = 'cc.forceUpdate';
+/** Tries for the same build are never closer than this (no reload loop, whatever happens)... */
+export const MIN_RETRY_GAP_MS = 30 * 1000;
+/** ...and each try waits twice as long as the one before, up to this. */
+export const MAX_RETRY_GAP_MS = 10 * 60 * 1000;
+/** After the reload was started, how long the page may still be alive before the update counts as failed (the screen then goes away). A slow phone's reload can take a while. */
+export const RELOAD_WATCHDOG_MS = 30 * 1000;
+/** localStorage key: the update that is under way on this device (see UpdateTarget). Kept in localStorage so it survives the reload, a closed app and a new tab. */
+export const TARGET_KEY = 'cc.updateTarget';
+/** A note older than this is forgotten (it belongs to some other time). */
+export const TARGET_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** How long to wait before the try after try number `attempts` for the same build: 30 s, 1, 2, 4, 8, then every 10 minutes. */
+export function retryGap(attempts: number): number {
+  return Math.min(MAX_RETRY_GAP_MS, MIN_RETRY_GAP_MS * 2 ** Math.max(0, Math.min(10, attempts - 1)));
+}
 /** sessionStorage key: where the dentist was when the page was reloaded for an update (page, scroll). Used once, then removed. */
 export const PLACE_KEY = 'cc.updatePlace';
 /** A remembered place older than this is ignored (it belongs to some other reload). */
@@ -133,6 +149,8 @@ let bootWorker: ServiceWorker | null = null;
 /** This page's files are older than the version now switched on (another window switched it, or it switched itself on unnoticed). */
 let stale = false;
 let reloading = false;
+/** A waiting worker was switched on only to bring the offline copy up to date (this page already is that build): its takeover is not news. */
+let quietSwitch = false;
 let applyRun: Promise<void> | null = null;
 let stopCurrent: (() => void) | null = null;
 
@@ -166,6 +184,10 @@ function markStale() {
 function onControllerChange() {
   if (useAppUpdate.getState().applying) {
     reloadOnce();
+    return;
+  }
+  if (quietSwitch) {
+    quietSwitch = false;
     return;
   }
   // The page had no worker at all (first ever install claiming it) -> nothing new.
@@ -207,7 +229,65 @@ function fail(problem: 'offline' | 'failed') {
   useAppUpdate.setState({ applying: false, problem });
 }
 
-async function applyUpdate(): Promise<void> {
+/**
+ * Tells the waiting worker to take over and resolves once it has (the page is handed to it, or it reports "activated"), or after SWITCH_TIMEOUT_MS, or when it
+ * is gone. Either way the caller reloads: the page comes from the network first (public/shell-sw.js), and the page that comes back checks itself.
+ */
+function switchOn(worker: ServiceWorker): Promise<void> {
+  return new Promise((resolve) => {
+    const container = navigator.serviceWorker as ServiceWorkerContainer | undefined;
+    function finish() {
+      clearTimeout(timer);
+      worker.removeEventListener('statechange', onState);
+      container?.removeEventListener?.('controllerchange', finish);
+      resolve();
+    }
+    function onState() {
+      if (worker.state === 'activated' || worker.state === 'redundant') finish();
+    }
+    const timer = setTimeout(finish, SWITCH_TIMEOUT_MS);
+    worker.addEventListener('statechange', onState);
+    container?.addEventListener?.('controllerchange', finish);
+    try {
+      worker.postMessage({ type: 'SKIP_WAITING' });
+    } catch {
+      finish();
+    }
+  });
+}
+
+/** This page already is the live build, but a newer worker waits (the page came from the network first): switch it on quietly, so the offline copy is current too. No reload. */
+function switchOnQuietly() {
+  const w = registration?.waiting;
+  if (!w || !registration?.active) return;
+  quietSwitch = true;
+  try {
+    w.postMessage({ type: 'SKIP_WAITING' });
+  } catch {
+    quietSwitch = false;
+  }
+}
+
+/**
+ * THE HARD RECOVERY: drop the offline worker and every saved file (only Cache Storage: never the cases, the settings or anything else of the dentist), then
+ * load the page again, now from the network. What a hard reload (Ctrl+Shift+R) does, done for the dentist. Counted as an issue report (features/issues), so
+ * the owner can see how often it was needed.
+ */
+async function hardRecover(why: 'no_worker' | 'still_old'): Promise<void> {
+  if (reloading || cannotSelfReload()) return;
+  const rec = readTarget();
+  if (rec) writeTarget({ ...rec, hard: true, verify: true });
+  try {
+    await Promise.race([reportUpdateRecovered({ why, attempts: rec?.attempts ?? 1 }), new Promise((r) => setTimeout(r, 1500))]);
+  } catch {
+    /* a report that cannot be written does not stop the recovery */
+  }
+  reloading = true;
+  await dropOfflineCopy();
+  pageActions.reload();
+}
+
+async function applyUpdate(target: string | null): Promise<void> {
   useAppUpdate.setState({ applying: true, problem: null });
   try {
     const reg = registration ?? (await navigator.serviceWorker?.getRegistration());
@@ -225,19 +305,22 @@ async function applyUpdate(): Promise<void> {
       next = reg.waiting;
       if (!next && reg.installing) {
         next = await waitUntilInstalled(reg.installing);
-        if (!next) return fail(isOffline() ? 'offline' : 'failed');
+        if (!next && isOffline()) return fail('offline');
+        // Still downloading after a while (a slow phone) or the download broke: reload anyway. The page comes from the network first, the download goes on by
+        // itself, and the page that comes back checks that it is the new build.
+        if (!next) return reloadOnce();
+      }
+      if (!next) {
+        // No new worker, although the server says a newer build is live: a plain reload would let an old worker show its old copy again. Drop it.
+        const own = ownBuildId();
+        if (target && own && target !== own) return hardRecover('no_worker');
       }
     }
 
     if (next && next.state === 'installed') {
-      // Tell the waiting version to take over; the browser then fires controllerchange (-> reload). If it never does (a window
-      // that is not under any worker), reload anyway after a few seconds: the new version is on and a reload picks it up.
-      setTimeout(reloadOnce, SWITCH_TIMEOUT_MS);
-      try {
-        next.postMessage({ type: 'SKIP_WAITING' });
-      } catch {
-        reloadOnce();
-      }
+      // Tell the waiting version to take over and wait until it has (or a while, on a slow phone), then reload.
+      await switchOn(next);
+      reloadOnce();
       return;
     }
     // Nothing left to switch on (already on, or this page is simply the old copy): a reload shows the newest.
@@ -291,8 +374,6 @@ export function takeRememberedPlace(now = Date.now()): { path: string; y: number
 let running = false;
 /** The page the dentist is on (set from the route); null until the app has told us. */
 let currentPath: string | null = null;
-/** A previous forced reload did not end the waiting: no more forced reloads on this page. */
-let blocked = false;
 /** Asks the server for a new version; `force` ignores the throttle and the burst guard. */
 let checkNow: ((minGapMs: number, force?: boolean) => void) | null = null;
 /** When something was last typed or pasted anywhere, and since when a pointer is held down (null = not down). */
@@ -348,41 +429,64 @@ export type ForceReason = 'open' | 'live' | 'poll' | 'waiting' | 'chunk';
 /** `forceUpdate` only ever returns when the page did NOT reload: `skipped` = it was not tried (link page, loop guard, nothing newer), `failed` = it was tried and could not finish. */
 export type ForceOutcome = 'skipped' | 'failed';
 
-interface ForceRecord {
-  /** The build the reload was made for ('unknown' when not known). */
-  build: string;
+/**
+ * The update under way on this device (localStorage, TARGET_KEY): which build it is for, which build the page was on when it started, how many tries, whether the
+ * hard recovery was already done for this build, when the next try may start, and whether the page that comes back still has to check itself.
+ */
+export interface UpdateTarget {
+  /** The build the update is for ('unknown' when not known). */
+  target: string;
+  /** The page's own build when the update started (null when not known: then the page that comes back cannot tell, and does not try). */
+  from: string | null;
+  /** When the last try started. */
   at: number;
-  /** The reload was made, and we have not yet seen the new version take over. */
-  pending: boolean;
+  /** Tries for this build so far (each normal try and the hard recovery count). */
+  attempts: number;
+  /** The hard recovery was done for this build (it is done once per build). */
+  hard: boolean;
+  /** No new try for this build before this time (see retryGap). */
+  next: number;
+  /** A reload was started: the page that comes back must check that it is the new build. */
+  verify: boolean;
 }
 
-function readForceRecord(): ForceRecord | null {
+/** The update under way on this device, or null (none, damaged, or older than a week). Never throws. */
+export function readTarget(now = Date.now()): UpdateTarget | null {
   try {
-    const raw = window.sessionStorage.getItem(FORCE_KEY);
+    const raw = window.localStorage.getItem(TARGET_KEY);
     if (!raw) return null;
-    const v = JSON.parse(raw) as Partial<ForceRecord>;
-    return typeof v.at === 'number' && typeof v.build === 'string' ? { build: v.build, at: v.at, pending: v.pending === true } : null;
+    const v = JSON.parse(raw) as Partial<UpdateTarget>;
+    if (typeof v.target !== 'string' || typeof v.at !== 'number' || !Number.isFinite(v.at)) return null;
+    if (Math.abs(now - v.at) > TARGET_MAX_AGE_MS) return null;
+    return {
+      target: v.target,
+      from: typeof v.from === 'string' ? v.from : null,
+      at: v.at,
+      attempts: typeof v.attempts === 'number' && v.attempts >= 1 ? Math.floor(v.attempts) : 1,
+      hard: v.hard === true,
+      next: typeof v.next === 'number' && Number.isFinite(v.next) ? v.next : 0,
+      verify: v.verify === true,
+    };
   } catch {
     return null;
   }
 }
 
-function writeForceRecord(rec: ForceRecord | null) {
+function writeTarget(rec: UpdateTarget | null) {
   try {
-    if (rec) window.sessionStorage.setItem(FORCE_KEY, JSON.stringify(rec));
-    else window.sessionStorage.removeItem(FORCE_KEY);
+    if (rec) window.localStorage.setItem(TARGET_KEY, JSON.stringify(rec));
+    else window.localStorage.removeItem(TARGET_KEY);
   } catch {
     /* private mode or storage blocked: the in-memory guards still hold for this page */
   }
 }
 
 let forceRun: Promise<ForceOutcome> | null = null;
-let lastForceFail = Number.NEGATIVE_INFINITY;
 
 /**
  * Switch to the newest version NOW and reload onto it, whatever the dentist is doing. Safe to call from anywhere and any number of times: a call while one is
  * running joins it. It only returns when the page did not reload (see ForceOutcome); on success the page is replaced and this never returns.
- * `target` is the build id that is known to be live (null when not known); it decides the loop guard.
+ * `target` is the build id that is known to be live (null when not known); the tries for one build are spaced out (retryGap).
  */
 export function forceUpdate(reason: ForceReason, target: string | null = null): Promise<ForceOutcome> {
   if (!forceRun) {
@@ -397,25 +501,29 @@ async function doForce(reason: ForceReason, target: string | null): Promise<Forc
   if (typeof window === 'undefined' || typeof document === 'undefined') return 'skipped';
   // A link page is never reloaded: the newer version waits there and goes in the next time the app is opened.
   if (cannotSelfReload()) return 'skipped';
-  if (blocked || reloading) return 'skipped';
+  if (reloading) return 'skipped';
   if (!running && reason !== 'open') return 'skipped';
-  if (Date.now() - lastForceFail < FORCE_RETRY_GAP_MS) return 'failed';
 
+  const own = ownBuildId();
   let build = target;
-  if (reason === 'waiting') {
-    // A downloaded version is waiting, but this page may well be that very build already (the page came from the network, the worker caught up): then nothing to do.
-    const own = ownBuildId();
-    if (own) {
-      build = await fetchLiveBuild(2500);
-      if (build && build === own) return 'skipped';
+  if (reason === 'waiting' && own) {
+    // A downloaded version is waiting, but this page may well be that very build already (the page came from the network, the worker caught up): then it
+    // is only switched on quietly, so that the offline copy is the newest too.
+    build = await fetchLiveBuild(2500);
+    if (build && build === own) {
+      switchOnQuietly();
+      return 'skipped';
     }
   }
 
-  // One forced reload per build per tab. For a build we cannot name, one per minute.
+  // The tries for one build are spaced out: 30 s, then 1, 2, 4, 8, 10 minutes (never a reload loop). The same for a build we cannot name.
   const key = build ?? 'unknown';
-  const last = readForceRecord();
-  if (last && last.build === key && (key !== 'unknown' || Date.now() - last.at < FORCE_GAP_MS)) return 'skipped';
-  writeForceRecord({ build: key, at: Date.now(), pending: true });
+  const now = Date.now();
+  const last = readTarget(now);
+  const same = last !== null && last.target === key;
+  if (same && now < last.next) return 'skipped';
+  const attempts = same ? last.attempts + 1 : 1;
+  writeTarget({ target: key, from: own, at: now, attempts, hard: same ? last.hard : false, next: now + retryGap(attempts), verify: true });
   rememberPlace();
 
   // From here the dentist sees the full-screen "Updating…" and can no longer type into the page behind it.
@@ -431,22 +539,69 @@ async function doForce(reason: ForceReason, target: string | null): Promise<Forc
     noteInterruptedJobs(busyReasons());
   }
 
-  await refreshApp();
+  await refreshApp(build);
   if (!useAppUpdate.getState().problem) {
-    // The reload has been started (or the new version was told to take over, which ends in a reload within seconds). A page that is still here after the watchdog did not make it.
+    // The reload has been started. A page that is still here after the watchdog did not make it.
     await new Promise<void>((resolve) => setTimeout(resolve, RELOAD_WATCHDOG_MS));
   }
 
-  // The update did not happen: the app carries on as it was, and the next trigger may try again.
+  // The update did not happen: the app carries on as it was, and a later trigger tries again (not before the gap above).
   // A forced update that failed or never finished (not just no internet) is a problem worth telling (features/issues; only when the dentist's switch allows it).
   if (useAppUpdate.getState().problem !== 'offline' && !isOffline()) reportUpdateFailed({ online: true, waiting: useAppUpdate.getState().ready });
-  lastForceFail = Date.now();
   reloading = false;
-  writeForceRecord(null);
+  const rec = readTarget();
+  if (rec && rec.target === key) writeTarget({ ...rec, verify: false });
   clearInterruptedJobs();
-  if (shown) hideUpdateScreen();
+  // "Could not update now, will try again", then the screen goes away.
+  if (shown || isUpdateScreenShowing()) showUpdateLater();
   useAppUpdate.setState({ applying: false });
   return 'failed';
+}
+
+/** What the page that comes back after an update reload found (see verifyAfterUpdate). */
+export type VerifyOutcome = 'none' | 'ok' | 'later' | 'recovering';
+
+/**
+ * THE CHECK AFTER AN UPDATE RELOAD, run when the page starts, before anything is drawn (openUpdate.ts). `liveOf` answers which build is live (the question
+ * asked at open). It answers:
+ *   - 'none': no update was under way (or this page must not act: a link page, a frame);
+ *   - 'ok': the page is another build than the one the update started from (the new one), or nothing newer is live any more: the note is removed;
+ *   - 'recovering': the page is STILL the old build although a newer one is live, and the hard recovery has not been done for that build yet: it is being done
+ *     now (the page is being replaced);
+ *   - 'later': still the old build, but the internet does not answer or the hard recovery was already done (the server may not be fully live yet): the app
+ *     opens as it is, and the next try waits (retryGap).
+ */
+export async function verifyAfterUpdate(liveOf: () => Promise<string | null>): Promise<VerifyOutcome> {
+  if (typeof window === 'undefined') return 'none';
+  const rec = readTarget();
+  if (!rec) {
+    // (a damaged or week-old note goes)
+    writeTarget(null);
+    return 'none';
+  }
+  if (!rec.verify) return 'none';
+  const own = ownBuildId();
+  if (!own || rec.from === null || own !== rec.from) {
+    writeTarget(null);
+    return 'ok';
+  }
+  if (cannotSelfReload()) return 'none';
+  const live = await liveOf();
+  if (live === own) {
+    // nothing newer is live any more (the publish was taken back): nothing to do
+    writeTarget(null);
+    return 'ok';
+  }
+  const now = Date.now();
+  if (!live || isOffline() || rec.hard) {
+    writeTarget({ ...rec, verify: false, next: Math.max(rec.next, now + retryGap(rec.attempts)) });
+    return 'later';
+  }
+  const attempts = rec.attempts + 1;
+  writeTarget({ ...rec, at: now, attempts, verify: true, next: now + retryGap(attempts) });
+  showUpdateScreen();
+  await hardRecover('still_old');
+  return reloading ? 'recovering' : 'later';
 }
 
 /** A version is waiting, or this page is old: force it (unless the page is a link page, or the loop guard says no). */
@@ -532,9 +687,9 @@ export function setCurrentPath(path: string | null) {
  * Switch on the waiting version and reload onto it. Safe to call twice: the second call joins the first. Resolves when the switch has started;
  * the page reload itself ends the page.
  */
-export function refreshApp(): Promise<void> {
+export function refreshApp(target: string | null = null): Promise<void> {
   if (!applyRun) {
-    applyRun = applyUpdate().finally(() => {
+    applyRun = applyUpdate(target).finally(() => {
       applyRun = null;
     });
   }
@@ -560,8 +715,7 @@ export function startAppUpdate(): () => void {
   let lastStart = 0;
   reloading = false;
   stale = false;
-  blocked = false;
-  lastForceFail = Number.NEGATIVE_INFINITY;
+  quietSwitch = false;
   bootWorker = navigator.serviceWorker.controller ?? null;
 
   const check = async (minGapMs: number = CHECK_THROTTLE_MS, force = false) => {
@@ -651,13 +805,6 @@ export function startAppUpdate(): () => void {
           registration = reg;
           bootWorker = navigator.serviceWorker.controller ?? reg.active ?? null;
           reg.addEventListener?.('updatefound', onUpdateFound);
-          // After a forced reload: if the page that came back is on the new version nothing is waiting any more (all good); if a version is STILL
-          // waiting right after the load, the reload did not work: never force again on this page.
-          const last = readForceRecord();
-          if (last?.pending) {
-            if (reg.waiting && reg.active) blocked = true;
-            else writeForceRecord({ ...last, pending: false });
-          }
           syncFromRegistration(reg);
           void check();
         },
@@ -688,7 +835,6 @@ export function startAppUpdate(): () => void {
     checkNow = null;
     running = false;
     currentPath = null;
-    blocked = false;
     lastBehindCheck = null;
     lastTypedAt = Number.NEGATIVE_INFINITY;
     pointerDownAt = null;

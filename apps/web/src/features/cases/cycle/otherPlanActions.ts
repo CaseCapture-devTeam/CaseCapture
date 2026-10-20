@@ -14,7 +14,7 @@ import { moveStep } from '../planDecide';
 import { writePlanStepCase } from '../planSteps';
 import { itemsOfAny, usedByOther, writeProblemPlans } from '../problemPlans';
 import type { CoverageRow } from './coverage';
-import { chooseOther, confirmOtherStage, defaultStage, dropLine, foldOther, locateStep, setOtherReasons, unchooseOther, writeTreatment, type OtherPick } from './otherPlan';
+import { allPlanItems, chooseOther, confirmOtherStage, defaultStage, dropLine, findStep, foldOther, setOtherReasons, unchooseOther, writeTreatment, type OtherPick } from './otherPlan';
 
 /**
  * What the pop-up of "Choose a treatment" does to the case open in the editor, for ONE problem or for several ticked together. Every change is ONE editor update (so one Undo takes it
@@ -94,17 +94,19 @@ export function chooseMouthNow(targets: readonly OtherTarget[], pick: OtherPick)
 export function removeOtherNow(targets: readonly OtherTarget[], pick: OtherPick, how?: ChartHow): ProblemPlanItem | null {
   const c = useEditor.getState().c;
   if (!c) return null;
+  const sp = getSpecialty(c.specialty);
   const at = Date.now();
   let last: ProblemPlanItem | undefined;
   const run = (x: CaseRecord): CaseRecord =>
     targets.reduce((acc, t) => {
-      const r = unchooseOther(foldOther(acc, t.key, t.also, at), t.key, pick, at);
+      const r = unchooseOther(foldOther(acc, t.key, t.also, at), t.key, pick, at, sp);
       if (r.item) last = r.item;
       return r.c;
     }, x);
   const after = run(c);
   if (after === c) return null;
-  const orphan = last && !usedByOther(after.problemPlans, last.row, last.value, '') ? last : null;
+  // (a link to a step that already existed wrote nothing, so letting it go leaves nothing to take out)
+  const orphan = last && !last.link && !usedByOther(after.problemPlans, last.row, last.value, '') ? last : null;
   useEditor.getState().update((d) => {
     writeAll(d, run(d));
     // a TOOTH treatment chosen for this problem comes off the chart too (its line and step follow the chart), unless another problem still stands behind it
@@ -149,7 +151,7 @@ export function changeOtherStageNow(targets: readonly OtherTarget[], pick: Other
   const at = Date.now();
   const run = (x: CaseRecord): CaseRecord => {
     const item = targets.flatMap((t) => itemsOfAny(x.problemPlans, [t.key, ...(t.also ?? [])])).find((i) => sameChip(i.row, pick.row) && sameChip(i.value, pick.value));
-    const here = item ? locateStep(deriveJourney(x, sp).stages, item) : undefined;
+    const here = item ? findStep(deriveJourney(x, sp).stages, item, allPlanItems(x.problemPlans)) : undefined;
     let next = here ? moveStep(x, sp, tree, { stageId: here.stage.id, text: here.step.text }, toStageId) : x;
     for (const t of targets) next = confirmOtherStage(foldOther(next, t.key, t.also, at), t.key, pick, at);
     return next;

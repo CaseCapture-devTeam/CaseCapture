@@ -8,7 +8,7 @@ import { ORDER_SEG, fieldSeg, isObj, keyOf, keysOf, memberSeg, sameJson, type Se
  *  2. A list whose members all have a distinct key (a chip's text, a plan row's id, a plain value) is a set of members: adding a member is a note, removing one is a note, and the
  *     ORDER of the list is a note of its own (the member keys in order, under the address of the list followed by `#`).
  *  3. A member that is an object with an `id` (a plan row) is opened up: a change inside it is a note about the point inside it.
- *  4. A few objects are records and always travel whole: a tick `{s, at}`, a tooth entry, a problem's chosen treatments (`ATOMIC`).
+ *  4. A few objects are records and always travel whole: a tick `{s, at}`, (`ATOMIC`).
  *  5. Anything else (a typed text, a number, a list without keys, a type change) is one note about the point.
  *
  * The fields that are not part of what the dentist edits in the editor (device bookkeeping, the trash, charges, sharing, the patient link, ...) are `EXCLUDED`: they never become notes and
@@ -41,15 +41,31 @@ export const EXCLUDED_FIELDS: ReadonlySet<string> = new Set([
   'videoCleanCharge',
   'videoStudio',
   'sample',
+  // Fields the whole-case merge treats in a way of its own (links and choices only ever grow, a removal needs the other copy's memory, rows are carried between keys, ...): they travel the
+  // whole-case way, which is what knows those rules (storage/mergeFields.ts). A note that said "this link is gone" would win against that rule and lose data.
+  'pointPhotos',
+  'pointKinds',
+  'problemPlans',
+  'orthoGrowth',
 ]);
+
+/**
+ * Parts INSIDE a field that the whole-case merge also treats in a way of its own: the tooth charts (`widgets.teeth` with its groups of teeth chosen together, `widgets.teethPlan`): teeth that only the
+ * other copy has come in, and the rows read from them carry photo links. Like the fields above they never become notes.
+ */
+export const EXCLUDED_WIDGETS: ReadonlySet<string> = new Set(['teeth', 'teethPlan']);
+
+/** Is this point (or a part of it) one that notes never carry? */
+export function isExcludedPath(p: readonly Seg[]): boolean {
+  const first = p[0];
+  if (first === undefined) return false;
+  if (EXCLUDED_FIELDS.has(first.slice(1))) return true;
+  return first === '.widgets' && p.length > 1 && EXCLUDED_WIDGETS.has(p[1]!.slice(1));
+}
 
 /** Records that are written whole (never half from one device and half from another). A `*` matches one part. */
 const ATOMIC: ReadonlyArray<readonly string[]> = [
   ['.journey', '.marks', '*'],
-  ['.widgets', '.teeth', '.teeth', '*'],
-  ['.widgets', '.teethPlan', '.teeth', '*'],
-  ['.problemPlans', '*'],
-  ['.orthoGrowth'],
 ];
 
 export function isAtomicPath(p: readonly Seg[]): boolean {
@@ -66,7 +82,7 @@ export interface RawOp {
 const isMember = (p: readonly Seg[]): boolean => p.length > 0 && p[p.length - 1]!.startsWith('[');
 
 function diffValue(p: Seg[], a: unknown, b: unknown, out: RawOp[]): void {
-  if (sameJson(a, b)) return;
+  if (sameJson(a, b) || isExcludedPath(p)) return;
   const element = isMember(p);
   if (a === undefined) {
     // A new plain object (or a new list of keyed members) is not one write: what is inside it is written point by point.
@@ -156,6 +172,9 @@ export function excludedChanged(before: unknown, after: unknown): boolean {
     if (k === 'updatedAt' || k === 'chipLog' || k === 'driveFolderId' || k === 'driveSyncedAt' || k === 'dirty') continue;
     if (!sameJson(a[k], b[k])) return true;
   }
+  const wa = isObj(a.widgets) ? a.widgets : {};
+  const wb = isObj(b.widgets) ? b.widgets : {};
+  for (const k of EXCLUDED_WIDGETS) if (!sameJson(wa[k], wb[k])) return true;
   return false;
 }
 

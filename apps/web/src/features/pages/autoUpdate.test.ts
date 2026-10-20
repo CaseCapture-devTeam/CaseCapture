@@ -9,6 +9,7 @@ import {
   BACKOFF_BASE_MS,
   DEBOUNCE_MS,
   MIN_GAP_MS,
+  REMIND_EVERY_MS,
   START_DELAY_MS,
   flushScheduled,
   resetAutoUpdateForTests,
@@ -425,5 +426,36 @@ describe('the shared case', () => {
     await settle(DEBOUNCE_MS + 1);
     expect(state.patientSent).toEqual(['c1']);
     expect(state.shareSent).toEqual(['S'.repeat(16)]);
+  });
+});
+
+describe('the patient reminders', () => {
+  it('are looked at a little after the app opens, every half hour, when the app comes back and when the connection returns, and only while the patient page is on', async () => {
+    const { deps } = kit();
+    let on = true;
+    const remind = vi.fn(async () => 0);
+    startAutoUpdate(() => undefined, { ...deps, caseIds: async () => [], patientPageOn: () => on, remind });
+    expect(remind).not.toHaveBeenCalled();
+    await settle(START_DELAY_MS + 10_000 + 1);
+    expect(remind).toHaveBeenCalledTimes(1);
+    await settle(REMIND_EVERY_MS);
+    expect(remind).toHaveBeenCalledTimes(2);
+    // the app comes back on screen
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(remind).toHaveBeenCalledTimes(3);
+    // the connection returns
+    window.dispatchEvent(new Event('online'));
+    expect(remind).toHaveBeenCalledTimes(4);
+    // the account switched the patient page off: nothing is asked
+    on = false;
+    await settle(REMIND_EVERY_MS);
+    window.dispatchEvent(new Event('online'));
+    expect(remind).toHaveBeenCalledTimes(4);
+  });
+
+  it('a failing engine never breaks the updater', async () => {
+    const { deps } = kit();
+    startAutoUpdate(() => undefined, { ...deps, caseIds: async () => [], remind: async () => Promise.reject(new Error('boom')) });
+    await expect(settle(START_DELAY_MS + 10_001)).resolves.toBeUndefined();
   });
 });

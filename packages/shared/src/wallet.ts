@@ -103,7 +103,7 @@ export interface WalletResponse {
 export interface WalletPageEntryDto {
   id: string;
   /** Which charge this is. Missing (an older server) = 'patient_page'. */
-  kind?: 'patient_page' | 'team_case' | 'video' | 'video_clean';
+  kind?: 'patient_page' | 'team_case' | 'video' | 'video_clean' | 'share_extra' | 'share_download';
   source: 'free_page' | 'free_team' | 'free_video' | 'trial' | 'plan' | 'bonus';
   /** ms since 1970, UTC. */
   at: number;

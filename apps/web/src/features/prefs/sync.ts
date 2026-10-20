@@ -54,7 +54,7 @@ export const FOREGROUND_MIN_MS = 15 * 1000;
 export const usePrefsSettled = create<{ settled: boolean }>(() => ({ settled: false }));
 
 /** The settings-store fields that travel as a plain preference. */
-const SETTINGS_PREF_KEYS = ['doctor', 'clinic', 'clinicWhatsApp', 'defaultSpecialty', 'defaultFormats', 'recentSpecialties', 'onboarded', 'driveSaveExports', 'driveExportFormats', 'showMadeWith', 'teamEmails', 'notifySound', 'issueReports', 'sorterShare', 'driveSyncMode'] as const satisfies readonly (keyof AppSettings & PrefKey)[];
+const SETTINGS_PREF_KEYS = ['doctor', 'clinic', 'clinicWhatsApp', 'defaultSpecialty', 'defaultFormats', 'recentSpecialties', 'onboarded', 'driveSaveExports', 'driveExportFormats', 'showMadeWith', 'teamEmails', 'notifySound', 'issueReports', 'sorterShare', 'patientReminders', 'driveSyncMode'] as const satisfies readonly (keyof AppSettings & PrefKey)[];
 type SettingsPrefKey = (typeof SETTINGS_PREF_KEYS)[number];
 const isSettingsPrefKey = (k: string): k is SettingsPrefKey => (SETTINGS_PREF_KEYS as readonly string[]).includes(k);
 
@@ -141,6 +141,7 @@ async function readLocal(): Promise<{ local: LocalPrefs; localAt: Partial<Record
     notifySound: s.notifySound,
     issueReports: s.issueReports,
     sorterShare: s.sorterShare,
+    patientReminders: s.patientReminders,
     driveSyncMode: s.driveSyncMode,
   };
   const localAt: Partial<Record<PrefKey, number>> = {};

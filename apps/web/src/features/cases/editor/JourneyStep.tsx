@@ -31,9 +31,11 @@ import { useStepGroups } from './StepGroups';
 import { moveStepTo, undoIfLast } from './decideActions';
 import { useEditorWords } from './useEditorWords';
 import { StepZones, StepZonesContext, useStepZones, useStepZoneValue, type DraggedStep, type StepHit } from './stepDrop';
+import { NextVisitFields } from './NextVisitFields';
 import { StepTeethDialog, teethInName, teethWords, useCaseTeeth } from './StepTeeth';
 import { DoneDate, StepBadge, trackChipAction, trackRowBelow, trackRowMenu, type ResolveRow, type TrackRowKit } from './TrackRow';
 import { ByProblem } from './ByProblem';
+import { DotsNote } from '../cycle/DotsNote';
 import { LinkDialog, StepForContext, StepForRow, useStepFor } from '../cycle/StepFor';
 import { useStepForCtx } from './useStepForCtx';
 import { readStepsView, saveStepsView, type StepsView } from './stepsView';
@@ -147,6 +149,7 @@ function JourneyScreen({ mode, zones }: { mode?: JourneyMode; zones: StepZones }
       )}
 
       {mode === 'track' && <TrackHead view={view} />}
+      {mode === 'track' && stepFor && <DotsNote show={stepFor.order.size > 0} />}
       {mode === 'track' && hasProblems && (
         <div data-steps-view className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <span id="steps-view-label" className="text-[13px] font-semibold text-ink-3">
@@ -339,9 +342,7 @@ function NextVisit({ value }: { value: string | null }) {
         <label htmlFor={id} className="text-[12px] font-semibold text-ink-3">
           {t('journey.nextVisit')}
         </label>
-        <div className="w-44">
-          <Input id={id} type="date" value={value ?? ''} onChange={(e) => changeNextVisit(e.target.value || null)} />
-        </div>
+        <NextVisitFields value={value} dateId={id} timeId={`${id}-time`} />
       </div>
       {value && (
         <IconButton label={t('journey.nextVisitClear')} variant="secondary" onClick={() => changeNextVisit(null)}>

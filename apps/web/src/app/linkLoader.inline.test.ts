@@ -369,3 +369,68 @@ describe('the inline loading screen: the update screen ("Updating to the latest 
     expect(box()!.getAttribute('data-kind')).toBe('s');
   });
 });
+
+describe('the inline loading screen: a page that comes back from an update reload', () => {
+  /** The page's own build (the cc-build tag) and the note the update left on this device (app/appUpdate.ts, TARGET_KEY). */
+  function pageIs(build: string, note: Record<string, unknown> | null) {
+    document.querySelector('meta[name="cc-build"]')?.remove();
+    const meta = document.createElement('meta');
+    meta.name = 'cc-build';
+    meta.content = build;
+    document.head.append(meta);
+    if (note) localStorage.setItem('cc.updateTarget', JSON.stringify({ target: 'b2', from: 'b1', at: Date.now(), attempts: 1, hard: false, next: 0, verify: true, ...note }));
+  }
+  afterEach(() => document.querySelector('meta[name="cc-build"]')?.remove());
+
+  it('still the build the update started from: the "Updating…" ring is back at once, while the app checks it', () => {
+    pageIs('b1', {});
+    openAt('/cases');
+    expect(box()?.getAttribute('data-kind')).toBe('u');
+    expect(step()).toBe('Updating to the latest version…');
+  });
+
+  it.each([
+    ['the new build came', 'b2', {}],
+    ['a newer build still came', 'b3', {}],
+    ['nothing is to be checked', 'b1', { verify: false }],
+  ])('no ring when %s', (_why, build, note) => {
+    pageIs(build, note);
+    openAt('/cases');
+    expect(box()).toBeNull();
+  });
+
+  it('no ring without a note, with a damaged note, on a portfolio page or inside a frame', () => {
+    pageIs('b1', null);
+    openAt('/cases');
+    expect(box()).toBeNull();
+    localStorage.setItem('cc.updateTarget', '{oops');
+    openAt('/cases');
+    expect(box()).toBeNull();
+    pageIs('b1', {});
+    openAt('/dr/maya');
+    expect(box()).toBeNull();
+    const top = Object.getOwnPropertyDescriptor(window, 'top');
+    Object.defineProperty(window, 'top', { configurable: true, get: () => ({}) });
+    try {
+      openAt('/cases');
+      expect(box()).toBeNull();
+    } finally {
+      if (top) Object.defineProperty(window, 'top', top);
+    }
+  });
+
+  it('"Could not update now. We will try again." in English and Arabic, without the percentage', () => {
+    pageIs('b1', {});
+    openAt('/cases');
+    api()!.set(0, 'later');
+    expect(step()).toBe('Could not update now. We will try again.');
+    expect(box()!.hasAttribute('data-later')).toBe(true);
+    api()!.fail();
+    localStorage.setItem('cc.lang', 'ar');
+    pageIs('b1', {});
+    openAt('/cases');
+    api()!.set(0, 'later');
+    expect(step()).toBe('تعذّر التحديث الآن. سنحاول مرة أخرى.');
+    expect(box()!.getAttribute('dir')).toBe('rtl');
+  });
+});

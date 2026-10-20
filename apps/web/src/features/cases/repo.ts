@@ -173,6 +173,8 @@ export async function duplicateCase(id: string, asTemplate = false): Promise<str
     writeJourney(copy, rest);
   }
   if (asTemplate) delete copy.orthoGrowth;
+  // ...and has no photos, so no visits of the photo phases either.
+  if (asTemplate) delete copy.visits;
   if (asTemplate) {
     copy.patient = { name: '', age: '', dob: '', gender: '', cc: '', fileNo: '' };
     copy.heroId = null;
