@@ -19,7 +19,7 @@ export type PageLang = 'en' | 'ar';
 
 const TYPE = 'application/x-cc-lang';
 const OPEN_TAG = `<script type="${TYPE}"`;
-const TAG_RE = new RegExp(`<script type="${TYPE.replace('/', '\/')}"[^>]*>`);
+const TAG_RE = new RegExp(`<script type="${TYPE}"[^>]*>`);
 const BLOCK_RE = /<(style|script)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
 /** A long inline file (a photo, a logo, a font). Short ones (an icon) are cheaper to leave where they are. */
 const URI_RE = /data:[a-z]+\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]{40,}/g;
