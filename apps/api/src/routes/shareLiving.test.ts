@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { SHARE_FOLLOWERS_MAX, SHARE_FOLLOWS_MAX, SHARE_ID_RE } from '@casecapture/shared';
+import { SHARE_FOLLOWERS_MAX, SHARE_FOLLOWS_MAX, SHARE_ID_RE, SHARE_TTL_SECONDS, shareDiesAt } from '@casecapture/shared';
 import type { D1Meter } from '../db/d1.js';
 import { createTestContext, type TestContext } from '../test/helpers.js';
 import { api, json, makeUser, type TestUser } from '../test/adminHelpers.js';
@@ -89,7 +89,7 @@ describe('a link lives 7 days after its last open', () => {
     expect(puts).toEqual([]);
     ctx.advance(2 * DAY);
     expect((await open(id, '198.51.100.2')).status).toBe(200); // last renewal 2 days ago: renewed
-    expect(puts).toEqual([9 * 86400]);
+    expect(puts).toEqual([SHARE_TTL_SECONDS]);
     ctx.advance(3 * HOUR);
     expect((await open(id, '198.51.100.3')).status).toBe(200); // renewed 3 hours ago: not again
     expect(puts).toHaveLength(1);
@@ -131,11 +131,11 @@ describe('PUT /v1/share/:id (update the shared copy)', () => {
     expect(ctx.storage.files.has(oldKey)).toBe(false);
     expect(ctx.storage.files.size).toBe(1);
     expect([...ctx.storage.files.get(String(after.storage_key))!.bytes]).toEqual([...next]);
-    expect(ctx.storage.files.get(String(after.storage_key))!.ttlSeconds).toBe(9 * 86400);
+    expect(ctx.storage.files.get(String(after.storage_key))!.ttlSeconds).toBe(SHARE_TTL_SECONDS);
     // updating is not an open: the life does not renew
     expect(after.last_opened_at).toBe(before!.last_opened_at);
     expect(after.open_count).toBe(1);
-    expect(share.diesAt).toBe(Number(before!.last_opened_at) + 7 * DAY);
+    expect(share.diesAt).toBe(shareDiesAt({ createdAt: Number(before!.created_at), lastOpenedAt: Number(before!.last_opened_at) }));
     // and the viewer gets the new page under the same link
     const viewer = await open(id, '198.51.100.9');
     expect([...new Uint8Array(await viewer.arrayBuffer())]).toEqual([...next]);

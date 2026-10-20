@@ -23,7 +23,7 @@ import { Section } from '../../ui/Section';
 import { Callout, ErrorState, LoadingBlock } from '../../ui/States';
 import { useLoader } from '../../ui/hooks';
 import { AmountInput } from '../AmountInput';
-import { formatDayUtc } from './text';
+import { formatDayOnly, startDayText } from './text';
 
 const STATUS_TONE: Record<GoalStatus, 'ok' | 'warn' | 'danger' | 'neutral'> = { reached: 'ok', on_track: 'ok', behind: 'warn', far_behind: 'danger', no_date: 'neutral', few: 'neutral', no_rate: 'neutral' };
 const KIND_ICON: Record<GoalKind, ReactNode> = { paying_dentists: <Target />, keep_per_100: <Lightbulb />, profit_month: <TrendingUp /> };
@@ -40,14 +40,14 @@ function GoalCard({ g, currency, lang, onEdit }: { g: GoalProgress; currency: Fi
   const { t } = useTranslation();
   const k = (key: string, vars?: Record<string, unknown>) => t(`console.finance.smart.goals.${key}`, vars);
   const fmt = (v: number): string => (g.goal.kind === 'profit_month' ? formatMoney(v, currency, lang) : formatNumber(Math.round(v * 10) / 10, lang));
-  const by = g.goal.byDate ? ` ${k('by', { date: formatDayUtc(`${g.goal.byDate}T00:00:00Z`, lang) })}` : '';
+  const by = g.goal.byDate ? ` ${k('by', { date: formatDayOnly(g.goal.byDate, lang) })}` : '';
   const title =
     g.goal.kind === 'paying_dentists'
       ? k('title.paying', { n: formatNumber(g.target, lang), count: g.target })
       : g.goal.kind === 'keep_per_100'
         ? k('title.keep', { n: formatNumber(g.target, lang) })
         : k('title.profit', { amount: formatMoney(g.target, currency, lang) });
-  const date = g.goal.byDate ? formatDayUtc(`${g.goal.byDate}T00:00:00Z`, lang) : '';
+  const date = g.goal.byDate ? formatDayOnly(g.goal.byDate, lang) : '';
   const tone = STATUS_TONE[g.status];
   let line: string;
   if (g.status === 'reached') line = k('line.reached', { now: g.now === null ? '' : fmt(g.now) });
@@ -111,7 +111,7 @@ function alertText(t: ReturnType<typeof useTranslation>['t'], a: FinanceAlert, c
     const s = a.series!;
     return { title: ak('title'), body: ak('body', { a: m(s[0]!), b: m(s[1]!), c: m(s[2]!) }), action: ak('action') };
   }
-  return { title: ak('title', { date: formatDayUtc(a.startsAt!, lang) }), body: ak('body'), action: ak('action') };
+  return { title: ak('title', { date: startDayText(a.startsAt!, lang) }), body: ak('body'), action: ak('action') };
 }
 
 /* ---------------------------------------------------------------- the goal form */

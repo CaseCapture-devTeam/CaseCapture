@@ -1,3 +1,5 @@
+import { isRealTime } from '@casecapture/shared';
+import { userTimeZone } from '@/lib/dates';
 /** Fixed words printed on slides / the web page, in the case's output language. */
 export interface DeckLabels {
   chiefComplaint: string;
@@ -346,9 +348,10 @@ export const fillLabel = (template: string, vars: Record<string, string | number
  * a font having the Arabic-Indic digits. One helper for every exporter.
  */
 export function formatShortDate(ms: number, lang: 'en' | 'ar'): string {
-  if (!Number.isFinite(ms)) return '';
+  // A moment that is not real (0, missing, NaN) prints nothing: a file never says "1 Jan" for a step with no date. The day is the one on the dentist's own calendar.
+  if (!isRealTime(ms)) return '';
   try {
-    return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short' }).format(new Date(ms));
+    return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', timeZone: userTimeZone() }).format(new Date(ms));
   } catch {
     return '';
   }

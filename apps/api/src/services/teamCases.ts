@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { sql, type SQL } from 'drizzle-orm';
+import { timeZoneValueSql, zoneFromValue } from './timeZone.js';
 import {
   TEAM_ACCOUNT_DEVICE_ID,
   TEAM_BLOBS_MAX,
@@ -9,6 +10,7 @@ import {
   TEAM_BOXES_PER_CALL_MAX,
   TEAM_CASES_LIVE_MAX,
   TEAM_CASE_DAYS,
+  TEAM_CASE_SERVER_SLACK_DAYS,
   TEAM_CONTRIBUTOR_BLOBS_PER_DAY,
   TEAM_DEVICES_MAX,
   TEAM_ENTRIES_MAX,
@@ -85,9 +87,9 @@ const HOUR_MS = 3_600_000;
 // ---------------------------------------------------------------- the shared conditions (one definition each, used by every query)
 
 /** The instant before which a case is dead: `active_at` at or before this means gone. */
-const deadLine = (now: number): number => now - TEAM_CASE_DAYS * DAY_MS;
+const deadLine = (now: number): number => now - (TEAM_CASE_DAYS + TEAM_CASE_SERVER_SLACK_DAYS) * DAY_MS;
 
-/** alive: `active_at` is less than 180 days old. `alias` is the `team_cases` alias (or the table name inside an UPDATE). */
+/** alive: `active_at` is less than 180 days (plus a day of room, see TEAM_CASE_SERVER_SLACK_DAYS) old. `alias` is the `team_cases` alias (or the table name inside an UPDATE). */
 export function aliveSql(alias: string, now: number): SQL {
   return sql`${sql.raw(alias)}.active_at > ${deadLine(now)}`;
 }
@@ -181,7 +183,7 @@ function caseColumns(me: string, device: string | null = null): SQL {
   return sql`c.id as id, c.lead_id as lead_id, lu.name as lead_name, lu.main_specialty as lead_specialty, ${roleSql('c', me)} as my_role, c.allow_export as allow_export,
     c.body_rev as body_rev, c.body_size as body_size, c.entry_count as entry_count,
     (select count(*) from team_members tm where tm.team_case_id = c.id and tm.removed_at is null) as member_count,
-    c.created_at as created_at, c.active_at as active_at, c.changed_at as changed_at,
+    c.created_at as created_at, c.active_at as active_at, c.changed_at as changed_at, ${timeZoneValueSql(sql`${me}`)} as tz,
     (select coalesce(max(te.seq), 0) from team_entries te where te.team_case_id = c.id) as last_seq, ${box} as box, ${accountBox} as account_box`;
 }
 
@@ -200,7 +202,7 @@ export function toTeamCaseDto(r: Row): TeamCaseDto {
     createdAt: num(r.created_at),
     activeAt,
     changedAt: num(r.changed_at),
-    endsAt: teamCaseEndsAt(activeAt),
+    endsAt: teamCaseEndsAt(activeAt, zoneFromValue(r.tz)),
     lastSeq: num(r.last_seq),
     ...(textOrNull(r.box) === null ? {} : { box: String(r.box) }),
     ...(textOrNull(r.account_box) === null ? {} : { accountBox: String(r.account_box) }),

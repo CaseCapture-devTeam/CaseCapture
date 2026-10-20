@@ -1,4 +1,5 @@
 import { PATIENT_PAGE_ID_RE, patientPageEndsAt } from '@casecapture/shared';
+import { userTimeZone } from '@/lib/dates';
 import type { CasePatientPage, CasePatientPageCharge } from '@/domain/types';
 import { SHARE_KEY_CHARS, fromBase64Url, toBase64Url } from '@/features/share/crypto';
 import { SAY_MAX, type PageSay } from './content';
@@ -94,7 +95,7 @@ export function parsePatientPageCharge(raw: unknown): CasePatientPageCharge | un
 }
 
 /** The page works until this moment (ms) unless the dentist updates it before. */
-export const pageEndsAt = (page: Pick<CasePatientPage, 'updatedAt'>): number => patientPageEndsAt(page.updatedAt);
+export const pageEndsAt = (page: Pick<CasePatientPage, 'updatedAt'>): number => patientPageEndsAt(page.updatedAt, userTimeZone());
 
 /** The page still works as far as this device can tell (it is not switched off and not past its 90 days). The server has the last word. */
 export const isLive = (page: Pick<CasePatientPage, 'updatedAt' | 'stoppedAt'> | undefined, now = Date.now()): boolean => !!page && page.stoppedAt === undefined && pageEndsAt(page) > now;

@@ -1,3 +1,5 @@
+import { userTimeZone } from '@/lib/dates';
+import { isRealTime, localDay } from '@casecapture/shared';
 import { cleanWhatsAppNumber } from '@casecapture/shared';
 import type { CaseRecord } from '@/domain/types';
 import { photoCategoriesFor, type Specialty } from '@/features/specialties/catalog';
@@ -39,7 +41,8 @@ const BRAND_NONE = { clinic: '', doctor: '', logo: null, whatsapp: null, madeWit
 
 /** "29 Aug" in the film's language, from a moment (day and month; the year only when `withYear`). Latin digits in both languages. */
 export function dayMonth(ms: number, lang: 'en' | 'ar', withYear = false): string {
-  return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-u-nu-latn' : 'en-GB', withYear ? { day: 'numeric', month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' }).format(new Date(ms));
+  if (!isRealTime(ms)) return '';
+  return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-u-nu-latn' : 'en-GB', { ...(withYear ? { day: 'numeric', month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' }), timeZone: userTimeZone() }).format(new Date(ms));
 }
 
 function brandColors(p: BrandPalette | null): StoryInput['clinic']['colors'] {
@@ -170,7 +173,7 @@ export function storyInputOf(c: CaseRecord, sp: Specialty, o: StoryInputOptions)
     const steps: StoryChapter['steps'] = [];
     for (const x of stage.steps) {
       if (x.status !== 'done') continue;
-      if (x.doneAt) dated.push(x.doneAt);
+      if (isRealTime(x.doneAt)) dated.push(x.doneAt);
       const line = stepLine.get(`s:${stage.id}|${x.key}`);
       const w = line ? wordsOf(line) : { text: '', typed: false };
       if (!w.text) continue;
@@ -180,7 +183,7 @@ export function storyInputOf(c: CaseRecord, sp: Specialty, o: StoryInputOptions)
         .map((p) => p.id);
       for (const id of photoIds) used.add(id);
       const unit = stories.unitOfStep.get(`${stage.id}|${x.key}`);
-      steps.push({ name: w.text, typed: w.typed, date: x.doneAt ? dayMonth(x.doneAt, lang) : '', photoIds: [...new Set(photoIds)], ...(unit ? { unit } : {}) });
+      steps.push({ name: w.text, typed: w.typed, date: isRealTime(x.doneAt) ? dayMonth(x.doneAt, lang) : '', photoIds: [...new Set(photoIds)], ...(unit ? { unit } : {}) });
     }
     if (!steps.length) continue;
     const t = stageTitle.get(stage.id);
@@ -207,7 +210,7 @@ export function storyInputOf(c: CaseRecord, sp: Specialty, o: StoryInputOptions)
   };
 
   // the day each picture was added (the year only when the pictures span years)
-  const createdYears = new Set([...created.values()].map((ms) => new Date(ms).getUTCFullYear()));
+  const createdYears = new Set([...created.values()].filter((ms) => isRealTime(ms)).map((ms) => localDay(ms, userTimeZone()).slice(0, 4)));
   const photoDates: Record<string, string> = {};
   for (const [id, ms] of created) if (pics[id]) photoDates[id] = dayMonth(ms, lang, createdYears.size > 1);
 

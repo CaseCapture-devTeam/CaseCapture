@@ -23,6 +23,7 @@ import {
 import type { Db } from '../db/client.js';
 import { guard, guardExists, optimistic, queryRows, RETRY, runAtomic, selectBatch } from '../db/atomic.js';
 import { ApiError } from '../lib/errors.js';
+import { localMonthSql, reportDay, reportMonth, reportMonthStart, reportMonthStartOf } from '../lib/localTime.js';
 import { csvCell } from '../lib/csv.js';
 import { auditStmt, type AuditCtx } from './audit.js';
 
@@ -38,19 +39,18 @@ const num = (v: unknown): number => Number(v ?? 0);
 
 // ---------------------------------------------------------------- months and rules (pure)
 
-/** `YYYY-MM` of a moment (UTC). */
-export const monthOf = (ms: number): string => new Date(ms).toISOString().slice(0, 7);
+/** `YYYY-MM` of a moment on the OWNER's calendar (Egypt, summer time included): a payment approved at 00:30 on 1 November belongs to November. */
+export const monthOf = (ms: number): string => reportMonth(ms);
 
 /** The `count` months ending with the month of `nowMs`, oldest first. */
 export function lastMonths(nowMs: number, count: number): string[] {
-  const now = new Date(nowMs);
   const out: string[] = [];
-  for (let i = count - 1; i >= 0; i--) out.push(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1)).toISOString().slice(0, 7));
+  for (let i = count - 1; i >= 0; i--) out.push(reportMonth(reportMonthStart(nowMs, -i)));
   return out;
 }
 
-/** First moment (ms, UTC) of a `YYYY-MM` month. */
-export const monthStartMs = (month: string): number => Date.parse(`${month}-01T00:00:00Z`);
+/** First moment (ms) of a `YYYY-MM` month on the owner's calendar. */
+export const monthStartMs = (month: string): number => reportMonthStartOf(month);
 
 /** The fields the counting rule needs. */
 export interface CountableExpense {
@@ -115,9 +115,9 @@ const rateDto = (r: Row): FinanceRateDto => ({ month: String(r.month), egpPerUsd
 
 // ---------------------------------------------------------------- summary
 
-/** The month an approved payment counts in (UTC): the moment it was approved. */
+/** The month an approved payment counts in (the owner's calendar): the moment it was approved. */
 const PAID_AT = sql.raw('coalesce(decided_at, updated_at)');
-const PAID_MONTH = sql.raw("strftime('%Y-%m', coalesce(decided_at, updated_at) / 1000, 'unixepoch')");
+const paidMonth = (now: number) => localMonthSql(sql.raw('coalesce(decided_at, updated_at)'), now);
 
 interface RawFinance {
   incomeByKind: Row[];
@@ -130,21 +130,21 @@ interface RawFinance {
 }
 
 /** Everything the summary needs, in ONE database call (seven selects in one batch). */
-async function readFinance(db: Db, months: readonly string[]): Promise<RawFinance> {
+async function readFinance(db: Db, months: readonly string[], now: number): Promise<RawFinance> {
   const first = months[0]!;
   const last = months[months.length - 1]!;
   const startMs = monthStartMs(first);
   const [incomeByKind, paying, newPaying, active, expenses, rates, categories] = await selectBatch(db, [
-    sql`select ${PAID_MONTH} as m, kind, sum(case when kind = 'topup' then coalesce(topup_amount, amount) else amount end) as total
+    sql`select ${paidMonth(now)} as m, kind, sum(case when kind = 'topup' then coalesce(topup_amount, amount) else amount end) as total
         from payment_requests where status = 'approved' and ${PAID_AT} >= ${startMs} group by 1, 2`,
-    sql`select ${PAID_MONTH} as m, count(distinct user_id) as n from payment_requests where status = 'approved' and ${PAID_AT} >= ${startMs} group by 1`,
+    sql`select ${paidMonth(now)} as m, count(distinct user_id) as n from payment_requests where status = 'approved' and ${PAID_AT} >= ${startMs} group by 1`,
     sql`select m, count(*) as n from (
-          select user_id, strftime('%Y-%m', min(${PAID_AT}) / 1000, 'unixepoch') as m from payment_requests where status = 'approved' group by user_id
+          select user_id, ${localMonthSql(sql`min(${PAID_AT})`, now)} as m from payment_requests where status = 'approved' group by user_id
         ) where m >= ${first} group by m`,
     sql`select m, count(distinct uid) as n from (
-          select strftime('%Y-%m', e.occurred_at / 1000, 'unixepoch') as m, e.user_id as uid from usage_events e join users u on u.id = e.user_id where u.role = 'user' and e.occurred_at >= ${startMs}
+          select ${localMonthSql(sql.raw('e.occurred_at'), now)} as m, e.user_id as uid from usage_events e join users u on u.id = e.user_id where u.role = 'user' and e.occurred_at >= ${startMs}
           union all
-          select strftime('%Y-%m', last_login_at / 1000, 'unixepoch') as m, id as uid from users where role = 'user' and last_login_at >= ${startMs}
+          select ${localMonthSql(sql.raw('last_login_at'), now)} as m, id as uid from users where role = 'user' and last_login_at >= ${startMs}
         ) group by m`,
     sql`select * from finance_expenses where starts_on <= ${last + '-31'} and (ends_on is null or ends_on >= ${first + '-01'})`,
     sql`select month, egp_per_usd from finance_rates order by month`,
@@ -158,7 +158,7 @@ const emptyIncome = (): FinanceIncomeByKind => Object.fromEntries(PAYMENT_KINDS.
 /** The numbers of the Finance tab for the last `months` months, in one currency. ONE database call. */
 export async function getFinanceSummary(db: Db, nowMs: number, opts: { months: number; currency: FinanceCurrency }): Promise<FinanceSummaryResponse> {
   const months = lastMonths(nowMs, opts.months);
-  const raw = await readFinance(db, months);
+  const raw = await readFinance(db, months, nowMs);
   const { currency } = opts;
 
   const rates = raw.rates.map(rateDto);
@@ -311,7 +311,7 @@ export interface DeleteExpenseResult {
 export async function deleteExpense(db: Db, ctx: AuditCtx, id: string): Promise<DeleteExpenseResult> {
   const before = await findExpense(db, id);
   assertEditable(before);
-  const today = new Date(ctx.now).toISOString().slice(0, 10);
+  const today = reportDay(ctx.now);
   const hard = before.kind === 'once' || before.startsOn > today;
   if (!hard && before.endsOn !== null && before.endsOn <= today) return { removed: false, expense: before };
   const stillThere = guardExists(db, sql`select 1 from finance_expenses where id = ${id} and updated_at = ${Date.parse(before.updatedAt)}`);

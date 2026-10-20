@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { LIBRARY_MAX_BYTES, driveBeatBodySchema, driveHintBodySchema, emailChangeSchema, librarySchema, passwordCheckSchema, profileSchema, putPrefsBodySchema } from '@casecapture/shared';
+import { LIBRARY_MAX_BYTES, driveBeatBodySchema, driveHintBodySchema, emailChangeSchema, librarySchema, passwordCheckSchema, profileSchema, putPrefsBodySchema, timeZoneBodySchema } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import { requireAuth, getAuth } from '../lib/authMiddleware.js';
 import { issueLicence } from '../lib/licence.js';
@@ -11,6 +11,7 @@ import { readImageSize } from '../services/files.js';
 import { checkLogo, deleteLogo, putLibrary, putLogo, readLibrary, readLogo, readPrefs, recordDriveBeat, setDriveHint, writePrefs } from '../services/prefs.js';
 import { requestEmailChange } from '../services/emailChanges.js';
 import { getPulse } from '../services/pulse.js';
+import { saveTimeZone } from '../services/timeZone.js';
 import type { NudgeDetail } from '../services/live.js';
 import { findUserById, toUserDto, updateProfile } from '../services/users.js';
 
@@ -110,6 +111,14 @@ export function createMeRoutes(deps: AppDeps): Hono {
     const body = await parseJsonBody(c, putPrefsBodySchema);
     c.header('Cache-Control', 'private, no-store');
     return c.json(await writePrefs(db, getAuth(c).userId, body.changes, now()));
+  });
+
+  // The dentist's time zone (told by the app on start, only when it changed): the server writes dates for this dentist in it. A place name, never patient data.
+  app.put('/me/time-zone', rateLimitMiddleware(prefsWriteLimiter, now, byUser('time-zone')), async (c) => {
+    const body = await parseJsonBody(c, timeZoneBodySchema);
+    await saveTimeZone(db, getAuth(c).userId, body.timeZone, now());
+    c.header('Cache-Control', 'private, no-store');
+    return c.json({ ok: true });
   });
 
   // The clinic logo: a small PNG kept in the file store (never in the database), private to its owner.

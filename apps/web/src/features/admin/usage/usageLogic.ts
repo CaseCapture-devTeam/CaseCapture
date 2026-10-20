@@ -1,3 +1,5 @@
+import { localDay } from '@casecapture/shared';
+import { userTimeZone } from '@/lib/dates';
 import { usageStorageTotal, type HostingPrices, type UsageDentistDetail, type UsageDentistRow } from '@casecapture/shared';
 import { dentistMonthlyCost } from './usageCost';
 import { USAGE_THRESHOLDS } from './usageThresholds';
@@ -94,7 +96,7 @@ export function dentistsCsv(views: readonly DentistView[], labels: CsvLabels): s
 }
 
 /** "casecapture-usage-dentists-2026-10-12.csv" */
-export const csvFileName = (now = new Date()): string => `casecapture-usage-dentists-${now.toISOString().slice(0, 10)}.csv`;
+export const csvFileName = (now = new Date()): string => `casecapture-usage-dentists-${localDay(now.getTime(), userTimeZone())}.csv`;
 
 /* ---------------------------------------------------------------- the price dialog */
 

@@ -1,3 +1,4 @@
+import { addCalendarDays } from '@casecapture/shared';
 import { sql } from 'drizzle-orm';
 import {
   SAY_WORDS,
@@ -17,7 +18,7 @@ import type { Config } from '../config.js';
 import type { Db } from '../db/client.js';
 import { guard, queryRows, runAtomic, runAtomicProbe, type BatchItem } from '../db/atomic.js';
 import { ApiError } from '../lib/errors.js';
-import { DEFAULT_TIMEZONE, HOUR_MS, isSunday8, sundayWeek } from '../lib/insightsTime.js';
+import { DEFAULT_TIMEZONE, isSunday8, sundayWeek } from '../lib/insightsTime.js';
 import { auditStmt, type AuditCtx } from './audit.js';
 import { getInsights, type InsightsBody } from './adminInsights.js';
 import type { MailMessage, Mailer } from './mailer.js';
@@ -39,7 +40,6 @@ export const DIGEST_KEY = 'insights_digest';
 const AUDIT_TARGET = { type: 'settings', id: DIGEST_KEY } as const;
 /** The e-mail covers the same 30 days as the console's default view. */
 const DIGEST_RANGE = 30;
-const DAY_MS = 24 * HOUR_MS;
 
 /** The subject: English first, Arabic after the slash (the convention of every account e-mail). */
 export const DIGEST_SUBJECT = 'CaseCapture this week / كيس كابتشر هذا الأسبوع';
@@ -119,7 +119,7 @@ function dayText(ms: number, lang: Lang): string {
 }
 
 const periodText = (now: number, days: number, lang: Lang): string =>
-  interpolate(WORDS[lang].period, { range: rangeText(days, lang), from: dayText(now - days * DAY_MS, lang), to: dayText(now, lang) });
+  interpolate(WORDS[lang].period, { range: rangeText(days, lang), from: dayText(addCalendarDays(now, -days, DEFAULT_TIMEZONE), lang), to: dayText(now, lang) });
 
 /** Colours of a tag. Light values are inline; the dark values are in the `<style>` block (mail apps that darken the page use them). Both pairs keep a contrast above 7:1. */
 const TAG_COLORS = {

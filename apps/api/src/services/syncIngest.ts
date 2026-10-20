@@ -166,7 +166,7 @@ export async function ingestSyncBatch(db: Db, userId: string, req: SyncRequest, 
 
   const stored = await optimistic<{ jobs: ChargeJob[]; exhausted: boolean; now: number }>(async () => {
     const now = time.next();
-    const { ent, current } = await getEntitlementDetail(db, userId, now, settings);
+    const { ent, current, timeZone } = await getEntitlementDetail(db, userId, now, settings);
     const already = await existingEventIds(db, userId, [...new Set(req.events.map((e) => e.id))]);
     // A paid renewal could start when this plan's cases run out: charges then hold back while the plan is used up with a renewal waiting.
     const startQueued = !!current && canStartQueuedRenewal(ent);
@@ -214,7 +214,7 @@ export async function ingestSyncBatch(db: Db, userId: string, req: SyncRequest, 
       }
     }
     // The weekly-goal and streak gifts the charges above earned: ONCE per batch, as the final step (nothing at all while the owner keeps them at 0).
-    if (jobs.length > 0) items.push(...rewardGiftStmts(db, userId, { now, credits, engagement }));
+    if (jobs.length > 0) items.push(...rewardGiftStmts(db, userId, { now, credits, engagement, timeZone }));
     // A batch that charges starts with the guard that the entitlement it read is still what is in force, and (when a renewal could start) ends with the probe.
     if (jobs.length > 0) items.unshift(entitlementStillHolds(db, userId, current, now));
     let probeIndex: number | null = null;
@@ -265,10 +265,10 @@ async function chargeAfterQueuedStart(
   let asOf = stored;
   for (let round = 0; round < MAX_RENEWAL_STARTS_PER_SYNC; round++) {
     const now = time.next();
-    const { ent, current } = await getEntitlementDetail(db, userId, now, settings);
+    const { ent, current, timeZone } = await getEntitlementDetail(db, userId, now, settings);
     asOf = Math.max(asOf, now);
     const startQueued = !!current && canStartQueuedRenewal(ent);
-    const items: BatchItem<'sqlite'>[] = [entitlementStillHolds(db, userId, current, now), ...jobs.flatMap((job) => job({ ent, credits, now, levels, startQueuedRenewal: startQueued })), ...rewardGiftStmts(db, userId, { now, credits, engagement })];
+    const items: BatchItem<'sqlite'>[] = [entitlementStillHolds(db, userId, current, now), ...jobs.flatMap((job) => job({ ent, credits, now, levels, startQueuedRenewal: startQueued })), ...rewardGiftStmts(db, userId, { now, credits, engagement, timeZone })];
     let probeIndex: number | null = null;
     if (startQueued) {
       probeIndex = items.length;
@@ -292,8 +292,8 @@ async function chargeAfterQueuedStart(
   // No more starts: charge whatever is still held back the way a dentist with nothing queued would be charged.
   return optimistic(async () => {
     const now = time.next();
-    const { ent, current } = await getEntitlementDetail(db, userId, now, settings);
-    const items = [entitlementStillHolds(db, userId, current, now), ...jobs.flatMap((job) => job({ ent, credits, now, levels })), ...rewardGiftStmts(db, userId, { now, credits, engagement })];
+    const { ent, current, timeZone } = await getEntitlementDetail(db, userId, now, settings);
+    const items = [entitlementStillHolds(db, userId, current, now), ...jobs.flatMap((job) => job({ ent, credits, now, levels })), ...rewardGiftStmts(db, userId, { now, credits, engagement, timeZone })];
     const done = levels?.enabled ? await runAtomicPush(db, items, levelPush(db, userId, now)) : await runAtomic(db, items);
     return done ? Math.max(asOf, now) : RETRY;
   });

@@ -82,8 +82,12 @@ describe('the team case constants (design section 3)', () => {
   });
 
   it('counts the 180 case days from the last activity and the 14 invite days from creation', () => {
-    expect(T.teamCaseEndsAt(1_000)).toBe(1_000 + 180 * 86_400_000);
-    expect(T.teamInviteEndsAt(1_000)).toBe(1_000 + 14 * 86_400_000);
+    // in January (no clock change in between) calendar days are exactly 24-hour days
+    const january = Date.UTC(2026, 0, 5, 12);
+    expect(T.teamCaseEndsAt(january, 'Asia/Riyadh')).toBe(january + 180 * 86_400_000);
+    expect(T.teamInviteEndsAt(january)).toBe(january + 14 * 86_400_000);
+    // the server's own rule has a day of room
+    expect(T.teamCaseStopsAt(january)).toBe(january + 181 * 86_400_000);
   });
 
   it('knows the shape of an id: 16 URL-safe characters (an entry id: 12)', () => {

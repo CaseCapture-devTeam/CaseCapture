@@ -6,7 +6,7 @@ import { createTestContext, type TestContext } from '../test/helpers.js';
 import { BOTH_SIDES_PAID, api, json, makeUser, submitPlanRequest, submitTopupRequest } from '../test/adminHelpers.js';
 import { adminAuditLog, appSettings, notifications, referralRewards, users, walletLedger } from '../db/schema.js';
 import { runAtomic } from '../db/atomic.js';
-import { DAY_MS, utcMonthStart } from '../lib/billingMath.js';
+import { DAY_MS, ownerMonthStart } from '../lib/billingMath.js';
 import { ensureReferralCode, referralRewardOnRegisterStmts } from '../services/referrals.js';
 import { createUser } from '../services/users.js';
 
@@ -503,7 +503,7 @@ describe('GET /v1/admin/referrals (the invites log)', () => {
 
   it('keeps the statuses when the month changes (a capped invite stays capped)', async () => {
     const { ctx, owner, a1 } = await scenario();
-    ctx.setNow(utcMonthStart(ctx.now(), 2) + DAY_MS);
+    ctx.setNow(ownerMonthStart(ctx.now(), 2) + DAY_MS);
     const body = await json(await api(ctx, owner.token, '/v1/admin/referrals?status=rewarded'));
     expect(body.items.map((r: AdminReferralRow) => r.inviteeId)).toEqual([a1.id]);
     await ctx.close();

@@ -1,3 +1,4 @@
+import { userTimeZone } from '@/lib/dates';
 import { rewardWeek, shareStanding, type LevelId, type LevelInfo, type LicenceRewards, type ShareStanding } from '@casecapture/shared';
 import type { Standing } from '@/features/billing/logic';
 import { levelProgress } from '@/features/engagement/levels';
@@ -181,7 +182,8 @@ export interface WeekView {
 }
 
 export function weekView(rewards: LicenceRewards, now: number): WeekView {
-  const week = rewardWeek(now);
+  // the week is the one on the dentist's own calendar (Saturday 00:00 in their zone), the same the server counted their cases in
+  const week = rewardWeek(now, userTimeZone());
   if (week > rewards.week) {
     const { lastWeek } = rewards.streak;
     const alive = lastWeek !== null && lastWeek >= week - 1;

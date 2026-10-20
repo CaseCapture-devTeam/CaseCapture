@@ -7,6 +7,7 @@ import { startSync, stopSync } from '@/features/sync/engine';
 import { startBilling, stopBilling } from '@/features/billing/lifecycle';
 import { startDrive, stopDrive } from '@/features/drive/lifecycle';
 import { startPrefs, stopPrefs } from '@/features/prefs/sync';
+import { startTimeZoneReport, stopTimeZoneReport } from '@/features/prefs/timeZone';
 import { startLive, stopLive } from '@/features/live/line';
 import { startNotes, stopNotes } from '@/features/syncnotes/appRuntime';
 import { startPulse, stopPulse } from '@/features/pulse/start';
@@ -62,6 +63,8 @@ export function loadUserState() {
     stopCrossTab = followOtherTabs(userId);
     // The live account: ask the server every ~20 seconds (while visible) whether anything changed, and keep the library file in step.
     startPulse(userId);
+    // Tell the server which time zone this dentist lives in (a place name, only when it changed), so the dates it writes match the phone. Not in the tests.
+    if (import.meta.env.MODE !== 'test') startTimeZoneReport(userId);
     // The live line: the server says which part changed the moment it does; the pulse above becomes the safety check while it is open.
     if (import.meta.env.MODE !== 'test') startLive(userId);
     // Phone notifications (team cases, support, payments, rewards): on by default, so a phone whose browser already allowed them registers itself here; the server and
@@ -117,6 +120,7 @@ export function resetUserState() {
   stopTinyFill();
   stopBilling();
   stopPrefs();
+  stopTimeZoneReport();
   stopContentRefresh();
   useEditor.setState({ c: null, photos: [], loading: false, missing: false, save: 'idle', savedAt: 0, past: [], future: [] });
   useSettings.setState({ ...DEFAULT_SETTINGS, loaded: false });

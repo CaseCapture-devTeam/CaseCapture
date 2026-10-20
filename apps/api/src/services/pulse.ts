@@ -1,10 +1,11 @@
 import { sql } from 'drizzle-orm';
-import { TEAM_CASE_DAYS, type PulseResponse } from '@casecapture/shared';
+import { TEAM_CASE_DAYS, TEAM_CASE_SERVER_SLACK_DAYS, type PulseResponse } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
 import { selectBatch } from '../db/atomic.js';
 import { supportSummaryFrom, supportSummaryQueries } from './support.js';
 import { subscriptionsFingerprintSql } from './subscriptions.js';
 import { DRIVE_BEAT_KEY } from './prefs.js';
+import { TIME_ZONE_KEY } from './timeZone.js';
 
 /**
  * The pulse (GET /v1/me/pulse): a handful of short fingerprints that tell an open app WHICH part of the account changed, so it refreshes only that part.
@@ -25,11 +26,11 @@ const fp = (rows: readonly Row[] | undefined): string => {
 };
 
 /**
- * `prefs`: every row of `user_prefs` of the account except the Drive beat. That is the synced preferences AND the two server-internal rows (the clinic logo and the
+ * `prefs`: every row of `user_prefs` of the account except the Drive beat and the time zone (a server-internal note that no device reads back). That is the synced preferences AND the two server-internal rows (the clinic logo and the
  * library file), so a logo or library change moves it as well. The beat has its own part (`drive`): a beat after every upload would otherwise make every device pull its preferences again.
  */
 const prefsQuery = (userId: string) =>
-  sql`select count(*) || ':' || coalesce(max(updated_at), 0) || ':' || coalesce(sum(updated_at), 0) as fp from user_prefs where user_id = ${userId} and key <> ${DRIVE_BEAT_KEY}`;
+  sql`select count(*) || ':' || coalesce(max(updated_at), 0) || ':' || coalesce(sum(updated_at), 0) as fp from user_prefs where user_id = ${userId} and key <> ${DRIVE_BEAT_KEY} and key <> ${TIME_ZONE_KEY}`;
 
 /** `drive`: when a device last said "my Google Drive changed" (the server's clock; 0 when never). A time only. */
 const driveQuery = (userId: string) => sql`select coalesce(max(updated_at), 0) as fp from user_prefs where user_id = ${userId} and key = ${DRIVE_BEAT_KEY}`;
@@ -70,7 +71,7 @@ const bellQuery = (userId: string) =>
 const teamQuery = (userId: string, now: number) =>
   sql`select count(*) || ':' || coalesce(max(c.changed_at), 0) || ':' || coalesce(sum(c.body_rev + c.entry_count), 0)
     || coalesce((select ':' || b.n || '.' || b.newest from (select count(*) as n, max(kb.created_at) as newest from team_key_boxes kb where kb.user_id = ${userId}) b where b.n > 0), '') as fp from team_cases c
-    where c.active_at > ${now - TEAM_CASE_DAYS * 86_400_000}
+    where c.active_at > ${now - (TEAM_CASE_DAYS + TEAM_CASE_SERVER_SLACK_DAYS) * 86_400_000}
       and (c.lead_id = ${userId} or exists (select 1 from team_members tm where tm.team_case_id = c.id and tm.user_id = ${userId} and tm.removed_at is null))`;
 
 /** How many cases of the account are counted on any device and not deleted (anonymous rows: a random id and totals, see case_fingerprints). */

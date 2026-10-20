@@ -1,3 +1,5 @@
+import { userTimeZone } from '@/lib/dates';
+import { isRealTime, localDay } from '@casecapture/shared';
 import { rootOf, plainToothOption } from '@casecapture/shared';
 import type { CaseRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
@@ -222,7 +224,7 @@ export function toothStoriesOf(env: ToothStoryEnv): ToothStories {
   }
 
   // the year is shown only when the story spans years
-  const years = new Set(drafts.flatMap((d) => d.shots.map((s) => (s.at ? new Date(s.at).getUTCFullYear() : 0)).filter(Boolean)));
+  const years = new Set(drafts.flatMap((d) => d.shots.map((s) => (isRealTime(s.at) ? localDay(s.at, userTimeZone()).slice(0, 4) : '')).filter(Boolean)));
   const withYear = years.size > 1;
   const teeth: StoryTooth[] = drafts.map((d, i): StoryTooth => {
     const photos: StoryToothPhoto[] = d.shots

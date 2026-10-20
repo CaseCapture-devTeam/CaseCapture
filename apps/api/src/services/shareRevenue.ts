@@ -1,3 +1,4 @@
+import { localDayNumber } from '@casecapture/shared';
 import { and, eq, sql } from 'drizzle-orm';
 import {
   SHARE_ASKS_PER_LINK_MAX,
@@ -22,7 +23,8 @@ import { isUniqueViolation, queryRows, rowsOfBatchEntry, type BatchItem } from '
 import { shareLinks } from '../db/schema.js';
 import { num } from '../db/sql.js';
 import { ApiError } from '../lib/errors.js';
-import { DAY_MS } from '../lib/billingMath.js';
+import { DAY_MS, endAfterDays } from '../lib/billingMath.js';
+import { timeZoneValueSql, zoneFromValue } from './timeZone.js';
 import { newStorageKey } from './files.js';
 import { noticePushStmt, emitProbe } from './pushNotify.js';
 import { emitNudge } from './live.js';
@@ -171,7 +173,8 @@ export async function registerShareExtra(deps: ShareDeps, userId: string, body: 
     if (!link) throw new ApiError(404, 'not_found', 'Share link not found.');
     startsAt = Math.max(now, num(link.last_end));
   }
-  const endsAt = startsAt + SHARE_EXTRA_DAYS * DAY_MS;
+  // 30 CALENDAR days at the same clock time on Egypt's calendar (the date "ends 18 Nov" the dentist reads), not 30 x 24 hours
+  const endsAt = endAfterDays(startsAt, SHARE_EXTRA_DAYS);
   const items: BatchItem<'sqlite'>[] = [
     db.all(sql`insert into share_extras (id, user_id, share_id, starts_at, ends_at, created_at)
       select ${body.id}, ${userId}, ${body.shareId ?? null}, ${startsAt}, ${endsAt}, ${now}
@@ -199,26 +202,29 @@ export async function registerShareExtra(deps: ShareDeps, userId: string, body: 
  */
 export async function shareInsights(deps: ShareDeps, userId: string, id: string, now: number): Promise<ShareInsightsDto> {
   const { db } = deps;
-  // 14 buckets of 24 hours ending now: an open at `now` is in the last one, one exactly 14 days ago is gone.
-  const since = now - SHARE_INSIGHT_DAYS * DAY_MS + 1;
+  // The last 14 calendar days on the dentist's own calendar, today the last one. The rows are read from a little further back and put into days below, with the dentist's zone
+  // (the database has no time zones), so a day is a real day even across a clock change.
+  const since = now - (SHARE_INSIGHT_DAYS + 1) * DAY_MS;
   const raw = (await db.batch([
-    db.all(sql`select ${planKindSql(userId, now)} as kind, (select open_count from share_links where id = ${id} and user_id = ${userId}) as opens, exists (select 1 from share_links where id = ${id} and user_id = ${userId}) as there`),
+    db.all(sql`select ${planKindSql(userId, now)} as kind, ${timeZoneValueSql(sql`${userId}`)} as tz, (select open_count from share_links where id = ${id} and user_id = ${userId}) as opens, exists (select 1 from share_links where id = ${id} and user_id = ${userId}) as there`),
     db.all(sql`select count(*) as people, coalesce(sum(device = 'phone'), 0) as phone, coalesce(sum(device = 'tablet'), 0) as tablet, coalesce(sum(device = 'pc'), 0) as pc,
         coalesce(sum(scroll_pct >= ${SHARE_READ_TO_END_PCT}), 0) as read_end, coalesce(sum(asked), 0) as asked, coalesce(sum(downloaded), 0) as downloaded
       from share_visits where share_id = ${id} and owner_user_id = ${userId}`),
     db.all(sql`select coalesce(nullif(city, ''), nullif(region, '')) as name, country, count(*) as n from share_visits
       where share_id = ${id} and owner_user_id = ${userId} and coalesce(nullif(city, ''), nullif(region, '')) is not null group by name, country order by n desc, name limit 3`),
     db.all(sql`select label, n from share_zooms where share_id = ${id} and exists (select 1 from share_links where id = ${id} and user_id = ${userId}) order by n desc, label limit 3`),
-    db.all(sql`select cast((opened_at - ${since}) / ${DAY_MS} as integer) as d, count(*) as n from share_visits where share_id = ${id} and owner_user_id = ${userId} and opened_at >= ${since} group by d`),
+    db.all(sql`select opened_at from share_visits where share_id = ${id} and owner_user_id = ${userId} and opened_at >= ${since} order by opened_at desc limit 5000`),
   ] as unknown as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
   const head = rowsOfBatchEntry(raw[0])[0];
   if (head?.kind !== 'pro') throw new ApiError(403, 'share_pro_only', 'This is part of the Pro plan.');
   if (num(head.there) !== 1) throw new ApiError(404, 'not_found', 'Share link not found.');
   const stats = rowsOfBatchEntry(raw[1])[0] ?? {};
   const days = Array.from({ length: SHARE_INSIGHT_DAYS }, () => 0);
+  const zone = zoneFromValue(head.tz);
+  const today = localDayNumber(now, zone);
   for (const r of rowsOfBatchEntry(raw[4])) {
-    const d = num(r.d);
-    if (d >= 0 && d < SHARE_INSIGHT_DAYS) days[d] = num(r.n);
+    const d = SHARE_INSIGHT_DAYS - 1 - (today - localDayNumber(num(r.opened_at), zone));
+    if (d >= 0 && d < SHARE_INSIGHT_DAYS) days[d] = (days[d] ?? 0) + 1;
   }
   const devices = { phone: num(stats.phone), tablet: num(stats.tablet), pc: num(stats.pc) };
   return {

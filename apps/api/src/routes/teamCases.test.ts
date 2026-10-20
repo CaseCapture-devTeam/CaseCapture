@@ -16,7 +16,9 @@ import {
   openTeamCaseResponseSchema,
   publicTeamInviteResponseSchema,
   teamCaseDtoSchema,
+  teamCaseEndsAt,
   teamInviteDtoSchema,
+  teamInviteEndsAt,
   teamNoticeDataSchema,
 } from '@casecapture/shared';
 import { createTestContext, type TestContext } from '../test/helpers.js';
@@ -80,7 +82,7 @@ describe('POST /v1/team-cases', () => {
       createdAt: ctx.now(),
       activeAt: ctx.now(),
       changedAt: ctx.now(),
-      endsAt: ctx.now() + 180 * DAY,
+      endsAt: teamCaseEndsAt(ctx.now()),
       lastSeq: 0,
     });
     const [row] = await rows(ctx, sql`select * from team_cases`);
@@ -171,7 +173,7 @@ describe('GET /v1/team-cases', () => {
     expect(files()).toBe(2);
     expect((await del(c.lead, `/v1/team-cases/${c.id}/members/${member.id}`)).status).toBe(200);
     expect(await json(await get(member, '/v1/team-cases'))).toEqual({ led: [], joined: [] });
-    ctx.advance(180 * DAY);
+    ctx.advance(181 * DAY); // 180 promised + a day of room
     expect(await json(await get(member, '/v1/team-cases'))).toEqual({ led: [], joined: [] });
     // the lead's own list purges the expired row and, because the batch saw queued keys, drains them in the same request
     expect(await json(await get(c.lead, '/v1/team-cases'))).toEqual({ led: [], joined: [] });
@@ -226,7 +228,7 @@ describe('GET /v1/team-cases/:id', () => {
     expect(new Set(answers.map((a) => JSON.stringify(a))).size).toBe(1);
     expect(await answers[0]).toMatchObject({ error: { code: 'team_case_gone' } });
     expect((await openCase(ctx, member, c.id)).status).toBe(200);
-    ctx.advance(180 * DAY + 1000);
+    ctx.advance(181 * DAY + 1000);
     expect((await openCase(ctx, member, c.id)).status).toBe(404);
     expect((await openCase(ctx, c.lead, c.id)).status).toBe(404);
   });
@@ -759,7 +761,7 @@ describe('invites', () => {
     const res = await call(ctx, c.lead.token, 'POST', `/v1/team-cases/${c.id}/invites`, { role: 'contributor', stageGrant: grant });
     expect(res.status).toBe(201);
     const { invite: dto } = await json(res);
-    expect(teamInviteDtoSchema.parse(dto)).toEqual({ id: dto.id, role: 'contributor', stageGrant: grant, forUserId: null, uses: 0, maxUses: 1, createdAt: ctx.now(), expiresAt: ctx.now() + 14 * DAY, revokedAt: null });
+    expect(teamInviteDtoSchema.parse(dto)).toEqual({ id: dto.id, role: 'contributor', stageGrant: grant, forUserId: null, uses: 0, maxUses: 1, createdAt: ctx.now(), expiresAt: teamInviteEndsAt(ctx.now()), revokedAt: null });
     for (const body of [{ role: 'lead' }, { role: 'viewer', stageGrant: 'tiny' }, { role: 'viewer', forUserId: 'nope' }, {}, { role: 'viewer', extra: 1 }]) {
       expect((await call(ctx, c.lead.token, 'POST', `/v1/team-cases/${c.id}/invites`, body)).status).toBe(422);
     }
@@ -882,10 +884,11 @@ describe('POST /v1/team-invites/:id/accept', () => {
     const c = await startCase(ctx);
     const inviteId = await invite(ctx, c);
     const guest = await makeUser(ctx, 'user');
-    ctx.advance(14 * DAY - 1);
-    // 14 days minus a millisecond: still alive (do not use it up: check the public preview instead)
+    const inviteEnd = teamInviteEndsAt(ctx.now()); // 14 CALENDAR days later at the same clock time in Cairo
+    ctx.setNow(inviteEnd - 1);
+    // a millisecond before the end: still alive (do not use it up: check the public preview instead)
     expect((await call(ctx, null, 'GET', `/v1/public/team-invite/${inviteId}`)).status).toBe(200);
-    ctx.advance(1);
+    ctx.setNow(inviteEnd);
     for (const id of [inviteId, 'AAAAAAAAAAAAAAAA', 'bad']) {
       const res = await accept(ctx, guest, id);
       expect(res.status).toBe(404);
@@ -979,7 +982,7 @@ describe('POST /v1/team-invites/:id/accept', () => {
     expect((await accept(ctx, await makeUser(ctx, 'user'), fresh)).status).toBe(200);
     ctx.advance(179 * DAY + 23 * HOUR); // 349 days after the publish, 179 d 23 h after the accept
     expect((await openCase(ctx, c.lead, c.id)).status).toBe(200);
-    ctx.advance(2 * HOUR);
+    ctx.advance(DAY + 2 * HOUR); // 181 days after the accept: 180 promised + a day of room
     expect((await openCase(ctx, c.lead, c.id)).status).toBe(404);
   });
 
@@ -1109,7 +1112,7 @@ describe('DELETE /v1/team-cases/:id (stop sharing)', () => {
 // ---------------------------------------------------------------- expiry
 
 describe('the 180 days', () => {
-  it('alive at 179 d 23 h, gone at 180 d + 1 s, for the lead, the members and every route', async () => {
+  it('alive at 179 d 23 h and still at 180 d + 1 s (a day of room), gone at 181 d + 1 s, for the lead, the members and every route', async () => {
     const c = await startCase(ctx);
     const m = await addMember(ctx, c);
     const { id: blobId } = await json(await uploadBlob(ctx, c.lead, c.id));
@@ -1120,8 +1123,10 @@ describe('the 180 days', () => {
       expect((await get(u, `/v1/team-cases/${c.id}/body`)).status).toBe(200);
       expect((await get(u, `/v1/team-cases/${c.id}/blobs/${blobId}`)).status).toBe(200);
     }
-    expect(await json(await get(m, '/v1/team-cases'))).toMatchObject({ joined: [{ id: c.id, endsAt: activeAt + 180 * DAY }] });
+    expect(await json(await get(m, '/v1/team-cases'))).toMatchObject({ joined: [{ id: c.id, endsAt: teamCaseEndsAt(activeAt) }] });
     ctx.setNow(activeAt + 180 * DAY + 1000);
+    expect((await openCase(ctx, c.lead, c.id)).status).toBe(200); // the date shown was calendar days, the server keeps a day more
+    ctx.setNow(activeAt + 181 * DAY + 1000);
     for (const u of [c.lead, m]) {
       expect((await openCase(ctx, u, c.id)).status).toBe(404);
       expect((await get(u, `/v1/team-cases/${c.id}/body`)).status).toBe(404);
@@ -1182,7 +1187,7 @@ describe('GET /v1/public/team-invite/:id', () => {
       expect(res.status).toBe(404);
       answers.push(JSON.stringify(await json(res)));
     }
-    ctx.advance(14 * DAY);
+    ctx.advance(teamInviteEndsAt(ctx.now()) - ctx.now());
     const expired = await preview(inviteId);
     expect(expired.status).toBe(404);
     answers.push(JSON.stringify(await json(expired)));

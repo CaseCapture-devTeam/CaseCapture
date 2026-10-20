@@ -1,3 +1,5 @@
+import { startOfLocalDay } from '@casecapture/shared';
+import { REPORT_TIME_ZONE } from '../lib/localTime.js';
 import { sql } from 'drizzle-orm';
 import type { AiReadInfo, PaymentsAutoSettings, ReaderHealthResponse, ReceiptRead } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
@@ -48,7 +50,7 @@ export async function resolveReader(deps: ReaderDeps, choice: ReaderChoice): Pro
 
 // ---------------------------------------------------------------- the limits
 
-export const spentTodaySql = (now: number) => sql`select coalesce(sum(cost_micro_usd), 0) as n from receipt_reads where created_at >= ${now - (now % DAY_MS)}`;
+export const spentTodaySql = (now: number) => sql`select coalesce(sum(cost_micro_usd), 0) as n from receipt_reads where created_at >= ${startOfLocalDay(now, REPORT_TIME_ZONE)}`;
 export const readsLastHourSql = (userId: string, now: number) =>
   sql`select count(*) as n from receipt_reads where user_id = ${userId} and source = 'submit' and created_at >= ${now - 60 * 60 * 1000} and coalesce(reason, '') not in (${sql.join(
     NOT_A_REAL_ASK.map((r) => sql`${r}`),

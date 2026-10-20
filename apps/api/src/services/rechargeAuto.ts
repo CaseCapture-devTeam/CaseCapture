@@ -1,3 +1,5 @@
+import { startOfLocalDay } from '@casecapture/shared';
+import { REPORT_TIME_ZONE } from '../lib/localTime.js';
 import { sql } from 'drizzle-orm';
 import {
   AUTO_CHECKS,
@@ -138,7 +140,7 @@ const refTakenSql = (refs: string[], excludeId?: string) =>
 const hashTakenSql = (hashes: string[], excludeId?: string) => sql`select count(*) as n from payment_requests where image_hash in (${sqlValues(hashes)}) and id is not ${excludeId ?? null}`;
 const approvedBeforeSql = (userId: string) => sql`select count(*) as n from payment_requests where user_id = ${userId} and status = 'approved'`;
 const autoTodaySql = (userId: string, now: number) =>
-  sql`select coalesce(sum(amount), 0) as n from payment_requests where user_id = ${userId} and status = 'approved' and auto_approved_at >= ${now - (now % DAY_MS)}`;
+  sql`select coalesce(sum(amount), 0) as n from payment_requests where user_id = ${userId} and status = 'approved' and auto_approved_at >= ${startOfLocalDay(now, REPORT_TIME_ZONE)}`;
 
 /** Everything the checks need, in ONE database call (six small selects in one batch). */
 export async function loadAutoFacts(db: Db, q: AutoFactsQuery): Promise<AutoFacts> {
