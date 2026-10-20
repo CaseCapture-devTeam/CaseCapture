@@ -8,7 +8,7 @@ import { PointPhotoSheet, type PointTarget } from '@/features/cases/editor/Point
 import { pointKeyOfItem } from '@/features/cases/pointPhotos';
 import { TEETH_TOOL } from '@/features/cases/cycle/autoDiagnosis';
 import { rowIdOf } from '@/features/cases/toothRows';
-import { optionRows, parseToothChart, recordedTeeth } from './model';
+import { optionRows, parseToothChart, recordedTeeth, type ToothChartData } from './model';
 import { toothText } from './numbering';
 import { useToothTree } from './options.store';
 import { cx } from '@/ui/primitives';
@@ -24,13 +24,14 @@ import type { Lang } from '../schema';
  * the row (which scrolls sideways when it is full); a finding taken off removes its button, and an empty row says so in words in the same height. So a tap on an
  * option below never pushes it up or down.
  */
-export function ToothPhotos({ teeth, held, nodes, labels, lang }: { teeth: readonly string[]; held: readonly string[]; nodes: readonly ToothOption[]; labels?: ToothOptionLabels; lang: Lang }) {
+export function ToothPhotos({ teeth, held, nodes, labels, lang, chart: given }: { teeth: readonly string[]; held: readonly string[]; nodes: readonly ToothOption[]; labels?: ToothOptionLabels; lang: Lang; chart?: ToothChartData }) {
   const { t } = useTranslation();
   const c = useEditor((s) => s.c);
   const photos = useEditor((s) => s.photos);
   const [target, setTarget] = useState<PointTarget | null>(null);
   const tree = useToothTree(c?.specialty);
-  const chart = useMemo(() => parseToothChart(c?.widgets?.[TEETH_TOOL], tree), [c?.widgets, tree]);
+  const stored = useMemo(() => parseToothChart(c?.widgets?.[TEETH_TOOL], tree), [c?.widgets, tree]);
+  const chart = given ?? stored;
   if (!c) return null;
 
   const usable = usablePhotoIds(photos, c.specialty);

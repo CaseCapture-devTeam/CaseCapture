@@ -23,6 +23,7 @@ import { OptionPicker, type OptionPickerProps, type PickerSuggestion } from './O
 import { toothName, toothText, type NumberingSystem } from './numbering';
 import { parseToothPlan, toothOverride } from './planModel';
 import type { ChartHost } from './host';
+import type { ToothChartData } from './model';
 import { ToothPhotos } from './ToothPhotos';
 import { ToothStoryView } from './ToothStoryView';
 import { groupWords, type ToothGroup } from './toothGroups';
@@ -70,6 +71,8 @@ export interface ChartPanelProps {
    * in a place that is always there. See cases/cycle/DecideBlock.tsx.
    */
   decide?: ReactNode;
+  /** The findings chart being edited (the camera of a finding needs its groups to tell the rows of a finding apart). Missing: the open case's own chart. */
+  chart?: ToothChartData;
   /** The footer's "Next problem" button (the chart works out which problem it is). Missing: no button. */
   nextProblem?: { label: string; onGo: (keyboard: boolean) => void };
 }
@@ -107,7 +110,7 @@ export function usePanelHeading(teeth: readonly string[], group: ToothGroup | nu
   );
 }
 
-export function ChartPanel({ kind, teeth, lang, tree, picker, suggestions, last, held, onToggle, note, canClear, onClear, system = 'FDI', host, decide, labelledBy }: ChartPanelProps & { labelledBy?: string }) {
+export function ChartPanel({ kind, teeth, lang, tree, picker, suggestions, last, held, onToggle, note, canClear, onClear, system = 'FDI', host, decide, chart, labelledBy }: ChartPanelProps & { labelledBy?: string }) {
   const { t } = useTranslation();
   const ns = kind === 'plan' ? 'toothPlan' : 'widgets.teeth';
   const one = teeth.length === 1 ? teeth[0]! : null;
@@ -139,7 +142,7 @@ export function ChartPanel({ kind, teeth, lang, tree, picker, suggestions, last,
     <div role="region" aria-labelledby={labelledBy} data-chart-panel className="flex flex-col gap-3">
       {one && <ToothStory fdi={one} tree={tree} lang={lang} kind={kind} host={host} oneLineSteps={!!decide} />}
       {/* The findings chart in the case editor: a camera for each finding the teeth hold (never on the planning chart or the team page). */}
-      {kind === 'findings' && !host && <ToothPhotos teeth={teeth} held={held} nodes={picker.nodes} labels={picker.labels} lang={lang} />}
+      {kind === 'findings' && !host && <ToothPhotos teeth={teeth} held={held} nodes={picker.nodes} labels={picker.labels} lang={lang} {...(chart ? { chart } : {})} />}
       {repeat && (
         <button
           type="button"

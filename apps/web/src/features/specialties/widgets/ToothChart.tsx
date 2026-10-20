@@ -216,6 +216,7 @@ export function ToothChart({ value, onChange, specialty, host }: WidgetEditorPro
             held: heldByAll,
             onToggle: applyToSelected,
             note: targets.length ? { value: noteMixed ? '' : (noteTexts[0] ?? ''), max: NOTE_MAX, mixed: noteMixed, onChange: editNote } : undefined,
+            chart: data,
             canClear: targets.some((f) => !!data.teeth[f]),
             onClear: clearSelected,
             ...(host ? { host } : {}),

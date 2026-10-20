@@ -33,7 +33,13 @@ const opts = (over: Partial<ContentOptions> = {}): ContentOptions => ({
   ...over,
 });
 const planChart = (teeth: Record<string, string[]>) => ({ formatVersion: 1, teeth: Object.fromEntries(Object.entries(teeth).map(([f, p]) => [f, { plan: p }])) });
-const findingsChart = (teeth: Record<string, string[]>) => ({ formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: Object.fromEntries(Object.entries(teeth).map(([f, s]) => [f, { status: s }])) });
+/** A findings chart as the pop-up writes it: the teeth that hold the same option were chosen together (one row of the diagnosis for each option). */
+const findingsChart = (teeth: Record<string, string[]>) => {
+  const by: Record<string, string[]> = {};
+  for (const [f, s] of Object.entries(teeth)) for (const o of s) (by[o] ??= []).push(f);
+  const groups = Object.fromEntries(Object.entries(by).filter(([, l]) => l.length > 1).map(([o, l]) => [o, [l]]));
+  return { formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: Object.fromEntries(Object.entries(teeth).map(([f, s]) => [f, { status: s }])), ...(Object.keys(groups).length ? { _groups: groups } : {}) };
+};
 const on = (teeth: readonly string[], ...ids: string[]): Record<string, string[]> => Object.fromEntries(teeth.map((f) => [f, ids]));
 const UPPER = [...ARCH_ORDER.permanent.upper];
 const ALL = teethOf('permanent');

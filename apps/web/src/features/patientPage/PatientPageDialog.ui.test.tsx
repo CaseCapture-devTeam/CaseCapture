@@ -1075,7 +1075,7 @@ describe('Patient page: photos of the findings', () => {
 
   it('says the tooth a photo was taken for: its own tooth, else the teeth of the finding', async () => {
     await withFindings();
-    c.widgets = { teeth: { formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: { '16': { status: ['caries.deep'] }, '26': { status: ['caries.deep'] } } }, teethPlan: { formatVersion: 1, teeth: { '16': { plan: ['rct'] } } } };
+    c.widgets = { teeth: { formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: { '16': { status: ['caries.deep'] }, '26': { status: ['caries.deep'] } }, _groups: { 'caries.deep': [['16', '26']] } }, teethPlan: { formatVersion: 1, teeth: { '16': { plan: ['rct'] } } } };
     await saveCase(c);
     await render();
     // the finding's own words name its teeth; the tooth a photo was taken for is added only when the words do not say that one tooth

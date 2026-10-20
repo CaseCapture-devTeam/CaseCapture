@@ -51,6 +51,10 @@ const sameItem = (a: ProblemPlanItem, b: ProblemPlanItem): boolean => sameChip(a
 /** The links of `c` that name a tooth row that is no longer there, carried to the rows that hold their teeth. The fields that changed (fresh values), or null when nothing moves. */
 export function carryRowLinks(c: RowLinks, rows: readonly RowRef[], opts: CarryOptions): RowLinks | null {
   if (!rows.length) return null;
+  // (a quick look at the raw keys first: most cases have nothing stored under a tooth row, and this runs on every read of the diagnosis)
+  const rawKeys = [...Object.keys(c.pointPhotos?.points ?? {}), ...Object.keys(c.pointKinds?.k ?? {}), ...Object.keys(c.problemPlans ?? {})].filter((k) => rowIdOfKey(k) !== null);
+  const ids = new Set(rows.map((r) => r.id));
+  if (rawKeys.every((k) => ids.has(rowIdOfKey(k)!))) return null;
   const photos = parsePointPhotos(c.pointPhotos);
   const kinds = parsePointKinds(c.pointKinds);
   const plans = parseProblemPlans(c.problemPlans);
@@ -58,7 +62,6 @@ export function carryRowLinks(c: RowLinks, rows: readonly RowRef[], opts: CarryO
   for (const k of [...Object.keys(photos?.points ?? {}), ...Object.keys(kinds?.k ?? {}), ...Object.keys(plans ?? {})]) if (rowIdOfKey(k) !== null) stored.add(k);
   if (!stored.size) return null;
 
-  const ids = new Set(rows.map((r) => r.id));
   const beforeTeeth = beforeMapOf(opts.before);
   const keyOf = (r: RowRef) => pointKeyOfItem({ tool: 'teeth', id: r.id });
   let nextPhotos: PointPhotos | undefined;
