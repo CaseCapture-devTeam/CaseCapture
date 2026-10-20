@@ -7,7 +7,8 @@
  *  - push                    : something happened (a colleague acted on a shared case, support replied, a payment was decided ...). Words it from the notice type
  *                              (the payload carries no text), shows ONE notification per case for team notices and per type for the rest (the tag), with the phone's
  *                              own sound and a short vibration; or, when a window of the app is open and in front, tells that window instead (it plays its own chime).
- *  - notificationclick       : brings the app to the front and opens the place the notice is about; opens a new window when none is open.
+ *  - notificationclick       : brings the app to the front and opens the place the notice is about; opens a new window when none is open. ALWAYS on the main
+ *                              address (MAIN_ORIGIN), even if this worker runs on another address.
  *  - pushsubscriptionchange  : the browser replaced the subscription; subscribes again and tells an open window (the app registers the new one
  *                              with the server; with no window open it does so the next time the app starts).
  *
@@ -110,6 +111,8 @@
   // (the full-colour icon would show as a plain square there).
   var BADGE = '/badge-96.png';
   var SHARED_LIST = '/cases/shared';
+  // The ONE address a tap opens, whichever address this worker happens to run on (a worker left over on a test address must never open that address).
+  var MAIN_ORIGIN = 'https://casecapture.pro';
   // Where a tap goes when the push cannot be read: Home.
   var HOME = '/';
   // A short double buzz; the phone's own notification sound plays too (a notification is never created "silent").
@@ -214,7 +217,7 @@
   function patientUrl(rec, page) {
     try {
       var u = new URL(rec && rec.url, self.location.origin);
-      if (u.origin === self.location.origin && u.pathname.indexOf('/p/' + page) === 0) return u.pathname + u.search + u.hash;
+      if ((u.origin === self.location.origin || u.origin === MAIN_ORIGIN) && u.pathname.indexOf('/p/' + page) === 0) return u.pathname + u.search + u.hash;
     } catch (e) {
       ignore(e);
     }
@@ -281,8 +284,18 @@
     return typeof url === 'string' && url.charAt(0) === '/' && url.charAt(1) !== '/' ? url : HOME;
   }
 
+  /** The full address of a place inside the app: always on the main address. */
+  function mainUrl(path) {
+    return MAIN_ORIGIN + path;
+  }
+
   async function onClick(event) {
     var url = safeUrl(event.notification && event.notification.data && event.notification.data.url);
+    // A worker that runs on any other address (a test address) cannot hand the tap to a window of the app: it opens the main address.
+    if (self.location.origin !== MAIN_ORIGIN) {
+      if (self.clients.openWindow) await self.clients.openWindow(mainUrl(url));
+      return;
+    }
     var origin = self.location.origin;
     var list = await windows();
     var ours = list.filter(function (c) {
@@ -308,7 +321,7 @@
         ignore(e); // fall through to a new window
       }
     }
-    if (self.clients.openWindow) await self.clients.openWindow(url);
+    if (self.clients.openWindow) await self.clients.openWindow(mainUrl(url));
   }
 
   async function onSubscriptionChange(event) {

@@ -20,7 +20,7 @@ interface FakeClient {
   focus: ReturnType<typeof vi.fn>;
 }
 const client = (over: Partial<FakeClient> = {}): FakeClient => ({
-  url: 'https://app.test/cases/shared',
+  url: 'https://casecapture.pro/cases/shared',
   focused: false,
   visibilityState: 'hidden',
   postMessage: vi.fn(),
@@ -33,7 +33,7 @@ const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebK
 const CHROME = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36';
 
 type Handler = (e: unknown) => void;
-function load(opts: { clients?: FakeClient[]; language?: string; userAgent?: string; showFailsOnce?: boolean } = {}) {
+function load(opts: { clients?: FakeClient[]; language?: string; userAgent?: string; showFailsOnce?: boolean; origin?: string } = {}) {
   const handlers: Record<string, Handler> = {};
   const shown: { title: string; options: Record<string, unknown> }[] = [];
   const opened: string[] = [];
@@ -43,7 +43,7 @@ function load(opts: { clients?: FakeClient[]; language?: string; userAgent?: str
   const worker = {
     addEventListener: (type: string, fn: Handler) => void (handlers[type] = fn),
     navigator: { language: opts.language ?? 'en-US', userAgent: opts.userAgent ?? CHROME },
-    location: { origin: 'https://app.test' },
+    location: { origin: opts.origin ?? 'https://casecapture.pro' },
     registration: {
       showNotification: vi.fn(async (title: string, options: Record<string, unknown>) => {
         if (opts.showFailsOnce && !failed) {
@@ -333,12 +333,12 @@ describe('push-sw.js: tapping a notification', () => {
     const w = load();
     const close = await tap(w, '/cases/shared/tc-1?tab=activity');
     expect(close).toHaveBeenCalled();
-    expect(w.opened).toEqual(['/cases/shared/tc-1?tab=activity']);
+    expect(w.opened).toEqual(['https://casecapture.pro/cases/shared/tc-1?tab=activity']);
   });
 
   it('brings an open window of the app to the front and sends it to the case (nothing reloads)', async () => {
     const other = client({ url: 'https://elsewhere.test/' });
-    const open = client({ url: 'https://app.test/cases', visibilityState: 'visible' });
+    const open = client({ url: 'https://casecapture.pro/cases', visibilityState: 'visible' });
     const w = load({ clients: [other, open] });
     await tap(w, '/cases/shared/tc-1?tab=journey&comments=p%3A1');
     expect(open.focus).toHaveBeenCalled();
@@ -348,8 +348,8 @@ describe('push-sw.js: tapping a notification', () => {
   });
 
   it('prefers the window that is in front', async () => {
-    const a = client({ url: 'https://app.test/a', visibilityState: 'visible' });
-    const b = client({ url: 'https://app.test/b', focused: true, visibilityState: 'visible' });
+    const a = client({ url: 'https://casecapture.pro/a', visibilityState: 'visible' });
+    const b = client({ url: 'https://casecapture.pro/b', focused: true, visibilityState: 'visible' });
     const w = load({ clients: [a, b] });
     await tap(w, '/cases/shared');
     expect(b.postMessage).toHaveBeenCalled();
@@ -357,18 +357,29 @@ describe('push-sw.js: tapping a notification', () => {
   });
 
   it('opens a new window when focusing the old one fails', async () => {
-    const c = client({ url: 'https://app.test/x' });
+    const c = client({ url: 'https://casecapture.pro/x' });
     c.focus.mockRejectedValue(new Error('not allowed'));
     const w = load({ clients: [c] });
     await tap(w, '/cases/shared/tc-2?tab=overview');
-    expect(w.opened).toEqual(['/cases/shared/tc-2?tab=overview']);
+    expect(w.opened).toEqual(['https://casecapture.pro/cases/shared/tc-2?tab=overview']);
+  });
+
+  it('opens the main address even when the worker itself runs on another address (a test address never gets opened), without handing the tap to a window there', async () => {
+    const stray = client({ url: 'https://old-test.example/cases', visibilityState: 'visible', focused: true });
+    const w = load({ origin: 'https://old-test.example', clients: [stray] });
+    await tap(w, '/cases/shared/tc-1?tab=journey');
+    expect(w.opened).toEqual(['https://casecapture.pro/cases/shared/tc-1?tab=journey']);
+    expect(stray.postMessage).not.toHaveBeenCalled();
+    const bad = load({ origin: 'https://old-test.example' });
+    await tap(bad, 'https://evil.test/');
+    expect(bad.opened).toEqual(['https://casecapture.pro/']);
   });
 
   it('only ever goes to a place inside the app', async () => {
     for (const bad of ['https://evil.test/', '//evil.test/x', 'javascript:alert(1)', undefined, 5]) {
       const w = load();
       await tap(w, bad);
-      expect(w.opened).toEqual(['/']);
+      expect(w.opened).toEqual(['https://casecapture.pro/']);
     }
   });
 });

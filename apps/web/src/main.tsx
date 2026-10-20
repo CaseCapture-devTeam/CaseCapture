@@ -1,5 +1,5 @@
 // Must stay the first import: a visit to `www.` leaves for the main address before anything of the app runs (see the file).
-import './app/oneAddress';
+import { movingAway } from './app/oneAddress';
 // ...and this one second: the question "which build is live?" goes out before the rest of the app is even read (see app/openUpdate.ts).
 import './app/openFetchEarly';
 import { StrictMode, Suspense, useEffect, type ReactNode } from 'react';
@@ -292,42 +292,45 @@ function routes(): RouteObject[] {
   ];
 }
 
-// What the "Sync details" log needs to know from the very first moment (requests' timing, hidden time, the service worker): free watchers, no timers.
-startDiagnostics();
+// On a test address nothing of the app starts: the move screen (app/moveToMain.ts) is all that runs there.
+if (!movingAway) {
+  // What the "Sync details" log needs to know from the very first moment (requests' timing, hidden time, the service worker): free watchers, no timers.
+  startDiagnostics();
 
-// Keep the installed app current, at once: a newer build is switched on the moment the app opens (below, before anything is drawn) and the moment one is
-// published while it is open, even in the middle of work. What is only in memory is put away first. See app/appUpdate.ts.
-registerUpdateFlushes();
-startAppUpdate();
-// An old page after a deploy can find a part of the app gone from the server: it quietly gets the latest version instead of showing an error.
-startChunkRecovery();
-// The big, rarely used engines (PDF, PowerPoint, readers...) are not in the first download; one the dentist already used is refreshed quietly after an update.
-startHeavyWarm();
+  // Keep the installed app current, at once: a newer build is switched on the moment the app opens (below, before anything is drawn) and the moment one is
+  // published while it is open, even in the middle of work. What is only in memory is put away first. See app/appUpdate.ts.
+  registerUpdateFlushes();
+  startAppUpdate();
+  // An old page after a deploy can find a part of the app gone from the server: it quietly gets the latest version instead of showing an error.
+  startChunkRecovery();
+  // The big, rarely used engines (PDF, PowerPoint, readers...) are not in the first download; one the dentist already used is refreshed quietly after an update.
+  startHeavyWarm();
 
-// The ONE motion policy: writes <html data-motion> before the first screen is drawn (see features/motion).
-bindFramerMotion();
-initMotion();
-// Read the saved sign-in (offline-safe), then keep it fresh in the background.
-startKeyboardSafe();
-startGlobalErrors();
-startSession();
-startSignOutReset();
-startAppConfig();
-// Catch the browser's "install this app" offer early, for the Install button in the side menu.
-startInstall();
-// The owner's published content, remembered from last time (works offline). It is downloaded after sign-in.
-startContent();
+  // The ONE motion policy: writes <html data-motion> before the first screen is drawn (see features/motion).
+  bindFramerMotion();
+  initMotion();
+  // Read the saved sign-in (offline-safe), then keep it fresh in the background.
+  startKeyboardSafe();
+  startGlobalErrors();
+  startSession();
+  startSignOutReset();
+  startAppConfig();
+  // Catch the browser's "install this app" offer early, for the Install button in the side menu.
+  startInstall();
+  // The owner's published content, remembered from last time (works offline). It is downloaded after sign-in.
+  startContent();
 
-// The first thing on opening: is a newer build live? If so the page is replaced right here by the new one (with the "Updating to the latest version…" screen)
-// and nothing below is drawn. Offline, slow (1.5 s at most) or already the newest: the app opens at once. See app/openUpdate.ts.
-void openUpdateCheck().then(() => {
-  createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-      <ErrorBoundary>
-        <RadixDirection>
-          <RouterProvider router={router} />
-        </RadixDirection>
-      </ErrorBoundary>
-    </StrictMode>,
-  );
-});
+  // The first thing on opening: is a newer build live? If so the page is replaced right here by the new one (with the "Updating to the latest version…" screen)
+  // and nothing below is drawn. Offline, slow (1.5 s at most) or already the newest: the app opens at once. See app/openUpdate.ts.
+  void openUpdateCheck().then(() => {
+    createRoot(document.getElementById('root')!).render(
+      <StrictMode>
+        <ErrorBoundary>
+          <RadixDirection>
+            <RouterProvider router={router} />
+          </RadixDirection>
+        </ErrorBoundary>
+      </StrictMode>,
+    );
+  });
+}
