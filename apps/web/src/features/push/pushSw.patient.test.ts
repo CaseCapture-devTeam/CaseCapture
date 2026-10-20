@@ -13,7 +13,7 @@ const source = readFileSync(join(root, 'public', 'push-sw.js'), 'utf8');
 const PAGE = 'AbCdEfGhIjKlMnOp';
 
 type Handler = (e: unknown) => void;
-function load(opts: { record?: unknown; noCache?: boolean; clients?: Array<{ url: string; focused: boolean; visibilityState: string; postMessage: () => void; focus: () => Promise<void> }> } = {}) {
+function load(opts: { origin?: string; record?: unknown; noCache?: boolean; clients?: Array<{ url: string; focused: boolean; visibilityState: string; postMessage: () => void; focus: () => Promise<void> }> } = {}) {
   const handlers: Record<string, Handler> = {};
   const shown: { title: string; options: Record<string, unknown> }[] = [];
   const opened: string[] = [];
@@ -21,7 +21,7 @@ function load(opts: { record?: unknown; noCache?: boolean; clients?: Array<{ url
   const worker = {
     addEventListener: (type: string, fn: Handler) => void (handlers[type] = fn),
     navigator: { language: 'en-US', userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/130' },
-    location: { origin: 'https://app.test' },
+    location: { origin: opts.origin ?? 'https://casecapture.pro' },
     registration: { showNotification: vi.fn(async (title: string, options: Record<string, unknown>) => void shown.push({ title, options })), pushManager: { subscribe: vi.fn() } },
     clients: { matchAll: vi.fn(async () => opts.clients ?? []), openWindow: vi.fn(async (u: string) => void opened.push(u)) },
     caches: opts.noCache
@@ -46,7 +46,7 @@ function load(opts: { record?: unknown; noCache?: boolean; clients?: Array<{ url
 
 describe('a patient\'s phone', () => {
   it('shows "News about your treatment" under the clinic\'s name from the phone\'s own record, with vibration, renotify and a tap that opens the page', async () => {
-    const w = load({ record: { clinic: "Dr Yousef's Clinic", url: `https://app.test/p/${PAGE}#KEYKEYKEY&l=en`, lang: 'en' } });
+    const w = load({ record: { clinic: "Dr Yousef's Clinic", url: `https://casecapture.pro/p/${PAGE}#KEYKEYKEY&l=en`, lang: 'en' } });
     await w.push({ type: 'patient_news', page: PAGE, lang: 'en' });
     expect(w.asked).toEqual([`cc-patient-pages/__pp/${PAGE}`]);
     expect(w.shown).toHaveLength(1);
@@ -57,13 +57,13 @@ describe('a patient\'s phone', () => {
   });
 
   it('words it in Arabic for an Arabic phone, right to left', async () => {
-    const w = load({ record: { clinic: 'عيادة', url: `https://app.test/p/${PAGE}#K`, lang: 'ar' } });
+    const w = load({ record: { clinic: 'عيادة', url: `https://casecapture.pro/p/${PAGE}#K`, lang: 'ar' } });
     await w.push({ type: 'patient_news', page: PAGE, lang: 'ar' });
     expect(w.shown[0]!.options).toMatchObject({ body: 'جديد عن علاجك', dir: 'rtl', lang: 'ar' });
   });
 
   it('is shown even when a window of the app is open and in front (the patient page never listens)', async () => {
-    const w = load({ record: { clinic: 'C', url: `/p/${PAGE}#K` }, clients: [{ url: `https://app.test/p/${PAGE}`, focused: true, visibilityState: 'visible', postMessage: vi.fn(), focus: async () => undefined }] });
+    const w = load({ record: { clinic: 'C', url: `/p/${PAGE}#K` }, clients: [{ url: `https://casecapture.pro/p/${PAGE}`, focused: true, visibilityState: 'visible', postMessage: vi.fn(), focus: async () => undefined }] });
     await w.push({ type: 'patient_news', page: PAGE, lang: 'en' });
     expect(w.shown).toHaveLength(1);
   });
@@ -79,7 +79,7 @@ describe('a patient\'s phone', () => {
   });
 
   it('only opens an address on this site that is the page itself (a record that points elsewhere falls back to the plain page address)', async () => {
-    for (const url of ['https://evil.test/p/' + PAGE + '#K', `https://app.test/other#K`, 'javascript:alert(1)', 5]) {
+    for (const url of ['https://evil.test/p/' + PAGE + '#K', `https://casecapture.pro/other#K`, 'javascript:alert(1)', 5]) {
       const w = load({ record: { clinic: 'C', url } });
       await w.push({ type: 'patient_news', page: PAGE, lang: 'en' });
       expect(w.shown[0]!.options.data, String(url)).toEqual({ url: `/p/${PAGE}` });
@@ -103,10 +103,20 @@ describe('a patient\'s phone', () => {
 
   it('a tap opens the page in a window of its own (never as a message to the app)', async () => {
     const post = vi.fn();
-    const w = load({ clients: [{ url: 'https://app.test/cases', focused: true, visibilityState: 'visible', postMessage: post, focus: async () => undefined }] });
+    const w = load({ clients: [{ url: 'https://casecapture.pro/cases', focused: true, visibilityState: 'visible', postMessage: post, focus: async () => undefined }] });
     await w.click(`/p/${PAGE}#KEY&l=en`);
-    expect(w.opened).toEqual([`/p/${PAGE}#KEY&l=en`]);
+    expect(w.opened).toEqual([`https://casecapture.pro/p/${PAGE}#KEY&l=en`]);
     expect(post).not.toHaveBeenCalled();
+  });
+});
+
+describe('a patient phone with a worker left on another address', () => {
+  it('keeps the patient page path and key from an old record, and a tap opens the main address', async () => {
+    const w = load({ origin: 'https://old-test.example', record: { clinic: 'C', url: `https://old-test.example/p/${PAGE}#KEY&l=ar` } });
+    await w.push({ type: 'patient_news', page: PAGE, lang: 'ar' });
+    expect(w.shown[0]!.options.data).toEqual({ url: `/p/${PAGE}#KEY&l=ar` });
+    await w.click(`/p/${PAGE}#KEY&l=ar`);
+    expect(w.opened).toEqual([`https://casecapture.pro/p/${PAGE}#KEY&l=ar`]);
   });
 });
 

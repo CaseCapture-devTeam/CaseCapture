@@ -373,6 +373,19 @@ export async function openUserDb(userId: string): Promise<CaseCaptureDB> {
   return db;
 }
 
+/**
+ * Opens one database by its name (`casecapture_<account id>` or the old `casecapture`) as the active one, whoever it belongs to. Only the move away from a test address uses it,
+ * to make a backup file of work that could not be sent (app/moveSend.ts); no one is signed in through it.
+ */
+export async function openNamedDb(name: string): Promise<CaseCaptureDB> {
+  db.close();
+  const next = new CaseCaptureDB(name);
+  await next.open();
+  db = next;
+  currentUserId = null;
+  return db;
+}
+
 /** Close the active user database (sign-out). The data stays on the device. */
 export function closeUserDb() {
   db.close();

@@ -37,7 +37,8 @@
   // notifications (see services/expiryNotices.ts); `scheduled` tells the crons apart by their expression (src/scheduled.ts DAILY_CRON). Environments do not reliably
   // inherit "triggers", so the preview copy lists them again below.
   "triggers": { "crons": ["0 5 * * SUN", "0 6 * * SUN", "0 7 * * *"] },
-  "vars": { "NODE_ENV": "production" },
+  // Production names the one public address everywhere (cross-origin allowance, Google Drive return address, links in e-mails and notifications).
+  "vars": { "NODE_ENV": "production", "WEB_ORIGIN": "https://casecapture.pro", "APP_URL": "https://casecapture.pro" },
   "env": {
     "preview": {
       "name": "casecapture-preview",
@@ -67,7 +68,7 @@
       "vars": {
         "NODE_ENV": "development",
         "DEV_SKIP_STAFF_MFA": "true",
-        "WEB_ORIGIN": "https://casecapture.pages.dev",
+        "WEB_ORIGIN": "https://casecapture.pro",
         "APP_URL": "https://casecapture.pro",
         "MAIL_FROM": "CaseCapture <hello@casecapture.pro>",
         // Google Drive backup: the PUBLIC id of the OAuth client (Google Cloud project "CaseCapture"). The secret that goes with it is

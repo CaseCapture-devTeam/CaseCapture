@@ -1,6 +1,6 @@
 # Cloudflare Pages project "casecapture": serves the built web app (apps/web/dist) and forwards /v1/* and /health
 # to the API Worker.
-# UNTIL LAUNCH: the main address (casecapture.pages.dev) runs on the TEST Worker/database ("casecapture-preview").
+# UNTIL LAUNCH: the main address (casecapture.pro) runs on the TEST Worker/database ("casecapture-preview").
 # AT LAUNCH (owner approves main): change the top-level service to "casecapture" (the real Worker + clean database).
 name = "casecapture"
 pages_build_output_dir = "../web/dist"

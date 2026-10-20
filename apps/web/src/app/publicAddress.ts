@@ -1,3 +1,5 @@
+import { isTestHost } from './testHosts';
+
 /**
  * The one address every link that LEAVES the app carries. The same app answers at the main address (casecapture.pro) and also at the
  * test addresses (`*.pages.dev`, `*.workers.dev`) and at `www.`. A file exported, a share link, a patient page or an invite written
@@ -28,7 +30,7 @@ const hostOf = (address: string): string => {
 export function publicOriginOf(loc: Pick<Location, 'origin' | 'hostname'>, main: string = MAIN_ADDRESS): string {
   if (!main) return loc.origin;
   const host = loc.hostname.toLowerCase();
-  if (host.endsWith('.pages.dev') || host.endsWith('.workers.dev')) return main;
+  if (isTestHost(host)) return main;
   const mainHost = hostOf(main);
   if (mainHost && host === `www.${mainHost}`) return main;
   return loc.origin;
