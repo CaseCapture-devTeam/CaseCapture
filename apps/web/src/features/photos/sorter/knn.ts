@@ -56,7 +56,12 @@ export function personalVote(e: Int8Array, examples: readonly Example[], special
   }
   let kind = '';
   let best = -1;
-  for (const [k, w] of weight) if (w > best) (best = w), (kind = k);
+  for (const [k, w] of weight) {
+    if (w > best) {
+      best = w;
+      kind = k;
+    }
+  }
   const share = best / total;
   const agree = top.filter((n) => n.ex.kind === kind);
   // enough weight must agree, and either one very alike photo or two that agree

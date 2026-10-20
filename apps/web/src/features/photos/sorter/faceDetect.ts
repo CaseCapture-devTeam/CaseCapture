@@ -8,6 +8,7 @@
 import type { FaceEvidence } from '../classifier';
 import type { FaceEngine, PixelSource, RawFace } from './vision';
 import { smallCanvasOf, withTimeout, type SmallCanvas } from './canvas';
+import { LazyEngine } from './lazy';
 
 /** What the browser's own FaceDetector looks like (only the parts used here). */
 interface NativeDetector {
@@ -69,9 +70,13 @@ function browserDeps(): FaceDeps {
         return null;
       }
     },
-    openVision: async () => (await import('./vision')).openFaceEngine(),
+    openVision: async () => {
+      // a browser that cannot decode a picture into pixels (createImageBitmap) cannot use the engine either: no download is started for nothing
+      if (typeof createImageBitmap === 'undefined') throw new Error('no picture decoding here');
+      return (await import('./vision')).openFaceEngine();
+    },
     canvasOf: smallCanvasOf,
-    loadMs: 25_000,
+    loadMs: 8_000,
     lookMs: 5_000,
   };
 }
@@ -81,50 +86,50 @@ interface Engine {
 }
 
 /**
- * One face check, kept for the life of the page: the engine is opened once (on the first photo), a failure is remembered for a while so a
- * blocked download does not slow down every photo, and the looks run one at a time.
+ * One face check, kept for the life of the page: the engine is opened once (on the first photo; it never stalls the photos for long, see lazy.ts), and the looks run one at a time.
  */
 export class FaceCheck {
-  private engine: Promise<Engine | null> | null = null;
-  private failedAt = 0;
+  private readonly vision: LazyEngine<Engine>;
+  private nativeDead = false;
   private chain: Promise<unknown> = Promise.resolve();
 
-  constructor(private readonly deps: FaceDeps = browserDeps()) {}
+  constructor(private readonly deps: FaceDeps = browserDeps()) {
+    this.vision = new LazyEngine<Engine>(async () => {
+      const v = await this.deps.openVision();
+      return { look: async (src, w, h) => v.detect(src, w, h) };
+    }, deps.loadMs);
+  }
 
-  private open(): Promise<Engine | null> {
-    if (this.engine && !(this.failedAt && Date.now() - this.failedAt > 60_000)) return this.engine;
-    this.failedAt = 0;
-    const native = this.deps.native();
-    const vision = (): Promise<Engine | null> =>
-      withTimeout(this.deps.openVision(), this.deps.loadMs).then(
-        (v): Engine => ({ look: async (src, w, h) => v.detect(src, w, h) }),
-        () => {
-          this.failedAt = Date.now();
-          return null;
+  /** Starts loading MediaPipe's engine in the background (when the browser has no detector of its own), so the first photos do not wait for it. */
+  warm(): void {
+    if (!this.deps.native()) void this.vision.get();
+  }
+
+  /** The engine to use now: the browser's own detector while it works, else MediaPipe's (null while that is not ready). */
+  private async engine(): Promise<Engine | null> {
+    const native = this.nativeDead ? null : this.deps.native();
+    if (native) {
+      return {
+        look: async (src, w, h) => {
+          try {
+            return await nativeFaces(native, src, w, h);
+          } catch {
+            // the browser's detector is there but cannot work here (it throws NotSupported on some devices): the other engine from now on
+            this.nativeDead = true;
+            const e = await this.vision.get();
+            return e ? e.look(src, w, h) : [];
+          }
         },
-      );
-    this.engine = native
-      ? Promise.resolve<Engine | null>({
-          look: async (src, w, h) => {
-            try {
-              return await nativeFaces(native, src, w, h);
-            } catch {
-              // the browser's detector is there but cannot work here (it throws NotSupported on some devices): use the other engine from now on
-              const e = await vision();
-              this.engine = Promise.resolve(e);
-              return e ? e.look(src, w, h) : [];
-            }
-          },
-        })
-      : vision();
-    return this.engine;
+      };
+    }
+    return this.vision.get();
   }
 
   /** The face evidence of a picture, or null when no face engine could run (the sorter then uses its colour rules alone). */
   check(img: Blob): Promise<FaceEvidence | null> {
     const run = async (): Promise<FaceEvidence | null> => {
       try {
-        const engine = await this.open();
+        const engine = await this.engine();
         if (!engine) return null;
         const plain = await this.deps.canvasOf(img, FACE_MAX, false);
         if (!plain) return null;

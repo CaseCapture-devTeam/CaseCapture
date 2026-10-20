@@ -83,3 +83,18 @@ export const sorterModelSchema = z.strictObject(
   E.invalid,
 );
 export type SorterModel = z.infer<typeof sorterModelSchema>;
+
+/** What the Owner Console's small "Photo sorter" card shows (Usage tab, owner only): how much the shared sorter has learned and how well it does. */
+export interface SorterOverview {
+  /** Examples stored now, by kind. */
+  examples: Record<string, number>;
+  total: number;
+  /** Dentists who sent at least one example. */
+  dentists: number;
+  /** Examples that came in during the last 7 days, and how many of them were corrections. */
+  last7Days: { total: number; corrected: number };
+  model: { version: number; builtAt: number; kindsReady: string[]; prototypes: number };
+  /** How the model does on examples it was not built from (null until it was built once). */
+  accuracy: { heldOut: number; answered: number; correct: number } | null;
+}
+

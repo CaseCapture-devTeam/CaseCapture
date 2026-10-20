@@ -38,6 +38,7 @@ background**. Master plan: see `docs/PLAN.md`.
    device, and everything is removed at once when the dentist takes a case or the page down or deletes the account. The paragraph for the Privacy page is in
    `docs/privacy-portfolio-paragraph.md`.
    A fifth, stated way is the app's own **problem reports** (on by default, one switch in Settings → Data → Privacy): when something goes wrong (a slow or failed sync, a broken screen, a failed update or video) the app sends numbers, the kind of problem, its own scrubbed error words, the device type, the app version and the account id, plus Cloudflare's country, region, internet provider and data center for the request (never an IP address), and never a patient's name, a photo, a case, a note or a Google e-mail; they are kept 30 days (a dentist's own "Report a problem", 90) and removed with the account, and the paragraph for the Privacy page is in `docs/privacy-issue-reports-paragraph.md`.
+   A sixth, stated way is **photo sorting**: a short numeric fingerprint of a photo (never the photo) with its kind and specialty is sent so the shared sorter learns; it carries no patient data, can be switched off in Settings, and is removed with the account. The paragraph for the Privacy page is in `docs/privacy-photo-sorter-paragraph.md`.
 
 8. **What's new.** There is no "What's new" list inside the app any more (anyone could copy it). A big feature a dentist should
    learn about gets a scene in the "How it works" story (`apps/web/src/features/howItWorks`, bump the story version; team-only

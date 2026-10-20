@@ -94,7 +94,7 @@ import type {
   WalletAdjustInput,
   WalletAdjustResponse,
 } from '@casecapture/shared';
-import { paymentsAutoSettingsSchema, type IssueDetailResponse, type IssueGroup, type IssuePatch, type IssuesDrillResponse, type IssuesListResponse, type IssuesOverviewResponse, type AdminMarketingResponse, type AdminPortfoliosResponse, type MarketingSettingsPut, type MarketingTaskState, type ReaderHealthResponse } from '@casecapture/shared';
+import { paymentsAutoSettingsSchema, type SorterOverview, type IssueDetailResponse, type IssueGroup, type IssuePatch, type IssuesDrillResponse, type IssuesListResponse, type IssuesOverviewResponse, type AdminMarketingResponse, type AdminPortfoliosResponse, type MarketingSettingsPut, type MarketingTaskState, type ReaderHealthResponse } from '@casecapture/shared';
 import { authedBlob, authedCall, authedForm } from '@/features/auth/api';
 import type { PaymentsAutoSettings } from '@/features/billing/autoDecision';
 
@@ -251,6 +251,7 @@ export const adminApi = {
     dentists: (days: number, limit = 200) => get<UsageDentists>(`/admin/usage/dentists${toQuery({ days, sort: 'requests', limit })}`),
     dentist: (id: string, days: number) => get<UsageDentistDetail>(`/admin/usage/dentist/${id}${toQuery({ days })}`),
     prices: () => get<HostingPrices>('/admin/usage/prices'),
+    sorter: () => get<SorterOverview>('/admin/usage/sorter'),
     savePrices: (prices: HostingPrices) => authedCall<HostingPrices>('PUT', '/admin/usage/prices', prices),
   },
   insights: (range: InsightRange, refresh = false) => get<AdminInsightsResponse>(`/admin/insights${toQuery({ range, refresh: refresh ? 1 : undefined })}`),

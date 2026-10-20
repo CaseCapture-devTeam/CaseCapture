@@ -49,12 +49,12 @@ export function UnsortedGroup({
   return (
     <section
       data-photo-unsorted
-      aria-labelledby="photo-unsorted-title"
+      aria-labelledby="sorter-unsorted-title"
       className="rounded-[var(--radius)] border border-accent/40 bg-accent-soft/25 p-3 sm:p-4"
     >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-          <h3 id="photo-unsorted-title" className="text-[14.5px] font-bold text-ink">
+          <h3 id="sorter-unsorted-title" className="text-[14.5px] font-bold text-ink">
             {t('sorter.unsorted.title')}
             <span className="font-medium text-ink-3"> · {t('sorter.unsorted.titleHint')}</span>
           </h3>

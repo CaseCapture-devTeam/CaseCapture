@@ -239,8 +239,11 @@ export function sortPhoto(name: string, stats: ImageStats | null, face?: FaceEvi
   const teeth = stats.teethFrac ?? 0;
   const mouthFrame = oral >= 0.1 && gumTeeth >= 0.03 && gumTeeth >= teeth * 0.3 && oral >= skin * 0.8;
 
-  // a face of some size beats everything colour can say; a small "face" inside a mouth view is a lip or a reflection, not a face
-  if (face?.found && face.score >= 0.55 && face.areaFrac >= (mouthFrame ? 0.08 : 0.02) && !isGrayscale(stats)) {
+  // a face of some size beats everything colour can say; a small "face" inside a mouth view is a lip or a reflection, not a face. A picture made of mouth tissue (gum, palate, tongue) with
+  // no skin at all is a mouth view, whatever the face finder thought it saw in the teeth (a real face has a little lip and a lot of skin). With no skin to confirm it, a face needs a high score.
+  const mouthTissueOnly = oral >= 0.2 && skin < 0.05;
+  const confirmed = skin >= 0.02 || (face?.score ?? 0) >= 0.8;
+  if (face?.found && face.score >= 0.55 && face.areaFrac >= (mouthFrame ? 0.08 : 0.02) && !mouthTissueOnly && confirmed && !isGrayscale(stats)) {
     return { kind: 'face', sure: true, why: face.sideways ? 'face found (side view)' : 'face found', source: 'face' };
   }
 

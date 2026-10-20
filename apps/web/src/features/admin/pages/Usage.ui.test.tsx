@@ -11,6 +11,7 @@ const dentists = vi.fn();
 const dentist = vi.fn();
 const prices = vi.fn();
 const savePrices = vi.fn();
+const sorter = vi.fn();
 vi.mock('../api', () => ({
   adminApi: {
     me: vi.fn(),
@@ -20,6 +21,7 @@ vi.mock('../api', () => ({
       dentist: (...a: unknown[]) => dentist(...a),
       prices: (...a: unknown[]) => prices(...a),
       savePrices: (...a: unknown[]) => savePrices(...a),
+      sorter: (...a: unknown[]) => sorter(...a),
     },
   },
 }));
@@ -40,7 +42,8 @@ beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
 beforeEach(async () => {
-  for (const m of [summary, dentists, dentist, prices, savePrices, downloadBlob]) m.mockReset();
+  for (const m of [summary, dentists, dentist, prices, savePrices, downloadBlob, sorter]) m.mockReset();
+  sorter.mockResolvedValue({ examples: { face: 40, intra: 25, ceph: 7 }, total: 72, dentists: 5, last7Days: { total: 30, corrected: 12 }, model: { version: 3, builtAt: Date.UTC(2026, 9, 18), kindsReady: ['face', 'intra'], prototypes: 16 }, accuracy: { heldOut: 20, answered: 16, correct: 15 } });
   summary.mockResolvedValue(makeSummary());
   dentists.mockResolvedValue(makeDentists());
   prices.mockResolvedValue(makePrices());
@@ -286,6 +289,25 @@ describe('Usage & hosting page (English)', () => {
     await show();
     expect(host!.querySelectorAll('#usage-dentists tbody')).toHaveLength(0);
     expect(host!.querySelectorAll('#usage-dentists ul > li')).toHaveLength(10);
+  });
+});
+
+describe('Usage & hosting page: the Photo sorter card', () => {
+  it('shows how much the shared sorter has learned and how well it does on unseen examples', async () => {
+    await show();
+    const card = host!.querySelector('[data-sorter-card]')!;
+    expect(card.textContent).toContain('72');
+    expect(card.textContent).toContain('Version 3');
+    expect(host!.querySelector('[data-sorter-accuracy]')!.textContent).toContain('answered 80%');
+    expect(host!.querySelector('[data-sorter-accuracy]')!.textContent).toContain('right 94%');
+    expect(host!.querySelector('[data-sorter-kinds]')!.textContent).toContain('Face 40');
+  });
+
+  it('says there is no model or accuracy yet when nothing was built', async () => {
+    sorter.mockResolvedValue({ examples: {}, total: 0, dentists: 0, last7Days: { total: 0, corrected: 0 }, model: { version: 0, builtAt: 0, kindsReady: [], prototypes: 0 }, accuracy: null });
+    await show();
+    expect(host!.textContent).toContain('Not built yet');
+    expect(host!.querySelector('[data-sorter-accuracy]')!.textContent).toContain('No accuracy yet');
   });
 });
 

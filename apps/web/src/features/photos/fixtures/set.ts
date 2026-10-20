@@ -38,7 +38,7 @@ async function make(id: string, group: string, truth: Truth, drawn: { svg: strin
     raster,
     stats: analyzePixels(raster.grid, 60, drawn.w, drawn.h),
     old: oldAnalyzePixels(raster.grid, 60, drawn.w, drawn.h),
-    faceSim,
+    faceSim: faceSim ?? { found: false, score: 0, areaFrac: 0, sideways: false },
   };
 }
 

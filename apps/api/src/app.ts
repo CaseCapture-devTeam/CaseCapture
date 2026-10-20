@@ -21,6 +21,7 @@ import { createChargesRoutes } from './routes/charges.js';
 import { createDriveRoutes } from './routes/drive.js';
 import { createPortfolioRoutes } from './routes/portfolio.js';
 import { createIssueRoutes, ISSUES_BODY_MAX } from './routes/issues.js';
+import { createSorterRoutes, SORTER_BODY_MAX } from './routes/sorter.js';
 import { createShareRoutes } from './routes/share.js';
 import { createPatientPageRoutes } from './routes/patientPages.js';
 import { createDentistRoutes } from './routes/dentists.js';
@@ -142,6 +143,8 @@ export function createApp(given: AppDeps): Hono {
   const teamBlobBodyLimit = bodyLimit({ maxSize: TEAM_BLOB_MAX_BYTES + 1024 });
   // A device's issue reports: up to 10 reports of 16 KB of facts, plus the day's request tallies. This route only.
   const issuesBodyLimit = bodyLimit({ maxSize: ISSUES_BODY_MAX });
+  // What the dentists' sorting taught the shared photo sorter: at most 25 fingerprints (a few KB). This route only.
+  const sorterBodyLimit = bodyLimit({ maxSize: SORTER_BODY_MAX });
   // The visit and beacon of a shared page are a few bytes of JSON.
   const shareVisitBodyLimit = bodyLimit({ maxSize: 1024 });
   // A portfolio case is its JSON plus up to 4 pictures of at most 350 KB (a little slack for the form).
@@ -149,6 +152,7 @@ export function createApp(given: AppDeps): Hono {
   app.use('*', (c, next) => {
     if (c.req.method === 'POST' && SHARE_VISIT_PATH_RE.test(c.req.path)) return shareVisitBodyLimit(c, next);
     if (c.req.path === '/v1/issues' && c.req.method === 'POST') return issuesBodyLimit(c, next);
+    if (c.req.path === '/v1/sorter/examples' && c.req.method === 'POST') return sorterBodyLimit(c, next);
     if (c.req.path === '/v1/me/prefs' && c.req.method === 'PUT') return prefsBodyLimit(c, next);
     if (c.req.path === '/v1/me/logo' && c.req.method === 'PUT') return logoBodyLimit(c, next);
     if (c.req.path === '/v1/me/library' && c.req.method === 'PUT') return libraryBodyLimit(c, next);
@@ -209,6 +213,8 @@ export function createApp(given: AppDeps): Hono {
   app.route('/v1', createShareRoutes(deps));
   // Same reason, scoped to /issues only (a device's reports about its own troubles).
   app.route('/v1', createIssueRoutes(deps));
+  // Same reason, scoped to /sorter only (what the dentists' sorting taught the shared photo sorter: fingerprints, never a photo or any text; and the shared model).
+  app.route('/v1', createSorterRoutes(deps));
   // Same reason, scoped to /portfolio only (the dentist's public portfolio).
   app.route('/v1', createPortfolioRoutes(deps));
   // Same reason, scoped to /patient-pages only.

@@ -1,10 +1,11 @@
 /**
  * Makes a photo's fingerprint (see embed.ts) on this device. The model is a lazy chunk loaded the first time it is needed; when it cannot load
- * (blocked, offline for the first time, too slow) the answer is `null` and everything else keeps working on the colour features alone:
- * a failure is remembered for a minute so a bad connection does not slow down every photo.
+ * (blocked, offline for the first time, too slow) the answer is `null` and everything else keeps working on the colour features alone;
+ * a slow load goes on in the background (see lazy.ts).
  */
 import { compact } from './embed';
 import { smallCanvasOf, withTimeout, type SmallCanvas } from './canvas';
+import { LazyEngine } from './lazy';
 import type { EmbedEngine } from './vision';
 
 export interface EmbedDeps {
@@ -17,34 +18,33 @@ export interface EmbedDeps {
 const EMBED_MAX = 256;
 
 const browserDeps = (): EmbedDeps => ({
-  openVision: async () => (await import('./vision')).openEmbedEngine(),
+  openVision: async () => {
+    if (typeof createImageBitmap === 'undefined') throw new Error('no picture decoding here');
+    return (await import('./vision')).openEmbedEngine();
+  },
   canvasOf: smallCanvasOf,
-  loadMs: 30_000,
+  loadMs: 8_000,
   lookMs: 6_000,
 });
 
 export class PhotoEmbedder {
-  private engine: Promise<EmbedEngine | null> | null = null;
-  private failedAt = 0;
+  private readonly vision: LazyEngine<EmbedEngine>;
   private chain: Promise<unknown> = Promise.resolve();
 
-  constructor(private readonly deps: EmbedDeps = browserDeps()) {}
-
-  private open(): Promise<EmbedEngine | null> {
-    if (this.engine && !(this.failedAt && Date.now() - this.failedAt > 60_000)) return this.engine;
-    this.failedAt = 0;
-    this.engine = withTimeout(this.deps.openVision(), this.deps.loadMs).catch(() => {
-      this.failedAt = Date.now();
-      return null;
-    });
-    return this.engine;
+  constructor(private readonly deps: EmbedDeps = browserDeps()) {
+    this.vision = new LazyEngine<EmbedEngine>(() => this.deps.openVision(), deps.loadMs);
   }
 
-  /** The 64-number fingerprint of a picture, or null when the engine could not run. Never throws. */
+  /** Starts loading the model in the background, so the first photos do not wait for it. */
+  warm(): void {
+    void this.vision.get();
+  }
+
+  /** The 64-number fingerprint of a picture, or null when the engine is not ready or could not run. Never throws, never stalls for long (see lazy.ts). */
   embed(img: Blob): Promise<Int8Array | null> {
     const run = async (): Promise<Int8Array | null> => {
       try {
-        const engine = await this.open();
+        const engine = await this.vision.get();
         if (!engine) return null;
         const c = await this.deps.canvasOf(img, EMBED_MAX, false);
         if (!c) return null;

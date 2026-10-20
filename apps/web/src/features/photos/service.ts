@@ -99,8 +99,7 @@ async function importPhotos(
         if (!forced) {
           // The looks the sorter reads: a face check (not for a gray X-ray or a file named by its content) and the photo's fingerprint. Both run on this device; either may be unavailable (then null).
           const named = classifyByName(file.name) !== null;
-          const face = named || (p.stats && isGrayscale(p.stats)) ? null : await faceCheck().check(p.thumb);
-          const fp = await photoEmbedder().embed(p.thumb);
+          const [face, fp] = await Promise.all([named || (p.stats && isGrayscale(p.stats)) ? null : faceCheck().check(p.thumb), photoEmbedder().embed(p.thumb)]);
           embed = fp ? toB64(fp) : undefined;
           decision = decide({ name: file.name, stats: p.stats, face, embed: fp, features: p.features, corrections, shared, specialty, cats });
         }
