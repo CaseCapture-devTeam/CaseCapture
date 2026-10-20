@@ -54,7 +54,7 @@ function PhaseBlock({ phase, title, list, listMissing = true, data }: { phase: P
       ) : (
         listMissing && (
           <>
-            {list.missing.length > 0 && <p className="text-[11.5px] font-bold uppercase tracking-wide text-warn">{t('photoPhase.stillToTake')}</p>}
+            {list.missing.length > 0 && <p className="text-[12px] font-bold text-warn">{t('photoPhase.stillToTake')}</p>}
             <ul className="flex flex-col gap-0.5">
               {list.missing.map((r, i) => (
                 <ShotLine key={`${r.shot.cat}-${i}`} label={r.shot.label} done={false} />
