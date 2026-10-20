@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Download, Lock, MessageCircle } from 'lucide-react';
@@ -29,7 +29,7 @@ export function readableOn(hex: string): string {
  * The clinic's bar of a Pro link: its logo and name, a small "Made with CaseCapture" (a quiet invitation) and "Book at <clinic>" (WhatsApp, only when the dentist gave a number). The colours are the clinic's own.
  * Same height as the plain bar (56 px), so the case under it sits where it always did.
  */
-export function ClinicBar({ clinic, shareId, hidden, onMadeWith }: { clinic: ClinicMeta; shareId: string; hidden?: boolean; onMadeWith: () => void }) {
+export function ClinicBar({ clinic, shareId, hidden, onMadeWith, langSwitch }: { clinic: ClinicMeta; shareId: string; hidden?: boolean; onMadeWith: () => void; langSwitch?: ReactNode }) {
   const { t } = useTranslation();
   const primary = clinic.primary || '#0f5c6e';
   const accent = clinic.accent || '#f2c14e';
@@ -57,13 +57,14 @@ export function ClinicBar({ clinic, shareId, hidden, onMadeWith }: { clinic: Cli
             {t('share.page.madeWith')}
           </Link>
         </div>
+        {langSwitch}
         {chat && (
           <a
             href={chat}
             target="_blank"
             rel="noopener noreferrer"
             data-share-book
-            className="inline-flex h-11 max-w-[58%] shrink-0 select-none items-center justify-center gap-1.5 truncate rounded-full px-4 text-sm font-bold outline-none focus-visible:ring-[3px] focus-visible:ring-white/70 max-sm:px-3 max-sm:text-[13px]"
+            className="inline-flex h-11 max-w-[58%] max-sm:max-w-[40%] shrink-0 select-none items-center justify-center gap-1.5 truncate rounded-full px-4 text-sm font-bold outline-none focus-visible:ring-[3px] focus-visible:ring-white/70 max-sm:px-3 max-sm:text-[13px]"
             style={{ backgroundColor: accent, color: readableOn(accent) }}
           >
             <span className="truncate" dir="auto">

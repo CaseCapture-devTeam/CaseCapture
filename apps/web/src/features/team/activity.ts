@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import { localDayKey } from '@/features/support/logic';
+import { localDayKeyOfMs } from '@/features/support/logic';
 import { TEAM_LINK_AUTHOR_ID } from '@casecapture/shared';
 import { mergeJournals, teamView, type TeamView } from './journal';
 import { undoneIds } from './linkMarks';
@@ -264,7 +264,7 @@ export interface ActivityDay {
 export function groupByDay(rows: readonly ActivityRow[]): ActivityDay[] {
   const out: ActivityDay[] = [];
   for (const r of rows) {
-    const key = localDayKey(new Date(r.at).toISOString());
+    const key = localDayKeyOfMs(r.at);
     const last = out[out.length - 1];
     if (last && last.key === key) last.rows.push(r);
     else out.push({ key, rows: [r] });

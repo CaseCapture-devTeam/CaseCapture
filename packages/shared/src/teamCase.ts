@@ -1,3 +1,4 @@
+import { DEFAULT_TIME_ZONE, addCalendarDays } from './dates.js';
 import { z } from 'zod';
 import { isEmail } from './phone.js';
 
@@ -139,14 +140,25 @@ export const TEAM_BYTES_CONTENT_TYPE = 'application/octet-stream';
 
 const DAY_MS = 86_400_000;
 
-/** When a case stops being reachable (ms epoch) if nothing happens before: {@link TEAM_CASE_DAYS} after its last activity. (Stopping it is earlier and DELETES the row.) */
-export function teamCaseEndsAt(activeAt: number): number {
-  return activeAt + TEAM_CASE_DAYS * DAY_MS;
+/**
+ * The server keeps a shared case alive this many days MORE than the {@link TEAM_CASE_DAYS} it promises: the date a person reads is that many CALENDAR days after the last activity
+ * at the same clock time in their own time zone, which is up to an hour later than that many x 24 hours when the clocks change in between. A case must never stop before the date shown.
+ */
+export const TEAM_CASE_SERVER_SLACK_DAYS = 1;
+
+/** When a case stops being reachable as a person reads it (ms epoch) if nothing happens before: {@link TEAM_CASE_DAYS} calendar days after its last activity, in time zone `tz`. (Stopping it is earlier and DELETES the row.) */
+export function teamCaseEndsAt(activeAt: number, tz: string = DEFAULT_TIME_ZONE): number {
+  return addCalendarDays(activeAt, TEAM_CASE_DAYS, tz);
 }
 
-/** When an invite link stops working (ms epoch): {@link TEAM_INVITE_DAYS} after it was made. */
-export function teamInviteEndsAt(createdAt: number): number {
-  return createdAt + TEAM_INVITE_DAYS * DAY_MS;
+/** When the SERVER really stops a case (ms epoch): never earlier than {@link teamCaseEndsAt} in any time zone. */
+export function teamCaseStopsAt(activeAt: number): number {
+  return activeAt + (TEAM_CASE_DAYS + TEAM_CASE_SERVER_SLACK_DAYS) * DAY_MS;
+}
+
+/** When an invite link stops working (ms epoch): {@link TEAM_INVITE_DAYS} calendar days after it was made, at the same clock time in `tz` (Egypt's unless the caller knows better). This instant is stored and is the real cut. */
+export function teamInviteEndsAt(createdAt: number, tz: string = DEFAULT_TIME_ZONE): number {
+  return addCalendarDays(createdAt, TEAM_INVITE_DAYS, tz);
 }
 
 // ---------------------------------------------------------------- error codes (the `error.code` of a refusal)

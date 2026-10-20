@@ -121,7 +121,7 @@ export function emulateLinks(o: { server: FakeTeamServer; leadId: string }) {
       if (l) l.revoked = true;
     },
     /** Put a link on the server directly (what the dentist's device would have sent). */
-    seedLink: (l: { teamId: string; linkId: string }) => void links.push({ id: l.linkId, teamId: l.teamId, linkBox: null, createdAt: o.server.clock, lastUsedAt: null, revoked: false }),
+    seedLink: (l: { teamId: string; linkId: string; linkBox?: string }) => void links.push({ id: l.linkId, teamId: l.teamId, linkBox: l.linkBox ?? null, createdAt: o.server.clock, lastUsedAt: null, revoked: false }),
     /** The access pass of an account in this stand-in. */
     passOf,
   };

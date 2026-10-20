@@ -5,6 +5,7 @@ import {
   PATIENT_PAGES_MAX_MAX,
   PATIENT_PAGES_MAX_MIN,
   PATIENT_PAGE_DAYS,
+  PATIENT_PAGE_SERVER_SLACK_DAYS,
   PATIENT_PAGE_MAX_BYTES,
   PATIENT_PAGE_TTL_SECONDS,
   patientPageEndsAt,
@@ -33,8 +34,8 @@ import { newShareId } from './share.js';
  * id, and a page past its 90 days wakes up again at the same address. A row that has a case is KEPT when it dies (only its bytes go; the storage key
  * becomes `gone:<id>`); a row without a case is deleted as before.
  *
- * Alive = not stopped AND last updated less than 90 days ago. Opening a page never starts or restarts any clock. Dead rows without a case, and the bytes
- * of every dead row, are purged lazily (on the owner's next list/create, and when somebody knocks on a dead page); the file store's own expiry (91 days
+ * Alive = not stopped AND last updated less than 90 days + a day of room ago (the dentist reads 90 CALENDAR days in their own time zone, which can be an hour more than 90 x 24 h; the page never stops before the date shown). Opening a page never starts or restarts any clock. Dead rows without a case, and the bytes
+ * of every dead row, are purged lazily (on the owner's next list/create, and when somebody knocks on a dead page); the file store's own expiry (92 days
  * from the last write) is the backstop.
  *
  * Every route costs ONE database call (one plain statement or one batch): the owner's cap is read inside the same batch that needs it.
@@ -54,7 +55,7 @@ const LIST_LIMIT = PATIENT_PAGES_MAX_MAX;
  * `not (alive)` a reliable "dead" test. The ONE definition: create, update, list, open and purge all use it.
  */
 export function aliveSql(now: number): SQL {
-  return sql`(${patientPages.revokedAt} is null and ${patientPages.updatedAt} > ${now - PATIENT_PAGE_DAYS * DAY_MS})`;
+  return sql`(${patientPages.revokedAt} is null and ${patientPages.updatedAt} > ${now - (PATIENT_PAGE_DAYS + PATIENT_PAGE_SERVER_SLACK_DAYS) * DAY_MS})`;
 }
 
 /** This dentist's dead rows (stopped, or not updated for 90 days): the ones whose bytes may go now, and which are deleted when no case claims them. */
@@ -108,7 +109,7 @@ const orNull = (v: unknown): number | null => (v === null || v === undefined ? n
 /** What the owner sees of one page (nothing here describes the patient or the case). `alive` is worked out at `now` from the stop mark and the last update. */
 export function toPatientPageDto(row: PageRow, now: number): PatientPageDto {
   const updatedAt = num(row.updated_at);
-  const alive = orNull(row.revoked_at) === null && updatedAt > now - PATIENT_PAGE_DAYS * DAY_MS;
+  const alive = orNull(row.revoked_at) === null && updatedAt > now - (PATIENT_PAGE_DAYS + PATIENT_PAGE_SERVER_SLACK_DAYS) * DAY_MS;
   return { id: row.id, createdAt: num(row.created_at), updatedAt, endsAt: patientPageEndsAt(updatedAt), size: num(row.size), openCount: num(row.open_count), lastOpenedAt: orNull(row.last_opened_at), alive };
 }
 

@@ -1,3 +1,4 @@
+import { dateText } from '@/lib/dates';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -47,7 +48,7 @@ export function reasonText(t: (k: string, o?: Record<string, unknown>) => string
   }
 }
 
-const monthText = (ms: number, lang: string): string => new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-GB', { month: 'short', year: 'numeric' }).format(new Date(ms));
+const monthText = (ms: number, lang: string): string => dateText(ms, lang === 'ar' ? 'ar-EG' : 'en-GB', { month: 'short', year: 'numeric' });
 
 // ---------------------------------------------------------------- the picker
 

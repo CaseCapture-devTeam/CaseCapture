@@ -1,24 +1,29 @@
+import { DEFAULT_TIME_ZONE, dateOnlyFromNumber, wallToUtc } from '@casecapture/shared';
+
 /**
  * Time maths for the Insights page. Pure functions (no database, no clock).
- * Weeks are ISO weeks (Monday first) counted in UTC; the "busiest hours" grid is read in Egypt's own clock.
+ * Weeks are Monday-first weeks on EGYPT's calendar (Africa/Cairo, summer time included); the "busiest hours" grid is read in Egypt's own clock too.
  */
 
 export const HOUR_MS = 3_600_000;
 export const WEEK_MS = 7 * 24 * HOUR_MS;
-/** 1970-01-05 00:00 UTC, the first Monday after the epoch: the zero point of the week numbers. */
-export const WEEK_ORIGIN_MS = 4 * 24 * HOUR_MS;
+/** 1970-01-05, the first Monday after the epoch, as a day number (days since 1970-01-01): the zero point of the week numbers. */
+export const WEEK_ORIGIN_DAY = 4;
 
-/** Whole weeks (Monday-first, UTC) between the first Monday of 1970 and `ms`. */
-export const weekIndex = (ms: number): number => Math.floor((ms - WEEK_ORIGIN_MS) / WEEK_MS);
+/** Whole weeks (Monday-first, on `timeZone`'s calendar) between the first Monday of 1970 and the day `ms` falls on there. */
+export const weekIndex = (ms: number, timeZone: string = DEFAULT_TIMEZONE): number => Math.floor((localDayNumber(ms, timeZone) - WEEK_ORIGIN_DAY) / 7);
 
-/** Start of week number `index` as ms. */
-export const weekStartMs = (index: number): number => WEEK_ORIGIN_MS + index * WEEK_MS;
+/** The first moment of week number `index` (its Monday, 00:00 on `timeZone`'s clock) as ms. */
+export const weekStartMs = (index: number, timeZone: string = DEFAULT_TIMEZONE): number => {
+  const monday = new Date((WEEK_ORIGIN_DAY + index * 7) * 86_400_000);
+  return wallToUtc(monday.getUTCFullYear(), monday.getUTCMonth() + 1, monday.getUTCDate(), 0, 0, 0, 0, timeZone);
+};
 
-/** 'YYYY-MM-DD' of week number `index`'s Monday (UTC). */
-export const weekStartDate = (index: number): string => new Date(weekStartMs(index)).toISOString().slice(0, 10);
+/** 'YYYY-MM-DD' of week number `index`'s Monday (a calendar date: it has no time zone). */
+export const weekStartDate = (index: number): string => dateOnlyFromNumber(WEEK_ORIGIN_DAY + index * 7);
 
 /** The zone the owner's team works in. Egypt has summer time again, so the offset is +2 or +3 depending on the date: never hard-coded. */
-export const DEFAULT_TIMEZONE = 'Africa/Cairo';
+export const DEFAULT_TIMEZONE = DEFAULT_TIME_ZONE;
 
 const WEEKDAY_INDEX: Record<string, number> = { Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6 };
 

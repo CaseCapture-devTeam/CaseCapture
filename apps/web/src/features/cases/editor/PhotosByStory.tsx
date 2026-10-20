@@ -1,3 +1,4 @@
+import { dateText } from '@/lib/dates';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getSpecialty, useEditor } from '@/app/stores';
@@ -68,7 +69,7 @@ export function PhotosByStory({ points, photos }: { points: readonly DiagnosisPo
   const loose = useMemo(() => photos.filter((p) => usable.has(p.id) && !placed.has(p.id)).sort((a, b) => a.order - b.order), [photos, usable, placed]);
 
   const when = (step: StepView, state: string): string => {
-    if (step.status === 'done') return step.doneAt ? t('pointPhotos.storyDone', { date: new Date(step.doneAt).toLocaleDateString(i18n.language, { day: 'numeric', month: 'short' }) }) : t('journey.chip.done');
+    if (step.status === 'done') return step.doneAt ? t('pointPhotos.storyDone', { date: dateText(step.doneAt, i18n.language, { day: 'numeric', month: 'short' }) }) : t('journey.chip.done');
     if (step.status === 'skipped') return t('pointPhotos.storySkipped');
     return state === 'current' ? t('pointPhotos.storyNext') : t('pointPhotos.storyTodo');
   };

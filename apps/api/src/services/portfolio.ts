@@ -1,3 +1,4 @@
+import { DEFAULT_TIME_ZONE, addCalendarDays } from '@casecapture/shared';
 import { sql, type SQL } from 'drizzle-orm';
 import {
   PORTFOLIO_ERROR,
@@ -43,7 +44,9 @@ export interface PortfolioDeps {
   storage: FileStorage;
 }
 
-const DAY_MS = 86_400_000;
+
+/** When the address may be changed again: 30 CALENDAR days after the last change, at the same clock time in Egypt (a change at 00:35 on 20 Oct is possible again at 00:35 on 19 Nov, not at 23:35 on 18 Nov). */
+const handleWaitEnd = (changedAt: number): number => addCalendarDays(changedAt, PORTFOLIO_HANDLE_CHANGE_DAYS, DEFAULT_TIME_ZONE);
 export const PORTFOLIO_UNLOCK_KEY = 'portfolio_unlock_cases';
 
 // ---------------------------------------------------------------- the rules as SQL
@@ -101,7 +104,7 @@ function picturesByCase(rows: Record<string, unknown>[]): Map<string, PortfolioP
 
 export function toPageDto(row: PageRow, cases: PortfolioCaseDto[], now: number): PortfolioPageDto {
   const changedAt = row.handle_changed_at === null || row.handle_changed_at === undefined ? null : num(row.handle_changed_at);
-  const until = changedAt === null ? null : changedAt + PORTFOLIO_HANDLE_CHANGE_DAYS * DAY_MS;
+  const until = changedAt === null ? null : handleWaitEnd(changedAt);
   return {
     handle: row.handle,
     name: row.name,
@@ -162,7 +165,7 @@ export async function checkHandle(deps: PortfolioDeps, userId: string, handle: s
   if (taken?.[0] && String(taken[0].user_id) !== userId) return { ok: false, reason: 'taken' };
   if (held?.[0]) return { ok: false, reason: 'taken' };
   const me = mine?.[0];
-  if (me && String(me.handle) !== handle && me.handle_changed_at !== null && num(me.handle_changed_at) > now - PORTFOLIO_HANDLE_CHANGE_DAYS * DAY_MS) return { ok: false, reason: 'wait' };
+  if (me && String(me.handle) !== handle && me.handle_changed_at !== null && now < handleWaitEnd(num(me.handle_changed_at))) return { ok: false, reason: 'wait' };
   return { ok: true, reason: null };
 }
 
@@ -217,7 +220,7 @@ export async function savePortfolioPage(deps: PortfolioDeps, userId: string, bod
     if (change) {
       if (takenRows?.[0] || holdRows?.[0]) throw new ApiError(409, PORTFOLIO_ERROR.handleTaken, 'This address is taken.');
       const changedAt = existing.handle_changed_at === null ? null : num(existing.handle_changed_at);
-      if (changedAt !== null && changedAt > now - PORTFOLIO_HANDLE_CHANGE_DAYS * DAY_MS) throw new ApiError(409, PORTFOLIO_ERROR.handleWait, 'The address was changed a short while ago.');
+      if (changedAt !== null && now < handleWaitEnd(changedAt)) throw new ApiError(409, PORTFOLIO_ERROR.handleWait, 'The address was changed a short while ago.');
     }
     if (body.published && existing.taken_down_at !== null && num(existing.published) === 0) throw new ApiError(403, 'portfolio_taken_down', 'This page was taken down.');
     const publish = body.published ? 1 : 0;
@@ -229,7 +232,7 @@ export async function savePortfolioPage(deps: PortfolioDeps, userId: string, bod
             guard(db, sql`not exists (select 1 from portfolio_pages where handle = ${body.handle})`),
             guard(db, sql`not exists (select 1 from portfolio_handle_holds where handle = ${body.handle} and until > ${now} and user_id <> ${userId})`),
             db.run(sql`delete from portfolio_handle_holds where until <= ${now} or (user_id = ${userId} and handle = ${body.handle})`),
-            db.run(sql`insert or replace into portfolio_handle_holds (handle, user_id, until) values (${existing.handle}, ${userId}, ${now + PORTFOLIO_HANDLE_CHANGE_DAYS * DAY_MS})`),
+            db.run(sql`insert or replace into portfolio_handle_holds (handle, user_id, until) values (${existing.handle}, ${userId}, ${handleWaitEnd(now)})`),
           ]
         : []),
       db.run(sql`update portfolio_pages set ${change ? sql`handle = ${body.handle}, handle_changed_at = ${now},` : sql``} name = ${body.name}, clinic = ${body.clinic}, city = ${body.city}, specialty = ${specialty},

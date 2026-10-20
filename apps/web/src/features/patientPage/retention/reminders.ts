@@ -1,3 +1,4 @@
+import { isRealTime } from '@casecapture/shared';
 import { PATIENT_AFTERCARE_PER_WEEK, PATIENT_NOTIFY_INTERVAL_MS, PATIENT_REMINDER_HOUR, type PatientNotifyKind, type PatientNotifyResponse, type PatientReminders } from '@casecapture/shared';
 import type { CaseRecord } from '@/domain/types';
 import { db } from '@/storage/db';
@@ -89,13 +90,13 @@ export function dueReminders(input: DueInput): Due[] {
     if (visit !== null && visit - 1 === today && fresh(key)) out.push({ kind: 'day_before', key });
   }
 
-  if (aftercareLeft && prefs.msgs.checkin && facts.aftercare) {
+  if (aftercareLeft && prefs.msgs.checkin && facts.aftercare && isRealTime(facts.aftercare.at)) {
     const day = daysBetween(facts.aftercare.at, now);
     const key = `aftercare:${localDay(facts.aftercare.at)}:d${day}`;
     if ((day === 1 || day === 3 || day === 7) && fresh(key)) out.push({ kind: 'aftercare', key });
   }
 
-  if (!weekUsed && prefs.msgs.finished && facts.finished) {
+  if (!weekUsed && prefs.msgs.finished && facts.finished && isRealTime(facts.finished.at)) {
     const age = now - facts.finished.at;
     const key = `finished:${facts.finished.at}`;
     if (age >= 0 && age < DUE_DAYS * DAY && fresh(key)) out.push({ kind: 'finished', key });
@@ -106,9 +107,9 @@ export function dueReminders(input: DueInput): Due[] {
     if (since >= 0 && since < DUE_DAYS * DAY && fresh(recallKey)) out.push({ kind: 'recall', key: recallKey });
   }
 
-  if (!weekUsed && prefs.msgs.late && facts.lateAfterWeeks !== null && prefs.rhythm[facts.group].on && facts.lastVisitAt !== null && facts.visit === null) {
+  if (!weekUsed && prefs.msgs.late && facts.lateAfterWeeks !== null && prefs.rhythm[facts.group].on && facts.lastVisitAt !== null && isRealTime(facts.lastVisitAt) && facts.visit === null) {
     const after = facts.lateAfterWeeks;
-    const rep = after >= 1 ? Math.min(LATE_MAX_REPEATS, Math.floor((now - facts.lastVisitAt) / (7 * DAY) / after)) : 0;
+    const rep = after >= 1 ? Math.min(LATE_MAX_REPEATS, Math.floor(daysBetween(facts.lastVisitAt, now) / 7 / after)) : 0;
     if (rep >= 1) {
       const prefix = `late:${facts.lastVisitAt}:`;
       const already = Object.keys(page.sent).some((k) => k.startsWith(prefix) && Number(k.slice(prefix.length)) >= rep);

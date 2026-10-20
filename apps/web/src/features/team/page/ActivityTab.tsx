@@ -1,3 +1,4 @@
+import { timeText } from '@/lib/dates';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Undo2 } from 'lucide-react';
@@ -13,7 +14,7 @@ export function ActivityItem({ row, onOpenStage, onUndo, inDay = false }: { row:
   const { t, i18n } = useTranslation();
   const rel = useRelativeTime();
   // under a day heading (the whole feed) a date older than a week is not said again: the heading has it, the row only gives the time of day
-  const when = inDay && Date.now() - row.at >= 7 * 86_400_000 ? new Date(row.at).toLocaleTimeString(i18n.language, { hour: 'numeric', minute: '2-digit' }) : rel(row.at);
+  const when = inDay && Date.now() - row.at >= 7 * 86_400_000 ? timeText(row.at, i18n.language) : rel(row.at);
   const [undoing, setUndoing] = useState(false);
   // A change made through the link for another app: the lead can take it back (one tap, no question: it is easy to see and the line stays, marked as undone).
   const undo =

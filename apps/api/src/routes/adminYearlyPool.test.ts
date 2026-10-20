@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { createTestContext } from '../test/helpers.js';
 import { api, json, licenceOf, makeUser } from '../test/adminHelpers.js';
 import { adminAuditLog, plans, quotaLedger, subscriptions } from '../db/schema.js';
-import { DAY_MS } from '../lib/billingMath.js';
+import { DAY_MS, endAfterDays } from '../lib/billingMath.js';
 
 /**
  * The owner console and the public catalogue for the yearly pool: the "yearly bonus cases" field of a plan, a year given from the console, "extend"
@@ -111,7 +111,7 @@ describe('a year given from the console is a pool too', () => {
     expect((await grant(ctx, owner.token, twoYears.id, { days: 730 })).status).toBe(201);
     const card = await licenceOf(ctx, twoYears.token);
     expect(card.quota).toMatchObject({ monthlyLimit: 20, period: 'month' });
-    expect(card.subscriptionEnd! - ctx.now()).toBe(730 * DAY_MS);
+    expect(card.subscriptionEnd).toBe(endAfterDays(ctx.now(), 730)); // 730 calendar days at the same clock time, not 730 x 24 h
     await ctx.close();
   });
 
@@ -131,11 +131,11 @@ describe('a year given from the console is a pool too', () => {
     const before = await licenceOf(ctx, dentist.token);
     const res = await api(ctx, owner.token, `/v1/admin/users/${dentist.id}/extend`, { body: { days: 10, reason: 'goodwill' } });
     expect(res.status).toBe(200);
-    expect(await json(res)).toMatchObject({ poolCases: 240, endsAt: new Date(Date.parse(granted.endsAt) + 10 * DAY_MS).toISOString() });
+    expect(await json(res)).toMatchObject({ poolCases: 240, endsAt: new Date(endAfterDays(Date.parse(granted.endsAt), 10)).toISOString() });
     const after = await licenceOf(ctx, dentist.token);
     expect(after.quota.monthlyLimit).toBe(before.quota.monthlyLimit);
-    expect(after.quota.periodEnd).toBe(before.quota.periodEnd + 10 * DAY_MS);
-    expect(after.subscriptionEnd).toBe((before.subscriptionEnd as number) + 10 * DAY_MS);
+    expect(after.quota.periodEnd).toBe(endAfterDays(before.quota.periodEnd, 10));
+    expect(after.subscriptionEnd).toBe(endAfterDays(before.subscriptionEnd as number, 10));
     const [audit] = (await ctx.db.select().from(adminAuditLog).where(eq(adminAuditLog.action, 'user.extend_subscription'))).filter((a) => a.targetId === dentist.id);
     expect(audit!.data).toMatchObject({ days: 10, poolCases: 240 });
     await ctx.close();

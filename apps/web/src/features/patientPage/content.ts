@@ -1,7 +1,7 @@
-import { plainToothOption, rootOf, type PatientReminders } from '@casecapture/shared';
+import { formatDateOnly, plainToothOption, rootOf, type PatientReminders } from '@casecapture/shared';
 import type { CaseRecord, Tag } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
-import { STEP_FOR_WHOLE, deriveJourney, fromDateInput, showsFor, stepWhen, toDateInput, visitDate, type JourneyView, type StageView } from '@/features/cases/journey';
+import { STEP_FOR_WHOLE, deriveJourney, showsFor, stepWhen, toDateInput, visitDate, type JourneyView, type StageView } from '@/features/cases/journey';
 import { coverageOf } from '@/features/cases/cycle/coverage';
 import { problemRows, stepProblems } from '@/features/cases/cycle/stepLinks';
 import { NO_APP_WORDS, buildAppWords, type AppWords } from '@/features/cases/appWords';
@@ -351,9 +351,8 @@ function titleOf(key: string, typed: string, kind: 'stage', specialtyId: string,
 
 /** "Tuesday 14 October 2026", or the Arabic of it with Western digits (the wording rule of the patient pages). */
 export function formatVisit(date: string, lang: PageLang): string | null {
-  const ms = fromDateInput(date);
-  if (ms === null) return null;
-  return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(ms));
+  // The next visit is a date with no time zone: it is printed as it was picked, on the calendar, and can never move to another day.
+  return formatDateOnly(date, lang, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }, true) || null;
 }
 
 export function milestoneOf(done: number, total: number): Milestone | null {

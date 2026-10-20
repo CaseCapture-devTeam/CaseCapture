@@ -1,15 +1,16 @@
+import { timeText } from '@/lib/dates';
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Send } from 'lucide-react';
 import { Avatar, DaySeparator } from '@/features/support/parts';
-import { localDayKey } from '@/features/support/logic';
+import { localDayKeyOfMs } from '@/features/support/logic';
 import { Button, Textarea, cx } from '@/ui/primitives';
 import { Dialog } from '@/ui/overlays';
 import { COMMENT_MAX, type CommentView, type TeamMember } from './journal';
 import { insertMention, mentionCandidates, mentionQueryAt, mentionToken, mentionsStillIn, splitMentions } from './mentions';
 import { drName } from './names';
 
-const timeOf = (at: number, lang: string) => new Date(at).toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit' });
+const timeOf = (at: number, lang: string) => timeText(at, lang);
 
 /** A comment's words, with every "@Name" of a member of the case shown as a soft accent chip (nothing else is ever turned into a chip). */
 export function CommentText({ text, members }: { text: string; members: readonly Pick<TeamMember, 'userId' | 'name'>[] }) {
@@ -35,7 +36,7 @@ function Thread({ comments, viewerId, members }: { comments: readonly CommentVie
   const days = useMemo(() => {
     const out: { key: string; items: CommentView[] }[] = [];
     for (const c of comments) {
-      const key = localDayKey(new Date(c.at).toISOString());
+      const key = localDayKeyOfMs(c.at);
       const last = out[out.length - 1];
       if (last && last.key === key) last.items.push(c);
       else out.push({ key, items: [c] });

@@ -18,8 +18,8 @@ vi.setConfig({ testTimeout: 20000 });
 
 const ID = 'AbCdEfGhIjKlMnOp';
 const KEY = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8';
-const PAGE = '<!doctype html><html lang="en"><body><h1>Ali Hassan</h1></body></html>';
-const DOCTOR_PAGE = '<!doctype html><html lang="en"><head><meta name="cc-doctor" content="Dr. Sara Hassan"></head><body><h1>Ali Hassan</h1></body></html>';
+const PAGE = '<!doctype html><html><body><h1>Ali Hassan</h1></body></html>';
+const DOCTOR_PAGE = '<!doctype html><html><head><meta name="cc-doctor" content="Dr. Sara Hassan"></head><body><h1>Ali Hassan</h1></body></html>';
 const FULL = `${window.location.origin}/s/${ID}#${KEY}`;
 
 let root: Root | null = null;
@@ -308,7 +308,7 @@ describe('when the address has lost its key part', () => {
 
 describe('Arabic', () => {
   it('the button, the sheet, the line that is sent and the lifetime sentence are in Arabic, and the sheet reads right to left with the link left to right', async () => {
-    await i18n.changeLanguage('ar');
+    localStorage.setItem('cc.linkLang', 'ar'); // the link page opens in the language its visitor chose last time (English unless chosen)
     await render();
     expect(btn().getAttribute('aria-label')).toBe('إعادة توجيه');
     await openSheet();

@@ -4,9 +4,13 @@ import { useTranslation } from 'react-i18next';
 import { BellPlus, BellRing, Link2Off, LoaderCircle, Lock, Share2, ShieldAlert, WifiOff, X } from 'lucide-react';
 import { PORTFOLIO_HANDLE_RE, SHARE_ID_RE, SHARE_SLUG_RE, type ShareCta, type ShareDevice } from '@casecapture/shared';
 import { BrandLogo } from '@/ui/BrandLogo';
+import { pageInLanguage, pageLanguages } from '@/features/export/html/langPair';
+import { LinkLangGate, LinkLangSwitch, chooseLinkLang } from '@/features/linkLang/LinkLangUi';
+import { applyLinkLang } from '@/features/linkLang/linkLang';
 import { Button, cx } from '@/ui/primitives';
 import { formatDoctor } from '@/lib/text';
 import { useSession } from '@/features/auth/session';
+import { readShareAddress } from './address';
 import { ShareDecryptError, ShareFormatError, ShareKeyError, hasWebCrypto, importKey } from './crypto';
 import { fetchPublicShare, postShareVisit, sendShareBeacon, type PublicShareInfo, type ShareRef } from './api';
 import { unwrapKeyWithPassword } from './pwLock';
@@ -17,7 +21,7 @@ import { ForwardSheet } from './ForwardSheet';
 import { forwardLink, isLinkKey, recallKey, rememberKey } from './forward';
 import { stashFollow } from './followStash';
 import { HowItWorksGlyph, HowItWorksRing } from './HowItWorksGlyph';
-import { BEACON_EVERY_MS, beaconBody, clinicFromHtml, ctaPlaceFromMessage, deviceKind, doctorFromHtml, endCardFromMessage, getVisitorId, injectShareFrame, lightboxFromMessage, lightboxLabelFromMessage, scrollFromMessage, titleFromHtml } from './visit';
+import { BEACON_EVERY_MS, beaconBody, clinicFromHtml, ctaPlaceFromMessage, deviceKind, doctorFromHtml, endCardFromMessage, getVisitorId, injectShareFrame, lightboxFromMessage, lightboxLabelFromMessage, pageLang, scrollFromMessage, titleFromHtml } from './visit';
 import { decryptHtml as decryptPageHtml } from './crypto';
 
 /** A page that was opened stays readable for this long after, even when the link has died in the meantime (a refresh, a return from another app). */
@@ -220,11 +224,12 @@ function useVisitMeter(id: string, ready: boolean, frame: RefObject<HTMLIFrameEl
  */
 const linkBtn = (variant: 'primary' | 'glass' | 'quiet') =>
   cx(
-    'inline-flex h-11 shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 max-sm:px-3 text-sm font-semibold outline-none focus-visible:ring-[3px] focus-visible:ring-accent/50',
+    'inline-flex h-11 shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 text-sm font-semibold outline-none focus-visible:ring-[3px] focus-visible:ring-accent/50',
     'transition-[background-color,border-color,color] duration-150 ease-out motion-reduce:transition-none',
-    variant === 'primary' && 'cta-glow cue-gentle bg-accent text-on-accent hover:bg-accent-hover',
-    variant === 'glass' && 'relative border border-white/25 bg-white/10 text-ink hover:bg-white/20',
-    variant === 'quiet' && 'text-ink-2 hover:bg-white/10 hover:text-ink',
+    variant === 'primary' && 'cta-glow cue-gentle bg-accent text-on-accent hover:bg-accent-hover max-sm:px-3',
+    // (under 768 px it is the little picture alone, a 44 px round button: its words are still there for screen readers)
+    variant === 'glass' && 'relative border border-white/25 bg-white/10 text-ink hover:bg-white/20 max-md:w-11 max-md:px-0',
+    variant === 'quiet' && 'text-ink-2 hover:bg-white/10 hover:text-ink max-sm:px-3',
   );
 
 function StateScreen({ icon, title, body, action }: { icon: ReactNode; title: string; body?: string; action?: ReactNode }) {
@@ -246,10 +251,19 @@ function StateScreen({ icon, title, body, action }: { icon: ReactNode; title: st
  * scripts work, but it can never reach this app or anything else on the device. Under a slim bar that invites the viewer to create an account.
  */
 export default function SharePage() {
-  const { id: idParam = '', handle, slug } = useParams();
+  return (
+    <LinkLangGate>
+      <SharedCasePage />
+    </LinkLangGate>
+  );
+}
+
+function SharedCasePage() {
+  const { id: idRaw = '', handle, slug } = useParams();
   const { hash } = useLocation();
   const { t, i18n } = useTranslation();
-  const key = hash.replace(/^#/, '');
+  // The address as it arrived: another program may have added or changed something after the key (see address.ts), the id and key are read forgivingly.
+  const { id: idParam, key } = readShareAddress(idRaw, hash);
   // The page is opened by its id (`/s/<id>`) or, for a Pro link, by its readable address (`/dr/<handle>/<name>`): then the link's id is only known once the server has answered.
   const isSlug = !!handle && !!slug;
   const ref: ShareRef = useMemo(() => (isSlug ? { handle: handle!, slug: slug! } : { id: idParam }), [isSlug, handle, slug, idParam]);
@@ -261,7 +275,16 @@ export default function SharePage() {
   const frame = useRef<HTMLIFrameElement>(null);
   const id = view.kind === 'ready' || view.kind === 'password' ? view.shareId : isSlug ? '' : idParam;
   const meter = useVisitMeter(id, view.kind === 'ready', frame);
-  const probed = useMemo(() => (view.kind === 'ready' ? injectShareFrame(view.html, view.shareId) : ''), [view]);
+  // The page holds one language or two (pages made before links came in two languages hold one): with two, the visitor's language picks the copy and the switch shows; with one, the page speaks for itself.
+  const languages = useMemo(() => (view.kind === 'ready' ? pageLanguages(view.html) : null), [view]);
+  const single = view.kind === 'ready' && !languages;
+  // (a one-language page that says which language it is in speaks for the whole page; one that does not leaves the visitor's choice alone)
+  const onlyLang = single && /<html\b[^>]*\blang\s*=/i.test(view.html.slice(0, 1500)) ? pageLang(view.html) : null;
+  const lang = onlyLang ?? (i18n.language === 'ar' ? 'ar' : 'en');
+  useEffect(() => {
+    if (onlyLang) void applyLinkLang(onlyLang);
+  }, [onlyLang]);
+  const probed = useMemo(() => (view.kind === 'ready' ? injectShareFrame(pageInLanguage(view.html, lang), view.shareId) : ''), [view, lang]);
   // Forward: the whole link this page was opened with (the key is the address's `#` part, kept in this tab for a view whose address lost it); never sent anywhere by this page itself.
   // A link that asks for a password is forwarded WITHOUT its key: the friend types the password too.
   const pageKey = view.kind === 'ready' ? key || view.pageKey || recallKey(id) : '';
@@ -278,16 +301,17 @@ export default function SharePage() {
   useEffect(() => {
     if (view.kind === 'ready' && key && id) rememberKey(id, key);
   }, [view.kind, id, key]);
+  // The language switch (EN | العربية): shown unless the page is one that holds a single language.
+  const langSwitchEl = (tone?: 'bar') => (single ? null : <LinkLangSwitch lang={lang} onChange={(l) => void chooseLinkLang(l)} tone={tone} collapse={tone === 'bar' ? 'phone' : 'narrow'} />);
   const [forwardOpen, setForwardOpen] = useState(false);
   const forwardBtn = useRef<HTMLButtonElement>(null);
   // The doctor's name is read from the decrypted page, here in the browser, and goes nowhere else (the beacons never carry it).
-  const lang = i18n.language === 'ar' ? 'ar' : 'en';
-  const doctor = useMemo(() => (view.kind === 'ready' ? formatDoctor(doctorFromHtml(view.html), lang) : ''), [view, lang]);
+  const doctor = useMemo(() => (view.kind === 'ready' ? formatDoctor(doctorFromHtml(view.html, lang), lang) : ''), [view, lang]);
   // "Follow this case": the title is read from the decrypted page, here in the browser, and kept only on the dentist's own device.
   const sessionStatus = useSession((s) => s.status);
   const nav = useNavigate();
   const [followUi, setFollowUi] = useState<FollowUi>({ kind: 'idle' });
-  const caseTitle = useMemo(() => (view.kind === 'ready' ? titleFromHtml(view.html) : ''), [view]);
+  const caseTitle = useMemo(() => (view.kind === 'ready' ? titleFromHtml(view.html, lang) : ''), [view, lang]);
   // The clinic's own bar of a Pro link (and its "Ask Dr ..." flag): read from the decrypted page, here in the browser.
   const clinic = useMemo(() => (view.kind === 'ready' ? clinicFromHtml(view.html) : null), [view]);
   useEffect(() => {
@@ -461,7 +485,7 @@ export default function SharePage() {
     <div ref={root} className="relative flex h-dvh flex-col overflow-x-clip bg-bg" data-share-view={view.kind}>
       {/* A see-through bar that floats over the case: the case fills the whole screen, and the two things a visitor can do next stay in reach. */}
       {clinic && view.kind === 'ready' ? (
-        <ClinicBar clinic={clinic} shareId={id} hidden={pictureOpen} onMadeWith={() => meter.tapped('signup')} />
+        <ClinicBar clinic={clinic} shareId={id} hidden={pictureOpen} onMadeWith={() => meter.tapped('signup')} langSwitch={langSwitchEl('bar')} />
       ) : (
       <header
         data-share-bar
@@ -482,7 +506,8 @@ export default function SharePage() {
             {doctor ? t('share.page.bannerDoctor', { doctor }) : t('share.page.banner')}
           </p>
           <div className="ms-auto flex min-w-0 items-center gap-1 sm:gap-1.5">
-            <Link to="/login" className={cx(linkBtn('quiet'), 'max-sm:hidden')} onClick={() => meter.tapped('login')}>
+            {langSwitchEl()}
+            <Link to="/login" className={cx(linkBtn('quiet'), 'max-md:hidden')} onClick={() => meter.tapped('login')}>
               {t('share.page.login')}
             </Link>
             {/* Quiet on purpose: an icon, no glow. Kept in the layout (just invisible) until the case is shown, so nothing in the bar moves when it opens. */}
@@ -505,11 +530,11 @@ export default function SharePage() {
             <Link to="/how-it-works" target="_blank" rel="noopener" className={linkBtn('glass')} data-share-how>
               <HowItWorksRing />
               <HowItWorksGlyph />
-              {t('share.page.how')}
+              <span className="max-md:sr-only">{t('share.page.how')}</span>
             </Link>
             <Link to={`/register?src=share&sh=${id}`} className={linkBtn('primary')} onClick={() => meter.tapped('signup')} data-share-cta>
-              <span className="sm:hidden">{t('share.page.ctaShort')}</span>
-              <span className="max-sm:hidden">{t('share.page.cta')}</span>
+              <span className="lg:hidden">{t('share.page.ctaShort')}</span>
+              <span className="max-lg:hidden">{t('share.page.cta')}</span>
             </Link>
           </div>
         </div>

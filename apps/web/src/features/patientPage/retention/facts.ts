@@ -27,7 +27,12 @@ export interface FactsInput {
   todayLines?: { lang: 'en' | 'ar'; lines: string[]; nowChip: string | null; nowText: string | null };
 }
 
-const MS_DAY = 86_400_000;
+/** Whole calendar months from one moment to another on the device calendar (a month is a month, not 30.4 days). */
+function calendarMonthsBetween(from: number, to: number): number {
+  const a = new Date(from);
+  const b = new Date(to);
+  return (b.getFullYear() - a.getFullYear()) * 12 + (b.getMonth() - a.getMonth()) - (b.getDate() < a.getDate() ? 1 : 0);
+}
 
 /** The dates (ms) of every step that was ticked done and has a date, with its stage's steps' words. */
 function doneSteps(view: JourneyView): Array<{ at: number; chip: string; text: string }> {
@@ -67,7 +72,7 @@ export function buildFacts(i: FactsInput): RetentionFacts | null {
     const days = new Set(dated.map((d) => toDateInput(d.at)));
     const first = Math.min(i.c.createdAt || Infinity, ...dated.map((d) => d.at));
     const last = lastVisitAt ?? 0;
-    const months = last && Number.isFinite(first) ? Math.max(1, Math.round((last - first) / (30.4 * MS_DAY))) : 0;
+    const months = last && Number.isFinite(first) ? Math.max(1, calendarMonthsBetween(first, last)) : 0;
     finished = { at: last, months, visits: days.size, steps: view.stepsTotal, pair: !!i.pair };
   }
 

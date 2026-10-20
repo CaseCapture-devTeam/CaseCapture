@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   REWARD_WEEK_MS,
-  REWARD_WEEK_OFFSET_MS,
   licenceRewardsSchema,
   parseRewardReason,
   rewardWeek,
@@ -13,41 +12,61 @@ import {
   type LicenceRewards,
 } from './rewards.js';
 import type { LicenceClaims } from './licence.js';
+import { localDay, zonedParts } from './dates.js';
 
 const HOUR = 3_600_000;
-/** Friday 2026-10-02 22:00:00 UTC = Saturday 2026-10-03 00:00 at UTC+2: the start of a reward week. */
-const SAT_START = Date.UTC(2026, 9, 2, 22, 0, 0);
+/** Saturday 2026-10-03 00:00 in Cairo (summer time, UTC+3) = Friday 2026-10-02 21:00 UTC: the start of a reward week. */
+const SAT_START = Date.UTC(2026, 9, 2, 21, 0, 0);
 
-describe('the reward week (Saturday 00:00 at fixed UTC+2)', () => {
-  it('is seven days long and the offset puts a week start on Friday 22:00 UTC', () => {
+describe('the reward week (Saturday 00:00 on the real local clock, summer time included)', () => {
+  it('starts at local midnight: 21:00 UTC on Friday in Cairo summer time, 22:00 UTC in winter', () => {
     expect(REWARD_WEEK_MS).toBe(7 * 24 * HOUR);
-    expect(REWARD_WEEK_OFFSET_MS).toBe(5 * 24 * HOUR + 2 * HOUR);
     expect(new Date(rewardWeekStart(0)).toISOString()).toBe('1969-12-26T22:00:00.000Z');
-    expect(new Date(rewardWeekStart(rewardWeek(SAT_START))).toISOString()).toBe('2026-10-02T22:00:00.000Z');
+    expect(new Date(rewardWeekStart(rewardWeek(SAT_START))).toISOString()).toBe('2026-10-02T21:00:00.000Z');
+    expect(new Date(rewardWeekStart(rewardWeek(Date.UTC(2026, 10, 10, 12)))).toISOString()).toBe('2026-11-06T22:00:00.000Z'); // Saturday 7 Nov, winter time
   });
 
-  it('edges: Friday 21:59:59 UTC is still the old week, Friday 22:00:00 UTC starts the next', () => {
-    const before = SAT_START - 1000;
+  it('edges: one second before local midnight is the old week, local midnight starts the next', () => {
     const week = rewardWeek(SAT_START);
-    expect(rewardWeek(before)).toBe(week - 1);
+    expect(rewardWeek(SAT_START - 1000)).toBe(week - 1);
     expect(rewardWeek(SAT_START - 1)).toBe(week - 1);
     expect(rewardWeek(SAT_START)).toBe(week);
-    expect(rewardWeek(SAT_START + REWARD_WEEK_MS - 1)).toBe(week);
-    expect(rewardWeek(SAT_START + REWARD_WEEK_MS)).toBe(week + 1);
+    expect(rewardWeek(rewardWeekStart(week + 1) - 1)).toBe(week);
+    expect(rewardWeek(rewardWeekStart(week + 1))).toBe(week + 1);
   });
 
-  it('a Saturday morning in Egypt (UTC Friday evening) belongs to the new week, and Friday night to the old', () => {
-    expect(rewardWeek(Date.UTC(2026, 9, 3, 0, 0, 0))).toBe(rewardWeek(SAT_START)); // Saturday 00:00 UTC = 02:00 Egypt
+  it('a Saturday morning at 00:30 in Egypt belongs to the NEW week, also in summer (the old fixed UTC+2 put it in the old one)', () => {
+    expect(rewardWeek(Date.UTC(2026, 9, 2, 21, 30, 0))).toBe(rewardWeek(SAT_START)); // 00:30 Saturday in Cairo (UTC+3)
     expect(rewardWeek(Date.UTC(2026, 9, 2, 12, 0, 0))).toBe(rewardWeek(SAT_START) - 1); // Friday noon
-    expect(rewardWeek(Date.UTC(2026, 9, 9, 21, 59, 59))).toBe(rewardWeek(SAT_START)); // next Friday 23:59:59 Egypt
+    expect(rewardWeek(Date.UTC(2026, 9, 9, 20, 59, 59))).toBe(rewardWeek(SAT_START)); // next Friday 23:59:59 in Cairo
   });
 
-  it('never moves with daylight saving: every week is exactly seven days', () => {
+  it('follows the clock change: a week with a change is 167 or 169 hours, and every week still starts at local midnight on a Saturday', () => {
+    const lengths = new Set<number>();
     for (let week = rewardWeek(Date.UTC(2026, 0, 1)); week < rewardWeek(Date.UTC(2027, 0, 1)); week += 1) {
-      expect(rewardWeekStart(week + 1) - rewardWeekStart(week)).toBe(REWARD_WEEK_MS);
-      expect(new Date(rewardWeekStart(week)).getUTCDay()).toBe(5);
-      expect(new Date(rewardWeekStart(week)).getUTCHours()).toBe(22);
+      const start = rewardWeekStart(week);
+      const next = rewardWeekStart(week + 1);
+      lengths.add((next - start) / HOUR);
+      expect(localDay(start, 'Africa/Cairo')).toBe(rewardWeekIso(week));
+      expect(zonedParts(start, 'Africa/Cairo').hour).toBe(0);
+      expect(zonedParts(start, 'Africa/Cairo').weekday).toBe(6);
     }
+    expect([...lengths].sort()).toEqual([167, 168, 169]);
+  });
+
+  it('the week number and the ledger label do not depend on the zone rules: the same Saturday is the same week in every country', () => {
+    for (const tz of ['Africa/Cairo', 'Asia/Riyadh', 'Europe/London', 'America/New_York', 'Pacific/Auckland']) {
+      const week = rewardWeek(Date.UTC(2026, 9, 7, 12), tz); // Wednesday 7 Oct, noon UTC
+      expect(rewardWeekIso(week), tz).toBe('2026-10-03');
+      expect(weeklyReason(week), tz).toBe('weekly:2026-10-03');
+      expect(rewardWeek(rewardWeekStart(week, tz), tz), tz).toBe(week);
+      expect(rewardWeek(rewardWeekStart(week, tz) - 1, tz), tz).toBe(week - 1);
+    }
+  });
+
+  it("a dentist in New York has their own Saturday midnight: 00:30 Saturday in Cairo is still Friday evening there", () => {
+    const t = Date.UTC(2026, 9, 2, 21, 30, 0);
+    expect(rewardWeek(t, 'Africa/Cairo')).toBe(rewardWeek(t, 'America/New_York') + 1);
   });
 
   it('rewardWeekStart and rewardWeek round-trip, also before 1970', () => {
@@ -55,17 +74,15 @@ describe('the reward week (Saturday 00:00 at fixed UTC+2)', () => {
       const start = rewardWeekStart(week);
       expect(rewardWeek(start)).toBe(week);
       expect(rewardWeek(start - 1)).toBe(week - 1);
-      expect(rewardWeek(start + REWARD_WEEK_MS - 1)).toBe(week);
     }
   });
 
-  it('rewardWeekIso is the Saturday date on the Egypt calendar, always a Saturday', () => {
+  it('rewardWeekIso is the Saturday date, always a Saturday, and the labels did not change', () => {
     expect(rewardWeekIso(rewardWeek(SAT_START))).toBe('2026-10-03');
     expect(rewardWeekIso(rewardWeek(SAT_START) + 1)).toBe('2026-10-10');
     expect(rewardWeekIso(rewardWeek(SAT_START) - 1)).toBe('2026-09-26');
     expect(rewardWeekIso(0)).toBe('1969-12-27');
     for (let week = 2900; week < 2960; week += 1) expect(new Date(`${rewardWeekIso(week)}T00:00:00Z`).getUTCDay()).toBe(6);
-    // Across a year boundary.
     expect(rewardWeekIso(rewardWeek(Date.UTC(2026, 11, 31, 12, 0, 0)))).toBe('2026-12-26');
   });
 

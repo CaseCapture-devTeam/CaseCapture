@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DAY_MS,
+  endAfterDays,
   EARLY_RENEWAL_MAX_TAIL_DAYS,
   annualisedPrice,
   extraDaysFor,
@@ -132,7 +133,7 @@ describe('planOutcome', () => {
     const o = planOutcome({ now, current: current(BASIC, 'yearly'), lastQueuedEnd: null, target: PRO, billing: 'yearly', currentUsedUp: false });
     expect(o.isUpgrade).toBe(true);
     expect(o.extraDays).toBe(132);
-    expect(o.endsAt).toBe(now + (365 + 132) * DAY_MS);
+    expect(o.endsAt).toBe(endAfterDays(now, 365 + 132)); // 497 calendar days on the same clock time, not 497 x 24 h (a clock change lies in between)
   });
 
   it('a downgrade is queued after the current subscription instead of starting now', () => {

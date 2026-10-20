@@ -27,16 +27,19 @@ export function buildCaseHTML(data: any): string {
   const CARD=data.card||'rgba(255,255,255,.045)', LINE=data.line||'rgba(255,255,255,.09)';
   const NF=data.nameFrom||'#ffffff', NT=data.nameTo||'#9fb6c9';
   const RTL=!!data.rtl;
+  // A page that exists in both languages (the link pages, see langPair.ts) is built twice with the SAME fonts, so its styles and script are identical in both and the second copy can refer to the first.
+  const BIL=!!data.bilingual;
   const LANG=data.lang||(RTL?'ar':'en');
   const WL=data.web||deckLabels('en').web;
   const BASEFONT=data.font||"-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-  const FONT=RTL?(BASEFONT+','+ARABIC_STACK):BASEFONT;
-  const SCRIPT=RTL?ARABIC_STACK+',sans-serif':(data.script||"'Snell Roundhand','Segoe Script','Brush Script MT',cursive");
+  const FONT=(RTL||BIL)?(BASEFONT+','+ARABIC_STACK):BASEFONT;
+  const LATIN_SCRIPT=data.script||"'Snell Roundhand','Segoe Script','Brush Script MT',cursive";
+  const SCRIPT=BIL?LATIN_SCRIPT.replace(/,\s*cursive\s*$/,','+ARABIC_STACK+',cursive'):RTL?ARABIC_STACK+',sans-serif':LATIN_SCRIPT;
   const LIGHT=!!data.light;
   const ALIGN=data.align||'center', CAPS=data.caps?'caps':'', PRE='pre-'+(data.pre||'script'), TW=data.tw||800;
   const TFD=data.titleFontData||'', TFF=data.titleFontFmt||'truetype', TFB=data.titleFontFallback||'';
   // the embedded display face only has Latin letters: Arabic text falls through to the system faces after it
-  const TITLEFONT = TFD ? ("'CCTitle',"+(RTL?ARABIC_STACK+',':'')+(TFB&&TFB!=='inherit'?TFB:'sans-serif')) : 'var(--font)';
+  const TITLEFONT = TFD ? ("'CCTitle',"+((RTL||BIL)?ARABIC_STACK+',':'')+(TFB&&TFB!=='inherit'?TFB:'sans-serif')) : 'var(--font)';
   const FONTFACE = TFD ? ("@font-face{font-family:'CCTitle';src:url("+TFD+") format('"+TFF+"');font-display:swap}") : '';
   const P=x=>'#'+x;
   const ONA=data.ona?'#'+String(data.ona).replace('#',''):'#fff';
@@ -783,7 +786,7 @@ ${data.doctor?`<div class="presenter"><span>${esc(data.presentedBy||'Presented b
 <div class="scroller" id="scroller">
 ${sections.join('\n')}
 </div>
-<div class="lb" id="lb" role="dialog" aria-modal="true" data-tool="move">
+<div class="lb" id="lb" role="dialog" aria-modal="true" data-tool="move" data-photo-of="${esc(LB.photoOf)}">
   <div class="lb-tools" id="lbTools" dir="ltr">
     <button class="lt on" data-tool="move" title="${esc(LB.move)}" aria-label="${esc(LB.move)}" aria-pressed="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/></svg></button>
     <button class="lt" data-tool="pen" title="${esc(LB.pen)}" aria-label="${esc(LB.pen)}" aria-pressed="false">&#9998;</button>
@@ -910,7 +913,8 @@ ${sections.join('\n')}
     var ink=doc.getElementById('lbInk'),laser=doc.getElementById('lbLaser');
     var inkCtx=ink.getContext('2d'),laserCtx=laser.getContext('2d');
     var tools=doc.getElementById('lbTools'),strip=doc.getElementById('lbStrip'),hint2=doc.querySelector('.lb-hint2');
-    var LBW=${JSON.stringify({photoOf:LB.photoOf}).replace(/</g,'\\u003c')};
+    /* the words come from the page, not from this script: the script is then the same text in every language */
+    var LBW={photoOf:lb.getAttribute('data-photo-of')||'Photo {{n}} of {{total}}'};
     var bZoomIn=doc.getElementById('lbZoomIn'),bZoomOut=doc.getElementById('lbZoomOut'),bFit=doc.getElementById('lbFit');
     var tool='move',color='#ff3b3b',drawing=false,drawType='',lx=0,ly=0,undoStack=[],laserPts=[],rafOn=false;
     /* the pictures of the page, in the order they appear (each once): a swipe moves to the next or the previous one. Read when a picture

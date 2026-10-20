@@ -290,8 +290,8 @@ describe('GET /v1/admin/finance/summary', () => {
 
   it('a payment on the last evening of a month belongs to that month, one just after midnight to the next', async () => {
     const s = await read('months=3&currency=EGP');
-    expect(s.months[1]!.income.pack).toBe(3000); // 30 Sep 23:30 UTC
-    expect(s.months[2]!.income.plan).toBe(20_000); // 1 Oct 00:30 UTC
+    expect(s.months[1]!.income.pack).toBe(3000); // 30 Sep 23:30 in Cairo (20:30 UTC)
+    expect(s.months[2]!.income.plan).toBe(20_000); // 1 Oct 00:30 in Cairo (21:30 UTC on 30 Sep: the UTC calendar would call it September)
   });
 
   it('expenses in pounds: monthly with an end, one-time, yearly in its month only, dollars converted at the month rate, grouped in the groups order', async () => {

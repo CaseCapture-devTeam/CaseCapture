@@ -1,3 +1,4 @@
+import { formatDateOnly } from '@casecapture/shared';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -21,11 +22,8 @@ const T = 'patientRetention.answers.';
 
 /** `2026-11-17` as "Tuesday 17 November" in the dentist's language (Western digits), or null when it is not a date. */
 export function visitDateLabel(ref: string | undefined, lang: string): string | null {
-  const m = ref ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(ref) : null;
-  if (!m) return null;
-  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  if (Number.isNaN(d.getTime())) return null;
-  return d.toLocaleDateString(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  // a date with no zone: printed exactly as picked, it can never move to another day
+  return formatDateOnly(ref, lang, { weekday: 'long', day: 'numeric', month: 'long' }, true) || null;
 }
 
 function Chip({ tone, icon, children }: { tone: 'danger' | 'warn' | 'ok' | 'accent'; icon: ReactNode; children: ReactNode }) {
