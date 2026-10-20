@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { PortfolioTestimonialDto } from '@casecapture/shared';
 import type { AnswerView } from '@/features/patientPage/retention/answers';
-import { candidatesOf, isShortening, monthOf, reconcile, startingText, textProblem } from './testimonials';
+import { candidatesOf, isShortening, monthOf, reconcile, startingText } from './testimonials';
+import { textProblem } from './testimonialText';
 
 const PATIENT = { name: 'Nour Hassan Ali', phone: '01001234567', fileNo: 'F-20431', dob: '1990-04-02', age: '36' };
 

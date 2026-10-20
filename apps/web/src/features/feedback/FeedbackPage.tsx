@@ -373,7 +373,7 @@ export default function FeedbackPage() {
           ) : (
             <TrendChart
               data={trend}
-              series={[{ key: 'avg', label: t(`${T}trend.average`), color: 'var(--chart-1)', area: true }]}
+              series={[{ key: 'avg', label: t(`${T}trend.average`), color: 'var(--chart-1)' }]}
               height={220}
               lang={lang}
               title={t(`${T}trend.title`)}

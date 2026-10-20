@@ -5,7 +5,8 @@ import { PORTFOLIO_TESTIMONIAL_MAX } from '@casecapture/shared';
 import type { Patient } from '@/domain/types';
 import { Dialog } from '@/ui/overlays';
 import { Button, Field, cx } from '@/ui/primitives';
-import { startingText, textProblem, type Candidate } from './testimonials';
+import { startingText, type Candidate } from './testimonials';
+import { textProblem } from './testimonialText';
 
 /**
  * "Show these words on your public page": the patient's words exactly as they wrote them, and the text the page will show. The dentist may SHORTEN it (keep one stretch, as written) and nothing else; the box tells him

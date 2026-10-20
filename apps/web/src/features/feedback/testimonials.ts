@@ -1,6 +1,4 @@
 import { PORTFOLIO_TESTIMONIALS_MAX, PORTFOLIO_TESTIMONIAL_MAX, isRealTime, localMonth, type PortfolioTestimonialDto, type PortfolioTestimonialInput } from '@casecapture/shared';
-import type { Patient } from '@/domain/types';
-import { leaksPatient } from '@/features/portfolio/build';
 import type { AnswerView } from '@/features/patientPage/retention/answers';
 import { userTimeZone } from '@/lib/dates';
 
@@ -54,18 +52,6 @@ export function isShortening(original: string, edited: string): boolean {
     if (e.every((w, i) => o[start + i] === w)) return true;
   }
   return false;
-}
-
-export type TextProblem = 'empty' | 'too_long' | 'not_shortening' | 'patient_named';
-
-/** Why `text` cannot be shown, or null when it can. */
-export function textProblem(original: string, text: string, patient: Pick<Patient, 'name' | 'phone' | 'fileNo' | 'dob' | 'age'>): TextProblem | null {
-  const t = text.trim();
-  if (!t) return 'empty';
-  if (t.length > PORTFOLIO_TESTIMONIAL_MAX) return 'too_long';
-  if (t !== original.trim() && !isShortening(original, t)) return 'not_shortening';
-  if (leaksPatient(t, patient)) return 'patient_named';
-  return null;
 }
 
 /** The text a note starts with when the dentist picks it: all of it when it fits, else its first stretch up to the limit, cut at a word, with a "…" at the end. */
