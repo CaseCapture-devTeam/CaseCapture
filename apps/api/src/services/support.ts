@@ -510,6 +510,8 @@ export interface ThreadListFilter {
   unread?: boolean;
   needsHuman?: boolean;
   q?: string;
+  /** The search looks at names only (a role that may not see e-mail addresses and phone numbers). */
+  nameOnly?: boolean;
   cursor?: string;
   limit?: number;
 }
@@ -570,7 +572,7 @@ export async function listThreads(db: Db, filter: ThreadListFilter, now: number)
   if (filter.needsHuman) parts.push(sql`(t.needs_human = 1 and t.status = 'open')`);
   if (filter.q && filter.q.trim()) {
     const like = likePattern(filter.q);
-    parts.push(sql`(${likeCi(sql.raw('u.name'), like)} or ${likeCi(sql.raw('u.email'), like)} or ${likeCi(sql.raw('u.phone'), like)})`);
+    parts.push(filter.nameOnly ? likeCi(sql.raw('u.name'), like) : sql`(${likeCi(sql.raw('u.name'), like)} or ${likeCi(sql.raw('u.email'), like)} or ${likeCi(sql.raw('u.phone'), like)})`);
   }
   const where = parts.length > 0 ? sql`where ${sql.join(parts, sql` and `)}` : sql``;
   const rows = await queryRows<RawThreadRow>(db, sql`${THREAD_SELECT(now)} ${where} order by t.needs_human desc, t.last_message_at desc, t.id desc limit ${limit + 1} offset ${offset}`);

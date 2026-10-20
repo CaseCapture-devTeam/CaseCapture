@@ -4,8 +4,9 @@ import { eq } from 'drizzle-orm';
 import { isStaffRole, type Permission, type Role, type StaffRole } from '@casecapture/shared';
 import type { Config } from '../config.js';
 import type { Db } from '../db/client.js';
-import { users } from '../db/schema.js';
+import { staffRoleMarks, users } from '../db/schema.js';
 import { getRolePermissions } from '../services/permissions.js';
+import { realRole } from '../services/staffRoles.js';
 import { isTotpEnabled } from '../services/staffMfa.js';
 import { verifyAccessToken } from './tokens.js';
 import { sendError } from './errors.js';
@@ -65,10 +66,17 @@ export async function staffMfaSatisfied(config: Config, db: Db, userId: string):
  * Returns a reason string when access must be refused: 'forbidden' (not active staff) or 'mfa_setup_required'.
  */
 export async function loadStaffAccess(config: Config, db: Db, userId: string): Promise<StaffAccess | 'forbidden' | 'mfa_setup_required'> {
-  const [user] = await db.select({ role: users.role, status: users.status }).from(users).where(eq(users.id, userId)).limit(1);
-  if (!user || user.status !== 'active' || !isStaffRole(user.role)) return 'forbidden';
+  // One statement: the account and its staff-role mark (a developer is a viewer account plus a mark, see services/staffRoles.ts).
+  const [user] = await db
+    .select({ role: users.role, mark: staffRoleMarks.role, status: users.status })
+    .from(users)
+    .leftJoin(staffRoleMarks, eq(staffRoleMarks.userId, users.id))
+    .where(eq(users.id, userId))
+    .limit(1);
+  const role = user ? realRole(user.role, user.mark) : '';
+  if (!user || user.status !== 'active' || !isStaffRole(role)) return 'forbidden';
   if (!(await staffMfaSatisfied(config, db, userId))) return 'mfa_setup_required';
-  return { userId, role: user.role, permissions: await getRolePermissions(db, user.role) };
+  return { userId, role, permissions: await getRolePermissions(db, role) };
 }
 
 /**

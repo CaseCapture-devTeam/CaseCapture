@@ -38,15 +38,17 @@ describe('Usage & hosting (owner console)', () => {
   describe('who may read it', () => {
     const routes = ['/v1/admin/usage/summary', '/v1/admin/usage/dentists', '/v1/admin/usage/dentist/00000000-0000-4000-8000-000000000001', '/v1/admin/usage/prices'];
 
-    it('refuses nobody-signed-in (401), a dentist, a manager and every other staff role (403): the owner only', async () => {
+    it('refuses nobody-signed-in (401), a dentist, a manager and the roles without usage.view (403); the owner, the developer and the viewer may read; only the owner changes prices', async () => {
       const dentist = await makeUser(ctx);
-      const staff = await Promise.all((['manager', 'payments', 'support', 'content', 'marketing', 'viewer'] as const).map((role) => makeUser(ctx, role)));
+      const staff = await Promise.all((['manager', 'payments', 'support', 'content', 'marketing'] as const).map((role) => makeUser(ctx, role)));
+      const readers = await Promise.all((['developer', 'viewer'] as const).map((role) => makeUser(ctx, role)));
       for (const path of routes) {
         expect((await api(ctx, null, path)).status).toBe(401);
         expect((await api(ctx, dentist.token, path)).status).toBe(403);
         for (const s of staff) expect((await api(ctx, s.token, path)).status, `${path} for a staff member`).toBe(403);
       }
-      expect((await api(ctx, staff[0]!.token, '/v1/admin/usage/prices', { method: 'PUT', body: DEFAULT_HOSTING_PRICES })).status).toBe(403);
+      for (const r of readers) for (const path of routes) expect((await api(ctx, r.token, path)).status, `${path} for a reader`).not.toBe(403);
+      for (const s of [...staff, ...readers]) expect((await api(ctx, s.token, '/v1/admin/usage/prices', { method: 'PUT', body: DEFAULT_HOSTING_PRICES })).status).toBe(403);
       expect((await api(ctx, owner.token, '/v1/admin/usage/summary')).status).toBe(200);
     });
 

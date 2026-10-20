@@ -6,14 +6,14 @@ import { auditCtx } from '../services/audit.js';
 import { allowPortfolio, dismissPortfolioReports, listAdminPortfolios, takeDownPortfolio } from '../services/adminPortfolios.js';
 import { uuidParam } from './adminHelpers.js';
 
-/** Owner Console: the public portfolios. Listing needs `users.view`, the actions need `users.edit` (like the other things staff do to a dentist's account). */
+/** Owner Console: the public portfolios. Listing needs `users.contact` (it shows dentists' public pages and reports), the actions need `users.edit` (like the other things staff do to a dentist's account). */
 export function createAdminPortfolioRoutes(deps: AppDeps): Hono {
   const app = new Hono();
   const { db, now } = deps;
   const perm = (p: Parameters<typeof requirePermission>[2]) => requirePermission(deps.config, db, p);
   const ctxOf = (c: Parameters<typeof getStaff>[0]) => auditCtx(c, getStaff(c).userId, now());
 
-  app.get('/admin/portfolios', perm('users.view'), async (c) => c.json({ items: await listAdminPortfolios(db) } satisfies AdminPortfoliosResponse));
+  app.get('/admin/portfolios', perm('users.contact'), async (c) => c.json({ items: await listAdminPortfolios(db) } satisfies AdminPortfoliosResponse));
 
   app.post('/admin/portfolios/:userId/take-down', perm('users.edit'), async (c) => {
     await takeDownPortfolio(db, ctxOf(c), uuidParam(c, 'userId', 'Portfolio'));

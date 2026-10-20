@@ -54,18 +54,34 @@ const ENDPOINTS: Endpoint[] = [
   { name: 'roles', method: 'GET', path: '/v1/admin/roles' },
   { name: 'content.draft', method: 'GET', path: '/v1/admin/content/draft' },
   { name: 'content.versions', method: 'GET', path: '/v1/admin/content/versions' },
+  { name: 'usage.summary', method: 'GET', path: '/v1/admin/usage/summary' },
+  { name: 'usage.dentists', method: 'GET', path: '/v1/admin/usage/dentists' },
+  { name: 'usage.prices', method: 'GET', path: '/v1/admin/usage/prices' },
+  { name: 'usage.prices.put', method: 'PUT', path: '/v1/admin/usage/prices', body: {} },
+  { name: 'issues.list', method: 'GET', path: '/v1/admin/issues' },
+  { name: 'issues.patch', method: 'PATCH', path: '/v1/admin/issues/aaaaaaaaaaaa', body: { status: 'watching' } },
+  { name: 'support.threads', method: 'GET', path: '/v1/admin/support/threads' },
+  { name: 'users.technical', method: 'GET', path: `/v1/admin/users/${rid}/technical` },
+  { name: 'users.features', method: 'GET', path: `/v1/admin/users/${rid}/features` },
+  { name: 'referrals', method: 'GET', path: '/v1/admin/referrals' },
+  { name: 'portfolios', method: 'GET', path: '/v1/admin/portfolios' },
+  { name: 'finance', method: 'GET', path: '/v1/admin/finance/summary' },
+  { name: 'marketing', method: 'GET', path: '/v1/admin/marketing' },
 ];
 const ALL = ENDPOINTS.map((e) => e.name);
 
 /** The truth table written out by hand (NOT derived from the defaults), so a wrong default fails this test. */
 const ALLOWED: Record<Role, string[]> = {
   owner: ALL,
-  manager: ALL.filter((n) => !['users.delete', 'team', 'team.promote', 'roles'].includes(n)),
-  payments: ['overview', 'users.list', 'users.grant', 'wallet.view', 'wallet.adjust', 'requests.list', 'requests.bulk', 'subs.list'],
-  support: ['overview', 'users.list', 'users.note', 'wallet.view', 'requests.list', 'users.whatsapp_block'],
+  manager: ALL.filter((n) => !['users.delete', 'team', 'team.promote', 'roles', 'usage.summary', 'usage.dentists', 'usage.prices', 'usage.prices.put', 'users.technical', 'finance', 'marketing'].includes(n)),
+  payments: ['overview', 'users.list', 'users.grant', 'wallet.view', 'wallet.adjust', 'requests.list', 'requests.bulk', 'subs.list', 'users.features', 'referrals', 'portfolios'],
+  support: ['overview', 'users.list', 'users.note', 'wallet.view', 'requests.list', 'support.threads', 'users.whatsapp_block', 'users.features', 'referrals', 'portfolios'],
   content: ['overview', 'content.draft', 'content.versions'],
-  marketing: ['overview', 'users.list', 'wallet.view', 'insights', 'segments.list', 'segments.preview', 'campaigns.list', 'campaigns.create', 'autopilot.list', 'autopilot.settings', 'whatsapp.list', 'whatsapp.template', 'whatsapp.contacted', 'email.status', 'email.audience', 'email.stats', 'email.send', 'email.test'],
-  viewer: ['overview', 'users.list', 'wallet.view', 'requests.list', 'subs.list', 'settings.get', 'audit', 'insights'],
+  marketing: ['overview', 'users.list', 'users.features', 'referrals', 'portfolios', 'wallet.view', 'insights', 'segments.list', 'segments.preview', 'campaigns.list', 'campaigns.create', 'autopilot.list', 'autopilot.settings', 'whatsapp.list', 'whatsapp.template', 'whatsapp.contacted', 'email.status', 'email.audience', 'email.stats', 'email.send', 'email.test'],
+  // The viewer gets every *.view permission, so Usage & hosting and Issues (view only) came with the Developer role.
+  viewer: ['overview', 'users.list', 'users.features', 'referrals', 'portfolios', 'wallet.view', 'requests.list', 'subs.list', 'settings.get', 'audit', 'insights', 'usage.summary', 'usage.dentists', 'usage.prices', 'users.technical', 'issues.list'],
+  // The developer fixes problems: support inbox, usage (view), issues (view and manage), audit, the feature switches (read-only, see settings.get), a technical view of a dentist. No money, no accounts.
+  developer: ['users.list', 'support.threads', 'usage.summary', 'usage.dentists', 'usage.prices', 'issues.list', 'issues.patch', 'audit', 'settings.get', 'users.technical', 'users.features'],
   user: [],
 };
 
@@ -79,7 +95,7 @@ describe('permission matrix', () => {
   });
   afterAll(() => ctx.close());
 
-  for (const role of ['owner', 'manager', 'payments', 'support', 'content', 'marketing', 'viewer', 'user'] as Role[]) {
+  for (const role of ['owner', 'manager', 'payments', 'support', 'content', 'marketing', 'developer', 'viewer', 'user'] as Role[]) {
     it(`${role}: allowed exactly ${ALLOWED[role].length} of ${ALL.length} console endpoints`, async () => {
       for (const ep of ENDPOINTS) {
         const res = await api(ctx, people[role].token, ep.path, { method: ep.method, body: ep.body });
@@ -109,7 +125,7 @@ describe('permission matrix', () => {
     expect(res.status).toBe(200);
     const body = await json(res);
     expect(body.role).toBe('support');
-    expect(body.permissions).toEqual(['overview.view', 'users.view', 'users.edit', 'requests.view', 'support.reply']);
+    expect(body.permissions).toEqual(['overview.view', 'users.view', 'users.edit', 'requests.view', 'support.reply', 'users.contact', 'users.billing']);
     expect(body.mfa).toEqual({ enabled: false });
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect((await api(ctx, people.user.token, '/v1/admin/me')).status).toBe(403);

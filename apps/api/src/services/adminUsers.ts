@@ -17,7 +17,7 @@ import type {
 import type { Db } from '../db/client.js';
 import { queryRows } from '../db/atomic.js';
 import { isoOrNull, likeCi, likePattern, num } from '../db/sql.js';
-import { adminNotes, caseFingerprints, users } from '../db/schema.js';
+import { adminNotes, caseFingerprints, staffRoleMarks, users } from '../db/schema.js';
 import { decodeOffsetCursor, encodeOffsetCursor } from '../lib/cursor.js';
 import { allowanceWindow } from '../lib/period.js';
 import { getEntitlement } from './entitlement.js';
@@ -29,6 +29,7 @@ import { listRequestsForUserAdmin } from './billing.js';
 import { listActiveSessions } from './sessions.js';
 import { getTimeline } from './adminTimeline.js';
 import { reuseFlagCount } from './wallet.js';
+import { realRole, realRoleSql } from './staffRoles.js';
 
 export interface UserListFilter {
   q?: string;
@@ -46,6 +47,8 @@ export interface UserListFilter {
   dir?: 'asc' | 'desc';
   cursor?: string;
   limit?: number;
+  /** The search looks at names only (a role that may not see e-mail addresses and phone numbers must not be able to find them by guessing). */
+  nameOnly?: boolean;
 }
 
 interface ListRow {
@@ -86,7 +89,7 @@ function baseQuery(now: number, trialCases: number): SQL {
     ),
     base as (
       select
-        u.id, u.name, u.email, u.phone, u.role, u.status, u.created_at, u.governorate, u.main_specialty,
+        u.id, u.name, u.email, u.phone, ${realRoleSql('u')} as role, u.status, u.created_at, u.governorate, u.main_specialty,
         cur.plan_code, cur.billing,
         cur.starts_at as sub_starts_at,
         cur.ends_at as sub_ends_at,
@@ -104,7 +107,7 @@ function whereClause(f: UserListFilter, now: number): SQL {
   const parts: SQL[] = [];
   if (f.q && f.q.trim()) {
     const like = likePattern(f.q);
-    parts.push(sql`(${likeCi(sql.raw('name'), like)} or ${likeCi(sql.raw('email'), like)} or ${likeCi(sql.raw('phone'), like)})`);
+    parts.push(f.nameOnly ? likeCi(sql.raw('name'), like) : sql`(${likeCi(sql.raw('name'), like)} or ${likeCi(sql.raw('email'), like)} or ${likeCi(sql.raw('phone'), like)})`);
   }
   if (f.role === 'staff') parts.push(sql`role <> 'user'`);
   else if (f.role) parts.push(sql`role = ${f.role}`);
@@ -188,13 +191,13 @@ export async function listUsers(db: Db, filter: UserListFilter, now: number, max
 
 // ---------------------------------------------------------------- one user
 
-function toProfile(u: typeof users.$inferSelect): AdminUserProfileDto {
+function toProfile(u: typeof users.$inferSelect, role: string): AdminUserProfileDto {
   return {
     id: u.id,
     name: u.name,
     email: u.email,
     phone: u.phone,
-    role: u.role as Role,
+    role: role as Role,
     status: u.status as 'active' | 'suspended',
     suspendedReason: u.suspendedReason,
     emailVerified: u.emailVerifiedAt !== null,
@@ -214,8 +217,9 @@ const toAdminSub = (row: SubscriptionWithPlan): AdminSubscriptionDto => ({ ...to
 
 /** Everything the dentist's page in the console shows. Never contains patient data (there is none on the server). */
 export async function getUserDetail(db: Db, userId: string, now: number, timeline: { cursor?: string; limit?: number } = {}): Promise<AdminUserDetailResponse | undefined> {
-  const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
-  if (!user) return undefined;
+  const [found] = await db.select({ user: users, mark: staffRoleMarks.role }).from(users).leftJoin(staffRoleMarks, eq(staffRoleMarks.userId, users.id)).where(eq(users.id, userId)).limit(1);
+  if (!found) return undefined;
+  const user = found.user;
 
   const settings = await getAppSettings(db);
   const ent = await getEntitlement(db, userId, now, settings);
@@ -267,7 +271,7 @@ export async function getUserDetail(db: Db, userId: string, now: number, timelin
   }));
 
   return {
-    profile: toProfile(user),
+    profile: toProfile(user, realRole(user.role, found.mark)),
     quota: {
       trial: { limit: ent.trialLimit, used: usage.trialUsed, remaining: Math.max(0, ent.trialLimit - usage.trialUsed), override: user.trialLimitOverride },
       monthlyLimit: ent.monthlyLimit,

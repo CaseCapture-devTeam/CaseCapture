@@ -19,6 +19,7 @@ import {
 } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import { getStaff, requirePermission } from '../lib/authMiddleware.js';
+import { capsOf, scrubUserDetail, scrubUserRow } from '../lib/staffView.js';
 import { csvResponse, toCsv } from '../lib/csv.js';
 import { ApiError } from '../lib/errors.js';
 import { parseJsonBody } from '../lib/validate.js';
@@ -45,6 +46,7 @@ import {
   suspendUser,
 } from '../services/adminUserActions.js';
 import { findUserById } from '../services/users.js';
+import { getUserTechnical } from '../services/adminTechnical.js';
 import { adjustWallet, getAdminWallet } from '../services/wallet.js';
 
 const CSV_MAX_ROWS = 5000;
@@ -95,10 +97,17 @@ export function createAdminUserRoutes(deps: AppDeps): Hono {
   const actorOf = (c: Parameters<typeof getStaff>[0]) => ({ id: getStaff(c).userId, role: getStaff(c).role });
 
   app.get('/admin/users', perm('users.view'), async (c) => {
-    const { format, ...filter } = parseQuery(c, usersQuerySchema);
-    if (format !== 'csv') return c.json(await listUsers(db, filter, now()));
+    const { format, ...query } = parseQuery(c, usersQuerySchema);
+    // A role without `users.contact` / `users.billing` (the Developer) neither sees those parts nor can find them: the search looks at names only and the plan filter is ignored.
+    const caps = capsOf(getStaff(c).permissions);
+    const filter = { ...query, ...(caps.contact ? {} : { nameOnly: true }), ...(caps.billing ? {} : { plan: undefined }) };
+    if (format !== 'csv') {
+      const page = await listUsers(db, filter, now());
+      return c.json({ ...page, items: page.items.map((u) => scrubUserRow(u, caps)) });
+    }
 
     const result = await listUsers(db, { ...filter, cursor: undefined, limit: CSV_MAX_ROWS }, now(), CSV_MAX_ROWS);
+    result.items = result.items.map((u) => scrubUserRow(u, caps));
     await audit(db, ctxOf(c), 'export.users', { type: 'export', id: 'users' }, null, null, { rows: result.items.length, filter });
     const headers = [
       'id', 'name', 'email', 'phone', 'role', 'status', 'plan', 'billing', 'subscriptionEndsAt', 'casesUsedThisPeriod', 'casesTotal',
@@ -119,7 +128,7 @@ export function createAdminUserRoutes(deps: AppDeps): Hono {
     if (!timelineCursor) await audit(db, ctxOf(c), 'user.viewed', { type: 'user', id });
     const detail = await getUserDetail(db, id, now(), { cursor: timelineCursor, limit: timelineLimit });
     if (!detail) throw new ApiError(404, 'not_found', 'User not found.');
-    return c.json(detail);
+    return c.json(scrubUserDetail(detail, capsOf(getStaff(c).permissions)));
   });
 
   // The features this dentist used (all time) and how their share links did. One database call. Reading it is not recorded (it is a tab of the same page).
@@ -128,6 +137,15 @@ export function createAdminUserRoutes(deps: AppDeps): Hono {
     const features = await getUserFeatures(db, id);
     if (!features) throw new ApiError(404, 'not_found', 'User not found.');
     return c.json(features);
+  });
+
+  // The technical view of a dentist (devices and builds, problem reports, sync figures of the last 7 days): the Developer's page. It needs `usage.view` (it is the meter's data)
+  // and shows the problem reports only to someone with `issues.view`. Reading it is not recorded (it is a tab of the same page).
+  app.get('/admin/users/:id/technical', perm('usage.view'), async (c) => {
+    const id = uuidParam(c, 'id', 'User');
+    const technical = await getUserTechnical(db, id, now(), { withReports: getStaff(c).permissions.includes('issues.view') });
+    if (!technical) throw new ApiError(404, 'not_found', 'User not found.');
+    return c.json(technical);
   });
 
   app.post('/admin/users/:id/notes', perm('users.edit'), async (c) => {
@@ -184,8 +202,8 @@ export function createAdminUserRoutes(deps: AppDeps): Hono {
     return c.json(await setWhatsappBlocked(db, ctxOf(c), id, blocked));
   });
 
-  // The invites log (who invited whom, and what came of it). Read-only; it shows dentists' names, so it needs the same permission as the dentists list.
-  app.get('/admin/referrals', perm('users.view'), async (c) => c.json(await listAdminReferrals(db, parseQuery(c, referralsQuerySchema))));
+  // The invites log (who invited whom, and what came of it). Read-only; it shows who invited whom with their contact details, so it needs `users.contact`.
+  app.get('/admin/referrals', perm('users.contact'), async (c) => c.json(await listAdminReferrals(db, parseQuery(c, referralsQuerySchema))));
 
   app.post('/admin/users/:id/bonus', perm('users.edit'), async (c) => {
     const id = uuidParam(c, 'id', 'User');
@@ -206,8 +224,8 @@ export function createAdminUserRoutes(deps: AppDeps): Hono {
     return c.json(await extendSubscription(db, ctxOf(c), id, days, reason));
   });
 
-  // Wallet: the whole history of one dentist (viewing needs users.view) ...
-  app.get('/admin/users/:id/wallet', perm('users.view'), async (c) => {
+  // Wallet: the whole history of one dentist (viewing needs users.billing) ...
+  app.get('/admin/users/:id/wallet', perm('users.billing'), async (c) => {
     const id = uuidParam(c, 'id', 'User');
     if (!(await findUserById(db, id))) throw new ApiError(404, 'not_found', 'User not found.');
     return c.json(await getAdminWallet(db, id, parseQuery(c, walletQuerySchema)));
