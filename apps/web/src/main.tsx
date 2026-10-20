@@ -81,6 +81,8 @@ const SharedWithMe = lazy(() => import('./features/team/SharedWithMe'));
 const SharedCaseView = lazy(() => import('./features/team/SharedCaseView'));
 // What a colleague without an account sees first (`/j/<invite>`): public, outside the signed-in app.
 const TeaserPage = lazy(() => import('./features/team/TeaserPage'));
+// The case inside another company's system (`/e/<link>#<key>.<token>`, the link for another app): public, outside the signed-in app, framed by a page on another site; its own chunk.
+const AppLinkPage = lazy(() => import('./features/team/link/AppLinkPage'));
 const SubscriptionPage = lazy(() => import('./features/subscription/SubscriptionPage'));
 // "Check exports on this device" (Settings > Data): builds a made-up case in every format and tries the real save / share buttons.
 const ExportCheckPage = lazy(() => import('./features/export/check/ExportCheckPage'));
@@ -196,6 +198,8 @@ function routes(): RouteObject[] {
   { path: '/dr/:handle', element: page(<PublicPortfolioPage />) },
   // A team invitation seen by someone with no account: a blurred preview and the sign-up buttons. Says "not available" while the team switch is off.
   { path: '/j/:inviteId', element: page(<TeaserPage />) },
+  // The link for another app: opens for anyone with the link and its PIN, with no sign-in, no cookie and no database; meant to sit in a frame of another company's system.
+  { path: '/e/:id', element: page(<AppLinkPage />) },
   {
     // "/how-it-works" is public too, like the pages above. It is one page that lives inside the signed-in app (side menu stays for a
     // dentist who is signed in, no remount of the app); a visitor who is signed out gets the same page full-screen instead of the login.

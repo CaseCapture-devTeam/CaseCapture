@@ -40,6 +40,8 @@ export interface StageActions {
 
 /** Everything the parts of the page read. Built once per render by `SharedCaseView`; what a person may do comes from `view` (the team rules), never from the screen. */
 export interface PageData {
+  /** The page is shown inside another company's system through the link for another app: no tour, no leaving, plan edits go in by themselves. */
+  link?: boolean;
   teamCaseId: string;
   c: SharedCase;
   view: TeamView;

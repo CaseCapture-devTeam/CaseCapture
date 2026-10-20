@@ -15,6 +15,7 @@ import {
   TEAM_ENTRIES_PAGE,
   TEAM_ENTRIES_PER_DAY,
   TEAM_ENTRY_KINDS_BY_ROLE,
+  type TeamEntryKind,
   TEAM_ERROR,
   TEAM_EMAIL_INVITES_LIVE_MAX,
   TEAM_ERROR_FIELD,
@@ -694,11 +695,18 @@ const kindList = (role: TeamRole): SQL => sqlValues(TEAM_ENTRY_KINDS_BY_ROLE[rol
  *  3. the entry itself (every cap and the role's kinds are part of the insert; `on conflict do nothing` makes a retry of the same id harmless);
  *  4. the count, `active_at` (the 180 days start again) and `changed_at`, recomputed from the rows, so a retry can never count twice.
  */
-export async function appendTeamEntry(db: Db, me: string, id: string, entry: AppendTeamEntryBody, now: number): Promise<{ seq: number; duplicate: boolean; push: PushRow[] }> {
+export async function appendTeamEntry(
+  db: Db,
+  me: string,
+  id: string,
+  entry: AppendTeamEntryBody,
+  now: number,
+  opts: { leadKinds?: readonly TeamEntryKind[] } = {},
+): Promise<{ seq: number; duplicate: boolean; push: PushRow[] }> {
   const { id: entryId, kind, data } = entry;
   const contributor = sql`exists (select 1 from team_members tm where tm.team_case_id = c.id and tm.user_id = ${me} and tm.role = 'contributor' and tm.removed_at is null)`;
   const canWrite = sql`c.id = ${id} and ${aliveSql('c', now)} and ${activeUserSql(me)}
-    and ((c.lead_id = ${me} and ${kind} in (${kindList('lead')})) or (${kind} in (${kindList('contributor')}) and ${contributor}))
+    and ((c.lead_id = ${me} and ${kind} in (${opts.leadKinds ? sqlValues(opts.leadKinds) : kindList('lead')})) or (${kind} in (${kindList('contributor')}) and ${contributor}))
     and c.entry_count < ${TEAM_ENTRIES_MAX}
     and (select count(*) from team_entries te where te.team_case_id = c.id and te.author_id = ${me} and te.created_at > ${now - DAY_MS}) < ${TEAM_ENTRIES_PER_DAY}`;
   const same = sql`select te.seq, te.author_id from team_entries te where te.team_case_id = ${id} and te.id = ${entryId}`;
@@ -751,7 +759,7 @@ export async function appendTeamEntry(db: Db, me: string, id: string, entry: App
   if (!found) throw gone();
   const role = String(found.my_role) as TeamRole;
   if (role === 'viewer') throw new ApiError(403, TEAM_ERROR.readOnly, 'You can only read this shared case.');
-  if (!TEAM_ENTRY_KINDS_BY_ROLE[role].includes(kind)) throw new ApiError(403, TEAM_ERROR.kindForbidden, 'You cannot add this kind of note to this shared case.');
+  if (!(role === 'lead' && opts.leadKinds ? opts.leadKinds : TEAM_ENTRY_KINDS_BY_ROLE[role]).includes(kind)) throw new ApiError(403, TEAM_ERROR.kindForbidden, 'You cannot add this kind of note to this shared case.');
   if (found.dup_seq !== null && found.dup_seq !== undefined) {
     if (String(found.dup_author) !== me) throw new ApiError(409, 'team_entry_id_taken', 'This entry id is already used.');
     return { seq: num(found.dup_seq), duplicate: true, push: [] };

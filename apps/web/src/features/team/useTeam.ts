@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSession } from '@/features/auth/session';
 import { toast } from '@/ui/overlays';
@@ -19,21 +19,30 @@ export function setTeamStore(store: TeamStore | null): void {
 
 const stores = new Map<string, ServerTeamStore>();
 
+/**
+ * Inside another company's system (the link for another app, route `/e/:id`) the screens below this provider talk to the link's own store and speak as the link's pseudo colleague - also when a
+ * dentist happens to be signed in in the same browser (the link is still just the link there).
+ */
+export const TeamFrameContext = createContext<{ store: TeamStore; viewer: Author } | null>(null);
+
 /** The signed-in dentist, as the team sees them. */
 export function useViewer(): Author {
   const user = useSession((s) => s.user);
-  return useMemo(() => ({ userId: user?.id ?? 'local', name: user?.name?.trim() || 'Dr. You' }), [user?.id, user?.name]);
+  const frame = useContext(TeamFrameContext);
+  return useMemo(() => frame?.viewer ?? { userId: user?.id ?? 'local', name: user?.name?.trim() || 'Dr. You' }, [frame, user?.id, user?.name]);
 }
 
 export function useTeamStore(): TeamStore {
   const viewer = useViewer();
+  const frame = useContext(TeamFrameContext);
   return useMemo(() => {
+    if (frame) return frame.store;
     if (override) return override;
     const key = `${viewer.userId}|${viewer.name}`;
     let s = stores.get(key);
     if (!s) stores.set(key, (s = new ServerTeamStore({ viewer })));
     return s;
-  }, [viewer]);
+  }, [viewer, frame]);
 }
 
 export type Loaded<T> = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; data: T };

@@ -1,4 +1,4 @@
-import { TEAM_CASE_ID_RE } from '@casecapture/shared';
+import { TEAM_CASE_ID_RE, TEAM_LINK_AUTHOR_ID } from '@casecapture/shared';
 import type { CaseJourney, CaseRecord, Tag } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { addStage, deriveJourney, parseJourney, pruneMarks, restoreSlots, setAddedSteps, writeJourney, type DeriveOptions, type JourneyView, type StepStatus } from '@/features/cases/journey';
@@ -37,6 +37,12 @@ export interface TeamMember {
   /** False while none of the member's devices holds the case key yet (they were added by name and no device of theirs has come online); missing = unknown. */
   keyReady?: boolean;
 }
+
+/** The stage id that means "every stage" in a member's `stageIds`: the pseudo colleague a link for another app writes as owns them all (a colleague's own grant never holds it, see `parseMember` callers). */
+export const ALL_STAGES = '*';
+
+/** Does this contributor own the stage? */
+export const ownsStage = (m: Pick<TeamMember, 'stageIds'>, stageId: string): boolean => !!m.stageIds && (m.stageIds.includes(stageId) || m.stageIds.includes(ALL_STAGES));
 
 export interface Author {
   userId: string;
@@ -421,7 +427,7 @@ export function teamView(body: CaseRecord, sp: Pick<Specialty, 'steps'>, members
       continue;
     }
     const isLead = author.role === 'lead';
-    const owns = (stageId: string) => isLead || (author.role === 'contributor' && !!author.stageIds?.includes(stageId));
+    const owns = (stageId: string) => isLead || (author.role === 'contributor' && ownsStage(author, stageId));
     const mine = e.by.userId === viewerId;
     switch (e.type) {
       case 'step_status':
@@ -551,9 +557,10 @@ export function teamView(body: CaseRecord, sp: Pick<Specialty, 'steps'>, members
   else delete withMarks.marks;
   const journey = deriveJourney({ ...body, journey: withMarks }, sp, opts);
 
-  const list = [...roster.values()].sort((a, b) => (a.role === 'lead' ? -1 : 0) - (b.role === 'lead' ? -1 : 0) || a.joinedAt - b.joinedAt || (a.userId < b.userId ? -1 : 1));
+  // The pseudo colleague of a link for another app writes and ticks like a contributor, but it is not a person: it is left out of the lists of people (the roster, mentions, the treatment-team credit).
+  const list = [...roster.values()].filter((m) => m.userId !== TEAM_LINK_AUTHOR_ID).sort((a, b) => (a.role === 'lead' ? -1 : 0) - (b.role === 'lead' ? -1 : 0) || a.joinedAt - b.joinedAt || (a.userId < b.userId ? -1 : 1));
   const viewer = roster.get(viewerId);
-  const canEdit = (stageId: string): boolean => !!viewer && (viewer.role === 'lead' || (viewer.role === 'contributor' && !!viewer.stageIds?.includes(stageId)));
+  const canEdit = (stageId: string): boolean => !!viewer && (viewer.role === 'lead' || (viewer.role === 'contributor' && ownsStage(viewer, stageId)));
   const stages: Record<string, StageTeamInfo> = {};
   for (const s of journey.stages) {
     const own = comments.filter((c) => c.stageId === s.id).map((c) => ({ id: c.id, at: c.at, by: c.by, text: c.text }));

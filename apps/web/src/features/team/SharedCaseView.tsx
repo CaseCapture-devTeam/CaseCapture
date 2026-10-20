@@ -8,7 +8,7 @@ import type { StageView, StepStatus } from '@/features/cases/journey';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
 import { Button, EmptyState } from '@/ui/primitives';
 import { confirmDialog, toast } from '@/ui/overlays';
-import { activityFeed, countNew } from './activity';
+import { activityFeed, countNew, type ActivityRow } from './activity';
 import { CommentsSheet } from './CommentsSheet';
 import { InviteDialog } from './InviteDialog';
 import { SuggestSheet } from './SuggestSheet';
@@ -95,7 +95,11 @@ interface Pending {
  * (never from the screen): the lead decides on suggestions, a contributor ticks and adds pictures on the stages they own and suggests everywhere else, a viewer
  * only reads. Every action is shown at once and never blocks the screen. Only the open tab is drawn; the sheets and dialogs stay at page level.
  */
-function CasePage({ id, api }: { id: string; api: ReadyApi }) {
+/**
+ * `link`: the page inside another company's system (the link for another app, route `/e/:id`): the colleague is the link's pseudo colleague who owns every stage, plan edits go in by themselves
+ * (no reason asked), and what belongs to a signed-in dentist (the tour, "How this page works", leaving, managing the sharing) is not there.
+ */
+export function CasePage({ id, api, link = false }: { id: string; api: ReadyApi; link?: boolean }) {
   const { t, i18n } = useTranslation();
   const nav = useNavigate();
   const store = useTeamStore();
@@ -240,7 +244,7 @@ function CasePage({ id, api }: { id: string; api: ReadyApi }) {
   const { chainBody, cycle } = useTeamCycle(c.body, c.specialty, view, lang, c.findingWords);
   // The lead's way into the same chapter of his own case, when that case is on this device.
   const editHref = useCallback((chapter: ChapterTab) => (isLead && leadCase ? `/cases/${leadCase.id}/${chapter}` : null), [isLead, leadCase]);
-  const data: PageData = { teamCaseId: id, c, view, viewerId: viewer.userId, lang, say, sayDerived, isLead, leadName, myStages, actions, decide: (p, d, note) => decide(p, d, note), writeChart, decideChart, whereOf, feed, goTab: setTab, goStage, chainBody, cycle, editHref, leadCaseId: isLead && leadCase ? leadCase.id : null };
+  const data: PageData = { link, teamCaseId: id, c, view, viewerId: viewer.userId, lang, say, sayDerived, isLead, leadName, myStages, actions, decide: (p, d, note) => decide(p, d, note), writeChart, decideChart, whereOf, feed, goTab: setTab, goStage, chainBody, cycle, editHref, leadCaseId: isLead && leadCase ? leadCase.id : null };
 
   const leave = async () => {
     const ok = await confirmDialog({ title: t('team.view.leaveTitle'), body: t('team.view.leaveBody'), confirmLabel: t('team.view.leaveConfirm'), danger: true });
@@ -254,6 +258,18 @@ function CasePage({ id, api }: { id: string; api: ReadyApi }) {
     }
   };
 
+  // The lead takes back one change made through the link for another app (its Activity line has the Undo).
+  const undoLink = async (row: ActivityRow): Promise<void> => {
+    if (!row.link || !store.undoLinkChange) return;
+    try {
+      const done = await store.undoLinkChange(id, row.link.entryId);
+      toast(t(done ? 'team.link.activity.undoneToast' : 'team.link.activity.undoFailed'), { tone: done ? 'ok' : 'error' });
+      reload();
+    } catch {
+      toast(t('team.link.activity.undoFailed'), { tone: 'error' });
+    }
+  };
+
   // A bell notice about a mention opens that stage's comments (`?comments=<stageId>`).
   const mentioned = useCommentsParam();
   useEffect(() => {
@@ -261,7 +277,7 @@ function CasePage({ id, api }: { id: string; api: ReadyApi }) {
   }, [mentioned]);
 
   // The quick tour: by itself the first time this dentist sees a real shared case in this kind of role, and again from "How this page works".
-  const tour = useTeamTour({ role: view.viewerRole, sample: !!c.sample, ready: true });
+  const tour = useTeamTour({ role: view.viewerRole, sample: !!c.sample, ready: !link });
   useEffect(() => {
     tourBus.open = tour.start;
     return () => {
@@ -272,7 +288,7 @@ function CasePage({ id, api }: { id: string; api: ReadyApi }) {
 
   return (
     <div className="mt-2 flex flex-col gap-5">
-      {view.viewerRole && (
+      {view.viewerRole && !link && (
         <TeamTour
           role={view.viewerRole}
           open={tour.open}
@@ -299,7 +315,7 @@ function CasePage({ id, api }: { id: string; api: ReadyApi }) {
           {tab === 'diagnose' && <DiagnosePanel data={data} />}
           {tab === 'plan' && <PlanPanel data={data} />}
           {tab === 'track' && <TrackPanel data={data} />}
-          {tab === 'activity' && <ActivityPanel rows={feed} onOpenStage={goStage} />}
+          {tab === 'activity' && <ActivityPanel rows={feed} onOpenStage={goStage} onUndo={isLead && store.undoLinkChange ? undoLink : undefined} />}
         </div>
       </div>
 
@@ -311,7 +327,7 @@ function CasePage({ id, api }: { id: string; api: ReadyApi }) {
         comments={commentStage ? (view.stages[commentStage.id]?.comments ?? []) : []}
         viewerId={viewer.userId}
         canWrite={view.viewerRole === 'lead' || view.viewerRole === 'contributor'}
-        members={view.members}
+        members={link ? [] : view.members}
         onSend={(text, mentions) => write({ type: 'comment', stageId: commentStage!.id, text, ...(mentions?.length ? { mentions } : {}) })}
       />
       <SuggestSheet
@@ -322,9 +338,10 @@ function CasePage({ id, api }: { id: string; api: ReadyApi }) {
         say={say}
         // The lead's own columns (the snapshot that came with the case), not this device's template of the same specialty.
         presets={suggestStage ? presetsFor(suggestStage, c.specialty) : []}
+        direct={link}
         onSend={async (change: ProposalChange, reason: string) => {
           const ok = await write({ type: 'proposal', proposalId: uid(12), target: { kind: 'stage_steps', stageId: suggestStage!.id }, change, reason });
-          if (ok) toast(t('team.suggest.sent'), { tone: 'ok' });
+          if (ok) toast(t(link ? 'team.link.sheet.sent' : 'team.suggest.sent'), { tone: 'ok' });
           return ok;
         }}
       />
@@ -393,4 +410,36 @@ export default function SharedCaseView() {
       />,
     );
   return frame(<CasePage id={id} api={{ ...api, state, view }} />);
+}
+
+/**
+ * The same case page inside another company's system (the link for another app, route `/e/:id`): the case id is the link's, there is no way back to a list and no app around it, and the
+ * padding is small (the frame may be a narrow box). The store and the viewer come from `TeamFrameContext` (see `link/AppLinkPage.tsx`).
+ */
+export function SharedCaseFrame({ id, onShown }: { id: string; onShown?: () => void }) {
+  const { t } = useTranslation();
+  const api = useSharedCase(id);
+  const { state, view, reload } = api;
+  // The page has something to show (the case, or its calm message): the caller may take its loading screen away.
+  const shown = state.kind !== 'loading';
+  useEffect(() => {
+    if (shown) onShown?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown]);
+  const frame = (children: ReactNode) => <div className="mx-auto w-full max-w-[1000px] px-3 py-3 sm:px-4 sm:py-4" data-testid="link-frame">{children}</div>;
+  if (state.kind === 'loading') return frame(<div role="status" aria-busy aria-label={t('common.loading')} className="h-64 animate-pulse rounded-[var(--radius)] bg-surface-2 motion-reduce:animate-none" />);
+  if (state.kind === 'missing') return frame(<EmptyState icon={<Users className="size-7" aria-hidden />} title={t('team.link.gone.title')} body={t('team.link.gone.body')} />);
+  if (state.kind !== 'ready' || !view)
+    return frame(
+      <EmptyState
+        icon={<TriangleAlert className="size-7" aria-hidden />}
+        title={t('team.error.open')}
+        action={
+          <Button variant="primary" icon={<RotateCw className="size-4" />} onClick={reload}>
+            {t('common.retry')}
+          </Button>
+        }
+      />,
+    );
+  return frame(<CasePage id={id} api={{ ...api, state, view }} link />);
 }

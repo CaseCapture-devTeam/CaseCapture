@@ -367,6 +367,25 @@ export async function updateShare(deps: ShareDeps, userId: string, id: string, b
   }
 }
 
+// ---------------------------------------------------------------- lock the key of a link made before links kept one
+
+/**
+ * "Every device can show every link": a link made before links kept a locked key (or on a device that had no account lock yet) has no `key_box`. The device that HOLDS the key locks it for the
+ * dentist's account and sends the box here (with the case's anonymous id), once. The server cannot open the box; it only checks its shape. ONE statement, owner only, alive links only, and it
+ * only FILLS an empty box (a box that is already there is never replaced, so a second device cannot overwrite the first one's). `case_ref` is filled the same way when the link had none.
+ * Resolves with the link as the owner sees it, or null when there is no such alive link of theirs.
+ */
+export async function setShareKeyBox(deps: ShareDeps, userId: string, id: string, rawCaseRef: string | null | undefined, rawKeyBox: string | null | undefined, now: number): Promise<ShareDto | null> {
+  const caseRef = normalCaseRef(rawCaseRef);
+  const keyBox = normalKeyBox(rawKeyBox);
+  if (!keyBox) throw new ApiError(422, 'share_box_invalid', 'That locked key does not look right.');
+  const { db } = deps;
+  const mine = sql`id = ${id} and user_id = ${userId} and ${aliveSql(now)}`;
+  await db.run(sql`update share_links set key_box = ${keyBox}, case_ref = coalesce(case_ref, ${caseRef}) where ${mine} and key_box is null`);
+  const [row] = await db.all<Record<string, unknown>>(sql`select ${SHARE_COLUMNS} from share_links where ${mine}`);
+  return row ? toShareDto(row as unknown as ShareRow) : null;
+}
+
 // ---------------------------------------------------------------- follow a shared case
 
 /** Why a follow was refused (a guard tripped, nothing was written). One read. */

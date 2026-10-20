@@ -1354,6 +1354,36 @@ export const teamEntries = sqliteTable(
 );
 
 /**
+ * The "link for another app" of a team case (migration 0047): an editable link another company's system can show inside a frame. A case has at most ONE alive link (making a new one
+ * stops the old at once). READABLE: the id, times, the number of wrong PINs. HASHES: `token_hash` (SHA-256 of the edit token) and `pin_hash` (HMAC with the server's pepper of the PIN's
+ * proof, which the browser makes with PBKDF2): neither can be turned back into the token or the PIN, and the case key is never here. CIPHERTEXT: `link_box` (the link's secrets locked for
+ * the dentist's account lock, so the dentist's devices can show the link again).
+ */
+export const teamLinks = sqliteTable(
+  'team_links',
+  {
+    /** 16 URL-safe characters the dentist's device made. */
+    id: text('id').primaryKey(),
+    teamCaseId: text('team_case_id')
+      .notNull()
+      .references(() => teamCases.id, { onDelete: 'cascade' }),
+    /** The lead at the time (entries written through the link are stored under this account). */
+    leadId: text('lead_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull(),
+    pinHash: text('pin_hash').notNull(),
+    wrongPins: integer('wrong_pins').notNull().default(0),
+    lockedAt: tsOptional('locked_at'),
+    linkBox: text('link_box'),
+    createdAt: tsRequired('created_at'),
+    lastUsedAt: tsOptional('last_used_at'),
+    revokedAt: tsOptional('revoked_at'),
+  },
+  (table) => [index('team_links_case_idx').on(table.teamCaseId, table.revokedAt)],
+);
+
+/**
  * One device of one dentist (migration 0025): the lock a case key is put in for that device. The device makes its own RSA-OAEP 2048 key pair and keeps
  * the private half for ever; only the PUBLIC half is here (`public_key`, SPKI in base64url, public by nature: it can only lock a key, never open one).
  * `device_id` is 12 URL-safe random characters the device made. At most 8 devices per account (the route enforces it); `seen_at` lets an old, unused

@@ -25,6 +25,7 @@ import { createShareRoutes } from './routes/share.js';
 import { createPatientPageRoutes } from './routes/patientPages.js';
 import { createDentistRoutes } from './routes/dentists.js';
 import { createTeamCaseRoutes } from './routes/teamCases.js';
+import { createTeamLinkRoutes } from './routes/teamLinks.js';
 import { createPublicRoutes } from './routes/public.js';
 import { createContentRoutes } from './routes/content.js';
 import { createSupportRoutes } from './routes/support.js';
@@ -77,7 +78,7 @@ const PATIENT_PAGE_PATH_RE = /^\/v1\/patient-pages\/[^/]+$/;
 
 /** `PUT /v1/team-cases/<id>/body` and `POST /v1/team-cases/<id>/blobs`: the encrypted case body and one encrypted photo. */
 const TEAM_BODY_PATH_RE = /^\/v1\/team-cases\/[^/]+\/body$/;
-const TEAM_BLOB_PATH_RE = /^\/v1\/team-cases\/[^/]+\/blobs$/;
+const TEAM_BLOB_PATH_RE = /^\/v1\/(?:team-cases\/[^/]+|public\/team-link\/[^/]+)\/blobs$/;
 
 /** `/v1/public/share/<id>/visit` and `/v1/public/share/<id>/beacon`. */
 const SHARE_VISIT_PATH_RE = /^\/v1\/public\/share\/[^/]+\/(visit|beacon)$/;
@@ -110,7 +111,7 @@ export function createApp(given: AppDeps): Hono {
       origin: deps.config.WEB_ORIGIN,
       credentials: true,
       // X-Charge-For: the case whose patient page was paid for (POST /v1/patient-pages). X-Team-Device: the asking device of a team case (its id picks the box in the answer). If-Match / If-None-Match: the library file's save-check and "not changed" answer. ETag must be readable from another origin (the dev server).
-      allowHeaders: ['Content-Type', 'Authorization', 'If-Match', 'If-None-Match', 'X-Charge-For', 'X-Team-Device'],
+      allowHeaders: ['Content-Type', 'Authorization', 'If-Match', 'If-None-Match', 'X-Charge-For', 'X-Team-Device', 'X-Link-Token', 'X-Link-Pin'],
       exposeHeaders: ['ETag'],
       allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     }),
@@ -214,6 +215,8 @@ export function createApp(given: AppDeps): Hono {
   app.route('/v1', createPatientPageRoutes(deps));
   // Same reason, scoped to /team-cases and /team-invites only (a case shared end-to-end encrypted with colleagues).
   app.route('/v1', createTeamCaseRoutes(deps));
+  // The "link for another app": the lead's make / read / stop (signed in) and the link's own calls (no sign-in; the edit token and the PIN's proof ride in headers).
+  app.route('/v1', createTeamLinkRoutes(deps));
   // Same reason, scoped to /dentists only (the colleague search of the Specialist field).
   app.route('/v1', createDentistRoutes(deps));
   // Same reason, scoped to /push/key and /me/push only (phone notifications for team cases).

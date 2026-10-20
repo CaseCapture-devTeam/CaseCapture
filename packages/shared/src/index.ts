@@ -48,3 +48,4 @@ export * from './auditActions.js';
 export * from './portfolio.js';
 export * from './caseVideo.js';
 export * from './issues.js';
+export * from './teamLink.js';

@@ -27,7 +27,7 @@ export function PhotoHealthBanner() {
   const m = useMotionMode();
   const calm = m.off;
 
-  const show = stuck && !pathname.startsWith('/p/');
+  const show = stuck && !pathname.startsWith('/p/') && !pathname.startsWith('/e/');
   const shell = signedIn && !isCaseEditorPath(pathname) && SHELL_PATH.test(pathname);
   // The phone's tab bar (72px) and the round support bubble (56px + 16px gap) sit on a signed-in app page: stack over both. Written out in
   // full so the style scanner finds each class.

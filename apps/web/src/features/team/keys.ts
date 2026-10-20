@@ -22,6 +22,9 @@ export * from './stash';
 
 export const TEAM_KEY_PREFIX = 'team.key.';
 export const teamKeyRow = (teamCaseId: string): string => `${TEAM_KEY_PREFIX}${teamCaseId}`;
+/** Where this device keeps the secrets of a case's link for another app (the link, its edit token and PIN) so the dentist can show it again: device only (like every `team.` row), gone at sign-out. */
+export const TEAM_LINK_PREFIX = 'team.link.';
+export const teamLinkRow = (teamCaseId: string): string => `${TEAM_LINK_PREFIX}${teamCaseId}`;
 
 export async function saveTeamKey(teamCaseId: string, key: string): Promise<void> {
   if (!TEAM_CASE_ID_RE.test(teamCaseId) || !isTeamKeyText(key)) throw new Error('team_key_invalid');

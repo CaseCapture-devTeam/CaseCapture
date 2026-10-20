@@ -18,7 +18,7 @@ import type { AppDeps } from '../app.js';
 import { sendError } from '../lib/errors.js';
 import { requireAuth, getAuth } from '../lib/authMiddleware.js';
 import { createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';
-import { createShare, followShare, listFollows, listShares, listSharesForCase, revokeShare, unfollowShare, updateShare } from '../services/share.js';
+import { createShare, followShare, listFollows, listShares, listSharesForCase, revokeShare, setShareKeyBox, unfollowShare, updateShare } from '../services/share.js';
 
 /**
  * The dentist's own share links (see services/share.ts). The body of a POST is the ENCRYPTED page, raw (`application/octet-stream`): the
@@ -87,6 +87,16 @@ export function createShareRoutes(deps: AppDeps): Hono {
     }
     const bytes = new Uint8Array(await c.req.arrayBuffer());
     const body: UpdateShareResponse = { share: await updateShare({ db, storage }, getAuth(c).userId, id, bytes, now()) };
+    return c.json(body);
+  });
+
+  // "Lock the key of an older link": the device that holds a link's key sends it locked for the account (headers, empty body). Fills an empty box only.
+  app.put('/share/:id/box', rateLimitMiddleware(updateLimiter, now, byUser('share-box')), async (c) => {
+    const id = c.req.param('id');
+    if (!SHARE_ID_RE.test(id)) return sendError(c, 404, 'not_found', 'Share link not found.');
+    const share = await setShareKeyBox({ db, storage }, getAuth(c).userId, id, c.req.header(SHARE_CASE_HEADER), c.req.header(SHARE_KEY_BOX_HEADER), now());
+    if (!share) return sendError(c, 404, 'not_found', 'Share link not found.');
+    const body: UpdateShareResponse = { share };
     return c.json(body);
   });
 

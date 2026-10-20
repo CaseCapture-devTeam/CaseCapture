@@ -125,7 +125,7 @@ export function StageCard({ data, stage, index, mine, tour = {} }: { data: PageD
         </Button>
         {view.canPropose && (
           <Button variant="secondary" icon={<Lightbulb className="size-4" />} onClick={() => actions.suggest(stage)} {...(tour.suggest ? { 'data-tour': 'suggest' } : {})}>
-            {t('team.suggest.button')}
+            {t(data.link ? 'team.link.sheet.open' : 'team.suggest.button')}
           </Button>
         )}
         {canAddPhoto && (

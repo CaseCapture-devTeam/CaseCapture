@@ -23,3 +23,23 @@ export async function openBoxText(box: string): Promise<string | null> {
     return null;
   }
 }
+
+/** Any small secret (up to 190 bytes) locked for the ACCOUNT, or null when this device has no account lock / no RSA. Never throws; the secret itself is never sent. */
+export async function boxBytes(bytes: Uint8Array): Promise<string | null> {
+  try {
+    const pub = await (await import('./accountLock')).accountPublicKey();
+    if (!pub) return null;
+    return await (await import('./device')).boxBytesFor(pub, bytes);
+  } catch {
+    return null;
+  }
+}
+
+/** The bytes an account box made with {@link boxBytes} holds, or null when this device cannot open it. Never throws. */
+export async function openBoxBytes(box: string): Promise<Uint8Array | null> {
+  try {
+    return await (await import('./accountLock')).openAccountBoxBytes(box);
+  } catch {
+    return null;
+  }
+}

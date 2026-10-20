@@ -4,7 +4,7 @@ import { isApiError } from '@/features/auth/api';
 import { db } from '@/storage/db';
 import { teamApi, isOffline, type TeamApi } from './api';
 import { nudgeTeam } from './cache';
-import { openSealed, supported } from './device';
+import { openSealed, openSealedBytes, supported } from './device';
 
 /**
  * The account lock: ONE key pair per account, so the cases shared with a dentist open on ANY device right after they sign in (no other device needed).
@@ -211,6 +211,12 @@ export async function accountPublicKey(): Promise<string | null> {
 export async function openAccountBox(box: string): Promise<string | null> {
   const key = await accountPrivateKey();
   return key ? openSealed(key, box) : null;
+}
+
+/** The bytes an account box made with `boxBytes` holds, or null when this device does not hold the account's private half or the box does not open. Never throws. */
+export async function openAccountBoxBytes(box: string): Promise<Uint8Array | null> {
+  const key = await accountPrivateKey();
+  return key ? openSealedBytes(key, box) : null;
 }
 
 /* ------------------------------ for the "open it now" prompt ------------------------------ */

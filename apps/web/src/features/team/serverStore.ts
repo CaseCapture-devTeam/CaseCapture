@@ -594,6 +594,20 @@ export class ServerTeamStore implements TeamStore {
     void syncCase(led.id, this.deps);
   }
 
+  async undoLinkChange(id: string, entryId: string): Promise<boolean> {
+    const led = await ledCaseOf(id);
+    if (!led?.team) throw new Error('Only the lead takes a change of the link back.');
+    // Read the newest rows first (the change may have arrived a moment ago), then work from this device's copy of them.
+    await this.load(id, false);
+    const row = await getCaseRow(id);
+    const key = await importTeamKey(led.team.key);
+    const { undoLinkEntry } = await import('./lead/link');
+    const done = await undoLinkEntry({ api: this.api, teamId: id, key, caseId: led.id, sp: getSpecialty(led.specialty), lead: { userId: this.viewer.userId, name: this.viewer.name }, rows: rowsOf(row?.entries), entryId, now: this.now() });
+    nudgeTeam();
+    void syncCase(led.id, this.deps);
+    return done;
+  }
+
   async addPhoto(id: string, input: { stageId: string; stepKey?: string; role: 'before' | 'during' | 'after'; file: Blob }): Promise<void> {
     const keyText = await teamKeyText(id);
     if (!keyText) throw new TeamLocked(id);

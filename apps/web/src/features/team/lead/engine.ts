@@ -20,6 +20,7 @@ import { flushOutbox } from '../outbox';
 import { pullCase, rosterView, type StampedRow } from '../pull';
 import { applyEntries, type PhotoImport } from './apply';
 import { absorbCharts, backfillChartAnswers } from './charts';
+import { absorbLinkProposals } from './link';
 import { commitTeam, commitTeamQuiet, currentCase, isQuiet, mutateCaseQuietly } from './commit';
 import { findingWordsOf, pointWordsOf } from './pointWords';
 import { candidateBody, planPhotos, publishBody, realImageTools, type ImageTools, type PublishDeps } from './publish';
@@ -31,7 +32,7 @@ import { candidateBody, planPhotos, publishBody, realImageTools, type ImageTools
  *      the devices of colleagues (and of the lead) that wait for it (`needsBoxes` of the open answer, one attempt, never a loop: see boxes.ts);
  *   2. when the server's body revision is not the one this device last published or saw, read that body and take the FLOOR = the larger of what this
  *      device absorbed and what that body already folded in, so a second lead device never replays what the first one absorbed;
- *   3. absorb the rows above the floor into the case (ticks on a colleague's own stages, accepted suggestions, colleagues' pictures);
+ *   3. absorb the rows above the floor into the case (ticks on a colleague's own stages, accepted suggestions, colleagues' pictures; what the link for another app did, with its plan edits applied at once);
  *   4. when nothing changed since the last publish (same fingerprint, nothing to upload) stop: a quiet pass makes ONE request;
  *   5. when the body on the server was made from a NEWER copy of the case than this device holds, do not publish ("updated from your other device");
  *   6. otherwise upload what is missing and publish with `If-Match` (a 412 pulls again and tries once more).
@@ -241,6 +242,13 @@ async function pass(caseId: string, deps: EngineDeps, attempt: number): Promise<
     if (await absorbCharts(caseId, sp, pulled.rows, roster, now)) applied = true;
   } catch (e) {
     console.warn('Shared case: the tooth chart batches could not be read', e instanceof Error ? e.name : 'unknown');
+  }
+
+  // 3c. The plan edits of the link for another app go into the real case at once (no approval), and the lead's "accepted" entry for each is sent. A failure here must never stop the rest.
+  try {
+    if (await absorbLinkProposals(deps.api, teamId, cryptoKey, caseId, sp, pulled.rows, roster, now)) applied = true;
+  } catch (e) {
+    console.warn('Shared case: the plan edits of the link could not be applied', e instanceof Error ? e.name : 'unknown');
   }
 
   const c1 = (await currentCase(caseId)) ?? c0;

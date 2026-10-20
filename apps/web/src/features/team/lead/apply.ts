@@ -1,7 +1,9 @@
+import { TEAM_LINK_AUTHOR_ID } from '@casecapture/shared';
 import type { CaseJourney, CaseRecord } from '@/domain/types';
 import { parseJourney, pruneMarks, putMark, writeJourney } from '@/features/cases/journey';
 import type { Specialty } from '@/features/specialties/catalog';
 import { applyDecision, teamView, type JournalEntry, type PhotoAddedEntry, type StepStatusEntry, type TeamMember } from '../journal';
+import { undoneIds } from '../linkMarks';
 import type { StampedRow } from '../pull';
 
 /**
@@ -73,7 +75,9 @@ export function applyEntries(c: CaseRecord, sp: Pick<Specialty, 'steps'>, rows: 
   const all: JournalEntry[] = [...events, ...scanned.map((r) => r.entry)];
   const view = teamView(c, sp, [ctx.lead], all, ctx.lead.userId);
   const rejected = new Set(view.rejected.map((x) => x.entry.id));
-  const valid = (r: StampedRow) => !rejected.has(r.entry.id);
+  // A change of the link for another app that the lead took back with Undo must not be absorbed after all (the Undo may come before this device has absorbed the entry).
+  const undone = undoneIds(all);
+  const valid = (r: StampedRow) => !rejected.has(r.entry.id) && !(r.authorId === TEAM_LINK_AUTHOR_ID && undone.has(r.entry.id));
 
   const d: CaseRecord = structuredClone(c);
   let changed = false;
@@ -103,7 +107,9 @@ export function applyEntries(c: CaseRecord, sp: Pick<Specialty, 'steps'>, rows: 
   for (const r of fresh) {
     if (r.entry.type !== 'proposal_decision' || r.entry.decision !== 'accepted' || !valid(r)) continue;
     const p = proposals.get(r.entry.proposalId);
-    if (!p) continue;
+    // A plan edit of the link for another app is applied the moment it is seen (`absorbLinkProposals`); the lead's answer to it only tells the screens. Applying it again here would bring back
+    // a change the lead took back with Undo.
+    if (!p || p.by.userId === TEAM_LINK_AUTHOR_ID) continue;
     const next = applyDecision(d, sp, { ...p, state: 'accepted' });
     // `applyDecision` answers a new case record every time; only a real difference counts (accepting twice changes nothing).
     if (next !== d && JSON.stringify(next) !== JSON.stringify(d)) {

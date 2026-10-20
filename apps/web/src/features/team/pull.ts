@@ -1,7 +1,8 @@
 import type { TeamBlobDto, TeamCaseDto, TeamEmailInviteDto, TeamEntryDto, TeamEntryKind, TeamInviteDto, TeamMemberDto, TeamMySuggestion, TeamNeedsBox, TeamRole, TeamSuggestionDto } from '@casecapture/shared';
+import { TEAM_LINK_AUTHOR_ID, TEAM_LINK_AUTHOR_NAME } from '@casecapture/shared';
 import type { TeamApi } from './api';
 import { openJson } from './crypto';
-import { acceptJournal, type Author, type JournalEntry, type TeamMember } from './journal';
+import { ALL_STAGES, acceptJournal, type Author, type JournalEntry, type TeamMember } from './journal';
 
 /**
  * Reading a team case from the server: the entries are fetched page by page, DECRYPTED on this device, and given the only authorship and time the
@@ -35,19 +36,25 @@ export const kindOfEntry = (e: Pick<JournalEntry, 'type'>): TeamEntryKind | null
 const FALLBACK_NAME = 'Colleague';
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-export const nameIn = (roster: readonly TeamMemberDto[], userId: string): string => roster.find((m) => m.userId === userId)?.name.trim().slice(0, 80) || FALLBACK_NAME;
+export const nameIn = (roster: readonly TeamMemberDto[], userId: string): string =>
+  userId === TEAM_LINK_AUTHOR_ID ? TEAM_LINK_AUTHOR_NAME : roster.find((m) => m.userId === userId)?.name.trim().slice(0, 80) || FALLBACK_NAME;
 
 /** One row, opened and stamped; null when it cannot be used (damaged, another key, a mismatched kind, a forged author). */
 export async function stampRow(row: TeamEntryDto, key: CryptoKey, roster: readonly TeamMemberDto[]): Promise<StampedRow | null> {
   try {
     const raw = await openJson(row.data, key);
     if (!isObj(raw)) return null;
-    const by: Author = { userId: row.authorId, name: nameIn(roster, row.authorId) };
+    // A row of the LEAD's own account that says `via: "link"` inside its sealed text was written through the link for another app: it belongs to the pseudo colleague of the link. Only the lead's
+    // account can be the row's author of such a row (the server writes link entries under the lead), so no colleague can pass for the link.
+    const leadId = roster.find((m) => m.role === 'lead')?.userId;
+    const viaLink = raw.via === 'link' && leadId !== undefined && row.authorId === leadId;
+    const authorId = viaLink ? TEAM_LINK_AUTHOR_ID : row.authorId;
+    const by: Author = { userId: authorId, name: nameIn(roster, authorId) };
     // `acceptJournal` also drops an entry whose own `by` names somebody else: the roster is the only truth, but a forged name is still a damaged entry.
     if (isObj(raw.by) && raw.by.userId !== row.authorId) return null;
-    const [entry] = acceptJournal(row.authorId, [{ ...raw, id: row.id, by, at: row.createdAt }]);
+    const [entry] = acceptJournal(authorId, [{ ...raw, id: row.id, by, at: row.createdAt }]);
     if (!entry || TYPE_OF_KIND[row.kind] !== entry.type) return null;
-    return { seq: row.seq, authorId: row.authorId, kind: row.kind, entry };
+    return { seq: row.seq, authorId, kind: row.kind, entry };
   } catch {
     return null;
   }
@@ -82,7 +89,7 @@ const MAX_PAGES = 200;
  * Fetch what is new in a case (everything after `cached.lastSeq`) and fold it into what is already known. Throws the API's errors as they are
  * (404 = this person is not on the case any more, offline = the caller falls back to its cache).
  */
-export async function pullCase(api: TeamApi, id: string, key: CryptoKey, cached?: { lastSeq: number; rows: readonly StampedRow[] }): Promise<Pulled> {
+export async function pullCase(api: Pick<TeamApi, 'open'>, id: string, key: CryptoKey, cached?: { lastSeq: number; rows: readonly StampedRow[] }): Promise<Pulled> {
   let after = cached?.lastSeq ?? 0;
   const fresh: TeamEntryDto[] = [];
   let last = await api.open(id, after);
@@ -127,7 +134,8 @@ export async function readGrant(grant: string | null, key: CryptoKey): Promise<{
   try {
     const raw = await openJson(grant, key);
     if (!isObj(raw)) return { stageIds: [] };
-    const ids = Array.isArray(raw.stageIds) ? [...new Set(raw.stageIds.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= 80))].slice(0, 60) : [];
+    // ("every stage" is only ever the link's own pseudo colleague: a grant can never make a real colleague own it)
+    const ids = Array.isArray(raw.stageIds) ? [...new Set(raw.stageIds.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= 80 && x !== ALL_STAGES))].slice(0, 60) : [];
     const forName = typeof raw.forName === 'string' && raw.forName.trim() ? raw.forName.trim().slice(0, 80) : undefined;
     return { stageIds: ids, ...(forName ? { forName } : {}), ...(raw.charts === true ? { charts: true as const } : {}) };
   } catch {
@@ -149,7 +157,7 @@ export interface RosterView {
  * the lead: a join at `joinedAt` (placed just before the member's first entry when the member was removed and invited again, so their earlier work still
  * counts), and a removal at `removedAt`.
  */
-export async function rosterView(roster: readonly TeamMemberDto[], rows: readonly StampedRow[], key: CryptoKey): Promise<RosterView> {
+export async function rosterView(roster: readonly TeamMemberDto[], rows: readonly StampedRow[], key: CryptoKey, opts: { link?: boolean } = {}): Promise<RosterView> {
   const leadDto = roster.find((m) => m.role === 'lead');
   const leadAuthor: Author = { userId: leadDto?.userId ?? 'lead', name: leadDto ? nameIn(roster, leadDto.userId) : FALLBACK_NAME };
   const lead: TeamMember = { ...leadAuthor, role: 'lead', joinedAt: leadDto?.joinedAt ?? 0, ...(leadDto?.specialty ? { specialty: leadDto.specialty.slice(0, 40) } : {}) };
@@ -176,6 +184,12 @@ export async function rosterView(roster: readonly TeamMemberDto[], rows: readonl
     events.push({ id: `mj-${m.userId}`.slice(0, 64), at: Math.max(0, joinedAt), by: leadAuthor, type: 'member_joined', member });
     if (m.removedAt !== null) events.push({ id: `mr-${m.userId}`.slice(0, 64), at: m.removedAt, by: leadAuthor, type: 'member_removed', userId: m.userId });
     else current.push(member);
+  }
+  // The pseudo colleague of a link for another app: joined before everything, owns every stage (never a person in the lists: `teamView` leaves it out of them). It exists in the roster
+  // as soon as one of its rows is known, and always for the link's own screens (`opts.link`).
+  if (opts.link || rows.some((r) => r.authorId === TEAM_LINK_AUTHOR_ID)) {
+    const member: TeamMember = { userId: TEAM_LINK_AUTHOR_ID, name: TEAM_LINK_AUTHOR_NAME, role: 'contributor', joinedAt: 0, stageIds: [ALL_STAGES], charts: false };
+    events.push({ id: 'mj-clinic-link', at: 0, by: leadAuthor, type: 'member_joined', member });
   }
   return { lead, events, current };
 }

@@ -19,6 +19,7 @@ import {
   TEAM_EMAIL_INVITES_PER_DAY,
   TEAM_EMAIL_INVITE_DAYS,
   TEAM_ENTRY_KINDS_BY_ROLE,
+  TEAM_LINK_ENTRY_KINDS,
   TEAM_ERROR,
   TEAM_ERROR_FIELD,
   TEAM_INVITE_MAX_USES,
@@ -254,6 +255,28 @@ export class FakeTeamServer {
 
   advance(ms: number): void {
     this.clock += ms;
+  }
+
+  /**
+   * The calls of the LINK FOR ANOTHER APP of the case `caseId` led by `leadId` (what `/v1/public/team-link/...` does on the real server): the case as a contributor sees it (no boxes, no lead-only lists), the
+   * sealed body and pictures, and writes under the lead's account within the kinds a link may write. Credentials are not modelled here (the API tests cover them).
+   */
+  asLink(leadId: string, caseId: string): Pick<TeamApi, 'open' | 'getBody' | 'getBlob' | 'addBlob' | 'appendEntry'> {
+    const lead = new FakeTeamClient(this, leadId, () => null);
+    return {
+      // (A link's address names the link, not the case: the id the page passes is ignored, like the real routes do.)
+      open: async (_id, after) => {
+        const full = await lead.open(caseId, after);
+        const { box: _box, accountBox: _accountBox, ...rest } = full.case;
+        void _box;
+        void _accountBox;
+        return { case: { ...rest, role: 'contributor' }, role: 'contributor', members: full.members, entries: full.entries, more: full.more };
+      },
+      getBody: (_id, haveRev) => lead.getBody(caseId, haveRev),
+      getBlob: (_id, blobId) => lead.getBlob(caseId, blobId),
+      addBlob: (_id, bytes) => lead.addBlob(caseId, bytes),
+      appendEntry: (_id, body) => lead.appendEntryAsLink(caseId, body),
+    };
   }
 
   /** Every request the server ever saw is made through one of these. */
@@ -600,13 +623,13 @@ export class FakeTeamServer {
       return this.dropBlobs(id, ids);
     },
 
-    appendEntry: (u: string, id: string, raw: unknown) => {
+    appendEntry: (u: string, id: string, raw: unknown, leadKinds?: readonly TeamEntryKind[]) => {
       const { c, role } = this.caseFor(u, id);
       const parsed = appendTeamEntryBodySchema.safeParse(raw);
       if (!parsed.success) throw err(422, 'validation_failed');
       const body = parsed.data;
       if (role === 'viewer') throw err(403, TEAM_ERROR.readOnly);
-      if (!TEAM_ENTRY_KINDS_BY_ROLE[role].includes(body.kind)) throw err(403, TEAM_ERROR.kindForbidden);
+      if (!(role === 'lead' && leadKinds ? leadKinds : TEAM_ENTRY_KINDS_BY_ROLE[role]).includes(body.kind)) throw err(403, TEAM_ERROR.kindForbidden);
       const dup = this.entries.find((e) => e.caseId === id && e.id === body.id);
       if (dup) return { seq: dup.seq, duplicate: true as const };
       // Round 7: the people a comment mentions must be active members of the case (the lead included) and not the writer.
@@ -990,6 +1013,8 @@ class FakeTeamClient implements TeamApi {
   getBlob: TeamApi['getBlob'] = (id, blobId) => this.run(() => this.s.r.getBlob(this.u, id, blobId));
   deleteBlobs: TeamApi['deleteBlobs'] = (id, ids) => this.run(() => this.s.r.deleteBlobs(this.u, id, ids));
   appendEntry: TeamApi['appendEntry'] = (id, body) => this.run(() => this.s.r.appendEntry(this.u, id, body));
+  /** The same write, as the link for another app makes it: under the lead's account, within the kinds a link may write. */
+  appendEntryAsLink: TeamApi['appendEntry'] = (id, body) => this.run(() => this.s.r.appendEntry(this.u, id, body, TEAM_LINK_ENTRY_KINDS));
   createInvite: TeamApi['createInvite'] = (id, body) => this.run(() => this.s.r.createInvite(this.u, id, body));
   revokeInvite: TeamApi['revokeInvite'] = (id, inviteId) => this.run(() => this.s.r.revokeInvite(this.u, id, inviteId));
   acceptInvite: TeamApi['acceptInvite'] = (inviteId) => this.run(() => this.s.r.acceptInvite(this.u, inviteId));

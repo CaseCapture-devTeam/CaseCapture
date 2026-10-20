@@ -1,15 +1,35 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Undo2 } from 'lucide-react';
 import { Avatar } from '@/features/support/parts';
 import { dayLabelOf } from '@/features/support/logic';
 import { useRelativeTime } from '@/lib/hooks';
-import { Badge, Card, cx } from '@/ui/primitives';
+import { Badge, Button, Card, cx } from '@/ui/primitives';
 import { groupByDay, type ActivityRow } from '../activity';
 import { Rich, plain } from './rich';
 
 /** One thing that happened: who (initials), what (a sentence with the stage or step in bold), when, and "New" when it came after the viewer's last visit. A row about a stage is a button that goes there. */
-export function ActivityItem({ row, onOpenStage }: { row: ActivityRow; onOpenStage: (stageId: string) => void }) {
+export function ActivityItem({ row, onOpenStage, onUndo }: { row: ActivityRow; onOpenStage: (stageId: string) => void; onUndo?: (row: ActivityRow) => Promise<void> | void }) {
   const { t } = useTranslation();
   const rel = useRelativeTime();
+  const [undoing, setUndoing] = useState(false);
+  // A change made through the link for another app: the lead can take it back (one tap, no question: it is easy to see and the line stays, marked as undone).
+  const undo =
+    onUndo && row.link?.canUndo ? (
+      <Button
+        variant="ghost"
+        className="shrink-0 self-center"
+        icon={<Undo2 className="size-4" aria-hidden />}
+        loading={undoing}
+        onClick={() => {
+          setUndoing(true);
+          void Promise.resolve(onUndo(row)).finally(() => setUndoing(false));
+        }}
+        data-testid="activity-undo"
+      >
+        {t('team.link.activity.undo')}
+      </Button>
+    ) : null;
   const inner = (
     <>
       <Avatar kind="person" name={row.name} />
@@ -26,7 +46,7 @@ export function ActivityItem({ row, onOpenStage }: { row: ActivityRow; onOpenSta
   );
   const base = 'flex min-h-11 w-full items-start gap-3 rounded-lg px-2 py-2 text-start';
   return (
-    <li data-activity={row.kind} data-new={row.isNew ? '' : undefined}>
+    <li data-activity={row.kind} data-new={row.isNew ? '' : undefined} data-link={row.link ? '' : undefined} data-undone={row.link?.undone ? '' : undefined} className={undo ? 'flex items-start gap-1' : undefined}>
       {row.stageId ? (
         <button
           type="button"
@@ -39,6 +59,7 @@ export function ActivityItem({ row, onOpenStage }: { row: ActivityRow; onOpenSta
       ) : (
         <div className={base}>{inner}</div>
       )}
+      {undo}
     </li>
   );
 }
@@ -51,7 +72,7 @@ function DayTitle({ dayKey }: { dayKey: string }) {
 }
 
 /** The whole feed, newest first, grouped by day. */
-export function ActivityPanel({ rows, onOpenStage }: { rows: readonly ActivityRow[]; onOpenStage: (stageId: string) => void }) {
+export function ActivityPanel({ rows, onOpenStage, onUndo }: { rows: readonly ActivityRow[]; onOpenStage: (stageId: string) => void; onUndo?: (row: ActivityRow) => Promise<void> | void }) {
   const { t } = useTranslation();
   const days = groupByDay(rows);
   return (
@@ -68,7 +89,7 @@ export function ActivityPanel({ rows, onOpenStage }: { rows: readonly ActivityRo
               <DayTitle dayKey={d.key} />
               <ul className="flex flex-col">
                 {d.rows.map((r) => (
-                  <ActivityItem key={`${r.id}`} row={r} onOpenStage={onOpenStage} />
+                  <ActivityItem key={`${r.id}`} row={r} onOpenStage={onOpenStage} onUndo={onUndo} />
                 ))}
               </ul>
             </section>
