@@ -72,7 +72,13 @@ describe('a version this device already holds is not downloaded again', () => {
     // the switch off: the same version is read (and found to be the same)
     skip = false;
     const reads = drive.count('getCaseKnown');
-    engine.lookNow({ targets: { cases: [{ code: 'code-1', at: 8000 }], library: false } });
-    await vi.waitFor(() => expect(drive.count('getCaseKnown')).toBeGreaterThan(reads), { timeout: 5000, interval: 20 });
+    // (this rig's timers never fire, so a look asked for while the previous pass is still ending would wait for ever: ask until one runs)
+    await vi.waitFor(
+      () => {
+        engine.lookNow({ targets: { cases: [{ code: 'code-1', at: 8000 }], library: false } });
+        expect(drive.count('getCaseKnown')).toBeGreaterThan(reads);
+      },
+      { timeout: 10_000, interval: 50 },
+    );
   });
 });
