@@ -14,6 +14,7 @@ import { caseSignature } from '@/features/share/signature';
 import { allLocalShares, loadShares, type ShareLocal } from '@/features/share/store';
 import { shareIsStale, updateSharedCopyUnlocked, type UpdateOutcome } from '@/features/share/update';
 import { tryPageLock } from './pageLock';
+import { retentionPrefs } from '@/features/patientPage/retention/context';
 import { remindersTick } from '@/features/patientPage/retention/reminders';
 import { useAutoTrouble } from './trouble';
 
@@ -322,7 +323,8 @@ const markerKey = (caseId: string) => `share.auto.${caseId}`;
 /** A short text for the clinic details a patient page shows; cheap (the logo is only measured and its end read), so it can be worked out at every change of the settings. */
 function brandText(): string {
   const b = pageBrand();
-  return [b.clinic, b.doctor, b.logo ? `${b.logo.length}:${b.logo.slice(-48)}` : '', b.whatsapp ?? '', b.madeWith ? 'm' : ''].join('|');
+  // The patient reminders are on the page too (the cards, the Google review link): a changed choice builds the pages again.
+  return [b.clinic, b.doctor, b.logo ? `${b.logo.length}:${b.logo.slice(-48)}` : '', b.whatsapp ?? '', b.madeWith ? 'm' : '', JSON.stringify(retentionPrefs())].join('|');
 }
 
 function realDeps(toastFor: (what: 'patient' | 'share') => void): AutoDeps {
