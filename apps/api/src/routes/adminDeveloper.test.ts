@@ -223,6 +223,17 @@ describe('the Developer role (end to end)', () => {
       expect(withPlan.items.length).toBeGreaterThan(1);
     });
 
+    it('the user list shows the real role of a developer and filters by it (a developer is not listed as a viewer)', async () => {
+      const ids = async (role: string) => (await json(await own(`/v1/admin/users?role=${role}`))).items.map((u: any) => u.id);
+      expect(await ids('developer')).toContain(developer.id);
+      expect(await ids('viewer')).toContain(viewer.id);
+      expect(await ids('viewer')).not.toContain(developer.id);
+      expect(await ids('staff')).toEqual(expect.arrayContaining([developer.id, viewer.id, owner.id]));
+      const row = (await json(await own('/v1/admin/users?role=developer'))).items.find((u: any) => u.id === developer.id);
+      expect(row.role).toBe('developer');
+      expect((await json(await own(`/v1/admin/users/${developer.id}`))).profile.role).toBe('developer');
+    });
+
     it('the CSV of the dentist list is cleaned the same way', async () => {
       const res = await dev('/v1/admin/users?format=csv');
       expect(res.status).toBe(200);
